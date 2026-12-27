@@ -27,6 +27,7 @@ use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::UI::WindowsAndMessaging::SetTimer;
 
 mod aero;
+pub mod afloat;
 mod arrange;
 mod away;
 mod base;
@@ -57,7 +58,7 @@ mod resume;
 mod rows;
 pub mod reply;
 #[cfg(test)]
-mod seen;
+pub(crate) mod seen;
 mod sheet;
 mod skin;
 mod song;
@@ -80,7 +81,7 @@ pub use plans::{brand, reason, told};
 pub use quick::{Quick, REACHES};
 pub use sheet::{Said, Sheet, edges, looks};
 pub use sheet::moved::{self, Old, Scene};
-pub use sheet::welcome::{Welcome, pretend as welcome_pretend};
+pub use sheet::welcome::{Welcome, moves, pretend as welcome_pretend};
 pub use widget::{go, talk};
 pub use reply::label;
 pub use start::{Ask, Pick, Start, Touch, asks as start_asks, keep as start_keeps, pretend as start_pretend, steps as start_steps, tell as start_tell};
@@ -350,6 +351,8 @@ pub struct Bar {
     home: home::Pieces,
     /// While the big player shows, it is in the place of `home`'s pieces.
     player: Option<Box<player::Player>>,
+    /// It is free on the screen, and this bar has nothing else (`bar/afloat.rs`).
+    afloat: Option<afloat::Afloat>,
     /// The clock's panel.
     dates: home::Pieces,
     /// The status pill's panel.
@@ -522,7 +525,7 @@ impl Bar {
         let loud = loud::Loud::new(painter, &face, scale, px(high), edge, accent::LIVE)?;
         let asked = resume::Asked::new(painter, scale, px(high))?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, talk: Default::default(), news, joint: joined::Joint::new(painter)?, gone: Vec::new() };
+        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, talk: Default::default(), news, joint: joined::Joint::new(painter)?, gone: Vec::new() };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -627,6 +630,11 @@ impl Bar {
     /// Out of the way, as many px under the edge. All of it is worked out for the bottom edge, and turned to the bar's
     /// own at the end (`lumbak_core::edge`): "wide" is along the bar, and "high" from its edge into the screen.
     fn laid(&self) -> (Row, f32) {
+        if let Some(free) = &self.afloat {
+            let mut row = [Shape { x: 0.0, y: self.screen.deep() + self.px(8.0), w: 0.0, h: 0.0, r: 0.0 }; Part::ALL.len()];
+            row[Part::Pill as usize] = free.at;
+            return (row, 0.0);
+        }
         if let Some(flat) = &self.flat {
             return (self.flat_shapes(flat), 0.0);
         }
@@ -822,6 +830,9 @@ impl Bar {
 
     /// Send the pills where they belong, and take the pointer there.
     pub fn lay(&mut self) -> Result<()> {
+        if self.floats() {
+            return self.lay_afloat();
+        }
         self.lay_rows()?;
         let was = self.fit;
         let words = self.refit()?;
@@ -1064,6 +1075,8 @@ impl Bar {
                 };
                 swap(folders::aside(swap(at), swap(over), swap(self.folder_cell(n).unwrap_or(over)), self.above(), (self.screen.long(), self.screen.deep()), edge))
             }
+            // (The free player may be at the top of the screen.)
+            _ if self.floats() && at.y < edge => Shape { y: over.y + over.h + self.above(), ..at },
             _ => at,
         }
     }

@@ -127,6 +127,9 @@ impl Bar {
 
     /// How high what comes out of the bar may be, px: what is left of the screen over the bar and, at a side, all of it.
     pub(super) fn tallest(&self) -> f32 {
+        if self.floats() {
+            return self.at().h;
+        }
         let air = self.px(if self.flat() { 0.0 } else { GAP });
         if self.stands() {
             return self.screen.size().1 - 2.0 * air;

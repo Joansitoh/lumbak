@@ -95,6 +95,7 @@ const THICK: f32 = 6.0;
 type Noted<'a> = (u32, &'a str, &'a str, &'a str, &'a Extra);
 
 /// What the panel shows.
+#[derive(Clone)]
 pub struct Home<'a> {
     pub greeting: &'a str,
     pub date: &'a str,
@@ -217,6 +218,9 @@ pub enum Spot {
     /// Its lyrics, shown or put away; and them, where a line is.
     Lyrics,
     Verses,
+    /// It leaves its bar, to be free on the screen, or goes back to it; and, free, it goes back and closes.
+    Pin,
+    Shut,
 }
 
 /// A word in a raised pill (its ends as round as `soft` says, 0 to 1), and a glyph in a box: both answer where they are.

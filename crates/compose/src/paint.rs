@@ -465,6 +465,20 @@ pub fn arrive(visual: &SpriteVisual) -> Result<()> {
     visual.StartAnimation(h!("Scale"), &grow)
 }
 
+/// Seen, all of it, now: whatever was bringing it or taking it away.
+pub fn stay(visual: &SpriteVisual) -> Result<()> {
+    let comp = visual.Compositor()?;
+    let (seen, whole) = (comp.CreateScalarKeyFrameAnimation()?, comp.CreateVector3KeyFrameAnimation()?);
+    for at in [0.0, 1.0] {
+        seen.InsertKeyFrame(at, 1.0)?;
+        whole.InsertKeyFrame(at, Vector3 { X: 1.0, Y: 1.0, Z: 1.0 })?;
+    }
+    seen.SetDuration(TimeSpan { Duration: 10_000 })?;
+    whole.SetDuration(TimeSpan { Duration: 10_000 })?;
+    visual.StartAnimation(h!("Opacity"), &seen)?;
+    visual.StartAnimation(h!("Scale"), &whole)
+}
+
 /// A way of writing: typeface, size, weight and colour. Make it once and keep it.
 #[derive(Clone)]
 pub struct Text {

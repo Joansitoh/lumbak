@@ -16,6 +16,7 @@ pub mod cover;
 pub mod deck;
 pub mod devices;
 pub mod drawer;
+pub mod drop;
 pub mod edge;
 pub mod field;
 pub mod fit;

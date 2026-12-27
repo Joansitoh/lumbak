@@ -38,8 +38,12 @@ impl Stand {
         Ok(Stand { comp: painter.comp.clone(), surfaces: painter.surfaces.clone(), foot, high, tall, hangs: Cell::new(false) })
     }
 
-    /// Stand in that glass, in the middle of it whatever its width.
+    /// Stand in that glass, in the middle of it whatever its width; and no more in the one it was in, if in any.
     pub fn on(&self, glass: &Glass) -> Result<()> {
+        // (That one may be gone by now, and then so has what tied them.)
+        if let Ok(last) = self.foot.Parent().and_then(|p| p.Children()) {
+            _ = last.Remove(&self.foot);
+        }
         // (Not in whole px, as `Glass::rest` is: the glass's top moves in parts of a px, and rounding
         // only one of the two would shake what should stay still. Where they come to rest is whole.)
         let hangs = glass.edge != Edge::Bottom;
