@@ -9,7 +9,6 @@ card = "#302f45"
 ink = "#f2efff"
 dim = "#b3b0cf"
 icons = ["#89b4fa", "#a6e3a1", "#f9e2af", "#fab387", "#f38ba8", "#94e2d5", "#f5c2e7", "#b4befe"]
-weight = "heavy"
 edge = 14
 gap = 10
 apart = 10

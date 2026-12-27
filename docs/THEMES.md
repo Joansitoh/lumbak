@@ -49,9 +49,6 @@ The panel is 360 wide.
 | `line`, `line_px` | colour, 0–3 | around the cards |
 | `ink`, `dim` | colour | names, and the rest |
 | `icons` | list of colours | the icons that are off take them in turn |
-| `font` | `own mono serif technical hand` | |
-| `weight` | `light normal bold heavy` | of the letters and the icons |
-| `case` | `same upper lower` | |
 | `edge`, `gap`, `apart` | 6–24, 0–16, 0–28 | from the panel's edge, between two things, between two sections |
 | `order` | list | `"wide" "sliders" "small"` in any order, and `"foot"` at the end |
 | `status` | `none line number` | the battery over everything, or the time in a PC without one; as a big number |

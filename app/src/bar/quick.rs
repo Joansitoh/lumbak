@@ -17,6 +17,7 @@
 //! A tile is one piece whatever its shape ([`Form`]): its box grows or shrinks, its sign and its name go from one place to the
 //! other, and only the rest is another ([`Dress`]).
 pub(super) mod style;
+mod brief;
 mod subview;
 pub use subview::notes::beam;
 
@@ -391,6 +392,7 @@ pub(super) struct Pieces {
     telling: bool,
     /// What is in the calculator, which stays there while lumbak runs.
     calc: Calc,
+    pub(super) briefs: brief::Briefs,
     /// The edit mode is on; the page of the tiles there are to add, and the one that showed the last time the panel was laid.
     editing: bool,
     shelf: usize,
@@ -417,7 +419,7 @@ impl Pieces {
         // (The chosen one comes when it is told how things are.)
         let style = Rc::new(Style::new(painter, style::Wants::new(&Default::default(), flat, scale), (1.0, 1.0))?);
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, mail: mail::Desk::default(), heads: Vec::new(), to_apps: false, telling: false, calc: Calc::default(), editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, style, inked: None })
+        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, mail: mail::Desk::default(), heads: Vec::new(), to_apps: false, telling: false, calc: Calc::default(), briefs: Default::default(), editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, style, inked: None })
     }
 
     /// A subview has just been opened, and what is in it is still to be seen: whatever is told of it now is there from the start.
@@ -897,7 +899,7 @@ impl Bar {
             over: inside.then_some(on),
             glyph: style.slide.clone(),
         };
-        let caption = if rail.caption.is_some() { style.cased(name) } else { String::new() };
+        let caption = if rail.caption.is_some() { name.to_string() } else { String::new() };
         let key = Key::Slide(id.into(), caption.clone(), (at.w as u32, at.h as u32));
         self.slider(painter, laying, key, (at, shows), &look, told, &|dc| {
             if sliders.ground == Ground::Card && !inside {
@@ -1162,7 +1164,7 @@ impl Bar {
                         laying.spots.extend(Tile::Saver.page().map(|page| (at, Spot::Go(page))));
                     }
                     laying.piece(Key::Status(much.clone(), how.clone()), at, |dc| {
-                        let how = style.cased(&how);
+                        let how = how.to_string();
                         if number {
                             let high = style.huge.measure(&much)?.1;
                             // (Its line is higher than what is seen of it.)
@@ -1179,8 +1181,8 @@ impl Bar {
                     let (at, chosen) = (shape(at, theme.wide.round), &theme.name[crate::lang::spanish() as usize]);
                     laying.spots.push((at, Spot::View(Tile::Theme)));
                     laying.piece(Key::Theme(chosen.clone()), at, |dc| {
-                        let ((what, name), chosen, mark) = (told(Tile::Theme), style.cased(chosen), &style.mark);
-                        let (name, middle) = (style.cased(name), |h: f32| ((at.h - h) / 2.0).round());
+                        let ((what, name), chosen, mark) = (told(Tile::Theme), chosen.to_string(), &style.mark);
+                        let (name, middle) = (name.to_string(), |h: f32| ((at.h - h) / 2.0).round());
                         let ((gw, gh), (nw, nh), (cw, ch), (mw, mh)) = (glyph.measure(what)?, face.measure(&name)?, dim.measure(&chosen)?, mark.measure(INTO)?);
                         style.carded(dc, Shape { x: 0.0, y: 0.0, ..at })?;
                         glyph.draw(dc, what, px(14.0), middle(gh), f32::MAX)?;
@@ -1240,7 +1242,7 @@ impl Bar {
                         if beside {
                             return Ok(());
                         }
-                        let (mark, says) = (&style.mark, style.cased(subview::each()));
+                        let (mark, says) = (&style.mark, subview::each().to_string());
                         let (aw, ah) = mark.measure(INTO)?;
                         mark.draw(dc, INTO, at.w - px(15.0) - aw, ((at.h - ah) / 2.0).round(), f32::MAX)?;
                         face.draw(dc, &says, px(34.0), ((at.h - face.measure(&says)?.1) / 2.0).round(), at.w - px(34.0 + ENDS))
@@ -1409,18 +1411,16 @@ impl Bar {
         // What it says. Nothing is read for this: it is what is known already.
         let (what, name, state) = says(one, q);
         let unread = if one == Tile::Mail { self.quick.mail.count() } else { None };
-        let state = match (one, &unread) {
-            (Tile::Mail, Some(many)) => crate::say(format!("{many} unread"), format!("{many} sin leer")),
-            (Tile::Notes, _) => desk::reminds().map(subview::notes::moment).unwrap_or_default(),
-            _ => state,
-        };
         // (What it is on goes first where the theme says so: "On" is not one of those.)
         let on_what = matches!(one, Tile::Network | Tile::Bluetooth | Tile::Sound) && ![crate::say("Off", "Desactivado"), crate::say("On", "Activado"), crate::say("Offline", "Sin conexión"), ""].contains(&state.as_str());
         let (name, state) = if tiles.title == theme::Title::Thing && tells && on_what { (state, name) } else { (name, state) };
         let (state, badge) = if tells { (state, None) } else { (String::new(), unread.filter(|_| added)) };
         // (Its icon alone has no name to read.)
-        let name = if tiles.form == theme::Form::Icon { String::new() } else { style.cased(&name) };
-        let state = style.cased(&state);
+        let name = if tiles.form == theme::Form::Icon { String::new() } else { name.to_string() };
+        let mut told = Vec::new();
+        for said in if tells { self.brief(one, q, state) } else { Vec::new() } {
+            told.push((dim.measure(&said)?, said));
+        }
         let views = q.state.views(one) && tiles.arrow;
         let opens = match q.state.does(one) {
             _ if !added => Some(PLUS),
@@ -1434,8 +1434,11 @@ impl Bar {
 
         // Where it all goes, from its own corner.
         let ((gw, gh), (nw, nh)) = (glyph.measure(&what)?, names.measure(&name)?);
-        let told = if state.is_empty() { (0.0, 0.0) } else { dim.measure(&state)? };
-        let face = tiles.face((at.w, at.h), [(gw, gh), (nw, nh), told], views || opens.is_some() && !state.is_empty(), self.screen.scale);
+        // (Of all it could say, the first that fits; or the shortest.)
+        let laid = |told: (f32, f32)| tiles.face((at.w, at.h), [(gw, gh), (nw, nh), told], views || opens.is_some() && told.0 > 0.0, self.screen.scale);
+        let fits = told.iter().position(|(size, _)| size.0 <= laid(*size).state.w).or(told.len().checked_sub(1));
+        let (told, state) = fits.map(|n| told.swap_remove(n)).unwrap_or_default();
+        let face = laid(told);
         // (On a flat bar every corner is square: `at` says it.)
         let soft = if self.flat() { 0.0 } else { 1.0 };
         let put = |p: Place, r: f32| Shape { x: by.0 + p.x, y: by.1 + p.y, w: p.w, h: p.h, r: r.min(p.w / 2.0).min(p.h / 2.0) * soft };
@@ -2173,7 +2176,7 @@ pub(super) mod tests {
                 for (tile, (form, w)) in Tile::ALL.iter().flat_map(|(tile, _)| cells.map(|cell| (*tile, cell))) {
                     let tiles = style.tiles(form);
                     let [glyph, names, state, _] = style.pens(form, tile, false);
-                    let said = style.cased(super::told(tile).1);
+                    let said = super::told(tile).1.to_string();
                     // (What only opens a page says nothing under its name: that goes over the arrow.)
                     let arrow = tiles.arrow && tiles.tells() && State { mode: Some(Mode::Balanced), ..State::default() }.views(tile);
                     let (glyph, wide) = (glyph.measure("\u{E701}")?, names.measure(&said)?);

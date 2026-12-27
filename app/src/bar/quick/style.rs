@@ -4,7 +4,7 @@ use super::*;
 use lumbak_compose::{Ground as Floor, arc};
 use lumbak_core::icon_look::{Rgb, Tint as Hue};
 use lumbak_core::panel::{Asked, What};
-use lumbak_core::theme::{self, Case, Font, Form, Ground, Lit, Pattern, Rgba, Slide, Theme, Weight};
+use lumbak_core::theme::{self, Form, Ground, Lit, Pattern, Rgba, Slide, Theme};
 
 /// How high the name under a tile's box is, with what is between them, px at 100 %.
 pub(super) const NAMED: f32 = 20.0;
@@ -93,35 +93,23 @@ impl Style {
         };
         let accent = own.map_or(if of.flat { Tint::Live(lumbak_compose::Accent::Filled, 255) } else { crate::accent::LIVE }, |colour| crate::accent::colour(colour).into());
         let shade = crate::accent::colour(own.unwrap_or(of.accent));
-        let written = |size: f32, weight: u16, colour: Color| match theme.font {
-            _ if of.flat => Text::named(painter, "Segoe UI", size, weight, colour),
-            Font::Own => Text::new(painter, size, weight, colour),
-            Font::Mono => Text::either(painter, "Cascadia Mono", "Consolas", size * 0.96, weight, colour),
-            Font::Serif => Text::either(painter, "Cambria", "Segoe UI", size * 1.06, weight, colour),
-            Font::Technical => Text::either(painter, "Bahnschrift", "Segoe UI", size, weight, colour),
-            Font::Hand => Text::either(painter, "Segoe Print", "Segoe UI", size * 0.92, weight, colour),
-        };
-        // Of the names, of what is small, of the rest, and of the icons. (Their typeface has one weight: DirectWrite thickens it.)
-        let [names, small, rest, thick] = match theme.weight {
-            Weight::Light => [500, 400, 400, 400],
-            Weight::Normal => [600, 400, 400, 400],
-            Weight::Bold => [700, 600, 500, 700],
-            Weight::Heavy => [800, 700, 600, 700],
-        };
-        let icons = |size: f32, colour: Color| if of.flat { Text::named(painter, super::super::flat::ICONS, size, 400, colour) } else { Text::either(painter, "Segoe Fluent Icons", "Segoe MDL2 Assets", size, thick, colour) };
+        // (Every theme is written as the rest of lumbak: a theme is its shapes and its colours.)
+        let written = |size: f32, weight: u16, colour: Color| if of.flat { Text::named(painter, "Segoe UI", size, weight, colour) } else { Text::new(painter, size, weight, colour) };
+        let (names, rest) = (600, 400);
+        let icons = |size: f32, colour: Color| if of.flat { Text::named(painter, super::super::flat::ICONS, size, 400, colour) } else { Text::glyphs(painter, size, colour) };
         let (ink, dim) = (tone(theme.ink), tone(theme.dim));
         let fainter = |part: f32| Color { A: (f32::from(ink.A) * part) as u8, ..ink };
         let floor = Self::floor(painter, &of, size, scale)?;
         let pens = |tiles: &theme::Tiles| -> Result<Pens> {
             // (What says nothing but its name says it lower.)
-            let (weight, colour) = if tiles.tells() { (names, ink) } else { (small, fainter(if small > 400 { 0.9 } else { 0.785 })) };
+            let (weight, colour) = if tiles.tells() { (names, ink) } else { (rest, fainter(0.785)) };
             let mut name = written(px(tiles.text), weight, colour)?;
             if matches!(tiles.form, Form::Within | Form::Under) {
                 // (A line less wide than its box: letters aren't cut, and don't touch its sides.)
                 let room = (super::WIDE - 2.0 * theme.edge + theme.gap) / tiles.columns as f32 - theme.gap - if tiles.form == Form::Within { 9.0 } else { 1.0 };
                 let mut wide = 0.0f32;
                 for (tile, _) in Tile::ALL {
-                    wide = wide.max(name.measure(&theme.cased(told(tile).1))?.0);
+                    wide = wide.max(name.measure(told(tile).1)?.0);
                 }
                 if wide > room * scale {
                     name = written((px(tiles.text) * room * scale / wide * 2.0).floor() / 2.0, weight, colour)?;
@@ -141,10 +129,10 @@ impl Style {
             tiles,
             name: written(px(13.0), names, ink)?,
             state: written(px(12.5), rest, dim)?,
-            little: written(px(11.0), small, fainter(0.785))?,
+            little: written(px(11.0), rest, fainter(0.785))?,
             count: written(px(theme.sliders.count()), names, ink)?,
             slide: icons(px(theme.sliders.icon), ink)?,
-            huge: written(px(46.0), if theme.weight == Weight::Heavy { 700 } else { 300 }, ink)?,
+            huge: written(px(46.0), 300, ink)?,
             title: written(px(19.0), names, ink)?,
             glyph: icons(px(GLYPH), ink)?,
             mark: icons(px(10.0), fainter(0.55))?,
@@ -242,10 +230,6 @@ impl Style {
             return fill(dc, within, self.card);
         }
         fill(dc, at, self.card)
-    }
-
-    pub fn cased(&self, text: &str) -> String {
-        if self.theme.case == Case::Same { text.to_string() } else { self.theme.cased(text) }
     }
 
     /// What a slider is filled with, and what is written over that.

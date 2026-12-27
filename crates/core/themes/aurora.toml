@@ -9,7 +9,6 @@ ground_to = "#1b202af7"
 card = "#343c4b"
 ink = "#eef2f8"
 dim = "#a9b4c6"
-weight = "bold"
 edge = 16
 gap = 10
 apart = 10

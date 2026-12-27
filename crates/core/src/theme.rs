@@ -77,14 +77,6 @@ pub enum Title {
 }
 
 /// How thick the letters and the icons are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Weight {
-    Light,
-    Normal,
-    Bold,
-    Heavy,
-}
-
 /// How the tiles of a section are. Sizes in px at 100 %.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tiles {
@@ -170,23 +162,6 @@ pub enum Foot {
     Spread,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Font {
-    /// The one the rest of lumbak is written in.
-    Own,
-    Mono,
-    Serif,
-    Technical,
-    Hand,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Case {
-    Same,
-    Upper,
-    Lower,
-}
-
 /// What is drawn on the panel's ground, faintly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pattern {
@@ -222,9 +197,6 @@ pub struct Theme {
     pub dim: Rgba,
     /// The icons take these in turn.
     pub icons: Vec<Rgb>,
-    pub font: Font,
-    pub weight: Weight,
-    pub case: Case,
     /// From the panel's edge; between two things; and between two sections.
     pub edge: f32,
     pub gap: f32,
@@ -278,12 +250,9 @@ words! {
     Lit: Box "box", Icon "icon", Words "words";
     Slide: Bar "bar", Block "block", Line "line", Notches "notches", Ruler "ruler", Dial "dial", Pillar "pillar";
     Title: Own "own", Thing "thing";
-    Weight: Light "light", Normal "normal", Bold "bold", Heavy "heavy";
     Mixer: Under "under", Beside "beside", None "none";
     Status: None "none", Line "line", Number "number";
     Foot: Row "row", Spread "spread";
-    Font: Own "own", Mono "mono", Serif "serif", Technical "technical", Hand "hand";
-    Case: Same "same", Upper "upper", Lower "lower";
     Pattern: None "none", Dots "dots", Grid "grid", Lines "lines", Stars "stars", Rain "rain", Waves "waves", Leaves "leaves";
 }
 
@@ -367,9 +336,6 @@ pub fn read(id: &'static str, text: &str) -> Result<Theme, String> {
                 let Value::List(list) = value else { return Err(format!("{key}: a list of colours")) };
                 t.icons = list.iter().map(|one| hex(key, one).map(rgb)).collect::<Result<_, _>>()?;
             }
-            "font" => t.font = word(key, value)?,
-            "weight" => t.weight = word(key, value)?,
-            "case" => t.case = word(key, value)?,
             "edge" => t.edge = number(key, value, 6.0, 24.0)?,
             "gap" => t.gap = number(key, value, 0.0, 16.0)?,
             "apart" => t.apart = number(key, value, 0.0, 28.0)?,
@@ -535,9 +501,6 @@ impl Theme {
             ink: white(255),
             dim: white(168),
             icons: Vec::new(),
-            font: Font::Own,
-            weight: Weight::Normal,
-            case: Case::Same,
             edge: 18.0,
             gap: 8.0,
             apart: 14.0,
@@ -641,14 +604,6 @@ impl Theme {
     /// How the wide tiles are, or the small ones.
     pub fn tiles(&self, wide: bool) -> &Tiles {
         if wide { &self.wide } else { &self.small }
-    }
-
-    pub fn cased(&self, text: &str) -> String {
-        match self.case {
-            Case::Same => text.to_string(),
-            Case::Upper => text.to_uppercase(),
-            Case::Lower => text.to_lowercase(),
-        }
     }
 }
 

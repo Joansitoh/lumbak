@@ -4581,6 +4581,12 @@ fn run() -> Result<()> {
             }
             let keep = (!trial || has("--data")).then_some(&*data);
             blocks::look(&mut bars, blocks::Room { painter: &painter, start: &mut start, icons: &mut icons, mind: &mind, loads: &mut loads, ais: &mut ais, devices: &mut devices, chosen: &mut chosen, keep })?;
+            // (What a wide tile of the quick settings says under its name has changed.)
+            for bar in bars.iter_mut() {
+                if bar.brief_due() {
+                    tune_one(bar, &painter, heard, &tuned, leaving)?;
+                }
+            }
             for app in apps.begun.drain(..) {
                 bars.iter_mut().try_for_each(|bar| bar.begin(&painter, &app))?;
             }
