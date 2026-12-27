@@ -124,11 +124,12 @@ impl Discord {
             self.held.as_ref()?.read()
         });
         let (Some(held), Some(says)) = (&mut self.held, says) else { return false };
-        if says[what as usize] != muted {
+        let now = Instant::now();
+        held.own.says(says, self.told.swap(false, Relaxed), now);
+        if held.own.ask(what, muted, now) {
             // (Whatever that answers it may have been done: it isn't pressed twice, and what Discord says is shown in a second.)
             _ = held.press(what);
         }
-        held.own.ask(what, muted, Instant::now());
         true
     }
 

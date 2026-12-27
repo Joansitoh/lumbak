@@ -87,14 +87,19 @@ impl Own {
         if std::mem::replace(&mut self.says, says) != says {
             self.tells = told;
         }
-        for (asked, is) in self.asked.iter_mut().zip(says) {
-            *asked = asked.filter(|(to, until)| *to != is && now < *until);
+        // (Not as soon as it says so: of two quick presses, the first is still to come.)
+        for asked in &mut self.asked {
+            *asked = asked.filter(|(_, until)| now < *until);
         }
         self.again = now + if self.tells { Self::SELDOM } else { Self::SOON };
     }
 
-    pub fn ask(&mut self, what: What, muted: bool, now: Instant) {
+    /// The user wants that muted, or not. Whether its key has to be pressed: Discord may not say yet that it did what was asked a
+    /// moment ago, and it will.
+    pub fn ask(&mut self, what: What, muted: bool, now: Instant) -> bool {
+        let press = self.is_muted(what) != muted;
         self.asked[what as usize] = Some((muted, now + Self::SOON));
+        press
     }
 
     pub fn is_muted(&self, what: What) -> bool {
@@ -317,9 +322,25 @@ mod tests {
         assert_eq!(shows(&own), [true; 2]);
         // It doesn't do this: the key is back when its time is over, seen or not.
         own.ask(What::Microphone, false, from + ms(200));
-        assert_eq!((shows(&own), own.next(false)), ([false, true], Some(from + ms(1_200))));
+        assert_eq!((shows(&own), own.next(false)), ([false, true], Some(from + ms(1_000))));
         own.says([true; 2], false, from + ms(1_200));
         assert_eq!((shows(&own), own.next(false)), ([true; 2], None));
+    }
+
+    /// Discord takes a moment to say what it did: each quick press is one there too, and the key here goes by the last.
+    #[test]
+    fn quick_presses_are_all_pressed_and_the_last_one_shows() {
+        let (from, ms) = (Instant::now(), Duration::from_millis);
+        let mut own = Own::new([false; 2], from);
+        for (at, muted) in [(0, true), (60, false), (120, true)] {
+            own.says([false; 2], false, from + ms(at));
+            assert!(own.ask(What::Microphone, muted, from + ms(at)), "{at}");
+        }
+        for (at, says) in [(150, true), (200, false), (250, true)] {
+            own.says([says, false], true, from + ms(at));
+            assert!(own.is_muted(What::Microphone), "{at}");
+        }
+        assert!(!own.ask(What::Microphone, true, from + ms(300)), "it is so already");
     }
 
     #[test]

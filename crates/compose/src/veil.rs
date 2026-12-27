@@ -1,16 +1,20 @@
 //! A colour that comes from nothing: over the foot of a picture, which melts into what is under it; over the ends of a
-//! list, which fade. The compositor draws the gradient, and takes it to another colour; nothing is painted.
-use crate::{Painter, Shape};
+//! list, which fade. How much there is of it is painted once, and
+//! the compositor pours the colour through that and takes it to another.
+//!
+//! Not a gradient of the compositor's: on a screen with HDR it is brighter than a plate of the very same colour, and its ends
+//! are seen as bands. (No capture shows it.)
+use crate::{Painter, Shape, Surface, paint};
 use windows::Foundation::TimeSpan;
 use windows::UI::Color;
-use windows::UI::Composition::{CompositionColorGradientStop, CompositionMappingMode, SpriteVisual};
+use windows::UI::Composition::{CompositionColorBrush, CompositionStretch, SpriteVisual};
 use windows::core::{Interface, Result, h};
 use windows_numerics::{Vector2, Vector3};
 
 pub struct Veil {
     visual: SpriteVisual,
-    /// Each with how much there is of the colour there, 0 to 1.
-    stops: Vec<(CompositionColorGradientStop, f32)>,
+    colour: CompositionColorBrush,
+    _much: Surface,
 }
 
 impl Veil {
@@ -18,18 +22,18 @@ impl Veil {
     /// both 0 to 1.
     pub fn new(painter: &Painter, at: Shape, tint: Color, much: &[(f32, f32)]) -> Result<Self> {
         let (comp, visual) = (&painter.comp, painter.comp.CreateSpriteVisual()?);
-        let brush = comp.CreateLinearGradientBrush()?;
-        brush.SetMappingMode(CompositionMappingMode::Relative)?;
-        brush.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
-        brush.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        let (all, mut stops) = (brush.ColorStops()?, Vec::new());
-        for (place, much) in much {
-            let stop = comp.CreateColorGradientStopWithOffsetAndColor(*place, part(tint, *much))?;
-            all.Append(&stop)?;
-            stops.push((stop, *much));
-        }
-        visual.SetBrush(&brush)?;
-        let veil = Veil { visual, stops };
+        // (As many steps as there are of a colour: it is stretched to whatever size it has.)
+        let through = Surface::new(painter, 1, 256)?;
+        let white = |much: f32| Color { A: (255.0 * much).round() as u8, R: 255, G: 255, B: 255 };
+        let much: Vec<_> = much.iter().map(|(place, much)| (*place, white(*much))).collect();
+        through.paint(|dc| paint::shaded(dc, Shape { x: 0.0, y: 0.0, w: 1.0, h: 256.0, r: 0.0 }, &much))?;
+        let mask = comp.CreateSurfaceBrushWithSurface(&through.surface)?;
+        mask.SetStretch(CompositionStretch::Fill)?;
+        let (colour, poured) = (comp.CreateColorBrushWithColor(tint)?, comp.CreateMaskBrush()?);
+        poured.SetMask(&mask)?;
+        poured.SetSource(&colour)?;
+        visual.SetBrush(&poured)?;
+        let veil = Veil { visual, colour, _much: through };
         veil.place(at)?;
         Ok(veil)
     }
@@ -46,8 +50,7 @@ impl Veil {
 
     /// It goes to another colour, as soon as a [`Plate`](crate::Plate) told at the same time does.
     pub fn tint(&self, to: Color) -> Result<()> {
-        let comp = self.visual.Compositor()?;
-        self.stops.iter().try_for_each(|(stop, much)| crate::glass::recolour(&comp, &stop.cast()?, part(to, *much)))
+        crate::glass::recolour(&self.visual.Compositor()?, &self.colour.cast()?, to)
     }
 
     /// Fade to `opacity`, 0 to 1, in `ms`.
@@ -57,10 +60,6 @@ impl Veil {
         fade.SetDuration(TimeSpan { Duration: ms.max(1) * 10_000 })?;
         self.visual.StartAnimation(h!("Opacity"), &fade)
     }
-}
-
-fn part(of: Color, much: f32) -> Color {
-    Color { A: (f32::from(of.A) * much).round() as u8, ..of }
 }
 
 impl Drop for Veil {

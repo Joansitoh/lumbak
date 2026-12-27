@@ -180,16 +180,21 @@ fn run(to: Sender<Say>, from: Receiver<Say>, shared: &Mutex<Shared>, mut owed: O
             owed.holds().iter().for_each(|(what, app)| _ = set(of(*what), app, true));
         }
         done += asked.len() as u32;
-        for (what, app, muted) in asked {
+        for (n, (what, app, muted)) in asked.iter().enumerate() {
+            // (Of several quick ones that waited, only the last counts.)
+            if asked[n + 1..].iter().any(|(w, a, _)| w == what && a == app) {
+                continue;
+            }
+            let (what, muted) = (*what, *muted);
             // (Of a call that ended meanwhile, nothing: nobody would give it back.)
-            let own = discord.as_mut().filter(|d| wins::same_key(&d.app, &app)).is_some_and(|d| d.turn(what, muted));
+            let own = discord.as_mut().filter(|d| wins::same_key(&d.app, app)).is_some_and(|d| d.turn(what, muted));
             if own {
                 // (Muted by Windows before the keys were found, it stays so until this click: given back by itself, a
                 // microphone that the user had muted would be heard.)
-                owed.let_go(what, &app);
-            } else if !muted || calls.of(&app) {
-                owed.set(what, &app, muted);
-                set(of(what), &app, muted);
+                owed.let_go(what, app);
+            } else if !muted || calls.of(app) {
+                owed.set(what, app, muted);
+                set(of(what), app, muted);
             }
         }
         owed.end(|app| calls.of(app));
