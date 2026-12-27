@@ -346,10 +346,10 @@ pub fn pretend(bar: windows::Win32::Foundation::HWND, ask: fn(), flat: bool, sev
     let only = std::env::args().skip_while(|arg| arg != "--fake-flyouts").nth(1).filter(|arg| !arg.starts_with("--"));
     // What some of them carry, if they do yet: 33 two buttons; 32 a box and two more; 9 a box that nobody answers.
     let extra = |id: u32| {
-        let button = |label: &str| Button { label: label.into(), go: Go::App(format!("{label} {id}")) };
+        let button = |label: &str| Button { label: label.into(), go: Go::App(format!("{label} {id}")), tone: Default::default() };
         let reply = |to: &str| Some(Reply { input: "box".into(), hint: "Type a made-up reply".into(), go: Go::App(to.into()) });
         match id {
-            33 => Extra { launch: Some(Go::App("the body of 33".into())), buttons: vec![Button { label: "Open a link".into(), go: Go::Link("https://example.com".into()) }, Button { label: String::new(), go: Go::Dismiss }], ..Extra::default() },
+            33 => Extra { launch: Some(Go::App("the body of 33".into())), buttons: vec![Button { label: "Open a link".into(), go: Go::Link("https://example.com".into()), tone: Default::default() }, Button { label: String::new(), go: Go::Dismiss, tone: Default::default() }], ..Extra::default() },
             32 => Extra { buttons: vec![button("Mark as read"), button("Quiet this one for a long while")], reply: reply("the answer to 32"), ..Extra::default() },
             9 => Extra { reply: reply(NOBODY), ..Extra::default() },
             _ => Extra::default(),

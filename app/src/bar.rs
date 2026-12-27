@@ -45,6 +45,7 @@ mod marks;
 mod marks81;
 mod menu;
 mod music;
+mod notice;
 pub mod own_icons;
 mod plans;
 mod peek_controls;
@@ -70,6 +71,7 @@ pub use drawer::{Moved, Sign, Stowed};
 pub use folders::Pulled;
 pub use home::{Home, Spot};
 pub use menu::{About, Act, Of};
+pub use notice::Notice;
 pub use peek_controls::{Control, Player};
 pub use plans::{brand, reason, told};
 pub use quick::{Quick, REACHES};
@@ -343,6 +345,9 @@ pub struct Bar {
     open: Option<Panel>,
     /// What is typed in a notification's box, in the panel that is open.
     draft: Option<reply::Draft>,
+    /// The notification that has just come, while it shows; and where the pointer is, which keeps it there.
+    notice: Option<notice::Card>,
+    pointer: Option<(f32, f32)>,
     /// What a click in the panel can land on, as it was painted.
     spots: Vec<(Shape, Spot)>,
     title: Text,
@@ -486,7 +491,7 @@ impl Bar {
         let (home, dates, quick) = (home::Pieces::new(painter, scale)?, home::Pieces::new(painter, scale)?, quick::Pieces::new(painter, scale, [written(px(11.0), 400, Color { A: 200, ..WHITE })?, small])?);
         let music = music::Music::new(painter, sound, scale, edge.stands())?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, gone: Vec::new() };
+        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, gone: Vec::new() };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -597,7 +602,7 @@ impl Bar {
         // Open, the pill is its panel: the same glass, its foot where it was. (At a side it leaves its row: `beside_row`; and
         // on one bar it stays as it is.)
         let open = self.open.filter(|_| !self.stands() && !self.apart());
-        let (pill_w, pill_h) = if open == Some(Panel::Home) { self.home_size() } else { (self.pair(self.faces[0].size()).0 as f32, h) };
+        let (pill_w, pill_h) = if open == Some(Panel::Home) { self.home_size() } else if let Some(card) = self.notice_size().filter(|_| !self.stands() && !self.apart()) { card } else { (self.pair(self.faces[0].size()).0 as f32, h) };
         let (status_w, status_h) = if open == Some(Panel::Quick) { self.quick_size() } else { (status_w, h) };
         let clock = if open == Some(Panel::Month) { self.dates_size() } else { (self.pair(self.time.size()).0 as f32 + 2.0 * self.ends(), h) };
         // With nothing to tell yet, a widget's pill takes no place: it waits under the edge of the screen.
@@ -708,6 +713,9 @@ impl Bar {
     /// (Paint it first: `head`, `quick`.)
     pub fn open(&mut self, to: Option<Panel>) -> Result<()> {
         self.menu_away()?;
+        if to.is_some() {
+            self.notice_away()?;
+        }
         if self.open != to {
             self.draft = None;
             if let Some(panel) = to {
@@ -791,6 +799,7 @@ impl Bar {
         if let Some(panel) = self.board() {
             self.glass_of(panel).go(self.panel_at(panel))?;
         }
+        self.lay_notice()?;
         if self.fit != was {
             self.give(was)?;
         }
@@ -1145,9 +1154,9 @@ impl Bar {
         self.stage()
     }
 
-    /// The pill is its panel now, and its face is not seen.
+    /// The pill is its panel now, or a notification's card, and its face is not seen.
     fn unfaced(&self) -> bool {
-        self.open == Some(Panel::Home) && !self.apart()
+        (self.open == Some(Panel::Home) || self.noticed()) && !self.apart()
     }
 
     /// A face of two lines beside a picture (or a glyph, with none), as wide as its words within
@@ -1367,7 +1376,7 @@ impl Bar {
         if let Some(flat) = &self.flat {
             return self.flat_hit(flat, x, y);
         }
-        if let Some(hit) = self.hit_board(x, y) {
+        if let Some(hit) = self.hit_board(x, y).or_else(|| self.hit_notice(x, y)) {
             return Some(hit);
         }
         if within(clock) {
@@ -1427,6 +1436,7 @@ impl Bar {
     /// The pointer is there, or gone: the light goes under that app.
     pub fn point(&mut self, at: Option<(f32, f32)>) -> Result<()> {
         self.away.near = at.is_some();
+        self.pointer = at;
         if self.menu.is_some() {
             return self.point_menu(at);
         }
@@ -1464,6 +1474,7 @@ impl Bar {
             _ => None,
         })?;
         self.point_flyout(at)?;
+        self.point_notice(hit)?;
         self.point_song(hit == Some(Hit::Home(Spot::Seek)))?;
         // In the pill's panel, or the clock's, over what can be clicked.
         let on = |panel| match hit {

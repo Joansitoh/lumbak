@@ -3,6 +3,7 @@
 use crate::paint::colour;
 use crate::{Context, Painter, Shape, Tint};
 use std::cell::Cell;
+use std::time::Duration;
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
 use windows::UI::Color;
 use windows::UI::Composition::{AnimationIterationBehavior, CompositionEllipseGeometry, CompositionPropertySet, CompositionStrokeCap, ShapeVisual, SpringScalarNaturalMotionAnimation};
@@ -38,6 +39,22 @@ impl Level {
         }
         self.spring.SetFinalValue(&PropertyValue::CreateSingle(part)?.cast::<IReference<f32>>()?)?;
         self.props.StartAnimation(h!("v"), &self.spring)
+    }
+
+    /// Fill, from wherever it is, and empty evenly for as long as is left. One animation of the compositor's, and nobody
+    /// counts.
+    pub fn drain(&self, left: Duration) -> Result<()> {
+        const FILLS: f32 = 240.0;
+        self.to.set(0.0);
+        let comp = self.props.Compositor()?;
+        let ms = (left.as_millis() as f32).max(2.0 * FILLS);
+        let (full, even) = (FILLS / ms, comp.CreateLinearEasingFunction()?);
+        let way = comp.CreateScalarKeyFrameAnimation()?;
+        way.InsertExpressionKeyFrame(0.0, h!("this.StartingValue"))?;
+        way.InsertKeyFrameWithEasingFunction(full, 1.0 - full, &even)?;
+        way.InsertKeyFrameWithEasingFunction(1.0, 0.0, &even)?;
+        way.SetDuration(TimeSpan { Duration: (ms * 10_000.0) as i64 })?;
+        self.props.StartAnimation(h!("v"), &way)
     }
 }
 

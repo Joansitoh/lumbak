@@ -321,7 +321,7 @@ mod tests {
         let extra = read(&elements(CHAT).unwrap(), true);
         assert_eq!(extra.launch, Some(Go::App("open&key=1".into())));
         assert_eq!(extra.reply.map(|r| (r.input, r.hint, r.go)), Some(("box".into(), "Type a reply".into(), Go::App("send".into()))));
-        assert_eq!(extra.buttons, [Button { label: "Edit".into(), go: Go::Link("made-up:edit?a=1&b=2".into()) }]);
+        assert_eq!(extra.buttons, [Button { label: "Edit".into(), go: Go::Link("made-up:edit?a=1&b=2".into()), tone: Default::default() }]);
     }
 
     #[test]

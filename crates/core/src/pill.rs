@@ -1,12 +1,14 @@
 //! What the pill says: one thing at a time, the most pressing. A pure function of the state and the
-//! moment: nothing is queued, so what was covered comes back by itself if it still has time.
+//! moment, so what was covered comes back by itself if it still has time. Only notifications wait for each other: the next
+//! one has its time when the one that shows has gone ([`State::turn`]).
 use crate::timer::{self, Kind, Status, Timer};
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 /// How long the volume stays after each change.
 const VOLUME: Duration = Duration::from_millis(1500);
-/// How long a notification that the pointer was on stays once that leaves, at least.
-const AFTER: Duration = Duration::from_millis(1500);
+/// How many notifications wait at most: of more, the oldest are only in the panel.
+const WAITING: usize = 5;
 /// The same notification again this soon is the same one.
 const REPEAT: Duration = Duration::from_secs(4);
 
@@ -25,6 +27,8 @@ pub struct Notification {
     pub text: String,
     /// The app it comes from.
     pub sender: String,
+    /// Somebody is calling: it goes before the others, and stays until it is answered or gone.
+    pub call: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,13 +45,15 @@ pub struct Track {
 pub struct State {
     /// The last change of the volume, and until when it shows: `volume_changed` sets both.
     pub volume: Option<(Volume, Instant)>,
-    /// The newest notification, and until when it shows: `note` sets both. `None` dismisses it.
-    pub notification: Option<(Notification, Instant)>,
+    /// The notification that shows, and until when (a call: until it goes); and those that wait for it.
+    shown: Option<(Notification, Option<Instant>)>,
+    waiting: VecDeque<Notification>,
     /// How long a notification shows, for those still to come.
     pub notification_time: Duration,
-    /// The pointer is on the pill, and on a notification there: that one stays while it is, before anything else.
-    over: bool,
+    /// The pointer is on it, or it is being answered: it stays.
     held: bool,
+    /// An answer to it is being written: not even a call takes its place.
+    pub answering: bool,
     /// Windows is in do not disturb.
     pub do_not_disturb: bool,
     pub timer: Option<Timer>,
@@ -65,10 +71,11 @@ impl Default for State {
     fn default() -> Self {
         State {
             volume: None,
-            notification: None,
+            shown: None,
+            waiting: VecDeque::new(),
             notification_time: Duration::from_secs(6),
-            over: false,
             held: false,
+            answering: false,
             do_not_disturb: false,
             timer: None,
             media: None,
@@ -93,21 +100,107 @@ impl State {
             return false;
         }
         self.recent.push((new.title.clone(), new.text.clone(), now));
-        self.notification = Some((new, now + self.notification_time));
-        self.held = self.over;
+        self.turn(now);
+        // (While they stay off the pill only the newest has its time: they don't come one after another when that ends.)
+        // (And the same one again, as our own are, is in the place of the last.)
+        self.waiting.retain(|n| n.id != new.id);
+        if self.shown.as_ref().is_none_or(|(n, _)| n.id == new.id) || self.silent(now) {
+            self.show(new, now);
+        } else if !new.call {
+            if self.waiting.len() == WAITING {
+                self.waiting.pop_front();
+            }
+            self.waiting.push_back(new);
+        } else {
+            self.first(new, now);
+        }
         true
     }
 
-    /// The pointer is on the pill now, or not. False if it was already so.
+    /// A call takes the place of the one that shows, which waits for it; or, while that is being answered, comes next.
+    fn first(&mut self, call: Notification, now: Instant) {
+        match self.shown.take_if(|_| !self.answering) {
+            Some((before, _)) => {
+                self.waiting.push_front(before);
+                self.show(call, now);
+            }
+            None => self.waiting.push_front(call),
+        }
+    }
+
+    /// It is known now that this one is a call: what a notification carries may come after its words.
+    pub fn rings(&mut self, id: u32, now: Instant) {
+        match &mut self.shown {
+            Some((n, until)) if n.id == id => (n.call, *until) = (true, None),
+            _ => {
+                if let Some(i) = self.waiting.iter().position(|n| n.id == id && !n.call)
+                    && let Some(new) = self.waiting.remove(i)
+                {
+                    self.first(Notification { call: true, ..new }, now);
+                }
+            }
+        }
+    }
+
+    fn show(&mut self, new: Notification, now: Instant) {
+        let until = (!new.call).then(|| now + self.notification_time);
+        self.shown = Some((new, until));
+    }
+
+    fn next(&mut self, now: Instant) {
+        self.shown = None;
+        if let Some(next) = self.waiting.pop_front() {
+            self.show(next, now);
+        }
+    }
+
+    /// The one that shows gives its place to the next, if its time is over. To be called before asking what the pill says.
+    pub fn turn(&mut self, now: Instant) {
+        if self.silent(now) {
+            self.waiting.clear();
+        }
+        if !self.held && matches!(self.shown, Some((_, Some(until))) if until <= now) {
+            self.next(now);
+        }
+    }
+
+    /// That notification has been seen, or put away.
+    pub fn away(&mut self, id: u32, now: Instant) {
+        self.keep(|n| n != id, now);
+    }
+
+    /// Of those there are, only the ones `there` says, by their ids.
+    pub fn keep(&mut self, there: impl Fn(u32) -> bool, now: Instant) {
+        self.waiting.retain(|n| there(n.id));
+        if self.shown.as_ref().is_some_and(|(n, _)| !there(n.id)) {
+            self.next(now);
+        }
+    }
+
+    /// The notification the pill tells of.
+    pub fn notified(&self, now: Instant) -> Option<&Notification> {
+        let (notification, until) = self.shown.as_ref().filter(|_| !self.silent(now))?;
+        (self.held || until.is_none_or(|until| now < until)).then_some(notification)
+    }
+
+    /// How many wait for it.
+    pub fn more(&self) -> usize {
+        self.waiting.len()
+    }
+
+    /// When it goes by itself, if it does.
+    pub fn until(&self) -> Option<Instant> {
+        self.shown.as_ref().filter(|_| !self.held)?.1
+    }
+
+    /// The pointer is on the notification now (or it is being answered), or not: then all its time starts again. False if it was already so.
     pub fn point(&mut self, over: bool, now: Instant) -> bool {
-        if over == self.over {
+        if over == std::mem::replace(&mut self.held, over) {
             return false;
         }
-        if let Some((_, until)) = self.notification.as_mut().filter(|_| self.held) {
-            *until = (*until).max(now + AFTER);
+        if let (false, Some((_, Some(until)))) = (over, &mut self.shown) {
+            *until = now + self.notification_time;
         }
-        self.held = over && matches!(face(self, now), Face::Notification(_));
-        self.over = over;
         true
     }
 
@@ -138,19 +231,15 @@ pub enum Face {
 
 /// The first that applies, from the most pressing to the least.
 pub fn face(state: &State, now: Instant) -> Face {
-    if let Some((notification, _)) = state.notification.as_ref().filter(|_| state.held && !state.silent(now)) {
-        return Face::Notification(notification.clone());
-    }
+    state.notified(now).map_or_else(|| behind(state, now), |n| Face::Notification(n.clone()))
+}
+
+/// What it says besides a notification, which may be on a card of its own.
+pub fn behind(state: &State, now: Instant) -> Face {
     if let Some((volume, until)) = state.volume
         && now < until
     {
         return Face::Volume(volume);
-    }
-    if let Some((notification, until)) = &state.notification
-        && now < *until
-        && !state.silent(now)
-    {
-        return Face::Notification(notification.clone());
     }
     if let Some(timer) = state.timer
         && timer.state(now) != Status::Over
@@ -193,21 +282,22 @@ pub fn identity(face: &Face) -> Identity<'_> {
     }
 }
 
-/// How long until the face changes by itself; `None` if it won't. Round it up to what the system's
+/// How long until the face, or what is behind it, changes by itself; `None` if it won't. Round it up to what the system's
 /// timer can count, and ask again after it rings or anything in the state changes. The hour is part of
 /// the state: the greeting's changes come with the app's clock, not from here.
 pub fn next_change(state: &State, now: Instant) -> Option<Duration> {
     // Between one of these moments and the next the face stays the same, so the first one that shows
     // another face is the answer. The timer's next second is also how a timer ends.
     let volume = state.volume.as_ref().map(|(_, until)| *until);
-    let notification = state.notification.as_ref().map(|(_, until)| *until);
+    let notification = state.until();
     let second = state.timer.filter(|t| t.state(now) == Status::Running).map(|t| {
         let left = t.left(now);
         now + (left - Duration::from_secs(timer::seconds(left) - 1))
     });
-    let shown = face(state, now);
+    let both = |at| (face(state, at), behind(state, at));
+    let shown = both(now);
     let moments = [volume, notification, second].into_iter().flatten();
-    moments.filter(|&at| at > now && face(state, at) != shown).min().map(|at| at - now)
+    moments.filter(|&at| at > now && both(at) != shown).min().map(|at| at - now)
 }
 
 #[cfg(test)]
@@ -223,7 +313,7 @@ mod tests {
     }
 
     fn notification(id: u32) -> Notification {
-        Notification { id, title: format!("title {id}"), text: "text".into(), sender: "Mail".into() }
+        Notification { id, title: format!("title {id}"), text: "text".into(), sender: "Mail".into(), call: false }
     }
 
     fn track(title: &str, playing: bool) -> Track {
@@ -240,15 +330,20 @@ mod tests {
 
     /// The faces from `now` on, each with when it began (ms), waking only when `next_change` says.
     fn play(state: &State, now: Instant, most: usize) -> Vec<(u128, Face)> {
-        let (mut at, mut out) = (now, vec![(0, face(state, now))]);
+        let mut state = state.clone();
+        state.turn(now);
+        let (mut at, mut out) = (now, vec![(0, face(&state, now))]);
         while out.len() < most
-            && let Some(wait) = next_change(state, at)
+            && let Some(wait) = next_change(&state, at)
         {
             assert!(wait > Duration::ZERO);
-            assert_eq!(face(state, at + wait - Duration::from_nanos(1)), out.last().unwrap().1, "nothing changes sooner");
+            assert_eq!(face(&state, at + wait - Duration::from_nanos(1)), out.last().unwrap().1, "nothing changes sooner");
             at += wait;
-            assert_ne!(face(state, at), out.last().unwrap().1, "woken for nothing");
-            out.push(((at - now).as_millis(), face(state, at)));
+            state.turn(at);
+            // (Under a notification it may be only what is behind it that changes.)
+            if face(&state, at) != out.last().unwrap().1 {
+                out.push(((at - now).as_millis(), face(&state, at)));
+            }
         }
         out
     }
@@ -257,10 +352,10 @@ mod tests {
     fn the_most_pressing_first() {
         let now = Instant::now();
         let mut s = busy(Kind::Timer, now);
+        assert_eq!((face(&s, now), behind(&s, now)), (Face::Notification(notification(1)), Face::Volume(vol(40))));
+        s.away(1, now);
         assert_eq!(face(&s, now), Face::Volume(vol(40)));
         s.volume = None;
-        assert_eq!(face(&s, now), Face::Notification(notification(1)));
-        s.notification = None;
         assert_eq!(face(&s, now), Face::Timer { kind: Kind::Timer, left: ms(60_000), fraction: 1.0, paused: false });
         s.timer.as_mut().unwrap().pause(now + ms(15_000));
         let paused = Face::Timer { kind: Kind::Timer, left: ms(45_000), fraction: 0.75, paused: true };
@@ -293,7 +388,7 @@ mod tests {
         assert_eq!(next_change(&s, now + ms(2500)), None);
     }
 
-    /// Whoever is reading it has it for as long as the pointer is on it, whatever sounds; and a moment more.
+    /// Whoever is reading it has it for as long as the pointer is on it; and then all of its time again.
     #[test]
     fn a_notification_under_the_pointer_stays() {
         let now = Instant::now();
@@ -301,43 +396,91 @@ mod tests {
         s.note(notification(1), now);
         let (note, song) = (Face::Notification(notification(1)), Face::Media(track("song", true)));
         assert!(s.point(true, now + ms(3000)) && !s.point(true, now + ms(3001)));
-        s.volume_changed(vol(40), now + ms(3500));
+        assert_eq!(s.until(), None);
         assert_eq!(play(&s, now + ms(3500), 9), [(0, note.clone())]);
         s.point(false, now + ms(20_000));
-        assert_eq!(play(&s, now + ms(20_000), 9), [(0, note.clone()), (1500, song.clone())]);
-        // One that has gone doesn't come back with the pointer; and one that comes under it stays.
+        assert_eq!(play(&s, now + ms(20_000), 9), [(0, note), (6000, song.clone())]);
+        // One that has gone doesn't come back with the pointer.
+        s.turn(now + ms(30_000));
         s.point(true, now + ms(30_000));
         assert_eq!(face(&s, now + ms(30_000)), song);
-        s.note(notification(2), now + ms(31_000));
-        assert_eq!(play(&s, now + ms(31_000), 9), [(0, Face::Notification(notification(2)))]);
-        s.notification = None;
-        assert_eq!(face(&s, now + ms(32_000)), song);
     }
 
     #[test]
-    fn the_volume_covers_a_notification_which_returns_if_it_has_time() {
+    fn the_volume_is_behind_a_notification() {
         let now = Instant::now();
         let mut s = State::default();
         s.note(notification(1), now);
         let (note, idle) = (Face::Notification(notification(1)), Face::Idle(Greeting::Evening));
-
         s.volume_changed(vol(40), now + ms(2000));
-        let from = now + ms(2000);
-        assert_eq!(play(&s, from, 9), [(0, Face::Volume(vol(40))), (1500, note), (4000, idle.clone())]);
-
+        assert_eq!(next_change(&s, now + ms(2000)), Some(ms(1500)), "what is behind it changes");
+        assert_eq!(play(&s, now + ms(2000), 9), [(0, note.clone()), (4000, idle.clone())]);
         s.volume_changed(vol(41), now + ms(5000));
-        assert_eq!(play(&s, now + ms(5000), 9), [(0, Face::Volume(vol(41))), (1500, idle)], "its time ran out meanwhile");
+        assert_eq!(play(&s, now + ms(5000), 9), [(0, note), (1000, Face::Volume(vol(41))), (1500, idle)]);
+    }
+
+    /// Each has its own time, from when it shows.
+    #[test]
+    fn notifications_wait_for_each_other() {
+        let now = Instant::now();
+        let mut s = State { notification_time: ms(10_000), ..State::default() };
+        (1..=3).for_each(|id| assert!(s.note(notification(id), now + ms(id as u64 * 1000))));
+        assert_eq!(s.more(), 2);
+        let note = |id| Face::Notification(notification(id));
+        let from = now + ms(3000);
+        assert_eq!(play(&s, from, 9), [(0, note(1)), (8000, note(2)), (18_000, note(3)), (28_000, Face::Idle(Greeting::Evening))]);
+        // One put away gives its place at once, and one that waited is no longer there.
+        s.away(2, from);
+        s.away(1, from);
+        assert_eq!((face(&s, from), s.more(), next_change(&s, from)), (note(3), 0, Some(ms(10_000))));
+        s.keep(|_| false, from);
+        assert_eq!(face(&s, from), Face::Idle(Greeting::Evening));
     }
 
     #[test]
-    fn a_newer_notification_takes_the_place() {
+    fn only_so_many_wait_and_the_oldest_give_way() {
         let now = Instant::now();
-        let mut s = State { notification_time: ms(10_000), ..State::default() };
-        s.note(notification(1), now);
-        s.note(notification(2), now + ms(3000));
-        assert_eq!(face(&s, now + ms(12_999)), Face::Notification(notification(2)));
-        assert_eq!(next_change(&s, now + ms(3000)), Some(ms(10_000)));
-        assert_eq!(face(&s, now + ms(13_000)), Face::Idle(Greeting::Evening));
+        let mut s = State::default();
+        (1..=40).for_each(|id| assert!(s.note(notification(id), now)));
+        assert_eq!(s.more(), WAITING);
+        let shown: Vec<_> = play(&s, now, 40).into_iter().filter_map(|(_, f)| if let Face::Notification(n) = f { Some(n.id) } else { None }).collect();
+        assert_eq!(shown, [1, 36, 37, 38, 39, 40]);
+    }
+
+    /// It goes before the rest, for as long as it rings; but not over what is being written.
+    #[test]
+    fn a_call_goes_first_and_stays() {
+        let now = Instant::now();
+        let call = |id| Notification { call: true, ..notification(id) };
+        let mut s = State::default();
+        (1..=2).for_each(|id| assert!(s.note(notification(id), now)));
+        s.note(call(3), now + ms(2000));
+        assert_eq!((s.until(), s.more()), (None, 2));
+        assert_eq!(play(&s, now + ms(60_000), 9), [(0, Face::Notification(call(3)))]);
+        s.point(true, now + ms(60_000));
+        s.point(false, now + ms(60_001));
+        assert_eq!(s.until(), None);
+        s.away(3, now + ms(61_000));
+        let seen: Vec<_> = play(&s, now + ms(61_000), 9).into_iter().map(|(at, _)| at).collect();
+        assert_eq!(seen, [0, 6000, 12_000]);
+        s.answering = true;
+        s.note(call(4), now + ms(62_000));
+        assert_eq!(face(&s, now + ms(62_000)), Face::Notification(notification(1)));
+        s.away(1, now + ms(63_000));
+        assert_eq!(face(&s, now + ms(63_000)), Face::Notification(call(4)));
+    }
+
+    #[test]
+    fn a_call_may_be_known_to_be_one_later() {
+        let now = Instant::now();
+        let mut s = State::default();
+        (1..=2).for_each(|id| assert!(s.note(notification(id), now)));
+        s.rings(2, now);
+        s.rings(9, now);
+        assert_eq!((s.notified(now).map(|n| (n.id, n.call)), s.until(), s.more()), (Some((2, true)), None, 1));
+        s.away(2, now);
+        s.rings(1, now);
+        assert_eq!((s.notified(now).map(|n| (n.id, n.call)), s.until()), (Some((1, true)), None));
     }
 
     #[test]
@@ -357,7 +500,7 @@ mod tests {
         assert!(!s.note(same(2), now + ms(1000)), "another id is no difference");
         assert!(s.note(notification(3), now + ms(2000)));
         assert!(!s.note(same(4), now + ms(3999)), "nor is one in between");
-        assert_eq!(face(&s, now + ms(3999)), Face::Notification(notification(3)));
+        assert_eq!(s.more(), 1);
         assert!(s.note(same(5), now + ms(4000)), "ignored repeats don't lengthen the wait");
         let other_text = Notification { text: "more".into(), ..same(6) };
         assert!(s.note(other_text, now + ms(4001)));
@@ -368,7 +511,8 @@ mod tests {
         let now = Instant::now();
         let mut s = State { do_not_disturb: true, ..State::default() };
         s.note(notification(1), now);
-        assert_eq!((face(&s, now), next_change(&s, now)), (Face::Idle(Greeting::Evening), None));
+        s.note(notification(2), now);
+        assert_eq!((face(&s, now), next_change(&s, now), s.more()), (Face::Idle(Greeting::Evening), None, 0));
         s.volume_changed(vol(40), now);
         assert_eq!(face(&s, now), Face::Volume(vol(40)), "the volume is not a notification");
     }
@@ -392,8 +536,8 @@ mod tests {
         let s = busy(Kind::Timer, now);
         let seen = play(&s, now, 5);
         let when: Vec<_> = seen.iter().map(|(at, _)| *at).collect();
-        assert_eq!(when, [0, 1500, 6000, 7000, 8000]);
-        assert!(matches!(seen[2].1, Face::Timer { left, .. } if left == ms(54_000)));
+        assert_eq!(when, [0, 6000, 7000, 8000, 9000]);
+        assert!(matches!(seen[1].1, Face::Timer { left, .. } if left == ms(54_000)));
 
         // Started mid-second, it changes when its own seconds do.
         assert_eq!(next_change(&s, now + ms(7300)), Some(ms(700)));
@@ -449,7 +593,7 @@ mod options {
 
     fn busy(now: Instant) -> State {
         let mut s = State { media: Some(Track { title: "song".into(), artist: String::new(), app: String::new(), playing: true }), ..State::default() };
-        s.note(Notification { id: 1, title: "hi".into(), text: String::new(), sender: String::new() }, now);
+        s.note(Notification { id: 1, title: "hi".into(), text: String::new(), sender: String::new(), call: false }, now);
         s
     }
 

@@ -1802,3 +1802,8 @@ Centro
 
 Volume of each app
 Volume de cada app
+
+# ---- The main pill's cards
+
+{many} more
+mais {many}

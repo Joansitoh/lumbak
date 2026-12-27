@@ -14,7 +14,7 @@ const fn rgb(v: u32) -> Color {
 pub struct Seen {
     pub bar: Bar,
     pub painter: Painter,
-    icons: Icons,
+    pub icons: Icons,
     pub engine: Engine,
     _wall: Surface,
 }
@@ -59,7 +59,7 @@ impl Seen {
         bar.tell("12:34")?;
         let mut icons = Icons::new();
         for (n, rgb) in HUES.into_iter().enumerate() {
-            for (side, dressed) in [32.0, 24.0, 22.0, 16.0].into_iter().flat_map(|v| [(v, true), (v, false)]) {
+            for (side, dressed) in [44.0, 32.0, 24.0, 22.0, 16.0].into_iter().flat_map(|v| [(v, true), (v, false)]) {
                 let side = (side * scale).round() as u32;
                 icons.have.insert((Self::app(n), side, dressed), Some(icon(side, rgb)));
             }

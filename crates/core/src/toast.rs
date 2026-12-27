@@ -32,11 +32,23 @@ pub enum Go {
     Dismiss,
 }
 
+/// How the toast says a button is to be seen. Never told from its words, which are in any language.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tone {
+    #[default]
+    Plain,
+    /// It takes the call, or whatever is well.
+    Good,
+    /// It turns the call down, or can't be undone.
+    Bad,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Button {
     /// Empty: whoever shows it says it, in the user's language. (Only for [`Go::Dismiss`].)
     pub label: String,
     pub go: Go,
+    pub tone: Tone,
 }
 
 /// A box to answer in, and the button beside it, which sends what is typed.
@@ -58,6 +70,8 @@ pub struct Extra {
     /// What each of its inputs has before the user touches it: Windows hands them all to the app, whichever button is
     /// pressed.
     pub inputs: Vec<(String, String)>,
+    /// Somebody is calling.
+    pub call: bool,
 }
 
 /// The extras of the toast with these elements (`toast`, `input` and `action`; the rest are passed over). `takes`: its
@@ -72,8 +86,11 @@ pub fn read(elements: &[Element], takes: bool) -> Extra {
         "system" => (what == "dismiss").then_some(Go::Dismiss),
         _ => None,
     };
+    let toast = named("toast").next();
+    let styled = toast.is_some_and(|t| t.get("useButtonStyle").eq_ignore_ascii_case("true"));
     let mut extra = Extra {
-        launch: named("toast").next().and_then(|t| go(t.get("activationType"), t.get("launch"))),
+        launch: toast.and_then(|t| go(t.get("activationType"), t.get("launch"))),
+        call: toast.is_some_and(|t| t.get("scenario").eq_ignore_ascii_case("incomingCall")),
         inputs: named("input").take(MOST).map(|i| (i.get("id").into(), i.get("defaultInput").into())).collect(),
         ..Extra::default()
     };
@@ -89,7 +106,16 @@ pub fn read(elements: &[Element], takes: bool) -> Extra {
             }
             // (One with only a picture can't be told from another.)
             None if label.is_empty() && go != Go::Dismiss => {}
-            None if extra.buttons.len() < MOST => extra.buttons.push(Button { label, go }),
+            None if extra.buttons.len() < MOST => {
+                let tone = match action.get("hint-buttonStyle") {
+                    "Success" if styled => Tone::Good,
+                    "Critical" if styled => Tone::Bad,
+                    // (To put a call away is to turn it down.)
+                    _ if extra.call && go == Go::Dismiss => Tone::Bad,
+                    _ => Tone::Plain,
+                };
+                extra.buttons.push(Button { label, go, tone });
+            }
             None => {}
         }
     }
@@ -133,7 +159,7 @@ mod tests {
     }
 
     fn button(label: &str, go: Go) -> Button {
-        Button { label: label.into(), go }
+        Button { label: label.into(), go, tone: Tone::Plain }
     }
 
     /// A message, as a chat app sends it: a click, a box with its button, another button and one of its menu.
@@ -174,6 +200,20 @@ mod tests {
     fn of_windows_own_only_dismiss_is_ours_to_do() {
         let own = |what| element("action", &[("content", ""), ("arguments", what), ("activationType", "system")]);
         assert_eq!(read(&[own("snooze"), own("dismiss")], true).buttons, [button("", Go::Dismiss)]);
+    }
+
+    #[test]
+    fn a_call_says_which_button_is_which_by_its_style_and_not_its_words() {
+        let action = |label, how: &[(&str, &str)]| element("action", &[&[("content", label), ("arguments", "a")], how].concat());
+        let tones = |toast: &[(&str, &str)]| {
+            let all = [element("toast", toast), action("Contestar", &[("hint-buttonStyle", "Success")]), action("Decline", &[("hint-buttonStyle", "Critical")]), action("Decline", &[]), element("action", &[("arguments", "dismiss"), ("activationType", "system")])];
+            let extra = read(&all, true);
+            (extra.call, extra.buttons.iter().map(|b| b.tone).collect::<Vec<_>>())
+        };
+        use Tone::{Bad, Good, Plain};
+        assert_eq!(tones(&[("scenario", "incomingCall"), ("useButtonStyle", "true")]), (true, vec![Good, Bad, Plain, Bad]));
+        assert_eq!(tones(&[("scenario", "incomingCall")]), (true, vec![Plain, Plain, Plain, Bad]));
+        assert_eq!(tones(&[("scenario", "reminder")]), (false, vec![Plain; 4]));
     }
 
     #[test]

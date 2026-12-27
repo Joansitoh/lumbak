@@ -213,6 +213,9 @@ pub fn words() -> Vec<Word> {
 impl Bar {
     /// The box of that notification, if its card is there.
     fn answer_of(&mut self, id: u32) -> Option<&mut Answer> {
+        if self.notice.is_some() {
+            return self.notice.as_mut()?.answer(id);
+        }
         if self.open == Some(Panel::Home) { self.home.answer(id) } else { self.flyout_answer(id) }
     }
 
@@ -334,7 +337,7 @@ mod tests {
 
     fn extra(buttons: usize, reply: bool) -> Extra {
         let go = || Go::App("made up".into());
-        let buttons = (0..buttons).map(|n| Button { label: format!("A long enough button {n}"), go: go() }).collect();
+        let buttons = (0..buttons).map(|n| Button { label: format!("A long enough button {n}"), go: go(), tone: Default::default() }).collect();
         Extra { buttons, reply: reply.then(|| Reply { input: "box".into(), hint: "Type".into(), go: go() }), ..Extra::default() }
     }
 
@@ -379,6 +382,6 @@ mod tests {
 
     #[test]
     fn windows_own_button_is_said_by_us() {
-        assert!(!label(&Button { label: String::new(), go: Go::Dismiss }).is_empty());
+        assert!(!label(&Button { label: String::new(), go: Go::Dismiss, tone: Default::default() }).is_empty());
     }
 }

@@ -49,7 +49,7 @@ Their order is the user's (below); this one is what it starts as. Its edge is th
 | Load | Processor, memory, graphics card and its memory, disk (each of 100, with a ring if asked), network down and up (a rate): those chosen | Grows into its history (below), or Task Manager | A widget: it can be turned off. Right click: its menu (below). Read every 2 s on its own thread, and not while every bar is out of the way or nobody is at the screen. A change paints nothing |
 | AI usage | For up to four of the providers the user added, by its logo, the limit most used or the money left, as a number or with a ring | Grows into its panel: all of them, whose each is, and all its limits, in pages (below) | A widget, off to begin with. Asked every 5 min, one short thread for all |
 | Peripherals | The device with least battery, or up to four, by what it is and its number; red when it is low, a bolt while it charges | Grows into its panel: all of them by their names, each with its bar, and a button for Windows' settings | A widget, off to begin with. Asked every 2 min while a bar is seen |
-| The pill | One thing at a time, the most pressing (below) | Grows into its panel; on a notification, brings its sender | Wheel: volume |
+| The pill | One thing at a time, the most pressing (below) | Grows into its panel | Wheel: volume. A notification that comes makes it grow into a card (below) |
 | Start | Windows' mark, first in the apps' island (none with Start in the pill) | The Start menu grows out of it (below), or goes back; or Windows' own opens | The Windows key, while we are the taskbar. Lit as under the pointer while its menu is open |
 | Apps | Pins, and the open apps, the new ones last; a dot for each window up to three, a line for the one in front. A badge with how much waits to be read, how far something is, and a light while one asks for the user (below). Dragged to another place, or together into a folder (below) | Starts, brings, goes to its next window, or minimises; a folder opens | Right click: the app's own menu (below). Resting on one: its name, then live pictures of its windows; resting on a picture: that window whole; a picture dragged out: that window goes there. Win+number |
 | Status | An arrow while some of the tray's icons are kept away, the icons that show (while we are the taskbar), network, sound, battery | The arrow: the drawer (below). An icon: passed to its program. The rest: grows into the quick settings (below) | Wheel: volume. Icons are dragged in and out of the drawer |
@@ -98,11 +98,28 @@ The tests in `fit.rs` lay out a whole bar on a monitor that isn't there (`Screen
 the pointer, with 1 to 59 of them and all along the row; and in Windows 10's look on every row.
 
 **What the pill says** is a pure function of the state (`lumbak_core::pill`, with tests), the first that applies: the
-volume for 1.5 s after it changes; a new notification for 6 s (not in do-not-disturb or during a focus session); a
-running timer; what is playing; what is paused; a greeting. No queue: a newer notification replaces the one shown. The
+volume for 1.5 s after it changes; a running timer; what is playing; what is paused; a greeting. The
 same thing again (the volume a notch higher) is painted in place; another thing comes in softly while the old one
 leaves fast and the glass takes its size, swinging a little when it grows and never when it shrinks. One timer waits
 for the moment the face changes by itself; nothing ticks otherwise.
+
+**A notification that comes** (`app/src/bar/notice.rs`) makes the pill's glass grow into a card, with its foot where it was: the
+sender's icon, its name, the title, two lines of the text, its box to answer in and its buttons (`reply.rs`, below), and a cross with a
+ring that empties in the 6 s it stays. In our look Base the card is a glass of its own that comes out of the pill, and at a side of
+the screen it grows beside the bar, as the panels do. What goes on meanwhile is said behind it (`pill::behind`) and is there when it closes.
+
+- The ring is one animation of the compositor's (`Level::drain`), told when the time starts and not again. With the pointer on the card, or
+  while it is answered, it fills and stops, and then all the time starts again.
+- The next one waits (`State::turn`): the card says how many do, five at most (of more, the oldest are only in the panel), and goes from one to the next
+  without closing. One put away anywhere else leaves it too.
+- A call (`scenario="incomingCall"` in the toast) goes before the rest and stays until it is answered or gone. Its buttons are green and red only
+  if the toast says which is which (`hint-buttonStyle`, or Windows' own "dismiss"): never by their words, which are in any language.
+- None comes in do-not-disturb, in a focus session or over a full-screen app. A bar that hides by itself comes in for it.
+- With a panel of that bar open there is no card: the pill says it in its row, as wide as its words, and a click brings its sender.
+- Its box takes the keyboard when it is clicked, and gives it back to whoever had it when it is left or sent.
+- A flat look has no pill, so no card: there Windows' own banners stay.
+
+`--fake-pill` plays all of it with made-up notifications in some 15 s.
 
 **Music on the pill** (`app/src/bar/music.rs`): the track's picture at the left end, the title over the artist, and the
 waves of what is sounding at the right one. With no picture, the icon of the app that plays, on a plate of its main colour taken into
@@ -1073,7 +1090,7 @@ back, `Screen::long` and `deep` its size. What is inside a box is not turned: a 
 
 **Out of the way.** A bar is out for one of two reasons: the user wants it to hide by itself, or a full-screen app
 has its monitor. One function decides (`lumbak_core::hide`, with tests), each bar for its monitor, at the end of each
-turn of the loop, so nothing that opens or closes has anybody to tell: a panel and the live pictures
+turn of the loop, so nothing that opens or closes has anybody to tell: a panel, a notification's card and the live pictures
 count as open in one place (`Bar::engaged`). The motion is one too: the pills go under their edge on their springs, and
 half a second later the window that shows is hidden; coming back, the window is there first. A timer runs only while a bar
 waits to turn.

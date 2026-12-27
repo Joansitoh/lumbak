@@ -121,7 +121,7 @@ fn pick() {
 
 fn tell(title: String, text: &str) {
     if let Ok(mut says) = SAYS.lock() {
-        *says = Some(Notification { id: crate::OURS, title, text: text.into(), sender: String::new() });
+        *says = Some(Notification { id: crate::OURS, title, text: text.into(), sender: String::new(), call: false });
     }
     post(WM_PICKED);
 }

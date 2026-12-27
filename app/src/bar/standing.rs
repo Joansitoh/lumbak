@@ -167,6 +167,9 @@ impl Bar {
 
     /// The pill of a bar that stands that is open, and how big its panel is.
     pub(super) fn panel_of_row(&self) -> Option<(Part, (f32, f32))> {
+        if let Some(size) = self.notice_size().filter(|_| self.stands() && !self.apart()) {
+            return Some((Part::Pill, size));
+        }
         match self.open.filter(|_| self.stands() && !self.apart())? {
             Panel::Home => Some((Part::Pill, self.home_size())),
             Panel::Quick => Some((Part::Status, self.quick_size())),
