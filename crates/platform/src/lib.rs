@@ -42,6 +42,7 @@ pub mod quick;
 pub mod radios;
 pub mod recent;
 pub mod resume;
+pub mod seek;
 pub mod sessions;
 pub mod start_pins;
 pub mod status;

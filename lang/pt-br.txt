@@ -490,8 +490,14 @@ D
 
 # ---- Start and Alt + Tab
 
-Search apps and settings
-Buscar apps e configurações
+Search apps, files and settings
+Buscar apps, arquivos e configurações
+
+Apps, files and settings
+Apps, arquivos e configurações
+
+Searching
+Buscando
 
 Pinned
 Fixados

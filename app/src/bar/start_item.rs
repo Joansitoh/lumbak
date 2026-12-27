@@ -198,8 +198,8 @@ impl Bar {
                 let (key, name) = start.pins.get(i)?;
                 (key.clone(), name.clone(), false, i >= start.pinned && !start.lent)
             }
-            Key::Thing(i) | Key::Often(i) => {
-                let entry = &start.index.entries()[i];
+            Key::Thing(i) | Key::Often(i) if !start.entry(i).file() => {
+                let entry = start.entry(i);
                 (entry.key.to_string(), entry.name.to_string(), entry.page(), matches!(is, Key::Often(_)))
             }
             _ => return None,

@@ -200,7 +200,7 @@ use lumbak_core::todo::Todo;
 use lumbak_core::toast::{Extra, Go};
 use lumbak_core::wins::Click;
 use lumbak_platform::icons::Icon;
-use lumbak_platform::{autostart, awake, banners, brightness, buttons, calls, clipboard, flyouts, fullscreen, keys, levels, media, notes, outputs, power, programs, quick as switches, radios, recent, status, taskbar, tray, wins};
+use lumbak_platform::{autostart, awake, banners, brightness, buttons, calls, clipboard, flyouts, fullscreen, keys, levels, media, notes, outputs, power, programs, quick as switches, radios, recent, seek, status, taskbar, tray, wins};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -1753,6 +1753,7 @@ fn start_away(bars: &mut [Bar], i: usize, opened: &mut Option<(HWND, HWND)>, bac
 fn start_does(bars: &mut [Bar], i: usize, start: &mut Start, opened: &mut Option<(HWND, HWND)>, ask: Ask, trial: bool) -> Result<()> {
     match &ask {
         Ask::Close => {}
+        Ask::File(_) if trial => eprintln!("would open a file"), // (which one is nobody's business)
         _ if trial => eprintln!("would do: {ask:?}"),
         Ask::Start(key) => start.start(key, bars[i].start_text()),
         // The only place where anything is asked for as administrator: from the user's own key or click, and Windows asks
@@ -1938,6 +1939,7 @@ fn run() -> Result<()> {
     let lift = if take { bar::MARGIN } else { after("--lift").and_then(|s| s.parse().ok()).unwrap_or(96.0) };
     let mut icons = Icons::new();
     let mut start = Start::new(data.clone(), [|| post(WM_START_READ), || post(WM_START_ICON)], has("--timing"));
+    start.look_in(Some(seek::Options { windows: true }));
     let mut apps = Apps::default();
     let mut pins = State::load(&data);
     if (has("--fake-arrange") || has("--fake-drop") || has("--fake-icons") || has("--fake-monitors")) && pins.pins.is_empty() {

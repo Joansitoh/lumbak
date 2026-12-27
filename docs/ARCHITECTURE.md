@@ -1174,7 +1174,18 @@ and one letter wrong. Accents and case don't count; other names people use and t
 found as well. What was started from the menu goes up, most of all if it was for the same letters (`started.toml`, at
 most 400 lines, in the data folder). All names are one run of folded bytes with a mark where each word starts: 111 KB for
 136 apps and 158 pages, built in 1.5 ms. A key takes 0.1 to 0.25 ms, 0.9 at worst
-(`cargo run --release -p lumbak-platform --example search`). No files and no web.
+(`cargo run --release -p lumbak-platform --example search`). No web.
+
+*Files, folders and what is inside a page of the settings* are not in that index: they are looked for as one types, on a thread
+(`lumbak_platform::seek`) that begins with the first letter, sleeps between keys and ends with the menu, and with it all it had:
+closed, nothing of it is in memory. The newest letters are what it goes for. It asks the index Windows keeps (OLE DB,
+`Search.CollatorDSO`), by the start of each word of a name, or of what the file says after a `>`; and reads the rest of the list of
+settings, those with their conditions met on this PC. Everything is ranked by the same rules (`search::best`), and
+`search::blend` says what shows: the files after the apps and the settings, with room for three at least, and before them only when what is typed
+is in those by chance. What a build leaves behind and a shortcut to an app that already shows are left out (`core::files`). In
+the menu (`start_found.rs`) what was found keeps its place while the next answer comes, as far as it still is what is typed; the light stays on what the
+user went to; and an Enter that has nothing yet waits. A file's path is written down nowhere, not even in `started.toml`.
+Control Panel's tasks that only a command line opens (some sixty) are not there: lumbak runs none.
 
 Each thing in the list is a surface painted once, when it comes; its icon comes in when it has been read. A key paints the field's
 line and what it brings: what stays slides to its place, what goes fades. The list is a strip behind a window
@@ -1557,7 +1568,7 @@ the options change.
 | The option goes off, a way out, a panic, a kill (the guard), `--restore`, the session ending | Each is put back as it was, from `banners.toml`, written before anything is turned off |
 | An app uninstalled meanwhile | Forgotten; its settings are not made again |
 
-Not there yet: files in Start's search, settings, moving in and out of the screen.
+Not there yet: settings, moving in and out of the screen.
 
 ## Rules
 

@@ -8,10 +8,15 @@
 //! Each typed word has to be found, in the best of these ways: the whole name, its start, a word's start,
 //! the initials ("vsc"), the middle of a word, the letters in order each beginning a word or following
 //! the one before ("vscode"), or a letter away ("visaul"). What was started before goes up ([`Started`]).
+//!
+//! The files, the folders and the settings inside a page are not kept here: whoever looks for them ranks them by the
+//! same rules ([`best`]), and [`blend`] says what shows of it all.
+//!
 //! The rules are v1's; how they are kept isn't: here all the names are one run of bytes, folded once.
 use crate::json;
 use crate::offers::Can;
 use crate::store::{self, Value};
+use std::collections::HashSet;
 use std::io;
 use std::ops::Range;
 use std::path::Path;
@@ -45,6 +50,17 @@ fn plain(c: char) -> Option<char> {
     })
 }
 
+/// What a thing found is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Kind {
+    /// An app, or something of Windows' settings: its key says which.
+    #[default]
+    Known,
+    /// Of the user's: their key is the path.
+    File,
+    Folder,
+}
+
 /// Something that can be found, as whoever read it gives it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Item {
@@ -60,11 +76,16 @@ pub struct Item {
     /// What the shell can do with it besides opening it.
     pub can: Can,
     /// The folder of the Start menu an app's shortcut is in, the outermost; empty if it is in none, or if nobody asked.
+    /// Of a file or a folder, where it is, as it is told.
     pub folder: String,
+    pub kind: Kind,
 }
 
-/// How a setting's key starts.
+/// How a setting's key starts. What follows is a page's id, and maybe what is asked for in it ("&target=<id>").
 pub const PAGE: &str = "page:";
+/// How the key of one of Control Panel's starts, before its canonical name; and that of one that is a link.
+pub const PANEL: &str = "page:panel:";
+pub const LINK: &str = "page:link:";
 
 /// One thing in the index: what is shown of it, and where what it is found by is.
 pub struct Entry {
@@ -73,6 +94,7 @@ pub struct Entry {
     pub sign: Option<char>,
     pub can: Can,
     pub folder: Box<str>,
+    pub kind: Kind,
     /// Of `Index::fields`, the first its name.
     fields: Range<u32>,
     /// Of `Index::phrases`.
@@ -83,6 +105,18 @@ impl Entry {
     /// A page of Windows' settings, not an app.
     pub fn page(&self) -> bool {
         self.key.starts_with(PAGE)
+    }
+
+    /// A file or a folder: its key is a path of the user's, which is nothing to write down.
+    pub fn file(&self) -> bool {
+        self.kind != Kind::Known
+    }
+}
+
+impl From<Item> for Entry {
+    /// One that no index has: it is shown, not looked for.
+    fn from(item: Item) -> Entry {
+        Entry { name: item.name.into(), key: item.key.into(), sign: item.sign, can: item.can, folder: item.folder.into(), kind: item.kind, fields: 0..0, phrases: 0..0 }
     }
 }
 
@@ -119,11 +153,21 @@ const BEHIND: i32 = 200;
 impl Index {
     pub fn new(mut items: Vec<Item>) -> Index {
         items.sort_by_cached_key(|i| (i.key.starts_with(PAGE), fold(&i.name)));
+        Index::of(items)
+    }
+
+    /// The same, of things in the order they are to have when they are found as well.
+    fn of(items: Vec<Item>) -> Index {
         let mut index = Index { apps: items.iter().filter(|i| !i.key.starts_with(PAGE)).count(), ..Default::default() };
         for item in items {
             let first = index.fields.len() as u32;
             index.field(&item.name, false);
-            if !item.key.starts_with(PAGE) {
+            if item.kind == Kind::File {
+                // ("notes" is all of "notes.txt")
+                if let Some((stem, _)) = item.name.rsplit_once('.').filter(|n| !n.0.is_empty()) {
+                    index.field(stem, false);
+                }
+            } else if item.kind == Kind::Known && !item.key.starts_with(PAGE) {
                 let (programs, aliases) = other_names(&item);
                 aliases.iter().for_each(|a| index.field(a, false));
                 programs.iter().for_each(|p| index.field(p, true));
@@ -134,7 +178,7 @@ impl Index {
                 index.phrases.push('\n');
             }
             let (fields, phrases) = (first..index.fields.len() as u32, from..index.phrases.len() as u32);
-            index.entries.push(Entry { name: item.name.into(), key: item.key.into(), sign: item.sign, can: item.can, folder: item.folder.into(), fields, phrases });
+            index.entries.push(Entry { name: item.name.into(), key: item.key.into(), sign: item.sign, can: item.can, folder: item.folder.into(), kind: item.kind, fields, phrases });
         }
         index.entries.shrink_to_fit();
         index.fields.shrink_to_fit();
@@ -195,6 +239,11 @@ impl Index {
 
     /// The best `most` for what is typed, best first: places in `entries`. Nothing typed finds nothing.
     pub fn search(&self, typed: &str, started: &Started, most: usize) -> Vec<usize> {
+        self.ranked(typed, started, most).into_iter().map(|f| f.at).collect()
+    }
+
+    /// The same, with how well each is found.
+    pub fn ranked(&self, typed: &str, started: &Started, most: usize) -> Vec<Hit> {
         let typed = fold(typed);
         let words: Vec<&str> = typed.split_whitespace().collect();
         if words.is_empty() {
@@ -204,22 +253,22 @@ impl Index {
         let bonus = started.bonuses(&apart);
         let mut rows = Rows::default();
         // How well it is found, and that with what else counts.
-        let mut found: Vec<(i32, i32, usize)> = Vec::new();
+        let mut found: Vec<Hit> = Vec::new();
         for (i, entry) in self.entries.iter().enumerate() {
             let score = self.score(entry, &words, &together, &apart, &mut rows);
             if score > 0 {
                 let extra = bonus.of(&entry.key) - if entry.page() { BEHIND } else { 0 };
-                found.push((score, score + extra, i));
+                found.push(Hit { found: score, counts: score + extra, at: i });
             }
         }
         // Next to a word that was really found, scattered letters and typos are noise: "code" doesn't
         // want "COpias DE seguridad".
-        if found.iter().any(|f| f.0 >= STRONG) {
-            found.retain(|f| f.0 >= WEAK);
+        if found.iter().any(|f| f.found >= STRONG) {
+            found.retain(|f| f.found >= WEAK);
         }
-        found.sort_by_key(|f| (-f.1, f.2));
+        found.sort_by_key(|f| (-f.counts, f.at));
         found.truncate(most);
-        found.into_iter().map(|f| f.2).collect()
+        found
     }
 
     /// Every word found, in any order: their average, and more if the name has them as they were typed.
@@ -272,6 +321,59 @@ impl Index {
     fn phrases_of(&self, entry: &Entry) -> &str {
         &self.phrases[entry.phrases.start as usize..entry.phrases.end as usize]
     }
+}
+
+/// How well something is found: `at` is its place in the list it is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hit {
+    /// By its names alone.
+    pub found: i32,
+    /// And with what else counts: it was started before, it is a setting.
+    pub counts: i32,
+    pub at: usize,
+}
+
+/// Of those things, the best `most` for what is typed, best first; of two found as well, the first given.
+/// `sure`: whoever gives them has found them already, so that one these rules don't find goes last, not away.
+pub fn best(typed: &str, items: Vec<Item>, started: &Started, most: usize, sure: bool) -> Vec<(Hit, Item)> {
+    let index = Index::of(items.clone());
+    let mut hits = index.ranked(typed, started, usize::MAX);
+    if sure {
+        let missed: Vec<usize> = (0..items.len()).filter(|i| hits.iter().all(|h| h.at != *i)).collect();
+        hits.extend(missed.into_iter().map(|at| Hit { found: 1, counts: 1, at }));
+    }
+    hits.truncate(most);
+    let mut items: Vec<Option<Item>> = items.into_iter().map(Some).collect();
+    hits.into_iter().filter_map(|h| Some((h, items[h.at].take()?))).collect()
+}
+
+/// How many settings show where apps are found too.
+const SETTINGS: usize = 4;
+/// How many of the files have their place whatever else is found.
+const FILES: usize = 3;
+
+/// Of what is found, the best `most` to show, best first. `things`: the apps and the settings, each with whether it is a
+/// setting; `files`: the files and the folders. Each comes best first, and the answer is the `at`s.
+///
+/// The files go after the things, and have room for a few at least; but before them when what was typed is in a file's
+/// name and in the things only by chance.
+pub fn blend(things: &[(Hit, bool)], files: &[Hit], most: usize) -> Vec<usize> {
+    let apps = things.iter().any(|t| !t.1);
+    let mut settings = 0;
+    let mut shown: Vec<usize> = Vec::new();
+    for (hit, setting) in things {
+        settings += usize::from(*setting);
+        if !setting || !apps || settings <= SETTINGS {
+            shown.push(hit.at);
+        }
+    }
+    shown.truncate(most - files.len().min(FILES.min(most / 2)));
+    let rest = files.iter().map(|f| f.at).take(most - shown.len());
+    let by_chance = things.iter().all(|t| t.0.found < WEAK) && files.first().is_some_and(|f| f.found >= STRONG);
+    if by_chance {
+        return rest.chain(shown.iter().copied()).collect();
+    }
+    shown.iter().copied().chain(rest).collect()
 }
 
 // ---- One word in one name
@@ -664,12 +766,14 @@ impl Bonuses<'_> {
 
 // ---- Windows' settings
 
-/// The pages of Windows' settings, from the list Windows keeps for its own search: a JSON list of
-/// objects, `"<property>": {"Type": 12, "Value": "<text>"}`, in Windows' language. Only whole pages:
-/// the list has seven times as many single settings, for a megabyte of phrases. A name comes once.
-pub fn pages(json: &str) -> Vec<Item> {
+/// Windows' settings, from the list Windows keeps for its own search: a JSON list of objects,
+/// `"<property>": {"Type": 12, "Value": "<text>"}`, in Windows' language. Whole pages only; or, with `parts`, all but
+/// those: the settings inside them, the old Control Panel's and Windows Security's, seven times as many. A name comes
+/// once. `holds`: whether a condition Windows gives with one (`shcond://…`) is met on this PC.
+pub fn settings(json: &str, parts: bool, holds: impl Fn(&str) -> bool) -> Vec<Item> {
     let mut found: Vec<Item> = Vec::new();
-    let mut entry = Page::default();
+    let mut names = HashSet::new();
+    let mut entry = Setting::default();
     let (mut depth, mut property, mut value) = (0, String::new(), false);
     let mut rest = json;
     while let Some(at) = rest.find(['{', '}', '"']) {
@@ -679,9 +783,14 @@ pub fn pages(json: &str) -> Vec<Item> {
             b'{' => depth += 1,
             b'}' => {
                 depth -= 1;
-                if depth == 0 {
-                    let page = std::mem::take(&mut entry).item();
-                    found.extend(page.filter(|p| !found.iter().any(|f| f.name == p.name)));
+                match depth {
+                    0 => {
+                        let whole = entry.at.setting.is_empty();
+                        let item = std::mem::take(&mut entry).item(&holds).filter(|item| parts != (whole && !item.key.starts_with(PANEL) && !item.key.starts_with(LINK)));
+                        found.extend(item.filter(|item| names.insert(fold(&item.name))));
+                    }
+                    1 => entry.placed(),
+                    _ => {}
                 }
             }
             _ => {
@@ -693,7 +802,7 @@ pub fn pages(json: &str) -> Vec<Item> {
                         property = text;
                     }
                 } else if value {
-                    entry.set(&property, text.replace(['\n', '\r', '\t'], " "));
+                    entry.set(&property, text.replace(['\n', '\r', '\t'], " "), depth > 2);
                 }
             }
         }
@@ -701,39 +810,104 @@ pub fn pages(json: &str) -> Vec<Item> {
     found
 }
 
+/// Where something is in the Settings app.
+#[derive(Default)]
+struct Spot {
+    page: String,
+    /// What is asked for in the page: `&target=<setting>`, or `&group=<group>`.
+    setting: String,
+    group: String,
+    section: String,
+}
+
 /// An object of that list, as far as it has been read.
 #[derive(Default)]
-struct Page {
+struct Setting {
     name: String,
     phrases: String,
     font: String,
     sign: String,
-    id: String,
-    /// A setting or a group of them inside the page.
-    part: bool,
+    condition: String,
+    host: String,
+    link: String,
+    /// Of the places it is in, the one that is being read; and the first with a page, or else the first.
+    reading: Spot,
+    at: Spot,
 }
 
-impl Page {
-    fn set(&mut self, property: &str, text: String) {
+/// Who opens a setting: the old Control Panel, by its canonical name; or the Settings app, Windows Security's pages by a link.
+const BY_PANEL: &str = "{7E0522FC-1AC4-41CA-AFD0-3610417A9C41}";
+const BY_SETTINGS: &str = "{6E6DDBCB-9C89-434B-A994-D5F22239523B}";
+/// Those of its sections that are no page, and what opens them.
+const SECTIONS: [(&str, &str); 2] = [("SettingsPageGroupNetwork", "ms-settings:network"), ("SettingsPageGroupPrivacy", "ms-settings:privacy")];
+
+impl Setting {
+    /// `placed`: of one of the places it is in, not of itself.
+    fn set(&mut self, property: &str, text: String, placed: bool) {
         match property {
             "System.Comment" => self.name = text.trim().to_string(),
             "System.HighKeywords" => self.phrases = text,
             "System.Setting.FontFamily" => self.font = text,
             "System.Setting.Glyph" => self.sign = text,
-            "System.Setting.PageID" if self.id.is_empty() => self.id = text,
-            "System.Setting.SettingID" | "System.Setting.GroupID" => self.part |= !text.is_empty(),
+            "System.Setting.Condition" => self.condition = text,
+            "System.Setting.HostID" => self.host = text,
+            "System.AppUserModel.ActivationContext" => self.link = text.trim().to_string(),
+            "System.Setting.PageID" if placed => self.reading.page = text,
+            // (Control Panel's own are GUIDs.)
+            "System.Setting.PageID" if self.at.page.is_empty() && !text.starts_with('{') => self.at.page = text,
+            "System.Setting.SettingID" => self.reading.setting = text,
+            "System.Setting.GroupID" => self.reading.group = text,
+            "System.Setting.PageGroupID" => self.reading.section = text,
             _ => {}
         }
     }
 
-    /// None for what isn't a page: a part of one, one of the old Control Panel (a GUID), one with no name.
-    fn item(self) -> Option<Item> {
-        if self.part || self.name.is_empty() || self.name.starts_with('@') || self.id.is_empty() || self.id.starts_with('{') || self.font.contains("HoloLens") {
+    /// One of its places was read whole.
+    fn placed(&mut self) {
+        let place = std::mem::take(&mut self.reading);
+        if self.at.page.is_empty() && (!place.page.is_empty() || self.at.section.is_empty()) {
+            self.at = place;
+            if self.at.setting.is_empty() {
+                if !self.at.group.is_empty() {
+                    self.at.setting = format!("&group={}", self.at.group);
+                }
+            } else {
+                self.at.setting = format!("&target={}", self.at.setting);
+            }
+        }
+    }
+
+    /// None for one with no name, one for another kind of PC, or one that only a command line opens.
+    // ponytail: those are some sixty of Control Panel's ("Edit the system environment variables"), and nothing here runs a command
+    // line. Windows has them as things of its own in `shell:::{ED7BA470-8E54-465E-825C-99712043E01C}`: list them there, if missed.
+    fn item(self, holds: impl Fn(&str) -> bool) -> Option<Item> {
+        if self.name.is_empty() || self.name.starts_with('@') || self.font.contains("HoloLens") {
+            return None;
+        }
+        let link = &self.link;
+        let key = if !self.at.page.is_empty() && !self.at.page.starts_with('{') {
+            format!("{PAGE}{}{}", self.at.page, self.at.setting)
+        } else if link.is_empty() {
+            format!("{LINK}{}", SECTIONS.iter().find(|s| s.0 == self.at.section)?.1)
+        } else if self.host.eq_ignore_ascii_case(BY_PANEL) {
+            format!("{PANEL}{link}")
+        } else if self.host.eq_ignore_ascii_case(BY_SETTINGS) {
+            match link {
+                l if l.contains(':') => format!("{LINK}{l}"),
+                l if l.eq_ignore_ascii_case("none") => format!("{LINK}windowsdefender:"),
+                l => format!("{LINK}windowsdefender://{l}"),
+            }
+        } else if link.starts_with("shell:") {
+            format!("{LINK}{link}")
+        } else {
+            return None;
+        };
+        if !self.condition.is_empty() && !holds(&self.condition) {
             return None;
         }
         // Another font: Settings' own, a file inside the app.
         let sign = self.sign.chars().next().filter(|_| ["Segoe Fluent Icons", "Segoe MDL2 Assets"].contains(&self.font.as_str()));
-        Some(Item { name: self.name, key: format!("{PAGE}{}", self.id), phrases: self.phrases, sign, ..Item::default() })
+        Some(Item { name: self.name, key, phrases: self.phrases, sign, ..Item::default() })
     }
 }
 
@@ -1009,6 +1183,10 @@ mod tests {
         {"System.Setting.PageID":{"Type":12,"Value":"SettingsPageAgain"},"System.Comment":{"Type":12,"Value":"Configuración de pantalla"}}
     ]"#;
 
+    fn pages(json: &str) -> Vec<Item> {
+        settings(json, false, |_| true)
+    }
+
     #[test]
     fn only_whole_pages_are_read_each_name_once() {
         let pages = pages(CACHE);
@@ -1029,6 +1207,77 @@ mod tests {
             assert_eq!(found(&index, typed, &Started::default()), [name]);
         }
         assert!(found(&index, "onitor", &Started::default()).is_empty());
+    }
+
+    /// Of each kind that isn't a page, as Windows writes them.
+    const PARTS: &str = r#"[
+        {"SettingPaths":[{"System.Setting.PageID":{"Type":12,"Value":"SettingsPageMouse"}}],"System.Comment":{"Type":12,"Value":"Mouse"}},
+        {"SettingPaths":[{"System.Setting.PageGroupID":{"Type":12,"Value":"SettingsPageGroupDevices"}},
+          {"System.Setting.PageID":{"Type":12,"Value":"SettingsPageMouse"},"System.Setting.SettingID":{"Type":12,"Value":"Pointer_Speed"},"System.Setting.GroupID":{"Type":12,"Value":"SettingsGroupMouse"}},
+          {"System.Setting.PageID":{"Type":12,"Value":"SettingsPageOther"}}],
+         "System.Comment":{"Type":12,"Value":"Change the pointer speed"},"System.HighKeywords":{"Type":12,"Value":"cursor;fast"}},
+        {"SettingPaths":[{"System.Setting.PageID":{"Type":12,"Value":"SettingsPageApps"},"System.Setting.GroupID":{"Type":12,"Value":"SettingsGroupApps"}}],
+         "System.Comment":{"Type":12,"Value":"Add or remove programs"}},
+        {"SettingPaths":[{"System.Setting.PageGroupID":{"Type":12,"Value":"SettingsPageGroupNetwork"}}],"System.Comment":{"Type":12,"Value":"Network & internet"}},
+        {"SettingPaths":[{"System.Setting.PageGroupID":{"Type":12,"Value":"SettingsPageGroupNobody"}}],"System.Comment":{"Type":12,"Value":"A section nothing opens"}},
+        {"System.AppUserModel.ActivationContext":{"Type":12,"Value":"Microsoft.Mouse\\2"},"System.Setting.PageID":{"Type":12,"Value":"{0-1}"},
+         "System.Setting.HostID":{"Type":16,"Value":"{7E0522FC-1AC4-41CA-AFD0-3610417A9C41}"},"System.Comment":{"Type":12,"Value":"Mouse options"}},
+        {"System.AppUserModel.ActivationContext":{"Type":12,"Value":"Firewall"},"System.Setting.HostID":{"Type":16,"Value":"{6E6DDBCB-9C89-434B-A994-D5F22239523B}"},"System.Comment":{"Type":12,"Value":"Protection of the network"}},
+        {"System.AppUserModel.ActivationContext":{"Type":12,"Value":"shell:::{0-2}"},"System.Setting.HostID":{"Type":16,"Value":"{0-3}"},"System.Comment":{"Type":12,"Value":"View connections"}},
+        {"System.AppUserModel.ActivationContext":{"Type":12,"Value":"rundll32.exe a.dll,Do"},"System.Setting.HostID":{"Type":16,"Value":"{0-3}"},"System.Comment":{"Type":12,"Value":"By a command line"}},
+        {"System.Setting.Condition":{"Type":12,"Value":"shcond://no"},"SettingPaths":[{"System.Setting.PageID":{"Type":12,"Value":"SettingsPagePen"},"System.Setting.SettingID":{"Type":12,"Value":"Pen"}}],"System.Comment":{"Type":12,"Value":"Of a pen"}}
+    ]"#;
+
+    #[test]
+    fn a_setting_inside_a_page_is_read_with_what_opens_it() {
+        let parts = settings(PARTS, true, |condition| condition != "shcond://no");
+        let short: Vec<_> = parts.iter().map(|p| (p.name.as_str(), p.key.as_str())).collect();
+        assert_eq!(short, [
+            ("Change the pointer speed", "page:SettingsPageMouse&target=Pointer_Speed"),
+            ("Add or remove programs", "page:SettingsPageApps&group=SettingsGroupApps"),
+            ("Network & internet", "page:link:ms-settings:network"),
+            ("Mouse options", r"page:panel:Microsoft.Mouse\2"),
+            ("Protection of the network", "page:link:windowsdefender://Firewall"),
+            ("View connections", "page:link:shell:::{0-2}"),
+        ]);
+        assert_eq!(pages(PARTS).iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Mouse"]);
+        let first = |typed| best(typed, settings(PARTS, true, |_| true), &Started::default(), 9, false).into_iter().next().map(|p| p.1.name);
+        assert_eq!([first("remove pro"), first("cursor"), first("zzz")], [Some("Add or remove programs".into()), Some("Change the pointer speed".into()), None]);
+    }
+
+    // ---- Files
+
+    fn file(name: &str) -> Item {
+        Item { name: name.into(), key: format!(r"C:\Made up\{name}"), kind: Kind::File, ..Default::default() }
+    }
+
+    #[test]
+    fn a_files_name_counts_without_its_ending() {
+        let files = ["My notes and more.txt", "notes.txt", "notes 2.txt", "keynotes.txt", "xx"].map(file).to_vec();
+        let names = |typed, sure| best(typed, files.clone(), &Started::default(), 9, sure).into_iter().map(|f| f.1.name).collect::<Vec<_>>();
+        assert_eq!(names("notes", false), ["notes.txt", "notes 2.txt", "My notes and more.txt", "keynotes.txt"]);
+        assert_eq!(names("notes", true).last().unwrap(), "xx"); // (whoever found it knows why)
+        assert_eq!(names("notes.txt", false)[0], "notes.txt");
+        // Of two as good, the first given: they come newest first.
+        let twice = best("notes", vec![Item { folder: "New".into(), ..file("notes.txt") }, file("notes.txt")], &Started::default(), 9, false);
+        assert_eq!(twice[0].1.folder, "New");
+    }
+
+    #[test]
+    fn the_files_have_room_after_the_apps_and_go_before_what_is_there_by_chance() {
+        let hits = |from: usize, n: usize, found: i32| (from..from + n).map(|at| Hit { found, counts: found, at }).collect::<Vec<_>>();
+        let apps = |n, found| hits(0, n, found).into_iter().map(|h| (h, false)).collect::<Vec<_>>();
+        assert_eq!(blend(&apps(9, 900), &hits(100, 9, 900), 8), [0, 1, 2, 3, 4, 100, 101, 102]);
+        assert_eq!(blend(&apps(2, 900), &hits(100, 9, 900), 8), [0, 1, 100, 101, 102, 103, 104, 105]);
+        assert_eq!(blend(&apps(9, 900), &hits(100, 1, 900), 8), [0, 1, 2, 3, 4, 5, 6, 100]);
+        assert_eq!(blend(&apps(2, 300), &hits(100, 2, 900), 8), [100, 101, 0, 1]);
+        assert_eq!(blend(&[], &hits(100, 2, 500), 8), [100, 101]);
+        assert_eq!(blend(&apps(3, 900), &[], 2), [0, 1]);
+        // Few settings where there are apps; all that fit where there are none.
+        let mut things = apps(1, 900);
+        things.extend(hits(1, 9, 700).into_iter().map(|h| (h, true)));
+        assert_eq!(blend(&things, &[], 8), [0, 1, 2, 3, 4]);
+        assert_eq!(blend(&things[1..], &[], 8).len(), 8);
     }
 
     #[test]

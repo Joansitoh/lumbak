@@ -7,6 +7,9 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### New
 
+- The Start menu finds your files and folders too, as you type, with the folder each one is in. It asks the index Windows keeps, so there is nothing else running.
+- It also finds the settings inside each page of Windows' settings (“Add or remove programs”, “Change the pointer speed”), and those of the Control Panel and Windows Security, not only whole pages.
+- Type > before your words in the Start menu to look for them inside your files.
 - New widget, Lumbi (alpha: it can get things wrong, above all by voice): tell your PC what to do, in English or Spanish. Type it, click the microphone and say it, or turn on “Hey Lumbi” to call it at any time. What it hears stays on your PC. Open or close an app, the volume, the music, the brightness, Wi-Fi, a timer, a search. Esc or Stop ends it at once.
 - Lumbi can also use your AI for what it doesn't know by itself: Claude, Codex, Antigravity, OpenCode and others with the plan you have, by their own program; OpenAI, Anthropic, Gemini, OpenRouter and more with a key; or Ollama and LM Studio on your PC. You choose which, and its model, in Settings › Lumbi. It asks before anything that matters. If you let it, it can see the window in front and use it for you: touch the mouse or the keyboard and it pauses.
 - Lumbi is alive on the taskbar: its eyes follow your pointer, it blinks, dozes off when nobody is there, and has a move for thinking, working, asking and finishing. A line around it shows that the microphone is open.
