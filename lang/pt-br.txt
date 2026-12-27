@@ -2907,9 +2907,6 @@ Sem data
 Today
 Hoje
 
-Yesterday
-Ontem
-
 Password refused. Click here to paste a new one.
 Senha recusada. Clique aqui para colar outra.
 
