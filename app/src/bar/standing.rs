@@ -170,6 +170,7 @@ impl Bar {
         match self.open.filter(|_| self.stands() && !self.apart())? {
             Panel::Home => Some((Part::Pill, self.home_size())),
             Panel::Quick => Some((Part::Status, self.quick_size())),
+            Panel::Month => Some((Part::Clock, self.dates_size())),
             Panel::Widget(widget) if self.has(widget.part()) => Some((widget.part(), self.widgets[widget as usize].size)),
             _ => None,
         }
@@ -271,7 +272,6 @@ impl Bar {
         let grows = self.time.size() != (wide as u32, high as u32);
         if grows {
             self.time.resize(wide as u32, high as u32)?;
-            self.time.place(0.0, self.ends())?;
         }
         self.time.paint(|dc| said.iter().try_for_each(|(line, pen, x, y)| pen.draw(dc, line, *x, *y, wide)))?;
         if grows { self.lay() } else { Ok(()) }

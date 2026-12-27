@@ -95,7 +95,7 @@ pub(super) struct Flat {
 }
 
 /// The panels that have a glass of their own on one bar.
-pub(super) const BOARDS: [Panel; 5] = [Panel::Home, Panel::Quick, Panel::Widget(Widget::Load), Panel::Widget(Widget::Ai), Panel::Widget(Widget::Devices)];
+pub(super) const BOARDS: [Panel; 6] = [Panel::Home, Panel::Quick, Panel::Month, Panel::Widget(Widget::Load), Panel::Widget(Widget::Ai), Panel::Widget(Widget::Devices)];
 
 /// Start's mark, white and as it is under the pointer.
 enum Logo {
@@ -472,7 +472,7 @@ impl Bar {
         Some(match panel {
             Panel::Quick => home::spot_at(&self.quick.spots, x, y).map_or(Hit::System, |(spot, part)| Hit::Quick(spot, part)),
             Panel::Widget(widget) => Hit::Widget(widget),
-            _ => home::spot_at(&self.spots, x, y).map_or(Hit::Pill, |(spot, _)| Hit::Home(spot)),
+            _ => home::spot_at(&self.spots, x, y).map_or(if panel == Panel::Month { Hit::Clock } else { Hit::Pill }, |(spot, _)| Hit::Home(spot)),
         })
     }
 
@@ -481,6 +481,7 @@ impl Bar {
         let own = BOARDS.iter().position(|p| *p == panel).and_then(|n| self.boards[n].as_ref());
         own.unwrap_or(match panel {
             Panel::Quick => &self.status,
+            Panel::Month => &self.clock,
             Panel::Widget(widget) => &self.widgets[widget as usize].glass,
             _ => &self.pill,
         })
@@ -494,6 +495,7 @@ impl Bar {
         }
         let (w, h) = match panel {
             Panel::Quick => self.quick_size(),
+            Panel::Month => self.dates_size(),
             Panel::Widget(widget) => self.widgets[widget as usize].size,
             _ => self.home_size(),
         };
@@ -540,6 +542,7 @@ impl Bar {
                     match panel {
                         Panel::Home => self.home.stand.on(&glass)?,
                         Panel::Quick => self.quick.stand.on(&glass)?,
+                        Panel::Month => self.dates.stand.on(&glass)?,
                         Panel::Widget(widget) => self.widgets[widget as usize].stand.on(&glass)?,
                         _ => {}
                     }
@@ -548,7 +551,7 @@ impl Bar {
             }
         }
         let from = to.and_then(|panel| match panel {
-            Panel::Home | Panel::Calendar => Some(Hit::Clock),
+            Panel::Home | Panel::Calendar | Panel::Month => Some(Hit::Clock),
             Panel::Quick => Some(Hit::System),
             Panel::Widget(widget) => Some(Hit::Widget(widget)),
             Panel::Start => Some(Hit::Start),

@@ -20,7 +20,7 @@ use super::*;
 use crate::{TRIAL, WM_OWN_ICONS, WM_PLAY_ICONS, icons_came, post};
 use lumbak_core::folder_face;
 use lumbak_core::folders::Folder;
-use lumbak_core::icon_look::{IconLook, Plate as Backing, Rgb, Tint};
+use lumbak_core::icon_look::{DARK, IconLook, LIGHT, Rgb, Tint};
 use lumbak_core::own_icons::{self as own, Pack};
 use lumbak_core::settings::Settings;
 use lumbak_core::state::{self, State};
@@ -313,7 +313,7 @@ pub(super) fn read(app: &str, px: u32, dressed: bool) -> Option<Icon> {
         Some(sign) => {
             let side = face_side(&look, px);
             let glyph = lumbak_platform::icons::sign(sign, folder_face::sign(side))?;
-            Arc::new(Icon { w: side, h: side, bgra: folder_face::with_sign(side, look.plate == Backing::None, (glyph.w, glyph.h, &glyph.bgra)) })
+            Arc::new(Icon { w: side, h: side, bgra: folder_face::with_sign(side, look.plate == Tint::Own, (glyph.w, glyph.h, &glyph.bgra)) })
         }
         None => raw(app, look.side(px))?,
     };
@@ -389,7 +389,7 @@ impl Icons {
         }
         let side = face_side(&look, px);
         let icons: Vec<Option<folder_face::Picture>> = apps.iter().map(|key| self.have.get(key)?.as_ref().map(|p| (p.w, p.h, &p.bgra[..]))).collect();
-        let face = Icon { w: side, h: side, bgra: folder_face::with_apps(side, look.plate == Backing::None, px, &icons) };
+        let face = Icon { w: side, h: side, bgra: folder_face::with_apps(side, look.plate == Tint::Own, px, &icons) };
         // (Kept under what it is, as the picture it may be given: then that one comes through it.)
         self.have.entry((id.to_string(), px, true)).insert_entry(Some(dress(&look, px, Arc::new(face)))).into_mut().as_ref()
     }
@@ -624,11 +624,11 @@ pub fn pretend(pins: Vec<String>) {
         let app = |app: &str, file: Option<&str>| Change::App(app.into(), file.map(String::from));
         let other = Path::new(&pack).join("MSEdge.ico").to_string_lossy().into_owned();
         let green = IconLook { tint: Tint::Fixed([95, 214, 168]), strength: 50, ..IconLook::NONE };
-        let plated = IconLook { plate: Backing::Dark, ..green };
+        let plated = IconLook { plate: Tint::Fixed(DARK), ..green };
         let lined = IconLook { border: Tint::Accent, thick: 8, ..plated };
         let lit = IconLook { glow: 90, ..lined };
         let small = IconLook { scale: 75, ..lit };
-        let own = IconLook { tint: Tint::Fixed([255, 92, 138]), plate: Backing::Light, round: 100, border: Tint::Fixed([255, 92, 138]), glow: 100, ..IconLook::NONE };
+        let own = IconLook { tint: Tint::Fixed([255, 92, 138]), plate: Tint::Fixed(LIGHT), round: 100, border: Tint::Fixed([255, 92, 138]), glow: 100, ..IconLook::NONE };
         let steps = [
             ("the first app has a picture", vec![app(first, Some(&picture))]),
             ("and another", vec![app(first, Some(&other))]),

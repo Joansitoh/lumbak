@@ -54,6 +54,7 @@ impl Bar {
     pub(super) fn part_of(&self, panel: Panel) -> Part {
         match panel {
             Panel::Quick => Part::Status,
+            Panel::Month => Part::Clock,
             Panel::Widget(widget) => widget.part(),
             _ => self.base.as_ref().map_or(Part::Pill, |b| b.home),
         }

@@ -1178,6 +1178,15 @@ impl Plan<'_> {
                     Control::Switch(chosen.clock_date, Some(with(&|s| s.clock_date ^= true))),
                     ours,
                 ),
+                (
+                    say("Calendar", "Calendario"),
+                    say("In the main pill's panel, or by clicking the clock.", "En el panel de la píldora principal o al hacer clic en el reloj."),
+                    Control::Words(&[
+                        (say("Main pill", "Píldora principal"), Some(with(&|s| s.calendar_on_clock = false)), !chosen.calendar_on_clock),
+                        (say("Clock", "Reloj"), Some(with(&|s| s.calendar_on_clock = true)), chosen.calendar_on_clock),
+                    ]),
+                    ours,
+                ),
             ])?;
                 // (The last: it grows and shrinks, and nothing of the page is under it to be painted again.)
                 self.card(Of::Quick, x, end + between, inner, chosen)?
@@ -2415,8 +2424,8 @@ mod tests {
         };
         assert_eq!([held(Tab::Look)?, held(Tab::Start)?], [(0, true); 2]);
         accent::follow(yellow, true);
-        // Glass and the edge; of the bar what doesn't fit and the monitors; of Start the kind, its mark and its place.
-        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [2, 2, 3]);
+        // Glass and the edge; of the bar the monitors, what doesn't fit and the calendar; of Start the kind, its mark and its place.
+        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [2, 3, 3]);
         let start = plan(Tab::Start, yellow)?;
         let dark = accent::ink(accent::now(), accent::WORDS);
         let mark: Vec<_> = start.over.iter().filter(|(at, _)| start.inked.iter().any(|lit| inside(lit, at.x, at.y))).collect();
@@ -2425,7 +2434,7 @@ mod tests {
         accent::follow(Accent::Own, true);
         let mut leaf = Leaf::new(&painter, plan(Tab::Look, Accent::Own)?, 660.0, 700.0)?;
         assert!(leaf.tell(&painter, plan(Tab::Look, yellow)?, 700.0, true)?.is_empty());
-        let window = Window::new(&engine, None, "", RECT { left: 0, top: 0, right: 700, bottom: 700 }, PANE)?;
+        let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 700, bottom: 700 }, PANE)?;
         window.hold(leaf.back.visual())?;
         accent::follow(yellow, true);
         assert_eq!(leaf.tell(&painter, plan(Tab::Look, yellow)?, 700.0, false)?.len(), 1);
@@ -2516,7 +2525,7 @@ mod tests {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };
-                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, s.clock_date, (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order);
+                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order);
                 assert!(asleep(to) == asleep(&from), "{}", entry.name);
                 // What a click would change, all together.
                 read.screens = if to.screens != from.screens { to.screens } else { read.screens };

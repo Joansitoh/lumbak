@@ -782,6 +782,9 @@ Data
 The day and month, before the time.
 O dia e o mês, antes da hora.
 
+Calendar
+Calendário
+
 # ---- Settings: Icons
 
 All icons
@@ -796,8 +799,8 @@ Nenhum.
 One.
 Um.
 
-Apps and folders with something of their own
-Apps e pastas com algo próprio
+Customised apps and folders
+Apps e pastas personalizados
 
 A file, instead of its apps' icons.
 Um arquivo, em vez dos ícones dos seus apps.
@@ -805,8 +808,8 @@ Um arquivo, em vez dos ícones dos seus apps.
 Symbol
 Símbolo
 
-Or its apps' icons.
-Ou os ícones dos seus apps.
+In place of its apps' icons.
+Em vez dos ícones de seus apps.
 
 Put all back
 Restaurar todos
@@ -814,8 +817,8 @@ Restaurar todos
 There are no apps on the bar.
 Não há apps na barra.
 
-A folder of pictures named after the apps.
-Uma pasta de imagens com o nome de cada app.
+A folder with a picture for each app, named like it.
+Uma pasta com uma imagem por app, com o mesmo nome.
 
 Choose…
 Escolher…
@@ -829,14 +832,14 @@ Pacote de ícones
 Color
 Cor
 
-Only what has color is painted.
-Só se pinta o que tem cor.
+Tints the icons with one color.
+Tinge os ícones de uma só cor.
 
 Strength
 Intensidade
 
-How much of that color they take.
-Quanto recebem dessa cor.
+How much the color shows.
+O quanto a cor aparece.
 
 Background
 Fundo
@@ -844,35 +847,29 @@ Fundo
 A shape behind the icon.
 Uma forma atrás do ícone.
 
-Of the background: from square to round.
-Do fundo: de retos a redondos.
+How rounded the background is.
+O quanto o fundo é arredondado.
 
 Border
 Borda
 
-A line along the background's edge.
-Uma linha no contorno do fundo.
+A line around the background.
+Uma linha ao redor do fundo.
 
 Border width
 Espessura da borda
 
-It grows inwards.
-Cresce para dentro.
-
 Outer glow
 Brilho externo
 
-The border shines around it, like neon.
-A borda brilha em volta, como neon.
+The border shines like a neon light.
+A borda brilha como um neon.
 
 Size
 Tamanho
 
-Of each icon in its place.
-De cada ícone no seu lugar.
-
-Its own, or the pack's.
-A própria, ou a do pacote.
+The app's own, or the icon pack's.
+A do app, ou a do pacote de ícones.
 
 The one you chose is gone, or can't be read.
 A que você escolheu sumiu ou não pode ser lida.
@@ -883,11 +880,11 @@ Imagem
 Its own
 A própria
 
-Without the look of all
-Sem o visual de todos
+Its own look
+Aparência própria
 
-It can have a look of its own, down here.
-Pode ter um visual próprio, aqui embaixo.
+Changes only this icon, with the options below.
+Muda só este ícone, com as opções abaixo.
 
 # ---- Settings: Widgets
 
@@ -1328,8 +1325,8 @@ Uninstall
 Desinstalar
 In the Start menu too
 Também no menu Iniciar
-Its apps wear this look as well.
-As apps dele também usam este aspecto.
+Uses these icons in the Start menu as well.
+Usa estes mesmos ícones no menu Iniciar.
 
 # ---- Windows 7's and Windows 8.1's panels
 
@@ -1744,3 +1741,6 @@ Os ícones da bandeja, em seus lugares
 The look of the icons
 A aparência dos ícones
 
+
+In the main pill's panel, or by clicking the clock.
+No painel da pílula principal ou ao clicar no relógio.

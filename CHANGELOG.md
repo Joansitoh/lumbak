@@ -15,6 +15,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- The icons' background takes any color, as their border does.
+- The calendar can open from the clock instead of the main pill (Settings > Taskbar > Clock).
 - Turn the wheel over an app whose previews are open to change its volume, as over the previews themselves.
 - Settings explains each option in plainer words.
 - lumbak updates itself to this version and offers to bring your settings and pins over. What you don't bring is not kept.

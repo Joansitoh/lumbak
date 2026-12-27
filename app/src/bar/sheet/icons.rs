@@ -8,7 +8,7 @@
 //! The look of them all and the one an app has of its own are the same rows ([`Plan::look_rows`]), each on a card. A
 //! colour that isn't among those offered is picked on a card over the page (`colour`).
 use super::*;
-use lumbak_core::icon_look::{Plate as Backing, Rgb, Tint};
+use lumbak_core::icon_look::{Rgb, Tint};
 use lumbak_core::own_icons as own;
 use lumbak_core::accent::{Accent as Chosen, OWN, PRESETS};
 use lumbak_platform::colours;
@@ -38,10 +38,11 @@ pub(super) enum Whose {
     App,
 }
 
-/// Which of a look's two colours.
+/// Which of a look's three colours.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Which {
     Tint,
+    Plate,
     Border,
 }
 
@@ -49,6 +50,7 @@ impl Which {
     pub fn of(self, look: &IconLook) -> Tint {
         match self {
             Which::Tint => look.tint,
+            Which::Plate => look.plate,
             Which::Border => look.border,
         }
     }
@@ -56,6 +58,7 @@ impl Which {
     pub fn with(self, to: Tint, look: IconLook) -> IconLook {
         match self {
             Which::Tint => IconLook { tint: to, ..look },
+            Which::Plate => IconLook { plate: to, ..look },
             Which::Border => IconLook { border: to, ..look },
         }
     }
@@ -238,11 +241,12 @@ impl Card {
 
 use accent::colour;
 
-/// The swatches of a colour that `is` chosen: none of them (`first`), those there are, and one of the user's own, which
-/// is also the one chosen while it is being picked (`free`). `to`: what a click on one does; `pick`, on the last.
-fn swatches(first: Swatch, is: Tint, free: bool, to: impl Fn(Tint) -> Act, pick: Act) -> Vec<(Swatch, Act, bool)> {
+/// The swatches of a colour that `is` chosen: none of them (`first`), its `greys`, those there are for all, and one of
+/// the user's own, which is also the one chosen while it is being picked (`free`). `to`: what a click on one does; `pick`, on
+/// the last.
+fn swatches(first: Swatch, greys: &[Rgb], is: Tint, free: bool, to: impl Fn(Tint) -> Act, pick: Act) -> Vec<(Swatch, Act, bool)> {
     let fixed = |c| (Swatch::Paint(colour(c)), Tint::Fixed(c));
-    let offered = [(first, Tint::Own), fixed([255; 3]), (Swatch::Live(accent::LIVE), Tint::Accent)].into_iter().chain(COLOURS.map(fixed));
+    let offered = std::iter::once((first, Tint::Own)).chain(greys.iter().copied().map(fixed)).chain([(Swatch::Live(accent::LIVE), Tint::Accent)]).chain(COLOURS.map(fixed));
     let all = offered.map(|(swatch, tint)| (swatch, to(tint), !free && tint == is)).collect();
     with_free(all, is.colour(accent::rgb()), pick)
 }
@@ -364,7 +368,7 @@ impl Plan<'_> {
         };
         let mut back = Plan::new(self.texts, self.scale);
         let high = back.lines(0.0, 0.0, w, &[(
-            say("Apps and folders with something of their own", "Apps y carpetas con algo propio"),
+            say("Customised apps and folders", "Apps y carpetas personalizadas"),
             &about,
             Control::Icons(&[(say("Put all back", "Devolver todos"), (some > 0).then_some(Ask::Do(Change::AllBack)))]),
             true,
@@ -392,12 +396,12 @@ impl Plan<'_> {
     fn all_rows(&mut self, w: f32, chosen: &Settings) -> Result<f32> {
         let say = crate::say::<&'static str>;
         let pack = chosen.icon_pack.trim_end_matches('\\');
-        let folder = if pack.is_empty() { say("A folder of pictures named after the apps.", "Una carpeta de imágenes con el nombre de cada app.") } else { pack.rsplit('\\').next().unwrap_or(pack) };
+        let folder = if pack.is_empty() { say("A folder with a picture for each app, named like it.", "Una carpeta con una imagen por app, con su mismo nombre.") } else { pack.rsplit('\\').next().unwrap_or(pack) };
         let choose = [(say("Choose…", "Elegir…"), Some(Ask::Pack)), (say("Take away", "Quitar"), (!pack.is_empty()).then_some(Ask::Do(Change::Pack(None))))];
         let pack = (say("Icon pack", "Paquete de iconos"), folder, Control::Icons(&choose), true);
         let start = (
             say("In the Start menu too", "También en el menú Inicio"),
-            say("Its apps wear this look as well.", "Sus apps llevan también este aspecto."),
+            say("Uses these icons in the Start menu as well.", "Usa estos mismos iconos en el menú Inicio."),
             Control::Switch(chosen.icons_in_start, Some(Settings { icons_in_start: !chosen.icons_in_start, ..chosen.clone() })),
             true,
         );
@@ -409,24 +413,19 @@ impl Plan<'_> {
     /// change nothing now is asleep. Where they end.
     fn look_rows(&mut self, w: f32, look: IconLook, whose: Whose, to: &dyn Fn(IconLook) -> Act, more: Vec<Row>, under: bool) -> Result<f32> {
         let say = crate::say::<&'static str>;
-        let colours = |which: Which, first| swatches(first, which.of(&look), self.free == Some(Hue::Icons(whose, which)), |tint| to(which.with(tint, look)), Act::Free(Hue::Icons(whose, which)));
-        let (tints, borders) = (colours(Which::Tint, Swatch::Own), colours(Which::Border, Swatch::Nothing));
-        let plates = Backing::ALL.map(|(plate, _)| {
-            let paint = |c| if plate == Backing::Accent { Swatch::Live(accent::LIVE) } else { Swatch::Paint(colour(c)) };
-            let swatch = plate.colour(OWN).map_or(Swatch::Nothing, paint);
-            (swatch, to(IconLook { plate, ..look }), plate == look.plate)
-        });
+        let colours = |which: Which, first, greys: &[Rgb]| swatches(first, greys, which.of(&look), self.free == Some(Hue::Icons(whose, which)), |tint| to(which.with(tint, look)), Act::Free(Hue::Icons(whose, which)));
+        let (tints, plates, borders) = (colours(Which::Tint, Swatch::Own, &[[255; 3]]), colours(Which::Plate, Swatch::Nothing, &[icon_look::DARK, icon_look::LIGHT]), colours(Which::Border, Swatch::Nothing, &[[255; 3]]));
         let slider = |part: Part| Control::Slider(Dial::Icons(whose, part), part.of(look));
-        let (plate, border) = (look.plate != Backing::None, look.plate != Backing::None && look.border != Tint::Own);
+        let (plate, border) = (look.plate != Tint::Own, look.plate != Tint::Own && look.border != Tint::Own);
         let mut rows = vec![
-            (say("Color", "Color"), say("Only what has color is painted.", "Solo se pinta lo que tiene color."), Control::Swatches(&tints), true),
-            (say("Strength", "Intensidad"), say("How much of that color they take.", "Cuánto toman de ese color."), slider(Part::Strength), look.tint != Tint::Own),
+            (say("Color", "Color"), say("Tints the icons with one color.", "Tiñe los iconos de un solo color."), Control::Swatches(&tints), true),
+            (say("Strength", "Intensidad"), say("How much the color shows.", "Cuánto se nota el color."), slider(Part::Strength), look.tint != Tint::Own),
             (say("Background", "Fondo"), say("A shape behind the icon.", "Una forma detrás del icono."), Control::Swatches(&plates), true),
-            (say("Corners", "Esquinas"), say("Of the background: from square to round.", "Del fondo: de rectas a redondas."), slider(Part::Corners), plate),
-            (say("Border", "Borde"), say("A line along the background's edge.", "Una línea en el filo del fondo."), Control::Swatches(&borders), plate),
-            (say("Border width", "Grosor del borde"), say("It grows inwards.", "Crece hacia dentro."), slider(Part::Width), border),
-            (say("Outer glow", "Brillo exterior"), say("The border shines around it, like neon.", "El borde brilla alrededor, como el neón."), slider(Part::Glow), border),
-            (say("Size", "Tamaño"), say("Of each icon in its place.", "De cada icono en su sitio."), slider(Part::Size), true),
+            (say("Corners", "Esquinas"), say("How rounded the background is.", "Lo redondeado que es el fondo."), slider(Part::Corners), plate),
+            (say("Border", "Borde"), say("A line around the background.", "Una línea alrededor del fondo."), Control::Swatches(&borders), plate),
+            (say("Border width", "Grosor del borde"), "", slider(Part::Width), border),
+            (say("Outer glow", "Brillo exterior"), say("The border shines like a neon light.", "El borde brilla como un neón."), slider(Part::Glow), border),
+            (say("Size", "Tamaño"), "", slider(Part::Size), true),
         ];
         rows.extend(more);
         self.lines(0.0, 0.0, w, &rows, under)
@@ -466,7 +465,7 @@ impl Plan<'_> {
         let (file, plain, folder) = (own::chosen(&own.chosen, app), own::is_plain(&own.plain, app), folding::is(app));
         let picture = match file {
             None if folder => say("A file, instead of its apps' icons.", "Un archivo, en vez de los iconos de sus apps."),
-            None => say("Its own, or the pack's.", "La suya, o la del paquete."),
+            None => say("The app's own, or the icon pack's.", "La de la app, o la del paquete de iconos."),
             Some(_) if own::is_plain(&own.gone, app) => say("The one you chose is gone, or can't be read.", "La que elegiste ya no está o no se puede leer."),
             Some(file) => file.rsplit(['\\', '/']).next().unwrap_or(file),
         };
@@ -477,11 +476,11 @@ impl Plan<'_> {
         let signs: Vec<_> = std::iter::once(None).chain(folding::SIGNS.map(Some)).map(|sign| (sign, Act::Icons(Ask::Do(Change::Sign(app.into(), sign))), sign == is && (sign.is_some() || file.is_none()))).collect();
         let mut rows = vec![(say("Picture", "Imagen"), picture, Control::Icons(&buttons), true)];
         if folder {
-            rows.push((say("Symbol", "Símbolo"), say("Or its apps' icons.", "O los iconos de sus apps."), Control::Signs(&signs), true));
+            rows.push((say("Symbol", "Símbolo"), say("In place of its apps' icons.", "En vez de los iconos de sus apps."), Control::Signs(&signs), true));
         }
         rows.push((
-            say("Without the look of all", "Sin el aspecto de todos"),
-            say("It can have a look of its own, down here.", "Puede tener un aspecto propio, aquí debajo."),
+            say("Its own look", "Aspecto propio"),
+            say("Changes only this icon, with the options below.", "Cambia solo este icono, con las opciones de abajo."),
             Control::Turn(plain, Ask::Do(Change::Plain(app.into(), !plain))),
             true,
         ));
@@ -709,7 +708,7 @@ mod tests {
     }
 
     /// With all of it awake, and colours that aren't among those offered.
-    const FULL: IconLook = IconLook { tint: Tint::Fixed([1, 2, 3]), plate: Backing::Light, border: Tint::Fixed([4, 5, 6]), glow: 50, ..IconLook::NONE };
+    const FULL: IconLook = IconLook { tint: Tint::Fixed([1, 2, 3]), plate: Tint::Fixed([7, 8, 9]), border: Tint::Fixed([4, 5, 6]), glow: 50, ..IconLook::NONE };
 
     fn with(icon_look: IconLook) -> Settings {
         Settings { icon_look, ..Settings::default() }
@@ -809,7 +808,7 @@ mod tests {
     /// The sliders that have a say, and the border's colours: with a colour, with a plate, with a border on it.
     #[test]
     fn a_row_wakes_with_what_it_is_about() -> Result<()> {
-        let plate = IconLook { plate: Backing::Dark, ..IconLook::NONE };
+        let plate = IconLook { plate: Tint::Fixed(icon_look::DARK), ..IconLook::NONE };
         for (look, parts, border) in [
             (IconLook::NONE, vec![Part::Size], 0),
             (IconLook { tint: Tint::Accent, border: Tint::Accent, ..IconLook::NONE }, vec![Part::Strength, Part::Size], 0),
@@ -834,8 +833,8 @@ mod tests {
         let own = |act: &Act| matches!(act, Act::Slide(Dial::Icons(Whose::App, _)) | Act::Icons(Ask::Do(Change::Given(..))) | Act::Free(Hue::Icons(Whose::App, _)));
         let there = |picked| laid(&some(), Some(&app(picked)), &with(FULL), |plan, _| Ok((acts(plan, own), plan.cards.iter().filter(|card| card.rows.is_some()).count())));
         assert_eq!(there(0)?, (0, 0));
-        // Two rows of nine colours and a free one, four plates and five sliders.
-        assert_eq!(there(3)?, (2 * 10 + 4 + 5, 1));
+        // Three rows of colours, each with a free one (the background's with a dark and a light), and five sliders.
+        assert_eq!(there(3)?, (10 + 11 + 10 + 5, 1));
         Ok(())
     }
 
@@ -845,7 +844,7 @@ mod tests {
         laid(&some(), Some(&app(3)), &with(FULL), |plan, _| {
             let given: Vec<IconLook> = plan.spots.iter().filter_map(|(_, act)| if let Act::Icons(Ask::Do(Change::Given(of, look, true))) = act { (*of == app(3)).then_some(*look) } else { None }).collect();
             let all: Vec<IconLook> = plan.spots.iter().filter_map(|(_, act)| if let Act::Become(to) = act { (!to.icons_in_start).then_some(to.icon_look) } else { None }).collect(); // (not the Start menu's switch)
-            assert!(given == all && given.contains(&IconLook { border: Tint::Accent, ..FULL }) && given.contains(&IconLook { tint: Tint::Own, ..FULL }));
+            assert!(given == all && given.contains(&IconLook { border: Tint::Accent, ..FULL }) && given.contains(&IconLook { tint: Tint::Own, ..FULL }) && given.contains(&IconLook { plate: Tint::Fixed(icon_look::DARK), ..FULL }));
             Ok(())
         })
     }
@@ -858,7 +857,7 @@ mod tests {
             let lit: Vec<usize> = (0..all.len()).filter(|n| all[*n].2).collect();
             (lit, all.last().and_then(|last| if let Swatch::Free(is) = last.0 { is } else { None }))
         };
-        let lit = |is, free| told(swatches(Swatch::Own, is, free, |_| Act::Update, Act::Update));
+        let lit = |is, free| told(swatches(Swatch::Own, &[[255; 3]], is, free, |_| Act::Update, Act::Update));
         assert_eq!(lit(Tint::Own, false), (vec![0], None));
         assert_eq!(lit(Tint::Fixed(COLOURS[0]), false), (vec![3], None));
         assert_eq!(lit(Tint::Fixed([1, 2, 3]), false), (vec![9], Some(colour([1, 2, 3]))));
@@ -889,7 +888,7 @@ mod tests {
         assert!(first.0 == other.0 && first.0 == page(&some(), 0, FULL)?.0);
         // The page itself is never painted again; nor a card's other parts.
         assert!(first.1[0] == other.1[0]);
-        let held = IconLook { tint: Tint::Fixed([200, 0, 99]), strength: 20, round: 90, border: Tint::Fixed([7, 7, 7]), thick: 14, glow: 3, scale: 61, ..FULL };
+        let held = IconLook { tint: Tint::Fixed([200, 0, 99]), plate: Tint::Fixed([0, 99, 200]), strength: 20, round: 90, border: Tint::Fixed([7, 7, 7]), thick: 14, glow: 3, scale: 61, ..FULL };
         assert!(page(&some(), 3, FULL)?.1 == page(&some(), 3, held)?.1);
         assert!(page(&some(), 3, FULL)?.1 == page(&Own { looks: vec![(app(3), held)], ..some() }, 3, FULL)?.1);
         Ok(())

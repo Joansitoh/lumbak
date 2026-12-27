@@ -250,6 +250,56 @@ pub(super) struct Pieces {
     hot: Option<Spot>,
 }
 
+/// A panel being told again: the pieces it had, and those it has now.
+struct Told<'a> {
+    stand: &'a Stand,
+    old: Vec<Part>,
+    parts: Vec<Part>,
+}
+
+impl Told<'_> {
+    /// The piece `key` at that place, of that size: the one there was, painted again only if it says
+    /// something else now.
+    fn show(&mut self, key: Key, (x, y): (f32, f32), (w, h): (f32, f32), says: String, draw: &mut dyn FnMut(&Context, &mut Spots) -> Result<()>) -> Result<()> {
+        let mut part = match self.old.iter().position(|p| p.key == key) {
+            Some(i) => Part { x, y, new: false, ..self.old.swap_remove(i) },
+            None => Part { key, says: String::new(), piece: self.stand.piece(w as u32, h as u32)?, x, y, spots: Vec::new(), answer: None, along: None, loud: None, new: true },
+        };
+        if part.new || part.says != says {
+            part.spots.clear();
+            part.piece.surface.resize(w as u32, h as u32)?;
+            part.piece.surface.paint(|dc| draw(dc, &mut part.spots))?;
+            part.says = says;
+        }
+        self.parts.push(part);
+        Ok(())
+    }
+}
+
+/// What a click can land on in those, from the panel's top.
+fn spots_of(parts: &[Part]) -> Spots {
+    parts.iter().flat_map(|p| p.spots.iter().map(|(s, spot)| (Shape { x: s.x + p.x, y: s.y + p.y, ..*s }, *spot))).collect()
+}
+
+/// How far the month shown now comes from, where another was: a later one from the right, an earlier one from the left,
+/// and from nowhere the same one in another accent.
+fn turned(old: &[Part], shown: (i32, u8), by: f32) -> f32 {
+    match old.iter().find_map(|p| if let Key::Month(year, month, _) = p.key { Some((year, month)) } else { None }) {
+        Some(was) if was == shown => 0.0,
+        Some(was) if was > shown => -by,
+        _ => by,
+    }
+}
+
+fn month_comes(month: &Surface, way: f32) -> Result<()> {
+    if way == 0.0 { month.enter(0.0, 0.0) } else { month.enter_after(15, way, 0.0) }
+}
+
+/// (The two are seen together for a moment: that is what tells the way.)
+fn month_goes(month: &Surface, way: f32) -> Result<()> {
+    if way == 0.0 { month.leave() } else { month.exit(-way, 0.0).and(month.fade(0.0)) }
+}
+
 /// What of the panel fits in `room` px of a screen, besides the `rest`, which always shows: how many of the
 /// notifications (`notes` says how high each is, and `title` what is over them all), and whether the `month`. The month
 /// goes when there is no place for it and one of them.
@@ -295,6 +345,16 @@ impl Pieces {
         Ok(())
     }
 
+    /// It has those parts now. The light is over everything; and it goes out if what it was on is no longer there.
+    fn relight(&mut self, parts: &[Part], spots: &[(Shape, Spot)]) -> Result<()> {
+        if parts.iter().any(|p| p.new) {
+            let all = self.stand.visual().Children()?;
+            all.Remove(self.light.visual())?;
+            all.InsertAtTop(self.light.visual())?;
+        }
+        if self.hot.is_some_and(|spot| self.lit(spots, spot) != Some(self.light.to())) { self.point(spots, None) } else { Ok(()) }
+    }
+
     /// The box to answer that notification in.
     pub fn answer(&mut self, id: u32) -> Option<&mut Answer> {
         self.parts.iter_mut().find(|p| matches!(p.key, Key::Note(of, _) if of == id))?.answer.as_mut()
@@ -314,6 +374,85 @@ impl Bar {
         (self.px(WIDE), self.px(EDGE))
     }
 
+    /// How big the clock's panel is.
+    pub(super) fn dates_size(&self) -> (f32, f32) {
+        self.dates.size
+    }
+
+    /// How high the month is, whichever it is: room for six weeks, for its arrows to stay under the pointer.
+    fn month_high(&self) -> f32 {
+        self.px(MONTH + DAYS) + self.px(WEEK) * 6.0
+    }
+
+    /// The month, from `y` down: earlier, later and the days' names, which stay; its name (a click goes back to
+    /// today) and its days, which are another piece for each month.
+    fn month(&self, home: &Home, y: f32, told: &mut Told) -> Result<()> {
+        let (scale, soft, accent) = (self.screen.scale, if self.flat() { 0.0 } else { 1.0 }, self.accent(false));
+        let px = |v: f32| (v * scale).round();
+        let (edge, wide, face, dim) = (px(EDGE), px(WIDE), &self.face, &self.dim);
+        let inner = wide - 2.0 * edge;
+        let cell = (inner / 7.0).floor();
+        let middle = |dc: &Context, text: &Text, s: &str, x: f32, y: f32, h: f32| -> Result<()> {
+            let (tw, th) = text.measure(s)?;
+            text.draw(dc, s, x + ((cell - tw) / 2.0).round(), y + ((h - th) / 2.0).round(), f32::MAX)
+        };
+        told.show(Key::Frame, (0.0, y), (wide, px(MONTH + DAYS)), String::new(), &mut |dc, spots| {
+            spots.push((Shape { x: edge, y: 0.0, w: px(170.0), h: px(MONTH - 4.0), r: px((MONTH - 4.0) / 2.0) * soft }, Spot::Today));
+            spots.push((sign(dc, &self.glyph, scale, edge + inner - px(72.0), -px(2.0), "\u{E76B}")?, Spot::Earlier));
+            spots.push((sign(dc, &self.glyph, scale, edge + inner - px(34.0), -px(2.0), "\u{E76C}")?, Spot::Later));
+            home.days.iter().enumerate().try_for_each(|(i, day)| middle(dc, dim, day, edge + cell * i as f32, px(MONTH), px(DAYS)))
+        })?;
+        let week = px(WEEK);
+        let today = face.tinted(accent::ink(accent, accent::WORDS));
+        told.show(Key::Month(home.shown.0, home.shown.1, accent), (0.0, y), (wide, self.month_high()), format!("{:?}", home.today), &mut |dc, _| {
+            face.draw(dc, home.month, edge, px(6.0), f32::MAX)?;
+            for (row, days) in month::grid(home.shown.0, home.shown.1, First::Monday, home.today).iter().enumerate() {
+                for (i, day) in days.iter().enumerate() {
+                    let (x, y) = (edge + cell * i as f32, px(MONTH + DAYS) + week * row as f32);
+                    if day.today {
+                        let side = px(32.0);
+                        fill(dc, Shape { x: x + ((cell - side) / 2.0).round(), y: y + ((week - side) / 2.0).round(), w: side, h: side, r: px(11.0) * soft }, accent)?;
+                    }
+                    middle(dc, if day.today { &today } else if day.outside { dim } else { face }, &day.date.day.to_string(), x, y, week)?;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// The month is the clock's and not the main pill's. (A flat bar's clock has a calendar of its own.)
+    pub(super) fn month_apart(&self) -> bool {
+        self.chosen.calendar_on_clock && !self.flat()
+    }
+
+    /// The clock's panel shows the month of `home`, which is all it has: always as high. Told before it opens, and while
+    /// it is open.
+    pub fn dates(&mut self, home: &Home) -> Result<()> {
+        let air = self.px(EDGE - 6.0);
+        let high = self.month_high() + 2.0 * air;
+        let mut told = Told { stand: &self.dates.stand, old: std::mem::take(&mut self.dates.parts), parts: Vec::new() };
+        self.month(home, air, &mut told)?;
+        let Told { old, parts, .. } = told;
+        self.dates.size = (self.px(WIDE), high);
+        self.dates.stand.tall(high, None)?;
+        self.spots = spots_of(&parts);
+        self.dates.relight(&parts, &self.spots)?;
+        // (Opening, nobody sees it: everything is in its place, and what is gone is dropped.)
+        let (opening, way) = (self.open != Some(Panel::Month), turned(&old, home.shown, self.px(40.0)));
+        for p in parts.iter().filter(|p| p.new || opening) {
+            p.piece.put(p.x, high - p.y)?;
+            if !opening {
+                month_comes(&p.piece.surface, way)?;
+            }
+        }
+        self.dates.parts = parts;
+        for p in old.into_iter().filter(|_| !opening) {
+            month_goes(&p.piece.surface, way)?;
+            self.bin(p);
+        }
+        Ok(())
+    }
+
     /// The panel shows this. Only the pieces that say something else are painted. Open, what is new
     /// fades in, what is gone fades out and the rest slide as the pill takes the new height: all of it
     /// the compositor's, on the pill's own springs.
@@ -326,7 +465,7 @@ impl Bar {
         let (soft, accent) = (if self.flat() { 0.0 } else { 1.0 }, self.accent(false));
         let (over, under) = (self.home.over, self.home.under);
         // On a low screen some of it gives way.
-        let (tall, last) = (px(MONTH + DAYS) + px(WEEK) * 6.0, edge - px(6.0));
+        let (tall, last) = (if self.month_apart() { 0.0 } else { self.month_high() }, edge - px(6.0));
         let room = self.tallest();
         // (With the Start menu in it, the user may want it without its head.)
         let greets = !self.start_in_pill() || self.chosen.start_greeting;
@@ -334,6 +473,7 @@ impl Bar {
         let note_high = |extra: &Extra| px(NOTE) + px(PARTS) * reply::rows(extra) as f32;
         let highs: Vec<f32> = home.notes.iter().take(3).map(|n| note_high(n.4) + px(4.0)).collect();
         let (notes, month) = fits(room, rest, &highs, px(NEWS) + px(8.0), tall);
+        let month = month && !self.month_apart();
         let rows = reply::Rows { high: px(PART), step: px(PARTS), gap: px(8.0), round: px(PART / 2.0) * soft, loose: true };
         let plain = self.dim.tinted(WHITE);
         let (face, dim, title, big, glyph) = (&self.face, &self.dim, &self.title, &self.big, &self.glyph);
@@ -344,23 +484,8 @@ impl Bar {
             picture(dc, &p.bgra, (p.w, p.h), (x + ((side - w) / 2.0).round(), y + ((side - h) / 2.0).round()), (w, h))
         };
 
-        let (stand, mut old, mut parts) = (&self.home.stand, std::mem::take(&mut self.home.parts), Vec::<Part>::new());
-        // The piece `key` at that place, of that size: the one there was, painted again only if it says
-        // something else now.
-        let mut show = |key: Key, (x, y): (f32, f32), (w, h): (f32, f32), says: String, draw: &mut dyn FnMut(&Context, &mut Spots) -> Result<()>| -> Result<()> {
-            let mut part = match old.iter().position(|p| p.key == key) {
-                Some(i) => Part { x, y, new: false, ..old.swap_remove(i) },
-                None => Part { key, says: String::new(), piece: stand.piece(w as u32, h as u32)?, x, y, spots: Vec::new(), answer: None, along: None, loud: None, new: true },
-            };
-            if part.new || part.says != says {
-                part.spots.clear();
-                part.piece.surface.resize(w as u32, h as u32)?;
-                part.piece.surface.paint(|dc| draw(dc, &mut part.spots))?;
-                part.says = says;
-            }
-            parts.push(part);
-            Ok(())
-        };
+        let mut told = Told { stand: &self.home.stand, old: std::mem::take(&mut self.home.parts), parts: Vec::new() };
+        let mut show = |key: Key, at: (f32, f32), size: (f32, f32), says: String, draw: &mut dyn FnMut(&Context, &mut Spots) -> Result<()>| told.show(key, at, size, says, draw);
 
         // The head: who it greets and the day, the time across from them.
         let mut y = over;
@@ -516,43 +641,12 @@ impl Bar {
             y += px(8.0);
         }
 
-        // The month: earlier, later and the days' names, which stay; its name (a click goes back to
-        // today) and its days, which are another piece for each month.
-        let cell = (inner / 7.0).floor();
-        let middle = |dc: &Context, text: &Text, s: &str, x: f32, y: f32, h: f32| -> Result<()> {
-            let (tw, th) = text.measure(s)?;
-            text.draw(dc, s, x + ((cell - tw) / 2.0).round(), y + ((h - th) / 2.0).round(), f32::MAX)
-        };
         if month {
-            show(Key::Frame, (0.0, y), (wide, px(MONTH + DAYS)), String::new(), &mut |dc, spots| {
-                spots.push((Shape { x: edge, y: 0.0, w: px(170.0), h: px(MONTH - 4.0), r: px((MONTH - 4.0) / 2.0) * soft }, Spot::Today));
-                spots.push((sign(dc, edge + inner - px(72.0), -px(2.0), "\u{E76B}")?, Spot::Earlier));
-                spots.push((sign(dc, edge + inner - px(34.0), -px(2.0), "\u{E76C}")?, Spot::Later));
-                home.days.iter().enumerate().try_for_each(|(i, day)| middle(dc, dim, day, edge + cell * i as f32, px(MONTH), px(DAYS)))
-            })?;
-        }
-        // Room for six weeks (`tall`), whatever the month takes: its arrows stay under the pointer.
-        let week = px(WEEK);
-        let today = face.tinted(accent::ink(accent, accent::WORDS));
-        let mut days = || show(Key::Month(home.shown.0, home.shown.1, accent), (0.0, y), (wide, tall), format!("{:?}", home.today), &mut |dc, _| {
-            face.draw(dc, home.month, edge, px(6.0), f32::MAX)?;
-            for (row, days) in month::grid(home.shown.0, home.shown.1, First::Monday, home.today).iter().enumerate() {
-                for (i, day) in days.iter().enumerate() {
-                    let (x, y) = (edge + cell * i as f32, px(MONTH + DAYS) + week * row as f32);
-                    if day.today {
-                        let side = px(32.0);
-                        fill(dc, Shape { x: x + ((cell - side) / 2.0).round(), y: y + ((week - side) / 2.0).round(), w: side, h: side, r: px(11.0) * soft }, accent)?;
-                    }
-                    middle(dc, if day.today { &today } else if day.outside { dim } else { face }, &day.date.day.to_string(), x, y, week)?;
-                }
-            }
-            Ok(())
-        });
-        if month {
-            days()?;
+            self.month(home, y, &mut told)?;
             y += tall;
         }
         let high = y + last + under;
+        let Told { old, mut parts, .. } = told;
 
         // Over a card, once painted, the box to answer in. (Opening, another: what was typed in the last one went with it.)
         let opening = self.open != Some(Panel::Home);
@@ -601,16 +695,8 @@ impl Bar {
 
         let grows = high > self.home.size.1;
         self.home.size = (wide, high);
-        self.spots = parts.iter().flat_map(|p| p.spots.iter().map(|(s, spot)| (Shape { x: s.x + p.x, y: s.y + p.y, ..*s }, *spot))).collect();
-        // The light is over everything; and it goes out if what it was on is no longer there.
-        if parts.iter().any(|p| p.new) {
-            let all = self.home.stand.visual().Children()?;
-            all.Remove(self.home.light.visual())?;
-            all.InsertAtTop(self.home.light.visual())?;
-        }
-        if self.home.hot.is_some_and(|spot| self.home.lit(&self.spots, spot) != Some(self.home.light.to())) {
-            self.home.point(&self.spots, None)?;
-        }
+        self.spots = spots_of(&parts);
+        self.home.relight(&parts, &self.spots)?;
         if opening {
             // Nobody sees it: everything is in its place, and what is gone is dropped.
             self.home.parts = parts;
@@ -619,9 +705,7 @@ impl Bar {
             return self.home.parts.iter().try_for_each(|p| p.piece.put(p.x, high - p.y));
         }
         self.lay()?;
-        // Where a month comes from: a later one, from the right.
-        let way = if old.iter().any(|p| matches!(p.key, Key::Month(y, m, _) if (y, m) > home.shown)) { -px(40.0) } else { px(40.0) };
-        let recoloured = old.iter().any(|p| matches!(p.key, Key::Month(y, m, _) if (y, m) == home.shown));
+        let way = turned(&old, home.shown, px(40.0));
         let swing = self.glass_of(Panel::Home).swing();
         self.home.stand.tall(high, Some(swing))?;
         self.start_rides()?;
@@ -643,9 +727,7 @@ impl Bar {
                         }
                         None => p.piece.surface.enter(0.0, 0.0)?,
                     },
-                    // (The same month in another accent stays where it is.)
-                    Key::Month(..) if recoloured => p.piece.surface.enter(0.0, 0.0)?,
-                    Key::Month(..) => p.piece.surface.enter_after(15, way, 0.0)?,
+                    Key::Month(..) => month_comes(&p.piece.surface, way)?,
                     // The volume comes from under who it greets, who come back from over it.
                     Key::Loud => p.piece.surface.enter(0.0, px(10.0))?,
                     Key::Greets => p.piece.surface.enter(0.0, -px(10.0))?,
@@ -662,8 +744,7 @@ impl Bar {
             match p.key {
                 // (Seen through the one that crosses it, if the card stays.)
                 Key::Cover(_) if !card && home.track.is_some() => {}
-                // The two months are seen together for a moment: that is what tells the way.
-                Key::Month(..) if !recoloured => p.piece.surface.exit(-way, 0.0).and(p.piece.surface.fade(0.0))?,
+                Key::Month(..) => month_goes(&p.piece.surface, way)?,
                 Key::Greets => p.piece.surface.exit(0.0, -px(10.0))?,
                 Key::Loud => p.piece.surface.exit(0.0, px(10.0))?,
                 _ => p.piece.surface.leave()?,
@@ -676,9 +757,16 @@ impl Bar {
 
 #[cfg(test)]
 mod tests {
+    use super::super::seen::{SIZE, Seen};
     use super::*;
-    use lumbak_core::settings::Settings;
+    use lumbak_core::pill::Greeting;
+    use lumbak_core::settings::{Look, Settings};
     use std::time::{Duration, Instant};
+
+    /// What there is to show on a day with nothing else, with that month of the year.
+    fn day(month: u8) -> Home<'static> {
+        Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, month), month: "December 2026", days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, played: None, timer: None, notes: &[], volume: None }
+    }
 
     /// The panel of a bar on a monitor that isn't there, with that track or none. The first time it opens.
     fn shows(bar: &mut Bar, painter: &Painter, track: Option<&Track>, cover: Option<&Arc<Icon>>, played: Option<Played>) -> Result<()> {
@@ -785,6 +873,66 @@ mod tests {
             assert!(!bar.holds(Spot::Seek));
             Ok(())
         })
+    }
+
+    /// On the clock, the month is out of the main pill's panel, which is that much lower, and has one of its own that comes
+    /// out of the clock, whole on the screen at any edge of it, and goes back leaving all as it was.
+    #[test]
+    fn the_month_goes_to_the_clock() -> Result<()> {
+        for (look, position) in [Look::Islands, Look::Base].into_iter().flat_map(|look| Edge::ALL.map(|edge| (look, edge))) {
+            let told = |calendar_on_clock| -> Result<Seen> {
+                let mut t = Seen::with(Settings { look, position, calendar_on_clock, ..Settings::default() }, 1.0)?;
+                t.bar.say(&Face::Idle(Greeting::Morning), &mut Icons::new(), None)?;
+                t.bar.head(&t.painter, &day(12), &mut Icons::new())?;
+                Ok(t)
+            };
+            let has = |t: &Seen, spot| t.bar.spots.iter().any(|s| s.1 == spot);
+            // (One at a time: a thread has one compositor.)
+            let whole = {
+                let t = told(false)?;
+                assert!(has(&t, Spot::Earlier) && t.bar.flyout_of(Hit::Clock).is_none());
+                t.bar.home_size().1
+            };
+            let mut t = told(true)?;
+            assert!(!has(&t, Spot::Earlier) && has(&t, Spot::Timer(5, false)) && t.bar.flyout_of(Hit::Clock) == Some(Panel::Month), "{look:?} {position:?}");
+            assert_eq!(whole - t.bar.home_size().1, t.bar.month_high());
+
+            let (shut, middle) = (t.bar.shapes(), |s: Shape| (s.x + s.w / 2.0, s.y + s.h / 2.0));
+            t.bar.dates(&day(12))?;
+            t.bar.open(Some(Panel::Month))?;
+            let at = t.bar.panel_at(Panel::Month);
+            assert!(at.x >= 0.0 && at.y >= 0.0 && at.x + at.w <= SIZE.0 as f32 && at.y + at.h <= SIZE.1 as f32 && (at.w, at.h) == t.bar.dates_size(), "{look:?} {position:?} {at:?}");
+            assert!(t.bar.glass_of(Panel::Month).to() == at);
+            // The arrows answer, the rest of it is only the panel, and the clock's place on the row puts it away.
+            let later = t.bar.spots.iter().find(|s| s.1 == Spot::Later).map(|s| middle(s.0)).unwrap();
+            assert!(t.bar.beneath(at.x + later.0, at.y + later.1) == Some(Hit::Home(Spot::Later)));
+            let nothing = (at.x + at.w / 2.0, at.y + at.h / 2.0);
+            assert!(t.bar.beneath(nothing.0, nothing.1) == Some(Hit::Clock) && !t.bar.on_row(nothing), "{look:?} {position:?}");
+            t.bar.point(Some((at.x + later.0, at.y + later.1)))?;
+            assert!(t.bar.dates.hot == Some(Spot::Later) && t.bar.home.hot.is_none());
+            if position == Edge::Bottom {
+                t.seen(&format!("month-{look:?}"))?;
+            }
+            t.bar.open(None)?;
+            assert!(t.bar.shapes() == shut, "{look:?} {position:?}");
+        }
+        Ok(())
+    }
+
+    /// Another month is another piece, under the same arrows; the same one paints nothing.
+    #[test]
+    fn turning_the_clocks_month_paints_the_month_alone() -> Result<()> {
+        let mut t = Seen::with(Settings { calendar_on_clock: true, ..Settings::default() }, 1.0)?;
+        t.bar.dates(&day(12))?;
+        t.bar.open(Some(Panel::Month))?;
+        let mut turn = |month| -> Result<usize> {
+            t.bar.dates(&day(month))?;
+            assert_eq!(t.bar.dates.parts.len(), 2);
+            Ok(t.bar.dates.parts.iter().filter(|p| p.new).count())
+        };
+        assert_eq!([turn(11)?, turn(11)?, turn(12)?], [1, 0, 1]);
+        assert_eq!([(2026, 11), (2026, 12), (2027, 1)].map(|shown| turned(&t.bar.dates.parts, shown, 40.0)), [-40.0, 0.0, 40.0]);
+        Ok(())
     }
 
     /// With 500 px of what always shows and a month of 280, how many of so many notifications, and the month.
