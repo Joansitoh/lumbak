@@ -521,6 +521,19 @@ impl Glass {
         self.fade(1.0)
     }
 
+    /// Only what it holds is seen of it, over another glass that has come under it; or all of it again (say its [`look`](Self::look) after).
+    pub fn shed(&self, on: bool) -> Result<()> {
+        // (As one that is out, no lens draws it.)
+        self.out.set(on);
+        self.unlens()?;
+        self.parts()?.iter().try_for_each(|part| {
+            let fade = self.comp.CreateScalarKeyFrameAnimation()?;
+            fade.InsertKeyFrame(1.0, if on { 0.0 } else { 1.0 })?;
+            fade.SetDuration(TimeSpan { Duration: 2_200_000 })?;
+            part.StartAnimation(h!("Opacity"), &fade)
+        })
+    }
+
     /// Take another tint, not in a cut.
     pub fn tint(&self, to: Color) -> Result<()> {
         recolour(&self.comp, &self.colour.Brush()?.cast()?, to)

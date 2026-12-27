@@ -330,6 +330,13 @@ pub fn lay(sizes: &Sizes, asked: &Asked) -> Laid {
     }
 }
 
+/// A month goes under a panel `own` px high in `room`, with `rest` px besides its six weeks: whether it fits whole, and how high a week is
+/// (from the `least` to a `whole` one) if it is there anyway.
+pub fn under(own: f32, rest: f32, (least, whole): (f32, f32), room: f32) -> (bool, f32) {
+    let free = room - own - rest;
+    (free >= 6.0 * whole, (free / 6.0).floor().clamp(least, whole))
+}
+
 /// How many of `all` the small tiles go in a page of so many rows, how many pages those are, and which one shows.
 fn paged(all: usize, rows: usize, page: usize) -> (usize, usize, usize) {
     let each = rows * SMALL;
@@ -486,6 +493,12 @@ pub fn kept(all: usize, chosen: Option<usize>, room: usize) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_month_gives_up_its_height_before_it_goes_past_the_screen() {
+        let month = |room| under(440.0, 80.0, (24.0, 38.0), room);
+        assert_eq!([month(1028.0), month(748.0), month(747.0), month(700.0), month(600.0)], [(true, 38.0), (true, 38.0), (false, 37.0), (false, 30.0), (false, 24.0)]);
+    }
 
     const SIZES: Sizes = Sizes { panel: 360.0, edge: 18.0, gap: 8.0, apart: 14.0, wide: 56.0, row: 34.0, last: 34.0, name: 18.0, slider: 40.0, small: 68.0, pages: 24.0, foot: 32.0 };
     const SECTIONS: [Section; 4] = [Section::Wide, Section::Sliders, Section::Small, Section::Foot];
