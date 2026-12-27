@@ -338,6 +338,11 @@ fn panel(item: &str) {
     });
 }
 
+/// Whether what is pinned by that key is a folder. (One on another PC isn't asked for: it may take long to say.)
+pub fn is_folder(key: &str) -> bool {
+    key.get(1..3) == Some(r":\") && !crate::recent::far(key) && Path::new(key).is_dir()
+}
+
 /// What the shell can do with an app that isn't among those read, by its key.
 pub fn can(key: &str) -> Can {
     // (Windows pins the recycle bin by a shortcut, which is no app of the list.)
@@ -385,6 +390,25 @@ pub fn show_place(key: &str) {
         unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         with(&file.to_string_lossy(), |item| _ = unsafe { SHOpenFolderAndSelectItems(item, None, 0) });
     });
+}
+
+/// Open the folder that file or folder is in, with it chosen. Off the calling thread.
+pub fn show_file(path: &str) {
+    let path = path.to_string();
+    thread::spawn(move || {
+        unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        with(&path, |item| _ = unsafe { SHOpenFolderAndSelectItems(item, None, 0) });
+    });
+}
+
+/// Windows' own question of which program opens that file.
+pub fn open_with(path: &str) {
+    ask(path, w!("openas"), 0);
+}
+
+/// Windows' own window with what there is to say of that file or folder.
+pub fn details(path: &str) {
+    ask(path, w!("properties"), 0);
 }
 
 /// It names an app, and not a running process, nor a page of the settings.

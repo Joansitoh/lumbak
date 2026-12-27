@@ -1207,6 +1207,15 @@ Pasta ou unidade onde buscar
 Folder to leave out of the search
 Pasta onde não se busca
 
+Open with…
+Abrir com…
+
+Copy as path
+Copiar como caminho
+
+Properties
+Propriedades
+
 # ---- Settings: Alt + Tab
 
 Carousel

@@ -25,6 +25,7 @@ use lumbak_core::buttons;
 use lumbak_core::calls::Picture;
 use lumbak_core::field::Field;
 use lumbak_core::icon_look::Tint as Tinted;
+use lumbak_core::offers;
 use lumbak_core::search::{Entry, Index, PAGE, Started};
 use lumbak_core::settings::{Settings, StartIcon, StartMenu, StartPlace};
 use lumbak_core::usual;
@@ -47,7 +48,7 @@ pub(super) use start81::Eight;
 #[path = "start_item.rs"]
 mod item;
 pub(super) use item::told;
-pub use item::{asks, keep, pretend, tell};
+pub use item::{asks, file, keep, pretend, tell};
 /// What is typed finds.
 #[path = "start_found.rs"]
 mod found;
@@ -128,6 +129,8 @@ pub enum Ask {
     Open(&'static str),
     /// Open that file, or that folder: a path of the user's, which is nothing to write down.
     File(String),
+    /// Do that with a file or a folder of the user's.
+    With(offers::Do, String),
     Power(power::Action),
     /// Empty the recycle bin: Windows asks the user first.
     Empty,

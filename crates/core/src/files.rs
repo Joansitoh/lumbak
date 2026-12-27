@@ -116,6 +116,11 @@ pub fn shortcut(path: &str) -> bool {
     path.rsplit_once('.').is_some_and(|(_, end)| ["lnk", "url"].iter().any(|x| end.eq_ignore_ascii_case(x)))
 }
 
+/// It is a program, which can be started as an administrator.
+pub fn program(path: &str) -> bool {
+    path.rsplit_once('.').is_some_and(|(_, end)| ["exe", "bat", "cmd", "com"].iter().any(|x| end.eq_ignore_ascii_case(x)))
+}
+
 /// Where a file is, in few words: the folder it is in and the one that is in, which tell it from others of its name.
 pub fn place(path: &str) -> String {
     let Some((folder, _)) = path.trim_end_matches('\\').rsplit_once('\\') else { return String::new() };

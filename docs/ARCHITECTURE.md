@@ -1214,7 +1214,13 @@ offers is `lumbak_core::offers::groups`, pure and tested, in Windows' order:
 |---|---|---|---|---|---|
 | An app with a shortcut or an exe | yes | if the shell says so | yes, but File Explorer | yes | yes, but what is in Windows' folder and links (`steam://`) |
 | A packaged app | yes | if the shell says so | no: it has no place to show | yes | yes, but those signed as Windows' own |
-| A page of Windows' settings | yes | no | no | no | no |
+| A page of Windows' settings, or something in one | yes | no | no | no | no |
+| A file | yes | programs (`.exe`, `.bat`, `.cmd`, `.com`) | yes | only programs | no |
+| A folder | yes | no | yes, but a drive | only Start | no |
+
+Files and folders, found or in their blocks, also have "Open with…" (those that are no program nor shortcut), "Copy" (the file itself, as Explorer
+does), "Copy as path" and "Properties": the shell's own verbs, given the item and not a command line. Copying leaves the Start menu as it is; the others
+close it. Their path goes through the loop marked as one (`start_item::FILE`), so that nothing says it.
 
 One of the most used has "Don't show in this list" too (`unlisted` in `started.toml`; it is found as before). "If the shell says so" is
 `System.AppUserModel.RunFlags`, read with the apps: on this PC it agreed with what Windows' own menu offers in all 156. Open, run, the

@@ -262,6 +262,44 @@ mod tests {
         Ok(())
     }
 
+    /// Each kind of thing has its menu, inside the monitor and with nothing of lumbak's own; and once it goes the search is as it was.
+    #[test]
+    fn what_was_found_has_a_menu_and_the_search_is_still_there_after() -> Result<()> {
+        use crate::Act;
+        use lumbak_core::offers::Do;
+        use lumbak_core::state::State;
+        for look in [Look::Islands, Look::Windows10, Look::Windows81, Look::Windows7] {
+            let mut start = start();
+            let mut seen = open(look, &mut start)?;
+            typed(&mut seen, &mut start, "in")?;
+            start.pretend_found("in", &FILES);
+            seen.bar.start_read(&seen.painter, &mut start, Some(false))?;
+            seen.bar.start_key(&seen.painter, &mut start, 0x23)?;
+            // What Enter is for, before and after.
+            let last = seen.bar.start_key(&seen.painter, &mut start, 0x0D)?;
+            assert!(matches!(last, Some(Ask::File(_))), "{look:?}: {last:?}");
+            let key = seen.bar.start_asks(&seen.engine, &seen.painter, &start, &State::default(), None, None)?.unwrap();
+            assert_eq!(last, asks(Do::Open, &key), "{look:?}");
+            let acts: Vec<Act> = seen.bar.acts().into_iter().map(|a| a.0).collect();
+            assert!(acts.contains(&Act::Thing(Do::CopyPath)) && acts.contains(&Act::Thing(Do::Details)), "{look:?}: {acts:?}");
+            assert!(acts.iter().all(|act| matches!(act, Act::Thing(_))), "{look:?}: {acts:?}");
+            for (_, at) in seen.bar.acts() {
+                assert!(at.x >= 0.0 && at.y >= 0.0 && at.x + at.w <= 1200.0 && at.y + at.h <= 760.0, "{look:?}: {at:?}");
+            }
+            if std::env::var_os("LUMBAK_SHOTS").is_some() {
+                std::thread::sleep(std::time::Duration::from_millis(700));
+                seen.bar.start_icons(&seen.painter, &mut start)?;
+                looked_at(&seen, &format!("found-menu-{look:?}"))?;
+            }
+            seen.bar.menu_away()?;
+            assert!(!seen.bar.menu_shown() && seen.bar.starting(), "{look:?}");
+            assert_eq!(seen.bar.start_key(&seen.painter, &mut start, 0x0D)?, last, "{look:?}");
+            typed(&mut seen, &mut start, "v")?;
+            assert_eq!(start.hunt.asked, "inv", "{look:?}");
+        }
+        Ok(())
+    }
+
     #[test]
     fn a_thing_keeps_its_number_and_all_goes_with_the_menu() {
         let mut start = start();

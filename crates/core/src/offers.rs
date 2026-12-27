@@ -3,6 +3,7 @@
 //!
 //! What a thing can be asked is told by the shell when the apps are read ([`Can`]); of one that isn't among them (a
 //! pin of an app that is gone, or the first moment, before they are read) its key says what it can.
+use crate::files::{program, shortcut};
 use crate::search::PAGE;
 
 /// What the shell can do with an app, besides opening it.
@@ -49,6 +50,11 @@ impl Can {
     }
 
     /// Of one that isn't among those read, by its key alone. A package doesn't say in it whether it can be elevated.
+    /// Of a file or a folder of the user's. (A drive is in no other folder, nor are the shell's own places.)
+    pub fn of_file(path: &str, folder: bool) -> Can {
+        Can { elevate: !folder && program(path), place: path.trim_end_matches('\\').contains('\\'), ..Can::default() }
+    }
+
     pub fn guess(key: &str, windows: &str) -> Can {
         let low = key.to_lowercase();
         Can::of(key, if low.starts_with(APPS) { "" } else { key }, package(&low).is_none(), windows)
@@ -77,18 +83,51 @@ pub enum Do {
     Uninstall,
     /// What is in the recycle bin goes for good.
     Empty,
+    /// Of a file: choose which program opens it.
+    With,
+    /// It, to be pasted in a folder; or its path, as text.
+    Copy,
+    CopyPath,
+    /// What Windows says of it.
+    Details,
+}
+
+/// What a thing is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sort {
+    #[default]
+    App,
+    /// A page of Windows' settings, or something in one.
+    Page,
+    File,
+    Folder,
+}
+
+impl Sort {
+    /// Of a path.
+    pub fn of(folder: bool) -> Sort {
+        if folder { Sort::Folder } else { Sort::File }
+    }
 }
 
 /// What was clicked.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Thing {
-    /// A page of Windows' settings, not an app.
-    pub page: bool,
+    pub sort: Sort,
     pub can: Can,
     pub on_start: bool,
     pub on_bar: bool,
     /// It was clicked among the most used.
     pub used: bool,
+    /// Another program may open it.
+    pub with: bool,
+}
+
+impl Thing {
+    /// A file or a folder of the user's.
+    pub fn of_file(path: &str, folder: bool) -> Thing {
+        Thing { sort: Sort::of(folder), can: Can::of_file(path, folder), with: !shortcut(path), ..Thing::default() }
+    }
 }
 
 /// What it offers, in Windows' order: what is done with it now, where it is kept, and getting rid of it.
@@ -96,15 +135,18 @@ pub struct Thing {
 // apps are read, the bar). When somebody misses it, `Start::gather` and `Bar::dress` have to know of pages.
 pub fn groups(thing: Thing) -> Vec<Vec<Do>> {
     let some = |all: &[(bool, Do)]| all.iter().filter(|d| d.0).map(|d| d.1).collect::<Vec<Do>>();
-    let app = !thing.page;
+    let (app, can) = (thing.sort == Sort::App, thing.can);
+    let (file, folder) = (thing.sort == Sort::File, thing.sort == Sort::Folder);
     [
-        some(&[(true, Do::Open), (thing.can.elevate, Do::Elevate), (thing.can.place, Do::Place)]),
+        some(&[(true, Do::Open), (can.elevate, Do::Elevate), (file && !can.elevate && thing.with, Do::With), (can.place, Do::Place)]),
         some(&[
-            (app, if thing.on_start { Do::UnpinStart } else { Do::PinStart }),
-            (app, if thing.on_bar { Do::UnpinBar } else { Do::PinBar }),
+            // (Of the files only programs are pinned, as in Windows; and a folder has no window of its own to be on the bar for.)
+            (app || can.elevate || folder && can.place, if thing.on_start { Do::UnpinStart } else { Do::PinStart }),
+            (app || can.elevate, if thing.on_bar { Do::UnpinBar } else { Do::PinBar }),
             (app && thing.used, Do::Unlist),
         ]),
-        some(&[(thing.can.uninstall, Do::Uninstall), (thing.can.empty, Do::Empty)]),
+        some(&[((file || folder) && can.place, Do::Copy), ((file || folder) && can.place, Do::CopyPath)]),
+        some(&[(can.uninstall, Do::Uninstall), (can.empty, Do::Empty), (file || folder, Do::Details)]),
     ]
     .into_iter()
     .filter(|group| !group.is_empty())
@@ -136,8 +178,22 @@ mod tests {
     }
 
     #[test]
+    fn each_file_offers_what_can_be_done_with_it() {
+        let of = |path: &str, folder| groups(Thing::of_file(path, folder));
+        let kept = vec![Do::Copy, Do::CopyPath];
+        assert_eq!(of(r"D:\Work\Notes.txt", false), [vec![Do::Open, Do::With, Do::Place], kept.clone(), vec![Do::Details]]);
+        assert_eq!(of(r"D:\Work\Setup.EXE", false), [vec![Do::Open, Do::Elevate, Do::Place], vec![Do::PinStart, Do::PinBar], kept.clone(), vec![Do::Details]]);
+        assert_eq!(of(r"D:\Work\A game.url", false)[0], [Do::Open, Do::Place]);
+        assert_eq!(of(r"D:\Work\Tools.exe", true), [vec![Do::Open, Do::Place], vec![Do::PinStart], kept, vec![Do::Details]]);
+        // A drive, and a place of the shell's own.
+        for path in [r"D:\", "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"] {
+            assert_eq!(of(path, true), [[Do::Open], [Do::Details]]);
+        }
+    }
+
+    #[test]
     fn a_setting_is_only_opened() {
-        let page = Thing { page: true, can: Can::of("page:SettingsPageDisplay", "", true, ROOT), used: true, ..Thing::default() };
+        let page = Thing { sort: Sort::Page, can: Can::of("page:SettingsPageDisplay", "", true, ROOT), used: true, ..Thing::default() };
         assert_eq!(groups(page), [[Do::Open]]);
     }
 
