@@ -222,7 +222,7 @@ impl Drop for Shown {
 }
 
 impl Board {
-    fn new(painter: &Painter, (wide, long): (f32, f32), scale: f32, (soft, lit): (f32, Tint)) -> Result<Self> {
+    fn new(painter: &Painter, (wide, long): (f32, f32), scale: f32, (soft, lit, raised): (f32, Tint, Color)) -> Result<Self> {
         let px = |v: f32| (v * scale).round();
         let (stand, sides) = (Stand::new(painter, wide)?, [Stand::new(painter, wide)?, Stand::new(painter, wide)?]);
         let holds = [stand.piece(1, 1)?, stand.piece(1, 1)?];
@@ -245,9 +245,9 @@ impl Board {
             Ok(plate)
         };
         let ground = plate(&sides[1], paper, Color { A: 12, ..WHITE }, 1.0)?;
-        let book_lit = plate(&sides[0], nowhere, RAISED, 0.0)?;
+        let book_lit = plate(&sides[0], nowhere, raised, 0.0)?;
         let write = |high: f32| -> Result<Written> {
-            let ground = plate(&sides[0], nowhere, RAISED, 0.0)?;
+            let ground = plate(&sides[0], nowhere, raised, 0.0)?;
             let line = Surface::new(painter, 1, high as u32)?;
             let caret = Plate::new(painter, Shape { x: 0.0, y: ((high - px(18.0)) / 2.0).round(), w: px(2.0).max(1.0), h: px(18.0), r: px(1.0) }, WHITE)?;
             caret.visual().SetOpacity(0.0)?;
@@ -261,7 +261,7 @@ impl Board {
         // (The list starts under the search, which is where `shelf` says: `lay` puts it there.)
         let list = Rolls::new(painter, &sides[0], Shape { h: long - px(FIND + 10.0), ..list })?;
         let text = Rolls::new(painter, &sides[1], Shape { x: paper.x + px(IN), y: px(14.0), w: paper.w - 2.0 * px(IN), h: long - px(14.0) - px(FOOT), r: 0.0 })?;
-        let note_lit = plate(&list.stand, nowhere, RAISED, 0.0)?;
+        let note_lit = plate(&list.stand, nowhere, raised, 0.0)?;
         let caret = plate(&text.stand, Shape { w: px(2.0).max(1.0), h: px(17.0), r: px(1.0), ..nowhere }, WHITE, 0.0)?;
         let [title, body, bold] = [(21.0, 600), (14.0, 400), (14.0, 600)].map(|(size, weight)| Text::new(painter, px(size), weight, WHITE));
         Ok(Board {
@@ -442,8 +442,8 @@ impl Bar {
                 let from = px(12.0) + gw + px(if wide { 10.0 } else { 8.0 });
                 self.face.draw(dc, name, from, mid(nh), at.w - from - px(8.0) - cw - px(12.0))?;
                 if empties {
-                    let (w, h) = self.quick.mark.measure(CROSSED)?;
-                    return self.quick.mark.draw(dc, CROSSED, at.w - px(14.0) - w, mid(h), f32::MAX);
+                    let (w, h) = self.quick.style.mark.measure(CROSSED)?;
+                    return self.quick.style.mark.draw(dc, CROSSED, at.w - px(14.0) - w, mid(h), f32::MAX);
                 }
                 self.dim.draw(dc, &count, at.w - px(12.0) - cw, mid(ch), f32::MAX)
             })?;
@@ -889,7 +889,7 @@ impl Bar {
     pub(super) fn notes_board(&self, painter: &Painter) -> Result<Box<Board>> {
         let long = self.px(HIGH).min(self.view_room()).max(self.px(200.0));
         let soft = if self.flat() { 0.0 } else { 1.0 };
-        Board::new(painter, (self.px(self.quick_wide()), long), self.screen.scale, (soft, self.lit(false))).map(Box::new)
+        Board::new(painter, (self.px(self.quick_wide()), long), self.screen.scale, (soft, self.lit(false), self.raised())).map(Box::new)
     }
 
     /// They are told again, if they show.
@@ -898,7 +898,7 @@ impl Bar {
             return Ok(());
         }
         let Some(mut body) = self.quick.body.take() else { return Ok(()) };
-        let told = self.tell_notes(painter, &mut body);
+        let told = self.themed(|bar| bar.tell_notes(painter, &mut body));
         self.quick.body = Some(body);
         told?;
         self.subview_again()

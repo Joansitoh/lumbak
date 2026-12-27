@@ -317,6 +317,7 @@ mod tests {
     const SECTIONS: [Section; 4] = [Section::Wide, Section::Sliders, Section::Small, Section::Foot];
     const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, sliders: &[false, false], mixer: true, small: 8, page: 0, edits: false, more: 0, shelf: 0, most: 1000.0 };
     const WIDE: f32 = 360.0;
+    const PLAIN: Asked = Asked { mixer: false, ..ASKED };
 
     fn at(laid: &Laid, what: What) -> Option<Place> {
         laid.places.iter().find(|(w, _)| *w == what).map(|(_, at)| *at)
@@ -386,6 +387,97 @@ mod tests {
         for theme in all() {
             let laid = lay(theme, WIDE, 1.0, &Asked { sections: &[], ..ASKED });
             assert!(at(&laid, What::Foot).is_some());
+        }
+    }
+
+    // Lumbak's own, which the rest start from.
+
+    #[test]
+    fn the_sections_go_in_the_users_order_and_the_foot_last() {
+        let laid = lay(own(), WIDE, 1.0, &Asked { sections: &[Section::Foot, Section::Small, Section::Sliders, Section::Wide], ..PLAIN });
+        sound(own(), &laid, 1.0, "own");
+        let tops = [What::Small(0), What::Slider(0), What::Wide(0), What::Foot].map(|w| at(&laid, w).map(|p| p.y));
+        assert!(tops.is_sorted() && tops[0] == Some(18.0), "{tops:?}");
+    }
+
+    #[test]
+    fn a_section_with_nothing_leaves_no_hole() {
+        let without = lay(own(), WIDE, 1.0, &Asked { sections: &[Section::Wide, Section::Small, Section::Foot], ..PLAIN });
+        assert_eq!(lay(own(), WIDE, 1.0, &Asked { sliders: &[], ..PLAIN }), without);
+    }
+
+    #[test]
+    fn an_empty_panel_still_has_its_foot() {
+        let laid = lay(own(), WIDE, 1.0, &Asked { sections: &[], ..PLAIN });
+        assert_eq!((laid.places.len(), at(&laid, What::Foot).map(|p| p.y)), (1, Some(18.0)));
+    }
+
+    #[test]
+    fn a_wide_one_alone_has_the_row_for_itself() {
+        let laid = lay(own(), WIDE, 1.0, &Asked { wide: 3, ..PLAIN });
+        assert_eq!([0, 2].map(|n| at(&laid, What::Wide(n)).map(|p| p.w)), [Some(158.0), Some(324.0)]);
+    }
+
+    #[test]
+    fn the_mixers_button_is_under_the_volume() {
+        let laid = lay(own(), WIDE, 1.0, &Asked { mixer: true, ..PLAIN });
+        sound(own(), &laid, 1.0, "own");
+        let tops = [What::Slider(0), What::Mixer, What::Slider(1)].map(|w| at(&laid, w).map(|p| p.y));
+        assert!(tops.is_sorted() && tops[0].is_some() && laid.high == lay(own(), WIDE, 1.0, &PLAIN).high + MIXER + 8.0, "{tops:?}");
+    }
+
+    #[test]
+    fn with_no_room_the_small_ones_go_in_pages() {
+        let asked = Asked { small: 15, ..PLAIN };
+        let all = lay(own(), WIDE, 1.0, &asked);
+        assert_eq!((all.pages, all.high <= asked.most), (1, true));
+        let paged = lay(own(), WIDE, 1.0, &Asked { most: all.high - 1.0, ..asked });
+        sound(own(), &paged, 1.0, "own");
+        assert_eq!(paged.pages, 2);
+        let low = lay(own(), WIDE, 1.0, &Asked { most: 420.0, page: 9, ..asked });
+        sound(own(), &low, 1.0, "own");
+        assert!(low.high <= 420.0 && low.pages == 4, "{low:?}");
+        // A page past the last is the last, with what is left over.
+        assert_eq!((low.page, at(&low, What::Small(14)).is_some(), at(&low, What::Small(11))), (3, true, None));
+        assert_eq!(low.high, lay(own(), WIDE, 1.0, &Asked { most: 420.0, ..asked }).high);
+    }
+
+    #[test]
+    fn the_tiles_to_add_go_over_the_foot() {
+        let asked = Asked { sections: &[Section::Wide, Section::Small, Section::Foot], more: 7, ..PLAIN };
+        let laid = lay(own(), WIDE, 1.0, &asked);
+        sound(own(), &laid, 1.0, "own");
+        let tops = [What::Small(7), What::Add, What::More(0), What::More(6), What::Foot].map(|w| at(&laid, w).map(|p| p.y));
+        assert!(tops.is_sorted() && tops.iter().all(Option::is_some), "{tops:?}");
+    }
+
+    #[test]
+    fn with_no_room_the_tiles_to_add_go_in_pages_before_the_users() {
+        let asked = Asked { sections: &[Section::Wide, Section::Small, Section::Foot], more: 7, ..PLAIN };
+        let all = lay(own(), WIDE, 1.0, &asked);
+        let paged = lay(own(), WIDE, 1.0, &Asked { most: all.high - 1.0, shelf: 5, ..asked });
+        sound(own(), &paged, 1.0, "own");
+        assert_eq!((paged.shelves, paged.shelf, paged.pages, at(&paged, What::More(6)).is_some()), (2, 1, 1, true));
+        let low = lay(own(), WIDE, 1.0, &Asked { most: 450.0, ..asked });
+        sound(own(), &low, 1.0, "own");
+        assert!(low.high <= 450.0 && (low.shelves, low.pages) == (2, 2), "{low:?}");
+    }
+
+    #[test]
+    fn a_tile_in_the_hand_goes_to_the_nearest_place() {
+        let laid = lay(own(), WIDE, 1.0, &Asked { wide: 3, ..PLAIN });
+        let wide = || laid.places.iter().filter_map(|(what, at)| if let What::Wide(n) = what { Some((*n, *at)) } else { None });
+        let to = [(0.0, 0.0), (300.0, 40.0), (100.0, 100.0), (900.0, 150.0), (100.0, 900.0)].map(|at| crate::quick::nearest(wide(), at, 20.0));
+        assert_eq!(to, [Some(0), Some(1), Some(2), Some(2), None]);
+    }
+
+    #[test]
+    fn edited_an_empty_section_has_a_place_for_one() {
+        for (wide, small) in [(0, 8), (4, 0), (0, 0)] {
+            let laid = lay(own(), WIDE, 1.0, &Asked { wide, small, more: 5, edits: true, ..PLAIN });
+            sound(own(), &laid, 1.0, "own");
+            assert_eq!([Section::Wide, Section::Small].map(|of| at(&laid, What::Empty(of)).is_some()), [wide == 0, small == 0]);
+            assert!(!lay(own(), WIDE, 1.0, &Asked { wide, small, ..PLAIN }).places.iter().any(|(what, _)| matches!(what, What::Empty(_))));
         }
     }
 }

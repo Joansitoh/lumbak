@@ -13,9 +13,10 @@ pub type Rgba = [u8; 4];
 /// Those there are: how the settings call each, and its file. The first is lumbak's own.
 const FILES: &[(&str, &str)] = &[
     ("lumbak", include_str!("../themes/lumbak.toml")),
-    ("blocks", include_str!("../themes/blocks.toml")),
-    ("lines", include_str!("../themes/lines.toml")),
-    ("dials", include_str!("../themes/dials.toml")),
+    ("aurora", include_str!("../themes/aurora.toml")),
+    ("candy", include_str!("../themes/candy.toml")),
+    ("ember", include_str!("../themes/ember.toml")),
+    ("midnight", include_str!("../themes/midnight.toml")),
 ];
 
 /// How a tile says what it is.
@@ -56,6 +57,24 @@ pub enum Lit {
     Words,
 }
 
+/// What a wide tile is called.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Title {
+    /// What it is ("Wi-Fi"), and under it what it is on.
+    Own,
+    /// What it is on (the network, the headphones), and under it what it is.
+    Thing,
+}
+
+/// How thick the letters and the icons are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Weight {
+    Light,
+    Normal,
+    Bold,
+    Heavy,
+}
+
 /// How the tiles of a section are. Sizes in px at 100 %.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tiles {
@@ -67,6 +86,14 @@ pub struct Tiles {
     pub lit: Lit,
     /// How wide the circle its icon is in is. 0: in none.
     pub circle: f32,
+    /// How big its icon, its name and how it is are; and what it has around them.
+    pub icon: f32,
+    pub text: f32,
+    pub state: f32,
+    pub pad: f32,
+    /// Whether what it opens is marked on it. Without its arrow, a click on a wide one with a subview opens that, as on a small one.
+    pub arrow: bool,
+    pub title: Title,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,6 +124,10 @@ pub struct Sliders {
     pub thick: f32,
     pub round: f32,
     pub ground: Ground,
+    /// How big its icon and its number are, and what a card has around them. No number of its own: 13, or 26 in a dial.
+    pub icon: f32,
+    pub text: Option<f32>,
+    pub pad: f32,
     /// What is filled, or the accent; and what isn't.
     pub fill: Option<Rgba>,
     pub rest: Rgba,
@@ -182,6 +213,7 @@ pub struct Theme {
     /// The icons take these in turn.
     pub icons: Vec<Rgb>,
     pub font: Font,
+    pub weight: Weight,
     pub case: Case,
     /// From the panel's edge; between two things; and between two sections.
     pub edge: f32,
@@ -208,9 +240,16 @@ pub fn own() -> &'static Theme {
     all().first().unwrap_or_else(|| OWN.get_or_init(|| Theme::base("lumbak")))
 }
 
+/// One that isn't among them, to see how it looks: it is called "tried" from then on. What is wrong with it, if anything is.
+pub fn try_out(text: &str) -> Result<(), String> {
+    read("tried", text).map(|theme| _ = TRIED.set(theme))
+}
+
+static TRIED: OnceLock<Theme> = OnceLock::new();
+
 /// The one of that name; or lumbak's own.
 pub fn named(id: &str) -> &'static Theme {
-    all().iter().find(|theme| theme.id == id).unwrap_or_else(own)
+    all().iter().chain(TRIED.get()).find(|theme| theme.id == id).unwrap_or_else(own)
 }
 
 macro_rules! words {
@@ -228,6 +267,8 @@ words! {
     Ground: Card "card", Group "group", None "none";
     Lit: Box "box", Icon "icon", Words "words";
     Slide: Bar "bar", Block "block", Line "line", Notches "notches", Ruler "ruler", Dial "dial", Pillar "pillar";
+    Title: Own "own", Thing "thing";
+    Weight: Light "light", Normal "normal", Bold "bold", Heavy "heavy";
     Mixer: Under "under", Beside "beside", None "none";
     Status: None "none", Line "line", Number "number";
     Foot: Row "row", Spread "spread";
@@ -317,6 +358,7 @@ pub fn read(id: &'static str, text: &str) -> Result<Theme, String> {
                 t.icons = list.iter().map(|one| hex(key, one).map(rgb)).collect::<Result<_, _>>()?;
             }
             "font" => t.font = word(key, value)?,
+            "weight" => t.weight = word(key, value)?,
             "case" => t.case = word(key, value)?,
             "edge" => t.edge = number(key, value, 6.0, 24.0)?,
             "gap" => t.gap = number(key, value, 0.0, 16.0)?,
@@ -344,11 +386,20 @@ impl Tiles {
         match what {
             "form" => self.form = word(key, value)?,
             "columns" => self.columns = number(key, value, 1.0, 6.0)? as usize,
-            "high" => self.high = number(key, value, 28.0, 120.0)?,
+            "high" => self.high = number(key, value, 28.0, 140.0)?,
             "round" => self.round = number(key, value, 0.0, 60.0)?,
             "ground" => self.ground = word(key, value)?,
             "lit" => self.lit = word(key, value)?,
             "circle" => self.circle = number(key, value, 0.0, 60.0)?,
+            "icon" => self.icon = number(key, value, 12.0, 34.0)?,
+            "text" => self.text = number(key, value, 10.0, 22.0)?,
+            "state" => self.state = number(key, value, 9.0, 18.0)?,
+            "pad" => self.pad = number(key, value, 6.0, 26.0)?,
+            "arrow" => {
+                let Value::Bool(on) = value else { return Err(format!("{key}: true or false")) };
+                self.arrow = *on;
+            }
+            "title" => self.title = word(key, value)?,
             _ => return Err(format!("{key}: there is no such thing")),
         }
         Ok(())
@@ -363,15 +414,19 @@ impl Tiles {
         let circle = px(self.circle);
         // The box its icon is in the middle of.
         let holds = circle.max(sign.0);
-        let ends = px(if arrow { 32.0 } else { 12.0 });
+        let pad = px(self.pad);
+        let ends = if arrow { px(self.pad + 20.0) } else { pad };
+        // (The room of an icon of the usual size: names are one under another whatever their icons.)
+        let cell = px(20.0).max(holds);
         let two = |x: f32, y: f32, room: f32| [Place { x, y, w: room, h: name.1 }, Place { x, y: y + name.1, w: room, h: state.1 }];
         let (own, held, [name_at, state_at]) = match self.form {
             Form::Beside => {
-                let left = if self.circle > 0.0 { px(10.0) } else { mid(px(44.0), holds) + px(1.0) };
-                let from = if self.circle > 0.0 { left + holds + px(12.0) } else { px(44.0) };
+                let left = pad + mid(cell, holds) + if self.circle > 0.0 { 0.0 } else { px(1.0) };
+                let from = pad + cell + px(12.0);
                 (whole, (left, mid(h, circle.max(sign.1))), two(from, mid(h, name.1 + state.1), w - from - ends))
             }
-            Form::Above => (whole, (px(12.0), px(12.0)), two(px(12.0), h - name.1 - state.1 - px(9.0), w - px(24.0))),
+            // (A line of letters has some air of its own under it.)
+            Form::Above => (whole, (pad, pad), two(pad, h - name.1 - state.1 - pad + px(3.0), w - 2.0 * pad)),
             Form::Within => {
                 let high = circle.max(sign.1);
                 let top = mid(h, high + px(5.0) + name.1);
@@ -384,11 +439,11 @@ impl Tiles {
             }
             Form::Icon => (whole, (mid(w, holds), mid(h, circle.max(sign.1))), [Place::default(); 2]),
             Form::Line => {
-                let left = px(12.0);
-                let from = left + holds.max(px(20.0)) + px(10.0);
-                let end = w - if arrow { px(28.0) } else { px(12.0) };
+                let left = pad;
+                let from = left + cell + px(10.0);
+                let end = w - if arrow { px(self.pad + 16.0) } else { pad };
                 let wide = state.0.min((end - from) * 0.5);
-                (whole, (left + mid(px(20.0).max(holds), holds), mid(h, circle.max(sign.1))), [Place { x: from, y: mid(h, name.1), w: end - wide - px(8.0) - from, h: name.1 }, Place { x: end - wide, y: mid(h, state.1), w: wide, h: state.1 }])
+                (whole, (left + mid(cell, holds), mid(h, circle.max(sign.1))), [Place { x: from, y: mid(h, name.1), w: end - wide - px(8.0) - from, h: name.1 }, Place { x: end - wide, y: mid(h, state.1), w: wide, h: state.1 }])
             }
         };
         let high = circle.max(sign.1);
@@ -425,12 +480,20 @@ impl Sliders {
             "thick" => self.thick = number(key, value, 2.0, 60.0)?,
             "round" => self.round = number(key, value, 0.0, 60.0)?,
             "ground" => self.ground = word(key, value)?,
+            "icon" => self.icon = number(key, value, 12.0, 34.0)?,
+            "text" => self.text = Some(number(key, value, 10.0, 48.0)?),
+            "pad" => self.pad = number(key, value, 6.0, 26.0)?,
             "fill" => self.fill = Some(colour(key, value)?),
             "rest" => self.rest = colour(key, value)?,
             "mixer" => self.mixer = word(key, value)?,
             _ => return Err(format!("{key}: there is no such thing")),
         }
         Ok(())
+    }
+
+    /// How big its number is.
+    pub fn count(&self) -> f32 {
+        self.text.unwrap_or(if self.form == Slide::Dial { 26.0 } else { 13.0 })
     }
 
     /// Whether what it is of is written in it: if not, it is over it when there are several screens.
@@ -460,18 +523,19 @@ impl Theme {
             line: white(0),
             line_px: 0.0,
             ink: white(255),
-            dim: white(160),
+            dim: white(168),
             icons: Vec::new(),
             font: Font::Own,
+            weight: Weight::Normal,
             case: Case::Same,
             edge: 18.0,
             gap: 8.0,
             apart: 14.0,
             order: Section::ALL.map(|(section, _)| section).to_vec(),
             status: Status::None,
-            wide: Tiles { form: Form::Beside, columns: 2, high: 56.0, round: 16.0, ground: Ground::Card, lit: Lit::Box, circle: 0.0 },
-            small: Tiles { form: Form::Under, columns: 4, high: 68.0, round: 16.0, ground: Ground::Card, lit: Lit::Box, circle: 0.0 },
-            sliders: Sliders { form: Slide::Bar, columns: 1, high: 40.0, thick: 26.0, round: 60.0, ground: Ground::None, fill: None, rest: white(31), mixer: Mixer::Under },
+            wide: Tiles { form: Form::Beside, columns: 2, high: 56.0, round: 16.0, ground: Ground::Card, lit: Lit::Box, circle: 0.0, icon: 15.0, text: 13.0, state: 12.5, pad: 12.0, arrow: true, title: Title::Own },
+            small: Tiles { form: Form::Under, columns: 4, high: 68.0, round: 16.0, ground: Ground::Card, lit: Lit::Box, circle: 0.0, icon: 15.0, text: 11.0, state: 11.0, pad: 12.0, arrow: true, title: Title::Own },
+            sliders: Sliders { form: Slide::Bar, columns: 1, high: 40.0, thick: 26.0, round: 60.0, ground: Ground::None, icon: 15.0, text: None, pad: 12.0, fill: None, rest: white(31), mixer: Mixer::Under },
             foot: Foot::Row,
         }
     }
@@ -499,21 +563,26 @@ impl Theme {
             }
         }
         let small = |of: &Tiles, what: &str| {
+            // (A line of letters is a third higher than they are.)
+            let (holds, words) = (of.icon.max(of.circle), (of.text + of.state) * 1.33);
             let need: f32 = match of.form {
-                Form::Above => 74.0,
-                Form::Under => 62.0,
-                Form::Within => 50.0,
-                Form::Beside => 44.0,
-                Form::Icon | Form::Line => 28.0,
-            };
+                Form::Above => 2.0 * of.pad - 3.0 + holds + words,
+                Form::Under => holds + 40.0,
+                Form::Within => holds + of.text * 1.33 + 19.0,
+                Form::Beside => words.max(holds) + 10.0,
+                Form::Icon | Form::Line => 28f32.max(holds + 8.0),
+            }.floor();
+            if of.form == Form::Under && of.text > 12.0 {
+                return Err(format!("{what}_text: 12 at most with \"under\""));
+            }
             let wide = match of.form {
                 Form::Beside | Form::Above => 2,
                 Form::Line => 1,
                 Form::Within | Form::Under => 4,
                 Form::Icon => 6,
             };
-            if of.high < need.max(of.circle + 8.0) {
-                return Err(format!("{what}_high: it takes {} at least", need.max(of.circle + 8.0)));
+            if of.high < need {
+                return Err(format!("{what}_high: it takes {need} at least"));
             }
             if of.columns > wide { Err(format!("{what}_columns: {wide} at most, so that the names fit")) } else { Ok(()) }
         };
@@ -531,6 +600,9 @@ impl Theme {
         }
         if s.form == Slide::Pillar && (s.columns != self.small.columns || !matches!(self.small.form, Form::Icon | Form::Within)) {
             return Err("sliders = \"pillar\": the small tiles go beside them, as many in a row, and are \"icon\" or \"within\"".into());
+        }
+        if s.form == Slide::Pillar && !self.order.windows(2).any(|two| two == [Section::Sliders, Section::Small]) {
+            return Err("order: with \"pillar\", \"small\" goes right after \"sliders\", for they stand side by side".into());
         }
         Ok(())
     }
@@ -554,6 +626,11 @@ impl Theme {
             return chosen.to_vec();
         }
         self.order.iter().copied().filter(|section| chosen.contains(section)).collect()
+    }
+
+    /// How the wide tiles are, or the small ones.
+    pub fn tiles(&self, wide: bool) -> &Tiles {
+        if wide { &self.wide } else { &self.small }
     }
 
     pub fn cased(&self, text: &str) -> String {

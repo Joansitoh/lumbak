@@ -332,12 +332,13 @@ impl Bar {
 
     /// The colour of what is chosen or how full something is; and `light`, of a line on what is dark. To paint with.
     pub fn accent(&self, light: bool) -> Color {
-        accent::shade(self.shade(light))
+        // (A subview of the quick settings has its theme's.)
+        self.quick.inked.map_or_else(|| accent::shade(self.shade(light)), |(_, colour)| colour)
     }
 
     /// The same for a plate, which follows it by itself.
     pub fn lit(&self, light: bool) -> Tint {
-        Tint::Live(self.shade(light), 255)
+        self.quick.inked.map_or_else(|| Tint::Live(self.shade(light), 255), |(tint, _)| tint)
     }
 
     pub fn shade(&self, light: bool) -> Accent {

@@ -174,7 +174,7 @@ impl Bar {
                 for (row, keys) in BOARD.iter().enumerate() {
                     // (What isn't written in a calculation has no box.)
                     let boxed = keys.iter().enumerate().filter(|(_, (key, _))| !matches!(key, Press::Clear | Press::Open | Press::Close | Press::Equals));
-                    boxed.into_iter().try_for_each(|(column, _)| fill(dc, board.key(row, column, soft), RAISED))?;
+                    boxed.into_iter().try_for_each(|(column, _)| fill(dc, board.key(row, column, soft), self.raised()))?;
                 }
                 Ok(())
             })?;
@@ -306,7 +306,7 @@ impl Bar {
 
     fn calc_again(&mut self, painter: &Painter) -> Result<()> {
         let Some(mut body) = self.quick.body.take() else { return Ok(()) };
-        let told = self.tell_calc(painter, &mut body);
+        let told = self.themed(|bar| bar.tell_calc(painter, &mut body));
         self.quick.body = Some(body);
         told?;
         self.subview_again()

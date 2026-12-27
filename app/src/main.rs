@@ -1012,7 +1012,7 @@ fn greeting(of: pill::Greeting) -> &'static str {
 }
 
 /// The day in words: "Friday, December 25", "viernes, 25 de diciembre".
-fn today() -> String {
+pub fn today() -> String {
     let t = unsafe { GetLocalTime() };
     let day = say(
         ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
@@ -2541,6 +2541,9 @@ fn run() -> Result<()> {
                 for bar in &mut bars {
                     bar.tell(&time)?;
                     bar.notes_again(&painter)?; // (what is "now" there isn't any more)
+                }
+                if bars.iter().any(Bar::quick_dates) {
+                    tune(&mut bars, &painter, heard, &tuned, leaving)?;
                 }
                 // A note has something to remind of.
                 if let Some((title, text)) = desk::minute() {

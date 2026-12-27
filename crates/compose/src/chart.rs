@@ -165,21 +165,29 @@ impl Ring {
     }
 }
 
-/// What something painted shows of itself from its left, as far as a level is: notches that light up, a ruler's.
+/// What something painted shows of itself from its left, or from its foot, as far as a level is: notches that light up, a ruler's.
 pub struct Reveal {
     visual: SpriteVisual,
 }
 
 impl Reveal {
     pub fn new(painter: &Painter, level: &Level, painted: &crate::Surface) -> Result<Self> {
+        Self::from(painter, level, painted, (h!("RightInset"), painted.size().0))
+    }
+
+    pub fn up(painter: &Painter, level: &Level, painted: &crate::Surface) -> Result<Self> {
+        Self::from(painter, level, painted, (h!("TopInset"), painted.size().1))
+    }
+
+    fn from(painter: &Painter, level: &Level, painted: &crate::Surface, (side, long): (&HSTRING, u32)) -> Result<Self> {
         let (comp, (w, h)) = (&painter.comp, painted.size());
         let visual = comp.CreateSpriteVisual()?;
         visual.SetSize(Vector2 { X: w as f32, Y: h as f32 })?;
         visual.Children()?.InsertAtTop(painted.visual())?;
         let clip = comp.CreateInsetClip()?;
-        let hidden = comp.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("{w} * (1 - l.v)")))?;
+        let hidden = comp.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("{long} * (1 - l.v)")))?;
         hidden.SetReferenceParameter(h!("l"), &level.props)?;
-        clip.StartAnimation(h!("RightInset"), &hidden)?;
+        clip.StartAnimation(side, &hidden)?;
         visual.SetClip(&clip)?;
         Ok(Reveal { visual })
     }

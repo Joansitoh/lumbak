@@ -530,9 +530,7 @@ impl Bar {
             None => drawer::Tray::new(painter, (&glyph.tinted(Color { A: 200, ..WHITE }), drawer::ARROW), (CELL, high), 1, scale, edge)?,
         };
         let slide = if is_flat { None } else { Some(Rc::new(Slide::new(painter, &screen)?)) };
-        let faint = Color { A: 140, ..WHITE };
-        let small = if is_flat { Text::named(painter, flat::ICONS, px(10.0), 400, faint)? } else { Text::glyphs(painter, px(10.0), faint)? };
-        let (home, dates, quick) = (home::Pieces::new(painter, scale)?, home::Pieces::new(painter, scale)?, quick::Pieces::new(painter, scale, [written(px(11.0), 400, Color { A: 200, ..WHITE })?, small])?);
+        let (home, dates, quick) = (home::Pieces::new(painter, scale)?, home::Pieces::new(painter, scale)?, quick::Pieces::new(painter, scale, is_flat)?);
         let music = music::Music::new(painter, sound, scale)?;
         let loud = loud::Loud::new(painter, &face, scale, px(high), edge, accent::LIVE)?;
         let asked = resume::Asked::new(painter, scale, px(high))?;
@@ -842,6 +840,7 @@ impl Bar {
         }
         self.turn_widgets(to)?;
         self.turn_boards(to)?;
+        self.ground_shows(to == Some(Panel::Quick))?;
         self.hold_start(to == Some(Panel::Start))?;
         // And the Start menu into its tile, or with the pill's panel.
         if let Some(start) = self.start.take_if(|start| to != Some(start.panel())) {

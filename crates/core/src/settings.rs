@@ -1203,7 +1203,7 @@ mod tests {
             pill_waves: false,
             pill_artist: false,
             quiet_banners: true,
-            quick_theme: "blocks",
+            quick_theme: "aurora",
             quick_accent: Tint::Fixed([0x3e, 0xe3, 0x9a]),
             quick_black: 40,
             quick_sections: vec![Section::Small, Section::Wide],

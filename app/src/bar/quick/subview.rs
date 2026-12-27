@@ -80,7 +80,7 @@ enum Content {
     /// Rows, and the sliders of the apps: pieces as the panel's.
     Rows(Stand, Vec<Part>),
     /// The lines of a widget's panel; and what is said while they say nothing.
-    Lines(Lines, Plate, Option<(&'static str, Piece)>),
+    Lines(Lines, Plate, Option<(&'static str, Box<Piece>)>),
     Calc(Box<calc::Board>),
     Notes(Box<notes::Board>),
 }
@@ -103,14 +103,14 @@ pub(super) struct Body {
 
 impl Body {
     /// `wide` px, and never higher than `high`.
-    fn new(painter: &Painter, of: Tile, (wide, high): (f32, f32), edge: f32, scale: f32, notes: Option<Box<notes::Board>>) -> Result<Self> {
+    fn new(painter: &Painter, of: Tile, (wide, high): (f32, f32), (edge, raised): (f32, Color), scale: f32, notes: Option<Box<notes::Board>>) -> Result<Self> {
         let view = View::new(painter, wide, high)?;
         let roll = view.roll()?;
         let stand = |stand: &Stand| roll.hold(stand.visual()).and(stand.visual().SetOpacity(1.0));
         let content = if of.widget().is_some() {
             let (x, y) = ((WITHIN.0 * scale).round(), (WITHIN.1 * scale).round());
             let lines = Lines::new(painter, wide - 2.0 * (edge + x))?;
-            let card = Plate::new(painter, Shape { x: edge, y: 0.0, w: wide - 2.0 * edge, h: 0.0, r: 0.0 }, RAISED)?;
+            let card = Plate::new(painter, Shape { x: edge, y: 0.0, w: wide - 2.0 * edge, h: 0.0, r: 0.0 }, raised)?;
             roll.hold(card.visual())?;
             // (These count from their own corner, which is inside of the card.)
             lines.stand.place(edge + x, y)?;
@@ -313,6 +313,11 @@ impl Bar {
 
     /// The subview, in place of all the rest.
     pub(super) fn subview(&mut self, painter: &Painter, q: &Quick, tile: Tile) -> Result<()> {
+        self.restyle(painter)?;
+        self.themed(|bar| bar.subview_as(painter, q, tile))
+    }
+
+    fn subview_as(&mut self, painter: &Painter, q: &Quick, tile: Tile) -> Result<()> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let (edge, wide, high, top) = (px(EDGE), px(self.quick_wide()), px(HEAD), self.under_head());
@@ -322,7 +327,7 @@ impl Bar {
             gone => {
                 gone.into_iter().for_each(|body| self.bin(body));
                 let notes = if tile == Tile::Notes { Some(self.notes_board(painter)?) } else { None };
-                Body::new(painter, tile, (wide, self.tallest()), edge, scale, notes)?
+                Body::new(painter, tile, (wide, self.tallest()), (edge, self.raised()), scale, notes)?
             }
         };
         let seen = !anew && self.open == Some(Panel::Quick);
@@ -484,7 +489,7 @@ impl Bar {
                 Inside::Card(plate) if plate.to() == card => {}
                 Inside::Card(plate) => plate.go(card)?,
                 _ => {
-                    let plate = Plate::new(painter, card, RAISED)?;
+                    let plate = Plate::new(painter, card, self.raised())?;
                     let all = part.piece.surface.visual();
                     all.Children()?.InsertAtTop(plate.visual())?;
                     part.inside = Inside::Card(plate);
@@ -496,7 +501,7 @@ impl Bar {
                 match item {
                     Item::Over(_) => {}
                     Item::App(playing) => {
-                        self.app_slider(painter, &mut laying, playing, Line { x: edge + px(14.0), y: y + px(4.0), wide: inner - px(28.0), bar: (UNDER, THIN), shows })?;
+                        self.app_slider(painter, &mut laying, playing, Line { x: edge + px(14.0), y: y + px(4.0), wide: inner - px(28.0), shows })?;
                         y += px(MIXED);
                     }
                     Item::Row(row) => {
@@ -528,8 +533,8 @@ impl Bar {
                                 let words = Surface::new(painter, at.w as u32, at.h as u32)?;
                                 words.paint(|dc| {
                                     if leaves {
-                                        let (w, h) = self.quick.mark.measure(AWAY)?;
-                                        self.quick.mark.draw(dc, AWAY, at.w - px(15.0) - w, ((at.h - h) / 2.0).round(), f32::MAX)?;
+                                        let (w, h) = self.quick.style.mark.measure(AWAY)?;
+                                        self.quick.style.mark.draw(dc, AWAY, at.w - px(15.0) - w, ((at.h - h) / 2.0).round(), f32::MAX)?;
                                     }
                                     face.draw(dc, &row.name, px(12.0), ((at.h - face.measure(&row.name)?.1) / 2.0).round(), at.w - px(12.0 + 40.0))
                                 })?;
@@ -566,7 +571,7 @@ impl Bar {
             return Ok(());
         }
         let Some(mut body) = self.quick.body.take_if(|body| body.of.widget() == Some(widget)) else { return Ok(()) };
-        let told = self.tell_lines(widget, &mut body, tell);
+        let told = self.themed(|bar| bar.tell_lines(widget, &mut body, tell));
         self.quick.body = Some(body);
         told?;
         self.subview_again()
@@ -595,7 +600,7 @@ impl Bar {
         if note.as_ref().map(|(says, _)| *says) != says {
             if let Some((_, old)) = note.take() {
                 old.surface.leave()?;
-                self.bin(old);
+                self.bin(*old);
             }
             if let Some(says) = says {
                 let high = self.px(LISTED);
@@ -603,7 +608,7 @@ impl Bar {
                 piece.surface.paint(|dc| self.face.draw(dc, says, 0.0, 0.0, inner))?;
                 // (Not for what is read at once.)
                 piece.surface.enter_after(400, 0.0, 0.0)?;
-                *note = Some((says, piece));
+                *note = Some((says, Box::new(piece)));
             }
         }
         if let Some((_, piece)) = note {
@@ -740,7 +745,7 @@ pub(super) mod tests {
         let state = State { wifi: Some(true), bluetooth: Some(true), quiet: Some(false), dark: Some(true), awake: false, mode: Some(Mode::Balanced), sound: true, battery: true };
         let outputs = [("a", "Speakers (Made up)", true), ("b", "Headphones (Made up)", false), ("c", "A television with a very long made-up name indeed", false)];
         let devices = ["Made-up mouse".to_string(), "Made-up headphones".into()];
-        t.bar.quick(&t.painter, &Quick { sound: Some(('\u{E767}', 30)), outputs: &outputs, apps: Some(&apps), screens: &[], state, network: &network, devices: &devices, battery: Some(Battery { percent: 80, charging: false, plugged: false }), known: true, leaving: false })
+        t.bar.quick(&t.painter, &Quick { sound: Some(('\u{E767}', 30)), outputs: &outputs, apps: Some(&apps), screens: &[("0", "Screen", 70)], state, network: &network, devices: &devices, battery: Some(Battery { percent: 80, charging: false, plugged: false }), known: true, leaving: false })
     }
 
     /// With the three widgets' tiles, and none of them on the bar.

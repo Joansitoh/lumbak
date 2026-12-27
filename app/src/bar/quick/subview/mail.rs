@@ -794,7 +794,7 @@ impl Bar {
 
     /// How many are unread, in a tile's corner: that point is the end and the top of it.
     pub(in crate::bar::quick) fn mail_badge(&self, dc: &Context, many: &str, (end, top): (f32, f32)) -> Result<()> {
-        let text = self.quick.small.tinted(accent::ink(self.accent(false), accent::WORDS));
+        let text = self.quick.style.little.tinted(accent::ink(self.accent(false), accent::WORDS));
         let ((w, h), high) = (text.measure(many)?, self.px(16.0));
         let wide = (w + self.px(8.0)).max(high);
         let round = if self.flat() { 0.0 } else { high / 2.0 };
@@ -997,7 +997,7 @@ impl Bar {
         if let Inside::Dots(plate) = &part.inside {
             plate.go(own)?;
         } else {
-            let (plate, visual) = (Plate::new(painter, own, RAISED)?, part.piece.surface.visual());
+            let (plate, visual) = (Plate::new(painter, own, self.raised())?, part.piece.surface.visual());
             visual.Children()?.InsertAtTop(plate.visual())?;
             under.Remove(visual)?;
             under.InsertAtBottom(visual)?;
@@ -1031,7 +1031,7 @@ impl Bar {
         laying.spots.push((at, Spot::Mail(act)));
         laying.piece(Key::Mail(Bit::Goes(text.into())), at, |dc| {
             fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
-            let ((sw, sh), (_, h), (iw, ih), mark) = (self.glyph.measure(sign)?, self.face.measure(text)?, self.quick.mark.measure(INTO)?, &self.quick.mark);
+            let ((sw, sh), (_, h), (iw, ih), mark) = (self.glyph.measure(sign)?, self.face.measure(text)?, self.quick.style.mark.measure(INTO)?, &self.quick.style.mark);
             self.glyph.draw(dc, sign, (self.px(24.0) - sw / 2.0).round(), ((at.h - sh) / 2.0).round(), f32::MAX)?;
             self.face.draw(dc, text, self.px(42.0), ((at.h - h) / 2.0).round(), w - self.px(42.0 + 30.0))?;
             mark.draw(dc, INTO, w - self.px(IN) - iw, ((at.h - ih) / 2.0).round(), f32::MAX)
@@ -1126,7 +1126,7 @@ impl Bar {
         let (px, desk) = (|v: f32| self.px(v), &self.quick.mail);
         let (y, h, r, end) = (px(EDGE) + px(HEAD) + px(AIR), px(CHIP), self.mail_round(CHIP / 2.0), px(WIDE) - px(EDGE));
         if let Some(of) = desk.open.as_ref().and_then(|open| open.m.web) {
-            let (text, mark) = (web(of), &self.quick.mark);
+            let (text, mark) = (web(of), &self.quick.style.mark);
             let ((w, high), (mw, mh)) = (self.face.measure(&text)?, mark.measure(AWAY)?);
             let at = Shape { x: px(EDGE), y, w: w + mw + px(32.0), h, r };
             laying.spots.push((at, Spot::Mail(Act::Web)));
@@ -1144,9 +1144,9 @@ impl Bar {
             let at = Shape { x, y, w: px(STEP), h, r };
             laying.spots.push((at, Spot::Mail(Act::Step(next))));
             laying.piece(Key::Mail(Bit::Step(next)), at, |dc| {
-                let (w, high) = self.quick.mark.measure(sign)?;
+                let (w, high) = self.quick.style.mark.measure(sign)?;
                 fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
-                self.quick.mark.tinted(WHITE).draw(dc, sign, ((at.w - w) / 2.0).round(), ((h - high) / 2.0).round(), f32::MAX)
+                self.quick.style.mark.tinted(WHITE).draw(dc, sign, ((at.w - w) / 2.0).round(), ((h - high) / 2.0).round(), f32::MAX)
             })?;
         }
         Ok(())
