@@ -8,6 +8,8 @@
 //! (home.rs). The field and a row of pins stand over what the panel says and the foot under it, on the pill's
 //! glass; what is found, or all the apps, takes the panel's place, and the glass the height that needs.
 //!
+//! Once the user has arranged it with the pencil in its foot, what is between the field and the foot is blocks: start_blocks.rs.
+//!
 //! What it finds and in which order is `lumbak_core::search`; what there is to find,
 //! `lumbak_platform::programs`, read off the loop the first time the menu opens, and again only if
 //! something was installed since. Closed, what is left of the menu is that index and the pins' icons.
@@ -18,6 +20,7 @@
 //! shows is on it. The light under the chosen one and the caret are [`Plate`]s.
 use super::*;
 use lumbak_compose::{Piece, Roll, Stand, View};
+use lumbak_core::blocks::{self, Block};
 use lumbak_core::field::Field;
 use lumbak_core::search::{Entry, Index, Started};
 use lumbak_core::settings::{Settings, StartIcon, StartMenu, StartPlace};
@@ -41,6 +44,11 @@ pub(super) use start81::Eight;
 mod item;
 pub(super) use item::told;
 pub use item::{asks, keep, pretend, tell};
+/// In blocks, as the user arranged it.
+#[path = "start_blocks.rs"]
+mod grid;
+use grid::Grid;
+pub use grid::Touch;
 
 const COLUMNS: usize = 6;
 /// A pinned app: its cell, and its icon.
@@ -82,6 +90,8 @@ pub enum Pick {
     All,
     /// The ways of leaving show, or go.
     Leaving,
+    /// Something of its blocks, or its pencil.
+    Grid(Touch),
     Power(power::Action),
     /// Something of Windows 10's menu.
     Ten(start10::Spot),
@@ -491,6 +501,8 @@ enum List {
     Row,
     /// The pins and all the apps.
     All,
+    /// The user's blocks, which have their own.
+    Blocks,
     Found,
 }
 
@@ -557,8 +569,12 @@ pub(super) struct Open {
     /// The foot's buttons, from the left, counted down from the glass's foot.
     doors: Vec<(Shape, Pick)>,
     writing: Text,
+    /// How high the view is, of which only as much as the list takes shows (`Bar::reframe`).
+    full: f32,
     // In the order they go.
     page: Page,
+    /// The user's blocks, if they have arranged them.
+    grid: Option<Grid>,
     glow: Plate,
     caret: Plate,
     line: Piece,
@@ -586,14 +602,16 @@ impl Open {
 
     /// How high the pill is with a list in the place of what its panel says; none while that shows.
     pub fn instead(&self) -> Option<f32> {
-        (self.page.list != List::Row).then_some(self.at.h)
+        (self.page.list != List::Row || self.grid.is_some()).then_some(self.at.h)
     }
 
     /// What the list has to say.
     fn list(&self) -> List {
         match () {
             _ if !self.field.text().is_empty() => List::Found,
-            _ if self.all || self.glass.is_some() => List::All,
+            _ if self.all => List::All,
+            _ if self.grid.is_some() => List::Blocks,
+            _ if self.glass.is_some() => List::All,
             _ => List::Row,
         }
     }
@@ -602,6 +620,7 @@ impl Open {
     fn places(&self, start: &Start) -> (Vec<Place>, f32) {
         match self.list() {
             List::Row => self.room.row(start.ahead()),
+            List::Blocks => (Vec::new(), 0.0),
             List::All => self.room.home(start.ahead(), start.index.apps().len()),
             List::Found => {
                 let most = (self.room.high / self.room.row) as usize;
@@ -772,7 +791,15 @@ impl Bar {
     /// The room the menu takes of the pill's panel, with those pins. Before the panel is painted (`head`).
     pub fn start_room(&mut self, start: &mut Start, pins: &[String]) {
         (self.home.over, self.home.under) = (0.0, 0.0);
-        if self.start_in_pill() {
+        if let Some(blocks) = self.blocks().filter(|_| self.start_in_pill()) {
+            let (chosen, most) = self.gathered(Some(&blocks));
+            start.gather(pins, &chosen, most);
+            // (They take the place of all that the panel says.)
+            let at = self.frame_of(&blocks).at;
+            self.home.size = (at.w, at.h);
+            std::mem::take(&mut self.home.parts).into_iter().for_each(|part| self.bin(part));
+            self.spots.clear();
+        } else if self.start_in_pill() {
             start.gather(pins, &self.chosen, FEW);
             self.make_room(start);
         }
@@ -787,7 +814,7 @@ impl Bar {
 
     /// Whether the menu has a foot: in the pill always, for the button of all the apps.
     fn start_foots(&self) -> bool {
-        self.start_in_pill() || self.chosen.start_user || self.chosen.start_power
+        self.start_in_pill() || self.chosen.start_user || self.chosen.start_power || self.blocks().is_some()
     }
 
     /// Where the menu goes: over its tile, or in the middle of the screen; or on the pill.
@@ -815,6 +842,12 @@ impl Bar {
     /// The options are others with the menu open: what it no longer shows leaves, what it shows now comes, and the
     /// rest closes in or makes room. (In the pill, the panel is told after this, and takes its height: `head`.)
     pub fn start_follow(&mut self, painter: &Painter, start: &mut Start) -> Result<()> {
+        // (Its blocks are others, whoever changed them.)
+        if let Some(open) = self.start.as_ref().filter(|_| !self.arranging_blocks())
+            && open.grid.as_ref().map(|grid| &grid.blocks) != self.blocks().as_ref()
+        {
+            self.regrid(painter, start, self.blocks())?;
+        }
         let pins: Vec<String> = start.pins[..start.pinned].iter().map(|p| p.0.clone()).collect();
         self.start_shows(painter, start, &pins)
     }
@@ -825,13 +858,20 @@ impl Bar {
         // (Another kind of menu than the one there: that one is on its way out, or never read these.)
         let Some(mut open) = self.start.take_if(|open| open.panel() == kind) else { return Ok(()) };
         let had = start.pins.clone();
-        let anew = start.gather(pins, &self.chosen, open.room.columns);
+        let (chosen, most) = self.gathered(open.grid.as_ref().map(|grid| &grid.blocks[..]));
+        let anew = start.gather(pins, &chosen, most);
         item::follow(&mut open.page.things, &had, start);
-        if kind == Panel::Home {
+        if let Some(mut grid) = open.grid.take() {
+            grid.pages().for_each(|(_, page, ..)| item::follow(&mut page.things, &had, start));
+            self.fill_grid(painter, start, &mut grid, false)?;
+            open.grid = Some(grid);
+            let list = open.page.list;
+            self.reframe(&mut open, list)?;
+        } else if kind == Panel::Home {
             self.make_room(start);
         }
         let frame = self.start_frame();
-        if let Some(glass) = open.glass.as_ref().filter(|_| frame.at != open.at) {
+        if let Some(glass) = open.glass.as_ref().filter(|_| frame.at != open.at && open.grid.is_none()) {
             glass.go(frame.at)?;
             // The field rides with the glass's top, and the list with it.
             let (up, swing) = (frame.at.h - frame.edge, glass.swing());
@@ -889,8 +929,12 @@ impl Bar {
     /// The menu is back in its place, saying `was` before: in the pill, what its panel says gives way to a list or
     /// comes back, and the glass takes the height of what shows.
     fn put_back(&mut self, open: Open, was: List) -> Result<()> {
-        let (own, is) = (open.glass.is_some(), open.page.list);
+        let (own, is, blocks) = (open.glass.is_some(), open.page.list, open.grid.is_some());
         self.start = Some(open);
+        if blocks && was != is {
+            self.lay()?;
+            return if own { Ok(()) } else { self.start_rides() };
+        }
         if own || was == is {
             return Ok(());
         }
@@ -905,13 +949,12 @@ impl Bar {
 
     /// The menu grows out of its tile, in place of any panel; or comes in the pill's, which is open.
     pub fn start(&mut self, engine: &Engine, painter: &Painter, start: &mut Start, pins: &[String]) -> Result<()> {
-        let scale = self.screen.scale;
-        let px = move |v: f32| (v * scale).round();
         let begun = Instant::now();
         let own = !self.start_in_pill();
         if own {
             self.open(Some(Panel::Start))?;
-            start.gather(pins, &self.chosen, COLUMNS); // (in the pill, `start_room` has)
+            let (chosen, most) = self.gathered(self.blocks().as_deref());
+            start.gather(pins, &chosen, most); // (in the pill, `start_room` has)
         }
         start.read(self.aero(), self.chosen.start_windows);
         if self.windows81() {
@@ -924,17 +967,48 @@ impl Bar {
             return self.ten_open(painter, start, begun);
         }
 
-        let (tile, Frame { edge, top, room, at }) = (self.start_tile(), self.start_frame());
+        let blocks = self.blocks();
+        let (tile, at) = (self.start_tile(), blocks.as_ref().map_or_else(|| self.start_frame().at, |blocks| self.frame_of(blocks).at));
+        let glass = if own {
+            // (A flat one rises from the bar, over its button.)
+            let glass = self.pane(engine, if self.flat() { self.low(at, flat::UP) } else { tile }, PANE, Kind::Board)?;
+            glass.appear()?;
+            Some(glass)
+        } else {
+            None
+        };
+        let open = self.make(painter, start, glass, blocks)?;
+        if let Some(glass) = &open.glass {
+            glass.go(at)?;
+        }
+        let blocks = open.grid.is_some();
+        self.start = Some(open);
+        if start.timing {
+            eprintln!("start: open in {:.1} ms", ms(begun.elapsed()));
+        }
+        self.lay()?;
+        if blocks && !own { self.start_rides() } else { Ok(()) }
+    }
+
+    /// All that is on the menu's glass, or on the pill's, as it opens: with those blocks, or as it comes.
+    fn make(&mut self, painter: &Painter, start: &mut Start, glass: Option<Glass>, blocks: Option<Vec<Block>>) -> Result<Open> {
+        let scale = self.screen.scale;
+        let px = move |v: f32| (v * scale).round();
+        let own = glass.is_some();
+        let Frame { edge, top, room, at } = blocks.as_ref().map_or_else(|| self.start_frame(), |blocks| self.frame_of(blocks));
         // (In the pill it opens with the panel, not with a list.)
-        let high = if own { at.h } else { self.panel_at(Panel::Home).h };
+        let high = if own || blocks.is_some() { at.h } else { self.panel_at(Panel::Home).h };
         let up = high - edge;
+        // (Of a menu with blocks, whatever shows is cut out of as much as there may be.)
+        let full = if blocks.is_some() { self.screen.size().1.max(room.high) } else { room.high };
 
         let stand = Stand::new(painter, at.w)?;
         stand.tall(high, None)?;
         // What never changes: the field's plate and its sign.
         let plate = stand.piece(room.wide as u32, px(FIELD) as u32)?;
         plate.put(edge, up)?;
-        let view = View::new(painter, room.wide, room.high)?;
+        let view = View::new(painter, room.wide, full)?;
+        view.cut(full - room.high, 0)?;
         view.place(0.0, top - edge)?;
         plate.surface.visual().Children()?.InsertAtTop(view.visual())?;
         plate.surface.paint(|dc| {
@@ -951,19 +1025,12 @@ impl Bar {
         line.surface.visual().Children()?.InsertAtTop(caret.visual())?;
         stand.visual().Children()?.InsertAtTop(glow.visual())?;
 
-        let glass = if own {
-            // (A flat one rises from the bar, over its button.)
-            let glass = self.pane(engine, if self.flat() { self.low(at, flat::UP) } else { tile }, PANE, Kind::Board)?;
-            glass.appear()?;
-            Some(glass)
-        } else {
-            None
-        };
         stand.on(glass.as_ref().unwrap_or(self.glass_of(Panel::Home)))?;
-        let page = page(painter, &view, if own { List::All } else { List::Row }, &room)?;
+        let page = page(painter, &view, if blocks.is_some() { List::Blocks } else if own { List::All } else { List::Row }, &room)?;
+        let grid = blocks.map(|blocks| self.grid(painter, &view, blocks)).transpose()?;
         let mut open = Open {
             at, room, top, field: Field::default(), hurry: false, all: false, leaving: false, near: None, hot: None, keyed: false, doors: Vec::new(),
-            writing: Text::new(painter, px(15.0), 400, WHITE)?, page, glow, caret, line, foot: None, who: None, rule: None, view, plate, stand, glass,
+            writing: Text::new(painter, px(15.0), 400, WHITE)?, full, page, grid, glow, caret, line, foot: None, who: None, rule: None, view, plate, stand, glass,
         };
         self.write(&open)?;
         self.rule(&mut open)?;
@@ -971,15 +1038,9 @@ impl Bar {
         self.sign_foot(&mut open, start)?;
         (open.page.places, open.page.long) = open.places(start);
         self.stock(painter, start, &mut open, 0.0, false)?;
+        self.furnish(painter, start, &mut open)?;
         arrive(open.stand.visual())?;
-        if let Some(glass) = &open.glass {
-            glass.go(at)?;
-        }
-        self.start = Some(open);
-        if start.timing {
-            eprintln!("start: open in {:.1} ms", ms(begun.elapsed()));
-        }
-        self.lay()
+        Ok(open)
     }
 
     /// Paint the field's line, and take the caret to its end.
@@ -1011,16 +1072,22 @@ impl Bar {
                 all.push((name, true, word.measure(name)?.0 + 2.0 * self.px(PAD), Pick::Power(action)));
             }
             all.push(("\u{E711}", false, door, Pick::Leaving));
+        } else if open.grid.as_ref().is_some_and(Grid::editing) {
+            for (name, touch) in [(crate::say("Undo", "Deshacer"), Touch::Undo), (crate::say("Done", "Listo"), Touch::Done)] {
+                all.push((name, true, word.measure(name)?.0 + 2.0 * self.px(PAD), Pick::Grid(touch)));
+            }
         } else {
-            if open.glass.is_none() {
+            // (With blocks, unless all of them are one.)
+            if open.grid.as_ref().map_or(open.glass.is_none(), |grid| open.all || grid.blocks.iter().all(|b| b.kind != blocks::Kind::Apps)) {
                 all.push((if open.all { "\u{E72B}" } else { "\u{E71D}" }, false, door, Pick::All));
             }
+            all.push(("\u{E70F}", false, door, Pick::Grid(Touch::Edit)));
             if self.chosen.start_power {
                 all.push(("\u{E72E}", false, door, Pick::Power(power::Action::Lock)));
                 all.push(("\u{E7E8}", false, door, Pick::Leaving));
             }
         }
-        open.doors.retain(|d| d.1 == Pick::Account);
+        open.doors.retain(|d| d.1 == Pick::Account || grid::on_shelf(d.1));
         if let Some(old) = open.foot.take() {
             old.surface.leave()?;
             self.bin(old);
@@ -1072,7 +1139,8 @@ impl Bar {
         let who = open.stand.piece((self.px(NAME) + name) as u32, high as u32)?;
         let up = ((self.px(FOOT) + high) / 2.0).round();
         who.put(self.px(EDGE), up)?;
-        open.doors.insert(0, (Shape { x: self.px(EDGE), y: -up, w: self.px(NAME) + name + self.px(PAD), h: high, r: self.round(DOOR / 2.0) }, Pick::Account));
+        let first = open.doors.iter().take_while(|d| grid::on_shelf(d.1)).count();
+        open.doors.insert(first, (Shape { x: self.px(EDGE), y: -up, w: self.px(NAME) + name + self.px(PAD), h: high, r: self.round(DOOR / 2.0) }, Pick::Account));
         who.surface.paint(|dc| {
             self.glyph.draw(dc, "\u{E77B}", self.px(PAD) + ((self.px(ICON) - gw) / 2.0).round(), ((high - gh) / 2.0).round(), f32::MAX)?;
             self.face.draw(dc, &start.user, self.px(NAME), ((high - nh) / 2.0).round(), name)
@@ -1086,7 +1154,23 @@ impl Bar {
     /// things that are called the same.
     fn fill(&mut self, painter: &Painter, start: &mut Start, open: &mut Open, anew: bool) -> Result<()> {
         let begun = Instant::now();
-        let list = open.list();
+        let (list, was) = (open.list(), open.page.list);
+        if list != was {
+            self.reframe(open, list)?; // (as many rows as there is room for)
+        }
+        // (The blocks give their place to a list, and are there again after it.)
+        if let Some(mut grid) = open.grid.take() {
+            if anew {
+                self.fill_grid(painter, start, &mut grid, true)?;
+            }
+            match (was, list) {
+                (List::Blocks, List::Blocks) => {}
+                (List::Blocks, _) => leave(grid.roll.visual())?,
+                (_, List::Blocks) => arrive(grid.roll.visual())?,
+                _ => {}
+            }
+            open.grid = Some(grid);
+        }
         let (places, long) = open.places(start);
         let searched = begun.elapsed();
 
@@ -1119,7 +1203,11 @@ impl Bar {
     /// from there isn't. How many were painted. `seen`: they come in, for they appear in a list that is
     /// being looked at.
     fn stock(&mut self, painter: &Painter, start: &mut Start, open: &mut Open, was: f32, seen: bool) -> Result<usize> {
-        let (page, high) = (&mut open.page, open.room.high);
+        self.stock_in(painter, start, &mut open.page, open.room.high, was, seen)
+    }
+
+    /// The same of a list of which so much shows.
+    fn stock_in(&self, painter: &Painter, start: &mut Start, page: &mut Page, high: f32, was: f32, seen: bool) -> Result<usize> {
         let to = page.roll.to();
         let (least, most) = (to - 3.0 * high, to + 4.0 * high);
         page.things.retain(|t| t.at.y + t.at.h > least && t.at.y < most);
@@ -1270,7 +1358,8 @@ impl Bar {
             return self.seven_icons(painter, start);
         }
         let Some(mut open) = self.start.take() else { return Ok(()) };
-        for thing in &mut open.page.things {
+        let blocks = open.grid.iter_mut().flat_map(Grid::pages).flat_map(|p| &mut p.1.things);
+        for thing in open.page.things.iter_mut().chain(blocks) {
             self.dress(painter, start, thing, true)?;
         }
         self.start = Some(open);
@@ -1310,6 +1399,10 @@ impl Bar {
         if self.seven.is_some() {
             return self.seven_typed(painter, start, unit);
         }
+        // (What is typed is to find something: the blocks are as they are to be.)
+        if unit >= 0x20 && unit != 0x7F {
+            self.blocks_edit(painter, start, false)?;
+        }
         let Some(mut open) = self.start.take() else { return Ok(()) };
         let was = open.page.list;
         let before = open.field.text().len();
@@ -1346,6 +1439,9 @@ impl Bar {
         if self.seven.is_some() {
             return self.seven_key(painter, start, key);
         }
+        if self.grid_key(painter, start, key)? {
+            return Ok(None);
+        }
         let Some(mut open) = self.start.take() else { return Ok(None) };
         let (mut ask, was) = (None, open.page.list);
         if key == 0x09 /* Tab */ || open.keyed && matches!(key, 0x0D | 0x25 | 0x27) {
@@ -1374,6 +1470,13 @@ impl Bar {
         }
         if open.keyed {
             open.glow(None, false)?;
+        }
+        if open.page.list == List::Blocks
+            && let Some(way) = [(0x25, Way::Left), (0x26, Way::Up), (0x27, Way::Right), (0x28, Way::Down)].into_iter().find(|w| w.0 == key).map(|w| w.1)
+        {
+            self.grid_step(painter, start, &mut open, way)?;
+            self.start = Some(open);
+            return Ok(None);
         }
         let page = &open.page;
         let step = |from, way| toward(&page.places, from, way);
@@ -1430,6 +1533,9 @@ impl Bar {
         if self.seven.is_some() {
             return self.seven_wheel(painter, start, at, notches);
         }
+        if self.start.as_ref().is_some_and(|open| open.grid().is_some()) {
+            return self.grid_wheel(painter, start, at, notches);
+        }
         let Some(mut open) = self.start.take() else { return Ok(()) };
         let was = open.page.roll.to();
         open.page.roll.go((was - (notches * 3.0 * open.room.row).round()).min(open.page.long - open.room.high).max(0.0))?;
@@ -1456,6 +1562,9 @@ impl Bar {
             return Ok(()); // Windows says so too when only what is under it changed
         }
         open.near = at;
+        if open.grid().is_some() {
+            return self.point_grid(glass, at);
+        }
         let pick = at.and_then(|(x, y)| open.pick(glass, x, y));
         if let Some(Pick::Thing(i)) = pick {
             open.page.choose(Some(i))?;
@@ -1474,6 +1583,9 @@ impl Bar {
         if let Pick::Seven(spot) = pick {
             return self.seven_pick(painter, start, spot);
         }
+        if let Pick::Grid(touch) = pick {
+            return self.grid_pick(painter, start, touch);
+        }
         let Some(mut open) = self.start.take() else { return Ok(None) };
         let was = open.page.list;
         let ask = match pick {
@@ -1483,7 +1595,7 @@ impl Bar {
             }
             Pick::Account => Some(Ask::Account),
             Pick::Power(action) => Some(Ask::Power(action)),
-            Pick::Ten(_) | Pick::Eight(_) | Pick::Seven(_) => None,
+            Pick::Ten(_) | Pick::Eight(_) | Pick::Seven(_) | Pick::Grid(_) => None,
             Pick::Leaving | Pick::All => {
                 if pick == Pick::Leaving {
                     open.leaving = !open.leaving;
@@ -1588,7 +1700,11 @@ fn page(painter: &Painter, view: &View, list: List, room: &Room) -> Result<Page>
 
 /// What starts the one chosen, if one is.
 fn chosen(open: &Open, start: &Start) -> Option<Ask> {
-    match open.page.places[open.page.chosen?].key {
+    let key = match open.grid() {
+        Some(grid) => grid.picked()?.key,
+        None => open.page.places[open.page.chosen?].key,
+    };
+    match key {
         Key::Pin(i) => Some(Ask::Start(start.pins[i].0.clone())),
         Key::Thing(i) => Some(Ask::Start(start.index.entries()[i].key.to_string())),
         _ => None,

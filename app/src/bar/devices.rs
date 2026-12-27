@@ -69,6 +69,7 @@ impl Bar {
         let pill = if c.has(Widget::Devices) { on_pill(&told(found, &c.devices_kinds), c.devices_many, c.devices_low, c.devices_only_low) } else { Vec::new() };
         let values = pill.into_iter().map(|device| value(device, c.devices_numbers, c.devices_low)).collect();
         self.tell_pill(Widget::Devices, painter, ValueLook::Numbers, values)?;
+        self.device_rings(painter, found)?;
         if self.grown(Widget::Devices) { self.batteries(painter, found) } else { Ok(()) }
     }
 

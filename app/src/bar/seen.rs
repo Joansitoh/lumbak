@@ -41,14 +41,19 @@ impl Seen {
     }
 
     pub fn with(chosen: Settings, scale: f32) -> Result<Seen> {
+        Self::on(chosen, scale, SIZE)
+    }
+
+    /// The same on a monitor so big.
+    pub fn on(chosen: Settings, scale: f32, size: (i32, i32)) -> Result<Seen> {
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
-        let mut screen = Screen::unseen(&engine, SIZE.0, SIZE.1, scale)?;
-        screen.rect = RECT { left: 0, top: 0, right: SIZE.0, bottom: SIZE.1 };
+        let mut screen = Screen::unseen(&engine, size.0, size.1, scale)?;
+        screen.rect = RECT { left: 0, top: 0, right: size.0, bottom: size.1 };
         screen.edge = chosen.edge();
-        let wall = Surface::new(&painter, SIZE.0 as u32, SIZE.1 as u32)?;
+        let wall = Surface::new(&painter, size.0 as u32, size.1 as u32)?;
         wall.paint(|dc| {
-            let all = Shape { x: 0.0, y: 0.0, w: SIZE.0 as f32, h: SIZE.1 as f32, r: 0.0 };
+            let all = Shape { x: 0.0, y: 0.0, w: size.0 as f32, h: size.1 as f32, r: 0.0 };
             shaded(dc, all, &[(0.0, rgb(0x4395D1)), (1.0, rgb(0x4395D1))])?;
             fill(dc, Shape { x: 560.0, y: 380.0, w: 220.0, h: 400.0, r: 0.0 }, WHITE)?;
             fill(dc, Shape { x: 600.0, y: 420.0, w: 60.0, h: 400.0, r: 0.0 }, rgb(0x303030))

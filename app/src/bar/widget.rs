@@ -3,7 +3,7 @@
 //! screen is too low for them; and how all of it comes and goes. The marks are painted once: a new number moves figures already painted (`Digits`), and the ring is the
 //! compositor's. What each widget says, and what of its panel is only its own, is in its file (`load`, `plans`, `devices`).
 use super::*;
-use lumbak_compose::{Level, Piece, Pin, Ring, Stand, fill_but, line};
+use lumbak_compose::{Level, Piece, Pin, Ring, Stand, Swing, fill_but, line};
 use lumbak_core::ai::Ai;
 use lumbak_core::devices::Kind;
 use lumbak_core::load::RATES;
@@ -34,7 +34,7 @@ const TO: f32 = 7.0;
 /// Between two values: more with rings or charts, or one would seem the end of the value before.
 const BETWEEN: [f32; 3] = [12.0, 18.0, 18.0];
 /// What of a ring isn't filled.
-const REST: Color = Color { A: 46, ..WHITE };
+pub(super) const REST: Color = Color { A: 46, ..WHITE };
 
 /// The panel: its head, a value's line and the most there is between two; and in a line, where its bar starts.
 pub(super) const WIDE: f32 = 340.0;
@@ -309,6 +309,19 @@ impl Board {
     }
 }
 
+/// The lines of a widget's panel that are in a block of the Start menu: what stands there, and how high they are in all.
+pub(super) struct Lines {
+    pub stand: Stand,
+    rows: Vec<Row>,
+    pub high: f32,
+}
+
+impl Lines {
+    pub fn new(painter: &Painter, wide: f32) -> Result<Self> {
+        Ok(Lines { stand: Stand::new(painter, wide)?, rows: Vec::new(), high: 0.0 })
+    }
+}
+
 /// A widget on this bar.
 pub(super) struct Shown {
     pub glass: Glass,
@@ -374,7 +387,7 @@ pub fn go<T: PartialEq>(levels: &mut Vec<(T, Level)>, painter: &Painter, of: T, 
 
 impl Bar {
     pub(super) fn grown(&self, widget: Widget) -> bool {
-        self.open == Some(Panel::Widget(widget))
+        self.framed.is_some() || self.open == Some(Panel::Widget(widget))
     }
 
     /// How big the pill is, or its panel. Of no width: out of sight.
@@ -618,9 +631,25 @@ impl Bar {
 
     /// How wide a line is.
     pub(super) fn inner(&self) -> f32 {
-        self.px(WIDE) - 2.0 * self.px(EDGE)
+        self.framed.unwrap_or(self.px(WIDE) - 2.0 * self.px(EDGE))
     }
 
+    /// What `tell` does to the lines of that widget's panel it does to these, in a block that is `wide`: they are the panel's
+    /// meanwhile. (The two are never seen at once.) They count from the block's top: `end_lines`.
+    pub(super) fn in_block(&mut self, widget: Widget, lines: &mut Lines, wide: f32, tell: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
+        let swap = |bar: &mut Self, lines: &mut Lines| {
+            let shown = &mut bar.widgets[widget as usize];
+            std::mem::swap(&mut shown.stand, &mut lines.stand);
+            std::mem::swap(&mut shown.rows, &mut lines.rows);
+            std::mem::swap(&mut shown.size.1, &mut lines.high);
+        };
+        swap(self, lines);
+        self.framed = Some(wide);
+        let told = tell(self);
+        self.framed = None;
+        swap(self, lines);
+        told
+    }
 
     /// The panel is told again: `end_lines` takes it back.
     pub(super) fn begin_lines(&mut self, widget: Widget) -> Board {
@@ -681,8 +710,9 @@ impl Bar {
     /// The panel has these lines now, as far from one another as the screen has room for: the new ones come in, the others
     /// go to their places, and what is no more leaves. How high it is. Before it opens, and while it is open.
     pub(super) fn end_lines(&mut self, widget: Widget, board: Board) -> Result<f32> {
-        let (Board { was, is: mut rows }, open, edge) = (board, self.grown(widget), self.px(EDGE));
-        let room = self.tallest();
+        let framed = self.framed.is_some();
+        let (Board { was, is: mut rows }, open, edge) = (board, self.grown(widget), if framed { 0.0 } else { self.px(EDGE) });
+        let room = if framed { f32::MAX } else { self.tallest() };
         let gaps = rows.iter().filter(|row| row.air > 0.0).count().max(1) as f32;
         let between = ((room - 2.0 * edge - rows.iter().map(|row| row.tall).sum::<f32>()) / gaps).floor().max(self.px(CLOSE));
         let mut y = edge;
@@ -693,12 +723,15 @@ impl Bar {
         }).collect();
         let high = y + edge;
         let size = (self.px(WIDE), high);
-        if std::mem::replace(&mut self.widgets[widget as usize].size, size).1 != high && open {
+        if std::mem::replace(&mut self.widgets[widget as usize].size, size).1 != high && open && !framed {
             self.lay()?;
         }
-        self.widgets[widget as usize].stand.tall(high, open.then_some(self.glass_of(Panel::Widget(widget)).swing()))?;
+        if !framed {
+            self.widgets[widget as usize].stand.tall(high, open.then_some(self.glass_of(Panel::Widget(widget)).swing()))?;
+        }
         for (row, y) in rows.iter_mut().zip(places) {
-            self.set_piece(widget, &row.piece, (edge, high - y), row.new)?;
+            // (What stands in a block hangs from its top, however high it is.)
+            self.set_piece(widget, &row.piece, (edge, if framed { -y } else { high - y }), row.new)?;
             if std::mem::take(&mut row.new) {
                 if open { come(&row.piece.surface, row.old, 140, self.edgeward(self.px(10.0)))? } else { row.piece.surface.visual().SetOpacity(seen(row.old))? }
             }
@@ -713,11 +746,18 @@ impl Bar {
 
     /// Where what is said at the end of a panel's head ends: before its button.
     pub(super) fn head_end(&self) -> f32 {
+        // (A block's has none.)
+        if let Some(wide) = self.framed {
+            return wide;
+        }
         self.px(WIDE - CORNER) - self.px(BUTTON.0) - self.px(4.0) - self.px(EDGE)
     }
 
     /// The panel, so high, has its button in its head.
     pub(super) fn set_button(&mut self, painter: &Painter, of: Widget, high: f32) -> Result<()> {
+        if self.framed.is_some() {
+            return Ok(());
+        }
         if self.button.as_ref().is_none_or(|button| button.of != of) {
             self.button_away()?;
             let (w, h) = (self.px(BUTTON.0), self.px(BUTTON.1));
@@ -780,7 +820,11 @@ impl Bar {
 
     /// A piece of the panel goes there with the glass, or is there at once.
     pub(super) fn set_piece(&self, widget: Widget, piece: &Piece, (x, up): (f32, f32), new: bool) -> Result<()> {
-        if new || !self.grown(widget) { piece.put(x, up) } else { piece.go(x, up, self.glass_of(Panel::Widget(widget)).swing()) }
+        match self.framed {
+            _ if new || !self.grown(widget) => piece.put(x, up),
+            Some(_) => piece.go(x, up, Swing::alone()),
+            None => piece.go(x, up, self.glass_of(Panel::Widget(widget)).swing()),
+        }
     }
 }
 

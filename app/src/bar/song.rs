@@ -96,17 +96,28 @@ impl Drop for home::Pieces {
 }
 
 impl Bar {
+    /// The pieces what is playing is told on: the pill's panel's, or those of its block in the Start menu.
+    fn songs(&mut self) -> &mut home::Pieces {
+        match self.start.as_mut().and_then(|open| open.songs()) {
+            Some(pieces) => pieces,
+            None => &mut self.home,
+        }
+    }
+
     /// The next second of what is playing has come.
     pub(super) fn second(&mut self) -> Result<()> {
-        if let Some(along) = self.home.along().filter(|a| a.hand.is_none()) {
+        if let Some(along) = self.songs().along().filter(|a| a.hand.is_none()) {
             along.figures.show(&figures(along.played.at(Instant::now())))?;
         }
-        self.home.count();
+        self.songs().count();
         Ok(())
     }
 
     /// Where the line is in the screen's window, as high as its knob: its round ends are the two ends of the way.
     pub(super) fn song_line(&self) -> Option<Shape> {
+        if let Some(at) = self.block_spot(Spot::Seek) {
+            return Some(Shape { h: 2.0 * self.px(KNOB), ..at });
+        }
         let (at, _) = self.spots.iter().find(|(_, spot)| *spot == Spot::Seek)?;
         let on = self.panel_at(Panel::Home);
         Some(Shape { x: on.x + at.x, y: on.y + at.y, h: 2.0 * self.px(KNOB), ..*at })
@@ -121,12 +132,12 @@ impl Bar {
 
     /// The knob is in the hand, `part` of the way along: at once, or on its way there.
     pub(super) fn song_drag(&mut self, part: f32, at_once: bool) -> Result<()> {
-        let Some(along) = self.home.along() else { return Ok(()) };
+        let Some(along) = self.songs().along() else { return Ok(()) };
         along.hand = Some(part);
         along.rail.grow(true)?;
         along.rail.go(part, None, !at_once)?;
         along.figures.show(&figures(along.played.place(part)))?;
-        self.home.count();
+        self.songs().count();
         Ok(())
     }
 
@@ -135,22 +146,22 @@ impl Bar {
         if !self.holds(Spot::Seek) {
             return None;
         }
-        let along = self.home.along()?;
+        let along = self.songs().along()?;
         Some(along.played.sought(along.hand?, Instant::now()))
     }
 
     /// The knob is let go: it goes back to where the track is.
     pub(super) fn song_let_go(&mut self) -> Result<()> {
-        let Some(along) = self.home.along().filter(|a| a.hand.is_some()) else { return Ok(()) };
+        let Some(along) = self.songs().along().filter(|a| a.hand.is_some()) else { return Ok(()) };
         along.hand = None;
         along.rail.grow(false)?;
         along.go(true)?;
-        self.home.count();
+        self.songs().count();
         Ok(())
     }
 
     /// The pointer is on the line, or not.
     pub(super) fn point_song(&mut self, on: bool) -> Result<()> {
-        self.home.along().filter(|a| a.hand.is_none()).map_or(Ok(()), |a| a.rail.grow(on))
+        self.songs().along().filter(|a| a.hand.is_none()).map_or(Ok(()), |a| a.rail.grow(on))
     }
 }
