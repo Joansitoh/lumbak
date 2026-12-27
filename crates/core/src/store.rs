@@ -54,6 +54,14 @@ impl Table {
     pub fn list(&self, key: &str) -> Option<&[String]> {
         if let Some(Value::List(l)) = self.get(key) { Some(l) } else { None }
     }
+    /// All that could be read, as it comes.
+    pub fn entries(&self) -> impl Iterator<Item = (&str, &Value)> {
+        self.values.iter().map(|(key, value)| (key.as_str(), value))
+    }
+    /// Whether some line made no sense.
+    pub fn is_damaged(&self) -> bool {
+        self.damaged
+    }
     /// Every list whose key starts so, as they come.
     pub fn lists(&self, start: &str) -> impl Iterator<Item = &[String]> {
         self.values.iter().filter(move |(k, _)| k.starts_with(start)).filter_map(|(_, v)| if let Value::List(l) = v { Some(&l[..]) } else { None })

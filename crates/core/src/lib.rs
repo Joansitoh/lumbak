@@ -66,6 +66,7 @@ pub mod subview;
 pub mod svg;
 pub mod switch;
 pub mod talk;
+pub mod theme;
 pub mod tiles;
 pub mod timer;
 pub mod tint;
