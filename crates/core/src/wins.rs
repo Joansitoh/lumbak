@@ -81,9 +81,13 @@ impl Area {
     }
 
     /// How far a point is from it, squared: 0 in it.
-    fn far(&self, (x, y): (i32, i32)) -> i64 {
+    pub(crate) fn far(&self, (x, y): (i32, i32)) -> i64 {
         let (dx, dy) = (x as i64 - x.clamp(self.left, self.right - 1) as i64, y as i64 - y.clamp(self.top, self.bottom - 1) as i64);
         dx * dx + dy * dy
+    }
+
+    pub(crate) fn has(&self, at: (i32, i32)) -> bool {
+        self.far(at) == 0
     }
 }
 

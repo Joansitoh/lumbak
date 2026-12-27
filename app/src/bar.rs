@@ -52,6 +52,7 @@ mod plans;
 mod peek_controls;
 mod pull;
 mod quick;
+mod resume;
 mod rows;
 pub mod reply;
 #[cfg(test)]
@@ -339,6 +340,8 @@ pub struct Bar {
     music: music::Music,
     /// The line and the number of a volume that is being turned.
     loud: loud::Loud,
+    /// The ring of the apps that open again, and the keys that ask for it.
+    asked: resume::Asked,
     stale: bool,
     /// The accent its face was last painted with.
     tint: Color,
@@ -508,8 +511,9 @@ impl Bar {
         let (home, dates, quick) = (home::Pieces::new(painter, scale)?, home::Pieces::new(painter, scale)?, quick::Pieces::new(painter, scale, [written(px(11.0), 400, Color { A: 200, ..WHITE })?, small])?);
         let music = music::Music::new(painter, sound, scale)?;
         let loud = loud::Loud::new(painter, &face, scale, px(high), edge, accent::LIVE)?;
+        let asked = resume::Asked::new(painter, scale, px(high))?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, talk: Default::default(), gone: Vec::new() };
+        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, talk: Default::default(), gone: Vec::new() };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -527,6 +531,7 @@ impl Bar {
         }
         bar.music.on(&bar.pill, px(high))?;
         bar.loud.on(&bar.pill, px(high))?;
+        bar.asked.on(&bar.pill, px(high), px(resume::RING))?;
         bar.apps = glass(&bar.screen, apps)?;
         bar.status = glass(&bar.screen, status)?;
         bar.clock = glass(&bar.screen, clock)?;
@@ -1122,6 +1127,7 @@ impl Bar {
         match face {
             Face::Volume(v) => self.say_loud(None, *v, icons, !same)?,
             Face::App(app, v) => self.say_loud(Some(app), *v, icons, !same)?,
+            Face::Resume(what) => self.say_resume(what, icons)?,
             _ if self.stands() && !matches!(face, Face::Media(_)) => self.say_standing(face, icons)?,
             Face::Idle(greeting) => {
                 let greeting = crate::greeting(*greeting);
@@ -1403,7 +1409,7 @@ impl Bar {
         }
         if within(pill) {
             // The player's buttons, while the pointer has them out.
-            if let Some(key) = self.music_key(x, pill) {
+            if let Some(key) = self.music_key(x, pill).or_else(|| self.resume_key(x, y, pill)) {
                 return Some(Hit::Home(key));
             }
             // Open, it is the panel: one of its spots, or nothing in particular.
@@ -1494,6 +1500,7 @@ impl Bar {
         self.point_flyout(at)?;
         self.point_notice(hit)?;
         self.point_song(hit == Some(Hit::Home(Spot::Seek)))?;
+        self.light_key(if let Some(Hit::Home(Spot::Resume(yes))) = hit { Some(yes) } else { None })?;
         // In the pill's panel, or the clock's, over what can be clicked.
         let on = |panel| match hit {
             // (A block of the Start menu's lights what is under the pointer by itself: `point_grid`.)

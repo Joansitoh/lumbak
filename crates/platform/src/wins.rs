@@ -201,7 +201,7 @@ pub(crate) fn class(h: HWND) -> String {
     String::from_utf16_lossy(&buf[..n])
 }
 
-fn pid_of(h: HWND) -> u32 {
+pub(crate) fn pid_of(h: HWND) -> u32 {
     let mut pid = 0;
     unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
     pid
@@ -591,16 +591,9 @@ pub fn ours(hwnd: isize) -> bool {
 }
 
 /// The monitors there are, for `core` to choose among.
-fn monitors() -> Vec<Monitor> {
+pub(crate) fn monitors() -> Vec<Monitor> {
     unsafe extern "system" fn each(m: HMONITOR, _: HDC, _: *mut RECT, to: LPARAM) -> BOOL {
-        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        let (mut dpi, mut _y) = (96, 96);
-        unsafe {
-            if GetMonitorInfoW(m, &mut info).as_bool() {
-                _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dpi, &mut _y);
-                (*(to.0 as *mut Vec<Monitor>)).push(Monitor { all: area(info.rcMonitor), work: area(info.rcWork), dpi });
-            }
-        }
+        unsafe { (*(to.0 as *mut Vec<Monitor>)).extend(monitor_of(m)) };
         true.into()
     }
     let mut all = Vec::new();
@@ -608,7 +601,17 @@ fn monitors() -> Vec<Monitor> {
     all
 }
 
-fn area(r: RECT) -> Area {
+pub(crate) fn monitor_of(m: HMONITOR) -> Option<Monitor> {
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let (mut dpi, mut _y) = (96, 96);
+    unsafe {
+        GetMonitorInfoW(m, &mut info).ok().ok()?;
+        _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dpi, &mut _y);
+    }
+    Some(Monitor { all: area(info.rcMonitor), work: area(info.rcWork), dpi })
+}
+
+pub(crate) fn area(r: RECT) -> Area {
     Area { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
 }
 

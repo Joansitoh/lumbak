@@ -97,13 +97,17 @@ pub fn names_in(folder: &Path) -> Vec<String> {
 /// Whether this process was started "as administrator", where the user normally isn't: what it wrote and started
 /// would be too.
 pub fn elevated() -> bool {
+    full(unsafe { GetCurrentProcess() }).unwrap_or(false)
+}
+
+/// The same of any process. None: Windows won't say, as with those of an administrator asked by who isn't.
+pub(crate) fn full(process: HANDLE) -> Option<bool> {
     unsafe {
         let (mut token, mut kind, mut size) = (HANDLE::default(), TOKEN_ELEVATION_TYPE::default(), 0);
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
-            return false;
-        }
+        OpenProcessToken(process, TOKEN_QUERY, &mut token).ok()?;
         let token = Owned::new(token);
-        GetTokenInformation(*token, TokenElevationType, Some((&raw mut kind).cast()), size_of_val(&kind) as u32, &mut size).is_ok() && kind == TokenElevationTypeFull
+        GetTokenInformation(*token, TokenElevationType, Some((&raw mut kind).cast()), size_of_val(&kind) as u32, &mut size).ok()?;
+        Some(kind == TokenElevationTypeFull)
     }
 }
 

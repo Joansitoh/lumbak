@@ -40,6 +40,15 @@ pub struct Track {
     pub playing: bool,
 }
 
+/// The apps that were open before Windows started again (`crate::resume`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Resume {
+    /// Whether to open them: the first ones, by their keys.
+    Offer(Vec<String>),
+    /// They are opening: this one's name, and which it is of how many.
+    Opening(String, usize, usize),
+}
+
 /// What the app knows. It fills this in as things happen, then asks `face` and `next_change`.
 #[derive(Clone, Debug)]
 pub struct State {
@@ -58,6 +67,8 @@ pub struct State {
     pub answering: bool,
     /// Windows is in do not disturb.
     pub do_not_disturb: bool,
+    /// And until when it is said.
+    pub resume: Option<(Resume, Instant)>,
     pub timer: Option<Timer>,
     pub media: Option<Track>,
     /// The options: the pill doesn't tell of notifications, or of what plays.
@@ -80,6 +91,7 @@ impl Default for State {
             held: false,
             answering: false,
             do_not_disturb: false,
+            resume: None,
             timer: None,
             media: None,
             hide_notifications: false,
@@ -235,6 +247,7 @@ pub enum Face {
     /// Of that app, by its key.
     App(String, Volume),
     Notification(Notification),
+    Resume(Resume),
     /// `left` in whole seconds, as `timer::label` shows it, and `fraction` the part of the ring that
     /// goes with it.
     Timer { kind: Kind, left: Duration, fraction: f32, paused: bool },
@@ -253,6 +266,12 @@ pub fn behind(state: &State, now: Instant) -> Face {
         && now < until
     {
         return if state.of.is_empty() { Face::Volume(volume) } else { Face::App(state.of.clone(), volume) };
+    }
+    // (Over a timer: it is asked once, and soon goes.)
+    if let Some((resume, until)) = &state.resume
+        && now < *until
+    {
+        return Face::Resume(resume.clone());
     }
     if let Some(timer) = state.timer
         && timer.state(now) != Status::Over
@@ -279,6 +298,8 @@ pub enum Identity<'a> {
     /// (And whether it is muted: something else is in the number's place.)
     App(&'a str, bool),
     Notification(u32),
+    /// (By the app that opens; none, the question.)
+    Resume(&'a str),
     /// (And whether it is paused: it says so in words.)
     Timer(Kind, bool),
     Media(&'a str),
@@ -292,6 +313,8 @@ pub fn identity(face: &Face) -> Identity<'_> {
         Face::Volume(_) => Identity::Volume,
         Face::App(app, v) => Identity::App(app, v.muted),
         Face::Notification(n) => Identity::Notification(n.id),
+        Face::Resume(Resume::Offer(_)) => Identity::Resume(""),
+        Face::Resume(Resume::Opening(name, ..)) => Identity::Resume(name),
         Face::Timer { kind, paused, .. } => Identity::Timer(*kind, *paused),
         Face::Media(track) => Identity::Media(&track.title),
         Face::Idle(_) => Identity::Idle,
@@ -306,13 +329,14 @@ pub fn next_change(state: &State, now: Instant) -> Option<Duration> {
     // another face is the answer. The timer's next second is also how a timer ends.
     let volume = state.volume.as_ref().map(|(_, until)| *until);
     let notification = state.until();
+    let resume = state.resume.as_ref().map(|(_, until)| *until);
     let second = state.timer.filter(|t| t.state(now) == Status::Running).map(|t| {
         let left = t.left(now);
         now + (left - Duration::from_secs(timer::seconds(left) - 1))
     });
     let both = |at| (face(state, at), behind(state, at));
     let shown = both(now);
-    let moments = [volume, notification, second].into_iter().flatten();
+    let moments = [volume, notification, resume, second].into_iter().flatten();
     moments.filter(|&at| at > now && both(at) != shown).min().map(|at| at - now)
 }
 
@@ -403,6 +427,22 @@ mod tests {
         assert_eq!(face(&s, now), Face::Media(track("song", false)));
         s.media = None;
         assert_eq!(face(&s, now), Face::Idle(Greeting::Morning));
+    }
+
+    /// The question gives way to a notification and to the volume, comes back after, and goes when its time is over.
+    #[test]
+    fn the_question_waits_behind_what_is_more_pressing() {
+        let now = Instant::now();
+        let mut s = busy(Kind::Timer, now);
+        s.timer = None;
+        let offer = Resume::Offer(vec!["a".into()]);
+        s.resume = Some((offer.clone(), now + ms(120_000)));
+        let seen = [(0, Face::Notification(notification(1))), (6000, Face::Resume(offer)), (120_000, Face::Media(track("song", true)))];
+        assert_eq!(play(&s, now, 9), seen);
+        assert_eq!(behind(&s, now + ms(1500)), seen[1].1);
+        let opening = |name: &str, n| Face::Resume(Resume::Opening(name.into(), n, 3));
+        assert_ne!(identity(&seen[1].1), identity(&opening("A", 1)));
+        assert_ne!(identity(&opening("A", 1)), identity(&opening("B", 2)));
     }
 
     #[test]

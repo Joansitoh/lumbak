@@ -331,6 +331,8 @@ pub struct Settings {
     /// Names beside the icons. Ours have none, whatever this says.
     pub app_names: bool,
     pub start_with_windows: bool,
+    /// After Windows starts again, offer to open the apps that were open (`crate::resume`).
+    pub resume_apps: bool,
     /// Only for `Look::Windows11`.
     pub windows11_apps: Apps,
     /// Only for ours, `Look::Islands` and `Look::Base`.
@@ -445,6 +447,7 @@ impl Default for Settings {
             apps_by_monitor: false,
             app_names: false,
             start_with_windows: true,
+            resume_apps: false,
             windows11_apps: Apps::default(),
             islands_glass: Glass::default(),
             widgets: vec![Widget::Load],
@@ -628,6 +631,7 @@ impl Settings {
             apps_by_monitor: t.flag("apps_by_monitor").unwrap_or(d.apps_by_monitor),
             app_names: t.flag("app_names").unwrap_or(d.app_names),
             start_with_windows: t.flag("start_with_windows").unwrap_or(d.start_with_windows),
+            resume_apps: t.flag("resume_apps").unwrap_or(d.resume_apps),
             windows11_apps: match t.text("windows11_apps") {
                 Some("left") => Apps::Left,
                 _ => Apps::Centred,
@@ -769,6 +773,7 @@ impl Settings {
             ("apps_by_monitor", Value::Bool(self.apps_by_monitor)),
             ("app_names", Value::Bool(self.app_names)),
             ("start_with_windows", Value::Bool(self.start_with_windows)),
+            ("resume_apps", Value::Bool(self.resume_apps)),
             ("windows11_apps", text(if self.windows11_apps == Apps::Left { "left" } else { "centred" })),
             ("islands_glass", text(if self.islands_glass == Glass::Liquid { "liquid" } else { "blur" })),
             ("widgets", names(&self.widgets, &Widget::ALL)),
@@ -940,6 +945,7 @@ mod tests {
             apps_by_monitor: true,
             app_names: true,
             start_with_windows: false,
+            resume_apps: true,
             windows11_apps: Apps::Left,
             islands_glass: Glass::Liquid,
             widgets: Vec::new(),

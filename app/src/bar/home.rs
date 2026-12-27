@@ -136,6 +136,8 @@ pub enum Spot {
     Undo(u32),
     /// The code that notification brings goes to the clipboard.
     Copy(u32),
+    /// On the pill: open again the apps that were open, or not (`resume.rs`).
+    Resume(bool),
     Clear,
     Earlier,
     Later,

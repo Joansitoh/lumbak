@@ -25,6 +25,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A notification grows out of the main pill as a card, with its buttons, a box to reply and a ring around its X that shows how long it stays. A call stays until it is answered.
 - A sign-in code in a notification is shown big: one click copies it.
 - Turn the wheel over an app on the taskbar and the main pill shows its volume.
+- After Windows restarts, the main pill can offer to open again the apps you had open, each window where it was. Off to begin with: Settings > System. Only which apps and where their windows were is saved, on this PC.
 
 ### Improved
 
