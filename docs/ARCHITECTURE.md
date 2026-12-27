@@ -83,6 +83,17 @@ not what is behind the window. So each glass has its backdrop, its shade and all
 (`compose/src/slide.rs`), which expressions keep at the edges of the monitor. Painted once; put on when the row stops
 fitting (1 ms) and taken off once it fits again. Nothing runs for it per frame.
 
+*The apps in sections* (`apps_split`, off to begin with; `app/src/bar/sections.rs`, and `lumbak_core::sections` for what is decided). The apps
+are still one list, those at the left first and those at the right last, so Win and a number, the previews and the folders know nothing of it;
+where the list is parted is two numbers (`Seats`). Each section has a glass of its own, for a glass cuts what it holds: the middle one is the
+apps' pill as ever, with Start's tile, and the other two are made when the first app goes there. An app that changes section
+fades out in one pill as it comes into the other, and an empty section shrinks to a point and fades. In Islands the two are at the ends of the monitor
+and the rest of the row between them, with the middle section in the middle of the monitor or as near to it as there is room;
+on Base's one bar they are next to what each end has. Compressing and scrolling are the row's, sections and all. A pin is in the
+middle until its menu says otherwise, or it is dragged: an app in the hand goes to the section it is nearest to by then, an empty one too, and what
+is dropped from another program is pinned in the one it is let go on. An app that isn't pinned is always in the middle. The flat looks have one
+row, as Windows'.
+
 *Windows 10's look* has none of it, and the option is asleep there: Windows 10 has no such choice, and we do as it does (`app/src/bar/rows.rs`).
 The apps that don't fit go to further rows of the list, one row in sight, and two small arrows come at its end; Start, the widgets, the tray and
 the clock stay as they are. How many go in a row is `lumbak_core::flat::row`'s, with tests: with the arrows there may be one less. The tiles and the marks

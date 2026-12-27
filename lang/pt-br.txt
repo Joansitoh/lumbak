@@ -117,6 +117,18 @@ Fechar as {many} janelas
 Minimize all
 Minimizar todas
 
+At the left
+À esquerda
+
+At the right
+À direita
+
+At the top
+Em cima
+
+At the bottom
+Embaixo
+
 Close window
 Fechar janela
 
@@ -739,6 +751,12 @@ Abaixo do nome da música.
 
 This look has no main pill.
 Este estilo não tem pílula principal.
+
+Split the apps
+Separar os apps
+
+Right-click an app to choose its side.
+Clique direito em um app para escolher o lado.
 
 A mark for each window
 Uma marca por janela

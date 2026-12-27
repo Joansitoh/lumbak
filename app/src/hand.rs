@@ -3,6 +3,7 @@
 use super::*;
 use bar::Dropped;
 use lumbak_core::folders as folding;
+use lumbak_core::sections;
 use lumbak_core::settings::Part;
 use std::io;
 use std::path::Path;
@@ -54,6 +55,18 @@ impl Room<'_> {
         self.show()
     }
 
+    /// The app in the hand on bar `i`, that far `along`, goes to the section it is by now, if it is another: on every bar. One that
+    /// isn't pinned stays in the middle.
+    pub fn cross(&mut self, i: usize, along: f32) -> Result<()> {
+        let Some((app, to)) = self.bars[i].crosses(along) else { return Ok(()) };
+        if app == state::COMING {
+            self.apps.coming_to = to;
+        } else if !sections::send(self.pins, &app, to, &folding::unfold(self.apps.list.iter().map(|b| &b.app))) {
+            return Ok(());
+        }
+        self.refold()
+    }
+
     /// The pins are written down.
     pub fn save_pins(&self) {
         self.save("the pins", |dir| self.pins.save(dir));
@@ -100,6 +113,7 @@ pub fn point(e: &Event, i: usize, room: &mut Room) -> Result<bool> {
         Event::Move(h, x, y) => {
             let before = room.bars[i].carrying();
             let along = room.bars[i].along_at(x, y);
+            room.cross(i, along)?;
             let passed = room.bars[i].haul(room.painter, along)?;
             if room.bars[i].carrying() && !before {
                 // The pointer is ours until the button comes up, wherever it goes.

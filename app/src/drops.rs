@@ -146,6 +146,9 @@ impl Drops {
             return close(room);
         }
         let order = state::land(room.pins, apps, &folding::unfold(room.apps.list.iter().map(|b| &b.app)));
+        for app in apps {
+            lumbak_core::sections::send(room.pins, app, room.apps.coming_to, &order);
+        }
         room.apps.coming = false;
         room.apps.reorder(&order, room.pins, room.chosen);
         room.show()?;
@@ -157,8 +160,10 @@ impl Drops {
 
 /// There is a place on every bar for what is at that point of bar `i`, the nearest one to it there.
 fn make_room(room: &mut Room, i: usize, (x, y): (f32, f32)) -> Result<()> {
+    let along = room.bars[i].along_at(x, y);
     if !room.apps.coming {
         let (near, last) = (room.bars[i].place_at((x, y)), room.bars[i].last_in_sight());
+        room.apps.coming_to = room.bars[i].section_on(along);
         room.apps.coming = true;
         room.apps.refold(room.pins, room.chosen);
         // It comes last, and goes at once to where it is; on a flat bar with more rows of apps, in the one that shows.
@@ -166,10 +171,10 @@ fn make_room(room: &mut Room, i: usize, (x, y): (f32, f32)) -> Result<()> {
         let to = [Some(from), near, last].into_iter().flatten().min().unwrap_or(from);
         room.shift(i, from, to)?;
     }
-    let along = room.bars[i].along_at(x, y);
     if !room.bars[i].carrying() {
         room.bars[i].take(COMING.into(), along);
     }
+    room.cross(i, along)?;
     match room.bars[i].haul(room.painter, along)? {
         Some((from, to)) => room.shift(i, from, to),
         None => Ok(()),
@@ -335,6 +340,89 @@ mod tests {
 
         fn names(&self) -> String {
             self.apps.list.iter().map(|b| b.app.rsplit('\\').next().unwrap_or_default().trim_end_matches(".exe")).collect::<Vec<_>>().join(" ")
+        }
+    }
+
+    /// With the apps in sections: 0 at the left, 1 to 3 in the middle and 4 at the right.
+    fn parted(look: Look, edge: Edge) -> Result<Table> {
+        let mut t = Table::new(look, edge, 5)?;
+        t.chosen.apps_split = true;
+        (t.pins.pins_left, t.pins.pins_right) = (vec![t.pins.pins[0].clone()], vec![t.pins.pins[4].clone()]);
+        let chosen = t.chosen.clone();
+        t.trial.bar.set(&chosen)?;
+        t.with(|_, room| room.refold())?;
+        Ok(t)
+    }
+
+    /// How many of the bar's apps are in each section.
+    fn shares(t: &Table) -> [usize; 3] {
+        let mut many = [0; 3];
+        t.apps.list.iter().filter(|b| b.app != COMING).for_each(|b| many[lumbak_core::sections::of(&t.pins, &b.app) as usize] += 1);
+        many
+    }
+
+    #[test]
+    fn what_is_let_go_on_a_section_is_pinned_there() {
+        for (look, edge) in [(Look::Islands, Edge::Bottom), (Look::Base, Edge::Bottom), (Look::Islands, Edge::Left)] {
+            for (over, names, many) in [(0, ["new 0 1 2 3 4", "0 new 1 2 3 4"], [2, 3, 1]), (2, ["0 1 new 2 3 4", "0 1 2 new 3 4"], [1, 4, 1]), (4, ["0 1 2 3 new 4", "0 1 2 3 4 new"], [1, 3, 2])] {
+                let what = format!("{look:?} {edge:?} {over}");
+                let mut t = parted(look, edge).unwrap();
+                let at = t.apps_at()[over];
+                t.hold(at, true).unwrap();
+                let (x, y) = t.point(at);
+                t.drag(Drag::Drop { x, y, things: Vec::new() }).unwrap();
+                t.with(|drops, room| drops.hear(Word::Are(vec![NEW.into()]), room)).unwrap();
+                assert!(names.contains(&t.names().as_str()), "{what}: {}", t.names());
+                assert_eq!(shares(&t), many, "{what}");
+                assert_eq!(t.pins.pins, t.apps.list.iter().map(|b| b.app.clone()).collect::<Vec<_>>(), "{what}");
+            }
+        }
+    }
+
+    /// An app in the hand goes along the bar: from its section to the next as it gets nearer to that one, also to one that
+    /// is empty, and back; and one that isn't pinned stays in the middle.
+    #[test]
+    fn an_app_in_the_hand_goes_from_section_to_section() {
+        for (look, edge) in [(Look::Islands, Edge::Bottom), (Look::Base, Edge::Bottom), (Look::Islands, Edge::Left), (Look::Base, Edge::Top)] {
+            let what = format!("{look:?} {edge:?}");
+            let mut t = parted(look, edge).unwrap();
+            let end = t.trial.bar.screen.long() - 1.0;
+            let haul = |t: &mut Table, x: f32| {
+                t.with(|_, room| {
+                    for _ in 0..4 {
+                        room.cross(0, x)?;
+                        if let Some((from, to)) = room.bars[0].haul(room.painter, x)? {
+                            room.shift(0, from, to)?;
+                        }
+                    }
+                    Ok(())
+                })
+                .unwrap()
+            };
+            let grasp = |t: &mut Table, n: usize| {
+                let (x, y) = t.apps_at()[n];
+                t.trial.bar.grasp(x, y);
+                t.trial.bar.along_at(x, y)
+            };
+            // The last one at the left leaves it empty, goes to the other end, and comes back to where there is nobody.
+            let from = grasp(&mut t, 0);
+            haul(&mut t, from + 9.0);
+            for (x, names, many) in [(end, "1 2 3 4 0", [0, 3, 2]), (0.0, "0 1 2 3 4", [1, 3, 1]), (end, "1 2 3 4 0", [0, 3, 2])] {
+                haul(&mut t, x);
+                assert_eq!((t.names().as_str(), shares(&t)), (names, many), "{what} at {x}");
+                assert!(t.trial.bar.carrying(), "{what}");
+                t.trial.agrees_in_hand();
+            }
+            assert!(matches!(t.trial.bar.let_go().unwrap(), Some(bar::Dropped::App)), "{what}");
+            t.trial.agrees();
+            // One that is only open.
+            t.apps.all.push(wins::Button { app: NEW.into(), windows: vec![wins::Win { hwnd: FIRST, title: String::new(), app: NEW.into(), minimized: false }], recent: FIRST });
+            t.with(|_, room| room.refold()).unwrap();
+            let n = t.apps.list.iter().position(|b| b.app == NEW).unwrap();
+            let from = grasp(&mut t, n);
+            haul(&mut t, from - 9.0);
+            haul(&mut t, 0.0);
+            assert_eq!(t.names(), "new 1 2 3 4 0", "{what}");
         }
     }
 

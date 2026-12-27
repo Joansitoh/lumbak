@@ -135,7 +135,7 @@ impl Bar {
             return [turned(line), RECT::default()];
         }
         // (A widget's pill is no part of the row while it waits under the edge.)
-        let ends = row.iter().filter(|s| s.y < bottom as f32).fold((f32::MAX, 0.0f32), |(left, right), s| (left.min(s.x), right.max(s.x + s.w)));
+        let ends = row.iter().filter(|s| s.y < bottom as f32 && s.w > 0.0).fold((f32::MAX, 0.0f32), |(left, right), s| (left.min(s.x), right.max(s.x + s.w)));
         [turned(line), turned(RECT { left: ends.0 as i32, top: row[2].y as i32, right: ends.1 as i32, bottom })]
     }
 }

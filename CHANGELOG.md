@@ -12,12 +12,13 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - **The main pill** shows what's playing with its cover, your notifications (reply from there) and the calendar. Win + N opens it, and Win + A the quick settings.
 - **Alt + Tab**: live pictures, icons or a list. Type to find a window; Delete or its X closes it.
 - **Widgets**: system load, AI usage, and your peripherals' battery.
+- Split your apps between the left, the middle and the right of the taskbar (Settings > Taskbar > Apps).
 
 ### Improved
 
 - The icons' background takes any color, as their border does.
 - The calendar can open from the clock instead of the main pill (Settings > Taskbar > Clock).
-- Turn the wheel over an app whose previews are open to change its volume, as over the previews themselves.
+- Turn the wheel over an app whose previews are open to change its volume, as over the previews themselves; the preview shows the level.
 - Settings explains each option in plainer words.
 - lumbak updates itself to this version and offers to bring your settings and pins over. What you don't bring is not kept.
 - Some designs, widgets and options of the version before are not in this one yet.

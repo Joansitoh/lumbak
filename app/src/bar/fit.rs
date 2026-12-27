@@ -38,7 +38,7 @@ impl Bar {
 
     /// The left of the tile in place `n`, in its pill. (Closer together, the tiles' own air is over the next one's.)
     pub(super) fn tile_at(&self, n: usize) -> f32 {
-        self.px(self.first()) + self.step() * (n % self.each()) as f32 - (self.fit.app / 2.0).floor()
+        self.seat_at(n) - (self.fit.app / 2.0).floor()
     }
 
     /// And its corner. (On a flat bar it may be of a further row.)
@@ -59,9 +59,10 @@ impl Bar {
         let (gap, end) = (self.px(GAP), self.px(self.end_air()));
         let shown: Vec<_> = self.widgets.iter().map(|w| w.widths()).collect();
         let (pill, words) = self.pill_wide();
-        let widths = [pill, self.px(self.first()) + self.px(SLOT) * apps as f32 + self.px(PAD), self.signs_width() + 2.0 * self.px(self.end_air() - 5.0), self.pair(self.time.size()).0 as f32 + 2.0 * end];
+        let (own, pills) = self.apps_room();
+        let widths = [pill, own + self.px(SLOT) * apps as f32, self.signs_width() + 2.0 * self.px(self.end_air() - 5.0), self.pair(self.time.size()).0 as f32 + 2.0 * end];
         let others = shown.iter().filter(|w| w.0 > 0.0).count();
-        let gaps = widths.len() - 1 + others;
+        let gaps = widths.len() - 2 + pills + others;
         // (With the same air between it and the sides of the screen as between two pills.)
         let wanted = widths.iter().sum::<f32>() + shown.iter().filter(|w| w.0 > 0.0).map(|w| w.0 + 2.0 * end).sum::<f32>() + gap * (gaps + 2) as f32;
         let mut row = fit::Row { over: wanted - self.screen.long(), gaps: (gaps, self.px(GAP_GIVES)), ends: (2 * (2 + others), self.px(END_GIVES)), widgets: Default::default(), words, apps: (apps, self.px(SLOT) - self.px(CLOSEST)) };
@@ -92,7 +93,7 @@ impl Bar {
                 }
             }
             if let Some(hot) = self.hot {
-                self.glide(&self.light, self.light_at(hot), self.px(4.0))?;
+                self.glide(self.light_in(self.lit_in(hot)), self.light_at(hot), self.px(4.0))?;
             }
             self.ring_off()?;
         }
@@ -166,7 +167,7 @@ impl Bar {
         }
         let (row, most) = self.laid();
         let Some(slide) = self.slide.as_ref().filter(|_| most > 0.0) else { return false };
-        let left = self.run(row[Part::Apps as usize]).0 + self.tile_at(n);
+        let left = self.run(row[self.pill_with(n)]).0 + self.tile_at(n);
         let to = into_sight(self.wish.clamp(0.0, most), most, (left, left + self.px(SLOT)), self.screen.long(), slide.fade());
         std::mem::replace(&mut self.wish, to) != to
     }
@@ -283,7 +284,7 @@ pub(super) mod tests {
 
         /// The pills are glasses where the pointer finds them, and each app that is seen is under the pointer where its
         /// tile is.
-        fn agrees(&self) {
+        pub fn agrees(&self) {
             let row = self.bar.shapes();
             for (glass, at) in self.bar.glasses().into_iter().zip(row) {
                 assert_eq!(self.bar.run(glass.to()), self.bar.run(at));
@@ -294,6 +295,15 @@ pub(super) mod tests {
                 let (x, y) = self.bar.pair((self.bar.middle(Hit::App(n)), across));
                 assert!(self.bar.hit(x, y) == Some(Hit::App(n)), "{n}");
             }
+        }
+
+        /// What is in the hand is in the pill of its section, whole.
+        pub fn agrees_in_hand(&self) {
+            let (bar, n) = (&self.bar, self.bar.carried().unwrap());
+            let at = bar.tiles[n].visual().Offset().unwrap();
+            let ((along, _), (_, long)) = (bar.pair((at.X, at.Y)), bar.run(bar.shapes()[bar.pill_with(n)]));
+            assert!(along >= 0.0 && along + SLOT <= long, "{along} of {long}");
+            assert!(bar.tiles[n].visual().Parent().unwrap() == bar.light_in(bar.section_of(n)).visual().Parent().unwrap());
         }
 
         pub fn seen(&self, at: Shape) -> bool {

@@ -250,6 +250,11 @@ impl Glass {
         Self::made(&engine.comp, screen.root(), (screen.scale, screen.edge), at, Make::PLAIN)
     }
 
+    /// Another of those, on the same screen as this.
+    pub fn another_bare(&self, screen: &Screen, at: Shape) -> Result<Self> {
+        Self::made(&self.comp, screen.root(), (screen.scale, screen.edge), at, Make::PLAIN)
+    }
+
     /// Another flat one, on the same screen as this.
     pub fn another(&self, screen: &Screen, at: Shape, tint: Color, rim: Option<Color>) -> Result<Self> {
         Self::made(&self.comp, screen.root(), (screen.scale, screen.edge), at, Make { tint: Some(tint), rim, ..Make::PLAIN })

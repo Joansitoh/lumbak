@@ -394,9 +394,9 @@ impl Bar {
         if self.fit.narrow[widget as usize] { narrow } else { whole }
     }
 
-    /// That part of the bar is on it now: a widget may have nothing to tell.
+    /// That part of the bar is on it now: a widget may have nothing to tell, and the apps may all be at the sides.
     pub(super) fn has(&self, part: Part) -> bool {
-        Widget::ALL.iter().all(|(widget, _)| widget.part() != part || self.widgets[*widget as usize].shows)
+        (part != Part::Apps || !self.hollow()) && Widget::ALL.iter().all(|(widget, _)| widget.part() != part || self.widgets[*widget as usize].shows)
     }
 
     /// The middle of the pill, or of where it was if it is open, in the screen's window.
