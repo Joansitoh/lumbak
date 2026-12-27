@@ -202,7 +202,7 @@ pub(in crate::bar) fn told(widget: Widget) -> (&'static str, &'static str, &'sta
 }
 
 /// Why a widget that is on isn't on the bar, if it isn't. `out`: that provider has no sign-in nor key on this PC.
-fn lacks(widget: Widget, chosen: &Settings, out: impl Fn(Ai) -> bool) -> Option<&'static str> {
+pub(in crate::bar) fn lacks(widget: Widget, chosen: &Settings, out: impl Fn(Ai) -> bool) -> Option<&'static str> {
     match widget {
         // (True folded and unfolded.)
         Widget::Load => chosen.load_values.is_empty().then(|| crate::say("Nothing to show: turn on one of its values.", "Nada que mostrar: activa alguno de sus valores.")),
@@ -216,7 +216,7 @@ fn lacks(widget: Widget, chosen: &Settings, out: impl Fn(Ai) -> bool) -> Option<
 }
 
 /// That provider has no sign-in nor key on this PC, as far as is known.
-fn out(ai: Ai) -> bool {
+pub(in crate::bar) fn out(ai: Ai) -> bool {
     crate::ai::known(ai).is_some_and(|k| k.fail == Some(Fail::SignedOut))
 }
 

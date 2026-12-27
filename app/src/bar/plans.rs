@@ -151,6 +151,7 @@ impl Bar {
         }
         self.tell_pill(Widget::Ai, painter, look, values)?;
         self.in_start(Kind::Ai, |bar| bar.limits(painter, plans, since, now))?;
+        self.in_subview(Widget::Ai, |bar| bar.limits(painter, plans, since, now))?;
         if self.grown(Widget::Ai) { self.limits(painter, plans, since, now) } else { Ok(()) }
     }
 
@@ -162,12 +163,12 @@ impl Bar {
         // (Two in one place, so that only the second changes.)
         let told = if shows == AiShows::Left { crate::say("Left", "Queda") } else { crate::say("Used", "Usado") };
         let told = since.map_or(told.to_string(), |at| format!("{told}{DOT}{}", crate::lang::time(Some(&crate::lang::local(at)), false)));
-        for (key, tall) in [("", 0.0), (&*told, head)] {
+        for (key, tall) in [("", 0.0), (&*told, head)].into_iter().skip(self.headed().into()) {
             let line = board.take(key).map_or_else(|| self.words(OF, key, (tall, head, 0.0), |dc| {
                 if key.is_empty() {
                     return self.face.draw(dc, crate::say("AI usage", "Uso de IA"), 0.0, 0.0, f32::MAX);
                 }
-                self.dim.draw(dc, &told, self.head_end() - self.dim.measure(&told)?.0, 0.0, f32::MAX)
+                self.dim.draw(dc, &told, if self.headed() { 0.0 } else { self.head_end() - self.dim.measure(&told)?.0 }, 0.0, f32::MAX)
             }), Ok)?;
             board.push(line);
         }

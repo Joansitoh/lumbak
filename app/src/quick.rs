@@ -33,9 +33,9 @@ pub fn state(tuned: &Tuned, sound: bool) -> State {
 pub fn press(tile: Tile, bar: &mut Bar, tuned: &mut Tuned, sound: bool) -> Option<Does> {
     match state(tuned, sound).does(tile) {
         Does::Switch(on) => turn(tile, on, tuned),
-        // (The tiles under Windows 10's notifications have no list: they open Windows' own.)
-        Does::List if bar.opened() == Some(Panel::Notes) => return tile.page().map(Does::Open),
-        Does::List => bar.quick_list(tile),
+        // (The tiles under Windows 10's notifications have no subview: they open Windows' own.)
+        Does::View if bar.opened() == Some(Panel::Notes) => return tile.page().map(Does::Open),
+        Does::View => bar.quick_view(tile),
         does => return Some(does),
     }
     None
@@ -101,7 +101,7 @@ pub fn open(tile: Tile, does: Does) {
             wins::launch(page);
         }),
         Does::Pick => really(tile, pick),
-        Does::Switch(_) | Does::List => {}
+        Does::Switch(_) | Does::View => {}
     }
 }
 
@@ -206,7 +206,7 @@ fn hear(volume: f32, muted: bool) {
 /// What it says, ms to the next one, and what happens, in the loop.
 type Step = (&'static str, u64, fn(&mut Stage) -> Result<()>);
 
-const STEPS: [Step; 48] = [
+const STEPS: [Step; 54] = [
     ("the panel opens: a laptop with all of it", 2600, |s| {
         s.laptop();
         hear(0.30, false);
@@ -224,12 +224,11 @@ const STEPS: [Step; 48] = [
         hear(0.80, false);
         Ok(())
     }),
-    ("the sound's list opens", 1400, |s| {
+    ("the sound's subview opens", 1400, |s| {
         s.press(Tile::Sound);
         Ok(())
     }),
-    ("the volume mixer, in its place", 1500, |s| {
-        s.bar.quick_mix();
+    ("the apps are known", 1500, |_| {
         crate::mixer::pretend(3);
         Ok(())
     }),
@@ -250,14 +249,21 @@ const STEPS: [Step; 48] = [
         crate::mixer::pretend(0);
         Ok(())
     }),
-    ("on a low screen, with five", 1500, |s| {
+    ("on a low screen, with five: it rolls", 1500, |s| {
         s.bar.quick_low(Some(480.0));
         crate::mixer::pretend(5);
         Ok(())
     }),
-    ("the sound's list again", 1200, |s| {
+    ("back", 1000, |s| {
+        s.bar.quick_back();
+        Ok(())
+    }),
+    ("the volume of each app, by its button", 1500, |s| {
+        s.bar.quick_mix();
+        Ok(())
+    }),
+    ("the screen as it is", 1200, |s| {
         s.bar.quick_low(None);
-        s.press(Tile::Sound);
         Ok(())
     }),
     ("another output is chosen", 1100, |s| {
@@ -268,7 +274,11 @@ const STEPS: [Step; 48] = [
         s.outputs(2, 0);
         Ok(())
     }),
-    ("the power's list, in place of the sound's", 1400, |s| {
+    ("back again", 1000, |s| {
+        s.bar.quick_back();
+        Ok(())
+    }),
+    ("the power's subview", 1400, |s| {
         s.press(Tile::Power);
         Ok(())
     }),
@@ -276,8 +286,17 @@ const STEPS: [Step; 48] = [
         work(Mode::Performance, s.tuned);
         Ok(())
     }),
-    ("the list shuts", 1000, |s| {
-        s.press(Tile::Power);
+    ("the network's", 1400, |s| {
+        s.bar.quick_view(Tile::Network);
+        Ok(())
+    }),
+    ("Wi-Fi off, by its switch", 900, |s| {
+        s.press(Tile::Network);
+        Ok(())
+    }),
+    ("and on, from the tile", 1200, |s| {
+        s.bar.quick_back();
+        s.press(Tile::Network);
         Ok(())
     }),
     ("Wi-Fi off", 900, |s| {
@@ -369,17 +388,21 @@ const STEPS: [Step; 48] = [
         *s.leaving = false;
         Ok(())
     }),
-    ("all at once: a list opens", 80, |s| {
+    ("all at once: a subview opens", 80, |s| {
         s.press(Tile::Sound);
         Ok(())
     }),
-    ("another, while the first still moves", 80, |s| {
-        s.press(Tile::Power);
+    ("back, while it still moves", 80, |s| {
+        s.bar.quick_back();
         Ok(())
     }),
-    ("it shuts, and an output goes", 80, |s| {
+    ("another, and an output goes", 80, |s| {
         s.press(Tile::Power);
         s.outputs(2, 1);
+        Ok(())
+    }),
+    ("and back", 1000, |s| {
+        s.bar.quick_back();
         Ok(())
     }),
     ("the end", 0, |_| Ok(())),

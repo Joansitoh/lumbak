@@ -70,6 +70,7 @@ impl Bar {
         let values = pill.into_iter().map(|device| value(device, c.devices_numbers, c.devices_low)).collect();
         self.tell_pill(Widget::Devices, painter, ValueLook::Numbers, values)?;
         self.device_rings(painter, found)?;
+        self.in_subview(Widget::Devices, |bar| bar.batteries(painter, found))?;
         if self.grown(Widget::Devices) { self.batteries(painter, found) } else { Ok(()) }
     }
 
@@ -81,7 +82,9 @@ impl Bar {
         let head = board.take("").map_or_else(|| self.words(OF, "", (self.px(HEAD), self.px(HEAD), 0.0), |dc| {
             self.face.draw(dc, crate::say("Peripherals", "Periféricos"), 0.0, 0.0, f32::MAX)
         }), Ok)?;
-        board.push(head);
+        if !self.headed() {
+            board.push(head);
+        }
         for (n, device) in told(found, &self.chosen.devices_kinds).into_iter().enumerate() {
             let over = if n > 0 { self.px(BREAK) } else { 0.0 };
             let mut row = self.device_line(painter, &mut board, device, over)?;

@@ -1490,7 +1490,7 @@ impl Plan<'_> {
 }
 
 /// Where a switch's knob is in its track.
-fn knob(track: Shape, on: bool, scale: f32) -> Shape {
+pub(super) fn knob(track: Shape, on: bool, scale: f32) -> Shape {
     let (side, pad) = ((16.0 * scale).round(), (4.0 * scale).round());
     Shape { x: if on { track.x + track.w - side - pad } else { track.x + pad }, y: track.y + (track.h - side) / 2.0, w: side, h: side, r: side / 2.0 }
 }
@@ -1598,7 +1598,7 @@ struct Leaf {
 }
 
 /// A knob on a light accent has a line around it: it is white, and so may be what is under it.
-fn edge_knob(knob: &Plate, scale: f32) -> Result<()> {
+pub(super) fn edge_knob(knob: &Plate, scale: f32) -> Result<()> {
     knob.edge(scale.round(), Color { A: if accent::is_light() { 90 } else { 0 }, R: 0, G: 0, B: 0 })
 }
 

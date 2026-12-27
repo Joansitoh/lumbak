@@ -85,6 +85,7 @@ impl Bar {
         };
         self.tell_pill(Widget::Load, painter, look, values)?;
         self.in_start(Kind::Load, |bar| bar.history(painter, history))?;
+        self.in_subview(Widget::Load, |bar| bar.history(painter, history))?;
         self.space_rings(painter, history)?;
         if self.grown(Widget::Load) { self.history(painter, history) } else { Ok(()) }
     }
@@ -99,6 +100,9 @@ impl Bar {
         let head = board.take("").map_or_else(|| {
             let (minutes, right) = (crate::say("Last 5 minutes", "Últimos 5 minutos"), self.head_end());
             self.words(OF, "", (self.px(HEAD), self.px(HEAD), 0.0), |dc| {
+                if self.headed() {
+                    return self.dim.draw(dc, minutes, 0.0, 0.0, f32::MAX);
+                }
                 self.face.draw(dc, crate::say("System load", "Carga del sistema"), 0.0, 0.0, f32::MAX)?;
                 self.dim.draw(dc, minutes, right - self.dim.measure(minutes)?.0, 0.0, f32::MAX)
             })

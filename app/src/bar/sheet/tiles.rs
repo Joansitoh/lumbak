@@ -24,6 +24,9 @@ fn about(tile: Tile) -> &'static str {
         Tile::Hotspot => say("Opens its Windows settings. Only with Wi-Fi.", "Abre su configuración de Windows. Solo con Wi-Fi."),
         Tile::Night | Tile::Access | Tile::Captions | Tile::Sharing => say("Opens its Windows settings.", "Abre su configuración de Windows."),
         Tile::Settings => say("Opens Windows' settings.", "Abre la configuración de Windows."),
+        Tile::Load => say("How busy the PC is, also without its widget.", "Lo ocupado que está el PC, también sin su widget."),
+        Tile::Ai => say("What you have used, also without its widget.", "Lo que has gastado, también sin su widget."),
+        Tile::Devices => say("Their batteries, also without the widget.", "Sus baterías, también sin su widget."),
     }
 }
 
@@ -78,7 +81,9 @@ impl<'a> Plan<'a> {
             for (n, tile_of) in mine.iter().enumerate() {
                 self.under(parts, tile(*tile_of).1, |plan| plan.tile(*tile_of, n, w, chosen))?;
             }
-            let more: Vec<Tile> = Tile::ALL.iter().map(|(one, _)| *one).filter(|one| one.is_wide() == wide && !mine.contains(one)).collect();
+            let more = Tile::ALL.iter().map(|(one, _)| *one).filter(|one| one.is_wide() == wide && !mine.contains(one));
+            // (Windows' own looks have no place for a widget's panel in theirs.)
+            let more: Vec<Tile> = more.filter(|one| one.widget().is_none() || !chosen.look.flat()).collect();
             if more.is_empty() {
                 continue;
             }
@@ -199,9 +204,13 @@ mod tests {
         for language in [Language::En, Language::Es] {
             crate::lang::choose(language);
             let first = Settings::default();
-            for chosen in [first.clone(), Settings { quick_wide: Vec::new(), quick_small: Vec::new(), ..first.clone() }] {
+            let none = Settings { quick_wide: Vec::new(), quick_small: Vec::new(), ..first.clone() };
+            for chosen in [Settings { look: lumbak_core::settings::Look::Windows10, ..none.clone() }, first.clone(), none] {
                 let clicks: Vec<Settings> = card(&chosen)?.into_iter().flat_map(|part| part.1).collect();
                 for (one, name) in Tile::ALL {
+                    if one.widget().is_some() && chosen.look.flat() {
+                        continue;
+                    }
                     let has = |s: &Settings| s.quick_wide.contains(&one) || s.quick_small.contains(&one);
                     assert_eq!(clicks.iter().filter(|to| has(to) != has(&chosen)).count(), 1, "{name}");
                 }
