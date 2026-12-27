@@ -42,14 +42,17 @@ impl Ground {
         &self.visual
     }
 
-    /// It comes, or goes, in so many ms.
+    /// It comes, or goes, in so many ms; in none, at once.
     pub fn show(&self, on: bool, ms: u32) -> Result<()> {
         if self.seen.replace(on) == on {
             return Ok(());
         }
+        if ms == 0 {
+            return self.visual.SetOpacity(if on { 1.0 } else { 0.0 });
+        }
         let fade = self.visual.Compositor()?.CreateScalarKeyFrameAnimation()?;
         fade.InsertKeyFrame(1.0, if on { 1.0 } else { 0.0 })?;
-        fade.SetDuration(TimeSpan { Duration: i64::from(ms.max(1)) * 10_000 })?;
+        fade.SetDuration(TimeSpan { Duration: i64::from(ms) * 10_000 })?;
         self.visual.StartAnimation(h!("Opacity"), &fade)
     }
 }

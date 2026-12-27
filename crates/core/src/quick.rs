@@ -39,6 +39,8 @@ pub enum Tile {
     // With something of lumbak's own as their subview.
     Calc,
     Notes,
+    /// Not one of them, but what the edit mode opens as if it were: the themes of the panel. (It is in no list, nor in the settings.)
+    Theme,
 }
 
 impl Tile {
@@ -99,7 +101,7 @@ impl Tile {
 
     /// Whether what it opens is only in our own panel: the looks of Windows haven't it.
     pub fn is_ours(self) -> bool {
-        self.widget().is_some() || matches!(self, Tile::Mail | Tile::Calc | Tile::Notes)
+        self.widget().is_some() || matches!(self, Tile::Mail | Tile::Calc | Tile::Notes | Tile::Theme)
     }
 
     /// Where Windows has what the tile is about. By address, never by keys (what was typed for it may end in the app in
@@ -124,7 +126,7 @@ impl Tile {
             Tile::Captions => "ms-settings:easeofaccess-closedcaptioning",
             Tile::Sharing => "ms-settings:crossdevice",
             Tile::Settings => "ms-settings:",
-            Tile::Picker | Tile::Load | Tile::Ai | Tile::Devices | Tile::Mail | Tile::Calc | Tile::Notes => return None,
+            Tile::Picker | Tile::Load | Tile::Ai | Tile::Devices | Tile::Mail | Tile::Calc | Tile::Notes | Tile::Theme => return None,
         })
     }
 }

@@ -176,6 +176,8 @@ enum Act {
     Update,
     /// lumbak ends and starts again.
     Restart,
+    /// The status panel opens where its theme is chosen.
+    Themes,
     /// Working with administrators' windows, or no more: Windows is asked, not the settings (`crate::admin`).
     Admin,
     /// To that one of the search's results.
@@ -194,8 +196,6 @@ enum Dial {
     Corners,
     /// How much of the bar's colour covers what is behind.
     Ground,
-    /// How much blacker the status panel is.
-    Black,
     /// How many columns the Start menu of blocks has.
     Wide,
     /// Of the icons' look, or of the one an app has of its own.
@@ -207,7 +207,7 @@ impl Dial {
     fn range(self) -> (u8, u8, u8) {
         match self {
             Dial::Corners => (0, 20, 1),
-            Dial::Ground | Dial::Black => (0, 100, 5),
+            Dial::Ground => (0, 100, 5),
             Dial::Wide => (lumbak_core::blocks::LEAST as u8, super::start::WIDEST.load(Relaxed), 1),
             Dial::Icons(_, part) => part.range(),
         }
@@ -223,7 +223,6 @@ impl Dial {
         match self {
             Dial::Corners => chosen.corners,
             Dial::Ground => chosen.bar_tint_strength,
-            Dial::Black => chosen.quick_black,
             // (It may have been made on a wider monitor.)
             Dial::Wide => (chosen.start_blocks.columns as u8).min(self.range().1),
             Dial::Icons(_, part) => part.of(chosen.icon_look),
@@ -239,7 +238,6 @@ impl Dial {
         match self {
             Dial::Corners => to.corners = value,
             Dial::Ground => to.bar_tint_strength = value,
-            Dial::Black => to.quick_black = value,
             Dial::Wide => to.start_blocks.columns = value.into(),
             Dial::Icons(_, part) => *part.at(&mut to.icon_look) = value,
         }
@@ -2066,6 +2064,8 @@ pub enum Said {
     Look(usize),
     /// And that window.
     Latest,
+    /// The themes of the status panel, in it.
+    Themes,
     Close,
 }
 
@@ -2669,6 +2669,9 @@ impl Sheet {
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Restart) {
                     crate::update::restart();
                 }
+                if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Themes) {
+                    return Ok(Said::Themes);
+                }
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Latest(latest::Ask::Open)) {
                     return Ok(Said::Latest);
                 }
@@ -3139,7 +3142,7 @@ mod tests {
             plan.page(entry.tab, &from, 660.0)?;
             for (_, act) in &plan.spots {
                 // (The icons, the widgets' cards and the updater's button are every look's.)
-                if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Restart | Act::Latest(_) | Act::Admin | Act::Free(..) | Act::Slide(Dial::Icons(..))) {
+                if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Restart | Act::Themes | Act::Latest(_) | Act::Admin | Act::Free(..) | Act::Slide(Dial::Icons(..))) {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };

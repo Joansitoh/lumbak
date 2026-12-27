@@ -29,7 +29,7 @@ pub struct Wants {
 impl Wants {
     pub fn new(chosen: &lumbak_core::settings::Settings, flat: bool, scale: f32) -> Self {
         // (The looks of Windows are as Windows has them.)
-        let theme = if flat { theme::own() } else { theme::named(&chosen.quick_theme) };
+        let theme = if flat { theme::own() } else { theme::named(chosen.quick_theme) };
         let (hue, black) = if flat { (Hue::Own, 0) } else { (chosen.quick_accent, chosen.quick_black) };
         let longest = Tile::ALL.iter().map(|(tile, _)| told(*tile).1).max_by_key(|name| name.chars().count()).unwrap_or_default();
         Wants { theme, hue, black, accent: accent::rgb(), ours: chosen.font == lumbak_core::settings::Font::Inter, flat, longest, scale: (scale * 100.0).round() as u32 }
@@ -446,7 +446,7 @@ pub(in crate::bar) fn picture(theme: &Theme, colours: (Hue, u8), accent: Rgb, at
     let order: Vec<_> = theme.order.iter().copied().filter(|section| *section != lumbak_core::quick::Section::Foot).collect();
     let stand = if theme.sliders.form == Slide::Pillar { 4 } else { 0 };
     let lay = |rows: usize| {
-        let asked = Asked { sections: &order, wide: 2, sliders: &[false; 2], mixer: false, small: rows * theme.small.columns - stand, page: 0, edits: false, more: 0, shelf: 0, most: f32::MAX };
+        let asked = Asked { sections: &order, wide: 2, sliders: &[false; 2], mixer: false, themes: false, small: rows * theme.small.columns - stand, page: 0, edits: false, more: 0, shelf: 0, most: f32::MAX };
         lumbak_core::panel::lay(theme, super::WIDE, 1.0, &asked)
     };
     // (As many rows as there is room for, and one at the least; beside pillars, two.)

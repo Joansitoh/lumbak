@@ -81,7 +81,7 @@ pub use menu::{About, Act, Of};
 pub use notice::Notice;
 pub use peek_controls::{Control, Player};
 pub use plans::{brand, reason, told};
-pub use quick::{Quick, REACHES, beam as note_beam, mail as mail_view};
+pub use quick::{Quick, REACHES, themes, beam as note_beam, mail as mail_view};
 pub use sheet::{Said, Sheet, edges, looks};
 pub use sheet::latest::{self, Latest};
 pub use sheet::moved::{self, Old, Scene};

@@ -119,8 +119,8 @@ fn groups(of: Option<Of>, locked: bool, end: bool) -> Vec<Vec<Item>> {
     let item = |act, sign, name: &str, able| Item { act, sign, name: name.to_string(), able };
     let Some(of) = of else {
         return vec![vec![
-            // (A tick, or nothing: as Windows says it.)
-            item(Act::Lock, if locked { "\u{E73E}" } else { "" }, crate::say("Lock the taskbar", "Bloquear la barra de tareas"), true),
+            // (What it does, with its padlock: closed, or open.)
+            item(Act::Lock, if locked { "\u{E785}" } else { "\u{E72E}" }, if locked { crate::say("Unlock the taskbar", "Desbloquear la barra de tareas") } else { crate::say("Lock the taskbar", "Bloquear la barra de tareas") }, true),
             item(Act::Settings, "\u{E713}", crate::say("Settings", "Ajustes"), true),
         ], vec![
             item(Act::Tasks, "\u{E9D9}", crate::say("Task Manager", "Administrador de tareas"), true),
@@ -498,7 +498,7 @@ mod tests {
     fn the_bar_offers_only_what_concerns_lumbak() {
         assert_eq!(acts(None), [Act::Lock, Act::Settings, Act::Tasks, Act::Quit]);
         let tick = |locked| groups(None, locked, true)[0][0].sign;
-        assert_eq!([tick(false), tick(true)], ["", "\u{E73E}"]);
+        assert_eq!([tick(false), tick(true)], ["\u{E72E}", "\u{E785}"]);
     }
 
     #[test]

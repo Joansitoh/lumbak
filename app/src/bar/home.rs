@@ -256,6 +256,11 @@ pub enum Spot {
     Away(Tile),
     Add(Tile),
     Shelf(usize),
+    /// Among the themes: the one before or the next, that one, a colour for it, and how dark it is (a slider).
+    Turn(bool),
+    Theme(usize),
+    Hue(lumbak_core::icon_look::Tint),
+    Black,
     /// lumbak's own settings.
     Settings,
     Lock,

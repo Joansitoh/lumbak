@@ -186,6 +186,11 @@ impl Surface {
         self.place(x, y)
     }
 
+    /// Nothing of what it holds is seen past its sides.
+    pub fn cut(&self) -> Result<()> {
+        self.visual.SetClip(&self.visual.Compositor()?.CreateInsetClip()?)
+    }
+
     /// Slide to `x` within what holds it, on a spring of the compositor's.
     // ponytail: `place` while this still runs may be skipped by the compositor (others found:
     // it does not know where an animation left a value). A 1 ms animation instead, if it shows.

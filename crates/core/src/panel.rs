@@ -11,6 +11,7 @@ const PAGES: f32 = 24.0;
 const LINE: f32 = 24.0;
 const NUMBER: f32 = 74.0;
 const FOOT: f32 = 32.0;
+const THEME: f32 = 44.0;
 /// What a card has around the things of a section that are all in it.
 const PAD: f32 = 5.0;
 
@@ -28,6 +29,8 @@ pub struct Asked<'a> {
     /// In the edit mode a section with no tile is there too, for one to be put in; and there are so many to add, and that page
     /// of them shows.
     pub edits: bool,
+    /// Over all of it, the way to the themes.
+    pub themes: bool,
     pub more: usize,
     pub shelf: usize,
     /// As high as the panel can be.
@@ -38,6 +41,8 @@ pub struct Asked<'a> {
 pub enum What {
     /// What is said over everything.
     Status,
+    /// The way to the themes.
+    Theme,
     /// The card behind all of a section. It comes before what is on it.
     Under(Section),
     Wide(usize),
@@ -153,6 +158,10 @@ impl Desk<'_> {
             let high = self.px(if theme.status == Status::Line { LINE } else { NUMBER });
             to.push((What::Status, Place { x: edge, y, w: inner, h: high }));
             y += high;
+        }
+        if asked.themes {
+            to.push((What::Theme, Place { x: edge, y, w: inner, h: self.px(THEME) }));
+            y += self.px(THEME);
         }
         let mut stood = false;
         for section in asked.sections.iter().copied().filter(|section| self.has(*section)) {
@@ -315,7 +324,7 @@ mod tests {
     use crate::theme::all;
 
     const SECTIONS: [Section; 4] = [Section::Wide, Section::Sliders, Section::Small, Section::Foot];
-    const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, sliders: &[false, false], mixer: true, small: 8, page: 0, edits: false, more: 0, shelf: 0, most: 1000.0 };
+    const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, sliders: &[false, false], mixer: true, themes: false, small: 8, page: 0, edits: false, more: 0, shelf: 0, most: 1000.0 };
     const WIDE: f32 = 360.0;
     const PLAIN: Asked = Asked { mixer: false, ..ASKED };
 

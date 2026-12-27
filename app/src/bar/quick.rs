@@ -20,7 +20,7 @@ pub(super) mod style;
 mod subview;
 pub use subview::notes::beam;
 
-pub use subview::mail::{self, Act};
+pub use subview::{mail::{self, Act}, themes};
 use super::home::{along, chip, sign};
 use super::*;
 use crate::mixer::{ICON, Playing};
@@ -128,6 +128,8 @@ enum Key {
     /// What is said over everything; and the card behind a section.
     Status(String, String),
     Under(Section),
+    /// The way to the themes, with the name of the one there is.
+    Theme(String),
     /// One of the sliders: the screen's id (or nothing: the sound's), its name if that is on it, and its size.
     Slide(String, String, (u32, u32)),
     /// The mixer's button; and an app in it: its key, its name, and whether it has an icon.
@@ -450,7 +452,7 @@ impl Pieces {
     /// The pointer is on `spot`, or on none: the light goes there. (A slider shows by itself that it
     /// follows the pointer.)
     pub fn point(&mut self, spot: Option<Spot>) -> Result<()> {
-        let spot = spot.filter(|s| self.held.is_none() && !matches!(s, Spot::Volume | Spot::Bright(_) | Spot::App(_) | Spot::Desk(OnDesk::Text | OnDesk::Search | OnDesk::Name)));
+        let spot = spot.filter(|s| self.held.is_none() && !matches!(s, Spot::Volume | Spot::Bright(_) | Spot::App(_) | Spot::Black | Spot::Desk(OnDesk::Text | OnDesk::Search | OnDesk::Name)));
         if spot == self.hot {
             return Ok(());
         }
@@ -597,6 +599,7 @@ pub(super) fn told(tile: Tile) -> (&'static str, &'static str) {
             (glyph, name)
         }),
         Tile::Mail => ("\u{E715}", say("Mail", "Correo")),
+        Tile::Theme => ("\u{E790}", say("Theme", "Tema")),
         Tile::Calc => ("\u{E8EF}", say("Calculator", "Calculadora")),
         Tile::Notes => ("\u{E70B}", say("Notes", "Notas")),
     }
@@ -1043,6 +1046,8 @@ impl Bar {
             small: many[1],
             page: self.quick.page,
             edits: editing,
+            // (The looks of Windows are as Windows has them.)
+            themes: editing && !self.flat(),
             more: many[2],
             shelf: self.quick.shelf,
             most: room,
@@ -1168,6 +1173,20 @@ impl Bar {
                         let ((w, h), under) = (face.measure(&much)?, dim.measure(&how)?.1);
                         face.draw(dc, &much, 0.0, ((at.h - h) / 2.0).round(), f32::MAX)?;
                         dim.draw(dc, &how, w + px(10.0), ((at.h - under) / 2.0).round(), at.w - w - px(10.0))
+                    })?;
+                }
+                What::Theme => {
+                    let (at, chosen) = (shape(at, theme.wide.round), &theme.name[crate::lang::spanish() as usize]);
+                    laying.spots.push((at, Spot::View(Tile::Theme)));
+                    laying.piece(Key::Theme(chosen.clone()), at, |dc| {
+                        let ((what, name), chosen, mark) = (told(Tile::Theme), style.cased(chosen), &style.mark);
+                        let (name, middle) = (style.cased(name), |h: f32| ((at.h - h) / 2.0).round());
+                        let ((gw, gh), (nw, nh), (cw, ch), (mw, mh)) = (glyph.measure(what)?, face.measure(&name)?, dim.measure(&chosen)?, mark.measure(INTO)?);
+                        style.carded(dc, Shape { x: 0.0, y: 0.0, ..at })?;
+                        glyph.draw(dc, what, px(14.0), middle(gh), f32::MAX)?;
+                        face.draw(dc, &name, px(14.0) + gw + px(12.0), middle(nh), nw + 1.0)?;
+                        dim.draw(dc, &chosen, at.w - px(15.0) - mw - px(10.0) - cw, middle(ch), cw + 1.0)?;
+                        mark.draw(dc, INTO, at.w - px(15.0) - mw, middle(mh), f32::MAX)
                     })?;
                 }
                 // The card behind a section: as high as what is on it, and under all of it.
@@ -1319,7 +1338,21 @@ impl Bar {
         if self.quick.style.of == wants {
             return Ok(());
         }
-        self.quick.style = Rc::new(Style::new(painter, wants, (self.px(WIDE), self.tallest()))?);
+        let new = Rc::new(Style::new(painter, wants, (self.px(WIDE), self.tallest()))?);
+        let (old, open) = (std::mem::replace(&mut self.quick.style, new), self.open == Some(Panel::Quick));
+        // (The ground of one takes the place of the other's; at each step of the slider of how dark it is, at once.)
+        let held = self.holds(Spot::Black);
+        if open {
+            self.ground_comes(if held { 0 } else { 160 })?;
+        }
+        if let (Some(floor), false) = (&old.floor, held) {
+            floor.show(false, 260)?;
+            self.bin(old);
+        }
+        // Where the themes are chosen nothing but the ground is written or painted with it.
+        if self.quick.view == Some(Tile::Theme) && self.quick.viewed == self.quick.view {
+            return Ok(());
+        }
         for p in std::mem::take(&mut self.quick.parts) {
             p.piece.surface.leave()?;
             self.bin(p);
@@ -1327,16 +1360,21 @@ impl Bar {
         if let Some(body) = self.quick.body.take() {
             self.bin(body);
         }
-        if self.open == Some(Panel::Quick) { self.ground_shows(true) } else { Ok(()) }
+        Ok(())
+    }
+
+    fn ground_comes(&self, ms: u32) -> Result<()> {
+        let Some(floor) = &self.quick.style.floor else { return Ok(()) };
+        self.glass_of(Panel::Quick).floor(floor.visual())?;
+        floor.show(true, ms)
     }
 
     /// The panel's own ground is under what it holds, or goes: closed, the pill is as the rest of the bar.
     pub(super) fn ground_shows(&self, on: bool) -> Result<()> {
-        let Some(floor) = &self.quick.style.floor else { return Ok(()) };
         if on {
-            self.glass_of(Panel::Quick).floor(floor.visual())?;
+            return self.ground_comes(160);
         }
-        floor.show(on, if on { 160 } else { 220 })
+        self.quick.style.floor.as_ref().map_or(Ok(()), |floor| floor.show(false, 220))
     }
 
     /// What a subview is told with has the colours and the letters of the panel's theme. (The rest of the bar keeps its own.)
@@ -1656,7 +1694,7 @@ impl Bar {
             }
             // (And in the Start menu's edition, a block.)
             Some(Hit::Found(Some(Pick::Grid(touch @ (Touch::Hold(_) | Touch::Corner(_) | Touch::Side(_)))))) => return Ok(self.take_block(touch, (x, y))?.then_some((Spot::Ground, 0.0))),
-            Some(Hit::Quick(spot @ (Spot::Volume | Spot::Bright(_) | Spot::App(_)), _)) => {
+            Some(Hit::Quick(spot @ (Spot::Volume | Spot::Bright(_) | Spot::App(_) | Spot::Black), _)) => {
                 // (Windows 10's flyouts have the same ones, in another place.)
                 let panel = self.panel_at(Panel::Quick);
                 let own = || self.quick.spots.iter().find(|(_, s)| *s == spot).map(|(at, _)| Shape { x: panel.x + at.x, ..*at });

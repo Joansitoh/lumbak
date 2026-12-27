@@ -1,6 +1,6 @@
 //! The quick settings' tiles, done: what a press on one does to the PC, for the status pill's panel and for Windows 10's
 //! alike, and what is made up of all of it for a trial.
-use crate::bar::{Bar, Panel, Sheet, Spot};
+use crate::bar::{Bar, Panel, Sheet, Spot, themes};
 use crate::{Tuned, WM_PICKED, WM_QUICK, WM_NOTES, WM_QUICK_READ, WM_STATUS_READ, MAIN, SYSTEM, post, really, say};
 use lumbak_compose::Painter;
 use lumbak_core::pill::Notification;
@@ -140,6 +140,28 @@ pub fn edit(change: &Change, chosen: &mut Settings, bars: &mut [Bar], sheet: Opt
     if was == (chosen.quick_wide.clone(), chosen.quick_small.clone()) {
         return Ok(());
     }
+    kept(chosen, bars, sheet, painter, keep)
+}
+
+/// Something was chosen among the themes, in the panel. (The slider is written down when it is let go.)
+pub fn dress(spot: Spot, part: f32, chosen: &mut Settings, bars: &mut [Bar], sheet: Option<&mut Sheet>, painter: &Painter, keep: Option<&Path>) -> Result<()> {
+    let of = |n: usize| lumbak_core::theme::all().get(n).map_or(chosen.quick_theme, |theme| theme.id);
+    match spot {
+        Spot::Theme(n) => chosen.quick_theme = of(n),
+        Spot::Hue(hue) => chosen.quick_accent = hue,
+        Spot::Black => {
+            let to = (part * 100.0 / f32::from(themes::NOTCH)).round() as u8 * themes::NOTCH;
+            if to == chosen.quick_black && keep.is_none() {
+                return Ok(());
+            }
+            chosen.quick_black = to;
+        }
+        _ => return Ok(()),
+    }
+    kept(chosen, bars, sheet, painter, keep)
+}
+
+fn kept(chosen: &Settings, bars: &mut [Bar], sheet: Option<&mut Sheet>, painter: &Painter, keep: Option<&Path>) -> Result<()> {
     if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| chosen.save(dir))) {
         eprintln!("lumbak: the settings weren't saved: {e}");
     }

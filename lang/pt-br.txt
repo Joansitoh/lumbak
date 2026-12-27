@@ -3060,5 +3060,8 @@ O que mostra
 The first is the theme's own.
 A primeira é a do próprio tema.
 
-At 100 %, the panel is black.
-Em 100 %, o painel é preto.
+Unlock the taskbar
+Desbloquear a barra de tarefas
+
+Choose
+Escolher

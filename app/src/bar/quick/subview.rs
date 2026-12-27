@@ -9,6 +9,7 @@
 mod calc;
 pub mod mail;
 pub(super) mod notes;
+pub mod themes;
 
 use super::*;
 use crate::bar::sheet::{edge_knob, knob};
@@ -83,6 +84,7 @@ enum Content {
     Lines(Lines, Plate, Option<(&'static str, Box<Piece>)>),
     Calc(Box<calc::Board>),
     Notes(Box<notes::Board>),
+    Themes(Box<themes::Board>),
 }
 
 pub(super) struct Body {
@@ -120,6 +122,10 @@ impl Body {
             let board = calc::Board::new(painter, wide, scale)?;
             stand(&board.stand)?;
             Content::Calc(Box::new(board))
+        } else if of == Tile::Theme {
+            let board = themes::Board::new(painter, wide)?;
+            stand(&board.stand)?;
+            Content::Themes(Box::new(board))
         } else if let Some(board) = notes {
             stand(&board.stand)?;
             Content::Notes(board)
@@ -132,7 +138,11 @@ impl Body {
     }
 
     pub fn parts(&self) -> &[Part] {
-        if let Content::Rows(_, parts) = &self.content { parts } else { &[] }
+        match &self.content {
+            Content::Rows(_, parts) => parts,
+            Content::Themes(board) => &board.parts,
+            _ => &[],
+        }
     }
 }
 
@@ -263,7 +273,7 @@ pub(super) fn travel(stand: &Stand, old: &[Part], parts: &[Part], of: Option<Til
 impl Bar {
     /// The subview of that tile opens, the next time the panel is told how things are.
     pub fn quick_view(&mut self, tile: Tile) {
-        (self.quick.view, self.quick.to_apps) = (Some(tile), false);
+        (self.quick.view, self.quick.to_apps, self.quick.editing) = (Some(tile), false, false);
         self.quick.mail.opens();
     }
 
@@ -272,9 +282,10 @@ impl Bar {
         (self.quick.view, self.quick.to_apps) = (Some(Tile::Sound), true);
     }
 
-    /// And the panel is back at its first view; or the mail at the page before.
+    /// And the panel is back at its first view, or at the edit mode it was opened from; or the mail at the page before.
     pub fn quick_back(&mut self) {
         if self.quick.view != Some(Tile::Mail) || !self.quick.mail.back() {
+            self.quick.editing = self.quick.view == Some(Tile::Theme);
             self.quick.view = None;
         }
     }
@@ -314,7 +325,8 @@ impl Bar {
     /// The subview, in place of all the rest.
     pub(super) fn subview(&mut self, painter: &Painter, q: &Quick, tile: Tile) -> Result<()> {
         self.restyle(painter)?;
-        self.themed(|bar| bar.subview_as(painter, q, tile))
+        // (Where the theme is chosen, all is written as the rest of lumbak: over any ground.)
+        if tile == Tile::Theme { self.subview_as(painter, q, tile) } else { self.themed(|bar| bar.subview_as(painter, q, tile)) }
     }
 
     fn subview_as(&mut self, painter: &Painter, q: &Quick, tile: Tile) -> Result<()> {
@@ -333,6 +345,7 @@ impl Bar {
         let seen = !anew && self.open == Some(Panel::Quick);
         self.tell_calc(painter, &mut body)?;
         self.tell_notes(painter, &mut body)?;
+        self.tell_themes(painter, &mut body)?;
         let apps = if tile == Tile::Mail { self.tell_mail(painter, &mut body, seen)? } else { self.tell_rows(painter, &mut body, items(tile, q), seen)? };
 
         let mut laying = Laying { stand: &self.quick.stand, old: std::mem::take(&mut self.quick.parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
@@ -451,7 +464,7 @@ impl Bar {
         let (mut spots, top) = (self.quick.heads.clone(), self.under_head());
         if let Some(body) = &self.quick.body {
             spots.extend(body.spots.iter().filter_map(|(at, spot)| {
-                let (y, h) = seen((at.y, at.h), body.roll.to(), body.shown + body.more, matches!(spot, Spot::App(_)))?;
+                let (y, h) = seen((at.y, at.h), body.roll.to(), body.shown + body.more, matches!(spot, Spot::App(_) | Spot::Black))?;
                 Some((Shape { y: top + y, h, ..*at }, *spot))
             }));
         }

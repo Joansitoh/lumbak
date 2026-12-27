@@ -3296,6 +3296,15 @@ fn run() -> Result<()> {
                     match said {
                         // (The film's answer was seen to already.)
                         Said::Nothing | Said::Scene(_) | Said::Look(_) => {}
+                        // (On the bar of the window's monitor, and with the keyboard, as a click on its pill.)
+                        Said::Themes => if let Some(n) = (!bars.is_empty()).then(|| bars.iter().position(|bar| Some(bar.screen.rect) == main(&bars)).unwrap_or(0)) {
+                            dismiss(&mut bars, &mut opened)?;
+                            open_quick(&mut bars[n], &painter, &mut mind, heard, &tuned)?;
+                            bars[n].quick_view(lumbak_core::quick::Tile::Theme);
+                            tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                            opened = Some((bars[n].screen.input(), GetForegroundWindow()));
+                            post(WM_KEYBOARD);
+                        },
                         Said::Latest => if let Some(on) = main(&bars) {
                             show_news(&mut latest, &engine, &painter, on, &mut pins, (!trial || has("--data")).then_some(&*data))?;
                         },
@@ -3613,6 +3622,9 @@ fn run() -> Result<()> {
                         } else if let Some((spot, part)) = bars[i].drag(x, y)? {
                             // A slider held follows the pointer wherever it goes.
                             slide(spot, part, &mut heard, &mut tuned);
+                            if spot == Spot::Black {
+                                quick::dress(spot, part, &mut chosen, &mut bars, sheet.as_mut(), &painter, None)?;
+                            }
                             tune(&mut bars, &painter, heard, &tuned, leaving)?;
                             continue;
                         } else if bars[i].notes_drag(&painter, x, y)? {
@@ -3757,6 +3769,17 @@ fn run() -> Result<()> {
                         }
                         // With the status panel open the wheel moves the slider it is over, and nothing anywhere else.
                         if bars[i].opened() == Some(Panel::Quick) {
+                            // (Among the themes: how dark it is, or the next one.)
+                            if bars[i].choosing() {
+                                let (spot, part) = if let Some(Hit::Quick(Spot::Black, _)) = bars[i].hit(at.0, at.1) {
+                                    (Spot::Black, (f32::from(chosen.quick_black) / 100.0 + notches.signum() * 0.05).clamp(0.0, 1.0))
+                                } else {
+                                    (Spot::Theme(bars[i].next_theme(notches < 0.0)), 0.0)
+                                };
+                                quick::dress(spot, part, &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?;
+                                tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                                continue;
+                            }
                             let (spot, now) = match bars[i].hit(at.0, at.1) {
                                 Some(Hit::Quick(Spot::Volume, _)) => (Spot::Volume, heard.map(|s| s.volume)),
                                 Some(Hit::Quick(Spot::Bright(n), _)) => (Spot::Bright(n), tuned.screens.get(n).and_then(|s| s.percent).map(|p| p as f32 / 100.0)),
@@ -3808,6 +3831,9 @@ fn run() -> Result<()> {
                         if let Some((spot, part)) = bars[i].grab(x, y)? {
                             SetCapture(h);
                             slide(spot, part, &mut heard, &mut tuned);
+                            if spot == Spot::Black {
+                                quick::dress(spot, part, &mut chosen, &mut bars, sheet.as_mut(), &painter, None)?;
+                            }
                             tune(&mut bars, &painter, heard, &tuned, leaving)?;
                         } else if bars[i].notes_press(&painter, x, y)? {
                             SetCapture(h);
@@ -3869,6 +3895,12 @@ fn run() -> Result<()> {
                     Event::Key(_, 0x1B | BACK) if bars[i].notes_back(&painter)? => {}
                     Event::Key(_, key) if bars[i].noting() && !matches!(key, 0x1B | BACK) => bars[i].notes_key(&painter, key)?,
                     Event::Char(_, unit) if bars[i].noting() => bars[i].notes_typed(&painter, unit)?,
+                    // The arrows go from one theme to another.
+                    Event::Key(_, key @ (0x25 | 0x27)) if bars[i].choosing() => {
+                        let to = Spot::Theme(bars[i].next_theme(key == 0x27));
+                        quick::dress(to, 0.0, &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?;
+                        tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                    }
                     // Esc, Backspace and the mouse's back button leave a subview of the status panel for the first one.
                     Event::Key(_, 0x1B | 0x08 | BACK) if bars[i].viewing() => {
                         bars[i].quick_back();
@@ -3922,6 +3954,11 @@ fn run() -> Result<()> {
                             quick::edit(&change, &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?;
                             tune(&mut bars, &painter, heard, &tuned, leaving)?;
                             continue;
+                        }
+                        // (How dark the panel is, is written down when it is let go.)
+                        if bars[i].holds(Spot::Black) {
+                            let is = f32::from(chosen.quick_black) / 100.0;
+                            quick::dress(Spot::Black, is, &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?;
                         }
                         // A slider was held: the button coming up is no click.
                         if let_go(&mut bars, i, &painter, &mut mind, &mut icons, fake, trial)? {
@@ -4208,6 +4245,8 @@ fn run() -> Result<()> {
                                     Spot::Shelf(n) => bars[i].quick_shelf(n),
                                     Spot::Away(tile) => quick::edit(&Change::Away(tile), &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?,
                                     Spot::Page(n) => bars[i].quick_page(n),
+                                    Spot::Turn(on) => quick::dress(Spot::Theme(bars[i].next_theme(on)), 0.0, &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?,
+                                    Spot::Theme(_) | Spot::Hue(_) => quick::dress(spot, 0.0, &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?,
                                     Spot::Mode(mode) => quick::work(mode, &mut tuned),
                                     // (Shown at once; the list is read again when Windows has done it.)
                                     Spot::Output(n) => {

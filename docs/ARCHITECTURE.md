@@ -393,6 +393,11 @@ it moves no section is shorter than it was, or all would go from under the point
 ends it. What it does is a `core::quick::Change`, done by `quick::edit` to the same settings as the status panel's card, which shows it if it is open; a drag is only
 written down when it is let go. One the PC lacks keeps its place in the settings. With no room those to add go in pages first; a tile isn't dragged from one page to another.
 
+*The theme* is chosen from there too (`quick/subview/themes.rs`): over the tiles, the way to a subview with a picture of each in a row without end (three
+are painted at a time), its colours and how dark it is. The arrows, the dots, the wheel and the arrow keys go through them. What is chosen is written down at once, and the
+panel's ground is already that one's; what the subview is written with is lumbak's own over any of them, so nothing of it is made again. Back, it is the edit mode. The
+settings only lead to it.
+
 *A tile changes shape* as one piece (`Form`, `Dress`, `Bar::tile_as`): wide, small and to add are the same one. Its box and its colour are plates, which take the new size on the panel's spring; its sign is the same picture,
 which only moves; its name, written in another size, goes on from where the old one was and as big (`Piece::takes`); and only the rest fades. In the hand it is held by the same point of it whatever its shape, on the
 screen and not in the panel, which may be growing.
