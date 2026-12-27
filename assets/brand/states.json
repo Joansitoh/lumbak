@@ -1,0 +1,86 @@
+[
+  {
+    "id": "idle",
+    "name": "Reposo",
+    "ms": 8000,
+    "loop": true,
+    "description": "Respira, parpadea y echa un vistazo al otro lado."
+  },
+  {
+    "id": "hover",
+    "name": "Al pasar el cursor",
+    "ms": 1600,
+    "loop": true,
+    "description": "Levanta la mirada y se inclina hacia el cursor."
+  },
+  {
+    "id": "click",
+    "name": "Clic",
+    "ms": 400,
+    "loop": false,
+    "description": "Se comprime y rebota al pulsar."
+  },
+  {
+    "id": "move-left",
+    "name": "Hacia la izquierda",
+    "ms": 720,
+    "loop": true,
+    "description": "Mira hacia donde se desplaza. La app controla la posición del icono."
+  },
+  {
+    "id": "move-right",
+    "name": "Hacia la derecha",
+    "ms": 720,
+    "loop": true,
+    "description": "Mira hacia donde se desplaza. La app controla la posición del icono."
+  },
+  {
+    "id": "drag",
+    "name": "Arrastre",
+    "ms": 1300,
+    "loop": true,
+    "description": "Se balancea mientras mantienes pulsado y arrastras."
+  },
+  {
+    "id": "loading",
+    "name": "Cargando",
+    "ms": 1500,
+    "loop": true,
+    "description": "Los ojos siguen la línea de carga."
+  },
+  {
+    "id": "success",
+    "name": "Éxito",
+    "ms": 980,
+    "loop": false,
+    "description": "Salta y sonríe con los ojos al completar una acción."
+  },
+  {
+    "id": "error",
+    "name": "Error",
+    "ms": 680,
+    "loop": false,
+    "description": "Niega con un pequeño movimiento lateral."
+  },
+  {
+    "id": "notify",
+    "name": "Aviso",
+    "ms": 1120,
+    "loop": false,
+    "description": "Da dos saltos cortos al recibir una notificación."
+  },
+  {
+    "id": "sleep",
+    "name": "Dormido",
+    "ms": 3400,
+    "loop": true,
+    "description": "Mantiene los ojos cerrados y respira lentamente."
+  },
+  {
+    "id": "wake",
+    "name": "Despertar",
+    "ms": 1080,
+    "loop": false,
+    "description": "Abre los ojos, se estira y recupera la postura inicial."
+  }
+]

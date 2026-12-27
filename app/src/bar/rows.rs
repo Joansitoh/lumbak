@@ -1,0 +1,265 @@
+//! The apps of a flat bar that don't fit in their room, as Windows 10 has them (docs/WINDOWS10.md): they go to further
+//! rows of the same list, one row shows at a time, and two small arrows at its end go from one to another. How many go in a
+//! row is `lumbak_core::flat`'s.
+//!
+//! The tiles, and the marks under them, are on two strips in one window as high as the bar (`compose::View`), row under row:
+//! to go to another row is one new target for each strip, and Windows moves them. All that asks where an app is
+//! gets its place along the bar, which is the same in every row; which app is at a place goes by the row in sight. (On a
+//! bar at a side the rows stand too: each is a column, the next one is at its right, and the strips go sideways.)
+use super::*;
+use lumbak_compose::{Roll, View};
+use lumbak_core::flat::{self as places, Span};
+
+/// How long from one row to another, ms: another notch before that takes it on from where it is.
+const TURN: i64 = 200;
+/// The arrows' glyphs, their size, and how much is seen of the one with nowhere to go.
+const SIGNS: [&str; 2] = ["\u{E70E}", "\u{E70D}"];
+/// The same of a bar at a side, where the rows are columns, one beside another.
+const ASIDE: [&str; 2] = ["\u{E76B}", "\u{E76C}"];
+const SIGN: f32 = 8.0;
+const DIM: f32 = 0.35;
+
+pub(super) struct Rows {
+    _view: View,
+    /// The marks' strip, and the tiles' over it.
+    strips: [Roll; 2],
+    /// The arrows, how much of each is seen, and where they are.
+    signs: [Surface; 2],
+    seen: [f32; 2],
+    x: f32,
+    /// How many apps there are to be, how many go in a row as they are placed now, and the row that shows.
+    apps: usize,
+    each: usize,
+    sight: usize,
+    /// What a wheel of small steps has turned towards the next notch.
+    part: f32,
+}
+
+impl Rows {
+    /// On that ground, over what is on it until now.
+    pub fn new(painter: &Painter, ground: &Glass, (long, high): (f32, f32), scale: f32, edge: Edge) -> Result<Rows> {
+        let (wide, tall) = edge.pair((long, high));
+        let view = View::new(painter, wide, tall)?;
+        ground.hold(view.visual())?;
+        let signs = if edge.stands() { ASIDE } else { SIGNS };
+        let glyph = Text::named(painter, super::flat::ICONS, (SIGN * scale).round(), 400, WHITE)?;
+        let sign = |n: usize| -> Result<Surface> {
+            let (w, h) = edge.pair((places::arrows(scale), (high / 2.0).floor()));
+            let sign = Surface::new(painter, w as u32, h as u32)?;
+            let (gw, gh) = glyph.measure(signs[n])?;
+            sign.paint(|dc| glyph.draw(dc, signs[n], ((w - gw) / 2.0).round(), ((h - gh) / 2.0).round(), f32::MAX))?;
+            sign.visual().SetOpacity(0.0)?;
+            ground.hold(sign.visual())?;
+            Ok(sign)
+        };
+        let strip = || if edge.stands() { view.roll_aside() } else { view.roll() };
+        Ok(Rows { strips: [strip()?, strip()?], _view: view, signs: [sign(0)?, sign(1)?], seen: [0.0; 2], x: 0.0, apps: 0, each: 1, sight: 0, part: 0.0 })
+    }
+
+    /// Whether that row, the one before the one in sight or the next, is there.
+    fn leads(&self, next: bool) -> bool {
+        if next { (self.sight + 1) * self.each < self.apps } else { self.sight > 0 }
+    }
+
+    pub fn apps(&self) -> usize {
+        self.apps
+    }
+
+    /// Hold a mark; under every tile.
+    pub fn hold_mark(&self, plate: &Plate) -> Result<()> {
+        self.strips[0].hold(plate.visual())
+    }
+
+    /// And the light that goes over the marks.
+    pub fn hold_light(&self, light: &lumbak_compose::Glow) -> Result<()> {
+        self.strips[0].hold(light.visual())
+    }
+}
+
+impl super::flat::Flat {
+    /// That app's row is the one to be in sight, when the bar is laid out again. Whether it was another.
+    pub(super) fn bring(&mut self, n: usize) -> bool {
+        let row = n / self.rows.each;
+        std::mem::replace(&mut self.rows.sight, row) != row
+    }
+
+    /// For a trial: what shows.
+    pub(super) fn turned(&self) -> String {
+        let r = &self.rows;
+        format!("{} to a row; row {} of {}; arrows {:?}", r.each, r.sight + 1, r.apps.div_ceil(r.each).max(1), r.seen)
+    }
+}
+
+impl Bar {
+    /// How many apps go in a row: all, but on a flat bar.
+    pub(super) fn each(&self) -> usize {
+        self.flat.as_ref().map_or(usize::MAX, |f| f.rows.each)
+    }
+
+    /// The app in that place of the row in sight.
+    pub(super) fn in_sight(&self, column: usize) -> Option<usize> {
+        let f = self.flat.as_ref()?;
+        Some(f.rows.sight * f.rows.each + column).filter(|n| column < f.rows.each && *n < self.shown.len())
+    }
+
+    /// The place of the last app of the row in sight, if apps go on after it.
+    pub fn last_in_sight(&self) -> Option<usize> {
+        self.in_sight(self.each().saturating_sub(1))
+    }
+
+    /// Whether that app is in the row in sight.
+    pub(super) fn sighted(&self, n: usize) -> bool {
+        self.flat.as_ref().is_none_or(|f| n / f.rows.each == f.rows.sight)
+    }
+
+    /// Whether that arrow has anywhere to go.
+    pub(super) fn leads(&self, next: bool) -> bool {
+        self.flat.as_ref().is_some_and(|f| f.rows.leads(next))
+    }
+
+    /// Hold a tile, over the others: in the apps' pill, or on the strip of a flat bar.
+    pub(super) fn hold_tile(&self, tile: &windows::UI::Composition::SpriteVisual) -> Result<()> {
+        match &self.flat {
+            Some(f) => f.rows.strips[1].hold(tile),
+            None => self.apps.hold(tile),
+        }
+    }
+
+    /// A tile goes from its place `from` to `to`: along its row on a spring; to another row it leaves where it is and
+    /// comes in there. What is left of it, to be binned.
+    pub(super) fn reseat_tile(&self, tile: &Surface, from: (f32, f32), to: (f32, f32)) -> Result<Option<Surface>> {
+        if self.pair(from).1 == self.pair(to).1 {
+            tile.slide(to.0, to.1)?;
+            return Ok(None);
+        }
+        let left = tile.twin()?;
+        left.place(from.0, from.1)?;
+        self.hold_tile(left.visual())?;
+        left.leave()?;
+        tile.put(to.0, to.1)?;
+        tile.enter(0.0, 0.0)?;
+        Ok(Some(left))
+    }
+
+    /// There are to be so many apps: those there are now take the places they have among so many.
+    pub(super) fn room_for(&mut self, apps: usize) -> Result<()> {
+        if let Some(f) = &mut self.flat {
+            f.rows.apps = apps;
+        }
+        self.lay_rows()
+    }
+
+    /// Before a flat bar is laid out: its apps go to the rows there is room for, the row in sight comes, and the arrows
+    /// are there or not.
+    pub(super) fn lay_rows(&mut self) -> Result<()> {
+        let Some(f) = &self.flat else { return Ok(()) };
+        let (row, was) = (self.row(f), f.rows.each);
+        let Some(f) = &mut self.flat else { return Ok(()) };
+        // (The row that has what was first in sight.)
+        f.rows.sight = (f.rows.sight * was / row.each).min(row.rows - 1);
+        f.rows.each = row.each;
+        if was != row.each {
+            self.resettle(was)?;
+        }
+        // The names over an app go with it, and what is lit is what is under the pointer now.
+        if self.peek.as_ref().is_some_and(|p| matches!(p.on, Hit::App(n) if !self.sighted(n))) {
+            self.peek_away()?;
+        }
+        let each = row.each;
+        if let Some((Some(Hit::App(n)), down)) = self.flat.as_ref().map(|f| f.lit)
+            && !self.sighted(n)
+        {
+            self.glow(self.in_sight(n % each).map(Hit::App), down)?;
+        }
+        if matches!(self.flat.as_ref().and_then(|f| f.lit.0), Some(Hit::Turn(next)) if !self.leads(next)) {
+            self.glow(None, false)?; // an arrow that got to the end
+        }
+        let down = self.px(self.high());
+        let Some(f) = &mut self.flat else { return Ok(()) };
+        let rows = &mut f.rows;
+        for strip in rows.strips.iter().filter(|s| s.to() != rows.sight as f32 * down) {
+            strip.glide(rows.sight as f32 * down, TURN)?;
+        }
+        let seen = [false, true].map(|next| if row.rows == 1 { 0.0 } else if rows.leads(next) { 1.0 } else { DIM });
+        if row.rows > 1 && row.arrows.x != rows.x {
+            // (Out of sight, they come where they are to be.)
+            let there = rows.seen != [0.0; 2];
+            for (n, sign) in rows.signs.iter().enumerate() {
+                let (x, y) = self.screen.edge.pair((row.arrows.x, (n as f32 * down / 2.0).floor()));
+                if there { sign.slide(x, y)? } else { sign.put(x, y)? }
+            }
+            rows.x = row.arrows.x;
+        }
+        for (n, sign) in rows.signs.iter().enumerate().filter(|(n, _)| rows.seen[*n] != seen[*n]) {
+            sign.fade(seen[n])?;
+        }
+        rows.seen = seen;
+        Ok(())
+    }
+
+    /// Another number of apps goes in a row than `was`: each goes to its place, with its marks.
+    fn resettle(&mut self, was: usize) -> Result<()> {
+        let (carried, down) = (self.carried(), self.px(self.high()));
+        let (first, step) = (self.px(self.first()), self.step());
+        let edge = self.screen.edge;
+        let before = move |n: usize| edge.pair((first + step * (n % was) as f32, (n / was) as f32 * down));
+        let mut gone: Vec<Surface> = Vec::new();
+        for (n, tile) in self.tiles.iter().enumerate().filter(|(n, _)| Some(*n) != carried && before(*n) != self.tile_to(*n)) {
+            gone.extend(self.reseat_tile(tile, before(n), self.tile_to(n))?);
+        }
+        let mut old = Vec::new();
+        for n in (0..self.marks.len()).filter(|n| before(*n) != self.tile_to(*n)).collect::<Vec<_>>() {
+            let by = self.pair(self.tile_to(n)).1 - self.pair(before(n)).1;
+            if by != 0.0 && let Some(f) = &self.flat {
+                let (dx, dy) = self.pair((0.0, by));
+                let new = self.marks[n].iter().map(|plate| plate.another(Shape { x: plate.to().x + dx, y: plate.to().y + dy, ..plate.to() })?.hidden()).collect::<Result<Vec<_>>>()?;
+                new.iter().try_for_each(|plate| f.rows.hold_mark(plate))?;
+                old.extend(std::mem::replace(&mut self.marks[n], new));
+            }
+            if let Some((_, marks)) = self.shown.get(n) {
+                self.underline(n, *marks)?;
+            }
+        }
+        old.iter().try_for_each(|plate| plate.show(0.0, TURN / 2))?;
+        if !gone.is_empty() || !old.is_empty() {
+            self.bin((gone, old));
+        }
+        Ok(())
+    }
+
+    /// So many notches down the rows (up, less than none), one a notch. False if there is one row alone, or the user is at a menu
+    /// or has something in the hand.
+    pub(super) fn turn_rows(&mut self, notches: f32) -> Result<bool> {
+        let busy = self.carrying() || self.tray.dragging() || self.menu.is_some();
+        let Some(f) = self.flat.as_mut().filter(|f| !busy && f.rows.apps > f.rows.each) else { return Ok(false) };
+        let rows = &mut f.rows;
+        // (A wheel of small steps adds them up; the other way, it begins again.)
+        rows.part = if rows.part * notches < 0.0 { notches } else { rows.part + notches };
+        let (whole, last) = (rows.part.trunc(), (rows.apps - 1) / rows.each);
+        rows.part -= whole;
+        let to = rows.sight.saturating_add_signed(whole as isize).min(last);
+        if std::mem::replace(&mut rows.sight, to) != to {
+            self.lay()?;
+        }
+        Ok(true)
+    }
+
+    /// Whether that point is on the apps' room on a flat bar: from Start to what is at the right, arrows and all.
+    pub fn on_rows(&self, x: f32, y: f32) -> bool {
+        let (Some(f), at) = (&self.flat, self.ground()) else { return false };
+        let (row, along) = (self.row(f), self.along_at(x, y));
+        x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h && along >= row.apps.x && along < row.arrows.end()
+    }
+
+    /// For a trial: the middle of that arrow, in px of the bar's window.
+    pub fn turn_at(&self, next: bool) -> Option<(f32, f32)> {
+        let (at, bar) = (self.span(Hit::Turn(next)).filter(|s: &Span| s.w > 0.0)?, self.ground());
+        let ((x, y), (_, high)) = (self.pair((bar.x, bar.y)), self.pair((bar.w, bar.h)));
+        Some(self.pair((x + at.x + at.w / 2.0, y + high * if next { 0.75 } else { 0.25 })))
+    }
+
+    /// And how many apps fit in one row, with no arrows.
+    pub(super) fn one_row(&self, f: &super::flat::Flat) -> usize {
+        f.skin.sizes.row(places::Parts { apps: 0, ..self.parts(f) }).each
+    }
+}

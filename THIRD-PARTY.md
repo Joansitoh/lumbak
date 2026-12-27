@@ -1,6 +1,6 @@
 # Third-party notices
 
-The providers' logos in the AI usage widget (`crates/core/src/sources/ai`) are, most of them, from
+The providers' logos in the AI usage widget (`crates/core/src/ai/logos.rs`) are, most of them, from
 [lobe-icons](https://github.com/lobehub/lobe-icons), Copyright (c) 2023 LobeHub, under the MIT
 License. The logos are trademarks of their owners.
 

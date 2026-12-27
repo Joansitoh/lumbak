@@ -1,0 +1,287 @@
+//! What is dragged along the bar, the loop's side: the pointer is told here first, and what a drag
+//! changes is given to every bar and written down. What it looks like is `bar/arrange.rs`.
+use super::*;
+use bar::Dropped;
+use lumbak_core::folders as folding;
+use lumbak_core::settings::Part;
+use std::io;
+use std::path::Path;
+
+/// What a drag may change, and what for.
+pub struct Room<'a> {
+    pub engine: &'a Engine,
+    pub painter: &'a Painter,
+    pub bars: &'a mut [Bar],
+    pub icons: &'a mut Icons,
+    pub apps: &'a mut Apps,
+    pub pins: &'a mut State,
+    pub chosen: &'a mut Settings,
+    /// Where it is written down. None in a trial with no folder of its own.
+    pub data: Option<&'a Path>,
+    pub trial: bool,
+}
+
+impl Room<'_> {
+    fn save(&self, what: &str, save: impl FnOnce(&Path) -> io::Result<()>) {
+        if let Some(dir) = self.data
+            && let Err(e) = std::fs::create_dir_all(dir).and_then(|_| save(dir))
+        {
+            eprintln!("lumbak: {what} weren't saved: {e}");
+        }
+    }
+
+    /// The pins or the folders are others: every bar shows them so. (Windows isn't asked for its windows again.)
+    pub fn refold(&mut self) -> Result<()> {
+        self.apps.refold(self.pins, self.chosen);
+        self.show()
+    }
+
+    /// Every bar shows the apps as they are now.
+    pub fn show(&mut self) -> Result<()> {
+        for (i, bar) in self.bars.iter_mut().enumerate() {
+            bar.show(self.painter, self.icons, self.apps.on(i), self.apps.front)?;
+        }
+        self.icons.fetch(icons_came);
+        Ok(())
+    }
+
+    /// The app in the hand on bar `i` has passed others there, from its place `from` to `to`: on every bar.
+    pub fn shift(&mut self, i: usize, from: usize, to: usize) -> Result<()> {
+        self.apps.shift(i, from, to);
+        let order = folding::unfold(self.apps.list.iter().map(|b| &b.app));
+        state::order_pins(self.pins, &order);
+        self.apps.share(self.pins);
+        self.show()
+    }
+
+    /// The pins are written down.
+    pub fn save_pins(&self) {
+        self.save("the pins", |dir| self.pins.save(dir));
+    }
+
+    /// The button came up on bar `i`. False if nothing was being dragged.
+    fn drop(&mut self, i: usize) -> Result<bool> {
+        match self.bars[i].let_go()? {
+            None => return Ok(false),
+            Some(Dropped::Nothing) => {}
+            // (What came from another program, and went without a word: the pointer is here with no button down.)
+            Some(Dropped::App) if std::mem::take(&mut self.apps.coming) => self.refold()?,
+            Some(Dropped::App) => self.save_pins(),
+            Some(Dropped::Into(app, onto)) => {
+                let bar: Vec<String> = self.apps.list.iter().map(|b| b.app.clone()).collect();
+                folding::put(self.pins, &app, &onto, &bar);
+                self.refold()?;
+                self.save_pins();
+                wins_changed(); // (a folder that was open holds others now: see `folders::check`)
+            }
+            Some(Dropped::Part(order)) if order != self.chosen.order => {
+                self.chosen.order = order;
+                self.save("the settings", |dir| self.chosen.save(dir));
+                for bar in self.bars.iter_mut() {
+                    bar.set(self.chosen)?;
+                }
+            }
+            Some(Dropped::Part(_)) => {}
+        }
+        unsafe { _ = ReleaseCapture() };
+        Ok(true)
+    }
+}
+
+/// Something happened on bar `i`. True: it was a drag's, or a loose bar's, and nobody else is to hear of it.
+pub fn point(e: &Event, i: usize, room: &mut Room) -> Result<bool> {
+    if folders::point(e, i, room)? {
+        return Ok(true);
+    }
+    match *e {
+        Event::Press(_, x, y) => room.bars[i].grasp(x, y),
+        // (In a trial the clicks are posted: Windows knows of no button down.)
+        Event::Move(..) if unsafe { GetKeyState(0x01 /* the left button */) } >= 0 && !room.trial => _ = room.drop(i)?,
+        Event::Move(h, x, y) => {
+            let before = room.bars[i].carrying();
+            let along = room.bars[i].along_at(x, y);
+            let passed = room.bars[i].haul(room.painter, along)?;
+            if room.bars[i].carrying() && !before {
+                // The pointer is ours until the button comes up, wherever it goes.
+                unsafe { _ = SetCapture(h) };
+                if room.bars[i].peeked().is_some() {
+                    room.bars[i].peek(room.engine, room.painter, None, &[])?;
+                }
+            }
+            if let Some((from, to)) = passed {
+                room.shift(i, from, to)?;
+            }
+        }
+        Event::Click(_, x, y) => {
+            // (On a loose bar a click is nothing.)
+            if !room.drop(i)? && !matches!(room.bars[i].hit(x, y), Some(Hit::Part(_))) {
+                return Ok(false);
+            }
+            room.bars[i].press(None)?;
+            if room.bars[i].beneath(x, y).is_none() {
+                // Windows doesn't say that the pointer left while it was ours.
+                room.bars[i].point(None)?;
+            }
+            return Ok(true);
+        }
+        Event::Out(_) | Event::Menu(..) => return Ok(room.bars[i].carrying()),
+        _ => {}
+    }
+    Ok(false)
+}
+
+/// Where things are on the first bar, for `pretend`: its parts and its apps (see `Bar::places`), and in its
+/// menu the item that makes it loose, or ends that.
+#[derive(Clone, Default)]
+struct Places {
+    things: Vec<(Option<Part>, f32, f32)>,
+    item: Option<(f32, f32)>,
+}
+
+impl Places {
+    fn part(&self, part: Part) -> Option<(f32, f32)> {
+        self.things.iter().find(|t| t.0 == Some(part)).map(|t| (t.1, t.2))
+    }
+
+    fn apps(&self) -> Vec<(f32, f32)> {
+        self.things.iter().filter(|t| t.0.is_none()).map(|t| (t.1, t.2)).collect()
+    }
+}
+
+static PLACES: Mutex<Places> = Mutex::new(Places { things: Vec::new(), item: None });
+
+/// `pretend` asked where things are.
+pub fn tell(bar: &Bar) {
+    let item = bar.acts().into_iter().find(|a| a.0 == Act::Arrange).map(|(_, s)| (s.x + s.w / 2.0, s.y + s.h / 2.0));
+    *PLACES.lock().unwrap() = Places { things: bar.places(), item };
+}
+
+/// Where the first bar's apps are now, for a trial's thread.
+pub fn places() -> Vec<(f32, f32)> {
+    post(WM_PLACES);
+    std::thread::sleep(Duration::from_millis(60));
+    PLACES.lock().unwrap().apps()
+}
+
+/// Things dragged along `bar` (each step is said on stderr, with the order after it and how much was painted), by
+/// messages to its own window and nothing of the real pointer's: apps, one that isn't pinned among the pins; a press that hardly
+/// moves; the bar made loose from its menu, two pills dragged, one more put back by Esc halfway; and loose again until another window
+/// is used.
+pub fn pretend(bar: HWND) {
+    let bar = bar.0 as isize;
+    std::thread::spawn(move || {
+        let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
+        let send = move |message, what: usize, (x, y): (f32, f32)| {
+            let at = LPARAM((y as i32 as isize) << 16 | (x as i32 as isize & 0xFFFF));
+            unsafe { _ = PostMessageW(Some(HWND(bar as _)), message, WPARAM(what), at) };
+        };
+        let places = || {
+            post(WM_PLACES);
+            wait(60);
+            PLACES.lock().unwrap().clone()
+        };
+        // As a hand does it: slow, fast, slow. The button stays down.
+        let drag = |from: (f32, f32), to: (f32, f32)| {
+            send(WM_LBUTTONDOWN, 1, from);
+            wait(80);
+            for k in 1..=40 {
+                let t = k as f32 / 40.0;
+                let t = t * t * (3.0 - 2.0 * t);
+                send(WM_MOUSEMOVE, 1, (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t));
+                wait(12);
+            }
+            wait(500);
+        };
+        let painted = || PAINTS.load(Relaxed);
+        let say = |what: &str, before: u32| {
+            let after = painted() - before;
+            eprintln!("step {what}: painted {after}; {:?}", places().things.iter().filter_map(|t| t.0).collect::<Vec<_>>());
+        };
+        let menu = |pause| {
+            send(WM_RBUTTONUP, 0, places().part(Part::Clock).unwrap_or_default());
+            wait(pause);
+            if let Some(at) = places().item {
+                send(WM_LBUTTONDOWN, 1, at);
+                send(WM_LBUTTONUP, 0, at);
+            }
+            wait(900);
+        };
+        wait(3500); // the load's pill has come
+
+        for (what, from, to) in [("the first app goes to the third place", 0, 2), ("the last one goes among the pins", usize::MAX, 1)] {
+            let (apps, before) = (places().apps(), painted());
+            let (Some(&a), Some(&b)) = (apps.get(from.min(apps.len().saturating_sub(1))), apps.get(to)) else { continue };
+            drag(a, b);
+            send(WM_LBUTTONUP, 0, b);
+            wait(700);
+            say(what, before);
+        }
+        if let (Some(&(x, y)), before) = (places().apps().first(), painted()) {
+            send(WM_LBUTTONDOWN, 1, (x, y));
+            send(WM_MOUSEMOVE, 1, (x + 3.0, y));
+            send(WM_LBUTTONUP, 0, (x + 3.0, y));
+            wait(300);
+            say("a press that hardly moves", before);
+        }
+        menu(900);
+        say("loose", painted());
+        let far = |part: Part, over: Part, up: bool| {
+            let (now, before) = (places(), painted());
+            let (Some(a), Some(b)) = (now.part(part), now.part(over)) else { return };
+            drag(a, b);
+            if up {
+                send(WM_LBUTTONUP, 0, b);
+                wait(800);
+                say(&format!("{part:?} dragged over {over:?}"), before);
+            } else {
+                send(WM_KEYDOWN, 0x1B, (0.0, 0.0));
+                wait(500);
+                send(WM_LBUTTONUP, 0, b);
+                wait(800);
+                say(&format!("{part:?} over {over:?}, and Esc"), before);
+            }
+        };
+        far(Part::Clock, Part::Load, true);
+        far(Part::Apps, Part::Status, true);
+        far(Part::Pill, Part::Status, false);
+        menu(700);
+        menu(700); // done
+        say("done, from the menu", painted());
+        menu(700);
+        send(WM_ACTIVATE, 0, (0.0, 0.0));
+        wait(600);
+        say("another window used", painted());
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// On a bar with only its monitor's windows the places are not those of all the apps.
+    #[test]
+    fn an_app_dragged_on_one_bar_goes_past_the_same_ones_on_all() {
+        let named = |names: &str| names.chars().map(|c| wins::Button { app: c.to_string(), windows: Vec::new(), recent: 0 }).collect::<Vec<_>>();
+        let order = |from, to| {
+            let mut apps = Apps { list: named("axyb"), each: vec![named("xy"), named("ab")], ..Apps::default() };
+            apps.shift(1, from, to);
+            apps.list.iter().map(|b| b.app.as_str()).collect::<String>()
+        };
+        assert_eq!([order(0, 1), order(1, 0)], ["xyba", "baxy"]);
+    }
+
+    /// What opens on a bar has the keyboard while it is open: the app that had it keeps its mark, and a click brings it.
+    #[test]
+    fn the_app_in_front_stays_so_while_something_of_the_bars_is_open() {
+        let window = wins::Win { hwnd: 7, app: "a".into(), title: String::new(), minimized: false };
+        let app = wins::Button { app: "a".into(), windows: vec![window], recent: 7 };
+        let mut apps = Apps { bars: vec![100], ..Apps::default() };
+        apps.fronted(7);
+        assert!(matches!(apps.click(&app, false), Click::Away(7)));
+        apps.fronted(100);
+        assert_eq!(apps.front, 7);
+        assert!(matches!(apps.click(&app, false), Click::Bring(7)));
+        apps.fronted(8);
+        assert_eq!(apps.front, 8);
+    }
+}

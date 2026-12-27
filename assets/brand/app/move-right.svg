@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" role="img" aria-label="Barra · Hacia la derecha">
+<style>
+@media (prefers-reduced-motion: no-preference) {
+@keyframes br-a-move-right-eyes {
+  0% { transform: translate(1.7px,0px) rotate(0deg) scale(1,0.91) }
+  50% { transform: translate(1.7px,-0.35px) rotate(0deg) scale(1,1.06) }
+  100% { transform: translate(1.7px,0px) rotate(0deg) scale(1,0.91) }
+}
+.br-a-move-right-eyes { transform-origin: 0 0; transform-box: view-box; animation: br-a-move-right-eyes 720ms ease-in-out infinite both }
+@keyframes br-a-move-right-face {
+  0% { transform: translate(-0.5px,0px) rotate(2deg) scale(1.02,0.98) }
+  45% { transform: translate(0.65px,-0.95px) rotate(4deg) scale(0.97,1.05) }
+  78% { transform: translate(0.3px,-0.25px) rotate(2deg) scale(1.02,0.98) }
+  100% { transform: translate(-0.5px,0px) rotate(2deg) scale(1.02,0.98) }
+}
+.br-a-move-right-face { transform-origin: 0 0; transform-box: view-box; animation: br-a-move-right-face 720ms ease-in-out infinite both }
+@keyframes br-a-move-right-line {
+  0% { transform: translate(-8.8px,0px) rotate(0deg) scale(0.7,1) }
+  60% { transform: translate(-2.4px,0px) rotate(0deg) scale(1.5,1) }
+  100% { transform: translate(-8.8px,0px) rotate(0deg) scale(0.7,1) }
+}
+.br-a-move-right-line { transform-origin: 0 0; transform-box: view-box; animation: br-a-move-right-line 720ms ease-in-out infinite both }
+}
+</style>
+<defs><mask id="br-a-move-right-cut" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="-14" y="-8" width="28" height="16">
+<rect x="-14" y="-8" width="28" height="16" fill="white"/><g transform="translate(4 0)" fill="black"><g class="br-a-move-right-eyes"><g transform="translate(-2.5 0)"><rect x="-1" y="-2.1" width="2" height="4.2" rx="1"/></g><g transform="translate(2.5 0)"><rect x="-1" y="-2.1" width="2" height="4.2" rx="1"/></g></g></g>
+</mask></defs>
+<rect width="32" height="32" rx="7.2" fill="#0b0b0d"/>
+<g transform="translate(16 15)"><g class="br-a-move-right-face"><g mask="url(#br-a-move-right-cut)"><rect x="-12" y="-5" width="24" height="10" rx="2.7" fill="white"/></g></g></g>
+<g transform="translate(20 22.15)"><g class="br-a-move-right-line"><rect x="-4" y="-.75" width="8" height="1.5" rx=".75" fill="white"/></g></g>
+</svg>

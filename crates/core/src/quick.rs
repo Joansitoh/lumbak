@@ -1,0 +1,493 @@
+//! The quick settings, what of them can be decided without Windows: which tiles there are and what each does, for both
+//! the status pill's panel and Windows 10's; and how that panel is laid out in sections, in pages when they don't fit.
+
+/// Something quick to reach. It switches, opens a list in the panel, or opens something of Windows'.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tile {
+    // The wide ones: under their name they say how things are, and they have a list.
+    Network,
+    Bluetooth,
+    Sound,
+    Power,
+    // The small ones that switch something, and are lit while it is on.
+    Quiet,
+    Dark,
+    Awake,
+    // The small ones that open something. Windows has no documented way to switch these from outside, or they are a
+    // window of its own.
+    Night,
+    Saver,
+    Airplane,
+    Hotspot,
+    Snip,
+    Picker,
+    Cast,
+    Project,
+    Access,
+    Captions,
+    Sharing,
+    Settings,
+}
+
+impl Tile {
+    /// All of them, by the names they have in the settings.
+    pub const ALL: [(Tile, &'static str); 19] = [
+        (Tile::Network, "network"),
+        (Tile::Bluetooth, "bluetooth"),
+        (Tile::Sound, "sound"),
+        (Tile::Power, "power"),
+        (Tile::Quiet, "quiet"),
+        (Tile::Dark, "dark"),
+        (Tile::Night, "night_light"),
+        (Tile::Awake, "keep_awake"),
+        (Tile::Snip, "screenshot"),
+        (Tile::Picker, "color_picker"),
+        (Tile::Cast, "cast"),
+        (Tile::Project, "project"),
+        (Tile::Saver, "energy_saver"),
+        (Tile::Airplane, "airplane"),
+        (Tile::Hotspot, "hotspot"),
+        (Tile::Access, "accessibility"),
+        (Tile::Captions, "captions"),
+        (Tile::Sharing, "sharing"),
+        (Tile::Settings, "windows_settings"),
+    ];
+    pub const WIDE: [Tile; 4] = [Tile::Network, Tile::Bluetooth, Tile::Sound, Tile::Power];
+    /// The small ones until the user says otherwise.
+    pub const FIRST: [Tile; 8] = [Tile::Quiet, Tile::Dark, Tile::Night, Tile::Awake, Tile::Snip, Tile::Picker, Tile::Cast, Tile::Project];
+
+    pub fn is_wide(self) -> bool {
+        Tile::WIDE.contains(&self)
+    }
+
+    /// Where Windows has what the tile is about. By address, never by keys (what was typed for it may end in the app in
+    /// front), and never made of anything read. The colour picker is ours.
+    pub fn page(self) -> Option<&'static str> {
+        Some(match self {
+            Tile::Network => NETWORKS,
+            Tile::Bluetooth => "ms-settings:bluetooth",
+            Tile::Sound => "ms-settings:sound",
+            Tile::Power | Tile::Awake => "ms-settings:powersleep",
+            Tile::Quiet => "ms-settings:quiethours",
+            Tile::Dark => "ms-settings:colors",
+            Tile::Night => "ms-settings:nightlight",
+            Tile::Saver => "ms-settings:batterysaver",
+            Tile::Airplane => "ms-settings:network-airplanemode",
+            Tile::Hotspot => "ms-settings:network-mobilehotspot",
+            Tile::Snip => "ms-screenclip:",
+            Tile::Cast => "ms-settings-connectabledevices:devicediscovery",
+            Tile::Project => "ms-settings-displays-topology:projection",
+            Tile::Access => "ms-settings:easeofaccess-display",
+            Tile::Captions => "ms-settings:easeofaccess-closedcaptioning",
+            Tile::Sharing => "ms-settings:crossdevice",
+            Tile::Settings => "ms-settings:",
+            Tile::Picker => return None,
+        })
+    }
+}
+
+/// Windows' own list of networks, and the page of its settings.
+pub const NETWORKS: &str = "ms-availablenetworks:";
+pub const NETWORK: &str = "ms-settings:network-status";
+
+/// How hard the PC may work, as Windows 11 has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Efficiency,
+    Balanced,
+    Performance,
+}
+
+impl Mode {
+    pub const ALL: [Mode; 3] = [Mode::Efficiency, Mode::Balanced, Mode::Performance];
+}
+
+/// What the PC has of what the tiles are about, and how it is. None: it has no such thing, or Windows doesn't say.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct State {
+    pub wifi: Option<bool>,
+    pub bluetooth: Option<bool>,
+    pub quiet: Option<bool>,
+    pub dark: Option<bool>,
+    pub awake: bool,
+    pub mode: Option<Mode>,
+    pub sound: bool,
+    pub battery: bool,
+}
+
+/// What a press on a tile does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Does {
+    /// Turns it on or off: that is how it will be.
+    Switch(bool),
+    /// Opens its list, or puts it away.
+    List,
+    Open(&'static str),
+    /// Has the user take a colour of the screen.
+    Pick,
+}
+
+impl State {
+    /// Whether it is on: only of what really switches, and only while Windows says how it is.
+    pub fn on(&self, tile: Tile) -> Option<bool> {
+        match tile {
+            Tile::Network => self.wifi,
+            Tile::Bluetooth => self.bluetooth,
+            Tile::Quiet => self.quiet,
+            Tile::Dark => self.dark,
+            Tile::Awake => Some(self.awake),
+            _ => None,
+        }
+    }
+
+    /// Whether the PC has what the tile is about.
+    pub fn has(&self, tile: Tile) -> bool {
+        match tile {
+            Tile::Bluetooth => self.bluetooth.is_some(),
+            Tile::Sound => self.sound,
+            Tile::Saver => self.battery,
+            Tile::Airplane => self.wifi.is_some() || self.bluetooth.is_some(),
+            Tile::Hotspot => self.wifi.is_some(),
+            _ => true,
+        }
+    }
+
+    /// Whether it has a list to open in the panel.
+    pub fn lists(&self, tile: Tile) -> bool {
+        tile.is_wide() && (tile != Tile::Power || self.mode.is_some())
+    }
+
+    pub fn does(&self, tile: Tile) -> Does {
+        match (self.on(tile), tile.page()) {
+            (Some(on), _) => Does::Switch(!on),
+            _ if self.lists(tile) => Does::List,
+            (None, Some(page)) => Does::Open(page),
+            (None, None) => Does::Pick,
+        }
+    }
+
+    /// Of the tiles the user chose, those this PC has.
+    pub fn there(&self, chosen: &[Tile]) -> Vec<Tile> {
+        chosen.iter().copied().filter(|tile| self.has(*tile)).collect()
+    }
+}
+
+/// A part of the panel. The foot is always the last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    Wide,
+    Sliders,
+    Small,
+    Foot,
+}
+
+impl Section {
+    pub const ALL: [(Section, &'static str); 4] = [(Section::Wide, "wide"), (Section::Sliders, "sliders"), (Section::Small, "small"), (Section::Foot, "foot")];
+}
+
+/// How many go in a row, of the wide ones and the small.
+pub const WIDE: usize = 2;
+pub const SMALL: usize = 4;
+/// The most rows a list has, and the fewest it is cut to when the panel doesn't fit.
+pub const ROWS: usize = 7;
+const FEWEST: usize = 2;
+
+/// Sizes in px: the panel's width and its margin; between two tiles, and two sections; and how high each thing is.
+#[derive(Clone, Copy, Debug)]
+pub struct Sizes {
+    pub panel: f32,
+    pub edge: f32,
+    pub gap: f32,
+    pub apart: f32,
+    pub wide: f32,
+    pub row: f32,
+    /// A screen's name over its slider, and a slider.
+    pub name: f32,
+    pub slider: f32,
+    pub small: f32,
+    pub pages: f32,
+    pub foot: f32,
+}
+
+/// What there is to lay out.
+#[derive(Clone, Copy, Debug)]
+pub struct Asked<'a> {
+    pub sections: &'a [Section],
+    pub wide: usize,
+    /// The list that is open: of which of the wide ones, and how many rows it has.
+    pub list: Option<(usize, usize)>,
+    /// Each slider, and whether it has a name over it.
+    pub sliders: &'a [bool],
+    pub small: usize,
+    pub page: usize,
+    /// As high as the panel can be.
+    pub most: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum What {
+    Wide(usize),
+    /// A row of the open list, by its place among those that show.
+    Row(usize),
+    Name(usize),
+    Slider(usize),
+    Small(usize),
+    /// The dots of the pages.
+    Pages,
+    Foot,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Laid {
+    /// From the panel's top, down.
+    pub places: Vec<(What, Place)>,
+    pub high: f32,
+    /// How many pages the small ones take, and which one shows.
+    pub pages: usize,
+    pub page: usize,
+    /// How many go in a page.
+    pub each: usize,
+}
+
+/// Where everything goes. When the screen is too low for all of it the small tiles go in pages first, and then the open
+/// list is cut.
+// ponytail: with seven screens to dim, on one 720 px high, it is still higher than there is room for. Then the sliders need
+// pages too.
+pub fn lay(sizes: &Sizes, asked: &Asked) -> Laid {
+    let mut rows = asked.small.div_ceil(SMALL).max(1);
+    let mut list = asked.list.map_or(0, |(_, rows)| rows.min(ROWS));
+    loop {
+        let laid = with(sizes, asked, rows, list);
+        if laid.high <= asked.most || (rows == 1 && list <= FEWEST) {
+            return laid;
+        }
+        if rows > 1 { rows -= 1 } else { list -= 1 }
+    }
+}
+
+/// With so many rows of small tiles in a page, and of the list.
+fn with(s: &Sizes, asked: &Asked, rows: usize, list: usize) -> Laid {
+    let inner = s.panel - 2.0 * s.edge;
+    // (The rounding of each goes to the next, not to the end of the row.)
+    let across = |n: usize, of: usize| {
+        let from = |n: usize| ((inner + s.gap) * n as f32 / of as f32).round();
+        (s.edge + from(n), from(n + 1) - from(n) - s.gap)
+    };
+    let mut places = Vec::new();
+    let mut y = s.edge;
+    let each = rows * SMALL;
+    let pages = asked.small.div_ceil(each).max(1);
+    let page = asked.page.min(pages - 1);
+    let mut put = |what, x: f32, y: f32, w: f32, h: f32| places.push((what, Place { x, y, w, h }));
+    let nothing = |section: &Section| match section {
+        Section::Wide => asked.wide == 0,
+        Section::Sliders => asked.sliders.is_empty(),
+        Section::Small => asked.small == 0,
+        Section::Foot => true,
+    };
+    for section in asked.sections.iter().filter(|s| !nothing(s)) {
+        if y > s.edge {
+            y += s.apart;
+        }
+        match section {
+            Section::Wide => {
+                for first in (0..asked.wide).step_by(WIDE) {
+                    if first > 0 {
+                        y += s.gap;
+                    }
+                    // One that is alone has the row for itself.
+                    let of = WIDE.min(asked.wide - first);
+                    for n in 0..of {
+                        let (x, w) = across(n, of);
+                        put(What::Wide(first + n), x, y, w, s.wide);
+                    }
+                    y += s.wide;
+                    if asked.list.is_some_and(|(of, _)| of / WIDE == first / WIDE) {
+                        y += s.gap;
+                        (0..list).for_each(|n| put(What::Row(n), s.edge, y + s.row * n as f32, inner, s.row));
+                        y += s.row * list as f32;
+                    }
+                }
+            }
+            Section::Sliders => {
+                for (n, named) in asked.sliders.iter().enumerate() {
+                    if *named {
+                        put(What::Name(n), s.edge, y, inner, s.name);
+                        y += s.name;
+                    }
+                    put(What::Slider(n), s.edge, y, inner, s.slider);
+                    y += s.slider;
+                }
+            }
+            Section::Small => {
+                // Every page is as high as the first, so that nothing moves from one to the other.
+                let shown = rows.min(asked.small.div_ceil(SMALL));
+                for n in page * each..asked.small.min((page + 1) * each) {
+                    let at = n - page * each;
+                    let (x, w) = across(at % SMALL, SMALL);
+                    put(What::Small(n), x, y + (s.small + s.gap) * (at / SMALL) as f32, w, s.small);
+                }
+                y += (s.small + s.gap) * shown as f32 - s.gap;
+                if pages > 1 {
+                    put(What::Pages, s.edge, y, inner, s.pages);
+                    y += s.pages;
+                }
+            }
+            Section::Foot => {}
+        }
+    }
+    // (A panel with nothing else has it all the same: there is always the way to the settings.)
+    if y == s.edge || asked.sections.contains(&Section::Foot) {
+        if y > s.edge {
+            y += s.apart;
+        }
+        put(What::Foot, s.edge, y, inner, s.foot);
+        y += s.foot;
+    }
+    Laid { places, high: y + s.edge, pages, page, each }
+}
+
+/// Which rows of a list show when there is room for `room` of its `all`: the first ones, but always the one that is
+/// chosen, and the last, which goes to Windows' own settings.
+pub fn kept(all: usize, chosen: Option<usize>, room: usize) -> Vec<usize> {
+    if room >= all {
+        return (0..all).collect();
+    }
+    let Some(few) = room.checked_sub(1) else { return Vec::new() };
+    let mut rows: Vec<usize> = (0..few).collect();
+    if let (Some(chosen), Some(last)) = (chosen.filter(|c| *c + 1 < all && *c >= few), rows.last_mut()) {
+        *last = chosen;
+    }
+    rows.push(all - 1);
+    rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SIZES: Sizes = Sizes { panel: 360.0, edge: 18.0, gap: 8.0, apart: 14.0, wide: 56.0, row: 34.0, name: 18.0, slider: 40.0, small: 68.0, pages: 24.0, foot: 32.0 };
+    const SECTIONS: [Section; 4] = [Section::Wide, Section::Sliders, Section::Small, Section::Foot];
+    const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, list: None, sliders: &[false, false], small: 8, page: 0, most: 1000.0 };
+    /// A PC with all of it, and one with none.
+    const ALL: State = State { wifi: Some(true), bluetooth: Some(false), quiet: Some(false), dark: Some(true), awake: false, mode: Some(Mode::Balanced), sound: true, battery: true };
+    const NONE: State = State { wifi: None, bluetooth: None, quiet: None, dark: None, awake: false, mode: None, sound: false, battery: false };
+
+    fn at(laid: &Laid, what: What) -> Option<Place> {
+        laid.places.iter().find(|(w, _)| *w == what).map(|(_, at)| *at)
+    }
+
+    /// Everything within the margins, and nothing over anything else.
+    fn sound(laid: &Laid) {
+        for (n, (what, a)) in laid.places.iter().enumerate() {
+            assert!(a.x >= SIZES.edge && a.x + a.w <= SIZES.panel - SIZES.edge && a.y >= SIZES.edge && a.y + a.h <= laid.high - SIZES.edge, "{what:?} {a:?}");
+            for (other, b) in &laid.places[n + 1..] {
+                assert!(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, "{what:?} {a:?} over {other:?} {b:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_tile_has_a_name_and_only_one() {
+        for (n, (tile, name)) in Tile::ALL.iter().enumerate() {
+            assert!(Tile::ALL[..n].iter().all(|(t, n)| t != tile && n != name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_tile_switches_only_what_windows_says_how_it_is() {
+        for (tile, name) in Tile::ALL {
+            assert_eq!(matches!(ALL.does(tile), Does::Switch(_)), ALL.on(tile).is_some(), "{name}");
+        }
+        assert_eq!([ALL.does(Tile::Quiet), NONE.does(Tile::Quiet)], [Does::Switch(true), Does::Open("ms-settings:quiethours")]);
+        assert_eq!([ALL.does(Tile::Dark), NONE.does(Tile::Dark)], [Does::Switch(false), Does::Open("ms-settings:colors")]);
+    }
+
+    #[test]
+    fn a_wide_one_that_has_nothing_to_switch_opens_its_list() {
+        assert_eq!([ALL.does(Tile::Network), NONE.does(Tile::Network)], [Does::Switch(false), Does::List]);
+        assert_eq!([ALL.does(Tile::Power), NONE.does(Tile::Power)], [Does::List, Does::Open("ms-settings:powersleep")]);
+    }
+
+    #[test]
+    fn whatever_opens_is_windows_own() {
+        for (tile, name) in Tile::ALL {
+            assert_eq!(tile.page().is_some_and(|page| page.starts_with("ms-")), tile != Tile::Picker, "{name}");
+        }
+    }
+
+    #[test]
+    fn what_the_pc_lacks_has_no_tile() {
+        assert_eq!(NONE.there(&Tile::WIDE), [Tile::Network, Tile::Power]);
+        assert_eq!(NONE.there(&[Tile::Saver, Tile::Airplane, Tile::Hotspot, Tile::Night]), [Tile::Night]);
+        assert_eq!(ALL.there(&Tile::WIDE), Tile::WIDE);
+    }
+
+    #[test]
+    fn the_sections_go_in_the_users_order_and_the_foot_last() {
+        let laid = lay(&SIZES, &Asked { sections: &[Section::Foot, Section::Small, Section::Sliders, Section::Wide], ..ASKED });
+        sound(&laid);
+        let tops = [What::Small(0), What::Slider(0), What::Wide(0), What::Foot].map(|w| at(&laid, w).map(|p| p.y));
+        assert!(tops.is_sorted() && tops[0] == Some(SIZES.edge), "{tops:?}");
+    }
+
+    #[test]
+    fn a_section_with_nothing_leaves_no_hole() {
+        let without = lay(&SIZES, &Asked { sections: &[Section::Wide, Section::Small, Section::Foot], ..ASKED });
+        assert_eq!(lay(&SIZES, &Asked { sliders: &[], ..ASKED }), without);
+    }
+
+    #[test]
+    fn an_empty_panel_still_has_its_foot() {
+        let laid = lay(&SIZES, &Asked { sections: &[], ..ASKED });
+        assert_eq!((laid.places.len(), at(&laid, What::Foot).map(|p| p.y)), (1, Some(SIZES.edge)));
+    }
+
+    #[test]
+    fn a_wide_one_alone_has_the_row_for_itself() {
+        let laid = lay(&SIZES, &Asked { wide: 3, ..ASKED });
+        assert_eq!([0, 2].map(|n| at(&laid, What::Wide(n)).map(|p| p.w)), [Some(158.0), Some(324.0)]);
+    }
+
+    #[test]
+    fn a_list_opens_under_its_row_and_the_rest_goes_down() {
+        let (shut, open) = (lay(&SIZES, &ASKED), lay(&SIZES, &Asked { list: Some((1, 3)), ..ASKED }));
+        sound(&open);
+        let y = |laid: &Laid, what| at(laid, what).map_or(0.0, |p| p.y);
+        assert_eq!((y(&open, What::Row(0)), y(&open, What::Wide(0))), (SIZES.edge + SIZES.wide + SIZES.gap, SIZES.edge));
+        assert_eq!([What::Wide(2), What::Slider(0), What::Small(7), What::Foot].map(|w| y(&open, w) - y(&shut, w)), [open.high - shut.high; 4]);
+    }
+
+    #[test]
+    fn with_no_room_the_small_ones_go_in_pages_and_then_the_list_is_cut() {
+        let asked = Asked { small: 15, list: Some((0, 6)), ..ASKED };
+        let all = lay(&SIZES, &asked);
+        assert_eq!((all.pages, all.high <= asked.most), (1, true));
+        let paged = lay(&SIZES, &Asked { most: all.high - 1.0, ..asked });
+        sound(&paged);
+        assert_eq!((paged.pages, at(&paged, What::Row(5)).is_some()), (2, true));
+        let cut = lay(&SIZES, &Asked { most: 540.0, page: 9, ..asked });
+        sound(&cut);
+        assert!(cut.high <= 540.0 && cut.pages == 4 && at(&cut, What::Row(5)).is_none() && at(&cut, What::Row(1)).is_some(), "{cut:?}");
+        // A page past the last is the last, with what is left over.
+        assert_eq!((cut.page, at(&cut, What::Small(14)).is_some(), at(&cut, What::Small(11))), (3, true, None));
+        assert_eq!(cut.high, lay(&SIZES, &Asked { most: 540.0, ..asked }).high);
+    }
+
+    #[test]
+    fn a_cut_list_keeps_the_chosen_and_the_last() {
+        assert_eq!(kept(3, Some(0), 3), [0, 1, 2]);
+        assert_eq!(kept(8, Some(5), 4), [0, 1, 5, 7]);
+        assert_eq!(kept(8, Some(1), 4), [0, 1, 2, 7]);
+        assert_eq!(kept(8, None, 2), [0, 7]);
+        assert_eq!(kept(8, Some(3), 0), []);
+    }
+}

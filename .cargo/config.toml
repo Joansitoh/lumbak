@@ -1,0 +1,4 @@
+# One file that starts on any Windows: the C runtime goes inside (not every PC has VCRUNTIME140.dll), and what the program
+# needs from Windows is loaded from System32 only, never from the folder it was downloaded to.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/DEPENDENTLOADFLAG:0x800"]

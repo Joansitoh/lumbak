@@ -1,0 +1,102 @@
+//! For tests: what the compositor makes of a tree of visuals, on no window, as a picture.
+use crate::Screen;
+use windows::Foundation::TypedEventHandler;
+use windows::Graphics::Capture::{Direct3D11CaptureFramePool, GraphicsCaptureItem};
+use windows::Graphics::DirectX::DirectXPixelFormat;
+use windows::Graphics::SizeInt32;
+use windows::UI::Composition::Visual;
+use windows::Win32::Foundation::{E_FAIL, HMODULE};
+use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
+use windows::Win32::Graphics::Direct3D11::*;
+use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+use windows::Win32::System::WinRT::Direct3D11::{CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess};
+use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
+use windows::core::{Interface, Param, Result};
+use windows_numerics::Vector2;
+
+/// Rows from the top, each px blue, green, red and how much of it there is.
+#[doc(hidden)]
+pub struct Shot {
+    pub w: i32,
+    pub h: i32,
+    pub px: Vec<[u8; 4]>,
+}
+
+impl Shot {
+    pub fn at(&self, x: i32, y: i32) -> [u8; 4] {
+        self.px[(y * self.w + x) as usize]
+    }
+
+    /// Written as `name`.bmp in the folder `LUMBAK_SHOTS` names, for somebody to look at; or nowhere.
+    pub fn keep(&self, name: &str) -> std::io::Result<()> {
+        let Some(folder) = std::env::var_os("LUMBAK_SHOTS") else { return Ok(()) };
+        let mut file = b"BM".to_vec();
+        // (Two headers, of 14 and 40 bytes; a height under 0 is rows from the top.)
+        for n in [54 + 4 * self.px.len() as i32, 0, 54, 40, self.w, -self.h, 1 | 32 << 16, 0, 0, 0, 0, 0, 0] {
+            file.extend(n.to_le_bytes());
+        }
+        file.extend(self.px.as_flattened());
+        std::fs::write(std::path::Path::new(&folder).join(name).with_extension("bmp"), file)
+    }
+}
+
+/// All there is on that screen, `ms` from now.
+#[doc(hidden)]
+pub fn shot(screen: &Screen, ms: u64) -> Result<Shot> {
+    let (w, h) = (screen.rect.right - screen.rect.left, screen.rect.bottom - screen.rect.top);
+    screen.root().SetSize(Vector2 { X: w as f32, Y: h as f32 })?;
+    seen(screen.root(), w, h, ms)
+}
+
+/// All there is in that window, which need not be on screen, `ms` from now. (What is behind it is black.)
+#[doc(hidden)]
+pub fn shot_of(window: &crate::Window, ms: u64) -> Result<Shot> {
+    let at = window.at();
+    let (w, h) = (at.right - at.left, at.bottom - at.top);
+    window.root.SetRelativeSizeAdjustment(Vector2::default())?;
+    window.root.SetSize(Vector2 { X: w as f32, Y: h as f32 })?;
+    seen(&window.root, w, h, ms)
+}
+
+/// `visual`, `w` x `h` px, `ms` from now. (It must have a size.)
+pub(crate) fn seen(visual: impl Param<Visual>, w: i32, h: i32, ms: u64) -> Result<Shot> {
+    unsafe {
+        let (mut device, mut ctx) = (None, None);
+        D3D11CreateDevice(None, D3D_DRIVER_TYPE_WARP, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut ctx))?;
+        let (device, ctx) = (device.ok_or(E_FAIL)?, ctx.ok_or(E_FAIL)?);
+        let winrt: windows::Graphics::DirectX::Direct3D11::IDirect3DDevice = CreateDirect3D11DeviceFromDXGIDevice(&device.cast::<IDXGIDevice>()?)?.cast()?;
+        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&winrt, DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, SizeInt32 { Width: w, Height: h })?;
+        pool.FrameArrived(&TypedEventHandler::new(|_, _| Ok(())))?;
+        let session = pool.CreateCaptureSession(&GraphicsCaptureItem::CreateFromVisual(visual)?)?;
+        session.StartCapture()?;
+        let (mut from, mut last, mut m) = (std::time::Instant::now(), None, MSG::default());
+        while from.elapsed().as_millis() < ms as u128 || last.is_none() && from.elapsed().as_secs() < 5 {
+            while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                DispatchMessageW(&m);
+            }
+            while let Ok(f) = pool.TryGetNextFrame() {
+                // (Counted from the first one: on a PC that is busy it takes its time.)
+                if last.replace(f).is_none() {
+                    from = std::time::Instant::now();
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let t: ID3D11Texture2D = last.ok_or(E_FAIL)?.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()?;
+        let mut d = D3D11_TEXTURE2D_DESC::default();
+        t.GetDesc(&mut d);
+        (d.Usage, d.BindFlags, d.CPUAccessFlags, d.MiscFlags) = (D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32, 0);
+        let mut copy = None;
+        device.CreateTexture2D(&d, None, Some(&mut copy))?;
+        let copy = copy.ok_or(E_FAIL)?;
+        ctx.CopyResource(&copy, &t);
+        let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+        ctx.Map(&copy, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
+        let bytes = std::slice::from_raw_parts(map.pData.cast::<u8>(), (map.RowPitch * d.Height) as usize);
+        let px = (0..h as usize).flat_map(|y| bytes[y * map.RowPitch as usize..][..w as usize * 4].as_chunks::<4>().0).copied().collect();
+        ctx.Unmap(&copy, 0);
+        session.Close()?;
+        pool.Close()?;
+        Ok(Shot { w, h, px })
+    }
+}

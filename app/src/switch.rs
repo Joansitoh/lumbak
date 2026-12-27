@@ -1,0 +1,1000 @@
+//! The window switcher: what comes up while Alt is held after Alt+Tab, on a glass of its own in the middle of the
+//! monitor the pointer is on or, docked (`alt_tab_docked`), out of the bar there as one more of its islands. What the
+//! keys ask is decided in `lumbak_core::switch`, on the hook's thread, and which windows there are to choose in
+//! `lumbak_core::choose`; here it is done and shown.
+//!
+//! It never takes the keyboard: the window in front keeps it until another is brought. Each window is a piece of
+//! its own ([`Seat`]), painted when it comes and again only if its place has another size. When the search leaves some
+//! out they fade, and the rest go to their new places on springs, as the mark on the one chosen does ([`Plate`]).
+//! The name under the icons and the picture beside the list are made anew, for they say something else.
+//!
+//! Put away, nothing of it is left but the order the windows were used in.
+use crate::accent;
+use crate::bar::{Bar, Icons, WHITE};
+use crate::{Event, fake_switch};
+use lumbak_compose::{Context, Engine, Glass, Painter, Piece, Plate, Result, Shape, Stand, Surface, Text, Thumb, Tint, arrive, fill, leave, picture};
+use lumbak_core::choose::{self, Card, List};
+use lumbak_core::settings::{AltTab, AltTabBehind, Settings};
+use lumbak_core::switch::{self, Ask, Cell, Hint, How, Lay, Takes, Used, Ways};
+use lumbak_platform::icons::Icon;
+use lumbak_platform::keys as hook;
+use lumbak_platform::wins::{self, Button, Win};
+use std::time::{Duration, Instant};
+use windows::UI::Color;
+use windows::Win32::Foundation::{HWND, POINT, RECT};
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow, KillTimer, SetTimer};
+
+/// Alt held this long shows it. A quick Alt+Tab is over before and draws nothing: half a fade that turns around is
+/// a flash. (v1 waited 90 ms.)
+const SHOW: u32 = 60;
+/// How often it looks, while it shows, whether Alt is still down: the lock screen, a UAC prompt or a
+/// hook that was late may keep its release from us, and none of them tells.
+const LOOK: u32 = 150;
+/// So long after the window chosen was brought, the keyboard goes back to who had it if that one didn't take it.
+const BACK: u32 = 300;
+/// The most of the monitor it takes, across and down.
+const MOST: (f32, f32) = (0.82, 0.8);
+/// Darker than a pill's glass: there is a lot to read on it.
+const PANE: Color = Color { A: 176, R: 18, G: 20, B: 28 };
+/// How much of the accent there is under the one chosen.
+const MARK: u8 = 96;
+/// Over the screen behind it, if it is to be darker: as when a window is looked at from the previews.
+const DIM: Color = Color { A: 120, R: 0, G: 0, B: 0 };
+/// Under what is typed, and under a key's name.
+const RAISED: Color = Color { A: 24, ..WHITE };
+/// A cell's corners; the glass's run along with them.
+const ROUND: f32 = 16.0;
+/// A picture's corners.
+const PICTURE: f32 = 9.0;
+/// An icon where there should be a picture.
+const BIG: f32 = 64.0;
+/// What is typed: how wide and how high, and where the letters start.
+const FIELD: (f32, f32) = (300.0, 32.0);
+const LETTERS: f32 = 36.0;
+/// The line of keys: how high, what is around a key's name and after it, and from one to the next.
+const KEY: f32 = 22.0;
+const PAD: f32 = 7.0;
+const APART: f32 = 18.0;
+/// One thing takes another's place in this long, ms.
+const CROSS: u32 = 200;
+/// How many of the names or pictures that gave way are kept while they fade. (Tab held down brings thirty a second:
+/// the fifth before has hardly come in when it is let go.)
+const FADING: usize = 4;
+
+/// What it is made with and on.
+pub struct Room<'a> {
+    pub engine: &'a Engine,
+    pub painter: &'a Painter,
+    pub bars: &'a mut [Bar],
+    pub icons: &'a mut Icons,
+}
+
+impl Room<'_> {
+    /// The same on one bar's monitor: the one with that window.
+    fn on(&mut self, on: HWND) -> Option<Kit<'_>> {
+        let bar = self.bars.iter_mut().find(|b| b.screen.input() == on)?;
+        Some(Kit { engine: self.engine, painter: self.painter, bar, icons: self.icons, pictures: Duration::ZERO })
+    }
+}
+
+struct Kit<'a> {
+    engine: &'a Engine,
+    painter: &'a Painter,
+    bar: &'a mut Bar,
+    icons: &'a mut Icons,
+    /// How long the pictures have taken.
+    pictures: Duration,
+}
+
+impl Kit<'_> {
+    fn px(&self, v: f32) -> f32 {
+        (v * self.bar.screen.scale).round()
+    }
+
+    /// The window's live picture in that box, or its icon in the middle of it.
+    fn face(&mut self, card: &Card, at: Shape) -> Result<Face> {
+        let started = Instant::now();
+        let live = Thumb::new(self.engine, &self.bar.screen, card.window, at);
+        self.pictures += started.elapsed();
+        if let Ok(live) = live {
+            return Ok(Face::Live(Box::new(live)));
+        }
+        let big = self.px(BIG);
+        let side = big.min(at.w).min(at.h);
+        let surface = Surface::new(self.painter, side as u32, side as u32)?;
+        let icon = self.icons.get(&card.app, big as u32);
+        surface.paint(|dc| emblem(dc, icon, &card.app, (0.0, 0.0), side, &self.bar.big))?;
+        surface.place(at.x + (at.w - side) / 2.0, at.y + (at.h - side) / 2.0)?;
+        Ok(Face::Painted(surface))
+    }
+}
+
+struct Open {
+    list: List,
+    how: How,
+    takes: Takes,
+    /// One entry for each app: they go by their names.
+    apps: bool,
+    dim: bool,
+    /// It is to come out of the bar; once it shows, whether it did.
+    docked: bool,
+    /// What is written on the key over Tab, when the line of keys tells of it.
+    over: Option<char>,
+    /// The window in front when it opened (a dialog's own), and what was in front whatever it was.
+    here: Option<isize>,
+    front: HWND,
+    /// None until Alt has been held for `SHOW`.
+    view: Option<View>,
+}
+
+/// What shows. (In the order it goes.)
+struct View {
+    /// The bar whose monitor it is on, by its window; and where on it.
+    on: HWND,
+    at: Shape,
+    lay: Lay,
+    /// Where the pointer was when it came: it chooses nothing until it moves. Then none.
+    still: Option<(f32, f32)>,
+    /// The button is down, on that window or on none.
+    pressed: Option<Option<usize>>,
+    held: Held,
+    glass: Glass,
+    /// The screen behind it, darker.
+    dim: Option<Plate>,
+}
+
+/// What the glass holds, from the bottom: the mark, the windows, and what there is of the one chosen alone
+/// (`lay.told`), the last of them, over those that are leaving. All that stands on the page, which goes with the glass's
+/// top; the line of keys stands on its foot.
+struct Held {
+    mark: Plate,
+    seats: Vec<Seat>,
+    told: Vec<Face>,
+    /// What the last of them tells: whose, where and with what name.
+    of: Option<(isize, Cell, String)>,
+    field: Option<Field>,
+    /// That nothing was found.
+    none: Option<Surface>,
+    keys: Option<(Vec<Hint>, Piece)>,
+    page: Piece,
+    stand: Stand,
+    /// How wide the page is: the glass as it came. However wide it gets, they have the same middle.
+    wide: f32,
+}
+
+/// A window in its cell: its icon and title and, with the pictures, its live one.
+struct Seat {
+    window: isize,
+    /// On the page.
+    cell: Cell,
+    title: String,
+    words: Surface,
+    face: Option<Face>,
+    /// It shows nothing: it is the corner the others count from, and what goes from one cell to another.
+    corner: Surface,
+}
+
+/// What is typed, with the caret after it.
+struct Field {
+    said: String,
+    caret: Plate,
+    line: Surface,
+}
+
+/// A window's live picture or, where Windows has none, its icon; or a name.
+enum Face {
+    Live(Box<Thumb>),
+    Painted(Surface),
+}
+
+impl Face {
+    /// Into `page`, over what is there.
+    fn into(self, page: &Surface) -> Result<Self> {
+        let inside = page.visual().Children()?;
+        match &self {
+            Face::Live(t) => inside.InsertAtTop(t.visual())?,
+            Face::Painted(s) => inside.InsertAtTop(s.visual())?,
+        }
+        Ok(self)
+    }
+
+    fn appear(&self) -> Result<()> {
+        match self {
+            Face::Live(t) => t.fade(Some(0.0), 1.0),
+            Face::Painted(s) => s.enter(0.0, 0.0),
+        }
+    }
+
+    fn leave(&self) -> Result<()> {
+        match self {
+            Face::Live(t) => t.fade(None, 0.0),
+            Face::Painted(s) => s.leave(),
+        }
+    }
+
+    /// To that box, on springs.
+    fn go(&self, at: Shape) -> Result<()> {
+        match self {
+            // (Its window may have closed this very moment: it leaves in the next.)
+            Face::Live(t) => _ = t.go(at),
+            Face::Painted(s) => s.slide(at.x + (at.w - s.size().0 as f32) / 2.0, at.y + (at.h - s.size().1 as f32) / 2.0)?,
+        }
+        Ok(())
+    }
+}
+
+fn shape(c: Cell, r: f32) -> Shape {
+    Shape { x: c.x, y: c.y, w: c.w, h: c.h, r }
+}
+
+/// What it comes from and goes back to: a little smaller, on the same foot. What it holds stands there and is
+/// uncovered, not moved.
+fn small(at: Shape) -> Shape {
+    let (w, h) = ((at.w * 0.94).round(), (at.h * 0.94).round());
+    Shape { x: at.x + ((at.w - w) / 2.0).round(), y: at.y + at.h - h, w, h, r: at.r }
+}
+
+/// An app's icon in a square of `side` px, never bigger than it is; without one, its initial on a plate.
+pub fn emblem(dc: &Context, icon: Option<&Icon>, app: &str, (x, y): (f32, f32), side: f32, letter: &Text) -> Result<()> {
+    if let Some(p) = icon {
+        let k = (side / p.w.max(p.h) as f32).min(1.0);
+        let (w, h) = ((p.w as f32 * k).round(), (p.h as f32 * k).round());
+        return picture(dc, &p.bgra, (p.w, p.h), (x + ((side - w) / 2.0).round(), y + ((side - h) / 2.0).round()), (w, h));
+    }
+    fill(dc, Shape { x, y, w: side, h: side, r: (side * 0.28).round() }, Color { A: 60, ..WHITE })?;
+    let name = app.rsplit(['\\', '/', '!']).next().unwrap_or(app);
+    let initial = name.chars().find(|c| c.is_alphanumeric()).unwrap_or('?').to_uppercase().to_string();
+    let (w, h) = letter.measure(&initial)?;
+    letter.draw(dc, &initial, x + (side - w) / 2.0, y + (side - h) / 2.0, f32::MAX)
+}
+
+impl Open {
+    /// So many logical px of a corner: docked, as the bar's other panels have them (none, on a flat bar).
+    fn round(&self, v: f32, kit: &Kit) -> f32 {
+        if self.docked { kit.bar.round(v) } else { kit.px(v) }
+    }
+
+    /// As much of the accent as that.
+    fn accent(&self, kit: &Kit, part: u8) -> Tint {
+        if self.docked { Tint::Live(kit.bar.shade(false), part) } else { accent::faint(part) }
+    }
+
+    // ---- One window
+
+    /// How much of its cell its icon and title take: all of it, or what is over its picture.
+    fn band(&self, cell: Cell, kit: &Kit) -> (u32, u32) {
+        (cell.w as u32, if self.how.style == AltTab::Pictures { kit.px(switch::NAME) } else { cell.h } as u32)
+    }
+
+    /// A window's icon, and its title where the style has it.
+    fn paint(&self, words: &Surface, card: &Card, title: &str, c: Cell, kit: &mut Kit) -> Result<()> {
+        let (style, asked) = (self.how.style, kit.px(switch::icon(self.how.style, self.how.size)));
+        let (side, x, y) = match style {
+            AltTab::Icons => (c.w - 2.0 * kit.px(switch::AIR), kit.px(switch::AIR), kit.px(switch::AIR)),
+            AltTab::List => (asked, kit.px(switch::EDGE), ((c.h - asked) / 2.0).round()),
+            _ => (asked, kit.px(switch::INSET), ((kit.px(switch::NAME) - asked) / 2.0).round()),
+        };
+        let (gap, edge, label) = (kit.px(10.0), kit.px(switch::EDGE), kit.bar.dim.tinted(WHITE));
+        // Its X, which closes it at a click (`point`).
+        let ((bx, by, box_side), cross) = (close_box(style, c, kit.px(1.0)), &kit.bar.glyph);
+        let letter = if style == AltTab::Icons { &kit.bar.big } else { &kit.bar.letter };
+        let icon = kit.icons.get(&card.app, asked as u32);
+        words.paint(|dc| {
+            emblem(dc, icon, &card.app, (x, y), side, letter)?;
+            let (cw, ch) = cross.measure("\u{E711}")?;
+            cross.draw(dc, "\u{E711}", bx + ((box_side - cw) / 2.0).round(), by + ((box_side - ch) / 2.0).round(), box_side.max(cw))?;
+            if style == AltTab::Icons {
+                return Ok(());
+            }
+            let (left, high) = (x + side + gap, label.measure(title)?.1);
+            label.draw(dc, title, left, y + ((side - high) / 2.0).round(), (bx - edge / 2.0 - left).max(0.0))
+        })
+    }
+
+    /// Where a window's picture is in its cell.
+    fn frame(&self, c: Cell, kit: &Kit) -> Shape {
+        let (inset, name) = (kit.px(switch::INSET), kit.px(switch::NAME));
+        Shape { x: inset, y: name, w: c.w - 2.0 * inset, h: c.h - name - inset, r: self.round(PICTURE, kit) }
+    }
+
+    fn seat(&self, card: &Card, cell: Cell, kit: &mut Kit) -> Result<Seat> {
+        let (corner, (w, h), title) = (Surface::new(kit.painter, 1, 1)?, self.band(cell, kit), self.list.title(card));
+        let words = Surface::new(kit.painter, w, h)?;
+        self.paint(&words, card, &title, cell, kit)?;
+        corner.visual().Children()?.InsertAtTop(words.visual())?;
+        let face = match self.how.style {
+            AltTab::Pictures => Some(kit.face(card, self.frame(cell, kit))?.into(&corner)?),
+            _ => None,
+        };
+        corner.place(cell.x, cell.y)?;
+        Ok(Seat { window: card.window, cell, title, words, face, corner })
+    }
+
+    /// It goes to another cell; one of another size it is painted for, and comes through what it was.
+    fn send(&self, seat: &mut Seat, card: &Card, to: Cell, kit: &mut Kit) -> Result<()> {
+        let (was, title) = (std::mem::replace(&mut seat.cell, to), self.list.title(card));
+        if (was.x, was.y) != (to.x, to.y) {
+            seat.corner.slide(to.x, to.y)?;
+        }
+        let resized = (was.w, was.h) != (to.w, to.h);
+        if resized || title != seat.title {
+            let (w, h) = self.band(to, kit);
+            let words = Surface::new(kit.painter, w, h)?;
+            self.paint(&words, card, &title, to, kit)?;
+            seat.corner.visual().Children()?.InsertAtTop(words.visual())?;
+            words.cross(&seat.words, CROSS)?;
+            kit.bar.bin(std::mem::replace(&mut seat.words, words));
+            seat.title = title;
+        }
+        if let Some(face) = seat.face.as_ref().filter(|_| resized) {
+            face.go(self.frame(to, kit))?;
+        }
+        Ok(())
+    }
+
+    // ---- What the glass holds. `lay` is how it is now, and `seen` whether it shows already: then nothing comes in a cut.
+
+    /// Everything, for a panel laid out so.
+    fn held(&self, lay: &Lay, kit: &mut Kit) -> Result<Held> {
+        let stand = Stand::new(kit.painter, lay.w)?;
+        stand.tall(lay.h, None)?;
+        let page = stand.piece(1, 1)?;
+        page.put(0.0, lay.h)?;
+        let at = lay.cells.get(self.list.at()).copied().unwrap_or_default();
+        let mark = Plate::new(kit.painter, shape(at, self.round(ROUND, kit)), self.accent(kit, MARK))?;
+        page.surface.visual().Children()?.InsertAtTop(mark.visual())?;
+        let mut held = Held { mark, seats: Vec::new(), told: Vec::new(), of: None, field: None, none: None, keys: None, page, stand, wide: lay.w };
+        self.fill(&mut held, lay, false, kit)?;
+        Ok(held)
+    }
+
+    fn fill(&self, held: &mut Held, lay: &Lay, seen: bool, kit: &mut Kit) -> Result<()> {
+        let mut were = std::mem::take(&mut held.seats);
+        for (card, cell) in self.list.cards().zip(&lay.cells) {
+            let to = held.on_page(*cell, lay);
+            let seat = match were.iter().position(|s| s.window == card.window) {
+                Some(n) => {
+                    let mut seat = were.swap_remove(n);
+                    self.send(&mut seat, card, to, kit)?;
+                    seat
+                }
+                None => {
+                    let seat = self.seat(card, to, kit)?;
+                    held.page.surface.visual().Children()?.InsertAtTop(seat.corner.visual())?;
+                    if seen {
+                        seat.corner.enter(0.0, 0.0)?;
+                    }
+                    seat
+                }
+            };
+            held.seats.push(seat);
+        }
+        for gone in were {
+            gone.corner.leave()?;
+            kit.bar.bin(gone);
+        }
+        self.mark(held, lay, seen, kit)?;
+        self.find(held, seen, kit)?;
+        self.tell(held, lay, kit)
+    }
+
+    /// The one chosen is marked, and there is what it has alone: its name under the icons, or its picture beside the
+    /// list.
+    fn mark(&self, held: &mut Held, lay: &Lay, seen: bool, kit: &mut Kit) -> Result<()> {
+        match lay.cells.get(self.list.at()) {
+            Some(cell) => {
+                held.mark.go(shape(held.on_page(*cell, lay), self.round(ROUND, kit)))?;
+                held.mark.show(1.0, 120)?;
+            }
+            None => held.mark.show(0.0, 120)?,
+        }
+        let of = lay.told.zip(self.list.chosen()).map(|(at, card)| (card.window, held.on_page(at, lay), self.list.title(card)));
+        if of == held.of {
+            return Ok(());
+        }
+        held.told.last().map_or(Ok(()), Face::leave)?;
+        if let (Some((_, at, title)), Some(card)) = (&of, self.list.chosen()) {
+            let new = if self.how.style == AltTab::List {
+                kit.face(card, shape(*at, self.round(PICTURE, kit)))?
+            } else {
+                let (label, name) = (kit.bar.dim.tinted(WHITE), Surface::new(kit.painter, at.w as u32, at.h as u32)?);
+                let (w, h) = label.measure(title)?;
+                name.paint(|dc| label.draw(dc, title, ((at.w - w) / 2.0).max(0.0), (at.h - h) / 2.0, at.w))?;
+                name.place(at.x, at.y)?;
+                Face::Painted(name)
+            };
+            let new = new.into(&held.page.surface)?;
+            if seen {
+                new.appear()?;
+            }
+            held.told.push(new);
+            held.told.drain(..held.told.len().saturating_sub(1 + FADING));
+        }
+        held.of = of;
+        Ok(())
+    }
+
+    /// What is typed, over the windows; and that none is called so.
+    fn find(&self, held: &mut Held, seen: bool, kit: &mut Kit) -> Result<()> {
+        let typed = self.list.typed();
+        let ((w, h), top) = ((kit.px(FIELD.0), kit.px(FIELD.1)), kit.px(switch::EDGE));
+        if typed.is_empty() {
+            if let Some(gone) = held.field.take() {
+                gone.line.exit(0.0, -kit.px(8.0))?;
+                kit.bar.bin(gone);
+            }
+        } else if held.field.is_none() {
+            let line = Surface::new(kit.painter, w as u32, h as u32)?;
+            let caret = Plate::new(kit.painter, Shape { x: 0.0, y: ((h - kit.px(16.0)) / 2.0).round(), w: kit.px(2.0), h: kit.px(16.0), r: kit.px(1.0) }, self.accent(kit, 255))?;
+            line.visual().Children()?.InsertAtTop(caret.visual())?;
+            line.place((held.wide - w) / 2.0, top)?;
+            held.page.surface.visual().Children()?.InsertAtTop(line.visual())?;
+            if seen {
+                line.enter(0.0, -kit.px(8.0))?;
+            }
+            held.field = Some(Field { said: String::new(), caret, line });
+        }
+        if let Some(field) = held.field.as_mut().filter(|f| f.said != typed) {
+            let (left, sign, letters) = (kit.px(LETTERS), Color { A: 150, ..WHITE }, kit.bar.dim.tinted(WHITE));
+            let (room, (wide, high), glyph) = (w - left - kit.px(14.0), letters.measure(typed)?, kit.bar.glyph.tinted(sign));
+            let (gw, gh) = glyph.measure("\u{E721}")?;
+            let r = self.round(FIELD.1 / 2.0, kit);
+            field.line.paint(|dc| {
+                fill(dc, Shape { x: 0.0, y: 0.0, w, h, r }, RAISED)?;
+                glyph.draw(dc, "\u{E721}", ((left - gw) / 2.0).round(), ((h - gh) / 2.0).round(), f32::MAX)?;
+                letters.draw(dc, typed, left, ((h - high) / 2.0).round(), room)
+            })?;
+            field.caret.put(Shape { x: left + wide.min(room) + kit.px(1.0), ..field.caret.to() })?;
+            field.caret.blink()?;
+            field.said = typed.to_string();
+        }
+        let nobody = self.list.cards().len() == 0;
+        if nobody && held.none.is_none() {
+            let (what, label) = (crate::say("No window has that name", "Ninguna ventana se llama así"), &kit.bar.dim);
+            let (w, h) = label.measure(what)?;
+            let none = Surface::new(kit.painter, w as u32, h as u32)?;
+            none.paint(|dc| label.draw(dc, what, 0.0, 0.0, f32::MAX))?;
+            none.place((held.wide - w) / 2.0, top + kit.px(switch::FIND) + (kit.px(switch::NONE) - h) / 2.0)?;
+            held.page.surface.visual().Children()?.InsertAtTop(none.visual())?;
+            none.enter(0.0, 0.0)?;
+            held.none = Some(none);
+        } else if let Some(gone) = held.none.take_if(|_| !nobody) {
+            gone.leave()?;
+            kit.bar.bin(gone);
+        }
+        Ok(())
+    }
+
+    /// What each key does, along the foot: painted again only when it is something else (fewer fit, or the arrows
+    /// lead elsewhere).
+    fn tell(&self, held: &mut Held, lay: &Lay, kit: &mut Kit) -> Result<()> {
+        if !self.how.keys {
+            return Ok(());
+        }
+        let (dim, name) = (&kit.bar.dim, kit.bar.dim.tinted(WHITE));
+        let said = |hint: Hint| -> (String, &'static str) {
+            match hint {
+                Hint::Move(ways) => (match ways { Ways::Across => "← →", Ways::Along => "↑ ↓", Ways::All => "← ↑ ↓ →" }.into(), crate::say("Move", "Moverse")),
+                Hint::Go => (crate::say("Enter", "Intro").into(), crate::say("Go to it", "Ir a ella")),
+                Hint::Same => (self.over.map(String::from).unwrap_or_default(), crate::say("Only this app", "Solo esta app")),
+                Hint::Find => (crate::say("Letters", "Letras").into(), crate::say("Find", "Buscar")),
+                Hint::Cancel => ("Esc".into(), crate::say("Cancel", "Cancelar")),
+                Hint::Close => (crate::say("Del", "Supr").into(), crate::say("Close", "Cerrar")),
+            }
+        };
+        let (pad, apart, h) = (kit.px(PAD), kit.px(APART), kit.px(KEY));
+        let cap = |key: &str| -> Result<f32> { Ok((name.measure(key)?.0 + 2.0 * pad).max(h)) };
+        let wide = |hint: Hint| -> Result<f32> {
+            let (key, does) = said(hint);
+            Ok(cap(&key)? + pad + dim.measure(does)?.0)
+        };
+        let takes = Takes { same: self.over.is_some(), ..self.takes };
+        let hints = switch::hints(&lay.cells, takes, lay.w - 2.0 * kit.px(switch::EDGE), apart, |hint| wide(hint).unwrap_or_default());
+        if held.keys.as_ref().is_some_and(|k| k.0 == hints) {
+            return Ok(());
+        }
+        let w = hints.iter().map(|hint| wide(*hint)).sum::<Result<f32>>()? + apart * (hints.len() - 1) as f32;
+        let line = held.stand.piece(w as u32, h as u32)?;
+        let r = self.round(6.0, kit);
+        line.surface.paint(|dc| {
+            let mut x = 0.0;
+            for hint in &hints {
+                let ((key, does), (kw, kh)) = (said(*hint), name.measure(&said(*hint).0)?);
+                let (box_w, (dw, dh)) = (cap(&key)?, dim.measure(does)?);
+                fill(dc, Shape { x, y: 0.0, w: box_w, h, r }, RAISED)?;
+                name.draw(dc, &key, x + ((box_w - kw) / 2.0).round(), ((h - kh) / 2.0).round(), f32::MAX)?;
+                dim.draw(dc, does, x + box_w + pad, ((h - dh) / 2.0).round(), f32::MAX)?;
+                x += box_w + pad + dw + apart;
+            }
+            Ok(())
+        })?;
+        line.put(((held.wide - w) / 2.0).round(), kit.px(switch::EDGE) + h)?;
+        // (One through the other: the old one is under the same foot.)
+        if let Some((_, old)) = held.keys.take() {
+            line.surface.cross(&old.surface, CROSS)?;
+            kit.bar.bin(old);
+        }
+        held.keys = Some((hints, line));
+        Ok(())
+    }
+
+    // ---- The panel
+
+    /// The panel for the windows that show, on that bar's monitor. Those past what fits are left out: the ones used
+    /// longest ago.
+    // ponytail: some 70 pictures on a 1920 x 1080 monitor, 60 lines or 200 icons. Scroll them if anyone
+    // gets there. (The search finds the others.)
+    fn lay(&mut self, bar: &Bar) -> Lay {
+        let r = bar.screen.rect;
+        let (wide, high) = ((r.right - r.left) as f32 * MOST.0, (r.bottom - r.top) as f32 * MOST.1);
+        let most = if self.docked { bar.dock_most((wide, high)) } else { (wide, high) };
+        let proportion = |c: &Card| wins::place(c.window).map_or(1.6, |p| (p.right - p.left).max(1) as f32 / (p.bottom - p.top).max(1) as f32);
+        self.how.typed = !self.list.typed().is_empty();
+        let lay = switch::lay(self.how, &self.list.cards().map(proportion).collect::<Vec<_>>(), most, bar.screen.scale);
+        self.list.cut(lay.cells.len());
+        lay
+    }
+
+    /// Where a panel laid out so goes on that bar's monitor.
+    fn place(&self, lay: &Lay, bar: &Bar) -> Shape {
+        if self.docked { bar.dock((lay.w, lay.h), ROUND + switch::EDGE) } else { middle(lay, bar) }
+    }
+
+    /// What people call each app: for one entry an app, and for the search.
+    fn name(&mut self) {
+        self.list.name(|card| wins::name(&card.app, Some(card.window)));
+    }
+
+    /// Another window is the one chosen.
+    fn moved(&mut self, room: &mut Room) -> Result<()> {
+        let Some(mut view) = self.view.take() else { return Ok(()) };
+        if let Some(mut kit) = room.on(view.on) {
+            self.mark(&mut view.held, &view.lay, true, &mut kit)?;
+        }
+        self.view = Some(view);
+        Ok(())
+    }
+
+    /// Others are the windows that show: those that no longer do leave, and the rest close in around the same middle or,
+    /// docked, towards the bar.
+    fn changed(&mut self, room: &mut Room) -> Result<()> {
+        let Some(mut view) = self.view.take() else { return Ok(()) };
+        if let Some(mut kit) = room.on(view.on) {
+            view.lay = self.lay(kit.bar);
+            view.at = self.place(&view.lay, kit.bar);
+            view.glass.go(view.at)?;
+            view.held.stand.tall(view.lay.h, Some(view.glass.swing()))?; // (it only counts under a bar at the top)
+            view.held.page.go(0.0, view.lay.h, view.glass.swing())?;
+            self.fill(&mut view.held, &view.lay, true, &mut kit)?;
+            // (What came under the pointer now was not chosen with it.)
+            (view.still, view.pressed) = (None, None);
+        }
+        self.view = Some(view);
+        Ok(())
+    }
+}
+
+/// Where a window's X is in its cell: over its picture's name, at the end of its line, or on its icon's corner.
+fn close_box(style: AltTab, c: Cell, scale: f32) -> (f32, f32, f32) {
+    let band = match style {
+        AltTab::Pictures => switch::NAME * scale,
+        AltTab::Icons => switch::CLOSE * scale,
+        _ => c.h,
+    };
+    switch::close_box(c.w, band.min(c.h), scale)
+}
+
+impl Held {
+    /// Where a cell of `lay` is on the page: the glass may be wider or narrower than it came.
+    fn on_page(&self, cell: Cell, lay: &Lay) -> Cell {
+        Cell { x: cell.x + (self.wide - lay.w) / 2.0, ..cell }
+    }
+}
+
+/// The bar on whose monitor it comes up, of these (each one's monitor, and whether it is out of the way), and whether it
+/// comes out of it: only if that is wanted (`docked`) and the bar is there to be seen, where the pointer is. A monitor
+/// with no bar has it in the middle of the first one's.
+fn comes_up(docked: bool, p: POINT, bars: impl Iterator<Item = (RECT, bool)>) -> Option<(usize, bool)> {
+    let mut first = None;
+    for (n, (r, out)) in bars.enumerate() {
+        if p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom {
+            return Some((n, docked && !out));
+        }
+        first = Some((0, false));
+    }
+    first
+}
+
+/// The middle of that bar's monitor, for a panel of that size.
+fn middle(lay: &Lay, bar: &Bar) -> Shape {
+    let r = bar.screen.rect;
+    let (w, h) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
+    Shape { x: ((w - lay.w) / 2.0).round(), y: ((h - lay.h) / 2.0).round(), w: lay.w, h: lay.h, r: ((ROUND + switch::EDGE) * bar.screen.scale).round() }
+}
+
+pub struct Switcher {
+    used: Used,
+    open: Option<Open>,
+    /// The timer that waits to show it and then looks at Alt; 0 with nothing open.
+    pub timer: usize,
+    /// Nothing is brought to the front: it is said on stderr.
+    trial: bool,
+    /// Say on stderr how long it takes to be ready.
+    timing: bool,
+}
+
+/// What the options change before it opens: the keys that are its own (`real`: this copy may take them), and the icons
+/// it needs at hand.
+pub fn wants(real: bool, chosen: &Settings) -> (Takes, AltTab, u32) {
+    (if real { Takes::new(chosen) } else { Takes::default() }, chosen.alt_tab, switch::icon(chosen.alt_tab, chosen.alt_tab_size) as u32)
+}
+
+impl Switcher {
+    pub fn new(trial: bool, timing: bool) -> Self {
+        Switcher { used: Used::default(), open: None, timer: 0, trial, timing }
+    }
+
+    /// The open windows changed, or the one in front. One that closed while it shows leaves it, and the rest close up.
+    pub fn heard(&mut self, apps: &[Button], room: &mut Room) -> Result<()> {
+        let there = |w: isize| apps.iter().any(|b| b.windows.iter().any(|x| x.hwnd == w));
+        self.used.front(wins::front(there), there);
+        // (Made-up windows are in no list of Windows'.)
+        let Some(open) = self.open.as_mut().filter(|_| !(self.trial && fake_switch::on())) else { return Ok(()) };
+        if !open.list.keep(there) {
+            return Ok(());
+        }
+        if open.list.is_over() {
+            return self.close(room);
+        }
+        open.changed(room)
+    }
+
+    /// Have at hand the icons that the switcher shows of these apps, so that none comes late. (Read once each, off
+    /// the loop: `Icons::fetch`.)
+    pub fn prepare(&self, chosen: &Settings, apps: &[Button], bars: &[Bar], icons: &mut Icons) {
+        let icon = switch::icon(chosen.alt_tab, chosen.alt_tab_size);
+        let sizes: &[f32] = match chosen.alt_tab {
+            AltTab::Windows => return,
+            AltTab::Icons => &[icon],
+            _ => &[icon, BIG],
+        };
+        for app in apps.iter().filter(|b| !b.windows.is_empty()) {
+            for bar in bars {
+                for size in sizes {
+                    _ = icons.get(&app.app, (size * bar.screen.scale).round() as u32);
+                }
+            }
+        }
+    }
+
+    /// An icon came that wasn't there when it was painted.
+    pub fn refresh(&self, room: &mut Room) -> Result<()> {
+        let Some((open, view)) = self.open.as_ref().and_then(|o| Some((o, o.view.as_ref()?))) else { return Ok(()) };
+        let Some(mut kit) = room.on(view.on) else { return Ok(()) };
+        for seat in &view.held.seats {
+            if let Some(card) = open.list.cards().find(|c| c.window == seat.window) {
+                open.paint(&seat.words, card, &seat.title, seat.cell, &mut kit)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// What the keys ask. `windows` is called if it opens: those there are now.
+    pub fn ask(&mut self, ask: Ask, chosen: &Settings, windows: impl FnOnce() -> Vec<Win>, room: &mut Room) -> Result<()> {
+        if self.open.is_some() {
+            self.answer(ask, room)?;
+        } else if matches!(ask, Ask::Next | Ask::Back | Ask::Same | Ask::SameBack) {
+            match fake_switch::now().filter(|_| self.trial) {
+                Some((chosen, windows)) => {
+                    let front = windows.first().map(|w| w.hwnd);
+                    self.start(ask, &chosen, windows, front);
+                }
+                None => {
+                    let windows = windows();
+                    let front = wins::front(|h| windows.iter().any(|w| w.hwnd == h));
+                    self.start(ask, chosen, windows, front);
+                }
+            }
+        } // (anything else: it closed meanwhile)
+        if self.trial {
+            fake_switch::report(self.open.as_ref().map(|o| &o.list));
+        }
+        Ok(())
+    }
+
+    /// The same, with it open.
+    fn answer(&mut self, ask: Ask, room: &mut Room) -> Result<()> {
+        let Some(open) = &mut self.open else { return Ok(()) };
+        let way = match ask {
+            Ask::Next | Ask::Back => {
+                open.list.step(if ask == Ask::Next { 1 } else { -1 });
+                return open.moved(room);
+            }
+            Ask::Same | Ask::SameBack => {
+                open.list.same(if ask == Ask::Same { 1 } else { -1 });
+                return open.changed(room);
+            }
+            Ask::Type(_) | Ask::Erase => {
+                open.name();
+                open.list.write(if let Ask::Type(c) = ask { Some(c) } else { None });
+                return open.changed(room);
+            }
+            Ask::Pick => return self.pick(room),
+            Ask::Cancel => return self.away(room),
+            // The window chosen is asked to close, as its own X would. It leaves when Windows says that it went; one that
+            // asks first whether to save stays, with its question.
+            Ask::Close => {
+                match open.list.chosen().map(|card| card.window) {
+                    Some(window) if self.trial => eprintln!("would close: window {window:#x}"),
+                    Some(window) => wins::close_window(window),
+                    None => {}
+                }
+                return Ok(());
+            }
+            // Alt is up and nobody heard it. With the same window in front it was a choice that the hook missed;
+            // otherwise somebody else came (a prompt, the lock screen) and took it.
+            Ask::Lost if unsafe { GetForegroundWindow() } == open.front => return self.pick(room),
+            Ask::Lost => return self.away(room),
+            Ask::Left => (-1, 0),
+            Ask::Right => (1, 0),
+            Ask::Up => (0, -1),
+            Ask::Down => (0, 1),
+        };
+        // Past the end of its row it goes on with the next.
+        match open.view.as_ref().and_then(|v| switch::toward(&v.lay.cells, open.list.at(), way)) {
+            Some(to) => open.list.choose(to),
+            None => open.list.step(way.0 + way.1),
+        }
+        open.moved(room)
+    }
+
+    /// Alt+Tab: the windows as they are now, those the options have in it, the one before this chosen. Nothing shows
+    /// yet. `front` is the one of them in front.
+    fn start(&mut self, ask: Ask, chosen: &Settings, mut windows: Vec<Win>, front: Option<isize>) {
+        self.used.sort(&mut windows, front, |w| w.hwnd);
+        let app = windows.iter().find(|w| Some(w.hwnd) == front).map(|w| w.app.clone());
+        let pointed = if chosen.alt_tab_here { wins::monitor_pointed() } else { 0 };
+        let monitor = |w: &Win| if chosen.alt_tab_here { wins::monitor(w.hwnd) } else { 0 };
+        let left = windows.into_iter().filter(|w| choose::takes(chosen, w.minimized, monitor(w), pointed));
+        let cards = left.map(|w| Card { window: w.hwnd, app: w.app, title: w.title, name: String::new() }).collect();
+        let list = List::open(ask, cards, front.zip(app.as_deref()), chosen.alt_tab_apps);
+        if list.is_over() {
+            hook::switcher_closed();
+            return hook::give_back();
+        }
+        let how = How { style: chosen.alt_tab, size: chosen.alt_tab_size, keys: chosen.alt_tab_keys, typed: false };
+        let dim = chosen.alt_tab_behind == AltTabBehind::Dim;
+        self.open = Some(Open { list, how, takes: Takes::new(chosen), apps: chosen.alt_tab_apps, dim, docked: chosen.alt_tab_docked, over: None, here: front, front: unsafe { GetForegroundWindow() }, view: None });
+        self.wait(SHOW);
+    }
+
+    fn wait(&mut self, ms: u32) {
+        unsafe {
+            if self.timer != 0 {
+                _ = KillTimer(None, self.timer);
+            }
+            self.timer = if ms == 0 { 0 } else { SetTimer(None, 0, ms, None) };
+        }
+    }
+
+    /// Its timer rang: it shows, or it looks whether Alt is still down.
+    pub fn tick(&mut self, room: &mut Room) -> Result<()> {
+        let Some(open) = &mut self.open else {
+            self.wait(0);
+            hook::give_back();
+            return Ok(());
+        };
+        if !self.trial && !hook::alt_down() {
+            hook::switcher_closed();
+            return self.answer(Ask::Lost, room);
+        }
+        if open.view.is_none() {
+            let started = Instant::now();
+            open.show(room, self.timing.then_some(started))?;
+            self.wait(LOOK);
+        }
+        Ok(())
+    }
+
+    /// Put it away without the keys having asked: they are told.
+    pub fn close(&mut self, room: &mut Room) -> Result<()> {
+        if self.open.is_some() {
+            hook::switcher_closed();
+        }
+        self.away(room)
+    }
+
+    /// It goes, and nothing else changes: whoever had the keyboard has it. (What the keys asked they know:
+    /// told again, late, they would forget the Alt+Tab that came right after it.)
+    fn away(&mut self, room: &mut Room) -> Result<()> {
+        hook::give_back();
+        self.fold(room)
+    }
+
+    /// The panel goes, shrinking and fading; docked, back into the bar.
+    fn fold(&mut self, room: &mut Room) -> Result<()> {
+        self.wait(0);
+        let Some(Open { view: Some(view), docked, .. }) = self.open.take() else { return Ok(()) };
+        if let Some(bar) = room.bars.iter_mut().find(|b| b.screen.input() == view.on) {
+            if docked {
+                leave(view.held.stand.visual())?;
+            }
+            view.glass.go(if docked { bar.dock_from(view.at) } else { small(view.at) })?;
+            view.glass.fade(0.0)?;
+            view.dim.as_ref().map_or(Ok(()), |dim| dim.fade(0.0))?;
+            bar.lend(false, false)?;
+            bar.bin(view);
+        }
+        Ok(())
+    }
+
+    /// The window chosen comes to the front, and it goes. (It first: while Windows switches, what is asked of
+    /// the compositor waits.)
+    fn pick(&mut self, room: &mut Room) -> Result<()> {
+        // The one that is in front already stays as it is, with whatever dialog of its has the keyboard. (And nothing
+        // was found: nothing changes.)
+        let to = self.open.as_ref().and_then(|o| Some((o.list.chosen()?.window, o.list.at(), o.here))).filter(|t| Some(t.0) != t.2);
+        self.fold(room)?;
+        match to {
+            Some((window, place, _)) if self.trial => eprintln!("would bring: window {window:#x}, number {place} in the list"),
+            Some((window, ..)) => {
+                // (The right to bring it is ours while the keyboard is: it isn't given back first.)
+                wins::activate(window);
+                if hook::catching() {
+                    self.wait(BACK);
+                }
+            }
+            None => hook::give_back(),
+        }
+        Ok(())
+    }
+
+    /// While it shows, the pointer on its monitor is for it: over a window it chooses it, a click goes there, and
+    /// one anywhere else puts it away. False: not its business.
+    pub fn point(&mut self, e: &Event, room: &mut Room) -> Result<bool> {
+        let Some(open) = &mut self.open else { return Ok(false) };
+        let Some(view) = &mut open.view else { return Ok(false) };
+        let on = view.on;
+        let (style, scale) = (open.how.style, room.on(on).map_or(1.0, |kit| kit.px(1.0)));
+        let card = |v: &View, x: f32, y: f32| v.lay.cells.iter().position(|c| x >= v.at.x + c.x && x < v.at.x + c.x + c.w && y >= v.at.y + c.y && y < v.at.y + c.y + c.h);
+        match *e {
+            Event::Move(h, x, y) if h == on => {
+                // (Windows tells of the pointer when a window comes under it, moved or not.)
+                if *view.still.get_or_insert((x, y)) == (x, y) {
+                    return Ok(true);
+                }
+                view.still = Some((f32::MIN, f32::MIN));
+                if let Some(n) = card(view, x, y) {
+                    open.list.choose(n);
+                    open.moved(room)?;
+                }
+            }
+            Event::Press(h, x, y) if h == on => view.pressed = Some(card(view, x, y)),
+            Event::Click(h, x, y) if h == on => {
+                let up = card(view, x, y);
+                match view.pressed.take() {
+                    // On its X the window is asked to close, as Delete does, and the switcher stays.
+                    Some(Some(n)) if up == Some(n) && view.lay.cells.get(n).is_some_and(|c| {
+                        let ((bx, by, side), cx, cy) = (close_box(style, *c, scale), x - view.at.x - c.x, y - view.at.y - c.y);
+                        cx >= bx && cx < bx + side && cy >= by && cy < by + side
+                    }) => match open.list.cards().nth(n).map(|card| card.window) {
+                        Some(window) if self.trial => eprintln!("would close: window {window:#x}"),
+                        Some(window) => wins::close_window(window),
+                        None => {}
+                    },
+                    Some(Some(n)) if up == Some(n) => {
+                        open.list.choose(n);
+                        open.moved(room)?;
+                        hook::switcher_closed();
+                        self.pick(room)?;
+                    }
+                    Some(None) if up.is_none() => self.close(room)?,
+                    _ => {}
+                }
+            }
+            Event::Wheel(h, _, _, notches) if h == on => {
+                open.list.step(if notches > 0.0 { -1 } else { 1 });
+                open.moved(room)?;
+            }
+            Event::Out(h) | Event::Menu(h, ..) if h == on => {}
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+}
+
+impl Open {
+    /// It comes up, on the pointer's monitor (or the first bar's, if there is no bar on that one).
+    fn show(&mut self, room: &mut Room, timing: Option<Instant>) -> Result<()> {
+        let mut p = POINT::default();
+        _ = unsafe { GetCursorPos(&mut p) };
+        let Some((n, docked)) = comes_up(self.docked, p, room.bars.iter().map(|b| (b.screen.rect, b.out()))) else { return Ok(()) };
+        let on = room.bars[n].screen.input();
+        self.docked = docked;
+        let Some(mut kit) = room.on(on) else { return Ok(()) };
+        if self.apps {
+            self.name();
+        }
+        self.over = (self.how.keys && self.takes.same).then(hook::over_tab).flatten();
+        if docked {
+            // (Before anything is placed: its row closes in.)
+            kit.bar.make_way(kit.engine, kit.painter)?;
+        }
+        let windows = self.list.cards().len();
+        let lay = self.lay(kit.bar);
+        let held = self.held(&lay, &mut kit)?;
+        let at = self.place(&lay, kit.bar);
+        let glass = if docked {
+            kit.bar.dock_glass(kit.engine, at, PANE)?
+        } else {
+            let mut glass = Glass::new(kit.engine, &kit.bar.screen, small(at), PANE)?;
+            glass.edge = lumbak_core::edge::Edge::Bottom; // (it is in the middle of the monitor, whatever the edge the bar is at)
+            glass.look(&kit.bar.screen, kit.bar.look)?;
+            glass
+        };
+        held.stand.on(&glass)?;
+        if docked {
+            arrive(held.stand.visual())?; // as what the bar's other islands hold
+        } else {
+            held.stand.visual().SetOpacity(1.0)?; // it fades in with the glass
+        }
+        // (After the glass has its look: that may put a shadow at the bottom, and the dark goes under it.)
+        let dim = if self.dim {
+            let r = kit.bar.screen.rect;
+            let all = Shape { x: 0.0, y: 0.0, w: (r.right - r.left) as f32, h: (r.bottom - r.top) as f32, r: 0.0 };
+            let dim = Plate::new(kit.painter, all, DIM)?;
+            dim.visual().SetOpacity(0.0)?;
+            kit.bar.screen.under(dim.visual())?;
+            dim.fade(1.0)?;
+            Some(dim)
+        } else {
+            None
+        };
+        glass.appear()?;
+        glass.go(at)?;
+        kit.bar.lend(true, docked)?;
+        if let Some(started) = timing {
+            eprintln!("switcher {:.1} ms ({:.1} of them the pictures): {} of {windows} windows, {:?}{}, {} x {} px", started.elapsed().as_secs_f64() * 1e3, kit.pictures.as_secs_f64() * 1e3, lay.cells.len(), self.how.style, if docked { ", docked" } else { "" }, lay.w, lay.h);
+        }
+        self.view = Some(View { on, at, lay, still: None, pressed: None, held, glass, dim });
+        room.icons.fetch(crate::icons_came);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LEFT: RECT = RECT { left: 0, top: 0, right: 1920, bottom: 1080 };
+    const RIGHT: RECT = RECT { left: 1920, top: 0, right: 3840, bottom: 1080 };
+
+    fn at(docked: bool, x: i32, bars: &[(RECT, bool)]) -> Option<(usize, bool)> {
+        comes_up(docked, POINT { x, y: 500 }, bars.iter().copied())
+    }
+
+    #[test]
+    fn docked_it_comes_out_of_the_pointers_bar() {
+        assert_eq!(at(true, 2000, &[(LEFT, false), (RIGHT, false)]), Some((1, true)));
+    }
+
+    #[test]
+    fn a_bar_out_of_the_way_leaves_it_in_the_middle() {
+        assert_eq!(at(true, 2000, &[(LEFT, false), (RIGHT, true)]), Some((1, false)));
+    }
+
+    #[test]
+    fn a_monitor_with_no_bar_has_it_in_the_middle_of_the_first() {
+        assert_eq!(at(true, 2000, &[(LEFT, false)]), Some((0, false)));
+    }
+
+    #[test]
+    fn not_wanted_it_is_never_docked() {
+        assert_eq!(at(false, 100, &[(LEFT, false)]), Some((0, false)));
+    }
+
+    #[test]
+    fn with_no_bar_at_all_there_is_nowhere() {
+        assert_eq!(at(true, 100, &[]), None);
+    }
+}

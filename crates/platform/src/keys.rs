@@ -1,0 +1,418 @@
+//! The keyboard hook behind `lumbak_core::keys`, which decides; here is only what Windows needs.
+//!
+//! It lives on a thread of its own that does nothing else. Windows waits for a low-level hook only so
+//! long (`LowLevelHooksTimeout`, 1 s at most) before passing the key on, and removes one that is late
+//! without a word: on a thread that also draws, one slow frame is enough for that Win to open
+//! Windows' Start, and every Win after it too.
+//!
+//! It reads which key, up or down, and when; it keeps no keys and writes none down.
+//!
+//! With an administrator's window in front Windows doesn't call it. Alt+Tab comes all the same, as a hot key
+//! (see [`HotKeys`]); but the Windows key opens Windows' Start there. v1 watches for that and shuts it (`apps::replace_start`), through a part of Windows
+//! nobody documents.
+// ponytail: left at that. Bring v1's way if people who work as administrators miss our Start there.
+
+use crate::wins::SENT;
+use lumbak_core::keys::{Action, Event, Keys, Wants};
+use lumbak_core::switch::{ALT, Answer, Ask, NOTHING, OVER_TAB, Switch, TAB, Takes, WRITING};
+use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::SeqCst};
+use std::sync::{Mutex, OnceLock, PoisonError, mpsc};
+use std::thread::{self, JoinHandle};
+use windows::Win32::Foundation::{E_FAIL, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
+    MAPVK_VK_TO_CHAR, MAPVK_VSC_TO_VK, MOD_ALT, MOD_SHIFT, MapVirtualKeyExW, RegisterHotKey, SendInput, SetFocus, UnregisterHotKey, VIRTUAL_KEY, VK_LWIN, VK_RWIN,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetMessageW, GetShellWindow, GetWindowThreadProcessId, HHOOK,
+    KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLKHF_UP, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, RegisterClassExW, SetForegroundWindow, SetTimer,
+    SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_APP, WM_HOTKEY, WM_QUIT, WM_SYSCOMMAND, WM_TIMER, WNDCLASSEXW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
+};
+use windows::core::{Result, w};
+
+/// How often the thread puts in a fresh hook. Windows has no way to ask whether it is still there.
+const REHOOK_MS: u32 = 30_000;
+
+/// The hook's thread and its id. The hook itself never takes this lock.
+static RUNNING: Mutex<Option<(u32, JoinHandle<()>)>> = Mutex::new(None);
+
+thread_local! {
+    /// The hook thread's. A `Cell`, copied out and in: Windows may call the hook again from inside
+    /// itself (`SendInput`), and nothing is borrowed when it does.
+    static STATE: Cell<Option<(Keys, fn(Action))>> = const { Cell::new(None) };
+}
+
+/// Takes the keys `wants` names, in place of what an earlier call took. With none, no hook is put in.
+///
+/// `on_action` runs inside the hook, on its thread: it may only post a message and return. Anything
+/// slower gets the hook removed, and anything that waits for the thread calling `start` or `stop`
+/// (a `SendMessage`, a lock) hangs both.
+pub fn start(wants: Wants, on_action: fn(Action)) -> Result<()> {
+    stop();
+    if wants == Wants::default() {
+        return Ok(());
+    }
+    let (tx, rx) = mpsc::channel();
+    let thread = thread::Builder::new().name("keys".into()).spawn(move || {
+        STATE.set(Some((Keys::new(wants), on_action)));
+        let mut m = MSG::default();
+        unsafe {
+            _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE); // makes its queue, for `stop`
+            // With the processor full it must have its turn all the same: late too often, the hook is removed.
+            _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+        }
+        match hook() {
+            Ok(h) => {
+                _ = tx.send(Ok(unsafe { GetCurrentThreadId() }));
+                pump(h);
+            }
+            Err(e) => _ = tx.send(Err(e)),
+        }
+    })?;
+    let id = rx.recv().unwrap_or(Err(E_FAIL.into()))?;
+    *RUNNING.lock().unwrap_or_else(PoisonError::into_inner) = Some((id, thread));
+    Ok(())
+}
+
+/// Gives the keys back to Windows. The hook is out when it returns. Not from `on_action`.
+pub fn stop() {
+    let running = RUNNING.lock().unwrap_or_else(PoisonError::into_inner).take();
+    if let Some((id, thread)) = running {
+        unsafe { _ = PostThreadMessageW(id, WM_QUIT, WPARAM(0), LPARAM(0)) };
+        _ = thread.join();
+    }
+}
+
+fn hook() -> Result<HHOOK> {
+    unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), Some(GetModuleHandleW(None)?.into()), 0) }
+}
+
+/// The hook is called from this loop.
+fn pump(mut h: HHOOK) {
+    let mut m = MSG::default();
+    let mut hot = HotKeys::default();
+    hot.follow(true);
+    unsafe {
+        // Should Windows drop the hook all the same (a stall longer than its timeout, a machine at
+        // its limit), a fresh one now and then. The new one goes in before the old one goes, and
+        // neither runs in between: no gap, and the state is the thread's, not the hook's.
+        // ponytail: it wakes this thread twice a minute at rest, and the keys can be Windows' for up
+        // to 30 s after a drop; Windows tells nobody. (But Alt+Tab, which then comes as a hot key, and puts it back.)
+        SetTimer(None, 0, REHOOK_MS, None);
+        while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+            if matches!(m.message, WM_TIMER | WM_HOTKEY)
+                && let Ok(new) = hook()
+            {
+                _ = UnhookWindowsHookEx(std::mem::replace(&mut h, new));
+            }
+            match m.message {
+                // (The keyboard's language may be another, or a program that had one of them gone.)
+                WM_TIMER => hot.follow(false),
+                WM_HOTKEY => hot_key(&m),
+                FOLLOW if m.hwnd.is_invalid() => hot.follow(true),
+                _ => _ = DispatchMessageW(&m),
+            }
+        }
+        _ = UnhookWindowsHookEx(h);
+        // Its window goes with the thread, and so do the hot keys.
+        CATCHER.store(0, SeqCst);
+    }
+}
+
+unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    let next = || unsafe { CallNextHookEx(None, code, wp, lp) };
+    let Some((mut keys, on_action)) = STATE.get().filter(|_| code >= 0) else { return next() };
+    let k = unsafe { &*(lp.0 as *const KBDLLHOOKSTRUCT) };
+    let e = Event {
+        vk: k.vkCode,
+        scan: k.scanCode,
+        up: k.flags.contains(LLKHF_UP),
+        ours: k.flags.contains(LLKHF_INJECTED) && k.dwExtraInfo == SENT,
+        time: k.time,
+    };
+    if let Some(taken) = switch_key(e, &next) {
+        return taken;
+    }
+    let v = keys.key(e, down);
+    STATE.set(Some((keys, on_action)));
+    // Keys refused: the real release goes through, or Win would be left down for every program.
+    if v.swallow && v.send.is_none_or(send) {
+        if let Some(a) = v.action {
+            on_action(a);
+        }
+        return LRESULT(1);
+    }
+    let r = next();
+    if r.0 != 0
+        && !e.up
+        && !e.ours
+        && let Some((mut keys, _)) = STATE.get()
+    {
+        keys.refused(e.vk);
+        STATE.set(Some((keys, on_action)));
+    }
+    r
+}
+
+/// Whether Windows has `vk` down. It is told of a key only after the hook, so inside it this is how
+/// things were before the event.
+fn down(vk: u32) -> bool {
+    unsafe { GetAsyncKeyState(vk as i32) < 0 }
+}
+
+/// Types `keys` (key, released), all at once: nothing else that is typed comes between them. Whether Windows took
+/// them all.
+pub(crate) fn send<const N: usize>(keys: [(u32, bool); N]) -> bool {
+    let inputs = keys.map(|(vk, up)| input(VIRTUAL_KEY(vk as u16), up));
+    unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) == inputs.len() as u32 }
+}
+
+fn input(vk: VIRTUAL_KEY, up: bool) -> INPUT {
+    let mut flags = if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) };
+    if vk == VK_LWIN || vk == VK_RWIN {
+        flags |= KEYEVENTF_EXTENDEDKEY;
+    }
+    let ki = KEYBDINPUT { wVk: vk, dwFlags: flags, dwExtraInfo: SENT, ..Default::default() };
+    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } }
+}
+
+// ---- Alt+Tab: `lumbak_core::switch` decides
+
+/// Which keys are ours ([`Takes`]), and the switcher is open. That one is the hook's to say, but for a switcher that
+/// closed by itself ([`switcher_closed`]).
+static SWITCHES: AtomicBool = AtomicBool::new(false);
+static SAME: AtomicBool = AtomicBool::new(false);
+static SEARCH: AtomicBool = AtomicBool::new(false);
+static OPEN: AtomicBool = AtomicBool::new(false);
+static ASKED: OnceLock<fn(Ask)> = OnceLock::new();
+
+thread_local! {
+    /// The hook thread's, as `STATE` is.
+    static SWITCH: Cell<Switch> = const { Cell::new(Switch::NEW) };
+}
+
+/// Tells the thread that the options are others: its hot keys are to follow. (A message of this thread's, which has
+/// none but its own.)
+const FOLLOW: u32 = WM_APP;
+
+/// Alt+Tab is ours from now on, with what the options have go with it, or Windows' again. It needs the thread
+/// ([`start`]); by itself it starts none.
+///
+/// `asked` runs inside the hook, as `start`'s: it may only post a message. The first one given stays.
+pub fn switcher(takes: Takes, asked: fn(Ask)) {
+    _ = ASKED.set(asked);
+    SAME.store(takes.same, SeqCst);
+    SEARCH.store(takes.search, SeqCst);
+    SWITCHES.store(takes.on, SeqCst);
+    if !takes.on {
+        OPEN.store(false, SeqCst);
+    }
+    if let Some((id, _)) = &*RUNNING.lock().unwrap_or_else(PoisonError::into_inner) {
+        unsafe { _ = PostThreadMessageW(*id, FOLLOW, WPARAM(0), LPARAM(0)) };
+    }
+}
+
+fn takes() -> Takes {
+    Takes { on: SWITCHES.load(SeqCst), same: SAME.load(SeqCst), search: SEARCH.load(SeqCst) }
+}
+
+/// The switcher closed without the keys (a click): they are everybody's again.
+pub fn switcher_closed() {
+    OPEN.store(false, SeqCst);
+}
+
+/// Alt is down, as Windows has it: for whoever shows the switcher to ask now and then. (When the hook does hear Alt go
+/// up it has said so before Windows counts it as up, and a message comes before a timer.)
+pub fn alt_down() -> bool {
+    down(ALT)
+}
+
+/// The keyboard as the window in front has it: each has its own language.
+fn layout() -> HKL {
+    unsafe { GetKeyboardLayout(GetWindowThreadProcessId(front(), None)) }
+}
+
+/// The letter that key types by itself there, if it types one. (What would only put an accent on the next doesn't.)
+fn types(vk: u32) -> Option<char> {
+    char::from_u32(unsafe { MapVirtualKeyExW(vk, MAPVK_VK_TO_CHAR, Some(layout())) }).filter(|c| !c.is_control())
+}
+
+/// The number of the key over Tab there; 0 if there is none.
+fn over_key() -> u32 {
+    unsafe { MapVirtualKeyExW(OVER_TAB, MAPVK_VSC_TO_VK, Some(layout())) }
+}
+
+/// What is written on the key over Tab, for telling of it; none if it types nothing.
+pub fn over_tab() -> Option<char> {
+    let c = unsafe { MapVirtualKeyExW(over_key(), MAPVK_VK_TO_CHAR, Some(layout())) };
+    // (The top bit says that it is an accent for the next letter.)
+    char::from_u32(c & 0x7FFF_FFFF).filter(|c| !c.is_control())
+}
+
+/// What the switcher does with a key: the hook's answer if it takes it, none if it is the others'.
+fn switch_key(e: Event, next: &impl Fn() -> LRESULT) -> Option<LRESULT> {
+    let mut switch = SWITCH.get();
+    switch.open &= OPEN.load(SeqCst);
+    let a = switch.key(e, takes(), down, types);
+    if a.swallow {
+        // The hooks after ours see it whole, down and up. One that takes the press that would open it (a remote
+        // desktop or a virtual machine that has the keyboard) has it: nothing opens.
+        let theirs = next();
+        if a.opened && theirs.0 != 0 {
+            switch.refused();
+            SWITCH.set(switch);
+            return Some(theirs);
+        }
+    }
+    act(switch, a);
+    a.swallow.then_some(LRESULT(1))
+}
+
+/// The machine is as `switch` from now on, and what it answered is done.
+fn act(switch: Switch, a: Answer) {
+    // Written down before anything is typed: Windows calls the hook again from inside `SendInput`.
+    SWITCH.set(switch);
+    OPEN.store(switch.open, SeqCst);
+    if a.cover {
+        let keys = [input(VIRTUAL_KEY(NOTHING as u16), false), input(VIRTUAL_KEY(NOTHING as u16), true)];
+        unsafe { SendInput(&keys, size_of::<INPUT>() as i32) };
+    }
+    if let (Some(ask), Some(asked)) = (a.ask, ASKED.get()) {
+        asked(ask);
+    }
+}
+
+// ---- The keys the hook isn't called for: an administrator's window has the keyboard, or Windows took the hook away
+
+/// Each hot key by its number: what it asks for. They are Alt and Tab or the key over it, with Shift for backwards.
+const HOT: [Ask; 4] = [Ask::Next, Ask::Back, Ask::Same, Ask::SameBack];
+
+/// The same keys, asked of Windows (`RegisterHotKey`): it looks for them itself, after the hooks and before its own
+/// switcher, whoever has the keyboard. So one comes only when the hook didn't take that press, and never both.
+/// They are the thread's that asks for them: each is the key that Windows has given it there, if any.
+#[derive(Default)]
+struct HotKeys([Option<u32>; 4]);
+
+impl HotKeys {
+    /// They become those the options want now. `say`: tell of one that another program has.
+    fn follow(&mut self, say: bool) {
+        let takes = takes();
+        let over = Some(over_key()).filter(|vk| takes.same && *vk != 0 && !WRITING.contains(vk));
+        let tab = takes.on.then_some(TAB);
+        for (n, (has, wanted)) in self.0.iter_mut().zip([tab, tab, over, over]).enumerate() {
+            if *has == wanted {
+                continue;
+            }
+            unsafe {
+                if has.take().is_some() {
+                    _ = UnregisterHotKey(None, n as i32);
+                }
+                let Some(vk) = wanted else { continue };
+                // (Held down it comes again and again, as it does through the hook.)
+                let with = if n % 2 == 0 { MOD_ALT } else { MOD_ALT | MOD_SHIFT };
+                match RegisterHotKey(None, n as i32, with, vk) {
+                    Ok(()) => *has = Some(vk),
+                    Err(e) if say => eprintln!("lumbak: {:?} by hot key is another program's: {e}", HOT[n]),
+                    Err(_) => {}
+                }
+            }
+        }
+    }
+}
+
+fn hot_key(m: &MSG) {
+    let Some(&ask) = HOT.get(m.wParam.0) else { return };
+    let mut switch = SWITCH.get();
+    switch.open &= OPEN.load(SeqCst);
+    let a = switch.hot((m.lParam.0 >> 16) as u32 & 0xFFFF, ask, takes());
+    if a.ask.is_none() {
+        return;
+    }
+    // Alt has just gone down: if Windows says it is up, it isn't telling us of the keys (or it was let go already, and
+    // then this lasts as long as it takes to go to the window chosen).
+    if !alt_down() {
+        catch();
+    }
+    act(switch, a);
+}
+
+/// The window that has the keyboard while the switcher is up over one whose keys we aren't told of, and that one.
+static CATCHER: AtomicIsize = AtomicIsize::new(0);
+static FROM: AtomicIsize = AtomicIsize::new(0);
+
+/// The keyboard comes to a window of ours that shows nothing. While it has it Windows calls the hook, and says which keys
+/// are down: Alt's release is heard. Only from a hot key, which brings with it the right to do it. If Windows refuses, Alt
+/// counts as let go, and the switcher goes to the window before: a quick Alt+Tab.
+fn catch() {
+    let front = unsafe { GetForegroundWindow() };
+    if caught(front) {
+        return;
+    }
+    if CATCHER.load(SeqCst) == 0 {
+        CATCHER.store(catcher().map_or(0, |h| h.0 as isize), SeqCst);
+    }
+    FROM.store(front.0 as isize, SeqCst);
+    unsafe { _ = SetForegroundWindow(HWND(CATCHER.load(SeqCst) as _)) };
+}
+
+/// It has no size, no place among the windows, and never gets the keyboard but by [`catch`].
+fn catcher() -> Result<HWND> {
+    unsafe extern "system" fn heard(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        // Alt let go alone opens a window's menu, and Alt+F4 closes it. This one has none, and stays.
+        if m == WM_SYSCOMMAND { LRESULT(0) } else { unsafe { DefWindowProcW(h, m, wp, lp) } }
+    }
+    let name = w!("lumbak2-keys");
+    unsafe {
+        let module = GetModuleHandleW(None)?.into();
+        // (Again, on another thread of these, it is there already.)
+        RegisterClassExW(&WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(heard), hInstance: module, lpszClassName: name, ..Default::default() });
+        CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, name, w!(""), WS_POPUP | WS_VISIBLE, 0, 0, 0, 0, None, None, Some(module), None)
+    }
+}
+
+fn caught(front: HWND) -> bool {
+    !front.is_invalid() && front.0 as isize == CATCHER.load(SeqCst)
+}
+
+/// The keyboard is with us in place of whoever had it.
+pub fn catching() -> bool {
+    caught(unsafe { GetForegroundWindow() })
+}
+
+/// The window in front, as the user has it: not the one that hears the keys for the switcher.
+pub fn front() -> HWND {
+    let front = unsafe { GetForegroundWindow() };
+    if caught(front) { HWND(FROM.load(SeqCst) as _) } else { front }
+}
+
+/// The keyboard goes back to who had it, unless somebody else has it by now. (Closed meanwhile, to the desktop.)
+pub fn give_back() {
+    if catching() {
+        unsafe { _ = SetForegroundWindow(front()).as_bool() || SetForegroundWindow(GetShellWindow()).as_bool() };
+    }
+}
+
+/// The keyboard goes to `window`, one of this thread's, though Windows didn't give it when asked. It gives
+/// it only to the program with the last input, and a Windows key that the hook took counts as nobody's.
+/// v1's way: an input of ours that does nothing (the pointer, moved by nothing), and if the program in
+/// front still keeps it, asking as if we were part of that program.
+pub fn insist(window: HWND) {
+    unsafe {
+        SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
+        _ = SetForegroundWindow(window);
+        let front = GetForegroundWindow();
+        if front != window && !front.is_invalid() {
+            let (them, us) = (GetWindowThreadProcessId(front, None), GetCurrentThreadId());
+            // (Tied to a program that hangs we would hang with it: only for this one call.)
+            if them != us && AttachThreadInput(us, them, true).as_bool() {
+                _ = SetForegroundWindow(window);
+                _ = AttachThreadInput(us, them, false);
+            }
+        }
+        _ = SetFocus(Some(window));
+    }
+}

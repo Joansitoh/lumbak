@@ -1,0 +1,82 @@
+//! The compositor: the windows of each monitor and an app's own, glass, surfaces, text, icons, animations.
+//! Knows nothing about taskbars.
+//!
+//! Nothing here runs per frame. A [`Glass`] is told where to be and Windows' compositor takes it
+//! there, on its own thread, at the screen's refresh rate.
+mod behind;
+mod chart;
+mod coat;
+mod effect;
+mod flag;
+mod glass;
+mod lens;
+mod mote;
+mod paint;
+mod plate;
+mod puppet;
+mod rail;
+mod rise;
+mod roll;
+mod screen;
+mod shot;
+mod slide;
+mod stand;
+mod thumbs;
+mod tint;
+mod waves;
+mod window;
+
+pub use chart::{Level, Ring, line};
+pub use coat::{ACROSS, Coat, DOWN, Glow, Page, Ramp, Shade, Sheet};
+pub use flag::{FLAG, flag};
+pub use glass::{Glass, Look, Shape, Swing};
+pub use mote::{Berth, Mote};
+pub use paint::{Context, Digits, PAINTS, Painter, Surface, Text, arrive, ball, cover, fill, fill_but, leave, logo, picture, shaded};
+pub use plate::Plate;
+pub use puppet::{Foothold, Puppet};
+pub use rail::Rail;
+pub use rise::{Rise, rise};
+pub use roll::{Roll, View};
+pub use screen::Screen;
+#[doc(hidden)]
+pub use shot::{Shot, shot, shot_of};
+pub use slide::Slide;
+pub use stand::{Piece, Pin, Stand};
+pub use thumbs::Thumb;
+pub use tint::{Accent, Tint};
+pub use waves::{Sound, Waves};
+pub use window::Window;
+
+pub use windows::core::Result;
+
+use windows::System::DispatcherQueueController;
+use windows::UI::Composition::Compositor;
+use windows::Win32::System::WinRT::{CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions};
+
+/// The compositor of the thread that draws, and the queue it works from (which must live as long
+/// as the thread). Make it once, on the main thread, before anything else here.
+pub struct Engine {
+    _queue: DispatcherQueueController,
+    comp: Compositor,
+}
+
+impl Engine {
+    pub fn new() -> Result<Self> {
+        let o = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
+        let queue = unsafe { CreateDispatcherQueueController(o)? };
+        // The one live pictures need; without it, the usual one and no pictures.
+        Ok(Engine { _queue: queue, comp: thumbs::compositor().or_else(|_| Compositor::new())? })
+    }
+}
+
+/// Have that number of `props` be `v` now, whatever was moving it. Not by stopping what moves it: a spring stopped
+/// in the frame it began in leaves the number where the spring began, and the value set after it is lost (several
+/// moves of the pointer come in one frame). What takes the spring's place is another animation, with one value.
+pub(crate) fn rest(comp: &windows::UI::Composition::Compositor, props: &windows::UI::Composition::CompositionPropertySet, name: &windows::core::HSTRING, v: f32) -> windows::core::Result<()> {
+    props.InsertScalar(name, v)?;
+    let still = comp.CreateScalarKeyFrameAnimation()?;
+    still.InsertKeyFrame(0.0, v)?;
+    still.InsertKeyFrame(1.0, v)?;
+    still.SetDuration(windows::Foundation::TimeSpan { Duration: 10_000 })?;
+    props.StartAnimation(name, &still)
+}

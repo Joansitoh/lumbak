@@ -1,0 +1,143 @@
+//! One question to a server, over HTTPS, and all of its answer. For the updater and for the AI widget.
+//!
+//! WinHTTP and not `Windows.Web.Http`: it can simply be waited for, on a thread with no COM; it says itself how redirects
+//! go and gives the bytes as they come, to stop at the ceiling. Everything here blocks: on a thread of its own.
+use std::ffi::c_void;
+use std::time::{Duration, Instant};
+use windows::Win32::Networking::WinHttp::{
+    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_DISABLE_AUTHENTICATION, WINHTTP_DISABLE_COOKIES, WINHTTP_FLAG_SECURE, WINHTTP_OPTION_DISABLE_FEATURE,
+    WINHTTP_OPTION_REDIRECT_POLICY, WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP, WINHTTP_OPTION_REDIRECT_POLICY_NEVER, WINHTTP_QUERY_FLAG_NUMBER,
+    WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
+    WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
+};
+use windows::core::{HSTRING, PCWSTR, w};
+
+/// Why there is no answer. (It says nothing of what was asked: that may have a key in it.)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fail {
+    /// The address, or a header, isn't one of ours.
+    Wrong,
+    /// No network, no such server, no answer in time, a certificate that is not good.
+    Unreachable,
+    /// The server said something else than 200.
+    Answer(u32),
+    TooBig,
+}
+
+/// `https://host[:port]/path` in its three parts. Anything else is no address of ours: no other scheme, no user
+/// and password before the host, nothing that is not plain letters.
+fn address(url: &str) -> Option<(&str, u16, &str)> {
+    let rest = url.strip_prefix("https://")?;
+    let (host, path) = rest.split_at(rest.find('/')?);
+    let (host, port) = match host.split_once(':') {
+        Some((host, port)) => (host, port.parse().ok()?),
+        None => (host, 443),
+    };
+    let plain = !host.is_empty() && host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
+    (plain && path.bytes().all(|b| b.is_ascii_graphic() && b != b'#')).then_some((host, port, path))
+}
+
+/// The header that WinHTTP writes itself, from what it was opened with.
+const AGENT: &str = "User-Agent";
+
+/// The headers as they are sent. None: one has in it what would end it and begin another.
+fn lines(headers: &[(&str, &str)]) -> Option<String> {
+    let plain = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_graphic() || b == b' ');
+    headers.iter().all(|(name, value)| plain(name) && plain(value)).then(|| headers.iter().filter(|(name, _)| *name != AGENT).map(|(name, value)| format!("{name}: {value}\r\n")).collect())
+}
+
+/// WinHTTP's handles, closed when dropped.
+struct Handle(*mut c_void);
+
+impl Handle {
+    fn new(handle: *mut c_void) -> Result<Handle, Fail> {
+        if handle.is_null() { Err(Fail::Unreachable) } else { Ok(Handle(handle)) }
+    }
+}
+
+impl Drop for Handle {
+    fn drop(&mut self) {
+        unsafe { _ = WinHttpCloseHandle(self.0) };
+    }
+}
+
+/// What is at `url`, all of it: `most` bytes at most, and no longer than `within` (each wait for the server ends
+/// after ten seconds by itself). Https only; no cookies, no signing in. With `headers` it goes to that server and to no
+/// other: WinHTTP would take them along, and there may be a key among them. With none, also where the server sends us on to.
+pub fn get(url: &str, headers: &[(&str, &str)], most: usize, within: Duration) -> Result<Vec<u8>, Fail> {
+    ask(url, headers, None, most, within)
+}
+
+/// The same, with something to say: a `body` makes it a POST, which goes nowhere else either.
+pub fn ask(url: &str, headers: &[(&str, &str)], body: Option<&str>, most: usize, within: Duration) -> Result<Vec<u8>, Fail> {
+    let (host, port, path) = address(url).ok_or(Fail::Wrong)?;
+    // (Some servers only answer a program of their own.)
+    let agent = headers.iter().find(|(name, _)| *name == AGENT).map_or("lumbak", |h| h.1);
+    let headers: Vec<u16> = lines(headers).ok_or(Fail::Wrong)?.encode_utf16().collect();
+    let stays = !headers.is_empty() || body.is_some();
+    let lost = |_| Fail::Unreachable;
+    let end = Instant::now() + within;
+    unsafe {
+        // (It says "lumbak" and nothing of the PC nor of who uses it.)
+        let session = Handle::new(WinHttpOpen(&HSTRING::from(agent), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0))?;
+        WinHttpSetTimeouts(session.0, 10_000, 10_000, 10_000, 10_000).map_err(lost)?;
+        let server = Handle::new(WinHttpConnect(session.0, &HSTRING::from(host), port, 0))?;
+        let request = Handle::new(WinHttpOpenRequest(server.0, if body.is_some() { w!("POST") } else { w!("GET") }, &HSTRING::from(path), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE))?;
+        let set = |option: u32, to: u32| WinHttpSetOption(Some(request.0), option, Some(&to.to_ne_bytes())).map_err(lost);
+        set(WINHTTP_OPTION_REDIRECT_POLICY, if stays { WINHTTP_OPTION_REDIRECT_POLICY_NEVER } else { WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP })?;
+        set(WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION)?;
+        let long = body.map_or(0, str::len) as u32;
+        WinHttpSendRequest(request.0, Some(&headers[..]).filter(|h| !h.is_empty()), body.map(|b| b.as_ptr().cast()), long, long, 0).map_err(lost)?;
+        WinHttpReceiveResponse(request.0, std::ptr::null_mut()).map_err(lost)?;
+        let (mut status, mut size) = (0u32, 4u32);
+        let what = WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER;
+        WinHttpQueryHeaders(request.0, what, PCWSTR::null(), Some((&raw mut status).cast()), &mut size, std::ptr::null_mut()).map_err(lost)?;
+        if status != 200 {
+            return Err(Fail::Answer(status));
+        }
+        // (One cut short needs no word of its own: whoever asked looks at what came.)
+        let (mut all, mut part) = (Vec::new(), vec![0u8; 64 << 10]);
+        loop {
+            let mut read = 0;
+            WinHttpReadData(request.0, part.as_mut_ptr().cast(), part.len() as u32, &mut read).map_err(lost)?;
+            if read == 0 {
+                return Ok(all);
+            }
+            all.extend_from_slice(&part[..read as usize]);
+            if all.len() > most {
+                return Err(Fail::TooBig);
+            }
+            if Instant::now() > end {
+                return Err(Fail::Unreachable);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_plain_https_addresses() {
+        assert_eq!(address("https://a.example/b/c.exe?d=1"), Some(("a.example", 443, "/b/c.exe?d=1")));
+        assert_eq!(address("https://a-b:8443/"), Some(("a-b", 8443, "/")));
+        for bad in ["", "http://a/b", "HTTPS://a/b", "ftp://a/b", "file:///c:/a", "https://", "https:///b", "https://a", "https://u:p@a/b", "https://a:x/b", "https://a:99999/b", "https://a/b c", "https://a/b\r\nX: y", "https://ñ/b", "https://a\\b/c"] {
+            assert_eq!(address(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_header_can_not_bring_another() {
+        assert_eq!(lines(&[("A", "b c"), (AGENT, "f"), ("D", "e")]).as_deref(), Some("A: b c\r\nD: e\r\n"));
+        for bad in ["", "a\r\nX: y", "a\n", "ñ"] {
+            assert_eq!(lines(&[("A", bad)]), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn what_is_wrong_is_not_sent() {
+        assert_eq!(get("http://nowhere.invalid/", &[], 1, Duration::ZERO), Err(Fail::Wrong));
+        assert_eq!(get("https://nowhere.invalid/", &[("A", "\n")], 1, Duration::ZERO), Err(Fail::Wrong));
+    }
+}

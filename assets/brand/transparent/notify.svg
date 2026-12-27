@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" role="img" aria-label="Barra · Aviso">
+<style>
+@media (prefers-reduced-motion: no-preference) {
+@keyframes br-t-notify-eyes {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  24% { transform: translate(0px,-0.55px) rotate(0deg) scale(1.1,1.24) }
+  60% { transform: translate(0px,-0.55px) rotate(0deg) scale(1.1,1.24) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-t-notify-eyes { transform-origin: 0 0; transform-box: view-box; animation: br-t-notify-eyes 1120ms ease-in-out 1 both }
+@keyframes br-t-notify-face {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  12% { transform: translate(0px,0.5px) rotate(0deg) scale(1.05,0.9) }
+  27% { transform: translate(0px,-2.2px) rotate(6deg) scale(0.96,1.12) }
+  43% { transform: translate(0px,0.45px) rotate(0deg) scale(1.03,0.9) }
+  56% { transform: translate(0px,-1.6px) rotate(-6deg) scale(0.98,1.09) }
+  73% { transform: translate(0px,0.25px) rotate(0deg) scale(1.03,0.95) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-t-notify-face { transform-origin: 0 0; transform-box: view-box; animation: br-t-notify-face 1120ms ease-in-out 1 both }
+@keyframes br-t-notify-line {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  25% { transform: translate(0px,0px) rotate(0deg) scale(0.33,1) }
+  43% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  57% { transform: translate(0px,0px) rotate(0deg) scale(0.33,1) }
+  78% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-t-notify-line { transform-origin: 0 0; transform-box: view-box; animation: br-t-notify-line 1120ms ease-in-out 1 both }
+}
+</style>
+<defs><mask id="br-t-notify-cut" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="-14" y="-8" width="28" height="16">
+<rect x="-14" y="-8" width="28" height="16" fill="white"/><g transform="translate(4 0)" fill="black"><g class="br-t-notify-eyes"><g transform="translate(-2.5 0)"><rect x="-1" y="-2.1" width="2" height="4.2" rx="1"/></g><g transform="translate(2.5 0)"><rect x="-1" y="-2.1" width="2" height="4.2" rx="1"/></g></g></g>
+</mask></defs>
+
+<g transform="translate(16 15)"><g class="br-t-notify-face"><g mask="url(#br-t-notify-cut)"><rect x="-12" y="-5" width="24" height="10" rx="2.7" fill="white"/></g></g></g>
+<g transform="translate(20 22.15)"><g class="br-t-notify-line"><rect x="-4" y="-.75" width="8" height="1.5" rx=".75" fill="white"/></g></g>
+</svg>

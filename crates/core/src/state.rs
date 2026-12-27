@@ -1,0 +1,451 @@
+//! What the user arranged by hand on the bar, and what the updater remembers. Not options: Settings doesn't show them.
+use crate::own_icons;
+use crate::folders::{self, Folder};
+use crate::icon_look::IconLook;
+use crate::store::{self, Value};
+use std::io;
+use std::path::Path;
+
+const FILE: &str = "state.toml";
+
+/// The place kept on the bar for what is being dragged onto it, among the buttons' keys. (It is no app that starts, so it
+/// goes in no folder: `folders::joins`.)
+pub const COMING: &str = "hwnd:coming";
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct State {
+    /// Pinned apps, in order: `shell:AppsFolder\...` or the path of the exe, as the open windows' buttons
+    /// name their app. Compared ignoring ASCII case.
+    pub pins: Vec<String>,
+    /// The Start menu's own, once the user has changed them there; none: they are the bar's.
+    pub start: Option<Vec<String>>,
+    /// Those of Windows' own Start as last read, in its order, which follow them (`crate::start_pins`): each app's key, and
+    /// the program it starts, which the bar may know it by; or the key again. None while the option is off.
+    pub windows: Vec<(String, String)>,
+    /// Those of them the user took off here, by their keys. In Windows' they stay.
+    pub windows_off: Vec<String>,
+    /// Those that go together in a folder (`crate::folders`), and what each folder has of its own.
+    pub folders: Vec<Folder>,
+    /// The tray's icons on the bar, and those kept away in its drawer, in order (`crate::drawer`), by
+    /// `Item::id` of the platform's tray.
+    // ponytail: those of programs long gone stay. A limit when somebody has hundreds.
+    pub tray_shown: Vec<String>,
+    pub tray_hidden: Vec<String>,
+    /// The icon chosen for an app: its key, and the picture's file (`crate::own_icons`).
+    pub icons: Vec<(String, String)>,
+    /// The apps left out of the look the icons are given (`crate::icon_look`): each has the one it has of its own in
+    /// `looks`, or none.
+    pub plain: Vec<String>,
+    pub looks: Vec<(String, IconLook)>,
+    /// All the rows of quick actions show in Windows 10's notifications panel, not only the first (`crate::action_center`).
+    pub tiles_unfolded: bool,
+    /// When a newer version was last asked for and an answer came (seconds since 1970; 0: never), and the
+    /// last one that was put in place (or nothing): offered again, it did not run.
+    pub update_asked: i64,
+    pub update_tried: String,
+    /// The welcome tour was seen, or skipped.
+    pub welcomed: bool,
+    /// Who came from the old lumbak was asked what to bring from it, and answered. Until then it is asked at every start, whatever was
+    /// chosen here meanwhile; and what the old one had is there until then.
+    pub moved: bool,
+}
+
+
+impl State {
+    /// `state.toml` in `dir`, without repeated keys.
+    pub fn load(dir: &Path) -> State {
+        let t = store::load(dir, FILE);
+        let list = |key| arrange(t.list(key).unwrap_or_default(), &[], &[]);
+        // (Their apps are in lists of their own, all that a file from before they had names has; the rest is a line for
+        // each in the same order, under a key that doesn't begin as those do, for an older lumbak to pass it over.)
+        let about = t.list("folders").unwrap_or_default();
+        let folders = t.lists("folder_").enumerate().map(|(n, apps)| Folder::from_line(about.get(n).map_or("", |line| line), apps.to_vec())).collect();
+        let start = t.list("start_pins").map(|pins| arrange(pins, &[], &[]));
+        let windows = own_icons::from_lines(t.list("windows_start").unwrap_or_default());
+        let mut s = State { pins: list("pins"), start, windows, windows_off: list("windows_start_off"), folders, tray_shown: list("tray_shown"), tray_hidden: list("tray_hidden"), icons: own_icons::from_lines(t.list("app_icons").unwrap_or_default()), plain: list("plain_icons"), looks: own_icons::looks(t.list("icon_looks").unwrap_or_default()), tiles_unfolded: t.flag("tiles_unfolded").unwrap_or(false), update_asked: t.int("update_asked").unwrap_or(0), update_tried: t.text("update_tried").unwrap_or_default().to_string(), welcomed: t.flag("welcomed").unwrap_or(false), moved: t.flag("moved").unwrap_or(false) };
+        folders::tidy(&mut s);
+        s
+    }
+
+    pub fn save(&self, dir: &Path) -> io::Result<()> {
+        let list = |l: &[String]| Value::List(l.to_vec());
+        let names: Vec<String> = (1..=self.folders.len()).map(|n| format!("folder_{n}")).collect();
+        let mut all = vec![("pins", list(&self.pins))];
+        all.extend(self.start.iter().map(|pins| ("start_pins", list(pins))));
+        all.extend([("windows_start", Value::List(own_icons::lines(&self.windows))), ("windows_start_off", list(&self.windows_off))]);
+        all.extend(names.iter().map(String::as_str).zip(self.folders.iter().map(|f| list(&f.apps))));
+        all.extend([("folders", Value::List(self.folders.iter().map(Folder::line).collect())), ("tray_shown", list(&self.tray_shown)), ("tray_hidden", list(&self.tray_hidden)), ("app_icons", Value::List(own_icons::lines(&self.icons))), ("plain_icons", list(&self.plain)), ("icon_looks", Value::List(own_icons::look_lines(&self.looks))), ("tiles_unfolded", Value::Bool(self.tiles_unfolded)), ("update_asked", Value::Int(self.update_asked)), ("update_tried", Value::Text(self.update_tried.clone())), ("welcomed", Value::Bool(self.welcomed)), ("moved", Value::Bool(self.moved))]);
+        store::save(dir, FILE, &all)
+    }
+
+    /// The tour comes by itself: to somebody who has chosen nothing yet (there is no settings file) and hasn't seen it.
+    pub fn wants_tour(&self, settings_there: bool) -> bool {
+        !settings_there && !self.welcomed
+    }
+
+    /// What the Start menu has pinned: its own, and those of Windows' that are not among them nor were taken off.
+    pub fn start_pins(&self) -> Vec<String> {
+        let own = self.ours_on_start();
+        let theirs = self.windows.iter().filter(|(app, file)| find(own, file).is_none() && find(&self.windows_off, app).is_none());
+        arrange(own, &theirs.map(|(app, _)| app.clone()).collect::<Vec<_>>(), &[])
+    }
+
+    fn ours_on_start(&self) -> &[String] {
+        self.start.as_deref().unwrap_or(&self.pins)
+    }
+
+    /// Windows' own Start has these now. One that was taken off here and is no longer there is forgotten: pinned there
+    /// again, it shows. Whether anything changed.
+    pub fn windows_has(&mut self, pins: Vec<(String, String)>) -> bool {
+        let off = self.windows_off.len();
+        self.windows_off.retain(|app| pins.iter().any(|(pin, _)| pin.eq_ignore_ascii_case(app)));
+        std::mem::replace(&mut self.windows, pins) != self.windows || off != self.windows_off.len()
+    }
+
+    /// The Start menu's own list, to change it: from now on it doesn't follow the bar's.
+    pub fn own_start(&mut self) -> &mut Vec<String> {
+        self.start.get_or_insert_with(|| self.pins.clone())
+    }
+}
+
+pub(crate) fn find(list: &[String], app: &str) -> Option<usize> {
+    list.iter().position(|x| x.eq_ignore_ascii_case(app))
+}
+
+pub fn is_pinned(s: &State, app: &str) -> bool {
+    find(&s.pins, app).is_some()
+}
+
+pub fn is_on_start(s: &State, app: &str) -> bool {
+    find(&s.start_pins(), app).is_some()
+}
+
+/// Pin `app` to the Start menu, last of its own, or take it off. The bar's pins stay as they are, and Windows' too: one of
+/// those only shows no more.
+pub fn pin_to_start(s: &mut State, app: &str, on: bool) {
+    let own = find(s.ours_on_start(), app);
+    if on {
+        if !is_on_start(s, app) {
+            s.own_start().push(app.to_string());
+        }
+        return;
+    }
+    if let Some(at) = own {
+        s.own_start().remove(at);
+    }
+    let theirs = s.windows.iter().filter(|(pin, file)| pin.eq_ignore_ascii_case(app) || file.eq_ignore_ascii_case(app)).map(|(pin, _)| pin.clone());
+    s.windows_off = arrange(&s.windows_off, &theirs.collect::<Vec<_>>(), &[]);
+}
+
+/// Pin `app` at that place among the pins, or last. One already pinned moves there, or stays.
+pub fn pin(s: &mut State, app: &str, at: Option<usize>) {
+    match (find(&s.pins, app), at) {
+        (Some(from), Some(to)) => move_pin(s, from, to),
+        (Some(_), None) => {}
+        (None, at) => {
+            let end = s.pins.len();
+            s.pins.insert(at.unwrap_or(end).min(end), app.to_string());
+        }
+    }
+}
+
+pub fn unpin(s: &mut State, app: &str) {
+    s.pins.retain(|x| !x.eq_ignore_ascii_case(app));
+    folders::leave(s, app);
+    folders::tidy(s);
+}
+
+/// `to` is the pin's place once moved; past the end is the end. No pin at `from`: nothing happens.
+pub fn move_pin(s: &mut State, from: usize, to: usize) {
+    if from < s.pins.len() {
+        let app = s.pins.remove(from);
+        s.pins.insert(to.min(s.pins.len()), app);
+    }
+}
+
+/// The pins go in the order their apps have on the bar.
+pub fn order_pins(s: &mut State, bar: &[String]) {
+    s.pins.sort_by_key(|pin| find(bar, pin).unwrap_or(usize::MAX));
+}
+
+/// `apps` were let go on the bar, whose apps are `bar` with [`COMING`] where they land (last, without it): they are pinned
+/// there, in their order, wherever they were before, also in a folder. The bar's apps from then on.
+pub fn land(s: &mut State, apps: &[String], bar: &[String]) -> Vec<String> {
+    let mut bar: Vec<String> = bar.iter().filter(|b| find(apps, b).is_none()).cloned().collect();
+    apps.iter().for_each(|app| unpin(s, app));
+    let at = find(&bar, COMING).unwrap_or(bar.len());
+    let place = bar[..at].iter().filter(|b| is_pinned(s, b)).count();
+    apps.iter().rev().for_each(|app| pin(s, app, Some(place)));
+    bar.retain(|b| b != COMING);
+    bar.splice(at..at, apps.iter().cloned());
+    bar
+}
+
+/// The buttons on the bar: the pins in their order, open or not, and the other open apps. Those keep
+/// the place they had in `before`, the buttons as they were, also among the pins: after whatever
+/// they came after. New ones go last, in the order of `open`. Each app once.
+pub fn arrange(pins: &[String], open: &[String], before: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let add = |out: &mut Vec<String>, apps: &[String]| {
+        for app in apps {
+            if find(out, app).is_none() {
+                out.push(app.clone());
+            }
+        }
+    };
+    add(&mut out, pins);
+    for (n, app) in before.iter().enumerate() {
+        if find(open, app).is_some() && find(&out, app).is_none() {
+            let after = before[..n].iter().rev().find_map(|b| find(&out, b));
+            out.insert(after.map_or(0, |i| i + 1), app.clone());
+        }
+    }
+    add(&mut out, open);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keys(list: &[&str]) -> Vec<String> {
+        list.iter().map(|x| x.to_string()).collect()
+    }
+
+    /// Once, and only to who is new: not to somebody with settings, whatever the state says, nor again once it was closed.
+    #[test]
+    fn the_tour_comes_once_and_to_who_is_new() {
+        let dir = store::default_dir().join("tour");
+        _ = std::fs::remove_dir_all(&dir);
+        let asked = || (State::load(&dir).wants_tour(crate::settings::Settings::are_there(&dir)), crate::settings::Settings::are_there(&dir));
+        assert_eq!(asked(), (true, false));
+        // (Pins alone are nothing chosen.)
+        State { pins: keys(&["a"]), ..State::default() }.save(&dir).unwrap();
+        assert_eq!(asked(), (true, false));
+        State { welcomed: true, ..State::default() }.save(&dir).unwrap();
+        assert_eq!(asked(), (false, false));
+        State::default().save(&dir).unwrap();
+        crate::settings::Settings::default().save(&dir).unwrap();
+        assert_eq!(asked(), (false, true));
+    }
+
+    #[test]
+    fn saved_and_loaded() {
+        let dir = store::default_dir().join("state");
+        _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(State::load(&dir), State::default());
+        let mut s = State { pins: keys(&[r"shell:AppsFolder\Some.App_x!App", r"C:\Año\a.exe"]), tray_shown: keys(&["7820AE73-23E3-4229-82C1-E41CB67D5B9C"]), tray_hidden: keys(&[r"C:\t.exe:3"]), windows: vec![("Acme.A".into(), r"C:\a.exe".into()), ("x".into(), "x".into())], windows_off: keys(&["x"]), icons: vec![(r"C:\Año\a.exe".into(), r"D:\a.png".into())], plain: keys(&["MSEdge"]), looks: vec![("MSEdge".into(), IconLook { glow: 30, ..IconLook::NONE })], tiles_unfolded: true, update_asked: 1_800_000_000, update_tried: "1.2.3".into(), welcomed: true, moved: true, ..State::default() };
+        s.save(&dir).unwrap();
+        assert_eq!(State::load(&dir), s);
+        let clean = s.clone();
+        s.pins.push(r"c:\Año\A.EXE".into());
+        s.save(&dir).unwrap();
+        assert_eq!(State::load(&dir), clean);
+    }
+
+    #[test]
+    fn a_file_from_before_an_app_had_a_look_reads_the_same() {
+        let dir = store::default_dir().join("state-old");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(FILE), "plain_icons = [\"MSEdge\"]\n").unwrap();
+        let s = State::load(&dir);
+        assert_eq!(own_icons::look(IconLook { scale: 70, ..IconLook::NONE }, &s.plain, &s.looks, "MSEdge"), IconLook::NONE);
+    }
+
+    #[test]
+    fn folders_are_saved_and_loaded() {
+        let dir = store::default_dir().join("state-folders");
+        _ = std::fs::remove_dir_all(&dir);
+        let of = |id, name: &str, apps: &[&str]| Folder { id, name: name.into(), sign: (id == 3).then_some(folders::SIGNS[0]), apps: keys(apps) };
+        let mut s = State { pins: keys(&["a", "b", "c", "d", "e"]), folders: vec![of(1, "", &["a", "b"]), of(3, "The \"work\" \\ año", &["d", "e"])], ..State::default() };
+        let key = s.folders[1].key();
+        own_icons::choose(&mut s.icons, &key, Some(r"D:\a.png"));
+        own_icons::give(&mut s.looks, &key, IconLook { glow: 30, ..IconLook::NONE });
+        s.save(&dir).unwrap();
+        assert_eq!(State::load(&dir), s);
+        // (As they have always been: an older lumbak finds its folders.)
+        let text = std::fs::read_to_string(dir.join(FILE)).unwrap();
+        assert!(text.contains("folder_2 = [\"d\", \"e\"]\n"));
+        assert_eq!(store::load(&dir, FILE).lists("folder_").count(), 2);
+    }
+
+    #[test]
+    fn folders_from_before_they_had_names_read_the_same() {
+        let dir = store::default_dir().join("state-old-folders");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(FILE), "pins = [\"x\", \"a\", \"b\", \"c\", \"d\"]\nfolder_1 = [\"a\", \"b\"]\nfolder_2 = [\"c\", \"d\"]\n").unwrap();
+        let s = State::load(&dir);
+        let of = |id, apps: &[&str]| Folder { id, apps: keys(apps), ..Folder::default() };
+        assert_eq!((&s.pins, &s.folders), (&keys(&["x", "a", "b", "c", "d"]), &vec![of(1, &["a", "b"]), of(2, &["c", "d"])]));
+        s.save(&dir).unwrap();
+        assert_eq!(State::load(&dir), s);
+    }
+
+    #[test]
+    fn a_folder_of_the_file_that_is_none_takes_nothing_from_the_next() {
+        let dir = store::default_dir().join("state-odd-folders");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(FILE), "folder_1 = [\"a\"]\nfolder_2 = [\"c\", \"d\"]\nfolders = [\"1||One\", \"2||Two\"]\n").unwrap();
+        assert_eq!(State::load(&dir).folders, [Folder { id: 2, name: "Two".into(), apps: keys(&["c", "d"]), ..Folder::default() }]);
+    }
+
+    #[test]
+    fn pins() {
+        let mut s = State::default();
+        for (app, at) in [("a", None), ("b", None), ("c", Some(0)), ("d", Some(99)), ("A", None)] {
+            pin(&mut s, app, at);
+        }
+        assert_eq!(s.pins, ["c", "a", "b", "d"]);
+        pin(&mut s, "C", Some(2));
+        assert_eq!(s.pins, ["a", "b", "c", "d"]);
+        move_pin(&mut s, 3, 0);
+        move_pin(&mut s, 1, 99);
+        move_pin(&mut s, 4, 0);
+        assert_eq!(s.pins, ["d", "b", "c", "a"]);
+        unpin(&mut s, "B");
+        unpin(&mut s, "not there");
+        assert_eq!(s.pins, ["d", "c", "a"]);
+        assert!(is_pinned(&s, "D") && !is_pinned(&s, "b"));
+    }
+
+    /// The pins, and the bar as it is arranged from them, after `apps` land on `bar`; `x` and `y` are open and not pinned.
+    fn landed(pins: &[&str], apps: &[&str], bar: &[&str]) -> (String, String) {
+        let mut s = State { pins: keys(pins), ..State::default() };
+        let order = land(&mut s, &keys(apps), &keys(bar));
+        assert_eq!(arrange(&s.pins, &keys(&["x", "y"]), &order), order);
+        (s.pins.concat(), order.concat())
+    }
+
+    #[test]
+    fn what_is_let_go_on_the_bar_is_pinned_where_it_was() {
+        let all = ["a", "b", "c", "x", "y"];
+        let bar = |at: usize| [&all[..at], &[COMING], &all[at..]].concat();
+        let on = |apps: &[&str], at| landed(&all[..3], apps, &bar(at));
+        let is = |pins: &str, order: &str| (pins.to_string(), order.to_string());
+        assert_eq!(on(&["n"], 0), is("nabc", "nabcxy"));
+        assert_eq!(on(&["n"], 1), is("anbc", "anbcxy"));
+        assert_eq!(on(&["n"], 4), is("abcn", "abcxny"));
+        assert_eq!(on(&["n", "m"], 2), is("abnmc", "abnmcxy"));
+        // One that was pinned moves, both ways, and isn't there twice; one that was only open is pinned.
+        assert_eq!(on(&["C"], 0), is("Cab", "Cabxy"));
+        assert_eq!(on(&["a"], 5), is("bca", "bcxya"));
+        assert_eq!(on(&["a"], 1), is("abc", "abcxy"));
+        assert_eq!(landed(&all[..3], &["n"], &all), is("abcn", "abcxyn"));
+    }
+
+    #[test]
+    fn an_open_app_let_go_among_the_pins_is_one() {
+        let mut s = State { pins: keys(&["a", "b"]), ..State::default() };
+        assert_eq!(land(&mut s, &keys(&["x"]), &keys(&["a", COMING, "b", "x"])), ["a", "x", "b"]);
+        assert_eq!(s.pins, ["a", "x", "b"]);
+    }
+
+    #[test]
+    fn let_go_on_the_bar_it_is_out_of_its_folder() {
+        let folder = |apps: &[&str]| Folder { id: 1, apps: keys(apps), ..Folder::default() };
+        let mut s = State { pins: keys(&["a", "b", "c", "d"]), folders: vec![folder(&["a", "b", "c"])], ..State::default() };
+        assert_eq!(land(&mut s, &keys(&["b"]), &keys(&["a", "b", "c", "d", COMING])), ["a", "c", "d", "b"]);
+        assert_eq!((&s.pins, &s.folders), (&keys(&["a", "c", "d", "b"]), &vec![folder(&["a", "c"])]));
+    }
+
+    #[test]
+    fn start_has_the_bars_pins_until_they_are_changed_there() {
+        let mut s = State { pins: keys(&["a", "b"]), ..State::default() };
+        pin(&mut s, "c", None);
+        assert_eq!(s.start_pins(), ["a", "b", "c"]);
+        pin_to_start(&mut s, "B", false);
+        pin_to_start(&mut s, "d", true);
+        pin_to_start(&mut s, "D", true);
+        unpin(&mut s, "a");
+        assert_eq!((s.start_pins(), s.pins.clone()), (keys(&["a", "c", "d"]), keys(&["b", "c"])));
+        assert!(is_on_start(&s, "A") && !is_on_start(&s, "b"));
+    }
+
+    /// A bar with two pins, and a Windows' Start with three: one is the bar's, known there by an id of its own.
+    fn with_windows() -> State {
+        let of = |app: &str, file: &str| (app.to_string(), file.to_string());
+        State { pins: keys(&[r"C:\a.exe", "b"]), windows: vec![of("x", "x"), of("Acme.A", r"c:\A.exe"), of("B", "B"), of("y", "y")], ..State::default() }
+    }
+
+    #[test]
+    fn windows_pins_follow_starts_own_each_app_once() {
+        assert_eq!(with_windows().start_pins(), [r"C:\a.exe", "b", "x", "y"]);
+    }
+
+    #[test]
+    fn one_of_windows_taken_off_leaves_start_following_the_bar() {
+        let mut s = with_windows();
+        pin_to_start(&mut s, "X", false);
+        assert_eq!((s.start_pins(), &s.start, s.windows.len()), (keys(&[r"C:\a.exe", "b", "y"]), &None, 4));
+    }
+
+    #[test]
+    fn one_that_is_in_both_is_taken_off_both() {
+        let mut s = with_windows();
+        pin_to_start(&mut s, r"C:\a.exe", false);
+        pin_to_start(&mut s, "b", false);
+        assert_eq!(s.start_pins(), ["x", "y"]);
+    }
+
+    #[test]
+    fn one_taken_off_can_be_pinned_again_and_is_starts_own() {
+        let mut s = with_windows();
+        pin_to_start(&mut s, "x", false);
+        pin_to_start(&mut s, "x", true);
+        assert_eq!(s.start_pins(), [r"C:\a.exe", "b", "x", "y"]);
+        assert_eq!(s.start, Some(keys(&[r"C:\a.exe", "b", "x"])));
+    }
+
+    #[test]
+    fn one_taken_off_here_and_in_windows_shows_if_it_is_pinned_there_again() {
+        let mut s = with_windows();
+        let had = s.windows.clone();
+        pin_to_start(&mut s, "x", false);
+        assert!(!s.windows_has(had.clone()));
+        assert!(!is_on_start(&s, "x"));
+        assert!(s.windows_has(Vec::new()) && s.windows_has(had));
+        assert!(is_on_start(&s, "x"));
+    }
+
+    #[test]
+    fn a_start_with_nothing_pinned_is_told_from_one_that_follows_the_bar() {
+        let dir = store::default_dir().join("state-start");
+        let mut s = State { pins: keys(&["a"]), ..State::default() };
+        pin_to_start(&mut s, "a", false);
+        s.save(&dir).unwrap();
+        assert_eq!((State::load(&dir).start, State::load(&dir).pins), (Some(Vec::new()), keys(&["a"])));
+    }
+
+    #[test]
+    fn order_of_the_buttons() {
+        assert_eq!(arrange(&keys(&["p1", "p2", "P1"]), &keys(&["x", "P2", "y", "X"]), &[]), ["p1", "p2", "x", "y"]);
+        assert_eq!(arrange(&[], &keys(&["b", "a"]), &[]), ["b", "a"]);
+        assert!(arrange(&[], &[], &[]).is_empty());
+    }
+
+    #[test]
+    fn an_app_that_is_not_pinned_keeps_its_place_among_the_pins() {
+        let before = keys(&["x", "p1", "y", "z", "p2"]);
+        assert_eq!(arrange(&keys(&["p1", "p2"]), &keys(&["x", "Y", "z", "new"]), &before), ["x", "p1", "y", "z", "p2", "new"]);
+    }
+
+    #[test]
+    fn what_it_came_after_may_have_closed() {
+        let before = keys(&["p1", "gone", "x", "p2"]);
+        assert_eq!(arrange(&keys(&["p1", "p2"]), &keys(&["x"]), &before), ["p1", "x", "p2"]);
+    }
+
+    #[test]
+    fn one_pinned_or_unpinned_where_it_is_does_not_move() {
+        let before = keys(&["p1", "x", "p2"]);
+        assert_eq!(arrange(&keys(&["p1", "x", "p2"]), &keys(&["x"]), &before), before);
+        assert_eq!(arrange(&keys(&["p2"]), &keys(&["p1", "x"]), &before), before);
+    }
+
+    #[test]
+    fn the_pins_follow_the_bar() {
+        let mut s = State { pins: keys(&["a", "b", "c"]), ..State::default() };
+        order_pins(&mut s, &keys(&["C", "x", "a", "b"]));
+        assert_eq!(s.pins, ["c", "a", "b"]);
+    }
+}

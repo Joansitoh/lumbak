@@ -65,17 +65,20 @@ param([switch]$Stable, [switch]$Yes, [switch]$Uninstall)
     # ---- what's installed ----
     $installed = Get-ItemProperty $Key -ErrorAction SilentlyContinue
     $current = if ($installed) { [string]$installed.DisplayVersion } else { $null }
-    $uninstaller = if ($installed) { ([string]$installed.UninstallString).Trim('"') } else { $null }
+    # lumbak 2 uninstalls itself ("...\lumbak.exe" --uninstall); before it, an uninstall.exe did.
+    $uninstall = if ($installed) { [string]$installed.UninstallString } else { '' }
+    $own = $uninstall -match '^"([^"]+)"\s+--uninstall$'
+    $uninstaller = if ($own) { $Matches[1] } elseif ($uninstall) { $uninstall.Trim('"') } else { $null }
 
     function Remove-Lumbak {
         if (-not $uninstaller -or -not (Test-Path $uninstaller)) { return Fail (T "lumbak's uninstaller wasn't found." 'No se encuentra el desinstalador de lumbak.') }
         Step (T 'Uninstalling lumbak...' 'Desinstalando lumbak...')
-        $p = Start-Process $uninstaller -ArgumentList '/S' -Wait -PassThru
-        # The NSIS uninstaller copies itself to %TEMP% and returns at once: wait for the folder to go.
+        $p = Start-Process $uninstaller -ArgumentList $(if ($own) { '--uninstall --quiet' } else { '/S' }) -Wait -PassThru
+        # Either one leaves a copy of itself in %TEMP% to delete its own file, and returns at once: wait for the file to go.
         $dir = Split-Path $uninstaller
         for ($i = 0; $i -lt 60 -and (Test-Path (Join-Path $dir 'lumbak.exe')); $i++) { Start-Sleep -Milliseconds 500 }
         if ($p.ExitCode -ne 0 -or (Test-Path (Join-Path $dir 'lumbak.exe'))) { return Fail (T 'The uninstall did not finish.' 'La desinstalación no ha terminado.') }
-        Ok (T 'lumbak was uninstalled. Your taskbar is back; your settings stay in %APPDATA%\lumbak.' 'lumbak se ha desinstalado. Tu barra de tareas ha vuelto; tus ajustes siguen en %APPDATA%\lumbak.')
+        Ok (T 'lumbak was uninstalled. Your taskbar is back; your settings stay, in case you return.' 'lumbak se ha desinstalado. Tu barra de tareas ha vuelto; tus ajustes se quedan, por si vuelves.')
     }
 
     if ($Uninstall) {
@@ -213,11 +216,6 @@ param([switch]$Stable, [switch]$Yes, [switch]$Uninstall)
         if ($p.ExitCode -ne 0 -or -not $now -or $now.DisplayVersion -ne $latest) {
             $failed = $p.ExitCode
             throw (T 'the installer did not finish the install' 'el instalador no ha terminado la instalación')
-        }
-        if (-not $current) {
-            # What the installer's "Run lumbak when Windows starts" box does (checked by default).
-            $exe = Join-Path ([string]$now.InstallLocation).Trim('"') 'lumbak.exe'
-            Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' lumbak "`"$exe`" --autostart"
         }
         Write-Host ''
         if ($update) {

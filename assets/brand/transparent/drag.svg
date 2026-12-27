@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" role="img" aria-label="Barra · Arrastre">
+<style>
+@media (prefers-reduced-motion: no-preference) {
+@keyframes br-t-drag-eyes {
+  0% { transform: translate(-6px,0.5px) rotate(0deg) scale(1,1) }
+  50% { transform: translate(-2px,0.5px) rotate(0deg) scale(1,1) }
+  100% { transform: translate(-6px,0.5px) rotate(0deg) scale(1,1) }
+}
+.br-t-drag-eyes { transform-origin: 0 0; transform-box: view-box; animation: br-t-drag-eyes 1300ms ease-in-out infinite both }
+@keyframes br-t-drag-face {
+  0% { transform: translate(0px,-1.4px) rotate(-6deg) scale(0.95,1.1) }
+  50% { transform: translate(0px,-1.4px) rotate(6deg) scale(0.95,1.1) }
+  100% { transform: translate(0px,-1.4px) rotate(-6deg) scale(0.95,1.1) }
+}
+.br-t-drag-face { transform-origin: 0 0; transform-box: view-box; animation: br-t-drag-face 1300ms ease-in-out infinite both }
+@keyframes br-t-drag-line {
+  0% { transform: translate(-2px,0px) rotate(0deg) scale(0.7,1) }
+  50% { transform: translate(-6px,0px) rotate(0deg) scale(0.7,1) }
+  100% { transform: translate(-2px,0px) rotate(0deg) scale(0.7,1) }
+}
+.br-t-drag-line { transform-origin: 0 0; transform-box: view-box; animation: br-t-drag-line 1300ms ease-in-out infinite both }
+}
+</style>
+<defs><mask id="br-t-drag-cut" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="-14" y="-8" width="28" height="16">
+<rect x="-14" y="-8" width="28" height="16" fill="white"/><g transform="translate(4 0)" fill="black"><g class="br-t-drag-eyes"><g transform="translate(-2.5 0)"><rect x="-1" y="-2.1" width="2" height="4.2" rx="1"/></g><g transform="translate(2.5 0)"><rect x="-1" y="-2.1" width="2" height="4.2" rx="1"/></g></g></g>
+</mask></defs>
+
+<g transform="translate(16 15)"><g class="br-t-drag-face"><g mask="url(#br-t-drag-cut)"><rect x="-12" y="-5" width="24" height="10" rx="2.7" fill="white"/></g></g></g>
+<g transform="translate(20 22.15)"><g class="br-t-drag-line"><rect x="-4" y="-.75" width="8" height="1.5" rx=".75" fill="white"/></g></g>
+</svg>

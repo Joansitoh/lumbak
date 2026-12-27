@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" role="img" aria-label="Barra · Dormido">
+<style>
+@media (prefers-reduced-motion: no-preference) {
+@keyframes br-a-sleep-lids {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1.45,0.23) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1.45,0.23) }
+}
+.br-a-sleep-lids { transform-origin: 0 0; transform-box: view-box; animation: br-a-sleep-lids 3400ms ease-in-out infinite both }
+@keyframes br-a-sleep-eyes {
+  0% { transform: translate(-4px,0.8px) rotate(0deg) scale(1.15,1) }
+  50% { transform: translate(-4px,0.5px) rotate(0deg) scale(1.15,1) }
+  100% { transform: translate(-4px,0.8px) rotate(0deg) scale(1.15,1) }
+}
+.br-a-sleep-eyes { transform-origin: 0 0; transform-box: view-box; animation: br-a-sleep-eyes 3400ms ease-in-out infinite both }
+@keyframes br-a-sleep-face {
+  0% { transform: translate(0px,1px) rotate(0deg) scale(1.02,0.8) }
+  50% { transform: translate(0px,0.6px) rotate(0deg) scale(1,0.88) }
+  100% { transform: translate(0px,1px) rotate(0deg) scale(1.02,0.8) }
+}
+.br-a-sleep-face { transform-origin: 0 0; transform-box: view-box; animation: br-a-sleep-face 3400ms ease-in-out infinite both }
+@keyframes br-a-sleep-line {
+  0% { transform: translate(-4px,0px) rotate(0deg) scale(0.5,1) }
+  50% { transform: translate(-4px,0px) rotate(0deg) scale(0.74,1) }
+  100% { transform: translate(-4px,0px) rotate(0deg) scale(0.5,1) }
+}
+.br-a-sleep-line { transform-origin: 0 0; transform-box: view-box; animation: br-a-sleep-line 3400ms ease-in-out infinite both }
+}
+</style>
+<defs><mask id="br-a-sleep-cut" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="-14" y="-8" width="28" height="16">
+<rect x="-14" y="-8" width="28" height="16" fill="white"/><g transform="translate(4 0)" fill="black"><g class="br-a-sleep-eyes"><g transform="translate(-2.5 0)"><g class="br-a-sleep-lids"><rect x="-1" y="-2.1" width="2" height="4.2" rx="1"/></g></g><g transform="translate(2.5 0)"><g class="br-a-sleep-lids"><rect x="-1" y="-2.1" width="2" height="4.2" rx="1"/></g></g></g></g>
+</mask></defs>
+<rect width="32" height="32" rx="7.2" fill="#0b0b0d"/>
+<g transform="translate(16 15)"><g class="br-a-sleep-face"><g mask="url(#br-a-sleep-cut)"><rect x="-12" y="-5" width="24" height="10" rx="2.7" fill="white"/></g></g></g>
+<g transform="translate(20 22.15)"><g class="br-a-sleep-line"><rect x="-4" y="-.75" width="8" height="1.5" rx=".75" fill="white"/></g></g>
+</svg>

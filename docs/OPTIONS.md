@@ -1,0 +1,167 @@
+# Options (proposal)
+
+A proposal for the owner to trim. v1's `settings.json` has about 150 keys, 37 templates and a Settings app of 23 pages.
+`docs/brief/v1-settings-layout.png` is one section of one page: ten controls, three of them sliders, one with a warning
+that it doesn't work with the chosen look. v2 must not get there again.
+
+## The rule
+
+An option exists only if it passes all six:
+
+1. **People really differ on it.** Two values that real users defend, not one that somebody might want one day. If a
+   good default settles it, it is not an option.
+2. **It does its job by itself.** It works in every state where it is shown, with no warning beside it and no other
+   option to set first. Where it would not work, it is not shown.
+3. **It is not part of a look.** Sizes, corners, colours, spacing, how an open app is marked, where Start sits: that is
+   what a look *is*. Choosing Windows 7 gives the Windows 7 bar.
+4. **Windows doesn't already hold it.** Dark or light, transparency and animations are read
+   from Windows. (So were the language and the accent; the owner asked for a choice of each, and Windows' is one of its values.)
+5. **It is a choice, not a dial.** A switch or two to four named values. No sliders, no free colours, no text fields. (But those the
+   owner asked for: the accent and the icons' colours, and the sliders under "Settings".)
+6. **It fits the count.** Ten options for the whole program, at most two that belong to one look. An eleventh replaces
+   one, or its reason is written here.
+
+No hidden keys: an option that exists only in the file is still an option, and the worst kind.
+
+What the user arranges by hand is not an option and needs no Settings: pinning, folders of apps, the order of the apps and of the bar's
+parts, which tray icons are hidden. That is done on the bar, as in Windows, and kept in a state file (the parts' order, which
+the looks go by, with the settings). What one app's icon has of its own is kept there too, though it is chosen in the settings:
+its picture (`app_icons`), being left out of the look they all have (`plain_icons`), and the look it has then (`icon_looks`: a
+line `app|tint=#ff5c8a strength=100 plate=dark corners=44 border=accent width=6 glow=40 size=100` for each, with the values of the
+settings below, in hundredths; an app left out with no line there is plain: its own colors, no background, full size). A folder has the
+same three, under `folder:<its number>`, and its name and its sign in `folders` (a line `number|sign|name` for each, the sign as its
+hexadecimal code, or nothing for the small icons of its apps). So is whether all of Windows 10's quick
+actions show, or only the first row (`tiles_unfolded`), and whether the welcome tour was seen (`welcomed`; the tour has no option of
+its own: it offers the look, the accent, the glass and starting with Windows, and Settings > System opens it again).
+
+## For every look
+
+| Option | Values | Why people differ |
+|---|---|---|
+| Look | Islands · Base · Windows 10 · Windows 8.1 · Windows 7 | The point of the program. Islands and Base are ours; Base is one bar against the edge. (Windows 11 is still in the file's values but not offered: the owner named the other three) |
+| Position | Bottom · Top · Left · Right | Habit, and how wide screens are: at a side the bar takes room there is plenty of. The same on every monitor. For now a flat look (Windows 10, Windows 7) has only the first two. It is one layout, turned (`ARCHITECTURE.md`, "At the other edges"). The owner asked for the sides |
+| Hide automatically | Off · On | Small screens against always-visible. Never over a full-screen app, as in Windows: no second option for it |
+| Screens | All · Only the main one | Second monitors used for games or video |
+| Each monitor's own windows (`apps_by_monitor`) | Off · On | A monitor for each task, or one desk of several monitors. The pins and the folders are on every bar; asleep with only the main one's. The owner asked for it |
+| If it doesn't fit (`overflow`) | Compress (`compress`) · Scroll (`scroll`) | Everything in sight and tighter, or everything at its size and the wheel to go along it. Compress to begin with: nothing is out of sight without having been asked for, and a bar that fits is the same in both. Past what it can give, it scrolls too. The owner asked for it |
+| Accent color (`accent`) | Lumbak's own blue (`default`) · Windows' own, whatever it is (`windows`) · a colour (`"#rrggbb"`: seven offered, and any other picked by hand). Anything else in the file is the first | What is on or chosen, everywhere. The owner asked for it, as v1 had it. In Windows 10's and Windows 7's looks the first two are both Windows' own, as those looks have always been; a colour of the user's is followed there too, a little darker where white words go on it |
+| App names | Off · On | Windows 11's most contested change: icons alone, or a button with its title. Not shown in Islands |
+| Alt+Tab | Windows' own · Pictures · Icons · List | Habit, and how many windows one has: a picture tells two documents apart, an icon is found faster, a list fits the most. The next nine are ours' own, asleep while it is Windows' own; place and order are settled |
+| Alt+Tab: show the keys (`alt_tab_keys`) | On · Off | A line along its foot that says what each key does: a help until one knows them. The owner asked for it, as for the next eight |
+| Alt+Tab: type to search (`alt_tab_search`) | On · Off | Many windows are found by name; or the letters go on to the window in front |
+| Alt+Tab: minimised windows (`alt_tab_minimized`) | On · Off | Put away to be out of the way, or only for a moment |
+| Alt+Tab: only this monitor's windows (`alt_tab_here`) | Off · On | A monitor for each task, or one desk of several monitors |
+| Alt+Tab: one entry per app (`alt_tab_apps`) | Off · On | One thinks of windows, or of apps |
+| Alt+Tab: the key above Tab (`alt_tab_same`) | On · Off | With Alt, only through the windows of the app in front; or that key is some program's shortcut |
+| Alt+Tab: size (`alt_tab_size`) | Medium · Small · Large | Bigger pictures, or a smaller panel |
+| Alt+Tab: behind it (`alt_tab_behind`) | Nothing (`none`) · Dim the screen (`dim`) | What was being done still there to be seen, or only the panel |
+| Alt+Tab: docked to the bar (`alt_tab_docked`) | Off · On | In the middle of the screen, where one looks, or out of the bar as its other islands. Any of the three kinds |
+| Start menu | From its tile · In the main pill · Windows' own | A menu apart, one panel for everything, or the one they know |
+| Start: its mark (`start_icon`) | Rounded panes · Windows' panes · Dots · lumbak's · Circle | It is the first thing on the bar. Only with its tile. The owner asked for it |
+| Start: where it opens (`start_place`) | Over its tile · In the middle | Near the pointer, or always in the same place. Only with its tile. The owner asked for it |
+| Start: the Windows key opens it (`start_key`) | On · Off | Ours with the pointer and Windows' own with the key. The owner asked for it |
+| Start: what it shows (`start_pins`, `start_used`, `start_greeting`, `start_user`, `start_power`) | Each on or off; the most used off to begin with | Whoever has the pins on the bar doesn't need them twice; whoever never turns the PC off there wants no button for it. The greeting is only the main pill's. The owner asked for it |
+| Start: Windows' pinned apps too (`start_windows`) | On · Off | What is pinned from Windows itself ("Pin to Start" on a shortcut) shows after lumbak's own pins. Off, only lumbak's. The owner asked for it |
+| Start with Windows | On · Off | Trying it without committing to it |
+| A mark for each window (`window_marks`) | On · Off | Under an app, one for each window up to three; or one for all, as in Windows |
+| End task in an app's menu (`end_task`) | On · Off | The right click on an app with a window can cut its process at once, as Task Manager does. On, as the owner asked; off for who fears a slip of the hand: nothing is asked before |
+| A click goes round the windows (`click_cycles`) | On · Off | On the app in front: to its next window, or out of the way as in Windows. With one window, always out of the way |
+| Drag the previews (`drag_previews`) | On · Off | A live picture dropped on the screen takes its window there. For whoever only wants to click them |
+| Widgets (`widgets`) | The list of those that are on: the load (`load`), on to begin with; AI usage (`ai`) and the peripherals (`devices`), off; or none | What is on the bar besides what a taskbar has. Off, it costs nothing. Three for now; the place of each is in the bar's order (`load`, `ai` and `devices` in `order`; a file of before one of them has it after the one before it). The owner asked for it, as a page of the settings with a card for each, where its own options are. (It took the place of `system_load`: a file that has only that one, off, is read as no widgets) |
+| Load: what it tells (`load_values`) | Processor (`cpu`) · Memory (`ram`) · Graphics card (`gpu`) · Its memory (`vram`) · Windows' disk (`disk`) · Network down (`down`) · Network up (`up`), each or none, in any order (the network's two, if both are, are one value in two small lines, where the first of them is, and one tile in the settings: one way alone is for who writes the file) | What one watches: a game fills the card, work the memory, a download the network. The owner asked for it |
+| Load: which drives (`load_disks`) | Windows' (`windows`) · All (`all`): every fixed one, up to eight | One disk that fills, or several to keep an eye on. The owner asked for it |
+| Load: how (`load_look`) | Numbers · Rings (`rings`) · Charts (`charts`) | Read a figure, see it from the corner of the eye, or how it has been this last minute. The owner asked for the three |
+| Load: a click | Its history · Task Manager | A look at the last minutes (with a button there for Task Manager), or a program to end. The owner asked for it |
+| AI: whose plans (`ai_providers`) | Any of the 44 of `core::ai::SOURCES`, by v1's ids, in the order they are shown; or none. By an app's sign-in: `claude_cli`, `codex_local`, `cursor`, `copilot`, `gemini`, `grok`, `windsurf`, `zed`, `jetbrains`, `kiro`. Plans, by a key: `opencode_go`, `zai`, `zhipu`, `kimi`, `minimax`, `minimax_cn`, `amp`, `factory`, `kilo`, `cline`, `warp`, `synthetic`, `chutes`, `commandcode`, `devpass`, `zenmux`, `neuralwatt`. APIs, by a key: `anthropic_admin`, `openai_admin`, `openrouter`, `deepseek`, `moonshot`, `moonshot_cn`, `huggingface`, `vercel`, `elevenlabs`, `deepgram`, `fal`, `deepinfra`, `venice`, `poe`, `tavily`, `linkup`, `atlascloud` | Whoever pays for one wants to see that one: they are added and taken away in the settings. (`claude` and `codex`, of the first copies, are still read.) The keys are never here: Windows' Credential Manager has them. The owner asked for it, as for the next three |
+| AI: only in the panel (`ai_panel`) | Those of `ai_providers` that the pill doesn't tell of; none | The pill has room for four: the first four that aren't here. With so many added, one chooses which are seen at a glance |
+| AI: how (`ai_look`) | Numbers (`numbers`) · Rings (`rings`) | As the load's, and apart from it |
+| AI: what it shows (`ai_shows`) | Used (`used`) · Left (`left`) | Some count what they have spent, some what remains. One choice for all the limits |
+| AI: a mark of the pace (`ai_pace`) | Off · On | On each bar of the panel, where the figure would be at an even pace: past it the user is spending too fast, and it is amber if it will run out before it starts anew. Not everybody wants one more thing to read. The owner asked for it |
+| Peripherals: which (`devices_kinds`) | Mouse (`mouse`) · Keyboard (`keyboard`) · Headphones (`audio`) · Controller (`gamepad`) · Others (`other`), each or none | A keyboard with a cable, or one that always says the same, is only in the way. The owner asked for the widget, as v1 has it, and so for the next four |
+| Peripherals: how many on the pill (`devices_many`) | 1 to 4, one to begin with; the ones with least battery first | One is enough to know whether something has to be charged; the panel has them all |
+| Peripherals: the number (`devices_numbers`) | On · Off | Off, the pill has only what each is, in red if it is low |
+| Peripherals: when a battery is low (`devices_low`) | 10, 20 or 30 %, 20 to begin with; the file takes 1 to 99 | One lasts weeks and another an afternoon |
+| Peripherals: only when one is low (`devices_only_low`) | On · Off, off to begin with | Whoever wants to hear of it only when there is something to do |
+| Status panel: its sections (`quick_sections`) | Wide tiles (`wide`) · Sliders (`sliders`) · Small tiles (`small`) · Foot (`foot`), each or none, in any order (the foot is always the last). All four to begin with, in that order | Whoever only wants the volume has only the volume. The owner asked for it, as for the next two |
+| Status panel: wide tiles (`quick_wide`) | `network` · `bluetooth` · `sound` · `power`, each or none, in any order; all of them to begin with | What one looks at before pressing. One the PC doesn't have isn't shown |
+| Status panel: small tiles (`quick_small`) | To begin with `quiet` · `dark` · `night_light` · `keep_awake` · `screenshot` · `color_picker` · `cast` · `project`; and `energy_saver` · `airplane` · `hotspot` · `accessibility` · `captions` · `sharing` · `windows_settings`, in any order | The ones each person uses. The tiles of a flat look's notifications are these and the wide ones |
+| The look in the Start menu too (`icons_in_start`) | Off · On | The Start menu's apps wear the look the bar's icons have (Windows 10's menu not yet). Off, they are as they are. The owner asked for it |
+| Icon pack (`icon_pack`) | None · a folder | A set of icons drawn alike, for every app that has a file in it. The owner asked for it |
+| Icons: color (`icon_tint`, `icon_tint_strength`) | Their own (`own`) · the accent, whatever it is (`accent`) · a colour (`"#rrggbb"`: white and six more offered, and any other picked by hand); how much of it, 0.1 to 1 | A row of icons all of one kind, or each as its maker drew it. The owner asked for it, as for the rest of the icons' |
+| Icons: background (`icon_plate`) | None (`none`) · Dark (`dark`) · Light (`light`) · Accent (`accent`) | The same shape behind each, whatever its own |
+| Icons: the background's corners (`icon_plate_corners`) | 0 (square) to 1 (a circle); 0.44 to begin with | Those of the bar around them are of any roundness too |
+| Icons: border (`icon_border`, `icon_border_width`) | None (`none`) · the accent (`accent`) · a colour (`"#rrggbb"`); how wide, 0.02 to 0.14 of the background | A line that tells the icon from what is behind. Only with a background |
+| Icons: outer glow (`icon_glow`) | 0 (none) to 1 | A neon sign, in the border's colour. Only with a border |
+| Icons: size (`icon_scale`) | 0.6 to 1 of their place | More air between them, without another bar |
+| Language (`language`) | Automatic (`auto`) · English (`en`) · Español (`es`) · Português (Brasil) (`pt-br`), from a list with their flags | A Windows in one language and a taste for another. Automatic is Windows' own, or the nearest to it, and English for one we don't speak. The dates go with it. The owner asked for it |
+| Update channel (`update_channel`) | Stable · Nightly | Each version as it is made, or only those that are done. The owner asked for it |
+| Update by itself (`update_auto`) | On · Off | Never to think of it, or to say when the taskbar restarts |
+
+Past the ceiling of ten: the owner asked for each monitor's own windows, what a bar that doesn't fit does, the accent, those of Alt+Tab's and of Start's own, the windows' marks and clicks, the load's, the AI widget's, the status panel's, the icons' pack and look, the language and the updates' channel.
+
+## Per look
+
+| Look | Its own options | Fixed, because that is the look |
+|---|---|---|
+| **Windows 11** | Apps: centred · left (Windows 11 has it too) | Icon and bar size, rounded highlight, the line under open apps, centred Start, tray with Quick settings |
+| **Windows 10** | none | Square, flat, accent line under open apps, Start at the left, wide tray, "show desktop" sliver |
+| **Windows 8.1** | none | The bar in the accent, see-through and not blurred; a plate under open apps, Start at the left, "show desktop" zone; the charms if they come back |
+| **Windows 7** | none | Aero glass, button with glow, the orb, classic tray, "show desktop" button |
+| **Islands** | Glass: blur · liquid | Separate pills, centred, floating, a pill grows into its panel |
+| **Base** | none: it has all of Islands' | One bar of the same glass against its edge, 40 px high, square; the apps in the middle and the rest at its two ends, in the user's order; a panel comes out over its part |
+
+In Windows' looks (10, 8.1 and 7) what is only of ours (Islands and Base) is not read, and is asleep in the settings window: the glass, the corners,
+what a bar that doesn't fit does, all of the main pill (there is none: Windows' banners stay), the order of the parts, a mark for each window (its line says one or
+several), the date (always there) and all of the Start menu's (its button opens a menu of its own whatever `start_menu` and its own options say).
+The sound, the clock and the notifications open lumbak's own as Windows 10 had them (Windows 7's look has a volume, a clock and hidden icons of its own; the signs of the network and the
+battery open theirs, the flag the notifications, and the orb a Start menu of two columns: [WINDOWS7.md](WINDOWS7.md); 8.1's has a volume,
+a clock and a pane with six tiles of its own, which don't follow the tiles chosen for the quick settings; its Start is all of the screen but the bar, with the same pins as tiles: [WINDOWS81.md](WINDOWS81.md)). A page with nothing awake says why in a line.
+
+v1's other templates (mac-dock, liquid, focus, code, studio, neon, synthwave, arena, stealth...) are not looks of v2
+unless the owner names one. A new look is a new row here with at most two options.
+
+## The ten controls of the picture
+
+| v1 control | In v2 |
+|---|---|
+| Lock the bar | Gone: the apps move only if dragged, and the bar's parts only after "Arrange the bar" in its menu |
+| Position (4 values) | Kept |
+| Hide automatically | Kept |
+| Shape (4 values, 2 disabled, a warning) | The look decides |
+| Line after Start | The look decides |
+| Open apps (4 values) | The look decides |
+| Show desktop (3 values) | The look decides |
+| Icon size (slider) | The look decides; Windows' display scale does the rest |
+| Bar height (slider) | The look decides |
+| Corners (slider) | The look decides |
+
+Ten controls become two.
+
+## Settings
+
+The owner turned down one short page: with several looks, each with options of its own, it needs places to go. So:
+one window, an app's, with its pages down the left side in groups: Personalization (Style, Appearance, Icons), Parts (Taskbar, Widgets, Start menu, Alt + Tab), System and Performance. Style is the look picker, a picture of each. No search, no previews to keep in step with the bar: changing an
+option changes the bar behind the window at once. The ten-option count above was the owner's to raise, and they did: what
+the main pill tells, which widgets there are, what the load and the AI widget show, what the clock says, how apps are marked and clicked, which Start menu opens. The sliders are theirs too:
+the pills' corners, and what is a matter of how much in the icons' look (the colour's strength, the background's corners, the border's width, the glow, the size). The order of the bar is arranged on the bar; System has the button that puts it back, and the language.
+
+The naming rules of v1's `lumbak-ux` skill still hold when the texts are written: name the effect the user sees, use
+Windows' own words, positive switches, no hint that repeats its label.
+
+## Changed where it is, with no control
+
+What is put in order by hand has no place in the settings: the order of the bar and of the pins, the tray's icons and
+their drawer, the folders; and in the Start menu, by a right click, its own pins (`start_pins` in `state.toml`: the bar's until one
+is changed there), those of Windows' own Start taken off it (`windows_start_off`; pinned there anew, they show again) and the apps that are not to be among the most used (`unlisted` in `started.toml`). To have one back in that list,
+its line is taken out of the file: there is no button for it yet.
+
+## Not decided here
+
+- Widgets: which others there will be. (The load, AI usage and the peripherals are the first, with options of their own.)
+- Another account for an AI program, chosen from its panel, and a second key for one provider. The widget only reads now.
+- Notifications: the panel is Windows' own, or lumbak's. The pill tells of one that comes (`pill_notifications`), and can
+  take the place of Windows' banners (`quiet_banners`, off by default; without the first it does nothing). (Start is lumbak's
+  now, with those above. Alt+Tab too, which of the four.)
+- Which languages come next, and who reviews them. What one takes is in LANGUAGES.md.
+- Whether v1's `settings.json` is read on the first run. With this list, only look, position, auto-hide and screens
+  could be carried over.

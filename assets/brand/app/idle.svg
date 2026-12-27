@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" role="img" aria-label="Barra · Reposo">
+<style>
+@media (prefers-reduced-motion: no-preference) {
+@keyframes br-a-idle-lids {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  18% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  18.96% { transform: translate(0px,0px) rotate(0deg) scale(1.15,0.22) }
+  19.32% { transform: translate(0px,0px) rotate(0deg) scale(1.15,0.22) }
+  20.4% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  59% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  59.96% { transform: translate(0px,0px) rotate(0deg) scale(1.15,0.22) }
+  60.32% { transform: translate(0px,0px) rotate(0deg) scale(1.15,0.22) }
+  61.4% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  82% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  82.88% { transform: translate(0px,0px) rotate(0deg) scale(1.15,0.22) }
+  83.21% { transform: translate(0px,0px) rotate(0deg) scale(1.15,0.22) }
+  84.2% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-a-idle-lids { transform-origin: 0 0; transform-box: view-box; animation: br-a-idle-lids 8000ms ease-in-out infinite both }
+@keyframes br-a-idle-eyes {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  39% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  42% { transform: translate(-7px,-0.2px) rotate(0deg) scale(1,1) }
+  58% { transform: translate(-7px,-0.2px) rotate(0deg) scale(1,1) }
+  61% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-a-idle-eyes { transform-origin: 0 0; transform-box: view-box; animation: br-a-idle-eyes 8000ms ease-in-out infinite both }
+@keyframes br-a-idle-face {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  20% { transform: translate(0px,-0.24px) rotate(0deg) scale(1,1.025) }
+  40% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  60% { transform: translate(0px,-0.24px) rotate(0deg) scale(1,1.025) }
+  80% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  90% { transform: translate(0px,-0.15px) rotate(0deg) scale(1,1.015) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-a-idle-face { transform-origin: 0 0; transform-box: view-box; animation: br-a-idle-face 8000ms ease-in-out infinite both }
+@keyframes br-a-idle-line {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  40% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  44% { transform: translate(-7px,0px) rotate(0deg) scale(1,1) }
+  59% { transform: translate(-7px,0px) rotate(0deg) scale(1,1) }
+  63% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-a-idle-line { transform-origin: 0 0; transform-box: view-box; animation: br-a-idle-line 8000ms ease-in-out infinite both }
+}
+</style>
+<defs><mask id="br-a-idle-cut" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="-14" y="-8" width="28" height="16">
+<rect x="-14" y="-8" width="28" height="16" fill="white"/><g transform="translate(4 0)" fill="black"><g class="br-a-idle-eyes"><g transform="translate(-2.5 0)"><g class="br-a-idle-lids"><rect x="-1" y="-2.1" width="2" height="4.2" rx="1"/></g></g><g transform="translate(2.5 0)"><g class="br-a-idle-lids"><rect x="-1" y="-2.1" width="2" height="4.2" rx="1"/></g></g></g></g>
+</mask></defs>
+<rect width="32" height="32" rx="7.2" fill="#0b0b0d"/>
+<g transform="translate(16 15)"><g class="br-a-idle-face"><g mask="url(#br-a-idle-cut)"><rect x="-12" y="-5" width="24" height="10" rx="2.7" fill="white"/></g></g></g>
+<g transform="translate(20 22.15)"><g class="br-a-idle-line"><rect x="-4" y="-.75" width="8" height="1.5" rx=".75" fill="white"/></g></g>
+</svg>

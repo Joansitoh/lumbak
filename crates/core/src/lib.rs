@@ -1,22 +1,53 @@
-//! lumbak's backend, for the bar and Settings (both apps/dock). Nothing here knows about a UI:
-//! producers push [`bus::Event`]s to whatever [`bus::Sink`] the frontend installed, and the rest
-//! are plain (blocking) functions.
-//!
-//! - [`shell`]: windows, taskbar, tray, run at startup
-//! - [`media`]: now playing, audio levels, volume
-//! - [`sources`]: AI usage, system stats, wallpaper, weather
-//! - [`bus`], [`settings`], [`watch`], [`secrets`]: events, settings.json / state.json,
-//!   producer subscriptions, API keys
-//! - [`update`]: new versions from GitHub Releases
-//! - [`presets`]: the bar's designs (Windows 7 to 11, lumbak's own)
-pub mod backup;
-pub mod bus;
-pub mod media;
-pub mod presets;
-pub mod secrets;
+//! What can be decided without Windows: settings, the looks, layout arithmetic, spring models,
+//! parsers. Everything here has tests.
+
+pub mod accent;
+pub mod action_center;
+pub mod aero;
+pub mod ai;
+pub mod banners;
+pub mod base;
+pub mod charm;
+pub mod choose;
+pub mod cover;
+pub mod devices;
+pub mod drawer;
+pub mod edge;
+pub mod field;
+pub mod fit;
+pub mod flat;
+pub mod folder_face;
+pub mod folders;
+pub mod gesture;
+pub mod hide;
+pub mod icon_look;
+pub mod install;
+pub mod json;
+pub mod keys;
+pub mod load;
+pub mod migrate;
+pub mod month;
+pub mod names;
+pub mod offers;
+pub mod order;
+pub mod own;
+pub mod own_icons;
+pub mod pill;
+pub mod played;
+pub mod quick;
+pub mod search;
 pub mod settings;
-pub mod shell;
 pub mod sounds;
-pub mod sources;
+pub mod spring;
+pub mod start_pins;
+pub mod state;
+pub mod store;
+pub mod svg;
+pub mod switch;
+pub mod tiles;
+pub mod timer;
+pub mod tint;
+pub mod toast;
 pub mod update;
-pub mod watch;
+pub mod waves;
+pub mod wins;

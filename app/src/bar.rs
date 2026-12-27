@@ -1,0 +1,1505 @@
+//! One monitor's bar, in the Islands look: the pill that says what is going on, a pill with the
+//! apps, one with the tray's icons and the network, sound and battery, and one with the clock. It
+//! says where things go and paints what changed; the compositor moves them. (In Windows 10's look it is
+//! one flat bar, with these parts on it: `flat` is what `bar/flat.rs` has of it, and what it changes. In our look Base the
+//! pills are on one glass, `base`: `bar/base.rs`.)
+use crate::accent;
+use lumbak_compose::{Accent, Context, Digits, Engine, Glass, Look, Painter, Plate, Result, Screen, Shape, Slide, Sound, Surface, Text, Thumb, Tint, arrive, fill, leave, logo, picture};
+use lumbak_core::edge::Edge;
+use lumbak_core::folders as folding;
+use lumbak_core::pill::{self, Face};
+use lumbak_core::settings::{Part, Widget};
+use lumbak_core::state::COMING;
+use lumbak_core::timer;
+use lumbak_core::wins::Marks;
+use lumbak_platform::icons::Icon;
+use lumbak_platform::status;
+use lumbak_platform::wins::{self, Button};
+use std::any::Any;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use windows::UI::Color;
+use windows::Win32::Foundation::RECT;
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+use windows::Win32::UI::WindowsAndMessaging::SetTimer;
+
+mod aero;
+mod arrange;
+mod away;
+mod base;
+mod cover;
+mod devices;
+mod dock;
+mod drawer;
+mod fit;
+pub mod flat;
+pub mod flyout;
+mod folders;
+mod home;
+mod load;
+mod marks;
+mod marks81;
+mod menu;
+mod music;
+pub mod own_icons;
+mod plans;
+mod peek_controls;
+mod pull;
+mod quick;
+mod rows;
+pub mod reply;
+#[cfg(test)]
+mod seen;
+mod sheet;
+mod skin;
+mod song;
+mod standing;
+mod start;
+mod widget;
+#[cfg(test)]
+pub use fit::tests::Trial;
+use skin::Kind;
+pub use arrange::Dropped;
+pub use drawer::{Moved, Sign, Stowed};
+pub use folders::Pulled;
+pub use home::{Home, Spot};
+pub use menu::{About, Act, Of};
+pub use peek_controls::{Control, Player};
+pub use plans::{brand, reason, told};
+pub use quick::{Quick, REACHES};
+pub use sheet::{Said, Sheet, edges, looks};
+pub use sheet::moved::{self, Old, Scene};
+pub use sheet::welcome::{Welcome, pretend as welcome_pretend};
+pub use widget::go;
+pub use start::{Ask, Pick, Start, asks as start_asks, keep as start_keeps, pretend as start_pretend, steps as start_steps, tell as start_tell};
+
+/// What a pill can grow into: the pill its panel, the status pill the quick settings.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Panel {
+    Home,
+    Quick,
+    /// A widget's pill, what it has more to tell.
+    Widget(Widget),
+    /// Not a pill grown: a glass that comes out of its tile.
+    Start,
+    /// No panel: the bar is loose, and its pills can be put in another order.
+    Arrange,
+    /// The same, out of the tray's arrow: the icons kept away.
+    Drawer,
+    /// The same, out of a folder among the apps: those it holds.
+    Folder,
+    /// Windows 10's own (`flyout.rs`), which come up in the corner.
+    Volume,
+    Calendar,
+    Notes,
+    /// And Windows 7's, over those signs: how the network is, and the battery.
+    Network,
+    Power,
+}
+
+/// The timer that tells the loop to drop what has left the bars ([`Bar::tidy`]); 0 with none.
+pub static TIDY: AtomicUsize = AtomicUsize::new(0);
+
+/// Something is leaving. One timer for all, pushed back by each: half a second after the last.
+fn tidy_soon() {
+    TIDY.store(unsafe { SetTimer(None, TIDY.load(Relaxed), 500, None) }, Relaxed);
+}
+
+pub const WHITE: Color = Color { A: 255, R: 255, G: 255, B: 255 };
+const TINT: Color = Color { A: 120, R: 22, G: 26, B: 34 };
+
+// The look, in logical px.
+/// How high the islands are. (A flat bar has its own: `flat::HEIGHT`, and `Bar::high` says which.)
+const HEIGHT: f32 = 36.0;
+/// What one app takes of the pill, and the icon in it.
+const SLOT: f32 = 40.0;
+const ICON: f32 = 22.0;
+const PAD: f32 = 10.0;
+const GAP: f32 = 8.0;
+/// From the ends of a short pill (the load, the status, the clock) to what it says.
+const ENDS: f32 = 22.0;
+/// Between the pills and the edge of the screen when the bar is the taskbar.
+pub const MARGIN: f32 = 6.0;
+/// A window's card among the live pictures of an app: its title over its picture. And the space
+/// around the cards, and from the panel to the pill.
+const CARD: (f32, f32) = (230.0, 170.0);
+const NAME: f32 = 32.0;
+const AROUND: f32 = 8.0;
+const ABOVE: f32 = 10.0;
+/// What a tray icon takes of its pill, and the icon in it; and what a glyph takes, and its size.
+const CELL: f32 = 26.0;
+const SMALL: f32 = 16.0;
+const SIGN: f32 = 24.0;
+const GLYPH: f32 = 15.0;
+
+/// An icon as it is asked for: of that app, so many px, and with the look the bar's have (`own_icons`) or as it is.
+type Key = (String, u32, bool);
+
+/// Every icon asked for so far. One that isn't here yet is read on a worker
+/// thread (files, COM: a few ms each), which says so with `WM_ICONS`; until then, and if the app has
+/// none, a letter stands in.
+pub struct Icons {
+    have: HashMap<Key, Option<Icon>>,
+    wanted: Vec<Key>,
+    /// Asked for and not here yet.
+    asked: Vec<Key>,
+    /// Those that came in place of another, the last time (`own_icons`).
+    fresh: Vec<Key>,
+    /// How many times they were asked for again: what was read before the last of them no longer counts.
+    round: u32,
+    from: Receiver<own_icons::Read>,
+    to: Sender<own_icons::Read>,
+}
+
+impl Icons {
+    pub fn new() -> Self {
+        let (to, from) = channel();
+        Icons { have: HashMap::new(), wanted: Vec::new(), asked: Vec::new(), fresh: Vec::new(), round: 0, from, to }
+    }
+
+    /// The app's icon as it is.
+    pub fn get(&mut self, app: &str, px: u32) -> Option<&Icon> {
+        self.ask(app, px, false)
+    }
+
+    /// And with the look the user gave the bar's: only for the bar's own apps and folders.
+    pub fn dressed(&mut self, app: &str, px: u32) -> Option<&Icon> {
+        if folding::is(app) { self.folder(app, px) } else { self.ask(app, px, true) }
+    }
+
+    fn ask(&mut self, app: &str, px: u32, dressed: bool) -> Option<&Icon> {
+        // (A notification of our own has no sender; and the place of what is being dragged in is empty.)
+        if app.is_empty() || app == COMING {
+            return None;
+        }
+        let key = (app.to_string(), px, dressed);
+        if !self.have.contains_key(&key) {
+            self.have.insert(key.clone(), None);
+            self.wanted.push(key.clone());
+            self.asked.push(key.clone());
+        }
+        self.have[&key].as_ref()
+    }
+
+    /// Whether that one, asked for, is still being read; or any that a folder's may be made of. (If not, and there is none,
+    /// the app has none.)
+    fn waits(&self, app: &str, px: u32, dressed: bool) -> bool {
+        self.asked.iter().any(|a| (a.1, a.2) == (px, dressed) && (a.0 == folding::own(app) || folding::is(app) && folding::inside(app).any(|one| a.0 == one)))
+    }
+
+    /// Read what was asked for and isn't here, off this thread. `tell` runs there after each one.
+    pub fn fetch(&mut self, tell: fn()) {
+        if self.wanted.is_empty() {
+            return;
+        }
+        let (wanted, round, to) = (std::mem::take(&mut self.wanted), self.round, self.to.clone());
+        std::thread::spawn(move || {
+            unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+            for key in wanted {
+                let app = key.0.clone();
+                let icon = own_icons::read(&key.0, key.1, key.2);
+                if to.send(own_icons::Read { round, again: false, key, icon }).is_err() {
+                    break;
+                }
+                tell();
+                if !folding::is(&app) {
+                    wins::name(&app, None); // known by the time a menu says it
+                }
+            }
+        });
+    }
+
+    /// Take in what the worker read. True if any icon came or is another, or one is now known not to be.
+    pub fn arrived(&mut self) -> bool {
+        let mut any = false;
+        self.fresh.clear();
+        for own_icons::Read { again, key, icon, .. } in self.from.try_iter().filter(|r| r.round == self.round) {
+            any |= !self.have.contains_key(&key);
+            self.asked.retain(|a| *a != key);
+            if !own_icons::same(self.have.get(&key).and_then(Option::as_ref), icon.as_ref()) {
+                any = true;
+                self.fresh.extend(again.then(|| key.clone()));
+            }
+            self.have.insert(key, icon);
+        }
+        any
+    }
+}
+
+/// What the pointer is on.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Hit {
+    Widget(Widget),
+    /// The button in the load's panel: Task Manager.
+    Tasks,
+    /// The button in the AI's panel: asking the providers again.
+    Again,
+    /// The button in the peripherals' panel: Windows' settings of Bluetooth and devices.
+    Bluetooth,
+    /// In the AI's panel, the button to the next page of it, or to the one before.
+    Page(bool),
+    Pill,
+    /// Something in the pill's panel.
+    Home(Spot),
+    /// Something in the status pill's panel, and how far across it (a slider's value), 0 to 1.
+    Quick(Spot, f32),
+    /// A window among the live pictures, by its place.
+    Peek(usize),
+    /// The Start menu's tile; and something in the menu, or nothing in particular.
+    Start,
+    Found(Option<Pick>),
+    App(usize),
+    /// An app of the open folder, by its place; its name, at its head; and the folder where there is nothing.
+    Inside(usize),
+    Head,
+    Folder,
+    /// A tray icon, by its place: those on the bar, then those in the drawer.
+    Tray(usize),
+    /// The arrow of the drawer; and the drawer where there is no icon.
+    Arrow,
+    Drawer,
+    /// The network, the sound and the battery: one button, as in Windows.
+    System,
+    /// On a flat bar each of the three by itself, and Windows' notifications and the desktop.
+    Sign(usize),
+    Notes,
+    Desktop,
+    /// There too, the arrow to the row of apps before the one that shows, or to the next (true).
+    Turn(bool),
+    /// In one of Windows 10's flyouts, where there is nothing.
+    Flyout,
+    Clock,
+    /// Any of the pills, while the bar is loose: then nothing on them answers.
+    Part(Part),
+}
+
+/// What is over the thing the pointer rests on: what it is in words (an app's name, the day over
+/// the clock), or an app's windows as live pictures, each with its title. One glass for all: it
+/// goes from one thing to the next, and what it holds changes in it.
+struct Peek {
+    on: Hit,
+    /// None of them: the name alone.
+    windows: Vec<isize>,
+    at: Shape,
+    /// The card the pointer is on.
+    hot: Option<usize>,
+    held: Held,
+    glass: Glass,
+}
+
+/// What a peek's glass holds, from the bottom: the light under the pointer's card, the words (the name, or
+/// each card's title), the pictures, and what each card can be asked.
+struct Held {
+    light: Plate,
+    words: Vec<Surface>,
+    pictures: Vec<Thumb>,
+    cards: Vec<peek_controls::Card>,
+}
+
+/// A window looked at whole: the monitor dimmed, and on that its live picture where the window is.
+struct Gaze {
+    of: isize,
+    picture: Option<Thumb>,
+    dim: Plate,
+}
+
+pub struct Bar {
+    peek: Option<Peek>,
+    gaze: Option<Gaze>,
+    /// A live picture pulled out of the previews, in the air over this screen.
+    flying: Option<pull::Flying>,
+    menu: Option<menu::Menu>,
+    start: Option<start::Open>,
+    /// Windows 10's, in that look.
+    ten: Option<start::Ten>,
+    eight: Option<start::Eight>,
+    seven: Option<start::Seven>,
+    pill: Glass,
+    /// What the pill says is on one of these; the other holds what it said before, fading away.
+    faces: [Surface; 2],
+    said: Option<Face>,
+    /// What the face for music has besides its words.
+    music: music::Music,
+    stale: bool,
+    /// The accent its face was last painted with.
+    tint: Color,
+    /// What the pill grows into, and whether it has.
+    home: home::Pieces,
+    /// The status pill's panel.
+    quick: quick::Pieces,
+    open: Option<Panel>,
+    /// What is typed in a notification's box, in the panel that is open.
+    draft: Option<reply::Draft>,
+    /// What a click in the panel can land on, as it was painted.
+    spots: Vec<(Shape, Spot)>,
+    title: Text,
+    pub dim: Text,
+    pub big: Text,
+    apps: Glass,
+    status: Glass,
+    clock: Glass,
+    /// What the user adds to the bar, each at its place in `Widget`: its pill, and what is on it and in its panel.
+    widgets: [widget::Shown; Widget::ALL.len()],
+    /// The button of the load's panel, while it is open.
+    button: Option<widget::Button>,
+    /// Which page the AI's panel is on, and how many it has.
+    page: usize,
+    pages: usize,
+    /// Under the pointer, in the apps' pill. The other like it stays on Start's tile while its menu is open; then, whether
+    /// the pointer is on the tile (`hold_start`).
+    light: Surface,
+    held: Surface,
+    holds: Option<bool>,
+    /// What the Start menu's tile shows is on the first of these; the other had its mark before.
+    flags: [Surface; 2],
+    /// One per app, in their order.
+    tiles: Vec<Surface>,
+    /// What the tiles show: each app, and the marks under it (a pin that isn't open has none).
+    shown: Vec<(String, Marks)>,
+    /// Those marks, app by app (`mark`).
+    marks: Vec<Vec<Plate>>,
+    /// Some tile was painted without its icon, which is still being read.
+    waits: bool,
+    folding: folders::Folding,
+    /// The tray's icons, here and in the drawer; and after them the glyphs of `system`, one picture.
+    tray: drawer::Tray,
+    signs: Surface,
+    system: String,
+    pub glyph: Text,
+    /// The options as last given (`set`): each part reads its own here.
+    chosen: lumbak_core::settings::Settings,
+    time: Surface,
+    face: Text,
+    pub letter: Text,
+    hot: Option<usize>,
+    /// What the pills are made of.
+    pub look: Look,
+    /// The window switcher is on this monitor ([`Bar::lend`]).
+    lent: bool,
+    /// And came out of this bar, which stays while it is there (`bar/dock.rs`).
+    docked: bool,
+    /// The pill the button went down on: it gives a little until the button comes up.
+    pressed: Option<usize>,
+    /// From the edge of the screen to the pills' foot, logical px.
+    lift: f32,
+    away: away::Away,
+    /// What a bar at a side writes with, besides the rest (`bar/standing.rs`).
+    pens: Option<standing::Pens>,
+    /// All that a flat bar has more than this. (Its pill is never seen, nor painted.)
+    flat: Option<flat::Flat>,
+    /// The one glass of our look Base.
+    base: Option<base::Base>,
+    /// The panels' glasses where they are not a pill grown, in the order of `flat::BOARDS`: made the first time each opens,
+    /// and out of sight after.
+    boards: [Option<Glass>; flat::BOARDS.len()],
+    /// What the button went down on, if it can be dragged; and the marks of a loose bar's pills.
+    hand: Option<arrange::Hand>,
+    grips: Vec<arrange::Grip>,
+    /// What the row's parts give up for it to fit (`bar/fit.rs`).
+    fit: fit::Given,
+    /// What the pills are in, to go along with a row wider than the screen; none on a flat bar. How far along it was
+    /// left; the app that was in front when it was last looked at; and whether the pills are masked at the edges.
+    slide: Option<Rc<Slide>>,
+    wish: f32,
+    front: Option<String>,
+    veiled: bool,
+    /// What is leaving (fading, shrinking), kept until it has gone.
+    gone: Vec<Box<dyn Any>>,
+    /// What is dragged from other programs is heard of (`crate::drops`), while its window is there.
+    pub drops: Option<lumbak_platform::drops::Accepts>,
+    /// Last: its windows go after what was drawn in them.
+    pub screen: Screen,
+}
+
+/// What there is for each part of the bar, at its place in `Part`.
+type Row = [Shape; Part::ALL.len()];
+
+impl Bar {
+    /// A bar of the look there is in `chosen`, for as long as it lives.
+    pub fn new(engine: &Engine, painter: &Painter, sound: &Sound, screen: Screen, lift: f32, chosen: &lumbak_core::settings::Settings) -> Result<Self> {
+        let scale = screen.scale;
+        let px = move |v: f32| (v * scale).round();
+        let (skin, edge) = (skin::Skin::of(chosen.look), screen.edge);
+        let (is_flat, is_base) = (skin.is_some(), chosen.look == lumbak_core::settings::Look::Base);
+        let high = standing::high(is_flat, is_base, edge.stands());
+        // (What it has along the bar, and across it.)
+        let sized = |along: f32, across: f32| {
+            let (w, h) = edge.pair((along, across));
+            Surface::new(painter, w as u32, h as u32)
+        };
+        // (Windows 10 writes with the typeface before Windows 11's.)
+        let written = |size, weight, colour| if is_flat { Text::named(painter, "Segoe UI", size, weight, colour) } else { Text::new(painter, size, weight, colour) };
+        let pens = if edge.stands() { Some(standing::Pens::new(written(px(standing::LITTLE), 400, WHITE)?)) } else { None };
+        let face = written(px(13.0), 600, WHITE)?;
+        let dim = written(px(12.5), 400, Color { A: 168, ..WHITE })?;
+        let letter = written(px(14.0), 600, WHITE)?;
+        let (w, h) = face.measure("00:00")?;
+        let time = Surface::new(painter, w as u32 + 2, h as u32)?;
+        let light = || -> Result<Surface> {
+            let light = sized(px(SLOT - 4.0), px(high - 8.0))?;
+            light.paint(|dc| fill(dc, Shape { x: 0.0, y: 0.0, w: light.size().0 as f32, h: light.size().1 as f32, r: px(16.0) }, Color { A: 30, ..WHITE }))?;
+            light.visual().SetOpacity(0.0)?;
+            Ok(light)
+        };
+        let (light, held) = (light()?, light()?);
+        let flags = [Surface::new(painter, 1, 1)?, Surface::new(painter, 1, 1)?];
+
+        let nowhere = Shape { x: 0.0, y: 0.0, w: 1.0, h: 1.0, r: 0.0 };
+        // On one bar only the ground is glass: these are boxes on it.
+        let glass = |screen: &Screen, at| if is_flat || is_base { Glass::bare(engine, screen, at) } else { Glass::new(engine, screen, at, TINT) };
+        let none = || glass(&screen, nowhere);
+        let (pill, apps, status, clock) = (none()?, none()?, none()?, none()?);
+        let flat = skin.map(|skin| flat::Flat::new(engine, painter, &screen, skin)).transpose()?;
+        let base = if is_base { Some(base::Base::new(engine, painter, &screen)?) } else { None };
+        let lift = if is_flat || is_base { lift - MARGIN } else { lift };
+        let shown = || widget::Shown::new(painter, scale, none()?);
+        let widgets = [shown()?, shown()?, shown()?];
+        let faces = [sized(1.0, px(high))?, sized(1.0, px(high))?];
+        let (signs, glyph) = (sized(1.0, px(high))?, if is_flat { Text::named(painter, flat::ICONS, px(GLYPH), 400, WHITE)? } else { Text::glyphs(painter, px(GLYPH), WHITE)? });
+        let tray = match &flat {
+            // (At a side it has two of them beside each other.)
+            Some(f) => drawer::Tray::new(painter, (&f.arrow, f.skin.arrow.0), (f.skin.sizes.cell, high), if edge.stands() { 2 } else { 1 }, scale, edge)?,
+            None => drawer::Tray::new(painter, (&glyph.tinted(Color { A: 200, ..WHITE }), drawer::ARROW), (CELL, high), 1, scale, edge)?,
+        };
+        let slide = if is_flat { None } else { Some(Rc::new(Slide::new(painter, &screen)?)) };
+        let faint = Color { A: 140, ..WHITE };
+        let small = if is_flat { Text::named(painter, flat::ICONS, px(10.0), 400, faint)? } else { Text::glyphs(painter, px(10.0), faint)? };
+        let (home, quick) = (home::Pieces::new(painter, scale)?, quick::Pieces::new(painter, scale, [written(px(11.0), 400, Color { A: 200, ..WHITE })?, small])?);
+        let music = music::Music::new(painter, sound, scale, edge.stands())?;
+        let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
+        let mut bar = Bar { chosen: Default::default(), peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, stale: false, tint: accent::now(), home, quick, open: None, draft: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, look: Look::Glass, lent: false, docked: false, pressed: None, lift, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, gone: Vec::new() };
+        // Made where they belong but under the edge of the screen: they come up from there.
+        let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
+        // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
+        let row = bar.shapes();
+        let [_, pill, apps, status, clock, ..] = row.map(below);
+        for (widget, _) in Widget::ALL {
+            let at = row[widget.part() as usize];
+            bar.widgets[widget as usize].glass = glass(&bar.screen, if is_flat { below(at) } else { at })?;
+        }
+        bar.pill = glass(&bar.screen, pill)?;
+        for face in &bar.faces {
+            face.visual().SetOpacity(0.0)?;
+            bar.pill.hold(face.visual())?;
+            bar.pill.rest(face.visual())?;
+        }
+        bar.music.on(&bar.pill, px(high))?;
+        bar.apps = glass(&bar.screen, apps)?;
+        bar.status = glass(&bar.screen, status)?;
+        bar.clock = glass(&bar.screen, clock)?;
+        bar.tray.on(&bar.status, &bar.signs, px(high))?;
+        if let Some(slide) = &bar.slide {
+            bar.glasses().into_iter().try_for_each(|glass| glass.ride(slide))?;
+        }
+        // (The panels that are glasses of their own are made when they open.)
+        if !bar.apart() {
+            bar.widgets.iter().try_for_each(|w| w.stand.on(&w.glass))?;
+            bar.home.stand.on(&bar.pill)?;
+            bar.quick.stand.on(&bar.status)?;
+        }
+        // (And a flat bar's lights are plates.)
+        if !is_flat {
+            let start = edge.pair((px(PAD), 0.0));
+            let light = edge.pair((px(PAD + 2.0), px(4.0)));
+            bar.light.place(light.0, light.1)?;
+            bar.apps.hold(bar.light.visual())?;
+            bar.apps.hold(bar.held.visual())?;
+            for flag in &bar.flags {
+                flag.visual().SetOpacity(0.0)?;
+                flag.place(start.0, start.1)?;
+                bar.apps.hold(flag.visual())?;
+            }
+            // (As the options the bar has until it is told the user's: `set` goes from there.)
+            bar.paint_flag()?;
+            bar.flags[0].visual().SetOpacity(if bar.start_in_pill() { 0.0 } else { 1.0 })?;
+        }
+        if !edge.stands() {
+            bar.time.place(px(ENDS), (px(high) - bar.time.size().1 as f32) / 2.0)?;
+        }
+        bar.clock.hold(bar.time.visual())?;
+        Ok(bar)
+    }
+
+    fn px(&self, v: f32) -> f32 {
+        (v * self.screen.scale).round()
+    }
+
+    /// Keep `thing`, which is leaving (tell it to fade first), until it has gone; then it is dropped.
+    /// Nothing leaves in a cut, and nothing that left stays in memory.
+    pub fn bin(&mut self, thing: impl Any) {
+        self.gone.push(Box::new(thing));
+        tidy_soon();
+    }
+
+    /// Drop what has gone. The loop calls it when `TIDY` fires.
+    pub fn tidy(&mut self) {
+        self.gone.clear();
+        self.unveil();
+        self.withdraw();
+    }
+
+    /// How wide the tray's icons and the glyphs are together, with what a flat bar has between them. (All that is "wide" of a
+    /// bar is along it.)
+    fn signs_width(&self) -> f32 {
+        self.px(self.cell()) * self.tray.wide().div_ceil(self.abreast()) as f32 + self.system_width() + self.between()
+    }
+
+    fn system_width(&self) -> f32 {
+        self.px(SIGN) * self.system.chars().count().div_ceil(self.abreast()) as f32
+    }
+
+    /// Where the pills belong now, each at its place in `Part` whatever their order on the screen (`order`).
+    fn shapes(&self) -> Row {
+        if self.stands() { self.beside_row(self.in_row()) } else { self.in_row() }
+    }
+
+    /// The same, before a panel leaves its row for the side of a bar that stands.
+    fn in_row(&self) -> Row {
+        let (row, most) = self.laid();
+        let (x, y) = self.pair((self.along(&row, most), 0.0));
+        row.map(|s| Shape { x: s.x - x, y: s.y - y, ..s })
+    }
+
+    /// The same with the row at its start, and how far along it can go: nothing, if the screen has room for all of it.
+    /// One row, centred as a whole: when one changes width, its neighbours give way.
+    /// Out of the way, as many px under the edge. All of it is worked out for the bottom edge, and turned to the bar's
+    /// own at the end (`lumbak_core::edge`): "wide" is along the bar, and "high" from its edge into the screen.
+    fn laid(&self) -> (Row, f32) {
+        if let Some(flat) = &self.flat {
+            return (self.flat_shapes(flat), 0.0);
+        }
+        let (width, height) = (self.screen.long(), self.screen.deep());
+        let (h, foot, gap) = (self.px(self.high()), height - self.px(self.lift) + self.sunk(), self.gap());
+        let apps_w = self.px(self.first()) + self.step() * self.shown.len() as f32 + self.px(PAD);
+        // (A tray icon and a glyph have some air of their own in their cells.)
+        let status_w = self.signs_width() + 2.0 * self.before_tray();
+        let clock_w = self.pair(self.time.size()).0 as f32 + 2.0 * self.ends();
+        // Open, the pill is its panel: the same glass, its foot where it was. (At a side it leaves its row: `beside_row`; and
+        // on one bar it stays as it is.)
+        let open = self.open.filter(|_| !self.stands() && !self.apart());
+        let (pill_w, pill_h) = if open == Some(Panel::Home) { self.home_size() } else { (self.pair(self.faces[0].size()).0 as f32, h) };
+        let (status_w, status_h) = if open == Some(Panel::Quick) { self.quick_size() } else { (status_w, h) };
+        // With nothing to tell yet, a widget's pill takes no place: it waits under the edge of the screen.
+        let [load, ai, devices] = Widget::ALL.map(|(widget, _)| self.widget_size(widget));
+        let sizes = [load, (pill_w, pill_h), (apps_w, h), (status_w, status_h), (clock_w, h), ai, devices];
+        let widths = sizes.map(|s| s.0);
+        let gaps = widths.iter().filter(|w| **w > 0.0).count() as f32 - 1.0;
+        // (One bar goes to the very ends of its edge, and so do the parts there: the corners of the screen are theirs.)
+        let (total, air) = (widths.iter().sum::<f32>() + gaps * gap, if self.base.is_some() { 0.0 } else { self.px(GAP) });
+        let most = (total + 2.0 * air - width).max(0.0).ceil();
+        let mut x = if most > 0.0 { air } else { ((width - total) / 2.0).round() };
+        let mut row = widths.map(|w| Shape { x: 0.0, y: foot - h, w, h, r: self.corner(h / 2.0) });
+        let order = self.order();
+        if self.base.is_some() {
+            let apps = order.iter().position(|part| *part == Part::Apps).unwrap_or(0);
+            for (part, x) in order.into_iter().zip(lumbak_core::base::places(order.map(|part| widths[part as usize]), apps, width, gap, air)) {
+                row[part as usize].x = x;
+            }
+        } else {
+            for part in order {
+                let pill = &mut row[part as usize];
+                pill.x = x;
+                if pill.w > 0.0 {
+                    x += pill.w + gap;
+                }
+            }
+        }
+        for (at, (w, tall)) in row.iter_mut().zip(sizes) {
+            *at = match w {
+                0.0 => Shape { y: height + self.px(8.0), w: h, ..*at },
+                _ => Shape { y: foot - tall, h: tall, r: self.corner(if tall > h { self.px(28.0) } else { h / 2.0 }), ..*at },
+            };
+        }
+        (row.map(|s| self.screen.turn(s)), most)
+    }
+
+    /// So many px towards what a panel stands on: its foot, or its top in one that hangs.
+    fn edgeward(&self, by: f32) -> f32 {
+        if self.screen.hangs() { -by } else { by }
+    }
+
+    /// The top of the pills' row in a pill that may be open: its foot, or its top in a bar at the top. (Its left, in one
+    /// that stands.)
+    fn row_in(&self, pill: Shape) -> f32 {
+        match self.screen.edge {
+            Edge::Bottom => pill.y + pill.h - self.px(self.high()),
+            Edge::Top => pill.y,
+            Edge::Left | Edge::Right => pill.x,
+        }
+    }
+
+    /// Whether that point of the screen's window is as deep as the pills' row, or between it and the edge: of an open
+    /// panel, where its pill was.
+    pub fn on_row(&self, at: (f32, f32)) -> bool {
+        self.screen.point(at).1 >= self.screen.deep() - self.px(self.lift) + self.sunk() - self.px(self.high())
+    }
+
+    /// The pills are made of this from now on: the blur, or the liquid look (which takes the
+    /// graphics card's driver into the process while any glass has it).
+    pub fn look(&mut self, look: Look) -> Result<()> {
+        if self.flat() {
+            return Ok(());
+        }
+        self.look = look;
+        if let Some(menu) = &self.menu {
+            menu.look(&self.screen, look)?;
+        }
+        if let Some(start) = &self.start {
+            start.look(&self.screen, look)?;
+        }
+        self.tray.look(&self.screen, look)?;
+        // (Its pills, or its one bar and the panels it has had.)
+        let own = match &self.base {
+            Some(b) => std::iter::once(&b.ground).chain(self.boards.iter().flatten()).collect(),
+            None => self.glasses().to_vec(),
+        };
+        own.into_iter().chain(self.peek.as_ref().map(|p| &p.glass)).try_for_each(|glass| glass.look(&self.screen, look))
+    }
+
+    /// The options are these now: at the bar's start and after every change in the settings. Each part
+    /// that follows one does here what the change asks of it.
+    pub fn set(&mut self, chosen: &lumbak_core::settings::Settings) -> Result<()> {
+        let (first, tile) = (self.first(), !self.start_in_pill());
+        let was = std::mem::replace(&mut self.chosen, chosen.clone());
+        if (was.pill_waves, was.pill_artist) != (chosen.pill_waves, chosen.pill_artist) {
+            self.track_set()?;
+        }
+        if was.order != chosen.order {
+            self.ordered()?;
+        }
+        if was.corners != chosen.corners || was.overflow != chosen.overflow {
+            self.lay()?;
+        }
+        if was.start_icon != chosen.start_icon {
+            self.start_sign(tile)?;
+        }
+        self.start_set(first)
+    }
+
+    pub fn chosen(&self) -> &lumbak_core::settings::Settings {
+        &self.chosen
+    }
+
+    /// A corner that is `whole` px when the pills are whole pills, as round as the options say.
+    fn corner(&self, whole: f32) -> f32 {
+        (whole * self.chosen.corners as f32 / 20.0).round()
+    }
+
+    pub fn opened(&self) -> Option<Panel> {
+        self.open
+    }
+
+    /// A pill becomes its panel, or goes back: one piece of glass. What it held leaves fast and
+    /// what it holds now comes in softly, while its neighbours give way. One panel at a time.
+    /// (Paint it first: `head`, `quick`.)
+    pub fn open(&mut self, to: Option<Panel>) -> Result<()> {
+        self.menu_away()?;
+        if self.open != to {
+            self.draft = None;
+            if let Some(panel) = to {
+                self.comes_from(panel);
+            }
+        }
+        for (panel, small, big) in [(Panel::Home, &[self.faces[0].visual()][..], self.home.stand.visual()), (Panel::Quick, &self.tray.ends()[..], self.quick.stand.visual())] {
+            let (was, is) = (self.open == Some(panel), to == Some(panel));
+            if was != is {
+                // (On one bar what the panel came out of stays as it was.)
+                let small = if self.apart() { &[][..] } else { small };
+                let (leaves, arrives) = if is { (small, &[big][..]) } else { (&[big][..], small) };
+                leaves.iter().try_for_each(|v| leave(v))?;
+                arrives.iter().try_for_each(|v| arrive(v))?;
+            }
+        }
+        self.turn_widgets(to)?;
+        self.turn_boards(to)?;
+        self.hold_start(to == Some(Panel::Start))?;
+        // And the Start menu into its tile, or with the pill's panel.
+        if let Some(start) = self.start.take_if(|start| to != Some(start.panel())) {
+            start.leave(if self.flat() { self.low(start.at, flat::UP) } else { self.start_tile() })?;
+            self.bin(start);
+        }
+        self.ten_away(to)?;
+        self.eight_away(to)?;
+        self.seven_away(to)?;
+        if to != Some(Panel::Drawer) {
+            self.drawer_away()?;
+        }
+        if to != Some(Panel::Folder) {
+            self.folder_away()?;
+        }
+        if to != Some(Panel::Quick) {
+            self.quick.let_all_go()?;
+        }
+        if to != Some(Panel::Home) {
+            self.home.still()?;
+        }
+        if to != Some(Panel::Arrange) {
+            self.fasten()?;
+        }
+        self.open = to;
+        self.lay()?;
+        self.stage()
+    }
+
+    /// Send the pills where they belong, and take the pointer there.
+    pub fn lay(&mut self) -> Result<()> {
+        self.lay_rows()?;
+        let was = self.fit;
+        let words = self.refit()?;
+        self.go_along()?;
+        let row @ [load, pill, apps, status, clock, ai, devices] = self.shapes();
+        let [line, ground] = self.edge(&row);
+        let reach = |s: Shape| RECT { left: s.x as i32, top: s.y as i32, right: (s.x + s.w) as i32, bottom: (s.y + s.h) as i32 };
+        let peek = self.peek.as_ref().filter(|p| !p.windows.is_empty()).map_or(pill, |p| p.at);
+        let menu = self.menu.as_ref().map_or(pill, |m| m.at);
+        let start = self.start_at().unwrap_or(pill);
+        let drawer = self.tray.at().or(self.folder_at()).unwrap_or(pill); // (one panel at a time)
+        // (With the switcher on it, all of the monitor takes the pointer, for the switcher.)
+        let whole = Shape { x: 0.0, y: 0.0, w: self.screen.size().0, h: self.screen.size().1, r: 0.0 };
+        let line = if self.lent { reach(whole) } else { line };
+        let flat = if self.apart() { self.flat_reach() } else { [pill; 2] };
+        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(load), reach(ai), reach(devices), reach(pill), reach(apps), reach(status), reach(clock), reach(peek), reach(menu), reach(start), reach(drawer), line, ground]);
+        // Pressed, a pill (not a panel) gives a little around its middle, and swings back when let
+        // go. What takes the pointer stays where it was. (On one bar it is the light under it that tells.)
+        let risen = |i: usize, s: Shape| {
+            if self.pair((s.w, s.h)).1 > self.px(self.high()) || self.pressed != Some(i) || self.apart() {
+                return s;
+            }
+            let give = ((s.w * 0.0225).round(), (s.h * 0.0225).round());
+            Shape { x: s.x + give.0, y: s.y + give.1, w: s.w - 2.0 * give.0, h: s.h - 2.0 * give.1, r: s.r - self.pair(give).1 }
+        };
+        self.glasses().into_iter().zip(row).enumerate().try_for_each(|(i, (glass, place))| glass.go(self.lifted(i, place).unwrap_or_else(|| risen(i, place))))?;
+        self.lay_flat()?;
+        self.lay_base()?;
+        if let Some(panel) = self.board() {
+            self.glass_of(panel).go(self.panel_at(panel))?;
+        }
+        if self.fit != was {
+            self.give(was)?;
+        }
+        if words {
+            self.stage()?;
+        }
+        self.tray.follow(&self.status, self.signs_width(), self.system_width())?;
+        crate::signs::placed(self.screen.input(), || self.tray_places());
+        Ok(())
+    }
+
+    /// What has something over it (an app, or anything else that says what it is), and the windows
+    /// shown as live pictures there (none: words alone).
+    pub fn peeked(&self) -> Option<(Hit, &[isize])> {
+        self.peek.as_ref().map(|p| (p.on, &p.windows[..]))
+    }
+
+    /// The middle of what the pointer can rest on, along the bar.
+    fn middle(&self, on: Hit) -> f32 {
+        if let Some(at) = self.span(on) {
+            return at.x + at.w / 2.0;
+        }
+        let row @ [_, pill, apps, status, clock, ..] = self.shapes();
+        let (tray, apps) = (self.run(status).0 + self.before_tray(), self.run(apps).0);
+        let half = |s: Shape| {
+            let (from, long) = self.run(s);
+            from + long / 2.0
+        };
+        match on {
+            Hit::App(n) => apps + self.tile_at(n) + self.px(SLOT) / 2.0,
+            Hit::Inside(n) => half(self.folder_cell(n).unwrap_or(row[2])),
+            Hit::Start => apps + self.px(PAD + SLOT * 0.5),
+            Hit::Tray(n) => half(self.tray_cell(n)),
+            Hit::Arrow => tray + self.px(CELL) / 2.0,
+            Hit::System => tray + self.signs_width() - self.system_width() / 2.0,
+            Hit::Clock => half(clock),
+            Hit::Widget(widget) => half(row[widget.part() as usize]),
+            Hit::Tasks | Hit::Again | Hit::Bluetooth => self.head_button().map_or(0.0, |(_, b)| half(b)),
+            _ => half(pill),
+        }
+    }
+
+    /// Over `on` (what the pointer rests on, and what it is called): the `windows` of an app as
+    /// live pictures, each with its title, or with none the words alone. Nothing: what is there
+    /// goes back where it came from. From one thing to the next, and from the name to the
+    /// pictures, the same glass goes there while what it held fades and what it holds now comes in.
+    pub fn peek(&mut self, engine: &Engine, painter: &Painter, on: Option<(Hit, &str)>, windows: &[(isize, &str)]) -> Result<()> {
+        // (Where a name and the pictures are not of the same stuff, one goes and the other comes.)
+        let (skin, kind) = (self.skin(), if windows.is_empty() { Kind::Name } else { Kind::Note });
+        if skin.is_some_and(|s| s.aero()) && self.peek.as_ref().is_some_and(|p| p.windows.is_empty() != windows.is_empty()) {
+            self.peek_away()?;
+        }
+        let Some((on, name)) = on else {
+            self.peek_away()?;
+            return self.lay();
+        };
+        let before = self.peek.take();
+        let ((card, around), title) = (self.cards(), self.px(skin.map_or(NAME, |s| s.title)));
+        // (On a flat bar a name and the previews may be of another colour each, and so what is written on them.)
+        let word = self.flat.as_ref().map(|f| f.word.tinted(self.ink(kind)));
+        let (face, dim) = word.as_ref().map_or((&self.face, &self.dim), |word| (word, word));
+        let said = face.measure(name)?;
+        // Four cards to a row at most. The name: a pill as wide as it is long, within reason; one of several lines
+        // (a tray icon's may be) as high as they are, and less round.
+        let round = |bar: &Bar, whole: f32| if bar.flat() { bar.curve(kind) } else { bar.corner(bar.px(whole)) };
+        let (w, h, r) = match windows.len() {
+            0 => (said.0.min(self.px(280.0)) + self.px(22.0), if name.contains('\n') { said.1 + self.px(10.0) } else { self.px(skin.map_or(26.0, |s| s.name)) }, round(self, 13.0)),
+            n => (2.0 * around + card.0 * n.min(4) as f32, 2.0 * around + card.1 * n.div_ceil(4) as f32, round(self, 24.0)),
+        };
+        let at = self.peek_at(on, (w, h, r));
+        let place = |i: usize| self.card_place(i);
+        let mut words = Vec::new();
+        if windows.is_empty() {
+            let word = Surface::new(painter, w as u32, h as u32)?;
+            word.paint(|dc| face.draw(dc, name, self.px(11.0), ((h - said.1) / 2.0).round(), w - self.px(22.0)))?;
+            words.push(word);
+        }
+        // (Each title by itself: those left close in when a window closes.)
+        for (i, (_, title_of)) in windows.iter().enumerate() {
+            let word = Surface::new(painter, card.0 as u32, title as u32)?;
+            word.paint(|dc| {
+                let th = dim.measure(title_of)?.1;
+                // (Windows 10 has the app's icon before each.)
+                let icon = match (&self.flat, on) {
+                    (Some(f), Hit::App(n)) => f.icons.get(n).and_then(Option::as_ref),
+                    _ => None,
+                };
+                let mut before = self.px(10.0);
+                if let Some(p) = icon {
+                    picture(dc, &p.bgra, (p.w, p.h), (before, ((title - p.h as f32) / 2.0).round()), (p.w as f32, p.h as f32))?;
+                    before += self.px(SMALL + 8.0);
+                }
+                dim.draw(dc, title_of, before, ((title - th) / 2.0).round(), card.0 - before - self.px(10.0) - self.cross_room())
+            })?;
+            word.place(place(i).0, place(i).1)?;
+            words.push(word);
+        }
+        // A window Windows has no picture of is a card with its title only.
+        let inset = self.px(peek_controls::INSET);
+        let pictures: Vec<Thumb> = windows
+            .iter()
+            .enumerate()
+            .filter_map(|(i, (window, _))| {
+                let (x, y) = place(i);
+                Thumb::new(engine, &self.screen, *window, Shape { x: x + inset, y: y + title, w: card.0 - 2.0 * inset, h: card.1 - title - inset, r: self.round(9.0) }).ok()
+            })
+            .collect();
+        let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: self.round(16.0) }, Color { A: if self.flat() { 9 } else { 28 }, ..WHITE })?;
+        light.visual().SetOpacity(0.0)?;
+        let light = if self.windows81() { self.card_plate(light)? } else { light };
+        let (glass, way) = match before {
+            // The glass that is there: what it held fades in it. The words come from the side it
+            // is going to.
+            Some(Peek { glass, held, on: was, windows: had, .. }) => {
+                // (From a name to previews: on a flat bar they may not be of the same colour.)
+                let other = self.plain(if had.is_empty() { Kind::Name } else { Kind::Note });
+                if other != self.plain(kind) {
+                    glass.tint(self.plain(kind))?;
+                }
+                held.words.iter().try_for_each(Surface::leave)?;
+                held.cards.iter().try_for_each(peek_controls::Card::leave)?;
+                held.light.fade(0.0)?;
+                held.pictures.iter().try_for_each(|p| p.fade(None, 0.0))?;
+                self.bin(held);
+                (glass, self.pair((self.px(14.0) * (self.middle(on) - self.middle(was)).clamp(-1.0, 1.0), 0.0)))
+            }
+            None => {
+                let glass = self.pane(engine, self.peek_from(on, at), TINT, kind)?;
+                if self.flat() {
+                    glass.appear()?;
+                }
+                (glass, self.screen.edge.towards(self.px(6.0)))
+            }
+        };
+        glass.hold(light.visual())?;
+        words.iter().try_for_each(|w| glass.hold(w.visual()))?;
+        for p in &pictures {
+            glass.hold(p.visual())?;
+            p.fade(Some(0.0), 1.0)?;
+        }
+        words.iter().try_for_each(|w| w.enter(way.0, way.1))?;
+        let cards = self.new_cards(painter, &glass, windows.len())?;
+        glass.go(at)?;
+        self.peek = Some(Peek { on, windows: windows.iter().map(|w| w.0).collect(), at, hot: None, held: Held { light, words, pictures, cards }, glass });
+        self.lay()
+    }
+
+    /// What is over something goes back where it came from.
+    fn peek_away(&mut self) -> Result<()> {
+        let Some(p) = self.peek.take() else { return Ok(()) };
+        p.glass.go(self.peek_from(p.on, p.at))?;
+        p.glass.fade(0.0)?;
+        self.bin(p);
+        Ok(())
+    }
+
+    /// What it comes out of beside `on`: the apps, but for what is in something that came out of the bar.
+    fn peek_over(&self, on: Hit) -> Shape {
+        let apps = self.shapes()[2];
+        match on {
+            // (What is in the drawer has the words over it, there; and a panel's button, over its panel, or under the
+            // button itself where the panel hangs: over it there is only the edge of the screen.)
+            Hit::Tray(n) if self.in_drawer(n) => {
+                let (cell, (x, y)) = (self.tray_cell(n), self.pair((0.0, self.px(4.0))));
+                Shape { x: cell.x + x, y: cell.y + y, w: cell.w - 2.0 * x, h: cell.h - 2.0 * y, ..cell }
+            }
+            Hit::Tasks | Hit::Again | Hit::Bluetooth => match self.head_button() {
+                Some((widget, _)) if self.screen.edge != Edge::Top => self.panel_at(Panel::Widget(widget)),
+                Some((_, button)) => button,
+                None => apps,
+            },
+            Hit::Inside(_) => self.folder_at().unwrap_or(apps),
+            _ => apps,
+        }
+    }
+
+    /// What it is born as and goes back to: a drop on the thing. (A flat one comes a little up, there.)
+    fn peek_from(&self, on: Hit, at: Shape) -> Shape {
+        if self.flat() {
+            return self.low(at, flat::UP_LITTLE);
+        }
+        let (w, h) = (self.px(SLOT), self.px(24.0));
+        self.screen.turn(Shape { x: self.middle(on) - w / 2.0, y: self.screen.lay(self.peek_over(on)).y - self.above() - h, w, h, r: self.corner(h / 2.0) })
+    }
+
+    /// Where one of that size and corners goes for `on`: beside what it comes out of, over the middle of the thing; or at a
+    /// side of an open folder with no room there.
+    fn peek_at(&self, on: Hit, (w, h, r): (f32, f32, f32)) -> Shape {
+        let (edge, over) = (self.skin().map_or(self.round(8.0), |s| self.px(s.gap)), self.peek_over(on));
+        let at = Shape { r, ..self.beside(over, self.above(), self.middle(on), (w, h), edge) };
+        let there = self.screen.lay(at);
+        match on {
+            Hit::Inside(n) if there.y < edge || there.y + there.h > self.screen.deep() - edge => {
+                // (At a side, x for y and back.)
+                let swap = |s: Shape| {
+                    let ((x, y), (w, h)) = (self.pair((s.x, s.y)), self.pair((s.w, s.h)));
+                    Shape { x, y, w, h, ..s }
+                };
+                swap(folders::aside(swap(at), swap(over), swap(self.folder_cell(n).unwrap_or(over)), self.above(), (self.screen.long(), self.screen.deep()), edge))
+            }
+            _ => at,
+        }
+    }
+
+    /// A window's card among the live pictures, and what is around them all.
+    fn cards(&self) -> ((f32, f32), f32) {
+        let (card, around) = self.skin().map_or((CARD, self.round(AROUND)), |s| (s.card, self.px(s.around)));
+        ((self.px(card.0), self.px(card.1)), around)
+    }
+
+    /// Whether something covers this monitor, bar or no bar: a window looked at whole, a picture in
+    /// the air, or the switcher.
+    pub fn gazing(&self) -> bool {
+        self.gaze.is_some() || self.flying.is_some() || self.lent
+    }
+
+    /// The window switcher comes to this monitor, or has done with it. Its windows are there for it, over
+    /// everything and taking the pointer anywhere on the monitor, also with the bar out of the way. `docked`: it comes
+    /// out of the bar.
+    pub fn lend(&mut self, on: bool, docked: bool) -> Result<()> {
+        (self.lent, self.docked) = (on, docked);
+        if on {
+            self.screen.show(true);
+        }
+        // (Otherwise as `settle` leaves it: the bar's own pointer, or the edge that calls it.)
+        let edge = self.edge(&self.shapes())[0] != RECT::default();
+        self.screen.listen(on || !self.out() || edge);
+        self.lay()
+    }
+
+    /// Look at a window whole (it, and its box in screen px, which is on this monitor): the rest is
+    /// dimmed and its live picture shown where the window is, under the bar. None: no more. From
+    /// one window to another the dark stays and the pictures change through each other.
+    pub fn gaze(&mut self, engine: &Engine, painter: &Painter, window: Option<(isize, RECT)>) -> Result<()> {
+        if self.gaze.as_ref().map(|g| g.of) == window.map(|w| w.0) {
+            return Ok(());
+        }
+        let before = self.gaze.take();
+        let Some((of, at)) = window else {
+            if let Some(g) = before {
+                g.dim.fade(0.0)?; // and the picture with it: it is on the dark
+                self.bin(g);
+            }
+            return Ok(());
+        };
+        let screen = self.screen.rect;
+        let dim = match before {
+            Some(Gaze { picture, dim, .. }) => {
+                picture.iter().try_for_each(|p| p.fade(None, 0.0))?;
+                self.bin(picture);
+                dim
+            }
+            None => {
+                let all = Shape { x: 0.0, y: 0.0, w: (screen.right - screen.left) as f32, h: (screen.bottom - screen.top) as f32, r: 0.0 };
+                let dim = Plate::new(painter, all, Color { A: 120, R: 0, G: 0, B: 0 })?;
+                dim.visual().SetOpacity(0.0)?;
+                self.screen.under(dim.visual())?;
+                dim.fade(1.0)?;
+                dim
+            }
+        };
+        // One Windows has no picture of: the dark alone.
+        let at = Shape { x: (at.left - screen.left) as f32, y: (at.top - screen.top) as f32, w: (at.right - at.left) as f32, h: (at.bottom - at.top) as f32, r: 0.0 };
+        let picture = Thumb::new(engine, &self.screen, of, at).ok();
+        if let Some(p) = &picture {
+            dim.visual().Children()?.InsertAtTop(p.visual())?;
+            p.fade(Some(0.0), 1.0)?;
+        }
+        self.gaze = Some(Gaze { of, picture, dim });
+        Ok(())
+    }
+
+    /// What the pill says must be painted again though it says the same (a picture came).
+    pub fn stale(&mut self) {
+        self.stale = true;
+    }
+
+    /// The pill says `face`. The same thing as before (the volume a little higher, a second less) is
+    /// painted in place; another comes in softly while the old one leaves quickly and the glass
+    /// takes its size. `cover` is the picture of what is playing.
+    pub fn say(&mut self, face: &Face, icons: &mut Icons, cover: Option<&Arc<Icon>>) -> Result<()> {
+        if self.flat() {
+            return Ok(());
+        }
+        // (Of another accent, what is painted with it gives its place as another face would.)
+        let tint = accent::now();
+        let tinted = matches!(face, Face::Idle(_) | Face::Volume(_)) && std::mem::replace(&mut self.tint, tint) != tint;
+        if self.said.as_ref() == Some(face) && !std::mem::take(&mut self.stale) && !tinted {
+            return Ok(());
+        }
+        let same = !tinted && self.said.as_ref().is_some_and(|s| pill::identity(s) == pill::identity(face));
+        let before = self.said.replace(face.clone());
+        if !same {
+            self.faces.swap(0, 1);
+        }
+        let (h, pad) = (self.px(self.high()), self.px(16.0));
+        let middle = |th: f32| ((h - th) / 2.0).round();
+        match face {
+            _ if self.stands() && !matches!(face, Face::Media(_)) => self.say_standing(face, icons)?,
+            Face::Idle(greeting) => {
+                let greeting = crate::greeting(*greeting);
+                let (w, th) = self.face.measure(greeting)?;
+                let dot = self.px(7.0);
+                self.faces[0].resize((pad + dot + self.px(10.0) + w + pad) as u32, h as u32)?;
+                self.faces[0].paint(|dc| {
+                    fill(dc, Shape { x: pad, y: middle(dot), w: dot, h: dot, r: dot / 2.0 }, tint)?;
+                    self.face.draw(dc, greeting, pad + dot + self.px(10.0), middle(th), f32::MAX)
+                })?;
+            }
+            Face::Volume(v) => {
+                let level = if v.muted { 0.0 } else { v.level as f32 };
+                let (mut one, text) = ([0; 4], format!("{level}%"));
+                let glyph = &*status::sound_glyph(&status::Sound { volume: level / 100.0, muted: v.muted }).encode_utf8(&mut one);
+                let ((gw, gh), (_, th)) = (self.glyph.measure(glyph)?, self.face.measure(&text)?);
+                // The number keeps the room of its widest, so the pill doesn't twitch.
+                let (bar, gap, room) = (self.px(130.0), self.px(12.0), self.face.measure("100%")?.0);
+                self.faces[0].resize((pad + gw + gap + bar + gap + room + pad) as u32, h as u32)?;
+                self.faces[0].paint(|dc| {
+                    self.glyph.draw(dc, glyph, pad, middle(gh), f32::MAX)?;
+                    let line = |w: f32, tint| fill(dc, Shape { x: pad + gw + gap, y: middle(self.px(6.0)), w, h: self.px(6.0), r: self.px(3.0) }, tint);
+                    line(bar, Color { A: 46, ..WHITE })?;
+                    line((bar * level / 100.0).max(self.px(6.0)), self.tint)?;
+                    self.face.draw(dc, &text, pad + gw + gap + bar + gap, middle(th), f32::MAX)
+                })?;
+            }
+            // Its sender's icon, or a bell.
+            Face::Notification(n) => self.card(icons.get(&n.sender, self.px(30.0) as u32), '\u{EA8F}', &n.title, &n.text, (150.0, 330.0))?,
+            Face::Media(t) => {
+                // Its picture and whether it plays change without a word painted again.
+                if !matches!(&before, Some(Face::Media(b)) if (&b.title, &b.artist) == (&t.title, &t.artist)) {
+                    self.track(&t.title, &t.artist)?;
+                }
+                self.art(&t.app, icons, cover)?
+            }
+            Face::Timer { kind, left, paused, .. } => {
+                let kind = match (paused, kind) {
+                    (true, _) => crate::say("Paused", "En pausa"),
+                    (_, timer::Kind::Focus) => crate::say("Focus", "Concentración"),
+                    _ => crate::say("Timer", "Temporizador"),
+                };
+                self.card(None, '\u{E916}', &timer::label(*left), kind, (60.0, 160.0))?
+            }
+        }
+        // Open, it is the panel that shows: the face waits under it for the pill to come back.
+        if !same && !self.unfaced() {
+            self.faces[1].leave()?;
+            self.faces[0].arrive()?;
+        } else if !same {
+            self.faces[1].visual().SetOpacity(0.0)?;
+        }
+        self.lay()?;
+        self.stage()
+    }
+
+    /// The pill is its panel now, and its face is not seen.
+    fn unfaced(&self) -> bool {
+        self.open == Some(Panel::Home) && !self.apart()
+    }
+
+    /// A face of two lines beside a picture (or a glyph, with none), as wide as its words within
+    /// those limits.
+    // ponytail: the picture's corners are square. Round ones when pictures can be cut to a shape.
+    fn card(&self, image: Option<&Icon>, glyph: char, title: &str, text: &str, (least, most): (f32, f32)) -> Result<()> {
+        let (h, side, edge) = (self.px(self.high()), self.px(26.0), self.px(9.0));
+        let (tw, sw) = (self.face.measure(title)?.0, self.dim.measure(text)?.0);
+        let room = tw.max(sw).clamp(self.px(least), self.px(most));
+        let x = edge + side + self.px(10.0);
+        self.faces[0].resize((x + room + self.px(16.0)) as u32, h as u32)?;
+        self.faces[0].paint(|dc| {
+            match image {
+                // In its square, as round as the pills are: a circle in a whole pill, as a song's cover.
+                Some(p) => lumbak_compose::cover(dc, &p.bgra, (p.w, p.h), Shape { x: edge, y: ((h - side) / 2.0).round(), w: side, h: side, r: self.corner(side / 2.0) })?,
+                None => {
+                    let mut one = [0; 4];
+                    let glyph = &*glyph.encode_utf8(&mut one);
+                    let (gw, gh) = self.glyph.measure(glyph)?;
+                    self.glyph.draw(dc, glyph, edge + ((side - gw) / 2.0).round(), ((h - gh) / 2.0).round(), f32::MAX)?
+                }
+            }
+            self.lines(dc, title, text, x, room)
+        })
+    }
+
+    /// Two lines at `x` in a face, one over the other in its middle; or the first alone.
+    fn lines(&self, dc: &Context, title: &str, text: &str, x: f32, room: f32) -> Result<()> {
+        let (h, th, sh) = (self.px(self.high()), self.face.measure(title)?.1, self.dim.measure(text)?.1);
+        if text.is_empty() {
+            return self.face.draw(dc, title, x, ((h - th) / 2.0).round(), room);
+        }
+        // (Closer than their line boxes, which have air of their own: the two read as one thing.)
+        let closer = self.px(3.0);
+        let top = ((h - th - sh + closer) / 2.0).round();
+        self.face.draw(dc, title, x, top, room)?;
+        self.dim.draw(dc, text, x, top + th - closer, room)
+    }
+
+    /// The size tray icons are wanted at here, px.
+    pub fn small(&self) -> u32 {
+        self.px(SMALL) as u32
+    }
+
+    /// The apps are these (one without windows is a pin), and `front` is the window in front. Paints
+    /// only if a tile changed.
+    pub fn show(&mut self, painter: &Painter, icons: &mut Icons, apps: &[Button], front: isize) -> Result<()> {
+        let asking = wins::asking();
+        let marks = |b: &Button| {
+            let windows: Vec<isize> = b.windows.iter().map(|w| w.hwnd).collect();
+            let marks = if folding::is(&b.app) { folding::mark(&windows, front) } else { lumbak_core::wins::marks(&windows, front, self.flat() || self.chosen.window_marks) };
+            Marks { asks: asking.iter().any(|w| windows.contains(w)), ..marks }
+        };
+        let now: Vec<(String, Marks)> = apps.iter().map(|b| (b.app.clone(), marks(b))).collect();
+        if now == self.shown {
+            return Ok(());
+        }
+        self.room_for(now.len())?;
+        self.reseat(&now)?;
+        let (wide, h, icon) = (self.px(self.button()), self.px(self.high()), self.px(self.icon()));
+        self.mark(painter, &now)?;
+        // The same apps: only their marks changed, and those are not painted.
+        if now.iter().map(|t| &t.0).eq(self.shown.iter().map(|t| &t.0)) {
+            self.shown = now;
+            return if self.follow() { self.lay() } else { Ok(()) };
+        }
+        // The tiles there are, and where.
+        let (carried, resized) = (self.carried(), now.len() != self.shown.len());
+        let mut before: Vec<(usize, String, Surface)> = std::mem::take(&mut self.shown).into_iter().zip(std::mem::take(&mut self.tiles)).enumerate().map(|(n, (shown, tile))| (n, shown.0, tile)).collect();
+        // (Not the first apps of a new bar, nor all of them painted again because an icon came: those are just there.)
+        let seen = before.iter().any(|b| !b.1.is_empty());
+        if let Some(f) = &mut self.flat {
+            let small = (SMALL * self.screen.scale).round() as u32;
+            f.icons = now.iter().map(|(app, _)| icons.get(app, small).map(|p| Icon { w: p.w, h: p.h, bgra: p.bgra.clone() })).collect();
+        }
+        let (mut tiles, mut gone) = (Vec::new(), Vec::new());
+        for (i, (app, _)) in now.iter().enumerate() {
+            // One that stays goes to its place. (The one in the hand is where the pointer has it.)
+            if let Some(n) = before.iter().position(|b| b.1 == *app) {
+                let (was, _, tile) = before.swap_remove(n);
+                if was != i && carried != Some(was) {
+                    gone.extend(self.reseat_tile(&tile, self.tile_to(was), self.tile_to(i))?);
+                }
+                tiles.push(tile);
+                continue;
+            }
+            let (tw, th) = self.pair((wide, h));
+            let tile = Surface::new(painter, tw as u32, th as u32)?;
+            // (Over the pills' marks it is a px higher; a folder's plate, which is bigger, another.)
+            let up = if self.flat() { 0.0 } else if folding::is(app) { self.px(2.0) } else { self.px(1.0) };
+            let at = ((tw - icon) / 2.0, (th - icon) / 2.0);
+            let at = if self.stands() { (at.0 + self.screen.edge.towards(-up).0, at.1) } else { (at.0, at.1 - up) };
+            tile.paint(|dc| if app == COMING { Ok(()) } else { self.app_icon(dc, icons.dressed(app, icon as u32), app, at, icon) })?;
+            self.hold_tile(tile.visual())?;
+            let (x, y) = self.tile_to(i);
+            match before.iter().find(|b| folding::is(&b.1) && folding::kin(&b.1, app)) {
+                // Out of a folder that was there: from its place. Or it is that one, with other apps in it.
+                Some((was, _, old)) => {
+                    let from = if self.stands() { (x, self.tile_at(*was)) } else { (self.tile_at(*was), y) };
+                    tile.place(from.0, from.1)?;
+                    tile.slide(x, y)?;
+                    if folding::is(app) { tile.cross(old, 200)? } else { tile.enter(0.0, 0.0)? }
+                }
+                None => {
+                    tile.place(x, y)?;
+                    if seen {
+                        tile.enter(0.0, 0.0)?;
+                    }
+                }
+            }
+            tiles.push(tile);
+        }
+        // Those that are no more go: into the folder that has them now, or where they are.
+        for (_, app, tile) in before.into_iter().filter(|b| !b.1.is_empty()) {
+            match now.iter().position(|(key, _)| folding::is(key) && folding::kin(key, &app)) {
+                Some(n) if !folding::is(&app) => {
+                    let (x, y) = self.pair((self.tile_at(n), 0.0));
+                    tile.sink(x, y)?
+                }
+                Some(_) => {} // (the same folder: its new face is fading in over it)
+                None => tile.leave()?,
+            }
+            gone.push(tile);
+        }
+        self.waits = now.iter().any(|(app, _)| icons.waits(app, icon as u32, true) || icons.waits(app, self.px(SMALL) as u32, false));
+        self.tiles = tiles;
+        if !gone.is_empty() {
+            self.bin(gone);
+        }
+        self.shown = now;
+        if self.skin().is_some_and(|s| s.aero()) {
+            // (The new tiles stand where the frames under them ask.)
+            (0..self.shown.len()).try_for_each(|i| self.underline(i, self.shown[i].1))?;
+        }
+        if self.follow() | resized { self.lay() } else { Ok(()) }
+    }
+
+    /// An icon came: paint the tiles again, if any was without its own.
+    pub fn refresh(&mut self, painter: &Painter, icons: &mut Icons, apps: &[Button], front: isize) -> Result<()> {
+        self.folder_icons(icons)?;
+        if !std::mem::take(&mut self.waits) {
+            return Ok(());
+        }
+        self.shown.iter_mut().for_each(|t| t.0.clear());
+        self.show(painter, icons, apps, front)
+    }
+
+    /// The clock says `text`.
+    pub fn tell(&mut self, text: &str) -> Result<()> {
+        if self.flat() {
+            return self.tell_flat();
+        }
+        if self.stands() {
+            return self.tell_standing(text);
+        }
+        // (With the seconds or the date it is longer: the clock's pill takes that width on its springs.)
+        let (w, h) = self.face.measure(text)?;
+        let was = self.time.size().0 as f32;
+        let grows = was as u32 != w as u32 + 2;
+        if grows {
+            self.time.resize(w as u32 + 2, h as u32)?;
+        }
+        self.time.paint(|dc| self.face.draw(dc, text, 1.0, 0.0, f32::MAX))?;
+        // (Longer or shorter by more than a figure, an option did it: it is seen to come.)
+        if was > 2.0 && (was - w).abs() > self.px(14.0) {
+            self.time.arrive()?;
+        }
+        if grows { self.lay() } else { Ok(()) }
+    }
+
+    /// What is at that point of the screen's window. While a menu shows, nothing: the pointer is the
+    /// menu's (`on_menu`) until it goes.
+    pub fn hit(&self, x: f32, y: f32) -> Option<Hit> {
+        if self.menu.is_none() { self.beneath(x, y) } else { None }
+    }
+
+    /// What is at that point, whether a menu shows or not.
+    pub fn beneath(&self, x: f32, y: f32) -> Option<Hit> {
+        // With something in the hand there is nothing under it to rest on, and a loose bar is only its pills.
+        if self.carrying() {
+            return None;
+        }
+        if self.open == Some(Panel::Arrange) {
+            return self.part_at(x, y).map(Hit::Part);
+        }
+        let row @ [_, pill, apps, status, clock, ..] = self.shapes();
+        let within = |s: Shape| x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
+        if let (Some(start), Some(at)) = (&self.start, self.start_at().filter(|at| within(*at))) {
+            match start.pick(at, x, y) {
+                // (In a bar at the top the field is in the row the pill was in: a click on it isn't one on the pill.)
+                None if start.panel() == Panel::Home && self.on_row((x, y)) && self.on_field(at, x, y) => return Some(Hit::Found(None)),
+                // In the pill, what isn't the menu's is its panel's; and in its foot, the pill's.
+                None if start.panel() == Panel::Home && start.instead().is_none() => {}
+                None if start.panel() == Panel::Home && self.on_row((x, y)) => return Some(Hit::Pill),
+                pick => return Some(Hit::Found(pick)),
+            }
+        }
+        // (What is over an app of an open folder may have had room nowhere but on it.)
+        if let Some(hit) = self.hit_peek(x, y).filter(|_| self.peek.as_ref().is_some_and(|p| matches!(p.on, Hit::Inside(_)))) {
+            return Some(hit);
+        }
+        if let Some(hit) = self.hit_ten(x, y).or_else(|| self.hit_eight(x, y)).or_else(|| self.hit_seven(x, y)).or_else(|| self.hit_drawer(x, y)).or_else(|| self.hit_folder(x, y)) {
+            return Some(hit);
+        }
+        if let Some((widget, _)) = self.head_button().filter(|(_, at)| within(*at)) {
+            return Some(widget::button_of(widget).0);
+        }
+        if let Some(next) = self.page_button(x, y) {
+            return Some(Hit::Page(next));
+        }
+        if let Some((widget, _)) = Widget::ALL.into_iter().find(|(widget, _)| within(row[widget.part() as usize]) && !self.flat()) {
+            return Some(Hit::Widget(widget));
+        }
+        if let Some(hit) = self.hit_peek(x, y) {
+            return Some(hit);
+        }
+        if let Some(flat) = &self.flat {
+            return self.flat_hit(flat, x, y);
+        }
+        if let Some(hit) = self.hit_board(x, y) {
+            return Some(hit);
+        }
+        if within(clock) {
+            return Some(Hit::Clock);
+        }
+        if within(pill) {
+            // The player's buttons, while the pointer has them out.
+            if let Some(key) = self.music_key(x, pill) {
+                return Some(Hit::Home(key));
+            }
+            // Open, it is the panel: one of its spots, or nothing in particular.
+            let spot = home::spot_at(&self.spots, x - pill.x, y - pill.y).filter(|_| self.unfaced());
+            return Some(spot.map_or(Hit::Pill, |(spot, _)| Hit::Home(spot)));
+        }
+        if within(status) && self.open == Some(Panel::Quick) && !self.apart() {
+            // Open, it is its panel: one of its spots, or nothing in particular.
+            return Some(home::spot_at(&self.quick.spots, x - status.x, y - status.y).map_or(Hit::System, |(spot, part)| Hit::Quick(spot, part)));
+        }
+        let along = self.along_at(x, y);
+        if within(status) {
+            return Some(self.hit_tray((along - self.run(status).0, 0.0)).unwrap_or(Hit::System));
+        }
+        // (The pill's end is the tile's too; with no tile, the first app's.)
+        let i = ((along - self.run(apps).0 - self.px(self.first())) / self.step()).floor();
+        if within(apps) && i < 0.0 && !self.start_in_pill() {
+            return Some(Hit::Start);
+        }
+        (within(apps) && (i as usize) < self.shown.len()).then_some(Hit::App(i as usize))
+    }
+
+    /// The window's card there, among the live pictures that are out.
+    fn hit_peek(&self, x: f32, y: f32) -> Option<Hit> {
+        let p = self.peek.as_ref().filter(|p| !p.windows.is_empty() && x >= p.at.x && x < p.at.x + p.at.w && y >= p.at.y && y < p.at.y + p.at.h)?;
+        let (card, around) = self.cards();
+        let (column, row) = (((x - p.at.x - around) / card.0).floor(), ((y - p.at.y - around) / card.1).floor());
+        let i = (row.max(0.0) * 4.0 + column.clamp(0.0, 3.0)) as usize;
+        Some(Hit::Peek(i.min(p.windows.len() - 1)))
+    }
+
+    /// The button went down there, or came up.
+    pub fn press(&mut self, at: Option<(f32, f32)>) -> Result<()> {
+        let menu = self.press_menu(at)?;
+        if self.flat() {
+            return self.press_flat(at.is_some() && !menu);
+        }
+        let pressed = at.filter(|_| !menu).and_then(|(x, y)| self.shapes().iter().position(|s| x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h));
+        if pressed == self.pressed {
+            return Ok(());
+        }
+        self.pressed = pressed;
+        self.press_base(at.is_some() && !menu)?;
+        self.lay()
+    }
+
+    /// The pointer is there, or gone: the light goes under that app.
+    pub fn point(&mut self, at: Option<(f32, f32)>) -> Result<()> {
+        self.away.near = at.is_some();
+        if self.menu.is_some() {
+            return self.point_menu(at);
+        }
+        self.point_start(at)?;
+        self.point_base(at)?;
+        let pill = self.shapes()[1];
+        self.over(self.open != Some(Panel::Arrange) && at.is_some_and(|(x, y)| x >= pill.x && x < pill.x + pill.w && y >= pill.y && y < pill.y + pill.h))?;
+        let hit = at.and_then(|(x, y)| self.hit(x, y));
+        // Among the live pictures, a light goes under the card.
+        let card = match hit {
+            Some(Hit::Peek(n)) => Some(n),
+            _ => None,
+        };
+        let (size, around) = self.cards();
+        if let Some(p) = self.peek.as_mut().filter(|p| p.hot != card) {
+            if let Some(n) = card {
+                let at = Shape { x: around + size.0 * (n % 4) as f32, y: around + size.1 * (n / 4) as f32, w: size.0, h: size.1, r: p.held.light.to().r };
+                match p.hot {
+                    Some(_) => p.held.light.go(at)?,
+                    None => p.held.light.put(at)?, // it was out: it appears there
+                }
+            }
+            if card.is_some() != p.hot.is_some() {
+                p.held.light.fade(if card.is_some() { 1.0 } else { 0.0 })?;
+            }
+            p.hot = card;
+        }
+        self.point_controls(at)?;
+        // In the drawer, under the icon.
+        self.point_drawer(hit)?;
+        self.point_folder(hit)?;
+        self.point_button(hit)?;
+        self.point_page(match hit {
+            Some(Hit::Page(next)) => Some(next),
+            _ => None,
+        })?;
+        self.point_flyout(at)?;
+        self.point_song(hit == Some(Hit::Home(Spot::Seek)))?;
+        // In the pill's panel, over what can be clicked.
+        let spot = match hit {
+            Some(Hit::Home(spot)) if self.open == Some(Panel::Home) => Some(spot),
+            _ => None,
+        };
+        self.home.point(&self.spots, spot)?;
+        // And in the quick settings, over what can be clicked.
+        self.quick.point(match hit {
+            Some(Hit::Quick(spot, _)) => Some(spot),
+            _ => None,
+        })?;
+        if self.flat() {
+            if let Some((x, _)) = at {
+                self.trail(x)?;
+            }
+            let down = self.pushed() && !self.carrying();
+            return self.glow(self.carried().map(Hit::App).or(hit), down);
+        }
+        let hot = match hit {
+            Some(Hit::Start) => Some(0),
+            Some(Hit::App(i)) => Some(i + 1),
+            _ => None,
+        };
+        // (Under an app that is dragged, where it would be let go.)
+        self.shine(self.carried().map(|i| i + 1).or(hot))
+    }
+
+    fn light_at(&self, tile: usize) -> f32 {
+        tile.checked_sub(1).map_or(self.px(self.first() - SLOT), |n| self.tile_at(n)) + self.px(2.0)
+    }
+
+    /// The light goes under that tile (0 is the Start menu's, and the apps' follow), or out.
+    fn shine(&mut self, hot: Option<usize>) -> Result<()> {
+        if self.flat() {
+            return self.glow(hot.map(|i| if i == 0 { Hit::Start } else { Hit::App(i - 1) }), false);
+        }
+        let hot = self.besides(hot);
+        if hot == self.hot {
+            return Ok(());
+        }
+        if let Some(i) = hot {
+            let (x, y) = self.pair((self.light_at(i), self.px(4.0)));
+            match self.hot {
+                Some(_) => self.glide(&self.light, self.light_at(i), self.px(4.0))?,
+                None => self.light.place(x, y)?, // it was out: it appears there
+            }
+        }
+        if hot.is_some() != self.hot.is_some() {
+            self.light.fade(if hot.is_some() { 1.0 } else { 0.0 })?;
+        }
+        self.hot = hot;
+        Ok(())
+    }
+}

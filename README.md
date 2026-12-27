@@ -2,7 +2,7 @@
 
 <img src="docs/media/banner.svg" alt="lumbak: taskbar, Start and notifications, rebuilt your way" width="100%">
 
-**Every Windows taskbar. And a dock. And the Start menu, tray and notifications to go with it.**
+**Your taskbar, Start menu, tray and notifications, rebuilt: small, fast and yours to change.**
 
 lumbak replaces Windows' taskbar, Start menu, tray and notification banners with its own, and
 every piece of them is yours to change: how it looks, what's on the bar, what Start finds.
@@ -17,11 +17,7 @@ every piece of them is yours to change: how it looks, what's on the bar, what St
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/lumbak/)
 
-[**Install**](#install) · [Why lumbak](#why-lumbak) · [Features](#features) · [FAQ](#faq) · [Security and privacy](#security-and-privacy) · [Build from source](#build-from-source) · [Roadmap](ROADMAP.md)
-
-<img src="docs/media/showcase.webp" alt="lumbak in motion: the bar changes from Windows 7 to 8.1, 10, 11 and a dock, then folders, widgets, Start, search and replying from a notification" width="100%">
-
-<img src="docs/media/shots/templates.jpg" alt="Seven of the designs: Windows 7, 10 and 11, Dock, Bar, Grid and Minimal" width="100%">
+[**Install**](#install) · [What's in it](#whats-in-it) · [FAQ](#faq) · [Security and privacy](#security-and-privacy) · [Build from source](#build-from-source) · [Roadmap](ROADMAP.md)
 
 </div>
 
@@ -51,8 +47,8 @@ update, reinstall or uninstall it instead. Read it first if you like: [`install.
 | `$env:LUMBAK_STABLE = 1` | The newest stable release instead of the newest nightly |
 | `$env:LUMBAK_YES = 1` | No questions: install or update with the defaults |
 
-Every change to `main` is published as a nightly (a *Pre-release*, like `0.5.0-nightly.356`); stable
-releases (`0.5.0`) are the tested ones.
+Every change to `main` is published as a nightly (a *Pre-release*, like `2.0.0-nightly.390`); stable
+releases (`2.0.0`) are the tested ones.
 
 </details>
 
@@ -62,185 +58,40 @@ releases (`0.5.0`) are the tested ones.
 <br>
 
 1. Download `lumbak_<version>_x64-setup.exe` from [Releases](https://github.com/Joansitoh/lumbak/releases).
-2. Run it. It isn't code-signed yet: on the SmartScreen warning, *More info → Run anyway*
+2. Run it: the file is lumbak itself, and it offers to install. It isn't code-signed yet: on the SmartScreen warning, *More info → Run anyway*
    ([why](#windows-warns-me-or-defender-removes-it)).
 
 </details>
 
-Then right-click the bar → **Settings** to pick a design. lumbak tells you when a new version is
-out and updates itself in one click.
+Then right-click the bar → **Settings** to make it yours. lumbak updates itself.
 
-## Why lumbak
+## What's in it
 
-- **Every Windows, not a macOS clone.** Windows 7, 8.1, 10 and 11 as they were, plus a floating
-  dock, a full bar, a grid and a minimal one. One click switches; then change any piece.
-- **The whole shell, not just the bar.** Its own Start menus, tray, notification banners and
-  charms bar, so every piece matches the design you picked.
-- **Light and native.** One exe in Rust + Slint: no web view, ~26 MB of memory, 0 % CPU when
-  nothing moves.
-- **Free and open.** MIT licensed, no accounts, no telemetry, every release built in the open.
+lumbak 2 is a rewrite from scratch: one file under 4 MB, drawn by Windows' own compositor, with
+no UI toolkit and nothing to install beside it.
 
-| | lumbak | StartAllBack | Start11 | Windows 11 |
-| --- | :---: | :---: | :---: | :---: |
-| Price | **Free, open source** | Paid | Paid | Included |
-| Runs on | Windows 10 and 11 | Windows 11 | Windows 10 and 11 | |
-| Taskbar designs | Windows 7, 8.1, 10, 11, dock, bar, minimal | Windows 7 / 10 style | Windows' own, tweaked | Its own |
-| Start menus | Windows 7, 10, 8.1's Start screen, grid, full screen, quick search, dashboard, side panel | Windows 7 style | Several styles | Its own |
-| Floating dock with a magnifier | ✅ | | | |
-| Folders on the taskbar | ✅ | | | |
-| Its own notification banners, with quick reply | ✅ | | | |
-| Widgets on the bar | ✅ 15 | | | Weather |
-| Saved setups you can share | ✅ | | | |
-| Restyles File Explorer and context menus | | ✅ | | |
+- **Looks**: Islands (floating pills), Base (one bar against the edge), and Windows 10, 8.1 and 7,
+  each with its own Start menu, tray and panels. Glass or liquid glass, your accent, your corners.
+- **The main pill**: what's playing, with its cover and waves; your notifications, with replies;
+  the calendar. Win + N opens it.
+- **Quick settings**: sound, network, Bluetooth, power, brightness and the switches you choose,
+  in the order you choose. Win + A opens them.
+- **Alt + Tab**: live pictures, icons or a list. Type to find a window; Delete or its X closes it.
+- **Start**: lumbak's own, or the one of each Windows look, with your pins, folders and search.
+- **Apps**: pins, folders, live previews with each window's volume, your own icons and colors,
+  drag something onto the bar to pin it.
+- **Widgets**: system load, AI usage, and your peripherals' battery.
+- English and Spanish built in; [more languages](docs/LANGUAGES.md) are a text file.
 
-<sub>From each product's own page, December 2026. Something out of date? Open an issue.</sub>
-
-## Features
-
-<img src="docs/media/shots/hero.jpg" alt="A floating glass dock with magnified icons and widget bubbles on a Windows desktop" width="100%">
-
-- **Templates and designs.** Windows 7, 8.1, 10 and 11 as they were, a floating dock, a full
-  bar, ready-made setups for work or gaming. One click sets it all; then change any piece.
-- **The taskbar.** Apps grouped as Windows does, thumbnails with peek, media and volume
-  controls on them, drag a file onto an app to drop it there, right-click menus with *Run as
-  administrator* and *Open file location*.
-- **Folders on the bar.** Drag an app onto another and hold it: they make a folder, shown as a
-  grid, a stack, a fan or an icon, with its own name, colour and icon. It opens on the bar or as
-  a panel.
-- **Start.** Windows 7, Windows 10, Windows 8.1's Start screen, a grid, full screen, a quick
-  search box, a dashboard or a side panel, on the Win key. Search finds apps, Settings pages, files and folders, and the text inside files.
-- **Tray and notifications.** Every tray icon, Windows' own panels or lumbak's, notification
-  banners with quick reply, a volume indicator, Windows 8.1's charms bar.
-- **Widgets.** Clock, music, volume, system, battery, network, weather, AI usage, displays,
-  Bluetooth, peripheral battery, meetings and more, on the bar or in their own bubbles.
-- **Optimizer.** While lumbak runs, the parts of Windows it replaces sit in efficiency mode and
-  give their memory back.
-- **Saved setups.** Save, switch, export and share your whole configuration as a `.lumbak` file.
-- **14 languages.** English, Español, Deutsch, Français, Italiano, Português, Nederlands,
-  Polski, Türkçe, Русский, Українська, 日本語, 中文 and 한국어.
-
-### Designs
-
-| Design | What you get |
-| --- | --- |
-| **Windows 7** | Left-aligned Aero bar, taskbar buttons, classic Start menu, show desktop |
-| **Windows 8.1** | Flat bar tinted purple, boxed buttons, the Start screen |
-| **Windows 10** | Flat black bar, its Start menu with tiles |
-| **Windows 11** | Flat bar with centred icons; opens Windows' own Start |
-| **Dock** | Centred floating dock with a magnifier |
-| **Bar** / **Grid** | Full-width bar with the classic or the grid Start menu |
-| **Minimal** | A small floating dock with just the time |
-
-Shapes (centred, full width, edge to edge; top or bottom), bubbles for Start, the tray or widgets,
-icon size, corners, indicators, six looks (Liquid Glass with edges that bend what's behind, Clear, Frosted, Midnight, Black, White)
-with your accent colour, tint, blur and opacity. Any app can take a name and icon of your own,
-with an outline, glow, shadow, background or one colour, and a global look gives those effects
-to every app at once (the ones you change apart keep theirs).
-
-<img src="docs/media/shots/styles.jpg" alt="The same dock in the six styles" width="100%">
-
-<details>
-<summary><b>Apps on the bar</b></summary>
-
-<br>
-
-Pinned and running apps grouped by app as Windows does (each browser profile its own), drag to
-reorder, drop a program, shortcut, folder, file or the Recycle Bin on the bar to pin it. Window
-thumbnails with peek, play/pause and a volume slider for apps with sound (Space and the mouse wheel
-work over them), and a file dragged over an app brings its window up to drop it there.
-
-Group pinned apps into folders: drag an app onto another and hold it there, or onto a folder to
-put it in. A folder shows its apps as a grid, a stack, a fan or a single icon, with a count if you
-like, and each can have its own name, colour, emoji or image. It opens on the bar, its apps
-sliding out beside it, or as a panel over it; on click or on hover, one at a time if you want.
-Apps that are running stay inside their folder or come out to the bar.
-
-<img src="docs/media/shots/previews.jpg" alt="Window thumbnails over the bar, with one window shown through peek" width="100%">
-
-</details>
-
-<details>
-<summary><b>Start menu</b></summary>
-
-<br>
-
-The Start button and the Win key open the menu you pick, on the screen with the mouse; Win+E,
-Win+R and other shortcuts keep working. Pin apps, see the most used and recently added ones, and
-search everything: apps, Settings pages, files, folders and programs (from Windows' index and the
-folders you add), or type `>` and a text to search inside files. Right-click a file for *Open file
-location*, *Copy as path*, *Properties* and more. *Pin to Start* from the desktop works too.
-
-<table>
-  <tr>
-    <td width="33%"><img src="docs/media/shots/start-classic.jpg" alt="Windows 7 style Start menu"></td>
-    <td width="33%"><img src="docs/media/shots/start-grid.jpg" alt="Grid Start menu"></td>
-    <td width="33%"><img src="docs/media/shots/start-full.jpg" alt="Full screen Start menu"></td>
-  </tr>
-</table>
-
-</details>
-
-<details>
-<summary><b>Tray and notifications</b></summary>
-
-<br>
-
-- Every notification area icon, including the ones Windows 11 draws itself (network, battery,
-  Bluetooth, input language, the bell). Drag the ones you want onto the bar.
-- Windows' icons are yours to set up: on hover, Sound, Network or Battery panels; on click, mute,
-  Wi-Fi, power mode or anything else.
-- The microphone and *Keep awake* as icons of their own, always there or only while they matter;
-  the bell turns Do not disturb on and off.
-- lumbak's own notification panel and banners, in your design's look, with Do not disturb,
-  a calendar and quick reply.
-- A volume indicator over the bar, and Windows 8.1's charms bar on Win+C.
-
-<img src="docs/media/shots/tray.jpg" alt="Windows 7 style tray with the hidden icons panel open" width="60%">
-
-</details>
-
-<details>
-<summary><b>Widgets</b></summary>
-
-<br>
-
-| Widget | Shows |
-| --- | --- |
-| **Clock** | Time and date, calendar, extra time zones |
-| **Now playing** | Cover, title, controls and audio waves (Space plays or pauses, the wheel sets the volume) |
-| **Volume** | Volume, microphone, output device and per-app mixer |
-| **System** | CPU, GPU, temperatures, memory, disk, network, battery |
-| **Battery** | Charge, time left, power draw, power mode, what drains it |
-| **Network** | Wi-Fi signal, name or speed; address and live speeds on hover |
-| **Weather** | Current conditions and the next hours |
-| **AI usage** | Plan limits, spend or balance of more than 40 providers: Claude, Codex, Cursor, Copilot, Antigravity, Gemini, Grok, OpenRouter, the Anthropic and OpenAI APIs... |
-| **Display** | Brightness of every screen; contrast, input, refresh rate and HDR where supported |
-| **Bluetooth** | On / off and connected devices with their battery |
-| **Keyboard layout** | The input language; a click changes it |
-| **Peripheral battery** | Mouse, keyboard, headset or gamepad, Bluetooth or USB receivers |
-| **Notifications** | How many wait, and Do not disturb |
-| **Show desktop** | As a strip or an icon, anywhere |
-| **Meetings** | Next meeting with a countdown and one-click Join, from Outlook or your calendar |
-
-Every widget has its own options and hover panel; right-click → *Configure widget…* opens them
-beside it.
-
-<img src="docs/media/shots/widgets.jpg" alt="Widgets in glass bubbles with a hover panel open" width="100%">
-
-</details>
-
-<img src="docs/media/shots/settings.jpg" alt="lumbak Settings on the Templates page: Windows 7, 8.1, 10 and 11" width="100%">
+Some designs, widgets and options of lumbak 0.5 are not in this version yet.
 
 ## Light on your PC
 
-The bar and Settings are native Rust + [Slint](https://slint.dev): no web view, and events
-instead of polling.
-
-| Private memory | CPU, nothing moving | CPU, every widget live |
+| The program | Private memory | Processor, nothing moving |
 | :---: | :---: | :---: |
-| ~26 MB | 0 % | ~0.2 % |
+| 3.8 MB | ~14 MB | ~0 % |
 
-<sub>Measured on the maintainer's PC. Settings only runs while its window is open.</sub>
+<sub>Measured on the maintainer's PC, one monitor. [`scripts/budget.ps1`](scripts/budget.ps1) checks these on every change.</sub>
 
 ## FAQ
 
@@ -252,8 +103,8 @@ instead of polling.
 No system files are touched. lumbak hides the taskbar while it runs and brings it back when it
 quits; full-screen games and videos hide the bar. With lumbak's banners on, it turns off Windows'
 own banners per app (notifications still reach the notification center) and turns them back on
-when you go back. Starting with Windows adds a startup entry and a scheduled task for your user;
-the uninstaller removes both.
+when you go back. Starting with Windows adds a scheduled task for your user; uninstalling
+removes it.
 
 </details>
 
@@ -265,7 +116,7 @@ the uninstaller removes both.
 If lumbak was killed, run:
 
 ```
-%LOCALAPPDATA%\lumbak\lumbak.exe --restore-taskbar
+%LOCALAPPDATA%\Programs\lumbak\lumbak.exe --restore
 ```
 
 </details>
@@ -291,17 +142,16 @@ Security → Virus & threat protection → Protection history*,
 <br>
 
 *Settings → Apps → Installed apps → lumbak → Uninstall*, or run the install command again and
-choose *Uninstall*. Your taskbar comes back; your settings stay in `%APPDATA%\lumbak` in case you
-return.
+choose *Uninstall*. Your taskbar comes back; your settings stay in `%LOCALAPPDATA%\lumbak` in case
+you return, unless you tick the box to delete them.
 
 </details>
 
 ## Security and privacy
 
-- **No accounts, no telemetry.** lumbak connects to GitHub (updates), [Open-Meteo](https://open-meteo.com)
-  (weather), your AI providers (AI usage widget, with the sign-ins their apps keep on your PC, or
-  keys kept in Windows' Credential Manager; a second account's sign-in stays in lumbak's own folder until you use that account), and the calendars you add (meetings widget). Outlook and
-  Logitech G HUB are read on your own PC, never online.
+- **No accounts, no telemetry.** lumbak connects to GitHub (updates) and to your AI providers (AI
+  usage widget, with the sign-ins their apps keep on your PC, or keys kept in Windows' Credential
+  Manager). Logitech G HUB and your devices are read on your own PC, never online.
 - **Built in the open.** Every release is built from this repository by
   [GitHub Actions](.github/workflows/build.yml), never on a personal machine.
 
@@ -313,32 +163,28 @@ are unsigned. Author, reviewer and approver: [Joansitoh](https://github.com/Joan
 
 ## Build from source
 
-You need Windows 10 or 11 (x64), [Rust](https://rustup.rs) (MSVC), and
-[NSIS](https://nsis.sourceforge.io) 3 for the installer.
+You need Windows 10 or 11 (x64) and [Rust](https://rustup.rs) (MSVC). Nothing else.
 
 ```sh
 git clone https://github.com/Joansitoh/lumbak.git
 cd lumbak
-cargo run -p lumbak-dock --profile quick -- --dev-overlay   # the bar, without touching your taskbar
-cargo run -p lumbak-dock --profile quick -- --settings      # Settings
-cargo test -p lumbak-core -p lumbak-dock                    # tests
-cargo build --release -p lumbak-dock                        # then the installer:
-makensis -DVERSION=0.4.0 installer\installer.nsi           # target/release/bundle/nsis/lumbak_0.4.0_x64-setup.exe
+cargo run -p lumbak -- --trial      # the bar, beside your taskbar, touching nothing
+cargo test --workspace              # tests
+cargo build --release -p lumbak     # target/release/lumbak.exe: the program and its own installer
 ```
 
 | Folder | |
 | --- | --- |
-| [`apps/dock`](apps/dock) | `lumbak.exe`: the bar, Start menus, tray, widgets and Settings: Rust + Slint on Win32 |
-| [`crates/core`](crates/core) | Shared backend: windows, tray, notifications, media, system, devices, settings |
-| [`installer`](installer) | The NSIS installer, and [`install.ps1`](install.ps1) the one-line install |
+| [`app`](app) | `lumbak.exe`: the bar, its panels, Start menus, Alt + Tab and Settings |
+| [`crates/compose`](crates/compose) | Drawing and motion on Windows' compositor |
+| [`crates/core`](crates/core) | What is decided, with no Windows in it: settings, layout, keys, updates |
+| [`crates/platform`](crates/platform) | What is asked of Windows: windows, tray, notifications, sound, devices |
 
-How it all fits together: [docs/architecture.md](docs/architecture.md) (Spanish). What's next:
-[ROADMAP.md](ROADMAP.md). Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md); `scripts\new-widget.ps1` scaffolds a widget. Translations
-live in [`apps/dock/lang`](apps/dock/lang): one JSON file per language, English text → translation;
-`node scripts/i18n-extract.mjs` lists every text. Fixes from native speakers are very welcome.
+How it fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). How it installs and updates:
+[docs/INSTALL.md](docs/INSTALL.md), [docs/UPDATES.md](docs/UPDATES.md). What's next:
+[ROADMAP.md](ROADMAP.md). Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
 [MIT](LICENSE) © Joansitoh and lumbak contributors. [Third-party notices](THIRD-PARTY.md).
 
-<a href="https://slint.dev"><img src="docs/media/made-with-slint.png" alt="Made with Slint" height="64"></a>

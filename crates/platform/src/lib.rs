@@ -1,0 +1,43 @@
+//! What Windows knows and does: the taskbar, open windows, the tray, notifications, media, sound,
+//! keys. Draws nothing.
+
+pub mod ai;
+pub mod autostart;
+pub mod awake;
+pub mod banners;
+pub mod brightness;
+pub mod clipboard;
+pub mod colours;
+pub mod devices;
+pub mod dialog;
+pub mod drops;
+pub mod eyedrop;
+pub mod flyouts;
+pub mod fullscreen;
+pub mod http;
+pub mod icons;
+pub mod install;
+pub mod keys;
+pub mod levels;
+pub mod load;
+pub mod media;
+pub mod migrate;
+pub mod notes;
+pub mod old;
+pub mod outputs;
+pub mod own;
+pub mod pick;
+pub mod power;
+pub mod programs;
+pub mod quick;
+pub mod radios;
+pub mod sessions;
+pub mod start_pins;
+pub mod status;
+pub mod taskbar;
+pub mod toast;
+pub mod tray;
+pub mod update;
+pub mod vault;
+mod vscdb;
+pub mod wins;

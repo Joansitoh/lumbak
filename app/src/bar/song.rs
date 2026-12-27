@@ -1,0 +1,156 @@
+//! How far along what is playing is, on its card in the pill's panel: a line that fills by itself as it plays, on which a
+//! click or a drag goes elsewhere in it, and the time played. The compositor moves the line. The figures are moved, never
+//! painted, by a timer that rings when they change, and only while the panel is open and something plays.
+use super::*;
+use lumbak_compose::Rail;
+use lumbak_core::played::{Played, figures};
+use std::time::Instant;
+use windows::Win32::UI::WindowsAndMessaging::KillTimer;
+
+/// The line: how thick, its knob's radius, how high what answers to the pointer is, and from its middle to the times.
+const THICK: f32 = 4.0;
+const KNOB: f32 = 5.0;
+pub(super) const REACH: f32 = 20.0;
+pub(super) const TIMES: f32 = 8.0;
+
+pub(super) struct Along {
+    rail: Rail,
+    figures: Digits,
+    played: Played,
+    /// Where the pointer has the knob, 0 to 1, while it is held.
+    hand: Option<f32>,
+}
+
+impl Along {
+    /// On `under`, whose top is that of what answers to the pointer: a line as long as that and under it the time, as `text`
+    /// writes. The filled part is of `tint`.
+    pub fn new(painter: &Painter, under: &Surface, scale: f32, square: bool, text: &Text, tint: Tint, played: Played) -> Result<Self> {
+        let px = |v: f32| (v * scale).round();
+        let rail = Rail::new(painter, under.size().0 as f32, px(THICK), px(KNOB), square, [tint, Color { A: 46, ..WHITE }.into(), WHITE.into()])?;
+        rail.place(0.0, px(REACH) / 2.0)?;
+        // (The longest there is: "99:59:59".)
+        let figures = Digits::new(painter, text, "0123456789:", 8)?;
+        figures.place(0.0, px(REACH) / 2.0 + px(TIMES))?;
+        let all = under.visual().Children()?;
+        all.InsertAtTop(rail.visual())?;
+        all.InsertAtTop(figures.visual())?;
+        Ok(Along { rail, figures, played, hand: None })
+    }
+
+    /// The track is there now. The knob goes, softly or at once; in the hand it stays with it.
+    pub fn follow(&mut self, played: Played, soft: bool) -> Result<()> {
+        self.played = played;
+        if self.hand.is_some() { Ok(()) } else { self.go(soft) }
+    }
+
+    pub fn is(&self, played: &Played) -> bool {
+        self.played == *played
+    }
+
+    fn go(&self, soft: bool) -> Result<()> {
+        let now = Instant::now();
+        self.rail.go(self.played.part(now), self.played.left(now), soft)?;
+        self.figures.show(&figures(self.played.at(now)))
+    }
+
+    /// Nobody sees it any more: it stays where it is.
+    fn still(&mut self) -> Result<()> {
+        self.hand = None;
+        self.rail.grow(false)?;
+        self.rail.go(self.played.part(Instant::now()), None, false)
+    }
+}
+
+impl home::Pieces {
+    fn along(&mut self) -> Option<&mut Along> {
+        self.parts.iter_mut().find_map(|p| p.along.as_mut())
+    }
+
+    /// The panel is going: nothing in it runs.
+    pub(super) fn still(&mut self) -> Result<()> {
+        self.ring(None);
+        self.along().map_or(Ok(()), Along::still)
+    }
+
+    /// The timer rings when the figures change; or not at all, if they won't by themselves.
+    pub(super) fn count(&mut self) {
+        let next = self.along().filter(|a| a.hand.is_none()).and_then(|a| a.played.next(Instant::now()));
+        self.ring(next);
+    }
+
+    fn ring(&mut self, next: Option<std::time::Duration>) {
+        unsafe {
+            if self.timer != 0 {
+                _ = KillTimer(None, self.timer);
+            }
+            // (A little late, never early: the figures would be the same ones.)
+            self.timer = next.map_or(0, |wait| SetTimer(None, 0, wait.as_millis() as u32 + 15, None));
+        }
+    }
+}
+
+impl Drop for home::Pieces {
+    fn drop(&mut self) {
+        self.ring(None);
+    }
+}
+
+impl Bar {
+    /// The next second of what is playing has come.
+    pub(super) fn second(&mut self) -> Result<()> {
+        if let Some(along) = self.home.along().filter(|a| a.hand.is_none()) {
+            along.figures.show(&figures(along.played.at(Instant::now())))?;
+        }
+        self.home.count();
+        Ok(())
+    }
+
+    /// Where the line is in the screen's window, as high as its knob: its round ends are the two ends of the way.
+    pub(super) fn song_line(&self) -> Option<Shape> {
+        let (at, _) = self.spots.iter().find(|(_, spot)| *spot == Spot::Seek)?;
+        let on = self.panel_at(Panel::Home);
+        Some(Shape { x: on.x + at.x, y: on.y + at.y, h: 2.0 * self.px(KNOB), ..*at })
+    }
+
+    /// The pointer takes the line there, or goes there with it in the hand: a made-up run's.
+    pub fn song_hold(&mut self, part: f32) -> Result<()> {
+        let Some(line) = self.song_line() else { return Ok(()) };
+        let (x, y) = (line.x + line.h / 2.0 + part * (line.w - line.h), line.y + line.h);
+        if self.holds(Spot::Seek) { self.drag(x, y) } else { self.grab(x, y) }.map(|_| ())
+    }
+
+    /// The knob is in the hand, `part` of the way along: at once, or on its way there.
+    pub(super) fn song_drag(&mut self, part: f32, at_once: bool) -> Result<()> {
+        let Some(along) = self.home.along() else { return Ok(()) };
+        along.hand = Some(part);
+        along.rail.grow(true)?;
+        along.rail.go(part, None, !at_once)?;
+        along.figures.show(&figures(along.played.place(part)))?;
+        self.home.count();
+        Ok(())
+    }
+
+    /// The button came up with the knob in the hand: the track as it would be from there, for whoever asks its player.
+    pub fn sought(&mut self) -> Option<Played> {
+        if !self.holds(Spot::Seek) {
+            return None;
+        }
+        let along = self.home.along()?;
+        Some(along.played.sought(along.hand?, Instant::now()))
+    }
+
+    /// The knob is let go: it goes back to where the track is.
+    pub(super) fn song_let_go(&mut self) -> Result<()> {
+        let Some(along) = self.home.along().filter(|a| a.hand.is_some()) else { return Ok(()) };
+        along.hand = None;
+        along.rail.grow(false)?;
+        along.go(true)?;
+        self.home.count();
+        Ok(())
+    }
+
+    /// The pointer is on the line, or not.
+    pub(super) fn point_song(&mut self, on: bool) -> Result<()> {
+        self.home.along().filter(|a| a.hand.is_none()).map_or(Ok(()), |a| a.rail.grow(on))
+    }
+}

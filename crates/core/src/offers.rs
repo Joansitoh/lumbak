@@ -1,0 +1,166 @@
+//! What a right click on a thing of the Start menu offers, and in which groups: what Windows does, as far as each
+//! applies. The words, the signs and the doing are the app's.
+//!
+//! What a thing can be asked is told by the shell when the apps are read ([`Can`]); of one that isn't among them (a
+//! pin of an app that is gone, or the first moment, before they are read) its key says what it can.
+use crate::search::PAGE;
+
+/// What the shell can do with an app, besides opening it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Can {
+    /// Run as administrator.
+    pub elevate: bool,
+    /// Show where it is: its shortcut in its folder.
+    pub place: bool,
+    pub uninstall: bool,
+}
+
+const APPS: &str = r"shell:appsfolder\";
+/// Who signs what is part of Windows: nobody uninstalls it.
+const WINDOWS: &str = "_cw5n1h2txyewy";
+
+impl Can {
+    /// Of the app `key`, which points to `target` (empty: nobody knows). `elevates`: the shell says that it can be run
+    /// as administrator. `windows` is Windows' folder: what is in it came with it.
+    pub fn of(key: &str, target: &str, elevates: bool, windows: &str) -> Can {
+        let (key, target, windows) = (key.to_lowercase(), target.to_lowercase(), windows.to_lowercase());
+        if key.starts_with(PAGE) {
+            return Can::default();
+        }
+        if let Some(family) = package(&key) {
+            return Can { elevate: elevates, place: false, uninstall: !family.ends_with(WINDOWS) };
+        }
+        // (Links of other kinds, `steam://` and the shell's own places, are no program of theirs.)
+        let installed = target.get(1..3) == Some(r":\") && !target.starts_with(&format!(r"{}\", windows.trim_end_matches('\\')));
+        Can { elevate: elevates, place: !key.ends_with(r"\microsoft.windows.explorer"), uninstall: installed }
+    }
+
+    /// Of one that isn't among those read, by its key alone. A package doesn't say in it whether it can be elevated.
+    pub fn guess(key: &str, windows: &str) -> Can {
+        let low = key.to_lowercase();
+        Can::of(key, if low.starts_with(APPS) { "" } else { key }, package(&low).is_none(), windows)
+    }
+}
+
+/// The package's family, if a key (in lower case) is a packaged app's: `<name>_<publisher>!<app>`.
+fn package(key: &str) -> Option<&str> {
+    key.strip_prefix(APPS)?.split_once('!').map(|(family, _)| family).filter(|family| family.contains('_'))
+}
+
+/// Something that can be done with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Do {
+    Open,
+    Elevate,
+    Place,
+    /// Among Start's pins, or out of them.
+    PinStart,
+    UnpinStart,
+    /// The same on the bar.
+    PinBar,
+    UnpinBar,
+    /// Never again among the most used.
+    Unlist,
+    Uninstall,
+}
+
+/// What was clicked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Thing {
+    /// A page of Windows' settings, not an app.
+    pub page: bool,
+    pub can: Can,
+    pub on_start: bool,
+    pub on_bar: bool,
+    /// It was clicked among the most used.
+    pub used: bool,
+}
+
+/// What it offers, in Windows' order: what is done with it now, where it is kept, and getting rid of it.
+// ponytail: a page of the settings isn't pinned: a pin is an app for all that shows it (its icon, its name before the
+// apps are read, the bar). When somebody misses it, `Start::gather` and `Bar::dress` have to know of pages.
+pub fn groups(thing: Thing) -> Vec<Vec<Do>> {
+    let some = |all: &[(bool, Do)]| all.iter().filter(|d| d.0).map(|d| d.1).collect::<Vec<Do>>();
+    let app = !thing.page;
+    [
+        some(&[(true, Do::Open), (thing.can.elevate, Do::Elevate), (thing.can.place, Do::Place)]),
+        some(&[
+            (app, if thing.on_start { Do::UnpinStart } else { Do::PinStart }),
+            (app, if thing.on_bar { Do::UnpinBar } else { Do::PinBar }),
+            (app && thing.used, Do::Unlist),
+        ]),
+        some(&[(thing.can.uninstall, Do::Uninstall)]),
+    ]
+    .into_iter()
+    .filter(|group| !group.is_empty())
+    .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ROOT: &str = r"C:\Windows";
+
+    /// An app nothing is pinned of, with what the shell says of it.
+    fn app(key: &str, target: &str, elevates: bool) -> Thing {
+        Thing { can: Can::of(key, target, elevates, ROOT), ..Thing::default() }
+    }
+
+    #[test]
+    fn an_app_with_a_shortcut_offers_all_in_windows_order() {
+        let thing = app(r"shell:AppsFolder\MSEdge", r"C:\Program Files\Edge\msedge.exe", true);
+        assert_eq!(groups(thing), [vec![Do::Open, Do::Elevate, Do::Place], vec![Do::PinStart, Do::PinBar], vec![Do::Uninstall]]);
+    }
+
+    #[test]
+    fn a_packaged_app_has_no_place_and_is_elevated_only_if_the_shell_says_so() {
+        let key = r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App";
+        assert_eq!(groups(app(key, "", false)), [vec![Do::Open], vec![Do::PinStart, Do::PinBar], vec![Do::Uninstall]]);
+        assert_eq!(groups(app(key, "", true))[0], [Do::Open, Do::Elevate]);
+    }
+
+    #[test]
+    fn a_setting_is_only_opened() {
+        let page = Thing { page: true, can: Can::of("page:SettingsPageDisplay", "", true, ROOT), used: true, ..Thing::default() };
+        assert_eq!(groups(page), [[Do::Open]]);
+    }
+
+    #[test]
+    fn what_came_with_windows_is_not_uninstalled() {
+        let gone = |key, target| Can::of(key, target, true, ROOT).uninstall;
+        assert!(!gone(r"C:\WINDOWS\system32\cmd.exe", r"C:\WINDOWS\system32\cmd.exe"));
+        assert!(!gone(r"shell:AppsFolder\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel", ""));
+        assert!(!gone(r"shell:AppsFolder\Microsoft.Windows.ControlPanel", "::{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}"));
+        assert!(gone(r"C:\WindowsTools\a.exe", r"C:\WindowsTools\a.exe"));
+    }
+
+    #[test]
+    fn a_link_to_another_program_is_not_its_own_to_uninstall() {
+        assert_eq!(Can::of(r"shell:AppsFolder\steam://rungameid/730", "steam://rungameid/730", false, ROOT), Can { elevate: false, place: true, uninstall: false });
+    }
+
+    #[test]
+    fn file_explorer_is_in_no_folder() {
+        assert!(!Can::of(r"shell:AppsFolder\Microsoft.Windows.Explorer", "::{52205FD8}", false, ROOT).place);
+    }
+
+    #[test]
+    fn what_is_pinned_can_be_unpinned_each_place_by_itself() {
+        let on = |on_start, on_bar| groups(Thing { on_start, on_bar, ..Thing::default() })[1].clone();
+        assert_eq!(on(true, false), [Do::UnpinStart, Do::PinBar]);
+        assert_eq!(on(false, true), [Do::PinStart, Do::UnpinBar]);
+    }
+
+    #[test]
+    fn only_from_the_most_used_can_it_be_taken_off_that_list() {
+        assert_eq!(groups(Thing { used: true, ..Thing::default() })[1], [Do::PinStart, Do::PinBar, Do::Unlist]);
+        assert!(!groups(Thing::default())[1].contains(&Do::Unlist));
+    }
+
+    #[test]
+    fn one_that_was_not_read_is_told_by_its_key() {
+        assert_eq!(Can::guess(r"C:\Tools\a.exe", ROOT), Can { elevate: true, place: true, uninstall: true });
+        assert_eq!(Can::guess(r"shell:AppsFolder\Some.App_x!App", ROOT), Can { elevate: false, place: false, uninstall: true });
+    }
+}

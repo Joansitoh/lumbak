@@ -1,0 +1,1784 @@
+# Português (Brasil). Made by a machine: to be reviewed by somebody who speaks it.
+# A line in English and, under it, the same in Portuguese. How it goes: docs/LANGUAGES.md.
+
+# ---- The bar, its panels and its menus
+
+Drop it here to hide it
+Solte aqui para ocultar
+
+Focus assist
+Assistente de foco
+
+All settings
+Todas as configurações
+
+Network
+Rede
+
+Connect
+Conectar
+
+Project
+Projetar
+
+Screen snip
+Recorte de tela
+
+Expand
+Expandir
+
+Collapse
+Recolher
+
+Clear all notifications
+Limpar todas as notificações
+
+Manage notifications
+Gerenciar notificações
+
+No new notifications
+Nenhuma notificação nova
+
+Focus 25 min
+Foco 25 min
+
+Notifications
+Notificações
+
+Clear all
+Limpar tudo
+
+↓ Down
+↓ Download
+
+↑ Up
+↑ Upload
+
+Last 5 minutes
+Últimos 5 minutos
+
+System load
+Carga do sistema
+
+{free} free of {total}
+{free} livres de {total}
+
+High
+Máx.
+
+Done
+Pronto
+
+Arrange the bar
+Organizar a barra
+
+Settings
+Configurações
+
+Quit lumbak
+Sair do lumbak
+
+Configure…
+Configurar…
+
+Hide
+Ocultar
+
+Rename
+Renomear
+
+Customize…
+Personalizar…
+
+Undo folder
+Desfazer pasta
+
+Folder
+Pasta
+
+Unpin from the bar
+Desafixar da barra
+
+Pin to the bar
+Fixar na barra
+
+Open
+Abrir
+
+New window
+Nova janela
+
+Customize icon…
+Personalizar ícone…
+
+Close all {many} windows
+Fechar as {many} janelas
+
+Minimize all
+Minimizar todas
+
+Close window
+Fechar janela
+
+End task
+Finalizar tarefa
+
+Icon
+Ícone
+
+Pictures and programs
+Imagens e programas
+
+Folder with the icons
+Pasta com os ícones
+
+Paused
+Em pausa
+
+Focus
+Foco
+
+Timer
+Timer
+
+No network
+Sem rede
+
+Muted
+Sem som
+
+Volume
+Volume
+
+Battery
+Bateria
+
+Hidden icons
+Ícones ocultos
+
+Show desktop
+Mostrar área de trabalho
+
+Task Manager
+Gerenciador de Tarefas
+
+Start
+Iniciar
+
+Focus is over
+Fim do foco
+
+Time is up
+O tempo acabou
+
+Not sent
+Não foi enviada
+
+Dismiss
+Descartar
+
+Refresh
+Atualizar
+
+# ---- What is left of the AI plans
+
+5 hours
+5 horas
+
+Week
+Semana
+
+Month
+Mês
+
+Day
+Dia
+
+days
+dias
+
+Limit
+Limite
+
+in
+em
+
+Resets
+Reinicia
+
+Not used yet
+Ainda não usado
+
+Limit reached
+Limite atingido
+
+Runs out
+Acaba
+
+Sign-in expired: open {app} to renew it
+Sessão expirada: abra {app}
+
+Sign in again in {app}
+Entre de novo no {app}
+
+{name} asks to wait a few minutes
+{name} pede para esperar alguns minutos
+
+No connection with {name}
+Sem conexão com {name}
+
+{name} answered with error {code}
+{name} respondeu com o erro {code}
+
+Could not read {name}'s limits
+Não foi possível ler os limites de {name}
+
+This account has no limits to show
+Esta conta não tem limites para mostrar
+
+There is no key for it
+Não tem chave
+
+{name} turned the key down
+{name} não aceitou a chave
+
+Left
+Restante
+
+Left ← Lo que queda
+O que resta
+
+Used
+Usado
+
+AI usage
+Uso de IA
+
+# (The names of the limits and the amounts: crates/core/src/ai/readers.rs.)
+
+Balance
+Saldo
+
+This month
+Este mês
+
+Credits
+Créditos
+
+Plan
+Plano
+
+Auto
+Auto
+
+API
+API
+
+Premium
+Premium
+
+Chat
+Chat
+
+Completions
+Autocompletar
+
+Messages
+Mensagens
+
+Flow
+Flow
+
+Edits
+Edições
+
+Web tools
+Web
+
+Agent
+Agente
+
+Orbs
+Orbs
+
+Searches
+Buscas
+
+Spent
+Gasto
+
+Energy
+Energia
+
+Key limit
+Da chave
+
+Included
+Incluído
+
+Characters
+Caracteres
+
+DIEM
+DIEM
+
+Points
+Pontos
+
+# ---- Dates
+
+Good morning
+Bom dia
+
+Good afternoon
+Boa tarde
+
+Good evening
+Boa noite
+
+{day}, {month} {n}
+{day}, {n} de {month}
+
+Sunday
+domingo
+
+Monday
+segunda-feira
+
+Tuesday
+terça-feira
+
+Wednesday
+quarta-feira
+
+Thursday
+quinta-feira
+
+Friday
+sexta-feira
+
+Saturday
+sábado
+
+January
+janeiro
+
+January ← Enero
+Janeiro
+
+February
+fevereiro
+
+February ← Febrero
+Fevereiro
+
+March
+março
+
+March ← Marzo
+Março
+
+April
+abril
+
+April ← Abril
+Abril
+
+May
+maio
+
+May ← may
+mai
+
+June
+junho
+
+June ← Junio
+Junho
+
+July
+julho
+
+July ← Julio
+Julho
+
+August
+agosto
+
+August ← Agosto
+Agosto
+
+September
+setembro
+
+September ← Septiembre
+Setembro
+
+October
+outubro
+
+October ← Octubre
+Outubro
+
+November
+novembro
+
+November ← Noviembre
+Novembro
+
+December
+dezembro
+
+December ← Diciembre
+Dezembro
+
+Jan
+jan
+
+Feb
+fev
+
+Mar
+mar
+
+Apr
+abr
+
+Jun
+jun
+
+Jul
+jul
+
+Aug
+ago
+
+Sep
+set
+
+Oct
+out
+
+Nov
+nov
+
+Dec
+dez
+
+# (The letters of the days, from Monday: the second T is Thursday's and the second S Sunday's.)
+
+M
+S
+
+T
+T
+
+T ← J
+Q
+
+W
+Q
+
+F
+S
+
+S
+S
+
+S ← D
+D
+
+# ---- Start and Alt + Tab
+
+Search apps and settings
+Buscar apps e configurações
+
+Pinned
+Fixados
+
+All apps
+Todos os apps
+
+Nothing with that name
+Nada com esse nome
+
+Reading your apps
+Lendo os seus apps
+
+Account
+Conta
+
+Documents
+Documentos
+
+Pictures
+Miniaturas
+
+Pictures ← Imágenes
+Imagens
+
+Power
+Ligar/Desligar
+
+Change account settings
+Alterar configurações da conta
+
+Lock
+Bloquear
+
+Sign out
+Sair
+
+Suggested
+Sugestões
+
+Sleep
+Suspender
+
+Restart
+Reiniciar
+
+Shut down
+Desligar
+
+No window has that name
+Nenhuma janela tem esse nome
+
+Move
+Mover
+
+Enter
+Enter
+
+Go to it
+Ir para ela
+
+Only this app
+Só este app
+
+Letters
+Letras
+
+Find
+Buscar
+
+Cancel
+Cancelar
+
+# ---- Settings: the pages
+
+lumbak settings
+Configurações do lumbak
+
+Personalization
+Personalização
+
+Parts
+Partes
+
+Style
+Estilo
+
+What the bar looks like. Each style brings its own sizes.
+Como é a barra. Cada estilo traz os seus tamanhos.
+
+Appearance
+Aparência
+
+What it is made of, its color and its edge of the screen.
+Do que ela é feita, a sua cor e a sua borda da tela.
+
+Taskbar
+Barra de tarefas
+
+When it shows, and what each part of it does.
+Quando aparece e o que cada parte faz.
+
+Where and when
+Onde e quando
+
+Icons
+Ícones
+
+The apps' icons: all at once, or one app's own.
+Os ícones dos apps: todos de uma vez, ou o de um app.
+
+What you add to the bar.
+O que você adiciona à barra.
+
+Start menu
+Menu Iniciar
+
+What the Windows key opens, and where it comes from.
+O que a tecla Windows abre e de onde sai.
+
+What comes up while you hold Alt and press Tab.
+O que aparece ao segurar Alt e apertar Tab.
+
+System
+Sistema
+
+lumbak and Windows.
+lumbak e Windows.
+
+Performance
+Desempenho
+
+What lumbak itself uses on this PC.
+O que o próprio lumbak consome neste PC.
+
+Soon
+Em breve
+
+# ---- Settings: Style and Appearance
+
+Islands
+Ilhas
+
+Glass
+Vidro
+
+What the bar is made of. Liquid uses the graphics card.
+Do que é feita a barra. Líquido usa a placa de vídeo.
+
+Blurred
+Desfocado
+
+Liquid
+Líquido
+
+Corners
+Cantos
+
+From square to fully round.
+De retos a totalmente redondos.
+
+Accent color
+Cor de destaque
+
+Ours, Windows' own or any other.
+A nossa, a do Windows ou outra.
+
+If it doesn't fit
+Se não couber
+
+A bar longer than its screen gives up room, or scrolls.
+Uma barra mais comprida que a tela encolhe ou desliza.
+
+Compress
+Comprimir
+
+Scroll
+Deslizar
+
+
+Bottom
+Embaixo
+
+Left side
+Lado esquerdo
+
+Right side
+Lado direito
+
+Top
+Em cima
+
+Monitors
+Monitores
+
+Which ones have a bar.
+Em quais há uma barra.
+
+All
+Todos
+
+All ← Todas
+Todas
+
+Main only
+Só o principal
+
+Each monitor's own windows
+As janelas de cada monitor
+
+Each bar shows only the windows that are on its monitor.
+Cada barra mostra só as janelas que estão no seu monitor.
+
+Hide automatically
+Ocultar automaticamente
+
+Out of sight until the pointer reaches its edge.
+Fora de vista até o ponteiro chegar à sua borda.
+
+# ---- Settings: Taskbar
+
+Main pill
+Pílula principal
+
+A new one shows on the pill for a few seconds.
+Uma nova aparece na pílula por alguns segundos.
+
+In place of Windows' banners
+No lugar dos avisos do Windows
+
+Only the pill tells you: Windows' own stay quiet.
+Só a pílula avisa: os do Windows não aparecem.
+
+What is playing
+O que está tocando
+
+The song, who sings it and its picture.
+A música, quem canta e a capa.
+
+Waves
+Ondas
+
+They move with the sound, beside the song.
+Elas se movem com o som, ao lado da música.
+
+Artist
+Artista
+
+Who sings it, under the song's name.
+Quem canta, embaixo do nome da música.
+
+This look has no main pill.
+Este estilo não tem pílula principal.
+
+A mark for each window
+Uma marca por janela
+
+Up to three under an app. Off, a single one.
+Até três embaixo de cada app. Desativado, uma só.
+
+A click goes to the next window
+Um clique passa para a próxima janela
+
+On the app in front. Off, a click minimises it.
+No app que está na frente. Desativado, um clique o minimiza.
+
+Drag windows out of the previews
+Arrastar janelas das miniaturas
+
+The window goes where you drop its picture.
+A janela vai para onde você soltar a miniatura.
+
+End task in an app's menu
+Finalizar tarefa no menu de um app
+
+Its right click can cut it at once. What was not saved is lost.
+O clique direito pode encerrá-lo na hora. O que não foi salvo se perde.
+
+App names
+Nomes dos apps
+
+Beside each icon. Islands shows none.
+Ao lado de cada ícone. Ilhas não os mostra.
+
+Clock
+Relógio
+
+Seconds
+Segundos
+
+After the minutes.
+Depois dos minutos.
+
+Date
+Data
+
+The day and the month, before the time.
+O dia e o mês, antes da hora.
+
+# ---- Settings: Icons
+
+All icons
+Todos os ícones
+
+One app or folder
+Um app ou pasta
+
+None.
+Nenhum.
+
+One.
+Um.
+
+Apps and folders with something of their own
+Apps e pastas com algo próprio
+
+A file, instead of its apps' icons.
+Um arquivo, em vez dos ícones dos seus apps.
+
+Symbol
+Símbolo
+
+Or its apps' icons.
+Ou os ícones dos seus apps.
+
+Put all back
+Restaurar todos
+
+There are no apps on the bar.
+Não há apps na barra.
+
+A folder of pictures named after the apps.
+Uma pasta de imagens com o nome de cada app.
+
+Choose…
+Escolher…
+
+Take away
+Remover
+
+Icon pack
+Pacote de ícones
+
+Color
+Cor
+
+Only what has color is painted.
+Só se pinta o que tem cor.
+
+Strength
+Intensidade
+
+How much of that color they take.
+Quanto recebem dessa cor.
+
+Background
+Fundo
+
+A shape behind the icon.
+Uma forma atrás do ícone.
+
+Of the background: from square to round.
+Do fundo: de retos a redondos.
+
+Border
+Borda
+
+A line along the background's edge.
+Uma linha no contorno do fundo.
+
+Border width
+Espessura da borda
+
+It grows inwards.
+Cresce para dentro.
+
+Outer glow
+Brilho externo
+
+The border shines around it, like neon.
+A borda brilha em volta, como neon.
+
+Size
+Tamanho
+
+Of each icon in its place.
+De cada ícone no seu lugar.
+
+Its own, or the pack's.
+A própria, ou a do pacote.
+
+The one you chose is gone, or can't be read.
+A que você escolheu sumiu ou não pode ser lida.
+
+Picture
+Imagem
+
+Its own
+A própria
+
+Without the look of all
+Sem o visual de todos
+
+It can have a look of its own, down here.
+Pode ter um visual próprio, aqui embaixo.
+
+# ---- Settings: Widgets
+
+Processor, memory, graphics, disk and network, on a pill.
+Processador, memória, vídeo, disco e rede, em uma pílula.
+
+What is used of your AI plans, and left in your accounts.
+O que já usou dos seus planos de IA e o que resta nas suas contas.
+
+Nothing to show: turn on one of its values.
+Nada para mostrar: ative algum dos seus valores.
+
+Nothing to show: add a provider.
+Nada para mostrar: adicione um provedor.
+
+Nothing to show: none of them is signed in.
+Nada para mostrar: nenhum tem sessão.
+
+Processor
+Processador
+
+Memory
+Memória
+
+Disk
+Disco
+
+Windows'
+A do Windows
+
+Drives
+Unidades
+
+Which drives the disk value shows.
+Quais unidades o valor de disco mostra.
+
+A click opens the history
+Um clique abre o histórico
+
+Off, it opens Windows' Task Manager.
+Desativado, abre o Gerenciador de Tarefas.
+
+Signed in
+Com sessão
+
+Looking for its sign-in…
+Buscando a sua sessão…
+
+With its key
+Com a sua chave
+
+Key ending in
+Chave que termina em
+
+The sign-in is that of its plugin for JetBrains or Vim: VS Code hides its own.
+A sessão é a do seu plugin para JetBrains ou Vim: o VS Code esconde a dele.
+
+Only Workspace, education and Code Assist accounts say their limits.
+Só as contas do Workspace, de educação e do Code Assist dizem os seus limites.
+
+It takes an Admin key: the others can't see what is spent.
+É preciso uma chave de administrador: as outras não veem o gasto.
+
+It takes a management key, not one for the models.
+É preciso uma chave de gerenciamento, não uma para os modelos.
+
+No providers yet: choose the first one below.
+Ainda não há provedores: escolha o primeiro abaixo.
+
+There is no other provider with that name.
+Não há outro provedor com esse nome.
+
+Plans and apps
+Planos e apps
+
+Remove
+Remover
+
+On the pill
+Na pílula
+
+only in the panel
+só no painel
+
+Its key is deleted from this PC too.
+A sua chave também é apagada deste PC.
+
+Add a provider
+Adicionar um provedor
+
+Type to filter
+Digite para filtrar
+
+It goes by the sign-in of {app} on this PC
+Usa a sessão do {app} neste PC
+
+Paste your {name} key
+Cole a sua chave de {name}
+
+Windows keeps it in its Credential Manager. Only its end is shown again.
+O Windows a guarda no Gerenciador de Credenciais. Depois só se vê o seu final.
+
+Windows didn't keep it: try again.
+O Windows não a guardou: tente de novo.
+
+That doesn't look like a key.
+Isso não parece uma chave.
+
+Add it with that one, or paste another.
+Adicione-o com essa ou cole outra.
+
+Add
+Adicionar
+
+Get a key
+Criar uma chave
+
+Shows
+Mostra
+
+How much of each limit is used, or is left.
+Quanto já foi usado de cada limite, ou quanto resta.
+
+Pace mark
+Marca de ritmo
+
+On each bar of its panel, where you would be spending evenly: amber if it runs out early.
+Em cada barra do painel, onde você estaria em ritmo constante: âmbar se acabar antes.
+
+Numbers
+Números
+
+Rings
+Anéis
+
+Shown as
+Mostrados como
+
+The number, or a ring that fills up.
+O número, ou um anel que se enche.
+
+# ---- Settings: Start menu
+
+Its own tile
+Seu próprio botão
+
+Windows' own
+O do Windows
+
+This look always opens its own Start menu.
+Este estilo abre sempre o seu próprio menu Iniciar.
+
+The mark on its own button.
+O desenho do seu próprio botão.
+
+Where it opens
+Onde abre
+
+When it has its own button.
+Quando tem o seu próprio botão.
+
+Over its button
+Sobre o botão
+
+In the middle
+No centro
+
+The Windows key opens it
+A tecla Windows o abre
+
+Off, that key opens Windows' own.
+Desativado, essa tecla abre o do Windows.
+
+Pinned apps
+Apps fixados
+
+The ones pinned to the bar, before all the others.
+Os fixados na barra, antes de todos os outros.
+
+Show Windows' pinned apps
+Mostrar os apps fixados no Windows
+
+Those of its own Start, after yours. Unpinned here, they stay there.
+Os do Iniciar dele, depois dos seus. Desafixados aqui, continuam lá.
+
+Most used
+Mais usados
+
+Those you start most from this menu, before the rest.
+Os que você mais abre por este menu, antes dos outros.
+
+Greeting, day and time
+Saudação, dia e hora
+
+Only when it opens from the main pill.
+Só quando sai da pílula principal.
+
+Your name
+Seu nome
+
+A click on it opens your account in Windows.
+Um clique nele abre a sua conta no Windows.
+
+Lock and power
+Bloquear e desligar
+
+The two buttons at its foot.
+Os dois botões de baixo.
+
+# ---- Settings: Alt + Tab
+
+List
+Lista
+
+Over a program run as administrator it is always Windows' own.
+Sobre um programa aberto como administrador aparece sempre o do Windows.
+
+Show the keys
+Mostrar as teclas
+
+Along the bottom, what each one does.
+Embaixo, o que cada uma faz.
+
+With many windows they shrink to fit.
+Com muitas janelas, encolhem para caber.
+
+Small
+Pequeno
+
+Medium
+Médio
+
+Large
+Grande
+
+Docked to the bar
+Junto à barra
+
+It opens from the bar, as an island.
+Abre a partir da barra, como uma ilha.
+
+Behind it
+Atrás
+
+The screen as it is, or darker.
+A tela como está, ou mais escura.
+
+Nothing
+Nada
+
+Dim the screen
+Escurecer a tela
+
+Minimised windows
+Janelas minimizadas
+
+They are among the others. Off, they are left out.
+Aparecem com as outras. Desativado, ficam de fora.
+
+Only this monitor's windows
+Só as janelas deste monitor
+
+The monitor the pointer is on.
+O monitor onde está o ponteiro.
+
+One entry per app
+Uma entrada por app
+
+It goes to the window of that app you used last.
+Leva à última janela que você usou desse app.
+
+Type to search
+Digitar para buscar
+
+Without letting go of Alt, by the title or the app.
+Sem soltar Alt, pelo título ou pelo app.
+
+Alt + the key above Tab
+Alt + a tecla acima de Tab
+
+Only through the windows of the app you are using.
+Só pelas janelas do app que você está usando.
+
+# ---- Settings: System
+
+Start with Windows
+Iniciar com o Windows
+
+The bar is there when you sign in.
+A barra já está lá quando você entra.
+
+Language
+Idioma
+
+Of lumbak's texts and dates.
+Dos textos e das datas do lumbak.
+
+Automatic
+Automático
+
+As Windows
+Como o Windows
+
+English
+Inglês
+
+Spanish
+Espanhol
+
+Portuguese (Brazil)
+Português (Brasil)
+
+Order of the bar
+Ordem da barra
+
+Widgets, main pill, apps, status and clock.
+Widgets, pílula principal, apps, status e relógio.
+
+Put back
+Restaurar
+
+A taskbar for Windows, on Windows' own compositor.
+Uma barra de tarefas para Windows, sobre o seu compositor.
+
+Update channel
+Canal de atualizações
+
+Nightly brings each version on the way, less tried.
+Nightly traz cada versão a caminho, menos testada.
+
+Stable
+Estável
+
+Update by itself
+Atualizar automaticamente
+
+While you are away. Off, it waits for you to say so.
+Quando você não está. Desativado, espera você mandar.
+
+Updates
+Atualizações
+
+Look now
+Buscar agora
+
+No updates published yet
+Ainda não há atualizações publicadas
+
+Not looked yet
+Ainda não foi buscado
+
+Looking…
+Buscando…
+
+Up to date, looked at
+Em dia, buscado às
+
+Version {version} is ready
+A versão {version} está pronta
+
+Restart to update
+Reiniciar e atualizar
+
+Version {version} did not run here
+A versão {version} não funcionou aqui
+
+no answer
+sem resposta
+
+the server says {status}
+o servidor diz {status}
+
+the answer makes no sense
+a resposta não faz sentido
+
+the file is not the signed one
+o arquivo não é o assinado
+
+the file can't be saved
+não foi possível salvar o arquivo
+
+Could not look
+Não foi possível buscar
+
+# ---- Settings: Performance
+
+Average since it started
+Média desde que iniciou
+
+One point a minute
+Um ponto por minuto
+
+Last 3 hours
+Últimas 3 horas
+
+Running for
+Em execução há
+
+Without the time the PC slept.
+Sem contar o tempo que o PC dormiu.
+
+Processor time used
+Tempo de processador usado
+
+All of it since it started.
+No total, desde que iniciou.
+
+Most memory
+Memória máxima
+
+The most it has had at once.
+O máximo que ocupou de uma vez.
+
+Threads
+Threads
+
+Its own and those Windows adds.
+Os seus e os que o Windows adiciona.
+
+With this window open it uses a little more: the window is lumbak's too.
+Com esta janela aberta consome um pouco mais: a janela também é do lumbak.
+
+# ---- Added at the merges of 26/12 (the Start menu's right click, the system widget's card)
+
+Values
+Valores
+
+The number alone, with a ring, or with a chart.
+O número sozinho, com um anel ou com um gráfico.
+
+Charts
+Gráficos
+
+Run as administrator
+Executar como administrador
+
+Open file location
+Abrir local do arquivo
+
+Pin to Start
+Fixar em Iniciar
+
+Unpin from Start
+Desafixar de Iniciar
+
+Pin to taskbar
+Fixar na barra de tarefas
+
+Unpin from taskbar
+Desafixar da barra de tarefas
+
+Don't show in this list
+Não mostrar nesta lista
+
+Uninstall
+Desinstalar
+In the Start menu too
+Também no menu Iniciar
+Its apps wear this look as well.
+As apps dele também usam este aspecto.
+
+# ---- Windows 7's and Windows 8.1's panels
+
+Change PC settings
+Alterar configurações do computador
+
+Offline
+Sem conexão
+
+Unavailable
+Indisponível
+
+Brightness
+Brilho
+
+Do not disturb
+Não incomodar
+
+Keyboard
+Teclado
+
+Wireless connections
+Conexões sem fio
+
+Select a power plan:
+Selecione um plano de energia:
+
+Open Network and Sharing Center
+Abrir a Central de Rede e Compartilhamento
+
+Adjust screen brightness
+Ajustar o brilho da tela
+
+More power options
+Mais opções de energia
+
+Not connected
+Sem conexão
+
+There are no networks connected
+Não há redes conectadas
+
+Internet access
+Acesso à Internet
+
+No Internet access
+Sem acesso à Internet
+
+Plugged in, charging
+Conectado, carregando
+
+Plugged in, not charging
+Conectado, sem carregar
+
+On battery
+Na bateria
+
+available
+disponível
+
+Currently connected to:
+Atualmente conectado a:
+
+Mixer
+Mixer
+
+Play sound through:
+Reproduzir o som em:
+
+1 notification
+1 notificação
+
+notifications
+notificações
+
+Personal folder
+Pasta pessoal
+
+Music
+Músicas
+
+Computer
+Computador
+
+Control Panel
+Painel de Controle
+
+Devices and Printers
+Dispositivos e Impressoras
+
+Default Programs
+Programas Padrão
+
+Help and Support
+Ajuda e Suporte
+
+Log off
+Fazer logoff
+
+All Programs
+Todos os Programas
+
+Back
+Voltar
+
+Search programs and settings
+Pesquisar programas e configurações
+
+Programs
+Programas
+
+No items match your search.
+Nenhum item corresponde à pesquisa.
+
+# ---- Installing and removing it (dialogs of Windows' own)
+
+Install lumbak?
+Instalar o lumbak?
+
+It takes the place of Windows' taskbar. To remove it: Windows' settings, Installed apps.
+Ele ocupa o lugar da barra de tarefas do Windows. Para remover: Configurações do Windows, Aplicativos instalados.
+
+Install
+Instalar
+
+Close
+Fechar
+
+Update lumbak?
+Atualizar o lumbak?
+
+Update
+Atualizar
+
+Version {there} is installed. This one is {mine}.
+A versão {there} está instalada. Esta é a {mine}.
+
+Another version is installed. This one is {mine}.
+Outra versão está instalada. Esta é a {mine}.
+
+Go back to an older version?
+Voltar para uma versão anterior?
+
+Version {there} is installed. This one is {mine}, which is older.
+A versão {there} está instalada. Esta é a {mine}, que é anterior.
+
+Go back
+Voltar
+
+Install lumbak again?
+Instalar o lumbak de novo?
+
+Version {mine} is already installed.
+A versão {mine} já está instalada.
+
+lumbak is already installed
+O lumbak já está instalado
+
+lumbak was not installed
+O lumbak não foi instalado
+
+lumbak is installed, but not all of it
+O lumbak foi instalado, mas não por completo
+
+Remove lumbak?
+Remover o lumbak?
+
+Windows' taskbar comes back.
+A barra de tarefas do Windows volta.
+
+Delete its settings too
+Excluir também as configurações dele
+
+lumbak was not removed
+O lumbak não foi removido
+
+lumbak is removed, but not all of it
+O lumbak foi removido, mas não por completo
+
+It is only for you: open it again without “Run as administrator”.
+Ele é só para você: abra de novo sem “Executar como administrador”.
+
+Another copy of lumbak is running. Quit it and try again.
+Outra cópia do lumbak está em execução. Feche-a e tente de novo.
+
+The old lumbak is running. Quit it and try again.
+O lumbak antigo está em execução. Feche-o e tente de novo.
+
+The old lumbak has to go first, and it would close this one, which is called the same. Rename this file and open it again.
+O lumbak antigo precisa sair primeiro e fecharia este, que tem o mesmo nome. Renomeie este arquivo e abra-o de novo.
+
+The old lumbak is uninstalled, and this one, {mine}, takes its place. What to do with its settings is asked afterwards.
+O lumbak antigo é desinstalado e este, o {mine}, ocupa o lugar dele. O que fazer com as configurações dele é perguntado depois.
+
+The old lumbak did not go. Try again in a moment.
+O lumbak antigo não saiu. Tente de novo daqui a pouco.
+
+It did not run on this PC. The old one is already gone, and Windows' taskbar is back.
+Ele não funcionou neste PC. O antigo já não está mais aqui, e a barra de tarefas do Windows voltou.
+
+The old lumbak's files are still there: its uninstaller wasn't found.
+Os arquivos do lumbak antigo continuam lá: o desinstalador dele não foi encontrado.
+
+This folder is a link to another place: {at}
+Esta pasta é um link para outro lugar: {at}
+
+It can't be written: {at}. {e}
+Não é possível gravar: {at}. {e}
+
+The lumbak that is running did not end. Try again in a moment.
+O lumbak em execução não foi encerrado. Tente de novo daqui a pouco.
+
+Windows' taskbar did not come back. Try again in a moment.
+A barra de tarefas do Windows não voltou. Tente de novo daqui a pouco.
+
+It did not run on this PC.
+Ele não funcionou neste PC.
+
+It did not run on this PC. The version there was is back.
+Ele não funcionou neste PC. A versão que havia está de volta.
+
+Peripherals
+Periféricos
+
+The battery of your mouse, keyboard, headphones and controller.
+A bateria do seu mouse, teclado, fones de ouvido e controle.
+
+Nothing to show: turn on one of its kinds.
+Nada para mostrar: ative um dos seus tipos.
+
+Nothing to show: no device was found.
+Nada para mostrar: nenhum dispositivo foi encontrado.
+
+It doesn't say its battery
+Não informa a bateria
+
+Charging
+Carregando
+
+Low battery
+Bateria fraca
+
+Approximate
+Aproximado
+
+Devices
+Dispositivos
+
+Mouse
+Mouse
+
+Headphones
+Fones de ouvido
+
+Controller
+Controle
+
+Others
+Outros
+
+How many at most, least battery first.
+Quantos no máximo, os com menos bateria primeiro.
+
+Battery percentage
+Porcentagem da bateria
+
+Off, only what each device is.
+Desativado, só o que cada um é.
+
+From there down it is marked in red.
+Daí para baixo é marcada em vermelho.
+
+Only when one is low
+Só quando uma estiver fraca
+
+The rest of the time the pill isn't there.
+No resto do tempo a pílula não aparece.
+
+Bluetooth & devices settings
+Configurações de Bluetooth e dispositivos
+
+# ---- The welcome tour
+
+Welcome tour
+Tour de boas-vindas
+
+The first steps, once more.
+Os primeiros passos, outra vez.
+
+Welcome to lumbak
+Boas-vindas ao lumbak
+
+Hi, I'm lumbak
+Oi, eu sou o lumbak
+
+Your new taskbar. A few quick choices and it is yours.
+A sua nova barra de tarefas. Algumas escolhas rápidas e ela é sua.
+
+Your bar
+A sua barra
+
+Pick a style. The bar changes as you do.
+Escolha um estilo. A barra muda na hora.
+
+Your color
+A sua cor
+
+Any other color is in Settings, under Appearance.
+Qualquer outra cor está em Configurações, em Aparência.
+
+On whatever is on or chosen.
+Em tudo o que está ativado ou escolhido.
+
+Good to know
+Bom saber
+
+Three things, and you know your way around.
+Três coisas e você já se vira.
+
+Everything opens from the bar
+Tudo se abre pela barra
+
+Click the sound, the clock or the notifications for their panels.
+Clique no som, no relógio ou nas notificações para abrir os painéis.
+
+The main pill
+A pílula principal
+
+It tells what is going on: a song, a notification. Click it for more.
+Conta o que acontece: uma música, uma notificação. Clique para ver mais.
+
+Right click for the options
+Clique com o botão direito para as opções
+
+On the bar, its settings. On an app, what you can do with it.
+Na barra, as configurações dela. Em um app, o que dá para fazer com ele.
+
+Your apps, in your order
+Os seus apps, na sua ordem
+
+Drag them along the bar. A right click pins one there.
+Arraste-os pela barra. Com o botão direito você fixa um.
+
+Put it in your order
+Deixe na sua ordem
+
+Drag the apps. For the rest, right click and Arrange the bar.
+Arraste os apps. Para o resto, botão direito e Organizar a barra.
+
+All set
+Tudo pronto
+
+Everything here can be changed later, in Settings.
+Tudo isto pode ser mudado depois, em Configurações.
+
+Skip
+Pular
+
+Start ← Empezar
+Começar
+
+Next
+Avançar
+
+Open settings
+Abrir configurações
+
+This style has a glass of its own: that is all there is to choose.
+Este estilo tem o seu próprio vidro: não há mais o que escolher.
+
+# ---- For who comes from the old lumbak
+
+The new lumbak
+O novo lumbak
+
+This is the new lumbak
+Este é o novo lumbak
+
+Bring your old settings along? If not, they are deleted.
+Vamos trazer suas configurações de antes? Se não, elas são excluídas.
+
+Bring my settings
+Trazer minhas configurações
+
+Start fresh
+Começar do zero
+
+Your old bar opened up, and became this one.
+Sua barra de antes se abriu e virou esta.
+
+and {many} more
+e mais {many}
+
+From the old lumbak to this one
+Do lumbak de antes para este
+
+1 pinned app
+1 app fixado
+
+{many} pinned apps
+{many} apps fixados
+
+1 folder
+1 pasta
+
+{many} folders
+{many} pastas
+
+The bar: {place}, {style}
+A barra: {place}, {style}
+
+1 app pinned to Start
+1 app fixado no Iniciar
+
+{many} apps pinned to Start
+{many} apps fixados no Iniciar
+
+The tray's icons, in their places
+Os ícones da bandeja, em seus lugares
+
+The look of the icons
+A aparência dos ícones
+
+How the old bar became the new one.
+Como a barra de antes virou a nova.

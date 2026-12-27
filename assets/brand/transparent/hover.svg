@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" role="img" aria-label="Barra · Al pasar el cursor">
+<style>
+@media (prefers-reduced-motion: no-preference) {
+@keyframes br-t-hover-eyes {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  16% { transform: translate(1.1px,-0.65px) rotate(0deg) scale(1.04,1.16) }
+  78% { transform: translate(1.1px,-0.65px) rotate(0deg) scale(1.04,1.16) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-t-hover-eyes { transform-origin: 0 0; transform-box: view-box; animation: br-t-hover-eyes 1600ms ease-in-out infinite both }
+@keyframes br-t-hover-face {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  15% { transform: translate(0px,-1.25px) rotate(-3deg) scale(1.015,1.04) }
+  43% { transform: translate(0px,-0.9px) rotate(-2deg) scale(1,1.02) }
+  78% { transform: translate(0px,-0.9px) rotate(-2deg) scale(1,1.02) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-t-hover-face { transform-origin: 0 0; transform-box: view-box; animation: br-t-hover-face 1600ms ease-in-out infinite both }
+@keyframes br-t-hover-line {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  20% { transform: translate(1px,0px) rotate(0deg) scale(1.25,1) }
+  75% { transform: translate(1px,0px) rotate(0deg) scale(1.25,1) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-t-hover-line { transform-origin: 0 0; transform-box: view-box; animation: br-t-hover-line 1600ms ease-in-out infinite both }
+}
+</style>
+<defs><mask id="br-t-hover-cut" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="-14" y="-8" width="28" height="16">
+<rect x="-14" y="-8" width="28" height="16" fill="white"/><g transform="translate(4 0)" fill="black"><g class="br-t-hover-eyes"><g transform="translate(-2.5 0)"><rect x="-1" y="-2.1" width="2" height="4.2" rx="1"/></g><g transform="translate(2.5 0)"><rect x="-1" y="-2.1" width="2" height="4.2" rx="1"/></g></g></g>
+</mask></defs>
+
+<g transform="translate(16 15)"><g class="br-t-hover-face"><g mask="url(#br-t-hover-cut)"><rect x="-12" y="-5" width="24" height="10" rx="2.7" fill="white"/></g></g></g>
+<g transform="translate(20 22.15)"><g class="br-t-hover-line"><rect x="-4" y="-.75" width="8" height="1.5" rx=".75" fill="white"/></g></g>
+</svg>

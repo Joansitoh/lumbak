@@ -1,16 +1,6 @@
-.DS_Store
-.env
-.env.*
-!.env.example
+/target
 
-# Rust: the workspace's build output (and any old per-crate one)
-target/
-
-# promo video sources: local only (licensed music and images)
-/assets/promo/
-/kinetic/
-/promo/
-/showcase/
-
-# Local research notes and reference captures
-/docs/*-research/
+# skills:start
+/.claude/skills/anti-ui-slop
+/.claude/skills/rust-best-practices
+# skills:end

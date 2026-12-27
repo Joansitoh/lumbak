@@ -63,80 +63,25 @@ Leave a comment saying you're on it, so two people don't fix the same thing.
 
 ## Setting up
 
-You need Windows 10 or 11 (x64) and:
-
-- [Rust](https://rustup.rs) stable with the MSVC toolchain (it needs the Microsoft C++ Build
-  Tools)
-- [NSIS](https://nsis.sourceforge.io) 3, only to build the installer
+You need Windows 10 or 11 (x64) and [Rust](https://rustup.rs) (MSVC). Nothing else.
 
 ```sh
-git clone https://github.com/Joansitoh/lumbak.git
-cd lumbak
+cargo run -p lumbak -- --trial      # the bar, beside your taskbar, touching nothing
+cargo test --workspace
+pwsh scripts/budget.ps1             # fails if a budget of docs/ARCHITECTURE.md is passed
 ```
-
-Every command runs from the repository root:
-
-| Command | What it does |
-| --- | --- |
-| `cargo run -p lumbak-dock --profile quick -- --dev-overlay` | Builds and runs the dock with `--dev-overlay`, which leaves your taskbar alone. The `quick` profile is release speed without LTO: a change in Rust takes seconds, one in a `.slint` file a few minutes (use `live.ps1` for those). |
-| `cargo run -p lumbak-dock --profile quick -- --settings` | Opens Settings. While the dock runs, starting it again (no flags) opens Settings too. |
-| `cargo run -p lumbak-dock --profile quick -- --dev-overlay --config-dir apps/dock/dev/widgets` | The dock with one of every widget, without touching your own settings. |
-| `.\scripts\live.ps1 --settings` | The fastest way to look at a change (any of the flags above work). The `.slint` files are read from disk, so a change there needs no build; one in Rust takes about 20 seconds. |
-| `cargo test -p lumbak-core -p lumbak-dock` | The tests. CI runs them too. |
-| `.\scripts\new-widget.ps1 <type> "Name" "Nombre"` | Scaffolds a widget type from `scripts/widget-template/` and registers it everywhere (`-DryRun` to preview). |
-| `cargo build --release -p lumbak-dock` then `makensis -DVERSION=0.3.0 installer\installer.nsi` | Writes `target/release/bundle/nsis/lumbak_<version>_x64-setup.exe`. |
-
-Good to know:
-
-- **Shell mode.** Without `--dev-overlay` (`cargo run -p lumbak-dock --profile quick`) the dock
-  hides the taskbar, reserves the screen edge and hosts the tray icons. Only one shell-mode dock
-  can run at a time, so quit an installed lumbak first. Stop it with
-  `taskkill /IM lumbak-dock.exe` (without `/F`) so it gives the taskbar back.
-- **One exe, two windows.** Settings is the same `lumbak.exe` started with `--settings`, in its
-  own process. It and the dock share `%APPDATA%\lumbak\settings.json`: change an option in
-  Settings and the running dock picks it up.
 
 ## How the code is organized
 
-```
-apps/
-  dock/          lumbak.exe (Rust + Slint): the dock, and Settings with `--settings`
-    src/         main.rs, app.rs (the main loop), platform/ (Win32 + rendering), bar/ (the dock
-                 window, magnifier, glass), apps/ (app icons), popups/ (menus, previews, Start,
-                 notifications, banners, charms, volume indicator, the quick widget editor),
-                 tray.rs, widgets/ (one file per widget, options/<type>.json), settings_app/
-                 (the Settings window, one file per page)
-    ui/          the .slint files, in the same folders; kit/ is the UI kit Settings is built on
-    assets/      the icon, What's new (news.json)
-crates/
-  core/          lumbak-core, the backend both apps share (no UI): shell/ (windows, taskbar,
-                 tray, run at startup), media/ (now playing, audio levels, volume),
-                 sources/ (AI usage: ai/, one file per provider; system stats, batteries and
-                 devices, notifications, wallpaper, weather...), update (new versions),
-                 bus, settings
-installer/       the NSIS script and sidebar image
-docs/            architecture.md, installer.md
-assets/          the app logo
-```
+| Folder | |
+| --- | --- |
+| [`app`](app) | `lumbak.exe`: the bar, its panels, Start menus, Alt + Tab and Settings |
+| [`crates/compose`](crates/compose) | Drawing and motion on Windows' compositor |
+| [`crates/core`](crates/core) | What is decided, with no Windows in it, and its tests |
+| [`crates/platform`](crates/platform) | What is asked of Windows |
 
-The Rust crates are one Cargo workspace (one `Cargo.lock`, one `target/`).
-[docs/architecture.md](docs/architecture.md) (in Spanish) explains
-how everything fits together, including **how to add a widget**.
-
-### Adding a widget, in short
-
-1. `.\scripts\new-widget.ps1 uptime "Uptime" "Tiempo encendido"` creates a minimal working
-   widget (it shows a text) and registers it in the dock and core.
-2. Declare the options once in `apps/dock/src/widgets/options/<type>.json`: defaults and
-   migration come from it. Then edit `apps/dock/src/widgets/<type>.rs` (what the card shows:
-   implement `Widget`) and `apps/dock/ui/widgets/<type>.slint` (how it's drawn). Its form in the
-   widget editor is `apps/dock/src/popups/quick/<type>.rs` with `ui/quick/<type>.slint`.
-3. Run the dock with `--config-dir apps/dock/dev/widgets` to see it, and the tests before the
-   pull request. The test `widget_types_agree` tells you if a registry is missing your type.
-
-In a popover, react to clicks with `action("id", value)` in Slint and `Widget::pop_action` in
-Rust instead of hit-testing coordinates. Open an issue before writing a new widget (see
-[Suggesting features](#suggesting-features)).
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has how it fits together and the budgets it keeps;
+[docs/OPTIONS.md](docs/OPTIONS.md) the rule for an option to exist.
 
 ## Guidelines
 
@@ -147,14 +92,12 @@ in the way. These rules come from that:
   and only while something animates.
 - **React to events, don't poll.** Use the OS notification when there is one. If there truly
   isn't, poll as slowly as you can and leave a comment saying why and what would replace it.
-- **Never block the dock's UI thread** with network calls, WinRT calls or heavy icon work. Do it
-  on a worker thread and come back with `slint::invoke_from_event_loop` or a bus `Event`.
+- **Never block the loop** with network calls, WinRT calls or heavy icon work. Do it
+  on a worker thread and leave word for the loop with a message.
 - **Keep changes small and focused.** Fix the cause, not the symptom. Prefer what the standard
   library, Windows or an existing dependency already provides.
-- **One source for each setting.** A widget option is declared once in
-  `apps/dock/src/widgets/options/<type>.json`. A setting outside a widget lives in
-  `crates/core/src/settings.rs`. Migrate old settings instead of breaking them.
-- **A broken widget never takes Settings down.** Options that fail to migrate are kept as saved.
+- **One source for each setting**: `crates/core/src/settings.rs`. An option has to earn its place
+  ([docs/OPTIONS.md](docs/OPTIONS.md)).
   Keep it that way.
 - **Every string in English and Spanish.** Both strings sit side by side and the `lang` setting
   picks one. Settings' UX rules (where
@@ -165,8 +108,8 @@ in the way. These rules come from that:
 ## Pull requests
 
 1. Branch from `main`, and keep each pull request about **one thing**.
-2. Run `cargo test -p lumbak-core -p lumbak-dock`, and try your change by hand: the dock with
-   `--dev-overlay`, Settings with `--settings` (see [Setting up](#setting-up)).
+2. Run `cargo test --workspace`, and try your change by hand: the bar with
+   `--trial`, Settings with `--trial --settings 0` (see [Setting up](#setting-up)).
 3. In the description, say **what** changed, **why**, and **how you tested it**. For visual
    changes, add before/after screenshots or a short clip.
 4. Review your own diff before asking anyone else to.
@@ -203,7 +146,7 @@ submit** and must understand it well enough to explain it and change it during r
   `main` or the tag of the nightly you tested, and tick *Publish a stable release*. It's built
   again with its own version, so don't untick *Set as a pre-release* on a nightly.
 - **The next version** is worked out by CI: after `0.5.0` come the `0.5.1` nightlies. To jump to a
-  new minor or major, change the version in `apps/dock/Cargo.toml`.
+  new minor or major, change the version in `Cargo.toml`.
 - **How many are kept.** The 7 newest nightlies and the 3 newest stable releases. A new one of
   each kind deletes the oldest of its own kind, never of the other.
 - **Release notes** come from [`CHANGELOG.md`](CHANGELOG.md), in English. A change people will

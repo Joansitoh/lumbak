@@ -1,1328 +1,862 @@
-//! The dock's settings (fields, JSON names and defaults as the old Settings wrote them),
-//! stored in %APPDATA%\lumbak\settings.json. Only the Settings process writes that file (write a
-//! temp file and rename it over, so a reader never sees half a file); the dock reads it with
-//! [`get`] and follows changes with [`watch`] (`Event::Settings`).
-//! Dock-owned state (pins, icon order, tray pins...) lives next to it in state.json ([`DockState`]),
-//! written only by the dock, always through [`update_state`].
-use crate::bus::{Event, emit};
-use crate::sources::ai::switch::switched;
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, RwLock};
-use std::{fs, io, thread, time::Duration};
-use windows::Win32::Foundation::WAIT_OBJECT_0;
-use windows::Win32::Storage::FileSystem::{
-    FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FindFirstChangeNotificationW, FindNextChangeNotification,
-};
-use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
-use windows::core::HSTRING;
+//! The options, all of them: `docs/OPTIONS.md` says which exist and why no others do.
+use crate::accent::Accent;
+use crate::ai::Ai;
+use crate::devices::{self, Kind};
+use crate::edge::Edge;
+use crate::icon_look::{self, IconLook, Tint};
+use crate::quick::{Section, Tile};
+use crate::store::{self, Table, Value};
+use std::io;
+use std::path::Path;
 
-/// Every knob of the glass. Older files' `refract`, `aberration` and `bevel` (never read) are
-/// ignored on load, as any unknown key: the refraction is `liquid`.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Glass {
-    pub tint: String,
-    pub tint_alpha: f32,
-    /// Mip level, 0–6.
-    pub blur: f32,
-    pub sat: f32,
-    pub glow: f32,
-    pub edge: f32,
-    /// Neon, 0–1: the bubbles' edge lit in the accent, glowing out around them (the gaming
-    /// templates'). 0: off.
-    pub neon: f32,
-    /// How much the glass bends what's behind at its edges, 0–1. 0: not (nor in files without it: it
-    /// costs the graphics card something).
-    #[serde(default)]
-    pub liquid: f32,
-}
+const FILE: &str = "settings.toml";
+/// How many of the AI's providers the pill has room for. (The panel has it for all.)
+pub const PILL: usize = 4;
 
-impl Glass {
-    /// The glass styles' presets; unknown names give "glass".
-    pub fn preset(style: &str) -> Glass {
-        let (tint, tint_alpha, blur, sat, glow) = match style {
-            "clear" => ("#ffffff", 0.0, 0.0, 1.15, 1.0),
-            "frosted" => ("#d9e0f2", 0.18, 4.5, 1.5, 1.0),
-            "midnight" => ("#080d1f", 0.6, 3.2, 1.2, 1.0),
-            "black" => ("#050508", 0.88, 3.5, 1.0, 0.5),
-            "white" => ("#f7f7fa", 0.62, 3.2, 1.1, 1.0),
-            // (Clear, for what it bends to be seen; dark enough for white text.)
-            _ => ("#000000", 0.18, 0.0, 1.0, 0.0),
-        };
-        Glass { tint: tint.into(), tint_alpha, blur, sat, glow, edge: 0.22, neon: 0.0, liquid: if style == "glass" { 1.0 } else { 0.0 } }
-    }
-}
-
-impl Default for Glass {
-    fn default() -> Self {
-        Glass { tint: "#ffffff".into(), tint_alpha: 0.04, blur: 1.2, sat: 1.4, glow: 0.3, liquid: 0.0, ..Glass::preset("glass") }
-    }
-}
-
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum Position {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Look {
+    Windows11,
+    Windows10,
+    Windows81,
+    Windows7,
+    /// Ours: pills that float.
     #[default]
-    Bottom,
-    Top,
+    Islands,
+    /// Ours: one bar against the edge.
+    Base,
+}
+
+impl Look {
+    /// One Windows had, on a bar from side to side: it has the panels and the Start menu of its Windows.
+    pub fn flat(self) -> bool {
+        matches!(self, Look::Windows10 | Look::Windows81 | Look::Windows7)
+    }
+}
+
+/// Which screens have a bar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Screens {
+    #[default]
+    All,
+    MainOnly,
+}
+
+/// Where the Windows 11 look puts the apps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Apps {
+    #[default]
+    Centred,
     Left,
-    Right,
 }
 
-impl Position {
-    /// At the left or right edge: the bar runs down the screen.
-    pub fn vertical(self) -> bool {
-        matches!(self, Position::Left | Position::Right)
-    }
-
-    /// At the top or left edge: the bar sits at the low end of the axis across it, and what
-    /// grows out of it (magnified icons, labels, panels) goes the positive way.
-    pub fn near(self) -> bool {
-        matches!(self, Position::Top | Position::Left)
-    }
-}
-
-/// Before Start, after the apps, in a bubble, or next to the tray.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum Place {
-    #[serde(rename = "beforeStart")]
-    BeforeStart,
-    Dock,
+/// What comes up with Alt+Tab.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AltTab {
+    /// Windows' own.
     #[default]
-    Bubble,
-    Tray,
+    Windows,
+    /// Ours: live pictures of the windows, in rows.
+    Pictures,
+    /// Ours: the apps' icons, in a row.
+    Icons,
+    /// Ours: the titles, one under another, and a picture of the one chosen.
+    List,
 }
 
-/// A widget on the bar.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct WidgetInstance {
-    pub id: String,
-    /// One of [`WIDGET_TYPES`].
-    #[serde(rename = "type")]
-    pub kind: String,
-    pub place: Place,
-    /// Bubble widgets with the same group share one card; None = a card of its own.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub group: Option<String>,
-    /// The type's own options (over its options.json's defaults), parsed by
-    /// the widget itself.
-    #[serde(default)]
-    pub opts: Value,
+/// How big the windows are in ours, while there is room.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AltTabSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
 }
 
-/// A block of lumbak's Start made of blocks (dock popups/start/bento.rs): what it shows (one of its
-/// lists or a widget type's panel) and where, in cells of its grid.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-#[serde(default)]
-pub struct StartBlock {
-    pub kind: String,
-    pub x: i32,
-    pub y: i32,
-    pub w: i32,
-    pub h: i32,
+/// What there is behind ours.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AltTabBehind {
+    /// The screen as it is.
+    #[default]
+    Nothing,
+    /// The screen, darker.
+    Dim,
 }
 
-/// Widget types the dock knows; instances of others are dropped on load (so are those of retired
-/// types: "toggles", whose switches moved to the bar's menu and the tray's status icons). "sound",
-/// "network", "battery", "bluetooth", "notifications", "keyboard" and "awake" aren't widgets of their own:
-/// they are the tray's icons taken out onto the bar ([`TRAY_ICONS`]).
-pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "agenda", "battery", "network", "bluetooth", "notifications", "peripherals", "keyboard", "desktop", "clipboard", "awake", "privacy", "command"];
-
-/// Windows' tray icons that can be taken out of the tray onto the bar: (`traySystem` name, widget
-/// type). Taken out, the icon is an instance of that type in `widgets` (one at most), which holds
-/// only where it is (place, card, order: it's placed, grouped and arranged like any widget); the
-/// type draws its hover panel. Its options stay in `traySystem.<name>` wherever it is, and it
-/// looks the same in both places. Bluetooth, the notifications bell and the input language
-/// indicator are lumbak's own drawings (Windows 11 draws its own inside its taskbar); the bell's
-/// type has no panel (its hover is its tooltip). New entries need no migration: a missing
-/// `traySystem.<name>` is `SysIcon::default()`.
-pub const TRAY_ICONS: &[(&str, &str)] = &[("volume", "sound"), ("network", "network"), ("power", "battery"), ("bluetooth", "bluetooth"), ("notifications", "notifications"), ("keyboard", "keyboard"), ("awake", "awake")];
-
-/// The tray icons that were widgets of their own before schema 2 (`take_out_widgets`).
-const SCHEMA2_ICONS: [&str; 3] = ["volume", "network", "power"];
-
-/// The tray icon a widget type is (None: a widget of its own).
-pub fn icon_of(kind: &str) -> Option<&'static str> {
-    TRAY_ICONS.iter().find(|(_, k)| *k == kind).map(|&(n, _)| n)
+/// What the pills of Islands are made of, and the bar of Base.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Glass {
+    #[default]
+    Blur,
+    Liquid,
 }
 
-/// The widget type of tray icon `name` (None: it can't leave the tray).
-pub fn kind_of(name: &str) -> Option<&'static str> {
-    TRAY_ICONS.iter().find(|(n, _)| *n == name).map(|&(_, k)| k)
+/// What the bar of Islands does when it is wider than its monitor, and what is on the one of Base.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Overflow {
+    /// Its parts give up room, what is missed the least first; what is still too wide scrolls.
+    #[default]
+    Compress,
+    /// It keeps its sizes and scrolls.
+    Scroll,
 }
 
-/// One of Windows' own tray icons, or one of lumbak's status icons ("mic": the microphone in use or
-/// muted, its click fixed; "awake": keep awake). `show`: shown at all (in the tray, or on the bar
-/// if taken out). `always`: a status icon shown with its state off too, not only meanwhile (the
-/// bell has its own, in `opts`). `click`: "flyout"
-/// (Windows' Quick Settings) | "settings" (its page in Windows' Settings) | "mute" / "micmute" /
-/// "mixer" / "outputs" (volume) | "networks" (Windows' Wi-Fi list) / "wifi" (Wi-Fi on / off) /
-/// "wifisettings" (network) | "battery" / "mode" / "awake" (power: its settings page / the next
-/// power mode / keep awake on or off) | "add" (Windows' "Add a device") / "bluetooth" (Bluetooth on
-/// / off) (bluetooth, whose "flyout" is Quick Settings on its Bluetooth page) | (notifications:
-/// "flyout" is the notification center) | (keyboard: "flyout" moves to the next layout) | (awake: "flyout" turns it on, for its options' `click`, or off) | "dnd" (the bell: Do not disturb on or off) | "panel"
-/// (an icon with a panel: the click opens it, hovering doesn't) | "none" | "custom" (runs
-/// `command`: a path, URL or URI).
-/// `hover`: "panel" (its widget type's popover, [`TRAY_ICONS`]) | "tip" | "none".
-/// `opts`: the [`TRAY_ICONS`] ones' options, read with their widget type's schema
-/// (apps/dock/src/widgets/options/<type>.json): its look, wherever it is (what goes with the icon, the
-/// battery's colours, the volume's wheel) and its panel (`hover`). Was `pop` (only the panel).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(default, rename_all = "camelCase")]
-pub struct SysIcon {
-    pub show: bool,
-    pub always: bool,
-    pub click: String,
-    pub command: String,
-    pub hover: String,
-    #[serde(alias = "pop", skip_serializing_if = "Value::is_null")]
-    pub opts: Value,
+/// What the load's pill tells, each thing it can.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Load {
+    Cpu,
+    Ram,
+    Gpu,
+    Vram,
+    /// The space used on the drives (`LoadDisks`).
+    Disk,
+    /// What the network brings and takes.
+    Down,
+    Up,
 }
 
-impl Default for SysIcon {
-    fn default() -> Self {
-        SysIcon { show: true, always: false, click: "flyout".into(), command: String::new(), hover: "panel".into(), opts: Value::Null }
+impl Load {
+    pub const ALL: [(Load, &'static str); 7] =
+        [(Load::Cpu, "cpu"), (Load::Ram, "ram"), (Load::Gpu, "gpu"), (Load::Vram, "vram"), (Load::Disk, "disk"), (Load::Down, "down"), (Load::Up, "up")];
+
+    /// It is told in bytes per second: the others are so much of 100.
+    pub fn is_rate(self) -> bool {
+        matches!(self, Load::Down | Load::Up)
     }
 }
 
-/// `app_looks`' key for "All apps": the look of every app the user hasn't given effects of its
-/// own. Its name and image aren't used.
-pub const ALL_APPS: &str = "*";
-
-/// An app's look on the bar. Empty / 0: the app's own. Colours are
-/// `#rrggbb`, or "accent"; sizes are px of a 64 px icon.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(default, rename_all = "camelCase")]
-pub struct AppLook {
-    pub name: String,
-    /// data: URL of the user's image (`imageToIcon`).
-    pub image: String,
-    /// The icon in one colour, its shading kept.
-    pub tint: String,
-    /// How much of that colour, 0.1–1 (1: all of it; less lets its own colours through).
-    pub tint_strength: f32,
-    /// Only the icon's coloured parts take that colour (its hue): white, black and greys stay.
-    pub tint_colors_only: bool,
-    /// A rounded square behind the icon.
-    pub plate: String,
-    pub outline: String,
-    pub outline_width: f32,
-    pub glow: String,
-    pub glow_size: f32,
-    pub shadow: bool,
-    /// Its size in the tile, 0.5–1.
-    pub scale: f32,
+/// Which drives the load's disk is: the one Windows is on, or every fixed one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LoadDisks {
+    #[default]
+    Windows,
+    All,
 }
 
-impl Default for AppLook {
-    fn default() -> Self {
-        AppLook { name: String::new(), image: String::new(), tint: String::new(), tint_strength: 1.0, tint_colors_only: false, plate: String::new(), outline: String::new(), outline_width: 3.0, glow: String::new(), glow_size: 8.0, shadow: false, scale: 1.0 }
+/// How a widget's pill tells each of its values: its number, a ring beside it that fills with it, or a small line of how it
+/// has been this last minute (the load's only: nobody keeps the plans').
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ValueLook {
+    #[default]
+    Numbers,
+    Rings,
+    Charts,
+}
+
+impl ValueLook {
+    fn read(name: Option<&str>) -> ValueLook {
+        match name {
+            Some("rings") => ValueLook::Rings,
+            Some("charts") => ValueLook::Charts,
+            _ => ValueLook::Numbers,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            ValueLook::Numbers => "numbers",
+            ValueLook::Rings => "rings",
+            ValueLook::Charts => "charts",
+        }
     }
 }
 
-impl AppLook {
-    /// Anything that changes the icon.
-    pub fn draws(&self) -> bool {
-        let none = AppLook { name: self.name.clone(), tint_strength: self.tint_strength, tint_colors_only: self.tint_colors_only, outline_width: self.outline_width, glow_size: self.glow_size, ..AppLook::default() };
-        *self != none
+/// What is told of each limit of a plan.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AiShows {
+    #[default]
+    Used,
+    Left,
+}
+
+/// Which versions of the program are offered: those that are done, or each one on the way too.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Channel {
+    #[default]
+    Stable,
+    Nightly,
+}
+
+impl Channel {
+    /// As the settings and the feed's address have it.
+    pub fn name(self) -> &'static str {
+        if self == Channel::Nightly { "nightly" } else { "stable" }
     }
 }
 
-/// A folder of pinned apps on the bar. Its apps are pinned by being in it
-/// (state.json's pins needn't list them); an app is in one folder at most.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Folder {
-    /// Stable, made once ("f" + a time in base 36): the layout's `folder:<id>`.
-    pub id: String,
-    pub name: String,
-    /// App keys (as pins: `shell:AppsFolder\<AUMID>` or the exe path), in order.
-    pub apps: Vec<String>,
-    /// The folder's colour (its tile, its capsule when open): "" the bar's glass | "accent" | "#rrggbb".
-    pub color: String,
-    /// Its own icon: "" none | a `data:image/png;base64,…` URL (an emoji is drawn to one by
-    /// Settings: the dock's renderer has no colour emoji). Shown by the "icon" look.
-    pub icon: String,
-    /// Its own look ("grid" | "stack" | "fan" | "icon"), "" = `Settings::folder_look`.
-    pub look: String,
+/// What comes up with the Windows key.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StartMenu {
+    /// Ours, out of its own tile among the apps.
+    Tile,
+    /// Ours, out of the main pill: there is no tile.
+    #[default]
+    Pill,
+    /// Windows' own.
+    Windows,
 }
 
-/// settings.json's contents. Lengths are logical px.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(default, rename_all = "camelCase")]
+/// The mark on the tile our Start menu comes out of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StartIcon {
+    /// Four panes with round corners.
+    #[default]
+    Tiles,
+    /// Windows' own: the four are square, and closer.
+    Windows,
+    Dots,
+    /// lumbak's own mark: a bar with two eyes, and a line under it.
+    Lumbak,
+    Circle,
+}
+
+impl StartIcon {
+    pub const ALL: [(StartIcon, &'static str); 5] =
+        [(StartIcon::Tiles, "tiles"), (StartIcon::Windows, "windows"), (StartIcon::Dots, "dots"), (StartIcon::Lumbak, "lumbak"), (StartIcon::Circle, "circle")];
+}
+
+/// Where the menu that comes out of the tile opens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StartPlace {
+    /// Over its tile.
+    #[default]
+    Tile,
+    /// In the middle of the screen, over the bar.
+    Middle,
+}
+
+/// What lumbak's texts and dates are in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Language {
+    /// Windows' own.
+    #[default]
+    Auto,
+    En,
+    Es,
+    PtBr,
+}
+
+impl Language {
+    /// Those lumbak speaks: how each is written in the file, and its number in Windows (a `LANGID`). English and Spanish
+    /// go first, which are written at each text; the rest have a table (`app/src/lang.rs`).
+    pub const ALL: [(Language, &'static str, u16); 3] = [(Language::En, "en", 0x0409), (Language::Es, "es", 0x0C0A), (Language::PtBr, "pt-br", 0x0416)];
+
+    /// How it is written in the file.
+    pub fn code(self) -> &'static str {
+        Language::ALL.iter().find(|l| l.0 == self).map_or("auto", |l| l.1)
+    }
+
+    /// The one the texts are in, never `Auto`: for that, the nearest to Windows' own (`windows`, its number), the same one
+    /// or one of another country. English for a Windows in a language we don't speak.
+    pub fn spoken(self, windows: u16) -> Language {
+        if self != Language::Auto {
+            return self;
+        }
+        let find = |like: &dyn Fn(u16) -> bool| Language::ALL.iter().find(|l| like(l.2)).map(|l| l.0);
+        find(&|l| l == windows).or_else(|| find(&|l| primary(l) == primary(windows))).unwrap_or(Language::En)
+    }
+
+    /// Whether dates stay as the user's region writes them: always, if no language was chosen; else only if that
+    /// region speaks it (a Mexican who chooses Spanish keeps Mexico's dates, not Spain's).
+    pub fn keeps_region(self, region: u16) -> bool {
+        Language::ALL.iter().find(|l| l.0 == self).is_none_or(|l| primary(l.2) == primary(region))
+    }
+}
+
+/// The language of a `LANGID`, without the country.
+fn primary(language: u16) -> u16 {
+    language & 0x3FF
+}
+
+/// What the user adds to the bar, or takes off it. (Where it is among the rest, `Settings::order` says.)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Widget {
+    /// How busy the PC is: the pill of the `load_` options.
+    Load,
+    /// What is left of the plans of the AI programs: the pill of the `ai_` options.
+    Ai,
+    /// The battery of the mouse, the headset and the rest: the pill of the `devices_` options.
+    Devices,
+}
+
+impl Widget {
+    pub const ALL: [(Widget, &'static str); 3] = [(Widget::Load, "load"), (Widget::Ai, "ai"), (Widget::Devices, "devices")];
+
+    /// Its place on the bar.
+    pub fn part(self) -> Part {
+        match self {
+            Widget::Load => Part::Load,
+            Widget::Ai => Part::Ai,
+            Widget::Devices => Part::Devices,
+        }
+    }
+}
+
+/// The parts of the bar, which the user can put in another order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Load,
+    Pill,
+    Apps,
+    Status,
+    Clock,
+    Ai,
+    Devices,
+}
+
+/// The parts from the left, each once.
+pub type Order = [Part; Part::ALL.len()];
+
+impl Part {
+    /// (In the order of the enum, which is not the one they start in: `FIRST` is.)
+    pub const ALL: [(Part, &'static str); 7] = [(Part::Load, "load"), (Part::Pill, "pill"), (Part::Apps, "apps"), (Part::Status, "status"), (Part::Clock, "clock"), (Part::Ai, "ai"), (Part::Devices, "devices")];
+    pub const FIRST: Order = [Part::Load, Part::Ai, Part::Devices, Part::Pill, Part::Apps, Part::Status, Part::Clock];
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
-    /// A glass style name (`Glass::preset`) or "custom".
-    pub style: String,
-    pub glass: Glass,
-    pub icon_size: f32,
-    /// The bar's thickness (a vertical bar's width), logical px: 0, or less than its icons need, is
-    /// as thick as they need (icon + its padding). Thicker, the icons, buttons and widgets keep
-    /// their size, centred across it; down a vertical bar the widgets' columns take the room.
-    pub bar_size: f32,
-    pub magnify: bool,
-    /// 1.2 – 2.
-    pub magnify_scale: f32,
-    pub position: Position,
-    pub full_width: bool,
-    /// Where the main bar sits (Windows' taskbar alignment): "center" | "left" | "right". Single-bar
-    /// shapes (full width / attached): "left" puts Start and apps at the left edge, the tray stays
-    /// at the right, like the Windows 10 taskbar ("right" is centred). Spread: next to the bubbles
-    /// at that edge instead of centred (arranging the bar moves it there). The pill ignores it.
-    pub align: String,
-    /// Full-width strip, bubbles pushed to the edges (those before "main" in `bubble_order` at the
-    /// left one), the main bar centred on screen unless `align` says otherwise. On a single bar, only
-    /// the tray goes to its end ([`Settings::tray_far`]).
-    pub spread: bool,
-    /// Each dock lists only the windows on its own monitor.
-    pub per_monitor: bool,
-    /// Which monitors get a dock: "all" | "primary".
-    pub monitors: String,
-    /// Hovering an open app shows its windows' thumbnails...
-    pub previews: bool,
-    /// ...after this many ms.
-    pub preview_delay: f32,
-    /// Hovering a thumbnail shows that window full size.
-    pub peek: bool,
-    /// The thumbnails of an app with a media session (Spotify, a browser playing) end in its
-    /// previous / play-pause / next buttons.
-    pub preview_media: bool,
-    /// ...and of an app with sound, in its volume-mixer slider.
-    pub preview_volume: bool,
-    /// Hovering a tile shows its name above it.
-    pub hover_label: bool,
-    /// Without the magnifier, what marks the hovered tile: "slide" (a soft backdrop gliding
-    /// between tiles) | "button" (that tile lights up as a Windows 7 taskbar button).
-    pub hover_style: String,
-    /// Open apps: "dots" (one per window under the icon) | "button" (a Windows 7 button frame) |
-    /// "line" (Windows 10's flat button with a line under it) | "flat" (Windows 8.1's flat tinted box).
-    pub indicator: String,
-    /// A "show desktop" strip at the screen's right end of the bar.
-    pub show_desktop: bool,
-    /// Per app (its dock key, `apps::app_key`): the user's own name and icon, and effects drawn on
-    /// the icon (`applook`).
-    pub app_looks: BTreeMap<String, AppLook>,
-    /// App tile menu: "End task" / "Properties" rows.
-    pub menu_end_task: bool,
-    pub menu_properties: bool,
-    /// Folders of pinned apps on the bar ([`Folder`]). Where each sits among the bar's icons is
-    /// `folder:<id>` in state.json's layout, as an app's key is.
-    pub folders: Vec<Folder>,
-    /// A closed folder's look: "grid" (2×2 of its first apps, as Windows 11's Start folders) |
-    /// "stack" (its first apps one behind another) | "fan" | "icon" (the folder's own icon). A
-    /// folder can have its own (`Folder::look`).
-    pub folder_look: String,
-    /// A closed folder shows how many apps it holds.
-    pub folder_count: bool,
-    /// Where a folder opens: "bar" (its apps slide out next to it, in a capsule of its colour) |
-    /// "panel" (a grid over the bar, as the other panels).
-    pub folder_open: String,
-    /// Resting the pointer on a folder opens it (a click always does).
-    pub folder_hover: bool,
-    /// Opening a folder closes the others.
-    pub folder_single: bool,
-    /// Starting an app from a folder closes it.
-    pub folder_close_on_launch: bool,
-    /// A folder's apps while open: "inside" (the folder shows their dots) | "out" (each running one
-    /// gets its own tile on the bar right after its folder, and leaves the folder while it runs).
-    pub folder_running: String,
-    /// Space plays or pauses the player under the pointer (a preview, the media widget).
-    pub media_space: bool,
-    /// The wheel on a preview or the media widget sets that app's volume.
-    pub media_wheel: bool,
-    /// Notification area: "modern" (lumbak's) | "win7" (Windows 7's sizes, its white panel) | "win8"
-    /// (Windows 8.1's: flat hover, a triangle arrow, its overflow panel in the bar's colour) |
-    /// "win10" (Windows 10's: flat, its overflow panel on the bar).
-    pub tray_style: String,
-    /// Tray icons' size in px (bar and menu), 0: the style's own.
-    pub tray_icon_size: f32,
-    /// Columns of the hidden-icons menu, 0: the style's own.
-    pub tray_cols: u32,
-    /// What marks the hovered tray icon: "soft" (rounded backdrop) | "square" | "circle" | "none".
-    pub tray_hover: String,
-    /// Icons can be dragged (pin, reorder) and the arrow slid.
-    pub tray_movable: bool,
-    /// Windows' own icons by name (volume, network, power, hardware), lumbak's own drawings of
-    /// Windows 11's (bluetooth, notifications) and lumbak's status icons (mic, awake): shown or hidden, their click, hover and options (the battery's look among them:
-    /// before schema 2, `trayBattery` / `trayBatteryColor`).
-    pub tray_system: BTreeMap<String, SysIcon>,
-    /// The Start button in its own bubble.
-    pub split_start: bool,
-    /// Line between Start and the apps (when not split).
-    pub start_separator: bool,
-    /// lumbak's Start menus show the most used apps (startdata::frequent).
-    pub start_frequent: bool,
-    /// lumbak's Start menus show the apps added lately (startdata::recently_added).
-    pub start_recent: bool,
-    /// lumbak's dashboard Start shows the files opened lately (startdata::recent_files).
-    pub start_files: bool,
-    /// The blocks of lumbak's Start made of blocks, as the user left them (none: as it comes).
-    pub start_blocks: Vec<StartBlock>,
-    /// Start's search: files and folders from Windows' index (shell/finder.rs).
-    pub search_index: bool,
-    /// Start's search: folders lumbak reads itself (shell/crawl.rs), the names or paths it leaves
-    /// out (`*` for anything), and whether hidden and system files count.
-    pub search_folders: Vec<String>,
-    pub search_exclude: Vec<String>,
-    pub search_hidden: bool,
-    /// Start's search: a query that starts with `search_prefix` looks inside files (text files up
-    /// to `search_content_mb` MB in lumbak's folders; anything Windows' index read).
-    pub search_content: bool,
-    pub search_prefix: String,
-    pub search_content_mb: u32,
-    /// Debloat (shell/debloat.rs), while lumbak runs: Windows' Start (when lumbak's replaces it),
-    /// notifications (the same), search, widgets and Copilot at rest; Bing out of Windows' search.
-    pub debloat_start: bool,
-    pub debloat_notify: bool,
-    pub debloat_search: bool,
-    pub debloat_widgets: bool,
-    pub debloat_copilot: bool,
-    pub debloat_bing: bool,
-    /// The welcome was shown (Settings' welcome page). A settings file from before it: yes.
-    pub onboarded: bool,
-    /// The newest news (apps/dock/assets/news.json) told of, and Debloat's savings told once
-    /// (dock: intro.rs).
-    pub news_seen: String,
-    pub savings_told: bool,
-    /// The newest update a notification told of, so each is told once (dock: intro.rs).
-    pub update_told: String,
-    /// Tray icons + clock in their own bubble.
-    pub split_tray: bool,
-    /// Off: an attached Windows-style taskbar (full width, flush with the edge, square, one bar).
-    pub floating: bool,
-    /// The Start button's icon: a glyph of the dock's ui/apps/start.slint, "lumbak" or "custom".
-    pub start_icon: String,
-    /// data: URL of the user's own Start image (startIcon "custom").
-    pub start_image: String,
-    /// "auto" (dock text color), "accent" or a hex color; SVG icons only.
-    pub start_color: String,
-    /// What the Start button opens: "windows" (Windows' Start) | "classic" (Windows 7's) | "grid"
-    /// | "full" | "search" (a search box in the middle of the screen) | "board" (cards) | "side" (a
-    /// panel down the screen's side) | "bento" (blocks the user arranges) | "win10" (Windows 10's) | "win8" (Windows 8.1's Start screen);
-    /// all but the first are lumbak's own menus (popups/start.rs).
-    pub start_menu: String,
-    /// Where lumbak's Start menu opens: "button" (over the Start button) | "left" | "center" |
-    /// "right" of the screen; "" the menu's own place (the grid and the cards centred, the others on
-    /// the button). The side panel takes only "right" (else it is at the left); the full-screen
-    /// ones and the search box have none.
-    pub start_position: String,
-    /// What a click on the clock or the notifications bell opens: "windows" (Windows' calendar and
-    /// notification center) | "lumbak" (lumbak's own panel, popups/notify.rs).
-    pub notify_panel: String,
-    /// lumbak's panel shows the month under the notifications.
-    pub notify_calendar: bool,
-    /// lumbak's panel: the screen side it sits on, "right" | "left".
-    pub notify_side: String,
-    /// lumbak's panel comes in "bar" (from the bar) | "edge" (from the screen's side).
-    pub notify_from: String,
-    /// lumbak's panel's look: "modern" (floating cards) | "win7" (Windows 7's clock flyout: the
-    /// calendar only, in its white glass-framed look; the bell opens Windows' center) | "win8"
-    /// (Windows 8.1's clock flyout: the calendar only, flat; menus and hover panels take 8.1's flat
-    /// look too, dock ui.rs `flat`) | "win10" (Windows 10's Action Center: against the screen's
-    /// edge, the room's whole height, square).
-    pub notify_style: String,
-    /// lumbak's banners' look: "modern" (cards in `notifyCorner`) | "win7" (Windows 7's balloons
-    /// over the tray) | "win8" (Windows 8.1's flat toast, 385 x 90, always the top right).
-    pub notify_banner_style: String,
-    /// Windows 10's quick actions in its panel, in order (dock popups/notify.rs `ACTIONS` ids).
-    pub notify_actions: Vec<String>,
-    /// Who shows a notification as it arrives: "windows" (its banners) | "lumbak" (lumbak's,
-    /// popups/banners.rs; Windows' are turned off per app meanwhile).
-    pub notify_banners: String,
-    /// The screen corner lumbak's banners come up in: "bottom-right" | "bottom-left" | "top-right"
-    /// | "top-left".
-    pub notify_corner: String,
-    /// The notification sound (Windows' own, set while lumbak runs): "" Windows' choice (left
-    /// alone), "none", or a .wav file (environment variables allowed).
-    pub notify_sound: String,
-    /// The charms bar (Windows 8.1's side bar of Search, Start, Devices and Settings, dock
-    /// popups/charms.rs): off by default; on, Win+C opens it. Nothing listens for Win+C while off.
-    pub charms: bool,
-    /// lumbak's own Alt+Tab instead of Windows' (dock popups/switcher.rs). Nothing listens for it while off.
-    pub alt_tab: bool,
-    /// How it shows the windows: "thumbs" (live pictures) | "icons" | "list".
-    pub alt_tab_view: String,
-    /// "small" | "medium" | "large".
-    pub alt_tab_size: String,
-    /// Where on the screen: "center" | "top" | "bottom". In Islands it comes out of the bar.
-    pub alt_tab_place: String,
-    /// What's behind it: "none" | "dim" (the screen darkens) | "peek" (and the window picked shows
-    /// where it is, full size).
-    pub alt_tab_behind: String,
-    /// Typing while it's open finds a window by its title or its app.
+    pub look: Look,
+    pub position: Edge,
+    pub hide_automatically: bool,
+    pub screens: Screens,
+    /// With a bar on each monitor: each shows only the windows that are on its own (`crate::wins::there`).
+    pub apps_by_monitor: bool,
+    /// Names beside the icons. Ours have none, whatever this says.
+    pub app_names: bool,
+    pub start_with_windows: bool,
+    /// Only for `Look::Windows11`.
+    pub windows11_apps: Apps,
+    /// Only for ours, `Look::Islands` and `Look::Base`.
+    pub islands_glass: Glass,
+    /// Those that are on, each once.
+    pub widgets: Vec<Widget>,
+    pub alt_tab: AltTab,
+    // Only with an `alt_tab` of ours.
+    /// What each key does, in a line along its bottom.
+    pub alt_tab_keys: bool,
+    /// Typing while it is open finds a window by its title or its app.
     pub alt_tab_search: bool,
-    /// Minimized windows too.
+    /// Minimised windows too; only those of the pointer's monitor; one for each app, not for each window.
     pub alt_tab_minimized: bool,
-    /// Only the windows of the pointer's monitor.
     pub alt_tab_here: bool,
-    /// One entry per app, not per window.
     pub alt_tab_apps: bool,
     /// Alt and the key over Tab go through the windows of the app in front.
     pub alt_tab_same: bool,
-    /// What each key does, along its bottom.
-    pub alt_tab_keys: bool,
-    /// lumbak's on-screen indicator (dock popups/osd.rs), a pill over the bar like Windows 11's
-    /// volume one. The volume keys are lumbak's (Windows' own indicator no longer shows) and show it...
-    pub osd_volume: bool,
-    /// ...the microphone muted or unmuted, from anywhere...
-    pub osd_mic: bool,
-    /// ...and Wi-Fi, Bluetooth, Keep awake, dark mode or the desktop icons turned on or off from
-    /// the bar (its tray icons' clicks, its menu).
-    pub osd_toggles: bool,
-    /// Which charms it shows, in Windows' order (popups/charms.rs `CHARMS` ids); none: it never opens.
-    pub charms_items: Vec<String>,
-    /// How opaque menus and panels are (0.8–1: there's no blur behind them).
-    pub panel_opacity: f32,
-    /// "auto" (follows Windows) | "en" | "es" | a language of the dock's lang.rs (LANGS).
-    pub lang: String,
-    /// Updates offered in Settings: "all" (previews, the nightly builds, too) | "stable" (official
-    /// releases only). Anything else loads as "all" (`parse`); read it with [`Settings::nightly`].
-    pub updates: String,
-    pub widgets: Vec<WidgetInstance>,
-    /// Every panel of a widget or a tray icon opens with a click, not by hovering; each one's own
-    /// way (`popClick`, a tray icon's `click` and `hover`) stays saved. Read it with
-    /// [`Settings::panels_on_click`].
-    pub widget_panels_on_click: bool,
-    /// The Islands design ([`Settings::islands`]).
-    pub expand_widgets: bool,
-    /// The bar's widgets and bubbles stay put: dragging one moves nothing.
-    pub lock_bar: bool,
-    /// The bar hides by itself until the pointer gets to its edge, and comes over fullscreen apps too.
-    pub auto_hide: bool,
-    pub auto_hide_full: bool,
-    /// Win+1 to Win+0 press the bar's buttons; off, they are Windows'.
-    pub win_numbers: bool,
-    /// Order of the bubbles around the bar: "start", "main", "tray", "w:<widget id>" / "g:<group>".
-    pub bubble_order: Vec<String>,
-    pub radius: f32,
-    pub accent: String,
-    pub schema: u32,
+    pub alt_tab_size: AltTabSize,
+    pub alt_tab_behind: AltTabBehind,
+    /// It comes out of the bar, as an island, in place of in the middle of the monitor.
+    pub alt_tab_docked: bool,
+    /// The pills' corners, px at 100 %: 0 is square, 20 a whole pill.
+    pub corners: u8,
+    /// The colour of what is on or chosen.
+    pub accent: Accent,
+    pub overflow: Overflow,
+    /// The main pill tells of a notification that comes, and of what plays, with its waves.
+    pub pill_notifications: bool,
+    pub pill_media: bool,
+    pub pill_waves: bool,
+    /// Who sings it is written under the song's name.
+    pub pill_artist: bool,
+    /// Windows' own banners are kept quiet while the pill tells of the notifications.
+    pub quiet_banners: bool,
+    /// The status pill's panel: its parts, in their order (the foot is always the last); and in them the wide tiles and
+    /// the small ones. Windows 10's panel has the same tiles.
+    pub quick_sections: Vec<Section>,
+    pub quick_wide: Vec<Tile>,
+    pub quick_small: Vec<Tile>,
+    /// What the load's pill tells, in this order (none: as with its widget off), and how. A click on
+    /// it opens its history, or Windows' task manager.
+    pub load_values: Vec<Load>,
+    pub load_look: ValueLook,
+    pub load_disks: LoadDisks,
+    pub load_history: bool,
+    /// Whose plans the AI widget tells of (one that isn't signed in on this PC is not told), how, and what of each limit.
+    pub ai_providers: Vec<Ai>,
+    /// Of those, the ones that aren't on the pill: only the panel tells of them.
+    pub ai_panel: Vec<Ai>,
+    pub ai_look: ValueLook,
+    pub ai_shows: AiShows,
+    /// On each bar of its panel, a mark where an even pace would be by now.
+    pub ai_pace: bool,
+    /// Which kinds of device the peripherals' widget tells of; how many on its pill, those with least battery; whether with
+    /// their number or only what they are; from how much down (of 100) one is low; and whether only those that are go there.
+    pub devices_kinds: Vec<Kind>,
+    pub devices_many: u8,
+    pub devices_numbers: bool,
+    pub devices_low: u8,
+    pub devices_only_low: bool,
+    /// A mark under an app for each of its windows (up to three), not one. A click on the app in
+    /// front goes to its next window, not out of the way. A live picture can be dragged out of the
+    /// previews: the window goes where it is dropped.
+    pub window_marks: bool,
+    pub click_cycles: bool,
+    pub drag_previews: bool,
+    /// The Start menu's apps wear the look the bar's icons have.
+    pub icons_in_start: bool,
+    /// An app's menu offers to end its task: the process is cut, with nothing asked of it.
+    pub end_task: bool,
+    pub start_menu: StartMenu,
+    /// Of our own Start menu, in our own looks. The mark and the place are its tile's: with none, not read.
+    pub start_icon: StartIcon,
+    pub start_place: StartPlace,
+    /// The Windows key opens it. Off, the key is Windows', and the tile or the pill still opens ours.
+    pub start_key: bool,
+    /// What it shows: the pins, the apps started most from it, the user's name, locking and leaving; and, only in
+    /// the main pill's, the greeting with the day and the time.
+    pub start_pins: bool,
+    /// With the pins, those of Windows' own Start (`State::windows`).
+    pub start_windows: bool,
+    pub start_used: bool,
+    pub start_user: bool,
+    pub start_power: bool,
+    pub start_greeting: bool,
+    pub clock_seconds: bool,
+    pub clock_date: bool,
+    /// A folder of pictures named after apps, which are those apps' icons (`crate::own_icons`). Empty: none.
+    pub icon_pack: String,
+    /// What is done to the bar's icons, all of them: `icon_tint`, `icon_tint_strength`, `icon_plate`, `icon_plate_corners`,
+    /// `icon_border`, `icon_border_width`, `icon_glow` and `icon_scale`.
+    pub icon_look: IconLook,
+    /// Where new versions come from, and whether they are put in place without asking.
+    pub update_channel: Channel,
+    pub update_auto: bool,
+    /// The parts of the bar, from the left. Always all of them, once each.
+    pub order: Order,
+    pub language: Language,
 }
 
-/// A fresh install's settings.
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            style: "glass".into(),
-            glass: Glass::default(),
-            icon_size: 28.0,
-            bar_size: 0.0,
-            magnify: false,
-            magnify_scale: 1.6,
-            position: Position::Bottom,
-            full_width: false,
-            align: "center".into(),
-            spread: false,
-            per_monitor: false,
-            monitors: "all".into(),
-            previews: true,
-            preview_delay: 500.0,
-            peek: true,
-            preview_media: true,
-            preview_volume: true,
-            hover_label: true,
-            hover_style: "slide".into(),
-            indicator: "dots".into(),
-            show_desktop: false,
-            app_looks: BTreeMap::new(),
-            menu_end_task: false,
-            menu_properties: false,
-            folders: Vec::new(),
-            folder_look: "grid".into(),
-            folder_count: false,
-            folder_open: "bar".into(),
-            folder_hover: false,
-            folder_single: true,
-            folder_close_on_launch: false,
-            folder_running: "inside".into(),
-            media_space: true,
-            media_wheel: true,
-            tray_style: "modern".into(),
-            tray_icon_size: 0.0,
-            tray_cols: 0,
-            tray_hover: "soft".into(),
-            tray_movable: true,
-            tray_system: BTreeMap::new(),
-            split_start: false,
-            start_separator: true,
-            start_frequent: true,
-            start_recent: true,
-            start_files: true,
-            start_blocks: Vec::new(),
-            search_index: true,
-            search_folders: Vec::new(),
-            search_exclude: crate::shell::crawl::DEFAULT_EXCLUDE.iter().map(|s| s.to_string()).collect(),
-            search_hidden: false,
-            search_content: true,
-            search_prefix: ">".into(),
-            search_content_mb: 10,
-            debloat_start: true,
-            debloat_notify: true,
-            debloat_search: true,
-            debloat_widgets: true,
-            debloat_copilot: true,
-            debloat_bing: false,
-            onboarded: false,
-            news_seen: String::new(),
-            savings_told: false,
-            update_told: String::new(),
-            split_tray: false,
-            floating: true,
-            start_icon: "grid".into(),
-            start_image: String::new(),
-            start_color: "auto".into(),
-            start_menu: "windows".into(),
-            start_position: String::new(),
-            notify_panel: "windows".into(),
-            notify_calendar: true,
-            notify_side: "right".into(),
-            notify_from: "bar".into(),
-            notify_style: "modern".into(),
-            notify_banner_style: "modern".into(),
-            notify_actions: ["network", "focus", "settings", "project", "connect", "bluetooth", "vpn", "location"].map(String::from).to_vec(),
-            notify_banners: "windows".into(),
-            notify_corner: "bottom-right".into(),
-            notify_sound: String::new(),
-            charms: false,
-            alt_tab: false,
-            alt_tab_view: "thumbs".into(),
-            alt_tab_size: "medium".into(),
-        alt_tab_place: "center".into(),
-            alt_tab_behind: "dim".into(),
+            look: Look::default(),
+            position: Edge::Bottom,
+            hide_automatically: false,
+            screens: Screens::default(),
+            apps_by_monitor: false,
+            app_names: false,
+            start_with_windows: true,
+            windows11_apps: Apps::default(),
+            islands_glass: Glass::default(),
+            widgets: vec![Widget::Load],
+            alt_tab: AltTab::default(),
+            alt_tab_keys: true,
             alt_tab_search: true,
             alt_tab_minimized: true,
             alt_tab_here: false,
             alt_tab_apps: false,
             alt_tab_same: true,
-            alt_tab_keys: true,
-            osd_volume: true,
-            osd_mic: true,
-            osd_toggles: true,
-            charms_items: ["search", "start", "devices", "settings"].map(String::from).to_vec(),
-            panel_opacity: 1.0,
-            lang: "auto".into(),
-            updates: "stable".into(),
-            widgets: Vec::new(),
-            widget_panels_on_click: false,
-            expand_widgets: false,
-            lock_bar: false,
-            auto_hide: false,
-            auto_hide_full: false,
-            win_numbers: true,
-            bubble_order: Vec::new(),
-            radius: 22.0,
-            accent: "#4f9dff".into(),
-            schema: SCHEMA,
+            alt_tab_size: AltTabSize::default(),
+            alt_tab_behind: AltTabBehind::default(),
+            alt_tab_docked: false,
+            corners: 20,
+            accent: Accent::Own,
+            overflow: Overflow::default(),
+            pill_notifications: true,
+            pill_media: true,
+            pill_waves: true,
+            pill_artist: true,
+            quiet_banners: false,
+            quick_sections: Section::ALL.map(|(section, _)| section).to_vec(),
+            quick_wide: Tile::WIDE.to_vec(),
+            quick_small: Tile::FIRST.to_vec(),
+            load_values: vec![Load::Cpu, Load::Ram],
+            load_look: ValueLook::default(),
+            load_disks: LoadDisks::default(),
+            load_history: true,
+            ai_providers: vec![Ai::CLAUDE, Ai::CODEX],
+            ai_panel: Vec::new(),
+            ai_look: ValueLook::default(),
+            ai_shows: AiShows::default(),
+            ai_pace: false,
+            devices_kinds: Kind::ALL.map(|(kind, _)| kind).to_vec(),
+            devices_many: 1,
+            devices_numbers: true,
+            devices_low: 20,
+            devices_only_low: false,
+            window_marks: true,
+            end_task: true,
+            click_cycles: true,
+            drag_previews: true,
+            icons_in_start: false,
+            start_menu: StartMenu::default(),
+            start_icon: StartIcon::default(),
+            start_place: StartPlace::default(),
+            start_key: true,
+            start_pins: true,
+            start_windows: true,
+            start_used: false,
+            start_user: true,
+            start_power: true,
+            start_greeting: true,
+            clock_seconds: false,
+            clock_date: false,
+            icon_pack: String::new(),
+            icon_look: IconLook::default(),
+            update_channel: Channel::default(),
+            update_auto: true,
+            order: Part::FIRST,
+            language: Language::default(),
         }
     }
 }
-
-/// The settings' format now (the `schema` field); `parse` migrates older files.
-/// 1: the tray clock is a widget. 2: the sound, network and battery widgets are the tray's icons
-/// taken out onto the bar (`take_out_widgets`). 3: an app started from a folder leaves it open
-/// (`folder_close_on_launch` was on by default for its first hours). 4: the Keep awake widget is its
-/// tray icon taken out onto the bar (`awake_icon`). 5: the clock's panel starts with the time, the
-/// date and the week too (`fuller_clock`), and the AI usage panel says what's left.
-pub const SCHEMA: u32 = 5;
 
 impl Settings {
-    /// Previews (nightly builds) are offered as updates, not only stable releases.
-    pub fn nightly(&self) -> bool {
-        self.updates != "stable"
+    /// The edge the bar is at: `position`. (At a side, one of a flat look lies at the bottom, for now.)
+    pub fn edge(&self) -> Edge {
+        if self.look.flat() && self.position.stands() { Edge::Bottom } else { self.position }
     }
 
-    /// Tray icon `name` ([`TRAY_ICONS`]) taken out onto the bar: its widget instance (None: it's in
-    /// the tray, or can't leave it). One next to the tray (`Place::Tray`) isn't out: that's where
-    /// the icon already is (`parse` puts it back, `back_in_tray`).
-    pub fn taken_out(&self, name: &str) -> Option<&WidgetInstance> {
-        let kind = kind_of(name)?;
-        self.widgets.iter().find(|w| w.kind == kind && w.place != Place::Tray)
+    /// That widget is on.
+    pub fn has(&self, widget: Widget) -> bool {
+        self.widgets.contains(&widget)
     }
 
-    /// One bar from edge to edge, its apps in the middle and the tray at its far end, as Windows 11's.
-    pub fn tray_far(&self) -> bool {
-        self.spread && (!self.floating || self.full_width) && self.align != "left"
-    }
-
-    /// The Islands design is in use: every widget is a bubble of its own, whose panel grows out of
-    /// it with a click. Only a floating bar has bubbles; each widget's `place` stays as it was (the
-    /// dock's `laid_out` is how they show).
-    pub fn islands(&self) -> bool {
-        self.expand_widgets && self.floating && !self.full_width
-    }
-
-    /// Panels open only with a click, whatever each widget says.
-    pub fn panels_on_click(&self) -> bool {
-        self.widget_panels_on_click || self.islands()
-    }
-}
-
-/// Take tray icon `name` out of the tray onto the bar (the icon's menu, Settings): a bubble of its
-/// own beside the tray (before the tray's own bubble when the saved order has one, else right after
-/// the main bar, where the dock puts a new bubble anyway). Nothing if it's out already or can't
-/// leave the tray. Its options stay where they are (`traySystem`).
-pub fn take_out(s: &mut Settings, name: &str) {
-    let Some(kind) = kind_of(name) else { return };
-    if s.taken_out(name).is_some() {
-        return;
-    }
-    // One left next to the tray (`back_in_tray` takes it on load) only held a place: this replaces it.
-    remove_widgets(s, kind);
-    let at = s.bubble_order.iter().position(|k| k == "tray").or_else(|| s.bubble_order.iter().position(|k| k == "main").map(|i| i + 1));
-    let id = add_widget(s, kind, Place::Bubble, json!({}));
-    if let Some(i) = at {
-        s.bubble_order.insert(i, format!("w:{id}"));
-    }
-}
-
-/// Put tray icon `name` back in the tray: its widget instance goes, with its bubble. It held only
-/// where it was on the bar: the icon's options stay in `traySystem.<name>`.
-pub fn put_back(s: &mut Settings, name: &str) {
-    if let Some(kind) = kind_of(name) {
-        remove_widgets(s, kind);
-    }
-}
-
-/// A new widget of type `kind` at `place`, with options `opts` (its type's defaults): its id.
-/// In a bubble it gets a card of its own wherever the dock puts new ones.
-pub fn add_widget(s: &mut Settings, kind: &str, place: Place, opts: Value) -> String {
-    let id = new_id(s, kind);
-    s.widgets.push(WidgetInstance { id: id.clone(), kind: kind.into(), place, group: None, opts });
-    id
-}
-
-/// Every widget of type `kind` goes, with the bubbles they leave empty.
-pub fn remove_widgets(s: &mut Settings, kind: &str) {
-    let gone: Vec<WidgetInstance> = s.widgets.iter().filter(|w| w.kind == kind).cloned().collect();
-    s.widgets.retain(|w| w.kind != kind);
-    forget_cards(s, &gone);
-}
-
-/// An id no widget has (the type and the time, as Settings has always made them).
-fn new_id(s: &Settings, kind: &str) -> String {
-    let mut n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
-    loop {
-        let id = format!("{kind}-{n:x}");
-        if !s.widgets.iter().any(|w| w.id == id) {
-            return id;
+    /// That widget is on if it was off, and off if it was on.
+    pub fn turn(&mut self, widget: Widget) {
+        if self.has(widget) {
+            self.widgets.retain(|w| *w != widget);
+        } else {
+            self.widgets.push(widget);
         }
-        n += 1;
     }
-}
 
-/// The clock next to the tray is a regular clock widget, embedded there.
-fn tray_clock() -> WidgetInstance {
-    let opts = json!({ "show": "both", "hours": "auto", "seconds": false, "dateStyle": "short", "tz2": "", "tz2Label": "" });
-    WidgetInstance { id: "clock-tray".into(), kind: "clock".into(), place: Place::Tray, group: None, opts }
-}
+    /// Those of the AI's providers that go on the pill, in their order.
+    pub fn ai_pill(&self) -> Vec<Ai> {
+        self.ai_providers.iter().copied().filter(|ai| !self.ai_panel.contains(ai)).take(PILL).collect()
+    }
 
-/// The saved values over the defaults, key by key (a bad value keeps its default
-/// instead of throwing the whole file away), plus its migrations. None / garbage: a fresh install.
-pub fn parse(text: Option<&str>) -> Settings {
-    let saved = text.and_then(|t| serde_json::from_str::<Value>(t).ok());
-    let Some(Value::Object(mut saved)) = saved else {
-        return Settings { widgets: vec![tray_clock()], ..Default::default() };
-    };
-    // Installed before the welcome existed: not shown it.
-    saved.entry("onboarded").or_insert(Value::Bool(true));
-    // Defaults a fresh install no longer has: a file from before keeps what it was running with.
-    saved.entry("magnify").or_insert(Value::Bool(true));
-    saved.entry("updates").or_insert("all".into());
-    // Bad or unknown widgets are dropped one by one, not the whole list.
-    let mut dropped = Vec::new();
-    if let Some(Value::Array(ws)) = saved.get_mut("widgets") {
-        ws.retain(|w| match serde_json::from_value::<WidgetInstance>(w.clone()) {
-            Ok(w) if WIDGET_TYPES.contains(&w.kind.as_str()) => true,
-            Ok(w) => {
-                dropped.push(w);
-                false
+    /// Another of the AI's providers, after those there are: on the pill too, while there is room.
+    pub fn ai_add(&mut self, ai: Ai) {
+        if self.ai_providers.contains(&ai) {
+            return;
+        }
+        self.ai_panel.retain(|a| *a != ai);
+        if self.ai_pill().len() == PILL {
+            self.ai_panel.push(ai);
+        }
+        self.ai_providers.push(ai);
+    }
+
+    pub fn ai_remove(&mut self, ai: Ai) {
+        self.ai_providers.retain(|a| *a != ai);
+        self.ai_panel.retain(|a| *a != ai);
+    }
+
+    /// One place up in their order. The first has none above it.
+    pub fn ai_up(&mut self, ai: Ai) {
+        up(&mut self.ai_providers, ai);
+    }
+
+    /// On the pill if it was not, while there is room; and off it if it was.
+    pub fn ai_turn(&mut self, ai: Ai) {
+        let pill = self.ai_pill();
+        if pill.contains(&ai) {
+            self.ai_panel.push(ai);
+        } else if pill.len() < PILL {
+            self.ai_panel.retain(|a| *a != ai);
+        }
+    }
+
+    /// `settings.toml` in `dir`. What is missing or wrong keeps its default, key by key.
+    pub fn load(dir: &Path) -> Settings {
+        Settings::from_table(&store::load(dir, FILE))
+    }
+
+    pub fn save(&self, dir: &Path) -> io::Result<()> {
+        store::save(dir, FILE, &self.values())
+    }
+
+    /// Whether anything was ever written down in `dir`. (To be asked before [`Settings::load`], which puts a file that makes no
+    /// sense away. One that can't be looked at is there.)
+    pub fn are_there(dir: &Path) -> bool {
+        dir.join(FILE).try_exists().unwrap_or(true)
+    }
+
+    fn from_table(t: &Table) -> Settings {
+        let d = Settings::default();
+        let hundredths = |key, was: u8| t.real(key).map_or(was, |v| (v * 100.0).round().clamp(0.0, 100.0) as u8);
+        Settings {
+            look: match t.text("look") {
+                Some("windows11") => Look::Windows11,
+                Some("windows10") => Look::Windows10,
+                Some("windows81") => Look::Windows81,
+                Some("windows7") => Look::Windows7,
+                Some("islands") => Look::Islands,
+                Some("base") => Look::Base,
+                _ => d.look,
+            },
+            position: match t.text("position") {
+                Some("top") => Edge::Top,
+                Some("left") => Edge::Left,
+                Some("right") => Edge::Right,
+                _ => Edge::Bottom,
+            },
+            hide_automatically: t.flag("hide_automatically").unwrap_or(d.hide_automatically),
+            screens: match t.text("screens") {
+                Some("main") => Screens::MainOnly,
+                _ => Screens::All,
+            },
+            apps_by_monitor: t.flag("apps_by_monitor").unwrap_or(d.apps_by_monitor),
+            app_names: t.flag("app_names").unwrap_or(d.app_names),
+            start_with_windows: t.flag("start_with_windows").unwrap_or(d.start_with_windows),
+            windows11_apps: match t.text("windows11_apps") {
+                Some("left") => Apps::Left,
+                _ => Apps::Centred,
+            },
+            islands_glass: match t.text("islands_glass") {
+                Some("liquid") => Glass::Liquid,
+                _ => Glass::Blur,
+            },
+            widgets: match t.list("widgets") {
+                Some(list) => known(list, &Widget::ALL),
+                // (A file of before there were widgets: the load had a switch of its own.)
+                None if t.flag("system_load") == Some(false) => Vec::new(),
+                None => d.widgets,
+            },
+            alt_tab: match t.text("alt_tab") {
+                Some("pictures") => AltTab::Pictures,
+                Some("icons") => AltTab::Icons,
+                Some("list") => AltTab::List,
+                _ => AltTab::Windows,
+            },
+            alt_tab_keys: t.flag("alt_tab_keys").unwrap_or(d.alt_tab_keys),
+            alt_tab_search: t.flag("alt_tab_search").unwrap_or(d.alt_tab_search),
+            alt_tab_minimized: t.flag("alt_tab_minimized").unwrap_or(d.alt_tab_minimized),
+            alt_tab_here: t.flag("alt_tab_here").unwrap_or(d.alt_tab_here),
+            alt_tab_apps: t.flag("alt_tab_apps").unwrap_or(d.alt_tab_apps),
+            alt_tab_same: t.flag("alt_tab_same").unwrap_or(d.alt_tab_same),
+            alt_tab_size: match t.text("alt_tab_size") {
+                Some("small") => AltTabSize::Small,
+                Some("large") => AltTabSize::Large,
+                _ => AltTabSize::Medium,
+            },
+            alt_tab_docked: t.flag("alt_tab_docked").unwrap_or(d.alt_tab_docked),
+            alt_tab_behind: match t.text("alt_tab_behind") {
+                Some("dim") => AltTabBehind::Dim,
+                _ => AltTabBehind::Nothing,
+            },
+            corners: t.int("corners").map_or(d.corners, |n| n.clamp(0, 20) as u8),
+            accent: t.text("accent").map_or(d.accent, Accent::parse),
+            overflow: match t.text("overflow") {
+                Some("scroll") => Overflow::Scroll,
+                _ => Overflow::Compress,
+            },
+            pill_notifications: t.flag("pill_notifications").unwrap_or(d.pill_notifications),
+            pill_media: t.flag("pill_media").unwrap_or(d.pill_media),
+            pill_waves: t.flag("pill_waves").unwrap_or(d.pill_waves),
+            pill_artist: t.flag("pill_artist").unwrap_or(d.pill_artist),
+            quiet_banners: t.flag("quiet_banners").unwrap_or(d.quiet_banners),
+            quick_sections: t.list("quick_sections").map_or(d.quick_sections, |list| known(list, &Section::ALL)),
+            quick_wide: t.list("quick_wide").map_or(d.quick_wide, |list| known(list, &Tile::ALL).into_iter().filter(|tile| tile.is_wide()).collect()),
+            quick_small: t.list("quick_small").map_or(d.quick_small, |list| known(list, &Tile::ALL).into_iter().filter(|tile| !tile.is_wide()).collect()),
+            load_values: t.list("load_values").map_or(d.load_values, |list| known(list, &Load::ALL)),
+            load_look: ValueLook::read(t.text("load_look")),
+            load_disks: match t.text("load_disks") {
+                Some("all") => LoadDisks::All,
+                _ => LoadDisks::Windows,
+            },
+            load_history: t.flag("load_history").unwrap_or(d.load_history),
+            ai_providers: t.list("ai_providers").map_or(d.ai_providers, |list| each_once(list.iter().filter_map(|id| Ai::of(id)))),
+            ai_panel: t.list("ai_panel").map_or(d.ai_panel, |list| each_once(list.iter().filter_map(|id| Ai::of(id)))),
+            ai_look: Some(ValueLook::read(t.text("ai_look"))).filter(|look| *look != ValueLook::Charts).unwrap_or_default(),
+            ai_pace: t.flag("ai_pace").unwrap_or(d.ai_pace),
+            devices_kinds: t.list("devices_kinds").map_or(d.devices_kinds, |list| known(list, &Kind::ALL)),
+            devices_many: t.int("devices_many").map_or(d.devices_many, |n| n.clamp(1, devices::PILL.into()) as u8),
+            devices_numbers: t.flag("devices_numbers").unwrap_or(d.devices_numbers),
+            devices_low: t.int("devices_low").map_or(d.devices_low, |n| n.clamp(1, 99) as u8),
+            devices_only_low: t.flag("devices_only_low").unwrap_or(d.devices_only_low),
+            ai_shows: if t.text("ai_shows") == Some("left") { AiShows::Left } else { AiShows::Used },
+            window_marks: t.flag("window_marks").unwrap_or(d.window_marks),
+            end_task: t.flag("end_task").unwrap_or(d.end_task),
+            click_cycles: t.flag("click_cycles").unwrap_or(d.click_cycles),
+            drag_previews: t.flag("drag_previews").unwrap_or(d.drag_previews),
+            icons_in_start: t.flag("icons_in_start").unwrap_or(d.icons_in_start),
+            start_menu: match t.text("start_menu") {
+                Some("tile") => StartMenu::Tile,
+                Some("windows") => StartMenu::Windows,
+                _ => d.start_menu,
+            },
+            start_icon: t.text("start_icon").and_then(|name| StartIcon::ALL.iter().find(|(_, n)| *n == name)).map_or(d.start_icon, |i| i.0),
+            start_place: match t.text("start_place") {
+                Some("middle") => StartPlace::Middle,
+                _ => StartPlace::Tile,
+            },
+            start_key: t.flag("start_key").unwrap_or(d.start_key),
+            start_pins: t.flag("start_pins").unwrap_or(d.start_pins),
+            start_windows: t.flag("start_windows").unwrap_or(d.start_windows),
+            start_used: t.flag("start_used").unwrap_or(d.start_used),
+            start_user: t.flag("start_user").unwrap_or(d.start_user),
+            start_power: t.flag("start_power").unwrap_or(d.start_power),
+            start_greeting: t.flag("start_greeting").unwrap_or(d.start_greeting),
+            clock_seconds: t.flag("clock_seconds").unwrap_or(d.clock_seconds),
+            clock_date: t.flag("clock_date").unwrap_or(d.clock_date),
+            icon_pack: t.text("icon_pack").unwrap_or_default().to_string(),
+            icon_look: IconLook {
+                tint: t.text("icon_tint").map_or(d.icon_look.tint, Tint::parse),
+                strength: hundredths("icon_tint_strength", d.icon_look.strength),
+                plate: t.text("icon_plate").and_then(icon_look::Plate::parse).unwrap_or(d.icon_look.plate),
+                round: hundredths("icon_plate_corners", d.icon_look.round),
+                border: t.text("icon_border").map_or(d.icon_look.border, Tint::parse),
+                thick: hundredths("icon_border_width", d.icon_look.thick),
+                glow: hundredths("icon_glow", d.icon_look.glow),
+                scale: hundredths("icon_scale", d.icon_look.scale),
             }
-            Err(_) => false,
-        });
-    }
-    let Ok(Value::Object(mut base)) = serde_json::to_value(Settings::default()) else { unreachable!() };
-    for (k, v) in &saved {
-        // Unknown and legacy keys (aiWidget) are ignored.
-        let Some(old) = base.insert(k.clone(), v.clone()) else {
-            base.remove(k);
-            continue;
-        };
-        if serde_json::from_value::<Settings>(Value::Object(base.clone())).is_err() {
-            base.insert(k.clone(), old);
-        }
-    }
-    let mut s: Settings = serde_json::from_value(Value::Object(base)).unwrap_or_default();
-    forget_cards(&mut s, &dropped);
-    // The update channel is one of two: anything else (a retired one) was the previews.
-    if s.updates != "stable" {
-        s.updates = "all".into();
-    }
-    // 0.3.134 had a switch for the Windows 10 panel; it's a style now.
-    if saved.get("notifyAttached") == Some(&Value::Bool(true)) {
-        s.notify_style = "win10".into();
-    }
-    let schema = saved.get("schema").and_then(Value::as_f64).unwrap_or(0.0);
-    // Before schema 1 the tray clock was fixed: it's now a widget the user can change or remove.
-    if !(schema >= 1.0) {
-        s.widgets.push(tray_clock());
-    }
-    if !(schema >= 2.0) {
-        take_out_widgets(&mut s, &saved);
-    }
-    if !(schema >= 3.0) {
-        s.folder_close_on_launch = false;
-    }
-    if !(schema >= 4.0) {
-        awake_icon(&mut s);
-    }
-    if !(schema >= 5.0) {
-        fuller_clock(&mut s);
-        for w in s.widgets.iter_mut().filter(|w| w.kind == "ai") {
-            if let Some(h) = w.opts.get_mut("hover").and_then(Value::as_object_mut) {
-                h.remove("emphasis");
-            }
-        }
-    }
-    back_in_tray(&mut s);
-    one_per_icon(&mut s);
-    s.schema = s.schema.max(SCHEMA);
-    // Older settings had only a style name: start its glass from that preset.
-    if saved.get("glass").is_none_or(Value::is_null) {
-        s.glass = Glass::preset(&s.style);
-    }
-    s
-}
-
-/// Schema 5. A clock's panel that only shows the month, as it came, takes the new defaults: Settings
-/// wrote the old ones down with any change to the clock.
-fn fuller_clock(s: &mut Settings) {
-    const OLD: [(&str, Value); 4] = [("time", Value::Bool(false)), ("weekNumber", Value::Bool(false)), ("dayOfYear", Value::Bool(false)), ("progress", Value::Bool(false))];
-    for w in s.widgets.iter_mut().filter(|w| w.kind == "clock") {
-        let Some(h) = w.opts.get_mut("hover").and_then(Value::as_object_mut) else { continue };
-        let none = h.get("zones").and_then(Value::as_array).is_none_or(Vec::is_empty) && h.get("calendar") != Some(&Value::Bool(false));
-        if none && h.get("dateLine").is_none_or(|v| v == "none") && OLD.iter().all(|(k, v)| h.get(*k).is_none_or(|x| x == v)) {
-            h.retain(|k, _| k != "dateLine" && OLD.iter().all(|(o, _)| o != k));
-        }
-    }
-}
-
-/// Schema 2. Before it the sound, network and battery widgets were apart from the tray's volume,
-/// network and battery icons (which showed those widgets' panels with options of their own in
-/// `traySystem.<icon>.pop`, the battery's look in `trayBattery` / `trayBatteryColor`): two
-/// batteries on one bar. Now such a widget IS the tray icon taken out onto the bar ([`TRAY_ICONS`]):
-/// - The first widget of each type stays where it is (place, card, order) as the icon taken out,
-///   shown. What it looked like, its panel (on or off, and its parts) and its click become the
-///   icon's: the user put it on the bar on purpose. Its own `opts` empty (they're the icon's now).
-///   Any other of the same type goes, with its bubble (`one_per_icon`).
-/// - With none, the icon stays in the tray and keeps its panel (`pop.hover`); the rest of `pop` was
-///   only that widget's defaults (Settings filled them in), not the icon's look, and goes. The
-///   battery's look comes from `trayBattery` / `trayBatteryColor`.
-fn take_out_widgets(s: &mut Settings, saved: &Map<String, Value>) {
-    for &(name, kind) in TRAY_ICONS.iter().filter(|(n, _)| SCHEMA2_ICONS.contains(n)) {
-        let icon = s.tray_system.entry(name.to_string()).or_default();
-        let old = std::mem::take(&mut icon.opts);
-        icon.opts = match s.widgets.iter_mut().find(|w| w.kind == kind) {
-            Some(w) => {
-                let o = std::mem::replace(&mut w.opts, json!({}));
-                icon.show = true;
-                icon.click = widget_click(kind, o.get("click").and_then(Value::as_str)).into();
-                // Every widget's panel is on unless `pop` says otherwise (widgets/mod.rs `Entry::pop`).
-                let panel = o.get("pop").and_then(Value::as_bool) != Some(false);
-                icon.hover = (if panel { "panel" } else { "none" }).into();
-                widget_opts(kind, &o)
-            }
-            None => tray_opts(name, &old, saved),
-        };
-    }
-}
-
-/// Schema 4. The Keep awake widget and the cup its state brought to the tray were two of the same
-/// thing. Now the widget is that icon taken out (as schema 2 did for the others), with what it
-/// showed and did; one next to the tray goes back into it (`back_in_tray`), always in sight.
-fn awake_icon(s: &mut Settings) {
-    let Some(w) = s.widgets.iter_mut().find(|w| w.kind == "awake") else { return };
-    let mut o = std::mem::replace(&mut w.opts, json!({}));
-    let is = |k: &str, v: Value| o.get(k) == Some(&v);
-    let click = if is("popClick", json!(true)) { "panel" } else if is("click", json!("none")) { "none" } else { "flyout" };
-    let hover = if is("pop", json!(false)) { "none" } else { "panel" };
-    if let Some(o) = o.as_object_mut() {
-        o.retain(|k, _| matches!(k.as_str(), "time" | "click" | "hover"));
-    }
-    s.tray_system.insert("awake".into(), SysIcon { always: true, click: click.into(), hover: hover.into(), opts: o, ..Default::default() });
-}
-
-/// A widget's click as its tray icon's (`SysIcon::click`); the widget's default when it saved none.
-fn widget_click(kind: &str, click: Option<&str>) -> &'static str {
-    match (kind, click) {
-        // The sound widget's "settings" opened the volume mixer.
-        ("sound", Some("settings")) => "mixer",
-        ("sound", Some("none")) => "none",
-        ("sound", _) => "mute",
-        // The battery's opened Windows' battery page; the network's, its network page.
-        ("battery", Some("settings")) => "battery",
-        ("battery", Some("mode")) => "mode",
-        ("network", Some("networks")) => "networks",
-        ("network", Some("settings")) => "settings",
-        (_, Some("none")) => "none",
-        _ => "flyout",
-    }
-}
-
-/// A sound / network / battery widget's options as its tray icon's (apps/dock/src/widgets/options/<type>.json
-/// now). The widget's defaults apply to what it didn't save. Dropped, as nothing on the icon does it:
-/// the sound card's mic button, slider, device name and speaker style, the network's live speed
-/// beside it (it shows the name instead).
-fn widget_opts(kind: &str, o: &Value) -> Value {
-    let text = |k: &str| o.get(k).and_then(Value::as_str);
-    let mut m = Map::new();
-    let keep = |m: &mut Map<String, Value>, k: &str| {
-        if let Some(v) = o.get(k) {
-            m.insert(k.into(), v.clone());
-        }
-    };
-    keep(&mut m, "hover");
-    match kind {
-        "sound" => {
-            let value = o.get("showValue").and_then(Value::as_bool).unwrap_or(true);
-            let t = if value { "value" } else { "none" };
-            m.insert("text".into(), json!(t));
-            keep(&mut m, "wheel");
-            keep(&mut m, "wheelStep");
-        }
-        "network" => {
-            let t = if text("text") == Some("none") { "none" } else { "name" };
-            m.insert("text".into(), json!(t));
-        }
-        "battery" => {
-            let t = match text("text") {
-                Some("time") => "time",
-                Some("none") => "none",
-                _ => "beside",
-            };
-            m.insert("text".into(), json!(t));
-            let c = if text("colors") == Some("mono") { "mono" } else { "auto" };
-            m.insert("colors".into(), json!(c));
-            keep(&mut m, "warn");
-            keep(&mut m, "crit");
-        }
-        _ => {}
-    }
-    Value::Object(m)
-}
-
-/// A tray icon's own options before schema 2: its panel, and the battery's look from the old keys.
-fn tray_opts(name: &str, old: &Value, saved: &Map<String, Value>) -> Value {
-    let mut m = Map::new();
-    if let Some(h) = old.get("hover") {
-        m.insert("hover".into(), h.clone());
-    }
-    if name == "power" {
-        let key = |k: &str| saved.get(k).and_then(Value::as_str);
-        if let Some(t @ ("inside" | "beside")) = key("trayBattery") {
-            m.insert("text".into(), json!(t));
-        }
-        if let Some(c @ ("level" | "mono")) = key("trayBatteryColor") {
-            m.insert("colors".into(), json!(c));
-        }
-    }
-    Value::Object(m)
-}
-
-/// A tray icon's widget next to the tray (`Place::Tray`: Settings' welcome added the battery
-/// there, a widget there before schema 2 stayed) is the icon in the tray: the instance goes, as
-/// `put_back` does. It held only its place; its options are the icon's (`traySystem.<name>`).
-fn back_in_tray(s: &mut Settings) {
-    let gone: Vec<WidgetInstance> = s.widgets.iter().filter(|w| w.place == Place::Tray && icon_of(&w.kind).is_some()).cloned().collect();
-    s.widgets.retain(|w| !(w.place == Place::Tray && icon_of(&w.kind).is_some()));
-    forget_cards(s, &gone);
-}
-
-/// One widget per tray icon at most (it is the icon on the bar): the first stays, the rest go with
-/// their bubbles. Settings' gallery doesn't offer them; a file from elsewhere might have more.
-fn one_per_icon(s: &mut Settings) {
-    let mut seen: Vec<&str> = Vec::new();
-    let mut gone = Vec::new();
-    s.widgets.retain(|w| match icon_of(&w.kind) {
-        Some(n) if seen.contains(&n) => {
-            gone.push(w.clone());
-            false
-        }
-        Some(n) => {
-            seen.push(n);
-            true
-        }
-        None => true,
-    });
-    forget_cards(s, &gone);
-}
-
-/// The bubbles of dropped widgets leave the saved order: their own card ("w:<id>"), and their
-/// group's ("g:<group>") when no widget is left in it.
-fn forget_cards(s: &mut Settings, dropped: &[WidgetInstance]) {
-    for w in dropped {
-        let group = w.group.as_deref().filter(|g| !g.is_empty() && !s.widgets.iter().any(|x| x.group.as_deref() == Some(*g)));
-        s.bubble_order.retain(|k| *k != format!("w:{}", w.id) && group.is_none_or(|g| *k != format!("g:{g}")));
-    }
-}
-
-static DIR: OnceLock<PathBuf> = OnceLock::new();
-
-/// Use this folder instead of %APPDATA%\lumbak (the dock's --config-dir, for trying widgets with
-/// a fixture). Once, before anything reads settings.
-pub fn set_dir(p: PathBuf) {
-    _ = DIR.set(p);
-}
-
-/// %APPDATA%\lumbak, or the folder given to `set_dir`. In the tests, a folder of theirs: one that
-/// edits Start's blocks left them saved over the developer's own.
-pub fn dir() -> PathBuf {
-    match DIR.get() {
-        Some(d) => d.clone(),
-        None if cfg!(any(test, feature = "tests")) => std::env::temp_dir().join(format!("lumbak-tests-{}", std::process::id())),
-        None => PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("lumbak"),
-    }
-}
-
-pub fn path() -> PathBuf {
-    dir().join("settings.json")
-}
-
-static CURRENT: RwLock<Option<Arc<Settings>>> = RwLock::new(None);
-
-/// settings.json as it is on disk now (no cache; see `get`).
-pub fn load() -> Settings {
-    parse(read_saved(&path()).ok().flatten().as_deref())
-}
-
-/// Why one of our files couldn't be read.
-#[derive(Debug)]
-enum Unread {
-    /// Windows doesn't let us for now (another program has it): what's in it is still good.
-    Busy(io::Error),
-    /// It isn't one of our files any more: cut short, or not JSON.
-    Garbage,
-}
-
-/// One of our JSON files, whole. Ok(None): there's none (a first run). A read that fails (an
-/// antivirus scanning it, a writer's rename under way) or finds half a file is tried again for a
-/// moment, then Err: never taken for "none", which means the defaults (Windows' Start instead of
-/// lumbak's, until the next change) and that the next save writes them over the user's.
-fn read_whole(p: &Path) -> Result<Option<String>, Unread> {
-    let mut why = Unread::Garbage;
-    for i in 0..10 {
-        if i > 0 {
-            thread::sleep(Duration::from_millis(50));
-        }
-        why = match fs::read_to_string(p) {
-            Ok(t) if serde_json::from_str::<Value>(&t).is_ok_and(|v| v.is_object()) => return Ok(Some(t)),
-            Ok(_) => Unread::Garbage,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(e) if e.kind() == io::ErrorKind::InvalidData => Unread::Garbage, // not UTF-8
-            Err(e) => Unread::Busy(e),
-        };
-    }
-    Err(why)
-}
-
-/// `read_whole` to start from: a broken file counts as none, once it's kept aside ([`keep_bad`]).
-/// Err: it's there but can't be read now. Nothing may be written over it.
-fn read_saved(p: &Path) -> io::Result<Option<String>> {
-    match read_whole(p) {
-        Ok(t) => Ok(t),
-        Err(Unread::Garbage) => keep_bad(p).map(|()| None),
-        Err(Unread::Busy(e)) => Err(e),
-    }
-}
-
-/// A copy of a file we can't make sense of (all of it, or a key), as `<name>.bad`, before ours goes over it.
-fn keep_bad(p: &Path) -> io::Result<()> {
-    fs::copy(p, p.with_extension("json.bad")).map(|_| ())
-}
-
-/// settings.json was there but couldn't be read when `get` first asked: what we have is the
-/// defaults, not the user's. `update` reads it again before it writes anything.
-static UNREAD: AtomicBool = AtomicBool::new(false);
-
-/// The current settings (read from disk on the first call). Cheap: clone of an Arc.
-pub fn get() -> Arc<Settings> {
-    if let Some(s) = CURRENT.read().unwrap().clone() {
-        return s;
-    }
-    let text = read_saved(&path());
-    UNREAD.store(text.is_err(), Ordering::Release);
-    let s = Arc::new(parse(text.ok().flatten().as_deref()));
-    CURRENT.write().unwrap().get_or_insert(s).clone()
-}
-
-/// Follow settings.json: on every real change, update `get()` and emit `Event::Settings`.
-/// One thread, asleep in the kernel until something in %APPDATA%\lumbak is written. Once.
-pub fn watch() {
-    static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
-        thread::spawn(|| unsafe {
-            _ = fs::create_dir_all(dir());
-            let mut last = read_whole(&path()).ok().flatten();
-            let mut account = switched();
-            get();
-            let flags = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE;
-            let Ok(h) = FindFirstChangeNotificationW(&HSTRING::from(dir().as_os_str()), false, flags) else { return };
-            while WaitForSingleObject(h, INFINITE) == WAIT_OBJECT_0 {
-                // Writers may touch it in steps (truncate, write): let them finish.
-                thread::sleep(Duration::from_millis(40));
-                if FindNextChangeNotification(h).is_err() {
-                    return;
+            .within(),
+            update_channel: match t.text("update_channel") {
+                Some("nightly") => Channel::Nightly,
+                _ => Channel::Stable,
+            },
+            update_auto: t.flag("update_auto").unwrap_or(d.update_auto),
+            order: t.list("order").and_then(|list| {
+                let mut parts = known(list, &Part::ALL);
+                // (A file of before there was one of these: it comes after the other, and the rest stays as the user put it.)
+                for (new, after) in [(Part::Ai, Part::Load), (Part::Devices, Part::Ai)] {
+                    if !parts.contains(&new) {
+                        let at = parts.iter().position(|p| *p == after)?;
+                        parts.insert(at + 1, new);
+                    }
                 }
-                if switched() != account {
-                    account = switched();
-                    emit(Event::Account);
-                }
-                // Also wakes for state.json and temp files: only settings.json's bytes matter.
-                // Unreadable for now: keep what we have (the next change reads it again).
-                let Ok(now) = read_whole(&path()) else { continue };
-                if now == last {
-                    continue;
-                }
-                let s = Arc::new(parse(now.as_deref()));
-                last = now;
-                UNREAD.store(false, Ordering::Release);
-                if *s != *get() {
-                    *CURRENT.write().unwrap() = Some(s.clone());
-                    emit(Event::Settings(s));
-                }
-            }
-        });
-    });
-}
-
-/// A pinned app.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Pin {
-    /// `shell:AppsFolder\<AUMID>` or the exe path (apps::Win::app).
-    pub app: String,
-    pub name: String,
-}
-
-/// What the dock itself remembers, in state.json.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(default, rename_all = "camelCase")]
-pub struct DockState {
-    pub pins: Vec<Pin>,
-    /// Order of dock icons (pinned + running app keys), shared by all docks...
-    pub layout: Vec<String>,
-    /// ...except with `per_monitor`: then per secondary dock, by monitor key.
-    pub layouts: BTreeMap<String, Vec<String>>,
-    /// Tray icons dragged onto the bar, by stable id (tray::RawItem::id), in order.
-    pub tray_pins: Vec<String>,
-    /// Order of the hidden-icons panel.
-    pub tray_order: Vec<String>,
-    /// Slot of the tray chevron; -1 = after the pinned icons.
-    pub chevron_at: i32,
-    /// lumbak's Start menu pins, by app key (shell::startdata).
-    pub start_pins: Vec<String>,
-    /// The Windows 8.1 Start screen's tile sizes, by pin key: "small" | "wide" | "large" ("medium",
-    /// the default, isn't stored). `start_pins` stays the list and its order; a file without this
-    /// field (every one from before it) loads empty: every pin medium, as ever.
-    pub start_tile_sizes: BTreeMap<String, String>,
-    /// Apps whose Windows banners lumbak turned off (`notifyBanners: "lumbak"`): given back when
-    /// it stops (notifications::show_banners).
-    pub banners_off: Vec<String>,
-    /// lumbak set the notification sound (`notifySound`); what it was before (None: unset).
-    pub sound_taken: bool,
-    pub sound_was: Option<String>,
-    /// Windows' own Start pins when lumbak last looked (startdata::import_windows_pins): what is
-    /// new in them was pinned since. None: never looked.
-    pub win_start_pins: Option<Vec<String>>,
-    /// Widget panels taken off the bar to float on the desktop, by widget id: where they are and
-    /// whether they stay above the windows. A panel put back on the bar leaves this map.
-    pub widget_floats: BTreeMap<String, WidgetFloat>,
-    /// Media widgets (ids) whose panel shows the lyrics instead of the cover and waves.
-    pub lyrics_view: Vec<String>,
-}
-
-/// A widget panel floating on the desktop (`DockState::widget_floats`).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(default, rename_all = "camelCase")]
-pub struct WidgetFloat {
-    /// Its bottom-left corner, physical px in virtual-screen coords: the panel grows upward from
-    /// it, as it does over the bar, so its buttons stay under the pointer.
-    pub x: i32,
-    pub y: i32,
-    /// Above the other windows (the pin on), else in their order.
-    pub pinned: bool,
-}
-
-impl Default for WidgetFloat {
-    fn default() -> Self {
-        WidgetFloat { x: 0, y: 0, pinned: true }
-    }
-}
-
-impl Default for DockState {
-    fn default() -> Self {
-        DockState { pins: Vec::new(), layout: Vec::new(), layouts: BTreeMap::new(), tray_pins: Vec::new(), tray_order: Vec::new(), chevron_at: -1, start_pins: Vec::new(), start_tile_sizes: BTreeMap::new(), banners_off: Vec::new(), sound_taken: false, sound_was: None, win_start_pins: None, widget_floats: BTreeMap::new(), lyrics_view: Vec::new() }
-    }
-}
-
-fn state_path() -> PathBuf {
-    dir().join("state.json")
-}
-
-/// Held while state.json is read, changed and written: several threads do.
-static STATE: Mutex<()> = Mutex::new(());
-
-/// state.json was there but couldn't be read by [`load_state`]: whoever asked keeps an empty state
-/// (no pins...) for the session, and must not write it over the user's.
-static STATE_UNREAD: AtomicBool = AtomicBool::new(false);
-
-fn lock_state() -> MutexGuard<'static, ()> {
-    STATE.lock().unwrap_or_else(|e| e.into_inner()) // guards the file, no data of its own
-}
-
-/// state.json as it is now, to read. To change it: [`update_state`].
-pub fn load_state() -> DockState {
-    let _one = lock_state();
-    match read_state(&state_path()) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("state.json: {e}");
-            STATE_UNREAD.store(true, Ordering::Release);
-            DockState::default()
+                parts.try_into().ok()
+            }).unwrap_or(d.order),
+            language: t.text("language").and_then(|code| Language::ALL.iter().find(|l| l.1 == code)).map_or(Language::Auto, |l| l.0),
         }
     }
+
+    fn values(&self) -> Vec<(&'static str, Value)> {
+        let text = |t: &str| Value::Text(t.into());
+        let name = |names: &[(Part, &'static str)], part: Part| names.iter().find(|(p, _)| *p == part).map_or(String::new(), |(_, n)| n.to_string());
+        vec![
+            ("look", text(match self.look {
+                Look::Windows11 => "windows11",
+                Look::Windows10 => "windows10",
+                Look::Windows81 => "windows81",
+                Look::Windows7 => "windows7",
+                Look::Islands => "islands",
+                Look::Base => "base",
+            })),
+            (
+                "position",
+                text(match self.position {
+                    Edge::Bottom => "bottom",
+                    Edge::Top => "top",
+                    Edge::Left => "left",
+                    Edge::Right => "right",
+                }),
+            ),
+            ("hide_automatically", Value::Bool(self.hide_automatically)),
+            ("screens", text(if self.screens == Screens::All { "all" } else { "main" })),
+            ("apps_by_monitor", Value::Bool(self.apps_by_monitor)),
+            ("app_names", Value::Bool(self.app_names)),
+            ("start_with_windows", Value::Bool(self.start_with_windows)),
+            ("windows11_apps", text(if self.windows11_apps == Apps::Left { "left" } else { "centred" })),
+            ("islands_glass", text(if self.islands_glass == Glass::Liquid { "liquid" } else { "blur" })),
+            ("widgets", names(&self.widgets, &Widget::ALL)),
+            ("alt_tab", text(match self.alt_tab {
+                AltTab::Windows => "windows",
+                AltTab::Pictures => "pictures",
+                AltTab::Icons => "icons",
+                AltTab::List => "list",
+            })),
+            ("alt_tab_keys", Value::Bool(self.alt_tab_keys)),
+            ("alt_tab_search", Value::Bool(self.alt_tab_search)),
+            ("alt_tab_minimized", Value::Bool(self.alt_tab_minimized)),
+            ("alt_tab_here", Value::Bool(self.alt_tab_here)),
+            ("alt_tab_apps", Value::Bool(self.alt_tab_apps)),
+            ("alt_tab_same", Value::Bool(self.alt_tab_same)),
+            ("alt_tab_size", text(match self.alt_tab_size {
+                AltTabSize::Small => "small",
+                AltTabSize::Medium => "medium",
+                AltTabSize::Large => "large",
+            })),
+            ("alt_tab_behind", text(if self.alt_tab_behind == AltTabBehind::Dim { "dim" } else { "none" })),
+            ("alt_tab_docked", Value::Bool(self.alt_tab_docked)),
+            ("corners", Value::Int(self.corners as i64)),
+            ("accent", Value::Text(self.accent.text())),
+            ("overflow", text(if self.overflow == Overflow::Scroll { "scroll" } else { "compress" })),
+            ("pill_notifications", Value::Bool(self.pill_notifications)),
+            ("pill_media", Value::Bool(self.pill_media)),
+            ("pill_waves", Value::Bool(self.pill_waves)),
+            ("pill_artist", Value::Bool(self.pill_artist)),
+            ("quiet_banners", Value::Bool(self.quiet_banners)),
+            ("quick_sections", names(&self.quick_sections, &Section::ALL)),
+            ("quick_wide", names(&self.quick_wide, &Tile::ALL)),
+            ("quick_small", names(&self.quick_small, &Tile::ALL)),
+            ("load_values", names(&self.load_values, &Load::ALL)),
+            ("load_look", text(self.load_look.name())),
+            ("load_disks", text(if self.load_disks == LoadDisks::All { "all" } else { "windows" })),
+            ("load_history", Value::Bool(self.load_history)),
+            ("ai_providers", Value::List(self.ai_providers.iter().map(|ai| ai.source().id.to_string()).collect())),
+            ("ai_panel", Value::List(self.ai_panel.iter().map(|ai| ai.source().id.to_string()).collect())),
+            ("ai_look", text(self.ai_look.name())),
+            ("ai_pace", Value::Bool(self.ai_pace)),
+            ("ai_shows", text(if self.ai_shows == AiShows::Left { "left" } else { "used" })),
+            ("devices_kinds", names(&self.devices_kinds, &Kind::ALL)),
+            ("devices_many", Value::Int(self.devices_many.into())),
+            ("devices_numbers", Value::Bool(self.devices_numbers)),
+            ("devices_low", Value::Int(self.devices_low.into())),
+            ("devices_only_low", Value::Bool(self.devices_only_low)),
+            ("window_marks", Value::Bool(self.window_marks)),
+            ("end_task", Value::Bool(self.end_task)),
+            ("click_cycles", Value::Bool(self.click_cycles)),
+            ("drag_previews", Value::Bool(self.drag_previews)),
+            ("icons_in_start", Value::Bool(self.icons_in_start)),
+            ("start_menu", text(match self.start_menu {
+                StartMenu::Tile => "tile",
+                StartMenu::Pill => "pill",
+                StartMenu::Windows => "windows",
+            })),
+            ("start_icon", text(StartIcon::ALL.iter().find(|(i, _)| *i == self.start_icon).map_or("", |i| i.1))),
+            ("start_place", text(if self.start_place == StartPlace::Middle { "middle" } else { "tile" })),
+            ("start_key", Value::Bool(self.start_key)),
+            ("start_pins", Value::Bool(self.start_pins)),
+            ("start_windows", Value::Bool(self.start_windows)),
+            ("start_used", Value::Bool(self.start_used)),
+            ("start_user", Value::Bool(self.start_user)),
+            ("start_power", Value::Bool(self.start_power)),
+            ("start_greeting", Value::Bool(self.start_greeting)),
+            ("clock_seconds", Value::Bool(self.clock_seconds)),
+            ("clock_date", Value::Bool(self.clock_date)),
+            ("icon_pack", text(&self.icon_pack)),
+            ("icon_tint", Value::Text(self.icon_look.tint.text())),
+            ("icon_tint_strength", Value::Real(self.icon_look.strength as f64 / 100.0)),
+            ("icon_plate", text(self.icon_look.plate.text())),
+            ("icon_plate_corners", Value::Real(self.icon_look.round as f64 / 100.0)),
+            ("icon_border", Value::Text(self.icon_look.border.text())),
+            ("icon_border_width", Value::Real(self.icon_look.thick as f64 / 100.0)),
+            ("icon_glow", Value::Real(self.icon_look.glow as f64 / 100.0)),
+            ("icon_scale", Value::Real(self.icon_look.scale as f64 / 100.0)),
+            ("update_channel", text(self.update_channel.name())),
+            ("update_auto", Value::Bool(self.update_auto)),
+            ("order", Value::List(self.order.iter().map(|part| name(&Part::ALL, *part)).collect())),
+            ("language", text(self.language.code())),
+        ]
+    }
 }
 
-fn read_state(p: &Path) -> io::Result<DockState> {
-    let Some(text) = read_saved(p)? else { return Ok(DockState::default()) };
-    let (s, whole) = parse_state(&text);
-    if !whole {
-        keep_bad(p)?;
+/// That one of the list goes a place up. The first, and one that isn't there, stay.
+pub fn up<T: PartialEq>(list: &mut [T], what: T) {
+    if let Some(at) = list.iter().position(|w| *w == what).filter(|at| *at > 0) {
+        list.swap(at, at - 1);
     }
-    Ok(s.canonical())
 }
 
-/// The saved state, and whether all of it was understood: a bad value keeps its default, as in
-/// [`parse`], instead of taking the pins and everything else with it.
-fn parse_state(text: &str) -> (DockState, bool) {
-    if let Ok(s) = serde_json::from_str(text) {
-        return (s, true);
-    }
-    let Ok(Value::Object(saved)) = serde_json::from_str(text) else { return (DockState::default(), false) };
-    let mut good = Map::new();
-    for (k, v) in saved {
-        let one = Map::from_iter([(k.clone(), v.clone())]);
-        if serde_json::from_value::<DockState>(Value::Object(one)).is_ok() {
-            good.insert(k, v);
+/// Those, by the names `all` has for them.
+fn names<T: PartialEq>(list: &[T], all: &[(T, &str)]) -> Value {
+    Value::List(list.iter().filter_map(|what| all.iter().find(|(w, _)| w == what)).map(|(_, n)| n.to_string()).collect())
+}
+
+/// What a list of names says, of `all` there is: each once, and none that isn't known.
+fn known<T: Copy + PartialEq>(list: &[String], all: &[(T, &str)]) -> Vec<T> {
+    each_once(list.iter().filter_map(|name| all.iter().find(|(_, n)| n == name)).map(|(what, _)| *what))
+}
+
+fn each_once<T: PartialEq>(all: impl Iterator<Item = T>) -> Vec<T> {
+    let mut found = Vec::new();
+    for what in all {
+        if !found.contains(&what) {
+            found.push(what);
         }
     }
-    (serde_json::from_value(Value::Object(good)).unwrap_or_default(), false)
-}
-
-/// Change state.json: read it, `f`, write it, one caller at a time, so each part of the dock can
-/// keep its own fields there. Nothing is written when it can't be read (now, or by whoever loaded
-/// it before) nor when `f` changes nothing. `f` mustn't come back here.
-pub fn update_state(f: impl FnOnce(&mut DockState)) -> io::Result<()> {
-    let _one = lock_state();
-    if STATE_UNREAD.load(Ordering::Acquire) {
-        return Err(io::Error::other("it couldn't be read before: left as it is until lumbak restarts"));
-    }
-    change_state(&state_path(), f)
-}
-
-fn change_state(p: &Path, f: impl FnOnce(&mut DockState)) -> io::Result<()> {
-    let was = read_state(p)?;
-    let mut s = was.clone();
-    f(&mut s);
-    if s == was { Ok(()) } else { write_atomic(p, &s) }
-}
-
-impl DockState {
-    /// App keys and tray icon ids as they're made now (`apps::canonical_app`): a packaged app
-    /// saved by its versioned path becomes its AUMID; the duplicates that leaves are dropped.
-    fn canonical(mut self) -> DockState {
-        use crate::shell::apps::canonical_app;
-        // "<exe>:<uid>" (a GUID id has no ':'; "shell:AppsFolder\..." is already canonical).
-        let icon = |id: &str| match id.rsplit_once(':') {
-            Some((exe, uid)) if uid.parse::<u32>().is_ok() => format!("{}:{uid}", canonical_app(exe)),
-            _ => id.to_string(),
-        };
-        let mut pins: Vec<Pin> = Vec::with_capacity(self.pins.len());
-        for p in std::mem::take(&mut self.pins) {
-            let app = canonical_app(&p.app);
-            if !pins.iter().any(|x| x.app.eq_ignore_ascii_case(&app)) {
-                pins.push(Pin { app, ..p });
-            }
-        }
-        self.pins = pins;
-        self.layout = dedup(std::mem::take(&mut self.layout), canonical_app);
-        for v in self.layouts.values_mut() {
-            *v = dedup(std::mem::take(v), canonical_app);
-        }
-        self.start_pins = dedup(std::mem::take(&mut self.start_pins), canonical_app);
-        self.start_tile_sizes = std::mem::take(&mut self.start_tile_sizes).into_iter().map(|(k, v)| (canonical_app(&k), v)).collect();
-        self.tray_pins = dedup(std::mem::take(&mut self.tray_pins), icon);
-        self.tray_order = dedup(std::mem::take(&mut self.tray_order), icon);
-        self
-    }
-}
-
-/// Each key through `f`, the first of equal ones (ignoring case) kept.
-fn dedup(v: Vec<String>, f: impl Fn(&str) -> String) -> Vec<String> {
-    let mut out: Vec<String> = Vec::with_capacity(v.len());
-    for x in v {
-        let x = f(&x);
-        if !out.iter().any(|o| o.eq_ignore_ascii_case(&x)) {
-            out.push(x);
-        }
-    }
-    out
-}
-
-/// Write `p` atomically (temp file + rename), so a reader (the other process, its watcher) never
-/// sees half a file. The temp file is this process' own: the dock and Settings may write at once.
-fn write_atomic<T: Serialize>(p: &Path, v: &T) -> io::Result<()> {
-    if let Some(d) = p.parent() {
-        fs::create_dir_all(d)?;
-    }
-    let tmp = p.with_extension(format!("{}.tmp", std::process::id()));
-    fs::write(&tmp, serde_json::to_vec_pretty(v)?)?;
-    fs::rename(&tmp, p).inspect_err(|_| _ = fs::remove_file(&tmp))
-}
-
-/// Replace all of it (an import, with the dock stopped). A change to it: [`update_state`].
-pub fn save_state(s: &DockState) -> io::Result<()> {
-    let _one = lock_state();
-    write_atomic(&state_path(), s)
-}
-
-/// The dock's quick toggles (its context menu): change, write and apply at once, without
-/// waiting for the watcher (which then finds nothing new). The Settings app rereads the file when
-/// its window gets the focus back.
-pub fn update(f: impl FnOnce(&mut Settings)) -> io::Result<()> {
-    let mut s = (*get()).clone();
-    if UNREAD.load(Ordering::Acquire) {
-        // `s` is the defaults: the user's now, if they can be read, and this change isn't made (it
-        // may replace all of them: Settings' `flush`).
-        let s = Arc::new(parse(read_saved(&path())?.as_deref()));
-        UNREAD.store(false, Ordering::Release);
-        *CURRENT.write().unwrap() = Some(s.clone());
-        emit(Event::Settings(s));
-        return Err(io::Error::other("it couldn't be read before: read again, nothing changed"));
-    }
-    f(&mut s);
-    save(&s)?;
-    let s = Arc::new(s);
-    *CURRENT.write().unwrap() = Some(s.clone());
-    emit(Event::Settings(s));
-    Ok(())
-}
-
-/// For the Settings process (and `update`).
-pub fn save(s: &Settings) -> io::Result<()> {
-    write_atomic(&path(), s)
+    found
 }
 
 #[cfg(test)]
@@ -1330,282 +864,241 @@ mod tests {
     use super::*;
 
     #[test]
-    fn state_keys_dedup() {
-        assert_eq!(dedup(vec!["A".into(), "b".into(), "a".into()], |s| s.to_string()), ["A", "b"]);
-        let s = DockState { tray_pins: vec![r"C:\x\app.exe:3".into(), "7820AE73-23E3-4229-82C1-E41CB67D5B9C".into()], ..Default::default() }.canonical();
-        assert_eq!(s.tray_pins, [r"C:\x\app.exe:3", "7820AE73-23E3-4229-82C1-E41CB67D5B9C"]);
-    }
-    /// A folder of its own for a test's state.json.
-    fn state_file(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("lumbak-state-{name}-{}", std::process::id()));
-        _ = fs::remove_dir_all(&d);
-        fs::create_dir_all(&d).unwrap();
-        d.join("state.json")
-    }
-    #[test]
-    fn one_bad_value_does_not_take_the_pins() {
-        let p = state_file("bad-value");
-        let text = r#"{"pins":[{"app":"a.exe","name":"A"}],"chevronAt":"two","startPins":["b.exe"]}"#;
-        fs::write(&p, text).unwrap();
-        change_state(&p, |s| s.tray_pins.push("t".into())).unwrap();
-        let s = read_state(&p).unwrap();
-        assert_eq!((s.pins.len(), s.start_pins.len(), s.chevron_at, s.tray_pins.len()), (1, 1, -1, 1));
-        assert_eq!(fs::read_to_string(p.with_extension("json.bad")).unwrap(), text); // as it was
-        _ = fs::remove_dir_all(p.parent().unwrap());
-    }
-    #[test]
-    fn a_broken_state_is_kept_aside_and_a_busy_one_left_alone() {
-        use std::os::windows::fs::OpenOptionsExt;
-        let p = state_file("broken");
-        fs::write(&p, r#"{"pins":[{"app":"#).unwrap();
-        change_state(&p, |s| s.chevron_at = 3).unwrap();
-        assert_eq!(read_state(&p).unwrap().chevron_at, 3);
-        assert_eq!(fs::read_to_string(p.with_extension("json.bad")).unwrap(), r#"{"pins":[{"app":"#);
-        // Another program has it open for itself alone: no defaults over it.
-        let theirs = fs::OpenOptions::new().read(true).share_mode(0).open(&p).unwrap();
-        assert!(change_state(&p, |s| s.chevron_at = 9).is_err());
-        drop(theirs);
-        assert_eq!(read_state(&p).unwrap().chevron_at, 3);
-        _ = fs::remove_dir_all(p.parent().unwrap());
-    }
-    #[test]
-    fn an_unchanged_state_is_not_written() {
-        let p = state_file("same");
-        change_state(&p, |_| {}).unwrap();
-        assert!(!p.exists());
-        _ = fs::remove_dir_all(p.parent().unwrap());
-    }
-    #[test]
-    fn start_tile_sizes_migrate_to_nothing() {
-        // A state.json from before the Windows 8.1 Start screen: the pins stay, no sizes.
-        let old: DockState = serde_json::from_str(r#"{"startPins":["a.exe","b.exe"],"chevronAt":2}"#).unwrap();
-        assert_eq!((old.start_pins.len(), old.start_tile_sizes.len(), old.chevron_at), (2, 0, 2));
-        // With sizes: they round-trip under their camelCase name.
-        let s: DockState = serde_json::from_str(r#"{"startPins":["a.exe"],"startTileSizes":{"a.exe":"wide"}}"#).unwrap();
-        assert_eq!(s.start_tile_sizes.get("a.exe").map(String::as_str), Some("wide"));
-        let j = serde_json::to_value(&s).unwrap();
-        assert_eq!(j["startTileSizes"]["a.exe"], "wide");
-        assert_eq!(DockState::default().start_tile_sizes.len(), 0);
-    }
-    #[test]
-    fn old_glass_knobs_are_ignored() {
-        let s = parse(Some(r##"{"glass":{"tint":"#102030","blur":2,"refract":26,"aberration":4,"bevel":18}}"##));
-        assert_eq!((s.glass.tint.as_str(), s.glass.blur), ("#102030", 2.0));
-        assert!(serde_json::to_value(&s.glass).unwrap().get("refract").is_none());
-    }
-    #[test]
-    fn update_channel_is_one_of_two() {
-        let ch = |t: &str| parse(Some(t)).updates;
-        assert_eq!([ch("{}"), ch(r#"{"updates":"stable"}"#), ch(r#"{"updates":"none"}"#), ch(r#"{"updates":"beta"}"#)], ["all", "stable", "all", "all"]);
-        assert!(parse(Some("{}")).nightly() && !parse(Some(r#"{"updates":"stable"}"#)).nightly());
-        // Loaded again, the same.
-        let s = parse(Some(r#"{"updates":"none"}"#));
-        assert_eq!(parse(Some(&serde_json::to_string(&s).unwrap())).updates, "all");
-        // A fresh install gets the stable ones, without the magnifier; an older file keeps its own.
-        assert!(!parse(None).nightly() && !parse(None).magnify && parse(Some("{}")).magnify);
-        assert!(!parse(Some(r#"{"magnify":false}"#)).magnify);
-    }
-    #[test]
-    fn loads_like_settings_ts() {
-        let fresh = parse(None);
-        assert_eq!(fresh.widgets, vec![tray_clock()]);
-        assert_eq!((fresh.icon_size, fresh.radius, fresh.magnify_scale), (28.0, 22.0, 1.6));
-        // The "Dock" design's layout (presets.rs), without its magnifier: centred, floating, nothing split off.
-        assert!(fresh.floating && !fresh.full_width && !fresh.spread && !fresh.split_start && !fresh.split_tray);
-        assert!(!fresh.magnify && fresh.start_separator && fresh.start_icon == "grid" && fresh.start_menu == "windows");
-        assert_eq!((fresh.monitors.as_str(), fresh.align.as_str()), ("all", "center"));
-        assert_eq!(parse(Some(r#"{"schema":1,"align":"left"}"#)).align, "left");
-        // The welcome: a fresh install only, not one from before it.
-        assert!(!fresh.onboarded && parse(Some("{}")).onboarded && !parse(Some(r#"{"onboarded":false}"#)).onboarded);
-        assert!(fresh.floating && parse(Some(r#"{"schema":1}"#)).floating && !parse(Some(r#"{"schema":1,"floating":false}"#)).floating);
-        // A corrupt file (half written, not an object) is a fresh install, never a panic.
-        for bad in [r#"{"iconSize": 4"#, "[1,2]", "null", "", "\u{feff}garbage"] {
-            assert_eq!(parse(Some(bad)), fresh);
-        }
-        // Pre-schema file: gets the tray clock; no glass: the style's preset.
-        let old = parse(Some(r#"{"style":"midnight","iconSize":48}"#));
-        assert_eq!((old.icon_size, old.schema, old.widgets.len()), (48.0, SCHEMA, 1));
-        assert_eq!(old.glass, Glass::preset("midnight"));
-        // A bad value keeps its default, the rest still loads; unknown widget types are dropped.
-        let s = parse(Some(
-            r##"{"schema":1,"iconSize":"big","radius":10,"position":"top","aiWidget":true,
-                "glass":{"tint":"#000000"},
-                "widgets":[{"id":"a","type":"clock","place":"bubble","opts":{}},{"id":"b","type":"nope","place":"dock"},{"id":"c"}]}"##,
-        ));
-        assert_eq!((s.icon_size, s.radius, s.position), (28.0, 10.0, Position::Top));
-        assert_eq!(s.glass.tint, "#000000");
-        assert_eq!(s.glass.tint_alpha, 0.04); // missing glass fields: defaults
-        assert_eq!(s.widgets.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["a"]);
-        // A retired type (the quick toggles widget) goes, and its bubbles with it; a group someone
-        // else is still in stays.
-        let r = parse(Some(
-            r#"{"schema":1,"bubbleOrder":["main","w:t1","g:g1","g:g2"],
-                "widgets":[{"id":"t1","type":"toggles","place":"bubble"},{"id":"t2","type":"toggles","place":"bubble","group":"g1"},
-                           {"id":"t3","type":"toggles","place":"bubble","group":"g2"},{"id":"c","type":"clock","place":"bubble","group":"g2"}]}"#,
-        ));
-        assert_eq!((r.widgets.len(), r.bubble_order.join(" ")), (1, "main g:g2".into()));
-        // Round trip keeps the stored JSON names.
-        let j = serde_json::to_value(&s).unwrap();
-        assert!(j.get("iconSize").is_some() && j.get("magnifyScale").is_some() && j["widgets"][0]["type"] == "clock");
-        assert_eq!(parse(Some(&j.to_string())), s);
-    }
-
-    #[test]
-    fn before_start_survives_settings_round_trip() {
-        let s = parse(Some(r#"{"schema":2,"widgets":[{"id":"a","type":"clock","place":"beforeStart"},{"id":"b","type":"media","place":"dock"}]}"#));
-        assert_eq!(s.widgets.iter().map(|w| w.place).collect::<Vec<_>>(), [Place::BeforeStart, Place::Dock]);
-        let saved = serde_json::to_value(&s).unwrap();
-        assert_eq!(saved["widgets"][0]["place"], "beforeStart");
-        assert_eq!(parse(Some(&saved.to_string())), s);
-    }
-
-    #[test]
-    fn a_plain_clock_panel_gets_the_new_one() {
-        let hover = |schema: u32, h: Value| {
-            let s = json!({ "schema": schema, "widgets": [{ "id": "a", "type": "clock", "place": "bubble", "opts": { "hover": h } }] });
-            parse(Some(&s.to_string())).widgets[0].opts["hover"].clone()
+    fn saved_and_loaded() {
+        let dir = store::default_dir().join("settings");
+        _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(Settings::load(&dir), Settings::default());
+        // Everything away from its default.
+        let mut s = Settings {
+            look: Look::Windows11,
+            position: Edge::Top,
+            hide_automatically: true,
+            screens: Screens::MainOnly,
+            apps_by_monitor: true,
+            app_names: true,
+            start_with_windows: false,
+            windows11_apps: Apps::Left,
+            islands_glass: Glass::Liquid,
+            widgets: Vec::new(),
+            alt_tab: AltTab::List,
+            alt_tab_keys: false,
+            alt_tab_search: false,
+            alt_tab_minimized: false,
+            alt_tab_here: true,
+            alt_tab_apps: true,
+            alt_tab_same: false,
+            alt_tab_size: AltTabSize::Small,
+            alt_tab_behind: AltTabBehind::Dim,
+            alt_tab_docked: true,
+            corners: 6,
+            accent: Accent::Fixed([224, 100, 164]),
+            overflow: Overflow::Scroll,
+            pill_notifications: false,
+            pill_media: false,
+            pill_waves: false,
+            pill_artist: false,
+            quiet_banners: true,
+            quick_sections: vec![Section::Small, Section::Wide],
+            quick_wide: vec![Tile::Sound, Tile::Network],
+            quick_small: vec![Tile::Settings, Tile::Night, Tile::Saver],
+            load_values: vec![Load::Up, Load::Vram, Load::Disk, Load::Cpu, Load::Down, Load::Gpu],
+            load_look: ValueLook::Charts,
+            load_disks: LoadDisks::All,
+            load_history: false,
+            ai_providers: ["zai", "codex_local", "openrouter"].iter().filter_map(|id| Ai::of(id)).collect(),
+            ai_panel: vec![Ai::CODEX],
+            ai_look: ValueLook::Rings,
+            ai_shows: AiShows::Left,
+            ai_pace: true,
+            devices_kinds: vec![Kind::Audio, Kind::Mouse],
+            devices_many: 3,
+            devices_numbers: false,
+            devices_low: 10,
+            devices_only_low: true,
+            window_marks: false,
+            end_task: false,
+            click_cycles: false,
+            drag_previews: false,
+            icons_in_start: true,
+            start_menu: StartMenu::Tile,
+            start_icon: StartIcon::Lumbak,
+            start_place: StartPlace::Middle,
+            start_key: false,
+            start_pins: false,
+            start_windows: false,
+            start_used: true,
+            start_user: false,
+            start_power: false,
+            start_greeting: false,
+            clock_seconds: true,
+            clock_date: true,
+            icon_pack: r"D:\Mis iconos".into(),
+            icon_look: IconLook { tint: Tint::Fixed([0x5F, 0xD6, 0xA8]), strength: 35, plate: icon_look::Plate::Dark, round: 20, border: Tint::Accent, thick: 9, glow: 55, scale: 85 },
+            update_channel: Channel::Nightly,
+            update_auto: false,
+            order: [Part::Clock, Part::Apps, Part::Ai, Part::Pill, Part::Devices, Part::Status, Part::Load],
+            language: Language::En,
         };
-        let old = json!({ "calendar": true, "dateLine": "none", "time": false, "weekNumber": false, "dayOfYear": false, "progress": false, "zones": [], "scale": 1.2 });
-        assert_eq!(hover(4, old.clone()), json!({ "calendar": true, "zones": [], "scale": 1.2 }));
-        // Once: turned off later, they stay off.
-        assert_eq!(hover(5, old.clone()), old);
-        // One the user had set up stays as it was.
-        let own = json!({ "calendar": true, "dateLine": "none", "time": true, "weekNumber": false });
-        assert_eq!(hover(4, own.clone()), own);
-    }
-
-    /// Schema 2: the sound / network / battery widgets become the tray's icons taken out onto the bar.
-    #[test]
-    fn widgets_become_tray_icons() {
-        let s = parse(Some(
-            r#"{"schema":1,"trayBattery":"inside","trayBatteryColor":"level","bubbleOrder":["main","g:g1","w:s2","w:n1"],
-                "traySystem":{"power":{"show":false,"click":"flyout","command":"","hover":"tip","pop":{"text":"pct","hover":{"top":true}}},
-                              "network":{"show":true,"click":"networks","command":"","hover":"panel","pop":{"text":"name","click":"flyout","hover":{"ip":false}}}},
-                "widgets":[{"id":"c","type":"clock","place":"bubble","group":"g1","opts":{}},
-                           {"id":"b","type":"battery","place":"bubble","group":"g1","opts":{"text":"time","colors":"mono","click":"mode","warn":40,"hover":{"mode":false}}},
-                           {"id":"s1","type":"sound","place":"tray","opts":{"showValue":false,"showSlider":true,"click":"settings","pop":false,"wheelStep":5}},
-                           {"id":"s2","type":"sound","place":"bubble","opts":{}}]}"#,
-        ));
-        assert_eq!(s.schema, SCHEMA);
-        // The battery widget is the battery icon now: where it was (in the clock's card), shown,
-        // with its look, panel and click; its own options empty.
-        let b = s.taken_out("power").unwrap();
-        assert_eq!((b.id.as_str(), b.place, b.group.as_deref(), &b.opts), ("b", Place::Bubble, Some("g1"), &json!({})));
-        let p = &s.tray_system["power"];
-        assert!(p.show && p.click == "mode" && p.hover == "panel");
-        assert_eq!(p.opts, json!({ "text": "time", "colors": "mono", "warn": 40, "hover": { "mode": false } }));
-        // The first sound widget gives the icon its look (its panel off: nothing on hover; its
-        // "settings" click was the mixer); it was next to the tray, where the icon is: it goes
-        // (`back_in_tray`), and the second, in a bubble, is the icon out on the bar.
-        assert_eq!(s.widgets.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["c", "b", "s2"]);
-        assert_eq!(s.bubble_order.join(" "), "main g:g1 w:s2 w:n1");
-        assert_eq!(s.taken_out("volume").map(|w| w.id.as_str()), Some("s2"));
-        let v = &s.tray_system["volume"];
-        assert!(v.hover == "none" && v.click == "mixer");
-        assert_eq!(v.opts, json!({ "text": "none", "wheelStep": 5 }));
-        // No network widget: the icon stays in the tray, keeps its panel and click; the old
-        // widget defaults in `pop` (its name beside it, a click) aren't the icon's look.
-        assert!(s.taken_out("network").is_none());
-        let n = &s.tray_system["network"];
-        assert_eq!((n.click.as_str(), &n.opts), ("networks", &json!({ "hover": { "ip": false } })));
-        // Saved again it stays as it is (schema 2: no second migration).
-        let again = parse(Some(&serde_json::to_string(&s).unwrap()));
-        assert_eq!(again, s);
+        for look in [Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::Islands, Look::Base] {
+            s.look = look;
+            s.save(&dir).unwrap();
+            assert_eq!(Settings::load(&dir), s);
+        }
+        for alt_tab in [AltTab::Windows, AltTab::Pictures, AltTab::Icons, AltTab::List] {
+            s.alt_tab = alt_tab;
+            s.save(&dir).unwrap();
+            assert_eq!(Settings::load(&dir).alt_tab, alt_tab);
+        }
+        for (start_icon, _) in StartIcon::ALL {
+            s.start_icon = start_icon;
+            s.save(&dir).unwrap();
+            assert_eq!(Settings::load(&dir).start_icon, start_icon);
+        }
+        for (plate, _) in icon_look::Plate::ALL {
+            s.icon_look.plate = plate;
+            s.save(&dir).unwrap();
+            assert_eq!(Settings::load(&dir).icon_look, s.icon_look);
+        }
+        // Every hundredth there is comes back as it was.
+        for part in icon_look::SMALLEST..=100 {
+            (s.icon_look.strength, s.icon_look.scale, s.icon_look.round, s.icon_look.glow) = (part, part, part, part);
+            assert_eq!(Settings::from_table(&store::parse(&store::write(&s.values()))), s);
+        }
+        s.alt_tab_size = AltTabSize::Large;
+        s.save(&dir).unwrap();
+        assert_eq!(Settings::load(&dir).alt_tab_size, AltTabSize::Large);
+        for language in Language::ALL.map(|l| l.0).into_iter().chain([Language::Auto]) {
+            s.language = language;
+            s.save(&dir).unwrap();
+            assert_eq!(Settings::load(&dir).language, language);
+        }
+        Settings::default().save(&dir).unwrap();
+        assert_eq!(Settings::load(&dir), Settings::default());
+        for edge in Edge::ALL {
+            s.position = edge;
+            s.save(&dir).unwrap();
+            assert_eq!(Settings::load(&dir).position, edge);
+        }
     }
 
     #[test]
-    fn keep_awake_widget_becomes_its_icon() {
-        let s = parse(Some(
-            r#"{"schema":3,"bubbleOrder":["main","w:a"],"widgets":[{"id":"a","type":"awake","place":"bubble","opts":{"time":"end","click":"60","pop":true,"hover":{"until":false}}},{"id":"b","type":"awake","place":"dock"}]}"#,
-        ));
-        let a = &s.tray_system["awake"];
-        assert!(a.show && a.always);
-        assert_eq!((a.click.as_str(), a.hover.as_str()), ("flyout", "panel"));
-        assert_eq!(a.opts, json!({ "time": "end", "click": "60", "hover": { "until": false } }));
-        // Where it was, once.
-        assert_eq!((s.widgets.len(), s.taken_out("awake").map(|w| w.id.as_str()), s.bubble_order.join(" ")), (1, Some("a"), "main w:a".into()));
-        // Next to the tray: in it. Its click and panel as they were.
-        let s = parse(Some(r#"{"schema":3,"widgets":[{"id":"a","type":"awake","place":"tray","opts":{"click":"none","pop":false}}]}"#));
-        assert!(s.widgets.is_empty() && s.tray_system["awake"].always);
-        assert_eq!((s.tray_system["awake"].click.as_str(), s.tray_system["awake"].hover.as_str()), ("none", "none"));
-        // Without the widget nothing changes: the cup only while it's on.
-        assert_eq!(parse(Some(r#"{"schema":3}"#)).tray_system.get("awake"), None);
+    fn a_flat_look_lies_at_the_bottom_when_a_side_is_asked_for() {
+        let at = |look, position| Settings { look, position, ..Settings::default() }.edge();
+        for look in [Look::Windows10, Look::Windows81, Look::Windows7] {
+            assert_eq!(Edge::ALL.map(|edge| at(look, edge)), Edge::ALL.map(|edge| if edge == Edge::Top { Edge::Top } else { Edge::Bottom }));
+        }
+        for look in [Look::Islands, Look::Base] {
+            assert_eq!(Edge::ALL.map(|edge| at(look, edge)), Edge::ALL);
+        }
     }
 
     #[test]
-    fn tray_battery_look_moves_into_its_options() {
-        // No battery widget: the tray's percentage and colours become the icon's options (`pop`'s
-        // widget defaults don't count); the old keys are gone.
-        let s = parse(Some(r#"{"schema":1,"trayBattery":"beside","trayBatteryColor":"level","traySystem":{"power":{"show":true,"click":"battery","command":"","hover":"panel","pop":{"text":"pct","colors":"status","hover":{"top":true}}}}}"#));
-        let p = &s.tray_system["power"];
-        assert_eq!((p.click.as_str(), &p.opts), ("battery", &json!({ "hover": { "top": true }, "text": "beside", "colors": "level" })));
-        let j = serde_json::to_value(&s).unwrap();
-        assert!(j.get("trayBattery").is_none() && j["traySystem"]["power"].get("pop").is_none() && j["traySystem"]["power"]["opts"]["text"] == "beside");
-        // Defaults (nothing inside, status colours) write nothing.
-        assert_eq!(parse(Some(r#"{"schema":1}"#)).tray_system["power"].opts, json!({}));
-        // Schema 2 already: the old keys mean nothing.
-        assert_eq!(parse(Some(r#"{"schema":2,"trayBattery":"inside"}"#)).tray_system.get("power"), None);
+    fn the_language_is_the_nearest_to_windows_until_one_is_chosen() {
+        let (spain, mexico, britain, france, brazil, portugal) = (0x0C0A, 0x080A, 0x0809, 0x040C, 0x0416, 0x0816);
+        let nearest = [spain, mexico, britain, france, brazil, portugal].map(|w| Language::Auto.spoken(w));
+        assert_eq!(nearest, [Language::Es, Language::Es, Language::En, Language::En, Language::PtBr, Language::PtBr]);
+        for (chosen, ..) in Language::ALL {
+            assert_eq!([spain, britain].map(|w| chosen.spoken(w)), [chosen; 2]);
+        }
     }
 
     #[test]
-    fn panels_on_click_leaves_each_ones_own_way() {
-        // From before the switch: off, nothing changes.
-        let old = parse(Some(r#"{"schema":3,"widgets":[{"id":"c","type":"clock","place":"dock","opts":{"popClick":true}},{"id":"m","type":"media","place":"bubble","opts":{"pop":false}}],"traySystem":{"volume":{"hover":"tip","click":"mixer"}}}"#));
-        assert!(!old.widget_panels_on_click && !old.panels_on_click());
-        // On and off again: what each widget and icon had.
-        let mut s = old.clone();
-        s.widget_panels_on_click = true;
-        let on = parse(Some(&serde_json::to_string(&s).unwrap()));
-        assert!(on.panels_on_click());
-        assert_eq!(Settings { widget_panels_on_click: false, ..on }, old);
-    }
-    #[test]
-    fn take_out_and_put_back() {
-        let mut s = Settings { bubble_order: vec!["start".into(), "main".into(), "w:x".into()], ..Default::default() };
-        take_out(&mut s, "network");
-        let id = s.taken_out("network").map(|w| w.id.clone()).unwrap();
-        assert!(id.starts_with("network-") && s.widgets[0].kind == "network" && s.widgets[0].place == Place::Bubble);
-        // Its own bubble, right after the main bar (before a split tray's when there is one).
-        assert_eq!(s.bubble_order, ["start".to_string(), "main".into(), format!("w:{id}"), "w:x".into()]);
-        take_out(&mut s, "network"); // out already: nothing
-        take_out(&mut s, "hardware"); // can't leave the tray
-        assert_eq!(s.widgets.len(), 1);
-        let mut t = Settings { bubble_order: vec!["main".into(), "tray".into()], ..Default::default() };
-        take_out(&mut t, "power");
-        assert_eq!(t.bubble_order[1], format!("w:{}", t.widgets[0].id));
-        // An empty order stays empty: the dock puts a new bubble after the main bar itself.
-        let mut u = Settings::default();
-        take_out(&mut u, "volume");
-        assert!(u.bubble_order.is_empty() && u.widgets[0].kind == "sound");
-        // Back in the tray: the widget and its bubble go.
-        put_back(&mut s, "network");
-        assert!(s.widgets.is_empty() && s.taken_out("network").is_none());
-        assert_eq!(s.bubble_order.join(" "), "start main w:x");
-        // Only one per icon, whatever a file says.
-        let two = parse(Some(r#"{"schema":2,"widgets":[{"id":"a","type":"network","place":"dock"},{"id":"b","type":"network","place":"bubble"}],"bubbleOrder":["main","w:b"]}"#));
-        assert_eq!((two.widgets.len(), two.widgets[0].id.as_str(), two.bubble_order.join(" ")), (1, "a", "main".into()));
-        // One next to the tray is the icon in the tray: not out, and gone on load (its options are
-        // the icon's, untouched); taking it out then makes one of its own.
-        let mut v = Settings { widgets: vec![WidgetInstance { id: "p".into(), kind: "battery".into(), place: Place::Tray, group: None, opts: json!({}) }], ..Default::default() };
-        assert!(v.taken_out("power").is_none());
-        take_out(&mut v, "power");
-        assert!(v.widgets.len() == 1 && v.widgets[0].place == Place::Bubble && v.taken_out("power").is_some());
-        let tray = parse(Some(r#"{"schema":3,"traySystem":{"power":{"show":true,"opts":{"text":"beside"}}},"widgets":[{"id":"p","type":"battery","place":"tray"},{"id":"w","type":"weather","place":"tray"}]}"#));
-        assert_eq!(tray.widgets.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["w"]);
-        assert_eq!(tray.tray_system["power"].opts, json!({ "text": "beside" }));
+    fn dates_are_the_regions_if_it_speaks_the_language_chosen() {
+        let (mexico, britain) = (0x080A, 0x0809);
+        let keeps = |language: Language| [mexico, britain].map(|region| language.keeps_region(region));
+        assert_eq!([keeps(Language::Auto), keeps(Language::En), keeps(Language::Es)], [[true, true], [false, true], [true, false]]);
     }
 
     #[test]
-    fn widgets_added_and_removed() {
-        let mut s = Settings { bubble_order: vec!["main".into(), "w:d0".into(), "g:g1".into()], ..Default::default() };
-        let a = add_widget(&mut s, "desktop", Place::Tray, json!({ "look": "pill" }));
-        let b = add_widget(&mut s, "desktop", Place::Tray, json!({}));
-        assert!(a.starts_with("desktop-") && a != b && s.widgets.len() == 2);
-        s.widgets.push(WidgetInstance { id: "d0".into(), kind: "desktop".into(), place: Place::Bubble, group: None, opts: json!({}) });
-        s.widgets.push(WidgetInstance { id: "m".into(), kind: "media".into(), place: Place::Bubble, group: Some("g1".into()), opts: json!({}) });
-        remove_widgets(&mut s, "desktop");
-        // All of that type go, and the bubble one leaves the order; the group someone's in stays.
-        assert_eq!(s.widgets.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["m"]);
-        assert_eq!(s.bubble_order.join(" "), "main g:g1");
+    fn the_icons_look_stays_within_its_limits() {
+        let look = |text: &str| Settings::from_table(&store::parse(text)).icon_look;
+        assert_eq!(look("icon_tint_strength = 0.02\nicon_scale = 0.1"), IconLook { strength: 10, scale: 60, ..Default::default() });
+        assert_eq!(look("icon_plate_corners = 9\nicon_border = \"none\"\nicon_border_width = 0.5\nicon_glow = -1"), IconLook { round: 100, thick: 14, glow: 0, ..Default::default() });
+        assert_eq!(look("icon_border = \"#0A0b0C\"\nicon_border_width = 0").border, Tint::Fixed([10, 11, 12]));
+        assert_eq!(look("icon_tint = \"mauve\"\nicon_tint_strength = 7\nicon_plate = \"wood\"\nicon_scale = -1.5"), IconLook { scale: 60, ..Default::default() });
+    }
+
+    #[test]
+    fn a_widget_nobody_knows_is_dropped_and_each_is_there_once() {
+        let widgets = |text: &str| Settings::from_table(&store::parse(text)).widgets;
+        assert_eq!(widgets("widgets = [\"weather\", \"load\", \"load\"]"), [Widget::Load]);
+    }
+
+    #[test]
+    fn a_load_that_was_off_before_there_were_widgets_stays_off() {
+        let widgets = |text: &str| Settings::from_table(&store::parse(text)).widgets;
+        assert_eq!([widgets("system_load = false"), widgets("system_load = true"), widgets("system_load = false\nwidgets = [\"load\"]")], [vec![], vec![Widget::Load], vec![Widget::Load]]);
+    }
+
+    #[test]
+    fn an_order_of_before_a_widget_is_kept_with_it_after_the_others() {
+        use Part::*;
+        let order = |list: &str| Settings::from_table(&store::parse(&format!("order = [{list}]"))).order;
+        assert_eq!(order(r#""clock", "load", "pill", "status", "apps""#), [Clock, Load, Ai, Devices, Pill, Status, Apps]);
+        assert_eq!(order(r#""ai", "clock", "load", "pill", "status", "apps""#), [Ai, Devices, Clock, Load, Pill, Status, Apps]);
+        assert_eq!([order(r#""clock", "load""#), order(r#""clock", "pill", "status", "apps", "ai""#)], [Part::FIRST; 2]);
+    }
+
+    #[test]
+    fn a_part_is_found_by_its_place() {
+        assert!(Part::ALL.iter().enumerate().all(|(i, (part, _))| *part as usize == i));
+        assert!(Widget::ALL.iter().enumerate().all(|(i, (widget, _))| *widget as usize == i));
+    }
+
+    #[test]
+    fn a_widget_turned_twice_is_as_it_was() {
+        let mut s = Settings::default();
+        s.turn(Widget::Load);
+        assert!(!s.has(Widget::Load));
+        s.turn(Widget::Load);
+        assert_eq!(s, Settings::default());
+    }
+
+    #[test]
+    fn the_ai_providers_of_the_first_copies_are_read_and_those_nobody_knows_dropped() {
+        let read = |text: &str| Settings::from_table(&store::parse(text));
+        assert_eq!(read(r#"ai_providers = ["codex", "nobody", "claude", "claude_cli"]"#).ai_providers, [Ai::CODEX, Ai::CLAUDE]);
+        assert_eq!((read("ai_providers = []").ai_providers, read("").ai_providers), (vec![], vec![Ai::CLAUDE, Ai::CODEX]));
+    }
+
+    #[test]
+    fn the_pill_takes_so_many_and_a_new_one_only_while_there_is_room() {
+        let ais: Vec<Ai> = Ai::all().take(6).collect();
+        let mut s = Settings::default();
+        ais.iter().for_each(|ai| s.ai_add(*ai));
+        assert_eq!((s.ai_providers.clone(), s.ai_pill(), s.ai_panel.clone()), (ais.clone(), ais[..4].to_vec(), ais[4..].to_vec()));
+        // With no room a turn does nothing; one that leaves makes some, and nobody takes it by themselves.
+        s.ai_turn(ais[5]);
+        s.ai_turn(ais[0]);
+        assert_eq!(s.ai_pill(), ais[1..4]);
+        s.ai_turn(ais[5]);
+        assert_eq!(s.ai_pill(), [ais[1], ais[2], ais[3], ais[5]]);
+        // Written by hand, with more than it takes: the first ones.
+        assert_eq!(Settings { ai_providers: ais.clone(), ..Default::default() }.ai_pill(), ais[..4]);
+    }
+
+    #[test]
+    fn a_provider_goes_up_one_place_and_leaves_nothing_behind() {
+        let mut s = Settings::default();
+        s.ai_up(Ai::CODEX);
+        s.ai_up(Ai::CODEX);
+        assert_eq!(s.ai_providers, [Ai::CODEX, Ai::CLAUDE]);
+        s.ai_turn(Ai::CODEX);
+        s.ai_remove(Ai::CODEX);
+        assert_eq!((s.ai_providers, s.ai_panel), (vec![Ai::CLAUDE], vec![]));
+    }
+
+    #[test]
+    fn a_quick_tile_is_only_where_it_goes() {
+        let read = |text: &str| Settings::from_table(&store::parse(text));
+        let s = read("quick_sections = [\"small\", \"music\", \"small\"]\nquick_wide = [\"dark\", \"power\"]\nquick_small = [\"power\", \"dark\"]");
+        assert_eq!((s.quick_sections, s.quick_wide, s.quick_small), (vec![Section::Small], vec![Tile::Power], vec![Tile::Dark]));
+        assert_eq!((read("quick_small = []").quick_small, read("").quick_small), (vec![], Tile::FIRST.to_vec()));
+    }
+
+    #[test]
+    fn a_wrong_value_takes_only_its_own_default() {
+        let t = store::parse("look = \"windows95\"\nposition = \"middle\"\nhide_automatically = \"yes\"\nscreens = 2\nlanguage = \"fr\"\naccent = \"#12345\"\napp_names = true\nicon_size = 48\nstart_with_windows = fal");
+        assert_eq!(Settings::from_table(&t), Settings { app_names: true, ..Default::default() });
     }
 }

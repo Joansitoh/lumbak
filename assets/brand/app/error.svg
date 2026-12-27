@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" role="img" aria-label="Barra · Error">
+<style>
+@media (prefers-reduced-motion: no-preference) {
+@keyframes br-a-error-left {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  16% { transform: translate(0px,0px) rotate(-34deg) scale(1,1) }
+  78% { transform: translate(0px,0px) rotate(-34deg) scale(1,1) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-a-error-left { transform-origin: 0 0; transform-box: view-box; animation: br-a-error-left 680ms ease-in-out 1 both }
+@keyframes br-a-error-right {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  16% { transform: translate(0px,0px) rotate(34deg) scale(1,1) }
+  78% { transform: translate(0px,0px) rotate(34deg) scale(1,1) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-a-error-right { transform-origin: 0 0; transform-box: view-box; animation: br-a-error-right 680ms ease-in-out 1 both }
+@keyframes br-a-error-eyes {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  14% { transform: translate(-4px,0px) rotate(0deg) scale(1,0.62) }
+  76% { transform: translate(-4px,0px) rotate(0deg) scale(1,0.62) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-a-error-eyes { transform-origin: 0 0; transform-box: view-box; animation: br-a-error-eyes 680ms ease-in-out 1 both }
+@keyframes br-a-error-face {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  15% { transform: translate(-1.8px,0px) rotate(-2deg) scale(1,1) }
+  30% { transform: translate(1.7px,0px) rotate(2deg) scale(1,1) }
+  45% { transform: translate(-1.4px,0px) rotate(-1.5deg) scale(1,1) }
+  60% { transform: translate(1px,0px) rotate(1deg) scale(1,1) }
+  75% { transform: translate(-0.5px,0px) rotate(0deg) scale(1,1) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-a-error-face { transform-origin: 0 0; transform-box: view-box; animation: br-a-error-face 680ms ease-in-out 1 both }
+@keyframes br-a-error-line {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  20% { transform: translate(-4px,0px) rotate(0deg) scale(0.4,1) }
+  65% { transform: translate(-4px,0px) rotate(0deg) scale(0.4,1) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-a-error-line { transform-origin: 0 0; transform-box: view-box; animation: br-a-error-line 680ms ease-in-out 1 both }
+}
+</style>
+<defs><mask id="br-a-error-cut" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="-14" y="-8" width="28" height="16">
+<rect x="-14" y="-8" width="28" height="16" fill="white"/><g transform="translate(4 0)" fill="black"><g class="br-a-error-eyes"><g transform="translate(-2.5 0)"><g class="br-a-error-left"><rect x="-1" y="-2.1" width="2" height="4.2" rx="1"/></g></g><g transform="translate(2.5 0)"><g class="br-a-error-right"><rect x="-1" y="-2.1" width="2" height="4.2" rx="1"/></g></g></g></g>
+</mask></defs>
+<rect width="32" height="32" rx="7.2" fill="#0b0b0d"/>
+<g transform="translate(16 15)"><g class="br-a-error-face"><g mask="url(#br-a-error-cut)"><rect x="-12" y="-5" width="24" height="10" rx="2.7" fill="white"/></g></g></g>
+<g transform="translate(20 22.15)"><g class="br-a-error-line"><rect x="-4" y="-.75" width="8" height="1.5" rx=".75" fill="white"/></g></g>
+</svg>

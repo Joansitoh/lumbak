@@ -1,0 +1,198 @@
+//! A plate: a box of one colour with round corners that goes where it is told on springs. What
+//! marks the thing chosen, a switch's knob, the line under an open app. Nothing is painted, ever:
+//! the compositor draws the shape, and moves it.
+use crate::coat::{Coat, pour};
+use crate::{Painter, Shape, Tint};
+use std::cell::Cell;
+use windows::Foundation::{IReference, PropertyValue, TimeSpan};
+use windows::UI::Color;
+use windows::UI::Composition::{AnimationIterationBehavior, CompositionColorBrush, CompositionObject, CompositionPropertySet, CompositionSpriteShape, Compositor, ShapeVisual};
+use windows::Win32::UI::WindowsAndMessaging::GetCaretBlinkTime;
+use windows::core::{HSTRING, Interface, Result, h};
+
+pub struct Plate {
+    comp: Compositor,
+    /// x, y, w, h, r: what the springs run on.
+    props: CompositionPropertySet,
+    visual: ShapeVisual,
+    to: Cell<Shape>,
+    brush: CompositionColorBrush,
+    /// It is an accent's, shared by all that is of it.
+    live: bool,
+    /// What [`Plate::show`] was last asked for.
+    seen: Cell<f32>,
+    coat: Cell<Option<&'static Coat>>,
+}
+
+impl Plate {
+    /// At `at` within what will hold it ([`Plate::visual`] goes into a glass or under a surface).
+    /// With an accent for `tint` it follows that by itself: it is not to be [`tinted`](Plate::tint) then.
+    pub fn new(painter: &Painter, at: Shape, tint: impl Into<Tint>) -> Result<Self> {
+        let tint = tint.into();
+        Self::made(painter.comp.clone(), at, painter.brush(tint)?, matches!(tint, Tint::Live(..)))
+    }
+
+    /// Another of the same colour, at `at`; or of the same coat.
+    pub fn another(&self, at: Shape) -> Result<Self> {
+        let brush = if self.live { self.brush.clone() } else { self.comp.CreateColorBrushWithColor(self.brush.Color()?)? };
+        let plate = Self::made(self.comp.clone(), at, brush, self.live)?;
+        match self.coat.get() {
+            Some(coat) => plate.coated(coat),
+            None => Ok(plate),
+        }
+    }
+
+    /// With that finish in place of its colour: its gradient, and its two lines.
+    pub fn coated(self, coat: &'static Coat) -> Result<Self> {
+        let shapes = self.visual.Shapes()?;
+        shapes.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetFillBrush(&pour(&self.comp, coat.ramp, coat.to)?)?;
+        coat.lines(&self.comp, &self.props, &self.visual)?;
+        self.coat.set(Some(coat));
+        Ok(self)
+    }
+
+    fn made(comp: Compositor, at: Shape, brush: CompositionColorBrush, live: bool) -> Result<Self> {
+        let props = comp.CreatePropertySet()?;
+        for (name, v) in at.numbers() {
+            props.InsertScalar(&HSTRING::from(name), v)?;
+        }
+        let tie = |what: &CompositionObject, property: &HSTRING, to: &HSTRING| -> Result<()> {
+            let e = comp.CreateExpressionAnimationWithExpression(to)?;
+            e.SetReferenceParameter(h!("p"), &props)?;
+            what.StartAnimation(property, &e)
+        };
+        let outline = comp.CreateRoundedRectangleGeometry()?;
+        tie(&outline.cast()?, h!("Size"), h!("Vector2(p.w, p.h)"))?;
+        tie(&outline.cast()?, h!("CornerRadius"), h!("Vector2(Min(p.r, Min(p.w, p.h) / 2), Min(p.r, Min(p.w, p.h) / 2))"))?;
+        let shape = comp.CreateSpriteShapeWithGeometry(&outline)?;
+        shape.SetFillBrush(&brush)?;
+        let visual = comp.CreateShapeVisual()?;
+        visual.Shapes()?.Append(&shape)?;
+        tie(&visual.cast()?, h!("Offset"), h!("Vector3(p.x, p.y, 0)"))?;
+        tie(&visual.cast()?, h!("Size"), h!("Vector2(p.w, p.h)"))?;
+        Ok(Plate { comp, props, visual, to: Cell::new(at), brush, live, seen: Cell::new(1.0), coat: Cell::new(None) })
+    }
+
+    pub fn visual(&self) -> &ShapeVisual {
+        &self.visual
+    }
+
+    /// Where it is going.
+    pub fn to(&self) -> Shape {
+        self.to.get()
+    }
+
+    /// With a line of that many px along its edge, inside it.
+    pub fn edge(&self, px: f32, colour: Color) -> Result<()> {
+        self.line(px, &self.comp.CreateColorBrushWithColor(colour)?)
+    }
+
+    /// The same of an accent, which it follows by itself.
+    pub fn edge_of(&self, painter: &Painter, px: f32, tint: Tint) -> Result<()> {
+        self.line(px, &painter.brush(tint)?)
+    }
+
+    fn line(&self, px: f32, brush: &CompositionColorBrush) -> Result<()> {
+        let shape = self.visual.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?;
+        // (The line runs along the middle of the edge, and its outer half is cut with the visual.)
+        shape.SetStrokeThickness(2.0 * px)?;
+        shape.SetStrokeBrush(brush)
+    }
+
+    /// Go to `to` on springs that don't swing past: Windows moves it, nothing of ours runs.
+    pub fn go(&self, to: Shape) -> Result<()> {
+        let was = self.to.replace(to);
+        for ((name, end), (_, before)) in to.numbers().into_iter().zip(was.numbers()) {
+            if end == before {
+                continue;
+            }
+            // From wherever it is now: a spring with no start takes the value it finds.
+            let spring = self.comp.CreateSpringScalarAnimation()?;
+            spring.SetFinalValue(&PropertyValue::CreateSingle(end)?.cast::<IReference<f32>>()?)?;
+            spring.SetDampingRatio(0.92)?;
+            spring.SetPeriod(TimeSpan { Duration: 380_000 })?;
+            self.props.StartAnimation(&HSTRING::from(name), &spring)?;
+        }
+        Ok(())
+    }
+
+    /// Be at `to` now.
+    pub fn put(&self, to: Shape) -> Result<()> {
+        self.to.set(to);
+        for (name, v) in to.numbers() {
+            let name = HSTRING::from(name);
+            crate::rest(&self.comp, &self.props, &name, v)?;
+        }
+        Ok(())
+    }
+
+    /// Fade to `opacity` (0 to 1), a short one.
+    pub fn fade(&self, opacity: f32) -> Result<()> {
+        self.fade_after(0, opacity)
+    }
+
+    /// The same, `wait` ms from now: the compositor waits, not a timer. Another fade before that is instead of it.
+    pub fn fade_after(&self, wait: u32, opacity: f32) -> Result<()> {
+        let fade = self.comp.CreateScalarKeyFrameAnimation()?;
+        fade.InsertKeyFrame(1.0, opacity)?;
+        fade.SetDelayTime(TimeSpan { Duration: wait as i64 * 10_000 })?;
+        fade.SetDuration(TimeSpan { Duration: 1_600_000 })?;
+        self.visual.StartAnimation(h!("Opacity"), &fade)
+    }
+
+    /// Be out of sight now, for one just made that [`Plate::show`] will bring.
+    pub fn hidden(self) -> Result<Self> {
+        self.seen.set(0.0);
+        self.visual.SetOpacity(0.0)?;
+        Ok(self)
+    }
+
+    /// Have `opacity` in `ms`. Asked for the same again it does nothing: whoever lays things out anew needs not
+    /// know what they were. (Not to be mixed with [`Plate::fade`], which it doesn't hear of.)
+    pub fn show(&self, opacity: f32, ms: i64) -> Result<()> {
+        if self.seen.replace(opacity) == opacity {
+            return Ok(());
+        }
+        let fade = self.comp.CreateScalarKeyFrameAnimation()?;
+        fade.InsertKeyFrame(1.0, opacity)?;
+        fade.SetDuration(TimeSpan { Duration: ms * 10_000 })?;
+        self.visual.StartAnimation(h!("Opacity"), &fade)
+    }
+
+    /// Take another colour, not in a cut.
+    pub fn tint(&self, to: Color) -> Result<()> {
+        crate::glass::recolour(&self.comp, &self.brush.cast()?, to)
+    }
+
+    /// Blink as a caret does, as fast as the user has Windows' (or not at all), from lit. Windows does it
+    /// for as long as this is on screen; said again, it starts again: a caret stays lit while one types.
+    pub fn blink(&self) -> Result<()> {
+        let half = unsafe { GetCaretBlinkTime() };
+        let blink = self.comp.CreateScalarKeyFrameAnimation()?;
+        // (0 is an error, and the most there is means never.)
+        let steps: &[(f32, f32)] = if half == 0 || half == u32::MAX { &[(0.0, 1.0), (1.0, 1.0)] } else { &[(0.0, 1.0), (0.5, 1.0), (0.6, 0.0), (0.9, 0.0), (1.0, 1.0)] };
+        for (at, opacity) in steps {
+            blink.InsertKeyFrame(*at, *opacity)?;
+        }
+        blink.SetDuration(TimeSpan { Duration: 2 * i64::from(half.clamp(200, 2000)) * 10_000 })?;
+        if steps.len() > 2 {
+            blink.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
+        }
+        self.visual.StartAnimation(h!("Opacity"), &blink)
+    }
+}
+
+#[cfg(test)]
+impl Plate {
+    pub(crate) fn shares(&self, other: &Plate) -> bool {
+        self.brush == other.brush
+    }
+}
+
+impl Drop for Plate {
+    fn drop(&mut self) {
+        if let Ok(p) = self.visual.Parent() {
+            _ = p.Children().and_then(|c| c.Remove(&self.visual));
+        }
+    }
+}

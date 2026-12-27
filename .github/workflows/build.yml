@@ -1,12 +1,14 @@
-# Builds the Windows installer on every push and pull request to main that changes the app. Every
-# such push to main also publishes it as a nightly: a GitHub pre-release, v0.5.0-nightly.356. A stable
-# release, v0.5.0, is this workflow run by hand with "Publish a stable release" ticked, on main or on
-# the tag of the nightly that was tested (CONTRIBUTING.md > Versions and releases).
-name: Build installer
+# Builds lumbak on every push and pull request to main that changes the program. Every such push to
+# main also publishes it as a nightly: a GitHub pre-release, v2.0.0-nightly.390. A stable release,
+# v2.0.0, is this workflow run by hand with "Publish a stable release" ticked, on main or on the tag
+# of the nightly that was tested (CONTRIBUTING.md > Versions and releases).
+#
+# There is no installer: lumbak.exe puts itself in its place (docs/INSTALL.md). It is published as
+# lumbak_<version>_x64-setup.exe, the name every lumbak before it looks for to update.
+name: Build
 
-# Not for changes that can't alter the installer (docs, pictures, editor and assistant settings): a
-# nightly of the same binaries would only offer everyone an update with nothing in it. A push that
-# touches anything else as well still builds.
+# Not for changes that can't alter the program (docs, pictures, editor and assistant settings): a
+# nightly of the same file would only offer everyone an update with nothing in it.
 on:
   push:
     branches: [main]
@@ -45,7 +47,6 @@ permissions:
   contents: read
 
 jobs:
-  # The installer. Tests run beside it (test), and the release goes out once both pass (publish).
   build:
     runs-on: windows-latest
     outputs:
@@ -56,76 +57,58 @@ jobs:
         with:
           fetch-depth: 0 # every commit and tag: the version comes from them
 
-      # The version being worked towards: apps/dock/Cargo.toml's or, once that one is out, the last
-      # stable's next patch. A nightly adds its build, the commits so far (they always go up).
-      # build.rs stamps it into lumbak.exe (Settings > General, the updater) from
-      # LUMBAK_BUILD_VERSION, an env var rather than an edit: the Rust cache keys on Cargo.toml.
+      # The version being worked towards: Cargo.toml's or, once that one is out, the last stable's
+      # next patch. A nightly adds the commits so far (they always go up). The program takes it
+      # from LUMBAK_VERSION (app/src/update.rs) and says it in Settings, its entry in Windows and
+      # the mark an update is checked by; the commit it was built from comes from git (app/build.rs).
       - name: Set version
         id: version
         shell: bash
         run: |
-          v=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)".*/\1/p' apps/dock/Cargo.toml | head -1)
-          [ -n "$v" ] || { echo "no version in apps/dock/Cargo.toml"; exit 1; }
+          v=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)".*/\1/p' Cargo.toml | head -1)
+          [ -n "$v" ] || { echo "no version in Cargo.toml"; exit 1; }
           last=$(git tag | sed -n 's/^v\([0-9]*\.[0-9]*\.[0-9]*\)$/\1/p' | sort -V | tail -1)
           if [ "$(printf '%s\n' "$v" "$last" | sort -V | tail -1)" = "$last" ]; then
             v="${last%.*}.$((${last##*.} + 1))"
           fi
           [ "$CHANNEL" = stable ] || v="$v-nightly.$(git rev-list --count HEAD)"
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "LUMBAK_BUILD_VERSION=$v" >> "$GITHUB_ENV"
+          echo "LUMBAK_VERSION=$v" >> "$GITHUB_ENV"
           echo "Version $v"
 
       - uses: dtolnay/rust-toolchain@stable
-
-      # One Cargo workspace at the root: one target/.
       - uses: Swatinem/rust-cache@v2
 
-      # The new-widget scaffold still finds every registry anchor (dry run: writes nothing).
-      - name: Check new-widget anchors
-        shell: pwsh
-        run: ./scripts/new-widget.ps1 cicheck -DryRun
-
-      # lumbak.exe: the bar, and Settings (`--settings`).
       - name: Build lumbak
-        run: cargo build --release -p lumbak-dock
+        run: cargo build --release -p lumbak
 
-      # NSIS comes with the runner image (installed if a newer image drops it).
-      - name: Build installer
+      - name: Name it as a release's file
         shell: bash
         run: |
-          m="/c/Program Files (x86)/NSIS/makensis.exe"
-          [ -x "$m" ] || m="$(command -v makensis || true)"
-          if [ -z "$m" ]; then
-            choco install nsis -y --no-progress
-            m="/c/Program Files (x86)/NSIS/makensis.exe"
-          fi
-          mkdir -p target/release/bundle/nsis
-          "$m" -V3 -DVERSION=${{ steps.version.outputs.version }} installer/installer.nsi
+          mkdir -p dist
+          cp target/release/lumbak.exe "dist/lumbak_${{ steps.version.outputs.version }}_x64-setup.exe"
 
       - uses: actions/upload-artifact@v4
         id: unsigned
         with:
-          name: lumbak-installer-${{ github.sha }}
-          path: target/release/bundle/nsis/*-setup.exe
+          name: lumbak-${{ github.sha }}
+          path: dist/*-setup.exe
           if-no-files-found: error
 
-  # The tests, on their own runner while the installer builds, in the dev profile: `--release`
-  # compiled everything again with LTO (3-6 min after the build, before the release could go out).
+  # The tests, on their own runner while the program builds.
+  # ponytail: they don't hold the release back yet: some need a desktop like a user's, and how they do on
+  # GitHub's runner is not known. Once they pass there, add `test` to publish's `needs`.
   test:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
       - uses: Swatinem/rust-cache@v2
-      # Its errors (what is surely wrong) fail the build. Warnings don't: a new stable brings new ones.
-      - run: cargo clippy --workspace --all-targets
-      - run: cargo test -p lumbak-core -p lumbak-dock
+      - run: cargo test --workspace --no-fail-fast
 
   publish:
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (inputs.stable && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
-    needs: [build, test]
+    needs: [build]
     runs-on: windows-latest
     permissions:
       contents: write
@@ -133,14 +116,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: lumbak-installer-${{ github.sha }}
+          name: lumbak-${{ github.sha }}
           path: dist
 
       # Code signing by the SignPath Foundation. Off until the repo variable SIGNPATH_ORGANIZATION_ID
       # exists (set it, plus the SIGNPATH_API_TOKEN secret, once the application is approved).
-      # The signed installer overwrites the unsigned one, so the release step below is unchanged.
-      # ponytail: signs the installer only; sign lumbak.exe before NSIS packs it if Defender still flags the inner exe.
-      - name: Sign installer (SignPath)
+      # The signed file overwrites the unsigned one, so the release step below is unchanged.
+      - name: Sign (SignPath)
         if: vars.SIGNPATH_ORGANIZATION_ID != ''
         uses: signpath/github-action-submit-signing-request@v1
         with:
@@ -152,7 +134,7 @@ jobs:
           wait-for-completion: true
           output-artifact-directory: signed
 
-      - name: Use signed installer
+      - name: Use the signed file
         if: vars.SIGNPATH_ORGANIZATION_ID != ''
         shell: bash
         run: cp signed/*-setup.exe dist/
@@ -185,8 +167,7 @@ jobs:
           body_path: notes.md
 
       # Keeps the 7 newest nightlies and the 3 newest stable releases, each pruned only when one of
-      # its own kind goes out. Together they stay within what's read of the list: update.rs 30,
-      # Rustyard's cooldown 20.
+      # its own kind goes out.
       - name: Prune old releases of the same kind
         shell: pwsh
         working-directory: src

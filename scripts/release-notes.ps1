@@ -35,7 +35,7 @@ $url = "https://github.com/$Repo"
 $md = New-Object System.Collections.Generic.List[string]
 if ($Channel -eq "nightly") {
     $md.Add("> [!NOTE]")
-    $md.Add("> This is a preview build, published automatically from ``main``. To get these in lumbak, choose **Preview** in Settings > General > Updates. For everyday use, get the [latest stable release]($url/releases/latest).")
+    $md.Add("> This is a preview build, published automatically from ``main``. To get these in lumbak, choose the nightly channel in Settings > System. For everyday use, get the [latest stable release]($url/releases/latest).")
     $md.Add("")
 }
 foreach ($s in "New", "Improved", "Fixed") {
@@ -58,7 +58,7 @@ if ($Setup) {
     $md.Add("| --- | --- |")
     $md.Add("| [$Setup]($url/releases/download/v$Version/$Setup) | ``$($Sha256.ToLower())`` |")
     $md.Add("")
-    $md.Add("Already on lumbak? It updates from Settings > General > Updates.")
+    $md.Add("Already on lumbak? It updates from Settings > System.")
     $md.Add("")
 }
 # By commit: an old nightly's tag goes away with it.

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" role="img" aria-label="Barra · Éxito">
+<style>
+.br-t-success-happy { visibility:hidden }
+@media (prefers-reduced-motion: no-preference) {
+@keyframes br-t-success-lids {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  12% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  21% { transform: translate(0px,0px) rotate(0deg) scale(1,0.03) }
+  72% { transform: translate(0px,0px) rotate(0deg) scale(1,0.03) }
+  83% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-t-success-lids { transform-origin: 0 0; transform-box: view-box; animation: br-t-success-lids 980ms ease-in-out 1 both }
+@keyframes br-t-success-happy {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(0.01,0.01) }
+  15% { transform: translate(0px,0px) rotate(0deg) scale(0.01,0.01) }
+  23% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  72% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  80% { transform: translate(0px,0px) rotate(0deg) scale(0.01,0.01) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(0.01,0.01) }
+}
+.br-t-success-happy { visibility:visible; transform-origin: 0 0; transform-box: view-box; animation: br-t-success-happy 980ms ease-in-out 1 both }
+@keyframes br-t-success-eyes {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  20% { transform: translate(-3px,0px) rotate(0deg) scale(1,1) }
+  76% { transform: translate(-3px,0px) rotate(0deg) scale(1,1) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-t-success-eyes { transform-origin: 0 0; transform-box: view-box; animation: br-t-success-eyes 980ms ease-in-out 1 both }
+@keyframes br-t-success-face {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  12% { transform: translate(0px,0.8px) rotate(0deg) scale(1.04,0.84) }
+  36% { transform: translate(0px,-3px) rotate(-4deg) scale(0.97,1.1) }
+  58% { transform: translate(0px,0.6px) rotate(0deg) scale(1.04,0.9) }
+  75% { transform: translate(0px,-0.4px) rotate(0deg) scale(0.99,1.03) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-t-success-face { transform-origin: 0 0; transform-box: view-box; animation: br-t-success-face 980ms ease-in-out 1 both }
+@keyframes br-t-success-line {
+  0% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+  32% { transform: translate(-3px,0px) rotate(0deg) scale(0.5,1) }
+  60% { transform: translate(-3px,0px) rotate(0deg) scale(1.4,1) }
+  100% { transform: translate(0px,0px) rotate(0deg) scale(1,1) }
+}
+.br-t-success-line { transform-origin: 0 0; transform-box: view-box; animation: br-t-success-line 980ms ease-in-out 1 both }
+}
+</style>
+<defs><mask id="br-t-success-cut" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="-14" y="-8" width="28" height="16">
+<rect x="-14" y="-8" width="28" height="16" fill="white"/><g transform="translate(4 0)" fill="black"><g class="br-t-success-eyes"><g transform="translate(-2.5 0)"><g class="br-t-success-lids"><rect x="-1" y="-2.1" width="2" height="4.2" rx="1"/></g></g><g transform="translate(2.5 0)"><g class="br-t-success-lids"><rect x="-1" y="-2.1" width="2" height="4.2" rx="1"/></g></g><g class="br-t-success-happy"><path d="M-4 .7 Q-2.5 -2.5 -1 .7 M1 .7 Q2.5 -2.5 4 .7" fill="none" stroke="black" stroke-width="1.45" stroke-linecap="round"/></g></g></g>
+</mask></defs>
+
+<g transform="translate(16 15)"><g class="br-t-success-face"><g mask="url(#br-t-success-cut)"><rect x="-12" y="-5" width="24" height="10" rx="2.7" fill="white"/></g></g></g>
+<g transform="translate(20 22.15)"><g class="br-t-success-line"><rect x="-4" y="-.75" width="8" height="1.5" rx=".75" fill="white"/></g></g>
+</svg>
