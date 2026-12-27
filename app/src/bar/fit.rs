@@ -271,7 +271,7 @@ pub(super) mod tests {
             bar.plans(&painter, &plans, &[], None, 0)?;
             bar.devices(&painter, &crate::devices::made_up())?;
             let mut icons = Icons::new();
-            let call = super::super::talk::Call { app: String::new(), name: "Made up".into(), began: std::time::Instant::now(), microphone: None, sound: None };
+            let call = super::super::talk::Call { app: String::new(), name: "Made up".into(), began: std::time::Instant::now(), microphone: None, sound: None, heard: false };
             bar.talk(&painter, &mut icons, Some(&call), None)?;
             bar.heard(&painter, &mut icons, &["a", "b"], 2)?;
             let track = Track { title: "A made-up song with quite a long name".into(), artist: "Nobody".into(), app: String::new(), playing: true };

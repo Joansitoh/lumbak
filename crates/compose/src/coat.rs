@@ -8,7 +8,7 @@ use crate::{Painter, Shape, Surface, fill};
 use std::cell::Cell;
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
 use windows::UI::Color;
-use windows::UI::Composition::{CompositionBrush, CompositionColorGradientStop, CompositionMappingMode, CompositionNineGridBrush, CompositionObject, CompositionPropertySet, CompositionRoundedRectangleGeometry, CompositionSpriteShape, CompositionStretch, Compositor, ContainerVisual, ShapeVisual, SpriteVisual};
+use windows::UI::Composition::{CompositionBrush, CompositionColorBrush, CompositionColorGradientStop, CompositionMappingMode, CompositionNineGridBrush, CompositionObject, CompositionPropertySet, CompositionRoundedRectangleGeometry, CompositionSpriteShape, CompositionStretch, Compositor, ContainerVisual, ShapeVisual, SpriteVisual};
 use windows::core::{HSTRING, Interface, Result, h};
 use windows_numerics::{Vector2, Vector3};
 
@@ -65,17 +65,17 @@ pub(crate) fn pour(comp: &Compositor, ramp: Ramp, to: (f32, f32)) -> Result<Comp
     brush.cast()
 }
 
-/// A line of 1 px, `inside` px in from the edge of what has the numbers `p`, with corners that run along with its own.
-/// (In whole px and a half, so that it is sharp.)
-pub(crate) fn line(comp: &Compositor, p: &CompositionPropertySet, inside: f32, colour: Color) -> Result<CompositionSpriteShape> {
+/// A line `thick` px wide, `inside` px in from the edge of what has the numbers `p`, with corners that run along with its own.
+/// (With a line of whole px that is sharp: its middle is half of it further in.)
+pub(crate) fn line(comp: &Compositor, p: &CompositionPropertySet, inside: f32, thick: f32, brush: &CompositionColorBrush) -> Result<CompositionSpriteShape> {
     let outline: CompositionRoundedRectangleGeometry = comp.CreateRoundedRectangleGeometry()?;
-    let half = inside + 0.5;
+    let half = inside + thick / 2.0;
     outline.SetOffset(Vector2 { X: half, Y: half })?;
     tie(comp, p, &outline.cast()?, h!("Size"), &format!("Vector2(Max(p.w - {0}, 0), Max(p.h - {0}, 0))", 2.0 * half))?;
     tie(comp, p, &outline.cast()?, h!("CornerRadius"), &format!("Vector2(Max(p.r - {half}, 0), Max(p.r - {half}, 0))"))?;
     let shape = comp.CreateSpriteShapeWithGeometry(&outline)?;
-    shape.SetStrokeBrush(&comp.CreateColorBrushWithColor(colour)?)?;
-    shape.SetStrokeThickness(1.0)?;
+    shape.SetStrokeBrush(brush)?;
+    shape.SetStrokeThickness(thick)?;
     Ok(shape)
 }
 
@@ -110,7 +110,7 @@ impl Coat {
     pub(crate) fn lines(&self, comp: &Compositor, p: &CompositionPropertySet, on: &ShapeVisual) -> Result<()> {
         let all = on.Shapes()?;
         for (inside, colour) in [(0.0, self.line), (1.0, self.inner)].into_iter().filter(|(_, colour)| colour.A > 0) {
-            all.Append(&line(comp, p, inside, colour)?)?;
+            all.Append(&line(comp, p, inside, 1.0, &comp.CreateColorBrushWithColor(colour)?)?)?;
         }
         Ok(())
     }
@@ -121,8 +121,8 @@ impl Coat {
         let all = on.Shapes()?;
         let plain = |colour: Color| comp.CreateColorBrushWithColor(colour)?.cast::<CompositionBrush>();
         let (inside, foot) = ((page.inside * scale).round(), (page.foot * scale).round());
-        all.Append(&line(comp, p, inside - 2.0, page.outer)?)?;
-        all.Append(&line(comp, p, inside - 1.0, page.line)?)?;
+        all.Append(&line(comp, p, inside - 2.0, 1.0, &comp.CreateColorBrushWithColor(page.outer)?)?)?;
+        all.Append(&line(comp, p, inside - 1.0, 1.0, &comp.CreateColorBrushWithColor(page.line)?)?)?;
         all.Append(&slab(comp, p, inside, None, &pour(comp, page.ramp, DOWN)?)?)?;
         if foot > 0.0 {
             let [band, over] = page.band;

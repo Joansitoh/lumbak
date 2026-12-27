@@ -62,6 +62,28 @@ pub fn its_keys(found: &[(String, String)]) -> Option<[usize; 2]> {
     Some([key(0)?, key(1)?])
 }
 
+/// Whether that picture (BGRA) is the one Discord puts in the tray while the user is heard: a disc of bright green in place of its logo. In
+/// a call and silent it is a dark ring, seen through; and muted, a white sign crossed in red.
+pub fn is_heard(bgra: &[u8]) -> bool {
+    let green = bgra.chunks_exact(4).filter(|p| p[3] > 200 && p[1] >= 150 && p[1] > p[2].saturating_add(60) && p[1] > p[0].saturating_add(20)).count();
+    green * 10 > bgra.len() / 4 * 4
+}
+
+/// How far what is drawn on a picture (BGRA, `side` px each way) begins from its edge, and how round its corners are, in parts of its side:
+/// for a line around it.
+pub fn outline(bgra: &[u8], side: usize) -> (f32, f32) {
+    // (To a part of a pixel, by how much of the first one it covers: of 22 px, one more of the cut is three of the radius.)
+    let first = |y: fn(usize, usize) -> usize| {
+        let covered = |n: usize| bgra.get((y(n, side) * side + n) * 4 + 3).map_or(0.0, |a| f32::from(*a) / 255.0);
+        (0..side / 2).find(|n| covered(*n) > 0.05).map(|n| n as f32 + 1.0 - covered(n))
+    };
+    let (Some(air), Some(cut)) = (first(|_, side| side / 2), first(|n, _| n)) else { return (0.0, 0.0) };
+    // (A corner of radius r is cut by r (1 - 1/√2) along each side of its diagonal.)
+    let round = (cut - air).max(0.0) / (1.0 - std::f32::consts::FRAC_1_SQRT_2);
+    let part = |v: f32| v / side.max(1) as f32;
+    (part(air), part(round).min(0.5 - part(air)))
+}
+
 /// What Discord says of its two keys, and what was asked of them a moment ago.
 #[derive(Clone, Debug)]
 pub struct Own {
@@ -433,6 +455,31 @@ mod tests {
     #[test]
     fn a_file_with_nonsense_owes_nothing() {
         assert!(Owed::from_lines(&apps(&["", "microphone", "microphone|", "camera|x"])).is_empty());
+    }
+
+    #[test]
+    fn only_the_green_disc_of_discord_says_that_the_user_is_heard() {
+        // 20 x 20, premultiplied: a disc of that colour on nothing, with its middle of another.
+        let disc = |rim: [u8; 4], middle: [u8; 4]| -> Vec<u8> {
+            (0..400).flat_map(|n| {
+                let far = ((n % 20) as f32 - 9.5).hypot((n / 20) as f32 - 9.5);
+                if far > 9.6 { [0; 4] } else if far > 7.5 { rim } else { middle }
+            }).collect()
+        };
+        let (bright, dark, white) = ([129, 181, 67, 255], [88, 123, 46, 255], [255; 4]);
+        assert!(is_heard(&disc(bright, bright)));
+        assert!(!is_heard(&disc(dark, [30, 40, 16, 90])) && !is_heard(&disc(white, white)) && !is_heard(&disc(bright, white)) && !is_heard(&[]));
+        // And how round what is on it is: a circle, a square, and nothing.
+        assert!(outline(&disc(white, white), 20).1 > 0.4);
+        // A square of 28 with corners of 8, in one of 32.
+        let corner = |x: usize, y: usize| {
+            let far = |v: usize| (10.0 - (v as f32 + 0.5).min(31.5 - v as f32)).max(0.0);
+            let out = if x < 2 || y < 2 || x > 29 || y > 29 { 0.0 } else { (8.5 - far(x).hypot(far(y))).clamp(0.0, 1.0) };
+            [255, 255, 255, (out * 255.0) as u8]
+        };
+        let (air, round) = outline(&(0..32 * 32).flat_map(|n| corner(n % 32, n / 32)).collect::<Vec<u8>>(), 32);
+        assert!((air * 32.0 - 2.0).abs() < 0.1 && (round * 32.0 - 8.0).abs() < 1.0, "{air} {round}");
+        assert_eq!((outline(&[255; 400 * 4], 20), outline(&[0; 400 * 4], 20), outline(&[], 0)), ((0.0, 0.0), (0.0, 0.0), (0.0, 0.0)));
     }
 
     #[test]

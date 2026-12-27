@@ -4,7 +4,7 @@
 //! makes room; or it is always there (`Settings::talk_time`). In the panel, the same keys with their names and how loud each is. Which call it is, is `crate::talk`'s.
 use super::*;
 use lumbak_core::sounds::Sound;
-use lumbak_core::talk::{Keys, What};
+use lumbak_core::talk::{Keys, What, outline};
 use lumbak_core::timer;
 use lumbak_core::toast::Tone;
 use std::time::{Duration, Instant};
@@ -34,6 +34,8 @@ const LOUD: (f32, f32) = (28.0, 6.0);
 const GREEN: Color = Color { A: 255, R: 104, G: 214, B: 138 };
 const TAKES: Color = Color { A: 255, R: 38, G: 150, B: 78 };
 const RED: Color = Color { A: 255, R: 214, G: 58, B: 62 };
+/// The line around the app's icon while the user is heard: how thick it is, and the air to the icon.
+const VOICE: (f32, f32) = (2.0, 1.5);
 const REST: Color = Color { A: 34, ..WHITE };
 
 const MICROPHONE: [&str; 2] = ["\u{E720}", "\u{F781}"];
@@ -62,6 +64,8 @@ pub struct Call {
     pub began: Instant,
     pub microphone: Option<Sound>,
     pub sound: Option<Sound>,
+    /// The user is heard in it now, as far as its app says.
+    pub heard: bool,
 }
 
 /// The one that comes in, with its toast's own buttons.
@@ -164,6 +168,8 @@ struct Group {
     /// Its picture, once it is known.
     icon: Surface,
     drawn: bool,
+    /// Around it, while the user is heard. (It hangs from it.)
+    voice: Plate,
     said: Said,
     /// The time that is out only with the pointer on the pill, and since when it counts.
     time: Option<(Digits, Instant)>,
@@ -280,10 +286,14 @@ impl Bar {
             if !group.drawn && let Some(icon) = icons.get(&group.app, side as u32) {
                 group.icon.paint(|dc| picture(dc, &icon.bgra, (icon.w, icon.h), (0.0, 0.0), (side, side)))?;
                 group.icon.arrive()?;
+                if icon.w == icon.h {
+                    group.voice.put(self.around(outline(&icon.bgra, icon.w as usize)))?;
+                }
                 group.drawn = true;
             }
         }
         self.talk.groups = groups;
+        self.hears(call)?;
         // (An hour has gone and it is longer, or there is no such time any more.)
         let out = self.talk.out.and_then(|(before, _)| Some((before, self.time_long()?)));
         if others || std::mem::replace(&mut self.talk.out, out) != out {
@@ -307,6 +317,20 @@ impl Bar {
             Some(call) if self.grown(OF) => self.talk_lines(painter, call),
             _ => Ok(()),
         }
+    }
+
+    /// Whether the user is heard in that call: a green line around its app's icon.
+    pub fn hears(&self, call: Option<&Call>) -> Result<()> {
+        let on = call.is_some_and(|call| call.heard && !call.is_muted(What::Microphone));
+        let of = |group: &&Group| group.whose.0 == Key::App;
+        self.talk.groups.iter().filter(of).try_for_each(|group| group.voice.show(if on { 1.0 } else { 0.0 }, if on { 90 } else { 220 }))
+    }
+
+    /// That line, for an icon with so much air at its edge and corners so round (`outline`).
+    fn around(&self, (air, round): (f32, f32)) -> Shape {
+        let (side, out) = (self.px(ICON), self.px(VOICE.0 + VOICE.1));
+        let from = air * side - out;
+        Shape { x: from, y: from, w: side - 2.0 * from, h: side - 2.0 * from, r: if round > 0.0 { round * side + out } else { 0.0 } }
     }
 
     /// The groups go to their places on the pill; those that `are_there` are put.
@@ -505,6 +529,9 @@ impl Bar {
         let (x, y) = at(0.0, (side, side));
         icon.place(x, y)?;
         inside.InsertAtTop(icon.visual())?;
+        let voice = Plate::new(painter, self.around((0.0, self.round(6.0) / side)), Color { A: 0, ..GREEN })?.hidden()?;
+        voice.edge(self.px(VOICE.0), GREEN)?;
+        icon.visual().Children()?.InsertAtTop(voice.visual())?;
         let mut along = side;
         if size.0 > 0.0 {
             // (Under an icon, what is said is close enough with the air of its own box.)
@@ -538,7 +565,7 @@ impl Bar {
             pin.visual().SetOpacity(0.0)?;
         }
         pin.on(&self.widgets[OF as usize].glass, across)?;
-        Ok(Group { is, app: app.to_string(), pin, name, icon, drawn: false, said, time: None, keys: holder, round, whose: (whose, own), wide: along, cut })
+        Ok(Group { is, app: app.to_string(), pin, name, icon, drawn: false, voice, said, time: None, keys: holder, round, whose: (whose, own), wide: along, cut })
     }
 
     /// A key there, in what holds it.
@@ -728,7 +755,7 @@ mod tests {
 
     fn call(app: String, seconds: u64) -> Call {
         let began = Instant::now().checked_sub(Duration::from_secs(seconds)).expect("the PC has been on for longer");
-        Call { app, name: "A made-up chat with a name that no panel is wide enough for, from end to end".into(), began, microphone: sound(false), sound: sound(false) }
+        Call { app, name: "A made-up chat with a name that no panel is wide enough for, from end to end".into(), began, microphone: sound(false), sound: sound(false), heard: false }
     }
 
     fn rings(app: String, told: bool) -> Rings {
@@ -842,6 +869,24 @@ mod tests {
         assert!(t.bar.time_out().unwrap().1 > short);
         t.bar.talk(&t.painter, &mut t.icons, None, None)?;
         assert!(t.bar.time_out().is_none() && !t.bar.times_call() && t.bar.widget_wide(OF) == 0.0);
+        Ok(())
+    }
+
+    /// While the user is heard there is a line around the icon, inside of its pill; not with the microphone muted.
+    #[test]
+    fn a_line_says_that_the_user_is_heard() -> Result<()> {
+        for (n, (look, position)) in LOOKS.into_iter().enumerate() {
+            let mut t = Seen::with(Settings { look, position, widgets: vec![OF], ..Settings::default() }, 1.0)?;
+            let mut talking = Call { heard: true, ..call(Seen::app(0), 754) };
+            t.bar.talk(&t.painter, &mut t.icons, Some(&talking), None)?;
+            looked_at(&t, &format!("heard-{n}"))?;
+            let voice = |t: &Seen| (t.bar.talk.groups[0].voice.to(), t.bar.talk.groups[0].voice.seen());
+            let ((line, seen), high) = (voice(&t), t.bar.px(t.bar.high()));
+            assert!(seen == 1.0 && line.x < 0.0 && line.h <= high, "{look:?}");
+            talking.microphone = sound(true);
+            t.bar.hears(Some(&talking))?;
+            assert_eq!(voice(&t).1, 0.0, "{look:?}");
+        }
         Ok(())
     }
 

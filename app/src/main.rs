@@ -2694,6 +2694,9 @@ fn run() -> Result<()> {
                 bars.iter_mut().for_each(Bar::stale); // the picture may be another, or have come late
                 mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && (m.message == WM_STATUS_READ || m.message == WM_TRAY) {
+                if m.message == WM_TRAY {
+                    talks.tray(&bars)?;
+                }
                 if m.message == WM_STATUS_READ {
                     system.came();
                     // The volume moved (not the first time it is read): the pill says so for a moment,

@@ -144,6 +144,11 @@ pub fn items(px: u32) -> Vec<Item> {
     list(&mut lock(&ICONS), px)
 }
 
+/// The picture that app has there now, at the size it gave it.
+pub fn picture_of(app: &str) -> Option<Arc<Icon>> {
+    lock(&ICONS).iter().find(|i| i.gone.is_none() && wins::same_key(&i.app, app))?.icon.clone()
+}
+
 /// Windows' own sound, network and battery, which Explorer adds like any other program: the bar has its own of each.
 const SYSTEM: [GUID; 3] = [
     GUID::from_u128(0x7820ae73_23e3_4229_82c1_e41cb67d5b9c),

@@ -1,7 +1,7 @@
 //! A plate: a box of one colour with round corners that goes where it is told on springs. What
 //! marks the thing chosen, a switch's knob, the line under an open app. Nothing is painted, ever:
 //! the compositor draws the shape, and moves it.
-use crate::coat::{Coat, pour};
+use crate::coat::{self, Coat, pour};
 use crate::{Painter, Shape, Tint};
 use std::cell::Cell;
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
@@ -21,6 +21,8 @@ pub struct Plate {
     live: bool,
     /// What [`Plate::show`] was last asked for.
     seen: Cell<f32>,
+    /// The last of its shapes is its line ([`Plate::edge`]).
+    lined: Cell<bool>,
     coat: Cell<Option<&'static Coat>>,
 }
 
@@ -70,7 +72,7 @@ impl Plate {
         visual.Shapes()?.Append(&shape)?;
         tie(&visual.cast()?, h!("Offset"), h!("Vector3(p.x, p.y, 0)"))?;
         tie(&visual.cast()?, h!("Size"), h!("Vector2(p.w, p.h)"))?;
-        Ok(Plate { comp, props, visual, to: Cell::new(at), brush, live, seen: Cell::new(1.0), coat: Cell::new(None) })
+        Ok(Plate { comp, props, visual, to: Cell::new(at), brush, live, seen: Cell::new(1.0), lined: Cell::new(false), coat: Cell::new(None) })
     }
 
     pub fn visual(&self) -> &ShapeVisual {
@@ -93,10 +95,11 @@ impl Plate {
     }
 
     fn line(&self, px: f32, brush: &CompositionColorBrush) -> Result<()> {
-        let shape = self.visual.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?;
-        // (The line runs along the middle of the edge, and its outer half is cut with the visual.)
-        shape.SetStrokeThickness(2.0 * px)?;
-        shape.SetStrokeBrush(brush)
+        let shapes = self.visual.Shapes()?;
+        if self.lined.replace(true) {
+            shapes.RemoveAtEnd()?;
+        }
+        shapes.Append(&coat::line(&self.comp, &self.props, 0.0, px, brush)?)
     }
 
     /// Go to `to` on springs that don't swing past: Windows moves it, nothing of ours runs.
@@ -145,6 +148,11 @@ impl Plate {
         self.seen.set(0.0);
         self.visual.SetOpacity(0.0)?;
         Ok(self)
+    }
+
+    /// The opacity it was last told to have by [`Plate::show`].
+    pub fn seen(&self) -> f32 {
+        self.seen.get()
     }
 
     /// Have `opacity` in `ms`. Asked for the same again it does nothing: whoever lays things out anew needs not

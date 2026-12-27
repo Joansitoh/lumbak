@@ -10,12 +10,12 @@ use lumbak_compose::{PAINTS, Painter, Result};
 use lumbak_core::settings::{Settings, Widget};
 use lumbak_core::sounds::Sound;
 use lumbak_core::state::State;
-use lumbak_core::talk::{Keys, RINGS, What, keys};
+use lumbak_core::talk::{Keys, RINGS, What, is_heard, keys, mutes_itself};
 use lumbak_core::toast::Tone;
 use lumbak_core::wins::Click;
 use lumbak_platform::notes::{self, Note};
 use lumbak_platform::talk::Follow;
-use lumbak_platform::wins;
+use lumbak_platform::{tray, wins};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
@@ -95,8 +95,9 @@ impl Talks {
             self.own = heard.call.as_ref().is_some_and(|now| now.own);
             self.call = heard.call.map(|now| match self.call.take() {
                 Some(call) if call.app == now.app => Call { began: now.began, microphone: now.microphone.or(call.microphone), sound: now.sound.or(call.sound), ..call },
-                _ => Call { name: wins::name(&now.app, None), app: now.app, began: now.began, microphone: now.microphone, sound: now.sound },
+                _ => Call { name: wins::name(&now.app, None), app: now.app, began: now.began, microphone: now.microphone, sound: now.sound, heard: false },
             });
+            self.listen();
             write(pins, heard.owed, keep);
             if !chosen.has(Widget::Talk) {
                 self.call = None;
@@ -114,6 +115,18 @@ impl Talks {
         room.icons.fetch(crate::icons_came);
         self.wind(chosen, room.bars.iter().any(Bar::times_call));
         Ok(())
+    }
+
+    /// Whether the user is heard now, by the picture Discord has in the tray: it says so there, and no other app does. Whether that is news.
+    fn listen(&mut self) -> bool {
+        let Some(call) = self.call.as_mut().filter(|call| self.real && mutes_itself(&call.app)) else { return false };
+        let now = tray::picture_of(&call.app).is_some_and(|icon| is_heard(&icon.bgra));
+        std::mem::replace(&mut call.heard, now) != now
+    }
+
+    /// Something in the tray is another.
+    pub fn tray(&mut self, bars: &[Bar]) -> Result<()> {
+        if self.listen() { bars.iter().try_for_each(|bar| bar.hears(self.call.as_ref())) } else { Ok(()) }
     }
 
     /// The timer for the next thing that changes by itself, if anybody would see it. `times`: how long the call lasts is out.
@@ -284,7 +297,7 @@ fn rings_of(note: &Note) -> Rings {
 fn made_up(seconds: u64) -> Call {
     let sound = Some(Sound { level: 0.7, muted: false });
     let began = Instant::now().checked_sub(Duration::from_secs(seconds)).unwrap_or_else(Instant::now);
-    Call { app: r"C:\Made up\A chat.exe".into(), name: "A made-up chat".into(), began, microphone: Some(Sound { level: 1.0, muted: false }), sound }
+    Call { app: r"C:\Made up\A chat.exe".into(), name: "A made-up chat".into(), began, microphone: Some(Sound { level: 1.0, muted: false }), sound, heard: false }
 }
 
 fn made_up_ring(id: u32, who: &str, buttons: &[(&str, Tone)]) -> Rings {
@@ -311,14 +324,16 @@ type Step = (&'static str, fn(&mut Talks), Posts, u64);
 
 const YES_NO: [(&str, Tone); 2] = [("Decline", Tone::Bad), ("Answer", Tone::Good)];
 
-/// The trial: what happens, what is done, and ms to the next. (17 s in all.)
-const RUN: [Step; 16] = [
+/// The trial: what happens, what is done, and ms to the next. (18 s in all.)
+const RUN: [Step; 18] = [
     ("nothing", |_| {}, Posts::Nothing, 700),
     ("somebody calls", |t| t.ring(Some(made_up_ring(1, "Somebody made up", &YES_NO))), Posts::Nothing, 1500),
     ("it is answered", |_| {}, Posts::Click(Key::Button(1)), 150),
     ("the call begins", |t| t.call = Some(made_up(0)), Posts::Nothing, 1800),
     ("the pointer is on it", |_| {}, Posts::Over(true), 800),
     ("and leaves", |_| {}, Posts::Over(false), 600),
+    ("the user speaks", |t| t.call.iter_mut().for_each(|c| c.heard = true), Posts::Nothing, 900),
+    ("and is silent", |t| t.call.iter_mut().for_each(|c| c.heard = false), Posts::Nothing, 500),
     ("the microphone is muted", |_| {}, Posts::Click(Key::Microphone), 1000),
     ("and the sound", |_| {}, Posts::Click(Key::Sound), 1000),
     ("the mixer lets the microphone be heard", |t| t.call.iter_mut().for_each(|c| c.microphone = Some(Sound { level: 1.0, muted: false })), Posts::Nothing, 900),
@@ -418,6 +433,6 @@ mod tests {
 
     #[test]
     fn the_trial_ends_in_time() {
-        assert!((13_000..17_000).contains(&RUN.iter().map(|step| step.3).sum::<u64>()));
+        assert!((13_000..18_500).contains(&RUN.iter().map(|step| step.3).sum::<u64>()));
     }
 }
