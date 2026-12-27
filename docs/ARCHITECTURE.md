@@ -54,7 +54,7 @@ Their order is the user's (below); this one is what it starts as. Its edge is th
 | Start | Windows' mark, first in the apps' island (none with Start in the pill) | The Start menu grows out of it (below), or goes back; or Windows' own opens | The Windows key, while we are the taskbar. Lit as under the pointer while its menu is open |
 | Apps | Pins, and the open apps, the new ones last; a dot for each window up to three, a line for the one in front. A badge with how much waits to be read, how far something is, and a light while one asks for the user (below). Dragged to another place, or together into a folder (below) | Starts, brings, goes to its next window, or minimises; a folder opens | Right click: the app's own menu (below). Resting on one: its name, then live pictures of its windows; resting on a picture: that window whole; a picture dragged out: that window goes there. Win+number. Wheel: how loud the app is, on the pill |
 | Status | An arrow while some of the tray's icons are kept away, the icons that show (while we are the taskbar), network, sound, battery | The arrow: the drawer (below). An icon: passed to its program. The rest: grows into the quick settings (below) | Wheel: volume. Icons are dragged in and out of the drawer |
-| Clock | The time | The pill's panel; or grows into the month, if that is its (below) | |
+| Clock | The time. At the end of the status pill, if the user joins them (below) | The pill's panel; or grows into the month, if that is its (below). Joined, the quick settings with the month under them | Joined, wheel: volume, or turns the month over it |
 
 **A row wider than its monitor** (`app/src/bar/fit.rs`; the option is `overflow`). To *compress*, its parts give up room in
 this order, each only as much as is still needed (`lumbak_core::fit::compress`, pure, with tests):
@@ -1091,6 +1091,22 @@ month then, and a click on the clock has it grow into one of its own, with nothi
 `Bar::month` and turned the same way, in a `home::Pieces` of the clock's. It is always as high. It is opened as the flat looks' flyouts are
 (`Bar::flyout_of`), but told first, for a pill grows to what it holds. The time stands on the row of its pill (a `Pin`), so it goes out and comes
 back where it is and not with the glass's corner.
+
+**The clock in the status pill** (`clock_in_status`, off to begin with; `app/src/bar/joined.rs`). One pill has the tray, the signs, a quiet line and
+the time, and a click anywhere on it but the tray's icons and their arrow opens the quick settings, with the month under them. On Base, where there
+are no pills, it means the same: one light under both, one click, one part when the bar is arranged.
+- *The row.* The clock is no part of it meanwhile (`Bar::has`): what the user chose for its place waits in `order`, and it goes back there. Its glass
+  stays as a box over the end of the status pill (`Bar::rides`), told on that pill's swing, and only what it is made of fades (`Glass::shed`): the time isn't
+  painted again nor given to another. `Bar::meant` says what a click, the wheel or a menu there is for: the pill. Its name, with the long date, is its own.
+- *The month* is `Bar::month` once more, in pieces on the quick settings' own stand. What folds it, its name and its arrows are one line: at the foot,
+  with the days over it, where the panel grows upwards; over the days where it hangs from the top or stands beside a bar at a side. So what folds it stays
+  under the pointer. In a pill that has grown, that line is over where the pill was: a click there shuts the panel, as always.
+- *Folded* it is the day, in one line. It is kept (`State::calendar_folded`). Where all of it doesn't fit it comes folded, which isn't kept; unfolded there, its weeks
+  are lower, and if that isn't enough the small tiles make room (`Joint::fits`, `lumbak_core::quick::under`). The wheel over it turns it.
+- *With the other two options*: the month is there and nowhere else, whatever `calendar_on_clock` says; and with `notifications = "clock"` the mark by the
+  time goes on counting them, but they are in the main pill's panel, which is what Win+N opens.
+
+`--fake-joined` plays it, made up, in some 17 s.
 
 **The notifications out of the main pill** (`notifications`: `pill` to begin with, `own` or `clock`; `app/src/bar/widget/notes.rs`). The main pill's
 panel has none then; the card a new one grows on that pill stays, and so does a block of them the user put in the Start menu. `Bar::news_panel` says
