@@ -3,6 +3,7 @@
 
 pub mod accent;
 pub mod action_center;
+pub mod admin;
 pub mod aero;
 pub mod ai;
 pub mod banners;
@@ -16,6 +17,7 @@ pub mod cover;
 pub mod deck;
 pub mod devices;
 pub mod drawer;
+pub mod drop;
 pub mod edge;
 pub mod field;
 pub mod fit;

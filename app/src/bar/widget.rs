@@ -233,6 +233,8 @@ pub(super) struct Row {
     pub new: bool,
     old: bool,
     pub has: Has,
+    /// How hot what it tells is, if it says so: what holds the number, the number, and whether it is too hot.
+    pub heat: Option<(Surface, Digits, bool)>,
 }
 
 /// What a line has besides what was painted when it was made.
@@ -275,7 +277,7 @@ pub(super) fn button_of(widget: Widget) -> (Hit, &'static str) {
 
 impl Row {
     pub fn new(key: &str, piece: Piece, (tall, air): (f32, f32), has: Has) -> Row {
-        Row { key: key.to_string(), piece, tall, air, new: true, old: false, has }
+        Row { key: key.to_string(), piece, tall, air, new: true, old: false, has, heat: None }
     }
 
     /// There is that much over it at most, px.
@@ -356,6 +358,12 @@ impl Shown {
         self.items.iter().map(|item| item.width(narrow) + self.between).sum::<f32>() - self.between
     }
 
+    /// For tests: of each line of the panel, whether it says how hot it is, and that it is too much.
+    #[cfg(test)]
+    pub fn hot(&self) -> Vec<Option<bool>> {
+        self.rows.iter().map(|row| row.heat.as_ref().map(|heat| heat.2)).collect()
+    }
+
     /// How wide what the pill says is, whole and told the short way: nothing, out of sight.
     pub fn widths(&self) -> (f32, f32) {
         if self.shows { self.own.unwrap_or_else(|| (self.wide(false), self.wide(true))) } else { (0.0, 0.0) }
@@ -419,7 +427,7 @@ impl Bar {
 
     /// That part of the bar is on it now: a widget may have nothing to tell.
     pub(super) fn has(&self, part: Part) -> bool {
-        Widget::ALL.iter().all(|(widget, _)| widget.part() != part || self.widgets[*widget as usize].shows)
+        Widget::ALL.iter().all(|(widget, _)| widget.part() != part || self.widgets[*widget as usize].shows) && !(part == Part::Clock && self.joined())
     }
 
     /// The middle of the pill, or of where it was if it is open, in the screen's window.

@@ -61,10 +61,12 @@ impl Bar {
         let (pill, words) = self.pill_wide();
         let widths = [pill, self.px(self.first()) + self.px(SLOT) * apps as f32 + self.px(PAD), self.signs_width() + 2.0 * self.px(self.end_air() - 5.0), self.day_long() + 2.0 * end];
         let others = shown.iter().filter(|w| w.0 > 0.0).count();
-        let gaps = widths.len() - 1 + others;
+        // (With the clock in the status pill there is one pill less, and one end of it.)
+        let (joined, saved) = if self.joined() { (1, gap + self.px(self.end_air() - 5.0) - self.px(joined::JOINT)) } else { (0, 0.0) };
+        let gaps = widths.len() - 1 + others - joined;
         // (With the same air between it and the sides of the screen as between two pills.)
-        let wanted = widths.iter().sum::<f32>() + shown.iter().filter(|w| w.0 > 0.0).map(|w| w.0 + 2.0 * end).sum::<f32>() + gap * (gaps + 2) as f32;
-        let mut row = fit::Row { over: wanted - self.screen.long(), gaps: (gaps, self.px(GAP_GIVES)), ends: (2 * (2 + others), self.px(END_GIVES)), widgets: Default::default(), words, apps: (apps, self.px(SLOT) - self.px(CLOSEST)) };
+        let wanted = widths.iter().sum::<f32>() + shown.iter().filter(|w| w.0 > 0.0).map(|w| w.0 + 2.0 * end).sum::<f32>() + gap * (gaps + 2 + joined) as f32 - saved;
+        let mut row = fit::Row { over: wanted - self.screen.long(), gaps: (gaps, self.px(GAP_GIVES)), ends: (2 * (2 + others) - joined, self.px(END_GIVES)), widgets: Default::default(), words, apps: (apps, self.px(SLOT) - self.px(CLOSEST)) };
         for (saves, (whole, narrow)) in row.widgets.iter_mut().zip(shown) {
             *saves = whole - narrow;
         }

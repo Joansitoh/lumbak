@@ -9,6 +9,7 @@ use lumbak_core::install::{self as plan, Asked, Offer, Old, Roots, Step, What};
 use lumbak_core::names::{EXE, NAME};
 use lumbak_core::settings::Settings;
 use lumbak_core::update::Version;
+use lumbak_platform::admin;
 use lumbak_platform::dialog::{self, Question};
 use lumbak_platform::install::{self as platform, Done, Trouble};
 use lumbak_platform::{old, update};
@@ -85,6 +86,9 @@ fn rehearse(what: What, quiet: bool, roots: &Roots) {
                 eprintln!("trial: and with the settings, if their box is ticked:");
                 let all = plan::remove(roots, &found, Some(&platform::names_in(&roots.data)));
                 list(&all.into_iter().filter(|step| !keeps.contains(step)).collect::<Vec<_>>());
+            }
+            if admin::there() {
+                eprintln!("trial: and {}", if quiet { "would say that the helper for administrators' windows stays" } else { "would have Windows ask to take away the helper for administrators' windows" });
             }
         }
     }
@@ -208,10 +212,18 @@ fn remove(roots: &Roots, quiet: bool) -> bool {
         }
     }
     let names = settings.then(|| platform::names_in(&roots.data));
-    let done = match platform::carry_out(&plan::remove(roots, &platform::found(roots), names.as_deref()), roots, &update::run) {
+    let mut done = match platform::carry_out(&plan::remove(roots, &platform::found(roots), names.as_deref()), roots, &update::run) {
         Ok(done) => done,
         Err(trouble) => return tell(quiet, failed, &words(&trouble)),
     };
+    // (The bar has ended, and the helper with it. Windows asks the user, who may say no.)
+    if admin::there() && (quiet || admin::set(false, 0) != admin::Consent::Done) {
+        let at = admin::place().and_then(|exe| exe.parent().map(|folder| folder.display().to_string())).unwrap_or_default();
+        done.left.push(say(
+            format!("The part that works with administrator windows. To remove it, delete this folder: {at}"),
+            format!("La parte que controla las ventanas de administrador. Para quitarla, borra esta carpeta: {at}"),
+        ));
+    }
     let mut good = finished(quiet, &done, say("lumbak is removed, but not all of it", "lumbak se ha quitado, pero no del todo"));
     // The very last thing: who deletes this file waits for this process to end.
     if done.me && let Err(e) = platform::go_after_me() {

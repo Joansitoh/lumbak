@@ -6,11 +6,13 @@ use super::*;
 use super::widget::{BREAK, Been, CHART, FAINT, HEAD, Has, Mark, Of, ROW, Row, Says, Value};
 use lumbak_compose::{Level, line};
 use lumbak_core::blocks::Kind;
-use lumbak_core::load::{self as told, History, STEPS, Thing};
+use lumbak_core::load::{self as told, Heat, History, STEPS, Thing};
 use lumbak_core::settings::{Load, ValueLook, Widget};
 use std::borrow::Cow;
 
 const LINE: f32 = 1.75;
+/// Where a temperature starts, after the name of what says it.
+const HEAT: f32 = 34.0;
 /// The least a rate's line is drawn against, bytes per second: under it an idle network stays at the foot.
 const IDLE: u32 = 100_000;
 /// How many steps the pill's chart draws, the last ones: a minute, some px 1 wide each.
@@ -92,6 +94,7 @@ impl Bar {
     /// another. Before it opens, and while it is open.
     pub fn history(&mut self, painter: &Painter, history: &History) -> Result<()> {
         const OF: Widget = Widget::Load;
+        crate::load::look();
         let mut board = self.begin_lines(OF);
         let head = board.take("").map_or_else(|| {
             let (minutes, right) = (crate::say("Last 5 minutes", "Últimos 5 minutos"), self.head_end());
@@ -103,6 +106,7 @@ impl Bar {
         board.push(head);
         // The line, and around it the room for its thickness.
         let (air, chart) = (self.px(2.0), (self.inner() - self.px(CHART), self.px(ROW)));
+        let fahrenheit = crate::lang::fahrenheit();
         for (n, (what, _)) in history.told(&self.chosen.load_values).into_iter().enumerate() {
             let (key, over) = (name(what), if n > 0 { self.px(BREAK) } else { 0.0 });
             let mut row = match board.take(&key) {
@@ -126,10 +130,41 @@ impl Bar {
                     line_of.follow(chart.0 / (STEPS - 1) as f32, 0.0)?;
                 }
             }
+            self.warm(painter, &mut row, history.heat(what), fahrenheit)?;
             board.push(row);
         }
         let high = self.end_lines(OF, board)?;
         self.set_button(painter, OF, high)
+    }
+
+    /// The line says how hot what it tells is, after its name: small, and amber from the limit on that the thing itself
+    /// tells. One that says nothing leaves no room for it.
+    fn warm(&mut self, painter: &Painter, row: &mut Row, heat: Option<Heat>, fahrenheit: bool) -> Result<()> {
+        let was = row.heat.as_ref().map(|(.., high)| *high);
+        let high = heat.map(|heat| heat.high(was == Some(true)));
+        if was != high {
+            // (Only when it comes, goes or turns: else its figures change.)
+            if let Some(old) = row.heat.take() {
+                old.0.leave()?;
+                self.bin(old);
+            }
+            if let Some(high) = high {
+                let text = if high { self.dim.tinted(widget::AMBER) } else { self.dim.clone() };
+                let (holder, count) = (Surface::new(painter, 1, 1)?, Digits::new(painter, &text, "0123456789 °CF", 6)?);
+                holder.place(self.px(HEAT), 0.0)?;
+                holder.visual().Children()?.InsertAtTop(count.visual())?;
+                row.piece.surface.visual().Children()?.InsertAtTop(holder.visual())?;
+                if !row.new {
+                    holder.visual().SetOpacity(0.0)?;
+                    holder.fade(1.0)?;
+                }
+                row.heat = Some((holder, count, high));
+            }
+        }
+        match (&row.heat, heat) {
+            (Some((_, count, _)), Some(heat)) => count.show(&heat.said(fahrenheit)),
+            _ => Ok(()),
+        }
     }
 
     /// A value's line in the panel: its name painted, over that its numbers, and beside them the last minutes.
@@ -159,7 +194,7 @@ impl Bar {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lumbak_core::settings::Settings;
+    use lumbak_core::settings::{Look, Settings};
 
     /// On a monitor that isn't there: both ways take less than one after the other, and as much whatever they say; and
     /// they have no shorter way.
@@ -223,6 +258,54 @@ mod tests {
         let says = ["2 KB/s".to_string(), "1.2 MB/s".to_string()];
         assert_eq!(of(&[(Load::Cpu, 5), (Load::Up, 1_200_000), (Load::Ram, 6), (Load::Down, 2_000)]), Some((1, says)));
         assert_eq!((of(&[(Load::Cpu, 5), (Load::Down, 2_000)]), of(&[(Load::Up, 2)]), of(&[])), (None, None, None));
+    }
+
+    /// What the panel's lines say with those things that hot.
+    fn told_heat(t: &mut super::super::seen::Seen, heats: Vec<(Thing, Heat)>) -> Result<Vec<Option<bool>>> {
+        let mut history = crate::load::Loads::made_up(|_| {}).history;
+        history.heats = heats;
+        t.bar.busy(&t.painter, &history, &[])?;
+        if !t.bar.grown(Widget::Load) {
+            t.bar.history(&t.painter, &history)?;
+            t.bar.open(Some(Panel::Widget(Widget::Load)))?;
+        }
+        Ok(t.bar.widgets[Widget::Load as usize].hot())
+    }
+
+    /// The one that says it has it, the others nothing; amber from its limit on; and gone when it says nothing more.
+    #[test]
+    fn a_temperature_is_by_the_value_that_says_it() -> Result<()> {
+        let (card, disk) = (Thing { load: Load::Gpu, drive: None }, Thing { load: Load::Disk, drive: Some('C') });
+        let of = |now, limit| Heat { now, limit };
+        for (look, scale) in [(Look::Islands, 1.0), (Look::Base, 1.25)] {
+            let all = Settings { look, load_values: vec![Load::Cpu, Load::Gpu, Load::Disk], ..Settings::default() };
+            let mut t = super::super::seen::Seen::with(all, scale)?;
+            let keep = |t: &_, name| super::super::seen::looked_at(t, &format!("heat-{look:?}-{name}"));
+            assert_eq!(told_heat(&mut t, Vec::new())?[1..4], [None; 3]); // (after the head)
+            keep(&t, "none")?;
+            assert_eq!(told_heat(&mut t, vec![(card, of(62, None)), (disk, of(41, Some(85)))])?[1..4], [None, Some(false), Some(false)]);
+            keep(&t, "two")?;
+            assert_eq!(told_heat(&mut t, vec![(card, of(86, Some(83)))])?[1..4], [None, Some(true), None]);
+            keep(&t, "high")?;
+        }
+        Ok(())
+    }
+
+    /// In either unit it ends before the chart starts, and starts after the longest name of those that say one.
+    #[test]
+    fn a_temperature_fits_between_the_name_and_the_chart() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let small = Text::plain(&painter, 12.0, 400, WHITE)?;
+        for name in ["GPU", "C:", "W:"] {
+            assert!(small.measure(name)?.0 + 4.0 < HEAT, "{name}");
+        }
+        let digits = Digits::new(&painter, &small, "0123456789 °CF", 6)?;
+        for fahrenheit in [false, true] {
+            let said = Heat { now: 108, limit: None }.said(fahrenheit);
+            assert!(digits.wide(&said) + HEAT < CHART && said.chars().count() <= 6, "{said}: {}", digits.wide(&said));
+        }
+        Ok(())
     }
 
     /// Whatever goes through the network its number stays in the room kept for it, on the pill and in the panel.

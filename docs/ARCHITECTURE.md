@@ -54,7 +54,7 @@ Their order is the user's (below); this one is what it starts as. Its edge is th
 | Start | Windows' mark, first in the apps' island (none with Start in the pill) | The Start menu grows out of it (below), or goes back; or Windows' own opens | The Windows key, while we are the taskbar. Lit as under the pointer while its menu is open |
 | Apps | Pins, and the open apps, the new ones last; a dot for each window up to three, a line for the one in front. A badge with how much waits to be read, how far something is, and a light while one asks for the user (below). Dragged to another place, or together into a folder (below) | Starts, brings, goes to its next window, or minimises; a folder opens | Right click: the app's own menu (below). Resting on one: its name, then live pictures of its windows; resting on a picture: that window whole; a picture dragged out: that window goes there. Win+number. Wheel: how loud the app is, on the pill |
 | Status | An arrow while some of the tray's icons are kept away, the icons that show (while we are the taskbar), network, sound, battery | The arrow: the drawer (below). An icon: passed to its program. The rest: grows into the quick settings (below) | Wheel: volume. Icons are dragged in and out of the drawer |
-| Clock | The time | The pill's panel; or grows into the month, if that is its (below) | |
+| Clock | The time. At the end of the status pill, if the user joins them (below) | The pill's panel; or grows into the month, if that is its (below). Joined, the quick settings with the month under them | Joined, wheel: volume, or turns the month over it |
 
 **A row wider than its monitor** (`app/src/bar/fit.rs`; the option is `overflow`). To *compress*, its parts give up room in
 this order, each only as much as is still needed (`lumbak_core::fit::compress`, pure, with tests):
@@ -219,6 +219,20 @@ They come from LRCLIB (`core::lyrics` says what is asked and reads the answer, `
 length, and `lumbak/<version>` as who asks: only while the lyrics show, once for each song. The view says so. The answers, that there are none too (for three days), are kept in `lyrics` in the data
 folder, 300 at most, each named by a hash. A trial asks nobody and shows made-up ones.
 
+*Free on the screen* (`bar/afloat.rs`, and `app/float.rs` for the loop's side): the pin at its top right takes the player off its bar. What holds it then is a second
+`Bar` with nothing else on it (`Bar::free`, `Bar::floats`), on a pair of windows of its own on the same monitor, always on top and never with the keyboard. The player's
+pieces go from one bar to the other as they are (`take_player`: one compositor, one scale), so there is one player and nothing is painted again but its two signs; what is under the
+pointer, its line and its lyrics are the same code. `Mind::speak` tells it after the bars (`float::tell`), and what a click on the music does is `song_does` for both. It has a `Hide` of its own, so it fades
+out while a full-screen app has the monitor. It is dragged by whatever is no control, kept whole within its monitor and off the bar; on a monitor of another scale it is painted anew. Asked for
+the big player while it is free, it swells once and no second one opens. With nothing playing it has the last song for 30 s (one timer), then goes back; `player_free` and `player_at` in `state.toml` say that
+the user left it free and where, never what it played, so it comes back there once something plays, also the next time lumbak starts. Its messages are `WM_APP + 77` and `78`, its timers (the end of
+a flight, the words of a button, the 30 s) ring once each, and at rest it has none but the song's seconds. `--fake-float` plays it all by itself.
+
+*The drop* it leaves as is told to the compositor once. `core::drop` works out the outline of the water between the bar's face and the player's foot at any moment, always with the same points, from the
+same spring that moves the player's glass; `compose::Neck` gives 41 of those outlines to a `PathKeyFrameAnimation` for each side of it, the bar's still and the player's riding on its glass, so that no seam opens between them. It is one until 0.3 s and two after, each springing back. The water is of the player's own colour,
+and at each end a round of it (`compose::Stain`), inside that glass and cut by it, clears away, over a cover too: so it goes with glass, liquid and Base alike, and nothing is read from them. Going
+back, the player glides over its pill, the two sides reach out for 0.1 s, touch, and it comes down into the panel's place, where the panel takes it with no change to be seen. With Windows' animations off it only fades.
+
 **What a notification carries** (`app/src/bar/reply.rs`, the same in Windows 10's panel): its buttons, up to five, and one box to answer
 in. The buttons and the box's ground are painted with the card; what is typed is on a line of its own, written as in the Start menu's
 field (`start::written`), and only that is painted at each letter. An open box has the keyboard before the Start menu and the panel:
@@ -325,6 +339,16 @@ pill shows; time nobody read is a hole in the line. The lines are painted when t
 and slide the step they moved; closed, nothing of the panel is left. A button in its head starts Task Manager and puts the panel away; its name comes over
 the panel in the glass that tells the names on the bar (`Hit::Tasks`). With `load_history` off the click on the pill starts it. `--fake-load` runs all of it with made-up numbers in some 62 s, and at its end
 turns the widget off and on; with `--settings 4` its page follows it, its card unfolded.
+
+**How hot they are** (`platform/src/heat.rs`) is by the name of those that say it, in the panel and in the Start menu's block, never on the pill:
+the graphics card (`D3DKMTQueryAdapterInfo`, the card that the percentages are of; its memory says nothing of its own) and the disks. An NVMe disk
+is asked for its own health log, and any other what Windows asks of all (`StorageDeviceTemperatureProperty`), on a handle with no rights: no
+administrator, no driver. One that doesn't say it leaves no room for it. It is amber from the limit on that the thing itself tells, and until it is 3 degrees
+under it; what no sensor would say, and no limit would be, is not believed (`core::load::Heat`: one card says that its limit is 10 °C). Not the processor's: all Windows has are the board's
+thermal zones, which don't say what they are of and may be the same number for ever. A disk that spins is not asked: one that stopped by itself says that it is awake, and the question may start it.
+It is read with the rest (the disks at once and then every 10 s), while somebody looks: what shows the history says so each time (`load::look`), and 3 s after the last time nobody asks any more. The disks are asked on
+a thread that lasts as long as they take (3 ms the owner's SATA one, 54 ms and a quarter of a second at worst the NVMe one; the card, 0.6 ms and 2 Mcycles), so one that hangs holds up no percentage, and meanwhile none is shown an old number. There is no highest of these minutes, for nobody was reading them.
+
 What the network brings and takes are one value if both are told (`widget::Says::Pack`): two small lines in the height of one, what comes below
 and to the left with its arrow before it, what goes above and to the right with its arrow after it, in the room of the widest either can say.
 With rings it is the same: it has no part of 100 to fill one with. One of them alone is a value as the others.
@@ -1116,6 +1140,22 @@ month then, and a click on the clock has it grow into one of its own, with nothi
 (`Bar::flyout_of`), but told first, for a pill grows to what it holds. The time stands on the row of its pill (a `Pin`), so it goes out and comes
 back where it is and not with the glass's corner.
 
+**The clock in the status pill** (`clock_in_status`, off to begin with; `app/src/bar/joined.rs`). One pill has the tray, the signs, a quiet line and
+the time, and a click anywhere on it but the tray's icons and their arrow opens the quick settings, with the month under them. On Base, where there
+are no pills, it means the same: one light under both, one click, one part when the bar is arranged.
+- *The row.* The clock is no part of it meanwhile (`Bar::has`): what the user chose for its place waits in `order`, and it goes back there. Its glass
+  stays as a box over the end of the status pill (`Bar::rides`), told on that pill's swing, and only what it is made of fades (`Glass::shed`): the time isn't
+  painted again nor given to another. `Bar::meant` says what a click, the wheel or a menu there is for: the pill. Its name, with the long date, is its own.
+- *The month* is `Bar::month` once more, in pieces on the quick settings' own stand. What folds it, its name and its arrows are one line: at the foot,
+  with the days over it, where the panel grows upwards; over the days where it hangs from the top or stands beside a bar at a side. So what folds it stays
+  under the pointer. In a pill that has grown, that line is over where the pill was: a click there shuts the panel, as always.
+- *Folded* it is the day, in one line. It is kept (`State::calendar_folded`). Where all of it doesn't fit it comes folded, which isn't kept; unfolded there, its weeks
+  are lower, and if that isn't enough the small tiles make room (`Joint::fits`, `lumbak_core::quick::under`). The wheel over it turns it.
+- *With the other two options*: the month is there and nowhere else, whatever `calendar_on_clock` says; and with `notifications = "clock"` the mark by the
+  time goes on counting them, but they are in the main pill's panel, which is what Win+N opens.
+
+`--fake-joined` plays it, made up, in some 17 s.
+
 **The notifications out of the main pill** (`notifications`: `pill` to begin with, `own` or `clock`; `app/src/bar/widget/notes.rs`). The main pill's
 panel has none then; the card a new one grows on that pill stays, and so does a block of them the user put in the Start menu. `Bar::news_panel` says
 which panel they are in: it is what Win+N opens, and what has them seen (`Mind::looked`).
@@ -1359,8 +1399,7 @@ the options change.
 | The option goes off, a way out, a panic, a kill (the guard), `--restore`, the session ending | Each is put back as it was, from `banners.toml`, written before anything is turned off |
 | An app uninstalled meanwhile | Forgotten; its settings are not made again |
 
-Not there yet: files in Start's search, Start over an administrator's window (Windows' own opens
-there: it doesn't call our hook), settings, moving in and out of the screen.
+Not there yet: files in Start's search, settings, moving in and out of the screen.
 
 ## Rules
 
@@ -1542,7 +1581,7 @@ the events change the one App and mark topics → the surfaces that care repaint
 | Thread | Why it exists |
 |---|---|
 | Main | The loop, the state, every compositor and Direct2D call (but the lens') |
-| Keys | The low-level hook must answer at once |
+| Keys | The low-level hook must answer at once. In the helper for administrators' windows too, only while one is in front |
 | Taskbar | Whoever asks Explorer something waits for its answer; Explorer may never give it |
 | Tray | Programs wait for the answer to what they say of their icons and of their buttons: it does nothing else |
 | Badges | Only with the taskbar taken: asks Explorer what badges it has, which can take 2 s of an Explorer that hangs. It sleeps between |
@@ -1550,10 +1589,12 @@ the events change the one App and mark topics → the surfaces that care repaint
 | Waves | Only while music plays with its face in sight: hears what sounds, fifteen times a second |
 | Calls | Only while the calls' widget is on, or an app is still to be given back what was muted of it: the same service, which calls back; and in a call of Discord's, its two keys. It sleeps between |
 | Sessions | Only while the windows of an app are out as pictures, or the volume mixer or the big player is open: Windows' audio service takes its time, and calls back |
-| Workers, on demand | Icons, files, network, media, the AI programs' providers, the lyrics while they show: slow work answers with a message and ends |
+| Workers, on demand | Icons, files, how hot the disks are, network, media, the AI programs' providers, the lyrics while they show: slow work answers with a message and ends |
 
 A **guard process** (the same exe, `--guard`, outside our process tree) waits for the main one to end for any reason and
 puts the Windows taskbar back, and Windows' notification banners. v1 did this with a panic hook; a hook does not run when the process is killed.
+
+**A helper** (the same exe again, `--admin-helper`, as administrator) is there only if the user turned it on: "Administrators' windows", below.
 
 **The updater** (`docs/UPDATES.md`; asleep until there is somewhere to ask) has no thread nor timer at rest: it hangs from the
 clock's minute, and a worker asks. What it decides is `core::update`, what it trusts and how the files change `platform::update`,
@@ -1612,6 +1653,57 @@ measurement sets it.
 - **The liquid look**: not tried on other refresh rates than 240 Hz, at 4K, in HDR, on integrated graphics or on Windows
   10. It uses undocumented parts of Windows (the pictures, as `Thumb`). `budget.ps1` measures the default look only.
 - **What is on screen for widgets** depends on what the owner keeps (`FROM-V1.md`).
+
+## Administrators' windows
+
+The bar is an ordinary program and stays one. Windows (UIPI) keeps such a program from acting on the windows of one that runs as administrator, and doesn't
+call its keyboard hook while one is in front.
+
+| Over an administrator's window | By itself | With the helper |
+|---|---|---|
+| Its button, title, icon, live preview; bars over it | Works | |
+| To the front, if it isn't minimised | Works | |
+| Minimise, back from minimised, close | `ShowWindowAsync` and `WM_CLOSE` are refused (error 5). Then what its own frame's buttons send is posted, `WM_SYSCOMMAND` (`wins::told`), which has been seen to come through on Windows 11 for the first two; nobody has told of the third | If that is refused too, the helper does it |
+| The Windows key, Win and a number, Win+N, Win+A | Windows' own answer | The bar's |
+| Alt+Tab | Works, by hot key; to a minimised one, as above | |
+| End task, moving it by its preview, the buttons a program puts under its preview (unless it lets them in, as Microsoft tells it to) | Don't work | Don't either: the less it can be asked, the better |
+
+**The helper** (`platform::admin::helper`) is the same exe with a flag, an administrator's rights, no window, no compositor, no COM and a thread that sleeps until the pipe,
+the bar's end or another window in front wakes it; the hook has its own thread, only while an administrator's window is in front. It ends with the bar, and
+if none greets it in 10 s. At rest it should hold 1 or 2 MB of its own (reasoned, not measured).
+
+**What is said** (`core::admin`): the bar writes 16 bytes to a named pipe and reads 8. They hold the protocol's number, what (these keys are mine; minimise,
+close, bring) and a window. The other way there is one thing: a number posted to the bar's thread (`WM_APP + 81`) for what a key asked for, never the key. The bar
+asks on a thread of its own, waits 300 ms, and starts the task if nobody answers; if that doesn't bring it in some 2 s it isn't asked again until the bar starts again
+or the switch is turned.
+
+**Turning it on** (`platform::admin::setup`): from the user's click the exe starts itself by `runas`, which is Windows' one question. That process copies *itself* to
+`C:\Program Files\lumbak\<SID>`, which only administrators write in, and makes a task of the highest run level with no trigger. The task starts that copy and never the
+one in `%LOCALAPPDATA%`, which any program of the user can change. The switch is on if the file is there: it is no setting. An account that is no
+administrator's isn't offered it.
+
+**After an update** the copy stays as it was: changing it needs the user's consent, and an update never asks. So `PROTOCOL` goes up only when an old one would
+misunderstand; then it answers that it is of another version, and the settings say to turn it on again.
+
+What somebody hostile could try, being a program of the same user with no more rights than any:
+
+| They | It comes to |
+|---|---|
+| Write to the pipe | At worst, an administrator's window of this session is minimised, closed as its X does, or brought to the front. Nothing else can be asked: no text, path, key or command is ever read, and the window is looked at by the helper itself |
+| Say they are the bar | They learn that Win, or Win with a number, N or A, was pressed over an administrator's window; and the bar isn't told until it greets again |
+| Keep the pipe busy, or start the task | The helper doesn't answer the bar, or runs 10 s for nobody |
+| Make a pipe of that name first | The bar looks at which file its owner runs, and says nothing to it; the helper doesn't start with the name taken |
+| Change the program it runs, or its task | Both are the administrators', who may be the only ones to write in them. No variable is in the task's path, and libraries are loaded from System32 only |
+| Change lumbak's file between the user's yes and the copy | The file is held, and must be the very one the process runs (`setup::itself`) |
+| Put a link in the way | Refused |
+| Change lumbak's file **before** the user turns it on | They get what the user says yes to. So it is with anything that isn't in the programs' folder; only a signature would show it |
+
+Another user, a web page's process and a Store app can't open the pipe at all. A session has its own pipe, and a user their own copy and task. With Windows' *Administrator
+protection* the helper runs as another, hidden, account: that is why the user's number is told to it and not looked up (reasoned, not tried).
+
+Where it is offered: Settings > System; and once each time the bar runs, when something of the user's comes to nothing for this, on the main pill, or in a dialog of
+Windows' where that is not there or stands (`app/src/admin.rs`). "Don't ask again" is kept in `state.toml` (`admin_told`). None of it has been run for real yet: the
+tests copy to a folder of their own, and never have Windows ask.
 
 ## Starting with Windows
 `crates/platform/src/autostart.rs`: a task "at log on" for this user (`lumbak (<user>)`), which starts the file with

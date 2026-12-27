@@ -327,7 +327,7 @@ fn stands(step: Step) -> Option<(f32, f32)> {
 }
 
 /// The user has Windows move things. (With that off the character is there, and still.)
-pub(super) fn moves() -> bool {
+pub fn moves() -> bool {
     let mut on = windows::core::BOOL(1);
     _ = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut on).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
     on.as_bool()

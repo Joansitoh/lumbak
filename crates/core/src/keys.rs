@@ -107,6 +107,15 @@ impl Keys {
         self.volume = on;
     }
 
+    /// They are heard from now on. A Win key that is down already was somebody else's press: its release is no tap, and Windows
+    /// may not know it. (An administrator's window that Win and a number brought.)
+    pub fn join(&mut self, down: impl Fn(u32) -> bool) {
+        self.win = WINS.map(down);
+        if self.win != [false; 2] {
+            self.hold = Hold::Hidden;
+        }
+    }
+
     /// `down`: whether Windows has a key down, not counting this event yet.
     pub fn key(&mut self, e: Event, down: impl Fn(u32) -> bool) -> Verdict {
         if e.ours {
@@ -240,6 +249,17 @@ mod tests {
     const E: u32 = 0x45;
     const ALL: [u32; 7] = [LWIN, RWIN, CTRL, ONE, E, N, A];
     const BOTH: Wants = Wants { start: true, numbers: true, notes: false, quick: false };
+
+    /// The hook comes in with Win down: its release is hidden from Windows, and it is no tap. The next one is.
+    #[test]
+    fn a_win_that_was_down_before_is_not_a_tap() {
+        let (mut keys, e) = (Keys::new(BOTH), |vk, up| Event { vk, up, ours: false, time: 0 });
+        keys.join(|vk| vk == LWIN);
+        let let_go = keys.key(e(LWIN, true), |vk| vk == LWIN);
+        assert!(let_go.swallow && let_go.action.is_none() && let_go.send.is_some());
+        keys.key(e(LWIN, false), |_| false);
+        assert_eq!(keys.key(e(LWIN, true), |vk| vk == LWIN).action, Some(Action::Start));
+    }
 
     /// The keyboard and Windows around the machine. Keys are bits, by their place in `ALL`.
     #[derive(Clone, Copy)]

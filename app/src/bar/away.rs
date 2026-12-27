@@ -35,6 +35,10 @@ impl Bar {
     }
 
     fn reasons(&self) -> Reasons {
+        if self.floats() {
+            // (The pointer on the free player, or that it is there, doesn't keep it over a full-screen app.)
+            return Reasons { monitor: self.away.monitor, ..Reasons::default() };
+        }
         Reasons { auto: self.away.auto, monitor: self.away.monitor, pointer: self.away.near, open: self.engaged() }
     }
 
@@ -63,7 +67,7 @@ impl Bar {
     }
 
     /// A full-screen app has the monitor: nothing comes out of the bar by itself.
-    pub(super) fn taken(&self) -> bool {
+    pub fn taken(&self) -> bool {
         self.away.monitor == Monitor::Taken
     }
 

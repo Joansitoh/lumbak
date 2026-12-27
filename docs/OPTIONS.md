@@ -31,7 +31,7 @@ line `app|tint=#ff5c8a strength=100 plate=#1e222e corners=44 border=accent width
 settings below, in hundredths; an app left out with no line there is plain: its own colors, no background, full size). A folder has the
 same three, under `folder:<its number>`, and its name and its sign in `folders` (a line `number|sign|name` for each, the sign as its
 hexadecimal code, or nothing for the small icons of its apps). So is whether all of Windows 10's quick
-actions show, or only the first row (`tiles_unfolded`), and whether the welcome tour was seen (`welcomed`; the tour has no option of
+actions show, or only the first row (`tiles_unfolded`), whether the month under the quick settings is folded (`calendar_folded`), and whether the welcome tour was seen (`welcomed`; the tour has no option of
 its own: it offers the look, the accent, the glass and starting with Windows, and Settings > System opens it again).
 
 ## For every look
@@ -63,9 +63,11 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Start: what it shows (`start_pins`, `start_used`, `start_greeting`, `start_user`, `start_power`) | Each on or off; the most used off to begin with | Whoever has the pins on the bar doesn't need them twice; whoever never turns the PC off there wants no button for it. The greeting is only the main pill's. The owner asked for it |
 | Start: Windows' pinned apps too (`start_windows`) | On · Off | What is pinned from Windows itself ("Pin to Start" on a shortcut) shows after lumbak's own pins. Off, only lumbak's. The owner asked for it |
 | Start with Windows | On · Off | Trying it without committing to it |
+| Control administrator windows too (not in the file) | On · Off; off to begin with | Windows keeps a program that isn't an administrator's from acting on the windows of one that is, and from hearing the keys over them. Turning it on takes the user's consent, which is why it isn't on by itself. It is what is on the PC and not a setting: on is that the helper is there (`ARCHITECTURE.md`, "Administrators' windows"). Shown only to accounts that are an administrator's; for the others there is nothing to turn on. The owner asked for it |
 | Offer to reopen your apps after a restart (`resume_apps`) | On · Off; off to begin with | After the PC restarts, the main pill asks whether to open again the apps that were open, each window where it was. It keeps which apps they were, in a file of its own that turning it off deletes: not something to do unasked. Asleep in the flat looks, which have no pill to ask |
 | Clock: the calendar (`calendar_on_clock`) | In the main pill's panel (off) · On the clock (on); off to begin with | One panel with all of the day, or the month by itself where the date is. The owner asked for it |
 | Clock: the notifications (`notifications`) | In the main pill's panel (`pill`), to begin with · In a pill of their own, there only while there are any (`own`) · In the clock's panel, with a mark by the time for those not seen (`clock`) | One panel with all of the day, or the notifications by themselves at the end of the bar, where Windows has them. Not read by Windows' own looks, which have a button for them. The owner asked for it |
+| Clock: joined with the tray (`clock_in_status`) | Off · On; off to begin with | Two pills, or one whose click has the quick settings and the calendar together, which folds. While it is on, the calendar is there whatever `calendar_on_clock` says. Not shown in Windows' own looks, which have both in one already. The owner asked for it |
 | A mark for each window (`window_marks`) | On · Off | Under an app, one for each window up to three; or one for all, as in Windows |
 | End task in an app's menu (`end_task`) | On · Off | The right click on an app with a window can cut its process at once, as Task Manager does. On, as the owner asked; off for who fears a slip of the hand: nothing is asked before |
 | Drag the previews (`drag_previews`) | On · Off | A live picture dropped on the screen takes its window there. For whoever only wants to click them |
@@ -116,7 +118,7 @@ Past the ceiling of ten: the owner asked for each monitor's own windows, what a 
 
 In Windows' looks (10, 8.1 and 7) what is only of ours (Islands and Base) is not read, and is asleep in the settings window: the glass, the corners,
 what a bar that doesn't fit does, all of the main pill (there is none: Windows' banners stay), the order of the parts, a mark for each window (its line says one or
-several), the date (always there), where the calendar is (their clocks have their own) and all of the Start menu's (its button opens a menu of its own whatever `start_menu` and its own options say).
+several), the date (always there), where the calendar is (their clocks have their own), the clock joined with the tray (not even shown) and all of the Start menu's (its button opens a menu of its own whatever `start_menu` and its own options say).
 The sound, the clock and the notifications open lumbak's own as Windows 10 had them (Windows 7's look has a volume, a clock and hidden icons of its own; the signs of the network and the
 battery open theirs, the flag the notifications, and the orb a Start menu of two columns: [WINDOWS7.md](WINDOWS7.md); 8.1's has a volume,
 a clock and a pane with six tiles of its own, which don't follow the tiles chosen for the quick settings; its Start is all of the screen but the bar, with the same pins as tiles: [WINDOWS81.md](WINDOWS81.md)). A page with nothing awake says why in a line.

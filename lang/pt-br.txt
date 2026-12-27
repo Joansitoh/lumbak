@@ -766,6 +766,18 @@ Ao lado de cada ícone. Não no estilo Ilhas.
 Clock
 Relógio
 
+Join the clock and the tray
+Unir o relógio e a bandeja
+
+One click opens the status panel, with the calendar under it.
+Um clique abre o painel de status, com o calendário embaixo.
+
+In the status panel: the clock and the tray are joined.
+No painel de status: o relógio e a bandeja estão unidos.
+
+In the main pill; the clock counts them.
+Na pílula principal; o relógio as conta.
+
 Seconds
 Segundos
 
@@ -1211,6 +1223,30 @@ Oferecer reabrir seus apps depois de reiniciar
 Only which apps were open and where their windows were is saved, on this PC.
 Só fica salvo quais apps estavam abertos e onde estavam as janelas, neste PC.
 
+Control administrator windows too
+Controlar também as janelas de administrador
+
+The Windows key works over them too. Windows asks you once.
+A tecla Windows também funciona sobre elas. O Windows pede permissão uma vez.
+
+It no longer answers. Turn it on again.
+Parou de responder. Ative de novo.
+
+It couldn't be turned on.
+Não foi possível ativar.
+
+lumbak can't control administrator windows
+O lumbak não consegue controlar janelas de administrador
+
+The bar can't minimize, open or close them, and the Windows key opens Windows' Start over them. If you turn it on, Windows asks you once.
+A barra não consegue minimizá-las, abri-las nem fechá-las, e a tecla Windows abre sobre elas o Iniciar do Windows. Se você ativar, o Windows pede permissão uma vez.
+
+Allow it
+Permitir
+
+Don't ask again
+Não perguntar de novo
+
 Pick up where you left off?
 Continuar de onde parou?
 
@@ -1576,6 +1612,9 @@ O lumbak não foi removido
 
 lumbak is removed, but not all of it
 O lumbak foi removido, mas não por completo
+
+The part that works with administrator windows. To remove it, delete this folder: {at}
+A parte que controla as janelas de administrador. Para removê-la, apague esta pasta: {at}
 
 It is only for you: open it again without “Run as administrator”.
 Ele é só para você: abra de novo sem “Executar como administrador”.
@@ -2018,6 +2057,12 @@ Saída de som
 
 Repeat
 Repetir
+
+Keep it on the screen
+Manter na tela
+
+Back to the bar
+Voltar para a barra
 
 The song's title, artist and length are sent to lrclib.net to find its lyrics
 O título, o artista e a duração são enviados a lrclib.net para buscar a letra

@@ -15,6 +15,7 @@ use windows::core::{Interface, Param, Result};
 use windows_numerics::Vector2;
 
 /// Rows from the top, each px blue, green, red and how much of it there is.
+#[derive(Clone)]
 #[doc(hidden)]
 pub struct Shot {
     pub w: i32,
@@ -48,6 +49,30 @@ pub fn shot(screen: &Screen, ms: u64) -> Result<Shot> {
     seen(screen.root(), w, h, ms)
 }
 
+/// What those screens have at each of `times`, ms from now: the last over the others.
+/// (One picture of them all.)
+#[doc(hidden)]
+pub fn shots(painter: &crate::Painter, screens: &[&Screen], times: &[u64]) -> Result<Vec<Shot>> {
+    let (comp, first) = (&painter.comp, screens[0]);
+    let (w, h) = (first.rect.right - first.rect.left, first.rect.bottom - first.rect.top);
+    screens.iter().for_each(|screen| assert_eq!((screen.rect.right - screen.rect.left, screen.rect.bottom - screen.rect.top), (w, h)));
+    let size = Vector2 { X: w as f32, Y: h as f32 };
+    // (A tree has one place: each is seen in another through a surface of it, live.)
+    let all = comp.CreateContainerVisual()?;
+    all.SetSize(size)?;
+    for screen in screens {
+        screen.root().SetSize(size)?;
+        let live = comp.CreateVisualSurface()?;
+        live.SetSourceVisual(screen.root())?;
+        live.SetSourceSize(size)?;
+        let sprite = comp.CreateSpriteVisual()?;
+        sprite.SetSize(size)?;
+        sprite.SetBrush(&comp.CreateSurfaceBrushWithSurface(&live)?)?;
+        all.Children()?.InsertAtTop(&sprite)?;
+    }
+    strip(&all, w, h, times)
+}
+
 /// All there is in that window, which need not be on screen, `ms` from now. (What is behind it is black.)
 #[doc(hidden)]
 pub fn shot_of(window: &crate::Window, ms: u64) -> Result<Shot> {
@@ -60,6 +85,11 @@ pub fn shot_of(window: &crate::Window, ms: u64) -> Result<Shot> {
 
 /// `visual`, `w` x `h` px, `ms` from now. (It must have a size.)
 pub(crate) fn seen(visual: impl Param<Visual>, w: i32, h: i32, ms: u64) -> Result<Shot> {
+    strip(visual, w, h, &[ms])?.pop().ok_or_else(|| E_FAIL.into())
+}
+
+/// The same at each of `times`, one after the other.
+fn strip(visual: impl Param<Visual>, w: i32, h: i32, times: &[u64]) -> Result<Vec<Shot>> {
     unsafe {
         let (mut device, mut ctx) = (None, None);
         D3D11CreateDevice(None, D3D_DRIVER_TYPE_WARP, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut ctx))?;
@@ -73,35 +103,40 @@ pub(crate) fn seen(visual: impl Param<Visual>, w: i32, h: i32, ms: u64) -> Resul
         // (One that comes is a change. Whoever waits this long wants all of them over, and with the PC busy the last may come
         // late: then it is waited for, but not for ever, as something may never be still.)
         let mut came = from;
+        let ms = times.last().copied().unwrap_or(0);
         let late = |from: std::time::Instant, came: std::time::Instant| ms >= 600 && from.elapsed().as_millis() < ms as u128 + 2500 && came.elapsed().as_millis() < 300;
-        while from.elapsed().as_millis() < ms as u128 || last.is_none() && from.elapsed().as_secs() < 5 || late(from, came) {
-            while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
-                DispatchMessageW(&m);
-            }
-            while let Ok(f) = pool.TryGetNextFrame() {
-                came = std::time::Instant::now();
-                // (Counted from the first one: on a PC that is busy it takes its time.)
-                if last.replace(f).is_none() {
-                    from = std::time::Instant::now();
+        let mut shots = Vec::new();
+        for (n, &ms) in times.iter().enumerate() {
+            while from.elapsed().as_millis() < ms as u128 || last.is_none() && from.elapsed().as_secs() < 5 || n + 1 == times.len() && late(from, came) {
+                while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&m);
                 }
+                while let Ok(f) = pool.TryGetNextFrame() {
+                    came = std::time::Instant::now();
+                    // (Counted from the first one: on a PC that is busy it takes its time.)
+                    if last.replace(f).is_none() {
+                        from = std::time::Instant::now();
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
             }
-            std::thread::sleep(std::time::Duration::from_millis(5));
+            let t: ID3D11Texture2D = last.as_ref().ok_or(E_FAIL)?.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()?;
+            let mut d = D3D11_TEXTURE2D_DESC::default();
+            t.GetDesc(&mut d);
+            (d.Usage, d.BindFlags, d.CPUAccessFlags, d.MiscFlags) = (D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32, 0);
+            let mut copy = None;
+            device.CreateTexture2D(&d, None, Some(&mut copy))?;
+            let copy = copy.ok_or(E_FAIL)?;
+            ctx.CopyResource(&copy, &t);
+            let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+            ctx.Map(&copy, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
+            let bytes = std::slice::from_raw_parts(map.pData.cast::<u8>(), (map.RowPitch * d.Height) as usize);
+            let px = (0..h as usize).flat_map(|y| bytes[y * map.RowPitch as usize..][..w as usize * 4].as_chunks::<4>().0).copied().collect();
+            ctx.Unmap(&copy, 0);
+            shots.push(Shot { w, h, px });
         }
-        let t: ID3D11Texture2D = last.ok_or(E_FAIL)?.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()?;
-        let mut d = D3D11_TEXTURE2D_DESC::default();
-        t.GetDesc(&mut d);
-        (d.Usage, d.BindFlags, d.CPUAccessFlags, d.MiscFlags) = (D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32, 0);
-        let mut copy = None;
-        device.CreateTexture2D(&d, None, Some(&mut copy))?;
-        let copy = copy.ok_or(E_FAIL)?;
-        ctx.CopyResource(&copy, &t);
-        let mut map = D3D11_MAPPED_SUBRESOURCE::default();
-        ctx.Map(&copy, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
-        let bytes = std::slice::from_raw_parts(map.pData.cast::<u8>(), (map.RowPitch * d.Height) as usize);
-        let px = (0..h as usize).flat_map(|y| bytes[y * map.RowPitch as usize..][..w as usize * 4].as_chunks::<4>().0).copied().collect();
-        ctx.Unmap(&copy, 0);
         session.Close()?;
         pool.Close()?;
-        Ok(Shot { w, h, px })
+        Ok(shots)
     }
 }

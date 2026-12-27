@@ -27,12 +27,16 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Like the song from the main pill's panel and the big player: a heart beside previous, play and next.
 - The buttons that apps put under their preview are there, as in Windows: like and skip in Spotify, or camera, mute and hang up in Discord, beside the app's volume.
 - The song's lyrics in that player, line by line as it is sung; click a line to go there. They come from LRCLIB, which gets the title, artist and length only while you look at them.
+- **Pin the big player to the screen**: the button in its top right corner lifts it off the taskbar like a drop of water. It stays on top while you do other things, so you can follow the lyrics or change songs; drag it wherever you like, on any monitor. The same button puts it back.
 - Alt + Tab has a new look, Carousel: your windows in depth, the chosen one big in front and the others behind it at its sides. Choose it in Settings > Alt + Tab.
 - A notification grows out of the main pill as a card, with its buttons, a box to reply and a ring around its X that shows how long it stays. A call stays until it is answered.
 - A sign-in code in a notification is shown big: one click copies it.
 - Turn the wheel over an app on the taskbar and the main pill shows its volume. In the Start menu's volume mixer, it changes the app under the pointer.
 - After Windows restarts, the main pill can offer to open again the apps you had open, each window where it was. Off to begin with: Settings > System. Only which apps and where their windows were is saved, on this PC.
+- Work with the windows of programs opened as administrator: minimize, open and close them from the bar, and use the Windows key over them. Turn it on in Settings > System; Windows asks you once. The first time something can't be done because of it, lumbak tells you.
 - The notifications can leave the main pill: for a pill of their own, there only while there are any, or for the clock, with a mark that counts the new ones (Settings > Taskbar > Notifications).
+- The system widget's panel, and its block in the Start menu, say how hot the graphics card and the SSDs are, in °C or in °F as your region does. It turns amber when the part itself says that it is too much. Not the processor: Windows doesn't tell it to an app without administrator rights.
+- Join the clock and the tray in one pill (Settings > Taskbar > Clock): one click opens the quick settings with the calendar under them. The calendar folds to a line with today's date, and stays as you leave it.
 - Two more blocks for the Start menu: Folders (Desktop, Documents, Downloads and the rest) and Recent files, the last ones you opened and when. The menu's pencil adds them.
 
 ### Improved

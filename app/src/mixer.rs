@@ -36,8 +36,8 @@ fn mixer() -> MutexGuard<'static, Mixer> {
 }
 
 /// The end of each turn of the loop: whatever opens the mixer or puts it away has nobody to tell.
-pub fn look(bars: &[Bar], outputs: &[Output]) {
-    let (mixer, bar) = (&mut *mixer(), bars.iter().find(|bar| bar.mixing()));
+pub fn look<'a>(mut bars: impl Iterator<Item = &'a Bar>, outputs: &[Output]) {
+    let (mixer, bar) = (&mut *mixer(), bars.find(|bar| bar.mixing()));
     let output = outputs.iter().find(|output| output.is_default).map(|output| &output.id);
     match bar {
         None if mixer.open => (mixer.open, mixer.follow, mixer.playing) = (false, None, None),
@@ -58,7 +58,7 @@ pub fn look(bars: &[Bar], outputs: &[Output]) {
 }
 
 /// `WM_SOUNDS`: there may be something new to show. (One posted before the mixer went is late.)
-pub fn came(bars: &[Bar]) -> bool {
+pub fn came<'a>(bars: impl Iterator<Item = &'a Bar> + Clone) -> bool {
     let mixer = &mut *mixer();
     let Some(((sounds, _), apps)) = mixer.follow.as_ref().and_then(|follow| Some((follow.take()?, follow.apps()))) else { return mixer.open };
     let was = mixer.playing.take().unwrap_or_default();
@@ -66,7 +66,7 @@ pub fn came(bars: &[Bar]) -> bool {
         .into_iter()
         .filter_map(|(id, heard)| {
             // While its slider is held the pointer says how loud: what was heard is a moment old.
-            let held = was.iter().find(|p| p.id == id && bars.iter().any(|bar| bar.holds(Spot::App(id))));
+            let held = was.iter().find(|p| p.id == id && bars.clone().any(|bar| bar.holds(Spot::App(id))));
             Some(Playing { id, app: apps.get(id as usize)?.clone(), sound: held.map_or(heard, |p| p.sound) })
         })
         .collect();

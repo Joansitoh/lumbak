@@ -74,6 +74,11 @@ impl Screen {
         }
     }
 
+    /// Another pair on this one's monitor, over it and out of sight until told to [show](Screen::show).
+    pub fn another(&self, engine: &Engine) -> Result<Self> {
+        unsafe { Self::made(engine, self.rect, self.scale) }
+    }
+
     unsafe fn on(engine: &Engine, monitor: HMONITOR) -> Result<Self> {
         unsafe {
             let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };

@@ -1,6 +1,7 @@
 //! What Windows knows and does: the taskbar, open windows, the tray, notifications, media, sound,
 //! keys. Draws nothing.
 
+pub mod admin;
 pub mod ai;
 pub mod autostart;
 pub mod awake;
@@ -17,6 +18,7 @@ pub mod drops;
 pub mod eyedrop;
 pub mod flyouts;
 pub mod fullscreen;
+pub mod heat;
 pub mod http;
 pub mod icons;
 pub mod install;

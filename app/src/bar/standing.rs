@@ -127,6 +127,9 @@ impl Bar {
 
     /// How high what comes out of the bar may be, px: what is left of the screen over the bar and, at a side, all of it.
     pub(super) fn tallest(&self) -> f32 {
+        if self.floats() {
+            return self.at().h;
+        }
         let air = self.px(if self.flat() { 0.0 } else { GAP });
         if self.stands() {
             return self.screen.size().1 - 2.0 * air;
@@ -182,8 +185,9 @@ impl Bar {
     pub(super) fn beside_row(&self, mut row: Row) -> Row {
         let Some((part, size)) = self.panel_of_row() else { return row };
         let from = row[part as usize];
-        let (start, long) = self.run(from);
-        row[part as usize] = Shape { r: self.corner(self.px(28.0)), ..self.beside(from, self.above(), start + long / 2.0, size, self.px(AROUND)) };
+        let ((start, long), spare) = (self.run(from), if part == Part::Status { self.month_spare(Panel::Quick) } else { 0.0 });
+        let at = self.beside(from, self.above(), start + long / 2.0, (size.0, size.1 + spare), self.px(AROUND));
+        row[part as usize] = Shape { h: size.1, r: self.corner(self.px(28.0)), ..at };
         row
     }
 

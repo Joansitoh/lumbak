@@ -10,6 +10,7 @@
 //! (what is under it, Perflib, gives the same counters without that); and `D3DKMTQueryStatistics` of a card's engine
 //! asks the driver for its clocks on the way: 0.75 ms per engine, and a card has 15.
 
+use lumbak_core::load::Heat;
 use std::collections::HashMap;
 use std::time::Instant;
 use windows::Wdk::Graphics::Direct3D::{
@@ -149,6 +150,11 @@ impl Graphics {
         let busy = self.engines.as_mut().zip(card).and_then(|(e, c)| e.busiest(c, secs));
         (busy, used.zip(card.map(|c| c.total)).filter(|m| m.1 > 0))
     }
+
+    /// How hot it is: the card the percentages are of, and no other.
+    pub fn heat(&self) -> Option<Heat> {
+        self.card.as_ref().and_then(|card| crate::heat::card(card.luid))
+    }
 }
 
 /// Only the network, for whoever shows it beside a [`Glance`].
@@ -268,7 +274,7 @@ fn card() -> Option<Card> {
     Some(Card { luid, name, own: (0..segments).filter(own).collect(), total })
 }
 
-fn ask<T>(adapter: u32, what: KMTQUERYADAPTERINFOTYPE, answer: &mut T) -> bool {
+pub(crate) fn ask<T>(adapter: u32, what: KMTQUERYADAPTERINFOTYPE, answer: &mut T) -> bool {
     let mut q = D3DKMT_QUERYADAPTERINFO {
         hAdapter: adapter,
         Type: what,

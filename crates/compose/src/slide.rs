@@ -97,6 +97,11 @@ impl Slide {
         (self.moves.get()[0], self.to())
     }
 
+    /// None of its row is ever to be seen: of a bar that has only something loose.
+    pub fn hide(&self) -> Result<()> {
+        self.holder.SetIsVisible(false)
+    }
+
     pub(crate) fn holder(&self) -> &ContainerVisual {
         &self.holder
     }

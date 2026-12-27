@@ -164,10 +164,10 @@ impl Tray {
         self.drawer.as_ref().map(|d| d.at)
     }
 
-    /// Go along with the pill, which has just been told where to go.
-    pub(super) fn follow(&self, status: &Glass, wide: f32, system: f32) -> Result<()> {
-        self.left.go(-wide / 2.0, status.swing())?;
-        self.right.go(wide / 2.0 - system, status.swing())
+    /// Go along with the pill, which has just been told where to go: `from` its middle, so `wide`.
+    pub(super) fn follow(&self, status: &Glass, from: f32, wide: f32, system: f32) -> Result<()> {
+        self.left.go(from, status.swing())?;
+        self.right.go(from + wide - system, status.swing())
     }
 
     pub(super) fn dragging(&self) -> bool {

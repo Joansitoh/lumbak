@@ -18,6 +18,7 @@
 //! the bar (`widgets`) and what lumbak uses (`usage`). So is the list of the languages (`languages`). The welcome tour, a window
 //! of its own made of the same pieces, is in `welcome`; and the film for who comes from the old lumbak, in `moved`.
 use super::*;
+use crate::admin::Stand;
 use crate::{Event, TRIAL, WM_MOUSELEAVE};
 use lumbak_compose::{Context, Roll, View, Window, flag};
 use lumbak_core::icon_look::{self, IconLook};
@@ -142,6 +143,8 @@ enum Act {
     Ai(widgets::Ask),
     /// The updater's button: what it does is what it says (`crate::update`).
     Update,
+    /// Working with administrators' windows, or no more: Windows is asked, not the settings (`crate::admin`).
+    Admin,
     /// Something of the welcome tour.
     Tour(welcome::Ask),
     /// Something of the film for who comes from the old lumbak.
@@ -211,6 +214,8 @@ enum Control<'a> {
     Slider(Dial, u8),
     /// A switch of something that isn't in the settings: what a click asks for.
     Turn(bool, own_icons::Ask),
+    /// The switch of `Act::Admin`.
+    Admin(bool),
     /// A button. (Nothing to do: there is nothing for it to do now.)
     Button(&'a str, Option<Act>),
     /// Buttons side by side, each with what it asks for (nothing: not now).
@@ -480,6 +485,7 @@ impl Plan<'_> {
             }
             Control::Switch(on, to) => self.switch(*on, to.clone().map(Act::Become), right, y, awake),
             Control::Turn(on, ask) => self.switch(*on, Some(Act::Icons(ask.clone())), right, y, awake),
+            Control::Admin(on) => self.switch(*on, Some(Act::Admin), right, y, awake),
             Control::Marks(marks) => {
                 let boxes = self.over.len();
                 let left = self.choices(38.0, marks, (right, y), Self::mark, awake)?;
@@ -1200,7 +1206,15 @@ impl Plan<'_> {
                 ),
             ])?;
                 let top = self.part("\u{E823}", say("Clock", "Reloj"), x, end + between, inner, false)?;
+                let joined = ours && chosen.clock_in_status;
+                // (Windows' looks have both in one already: they don't show the first.)
                 let end = self.rows(x, top, inner, &[
+                (
+                    say("Join the clock and the tray", "Unir el reloj y la bandeja"),
+                    say("One click opens the status panel, with the calendar under it.", "Un clic abre el panel de estado, con el calendario debajo."),
+                    Control::Switch(chosen.clock_in_status, Some(with(&|s| s.clock_in_status ^= true))),
+                    true,
+                ),
                 (
                     say("Seconds", "Segundos"),
                     "",
@@ -1215,16 +1229,16 @@ impl Plan<'_> {
                 ),
                 (
                     say("Calendar", "Calendario"),
-                    say("In the main pill's panel, or by clicking the clock.", "En el panel de la píldora principal o al hacer clic en el reloj."),
+                    if joined { say("In the status panel: the clock and the tray are joined.", "En el panel de estado: el reloj y la bandeja están unidos.") } else { say("In the main pill's panel, or by clicking the clock.", "En el panel de la píldora principal o al hacer clic en el reloj.") },
                     Control::Words(&[
                         (say("Main pill", "Píldora principal"), Some(with(&|s| s.calendar_on_clock = false)), !chosen.calendar_on_clock),
                         (say("Clock", "Reloj"), Some(with(&|s| s.calendar_on_clock = true)), chosen.calendar_on_clock),
                     ]),
-                    ours,
+                    ours && !joined,
                 ),
                 (
                     say("Notifications", "Notificaciones"),
-                    say("Where they are, and what Win+N opens.", "Dónde están y qué abre Win+N."),
+                    if joined && chosen.notifications == settings::News::Clock { say("In the main pill; the clock counts them.", "En la píldora principal; el reloj las cuenta.") } else { say("Where they are, and what Win+N opens.", "Dónde están y qué abre Win+N.") },
                     Control::Words(&[
                         (say("Main pill", "Píldora principal"), settings::News::Pill),
                         (say("On their own", "Aparte"), settings::News::Own),
@@ -1232,7 +1246,7 @@ impl Plan<'_> {
                     ].map(|(name, to)| (name, Some(with(&|s| s.notifications = to)), chosen.notifications == to))),
                     ours,
                 ),
-            ])?;
+            ][usize::from(!ours)..])?;
                 // (The last: it grows and shrinks, and nothing of the page is under it to be painted again.)
                 self.card(Of::Quick, x, end + between, inner, chosen)?
             }
@@ -1263,7 +1277,8 @@ impl Plan<'_> {
             }
             Tab::System => {
                 let first = Settings::default().order;
-                let end = self.rows(x, y, inner, &[
+                let stand = crate::admin::stand();
+                let mut rows = vec![
                     (
                         say("Start with Windows", "Iniciar con Windows"),
                         say("lumbak opens when you sign in.", "lumbak se abre al iniciar sesión."),
@@ -1289,7 +1304,12 @@ impl Plan<'_> {
                         Control::Button(say("Put back", "Restablecer"), (ours && (chosen.order, chosen.order_cuts) != (first, None)).then(|| Act::Become(with(&|s| (s.order, s.order_cuts) = (first, None))))),
                         ours,
                     ),
-                ])?;
+                ];
+                if stand != Stand::Hidden {
+                    let row = say("Control administrator windows too", "Controlar también las ventanas de administrador");
+                    rows.insert(1, (row, crate::admin::hint(stand), Control::Admin(matches!(stand, Stand::On | Stand::Asking(true))), true));
+                }
+                let end = self.rows(x, y, inner, &rows)?;
                 self.updates(x, end + self.px(14.0), inner, chosen)?
             }
             Tab::Performance => self.usage(x, y, inner)?,
@@ -2366,6 +2386,9 @@ impl Sheet {
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Update) {
                     crate::update::press();
                 }
+                if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Admin) {
+                    crate::admin::press();
+                }
                 if let Some((_, Act::Become(to))) = self.body.page.leaf.spots.get(n).filter(|(_, act)| *act != Act::Become(chosen.clone())) {
                     return Ok(Said::Chosen(to.clone(), true));
                 }
@@ -2704,11 +2727,11 @@ mod tests {
             plan.page(entry.tab, &from, 660.0)?;
             for (_, act) in &plan.spots {
                 // (The icons, the widgets' cards and the updater's button are every look's.)
-                if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Free(..) | Act::Slide(Dial::Icons(..))) {
+                if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Admin | Act::Free(..) | Act::Slide(Dial::Icons(..))) {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };
-                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock, s.notifications), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order, s.resume_apps);
+                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock, s.clock_in_status, s.notifications), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order, s.resume_apps);
                 assert!(asleep(to) == asleep(&from), "{}", entry.name);
                 // What a click would change, all together.
                 read.screens = if to.screens != from.screens { to.screens } else { read.screens };
@@ -2725,6 +2748,22 @@ mod tests {
         }
         assert!(read.screens != from.screens && read.alt_tab != from.alt_tab && read.load_look != from.load_look && read.load_values != from.load_values);
         assert!(read.hide_automatically && read.apps_by_monitor && read.clock_seconds && read.widgets.is_empty() && !read.load_history && !read.drag_previews);
+        Ok(())
+    }
+
+    /// Working with administrators' windows has its switch only where there is something to turn on, whatever it says.
+    #[test]
+    fn administrators_windows_have_a_switch_only_for_who_can_use_it() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let texts = [0; 7].map(|_| Text::new(&painter, 13.0, 400, WHITE).unwrap());
+        for stand in [Stand::Hidden, Stand::Off, Stand::On, Stand::Asking(true), Stand::Asking(false), Stand::Stale, Stand::Failed] {
+            crate::admin::stands(stand);
+            let mut plan = Plan::new(&texts, 1.0);
+            plan.page(Tab::System, &Settings::default(), 660.0)?;
+            assert_eq!(plan.spots.iter().filter(|(_, act)| *act == Act::Admin).count(), (stand != Stand::Hidden) as usize, "{stand:?}");
+        }
+        crate::admin::stands(Stand::Hidden);
         Ok(())
     }
 
@@ -2757,6 +2796,7 @@ mod tests {
                 plan.word(Pen::Dim, entry.about, 0.0, 0.0, SIZE.0 - SIDE - CORNER - 2.0 * TOP.0 - 2.0 * EDGE)?;
                 plan.word(Pen::Face, entry.name, 0.0, 0.0, SIDE - 24.0 - 48.0)?;
                 plan.page(entry.tab, &Settings { look, ..Settings::default() }, SIZE.0 - SIDE)?;
+                plan.page(entry.tab, &Settings { look, clock_in_status: true, notifications: settings::News::Clock, ..Settings::default() }, SIZE.0 - SIDE)?;
                 for (pen, what, _, _, room) in &plan.words {
                     let wide = plan.wide(*pen, what)?;
                     if wide > *room {
