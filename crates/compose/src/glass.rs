@@ -5,13 +5,14 @@ use crate::coat::{Coat, Shade, Sheet, pour};
 use crate::lens::{Lens, Pane, REACH};
 use crate::{Engine, Painter, Screen, Slide, effect};
 use lumbak_core::edge::Edge;
+use lumbak_core::melt::Melt;
 use lumbak_core::spring::Motion;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
 use windows::UI::Color;
-use windows::UI::Composition::{CompositionColorSpace, CompositionObject, CompositionPropertySet, Compositor, ContainerVisual, LayerVisual, ShapeVisual, SpringScalarNaturalMotionAnimation, SpriteVisual, Visual, VisualCollection};
+use windows::UI::Composition::{CompositionColorSpace, CompositionObject, CompositionPathGeometry, CompositionPropertySet, CompositionSpriteShape, Compositor, ContainerVisual, LayerVisual, ShapeVisual, SpringScalarNaturalMotionAnimation, SpriteVisual, Visual, VisualCollection};
 use windows::core::{HSTRING, Interface, Param, Result, h};
 use windows_numerics::{Vector2, Vector3};
 
@@ -73,6 +74,10 @@ pub struct Glass {
     still: bool,
     /// Faded to nothing: on its way out, and the blur's until it is faded in again.
     out: Cell<bool>,
+    /// Another shows what it is made of ([`Glass::lend`]).
+    lent: Cell<bool>,
+    /// It is no box but two that run together (`crate::Water`): how, for the lens.
+    pub(crate) water: Cell<Option<Melt>>,
     /// The edge its [screen](Screen::edge) has it at: what it holds counts from its foot, or from its top in one that
     /// [hangs](Screen::hangs).
     pub edge: Edge,
@@ -301,6 +306,8 @@ impl Glass {
         for (name, v) in at.numbers() {
             props.InsertScalar(&HSTRING::from(name), v)?;
         }
+        // (How much there is of the shadow the lens gives it.)
+        props.InsertScalar(h!("shade"), 1.0)?;
         let tie = |what: &CompositionObject, property: &HSTRING, to: &HSTRING| -> Result<()> {
             let e = comp.CreateExpressionAnimationWithExpression(to)?;
             e.SetReferenceParameter(h!("p"), &props)?;
@@ -377,7 +384,7 @@ impl Glass {
         root.Children()?.InsertAtTop(&body)?;
         let moves = RefCell::new(at.numbers().map(|(_, v)| Motion::rest(v)));
         let tint = [tint.R, tint.G, tint.B, tint.A].map(|v| v as f32 / 255.0);
-        Ok(Glass { comp, props, body, behind, colour, tint, blur, slide: OnceCell::new(), veil: RefCell::default(), shade, liquid: RefCell::default(), rim, moves, to: Cell::new(at), swing: Cell::new(Swing::between(at, at)), still: make.still, out: Cell::new(false), edge, row: edge.pair((at.w, at.h)).1, scale })
+        Ok(Glass { comp, props, body, behind, colour, tint, blur, slide: OnceCell::new(), veil: RefCell::default(), shade, liquid: RefCell::default(), rim, moves, to: Cell::new(at), swing: Cell::new(Swing::between(at, at)), still: make.still, out: Cell::new(false), lent: Cell::new(false), water: Cell::new(None), edge, row: edge.pair((at.w, at.h)).1, scale })
     }
 
     /// Be one of a row that slides: from now on it moves with it, and is over what else is in it. Said before anything
@@ -390,6 +397,23 @@ impl Glass {
             self.carry(if slide.stands() { at.y } else { at.x })?;
         }
         Ok(())
+    }
+
+    /// In the row `other` is in, right under it: said before anything else is asked of it.
+    pub(crate) fn beneath(&self, other: &Glass) -> Result<()> {
+        if let Some(slide) = other.slide.get() {
+            self.ride(slide)?;
+        }
+        let all = other.body.Parent()?.Children()?;
+        all.Remove(&self.body)?;
+        all.InsertBelow(&self.body, &other.body)
+    }
+
+    /// Cut to `whole` from now on, with `line` as its line, and no longer to its box. Both count from its top left corner.
+    pub(crate) fn outlined(&self, whole: &CompositionPathGeometry, line: &CompositionPathGeometry) -> Result<()> {
+        self.body.SetClip(&self.comp.CreateGeometricClipWithGeometry(whole)?)?;
+        let shapes = self.rim.Shapes()?;
+        shapes.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetGeometry(line)
     }
 
     /// Fade, or not, near the edges of the screen past which there is more of its row (slide.rs). Only while there is:
@@ -437,7 +461,7 @@ impl Glass {
     }
 
     /// How far its row has gone, or is going: as x and y.
-    fn along(&self) -> (f32, f32) {
+    pub(crate) fn along(&self) -> (f32, f32) {
         self.slide.get().map_or((0.0, 0.0), |s| s.way())
     }
 
@@ -557,26 +581,65 @@ impl Glass {
     }
 
     /// Only what it holds is seen of it, over another glass that has come under it; or all of it again (say its [`look`](Self::look) after).
-    pub fn shed(&self, on: bool) -> Result<()> {
+    /// In a moment, or, `at_once`, where nobody would see it change.
+    pub fn shed(&self, on: bool, at_once: bool) -> Result<()> {
         // (As one that is out, no lens draws it.)
         self.out.set(on);
         self.unlens()?;
         self.parts()?.iter().try_for_each(|part| {
             let fade = self.comp.CreateScalarKeyFrameAnimation()?;
             fade.InsertKeyFrame(1.0, if on { 0.0 } else { 1.0 })?;
-            fade.SetDuration(TimeSpan { Duration: 2_200_000 })?;
+            fade.SetDuration(TimeSpan { Duration: if at_once { 10_000 } else { 2_200_000 } })?;
+            if at_once {
+                fade.InsertKeyFrame(0.0, if on { 0.0 } else { 1.0 })?;
+            }
             part.StartAnimation(h!("Opacity"), &fade)
         })
+    }
+
+    /// What it is made of is another's to show for now, or its own again, with nothing to be seen of the change: it goes on
+    /// holding what it holds, and with its shadow.
+    pub(crate) fn lend(&self, on: bool) -> Result<()> {
+        self.lent.set(on);
+        let parts = self.parts()?;
+        let own = if on { 0.0 } else { 1.0 };
+        match &*self.liquid.borrow() {
+            Some((lens, visual, _)) => {
+                self.seen(&visual.cast()?, own)?;
+                if on {
+                    lens.forget(visual.as_raw() as usize);
+                    parts.iter().try_for_each(|part| self.seen(part, 0.0))?;
+                } else {
+                    self.behind_lens(lens)?;
+                }
+            }
+            None => parts.iter().try_for_each(|part| self.seen(part, own))?,
+        }
+        self.tell_lens();
+        Ok(())
+    }
+
+    /// The shadow the lens gives it comes, or goes, in `ms`.
+    pub fn shadow(&self, on: bool, ms: u32) -> Result<()> {
+        let goes = self.comp.CreateScalarKeyFrameAnimation()?;
+        goes.InsertKeyFrame(1.0, if on { 1.0 } else { 0.0 })?;
+        goes.SetDuration(TimeSpan { Duration: i64::from(ms.max(1)) * 10_000 })?;
+        self.props.StartAnimation(h!("shade"), &goes)
+    }
+
+    /// So much of `what` is seen from now on, whatever was fading it.
+    fn seen(&self, what: &CompositionObject, much: f32) -> Result<()> {
+        let still = self.comp.CreateScalarKeyFrameAnimation()?;
+        still.InsertKeyFrame(0.0, much)?;
+        still.InsertKeyFrame(1.0, much)?;
+        still.SetDuration(TimeSpan { Duration: 10_000 })?;
+        what.StartAnimation(h!("Opacity"), &still)
     }
 
     /// All of it seen now, whatever was fading it.
     pub fn stay(&self) -> Result<()> {
         self.out.set(false);
-        let still = self.comp.CreateScalarKeyFrameAnimation()?;
-        still.InsertKeyFrame(0.0, 1.0)?;
-        still.InsertKeyFrame(1.0, 1.0)?;
-        still.SetDuration(TimeSpan { Duration: 10_000 })?;
-        self.body.StartAnimation(h!("Opacity"), &still)
+        self.seen(&self.body.cast()?, 1.0)
     }
 
     /// Not seen from the next frame on, nor its shadow.
@@ -627,9 +690,12 @@ impl Glass {
         self.colour.Brush()?.StartAnimation(h!("Color"), &change)
     }
 
-    fn tell_lens(&self) {
+    pub(crate) fn tell_lens(&self) {
+        if self.lent.get() {
+            return;
+        }
         if let Some((lens, visual, _)) = &*self.liquid.borrow() {
-            lens.lay(Pane { id: visual.as_raw() as usize, tint: self.tint, moves: *self.moves.borrow(), to: self.to.get(), slid: self.slide.get().map(|s| s.moving()) });
+            lens.lay(Pane { id: visual.as_raw() as usize, tint: self.tint, moves: *self.moves.borrow(), to: self.to.get(), slid: self.slide.get().map(|s| s.moving()), water: self.water.get() });
         }
     }
 
@@ -641,9 +707,9 @@ impl Glass {
             return Ok(());
         }
         if look == Look::Glass || self.out.get() {
-            return self.unlens();
+            self.unlens()?;
+            return self.still_lent();
         }
-        let parts = self.parts()?;
         let lens = screen.lens(&self.comp)?;
         // The whole monitor, laid so that each px is where it is on the monitor; the body cuts it.
         let visual = self.comp.CreateSpriteVisual()?;
@@ -670,15 +736,26 @@ impl Glass {
         tie(&shade, h!("Size"), &HSTRING::from(format!("Vector2(p.w + {0}, p.h + {0})", 2.0 * reach)))?;
         self.body.Parent()?.Children()?.InsertAtBottom(&shade)?;
         // The lens draws all of the glass, its tint and its light: once it has something to show, the rest goes.
-        for (part, to) in parts.iter().zip([h!("1 - l.on"); 3]).chain([(&shade.cast()?, h!("l.on"))]) {
-            let e = self.comp.CreateExpressionAnimationWithExpression(to)?;
-            e.SetReferenceParameter(h!("l"), &lens.state)?;
-            part.StartAnimation(h!("Opacity"), &e)?;
-        }
+        self.behind_lens(&lens)?;
+        let e = self.comp.CreateExpressionAnimationWithExpression(h!("l.on * p.shade"))?;
+        e.SetReferenceParameter(h!("l"), &lens.state)?;
+        e.SetReferenceParameter(h!("p"), &self.props)?;
+        shade.StartAnimation(h!("Opacity"), &e)?;
         self.liquid.replace(Some((lens, visual, shade)));
         self.veil_shade()?;
         self.tell_lens();
-        Ok(())
+        self.still_lent()
+    }
+
+    /// Of another look now, it goes on showing nothing of it if it is [lent](Glass::lend).
+    fn still_lent(&self) -> Result<()> {
+        if self.lent.get() { self.lend(true) } else { Ok(()) }
+    }
+
+    fn behind_lens(&self, lens: &Lens) -> Result<()> {
+        let e = self.comp.CreateExpressionAnimationWithExpression(h!("1 - l.on"))?;
+        e.SetReferenceParameter(h!("l"), &lens.state)?;
+        self.parts()?.iter().try_for_each(|part| part.StartAnimation(h!("Opacity"), &e))
     }
 
     /// What the blur look is made of, which the lens draws instead in the liquid one.
@@ -723,6 +800,10 @@ impl Glass {
     /// How it was last told to go: for what has to move as one with it.
     pub fn swing(&self) -> Swing {
         self.swing.get()
+    }
+
+    pub(crate) fn compositor(&self) -> &Compositor {
+        &self.comp
     }
 
     pub(crate) fn props(&self) -> &CompositionPropertySet {

@@ -607,6 +607,7 @@ impl Bar {
     /// Drop what has gone. The loop calls it when `TIDY` fires.
     pub fn tidy(&mut self) {
         self.gone.clear();
+        self.still();
         self.unveil();
         self.withdraw();
         if self.guest.as_ref().is_some_and(|guest| guest.0 > Instant::now()) {
@@ -885,10 +886,11 @@ impl Bar {
             Shape { x: s.x + give.0, y: s.y + give.1, w: s.w - 2.0 * give.0, h: s.h - 2.0 * give.1, r: s.r - self.pair(give).1 }
         };
         self.glasses().into_iter().zip(row).enumerate().try_for_each(|(i, (glass, place))| match self.rides(i, place) {
-            // (As one with the pill it is in.)
-            Some(place) => glass.go_as(place, self.status.swing()),
+            // (As one with the pill it is in, or beside.)
+            Some((place, swing)) => glass.go_as(place, swing),
             None => glass.go(self.lifted(i, place).unwrap_or_else(|| risen(i, place))),
         })?;
+        self.flow()?;
         self.lay_flat()?;
         self.lay_base()?;
         if let Some(panel) = self.board() {

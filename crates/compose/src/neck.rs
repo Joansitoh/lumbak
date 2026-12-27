@@ -34,7 +34,7 @@ impl IGeometrySource2DInterop_Impl for Outline_Impl {
 }
 
 /// Lines of curves through `points`, each closed or not.
-fn path(factory: &ID2D1Factory, lines: &[&[Vector2]], closed: bool) -> Result<CompositionPath> {
+pub(crate) fn path(factory: &ID2D1Factory, lines: &[&[Vector2]], closed: bool) -> Result<CompositionPath> {
     unsafe {
         let path = factory.CreatePathGeometry()?;
         let pen = path.Open()?;

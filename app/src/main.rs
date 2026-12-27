@@ -119,7 +119,8 @@
 //!   --fake-messages         a trial of the notifications out of the main pill: made-up ones come and go in a pill of their own, which opens, and
 //!                           then with the clock, whose mark counts them (some 15 s, and it ends by itself; see `fake_messages`)
 //!   --fake-joined           a trial of the clock in the status pill: it goes in, the panel opens with the month under made-up quick settings, which
-//!                           folds and turns, and it comes out again (some 17 s, and it ends by itself; see `fake_joined`)
+//!                           folds and turns, and it comes out again; then in and out once more, and twice fast (some 21 s, and it ends by
+//!                           itself; see `fake_joined`). With `--slow <times>` the two pills join and part so many times slower
 #![windows_subsystem = "windows"]
 
 mod accent;
