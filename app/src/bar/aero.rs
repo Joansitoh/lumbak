@@ -32,6 +32,13 @@ const FRONT: Coat = Coat { ramp: &[(0.0, ink(128, 0xFFFFFF)), (0.6, ink(100, 0xF
 const PRESSED: Coat = Coat { ramp: &[(0.0, ink(130, 0x0A1622)), (0.2, ink(84, 0x0A1622)), (1.0, ink(40, 0x0A1622))], to: DOWN, line: ink(90, 0x05080C), inner: CLEAR, page: None };
 /// The end of a frame behind another one.
 const BEHIND: Coat = Coat { ramp: &[(0.0, ink(190, 0xE6EAEE)), (0.5, ink(120, 0xC4CFD8)), (1.0, ink(120, 0xC4CFD8))], to: DOWN, line: ink(170, 0x05080C), inner: CLEAR, page: None };
+/// How far something of an app is, behind its icon: it goes on, it waits, it failed. And the button of one that asks for the user.
+pub(super) const DONE: [Coat; 3] = [
+    Coat { ramp: &[(0.0, ink(190, 0xDDF7D2)), (0.45, ink(178, 0x93DB80)), (0.46, ink(178, 0x3FB52A)), (1.0, ink(200, 0x8BEA78))], to: DOWN, line: CLEAR, inner: CLEAR, page: None },
+    Coat { ramp: &[(0.0, ink(200, 0xFFF9D0)), (0.45, ink(188, 0xF6E376)), (0.46, ink(188, 0xE3C116)), (1.0, ink(205, 0xFFF08A))], to: DOWN, line: CLEAR, inner: CLEAR, page: None },
+    Coat { ramp: &[(0.0, ink(195, 0xFBD9D3)), (0.45, ink(184, 0xEE8F82)), (0.46, ink(184, 0xD23422)), (1.0, ink(200, 0xFF9484))], to: DOWN, line: CLEAR, inner: CLEAR, page: None },
+];
+pub(super) const ASKS: Coat = Coat { ramp: &[(0.0, ink(245, 0xFFEFCB)), (0.45, ink(235, 0xF8C870)), (0.46, ink(240, 0xEDA63C)), (1.0, ink(250, 0xFFCB20))], to: DOWN, line: ink(200, 0xFFFBE6), inner: CLEAR, page: None };
 /// Under the pointer, or under what a panel came out of, among the icons at the right.
 pub(super) const HOT: Coat = Coat { ramp: &[(0.0, ink(110, 0xFFFFFF)), (0.48, ink(58, 0xFFFFFF)), (0.481, ink(26, 0xFFFFFF)), (1.0, ink(64, 0xFFFFFF))], to: DOWN, line: ink(130, 0xFFFFFF), inner: CLEAR, page: None };
 /// The desktop's strip.

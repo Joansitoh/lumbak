@@ -5,8 +5,10 @@
 //! that goes, on springs, in the hand or to another pill, and nobody else has to know. A badge is painted when what it says
 //! is another; the rest are plates. What goes on without an end, or lights up some times, is the compositor's; it is gone when it
 //! ends, and at rest nothing runs.
+use super::skin::Under as Lies;
 use super::*;
 use lumbak_compose::Under;
+use lumbak_core::{aero as frames, flat as places};
 use lumbak_core::calls::{self as said, Badge, Calls, Kind, Progress};
 use lumbak_platform::calls;
 
@@ -36,6 +38,18 @@ const STAYS: f32 = 0.55;
 const TIMES: u32 = 3;
 const QUICK: i64 = 160;
 
+/// On a flat bar: how far it is, over the button from its left (going on, paused, failed; Windows 7's are of glass, `aero.rs`), and the button
+/// of one that asks.
+const FILLS: [Color; 3] = [Color { A: 150, R: 6, G: 176, B: 37 }, Color { A: 160, R: 240, G: 196, B: 0 }, Color { A: 170, R: 232, G: 17, B: 35 }];
+const ORANGE: Color = Color { A: 255, R: 0xF7, G: 0x63, B: 0x0C };
+/// How much of it stays, over the dark of Windows 10's look, on the plate of 8.1's and in the frame of 7's (as `skin::Under` has them).
+const STAYS_FLAT: [f32; 3] = [0.7, 0.88, 0.95];
+/// And its badge, at the icon's bottom right: how big one is, a dot, and how far out of the icon's corner it goes in Windows 10's look, whose
+/// icons are smaller, and in the others.
+const SMALL_PICTURE: f32 = 16.0;
+const SMALL_DOT: f32 = 10.0;
+const PAST: [f32; 2] = [4.0, 2.0];
+
 /// What an app of the bar wears.
 pub(super) struct Worn {
     app: String,
@@ -49,11 +63,12 @@ pub(super) struct Worn {
     light: Option<Plate>,
 }
 
-/// How far something is: all there is to go, and what is done of it.
+/// How far something is: all there is to go, where that is seen, and what is done of it; and where all of it is.
 struct Line {
-    track: Plate,
+    track: Option<Plate>,
     done: Plate,
     now: Progress,
+    at: Shape,
 }
 
 /// What that button of the bar says: an app, or a folder with all of its apps.
@@ -63,6 +78,13 @@ fn heard(button: &Button) -> Calls {
         calls::of(app, &windows)
     };
     if folding::is(&button.app) { said::folder(folding::inside(&button.app).map(|app| of(app, true))) } else { of(&button.app, false) }
+}
+
+/// An app's picture, whole in a square of `side`.
+fn drawn(dc: &Context, p: &said::Picture, side: f32) -> Result<()> {
+    let part = side / p.w.max(p.h).max(1) as f32;
+    let (w, h) = (p.w as f32 * part, p.h as f32 * part);
+    picture(dc, &p.bgra, (p.w, p.h), ((side - w) / 2.0, (side - h) / 2.0), (w, h))
 }
 
 /// How much of `track` is done: from its left, or on one that stands from its foot.
@@ -121,7 +143,7 @@ impl Bar {
                 had => (new(had.as_ref()), had),
             };
             self.badge(painter, n, &mut worn, says.badge.as_ref(), old.as_ref().is_some_and(|w| w.says.badge.is_some()))?;
-            self.go_on(painter, &mut worn, says.progress)?;
+            self.go_on(painter, &mut worn, n, says.progress)?;
             self.ask(painter, &mut worn, n, asks)?;
             if let Some(under) = &worn.under {
                 under.follow(&self.tiles[n])?;
@@ -151,7 +173,8 @@ impl Bar {
             let end = self.tiles[n].size().0 as f32 - new.size().0 as f32;
             // (Away from the marks, on a bar at the right. And in the tile, or the next app's would be over it.)
             let at = (if self.screen.edge == Edge::Right { end - x } else { x }, y);
-            new.place(at.0.clamp(0.0, end), at.1.max(0.0))?;
+            let foot = self.tiles[n].size().1 as f32 - new.size().1 as f32;
+            new.place(at.0.clamp(0.0, end), at.1.clamp(0.0, foot))?;
             worn.tile.Children()?.InsertAtTop(new.visual())?;
             match &old {
                 Some(old) => new.cross(old, TURN)?,
@@ -168,18 +191,45 @@ impl Bar {
         Ok(())
     }
 
+    /// The same on a flat bar, as Windows had it: at the bottom right, and the app's own picture before a number.
+    fn small_badge(&self, painter: &Painter, badge: &Badge, (x, y): (f32, f32), side: f32) -> Result<(Surface, (f32, f32))> {
+        let (high, lies) = (self.px(SMALL_PICTURE), self.skin().map(|s| s.under));
+        let past = self.px(PAST[usize::from(lies != Some(Lies::Line))]);
+        let pen = Text::plain(painter, 11.0 * self.screen.scale, 600, WHITE)?;
+        let (tw, th) = pen.measure(&badge.number)?;
+        let (wide, high) = match badge {
+            Badge { picture: Some(_), .. } => (high, high),
+            Badge { number, .. } if number.is_empty() => (self.px(SMALL_DOT), self.px(SMALL_DOT)),
+            _ => ((tw + 2.0 * self.px(ENDS)).max(high), high),
+        };
+        let on = Surface::new(painter, wide as u32, high as u32)?;
+        // (Square in Windows 8.1's, where nothing is round; with a line of light around it in Windows 7's.)
+        let line = if lies == Some(Lies::Frames) { self.px(1.0).max(1.0) } else { 0.0 };
+        let round = |within: f32| Shape { x: within, y: within, w: wide - 2.0 * within, h: high - 2.0 * within, r: if lies == Some(Lies::Sheets) { 0.0 } else { high / 2.0 - within } };
+        on.paint(|dc| match &badge.picture {
+            Some(p) => drawn(dc, p, high),
+            None => {
+                if line > 0.0 {
+                    fill(dc, round(0.0), Color { A: 230, ..WHITE })?;
+                }
+                fill(dc, round(line), RED)?;
+                pen.draw(dc, &badge.number, ((wide - tw) / 2.0).round(), ((high - th) / 2.0).round(), f32::MAX)
+            }
+        })?;
+        Ok((on, (x + side + past - wide, y + side + past - high)))
+    }
+
     /// A badge painted, and where its corner goes: at the top right of an icon of `side` px whose corner is there.
     fn badge_of(&self, painter: &Painter, badge: &Badge, (x, y): (f32, f32), side: f32) -> Result<(Surface, (f32, f32))> {
+        if self.flat() {
+            return self.small_badge(painter, badge, (x, y), side);
+        }
         let (right, whole) = (x + side, |w: f32, h: f32| Shape { x: 0.0, y: 0.0, w, h, r: w.min(h) / 2.0 });
         if badge.number.is_empty() {
             let side = self.px(if badge.picture.is_some() { PICTURE } else { DOT });
             let on = Surface::new(painter, side as u32, side as u32)?;
             on.paint(|dc| match &badge.picture {
-                Some(p) => {
-                    let part = side / p.w.max(p.h).max(1) as f32;
-                    let (w, h) = (p.w as f32 * part, p.h as f32 * part);
-                    picture(dc, &p.bgra, (p.w, p.h), ((side - w) / 2.0, (side - h) / 2.0), (w, h))
-                }
+                Some(p) => drawn(dc, p, side),
                 None => fill(dc, whole(side, side), RED),
             })?;
             let out = self.px(if badge.picture.is_some() { OUT - 1.0 } else { 2.0 });
@@ -197,77 +247,108 @@ impl Bar {
         Ok((on, (right + self.px(OUT) - high + ((wide - high) / 2.0).round(), y - self.px(OUT))))
     }
 
-    /// Where the line of an app is in its tile.
-    fn line_at(&self) -> Shape {
-        let (long, tall) = (self.px(LONG), self.px(TALL));
-        self.stood(Shape { x: ((self.px(SLOT) - long) / 2.0).round(), y: self.px(self.high()) - self.px(7.0), w: long, h: tall, r: tall / 2.0 })
+    /// Where how far app `n` is goes in its tile: the line of the pills; or what is its button on a flat bar, inside the lines
+    /// around it and over the one under it, which its windows change.
+    fn line_at(&self, n: usize) -> Shape {
+        let (high, scale) = (self.px(self.high()), self.screen.scale);
+        let windows = self.shown.get(n).map_or(0, |s| s.1.count);
+        let edge = self.px(1.0).max(1.0);
+        let within = |s: places::Span, by: f32, r: f32| Shape { x: s.x + by, y: by, w: s.w - 2.0 * by, h: high - 2.0 * by, r };
+        match self.skin().map(|s| s.under) {
+            None => {
+                let (long, tall) = (self.px(LONG), self.px(TALL));
+                self.stood(Shape { x: ((self.px(SLOT) - long) / 2.0).round(), y: high - self.px(7.0), w: long, h: tall, r: tall / 2.0 })
+            }
+            Some(Lies::Line) => self.stood(Shape { x: 0.0, y: 0.0, w: self.px(self.button()), h: high - if windows > 0 { self.px(places::TALL) } else { 0.0 }, r: 0.0 }),
+            Some(Lies::Sheets) => within(places::sheets(windows, scale)[0], edge, 0.0),
+            Some(Lies::Frames) => within(frames::frames(windows, self.px(self.button()), scale)[0], 1.0, 1.0),
+        }
     }
 
-    /// It is that far.
-    fn go_on(&mut self, painter: &Painter, worn: &mut Worn, now: Option<Progress>) -> Result<()> {
-        if self.flat() || worn.line.as_ref().map(|l| l.now) == now {
+    /// What is done, at `at`, in what says that it goes on, waits or failed.
+    fn done(&self, painter: &Painter, at: Shape, kind: Kind) -> Result<Plate> {
+        let n = match kind {
+            Kind::Normal | Kind::Unsure => 0,
+            Kind::Paused => 1,
+            Kind::Failed => 2,
+        };
+        match self.skin().map(|s| s.under) {
+            None => Plate::new(painter, at, [self.lit(true), PAUSED.into(), FAILED.into()][n]),
+            Some(Lies::Frames) => Plate::new(painter, at, Color::default())?.coated(&aero::DONE[n]),
+            Some(_) => Plate::new(painter, at, FILLS[n]),
+        }?
+        .hidden()
+    }
+
+    /// `what` is in the tile of app `n`: over what is painted there, or `under` it.
+    fn hang(&self, painter: &Painter, worn: &mut Worn, n: usize, what: &Plate, under: bool) -> Result<()> {
+        if !under {
+            return worn.tile.Children()?.InsertAtTop(what.visual());
+        }
+        if worn.under.is_none() {
+            worn.under = Some(Under::new(painter, &self.tiles[n])?);
+        }
+        worn.under.as_ref().map_or(Ok(()), |under| under.hold(what.visual()))
+    }
+
+    /// App `n` is that far.
+    fn go_on(&mut self, painter: &Painter, worn: &mut Worn, n: usize, now: Option<Progress>) -> Result<()> {
+        let at = self.line_at(n);
+        if worn.line.as_ref().map(|l| (l.now, l.at)) == now.map(|now| (now, at)) {
             return Ok(());
         }
         let Some(now) = now else {
             if let Some(line) = worn.line.take() {
-                for plate in [&line.track, &line.done] {
-                    plate.show(0.0, QUICK)?;
+                line.done.show(0.0, QUICK)?;
+                if let Some(track) = &line.track {
+                    track.show(0.0, QUICK)?;
+                    track.go(self.shut(track.to()))?;
                 }
-                line.track.go(self.shut(line.track.to()))?;
                 self.bin(line);
             }
             return Ok(());
         };
-        let at = self.line_at();
-        if worn.line.is_none() {
-            // (From the middle, as the marks go into theirs.)
-            let track = Plate::new(painter, self.shut(at), TRACK)?.hidden()?;
-            let done = Plate::new(painter, part(at, 0), self.tint_of(now.kind))?.hidden()?;
-            for plate in [&track, &done] {
-                worn.tile.Children()?.InsertAtTop(plate.visual())?;
-                plate.show(1.0, QUICK)?;
+        let flat = self.flat();
+        let mut line = match worn.line.take() {
+            Some(line) => line,
+            None => {
+                // (From the middle, as the marks go into theirs.)
+                let track = if flat { None } else { Some(Plate::new(painter, self.shut(at), TRACK)?.hidden()?) };
+                if let Some(track) = &track {
+                    self.hang(painter, worn, n, track, false)?;
+                    track.show(1.0, QUICK)?;
+                }
+                let done = self.done(painter, part(at, 0), now.kind)?;
+                self.hang(painter, worn, n, &done, flat)?;
+                done.show(1.0, QUICK)?;
+                // (Where it is comes next, as any other time.)
+                Line { track, done, now: Progress { kind: now.kind, done: 0 }, at: part(at, 0) }
             }
-            track.go(at)?;
-            // (Neither is there yet: it goes to where it is as any other time.)
-            worn.line = Some(Line { track, done, now: Progress { kind: now.kind, done: 0 } });
-            if now.kind == Kind::Unsure {
-                worn.line.iter().try_for_each(|line| line.done.sweep(at))?;
-            }
-        }
-        let Some(line) = &mut worn.line else { return Ok(()) };
+        };
         if line.now.kind != now.kind {
             // Another colour, or another way: one fades into the other.
-            let done = Plate::new(painter, part(at, line.now.done), self.tint_of(now.kind))?.hidden()?;
-            worn.tile.Children()?.InsertAtTop(done.visual())?;
-            if now.kind == Kind::Unsure {
-                done.sweep(at)?;
-            }
+            let done = self.done(painter, part(at, line.now.done), now.kind)?;
+            self.hang(painter, worn, n, &done, flat)?;
             done.show(1.0, QUICK)?;
             let old = std::mem::replace(&mut line.done, done);
             old.show(0.0, QUICK)?;
-            self.gone.push(Box::new(old));
-            tidy_soon();
+            self.bin(old);
+        }
+        if let Some(track) = &line.track {
+            track.go(at)?;
         }
         if now.kind != Kind::Unsure {
             line.done.go(part(at, now.done))?;
+        } else if (line.now.kind, line.at) != (now.kind, at) {
+            line.done.sweep(at)?;
         }
-        line.now = now;
+        (line.now, line.at) = (now, at);
+        worn.line = Some(line);
         Ok(())
-    }
-
-    fn tint_of(&self, kind: Kind) -> Tint {
-        match kind {
-            Kind::Normal | Kind::Unsure => self.lit(true),
-            Kind::Paused => PAUSED.into(),
-            Kind::Failed => FAILED.into(),
-        }
     }
 
     /// App `n` asks for the user, or no more: some pulses of light, that then stays until it is looked at.
     fn ask(&mut self, painter: &Painter, worn: &mut Worn, n: usize, asks: bool) -> Result<()> {
-        if self.flat() || asks == worn.light.is_some() {
-            return Ok(());
-        }
         if !asks {
             if let Some(light) = worn.light.take() {
                 light.show(0.0, QUICK)?;
@@ -276,17 +357,24 @@ impl Bar {
             worn.asks = false;
             return Ok(());
         }
-        let (wide, high) = self.pair((self.px(self.button()), self.px(self.high())));
-        let air = self.pair((self.px(2.0), self.px(3.0)));
-        let at = Shape { x: air.0, y: air.1, w: wide - 2.0 * air.0, h: high - 2.0 * air.1, r: self.corner(self.px(10.0)) };
-        let light = Plate::new(painter, at, ASKS)?.hidden()?;
-        if worn.under.is_none() {
-            worn.under = Some(Under::new(painter, &self.tiles[n])?);
+        let (at, stays) = if self.flat() {
+            (self.line_at(n), STAYS_FLAT[self.skin().map_or(0, |s| s.under as usize)])
+        } else {
+            let (wide, high) = self.pair((self.px(self.button()), self.px(self.high())));
+            let air = self.pair((self.px(2.0), self.px(3.0)));
+            (Shape { x: air.0, y: air.1, w: wide - 2.0 * air.0, h: high - 2.0 * air.1, r: self.corner(self.px(10.0)) }, STAYS)
+        };
+        if let Some(light) = &worn.light {
+            return light.go(at);
         }
-        if let Some(under) = &worn.under {
-            under.hold(light.visual())?;
+        let light = match self.skin().map(|s| s.under) {
+            None => Plate::new(painter, at, ASKS)?,
+            Some(Lies::Frames) => Plate::new(painter, at, Color::default())?.coated(&aero::ASKS)?,
+            Some(_) => Plate::new(painter, at, ORANGE)?,
         }
-        if std::mem::replace(&mut worn.asks, true) { light.show(STAYS, QUICK)? } else { light.pulse(TIMES, STAYS)? }
+        .hidden()?;
+        self.hang(painter, worn, n, &light, true)?;
+        if std::mem::replace(&mut worn.asks, true) { light.show(stays, QUICK)? } else { light.pulse(TIMES, stays)? }
         worn.light = Some(light);
         Ok(())
     }
@@ -362,7 +450,7 @@ mod tests {
             assert!(marks > 0);
             trial.bar.wear(&trial.painter, vec![going(Kind::Normal, 50), going(Kind::Paused, 70), going(Kind::Failed, 100), going(Kind::Normal, 100), going(Kind::Unsure, 0)])?;
             assert!(trial.bar.marks.iter().all(Vec::is_empty));
-            let line = |trial: &Seen, n: usize| trial.bar.worn[n].line.as_ref().map(|l| (l.track.to(), l.done.to()));
+            let line = |trial: &Seen, n: usize| trial.bar.worn[n].line.as_ref().map(|l| (l.track.as_ref().map(Plate::to).unwrap(), l.done.to()));
             let (track, done) = line(&trial, 0).unwrap();
             assert!(trial.bar.run(done).1 == (trial.bar.run(track).1 / 2.0).round() && line(&trial, 3).unwrap().0 == line(&trial, 3).unwrap().1);
             trial.seen(&format!("calls-progress-{edge:?}"))?;
@@ -392,6 +480,35 @@ mod tests {
             trial.bar.shown[1].1.asks = false;
             trial.bar.wear(&trial.painter, vec![Calls::default(); 5])?;
             assert!(trial.bar.worn[1].light.is_none());
+        }
+        Ok(())
+    }
+
+    /// In the looks Windows had: a badge at the icon's foot, the button filled from its left, and orange when it asks.
+    #[test]
+    fn the_flat_looks_have_it_as_windows_had() -> Result<()> {
+        for (look, scale, name) in [(Look::Windows10, 1.0, "10"), (Look::Windows81, 1.0, "81"), (Look::Windows7, 1.0, "7"), (Look::Windows7, 1.5, "7-150"), (Look::Windows10, 2.0, "10-200")] {
+            let mut trial = Seen::new(look, false, scale)?;
+            let both = Calls { badge: drawn().badge, ..going(Kind::Normal, 50) };
+            trial.bar.wear(&trial.painter, vec![number("4"), both, going(Kind::Paused, 70), Calls { badge: Some(Badge::default()), ..going(Kind::Failed, 60) }, number("99+")])?;
+            for worn in &trial.bar.worn {
+                let (Some(badge), size) = (&worn.badge, trial.bar.tiles[0].size()) else { continue };
+                let at = badge.visual().Offset()?;
+                assert!(at.X + badge.size().0 as f32 <= size.0 as f32 && at.Y + badge.size().1 as f32 <= size.1 as f32, "{name}: {at:?}");
+            }
+            let seen = trial.seen(&format!("calls-{name}"))?;
+            let green = |n, x| at(&trial, &seen, n, (x, 20.0)).into_iter().zip([-1, 2, -1]).map(|(v, by)| v * by).sum::<i32>();
+            assert!(green(1, 4.0) > green(0, 4.0) + 40, "{name}: {} {}", green(1, 4.0), green(0, 4.0));
+            assert!(green(1, 4.0) > green(1, trial.bar.button() - 4.0) + 40, "{name}: only half of it");
+            // One that asks, and with several windows: as wide as its plate is.
+            trial.bar.shown[0].1.asks = true;
+            trial.bar.shown[3].1.asks = true;
+            trial.bar.wear(&trial.painter, vec![Calls { badge: None, ..going(Kind::Unsure, 0) }, Calls::default(), Calls::default(), Calls::default(), Calls::default()])?;
+            assert!(trial.bar.worn[0].light.is_some() && trial.bar.worn[0].line.is_some() && trial.bar.worn[3].line.is_none());
+            let lit = lumbak_compose::shot(&trial.bar.screen, 2800)?;
+            lit.keep(&format!("calls-asks-{name}")).map_err(windows::core::Error::from)?;
+            let [r, _, b] = at(&trial, &lit, 3, (5.0, 20.0));
+            assert!(r > b + 80, "{name}: {r} {b}");
         }
         Ok(())
     }

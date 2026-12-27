@@ -714,7 +714,7 @@ When the apps change, a tile whose app stays is kept and goes to its new place o
 **A window that asks for the user** (Windows' taskbar flashes it) is told by the shell hook of `platform::fullscreen` (`HSHELL_FLASH`),
 which was there already. It is remembered until it has been in front or is gone (`wins::asking`, `lumbak_core::wins::still_asking`, with
 tests), and read when the marks are laid. Windows doesn't say when an app takes it back. On the pills its marks are amber and an orange light
-comes under its icon: three pulses, key frames that end, and then it stays as it is until the window is looked at.
+comes under its icon, on a flat bar its button is orange: three pulses, key frames that end, and then it stays as it is until the window is looked at.
 
 **What an app says on its button** (`ITaskbarList3`): a badge, and how far something is. `core::calls` decides, with tests (a value
 alone is a normal one, paused and failed stay; an app has the first badge and the first progress of its windows; a folder has its apps'
@@ -735,6 +735,8 @@ numbers together, or a dot); `platform::calls` hears; `bar/calls.rs` draws.
   painted when it changes, and hangs from the app's tile as its child: whatever moves the tile moves it. How far something is takes the
   place of the marks, which go into their middle and come back. What is under the icon follows the tile by an expression (`compose::Under`).
   At rest nothing runs; only what nobody knows when it ends goes on, in the compositor.
+- *On a flat bar* it is as each Windows had it: how far something is fills the button from the left, and one that asks has it orange, both
+  behind the icon and inside what is drawn of the button (`Bar::line_at`); the badge is at the icon's bottom right, the app's picture before a number.
 - *In a trial* nothing is heard, named, told or asked. `--fake-calls` plays all of it with made-up apps, in some 20 s.
 
 **The window switcher** (`app/src/switch.rs`) is what Alt+Tab brings up when the user chooses one of ours: the
