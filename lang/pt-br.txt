@@ -2077,3 +2077,21 @@ Copiar
 
 Copied
 Copiado
+
+notification
+notificação
+
+See fewer
+Ver menos
+
+Notifications are off
+Notificações desativadas
+
+Turn off all notifications
+Desativar todas as notificações
+
+Go to notification settings
+Ir para as configurações de notificação
+
+Clear
+Limpar

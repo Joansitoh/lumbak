@@ -131,7 +131,7 @@ mod tests {
 
     /// What the pill's panel and the status one's have, made up, before they open.
     fn told(t: &mut Seen) -> Result<()> {
-        let home = Home { greeting: "Hello", date: "Today", time: "12:00", today: lumbak_core::month::Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M"; 7], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], volume: None };
+        let home = Home { greeting: "Hello", date: "Today", time: "12:00", today: lumbak_core::month::Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M"; 7], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None };
         t.bar.head(&t.painter, &home, &mut Icons::new())?;
         let network = status::Network { kind: status::NetworkKind::Wifi { bars: 4 }, internet: true, name: "Home".into() };
         let state = lumbak_core::quick::State { wifi: Some(true), quiet: Some(false), dark: Some(true), sound: true, ..Default::default() };

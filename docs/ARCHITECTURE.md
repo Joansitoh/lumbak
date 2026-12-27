@@ -136,6 +136,7 @@ the screen it grows beside the bar, as the panels do. What goes on meanwhile is 
   its plate, with who sends it and a key that copies it. The key says "Copied" and the plates fill with green when it is in
   the clipboard, not before. Its own buttons are left for the panel. Of a call no number is a code.
 - None comes in do-not-disturb, in a focus session or over a full-screen app. A bar that hides by itself comes in for it.
+- A right click on it opens the menu of that notification, and it waits while that is open ("The notifications of one app", below).
 - With a panel of that bar open there is no card: the pill says it in its row, as wide as its words, and a click brings its sender.
 - Its box takes the keyboard when it is clicked, and gives it back to whoever had it when it is left or sent.
 - A flat look has no pill, so no card: there Windows' own banners stay.
@@ -242,6 +243,30 @@ field (`start::written`), and only that is painted at each letter. An open box h
 Enter or its arrow sends, Ctrl+V pastes (read on a worker thread), Esc or a click elsewhere leaves it with what was typed, and the panel's going drops it.
 While the program takes the answer the line dims; taken, the notification goes; not taken, the text stays, with "Not sent". Which parts
 there are is decided in `lumbak_core::toast`, with tests.
+
+**The notifications of one app** go together in the panels of Islands and Base, under the newest (`app/src/bar/stacks.rs`; which go together, who is
+on top and how many fit is `lumbak_core::stacks`, pure, with tests, and Windows 10's panel groups its own with it too). The Start menu's block of
+them stays a plain list.
+- *Folded*, a stack is its newest card, whole, with the edges of two at most behind it and a key that says how many more there are. Its cross clears
+  them all. One that comes takes the first's place there, unless that one is being answered.
+- *What unfolds it folds it, from the same place* (`Pieces::grown`). A panel that stands on the bar has its foot still, so the key is at the foot of
+  the stack and the cards come out over it; in one that hangs it is under the first card, and the rest come out under it. Beside a bar at a side the
+  panel stays where it was folded and grows to the side with more room (`Bar::stretched`). The key is as wide in both ways.
+- *Room*: stacks are counted folded, as many as fit up to ten; one that is unfolded has what is left, the one unfolded first before the others, and
+  nothing else gives way. What doesn't fit is told in the key ("See fewer · 5 more"). With no room for even one more, the key only says how many there are.
+  Which are unfolded is forgotten as the panel shuts.
+- *The key by the word* turns do-not-disturb on and off: the same state as the quick settings' tile (`Mind::quieted`, `Mind::turn_quiet`), wherever it was
+  changed. While it is on, that line is there with no notifications too, for it is where it is turned off; once off, until the panel shuts.
+  With their own pill, which goes with the last of them, that line is in the main pill's panel then.
+- *The menu of one* (`app/src/silence.rs`, `menu::Of::Note`): turn off all of its app's, Windows' settings (`ms-settings:notifications`, always that
+  address: none for one app's page is documented), and clear it, or its stack if that is folded.
+- *An app is turned off* with `Enabled` = 0 in the key Windows' settings have for it (`platform::banners::hush`), only by that click. The app's id is
+  data: it has to be legal as the name of one key (`core::banners::one_key`: not empty, 255 at most, no backslash, no control characters) and the
+  key has to be there already: none is made. So an app known by its path, or with no key yet, has that line off, or it does nothing. The
+  place of its stack says that they are off, with Undo, until the panel shuts; from a card, the next card says it. Undoing puts back what there was;
+  when it can no longer be undone, what the app had is cleared.
+
+`--fake-stacks` plays all of it, made up, in some 50 s.
 
 **The quick settings** are the status pill, grown the same way (`app/src/bar/quick.rs`), in up to four sections, which the user
 chooses and orders: the *wide tiles*, two in a row, each with how it is under its name and a list that opens by its row, one at a
@@ -1158,7 +1183,7 @@ are no pills, it means the same: one light under both, one click, one part when 
 **The notifications out of the main pill** (`notifications`: `pill` to begin with, `own` or `clock`; `app/src/bar/widget/notes.rs`). The main pill's
 panel has none then; the card a new one grows on that pill stays, and so does a block of them the user put in the Start menu. `Bar::news_panel` says
 which panel they are in: it is what Win+N opens, and what has them seen (`Mind::looked`).
-- *Both panels are one function*, `Bar::aside`: the notifications, as many as there is room for up to ten, over the month if the clock has it. The
+- *Both panels are one function*, `Bar::aside`: the notifications, in stacks, as many as there is room for up to ten, over the month if the clock has it. The
   cards, the boxes to answer in and what puts them away are the main pill's (`Bar::note`), so all of them have the same tint: the icon's colour
   (`lumbak_core::tint`), painted once with the card, from its left side to nothing.
 - *Their own pill* is a widget (`Widget::Notes`) that the option puts on the bar and not the list of `widgets`: its place in the row, the

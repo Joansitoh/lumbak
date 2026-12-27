@@ -231,14 +231,18 @@ impl Bar {
 
     /// Where that is in the screen's window, in the open panel.
     pub(in crate::bar) fn home_spot(&self, spot: Spot) -> Option<Shape> {
-        let (at, on) = (self.spots.iter().find(|s| s.1 == spot)?.0, self.panel_at(Panel::Home));
+        let panel = self.open.filter(|p| matches!(p, Panel::Month | Panel::Widget(Widget::Notes))).unwrap_or(Panel::Home);
+        let (at, on) = (self.spots.iter().find(|s| s.1 == spot)?.0, self.panel_at(panel));
         Some(Shape { x: on.x + at.x, y: on.y + at.y, ..at })
     }
 
-    /// What a button of the player is for, in words: it has only its sign.
+    /// What a button of the player is for, in words: it has only its sign. And so has the one that quiets the notifications.
     pub fn said_of(&self, spot: Spot) -> Option<&'static str> {
-        self.player.as_ref()?;
         let say = crate::say::<&'static str>;
+        if spot == Spot::Tile(Tile::Quiet) {
+            return Some(say("Do not disturb", "No molestar"));
+        }
+        self.player.as_ref()?;
         Some(match spot {
             Spot::Back => say("Back", "Atrás"),
             Spot::Previous => say("Previous", "Anterior"),
@@ -558,7 +562,7 @@ mod tests {
     }
 
     fn day<'a>(track: Option<&'a Track>, played: Option<Played>) -> Home<'a> {
-        Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M"; 7], track, cover: None, own: None, played, timer: None, part: 0.0, todo: &[], notes: &[], volume: None }
+        Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M"; 7], track, cover: None, own: None, played, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None }
     }
 
     /// The panel open on a bar that isn't there, and the player in its place.

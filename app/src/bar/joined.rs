@@ -232,7 +232,7 @@ impl Bar {
         let mut told = Told { stand: &self.quick.stand, old: std::mem::take(&mut self.joint.parts), parts: Vec::new() };
         let mut shown = (0, 0);
         if let Some(day) = self.joint.day.as_ref().filter(|_| self.joined()) {
-            let home = Home { greeting: "", date: &day.date, time: "", today: day.today, shown: day.shown, month: &day.month, days: std::array::from_fn(|n| &day.days[n][..]), track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], volume: None };
+            let home = Home { greeting: "", date: &day.date, time: "", today: day.today, shown: day.shown, month: &day.month, days: std::array::from_fn(|n| &day.days[n][..]), track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None };
             shown = day.shown;
             let line = own - edge + px(BEFORE);
             told.show(Key::Line, (edge, line), (inner, 1.0), String::new(), &mut |dc, _| fill(dc, Shape { x: 0.0, y: 0.0, w: inner, h: 1.0, r: 0.0 }, Color { A: 24, ..WHITE }))?;
@@ -315,7 +315,7 @@ mod tests {
 
     fn day(month: u8) -> Home<'static> {
         let month_of = ["September 2026", "October 2026", "November 2026", "December 2026"][month as usize - 9];
-        Home { greeting: "Hello", date: "Sunday, December 27", time: "12:34", today: Date { year: 2026, month: 12, day: 27 }, shown: (2026, month), month: month_of, days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], volume: None }
+        Home { greeting: "Hello", date: "Sunday, December 27", time: "12:34", today: Date { year: 2026, month: 12, day: 27 }, shown: (2026, month), month: month_of, days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None }
     }
 
     fn tell(t: &mut Seen) -> Result<()> {

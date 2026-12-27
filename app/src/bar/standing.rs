@@ -186,8 +186,9 @@ impl Bar {
         let Some((part, size)) = self.panel_of_row() else { return row };
         let from = row[part as usize];
         let ((start, long), spare) = (self.run(from), if part == Part::Status { self.month_spare(Panel::Quick) } else { 0.0 });
-        let at = self.beside(from, self.above(), start + long / 2.0, (size.0, size.1 + spare), self.px(AROUND));
-        row[part as usize] = Shape { h: size.1, r: self.corner(self.px(28.0)), ..at };
+        let (more, up) = self.open.map_or((0.0, 0.0), |panel| self.stretched(panel));
+        let at = self.beside(from, self.above(), start + long / 2.0, (size.0, size.1 + spare - more), self.px(AROUND));
+        row[part as usize] = Shape { y: at.y - up, h: size.1, r: self.corner(self.px(28.0)), ..at };
         row
     }
 

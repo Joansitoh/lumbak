@@ -109,9 +109,9 @@ impl Bar {
         self.noticed() == (notified && self.notices())
     }
 
-    /// The pointer is on the card, or it is being answered.
+    /// The pointer is on the card, or it is being answered, or its menu is open.
     pub fn on_notice(&self) -> bool {
-        self.noticed() && (self.answering() || self.pointer.is_some_and(|(x, y)| self.hit_notice(x, y).is_some()))
+        self.noticed() && (self.answering() || self.menu_shown() || self.pointer.is_some_and(|(x, y)| self.hit_notice(x, y).is_some()))
     }
 
     /// The middle of the card, or of the pill: for a trial's pointer.
