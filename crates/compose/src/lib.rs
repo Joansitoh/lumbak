@@ -36,7 +36,7 @@ pub use deck::{Deck, Leaf, Pose};
 pub use flag::{FLAG, flag};
 pub use glass::{Glass, Look, Shape, Swing};
 pub use mote::{Berth, Mote};
-pub use paint::{Context, Digits, PAINTS, Painter, Surface, Text, arrive, ball, cover, fill, fill_but, leave, leave_in, logo, picture, shaded};
+pub use paint::{Context, Digits, PAINTS, Painter, Surface, Text, arrive, ball, cover, fill, fill_but, leave, leave_in, logo, picture, shaded, washed};
 pub use plate::Plate;
 pub use puppet::{Foothold, Puppet};
 pub use rail::Rail;

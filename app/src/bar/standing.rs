@@ -258,7 +258,7 @@ impl Bar {
             self.time.resize(wide as u32, high as u32)?;
         }
         self.time.paint(|dc| said.iter().try_for_each(|(line, pen, x, y)| pen.draw(dc, line, *x, *y, wide)))?;
-        if grows { self.lay() } else { Ok(()) }
+        if grows { self.lay().and_then(|()| self.set_day(true)) } else { Ok(()) }
     }
 
     /// The same on a flat bar: the time and the day under it, as `Bar::tell_flat`.

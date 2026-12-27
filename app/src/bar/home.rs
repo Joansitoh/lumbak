@@ -8,6 +8,9 @@ use super::*;
 use lumbak_core::quick::{Mode, Tile};
 use lumbak_compose::{Level, Piece, Rail, Ring, Stand, Swing};
 use lumbak_core::blocks::Kind;
+use lumbak_core::cover::main_colour;
+use lumbak_core::settings::News;
+use lumbak_core::tint;
 use lumbak_core::month::{self, Date, First};
 use lumbak_core::pill::Track;
 use lumbak_core::played::{Played, figures};
@@ -64,6 +67,10 @@ fn drop_of_glass(dc: &Context, at: Shape, tint: Color, line: f32) -> Result<()> 
 const PARTS: f32 = 40.0;
 /// From the word over the notifications to the first: the light on "Clear all" ends a little before it.
 const NEWS: f32 = 34.0;
+/// The same where they are what the panel is about, and that is its head; and how much there is of an app's colour on its cards,
+/// and how far along them.
+const HEADS: f32 = 44.0;
+const TINT: (u8, f32) = (78, 0.72);
 const PART: f32 = 32.0;
 const WORDS: f32 = 44.0;
 const MONTH: f32 = 34.0;
@@ -72,7 +79,9 @@ const WEEK: f32 = 38.0;
 /// What stands out a little from the glass: a card, a button.
 pub(super) const RAISED: Color = Color { A: 17, ..WHITE };
 
-/// In a block of the Start menu: the least there is room in for the time beside the day, and the most notifications.
+/// In a block of the Start menu: the least there is room in for the time beside the day, and the most notifications (in a
+/// panel of their own, too).
+// ponytail: the rest wait until one of these goes, as in the main pill's; a list that rolls, if anybody keeps so many.
 const BOTH: f32 = 250.0;
 const MANY: usize = 10;
 /// The box to write something to do in is asked for as a notification's is, by this id, which none of Windows' has.
@@ -389,7 +398,7 @@ fn fits(room: f32, rest: f32, notes: &[f32], title: f32, month: f32) -> (usize, 
     }
 }
 
-fn image(dc: &Context, p: &Icon, x: f32, y: f32, side: f32) -> Result<()> {
+pub(super) fn image(dc: &Context, p: &Icon, x: f32, y: f32, side: f32) -> Result<()> {
     let scale = (side / p.w.max(p.h) as f32).min(1.0);
     let (w, h) = ((p.w as f32 * scale).round(), (p.h as f32 * scale).round());
     picture(dc, &p.bgra, (p.w, p.h), (x + ((side - w) / 2.0).round(), y + ((side - h) / 2.0).round()), (w, h))
@@ -555,32 +564,86 @@ impl Bar {
         self.chosen.calendar_on_clock && !self.flat()
     }
 
-    /// The clock's panel shows the month of `home`, which is all it has: always as high. Told before it opens, and while
-    /// it is open.
-    pub fn dates(&mut self, home: &Home) -> Result<()> {
-        let air = self.px(EDGE - 6.0);
-        let high = self.month_high() + 2.0 * air;
-        let mut told = Told { stand: &self.dates.stand, old: std::mem::take(&mut self.dates.parts), parts: Vec::new() };
-        self.month(home, (self.px(EDGE), air, self.px(WIDE) - 2.0 * self.px(EDGE)), self.px(WEEK), &mut told)?;
-        let Told { old, parts, .. } = told;
-        self.dates.size = (self.px(WIDE), high);
-        self.dates.stand.tall(high, None)?;
-        self.spots = spots_of(&parts);
-        self.dates.relight(&parts, &self.spots)?;
-        // (Opening, nobody sees it: everything is in its place, and what is gone is dropped.)
-        let (opening, way) = (self.open != Some(Panel::Month), turned(&old, home.shown, self.px(40.0)));
-        for p in parts.iter().filter(|p| p.new || opening) {
-            p.piece.put(p.x, high - p.y)?;
-            if !opening {
-                month_comes(&p.piece.surface, way)?;
-            }
+    /// What the clock's panel is made of, or that of the notifications' own pill.
+    pub(super) fn aside_of(&mut self, panel: Panel) -> &mut Pieces {
+        if panel == Panel::Month { &mut self.dates } else { &mut self.news.pieces }
+    }
+
+    /// The clock's panel, or that of the notifications' own pill, shows what of `home` is there and not in the main pill's: the
+    /// notifications, as many as there is room for, and under them the month, which is always as high. Told before it opens,
+    /// and while it is open. (Any other panel: nothing.)
+    pub fn aside(&mut self, painter: &Painter, panel: Panel, home: &Home, icons: &mut Icons) -> Result<()> {
+        if !matches!(panel, Panel::Month | Panel::Widget(Widget::Notes)) {
+            return Ok(());
         }
-        self.dates.parts = parts;
-        for p in old.into_iter().filter(|_| !opening) {
-            month_goes(&p.piece.surface, way)?;
+        let scale = self.screen.scale;
+        let px = move |v: f32| (v * scale).round();
+        let (edge, air, wide) = (px(EDGE), px(EDGE - 6.0), px(WIDE));
+        let (inner, tall, dates) = (wide - 2.0 * edge, self.month_high(), panel == Panel::Month);
+        let (news, calendar) = (!dates || self.news_in() == News::Clock, dates && self.month_apart());
+        let notes = if news { &home.notes[..home.notes.len().min(MANY)] } else { &[] };
+        let note_high = |extra: &Extra| px(NOTE) + px(PARTS) * reply::rows(extra) as f32;
+        let highs: Vec<f32> = notes.iter().map(|n| note_high(n.4) + px(6.0)).collect();
+        let (some, month) = fits(self.tallest(), 2.0 * air, &highs, px(HEADS), if calendar { tall + px(8.0) } else { 0.0 });
+        let (notes, month) = (&notes[..some], calendar && (month || some == 0));
+
+        let old = std::mem::take(&mut self.aside_of(panel).parts);
+        let mut told = Told { stand: if dates { &self.dates.stand } else { &self.news.pieces.stand }, old, parts: Vec::new() };
+        let mut y = air;
+        if !notes.is_empty() {
+            self.news((edge, y, inner), true, &mut told)?;
+            y += px(HEADS);
+            for note in notes {
+                let high = note_high(note.4);
+                self.note(note, icons, (edge, y, inner), high, &mut told)?;
+                y += high + px(6.0);
+            }
+            y += if month { px(8.0) } else { -px(6.0) };
+        } else if !month {
+            let what = crate::say("No new notifications", "No hay notificaciones nuevas");
+            let (w, h) = self.dim.measure(what)?;
+            let (w, high) = (w.ceil().min(inner), px(64.0));
+            told.show(Key::Nothing(what), (((wide - w) / 2.0).round(), y + ((high - h) / 2.0).round()), (w + 1.0, h.ceil()), String::new(), &mut |dc, _| self.dim.draw(dc, what, 0.0, 0.0, w + 1.0))?;
+            y += high;
+        }
+        if month {
+            self.month(home, (edge, y, inner), px(WEEK), &mut told)?;
+            y += tall;
+        }
+        let high = y + air;
+        let Told { old, mut parts, .. } = told;
+        let opening = self.open != Some(panel);
+        self.boxes(painter, home, &mut parts, opening)?;
+
+        let spots = spots_of(&parts);
+        let pieces = self.aside_of(panel);
+        let was = std::mem::replace(&mut pieces.size, (wide, high)).1;
+        pieces.relight(&parts, &spots)?;
+        self.spots = spots;
+        if !dates {
+            self.widgets[Widget::Notes as usize].size = (wide, high);
+        }
+        if opening {
+            // Nobody sees it: everything is in its place, and what is gone is dropped.
+            let pieces = self.aside_of(panel);
+            pieces.parts = parts;
+            pieces.stand.tall(high, None)?;
+            return pieces.parts.iter().try_for_each(|p| p.piece.put(p.x, high - p.y));
+        }
+        if was != high {
+            self.lay()?;
+        }
+        let (swing, way) = (self.glass_of(panel).swing(), turned(&old, home.shown, px(40.0)));
+        let after = self.edgeward(if high > was { px(10.0) } else { -px(10.0) });
+        let pieces = self.aside_of(panel);
+        pieces.stand.tall(high, Some(swing))?;
+        comes(&parts, &old, high, (swing, after, way), px)?;
+        pieces.parts = parts;
+        for p in old {
+            goes(&p, false, false, way, px)?;
             self.bin(p);
         }
-        Ok(())
+        self.keep_draft(painter, |id| home.notes.iter().any(|n| n.0 == id))
     }
 
     /// What is playing, as wide as `inner` from `edge` and from `y` down: its card, or with `bare` only what is on it. Where it is too
@@ -694,11 +757,17 @@ impl Bar {
         Ok(())
     }
 
-    /// What is over the notifications, and what puts them all away, in the same way.
-    fn news(&self, (edge, y, inner): (f32, f32, f32), told: &mut Told) -> Result<()> {
+    /// What is over the notifications, and what puts them all away, in the same way. `heads`: it is the head of the panel.
+    fn news(&self, (edge, y, inner): (f32, f32, f32), heads: bool, told: &mut Told) -> Result<()> {
         let (px, dim, soft) = (|v| self.px(v), &self.dim, if self.flat() { 0.0 } else { 1.0 });
-        told.show(Key::Title, (0.0, y), (edge + inner, px(26.0)), String::new(), &mut |dc, spots| {
+        told.show(Key::Title, (0.0, y), (edge + inner, px(if heads { 32.0 } else { 26.0 })), String::new(), &mut |dc, spots| {
             let (word, clear) = (crate::say("Notifications", "Notificaciones"), crate::say("Clear all", "Borrar todas"));
+            if heads {
+                self.title.draw(dc, word, edge, ((px(32.0) - self.title.measure(word)?.1) / 2.0).round(), f32::MAX)?;
+                let x = edge + inner - dim.measure(clear)?.0 - px(26.0);
+                spots.push((chip(dc, dim, self.screen.scale, soft, x.round(), 0.0, clear)?, Spot::Clear));
+                return Ok(());
+            }
             dim.draw(dc, word, edge, px(2.0), f32::MAX)?;
             let (cw, ch) = dim.measure(clear)?;
             dim.draw(dc, clear, edge + inner - cw, px(2.0), f32::MAX)?;
@@ -719,6 +788,12 @@ impl Bar {
         told.show(Key::Note(*id, reply::rows(extra)), (0.0, y), (wide, high), format!("{name}\n{text}\n{}\n{}", icon.is_some(), reply::says(extra)), &mut |dc, spots| {
             let row = Shape { x: edge, y: 0.0, w: inner, h: high, r: px(12.0) * soft };
             fill(dc, row, RAISED)?;
+            // (Whose it is, at a glance: its icon's colour, from its side.)
+            let colour = |icon: &Icon| tint::of_icon(&icon.bgra).or(main_colour(&icon.bgra).map(|(r, g, b)| [r, g, b]));
+            if let Some([r, g, b]) = icon.filter(|_| soft > 0.0).and_then(colour) {
+                let of = |a| Color { A: a, R: r, G: g, B: b };
+                lumbak_compose::washed(dc, row, &[(0.0, of(TINT.0)), (TINT.1, of(0)), (1.0, of(0))])?;
+            }
             spots.push((row, Spot::Note(*id)));
             if let Some(icon) = icon {
                 image(dc, icon, edge + px(10.0), px(10.0), px(24.0))?;
@@ -952,7 +1027,7 @@ impl Bar {
             }
             Kind::Notes if home.notes.is_empty() => nothing(&mut told, crate::say("No new notifications", "No hay notificaciones nuevas"))?,
             Kind::Notes => {
-                self.news((0.0, 0.0, wide), &mut told)?;
+                self.news((0.0, 0.0, wide), false, &mut told)?;
                 home.notes.iter().take(MANY).try_fold(px(NEWS), |y, note| {
                     let high = px(NOTE) + px(PARTS) * reply::rows(note.4) as f32;
                     self.note(note, icons, (0.0, y, wide), high, &mut told).map(|_| y + high + px(4.0))
@@ -1003,7 +1078,8 @@ impl Bar {
         let greets = !self.start_in_pill() || self.chosen.start_greeting;
         let rest = over + if greets { px(HEAD) } else { 0.0 } + if home.track.is_some() { px(PLAYING + 12.0) } else { 0.0 } + px(ROW + 12.0) + last + under;
         let note_high = |extra: &Extra| px(NOTE) + px(PARTS) * reply::rows(extra) as f32;
-        let highs: Vec<f32> = home.notes.iter().take(3).map(|n| note_high(n.4) + px(4.0)).collect();
+        let most = if self.news_in() == News::Pill { 3 } else { 0 };
+        let highs: Vec<f32> = home.notes.iter().take(most).map(|n| note_high(n.4) + px(4.0)).collect();
         let (notes, month) = fits(room, rest, &highs, px(NEWS) + px(8.0), tall);
         let month = month && !self.month_apart();
         let (face, dim, title, big, glyph) = (&self.face, &self.dim, &self.title, &self.big, &self.glyph);
@@ -1051,7 +1127,7 @@ impl Bar {
         // The newest notifications.
         let notes = &home.notes[..notes];
         if !notes.is_empty() {
-            self.news((edge, y, inner), &mut told)?;
+            self.news((edge, y, inner), false, &mut told)?;
             y += px(NEWS);
             for note in notes {
                 let high = note_high(note.4);
@@ -1270,7 +1346,7 @@ mod tests {
             assert_eq!(whole - t.bar.home_size().1, t.bar.month_high());
 
             let (shut, middle) = (t.bar.shapes(), |s: Shape| (s.x + s.w / 2.0, s.y + s.h / 2.0));
-            t.bar.dates(&day(12))?;
+            t.bar.aside(&t.painter, Panel::Month, &day(12), &mut t.icons)?;
             t.bar.open(Some(Panel::Month))?;
             let at = t.bar.panel_at(Panel::Month);
             assert!(at.x >= 0.0 && at.y >= 0.0 && at.x + at.w <= SIZE.0 as f32 && at.y + at.h <= SIZE.1 as f32 && (at.w, at.h) == t.bar.dates_size(), "{look:?} {position:?} {at:?}");
@@ -1295,10 +1371,10 @@ mod tests {
     #[test]
     fn turning_the_clocks_month_paints_the_month_alone() -> Result<()> {
         let mut t = Seen::with(Settings { calendar_on_clock: true, ..Settings::default() }, 1.0)?;
-        t.bar.dates(&day(12))?;
+        t.bar.aside(&t.painter, Panel::Month, &day(12), &mut t.icons)?;
         t.bar.open(Some(Panel::Month))?;
         let mut turn = |month| -> Result<usize> {
-            t.bar.dates(&day(month))?;
+            t.bar.aside(&t.painter, Panel::Month, &day(month), &mut t.icons)?;
             assert_eq!(t.bar.dates.parts.len(), 2);
             Ok(t.bar.dates.parts.iter().filter(|p| p.new).count())
         };

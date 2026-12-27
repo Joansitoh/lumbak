@@ -112,6 +112,8 @@
 //!                           writes itself, a code and a call (some 18 s, and it ends by itself; see `fake_pill`). Nothing of the user's is read, and nothing reaches Windows
 //!   --fake-resume           a trial of the main pill asking whether to open the apps of the last session: made-up ones, with a notification over the
 //!                           question, Yes, and No (some 12 s, and it ends by itself; see `resume`). Nothing is opened, moved nor kept
+//!   --fake-messages         a trial of the notifications out of the main pill: made-up ones come and go in a pill of their own, which opens, and
+//!                           then with the clock, whose mark counts them (some 15 s, and it ends by itself; see `fake_messages`)
 #![windows_subsystem = "windows"]
 
 mod accent;
@@ -122,6 +124,7 @@ mod cards;
 mod devices;
 mod drops;
 mod fake_calls;
+mod fake_messages;
 mod fake_player;
 mod fake_pill;
 mod fake_windows;
@@ -295,6 +298,8 @@ const WM_FAKE_WINDOWS: u32 = WM_APP + 25;
 const WM_CALLS: u32 = WM_APP + 63;
 /// Posted by the trial of the main pill, with its step (see `fake_pill`).
 const WM_FAKE_PILL: u32 = WM_APP + 67;
+/// And by that of the notifications out of it (`fake_messages`).
+const WM_FAKE_MESSAGES: u32 = WM_APP + 73;
 /// Posted when what the last session left open has been read; and by its trial, with its step (see `resume`).
 const WM_RESUME: u32 = WM_APP + 75;
 const WM_PLAY_RESUME: u32 = WM_APP + 76;
@@ -947,12 +952,14 @@ impl Mind {
         self.state.turn(now);
         let (face, behind) = (pill::face(&self.state, now), pill::behind(&self.state, now));
         let held = || self.held.iter().flatten().map(|n| n.id);
-        if bars.iter().any(|bar| bar.opened() == Some(Panel::Notes)) {
+        if bars.iter().any(|bar| bar.opened() == Some(bar.news_panel())) {
             self.looked = held().collect();
         }
-        let some = held().any(|id| !self.looked.contains(&id));
+        let new = held().filter(|id| !self.looked.contains(id)).count();
+        let from: Vec<&str> = self.held.iter().flatten().map(|n| &n.app[..]).collect();
         for bar in bars {
-            bar.noted(painter, some)?;
+            bar.noted(painter, new > 0)?;
+            bar.heard(painter, icons, &from, new)?;
             // (On a card of its own a notification covers nothing the pill says.)
             bar.notice(painter, self.notice(now).as_ref(), icons)?;
             bar.say(if bar.noticed() { &behind } else { &face }, icons, self.cover.as_ref())?;
@@ -962,7 +969,7 @@ impl Mind {
             match bar.opened() {
                 Some(Panel::Home) => self.home(|home| bar.head(painter, home, icons))?,
                 Some(Panel::Start) => self.home(|home| bar.blocks_say(painter, home, icons))?,
-                Some(Panel::Month) => self.home(|home| bar.dates(home))?,
+                Some(panel @ (Panel::Month | Panel::Widget(Widget::Notes))) => self.home(|home| bar.aside(painter, panel, home, icons))?,
                 Some(Panel::Calendar) => self.home(|home| bar.calendar(painter, home))?,
                 Some(Panel::Notes) => bar.notes(painter, self.held.as_deref().unwrap_or_default(), icons)?,
                 _ => {}
@@ -1833,7 +1840,8 @@ fn run() -> Result<()> {
     mark("the tray's signs, the switcher ready, icons asked for");
     let (songs, previews, player_plays) = (has("--fake-songs"), has("--fake-previews"), has("--fake-player"));
     let flyouts_play = has("--fake-flyouts");
-    let (pill_play, resume_play) = (has("--fake-pill"), has("--fake-resume"));
+    let messages_play = has("--fake-messages");
+    let (pill_play, resume_play) = (has("--fake-pill") || messages_play, has("--fake-resume"));
     let fake = has("--fake-notes") || songs || flyouts_play || player_plays || pill_play || resume_play;
     let accents_play = has("--fake-accent");
     let blocks_play = has("--fake-blocks");
@@ -1846,7 +1854,7 @@ fn run() -> Result<()> {
     resume::saw(&apps.all);
     again.begin();
     _ = lyrics::KEPT.set(data.join("lyrics"));
-    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
+    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if messages_play { fake_messages::begin } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
     let mut turned = turned::Turned::new(trial);
     mark("the readers and the cards");
@@ -2325,8 +2333,9 @@ fn run() -> Result<()> {
                 let i = bars.iter().position(|b| if flat { b.screen.rect.left == 0 && b.screen.rect.top == 0 } else { on(b.screen.rect) }).unwrap_or(0);
                 if let Some(bar) = bars.get(i) {
                     let panel = match (m.wParam.0, flat) {
-                        (0, false) => Panel::Home,
-                        (0, true) => Panel::Notes,
+                        // (With none, their own pill isn't there: the main one's, as always.)
+                        (0, _) if bar.news_panel() == Panel::Widget(Widget::Notes) && mind.held.as_ref().is_none_or(Vec::is_empty) => Panel::Home,
+                        (0, _) => bar.news_panel(),
                         // (Windows 7's and 8.1's signs open what those had in its place.)
                         _ => (0..8).filter_map(|n| bar.flyout_of(Hit::Sign(n))).find(|p| *p != Panel::Volume).unwrap_or(Panel::Quick),
                     };
@@ -2346,8 +2355,9 @@ fn run() -> Result<()> {
                                 tuning.changed();
                             }
                             _ => {
-                                bars[i].open(Some(panel))?;
                                 mind.month = None;
+                                mind.home(|home| bars[i].aside(&painter, panel, home, &mut icons))?;
+                                bars[i].open(Some(panel))?;
                                 mind.speak(&painter, &mut bars, &mut icons)?;
                                 tune_one(&mut bars[i], &painter, heard, &tuned, leaving)?;
                                 tuning.changed();
@@ -2546,6 +2556,9 @@ fn run() -> Result<()> {
                     again.play(m.wParam.0, bar, &mut mind.state, &mut apps)?;
                     mind.speak(&painter, &mut bars, &mut icons)?;
                 }
+            } else if m.hwnd.is_invalid() && m.message == WM_FAKE_MESSAGES {
+                fake_messages::play(m.wParam.0, &mut chosen, &mut bars, &painter, &mut start, &mut mind, &mut icons)?;
+                mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_COPIED {
                 bars.iter_mut().for_each(|bar| bar.copied(m.lParam.0 as u32));
                 mind.speak(&painter, &mut bars, &mut icons)?;
@@ -3601,13 +3614,10 @@ fn run() -> Result<()> {
                         if let Some(panel) = flyout {
                             if opens {
                                 opened = Some((h, before.unwrap_or_else(|| GetForegroundWindow())));
-                                if panel == Panel::Month {
-                                    mind.month = None;
-                                    mind.home(|home| bars[i].dates(home))?; // (a pill grows to what it holds)
-                                }
+                                mind.month = None;
+                                mind.home(|home| bars[i].aside(&painter, panel, home, &mut icons))?; // (a pill grows to what it holds)
                                 bars[i].open(Some(panel))?;
                                 if panel != Panel::Volume {
-                                    mind.month = None;
                                     mind.speak(&painter, &mut bars, &mut icons)?;
                                 }
                                 if tuned_to(&bars[i]) {
@@ -3615,7 +3625,7 @@ fn run() -> Result<()> {
                                     tuning.changed();
                                 }
                                 // (Windows doesn't always say that one went: they are read again.)
-                                if panel == Panel::Notes && !fake {
+                                if panel == bars[i].news_panel() && !fake {
                                     post(WM_NOTES);
                                 }
                                 if !trial {
@@ -3682,6 +3692,7 @@ fn run() -> Result<()> {
                                     Widget::Ai => ais.opens(&mut bars[i], &painter)?,
                                     Widget::Devices => devices.opens(&mut bars[i], &painter)?,
                                     Widget::Talk => talks.opens(&mut bars[i], &painter)?,
+                                    Widget::Notes => {} // (it is one of the flyouts, above)
                                 }
                                 bars[i].open(Some(Panel::Widget(widget)))?;
                                 if !trial {
@@ -3765,7 +3776,7 @@ fn run() -> Result<()> {
                         let name = app.map(|(_, b)| folders::called(b)).unwrap_or_default();
                         let over = app.map(|(on, app)| About { on, name: &name, of: Of::App(app, state::is_pinned(&pins, &app.app)) });
                         let over = over.or_else(|| match beneath {
-                            Some(Hit::Widget(widget)) => Some(About::widget(widget)),
+                            Some(Hit::Widget(widget)) if widget != Widget::Notes => Some(About::widget(widget)),
                             Some(Hit::Tasks) => Some(About::widget(Widget::Load)),
                             Some(Hit::Again) => Some(About::widget(Widget::Ai)),
                             Some(Hit::Bluetooth) => Some(About::widget(Widget::Devices)),

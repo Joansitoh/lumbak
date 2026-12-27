@@ -31,12 +31,12 @@ const STEPS: [Step; 11] = [Step::Over, Step::Out, Step::Cross, Step::Box, Step::
 /// Whose volume is turned.
 const LOUD: &str = r"C:\Windows\System32\mspaint.exe";
 
-fn note(id: u32, app: &str, name: &str, title: &str, text: &str, extra: Extra) -> notes::Note {
+pub fn note(id: u32, app: &str, name: &str, title: &str, text: &str, extra: Extra) -> notes::Note {
     let app = if app.is_empty() { String::new() } else { format!(r"C:\Windows\System32\{app}.exe") };
     notes::Note { id, app, app_name: name.into(), title: title.into(), text: text.into(), when: std::time::SystemTime::now(), extra: Arc::new(extra) }
 }
 
-fn hold(all: &[notes::Note]) {
+pub fn hold(all: &[notes::Note]) {
     *NOTES.lock().unwrap_or_else(PoisonError::into_inner) = Some(all.to_vec());
     post(WM_NOTES_READ);
 }

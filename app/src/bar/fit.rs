@@ -59,7 +59,7 @@ impl Bar {
         let (gap, end) = (self.px(GAP), self.px(self.end_air()));
         let shown: Vec<_> = self.widgets.iter().map(|w| w.widths()).collect();
         let (pill, words) = self.pill_wide();
-        let widths = [pill, self.px(self.first()) + self.px(SLOT) * apps as f32 + self.px(PAD), self.signs_width() + 2.0 * self.px(self.end_air() - 5.0), self.pair(self.time.size()).0 as f32 + 2.0 * end];
+        let widths = [pill, self.px(self.first()) + self.px(SLOT) * apps as f32 + self.px(PAD), self.signs_width() + 2.0 * self.px(self.end_air() - 5.0), self.day_long() + 2.0 * end];
         let others = shown.iter().filter(|w| w.0 > 0.0).count();
         let gaps = widths.len() - 1 + others;
         // (With the same air between it and the sides of the screen as between two pills.)
@@ -253,7 +253,7 @@ pub(super) mod tests {
         pub fn with(chosen: Settings) -> Result<Self> {
             let engine = Engine::new()?;
             let painter = Painter::new(&engine)?;
-            let chosen = Settings { widgets: Widget::ALL.map(|w| w.0).to_vec(), load_values: Load::ALL.map(|l| l.0).to_vec(), load_disks: LoadDisks::All, ..chosen };
+            let chosen = Settings { widgets: Widget::ALL.map(|w| w.0).to_vec(), load_values: Load::ALL.map(|l| l.0).to_vec(), load_disks: LoadDisks::All, notifications: lumbak_core::settings::News::Own, ..chosen };
             let mut screen = Screen::unseen(&engine, 1920, 1080, 1.0)?;
             screen.edge = chosen.position;
             if screen.edge.stands() {
@@ -271,6 +271,7 @@ pub(super) mod tests {
             let mut icons = Icons::new();
             let call = super::super::talk::Call { app: String::new(), name: "Made up".into(), began: std::time::Instant::now(), microphone: None, sound: None };
             bar.talk(&painter, &mut icons, Some(&call), None)?;
+            bar.heard(&painter, &mut icons, &["a", "b"], 2)?;
             let track = Track { title: "A made-up song with quite a long name".into(), artist: "Nobody".into(), app: String::new(), playing: true };
             bar.say(&Face::Media(track), &mut icons, None)?;
             Ok(Trial { bar, painter, icons, engine })

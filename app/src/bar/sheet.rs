@@ -1201,6 +1201,16 @@ impl Plan<'_> {
                     ]),
                     ours,
                 ),
+                (
+                    say("Notifications", "Notificaciones"),
+                    say("Where they are, and what Win+N opens.", "Dónde están y qué abre Win+N."),
+                    Control::Words(&[
+                        (say("Main pill", "Píldora principal"), settings::News::Pill),
+                        (say("On their own", "Aparte"), settings::News::Own),
+                        (say("With the clock", "Con el reloj"), settings::News::Clock),
+                    ].map(|(name, to)| (name, Some(with(&|s| s.notifications = to)), chosen.notifications == to))),
+                    ours,
+                ),
             ])?;
                 // (The last: it grows and shrinks, and nothing of the page is under it to be painted again.)
                 self.card(Of::Quick, x, end + between, inner, chosen)?
@@ -2562,8 +2572,8 @@ mod tests {
         };
         assert_eq!([held(Tab::Look)?, held(Tab::Start)?], [(0, true); 2]);
         accent::follow(yellow, true);
-        // Glass and the edge; of the bar the monitors, what doesn't fit and the calendar; of Start the kind, its mark and its place.
-        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [2, 3, 3]);
+        // Glass and the edge; of the bar the monitors, what doesn't fit, the calendar and the notifications; of Start the kind, its mark and its place.
+        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [2, 4, 3]);
         let start = plan(Tab::Start, yellow)?;
         let dark = accent::ink(accent::now(), accent::WORDS);
         let mark: Vec<_> = start.over.iter().filter(|(at, _)| start.inked.iter().any(|lit| inside(lit, at.x, at.y))).collect();
@@ -2664,7 +2674,7 @@ mod tests {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };
-                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order, s.resume_apps);
+                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock, s.notifications), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order, s.resume_apps);
                 assert!(asleep(to) == asleep(&from), "{}", entry.name);
                 // What a click would change, all together.
                 read.screens = if to.screens != from.screens { to.screens } else { read.screens };

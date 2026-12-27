@@ -1764,6 +1764,15 @@ A aparência dos ícones
 In the main pill's panel, or by clicking the clock.
 No painel da pílula principal ou ao clicar no relógio.
 
+Where they are, and what Win+N opens.
+Onde ficam e o que Win+N abre.
+
+On their own
+À parte
+
+With the clock
+Com o relógio
+
 Turns Wi-Fi on and off, and lists the networks.
 Liga e desliga o Wi-Fi e mostra as redes.
 
