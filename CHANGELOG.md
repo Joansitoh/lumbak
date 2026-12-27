@@ -7,7 +7,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### New
 
-- **lumbak 2**: rebuilt from scratch. It is one file under 4 MB, uses about half the memory, starts at once, and everything in it moves smoothly.
+- **lumbak 2**: rebuilt from scratch. It is one file under 5 MB, uses about half the memory, starts at once, and everything in it moves smoothly.
 - **Looks**: Islands (floating pills), Base (one bar against the edge), and Windows 10, 8.1 and 7, each with its own Start menu, tray and panels. Glass or liquid glass.
 - **The main pill** shows what's playing with its cover, your notifications (reply from there) and the calendar. Win + N opens it, and Win + A the quick settings.
 - **Alt + Tab**: live pictures, icons or a list. Type to find a window; Delete or its X closes it.
