@@ -67,23 +67,41 @@ pub fn its_keys(found: &[(String, String)]) -> Option<[usize; 2]> {
 pub enum Says {
     /// In no call, though it may still have the microphone open.
     Out,
-    /// In one, and silent or muted.
+    /// In one, and silent.
     In,
+    /// The microphone muted; and the sound, which mutes both.
+    Muted,
+    Deaf,
     Heard,
 }
 
+impl Says {
+    /// Whether its microphone and its sound are muted ([`What`]). None: it says nothing of them.
+    pub fn muted(self) -> Option<[bool; 2]> {
+        match self {
+            Says::Out => None,
+            Says::In | Says::Heard => Some([false; 2]),
+            Says::Muted => Some([true, false]),
+            Says::Deaf => Some([true; 2]),
+        }
+    }
+}
+
 /// What that picture (BGRA) says: a disc of bright green while the user is heard; a dark ring of green, seen through, while they are silent; a
-/// white sign crossed in red with the microphone or the sound muted; and in no call its logo, white, with a red dot at its top or without. None:
+/// white sign crossed in red with the microphone (which has a foot in the middle) or the sound (which hasn't) muted; and in no call its logo, white, with a red dot at its top or without. None:
 /// it is none of these.
 pub fn says(bgra: &[u8]) -> Option<Says> {
-    let (mut bright, mut dark, mut white, mut crossed) = (0, 0, 0, 0);
-    let half = bgra.len() / 8;
+    let (mut bright, mut dark, mut white, mut crossed, mut foot) = (0, 0, 0, 0, 0);
+    let (half, side) = (bgra.len() / 8, (bgra.len() / 4).isqrt());
     for (n, p) in bgra.chunks_exact(4).enumerate().filter(|(_, p)| p[3] > 200) {
         let [b, g, r] = [p[0], p[1], p[2]].map(i32::from);
         match () {
             () if g > r + 40 && g > b + 20 => *(if g >= 150 { &mut bright } else { &mut dark }) += 1,
             () if n > half && r > 180 && g < 110 && b < 110 => crossed += 1,
-            () if r.min(g).min(b) > 200 => white += 1,
+            () if r.min(g).min(b) > 200 => {
+                white += 1;
+                foot += usize::from((n % side).abs_diff(side / 2) <= side / 16 && n / side * 5 >= side * 4);
+            }
             () => {}
         }
     }
@@ -91,7 +109,7 @@ pub fn says(bgra: &[u8]) -> Option<Says> {
     match () {
         () if over(bright, 40) => Some(Says::Heard),
         () if over(dark, 8) => Some(Says::In),
-        () if over(white, 8) => Some(if over(crossed, 1) { Says::In } else { Says::Out }),
+        () if over(white, 8) => Some(if !over(crossed, 1) { Says::Out } else if foot > 0 { Says::Muted } else { Says::Deaf }),
         () => None,
     }
 }
@@ -507,7 +525,11 @@ mod tests {
             lines.for_each(|n| picture[(n * 20 + n) * 4..][..8].copy_from_slice(&[71, 71, 240, 255, 71, 71, 240, 255]));
             picture
         };
-        assert_eq!([red(0..0), red(3..8), red(3..17)].map(|picture| says(&picture)), [Some(Says::Out), Some(Says::Out), Some(Says::In)]);
+        assert_eq!([red(0..0), red(3..8), red(3..17)].map(|picture| says(&picture)), [Some(Says::Out), Some(Says::Out), Some(Says::Muted)]);
+        // The sound's has nothing in the middle of its foot.
+        let mut sound = red(3..17);
+        (16..20).for_each(|y| sound[(y * 20 + 8) * 4..][..16].fill(0));
+        assert_eq!(says(&sound), Some(Says::Deaf));
         // And nothing that is something else.
         assert_eq!([says(&[]), says(&disc([242, 101, 88, 255], [242, 101, 88, 255]))], [None; 2]);
         let mut calls = Calls::default();

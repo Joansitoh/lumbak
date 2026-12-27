@@ -39,8 +39,8 @@ pub struct Talks {
     /// When that toast came; and the one that was answered here, which may still be among the notifications.
     since: Option<Instant>,
     answered: Option<u32>,
-    /// Discord says in the tray that it is in no call.
-    out: bool,
+    /// What Discord says in the tray: that it is in no call (nothing, inside), or in one with those two muted.
+    told: Option<Option<[bool; 2]>>,
     /// How many times something was asked to be muted, or not. (What Windows says before it has done them all is old.)
     asked: u32,
     /// A timer of the thread, 0 if there is none: the next second of the call, or the ring that nobody answers.
@@ -66,7 +66,7 @@ impl Talks {
             chosen.widgets = vec![Widget::Talk];
             std::thread::spawn(move || pretend(play));
         }
-        let mut talks = Talks { follow: None, real, call: (!real && !fake).then(|| made_up(0)), own: false, rings: None, since: None, answered: None, out: false, asked: 0, timer: 0, tell: came };
+        let mut talks = Talks { follow: None, real, call: (!real && !fake).then(|| made_up(0)), own: false, rings: None, since: None, answered: None, told: None, asked: 0, timer: 0, tell: came };
         talks.want(chosen, pins);
         talks
     }
@@ -128,10 +128,10 @@ impl Talks {
 
     /// Something in the tray is another.
     pub fn tray(&mut self, bars: &[Bar]) -> Result<()> {
-        // (That a call is over, or isn't any more, is for who follows them.)
+        // (All but that the user is heard is for who follows the calls.)
         if let Some(follow) = &self.follow
-            && let out = tray::talks(mutes_itself) == Some(Says::Out)
-            && std::mem::replace(&mut self.out, out) != out
+            && let told = tray::talks(mutes_itself).map(Says::muted)
+            && std::mem::replace(&mut self.told, told) != told
         {
             follow.tray();
         }
@@ -401,7 +401,7 @@ mod tests {
     use std::time::SystemTime;
 
     fn talks(real: bool) -> Talks {
-        Talks { follow: None, real, call: None, own: false, rings: None, since: None, answered: None, out: false, asked: 0, timer: 0, tell: || {} }
+        Talks { follow: None, real, call: None, own: false, rings: None, since: None, answered: None, told: None, asked: 0, timer: 0, tell: || {} }
     }
 
     fn note(id: u32, rings: bool, ago: Duration) -> Note {

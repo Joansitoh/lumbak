@@ -42,6 +42,9 @@ pub(crate) struct Discord {
     /// It left word that one of them changed.
     told: Arc<AtomicBool>,
     held: Option<Held>,
+    /// How both are by its picture in the tray, where that says it. It is so at once and always, and a window that isn't seen
+    /// may say how they were.
+    pub tray: Option<[bool; 2]>,
     again: (Instant, Duration),
 }
 
@@ -82,13 +85,18 @@ impl Discord {
                 wanted.AddProperty(property)?;
             }
             let told = Arc::new(AtomicBool::new(false));
-            Ok(Discord { app: app.to_string(), uia, which, wanted, word: Word(to, told.clone()).into(), told, held: None, again: (Instant::now(), AGAIN.0) })
+            Ok(Discord { app: app.to_string(), uia, which, wanted, word: Word(to, told.clone()).into(), told, held: None, tray: None, again: (Instant::now(), AGAIN.0) })
         }
     }
 
-    /// Whether it has that muted. None: its keys aren't found.
+    /// Whether it has that muted. None: it doesn't say.
     pub fn is_muted(&self, what: What) -> Option<bool> {
-        self.held.as_ref().map(|held| held.own.is_muted(what))
+        self.held.as_ref().map(|held| held.own.is_muted(what)).or(self.tray.map(|tray| tray[what as usize]))
+    }
+
+    /// Its keys are found.
+    pub fn has_keys(&self) -> bool {
+        self.held.is_some()
     }
 
     /// Ask it how it is, if there is a reason to: it left word, or it is time. `seen`: somebody sees a bar.
@@ -101,6 +109,10 @@ impl Discord {
             return;
         };
         let told = self.told.swap(false, Relaxed);
+        if let Some(says) = self.tray {
+            held.own.says(says, true, now);
+            return;
+        }
         if !told && held.own.next(seen).is_none_or(|next| now < next) {
             return;
         }
@@ -112,7 +124,7 @@ impl Discord {
 
     /// How long until it has to [`look`](Self::look) with no word from anybody.
     pub fn wait(&self, seen: bool) -> Option<Duration> {
-        let next = self.held.as_ref().map_or(seen.then_some(self.again.0), |held| held.own.next(seen));
+        let next = self.held.as_ref().map_or(seen.then_some(self.again.0), |held| held.own.next(seen && self.tray.is_none()));
         next.map(|next| next.saturating_duration_since(Instant::now()))
     }
 
@@ -124,7 +136,7 @@ impl Discord {
             self.held.as_ref()?.read()
         });
         let (Some(held), Some(says)) = (&mut self.held, says) else { return false };
-        let now = Instant::now();
+        let (now, says) = (Instant::now(), self.tray.unwrap_or(says));
         held.own.says(says, self.told.swap(false, Relaxed), now);
         if held.own.ask(what, muted, now) {
             // (Whatever that answers it may have been done: it isn't pressed twice, and what Discord says is shown in a second.)

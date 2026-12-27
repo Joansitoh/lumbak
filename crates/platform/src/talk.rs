@@ -186,6 +186,7 @@ fn run(to: Sender<Say>, from: Receiver<Say>, shared: &Mutex<Shared>, mut owed: O
             discord = Discord::new(app, to.clone()).ok();
         }
         if let Some(discord) = &mut discord {
+            discord.tray = tray::talks(|its| wins::same_key(its, &discord.app)).and_then(Says::muted);
             discord.look(seen);
         }
         // Another microphone or output of an app that is muted: that too.
@@ -228,7 +229,7 @@ fn run(to: Sender<Say>, from: Receiver<Say>, shared: &Mutex<Shared>, mut owed: O
                 (sound, Some(muted)) => Some(Sound { level: sound.map_or(1.0, |s| s.level), muted }),
                 (sound, None) => sound,
             };
-            Now { app: call.app.clone(), began: call.began, microphone: says(What::Microphone), sound: says(What::Sound), own: own(What::Microphone).is_some() }
+            Now { app: call.app.clone(), began: call.began, microphone: says(What::Microphone), sound: says(What::Sound), own: discord.as_ref().is_some_and(Discord::has_keys) }
         });
         let now = Heard { call, owed: owed.lines(), done };
         let news = std::mem::replace(&mut lock(shared).heard, now.clone()) != now;
