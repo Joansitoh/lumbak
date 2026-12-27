@@ -799,9 +799,6 @@ Um clique abre o painel de status, com o calendário embaixo.
 In the status panel: the clock and the tray are joined.
 No painel de status: o relógio e a bandeja estão unidos.
 
-In the main pill; the clock counts them.
-Na pílula principal; o relógio as conta.
-
 Seconds
 Segundos
 

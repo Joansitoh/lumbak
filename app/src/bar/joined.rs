@@ -1,5 +1,6 @@
 //! The clock in the status pill (`Settings::clock_in_status`; ours only): one pill with the tray's icons, the signs, a quiet line
-//! and the time, and one click, which has the month under the quick settings.
+//! and the time, and one click, which has the month under the quick settings. The notifications by the time, if the user has them
+//! there, are a click of their own: it has them alone in the clock's panel (`Bar::aside`), which is this pill grown too.
 //!
 //! The clock's own glass stays, as a box over that end of the pill: it goes there on the pill's swing while what it is made of
 //! fades, so the time is never painted again nor given to another. As a part of the row it is not there (`Bar::has`), and what the
@@ -122,6 +123,11 @@ impl Bar {
         }
     }
 
+    /// What opens the clock's panel, and so what a click on nothing in particular of it is on.
+    pub(super) fn opens_month(&self) -> Hit {
+        if self.joined() { Hit::Notes } else { Hit::Clock }
+    }
+
     // ---- The row
 
     /// How long the clock is along the bar.
@@ -168,9 +174,9 @@ impl Bar {
         self.tray.ends().into_iter().chain(day).collect()
     }
 
-    /// The panel is where the clock was.
+    /// The panel is where the clock was: the status pill has grown into it.
     pub(super) fn under_panel(&self) -> bool {
-        self.joined() && self.open == Some(Panel::Quick) && !self.apart()
+        self.joined() && matches!(self.open, Some(Panel::Quick | Panel::Month)) && !self.apart()
     }
 
     /// The clock goes into the status pill, or out of it to its place.
@@ -183,6 +189,16 @@ impl Bar {
             self.clock.raise()?; // (one that was dragged since is over it)
         }
         self.clock.shadow(!on, SHADES)?;
+        if !self.apart() {
+            // (An open panel is where what the other of the two shows is now, or no longer.)
+            let other = match self.open {
+                Some(Panel::Quick) => self.day_ends(),
+                Some(Panel::Month) => self.tray.ends().into(),
+                _ => Vec::new(),
+            };
+            other.into_iter().try_for_each(|end| if on { leave(end) } else { arrive(end) })?;
+            self.dates.stand.on(if on { &self.status } else { &self.clock })?;
+        }
         if self.joint.water.is_none() {
             let (cuts, runs) = (!moves(), self.said.is_some() && self.near());
             // (A PC that can't show the water has the two change in a cut.)
@@ -319,7 +335,7 @@ impl Bar {
 
     /// From the month to the panel's end. Where the pill has grown into it, its foot is where the pill was, and a click there shuts it: nothing that
     /// can be clicked is that low.
-    fn month_end(&self) -> f32 {
+    pub(super) fn month_end(&self) -> f32 {
         if self.apart() || self.screen.hangs() { self.px(END) } else { self.px(self.high()) }
     }
 
@@ -420,7 +436,7 @@ impl Bar {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::seen::{SIZE, Seen, looked_at};
     use super::*;
     use lumbak_core::quick::State;
@@ -439,12 +455,12 @@ mod tests {
         Settings { look, position, clock_in_status: true, ..Settings::default() }
     }
 
-    fn day(month: u8) -> Home<'static> {
+    pub fn day(month: u8) -> Home<'static> {
         let month_of = ["September 2026", "October 2026", "November 2026", "December 2026"][month as usize - 9];
         Home { greeting: "Hello", date: "Sunday, December 27", time: "12:34", today: Date { year: 2026, month: 12, day: 27 }, shown: (2026, month), month: month_of, days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None }
     }
 
-    fn tell(t: &mut Seen) -> Result<()> {
+    pub fn tell(t: &mut Seen) -> Result<()> {
         let network = status::Network { kind: status::NetworkKind::Wifi { bars: 4 }, internet: true, name: "Home".into() };
         let state = State { wifi: Some(true), quiet: Some(false), dark: Some(true), bluetooth: Some(true), sound: true, ..Default::default() };
         t.bar.quick(&t.painter, &Quick { sound: Some(('\u{E767}', 30)), outputs: &[("a", "Speakers", true)], apps: None, screens: &[], state, network: &network, devices: &[], battery: None, known: true, leaving: false })
@@ -595,15 +611,15 @@ mod tests {
         Ok(())
     }
 
-    /// Joined, the month is there and in no other panel, and the notifications the clock had are the main pill's, icons and all; a flat bar goes on as it was.
+    /// Joined, the month is there and in no other panel, and the notifications the clock had are still by the time; a flat bar goes on as it was.
     #[test]
     fn the_other_panels_give_it_what_is_its() -> Result<()> {
         for calendar_on_clock in [false, true] {
             let mut t = Seen::with(Settings { calendar_on_clock, notifications: News::Clock, ..joined(Look::Islands, Edge::Bottom) }, 1.0)?;
-            assert!(t.bar.month_apart() && t.bar.news_panel() == Panel::Home);
-            let was = t.bar.status_long();
+            assert!(t.bar.month_apart() && t.bar.news_panel() == Panel::Month);
+            let (was, pill) = (t.bar.status_long(), t.bar.pill_long());
             t.bar.heard(&t.painter, &mut t.icons, &["a"], 3)?;
-            assert!(t.bar.status_long() == was && t.bar.clock.to() == t.bar.shapes()[Part::Clock as usize]);
+            assert!(t.bar.status_long() > was && t.bar.pill_long() == pill && t.bar.clock.to() == t.bar.shapes()[Part::Clock as usize]);
         }
         let t = Seen::with(joined(Look::Windows10, Edge::Bottom), 1.0)?;
         assert!(!t.bar.joined() && t.bar.flyout_of(Hit::Clock) == Some(Panel::Calendar));

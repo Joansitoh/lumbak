@@ -473,7 +473,7 @@ impl Bar {
             Panel::Quick => home::spot_at(&self.quick.spots, x, y).map_or(Hit::System, |(spot, part)| Hit::Quick(spot, part)),
             Panel::Widget(Widget::Notes) => self.note_at(x, y),
             Panel::Widget(widget) => Hit::Widget(widget),
-            _ => home::spot_at(&self.spots, x, y).map_or(if panel == Panel::Month { Hit::Clock } else { Hit::Pill }, |(spot, _)| Hit::Home(spot)),
+            _ => home::spot_at(&self.spots, x, y).map_or(if panel == Panel::Month { self.opens_month() } else { Hit::Pill }, |(spot, _)| Hit::Home(spot)),
         })
     }
 
@@ -482,6 +482,7 @@ impl Bar {
         let own = BOARDS.iter().position(|p| *p == panel).and_then(|n| self.boards[n].as_ref());
         own.unwrap_or(match panel {
             Panel::Quick => &self.status,
+            Panel::Month if self.joined() => &self.status,
             Panel::Month => &self.clock,
             Panel::Widget(widget) => &self.widgets[widget as usize].glass,
             _ => &self.pill,

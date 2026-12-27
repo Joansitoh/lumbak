@@ -1352,7 +1352,7 @@ impl Plan<'_> {
                 ),
                 (
                     say("Notifications", "Notificaciones"),
-                    if joined && chosen.notifications == settings::News::Clock { say("In the main pill; the clock counts them.", "En la píldora principal; el reloj las cuenta.") } else { say("Where they are, and what Win+N opens.", "Dónde están y qué abre Win+N.") },
+                    say("Where they are, and what Win+N opens.", "Dónde están y qué abre Win+N."),
                     Control::Words(&[
                         (say("Main pill", "Píldora principal"), settings::News::Pill),
                         (say("On their own", "Aparte"), settings::News::Own),
