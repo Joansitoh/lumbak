@@ -103,13 +103,12 @@ const THICK: f32 = 6.0;
 /// Windows' id of a notification, its app, its title and its text, what else it carries, who sends it, by name, and when it came.
 pub type Noted<'a> = (u32, &'a str, &'a str, &'a str, &'a Extra, &'a str, SystemTime);
 
-/// How the card of one is: what its cross does; all of it shows, or its first line; whether the key for that is there, and whether that
-/// stays at the card's foot, which is what is still in a panel that grows up; and whether the pointer is on it. In a `block` of the
-/// Start menu there is no key: all it can be asked shows, with a line of its text.
+/// How the card of one is: what its cross does; all of it shows, or its first line; whether the cross stays at the card's foot, which is what
+/// is still in a panel that grows up; and whether the pointer is on it. In a `block` of the Start menu all it can be asked shows, with a line
+/// of its text.
 pub(super) struct Card {
     pub cross: Spot,
     pub open: bool,
-    pub spare: f32,
     pub up: bool,
     pub near: bool,
     pub block: bool,
@@ -136,7 +135,7 @@ struct Laid {
 /// The notification whose card that is on.
 pub(super) fn card_of(spot: Spot) -> Option<u32> {
     match spot {
-        Spot::Note(id) | Spot::Dismiss(id) | Spot::Act(id, _) | Spot::Answer(id) | Spot::Send(id) | Spot::Copy(id) | Spot::Forget(id) | Spot::Whole(id) => Some(id),
+        Spot::Note(id) | Spot::Dismiss(id) | Spot::Act(id, _) | Spot::Answer(id) | Spot::Send(id) | Spot::Copy(id) | Spot::Forget(id) => Some(id),
         _ => None,
     }
 }
@@ -273,8 +272,6 @@ pub enum Spot {
     /// By the id of its newest notification, an app: all of its show, or a few; and all of them away.
     Group(u32),
     Forget(u32),
-    /// All of that notification, or its first line again.
-    Whole(u32),
     /// The app that was just turned off notifies again.
     Allow,
     /// The quick actions: all the rows of them, or one.
@@ -425,8 +422,6 @@ pub(super) struct Part {
     /// On a notification's card: when it came, in words; and once all of it has been asked for, what shows more or less of it.
     when: Option<(String, Surface)>,
     pub whole: Option<Whole>,
-    /// What says which way it goes, on its key; as it was painted for one that is open or not, and whether it is turned from that.
-    arrow: Option<(Surface, bool, bool)>,
     pub new: bool,
     pub way: Way,
 }
@@ -474,10 +469,13 @@ pub(super) struct Pieces {
     pub piles: Vec<super::stacks::Pile>,
     pub unfolded: Vec<String>,
     pub grown: (f32, bool),
-    /// The notifications of which all shows; the room there is for more of that; and the one the pointer is on.
+    /// The notifications of which all shows, and the one the pointer is on. The one it rested on last, what is waited for (`stacks::Wait`), and
+    /// the one that is to open, with how far it can move and still be under the pointer.
     pub full: Vec<u32>,
-    pub spare: f32,
     pub near: Option<u32>,
+    pub rested: Option<u32>,
+    pub wait: Option<super::stacks::Wait>,
+    pub asked: Option<(u32, f32)>,
     /// Under the pointer, over what a click would land on; and that.
     light: Plate,
     hot: Option<Spot>,
@@ -496,7 +494,7 @@ impl Told<'_> {
     pub fn show(&mut self, key: Key, (x, y): (f32, f32), (w, h): (f32, f32), says: String, draw: &mut dyn FnMut(&Context, &mut Spots) -> Result<()>) -> Result<()> {
         let mut part = match self.old.iter().position(|p| p.key == key) {
             Some(i) => Part { x, y, new: false, way: Way::Own, ..self.old.swap_remove(i) },
-            None => Part { key, says: String::new(), piece: self.stand.piece(w as u32, h as u32)?, x, y, spots: Vec::new(), answer: None, along: None, loud: None, ring: None, when: None, whole: None, arrow: None, new: true, way: Way::Own },
+            None => Part { key, says: String::new(), piece: self.stand.piece(w as u32, h as u32)?, x, y, spots: Vec::new(), answer: None, along: None, loud: None, ring: None, when: None, whole: None, new: true, way: Way::Own },
         };
         if part.new || part.says != says {
             part.spots.clear();
@@ -625,7 +623,7 @@ impl Pieces {
         let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, parts: Vec::new(), timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, piles: Vec::new(), unfolded: Vec::new(), grown: (0.0, false), full: Vec::new(), spare: 0.0, near: None, light, hot: None })
+        Ok(Pieces { stand, parts: Vec::new(), timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, piles: Vec::new(), unfolded: Vec::new(), grown: (0.0, false), full: Vec::new(), near: None, rested: None, wait: None, asked: None, light, hot: None })
     }
 
     /// Where the light goes for `spot` of those (`Bar::spots`): they count from the panel's top, and it from its foot.
@@ -669,8 +667,8 @@ impl Pieces {
         self.hot
     }
 
-    /// It has those parts now. The light is over everything; and it goes out if what it was on is no longer there.
-    pub fn relight(&mut self, parts: &[Part], spots: &[(Shape, Spot)]) -> Result<()> {
+    /// It has those parts now, which go to their places on `swing`. The light is over everything; and it goes out if what it was on is no longer there.
+    pub fn relight(&mut self, parts: &[Part], spots: &[(Shape, Spot)], swing: Swing) -> Result<()> {
         if parts.iter().any(|p| p.new) {
             let all = self.stand.visual().Children()?;
             all.Remove(self.light.visual())?;
@@ -680,6 +678,8 @@ impl Pieces {
         let was = self.light.to();
         match self.lit(spots, spot) {
             Some(at) if at == was => Ok(()),
+            // (A card, as it opens or makes room for another.)
+            Some(at) if card_of(spot).is_some() => self.light.go_as(at, swing),
             // (The same place, with something longer or shorter in it: the name of another month.)
             Some(at) if (at.x, at.y, at.h) == (was.x, was.y, was.h) => self.light.go(at),
             _ => self.point(spots, None),
@@ -837,17 +837,19 @@ impl Bar {
         let pieces = self.aside_of(panel);
         let moved = grown != pieces.grown;
         let was = std::mem::replace(&mut pieces.size, (wide, high)).1;
-        pieces.relight(&parts, &spots)?;
         self.spots = spots;
         if !dates {
             self.widgets[Widget::Notes as usize].size = (wide, high);
         }
         if opening {
             // Nobody sees it: everything is in its place, and what is gone is dropped.
+            let spots = std::mem::take(&mut self.spots);
             let pieces = self.aside_of(panel);
+            pieces.relight(&parts, &spots, Swing::alone())?;
             (pieces.parts, pieces.piles) = (parts, piles);
             pieces.stand.tall(high, None)?;
             pieces.parts.iter().try_for_each(|p| p.piece.put(p.x, high - p.y))?;
+            self.spots = spots;
             let parts = std::mem::take(&mut self.aside_of(panel).parts);
             let turned = self.unfolds(&parts, &[], true);
             self.aside_of(panel).parts = parts;
@@ -859,8 +861,11 @@ impl Bar {
         let (swing, way) = (self.glass_of(panel).swing(), super::joined::turns(&old, &parts, home.shown, px(40.0)));
         self.slides(&piles, &mut parts, &mut old, high, swing)?;
         let after = self.edgeward(if high > was { px(10.0) } else { -px(10.0) });
+        let spots = std::mem::take(&mut self.spots);
         let pieces = self.aside_of(panel);
+        pieces.relight(&parts, &spots, swing)?;
         pieces.stand.tall(high, Some(swing))?;
+        self.spots = spots;
         comes(&parts, &old, high, (swing, after, way), px)?;
         self.unfolds(&parts, &old, false)?;
         let pieces = self.aside_of(panel);
@@ -1161,32 +1166,15 @@ impl Bar {
                 part.when = Some((says, words));
             }
         }
-        // (A card that hides nothing has only its cross, and so has one with no room for more.)
-        let more = !card.block && laid.high > low && (card.open || laid.high - low <= card.spare);
         let (w, h) = (px(34.0), px(32.0));
-        let at = (wide - px(8.0) - 2.0 * w, y + ((low - h) / 2.0).round() + if card.up { high - low } else { 0.0 });
-        told.show(Key::Tools(id), at, (2.0 * w, h), format!("{more} {:?}", card.cross), &mut |dc, spots| {
-            if more {
-                spots.push((Shape { x: 0.0, y: 0.0, w, h, r: px(16.0) * soft }, Spot::Whole(id)));
-            }
-            spots.push((sign(dc, glyph, scale, w, 0.0, "\u{E711}")?, card.cross));
+        let at = (wide - px(8.0) - w, y + ((low - h) / 2.0).round() + if card.up { high - low } else { 0.0 });
+        told.show(Key::Tools(id), at, (w, h), format!("{:?}", card.cross), &mut |dc, spots| {
+            spots.push((sign(dc, glyph, scale, 0.0, 0.0, "\u{E711}")?, card.cross));
             Ok(())
         })?;
         let Some(tools) = told.parts.last_mut() else { return Ok(high) };
         if tools.new && !card.near {
             tools.piece.surface.visual().SetOpacity(0.0)?;
-        }
-        if !more {
-            tools.arrow = None;
-        } else if let Some((arrow, was, turned)) = &mut tools.arrow {
-            if std::mem::replace(turned, *was != card.open) != (*was != card.open) {
-                arrow.turn(if *turned { 180.0 } else { 0.0 })?;
-            }
-        } else {
-            let arrow = Surface::new(painter, w as u32, h as u32)?;
-            arrow.paint(|dc| sign(dc, glyph, scale, 0.0, 0.0, if card.up != card.open { "\u{E70E}" } else { "\u{E70D}" }).map(|_| ()))?;
-            tools.piece.surface.visual().Children()?.InsertAtTop(arrow.visual())?;
-            tools.arrow = Some((arrow, card.open, false));
         }
         Ok(high)
     }
@@ -1407,7 +1395,7 @@ impl Bar {
             Kind::Notes => {
                 self.news((0.0, 0.0, wide), Top::Block, (None, true), &mut told)?;
                 home.notes.iter().take(MANY).try_fold(px(NEWS), |y, note| {
-                    let card = Card { cross: Spot::Dismiss(note.0), open: true, spare: 0.0, up: false, near: true, block: true };
+                    let card = Card { cross: Spot::Dismiss(note.0), open: true, up: false, near: true, block: true };
                     self.note(painter, note, card, icons, (0.0, y, wide), &mut told).map(|high| y + high + px(4.0))
                 })?
             }
@@ -1557,8 +1545,8 @@ impl Bar {
         let grows = high > self.home.size.1;
         self.home.size = (wide, high);
         self.spots = spots_of(&parts);
-        self.home.relight(&parts, &self.spots)?;
         if opening {
+            self.home.relight(&parts, &self.spots, Swing::alone())?;
             // Nobody sees it: everything is in its place, and what is gone is dropped.
             (self.home.parts, self.home.piles) = (parts, piles);
             self.home.count();
@@ -1569,6 +1557,7 @@ impl Bar {
         let way = turned(&old, home.shown, px(40.0));
         let swing = self.glass_of(Panel::Home).swing();
         self.slides(&piles, &mut parts, &mut old, high, swing)?;
+        self.home.relight(&parts, &self.spots, swing)?;
         self.home.stand.tall(high, Some(swing))?;
         self.start_rides()?;
         // What needs room comes the way the glass grows.

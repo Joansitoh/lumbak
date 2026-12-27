@@ -93,8 +93,61 @@ struct Thing {
     says: String,
     size: (f32, f32),
     piece: Piece,
+    /// Of a note in the list: its title and when it was, its line, and how much of it is done, with its ring.
+    bits: [Option<Bit>; 3],
     ring: Option<(Level, Ring)>,
     new: bool,
+}
+
+/// Something said on a row that goes to its place, comes and goes by itself.
+struct Bit {
+    says: String,
+    at: Shape,
+    surface: Surface,
+    seen: bool,
+}
+
+impl Bit {
+    /// It says that, there, on `on`; or nothing any more, and fades. `now`: nobody has seen it yet.
+    fn tell(bit: &mut Option<Bit>, painter: &Painter, on: &Surface, says: Option<(String, Shape)>, now: bool, draw: impl FnOnce(&Context) -> Result<()>) -> Result<()> {
+        let Some((says, at)) = says else {
+            let Some(bit) = bit else { return Ok(()) };
+            return if std::mem::take(&mut bit.seen) { bit.surface.fade(0.0) } else { Ok(()) };
+        };
+        let (w, h) = (at.w.max(1.0) as u32, at.h.max(1.0) as u32);
+        let bit = match bit {
+            Some(bit) => bit,
+            none => {
+                let surface = Surface::new(painter, w, h)?;
+                surface.visual().SetOpacity(0.0)?;
+                on.visual().Children()?.InsertAtTop(surface.visual())?;
+                surface.paint(draw)?;
+                return none.insert(Bit { says, at, surface, seen: false }).goes(at, now);
+            }
+        };
+        if bit.says != says || (bit.at.w, bit.at.h) != (at.w, at.h) {
+            bit.surface.resize(w, h)?;
+            bit.surface.paint(draw)?;
+            bit.says = says;
+        }
+        bit.goes(at, now)
+    }
+
+    fn goes(&mut self, at: Shape, now: bool) -> Result<()> {
+        let was = std::mem::replace(&mut self.at, at);
+        if now || !self.seen {
+            self.surface.put(at.x, at.y)?;
+        } else if (was.x, was.y) != (at.x, at.y) {
+            self.surface.slide(at.x, at.y)?;
+        }
+        if std::mem::replace(&mut self.seen, true) {
+            Ok(())
+        } else if now {
+            self.surface.visual().SetOpacity(1.0)
+        } else {
+            self.surface.fade(1.0)
+        }
+    }
 }
 
 /// A row of the note that is seen, or nearly.
@@ -303,7 +356,7 @@ impl Board {
             Some(n) => Thing { new: false, ..old.swap_remove(n) },
             None => {
                 let stand = if matches!(what, What::Note(_) | What::None) { &self.list.stand } else { &self.sides[side] };
-                Thing { what, says: String::new(), size: (0.0, 0.0), piece: stand.piece(size.0.max(1.0) as u32, size.1 as u32)?, ring: None, new: true }
+                Thing { what, says: String::new(), size: (0.0, 0.0), piece: stand.piece(size.0.max(1.0) as u32, size.1 as u32)?, bits: [None, None, None], ring: None, new: true }
             }
         };
         if thing.new || thing.says != says || thing.size != size {
@@ -557,6 +610,7 @@ impl Bar {
         // (Its view is as high as it can be: what doesn't show is cut.)
         board.list.view.cut(board.list.at.h - room, if board.told { 160 } else { 0 })?;
         let open = list.iter().position(|n| n.id == desk.open);
+        let ((_, bh), (_, dh), right) = (bold.measure("0")?, self.dim.measure("0")?, inside - px(14.0));
         // The one that is open is seen, when it is another or has gone elsewhere.
         let mut to = rolled(board.list.roll.to(), 0.0, board.list.long, room);
         if let Some(y) = open.map(|n| n as f32 * step).filter(|y| board.note_lit.to().y != *y || !board.told) {
@@ -576,45 +630,39 @@ impl Bar {
             let (done, all) = page::done(&note.text);
             let title = if note.title().is_empty() { crate::say("New note", "Nota nueva") } else { note.title() };
             let when = moment(note.changed);
-            let says = format!("{title}\n{}\n{when}\n{done}/{all}", note.line());
-            let new = board.thing(0, What::Note(note.id), (at.w, at.h), says, old, |dc| {
-                let (side, right) = (px(14.0), at.w - px(14.0));
-                let ((_, bh), (_, dh), (ww, wh)) = (bold.measure("0")?, self.dim.measure("0")?, self.dim.measure(&when)?);
-                // (With only a title, that is in the middle.)
-                let under = if note.line().is_empty() && all == 0 { 0.0 } else { dh + px(4.0) };
-                let y = ((at.h - bh - under) / 2.0).round();
-                self.dim.draw(dc, &when, right - ww, y + ((bh - wh) / 2.0).round(), f32::MAX)?;
-                bold.draw(dc, title, side, y, right - ww - px(8.0) - side)?;
-                let mut end = right;
-                if all > 0 {
-                    let part = format!("{done}/{all}");
-                    let (w, _) = self.dim.measure(&part)?;
-                    self.dim.draw(dc, &part, right - w, y + bh + px(4.0), f32::MAX)?;
-                    end -= w + px(5.0 + RING + 8.0);
-                }
-                self.dim.draw(dc, note.line(), side, y + bh + px(4.0), end - side)
+            // (Each thing it says is on its own, over nothing: with a line under it or none, the title goes up or to the middle.)
+            let new = board.thing(0, What::Note(note.id), (1.0, 1.0), String::new(), old, |_| Ok(()))?;
+            let Thing { piece, bits: [head, line, count], ring, new: now, .. } = &mut board.things[new];
+            let (on, now, side) = (&piece.surface, *now, px(14.0));
+            let under = if note.line().is_empty() && all == 0 { 0.0 } else { dh + px(4.0) };
+            let y = ((at.h - bh - under) / 2.0).round();
+            let below = y + bh.round() + px(4.0);
+            Bit::tell(head, painter, on, Some((format!("{title}\n{when}"), Shape { x: 0.0, y, w: at.w, h: bh.ceil(), r: 0.0 })), now, |dc| {
+                let (ww, wh) = self.dim.measure(&when)?;
+                self.dim.draw(dc, &when, right - ww, ((bh - wh) / 2.0).round(), f32::MAX)?;
+                bold.draw(dc, title, side, 0.0, right - ww - px(8.0) - side)
             })?;
             // How much of what there is to do is done.
-            let thing = &mut board.things[new];
-            if all == 0 {
-                if let Some((_, ring)) = &thing.ring {
-                    ring.leave()?;
-                }
-                thing.ring = None;
-            } else {
-                if thing.ring.is_none() {
-                    let level = Level::new(painter)?;
-                    let ring = Ring::new(painter, &level, px(RING), 2.5 * self.screen.scale, self.lit(true), Color { A: 40, ..WHITE }.into())?;
-                    thing.piece.surface.visual().Children()?.InsertAtTop(ring.visual())?;
-                    thing.ring = Some((level, ring));
-                }
-                if let Some((level, ring)) = &thing.ring {
-                    let ((w, h), (_, bh)) = (self.dim.measure(&format!("{done}/{all}"))?, bold.measure("0")?);
-                    let y = ((at.h - bh - h - px(4.0)) / 2.0).round() + bh + px(4.0);
-                    ring.place(at.w - px(14.0) - w - px(5.0 + RING), y + (h - px(RING)) / 2.0)?;
-                    level.go(done as f32 / all as f32)?;
-                }
+            let (part, before) = (format!("{done}/{all}"), px(RING + 5.0));
+            let long = if all > 0 { (before + self.dim.measure(&part)?.0).ceil() } else { 0.0 };
+            let place = Shape { x: right - long, y: below, w: long, h: dh.ceil(), r: 0.0 };
+            Bit::tell(count, painter, on, (all > 0).then_some((part.clone(), place)), now, |dc| self.dim.draw(dc, &part, before, 0.0, f32::MAX))?;
+            if let Some(count) = count.as_ref().filter(|_| all > 0) {
+                let (level, _) = match ring {
+                    Some(ring) => ring,
+                    none => {
+                        let level = Level::new(painter)?;
+                        let ring = Ring::new(painter, &level, px(RING), 2.5 * self.screen.scale, self.lit(true), Color { A: 40, ..WHITE }.into())?;
+                        ring.place(0.0, ((dh - px(RING)) / 2.0).round())?;
+                        count.surface.visual().Children()?.InsertAtTop(ring.visual())?;
+                        none.insert((level, ring))
+                    }
+                };
+                level.go(done as f32 / all as f32)?;
             }
+            let room = right - side - if all > 0 { long + px(8.0) } else { 0.0 };
+            let line_at = Shape { x: side, y: below, w: room, h: dh.ceil(), r: 0.0 };
+            Bit::tell(line, painter, on, (!note.line().is_empty()).then(|| (note.line().to_string(), line_at)), now, |dc| self.dim.draw(dc, note.line(), 0.0, 0.0, room))?;
             board.goes(new, at.x, at.y, (0.0, px(8.0)))?;
             if shows && let Some(at) = board.list.shows(at, room) {
                 spots.push((at, Spot::Desk(Does::Open(note.id))));
@@ -1341,6 +1389,32 @@ mod tests {
         }
         t.bar.quick_is_sound("a long list");
         looked_at(&t, "notes-long-list")?;
+        Ok(())
+    }
+
+    /// With nothing left to do in it, how much was done goes from its row in the list, and its title to the middle: the row is the same.
+    #[test]
+    fn a_row_with_nothing_to_do_any_more_changes_in_place() -> Result<()> {
+        let mut t = opened(Look::Islands, Edge::Bottom, 1.0, (1600, 900))?;
+        click(&mut t, Does::Add)?;
+        typed(&mut t, "Hello\r")?;
+        click(&mut t, Does::Check)?;
+        let row = |t: &mut Seen| {
+            let own = desk::with(|desk| desk.open);
+            let thing = t.bar.notes_board_of().unwrap().things.iter().find(|t| t.what == What::Note(own)).unwrap();
+            let seen = |n: usize| thing.bits[n].as_ref().is_some_and(|bit| bit.seen);
+            (thing.new, thing.bits[0].as_ref().unwrap().at.y, seen(1), seen(2))
+        };
+        let with = row(&mut t);
+        assert!(!with.0 && with.3 && !with.2, "{with:?}");
+        looked_at(&t, "notes-row-with")?;
+        click(&mut t, Does::Check)?;
+        assert_eq!(says(), "Hello\n");
+        let none = row(&mut t);
+        assert!(!none.0 && none.1 > with.1 && !none.2 && !none.3, "{none:?}");
+        looked_at(&t, "notes-row-none")?;
+        click(&mut t, Does::Check)?;
+        assert_eq!(row(&mut t), with);
         Ok(())
     }
 

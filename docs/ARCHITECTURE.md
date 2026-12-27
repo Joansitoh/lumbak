@@ -256,11 +256,13 @@ them stays a plain list.
 - *What unfolds it folds it, from the same place* (`Pieces::grown`). A panel that stands on the bar has its foot still, so the key is at the foot of
   the stack and the cards come out over it; in one that hangs it is under the first card, and the rest come out under it. Beside a bar at a side the
   panel stays where it was folded and grows to the side with more room (`Bar::stretched`). The key is as wide in both ways.
-- *One card* is an icon, the title, a line of the text and when it came. While the pointer is on it, its keys are there instead of the time: its
-  cross and, if there is more to it, what shows all of it (`Spot::Whole`): its whole text, its buttons, the box to answer in. That key is where it
-  was once the card is open: at its top in a panel that hangs, at its foot in one that grows up. All of the card is painted the first time it
-  is asked for, and from then on how much shows is the compositor's (`compose::Sash`), on the panel's own spring. Not kept once the panel shuts.
-  There is always room left for one card, unless the bar is at a side of a low screen; with no room for one more its key isn't there.
+- *One card* is an icon, the title, a line of the text and when it came. While the pointer is on it, its cross is there instead of the time; and once it has
+  stayed a moment (`stacks::Wait`), all of the card shows: its whole text, its buttons, the box to answer in. The others fold, and all of them once the pointer
+  is out of the panel; one that is being answered stays. The card is still under the pointer whatever opens or folds: one between it and what is still of the
+  panel, that would take it from there as it folds, waits for another time (`only`). What comes under a pointer that hasn't moved opens nothing. All of the
+  card is painted the first time it opens, and from then on how much shows is the compositor's (`compose::Sash`), on the panel's own spring, with the light
+  under the pointer on the same one. Not kept once the panel shuts.
+  There is always room left for one card, unless the bar is at a side of a low screen: there it stays a line.
 - *Room*: stacks are counted folded, as many as fit up to ten; one that is unfolded has what is left, the one unfolded first before the others, and
   nothing else gives way. What doesn't fit is told in the key ("See fewer · 5 more"). With no room for even one more, the key only says how many there are.
   Which are unfolded is forgotten as the panel shuts.

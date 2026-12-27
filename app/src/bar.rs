@@ -1576,7 +1576,7 @@ impl Bar {
     /// The pointer is there, or gone: the light goes under that app.
     pub fn point(&mut self, at: Option<(f32, f32)>) -> Result<()> {
         self.nears(at);
-        self.pointer = at;
+        let moved = std::mem::replace(&mut self.pointer, at) != at;
         self.over_talk(at)?;
         if self.menu.is_some() {
             return self.point_menu(at);
@@ -1629,6 +1629,9 @@ impl Bar {
         self.home.point(&self.spots, spot)?;
         self.dates.point(&self.spots, day)?;
         self.news.pieces.point(&self.spots, note)?;
+        if moved {
+            self.rest_on_card(at);
+        }
         // And in the quick settings, over what can be clicked.
         self.quick.point(match hit {
             Some(Hit::Quick(spot, _)) if self.open == Some(Panel::Quick) => Some(spot),
@@ -1648,6 +1651,11 @@ impl Bar {
         };
         // (Under an app that is dragged, where it would be let go.)
         self.shine(self.carried().map(|i| i + 1).or(hot))
+    }
+
+    /// What is under the pointer now that something else has moved.
+    pub fn point_again(&mut self) -> Result<()> {
+        self.point(self.pointer)
     }
 
     fn light_at(&self, tile: usize) -> f32 {

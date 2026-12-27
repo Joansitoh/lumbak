@@ -513,7 +513,7 @@ impl Bar {
         if sings {
             self.spots.insert(0, (list, Spot::Verses));
         }
-        self.home.relight(&parts, &self.spots)?;
+        self.home.relight(&parts, &self.spots, Swing::alone())?;
         for p in &parts {
             match p.new {
                 true => {

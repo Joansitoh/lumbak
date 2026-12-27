@@ -93,6 +93,8 @@ enum Content {
 pub(super) struct Body {
     of: Tile,
     wide: f32,
+    /// Of the light in its cards.
+    accent: Color,
     content: Content,
     roll: Roll,
     /// How long it is, and how much of it shows: more than what can be clicked, where it goes on under the panel's foot.
@@ -137,7 +139,7 @@ impl Body {
             stand(&rows)?;
             Content::Rows(rows, Vec::new())
         };
-        Ok(Body { of, wide, content, roll, long: 0.0, shown: 0.0, more: 0.0, spots: Vec::new(), asked: false, view })
+        Ok(Body { of, wide, accent: raised, content, roll, long: 0.0, shown: 0.0, more: 0.0, spots: Vec::new(), asked: false, view })
     }
 
     pub fn parts(&self) -> &[Part] {
@@ -333,13 +335,15 @@ impl Bar {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let (edge, wide, high, top) = (px(EDGE), px(self.quick_wide()), px(HEAD), self.under_head());
-        let anew = self.quick.body.as_ref().is_none_or(|body| (body.of, body.wide) != (tile, wide));
+        // (What is chosen in the themes' own changes the accent under the pointer: that one tells it itself. The notes have no light in a card.)
+        let accent = self.accent(false);
+        let anew = self.quick.body.as_ref().is_none_or(|body| (body.of, body.wide) != (tile, wide) || body.accent != accent && !matches!(tile, Tile::Theme | Tile::Notes));
         let mut body = match self.quick.body.take() {
             Some(body) if !anew => body,
             gone => {
                 gone.into_iter().for_each(|body| self.bin(body));
                 let notes = if tile == Tile::Notes { Some(self.notes_board(painter)?) } else { None };
-                let body = Body::new(painter, tile, (wide, self.tallest()), (edge, self.raised()), scale, notes)?;
+                let body = Body { accent, ..Body::new(painter, tile, (wide, self.tallest()), (edge, self.raised()), scale, notes)? };
                 if let Content::Lines(_, card, _) = &body.content {
                     self.light_in(card)?;
                 }

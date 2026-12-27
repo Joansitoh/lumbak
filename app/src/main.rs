@@ -323,6 +323,8 @@ const WM_START_READ: u32 = WM_APP + 22;
 const WM_START_ICON: u32 = WM_APP + 23;
 /// Posted when what is chosen in the Start menu has been so for a moment: it is told of beside the list.
 const WM_START_SIDE: u32 = WM_APP + 97;
+/// Posted when the pointer has been for a moment on a notification's card, or out of the panel with them (`stacks::Wait`).
+const WM_CARD: u32 = WM_APP + 98;
 /// Posted by the trial of the Start menu: Enter, as administrator. (Only a trial hears of it: it is said, and nothing runs.)
 const WM_START_RAISE: u32 = WM_APP + 51;
 /// Posted by the trial that drags things: where are they?
@@ -2845,6 +2847,11 @@ fn run() -> Result<()> {
                 if let Some(bar) = bars.iter_mut().find(|b| b.starting()) {
                     bar.start_side(&painter, &mut start)?;
                 }
+            } else if m.hwnd.is_invalid() && m.message == WM_CARD {
+                if bars.iter_mut().fold(false, |any, bar| bar.note_rested() || any) {
+                    mind.speak(&painter, &mut bars, &mut icons)?;
+                    bars.iter_mut().try_for_each(Bar::point_again)?;
+                }
             } else if m.hwnd.is_invalid() && m.message == WM_START_ICON {
                 match bars.iter_mut().find(|b| b.starting()) {
                     Some(bar) => bar.start_icons(&painter, &mut start)?,
@@ -4150,7 +4157,6 @@ fn run() -> Result<()> {
                                         }
                                     }
                                     Spot::Group(id) => bars[i].unfold_app(id),
-                                    Spot::Whole(id) => bars[i].unfold_note(id),
                                     Spot::Settings => {
                                         Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, Sheet::NOTICES)?;
                                         continue;

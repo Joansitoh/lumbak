@@ -83,7 +83,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Joining the clock and the tray (Settings > Clock and tray) runs the two pills together like drops of water, and separating them stretches the pill until it parts in two.
 - The song on the main pill takes one line, the artist beside the title, with simpler waves in the color of its cover.
 - Each notification has a soft tint of its app's color.
-- The notifications look like a phone's: bigger cards with the app's icon and when each one came, and over them the day, how many there are and buttons to clear them, open their settings and turn on Do not disturb. Point at one and its arrow shows all of its text, its buttons and the box to reply; the same place folds it again.
+- The notifications look like a phone's: bigger cards with the app's icon and when each one came, and over them the day, how many there are and buttons to clear them, open their settings and turn on Do not disturb. Rest the pointer on one and it opens by itself, with all of its text, its buttons and the box to reply; it folds again as you leave.
 - Liquid glass is much lighter: Windows alone draws it, without the graphics card's driver in lumbak. Its panels close without a bright frame.
 - The icons' background takes any color, as their border does.
 - The calendar can open from the clock instead of the main pill (Settings > Clock and tray).
@@ -104,7 +104,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The taskbar no longer disappears for good: it is not closed by programs that close everything to free memory, nor by installers, it starts again if it ever stops answering, and it goes on trying if it fails.
 - The tray icons no longer go missing when lumbak restarts after a failure, nor when Windows is slow to start.
 - Joining the clock and the tray no longer takes the taskbar down on PCs that can't show its effect.
-- With a Start menu of blocks in the main pill, the buttons of the notifications, the calendar and the player light up under the pointer again, and a notification has its arrow back: it opens it, with its buttons and the box to reply.
+- With a Start menu of blocks in the main pill, the buttons of the notifications, the calendar and the player light up under the pointer again.
 - The light under the calendar's month is as long as its name.
 - What you are writing in a notification is no longer lost when the same person sends another message: the message changes, and your answer stays.
 - The taskbar comes back by itself when a monitor that was off or unplugged returns.

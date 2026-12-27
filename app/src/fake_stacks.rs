@@ -22,6 +22,8 @@ enum Step {
     /// A click there, a right click, and one on that of the menu.
     Click(Spot),
     Right(Spot),
+    /// The pointer rests there.
+    Over(Spot),
     Choose(Act),
 }
 
@@ -31,7 +33,7 @@ const STEPS: [Step; 20] = [
     Step::Go(News::Pill), Step::Go(News::Own), Step::Go(News::Clock), Step::Back, Step::Open, Step::Shut,
     Step::Click(Spot::Group(9)), Step::Click(Spot::Group(10)), Step::Click(Spot::Group(11)),
     Step::Right(Spot::Note(11)), Step::Choose(Act::Hush(11)), Step::Click(Spot::Allow), Step::Choose(Act::Clear(Spot::Forget(11))),
-    Step::Click(QUIET), Step::Click(Spot::Clear), Step::Click(Spot::Whole(9)), Step::Click(Spot::Whole(8)),
+    Step::Click(QUIET), Step::Click(Spot::Clear), Step::Over(Spot::Note(9)), Step::Over(Spot::Note(8)),
     Step::Right(Spot::Note(20)), Step::Choose(Act::Hush(20)), Step::Click(Spot::Act(OURS, 0)),
 ];
 
@@ -72,9 +74,9 @@ pub fn begin() {
             step("its panel: three stacks", 1400, Some(Step::Open));
             step("unfolded", 1600, Some(Step::Click(Spot::Group(9))));
             step("folded", 1200, Some(Step::Click(Spot::Group(9))));
-            step("the first card is all there", 1300, Some(Step::Click(Spot::Whole(9))));
-            step("and the second", 1300, Some(Step::Click(Spot::Whole(8))));
-            step("a line again, from the same place", 1200, Some(Step::Click(Spot::Whole(9))));
+            step("the pointer on the first card: it opens", 1300, Some(Step::Over(Spot::Note(9))));
+            step("and on the second", 1300, Some(Step::Over(Spot::Note(8))));
+            step("and back", 1200, Some(Step::Over(Spot::Note(9))));
             step("shut", 800, Some(Step::Shut));
         }
         step("with the main pill: two icons and the number at its end", 1500, Some(Step::Go(News::Pill)));
@@ -123,6 +125,12 @@ pub fn play(n: usize, chosen: &mut Settings, bars: &mut [Bar], painter: &Painter
         Step::Shut => return bar.open(None),
         Step::Click(spot) => return click(bar, place(bar, spot), false),
         Step::Right(spot) => return click(bar, place(bar, spot), true),
+        Step::Over(spot) => {
+            if let Some((x, y)) = place(bar, spot) {
+                unsafe { PostMessageW(Some(bar.screen.input()), WM_MOUSEMOVE, WPARAM(0), LPARAM((y as isize) << 16 | x as isize & 0xFFFF))? };
+            }
+            return Ok(());
+        }
         Step::Choose(act) => return click(bar, bar.acts().iter().find(|(a, _)| *a == act).map(|(_, at)| (at.x + at.w / 2.0, at.y + at.h / 2.0)), false),
     }
     give(bars, painter, start, chosen)

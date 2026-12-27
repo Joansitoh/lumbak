@@ -406,7 +406,7 @@ impl Bar {
             }
         }
         card.spots = home::spots_of(&parts);
-        card.pieces.relight(&parts, &card.spots)?;
+        card.pieces.relight(&parts, &card.spots, lumbak_compose::Swing::alone())?;
         card.pieces.size = (wide, high);
         self.notice = Some(card);
 
