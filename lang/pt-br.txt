@@ -3065,3 +3065,27 @@ Desbloquear a barra de tarefas
 
 Choose
 Escolher
+
+Weak signal
+Sinal fraco
+
+Good signal
+Sinal bom
+
+Excellent signal
+Sinal excelente
+
+No Internet
+Sem Internet
+
+Nothing connected
+Nada conectado
+
+{first}, {second} and {more} more
+{first}, {second} e mais {more}
+
+charging
+carregando
+
+plugged in
+na tomada

@@ -616,6 +616,11 @@ pub(super) fn mode(mode: Mode) -> &'static str {
     }
 }
 
+/// Where the sound goes, by its name. Windows says after it, in brackets, whose it is: its subview has it whole.
+fn output<'a>(q: &Quick<'a>) -> &'a str {
+    q.outputs.iter().find(|o| o.2).map_or("", |o| o.1.split(" (").next().unwrap_or(o.1))
+}
+
 /// What a tile says: its glyph, its name, and how things are, which a small one has no room for.
 fn says(tile: Tile, q: &Quick) -> (String, String, String) {
     let (glyph, name) = told(tile);
@@ -637,8 +642,7 @@ fn says(tile: Tile, q: &Quick) -> (String, String, String) {
             (_, [one]) => one.clone(),
             (_, many) => format!("{} {}", many.len(), crate::say("devices", "dispositivos")),
         }),
-        // (Windows says after it, in brackets, whose it is: its subview has it whole.)
-        Tile::Sound => (glyph.into(), name.into(), q.outputs.iter().find(|o| o.2).map(|o| o.1.split(" (").next().unwrap_or(o.1).to_string()).unwrap_or_default()),
+        Tile::Sound => (glyph.into(), name.into(), output(q).into()),
         Tile::Power => (glyph.into(), name.into(), q.state.mode.map_or_else(|| say("Settings", "Configuración"), |is| mode(is).into())),
         _ => (glyph.into(), name.into(), q.state.on(tile).map_or_else(String::new, |is| if is { on } else { off })),
     }
