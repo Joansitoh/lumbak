@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 lumbak-core.workspace = true
 windows-core.workspace = true
+windows-collections.workspace = true
 windows-numerics.workspace = true
 windows = { workspace = true, features = [
   "Foundation", "Foundation_Metadata", "Foundation_Numerics", "Graphics", "Graphics_Capture", "Graphics_DirectX", "Graphics_DirectX_Direct3D11", "Graphics_Effects", "System", "UI", "UI_Composition", "UI_Composition_Desktop",

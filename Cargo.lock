@@ -18,6 +18,7 @@ version = "2.1.0"
 dependencies = [
  "lumbak-core",
  "windows",
+ "windows-collections",
  "windows-core",
  "windows-numerics",
 ]
