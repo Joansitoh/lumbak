@@ -1,0 +1,497 @@
+//! The clock in the status pill (`Settings::clock_in_status`; ours only): one pill with the tray's icons, the signs, a quiet line
+//! and the time, and one click, which has the month under the quick settings.
+//!
+//! The clock's own glass stays, as a box over that end of the pill: it goes there on the pill's swing while what it is made of
+//! fades, so the time is never painted again nor given to another. As a part of the row it is not there (`Bar::has`), and what the
+//! user chose for it waits: apart again, it goes back to its place.
+//!
+//! The month is `Bar::month`, in pieces that stand on the quick settings' own stand. Its line, with what folds it, is at the
+//! panel's foot where the panel grows upwards, with the days over it; and over the days where it hangs. So it stays under the
+//! pointer that folds it.
+use super::home::{self, DAYS, Head, Home, Key, MONTH, Told, WEEK};
+use super::*;
+use lumbak_compose::Swing;
+use lumbak_core::month::Date;
+use lumbak_core::quick::under;
+use std::sync::atomic::AtomicBool;
+
+/// The user folded the month, on whichever bar: `State::calendar_folded`.
+pub static FOLDED: AtomicBool = AtomicBool::new(false);
+
+/// From the signs, which have some air of their own, to the line before the time; and that line.
+pub(super) const JOINT: f32 = 5.0;
+const LINE: (f32, f32) = (1.0, 16.0);
+const QUIET: Color = Color { A: 46, ..WHITE };
+/// From the quick settings' foot to the line under it, from that to the month, and from the month to the panel's end. What the panel has
+/// under it by itself, and at its sides.
+const BEFORE: f32 = 14.0;
+const AFTER: f32 = 9.0;
+const END: f32 = 10.0;
+const EDGE: f32 = 18.0;
+/// The lowest a week gets, where the user wants the month in a screen with little room.
+const LEAST: f32 = 20.0;
+/// Its line, from the panel's side: what folds it, and its name.
+const FOLDS: f32 = 10.0;
+const NAME: f32 = 46.0;
+
+/// The day and the month that shows, as last told.
+struct Day {
+    date: String,
+    today: Date,
+    shown: (i32, u8),
+    month: String,
+    days: [String; 7],
+}
+
+pub struct Joint {
+    line: Plate,
+    day: Option<Day>,
+    parts: Vec<home::Part>,
+    folded: bool,
+    /// The user has just folded it, or not: how high its weeks are is to be seen again.
+    asked: bool,
+    week: f32,
+    /// What folds it is upside down.
+    turned: bool,
+    /// How high the quick settings over it are, and all of the panel.
+    at: (f32, f32),
+    /// Part of a notch of the wheel.
+    rolled: f32,
+}
+
+impl Joint {
+    pub(super) fn new(painter: &Painter) -> Result<Self> {
+        let line = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, QUIET)?.hidden()?;
+        Ok(Joint { line, day: None, parts: Vec::new(), folded: false, asked: false, week: 0.0, turned: false, at: (0.0, 0.0), rolled: 0.0 })
+    }
+
+    /// Its line goes with the signs.
+    pub(super) fn on(&self, tray: &drawer::Tray) -> Result<()> {
+        tray.ends()[1].Children()?.InsertAtTop(self.line.visual())
+    }
+
+    /// Under quick settings so high at the least and by themselves, and the same without their small tiles, in `room` of which it takes `rest` besides its weeks: as it opens, folded if
+    /// the user left it so or it doesn't fit whole; and open, as it is, in as much as there is when the user unfolds it. Whether
+    /// that takes the place of those tiles.
+    pub(super) fn fits(&mut self, [all, short]: [(f32, f32); 2], (rest, room): (f32, f32), shows: bool, px: impl Fn(f32) -> f32) -> bool {
+        let fits = |own| under(own, rest, (px(LEAST), px(WEEK)), room);
+        let without = all.0 + rest + 6.0 * px(LEAST) > room;
+        if !shows {
+            self.folded = FOLDED.load(Relaxed) || !fits(all.1).0;
+        }
+        if !shows || std::mem::take(&mut self.asked) {
+            self.week = fits(if without { short.1 } else { all.1 }).1;
+        }
+        without
+    }
+
+    pub(super) fn folded(&self) -> bool {
+        self.folded
+    }
+}
+
+impl Bar {
+    pub fn joined(&self) -> bool {
+        self.chosen.clock_in_status && !self.flat()
+    }
+
+    /// What a click, the wheel or a menu there is for: joined, the clock is the pill it is in; and the month's own are the same
+    /// wherever it is.
+    pub fn meant(&self, hit: Hit) -> Hit {
+        match hit {
+            Hit::Clock if self.joined() => Hit::System,
+            Hit::Quick(spot @ (Spot::Earlier | Spot::Later | Spot::Today), _) => Hit::Home(spot),
+            _ => hit,
+        }
+    }
+
+    // ---- The row
+
+    /// How long the clock is along the bar.
+    pub(super) fn clock_long(&self) -> f32 {
+        self.day_long() + 2.0 * self.ends()
+    }
+
+    /// And the status pill, shut.
+    pub(super) fn status_long(&self) -> f32 {
+        self.before_tray() + self.signs_width() + if self.joined() { self.px(JOINT) + self.clock_long() } else { self.before_tray() }
+    }
+
+    /// The clock's box in that pill, which may be open: as far from its middle as when it is shut. `at`: of a pill of the row.
+    pub(super) fn clock_in(&self, status: Shape, at: Shape) -> Shape {
+        let long = self.clock_long();
+        Shape { x: (status.x + (status.w + self.status_long()) / 2.0 - long).round(), w: long, ..at }
+    }
+
+    /// Where the glass of the part in place `n` goes if it is in another, which may be in the hand.
+    pub(super) fn rides(&self, n: usize, place: Shape) -> Option<Shape> {
+        if n != Part::Clock as usize || !self.joined() {
+            return None;
+        }
+        let of = Part::Status as usize;
+        let status = self.shapes()[of];
+        let held = self.lifted(of, status).unwrap_or(status);
+        Some(Shape { x: place.x + held.x - status.x, y: place.y + held.y - status.y, ..place })
+    }
+
+    /// What the status pill shows, for when it is a panel instead.
+    pub(super) fn status_ends(&self) -> Vec<&windows::UI::Composition::SpriteVisual> {
+        let day = self.joined().then(|| self.news.day.visual());
+        self.tray.ends().into_iter().chain(day).collect()
+    }
+
+    /// The panel is where the clock was.
+    pub(super) fn under_panel(&self) -> bool {
+        self.joined() && self.open == Some(Panel::Quick) && !self.apart()
+    }
+
+    /// The clock goes into the status pill, or out of it to its place.
+    pub(super) fn join(&mut self) -> Result<()> {
+        let on = self.joined();
+        if self.flat() {
+            return Ok(());
+        }
+        if on {
+            self.clock.raise()?; // (one that was dragged since is over it)
+        }
+        self.clock.shed(on)?;
+        self.clock.look(&self.screen, self.look)?;
+        self.joint.line.fade(if on { 1.0 } else { 0.0 })?;
+        self.ordered()
+    }
+
+    /// The line before the time is after the signs, however many they are.
+    pub(super) fn part_line(&self) -> Result<()> {
+        if !self.joined() {
+            return Ok(());
+        }
+        let ((x, y), (w, h)) = (self.pair((self.system_width() + self.px(JOINT), ((self.px(self.high()) - self.px(LINE.1)) / 2.0).round())), self.pair((self.px(LINE.0).max(1.0), self.px(LINE.1))));
+        let at = Shape { x, y, w, h, r: 0.0 };
+        if self.joint.line.to() == at { Ok(()) } else { self.joint.line.put(at) }
+    }
+
+    // ---- The month under the quick settings
+
+    /// The day, or the month that shows, is this now. (Told before the panel opens, and while it is open.)
+    pub fn days(&mut self, home: &Home) -> Result<()> {
+        self.joint.day = Some(Day { date: home.date.into(), today: home.today, shown: home.shown, month: home.month.into(), days: home.days.map(Into::into) });
+        if self.open != Some(Panel::Quick) || self.joint.parts.is_empty() {
+            return Ok(());
+        }
+        let (own, high) = self.joint.at;
+        if self.lay_month(own, high, Some(Swing::alone()))? { self.quick.light_over() } else { Ok(()) }
+    }
+
+    /// It folds if it was unfolded, and the other way round, the next time the panel is told how things are. Whether it is folded now.
+    pub fn fold_month(&mut self) -> bool {
+        (self.joint.folded, self.joint.asked) = (!self.joint.folded, true);
+        self.joint.folded
+    }
+
+    /// From the month to the panel's end. Where the pill has grown into it, its foot is where the pill was, and a click there shuts it: nothing that
+    /// can be clicked is that low.
+    fn month_end(&self) -> f32 {
+        if self.apart() || self.screen.hangs() { self.px(END) } else { self.px(self.high()) }
+    }
+
+    /// Under quick settings so high (`Joint::fits`): what it takes besides its weeks.
+    pub(super) fn month_rest(&self) -> f32 {
+        self.px(BEFORE) - self.px(EDGE) + self.px(AFTER) + self.px(MONTH + DAYS) + self.month_end()
+    }
+
+    /// How much higher the panel is with it, and what the quick settings leave it.
+    pub(super) fn month_under(&self) -> (f32, f32) {
+        if !self.joined() || self.joint.day.is_none() {
+            return (0.0, 0.0);
+        }
+        let days = self.px(DAYS) + self.joint.week * 6.0;
+        let line = self.month_rest() - self.px(DAYS);
+        let high = if self.joint.folded { line } else { line + days };
+        // (Where the panel grows down, room for the days folded too: quick settings that gave way as it unfolds would take what was
+        // clicked from under the pointer.)
+        (high, if self.screen.hangs() { line + days } else { high })
+    }
+
+    /// Beside a bar at a side a panel has its middle at its pill's, and would grow both ways: with the month folded its top is where it is
+    /// unfolded, and so many px are missing at its foot.
+    pub(super) fn month_spare(&self, panel: Panel) -> f32 {
+        let folds = panel == Panel::Quick && self.stands() && self.joined() && self.joint.day.is_some() && self.joint.folded;
+        if folds { self.px(DAYS) + self.joint.week * 6.0 } else { 0.0 }
+    }
+
+    /// It goes under quick settings `own` px high, in a panel `high` px high: at once, or with it open as `swing` says. Whether
+    /// there is something new of it.
+    pub(super) fn lay_month(&mut self, own: f32, high: f32, swing: Option<Swing>) -> Result<bool> {
+        let scale = self.screen.scale;
+        let px = move |v: f32| (v * scale).round();
+        let (edge, wide) = (px(EDGE), self.quick_size().0);
+        let (inner, over) = (wide - 2.0 * edge, !self.screen.hangs());
+        let mut told = Told { stand: &self.quick.stand, old: std::mem::take(&mut self.joint.parts), parts: Vec::new() };
+        let mut shown = (0, 0);
+        if let Some(day) = self.joint.day.as_ref().filter(|_| self.joined()) {
+            let home = Home { greeting: "", date: &day.date, time: "", today: day.today, shown: day.shown, month: &day.month, days: std::array::from_fn(|n| &day.days[n][..]), track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], volume: None };
+            shown = day.shown;
+            let line = own - edge + px(BEFORE);
+            told.show(Key::Line, (edge, line), (inner, 1.0), String::new(), &mut |dc, _| fill(dc, Shape { x: 0.0, y: 0.0, w: inner, h: 1.0, r: 0.0 }, Color { A: 24, ..WHITE }))?;
+            let top = line + px(AFTER);
+            // (Its line: at the foot of a panel that grows from there.)
+            let head = if over { high - self.month_end() - px(MONTH) } else { top };
+            told.show(Key::Fold, (px(FOLDS), head - px(2.0)), (px(34.0), px(32.0)), String::new(), &mut |dc, spots| {
+                spots.push((home::sign(dc, &self.glyph, scale, 0.0, 0.0, "\u{E70D}")?, Spot::Fold));
+                Ok(())
+            })?;
+            if self.joint.folded {
+                told.show(Key::Day, (px(NAME), head), (wide - px(NAME) - edge, px(MONTH)), day.date.clone(), &mut |dc, _| self.face.draw(dc, &day.date, 0.0, px(6.0), wide - px(NAME) - edge))?;
+            } else {
+                self.month(&home, (edge, top, inner), self.joint.week, Some(Head { name: px(NAME), under: over }), &mut told)?;
+            }
+        }
+        let Told { old, parts, .. } = told;
+        // (Unfolded it is there at once; another month comes from its side.)
+        let way = if old.iter().any(|p| matches!(p.key, Key::Month(..))) && parts.iter().any(|p| matches!(p.key, Key::Month(..))) { home::turned(&old, shown, px(40.0)) } else { 0.0 };
+        match swing {
+            Some(swing) => home::comes(&parts, &old, high, (swing, 0.0, way), px)?,
+            None => parts.iter().try_for_each(|p| p.piece.put(p.x, high - p.y))?,
+        }
+        // What folds it says which way it goes: up where it opens over its line.
+        if let Some(fold) = parts.iter().find(|p| p.key == Key::Fold) {
+            let was = self.joint.turned && !fold.new;
+            self.joint.turned = self.joint.folded == over;
+            if was != self.joint.turned {
+                fold.piece.surface.turn(if self.joint.turned { 180.0 } else { 0.0 })?;
+            }
+        }
+        let spots = home::spots_of(&parts);
+        self.quick.spots.retain(|(_, spot)| !spots.iter().any(|(_, own)| own == spot));
+        self.quick.spots.extend(spots);
+        let anew = parts.iter().any(|p| p.new);
+        (self.joint.parts, self.joint.at) = (parts, (own, high));
+        for p in old.into_iter().filter(|_| swing.is_some()) {
+            home::goes(&p, false, false, way, px)?;
+            self.bin(p);
+        }
+        Ok(anew)
+    }
+
+    /// The wheel turned over the month, which has it: what a click would do to go to the one before or the one after, one for each notch.
+    pub fn month_rolls(&mut self, (x, y): (f32, f32), notches: f32) -> Option<Option<Spot>> {
+        if self.open != Some(Panel::Quick) || !self.joined() || self.joint.folded || !matches!(self.hit(x, y), Some(Hit::System | Hit::Quick(Spot::Earlier | Spot::Later | Spot::Today, _))) || y - self.panel_at(Panel::Quick).y < self.joint.at.0 {
+            return None;
+        }
+        self.joint.rolled += notches;
+        if self.joint.rolled.abs() < 1.0 {
+            return Some(None);
+        }
+        Some(Some(if std::mem::take(&mut self.joint.rolled) < 0.0 { Spot::Later } else { Spot::Earlier }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::seen::{SIZE, Seen, looked_at};
+    use super::*;
+    use lumbak_core::quick::State;
+    use lumbak_core::settings::{Look, News, Settings};
+
+    const OURS: [Look; 2] = [Look::Islands, Look::Base];
+
+    /// Its pill has said something: the bar has come up.
+    fn seen(chosen: Settings, scale: f32) -> Result<Seen> {
+        let mut t = Seen::with(chosen, scale)?;
+        t.bar.say(&Face::Idle(pill::Greeting::Morning), &mut t.icons, None)?;
+        Ok(t)
+    }
+
+    fn joined(look: Look, position: Edge) -> Settings {
+        Settings { look, position, clock_in_status: true, ..Settings::default() }
+    }
+
+    fn day(month: u8) -> Home<'static> {
+        let month_of = ["September 2026", "October 2026", "November 2026", "December 2026"][month as usize - 9];
+        Home { greeting: "Hello", date: "Sunday, December 27", time: "12:34", today: Date { year: 2026, month: 12, day: 27 }, shown: (2026, month), month: month_of, days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], volume: None }
+    }
+
+    fn tell(t: &mut Seen) -> Result<()> {
+        let network = status::Network { kind: status::NetworkKind::Wifi { bars: 4 }, internet: true, name: "Home".into() };
+        let state = State { wifi: Some(true), quiet: Some(false), dark: Some(true), bluetooth: Some(true), sound: true, ..Default::default() };
+        t.bar.quick(&t.painter, &Quick { sound: Some(('\u{E767}', 30)), outputs: &[("a", "Speakers", true)], apps: None, screens: &[], state, network: &network, devices: &[], battery: None, known: true, leaving: false })
+    }
+
+    /// With the clock in the pill and the panel open, the month as the user left it.
+    fn open(look: Look, position: Edge, folded: bool, scale: f32) -> Result<Seen> {
+        let mut t = seen(joined(look, position), scale)?;
+        t.bar.days(&day(12))?;
+        tell(&mut t)?;
+        if folded != t.bar.joint.folded {
+            (t.bar.joint.folded, t.bar.joint.asked) = (folded, true);
+        }
+        t.bar.open(Some(Panel::Quick))?;
+        tell(&mut t)?;
+        Ok(t)
+    }
+
+    /// Where that is on the screen.
+    fn spot(t: &Seen, of: Spot) -> Option<Shape> {
+        let panel = t.bar.panel_at(Panel::Quick);
+        t.bar.quick.spots.iter().find(|(_, spot)| *spot == of).map(|(at, _)| Shape { x: at.x + panel.x, y: at.y + panel.y, ..*at })
+    }
+
+    fn middle(at: Shape) -> (f32, f32) {
+        (at.x + at.w / 2.0, at.y + at.h / 2.0)
+    }
+
+    fn whole(at: Shape) -> bool {
+        at.x >= 0.0 && at.y >= 0.0 && at.x + at.w <= SIZE.0 as f32 && at.y + at.h <= SIZE.1 as f32
+    }
+
+    /// The time is at the end of the status pill, which is as much longer; the row has a part less, and each has its place again
+    /// when they are taken apart.
+    #[test]
+    fn the_clock_is_at_the_end_of_the_status_pill() -> Result<()> {
+        for (look, position) in OURS.into_iter().flat_map(|look| Edge::ALL.map(|edge| (look, edge))) {
+            let mut t = seen(Settings { clock_in_status: false, ..joined(look, position) }, 1.0)?;
+            let (apart, order) = (t.bar.shapes(), t.bar.order());
+            t.bar.set(&joined(look, position))?;
+            let row = t.bar.shapes();
+            let [status, clock] = [Part::Status, Part::Clock].map(|part| t.bar.run(row[part as usize]));
+            assert_eq!((status.0 + status.1, clock.1), (clock.0 + clock.1, t.bar.run(apart[Part::Clock as usize]).1), "{look:?} {position:?}");
+            assert!(t.bar.clock.to() == row[Part::Clock as usize] && !t.bar.has(Part::Clock));
+            // The signs end before the line, and that is where the clock's box starts.
+            let signs = status.0 + t.bar.before_tray() + t.bar.signs_width();
+            assert_eq!(clock.0 - signs, JOINT);
+            looked_at(&t, &format!("joined-{look:?}-{position:?}"))?;
+            t.bar.set(&Settings { clock_in_status: false, ..joined(look, position) })?;
+            assert!(t.bar.shapes() == apart && t.bar.order() == order, "{look:?} {position:?}");
+        }
+        Ok(())
+    }
+
+    /// Anywhere on it that isn't an icon of the tray is one thing to a click, while each says its own name.
+    #[test]
+    fn all_of_it_but_the_tray_is_one_click() -> Result<()> {
+        for (look, position) in OURS.into_iter().flat_map(|look| Edge::ALL.map(|edge| (look, edge))) {
+            let mut t = Seen::with(joined(look, position), 1.0)?;
+            let on = |t: &Seen, hit| t.bar.point_of(hit).and_then(|(x, y)| t.bar.hit(x, y));
+            for hit in [Hit::Tray(0), Hit::Arrow, Hit::System, Hit::Clock] {
+                assert!(on(&t, hit) == Some(hit) && t.bar.tells(hit), "{look:?} {position:?}");
+            }
+            assert!(t.bar.meant(Hit::Clock) == Hit::System && t.bar.flyout_of(Hit::Clock).is_none());
+            // One light under both, and one part to be taken elsewhere.
+            t.bar.point(t.bar.point_of(Hit::Clock))?;
+            assert!(t.bar.base.as_ref().is_none_or(|b| b.lit.get() == Some((Part::Status, false))));
+            t.bar.arrange(&t.painter)?;
+            let (x, y) = t.bar.point_of(Hit::Clock).unwrap();
+            assert!(t.bar.hit(x, y) == Some(Hit::Part(Part::Status)));
+            t.bar.grasp(x, y);
+            let from = t.bar.along_at(x, y);
+            t.bar.haul(&t.painter, from - 60.0)?;
+            t.bar.haul(&t.painter, from - 90.0)?;
+            let [status, clock] = [&t.bar.status, &t.bar.clock].map(|glass| t.bar.run(glass.to()));
+            assert_eq!(status.0 + status.1, clock.0 + clock.1, "{look:?} {position:?}");
+            assert_eq!(t.bar.screen.lay(t.bar.status.to()).y, t.bar.screen.lay(t.bar.clock.to()).y);
+        }
+        Ok(())
+    }
+
+    /// The month is under the quick settings, in a panel whole on the screen, folded or not; what folds it stays under the pointer, and the
+    /// rest of the panel at its side of it.
+    #[test]
+    fn what_folds_the_month_stays_under_the_pointer() -> Result<()> {
+        // (On a low screen, and on one with room for all of it.)
+        for (look, position, scale) in OURS.into_iter().flat_map(|look| Edge::ALL.map(|edge| (look, edge))).flat_map(|(look, edge)| [(look, edge, 1.0), (look, edge, 0.8)]) {
+            let mut t = open(look, position, true, scale)?;
+            looked_at(&t, &format!("joined-{look:?}-{position:?}-{}-folded", scale * 10.0))?;
+            let (fold, folded) = (spot(&t, Spot::Fold).unwrap(), t.bar.quick_size().1);
+            assert!(spot(&t, Spot::Earlier).is_none());
+            t.bar.fold_month();
+            tell(&mut t)?;
+            looked_at(&t, &format!("joined-{look:?}-{position:?}-{}-unfolded", scale * 10.0))?;
+            assert_eq!(spot(&t, Spot::Fold), Some(fold), "{look:?} {position:?}");
+            let (panel, lock) = (t.bar.panel_at(Panel::Quick), spot(&t, Spot::Lock).unwrap());
+            assert!(whole(panel) && (scale == 1.0 || panel.h > folded + 150.0) && lock.y < spot(&t, Spot::Earlier).unwrap().y, "{look:?} {position:?} {panel:?}");
+            let on = |t: &Seen, of| spot(t, of).map(middle).and_then(|(x, y)| t.bar.hit(x, y)).map(|hit| t.bar.meant(hit));
+            assert!(on(&t, Spot::Later) == Some(Hit::Home(Spot::Later)) && matches!(on(&t, Spot::Fold), Some(Hit::Quick(Spot::Fold, _))));
+            // Another month moves nothing, and is all that is painted.
+            let (later, high) = (spot(&t, Spot::Later), t.bar.quick_size());
+            t.bar.days(&day(11))?;
+            assert!(spot(&t, Spot::Later) == later && t.bar.quick_size() == high);
+            assert_eq!(t.bar.joint.parts.iter().filter(|p| p.new).count(), 1);
+            t.bar.fold_month();
+            tell(&mut t)?;
+            assert_eq!((spot(&t, Spot::Fold), t.bar.quick_size().1), (Some(fold), folded), "{look:?} {position:?}");
+            // Where the pill was, in a panel that is it grown, there is nothing else to click: that shuts it.
+            if look == Look::Islands && position == Edge::Bottom {
+                let (at, unfolded) = (t.bar.panel_at(Panel::Quick), t.bar.fold_month());
+                tell(&mut t)?;
+                assert!(!unfolded && (1..12).all(|n| t.bar.hit(at.x + at.w * n as f32 / 12.0, at.y + at.h - t.bar.px(t.bar.high()) + 1.0) == Some(Hit::System)));
+            }
+        }
+        Ok(())
+    }
+
+    /// Where it doesn't fit whole it comes folded; and unfolded there, its weeks are lower and the panel is still on the screen.
+    #[test]
+    fn with_little_room_it_comes_folded() -> Result<()> {
+        for position in [Edge::Bottom, Edge::Top] {
+            // (The screen of the tests is low: with fewer sections there is room for all of it.)
+            let quick_sections = vec![lumbak_core::quick::Section::Wide, lumbak_core::quick::Section::Foot];
+            let mut t = Seen::with(Settings { quick_sections, ..joined(Look::Islands, position) }, 1.0)?;
+            t.bar.days(&day(12))?;
+            tell(&mut t)?;
+            let (own, whole) = (t.bar.joint.at.0, t.bar.quick_size().1);
+            assert!(!t.bar.joint.folded && t.bar.joint.week == WEEK);
+            t.bar.quick_low(Some(whole - 1.0));
+            tell(&mut t)?;
+            assert!(t.bar.joint.folded && t.bar.quick_size().1 < whole - 200.0);
+            t.bar.open(Some(Panel::Quick))?;
+            t.bar.quick_low(Some(whole - 60.0));
+            t.bar.fold_month();
+            tell(&mut t)?;
+            assert!(t.bar.joint.at.0 == own && t.bar.quick_size().1 <= whole - 60.0 && t.bar.joint.week < WEEK, "{position:?}");
+        }
+        Ok(())
+    }
+
+    /// The wheel over the days turns them, a month for each notch, and nowhere else.
+    #[test]
+    fn the_wheel_turns_the_month() -> Result<()> {
+        let mut t = open(Look::Base, Edge::Bottom, false, 1.0)?;
+        let later = middle(spot(&t, Spot::Later).unwrap());
+        let days = (later.0, later.1 - 80.0);
+        assert_eq!([(days, -0.5), (days, -0.5), (days, 1.0), (middle(spot(&t, Spot::Lock).unwrap()), 1.0)].map(|(at, by)| t.bar.month_rolls(at, by)), [Some(None), Some(Some(Spot::Later)), Some(Some(Spot::Earlier)), None]);
+        Ok(())
+    }
+
+    /// Joined, the month is there and in no other panel, and the notifications the clock had are the main pill's, with the mark by the time all the same; a flat bar goes on as it was.
+    #[test]
+    fn the_other_panels_give_it_what_is_its() -> Result<()> {
+        for calendar_on_clock in [false, true] {
+            let mut t = Seen::with(Settings { calendar_on_clock, notifications: News::Clock, ..joined(Look::Islands, Edge::Bottom) }, 1.0)?;
+            assert!(t.bar.month_apart() && t.bar.news_panel() == Panel::Home);
+            let was = t.bar.status_long();
+            t.bar.heard(&t.painter, &mut t.icons, &["a"], 3)?;
+            assert!(t.bar.status_long() > was && t.bar.clock.to() == t.bar.shapes()[Part::Clock as usize]);
+        }
+        let t = Seen::with(joined(Look::Windows10, Edge::Bottom), 1.0)?;
+        assert!(!t.bar.joined() && t.bar.flyout_of(Hit::Clock) == Some(Panel::Calendar));
+        Ok(())
+    }
+
+    /// With the seconds, the date and many icons it is one pill all the same, and a row wider than the screen has all of it in reach.
+    #[test]
+    fn a_long_one_fits() -> Result<()> {
+        for overflow in [lumbak_core::settings::Overflow::Compress, lumbak_core::settings::Overflow::Scroll] {
+            let mut t = seen(Settings { overflow, ..joined(Look::Islands, Edge::Bottom) }, 1.6)?;
+            t.bar.tell("dom, 27 dic   12:34:56")?;
+            let row = t.bar.shapes();
+            let [status, clock] = [Part::Status, Part::Clock].map(|part| t.bar.run(row[part as usize]));
+            assert_eq!(status.0 + status.1, clock.0 + clock.1, "{overflow:?}");
+            looked_at(&t, &format!("joined-long-{overflow:?}"))?;
+            if t.bar.travel(20.0)? {
+                let row = t.bar.shapes();
+                assert!(row[Part::Clock as usize].x + row[Part::Clock as usize].w <= SIZE.0 as f32);
+            }
+        }
+        Ok(())
+    }
+}

@@ -114,6 +114,8 @@
 //!                           question, Yes, and No (some 12 s, and it ends by itself; see `resume`). Nothing is opened, moved nor kept
 //!   --fake-messages         a trial of the notifications out of the main pill: made-up ones come and go in a pill of their own, which opens, and
 //!                           then with the clock, whose mark counts them (some 15 s, and it ends by itself; see `fake_messages`)
+//!   --fake-joined           a trial of the clock in the status pill: it goes in, the panel opens with the month under made-up quick settings, which
+//!                           folds and turns, and it comes out again (some 17 s, and it ends by itself; see `fake_joined`)
 #![windows_subsystem = "windows"]
 
 mod accent;
@@ -124,6 +126,7 @@ mod cards;
 mod devices;
 mod drops;
 mod fake_calls;
+mod fake_joined;
 mod fake_messages;
 mod fake_player;
 mod fake_pill;
@@ -301,6 +304,8 @@ const WM_CALLS: u32 = WM_APP + 63;
 const WM_FAKE_PILL: u32 = WM_APP + 67;
 /// And by that of the notifications out of it (`fake_messages`).
 const WM_FAKE_MESSAGES: u32 = WM_APP + 73;
+/// And by that of the clock in the status pill (`fake_joined`).
+const WM_FAKE_JOINED: u32 = WM_APP + 80;
 /// Posted when what the last session left open has been read; and by its trial, with its step (see `resume`).
 const WM_RESUME: u32 = WM_APP + 75;
 const WM_PLAY_RESUME: u32 = WM_APP + 76;
@@ -811,6 +816,14 @@ fn tune_one(bar: &mut Bar, painter: &Painter, heard: Option<status::Sound>, tune
     }
 }
 
+/// That bar opens its quick settings, on this month if they have one under them.
+fn open_quick(bar: &mut Bar, painter: &Painter, mind: &mut Mind, heard: Option<status::Sound>, tuned: &Tuned) -> Result<()> {
+    mind.month = None;
+    mind.home(|home| bar.days(home))?;
+    tune_one(bar, painter, heard, tuned, false)?;
+    bar.open(Some(Panel::Quick))
+}
+
 /// Tell Windows the volume, off the loop (its sound service may take its time). While one is being
 /// told, only the newest waits: a slider dragged or a wheel spun never ends on an old value.
 fn volume(to: f32) {
@@ -970,6 +983,9 @@ impl Mind {
             if bar.playing() {
                 bar.hear(self.more(bar.sings()));
             }
+            if bar.joined() {
+                self.home(|home| bar.days(home))?;
+            }
             match bar.opened() {
                 Some(Panel::Home) => self.home(|home| bar.head(painter, home, icons))?,
                 Some(Panel::Start) => self.home(|home| bar.blocks_say(painter, home, icons))?,
@@ -988,6 +1004,13 @@ impl Mind {
             self.passing = pill::next_change(&self.state, now).map_or(0, |wait| SetTimer(None, 0, wait.as_millis() as u32 + 15, None));
         }
         Ok(())
+    }
+
+    /// The month shown is the one after, or before.
+    fn turn_month(&mut self, spot: Spot) {
+        let t = unsafe { GetLocalTime() };
+        let (year, month) = self.month.unwrap_or((t.wYear as i32, t.wMonth as u8));
+        self.month = Some(if spot == Spot::Earlier { month::previous(year, month) } else { month::next(year, month) });
     }
 
     /// What `own` is now.
@@ -1778,6 +1801,7 @@ fn run() -> Result<()> {
         pins = State { pins: made_up_pins(), ..State::default() };
     }
     bar::flyout::UNFOLDED.store(pins.tiles_unfolded, Relaxed);
+    bar::joined::FOLDED.store(pins.calendar_folded, Relaxed);
     // The welcome tour comes by itself only where lumbak is the taskbar: never in a trial, nor beside Windows' own.
     let tour = has("--fake-welcome") || real && pins.wants_tour(Settings::are_there(&data));
     // And before it what to bring from the old lumbak, if there was one: at every start until it is answered. Only the installed one asks,
@@ -1856,7 +1880,8 @@ fn run() -> Result<()> {
     let fake = has("--fake-notes") || songs || flyouts_play || player_plays || pill_play || resume_play;
     let accents_play = has("--fake-accent");
     let blocks_play = has("--fake-blocks");
-    let made_up = has("--fake-quick") || flyouts_play || accents_play || side || blocks_play;
+    let joined_play = has("--fake-joined");
+    let made_up = joined_play || has("--fake-quick") || flyouts_play || accents_play || side || blocks_play;
     // Whether Windows' banners were to be off when last looked at (see `hush`).
     let mut hushed = None;
     TRIAL.store(trial, Relaxed);
@@ -1982,10 +2007,13 @@ fn run() -> Result<()> {
         if let (true, Some(bar)) = (fake && !songs && !start_play && !pill_play && !resume_play, bars.first_mut().filter(|bar| !flyouts_play || !bar.flat())) {
             home(bar, &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
         }
+        if joined_play {
+            fake_joined::begin();
+        }
         if let (true, Some(bar)) = (flyouts_play, bars.first()) {
             bar::flyout::pretend(bar.screen.input(), || post(WM_PLACES), bar.flat(), bar.aero());
         }
-        if let (true, Some(bar)) = (made_up && !flyouts_play && !accents_play && !side && !blocks_play, bars.first_mut()) {
+        if let (true, Some(bar)) = (made_up && !flyouts_play && !accents_play && !side && !blocks_play && !joined_play, bars.first_mut()) {
             quick::play(0, quick::Stage { bar, tuned: &mut tuned, leaving: &mut leaving, chosen: &mut chosen })?;
             tune_one(bar, &painter, heard, &tuned, leaving)?;
             bar.open(Some(Panel::Quick))?;
@@ -2363,8 +2391,7 @@ fn run() -> Result<()> {
                             }
                             Panel::Quick => {
                                 leaving = false;
-                                tune_one(&mut bars[i], &painter, heard, &tuned, leaving)?;
-                                bars[i].open(Some(panel))?;
+                                open_quick(&mut bars[i], &painter, &mut mind, heard, &tuned)?;
                                 tuning.changed();
                             }
                             _ => {
@@ -2571,6 +2598,14 @@ fn run() -> Result<()> {
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_FAKE_MESSAGES {
                 fake_messages::play(m.wParam.0, &mut chosen, &mut bars, &painter, &mut start, &mut mind, &mut icons)?;
+                mind.speak(&painter, &mut bars, &mut icons)?;
+            } else if m.hwnd.is_invalid() && m.message == WM_FAKE_JOINED {
+                if m.wParam.0 == 0
+                    && let Some(bar) = bars.first_mut()
+                {
+                    quick::play(0, quick::Stage { bar, tuned: &mut tuned, leaving: &mut leaving, chosen: &mut chosen })?; // (a made-up laptop)
+                }
+                fake_joined::play(m.wParam.0, &mut chosen, &mut bars, &painter, &mut start, &mut mind, (heard, &tuned))?;
                 mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_COPIED {
                 bars.iter_mut().for_each(|bar| bar.copied(m.lParam.0 as u32));
@@ -3121,6 +3156,14 @@ fn run() -> Result<()> {
                             ais.roll(&mut bars[i], &painter, notches)?;
                             continue;
                         }
+                        // And the month under the quick settings turns, by itself.
+                        if let Some(turns) = bars[i].month_rolls(at, notches) {
+                            if let Some(spot) = turns {
+                                mind.turn_month(spot);
+                                mind.speak(&painter, &mut bars, &mut icons)?;
+                            }
+                            continue;
+                        }
                         // And so does the status pill's, where its small tiles are in several.
                         if bars[i].quick_turns(at, notches) {
                             tune(&mut bars, &painter, heard, &tuned, leaving)?;
@@ -3130,7 +3173,7 @@ fn run() -> Result<()> {
                         // where it has nothing else to do.
                         let side = matches!(e, Event::Sideways(..));
                         // (On a flat bar, from one row of apps to another, over them alone.)
-                        let along = if bars[i].flat() { bars[i].on_rows(at.0, at.1) } else { side || GetKeyState(0x10 /* Shift */) < 0 || matches!(bars[i].hit(at.0, at.1), None | Some(Hit::App(_) | Hit::Start | Hit::Widget(_) | Hit::Clock | Hit::Part(_))) };
+                        let along = if bars[i].flat() { bars[i].on_rows(at.0, at.1) } else { side || GetKeyState(0x10 /* Shift */) < 0 || matches!(bars[i].hit(at.0, at.1).map(|hit| bars[i].meant(hit)), None | Some(Hit::App(_) | Hit::Start | Hit::Widget(_) | Hit::Clock | Hit::Part(_))) };
                         if along && bars[i].travel(if side { notches } else { -notches })? {
                             // What was over an app went by with it; and another thing is under the pointer.
                             ask(&mut wanted, &mut waiting, None, h, None);
@@ -3194,7 +3237,7 @@ fn run() -> Result<()> {
                             bars[i].roll_lyrics(&painter, notches)?;
                             continue;
                         }
-                        if let (Some(Hit::Pill | Hit::System | Hit::Sign(_) | Hit::Tray(_) | Hit::Arrow | Hit::Quick(..) | Hit::Flyout), Some(s)) = (bars[i].hit(at.0, at.1), heard) {
+                        if let (Some(Hit::Pill | Hit::System | Hit::Sign(_) | Hit::Tray(_) | Hit::Arrow | Hit::Quick(..) | Hit::Flyout), Some(s)) = (bars[i].hit(at.0, at.1).map(|hit| bars[i].meant(hit)), heard) {
                             let to = (s.volume + notches * 0.02).clamp(0.0, 1.0);
                             heard = Some(status::Sound { volume: to, ..s });
                             if !bars.iter().any(tuned_to) {
@@ -3320,7 +3363,7 @@ fn run() -> Result<()> {
                             continue;
                         }
                         // (Which of the signs it was is only for their names.)
-                        let hit = bars[i].hit(x, y).map(|hit| if matches!(hit, Hit::Sign(_)) && bars[i].flyout_of(hit).is_none() { Hit::System } else { hit });
+                        let hit = bars[i].hit(x, y).map(|hit| if matches!(hit, Hit::Sign(_)) && bars[i].flyout_of(hit).is_none() { Hit::System } else { bars[i].meant(hit) });
                         let flyout = hit.and_then(|hit| bars[i].flyout_of(hit));
                         // A click on a live picture brings that window; any click puts them away.
                         if let (Some(Hit::Peek(n)), Some((_, windows))) = (hit, bars[i].peeked()) {
@@ -3445,8 +3488,7 @@ fn run() -> Result<()> {
                                     Spot::Outputs => {
                                         leaving = false;
                                         bars[i].quick_list(lumbak_core::quick::Tile::Sound);
-                                        tune_one(&mut bars[i], &painter, heard, &tuned, leaving)?;
-                                        bars[i].open(Some(Panel::Quick))?;
+                                        open_quick(&mut bars[i], &painter, &mut mind, heard, &tuned)?;
                                         tuning.changed();
                                     }
                                     // What it shows is made up, or this is a trial: Windows must not hear of it.
@@ -3519,11 +3561,7 @@ fn run() -> Result<()> {
                                             post(WM_NOTES);
                                         });
                                     }
-                                    Spot::Earlier | Spot::Later => {
-                                        let t = GetLocalTime();
-                                        let (year, month) = mind.month.unwrap_or((t.wYear as i32, t.wMonth as u8));
-                                        mind.month = Some(if spot == Spot::Earlier { month::previous(year, month) } else { month::next(year, month) });
-                                    }
+                                    Spot::Earlier | Spot::Later => mind.turn_month(spot),
                                     Spot::Today => mind.month = None,
                                     _ => {} // (the quick settings' own)
                                 }
@@ -3582,9 +3620,15 @@ fn run() -> Result<()> {
                                         }
                                     }
                                     Spot::Fold => {
-                                        pins.tiles_unfolded = !bar::flyout::UNFOLDED.fetch_xor(true, Relaxed);
+                                        // (The month under the quick settings, or the rows of Windows 10's quick actions.)
+                                        if bars[i].joined() {
+                                            pins.calendar_folded = bars[i].fold_month();
+                                            bar::joined::FOLDED.store(pins.calendar_folded, Relaxed);
+                                        } else {
+                                            pins.tiles_unfolded = !bar::flyout::UNFOLDED.fetch_xor(true, Relaxed);
+                                        }
                                         if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| pins.save(dir))) {
-                                            eprintln!("lumbak: that the quick actions are unfolded wasn't saved: {e}");
+                                            eprintln!("lumbak: what is folded wasn't saved: {e}");
                                         }
                                     }
                                     Spot::Leaving => leaving = !leaving,
@@ -3690,8 +3734,7 @@ fn run() -> Result<()> {
                             Some(Hit::System) if opens => {
                                 opened = Some((h, before.unwrap_or_else(|| GetForegroundWindow())));
                                 leaving = false;
-                                tune_one(&mut bars[i], &painter, heard, &tuned, leaving)?;
-                                bars[i].open(Some(Panel::Quick))?;
+                                open_quick(&mut bars[i], &painter, &mut mind, heard, &tuned)?;
                                 tuning.changed();
                                 _ = SetForegroundWindow(h);
                                 _ = SetFocus(Some(h));

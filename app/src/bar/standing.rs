@@ -182,8 +182,9 @@ impl Bar {
     pub(super) fn beside_row(&self, mut row: Row) -> Row {
         let Some((part, size)) = self.panel_of_row() else { return row };
         let from = row[part as usize];
-        let (start, long) = self.run(from);
-        row[part as usize] = Shape { r: self.corner(self.px(28.0)), ..self.beside(from, self.above(), start + long / 2.0, size, self.px(AROUND)) };
+        let ((start, long), spare) = (self.run(from), if part == Part::Status { self.month_spare(Panel::Quick) } else { 0.0 });
+        let at = self.beside(from, self.above(), start + long / 2.0, (size.0, size.1 + spare), self.px(AROUND));
+        row[part as usize] = Shape { h: size.1, r: self.corner(self.px(28.0)), ..at };
         row
     }
 

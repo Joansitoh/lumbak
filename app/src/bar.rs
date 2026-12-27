@@ -40,6 +40,7 @@ pub mod flat;
 pub mod flyout;
 mod folders;
 mod home;
+pub mod joined;
 mod load;
 mod loud;
 mod marks;
@@ -371,6 +372,8 @@ pub struct Bar {
     widgets: [widget::Shown; Widget::ALL.len()],
     talk: talk::Talk,
     news: widget::notes::Notes,
+    /// What there is with the clock in the status pill (`bar/joined.rs`).
+    joint: joined::Joint,
     /// The button of the load's panel, while it is open.
     button: Option<widget::Button>,
     /// Which page the AI's panel is on, and how many it has.
@@ -515,7 +518,7 @@ impl Bar {
         let loud = loud::Loud::new(painter, &face, scale, px(high), edge, accent::LIVE)?;
         let asked = resume::Asked::new(painter, scale, px(high))?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, talk: Default::default(), news, gone: Vec::new() };
+        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, talk: Default::default(), news, joint: joined::Joint::new(painter)?, gone: Vec::new() };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -538,6 +541,7 @@ impl Bar {
         bar.status = glass(&bar.screen, status)?;
         bar.clock = glass(&bar.screen, clock)?;
         bar.tray.on(&bar.status, &bar.signs, px(high))?;
+        bar.joint.on(&bar.tray)?;
         if let Some(slide) = &bar.slide {
             bar.glasses().into_iter().try_for_each(|glass| glass.ride(slide))?;
         }
@@ -626,13 +630,14 @@ impl Bar {
         let (h, foot, gap) = (self.px(self.high()), height - self.px(self.lift) + self.sunk(), self.gap());
         let apps_w = self.px(self.first()) + self.step() * self.shown.len() as f32 + self.px(PAD);
         // (A tray icon and a glyph have some air of their own in their cells.)
-        let status_w = self.signs_width() + 2.0 * self.before_tray();
+        let status_w = self.status_long();
         // Open, the pill is its panel: the same glass, its foot where it was. (At a side it leaves its row: `beside_row`; and
         // on one bar it stays as it is.)
         let open = self.open.filter(|_| !self.stands() && !self.apart());
         let (pill_w, pill_h) = if open == Some(Panel::Home) { self.home_size() } else if let Some(card) = self.notice_size().filter(|_| !self.stands() && !self.apart()) { card } else { (self.pair(self.faces[0].size()).0 as f32, h) };
         let (status_w, status_h) = if open == Some(Panel::Quick) { self.quick_size() } else { (status_w, h) };
-        let clock = if open == Some(Panel::Month) { self.dates_size() } else { (self.day_long() + 2.0 * self.ends(), h) };
+        // (In the status pill it takes no place of its own: it is at the end of that one.)
+        let clock = if self.joined() { (0.0, h) } else if open == Some(Panel::Month) { self.dates_size() } else { (self.clock_long(), h) };
         // With nothing to tell yet, a widget's pill takes no place: it waits under the edge of the screen.
         let [load, ai, devices, talk, notes] = Widget::ALL.map(|(widget, _)| self.widget_size(widget));
         let sizes = [load, (pill_w, pill_h), (apps_w, h), (status_w, status_h), clock, ai, devices, talk, notes];
@@ -659,6 +664,9 @@ impl Bar {
                 0.0 => Shape { y: height + self.px(8.0), w: h, ..*at },
                 _ => Shape { y: foot - tall, h: tall, r: self.corner(if tall > h { self.px(28.0) } else { h / 2.0 }), ..*at },
             };
+        }
+        if self.joined() {
+            row[Part::Clock as usize] = self.clock_in(row[Part::Status as usize], Shape { x: 0.0, y: foot - h, w: h, h, r: self.corner(h / 2.0) });
         }
         (row.map(|s| self.screen.turn(s)), most)
     }
@@ -723,6 +731,9 @@ impl Bar {
         if (was.order, was.cuts()) != (chosen.order, chosen.cuts()) {
             self.ordered()?;
         }
+        if was.clock_in_status != chosen.clock_in_status {
+            self.join()?;
+        }
         if was.corners != chosen.corners || was.overflow != chosen.overflow {
             self.lay()?;
         }
@@ -759,7 +770,7 @@ impl Bar {
                 self.comes_from(panel);
             }
         }
-        for (panel, small, big) in [(Panel::Home, &[self.faces[0].visual()][..], self.home.stand.visual()), (Panel::Quick, &self.tray.ends()[..], self.quick.stand.visual()), (Panel::Month, &[self.news.day.visual()][..], self.dates.stand.visual())] {
+        for (panel, small, big) in [(Panel::Home, &[self.faces[0].visual()][..], self.home.stand.visual()), (Panel::Quick, &self.status_ends()[..], self.quick.stand.visual()), (Panel::Month, &[self.news.day.visual()][..], self.dates.stand.visual())] {
             let (was, is) = (self.open == Some(panel), to == Some(panel));
             if was != is {
                 // (On one bar what the panel came out of stays as it was.)
@@ -832,7 +843,11 @@ impl Bar {
             let give = ((s.w * 0.0225).round(), (s.h * 0.0225).round());
             Shape { x: s.x + give.0, y: s.y + give.1, w: s.w - 2.0 * give.0, h: s.h - 2.0 * give.1, r: s.r - self.pair(give).1 }
         };
-        self.glasses().into_iter().zip(row).enumerate().try_for_each(|(i, (glass, place))| glass.go(self.lifted(i, place).unwrap_or_else(|| risen(i, place))))?;
+        self.glasses().into_iter().zip(row).enumerate().try_for_each(|(i, (glass, place))| match self.rides(i, place) {
+            // (As one with the pill it is in.)
+            Some(place) => glass.go_as(place, self.status.swing()),
+            None => glass.go(self.lifted(i, place).unwrap_or_else(|| risen(i, place))),
+        })?;
         self.lay_flat()?;
         self.lay_base()?;
         if let Some(panel) = self.board() {
@@ -845,7 +860,8 @@ impl Bar {
         if words {
             self.stage()?;
         }
-        self.tray.follow(&self.status, self.signs_width(), self.system_width())?;
+        self.tray.follow(&self.status, self.before_tray() - self.status_long() / 2.0, self.signs_width(), self.system_width())?;
+        self.part_line()?;
         crate::signs::placed(self.screen.input(), || self.tray_places());
         Ok(())
     }
@@ -1421,7 +1437,7 @@ impl Bar {
         if let Some(hit) = self.hit_board(x, y).or_else(|| self.hit_notice(x, y)) {
             return Some(hit);
         }
-        if within(clock) {
+        if within(clock) && !self.under_panel() {
             // Open, it is its panel: one of its spots, or nothing in particular.
             let spot = home::spot_at(&self.spots, x - clock.x, y - clock.y).filter(|_| self.open == Some(Panel::Month) && !self.apart());
             return Some(spot.map_or(Hit::Clock, |(spot, _)| Hit::Home(spot)));

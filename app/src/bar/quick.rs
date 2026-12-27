@@ -298,6 +298,13 @@ impl Pieces {
         Ok(())
     }
 
+    /// The light is over all there is, whatever has come since.
+    pub(super) fn light_over(&self) -> Result<()> {
+        let all = self.stand.visual().Children()?;
+        all.Remove(self.light.visual())?;
+        all.InsertAtTop(self.light.visual())
+    }
+
     /// How the sign of a cross is written.
     pub fn cross(&self) -> Text {
         self.mark.tinted(Color { A: 255, R: 24, G: 24, B: 24 })
@@ -749,22 +756,34 @@ impl Bar {
         let sliders: Vec<bool> = q.sound.iter().map(|_| false).chain(q.screens.iter().map(|_| named)).collect();
         // (Where the panel grows from its foot, what opens goes over what was clicked, which stays under the pointer.)
         let over = !self.screen.hangs();
-        let laid = rules::lay(
-            &Sizes { panel: wide, edge, gap: px(GAP), apart: px(APART), wide: px(CARD), row: px(row), last: px(LISTED), name: px(NAMED), slider: px(ROW), small: px(SMALL), pages: px(PAGES), foot: px(FOOT) },
-            &Asked {
-                sections: &sections,
-                wide: cards.len(),
-                list: under.filter(|_| !rows.is_empty()).map(|under| (under, rows.len())),
-                over,
-                sliders: &sliders,
-                mixer: q.sound.is_some() && !editing,
-                small: small.len(),
-                page: self.quick.page,
-                more: more.len(),
-                shelf: self.quick.shelf,
-                most: self.quick.low.map_or(f32::MAX, px).min(self.tallest()),
-            },
-        );
+        let sizes = Sizes { panel: wide, edge, gap: px(GAP), apart: px(APART), wide: px(CARD), row: px(row), last: px(LISTED), name: px(NAMED), slider: px(ROW), small: px(SMALL), pages: px(PAGES), foot: px(FOOT) };
+        let room = self.quick.low.map_or(f32::MAX, px).min(self.tallest());
+        let asked = Asked {
+            sections: &sections,
+            wide: cards.len(),
+            list: under.filter(|_| !rows.is_empty()).map(|under| (under, rows.len())),
+            over,
+            sliders: &sliders,
+            mixer: q.sound.is_some() && !editing,
+            small: small.len(),
+            page: self.quick.page,
+            more: more.len(),
+            shelf: self.quick.shelf,
+            most: room,
+        };
+        // (With the clock in the pill, the month is under it all.)
+        // (How high they are at the least, with a short list where that would push what was clicked down; and by themselves.)
+        let own = |sections: &[Section]| {
+            let high = |most| rules::lay(&sizes, &Asked { sections, list: None, most, ..asked }).high;
+            let least = high(0.0) + if over { px(2.0 * LISTED + GAP) } else { 0.0 };
+            (least, high(f32::MAX).max(least))
+        };
+        // (In a screen too low for both the small tiles make room for it.)
+        let short: Vec<Section> = sections.iter().copied().filter(|section| *section != Section::Small || editing).collect();
+        let without = self.joint.fits([own(&sections), own(&short)], (self.month_rest(), room), shows, px);
+        let (month, left) = self.month_under();
+        let asked = if without && month > 0.0 && (!over || !self.joint.folded()) { Asked { sections: &short, ..asked } } else { asked };
+        let laid = rules::lay(&sizes, &Asked { most: room - left, ..asked });
         let many = laid.places.iter().filter(|(what, _)| matches!(what, What::Row(_))).count();
         let rows: Vec<Entry> = {
             let kept = kept(rows.len(), rows.iter().position(|row| row.chosen), many);
@@ -1092,7 +1111,7 @@ impl Bar {
                 }
             }
         }
-        let high = laid.high;
+        let high = laid.high + month;
 
         let Laying { old, mut parts, signs, spots, .. } = laying;
         let grows = high > self.quick.size.1;
@@ -1107,6 +1126,7 @@ impl Bar {
         }
         let (swing, way) = (if still { Swing::alone() } else { self.glass_of(Panel::Quick).swing() }, px(12.0));
         self.quick.stand.tall(high, shows.then_some(swing))?;
+        let anew = self.lay_month(laid.high, high, shows.then_some(swing))?;
         for p in &mut parts {
             p.up = high - p.at.y;
             if !shows || p.new {
@@ -1138,10 +1158,8 @@ impl Bar {
             }
         }
         // The light is over everything; and it goes out if what it was on is no longer there.
-        if parts.iter().any(|p| p.new) {
-            let all = self.quick.stand.visual().Children()?;
-            all.Remove(self.quick.light.visual())?;
-            all.InsertAtTop(self.quick.light.visual())?;
+        if anew || parts.iter().any(|p| p.new) {
+            self.quick.light_over()?;
         }
         if self.quick.hot.is_some_and(|spot| self.quick.lit(spot) != Some(self.quick.light.to())) {
             self.quick.point(None)?;

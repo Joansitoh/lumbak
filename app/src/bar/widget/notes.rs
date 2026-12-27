@@ -61,9 +61,14 @@ impl Notes {
 }
 
 impl Bar {
-    /// Where the notifications are. (Windows' own bars have panels of their own for them.)
+    /// Where the notifications are. (Windows' own bars have panels of their own for them. And a clock in the status pill has no
+    /// panel for them to be in: it has its mark, and they are in the main pill's.)
     pub(in crate::bar) fn news_in(&self) -> News {
-        if self.flat() { News::Pill } else { self.chosen.notifications }
+        match self.chosen.notifications {
+            _ if self.flat() => News::Pill,
+            News::Clock if self.joined() => News::Pill,
+            news => news,
+        }
     }
 
     /// The panel they are in.
@@ -79,7 +84,7 @@ impl Bar {
     /// These apps have sent one, the newest first (an app as many times as it has), and so many haven't been seen.
     pub fn heard(&mut self, painter: &Painter, icons: &mut Icons, from: &[&str], new: usize) -> Result<()> {
         let news = self.news_in();
-        self.mark_day(painter, if news == News::Clock { new } else { 0 })?;
+        self.mark_day(painter, if self.chosen.notifications == News::Clock && !self.flat() { new } else { 0 })?;
         if news == News::Own && !from.is_empty() { self.pile(painter, icons, from) } else { self.idle(OF) }
     }
 
