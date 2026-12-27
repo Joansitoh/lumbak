@@ -216,6 +216,20 @@ They come from LRCLIB (`core::lyrics` says what is asked and reads the answer, `
 length, and `lumbak/<version>` as who asks: only while the lyrics show, once for each song. The view says so. The answers, that there are none too (for three days), are kept in `lyrics` in the data
 folder, 300 at most, each named by a hash. A trial asks nobody and shows made-up ones.
 
+*Free on the screen* (`bar/afloat.rs`, and `app/float.rs` for the loop's side): the pin at its top right takes the player off its bar. What holds it then is a second
+`Bar` with nothing else on it (`Bar::free`, `Bar::floats`), on a pair of windows of its own on the same monitor, always on top and never with the keyboard. The player's
+pieces go from one bar to the other as they are (`take_player`: one compositor, one scale), so there is one player and nothing is painted again but its two signs; what is under the
+pointer, its line and its lyrics are the same code. `Mind::speak` tells it after the bars (`float::tell`), and what a click on the music does is `song_does` for both. It has a `Hide` of its own, so it fades
+out while a full-screen app has the monitor. It is dragged by whatever is no control, kept whole within its monitor and off the bar; on a monitor of another scale it is painted anew. Asked for
+the big player while it is free, it swells once and no second one opens. With nothing playing it has the last song for 30 s (one timer), then goes back; `player_free` and `player_at` in `state.toml` say that
+the user left it free and where, never what it played, so it comes back there once something plays, also the next time lumbak starts. Its messages are `WM_APP + 77` and `78`, its timers (the end of
+a flight, the words of a button, the 30 s) ring once each, and at rest it has none but the song's seconds. `--fake-float` plays it all by itself.
+
+*The drop* it leaves as is told to the compositor once. `core::drop` works out the outline of the water between the bar's face and the player's foot at any moment, always with the same points, from the
+same spring that moves the player's glass; `compose::Neck` gives 41 of those outlines to a `PathKeyFrameAnimation` for each side of it, the bar's still and the player's riding on its glass, so that no seam opens between them. It is one until 0.3 s and two after, each springing back. The water is of the player's own colour,
+and at each end a round of it (`compose::Stain`), inside that glass and cut by it, clears away, over a cover too: so it goes with glass, liquid and Base alike, and nothing is read from them. Going
+back, the player glides over its pill, the two sides reach out for 0.1 s, touch, and it comes down into the panel's place, where the panel takes it with no change to be seen. With Windows' animations off it only fades.
+
 **What a notification carries** (`app/src/bar/reply.rs`, the same in Windows 10's panel): its buttons, up to five, and one box to answer
 in. The buttons and the box's ground are painted with the card; what is typed is on a line of its own, written as in the Start menu's
 field (`start::written`), and only that is painted at each letter. An open box has the keyboard before the Start menu and the panel:

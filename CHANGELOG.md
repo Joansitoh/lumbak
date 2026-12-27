@@ -24,6 +24,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Like the song from the main pill's panel and the big player: a heart beside previous, play and next.
 - The buttons that apps put under their preview are there, as in Windows: like and skip in Spotify, or camera, mute and hang up in Discord, beside the app's volume.
 - The song's lyrics in that player, line by line as it is sung; click a line to go there. They come from LRCLIB, which gets the title, artist and length only while you look at them.
+- **Pin the big player to the screen**: the button in its top right corner lifts it off the taskbar like a drop of water. It stays on top while you do other things, so you can follow the lyrics or change songs; drag it wherever you like, on any monitor. The same button puts it back.
 - Alt + Tab has a new look, Carousel: your windows in depth, the chosen one big in front and the others behind it at its sides. Choose it in Settings > Alt + Tab.
 - A notification grows out of the main pill as a card, with its buttons, a box to reply and a ring around its X that shows how long it stays. A call stays until it is answered.
 - A sign-in code in a notification is shown big: one click copies it.
