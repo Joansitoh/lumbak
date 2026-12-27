@@ -2,11 +2,13 @@
 //! kept for some minutes. (The one thing here that runs by itself: most of the numbers are what happened
 //! between two reads.) With every bar out of the way or nobody at the screen the thread sleeps; with the widget
 //! off, or none of its values chosen, there is no thread. What isn't shown isn't read: the graphics card's reader is
-//! there only while a value of its is, the network's too, and the disk is asked now and then.
+//! there only while a value of its is, the network's too, and the disk is asked now and then. How hot they are is only in the
+//! panel and in the Start menu's block, and read only while one of them shows (`look`).
 use crate::bar::{self, Bar};
 use lumbak_compose::{Level, PAINTS, Painter, Result};
-use lumbak_core::load::{Drive, Drives, History, Now, STEP, Thing, VALUES, drives};
+use lumbak_core::load::{Drive, Drives, Heat, History, Now, STEP, Thing, VALUES, drives};
 use lumbak_core::settings::{Load, LoadDisks, Settings, ValueLook, Widget};
+use lumbak_platform::heat;
 use lumbak_platform::load::{self as reads, Glance, Graphics, Network};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 use std::sync::Mutex;
@@ -22,6 +24,13 @@ static SEEN: AtomicBool = AtomicBool::new(true);
 const EVERY: u8 = 1 << VALUES;
 /// What has been read and the loop hasn't taken yet, and when.
 static READ: Mutex<Option<(Duration, Now, Drives)>> = Mutex::new(None);
+/// When somebody last looked at the history, and for how long that counts: each reading tells it again while it shows, and
+/// then nothing has to say that it was put away.
+static LOOKED: Mutex<Option<Instant>> = Mutex::new(None);
+const LOOK: Duration = Duration::from_secs(3);
+/// How hot what says it is, while somebody looks; and whether the disks are being asked.
+static HEATS: Mutex<Vec<(Thing, Heat)>> = Mutex::new(Vec::new());
+static ASKING: AtomicBool = AtomicBool::new(false);
 /// The reading thread, while there is something to read.
 static READER: Mutex<Option<Thread>> = Mutex::new(None);
 /// After the first counts, so long to the first numbers. (Windows adds up processor time in steps of
@@ -29,6 +38,8 @@ static READER: Mutex<Option<Thread>> = Mutex::new(None);
 const SOON: Duration = Duration::from_millis(500);
 /// The disk fills slowly: from one look at it to the next.
 const DISK: Duration = Duration::from_secs(30);
+/// And warms up slowly: one may take a quarter of a second to say how hot it is.
+const WARMS: Duration = Duration::from_secs(10);
 
 fn bit(what: Load) -> u8 {
     1 << what as u8
@@ -61,6 +72,7 @@ impl Loads {
                 loads.history.tell(STEP * n, now);
             }
             loads.history.drives = drives(MADE_UP.into_iter().take(1));
+            *HEATS.lock().unwrap() = made_up_heats(BEFORE);
             std::thread::spawn(move || pretend(tell));
             return Ok(loads);
         }
@@ -73,6 +85,8 @@ impl Loads {
         let mut loads = Loads { history: History::default(), levels: Vec::new(), since: Instant::now(), fake: true, tell };
         (0..BEFORE).for_each(|n| loads.history.tell(STEP * n, made_up(n)));
         loads.history.drives = drives(MADE_UP.into_iter());
+        loads.history.heats = made_up_heats(BEFORE);
+        *HEATS.lock().unwrap() = made_up_heats(BEFORE);
         tell(0);
         loads
     }
@@ -110,6 +124,7 @@ impl Loads {
             self.history.tell(at, now);
             self.history.drives = drives;
         }
+        self.history.heats.clone_from(&HEATS.lock().unwrap());
         let step = step.checked_sub(1).and_then(|n| RUN.get(n));
         if let Some((values, look, does, _)) = step {
             (chosen.load_values, chosen.load_look) = (values.to_vec(), *look);
@@ -150,6 +165,36 @@ pub fn seen(now: bool) {
     }
 }
 
+/// Somebody sees the history now. Told by what shows it, each time that it is told.
+pub fn look() {
+    let before = LOOKED.lock().unwrap().replace(Instant::now());
+    if before.is_none_or(|at| at.elapsed() > LOOK) {
+        // (It has just opened: not a whole step without them.)
+        READER.lock().unwrap().iter().for_each(Thread::unpark);
+    }
+}
+
+/// These are the drives' now.
+fn heat_of_drives(now: Vec<(Thing, Heat)>) {
+    let mut heats = HEATS.lock().unwrap();
+    heats.retain(|(thing, _)| thing.drive.is_none());
+    heats.extend(now);
+}
+
+/// Asks the disks how hot they are, on a thread that is there only for that: one that hangs holds up no number of the others.
+fn ask_disks(of: Drives, tell: fn(usize)) {
+    if ASKING.swap(true, Relaxed) {
+        // Since the last time: what there is is too old to be shown.
+        return heat_of_drives(Vec::new());
+    }
+    std::thread::spawn(move || {
+        let ask = |drive: Drive| Some((Thing { load: Load::Disk, drive: Some(drive.letter) }, heat::disk(drive.letter)?));
+        heat_of_drives(of.into_iter().flatten().filter_map(ask).collect());
+        ASKING.store(false, Relaxed);
+        tell(0);
+    });
+}
+
 /// The reading thread. It ends when nothing is wanted.
 fn read(since: Instant, tell: fn(usize)) {
     let of = |part: f32| (part * 100.0).round().clamp(0.0, 100.0) as u32;
@@ -161,6 +206,7 @@ fn read(since: Instant, tell: fn(usize)) {
     let mut network: Option<Network> = None;
     // When they were asked, whether it was all of them, and what they said.
     let mut disk: Option<(Instant, bool, Drives)> = None;
+    let mut asked: Option<Instant> = None;
     let (mut last, mut wait, mut told) = (Instant::now(), Some(SOON), false);
     loop {
         match wait {
@@ -198,6 +244,7 @@ fn read(since: Instant, tell: fn(usize)) {
             }
             if long {
                 glance = Glance::new();
+                HEATS.lock().unwrap().clear();
             }
             (last, wait) = (Instant::now(), Some(SOON));
             continue;
@@ -216,9 +263,24 @@ fn read(since: Instant, tell: fn(usize)) {
             disk = Some((Instant::now(), every, found));
         }
         let now = [Some(of(cpu)), Some(share(memory)), gpu.map(of), vram.map(share), None, down.map(rate), up.map(rate)];
-        *READ.lock().unwrap() = Some((since.elapsed(), now, disk.map_or_else(Drives::default, |d| d.2)));
+        let drives = disk.map_or_else(Drives::default, |d| d.2);
+        *READ.lock().unwrap() = Some((since.elapsed(), now, drives));
         (last, wait, told) = (Instant::now(), Some(STEP), true);
+        let looked = LOOKED.lock().unwrap().is_some_and(|at| at.elapsed() < LOOK);
+        if looked {
+            let card = graphics.as_ref().filter(|g| g.0).and_then(|g| g.1.heat()).map(|heat| (Thing { load: Load::Gpu, drive: None }, heat));
+            let mut heats = HEATS.lock().unwrap();
+            heats.retain(|(thing, _)| thing.drive.is_some());
+            heats.extend(card);
+        } else {
+            HEATS.lock().unwrap().clear();
+            asked = None;
+        }
         tell(0);
+        if looked && drives[0].is_some() && asked.is_none_or(|at| at.elapsed() >= WARMS) {
+            asked = Some(Instant::now());
+            ask_disks(drives, tell);
+        }
     }
 }
 
@@ -300,12 +362,19 @@ fn made_up(n: u32) -> Now {
     [wave(28.0, 20.0, 0.21), wave(49.0, 3.0, 0.05), wave(50.0, 40.0, 0.09), wave(17.0, 4.0, 0.03), None, rate(6.3, 1.4, 0.6), rate(5.0, 1.2, 0.45)]
 }
 
+/// The card goes over its limit and back; the disk stays well under its own.
+fn made_up_heats(n: u32) -> Vec<(Thing, Heat)> {
+    let card = Heat { now: 74 + (14.0 * (n as f32 * 0.09).sin()) as i32, limit: Some(83) };
+    vec![(Thing { load: Load::Gpu, drive: None }, card), (Thing { load: Load::Disk, drive: Some('C') }, Heat { now: 41 + (n / 8 % 2) as i32, limit: Some(85) })]
+}
+
 /// The trial's thread: the steps of `RUN` one after another, each said on stderr with what was painted in the
 /// one before, and new numbers every second.
 fn pretend(tell: fn(usize)) {
     let (mut n, mut many, from) = (BEFORE, 1, Instant::now());
     let mut read = |many: usize| {
         *READ.lock().unwrap() = Some((STEP * n, made_up(n), drives(MADE_UP.into_iter().take(many))));
+        *HEATS.lock().unwrap() = made_up_heats(n);
         n += 1;
     };
     for (i, step @ (.., does, wait)) in RUN.iter().enumerate() {
@@ -331,6 +400,25 @@ fn pretend(tell: fn(usize)) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `cargo test -p lumbak nobody_asks -- --ignored`, alone: the thread is the program's one.
+    #[test]
+    #[ignore = "reads the hardware, for some 9 s"]
+    fn nobody_asks_how_hot_it_is_unless_somebody_looks() {
+        let some = || !HEATS.lock().unwrap().is_empty();
+        let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
+        let loads = Loads::watch(&mut Settings { load_values: vec![Load::Gpu, Load::Disk], ..Settings::default() }, false, |_| {}).unwrap();
+        wait(3000);
+        assert!(!some() && !ASKING.load(Relaxed));
+        look();
+        wait(600);
+        println!("{:?}", HEATS.lock().unwrap());
+        assert!(some(), "this PC says nothing");
+        // Put away, it is told no more.
+        wait(5400);
+        assert!(!some());
+        drop(loads);
+    }
 
     #[test]
     fn there_is_a_reading_thread_only_while_there_is_something_to_read() {

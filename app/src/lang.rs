@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
-use windows::Win32::Globalization::{ENUM_DATE_FORMATS_FLAGS, GetDateFormatEx, GetLocaleInfoEx, GetTimeFormatEx, GetUserDefaultLCID, GetUserDefaultUILanguage, LOCALE_SSHORTTIME, LOCALE_STIMEFORMAT, TIME_FORMAT_FLAGS, TIME_NOSECONDS};
+use windows::Win32::Globalization::{ENUM_DATE_FORMATS_FLAGS, GetDateFormatEx, GetLocaleInfoEx, GetTimeFormatEx, GetUserDefaultLCID, GetUserDefaultUILanguage, LOCALE_IMEASURE, LOCALE_SSHORTTIME, LOCALE_STIMEFORMAT, TIME_FORMAT_FLAGS, TIME_NOSECONDS};
 use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 use windows::core::{PCWSTR, w};
 
@@ -243,6 +243,13 @@ pub fn time(at: Option<&SYSTEMTIME>, seconds: bool) -> String {
         }
     };
     String::from_utf16_lossy(&text[..(n as usize).saturating_sub(1)]) // (it counts the 0 at the end)
+}
+
+/// Whether temperatures are told in Fahrenheit: where the user's region measures as the United States do. (Windows has no
+/// setting for the degrees alone.) In any language: it is the region's habit.
+pub fn fahrenheit() -> bool {
+    let mut text = [0u16; 2];
+    unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_IMEASURE, Some(&mut text)) > 0 && text[0] == u16::from(b'1') }
 }
 
 /// That day in the pattern of Windows' (`ddd`, `d MMM`), with the names of the user's language.

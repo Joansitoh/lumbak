@@ -43,6 +43,39 @@ pub fn drives(found: impl Iterator<Item = Drive>) -> Drives {
     kept
 }
 
+/// How hot something is, in whole degrees Celsius.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Heat {
+    pub now: i32,
+    /// From here on it is too much, as the thing itself says: it slows down, or doesn't stand it for long.
+    pub limit: Option<i32>,
+}
+
+/// Outside these nobody's sensor is right: 0 is what one that isn't there says.
+const SANE: std::ops::Range<i32> = 1..150;
+/// Nor is a limit under this one: some cards write 10 °C there.
+const LEAST: i32 = 45;
+/// One that was too hot is so until it is as many degrees under its limit: on the edge its colour would come and go.
+const CALM: i32 = 3;
+
+impl Heat {
+    /// What a sensor says, with the limits it tells, the lowest first; those it doesn't know are 0 or nonsense. None: it isn't
+    /// to be believed.
+    pub fn told(now: i32, limits: [i32; 2]) -> Option<Heat> {
+        SANE.contains(&now).then(|| Heat { now, limit: limits.into_iter().find(|limit| (LEAST..SANE.end).contains(limit)) })
+    }
+
+    /// Whether it is too hot, if a moment ago it was so or not.
+    pub fn high(&self, was: bool) -> bool {
+        self.limit.is_some_and(|limit| self.now >= if was { limit - CALM } else { limit })
+    }
+
+    /// As it is written: "62 °C", or "144 °F".
+    pub fn said(&self, fahrenheit: bool) -> String {
+        if fahrenheit { format!("{} °F", (self.now as f32 * 1.8 + 32.0).round()) } else { format!("{} °C", self.now) }
+    }
+}
+
 /// One thing the pill tells: a value or, of the disk, a drive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Thing {
@@ -57,11 +90,13 @@ pub struct History {
     at: Duration,
     /// The drives the last time they were read: only the last, there is no line of them.
     pub drives: Drives,
+    /// How hot those that say it are: read only while somebody looks at the panel, so there is no line of them either.
+    pub heats: Vec<(Thing, Heat)>,
 }
 
 impl Default for History {
     fn default() -> Self {
-        History { steps: [[None; VALUES]; STEPS], at: Duration::ZERO, drives: Drives::default() }
+        History { steps: [[None; VALUES]; STEPS], at: Duration::ZERO, drives: Drives::default(), heats: Vec::new() }
     }
 }
 
@@ -85,6 +120,10 @@ impl History {
     /// The most it has been, of what is remembered.
     pub fn highest(&self, what: Load) -> Option<u32> {
         self.of(what).flatten().max()
+    }
+
+    pub fn heat(&self, what: Thing) -> Option<Heat> {
+        self.heats.iter().find(|(thing, _)| *thing == what).map(|(_, heat)| *heat)
     }
 
     /// The last numbers told.
@@ -222,6 +261,36 @@ mod tests {
     fn space_is_counted_as_windows_does() {
         let gb = |n: u64| n << 30;
         assert_eq!([850 << 20, gb(5) + (gb(1) >> 2), gb(312), gb(931), gb(1863)].map(space), ["850 MB", "5.2 GB", "312 GB", "931 GB", "1.8 TB"]);
+    }
+
+    #[test]
+    fn what_no_sensor_would_say_is_not_told() {
+        // (Not there, a disk's "not reported", and none in Kelvin.)
+        assert_eq!([0, -32768, -273, 150].map(|now| Heat::told(now, [70, 80])), [None; 4]);
+        assert_eq!([1, 149].map(|now| Heat::told(now, [70, 80]).unwrap().now), [1, 149]);
+    }
+
+    #[test]
+    fn a_limit_is_the_first_the_thing_tells_that_can_be_one() {
+        let limit = |limits| Heat::told(50, limits).unwrap().limit;
+        assert_eq!([[85, 95], [0, 95], [-273, 0], [0, 10], [70, -32768]].map(limit), [Some(85), Some(95), None, None, Some(70)]);
+    }
+
+    #[test]
+    fn it_is_too_hot_from_its_limit_on_and_not_again_and_again_at_the_edge() {
+        let mut high = false;
+        let seen = [69, 70, 69, 70, 68, 67, 66, 69, 70].map(|now| {
+            high = Heat { now, limit: Some(70) }.high(high);
+            high
+        });
+        assert_eq!(seen, [false, true, true, true, true, true, false, false, true]);
+        assert!(!Heat { now: 149, limit: None }.high(false), "it says no limit");
+    }
+
+    #[test]
+    fn a_temperature_is_written_whole_in_either_unit() {
+        let said = [1, 41, 62, 100].map(|now| Heat { now, limit: None }).map(|heat| (heat.said(false), heat.said(true)));
+        assert_eq!(said, [("1 °C", "34 °F"), ("41 °C", "106 °F"), ("62 °C", "144 °F"), ("100 °C", "212 °F")].map(|(c, f)| (c.to_string(), f.to_string())));
     }
 
     /// `of` finds a thing by its place in the enum, and those who tell go by `Load::ALL`.

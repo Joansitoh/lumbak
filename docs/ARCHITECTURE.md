@@ -325,6 +325,16 @@ pill shows; time nobody read is a hole in the line. The lines are painted when t
 and slide the step they moved; closed, nothing of the panel is left. A button in its head starts Task Manager and puts the panel away; its name comes over
 the panel in the glass that tells the names on the bar (`Hit::Tasks`). With `load_history` off the click on the pill starts it. `--fake-load` runs all of it with made-up numbers in some 62 s, and at its end
 turns the widget off and on; with `--settings 4` its page follows it, its card unfolded.
+
+**How hot they are** (`platform/src/heat.rs`) is by the name of those that say it, in the panel and in the Start menu's block, never on the pill:
+the graphics card (`D3DKMTQueryAdapterInfo`, the card that the percentages are of; its memory says nothing of its own) and the disks. An NVMe disk
+is asked for its own health log, and any other what Windows asks of all (`StorageDeviceTemperatureProperty`), on a handle with no rights: no
+administrator, no driver. One that doesn't say it leaves no room for it. It is amber from the limit on that the thing itself tells, and until it is 3 degrees
+under it; what no sensor would say, and no limit would be, is not believed (`core::load::Heat`: one card says that its limit is 10 °C). Not the processor's: all Windows has are the board's
+thermal zones, which don't say what they are of and may be the same number for ever. A disk that spins is not asked: one that stopped by itself says that it is awake, and the question may start it.
+It is read with the rest (the disks at once and then every 10 s), while somebody looks: what shows the history says so each time (`load::look`), and 3 s after the last time nobody asks any more. The disks are asked on
+a thread that lasts as long as they take (3 ms the owner's SATA one, 54 ms and a quarter of a second at worst the NVMe one; the card, 0.6 ms and 2 Mcycles), so one that hangs holds up no percentage, and meanwhile none is shown an old number. There is no highest of these minutes, for nobody was reading them.
+
 What the network brings and takes are one value if both are told (`widget::Says::Pack`): two small lines in the height of one, what comes below
 and to the left with its arrow before it, what goes above and to the right with its arrow after it, in the room of the widest either can say.
 With rings it is the same: it has no part of 100 to fill one with. One of them alone is a value as the others.
@@ -1532,7 +1542,7 @@ the events change the one App and mark topics → the surfaces that care repaint
 | Waves | Only while music plays with its face in sight: hears what sounds, fifteen times a second |
 | Calls | Only while the calls' widget is on, or an app is still to be given back what was muted of it: the same service, which calls back; and in a call of Discord's, its two keys. It sleeps between |
 | Sessions | Only while the windows of an app are out as pictures, or the volume mixer or the big player is open: Windows' audio service takes its time, and calls back |
-| Workers, on demand | Icons, files, network, media, the AI programs' providers, the lyrics while they show: slow work answers with a message and ends |
+| Workers, on demand | Icons, files, how hot the disks are, network, media, the AI programs' providers, the lyrics while they show: slow work answers with a message and ends |
 
 A **guard process** (the same exe, `--guard`, outside our process tree) waits for the main one to end for any reason and
 puts the Windows taskbar back, and Windows' notification banners. v1 did this with a panic hook; a hook does not run when the process is killed.
