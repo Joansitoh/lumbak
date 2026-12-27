@@ -615,7 +615,7 @@ springs. What takes the pointer stays where it was. (It does not rise under the 
 screen from the right-click menu (or by starting with `--settings`). It is not a panel: it has its button and its
 place in Alt+Tab, it can be minimised, it stays while other windows are used, and asked for again it comes to the front. Windows gives it
 its shadow, its round corners and its ways of opening, minimising and closing, and we draw all the rest over what is
-behind, blurred (always blurred: the liquid look's lens belongs to a monitor's window). Any place of it that is no
+behind, blurred (always blurred: the liquid look belongs to a monitor's window). Any place of it that is no
 control drags it. Its cross, Esc or Alt+F4 close it, and then nothing of it is left. (Windows' own loops for moving a window and for its
 menu drop what is posted to our thread, so the window never enters them: the drag is ours.)
 
@@ -851,9 +851,9 @@ the user's. It is three numbers of the process, ours and a flat bar's two, and a
   less of it. So a panel still lets less through than a pill; undyed, at 50 %, all is as it is written, and at 100 % nothing is seen through any of it.
 - *One brush for each tint*, shared by all the glasses that have it (`Glass::new`), as with the accent. While the slider or the picker moves, those two or three brushes
   are told and the compositor takes them there in 160 ms: no glass is gone through, made or painted. A glass of that kind is so never told a tint of its own (`Glass::tint`).
-  The lens is told apart and goes from one to the other in the same time, drawing at each refresh meanwhile and then no more.
-- *Solid glass has nothing to blur*: its blur has no size while the dye covers all, and in the liquid look nothing behind counts as seen, so nothing is drawn for it
-  and pictures are taken at the slowest pace. (The gain on the graphics card is reasoned, not measured.)
+  The liquid look has the same tint over its bend, so the same brushes.
+- *Solid glass has nothing to blur*: its blur has no size while the dye covers all, nor has the bend, and in the liquid look the pictures of the windows go.
+  (The gain on the graphics card is reasoned, not measured.)
 - *White is read on it*: a colour is darkened until white has 7 to 1 on it, which leaves some 4 for the fainter words. There is no light bar.
 - *Not dyed*: the settings window and what floats on its own in a colour of its own (the big player, of its cover). Nor Windows' looks, which are painted in theirs.
 
@@ -1380,8 +1380,8 @@ are no pills, it means the same: one light under both, one click, one part when 
   round off the ends that face each other meanwhile, or the two flat faces would run together all at once.
 - *The water is one glass* (`compose::Water`), under both pills. They lend it what they are made of (`Glass::lend`) and go on holding what they hold, on the
   same spring as its ends: so nothing is painted, there is no seam and nowhere is one glass seen through another. Its clip and its line are two paths, of which the compositor is
-  told 41 of each once; the line is left open where the two meet. Liquid, the lens draws it as one pane with the same smooth union
-  (`lens.hlsl` has the two numbers of `core::melt`, and a test compares them). Still, it is dropped by the timer that drops what has left, and the pills have it all back.
+  told 41 of each once; the line is left open where the two meet. Liquid, each of the two bends what is behind as far as
+  where they meet, and the ends that face each other go into the other pill as they get to be one. Still, it is dropped by the timer that drops what has left, and the pills have it all back.
 - *When there is none:* on Base, with another pill between the two, with one of them open, in the hand or out of sight: then the clock's glass goes there and
   what it is made of fades. With Windows' animations off the row is there in a cut. If a panel opens half way, the water is gone at once.
 - *Known:* the blur of the clock's own glass has the status pill beside it in it, and the water's hasn't. Over white, as it ends apart, the clock's near
@@ -1412,7 +1412,7 @@ grows on that pill stays, and so does a block of them the user put in the Start 
 **Base** (`look = "base"`; `app/src/bar/base.rs`) is the islands' program on one bar as long as its edge and flush against it, at any of the
 four. All of it is the islands' code; what changes:
 - *One glass*, the ground (`Base::ground`), blurred or liquid. The pills are boxes over it that only hold (`Glass::bare`), so there is one blur, or one
-  pane for the lens, in place of six. It goes 24 px past the screen's edge and its two ends, so its line and the curve of the liquid look are only seen on
+  bend, in place of six. It goes 24 px past the screen's edge and its two ends, so its line and the curve of the liquid look are only seen on
   its inner side. 40 px high (44 wide at a side), and the strip kept for it is that.
 - *The placing* (`lumbak_core::base::places`, pure): the apps in the middle of the screen, what the order has before them from the start of
   the bar and what it has after them up to its end. With less room the apps are pushed off the middle; with none, it is a row as the islands', that
@@ -1562,7 +1562,7 @@ back, `Screen::long` and `deep` its size. What is inside a box is not turned: a 
 - At a side a panel can't stay in the row as at the other two edges, or it would push the rest off the screen: the pill
   leaves the row and grows beside it, over its own place, and the rest stays still (`Bar::beside_row`).
 - What a flat bar has too many of goes to columns, not rows: `rows.rs` is the same, turned, and rolls sideways (`View::roll_aside`).
-- The liquid look pictures and draws the columns from the edge to the furthest glass, in place of the rows (`behind.rs`, `lens.rs`).
+- The liquid look's rings are cut in three from top to foot, not from left to right (`bend.rs`).
 - With Start in the pill its field is in the row where the pill was: a click on it isn't one that closes the panel.
 - A bar is at one edge for life, as it is of one look: when the option changes the old ones leave past their edge and,
   260 ms later, others come in at the other one, with their strip.
@@ -1710,8 +1710,8 @@ A **glass** is the unit: backdrop, tint, rim, shadow and content, all tied by ex
 set (x, y, width, height, corner radius). Springs run on those five numbers, so the parts cannot drift apart while the
 shape changes. A pill pouring into a panel is the same glass with five new targets.
 
-Not in the tree: nested visuals over a visual surface and a lens per panel (v1 measured the whole desktop dropping from
-240 to ~56 fps).
+Not in the tree: a visual surface with a brush for each of many visuals (v1 measured the whole desktop dropping from 240 to ~56 fps). The liquid
+look has one brush for all.
 
 ## The liquid look
 
@@ -1720,66 +1720,60 @@ controls of today's phones. What is behind is always blurred, never sharp; in th
 the edge it is bent. `glass.look(&screen, look)` changes it at any time. It is seen in
 `cargo run -p lumbak-compose --example looks` (`--backdrop` puts something behind, `--text` writes on the glasses).
 
-**Why it isn't the compositor's alone.** Tried on build 26300: the displacement map is refused ("Unsupported effect
-type"; Win2D's reference marks it [NoComposition]), so are custom shaders, and a backdrop brush can't be given a
-transform ("Backdrop brushes cannot be transformed"). A visual with one, scaled, shows the same px unscaled; through a
-visual surface or a redirect it shows nothing. What is left is clear glass with a bright line around, which the owner had
-already turned down in v1.
+The compositor does all of it, as the blur: no device of ours, no picture taken, no graphics driver in the process. It refuses the ways
+one would try first (build 26300): the displacement map ("Unsupported effect type"), custom shaders, and a transform on a backdrop
+brush. What it takes is a live picture of each window behind, as `Thumb`'s, and a map told inside an effect.
 
-**What it is made of** (`lens.rs`, `lens.hlsl`, `behind.rs`; from v1):
+**What it is made of:**
 
-- One lens per monitor, whatever the number of glasses, and one device and one thread ("lens") for all of them.
-- Live pictures of the windows behind (as `Thumb`'s) on a visual of no window; Windows takes a picture of that visual when
-  something in it changes. **Each picture costs about 1 Mcycle, some six times what drawing the glasses from it does**, so
-  what is saved is pictures: 120 a second while a glass or a window moves, 60 while something changes behind a glass, 20
-  once 30 in a row had nothing new under one. While the glasses are still, a window that is behind none of them is left
-  out, so the one that ends just over the bar costs nothing. And the light picture is read back and compared: if nothing
-  changed under a glass, nothing is drawn, nor has the desktop to be put together again.
-  (Not of use, tried: Windows' list of what changed is always "all of it" for a visual, and showing only the part of a
-  window that is behind doesn't stop what the rest of it paints from counting.)
-- Each picture is made smaller twice, once for all the glasses: a third of the size, blurred lightly, and a twelfth,
-  blurred a lot. Two draws of few px (36 reads each) instead of dozens of reads at every px of glass, and Windows has
-  its picture back at once. One shader draws every glass from those two into one swap chain.
-- Each glass shows its part of that swap chain, laid so that every px is where it is on the monitor and cut by the
-  glass's own clip. So the shape, the edge and the content are still the compositor's; only the bend inside needs
-  the shape on our side, from the spring's model. While a glass moves the thread draws at each refresh; at rest it sleeps.
-- Only the rows from the highest glass down are pictured and drawn (while one goes up or down, in steps with some to
-  spare); with the bar at the top, those from the edge to the foot of the lowest glass, and with a bar at a side the
-  columns, as many as it needs.
-- The lens draws the whole glass, tint and light included. The compositor's blur, tint and line are still there under it,
-  not shown: they come back whenever the lens has nothing: before the first picture, when the graphics card
-  goes away (it comes back by itself), or for good where it can't be had. All follow one number of the lens'.
-- The shadow is a small picture the lens draws once, stretched by its middle to each glass's size by the compositor. It
-  lies under all the glasses.
+- *What is behind* (`behind.rs`): live pictures of the windows on a visual of no window, one such for each monitor. Which there are and
+  where is asked on a thread of its own, only while there is liquid glass to be seen, and told to whoever draws when it changes. While the
+  glasses are still, a window that is behind none of them is left out, so the one that ends just over the bar costs nothing.
+- *The bend* (`bend.rs`), for each glass: a surface of what is behind, as big as the glass and 6 px more (in steps of 64: a new size is a
+  new surface); that blurred, and its light held, by one effect; and a surface of that, seen through 14 rings one inside the other and
+  the middle, each of which shrinks it a bit differently. **All share one brush**, and the map of each is a property of its effect
+  (`Map.TransformMatrix`). With a brush each, Windows draws the surface again for every one: 44 % of the graphics card and not 6.
+- *Each ring is three pieces*: its two ends shrink around their own middle, and what is between them only across, so a line that goes under a
+  pill stays straight. For a bar at a side, turned.
+- *It goes with its glass by expressions*: the numbers of the glass say where the surface looks, how wide the edge is, the map of each ring and its cut.
+  So the bend is never late, and nothing of ours runs while a glass moves. What is told once more, when it has stopped, is how much room it needs
+  and which windows are behind it (`lens.rs`).
+- *The light and the shadow*: the line on the edge is what is behind made brighter, as far as a drawing of the line lets it be seen. The shadow is
+  twelve faint lines around the glass, each wider than the one before.
+- *Two pills that run together* are two of those bends in one glass, cut where they meet (`Water::pills`).
+- The tint is the blur look's own, dyed as it is. The blur and its line are there under the bend, not shown: the bend comes over them in 160 ms
+  once there are pictures, and they stay for good where Windows makes none or refuses an effect.
+- *Nothing is kept while nobody sees it*: with a full-screen app, with the bar away or with a solid dye the pictures of the windows go and nobody
+  listens to them. They come back with the glass.
 
-**What the shader does**, for each px of a glass, in this order:
+A property set that nobody holds stops: what the expressions count with is kept in `Bend`. And a nine-grid brush of a visual surface ignores its
+corners (hence the lines of the shadow).
 
-1. *Bends.* The edge is a quarter of a circle, 16 px wide on a pill and 26 on a panel. The nearer the rim, the further in
-   it looks (22 to 44 px), so what is behind bends, and comes back in a thin line along the rim. That line is in the real
-   material too; it has to be as blurred as the rest, or it looks wrong.
-2. *Blurs*, by mixing the two small pictures: mostly the light one on a pill (shapes and colours stay, text can't be read),
-   mostly the deep one on a panel. In between while one grows into the other.
-3. *Holds the light.* Colours a little richer; then black is lifted and white brought down, more on a panel, and the
-   caller's tint goes on whole, dyed. White text over a white window has a contrast of 4.5 on a pill and 6 on a panel.
-4. *Lights the edge.* A thin line and a faint glow, strongest at the top left and the bottom right, in the colour of what
-   is there; a little darker at the other two corners.
+**What is seen**, for each px of a glass, in this order:
 
-**What it costs** (release, three pills of one look, 240 Hz, RX 6600):
+1. *Blurred*: little on a pill (shapes and colours stay, text can't be read) and three times that on a panel. In between while one grows into the other.
+2. *The light held.* Colours a little richer; then black is lifted and white brought down, more on a panel. Past the edge of the monitor there is as if all
+   were there, so nothing darkens the foot of the bar.
+3. *Bent.* The edge is a quarter of a circle, 16 px wide on a pill and 26 on a panel. The nearer the rim, the further in it looks (22 to 44 px), so what is
+   behind bends, and comes back in a thin line along the rim.
+4. *The tint*, whole. White text over a white window has a contrast of 4.5 on a pill and 6 on a panel.
+5. *The light on the edge*: a thin line and a faint glow, strongest at the top left and the bottom right, in the colour of what is there.
+
+It was drawn by a shader of ours until 2.1; over the same made-up wall the two are 1 to 3 levels of 255 apart on average.
+
+**What it costs** (release, three pills of one look, 240 Hz, RX 6600). The first trial, with one map for each ring, had the desktop's graphics at 5.5-7 % with the
+blur's at 6.9, and 2.5 MB of private memory in both. As it is now:
 
 | | Glass | Liquid |
 |---|---|---|
-| Private memory | 1.9 MB | 27-29 MB |
-| Threads | 4-5 | 20-22 (one ours, the rest the driver's and Windows') |
-| Graphics driver loaded | no | yes |
-| Processor, nothing changing behind | under 0.1 Mcycles/s | 0.7 Mcycles/s |
-| Processor, something changing 100 times a second behind a glass | under 0.1 | 94 Mcycles/s (2 % of a core; 135 before) |
-| The same beside the glasses, or in the part of a window that is not under one | under 0.1 | 29 (155 before) |
-| The same in a window that ends just over the bar | under 0.1 | 4 (185 before) |
-| Graphics card, something moving behind | — | 1-2 %, our process only |
-| Desktop's refreshes in 2.2 s, while one grows | 271-278 | 304-340 |
-
-Going back to glass everywhere lets the device go: the driver leaves the process and 8-10 MB stay. On WARP instead of the card there is no driver, but it takes half a
-core (1350-1800 Mcycles/s).
+| Private memory | 1.9 MB | to be measured |
+| Threads | 4-5 | to be measured (one more of ours) |
+| Graphics driver loaded | no | no |
+| Processor, nothing changing behind | under 0.1 Mcycles/s | to be measured |
+| Processor, something changing 100 times a second behind a glass | under 0.1 | to be measured |
+| Processor, a window dragged behind | under 0.1 | to be measured |
+| Graphics card, something moving behind (the desktop's) | to be measured | to be measured |
+| Visuals for each glass, besides the blur's | — | 53, and 3 on no window |
 
 ## Who paints, who moves
 
@@ -1829,12 +1823,12 @@ the events change the one App and mark topics → the surfaces that care repaint
 
 | Thread | Why it exists |
 |---|---|
-| Main | The loop, the state, every compositor and Direct2D call (but the lens') |
+| Main | The loop, the state, every compositor and Direct2D call |
 | Keys | The low-level hook must answer at once. In the helper for administrators' windows too, only while one is in front |
 | Taskbar | Whoever asks Explorer something waits for its answer; Explorer may never give it |
 | Tray | Programs wait for the answer to what they say of their icons and of their buttons: it does nothing else |
 | Badges | Only with the taskbar taken: asks Explorer what badges it has, which can take 2 s of an Explorer that hangs. It sleeps between |
-| Lens | Only once the liquid look is chosen: hears of windows that move behind, draws the bend |
+| Behind | Only once the liquid look is chosen: hears of windows that move behind it and asks where they are |
 | Waves | Only while music plays with its face in sight: hears what sounds, fifteen times a second |
 | Calls | Only while the calls' widget is on, or an app is still to be given back what was muted of it: the same service, which calls back; and in a call of Discord's, its two keys. It sleeps between |
 | Sessions | Only while the windows of an app are out as pictures, or the volume mixer or the big player is open: Windows' audio service takes its time, and calls back |
@@ -1884,7 +1878,7 @@ table with the reason. Measured on the release build, on the owner's PC (240 Hz,
 | Processor per panel opened or closed | ≤ 50 Mcycles | 370-1470 Mcycles (Alt+Tab) | — | with the first panel |
 | Processor with the waves moving, over rest | ≤ 12 Mcycles/s (0.3 % of a core) | part of its 30 drawings a second | — | by hand, with music (below) |
 | Memory with the waves moving, over rest | ≤ 2 MB | — | — | by hand, with music |
-| Graphics driver in our process | never loaded (but in the liquid look) | loaded (lens) | never | with the first window |
+| Graphics driver in our process | never loaded | loaded (lens) | never | with the first window |
 | Threads of ours at rest | ≤ 6 | — | — | now |
 | Threads at rest, Windows' pool included | ≤ 30 | — | — | now |
 

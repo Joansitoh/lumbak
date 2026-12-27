@@ -180,7 +180,7 @@ impl Screen {
         if let Some(l) = self.lens.borrow().upgrade() {
             return Ok(l);
         }
-        let l = Rc::new(Lens::new(comp, self.showing, self.rect, self.scale, self.edge, dye)?);
+        let l = Lens::new(comp, self.showing, self.rect, self.scale, self.edge, dye)?;
         self.lens.replace(Rc::downgrade(&l));
         Ok(l)
     }

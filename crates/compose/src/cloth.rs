@@ -1,12 +1,12 @@
 //! What all of our own glass is of: its dye (`lumbak_core::tint::Dye`), said once for the bar and for all that comes out of it.
 //! Glasses of the same tint share one brush, as what is of the accent does (tint.rs): the dye changes, those few brushes are told
-//! and every glass on every monitor follows, with nobody going through them. The liquid look's lens is told apart.
+//! and every glass on every monitor follows, with nobody going through them. The liquid look's lens is told too, for what is behind it.
 use crate::{Painter, lens};
 use lumbak_core::tint::Dye;
 use std::cell::{Cell, RefCell};
 use windows::Foundation::TimeSpan;
 use windows::UI::Color;
-use windows::UI::Composition::{CompositionColorBrush, CompositionPropertySet, Compositor, SpriteVisual};
+use windows::UI::Composition::{CompositionColorBrush, CompositionPropertySet, Compositor, Visual};
 use windows::core::{Interface, Result, h};
 
 /// How long it takes to be of another dye, as anything of another accent (`glass::recolour`).
@@ -49,8 +49,8 @@ impl Cloth {
         Ok(brush)
     }
 
-    /// `behind`, a glass's blur, is there only while something is seen through the glass: with no size, Windows has nothing to blur.
-    pub fn over(&self, behind: &SpriteVisual) -> Result<()> {
+    /// `behind`, a glass's blur (or its bend), is there only while something is seen through the glass: with no size, Windows has nothing to blur.
+    pub fn over(&self, behind: &Visual) -> Result<()> {
         let e = self.comp.CreateExpressionAnimationWithExpression(h!("Vector3(cloth.through, cloth.through, 1)"))?;
         e.SetReferenceParameter(h!("cloth"), &self.props)?;
         behind.StartAnimation(h!("Scale"), &e)

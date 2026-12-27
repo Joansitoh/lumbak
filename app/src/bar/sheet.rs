@@ -1217,7 +1217,7 @@ impl Plan<'_> {
                 let mut rows = vec![
                     (
                         say("Background effect", "Efecto de fondo"),
-                        say("Liquid takes about 40 MB more and uses the graphics card.", "Líquido ocupa unos 40 MB más y usa la tarjeta gráfica."),
+                        say("Liquid bends what is behind its edges, like a drop.", "Líquido curva lo que hay detrás de sus bordes, como una gota."),
                         Control::Words(&effects),
                         ours,
                     ),

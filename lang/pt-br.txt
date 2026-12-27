@@ -638,8 +638,8 @@ Ilhas
 Background effect
 Efeito de fundo
 
-Liquid takes about 40 MB more and uses the graphics card.
-Líquido ocupa uns 40 MB a mais e usa a placa de vídeo.
+Liquid bends what is behind its edges, like a drop.
+Líquido curva o que está atrás das suas bordas, como uma gota.
 
 Blurred
 Desfocado

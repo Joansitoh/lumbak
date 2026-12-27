@@ -74,7 +74,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The song on the main pill takes one line, the artist beside the title, with simpler waves in the color of its cover.
 - Each notification has a soft tint of its app's color.
 - The notifications look like a phone's: bigger cards with the app's icon and when each one came, and over them the day, how many there are and buttons to clear them, open their settings and turn on Do not disturb. Point at one and its arrow shows all of its text, its buttons and the box to reply; the same place folds it again.
-- Liquid glass uses far less: it no longer works for what changes on the screen but isn't behind it, and its panels close without a bright frame. While a game or a video has the whole screen, it lets go of the graphics card and of its memory.
+- Liquid glass is much lighter: Windows alone draws it, without the graphics card's driver in lumbak. Its panels close without a bright frame.
 - The icons' background takes any color, as their border does.
 - The calendar can open from the clock instead of the main pill (Settings > Clock and tray).
 - Turn the wheel over an app whose previews are open to change its volume, as over the previews themselves. The main pill shows the level.

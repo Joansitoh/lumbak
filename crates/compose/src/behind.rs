@@ -1,36 +1,41 @@
-//! What is behind the glass of one monitor, as visuals on no window, for the lens (lens.rs) to take
-//! its picture of: a live picture of each window there. Windows keeps what is in them up to date;
-//! where they are, and which there are, is told by [`Watch`]. All of it on the lens' thread.
+//! What is behind the glass of one monitor, as visuals on no window, for the liquid glasses to show (bend.rs): a live picture of each
+//! window there. Windows keeps what is in them up to date; where they are, and which there are, is told by [`Watch`], which asks
+//! Windows on a thread of its own: there are many to ask about, and whoever draws has no time for it.
 //! From v1's `platform/backdrop.rs`, where it was debugged. (Windows' own picture of several windows
 //! at once, dwmapi's 163, goes blank for a frame each time one moves.)
+use crate::lens::{self, meet};
 use crate::thumbs::{Print, how};
-use lumbak_core::edge::Edge;
 use std::cell::RefCell;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
+use windows::System::{DispatcherQueue, DispatcherQueueHandler};
 use windows::UI::Composition::{Compositor, ContainerVisual};
-use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute, DwmUpdateThumbnailProperties};
+use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmFlush, DwmGetWindowAttribute, DwmUpdateThumbnailProperties};
+use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
+use windows::Win32::System::Threading::{GetCurrentThreadId, INFINITE};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{Result, w};
-use windows_numerics::{Vector2, Vector3};
+use windows::core::{Result, s, w};
+use windows_numerics::Vector3;
 
 /// A window, where it is and how much of it shows (0: a glass, ours or another program's, only here
 /// to know what is under it).
-type Seen = (HWND, RECT, u8);
+#[derive(Clone, Copy, PartialEq)]
+pub struct Seen {
+    h: isize,
+    at: RECT,
+    opacity: u8,
+}
 
 pub struct Scene {
     /// The showing window: only what is under it counts.
     glass: HWND,
     comp: Compositor,
-    /// As big as the part of the monitor it shows: from one row to another, the whole width. (From one column to
-    /// another, where the bar stands.)
-    pub holder: ContainerVisual,
-    /// The whole monitor, inside.
+    /// The whole monitor.
     all: ContainerVisual,
     monitor: RECT,
-    edge: Edge,
-    rows: (i32, i32),
     /// The parts of the screens that are seen through a glass: a window in none of them is not in the picture.
     through: Vec<RECT>,
     /// What there was the last time: through what, all the screens, and the windows.
@@ -49,52 +54,18 @@ struct Shot {
 }
 
 impl Scene {
-    pub fn new(comp: &Compositor, glass: HWND, monitor: RECT, edge: Edge, rows: (i32, i32)) -> Result<Self> {
-        let (holder, all) = (comp.CreateContainerVisual()?, comp.CreateContainerVisual()?);
-        holder.Children()?.InsertAtTop(&all)?;
-        let mut s = Scene { glass, comp: comp.clone(), holder, all, monitor, edge, rows, through: Vec::new(), seen: Default::default(), shots: Vec::new(), desktop: None };
-        s.fit(rows)?;
-        s.through = vec![s.whole()];
-        s.look(&there());
-        Ok(s)
+    /// In `all`, px for px that monitor. Empty until it is told what windows there are.
+    pub fn new(comp: &Compositor, glass: HWND, all: ContainerVisual, monitor: RECT, through: Vec<RECT>) -> Self {
+        Scene { glass, comp: comp.clone(), all, monitor, through, seen: Default::default(), shots: Vec::new(), desktop: None }
     }
 
-    /// Show from this row of the monitor to that one.
-    pub fn fit(&mut self, rows: (i32, i32)) -> Result<()> {
-        self.rows = rows;
-        let p = part(self.edge, &self.monitor, rows);
-        self.all.SetOffset(Vector3 { X: -p.left as f32, Y: -p.top as f32, Z: 0.0 })?;
-        self.holder.SetSize(Vector2 { X: (p.right - p.left) as f32, Y: (p.bottom - p.top) as f32 })
-    }
-
-    /// Only what is seen through these parts of the screens counts (None: all that is shown of the monitor): the rest
-    /// would have the picture taken again for all it paints.
-    pub fn through(&mut self, parts: Option<Vec<RECT>>) {
-        let parts = parts.unwrap_or_else(|| vec![self.whole()]);
+    /// Only what is seen through these parts of the screens counts: the rest would have the glass drawn again for all it paints.
+    pub fn through(&mut self, parts: Vec<RECT>) {
         if parts != self.through {
             self.through = parts;
             let windows = std::mem::take(&mut self.seen.2);
             self.lay(windows);
         }
-    }
-
-    /// The part shown, in px of the screens.
-    fn whole(&self) -> RECT {
-        let p = self.part();
-        RECT { left: self.monitor.left + p.left, top: self.monitor.top + p.top, right: self.monitor.left + p.right, bottom: self.monitor.top + p.bottom }
-    }
-
-    pub fn monitor(&self) -> &RECT {
-        &self.monitor
-    }
-
-    pub fn rows(&self) -> (i32, i32) {
-        self.rows
-    }
-
-    /// Those, as a part of the monitor.
-    pub fn part(&self) -> RECT {
-        part(self.edge, &self.monitor, self.rows)
     }
 
     fn shoot(&self, of: HWND) -> Result<Shot> {
@@ -103,15 +74,16 @@ impl Scene {
         Ok(Shot { of, print, at: RECT::default(), opacity: 255, shown: false })
     }
 
-    /// The windows as they are now, each picture in its place. False: as they were.
-    fn look(&mut self, windows: &[Seen]) -> bool {
+    /// The windows as they are now, each picture in its place. Whether there is something to see: not even the desktop may be.
+    pub fn look(&mut self, windows: &[Seen]) -> bool {
         // All of the monitor's, not only those behind the glass: a new picture takes a frame to have
         // something in it, so not when the window is already here.
-        let below = windows.iter().position(|w| w.0 == self.glass).map_or(0, |i| i + 1); // (not shown yet: all)
-        self.lay(windows[below..].iter().filter(|w| w.2 > 0 && meet(&w.1, &self.monitor)).copied().collect())
+        let below = windows.iter().position(|w| w.h == self.glass.0 as isize).map_or(0, |i| i + 1); // (not shown yet: all)
+        self.lay(windows[below..].iter().filter(|w| w.opacity > 0 && meet(&w.at, &self.monitor)).copied().collect());
+        self.desktop.is_some()
     }
 
-    fn lay(&mut self, there: Vec<Seen>) -> bool {
+    fn lay(&mut self, there: Vec<Seen>) {
         // The desktop's window, every screen big: there may be none yet at login, and Explorer makes another when it restarts.
         let mut new = false;
         if self.desktop.as_ref().is_none_or(|d| !unsafe { IsWindow(Some(d.of)) }.as_bool()) {
@@ -125,14 +97,15 @@ impl Scene {
         let screens = RECT { left: x, top: y, right: x + size(SM_CXVIRTUALSCREEN), bottom: y + size(SM_CYVIRTUALSCREEN) };
         let now = (self.through.clone(), screens, there);
         if self.seen == now && !new {
-            return false;
+            return;
         }
         let moved = (&self.seen.0, self.seen.1) != (&now.0, now.1);
         let monitor = self.monitor;
-        let Ok(kids) = self.all.Children() else { return false };
+        let Ok(kids) = self.all.Children() else { return };
         let mut old = std::mem::take(&mut self.shots);
-        let same = old.len() == now.2.len() && old.iter().zip(&now.2).all(|(s, t)| s.of == t.0);
-        for &(h, at, opacity) in &now.2 {
+        let same = old.len() == now.2.len() && old.iter().zip(&now.2).all(|(s, t)| s.of.0 as isize == t.h);
+        for &Seen { h, at, opacity } in &now.2 {
+            let h = HWND(h as _);
             let kept = old.iter().position(|s| s.of == h).map(|i| old.remove(i));
             let Some(mut s) = kept.or_else(|| self.shoot(h).ok()) else { continue };
             if moved || (s.at, s.opacity) != (at, opacity) {
@@ -152,7 +125,6 @@ impl Scene {
             d.place(screens, 255, &monitor, &now.0);
         }
         self.seen = now;
-        true
     }
 }
 
@@ -162,7 +134,7 @@ impl Shot {
         if (w, h, opacity) != (self.at.right - self.at.left, self.at.bottom - self.at.top, self.opacity) {
             unsafe { _ = DwmUpdateThumbnailProperties(self.print.id, &how((w, h), opacity)) };
         }
-        // One that isn't seen is kept but not drawn: the picture would be taken again for all it paints. Nor is it
+        // One that isn't seen is kept but not drawn: the glass would be drawn again for all it paints. Nor is it
         // moved then, for Windows to have nothing to do.
         let shown = through.iter().any(|part| meet(&at, part));
         if shown {
@@ -173,17 +145,6 @@ impl Shot {
         }
         (self.at, self.opacity, self.shown) = (at, opacity, shown);
     }
-}
-
-/// What is of a monitor from one of its rows to another, or from one column to another where the bar stands: in px of
-/// the monitor.
-pub fn part(edge: Edge, monitor: &RECT, (from, to): (i32, i32)) -> RECT {
-    let (right, bottom) = (monitor.right - monitor.left, monitor.bottom - monitor.top);
-    if edge.stands() { RECT { left: from, top: 0, right: to, bottom } } else { RECT { left: 0, top: from, right, bottom: to } }
-}
-
-fn meet(a: &RECT, b: &RECT) -> bool {
-    a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 }
 
 /// What is seen of a window: without the border that only takes the pointer.
@@ -211,7 +172,7 @@ fn there() -> Vec<Seen> {
             }
             let ex = WINDOW_EX_STYLE(GetWindowLongPtrW(h, GWL_EXSTYLE) as u32);
             if ex.contains(WS_EX_LAYERED | WS_EX_TRANSPARENT) {
-                all.push((h, r, 0)); // a glass, or what an app lays over the whole screen, click-through
+                all.push(Seen { h: h.0 as isize, at: r, opacity: 0 }); // a glass, or what an app lays over the whole screen, click-through
                 continue;
             }
             if no_picture(h) || GetWindowDisplayAffinity(h, &mut kept).is_ok() && kept != 0 {
@@ -223,7 +184,7 @@ fn there() -> Vec<Seen> {
                 opacity = 255;
             }
             if opacity > 0 {
-                all.push((h, r, opacity));
+                all.push(Seen { h: h.0 as isize, at: r, opacity });
             }
         }
     }
@@ -251,10 +212,12 @@ unsafe extern "system" fn heard(_: HWINEVENTHOOK, event: u32, h: HWND, object: i
 /// Tells the scenes when the windows change. It hears of windows that come and go and of the front one
 /// moving, never of every move on the screen: the pointer's come with those. A window that moves
 /// says so up to a thousand times a second, and hearing it costs more than looking: from the first
-/// time on nobody listens, and it is looked at as often as the lens takes pictures.
+/// time on nobody listens, and it is looked at 120 times a second.
 // ponytail: a window that moves by itself while another is in front is seen at the next change.
 #[derive(Default)]
-pub struct Watch {
+struct Watch {
+    /// The glasses' windows, and the thread each is drawn on.
+    who: Vec<(isize, DispatcherQueue)>,
     /// The windows as of the last look.
     windows: Vec<Seen>,
     hooks: Vec<HWINEVENTHOOK>,
@@ -262,7 +225,7 @@ pub struct Watch {
     front: Option<HWINEVENTHOOK>,
     /// The window that is moving and its thread's others (some apps draw their shadow with a few), the
     /// only ones to look at; and that the next look is at all of them anyway.
-    moving: Vec<HWND>,
+    moving: Vec<isize>,
     whole: bool,
     /// When to look again (None: with the next change).
     next: Option<Instant>,
@@ -274,17 +237,13 @@ pub struct Watch {
 /// Go on looking this many times once nothing moves: what Windows slides into place by itself says
 /// little along the way.
 const LOOKS: u32 = 12;
-/// The least time between two looks: no more than the lens takes pictures while something moves (120 a second).
-pub const PACE: Duration = Duration::from_micros(8333);
+/// The least time between two looks.
+const PACE: Duration = Duration::from_micros(8333);
 
 impl Watch {
-    /// Whether a window is being moved.
-    pub fn moving(&self) -> bool {
-        !self.moving.is_empty()
-    }
-
-    /// Listen while there is a scene, and only then.
-    pub fn listen(&mut self, on: bool) {
+    /// Listen while there is somebody to tell, and only then.
+    fn listen(&mut self) {
+        let on = !self.who.is_empty();
         if on == !self.hooks.is_empty() {
             return;
         }
@@ -300,7 +259,7 @@ impl Watch {
     }
 
     /// Take in what was heard and look, if it is time to. Whether to call again at the next refresh.
-    pub fn step<'a>(&mut self, scenes: impl Iterator<Item = &'a mut Scene>) -> bool {
+    fn step(&mut self) -> bool {
         for (event, h) in HEARD.take() {
             if event == EVENT_SYSTEM_FOREGROUND {
                 self.hear_front();
@@ -312,7 +271,7 @@ impl Watch {
         if due > now {
             return true;
         }
-        self.still = if self.look(scenes) { 0 } else { self.still + 1 };
+        self.still = if self.look() { 0 } else { self.still + 1 };
         if self.still < LOOKS {
             // (From when it was due, not from when it woke up: a little late each time adds up.)
             self.next = Some((due + if self.moving.is_empty() { 2 * PACE } else { PACE }).max(now));
@@ -327,16 +286,33 @@ impl Watch {
 
     /// At all the windows, or only at the ones that are moving (asking Windows about each takes a while).
     /// Whether anything had moved.
-    fn look<'a>(&mut self, scenes: impl Iterator<Item = &'a mut Scene>) -> bool {
+    fn look(&mut self) -> bool {
         self.last = Some(Instant::now());
+        let before = self.windows.clone();
         if self.moving.is_empty() || std::mem::take(&mut self.whole) {
             self.windows = there();
         } else {
-            for w in self.windows.iter_mut().filter(|w| self.moving.contains(&w.0)) {
-                w.1 = bounds(w.0).unwrap_or(w.1);
+            for w in self.windows.iter_mut().filter(|w| self.moving.contains(&w.h)) {
+                w.at = bounds(HWND(w.h as _)).unwrap_or(w.at);
             }
         }
-        scenes.fold(false, |moved, s| s.look(&self.windows) || moved)
+        let moved = before != self.windows;
+        if moved {
+            self.tell(None);
+        }
+        moved
+    }
+
+    /// All of them, or that one, what windows there are.
+    fn tell(&self, only: Option<isize>) {
+        let windows: Arc<[Seen]> = self.windows.as_slice().into();
+        for (who, queue) in self.who.iter().filter(|(who, _)| only.is_none_or(|one| one == *who)) {
+            let (who, windows) = (*who, windows.clone());
+            _ = queue.TryEnqueue(&DispatcherQueueHandler::new(move || {
+                lens::look(who, &windows);
+                Ok(())
+            }));
+        }
     }
 
     fn hear_front(&mut self) {
@@ -357,9 +333,10 @@ impl Watch {
     fn stir(&mut self, moved: Option<HWND>) {
         self.still = 0;
         if let Some(h) = moved.filter(|_| self.moving.is_empty()) {
-            let thread = |h| unsafe { GetWindowThreadProcessId(h, None) };
+            let thread = |h: isize| unsafe { GetWindowThreadProcessId(HWND(h as _), None) };
+            let h = h.0 as isize;
             // (Itself first: the list leaves some out, such as those kept from pictures.)
-            self.moving = std::iter::once(h).chain(self.windows.iter().map(|w| w.0).filter(|&w| thread(w) == thread(h))).collect();
+            self.moving = std::iter::once(h).chain(self.windows.iter().map(|w| w.h).filter(|&w| thread(w) == thread(h))).collect();
             if let Some(hook) = self.front.take() {
                 unsafe { _ = UnhookWinEvent(hook) };
             }
@@ -367,5 +344,76 @@ impl Watch {
         self.whole = true;
         let now = Instant::now();
         self.next = Some(self.last.map_or(now, |t| (t + PACE).max(now)));
+    }
+}
+
+/* ---------------- its thread ---------------- */
+
+type Job = Box<dyn FnOnce(&mut Watch) + Send>;
+
+static THREAD: OnceLock<(u32, Mutex<Sender<Job>>)> = OnceLock::new();
+
+/// Tell `lens::look` on that thread what windows there are, for that one: now and each time they change; or no more. (The thread
+/// starts with the first that asks and stays, asleep.)
+pub fn listen(who: isize, on: Option<DispatcherQueue>) {
+    if on.is_none() && THREAD.get().is_none() {
+        return;
+    }
+    let (id, jobs) = THREAD.get_or_init(|| {
+        let ((to, jobs), (ready, started)) = (channel(), channel());
+        _ = std::thread::Builder::new().name("behind".into()).spawn(move || {
+            let mut m = MSG::default();
+            unsafe { _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE) }; // from here on it takes messages
+            _ = ready.send(unsafe { GetCurrentThreadId() });
+            run(jobs);
+        });
+        (started.recv().unwrap_or(0), Mutex::new(to))
+    });
+    let job = move |watch: &mut Watch| {
+        watch.who.retain(|(one, _)| *one != who);
+        watch.who.extend(on.map(|queue| (who, queue)));
+        watch.listen();
+        if watch.who.iter().any(|(one, _)| *one == who) {
+            watch.windows = there();
+            watch.tell(None);
+        }
+    };
+    _ = jobs.lock().unwrap_or_else(|e| e.into_inner()).send(Box::new(job));
+    unsafe { _ = PostThreadMessageW(*id, WM_NULL, WPARAM(0), LPARAM(0)) };
+}
+
+fn run(jobs: Receiver<Job>) {
+    let (mut watch, mut m) = (Watch::default(), MSG::default());
+    loop {
+        unsafe {
+            while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                DispatchMessageW(&m);
+            }
+        }
+        jobs.try_iter().for_each(|job| job(&mut watch));
+        if watch.step() {
+            tick();
+        } else {
+            unsafe { MsgWaitForMultipleObjectsEx(None, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
+        }
+    }
+}
+
+/// Wait for the compositor's next frame. With the screen off Windows doesn't wait at all.
+fn tick() {
+    type Wait = unsafe extern "system" fn(u32, *const HANDLE, u32) -> u32;
+    static WAIT: OnceLock<Option<Wait>> = OnceLock::new();
+    // Asked for by name: linked, the program would not start on Windows 10.
+    let wait = WAIT.get_or_init(|| unsafe {
+        let dll = LoadLibraryExW(w!("dcomp.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
+        GetProcAddress(dll, s!("DCompositionWaitForCompositorClock")).map(|f| std::mem::transmute::<unsafe extern "system" fn() -> isize, Wait>(f))
+    });
+    let from = Instant::now();
+    match wait {
+        Some(wait) => _ = unsafe { wait(0, std::ptr::null(), 100) },
+        None => _ = unsafe { DwmFlush() },
+    }
+    if from.elapsed() < Duration::from_micros(500) {
+        std::thread::sleep(Duration::from_millis(2));
     }
 }
