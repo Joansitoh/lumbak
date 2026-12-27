@@ -8,12 +8,18 @@
 //! out they fade, and the rest go to their new places on springs, as the mark on the one chosen does ([`Plate`]).
 //! The name under the icons and the picture beside the list are made anew, for they say something else.
 //!
+//! One of its looks is of another make, windows stacked in depth with no panel around them: `carousel`.
+//!
 //! Put away, nothing of it is left but the order the windows were used in.
+mod carousel;
+
 use crate::accent;
 use crate::bar::{Bar, Icons, WHITE};
 use crate::{Event, fake_switch};
+use carousel::Carousel;
 use lumbak_compose::{Context, Engine, Glass, Painter, Piece, Plate, Result, Shape, Stand, Surface, Text, Thumb, Tint, arrive, fill, leave, picture};
 use lumbak_core::choose::{self, Card, List};
+use lumbak_core::deck;
 use lumbak_core::settings::{AltTab, AltTabBehind, Settings};
 use lumbak_core::switch::{self, Ask, Cell, Hint, How, Lay, Takes, Used, Ways};
 use lumbak_platform::icons::Icon;
@@ -136,6 +142,8 @@ struct View {
     /// The button is down, on that window or on none.
     pressed: Option<Option<usize>>,
     held: Held,
+    /// The windows, in that look: `held` has only what is typed and the keys then, and the glass isn't seen.
+    carousel: Option<Carousel>,
     glass: Glass,
     /// The screen behind it, darker.
     dim: Option<Plate>,
@@ -446,7 +454,8 @@ impl Open {
             field.caret.blink()?;
             field.said = typed.to_string();
         }
-        let nobody = self.list.cards().len() == 0;
+        // (The carousel says it where the name goes.)
+        let nobody = self.list.cards().len() == 0 && self.how.style != AltTab::Carousel;
         if nobody && held.none.is_none() {
             let (what, label) = (crate::say("No window has that name", "Ninguna ventana se llama así"), &kit.bar.dim);
             let (w, h) = label.measure(what)?;
@@ -545,7 +554,10 @@ impl Open {
     fn moved(&mut self, room: &mut Room) -> Result<()> {
         let Some(mut view) = self.view.take() else { return Ok(()) };
         if let Some(mut kit) = room.on(view.on) {
-            self.mark(&mut view.held, &view.lay, true, &mut kit)?;
+            match &mut view.carousel {
+                Some(carousel) => carousel.turn(self, &mut kit)?,
+                None => self.mark(&mut view.held, &view.lay, true, &mut kit)?,
+            }
         }
         self.view = Some(view);
         Ok(())
@@ -556,6 +568,13 @@ impl Open {
     fn changed(&mut self, room: &mut Room) -> Result<()> {
         let Some(mut view) = self.view.take() else { return Ok(()) };
         if let Some(mut kit) = room.on(view.on) {
+            if let Some(carousel) = &mut view.carousel {
+                self.find(&mut view.held, true, &mut kit)?;
+                carousel.changed(self, &view.held, &view.glass, &mut kit)?;
+                (view.still, view.pressed) = (None, None);
+                self.view = Some(view);
+                return Ok(());
+            }
             view.lay = self.lay(kit.bar);
             view.at = self.place(&view.lay, kit.bar);
             view.glass.go(view.at)?;
@@ -642,7 +661,29 @@ impl Switcher {
         if open.list.is_over() {
             return self.close(room);
         }
-        open.changed(room)
+        open.changed(room)?;
+        self.turns();
+        Ok(())
+    }
+
+    /// Another is chosen, or others show.
+    fn moved(&mut self, room: &mut Room) -> Result<()> {
+        if let Some(open) = &mut self.open {
+            open.moved(room)?;
+        }
+        self.turns();
+        Ok(())
+    }
+
+    /// The carousel wants to be told when it is halfway.
+    fn turns(&mut self) {
+        if self.carousel().is_some_and(|c| c.turns()) {
+            self.wait(deck::HALF);
+        }
+    }
+
+    fn carousel(&mut self) -> Option<&mut Carousel> {
+        self.open.as_mut()?.view.as_mut()?.carousel.as_mut()
     }
 
     /// Have at hand the icons that the switcher shows of these apps, so that none comes late. (Read once each, off
@@ -667,6 +708,9 @@ impl Switcher {
     pub fn refresh(&self, room: &mut Room) -> Result<()> {
         let Some((open, view)) = self.open.as_ref().and_then(|o| Some((o, o.view.as_ref()?))) else { return Ok(()) };
         let Some(mut kit) = room.on(view.on) else { return Ok(()) };
+        if let Some(carousel) = &view.carousel {
+            carousel.refresh(open, &mut kit)?;
+        }
         for seat in &view.held.seats {
             if let Some(card) = open.list.cards().find(|c| c.window == seat.window) {
                 open.paint(&seat.words, card, &seat.title, seat.cell, &mut kit)?;
@@ -704,12 +748,14 @@ impl Switcher {
         let way = match ask {
             Ask::Next | Ask::Back => {
                 open.list.step(if ask == Ask::Next { 1 } else { -1 });
-                return open.moved(room);
+                return self.moved(room);
             }
             Ask::Type(_) | Ask::Erase => {
                 open.name();
                 open.list.write(if let Ask::Type(c) = ask { Some(c) } else { None });
-                return open.changed(room);
+                open.changed(room)?;
+                self.turns();
+                return Ok(());
             }
             Ask::Pick => return self.pick(room),
             Ask::Cancel => return self.away(room),
@@ -737,7 +783,7 @@ impl Switcher {
             Some(to) => open.list.choose(to),
             None => open.list.step(way.0 + way.1),
         }
-        open.moved(room)
+        self.moved(room)
     }
 
     /// Alt+Tab: the windows as they are now, those the options have in it, the one before this chosen. Nothing shows
@@ -784,6 +830,9 @@ impl Switcher {
             let started = Instant::now();
             open.show(room, self.timing.then_some(started))?;
             self.wait(LOOK);
+        } else if let Some(carousel) = self.carousel() {
+            carousel.settle()?;
+            self.wait(LOOK);
         }
         Ok(())
     }
@@ -800,18 +849,25 @@ impl Switcher {
     /// told again, late, they would forget the Alt+Tab that came right after it.)
     fn away(&mut self, room: &mut Room) -> Result<()> {
         hook::give_back();
-        self.fold(room)
+        self.fold(None, room)
     }
 
-    /// The panel goes, shrinking and fading; docked, back into the bar.
-    fn fold(&mut self, room: &mut Room) -> Result<()> {
+    /// The panel goes, shrinking and fading; docked, back into the bar. The carousel goes a little into the window that is
+    /// gone to, `to`.
+    fn fold(&mut self, to: Option<isize>, room: &mut Room) -> Result<()> {
         self.wait(0);
         let Some(Open { view: Some(view), docked, .. }) = self.open.take() else { return Ok(()) };
         if let Some(bar) = room.bars.iter_mut().find(|b| b.screen.input() == view.on) {
             if docked {
                 leave(view.held.stand.visual())?;
             }
-            view.glass.go(if docked { bar.dock_from(view.at) } else { small(view.at) })?;
+            if let Some(carousel) = &view.carousel {
+                let r = bar.screen.rect;
+                let middle = to.and_then(wins::place).map(|p| ((p.left + p.right) as f32 / 2.0 - r.left as f32, (p.top + p.bottom) as f32 / 2.0 - r.top as f32));
+                carousel.leave((docked, view.at), middle, bar)?;
+            } else {
+                view.glass.go(if docked { bar.dock_from(view.at) } else { small(view.at) })?;
+            }
             view.glass.fade(0.0)?;
             view.dim.as_ref().map_or(Ok(()), |dim| dim.fade(0.0))?;
             bar.lend(false, false)?;
@@ -826,7 +882,8 @@ impl Switcher {
         // The one that is in front already stays as it is, with whatever dialog of its has the keyboard. (And nothing
         // was found: nothing changes.)
         let to = self.open.as_ref().and_then(|o| Some((o.list.chosen()?.window, o.list.at(), o.here))).filter(|t| Some(t.0) != t.2);
-        self.fold(room)?;
+        let into = self.open.as_ref().and_then(|o| Some(o.list.chosen()?.window));
+        self.fold(into, room)?;
         match to {
             Some((window, place, _)) if self.trial => eprintln!("would bring: window {window:#x}, number {place} in the list"),
             Some((window, ..)) => {
@@ -848,7 +905,15 @@ impl Switcher {
         let Some(view) = &mut open.view else { return Ok(false) };
         let on = view.on;
         let (style, scale) = (open.how.style, room.on(on).map_or(1.0, |kit| kit.px(1.0)));
-        let card = |v: &View, x: f32, y: f32| v.lay.cells.iter().position(|c| x >= v.at.x + c.x && x < v.at.x + c.x + c.w && y >= v.at.y + c.y && y < v.at.y + c.y + c.h);
+        let at = open.list.at();
+        let card = |v: &View, x: f32, y: f32| if let Some(carousel) = &v.carousel { carousel.hit(at, x, y) } else { v.lay.cells.iter().position(|c| x >= v.at.x + c.x && x < v.at.x + c.x + c.w && y >= v.at.y + c.y && y < v.at.y + c.y + c.h) };
+        let on_cross = |v: &View, n: usize, x: f32, y: f32| match &v.carousel {
+            Some(carousel) => n == at && carousel.on_cross(n, x, y, scale),
+            None => v.lay.cells.get(n).is_some_and(|c| {
+                let ((bx, by, side), cx, cy) = (close_box(style, *c, scale), x - v.at.x - c.x, y - v.at.y - c.y);
+                cx >= bx && cx < bx + side && cy >= by && cy < by + side
+            }),
+        };
         match *e {
             Event::Move(h, x, y) if h == on => {
                 // (Windows tells of the pointer when a window comes under it, moved or not.)
@@ -856,7 +921,8 @@ impl Switcher {
                     return Ok(true);
                 }
                 view.still = Some((f32::MIN, f32::MIN));
-                if let Some(n) = card(view, x, y) {
+                // (Not in the carousel: the one chosen would leave, another come under the pointer, and so on to the end.)
+                if let Some(n) = card(view, x, y).filter(|_| view.carousel.is_none()) {
                     open.list.choose(n);
                     open.moved(room)?;
                 }
@@ -866,10 +932,7 @@ impl Switcher {
                 let up = card(view, x, y);
                 match view.pressed.take() {
                     // On its X the window is asked to close, as Delete does, and the switcher stays.
-                    Some(Some(n)) if up == Some(n) && view.lay.cells.get(n).is_some_and(|c| {
-                        let ((bx, by, side), cx, cy) = (close_box(style, *c, scale), x - view.at.x - c.x, y - view.at.y - c.y);
-                        cx >= bx && cx < bx + side && cy >= by && cy < by + side
-                    }) => match open.list.cards().nth(n).map(|card| card.window) {
+                    Some(Some(n)) if up == Some(n) && on_cross(view, n, x, y) => match open.list.cards().nth(n).map(|card| card.window) {
                         Some(window) if self.trial => eprintln!("would close: window {window:#x}"),
                         Some(window) => wins::close_window(window),
                         None => {}
@@ -886,7 +949,7 @@ impl Switcher {
             }
             Event::Wheel(h, _, _, notches) if h == on => {
                 open.list.step(if notches > 0.0 { -1 } else { 1 });
-                open.moved(room)?;
+                self.moved(room)?;
             }
             Event::Out(h) | Event::Menu(h, ..) if h == on => {}
             _ => return Ok(false),
@@ -912,19 +975,28 @@ impl Open {
             kit.bar.make_way(kit.engine, kit.painter)?;
         }
         let windows = self.list.cards().len();
-        let lay = self.lay(kit.bar);
+        let plan = (self.how.style == AltTab::Carousel).then(|| carousel::plan(self, kit.bar));
+        let lay = plan.as_ref().map_or_else(|| self.lay(kit.bar), |plan| plan.lay.clone());
         let held = self.held(&lay, &mut kit)?;
         let at = self.place(&lay, kit.bar);
-        let glass = if docked {
-            kit.bar.dock_glass(kit.engine, at, PANE)?
+        let (glass, carousel) = if let Some(plan) = &plan {
+            // (What is over the pictures and under them stands on a stage that isn't seen, with their panes behind it.)
+            let at = Shape { x: at.x.round(), y: at.y.round(), ..at };
+            let carousel = Carousel::new(self, plan, at, &held, &mut kit)?;
+            let mut stage = Glass::bare(kit.engine, &kit.bar.screen, at)?;
+            stage.edge = lumbak_core::edge::Edge::Bottom;
+            (stage, Some(carousel))
+        } else if docked {
+            (kit.bar.dock_glass(kit.engine, at, PANE)?, None)
         } else {
             let mut glass = Glass::new(kit.engine, &kit.bar.screen, small(at), PANE)?;
             glass.edge = lumbak_core::edge::Edge::Bottom; // (it is in the middle of the monitor, whatever the edge the bar is at)
             glass.look(&kit.bar.screen, kit.bar.look)?;
-            glass
+            (glass, None)
         };
+        let glass_at = if carousel.is_some() { glass.to() } else { at };
         held.stand.on(&glass)?;
-        if docked {
+        if docked && carousel.is_none() {
             arrive(held.stand.visual())?; // as what the bar's other islands hold
         } else {
             held.stand.visual().SetOpacity(1.0)?; // it fades in with the glass
@@ -942,12 +1014,12 @@ impl Open {
             None
         };
         glass.appear()?;
-        glass.go(at)?;
+        glass.go(glass_at)?;
         kit.bar.lend(true, docked)?;
         if let Some(started) = timing {
-            eprintln!("switcher {:.1} ms ({:.1} of them the pictures): {} of {windows} windows, {:?}{}, {} x {} px", started.elapsed().as_secs_f64() * 1e3, kit.pictures.as_secs_f64() * 1e3, lay.cells.len(), self.how.style, if docked { ", docked" } else { "" }, lay.w, lay.h);
+            eprintln!("switcher {:.1} ms ({:.1} of them the pictures): {} of {windows} windows, {:?}{}, {} x {} px", started.elapsed().as_secs_f64() * 1e3, kit.pictures.as_secs_f64() * 1e3, carousel.as_ref().map_or(lay.cells.len(), Carousel::made), self.how.style, if docked { ", docked" } else { "" }, lay.w, lay.h);
         }
-        self.view = Some(View { on, at, lay, still: None, pressed: None, held, glass, dim });
+        self.view = Some(View { on, at: glass_at, lay, still: None, pressed: None, held, carousel, glass, dim });
         room.icons.fetch(crate::icons_came);
         Ok(())
     }
