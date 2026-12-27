@@ -110,6 +110,8 @@
 //!                           made-up sound; mutes it, slides its volume, uses its player, presses Space over a card and closes them (see `fake_windows::previews`)
 //!   --fake-pill             a trial of what the main pill tells of: a made-up song, an app's volume, notifications on their card, an answer that
 //!                           writes itself, a code and a call (some 18 s, and it ends by itself; see `fake_pill`). Nothing of the user's is read, and nothing reaches Windows
+//!   --fake-messages         a trial of the notifications out of the main pill: made-up ones come and go in a pill of their own, which opens, and
+//!                           then with the clock, whose mark counts them (some 15 s, and it ends by itself; see `fake_messages`)
 #![windows_subsystem = "windows"]
 
 mod accent;
@@ -120,6 +122,7 @@ mod cards;
 mod devices;
 mod drops;
 mod fake_calls;
+mod fake_messages;
 mod fake_player;
 mod fake_pill;
 mod fake_windows;
@@ -292,6 +295,8 @@ const WM_FAKE_WINDOWS: u32 = WM_APP + 25;
 const WM_CALLS: u32 = WM_APP + 63;
 /// Posted by the trial of the main pill, with its step (see `fake_pill`).
 const WM_FAKE_PILL: u32 = WM_APP + 67;
+/// And by that of the notifications out of it (`fake_messages`).
+const WM_FAKE_MESSAGES: u32 = WM_APP + 73;
 /// Posted when the code of a notification is in the clipboard; the notification is its `LPARAM`.
 const WM_COPIED: u32 = WM_APP + 68;
 /// Posted when something of the user's own icons is to change (`bar::own_icons`).
@@ -1824,7 +1829,8 @@ fn run() -> Result<()> {
     mark("the tray's signs, the switcher ready, icons asked for");
     let (songs, previews, player_plays) = (has("--fake-songs"), has("--fake-previews"), has("--fake-player"));
     let flyouts_play = has("--fake-flyouts");
-    let pill_play = has("--fake-pill");
+    let messages_play = has("--fake-messages");
+    let pill_play = has("--fake-pill") || messages_play;
     let fake = has("--fake-notes") || songs || flyouts_play || player_plays || pill_play;
     let accents_play = has("--fake-accent");
     let blocks_play = has("--fake-blocks");
@@ -1833,7 +1839,7 @@ fn run() -> Result<()> {
     let mut hushed = None;
     TRIAL.store(trial, Relaxed);
     _ = lyrics::KEPT.set(data.join("lyrics"));
-    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if pill_play { fake_pill::begin } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
+    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if messages_play { fake_messages::begin } else if pill_play { fake_pill::begin } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
     let mut turned = turned::Turned::new(trial);
     mark("the readers and the cards");
@@ -2526,6 +2532,9 @@ fn run() -> Result<()> {
                     fake_pill::play(m.wParam.0, bar, &painter, &mut mind)?;
                     mind.speak(&painter, &mut bars, &mut icons)?;
                 }
+            } else if m.hwnd.is_invalid() && m.message == WM_FAKE_MESSAGES {
+                fake_messages::play(m.wParam.0, &mut chosen, &mut bars, &painter, &mut start, &mut mind, &mut icons)?;
+                mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_COPIED {
                 bars.iter_mut().for_each(|bar| bar.copied(m.lParam.0 as u32));
                 mind.speak(&painter, &mut bars, &mut icons)?;

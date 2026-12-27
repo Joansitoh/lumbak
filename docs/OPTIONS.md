@@ -63,6 +63,7 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Start: Windows' pinned apps too (`start_windows`) | On · Off | What is pinned from Windows itself ("Pin to Start" on a shortcut) shows after lumbak's own pins. Off, only lumbak's. The owner asked for it |
 | Start with Windows | On · Off | Trying it without committing to it |
 | Clock: the calendar (`calendar_on_clock`) | In the main pill's panel (off) · On the clock (on); off to begin with | One panel with all of the day, or the month by itself where the date is. The owner asked for it |
+| Clock: the notifications (`notifications`) | In the main pill's panel (`pill`), to begin with · In a pill of their own, there only while there are any (`own`) · In the clock's panel, with a mark by the time for those not seen (`clock`) | One panel with all of the day, or the notifications by themselves at the end of the bar, where Windows has them. Not read by Windows' own looks, which have a button for them. The owner asked for it |
 | A mark for each window (`window_marks`) | On · Off | Under an app, one for each window up to three; or one for all, as in Windows |
 | End task in an app's menu (`end_task`) | On · Off | The right click on an app with a window can cut its process at once, as Task Manager does. On, as the owner asked; off for who fears a slip of the hand: nothing is asked before |
 | Drag the previews (`drag_previews`) | On · Off | A live picture dropped on the screen takes its window there. For whoever only wants to click them |

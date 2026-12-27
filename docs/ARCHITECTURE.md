@@ -1023,11 +1023,26 @@ click on the clock open the pill's panel with the day as ever (`Bar::plain`). Wh
 
 `--fake-blocks` does all of it by itself with made-up things, in the menu the settings have. (Not with Ctrl nor Shift: a posted key can't hold them.)
 
-**The month on the clock** (`calendar_on_clock`, off to begin with; `Panel::Month`, `Bar::dates` in `home.rs`). The main pill's panel has no
+**The month on the clock** (`calendar_on_clock`, off to begin with; `Panel::Month`, `Bar::aside` in `home.rs`). The main pill's panel has no
 month then, and a click on the clock has it grow into one of its own, with nothing else in it: the same two pieces, painted by the same
 `Bar::month` and turned the same way, in a `home::Pieces` of the clock's. It is always as high. It is opened as the flat looks' flyouts are
-(`Bar::flyout_of`), but told first, for a pill grows to what it holds. The time rests on the row of its pill (`Glass::rest`), so it goes out and comes
-back where it is and not with the glass's corner. The keys of the notifications (Win+N) still open the main pill's.
+(`Bar::flyout_of`), but told first, for a pill grows to what it holds. The time stands on the row of its pill (a `Pin`), so it goes out and comes
+back where it is and not with the glass's corner.
+
+**The notifications out of the main pill** (`notifications`: `pill` to begin with, `own` or `clock`; `app/src/bar/widget/notes.rs`). The main pill's
+panel has none then; the card a new one grows on that pill stays, and so does a block of them the user put in the Start menu. `Bar::news_panel` says
+which panel they are in: it is what Win+N opens, and what has them seen (`Mind::looked`).
+- *Both panels are one function*, `Bar::aside`: the notifications, as many as there is room for up to ten, over the month if the clock has it. The
+  cards, the boxes to answer in and what puts them away are the main pill's (`Bar::note`), so all of them have the same tint: the icon's colour
+  (`lumbak_core::tint`), painted once with the card, from its left side to nothing.
+- *Their own pill* is a widget (`Widget::Notes`) that the option puts on the bar and not the list of `widgets`: its place in the row, the
+  arranging, the short way and the glass of Base come with that. It has the icons of the last three apps and how many there are; told the short way, the
+  icons. Its place to begin with, and in a file from before it, is before the status pill, at the end where that one is. With none there is no pill,
+  and Win+N opens the main one's.
+- *The mark on the clock* stands with the time on the same `Pin`. It counts those not seen since the clock's panel was last open. With as many figures as before only
+  its figures change; with more, another one takes its place.
+
+`--fake-messages` plays both, made up, in some 15 s.
 
 **Base** (`look = "base"`; `app/src/bar/base.rs`) is the islands' program on one bar as long as its edge and flush against it, at any of the
 four. All of it is the islands' code; what changes:
