@@ -23,6 +23,7 @@ mod slide;
 mod stand;
 mod thumbs;
 mod tint;
+mod under;
 mod waves;
 mod window;
 
@@ -44,6 +45,7 @@ pub use slide::Slide;
 pub use stand::{Piece, Pin, Stand};
 pub use thumbs::Thumb;
 pub use tint::{Accent, Tint};
+pub use under::Under;
 pub use waves::{Sound, Waves};
 pub use window::Window;
 

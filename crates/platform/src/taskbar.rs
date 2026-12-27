@@ -559,6 +559,7 @@ fn put_back(dir: &Path, guards: Option<u32>) -> bool {
         }
     }
     unsafe { SetThreadDpiAwarenessContext(dpi) };
+    crate::calls::give_back();
     // Without the turn, whoever has it may hide them again after us: the file stays.
     turn.is_some() && back && remove_state(dir)
 }

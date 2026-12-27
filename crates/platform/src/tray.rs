@@ -13,13 +13,14 @@
 
 mod act;
 mod kept;
-mod picture;
+pub(crate) mod picture;
 mod promoted;
 mod wire;
 
 pub use act::{Button, Hover, click, dismiss_menu, hover, menu_open};
 pub use promoted::promoted;
 
+use crate::calls;
 use crate::icons::Icon;
 use crate::taskbar::explorer_tray;
 use crate::wins;
@@ -352,6 +353,7 @@ pub fn start(state_dir: &Path, changed: fn()) -> bool {
     let Ok(h) = rx.recv() else { return false };
     OURS.store(h, Relaxed);
     rebroadcast();
+    calls::nudge();
     true
 }
 
@@ -434,6 +436,7 @@ unsafe fn create() -> Option<(HWND, HWINEVENTHOOK)> {
         for m in [WM_COPYDATA, taskbar_created()] {
             _ = ChangeWindowMessageFilterEx(h, m, MSGFLT_ALLOW, None);
         }
+        calls::begin(h);
         // Programs that place their menu by the taskbar / tray (FindWindow Shell_TrayWnd, then its TrayNotifyWnd,
         // GetWindowRect) got an empty rect from us: menu in a screen corner.
         register(w!("TrayNotifyWnd"));
@@ -470,6 +473,7 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         WM_COPYDATA => return LRESULT(unsafe { copydata(h, wp, lp) }),
         WM_TIMER if wp.0 == RESYNC_TIMER => {
             _ = unsafe { KillTimer(Some(h), RESYNC_TIMER) };
+            calls::claim();
             rebroadcast();
         }
         WM_TIMER if wp.0 == GONE_TIMER => {
@@ -481,6 +485,7 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         // in front of ours. Those icons would be missing for good (programs only add once): ours in front again, then
         // ask them once more. Our own broadcast comes back here too: not that one.
         m if m == taskbar_created() => {
+            calls::claim();
             if !broadcast_within(Duration::from_secs(3)) {
                 raise();
                 timer(RESYNC_TIMER, RESYNC_DELAY_MS);
@@ -492,6 +497,7 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             }
         }
         m if m == close_msg() => unsafe {
+            calls::end();
             _ = DestroyWindow(h);
             PostQuitMessage(0);
         },

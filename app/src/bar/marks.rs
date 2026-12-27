@@ -40,7 +40,9 @@ impl Bar {
             self.unmark(app)?;
         }
         self.marks.resize_with(now.len(), Vec::new);
-        for (i, (_, marks)) in now.iter().enumerate() {
+        for (i, (app, marks)) in now.iter().enumerate() {
+            // (How far something is takes their place.)
+            let marks = &if self.underway(app) { Marks { count: 0, ..*marks } } else { *marks };
             let turns = self.shown.get(i).is_some_and(|was| was.1.asks != marks.asks);
             for (n, at) in self.mark_places(i, *marks).into_iter().enumerate() {
                 if n == self.marks[i].len() {
