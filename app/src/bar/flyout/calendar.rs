@@ -491,7 +491,7 @@ impl Bar {
     /// Whether that timer is its next second's.
     pub fn ticks(&self, timer: usize) -> bool {
         // (Or of what is playing, in the pill's panel.)
-        (timer != 0 && timer == self.home.timer) || matches!(self.flyout(), Some(Flyout { what: What::Calendar(calendar), .. }) if calendar.timer == timer)
+        (timer != 0 && (timer == self.home.timer || self.start.as_ref().is_some_and(|open| open.song_timer() == timer))) || matches!(self.flyout(), Some(Flyout { what: What::Calendar(calendar), .. }) if calendar.timer == timer)
     }
 
     /// The next second has come.

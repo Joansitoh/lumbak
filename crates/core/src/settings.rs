@@ -1,6 +1,7 @@
 //! The options, all of them: `docs/OPTIONS.md` says which exist and why no others do.
 use crate::accent::Accent;
 use crate::ai::Ai;
+use crate::blocks::{self, Block};
 use crate::devices::{self, Kind};
 use crate::edge::Edge;
 use crate::icon_look::{IconLook, Tint};
@@ -406,6 +407,8 @@ pub struct Settings {
     pub start_user: bool,
     pub start_power: bool,
     pub start_greeting: bool,
+    /// What it is made of, as the user arranged it with its pencil (`crate::blocks`). Empty: as it comes, by the switches above.
+    pub start_blocks: Vec<Block>,
     pub clock_seconds: bool,
     pub clock_date: bool,
     /// The month comes out of the clock, by itself. Off, it is in the main pill's panel, which a click on the clock opens too.
@@ -484,6 +487,7 @@ impl Default for Settings {
             start_user: true,
             start_power: true,
             start_greeting: true,
+            start_blocks: Vec::new(),
             clock_seconds: false,
             clock_date: false,
             calendar_on_clock: false,
@@ -683,6 +687,7 @@ impl Settings {
             start_user: t.flag("start_user").unwrap_or(d.start_user),
             start_power: t.flag("start_power").unwrap_or(d.start_power),
             start_greeting: t.flag("start_greeting").unwrap_or(d.start_greeting),
+            start_blocks: t.list("start_blocks").map(blocks::read).unwrap_or_default(),
             clock_seconds: t.flag("clock_seconds").unwrap_or(d.clock_seconds),
             clock_date: t.flag("clock_date").unwrap_or(d.clock_date),
             calendar_on_clock: t.flag("calendar_on_clock").unwrap_or(d.calendar_on_clock),
@@ -808,6 +813,7 @@ impl Settings {
             ("start_user", Value::Bool(self.start_user)),
             ("start_power", Value::Bool(self.start_power)),
             ("start_greeting", Value::Bool(self.start_greeting)),
+            ("start_blocks", Value::List(blocks::lines(&self.start_blocks))),
             ("clock_seconds", Value::Bool(self.clock_seconds)),
             ("clock_date", Value::Bool(self.clock_date)),
             ("calendar_on_clock", Value::Bool(self.calendar_on_clock)),
@@ -925,6 +931,7 @@ mod tests {
             start_user: false,
             start_power: false,
             start_greeting: false,
+            start_blocks: blocks::Style::Work.blocks(),
             clock_seconds: true,
             clock_date: true,
             calendar_on_clock: true,

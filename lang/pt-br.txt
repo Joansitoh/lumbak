@@ -1799,3 +1799,32 @@ Centro
 
 Volume of each app
 Volume de cada app
+
+# ---- The Start menu's blocks
+
+Undo
+Desfazer
+
+Nothing is playing
+Nada tocando
+
+Date and time
+Data e hora
+
+As it comes
+Como vem
+
+Balanced
+Equilibrado
+
+Essential
+Essencial
+
+Classic
+Clássico
+
+Work
+Trabalho
+
+Leisure
+Lazer

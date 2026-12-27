@@ -153,6 +153,8 @@ What is put in order by hand has no place in the settings: the order of the bar 
 their drawer, the folders; and in the Start menu, by a right click, its own pins (`start_pins` in `state.toml`: the bar's until one
 is changed there), those of Windows' own Start taken off it (`windows_start_off`; pinned there anew, they show again) and the apps that are not to be among the most used (`unlisted` in `started.toml`). To have one back in that list,
 its line is taken out of the file: there is no button for it yet.
+The Start menu's blocks (`start_blocks` in `settings.toml`: empty, it is as it comes) are arranged in the menu itself, with the pencil in its foot, as the quick
+settings are: which there are, where, how big, some ready-made arrangements, and the way back to how it comes. In Windows' looks it isn't read. The owner asked for it.
 
 ## Not decided here
 

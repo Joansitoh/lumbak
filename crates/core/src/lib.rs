@@ -7,6 +7,7 @@ pub mod aero;
 pub mod ai;
 pub mod banners;
 pub mod base;
+pub mod blocks;
 pub mod charm;
 pub mod choose;
 pub mod cover;

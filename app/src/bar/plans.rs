@@ -6,6 +6,7 @@ use super::*;
 use super::widget::{BREAK, EDGE, HEAD, Has, Mark, Of, Row, Says, Value};
 use lumbak_compose::{Level, logo};
 use lumbak_core::ai::{self as told_of, Ai, Fail, Limit, MONTH, SESSION, Sign, Usage, WEEK, When, tightest, when};
+use lumbak_core::blocks::Kind;
 use lumbak_core::settings::{AiShows, ValueLook, Widget};
 use windows::core::w;
 
@@ -146,6 +147,7 @@ impl Bar {
             values.extend(plans.first().map(value));
         }
         self.tell_pill(Widget::Ai, painter, look, values)?;
+        self.in_start(Kind::Ai, |bar| bar.limits(painter, plans, since, now))?;
         if self.grown(Widget::Ai) { self.limits(painter, plans, since, now) } else { Ok(()) }
     }
 
@@ -232,8 +234,8 @@ impl Bar {
         };
         let tall: Vec<f32> = plans.iter().map(high).collect();
         let room = self.tallest() - 2.0 * self.px(EDGE) - self.px(HEAD);
-        // (Alone it is squeezed as far as it can be, as the load's is.)
-        if plans.len() < 2 || tall.iter().sum::<f32>() <= room {
+        // (Alone it is squeezed as far as it can be, as the load's is. And a block rolls.)
+        if plans.len() < 2 || self.framed.is_some() || tall.iter().sum::<f32>() <= room {
             return (told_of::pages(&tall, f32::MAX), false);
         }
         (told_of::pages(&tall, room - self.px(FOOT) - self.px(BREAK)), true)

@@ -50,6 +50,10 @@
 //!                           pin is only kept in a `--data` folder (see `pretend_start`)
 //!   --fake-start-options    the same menu with each of its options changed after another, with made-up apps as the most used:
 //!                           the settings of the folder say of which kind (see `bar::start_steps`)
+//!   --fake-blocks           a trial of the Start menu's blocks, in the menu the settings have (its own or the pill's): it opens by itself
+//!                           with made-up pins, song, notifications, sounds and numbers, and its pencil is used: a ready-made
+//!                           arrangement, blocks added, dragged, sized and taken out, undone, something typed, and as it comes again
+//!                           (some 41 s; see `blocks::pretend`). What is arranged is only written in a `--data` folder
 //!   --fake-arrange          a trial of putting the bar in order: apps and pills are dragged by themselves (see `hand::pretend`)
 //!   --fake-drop             a trial of what is dragged onto the bar from another program: a document held over the app of a window
 //!                           made here, which comes; and a made-up program held over the bar, that goes, comes again and is let go, and once
@@ -113,6 +117,7 @@ mod load;
 mod migrate;
 mod mixer;
 mod overflow;
+mod blocks;
 mod own;
 mod quick;
 mod pull;
@@ -846,6 +851,10 @@ struct Mind {
 }
 
 impl Mind {
+    fn new() -> Mind {
+        Mind { state: pill::State::default(), held: None, looked: Vec::new(), cover: None, played: None, month: None, passing: 0 }
+    }
+
     /// The pill of every bar says what is most pressing now, an open panel shows what there is,
     /// and one timer is left for when that may change by itself.
     fn speak(&mut self, painter: &Painter, bars: &mut [Bar], icons: &mut Icons) -> Result<()> {
@@ -871,6 +880,7 @@ impl Mind {
             bar.say(&face, icons, self.cover.as_ref())?;
             match bar.opened() {
                 Some(Panel::Home) => self.home(|home| bar.head(painter, home, icons))?,
+                Some(Panel::Start) => self.home(|home| bar.blocks_say(painter, home, icons))?,
                 Some(Panel::Month) => self.home(|home| bar.dates(home))?,
                 Some(Panel::Calendar) => self.home(|home| bar.calendar(painter, home))?,
                 Some(Panel::Notes) => bar.notes(painter, self.held.as_deref().unwrap_or_default(), icons)?,
@@ -1585,7 +1595,7 @@ fn run() -> Result<()> {
         let channel = if has("--data") { Settings::load(&data).update_channel } else { settings::Channel::default() };
         std::process::exit(!update::rehearse(std::path::Path::new(folder), channel) as i32);
     }
-    let (take, trial) = (has("--take"), has("--trial") || has("--fake-quick") || has("--fake-switch") || has("--fake-switch-options") || has("--fake-switch-docked") || has("--fake-start") || has("--fake-start-options") || has("--fake-arrange") || has("--fake-drop") || has("--fake-folders") || has("--fake-windows") || has("--fake-previews") || has("--fake-monitors") || has("--fake-tray") || has("--fake-load") || has("--fake-ai") || has("--fake-devices") || has("--fake-flat") || has("--fake-flyouts") || has("--fake-icons") || has("--fake-own") || has("--fake-overflow") || has("--fake-languages") || has("--fake-accent") || has("--fake-side") || has("--fake-welcome") || has("--fake-moved"));
+    let (take, trial) = (has("--take"), has("--trial") || has("--fake-quick") || has("--fake-switch") || has("--fake-switch-options") || has("--fake-switch-docked") || has("--fake-start") || has("--fake-start-options") || has("--fake-blocks") || has("--fake-arrange") || has("--fake-drop") || has("--fake-folders") || has("--fake-windows") || has("--fake-previews") || has("--fake-monitors") || has("--fake-tray") || has("--fake-load") || has("--fake-ai") || has("--fake-devices") || has("--fake-flat") || has("--fake-flyouts") || has("--fake-icons") || has("--fake-own") || has("--fake-overflow") || has("--fake-languages") || has("--fake-accent") || has("--fake-side") || has("--fake-welcome") || has("--fake-moved"));
     if has("--fake-moved") && !has("--data") {
         eprintln!("--fake-moved needs a --data folder: that it was seen is written down");
         return Ok(());
@@ -1644,7 +1654,7 @@ fn run() -> Result<()> {
         pins.pins = made_up_pins();
     }
     // (On a folder with no pins, some that every Windows has: only in the menu, not on the bar.)
-    if (has("--fake-start") || has("--fake-start-options")) && pins.start_pins().is_empty() {
+    if (has("--fake-start") || has("--fake-start-options") || has("--fake-blocks")) && pins.start_pins().is_empty() {
         pins.start = Some(made_up_pins());
     }
     if has("--fake-folders") {
@@ -1701,7 +1711,7 @@ fn run() -> Result<()> {
     let (time, next) = clock(chosen.clock_seconds, chosen.clock_date);
     // What the pill chooses from, the sound as last heard (for the wheel), the notifications held
     // (none known before the first read) and the picture of what is playing.
-    let mut mind = Mind { state: pill::State::default(), held: None, looked: Vec::new(), cover: None, played: None, month: None, passing: 0 };
+    let mut mind = Mind::new();
     mind.state.hour = unsafe { GetLocalTime() }.wHour as u8;
     let mut heard = None::<status::Sound>;
     let mut bars = build(&engine, &painter, &sound, lift, &chosen, &mut icons, &mut apps, &pins, &time, &pill::face(&mind.state, Instant::now()), None, Vec::new())?;
@@ -1718,11 +1728,12 @@ fn run() -> Result<()> {
     let flyouts_play = has("--fake-flyouts");
     let fake = has("--fake-notes") || songs || flyouts_play;
     let accents_play = has("--fake-accent");
-    let made_up = has("--fake-quick") || flyouts_play || accents_play || side;
+    let blocks_play = has("--fake-blocks");
+    let made_up = has("--fake-quick") || flyouts_play || accents_play || side || blocks_play;
     // Whether Windows' banners were to be off when last looked at (see `hush`).
     let mut hushed = None;
     TRIAL.store(trial, Relaxed);
-    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side { || {} } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if fake || previews || too_wide { || {} } else { read_media }));
+    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play { || {} } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
     mark("the readers and the cards");
     // What the quick settings show, whether their foot offers the ways of leaving, and their reader.
@@ -1732,7 +1743,7 @@ fn run() -> Result<()> {
     let mut ais = ai::Ais::watch(&mut chosen, own_plans, has("--fake-ai"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_AI, WPARAM(step), LPARAM(0)) });
     let mut devices = devices::Devices::watch(&mut chosen, own_plans, has("--fake-devices"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_DEVICES, WPARAM(step), LPARAM(0)) });
     let load_came = |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_LOAD, WPARAM(step), LPARAM(0)) };
-    let mut loads = if too_wide { load::Loads::made_up(load_came) } else { load::Loads::watch(&mut chosen, has("--fake-load"), load_came)? };
+    let mut loads = if too_wide || blocks_play { load::Loads::made_up(load_came) } else { load::Loads::watch(&mut chosen, has("--fake-load"), load_came)? };
     if let Err(e) = awake::watch(|| post(WM_AWAKE)) {
         eprintln!("lumbak: the waves won't stop with the screen off or locked: {e}");
     }
@@ -1831,14 +1842,14 @@ fn run() -> Result<()> {
             }
         }
         // (It doesn't take the keyboard, so nothing puts it away.)
-        let start_play = has("--fake-start") || has("--fake-start-options");
+        let start_play = has("--fake-start") || has("--fake-start-options") || blocks_play;
         if let (true, Some(bar)) = (fake && !songs && !start_play, bars.first_mut().filter(|bar| !flyouts_play || !bar.flat())) {
             home(bar, &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
         }
         if let (true, Some(bar)) = (flyouts_play, bars.first()) {
             bar::flyout::pretend(bar.screen.input(), || post(WM_PLACES), bar.flat(), bar.aero());
         }
-        if let (true, Some(bar)) = (made_up && !flyouts_play && !accents_play && !side, bars.first_mut()) {
+        if let (true, Some(bar)) = (made_up && !flyouts_play && !accents_play && !side && !blocks_play, bars.first_mut()) {
             quick::play(0, quick::Stage { bar, tuned: &mut tuned, leaving: &mut leaving, chosen: &mut chosen })?;
             tune_one(bar, &painter, heard, &tuned, leaving)?;
             bar.open(Some(Panel::Quick))?;
@@ -1868,7 +1879,9 @@ fn run() -> Result<()> {
                 // (Windows 10's has a play of its own, after what both have.)
                 let bar = bars[0].screen.input().0 as isize;
                 let first = move || bar::start_pretend(HWND(bar as _), [|| post(WM_PLACES), || post(WM_START_RAISE)]);
-                if !bars[0].flat() && has("--fake-start-options") {
+                if blocks_play {
+                    blocks::pretend(bars[0].screen.input(), bars[0].screen.scale);
+                } else if !bars[0].flat() && has("--fake-start-options") {
                     pretend_start_options(chosen.start_menu);
                 } else if !bars[0].pretend_ten(first) {
                     pretend_start(bars[0].screen.input(), bars[0].start_in_pill(), first);
@@ -2190,7 +2203,10 @@ fn run() -> Result<()> {
                     } else {
                         clear(&mut bars, i, &mut opened)?;
                         match panel {
-                            Panel::Home => home(&mut bars[i], &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?,
+                            Panel::Home => {
+                                bars[i].plain = true; // (it was asked for to see them)
+                                home(&mut bars[i], &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
+                            }
                             Panel::Quick => {
                                 leaving = false;
                                 tune_one(&mut bars[i], &painter, heard, &tuned, leaving)?;
@@ -2255,6 +2271,8 @@ fn run() -> Result<()> {
                     (at, Some(bar)) => bar.song_hold(at as f32 / 100.0)?,
                     _ => {}
                 }
+            } else if m.hwnd.is_invalid() && m.message == blocks::WM_BLOCKS {
+                bars.first().into_iter().for_each(blocks::tell);
             } else if m.hwnd.is_invalid() && m.message == WM_PLACES {
                 bars.first().into_iter().for_each(|bar| {
                     hand::tell(bar);
@@ -3325,6 +3343,7 @@ fn run() -> Result<()> {
                             // to go.
                             Some(Hit::Pill | Hit::Clock) if opens => {
                                 opened = Some((h, before.unwrap_or_else(|| GetForegroundWindow())));
+                                bars[i].plain = hit == Some(Hit::Clock); // (that one, to see the day)
                                 home(&mut bars[i], &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
                                 if !trial {
                                     _ = SetForegroundWindow(h);
@@ -3537,6 +3556,8 @@ fn run() -> Result<()> {
             }
             cards.look(&mut bars, &painter, of.flatten())?;
             mixer::look(&bars, &tuned.outputs);
+            let keep = (!trial || has("--data")).then_some(&*data);
+            blocks::look(&mut bars, blocks::Room { painter: &painter, start: &mut start, icons: &mut icons, mind: &mind, loads: &mut loads, ais: &mut ais, devices: &mut devices, chosen: &mut chosen, keep })?;
             for app in apps.begun.drain(..) {
                 bars.iter_mut().try_for_each(|bar| bar.begin(&painter, &app))?;
             }

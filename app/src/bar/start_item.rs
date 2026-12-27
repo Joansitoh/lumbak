@@ -153,6 +153,15 @@ impl Bar {
         }
         let glass = self.start_at()?;
         let open = self.start.as_ref()?;
+        if let Some(grid) = open.grid() {
+            let place = match pick {
+                Some(Pick::Grid(Touch::Thing(kind, i))) => grid.thing((kind, i))?,
+                Some(_) => return None,
+                None => grid.picked().filter(|_| !open.keyed)?,
+            };
+            let (left, top) = (glass.x + (glass.w - open.room.wide) / 2.0, glass.y + open.top - grid.roll.to());
+            return Some((place.key, Shape { x: left + place.at.x, y: top + place.at.y, ..place.at }));
+        }
         let i = match pick {
             Some(Pick::Thing(i)) => i,
             Some(_) => return None,

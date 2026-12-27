@@ -77,7 +77,7 @@ pub use sheet::{Said, Sheet, edges, looks};
 pub use sheet::moved::{self, Old, Scene};
 pub use sheet::welcome::{Welcome, pretend as welcome_pretend};
 pub use widget::go;
-pub use start::{Ask, Pick, Start, asks as start_asks, keep as start_keeps, pretend as start_pretend, steps as start_steps, tell as start_tell};
+pub use start::{Ask, Pick, Start, Touch, asks as start_asks, keep as start_keeps, pretend as start_pretend, steps as start_steps, tell as start_tell};
 
 /// What a pill can grow into: the pill its panel, the status pill the quick settings.
 #[derive(Clone, Copy, PartialEq)]
@@ -420,6 +420,14 @@ pub struct Bar {
     wish: f32,
     front: Option<String>,
     veiled: bool,
+    /// While a widget's lines are told in a block of the Start menu: how wide that is (`in_block`).
+    framed: Option<f32>,
+    /// The pill's panel was asked for to see the day or the notifications: it opens without the user's blocks.
+    pub plain: bool,
+    /// It has the place back that the user's blocks had, and is to be told again; and they have arranged them otherwise, and
+    /// nobody has written it down (`Bar::arranged`).
+    untold: bool,
+    kept: bool,
     /// What is leaving (fading, shrinking), kept until it has gone.
     gone: Vec<Box<dyn Any>>,
     /// What is dragged from other programs is heard of (`crate::drops`), while its window is there.
@@ -484,7 +492,7 @@ impl Bar {
         let (home, dates, quick) = (home::Pieces::new(painter, scale)?, home::Pieces::new(painter, scale)?, quick::Pieces::new(painter, scale, [written(px(11.0), 400, Color { A: 200, ..WHITE })?, small])?);
         let music = music::Music::new(painter, sound, scale, edge.stands())?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, parted: Default::default(), begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, gone: Vec::new() };
+        let mut bar = Bar { chosen: Default::default(), peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, parted: Default::default(), begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, gone: Vec::new() };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -748,6 +756,7 @@ impl Bar {
         }
         if to != Some(Panel::Home) {
             self.home.still()?;
+            (self.plain, self.untold) = (false, false);
         }
         if to != Some(Panel::Arrange) {
             self.fasten()?;
@@ -1347,6 +1356,12 @@ impl Bar {
         let row @ [_, pill, _, status, clock, ..] = self.shapes();
         let within = |s: Shape| x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
         if let (Some(start), Some(at)) = (&self.start, self.start_at().filter(|at| within(*at))) {
+            if start.grid().is_some() {
+                return Some(match start.over(at, x, y) {
+                    None if start.panel() == Panel::Home && self.on_row((x, y)) && !self.on_field(at, x, y) => Hit::Pill,
+                    hit => hit.unwrap_or(Hit::Found(None)),
+                });
+            }
             match start.pick(at, x, y) {
                 // (In a bar at the top the field is in the row the pill was in: a click on it isn't one on the pill.)
                 None if start.panel() == Panel::Home && self.on_row((x, y)) && self.on_field(at, x, y) => return Some(Hit::Found(None)),
@@ -1473,7 +1488,8 @@ impl Bar {
         self.point_song(hit == Some(Hit::Home(Spot::Seek)))?;
         // In the pill's panel, or the clock's, over what can be clicked.
         let on = |panel| match hit {
-            Some(Hit::Home(spot)) if self.open == Some(panel) => Some(spot),
+            // (A block of the Start menu's lights what is under the pointer by itself: `point_grid`.)
+            Some(Hit::Home(spot)) if self.open == Some(panel) && !self.in_blocks() => Some(spot),
             _ => None,
         };
         let (spot, day) = (on(Panel::Home), on(Panel::Month));
@@ -1481,7 +1497,7 @@ impl Bar {
         self.dates.point(&self.spots, day)?;
         // And in the quick settings, over what can be clicked.
         self.quick.point(match hit {
-            Some(Hit::Quick(spot, _)) => Some(spot),
+            Some(Hit::Quick(spot, _)) if self.open == Some(Panel::Quick) => Some(spot),
             _ => None,
         })?;
         if self.flat() {

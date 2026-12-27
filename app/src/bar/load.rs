@@ -5,6 +5,7 @@
 use super::*;
 use super::widget::{BREAK, Been, CHART, FAINT, HEAD, Has, Mark, Of, ROW, Row, Says, Value};
 use lumbak_compose::{Level, line};
+use lumbak_core::blocks::Kind;
 use lumbak_core::load::{self as told, History, STEPS, Thing};
 use lumbak_core::settings::{Load, ValueLook, Widget};
 use std::borrow::Cow;
@@ -81,6 +82,7 @@ impl Bar {
             None => wanted.into_iter().map(value).collect(),
         };
         self.tell_pill(Widget::Load, painter, look, values)?;
+        self.in_start(Kind::Load, |bar| bar.history(painter, history))?;
         if self.grown(Widget::Load) { self.history(painter, history) } else { Ok(()) }
     }
 

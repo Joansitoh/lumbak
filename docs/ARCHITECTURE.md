@@ -890,6 +890,27 @@ the accent too.
 `--fake-start` runs the kind chosen through all of this with this PC's real apps: it takes no keyboard, starts nothing and writes nothing but the pins, in a `--data` folder.
 `--fake-start-options` changes each of its options after another in that same menu, with made-up apps as the most used.
 
+**The Start menu in blocks** (`app/src/bar/start_blocks.rs`; where each goes, `lumbak_core::blocks`, with tests; what the loop does of it, `app/src/blocks.rs`).
+As it comes the menu has no blocks and is the one above, drawn by the same code: `start_blocks` is empty. The first use of the pencil in its foot
+makes them, where what it had was (`blocks::first`), and from then on the field and the foot have a grid between them, of twelve columns by rows of 50 px. It
+is one arrangement for the menu's own glass and for the main pill's (`StartMenu::Pill`), opened with the Windows key or a click on the pill; Win+N and a
+click on the clock open the pill's panel with the day as ever (`Bar::plain`). What is typed takes the blocks' place, and they come back when it is rubbed out.
+
+- *The rules* are pure: no two share a cell and none hangs in the air (`settle`); the one in the hand goes before those whose middle is under its top; each kind
+  has a least size, and what would need more than 30 rows isn't done. The settings have a line for each, `"pins 0 0 8 5"`: an unknown one is ignored.
+- *What a block says* is painted by who paints it elsewhere, on pieces of the block's own: the main pill's panel's (`Bar::home_block`), the widgets'
+  panels' (`Bar::in_block` lends them the block's lines while they are told), the mixer's (`Bar::mix_block`), and the menu's own lists. It is made
+  again only when its block has another size; the rest are neither painted nor moved. One longer than its block rolls in it, the grid too if the screen is low.
+- *Every move is the compositor's*: a block is a holder that slides, its ground a `Plate` that grows on springs, and what it says fades from one size to the other.
+- *Arranging.* Each has a cross and a grip; it goes by its middle, a plate says where to. Those not there are on a shelf over the foot, with the
+  ready-made arrangements and "As it comes", which empties the setting. All is kept as it is done; "Undo" goes back to how it was when the pencil
+  was used, "Done" or Esc ends it and leaves the menu open. By the keyboard: the arrows go from one to another, with Ctrl they move it, with Shift they size it, Del takes it out.
+- *It costs nothing closed.* The blocks go with the menu. While one is on a screen the reader of its widget runs as if the bar had it
+  (`blocks::look`, at the end of each turn of the loop) and the sounds are watched as for the quick settings' mixer; not a moment more.
+- *Not there*: a notification has no buttons nor box to answer in, and one dragged to the end of a grid that rolls doesn't roll it.
+
+`--fake-blocks` does all of it by itself with made-up things, in the menu the settings have. (Not with Ctrl nor Shift: a posted key can't hold them.)
+
 **The month on the clock** (`calendar_on_clock`, off to begin with; `Panel::Month`, `Bar::dates` in `home.rs`). The main pill's panel has no
 month then, and a click on the clock has it grow into one of its own, with nothing else in it: the same two pieces, painted by the same
 `Bar::month` and turned the same way, in a `home::Pieces` of the clock's. It is always as high. It is opened as the flat looks' flyouts are
