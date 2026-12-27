@@ -185,6 +185,12 @@ output for an app; more than six apps). `app/src/mixer.rs` holds what it shows. 
 its key (`wins::key_of`: the program of the first process of its kind), several sounds of one are one row, and its thread lives from the arrow's click to the
 mixer's going (`mixer::look`, at the end of each turn of the loop). Another default output is looked at anew. In a trial its apps are made up.
 
+*The edit mode* (the pencil in the foot, while there is a section of tiles) is for the user's tiles, in the panel itself: each has a cross that takes it away,
+those this PC has and the user hasn't are under them to be added at a click, and one is put elsewhere among those of its kind by dragging it: it follows the
+pointer (`Piece::hold`), and the rest go to where they would be (`core::quick::nearest`, `core::order::shift`). The sliders wait outside. "Done", Esc or the panel's going
+ends it. What it does is a `core::quick::Change`, done by `quick::edit` to the same settings as the status panel's card, which shows it if it is open; a drag is only
+written down when it is let go. One the PC lacks keeps its place in the settings. With no room those to add go in pages first; a tile isn't dragged from one page to another.
+
 They are a stack of pieces too, on the status pill's foot, and each is painted once, when it comes. How full a slider is
 is a plate and its number is `Digits`, so dragging one, or a volume key, paints nothing; the speaker's sign beside it is
 painted when it is another. The button going down takes the slider: the fill springs to the pointer, then follows it

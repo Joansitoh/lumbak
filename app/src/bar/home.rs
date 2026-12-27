@@ -131,6 +131,13 @@ pub enum Spot {
     Go(&'static str),
     /// A page of the small tiles.
     Page(usize),
+    /// The edit mode of the tiles, on or off. In it: one of the user's, to drag; away with it; one there is to add; and a
+    /// page of those.
+    Edit(bool),
+    Hold(Tile),
+    Away(Tile),
+    Add(Tile),
+    Shelf(usize),
     /// lumbak's own settings.
     Settings,
     Lock,

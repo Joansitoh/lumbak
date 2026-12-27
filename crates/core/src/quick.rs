@@ -1,5 +1,6 @@
 //! The quick settings, what of them can be decided without Windows: which tiles there are and what each does, for both
-//! the status pill's panel and Windows 10's; and how that panel is laid out in sections, in pages when they don't fit.
+//! the status pill's panel and Windows 10's; how that panel is laid out in sections, in pages when they don't fit; and
+//! what its edit mode does to the user's tiles.
 
 /// Something quick to reach. It switches, opens a list in the panel, or opens something of Windows'.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -166,9 +167,42 @@ impl State {
         }
     }
 
+    /// The tiles there are to add in the edit mode: what this PC has, of the sections that show, and the user hasn't.
+    pub fn spare(&self, sections: &[Section], wide: &[Tile], small: &[Tile]) -> Vec<Tile> {
+        let of = |tile: Tile| if tile.is_wide() { Section::Wide } else { Section::Small };
+        Tile::ALL.iter().map(|(tile, _)| *tile).filter(|tile| self.has(*tile) && sections.contains(&of(*tile)) && !wide.contains(tile) && !small.contains(tile)).collect()
+    }
+
     /// Of the tiles the user chose, those this PC has.
     pub fn there(&self, chosen: &[Tile]) -> Vec<Tile> {
         chosen.iter().copied().filter(|tile| self.has(*tile)).collect()
+    }
+}
+
+/// What the edit mode does to the user's tiles.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Change {
+    /// It goes after the rest of its kind.
+    Add(Tile),
+    Away(Tile),
+    /// Those of a kind that show go in this order.
+    Order(Vec<Tile>),
+}
+
+impl Change {
+    /// Done to the wide tiles and the small ones the user has. One this PC lacks keeps its place.
+    pub fn done(&self, wide: &mut Vec<Tile>, small: &mut Vec<Tile>) {
+        let of = match self {
+            Change::Add(tile) | Change::Away(tile) => Some(tile),
+            Change::Order(shown) => shown.first(),
+        };
+        let list = if of.is_some_and(|tile| tile.is_wide()) { wide } else { small };
+        match self {
+            Change::Add(tile) if list.contains(tile) => {}
+            Change::Add(tile) => list.push(*tile),
+            Change::Away(tile) => list.retain(|one| one != tile),
+            Change::Order(shown) => crate::order::among(list, shown),
+        }
     }
 }
 
@@ -222,6 +256,9 @@ pub struct Asked<'a> {
     pub sliders: &'a [bool],
     pub small: usize,
     pub page: usize,
+    /// In the edit mode, how many tiles there are to add, and which page of them shows.
+    pub more: usize,
+    pub shelf: usize,
     /// As high as the panel can be.
     pub most: f32,
 }
@@ -236,6 +273,10 @@ pub enum What {
     Small(usize),
     /// The dots of the pages.
     Pages,
+    /// What is said over the tiles there are to add, those, and the dots of their pages.
+    Add,
+    More(usize),
+    Shelves,
     Foot,
 }
 
@@ -257,26 +298,49 @@ pub struct Laid {
     pub page: usize,
     /// How many go in a page.
     pub each: usize,
+    /// And of the tiles there are to add.
+    pub shelves: usize,
+    pub shelf: usize,
 }
 
-/// Where everything goes. When the screen is too low for all of it the small tiles go in pages first, and then the open
-/// list is cut.
+/// Where everything goes. When the screen is too low for all of it the tiles to add go in pages first, then the small ones,
+/// and then the open list is cut.
 // ponytail: with seven screens to dim, on one 720 px high, it is still higher than there is room for. Then the sliders need
 // pages too.
 pub fn lay(sizes: &Sizes, asked: &Asked) -> Laid {
     let mut rows = asked.small.div_ceil(SMALL).max(1);
+    let mut racks = asked.more.div_ceil(SMALL).max(1);
     let mut list = asked.list.map_or(0, |(_, rows)| rows.min(ROWS));
     loop {
-        let laid = with(sizes, asked, rows, list);
-        if laid.high <= asked.most || (rows == 1 && list <= FEWEST) {
+        let laid = with(sizes, asked, rows, racks, list);
+        if laid.high <= asked.most || (racks == 1 && rows == 1 && list <= FEWEST) {
             return laid;
         }
-        if rows > 1 { rows -= 1 } else { list -= 1 }
+        match () {
+            _ if racks > 1 => racks -= 1,
+            _ if rows > 1 => rows -= 1,
+            _ => list -= 1,
+        }
     }
 }
 
-/// With so many rows of small tiles in a page, and of the list.
-fn with(s: &Sizes, asked: &Asked, rows: usize, list: usize) -> Laid {
+/// How many of `all` the small tiles go in a page of so many rows, how many pages those are, and which one shows.
+fn paged(all: usize, rows: usize, page: usize) -> (usize, usize, usize) {
+    let each = rows * SMALL;
+    let pages = all.div_ceil(each).max(1);
+    (each, pages, page.min(pages - 1))
+}
+
+/// Which of those places something whose middle is there is nearest to: where a tile in the hand goes. (They stay still
+/// while it moves, so nothing trembles at a border.)
+pub fn nearest(places: impl IntoIterator<Item = (usize, Place)>, x: f32, y: f32) -> Option<usize> {
+    let out = |from: f32, long: f32, at: f32| (from - at).max(at - from - long).max(0.0);
+    let far = |at: Place| out(at.x, at.w, x).hypot(out(at.y, at.h, y));
+    places.into_iter().min_by(|a, b| far(a.1).total_cmp(&far(b.1))).map(|(n, _)| n)
+}
+
+/// With so many rows of small tiles in a page, of those to add, and of the list.
+fn with(s: &Sizes, asked: &Asked, rows: usize, racks: usize, list: usize) -> Laid {
     let inner = s.panel - 2.0 * s.edge;
     // (The rounding of each goes to the next, not to the end of the row.)
     let across = |n: usize, of: usize| {
@@ -285,11 +349,26 @@ fn with(s: &Sizes, asked: &Asked, rows: usize, list: usize) -> Laid {
     };
     let mut places = Vec::new();
     let mut y = s.edge;
-    let each = rows * SMALL;
-    let pages = asked.small.div_ceil(each).max(1);
-    let page = asked.page.min(pages - 1);
+    let (each, pages, page) = paged(asked.small, rows, asked.page);
+    let (_, shelves, shelf) = paged(asked.more, racks, asked.shelf);
     let mut put = |what, x: f32, y: f32, w: f32, h: f32| places.push((what, Place { x, y, w, h }));
     let of = asked.list.map(|(of, _)| of);
+    // A page of small tiles, from `y` down, with the dots under it. Every page is as high as the first, so that nothing
+    // moves from one to the other.
+    let grid = |put: &mut dyn FnMut(What, f32, f32, f32, f32), y: f32, all: usize, rows: usize, page: usize, one: fn(usize) -> What, dots: What| {
+        let (each, pages, page) = paged(all, rows, page);
+        for n in page * each..all.min((page + 1) * each) {
+            let at = n - page * each;
+            let (x, w) = across(at % SMALL, SMALL);
+            put(one(n), x, y + (s.small + s.gap) * (at / SMALL) as f32, w, s.small);
+        }
+        let end = y + (s.small + s.gap) * rows.min(all.div_ceil(SMALL)) as f32 - s.gap;
+        if pages > 1 {
+            put(dots, s.edge, end, inner, s.pages);
+            return end + s.pages;
+        }
+        end
+    };
     // (The last row may be of another height than the rest.)
     let listed = |n: usize| if n + 1 == list { s.last } else { s.row };
     let nothing = |section: &Section| match section {
@@ -340,22 +419,16 @@ fn with(s: &Sizes, asked: &Asked, rows: usize, list: usize) -> Laid {
                     }
                 }
             }
-            Section::Small => {
-                // Every page is as high as the first, so that nothing moves from one to the other.
-                let shown = rows.min(asked.small.div_ceil(SMALL));
-                for n in page * each..asked.small.min((page + 1) * each) {
-                    let at = n - page * each;
-                    let (x, w) = across(at % SMALL, SMALL);
-                    put(What::Small(n), x, y + (s.small + s.gap) * (at / SMALL) as f32, w, s.small);
-                }
-                y += (s.small + s.gap) * shown as f32 - s.gap;
-                if pages > 1 {
-                    put(What::Pages, s.edge, y, inner, s.pages);
-                    y += s.pages;
-                }
-            }
+            Section::Small => y = grid(&mut put, y, asked.small, rows, page, What::Small, What::Pages),
             Section::Foot => {}
         }
+    }
+    if asked.more > 0 {
+        if y > s.edge {
+            y += s.apart;
+        }
+        put(What::Add, s.edge, y, inner, s.name);
+        y = grid(&mut put, y + s.name + s.gap, asked.more, racks, shelf, What::More, What::Shelves);
     }
     // (A panel with nothing else has it all the same: there is always the way to the settings.)
     if y == s.edge || asked.sections.contains(&Section::Foot) {
@@ -365,7 +438,7 @@ fn with(s: &Sizes, asked: &Asked, rows: usize, list: usize) -> Laid {
         put(What::Foot, s.edge, y, inner, s.foot);
         y += s.foot;
     }
-    Laid { places, high: y + s.edge, pages, page, each }
+    Laid { places, high: y + s.edge, pages, page, each, shelves, shelf }
 }
 
 /// Which rows of a list show when there is room for `room` of its `all`: the first ones, but always the one that is
@@ -389,7 +462,7 @@ mod tests {
 
     const SIZES: Sizes = Sizes { panel: 360.0, edge: 18.0, gap: 8.0, apart: 14.0, wide: 56.0, row: 34.0, last: 34.0, name: 18.0, slider: 40.0, small: 68.0, pages: 24.0, foot: 32.0 };
     const SECTIONS: [Section; 4] = [Section::Wide, Section::Sliders, Section::Small, Section::Foot];
-    const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, list: None, sliders: &[false, false], small: 8, page: 0, most: 1000.0 };
+    const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, list: None, sliders: &[false, false], small: 8, page: 0, more: 0, shelf: 0, most: 1000.0 };
     /// A PC with all of it, and one with none.
     const ALL: State = State { wifi: Some(true), bluetooth: Some(false), quiet: Some(false), dark: Some(true), awake: false, mode: Some(Mode::Balanced), sound: true, battery: true };
     const NONE: State = State { wifi: None, bluetooth: None, quiet: None, dark: None, awake: false, mode: None, sound: false, battery: false };
@@ -502,6 +575,59 @@ mod tests {
         // A page past the last is the last, with what is left over.
         assert_eq!((cut.page, at(&cut, What::Small(14)).is_some(), at(&cut, What::Small(11))), (3, true, None));
         assert_eq!(cut.high, lay(&SIZES, &Asked { most: 540.0, ..asked }).high);
+    }
+
+    #[test]
+    fn the_tiles_to_add_go_over_the_foot() {
+        let asked = Asked { sections: &[Section::Wide, Section::Small, Section::Foot], more: 7, ..ASKED };
+        let laid = lay(&SIZES, &asked);
+        sound(&laid);
+        let tops = [What::Small(7), What::Add, What::More(0), What::More(6), What::Foot].map(|w| at(&laid, w).map(|p| p.y));
+        assert!(tops.is_sorted() && tops.iter().all(Option::is_some), "{tops:?}");
+    }
+
+    #[test]
+    fn with_no_room_the_tiles_to_add_go_in_pages_before_the_users() {
+        let asked = Asked { sections: &[Section::Wide, Section::Small, Section::Foot], more: 7, ..ASKED };
+        let all = lay(&SIZES, &asked);
+        let paged = lay(&SIZES, &Asked { most: all.high - 1.0, shelf: 5, ..asked });
+        sound(&paged);
+        assert_eq!((paged.shelves, paged.shelf, paged.pages, at(&paged, What::More(6)).is_some()), (2, 1, 1, true));
+        let low = lay(&SIZES, &Asked { most: 450.0, ..asked });
+        sound(&low);
+        assert!(low.high <= 450.0 && (low.shelves, low.pages) == (2, 2), "{low:?}");
+    }
+
+    #[test]
+    fn a_tile_in_the_hand_goes_to_the_nearest_place() {
+        let laid = lay(&SIZES, &Asked { wide: 3, ..ASKED });
+        let wide = || laid.places.iter().filter_map(|(what, at)| if let What::Wide(n) = what { Some((*n, *at)) } else { None });
+        let to = [(0.0, 0.0), (300.0, 40.0), (100.0, 100.0), (900.0, 900.0)].map(|(x, y)| nearest(wide(), x, y));
+        assert_eq!(to, [Some(0), Some(1), Some(2), Some(2)]);
+    }
+
+    #[test]
+    fn only_what_the_pc_has_and_shows_can_be_added() {
+        let all = [Section::Wide, Section::Small];
+        assert_eq!(ALL.spare(&all, &Tile::WIDE[1..], &Tile::FIRST), [Tile::Network, Tile::Saver, Tile::Airplane, Tile::Hotspot, Tile::Access, Tile::Captions, Tile::Sharing, Tile::Settings]);
+        assert_eq!(NONE.spare(&all, &[Tile::Network], &Tile::FIRST), [Tile::Power, Tile::Access, Tile::Captions, Tile::Sharing, Tile::Settings]);
+        assert_eq!(ALL.spare(&[Section::Wide], &[Tile::Sound], &[]), [Tile::Network, Tile::Bluetooth, Tile::Power]);
+    }
+
+    #[test]
+    fn the_edit_mode_changes_only_the_tiles_of_that_kind() {
+        let after = |change: Change| {
+            let (mut wide, mut small) = (vec![Tile::Network, Tile::Bluetooth, Tile::Sound], vec![Tile::Dark, Tile::Night]);
+            change.done(&mut wide, &mut small);
+            (wide, small)
+        };
+        let (wide, small) = (vec![Tile::Network, Tile::Bluetooth, Tile::Sound], vec![Tile::Dark, Tile::Night]);
+        assert_eq!(after(Change::Add(Tile::Power)), ([&wide[..], &[Tile::Power]].concat(), small.clone()));
+        assert_eq!(after(Change::Add(Tile::Dark)), (wide.clone(), small.clone()));
+        assert_eq!(after(Change::Away(Tile::Dark)), (wide.clone(), vec![Tile::Night]));
+        // Bluetooth, which this PC lacks and so doesn't show, stays where it was.
+        assert_eq!(after(Change::Order(vec![Tile::Sound, Tile::Network])), (vec![Tile::Sound, Tile::Bluetooth, Tile::Network], small.clone()));
+        assert_eq!(after(Change::Order(Vec::new())), (wide, small));
     }
 
     #[test]

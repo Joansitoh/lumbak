@@ -290,7 +290,8 @@ impl Bar {
         *x = left.clamp(0.0, (long - row[n].1).max(0.0)).round();
         let mut seen = parts.clone();
         order::shift(&mut seen, n, order::lands(row, n, *x));
-        let (x, now) = (*x, order::among(chosen, &seen));
+        let (x, mut now) = (*x, chosen);
+        order::among(&mut now, &seen);
         let other = std::mem::replace(order, now) != now;
         let glass = self.glasses()[part as usize];
         if starts {

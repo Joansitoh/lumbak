@@ -1,6 +1,5 @@
 //! Things in a row put in another order by hand: where one that is dragged lands among the others,
-//! and what the order is then. The bar's parts and its apps go by the same rules.
-use crate::settings::Part;
+//! and what the order is then. The bar's parts and its apps go by the same rules, and the quick settings' tiles.
 
 /// How far the pointer goes along the row before a press is a drag, px at 100 %. (v1's.)
 pub const TRAVEL: f32 = 6.0;
@@ -27,16 +26,22 @@ pub fn shift<T>(list: &mut [T], from: usize, to: usize) {
     if from < to { list[from..=to].rotate_left(1) } else { list[to..=from].rotate_right(1) }
 }
 
-/// `order` once the parts that show go as in `shown`. One that doesn't show keeps its place.
-pub fn among<const N: usize>(order: [Part; N], shown: &[Part]) -> [Part; N] {
-    let mut next = shown.iter();
-    order.map(|part| if shown.contains(&part) { next.next().copied().unwrap_or(part) } else { part })
+/// `order` once those that show go as in `shown`. One that doesn't show keeps its place.
+pub fn among<T: Copy + PartialEq>(order: &mut [T], shown: &[T]) {
+    for (place, next) in order.iter_mut().filter(|one| shown.contains(one)).zip(shown) {
+        *place = *next;
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use Part::*;
+    use crate::settings::Part::{self, *};
+
+    fn among(mut order: [Part; 5], shown: &[Part]) -> [Part; 5] {
+        super::among(&mut order, shown);
+        order
+    }
 
     /// A wide one, a narrow one and one in between, 8 px apart.
     const ROW: [(f32, f32); 3] = [(0.0, 400.0), (408.0, 90.0), (506.0, 200.0)];
