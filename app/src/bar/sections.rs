@@ -1,4 +1,4 @@
-//! The bar's apps in sections (`Settings::apps_split`). Those in the middle are in the pill they always had, with Start's tile;
+//! The bar's apps in sections. Those in the middle are in the pill they always had, with Start's tile;
 //! those at the left and those at the right have one each, made when the first app goes there. (On one bar it is a box over its
 //! glass, as the other parts are.) Which app is where is `lumbak_core::sections`'; the loop says it here ([`split`])
 //! before any bar shows them, and a bar has them as [`Seats`] over the one list of its apps.
@@ -42,7 +42,7 @@ fn place(app: &str) -> Section {
 }
 
 /// Where the pill of a section is in a [`Row`].
-fn pill_of(section: Section) -> usize {
+pub(super) fn pill_of(section: Section) -> usize {
     match section {
         Section::Left => LEFT,
         Section::Centre => Part::Apps as usize,
@@ -67,22 +67,24 @@ struct Wing {
 pub(super) struct Sections {
     seats: Seats,
     /// The two at the sides, once any app has been there.
-    // ponytail: kept from then on, with nothing in them if the option goes off: two glasses that nobody sees.
+    // ponytail: kept from then on, with nothing in them once the apps are back in the middle: two glasses that nobody sees.
     wings: Option<[Wing; 2]>,
     /// Which are faded out.
     out: Cell<[bool; 3]>,
+    /// The marks of the three, while an app is taken from one to another (`zones.rs`).
+    pub(super) zones: Option<[super::zones::Zone; 3]>,
 }
 
 impl Default for Sections {
     fn default() -> Self {
-        Sections { seats: Seats::default(), wings: None, out: Cell::new([true, false, true]) }
+        Sections { seats: Seats::default(), wings: None, out: Cell::new([true, false, true]), zones: None }
     }
 }
 
 impl Bar {
-    /// Whether the apps are in sections, or some have still to come back from one.
+    /// Whether any app is at a side.
     fn is_split(&self) -> bool {
-        !self.flat() && (self.chosen.apps_split || self.parted.seats != Seats::default())
+        !self.flat() && self.parted.seats != Seats::default()
     }
 
     /// The seats there are to be for those apps, which come section by section.
@@ -151,16 +153,17 @@ impl Bar {
             _ if n == right => RIGHT,
             _ => parts.next().unwrap_or(LEFT),
         });
-        let places = if self.base.is_some() { lumbak_core::base::places } else { sections::places };
         let mut starts = [0.0; PLACES];
-        for (part, x) in row.into_iter().zip(places(row.map(|part| widths[part]), apps + 1, wide, gap, air)) {
+        let widths = row.map(|part| widths[part]);
+        let at = if self.base.is_some() { lumbak_core::base::places(widths, apps + 1, wide, gap, air) } else { sections::places(widths, wide, gap, air) };
+        for (part, x) in row.into_iter().zip(at) {
             starts[part] = x;
         }
         Some(starts)
     }
 
     /// The stretch of the bar of each of the three; one that is empty is a point where it would be.
-    fn runs(&self) -> [(f32, f32); 3] {
+    pub(super) fn runs(&self) -> [(f32, f32); 3] {
         let row = self.shapes();
         Section::ALL.map(|section| self.run(row[pill_of(section)]))
     }
@@ -171,15 +174,20 @@ impl Bar {
             let (from, long) = self.runs()[*section as usize];
             along >= from && along < from + long
         };
-        Section::ALL.into_iter().find(|section| self.chosen.apps_split && !self.flat() && on(section)).unwrap_or_default()
+        Section::ALL.into_iter().find(|section| !self.flat() && on(section)).unwrap_or_default()
     }
 
     /// The app in the hand, with the pointer that far `along`, if it is for another section now, and which. An app of the bar
-    /// goes to the nearest, which may be empty; what is being dragged in, to the one it is on.
+    /// goes to the nearest, which may be empty, if the bar is loose; what is being dragged in, to the one it is on.
     pub fn crosses(&self, along: f32) -> Option<(String, Section)> {
-        let n = self.carried().filter(|_| self.chosen.apps_split && !self.flat())?;
+        let n = self.carried().filter(|_| !self.flat())?;
         let (app, now) = (&self.shown[n].0, self.section_of(n));
-        let to = if app == COMING { self.section_on(along) } else { sections::nearest(self.runs(), now, along) };
+        if app != COMING && self.open != Some(Panel::Arrange) {
+            return None;
+        }
+        // (On the mark of an empty one it is for that one, though another be as near.)
+        let marked = || Section::ALL.into_iter().zip(self.empty_zones()).find(|(_, zone)| zone.is_some_and(|(from, long)| along >= from && along < from + long)).map(|z| z.0);
+        let to = if app == COMING { self.section_on(along) } else { marked().unwrap_or_else(|| sections::nearest(self.runs(), now, along)) };
         (to != now).then(|| (app.clone(), to))
     }
 
@@ -321,7 +329,7 @@ mod tests {
     use lumbak_platform::wins::Win;
 
     fn trial(look: Look, position: Edge) -> Result<Trial> {
-        Trial::with(Settings { look, position, apps_split: true, ..Settings::default() })
+        Trial::with(Settings { look, position, ..Settings::default() })
     }
 
     /// The bar shows these apps, a letter each, all pins with a window: with a capital at the left, with a figure at the right.
@@ -335,7 +343,7 @@ mod tests {
             Button { app: app.clone(), windows: vec![Win { hwnd, title: String::new(), app: app.clone(), minimized: false }], recent: hwnd }
         };
         let mut list: Vec<Button> = pins.pins.iter().map(button).collect();
-        split(&mut list, trial.bar.chosen.apps_split.then_some((&pins, Section::Centre)));
+        split(&mut list, Some((&pins, Section::Centre)));
         trial.bar.show(&trial.painter, &mut trial.icons, &list, 0)
     }
 
@@ -372,11 +380,11 @@ mod tests {
                 assert_eq!([left.1 > 0.0, right.1 > 0.0], [many(char::is_ascii_uppercase) > 0.0, many(char::is_ascii_digit) > 0.0], "{what}");
                 // (Start's tile isn't there, so an empty middle is nothing.)
                 let own = many(char::is_ascii_lowercase);
-                assert_eq!(centre.1, if own == 0.0 { 0.0 } else { 2.0 * PAD + t.bar.step() * own }, "{what}");
+                assert_eq!(centre.1, if own == 0.0 && !apps.is_empty() { 0.0 } else { 2.0 * PAD + t.bar.step() * own }, "{what}");
                 if look == Look::Islands {
                     assert_eq!((left.0, right.0 + right.1), (8.0, long - 8.0), "{what}");
                 }
-                if !t.bar.stands() {
+                if look == Look::Base && !t.bar.stands() {
                     assert!((centre.0 + centre.1 / 2.0 - long / 2.0).abs() <= 1.0, "{what}: {centre:?}");
                 }
             }
@@ -444,7 +452,7 @@ mod tests {
     #[test]
     fn an_empty_middle_is_not_seen() -> Result<()> {
         for look in [Look::Islands, Look::Base] {
-            let mut t = Trial::with(Settings { look, start_menu: StartMenu::Pill, apps_split: true, ..Settings::default() })?;
+            let mut t = Trial::with(Settings { look, start_menu: StartMenu::Pill, ..Settings::default() })?;
             show(&mut t, "AB1")?;
             holds(&t, "none")?;
             assert_eq!((t.bar.runs()[1].1, t.bar.has(Part::Apps), t.bar.parted.out.get()), (0.0, false, [false, true, false]));
@@ -455,33 +463,12 @@ mod tests {
         Ok(())
     }
 
-    /// The option goes off: all of them are in the one pill, and everything is where it is in a bar that never had it.
-    #[test]
-    fn off_the_bar_is_as_it_ever_was() -> Result<()> {
-        for look in [Look::Islands, Look::Base] {
-            let (shapes, shown) = {
-                let mut never = Trial::with(Settings { look, ..Settings::default() })?;
-                show(&mut never, "Aab1")?;
-                assert!(never.bar.parted.wings.is_none());
-                (never.bar.shapes(), std::mem::take(&mut never.bar.shown))
-            };
-            let mut t = trial(look, Edge::Bottom)?;
-            show(&mut t, "Aab1")?;
-            let off = Settings { apps_split: false, ..t.bar.chosen.clone() };
-            t.bar.set(&off)?;
-            show(&mut t, "Aab1")?;
-            holds(&t, "off")?;
-            assert!(t.bar.shapes() == shapes && t.bar.shown == shown);
-        }
-        Ok(())
-    }
-
     /// The compositor's own picture, also for somebody to look at (`LUMBAK_SHOTS`): each section has its glass, with the desktop
     /// between them, or is on the one bar; with the pointer on an app of the left one.
     #[test]
     fn each_section_is_drawn_where_it_is() -> Result<()> {
         for (look, position) in [(Look::Islands, Edge::Bottom), (Look::Base, Edge::Bottom), (Look::Islands, Edge::Left), (Look::Base, Edge::Top)] {
-            let mut t = Seen::with(Settings { look, position, apps_split: true, ..Settings::default() }, 1.0)?;
+            let mut t = Seen::with(Settings { look, position, ..Settings::default() }, 1.0)?;
             let pins = State { pins: (0..5).map(Seen::app).collect(), pins_left: (0..2).map(Seen::app).collect(), pins_right: vec![Seen::app(4)], ..State::default() };
             split(&mut pins.pins.iter().map(|app| Button { app: app.clone(), windows: Vec::new(), recent: 0 }).collect::<Vec<_>>(), Some((&pins, Section::Centre)));
             t.show(3)?;
@@ -510,6 +497,42 @@ mod tests {
         let (left, long) = t.bar.run(t.bar.shapes()[RIGHT]);
         let held = left + t.bar.tiles[3].visual().Offset()?.X;
         assert!(held + SLOT <= left + long, "it is in its pill");
+        Ok(())
+    }
+
+    /// Only a loose bar has the three marked, and only with an app in the hand; there it goes to the one it is nearest to.
+    #[test]
+    fn a_loose_bar_marks_where_an_app_can_go() -> Result<()> {
+        for (look, edge) in [(Look::Islands, Edge::Bottom), (Look::Base, Edge::Bottom), (Look::Islands, Edge::Left)] {
+            let mut t = trial(look, edge)?;
+            show(&mut t, "abc")?;
+            let (x, y) = t.bar.tile(1);
+            let carry = |t: &mut Trial, x: f32, y: f32| -> Result<Option<(String, Section)>> {
+                let along = t.bar.along_at(x, y);
+                t.bar.grasp(x, y);
+                t.bar.haul(&t.painter, along - 40.0)?;
+                t.bar.zones(&t.painter)?;
+                Ok(t.bar.crosses(0.0))
+            };
+            assert!(carry(&mut t, x, y)?.is_none() && t.bar.parted.zones.is_none(), "{look:?} {edge:?}");
+            t.bar.let_go()?;
+            t.bar.arrange(&t.painter)?;
+            assert!(t.bar.parted.zones.is_none());
+            // (With all that the load can tell there is no room for them on Base.)
+            t.bar.busy(&t.painter, &Default::default(), &[])?;
+            let (x, y) = t.bar.tile(1);
+            assert_eq!(carry(&mut t, x, y)?.map(|to| to.1), Some(Section::Left), "{look:?} {edge:?}");
+            let zones = t.bar.parted.zones.as_ref().expect("marked");
+            assert!(zones.iter().all(|zone| t.seen(zone.at())), "{look:?} {edge:?}");
+            t.bar.let_go()?;
+            t.bar.zones(&t.painter)?;
+            assert!(t.bar.parted.zones.is_none());
+            // Its pill is taken by what is not an app: the grip.
+            let grip = t.bar.grip_of_apps();
+            t.bar.grasp(grip.0, grip.1);
+            t.bar.haul(&t.painter, t.bar.along_at(grip.0, grip.1) + 60.0)?;
+            assert_eq!(t.bar.held_part(), Some(Part::Apps), "{look:?} {edge:?}");
+        }
         Ok(())
     }
 

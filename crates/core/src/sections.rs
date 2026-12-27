@@ -1,4 +1,4 @@
-//! The bar's apps in up to three sections (`Settings::apps_split`): some at its left, some in its middle, some at its right.
+//! The bar's apps in up to three sections: some at its left, some in its middle, some at its right.
 //! A pin remembers its own ([`State::pins_left`] and `pins_right`); one that is in neither, and an open app that isn't
 //! pinned, are in the middle. The apps are still one list, those at the left first, so whatever counts them (Win and a
 //! number) counts them as they are seen.
@@ -116,16 +116,15 @@ impl Seats {
 
 /// Where each of `widths` starts in a row of islands `wide` px long, `air` from its ends and `gap` from one to the next (one of
 /// no width takes none): the first at the left end and the last at the right one, which are the apps' two sections, and
-/// the rest in one run between them with the one in place `middle`, their third, in the middle of the monitor; or as near to it as
+/// the rest in one run between them, in the middle of the monitor as with none at the ends; or as near to it as
 /// the run can be without going over the two. With no room for all they go one after another from the start.
-pub fn places<const N: usize>(widths: [f32; N], middle: usize, wide: f32, gap: f32, air: f32) -> [f32; N] {
+pub fn places<const N: usize>(widths: [f32; N], wide: f32, gap: f32, air: f32) -> [f32; N] {
     // How long a run of them is, with the gap that parts it from what comes next.
     let run = |some: &[f32]| some.iter().filter(|w| **w > 0.0).map(|w| w + gap).sum::<f32>();
     let last = N - 1;
     let least = air + run(&widths[..1]);
     let most = wide - air - widths[last] - run(&widths[1..last]) + if widths[last] > 0.0 { 0.0 } else { gap };
-    // (An empty one is still a point in the middle, and what goes to its sides stays there.)
-    let start = ((wide - widths[middle]) / 2.0).round() - run(&widths[1..middle]);
+    let start = ((wide - run(&widths[1..last]) + gap) / 2.0).round();
     let mut x = air;
     std::array::from_fn(|n| {
         if n == 1 {
@@ -247,29 +246,29 @@ mod tests {
     }
 
     /// On a bar of 1000, 8 between two and 10 at its ends.
-    fn on<const N: usize>(widths: [f32; N], middle: usize) -> [f32; N] {
-        places(widths, middle, 1000.0, 8.0, 10.0)
+    fn on<const N: usize>(widths: [f32; N]) -> [f32; N] {
+        places(widths, 1000.0, 8.0, 10.0)
     }
 
     #[test]
-    fn the_two_are_at_the_ends_and_the_third_in_the_middle_with_the_rest_around_it() {
-        assert_eq!(on([100.0, 80.0, 200.0, 60.0, 120.0], 2), [10.0, 312.0, 400.0, 608.0, 870.0]);
+    fn the_two_are_at_the_ends_and_the_rest_in_the_middle() {
+        assert_eq!(on([100.0, 80.0, 200.0, 60.0, 120.0]), [10.0, 322.0, 410.0, 618.0, 870.0]);
     }
 
     #[test]
     fn the_row_gives_way_to_what_is_at_the_ends() {
-        assert_eq!(on([300.0, 200.0, 200.0, 60.0, 0.0], 2), [10.0, 318.0, 526.0, 734.0, 990.0]);
-        assert_eq!(on([0.0, 60.0, 200.0, 200.0, 300.0], 2), [10.0, 206.0, 274.0, 482.0, 690.0]);
+        assert_eq!(on([300.0, 200.0, 200.0, 60.0, 0.0]), [10.0, 318.0, 526.0, 734.0, 990.0]);
+        assert_eq!(on([0.0, 60.0, 200.0, 200.0, 300.0]), [10.0, 206.0, 274.0, 482.0, 690.0]);
     }
 
     #[test]
     fn an_empty_one_is_a_point_that_takes_no_room() {
-        assert_eq!(on([0.0, 100.0, 0.0, 60.0, 0.0], 2), [10.0, 392.0, 500.0, 500.0, 990.0]);
+        assert_eq!(on([0.0, 100.0, 0.0, 60.0, 0.0]), [10.0, 416.0, 524.0, 524.0, 990.0]);
     }
 
     #[test]
     fn with_no_room_they_follow_one_another() {
-        assert_eq!(on([300.0, 200.0, 400.0, 100.0, 50.0], 2), [10.0, 318.0, 526.0, 934.0, 1042.0]);
+        assert_eq!(on([300.0, 200.0, 400.0, 100.0, 50.0]), [10.0, 318.0, 526.0, 934.0, 1042.0]);
     }
 
     /// Whatever there is, nothing is over anything, nor out of a bar with room for all.
@@ -277,7 +276,7 @@ mod tests {
     fn nothing_is_ever_over_another() {
         for (left, right, load, apps) in (0..5).flat_map(|l| (0..5).flat_map(move |r| (0..4).flat_map(move |w| (0..5).map(move |a| (l, r, w, a))))) {
             let widths = [left as f32 * 90.0, load as f32 * 110.0, apps as f32 * 70.0, 130.0, right as f32 * 90.0];
-            let at = on(widths, 2);
+            let at = on(widths);
             let shown: Vec<(f32, f32)> = at.into_iter().zip(widths).filter(|(_, w)| *w > 0.0).collect();
             assert!(shown.windows(2).all(|two| two[0].0 + two[0].1 + 8.0 <= two[1].0), "{widths:?}: {at:?}");
             let total = shown.iter().map(|s| s.1 + 8.0).sum::<f32>() - 8.0 + 20.0;

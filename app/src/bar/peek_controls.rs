@@ -143,6 +143,8 @@ pub(super) struct Card {
 
 /// How far they slide to come and go: the cross down from the top, the strip up from the foot.
 const WAY: f32 = 6.0;
+/// And further when the wheel brings them, with the pointer away from them: they have to be noticed.
+const FAR: f32 = 18.0;
 
 impl Card {
     /// They come in, or go.
@@ -326,7 +328,7 @@ impl Bar {
 
     /// The pointer is there, or gone: the controls of the card it is on come in, and the one under it lights.
     pub(super) fn point_controls(&mut self, at: Option<(f32, f32)>) -> Result<()> {
-        let (on, way) = (at.and_then(|(x, y)| self.control_at(x, y)).map(|(_, what)| what), self.px(WAY));
+        let (on, way) = (at.and_then(|(x, y)| self.control_at(x, y)).map(|(_, what)| what), if self.peek.as_ref().is_some_and(|p| p.hot.is_none()) { self.px(FAR) } else { self.px(WAY) });
         let Some(peek) = &mut self.peek else { return Ok(()) };
         if peek.hot.is_some() {
             peek.turned = None;
@@ -340,11 +342,17 @@ impl Bar {
         Ok(())
     }
 
-    /// The wheel moved the volume of `window` from its app's icon: its card's slider is there to see it.
+    /// The wheel moved the volume of `window` from its app's icon: its card's slider is there to see it, until
+    /// [`rest_controls`](Self::rest_controls).
     pub fn turned(&mut self, window: isize) -> Result<()> {
         let Some(peek) = self.peek.as_mut().filter(|p| p.hot.is_none()) else { return Ok(()) };
         peek.turned = peek.windows.iter().position(|w| *w == window);
         self.point_controls(None)
+    }
+
+    /// The wheel has been still for a while: what it brought goes.
+    pub fn rest_controls(&mut self) -> Result<()> {
+        if self.peek.as_mut().is_some_and(|peek| peek.turned.take().is_some()) { self.point_controls(None) } else { Ok(()) }
     }
 
     /// The control at that point of the screen's window, and whose it is.

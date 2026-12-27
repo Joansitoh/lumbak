@@ -65,7 +65,7 @@ pub fn toggle_there(room: &mut Tools, of: usize, n: usize, apps: &Apps, opened: 
 }
 
 /// A click on app `n` of the folder open on bar `i`: what it does on the bar. The folder goes, in a trial too, which only says it.
-pub fn pick(bars: &mut [Bar], i: usize, n: usize, apps: &mut Apps, opened: &mut Option<(HWND, HWND)>, cycles: bool, trial: bool) -> Result<()> {
+pub fn pick(bars: &mut [Bar], i: usize, n: usize, apps: &mut Apps, opened: &mut Option<(HWND, HWND)>, trial: bool) -> Result<()> {
     let Some(app) = apps.under(&bars[i], i, Hit::Inside(n)).cloned() else { return Ok(()) };
     if trial {
         eprintln!("would {}: {}", if app.windows.is_empty() { "start" } else { "go to a window of" }, app.app);
@@ -75,7 +75,7 @@ pub fn pick(bars: &mut [Bar], i: usize, n: usize, apps: &mut Apps, opened: &mut 
     if let Some((_, before)) = *opened {
         apps.fronted(before.0 as isize);
     }
-    let click = apps.click(&app, cycles);
+    let click = apps.click(&app);
     // (What comes to the front does so by itself, which Windows allows it while we are there: see `start_does`.)
     start_away(bars, i, opened, matches!(click, Click::Away(_)))?;
     apps.go(&app.app, click);

@@ -151,7 +151,8 @@ pub fn face(state: &State, now: Instant) -> Face {
 pub enum Identity<'a> {
     Volume,
     Notification(u32),
-    Timer(Kind),
+    /// (And whether it is paused: it says so in words.)
+    Timer(Kind, bool),
     Media(&'a str),
     Idle,
 }
@@ -162,7 +163,7 @@ pub fn identity(face: &Face) -> Identity<'_> {
     match face {
         Face::Volume(_) => Identity::Volume,
         Face::Notification(n) => Identity::Notification(n.id),
-        Face::Timer { kind, .. } => Identity::Timer(*kind),
+        Face::Timer { kind, paused, .. } => Identity::Timer(*kind, *paused),
         Face::Media(track) => Identity::Media(&track.title),
         Face::Idle(_) => Identity::Idle,
     }
@@ -380,7 +381,7 @@ mod tests {
         let same = [
             (Face::Volume(vol(40)), Face::Volume(Volume { level: 42, muted: true })),
             (Face::Notification(notification(1)), Face::Notification(Notification { text: "edited".into(), ..notification(1) })),
-            (timer(Kind::Focus, 5000), Face::Timer { kind: Kind::Focus, left: ms(4000), fraction: 0.4, paused: true }),
+            (timer(Kind::Focus, 5000), timer(Kind::Focus, 4000)),
             (Face::Media(track("song", true)), Face::Media(track("song", false))),
             (Face::Idle(Greeting::Morning), Face::Idle(Greeting::Afternoon)),
         ];
@@ -393,6 +394,7 @@ mod tests {
         assert_ne!(identity(&Face::Notification(notification(1))), identity(&Face::Notification(notification(2))));
         assert_ne!(identity(&Face::Media(track("one", true))), identity(&Face::Media(track("two", true))));
         assert_ne!(identity(&timer(Kind::Timer, 5000)), identity(&timer(Kind::Focus, 5000)));
+        assert_ne!(identity(&timer(Kind::Focus, 5000)), identity(&Face::Timer { kind: Kind::Focus, left: ms(5000), fraction: 0.5, paused: true }));
     }
 }
 

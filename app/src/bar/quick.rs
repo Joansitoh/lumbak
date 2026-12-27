@@ -28,9 +28,8 @@ const ROW: f32 = 40.0;
 const NAMED: f32 = 18.0;
 const LISTED: f32 = 34.0;
 const FOOT: f32 = 32.0;
-/// A slider's bar, and what is after its number: the arrow of the mixer.
+/// A slider's bar.
 const THICK: f32 = 26.0;
-const MORE: f32 = 30.0;
 /// An app's row in the mixer (its name over its slider), its bar, and where its slider's row starts in it.
 const MIXED: f32 = 56.0;
 const THIN: f32 = 20.0;
@@ -67,6 +66,8 @@ const QUIET: f32 = 0.66;
 const AWAY: &str = "\u{E8A7}";
 /// The mark of what opens a list, which turns when it does.
 const DOWN: &str = "\u{E70D}";
+/// The mark of the volume mixer.
+const APPS: &str = "\u{E9E9}";
 /// Windows' own mixer: which app goes to which output, and those that have no room here.
 const MIXER: &str = "ms-settings:apps-volume";
 /// After the button goes down on a slider, how long the fill takes to get there on its spring. Only
@@ -105,7 +106,7 @@ enum Key {
     Mark(Tile),
     Row(Tile, String, String),
     Volume,
-    /// The arrow of the mixer; and an app in it: its key, its name, and whether it has an icon.
+    /// The mixer's button; and an app in it: its key, its name, and whether it has an icon.
     Mixer,
     App(String, String, bool),
     Name(String, String),
@@ -602,6 +603,7 @@ impl Bar {
                 wide: cards.len(),
                 list: under.filter(|_| !rows.is_empty()).map(|under| (under, rows.len())),
                 sliders: &sliders,
+                mixer: q.sound.is_some() && !editing,
                 small: small.len(),
                 page: self.quick.page,
                 more: more.len(),
@@ -640,7 +642,7 @@ impl Bar {
             Ok(x + at.w + px(8.0))
         };
         let slider = |laying: &mut Laying, key: Key, y: f32, (down, thick): (f32, f32), what: char, spot: Spot, percent: u8, over: &dyn Fn(&Context) -> Result<()>| -> Result<()> {
-            let bar = Shape { x: px(34.0), y: px(down + (ROW - thick) / 2.0), w: inner - px(34.0 + 44.0 + MORE), h: px(thick), r: px(thick / 2.0) * soft };
+            let bar = Shape { x: px(34.0), y: px(down + (ROW - thick) / 2.0), w: inner - px(34.0 + 44.0), h: px(thick), r: px(thick / 2.0) * soft };
             laying.spots.push((Shape { x: edge + bar.x, y: y + bar.y, ..bar }, spot));
             let written = || -> Result<Surface> {
                 let surface = Surface::new(painter, px(34.0) as u32, px(32.0) as u32)?;
@@ -659,7 +661,7 @@ impl Bar {
                 inside.InsertAtTop(fill.visual())?;
                 inside.InsertAtTop(count.visual())?;
                 let top = px(down) + ((px(ROW) - count.high()) / 2.0).round();
-                part.inside = Inside::Slider(Slider { spot, sign, what, bar, fill, count, right: inner - px(MORE), top });
+                part.inside = Inside::Slider(Slider { spot, sign, what, bar, fill, count, right: inner, top });
             }
             let (Inside::Slider(slider), inside) = (&mut part.inside, part.piece.surface.visual()) else { return Ok(()) };
             slider.spot = spot;
@@ -804,7 +806,7 @@ impl Bar {
                             } else {
                                 self.app_icon(dc, app.icon.as_ref(), &app.app, (x, y), side)?;
                             }
-                            dim.draw(dc, &row.name, px(34.0), y + ((side - name) / 2.0).round(), inner - px(34.0 + MORE))
+                            dim.draw(dc, &row.name, px(34.0), y + ((side - name) / 2.0).round(), inner - px(34.0))
                         })?;
                         laying.spots.push((Shape { x: edge - px(6.0), y: at.y + px(UNDER + 4.0), w: px(34.0), h: px(32.0), r: px(16.0) }, Spot::Hush(id)));
                         continue;
@@ -855,26 +857,6 @@ impl Bar {
                     (Some((what, level)), None) => {
                         slider(&mut laying, Key::Volume, at.y, (0.0, THICK), what, Spot::Volume, level, &|_| Ok(()))?;
                         laying.spots.push((Shape { x: edge - px(6.0), y: at.y + px(4.0), w: px(34.0), h: px(32.0), r: px(16.0) }, Spot::Mute));
-                        // (As far out of the row as the sign is at the other end.)
-                        let at = Shape { x: edge + inner - px(28.0), y: at.y + px(4.0), w: px(34.0), h: px(32.0), r: px(16.0) * soft };
-                        laying.spots.push((at, Spot::Mixer));
-                        let part = laying.piece(Key::Mixer, at, |_| Ok(()))?;
-                        if part.new {
-                            let (arrow, mark) = (Surface::new(painter, px(ARROW) as u32, px(ARROW) as u32)?, &self.quick.mark);
-                            arrow.paint(|dc| {
-                                let (w, h) = mark.measure(DOWN)?;
-                                mark.draw(dc, DOWN, ((px(ARROW) - w) / 2.0).round(), ((px(ARROW) - h) / 2.0).round(), f32::MAX)
-                            })?;
-                            arrow.place(((at.w - px(ARROW)) / 2.0).round(), ((at.h - px(ARROW)) / 2.0).round())?;
-                            part.piece.surface.visual().Children()?.InsertAtTop(arrow.visual())?;
-                            part.inside = Inside::Arrow(arrow, false);
-                        }
-                        if let Inside::Arrow(arrow, was) = &mut part.inside
-                            && *was != mixes
-                        {
-                            arrow.turn(if mixes { 180.0 } else { 0.0 })?;
-                            *was = mixes;
-                        }
                     }
                     (_, Some(n)) => {
                         if let Some(&(id, _, percent)) = q.screens.get(n) {
@@ -883,6 +865,34 @@ impl Bar {
                     }
                     (None, None) => {}
                 },
+                // A button as long as the panel, which says what it opens: an arrow by itself went unseen.
+                What::Mixer => {
+                    let at = shape(at, 12.0);
+                    laying.spots.push((at, Spot::Mixer));
+                    let part = laying.piece(Key::Mixer, at, |dc| {
+                        fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+                        let (w, h) = glyph.measure(APPS)?;
+                        glyph.draw(dc, APPS, (px(17.0) - w / 2.0).round(), ((at.h - h) / 2.0).round(), f32::MAX)?;
+                        let says = crate::say("Volume of each app", "Volumen de cada app");
+                        face.draw(dc, says, px(34.0), ((at.h - face.measure(says)?.1) / 2.0).round(), at.w - px(34.0 + ENDS))
+                    })?;
+                    if part.new {
+                        let (arrow, side) = (Surface::new(painter, px(ARROW) as u32, px(ARROW) as u32)?, px(ARROW));
+                        arrow.paint(|dc| {
+                            let (w, h) = glyph.measure(DOWN)?;
+                            glyph.draw(dc, DOWN, ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX)
+                        })?;
+                        arrow.place(at.w - side - px(12.0), ((at.h - side) / 2.0).round())?;
+                        part.piece.surface.visual().Children()?.InsertAtTop(arrow.visual())?;
+                        part.inside = Inside::Arrow(arrow, false);
+                    }
+                    if let Inside::Arrow(arrow, was) = &mut part.inside
+                        && *was != mixes
+                    {
+                        arrow.turn(if mixes { 180.0 } else { 0.0 })?;
+                        *was = mixes;
+                    }
+                }
                 What::Small(n) => {
                     let (one, at) = (small[n], placed(small[n], shape(at, 16.0)));
                     let own = Shape { x: 0.0, y: 0.0, h: px(BOX), ..at };

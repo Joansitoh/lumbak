@@ -308,7 +308,7 @@ mod tests {
         }
         // And nothing is painted again for an option that is another's.
         let painted = seen.bar.faces[1].size();
-        chosen.click_cycles ^= true;
+        chosen.drag_previews ^= true;
         seen.bar.set(&chosen)?;
         assert_eq!(seen.bar.faces[1].size(), painted);
         Ok(())

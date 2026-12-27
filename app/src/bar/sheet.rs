@@ -1134,22 +1134,10 @@ impl Plan<'_> {
                 let top = self.part("\u{E71D}", "Apps", x, end + between, inner, false)?;
                 let end = self.rows(x, top, inner, &[
                 (
-                    say("Split the apps", "Separar las apps"),
-                    say("Right-click an app to choose its side.", "Clic derecho en una app para elegir su lado."),
-                    Control::Switch(chosen.apps_split, Some(with(&|s| s.apps_split ^= true))),
-                    ours,
-                ),
-                (
                     say("A mark for each window", "Una marca por ventana"),
                     say("Shows how many windows each app has open, up to three.", "Indica cuántas ventanas tiene abiertas cada app, hasta tres."),
                     Control::Switch(chosen.window_marks, Some(with(&|s| s.window_marks ^= true))),
                     ours,
-                ),
-                (
-                    say("Click an app to go to its next window", "Clic en una app para ir a su siguiente ventana"),
-                    say("When you are already in it. If off, the click minimises it.", "Cuando ya estás en ella. Si lo desactivas, el clic la minimiza."),
-                    Control::Switch(chosen.click_cycles, Some(with(&|s| s.click_cycles ^= true))),
-                    true,
                 ),
                 (
                     say("End task on right click", "Finalizar tarea con clic derecho"),
@@ -1331,7 +1319,8 @@ struct Leaf {
     plates: Vec<(Plate, f32)>,
     /// (And its colour.)
     dots: Vec<(Plate, Tint, f32)>,
-    numbers: Vec<Digits>,
+    /// (And how much of it is seen.)
+    numbers: Vec<(Digits, f32)>,
     news: Option<News>,
     usage: Option<Usage>,
     /// Of the Icons page: where its icons go, and their pictures there (`Sheet::dress`).
@@ -1341,7 +1330,9 @@ struct Leaf {
     /// The Widgets page's cards.
     widgets: Vec<widgets::Card>,
     light: Light,
-    _front: Surface,
+    /// The words. What has changed in the page since it was painted is on others beside it and `back`: the boxes, the words.
+    front: Surface,
+    changed: [Option<Surface>; 2],
     /// As painted, to know when it has to be again.
     fills: Vec<(Shape, Color)>,
     words: Vec<(Pen, String, f32, f32, f32)>,
@@ -1349,9 +1340,13 @@ struct Leaf {
     /// What of it is written in dark, and whether the accent asked for that.
     inked: Vec<Shape>,
     light_accent: bool,
+    over: Vec<(Shape, Color)>,
     spots: Vec<(Shape, Act)>,
     back: Surface,
 }
+
+/// A line of a page: how, what, where and the room it has.
+type Word = (Pen, String, f32, f32, f32);
 
 impl Leaf {
     fn new(painter: &Painter, mut plan: Plan, w: f32, h: f32) -> Result<Leaf> {
@@ -1392,13 +1387,13 @@ impl Leaf {
             number.show(what)?;
             number.visual().SetOpacity(*seen)?;
             inside.InsertAtTop(number.visual())?;
-            numbers.push(number);
+            numbers.push((number, *seen));
         }
         let news = plan.news.map(|news| News::new(painter, news, &back)).transpose()?;
         let usage = plan.usage.map(|places| Usage::new(painter, places, texts, scale, &back)).transpose()?;
         let widgets = plan.widgets.into_iter().map(|card| widgets::Card::new(painter, card, &back)).collect::<Result<_>>()?;
         let cards = plan.cards.into_iter().map(|card| icons::Card::new(painter, card, &back)).collect::<Result<_>>()?;
-        Ok(Leaf { plates, dots, numbers, news, usage, icons: plan.icons, faces: None, cards, widgets, light, _front: front, fills: plan.fills, words: plan.words, logos: plan.logos, inked: plan.inked, light_accent: accent::is_light(), spots: plan.spots, back })
+        Ok(Leaf { plates, dots, numbers, news, usage, icons: plan.icons, faces: None, cards, widgets, light, front, changed: [None, None], over: plan.over, fills: plan.fills, words: plan.words, logos: plan.logos, inked: plan.inked, light_accent: accent::is_light(), spots: plan.spots, back })
     }
 
     /// It is as `plan` says from now on, `high` px of it: what shows a choice goes to its place (at once under a slider
@@ -1407,10 +1402,20 @@ impl Leaf {
     fn tell(&mut self, painter: &Painter, mut plan: Plan, high: f32, held: bool) -> Result<Vec<Box<dyn Any>>> {
         plan.ink();
         let (moving, mut gone) = (std::mem::take(&mut plan.moving), Vec::<Box<dyn Any>>::new());
-        for (number, (.., what)) in self.numbers.iter().zip(&plan.numbers) {
+        for ((number, seen), (_, _, now, what)) in self.numbers.iter_mut().zip(&plan.numbers) {
             number.show(what)?;
+            if std::mem::replace(seen, *now) != *now {
+                number.fade(*now)?;
+            }
         }
-        if plan.fills == self.fills && plan.words == self.words && plan.logos == self.logos && plan.inked == self.inked && accent::is_light() == self.light_accent {
+        // (With flags among the words, or anything in another place, it is another page.)
+        let rest = plan.logos == self.logos && plan.flags.is_empty() && accent::is_light() == self.light_accent;
+        let same = plan.fills == self.fills && plan.words == self.words && plan.inked == self.inked;
+        let laid = plan.fills.iter().map(|f| f.0).eq(self.fills.iter().map(|f| f.0)) && moving.len() == self.plates.len() && plan.dots.len() == self.dots.len() && plan.numbers.len() == self.numbers.len();
+        if plan.logos == self.logos && same && accent::is_light() == self.light_accent || rest && laid {
+            if !same {
+                self.rewrite(painter, &mut plan, high, &mut gone)?;
+            }
             (self.spots, self.icons) = (plan.spots, plan.icons);
             self.tune(&moving, held)?;
             for ((plate, tint, seen), dot) in self.dots.iter_mut().zip(&plan.dots) {
@@ -1456,6 +1461,67 @@ impl Leaf {
             gone.push(Box::new(std::mem::replace(self, new)));
         }
         Ok(gone)
+    }
+
+    /// Nothing is in another place, and some of it says something else, or in another colour: only that comes through what was
+    /// there. The rest is painted as it was, and isn't seen to be.
+    // (One page through the other, whole, is seen as a blink of all of it: two half clear greys make a lighter one.)
+    fn rewrite(&mut self, painter: &Painter, plan: &mut Plan, high: f32, gone: &mut Vec<Box<dyn Any>>) -> Result<()> {
+        let dark = |inked: &[Shape], x: f32, y: f32| inked.iter().any(|at| inside(at, x, y));
+        let words = |all: &[Word], inked: &[Shape]| all.iter().map(|word| (word.clone(), dark(inked, word.2, word.3))).collect::<Vec<_>>();
+        let (old, new) = (words(&self.words, &self.inked), words(&plan.words, &plan.inked));
+        let part = |all: &[(Word, bool)], of: &[(Word, bool)], in_both: bool| all.iter().filter(|word| of.contains(word) == in_both).map(|word| word.0.clone()).collect::<Vec<_>>();
+        let boxes = |all: &[(Shape, Color)], of: &[(Shape, Color)], in_both: bool| all.iter().filter(|one| of.contains(one) == in_both).copied().collect::<Vec<_>>();
+        let (wide, all) = (self.back.size().0, std::mem::take(&mut plan.words));
+        let over = std::mem::take(&mut plan.over);
+        // A piece of the page with those boxes and words, as deep as they are.
+        let piece = |fills: Vec<(Shape, Color)>, words: Vec<Word>, inked: &[Shape]| -> Result<Option<Surface>> {
+            let mut tall = fills.iter().map(|(at, _)| (at.y, at.y + at.h)).collect::<Vec<_>>();
+            for (pen, what, _, y, _) in &words {
+                tall.push((*y, y + plan.texts[*pen as usize].measure(what)?.1));
+            }
+            let (top, end) = tall.iter().fold((f32::MAX, 0.0f32), |(top, end), (a, b)| (top.min(a.floor()), end.max(b.ceil())));
+            if top >= end {
+                return Ok(None);
+            }
+            let up = |at: Shape| Shape { y: at.y - top, ..at };
+            let mut some = Plan::new(plan.texts, plan.scale);
+            some.over = fills.into_iter().map(|(at, tint)| (up(at), tint)).collect();
+            some.words = words.into_iter().map(|(pen, what, x, y, room)| (pen, what, x, y - top, room)).collect();
+            some.inked = inked.iter().map(|at| up(*at)).collect();
+            let piece = Surface::new(painter, wide, (end - top) as u32)?;
+            piece.paint(|dc| some.paint_words(dc))?;
+            piece.place(0.0, top)?;
+            Ok(Some(piece))
+        };
+        let boxes_now = [piece(boxes(&self.fills, &plan.fills, false), Vec::new(), &[])?, piece(boxes(&plan.fills, &self.fills, false), Vec::new(), &[])?];
+        let words_now = [piece(boxes(&self.over, &over, false), part(&old, &new, false), &self.inked)?, piece(boxes(&over, &self.over, false), part(&new, &old, false), &plan.inked)?];
+        // What stays is painted without them.
+        for surface in [&self.back, &self.front] {
+            if surface.size().1 != high as u32 {
+                surface.resize(wide, high as u32)?;
+            }
+        }
+        self.back.paint(|dc| boxes(&plan.fills, &self.fills, true).iter().try_for_each(|(at, tint)| fill(dc, *at, *tint)))?;
+        (plan.words, plan.over) = (part(&new, &old, true), boxes(&over, &self.over, true));
+        self.front.paint(|dc| plan.paint_words(dc))?;
+        let inside = self.back.visual().Children()?;
+        self.changed = [None, None];
+        for (n, [was, now]) in [boxes_now, words_now].into_iter().enumerate() {
+            for piece in was.iter().chain(&now) {
+                if n == 0 { inside.InsertAtBottom(piece.visual())? } else { inside.InsertAbove(piece.visual(), self.front.visual())? }
+            }
+            if let Some(was) = was {
+                was.leave()?;
+                gone.push(Box::new(was));
+            }
+            if let Some(now) = &now {
+                now.enter(0.0, 0.0)?;
+            }
+            self.changed[n] = now;
+        }
+        (self.fills, self.words, self.over, self.inked) = (std::mem::take(&mut plan.fills), all, over, std::mem::take(&mut plan.inked));
+        Ok(())
     }
 
     /// The plates go to where the settings have them now.
@@ -2531,7 +2597,7 @@ mod tests {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };
-                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), (s.window_marks, s.apps_split), (s.clock_date, s.calendar_on_clock), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order);
+                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order);
                 assert!(asleep(to) == asleep(&from), "{}", entry.name);
                 // What a click would change, all together.
                 read.screens = if to.screens != from.screens { to.screens } else { read.screens };
@@ -2543,12 +2609,11 @@ mod tests {
                 read.apps_by_monitor |= to.apps_by_monitor;
                 read.clock_seconds |= to.clock_seconds;
                 read.load_history &= to.load_history;
-                read.click_cycles &= to.click_cycles;
                 read.drag_previews &= to.drag_previews;
             }
         }
         assert!(read.screens != from.screens && read.alt_tab != from.alt_tab && read.load_look != from.load_look && read.load_values != from.load_values);
-        assert!(read.hide_automatically && read.apps_by_monitor && read.clock_seconds && read.widgets.is_empty() && !read.load_history && !read.click_cycles && !read.drag_previews);
+        assert!(read.hide_automatically && read.apps_by_monitor && read.clock_seconds && read.widgets.is_empty() && !read.load_history && !read.drag_previews);
         Ok(())
     }
 

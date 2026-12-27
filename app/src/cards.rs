@@ -80,11 +80,25 @@ pub struct Cards {
     /// So is the sound (`--fake-previews`): nobody is asked for it.
     made_up: bool,
     timing: bool,
+    /// Since the wheel last turned over the icon: the controls it brought go when it rings.
+    quiet: usize,
 }
+
+/// How long those stay once it is still, ms.
+const STILL: u32 = 1300;
 
 impl Cards {
     pub fn new(trial: bool, fake: bool, made_up: bool, timing: bool) -> Self {
-        Cards { held: None, out: None, follow: None, sounds: Vec::new(), player: None, key: Key { ours: false, timer: 0, trial }, trial, fake, made_up, timing }
+        Cards { held: None, out: None, follow: None, sounds: Vec::new(), player: None, key: Key { ours: false, timer: 0, trial }, trial, fake, made_up, timing, quiet: 0 }
+    }
+
+    /// That timer is the wheel's: it has rung, and rings no more.
+    pub fn rests(&mut self, timer: usize) -> bool {
+        let ours = timer == self.quiet && timer != 0;
+        if ours {
+            _ = unsafe { KillTimer(None, std::mem::take(&mut self.quiet)) };
+        }
+        ours
     }
 
     /// The end of each turn of the loop, as `settle`: whatever brings the previews, changes them or puts them away has
@@ -204,6 +218,7 @@ impl Cards {
                 self.loud(window, heard.level + notches * 0.02);
                 self.show(bars, painter, false)?;
                 bars[i].turned(window)?;
+                self.quiet = unsafe { SetTimer(None, self.quiet, STILL, None) };
                 return Ok(Left::Nothing);
             }
             _ => {}

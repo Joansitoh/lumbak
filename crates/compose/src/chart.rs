@@ -5,7 +5,7 @@ use crate::{Context, Painter, Shape, Tint};
 use std::cell::Cell;
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
 use windows::UI::Color;
-use windows::UI::Composition::{CompositionEllipseGeometry, CompositionPropertySet, CompositionStrokeCap, ShapeVisual, SpringScalarNaturalMotionAnimation};
+use windows::UI::Composition::{AnimationIterationBehavior, CompositionEllipseGeometry, CompositionPropertySet, CompositionStrokeCap, ShapeVisual, SpringScalarNaturalMotionAnimation};
 use windows::Win32::Graphics::Direct2D::Common::{D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN};
 use windows::Win32::Graphics::Direct2D::{D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND, D2D1_STROKE_STYLE_PROPERTIES, ID2D1PathGeometry};
 use windows::core::{Interface, Result, h};
@@ -69,6 +69,54 @@ impl Ring {
         filled.SetReferenceParameter(h!("l"), &level.props)?;
         circle(tint)?.StartAnimation(h!("TrimEnd"), &filled)?;
         Ok(Ring { visual })
+    }
+
+    /// A piece of a ring that goes round and round over `ground`, for `ms` and no longer: it comes, turns and goes by itself, and from
+    /// then on costs nothing. For what is awaited, and may never come.
+    pub fn turning(painter: &Painter, side: f32, thick: f32, tint: Tint, ground: Color, ms: u32) -> Result<Self> {
+        const TURN: u32 = 900;
+        let comp = &painter.comp;
+        let visual = comp.CreateShapeVisual()?;
+        visual.SetSize(Vector2 { X: side, Y: side })?;
+        visual.SetCenterPoint(Vector3 { X: side / 2.0, Y: side / 2.0, Z: 0.0 })?;
+        let circle = |radius: f32| -> Result<(CompositionEllipseGeometry, _)> {
+            let line = comp.CreateEllipseGeometry()?;
+            line.SetCenter(Vector2 { X: side / 2.0, Y: side / 2.0 })?;
+            line.SetRadius(Vector2 { X: radius, Y: radius })?;
+            let shape = comp.CreateSpriteShapeWithGeometry(&line)?;
+            visual.Shapes()?.Append(&shape)?;
+            Ok((line, shape))
+        };
+        circle(side / 2.0)?.1.SetFillBrush(&painter.brush(ground.into())?)?;
+        let (line, shape) = circle(side / 2.0 - 1.5 * thick)?;
+        line.SetTrimEnd(0.3)?;
+        shape.SetStrokeBrush(&painter.brush(tint)?)?;
+        shape.SetStrokeThickness(thick)?;
+        shape.SetStrokeStartCap(CompositionStrokeCap::Round)?;
+        shape.SetStrokeEndCap(CompositionStrokeCap::Round)?;
+        let turn = comp.CreateScalarKeyFrameAnimation()?;
+        turn.InsertKeyFrame(0.0, 0.0)?;
+        turn.InsertKeyFrameWithEasingFunction(1.0, 360.0, &comp.CreateLinearEasingFunction()?)?;
+        turn.SetDuration(TimeSpan { Duration: i64::from(TURN) * 10_000 })?;
+        turn.SetIterationBehavior(AnimationIterationBehavior::Count)?;
+        turn.SetIterationCount(ms.div_ceil(TURN) as i32)?;
+        visual.StartAnimation(h!("RotationAngleInDegrees"), &turn)?;
+        let seen = comp.CreateScalarKeyFrameAnimation()?;
+        let soon = 180.0 / ms as f32;
+        for (at, opacity) in [(0.0, 0.0), (soon, 1.0), (1.0 - soon, 1.0), (1.0, 0.0)] {
+            seen.InsertKeyFrame(at, opacity)?;
+        }
+        seen.SetDuration(TimeSpan { Duration: i64::from(ms) * 10_000 })?;
+        visual.StartAnimation(h!("Opacity"), &seen)?;
+        Ok(Ring { visual })
+    }
+
+    /// It goes before its time.
+    pub fn leave(&self) -> Result<()> {
+        let fade = self.visual.Compositor()?.CreateScalarKeyFrameAnimation()?;
+        fade.InsertKeyFrame(1.0, 0.0)?;
+        fade.SetDuration(TimeSpan { Duration: 1_800_000 })?;
+        self.visual.StartAnimation(h!("Opacity"), &fade)
     }
 
     pub fn visual(&self) -> &ShapeVisual {

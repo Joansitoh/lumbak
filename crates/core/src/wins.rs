@@ -36,13 +36,12 @@ pub enum Click {
 }
 
 /// A click on an app with these windows, the last used of which is `recent`; `front` is the one in
-/// front, if it is one of them. As Windows' taskbar, but where `cycles`: an app in front goes to its next
-/// window, and only one with no other goes out of the way.
-pub fn click(windows: &[isize], recent: isize, front: Option<isize>, cycles: bool) -> Click {
+/// front, if it is one of them. An app in front goes to its next window, and only one with no other goes out of the way.
+pub fn click(windows: &[isize], recent: isize, front: Option<isize>) -> Click {
     match front {
         _ if windows.is_empty() => Click::Start,
         None => Click::Bring(recent),
-        Some(front) if cycles && windows.len() > 1 => Click::Bring(next(windows, front)),
+        Some(front) if windows.len() > 1 => Click::Bring(next(windows, front)),
         Some(front) => Click::Away(front),
     }
 }
@@ -158,7 +157,7 @@ mod tests {
         let windows = [30, 10, 20]; // (however they come)
         let mut front = 10;
         let seen: Vec<isize> = (0..4)
-            .map(|_| match click(&windows, front, Some(front), true) {
+            .map(|_| match click(&windows, front, Some(front)) {
                 Click::Bring(w) => std::mem::replace(&mut front, w),
                 other => panic!("{other:?}"),
             })
@@ -168,22 +167,17 @@ mod tests {
 
     #[test]
     fn a_click_on_an_app_behind_brings_its_last_used() {
-        assert_eq!(click(&[10, 20], 20, None, true), Click::Bring(20));
+        assert_eq!(click(&[10, 20], 20, None), Click::Bring(20));
     }
 
     #[test]
     fn one_window_in_front_goes_out_of_the_way() {
-        assert_eq!(click(&[10], 10, Some(10), true), Click::Away(10));
-    }
-
-    #[test]
-    fn with_no_cycling_the_one_in_front_goes_out_of_the_way() {
-        assert_eq!(click(&[10, 20], 10, Some(10), false), Click::Away(10));
+        assert_eq!(click(&[10], 10, Some(10)), Click::Away(10));
     }
 
     #[test]
     fn a_closed_app_starts() {
-        assert_eq!(click(&[], 0, None, true), Click::Start);
+        assert_eq!(click(&[], 0, None), Click::Start);
     }
 
     /// Two monitors, by their numbers, and the windows on them: the last used first.
@@ -210,20 +204,20 @@ mod tests {
     #[test]
     fn a_pinned_app_with_no_window_there_stays_and_starts() {
         let (here, recent) = there(&[30], 30, true, &PLACES, LEFT).unwrap();
-        assert_eq!(click(&here, recent, None, true), Click::Start);
+        assert_eq!(click(&here, recent, None), Click::Start);
     }
 
     #[test]
     fn a_click_goes_round_only_the_windows_there() {
         let (here, recent) = there(&[10, 20, 30], 30, false, &PLACES, LEFT).unwrap();
-        assert_eq!(click(&here, recent, Some(20), true), Click::Bring(10));
+        assert_eq!(click(&here, recent, Some(20)), Click::Bring(10));
     }
 
     /// (Windows says of a minimised one the monitor it goes back to: it is one more there, though none is in front.)
     #[test]
     fn a_minimised_window_is_on_the_bar_it_goes_back_to() {
         let (here, recent) = there(&[10], 10, false, &PLACES, LEFT).unwrap();
-        assert_eq!((marks(&here, 0, true), click(&here, recent, None, true)), (Marks { count: 1, front: None, asks: false }, Click::Bring(10)));
+        assert_eq!((marks(&here, 0, true), click(&here, recent, None)), (Marks { count: 1, front: None, asks: false }, Click::Bring(10)));
     }
 
     #[test]

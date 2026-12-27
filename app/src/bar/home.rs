@@ -211,6 +211,9 @@ enum Key {
     /// The timers to start; or the one that runs and, by itself, its time: what is painted each second.
     Chips,
     Running,
+    /// (What it is and whether it is paused, in words and on its button: another takes the place of each.)
+    Doing(String),
+    Pause(bool),
     Left,
     Title,
     /// With so many rows of parts: with others, another takes its place.
@@ -602,11 +605,14 @@ impl Bar {
             Some((left, kind, paused)) => {
                 // Every figure has the room of a 0, so that what follows the time stays still.
                 let (lw, lh) = title.measure(&left.replace(|c: char| c.is_ascii_digit(), "0"))?;
-                show(Key::Running, (0.0, y), (wide, px(ROW)), format!("{kind}{paused}{lw}"), &mut |dc, spots| {
-                    let (_, kh) = dim.measure(kind)?;
-                    dim.draw(dc, kind, edge + lw + px(10.0), ((px(ROW) - kh) / 2.0).round() + px(2.0), f32::MAX)?;
+                show(Key::Running, (0.0, y), (wide, px(ROW)), String::new(), &mut |dc, spots| {
                     spots.push((sign(dc, edge + inner - px(34.0), px(2.0), "\u{E711}")?, Spot::End));
-                    spots.push((sign(dc, edge + inner - px(72.0), px(2.0), if *paused { "\u{E768}" } else { "\u{E769}" })?, Spot::Pause));
+                    Ok(())
+                })?;
+                let (kw, kh) = dim.measure(kind)?;
+                show(Key::Doing(kind.to_string()), (edge + lw + px(10.0), y + ((px(ROW) - kh) / 2.0).round() + px(2.0)), (kw.ceil() + 2.0, kh.ceil()), String::new(), &mut |dc, _| dim.draw(dc, kind, 0.0, 0.0, f32::MAX))?;
+                show(Key::Pause(*paused), (edge + inner - px(72.0), y + px(2.0)), (px(34.0), px(32.0)), String::new(), &mut |dc, spots| {
+                    spots.push((sign(dc, 0.0, 0.0, if *paused { "\u{E768}" } else { "\u{E769}" })?, Spot::Pause));
                     Ok(())
                 })?;
                 show(Key::Left, (edge, y + ((px(ROW) - lh) / 2.0).round()), (lw + px(2.0), lh), left.clone(), &mut |dc, _| title.draw(dc, left, 0.0, 0.0, f32::MAX))?;

@@ -1167,8 +1167,12 @@ struct Apps {
     all: Vec<wins::Button>,
     /// Something is being dragged onto a bar: it has a place among them, as [`state::COMING`].
     coming: bool,
-    /// With the apps in sections, the one that is for.
+    /// The section that is for.
     coming_to: Section,
+    /// The app in the hand was pinned by this drag, to be at a side.
+    lent: bool,
+    /// Those a click has just started, until the bars show it (`bar/starting.rs`).
+    begun: Vec<String>,
     /// (While the keyboard is with one of our bars, for something open on it, the one that had it before.)
     front: isize,
     /// And whether it is with one of our bars now.
@@ -1235,7 +1239,7 @@ impl Apps {
             }
         };
         self.list = folding::fold(&names, if flat { &[] } else { &pins.folders }).into_iter().map(of).collect();
-        bar::sections::split(&mut self.list, (chosen.apps_split && !flat).then_some((pins, self.coming_to)));
+        bar::sections::split(&mut self.list, (!flat).then_some((pins, self.coming_to)));
         self.share(pins);
         overflow::fill(self);
     }
@@ -1296,9 +1300,9 @@ impl Apps {
     }
 
     /// A click on the app in place `n` of bar `i`, which is no folder.
-    fn press(&mut self, i: usize, n: usize, cycles: bool) {
+    fn press(&mut self, i: usize, n: usize) {
         let Some(app) = self.on(i).get(n).filter(|b| !folding::is(&b.app)).cloned() else { return };
-        let click = self.click(&app, cycles);
+        let click = self.click(&app);
         self.go(&app.app, click);
     }
 
@@ -1310,18 +1314,21 @@ impl Apps {
     }
 
     /// What a click on that app means: one that isn't open starts; for the rest, `lumbak_core::wins::click` says.
-    fn click(&self, app: &wins::Button, cycles: bool) -> Click {
+    fn click(&self, app: &wins::Button) -> Click {
         // With something of ours open, or a flyout of Windows' (this press closed it), none was in front: the app comes.
         let front = app.windows.iter().find(|w| w.hwnd == self.front && !self.ours_in_front && !w.minimized && flyouts::pressed().is_none()).map(|w| w.hwnd);
         let windows: Vec<isize> = app.windows.iter().map(|w| w.hwnd).collect();
-        lumbak_core::wins::click(&windows, app.recent, front, cycles)
+        lumbak_core::wins::click(&windows, app.recent, front)
     }
 
     /// And that done, for the app of that key.
     fn go(&mut self, app: &str, click: Click) {
         // What is in front from now on, before Windows says it: a quick second click counts from there.
         let front = match click {
-            Click::Start => return wins::launch(app),
+            Click::Start => {
+                self.begun.push(app.to_string());
+                return wins::launch(app);
+            }
             Click::Bring(window) => {
                 wins::activate(window);
                 window
@@ -2001,6 +2008,8 @@ fn run() -> Result<()> {
                 if updater.tick(&chosen, &pins, quiet) {
                     PostQuitMessage(0);
                 }
+            } else if m.hwnd.is_invalid() && m.message == WM_TIMER && cards.rests(m.wParam.0) {
+                bars.iter_mut().try_for_each(Bar::rest_controls)?;
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && let Some(bar) = bars.iter_mut().find(|bar| bar.ticks(m.wParam.0)) {
                 bar.tick(&painter)?; // the calendar that is open there, each second
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && let Some(open) = sheet.as_mut().filter(|s| s.ticks(m.wParam.0)) {
@@ -2265,7 +2274,7 @@ fn run() -> Result<()> {
                     folders::toggle_there(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons }, i, m.wParam.0, &apps, &mut opened)?;
                     post(WM_KEYBOARD);
                 }
-                apps.press(i, m.wParam.0, chosen.click_cycles);
+                apps.press(i, m.wParam.0);
             } else if m.hwnd.is_invalid() && m.message == WM_HOTKEY && m.wParam.0 == cards::SPACE as usize {
                 cards.space(&mut bars, &painter)?;
             } else if m.hwnd.is_invalid() && m.message == WM_HOTKEY {
@@ -2732,7 +2741,7 @@ fn run() -> Result<()> {
                                 open.tell(&painter, &chosen)?;
                             }
                         }
-                        (choice @ (Act::Pin | Act::Unpin | Act::Undo | Act::Send(_)), Some(b)) => {
+                        (choice @ (Act::Pin | Act::Unpin | Act::Undo), Some(b)) => {
                             match choice {
                                 // It stays where it is: after the pins there are before it.
                                 Act::Pin => {
@@ -2741,7 +2750,6 @@ fn run() -> Result<()> {
                                     state::pin(&mut pins, &b.app, Some(before))
                                 }
                                 Act::Undo => folding::undo(&mut pins, &b.app),
-                                Act::Send(to) => _ = lumbak_core::sections::send(&mut pins, &b.app, to, &folding::unfold(apps.list.iter().map(|b| &b.app))),
                                 _ => state::unpin(&mut pins, &b.app),
                             }
                             if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| pins.save(dir))) {
@@ -3092,7 +3100,7 @@ fn run() -> Result<()> {
                                 continue;
                             }
                             Some(Hit::Inside(n)) => {
-                                folders::pick(&mut bars, i, n, &mut apps, &mut opened, chosen.click_cycles, trial)?;
+                                folders::pick(&mut bars, i, n, &mut apps, &mut opened, trial)?;
                                 clicks.dismiss();
                                 continue;
                             }
@@ -3367,7 +3375,10 @@ fn run() -> Result<()> {
                             }
                             Some(Hit::Widget(widget)) if widget != Widget::Load || chosen.load_history => {}
                             // (A trial starts nothing and brings no window but its own.)
-                            Some(Hit::App(n)) if trial && !apps.ours(i, n) => {}
+                            Some(Hit::App(n)) if trial && !apps.ours(i, n) => {
+                                let closed = apps.on(i).get(n).filter(|app| app.windows.is_empty()).map(|app| app.app.clone());
+                                apps.begun.extend(closed);
+                            }
                             Some(Hit::Bluetooth) if trial => eprintln!("would open Windows' settings of the devices"),
                             Some(Hit::Bluetooth) => wins::launch("ms-settings:bluetooth"),
                             Some(Hit::Widget(_) | Hit::Tasks) if trial => eprintln!("would start Task Manager"),
@@ -3383,7 +3394,7 @@ fn run() -> Result<()> {
                                 bars[i].travel(if next { 1.0 } else { -1.0 })?;
                                 bars[i].point(Some((x, y)))?;
                             }
-                            Some(Hit::App(n)) => apps.press(i, n, chosen.click_cycles),
+                            Some(Hit::App(n)) => apps.press(i, n),
                             Some(Hit::Tray(n)) => clicks.click(&bars[i], &tray_keys, n, false, trial),
                             None => {}
                         }
@@ -3526,6 +3537,9 @@ fn run() -> Result<()> {
             }
             cards.look(&mut bars, &painter, of.flatten())?;
             mixer::look(&bars, &tuned.outputs);
+            for app in apps.begun.drain(..) {
+                bars.iter_mut().try_for_each(|bar| bar.begin(&painter, &app))?;
+            }
             settle(&mut bars, &mut hiding)?;
             sheet.iter_mut().for_each(Sheet::watch);
             welcome.iter_mut().try_for_each(|open| open.watch(&painter, &chosen))?;

@@ -346,7 +346,6 @@ mod tests {
     /// With the apps in sections: 0 at the left, 1 to 3 in the middle and 4 at the right.
     fn parted(look: Look, edge: Edge) -> Result<Table> {
         let mut t = Table::new(look, edge, 5)?;
-        t.chosen.apps_split = true;
         (t.pins.pins_left, t.pins.pins_right) = (vec![t.pins.pins[0].clone()], vec![t.pins.pins[4].clone()]);
         let chosen = t.chosen.clone();
         t.trial.bar.set(&chosen)?;
@@ -386,6 +385,7 @@ mod tests {
         for (look, edge) in [(Look::Islands, Edge::Bottom), (Look::Base, Edge::Bottom), (Look::Islands, Edge::Left), (Look::Base, Edge::Top)] {
             let what = format!("{look:?} {edge:?}");
             let mut t = parted(look, edge).unwrap();
+            t.trial.bar.arrange(&t.trial.painter).unwrap();
             let end = t.trial.bar.screen.long() - 1.0;
             let haul = |t: &mut Table, x: f32| {
                 t.with(|_, room| {
@@ -414,7 +414,10 @@ mod tests {
                 t.trial.agrees_in_hand();
             }
             assert!(matches!(t.trial.bar.let_go().unwrap(), Some(bar::Dropped::App)), "{what}");
+            // (Loose, what is under the pointer are its pills.)
+            t.trial.bar.open(None).unwrap();
             t.trial.agrees();
+            t.trial.bar.arrange(&t.trial.painter).unwrap();
             // One that is only open.
             t.apps.all.push(wins::Button { app: NEW.into(), windows: vec![wins::Win { hwnd: FIRST, title: String::new(), app: NEW.into(), minimized: false }], recent: FIRST });
             t.with(|_, room| room.refold()).unwrap();

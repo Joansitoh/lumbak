@@ -382,14 +382,10 @@ pub struct Settings {
     pub devices_numbers: bool,
     pub devices_low: u8,
     pub devices_only_low: bool,
-    /// The apps are in up to three sections, at the left of the bar, in its middle and at its right (`crate::sections`), not in
-    /// one run. Only for ours.
-    pub apps_split: bool,
     /// A mark under an app for each of its windows (up to three), not one. A click on the app in
     /// front goes to its next window, not out of the way. A live picture can be dragged out of the
     /// previews: the window goes where it is dropped.
     pub window_marks: bool,
-    pub click_cycles: bool,
     pub drag_previews: bool,
     /// The Start menu's apps wear the look the bar's icons have.
     pub icons_in_start: bool,
@@ -474,10 +470,8 @@ impl Default for Settings {
             devices_numbers: true,
             devices_low: 20,
             devices_only_low: false,
-            apps_split: false,
             window_marks: true,
             end_task: true,
-            click_cycles: true,
             drag_previews: true,
             icons_in_start: false,
             start_menu: StartMenu::default(),
@@ -668,10 +662,8 @@ impl Settings {
             devices_low: t.int("devices_low").map_or(d.devices_low, |n| n.clamp(1, 99) as u8),
             devices_only_low: t.flag("devices_only_low").unwrap_or(d.devices_only_low),
             ai_shows: if t.text("ai_shows") == Some("left") { AiShows::Left } else { AiShows::Used },
-            apps_split: t.flag("apps_split").unwrap_or(d.apps_split),
             window_marks: t.flag("window_marks").unwrap_or(d.window_marks),
             end_task: t.flag("end_task").unwrap_or(d.end_task),
-            click_cycles: t.flag("click_cycles").unwrap_or(d.click_cycles),
             drag_previews: t.flag("drag_previews").unwrap_or(d.drag_previews),
             icons_in_start: t.flag("icons_in_start").unwrap_or(d.icons_in_start),
             start_menu: match t.text("start_menu") {
@@ -798,10 +790,8 @@ impl Settings {
             ("devices_numbers", Value::Bool(self.devices_numbers)),
             ("devices_low", Value::Int(self.devices_low.into())),
             ("devices_only_low", Value::Bool(self.devices_only_low)),
-            ("apps_split", Value::Bool(self.apps_split)),
             ("window_marks", Value::Bool(self.window_marks)),
             ("end_task", Value::Bool(self.end_task)),
-            ("click_cycles", Value::Bool(self.click_cycles)),
             ("drag_previews", Value::Bool(self.drag_previews)),
             ("icons_in_start", Value::Bool(self.icons_in_start)),
             ("start_menu", text(match self.start_menu {
@@ -921,10 +911,8 @@ mod tests {
             devices_numbers: false,
             devices_low: 10,
             devices_only_low: true,
-            apps_split: true,
             window_marks: false,
             end_task: false,
-            click_cycles: false,
             drag_previews: false,
             icons_in_start: true,
             start_menu: StartMenu::Tile,

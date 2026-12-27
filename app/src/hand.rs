@@ -56,13 +56,26 @@ impl Room<'_> {
     }
 
     /// The app in the hand on bar `i`, that far `along`, goes to the section it is by now, if it is another: on every bar. One that
-    /// isn't pinned stays in the middle.
+    /// isn't pinned is from then on, or it would have no place there; back in the middle in the same drag, it isn't again.
     pub fn cross(&mut self, i: usize, along: f32) -> Result<()> {
         let Some((app, to)) = self.bars[i].crosses(along) else { return Ok(()) };
         if app == state::COMING {
             self.apps.coming_to = to;
-        } else if !sections::send(self.pins, &app, to, &folding::unfold(self.apps.list.iter().map(|b| &b.app))) {
-            return Ok(());
+        } else {
+            let order = folding::unfold(self.apps.list.iter().map(|b| &b.app));
+            // (A window of nobody's has no name to pin.)
+            if !folding::inside(&app).all(|app| state::is_pinned(self.pins, app)) && !app.starts_with("hwnd:") {
+                let before = order.iter().take_while(|a| !wins::same_key(a, &app)).filter(|a| state::is_pinned(self.pins, a)).count();
+                state::order_pins(self.pins, &order);
+                state::pin(self.pins, &app, Some(before));
+                self.apps.lent = true;
+            }
+            if !sections::send(self.pins, &app, to, &order) {
+                return Ok(());
+            }
+            if to == Section::Centre && std::mem::take(&mut self.apps.lent) {
+                state::unpin(self.pins, &app);
+            }
         }
         self.refold()
     }
@@ -74,7 +87,10 @@ impl Room<'_> {
 
     /// The button came up on bar `i`. False if nothing was being dragged.
     fn drop(&mut self, i: usize) -> Result<bool> {
-        match self.bars[i].let_go()? {
+        self.apps.lent = false;
+        let dropped = self.bars[i].let_go()?;
+        self.bars[i].zones(self.painter)?;
+        match dropped {
             None => return Ok(false),
             Some(Dropped::Nothing) => {}
             // (What came from another program, and went without a word: the pointer is here with no button down.)
@@ -125,10 +141,11 @@ pub fn point(e: &Event, i: usize, room: &mut Room) -> Result<bool> {
             if let Some((from, to)) = passed {
                 room.shift(i, from, to)?;
             }
+            room.bars[i].zones(room.painter)?;
         }
         Event::Click(_, x, y) => {
             // (On a loose bar a click is nothing.)
-            if !room.drop(i)? && !matches!(room.bars[i].hit(x, y), Some(Hit::Part(_))) {
+            if !room.drop(i)? && !room.bars[i].loose_at(x, y) {
                 return Ok(false);
             }
             room.bars[i].press(None)?;
@@ -291,10 +308,10 @@ mod tests {
         let app = wins::Button { app: "a".into(), windows: vec![window], recent: 7 };
         let mut apps = Apps { bars: vec![100], ..Apps::default() };
         apps.fronted(7);
-        assert!(matches!(apps.click(&app, false), Click::Away(7)));
+        assert!(matches!(apps.click(&app), Click::Away(7)));
         apps.fronted(100);
         assert_eq!(apps.front, 7);
-        assert!(matches!(apps.click(&app, false), Click::Bring(7)));
+        assert!(matches!(apps.click(&app), Click::Bring(7)));
         apps.fronted(8);
         assert_eq!(apps.front, 8);
     }

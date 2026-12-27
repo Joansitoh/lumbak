@@ -254,6 +254,8 @@ pub struct Asked<'a> {
     pub list: Option<(What, usize)>,
     /// Each slider, and whether it has a name over it.
     pub sliders: &'a [bool],
+    /// Under the first of them there is the button of the volume mixer.
+    pub mixer: bool,
     pub small: usize,
     pub page: usize,
     /// In the edit mode, how many tiles there are to add, and which page of them shows.
@@ -270,6 +272,7 @@ pub enum What {
     Row(usize),
     Name(usize),
     Slider(usize),
+    Mixer,
     Small(usize),
     /// The dots of the pages.
     Pages,
@@ -411,6 +414,10 @@ fn with(s: &Sizes, asked: &Asked, rows: usize, racks: usize, list: usize) -> Lai
                     }
                     put(What::Slider(n), s.edge, y, inner, s.slider);
                     y += s.slider;
+                    if n == 0 && asked.mixer {
+                        put(What::Mixer, s.edge, y, inner, s.last);
+                        y += s.last + s.gap;
+                    }
                     if of == Some(What::Slider(n)) {
                         for n in 0..list {
                             put(What::Row(n), s.edge, y, inner, listed(n));
@@ -462,7 +469,7 @@ mod tests {
 
     const SIZES: Sizes = Sizes { panel: 360.0, edge: 18.0, gap: 8.0, apart: 14.0, wide: 56.0, row: 34.0, last: 34.0, name: 18.0, slider: 40.0, small: 68.0, pages: 24.0, foot: 32.0 };
     const SECTIONS: [Section; 4] = [Section::Wide, Section::Sliders, Section::Small, Section::Foot];
-    const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, list: None, sliders: &[false, false], small: 8, page: 0, more: 0, shelf: 0, most: 1000.0 };
+    const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, list: None, sliders: &[false, false], mixer: false, small: 8, page: 0, more: 0, shelf: 0, most: 1000.0 };
     /// A PC with all of it, and one with none.
     const ALL: State = State { wifi: Some(true), bluetooth: Some(false), quiet: Some(false), dark: Some(true), awake: false, mode: Some(Mode::Balanced), sound: true, battery: true };
     const NONE: State = State { wifi: None, bluetooth: None, quiet: None, dark: None, awake: false, mode: None, sound: false, battery: false };
@@ -557,6 +564,7 @@ mod tests {
         let sizes = Sizes { row: 56.0, ..SIZES };
         let (shut, open) = (lay(&sizes, &ASKED), lay(&sizes, &Asked { list: Some((What::Slider(0), 3)), ..ASKED }));
         sound(&open);
+        sound(&lay(&sizes, &Asked { list: Some((What::Slider(0), 3)), mixer: true, ..ASKED }));
         assert_eq!([What::Slider(1), What::Foot].map(|w| at(&open, w).map_or(0.0, |p| p.y) - at(&shut, w).map_or(0.0, |p| p.y)), [2.0 * 56.0 + 34.0; 2]);
         assert_eq!([0, 2].map(|n| at(&open, What::Row(n)).map(|p| p.h)), [Some(56.0), Some(34.0)]);
     }

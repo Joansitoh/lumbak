@@ -84,13 +84,14 @@ impl Bar {
             mark.fade(0.75)?;
             Ok(Grip { mark, _pin: pin })
         };
-        // (The apps at the sides stay there: only the parts have an order.)
+        // (The two sections at the sides stay there: only the parts have an order, and apps are taken from one to another.)
         self.grips = self.glasses().into_iter().take(Part::ALL.len()).map(grip).collect::<Result<_>>()?;
         self.open(Some(Panel::Arrange))
     }
 
     /// It is loose no more: the marks go, and a pill in the hand goes back.
     pub(super) fn fasten(&mut self) -> Result<()> {
+        self.zones_away()?;
         if self.grips.is_empty() {
             return Ok(());
         }
@@ -181,7 +182,8 @@ impl Bar {
     /// dragged if the pointer goes far enough with the button down.
     pub fn grasp(&mut self, x: f32, y: f32) {
         let row = self.shapes();
-        let (held, left) = match self.hit(x, y) {
+        let on = self.loose_app(x, y).or_else(|| self.hit(x, y));
+        let (held, left) = match on {
             Some(Hit::App(n)) => (Held::App(self.shown[n].0.clone()), self.run(row[self.pill_with(n)]).0 + self.tile_at(n)),
             Some(Hit::Part(part)) => {
                 // (A widget's pill takes no place while it is out of sight.)
@@ -193,6 +195,32 @@ impl Bar {
         };
         let from = self.along_at(x, y);
         self.hand = Some(Hand { held, from, off: from - left, moves: false, x: left, onto: None });
+    }
+
+    /// The app there on a loose bar, where the grip of their pill isn't.
+    fn loose_app(&self, x: f32, y: f32) -> Option<Hit> {
+        if self.open != Some(Panel::Arrange) || self.menu.is_some() {
+            return None;
+        }
+        let (row, within) = (self.shapes(), |s: Shape| x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h);
+        let (grip, near) = (self.grip_of_apps(), self.px(GRIP.0));
+        if (x - grip.0).abs() < near && (y - grip.1).abs() < self.px(4.0) || self.stands() && (y - grip.1).abs() < near && (x - grip.0).abs() < self.px(4.0) {
+            return None;
+        }
+        self.app_at(&row, self.along_at(x, y), within).filter(|on| matches!(on, Hit::App(_)))
+    }
+
+    /// The bar is loose, and one of its pills is there.
+    pub fn loose_at(&self, x: f32, y: f32) -> bool {
+        self.loose_app(x, y).is_some() || matches!(self.hit(x, y), Some(Hit::Part(_)))
+    }
+
+    /// The middle of the mark that the apps' pill is taken by.
+    pub(super) fn grip_of_apps(&self) -> (f32, f32) {
+        let at = self.screen.lay(self.shapes()[Part::Apps as usize]);
+        let mark = Shape { x: at.x + at.w / 2.0, y: at.y + at.h - self.px(UNDER) + self.px(GRIP.1) / 2.0, w: 0.0, h: 0.0, r: 0.0 };
+        let mark = self.screen.turn(mark);
+        (mark.x, mark.y)
     }
 
     /// That app, which has just come onto the bar with the pointer at `x` along it (out of a folder), is in the hand by its middle.

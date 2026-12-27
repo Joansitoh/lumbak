@@ -12,7 +12,6 @@ use windows::core::PCWSTR;
 /// What the run asks of the loop, by its number: where things are, and to turn an option over.
 const PLACES: usize = 0;
 const MARKS: usize = 1;
-const CYCLES: usize = 2;
 const DRAGS: usize = 3;
 /// What each bar shows, said; each bar with its own windows, or all with all; and their app pinned, or not.
 const SHOWN: usize = 4;
@@ -96,7 +95,6 @@ pub fn answer(what: usize, bars: &[Bar], apps: &Apps, chosen: &mut Settings, pin
             if state::is_pinned(pins, app) { state::unpin(pins, app) } else { state::pin(pins, app, None) }
         }
         MARKS => chosen.window_marks = !chosen.window_marks,
-        CYCLES => chosen.click_cycles = !chosen.click_cycles,
         DRAGS => chosen.drag_previews = !chosen.drag_previews,
         _ => {
             let Some(bar) = bars.first() else { return false };
@@ -227,11 +225,7 @@ pub fn play(bar: HWND) {
         for _ in 0..5 {
             click(&made, "click on the app");
         }
-        step("no going round");
-        tell(CYCLES);
-        click(&made, "click on the app: out of the way");
-        step("going round, one mark for all");
-        tell(CYCLES);
+        step("one mark for all");
         tell(MARKS);
         pause(600);
         step("a mark for each");

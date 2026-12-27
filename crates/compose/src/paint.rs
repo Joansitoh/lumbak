@@ -599,6 +599,14 @@ impl Digits {
         self.holder.SetOffset(Vector3 { X: x.round(), Y: y.round(), Z: 0.0 })
     }
 
+    /// Fade to `opacity` (0 to 1), a short one.
+    pub fn fade(&self, opacity: f32) -> Result<()> {
+        let fade = self.holder.Compositor()?.CreateScalarKeyFrameAnimation()?;
+        fade.InsertKeyFrame(1.0, opacity)?;
+        fade.SetDuration(TimeSpan { Duration: 1_600_000 })?;
+        self.holder.StartAnimation(h!("Opacity"), &fade)
+    }
+
     /// How high a character is, px.
     pub fn high(&self) -> f32 {
         self.high
