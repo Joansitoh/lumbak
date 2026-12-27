@@ -280,8 +280,8 @@ const STEPS: [Step; 55] = [
         s.bar.quick_back();
         Ok(())
     }),
-    ("the volume of each app, by its button", 1500, |s| {
-        s.bar.quick_mix();
+    ("the sound's again", 1500, |s| {
+        s.bar.quick_view(Tile::Sound);
         Ok(())
     }),
     ("the screen as it is", 1200, |s| {

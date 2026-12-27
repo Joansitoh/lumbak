@@ -1,5 +1,5 @@
 //! The status pill's panel: in the sections the user has chosen and in that order, the wide tiles, each with how it is
-//! under its name; the sliders of the sound, with the button of the volume mixer, and of the screens; the small tiles, in pages
+//! under its name; the sliders of the sound, and of the screens; the small tiles, in pages
 //! when there are too many; and the foot, with the battery, the settings, and leaving. Which tiles there are, what each
 //! does and where everything goes is `lumbak_core::quick`'s. What a tile has more to say or to choose is a subview, which takes
 //! the place of all of it (`quick/subview.rs`).
@@ -40,7 +40,7 @@ use style::{Rail, Style};
 
 const WIDE: f32 = 360.0;
 const EDGE: f32 = 18.0;
-/// A slider's row, a screen's name over its slider, the mixer's button (and a row of a subview), and the foot.
+/// A slider's row, a screen's name over its slider, a row of a subview, and the foot.
 const ROW: f32 = 40.0;
 const NAMED: f32 = 18.0;
 const LISTED: f32 = 34.0;
@@ -80,8 +80,6 @@ const AWAY: &str = "\u{E8A7}";
 /// And of what opens a subview, and of what can be added.
 const INTO: &str = "\u{E76C}";
 const PLUS: &str = "\u{E710}";
-/// The mark of the volume mixer.
-const APPS: &str = "\u{E9E9}";
 /// After the button goes down on a slider, how long the fill takes to get there on its spring. Only
 /// then can it be put under the pointer without a jump.
 pub const REACHES: Duration = Duration::from_millis(250);
@@ -131,8 +129,7 @@ enum Key {
     Theme(String),
     /// One of the sliders: the screen's id (or nothing: the sound's), its name if that is on it, and its size.
     Slide(String, String, (u32, u32)),
-    /// The mixer's button; and an app in it: its key, its name, and whether it has an icon.
-    Mixer,
+    /// An app in the volume mixer: its key, its name, and whether it has an icon.
     App(String, String, bool),
     Name(String, String),
     /// The dots, so many.
@@ -371,8 +368,7 @@ pub(super) struct Pieces {
     mail: mail::Desk,
     /// What can be clicked in its head.
     heads: Vec<(Shape, Spot)>,
-    /// It is to open where the volume of each app is; and a widget is telling its lines in it.
-    to_apps: bool,
+    /// A widget is telling its lines in it.
     telling: bool,
     /// What is in the calculator, which stays there while lumbak runs.
     calc: Calc,
@@ -403,7 +399,7 @@ impl Pieces {
         // (The chosen one comes when it is told how things are.)
         let style = Rc::new(Style::new(painter, style::Wants::new(&Default::default(), flat, scale), (1.0, 1.0))?);
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, mail: mail::Desk::default(), heads: Vec::new(), to_apps: false, telling: false, calc: Calc::default(), briefs: Default::default(), editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, style, inked: None })
+        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, mail: mail::Desk::default(), heads: Vec::new(), telling: false, calc: Calc::default(), briefs: Default::default(), editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, style, inked: None })
     }
 
     /// A subview has just been opened, and what is in it is still to be seen: whatever is told of it now is there from the start.
@@ -424,7 +420,7 @@ impl Pieces {
         if self.view == Some(Tile::Notes) {
             crate::desk::leave();
         }
-        (self.held, self.view, self.to_apps, self.page, self.shown) = (None, None, false, 0, 0);
+        (self.held, self.view, self.page, self.shown) = (None, None, 0, 0);
         (self.editing, self.shelf, self.racked, self.taken) = (false, 0, 0, None);
         self.mail.shut();
         self.point(None)
@@ -451,6 +447,17 @@ impl Pieces {
         }
         self.hot = spot;
         Ok(())
+    }
+
+    /// It goes out if what it was on is no longer there; and where only that is longer or shorter now (the name of another month), it goes along.
+    pub(super) fn relight(&mut self) -> Result<()> {
+        let Some(spot) = self.hot else { return Ok(()) };
+        let was = self.light.to();
+        match self.lit(spot) {
+            Some(at) if at == was => Ok(()),
+            Some(at) if (at.x, at.y, at.h) == (was.x, was.y, was.h) => self.light.go(at),
+            _ => self.point(None),
+        }
     }
 
     /// The light is over all there is, whatever has come since.
@@ -979,7 +986,6 @@ impl Bar {
             sections: &sections,
             wide: many[0],
             sliders: &sliders,
-            mixer: q.sound.is_some() && !editing,
             small: many[1],
             page: self.quick.page,
             edits: editing,
@@ -1122,20 +1128,6 @@ impl Bar {
                         }
                         (None, None) => {}
                     }
-                }
-                // A button as long as the panel, which says what it opens: an arrow by itself went unseen.
-                What::Mixer => {
-                    let at = shape(at, 12.0);
-                    laying.spots.push((at, Spot::Mixer));
-                    laying.piece(Key::Mixer, at, |dc| {
-                        fill(dc, Shape { x: 0.0, y: 0.0, ..at }, style.card)?;
-                        let (w, h) = glyph.measure(APPS)?;
-                        glyph.draw(dc, APPS, (px(17.0) - w / 2.0).round(), ((at.h - h) / 2.0).round(), f32::MAX)?;
-                        let (mark, says) = (&style.mark, subview::each().to_string());
-                        let (aw, ah) = mark.measure(INTO)?;
-                        mark.draw(dc, INTO, at.w - px(15.0) - aw, ((at.h - ah) / 2.0).round(), f32::MAX)?;
-                        face.draw(dc, &says, px(34.0), ((at.h - face.measure(&says)?.1) / 2.0).round(), at.w - px(34.0 + ENDS))
-                    })?;
                 }
                 What::Empty(section) => {
                     let at = shape(Place { h: at.h.min(px(CARD)), ..at }, theme.tiles(section == Section::Wide).round);
@@ -1544,9 +1536,7 @@ impl Bar {
         if anew || aside != 0.0 || parts.iter().any(|p| p.new) {
             self.quick.light_over()?;
         }
-        if self.quick.hot.is_some_and(|spot| self.quick.lit(spot) != Some(self.quick.light.to())) {
-            self.quick.point(None)?;
-        }
+        self.quick.relight()?;
         self.quick.held = self.quick.held.filter(|h| self.quick.spots.iter().any(|(_, spot)| *spot == h.spot));
         let anew = parts.iter().any(|p| p.new);
         self.quick.parts = parts;

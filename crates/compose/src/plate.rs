@@ -7,7 +7,7 @@ use crate::{Painter, Shape, Tint};
 use std::cell::Cell;
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
 use windows::UI::Color;
-use windows::UI::Composition::{AnimationIterationBehavior, CompositionColorBrush, CompositionObject, CompositionPropertySet, CompositionSpriteShape, Compositor, ShapeVisual};
+use windows::UI::Composition::{AnimationIterationBehavior, CompositionColorBrush, CompositionGradientBrush, CompositionMappingMode, CompositionObject, CompositionPropertySet, CompositionSpriteShape, Compositor, ShapeVisual};
 use windows::Win32::UI::WindowsAndMessaging::GetCaretBlinkTime;
 use windows::core::{HSTRING, Interface, Result, h};
 
@@ -83,6 +83,17 @@ impl Plate {
     /// Where it is going.
     pub fn to(&self) -> Shape {
         self.to.get()
+    }
+
+    /// With a light of that colour over its own, from its top down so many px: within its shape, wherever that goes. (Before any line.)
+    pub fn shine(&self, colour: Color, high: f32) -> Result<()> {
+        let shapes = self.visual.Shapes()?;
+        let of = |part: f32| Color { A: (f32::from(colour.A) * part) as u8, ..colour };
+        let light = pour(&self.comp, &[(0.0, of(1.0)), (0.4, of(0.5)), (0.75, of(0.12)), (1.0, of(0.0))], (0.0, high))?;
+        light.cast::<CompositionGradientBrush>()?.SetMappingMode(CompositionMappingMode::Absolute)?;
+        let shape = self.comp.CreateSpriteShapeWithGeometry(&shapes.GetAt(0)?.cast::<CompositionSpriteShape>()?.Geometry()?)?;
+        shape.SetFillBrush(&light)?;
+        shapes.Append(&shape)
     }
 
     /// With a line of that many px along its edge, inside it.

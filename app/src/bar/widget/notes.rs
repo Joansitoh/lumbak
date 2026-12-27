@@ -704,9 +704,6 @@ mod tests {
             assert!(t.bar.hit(panel.x + 3.0, panel.y + panel.h / 2.0) == Some(Hit::Notes), "{of}");
             if look == Look::Base {
                 assert!(t.bar.shapes() == shut && on(&t, Hit::Notes) == Some(Hit::Notes), "{of}");
-            } else if edge == Edge::Bottom {
-                // Where the pill was there is nothing else to click.
-                assert!((1..12).all(|n| t.bar.hit(panel.x + panel.w * n as f32 / 12.0, y) == Some(Hit::Notes)), "{of}");
             }
             t.bar.open(None)?;
             assert!(t.bar.shapes() == shut, "{of}");

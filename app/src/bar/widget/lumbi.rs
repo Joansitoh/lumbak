@@ -169,17 +169,15 @@ impl Bar {
     /// Its panel is open, and is what its pill grew into.
     fn lumbi_grown(&self) -> bool { self.opened() == Some(PANEL) && !self.apart() }
 
-    /// What the panel leaves clear over its lines and under them. (What the click that opened it is on: over it all at the top,
-    /// and under it with the bar at the foot.)
-    fn lumbi_clear(&self) -> (f32, f32) {
-        let bar = if self.apart() || self.stands() { 0.0 } else { self.px(self.high()) - self.px(EDGE) };
-        if self.screen.edge == Edge::Top { (bar, 0.0) } else { (0.0, bar) }
+    /// What the panel leaves clear over its lines in a pill at the top: what the click that opened it is on.
+    fn lumbi_clear(&self) -> f32 {
+        if self.apart() || self.screen.edge != Edge::Top { 0.0 } else { self.px(self.high()) - self.px(EDGE) }
     }
 
     /// Where the one in the head stands, from the panel's corner.
     fn lumbi_head(&self) -> Foothold {
         let (side, edge) = (self.px(HEAD.0), self.px(EDGE));
-        Foothold { mid: edge + side / 2.0, foot: edge + self.lumbi_clear().0 + self.px(HEAD.1), side }
+        Foothold { mid: edge + side / 2.0, foot: edge + self.lumbi_clear() + self.px(HEAD.1), side }
     }
 
     /// Where the bar's stands, from the corner of what holds it.
@@ -244,7 +242,7 @@ impl Bar {
     }
 
     pub(in crate::bar) fn lumbi_at(&self, x: f32, y: f32) -> Option<Key> {
-        if self.opened() != Some(PANEL) || (!self.apart() && self.on_row((x, y))) { return None }
+        if self.opened() != Some(PANEL) { return None }
         let at = self.panel_at(PANEL);
         let (x, y) = (x - at.x - self.px(EDGE), y - at.y - self.px(EDGE));
         self.lumbi.as_ref()?.keys.iter().rev().find_map(|(a, k)| (x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h).then_some(*k))
@@ -254,7 +252,7 @@ impl Bar {
     pub fn lumbi_panel(&mut self, state: &Lumbi, painter: &Painter) -> Result<()> {
         let phase = state.task.phase();
         let (w, h, gap, text) = (self.inner(), self.px(TALL), self.px(APART), self.px(48.0));
-        let (top, foot) = self.lumbi_clear();
+        let top = self.lumbi_clear();
         let mut board = self.begin_lines(OF);
 
         // Who it is, and beside it what it does: that alone is painted as it changes.
@@ -368,7 +366,7 @@ impl Bar {
         let key = format!("keys {wide} {}", row.iter().map(|k| k.1).collect::<Vec<_>>().join(" "));
         let under = match board.take(&key) {
             Some(row) => row,
-            None => self.words(OF, &key, (gap + h + foot, gap + h, 0.0), |dc| {
+            None => self.words(OF, &key, (gap + h, gap + h, 0.0), |dc| {
                 if row.is_empty() {
                     let hint = crate::say("Enter to do it · Esc to close", "Intro para hacerlo · Esc para cerrar");
                     return self.dim.draw(dc, hint, 0.0, gap + ((h - self.dim.measure(hint)?.1) / 2.0).round(), w);

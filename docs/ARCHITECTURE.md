@@ -278,7 +278,7 @@ them stays a plain list.
 `--fake-stacks` plays all of it, made up, in some 50 s.
 
 **The quick settings** are the status pill, grown the same way (`app/src/bar/quick.rs`), in up to four sections, which the user
-chooses and orders: the *wide tiles*, two in a row, each with how it is under its name, if that is known, and an arrow, where it has more to say or to choose, that opens its *subview* (below); the *sliders*, the volume (its glyph mutes, and a button under it goes to the volume of each app) and one for each screen whose brightness can be set; the *small tiles*, four in a
+chooses and orders: the *wide tiles*, two in a row, each with how it is under its name, if that is known, and an arrow, where it has more to say or to choose, that opens its *subview* (below); the *sliders*, the volume (its glyph mutes) and one for each screen whose brightness can be set; the *small tiles*, four in a
 row; and the *foot*, always the last: the battery, lumbak's settings, locking, and leaving (sleep, restart, shut down: asked
 for twice, the power button and then which). The panel is as high as it has to be, and never higher than its room: then the
 small tiles go in pages, with dots under them and the wheel over them. One panel is open at a time.
@@ -380,7 +380,7 @@ stays under the head while the messages roll.
 - *The text* is asked for as the page opens (`Mail::reads`) and dropped as it shuts. Until it is here the page says so, and what fails is said there with a key to try again. It is
   only text: a link in it can't be clicked.
 
-*The volume mixer* is the second half of the sound's subview, under the outputs, and the button under the volume goes straight to it: a row for each app that holds a session on the default output, with its icon, its
+*The volume mixer* is the second half of the sound's subview, under the outputs: a row for each app that holds a session on the default output, with its icon, its
 name, its own slider and a glyph that mutes it, Windows' own sounds after them, and at its end Windows' own mixer, for what this one doesn't do (another
 output for an app). `app/src/mixer.rs` holds what it shows. It is `platform::sessions` again, of everybody instead of some windows: an app is
 its key (`wins::key_of`: the program of the first process of its kind), several sounds of one are one row, and its thread lives from the subview's coming to its
@@ -1449,7 +1449,7 @@ are no pills, it means the same: one light under both, one click, one part when 
   painted again nor given to another. `Bar::meant` says what a click, the wheel or a menu there is for: the pill. Its name, with the long date, is its own.
 - *The month* is `Bar::month` once more, in pieces on the quick settings' own stand. What folds it, its name and its arrows are one line: at the foot,
   with the days over it, where the panel grows upwards; over the days where it hangs from the top or stands beside a bar at a side. So what folds it stays
-  under the pointer. While a subview is open the month isn't there. In a pill that has grown, that line is over where the pill was: a click there shuts the panel, as always.
+  under the pointer. While a subview is open the month isn't there.
 - *Folded* it is the day, in one line. It is kept (`State::calendar_folded`). Where all of it doesn't fit it comes folded, which isn't kept; unfolded there, its weeks
   are lower, and if that isn't enough the small tiles make room (`Joint::fits`, `lumbak_core::quick::under`). The wheel over it turns it.
 - *With the other two options*: the month is there and nowhere else, whatever `calendar_on_clock` says. With `notifications = "clock"` their pile is by the

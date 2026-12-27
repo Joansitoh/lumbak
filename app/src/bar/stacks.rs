@@ -365,7 +365,11 @@ mod tests {
     }
 
     fn open(look: Look, position: Edge, (notifications, panel): (News, Panel), scale: f32, notes: &[(u32, usize)]) -> Result<Seen> {
-        let mut t = Seen::on(Settings { look, position, notifications, calendar_on_clock: true, ..Settings::default() }, scale, SCREEN)?;
+        open_as(Settings { look, position, notifications, calendar_on_clock: true, ..Settings::default() }, panel, scale, notes)
+    }
+
+    fn open_as(chosen: Settings, panel: Panel, scale: f32, notes: &[(u32, usize)]) -> Result<Seen> {
+        let mut t = Seen::on(chosen, scale, SCREEN)?;
         t.bar.say(&Face::Idle(lumbak_core::pill::Greeting::Morning), &mut t.icons, None)?;
         t.painter.recolour(accent::follow(lumbak_core::accent::Accent::Own, true))?;
         tell(&mut t, panel, has(notes))?;
@@ -478,13 +482,23 @@ mod tests {
     /// With the pointer on a card its keys are there, and when it came isn't; only on that one.
     #[test]
     fn a_card_has_its_keys_under_the_pointer() -> Result<()> {
-        let mut t = open(Look::Islands, Edge::Bottom, PLACES[1], 1.0, &[(3, 0), (2, 1)])?;
-        let key = t.bar.home_spot(Spot::Dismiss(3)).unwrap();
-        t.bar.point(Some((key.x + key.w / 2.0, key.y + key.h / 2.0)))?;
-        assert_eq!(t.bar.pieces(PLACES[1].1).near, Some(3));
-        looked_at(&t, "whole-near")?;
-        t.bar.point(None)?;
-        assert_eq!(t.bar.pieces(PLACES[1].1).near, None);
+        use lumbak_core::{blocks::{Menu, Style}, quick::Tile, settings::StartMenu};
+        // (With a Start menu of blocks in the main pill too, which isn't open: that one is what the pill's panel is, and lights its own.)
+        let blocks = Menu::of(Style::Work.laid(), 6);
+        for (n, (start_menu, start_blocks)) in [(StartMenu::default(), Menu::default()), (StartMenu::Pill, blocks)].into_iter().enumerate() {
+            for (at, (notifications, panel)) in PLACES.into_iter().enumerate().skip(n) {
+                let chosen = Settings { start_menu, start_blocks: start_blocks.clone(), notifications, calendar_on_clock: true, ..Settings::default() };
+                let mut t = open_as(chosen, panel, 1.0, &[(3, 0), (2, 1)])?;
+                for (what, spot, near) in [("card", Spot::Dismiss(3), Some(3)), ("head", Spot::Tile(Tile::Quiet), None)] {
+                    let key = t.bar.home_spot(spot).unwrap();
+                    t.bar.point(Some((key.x + key.w / 2.0, key.y + key.h / 2.0)))?;
+                    assert!(t.bar.pieces(panel).lights() == Some(spot) && t.bar.pieces(panel).near == near, "{at} {n}");
+                    looked_at(&t, &format!("whole-near-{at}-{n}-{what}"))?;
+                }
+                t.bar.point(None)?;
+                assert_eq!(t.bar.pieces(panel).near, None);
+            }
+        }
         Ok(())
     }
 

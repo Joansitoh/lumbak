@@ -28,7 +28,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The Start button can have any picture of your PC, and any colour: Settings > Start menu.
 - Right-click the recycle bin, in the Start menu or on the taskbar, to empty it.
 - The network, Bluetooth, sound and power of the quick settings open inside the same panel, each with its own page, in cards, and an arrow to go back. Esc, Backspace and the mouse's back button go back too.
-- A volume mixer in the quick settings: a slider for each app, under the outputs in Sound. The button under the volume goes straight to it.
+- A volume mixer in the quick settings: a slider for each app, under the outputs in Sound.
 - A calculator in the quick settings: click its keys or type, and the result is there as you go. Enter for the answer, Ctrl + C to copy it. Add its button with the pencil or in Settings > Clock and tray.
 - Notes in the quick settings: notebooks, a search in all of them, checklists that show how much is done, and "Remind me", which brings a card out of the main pill when it is time. They are saved as you write, on your PC only, and a deleted one can be undone for a few seconds. Add its button with the pencil or in Settings > Clock and tray.
 - System, AI usage and Peripherals can be buttons of the quick settings: each opens that widget's panel, also with the widget off the taskbar. Add them with the pencil or in Settings > Clock and tray.
@@ -69,7 +69,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 ### Improved
 
 - The liquid look opens its menus and panels smoothly, also a big Start menu, and uses less of the processor.
-- The pills are narrower: less empty room at their ends.
+- The pills are narrower: less empty room at their ends. So are the panels at their foot: they no longer leave a strip as high as the pill they grew from.
+- The pages of the quick settings have a soft light of your accent color in their first card.
 - lumbak is written in a new font, Inter, clearer and more modern. To go back to Windows' own: Settings > Colors > Font.
 - The settings are easier to find your way in: notifications, and the clock with the tray, have pages of their own, colors are together, and each option is where you would look for it.
 - Updates are only installed when you say so: the main pill tells you once that there is a new version, with Update and Later, and the button stays in Settings > System.
@@ -103,6 +104,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The taskbar no longer disappears for good: it is not closed by programs that close everything to free memory, nor by installers, it starts again if it ever stops answering, and it goes on trying if it fails.
 - The tray icons no longer go missing when lumbak restarts after a failure, nor when Windows is slow to start.
 - Joining the clock and the tray no longer takes the taskbar down on PCs that can't show its effect.
+- With a Start menu of blocks in the main pill, the buttons of the notifications, the calendar and the player light up under the pointer again, and a notification has its arrow back: it opens it, with its buttons and the box to reply.
+- The light under the calendar's month is as long as its name.
 - What you are writing in a notification is no longer lost when the same person sends another message: the message changes, and your answer stays.
 - The taskbar comes back by itself when a monitor that was off or unplugged returns.
 - What is new shows as soon as lumbak updates, before anything else, also with something full screen on another monitor.

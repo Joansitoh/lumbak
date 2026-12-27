@@ -43,11 +43,14 @@ const OVER: f32 = 24.0;
 const NOTCH: f32 = 68.0;
 /// How much is seen of a row that isn't the one, among those to choose from.
 const QUIET: f32 = 0.66;
+/// How far down its first card the accent's light goes, and how strong it is at the top.
+const SHINE: f32 = 190.0;
+const SHINES: u8 = 78;
 /// Windows' own mixer: which app goes to which output.
 const MIXER: &str = "ms-settings:apps-volume";
 
-/// What the button under the volume says, and what is over the apps.
-pub(super) fn each() -> &'static str {
+/// What is over the apps.
+fn each() -> &'static str {
     crate::say("Volume of each app", "Volumen de cada app")
 }
 
@@ -273,13 +276,8 @@ pub(super) fn travel(stand: &Stand, old: &[Part], parts: &[Part], of: Option<Til
 impl Bar {
     /// The subview of that tile opens, the next time the panel is told how things are.
     pub fn quick_view(&mut self, tile: Tile) {
-        (self.quick.view, self.quick.to_apps, self.quick.editing) = (Some(tile), false, false);
+        (self.quick.view, self.quick.editing) = (Some(tile), false);
         self.quick.mail.opens();
-    }
-
-    /// That of the sound, where the volume of each app is.
-    pub fn quick_mix(&mut self) {
-        (self.quick.view, self.quick.to_apps) = (Some(Tile::Sound), true);
     }
 
     /// And the panel is back at its first view, or at the edit mode it was opened from; or the mail at the page before.
@@ -341,14 +339,18 @@ impl Bar {
             gone => {
                 gone.into_iter().for_each(|body| self.bin(body));
                 let notes = if tile == Tile::Notes { Some(self.notes_board(painter)?) } else { None };
-                Body::new(painter, tile, (wide, self.tallest()), (edge, self.raised()), scale, notes)?
+                let body = Body::new(painter, tile, (wide, self.tallest()), (edge, self.raised()), scale, notes)?;
+                if let Content::Lines(_, card, _) = &body.content {
+                    self.light_in(card)?;
+                }
+                body
             }
         };
         let seen = !anew && self.open == Some(Panel::Quick);
         self.tell_calc(painter, &mut body)?;
         self.tell_notes(painter, &mut body)?;
         self.tell_themes(painter, &mut body)?;
-        let apps = if tile == Tile::Mail { self.tell_mail(painter, &mut body, seen)? } else { self.tell_rows(painter, &mut body, items(tile, q), seen)? };
+        if tile == Tile::Mail { self.tell_mail(painter, &mut body, seen)? } else { self.tell_rows(painter, &mut body, items(tile, q), seen)? }
 
         let mut laying = Laying { stand: &self.quick.stand, old: std::mem::take(&mut self.quick.parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
         let (glyph, title, soft) = (&self.glyph, &self.title, if self.flat() { 0.0 } else { 1.0 });
@@ -418,14 +420,13 @@ impl Bar {
         let Laying { old, parts, signs, spots, .. } = laying;
         self.quick.body = Some(body);
         self.quick.heads = spots;
-        self.subview_settle(Told { old, parts, signs, spots: Vec::new(), own: 0.0, high: 0.0, turned: 0.0, racked: 0.0, busy: false }, apps)
+        self.subview_settle(Told { old, parts, signs, spots: Vec::new(), own: 0.0, high: 0.0, turned: 0.0, racked: 0.0, busy: false })
     }
 
     /// How high the panel can be; and what in it is around what a subview has under its head: its foot, and all of it.
     fn view_around(&self) -> (f32, f32, f32) {
         let px = |v: f32| self.px(v);
-        // (Joined with the clock, the pill's row is where a click shuts it: see `month_end`. Else the rest goes on down to the foot.)
-        let foot = if self.joined() { self.month_end() } else { px(EDGE) };
+        let foot = px(EDGE);
         let most = if self.quick.view == Some(Tile::Mail) { px(mail::HIGH) } else { f32::MAX };
         (self.quick.low.map_or(most, px).min(most).min(self.tallest()), foot, self.under_head() + foot)
     }
@@ -436,20 +437,18 @@ impl Bar {
         room - around
     }
 
-    /// The panel goes to the height its subview needs now, as far as there is room. `apps`: how far down in it the volume of each is, if it is.
-    fn subview_settle(&mut self, told: Told, apps: Option<f32>) -> Result<()> {
-        let (joined, (room, foot, around)) = (self.joined(), self.view_around());
+    /// The panel goes to the height its subview needs now, as far as there is room.
+    fn subview_settle(&mut self, told: Told) -> Result<()> {
+        let (room, foot, around) = self.view_around();
         let (shows, all, first) = (self.open == Some(Panel::Quick), self.tallest(), self.quick.viewed != self.quick.view);
         let new = self.quick.unseen();
         let Some(body) = &mut self.quick.body else { return Ok(()) };
         let (shown, high) = within(around, body.long, room);
-        let more = if joined { 0.0 } else { foot };
-        if (body.shown, body.more) != (shown, more) {
-            (body.shown, body.more) = (shown, more);
-            body.view.cut(all - shown - more, if shows && !first && !new { 160 } else { 0 })?;
+        if (body.shown, body.more) != (shown, foot) {
+            (body.shown, body.more) = (shown, foot);
+            body.view.cut(all - shown - foot, if shows && !first && !new { 160 } else { 0 })?;
         }
-        let to = apps.filter(|_| std::mem::take(&mut self.quick.to_apps)).unwrap_or(body.roll.to());
-        let to = rolled(to, 0.0, body.long, shown);
+        let to = rolled(body.roll.to(), 0.0, body.long, shown);
         if first { body.roll.put(to)? } else { body.roll.go(to)? }
         let spots = self.subview_spots();
         self.quick_settle(Told { spots, own: high, high, ..told })
@@ -473,28 +472,30 @@ impl Bar {
         spots
     }
 
-    /// Its rows say this, if it is one with rows: what is new comes in, if it was seen already. How far down the volume of each app is.
+    /// The first card of a subview has a light of the accent's, from its top and only within it. (What is flat has no lights.)
+    fn light_in(&self, card: &Plate) -> Result<()> {
+        if self.flat() { Ok(()) } else { card.shine(Color { A: SHINES, ..self.accent(false) }, self.px(SHINE)) }
+    }
+
     /// How round its cards are: no more than those of the panel's theme.
     fn rounded(&self) -> f32 {
         self.quick.style.theme.small.round.min(ROUND)
     }
 
-    fn tell_rows(&mut self, painter: &Painter, body: &mut Body, items: Vec<Item>, shows: bool) -> Result<Option<f32>> {
+    /// Its rows say this, if it is one with rows: what is new comes in, if it was seen already.
+    fn tell_rows(&mut self, painter: &Painter, body: &mut Body, items: Vec<Item>, shows: bool) -> Result<()> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
-        let Content::Rows(stand, parts) = &mut body.content else { return Ok(None) };
+        let Content::Rows(stand, parts) = &mut body.content else { return Ok(()) };
         let (edge, inner, soft) = (px(EDGE), px(WIDE) - 2.0 * px(EDGE), if self.flat() { 0.0 } else { 1.0 });
         let (face, dim, glyph) = (&self.face, &self.dim, &self.glyph);
         let mut laying = Laying { stand, old: std::mem::take(parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
-        let (mut y, mut apps) = (0.0, None);
+        let mut y = 0.0;
         // (Among others to choose from, the one chosen stands out; and what goes to Windows' own never does.)
         let choice = items.iter().any(|item| matches!(item, Item::Row(row) if row.chosen));
         for (n, (over, items)) in cards(items).into_iter().enumerate() {
             y += if n == 0 { 0.0 } else if over.is_some() { px(APART) } else { px(GAP) };
             if let Some(what) = over {
-                if what == each() {
-                    apps = Some(y);
-                }
                 laying.piece(Key::Name(String::new(), what.into()), Shape { x: edge, y, w: inner, h: px(OVER), r: 0.0 }, |dc| dim.draw(dc, what, 0.0, 0.0, inner))?;
                 y += px(OVER);
             }
@@ -510,6 +511,9 @@ impl Bar {
                 Inside::Card(plate) => plate.go(card)?,
                 _ => {
                     let plate = Plate::new(painter, card, self.raised())?;
+                    if n == 0 {
+                        self.light_in(&plate)?;
+                    }
                     let all = part.piece.surface.visual();
                     all.Children()?.InsertAtTop(plate.visual())?;
                     part.inside = Inside::Card(plate);
@@ -582,7 +586,7 @@ impl Bar {
             self.bin(p);
         }
         signs.into_iter().for_each(|sign| self.bin(sign));
-        Ok(apps)
+        Ok(())
     }
 
     /// What tells a widget's panel tells the subview too, if it is that widget's: the very same lines.
@@ -601,7 +605,7 @@ impl Bar {
     fn subview_again(&mut self) -> Result<()> {
         let mut parts = std::mem::take(&mut self.quick.parts);
         parts.iter_mut().for_each(|p| p.new = false);
-        self.subview_settle(Told { old: Vec::new(), parts, signs: Vec::new(), spots: Vec::new(), own: 0.0, high: 0.0, turned: 0.0, racked: 0.0, busy: false }, None)
+        self.subview_settle(Told { old: Vec::new(), parts, signs: Vec::new(), spots: Vec::new(), own: 0.0, high: 0.0, turned: 0.0, racked: 0.0, busy: false })
     }
 
     fn tell_lines(&mut self, widget: Widget, body: &mut Body, tell: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
@@ -650,7 +654,6 @@ impl Bar {
         let by = -notches * self.px(NOTCH);
         let Some(body) = self.quick.body.as_ref().filter(|body| body.long > body.shown) else { return Ok(false) };
         body.roll.go(rolled(body.roll.to(), by, body.long, body.shown))?;
-        self.quick.to_apps = false;
         self.quick.spots = self.subview_spots();
         // (Another thing is under the pointer, which hasn't moved.)
         self.quick.point(None)?;
@@ -726,7 +729,7 @@ pub(super) mod tests {
         told(&Settings::default(), |bar, tell| {
             // (Known from when the panel opens, for it to come whole.)
             assert!(bar.mixing());
-            bar.quick_mix();
+            bar.quick_view(Tile::Sound);
             tell(bar)?;
             assert!(bar.mixing());
             for spot in [4, 1, 2].into_iter().flat_map(|id| [Spot::App(id), Spot::Hush(id)]).chain([Spot::Output(0), Spot::Output(1), Spot::Go(MIXER)]) {
@@ -736,7 +739,7 @@ pub(super) mod tests {
             bar.open(None)?;
             assert!(!bar.mixing() && !bar.viewing());
             tell(bar)?;
-            assert!(has(bar, Spot::Mixer) && !has(bar, Spot::Back));
+            assert!(has(bar, Spot::Volume) && !has(bar, Spot::Back));
             Ok(())
         })
     }
@@ -813,12 +816,6 @@ pub(super) mod tests {
                 assert!(!t.bar.quick_rolls((2.0, 2.0), 1.0)?);
                 tell(&mut t, 0)?;
                 assert!(!t.bar.quick_rolls(middle, -1.0)? && has(&t.bar, Spot::Output(0)));
-                // By the button of the volume it opens where the apps are.
-                t.bar.quick_back();
-                tell(&mut t, 8)?;
-                t.bar.quick_mix();
-                tell(&mut t, 8)?;
-                assert!(!has(&t.bar, Spot::Output(0)) && has(&t.bar, Spot::App(0)));
             }
         }
         Ok(())
@@ -908,8 +905,8 @@ pub(super) mod tests {
         Ok(())
     }
 
-    /// With the clock in the pill the month leaves with the first view, and comes back with it; and nothing that can be clicked is
-    /// where a click shuts the panel.
+    /// With the clock in the pill the month leaves with the first view, and comes back with it; and a subview ends as near its foot as
+    /// at its sides.
     #[test]
     fn the_month_leaves_with_the_first_view() -> Result<()> {
         for look in OURS {
@@ -928,7 +925,7 @@ pub(super) mod tests {
                 assert!(!has(&t.bar, Spot::Fold) && !has(&t.bar, Spot::Later));
                 let panel = t.bar.panel_at(Panel::Quick);
                 let end = t.bar.quick.spots.iter().map(|(at, _)| at.y + at.h).fold(0.0, f32::max);
-                assert!(end <= panel.h - t.bar.month_end(), "{look:?} {position:?}");
+                assert!(end <= panel.h - EDGE && end > panel.h - 2.0 * EDGE, "{look:?} {position:?}");
                 looked_at(&t, &format!("sub-joined-{look:?}-{position:?}"))?;
                 t.bar.quick_back();
                 tell(&mut t, 3)?;
@@ -963,7 +960,6 @@ pub(super) mod tests {
                         }
                     }
                 }
-                assert!(bar.face.measure(each())?.0 <= inner - 34.0 - ENDS);
                 Ok(())
             })?;
         }

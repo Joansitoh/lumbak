@@ -7,11 +7,9 @@ use crate::theme::{Form, Slide, Theme, Tiles, own};
 pub const EDGE: f32 = 18.0;
 pub const GAP: f32 = 8.0;
 pub const APART: f32 = 14.0;
-/// How high a slider is; and the rest: a screen's name over its slider, the volume mixer's button under it, the dots of the pages,
-/// and the foot.
+/// How high a slider is; and the rest: a screen's name over its slider, the dots of the pages, and the foot.
 const SLIDER: f32 = 40.0;
 const NAME: f32 = 18.0;
-const MIXER: f32 = 34.0;
 const PAGES: f32 = 24.0;
 const FOOT: f32 = 32.0;
 const THEME: f32 = 44.0;
@@ -23,8 +21,6 @@ pub struct Asked<'a> {
     pub wide: usize,
     /// Each slider, and whether it has a name over it.
     pub sliders: &'a [bool],
-    /// With the button of the volume mixer, which is the first one's.
-    pub mixer: bool,
     pub small: usize,
     pub page: usize,
     /// In the edit mode a section with no tile is there too, for one to be put in; and there are so many to add, and that page
@@ -45,7 +41,6 @@ pub enum What {
     Wide(usize),
     Name(usize),
     Slider(usize),
-    Mixer,
     Small(usize),
     /// In the place of the tiles of a section with none.
     Empty(Section),
@@ -190,9 +185,6 @@ impl Desk<'_> {
                 to.push((What::Pages, Place { x: edge, y, w: inner, h: self.px(PAGES) }));
                 y += self.px(PAGES);
             }
-            if stood && section == Section::Sliders && asked.mixer {
-                y = self.mixer(&mut to, y + gap) - gap;
-            }
         }
         if asked.more > 0 {
             if y > edge {
@@ -222,13 +214,6 @@ impl Desk<'_> {
         let h = self.px(56.0);
         to.push((What::Empty(section), Place { x, y, w, h }));
         y + h
-    }
-
-    /// The button of the volume mixer, all along.
-    fn mixer(&self, to: &mut Vec<(What, Place)>, y: f32) -> f32 {
-        let edge = self.px(EDGE);
-        to.push((What::Mixer, Place { x: edge, y, w: self.wide - 2.0 * edge, h: self.px(MIXER) }));
-        y + self.px(MIXER) + self.px(GAP)
     }
 
     /// Those tiles from `y` down, in rows, with `stand` pillars two rows high in the first places. The room is that of a full page
@@ -275,11 +260,6 @@ impl Desk<'_> {
                 to.push((What::Slider(first + n), Place { x, y, w, h: high }));
             }
             y += high;
-            // (Right under the volume; or under all of them, if there are more in its row.)
-            let under = if pillar { first + those.len() == all.len() } else { row == 0 };
-            if under && self.asked.mixer {
-                y = self.mixer(to, y + between) - between;
-            }
         }
         y
     }
@@ -291,9 +271,8 @@ mod tests {
     use crate::theme::all;
 
     const SECTIONS: [Section; 4] = [Section::Wide, Section::Sliders, Section::Small, Section::Foot];
-    const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, sliders: &[false, false], mixer: true, themes: false, small: 8, page: 0, edits: false, more: 0, shelf: 0, most: 1000.0 };
+    const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, sliders: &[false, false], themes: false, small: 8, page: 0, edits: false, more: 0, shelf: 0, most: 1000.0 };
     const WIDE: f32 = 360.0;
-    const PLAIN: Asked = Asked { mixer: false, ..ASKED };
 
     fn at(laid: &Laid, what: What) -> Option<Place> {
         laid.places.iter().find(|(w, _)| *w == what).map(|(_, at)| *at)
@@ -318,7 +297,7 @@ mod tests {
                 for (edits, more) in [(false, 0), (true, 0), (true, 13)] {
                     for scale in [1.0, 1.25, 1.5] {
                         let sections = theme.ordered(&SECTIONS);
-                        let asked = Asked { sections: &sections, wide, small, sliders, mixer: !sliders.is_empty(), edits, more, most: f32::MAX, ..ASKED };
+                        let asked = Asked { sections: &sections, wide, small, sliders, edits, more, most: f32::MAX, ..ASKED };
                         let laid = lay(theme, WIDE * scale, scale, &asked);
                         sound(theme, &laid, scale, &format!("{wide} {small} {sliders:?} {edits} {more}"));
                         let many = |of: fn(&What) -> bool| laid.places.iter().filter(|(what, _)| of(what)).count();
@@ -369,7 +348,7 @@ mod tests {
 
     #[test]
     fn the_sections_go_in_the_users_order_and_the_foot_last() {
-        let laid = lay(own(), WIDE, 1.0, &Asked { sections: &[Section::Foot, Section::Small, Section::Sliders, Section::Wide], ..PLAIN });
+        let laid = lay(own(), WIDE, 1.0, &Asked { sections: &[Section::Foot, Section::Small, Section::Sliders, Section::Wide], ..ASKED });
         sound(own(), &laid, 1.0, "own");
         let tops = [What::Small(0), What::Slider(0), What::Wide(0), What::Foot].map(|w| at(&laid, w).map(|p| p.y));
         assert!(tops.is_sorted() && tops[0] == Some(18.0), "{tops:?}");
@@ -377,33 +356,25 @@ mod tests {
 
     #[test]
     fn a_section_with_nothing_leaves_no_hole() {
-        let without = lay(own(), WIDE, 1.0, &Asked { sections: &[Section::Wide, Section::Small, Section::Foot], ..PLAIN });
-        assert_eq!(lay(own(), WIDE, 1.0, &Asked { sliders: &[], ..PLAIN }), without);
+        let without = lay(own(), WIDE, 1.0, &Asked { sections: &[Section::Wide, Section::Small, Section::Foot], ..ASKED });
+        assert_eq!(lay(own(), WIDE, 1.0, &Asked { sliders: &[], ..ASKED }), without);
     }
 
     #[test]
     fn an_empty_panel_still_has_its_foot() {
-        let laid = lay(own(), WIDE, 1.0, &Asked { sections: &[], ..PLAIN });
+        let laid = lay(own(), WIDE, 1.0, &Asked { sections: &[], ..ASKED });
         assert_eq!((laid.places.len(), at(&laid, What::Foot).map(|p| p.y)), (1, Some(18.0)));
     }
 
     #[test]
     fn a_wide_one_alone_has_the_row_for_itself() {
-        let laid = lay(own(), WIDE, 1.0, &Asked { wide: 3, ..PLAIN });
+        let laid = lay(own(), WIDE, 1.0, &Asked { wide: 3, ..ASKED });
         assert_eq!([0, 2].map(|n| at(&laid, What::Wide(n)).map(|p| p.w)), [Some(158.0), Some(324.0)]);
     }
 
     #[test]
-    fn the_mixers_button_is_under_the_volume() {
-        let laid = lay(own(), WIDE, 1.0, &Asked { mixer: true, ..PLAIN });
-        sound(own(), &laid, 1.0, "own");
-        let tops = [What::Slider(0), What::Mixer, What::Slider(1)].map(|w| at(&laid, w).map(|p| p.y));
-        assert!(tops.is_sorted() && tops[0].is_some() && laid.high == lay(own(), WIDE, 1.0, &PLAIN).high + MIXER + 8.0, "{tops:?}");
-    }
-
-    #[test]
     fn with_no_room_the_small_ones_go_in_pages() {
-        let asked = Asked { small: 15, ..PLAIN };
+        let asked = Asked { small: 15, ..ASKED };
         let all = lay(own(), WIDE, 1.0, &asked);
         assert_eq!((all.pages, all.high <= asked.most), (1, true));
         let paged = lay(own(), WIDE, 1.0, &Asked { most: all.high - 1.0, ..asked });
@@ -419,7 +390,7 @@ mod tests {
 
     #[test]
     fn the_tiles_to_add_go_over_the_foot() {
-        let asked = Asked { sections: &[Section::Wide, Section::Small, Section::Foot], more: 7, ..PLAIN };
+        let asked = Asked { sections: &[Section::Wide, Section::Small, Section::Foot], more: 7, ..ASKED };
         let laid = lay(own(), WIDE, 1.0, &asked);
         sound(own(), &laid, 1.0, "own");
         let tops = [What::Small(7), What::Add, What::More(0), What::More(6), What::Foot].map(|w| at(&laid, w).map(|p| p.y));
@@ -428,7 +399,7 @@ mod tests {
 
     #[test]
     fn with_no_room_the_tiles_to_add_go_in_pages_before_the_users() {
-        let asked = Asked { sections: &[Section::Wide, Section::Small, Section::Foot], more: 7, ..PLAIN };
+        let asked = Asked { sections: &[Section::Wide, Section::Small, Section::Foot], more: 7, ..ASKED };
         let all = lay(own(), WIDE, 1.0, &asked);
         let paged = lay(own(), WIDE, 1.0, &Asked { most: all.high - 1.0, shelf: 5, ..asked });
         sound(own(), &paged, 1.0, "own");
@@ -440,7 +411,7 @@ mod tests {
 
     #[test]
     fn a_tile_in_the_hand_goes_to_the_nearest_place() {
-        let laid = lay(own(), WIDE, 1.0, &Asked { wide: 3, ..PLAIN });
+        let laid = lay(own(), WIDE, 1.0, &Asked { wide: 3, ..ASKED });
         let wide = || laid.places.iter().filter_map(|(what, at)| if let What::Wide(n) = what { Some((*n, *at)) } else { None });
         let to = [(0.0, 0.0), (300.0, 40.0), (100.0, 100.0), (900.0, 150.0), (100.0, 900.0)].map(|at| crate::quick::nearest(wide(), at, 20.0));
         assert_eq!(to, [Some(0), Some(1), Some(2), Some(2), None]);
@@ -449,10 +420,10 @@ mod tests {
     #[test]
     fn edited_an_empty_section_has_a_place_for_one() {
         for (wide, small) in [(0, 8), (4, 0), (0, 0)] {
-            let laid = lay(own(), WIDE, 1.0, &Asked { wide, small, more: 5, edits: true, ..PLAIN });
+            let laid = lay(own(), WIDE, 1.0, &Asked { wide, small, more: 5, edits: true, ..ASKED });
             sound(own(), &laid, 1.0, "own");
             assert_eq!([Section::Wide, Section::Small].map(|of| at(&laid, What::Empty(of)).is_some()), [wide == 0, small == 0]);
-            assert!(!lay(own(), WIDE, 1.0, &Asked { wide, small, ..PLAIN }).places.iter().any(|(what, _)| matches!(what, What::Empty(_))));
+            assert!(!lay(own(), WIDE, 1.0, &Asked { wide, small, ..ASKED }).places.iter().any(|(what, _)| matches!(what, What::Empty(_))));
         }
     }
 }

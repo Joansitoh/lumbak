@@ -1621,8 +1621,8 @@ impl Bar {
         self.light_key(if let Some(Hit::Home(Spot::Resume(yes))) = hit { Some(yes) } else { None })?;
         // In the pill's panel, or the clock's, over what can be clicked.
         let on = |panel| match hit {
-            // (A block of the Start menu's lights what is under the pointer by itself: `point_grid`.)
-            Some(Hit::Home(spot)) if self.open == Some(panel) && !self.in_blocks() => Some(spot),
+            // (A block of the open Start menu's lights what is under the pointer by itself: `point_grid`.)
+            Some(Hit::Home(spot)) if self.open == Some(panel) && !(self.start.is_some() && self.in_blocks()) => Some(spot),
             _ => None,
         };
         let (spot, day, note) = (on(Panel::Home), on(Panel::Month), on(Panel::Widget(Widget::Notes)));

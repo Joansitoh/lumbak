@@ -56,7 +56,7 @@ pub struct Sheet<'a> {
 }
 
 /// That gradient as a brush.
-pub(crate) fn pour(comp: &Compositor, ramp: Ramp, to: (f32, f32)) -> Result<CompositionBrush> {
+pub(crate) fn pour(comp: &Compositor, ramp: &[(f32, Color)], to: (f32, f32)) -> Result<CompositionBrush> {
     let brush = comp.CreateLinearGradientBrush()?;
     brush.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
     brush.SetEndPoint(Vector2 { X: to.0, Y: to.1 })?;

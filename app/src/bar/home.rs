@@ -228,8 +228,7 @@ pub enum Spot {
     Output(usize),
     /// How bright that screen is, in the order shown.
     Bright(usize),
-    /// The volume of each app, in the subview of the sound. There, by its number, how loud an app is, and muting it.
-    Mixer,
+    /// By its number, how loud an app is, and muting it.
     App(isize),
     Hush(isize),
     /// What that tile does, for whoever has it: the panel or Windows 10's quick actions.
@@ -664,6 +663,12 @@ impl Pieces {
         Ok(())
     }
 
+    /// What the light is on.
+    #[cfg(test)]
+    pub fn lights(&self) -> Option<Spot> {
+        self.hot
+    }
+
     /// It has those parts now. The light is over everything; and it goes out if what it was on is no longer there.
     pub fn relight(&mut self, parts: &[Part], spots: &[(Shape, Spot)]) -> Result<()> {
         if parts.iter().any(|p| p.new) {
@@ -671,7 +676,14 @@ impl Pieces {
             all.Remove(self.light.visual())?;
             all.InsertAtTop(self.light.visual())?;
         }
-        if self.hot.is_some_and(|spot| self.lit(spots, spot) != Some(self.light.to())) { self.point(spots, None) } else { Ok(()) }
+        let Some(spot) = self.hot else { return Ok(()) };
+        let was = self.light.to();
+        match self.lit(spots, spot) {
+            Some(at) if at == was => Ok(()),
+            // (The same place, with something longer or shorter in it: the name of another month.)
+            Some(at) if (at.x, at.y, at.h) == (was.x, was.y, was.h) => self.light.go(at),
+            _ => self.point(spots, None),
+        }
     }
 
     /// The box to answer that notification in.
@@ -719,7 +731,6 @@ impl Bar {
         // From `y`: its name and the arrows, the days' names, and the first week.
         let (top, names, first) = if head.under { (px(DAYS) + week * 6.0, 0.0, px(DAYS)) } else { (0.0, px(MONTH), px(MONTH + DAYS)) };
         told.show(Key::Frame, (0.0, y + top), (wide, px(MONTH)), String::new(), &mut |dc, spots| {
-            spots.push((Shape { x: head.name, y: 0.0, w: px(170.0).min(arrows - head.name - px(4.0)), h: px(MONTH - 4.0), r: px((MONTH - 4.0) / 2.0) * soft }, Spot::Today));
             spots.push((sign(dc, &self.glyph, scale, arrows, -px(2.0), "\u{E76B}")?, Spot::Earlier));
             spots.push((sign(dc, &self.glyph, scale, arrows + px(38.0), -px(2.0), "\u{E76C}")?, Spot::Later));
             Ok(())
@@ -728,7 +739,10 @@ impl Bar {
             home.days.iter().enumerate().try_for_each(|(i, day)| middle(dc, dim, day, edge + cell * i as f32, 0.0, px(DAYS)))
         })?;
         let today = face.tinted(accent::ink(accent, accent::WORDS));
-        told.show(Key::Month(home.shown.0, home.shown.1, accent), (0.0, y), (wide, px(MONTH + DAYS) + week * 6.0), format!("{:?} {week}", home.today), &mut |dc, _| {
+        told.show(Key::Month(home.shown.0, home.shown.1, accent), (0.0, y), (wide, px(MONTH + DAYS) + week * 6.0), format!("{:?} {week}", home.today), &mut |dc, spots| {
+            // (Its light has as much at each side of it.)
+            let (long, high, pad) = (face.measure(home.month)?.0.ceil(), px(MONTH - 4.0), px(9.0));
+            spots.push((Shape { x: head.name - pad, y: top, w: (long + 2.0 * pad).min(arrows - head.name), h: high, r: high / 2.0 * soft }, Spot::Today));
             face.draw(dc, home.month, head.name, top + px(6.0), arrows - head.name - px(4.0))?;
             for (row, days) in month::grid(home.shown.0, home.shown.1, First::Monday, home.today).iter().enumerate() {
                 for (i, day) in days.iter().enumerate() {
@@ -774,9 +788,7 @@ impl Bar {
         if self.open != Some(panel) && calendar {
             self.joint.as_left();
         }
-        // (In a pill that has grown nothing that can be clicked is where what opened it was: `month_end`.)
-        let foot = if calendar || dates && self.joined() && !piles.is_empty() { air.max(self.month_end()) } else { air };
-        let bare = air + foot + if tops && piles.is_empty() { px(HEADS) } else { 0.0 };
+        let bare = 2.0 * air + if tops && piles.is_empty() { px(HEADS) } else { 0.0 };
         let one = self.one_whole(&piles, home, inner)?;
         let (some, month) = fits(self.tallest(), bare + one, &highs, px(HEADS), if calendar { tall + px(8.0) } else { 0.0 });
         // Folded it leaves its room to the notifications, but where they are over what folds it: it would go from under the pointer.
@@ -817,7 +829,7 @@ impl Bar {
             self.folding_month(home, (edge, y, inner), px(WEEK), if tops { home.month } else { home.date }, &mut told)?;
             y += line;
         }
-        let high = y + foot;
+        let high = y + air;
         let Told { mut old, mut parts, .. } = told;
         self.boxes(painter, home, &mut parts, opening)?;
 
@@ -1772,6 +1784,10 @@ mod tests {
             assert!(t.bar.dates.hot == Some(Spot::Later) && t.bar.home.hot.is_none());
             if position == Edge::Bottom {
                 t.seen(&format!("month-{look:?}"))?;
+                let name = t.bar.spots.iter().find(|s| s.1 == Spot::Today).map(|s| middle(s.0)).unwrap();
+                t.bar.point(Some((at.x + name.0, at.y + name.1)))?;
+                assert!(t.bar.dates.hot == Some(Spot::Today));
+                t.seen(&format!("month-{look:?}-name"))?;
             }
             t.bar.open(None)?;
             assert!(t.bar.shapes() == shut, "{look:?} {position:?}");
@@ -1819,7 +1835,7 @@ mod tests {
             assert_eq!((has(&t, Spot::Fold), has(&t, Spot::Later)), (Some(fold), None), "{look:?} {position:?}");
             assert_eq!(open - t.bar.dates_size().1, t.bar.month_high() - t.bar.px(MONTH));
             let (x, y) = (fold.x + fold.w / 2.0, fold.y + fold.h / 2.0);
-            assert!(t.bar.beneath(x, y) == Some(Hit::Home(Spot::Fold)) && !t.bar.on_row((x, y)), "{look:?} {position:?}");
+            assert!(t.bar.beneath(x, y) == Some(Hit::Home(Spot::Fold)), "{look:?} {position:?}");
             t.seen(&format!("fold-{look:?}-{position:?}-shut"))?;
             assert!(!t.bar.fold_month());
             tell(&mut t)?;

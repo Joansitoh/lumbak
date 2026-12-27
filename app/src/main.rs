@@ -4237,7 +4237,6 @@ fn run() -> Result<()> {
                                     Spot::Over(one) => bars[i].stand_over(one),
                                     Spot::View(tile) => bars[i].quick_view(tile),
                                     Spot::Back => if !bars[i].notes_back(&painter)? { bars[i].quick_back() },
-                                    Spot::Mixer => bars[i].quick_mix(),
                                     Spot::Hush(id) => mixer::hush(id),
                                     Spot::Edit(on) => bars[i].quick_edit(on),
                                     Spot::Shelf(n) => bars[i].quick_shelf(n),

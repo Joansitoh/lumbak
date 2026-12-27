@@ -1869,6 +1869,26 @@ mod tests {
         }
     }
 
+    /// Each button of the foot is lit under the pointer, in a menu with blocks and in one without.
+    #[test]
+    fn the_buttons_of_the_foot_are_lit() -> Result<()> {
+        for (n, laid) in [Laid { blocks: Vec::new(), ..Style::Work.laid() }, Style::Work.laid()].into_iter().enumerate() {
+            let mut tried = Tried::new(of(StartMenu::Pill, laid), 1.0, (1920, 1080))?;
+            tried.open()?;
+            let glass = tried.seen.bar.start_at().unwrap();
+            let doors: Vec<_> = tried.seen.bar.start.as_ref().unwrap().doors.iter().map(|d| (d.0, d.1)).collect();
+            assert!(doors.len() > 2);
+            for (i, (at, pick)) in doors.into_iter().enumerate() {
+                tried.seen.bar.point(Some((glass.x + at.x + at.w / 2.0, glass.y + glass.h + at.y + at.h / 2.0)))?;
+                assert!(tried.seen.bar.start.as_ref().unwrap().hot == Some(pick), "{n} {i}");
+                if i == 1 {
+                    crate::bar::seen::looked_at(&tried.seen, &format!("foot-lit-{n}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// That kind of menu, with those blocks.
     fn of(kind: StartMenu, laid: Laid) -> Settings {
         let columns = laid.columns;

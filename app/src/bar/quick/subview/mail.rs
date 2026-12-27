@@ -859,8 +859,8 @@ impl Bar {
     }
 
     /// The page it is at. `shows`: it was there already, so what is new comes in.
-    pub(super) fn tell_mail(&mut self, painter: &Painter, body: &mut Body, shows: bool) -> Result<Option<f32>> {
-        let Content::Rows(stand, parts) = &mut body.content else { return Ok(None) };
+    pub(super) fn tell_mail(&mut self, painter: &Painter, body: &mut Body, shows: bool) -> Result<()> {
+        let Content::Rows(stand, parts) = &mut body.content else { return Ok(()) };
         let mut laying = Laying { stand, old: std::mem::take(parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
         let desk = &self.quick.mail;
         let now = Laid { page: desk.page, which: desk.which(), open: desk.open.as_ref().map(|open| open.m.which.clone()).unwrap_or_default() };
@@ -940,7 +940,7 @@ impl Bar {
             self.bin(p);
         }
         signs.into_iter().for_each(|sign| self.bin(sign));
-        Ok(None)
+        Ok(())
     }
 
     /// Who a message is from and its subject go `into` its page from its row in the list, which is `y` px down, or back to it: those of
@@ -1007,6 +1007,9 @@ impl Bar {
             plate.go(own)?;
         } else {
             let (plate, visual) = (Plate::new(painter, own, self.raised())?, part.piece.surface.visual());
+            if y == 0.0 {
+                self.light_in(&plate)?;
+            }
             visual.Children()?.InsertAtTop(plate.visual())?;
             under.Remove(visual)?;
             under.InsertAtBottom(visual)?;

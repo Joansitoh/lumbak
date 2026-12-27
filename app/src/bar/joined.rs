@@ -338,7 +338,10 @@ impl Bar {
             return Ok(());
         }
         let (own, high) = self.joint.at;
-        if self.lay_month(own, high, Some(Swing::alone()))? { self.quick.light_over() } else { Ok(()) }
+        if self.lay_month(own, high, Some(Swing::alone()))? {
+            self.quick.light_over()?;
+        }
+        self.quick.relight()
     }
 
     /// It folds if it was unfolded, and the other way round, the next time the panel is told how things are. Whether it is folded now.
@@ -347,15 +350,9 @@ impl Bar {
         self.joint.folded
     }
 
-    /// From the month to the panel's end. Where the pill has grown into it, its foot is where the pill was, and a click there shuts it: nothing that
-    /// can be clicked is that low.
-    pub(super) fn month_end(&self) -> f32 {
-        if self.apart() || self.screen.hangs() { self.px(END) } else { self.px(self.high()) }
-    }
-
     /// Under quick settings so high (`Joint::fits`): what it takes besides its weeks.
     pub(super) fn month_rest(&self) -> f32 {
-        self.px(BEFORE) - self.px(EDGE) + self.px(AFTER) + self.px(MONTH + DAYS) + self.month_end()
+        self.px(BEFORE) - self.px(EDGE) + self.px(AFTER) + self.px(MONTH + DAYS) + self.px(END)
     }
 
     /// How much higher the panel is with it, and what the quick settings leave it.
@@ -596,12 +593,6 @@ pub(super) mod tests {
             t.bar.fold_month();
             tell(&mut t)?;
             assert_eq!((spot(&t, Spot::Fold), t.bar.quick_size().1), (Some(fold), folded), "{look:?} {position:?}");
-            // Where the pill was, in a panel that is it grown, there is nothing else to click: that shuts it.
-            if look == Look::Islands && position == Edge::Bottom {
-                let (at, unfolded) = (t.bar.panel_at(Panel::Quick), t.bar.fold_month());
-                tell(&mut t)?;
-                assert!(!unfolded && (1..12).all(|n| t.bar.hit(at.x + at.w * n as f32 / 12.0, at.y + at.h - t.bar.px(t.bar.high()) + 1.0) == Some(Hit::System)));
-            }
         }
         Ok(())
     }
