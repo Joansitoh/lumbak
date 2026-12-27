@@ -272,6 +272,8 @@ const WM_FAKE_WINDOWS: u32 = WM_APP + 25;
 const WM_CALLS: u32 = WM_APP + 63;
 /// Posted by the trial of the main pill, with its step (see `fake_pill`).
 const WM_FAKE_PILL: u32 = WM_APP + 67;
+/// Posted when something the main pill asked of a worker is done: 0, the code of a notification is copied (and which).
+const WM_PILL_DONE: u32 = WM_APP + 68;
 /// Posted when something of the user's own icons is to change (`bar::own_icons`).
 const WM_OWN_ICONS: u32 = WM_APP + 30;
 /// Posted when a worker has read the icons the settings' page of them shows, or the bar's apps are others.
@@ -670,6 +672,19 @@ fn pretend_away(spot: Spot) {
         held.retain(|n| !away.contains(&n.id));
     }
     post(WM_NOTES_READ);
+}
+
+/// The code of notification `id` goes to the clipboard, and its card says so once it is there. In a trial the user's stays
+/// as it is.
+fn copy(id: u32, code: String, pretend: bool) {
+    std::thread::spawn(move || {
+        if pretend {
+            eprintln!("would copy a code");
+        } else if lumbak_platform::clipboard::copy(&code).is_err() {
+            return;
+        }
+        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PILL_DONE, WPARAM(0), LPARAM(id as isize)) };
+    });
 }
 
 /// A part of notification `id` is pressed. Of a made-up one it is said what it would have done; in a trial, only what
@@ -2390,6 +2405,9 @@ fn run() -> Result<()> {
                     fake_pill::play(m.wParam.0, bar, &painter, &mut mind)?;
                     mind.speak(&painter, &mut bars, &mut icons)?;
                 }
+            } else if m.hwnd.is_invalid() && m.message == WM_PILL_DONE {
+                bars.iter_mut().for_each(|bar| bar.copied(m.lParam.0 as u32));
+                mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_CALLS {
                 calls::heard();
                 for (i, bar) in bars.iter_mut().enumerate() {
@@ -3206,6 +3224,11 @@ fn run() -> Result<()> {
                                     Spot::Send(id) => {
                                         if !send_answer(&mut bars[i], &painter, &mind.held, id, fake)? {
                                             bars[i].answer(&painter, id)?;
+                                        }
+                                    }
+                                    Spot::Copy(id) => {
+                                        if let Some(code) = bars[i].code(id) {
+                                            copy(id, code, fake || trial);
                                         }
                                     }
                                     // (The list follows when Windows has let go of them.)

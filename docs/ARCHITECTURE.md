@@ -114,6 +114,10 @@ the screen it grows beside the bar, as the panels do. What goes on meanwhile is 
   without closing. One put away anywhere else leaves it too.
 - A call (`scenario="incomingCall"` in the toast) goes before the rest and stays until it is answered or gone. Its buttons are green and red only
   if the toast says which is which (`hint-buttonStyle`, or Windows' own "dismiss"): never by their words, which are in any language.
+- One that brings a code to sign in with (`core::code`, pure, with tests: 4 to 8 digits, also "123 456" and "G-123456", by a word for a code
+  and with nothing that makes a price, a date, an hour, a telephone or an order of them; in doubt, none) shows it in big digits, each on
+  its plate, with who sends it and a key that copies it. The key says "Copied" and the plates fill with green when it is in
+  the clipboard, not before. Its own buttons are left for the panel. Of a call no number is a code.
 - None comes in do-not-disturb, in a focus session or over a full-screen app. A bar that hides by itself comes in for it.
 - With a panel of that bar open there is no card: the pill says it in its row, as wide as its words, and a click brings its sender.
 - Its box takes the keyboard when it is clicked, and gives it back to whoever had it when it is left or sent.

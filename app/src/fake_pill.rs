@@ -19,9 +19,11 @@ enum Step {
     Box,
     Type,
     Send,
+    /// The code it brings is copied: it is only said.
+    Copy,
 }
 
-const STEPS: [Step; 6] = [Step::Over, Step::Out, Step::Cross, Step::Box, Step::Type, Step::Send];
+const STEPS: [Step; 7] = [Step::Over, Step::Out, Step::Cross, Step::Box, Step::Type, Step::Send, Step::Copy];
 
 fn note(id: u32, app: &str, name: &str, title: &str, text: &str, extra: Extra) -> notes::Note {
     let app = if app.is_empty() { String::new() } else { format!(r"C:\Windows\System32\{app}.exe") };
@@ -38,6 +40,7 @@ pub fn begin() {
     let button = |label: &str, tone| Button { label: label.into(), go: Go::App(label.into()), tone };
     let mail = note(1, "notepad", "Made-up mail", "Nobody in particular", "This is a made-up message, long enough to need a second line and to be cut at the end of it, for there are never three", Extra { buttons: vec![button("Mark as read", Tone::Plain)], ..Extra::default() });
     let chat = note(2, "mspaint", "Made-up chat", "Somebody", "Shall we?", Extra { reply: Some(Reply { input: "box".into(), hint: "Type a reply".into(), go: Go::App("answer".into()) }), ..Extra::default() });
+    let code = note(4, "", "Made-up messages", "A made-up bank", "482 913 is your made-up code. Tell nobody", Extra::default());
     let call = note(3, "", "Made-up calls", "Somebody is calling", "", Extra { call: true, buttons: vec![button("Answer", Tone::Good), button("Decline", Tone::Bad)], ..Extra::default() });
     std::thread::spawn(move || {
         let from = Instant::now();
@@ -73,6 +76,11 @@ pub fn begin() {
         step("something is typed", 600);
         does(Step::Send);
         step("and sent: the card closes", 2000);
+        hold(std::slice::from_ref(&code));
+        step("a code: big, on its plates", 1500);
+        does(Step::Copy);
+        step("it is copied: they fill one after another", 1800);
+        does(Step::Cross);
         hold(std::slice::from_ref(&call));
         step("somebody calls: it stays", 2000);
         hold(&[]);
@@ -96,6 +104,11 @@ pub fn play(n: usize, bar: &mut Bar, painter: &Painter, mind: &mut Mind) -> Resu
         (Some(Step::Cross), Some(id)) => mind.state.away(id, now),
         (Some(Step::Box), Some(id)) => bar.answer(painter, id)?,
         (Some(Step::Type), _) => bar.answer_typed(painter, "A made-up answer".encode_utf16())?,
+        (Some(Step::Copy), Some(id)) => {
+            if let Some(code) = bar.code(id) {
+                copy(id, code, true);
+            }
+        }
         (Some(Step::Send), Some(id)) => _ = send_answer(bar, painter, &mind.held, id, true)?,
         _ => {}
     }

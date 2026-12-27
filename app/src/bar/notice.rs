@@ -1,7 +1,8 @@
 //! A notification that has just come, on a card: the pill's own glass grows into it and closes in again when it goes. (In
 //! our look Base, whose pills are on one sheet, the card is a glass of its own that comes out of the pill, as the panels do,
 //! and the pill goes on saying what it said.) On it: who sends it and how many more wait, what it says, its buttons and the
-//! box to answer in, and what puts it away, with a ring around that empties as its time runs out.
+//! box to answer in, and what puts it away, with a ring around that empties as its time runs out. One that brings a code to
+//! sign in with shows that instead, big, and copies it.
 //!
 //! Which one shows, and for how long, is `lumbak_core::pill`'s; the pieces are the panel's (`home::Pieces`), and the box is
 //! `reply.rs`'. From one notification to the next the card stays, and what is on it goes through what was.
@@ -9,6 +10,7 @@ use super::home::{self, Key, Pieces, RAISED, Told};
 use super::reply::{self, Answer};
 use super::*;
 use lumbak_compose::{Level, Ring};
+use lumbak_core::code;
 use lumbak_core::pill::Notification;
 use lumbak_core::toast::{Extra, Tone};
 use std::time::Instant;
@@ -33,7 +35,16 @@ const UNDER: f32 = 10.0;
 const HIGH: f32 = 32.0;
 const STEP: f32 = 38.0;
 const GAP: f32 = 8.0;
-/// Of those that take a call and turn it down.
+/// The digits of a code: the plate of each (as wide as they fit, up to this), between two, in the middle of them, and how
+/// big they are. How long after one the next fills. The sender's icon under them, and from it to the words.
+const DIGIT: (f32, f32) = (36.0, 46.0);
+const TIGHT: f32 = 5.0;
+const HALVES: f32 = 12.0;
+const BIG: f32 = 24.0;
+const NEXT: u32 = 65;
+const SMALL: f32 = 32.0;
+const NEAR: f32 = 10.0;
+/// Of those that take a call and turn it down. (And of a code that is copied, the first.)
 const GOOD: Color = Color { A: 255, R: 24, G: 134, B: 75 };
 const BAD: Color = Color { A: 255, R: 205, G: 47, B: 47 };
 
@@ -57,12 +68,22 @@ pub(super) struct Card {
     /// How much of its time is left, and when that was last told to end.
     level: Level,
     ring: Ring,
-    /// The small letters, and the cross.
+    /// The small letters, the cross, and the digits of a code.
     small: Text,
     cross: Text,
+    big: Text,
     until: Option<Option<Instant>>,
+    /// The code it brings and the last one copied from it; and, once it is that one, its digits on their green plates.
+    code: Option<String>,
+    copied: Option<String>,
+    green: Vec<Surface>,
     /// What is on it: this, with so many more and what it carries; and whether its sender's icon was there.
     said: Option<(Notification, usize, Extra, bool)>,
+}
+
+/// They are the same thing, which is now another way: one takes the place of the other where it is.
+fn same(was: &Key, is: &Key) -> bool {
+    matches!((was, is), (Key::Note(was, _), Key::Note(is, _)) | (Key::Copy(was, _), Key::Copy(is, _)) if was == is)
 }
 
 impl Card {
@@ -137,13 +158,37 @@ impl Bar {
         card.pieces.point(&card.spots, spot)
     }
 
+    /// The code to copy from that notification's card, if it brings one.
+    pub fn code(&self, id: u32) -> Option<String> {
+        self.notice.as_ref().filter(|card| card.said.as_ref().is_some_and(|said| said.0.id == id))?.code.clone()
+    }
+
+    /// It is in the clipboard: its card says so when it is told again.
+    pub fn copied(&mut self, id: u32) {
+        let code = self.code(id);
+        if let (Some(card), Some(_)) = (&mut self.notice, &code) {
+            (card.copied, card.said) = (code, None);
+        }
+    }
+
+    /// The plates of a code of `many` digits, from the left and from `edge` down, in `room` px.
+    fn plates(&self, many: usize, room: f32) -> Vec<Shape> {
+        let (edge, gap, middle) = (self.px(EDGE), self.px(TIGHT), self.px(HALVES));
+        let halves = if many >= 6 && many.is_multiple_of(2) { middle - gap } else { 0.0 };
+        let w = ((room - halves + gap) / many as f32 - gap).floor().min(self.px(DIGIT.0));
+        let at = |n: usize| edge + n as f32 * (w + gap) + if n * 2 >= many { halves } else { 0.0 };
+        (0..many).map(|n| Shape { x: at(n), y: edge, w, h: self.px(DIGIT.1), r: self.corner(w / 2.0) }).collect()
+    }
+
     /// The pill grows into the card of that notification; or, if one is there, what is on it changes; or, with none, it
     /// closes in again. To be told each time anything of it is another.
     pub fn notice(&mut self, painter: &Painter, notice: Option<&Notice>, icons: &mut Icons) -> Result<()> {
         let Some(n) = notice.filter(|_| self.notices()) else { return self.notice_away() };
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
-        let icon = icons.get(&n.note.sender, px(SENDER) as u32);
+        // (Of a call no number is a code.)
+        let code = if n.note.call { None } else { code::of(&n.note.title, &n.note.text) };
+        let icon = icons.get(&n.note.sender, px(if code.is_some() { SMALL } else { SENDER }) as u32);
         let said = (n.note.clone(), n.more, n.extra.cloned().unwrap_or_default(), icon.is_some());
         let opening = self.notice.is_none();
         let mut card = match self.notice.take() {
@@ -162,12 +207,25 @@ impl Bar {
             return Ok(());
         }
         card.said = Some(said);
+        let copied = code.is_some() && code == card.copied;
+        if !copied || code != card.code {
+            card.green.drain(..).try_for_each(|green| green.leave())?;
+        }
+        card.code = code.clone();
 
         let none = Extra::default();
         let (id, extra) = (n.note.id, n.extra.unwrap_or(&none));
-        let (edge, wide, side, cross) = (px(EDGE), px(WIDE), px(SENDER), px(CROSS));
-        let left = edge + side + px(BESIDE);
-        let room = wide - left - edge - cross - px(AWAY);
+        let (edge, wide, cross) = (px(EDGE), px(WIDE), px(CROSS));
+        let (side, beside) = if code.is_some() { (px(SMALL), px(NEAR)) } else { (px(SENDER), px(BESIDE)) };
+        let left = edge + side + beside;
+        // What copies a code is as wide as it is once it has: the key doesn't jump.
+        let (copy, done) = (crate::say("Copy", "Copiar"), crate::say("Copied", "Copiado"));
+        let (check, slit) = ("\u{E73E}", px(6.0));
+        let key = match code {
+            Some(_) => (self.glyph.measure(check)?.0 + slit + self.face.measure(done)?.0.max(self.face.measure(copy)?.0) + 2.0 * px(EDGE)).round(),
+            None => 0.0,
+        };
+        let room = wide - left - edge - if code.is_some() { key + px(NEAR) } else { cross + px(AWAY) };
         // (One without a title goes by its sender's name, which isn't said twice.)
         let (name, title) = if n.note.title.trim().is_empty() { ("", n.name) } else { (n.name, &n.note.title[..]) };
         let text = n.note.text.trim();
@@ -179,20 +237,33 @@ impl Bar {
         let small = &card.small;
         let line = |text: &Text| -> Result<f32> { Ok(text.measure("0")?.1 - px(CLOSER)) };
         let (nh, th) = (if name.is_empty() && more.is_empty() { 0.0 } else { line(small)? }, line(face)?);
-        let sh = if text.is_empty() { 0.0 } else { dim.high(text, room, 2)? };
+        let sh = if text.is_empty() || code.is_some() { 0.0 } else { dim.high(text, room, 2)? };
         // The words are beside the icon, in its middle or as much under it as they need.
         let words = nh + th + sh;
-        let block = words.max(side);
-        let top = edge + ((block - words) / 2.0).round();
+        let block = if code.is_some() { px(DIGIT.1) } else { words.max(side) };
+        let foot = edge + block + px(UNDER);
+        let top = if code.is_some() { foot + ((px(HIGH) - words) / 2.0).round() } else { edge + ((block - words) / 2.0).round() };
         let rows = reply::Rows { high: px(HIGH), step: px(STEP), gap: px(GAP), round: self.corner(px(HIGH / 2.0)), loose: false };
-        let many = reply::rows(extra);
-        let under = edge + block + px(UNDER);
-        let high = if many == 0 { edge + block + edge } else { under + px(STEP) * many as f32 - px(STEP - HIGH) + edge };
+        // (With a code there is one row, which isn't its own: those are in the panel, as all it says.)
+        let many = if code.is_some() { 1 } else { reply::rows(extra) };
+        let high = if many == 0 { edge + block + edge } else { foot + px(STEP) * many as f32 - px(STEP - HIGH) + edge };
+        let digits = self.plates(code.as_ref().map_or(0, String::len), wide - 2.0 * edge - cross - px(AWAY));
+        let digit = |dc: &Context, n: usize, at: Shape| -> Result<()> {
+            let what = code.as_deref().and_then(|code| code.get(n..n + 1)).unwrap_or_default();
+            let (w, h) = card.big.measure(what)?;
+            card.big.draw(dc, what, at.x + ((at.w - w) / 2.0).round(), at.y + ((at.h - h) / 2.0).round(), f32::MAX)
+        };
 
         let mut told = Told { stand: &card.pieces.stand, old: std::mem::take(&mut card.pieces.parts), parts: Vec::new() };
-        told.show(Key::Note(id, many), (0.0, 0.0), (wide, high), format!("{title}\n{text}\n{}\n{}", icon.is_some(), reply::says(extra)), &mut |dc, spots| {
+        // (A code is a card of another kind, as if it had more rows than any.)
+        let kind = if code.is_some() { usize::MAX } else { many };
+        told.show(Key::Note(id, kind), (0.0, 0.0), (wide, high), format!("{title}\n{text}\n{}\n{}", icon.is_some(), reply::says(extra)), &mut |dc, spots| {
             spots.push((Shape { x: 0.0, y: 0.0, w: wide, h: high, r: 0.0 }, Spot::Note(id)));
-            let at = Shape { x: edge, y: edge, w: side, h: side, r: self.corner(px(CURVE)) };
+            for (n, at) in digits.iter().enumerate() {
+                fill(dc, *at, RAISED)?;
+                digit(dc, n, *at)?;
+            }
+            let at = Shape { x: edge, y: if code.is_some() { foot } else { edge }, w: side, h: side, r: self.corner((side * CURVE / SENDER).round()) };
             match icon {
                 Some(p) => lumbak_compose::cover(dc, &p.bgra, (p.w, p.h), at)?,
                 // Whoever sent it has no picture anywhere: a bell, as Windows puts its own.
@@ -203,10 +274,13 @@ impl Bar {
                 }
             }
             face.draw(dc, title, left, top + nh, room)?;
+            if code.is_some() {
+                return Ok(());
+            }
             if !text.is_empty() {
                 dim.write(dc, text, (left, top + nh + th), room, 2)?;
             }
-            let parts = reply::parts(id, extra, (left, under), wide - left - edge, &rows, &plain)?;
+            let parts = reply::parts(id, extra, (left, foot), wide - left - edge, &rows, &plain)?;
             for (at, spot) in &parts {
                 let tone = if let Spot::Act(_, n) = spot { extra.buttons.get(*n).map(|b| b.tone) } else { None };
                 match tone {
@@ -238,7 +312,39 @@ impl Bar {
             spots.push((Shape { x: 0.0, y: 0.0, w: cross, h: cross, r: self.corner(cross / 2.0) }, Spot::Dismiss(id)));
             Ok(())
         })?;
+        if code.is_some() {
+            told.show(Key::Copy(id, copied), (wide - edge - key, foot), (key, px(HIGH)), String::new(), &mut |dc, spots| {
+                let at = Shape { x: 0.0, y: 0.0, w: key, h: px(HIGH), r: self.corner(px(HIGH / 2.0)) };
+                let accent = self.accent(false);
+                let (ground, ink, says) = if copied { (GOOD, WHITE, done) } else { (accent, accent::ink(accent, accent::WORDS), copy) };
+                fill(dc, at, ground)?;
+                let (words, sign) = (face.tinted(ink), self.glyph.tinted(ink));
+                let ((w, h), (sw, sh)) = (words.measure(says)?, sign.measure(check)?);
+                let before = if copied { sw + slit } else { 0.0 };
+                let x = ((key - w - before) / 2.0).round();
+                if copied {
+                    sign.draw(dc, check, x, ((at.h - sh) / 2.0).round(), f32::MAX)?;
+                }
+                words.draw(dc, says, x + before, ((at.h - h) / 2.0).round(), f32::MAX)?;
+                spots.push((at, Spot::Copy(id)));
+                Ok(())
+            })?;
+        }
         let Told { old, mut parts, .. } = told;
+        if let (true, true, Some(body)) = (copied, card.green.is_empty(), parts.iter().find(|p| matches!(p.key, Key::Note(..)))) {
+            for (n, at) in digits.iter().enumerate() {
+                let green = Surface::new(painter, at.w as u32, at.h as u32)?;
+                green.paint(|dc| {
+                    let at = Shape { x: 0.0, y: 0.0, ..*at };
+                    fill(dc, at, GOOD)?;
+                    digit(dc, n, at)
+                })?;
+                green.place(at.x, at.y)?;
+                body.piece.surface.visual().Children()?.InsertAtTop(green.visual())?;
+                green.enter_after(NEXT * n as u32, 0.0, 0.0)?;
+                card.green.push(green);
+            }
+        }
         for part in &mut parts {
             if part.new && part.key == Key::Cross {
                 part.piece.surface.visual().Children()?.InsertAtTop(card.ring.visual())?;
@@ -278,7 +384,7 @@ impl Bar {
             if part.new {
                 part.piece.put(part.x, high - part.y)?;
                 // (The same one, which carries something it wasn't known to: in its place.)
-                match old.iter().find(|o| matches!((&o.key, &part.key), (Key::Note(was, _), Key::Note(is, _)) if was == is)) {
+                match old.iter().find(|o| same(&o.key, &part.key)) {
                     Some(last) => {
                         last.piece.go(last.x, high - last.y, swing)?;
                         part.piece.surface.cross(&last.piece.surface, 180)?;
@@ -289,13 +395,11 @@ impl Bar {
                 part.piece.go(part.x, high - part.y, swing)?;
             }
         }
-        card.pieces.parts = parts;
-        for part in old {
-            if !matches!(part.key, Key::Note(was, _) if was == id) {
-                part.piece.surface.exit(0.0, -by)?;
-            }
-            self.bin(part);
+        for part in old.iter().filter(|o| !parts.iter().any(|p| same(&o.key, &p.key))) {
+            part.piece.surface.exit(0.0, -by)?;
         }
+        card.pieces.parts = parts;
+        old.into_iter().for_each(|part| self.bin(part));
         self.keep_draft(painter, |there| there == id)
     }
 
@@ -315,7 +419,8 @@ impl Bar {
         let level = Level::new(painter)?;
         let ring = Ring::new(painter, &level, self.px(CROSS), self.px(THICK), Color { A: 225, ..WHITE }.into(), Color { A: 40, ..WHITE }.into())?;
         let (small, cross) = (Text::new(painter, self.px(LITTLE), 400, Color { A: 150, ..WHITE })?, Text::glyphs(painter, self.px(SIGN), WHITE)?);
-        Ok(Card { pieces, spots: Vec::new(), glass, level, ring, small, cross, until: None, said: None })
+        let big = Text::new(painter, self.px(BIG), 600, WHITE)?;
+        Ok(Card { pieces, spots: Vec::new(), glass, level, ring, small, cross, big, until: None, code: None, copied: None, green: Vec::new(), said: None })
     }
 
     /// The card closes into the pill, and what that says comes back.
@@ -440,6 +545,49 @@ mod tests {
         assert_eq!(body(&t), [true; 3], "it isn't gone through");
         comes(&mut t, &one, Some(&extra), 1)?;
         assert_eq!(body(&t), [false, true, false]);
+        Ok(())
+    }
+
+    /// A code to sign in with is shown big and copied from there, on every edge, however many its digits are; once it is
+    /// copied its plates are green, and with the next one they aren't.
+    #[test]
+    fn a_code_is_shown_big_and_copied() -> Result<()> {
+        for (look, edge, scale, text, code) in [
+            (Look::Islands, Edge::Bottom, 1.0, "482 913 is your made-up code", "482913"),
+            (Look::Islands, Edge::Left, 1.25, "Your code is 4829", "4829"),
+            (Look::Base, Edge::Top, 1.5, "Your code is 48291300", "48291300"),
+            (Look::Base, Edge::Right, 1.0, "Your code is 48291", "48291"),
+        ] {
+            let mut t = seen(look, edge, scale)?;
+            let one = note(1, "A made-up bank with a name that is far longer than there is room for on it", text);
+            comes(&mut t, &one, Some(&carries(&[("Mark as read", Tone::Plain)], true)), 2)?;
+            assert_eq!(t.bar.code(1).as_deref(), Some(code));
+            assert_eq!(t.bar.code(2), None);
+            let at = t.bar.notice_at().unwrap();
+            let all = t.bar.plates(code.len(), at.w - 2.0 * t.bar.px(EDGE) - t.bar.px(CROSS + AWAY));
+            assert!(all.windows(2).all(|two| two[0].x + two[0].w < two[1].x), "{all:?}");
+            let last = all[all.len() - 1];
+            assert!(last.w >= t.bar.px(BIG) && last.x + last.w <= at.w - t.bar.px(EDGE + CROSS), "{all:?}");
+            let spots = &t.bar.notice.as_ref().unwrap().spots;
+            assert!(!spots.iter().any(|(_, s)| matches!(s, Spot::Act(..) | Spot::Answer(_))));
+            let (key, _) = *spots.iter().find(|s| s.1 == Spot::Copy(1)).unwrap();
+            assert!(t.bar.beneath(at.x + key.x + key.w / 2.0, at.y + key.y + key.h / 2.0) == Some(Hit::Home(Spot::Copy(1))));
+            looked_at(&t, &format!("code-{}", code.len()))?;
+
+            t.bar.copied(2);
+            assert!(t.bar.notice.as_ref().unwrap().copied.is_none(), "another's");
+            t.bar.copied(1);
+            comes(&mut t, &one, None, 2)?;
+            assert_eq!(t.bar.notice.as_ref().unwrap().green.len(), code.len());
+            looked_at(&t, &format!("copied-{}", code.len()))?;
+            comes(&mut t, &note(2, "Somebody", "Your code is 7777"), None, 0)?;
+            assert!(t.bar.notice.as_ref().unwrap().green.is_empty());
+            comes(&mut t, &note(3, "Somebody", "Hello"), None, 0)?;
+            assert_eq!(t.bar.code(3), None);
+            let call = Notification { call: true, ..note(4, "Somebody", "Your code is 7777") };
+            comes(&mut t, &call, None, 0)?;
+            assert_eq!(t.bar.code(4), None);
+        }
         Ok(())
     }
 

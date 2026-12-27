@@ -1807,3 +1807,9 @@ Volume de cada app
 
 {many} more
 mais {many}
+
+Copy
+Copiar
+
+Copied
+Copiado

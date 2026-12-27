@@ -9,6 +9,7 @@ pub mod banners;
 pub mod calls;
 pub mod charm;
 pub mod choose;
+pub mod code;
 pub mod cover;
 pub mod devices;
 pub mod drawer;

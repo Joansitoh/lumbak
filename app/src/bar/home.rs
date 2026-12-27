@@ -106,6 +106,8 @@ pub enum Spot {
     Act(u32, usize),
     Answer(u32),
     Send(u32),
+    /// The code that notification brings goes to the clipboard.
+    Copy(u32),
     Clear,
     Earlier,
     Later,
@@ -225,6 +227,8 @@ pub(super) enum Key {
     /// it away.
     Sender(String, usize),
     Cross,
+    /// What copies the code that one brings; and the same once it is copied.
+    Copy(u32, bool),
 }
 
 pub(super) type Spots = Vec<(Shape, Spot)>;
