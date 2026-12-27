@@ -32,7 +32,8 @@ pub(super) fn rows(extra: &Extra) -> usize {
     usize::from(extra.reply.is_some()) + usize::from(!extra.buttons.is_empty())
 }
 
-fn label(button: &Button) -> &str {
+/// What a button of a notification says.
+pub fn label(button: &Button) -> &str {
     if button.label.is_empty() { crate::say("Dismiss", "Descartar") } else { &button.label }
 }
 
@@ -344,7 +345,7 @@ mod tests {
 
     fn extra(buttons: usize, reply: bool) -> Extra {
         let go = || Go::App("made up".into());
-        let buttons = (0..buttons).map(|n| Button { label: format!("A long enough button {n}"), go: go() }).collect();
+        let buttons = (0..buttons).map(|n| Button { label: format!("A long enough button {n}"), go: go(), tone: Default::default() }).collect();
         Extra { buttons, reply: reply.then(|| Reply { input: "box".into(), hint: "Type".into(), go: go() }), ..Extra::default() }
     }
 
@@ -389,6 +390,6 @@ mod tests {
 
     #[test]
     fn windows_own_button_is_said_by_us() {
-        assert!(!label(&Button { label: String::new(), go: Go::Dismiss }).is_empty());
+        assert!(!label(&Button { label: String::new(), go: Go::Dismiss, tone: Default::default() }).is_empty());
     }
 }

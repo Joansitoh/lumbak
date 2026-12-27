@@ -294,7 +294,7 @@ mod tests {
     fn the_flag_lists_what_there_is() -> Result<()> {
         use lumbak_core::toast::{Button, Extra, Go, Reply};
         let go = || Go::App("made up".into());
-        let button = |label: &str| Button { label: label.into(), go: go() };
+        let button = |label: &str| Button { label: label.into(), go: go(), tone: Default::default() };
         let carries = Extra { buttons: vec![button("Mark as read"), button("Later")], reply: Some(Reply { input: "box".into(), hint: "Type a reply".into(), go: go() }), ..Extra::default() };
         let long = "Somebody has written something long enough to need more than one line of a card, and then some more of it";
         let some = [note(5, "Made-up mail", "Nothing of the user's", carries), note(4, "Chat", long, Extra::default())];
@@ -320,7 +320,7 @@ mod tests {
     fn the_flags_list_answers_to_the_pointer() -> Result<()> {
         use lumbak_core::toast::{Button, Extra, Go, Reply};
         let go = || Go::App("made up".into());
-        let carries = Extra { buttons: vec![Button { label: "Mark as read".into(), go: go() }, Button { label: "Later".into(), go: go() }], reply: Some(Reply { input: "box".into(), hint: "Type a reply".into(), go: go() }), ..Extra::default() };
+        let carries = Extra { buttons: vec![Button { label: "Mark as read".into(), go: go(), tone: Default::default() }, Button { label: "Later".into(), go: go(), tone: Default::default() }], reply: Some(Reply { input: "box".into(), hint: "Type a reply".into(), go: go() }), ..Extra::default() };
         let some = [note(5, "Made-up mail", "Nothing of the user's", carries), note(4, "Chat", "Nor this", Extra::default())];
         let mut trial = Seen::new(Look::Windows7, false, 1.0)?;
         trial.bar.open(Some(Panel::Notes))?;

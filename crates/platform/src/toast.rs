@@ -158,8 +158,8 @@ fn written_on(link: &Path) -> Option<(String, GUID)> {
 
 /// The elements that say what a toast does. None: it isn't XML.
 fn elements(xml: &str) -> Option<Vec<Element>> {
-    const SAID: [&str; 9] = ["id", "type", "launch", "content", "arguments", "activationType", "placement", "placeHolderContent", "defaultInput"];
-    const HINTS: [&str; 2] = ["hint-inputId", "hint-toolTip"];
+    const SAID: [&str; 10] = ["id", "type", "launch", "content", "arguments", "activationType", "placement", "placeHolderContent", "defaultInput", "scenario"];
+    const HINTS: [&str; 3] = ["hint-inputId", "hint-toolTip", "hint-buttonStyle"];
     let document = XmlDocument::new().ok()?;
     // (Windows' reader takes no DTD unless it is told to: nothing outside the toast is asked for.)
     document.LoadXml(&HSTRING::from(xml)).ok()?;
@@ -321,7 +321,7 @@ mod tests {
         let extra = read(&elements(CHAT).unwrap(), true);
         assert_eq!(extra.launch, Some(Go::App("open&key=1".into())));
         assert_eq!(extra.reply.map(|r| (r.input, r.hint, r.go)), Some(("box".into(), "Type a reply".into(), Go::App("send".into()))));
-        assert_eq!(extra.buttons, [Button { label: "Edit".into(), go: Go::Link("made-up:edit?a=1&b=2".into()) }]);
+        assert_eq!(extra.buttons, [Button { label: "Edit".into(), go: Go::Link("made-up:edit?a=1&b=2".into()), tone: Default::default() }]);
     }
 
     #[test]

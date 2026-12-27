@@ -32,11 +32,23 @@ pub enum Go {
     Dismiss,
 }
 
+/// What its app says a button is, by the colour it asks for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tone {
+    #[default]
+    Plain,
+    /// Green: it takes what is offered (a call).
+    Good,
+    /// Red: it turns it down.
+    Bad,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Button {
     /// Empty: whoever shows it says it, in the user's language. (Only for [`Go::Dismiss`].)
     pub label: String,
     pub go: Go,
+    pub tone: Tone,
 }
 
 /// A box to answer in, and the button beside it, which sends what is typed.
@@ -53,6 +65,8 @@ pub struct Reply {
 pub struct Extra {
     /// None: a click on it opens the app.
     pub launch: Option<Go>,
+    /// Somebody is calling: it is the toast of a call that comes in.
+    pub rings: bool,
     pub buttons: Vec<Button>,
     pub reply: Option<Reply>,
     /// What each of its inputs has before the user touches it: Windows hands them all to the app, whichever button is
@@ -75,6 +89,7 @@ pub fn read(elements: &[Element], takes: bool) -> Extra {
     let mut extra = Extra {
         launch: named("toast").next().and_then(|t| go(t.get("activationType"), t.get("launch"))),
         inputs: named("input").take(MOST).map(|i| (i.get("id").into(), i.get("defaultInput").into())).collect(),
+        rings: named("toast").any(|t| t.get("scenario") == "incomingCall"),
         ..Extra::default()
     };
     let text = named("input").take(MOST).find(|i| i.get("type") == "text" && !i.get("id").is_empty());
@@ -89,7 +104,14 @@ pub fn read(elements: &[Element], takes: bool) -> Extra {
             }
             // (One with only a picture can't be told from another.)
             None if label.is_empty() && go != Go::Dismiss => {}
-            None if extra.buttons.len() < MOST => extra.buttons.push(Button { label, go }),
+            None if extra.buttons.len() < MOST => {
+                let tone = match action.get("hint-buttonStyle") {
+                    "Success" => Tone::Good,
+                    "Critical" => Tone::Bad,
+                    _ => Tone::Plain,
+                };
+                extra.buttons.push(Button { label, go, tone });
+            }
             None => {}
         }
     }
@@ -133,7 +155,7 @@ mod tests {
     }
 
     fn button(label: &str, go: Go) -> Button {
-        Button { label: label.into(), go }
+        Button { label: label.into(), go, tone: Tone::Plain }
     }
 
     /// A message, as a chat app sends it: a click, a box with its button, another button and one of its menu.
@@ -184,6 +206,14 @@ mod tests {
     #[test]
     fn a_link_to_nowhere_is_nothing() {
         assert_eq!(read(&[element("toast", &[("activationType", "protocol")])], true).launch, None);
+    }
+
+    #[test]
+    fn a_call_says_so_and_which_button_is_which() {
+        let act = |style| element("action", &[("content", "x"), ("arguments", "a"), ("hint-buttonStyle", style)]);
+        let extra = read(&[element("toast", &[("scenario", "incomingCall")]), act("Critical"), act("Success"), act("made up")], true);
+        assert!(extra.rings && !read(&chat(), true).rings);
+        assert_eq!(extra.buttons.iter().map(|b| b.tone).collect::<Vec<_>>(), [Tone::Bad, Tone::Good, Tone::Plain]);
     }
 
     #[test]

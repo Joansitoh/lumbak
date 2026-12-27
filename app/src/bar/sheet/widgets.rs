@@ -157,6 +157,7 @@ pub(in crate::bar) fn told(widget: Widget) -> (&'static str, &'static str, &'sta
         Widget::Load => ("\u{E9D9}", say("System", "Sistema"), say("Processor, memory, graphics, disk and network, on a pill.", "Procesador, memoria, gráfica, disco y red, en una píldora.")),
         Widget::Ai => ("\u{E99A}", say("AI usage", "Uso de IA"), say("How much you have used of your AI plans.", "Cuánto has gastado de tus planes de IA.")),
         Widget::Devices => ("\u{E962}", say("Peripherals", "Periféricos"), say("The battery of your mouse, keyboard, headphones and controller.", "La batería de tu ratón, teclado, auriculares y mando.")),
+        Widget::Talk => ("\u{E717}", say("Calls", "Llamadas"), say("Only there during a call: mute yourself or answer from the bar.", "Solo sale durante una llamada: silénciate o responde desde la barra.")),
     }
 }
 
@@ -168,6 +169,8 @@ fn lacks(widget: Widget, chosen: &Settings, out: impl Fn(Ai) -> bool) -> Option<
         Widget::Ai if chosen.ai_providers.is_empty() => Some(crate::say("Nothing to show: add a provider.", "Nada que mostrar: añade un proveedor.")),
         Widget::Ai => chosen.ai_providers.iter().all(|ai| out(*ai)).then(|| crate::say("Nothing to show: none of them is signed in.", "Nada que mostrar: ninguno tiene sesión.")),
         Widget::Devices if chosen.devices_kinds.is_empty() => Some(crate::say("Nothing to show: turn on one of its kinds.", "Nada que mostrar: activa alguno de sus tipos.")),
+        // (It says of itself that it is only there during a call.)
+        Widget::Talk => None,
         Widget::Devices => crate::devices::none().then(|| crate::say("Nothing to show: no device was found.", "Nada que mostrar: no se ha encontrado ninguno.")),
     }
 }
@@ -399,6 +402,7 @@ impl<'a> Plan<'a> {
             Of::Widget(Widget::Load) => self.load_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Ai) => self.ai_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Devices) => self.devices_parts(&mut parts, w, chosen)?,
+            Of::Widget(Widget::Talk) => self.talk_parts(&mut parts, w, chosen)?,
             Of::Quick => self.quick_parts(&mut parts, w, chosen)?,
         }
         Ok(parts)
@@ -478,6 +482,16 @@ impl<'a> Plan<'a> {
             (say("Only when one is low", "Solo si alguna está baja"), say("Hides the pill while all of them have enough.", "Oculta la píldora mientras todos tengan suficiente."), Control::Switch(chosen.devices_only_low, Some(with(&|s| s.devices_only_low ^= true))), on),
         ];
         self.under(parts, "shown", |plan| plan.lines(0.0, 0.0, w, &rows, true))
+    }
+
+    /// Nothing to choose: only what one may wonder at.
+    fn talk_parts(&self, parts: &mut Vec<Part<'a>>, w: f32, chosen: &Settings) -> Result<()> {
+        self.under(parts, "hint", |plan| {
+            plan.rule(w);
+            let pen = if chosen.has(Widget::Talk) { Pen::Dim } else { Pen::FaintDim };
+            plan.word(pen, crate::say("Windows does the muting, so the app's own icon doesn't change.", "Silencia Windows, así que el icono de la propia app no cambia."), plan.px(18.0), plan.px(ROW / 2.0), w - plan.px(36.0))?;
+            Ok(plan.px(ROW))
+        })
     }
 
     /// The user's providers, how they are shown, and the ones there are to add.

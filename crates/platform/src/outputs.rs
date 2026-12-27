@@ -115,6 +115,7 @@ pub fn watch(changed: fn()) -> bool {
 
 /// `status` hears Windows' audio devices for both.
 pub(crate) fn tell() {
+    crate::talk::again();
     if let Some(changed) = CHANGED.get() {
         changed();
     }

@@ -11,6 +11,7 @@ use lumbak_core::settings::{ValueLook, Widget};
 use std::borrow::Cow;
 
 mod standing;
+pub mod talk;
 
 /// The ring and how thick its line is, from it to the mark, and from the mark to the number.
 const RING: f32 = 15.0;
@@ -257,12 +258,13 @@ pub(super) struct Button {
     spins: bool,
 }
 
-/// Which button that is, and its sign: Task Manager, asking again, or Windows' settings of the devices.
+/// Which button that is, and its sign: Task Manager, asking again, Windows' settings of the devices, or the call's app.
 pub(super) fn button_of(widget: Widget) -> (Hit, &'static str) {
     match widget {
         Widget::Load => (Hit::Tasks, "\u{E9D9}"),
         Widget::Ai => (Hit::Again, "\u{E72C}"),
         Widget::Devices => (Hit::Bluetooth, "\u{E713}"),
+        Widget::Talk => (Hit::Talk(talk::Key::Open), "\u{E8A7}"),
     }
 }
 
@@ -330,6 +332,8 @@ pub(super) struct Shown {
     between: f32,
     /// The pill has something to tell; else it waits out of sight.
     shows: bool,
+    /// How wide what it tells is, whole and the short way, if it isn't in `items` (`talk`).
+    own: Option<(f32, f32)>,
     pub stand: Stand,
     /// The panel's, while it is open.
     rows: Vec<Row>,
@@ -338,7 +342,7 @@ pub(super) struct Shown {
 
 impl Shown {
     pub fn new(painter: &Painter, scale: f32, glass: Glass) -> Result<Self> {
-        Ok(Shown { glass, items: Vec::new(), between: 0.0, shows: false, stand: Stand::new(painter, (WIDE * scale).round())?, rows: Vec::new(), size: (1.0, 1.0) })
+        Ok(Shown { glass, items: Vec::new(), between: 0.0, shows: false, own: None, stand: Stand::new(painter, (WIDE * scale).round())?, rows: Vec::new(), size: (1.0, 1.0) })
     }
 }
 
@@ -349,7 +353,7 @@ impl Shown {
 
     /// How wide what the pill says is, whole and told the short way: nothing, out of sight.
     pub fn widths(&self) -> (f32, f32) {
-        if self.shows { (self.wide(false), self.wide(true)) } else { (0.0, 0.0) }
+        if self.shows { self.own.unwrap_or_else(|| (self.wide(false), self.wide(true))) } else { (0.0, 0.0) }
     }
 }
 
@@ -496,6 +500,9 @@ impl Bar {
 
     /// The pill, which is on its way to that width, tells its values the short way or whole, as `fit` says now.
     pub(super) fn narrow(&self, widget: Widget) -> Result<()> {
+        if widget == Widget::Talk {
+            return self.fold_talk();
+        }
         self.widgets[widget as usize].items.iter().try_for_each(|item| item.fold(self.fit.narrow[widget as usize]))?;
         self.spread(widget, |_| false)
     }
@@ -603,6 +610,9 @@ impl Bar {
             let is = to == Some(Panel::Widget(widget));
             if self.grown(widget) == is {
                 continue;
+            }
+            if widget == Widget::Talk && !apart {
+                self.turn_talk(is)?;
             }
             let shown = &mut self.widgets[widget as usize];
             let turn = |visual| if is { leave(visual) } else { arrive(visual) };

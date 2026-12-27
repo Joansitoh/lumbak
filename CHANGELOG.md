@@ -18,6 +18,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Edit the quick settings in place: the pencil lets you add, remove and drag the buttons.
 - Apps show their unread messages on the taskbar, how far a download or a copy has got, and light up in orange when they need you, in each look's own way.
 - Build your own Start menu: its pencil turns it into blocks (your pins, the calendar, music, the volume mixer, a timer, a to-do list, system load and more) to add, drag and resize.
+- New widget, Calls: during a call it shows the app, how long it has lasted, and keys to mute your microphone or the sound. When someone calls, answer or decline from the bar. Turn it on in Settings > Widgets.
 
 ### Improved
 

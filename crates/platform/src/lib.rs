@@ -35,6 +35,7 @@ pub mod radios;
 pub mod sessions;
 pub mod start_pins;
 pub mod status;
+pub mod talk;
 pub mod taskbar;
 pub mod toast;
 pub mod tray;

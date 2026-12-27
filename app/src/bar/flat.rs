@@ -95,7 +95,7 @@ pub(super) struct Flat {
 }
 
 /// The panels that have a glass of their own on one bar.
-pub(super) const BOARDS: [Panel; 6] = [Panel::Home, Panel::Quick, Panel::Month, Panel::Widget(Widget::Load), Panel::Widget(Widget::Ai), Panel::Widget(Widget::Devices)];
+pub(super) const BOARDS: [Panel; 7] = [Panel::Home, Panel::Quick, Panel::Month, Panel::Widget(Widget::Load), Panel::Widget(Widget::Ai), Panel::Widget(Widget::Devices), Panel::Widget(Widget::Talk)];
 
 /// Start's mark, white and as it is under the pointer.
 enum Logo {
@@ -392,8 +392,8 @@ impl Bar {
         let (row, h) = (self.row(f), self.px(self.high()));
         let y = self.screen.deep() - self.px(self.lift) + self.sunk() - h;
         let at = |x: f32, end: f32| Shape { x, y, w: end - x, h, r: 0.0 };
-        let [load, ai, devices] = row.widgets.map(|s| at(s.x, s.end()));
-        [load, at(0.0, 0.0), at(0.0, row.apps.end()), at(row.tray.x, row.signs.end()), at(row.clock.x, row.clock.end()), ai, devices].map(|s| self.screen.turn(s))
+        let [load, ai, devices, talk] = row.widgets.map(|s| at(s.x, s.end()));
+        [load, at(0.0, 0.0), at(0.0, row.apps.end()), at(row.tray.x, row.signs.end()), at(row.clock.x, row.clock.end()), ai, devices, talk].map(|s| self.screen.turn(s))
     }
 
     /// The stretch of the flat bar that is `on`'s. (An app's is the same with its row in sight or not.)
@@ -875,6 +875,7 @@ pub fn pretend(bar: windows::Win32::Foundation::HWND, edge: Edge, ask: fn()) {
         Hit::Widget(Widget::Load) => "the load",
         Hit::Widget(Widget::Ai) => "the plans",
         Hit::Widget(Widget::Devices) => "the peripherals",
+        Hit::Widget(Widget::Talk) => "the call",
         Hit::Arrow => "the arrow",
         Hit::Tray(_) => "an icon of the tray",
         Hit::Sign(_) | Hit::System => "the signs",

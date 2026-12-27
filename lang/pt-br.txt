@@ -1846,3 +1846,32 @@ Livres
 
 No peripherals
 Nenhum periférico
+
+# ---- The calls' widget
+
+Calls
+Chamadas
+
+Only there during a call: mute yourself or answer from the bar.
+Só aparece durante uma chamada: silencie-se ou atenda pela barra.
+
+Windows does the muting, so the app's own icon doesn't change.
+Quem silencia é o Windows, então o ícone do próprio aplicativo não muda.
+
+Microphone
+Microfone
+
+Sound
+Som
+
+Mute microphone
+Silenciar microfone
+
+Unmute microphone
+Ativar microfone
+
+Mute sound
+Silenciar som
+
+Unmute sound
+Ativar som

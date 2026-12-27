@@ -45,6 +45,7 @@ pub mod state;
 pub mod store;
 pub mod svg;
 pub mod switch;
+pub mod talk;
 pub mod tiles;
 pub mod timer;
 pub mod tint;
