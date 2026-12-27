@@ -408,6 +408,26 @@ mod tests {
         Ok(())
     }
 
+    /// At twice the size they are as far from each other as twice; and with no room for all, the number goes and the icons
+    /// stay in the middle of a pill as wide as they are.
+    #[test]
+    fn they_are_told_the_short_way_and_at_any_scale() -> Result<()> {
+        let long = |scale: f32, pins: usize| -> Result<(f32, f32, bool)> {
+            let mut t = Seen::on(Settings { notifications: News::Own, ..Settings::default() }, scale, (1000, 640))?;
+            let apps: Vec<_> = (0..pins).map(|n| lumbak_platform::wins::Button { app: Seen::app(n % 5) + &n.to_string(), windows: Vec::new(), recent: 0 }).collect();
+            t.bar.show(&t.painter, &mut t.icons, &apps, 0)?;
+            hold(&mut t, 12, 0, None)?;
+            looked_at(&t, &format!("notes-scale-{scale}-{pins}"))?;
+            let pile = t.bar.news.pile.as_ref().unwrap();
+            Ok((t.bar.widget_wide(OF), pile.long.1, t.bar.fit.narrow[OF as usize]))
+        };
+        let ((one, icons, narrow), (two, twice, _)) = (long(1.0, 3)?, long(2.0, 1)?);
+        assert!(!narrow && one > icons && twice == 2.0 * icons && two >= twice);
+        let (wide, icons, narrow) = long(1.0, 18)?;
+        assert!(narrow && wide == icons, "{wide} {icons}");
+        Ok(())
+    }
+
     #[test]
     fn a_number_is_never_of_more_than_three_figures() {
         assert_eq!([1, 9, 10, 99, 100, 12000].map(figures), ["1", "9", "10", "99", "99+", "99+"]);
