@@ -21,6 +21,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Templates for the Start menu, each with a small picture: My day, Work, Focus, Leisure, My PC, Development and more. Press the menu's pencil, then Templates. The one you make by hand is kept as Mine.
 - New widget, Calls: during a call it shows the app and keys to mute your microphone or the sound, and how long it has lasted when you point at it. In Discord the keys are Discord's own mute and deafen. When someone calls, answer or decline from the bar. Turn it on in Settings > Widgets.
 - Click the music in the main pill's panel for a big player: its cover, the time left, shuffle and repeat, the app's own volume and where the sound goes. Each button says what it does when you point at it.
+- Like the song from the main pill's panel and the big player: a heart beside previous, play and next.
+- The buttons that apps put under their preview are there, as in Windows: like and skip in Spotify, or camera, mute and hang up in Discord, beside the app's volume.
 - The song's lyrics in that player, line by line as it is sung; click a line to go there. They come from LRCLIB, which gets the title, artist and length only while you look at them.
 - Alt + Tab has a new look, Carousel: your windows in depth, the chosen one big in front and the others behind it at its sides. Choose it in Settings > Alt + Tab.
 - A notification grows out of the main pill as a card, with its buttons, a box to reply and a ring around its X that shows how long it stays. A call stays until it is answered.

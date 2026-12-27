@@ -878,6 +878,7 @@ impl Bar {
             Hit::Widget(widget) => half(row[widget.part() as usize]),
             Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(talk::Key::Open) => self.head_button().map_or(0.0, |(_, b)| half(b)),
             Hit::Talk(key) => self.talk_foot(key).map_or(0.0, |at| self.pair(at).0),
+            Hit::Home(Spot::Own) => self.own_place().map_or(0.0, half),
             Hit::Home(spot) => half(self.home_spot(spot).unwrap_or(pill)),
             _ => half(pill),
         }
@@ -1013,6 +1014,7 @@ impl Bar {
                 None => apps,
             },
             Hit::Inside(_) => self.folder_at().unwrap_or(apps),
+            Hit::Home(Spot::Own) => self.own_place().unwrap_or(apps),
             Hit::Home(spot) => self.home_spot(spot).unwrap_or(apps),
             _ => apps,
         }

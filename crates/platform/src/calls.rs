@@ -1,4 +1,5 @@
-//! What programs say on their buttons of the taskbar (`ITaskbarList3`): how far something has got, and a badge.
+//! What programs say on their buttons of the taskbar (`ITaskbarList3`): how far something has got, and a badge. (The buttons
+//! they put under their windows' previews come this way too: `buttons.rs`.)
 //!
 //! **How it reaches us.** Windows' code for it runs inside the program, and sends each thing as a message to the window that
 //! the property `TaskbandHWND` of the first `Shell_TrayWnd` names. That is our tray's window (`tray.rs`), so it names one of
@@ -18,6 +19,7 @@
 //!
 //! **Private.** Who has how many messages is kept here in memory and goes nowhere but to the bar: not to stderr, not to a file.
 
+use crate::buttons;
 use crate::icons::Icon;
 use crate::taskbar::{explorer_tray, taskbars};
 use crate::tray::picture;
@@ -76,11 +78,11 @@ static CHANGED: Mutex<Option<fn()>> = Mutex::new(None);
 /// Somebody was told, and hasn't looked yet: a program that copies files says so many times a second.
 static TOLD: AtomicBool = AtomicBool::new(false);
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn tell() {
+pub(crate) fn tell() {
     let f = *lock(&CHANGED);
     if let Some(f) = f
         && !TOLD.swap(true, Relaxed)
@@ -159,7 +161,7 @@ fn hear(window: isize, change: Change) -> bool {
     other
 }
 
-fn there(window: isize) -> bool {
+pub(crate) fn there(window: isize) -> bool {
     unsafe { IsWindow(Some(HWND(window as _))) }.as_bool()
 }
 
@@ -261,8 +263,12 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         OVERLAY => Some(Change::Overlay((lp.0 != 0).then(|| picture::read(lp.0).map(small)))),
         _ => None,
     };
+    let buttons = buttons::hear(msg, wp.0 as isize, lp.0);
     // Explorer first: what it says of the button in words is asked for next.
     let answer = forward(msg, wp, lp);
+    if buttons {
+        tell();
+    }
     if let Some(change) = change.filter(|_| there(wp.0 as isize)) {
         let other = hear(wp.0 as isize, change);
         if msg == OVERLAY {
@@ -275,7 +281,7 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     LRESULT(answer)
 }
 
-fn small(icon: Icon) -> Arc<Picture> {
+pub(crate) fn small(icon: Icon) -> Arc<Picture> {
     let icon = if icon.w.max(icon.h) > SIDE { picture::shrink(&icon, SIDE) } else { icon };
     Arc::new(Picture { w: icon.w, h: icon.h, bgra: icon.bgra })
 }
@@ -348,6 +354,7 @@ fn listen(own: Sender<Word>, words: &Receiver<Word>) {
         let other = {
             let mut kept = lock(&KEPT);
             kept.told.retain(|w, _| there(*w));
+            buttons::tidy();
             let other = kept.said != said;
             kept.said = said;
             other

@@ -106,8 +106,8 @@
 //!   --fake-calls            a trial of what apps say on their buttons: made-up ones get badges of every kind, get on with something,
 //!                           stop and fail, and ask for the user, in the look the settings have (some 20 s, and it ends by itself; see
 //!                           `fake_calls`). No program is heard and Explorer isn't asked
-//!   --fake-previews         a trial of what a window can be asked from its card among the previews: windows of its own, one with a
-//!                           made-up sound; mutes it, slides its volume, uses its player, presses Space over a card and closes them (see `fake_windows::previews`)
+//!   --fake-previews         a trial of what a window can be asked from its card among the previews: windows of its own, one with
+//!                           buttons its program put and one with a made-up sound; mutes it, slides its volume, uses its player, presses Space over a card and closes them (see `fake_windows::previews`)
 //!   --fake-pill             a trial of what the main pill tells of: a made-up song, an app's volume, notifications on their card, an answer that
 //!                           writes itself, a code and a call (some 18 s, and it ends by itself; see `fake_pill`). Nothing of the user's is read, and nothing reaches Windows
 //!   --fake-resume           a trial of the main pill asking whether to open the apps of the last session: made-up ones, with a notification over the
@@ -153,6 +153,7 @@ use lang::say;
 use bar::talk::Key;
 use bar::{reply, About, Act, Ask, Bar, Hit, Home, Icons, player, Moved, Of, Old, Panel, Quick, Said, Scene, Sheet, Spot, Start, TODO, Welcome};
 use lumbak_compose::{Engine, Look, PAINTS, Painter, Result, Screen, Sound};
+use lumbak_core::buttons::Button;
 use lumbak_core::edge::Edge;
 use lumbak_core::folders as folding;
 use lumbak_core::keys::{Action, Wants};
@@ -169,7 +170,7 @@ use lumbak_core::todo::Todo;
 use lumbak_core::toast::{Extra, Go};
 use lumbak_core::wins::Click;
 use lumbak_platform::icons::Icon;
-use lumbak_platform::{autostart, awake, banners, brightness, calls, clipboard, flyouts, fullscreen, keys, levels, media, notes, outputs, power, programs, quick as switches, radios, recent, status, taskbar, tray, wins};
+use lumbak_platform::{autostart, awake, banners, brightness, buttons, calls, clipboard, flyouts, fullscreen, keys, levels, media, notes, outputs, power, programs, quick as switches, radios, recent, status, taskbar, tray, wins};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -913,6 +914,8 @@ struct Mind {
     played: Option<Played>,
     /// And what only the big player says of it.
     more: player::Now,
+    /// Its app's own button that goes with it, as the like, and in which window.
+    own: Option<(isize, Button)>,
     /// The month the panel shows, when it isn't this one.
     month: Option<(i32, u8)>,
     /// A timer of the thread: it runs while the pill says something that passes, and is 0 otherwise.
@@ -924,7 +927,7 @@ struct Mind {
 
 impl Mind {
     fn new() -> Mind {
-        Mind { state: pill::State::default(), held: None, looked: Vec::new(), cover: None, played: None, more: Default::default(), month: None, passing: 0, todo: Todo::default(), todo_in: None }
+        Mind { state: pill::State::default(), held: None, looked: Vec::new(), cover: None, played: None, more: Default::default(), own: None, month: None, passing: 0, todo: Todo::default(), todo_in: None }
     }
 
     /// What there is to do is another, and is written down.
@@ -950,6 +953,7 @@ impl Mind {
             (self.state.hide_notifications, self.state.hide_media) = (!chosen.pill_notifications, !chosen.pill_media);
         }
         self.state.turn(now);
+        self.own = self.offers();
         let (face, behind) = (pill::face(&self.state, now), pill::behind(&self.state, now));
         let held = || self.held.iter().flatten().map(|n| n.id);
         if bars.iter().any(|bar| bar.opened() == Some(bar.news_panel())) {
@@ -984,6 +988,11 @@ impl Mind {
             self.passing = pill::next_change(&self.state, now).map_or(0, |wait| SetTimer(None, 0, wait.as_millis() as u32 + 15, None));
         }
         Ok(())
+    }
+
+    /// What `own` is now.
+    fn offers(&self) -> Option<(isize, Button)> {
+        self.state.media.as_ref().and_then(|track| buttons::beside(&track.app))
     }
 
     /// What the big player shows besides that; with the lyrics, which are looked for then, if it `sings`.
@@ -1021,6 +1030,7 @@ impl Mind {
             days: say(["M", "T", "W", "T", "F", "S", "S"], ["L", "M", "X", "J", "V", "S", "D"]),
             track: self.state.media.as_ref(),
             cover: self.cover.as_ref(),
+            own: self.own.as_ref().map(|own| &own.1),
             played: self.played,
             timer: self.state.timer.filter(|t| t.state(now) != Status::Over).map(|t| {
                 let paused = t.state(now) == Status::Paused;
@@ -2186,6 +2196,7 @@ fn run() -> Result<()> {
                         Some(on @ Hit::Again) if bar.tells(on) => (say("Refresh", "Actualizar").to_string(), None),
                         Some(on @ Hit::Bluetooth) if bar.tells(on) => (say("Bluetooth & devices settings", "Configuración de Bluetooth y dispositivos").to_string(), None),
                         Some(on @ Hit::Talk(key)) if bar.tells(on) => (talks.name(key), None),
+                        Some(on @ Hit::Home(Spot::Own)) if bar.tells(on) => (mind.own.as_ref().map(|own| own.1.tip.clone()).unwrap_or_default(), None),
                         Some(Hit::Home(spot)) => (bar.said_of(spot).unwrap_or_default().to_string(), None),
                         Some(Hit::Start) => (say("Start", "Inicio").to_string(), None),
                         _ => (String::new(), None),
@@ -2570,6 +2581,9 @@ fn run() -> Result<()> {
                     bar.show(&painter, &mut icons, apps.on(i), apps.front)?;
                 }
                 folders::check(&mut bars, &apps, &mut opened)?;
+                if mind.own != mind.offers() {
+                    mind.speak(&painter, &mut bars, &mut icons)?;
+                }
             } else if m.hwnd.is_invalid() && m.message == WM_WINS {
                 let front = apps.front;
                 calls::heard(); // (what they say is read again here too: a word of it that was lost blocks nothing)
@@ -3436,7 +3450,7 @@ fn run() -> Result<()> {
                                         tuning.changed();
                                     }
                                     // What it shows is made up, or this is a trial: Windows must not hear of it.
-                                    Spot::Player | Spot::Bring | Spot::Previous | Spot::Play | Spot::Next | Spot::Dismiss(_) | Spot::Forget(_) | Spot::Clear | Spot::Manage if fake || trial => {
+                                    Spot::Player | Spot::Bring | Spot::Previous | Spot::Play | Spot::Next | Spot::Own | Spot::Dismiss(_) | Spot::Forget(_) | Spot::Clear | Spot::Manage if fake || trial => {
                                         eprintln!("would do: {spot:?}");
                                         if fake {
                                             pretend_away(spot);
@@ -3452,6 +3466,8 @@ fn run() -> Result<()> {
                                     Spot::Previous => _ = std::thread::spawn(media::previous),
                                     Spot::Play => _ = std::thread::spawn(media::play_pause),
                                     Spot::Next => _ = std::thread::spawn(media::next),
+                                    // (What it shows is another once its app says so.)
+                                    Spot::Own => mind.own.iter().for_each(|(window, own)| buttons::press(*window, own.id)),
                                     Spot::Timer(minutes, focus) => {
                                         mind.state.timer = Some(Timer::start(if focus { Kind::Focus } else { Kind::Timer }, Duration::from_secs(minutes * 60), now));
                                     }

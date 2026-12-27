@@ -481,7 +481,7 @@ impl Bar {
         match self.open {
             None => true,
             Some(Panel::Widget(widget)) => on == widget::button_of(widget).0,
-            Some(Panel::Home) => matches!(on, Hit::Home(spot) if self.said_of(spot).is_some()),
+            Some(Panel::Home) => matches!(on, Hit::Home(spot) if spot == Spot::Own || self.said_of(spot).is_some()),
             Some(Panel::Drawer) => matches!(on, Hit::Tray(n) if self.in_drawer(n)),
             _ => false,
         }

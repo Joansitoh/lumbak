@@ -8,6 +8,7 @@ use super::*;
 use lumbak_core::quick::{Mode, Tile};
 use lumbak_compose::{Level, Piece, Rail, Ring, Stand, Swing};
 use lumbak_core::blocks::Kind;
+use lumbak_core::buttons::Button;
 use lumbak_core::cover::main_colour;
 use lumbak_core::settings::News;
 use lumbak_core::tint;
@@ -105,6 +106,8 @@ pub struct Home<'a> {
     pub days: [&'a str; 7],
     pub track: Option<&'a Track>,
     pub cover: Option<&'a Arc<Icon>>,
+    /// What else its app offers for it, as the like (`core::buttons::beside`).
+    pub own: Option<&'a Button>,
     /// Where it is, if it has a length.
     pub played: Option<Played>,
     /// A timer: what is left, what it is, and whether it is paused.
@@ -127,6 +130,8 @@ pub enum Spot {
     Previous,
     Play,
     Next,
+    /// Its app's own button, as the like.
+    Own,
     /// The line of what is playing: go elsewhere in it. (Held, it is a slider: `Bar::grab`.)
     Seek,
     /// Start one of so many minutes; true for a focus session.
@@ -257,6 +262,8 @@ pub(super) enum Key {
     /// (The last two are of an accent: with another, others take their place too. So is the day of the month's.)
     Keys(Color),
     Sign(bool, Color),
+    /// Its app's like: whether it is liked, and whether that can be changed now. Another comes through it.
+    Own(bool, bool),
     /// The timers to start; or the one that runs and, by itself, its time: what is painted each second.
     Chips,
     Running,
@@ -415,7 +422,7 @@ fn comes(parts: &[Part], old: &[Part], high: f32, (swing, after, way): (Swing, f
                 // These need room: they wait until what is over them has mostly left it, and follow it.
                 Key::Card | Key::Title | Key::Note(..) => p.piece.surface.enter_after(100, 0.0, after)?,
                 // (And all that is on the card with it.)
-                Key::Cover(_) | Key::Song(..) | Key::Mark(_) | Key::Length(_) | Key::Along | Key::Keys(_) | Key::Sign(..) if card => p.piece.surface.enter_after(100, 0.0, after)?,
+                Key::Cover(_) | Key::Song(..) | Key::Mark(_) | Key::Length(_) | Key::Along | Key::Keys(_) | Key::Sign(..) | Key::Own(..) if card => p.piece.surface.enter_after(100, 0.0, after)?,
                 Key::Cover(_) => match old.iter().find(|o| matches!(o.key, Key::Cover(_))) {
                     Some(last) => {
                         last.piece.go(p.x, high - p.y, swing)?;
@@ -712,6 +719,18 @@ impl Bar {
         })?;
         let ink = &glyph.tinted(accent::ink(accent, accent::SIGNS));
         told.show(Key::Sign(track.playing, accent), (at.0 + step, at.1), (key, key), String::new(), &mut |dc, _| self::sign(dc, ink, scale, 0.0, px(1.0), if track.playing { "\u{E769}" } else { "\u{E768}" }).map(|_| ()))?;
+        // And after them its app's own. They stay where they are: it is in what they leave free.
+        // ponytail: not where the length needs that room (an hour or more), nor in a block that narrow. The big player has it always.
+        if let Some((own, liked)) = home.own.and_then(|own| Some((own, own.like?))) {
+            let length = home.played.map_or(Ok(0.0), |played| dim.measure(&figures(played.length)).map(|size| size.0))?;
+            let (left, box_of) = (at.0 + 3.0 * step, Shape { x: 0.0, y: px(1.0), w: key, h: px(32.0), r: px(16.0) });
+            if left + key - px(8.0) + length <= x + long {
+                told.show(Key::Own(liked, own.on), (left, at.1), (key, key), String::new(), &mut |dc, spots| {
+                    spots.push((box_of, Spot::Own));
+                    peek_controls::heart(dc, glyph, (liked, own.on), box_of)
+                })?;
+            }
+        }
         Ok(())
     }
 
@@ -1213,12 +1232,12 @@ mod tests {
 
     /// What there is to show on a day with nothing else, with that month of the year.
     fn day(month: u8) -> Home<'static> {
-        Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, month), month: "December 2026", days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], volume: None }
+        Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, month), month: "December 2026", days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], volume: None }
     }
 
     /// The panel of a bar on a monitor that isn't there, with that track or none. The first time it opens.
     fn shows(bar: &mut Bar, painter: &Painter, track: Option<&Track>, cover: Option<&Arc<Icon>>, played: Option<Played>) -> Result<()> {
-        let home = Home { greeting: "Hello", date: "Today", time: "12:00", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M"; 7], track, cover, played, timer: None, part: 0.0, todo: &[], notes: &[], volume: None };
+        let home = Home { greeting: "Hello", date: "Today", time: "12:00", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M"; 7], track, cover, own: None, played, timer: None, part: 0.0, todo: &[], notes: &[], volume: None };
         bar.head(painter, &home, &mut Icons::new())?;
         if bar.open.is_none() { bar.open(Some(Panel::Home)) } else { Ok(()) }
     }
@@ -1282,6 +1301,47 @@ mod tests {
             assert_eq!(new(bar), 1);
             Ok(())
         })
+    }
+
+    /// Its app's own button is after the player's, which stay where they are, and inside the card; drawn otherwise, it alone is
+    /// painted; without one, or by a length that needs its room, there is none. What it is called is over it.
+    #[test]
+    fn the_like_goes_after_the_players_buttons() -> Result<()> {
+        use crate::fake_calls::like;
+        use super::super::seen::looked_at;
+        let own = |liked| Button { id: 1, tip: "Add to the made-up ones".into(), picture: Some(like(liked)), on: true, answers: true, dismisses: false, like: Some(liked) };
+        for (look, position) in [(Look::Islands, Edge::Bottom), (Look::Islands, Edge::Top), (Look::Islands, Edge::Left), (Look::Base, Edge::Bottom)] {
+            let mut t = Seen::with(Settings { look, position, ..Settings::default() }, 1.0)?;
+            let (one, no, yes) = (track("A made-up song", true), own(false), own(true));
+            let tell = |t: &mut Seen, own: Option<&Button>, played| -> Result<usize> {
+                t.bar.head(&t.painter, &Home { track: Some(&one), own, played, ..day(12) }, &mut Icons::new())?;
+                if t.bar.open.is_none() {
+                    t.bar.open(Some(Panel::Home))?;
+                }
+                Ok(new(&t.bar))
+            };
+            let at_of = |t: &Seen, spot| t.bar.spots.iter().find(|s| s.1 == spot).map(|s| s.0);
+            tell(&mut t, None, at(50, 0.0, true))?;
+            let play = at_of(&t, Spot::Play);
+            assert!(at_of(&t, Spot::Own).is_none());
+            assert_eq!(tell(&mut t, Some(&no), at(50, 0.0, true))?, 1);
+            let (next, card, like) = (at_of(&t, Spot::Next).unwrap(), at_of(&t, Spot::Player).unwrap(), at_of(&t, Spot::Own).unwrap());
+            assert!(at_of(&t, Spot::Play) == play && like.x >= next.x + next.w && like.y == next.y && like.x + like.w <= card.x + card.w, "{like:?} {next:?} {card:?}");
+            assert_eq!([tell(&mut t, Some(&no), at(51, 0.0, true))?, tell(&mut t, Some(&yes), at(51, 0.0, true))?], [0, 1]);
+
+            let on = Hit::Home(Spot::Own);
+            let place = t.bar.own_place().unwrap();
+            assert!(t.bar.hit(place.x + 5.0, place.y + 5.0) == Some(on) && t.bar.tells(on));
+            t.bar.peek(&t.engine, &t.painter, Some((on, &yes.tip)), &[])?;
+            let tip = t.bar.peek.as_ref().unwrap().at;
+            assert!(tip.x >= 0.0 && tip.y >= 0.0 && tip.x + tip.w <= SIZE.0 as f32 && tip.y + tip.h <= SIZE.1 as f32, "{tip:?}");
+            assert!(tip.y + tip.h <= place.y || tip.y >= place.y + place.h || tip.x >= place.x + place.w, "it doesn't cover it: {tip:?} {place:?}");
+            looked_at(&t, &format!("like-{look:?}-{position:?}"))?;
+            let long = Played::new(Duration::from_secs(4000), Instant::now(), Duration::from_secs(7200), 0.0, true);
+            tell(&mut t, Some(&yes), long)?;
+            assert!(at_of(&t, Spot::Own).is_none() && at_of(&t, Spot::Play) == play);
+        }
+        Ok(())
     }
 
     /// The seconds are counted only while the panel is open and it plays.

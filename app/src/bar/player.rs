@@ -33,6 +33,8 @@ const BACK: (f32, f32) = (12.0, 32.0);
 const PLAY: f32 = 54.0;
 const BESIDE: f32 = 78.0;
 const SIGN: f32 = 40.0;
+/// From that middle to the app's own button, the like.
+const OWN: f32 = 136.0;
 /// The app's icon where there is no cover.
 const APP: f32 = 96.0;
 /// How slowly the cover goes to its corner and back: seen, and there in under half a second.
@@ -78,6 +80,7 @@ pub enum What {
     Beside(bool, bool),
     Drop(Color),
     Sign(bool, Color),
+    Own(bool, bool),
     /// By the app's number there.
     Sound(isize),
     /// A button of the last row, by its place in it.
@@ -383,6 +386,12 @@ impl Bar {
             })?;
             let ink = &key.tinted(accent::ink(accent, accent::SIGNS));
             show(What::Sign(track.playing, accent), (left, from_foot(KEYS) - play / 2.0), (play, play), String::new(), &mut |dc, _| mark(dc, ink, round(0.0, play), if track.playing { "\u{E769}" } else { "\u{E768}" }))?;
+            if let Some((own, liked)) = home.own.and_then(|own| Some((own, own.like?))) {
+                show(What::Own(liked, own.on), (left + play / 2.0 + px(OWN) - small / 2.0, from_foot(KEYS) - small / 2.0), (small, small), String::new(), &mut |dc, spots| {
+                    spots.push((round(0.0, small), Spot::Own));
+                    peek_controls::heart(dc, &key, (liked, own.on), round(0.0, small))
+                })?;
+            }
         }
         // How loud its app is: from hardly to all there is.
         let (box_w, reach) = (px(30.0), px(REACH));
@@ -527,7 +536,7 @@ mod tests {
     }
 
     fn day<'a>(track: Option<&'a Track>, played: Option<Played>) -> Home<'a> {
-        Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M"; 7], track, cover: None, played, timer: None, part: 0.0, todo: &[], notes: &[], volume: None }
+        Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M"; 7], track, cover: None, own: None, played, timer: None, part: 0.0, todo: &[], notes: &[], volume: None }
     }
 
     /// The panel open on a bar that isn't there, and the player in its place.
@@ -601,6 +610,26 @@ mod tests {
         tell(&mut t, &day(None, None), Now::default())?;
         assert!(![Spot::Play, Spot::Seek, Spot::Bring].into_iter().any(|s| has(&t, s)) && has(&t, Spot::Back));
         t.seen("player-nothing")?;
+        Ok(())
+    }
+
+    /// Its app's own button, inside its margins: only it is painted when it is drawn otherwise.
+    #[test]
+    fn the_like_is_beside_the_players_buttons() -> Result<()> {
+        use crate::fake_calls::like;
+        let mut t = opened(Look::Islands, Edge::Bottom, 1.0, all())?;
+        let (one, mut now) = (track("A made-up song", true), all());
+        now.cover = t.bar.player.as_ref().and_then(|p| p.now.cover.clone());
+        let own = |liked, on| Button { id: 1, tip: String::new(), picture: Some(like(liked)), on, answers: on, dismisses: false, like: Some(liked) };
+        for (own, name) in [(own(false, true), "player-like"), (own(true, true), "player-liked"), (own(false, false), "player-like-dim")] {
+            assert_eq!(tell(&mut t, &Home { own: Some(&own), ..day(Some(&one), at(50, 0.0)) }, now.clone())?, 1);
+            let at = |spot| t.bar.spots.iter().find(|s| s.1 == spot).unwrap().0;
+            let (like, next) = (at(Spot::Own), at(Spot::Next));
+            assert!(like.x >= next.x + next.w && like.y == next.y && like.x + like.w <= WIDE - EDGE, "{like:?}");
+            super::super::super::seen::looked_at(&t, name)?;
+        }
+        tell(&mut t, &day(Some(&one), at(50, 0.0)), now)?;
+        assert!(!t.bar.spots.iter().any(|s| s.1 == Spot::Own));
         Ok(())
     }
 

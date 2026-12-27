@@ -195,6 +195,9 @@ the player says something else (a pause, a seek, another track). The time played
 the second changes, while the panel is open and the track goes on; the panel shut, the number is stopped too. The line is one more slider for `Bar::grab` and
 `Bar::drag`: in the hand it goes with the pointer and hears nothing of the player, and only when it is let go is the session asked to go there, if it said that it can
 (`Track::can_seek`). The knob is there before the answer; if the player refuses, what plays is read again and it goes back.
+After "next" goes a button of the player's own, its like, if it puts one under its preview (below) and `core::buttons::PLAYERS` says that it is the one
+beside its three: that table has Spotify alone, by the button's place, as nothing a program says tells which is the like. It has the player's picture and
+words, and another picture comes through the one before. With none nothing is kept for it, and where the length needs the room (an hour or more) it isn't there.
 
 **The big player** (`bar/player.rs`): a click on that card grows it into the panel's place, on the same glass: the cover from side to side, melting
 into a dark shade of its own colour (`core::tint`) on which all the rest stands: the names, the line with the time gone and the time left, the buttons,
@@ -203,7 +206,7 @@ the list the quick settings have. The button on the cover goes back to the panel
 it shows, `Bar::home` holds its pieces and the panel's own wait aside, so the line, its seconds, the light, the slider in the hand and the four edges
 are the panel's, and nothing else had to learn of it. The cover is in a box of its own (`Glass::slot`), with a gradient of the compositor's over its foot (`compose::Veil`);
 another song's comes through it while the ground and the gradient go to its colour, and only the names are painted. The volume is the mixer's (`mixer::of`), whose sessions are followed while
-it is open, and its picture is read bigger only then too. In the flat looks there is none, and the click brings the app. `--fake-player` plays it by itself.
+it is open, and its picture is read bigger only then too. The player's own button is after "next" here too. In the flat looks there is none, and the click brings the app. `--fake-player` plays it by itself.
 
 *Its lyrics* (`bar/verses.rs`): the cover goes to a corner, the same one on a spring, with the names beside it, and the lines take its place. The one that
 is sung is bright and near the top, and the list glides to it; the wheel takes the list for four seconds, a click on a line seeks there, and those with no times
@@ -661,6 +664,9 @@ card is 2 % a notch. Moving the volume unmutes. They come and go with a fade and
 windows close and others are left, the cards of those close in on springs, with the glass; a window that opens puts the previews
 away, as before. All that has to do with the pointer is in `Cards::point`, before `Pull::point`: a press on a control is neither
 a pull nor a click on the window. Resting on the cross doesn't show the window whole: the dark would cover what the app asks.
+A window whose program put buttons of its own under its preview (below) has those in place of the player's three, so there is one row and
+no play twice; the volume stays after them. One it hides isn't there, and one it switched off is dim and does nothing. With more than four, or on
+a narrow card, they are closer together and the speaker has no slider (the wheel still moves the volume).
 
 **Space over a card that sounds** is a click on its play button, or on its speaker if it has no player (`lumbak_core::sounds::space`,
 with tests). Our windows have no keyboard, so it is asked of Windows (`RegisterHotKey`), and while it is ours nobody can type a
@@ -674,7 +680,7 @@ process of the same program (a browser plays from a child of its own), and out o
 from a game to its launcher. Windows of one process share a volume. `platform::sessions` reads the sessions of the default output
 when the pictures open and follows them (Windows calls back) on a thread that ends when they go: at rest there is no
 thread, nothing registered and nothing asked. A look takes 9 to 12 ms off the loop (22 to 26 the first time in the process), and `--timing` says each. `--fake-previews`
-plays all of it over windows of its own, with a made-up sound and song.
+plays all of it over windows of its own, with a made-up sound and song, and made-up buttons of a program's own.
 
 **An app's windows** (`lumbak_core::wins`, with tests; three options). *Marks*: a plate for each window up to three, in an
 order that doesn't move; the last stands for any past it. One stretches into a line as its window comes to the front, and
@@ -830,6 +836,17 @@ numbers together, or a dot); `platform::calls` hears; `bar/calls.rs` draws.
 - *Who had asked before.* A program looks for that window once, and again when it is gone. So Explorer's tray names ours too, again when
   Explorer starts again, and all windows are told `TaskbarButtonCreated` once. `taskbar::restore`, which quitting, the guard, `--restore` and removing
   lumbak all go through, has Explorer's name its own again and tells them once more. If nobody could, the name is of a window that is no more, and programs look again.
+- *The buttons under a preview* (`ThumbBarAddButtons`) come the same way: `core::buttons` reads them, with tests, `platform::buttons` keeps them by window.
+  `WM_USER + 76` adds, `+ 77` changes and `+ 78` is their pictures as one list; the first is the window and the second a block of `SHAllocShared`: how many, and
+  0x21C bytes for each, the same from a 32-bit program. Its number is an atom, which any process may open, so we read it, the message goes on, Explorer
+  reads the very same one, and the program frees it when it has its answer: we never do, and make no other. Windows takes any number that isn't an atom for
+  an address in the reader's own memory, so those are refused before it is asked, and the block is copied by `ReadProcessMemory`, which says no where
+  another way would end us. Seven at most; the icons are the program's until it is answered, so their pixels are copied at once. A window that is no
+  more is dropped. There is no thread nor timer. A press is `WM_COMMAND` with `THBN_CLICKED`, posted to that window alone, only from a click of the user's.
+  Those who put theirs before lumbak started put them again when they hear of the taskbar (the two messages above; programs made with Electron, at
+  `TaskbarCreated`, which the tray says for its icons). One that goes on using what it had asked Windows for keeps talking to Explorer's window, and its
+  buttons aren't seen until it starts again. The numbers are of no document: `windows_sends_what_is_read` (`--ignored`) has Windows' own code send them
+  between processes of the test, to be run again when Windows changes.
 - *What doesn't come.* Store apps, also pinned ones that don't run, give their number to Windows. Explorer's hidden taskbar has them in
   words for whoever reads the screen to somebody, and the thread `badges` asks for those by UI Automation: when Windows says the words of a
   button changed, when an app sets a picture (its number is in the words), when a notification comes or another window is in front, and every 30 s,
