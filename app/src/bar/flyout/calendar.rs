@@ -498,7 +498,7 @@ impl Bar {
     pub fn tick(&mut self, painter: &Painter) -> Result<()> {
         match self.flat.as_mut().and_then(|flat| flat.flyout.as_mut()) {
             Some(Flyout { what: What::Calendar(calendar), body, .. }) => calendar.tick(painter, body),
-            _ => self.second(),
+            _ => self.second(painter),
         }
     }
 }

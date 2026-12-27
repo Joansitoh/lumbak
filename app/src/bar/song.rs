@@ -4,7 +4,7 @@
 use super::*;
 use lumbak_compose::Rail;
 use lumbak_core::played::{Played, figures};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use windows::Win32::UI::WindowsAndMessaging::KillTimer;
 
 /// The line: how thick, its knob's radius, how high what answers to the pointer is, and from its middle to the times.
@@ -19,6 +19,8 @@ pub(super) struct Along {
     played: Played,
     /// Where the pointer has the knob, 0 to 1, while it is held.
     hand: Option<f32>,
+    /// What is left, for one that says it too: its figures, where they end, and their top.
+    left: Option<(Digits, f32, f32)>,
 }
 
 impl Along {
@@ -34,7 +36,25 @@ impl Along {
         let all = under.visual().Children()?;
         all.InsertAtTop(rail.visual())?;
         all.InsertAtTop(figures.visual())?;
-        Ok(Along { rail, figures, played, hand: None })
+        Ok(Along { rail, figures, played, hand: None, left: None })
+    }
+
+    /// And at the other end what is left of it.
+    pub fn with_left(mut self, painter: &Painter, under: &Surface, scale: f32, text: &Text) -> Result<Self> {
+        let left = Digits::new(painter, text, "0123456789:-", 9)?;
+        under.visual().Children()?.InsertAtTop(left.visual())?;
+        self.left = Some((left, under.size().0 as f32, (REACH * scale / 2.0).round() + (TIMES * scale).round()));
+        Ok(self)
+    }
+
+    /// The figures say that it is there.
+    fn tells(&self, at: Duration) -> Result<()> {
+        self.figures.show(&figures(at))?;
+        let Some((left, end, top)) = &self.left else { return Ok(()) };
+        // (Of whole seconds, so that both change at once.)
+        let text = format!("-{}", figures(Duration::from_secs(self.played.length.as_secs().saturating_sub(at.as_secs()))));
+        left.place(end - left.wide(&text), *top)?;
+        left.show(&text)
     }
 
     /// The track is there now. The knob goes, softly or at once; in the hand it stays with it.
@@ -50,7 +70,7 @@ impl Along {
     fn go(&self, soft: bool) -> Result<()> {
         let now = Instant::now();
         self.rail.go(self.played.part(now), self.played.left(now), soft)?;
-        self.figures.show(&figures(self.played.at(now)))
+        self.tells(self.played.at(now))
     }
 
     /// Nobody sees it any more: it stays where it is.
@@ -72,13 +92,14 @@ impl home::Pieces {
         self.along().map_or(Ok(()), Along::still)
     }
 
-    /// The timer rings when the figures change; or not at all, if they won't by themselves.
+    /// The timer rings when the figures change, or the big player has something due; or not at all, if nothing will by itself.
     pub(super) fn count(&mut self) {
-        let next = self.along().filter(|a| a.hand.is_none()).and_then(|a| a.played.next(Instant::now()));
-        self.ring(next);
+        let now = Instant::now();
+        let next = self.along().filter(|a| a.hand.is_none()).and_then(|a| a.played.next(now));
+        self.ring(next.into_iter().chain(self.due.map(|due| due.saturating_duration_since(now))).min());
     }
 
-    fn ring(&mut self, next: Option<std::time::Duration>) {
+    fn ring(&mut self, next: Option<Duration>) {
         unsafe {
             if self.timer != 0 {
                 _ = KillTimer(None, self.timer);
@@ -105,9 +126,10 @@ impl Bar {
     }
 
     /// The next second of what is playing has come.
-    pub(super) fn second(&mut self) -> Result<()> {
+    pub(super) fn second(&mut self, painter: &Painter) -> Result<()> {
+        self.sing_on(painter)?;
         if let Some(along) = self.songs().along().filter(|a| a.hand.is_none()) {
-            along.figures.show(&figures(along.played.at(Instant::now())))?;
+            along.tells(along.played.at(Instant::now()))?;
         }
         self.songs().count();
         Ok(())
@@ -115,10 +137,15 @@ impl Bar {
 
     /// Where the line is in the screen's window, as high as its knob: its round ends are the two ends of the way.
     pub(super) fn song_line(&self) -> Option<Shape> {
-        if let Some(at) = self.block_spot(Spot::Seek) {
-            return Some(Shape { h: 2.0 * self.px(KNOB), ..at });
+        match self.block_spot(Spot::Seek) {
+            Some(at) => Some(Shape { h: 2.0 * self.px(KNOB), ..at }),
+            None => self.line_of(Spot::Seek),
         }
-        let (at, _) = self.spots.iter().find(|(_, spot)| *spot == Spot::Seek)?;
+    }
+
+    /// And of the volume in the big player, which is as this one.
+    pub(super) fn line_of(&self, line: Spot) -> Option<Shape> {
+        let (at, _) = self.spots.iter().find(|(_, spot)| *spot == line)?;
         let on = self.panel_at(Panel::Home);
         Some(Shape { x: on.x + at.x, y: on.y + at.y, h: 2.0 * self.px(KNOB), ..*at })
     }
@@ -136,7 +163,7 @@ impl Bar {
         along.hand = Some(part);
         along.rail.grow(true)?;
         along.rail.go(part, None, !at_once)?;
-        along.figures.show(&figures(along.played.place(part)))?;
+        along.tells(along.played.place(part))?;
         self.songs().count();
         Ok(())
     }

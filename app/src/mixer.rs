@@ -6,6 +6,7 @@ use crate::{WM_SOUNDS, only_said, post};
 use lumbak_core::sounds::Sound;
 use lumbak_platform::outputs::Output;
 use lumbak_platform::sessions::{App, Follow};
+use lumbak_platform::wins;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// How big an app's icon is there, px at 100 %.
@@ -78,6 +79,11 @@ pub fn came(bars: &[Bar]) -> bool {
 /// What the mixer shows. None: nothing yet.
 pub fn playing() -> Option<Vec<Playing>> {
     mixer().playing.clone()
+}
+
+/// That app's: its number, how loud it is and whether it is muted. None: it has no sound now, or it isn't known yet.
+pub fn of(app: &str) -> Option<(isize, f32, bool)> {
+    mixer().playing.iter().flatten().find(|p| wins::same_key(&p.app.app, app)).map(|p| (p.id, p.sound.level, p.sound.muted))
 }
 
 pub fn level(id: isize) -> Option<f32> {

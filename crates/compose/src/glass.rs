@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::time::Instant;
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
 use windows::UI::Color;
-use windows::UI::Composition::{CompositionBrush, CompositionColorSpace, CompositionObject, CompositionPropertySet, Compositor, ContainerVisual, LayerVisual, ShapeVisual, SpringScalarNaturalMotionAnimation, SpriteVisual, Visual, VisualCollection};
+use windows::UI::Composition::{CompositionColorSpace, CompositionObject, CompositionPropertySet, Compositor, ContainerVisual, LayerVisual, ShapeVisual, SpringScalarNaturalMotionAnimation, SpriteVisual, Visual, VisualCollection};
 use windows::core::{HSTRING, Interface, Param, Result, h};
 use windows_numerics::{Vector2, Vector3};
 
@@ -179,11 +179,11 @@ impl Swing {
 }
 
 /// A colour goes to another, in a moment.
-pub(crate) fn recolour(comp: &Compositor, brush: &CompositionBrush, to: Color) -> Result<()> {
+pub(crate) fn recolour(comp: &Compositor, what: &CompositionObject, to: Color) -> Result<()> {
     let change = comp.CreateColorKeyFrameAnimation()?;
     change.InsertKeyFrame(1.0, to)?;
     change.SetDuration(TimeSpan { Duration: 1_600_000 })?;
-    brush.StartAnimation(h!("Color"), &change)
+    what.StartAnimation(h!("Color"), &change)
 }
 
 /// All that is in one goes to the other, in its order and over what is there.
@@ -248,6 +248,11 @@ impl Glass {
     /// Not a glass to be seen: only a box that moves as [`Glass::flat`] does and holds things, to go over one.
     pub fn bare(engine: &Engine, screen: &Screen, at: Shape) -> Result<Self> {
         Self::made(&engine.comp, screen.root(), (screen.scale, screen.edge), at, Make::PLAIN)
+    }
+
+    /// Another box of those, for what is on `on` and not on a screen: a picture that goes from big to small, say.
+    pub fn slot(painter: &Painter, on: &SpriteVisual, at: Shape) -> Result<Self> {
+        Self::made(&painter.comp, &on.cast()?, (1.0, Edge::Bottom), at, Make::PLAIN)
     }
 
     /// Another flat one, on the same screen as this.
@@ -518,7 +523,7 @@ impl Glass {
 
     /// Take another tint, not in a cut.
     pub fn tint(&self, to: Color) -> Result<()> {
-        recolour(&self.comp, &self.colour.Brush()?, to)
+        recolour(&self.comp, &self.colour.Brush()?.cast()?, to)
     }
 
     /// Go through those tints, each at its part of `ms` (0 to 1).

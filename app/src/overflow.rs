@@ -187,7 +187,7 @@ pub fn begin(chosen: &mut Settings, side: bool) {
     chosen.overflow = Overflow::Compress;
     *APPS.lock().unwrap_or_else(|e| e.into_inner()) = Some((8, 0));
     std::thread::spawn(move || {
-        let track = media::Track { title: "A made-up song with quite a long name".into(), artist: "Nobody and some others".into(), app: r"C:\Windows\explorer.exe".into(), playing: true, position: None, length: None, can_next: true, can_previous: true, can_seek: true, rate: 1.0, read: Instant::now() };
+        let track = media::Track { title: "A made-up song with quite a long name".into(), artist: "Nobody and some others".into(), app: r"C:\Windows\explorer.exe".into(), playing: true, position: None, length: None, can_next: true, can_previous: true, can_seek: true, shuffle: None, repeat: None, rate: 1.0, read: Instant::now() };
         *MEDIA.lock().unwrap_or_else(|e| e.into_inner()) = (Some(track), None);
         // (Its own windows live on this thread, which has to look after them while it waits.)
         let nap = |ms| if side { fake_windows::pause(ms) } else { std::thread::sleep(Duration::from_millis(ms)) };

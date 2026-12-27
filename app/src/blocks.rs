@@ -146,7 +146,7 @@ pub fn pretend(bar: HWND, scale: f32) {
         length: Some(Duration::from_secs(215)),
         can_next: true,
         can_previous: true,
-        can_seek: true,
+        can_seek: true, shuffle: None, repeat: None,
         rate: 1.0,
         read: Instant::now(),
     };

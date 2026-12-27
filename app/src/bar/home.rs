@@ -13,6 +13,11 @@ use lumbak_core::pill::Track;
 use lumbak_core::played::{Played, figures};
 use lumbak_core::toast::Extra;
 use lumbak_core::todo::Thing;
+use std::time::Instant;
+
+// (Of this one: it is made of the same pieces.)
+#[path = "player.rs"]
+pub mod player;
 
 const WIDE: f32 = 456.0;
 const EDGE: f32 = 22.0;
@@ -179,6 +184,14 @@ pub enum Spot {
     /// Of Windows 8.1's pane: what that tile has over it, shown or put away; and what is open there where it answers nothing.
     Over(lumbak_core::charm::One),
     Ground,
+    // Of the big player: back to the panel; the window of its app comes; its songs in no order, and again.
+    Back,
+    Bring,
+    Shuffle,
+    Repeat,
+    /// Its lyrics, shown or put away; and them, where a line is.
+    Lyrics,
+    Verses,
 }
 
 /// A word in a raised pill (its ends as round as `soft` says, 0 to 1), and a glyph in a box: both answer where they are.
@@ -253,6 +266,8 @@ enum Key {
     /// The month's arrows and the days' names; and the month (year, month).
     Frame,
     Month(i32, u8, Color),
+    /// A piece of the big player.
+    Big(player::What),
 }
 
 pub(super) type Spots = Vec<(Shape, Spot)>;
@@ -290,6 +305,8 @@ pub(super) struct Pieces {
     pub parts: Vec<Part>,
     /// Rings when the time played says another second (`song.rs`); 0 with nothing to count.
     pub timer: usize,
+    /// When something else in it is due (a line of the big player's lyrics).
+    pub due: Option<Instant>,
     pub size: (f32, f32),
     /// The room the Start menu takes of it, over the head and under the month, px (`Bar::start_room`).
     pub over: f32,
@@ -415,11 +432,15 @@ fn goes(p: &Part, card: bool, stays: bool, way: f32, px: impl Fn(f32) -> f32) ->
 
 impl Pieces {
     pub fn new(painter: &Painter, scale: f32) -> Result<Self> {
-        let stand = Stand::new(painter, (WIDE * scale).round())?;
+        Self::wide(painter, (WIDE * scale).round())
+    }
+
+    fn wide(painter: &Painter, wide: f32) -> Result<Self> {
+        let stand = Stand::new(painter, wide)?;
         let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, parts: Vec::new(), timer: 0, size: (1.0, 1.0), over: 0.0, under: 0.0, light, hot: None })
+        Ok(Pieces { stand, parts: Vec::new(), timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, light, hot: None })
     }
 
     /// Where the light goes for `spot` of those (`Bar::spots`): they count from the panel's top, and it from its foot.
@@ -430,7 +451,7 @@ impl Pieces {
     /// The pointer is on `spot` of those, or on none: the light goes there. (The line of what is playing and a box
     /// to write in show by themselves that they have it.)
     pub fn point(&mut self, spots: &[(Shape, Spot)], spot: Option<Spot>) -> Result<()> {
-        let spot = spot.filter(|s| !matches!(s, Spot::Seek | Spot::Answer(_)));
+        let spot = spot.filter(|s| !matches!(s, Spot::Seek | Spot::Answer(_) | Spot::Bring | Spot::App(_) | Spot::Verses));
         if spot == self.hot {
             return Ok(());
         }
@@ -553,7 +574,7 @@ impl Bar {
 
     /// What is playing, as wide as `inner` from `edge` and from `y` down: its card, or with `bare` only what is on it. Where it is too
     /// narrow for all, without the cover.
-    fn playing(&self, painter: &Painter, home: &Home, icons: &mut Icons, (edge, y, inner): (f32, f32, f32), bare: bool, told: &mut Told) -> Result<()> {
+    fn song_card(&self, painter: &Painter, home: &Home, icons: &mut Icons, (edge, y, inner): (f32, f32, f32), bare: bool, told: &mut Told) -> Result<()> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let soft = if self.flat() { 0.0 } else { 1.0 };
@@ -901,7 +922,7 @@ impl Bar {
             }
             Kind::Playing if home.track.is_none() => nothing(&mut told, crate::say("Nothing is playing", "No suena nada"))?,
             Kind::Playing => {
-                self.playing(painter, home, icons, (0.0, mid(px(PLAYING)), wide), true, &mut told)?;
+                self.song_card(painter, home, icons, (0.0, mid(px(PLAYING)), wide), true, &mut told)?;
                 px(PLAYING)
             }
             Kind::Timer if room >= px(DIAL.0) => {
@@ -951,6 +972,9 @@ impl Bar {
     /// fades in, what is gone fades out and the rest slide as the pill takes the new height: all of it
     /// the compositor's, on the pill's own springs.
     pub fn head(&mut self, painter: &Painter, home: &Home, icons: &mut Icons) -> Result<()> {
+        if self.playing() {
+            return self.tell_player(painter, home, icons);
+        }
         if self.in_blocks() {
             return self.blocks_say(painter, home, icons);
         }
@@ -1006,7 +1030,7 @@ impl Bar {
 
         // What is playing.
         if home.track.is_some() {
-            self.playing(painter, home, icons, (edge, y, inner), false, &mut told)?;
+            self.song_card(painter, home, icons, (edge, y, inner), false, &mut told)?;
             y += px(PLAYING + 12.0);
         }
 

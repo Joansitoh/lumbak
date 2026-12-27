@@ -33,12 +33,17 @@ fn picture(top: [u8; 3], foot: [u8; 3]) -> Option<Arc<Icon>> {
 
 fn track((title, artist): (&str, &str), app: &str, playing: bool, times: Option<(u64, u64)>) -> media::Track {
     let secs = |s| Some(Duration::from_secs(s));
-    media::Track { title: title.into(), artist: artist.into(), app: app.into(), playing, position: times.and_then(|t| secs(t.0)), length: times.and_then(|t| secs(t.1)), can_next: true, can_previous: true, can_seek: true, rate: 1.0, read: Instant::now() }
+    media::Track { title: title.into(), artist: artist.into(), app: app.into(), playing, position: times.and_then(|t| secs(t.0)), length: times.and_then(|t| secs(t.1)), can_next: true, can_previous: true, can_seek: true, shuffle: None, repeat: None, rate: 1.0, read: Instant::now() }
 }
 
-fn play(track: Option<media::Track>, cover: Option<Arc<Icon>>) {
+pub fn play(track: Option<media::Track>, cover: Option<Arc<Icon>>) {
     *MEDIA.lock().unwrap_or_else(|e| e.into_inner()) = (track, cover);
     post(WM_MEDIA_READ);
+}
+
+/// The loop is asked that, with that word of its own.
+pub fn ask_of(word: u32, what: usize) {
+    unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), word, WPARAM(what), LPARAM(0)) };
 }
 
 /// The pill's run (32 s), and then the card's (35 s): `--fake-songs panel` plays that one alone.
@@ -86,7 +91,7 @@ fn pill() {
 /// The panel opens by itself, and its card goes through all it can show.
 fn card() {
     let from = Instant::now();
-    let ask = |what: usize| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_SONGS, WPARAM(what), LPARAM(0)) };
+    let ask = |what: usize| ask_of(WM_SONGS, what);
     let step = |what: &str, wait: u64, does: &dyn Fn()| {
         let painted = PAINTS.load(Relaxed);
         eprintln!("card at {:.1} s: {what}", from.elapsed().as_secs_f32());

@@ -26,6 +26,7 @@ pub mod install;
 pub mod json;
 pub mod keys;
 pub mod load;
+pub mod lyrics;
 pub mod migrate;
 pub mod month;
 pub mod names;

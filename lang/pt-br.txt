@@ -1875,3 +1875,20 @@ Silenciar som
 
 Unmute sound
 Ativar som
+
+# ---- The big player
+
+Looking for the lyrics…
+Buscando a letra…
+
+The lyrics can't be looked up right now
+Não dá para buscar a letra agora
+
+This song has no words
+Esta música não tem letra
+
+There are no lyrics for this song
+Não há letra para esta música
+
+The song's title, artist and length are sent to lrclib.net to find its lyrics
+O título, o artista e a duração são enviados a lrclib.net para buscar a letra

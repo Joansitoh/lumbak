@@ -310,7 +310,7 @@ pub fn previews(bar: HWND) {
         step("three windows open, the second with a sound, and their app has a song");
         let made: Vec<HWND> = (1..=3).map(window).collect();
         SOUNDS.store(made[1].0 as isize, Relaxed);
-        let track = media::Track { title: "Made-up song".into(), artist: "Nobody".into(), app: wins::app_key(made[0]).unwrap_or_default(), playing: true, position: None, length: None, can_next: true, can_previous: false, can_seek: true, rate: 1.0, read: Instant::now() };
+        let track = media::Track { title: "Made-up song".into(), artist: "Nobody".into(), app: wins::app_key(made[0]).unwrap_or_default(), playing: true, position: None, length: None, can_next: true, can_previous: false, can_seek: true, shuffle: None, repeat: None, rate: 1.0, read: Instant::now() };
         *MEDIA.lock().unwrap() = (Some(track), None);
         post(WM_MEDIA_READ);
         pause(1200);

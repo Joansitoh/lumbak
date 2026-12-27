@@ -24,8 +24,10 @@ mod stand;
 mod thumbs;
 mod tint;
 mod under;
+mod veil;
 mod waves;
 mod window;
+mod words;
 
 pub use chart::{Level, Ring, line};
 pub use coat::{ACROSS, Coat, DOWN, Glow, Page, Ramp, Shade, Sheet};
@@ -46,8 +48,10 @@ pub use stand::{Piece, Pin, Stand};
 pub use thumbs::Thumb;
 pub use tint::{Accent, Tint};
 pub use under::Under;
+pub use veil::Veil;
 pub use waves::{Sound, Waves};
 pub use window::Window;
+pub use words::Words;
 
 pub use windows::core::Result;
 

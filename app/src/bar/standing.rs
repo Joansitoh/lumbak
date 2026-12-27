@@ -449,7 +449,7 @@ mod tests {
             let sheet = Surface::new(&t.painter, 1920, 1080)?;
             sheet.paint(|dc| fill(dc, Shape { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0, r: 0.0 }, wall))?;
             t.bar.screen.under(sheet.visual())?;
-            let seen = lumbak_compose::shot(&t.bar.screen, 1200)?;
+            let seen = lumbak_compose::shot(&t.bar.screen, 2500)?;
             let bare = |x: f32, y: f32| {
                 let px = seen.at(x as i32, y as i32);
                 [(px[0], wall.B), (px[1], wall.G), (px[2], wall.R)].into_iter().all(|(is, was)| is.abs_diff(was) < 3)

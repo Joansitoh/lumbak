@@ -20,6 +20,7 @@ use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
 };
+use windows::Media::MediaPlaybackAutoRepeatMode as Mode;
 use windows::Storage::Streams::{DataReader, IRandomAccessStreamReference};
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::Graphics::Imaging::{
@@ -30,6 +31,14 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncr
 use windows::Win32::UI::Shell::{IShellItem, SHCreateItemFromParsingName};
 use windows::Win32::UI::WindowsAndMessaging::EnumWindows;
 use windows::core::{BOOL, HSTRING, Result};
+
+/// What a player does at the end: goes on, begins the list again, or the track.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Repeat {
+    Off,
+    All,
+    One,
+}
 
 #[derive(Clone, Debug)]
 pub struct Track {
@@ -45,6 +54,10 @@ pub struct Track {
     pub can_previous: bool,
     /// It can be asked to go elsewhere in the track ([`seek`]).
     pub can_seek: bool,
+    /// Whether it plays in no order, and what it does at the end; None where it can't be asked for another ([`shuffle`],
+    /// [`repeat`]).
+    pub shuffle: Option<bool>,
+    pub repeat: Option<Repeat>,
     /// How fast it plays: 1.5 for a video at one and a half.
     pub rate: f64,
     /// When this was read.
@@ -116,6 +129,12 @@ fn state(s: &Session) -> Result<Track> {
         can_next: can.IsNextEnabled().unwrap_or(false),
         can_previous: can.IsPreviousEnabled().unwrap_or(false),
         can_seek: can.IsPlaybackPositionEnabled().unwrap_or(false),
+        shuffle: can.IsShuffleEnabled().unwrap_or(false).then(|| info.IsShuffleActive().and_then(|on| on.Value()).unwrap_or(false)),
+        repeat: can.IsRepeatEnabled().unwrap_or(false).then(|| match info.AutoRepeatMode().and_then(|mode| mode.Value()) {
+            Ok(Mode::List) => Repeat::All,
+            Ok(Mode::Track) => Repeat::One,
+            _ => Repeat::Off,
+        }),
         rate,
         read: Instant::now(),
     })
@@ -431,13 +450,13 @@ fn as_expected(last: &Track, now: &Track) -> bool {
         (Some(a), Some(b)) => a.abs_diff(b) < JUMP,
         (a, b) => a == b,
     };
-    let rest = |t: &Track| (t.playing, t.length, t.can_next, t.can_previous, t.can_seek, t.rate);
+    let rest = |t: &Track| (t.playing, t.length, t.can_next, t.can_previous, t.can_seek, t.shuffle, t.repeat, t.rate);
     there && rest(last) == rest(now)
 }
 
 // ---- Its buttons
 
-/// Pause what is playing, or play it. As all four buttons: blocks until the player answers, false if there is none or
+/// Pause what is playing, or play it. As all of these: blocks until the player answers, false if there is none or
 /// it refused, and `watch` tells the effect.
 pub fn play_pause() -> bool {
     ask(|s| s.TryTogglePlayPauseAsync()?.join())
@@ -458,6 +477,19 @@ pub fn seek(to: Duration) -> bool {
         let start = s.GetTimelineProperties()?.StartTime()?.Duration;
         s.TryChangePlaybackPositionAsync(start.saturating_add(to))?.join()
     })
+}
+
+pub fn shuffle(on: bool) -> bool {
+    ask(|s| s.TryChangeShuffleActiveAsync(on)?.join())
+}
+
+pub fn repeat(what: Repeat) -> bool {
+    let mode = match what {
+        Repeat::Off => Mode::None,
+        Repeat::All => Mode::List,
+        Repeat::One => Mode::Track,
+    };
+    ask(|s| s.TryChangeAutoRepeatModeAsync(mode)?.join())
 }
 
 fn ask(button: impl Fn(&Session) -> Result<bool>) -> bool {
@@ -485,6 +517,8 @@ mod tests {
             can_next: true,
             can_previous: true,
             can_seek: true,
+            shuffle: Some(false),
+            repeat: None,
             rate: 1.0,
             read,
         }
@@ -506,6 +540,7 @@ mod tests {
         let last = Track { can_next: false, ..at(12., true, after(2)) };
         assert!(!as_expected(&at(10., true, t), &last)); // a button went
         assert!(!as_expected(&at(10., true, t), &Track { can_seek: false, ..at(12., true, after(2)) }));
+        assert!(!as_expected(&at(10., true, t), &Track { shuffle: Some(true), ..at(12., true, after(2)) }));
         let live = |read| Track { position: None, length: None, ..at(0., true, read) };
         assert!(as_expected(&live(t), &live(after(9))));
         assert!(!as_expected(&live(t), &at(0., true, after(9))));

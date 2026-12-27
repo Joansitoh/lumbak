@@ -43,7 +43,8 @@ impl Played {
         self.until(Duration::from_secs(self.at(now).as_secs() + 1).min(self.length), now)
     }
 
-    fn until(&self, to: Duration, now: Instant) -> Option<Duration> {
+    /// How long until it is at `to`. None: it is past that, or not going there.
+    pub fn until(&self, to: Duration, now: Instant) -> Option<Duration> {
         let left = to.checked_sub(self.at(now)).filter(|left| !left.is_zero() && self.rate > 0.0)?;
         Duration::try_from_secs_f64(left.as_secs_f64() / self.rate).ok()
     }

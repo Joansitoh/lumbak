@@ -383,6 +383,16 @@ impl Surface {
         Ok(Surface { surface: self.surface.clone(), visual, size: self.size.clone(), leans: Cell::new(0.0) })
     }
 
+    /// Be as big as what holds it from now on, whatever its own size: its picture covers it, cut from the middle, and nothing is painted.
+    pub fn fills(&self) -> Result<()> {
+        let brush = self.visual.Brush()?.cast::<CompositionSurfaceBrush>()?;
+        brush.SetStretch(CompositionStretch::UniformToFill)?;
+        brush.SetHorizontalAlignmentRatio(0.5)?;
+        brush.SetVerticalAlignmentRatio(0.5)?;
+        self.visual.SetSize(Vector2::default())?;
+        self.visual.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })
+    }
+
     /// Paint it again after this if the size changed.
     pub fn resize(&self, w: u32, h: u32) -> Result<()> {
         let (w, h) = (w.max(1), h.max(1));
@@ -564,6 +574,25 @@ impl Text {
     /// How high that is, px.
     pub fn high(&self, text: &str, room: f32, lines: usize) -> Result<f32> {
         Ok(self.block(text, room, lines)?.1)
+    }
+
+    /// Where on that its words are, each from where it begins in `text` (`from`, in order) to the next: one that goes over to
+    /// another line has a place on each.
+    pub fn places(&self, text: &str, room: f32, lines: usize, from: &[usize]) -> Result<Vec<(usize, Shape)>> {
+        let (layout, high) = self.block(text, room, lines)?;
+        // (DirectWrite counts as Windows does. A place that is in the middle of a letter is none.)
+        let count = |to: usize| text.get(..to).map(|t| t.encode_utf16().count() as u32);
+        let mut places = Vec::new();
+        for (n, start) in from.iter().enumerate() {
+            let (Some(start), Some(end)) = (count(*start), count(from.get(n + 1).copied().unwrap_or(text.len()))) else { continue };
+            let (mut found, mut many) = ([DWRITE_HIT_TEST_METRICS::default(); 8], 0);
+            if unsafe { layout.HitTestTextRange(start, end.saturating_sub(start), 0.0, 0.0, Some(&mut found), &mut many) }.is_err() {
+                continue; // (in more parts than any word is)
+            }
+            let seen = found.iter().take(many as usize).filter(|m| m.width > 0.0 && m.top < high);
+            places.extend(seen.map(|m| (n, Shape { x: m.left, y: m.top, w: m.width, h: m.height, r: 0.0 })));
+        }
+        Ok(places)
     }
 
     /// And drawn, with its top left corner at `x`, `y`.
