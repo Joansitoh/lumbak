@@ -20,6 +20,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Build your own Start menu: its pencil turns it into blocks (your pins, the calendar, music, the volume mixer, a timer, a to-do list, system load and more) to add, drag and resize.
 - New widget, Calls: during a call it shows the app, how long it has lasted, and keys to mute your microphone or the sound. When someone calls, answer or decline from the bar. Turn it on in Settings > Widgets.
 - Click the music in the main pill's panel for a big player: its cover, the time left, shuffle and repeat, the app's own volume and where the sound goes.
+- Like the song from the main pill's panel and the big player: Spotify's own button, beside previous, play and next.
+- The buttons that apps put under their preview are there, as in Windows: like and skip in Spotify, or camera, mute and hang up in Discord, beside the app's volume.
 - The song's lyrics in that player, line by line as it is sung; click a line to go there. They come from LRCLIB, which gets the title, artist and length only while you look at them.
 - Alt + Tab has a new look, Carousel: your windows in depth, the chosen one big in front and the others behind it at its sides. Choose it in Settings > Alt + Tab.
 - A notification grows out of the main pill as a card, with its buttons, a box to reply and a ring around its X that shows how long it stays. A call stays until it is answered.
