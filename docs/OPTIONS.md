@@ -169,7 +169,8 @@ their drawer, the folders; and in the Start menu, by a right click, its own pins
 is changed there), those of Windows' own Start taken off it (`windows_start_off`; pinned there anew, they show again) and the apps that are not to be among the most used (`unlisted` in `started.toml`). To have one back in that list,
 its line is taken out of the file: there is no button for it yet.
 The Start menu's blocks (`start_blocks` in `settings.toml`: empty, it is as it comes) are arranged in the menu itself, with the pencil in its foot, as the quick
-settings are: which there are, where, how big, the templates, and the way back to how it comes. The user's own last one (`start_own`) is among the templates, to come back to. In Windows' looks it isn't read. The owner asked for it. What there is to do is written and ticked in its own block (`todo.toml`).
+settings are: which there are, where, how big, the templates, and the way back to how it comes. How wide the menu is, in columns (`wide 18` in the same list), is there too, by
+its sides; and as "Width" in Settings > Start menu, only once it has blocks. The user's own last one (`start_own`) is among the templates, to come back to. In Windows' looks it isn't read. The owner asked for it. What there is to do is written and ticked in its own block (`todo.toml`).
 
 ## Not decided here
 

@@ -19,8 +19,8 @@
 //! that go fade. The strip they are on ([`Roll`]) is rolled by the compositor, and only what is near what
 //! shows is on it. The light under the chosen one and the caret are [`Plate`]s.
 use super::*;
-use lumbak_compose::{Piece, Roll, Stand, View};
-use lumbak_core::blocks::{self, Block};
+use lumbak_compose::{Piece, Roll, Stand, Swing, View};
+use lumbak_core::blocks::{self, Laid};
 use lumbak_core::buttons;
 use lumbak_core::calls::Picture;
 use lumbak_core::field::Field;
@@ -51,7 +51,7 @@ pub use item::{asks, keep, pretend, tell};
 #[path = "start_blocks.rs"]
 mod grid;
 use grid::Grid;
-pub use grid::Touch;
+pub use grid::{Touch, WIDEST, widens};
 
 const COLUMNS: usize = 6;
 /// A pinned app: its cell, and its icon.
@@ -74,6 +74,11 @@ const AIR: f32 = 8.0;
 /// From a row's side to its icon, and to its name; the field's glass and its text are on the same lines.
 const PAD: f32 = 12.0;
 const NAME: f32 = 48.0;
+/// How long the user's name may be in the foot, by how wide the menu is: it never reaches the ways of leaving.
+const SIGNED: (f32, f32) = (84.0, 180.0);
+const LEAVING: f32 = 356.0;
+/// So many pins across, and the rows go in one column more: a longer one would be hard to follow to its end.
+const ABREAST: usize = 7;
 const ROUND: f32 = 14.0;
 /// Darker than a pill's glass: it is there to be read.
 const PANE: Color = Color { A: 176, R: 18, G: 20, B: 28 };
@@ -398,6 +403,25 @@ impl Room {
         Place { key, at: Shape { x: 0.0, y, w: self.wide, h, r: self.round } }
     }
 
+    /// How many rows go side by side.
+    fn abreast(&self) -> usize {
+        self.columns.div_ceil(ABREAST)
+    }
+
+    /// The row at that column and line of them, from `y` down.
+    fn cell_of(&self, key: Key, (column, line): (usize, usize), y: f32) -> Place {
+        let all = self.abreast() as f32;
+        let from = |n: usize| (self.wide * n as f32 / all).round();
+        Place { key, at: Shape { x: from(column), y: y + self.row * line as f32, w: from(column + 1) - from(column), h: self.row, r: self.round } }
+    }
+
+    /// Those from `y` down, one beside another before the next line. Where they end.
+    fn rows(&self, places: &mut Vec<Place>, keys: impl ExactSizeIterator<Item = Key>, y: f32) -> f32 {
+        let (n, all) = (keys.len(), self.abreast());
+        places.extend(keys.enumerate().map(|(i, key)| self.cell_of(key, (i % all, i / all), y)));
+        y + self.row * n.div_ceil(all) as f32
+    }
+
     /// Those of `Start::pins`, in lines from `y` down. Where they end.
     fn grid(&self, places: &mut Vec<Place>, some: Range<usize>, y: f32) -> f32 {
         let ((w, h), first) = (self.cell, some.start);
@@ -431,19 +455,25 @@ impl Room {
         }
         if apps > 0 {
             places.push(self.line(Key::All, y, self.label));
-            y += self.label;
-            places.extend((0..apps).map(|i| self.line(Key::Thing(i), y + self.row * i as f32, self.row)));
-            y += self.row * apps as f32;
+            y = self.rows(&mut places, (0..apps).map(Key::Thing), y + self.label);
         }
         (places, y)
     }
 
-    /// With something typed: what it found, the best first.
+    /// How many of what is found show.
+    fn most(&self) -> usize {
+        (self.high / self.row) as usize * self.abreast()
+    }
+
+    /// With something typed: what it found, the best first; down the first column, and then down the next.
     fn results(&self, found: &[usize], read: bool) -> (Vec<Place>, f32) {
         let empty = if read { Key::Nothing } else { Key::Reading };
         match found {
             [] => (vec![self.line(empty, 0.0, self.high)], self.high),
-            _ => (found.iter().enumerate().map(|(n, i)| self.line(Key::Thing(*i), self.row * n as f32, self.row)).collect(), self.row * found.len() as f32),
+            _ => {
+                let down = if self.abreast() > 1 { ((self.high / self.row) as usize).max(1) } else { found.len() };
+                (found.iter().enumerate().map(|(n, i)| self.cell_of(Key::Thing(*i), (n / down, n % down), 0.0)).collect(), self.row * found.len().min(down) as f32)
+            }
         }
     }
 }
@@ -566,7 +596,8 @@ pub(super) struct Open {
     /// (In the pill's panel, that is where the pill is: `Bar::start_at`.)
     pub at: Shape,
     room: Room,
-    /// From the glass's top to the list.
+    /// From the glass's sides to what it says, and from its top to the list.
+    edge: f32,
     top: f32,
     field: Field,
     /// Enter came before there was anything to choose from: it is done when there is.
@@ -595,9 +626,11 @@ pub(super) struct Open {
     /// The foot: its buttons, who the user is, and the line over it. Each only if there is something to say.
     foot: Option<Piece>,
     who: Option<Piece>,
-    rule: Option<Piece>,
+    rule: Option<Plate>,
     view: View,
-    /// The field's, which holds the view: they stay at the top.
+    /// What the field is on.
+    ground: Plate,
+    /// Its sign, which holds the view and that: they stay at the top.
     plate: Piece,
     stand: Stand,
     /// None: it is in the pill's.
@@ -637,8 +670,7 @@ impl Open {
             List::Blocks => (Vec::new(), 0.0),
             List::All => self.room.home(start.ahead(), start.index.apps().len()),
             List::Found => {
-                let most = (self.room.high / self.room.row) as usize;
-                self.room.results(&start.index.search(self.field.text(), &start.started, most), start.stamp.is_some())
+                self.room.results(&start.index.search(self.field.text(), &start.started, self.room.most()), start.stamp.is_some())
             }
         }
     }
@@ -666,7 +698,7 @@ impl Open {
         if let Some((_, pick)) = self.doors.iter().find(|(s, _)| within(s, x, y - at.h)) {
             return Some(*pick);
         }
-        let (left, down) = ((at.w - self.room.wide) / 2.0, y - self.top);
+        let (left, down) = (self.edge, y - self.top);
         if down < 0.0 || down >= self.room.high {
             return None;
         }
@@ -771,6 +803,7 @@ impl Bar {
 
     /// The options are others, and the first app was at `had`: the tile comes or goes, and the apps make room.
     pub(super) fn start_set(&mut self, had: f32) -> Result<()> {
+        WIDEST.fetch_max(self.cells().1 as u8, Relaxed);
         let by = self.px(self.first()) - self.px(had);
         if by == 0.0 {
             return Ok(());
@@ -901,7 +934,7 @@ impl Bar {
     pub fn start_follow(&mut self, painter: &Painter, start: &mut Start) -> Result<()> {
         // (Its blocks are others, whoever changed them.)
         if let Some(open) = self.start.as_ref().filter(|_| !self.arranging_blocks())
-            && open.grid.as_ref().map(|grid| &grid.blocks) != self.blocks().as_ref()
+            && open.grid.as_ref().map(|grid| &grid.laid) != self.blocks().as_ref()
         {
             self.regrid(painter, start, self.blocks())?;
         }
@@ -915,7 +948,7 @@ impl Bar {
         // (Another kind of menu than the one there: that one is on its way out, or never read these.)
         let Some(mut open) = self.start.take_if(|open| open.panel() == kind) else { return Ok(()) };
         let had = start.pins.clone();
-        let (chosen, most) = self.gathered(open.grid.as_ref().map(|grid| &grid.blocks[..]));
+        let (chosen, most) = self.gathered(open.grid.as_ref().map(|grid| &grid.laid[..]));
         let anew = start.gather(pins, &chosen, most);
         item::follow(&mut open.page.things, &had, start);
         if let Some(mut grid) = open.grid.take() {
@@ -931,14 +964,13 @@ impl Bar {
         if let Some(glass) = open.glass.as_ref().filter(|_| frame.at != open.at && open.grid.is_none()) {
             glass.go(frame.at)?;
             // The field rides with the glass's top, and the list with it.
-            let (up, swing) = (frame.at.h - frame.edge, glass.swing());
-            open.plate.go(frame.edge, up, swing)?;
-            open.line.go(frame.edge + self.px(NAME), up, swing)?;
+            let swing = glass.swing();
+            self.ride(&mut open, (frame.at.w, frame.at.h), swing)?;
             open.at = frame.at;
         }
-        self.rule(&mut open)?;
+        self.rule(painter, &mut open)?;
         self.sign_foot(&mut open, start)?;
-        if open.doors.iter().any(|d| matches!(d.1, Pick::Power(_) | Pick::Leaving)) != self.chosen.start_power {
+        if !open.arranging() && open.doors.iter().any(|d| matches!(d.1, Pick::Power(_) | Pick::Leaving)) != self.chosen.start_power {
             open.leaving = false;
             self.doors(&mut open)?;
         }
@@ -955,32 +987,65 @@ impl Bar {
     }
 
     /// The line over the foot is there if the foot is.
-    fn rule(&mut self, open: &mut Open) -> Result<()> {
+    fn rule(&mut self, painter: &Painter, open: &mut Open) -> Result<()> {
         if self.start_foots() == open.rule.is_some() {
             return Ok(());
         }
         if let Some(rule) = open.rule.take() {
-            rule.surface.leave()?;
+            rule.fade(0.0)?;
             self.bin(rule);
             return Ok(());
         }
-        let (edge, wide) = ((open.at.w - open.room.wide) / 2.0, open.room.wide - 2.0 * self.px(PAD));
-        let rule = open.stand.piece(wide as u32, 1)?;
-        rule.put(edge + self.px(PAD), self.px(FOOT))?;
-        rule.surface.paint(|dc| fill(dc, Shape { x: 0.0, y: 0.0, w: wide, h: 1.0, r: 0.0 }, Color { A: 26, ..WHITE }))?;
-        rule.surface.enter(0.0, 0.0)?;
+        let rule = Plate::new(painter, self.ruled(open, open.room.wide), Color { A: 26, ..WHITE })?.hidden()?;
+        open.stand.visual().Children()?.InsertAtTop(rule.visual())?;
+        rule.fade(1.0)?;
         open.rule = Some(rule);
         Ok(())
     }
 
-    /// What stands at the top of the pill's panel goes with it, on the swing the pill was just given.
-    pub(super) fn start_rides(&self) -> Result<()> {
-        let Some(open) = self.start.as_ref().filter(|open| open.glass.is_none()) else { return Ok(()) };
-        let (edge, high, swing) = (self.home_wide().1, self.panel_at(Panel::Home).h, self.glass_of(Panel::Home).swing());
-        let up = high - edge;
-        open.stand.tall(high, Some(swing))?;
+    fn ruled(&self, open: &Open, wide: f32) -> Shape {
+        Shape { x: open.edge + self.px(PAD), y: -self.px(FOOT), w: (wide - 2.0 * self.px(PAD)).max(0.0), h: 1.0, r: 0.0 }
+    }
+
+    /// All that stands on the menu's glass goes with it to that size, as it was told to go; or, with a side of it in the hand, is
+    /// as wide at once.
+    fn ride(&self, open: &mut Open, (w, h): (f32, f32), swing: Swing) -> Result<()> {
+        let (edge, held, wide) = (open.edge, open.held(), w - 2.0 * open.edge);
+        let up = h - edge;
+        open.stand.tall(h, Some(swing))?;
+        open.stand.widen(w, (!held).then_some(swing))?;
         open.plate.go(edge, up, swing)?;
-        open.line.go(edge + self.px(NAME), up, swing)
+        open.line.go(edge + self.px(NAME), up, swing)?;
+        let across = |plate: &Plate, to: Shape| match plate.to() == to {
+            true => Ok(()),
+            _ if held => plate.put(to),
+            _ => plate.go_as(to, swing),
+        };
+        across(&open.ground, Shape { w: wide, ..open.ground.to() })?;
+        if let Some(rule) = &open.rule {
+            across(rule, self.ruled(open, wide))?;
+        }
+        if let Some(foot) = &open.foot {
+            let left = w - self.foot_in(open) - foot.surface.size().0 as f32;
+            let by = left - foot.goes_across();
+            if held { foot.hold(left, foot.goes_up())? } else { foot.go(left, foot.goes_up(), swing)? }
+            if by != 0.0 {
+                open.doors.iter_mut().filter(|d| d.1 != Pick::Account && !grid::on_shelf(d.1)).for_each(|d| d.0.x += by);
+                open.glow(None, false)?;
+            }
+        }
+        open.grips((w, h), swing)
+    }
+
+    /// What stands at the top of the pill's panel goes with it, on the swing the pill was just given.
+    pub(super) fn start_rides(&mut self) -> Result<()> {
+        let at = self.panel_at(Panel::Home);
+        let Some(mut open) = self.start.take_if(|open| open.glass.is_none()) else { return Ok(()) };
+        let glass = self.glass_of(Panel::Home);
+        let followed = if open.held() { glass.follow(at) } else { Ok(()) };
+        let rides = followed.and_then(|_| self.ride(&mut open, (at.w, at.h), glass.swing()));
+        self.start = Some(open);
+        rides
     }
 
     /// The menu is back in its place, saying `was` before: in the pill, what its panel says gives way to a list or
@@ -1025,7 +1090,7 @@ impl Bar {
         }
 
         let blocks = self.blocks();
-        let (tile, at) = (self.start_tile(), blocks.as_ref().map_or_else(|| self.start_frame().at, |blocks| self.frame_of(blocks).at));
+        let (tile, at) = (self.start_tile(), blocks.as_ref().map_or_else(|| self.start_frame().at, |laid| self.frame_of(laid).at));
         let glass = if own {
             // (A flat one rises from the bar, over its button.)
             let glass = self.pane(engine, if self.flat() { self.low(at, flat::UP) } else { tile }, PANE, Kind::Board)?;
@@ -1048,28 +1113,29 @@ impl Bar {
     }
 
     /// All that is on the menu's glass, or on the pill's, as it opens: with those blocks, or as it comes.
-    fn make(&mut self, painter: &Painter, start: &mut Start, glass: Option<Glass>, blocks: Option<Vec<Block>>) -> Result<Open> {
+    fn make(&mut self, painter: &Painter, start: &mut Start, glass: Option<Glass>, blocks: Option<Laid>) -> Result<Open> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let own = glass.is_some();
-        let Frame { edge, top, room, at } = blocks.as_ref().map_or_else(|| self.start_frame(), |blocks| self.frame_of(blocks));
+        let Frame { edge, top, room, at } = blocks.as_ref().map_or_else(|| self.start_frame(), |laid| self.frame_of(laid));
         // (In the pill it opens with the panel, not with a list.)
         let high = if own || blocks.is_some() { at.h } else { self.panel_at(Panel::Home).h };
         let up = high - edge;
         // (Of a menu with blocks, whatever shows is cut out of as much as there may be.)
-        let full = if blocks.is_some() { self.screen.size().1.max(room.high) } else { room.high };
+        let (across, full) = if blocks.is_some() { (self.screen.size().0, self.screen.size().1.max(room.high)) } else { (room.wide, room.high) };
 
         let stand = Stand::new(painter, at.w)?;
         stand.tall(high, None)?;
-        // What never changes: the field's plate and its sign.
-        let plate = stand.piece(room.wide as u32, px(FIELD) as u32)?;
+        // What never changes: the field's sign, and what is under it.
+        let plate = stand.piece(px(NAME) as u32, px(FIELD) as u32)?;
         plate.put(edge, up)?;
-        let view = View::new(painter, room.wide, full)?;
+        let ground = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: room.wide, h: px(FIELD), r: room.round }, RAISED)?;
+        plate.surface.visual().Children()?.InsertAtBottom(ground.visual())?;
+        let view = View::new(painter, across, full)?;
         view.cut(full - room.high, 0)?;
         view.place(0.0, top - edge)?;
         plate.surface.visual().Children()?.InsertAtTop(view.visual())?;
         plate.surface.paint(|dc| {
-            fill(dc, Shape { x: 0.0, y: 0.0, w: room.wide, h: px(FIELD), r: room.round }, RAISED)?;
             let sign = self.glyph.tinted(Color { A: 168, ..WHITE });
             let (gw, gh) = sign.measure("\u{E721}")?;
             sign.draw(dc, "\u{E721}", px(PAD) + ((px(ICON) - gw) / 2.0).round(), ((px(FIELD) - gh) / 2.0).round(), f32::MAX)
@@ -1084,13 +1150,13 @@ impl Bar {
 
         stand.on(glass.as_ref().unwrap_or(self.glass_of(Panel::Home)))?;
         let page = page(painter, &view, if blocks.is_some() { List::Blocks } else if own { List::All } else { List::Row }, &room)?;
-        let grid = blocks.map(|blocks| self.grid(painter, &view, blocks)).transpose()?;
+        let grid = blocks.map(|laid| self.grid(painter, &view, laid)).transpose()?;
         let mut open = Open {
-            at, room, top, field: Field::default(), hurry: false, all: false, leaving: false, near: None, hot: None, keyed: false, doors: Vec::new(),
-            writing: Text::new(painter, px(15.0), 400, WHITE)?, full, page, grid, glow, caret, line, foot: None, who: None, rule: None, view, plate, stand, glass,
+            at, room, edge, top, field: Field::default(), hurry: false, all: false, leaving: false, near: None, hot: None, keyed: false, doors: Vec::new(),
+            writing: Text::new(painter, px(15.0), 400, WHITE)?, full, page, grid, glow, caret, line, foot: None, who: None, rule: None, view, ground, plate, stand, glass,
         };
         self.write(&open)?;
-        self.rule(&mut open)?;
+        self.rule(painter, &mut open)?;
         self.doors(&mut open)?;
         self.sign_foot(&mut open, start)?;
         (open.page.places, open.page.long) = open.places(start);
@@ -1115,6 +1181,11 @@ impl Bar {
         }
     }
 
+    /// From the glass's side to the foot's buttons. Words have a ground, which ends where the blocks do.
+    fn foot_in(&self, open: &Open) -> f32 {
+        if open.arranging() { open.edge } else { self.px(EDGE) }
+    }
+
     /// The right of the foot: locking and the power button (in the pill, before them, all the apps); or, asked for
     /// with that, the ways of leaving. Nothing, if the user wants none of them.
     fn doors(&mut self, open: &mut Open) -> Result<()> {
@@ -1137,7 +1208,7 @@ impl Bar {
             }
         } else {
             // (With blocks, unless all of them are one.)
-            if open.grid.as_ref().map_or(open.glass.is_none(), |grid| open.all || grid.blocks.iter().all(|b| b.kind != blocks::Kind::Apps)) {
+            if open.grid.as_ref().map_or(open.glass.is_none(), |grid| open.all || grid.laid.iter().all(|b| b.kind != blocks::Kind::Apps)) {
                 all.push((if open.all { "\u{E72B}" } else { "\u{E71D}" }, false, door, Pick::All));
             }
             all.push(("\u{E70F}", false, door, Pick::Grid(Touch::Edit)));
@@ -1158,7 +1229,7 @@ impl Bar {
         }
         let wide = all.iter().map(|d| d.2 + gap).sum::<f32>() - gap;
         let foot = open.stand.piece(wide as u32, door as u32)?;
-        let (left, up) = (open.at.w - self.px(EDGE) - wide, ((self.px(FOOT) + door) / 2.0).round());
+        let (left, up) = (open.at.w - self.foot_in(open) - wide, ((self.px(FOOT) + door) / 2.0).round());
         foot.put(left, up)?;
         foot.surface.paint(|dc| {
             let mut x = 0.0;
@@ -1181,8 +1252,9 @@ impl Bar {
     }
 
     /// The left of the foot: who the user is, once it is known. A button too. Or not, if it isn't wanted.
+    /// (While its blocks are arranged, how that is done is there.)
     fn sign_foot(&mut self, open: &mut Open, start: &Start) -> Result<()> {
-        if !self.chosen.start_user {
+        if !self.chosen.start_user || open.arranging() {
             let Some(who) = open.who.take() else { return Ok(()) };
             who.surface.leave()?;
             self.bin(who);
@@ -1193,8 +1265,7 @@ impl Bar {
             return Ok(());
         }
         let ((gw, gh), (nw, nh)) = (self.glyph.measure("\u{E77B}")?, self.face.measure(&start.user)?);
-        // (It never reaches the ways of leaving.)
-        let (high, name) = (self.px(DOOR), nw.min(self.px(if open.glass.is_some() { 180.0 } else { 84.0 })));
+        let (high, name) = (self.px(DOOR), nw.min((open.at.w - self.px(LEAVING)).clamp(self.px(SIGNED.0), self.px(SIGNED.1))));
         let who = open.stand.piece((self.px(NAME) + name) as u32, high as u32)?;
         let up = ((self.px(FOOT) + high) / 2.0).round();
         who.put(self.px(EDGE), up)?;
@@ -1863,6 +1934,20 @@ mod tests {
         assert_eq!(ROOM.home([0..0, 0..0], 1).0[0].key, Key::All);
         assert!(ROOM.home([0..2, 2..2], 0).0.iter().all(|p| p.key != Key::All));
         assert!(ROOM.home([0..0, 0..0], 0).0.is_empty());
+    }
+
+    #[test]
+    fn rows_go_side_by_side_where_one_would_be_too_long() {
+        let wide = Room { wide: 1072.0, columns: 9, ..ROOM };
+        let (places, long) = wide.home([0..0, 0..0], 3);
+        assert_eq!((places[1].at.w, places[2].at.x, places[2].at.y, places[3].at.y, long), (536.0, 536.0, 32.0, 76.0, 32.0 + 2.0 * 44.0));
+        // What is found goes down first, as in a narrow one, and then down the next column.
+        let found: Vec<usize> = (0..wide.most()).collect();
+        let (places, long) = wide.results(&found, true);
+        assert_eq!((places.len(), places[7].at.x, places[8].at.x, places[8].at.y, long), (16, 0.0, 536.0, 0.0, 352.0));
+        assert_eq!(toward(&places, Some(1), Way::Down), Some(2));
+        assert_eq!(toward(&places, Some(1), Way::Right), Some(9));
+        assert_eq!(ROOM.most(), 8);
     }
 
     #[test]

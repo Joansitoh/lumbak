@@ -1199,12 +1199,17 @@ the accent too.
 
 **The Start menu in blocks** (`app/src/bar/start_blocks.rs`; where each goes, `lumbak_core::blocks`, with tests; what the loop does of it, `app/src/blocks.rs`).
 As it comes the menu has no blocks and is the one above, drawn by the same code: `start_blocks` is empty. The first use of the pencil in its foot
-makes them, where what it had was (`blocks::first`), and from then on the field and the foot have a grid between them, of twelve columns by rows of 50 px. It
+makes them, where what it had was (`blocks::first`), and from then on the field and the foot have a grid between them, of twelve columns (or as many as the user gives it) by rows of 50 px. It
 is one arrangement for the menu's own glass and for the main pill's (`StartMenu::Pill`), opened with the Windows key or a click on the pill; Win+N and a
 click on the clock open the pill's panel with the day as ever (`Bar::plain`). What is typed takes the blocks' place, and they come back when it is rubbed out.
 
 - *The rules* are pure: no two share a cell and none hangs in the air (`settle`); the one in the hand goes before those whose middle is under its top; each kind
   has a least size, and what would need more than 42 rows isn't done. The settings have a line for each, `"pins 0 0 8 5"`: an unknown one is ignored.
+- *How wide it is* is a number of columns (`blocks::Menu`; `"wide 18"` before the blocks, nothing for twelve), from what holds the widest block to what the monitor
+  has room for; in the main pill, beside the other pills. The cells are always as big: wider is more columns. Each width that was arranged by hand
+  keeps its own arrangement (`"columns 18"` before its blocks); in any other the last one flows (`Laid::flow`): with more columns each stays or rises
+  into the new ones, and a list that ended at the edge goes on up to it; with fewer, what no longer fits goes down to the first place that has room. So
+  narrower and back is as it was. A monitor with less room shows what fits, and what is kept doesn't change.
 - *The templates* (`blocks::Style`), each with its blocks in small, take the shelf's place with a button in the foot while the blocks are arranged. What the
   user made by hand is kept apart (`start_own`, `Settings::arrange`), to come back to as "Mine".
 - *What a block says* is painted by who paints it elsewhere, on pieces of the block's own: the main pill's panel's (`Bar::home_block`), the widgets'
@@ -1218,14 +1223,21 @@ click on the clock open the pill's panel with the day as ever (`Bar::plain`). Wh
   opens; what was read before shows until then, and only what is other is painted. A server is never asked: of a file there only its path is known, and every
   file's icon is its kind's (`*.docx`). Their names are never written nor said, and a trial has made-up ones.
 - *Every move is the compositor's*: a block is a holder that slides, its ground a `Plate` that grows on springs, and what it says fades from one size to the other.
-- *Arranging.* Each has a cross and a grip; it goes by its middle, a plate says where to. Those not there are on a shelf over the foot, with the
-  ready-made arrangements and "As it comes", which empties the setting. All is kept as it is done; "Undo" goes back to how it was when the pencil
-  was used, "Done" or Esc ends it and leaves the menu open. By the keyboard: the arrows go from one to another, with Ctrl they move it, with Shift they size it, Del takes it out.
+- *Arranging.* Each has a cross and a grip; it goes by its middle, a plate says where to. Those not there are on a shelf over the foot, under
+  its name ("Add blocks"), which isn't there with nothing left to add; its place is also the ready-made arrangements', with "As it comes", which empties the setting. How it is done
+  is said in the foot, where the user's name was, if it fits. All is kept as it is done; "Undo" goes back to how it was when the pencil
+  was used, "Done" or Esc ends it and leaves the menu open. By the keyboard: the arrows go from one to another, with Ctrl they move it, with Shift they size it, with both to the sides they make the menu
+  narrower or wider, Del takes it out.
+- *Its sides.* Those that go out as it widens where it is (`Bar::sides`) have a grip while it is arranged. In the hand (`Bar::drag_side`), the glass is as wide as the
+  pointer says at once (`Glass::follow`, `Stand::widen`), and all the rest is springs: the blocks go to their places as another column fits, and let go
+  the glass closes in on whole columns. Only a list that has another width is painted.
+- *Rows side by side.* The apps, the files and what is found go in more than one column where a row would be longer than some 800 px (`Room::abreast`).
 - *It costs nothing closed.* The blocks go with the menu. While one is on a screen the reader of its widget runs as if the bar had it
   (`blocks::look`, at the end of each turn of the loop) and the sounds are watched as for the quick settings' mixer; not a moment more.
 - *Not there*: a block dragged to the end of a grid that rolls doesn't roll it.
 
 `--fake-blocks` does all of it by itself with made-up things, in the menu the settings have. (Not with Ctrl nor Shift: a posted key can't hold them.)
+With `--wide` it only drags the menu's sides, and ends by itself.
 
 **The month on the clock** (`calendar_on_clock`, off to begin with; `Panel::Month`, `Bar::aside` in `home.rs`). The main pill's panel has no
 month then, and a click on the clock has it grow into one of its own, with nothing else in it: the same two pieces, painted by the same

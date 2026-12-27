@@ -8,10 +8,11 @@ use lumbak_core::blocks::{Kind, Style};
 use lumbak_core::settings::{Load, Settings, Widget};
 use lumbak_platform::{media, notes};
 use std::path::Path;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, PostMessageW, WM_APP, WM_CHAR, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL};
+use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, PostMessageW, PostThreadMessageW, WM_APP, WM_CHAR, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_QUIT};
 use windows::core::Result;
 
 /// The made-up run asks where things are.
@@ -134,8 +135,8 @@ enum Does {
     Key(usize),
 }
 
-/// `--fake-blocks`: the menu is open, as it comes. Each step says what it does and when on stderr.
-pub fn pretend(bar: HWND, scale: f32) {
+/// `--fake-blocks`: the menu is open, as it comes. Each step says what it does and when on stderr. `wide`: only how wide it is.
+pub fn pretend(bar: HWND, scale: f32, wide: bool) {
     use Does::*;
     let note = |id: u32| notes::Note { id, app: String::new(), app_name: "Trial".into(), title: format!("Made-up notification {id}"), text: "Nothing of the user's".into(), when: std::time::SystemTime::now(), extra: Default::default() };
     *NOTES.lock().unwrap_or_else(PoisonError::into_inner) = Some((1..5).map(note).collect());
@@ -160,7 +161,22 @@ pub fn pretend(bar: HWND, scale: f32) {
     let on_screen = (at.left as f32, at.top as f32);
     let bar = bar.0 as isize;
     std::thread::spawn(move || {
-        let steps: [(&str, Does, u64); 34] = [
+        let widths = vec![
+            ("the pencil: the menu as it comes, in blocks", Click(Touch::Edit), 1400),
+            ("the templates", Click(Touch::Templates(true)), 700),
+            ("a ready-made one: work", Click(Touch::Style(Some(Style::Work))), 1200),
+            ("the blocks again", Click(Touch::Templates(false)), 700),
+            ("its right side is dragged out: more columns", Drag(Touch::Side(true), (200.0, 0.0)), 1200),
+            ("the music comes, where there is room", Click(Touch::Add(Kind::Playing)), 1200),
+            ("the side is dragged in, to the least", Drag(Touch::Side(true), (-420.0, 0.0)), 1200),
+            ("and out again: each is where it was", Drag(Touch::Side(true), (420.0, 0.0)), 1200),
+            ("undone", Click(Touch::Undo), 1200),
+            ("done", Click(Touch::Done), 1200),
+            ("something is typed: what it finds", Type("ca"), 1200),
+            ("and is rubbed out", Type("\u{8}\u{8}"), 1200),
+            ("Esc", Key(0x1B), 600),
+        ];
+        let all = vec![
             ("the pencil: the menu as it comes, in blocks", Click(Touch::Edit), 2000),
             ("the templates", Click(Touch::Templates(true)), 1200),
             ("a ready-made one: balanced", Click(Touch::Style(Some(Style::Balanced))), 2200),
@@ -205,7 +221,7 @@ pub fn pretend(bar: HWND, scale: f32) {
             PLACES.lock().unwrap_or_else(PoisonError::into_inner).iter().find(|p| p.0 == of).map(|p| p.1)
         };
         wait(2500);
-        for (what, does, after) in steps {
+        for (what, does, after) in if wide { widths } else { all } {
             let say = |more: &str| eprintln!("step {:.1} s: {what}{more}", begun.elapsed().as_secs_f32());
             match does {
                 Click(_) | Press(_) => match find(if let Click(on) = does { On::Grid(on) } else if let Press(on) = does { On::Block(on) } else { continue }) {
@@ -264,5 +280,8 @@ pub fn pretend(bar: HWND, scale: f32) {
             wait(after);
         }
         eprintln!("step {:.1} s: the run is over", begun.elapsed().as_secs_f32());
+        if wide {
+            unsafe { _ = PostThreadMessageW(crate::MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
+        }
     });
 }

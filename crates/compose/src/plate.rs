@@ -2,6 +2,7 @@
 //! marks the thing chosen, a switch's knob, the line under an open app. Nothing is painted, ever:
 //! the compositor draws the shape, and moves it.
 use crate::coat::{self, Coat, pour};
+use crate::glass::Swing;
 use crate::{Painter, Shape, Tint};
 use std::cell::Cell;
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
@@ -104,7 +105,12 @@ impl Plate {
 
     /// Go to `to` on springs that don't swing past: Windows moves it, nothing of ours runs.
     pub fn go(&self, to: Shape) -> Result<()> {
-        let was = self.to.replace(to);
+        self.go_as(to, Swing::like((0.92, 0.038)))
+    }
+
+    /// The same as `swing` says: that of the glass it is in, for what goes across it.
+    pub fn go_as(&self, to: Shape, swing: Swing) -> Result<()> {
+        let (was, (damping, period)) = (self.to.replace(to), swing.feel());
         for ((name, end), (_, before)) in to.numbers().into_iter().zip(was.numbers()) {
             if end == before {
                 continue;
@@ -112,8 +118,8 @@ impl Plate {
             // From wherever it is now: a spring with no start takes the value it finds.
             let spring = self.comp.CreateSpringScalarAnimation()?;
             spring.SetFinalValue(&PropertyValue::CreateSingle(end)?.cast::<IReference<f32>>()?)?;
-            spring.SetDampingRatio(0.92)?;
-            spring.SetPeriod(TimeSpan { Duration: 380_000 })?;
+            spring.SetDampingRatio(damping)?;
+            spring.SetPeriod(TimeSpan { Duration: (period * 1e7).round() as i64 })?;
             self.props.StartAnimation(&HSTRING::from(name), &spring)?;
         }
         Ok(())

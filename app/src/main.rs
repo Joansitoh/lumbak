@@ -62,7 +62,9 @@
 //!   --fake-blocks           a trial of the Start menu's blocks, in the menu the settings have (its own or the pill's): it opens by itself
 //!                           with made-up pins, song, notifications, sounds and numbers, and its pencil is used: a ready-made
 //!                           arrangement, blocks added, dragged, sized and taken out, undone, something typed, a timer and something
-//!                           to do in their blocks, and as it comes again (some 59 s; see `blocks::pretend`). What is arranged is only written in a `--data` folder
+//!                           to do in their blocks, and as it comes again (some 59 s; see `blocks::pretend`). What is arranged is only written in a `--data` folder.
+//!                           With `--wide`, only how wide the menu is: its right side is dragged out and in, a block is added there, undone,
+//!                           and something typed; it ends by itself (some 28 s)
 //!   --fake-arrange          a trial of putting the bar in order: apps and pills are dragged by themselves (see `hand::pretend`)
 //!   --fake-drop             a trial of what is dragged onto the bar from another program: a document held over the app of a window
 //!                           made here, which comes; and a made-up program held over the bar, that goes, comes again and is let go, and once
@@ -423,6 +425,8 @@ unsafe extern "system" fn input(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRES
         WM_SYSKEYDOWN if w.0 == 0x73 => note(Event::Away(h)),
         WM_ACTIVATE if w.0 & 0xFFFF == 0 => note(Event::Away(h)),
         WM_CAPTURECHANGED => note(Event::Lost(h)),
+        // (At a side of the Start menu that can be dragged.)
+        WM_SETCURSOR if bar::start_widens() => return LRESULT(1),
         WM_CLOSE => unsafe { PostQuitMessage(0) },
         WM_DISPLAYCHANGE | WM_DPICHANGED => note(Event::Display(h)),
         // (It names what changed. Not one of ours: whatever it points at is only there while this runs.)
@@ -2180,7 +2184,7 @@ fn run() -> Result<()> {
                 let bar = bars[0].screen.input().0 as isize;
                 let first = move || bar::start_pretend(HWND(bar as _), [|| post(WM_PLACES), || post(WM_START_RAISE)]);
                 if blocks_play {
-                    blocks::pretend(bars[0].screen.input(), bars[0].screen.scale);
+                    blocks::pretend(bars[0].screen.input(), bars[0].screen.scale, has("--wide"));
                 } else if !bars[0].flat() && has("--fake-start-options") {
                     pretend_start_options(chosen.start_menu);
                 } else if !bars[0].pretend_ten(first) {

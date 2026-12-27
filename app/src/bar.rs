@@ -86,7 +86,7 @@ pub use sheet::moved::{self, Old, Scene};
 pub use sheet::welcome::{Welcome, moves, pretend as welcome_pretend};
 pub use widget::{go, talk};
 pub use reply::label;
-pub use start::{Ask, Pick, Start, Touch, asks as start_asks, keep as start_keeps, pretend as start_pretend, steps as start_steps, tell as start_tell};
+pub use start::{Ask, Pick, Start, Touch, asks as start_asks, keep as start_keeps, pretend as start_pretend, steps as start_steps, tell as start_tell, widens as start_widens};
 
 /// What a pill can grow into: the pill its panel, the status pill the quick settings.
 #[derive(Clone, Copy, PartialEq)]

@@ -1935,6 +1935,18 @@ Mixer de volume do Windows
 Drag to reorder
 Arraste para reordenar
 
+Add blocks
+Adicionar blocos
+
+Drag a block to move it
+Arraste um bloco para movê-lo
+
+or its corner to resize it
+ou o canto dele para mudar o tamanho
+
+In columns. Or press its pencil and drag its side.
+Em colunas. Ou clique no lápis dele e arraste a borda.
+
 Opens its Windows settings.
 Abre as configurações dele no Windows.
 

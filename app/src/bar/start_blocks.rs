@@ -9,7 +9,8 @@
 //!
 //! The pencil in the menu's foot lets the blocks be arranged there: each goes where it is dragged, on steps of the grid, while the
 //! rest make room; its corner makes it larger, its cross takes it out, and those there are to add are on a shelf over the foot,
-//! with a few ready-made arrangements. What is done is kept at once, and can be undone until it is done with.
+//! with a few ready-made arrangements. A side of the menu makes it wider, by whole columns: the blocks are as big as they were,
+//! and flow. What is done is kept at once, and can be undone until it is done with.
 #[path = "start_rings.rs"]
 mod rings;
 #[path = "start_near.rs"]
@@ -19,9 +20,11 @@ pub use near::Known;
 use super::*;
 use crate::bar::{home, quick, widget};
 use crate::mixer::Playing;
-use lumbak_core::blocks::{self, Block, Kind, Style};
+use lumbak_core::blocks::{self, Block, Kind, Laid, Menu, Style};
 use lumbak_core::cover::{main_colour, plate};
 use lumbak_core::settings::Widget;
+use std::sync::atomic::{AtomicBool, AtomicU8};
+use windows::Win32::UI::WindowsAndMessaging::{IDC_ARROW, IDC_SIZEWE, LoadCursorW, SetCursor};
 
 /// A column and a row of the grid, with the air after them, and that air.
 const CELLS: (f32, f32) = (60.0, 50.0);
@@ -39,6 +42,15 @@ const ROUNDS: &str = "M14 2A12 12 0 0 1 2 14A1.5 1.5 0 0 1 2 11A9 9 0 0 0 11 2A1
 const CHIP: f32 = 30.0;
 const MAP: (f32, f32) = (24.0, 18.0);
 const NEXT: f32 = 6.0;
+/// From the shelf's top to its title, how high that is with the air under it, and what is left before the line of the foot.
+const OVER: f32 = 4.0;
+const TITLE: f32 = 24.0;
+const REST: f32 = 6.0;
+/// What a side of the menu is taken by, in the middle of its margin; and with the pointer on it.
+const GRIP: (f32, f32) = (4.0, 40.0);
+const TAKEN: (f32, f32) = (6.0, 56.0);
+/// How far into the margin a side in the hand may be with the blocks as they were.
+const GIVES: f32 = 10.0;
 /// How long the grid takes to be cut to another height, ms.
 const CUT: i64 = 260;
 
@@ -56,6 +68,24 @@ fn air(kind: Kind) -> (f32, f32) {
     }
 }
 
+/// The columns there is room for on the monitor that has the most.
+pub static WIDEST: AtomicU8 = AtomicU8::new(blocks::COLUMNS as u8);
+
+/// The pointer is on a side that can be dragged, or has it.
+static ASIDE: AtomicBool = AtomicBool::new(false);
+
+/// Whether the pointer says so, for Windows asks at each step what it is like.
+pub fn widens() -> bool {
+    ASIDE.load(Relaxed)
+}
+
+fn aside(on: bool) {
+    if ASIDE.swap(on, Relaxed) != on {
+        // (Now too: it may not go another step.)
+        unsafe { SetCursor(LoadCursorW(None, if on { IDC_SIZEWE } else { IDC_ARROW }).ok()) };
+    }
+}
+
 /// What the pointer can be on in the blocks.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Touch {
@@ -69,6 +99,8 @@ pub enum Touch {
     Hold(Kind),
     Corner(Kind),
     Out(Kind),
+    /// A side of the menu, the right one or the left, to make it wider.
+    Side(bool),
     Add(Kind),
     Style(Option<Style>),
     /// The one the user made, back in place of a ready-made one.
@@ -139,11 +171,44 @@ struct Hand {
     off: (f32, f32),
     /// It has gone far enough not to be a click.
     moves: bool,
-    was: Vec<Block>,
+    was: Laid,
 }
 
+/// A side of the menu with the button down on it.
+struct Side {
+    right: bool,
+    /// From the pointer to it.
+    off: f32,
+    /// How wide what is in the menu is with that, once it has moved.
+    wide: Option<f32>,
+}
+
+/// What shows that a side can be taken.
+struct Grip {
+    /// At that side of the glass, and holds the plate.
+    piece: Piece,
+    plate: Plate,
+    shows: bool,
+    hot: bool,
+}
+
+impl Grip {
+    /// As big as it is now, with its middle there.
+    fn around(&self, (x, y): (f32, f32), scale: f32) -> Shape {
+        let (w, h) = if self.hot { TAKEN } else { GRIP };
+        let (w, h) = ((w * scale).round(), (h * scale).round());
+        Shape { x: x - w / 2.0, y: y - h / 2.0, w, h, r: w / 2.0 }
+    }
+
+    fn show(&self) -> Result<()> {
+        self.plate.show(if !self.shows { 0.0 } else if self.hot { 0.9 } else { 0.4 }, 160)
+    }
+}
+
+/// A word of the shelf; with nothing it is for, its title.
 struct Chip {
     what: Option<Touch>,
+    text: &'static str,
     /// It is the arrangement there is.
     lit: bool,
     piece: Piece,
@@ -151,24 +216,38 @@ struct Chip {
 
 /// While the blocks are arranged.
 struct Edit {
-    /// As they were at each step, up to now; and as they are in the menu as it comes.
-    steps: Vec<Vec<Block>>,
-    first: Vec<Block>,
+    /// As the menu was at each step, up to now; as it is; and as it comes.
+    steps: Vec<Menu>,
+    menu: Menu,
+    first: Menu,
     /// The one the keys are for, with a ring around it.
     focus: Option<Kind>,
     ring: Plate,
     /// Where the one in the hand would go.
     ghost: Plate,
     hand: Option<Hand>,
+    side: Option<Side>,
+    /// Of the left side and of the right.
+    grips: [Grip; 2],
     chips: Vec<Chip>,
+    /// How they are arranged, in the foot, and in which lines that is.
+    hint: Option<(Vec<String>, Piece)>,
     /// How much of the menu the shelf takes.
     shelf: f32,
     /// It has the ready-made arrangements, not what there is to add.
     templates: bool,
 }
 
+impl Drop for Edit {
+    fn drop(&mut self) {
+        aside(false);
+    }
+}
+
 pub(in crate::bar) struct Grid {
-    pub blocks: Vec<Block>,
+    pub laid: Laid,
+    /// The columns this screen had room for when the menu opened: what the bar says since then changes nothing in it.
+    most: i32,
     tiles: Vec<Tile>,
     edit: Option<Edit>,
     /// What the keys, or the pointer, have chosen to start.
@@ -237,14 +316,14 @@ fn styled(style: Option<Style>) -> &'static str {
 }
 
 /// Those blocks in small: `wide` px across and as high as they need, up to `high`. How high they are.
-fn map(blocks: &[Block], (wide, high): (f32, f32), scale: f32) -> (Vec<Shape>, f32) {
+fn map(laid: &Laid, (wide, high): (f32, f32), scale: f32) -> (Vec<Shape>, f32) {
     let air = scale.round();
-    let rows = blocks::rows(blocks).max(1) as f32;
-    let (column, row) = ((wide + air) / blocks::COLUMNS as f32, (3.0 * scale).min((high + air) / rows));
+    let rows = blocks::rows(laid).max(1) as f32;
+    let (column, row) = ((wide + air) / laid.columns as f32, (3.0 * scale).min((high + air) / rows));
     // (Each side on a whole px, for the air between them to be the same everywhere.)
     let edge = |n: i32, one: f32| (n as f32 * one).round();
-    let one = |b: &Block| Shape { x: edge(b.x, column), y: edge(b.y, row), w: edge(b.x + b.w, column) - edge(b.x, column) - air, h: edge(b.y + b.h, row) - edge(b.y, row) - air, r: 1.5 * scale };
-    (blocks.iter().map(one).collect(), edge(rows as i32, row) - air)
+    let one = |b: &Block| Shape { x: edge(b.x, column), y: edge(b.y, row), w: (edge(b.x + b.w, column) - edge(b.x, column) - air).max(1.0), h: edge(b.y + b.h, row) - edge(b.y, row) - air, r: 1.5 * scale };
+    (laid.iter().map(one).collect(), edge(rows as i32, row) - air)
 }
 
 /// The widget whose panel's lines that block has.
@@ -291,7 +370,7 @@ impl Grid {
 
     /// How high it is: while it is arranged, with a row more, for one to be let go under the rest.
     pub fn high(&self) -> f32 {
-        (blocks::rows(&self.blocks) + i32::from(self.edit.is_some())) as f32 * self.cells.1 - self.apart
+        (blocks::rows(&self.laid) + i32::from(self.edit.is_some())) as f32 * self.cells.1 - self.apart
     }
 
     pub fn shelf(&self) -> f32 {
@@ -305,6 +384,11 @@ impl Grid {
 
     pub fn editing(&self) -> bool {
         self.edit.is_some()
+    }
+
+    /// How wide what is in the menu is, with a side of it in the hand.
+    fn held(&self) -> Option<f32> {
+        self.edit.as_ref()?.side.as_ref()?.wide
     }
 
     fn has(&self, kind: Kind) -> bool {
@@ -441,7 +525,7 @@ impl Grid {
     fn settle(&mut self, dropped: Option<Kind>) -> Result<()> {
         let held = self.edit.as_ref().and_then(|e| e.hand.as_ref()).filter(|h| h.moves && !h.corner).map(|h| h.kind);
         for i in 0..self.tiles.len() {
-            let Some(at) = self.blocks.iter().find(|b| b.kind == self.tiles[i].kind).map(|b| self.place(b)) else { continue };
+            let Some(at) = self.laid.iter().find(|b| b.kind == self.tiles[i].kind).map(|b| self.place(b)) else { continue };
             let tile = &mut self.tiles[i];
             if held == Some(tile.kind) || at == tile.at && dropped != Some(tile.kind) {
                 continue;
@@ -464,7 +548,7 @@ impl Grid {
 
     /// The ring goes around that one, or out.
     fn focus(&mut self, to: Option<Kind>) -> Result<()> {
-        let at = self.blocks.iter().find(|b| Some(b.kind) == to).map(|b| self.place(b));
+        let at = self.laid.iter().find(|b| Some(b.kind) == to).map(|b| self.place(b));
         let Some(edit) = &mut self.edit else { return Ok(()) };
         let was = std::mem::replace(&mut edit.focus, at.and(to));
         if let Some(at) = at.filter(|at| *at != edit.ring.to() || was.is_none()) {
@@ -482,7 +566,42 @@ impl Open {
 
     /// From the glass's top left corner to the grid's.
     fn corner(&self, glass: Shape) -> (f32, f32) {
-        (glass.x + (glass.w - self.room.wide) / 2.0, glass.y + self.top)
+        (glass.x + self.edge, glass.y + self.top)
+    }
+
+    pub(super) fn arranging(&self) -> bool {
+        self.grid.as_ref().is_some_and(Grid::editing)
+    }
+
+    /// Whether a side of it is in the hand.
+    pub(super) fn held(&self) -> bool {
+        self.grid.as_ref().is_some_and(|grid| grid.held().is_some())
+    }
+
+    /// The grips are at the sides of the glass, which is so big now.
+    pub(super) fn grips(&mut self, (w, h): (f32, f32), swing: Swing) -> Result<()> {
+        let (held, x, y) = (self.held(), self.edge / 2.0, self.top + (self.room.high / 2.0).round() - h);
+        let Some(Grid { edit: Some(edit), scale, .. }) = &self.grid else { return Ok(()) };
+        for (grip, (side, x)) in edit.grips.iter().zip([(0.0, x), (w, -x)]) {
+            if held { grip.piece.hold(side, 0.0)? } else { grip.piece.go(side, 0.0, swing)? }
+            grip.plate.go_as(grip.around((x, y), *scale), swing)?;
+            grip.show()?;
+        }
+        Ok(())
+    }
+
+    /// The pointer is on that side, or on none.
+    fn side(&mut self, on: Option<bool>) -> Result<()> {
+        let Some(Grid { edit: Some(edit), scale, .. }) = &mut self.grid else { return Ok(()) };
+        aside(on.is_some());
+        for (grip, right) in edit.grips.iter_mut().zip([false, true]) {
+            if std::mem::replace(&mut grip.hot, on == Some(right)) != grip.hot {
+                let at = grip.plate.to();
+                grip.plate.go(grip.around((at.x + at.w / 2.0, at.y + at.h / 2.0), *scale))?;
+                grip.show()?;
+            }
+        }
+        Ok(())
     }
 
     /// What is at that point, with the glass at `at`: in the blocks, or in the menu around them.
@@ -493,7 +612,16 @@ impl Open {
             return Some(Hit::Found(Some(*pick)));
         }
         let (left, top) = self.corner(at);
-        if y >= top && y < top + self.room.high { grid.under(x - left, y - top) } else { None }
+        if y < top || y >= top + self.room.high {
+            return None;
+        }
+        if let Some(edit) = &grid.edit {
+            let on = [x >= at.x && x < left, x >= at.x + at.w - self.edge && x < at.x + at.w];
+            if let Some(n) = (0..2).find(|&n| on[n] && edit.grips[n].shows) {
+                return Some(Hit::Found(Some(Pick::Grid(Touch::Side(n == 1)))));
+            }
+        }
+        grid.under(x - left, y - top)
     }
 
     /// The box to write in of that notification, or of what there is to do, in a block.
@@ -519,9 +647,15 @@ impl Open {
 
 impl Bar {
     /// The blocks the user arranged, if the menu shows them: not Windows' looks, nor the pill's panel opened to see the day.
-    pub(super) fn blocks(&self) -> Option<Vec<Block>> {
+    pub(super) fn blocks(&self) -> Option<Laid> {
         let plain = self.plain && self.start_in_pill();
-        (!self.chosen.start_blocks.is_empty() && !plain && !self.ten_look()).then(|| self.chosen.start_blocks.clone())
+        (!self.chosen.start_blocks.is_empty() && !plain && !self.ten_look()).then(|| self.fits(&self.chosen.start_blocks))
+    }
+
+    /// That menu with the columns there is room for, if it is not for all it has.
+    fn fits(&self, menu: &Menu) -> Laid {
+        let most = self.start.as_ref().and_then(|open| open.grid.as_ref()).map_or_else(|| self.cells().1, |grid| grid.most);
+        menu.at(menu.columns.min(most))
     }
 
     /// Whether the pill's panel shows them in the place of what it says, open or about to be.
@@ -536,7 +670,7 @@ impl Bar {
 
     /// Whether the blocks are being arranged.
     pub(super) fn arranging_blocks(&self) -> bool {
-        self.start.as_ref().is_some_and(|open| open.grid.as_ref().is_some_and(Grid::editing))
+        self.start.as_ref().is_some_and(Open::arranging)
     }
 
     /// What the menu gathers its apps by, with those blocks or as it comes: the settings, and how many of the most used go.
@@ -554,20 +688,71 @@ impl Bar {
         (chosen, most)
     }
 
-    /// How big the grid's cells are, for all of it to go across this screen; and so how wide it is.
-    fn cells(&self) -> ((f32, f32), f32) {
-        let edge = if self.start_in_pill() { self.home_wide().1 } else { self.px(EDGE) };
+    /// How big the grid's cells are, for the columns it comes with to go across this screen; and how many it has room for.
+    pub(super) fn cells(&self) -> ((f32, f32), i32) {
+        let pill = self.start_in_pill();
+        let edge = if pill { self.home_wide().1 } else { self.px(EDGE) };
         let bar = if self.stands() { self.floor().min(self.px(80.0)).max(0.0) } else { 0.0 };
-        let room = self.screen.size().0 - 2.0 * (edge + self.px(AIR)) - bar;
-        let wide = self.px(CELLS.0).min(((room + self.px(APART)) / blocks::COLUMNS as f32).floor()).max(1.0);
-        ((wide, self.px(CELLS.1)), wide * blocks::COLUMNS as f32 - self.px(APART))
+        let room = self.screen.size().0 - 2.0 * (edge + self.px(AIR)) - bar + self.px(APART);
+        let wide = self.px(CELLS.0).min((room / blocks::COLUMNS as f32).floor()).max(1.0);
+        // (The pill is in a row with the rest, which stay on the screen.)
+        let beside = if pill && !self.stands() && !self.apart() { self.beside_pill() } else { 0.0 };
+        ((wide, self.px(CELLS.1)), (((room - beside) / wide) as i32).clamp(blocks::COLUMNS, blocks::MOST))
     }
 
-    /// Where the menu goes with a grid that is so high, a shelf that takes so much, and that list in it. As
-    /// [`start_frame`](Self::start_frame), which is for the menu as it comes.
-    fn grid_frame(&self, high: f32, shelf: f32, list: List) -> Frame {
+    /// How much of the row the rest takes, all of it closed, with the air between one and another.
+    fn beside_pill(&self) -> f32 {
+        let widgets = Widget::ALL.iter().filter(|(widget, _)| self.has(widget.part())).map(|(widget, _)| self.widget_wide(*widget) + 2.0 * self.ends());
+        let apps = self.px(self.first()) + self.step() * self.shown.len() as f32 + self.px(super::PAD);
+        let clock = if self.joined() { None } else { Some(self.clock_long()) };
+        widgets.chain([apps, self.status_long()]).chain(clock).map(|w| w + self.gap()).sum()
+    }
+
+    /// How wide so many columns are.
+    fn wide(&self, columns: i32) -> f32 {
+        self.cells().0.0 * columns as f32 - self.px(APART)
+    }
+
+    /// Where the glass of a menu that goes there is: there, or in the pill's place in its row.
+    fn on_screen(&mut self, at: Shape) -> Shape {
+        if !self.start_in_pill() {
+            return at;
+        }
+        let was = std::mem::replace(&mut self.home.size, (at.w, at.h));
+        let at = self.panel_at(Panel::Home);
+        self.home.size = was;
+        at
+    }
+
+    /// Which sides of the menu go out as it has more columns: the left, and the right.
+    fn sides(&mut self, columns: i32, most: i32, high: f32) -> [bool; 2] {
+        let mut at = |columns| {
+            let at = self.grid_frame(columns, high, 0.0, List::Blocks, None).at;
+            self.on_screen(at)
+        };
+        let (one, other) = (at(columns), at(if columns < most { columns + 1 } else { columns - 1 }));
+        [one.x - other.x, one.x + one.w - other.x - other.w].map(|by| by.abs() > 1.0)
+    }
+
+    /// How wide what is in the menu is with that side of it there, or as near as it can be.
+    fn wide_to(&mut self, right: bool, x: f32, (most, high): (i32, f32)) -> f32 {
+        let (mut least, mut wide) = (self.wide(blocks::LEAST), self.wide(most));
+        // (It is not said how a menu goes about its place at the ends of the screen, or in a row: it is looked for.)
+        while wide - least > 1.0 {
+            let half = ((least + wide) / 2.0).floor();
+            let at = self.grid_frame(most, high, 0.0, List::Blocks, Some(half)).at;
+            let at = self.on_screen(at);
+            if if right { at.x + at.w >= x } else { at.x <= x } { wide = half } else { least = half }
+        }
+        wide
+    }
+
+    /// Where the menu goes with a grid of so many columns and so high, a shelf that takes so much, and that list in it. As
+    /// [`start_frame`](Self::start_frame), which is for the menu as it comes. `held`: what is in it is that wide, with a side in the
+    /// hand.
+    fn grid_frame(&self, columns: i32, high: f32, shelf: f32, list: List, held: Option<f32>) -> Frame {
         let own = !self.start_in_pill();
-        let (Frame { edge, top, room, .. }, wide, air) = (self.start_frame(), self.cells().1, self.px(AIR));
+        let (Frame { edge, top, room, .. }, wide, air) = (self.start_frame(), self.wide(columns), self.px(AIR));
         let foot = if own { self.floor() } else { let pill = self.screen.lay(self.panel_at(Panel::Home)); pill.y + pill.h - self.sunk() };
         let under = air + shelf + self.px(FOOT);
         let most = (if self.stands() { self.screen.size().1 - air } else { foot } - air - top - under).max(2.0 * room.row);
@@ -575,22 +760,30 @@ impl Bar {
             List::Blocks => high.max(2.0 * room.row).min(most),
             _ => room.high.min(most),
         };
-        let room = Room { wide, columns: COLUMNS, cell: ((wide / COLUMNS as f32).floor(), room.cell.1), high: shows.floor(), ..room };
+        // (As many pins across as the menu as it comes has, in the columns it comes with.)
+        let across = columns as usize * COLUMNS / blocks::COLUMNS as usize;
+        let room = Room { wide, columns: across, cell: ((wide / across as f32).floor(), room.cell.1), high: shows.floor(), ..room };
         let tile = self.run(self.start_tile());
         let middle = if self.chosen.start_place == StartPlace::Middle { self.screen.long() / 2.0 } else { tile.0 + tile.1 / 2.0 };
-        let size = (wide + 2.0 * edge, top + room.high + under);
+        let size = (held.unwrap_or(wide) + 2.0 * edge, top + room.high + under);
         Frame { edge, top, room, at: Shape { r: self.round(28.0), ..self.on_foot(foot, middle, size, air) } }
     }
 
     /// The frame of a menu that opens with those blocks.
-    pub(super) fn frame_of(&self, blocks: &[Block]) -> Frame {
-        self.grid_frame(blocks::rows(blocks) as f32 * self.px(CELLS.1) - self.px(APART), 0.0, List::Blocks)
+    pub(super) fn frame_of(&self, laid: &Laid) -> Frame {
+        self.grid_frame(laid.columns, blocks::rows(laid) as f32 * self.px(CELLS.1) - self.px(APART), 0.0, List::Blocks, None)
     }
 
     /// The glass takes the size of what the menu shows now, with `list` in it. (In the pill, whoever lays the bar moves it.)
     pub(super) fn reframe(&mut self, open: &mut Open, list: List) -> Result<()> {
-        let Some(grid) = &open.grid else { return Ok(()) };
-        let frame = self.grid_frame(grid.high(), grid.shelf(), list);
+        let Some(grid) = &mut open.grid else { return Ok(()) };
+        let (columns, most, held) = (grid.laid.columns, grid.most, grid.held());
+        let frame = self.grid_frame(columns, grid.high(), grid.shelf(), list, held);
+        if let Some(edit) = grid.edit.as_mut().filter(|_| held.is_none()) {
+            let shows = self.sides(columns, most, frame.room.high);
+            edit.grips.iter_mut().zip(shows).for_each(|(grip, shows)| grip.shows = shows);
+        }
+        let grid = &*grid;
         if frame.room.high != open.room.high {
             open.view.cut((open.full - frame.room.high).max(0.0), CUT)?;
         }
@@ -599,17 +792,20 @@ impl Bar {
             grid.roll.go(most)?;
         }
         open.room = frame.room;
-        if frame.at != std::mem::replace(&mut open.at, frame.at) {
-            match &open.glass {
-                Some(glass) => {
-                    glass.go(frame.at)?;
-                    let (up, swing) = (frame.at.h - frame.edge, glass.swing());
-                    open.stand.tall(frame.at.h, Some(swing))?;
-                    open.plate.go(frame.edge, up, swing)?;
-                    open.line.go(frame.edge + self.px(NAME), up, swing)?;
-                }
-                None => self.home.size = (frame.at.w, frame.at.h),
-            }
+        let line = (frame.room.wide - self.px(NAME) - self.px(PAD)) as u32;
+        if held.is_none() && open.line.surface.size().0 != line {
+            open.line.surface.resize(line, self.px(FIELD) as u32)?;
+            self.write(open)?;
+        }
+        if frame.at != std::mem::replace(&mut open.at, frame.at) || open.arranging() {
+            let size = (frame.at.w, frame.at.h);
+            let Some(glass) = &open.glass else {
+                self.home.size = size;
+                return Ok(());
+            };
+            if held.is_some() { glass.follow(frame.at)? } else { glass.go(frame.at)? }
+            let swing = glass.swing();
+            self.ride(open, size, swing)?;
         }
         Ok(())
     }
@@ -623,12 +819,13 @@ impl Bar {
     }
 
     /// A grid with those blocks, on that view, and nothing said in them yet.
-    pub(super) fn grid(&self, painter: &Painter, view: &View, blocks: Vec<Block>) -> Result<Grid> {
+    pub(super) fn grid(&self, painter: &Painter, view: &View, laid: Laid) -> Result<Grid> {
         let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color { A: 22, ..WHITE })?.hidden()?;
         let roll = view.roll()?;
         roll.hold(light.visual())?;
-        let mut grid = Grid { blocks, tiles: Vec::new(), edit: None, chosen: None, heard: None, light, lit: None, cells: self.cells().0, apart: self.px(APART), round: self.round(CORNER), scale: self.screen.scale, roll };
-        for block in grid.blocks.clone() {
+        let (cells, most) = self.cells();
+        let mut grid = Grid { most: most.max(laid.columns), laid, tiles: Vec::new(), edit: None, chosen: None, heard: None, light, lit: None, cells, apart: self.px(APART), round: self.round(CORNER), scale: self.screen.scale, roll };
+        for block in grid.laid.blocks.clone() {
             self.add_tile(painter, &mut grid, block, false)?;
         }
         Ok(grid)
@@ -699,7 +896,7 @@ impl Bar {
         if grid.tiles.iter().any(|t| lacks(grid, t) && matches!(t.kind, Kind::Used | Kind::Pins)) {
             // (How many of the most used there are goes with the block's size, and whether the pins are among them.)
             let (had, pins) = (start.pins.clone(), start.pins[..start.pinned].iter().map(|p| p.0.clone()).collect::<Vec<_>>());
-            let (chosen, most) = self.gathered(Some(&grid.blocks));
+            let (chosen, most) = self.gathered(Some(&grid.laid));
             let anew = start.gather(&pins, &chosen, most);
             grid.pages().for_each(|(_, page, ..)| item::follow(&mut page.things, &had, start));
             if anew {
@@ -786,7 +983,7 @@ impl Bar {
     }
 
     /// The menu is made again on the glass it is in, one through the other: with those blocks, or as it comes.
-    pub(super) fn regrid(&mut self, painter: &Painter, start: &mut Start, blocks: Option<Vec<Block>>) -> Result<()> {
+    pub(super) fn regrid(&mut self, painter: &Painter, start: &mut Start, blocks: Option<Laid>) -> Result<()> {
         let Some(mut old) = self.start.take() else { return Ok(()) };
         let (pill, pins) = (old.glass.is_none(), start.pins[..start.pinned].iter().map(|p| p.0.clone()).collect::<Vec<_>>());
         let (glass, near) = (old.glass.take(), old.near.take());
@@ -833,9 +1030,12 @@ impl Bar {
             }
             edit.ring.fade(0.0)?;
             edit.ghost.fade(0.0)?;
+            edit.grips.iter().try_for_each(|grip| grip.plate.show(0.0, 160))?;
             edit.chips.iter().try_for_each(|chip| chip.piece.surface.exit(0.0, self.px(8.0)))?;
+            edit.hint.iter().try_for_each(|(_, piece)| piece.surface.leave())?;
+            aside(false);
             open.doors.retain(|d| !on_shelf(d.1));
-            let as_it_comes = open.grid.as_ref().is_some_and(|grid| grid.blocks == edit.first);
+            let as_it_comes = edit.menu == edit.first;
             self.bin(edit);
             if as_it_comes {
                 self.start = Some(open);
@@ -844,13 +1044,14 @@ impl Bar {
             self.doors(&mut open)?;
             let list = open.page.list;
             self.reframe(&mut open, list)?;
+            self.sign_foot(&mut open, start)?;
             return self.lay_menu(open);
         }
         self.plain = false;
         let first = self.first_blocks(start);
-        let was = self.blocks().unwrap_or_else(|| first.clone());
+        let menu = if self.blocks().is_some() { self.chosen.start_blocks.clone() } else { first.clone() };
         if self.start.as_ref().is_some_and(|open| open.grid.is_none()) {
-            self.regrid(painter, start, Some(was.clone()))?;
+            self.regrid(painter, start, Some(self.fits(&menu)))?;
         }
         let Some(mut open) = self.start.take() else { return Ok(()) };
         // (From what was found, or from all the apps, to the blocks.)
@@ -872,9 +1073,21 @@ impl Bar {
                 let last = grid.tiles.len() - 1;
                 grid.tiles.swap(i, last);
             }
-            grid.edit = Some(Edit { steps: vec![was], first, focus: None, ring, ghost, hand: None, chips: Vec::new(), shelf: 0.0, templates: false });
+            let grip = || -> Result<Grip> {
+                let plate = Plate::new(painter, nowhere, WHITE)?.hidden()?;
+                let piece = open.stand.piece(1, 1)?;
+                piece.surface.visual().Children()?.InsertAtTop(plate.visual())?;
+                Ok(Grip { piece, plate, shows: false, hot: false })
+            };
+            let grips = [grip()?, grip()?];
+            for (grip, (side, x)) in grips.iter().zip([(0.0, open.edge / 2.0), (open.at.w, -open.edge / 2.0)]) {
+                grip.piece.put(side, 0.0)?;
+                grip.plate.put(grip.around((x, open.top + (open.room.high / 2.0).round() - open.at.h), grid.scale))?;
+            }
+            grid.edit = Some(Edit { steps: vec![menu.clone()], menu, first, focus: None, ring, ghost, hand: None, side: None, grips, chips: Vec::new(), hint: None, shelf: 0.0, templates: false });
             open.grid = Some(grid);
         }
+        self.sign_foot(&mut open, start)?;
         self.doors(&mut open)?;
         self.shelve(&mut open)?;
         self.reframe(&mut open, List::Blocks)?;
@@ -882,44 +1095,53 @@ impl Bar {
     }
 
     /// The menu as it comes, in blocks.
-    fn first_blocks(&self, start: &Start) -> Vec<Block> {
+    fn first_blocks(&self, start: &Start) -> Menu {
         let lines = if self.chosen.start_pins { start.pinned.div_ceil(COLUMNS) } else { 0 };
-        blocks::first(self.start_in_pill(), lines, self.chosen.start_used)
+        Menu::of(blocks::first(self.start_in_pill(), lines, self.chosen.start_used), blocks::COLUMNS)
     }
 
-    /// The shelf has the blocks there are to add, or the ready-made arrangements: those that stay go to their place.
+    /// The shelf has the blocks there are to add, or the ready-made arrangements, under their name: those that stay go to their
+    /// place. With nothing to add there is no shelf.
     fn shelve(&mut self, open: &mut Open) -> Result<()> {
-        let (px, wide, edge) = (|v: f32| self.px(v), open.room.wide, (open.at.w - open.room.wide) / 2.0);
+        let (px, edge) = (|v: f32| self.px(v), open.edge);
         let Some(grid) = &mut open.grid else { return Ok(()) };
+        let wide = self.wide(grid.laid.columns);
         let Some(mut edit) = grid.edit.take() else { return Ok(()) };
         let word = self.dim.tinted(WHITE);
         let own = &self.chosen.start_own;
-        let ready = |style: Option<Style>| (Some(Touch::Style(style)), styled(style), Some(style.map_or_else(|| edit.first.clone(), Style::blocks)));
-        let mine = (!own.is_empty()).then(|| (Some(Touch::Mine), crate::say("Mine", "El mío"), Some(own.clone())));
-        let on_it: Vec<_> = if edit.templates {
+        let ready = |style: Option<Style>| (Some(Touch::Style(style)), styled(style), Some(style.map_or_else(|| edit.first.at(blocks::COLUMNS), Style::laid)));
+        let mine = (!own.is_empty()).then(|| (Some(Touch::Mine), crate::say("Mine", "El mío"), Some(own.at(own.columns))));
+        let mut on_it: Vec<_> = if edit.templates {
             mine.into_iter().chain([None].into_iter().chain(Style::ALL.map(Some)).map(ready)).collect()
         } else {
-            let to_add = Kind::ALL.iter().map(|k| k.0).filter(|kind| !grid.has(*kind)).map(|kind| (Some(Touch::Add(kind)), named(kind), None));
-            [(None, crate::say("Drag to reorder", "Arrastra para ordenar"), None)].into_iter().chain(to_add).collect()
+            Kind::ALL.iter().map(|k| k.0).filter(|kind| !grid.has(*kind)).map(|kind| (Some(Touch::Add(kind)), named(kind), None)).collect()
         };
+        if !on_it.is_empty() {
+            on_it.insert(0, (None, if edit.templates { crate::say("Templates", "Plantillas") } else { crate::say("Add blocks", "Añadir bloques") }, None));
+        }
         // (Which one there is, as the settings would say it.)
-        let there = match blocks::ready(&grid.blocks) {
-            _ if grid.blocks == edit.first => Touch::Style(None),
+        let there = match edit.menu.ready() {
+            _ if edit.menu == edit.first => Touch::Style(None),
             None => Touch::Mine,
             style => Touch::Style(style),
         };
         let (high, line, mut laid) = (px(CHIP), px(CHIP + NEXT), Vec::new());
-        let (mut x, mut y) = (0.0, 0.0);
+        let (mut x, mut y) = (0.0, px(OVER + TITLE));
         for (what, text, map) in on_it {
-            let sign = if map.is_some() { px(MAP.0 + 8.0) } else if what.is_some() { px(18.0) } else { 0.0 };
-            let w = (word.measure(text)?.0 + sign + if what.is_some() { 2.0 * px(PAD) } else { px(PAD) }).ceil();
+            if what.is_none() {
+                let (w, h) = self.dim.measure(text)?;
+                laid.push((what, text, (0.0, None), Shape { x: 0.0, y: px(OVER), w: w.ceil().min(wide), h: h.ceil(), r: 0.0 }));
+                continue;
+            }
+            let sign = if map.is_some() { px(MAP.0 + 8.0) } else { px(18.0) };
+            let w = (word.measure(text)?.0 + sign + 2.0 * px(PAD)).ceil();
             if x > 0.0 && x + w > wide {
                 (x, y) = (0.0, y + line);
             }
             laid.push((what, text, (sign, map), Shape { x, y, w: w.min(wide), h: high, r: self.round(CHIP / 2.0) }));
             x += w + px(NEXT);
         }
-        edit.shelf = y + line;
+        edit.shelf = if laid.is_empty() { 0.0 } else { y + line + px(REST) };
         let swing = open.glass.as_ref().unwrap_or(self.glass_of(Panel::Home)).swing();
         let (foot, mut old) = (self.px(FOOT) + edit.shelf, std::mem::take(&mut edit.chips));
         open.doors.retain(|d| !on_shelf(d.1));
@@ -930,7 +1152,7 @@ impl Bar {
             if let Some(what) = what {
                 doors.push((Shape { x, y: -up, ..at }, Pick::Grid(what)));
             }
-            if let Some(i) = old.iter().position(|chip| chip.what == what && chip.lit == lit && what != Some(Touch::Mine)) {
+            if let Some(i) = old.iter().position(|chip| (chip.what, chip.text, chip.lit) == (what, text, lit) && what != Some(Touch::Mine)) {
                 let chip = old.swap_remove(i);
                 chip.piece.go(x, up, swing)?;
                 edit.chips.push(chip);
@@ -955,7 +1177,7 @@ impl Bar {
             })?;
             piece.put(x, up)?;
             piece.surface.enter_after(90, 0.0, px(8.0))?;
-            edit.chips.push(Chip { what, lit, piece });
+            edit.chips.push(Chip { what, text, lit, piece });
         }
         // (They come before the foot's, for Tab as for the eye.)
         open.doors.splice(0..0, doors);
@@ -963,26 +1185,55 @@ impl Bar {
             chip.piece.surface.leave()?;
             self.bin(chip);
         }
+        // How they are arranged is said beside the foot's words, in one line or in two; or not at all, if it would be cut.
+        let say = crate::say::<&'static str>;
+        let parts = [say("Drag a block to move it", "Arrastra un bloque para moverlo"), say("or its corner to resize it", "o su esquina para cambiar su tamaño")];
+        let foot = open.foot.as_ref().map_or(0.0, |foot| foot.surface.size().0 as f32);
+        let room = wide - foot - 2.0 * self.px(PAD);
+        let fits = |text: &str| self.dim.measure(text).map(|(w, _)| w <= room);
+        let lines = match parts.join(", ") {
+            all if fits(&all)? => vec![all],
+            _ if fits(parts[0])? && fits(parts[1])? => parts.map(String::from).into(),
+            _ => Vec::new(),
+        };
+        if edit.hint.as_ref().map_or(!lines.is_empty(), |hint| hint.0 != lines) {
+            if let Some((_, old)) = edit.hint.take() {
+                old.surface.leave()?;
+                self.bin(old);
+            }
+            if !lines.is_empty() {
+                let sizes = lines.iter().map(|line| self.dim.measure(line)).collect::<Result<Vec<_>>>()?;
+                let (w, h) = sizes.iter().fold((0.0, 0.0), |all: (f32, f32), one| (all.0.max(one.0.ceil()), all.1 + one.1.ceil()));
+                let piece = open.stand.piece(w as u32, h as u32)?;
+                piece.surface.paint(|dc| lines.iter().zip(&sizes).try_fold(0.0, |y, (line, size)| self.dim.draw(dc, line, 0.0, y, f32::MAX).map(|_| y + size.1.ceil())).map(|_| ()))?;
+                piece.put(edge, ((self.px(FOOT) + h) / 2.0).round())?;
+                piece.surface.enter(0.0, 0.0)?;
+                edit.hint = Some((lines, piece));
+            }
+        }
         grid.edit = Some(edit);
         // (The light may be on one that is elsewhere now.)
         open.glow(None, false)
     }
 
-    /// The blocks are those: what is new comes, what isn't there any more goes, and the rest goes to its place. It is kept.
-    fn arrange_blocks(&mut self, painter: &Painter, start: &mut Start, new: Option<Vec<Block>>) -> Result<()> {
+    /// The menu is that one: what is new in it comes, what isn't there any more goes, and the rest goes to its place. It is kept.
+    fn arrange_blocks(&mut self, painter: &Painter, start: &mut Start, new: Option<Menu>) -> Result<()> {
         let Some(new) = new else { return Ok(()) };
-        let Some(mut open) = self.start.take_if(|open| open.grid.is_some()) else { return Ok(()) };
+        let Some(mut open) = self.start.take_if(|open| open.arranging()) else { return Ok(()) };
         if let Some(grid) = &mut open.grid {
-            grid.blocks = new;
+            grid.laid = new.at(new.columns.min(grid.most));
+            if let Some(edit) = &mut grid.edit {
+                edit.menu = new;
+            }
             for i in (0..grid.tiles.len()).rev() {
-                if grid.blocks.iter().all(|b| b.kind != grid.tiles[i].kind) {
+                if grid.laid.iter().all(|b| b.kind != grid.tiles[i].kind) {
                     let tile = grid.tiles.remove(i);
                     tile.frame.exit(0.0, self.px(8.0))?;
                     self.bin(tile);
                 }
             }
             grid.settle(None)?;
-            for block in grid.blocks.clone() {
+            for block in grid.laid.blocks.clone() {
                 if !grid.has(block.kind) {
                     self.add_tile(painter, grid, block, true)?;
                 }
@@ -1001,10 +1252,13 @@ impl Bar {
     fn keep_blocks(&mut self, open: &mut Open) {
         let Some(grid) = &mut open.grid else { return };
         let Some(edit) = &mut grid.edit else { return };
-        if edit.steps.last() != Some(&grid.blocks) {
-            edit.steps.push(grid.blocks.clone());
+        if grid.laid != edit.menu.at(grid.laid.columns) {
+            edit.menu.arrange(grid.laid.clone());
         }
-        let new = if grid.blocks == edit.first { Vec::new() } else { grid.blocks.clone() };
+        if edit.steps.last() != Some(&edit.menu) {
+            edit.steps.push(edit.menu.clone());
+        }
+        let new = if edit.menu == edit.first { Menu::default() } else { edit.menu.clone() };
         if new != self.chosen.start_blocks {
             self.chosen.arrange(new);
             self.kept = true;
@@ -1012,13 +1266,19 @@ impl Bar {
     }
 
     /// The arrangement the user has just made, if there is one that nobody has written down.
-    pub fn arranged(&mut self) -> Option<Vec<Block>> {
+    pub fn arranged(&mut self) -> Option<Menu> {
         std::mem::take(&mut self.kept).then(|| self.chosen.start_blocks.clone())
     }
 
     /// A click on something of the blocks.
     pub(super) fn grid_pick(&mut self, painter: &Painter, start: &mut Start, touch: Touch) -> Result<Option<Ask>> {
-        let of = |bar: &Self| bar.start.as_ref().and_then(|open| open.grid.as_ref()).map(|grid| grid.blocks.clone()).unwrap_or_default();
+        // (The menu with its blocks so, in the columns it has now.)
+        let so = |bar: &Self, make: &dyn Fn(&Laid) -> Option<Laid>| {
+            let grid = bar.start.as_ref()?.grid.as_ref()?;
+            let (mut menu, laid) = (grid.edit.as_ref()?.menu.clone(), make(&grid.laid)?);
+            menu.arrange(laid);
+            Some(menu)
+        };
         match touch {
             Touch::Thing(kind, i) => {
                 let Some(open) = &mut self.start else { return Ok(None) };
@@ -1026,7 +1286,7 @@ impl Bar {
                 return Ok(chosen(open, start));
             }
             Touch::Edit | Touch::Done => self.blocks_edit(painter, start, touch == Touch::Edit)?,
-            Touch::Hold(_) | Touch::Corner(_) => {} // (held, not clicked)
+            Touch::Hold(_) | Touch::Corner(_) | Touch::Side(_) => {} // (held, not clicked)
             Touch::Undo => {
                 let was = self.start.as_mut().and_then(|open| open.grid.as_mut()?.edit.as_mut()).and_then(|edit| {
                     edit.steps.truncate((edit.steps.len() - 1).max(1));
@@ -1034,8 +1294,8 @@ impl Bar {
                 });
                 self.arrange_blocks(painter, start, was)?;
             }
-            Touch::Out(kind) => self.arrange_blocks(painter, start, blocks::without(&of(self), kind))?,
-            Touch::Add(kind) => self.arrange_blocks(painter, start, blocks::with(&of(self), kind))?,
+            Touch::Out(kind) => self.arrange_blocks(painter, start, so(self, &|laid| blocks::without(laid, kind)))?,
+            Touch::Add(kind) => self.arrange_blocks(painter, start, so(self, &|laid| blocks::with(laid, kind)))?,
             Touch::Templates(on) => {
                 let Some(mut open) = self.start.take() else { return Ok(None) };
                 if let Some(edit) = open.grid.as_mut().and_then(|grid| grid.edit.as_mut()) {
@@ -1047,21 +1307,37 @@ impl Bar {
                 self.lay_menu(open)?;
             }
             Touch::Mine => self.arrange_blocks(painter, start, Some(self.chosen.start_own.clone()).filter(|own| !own.is_empty()))?,
+            // (A ready-made one flows to the columns there are; as it comes, it has its own.)
             Touch::Style(style) => {
-                let mut new = style.map_or_else(|| self.first_blocks(start), Style::blocks);
-                blocks::settle(&mut new, None);
-                self.arrange_blocks(painter, start, Some(new))?;
+                let edit = self.start.as_ref().and_then(|open| open.grid.as_ref()?.edit.as_ref());
+                let new = edit.map(|edit| style.map_or_else(|| edit.first.clone(), |style| Menu::of(style.laid(), edit.menu.columns)));
+                self.arrange_blocks(painter, start, new)?;
             }
         }
         Ok(None)
     }
 
+    /// The menu has so many columns more, or less, as far as it can.
+    pub(super) fn widen_by(&mut self, painter: &Painter, start: &mut Start, by: i32) -> Result<()> {
+        let Some(Grid { edit: Some(edit), laid, most, .. }) = self.start.as_ref().and_then(|open| open.grid.as_ref()) else { return Ok(()) };
+        let (mut new, columns) = (edit.menu.clone(), (laid.columns + by).clamp(blocks::LEAST, *most));
+        if columns == laid.columns {
+            return Ok(());
+        }
+        new.columns = columns;
+        self.arrange_blocks(painter, start, Some(new))
+    }
+
     /// The keys while the blocks are arranged: the arrows go from one to another, with Ctrl they move it and with Shift they size
-    /// it; Del takes it out, and Esc is done. Whether that key was for them.
+    /// it; to the sides with both, it is the menu that is wider or narrower. Del takes it out, and Esc is done. Whether that key was
+    /// for them.
     pub(super) fn grid_key(&mut self, painter: &Painter, start: &mut Start, key: usize) -> Result<bool> {
-        let Some(open) = self.start.as_mut().filter(|open| open.grid.as_ref().is_some_and(Grid::editing)) else { return Ok(false) };
+        // (Not in a test: they would be the keys of whoever is at the PC.)
+        let down = |key: i32| !cfg!(test) && unsafe { GetKeyState(key) } < 0;
+        let Some(open) = self.start.as_mut().filter(|open| open.arranging()) else { return Ok(false) };
         let way = match key {
             0x1B => return self.blocks_edit(painter, start, false).map(|_| true),
+            0x25 | 0x27 if down(0x11) && down(0x10) => return self.widen_by(painter, start, key as i32 - 0x26).map(|_| true),
             // (On a word of the shelf or of the foot the arrows to the sides, and Enter, are its own.)
             _ if open.keyed && key != 0x26 && key != 0x28 && key != 0x2E => return Ok(false),
             0x25 => blocks::Way::Left,
@@ -1074,28 +1350,31 @@ impl Bar {
         open.glow(None, false)?;
         let Some(grid) = &mut open.grid else { return Ok(false) };
         let Some(focus) = grid.edit.as_ref().and_then(|e| e.focus) else {
-            let first = grid.blocks.first().map(|b| b.kind);
+            let first = grid.laid.first().map(|b| b.kind);
             return grid.focus(first).map(|_| true);
         };
-        let down = |key: i32| unsafe { GetKeyState(key) } < 0;
         let new = match key {
-            0x2E => blocks::without(&grid.blocks, focus),
-            _ if down(0x11 /* Ctrl */) => blocks::stepped(&grid.blocks, focus, way),
-            _ if down(0x10 /* Shift */) => blocks::grown(&grid.blocks, focus, way),
+            0x2E => blocks::without(&grid.laid, focus),
+            _ if down(0x11 /* Ctrl */) => blocks::stepped(&grid.laid, focus, way),
+            _ if down(0x10 /* Shift */) => blocks::grown(&grid.laid, focus, way),
             _ => {
-                let to = blocks::toward(&grid.blocks, focus, way).unwrap_or(focus);
+                let to = blocks::toward(&grid.laid, focus, way).unwrap_or(focus);
                 grid.focus(Some(to))?;
                 None
             }
         };
         if key == 0x2E && new.is_some() {
-            grid.focus(blocks::toward(&grid.blocks, focus, blocks::Way::Up).or_else(|| blocks::toward(&grid.blocks, focus, blocks::Way::Down)))?;
+            grid.focus(blocks::toward(&grid.laid, focus, blocks::Way::Up).or_else(|| blocks::toward(&grid.laid, focus, blocks::Way::Down)))?;
         }
+        let new = new.zip(grid.edit.as_ref().map(|edit| edit.menu.clone())).map(|(laid, mut menu)| {
+            menu.arrange(laid);
+            menu
+        });
         self.arrange_blocks(painter, start, new)?;
         if let Some(open) = &mut self.start {
             let (high, focus) = (open.room.high, open.grid.as_ref().and_then(|g| g.edit.as_ref()?.focus));
             if let Some(grid) = &open.grid {
-                reveal(grid, focus.and_then(|kind| grid.blocks.iter().find(|b| b.kind == kind)).map(|b| grid.place(b)), high)?;
+                reveal(grid, focus.and_then(|kind| grid.laid.iter().find(|b| b.kind == kind)).map(|b| grid.place(b)), high)?;
             }
         }
         Ok(true)
@@ -1105,7 +1384,7 @@ impl Bar {
     pub(super) fn grid_step(&mut self, painter: &Painter, start: &mut Start, open: &mut Open, way: Way) -> Result<()> {
         let high = open.room.high;
         let Some(grid) = &mut open.grid else { return Ok(()) };
-        let all: Vec<(Kind, usize, Place)> = grid.blocks.iter().filter_map(|b| Some((b.kind, grid.page(b.kind)?.0.places.len())))
+        let all: Vec<(Kind, usize, Place)> = grid.laid.iter().filter_map(|b| Some((b.kind, grid.page(b.kind)?.0.places.len())))
             .flat_map(|(kind, n)| (0..n).map(move |i| (kind, i))).filter_map(|(kind, i)| Some((kind, i, grid.thing((kind, i))?))).filter(|p| p.2.can_be_chosen()).collect();
         let Some(to) = next(&all, grid.chosen, way) else { return Ok(()) };
         grid.pick(Some(to))?;
@@ -1151,23 +1430,51 @@ impl Bar {
         let hit = at.and_then(|(x, y)| open.over(glass, x, y));
         let door = open.doors.iter().map(|d| d.1).find(|pick| hit == Some(Hit::Found(Some(*pick))));
         open.glow(door, false)?;
+        open.side(if let Some(Hit::Found(Some(Pick::Grid(Touch::Side(right))))) = hit { Some(right) } else { None })?;
         open.grid.as_mut().map_or(Ok(()), |grid| grid.point(hit))
     }
 
     // ---- In the hand
 
-    /// The button went down on a block, or on its corner: it is in the hand. Whether it is.
+    /// The button went down on a block, on its corner, or on a side of the menu: it is in the hand. Whether it is.
     pub(in crate::bar) fn take_block(&mut self, touch: Touch, (x, y): (f32, f32)) -> Result<bool> {
         let Some(glass) = self.start_at() else { return Ok(false) };
         let Some(open) = &mut self.start else { return Ok(false) };
         let (left, top) = open.corner(glass);
         let Some(grid) = &mut open.grid else { return Ok(false) };
+        if let (Touch::Side(right), Some(edit)) = (touch, grid.edit.as_mut()) {
+            edit.side = Some(Side { right, off: if right { glass.x + glass.w - x } else { glass.x - x }, wide: None });
+            return Ok(true);
+        }
         let (Touch::Hold(kind) | Touch::Corner(kind)) = touch else { return Ok(false) };
         let (Some(i), Some(edit)) = (grid.tiles.iter().position(|t| t.kind == kind), grid.edit.as_mut()) else { return Ok(false) };
         let (corner, tile) = (matches!(touch, Touch::Corner(_)), &grid.tiles[i]);
         let (x, y) = (x - left, y - top + grid.roll.to());
         let off = if corner { (tile.at.x + tile.at.w - x, tile.at.y + tile.at.h - y) } else { (x - tile.at.x, y - tile.at.y) };
-        edit.hand = Some(Hand { kind, corner, from: (x, y), off, moves: false, was: grid.blocks.clone() });
+        edit.hand = Some(Hand { kind, corner, from: (x, y), off, moves: false, was: grid.laid.clone() });
+        Ok(true)
+    }
+
+    /// A side of the menu goes along with the pointer: the menu is as wide as that at once, and has the columns that fit.
+    fn drag_side(&mut self, x: f32) -> Result<bool> {
+        let Some(mut open) = self.start.take_if(|open| open.grid.as_ref().is_some_and(|g| g.edit.as_ref().is_some_and(|e| e.side.is_some()))) else { return Ok(false) };
+        let high = open.room.high;
+        if let Some(grid) = &mut open.grid
+            && let Some(edit) = &mut grid.edit
+            && let Some(side) = &mut edit.side
+        {
+            let wide = self.wide_to(side.right, x + side.off, (grid.most, high));
+            side.wide = Some(wide);
+            let columns = (((wide + grid.apart + self.px(GIVES)) / grid.cells.0) as i32).clamp(blocks::LEAST, grid.most);
+            if columns != grid.laid.columns {
+                edit.menu.columns = columns;
+                grid.laid = edit.menu.at(columns);
+                grid.settle(None)?;
+                self.shelve(&mut open)?;
+            }
+        }
+        self.reframe(&mut open, List::Blocks)?;
+        self.lay_menu(open)?;
         Ok(true)
     }
 
@@ -1175,6 +1482,9 @@ impl Bar {
     /// would go. Whether there is one.
     // ponytail: at the end of a grid that doesn't fit, it doesn't roll by itself: the wheel does. A timer if that is missed.
     pub(in crate::bar) fn drag_block(&mut self, (x, y): (f32, f32)) -> Result<bool> {
+        if self.drag_side(x)? {
+            return Ok(true);
+        }
         let (Some(glass), far) = (self.start_at(), self.px(lumbak_core::order::TRAVEL)) else { return Ok(false) };
         let Some(open) = &mut self.start else { return Ok(false) };
         let ((left, top), room) = (open.corner(glass), (open.room.wide, open.room.high));
@@ -1206,12 +1516,12 @@ impl Bar {
             grid.on_top()?;
             grid.focus(None)?;
         }
-        let changes = new.as_ref().is_some_and(|new| *new != grid.blocks);
+        let changes = new.as_ref().is_some_and(|new| *new != grid.laid);
         if let Some(new) = new {
-            grid.blocks = new;
+            grid.laid = new;
         }
         if changes || begins {
-            let at = grid.blocks.iter().find(|b| b.kind == kind).map(|b| grid.place(b));
+            let at = grid.laid.iter().find(|b| b.kind == kind).map(|b| grid.place(b));
             if let (Some(at), Some(edit), false) = (at, &grid.edit, corner) {
                 if begins {
                     edit.ghost.put(at)?;
@@ -1225,9 +1535,13 @@ impl Bar {
         Ok(true)
     }
 
-    /// The button came up: the block in the hand goes to its place, and it is kept. Whether there was one.
+    /// The button came up: the block in the hand goes to its place, or the menu closes in on its columns, and it is kept. Whether
+    /// there was one.
     pub(in crate::bar) fn drop_block(&mut self) -> Result<bool> {
-        let Some(mut open) = self.start.take_if(|open| open.grid.as_ref().and_then(|g| g.edit.as_ref()).is_some_and(|e| e.hand.is_some())) else { return Ok(false) };
+        let Some(mut open) = self.start.take_if(|open| open.grid.as_ref().and_then(|g| g.edit.as_ref()).is_some_and(|e| e.hand.is_some() || e.side.is_some())) else { return Ok(false) };
+        if let Some(edit) = open.grid.as_mut().and_then(|grid| grid.edit.as_mut()) {
+            edit.side = None;
+        }
         if let Some(grid) = &mut open.grid
             && let Some(hand) = grid.edit.as_mut().and_then(|e| e.hand.take())
         {
@@ -1337,6 +1651,12 @@ impl Bar {
         let middle = |s: Shape| (s.x + s.w / 2.0, s.y + s.h / 2.0);
         let mut all: Vec<(Touch, (f32, f32))> = open.doors.iter().filter_map(|(at, pick)| if let Pick::Grid(touch) = pick { Some((*touch, middle(Shape { x: glass.x + at.x, y: glass.y + glass.h + at.y, ..*at }))) } else { None }).collect();
         if let Some(grid) = open.grid() {
+            let y = glass.y + open.top + open.room.high / 2.0;
+            for (n, x) in [glass.x + open.edge / 2.0, glass.x + glass.w - open.edge / 2.0].into_iter().enumerate() {
+                if grid.edit.as_ref().is_some_and(|edit| edit.grips[n].shows) {
+                    all.push((Touch::Side(n == 1), (x, y)));
+                }
+            }
             let ((left, top), side) = (open.corner(glass), (grid.zone() / 2.0).round());
             for tile in &grid.tiles {
                 let at = Shape { x: left + tile.at.x, y: top + tile.at.y - grid.roll.to(), ..tile.at };
@@ -1534,11 +1854,11 @@ mod tests {
                 }
             }
             let Some(grid) = &open.grid else { return };
-            assert_eq!(grid.tiles.len(), grid.blocks.len());
+            assert_eq!(grid.tiles.len(), grid.laid.len());
             assert!((at.w, at.h) == (open.at.w, open.at.h), "{at:?} {:?}", open.at);
             assert!(open.top + open.room.high + grid.shelf() <= at.h, "{:?}", open.at);
             for tile in &grid.tiles {
-                let block = grid.blocks.iter().find(|b| b.kind == tile.kind).unwrap();
+                let block = grid.laid.iter().find(|b| b.kind == tile.kind).unwrap();
                 let held = grid.edit.as_ref().and_then(|e| e.hand.as_ref()).is_some_and(|h| h.kind == tile.kind && !h.corner);
                 assert!((held || tile.at == grid.place(block)) && tile.at.x + tile.at.w <= open.room.wide + 0.5, "{:?}", tile.at);
                 let inside = tile.inside.as_ref().unwrap();
@@ -1549,8 +1869,18 @@ mod tests {
     }
 
     /// That kind of menu, with those blocks.
-    fn of(kind: StartMenu, blocks: Vec<Block>) -> Settings {
-        Settings { start_menu: kind, start_blocks: blocks, ..Settings::default() }
+    fn of(kind: StartMenu, laid: Laid) -> Settings {
+        let columns = laid.columns;
+        Settings { start_menu: kind, start_blocks: if laid.is_empty() { Menu::default() } else { Menu::of(laid, columns) }, ..Settings::default() }
+    }
+
+    /// Those, in the columns it comes with.
+    fn laid(blocks: Vec<Block>) -> Laid {
+        Laid { columns: blocks::COLUMNS, blocks }
+    }
+
+    fn none() -> Laid {
+        laid(Vec::new())
     }
 
     const BOTH: [StartMenu; 2] = [StartMenu::Tile, StartMenu::Pill];
@@ -1559,7 +1889,7 @@ mod tests {
     #[test]
     fn as_it_comes_it_has_no_blocks_and_the_pencil_brings_them() -> Result<()> {
         for kind in BOTH {
-            let mut tried = Tried::new(of(kind, Vec::new()), 1.0, BIG)?;
+            let mut tried = Tried::new(of(kind, none()), 1.0, BIG)?;
             tried.open()?;
             assert!(tried.grid().is_none());
             let (was, parts) = (tried.seen.bar.start_at(), tried.seen.bar.home.parts.len());
@@ -1576,7 +1906,7 @@ mod tests {
 
     #[test]
     fn every_block_says_something_at_every_edge_scale_and_size() -> Result<()> {
-        let mut all = Vec::new();
+        let mut all = none();
         for (kind, _) in Kind::ALL {
             all = blocks::with(&all, kind).unwrap();
         }
@@ -1606,14 +1936,14 @@ mod tests {
     #[test]
     fn one_is_dragged_sized_added_taken_out_and_undone() -> Result<()> {
         for kind in BOTH {
-            let first = Style::Balanced.blocks();
+            let first = Style::Balanced.laid();
             let mut tried = Tried::new(of(kind, first.clone()), 1.0, BIG)?;
             tried.open()?;
             tried.click(Touch::Edit)?;
-            let place = |tried: &Tried, kind| tried.grid().unwrap().blocks.iter().find(|b| b.kind == kind).copied();
+            let place = |tried: &Tried, kind| tried.grid().unwrap().laid.iter().find(|b| b.kind == kind).copied();
             tried.drag(Touch::Hold(Kind::Playing), (0.0, -260.0))?;
             assert_eq!(place(&tried, Kind::Playing).unwrap().y, 0);
-            assert_eq!(tried.chosen.start_blocks, tried.grid().unwrap().blocks, "it is kept at once");
+            assert_eq!(tried.chosen.start_blocks.at(blocks::COLUMNS), tried.grid().unwrap().laid, "it is kept at once");
             tried.drag(Touch::Corner(Kind::Playing), (-120.0, 50.0))?;
             assert_eq!(place(&tried, Kind::Playing).map(|b| (b.w, b.h)), Some((6, 4)));
             tried.click(Touch::Add(Kind::Mixer))?;
@@ -1625,10 +1955,10 @@ mod tests {
             for _ in 0..4 {
                 tried.click(Touch::Undo)?; // (one more than there are)
             }
-            assert_eq!(tried.grid().unwrap().blocks, first);
+            assert_eq!(tried.grid().unwrap().laid, first);
             // A press that goes nowhere moves nothing, and the ring is around that one.
             tried.drag(Touch::Hold(Kind::Date), (1.0, 1.0))?;
-            assert!(tried.grid().unwrap().blocks == first && tried.grid().unwrap().edit.as_ref().unwrap().focus == Some(Kind::Date));
+            assert!(tried.grid().unwrap().laid == first && tried.grid().unwrap().edit.as_ref().unwrap().focus == Some(Kind::Date));
             // Esc leaves the edition, and the next one the menu.
             assert!(tried.key(0x1B)?.is_none() && tried.grid().is_some_and(|g| !g.editing()));
             assert_eq!(tried.key(0x1B)?, Some(Ask::Close));
@@ -1638,7 +1968,7 @@ mod tests {
 
     #[test]
     fn the_rest_is_neither_painted_nor_made_again() -> Result<()> {
-        let mut tried = Tried::new(of(StartMenu::Tile, Style::Balanced.blocks()), 1.0, BIG)?;
+        let mut tried = Tried::new(of(StartMenu::Tile, Style::Balanced.laid()), 1.0, BIG)?;
         tried.open()?;
         tried.click(Touch::Edit)?;
         let views = |tried: &Tried| tried.grid().unwrap().tiles.iter().map(|t| (t.kind, t.inside.as_ref().unwrap().view.visual().clone())).collect::<Vec<_>>();
@@ -1656,7 +1986,7 @@ mod tests {
     fn what_is_typed_finds_the_same_and_the_blocks_come_back() -> Result<()> {
         for kind in BOTH {
             let mut found = Vec::new();
-            for blocks in [Vec::new(), Style::Leisure.blocks()] {
+            for blocks in [none(), Style::Leisure.laid()] {
                 let mut tried = Tried::new(of(kind, blocks.clone()), 1.0, BIG)?;
                 tried.open()?;
                 if !blocks.is_empty() {
@@ -1681,7 +2011,7 @@ mod tests {
     #[test]
     fn the_arrows_go_from_block_to_block_and_enter_starts_what_is_chosen() -> Result<()> {
         let blocks = [(Kind::Apps, 0, 0, 5, 9), (Kind::Pins, 5, 0, 7, 5), (Kind::Playing, 5, 5, 7, 4)].map(|(kind, x, y, w, h)| Block { kind, x, y, w, h });
-        let mut tried = Tried::new(of(StartMenu::Pill, blocks.into()), 1.0, BIG)?;
+        let mut tried = Tried::new(of(StartMenu::Pill, laid(blocks.into())), 1.0, BIG)?;
         tried.open()?;
         tried.key(0x28)?;
         assert_eq!(tried.grid().unwrap().chosen, Some((Kind::Apps, 1)));
@@ -1706,7 +2036,7 @@ mod tests {
     #[test]
     fn the_folders_and_the_last_files_are_chosen_and_opened() -> Result<()> {
         for kind in BOTH {
-            let mut tried = Tried::new(of(kind, blocks::with(&blocks::with(&[], Kind::Places).unwrap(), Kind::Files).unwrap()), 1.0, BIG)?;
+            let mut tried = Tried::new(of(kind, blocks::with(&blocks::with(&none(), Kind::Places).unwrap(), Kind::Files).unwrap()), 1.0, BIG)?;
             tried.open()?;
             tried.key(0x28)?;
             assert_eq!(tried.grid().unwrap().chosen, Some((Kind::Places, 1)));
@@ -1722,7 +2052,7 @@ mod tests {
     /// Read again, those that stay go to their place without being painted; and what was chosen in another block still is.
     #[test]
     fn files_that_come_later_find_their_place() -> Result<()> {
-        let mut tried = Tried::new(of(StartMenu::Tile, blocks::with(&blocks::with(&[], Kind::Pins).unwrap(), Kind::Files).unwrap()), 1.0, BIG)?;
+        let mut tried = Tried::new(of(StartMenu::Tile, blocks::with(&blocks::with(&none(), Kind::Pins).unwrap(), Kind::Files).unwrap()), 1.0, BIG)?;
         tried.open()?;
         let tell = |tried: &mut Tried, names: &[&str]| tried.seen.bar.near_told(&tried.seen.painter, &mut tried.start, Kind::Files, names);
         let faces = |tried: &mut Tried| tried.seen.bar.start.as_mut().unwrap().grid.as_mut().unwrap().pages().filter(|p| p.0 == Kind::Files).flat_map(|p| &p.1.things).map(|t| (t.key, t.face.visual().clone())).collect::<Vec<_>>();
@@ -1744,7 +2074,7 @@ mod tests {
     #[test]
     fn what_there_is_to_do_is_written_ticked_and_taken_out() -> Result<()> {
         for kind in BOTH {
-            let mut tried = Tried::new(of(kind, blocks::with(&Style::Work.blocks(), Kind::Notes).unwrap()), 1.0, BIG)?;
+            let mut tried = Tried::new(of(kind, blocks::with(&Style::Work.laid(), Kind::Notes).unwrap()), 1.0, BIG)?;
             let reply = lumbak_core::toast::Reply { input: "box".into(), hint: "Type".into(), go: lumbak_core::toast::Go::App("made up".into()) };
             let extra = std::sync::Arc::new(lumbak_core::toast::Extra { reply: Some(reply), ..Default::default() });
             tried.mind.held = Some(vec![lumbak_platform::notes::Note { id: 7, app: String::new(), app_name: "Trial".into(), title: "One".into(), text: String::new(), when: std::time::SystemTime::now(), extra }]);
@@ -1779,7 +2109,7 @@ mod tests {
     /// Closed, or the pill's panel opened to see the day, nothing of the blocks is there, and nobody reads for them.
     #[test]
     fn closed_it_costs_nothing_and_the_day_is_as_it_was() -> Result<()> {
-        let mut tried = Tried::new(of(StartMenu::Pill, Style::Leisure.blocks()), 1.0, BIG)?;
+        let mut tried = Tried::new(of(StartMenu::Pill, Style::Leisure.laid()), 1.0, BIG)?;
         tried.open()?;
         assert!(tried.seen.bar.mixing() && tried.seen.bar.block_widgets() == [true, false, false, false] && tried.seen.bar.home.timer == 0);
         assert!(tried.seen.bar.start.as_ref().unwrap().song_timer() != 0 && tried.seen.bar.song_line().is_some());
@@ -1799,7 +2129,7 @@ mod tests {
     #[test]
     fn the_templates_are_in_the_pencil_and_give_back_the_users_own() -> Result<()> {
         for kind in BOTH {
-            let mut tried = Tried::new(of(kind, Vec::new()), 1.0, BIG)?;
+            let mut tried = Tried::new(of(kind, none()), 1.0, BIG)?;
             tried.open()?;
             tried.click(Touch::Edit)?;
             let there = |tried: &Tried, touch| tried.seen.bar.touches().iter().any(|t| t.0 == touch);
@@ -1812,10 +2142,188 @@ mod tests {
             let own = tried.chosen.start_blocks.clone();
             tried.click(Touch::Templates(true))?;
             tried.click(Touch::Style(Some(Style::Work)))?;
-            assert_eq!(blocks::ready(&tried.chosen.start_blocks), Some(Style::Work));
+            assert_eq!(tried.chosen.start_blocks.ready(), Some(Style::Work));
             crate::bar::seen::looked_at(&tried.seen, &format!("blocks-templates-{kind:?}"))?;
             tried.click(Touch::Mine)?;
             assert_eq!((&tried.chosen.start_blocks, &tried.chosen.start_own), (&own, &own));
+        }
+        Ok(())
+    }
+
+    fn columns(tried: &Tried) -> i32 {
+        tried.grid().unwrap().laid.columns
+    }
+
+    /// Wherever the menu is: the side stays under the pointer, the blocks are as big as they were, and it ends on whole columns.
+    #[test]
+    fn a_side_in_the_hand_makes_it_wider_by_whole_columns() -> Result<()> {
+        for (kind, position, look, place) in [
+            (StartMenu::Tile, Edge::Bottom, Look::Islands, StartPlace::Middle),
+            (StartMenu::Tile, Edge::Bottom, Look::Base, StartPlace::Tile),
+            (StartMenu::Tile, Edge::Left, Look::Islands, StartPlace::Tile),
+            (StartMenu::Tile, Edge::Right, Look::Islands, StartPlace::Tile),
+            (StartMenu::Pill, Edge::Bottom, Look::Islands, StartPlace::Tile),
+            (StartMenu::Pill, Edge::Top, Look::Base, StartPlace::Tile),
+            (StartMenu::Pill, Edge::Left, Look::Islands, StartPlace::Tile),
+        ] {
+            let mut tried = Tried::new(Settings { position, look, start_place: place, ..of(kind, Style::Work.laid()) }, 1.0, (2200, 1100))?;
+            tried.open()?;
+            tried.click(Touch::Edit)?;
+            let sides: Vec<bool> = tried.seen.bar.touches().iter().filter_map(|t| if let Touch::Side(right) = t.0 { Some(right) } else { None }).collect();
+            assert!(!sides.is_empty(), "{kind:?} {position:?}");
+            if position.stands() {
+                assert_eq!(sides, [position == Edge::Left], "{kind:?} {position:?}");
+            }
+            for right in sides {
+                let was = tried.grid().unwrap().laid.clone();
+                let out = if right { 1.0 } else { -1.0 };
+                let (x, y) = tried.at(Touch::Side(right));
+                assert!(tried.seen.bar.beneath(x, y) == Some(Hit::Found(Some(Pick::Grid(Touch::Side(right))))));
+                tried.seen.bar.point(Some((x, y)))?;
+                assert!(tried.grid().unwrap().edit.as_ref().unwrap().grips[usize::from(right)].hot);
+                assert!(tried.seen.bar.grab(x, y)?.is_some());
+                let side = |tried: &Tried| tried.seen.bar.start_at().map(|at| if right { at.x + at.w } else { at.x }).unwrap();
+                let from = side(&tried);
+                for by in (0..=200).step_by(10).map(|by| by as f32) {
+                    assert!(tried.seen.bar.drag(x + out * by, y)?.is_some());
+                    tried.turn()?;
+                    assert!((side(&tried) - from - out * by).abs() <= 2.0, "{kind:?} {position:?} {right}: {} for {by}", side(&tried) - from);
+                }
+                assert!(tried.seen.bar.drop_slider()?);
+                tried.turn()?;
+                let grid = tried.grid().unwrap();
+                assert!(columns(&tried) >= was.columns + 3 && tried.chosen.start_blocks.columns == columns(&tried), "{kind:?} {position:?}: {}", columns(&tried));
+                let open = tried.seen.bar.start.as_ref().unwrap();
+                assert_eq!(open.at.w, grid.cells.0 * columns(&tried) as f32 - APART + 2.0 * open.edge);
+                assert!(grid.laid.iter().all(|b| was.iter().any(|w| w.kind == b.kind && w.h == b.h && w.w <= b.w)));
+                // Back in, all of it is where it was.
+                while columns(&tried) > was.columns {
+                    tried.drag(Touch::Side(right), (-out * 24.0, 0.0))?;
+                }
+                assert_eq!(tried.grid().unwrap().laid, was);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn what_each_width_had_comes_back_and_undo_knows_of_widths() -> Result<()> {
+        for kind in BOTH {
+            let mut tried = Tried::new(of(kind, Style::Work.laid()), 1.0, (2200, 1100))?;
+            tried.open()?;
+            tried.click(Touch::Edit)?;
+            let by = |tried: &mut Tried, by| {
+                tried.seen.bar.widen_by(&tried.seen.painter, &mut tried.start, by)?;
+                tried.turn()
+            };
+            by(&mut tried, 6)?;
+            assert_eq!(columns(&tried), 18);
+            tried.click(Touch::Add(Kind::Playing))?;
+            tried.drag(Touch::Hold(Kind::Playing), (600.0, -500.0))?;
+            let wide = tried.grid().unwrap().laid.clone();
+            by(&mut tried, -99)?;
+            assert_eq!((columns(&tried), tried.grid().unwrap().laid.len()), (blocks::LEAST, wide.len()));
+            by(&mut tried, 11)?;
+            assert_eq!(tried.grid().unwrap().laid, wide);
+            for (left, blocks) in [(blocks::LEAST, 7), (18, 7), (18, 7), (18, 6), (12, 6), (12, 6)] {
+                tried.click(Touch::Undo)?;
+                assert_eq!((columns(&tried), tried.grid().unwrap().laid.len()), (left, blocks), "{kind:?}");
+            }
+            assert_eq!(tried.grid().unwrap().laid, Style::Work.laid());
+            // A ready-made one takes the width there is, and is still that one; as it comes it has its own.
+            by(&mut tried, 4)?;
+            tried.click(Touch::Templates(true))?;
+            tried.click(Touch::Style(Some(Style::Leisure)))?;
+            assert_eq!((columns(&tried), tried.chosen.start_blocks.ready()), (16, Some(Style::Leisure)));
+            tried.click(Touch::Style(None))?;
+            assert!(columns(&tried) == 12 && tried.chosen.start_blocks.is_empty());
+        }
+        Ok(())
+    }
+
+    /// On a monitor with no room for it, it is as wide as fits; and what is kept is as it was.
+    #[test]
+    fn a_smaller_monitor_shows_what_fits_and_changes_nothing() -> Result<()> {
+        for kind in BOTH {
+            let mut chosen = of(kind, Style::Work.laid());
+            chosen.start_blocks.columns = 30;
+            let mut tried = Tried::new(chosen.clone(), 1.25, (1366, 768))?;
+            tried.open()?;
+            assert!((12..30).contains(&columns(&tried)));
+            tried.click(Touch::Edit)?;
+            // (Nor a press on its side that goes nowhere.)
+            if let Some((touch, _)) = tried.seen.bar.touches().into_iter().find(|t| matches!(t.0, Touch::Side(_))) {
+                tried.drag(touch, (0.0, 0.0))?;
+            }
+            tried.click(Touch::Done)?;
+            assert_eq!(tried.chosen.start_blocks, chosen.start_blocks);
+        }
+        Ok(())
+    }
+
+    /// Nothing is painted for a side that is dragged but what has other columns to say it in.
+    #[test]
+    fn as_it_gets_wider_only_the_lists_that_grow_are_made_again() -> Result<()> {
+        let mut tried = Tried::new(of(StartMenu::Tile, Style::Balanced.laid()), 1.0, (2200, 1100))?;
+        tried.open()?;
+        tried.click(Touch::Edit)?;
+        let views = |tried: &Tried| tried.grid().unwrap().tiles.iter().map(|t| (t.kind, t.inside.as_ref().unwrap().view.visual().clone())).collect::<Vec<_>>();
+        let words = |tried: &Tried| tried.grid().unwrap().edit.as_ref().unwrap().chips.iter().map(|c| (c.text, c.piece.surface.visual().clone())).collect::<Vec<_>>();
+        let was = (views(&tried), words(&tried));
+        tried.drag(Touch::Side(true), (200.0, 0.0))?;
+        assert!(columns(&tried) > 12 && views(&tried) == was.0);
+        assert!(words(&tried).iter().all(|word| was.1.contains(word)));
+        Ok(())
+    }
+
+    /// What adds blocks has a name of its own, and with nothing left to add it isn't there; the hint is apart, by the foot's words.
+    #[test]
+    fn the_shelf_is_a_group_with_its_name_and_goes_when_it_is_empty() -> Result<()> {
+        for kind in BOTH {
+            let mut tried = Tried::new(of(kind, Style::Work.laid()), 1.0, (1920, 1400))?;
+            tried.open()?;
+            tried.click(Touch::Edit)?;
+            let edit = |tried: &Tried, of: &dyn Fn(&Edit) -> f32| of(tried.grid().unwrap().edit.as_ref().unwrap());
+            assert!(edit(&tried, &|e| if e.chips[0].what.is_none() { e.shelf } else { 0.0 }) > 0.0);
+            assert_eq!(edit(&tried, &|e| e.hint.as_ref().map_or(0.0, |h| h.0.len() as f32)), 1.0);
+            for (kind, _) in Kind::ALL {
+                if !tried.seen.bar.has_block(kind) {
+                    tried.click(Touch::Add(kind))?;
+                }
+            }
+            assert_eq!(edit(&tried, &|e| e.shelf + e.chips.len() as f32), 0.0);
+            tried.seen.bar.widen_by(&tried.seen.painter, &mut tried.start, -99)?;
+            tried.turn()?;
+            // The hint never reaches the foot's words.
+            let open = tried.seen.bar.start.as_ref().unwrap();
+            let hint = open.grid.as_ref().unwrap().edit.as_ref().unwrap().hint.as_ref();
+            assert!(hint.is_none_or(|(_, piece)| piece.goes_across() + (piece.surface.size().0 as f32) < open.foot.as_ref().unwrap().goes_across()));
+        }
+        Ok(())
+    }
+
+    /// For somebody to look at (`LUMBAK_SHOTS`): arranged at three widths, at three scales, in the two looks of lumbak's own.
+    #[test]
+    fn what_the_widths_look_like() -> Result<()> {
+        for (scale, look, kind) in [(1.0, Look::Islands, StartMenu::Tile), (1.0, Look::Base, StartMenu::Tile), (1.0, Look::Islands, StartMenu::Pill), (1.25, Look::Islands, StartMenu::Tile), (1.25, Look::Base, StartMenu::Pill), (1.5, Look::Islands, StartMenu::Pill), (1.5, Look::Base, StartMenu::Tile)] {
+            let size = ((1920.0 * scale) as i32, (1080.0 * scale) as i32);
+            for columns in [8, 12, 18] {
+                let mut chosen = Settings { look, start_place: StartPlace::Middle, ..of(kind, Style::Work.laid()) };
+                chosen.start_blocks.columns = columns;
+                let mut tried = Tried::new(chosen, scale, size)?;
+                tried.open()?;
+                tried.click(Touch::Edit)?;
+                tried.seen.bar.point(Some(tried.at(Touch::Side(true))))?;
+                // (In percent: a dot would begin the picture's kind.)
+                let name = format!("wide-{kind:?}-{look:?}-{}-{columns}", scale * 100.0);
+                crate::bar::seen::looked_at(&tried.seen, &name)?;
+                if scale == 1.0 {
+                    tried.click(Touch::Templates(true))?;
+                    crate::bar::seen::looked_at(&tried.seen, &format!("{name}-templates"))?;
+                    tried.typed("c")?;
+                    crate::bar::seen::looked_at(&tried.seen, &format!("{name}-found"))?;
+                }
+            }
         }
         Ok(())
     }
@@ -1825,7 +2333,7 @@ mod tests {
     fn what_they_look_like() -> Result<()> {
         for (kind, name) in BOTH.into_iter().zip(["tile", "pill"]) {
             for style in Style::ALL {
-                let mut tried = Tried::new(of(kind, style.blocks()), 1.0, BIG)?;
+                let mut tried = Tried::new(of(kind, style.laid()), 1.0, BIG)?;
                 tried.open()?;
                 crate::bar::seen::looked_at(&tried.seen, &format!("blocks-{name}-{style:?}"))?;
                 if style == Style::Leisure {
@@ -1836,7 +2344,7 @@ mod tests {
         }
         // What the day has, with a timer that runs, things to do, a cover and peripherals.
         for kind in BOTH {
-            let mut tried = Tried::new(of(kind, blocks::moved(&blocks::with(&blocks::without(&Style::Work.blocks(), Kind::Pins).unwrap(), Kind::Playing).unwrap(), Kind::Playing, (0, 2)).unwrap()), 1.0, BIG)?;
+            let mut tried = Tried::new(of(kind, blocks::moved(&blocks::with(&blocks::without(&Style::Work.laid(), Kind::Pins).unwrap(), Kind::Playing).unwrap(), Kind::Playing, (0, 2)).unwrap()), 1.0, BIG)?;
             let cover = Icon { w: 8, h: 8, bgra: [30, 90, 220, 255].repeat(64) };
             tried.mind.cover = Some(Arc::new(cover));
             tried.mind.state.timer = Some(lumbak_core::timer::Timer::start(lumbak_core::timer::Kind::Focus, std::time::Duration::from_secs(1500), Instant::now() - std::time::Duration::from_secs(500)));
@@ -1848,14 +2356,14 @@ mod tests {
             tried.seen.bar.devices(&tried.seen.painter, &found)?;
             crate::bar::seen::looked_at(&tried.seen, &format!("blocks-day-{kind:?}"))?;
         }
-        let mut tried = Tried::new(of(StartMenu::Tile, vec![Block { kind: Kind::Ai, x: 0, y: 0, w: 6, h: 6 }, Block { kind: Kind::Devices, x: 6, y: 0, w: 6, h: 6 }, Block { kind: Kind::Used, x: 0, y: 6, w: 12, h: 3 }]), 1.0, BIG)?;
+        let mut tried = Tried::new(of(StartMenu::Tile, laid(vec![Block { kind: Kind::Ai, x: 0, y: 0, w: 6, h: 6 }, Block { kind: Kind::Devices, x: 6, y: 0, w: 6, h: 6 }, Block { kind: Kind::Used, x: 0, y: 6, w: 12, h: 3 }])), 1.0, BIG)?;
         tried.open()?;
         crate::bar::seen::looked_at(&tried.seen, "blocks-rest")?;
         drop(tried);
         // The folders and the last files, in blocks as they come and in the least they can be; and with no files.
         for kind in BOTH {
             for (name, blocks) in [("near", vec![(Kind::Places, 0, 0, 7, 5), (Kind::Files, 7, 0, 5, 6)]), ("near-least", vec![(Kind::Files, 0, 0, 4, 4), (Kind::Places, 4, 0, 3, 8), (Kind::Pins, 7, 0, 5, 4)])] {
-                let mut tried = Tried::new(of(kind, blocks.into_iter().map(|(kind, x, y, w, h)| Block { kind, x, y, w, h }).collect()), 1.0, BIG)?;
+                let mut tried = Tried::new(of(kind, laid(blocks.into_iter().map(|(kind, x, y, w, h)| Block { kind, x, y, w, h }).collect())), 1.0, BIG)?;
                 tried.open()?;
                 // (Their icons are those of their kinds, which are read as they are for the user.)
                 std::thread::sleep(std::time::Duration::from_millis(700));
