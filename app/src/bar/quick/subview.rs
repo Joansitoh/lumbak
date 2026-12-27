@@ -7,6 +7,7 @@
 //! [`Content`]: who tells that lays it from its own top, and leaves in the body how `long` it is and the `spots` a click can
 //! land on. All else (the way in and back, the height, the rolling, what of the spots shows) is the same for all of them.
 mod calc;
+pub(super) mod notes;
 
 use super::*;
 use crate::bar::sheet::{edge_knob, knob};
@@ -73,10 +74,12 @@ enum Content {
     /// The lines of a widget's panel; and what is said while they say nothing.
     Lines(Lines, Option<(&'static str, Piece)>),
     Calc(Box<calc::Board>),
+    Notes(Box<notes::Board>),
 }
 
 pub(super) struct Body {
     of: Tile,
+    wide: f32,
     content: Content,
     roll: Roll,
     /// How long it is, and how much of it shows: more than what can be clicked, where it goes on under the panel's foot.
@@ -92,7 +95,7 @@ pub(super) struct Body {
 
 impl Body {
     /// `wide` px, and never higher than `high`.
-    fn new(painter: &Painter, of: Tile, (wide, high): (f32, f32), edge: f32, scale: f32) -> Result<Self> {
+    fn new(painter: &Painter, of: Tile, (wide, high): (f32, f32), edge: f32, scale: f32, notes: Option<Box<notes::Board>>) -> Result<Self> {
         let view = View::new(painter, wide, high)?;
         let roll = view.roll()?;
         let stand = |stand: &Stand| roll.hold(stand.visual()).and(stand.visual().SetOpacity(1.0));
@@ -106,12 +109,15 @@ impl Body {
             let board = calc::Board::new(painter, wide, scale)?;
             stand(&board.stand)?;
             Content::Calc(Box::new(board))
+        } else if let Some(board) = notes {
+            stand(&board.stand)?;
+            Content::Notes(board)
         } else {
             let rows = Stand::new(painter, wide)?;
             stand(&rows)?;
             Content::Rows(rows, Vec::new())
         };
-        Ok(Body { of, content, roll, long: 0.0, shown: 0.0, more: 0.0, spots: Vec::new(), asked: false, view })
+        Ok(Body { of, wide, content, roll, long: 0.0, shown: 0.0, more: 0.0, spots: Vec::new(), asked: false, view })
     }
 
     pub fn parts(&self) -> &[Part] {
@@ -270,16 +276,18 @@ impl Bar {
     pub(super) fn subview(&mut self, painter: &Painter, q: &Quick, tile: Tile) -> Result<()> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
-        let (edge, wide, high) = (px(EDGE), px(WIDE), px(HEAD));
-        let anew = self.quick.body.as_ref().is_none_or(|body| body.of != tile);
+        let (edge, wide, high) = (px(EDGE), px(self.quick_wide()), px(HEAD));
+        let anew = self.quick.body.as_ref().is_none_or(|body| (body.of, body.wide) != (tile, wide));
         let mut body = match self.quick.body.take() {
             Some(body) if !anew => body,
             gone => {
                 gone.into_iter().for_each(|body| self.bin(body));
-                Body::new(painter, tile, (wide, self.tallest()), edge, scale)?
+                let notes = if tile == Tile::Notes { Some(self.notes_board(painter)?) } else { None };
+                Body::new(painter, tile, (wide, self.tallest()), edge, scale, notes)?
             }
         };
         self.tell_calc(painter, &mut body)?;
+        self.tell_notes(painter, &mut body)?;
         let apps = self.tell_rows(painter, &mut body, items(tile, q), !anew && self.open == Some(Panel::Quick))?;
 
         let mut laying = Laying { stand: &self.quick.stand, old: std::mem::take(&mut self.quick.parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
@@ -296,7 +304,7 @@ impl Bar {
         };
         button(&mut laying, Key::Back, edge - px(8.0), "\u{E72B}", Spot::Back)?;
         let head = head(tile, q);
-        let end = edge + px(WIDE - 2.0 * EDGE);
+        let end = wide - edge;
         let ends = match head.aside {
             Aside::Nothing => end,
             Aside::Button(what, spot) => {
@@ -343,13 +351,23 @@ impl Bar {
         self.subview_settle(Told { old, parts, signs, spots: Vec::new(), own: 0.0, high: 0.0, turned: 0.0, racked: 0.0, busy: false }, apps)
     }
 
-    /// The panel goes to the height its subview needs now, as far as there is room. `apps`: how far down in it the volume of each is, if it is.
-    fn subview_settle(&mut self, told: Told, apps: Option<f32>) -> Result<()> {
+    /// How high the panel can be; and what in it is around what a subview has under its head: its foot, and all of it.
+    fn view_around(&self) -> (f32, f32, f32) {
         let px = |v: f32| self.px(v);
         // (Joined with the clock, the pill's row is where a click shuts it: see `month_end`. Else the rest goes on down to the foot.)
-        let (joined, room) = (self.joined(), self.quick.low.map_or(f32::MAX, px).min(self.tallest()));
-        let foot = if joined { self.month_end() } else { px(EDGE) };
-        let around = px(EDGE) + px(HEAD) + px(AIR) + foot;
+        let foot = if self.joined() { self.month_end() } else { px(EDGE) };
+        (self.quick.low.map_or(f32::MAX, px).min(self.tallest()), foot, px(EDGE) + px(HEAD) + px(AIR) + foot)
+    }
+
+    /// And how much there is for that.
+    fn view_room(&self) -> f32 {
+        let (room, _, around) = self.view_around();
+        room - around
+    }
+
+    /// The panel goes to the height its subview needs now, as far as there is room. `apps`: how far down in it the volume of each is, if it is.
+    fn subview_settle(&mut self, told: Told, apps: Option<f32>) -> Result<()> {
+        let (joined, (room, foot, around)) = (self.joined(), self.view_around());
         let (shows, all, first) = (self.open == Some(Panel::Quick), self.tallest(), self.quick.viewed != self.quick.view);
         let Some(body) = &mut self.quick.body else { return Ok(()) };
         let (shown, high) = within(around, body.long, room);

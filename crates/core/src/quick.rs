@@ -36,11 +36,12 @@ pub enum Tile {
     Devices,
     // The small ones with something of lumbak's own as their subview.
     Calc,
+    Notes,
 }
 
 impl Tile {
     /// All of them, by the names they have in the settings.
-    pub const ALL: [(Tile, &'static str); 23] = [
+    pub const ALL: [(Tile, &'static str); 24] = [
         (Tile::Network, "network"),
         (Tile::Bluetooth, "bluetooth"),
         (Tile::Sound, "sound"),
@@ -64,6 +65,7 @@ impl Tile {
         (Tile::Ai, "ai_usage"),
         (Tile::Devices, "peripherals"),
         (Tile::Calc, "calculator"),
+        (Tile::Notes, "notes"),
     ];
     pub const WIDE: [Tile; 4] = [Tile::Network, Tile::Bluetooth, Tile::Sound, Tile::Power];
     /// The small ones until the user says otherwise.
@@ -85,7 +87,7 @@ impl Tile {
 
     /// Whether what it opens is only in our own panel: the looks of Windows haven't it.
     pub fn is_ours(self) -> bool {
-        self.widget().is_some() || self == Tile::Calc
+        self.widget().is_some() || matches!(self, Tile::Calc | Tile::Notes)
     }
 
     /// Where Windows has what the tile is about. By address, never by keys (what was typed for it may end in the app in
@@ -110,7 +112,7 @@ impl Tile {
             Tile::Captions => "ms-settings:easeofaccess-closedcaptioning",
             Tile::Sharing => "ms-settings:crossdevice",
             Tile::Settings => "ms-settings:",
-            Tile::Picker | Tile::Load | Tile::Ai | Tile::Devices | Tile::Calc => return None,
+            Tile::Picker | Tile::Load | Tile::Ai | Tile::Devices | Tile::Calc | Tile::Notes => return None,
         })
     }
 }
@@ -513,7 +515,7 @@ mod tests {
             assert_eq!([ALL.does(tile), NONE.does(tile)], [Does::View; 2], "{tile:?}");
             assert!(!tile.is_wide() && !Tile::FIRST.contains(&tile), "{tile:?}");
         }
-        assert_eq!(of.count(), 4);
+        assert_eq!(of.count(), 5);
         assert!(!NONE.views(Tile::Sound) && NONE.views(Tile::Network));
     }
 
@@ -613,8 +615,8 @@ mod tests {
     #[test]
     fn only_what_the_pc_has_and_shows_can_be_added() {
         let all = [Section::Wide, Section::Small];
-        assert_eq!(ALL.spare(&all, &Tile::WIDE[1..], &Tile::FIRST), [Tile::Network, Tile::Saver, Tile::Airplane, Tile::Hotspot, Tile::Access, Tile::Captions, Tile::Sharing, Tile::Settings, Tile::Load, Tile::Ai, Tile::Devices, Tile::Calc]);
-        assert_eq!(NONE.spare(&all, &[Tile::Network], &Tile::FIRST), [Tile::Power, Tile::Access, Tile::Captions, Tile::Sharing, Tile::Settings, Tile::Load, Tile::Ai, Tile::Devices, Tile::Calc]);
+        assert_eq!(ALL.spare(&all, &Tile::WIDE[1..], &Tile::FIRST), [Tile::Network, Tile::Saver, Tile::Airplane, Tile::Hotspot, Tile::Access, Tile::Captions, Tile::Sharing, Tile::Settings, Tile::Load, Tile::Ai, Tile::Devices, Tile::Calc, Tile::Notes]);
+        assert_eq!(NONE.spare(&all, &[Tile::Network], &Tile::FIRST), [Tile::Power, Tile::Access, Tile::Captions, Tile::Sharing, Tile::Settings, Tile::Load, Tile::Ai, Tile::Devices, Tile::Calc, Tile::Notes]);
         assert_eq!(ALL.spare(&[Section::Wide], &[Tile::Sound], &[]), [Tile::Network, Tile::Bluetooth, Tile::Power]);
     }
 

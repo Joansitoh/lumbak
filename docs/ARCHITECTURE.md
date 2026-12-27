@@ -300,7 +300,7 @@ notifications alike.
 | Night light, energy saver, airplane, hotspot, accessibility, captions, sharing, all settings | Open their page of Windows' settings | `ms-settings:`. No documented way switches them | Saver with a battery; airplane with a radio; hotspot with Wi-Fi |
 | Screenshot, cast, project | Open Windows' own | `ms-screenclip:`; the other two addresses aren't documented, and are Windows 10's own | Always |
 | System, AI usage, peripherals | Their subview: the panel of that widget, also when it isn't on the bar | The widget's own lines (`Bar::in_subview`) | Only once added. Not in the looks of Windows |
-| Calculator | Its subview | Ours (below) | The same |
+| Calculator, notes | Their subview | Ours (below) | The same |
 
 A shortcut has a small mark in its corner: it never looks like a switch. An address is a fixed text of ours. One that switches shows it at
 once and Windows is asked again after: what it says is what stays. How things are is read on a worker thread when the panel opens (the
@@ -330,13 +330,30 @@ Another subview is:
 *A widget's panel there* is the widget's own: what tells its panel (`Bar::busy`, `plans`, `devices`) tells the subview too, by `in_subview`, which lends it the subview's lines
 as `in_block` does those of a block of the Start menu; so its options are the widget's, and so is the button at its end. Its reader is awake while the widget is on the bar or in
 sight in the menu or here (`Bar::widgets_seen`, in `blocks::look`), and it is asked at once as the subview comes (`subview_due`); at rest nothing is read for the tile, so it doesn't say how
-it is. The notes have no tile (their panel is a place to write, with windows of its own), nor Lumbi (it is talked to in its own), nor the calls (with no call there is nothing to tell).
+it is. The notifications have no tile (their panel is one already), nor Lumbi (it is talked to in its own), nor the calls (with no call there is nothing to tell).
 
 *The calculator* (`app/src/bar/quick/subview/calc.rs`; what its keys make is `core::calc`, pure, with tests) has what is typed, big, and under it what that comes to so far. It counts in tens
 and not in halves (`Number`: 18 figures and a power of ten), so 0.1 + 0.2 is 0.3; an answer goes on with all its figures, not the 16 that are told, so 1 ÷ 3 × 3 is 1. A percentage is of what it
 is added to or taken from, as in Windows'. What makes no sense isn't typed, so there is no wrong calculation, only an unfinished one: what is left open counts as closed. The numbers are written as the user's region does
 (`lang::numbers`). What is typed is written from its left on one piece, which goes left on its spring as it grows; with = the answer grows out of its own line and what was asked goes up over it. The keys are painted once.
 It has the keyboard while it is open (`Bar::calculating`): only Esc and the mouse's back button leave it. Its clipboard is `app/src/pad.rs`. What was typed stays until lumbak ends, and is written nowhere.
+
+*The notes* are three things. What there is of them is `core::notes`, in `notes.toml`: notebooks, notes and when one reminds of itself. How one is written is `core::page`: a text of several
+lines, its caret, its undo and the rows it takes in a box so wide, all of it pure. A thing to do is a line that starts with a sign of its own, so a note is plain text everywhere, and the sign is never where the caret
+could be before it. `app/src/desk.rs` has them while they are open, one for all the bars and only on the loop's thread, and `app/src/bar/quick/subview/notes.rs` paints them.
+
+- *Kept.* Read when the subview opens, dropped when it closes. What changes is written 0.7 s later, on a worker, by `store` (beside the old file, then over it), and in any case when the subview closes, when lumbak ends
+  and when Windows does. What can't be written (a full disk) stays in memory, says "Not saved", and is tried again each minute and at the end. A file that somebody has open so that it can't be read is never written over: what is
+  written meanwhile joins it once it can be read (`Notes::joins`). One that makes no sense is set aside as `notes.toml.bad`.
+- *Private.* None of its types has a `Debug`, and no error, trial or timing says what is in them.
+- *Reminders.* With the notes closed only the time of the next one is known; the loop's minute, which there was already, looks at it, so one comes within a minute of its time, or as lumbak starts if that was gone by. It is a card of ours
+  (`OURS`) in the main pill; several at once are one card.
+- *Wide.* `Bar::quick_wide` is how wide the panel is: 900 for these where the screen has it, 360 for all else and for a bar at a side, where the note takes the place of the list. `quick_settle` tells the stand
+  (`Stand::widen`) and the glass at once, on the same swing.
+- *Painted.* Each row of the note that is near what shows is a piece, and so is each note of the list. A key paints its row again and no other; the rest are found by what they say and go to their places. After a change only the lines it touched are
+  measured (`Rows::again`).
+- *The hand.* A press on the text has the pointer until it comes up (`notes_press`, `notes_drag`, `notes_drop`), and there the pointer is a beam (`bar::note_beam`). Esc leaves one thing at a time: the name of a notebook, the times to be reminded
+  at, the note where it is alone, the search, and then the subview.
 
 *The volume mixer* is the second half of the sound's subview, under the outputs, and the button under the volume goes straight to it: a row for each app that holds a session on the default output, with its icon, its
 name, its own slider and a glyph that mutes it, Windows' own sounds after them, and at its end Windows' own mixer, for what this one doesn't do (another

@@ -241,6 +241,8 @@ pub enum Spot {
     Mode(Mode),
     /// A key of the calculator.
     Calc(lumbak_core::calc::Key),
+    /// Something of the notes.
+    Desk(crate::desk::Does),
     /// Somewhere of Windows', by its address.
     Go(&'static str),
     /// A page of the small tiles.

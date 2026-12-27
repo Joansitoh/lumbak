@@ -28,6 +28,7 @@ fn about(tile: Tile) -> &'static str {
         Tile::Ai => say("What you have used, also without its widget.", "Lo que has gastado, también sin su widget."),
         Tile::Devices => say("Their batteries, also without the widget.", "Sus baterías, también sin su widget."),
         Tile::Calc => say("A calculator in the panel, by mouse or keyboard.", "Una calculadora en el panel, con ratón o teclado."),
+        Tile::Notes => say("Your notes in the panel, with checklists and reminders.", "Tus notas en el panel, con listas y recordatorios."),
     }
 }
 

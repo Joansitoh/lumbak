@@ -14,7 +14,7 @@ pub fn tiles(has: &State, wide: &[Tile], small: &[Tile]) -> Vec<Tile> {
 
 /// How many tiles go in a row, and the most rows there can be.
 pub const COLUMNS: usize = 4;
-pub const ROWS: usize = (Tile::ALL.len() - 4).div_ceil(COLUMNS); // (all but those that are only ours)
+pub const ROWS: usize = (Tile::ALL.len() - 5).div_ceil(COLUMNS); // (all but those that are only ours)
 
 /// How many rows of so many tiles show: all, or folded only the first.
 pub fn rows(tiles: usize, unfolded: bool) -> usize {

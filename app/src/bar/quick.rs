@@ -14,10 +14,12 @@
 //! another order by dragging them; and under them those there are to add. The sliders wait outside. What it does to the
 //! settings is the loop's (`crate::quick::edit`): here a tile that is dragged only shows where it would go.
 mod subview;
+pub use subview::notes::beam;
 
 use super::home::{along, chip, sign};
 use super::*;
 use crate::mixer::{ICON, Playing};
+use crate::desk::Does as OnDesk;
 use super::start::{Pick, Touch};
 use lumbak_compose::{Piece, Stand, Swing, leave_in};
 use lumbak_core::blocks::Kind;
@@ -285,6 +287,9 @@ impl Pieces {
 
     /// The panel is going: nothing in it is held or under the pointer any more, and it will open as it is.
     pub fn let_all_go(&mut self) -> Result<()> {
+        if self.view == Some(Tile::Notes) {
+            crate::desk::leave();
+        }
         (self.held, self.view, self.to_apps, self.page, self.shown) = (None, None, false, 0, 0);
         (self.editing, self.shelf, self.racked, self.taken) = (false, 0, 0, None);
         self.point(None)
@@ -298,7 +303,7 @@ impl Pieces {
     /// The pointer is on `spot`, or on none: the light goes there. (A slider shows by itself that it
     /// follows the pointer.)
     pub fn point(&mut self, spot: Option<Spot>) -> Result<()> {
-        let spot = spot.filter(|s| self.held.is_none() && !matches!(s, Spot::Volume | Spot::Bright(_) | Spot::App(_)));
+        let spot = spot.filter(|s| self.held.is_none() && !matches!(s, Spot::Volume | Spot::Bright(_) | Spot::App(_) | Spot::Desk(OnDesk::Text | OnDesk::Search | OnDesk::Name)));
         if spot == self.hot {
             return Ok(());
         }
@@ -437,6 +442,7 @@ pub(super) fn told(tile: Tile) -> (&'static str, &'static str) {
             (glyph, name)
         }),
         Tile::Calc => ("\u{E8EF}", say("Calculator", "Calculadora")),
+        Tile::Notes => ("\u{E70B}", say("Notes", "Notas")),
     }
 }
 
@@ -1030,17 +1036,19 @@ impl Bar {
         let hand = self.quick.taken.as_ref().filter(|taken| taken.moves).map(|taken| taken.tile);
         let in_hand = |key: &Key| hand.is_some() && key.tile() == hand;
         let was = self.quick.size.1;
-        let grows = high > was;
-        let moves = high != was || parts.iter().any(|p| !p.new && !in_hand(&p.key) && p.up != high - p.at.y);
-        self.quick.size = (px(WIDE), high);
+        let (grows, wide) = (high > was, px(self.quick_wide()));
+        let same = (wide, high) == self.quick.size;
+        let moves = !same || parts.iter().any(|p| !p.new && !in_hand(&p.key) && p.up != high - p.at.y);
+        self.quick.size = (wide, high);
         self.quick.spots = spots;
         // (Not at each step of a slider: it cuts the window's region again.)
         if shows && moves {
             self.lay()?;
         }
         // (The glass's own when it moves too. When it doesn't, one of now: its last one is of another moment.)
-        let (swing, way) = (if high == was { Swing::alone() } else { self.glass_of(Panel::Quick).swing() }, px(12.0));
+        let (swing, way) = (if same { Swing::alone() } else { self.glass_of(Panel::Quick).swing() }, px(12.0));
         self.quick.stand.tall(high, shows.then_some(swing))?;
+        self.quick.stand.widen(wide, shows.then_some(swing))?;
         let anew = self.lay_month(own, high, shows.then_some(swing))?;
         // Into a subview, or back: one leaves to a side as the other comes from the other.
         let from = std::mem::replace(&mut self.quick.viewed, self.quick.view);
