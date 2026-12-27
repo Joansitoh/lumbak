@@ -175,7 +175,7 @@ struct Thing {
 
 
 /// When it came, as the user has Windows write it: the time, or the day if that was another.
-fn when(at: SystemTime) -> String {
+pub(super) fn when(at: SystemTime) -> String {
     const TO_1970: u64 = 116_444_736_000_000_000;
     let ticks = at.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |since| since.as_nanos() as u64 / 100) + TO_1970;
     let (mut world, mut here) = (SYSTEMTIME::default(), SYSTEMTIME::default());

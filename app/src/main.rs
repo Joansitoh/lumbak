@@ -37,6 +37,8 @@
 //!                           (some 62 s; with `--settings 4` its page follows it, its card unfolded; see `load::pretend`)
 //!   --fake-ai               the same of the AI widget: made-up plans of many providers (some 57 s; with `--settings 4` its page follows it; see
 //!                           `ai::pretend`). No sign-in is read and nobody is asked, as in any trial
+//!   --fake-mail             the same of the mailboxes, which nothing shows yet: made-up ones are read, added and taken away, and how many messages
+//!                           there are is said on stderr (some 30 s). In any trial no real mailbox is read, nor its password
 //!   --fake-devices          the same of the peripherals' widget: made-up devices whose batteries change, its panel opened and shut (some
 //!                           18 s, and it ends by itself; with `--settings 4` its page follows it; see `devices::pretend`). In any
 //!                           trial no real device is asked
@@ -162,6 +164,7 @@ mod load;
 mod lumbi;
 mod thinks;
 mod lyrics;
+mod mail;
 mod migrate;
 mod mixer;
 mod overflow;
@@ -284,6 +287,8 @@ const WM_MEDIA_READ: u32 = WM_APP + 10;
 const WM_LOAD: u32 = WM_APP + 11;
 /// Posted when an AI program's provider has answered (see `ai`), with a trial's step or 0.
 const WM_AI: u32 = WM_APP + 35;
+/// Posted when a mailbox has been read or tried (see `mail`), with a trial's step or 0.
+const WM_MAIL: u32 = WM_APP + 95;
 /// Posted when the devices have been asked for their battery (see `devices`), with a trial's step or 0.
 const WM_DEVICES: u32 = WM_APP + 59;
 /// Posted when Windows says something else of the call going on (see `talk`); and by its trial, with its step.
@@ -2132,6 +2137,7 @@ fn run() -> Result<()> {
     // (The user's accounts and devices are looked at only by a copy that isn't being tried in any way.)
     let own_plans = !trial && !args.iter().any(|a| a.starts_with("--fake"));
     let mut ais = ai::Ais::watch(&mut chosen, own_plans, has("--fake-ai"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_AI, WPARAM(step), LPARAM(0)) });
+    let mut mails = mail::Mail::watch(&mut chosen, own_plans, has("--fake-mail"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_MAIL, WPARAM(step), LPARAM(0)) });
     let mut devices = devices::Devices::watch(&mut chosen, own_plans, has("--fake-devices"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_DEVICES, WPARAM(step), LPARAM(0)) });
     let mut talks = talk::Talks::watch(&mut chosen, &pins, own_plans, has("--fake-talk"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_TALK, WPARAM(step), LPARAM(0)) });
     let load_came = |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_LOAD, WPARAM(step), LPARAM(0)) };
@@ -2475,6 +2481,7 @@ fn run() -> Result<()> {
                 minute = SetTimer(None, 0, next, None);
                 own::minute();
                 ais.tick();
+                mails.tick();
                 for bar in &mut bars {
                     bar.tell(&time)?;
                 }
@@ -2575,6 +2582,16 @@ fn run() -> Result<()> {
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_AI {
                 ais.came(m.wParam.0, &mut chosen, &mut bars, sheet.as_mut(), &painter)?;
+            } else if m.hwnd.is_invalid() && m.message == WM_MAIL {
+                if mails.came(m.wParam.0, &mut chosen) {
+                    if let Some(Err(e)) = keep.map(|dir| chosen.save(dir)) {
+                        eprintln!("lumbak: the settings weren't saved: {e}");
+                    }
+                    // (Its page writes the settings from its own copy: without the new mailbox it would lose it.)
+                    if let Some(open) = &mut sheet {
+                        open.tell(&painter, &chosen)?;
+                    }
+                }
             } else if m.hwnd.is_invalid() && m.message == lumbi::MODELS {
                 if thinks::came() && let Some(open) = &mut sheet {
                     open.tell(&painter, &chosen)?;

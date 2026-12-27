@@ -28,7 +28,9 @@ pub fn keep(id: &str, key: &str) -> Result<()> {
         Persist: CRED_PERSIST_LOCAL_MACHINE,
         ..Default::default()
     };
-    unsafe { CredWriteW(&entry, 0) }
+    let kept = unsafe { CredWriteW(&entry, 0) };
+    lumbak_core::mail::wipe(&mut secret);
+    kept
 }
 
 /// It is gone; also if there was none.

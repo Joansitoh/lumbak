@@ -6,6 +6,7 @@ use crate::devices::{self, Kind};
 use crate::edge::Edge;
 use crate::files::Search;
 use crate::icon_look::{IconLook, Rgb, Tint};
+use crate::mail::Mailbox;
 use crate::tint::Dye;
 use crate::order::Cuts;
 use crate::quick::{Section, Tile};
@@ -418,6 +419,9 @@ pub struct Settings {
     pub ai_shows: AiShows,
     /// On each bar of its panel, a mark where an even pace would be by now.
     pub ai_pace: bool,
+    /// The mailboxes whose messages the quick settings show, in the order they were added: only their addresses, and the server of
+    /// one whose provider isn't known (`crate::mail`). The passwords are in Windows' vault.
+    pub mail_boxes: Vec<Mailbox>,
     /// Which kinds of device the peripherals' widget tells of; how many on its pill, those with least battery; whether with
     /// their number or only what they are; from how much down (of 100) one is low; and whether only those that are go there.
     pub devices_kinds: Vec<Kind>,
@@ -542,6 +546,7 @@ impl Default for Settings {
             ai_look: ValueLook::default(),
             ai_shows: AiShows::default(),
             ai_pace: false,
+            mail_boxes: Vec::new(),
             devices_kinds: Kind::ALL.map(|(kind, _)| kind).to_vec(),
             devices_many: 1,
             devices_numbers: true,
@@ -801,6 +806,7 @@ impl Settings {
             ai_panel: t.list("ai_panel").map_or(d.ai_panel, |list| each_once(list.iter().filter_map(|id| Ai::of(id)))),
             ai_look: Some(ValueLook::read(t.text("ai_look"))).filter(|look| *look != ValueLook::Charts).unwrap_or_default(),
             ai_pace: t.flag("ai_pace").unwrap_or(d.ai_pace),
+            mail_boxes: t.list("mail_boxes").map_or(d.mail_boxes, |list| each_once(list.iter().filter_map(|line| Mailbox::read(line)))),
             devices_kinds: t.list("devices_kinds").map_or(d.devices_kinds, |list| known(list, &Kind::ALL)),
             devices_many: t.int("devices_many").map_or(d.devices_many, |n| n.clamp(1, devices::PILL.into()) as u8),
             devices_numbers: t.flag("devices_numbers").unwrap_or(d.devices_numbers),
@@ -950,6 +956,7 @@ impl Settings {
             ("ai_look", text(self.ai_look.name())),
             ("ai_pace", Value::Bool(self.ai_pace)),
             ("ai_shows", text(if self.ai_shows == AiShows::Left { "left" } else { "used" })),
+            ("mail_boxes", Value::List(self.mail_boxes.iter().map(Mailbox::line).collect())),
             ("devices_kinds", names(&self.devices_kinds, &Kind::ALL)),
             ("devices_many", Value::Int(self.devices_many.into())),
             ("devices_numbers", Value::Bool(self.devices_numbers)),
@@ -1164,6 +1171,7 @@ mod tests {
             ai_look: ValueLook::Rings,
             ai_shows: AiShows::Left,
             ai_pace: true,
+            mail_boxes: [("ana@gmail.com", ""), ("ana@example.com", "mail.example.com")].iter().filter_map(|(address, server)| Mailbox::of(address, server).ok()).collect(),
             devices_kinds: vec![Kind::Audio, Kind::Mouse],
             devices_many: 3,
             devices_numbers: false,
