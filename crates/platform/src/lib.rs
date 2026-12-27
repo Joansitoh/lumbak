@@ -23,6 +23,7 @@ pub mod install;
 pub mod keys;
 pub mod levels;
 pub mod load;
+pub mod lumbi;
 pub mod media;
 pub mod migrate;
 pub mod notes;

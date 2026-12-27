@@ -235,6 +235,10 @@ pub fn quieted() -> Option<bool> {
 /// none. Not documented; v1 tried it on Windows 11. It blocks a moment (COM): call it on a worker thread. [`watch`]
 /// tells when it is done, and nothing that it wasn't: read [`quieted`] again after.
 pub fn set_quiet(on: bool) {
+    set_quiet_while(on, || true);
+}
+
+pub(crate) fn set_quiet_while(on: bool, live: impl FnOnce() -> bool) {
     const SETTINGS: GUID = GUID::from_u128(0xf53321fa_34f8_4b7f_b9a3_361877cb94cf);
     const QUIET_HOURS: GUID = GUID::from_u128(0x6bff4732_81ec_4ffb_ae67_b6c1bc29631f);
     /// The profile the user has chosen: the fifth of its functions, after IUnknown's three and the one that reads it.
@@ -250,7 +254,7 @@ pub fn set_quiet(on: bool) {
         }
         let quiet = IUnknown::from_raw(this); // (let go of when dropped)
         let functions = *quiet.as_raw().cast::<*const Put>();
-        _ = (*functions.add(PUT_PROFILE))(quiet.as_raw(), profile);
+        if live() { _ = (*functions.add(PUT_PROFILE))(quiet.as_raw(), profile); }
     }
 }
 

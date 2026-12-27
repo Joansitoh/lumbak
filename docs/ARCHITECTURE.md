@@ -329,6 +329,12 @@ What the network brings and takes are one value if both are told (`widget::Says:
 and to the left with its arrow before it, what goes above and to the right with its arrow after it, in the room of the widest either can say.
 With rings it is the same: it has no part of 100 to fill one with. One of them alone is a value as the others.
 
+**Lumbi's local commands** (`core::lumbi`, `platform::lumbi`). The English and Spanish grammar accepts whole commands.
+A new task revokes the last one's ticket. A worker checks its ticket, its deadline and the last input time again between a slow read
+and the operation. Pausing discards the step. An approval belongs to one task and can be used once. No simulated keys or mouse clicks.
+Only a unique app in Windows' Apps folder can be opened by name. A close needs a single matching window, checked again by handle,
+process and app. Night light opens its settings. Screen tools are refused. No microphone, model or screen reader runs.
+
 **The AI widget** (`"ai"`, off to begin with) tells how much is used of the user's AI plans, and how much is left in their accounts. When to ask is
 `app/src/ai.rs`'s, asking `platform::ai`'s, what the files and the answers mean `core::ai`'s, and what is shown `app/src/bar/plans.rs`'s. On the pill each provider is
 its logo and its tightest limit, a part of 100 or an amount; the panel has a line for whose the plan is and one for each limit, with when it starts anew and,
