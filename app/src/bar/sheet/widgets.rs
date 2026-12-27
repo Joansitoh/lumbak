@@ -347,7 +347,12 @@ struct Tile {
     lit: bool,
     quiet: bool,
     act: Act,
+    /// At its end, a button of its own: whether the bar has it too, and what a click there does (none: it stays so).
+    bar: Option<(bool, Option<Act>)>,
 }
+
+/// The bar, as its page has it.
+const BAR: &str = "\u{E90E}";
 
 /// The provider's state, for its row and for its box: whose the sign-in is or how its key ends, or why it can't be asked.
 fn state(ai: Ai) -> String {
@@ -421,15 +426,24 @@ impl<'a> Plan<'a> {
         self.under(parts, "values", |plan| {
             plan.rule(w);
             plan.word(Pen::Small, say("Values", "Valores"), plan.px(18.0), plan.px(20.0), f32::MAX)?;
+            // (What the button at a value's end is: off, only the history has it.)
+            if chosen.load_history && !chosen.load_values.is_empty() {
+                let (what, side) = (say("Also on the bar", "También en la barra"), plan.px(14.0));
+                let x = w - plan.px(18.0) - plan.wide(Pen::Small, what)?;
+                plan.word(Pen::Small, what, x, plan.px(20.0), f32::MAX)?;
+                plan.logos.push((Emblem::Glyph(BAR), (x - side - plan.px(6.0), plan.px(20.0) - (side / 2.0).round()), side, 0.6));
+            }
             Ok(plan.px(36.0))
         })?;
-        let has = |load: Load| chosen.load_values.contains(&load);
+        let (has, pill) = (|load: Load| chosen.load_values.contains(&load), chosen.load_pill());
         for (n, row) in values().chunks(ACROSS).enumerate() {
             let tiles = row.iter().map(|&(of, sign, name)| {
                 let lit = of.iter().any(|load| has(*load));
                 // (Kept in their order, whichever was chosen first.)
                 let act = Act::Become(with(&|s| s.load_values = Load::ALL.iter().map(|l| l.0).filter(|l| if of.contains(l) { !lit } else { has(*l) }).collect()));
-                Tile { emblem: Emblem::Glyph(sign), name, lit, quiet: !lit, act }
+                let turned = with(&|s| s.load_turn(of));
+                let bar = (lit && chosen.load_history).then(|| (of.iter().any(|load| pill.contains(load)), (turned != *chosen).then_some(Act::Become(turned))));
+                Tile { emblem: Emblem::Glyph(sign), name, lit, quiet: !lit, act, bar }
             });
             self.under(parts, format!("values {n}"), |plan| plan.tiles(tiles, w, on))?;
         }
@@ -470,7 +484,7 @@ impl<'a> Plan<'a> {
             let tiles = row.iter().map(|&(kind, name)| {
                 let lit = has(kind);
                 let act = Act::Become(with(&|s| s.devices_kinds = Kind::ALL.iter().map(|k| k.0).filter(|k| if *k == kind { !lit } else { has(*k) }).collect()));
-                Tile { emblem: Emblem::Glyph(sign(kind)), name, lit, quiet: !lit, act }
+                Tile { emblem: Emblem::Glyph(sign(kind)), name, lit, quiet: !lit, act, bar: None }
             });
             self.under(parts, format!("kinds {n}"), |plan| plan.tiles(tiles, w, on))?;
         }
@@ -539,7 +553,7 @@ impl<'a> Plan<'a> {
             for (n, row) in of.chunks(ACROSS).enumerate() {
                 let tiles = row.iter().map(|ai| {
                     let lit = doing.adding == Some(*ai);
-                    Tile { emblem: Emblem::Brand(*ai), name: ai.source().name, lit, quiet: false, act: Act::Ai(Ask::Offer((!lit).then_some(*ai))) }
+                    Tile { emblem: Emblem::Brand(*ai), name: ai.source().name, lit, quiet: false, act: Act::Ai(Ask::Offer((!lit).then_some(*ai))), bar: None }
                 });
                 self.under(parts, format!("{name} {n}"), |plan| plan.tiles(tiles, w, on))?;
                 if let Some(ai) = doing.adding.filter(|ai| on && row.contains(ai)) {
@@ -660,7 +674,7 @@ impl Plan<'_> {
     fn tiles(&mut self, row: impl Iterator<Item = Tile>, w: f32, on: bool) -> Result<f32> {
         let (pad, gap, high, side) = (self.px(18.0), self.px(GAP), self.px(TILE), self.px(BRAND.1));
         let wide = ((w - 2.0 * pad - gap * (ACROSS - 1) as f32) / ACROSS as f32).floor();
-        for (n, Tile { emblem, name, lit, quiet, act }) in row.enumerate() {
+        for (n, Tile { emblem, name, lit, quiet, act, bar }) in row.enumerate() {
             let at = Shape { x: pad + n as f32 * (wide + gap), y: 0.0, w: wide, h: high, r: self.px(10.0) };
             self.fill(at, if lit { Color { A: 40, ..WHITE } } else { RAISED });
             let (pen, seen) = match (on, quiet) {
@@ -672,7 +686,19 @@ impl Plan<'_> {
             let x = at.x + self.px(12.0);
             self.logos.push((emblem, (x, ((high - side) / 2.0).round()), side, seen));
             let start = x + side + self.px(10.0);
-            self.word(pen, name, start, high / 2.0, at.x + wide - self.px(8.0) - start)?;
+            let mut end = at.x + wide - self.px(8.0);
+            if let Some((is, turns)) = bar {
+                let (h, sign) = (self.px(30.0), self.px(16.0));
+                let button = Shape { x: at.x + wide - self.px(5.0) - h, y: ((high - h) / 2.0).round(), w: h, h, r: self.px(8.0) };
+                if is {
+                    self.fill(button, Color { A: 36, ..WHITE });
+                }
+                self.logos.push((Emblem::Glyph(BAR), (button.x + ((h - sign) / 2.0).round(), ((high - sign) / 2.0).round()), sign, if !on { ASLEEP } else if is { 1.0 } else { 0.35 }));
+                // (Before its tile's own, which is under it.)
+                self.spots.extend(turns.filter(|_| on).map(|act| (button, act)));
+                end = button.x;
+            }
+            self.word(pen, name, start, high / 2.0, end - start)?;
             if on {
                 self.spots.push((at, act));
             }
@@ -864,7 +890,9 @@ mod tests {
 
     /// What a click on each choice of the page leaves, with the load's card unfolded. (The first is the widget's own switch.)
     fn choices(chosen: &Settings) -> Vec<Settings> {
-        laid(chosen, LOAD, |plan| Ok(plan.spots.iter().filter_map(|(_, act)| if let Act::Become(to) = act { Some(to.clone()) } else { None }).collect())).unwrap()
+        // (But the buttons at the end of a value: `a_value_leaves_the_bar_and_stays_in_the_history`.)
+        let more = |to: &Settings| to.load_panel == chosen.load_panel;
+        laid(chosen, LOAD, |plan| Ok(plan.spots.iter().filter_map(|(_, act)| if let Act::Become(to) = act { Some(to.clone()) } else { None }).filter(more).collect())).unwrap()
     }
 
     fn click(chosen: &Settings, n: usize) -> Settings {
@@ -1136,6 +1164,21 @@ mod tests {
         // With the disk on, which drives it is comes after them: Windows' or all.
         assert_eq!([1, 2].map(|n| click(&all, tiles + n).load_disks), [LoadDisks::Windows, LoadDisks::All]);
         assert_eq!(click(&click(&all, tiles + 2), tiles + 1).load_disks, LoadDisks::Windows);
+    }
+
+    /// Each value that is on has a button of its own, over its tile, that takes it off the bar and back; the last there has none.
+    #[test]
+    fn a_value_leaves_the_bar_and_stays_in_the_history() {
+        let turns = |chosen: &Settings| -> Vec<Settings> {
+            laid(chosen, LOAD, |plan| Ok(plan.spots.iter().filter_map(|(_, act)| if let Act::Become(to) = act { Some(to.clone()) } else { None }).filter(|to| to.load_panel != chosen.load_panel).collect())).unwrap()
+        };
+        let all = Settings { load_values: vec![Load::Cpu, Load::Ram, Load::Down, Load::Up], ..Settings::default() };
+        let to = turns(&all);
+        assert_eq!(to.iter().map(|s| s.load_pill().len()).collect::<Vec<_>>(), [3, 3, 2]);
+        let one = &turns(&to[2])[0];
+        assert_eq!((one.load_pill(), &one.load_values), (vec![Load::Ram], &all.load_values));
+        assert_eq!(turns(one).iter().map(|s| s.load_pill()).collect::<Vec<_>>(), [vec![Load::Cpu, Load::Ram], vec![Load::Ram, Load::Down, Load::Up]]);
+        assert!(turns(&Settings { load_history: false, ..all }).is_empty(), "with no history there is nowhere else to see it");
     }
 
     /// The row of the drives is there only while the disk is, and the card is as much higher.

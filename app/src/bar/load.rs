@@ -66,7 +66,7 @@ impl Bar {
     /// panel's lines and the pill's charts. One with no number (this PC has no such thing, or it isn't read yet) is not told.
     pub fn busy(&mut self, painter: &Painter, history: &History, levels: &[(Thing, Level)]) -> Result<()> {
         let look = self.chosen.load_look;
-        let wanted = if self.chosen.has(Widget::Load) { history.told(&self.chosen.load_values) } else { Vec::new() };
+        let wanted = if self.chosen.has(Widget::Load) { history.told(&self.chosen.load_pill()) } else { Vec::new() };
         let level = |what: Thing| levels.iter().find(|l| look == ValueLook::Rings && l.0 == what && !what.load.is_rate()).map(|l| &l.1);
         let chart = |of: &[Load]| of.iter().filter(|load| look == ValueLook::Charts && **load != Load::Disk).map(|load| been(history, *load)).collect();
         let value = |(what, value): (Thing, u32)| {
@@ -87,7 +87,7 @@ impl Bar {
         if self.grown(Widget::Load) { self.history(painter, history) } else { Ok(()) }
     }
 
-    /// The panel shows this: for each value on the pill its line, what it is now and its highest; for a drive,
+    /// The panel shows this: for each value, on the pill or not, its line, what it is now and its highest; for a drive,
     /// how full it is. Only the lines are painted, when there is something new, and a drive's bar when it is
     /// another. Before it opens, and while it is open.
     pub fn history(&mut self, painter: &Painter, history: &History) -> Result<()> {

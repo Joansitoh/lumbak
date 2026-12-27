@@ -11,7 +11,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - **Looks**: Islands (floating pills), Base (one bar against the edge), and Windows 10, 8.1 and 7, each with its own Start menu, tray and panels. Glass or liquid glass.
 - **The main pill** shows what's playing with its cover, your notifications (reply from there) and the calendar. Win + N opens it, and Win + A the quick settings.
 - **Alt + Tab**: live pictures, icons or a list. Type to find a window; Delete or its X closes it.
-- **Widgets**: system load, AI usage, and your peripherals' battery.
+- **Widgets**: system load, AI usage, and your peripherals' battery. Each value of the system widget can be on the bar, or only in the panel a click opens.
 - Move each pill to the left, the middle or the right of the taskbar: right-click it, choose Arrange the bar, and drag them there.
 - A volume mixer in the quick settings: the button under the volume opens a slider for each app, and stays where it is so another click closes it.
 - Antigravity in the AI usage widget: the 5-hour and weekly limits of Gemini and of Claude/GPT, with the sign-in Antigravity keeps on your PC. It lasts an hour: open Antigravity to renew it.

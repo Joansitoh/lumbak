@@ -1332,6 +1332,9 @@ Com esta janela aberta consome um pouco mais: a janela também é do lumbak.
 Values
 Valores
 
+Also on the bar
+Também na barra
+
 The number alone, with a ring, or with a chart.
 O número sozinho, com um anel ou com um gráfico.
 

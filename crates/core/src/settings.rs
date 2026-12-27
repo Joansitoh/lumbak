@@ -392,6 +392,8 @@ pub struct Settings {
     /// What the load's pill tells, in this order (none: as with its widget off), and how. A click on
     /// it opens its history, or Windows' task manager.
     pub load_values: Vec<Load>,
+    /// Of those, the ones that aren't on the pill: only its history tells of them.
+    pub load_panel: Vec<Load>,
     pub load_look: ValueLook,
     pub load_disks: LoadDisks,
     pub load_history: bool,
@@ -495,6 +497,7 @@ impl Default for Settings {
             quick_wide: Tile::WIDE.to_vec(),
             quick_small: Tile::FIRST.to_vec(),
             load_values: vec![Load::Cpu, Load::Ram],
+            load_panel: Vec::new(),
             load_look: ValueLook::default(),
             load_disks: LoadDisks::default(),
             load_history: true,
@@ -574,6 +577,30 @@ impl Settings {
             self.widgets.retain(|w| *w != widget);
         } else {
             self.widgets.push(widget);
+        }
+    }
+
+    /// The load's values that go on the pill, in their order. One always does while there are any: the click that opens the history
+    /// is on it; and all do with no history to tell the rest.
+    pub fn load_pill(&self) -> Vec<Load> {
+        let pill: Vec<Load> = self.load_values.iter().copied().filter(|load| !self.load_panel.contains(load)).collect();
+        match self.load_values.first() {
+            _ if !self.load_history => self.load_values.clone(),
+            Some(first) if pill.is_empty() => vec![*first],
+            _ => pill,
+        }
+    }
+
+    /// Those go on the pill if none of them did, and off it if one did; but not the last there.
+    pub fn load_turn(&mut self, of: &[Load]) {
+        let mut pill = self.load_pill();
+        if pill.iter().any(|load| of.contains(load)) {
+            pill.retain(|load| !of.contains(load));
+        } else {
+            pill.extend(of);
+        }
+        if !pill.is_empty() {
+            self.load_panel = self.load_values.iter().copied().filter(|load| !pill.contains(load)).collect();
         }
     }
 
@@ -709,6 +736,7 @@ impl Settings {
             quick_wide: t.list("quick_wide").map_or(d.quick_wide, |list| known(list, &Tile::ALL).into_iter().filter(|tile| tile.is_wide()).collect()),
             quick_small: t.list("quick_small").map_or(d.quick_small, |list| known(list, &Tile::ALL).into_iter().filter(|tile| !tile.is_wide()).collect()),
             load_values: t.list("load_values").map_or(d.load_values, |list| known(list, &Load::ALL)),
+            load_panel: t.list("load_panel").map_or(d.load_panel, |list| known(list, &Load::ALL)),
             load_look: ValueLook::read(t.text("load_look")),
             load_disks: match t.text("load_disks") {
                 Some("all") => LoadDisks::All,
@@ -841,6 +869,7 @@ impl Settings {
             ("quick_wide", names(&self.quick_wide, &Tile::ALL)),
             ("quick_small", names(&self.quick_small, &Tile::ALL)),
             ("load_values", names(&self.load_values, &Load::ALL)),
+            ("load_panel", names(&self.load_panel, &Load::ALL)),
             ("load_look", text(self.load_look.name())),
             ("load_disks", text(if self.load_disks == LoadDisks::All { "all" } else { "windows" })),
             ("load_history", Value::Bool(self.load_history)),
@@ -1042,6 +1071,7 @@ mod tests {
             quick_wide: vec![Tile::Sound, Tile::Network],
             quick_small: vec![Tile::Settings, Tile::Night, Tile::Saver],
             load_values: vec![Load::Up, Load::Vram, Load::Disk, Load::Cpu, Load::Down, Load::Gpu],
+            load_panel: vec![Load::Disk, Load::Gpu],
             load_look: ValueLook::Charts,
             load_disks: LoadDisks::All,
             load_history: false,
@@ -1254,6 +1284,21 @@ mod tests {
         s.ai_turn(Ai::CODEX);
         s.ai_remove(Ai::CODEX);
         assert_eq!((s.ai_providers, s.ai_panel), (vec![Ai::CLAUDE], vec![]));
+    }
+
+    #[test]
+    fn a_value_of_the_load_can_be_in_its_history_alone() {
+        let mut s = Settings { load_values: vec![Load::Cpu, Load::Ram, Load::Down, Load::Up], ..Settings::default() };
+        s.load_turn(&[Load::Down, Load::Up]);
+        s.load_turn(&[Load::Cpu]);
+        assert_eq!((s.load_pill(), &s.load_panel), (vec![Load::Ram], &vec![Load::Cpu, Load::Down, Load::Up]));
+        s.load_turn(&[Load::Ram]);
+        assert_eq!(s.load_pill(), [Load::Ram], "the last one stays");
+        s.load_turn(&[Load::Down, Load::Up]);
+        assert_eq!(s.load_pill(), [Load::Ram, Load::Down, Load::Up]);
+        // One that was only there and is the only one left is on the pill; and with no history all are.
+        assert_eq!(Settings { load_values: vec![Load::Cpu], ..s.clone() }.load_pill(), [Load::Cpu]);
+        assert_eq!(Settings { load_history: false, ..s.clone() }.load_pill(), s.load_values);
     }
 
     #[test]

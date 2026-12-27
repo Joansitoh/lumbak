@@ -297,8 +297,8 @@ limit of a plan). A widget with nothing to tell waits under the edge and takes n
 `Panel::Widget`, `Hit::Widget` and its place in the order (`Widget::part`); its menu, its card and its box on a flat bar follow from that. Apart are where the
 numbers come from, what is said of them, and what only one has: the load's lines of the last minutes and its button for Task Manager.
 
-**The load's pill** (`app/src/load.rs` reads, `app/src/bar/load.rs` shows) tells what `load_values` says, in that order; one
-this PC has no number for is not told. It is a widget (`widgets` in the settings): with it off, or with no value chosen, there is no pill, and
+**The load's pill** (`app/src/load.rs` reads, `app/src/bar/load.rs` shows) tells what `load_values` says, in that order, but for those in
+`load_panel`, which only its history has (`Settings::load_pill`: one always stays, for the click that opens the history); one this PC has no number for is not told. It is a widget (`widgets` in the settings): with it off, or with no value chosen, there is no pill, and
 the thread that reads ends; it is started again when there is something to read. Each value is its name, painted once, with `Digits`
 for its number and, with `load_look` at rings, a ring (`compose::Ring`): two circles of the compositor's, the upper one cut at the
 value, tied to one number for all the monitors (`compose::Level`), which goes to the new value on a spring. So a reading paints nothing. With it at charts, after each number there is a line of its last minute,
