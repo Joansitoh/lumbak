@@ -1,5 +1,5 @@
-//! The three places a pill can be taken to while the bar is loose (`arrange.rs`): its left end, its middle and its right end. With
-//! a pill in the hand each is marked, the one it would go to now more than the others, and one with nothing in it says its
+//! The three places a pill can be taken to (`arrange.rs`): the bar's left end, its middle and its right end. With
+//! one in the hand each is marked, the one it would go to now more than the others, and one with nothing in it says its
 //! name where its pills would be. They are plates over the bar: nothing is painted but the names, once.
 use super::*;
 
@@ -49,7 +49,7 @@ impl Bar {
         })
     }
 
-    /// They are there while a pill of the loose bar is in the hand, and at no other time. (Told after everything that a drag
+    /// They are there while a pill is in the hand, and at no other time. (Told after everything that a drag
     /// does.)
     pub fn zones(&mut self, painter: &Painter) -> Result<()> {
         let Some(held) = self.held_part() else { return self.zones_away() };
@@ -125,7 +125,6 @@ mod tests {
             let mut t = Trial::with(Settings { look, position: edge, order_cuts: Some((0, 0)), ..Settings::default() })?;
             t.bar.busy(&t.painter, &Default::default(), &[])?;
             t.apps(3, 0)?;
-            t.bar.arrange(&t.painter)?;
             let (long, part) = (t.bar.screen.long(), Part::Clock);
             for (to, cuts) in [(0.0, (1, 0)), (long, (0, 1)), (long / 2.0, (0, 0))] {
                 assert!(t.bar.zones.is_none(), "{what}");

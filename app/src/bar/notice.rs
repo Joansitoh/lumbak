@@ -118,10 +118,10 @@ impl Card {
 }
 
 impl Bar {
-    /// A notification that comes now has a card on this bar. With anything of the bar's open the pill tells of it as it can,
+    /// A notification that comes now has a card on this bar. With anything of the bar's open, or a pill in the hand, the pill tells of it as it can,
     /// and over a full-screen app only if the options say so.
     fn notices(&self) -> bool {
-        !self.flat() && self.open.is_none() && (!self.taken() || self.chosen.notices_full_screen)
+        !self.flat() && self.open.is_none() && self.held_part().is_none() && (!self.taken() || self.chosen.notices_full_screen)
     }
 
     /// Its card is there.

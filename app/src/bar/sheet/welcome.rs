@@ -113,7 +113,7 @@ fn lessons(flat: bool) -> [(&'static str, &'static str); 3] {
         if flat {
             (say("Your apps, in your order", "Tus apps, en tu orden"), say("Drag them along the bar. A right click pins one there.", "Arrástralas por la barra. Con clic derecho se anclan."))
         } else {
-            (say("Put it in your order", "Ponla en tu orden"), say("Drag the apps. For the rest, right click and Arrange the bar.", "Arrastra las apps. Para el resto, clic derecho y Organizar la barra."))
+            (say("Put it in your order", "Ponla en tu orden"), say("Drag the apps, and any other part of the bar too.", "Arrastra las apps, y también cualquier otra parte de la barra."))
         },
     ]
 }

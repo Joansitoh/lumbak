@@ -3,6 +3,7 @@
 //! can't be turned and is said in another way in a pill as narrow as an app's tile: the faces of the pill and the clock.
 //! (What the widgets say there is in `widget/standing.rs`, and the song in `music.rs`.)
 use super::*;
+use lumbak_core::settings::StartPlace;
 use lumbak_core::timer::Kind;
 
 /// How wide the pills are: the least in which "12:34", "100%" and "26 Dec" are written as big as on a bar that lies, with
@@ -166,12 +167,36 @@ impl Bar {
         if self.stands() { ENDS } else { super::ENDS }
     }
 
-    /// The pill of a bar that stands that is open, and how big its panel is.
+    /// The Start menu in the main pill opens in the middle of the screen, over the bar, with the pill's place kept in the row. (What
+    /// else opens out of that pill stays by it: the day, asked for as such, and the big player, which goes off from there and comes back.)
+    pub(super) fn centred(&self) -> bool {
+        self.start_in_pill() && self.chosen.start_place == StartPlace::Middle && !self.plain && !self.playing()
+    }
+
+    /// Where along the bar the middle of that panel goes, if there is room: that of the part it is of, which is `at`; or the screen's.
+    pub(super) fn over_part(&self, panel: Option<Panel>, at: Shape) -> f32 {
+        let (from, long) = self.run(at);
+        if panel == Some(Panel::Home) && self.centred() { self.screen.long() / 2.0 } else { from + long / 2.0 }
+    }
+
+    /// How high the main pill's panel may be.
+    pub(super) fn home_tall(&self) -> f32 {
+        // (Over a row, and not grown out of its foot.)
+        self.tallest() - if self.is_row() && self.centred() { self.px(self.high()) + self.above() } else { 0.0 }
+    }
+
+    /// Where the main pill was in its row, while its panel is out of it: a click there puts that away, as it brought it.
+    pub(super) fn hole(&self) -> Option<Shape> {
+        let out = self.open == Some(Panel::Home) && self.panel_of_row().is_some_and(|(part, _)| part == Part::Pill);
+        out.then(|| self.in_row()[Part::Pill as usize])
+    }
+
+    /// The pill that is open out of the row, and how big its panel is: any, at a side; the main one's, in the middle.
     pub(super) fn panel_of_row(&self) -> Option<(Part, (f32, f32))> {
         if let Some(size) = self.notice_size().filter(|_| self.stands() && !self.apart()) {
             return Some((Part::Pill, size));
         }
-        match self.open.filter(|_| self.stands() && !self.apart())? {
+        match self.open.filter(|panel| !self.apart() && (self.stands() || *panel == Panel::Home && self.centred()))? {
             Panel::Home => Some((Part::Pill, self.home_size())),
             Panel::Quick => Some((Part::Status, self.quick_size())),
             Panel::Month => Some((self.part_of(Panel::Month), self.dates_size())),
@@ -180,14 +205,14 @@ impl Bar {
         }
     }
 
-    /// The row with what is open out of it: beside the bar, over the place it had. (At a side a pill is no wider than an
-    /// icon: a panel that stayed in its place would push the rest off the screen.)
+    /// The row with what is open out of it: beside the bar, over the place it had or in the middle. (At a side a pill is no wider
+    /// than an icon: a panel that stayed in its place would push the rest off the screen.)
     pub(super) fn beside_row(&self, mut row: Row) -> Row {
         let Some((part, size)) = self.panel_of_row() else { return row };
         let from = row[part as usize];
-        let ((start, long), spare) = (self.run(from), self.open.filter(|_| part == Part::Status).map_or(0.0, |panel| self.month_spare(panel)));
+        let spare = self.open.filter(|_| part == Part::Status).map_or(0.0, |panel| self.month_spare(panel));
         let (more, up) = self.open.map_or((0.0, 0.0), |panel| self.stretched(panel));
-        let at = self.beside(from, self.above(), start + long / 2.0, (size.0, size.1 + spare - more), self.px(AROUND));
+        let at = self.beside(from, self.above(), self.over_part(self.open, from), (size.0, size.1 + spare - more), self.px(AROUND));
         row[part as usize] = Shape { y: at.y - up, h: size.1, r: self.corner(self.px(28.0)), ..at };
         row
     }

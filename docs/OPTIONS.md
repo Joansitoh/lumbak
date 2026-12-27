@@ -61,7 +61,8 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Start menu | From its tile · In the main pill · Windows' own | A menu apart, one panel for everything, or the one they know |
 | Start: its mark (`start_icon`, `start_image`) | Rounded panes · Windows' panes · Dots · lumbak's · Circle · any picture of the user's | It is the first thing on the bar. Only with its tile. The owner asked for it |
 | Start: the mark's colour (`start_tint`) | White · the accent · the ready ones · any | A picture of several colours keeps its own. Only with its tile. The owner asked for it |
-| Start: where it opens (`start_place`) | Over its tile · In the middle | Near the pointer, or always in the same place. Only with its tile. The owner asked for it |
+| Start: where it opens (`start_place`) | Where one clicks: over its tile, or the main pill where it is (`tile`) · In the middle (`middle`) | Near the pointer, or always in the same place. The owner asked for it |
+| Lock the taskbar (`lock_bar`) | Off · On | The bar's parts move by dragging them; on, they can't be moved by accident. The apps are dragged either way. In the bar's own menu too, as in Windows. The owner asked for it |
 | Start: the Windows key opens it (`start_key`) | On · Off | Ours with the pointer and Windows' own with the key. The owner asked for it |
 | Start: what it shows (`start_pins`, `start_used`, `start_greeting`, `start_user`, `start_power`) | Each on or off; the most used off to begin with | Whoever has the pins on the bar doesn't need them twice; whoever never turns the PC off there wants no button for it. The greeting is only the main pill's. The owner asked for it |
 | Start: Windows' pinned apps too (`start_windows`) | On · Off | What is pinned from Windows itself ("Pin to Start" on a shortcut) shows after lumbak's own pins. Off, only lumbak's. The owner asked for it |
@@ -144,7 +145,7 @@ unless the owner names one. A new look is a new row here with at most two option
 
 | v1 control | In v2 |
 |---|---|
-| Lock the bar | Gone: the apps move only if dragged, and the bar's parts only after "Arrange the bar" in its menu |
+| Lock the bar | Kept (`lock_bar`), of the bar's parts: the apps are always dragged |
 | Position (4 values) | Kept |
 | Hide automatically | Kept |
 | Shape (4 values, 2 disabled, a warning) | The look decides |

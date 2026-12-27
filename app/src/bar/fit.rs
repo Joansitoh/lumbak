@@ -23,7 +23,7 @@ const NOTCH: f32 = 96.0;
 
 impl Bar {
     pub(super) fn gap(&self) -> f32 {
-        if self.open == Some(Panel::Arrange) { self.px(arrange::LOOSE) } else { self.px(GAP) - self.fit.gap }
+        if self.held_part().is_some() { self.px(arrange::LOOSE) } else { self.px(GAP) - self.fit.gap }
     }
 
     /// From the ends of a short pill to what it says.
@@ -47,7 +47,7 @@ impl Bar {
     }
 
     /// What each part gives up, by how wide the row is with its panels closed and nothing given: a pill that is open, or
-    /// a bar that is loose, changes nobody's form.
+    /// in the hand, changes nobody's form.
     pub(super) fn fitting(&self) -> Given {
         if self.flat() || self.chosen.overflow == Overflow::Scroll {
             return Given::default();
@@ -185,7 +185,7 @@ impl Bar {
             return self.turn_rows(notches);
         }
         let most = self.laid().1;
-        if most == 0.0 || self.carrying() || self.tray.dragging() || self.menu.is_some() || self.open.is_some_and(|p| p != Panel::Arrange) {
+        if most == 0.0 || self.carrying() || self.tray.dragging() || self.menu.is_some() || self.open.is_some() {
             return Ok(false);
         }
         let was = self.wish.clamp(0.0, most);

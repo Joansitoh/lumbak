@@ -133,12 +133,11 @@ impl Bar {
     /// Whether a panel of that size with all of it folded grows up as something of it unfolds, and how much there is to grow.
     fn growth(&self, panel: Panel, size: (f32, f32)) -> (bool, f32) {
         if !self.stands() {
-            return (!self.screen.hangs(), self.tallest() - size.1);
+            return (!self.screen.hangs(), if panel == Panel::Home { self.home_tall() } else { self.tallest() } - size.1);
         }
         let part = self.part_of(panel) as usize;
         let (row, from, air) = if self.apart() { (self.shapes(), 2, self.above()) } else { (self.in_row(), part, self.px(AROUND)) };
-        let (start, long) = self.run(row[part]);
-        let at = self.beside(row[from], self.above(), start + long / 2.0, size, air);
+        let at = self.beside(row[from], self.above(), self.over_part(Some(panel), row[part]), size, air);
         let (over, under) = (at.y - air, self.screen.size().1 - air - at.y - size.1);
         // (With one unfolded already, the way it went.)
         let (grown, went) = self.pieces(panel).grown;

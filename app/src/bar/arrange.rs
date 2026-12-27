@@ -1,6 +1,7 @@
-//! Putting the bar in another order by hand: an app's tile is dragged along its pill at any time, and
-//! with the bar loose ([`Panel::Arrange`]) its pills are. One thing at a time is in the hand, from the
-//! press that takes it to the button coming up; the loop's side of it is `hand.rs`.
+//! Putting the bar in another order by hand: an app's tile is dragged along its pill, and a pill along the bar, by whatever on
+//! it isn't dragged by itself; unless the bar is locked (`Settings::lock_bar`). One thing at a time is in the hand, from the
+//! press that takes it to the button coming up; the loop's side of it is `hand.rs`. With a pill in it the bar is loose: the
+//! pills go a little apart, each with a mark on it, until it is let go.
 //!
 //! What is dragged follows the pointer at once (a spring would lag behind it), and what makes room for
 //! it goes on springs. Nothing is painted. The apps change places as they are passed, on every bar;
@@ -44,6 +45,8 @@ pub(super) struct Hand {
     x: f32,
     /// The app that the one in the hand is held over, and since when.
     onto: Option<(String, Instant)>,
+    /// What has Esc heard, while a pill is in it.
+    esc: Option<crate::pull::Esc>,
 }
 
 /// What the button let go of when it came up.
@@ -63,10 +66,8 @@ pub(super) struct Grip {
 }
 
 impl Bar {
-    /// The bar comes loose: its pills go a little apart, each with a mark on it. `open` with anything
-    /// else ends it.
-    pub fn arrange(&mut self, painter: &Painter) -> Result<()> {
-        self.point(None)?;
+    /// Each pill gets its mark: one of them has just been taken.
+    fn loosen(&mut self, painter: &Painter) -> Result<()> {
         let (long, thick, up) = (self.px(GRIP.0), self.px(GRIP.1), self.px(self.high()) - self.px(UNDER));
         let (w, h) = self.pair((long, thick));
         let grip = |glass: &Glass| -> Result<Grip> {
@@ -84,11 +85,11 @@ impl Bar {
         };
         let joined = self.joined();
         self.grips = self.glasses().into_iter().enumerate().filter(|(n, _)| !joined || *n != Part::Clock as usize).map(|(_, glass)| grip(glass)).collect::<Result<_>>()?;
-        self.open(Some(Panel::Arrange))
+        Ok(())
     }
 
-    /// It is loose no more: the marks go, and a pill in the hand goes back.
-    pub(super) fn fasten(&mut self) -> Result<()> {
+    /// None of them is in the hand any more: the marks go.
+    fn fasten(&mut self) -> Result<()> {
         self.zones_away()?;
         if self.grips.is_empty() {
             return Ok(());
@@ -99,10 +100,32 @@ impl Bar {
             mark.fade(0.0)?;
         }
         self.bin(grips);
-        if let Some(hand) = self.hand.as_mut().filter(|h| matches!(h.held, Held::Part { .. })) {
-            hand.held = Held::Nothing;
-        }
         Ok(())
+    }
+
+    /// The pill in the hand, if there is one, goes back to where it was taken from.
+    pub fn hand_back(&mut self) -> Result<()> {
+        if self.held_part().is_none() {
+            return Ok(());
+        }
+        if let Some(hand) = &mut self.hand {
+            (hand.held, hand.esc) = (Held::Nothing, None);
+        }
+        self.fasten()?;
+        self.lay()
+    }
+
+    /// Esc is heard for as long as that is in the hand.
+    pub fn hears_esc(&mut self, esc: Option<crate::pull::Esc>) {
+        if let Some(hand) = &mut self.hand {
+            hand.esc = esc;
+        }
+    }
+
+    /// The pills can be taken elsewhere now. (Not with something out of the bar: a panel, the card of a notification or a menu is of
+    /// one of them, and would go along or be left behind. The parts of Windows' looks have one order.)
+    fn movable(&self) -> bool {
+        !self.chosen.lock_bar && !self.flat() && self.open.is_none() && self.menu.is_none() && !self.noticed()
     }
 
     /// The pills, in the order of [`Part`].
@@ -140,8 +163,8 @@ impl Bar {
         })
     }
 
-    /// The pill in the hand.
-    pub(super) fn held_part(&self) -> Option<Part> {
+    /// The pill in the hand: while there is one, the bar is loose.
+    pub fn held_part(&self) -> Option<Part> {
         match &self.hand {
             Some(Hand { held: Held::Part { part, .. }, moves: true, .. }) => Some(*part),
             _ => None,
@@ -183,26 +206,26 @@ impl Bar {
         })
     }
 
-    /// The button went down there: on an app, or on a pill of a loose bar, that is in the hand, and is
-    /// dragged if the pointer goes far enough with the button down.
+    /// The button went down there: on an app, or on what of a pill isn't dragged by itself, that is in the hand, and is
+    /// dragged if the pointer goes far enough with the button down. Until then nothing is seen of it: it may be a click.
     pub fn grasp(&mut self, x: f32, y: f32) {
-        let row = self.shapes();
-        let (held, left) = match self.hit(x, y) {
-            Some(Hit::App(n)) => (Held::App(self.shown[n].0.clone()), self.run(row[Part::Apps as usize]).0 + self.tile_at(n)),
-            Some(Hit::Part(part)) => {
-                (Held::Part { part, order: self.order(), cuts: self.cuts() }, self.run(row[part as usize]).0)
-            }
-            _ => return self.hand = None,
+        let (row, from) = (self.shapes(), self.along_at(x, y));
+        let part = self.part_at(x, y).filter(|_| self.movable());
+        // (An app is as wide as its light. Between two of them it is the pill that is taken.)
+        let on_app = |n| part.is_none() || (from - self.middle(Hit::App(n))).abs() <= self.px(SLOT - 4.0) / 2.0;
+        let (held, left) = match (self.hit(x, y), part) {
+            (Some(Hit::App(n)), _) if on_app(n) => (Held::App(self.shown[n].0.clone()), self.run(row[Part::Apps as usize]).0 + self.tile_at(n)),
+            (Some(Hit::Tray(_) | Hit::Peek(_)), _) | (_, None) => return self.hand = None,
+            (_, Some(part)) => (Held::Part { part, order: self.order(), cuts: self.cuts() }, self.run(row[part as usize]).0),
         };
-        let from = self.along_at(x, y);
-        self.hand = Some(Hand { held, from, off: from - left, moves: false, x: left, onto: None });
+        self.hand = Some(Hand { held, from, off: from - left, moves: false, x: left, onto: None, esc: None });
     }
 
     /// That app, which has just come onto the bar with the pointer at `x` along it (out of a folder), is in the hand by its middle.
     pub fn take(&mut self, app: String, x: f32) {
         // (As if it had been pressed so far away that the next move takes it.)
         let reach = self.px(TRAVEL);
-        self.hand = Some(Hand { held: Held::App(app), from: x - 2.0 * reach, off: self.px(self.slot()) / 2.0 - reach, moves: false, x, onto: None });
+        self.hand = Some(Hand { held: Held::App(app), from: x - 2.0 * reach, off: self.px(self.slot()) / 2.0 - reach, moves: false, x, onto: None, esc: None });
     }
 
     /// The pointer is at `x` along the bar with the button down, and what is in the hand goes along. If that is an app
@@ -215,11 +238,21 @@ impl Bar {
             if (x - hand.from).abs() < reach {
                 return Ok(None);
             }
+            if matches!(hand.held, Held::Part { .. }) {
+                // (Something may have come out of the bar since the press.)
+                if !self.movable() {
+                    self.hand = None;
+                    return Ok(None);
+                }
+                self.loosen(painter)?;
+            }
+            let Some(hand) = &mut self.hand else { return Ok(None) };
             // It sets off from where it is, not with a jump to where the pointer has got to.
             hand.off += (x - hand.from).clamp(-reach, reach);
             hand.moves = true;
             self.pressed = None; // what gives under a press comes back
         }
+        let Some(hand) = &self.hand else { return Ok(None) };
         let left = x - hand.off;
         if matches!(hand.held, Held::App(_)) { self.haul_app(painter, left, starts) } else { self.haul_part(left, starts).map(|_| None) }
     }
@@ -337,6 +370,7 @@ impl Bar {
             }
             Held::Part { order, cuts, .. } => {
                 self.chosen.set_order(order, cuts);
+                self.fasten()?;
                 self.lay()?;
                 Dropped::Part(order, cuts)
             }
@@ -394,5 +428,166 @@ impl Bar {
             return self.flat_places().into_iter().find(|p| p.0 == on).map(|p| (p.1, p.2));
         }
         Some(self.pair((self.middle(on), self.halfway())))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::fit::tests::Trial;
+    use super::super::seen::{Seen, looked_at};
+    use super::*;
+    use lumbak_core::pill::Notification;
+    use lumbak_core::settings::{Look, Settings};
+
+    fn trial(look: Look, position: Edge, clock_in_status: bool) -> Result<Trial> {
+        let mut t = Trial::with(Settings { look, position, clock_in_status, ..Settings::default() })?;
+        t.apps(3, 0)?;
+        Ok(t)
+    }
+
+    /// Each of our bars: the look, the edge, and whether the clock is in the status pill.
+    fn ours() -> impl Iterator<Item = (Look, Edge, bool)> {
+        [Look::Islands, Look::Base].into_iter().flat_map(|look| Edge::ALL.into_iter().flat_map(move |edge| [false, true].map(|joined| (look, edge, joined))))
+    }
+
+    /// Just inside a pill's end, in its middle across.
+    fn end_of(bar: &Bar, part: Part) -> (f32, f32) {
+        let at = bar.shapes()[part as usize];
+        let ((from, _), across) = (bar.run(at), bar.pair((at.x + at.w / 2.0, at.y + at.h / 2.0)).1);
+        bar.pair((from + 4.0, across))
+    }
+
+    /// With nothing turned on: a press on any pill is the click it was until the pointer goes far enough, and then it is in the hand,
+    /// with the marks; and put back, all is as before.
+    #[test]
+    fn any_pill_is_taken_by_dragging_it() -> Result<()> {
+        for (look, edge, joined) in ours() {
+            let mut t = trial(look, edge, joined)?;
+            for part in Part::ALL.map(|p| p.0).into_iter().filter(|part| t.bar.has(*part)).collect::<Vec<_>>() {
+                let what = format!("{look:?} {edge:?} {part:?}");
+                let ((x, y), row) = (end_of(&t.bar, part), t.bar.shapes());
+                let (hit, along) = (t.bar.hit(x, y), t.bar.along_at(x, y));
+                t.bar.grasp(x, y);
+                t.bar.haul(&t.painter, along + TRAVEL - 1.0)?;
+                assert!(!t.bar.carrying() && t.bar.grips.is_empty() && t.bar.shapes() == row && t.bar.hit(x, y) == hit, "{what}");
+                assert!(t.bar.let_go()?.is_none(), "{what}: a click");
+
+                t.bar.grasp(x, y);
+                t.bar.haul(&t.painter, along + TRAVEL)?;
+                t.bar.zones(&t.painter)?;
+                assert_eq!(t.bar.held_part(), Some(part), "{what}");
+                assert!(!t.bar.grips.is_empty() && t.bar.zones.is_some(), "{what}");
+                t.bar.haul(&t.painter, t.bar.screen.long() / 3.0)?;
+                t.bar.hand_back()?;
+                assert!(t.bar.held_part().is_none() && t.bar.grips.is_empty() && t.bar.zones.is_none() && t.bar.shapes() == row, "{what}");
+                assert!(t.bar.glasses().into_iter().zip(row).all(|(glass, at)| t.bar.run(glass.to()) == t.bar.run(at)), "{what}");
+                assert!(matches!(t.bar.let_go()?, Some(Dropped::Nothing)), "{what}: no click");
+            }
+        }
+        Ok(())
+    }
+
+    /// An app and a tray's icon keep the drag they had; between two apps, and by Start, it is their pill that is taken.
+    #[test]
+    fn what_has_a_drag_of_its_own_keeps_it() -> Result<()> {
+        for (look, edge) in [Look::Islands, Look::Base].into_iter().flat_map(|look| Edge::ALL.map(|edge| (look, edge))) {
+            let what = format!("{look:?} {edge:?}");
+            // (With room for all of it: narrower, the apps are side by side.)
+            let mut t = Seen::on(Settings { look, position: edge, start_menu: lumbak_core::settings::StartMenu::Tile, ..Settings::default() }, 1.0, (1600, 1400))?;
+            let half = t.bar.step() / 2.0;
+            let mut held = |on: Hit, aside: f32| -> Result<(Option<Part>, bool)> {
+                let at = t.bar.shapes()[Part::Apps as usize];
+                let across = t.bar.pair((at.x + at.w / 2.0, at.y + at.h / 2.0)).1;
+                let along = t.bar.middle(on) + aside;
+                let (x, y) = t.bar.pair((along, across));
+                t.bar.grasp(x, y);
+                t.bar.haul(&t.painter, along + 2.0 * TRAVEL)?;
+                let is = (t.bar.held_part(), t.bar.carrying());
+                t.bar.let_go()?;
+                Ok(is)
+            };
+            assert_eq!(held(Hit::App(1), 0.0)?, (None, true), "{what}");
+            assert_eq!(held(Hit::App(1), half - 1.0)?, (Some(Part::Apps), true), "{what}");
+            assert_eq!(held(Hit::Start, 0.0)?, (Some(Part::Apps), true), "{what}");
+            assert_eq!(held(Hit::Tray(0), 0.0)?, (None, false), "{what}");
+            assert_eq!(held(Hit::System, 0.0)?, (Some(Part::Status), true), "{what}");
+        }
+        Ok(())
+    }
+
+    /// Locked, in Windows' looks, or with something out of the bar, no pill moves; also if that came after the press. The apps do.
+    #[test]
+    fn there_are_times_when_none_can_be_taken() -> Result<()> {
+        let takes = |t: &mut Seen| -> Result<bool> {
+            let (x, y) = end_of(&t.bar, Part::Clock);
+            t.bar.grasp(x, y);
+            t.bar.haul(&t.painter, t.bar.along_at(x, y) - 2.0 * TRAVEL)?;
+            let took = t.bar.held_part().is_some();
+            t.bar.let_go()?;
+            Ok(took)
+        };
+        for look in [Look::Islands, Look::Base] {
+            let mut t = Seen::with(Settings { look, ..Settings::default() }, 1.0)?;
+            assert!(takes(&mut t)?, "{look:?}");
+            t.bar.open(Some(Panel::Quick))?;
+            assert!(!takes(&mut t)?, "{look:?}: a panel");
+            t.bar.open(None)?;
+            t.bar.menu(&t.engine, &t.painter, end_of(&t.bar, Part::Clock), None)?;
+            assert!(!takes(&mut t)?, "{look:?}: a menu");
+            t.bar.menu_away()?;
+            let note = Notification { id: 1, title: "Somebody".into(), text: "Something".into(), sender: Seen::app(1), call: false };
+            t.bar.notice(&t.painter, Some(&notice::Notice { note: &note, name: "Made-up mail", extra: None, more: 0, until: None }), &mut t.icons)?;
+            assert!(t.bar.noticed() && !takes(&mut t)?, "{look:?}: a card");
+            t.bar.notice(&t.painter, None, &mut t.icons)?;
+            t.bar.withdraw();
+
+            // A panel opened by its key: before the pointer has gone far enough, and with the pill in the hand already.
+            let ((x, y), row) = (end_of(&t.bar, Part::Clock), t.bar.shapes());
+            let along = t.bar.along_at(x, y);
+            for far in [0.0, 60.0] {
+                t.bar.grasp(x, y);
+                t.bar.haul(&t.painter, along - far)?;
+                t.bar.open(Some(Panel::Quick))?;
+                t.bar.haul(&t.painter, along - 90.0)?;
+                assert!(t.bar.held_part().is_none() && t.bar.grips.is_empty(), "{look:?} {far}");
+                t.bar.let_go()?;
+                t.bar.open(None)?;
+                assert!(t.bar.shapes() == row, "{look:?} {far}");
+            }
+
+            t.bar.set(&Settings { lock_bar: true, ..t.bar.chosen().clone() })?;
+            assert!(!takes(&mut t)?, "{look:?}: locked");
+            let at = t.bar.shapes()[Part::Apps as usize];
+            let app = t.bar.middle(Hit::App(0));
+            t.bar.grasp(app, at.y + at.h / 2.0);
+            t.bar.haul(&t.painter, app + 2.0 * TRAVEL)?;
+            assert!(t.bar.carrying() && t.bar.carried() == Some(0), "{look:?}: an app, locked");
+            t.bar.let_go()?;
+        }
+        for look in [Look::Windows10, Look::Windows81, Look::Windows7] {
+            let mut t = Seen::with(Settings { look, ..Settings::default() }, 1.0)?;
+            assert!(!takes(&mut t)?, "{look:?}");
+        }
+        Ok(())
+    }
+
+    /// For somebody to look at (`LUMBAK_SHOTS`): the bar with a pill in the hand, and once it is let go.
+    #[test]
+    fn what_a_drag_looks_like() -> Result<()> {
+        for (look, edge) in [Look::Islands, Look::Base].into_iter().flat_map(|look| Edge::ALL.map(|edge| (look, edge))) {
+            let mut t = Seen::on(Settings { look, position: edge, ..Settings::default() }, 1.0, (1280, 800))?;
+            let (x, y) = end_of(&t.bar, Part::Clock);
+            t.bar.grasp(x, y);
+            let along = t.bar.along_at(x, y);
+            for far in [10.0, 60.0, 120.0] {
+                t.bar.haul(&t.painter, along - far)?;
+                t.bar.zones(&t.painter)?;
+            }
+            looked_at(&t, &format!("drag-{look:?}-{edge:?}-held"))?;
+            t.bar.let_go()?;
+            t.bar.zones(&t.painter)?;
+            looked_at(&t, &format!("drag-{look:?}-{edge:?}-let-go"))?;
+        }
+        Ok(())
     }
 }

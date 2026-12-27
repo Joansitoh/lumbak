@@ -951,10 +951,13 @@ springs, and nothing is painted.
   saved until the user takes one there: islands are together in the middle, and one bar has the apps there and the rest at its ends). A pill in
   the hand goes to the place, of all it could have, whose middle is the nearest to its own (`lumbak_core::order::finds`), which asks nothing of where
   the others are now, so nothing trembles. Meanwhile `zones.rs` marks the two ends and the middle, and an empty one says its name.
-- *The pills*, with the bar loose: "Arrange the bar" in its menu. They go a little apart, each with a mark on it, and nothing on them
-  answers. The one taken goes over the others; let go, the order is saved (`order`) and given to every bar. "Done" in the same
-  menu, Esc, or a click elsewhere ends it; Esc with a pill in the hand puts that one back. A loose bar is a panel for
-  whoever asks what is open (`Panel::Arrange`), so whatever puts a panel away ends it. A part out of sight keeps its place.
+- *The pills*, at any time too, by whatever on them has no drag of its own: an app's light and the tray's icons keep theirs, so the apps' pill
+  goes by its ends, by Start's tile and by what is between two apps. With one in the hand, and only then, the bar is loose (`Bar::held_part`):
+  the pills go a little apart, each with a mark on it, and the taken one goes over the others. Let go, the order is saved (`order`) and
+  given to every bar, and all that goes. Esc puts it back (the bar has no keyboard then: it is asked of Windows as a hot key for as long as the drag
+  lasts, `pull::Esc`), and so does losing the pointer, or a panel that opens meanwhile. None can be taken with a panel, a menu or a notification's
+  card out, which are of one of them, nor on Windows' looks; and a card waits for the pill to be let go. A part out of sight keeps its place.
+- *Locked* (`lock_bar`, in Settings and in the bar's menu), no pill can be taken. The apps go on as they are.
 
 Another gives way when the side of the dragged thing that comes at it is past its middle, by where all was when it was taken: a wide pill
 has no longer way to go than a narrow one, and nothing trembles at a border. `--fake-arrange` drags things by itself.
@@ -1184,7 +1187,10 @@ seen on screen:
   `started.toml`, without the pins that show), the user's name (`start_user`), locking and leaving (`start_power`), and in
   the pill the panel's head (`start_greeting`). With neither name nor buttons the tile's menu has no foot and is that
   much lower; the pill's keeps its foot, for the button of all the apps.
-- **Where** (`start_place`): over its tile, or in the middle of the screen. It comes out of the tile either way.
+- **Where** (`start_place`): over its tile, or in the middle of the screen. It comes out of the tile either way. In the main pill, where that is,
+  grown in its row; or in the middle (`Bar::centred`), and then the pill's own glass goes there as it grows, over the bar, and comes back as it
+  shrinks. The row keeps its place (`Bar::hole`), so nothing on the bar moves nor is covered, and a click there puts the menu away. The day
+  (`Bar::plain`) and the big player are not the Start menu, and stay by the pill.
 - **The key** (`start_key`): off, the hook lets the Windows key by, and Windows' own opens with it.
 
 `Bar::start_frame` says where the menu and its parts go with those options, when it opens and when they change with it
@@ -1291,7 +1297,7 @@ click on the clock open the pill's panel with the day as ever (`Bar::plain`). Wh
 - *The rules* are pure: no two share a cell and none hangs in the air (`settle`); the one in the hand goes before those whose middle is under its top; each kind
   has a least size, and what would need more than 42 rows isn't done. The settings have a line for each, `"pins 0 0 8 5"`: an unknown one is ignored.
 - *How wide it is* is a number of columns (`blocks::Menu`; `"wide 18"` before the blocks, nothing for twelve), from what holds the widest block to what the monitor
-  has room for; in the main pill, beside the other pills. The cells are always as big: wider is more columns. Each width that was arranged by hand
+  has room for; in the main pill, beside the other pills, unless it opens in the middle. The cells are always as big: wider is more columns. Each width that was arranged by hand
   keeps its own arrangement (`"columns 18"` before its blocks); in any other the last one flows (`Laid::flow`): with more columns each stays or rises
   into the new ones, and a list that ended at the edge goes on up to it; with fewer, what no longer fits goes down to the first place that has room. So
   narrower and back is as it was. A monitor with less room shows what fits, and what is kept doesn't change.
@@ -1391,7 +1397,7 @@ four. All of it is the islands' code; what changes:
   the bar and what it has after them up to its end. With less room the apps are pushed off the middle; with none, it is a row as the islands', that
   compresses or scrolls.
 - *The light* under the part the pointer is on is one plate on the ground that goes from part to part: brighter with the button down, with the part
-  in the hand on a loose bar, and under a part while its panel is open. The apps have theirs, as always.
+  in the hand, and under a part while its panel is open. The apps have theirs, as always.
 - *Panels.* A part has no glass to grow, so its panel is one of its own, as on a flat bar (`Bar::boards`, `Bar::apart` says which bars): born as the
   part's box, it grows out of it to stand over the bar, and goes back into it. The part stays and goes on telling. The main pill's comes out of
   the clock if that was clicked, which may be at the other end of the screen (`Bar::comes_from`); the clock's own month, always.

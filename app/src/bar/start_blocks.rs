@@ -696,8 +696,8 @@ impl Bar {
         let bar = if self.stands() { self.floor().min(self.px(80.0)).max(0.0) } else { 0.0 };
         let room = self.screen.size().0 - 2.0 * (edge + self.px(AIR)) - bar + self.px(APART);
         let wide = self.px(CELLS.0).min((room / blocks::COLUMNS as f32).floor()).max(1.0);
-        // (The pill is in a row with the rest, which stay on the screen.)
-        let beside = if pill && !self.stands() && !self.apart() { self.beside_pill() } else { 0.0 };
+        // (The pill is in a row with the rest, which stay on the screen; unless it goes to the middle, over them.)
+        let beside = if pill && self.is_row() && !self.centred() { self.beside_pill() } else { 0.0 };
         ((wide, self.px(CELLS.1)), (((room - beside) / wide) as i32).clamp(blocks::COLUMNS, blocks::MOST))
     }
 
@@ -754,7 +754,7 @@ impl Bar {
     fn grid_frame(&self, columns: i32, high: f32, shelf: f32, list: List, held: Option<f32>) -> Frame {
         let own = !self.start_in_pill();
         let (Frame { edge, top, room, .. }, wide, air) = (self.start_frame(), self.wide(columns), self.px(AIR));
-        let foot = if own { self.floor() } else { let pill = self.screen.lay(self.panel_at(Panel::Home)); pill.y + pill.h - self.sunk() };
+        let foot = if own || self.centred() { self.floor() } else { let pill = self.screen.lay(self.panel_at(Panel::Home)); pill.y + pill.h - self.sunk() };
         let under = air + shelf + self.px(FOOT);
         let most = (if self.stands() { self.screen.size().1 - air } else { foot } - air - top - under).max(2.0 * room.row);
         let shows = match list {
@@ -2155,6 +2155,121 @@ mod tests {
         tried.grid().unwrap().laid.columns
     }
 
+    /// The menu is in the middle of the bar's edge, over the bar, and its glass is where it says.
+    fn in_the_middle(tried: &Tried) {
+        let bar = &tried.seen.bar;
+        let (at, foot) = (bar.start_at().unwrap(), bar.floor());
+        let ((from, long), laid) = (bar.run(at), bar.screen.lay(at));
+        // (One as long as its side of the screen is where its air lets it.)
+        assert!((from + long / 2.0 - bar.screen.long() / 2.0).abs() <= bar.px(2.0) && laid.y + laid.h == foot, "{at:?} on {:?}, foot {foot}", bar.screen.size());
+        assert!(!bar.start_in_pill() || bar.glass_of(Panel::Home).to() == at, "{at:?}");
+    }
+
+    /// In the main pill too, at any edge, scale and width, as it comes or in blocks: it opens in the middle, nothing on the bar moves
+    /// for it, a click where the pill was finds the pill, and it goes back there.
+    #[test]
+    fn out_of_the_pill_it_opens_in_the_middle() -> Result<()> {
+        let looks = [Look::Islands, Look::Base];
+        for (look, position, scale) in looks.into_iter().flat_map(|look| Edge::ALL.into_iter().flat_map(move |edge| [1.0, 1.25, 1.5].map(|scale| (look, edge, scale)))) {
+            let size = ((1920.0 * scale) as i32, (1080.0 * scale) as i32);
+            for columns in [0, 8, 12, blocks::MOST] {
+                let what = format!("{look:?} {position:?} {scale} {columns}");
+                let mut chosen = Settings { look, position, start_place: StartPlace::Middle, ..of(StartMenu::Pill, if columns == 0 { none() } else { Style::Work.laid() }) };
+                chosen.start_blocks.columns = columns.max(blocks::LEAST);
+                let mut tried = Tried::new(chosen, scale, size)?;
+                tried.turn()?;
+                let row = tried.seen.bar.shapes();
+                let pill = row[Part::Pill as usize];
+                tried.open()?;
+                in_the_middle(&tried);
+                let bar = &tried.seen.bar;
+                let others = |now: Row| Part::ALL.iter().all(|(part, _)| *part == Part::Pill || now[*part as usize] == row[*part as usize]);
+                assert!(others(bar.shapes()), "{what}");
+                let (x, y) = (pill.x + pill.w / 2.0, pill.y + pill.h / 2.0);
+                assert!(bar.beneath(x, y) == Some(Hit::Pill) && bar.on_row((x, y)), "{what}");
+                let at = bar.start_at().unwrap();
+                assert!(!bar.on_row((at.x + at.w / 2.0, at.y + at.h / 2.0)), "{what}");
+                tried.seen.bar.open(None)?;
+                assert!(tried.seen.bar.shapes() == row && tried.seen.bar.pill.to() == pill, "{what}");
+            }
+        }
+        Ok(())
+    }
+
+    /// What else opens out of the pill is by it: the day, asked for as such, and the big player, also from the menu in the middle.
+    #[test]
+    fn the_day_and_the_player_stay_by_the_pill() -> Result<()> {
+        for position in Edge::ALL {
+            let place = |start_place, plain| -> Result<(Shape, Shape)> {
+                let mut tried = Tried::new(Settings { position, start_place, ..of(StartMenu::Pill, none()) }, 1.0, BIG)?;
+                tried.seen.bar.plain = plain;
+                tried.open()?;
+                let (day, Tried { seen, mind, .. }) = (tried.seen.bar.start_at().unwrap(), &mut tried);
+                let now = player::Now { cover: None, previous: true, next: true, shuffle: None, repeat: None, sound: None, lyrics: None };
+                mind.home(|home| seen.bar.play_big(&seen.painter, home, now, &mut Icons::new()))?;
+                assert!(seen.bar.playing());
+                assert_eq!(seen.bar.glass_of(Panel::Home).to(), seen.bar.panel_at(Panel::Home), "{position:?} {start_place:?} {plain}");
+                Ok((day, seen.bar.panel_at(Panel::Home)))
+            };
+            let (by_it, middle) = (place(StartPlace::Tile, false)?, place(StartPlace::Middle, false)?);
+            assert_eq!(place(StartPlace::Middle, true)?, by_it, "{position:?}");
+            assert!(middle.1 == by_it.1 && middle.0 != by_it.0, "{position:?}");
+        }
+        Ok(())
+    }
+
+    /// With the menu open and its place changed, it goes from one to the other.
+    #[test]
+    fn it_goes_to_the_middle_as_that_is_chosen() -> Result<()> {
+        for look in [Look::Islands, Look::Base] {
+            let mut tried = Tried::new(Settings { look, ..of(StartMenu::Pill, none()) }, 1.0, BIG)?;
+            tried.open()?;
+            let was = tried.seen.bar.start_at();
+            for start_place in [StartPlace::Middle, StartPlace::Tile] {
+                tried.seen.bar.set(&Settings { start_place, ..tried.seen.bar.chosen().clone() })?;
+                tried.seen.bar.start_follow(&tried.seen.painter, &mut tried.start)?;
+                if start_place == StartPlace::Middle { in_the_middle(&tried) } else { assert_eq!(tried.seen.bar.start_at(), was, "{look:?}") }
+            }
+        }
+        Ok(())
+    }
+
+    /// For somebody to look at (`LUMBAK_SHOTS`): the menu of the pill in the middle, at each edge, as it comes and in blocks; and its
+    /// way there and back, out of a pill that is at the end of the bar.
+    #[test]
+    fn what_the_middle_looks_like() -> Result<()> {
+        if std::env::var_os("LUMBAK_SHOTS").is_none() {
+            return Ok(());
+        }
+        let mut chosen = Settings { start_place: StartPlace::Middle, ..of(StartMenu::Pill, none()) };
+        chosen.order.sort_by_key(|part| *part == Part::Pill);
+        let mut tried = Tried::new(chosen, 1.0, BIG)?;
+        tried.seen.bar.say(&Face::Idle(pill::Greeting::Morning), &mut Icons::new(), None)?;
+        tried.turn()?;
+        crate::bar::seen::looked_at(&tried.seen, "way-shut")?;
+        let frames = |tried: &Tried, way: &str| -> Result<()> {
+            let times = [30, 90, 160, 260];
+            let seen = lumbak_compose::shots(&tried.seen.painter, &[&tried.seen.bar.screen], &times)?;
+            seen.iter().zip(times).try_for_each(|(shot, ms)| shot.keep(&format!("way-{way}-{ms:03}")).map_err(Into::into))
+        };
+        tried.open()?;
+        frames(&tried, "a-there")?;
+        crate::bar::seen::looked_at(&tried.seen, "way-a-there-end")?;
+        tried.seen.bar.open(None)?;
+        frames(&tried, "b-back")?;
+        drop(tried);
+        for (look, (position, scale)) in [Look::Islands, Look::Base].into_iter().flat_map(|look| Edge::ALL.into_iter().zip([1.0, 1.25, 1.5, 1.0]).map(move |at| (look, at))) {
+            for (name, columns) in [("comes", 0), ("blocks", 12), ("wide", 20)] {
+                let mut chosen = Settings { look, position, start_place: StartPlace::Middle, ..of(StartMenu::Pill, if columns == 0 { none() } else { Style::Work.laid() }) };
+                chosen.start_blocks.columns = columns.max(blocks::LEAST);
+                let mut tried = Tried::new(chosen, scale, ((1920.0 * scale) as i32, (1080.0 * scale) as i32))?;
+                tried.open()?;
+                crate::bar::seen::looked_at(&tried.seen, &format!("middle-{look:?}-{position:?}-{name}"))?;
+            }
+        }
+        Ok(())
+    }
+
     /// Wherever the menu is: the side stays under the pointer, the blocks are as big as they were, and it ends on whole columns.
     #[test]
     fn a_side_in_the_hand_makes_it_wider_by_whole_columns() -> Result<()> {
@@ -2166,6 +2281,10 @@ mod tests {
             (StartMenu::Pill, Edge::Bottom, Look::Islands, StartPlace::Tile),
             (StartMenu::Pill, Edge::Top, Look::Base, StartPlace::Tile),
             (StartMenu::Pill, Edge::Left, Look::Islands, StartPlace::Tile),
+            (StartMenu::Pill, Edge::Bottom, Look::Islands, StartPlace::Middle),
+            (StartMenu::Pill, Edge::Top, Look::Islands, StartPlace::Middle),
+            (StartMenu::Pill, Edge::Bottom, Look::Base, StartPlace::Middle),
+            (StartMenu::Pill, Edge::Right, Look::Islands, StartPlace::Middle),
         ] {
             let mut tried = Tried::new(Settings { position, look, start_place: place, ..of(kind, Style::Work.laid()) }, 1.0, (2200, 1100))?;
             tried.open()?;
@@ -2174,6 +2293,8 @@ mod tests {
             assert!(!sides.is_empty(), "{kind:?} {position:?}");
             if position.stands() {
                 assert_eq!(sides, [position == Edge::Left], "{kind:?} {position:?}");
+            } else if place == StartPlace::Middle {
+                assert_eq!(sides.len(), 2, "{kind:?} {position:?}: both open");
             }
             for right in sides {
                 let was = tried.grid().unwrap().laid.clone();
@@ -2189,6 +2310,9 @@ mod tests {
                     assert!(tried.seen.bar.drag(x + out * by, y)?.is_some());
                     tried.turn()?;
                     assert!((side(&tried) - from - out * by).abs() <= 2.0, "{kind:?} {position:?} {right}: {} for {by}", side(&tried) - from);
+                    if place == StartPlace::Middle {
+                        in_the_middle(&tried);
+                    }
                 }
                 assert!(tried.seen.bar.drop_slider()?);
                 tried.turn()?;

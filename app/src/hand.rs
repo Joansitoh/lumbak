@@ -7,6 +7,8 @@ use lumbak_core::settings::Part;
 use std::io;
 use std::path::Path;
 
+const ESC: usize = 0x1B;
+
 /// What a drag may change, and what for.
 pub struct Room<'a> {
     pub engine: &'a Engine,
@@ -90,7 +92,7 @@ impl Room<'_> {
     }
 }
 
-/// Something happened on bar `i`. True: it was a drag's, or a loose bar's, and nobody else is to hear of it.
+/// Something happened on bar `i`. True: it was a drag's, and nobody else is to hear of it.
 pub fn point(e: &Event, i: usize, room: &mut Room) -> Result<bool> {
     if folders::point(e, i, room)? {
         return Ok(true);
@@ -106,6 +108,9 @@ pub fn point(e: &Event, i: usize, room: &mut Room) -> Result<bool> {
             if room.bars[i].carrying() && !before {
                 // The pointer is ours until the button comes up, wherever it goes.
                 unsafe { _ = SetCapture(h) };
+                if room.bars[i].held_part().is_some() && !room.trial {
+                    room.bars[i].hears_esc(pull::Esc::take());
+                }
                 if room.bars[i].peeked().is_some() {
                     room.bars[i].peek(room.engine, room.painter, None, &[])?;
                 }
@@ -116,8 +121,7 @@ pub fn point(e: &Event, i: usize, room: &mut Room) -> Result<bool> {
             room.bars[i].zones(room.painter)?;
         }
         Event::Click(_, x, y) => {
-            // (On a loose bar a click is nothing.)
-            if !room.drop(i)? && !matches!(room.bars[i].hit(x, y), Some(Hit::Part(_))) {
+            if !room.drop(i)? {
                 return Ok(false);
             }
             room.bars[i].press(None)?;
@@ -127,14 +131,32 @@ pub fn point(e: &Event, i: usize, room: &mut Room) -> Result<bool> {
             }
             return Ok(true);
         }
+        // A pill goes back at Esc; and if something takes the pointer from us, for we won't hear the button come up.
+        Event::Key(_, ESC) if room.bars[i].held_part().is_some() => {
+            room.bars[i].hand_back()?;
+            return Ok(true);
+        }
+        Event::Lost(_) if room.bars[i].held_part().is_some() && !room.trial => {
+            room.bars[i].hand_back()?;
+            room.bars[i].let_go()?;
+            room.bars[i].point(None)?;
+            return Ok(true);
+        }
         Event::Out(_) | Event::Menu(..) => return Ok(room.bars[i].carrying()),
         _ => {}
     }
     Ok(false)
 }
 
+/// Esc, asked of Windows while a pill is in the hand: told as if the bar it is on had heard it.
+pub fn escape(bars: &[Bar]) {
+    if let Some(bar) = bars.iter().find(|bar| bar.held_part().is_some()) {
+        EVENTS.with_borrow_mut(|events| events.push(Event::Key(bar.screen.input(), ESC)));
+    }
+}
+
 /// Where things are on the first bar, for `pretend`: its parts and its apps (see `Bar::places`), and in its
-/// menu the item that makes it loose, or ends that.
+/// menu the item that locks it.
 #[derive(Clone, Default)]
 struct Places {
     things: Vec<(Option<Part>, f32, f32)>,
@@ -155,7 +177,7 @@ static PLACES: Mutex<Places> = Mutex::new(Places { things: Vec::new(), item: Non
 
 /// `pretend` asked where things are.
 pub fn tell(bar: &Bar) {
-    let item = bar.acts().into_iter().find(|a| a.0 == Act::Arrange).map(|(_, s)| (s.x + s.w / 2.0, s.y + s.h / 2.0));
+    let item = bar.acts().into_iter().find(|a| a.0 == Act::Lock).map(|(_, s)| (s.x + s.w / 2.0, s.y + s.h / 2.0));
     *PLACES.lock().unwrap() = Places { things: bar.places(), item };
 }
 
@@ -168,8 +190,8 @@ pub fn places() -> Vec<(f32, f32)> {
 
 /// Things dragged along `bar` (each step is said on stderr, with the order after it and how much was painted), by
 /// messages to its own window and nothing of the real pointer's: apps, one that isn't pinned among the pins; a press that hardly
-/// moves; the bar made loose from its menu, two pills dragged, one more put back by Esc halfway; and loose again until another window
-/// is used.
+/// moves, of an app and of a pill; two pills dragged, one more put back by Esc halfway; and one that stays where it is with the bar
+/// locked from its menu, which is unlocked after.
 pub fn pretend(bar: HWND) {
     let bar = bar.0 as isize;
     std::thread::spawn(move || {
@@ -219,15 +241,16 @@ pub fn pretend(bar: HWND) {
             wait(700);
             say(what, before);
         }
-        if let (Some(&(x, y)), before) = (places().apps().first(), painted()) {
+        for (x, y) in [places().apps().first().copied(), places().part(Part::Load)].into_iter().flatten() {
+            let before = painted();
             send(WM_LBUTTONDOWN, 1, (x, y));
             send(WM_MOUSEMOVE, 1, (x + 3.0, y));
             send(WM_LBUTTONUP, 0, (x + 3.0, y));
-            wait(300);
+            wait(900);
             say("a press that hardly moves", before);
         }
-        menu(900);
-        say("loose", painted());
+        send(WM_KEYDOWN, ESC, (0.0, 0.0)); // (that was a click on the load's pill)
+        wait(700);
         let far = |part: Part, over: Part, up: bool| {
             let (now, before) = (places(), painted());
             let (Some(a), Some(b)) = (now.part(part), now.part(over)) else { return };
@@ -237,7 +260,7 @@ pub fn pretend(bar: HWND) {
                 wait(800);
                 say(&format!("{part:?} dragged over {over:?}"), before);
             } else {
-                send(WM_KEYDOWN, 0x1B, (0.0, 0.0));
+                send(WM_KEYDOWN, ESC, (0.0, 0.0));
                 wait(500);
                 send(WM_LBUTTONUP, 0, b);
                 wait(800);
@@ -245,15 +268,12 @@ pub fn pretend(bar: HWND) {
             }
         };
         far(Part::Clock, Part::Load, true);
-        far(Part::Apps, Part::Status, true);
+        far(Part::Status, Part::Load, true);
         far(Part::Pill, Part::Status, false);
         menu(700);
-        menu(700); // done
-        say("done, from the menu", painted());
+        far(Part::Clock, Part::Status, true);
         menu(700);
-        send(WM_ACTIVATE, 0, (0.0, 0.0));
-        wait(600);
-        say("another window used", painted());
+        say("locked, and unlocked, from the menu", painted());
     });
 }
 

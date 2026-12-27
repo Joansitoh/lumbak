@@ -300,7 +300,10 @@ impl Bar {
             self.bin(verses);
         }
         self.home.size = (wide, high);
+        // (Where its glass goes is asked of a bar that has it.)
+        self.player = Some(player);
         self.lay()?;
+        let Some(mut player) = self.player.take() else { return Ok(()) };
         let swing = self.glass_of(Panel::Home).swing();
         self.home.stand.tall(high, if first { None } else { Some(swing) })?;
 

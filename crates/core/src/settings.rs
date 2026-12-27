@@ -223,10 +223,10 @@ impl StartIcon {
         [(StartIcon::Tiles, "tiles"), (StartIcon::Windows, "windows"), (StartIcon::Dots, "dots"), (StartIcon::Lumbak, "lumbak"), (StartIcon::Circle, "circle"), (StartIcon::Own, "own")];
 }
 
-/// Where the menu that comes out of the tile opens.
+/// Where our own Start menu opens.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StartPlace {
-    /// Over its tile.
+    /// Over its tile; or, in the main pill, where that is.
     #[default]
     Tile,
     /// In the middle of the screen, over the bar.
@@ -453,8 +453,10 @@ pub struct Settings {
     pub icons_in_start: bool,
     /// An app's menu offers to end its task: the process is cut, with nothing asked of it.
     pub end_task: bool,
+    /// The bar's parts can't be dragged to another place. (Its apps can.)
+    pub lock_bar: bool,
     pub start_menu: StartMenu,
-    /// Of our own Start menu, in our own looks. The mark and the place are its tile's: with none, not read.
+    /// Of our own Start menu, in our own looks. The mark is its tile's: with none, not read.
     pub start_icon: StartIcon,
     /// The picture's file (or a program, which has one), for the mark that is the user's own. Empty: none was chosen.
     pub start_image: String,
@@ -562,6 +564,7 @@ impl Default for Settings {
             lumbi_sees: false,
             window_marks: true,
             end_task: true,
+            lock_bar: false,
             drag_previews: true,
             icons_in_start: false,
             start_menu: StartMenu::default(),
@@ -823,6 +826,7 @@ impl Settings {
             ai_shows: if t.text("ai_shows") == Some("left") { AiShows::Left } else { AiShows::Used },
             window_marks: t.flag("window_marks").unwrap_or(d.window_marks),
             end_task: t.flag("end_task").unwrap_or(d.end_task),
+            lock_bar: t.flag("lock_bar").unwrap_or(d.lock_bar),
             drag_previews: t.flag("drag_previews").unwrap_or(d.drag_previews),
             icons_in_start: t.flag("icons_in_start").unwrap_or(d.icons_in_start),
             start_menu: match t.text("start_menu") {
@@ -972,6 +976,7 @@ impl Settings {
             ("lumbi_sees", Value::Bool(self.lumbi_sees)),
             ("window_marks", Value::Bool(self.window_marks)),
             ("end_task", Value::Bool(self.end_task)),
+            ("lock_bar", Value::Bool(self.lock_bar)),
             ("drag_previews", Value::Bool(self.drag_previews)),
             ("icons_in_start", Value::Bool(self.icons_in_start)),
             ("start_menu", text(match self.start_menu {
@@ -1187,6 +1192,7 @@ mod tests {
             lumbi_sees: true,
             window_marks: false,
             end_task: false,
+            lock_bar: true,
             drag_previews: false,
             icons_in_start: true,
             start_menu: StartMenu::Tile,

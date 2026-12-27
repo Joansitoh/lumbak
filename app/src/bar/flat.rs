@@ -502,8 +502,8 @@ impl Bar {
             _ => self.home_size(),
         };
         // Over what it is about; but of a flat bar, only a widget's: the others in the corner at the bar's end, as Windows' own.
-        let ((from, long), widget) = (self.run(row[part]), matches!(panel, Panel::Widget(_)));
-        let middle = if self.flat() && !widget { f32::MAX } else { from + long / 2.0 };
+        let widget = matches!(panel, Panel::Widget(_));
+        let middle = if self.flat() && !widget { f32::MAX } else { self.over_part(Some(panel), row[part]) };
         let r = if self.flat() { self.curve(Kind::Board) } else { self.corner(self.px(28.0)) };
         let (spare, (more, up)) = (self.month_spare(panel), self.stretched(panel));
         let at = self.beside(row[2], self.above(), middle, (w, h + spare - more), self.above());
@@ -564,7 +564,7 @@ impl Bar {
             Panel::Network => self.network_sign(),
             Panel::Power => self.power_sign(),
             Panel::Notes => Some(Hit::Notes),
-            Panel::Folder | Panel::Arrange => None, // (it has no folders)
+            Panel::Folder => None, // (it has no folders)
         });
         let at = from.and_then(|on| self.on_ground(on));
         if let Some(f) = &mut self.flat {

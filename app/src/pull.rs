@@ -9,6 +9,23 @@ const SLOP: f32 = 5.0;
 /// Ours among the thread's keys (`RegisterHotKey`). The other is `cards::SPACE`.
 const ESC: i32 = 1;
 
+/// Esc is asked of Windows while something is in the hand, for our windows have no keyboard then: it comes as a `WM_HOTKEY`. It is
+/// everybody's again when this is dropped, whatever became of what was in the hand.
+pub struct Esc(());
+
+impl Esc {
+    /// None, if another program has asked for it before.
+    pub fn take() -> Option<Self> {
+        unsafe { RegisterHotKey(None, ESC, MOD_NOREPEAT, VK_ESCAPE.0 as u32) }.is_ok().then_some(Esc(()))
+    }
+}
+
+impl Drop for Esc {
+    fn drop(&mut self) {
+        _ = unsafe { UnregisterHotKey(None, ESC) };
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Stage {
     /// The button is down on it, and it may still be a click.
@@ -29,6 +46,7 @@ struct Held {
     stage: Stage,
     /// How many moves it has followed, and the time they took us.
     moves: (u32, Duration),
+    esc: Option<Esc>,
 }
 
 /// What is left for the loop to do about something that happened.
@@ -63,7 +81,7 @@ impl Pull {
         let pointer = |bars: &[Bar], x: f32, y: f32| Left::This(if trial || bars[i].beneath(x, y).is_some() { Event::Move(h, x, y) } else { Event::Out(h) });
         if let Event::Press(_, x, y) = *e {
             let taken = bars[i].pullable(x, y).and_then(|w| Some((w, bars[i].picture_of(w)?)));
-            self.held = taken.map(|(window, from)| Held { of: h, window, down: desk(x, y), from, stage: Stage::Pressed, moves: Default::default() });
+            self.held = taken.map(|(window, from)| Held { of: h, window, down: desk(x, y), from, stage: Stage::Pressed, moves: Default::default(), esc: None });
             // The pointer is ours until the button comes up, wherever it goes. (A trial's is made up.)
             if taken.is_some() && !self.trial {
                 unsafe { SetCapture(h) };
@@ -88,11 +106,8 @@ impl Pull {
                     held.stage = Stage::Out;
                     bars[i].picture_out(held.window, true)?;
                     bars[i].point(None)?;
-                    if !self.trial {
-                        // Esc is asked of Windows: our windows have no keyboard. If another program has asked
-                        // for it before, there are still the right button and the bar.
-                        _ = unsafe { RegisterHotKey(None, ESC, MOD_NOREPEAT, VK_ESCAPE.0 as u32) };
-                    }
+                    // (With no Esc there are still the right button and the bar.)
+                    held.esc = if trial { None } else { Esc::take() };
                 }
                 let to = Shape { x: held.from.x + by.0, y: held.from.y + by.1, ..held.from };
                 bars.iter_mut().try_for_each(|bar| bar.fly(engine, held.window, to))?;
@@ -185,9 +200,9 @@ impl Pull {
     }
 
     /// Nothing is in the air any more: Esc is everybody's again.
-    fn landed(&self) {
-        if !self.trial {
-            _ = unsafe { UnregisterHotKey(None, ESC) };
+    fn landed(&mut self) {
+        if let Some(held) = &mut self.held {
+            held.esc = None;
         }
         if let (true, Some(held)) = (self.timing, &self.held) {
             let (moves, took) = held.moves;

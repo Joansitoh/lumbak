@@ -102,8 +102,6 @@ pub enum Panel {
     Widget(Widget),
     /// Not a pill grown: a glass that comes out of its tile.
     Start,
-    /// No panel: the bar is loose, and its pills can be put in another order.
-    Arrange,
     /// The same, out of the tray's arrow: the icons kept away.
     Drawer,
     /// The same, out of a folder among the apps: those it holds.
@@ -295,8 +293,6 @@ pub enum Hit {
     /// In one of Windows 10's flyouts, where there is nothing.
     Flyout,
     Clock,
-    /// Any of the pills, while the bar is loose: then nothing on them answers.
-    Part(Part),
 }
 
 /// What is over the thing the pointer rests on: what it is in words (an app's name, the day over
@@ -451,7 +447,7 @@ pub struct Bar {
     /// The panels' glasses where they are not a pill grown, in the order of `flat::BOARDS`: made the first time each opens,
     /// and out of sight after.
     boards: [Option<Glass>; flat::BOARDS.len()],
-    /// What the button went down on, if it can be dragged; and the marks of a loose bar's pills.
+    /// What the button went down on, if it can be dragged; and the pills' marks while one of them is.
     hand: Option<arrange::Hand>,
     grips: Vec<arrange::Grip>,
     /// What the row's parts give up for it to fit (`bar/fit.rs`).
@@ -654,10 +650,10 @@ impl Bar {
             row[Part::Pill as usize] = self.lone(&row).unwrap_or(row[Part::Pill as usize]);
             return row;
         }
-        if self.stands() { self.beside_row(row) } else { row }
+        self.beside_row(row)
     }
 
-    /// The same, before a panel leaves its row for the side of a bar that stands.
+    /// The same, before a panel leaves its row for the side of a bar that stands, or for the middle.
     fn in_row(&self) -> Row {
         let (row, most) = self.laid();
         let (x, y) = self.pair((self.along(&row, most), 0.0));
@@ -682,9 +678,9 @@ impl Bar {
         let apps_w = self.px(self.first()) + self.step() * self.shown.len() as f32 + self.px(PAD);
         // (A tray icon and a glyph have some air of their own in their cells.)
         let status_w = self.status_long();
-        // Open, the pill is its panel: the same glass, its foot where it was. (At a side it leaves its row: `beside_row`; and
-        // on one bar it stays as it is.)
-        let open = self.open.filter(|_| !self.stands() && !self.apart());
+        // Open, the pill is its panel: the same glass, its foot where it was. (At a side it leaves its row, and so does the Start menu
+        // for the middle: `beside_row`; and on one bar it stays as it is.)
+        let open = self.open.filter(|panel| !self.stands() && !self.apart() && !(*panel == Panel::Home && self.centred()));
         let (pill_w, pill_h) = if open == Some(Panel::Home) { self.home_size() } else if self.unrowed() { (0.0, h) } else if let Some(card) = self.notice_size().filter(|_| !self.stands() && !self.apart()) { card } else { (self.swell.unwrap_or(self.pill_long()), h) };
         let (status_w, status_h) = match open {
             Some(Panel::Quick) => self.quick_size(),
@@ -819,13 +815,14 @@ impl Bar {
     /// (Paint it first: `head`, `quick`.)
     pub fn open(&mut self, to: Option<Panel>) -> Result<()> {
         self.menu_away()?;
+        self.hand_back()?;
         if to.is_some() {
             self.notice_away()?;
         }
         if self.open != to {
             self.draft = None;
             if let Some(panel) = to {
-                self.comes_from(panel);
+                self.comes_from(panel)?;
             }
         }
         // (From one panel of the status pill to the other, what the pill shows stays out of sight.)
@@ -865,9 +862,6 @@ impl Bar {
             (self.plain, self.untold) = (false, false);
             self.ungrow();
         }
-        if to != Some(Panel::Arrange) {
-            self.fasten()?;
-        }
         (self.open, self.swell) = (to, None);
         if to.is_some() {
             self.screen.keep_over();
@@ -896,7 +890,7 @@ impl Bar {
         let whole = Shape { x: 0.0, y: 0.0, w: self.screen.size().0, h: self.screen.size().1, r: 0.0 };
         let line = if self.lent { reach(whole) } else { line };
         let flat = if self.apart() { self.flat_reach() } else { [pill; 2] };
-        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(load), reach(ai), reach(devices), reach(talk), reach(notes), reach(lumbi), reach(pill), reach(apps), reach(status), reach(clock), reach(peek), reach(menu), reach(start), reach(drawer), line, ground]);
+        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(load), reach(ai), reach(devices), reach(talk), reach(notes), reach(lumbi), reach(pill), reach(apps), reach(status), reach(clock), reach(self.hole().unwrap_or(pill)), reach(peek), reach(menu), reach(start), reach(drawer), line, ground]);
         // Pressed, a pill (not a panel) gives a little around its middle, and swings back when let
         // go. What takes the pointer stays where it was. (On one bar it is the light under it that tells.)
         let risen = |i: usize, s: Shape| {
@@ -1459,12 +1453,9 @@ impl Bar {
 
     /// What is at that point, whether a menu shows or not.
     pub fn beneath(&self, x: f32, y: f32) -> Option<Hit> {
-        // With something in the hand there is nothing under it to rest on, and a loose bar is only its pills.
+        // With something in the hand there is nothing under it to rest on.
         if self.carrying() {
             return None;
-        }
-        if self.open == Some(Panel::Arrange) {
-            return self.part_at(x, y).map(Hit::Part);
         }
         let row @ [_, pill, apps, status, clock, ..] = self.shapes();
         let within = |s: Shape| x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
@@ -1487,6 +1478,9 @@ impl Bar {
         // (What is over an app of an open folder may have had room nowhere but on it.)
         if let Some(hit) = self.hit_peek(x, y).filter(|_| self.peek.as_ref().is_some_and(|p| matches!(p.on, Hit::Inside(_)))) {
             return Some(hit);
+        }
+        if self.hole().is_some_and(within) {
+            return Some(Hit::Pill);
         }
         if let Some(hit) = self.hit_ten(x, y).or_else(|| self.hit_eight(x, y)).or_else(|| self.hit_seven(x, y)).or_else(|| self.hit_drawer(x, y)).or_else(|| self.hit_folder(x, y)) {
             return Some(hit);
@@ -1584,7 +1578,7 @@ impl Bar {
         self.point_start(at)?;
         self.point_base(at)?;
         let pill = self.shapes()[1];
-        self.over(self.open != Some(Panel::Arrange) && at.is_some_and(|(x, y)| x >= pill.x && x < pill.x + pill.w && y >= pill.y && y < pill.y + pill.h))?;
+        self.over(self.held_part().is_none() && at.is_some_and(|(x, y)| x >= pill.x && x < pill.x + pill.w && y >= pill.y && y < pill.y + pill.h))?;
         let hit = at.and_then(|(x, y)| self.hit(x, y));
         // Among the live pictures, a light goes under the card.
         let card = match hit {

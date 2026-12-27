@@ -409,7 +409,7 @@ impl Bar {
     /// none in the row, it is only in the panel).
     pub(in crate::bar) fn over_talk(&mut self, at: Option<(f32, f32)>) -> Result<()> {
         let pill = self.in_row()[OF.part() as usize];
-        let on = self.open != Some(Panel::Arrange) && at.is_some_and(|(x, y)| x >= pill.x && x < pill.x + pill.w && y >= pill.y && y < pill.y + pill.h);
+        let on = self.held_part().is_none() && at.is_some_and(|(x, y)| x >= pill.x && x < pill.x + pill.w && y >= pill.y && y < pill.y + pill.h);
         let was = self.talk.out;
         // (Nor does it come out of a pill that is its panel now.)
         if on == was.is_some() || on && (self.carrying() || !self.widgets[OF as usize].shows || self.grown(OF) && !self.stands() && !self.apart()) {

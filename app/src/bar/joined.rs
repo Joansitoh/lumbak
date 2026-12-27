@@ -528,12 +528,11 @@ pub(super) mod tests {
             // One light under both, and one part to be taken elsewhere.
             t.bar.point(t.bar.point_of(Hit::Clock))?;
             assert!(t.bar.base.as_ref().is_none_or(|b| b.lit.get() == Some((Part::Status, false))));
-            t.bar.arrange(&t.painter)?;
             let (x, y) = t.bar.point_of(Hit::Clock).unwrap();
-            assert!(t.bar.hit(x, y) == Some(Hit::Part(Part::Status)));
             t.bar.grasp(x, y);
             let from = t.bar.along_at(x, y);
             t.bar.haul(&t.painter, from - 60.0)?;
+            assert!(t.bar.held_part() == Some(Part::Status));
             t.bar.haul(&t.painter, from - 90.0)?;
             let [status, clock] = [&t.bar.status, &t.bar.clock].map(|glass| t.bar.run(glass.to()));
             assert_eq!(status.0 + status.1, clock.0 + clock.1, "{look:?} {position:?}");
