@@ -12,6 +12,9 @@
 //! No key is ever made or removed, only that one value: v1 did both, and it took the empty keys that were left
 //! for apps, whose value nobody gave back.
 //!
+//! **All of an app's**, from the menu of one of its notifications ([`hush`]), are another switch of the same key: `Enabled` (a DWORD, 0 is off),
+//! the first of its page in Windows' settings. Only by the user's click, and it is theirs from then on: nothing of it is written down.
+//!
 //! None of this waits on Explorer: some ms of registry and a small file. Any thread.
 
 use crate::taskbar::Turn;
@@ -69,6 +72,39 @@ pub(crate) fn left_by(dir: &Path, pid: u32) -> bool {
 /// What [`take`] would turn off with nothing written down. Changes nothing.
 pub fn rehearse() -> io::Result<Vec<String>> {
     Ok(Record::default().take(0, &apps(SETTINGS)?).off)
+}
+
+/// No notification of the app with that id comes any more. What its switch said before, for [`unhush`] to put it back (none: nothing). An
+/// error, and nothing written, where the id isn't one key's name or Windows has no settings for it: none is made.
+pub fn hush(id: &str) -> io::Result<Option<u32>> {
+    hush_in(SETTINGS, id)
+}
+
+/// They come again, as before.
+pub fn unhush(id: &str, was: Option<u32>) -> io::Result<()> {
+    unhush_in(SETTINGS, id, was)
+}
+
+fn own_key(root: &str, id: &str) -> io::Result<Owned<HKEY>> {
+    if !lumbak_core::banners::one_key(id) {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    open(HKEY_CURRENT_USER, &format!(r"{root}\{id}"), KEY_READ | KEY_SET_VALUE)
+}
+
+fn hush_in(root: &str, id: &str) -> io::Result<Option<u32>> {
+    let key = own_key(root, id)?;
+    let was = number(*key, w!("Enabled"))?;
+    ok(unsafe { RegSetValueExW(*key, w!("Enabled"), None, REG_DWORD, Some(&0u32.to_le_bytes())) })?;
+    Ok(was)
+}
+
+fn unhush_in(root: &str, id: &str, was: Option<u32>) -> io::Result<()> {
+    let key = own_key(root, id)?;
+    match was {
+        Some(v) => ok(unsafe { RegSetValueExW(*key, w!("Enabled"), None, REG_DWORD, Some(&v.to_le_bytes())) }),
+        None => there(ok(unsafe { RegDeleteValueW(*key, w!("Enabled")) })).map(|_| ()),
+    }
 }
 
 /// Between threads and between processes: an old lumbak's guard gives back while a new one takes.
@@ -181,11 +217,14 @@ fn look(root: &str, id: &str) -> io::Result<Option<App>> {
     Ok(there(open(HKEY_CURRENT_USER, &format!(r"{root}\{id}"), KEY_READ))?.map(|key| read(*key, id)))
 }
 
+/// None: it isn't there.
+fn number(key: HKEY, name: PCWSTR) -> io::Result<Option<u32>> {
+    let (mut v, mut size) = (0u32, 4);
+    there(ok(unsafe { RegGetValueW(key, None, name, RRF_RT_REG_DWORD, None, Some((&raw mut v).cast()), Some(&mut size)) })).map(|r| r.map(|()| v))
+}
+
 fn read(key: HKEY, id: &str) -> App {
-    let number = |name: PCWSTR| {
-        let (mut v, mut size) = (0u32, 4);
-        there(ok(unsafe { RegGetValueW(key, None, name, RRF_RT_REG_DWORD, None, Some((&raw mut v).cast()), Some(&mut size)) })).map(|r| r.map(|()| v))
-    };
+    let number = |name| number(key, name);
     let off = |name| matches!(number(name), Ok(Some(0)));
     let (switch, known) = match number(w!("ShowBanner")) {
         Ok(None) => (Switch::Unset, true),
@@ -215,6 +254,33 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
     use windows::Win32::System::Registry::{RegDeleteTreeW, RegSetKeyValueW};
+
+    /// All of an app's go off and come back as they were; nothing else of it is touched, and no key is made nor reached that isn't an app's.
+    #[test]
+    fn an_app_is_hushed_and_heard_again_as_it_was() {
+        struct Gone(String);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                _ = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(&self.0)) };
+            }
+        }
+        let b = Gone(format!(r"Software\lumbak-tests\hush-{}", std::process::id()));
+        let write = |id: &str, name: PCWSTR, v: u32| ok(unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(format!(r"{}\{id}", b.0)), name, REG_DWORD.0, Some((&raw const v).cast()), 4) }).unwrap();
+        let read = |id: &str, name: PCWSTR| number(*open(HKEY_CURRENT_USER, &format!(r"{}\{id}", b.0), KEY_READ).unwrap(), name).unwrap();
+        write("Acme.Chat!App", w!("ShowBanner"), 1);
+        write("on", w!("Enabled"), 1);
+        write(PATH, w!("ShowBanner"), 1);
+        for (id, was) in [("Acme.Chat!App", None), ("on", Some(1))] {
+            assert_eq!(hush_in(&b.0, id).unwrap(), was);
+            assert_eq!(read(id, w!("Enabled")), Some(0));
+            unhush_in(&b.0, id, was).unwrap();
+            assert_eq!(read(id, w!("Enabled")), was);
+        }
+        assert_eq!(read("Acme.Chat!App", w!("ShowBanner")), Some(1));
+        assert!(hush_in(&b.0, "nobody").is_err() && open(HKEY_CURRENT_USER, &format!(r"{}\nobody", b.0), KEY_READ).is_err());
+        assert!(["", PATH, r"..\on"].into_iter().all(|id| hush_in(&b.0, id).is_err()));
+        assert_eq!(read(PATH, w!("Enabled")), None);
+    }
 
     /// A made-up settings key and a folder, of one test; both go with it.
     struct Bench(String, PathBuf);

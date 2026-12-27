@@ -14,6 +14,12 @@ use std::path::Path;
 
 const FILE: &str = "banners.toml";
 
+/// Whether the settings of the app with that id are one key, right under Windows' own, and nothing else: the id is data, which came with a
+/// notification. (A key's name has 255 letters at most, and no backslash: that would be a key inside another, as a program's path is.)
+pub fn one_key(id: &str) -> bool {
+    !id.trim().is_empty() && id.encode_utf16().count() <= 255 && !id.chars().any(|c| c == '\\' || c.is_control())
+}
+
 /// An app's "Show notification banners", as Windows keeps it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Switch {
@@ -132,6 +138,13 @@ impl Record {
 mod tests {
     use super::*;
     use Switch::{Off, On, Unset};
+
+    #[test]
+    fn only_the_id_of_an_app_is_one_key() {
+        assert!(["Acme.Chat_abc123xyz!App", "MSEdge", "com.acme.mail", "Acme mail/2"].into_iter().all(one_key));
+        assert!(["", "  ", r"C:\Acme\a.exe", r"..\Run", r"\a", "a\0b", "a\nb"].into_iter().all(|id| !one_key(id)));
+        assert_eq!([255, 256].map(|n| one_key(&"é".repeat(n))), [true, false]);
+    }
 
     fn app(id: &str, switch: Switch) -> App {
         App { id: id.into(), switch, told: true }
