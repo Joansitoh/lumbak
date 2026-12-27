@@ -200,7 +200,9 @@ pub struct Sizes {
     pub gap: f32,
     pub apart: f32,
     pub wide: f32,
+    /// A row of the open list, and its last one, which goes to Windows' own.
     pub row: f32,
+    pub last: f32,
     /// A screen's name over its slider, and a slider.
     pub name: f32,
     pub slider: f32,
@@ -214,8 +216,8 @@ pub struct Sizes {
 pub struct Asked<'a> {
     pub sections: &'a [Section],
     pub wide: usize,
-    /// The list that is open: of which of the wide ones, and how many rows it has.
-    pub list: Option<(usize, usize)>,
+    /// The list that is open: what it is under (a wide tile, or a slider), and how many rows it has.
+    pub list: Option<(What, usize)>,
     /// Each slider, and whether it has a name over it.
     pub sliders: &'a [bool],
     pub small: usize,
@@ -287,6 +289,9 @@ fn with(s: &Sizes, asked: &Asked, rows: usize, list: usize) -> Laid {
     let pages = asked.small.div_ceil(each).max(1);
     let page = asked.page.min(pages - 1);
     let mut put = |what, x: f32, y: f32, w: f32, h: f32| places.push((what, Place { x, y, w, h }));
+    let of = asked.list.map(|(of, _)| of);
+    // (The last row may be of another height than the rest.)
+    let listed = |n: usize| if n + 1 == list { s.last } else { s.row };
     let nothing = |section: &Section| match section {
         Section::Wide => asked.wide == 0,
         Section::Sliders => asked.sliders.is_empty(),
@@ -304,16 +309,18 @@ fn with(s: &Sizes, asked: &Asked, rows: usize, list: usize) -> Laid {
                         y += s.gap;
                     }
                     // One that is alone has the row for itself.
-                    let of = WIDE.min(asked.wide - first);
-                    for n in 0..of {
-                        let (x, w) = across(n, of);
+                    let many = WIDE.min(asked.wide - first);
+                    for n in 0..many {
+                        let (x, w) = across(n, many);
                         put(What::Wide(first + n), x, y, w, s.wide);
                     }
                     y += s.wide;
-                    if asked.list.is_some_and(|(of, _)| of / WIDE == first / WIDE) {
+                    if matches!(of, Some(What::Wide(of)) if of / WIDE == first / WIDE) {
                         y += s.gap;
-                        (0..list).for_each(|n| put(What::Row(n), s.edge, y + s.row * n as f32, inner, s.row));
-                        y += s.row * list as f32;
+                        for n in 0..list {
+                            put(What::Row(n), s.edge, y, inner, listed(n));
+                            y += listed(n);
+                        }
                     }
                 }
             }
@@ -325,6 +332,12 @@ fn with(s: &Sizes, asked: &Asked, rows: usize, list: usize) -> Laid {
                     }
                     put(What::Slider(n), s.edge, y, inner, s.slider);
                     y += s.slider;
+                    if of == Some(What::Slider(n)) {
+                        for n in 0..list {
+                            put(What::Row(n), s.edge, y, inner, listed(n));
+                            y += listed(n);
+                        }
+                    }
                 }
             }
             Section::Small => {
@@ -374,7 +387,7 @@ pub fn kept(all: usize, chosen: Option<usize>, room: usize) -> Vec<usize> {
 mod tests {
     use super::*;
 
-    const SIZES: Sizes = Sizes { panel: 360.0, edge: 18.0, gap: 8.0, apart: 14.0, wide: 56.0, row: 34.0, name: 18.0, slider: 40.0, small: 68.0, pages: 24.0, foot: 32.0 };
+    const SIZES: Sizes = Sizes { panel: 360.0, edge: 18.0, gap: 8.0, apart: 14.0, wide: 56.0, row: 34.0, last: 34.0, name: 18.0, slider: 40.0, small: 68.0, pages: 24.0, foot: 32.0 };
     const SECTIONS: [Section; 4] = [Section::Wide, Section::Sliders, Section::Small, Section::Foot];
     const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, list: None, sliders: &[false, false], small: 8, page: 0, most: 1000.0 };
     /// A PC with all of it, and one with none.
@@ -459,7 +472,7 @@ mod tests {
 
     #[test]
     fn a_list_opens_under_its_row_and_the_rest_goes_down() {
-        let (shut, open) = (lay(&SIZES, &ASKED), lay(&SIZES, &Asked { list: Some((1, 3)), ..ASKED }));
+        let (shut, open) = (lay(&SIZES, &ASKED), lay(&SIZES, &Asked { list: Some((What::Wide(1), 3)), ..ASKED }));
         sound(&open);
         let y = |laid: &Laid, what| at(laid, what).map_or(0.0, |p| p.y);
         assert_eq!((y(&open, What::Row(0)), y(&open, What::Wide(0))), (SIZES.edge + SIZES.wide + SIZES.gap, SIZES.edge));
@@ -467,8 +480,17 @@ mod tests {
     }
 
     #[test]
+    fn a_list_opens_under_its_slider_with_its_last_row_as_high_as_it_is() {
+        let sizes = Sizes { row: 56.0, ..SIZES };
+        let (shut, open) = (lay(&sizes, &ASKED), lay(&sizes, &Asked { list: Some((What::Slider(0), 3)), ..ASKED }));
+        sound(&open);
+        assert_eq!([What::Slider(1), What::Foot].map(|w| at(&open, w).map_or(0.0, |p| p.y) - at(&shut, w).map_or(0.0, |p| p.y)), [2.0 * 56.0 + 34.0; 2]);
+        assert_eq!([0, 2].map(|n| at(&open, What::Row(n)).map(|p| p.h)), [Some(56.0), Some(34.0)]);
+    }
+
+    #[test]
     fn with_no_room_the_small_ones_go_in_pages_and_then_the_list_is_cut() {
-        let asked = Asked { small: 15, list: Some((0, 6)), ..ASKED };
+        let asked = Asked { small: 15, list: Some((What::Wide(0), 6)), ..ASKED };
         let all = lay(&SIZES, &asked);
         assert_eq!((all.pages, all.high <= asked.most), (1, true));
         let paged = lay(&SIZES, &Asked { most: all.high - 1.0, ..asked });

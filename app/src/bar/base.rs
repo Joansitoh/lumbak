@@ -134,7 +134,7 @@ mod tests {
         t.bar.head(&t.painter, &home, &mut Icons::new())?;
         let network = status::Network { kind: status::NetworkKind::Wifi { bars: 4 }, internet: true, name: "Home".into() };
         let state = lumbak_core::quick::State { wifi: Some(true), quiet: Some(false), dark: Some(true), sound: true, ..Default::default() };
-        t.bar.quick(&t.painter, &Quick { sound: Some(('\u{E767}', 30)), outputs: &[("a", "Speakers", true)], screens: &[], state, network: &network, devices: &[], battery: None, known: true, leaving: false })
+        t.bar.quick(&t.painter, &Quick { sound: Some(('\u{E767}', 30)), outputs: &[("a", "Speakers", true)], apps: None, screens: &[], state, network: &network, devices: &[], battery: None, known: true, leaving: false })
     }
 
     fn middle(at: Shape) -> (f32, f32) {

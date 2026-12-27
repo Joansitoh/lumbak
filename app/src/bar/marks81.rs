@@ -103,7 +103,7 @@ mod tests {
     fn its_boxes_are_white_and_stand_off_the_bar() -> Result<()> {
         let mut trial = Seen::new(Look::Windows81, false, 1.0)?;
         trial.bar.open(Some(Panel::Volume))?;
-        let quick = Quick { sound: Some(('\u{E995}', 62)), outputs: &[], screens: &[], state: Default::default(), network: &Network::default(), devices: &[], battery: None, known: true, leaving: false };
+        let quick = Quick { sound: Some(('\u{E995}', 62)), outputs: &[], apps: None, screens: &[], state: Default::default(), network: &Network::default(), devices: &[], battery: None, known: true, leaving: false };
         trial.bar.volume(&trial.painter, &quick)?;
         let volume = trial.seen("81-volume")?;
         let at = trial.bar.flyout_at();
@@ -131,7 +131,7 @@ mod tests {
             trial.bar.open(Some(Panel::Notes))?;
             trial.bar.notes(&trial.painter, &[note(3), note(2)], &mut Icons::new())?;
             let network = Network { name: "A network with a long name".into(), internet: true, ..Network::default() };
-            let quick = |screens: &'static [(&'static str, &'static str, u8)], quiet| Quick { sound: Some(('\u{E995}', 62)), outputs: &[], screens, state: State { sound: true, quiet: Some(quiet), ..State::default() }, network: &network, devices: &[], battery: None, known: true, leaving: false };
+            let quick = |screens: &'static [(&'static str, &'static str, u8)], quiet| Quick { sound: Some(('\u{E995}', 62)), outputs: &[], apps: None, screens, state: State { sound: true, quiet: Some(quiet), ..State::default() }, network: &network, devices: &[], battery: None, known: true, leaving: false };
             trial.bar.actions(&trial.painter, &quick(&[], false))?;
             trial.seen(name)?;
             let Some(at) = trial.bar.flyout_at() else { panic!("nothing came out") };

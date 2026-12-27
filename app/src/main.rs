@@ -27,7 +27,7 @@
 //!   --still                 the waves of what is playing don't move, and nothing is listened to: for measuring rest
 //!   --fake-quick            the same of the quick settings: a made-up PC, its tiles on and off, their lists and pages, and
 //!                           the options that move them, one after another. Nothing in the panel reaches Windows (some
-//!                           38 s; with `--settings 3` the page of its options follows it; see `quick::pretend`)
+//!                           47 s; with `--settings 3` the page of its options follows it; see `quick::pretend`)
 //!   --fake-load             the same of the load's pill: made-up numbers, and all it can show, one after another. It
 //!                           opens and shuts its panel by clicks posted to itself, and at the end the widget is turned off and on
 //!                           (some 62 s; with `--settings 4` its page follows it, its card unfolded; see `load::pretend`)
@@ -111,6 +111,7 @@ mod install;
 mod lang;
 mod load;
 mod migrate;
+mod mixer;
 mod overflow;
 mod own;
 mod quick;
@@ -711,7 +712,9 @@ fn tune_one(bar: &mut Bar, painter: &Painter, heard: Option<status::Sound>, tune
     let outputs: Vec<(&str, &str, bool)> = tuned.outputs.iter().map(|o| (&o.id[..], &o.name[..], o.is_default)).collect();
     let screens: Vec<(&str, &str, u8)> = tuned.screens.iter().filter_map(|s| Some((&s.id[..], &s.name[..], s.percent?))).collect();
     let (network, battery) = quick::AROUND.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let apps = mixer::playing();
     let quick = Quick {
+        apps: apps.as_deref(),
         sound: heard.map(|s| (status::sound_glyph(&s), (s.volume * 100.0).round() as u8)),
         outputs: &outputs,
         screens: &screens,
@@ -766,6 +769,7 @@ fn slide(spot: Spot, part: f32, heard: &mut Option<status::Sound>, tuned: &mut T
                 volume(part);
             }
         }
+        Spot::App(id) => mixer::loud(id, part),
         Spot::Bright(n) => {
             if let Some(screen) = tuned.screens.get_mut(n) {
                 let percent = (part * 100.0).round() as u8;
@@ -2069,6 +2073,9 @@ fn run() -> Result<()> {
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_SOUNDS {
                 cards.came(&mut bars, &painter)?;
+                if mixer::came(&bars) {
+                    tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                }
             } else if m.hwnd.is_invalid() && m.message == WM_QUICK {
                 if bars.iter().any(tuned_to) {
                     tuning.changed();
@@ -2882,6 +2889,7 @@ fn run() -> Result<()> {
                             let (spot, now) = match bars[i].hit(at.0, at.1) {
                                 Some(Hit::Quick(Spot::Volume, _)) => (Spot::Volume, heard.map(|s| s.volume)),
                                 Some(Hit::Quick(Spot::Bright(n), _)) => (Spot::Bright(n), tuned.screens.get(n).and_then(|s| s.percent).map(|p| p as f32 / 100.0)),
+                                Some(Hit::Quick(spot @ Spot::App(id), _)) => (spot, mixer::level(id)),
                                 _ => continue,
                             };
                             if let Some(now) = now {
@@ -3175,6 +3183,8 @@ fn run() -> Result<()> {
                                     Spot::Outputs => bars[i].unfold()?,
                                     Spot::Over(one) => bars[i].stand_over(one),
                                     Spot::List(tile) => bars[i].quick_list(tile),
+                                    Spot::Mixer => bars[i].quick_mix(),
+                                    Spot::Hush(id) => mixer::hush(id),
                                     Spot::Page(n) => bars[i].quick_page(n),
                                     Spot::Mode(mode) => quick::work(mode, &mut tuned),
                                     // (Shown at once; the list is read again when Windows has done it.)
@@ -3482,6 +3492,7 @@ fn run() -> Result<()> {
                 rest(&mut bars, &engine, &painter, &mut gazed, &mut gazing, None)?;
             }
             cards.look(&mut bars, &painter, of.flatten())?;
+            mixer::look(&bars, &tuned.outputs);
             settle(&mut bars, &mut hiding)?;
             sheet.iter_mut().for_each(Sheet::watch);
             welcome.iter_mut().try_for_each(|open| open.watch(&painter, &chosen))?;

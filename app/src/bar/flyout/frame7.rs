@@ -214,7 +214,7 @@ mod tests {
         let network = Network { kind: if wifi { NetworkKind::Wifi { bars: 3 } } else { NetworkKind::None }, internet: wifi, name: if wifi { "A made-up network".into() } else { String::new() } };
         let state = State { wifi: Some(wifi), bluetooth: Some(false), mode: Some(Mode::Balanced), sound: true, battery: true, ..State::default() };
         let battery = Some(Battery { percent: 82, charging: false, plugged: true });
-        let q = Quick { sound: Some(('\u{E994}', 40)), outputs, screens: &[], state, network: &network, devices: &[], battery, known: true, leaving: false };
+        let q = Quick { sound: Some(('\u{E994}', 40)), outputs, apps: None, screens: &[], state, network: &network, devices: &[], battery, known: true, leaving: false };
         if panel == Panel::Volume { trial.bar.volume(&trial.painter, &q) } else { trial.bar.rows7(&trial.painter, panel, &q) }
     }
 

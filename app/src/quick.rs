@@ -188,7 +188,7 @@ fn hear(volume: f32, muted: bool) {
 /// What it says, ms to the next one, and what happens, in the loop.
 type Step = (&'static str, u64, fn(&mut Stage) -> Result<()>);
 
-const STEPS: [Step; 34] = [
+const STEPS: [Step; 41] = [
     ("the panel opens: a laptop with all of it", 2600, |s| {
         s.laptop();
         hear(0.30, false);
@@ -207,6 +207,38 @@ const STEPS: [Step; 34] = [
         Ok(())
     }),
     ("the sound's list opens", 1400, |s| {
+        s.press(Tile::Sound);
+        Ok(())
+    }),
+    ("the volume mixer, in its place", 1500, |s| {
+        s.bar.quick_mix();
+        crate::mixer::pretend(3);
+        Ok(())
+    }),
+    ("two more apps sound", 1300, |_| {
+        crate::mixer::pretend(5);
+        Ok(())
+    }),
+    ("one is louder, and another muted", 1000, |_| {
+        crate::mixer::loud(3, 0.9);
+        crate::mixer::hush(0);
+        Ok(())
+    }),
+    ("only one is left", 1100, |_| {
+        crate::mixer::pretend(1);
+        Ok(())
+    }),
+    ("none", 1100, |_| {
+        crate::mixer::pretend(0);
+        Ok(())
+    }),
+    ("on a low screen, with five", 1500, |s| {
+        s.bar.quick_low(Some(480.0));
+        crate::mixer::pretend(5);
+        Ok(())
+    }),
+    ("the sound's list again", 1200, |s| {
+        s.bar.quick_low(None);
         s.press(Tile::Sound);
         Ok(())
     }),

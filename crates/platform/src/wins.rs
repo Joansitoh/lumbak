@@ -209,6 +209,12 @@ pub fn exe_path(h: HWND) -> Option<String> {
     process_exe(pid_of(h))
 }
 
+/// The key of the app whose first process (`sounds::root`) is that one, for an app that may have no window.
+pub(crate) fn key_of(processes: &[Process], root: u32) -> String {
+    let named = || processes.iter().find(|p| p.id == root).map_or_else(|| format!("proc:{root}"), |p| format!("proc:{}", p.name));
+    process_exe(root).map_or_else(named, |exe| canonical_app(&exe))
+}
+
 fn process_exe(pid: u32) -> Option<String> {
     unsafe {
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
