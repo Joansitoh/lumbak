@@ -66,7 +66,7 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | A mark for each window (`window_marks`) | On · Off | Under an app, one for each window up to three; or one for all, as in Windows |
 | End task in an app's menu (`end_task`) | On · Off | The right click on an app with a window can cut its process at once, as Task Manager does. On, as the owner asked; off for who fears a slip of the hand: nothing is asked before |
 | Drag the previews (`drag_previews`) | On · Off | A live picture dropped on the screen takes its window there. For whoever only wants to click them |
-| Widgets (`widgets`) | The list of those that are on: the load (`load`), on to begin with; AI usage (`ai`) and the peripherals (`devices`), off; or none | What is on the bar besides what a taskbar has. Off, it costs nothing. Three for now; the place of each is in the bar's order (`load`, `ai` and `devices` in `order`; a file of before one of them has it after the one before it). The owner asked for it, as a page of the settings with a card for each, where its own options are. (It took the place of `system_load`: a file that has only that one, off, is read as no widgets) |
+| Widgets (`widgets`) | The list of those that are on: the load (`load`), on to begin with; AI usage (`ai`), the peripherals (`devices`) and the calls (`talk`: there only during one, or while somebody calls), off; or none | What is on the bar besides what a taskbar has. Off, it costs nothing. Four for now; the place of each is in the bar's order (`load`, `ai`, `devices` and `talk` in `order`; a file of before one of them has it after the one before it). The owner asked for it, as a page of the settings with a card for each, where its own options are. (It took the place of `system_load`: a file that has only that one, off, is read as no widgets) |
 | Load: what it tells (`load_values`) | Processor (`cpu`) · Memory (`ram`) · Graphics card (`gpu`) · Its memory (`vram`) · Windows' disk (`disk`) · Network down (`down`) · Network up (`up`), each or none, in any order (the network's two, if both are, are one value in two small lines, where the first of them is, and one tile in the settings: one way alone is for who writes the file) | What one watches: a game fills the card, work the memory, a download the network. The owner asked for it |
 | Load: which drives (`load_disks`) | Windows' (`windows`) · All (`all`): every fixed one, up to eight | One disk that fills, or several to keep an eye on. The owner asked for it |
 | Load: how (`load_look`) | Numbers · Rings (`rings`) · Charts (`charts`) | Read a figure, see it from the corner of the eye, or how it has been this last minute. The owner asked for the three |
@@ -156,7 +156,7 @@ its line is taken out of the file: there is no button for it yet.
 
 ## Not decided here
 
-- Widgets: which others there will be. (The load, AI usage and the peripherals are the first, with options of their own.)
+- Widgets: which others there will be. (The load, AI usage, the peripherals and the calls are the first; the calls have no options of their own.)
 - Another account for an AI program, chosen from its panel, and a second key for one provider. The widget only reads now.
 - Notifications: the panel is Windows' own, or lumbak's. The pill tells of one that comes (`pill_notifications`), and can
   take the place of Windows' banners (`quiet_banners`, off by default; without the first it does nothing). (Start is lumbak's

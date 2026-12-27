@@ -49,6 +49,7 @@ Their order is the user's (below); this one is what it starts as. Its edge is th
 | Load | Processor, memory, graphics card and its memory, disk (each of 100, with a ring if asked), network down and up (a rate): those chosen | Grows into its history (below), or Task Manager | A widget: it can be turned off. Right click: its menu (below). Read every 2 s on its own thread, and not while every bar is out of the way or nobody is at the screen. A change paints nothing |
 | AI usage | For up to four of the providers the user added, by its logo, the limit most used or the money left, as a number or with a ring | Grows into its panel: all of them, whose each is, and all its limits, in pages (below) | A widget, off to begin with. Asked every 5 min, one short thread for all |
 | Peripherals | The device with least battery, or up to four, by what it is and its number; red when it is low, a bolt while it charges | Grows into its panel: all of them by their names, each with its bar, and a button for Windows' settings | A widget, off to begin with. Asked every 2 min while a bar is seen |
+| Calls | Only during a call: its app, how long it has lasted, a key for the microphone and one for the sound, red when they are muted. While somebody calls: their app, their name and the toast's own answers | The app: brings its window. A key: mutes, or answers. The rest: grows into its panel (below) | A widget, off to begin with. Heard from Windows, nothing asked from time to time |
 | The pill | One thing at a time, the most pressing (below) | Grows into its panel; on a notification, brings its sender | Wheel: volume |
 | Start | Windows' mark, first in the apps' island (none with Start in the pill) | The Start menu grows out of it (below), or goes back; or Windows' own opens | The Windows key, while we are the taskbar. Lit as under the pointer while its menu is open |
 | Apps | Pins, and the open apps, the new ones last; a dot for each window up to three, a line for the one in front. A badge with how much waits to be read, how far something is, and a light while one asks for the user (below). Dragged to another place, or together into a folder (below) | Starts, brings, goes to its next window, or minimises; a folder opens | Right click: the app's own menu (below). Resting on one: its name, then live pictures of its windows; resting on a picture: that window whole; a picture dragged out: that window goes there. Win+number |
@@ -310,6 +311,26 @@ word for what is by Bluetooth, the standard reports, and a file for each maker's
   every length is looked at. Names and serial numbers go to no log.
 - Two of one model are two lines of the panel. One with a cable that says no battery is in the panel, and on the pill only if none of them says any.
 - `--fake-devices` plays it with made-up ones in some 18 s and ends by itself; with `--settings 4` its page follows it. No trial asks a real one.
+
+**The calls' pill** (`talk` in the code: `core::calls` are the apps' calls for attention). `platform::talk` hears of the call, `core::talk`
+decides what one is, `app/src/talk.rs` keeps it and `app/src/bar/widget/talk.rs` shows it.
+
+- *What a call is*: an app of a list of those people talk with (`core::talk::talks`) that hears a microphone, which Windows' audio service
+  tells. No app is asked anything and nothing is read of it. So trying the microphone in such an app's settings is a call too, and a browser is never one: one
+  that hears a microphone may be a call or a dictation, and Windows doesn't say which. It has lasted since lumbak first saw it. One that lets go of
+  the microphone has ended after 5 s without it (`GRACE`): another microphone, or a moment's cut, is the same call.
+- *Muting* is Windows', that of its volume mixer, for that app alone: its microphone's sessions, or those of its sound. The app doesn't know, and its own sign
+  doesn't change (the settings say so). What is changed in the mixer shows here.
+- *Nothing stays muted because of lumbak.* What it mutes is written down before it is done (`talk_muted` in `state.toml`: which of the two, and the app's
+  key, no more), and given back when the call ends, the widget is turned off or lumbak ends. What couldn't be (the program was cut, the app had closed) is given
+  back at the next start, with the widget on or off, as soon as that app has a session again. What was muted in the mixer is left as it was.
+- *On what*: a thread of its own (`Follow`) that is there only while the widget is on or something is still to be given back, and sleeps until Windows calls
+  back. With no call it follows the microphones' lists of sessions; the outputs, only during one, or with a sound still to be given back. The time is a timer of the loop, once a second
+  and only during a call that somebody can see.
+- *Who calls* is a notification that says it is an incoming call (`Extra::rings`): its own buttons, pressed as in any other. Two of them,
+  one said to be good and the other bad, are the green key and the red one; else they are told in the notification's own words. An app that rings
+  without such a notification can't be seen. It goes with its notification, or after 2 min.
+- `--fake-talk` plays it in some 15 s and ends by itself; with `--settings 4` its page follows it. No trial hears, mutes or answers a real one.
 
 **A right click on a widget** opens a menu of its own (`menu::Of::Widget`), also on its open panel: "Configure…" opens the settings on the
 Widgets page with its card unfolded and in sight, and "Hide" turns it off, which is written down as a choice in the settings is.
@@ -1059,6 +1080,7 @@ back, `Screen::long` and `deep` its size. What is inside a box is not turned: a 
   |---|---|
   | Apps, Start | The same tiles, one under another; the marks between the icon and the screen's edge |
   | Load, AI usage, peripherals | Each value a name, a logo or a sign over its number, one under another; its ring over them, or its chart under them; a rate without its "/s", and down and up together as "↑2 K" over "↓18 M" (`bar/widget/standing.rs`) |
+  | Calls | The app over its time, and its keys under them; who calls, their app over the two keys (words have no room: they are in the notification) |
   | The pill | A dot; a song's picture with its waves under it; a notification's sender; the volume's number, its line on end and its sign; a timer's sign over what is left (`Bar::say_standing`) |
   | Status | The arrow, which points where the drawer opens, the icons and the signs, one under another; two abreast in Windows 10's look |
   | Clock | The time, the seconds small, the date small, each on a line |
@@ -1323,6 +1345,7 @@ the events change the one App and mark topics → the surfaces that care repaint
 | Badges | Only with the taskbar taken: asks Explorer what badges it has, which can take 2 s of an Explorer that hangs. It sleeps between |
 | Lens | Only once the liquid look is chosen: hears of windows that move behind, draws the bend |
 | Waves | Only while music plays with its face in sight: hears what sounds, fifteen times a second |
+| Calls | Only while the calls' widget is on, or an app is still to be given back what was muted of it: the same service, which calls back. It sleeps between |
 | Sessions | Only while the windows of an app are out as pictures, or the volume mixer is open: Windows' audio service takes its time, and calls back |
 | Workers, on demand | Icons, files, network, media, the AI programs' providers: slow work answers with a message and ends |
 
