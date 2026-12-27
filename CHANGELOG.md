@@ -107,6 +107,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The Start menu closes with its animation instead of vanishing.
 - A second click on the same spot always closes the panel the first one opened. It could land on a button of that panel instead.
 - Lumbi's name no longer comes up over its own open panel.
+- With the clock and the tray joined, the notifications can be with the clock too: their icons are beside the time, and a click on them, or Win + N, opens them.
 
 ## 2026-12-27
 

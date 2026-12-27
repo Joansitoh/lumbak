@@ -95,7 +95,8 @@ pub use start::{Ask, Pick, Start, Touch, asks as start_asks, file as start_file,
 pub enum Panel {
     Home,
     Quick,
-    /// The clock, the month: with that option (`calendar_on_clock`).
+    /// The clock, the month (with that option, `calendar_on_clock`) and the notifications (`News::Clock`); or, in the status pill, them
+    /// alone.
     Month,
     /// A widget's pill, what it has more to tell.
     Widget(Widget),
@@ -685,7 +686,11 @@ impl Bar {
         // on one bar it stays as it is.)
         let open = self.open.filter(|_| !self.stands() && !self.apart());
         let (pill_w, pill_h) = if open == Some(Panel::Home) { self.home_size() } else if self.unrowed() { (0.0, h) } else if let Some(card) = self.notice_size().filter(|_| !self.stands() && !self.apart()) { card } else { (self.swell.unwrap_or(self.pill_long()), h) };
-        let (status_w, status_h) = if open == Some(Panel::Quick) { self.quick_size() } else { (status_w, h) };
+        let (status_w, status_h) = match open {
+            Some(Panel::Quick) => self.quick_size(),
+            Some(Panel::Month) if self.joined() => self.dates_size(),
+            _ => (status_w, h),
+        };
         // (In the status pill it takes no place of its own: it is at the end of that one.)
         let clock = if self.joined() { (0.0, h) } else if open == Some(Panel::Month) { self.dates_size() } else { (self.clock_long(), h) };
         // With nothing to tell yet, a widget's pill takes no place: it waits under the edge of the screen.
@@ -784,6 +789,9 @@ impl Bar {
         if was.clock_in_status != chosen.clock_in_status {
             self.join()?;
         }
+        if self.open == Some(Panel::Month) && self.flyout_of(self.opens_month()) != Some(Panel::Month) {
+            self.open(None)?; // (what it had is in another panel now)
+        }
         if was.corners != chosen.corners || was.overflow != chosen.overflow {
             self.lay()?;
         }
@@ -820,11 +828,13 @@ impl Bar {
                 self.comes_from(panel);
             }
         }
-        for (panel, small, big) in [(Panel::Home, &[self.faces[0].visual()][..], self.home.stand.visual()), (Panel::Quick, &self.status_ends()[..], self.quick.stand.visual()), (Panel::Month, &self.day_ends()[..], self.dates.stand.visual())] {
+        // (From one panel of the status pill to the other, what the pill shows stays out of sight.)
+        let swaps = self.under_panel() && matches!(to, Some(Panel::Quick | Panel::Month));
+        for (panel, small, big) in [(Panel::Home, &[self.faces[0].visual()][..], self.home.stand.visual()), (Panel::Quick, &self.status_ends()[..], self.quick.stand.visual()), (Panel::Month, &(if self.joined() { self.status_ends() } else { self.day_ends() })[..], self.dates.stand.visual())] {
             let (was, is) = (self.open == Some(panel), to == Some(panel));
             if was != is {
                 // (On one bar what the panel came out of stays as it was.)
-                let small = if self.apart() { &[][..] } else { small };
+                let small = if self.apart() || swaps { &[][..] } else { small };
                 let (leaves, arrives) = if is { (small, &[big][..]) } else { (&[big][..], small) };
                 leaves.iter().try_for_each(|v| leave(v))?;
                 arrives.iter().try_for_each(|v| arrive(v))?;
@@ -945,6 +955,10 @@ impl Bar {
             Hit::Arrow => tray + self.px(CELL) / 2.0,
             Hit::System => tray + self.signs_width() - self.system_width() / 2.0,
             Hit::Clock => half(clock),
+            Hit::Notes => {
+                let (from, long) = self.day_pile();
+                from + long / 2.0
+            }
             Hit::Widget(widget) => half(row[widget.part() as usize]),
             Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(talk::Key::Open) => self.head_button().map_or(0.0, |(_, b)| half(b)),
             Hit::Talk(key) => self.talk_foot(key).map_or(0.0, |at| self.pair(at).0),
@@ -1504,7 +1518,8 @@ impl Bar {
         if within(clock) && !self.under_panel() {
             // Open, it is its panel: one of its spots, or nothing in particular.
             let spot = home::spot_at(&self.spots, x - clock.x, y - clock.y).filter(|_| self.open == Some(Panel::Month) && !self.apart());
-            return Some(spot.map_or(Hit::Clock, |(spot, _)| Hit::Home(spot)));
+            let shut = if self.on_day_pile(self.along_at(x, y)) { Hit::Notes } else { Hit::Clock };
+            return Some(spot.map_or(shut, |(spot, _)| Hit::Home(spot)));
         }
         if within(pill) {
             // The player's buttons, while the pointer has them out.
@@ -1518,6 +1533,9 @@ impl Bar {
         if within(status) && self.open == Some(Panel::Quick) && !self.apart() {
             // Open, it is its panel: one of its spots, or nothing in particular.
             return Some(home::spot_at(&self.quick.spots, x - status.x, y - status.y).map_or(Hit::System, |(spot, part)| Hit::Quick(spot, part)));
+        }
+        if within(status) && self.under_panel() {
+            return Some(home::spot_at(&self.spots, x - status.x, y - status.y).map_or(Hit::Notes, |(spot, _)| Hit::Home(spot)));
         }
         let along = self.along_at(x, y);
         if within(status) {

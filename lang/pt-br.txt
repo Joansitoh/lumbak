@@ -72,6 +72,9 @@ Pronto
 Arrange the bar
 Organizar a barra
 
+Settings
+Configurações
+
 Quit lumbak
 Sair do lumbak
 
@@ -242,6 +245,9 @@ Não tem chave
 Left
 Restante
 
+Left ← Lo que queda
+O que resta
+
 Used
 Usado
 
@@ -357,38 +363,74 @@ sábado
 January
 janeiro
 
+January ← Enero
+Janeiro
+
 February
 fevereiro
+
+February ← Febrero
+Fevereiro
 
 March
 março
 
+March ← Marzo
+Março
+
 April
 abril
+
+April ← Abril
+Abril
 
 May
 maio
 
+May ← may
+mai
+
 June
 junho
+
+June ← Junio
+Junho
 
 July
 julho
 
+July ← Julio
+Julho
+
 August
 agosto
+
+August ← Agosto
+Agosto
 
 September
 setembro
 
+September ← Septiembre
+Setembro
+
 October
 outubro
+
+October ← Octubre
+Outubro
 
 November
 novembro
 
+November ← Noviembre
+Novembro
+
 December
 dezembro
+
+December ← Diciembre
+Dezembro
 
 Jan
 jan
@@ -431,6 +473,9 @@ S
 T
 T
 
+T ← J
+Q
+
 W
 Q
 
@@ -439,6 +484,9 @@ S
 
 S
 S
+
+S ← D
+D
 
 # ---- Start and Alt + Tab
 
@@ -471,6 +519,9 @@ Documentos
 
 Pictures
 Miniaturas
+
+Pictures ← Imágenes
+Imagens
 
 Power
 Ligar/Desligar
@@ -533,9 +584,6 @@ A aparência da barra, de seus menus e painéis.
 
 Taskbar
 Barra de tarefas
-
-Screen
-Tela
 
 Icons
 Ícones
@@ -726,9 +774,6 @@ Um clique abre o painel de status, com o calendário embaixo.
 
 In the status panel: the clock and the tray are joined.
 No painel de status: o relógio e a bandeja estão unidos.
-
-In the main pill; the clock counts them.
-Na pílula principal; o relógio as conta.
 
 Seconds
 Segundos
@@ -1786,6 +1831,9 @@ Tudo isto pode ser mudado depois, em Configurações.
 Skip
 Pular
 
+Start ← Empezar
+Começar
+
 Next
 Avançar
 
@@ -1847,9 +1895,6 @@ A aparência dos ícones
 
 In the main pill's panel, or by clicking the clock.
 No painel da pílula principal ou ao clicar no relógio.
-
-Where they are, and what Win+N opens.
-Onde ficam e o que Win+N abre.
 
 On their own
 À parte
@@ -2262,11 +2307,17 @@ Esforço
 Higher is slower.
 Mais é mais lento.
 
+None ← Nada
+Nada
+
 Minimal
 Mínimo
 
 Low
 Baixo
+
+High ← Alto
+Alto
 
 Very high
 Muito alto
@@ -2718,3 +2769,6 @@ Geral
 
 Version and updates
 Versão e atualizações
+
+Win+N opens them there too.
+Win+N também as abre ali.

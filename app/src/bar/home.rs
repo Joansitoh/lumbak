@@ -663,11 +663,14 @@ impl Bar {
         let px = move |v: f32| (v * scale).round();
         let (edge, air, wide) = (px(EDGE), px(EDGE - 6.0), px(WIDE));
         let (inner, tall, dates) = (wide - 2.0 * edge, self.month_high(), panel == Panel::Month);
-        let (news, calendar) = (!dates || self.news_in() == News::Clock, dates && self.month_apart());
+        // (Joined, the month is under the quick settings.)
+        let (news, calendar) = (!dates || self.news_in() == News::Clock, dates && self.month_apart() && !self.joined());
         let (gap, mut piles) = (px(6.0), if news { self.piles(panel, home, MANY) } else { Vec::new() });
         let tops = news && self.tops(panel, home, !piles.is_empty());
         let highs: Vec<f32> = piles.iter().map(|p| self.pile_high(home, p) + gap).collect();
-        let bare = 2.0 * air + if tops && piles.is_empty() { px(HEADS) } else { 0.0 };
+        // (In a pill that has grown nothing that can be clicked is where what opened it was: `month_end`.)
+        let foot = if dates && self.joined() && !piles.is_empty() { air.max(self.month_end()) } else { air };
+        let bare = air + foot + if tops && piles.is_empty() { px(HEADS) } else { 0.0 };
         let (some, month) = fits(self.tallest(), bare, &highs, px(HEADS), if calendar { tall + px(8.0) } else { 0.0 });
         piles.truncate(some);
         let (month, none) = (calendar && (month || some == 0), px(64.0));
@@ -697,7 +700,7 @@ impl Bar {
             self.month(home, (edge, y, inner), px(WEEK), None, &mut told)?;
             y += tall;
         }
-        let high = y + air;
+        let high = y + foot;
         let Told { mut old, mut parts, .. } = told;
         let opening = self.open != Some(panel);
         self.boxes(painter, home, &mut parts, opening)?;

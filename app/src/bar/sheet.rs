@@ -1345,7 +1345,6 @@ impl Plan<'_> {
                 if ours { end } else { self.note(say("This look doesn't show the music on the bar.", "Este estilo no muestra la música en la barra."), x, end, inner)? }
             }
             Tab::Notices => {
-                let joined = ours && chosen.clock_in_status;
                 let end = self.rows(x, y, inner, &[
                     (
                         say("Show new ones", "Mostrar las nuevas"),
@@ -1369,7 +1368,7 @@ impl Plan<'_> {
                 let end = self.rows(x, end + self.px(14.0), inner, &[
                     (
                         say("Where they are", "Dónde están"),
-                        if joined && chosen.notifications == settings::News::Clock { say("In the main pill; the clock counts them.", "En la píldora principal; el reloj las cuenta.") } else { say("Where they are, and what Win+N opens.", "Dónde están y qué abre Win+N.") },
+                        say("Win+N opens them there too.", "Win+N las abre también ahí."),
                         Control::Words(&[
                             (say("Main pill", "Píldora principal"), settings::News::Pill),
                             (say("On their own", "Aparte"), settings::News::Own),

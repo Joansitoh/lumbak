@@ -179,7 +179,8 @@ impl Bar {
             Hit::Clock if self.joined() => None,
             Hit::Clock if self.month_apart() || self.news_panel() == Panel::Month => Some(Panel::Month),
             Hit::Widget(Widget::Notes) => Some(Panel::Widget(Widget::Notes)),
-            Hit::Notes => Some(Panel::Notes),
+            // (By the time, in the status pill, or the button of a flat bar.)
+            Hit::Notes => Some(self.news_panel()),
             // (Windows 8.1's pane is of the network and the battery too.)
             Hit::Sign(_) if self.windows81() => Some(Panel::Notes),
             _ => None,

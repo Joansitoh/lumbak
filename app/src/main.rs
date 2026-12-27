@@ -3684,7 +3684,7 @@ fn run() -> Result<()> {
                             bars[i].roll_lyrics(&painter, notches)?;
                             continue;
                         }
-                        if let (Some(Hit::Pill | Hit::System | Hit::Sign(_) | Hit::Tray(_) | Hit::Arrow | Hit::Quick(..) | Hit::Flyout), Some(s)) = (bars[i].hit(at.0, at.1).map(|hit| bars[i].meant(hit)), heard) {
+                        if let (Some(Hit::Pill | Hit::System | Hit::Sign(_) | Hit::Tray(_) | Hit::Arrow | Hit::Quick(..) | Hit::Flyout), Some(s)) = (bars[i].hit(at.0, at.1).map(|hit| if hit == Hit::Notes && bars[i].joined() && bars[i].opened().is_none() { Hit::System } else { bars[i].meant(hit) }), heard) {
                             let to = (s.volume + notches * 0.02).clamp(0.0, 1.0);
                             heard = Some(status::Sound { volume: to, ..s });
                             if !bars.iter().any(tuned_to) {
@@ -4066,7 +4066,7 @@ fn run() -> Result<()> {
                             Some(Hit::Pill) if bars[i].opened() == Some(Panel::Home) && !bars[i].on_row((x, y)) => continue,
                             Some(Hit::System) if bars[i].opened() == Some(Panel::Quick) && !bars[i].on_row((x, y)) => continue,
                             Some(Hit::Widget(widget)) if bars[i].opened() == Some(Panel::Widget(widget)) && !bars[i].on_row((x, y)) => continue,
-                            Some(Hit::Clock) if bars[i].opened() == Some(Panel::Month) && !bars[i].on_row((x, y)) => continue,
+                            Some(Hit::Clock | Hit::Notes) if bars[i].opened() == Some(Panel::Month) && !bars[i].on_row((x, y)) => continue,
                             // (A key of the call: an open panel stays, as it may be its own.)
                             Some(Hit::Talk(key @ (Key::Microphone | Key::Sound | Key::Button(_)))) => {
                                 talks.click(key, &mut pins, (!trial || has("--data")).then_some(&*data)).done(&mut apps, &mind.held);

@@ -295,7 +295,7 @@ mod tests {
                 ("notificaciones", "Notificaciones"), ("música", "Música"), ("spotify", "Música"), ("actualiz", "Actualizaciones"), ("idioma", "Idioma"), ("wifi", "Zona Wi-Fi"),
                 ("monitor", "Monitores"), ("acento", "Color de acento"), ("carrusel", "Carrusel"), ("transparencia", "Efecto de fondo"), ("tecla windows", "Abrir con la tecla Windows"),
             ][..]),
-            (Language::En, &[("restart", "Restart lumbak"), ("calendar", "Calendar"), ("theme", "Style"), ("drives", "Drives"), ("banners", "Hide Windows' own banners"), ("arriba", "")][..]),
+            (Language::En, &[("restart", "Restart lumbak"), ("calendar", "Calendar"), ("theme", "Style"), ("battery", "Battery percentage"), ("banners", "Hide Windows' own banners"), ("arriba", "")][..]),
         ] {
             crate::lang::choose(language);
             let all = everything(&Settings::default())?;

@@ -98,14 +98,9 @@ impl Notes {
 }
 
 impl Bar {
-    /// Where the notifications are. (Windows' own bars have panels of their own for them. And a clock in the status pill has no
-    /// panel for them to be in: they are the main pill's.)
+    /// Where the notifications are. (Windows' own bars have panels of their own for them.)
     pub(in crate::bar) fn news_in(&self) -> News {
-        match self.chosen.notifications {
-            _ if self.flat() => News::Pill,
-            News::Clock if self.joined() => News::Pill,
-            news => news,
-        }
+        if self.flat() { News::Pill } else { self.chosen.notifications }
     }
 
     /// The panel they are in.
@@ -459,6 +454,17 @@ impl Bar {
         self.day_with(self.piled(On::Clock).map_or(0.0, |pile| pile.long.0))
     }
 
+    /// That point along the bar is on the pile by the time, or past it: joined, that is a thing of its own to a click.
+    pub(in crate::bar) fn on_day_pile(&self, along: f32) -> bool {
+        self.joined() && self.piled(On::Clock).is_some() && along >= self.day_pile().0 - self.px(if self.stands() { AFTER.1 } else { AFTER.0 } / 2.0)
+    }
+
+    /// Where that pile starts along the bar, and how long it is.
+    pub(in crate::bar) fn day_pile(&self) -> (f32, f32) {
+        let (from, long) = self.run(self.shapes()[Part::Clock as usize]);
+        (from + long / 2.0 + self.pile_at(On::Clock), self.pile_long(On::Clock))
+    }
+
     /// What is on the clock's pill, for when it is a panel instead.
     pub(in crate::bar) fn day_ends(&self) -> Vec<&windows::UI::Composition::SpriteVisual> {
         std::iter::once(&self.news.day).chain(self.piled(On::Clock).map(|pile| &pile.pin)).map(Pin::visual).collect()
@@ -477,6 +483,7 @@ impl Bar {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::joined::tests::{day, tell};
     use super::super::super::seen::{SIZE, Seen, looked_at};
     use super::*;
     use lumbak_core::month::Date;
@@ -534,8 +541,7 @@ mod tests {
         at.x >= 0.0 && at.y >= 0.0 && at.x + at.w <= SIZE.0 as f32 && at.y + at.h <= SIZE.1 as f32
     }
 
-    /// Each option has them in one place, and no other shows them or says how many there are. (With the clock in the
-    /// status pill, that has no panel for them, they are the main pill's.)
+    /// Each option has them in one place, and no other shows them or says how many there are; also with the clock in the status pill.
     #[test]
     fn they_are_in_one_place() -> Result<()> {
         for (news, place) in [(News::Pill, Panel::Home), (News::Own, Panel::Widget(OF)), (News::Clock, Panel::Month)] {
@@ -557,7 +563,7 @@ mod tests {
         // (One engine to a thread.)
         let mut t = scaled(Settings { notifications: News::Clock, clock_in_status: true, ..Settings::default() }, 1.0)?;
         hold(&mut t, 2, 2, None)?;
-        assert_eq!(ALL.map(|on| t.bar.piled(on).is_some()), [true, false, false]);
+        assert_eq!(ALL.map(|on| t.bar.piled(on).is_some()), [false, false, true]);
         // Turned off in the pill, they aren't there.
         let chosen = Settings { pill_notifications: false, notifications: News::Pill, ..t.bar.chosen().clone() };
         t.bar.set(&chosen)?;
@@ -653,6 +659,137 @@ mod tests {
         Ok(())
     }
 
+    fn spots(t: &Seen, is: Spot) -> Option<Shape> {
+        t.bar.spots.iter().find(|s| s.1 == is).map(|s| s.0)
+    }
+
+    /// With the clock in the status pill they are by the time all the same, and a click of their own: it opens them alone, out of that
+    /// pill, and shuts them from the same place. The rest of the pill has the month under the quick settings, as ever.
+    #[test]
+    fn joined_the_clock_has_them_too() -> Result<()> {
+        for ((look, edge), scale) in all().flat_map(|of| [1.0, 1.25, 1.5].map(|scale| (of, scale))) {
+            let of = format!("{look:?} {edge:?} {scale}");
+            let mut t = scaled(Settings { look, position: edge, notifications: News::Clock, clock_in_status: true, calendar_on_clock: true, ..Settings::default() }, scale)?;
+            let screen = (SIZE.0 as f32 * scale, SIZE.1 as f32 * scale);
+            let on = |t: &Seen, hit| t.bar.point_of(hit).and_then(|(x, y)| t.bar.hit(x, y));
+            let run = |t: &Seen, part: Part| t.bar.run(t.bar.shapes()[part as usize]);
+            let none = [Part::Status, Part::Pill].map(|part| run(&t, part).1);
+            assert!(on(&t, Hit::Clock) == Some(Hit::Clock), "{of}");
+            hold(&mut t, 7, 7, None)?;
+            assert!(run(&t, Part::Status).1 > none[0] && run(&t, Part::Pill).1 == none[1], "{of}");
+            // It ends in the pill, after the time.
+            let (pile, status) = (t.bar.day_pile(), run(&t, Part::Status));
+            assert!(pile.0 + pile.1 <= status.0 + status.1 && pile.0 > run(&t, Part::Clock).0, "{of}");
+            let (x, y) = t.bar.point_of(Hit::Notes).unwrap();
+            assert!(on(&t, Hit::Notes) == Some(Hit::Notes) && t.bar.meant(Hit::Notes) == Hit::Notes && t.bar.flyout_of(Hit::Notes) == Some(Panel::Month), "{of}");
+            let time = t.bar.pair((pile.0 - 20.0 * scale, t.bar.pair((x, y)).1));
+            assert!(t.bar.hit(time.0, time.1).map(|hit| t.bar.meant(hit)) == Some(Hit::System) && on(&t, Hit::Tray(0)) == Some(Hit::Tray(0)), "{of}");
+            looked_at(&t, &format!("joined-notes-{look:?}-{edge:?}-{}-shut", scale * 100.0))?;
+
+            let shut = t.bar.shapes();
+            hold(&mut t, 7, 7, Some(Panel::Month))?;
+            t.bar.open(Some(Panel::Month))?;
+            hold(&mut t, 7, 0, Some(Panel::Month))?;
+            looked_at(&t, &format!("joined-notes-{look:?}-{edge:?}-{}-open", scale * 100.0))?;
+            let panel = t.bar.panel_at(Panel::Month);
+            assert!(panel.x >= 0.0 && panel.y >= 0.0 && panel.x + panel.w <= screen.0 && panel.y + panel.h <= screen.1, "{of} {panel:?}");
+            assert!(t.bar.glass_of(Panel::Month).to() == panel && (look == Look::Base || t.bar.status.to() == panel), "{of}");
+            assert!(has(&t, |spot| matches!(spot, Spot::Note(_))) > 1 && spots(&t, Spot::Earlier).is_none(), "{of}");
+            let card = spots(&t, Spot::Dismiss(3)).unwrap();
+            assert!(t.bar.hit(panel.x + card.x + card.w / 2.0, panel.y + card.y + card.h / 2.0) == Some(Hit::Home(Spot::Dismiss(3))), "{of}");
+            assert!(t.bar.hit(panel.x + 3.0, panel.y + panel.h / 2.0) == Some(Hit::Notes), "{of}");
+            if look == Look::Base {
+                assert!(t.bar.shapes() == shut && on(&t, Hit::Notes) == Some(Hit::Notes), "{of}");
+            } else if edge == Edge::Bottom {
+                // Where the pill was there is nothing else to click.
+                assert!((1..12).all(|n| t.bar.hit(panel.x + panel.w * n as f32 / 12.0, y) == Some(Hit::Notes)), "{of}");
+            }
+            t.bar.open(None)?;
+            assert!(t.bar.shapes() == shut, "{of}");
+            // With none it is as it was, and the panel says so.
+            hold(&mut t, 0, 0, None)?;
+            assert!(run(&t, Part::Status).1 == none[0] && on(&t, Hit::Clock) == Some(Hit::Clock), "{of}");
+            hold(&mut t, 0, 0, Some(Panel::Month))?;
+            assert!(t.bar.spots.is_empty() && t.bar.dates.parts.len() == 1, "{of}");
+        }
+        Ok(())
+    }
+
+    /// How many px of the two aren't the same, but for what a soft edge or the blur may differ.
+    fn apart(a: &lumbak_compose::Shot, b: &lumbak_compose::Shot) -> usize {
+        a.px.iter().zip(&b.px).filter(|(a, b)| a.iter().zip(b.iter()).any(|(a, b)| a.abs_diff(*b) > 24)).count()
+    }
+
+    /// From one panel of the joined pill to the other, and with either option switched while one is open, what is seen in the end is what
+    /// would be there without that: nothing stays over it, nor out of sight.
+    #[test]
+    fn whatever_was_open_the_joined_pill_ends_the_same() -> Result<()> {
+        let joined = Settings { notifications: News::Clock, clock_in_status: true, ..Settings::default() };
+        let mut t = scaled(joined.clone(), 1.0)?;
+        t.bar.days(&day(12))?;
+        tell(&mut t)?;
+        hold(&mut t, 2, 0, Some(Panel::Month))?;
+        let shut = t.seen("joined-ends-shut")?;
+        t.bar.open(Some(Panel::Month))?;
+        let notes = t.seen("joined-ends-notes")?;
+        t.bar.open(Some(Panel::Quick))?;
+        let quick = t.seen("joined-ends-quick")?;
+        assert!(apart(&notes, &quick) > 10_000 && apart(&shut, &notes) > 10_000);
+        t.bar.open(Some(Panel::Month))?;
+        assert!(apart(&t.seen("joined-ends-notes-again")?, &notes) < 60);
+        t.bar.open(None)?;
+        assert!(apart(&t.seen("joined-ends-shut-again")?, &shut) < 60);
+        // Taken apart with each open, and joined with them open.
+        for panel in [Panel::Month, Panel::Quick] {
+            t.bar.open(Some(panel))?;
+            t.bar.set(&Settings { clock_in_status: false, ..joined.clone() })?;
+            assert!(t.bar.opened() == Some(panel) && t.bar.glass_of(panel).to() == t.bar.panel_at(panel));
+            t.bar.open(None)?;
+            t.seen(&format!("joined-ends-apart-{}", panel == Panel::Quick))?;
+            t.bar.open(Some(panel))?;
+            t.bar.set(&joined)?;
+            assert!(t.bar.glass_of(panel).to() == t.bar.panel_at(panel));
+            t.bar.open(None)?;
+            assert!(apart(&t.seen(&format!("joined-ends-back-{}", panel == Panel::Quick))?, &shut) < 60);
+        }
+        // Elsewhere from now on, their panel here has nothing more to show.
+        t.bar.open(Some(Panel::Month))?;
+        t.bar.set(&Settings { notifications: News::Pill, ..joined })?;
+        assert!(t.bar.opened().is_none());
+        Ok(())
+    }
+
+    /// How the joined pill goes from one of its panels to the other, and parts and joins with a pile: pictures for somebody to look at.
+    #[test]
+    fn pictures_of_the_joined_ones_way() -> Result<()> {
+        if std::env::var_os("LUMBAK_SHOTS").is_none() {
+            return Ok(());
+        }
+        for (look, edge) in [(Look::Islands, Edge::Bottom), (Look::Islands, Edge::Left), (Look::Base, Edge::Bottom)] {
+            let joined = Settings { look, position: edge, notifications: News::Clock, clock_in_status: true, ..Settings::default() };
+            let mut t = scaled(joined.clone(), 1.0)?;
+            t.bar.days(&day(12))?;
+            tell(&mut t)?;
+            hold(&mut t, 2, 1, Some(Panel::Month))?;
+            t.seen("joined-way-before")?;
+            let way = |t: &Seen, name: &str| -> Result<()> {
+                for (at, shot) in lumbak_compose::shots(&t.painter, &[&t.bar.screen], &[15, 60, 110, 180, 280, 600])?.iter().enumerate() {
+                    shot.keep(&format!("joined-way-{look:?}-{edge:?}-{name}-{at}"))?;
+                }
+                Ok(())
+            };
+            for (name, to) in [("a-notes", Some(Panel::Month)), ("b-quick", Some(Panel::Quick)), ("c-notes", Some(Panel::Month)), ("d-shut", None)] {
+                t.bar.open(to)?;
+                way(&t, name)?;
+            }
+            for (name, on) in [("e-parts", false), ("f-joins", true)] {
+                t.bar.set(&Settings { clock_in_status: on, ..joined.clone() })?;
+                way(&t, name)?;
+            }
+        }
+        Ok(())
+    }
+
     /// At twice the size it is as long as twice; and with no room for all, only the newest is there, with the number.
     #[test]
     fn they_are_told_the_short_way_and_at_any_scale() -> Result<()> {
@@ -737,6 +874,16 @@ mod tests {
             assert_eq!(pile(&t, On::Pill).icons.iter().map(|icon| icon.at.unwrap().1).collect::<Vec<_>>(), [true, !short]);
             looked_at(&t, &format!("pile-short-{short}"))?;
         }
+        drop(t);
+        // The same by the time in the joined pill, where it is still a click of its own.
+        let mut t = scaled(Settings { notifications: News::Clock, clock_in_status: true, ..Settings::default() }, 1.0)?;
+        hold(&mut t, 7, 7, None)?;
+        let whole = t.bar.status_long();
+        let apps: Vec<_> = (0..18).map(|n| lumbak_platform::wins::Button { app: Seen::app(n % 5) + &n.to_string(), windows: Vec::new(), recent: 0 }).collect();
+        t.bar.show(&t.painter, &mut t.icons, &apps, 0)?;
+        assert!(t.bar.fit.narrow[OF as usize] && t.bar.status_long() <= whole - STEP);
+        assert!(t.bar.point_of(Hit::Notes).and_then(|(x, y)| t.bar.hit(x, y)) == Some(Hit::Notes));
+        looked_at(&t, "pile-short-joined")?;
         Ok(())
     }
 
