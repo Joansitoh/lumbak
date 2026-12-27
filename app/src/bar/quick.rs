@@ -1,5 +1,5 @@
 //! The status pill's panel: in the sections the user has chosen and in that order, the wide tiles, each with how it is
-//! under its name and a list that opens under it; the sliders of the sound, with the volume mixer that opens under it, and of the screens; the small tiles, in pages
+//! under its name and a list that opens by it; the sliders of the sound, with the volume mixer that opens by it, and of the screens; the small tiles, in pages
 //! when there are too many; and the foot, with the battery, the settings, and leaving. Which tiles there are, what each
 //! does and where everything goes is `lumbak_core::quick`'s.
 //!
@@ -747,12 +747,15 @@ impl Bar {
         // (Screens are told apart by name when there are several.)
         let named = q.screens.len() > 1;
         let sliders: Vec<bool> = q.sound.iter().map(|_| false).chain(q.screens.iter().map(|_| named)).collect();
+        // (Where the panel grows from its foot, what opens goes over what was clicked, which stays under the pointer.)
+        let over = !self.screen.hangs();
         let laid = rules::lay(
             &Sizes { panel: wide, edge, gap: px(GAP), apart: px(APART), wide: px(CARD), row: px(row), last: px(LISTED), name: px(NAMED), slider: px(ROW), small: px(SMALL), pages: px(PAGES), foot: px(FOOT) },
             &Asked {
                 sections: &sections,
                 wide: cards.len(),
                 list: under.filter(|_| !rows.is_empty()).map(|under| (under, rows.len())),
+                over,
                 sliders: &sliders,
                 mixer: q.sound.is_some() && !editing,
                 small: small.len(),
@@ -886,7 +889,7 @@ impl Bar {
                                 *was = false;
                             }
                         }
-                        let is = open == Some(one);
+                        let is = (open == Some(one)) != over;
                         if let Some((arrow, _)) = arrow.as_ref().filter(|_| *was != is) {
                             arrow.turn(if is { 180.0 } else { 0.0 })?;
                             *was = is;
@@ -983,10 +986,10 @@ impl Bar {
                         part.inside = Inside::Arrow(arrow, false);
                     }
                     if let Inside::Arrow(arrow, was) = &mut part.inside
-                        && *was != mixes
+                        && *was != (mixes != over)
                     {
-                        arrow.turn(if mixes { 180.0 } else { 0.0 })?;
-                        *was = mixes;
+                        *was = mixes != over;
+                        arrow.turn(if *was { 180.0 } else { 0.0 })?;
                     }
                 }
                 What::Small(n) => {
@@ -1282,13 +1285,13 @@ mod tests {
     }
 
     #[test]
-    fn the_mixer_opens_under_the_volume_with_a_slider_for_each_app() -> Result<()> {
+    fn the_mixer_opens_by_the_volume_with_a_slider_for_each_app() -> Result<()> {
         told(&Settings::default(), |bar, tell| {
             let before = bar.quick.size.1;
             bar.quick_mix();
             tell(bar)?;
-            // Its three rows, and the way to Windows' own.
-            assert_eq!(bar.quick.size.1, before + 3.0 * MIXED + LISTED);
+            // Its three rows, and the way to Windows' own, apart from the button under it.
+            assert_eq!(bar.quick.size.1, before + 3.0 * MIXED + LISTED + GAP);
             assert!(bar.mixing() && bar.quick.parts.iter().all(|p| p.new == matches!(p.key, Key::Row(..) | Key::App(..))));
             for spot in [4, 1, 2].into_iter().flat_map(|id| [Spot::App(id), Spot::Hush(id)]) {
                 assert!(bar.quick.spots.iter().any(|(_, s)| *s == spot), "{spot:?}");
@@ -1304,6 +1307,32 @@ mod tests {
             assert!(!bar.mixing() && bar.quick.size.1 == before);
             Ok(())
         })
+    }
+
+    /// On every edge, what opens a list is where it was once it has opened, and shuts it.
+    #[test]
+    fn what_opens_a_list_stays_under_the_pointer() -> Result<()> {
+        for position in [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right] {
+            told(&Settings { position, ..Settings::default() }, |bar, tell| {
+                for spot in [Spot::Mixer, Spot::List(Tile::Sound), Spot::List(Tile::Power)] {
+                    let place = |bar: &Bar| {
+                        let (panel, at) = (bar.panel_at(Panel::Quick), bar.quick.spots.iter().find(|s| s.1 == spot).unwrap().0);
+                        Shape { x: panel.x + at.x, y: panel.y + at.y, ..at }
+                    };
+                    let was = place(bar);
+                    for _ in 0..2 {
+                        match spot {
+                            Spot::List(tile) => bar.quick_list(tile),
+                            _ => bar.quick_mix(),
+                        }
+                        tell(bar)?;
+                        assert_eq!(place(bar), was, "{position:?} {spot:?}");
+                    }
+                }
+                Ok(())
+            })?;
+        }
+        Ok(())
     }
 
     #[test]

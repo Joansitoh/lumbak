@@ -221,11 +221,13 @@ While the program takes the answer the line dims; taken, the notification goes; 
 there are is decided in `lumbak_core::toast`, with tests.
 
 **The quick settings** are the status pill, grown the same way (`app/src/bar/quick.rs`), in up to four sections, which the user
-chooses and orders: the *wide tiles*, two in a row, each with how it is under its name and a list that opens under its row, one at a
-time; the *sliders*, the volume (its glyph mutes, and an arrow at its end opens the volume mixer under it) and one for each screen whose brightness can be set; the *small tiles*, four in a
+chooses and orders: the *wide tiles*, two in a row, each with how it is under its name and a list that opens by its row, one at a
+time; the *sliders*, the volume (its glyph mutes, and a button under it opens the volume mixer) and one for each screen whose brightness can be set; the *small tiles*, four in a
 row; and the *foot*, always the last: the battery, lumbak's settings, locking, and leaving (sleep, restart, shut down: asked
 for twice, the power button and then which). The panel is as high as it has to be, and never higher than its room: then the
-small tiles go in pages, with dots under them and the wheel over them. One panel is open at a time.
+small tiles go in pages, with dots under them and the wheel over them. One panel is open at a time. What opens a list stays where it was, to
+shut it with another click (`Asked::over`): a panel that stands on the bar grows upwards, so its lists open over what was clicked, and their
+arrows point there; in one that hangs they open under it.
 
 `lumbak_core::quick` is the one table of the tiles: their names in `settings.toml`, whether a PC has each, what a press on it does,
 and where everything goes in the panel (`lay`), with tests. `app/src/quick.rs` does it, for this panel and for the tiles of Windows 10's

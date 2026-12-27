@@ -250,8 +250,11 @@ pub struct Sizes {
 pub struct Asked<'a> {
     pub sections: &'a [Section],
     pub wide: usize,
-    /// The list that is open: what it is under (a wide tile, or a slider), and how many rows it has.
+    /// The list that is open: what it is of (a wide tile, or a slider), and how many rows it has. It is under it.
     pub list: Option<(What, usize)>,
+    /// It opens over that instead: in a panel whose foot stays where it is as it grows, so does what was clicked, and another click
+    /// there shuts it.
+    pub over: bool,
     /// Each slider, and whether it has a name over it.
     pub sliders: &'a [bool],
     /// Under the first of them there is the button of the volume mixer.
@@ -392,12 +395,20 @@ fn with(s: &Sizes, asked: &Asked, rows: usize, racks: usize, list: usize) -> Lai
                     }
                     // One that is alone has the row for itself.
                     let many = WIDE.min(asked.wide - first);
+                    let lists = matches!(of, Some(What::Wide(of)) if of / WIDE == first / WIDE);
+                    if lists && asked.over {
+                        for n in 0..list {
+                            put(What::Row(n), s.edge, y, inner, listed(n));
+                            y += listed(n);
+                        }
+                        y += s.gap;
+                    }
                     for n in 0..many {
                         let (x, w) = across(n, many);
                         put(What::Wide(first + n), x, y, w, s.wide);
                     }
                     y += s.wide;
-                    if matches!(of, Some(What::Wide(of)) if of / WIDE == first / WIDE) {
+                    if lists && !asked.over {
                         y += s.gap;
                         for n in 0..list {
                             put(What::Row(n), s.edge, y, inner, listed(n));
@@ -414,7 +425,9 @@ fn with(s: &Sizes, asked: &Asked, rows: usize, racks: usize, list: usize) -> Lai
                     }
                     put(What::Slider(n), s.edge, y, inner, s.slider);
                     y += s.slider;
-                    if n == 0 && asked.mixer {
+                    // (The mixer's button is between the slider and its list, or after both.)
+                    let button = n == 0 && asked.mixer;
+                    if button && !asked.over {
                         put(What::Mixer, s.edge, y, inner, s.last);
                         y += s.last + s.gap;
                     }
@@ -423,6 +436,13 @@ fn with(s: &Sizes, asked: &Asked, rows: usize, racks: usize, list: usize) -> Lai
                             put(What::Row(n), s.edge, y, inner, listed(n));
                             y += listed(n);
                         }
+                        if button && asked.over {
+                            y += s.gap;
+                        }
+                    }
+                    if button && asked.over {
+                        put(What::Mixer, s.edge, y, inner, s.last);
+                        y += s.last + s.gap;
                     }
                 }
             }
@@ -469,7 +489,7 @@ mod tests {
 
     const SIZES: Sizes = Sizes { panel: 360.0, edge: 18.0, gap: 8.0, apart: 14.0, wide: 56.0, row: 34.0, last: 34.0, name: 18.0, slider: 40.0, small: 68.0, pages: 24.0, foot: 32.0 };
     const SECTIONS: [Section; 4] = [Section::Wide, Section::Sliders, Section::Small, Section::Foot];
-    const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, list: None, sliders: &[false, false], mixer: false, small: 8, page: 0, more: 0, shelf: 0, most: 1000.0 };
+    const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, list: None, over: false, sliders: &[false, false], mixer: false, small: 8, page: 0, more: 0, shelf: 0, most: 1000.0 };
     /// A PC with all of it, and one with none.
     const ALL: State = State { wifi: Some(true), bluetooth: Some(false), quiet: Some(false), dark: Some(true), awake: false, mode: Some(Mode::Balanced), sound: true, battery: true };
     const NONE: State = State { wifi: None, bluetooth: None, quiet: None, dark: None, awake: false, mode: None, sound: false, battery: false };
@@ -557,6 +577,21 @@ mod tests {
         let y = |laid: &Laid, what| at(laid, what).map_or(0.0, |p| p.y);
         assert_eq!((y(&open, What::Row(0)), y(&open, What::Wide(0))), (SIZES.edge + SIZES.wide + SIZES.gap, SIZES.edge));
         assert_eq!([What::Wide(2), What::Slider(0), What::Small(7), What::Foot].map(|w| y(&open, w) - y(&shut, w)), [open.high - shut.high; 4]);
+    }
+
+    /// From the panel's foot, what was clicked and all under it stay where they are.
+    #[test]
+    fn a_list_that_opens_over_what_was_clicked_moves_nothing_under_it() {
+        let over = Asked { over: true, mixer: true, ..ASKED };
+        let shut = lay(&SIZES, &over);
+        for (of, clicked) in [(0, What::Wide(0)), (3, What::Wide(3)), (9, What::Mixer)] {
+            let open = lay(&SIZES, &Asked { list: Some((if of == 9 { What::Slider(0) } else { What::Wide(of) }, 3)), ..over });
+            sound(&open);
+            assert!(open.high > shut.high);
+            let from_foot = |laid: &Laid, what| at(laid, what).map(|p| laid.high - p.y);
+            let under = shut.places.iter().skip_while(|(what, _)| *what != clicked).filter(|(what, _)| !matches!(what, What::Wide(_)) || *what == clicked);
+            under.for_each(|(what, _)| assert_eq!(from_foot(&open, *what), from_foot(&shut, *what), "{of}: {what:?}"));
+        }
     }
 
     #[test]
