@@ -31,8 +31,10 @@ pub struct Scene {
     monitor: RECT,
     edge: Edge,
     rows: (i32, i32),
-    /// What there was the last time: which rows, all the screens, and the windows.
-    seen: ((i32, i32), RECT, Vec<Seen>),
+    /// The parts of the screens that are seen through a glass: a window in none of them is not in the picture.
+    through: Vec<RECT>,
+    /// What there was the last time: through what, all the screens, and the windows.
+    seen: (Vec<RECT>, RECT, Vec<Seen>),
     /// From the front.
     shots: Vec<Shot>,
     desktop: Option<Shot>,
@@ -50,8 +52,9 @@ impl Scene {
     pub fn new(comp: &Compositor, glass: HWND, monitor: RECT, edge: Edge, rows: (i32, i32)) -> Result<Self> {
         let (holder, all) = (comp.CreateContainerVisual()?, comp.CreateContainerVisual()?);
         holder.Children()?.InsertAtTop(&all)?;
-        let mut s = Scene { glass, comp: comp.clone(), holder, all, monitor, edge, rows, seen: Default::default(), shots: Vec::new(), desktop: None };
+        let mut s = Scene { glass, comp: comp.clone(), holder, all, monitor, edge, rows, through: Vec::new(), seen: Default::default(), shots: Vec::new(), desktop: None };
         s.fit(rows)?;
+        s.through = vec![s.whole()];
         s.look(&there());
         Ok(s)
     }
@@ -61,12 +64,28 @@ impl Scene {
         self.rows = rows;
         let p = part(self.edge, &self.monitor, rows);
         self.all.SetOffset(Vector3 { X: -p.left as f32, Y: -p.top as f32, Z: 0.0 })?;
-        self.holder.SetSize(Vector2 { X: (p.right - p.left) as f32, Y: (p.bottom - p.top) as f32 })?;
-        let windows = std::mem::take(&mut self.seen.2);
-        if !windows.is_empty() {
+        self.holder.SetSize(Vector2 { X: (p.right - p.left) as f32, Y: (p.bottom - p.top) as f32 })
+    }
+
+    /// Only what is seen through these parts of the screens counts (None: all that is shown of the monitor): the rest
+    /// would have the picture taken again for all it paints.
+    pub fn through(&mut self, parts: Option<Vec<RECT>>) {
+        let parts = parts.unwrap_or_else(|| vec![self.whole()]);
+        if parts != self.through {
+            self.through = parts;
+            let windows = std::mem::take(&mut self.seen.2);
             self.lay(windows);
         }
-        Ok(())
+    }
+
+    /// The part shown, in px of the screens.
+    fn whole(&self) -> RECT {
+        let p = self.part();
+        RECT { left: self.monitor.left + p.left, top: self.monitor.top + p.top, right: self.monitor.left + p.right, bottom: self.monitor.top + p.bottom }
+    }
+
+    pub fn monitor(&self) -> &RECT {
+        &self.monitor
     }
 
     pub fn rows(&self) -> (i32, i32) {
@@ -104,13 +123,12 @@ impl Scene {
         let size = |n| unsafe { GetSystemMetrics(n) };
         let (x, y) = (size(SM_XVIRTUALSCREEN), size(SM_YVIRTUALSCREEN));
         let screens = RECT { left: x, top: y, right: x + size(SM_CXVIRTUALSCREEN), bottom: y + size(SM_CYVIRTUALSCREEN) };
-        let now = (self.rows, screens, there);
+        let now = (self.through.clone(), screens, there);
         if self.seen == now && !new {
             return false;
         }
-        let moved = (self.seen.0, self.seen.1) != (now.0, now.1);
-        let (monitor, p) = (self.monitor, part(self.edge, &self.monitor, self.rows));
-        let part = RECT { left: monitor.left + p.left, top: monitor.top + p.top, right: monitor.left + p.right, bottom: monitor.top + p.bottom };
+        let moved = (&self.seen.0, self.seen.1) != (&now.0, now.1);
+        let monitor = self.monitor;
         let Ok(kids) = self.all.Children() else { return false };
         let mut old = std::mem::take(&mut self.shots);
         let same = old.len() == now.2.len() && old.iter().zip(&now.2).all(|(s, t)| s.of == t.0);
@@ -118,7 +136,7 @@ impl Scene {
             let kept = old.iter().position(|s| s.of == h).map(|i| old.remove(i));
             let Some(mut s) = kept.or_else(|| self.shoot(h).ok()) else { continue };
             if moved || (s.at, s.opacity) != (at, opacity) {
-                s.place(at, opacity, &monitor, &part);
+                s.place(at, opacity, &monitor, &now.0);
             }
             self.shots.push(s);
         }
@@ -131,7 +149,7 @@ impl Scene {
             }
         }
         if let Some(d) = self.desktop.as_mut().filter(|d| moved || new || d.at != screens) {
-            d.place(screens, 255, &monitor, &part);
+            d.place(screens, 255, &monitor, &now.0);
         }
         self.seen = now;
         true
@@ -139,14 +157,14 @@ impl Scene {
 }
 
 impl Shot {
-    fn place(&mut self, at: RECT, opacity: u8, monitor: &RECT, part: &RECT) {
+    fn place(&mut self, at: RECT, opacity: u8, monitor: &RECT, through: &[RECT]) {
         let (w, h) = (at.right - at.left, at.bottom - at.top);
         if (w, h, opacity) != (self.at.right - self.at.left, self.at.bottom - self.at.top, self.opacity) {
             unsafe { _ = DwmUpdateThumbnailProperties(self.print.id, &how((w, h), opacity)) };
         }
-        // One that isn't in the part shown is kept but not drawn: the picture would be taken again for all it
-        // paints. Nor is it moved then, for Windows to have nothing to do.
-        let shown = meet(&at, part);
+        // One that isn't seen is kept but not drawn: the picture would be taken again for all it paints. Nor is it
+        // moved then, for Windows to have nothing to do.
+        let shown = through.iter().any(|part| meet(&at, part));
         if shown {
             _ = self.print.holder.SetOffset(Vector3 { X: (at.left - monitor.left) as f32, Y: (at.top - monitor.top) as f32, Z: 0.0 });
         }
@@ -256,10 +274,15 @@ pub struct Watch {
 /// Go on looking this many times once nothing moves: what Windows slides into place by itself says
 /// little along the way.
 const LOOKS: u32 = 12;
-/// The least time between two looks: no more than the lens takes pictures (120 a second).
+/// The least time between two looks: no more than the lens takes pictures while something moves (120 a second).
 pub const PACE: Duration = Duration::from_micros(8333);
 
 impl Watch {
+    /// Whether a window is being moved.
+    pub fn moving(&self) -> bool {
+        !self.moving.is_empty()
+    }
+
     /// Listen while there is a scene, and only then.
     pub fn listen(&mut self, on: bool) {
         if on == !self.hooks.is_empty() {

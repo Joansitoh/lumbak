@@ -1224,15 +1224,22 @@ already turned down in v1.
 
 - One lens per monitor, whatever the number of glasses, and one device and one thread ("lens") for all of them.
 - Live pictures of the windows behind (as `Thumb`'s) on a visual of no window; Windows takes a picture of that visual when
-  something in it changes, 120 a second at most.
+  something in it changes. **Each picture costs about 1 Mcycle, some six times what drawing the glasses from it does**, so
+  what is saved is pictures: 120 a second while a glass or a window moves, 60 while something changes behind a glass, 20
+  once 30 in a row had nothing new under one. While the glasses are still, a window that is behind none of them is left
+  out, so the one that ends just over the bar costs nothing. And the light picture is read back and compared: if nothing
+  changed under a glass, nothing is drawn, nor has the desktop to be put together again.
+  (Not of use, tried: Windows' list of what changed is always "all of it" for a visual, and showing only the part of a
+  window that is behind doesn't stop what the rest of it paints from counting.)
 - Each picture is made smaller twice, once for all the glasses: a third of the size, blurred lightly, and a twelfth,
   blurred a lot. Two draws of few px (36 reads each) instead of dozens of reads at every px of glass, and Windows has
   its picture back at once. One shader draws every glass from those two into one swap chain.
 - Each glass shows its part of that swap chain, laid so that every px is where it is on the monitor and cut by the
   glass's own clip. So the shape, the edge and the content are still the compositor's; only the bend inside needs
   the shape on our side, from the spring's model. While a glass moves the thread draws at each refresh; at rest it sleeps.
-- Only the rows from the highest glass down are pictured and drawn; with the bar at the top, those from the edge to the
-  foot of the lowest glass, in the same steps, and with a bar at a side the columns, as many as it needs.
+- Only the rows from the highest glass down are pictured and drawn (while one goes up or down, in steps with some to
+  spare); with the bar at the top, those from the edge to the foot of the lowest glass, and with a bar at a side the
+  columns, as many as it needs.
 - The lens draws the whole glass, tint and light included. The compositor's blur, tint and line are still there under it,
   not shown: they come back whenever the lens has nothing: before the first picture, when the graphics card
   goes away (it comes back by itself), or for good where it can't be had. All follow one number of the lens'.
@@ -1259,13 +1266,13 @@ already turned down in v1.
 | Threads | 4-5 | 20-22 (one ours, the rest the driver's and Windows') |
 | Graphics driver loaded | no | yes |
 | Processor, nothing changing behind | under 0.1 Mcycles/s | 0.7 Mcycles/s |
-| Processor, something changing behind | under 0.1 | 45-130 Mcycles/s (1-3 % of a core), about 15 % more than without the blurring |
+| Processor, something changing 100 times a second behind a glass | under 0.1 | 94 Mcycles/s (2 % of a core; 135 before) |
+| The same beside the glasses, or in the part of a window that is not under one | under 0.1 | 29 (155 before) |
+| The same in a window that ends just over the bar | under 0.1 | 4 (185 before) |
 | Graphics card, something moving behind | — | 1-2 %, our process only |
 | Desktop's refreshes in 2.2 s, while one grows | 271-278 | 304-340 |
 
-Going back to glass everywhere lets the device go: the driver leaves the process and 8-10 MB stay. "Changing behind" is
-any change in a window that reaches those rows, even in a part of it that is not behind the bar (a spinner in an app
-is enough): Windows offers no way to be told less. On WARP instead of the card there is no driver, but it takes half a
+Going back to glass everywhere lets the device go: the driver leaves the process and 8-10 MB stay. On WARP instead of the card there is no driver, but it takes half a
 core (1350-1800 Mcycles/s).
 
 ## Who paints, who moves

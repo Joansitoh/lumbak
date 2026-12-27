@@ -20,6 +20,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- Liquid glass uses far less: it no longer works for what changes on the screen but isn't behind it, and its panels close without a bright frame.
 - The icons' background takes any color, as their border does.
 - The calendar can open from the clock instead of the main pill (Settings > Taskbar > Clock).
 - Turn the wheel over an app whose previews are open to change its volume, as over the previews themselves; the preview shows the level, and hides it again when you stop.

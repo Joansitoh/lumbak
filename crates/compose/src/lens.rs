@@ -36,6 +36,15 @@ use windows::Win32::System::WinRT::Direct3D11::{CreateDirect3D11DeviceFromDXGIDe
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HRESULT, Interface, PCSTR, Result, h, s, w};
 
+/// The least time between two pictures of what is behind while nothing moves, and while what changes there is not seen
+/// through any glass. (While something moves: `PACE`.) A picture is what costs, much more than drawing the glasses.
+const CALM: Duration = Duration::from_micros(16_666);
+const QUIET: Duration = Duration::from_millis(50);
+/// So many pictures in a row with nothing new under a glass, and it is quiet.
+const SAME: u32 = 30;
+/// How far out of a glass something still colours it a little, px at 100 %.
+const NEAR: f32 = 6.0;
+
 /// Glasses a monitor can have (lens.hlsl's too).
 const MOST: usize = 32;
 const FORMAT: DirectXPixelFormat = DirectXPixelFormat::B8G8R8A8UIntNormalized;
@@ -242,8 +251,9 @@ impl Bench {
         }
         let mut busy = false;
         if let Some(card) = &self.card {
+            let dragged = self.watch.moving();
             for v in &mut self.views {
-                busy |= v.step(engine, card).unwrap_or(false);
+                busy |= v.step(engine, card, dragged).unwrap_or(false);
             }
         }
         self.watch.listen(self.views.iter().any(|v| v.live.is_some()));
@@ -281,6 +291,9 @@ struct Live {
     session: GraphicsCaptureSession,
     size: SizeInt32,
     scale: f32,
+    /// The least time between two, as Windows was told; and how many came with nothing new under a glass.
+    pace: Duration,
+    same: u32,
     /// The last one, blurred. After the part shown changes it is still the old one until the next comes.
     last: Option<Blurred>,
 }
@@ -309,15 +322,20 @@ fn deep(edge: Edge, monitor: &RECT) -> i32 {
 }
 
 /// The rows needed for these glasses to be drawn all along their way, from the edge they are at (the top one if they
-/// hang), in steps, so that a small move doesn't change them. For a bar at a side, the columns.
+/// hang): in steps, so that a small move doesn't change them, and no more than there is glass while none goes up or down.
+/// For a bar at a side, the columns.
 fn rows_of(panes: &[Pane], now: Instant, height: i32, edge: Edge) -> (i32, i32) {
     let axis = if edge.stands() { 0 } else { 1 };
     let to = |p: &Pane| if edge.stands() { (p.to.x, p.to.w) } else { (p.to.y, p.to.h) };
+    let still = !panes.iter().any(|p| going(&p.moves[axis], to(p).0, now) || going(&p.moves[axis + 2], to(p).1, now));
     if starts(edge) {
         let last = panes.iter().map(|p| (p.moves[axis].value(now) + p.moves[axis + 2].value(now)).max(to(p).0 + to(p).1)).fold(0.0, f32::max);
-        return (0, ((last as i32).saturating_add(32 + 63).div_euclid(64) * 64).min(height));
+        return (0, if still { (last.ceil() as i32).clamp(1, height) } else { ((last as i32).saturating_add(32 + 63).div_euclid(64) * 64).min(height) });
     }
     let first = panes.iter().map(|p| p.moves[axis].value(now).min(to(p).0)).fold(f32::MAX, f32::min);
+    if still {
+        return ((first as i32).clamp(0, (height - 1).max(0)), height);
+    }
     // (32: what a spring may go past its end.)
     (((first as i32).saturating_sub(32).div_euclid(64) * 64).clamp(0, (height - 64).max(0)), height)
 }
@@ -337,7 +355,19 @@ impl View {
         (self.swap, self.shaded) = (None, None);
     }
 
-    fn step(&mut self, engine: &Engine, card: &Card) -> Result<bool> {
+    /// What is seen through the glasses, in px of the screens, once they are still.
+    fn through(&self) -> Vec<RECT> {
+        let (left, top, near) = (self.monitor.left as f32, self.monitor.top as f32, NEAR * self.scale);
+        let one = |p: &Pane| {
+            let (back, up) = self.edge.pair((p.slid.map_or(0.0, |(_, end)| end), 0.0));
+            let (x, y) = (left + p.to.x - back, top + p.to.y - up);
+            RECT { left: (x - near) as i32, top: (y - near) as i32, right: (x + p.to.w + near).ceil() as i32, bottom: (y + p.to.h + near).ceil() as i32 }
+        };
+        self.panes.iter().map(one).collect()
+    }
+
+    /// `dragged`: a window is being moved.
+    fn step(&mut self, engine: &Engine, card: &Card, dragged: bool) -> Result<bool> {
         if !self.on || self.panes.is_empty() {
             return Ok(false);
         }
@@ -354,9 +384,12 @@ impl View {
         if self.live.is_none() {
             self.live = Some(Live::new(engine, card, self.showing, self.monitor, self.scale, self.edge, rows)?);
         }
+        let through = (!moving).then(|| self.through());
         let Some(live) = &mut self.live else { return Ok(false) };
         live.fit(card, rows)?;
-        let new = live.take(card)?;
+        live.scene.through(through.clone());
+        let new = live.take(card, through.as_deref())?;
+        live.hurry(if moving || dragged { PACE } else if live.same < SAME { CALM } else { QUIET });
         if new || moving || self.dirty || !fits {
             self.dirty = moving; // (once more when it has stopped)
             self.draw(card, if moving { now - late() } else { now })?;
@@ -437,7 +470,7 @@ impl Live {
         let session = pool.CreateCaptureSession(&GraphicsCaptureItem::CreateFromVisual(&scene.holder)?)?;
         _ = session.SetMinUpdateInterval(TimeSpan { Duration: PACE.as_nanos() as i64 / 100 }); // (60 a second where it can't be said)
         session.StartCapture()?;
-        Ok(Live { scene, pool, session, size, scale, last: None })
+        Ok(Live { scene, pool, session, size, scale, pace: PACE, same: 0, last: None })
     }
 
     fn fit(&mut self, card: &Card, rows: (i32, i32)) -> Result<()> {
@@ -450,8 +483,17 @@ impl Live {
         Ok(())
     }
 
-    /// The newest picture, if one came, blurred. Windows has its own back at once.
-    fn take(&mut self, card: &Card) -> Result<bool> {
+    /// Take them no closer together than this.
+    fn hurry(&mut self, pace: Duration) {
+        if pace != self.pace {
+            self.pace = pace;
+            _ = self.session.SetMinUpdateInterval(TimeSpan { Duration: pace.as_nanos() as i64 / 100 });
+        }
+    }
+
+    /// The newest picture, if one came, blurred. Windows has its own back at once. Whether anything is new in it:
+    /// `through` these parts of the screens, or anywhere.
+    fn take(&mut self, card: &Card, through: Option<&[RECT]>) -> Result<bool> {
         let mut newest: Option<Direct3D11CaptureFrame> = None;
         while let Ok(f) = self.pool.TryGetNextFrame() {
             if let Some(old) = newest.replace(f) {
@@ -459,8 +501,8 @@ impl Live {
             }
         }
         let Some(f) = newest else { return Ok(false) };
-        let good = f.ContentSize()? == self.size; // (or of the part shown before)
-        if good {
+        let mut new = f.ContentSize()? == self.size; // (or of the part shown before)
+        if new {
             if self.last.as_ref().is_none_or(|b| b.of != self.size) {
                 self.last = Some(card.blurred(self.size, self.scale)?);
             }
@@ -471,11 +513,16 @@ impl Live {
                 if let Some(b) = &mut self.last {
                     card.blur(&made(view)?, b);
                     b.corner = (p.left, p.top);
+                    match through {
+                        Some(parts) => new = card.other(b, self.scene.monitor(), parts)?,
+                        None => b.was.clear(),
+                    }
+                    self.same = if new { 0 } else { self.same + 1 };
                 }
             }
         }
         _ = f.Close();
-        Ok(good)
+        Ok(new)
     }
 }
 
@@ -499,6 +546,19 @@ struct Blurred {
     /// The size of what it was made from, and the monitor's px that starts at.
     of: SizeInt32,
     corner: (i32, i32),
+    /// The light one where the processor can read it, and what was there the time before (nothing: not known).
+    read: ID3D11Texture2D,
+    was: Vec<u8>,
+}
+
+/// The px of a small picture that show that part of the big one, from here to there: x, then y.
+fn within(part: &RECT, corner: (i32, i32), of: SizeInt32, (w, h): (u32, u32)) -> [std::ops::Range<usize>; 2] {
+    let axis = |from: i32, to: i32, of: i32, n: u32| {
+        let px = |v: i32| v as f32 * n as f32 / of.max(1) as f32;
+        let end = (px(to).ceil().max(0.0) as usize).min(n as usize);
+        (px(from).max(0.0) as usize).min(end)..end
+    };
+    [axis(part.left - corner.0, part.right - corner.0, of.Width, w), axis(part.top - corner.1, part.bottom - corner.1, of.Height, h)]
 }
 
 struct Small {
@@ -635,7 +695,34 @@ impl Card {
             Ok(Small { size: (size[0], size[1]), to: made(to)?, from: made(from)? })
         };
         // (As wide a blur at any scale. The smaller the picture, the more is blurred: they were 4 and 16, too much for the owner.)
-        Ok(Blurred { light: small(3.0 * scale)?, deep: small(12.0 * scale)?, of: size, corner: (0, 0) })
+        let (light, mut read) = (small(3.0 * scale)?, None);
+        let d = D3D11_TEXTURE2D_DESC { Width: light.size.0, Height: light.size.1, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_STAGING, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..Default::default() };
+        unsafe { self.device.CreateTexture2D(&d, None, Some(&mut read))? };
+        Ok(Blurred { light, deep: small(12.0 * scale)?, of: size, corner: (0, 0), read: made(read)?, was: Vec::new() })
+    }
+
+    /// Whether what is seen through those parts of the screens is other than in the picture before. A few px to read:
+    /// much less than drawing all the glasses and having the desktop put together again.
+    unsafe fn other(&self, b: &mut Blurred, monitor: &RECT, parts: &[RECT]) -> Result<bool> {
+        let (w, h) = (b.light.size.0 as usize * 4, b.light.size.1 as usize);
+        let mut other = b.was.len() != w * h;
+        b.was.resize(w * h, 0);
+        unsafe {
+            self.ctx.CopyResource(&b.read, &b.light.to.GetResource()?);
+            let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+            self.ctx.Map(&b.read, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
+            let row = |y: usize| std::slice::from_raw_parts(m.pData.cast::<u8>().add(y * m.RowPitch as usize), w);
+            let corner = (monitor.left + b.corner.0, monitor.top + b.corner.1);
+            other = other || parts.iter().any(|p| {
+                let [x, mut y] = within(p, corner, b.of, b.light.size);
+                y.any(|y| row(y)[x.start * 4..x.end * 4] != b.was[y * w..][x.start * 4..x.end * 4])
+            });
+            for (y, was) in b.was.chunks_exact_mut(w).enumerate() {
+                was.copy_from_slice(row(y));
+            }
+            self.ctx.Unmap(&b.read, 0);
+        }
+        Ok(other)
     }
 
     unsafe fn blur(&self, behind: &ID3D11ShaderResourceView, Blurred { light, deep, .. }: &Blurred) {
@@ -705,11 +792,12 @@ mod tests {
             Pane { id: 0, tint: [0.0; 4], moves: [Motion::rest(0.0), m, Motion::rest(100.0), Motion::rest(40.0), Motion::rest(20.0)], to: at, slid: None }
         };
         let top_of = |panes: &[Pane]| rows_of(panes, now, 1440, Edge::Bottom);
-        assert_eq!(top_of(&[pane(1390.0, 1390.0)]), (1344, 1440));
+        assert_eq!(top_of(&[pane(1390.0, 1390.0)]), (1390, 1440)); // still: not a row more
+        assert_eq!(top_of(&[pane(1390.0, 1388.0)]), (1344, 1440));
         assert_eq!(top_of(&[pane(1390.0, 1390.0), pane(1390.0, 900.0)]), (832, 1440)); // grows: room at once
         assert_eq!(top_of(&[pane(900.0, 1390.0)]), (832, 1440)); // shrinks: still there
-        assert_eq!(top_of(&[pane(10.0, 10.0)]), (0, 1440));
-        assert_eq!(top_of(&[pane(1448.0, 1448.0)]), (1376, 1440)); // under the edge, waiting to come in
+        assert_eq!(top_of(&[pane(10.0, 10.0)]), (10, 1440));
+        assert_eq!(top_of(&[pane(1448.0, 1448.0)]), (1439, 1440)); // under the edge, waiting to come in
     }
 
     #[test]
@@ -722,11 +810,22 @@ mod tests {
             Pane { id: 0, tint: [0.0; 4], moves: [Motion::rest(0.0), Motion::rest(y), Motion::rest(100.0), m, Motion::rest(20.0)], to: at, slid: None }
         };
         let rows = |panes: &[Pane]| rows_of(panes, now, 1440, Edge::Top);
-        assert_eq!(rows(&[pane(40.0, 40.0, 6.0)]), (0, 128)); // 46 and what a spring may go past
+        assert_eq!(rows(&[pane(40.0, 40.0, 6.0)]), (0, 46));
+        assert_eq!(rows(&[pane(40.0, 42.0, 6.0)]), (0, 128)); // and what a spring may go past
         assert_eq!(rows(&[pane(40.0, 40.0, 6.0), pane(40.0, 508.0, 6.0)]), (0, 576)); // grows: room at once
         assert_eq!(rows(&[pane(508.0, 40.0, 6.0)]), (0, 576)); // shrinks: still there
-        assert_eq!(rows(&[pane(40.0, 40.0, -48.0)]), (0, 64)); // over the edge, waiting to come in
-        assert_eq!(rows(&[pane(1430.0, 1430.0, 6.0)]), (0, 1440));
+        assert_eq!(rows(&[pane(40.0, 40.0, -48.0)]), (0, 1)); // over the edge, waiting to come in
+        assert_eq!(rows(&[pane(1430.0, 1430.0, 6.0)]), (0, 1436));
+    }
+
+    #[test]
+    fn only_the_px_under_a_glass_are_looked_at() {
+        let of = SizeInt32 { Width: 1920, Height: 48 };
+        let part = |left, top, right, bottom| within(&RECT { left, top, right, bottom }, (1920, 1032), of, (640, 16));
+        assert_eq!(part(2220, 1035, 2520, 1080), [100..200, 1..16]);
+        assert_eq!(part(1900, 1000, 1930, 1200), [0..4, 0..16]); // what sticks out is not there
+        assert_eq!(part(0, 0, 100, 100), [0..0, 0..0]);
+        assert_eq!(part(5000, 2000, 5100, 2100), [640..640, 16..16]);
     }
 
     /// At a side only the columns with glass are pictured, however long the row is.
@@ -737,8 +836,8 @@ mod tests {
             let at = Shape { x, y: 200.0, w, h: 900.0, r: 20.0 };
             Pane { id: 0, tint: [0.0; 4], moves: at.numbers().map(|(_, v)| Motion::rest(v)), to: at, slid: None }
         };
-        assert_eq!(rows_of(&[pane(6.0, 44.0)], now, 2560, Edge::Left), (0, 128));
-        assert_eq!(rows_of(&[pane(2510.0, 44.0)], now, 2560, Edge::Right), (2432, 2560));
+        assert_eq!(rows_of(&[pane(6.0, 44.0)], now, 2560, Edge::Left), (0, 50));
+        assert_eq!(rows_of(&[pane(2510.0, 44.0)], now, 2560, Edge::Right), (2510, 2560));
         let monitor = RECT { left: 100, top: 50, right: 2660, bottom: 1490 };
         assert_eq!(part(Edge::Right, &monitor, (2432, 2560)), RECT { left: 2432, top: 0, right: 2560, bottom: 1440 });
         assert_eq!(part(Edge::Bottom, &monitor, (1344, 1440)), RECT { left: 0, top: 1344, right: 2560, bottom: 1440 });

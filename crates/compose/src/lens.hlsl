@@ -81,7 +81,8 @@ float4 ps(V i) : SV_Target {
 
     // The edge is a quarter of a circle: flat where it meets the middle, steep at the rim, which looks further in.
     float band = min(0.4 * least, lerp(16, 26, big) * one), bend = min(0.55 * least, lerp(22, 44, big) * one);
-    float t = saturate(1 - max(d, 0) / band);
+    // (What is around it is as the inside, mirrored: seen for a frame when the glass is ahead, it is no bright frame.)
+    float t = saturate(1 - abs(d) / band);
     float2 uv = (i.p - n * bend * (1 - sqrt(1 - t * t)) - starts.xy) / copy.xy;
     float3 c = lerp(soft(behind, uv), soft(deeper, uv), lerp(0.12, 0.9, big));
 
@@ -92,7 +93,7 @@ float4 ps(V i) : SV_Target {
 
     // The light comes from the top left, and out at the bottom right: a thin line, and a wider, faint glow
     // on the curve. It is the colour of what is there, brighter.
-    float in_ = max(d, 0) / one, lit = pow(abs(dot(n, float2(0.7071, 0.7071))), 1.5);
+    float in_ = abs(d) / one, lit = pow(abs(dot(n, float2(0.7071, 0.7071))), 1.5);
     float rim = exp(-in_ * in_ / 1.4) * (0.3 + 0.7 * lit), glow = t * t * (0.25 + 0.75 * lit);
     c *= 1 - 0.15 * exp(-in_ / 4) * (1 - lit); // where no light comes, the edge is darker: it has a side
     c += (c * 0.9 + 0.32) * rim + (c * 0.45 + 0.05) * glow * 0.4;
