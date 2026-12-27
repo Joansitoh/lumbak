@@ -1,7 +1,7 @@
 //! The call going on and the one that comes in, as their widget tells them. On the pill: the app's icon and a round key each for
 //! the microphone and the sound, red while they are muted; beside it, who calls and the keys to answer or not. How long it has
-//! lasted grows out of the pill's end while the pointer is there, so that nothing under the pointer moves; or it is always
-//! there, after the icon (`Settings::talk_time`). In the panel, the same keys with their names and how loud each is. Which call it is, is `crate::talk`'s.
+//! lasted comes between the icon and the keys while the pointer is there, and of those two the one that isn't under the pointer
+//! makes room; or it is always there (`Settings::talk_time`). In the panel, the same keys with their names and how loud each is. Which call it is, is `crate::talk`'s.
 use super::*;
 use lumbak_core::sounds::Sound;
 use lumbak_core::talk::{Keys, What};
@@ -219,7 +219,8 @@ impl Loud {
 #[derive(Default)]
 pub struct Talk {
     groups: Vec<Group>,
-    /// The time is out of the pill: before all that is on it, or after, and how much longer the pill is with it.
+    /// The time is out: with the pill longer before all that is on it, where the icon goes, or after, where the keys do; and how
+    /// much longer it is.
     out: Option<(bool, f32)>,
     /// The panel's time and its two lines, while it is open.
     time: Option<Digits>,
@@ -291,6 +292,7 @@ impl Bar {
             self.widgets[OF as usize].own = Some((widths[0] + gaps, widths[1] + gaps));
             self.lay()?;
             self.spread_talk(|n| first || come_in[n])?;
+            self.part_talk()?;
             let (grows, way) = (self.widget_wide(OF) > was, self.px(6.0));
             for (group, _) in self.talk.groups.iter().zip(&come_in).filter(|(_, new)| **new && !first) {
                 come(&group.name, false, if grows { 110 } else { 40 }, way)?;
@@ -337,6 +339,24 @@ impl Bar {
 
     // ---- The time, with the pointer there
 
+    /// How far the icon and the keys are from their place with the time in, for it to be between them.
+    fn parted(&self, group: &Group) -> (f32, f32) {
+        match self.talk.out {
+            Some((before, long)) if group.time.is_some() => if before { (-long, 0.0) } else { (0.0, long) },
+            _ => (0.0, 0.0),
+        }
+    }
+
+    fn part_talk(&self) -> Result<()> {
+        for group in self.talk.groups.iter().filter(|group| group.time.is_some()) {
+            let ((icon, keys), in_middle) = (self.parted(group), ((self.px(self.high()) - self.px(ICON)) / 2.0).round());
+            let ((x, y), (to_x, to_y)) = (self.pair((icon, in_middle)), self.pair((keys, 0.0)));
+            group.icon.slide(x, y)?;
+            group.keys.slide(to_x, to_y)?;
+        }
+        Ok(())
+    }
+
     /// How much of the pill the time takes now, and whether it is before all the rest. (A pill that is its panel has none.)
     pub(in crate::bar) fn time_out(&self) -> Option<(bool, f32)> {
         self.talk.out.filter(|_| self.stands() || self.apart() || !self.grown(OF))
@@ -349,20 +369,20 @@ impl Bar {
         Some((self.pair(size).0 + self.px(if self.stands() { 0.0 } else { WORDS })).ceil())
     }
 
-    /// The time is the one of now, in its place out of the icon and the keys: those stay where they are.
+    /// The time is the one of now, in its place after the icon.
     fn set_time(&self) -> Result<()> {
-        let (Some((before, long)), Some(group)) = (self.talk.out, self.talk.groups.iter().find(|group| group.time.is_some())) else { return Ok(()) };
+        let (Some(_), Some(group)) = (self.talk.out, self.talk.groups.iter().find(|group| group.time.is_some())) else { return Ok(()) };
         let Some((digits, began)) = &group.time else { return Ok(()) };
         let time = lasts(*began, self.stands());
         let (size, across) = ((digits.wide(&time), digits.high()), self.px(self.high()));
-        let along = if before { -long } else { group.wide + long - self.pair(size).0 };
+        let along = self.parted(group).0 + self.px(ICON) + self.px(if self.stands() { 0.0 } else { WORDS });
         let (x, y) = self.pair((along, ((across - self.pair(size).1) / 2.0).round()));
         digits.place(x, y)?;
         digits.show(&time)
     }
 
-    /// The pointer is there, or gone: on the pill, the time comes out of the end that has room for it (with none in the row, it is
-    /// only in the panel).
+    /// The pointer is there, or gone: on the pill, the time comes out, and the pill is longer by the end that has room for it (with
+    /// none in the row, it is only in the panel).
     pub(in crate::bar) fn over_talk(&mut self, at: Option<(f32, f32)>) -> Result<()> {
         let pill = self.in_row()[OF.part() as usize];
         let on = self.open != Some(Panel::Arrange) && at.is_some_and(|(x, y)| x >= pill.x && x < pill.x + pill.w && y >= pill.y && y < pill.y + pill.h);
@@ -372,7 +392,8 @@ impl Bar {
             return Ok(());
         }
         let long = if on { self.time_long() } else { None };
-        self.talk.out = long.and_then(|long| self.end_for_time(long));
+        let on_icon = at.is_some_and(|(x, y)| self.talk_at(x, y) == Some(Key::App));
+        self.talk.out = long.and_then(|long| self.end_for_time(long, on_icon));
         if self.talk.out == was {
             return Ok(());
         }
@@ -382,12 +403,14 @@ impl Bar {
         }
         self.lay()?;
         self.spread_talk(|_| false)?;
+        self.part_talk()?;
         crate::post(crate::WM_TALK); // (each second from now on, or no more)
         Ok(())
     }
 
-    /// Where a time so long goes with nothing pushed out of the screen, nor an app to another row.
-    fn end_for_time(&mut self, long: f32) -> Option<(bool, f32)> {
+    /// Where a time so long goes with nothing pushed out of the screen, nor an app to another row: if it can be, with what is
+    /// under the pointer where it is.
+    fn end_for_time(&mut self, long: f32, on_icon: bool) -> Option<(bool, f32)> {
         if let Some(flat) = &self.flat {
             let row = |more: f32| {
                 let mut parts = self.parts(flat);
@@ -398,7 +421,7 @@ impl Bar {
             return (row(0.0) == row(long)).then_some((true, long));
         }
         // (After the rest it would push away the keys of who calls.)
-        let ends = if self.talk.groups.len() > 1 { &[true][..] } else { &[true, false] };
+        let ends = if self.talk.groups.len() > 1 { &[true][..] } else if on_icon { &[false, true] } else { &[true, false] };
         ends.iter().map(|before| (*before, long)).find(|out| {
             self.talk.out = Some(*out);
             let ((row, most), air, end) = (self.laid(), self.air(), self.screen.long());
@@ -417,6 +440,7 @@ impl Bar {
     /// Told the short way from now on, or whole.
     pub(super) fn fold_talk(&self) -> Result<()> {
         self.talk.groups.iter().try_for_each(|group| group.fold(self.fit.narrow[OF as usize], self.stands()))?;
+        self.part_talk()?;
         self.spread_talk(|_| false)
     }
 
@@ -652,10 +676,11 @@ impl Bar {
                 let ((x, y), (w, h)) = (self.pair((start + along, across)), self.pair((long, self.px(self.high()))));
                 Shape { x, y, w, h, r: 0.0 }
             };
-            all.push((group.whose.0, there(0.0, if narrow { self.px(ICON) } else { group.whose.1 })));
+            let (icon, keys) = self.parted(group);
+            all.push((group.whose.0, there(icon, if narrow { self.px(ICON) } else { group.whose.1 })));
             all.extend(group.round.iter().map(|round| {
                 let (along, long) = self.run(round.at);
-                (round.key, there(along - if narrow { group.cut } else { 0.0 }, long))
+                (round.key, there(along + keys - if narrow { group.cut } else { 0.0 }, long))
             }));
         }
         all
@@ -760,10 +785,11 @@ mod tests {
         Ok(())
     }
 
-    /// The time comes out with the pointer on the pill, on whatever of it, and goes with it: nothing under the pointer moves, nor
-    /// what is on the other side; and always there, it never does.
+    /// The time comes between the icon and the keys with the pointer on the pill, on whatever of it, and goes with it: one of those
+    /// two makes room, not the one under the pointer if there is room for that, and nothing on the other side moves; and always
+    /// there, none does.
     #[test]
-    fn the_time_grows_out_of_an_end_and_moves_no_key() -> Result<()> {
+    fn the_time_comes_between_the_icon_and_the_keys() -> Result<()> {
         for (look, position) in LOOKS {
             for cuts in [None, Some((9, 0)), Some((0, 9))] {
                 let first = [Part::Talk, Part::Load, Part::Ai, Part::Devices, Part::Pill, Part::Apps, Part::Notes, Part::Status, Part::Clock];
@@ -773,12 +799,21 @@ mod tests {
                 assert!(!t.bar.times_call());
                 let near = |a: Shape, b: Shape| (a.x - b.x).abs() <= 0.5 && (a.y - b.y).abs() <= 0.5 && a.w == b.w;
                 for (key, _) in &keys {
+                    t.bar.point(None)?;
                     let at = t.bar.talk_foot(*key).unwrap();
                     t.bar.point(Some(at))?;
                     let said = format!("{look:?} {position:?} {cuts:?} {key:?}");
                     assert!(t.bar.times_call() && t.bar.widget_wide(OF) > wide, "{said}");
-                    assert!(t.bar.talk_keys().iter().zip(&keys).all(|(is, was)| is.0 == was.0 && near(is.1, was.1)) && t.bar.hit(at.0, at.1) == Some(Hit::Talk(*key)), "{said}");
-                    let (before, _) = t.bar.time_out().unwrap();
+                    let (before, long) = t.bar.time_out().unwrap();
+                    let moves = |key: Key| (key == Key::App) == before;
+                    let by = |key| if !moves(key) { 0.0 } else if before { -long } else { long };
+                    assert!(t.bar.talk_keys().iter().zip(&keys).all(|(is, was)| {
+                        let (x, y) = t.bar.pair((by(was.0), 0.0));
+                        is.0 == was.0 && near(is.1, Shape { x: was.1.x + x, y: was.1.y + y, ..was.1 })
+                    }), "{said}");
+                    assert!(moves(*key) || t.bar.hit(at.0, at.1) == Some(Hit::Talk(*key)), "{said}");
+                    let room = t.bar.run(row[OF.part() as usize]).0 - long >= t.bar.air();
+                    assert!(cuts.is_some() || t.bar.flat() || !room || !moves(*key), "{said}");
                     let (now, pill) = (t.bar.in_row(), t.bar.run(row[OF.part() as usize]).0);
                     let there = |n: usize| t.bar.has(Part::ALL[n].0) && n != OF.part() as usize;
                     assert!(row.iter().zip(&now).enumerate().all(|(n, (was, is))| !there(n) || (t.bar.run(*was).0 < pill) == before || near(*was, *is)), "{said}");

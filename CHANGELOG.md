@@ -20,12 +20,12 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Build your own Start menu: its pencil turns it into blocks (your pins, the calendar, music, the volume mixer, a timer, a to-do list, system load and more) to add, drag and resize.
 - Templates for the Start menu, each with a small picture: My day, Work, Focus, Leisure, My PC, Development and more. Press the menu's pencil, then Templates. The one you make by hand is kept as Mine.
 - New widget, Calls: during a call it shows the app and keys to mute your microphone or the sound, and how long it has lasted when you point at it. In Discord the keys are Discord's own mute and deafen. When someone calls, answer or decline from the bar. Turn it on in Settings > Widgets.
-- Click the music in the main pill's panel for a big player: its cover, the time left, shuffle and repeat, the app's own volume and where the sound goes.
+- Click the music in the main pill's panel for a big player: its cover, the time left, shuffle and repeat, the app's own volume and where the sound goes. Each button says what it does when you point at it.
 - The song's lyrics in that player, line by line as it is sung; click a line to go there. They come from LRCLIB, which gets the title, artist and length only while you look at them.
 - Alt + Tab has a new look, Carousel: your windows in depth, the chosen one big in front and the others behind it at its sides. Choose it in Settings > Alt + Tab.
 - A notification grows out of the main pill as a card, with its buttons, a box to reply and a ring around its X that shows how long it stays. A call stays until it is answered.
 - A sign-in code in a notification is shown big: one click copies it.
-- Turn the wheel over an app on the taskbar and the main pill shows its volume.
+- Turn the wheel over an app on the taskbar and the main pill shows its volume. In the Start menu's volume mixer, it changes the app under the pointer.
 - After Windows restarts, the main pill can offer to open again the apps you had open, each window where it was. Off to begin with: Settings > System. Only which apps and where their windows were is saved, on this PC.
 - The notifications can leave the main pill: for a pill of their own, there only while there are any, or for the clock, with a mark that counts the new ones (Settings > Taskbar > Notifications).
 - Two more blocks for the Start menu: Folders (Desktop, Documents, Downloads and the rest) and Recent files, the last ones you opened and when. The menu's pencil adds them.
@@ -37,7 +37,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Liquid glass uses far less: it no longer works for what changes on the screen but isn't behind it, and its panels close without a bright frame.
 - The icons' background takes any color, as their border does.
 - The calendar can open from the clock instead of the main pill (Settings > Taskbar > Clock).
-- Turn the wheel over an app whose previews are open to change its volume, as over the previews themselves; the preview shows the level, and hides it again when you stop.
+- Turn the wheel over an app whose previews are open to change its volume, as over the previews themselves. The main pill shows the level.
+- The taskbar stays still while you turn an app's volume: the main pill keeps its width, and the wheel stays on that app until you stop.
 - Drag a file over an app with several windows to see their previews, and over one of those to bring that window.
 - A notification on the main pill stays while the pointer is on it.
 - An app you open from the taskbar shows a ring over its icon until its window comes.

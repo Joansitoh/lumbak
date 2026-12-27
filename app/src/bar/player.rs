@@ -223,12 +223,36 @@ impl Bar {
         self.verses(|verses| verses.from(y - on.y - at.y))?
     }
 
+    /// Where that is in the screen's window, in the open panel.
+    pub(in crate::bar) fn home_spot(&self, spot: Spot) -> Option<Shape> {
+        let (at, on) = (self.spots.iter().find(|s| s.1 == spot)?.0, self.panel_at(Panel::Home));
+        Some(Shape { x: on.x + at.x, y: on.y + at.y, ..at })
+    }
+
+    /// What a button of the player is for, in words: it has only its sign.
+    pub fn said_of(&self, spot: Spot) -> Option<&'static str> {
+        self.player.as_ref()?;
+        let say = crate::say::<&'static str>;
+        Some(match spot {
+            Spot::Back => say("Back", "Atrás"),
+            Spot::Previous => say("Previous", "Anterior"),
+            Spot::Play => say("Play or pause", "Reproducir o pausar"),
+            Spot::Next => say("Next", "Siguiente"),
+            Spot::Hush(_) => say("Mute", "Silenciar"),
+            Spot::Shuffle => say("Shuffle", "Aleatorio"),
+            Spot::Lyrics => say("Lyrics", "Letra"),
+            Spot::Outputs => say("Sound output", "Salida de sonido"),
+            Spot::Repeat => say("Repeat", "Repetir"),
+            _ => return None,
+        })
+    }
+
     /// The middle of that in the open panel, in the screen's window: where a made-up run clicks.
     pub fn middle_of(&self, spot: Spot) -> Option<(f32, f32)> {
-        let (at, on) = (self.spots.iter().find(|s| s.1 == spot)?.0, self.panel_at(Panel::Home));
+        let at = self.home_spot(spot)?;
         // (The card's own middle is the song's line: on its cover.)
         let along = if spot == Spot::Player { 0.1 } else { 0.5 };
-        Some((on.x + at.x + at.w * along, on.y + at.y + at.h / 2.0))
+        Some((at.x + at.w * along, at.y + at.h / 2.0))
     }
 
     /// The volume's line follows the pointer, which has it.

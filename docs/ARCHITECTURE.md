@@ -107,7 +107,10 @@ for the moment the face changes by itself; nothing ticks otherwise.
 *A volume* (`app/src/bar/loud.rs`) is its sign (the PC's, or the app's icon), a line and the number. The line and the number are the pill's and
 not of a face, one for both (`compose::Rail`, `compose::Digits`): from a notch to the next the line runs to its new place and nothing
 is painted. An app that is muted has the mute sign in the number's place. *The wheel over an app* turns its volume, 2 % a notch: with its
-previews out it is their slider's, and the pill shows it too; with them closed only the pill does (`app/src/turned.rs`), and Windows is asked for
+previews out it is `cards.rs`', with them closed `app/src/turned.rs`'; the pill shows it, and the card's slider only on a flat bar, which has no
+pill. *Nothing moves from under the pointer*: with it on the bar (not on the pill) the pill stays as long as it was and the line takes the room
+there is, or goes if that is under 24 px; and until the wheel is still or the pointer goes 12 px away it is of the app it began on
+(`turned::Spun`), whatever is there now. The wheel over an app's line, in the status panel, the big player or a block of the Start menu, is that app's too. Windows is asked for
 the app's sound (`sessions::Follow`) from the first notch to 1.5 s after the last. What is turned before it answers is done then. An app with no sound
 of its own shows nothing, and where the row is wider than the screen the wheel goes along it, as before.
 
@@ -400,9 +403,9 @@ decides what one is, `app/src/talk.rs` keeps it and `app/src/bar/widget/talk.rs`
   its keys were found stays so, and shows, until the next click on that key or the end of the call: given back by itself, a microphone that the
   user had muted would be heard. Muted by itself, a Discord that lets go of the microphone is still in its call while it plays something. All this is on
   the thread below, which waits a second for a Discord that hangs; without a call of Discord's there is no client of UI Automation.
-- *How long it has lasted* is out only with the pointer on the pill (`Settings::talk_time`: always). It grows out of an end of it, before the icon, or
-  after the keys if the screen ends there: so the icon and the keys stay under the pointer, and only the pills on that side make room
-  (`order::stretch`). In a row with no room for it, it is only in the panel.
+- *How long it has lasted* is out only with the pointer on the pill (`Settings::talk_time`: always). It comes between the icon and the keys, and the pill is longer by
+  one end: the icon goes that way, or the keys do if the pointer is on the icon or the screen ends there. So what is under the pointer stays, and only the
+  pills on that side make room (`order::stretch`). In a row with no room for it, it is only in the panel.
 - *Nothing stays muted because of lumbak.* What it mutes is written down before it is done (`talk_muted` in `state.toml`: which of the two, and the app's
   key, no more), and given back when the call ends, the widget is turned off or lumbak ends. What couldn't be (the program was cut, the app had closed) is given
   back at the next start, with the widget on or off, as soon as that app has a session again. What was muted in the mixer is left as it was.

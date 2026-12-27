@@ -1239,6 +1239,11 @@ impl Bar {
 
     // ---- What they are told
 
+    /// The Start menu is open in blocks, and that point is on it.
+    pub fn on_blocks(&self, x: f32, y: f32) -> bool {
+        self.start_at().is_some_and(|at| within(at, x, y)) && self.start.as_ref().is_some_and(|open| open.grid().is_some())
+    }
+
     /// Where a line held in a block is, on the screen: how far along what is playing is, or how loud an app is.
     pub fn block_spot(&self, spot: Spot) -> Option<Shape> {
         let (glass, open) = (self.start_at()?, self.start.as_ref()?);

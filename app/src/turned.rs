@@ -1,5 +1,6 @@
 //! The wheel over an app of the bar while its previews are closed: how loud the app is, which the main pill shows. (With them
-//! open it is `cards`', which has their sliders to move too.)
+//! open it is `cards`', which has their sliders to move too.) Until it has been still for a moment, or the pointer goes elsewhere, the
+//! wheel is that app's though the row moved and another is there now ([`Spun`]).
 //!
 //! Windows is asked for the app's sound by a `sessions::Follow` that begins with the first notch and ends a moment after the
 //! last: at rest there is nothing. What is turned before it answers is done when it does; an app without a sound of its own
@@ -8,6 +9,22 @@ use super::*;
 use lumbak_core::pill::Volume;
 use lumbak_core::sounds::Sound as Heard;
 use lumbak_platform::sessions::{Follow, Sounds};
+
+/// Where the pointer was when the wheel began to turn, on the desktop: as long as it is about there the wheel is of what it was then.
+#[derive(Default)]
+pub struct Spun(Option<(f32, f32)>);
+
+impl Spun {
+    /// It turned there; `on`: something is being turned already. Whether it goes on with that.
+    pub fn goes_on(&mut self, (x, y): (f32, f32), on: bool) -> bool {
+        // (A hand on a wheel is never quite still; an icon is some 40 px.)
+        let on = on && self.0.is_some_and(|(was_x, was_y)| (x - was_x).abs().max((y - was_y).abs()) <= 12.0);
+        if !on {
+            self.0 = Some((x, y));
+        }
+        on
+    }
+}
 
 /// A notch of the wheel, as of every other volume.
 const NOTCH: f32 = 0.02;
@@ -25,6 +42,7 @@ pub struct Turned {
     notches: f32,
     last: Instant,
     timer: usize,
+    spun: Spun,
     trial: bool,
 }
 
@@ -39,7 +57,13 @@ fn shown(heard: Heard) -> Volume {
 
 impl Turned {
     pub fn new(trial: bool) -> Self {
-        Turned { app: String::new(), heard: None, follow: None, notches: 0.0, last: Instant::now(), timer: 0, trial }
+        Turned { app: String::new(), heard: None, follow: None, notches: 0.0, last: Instant::now(), timer: 0, spun: Spun::default(), trial }
+    }
+
+    /// The app the wheel goes on with, now that it turned there.
+    pub fn goes_on(&mut self, at: (f32, f32)) -> Option<&str> {
+        let on = self.spun.goes_on(at, self.follow.is_some());
+        on.then_some(&self.app[..])
     }
 
     /// The wheel turned over that app. How loud it is now, if that is known already.
@@ -123,6 +147,13 @@ mod tests {
         assert_eq!(shown(turn(heard(0.5, false), 1.0)), Volume { level: 52, muted: false });
         assert_eq!(shown(turn(heard(0.5, true), -3.0)), Volume { level: 44, muted: false });
         assert_eq!((turn(heard(0.99, false), 5.0).level, turn(heard(0.01, false), -5.0).level), (1.0, 0.0));
+    }
+
+    #[test]
+    fn the_wheel_is_of_what_it_began_on_until_the_pointer_goes() {
+        let mut spun = Spun::default();
+        assert!(!spun.goes_on((100.0, 20.0), false) && spun.goes_on((106.0, 15.0), true) && spun.goes_on((112.0, 20.0), true));
+        assert!(!spun.goes_on((113.0, 20.0), true) && spun.goes_on((120.0, 20.0), true) && !spun.goes_on((120.0, 20.0), false));
     }
 
     /// (As a trial: nobody's sound is changed.)

@@ -82,8 +82,10 @@ pub struct Cards {
     timing: bool,
     /// The wheel turned the sound of that window's app: for the main pill, which shows it too.
     pub turned: Option<(isize, Heard)>,
-    /// Since the wheel last turned over the icon: the controls it brought go when it rings.
+    /// Since the wheel last turned over the icon: the controls it brought go when it rings. And what it turns until then.
     quiet: usize,
+    spun: turned::Spun,
+    spins: isize,
 }
 
 /// How long those stay once it is still, ms.
@@ -91,7 +93,7 @@ const STILL: u32 = 1300;
 
 impl Cards {
     pub fn new(trial: bool, fake: bool, made_up: bool, timing: bool) -> Self {
-        Cards { held: None, out: None, follow: None, sounds: Vec::new(), player: None, key: Key { ours: false, timer: 0, trial }, trial, fake, made_up, timing, turned: None, quiet: 0 }
+        Cards { held: None, out: None, follow: None, sounds: Vec::new(), player: None, key: Key { ours: false, timer: 0, trial }, trial, fake, made_up, timing, turned: None, quiet: 0, spun: Default::default(), spins: 0 }
     }
 
     /// That timer is the wheel's: it has rung, and rings no more.
@@ -211,15 +213,21 @@ impl Cards {
             Event::Wheel(_, x, y, notches) => {
                 let corner = bars[i].screen.rect;
                 let over = bars[i].hit(x - corner.left as f32, y - corner.top as f32);
-                let window = bars[i].peeked().and_then(|(of, windows)| match over? {
-                    Hit::Peek(n) => windows.get(n).copied(),
-                    on if on == of => windows.iter().copied().find(|w| self.heard(*w).is_some()),
+                let goes_on = self.spun.goes_on((x, y), self.quiet != 0);
+                let window = bars[i].peeked().and_then(|(of, windows)| match over {
+                    _ if goes_on && windows.contains(&self.spins) => Some(self.spins),
+                    Some(Hit::Peek(n)) => windows.get(n).copied(),
+                    Some(on) if on == of => windows.iter().copied().find(|w| self.heard(*w).is_some()),
                     _ => None,
                 });
                 let Some((window, heard)) = window.and_then(|w| Some((w, self.heard(w)?))) else { return Ok(Left::All) };
                 self.loud(window, heard.level + notches * 0.02);
                 self.show(bars, painter, false)?;
-                bars[i].turned(window)?;
+                self.spins = window;
+                // (Over the icon the main pill tells it, and that is enough: a bar without one has only the card to.)
+                if bars[i].flat() {
+                    bars[i].turned(window)?;
+                }
                 self.turned = self.heard(window).map(|heard| (window, heard));
                 self.quiet = unsafe { SetTimer(None, self.quiet, STILL, None) };
                 return Ok(Left::Nothing);

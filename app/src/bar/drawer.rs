@@ -476,11 +476,12 @@ impl Bar {
     }
 
     /// Whether what the pointer rests on may say what it is: not with a panel out, which would be under the
-    /// words, but for what is in the drawer.
+    /// words, but for what is in the drawer and the big player's buttons.
     pub fn tells(&self, on: Hit) -> bool {
         match self.open {
             None => true,
             Some(Panel::Widget(widget)) => on == widget::button_of(widget).0,
+            Some(Panel::Home) => matches!(on, Hit::Home(spot) if self.said_of(spot).is_some()),
             Some(Panel::Drawer) => matches!(on, Hit::Tray(n) if self.in_drawer(n)),
             _ => false,
         }

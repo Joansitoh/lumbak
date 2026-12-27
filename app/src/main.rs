@@ -2186,6 +2186,7 @@ fn run() -> Result<()> {
                         Some(on @ Hit::Again) if bar.tells(on) => (say("Refresh", "Actualizar").to_string(), None),
                         Some(on @ Hit::Bluetooth) if bar.tells(on) => (say("Bluetooth & devices settings", "Configuración de Bluetooth y dispositivos").to_string(), None),
                         Some(on @ Hit::Talk(key)) if bar.tells(on) => (talks.name(key), None),
+                        Some(Hit::Home(spot)) => (bar.said_of(spot).unwrap_or_default().to_string(), None),
                         Some(Hit::Start) => (say("Start", "Inicio").to_string(), None),
                         _ => (String::new(), None),
                     };
@@ -3065,7 +3066,7 @@ fn run() -> Result<()> {
                             Some(Hit::Peek(_)) => bars[i].peeked().map(|p| (p.0, true)),
                             _ if bars[i].opened() == Some(Panel::Folder) && !matches!(hit, Some(Hit::Inside(_))) => None,
                             Some(at @ (Hit::App(_) | Hit::Inside(_))) => apps.under(&bars[i], i, at).map(|b| (at, !b.windows.is_empty() && !folders::is(&b.app))),
-                            Some(at @ (Hit::Tray(_) | Hit::Arrow | Hit::System | Hit::Clock | Hit::Start | Hit::Sign(_) | Hit::Notes | Hit::Desktop | Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(_))) if bars[i].tells(at) => Some((at, false)),
+                            Some(at @ (Hit::Tray(_) | Hit::Arrow | Hit::System | Hit::Clock | Hit::Start | Hit::Sign(_) | Hit::Notes | Hit::Desktop | Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(_) | Hit::Home(_))) if bars[i].tells(at) => Some((at, false)),
                             _ => None,
                         };
                         ask(&mut wanted, &mut waiting, shown(&bars), h, on);
@@ -3093,6 +3094,14 @@ fn run() -> Result<()> {
                     // Windows is told off the loop (its sound service may take its time).
                     Event::Wheel(h, x, y, notches) | Event::Sideways(h, x, y, notches) => {
                         let at = (x - bars[i].screen.rect.left as f32, y - bars[i].screen.rect.top as f32);
+                        // It is still an app's, whatever is there now.
+                        if let Some(app) = turned.goes_on((x, y)).and_then(|of| apps.all.iter().find(|b| b.app == of)).filter(|_| bars[i].peeked().is_none()).cloned() {
+                            if let Some(volume) = turned.wheel(&app, notches) {
+                                mind.state.app_changed(&app.app, volume, Instant::now());
+                                mind.speak(&painter, &mut bars, &mut icons)?;
+                            }
+                            continue;
+                        }
                         // The AI's panel turns its pages.
                         if bars[i].pages_at(at.0, at.1) {
                             ais.roll(&mut bars[i], &painter, notches)?;
@@ -3121,7 +3130,19 @@ fn run() -> Result<()> {
                         if side {
                             continue;
                         }
-                        if let Some(Hit::Found(_)) = bars[i].hit(at.0, at.1) {
+                        // How loud an app is, wherever its line is: the status panel, a block of the Start menu, the big player.
+                        if let Some(Hit::Quick(spot @ Spot::App(id), _) | Hit::Home(spot @ Spot::App(id))) = bars[i].hit(at.0, at.1) {
+                            if let Some(now) = mixer::level(id) {
+                                slide(spot, (now + notches * 0.02).clamp(0.0, 1.0), &mut heard, &mut tuned);
+                                tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                                if bars.iter().any(Bar::playing) {
+                                    mind.speak(&painter, &mut bars, &mut icons)?;
+                                }
+                            }
+                            continue;
+                        }
+                        // (What else is in a block has no use for it: the menu's.)
+                        if let Some(Hit::Found(_) | Hit::Quick(..) | Hit::Home(_)) = bars[i].hit(at.0, at.1).filter(|hit| matches!(hit, Hit::Found(_)) || bars[i].on_blocks(at.0, at.1)) {
                             bars[i].start_wheel(&painter, &mut start, at, notches)?;
                             continue;
                         }
@@ -3147,7 +3168,6 @@ fn run() -> Result<()> {
                             let (spot, now) = match bars[i].hit(at.0, at.1) {
                                 Some(Hit::Quick(Spot::Volume, _)) => (Spot::Volume, heard.map(|s| s.volume)),
                                 Some(Hit::Quick(Spot::Bright(n), _)) => (Spot::Bright(n), tuned.screens.get(n).and_then(|s| s.percent).map(|p| p as f32 / 100.0)),
-                                Some(Hit::Quick(spot @ Spot::App(id), _)) => (spot, mixer::level(id)),
                                 _ => continue,
                             };
                             if let Some(now) = now {
@@ -3158,14 +3178,6 @@ fn run() -> Result<()> {
                         }
                         if let Some(Hit::Home(Spot::Verses)) = bars[i].hit(at.0, at.1) {
                             bars[i].roll_lyrics(&painter, notches)?;
-                            continue;
-                        }
-                        // So does the line of its app's in the big player.
-                        if let Some(Hit::Home(spot @ Spot::App(id))) = bars[i].hit(at.0, at.1) {
-                            if let Some(now) = mixer::level(id) {
-                                slide(spot, (now + notches * 0.02).clamp(0.0, 1.0), &mut heard, &mut tuned);
-                                mind.speak(&painter, &mut bars, &mut icons)?;
-                            }
                             continue;
                         }
                         if let (Some(Hit::Pill | Hit::System | Hit::Sign(_) | Hit::Tray(_) | Hit::Arrow | Hit::Quick(..) | Hit::Flyout), Some(s)) = (bars[i].hit(at.0, at.1), heard) {

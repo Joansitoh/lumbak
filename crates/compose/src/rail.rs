@@ -5,7 +5,7 @@ use crate::{Painter, Tint};
 use std::cell::Cell;
 use std::time::Duration;
 use windows::Foundation::TimeSpan;
-use windows::UI::Composition::{CompositionEllipseGeometry, CompositionObject, CompositionPropertySet, Compositor, ShapeVisual};
+use windows::UI::Composition::{CompositionEllipseGeometry, CompositionObject, CompositionPropertySet, CompositionRoundedRectangleGeometry, Compositor, ShapeVisual};
 use windows::core::{HSTRING, Interface, Result, h};
 use windows_numerics::{Vector2, Vector3};
 
@@ -16,10 +16,12 @@ const GROWN: f32 = 1.35;
 
 pub struct Rail {
     comp: Compositor,
-    /// "v": how far along, 0 to 1.
+    /// "v": how far along, 0 to 1; and "w": how far it can go, px.
     props: CompositionPropertySet,
     visual: ShapeVisual,
     knob: CompositionEllipseGeometry,
+    /// All of the line, filled or not.
+    whole: CompositionRoundedRectangleGeometry,
     /// How high it all is with the knob, and the knob's radius.
     high: f32,
     round: f32,
@@ -35,8 +37,8 @@ impl Rail {
         props.InsertScalar(h!("v"), 0.0)?;
         // Room around it for the knob at its biggest, at both ends too.
         let high = 2.0 * (round * GROWN).ceil();
-        let (middle, way) = (high / 2.0, wide - 2.0 * round);
-        visual.SetSize(Vector2 { X: way + high, Y: high })?;
+        let middle = high / 2.0;
+        props.InsertScalar(h!("w"), 0.0)?;
         let tie = |what: &CompositionObject, property: &HSTRING, to: String| -> Result<()> {
             let e = comp.CreateExpressionAnimationWithExpression(&HSTRING::from(to))?;
             e.SetReferenceParameter(h!("p"), &props)?;
@@ -45,7 +47,7 @@ impl Rail {
         let line = |colour: Tint| -> Result<_> {
             let line = comp.CreateRoundedRectangleGeometry()?;
             line.SetOffset(Vector2 { X: middle - round, Y: middle - thick / 2.0 })?;
-            line.SetSize(Vector2 { X: wide, Y: thick })?;
+            line.SetSize(Vector2 { X: 0.0, Y: thick })?;
             let end = if square { 0.0 } else { thick / 2.0 };
             line.SetCornerRadius(Vector2 { X: end, Y: end })?;
             let shape = comp.CreateSpriteShapeWithGeometry(&line)?;
@@ -53,15 +55,25 @@ impl Rail {
             visual.Shapes()?.Append(&shape)?;
             Ok(line)
         };
-        line(rest)?;
-        tie(&line(tint)?.cast()?, h!("Size"), format!("Vector2({round} + {way} * p.v, {thick})"))?;
+        let whole = line(rest)?;
+        tie(&line(tint)?.cast()?, h!("Size"), format!("Vector2({round} + p.w * p.v, {thick})"))?;
         let ball = comp.CreateEllipseGeometry()?;
         ball.SetRadius(Vector2 { X: round, Y: round })?;
-        tie(&ball.cast()?, h!("Center"), format!("Vector2({middle} + {way} * p.v, {middle})"))?;
+        tie(&ball.cast()?, h!("Center"), format!("Vector2({middle} + p.w * p.v, {middle})"))?;
         let shape = comp.CreateSpriteShapeWithGeometry(&ball)?;
         shape.SetFillBrush(&painter.brush(knob)?)?;
         visual.Shapes()?.Append(&shape)?;
-        Ok(Rail { comp: comp.clone(), props, visual, knob: ball, high, round, grown: Cell::new(false) })
+        let rail = Rail { comp: comp.clone(), props, visual, knob: ball, whole, high, round, grown: Cell::new(false) };
+        rail.resize(wide)?;
+        Ok(rail)
+    }
+
+    /// Its line is `wide` px long from now on.
+    pub fn resize(&self, wide: f32) -> Result<()> {
+        let way = wide - 2.0 * self.round;
+        self.props.InsertScalar(h!("w"), way)?;
+        self.visual.SetSize(Vector2 { X: way + self.high, Y: self.high })?;
+        self.whole.SetSize(Vector2 { X: wide, Y: self.whole.Size()?.Y })
     }
 
     pub fn visual(&self) -> &ShapeVisual {

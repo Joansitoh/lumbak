@@ -10,8 +10,8 @@ use lumbak_platform::{media, notes};
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP, WM_CHAR, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, PostMessageW, WM_APP, WM_CHAR, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL};
 use windows::core::Result;
 
 /// The made-up run asks where things are.
@@ -107,8 +107,8 @@ enum On {
     Block(Spot),
 }
 
-/// What the run clicks on inside the blocks: a timer to start, the box of what there is to do, and the one thing it writes there.
-const INSIDE: [Spot; 3] = [Spot::Timer(25, true), Spot::Answer(TODO), Spot::Did(4)];
+/// What the run points at inside the blocks: an app of the mixer, a timer to start, the box of what there is to do, and the one thing it writes there.
+const INSIDE: [Spot; 4] = [Spot::App(0), Spot::Timer(25, true), Spot::Answer(TODO), Spot::Did(4)];
 /// What there is to do before it.
 pub const THINGS: [&str; 3] = ["Buy bread", "Mend the bike", "Answer Ana"];
 
@@ -126,6 +126,8 @@ pub fn tell(bar: &Bar) {
 enum Does {
     Click(Touch),
     Press(Spot),
+    /// So many notches of the wheel over it.
+    Wheel(Spot, i32),
     /// From that to so far from there, px at 100 %.
     Drag(Touch, (f32, f32)),
     Type(&'static str),
@@ -153,9 +155,12 @@ pub fn pretend(bar: HWND, scale: f32) {
     *MEDIA.lock().unwrap_or_else(PoisonError::into_inner) = (Some(song), None);
     post(WM_NOTES_READ);
     post(WM_MEDIA_READ);
+    let mut at = RECT::default();
+    _ = unsafe { GetWindowRect(bar, &mut at) };
+    let on_screen = (at.left as f32, at.top as f32);
     let bar = bar.0 as isize;
     std::thread::spawn(move || {
-        let steps: [(&str, Does, u64); 33] = [
+        let steps: [(&str, Does, u64); 34] = [
             ("the pencil: the menu as it comes, in blocks", Click(Touch::Edit), 2000),
             ("the templates", Click(Touch::Templates(true)), 1200),
             ("a ready-made one: balanced", Click(Touch::Style(Some(Style::Balanced))), 2200),
@@ -173,6 +178,7 @@ pub fn pretend(bar: HWND, scale: f32) {
             ("an arrow, for the ring", Key(0x28), 500),
             ("and another", Key(0x27), 900),
             ("done", Click(Touch::Done), 2200),
+            ("the wheel over an app in the mixer: that one is less loud", Wheel(Spot::App(0), -5), 1200),
             ("something is typed: what it finds takes the blocks' place", Type("ca"), 1600),
             ("and is rubbed out: they are back", Type("\u{8}\u{8}"), 1800),
             ("the pencil once more", Click(Touch::Edit), 1200),
@@ -210,6 +216,18 @@ pub fn pretend(bar: HWND, scale: f32) {
                         send(WM_LBUTTONDOWN, 1, at);
                         wait(60);
                         send(WM_LBUTTONUP, 0, at);
+                    }
+                    None => say(": it is not there"),
+                },
+                Wheel(on, notches) => match find(On::Block(on)) {
+                    Some((x, y)) => {
+                        say("");
+                        send(WM_MOUSEMOVE, 0, (x, y));
+                        for _ in 0..notches.abs() {
+                            // (The wheel says where on the desktop.)
+                            send(WM_MOUSEWHEEL, ((notches.signum() * 120) << 16) as u32 as usize, (x + on_screen.0, y + on_screen.1));
+                            wait(120);
+                        }
                     }
                     None => say(": it is not there"),
                 },

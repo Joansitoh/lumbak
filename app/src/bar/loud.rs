@@ -1,6 +1,9 @@
 //! What the pill says while a volume is being turned: whose it is (the PC's sign, or the icon of the app), a line filled as far
 //! as it is loud, and the number. The sign is the face's; the line and the number are the pill's own, one for both, so that
 //! from a notch to the next the line runs to its new place and nothing is painted. In a pill that stands the line does too.
+//!
+//! With the pointer on the bar the pill stays as long as it was, and the line takes what room there is: nothing moves away from
+//! under the pointer, which may be turning that very volume over an app.
 use super::*;
 use lumbak_compose::{Digits, Pin, Rail};
 use lumbak_core::pill::Volume;
@@ -9,6 +12,8 @@ use lumbak_core::pill::Volume;
 const LINE: f32 = 130.0;
 const THICK: f32 = 6.0;
 const GAP: f32 = 12.0;
+/// Shorter than this it says nothing, and there is none.
+const LEAST: f32 = 24.0;
 /// From the pill's ends to what is on it, and how big an app's icon is.
 const PAD: f32 = 16.0;
 const ICON: f32 = 24.0;
@@ -22,7 +27,11 @@ const MUTED: &str = "\u{E74F}";
 pub(super) struct Loud {
     /// It holds the line and the number.
     pin: Pin,
-    size: (f32, f32),
+    /// How big that is without the line, and how long the line is (none: 0).
+    rest: (f32, f32),
+    line: f32,
+    /// The pill is no shorter than this meanwhile.
+    held: Option<f32>,
     rail: Rail,
     figures: Digits,
     shown: bool,
@@ -38,25 +47,28 @@ impl Loud {
         let px = |v: f32| (v * scale).round();
         let (wide, tall) = face.measure("100%")?;
         let long = px(if edge.stands() { TALL } else { LINE });
-        let size = if edge.stands() { (high, tall + px(NEXT) + long) } else { (long + px(GAP) + wide.ceil(), high) };
+        let rest = if edge.stands() { (high, tall.ceil()) } else { (wide.ceil(), high) };
         let rail = Rail::new(painter, long, px(THICK), px(THICK) / 2.0, false, [tint, Color { A: 46, ..WHITE }.into(), tint])?;
         let figures = Digits::new(painter, face, "0123456789%", 4)?;
-        if edge.stands() {
-            // (The number is over it, where the line grows to.)
-            rail.stand((high / 2.0).round(), size.1)?;
-        } else {
+        // (In one that stands the number is over the line, where that grows to.)
+        if !edge.stands() {
             rail.place(0.0, (high / 2.0).round())?;
-            figures.place(long + px(GAP), (high - tall) / 2.0)?;
         }
-        let pin = Pin::new(painter, size)?;
+        let pin = Pin::new(painter, rest)?;
         pin.visual().SetOpacity(0.0)?;
         pin.visual().Children()?.InsertAtTop(rail.visual())?;
         pin.visual().Children()?.InsertAtTop(figures.visual())?;
-        Ok(Loud { pin, size, rail, figures, shown: false, told: true, sign: String::new() })
+        Ok(Loud { pin, rest, line: long, held: None, rail, figures, shown: false, told: true, sign: String::new() })
+    }
+
+    /// How long it is along the pill, and how much of that the line takes with what parts it from the number.
+    fn long(&self, stands: bool, gap: f32) -> (f32, f32) {
+        let line = if self.line > 0.0 { self.line + gap } else { 0.0 };
+        (if stands { self.rest.1 } else { self.rest.0 } + line, line)
     }
 
     pub(super) fn on(&self, pill: &Glass, high: f32) -> Result<()> {
-        self.pin.on(pill, ((high + pill.edge.pair(self.size).1) / 2.0).round())
+        self.pin.on(pill, ((high + pill.edge.pair(self.rest).1) / 2.0).round())
     }
 }
 
@@ -72,14 +84,31 @@ impl Bar {
             return Ok(());
         }
         let (gw, gh) = if icon.is_some() { (self.px(ICON), self.px(ICON)) } else { self.glyph.measure(&sign)? };
-        let (high, size, muted) = (self.px(self.high()), self.loud.size, app.is_some() && v.muted);
-        let ((w, h), at, number) = if self.stands() {
-            let long = self.px(HEAD) + size.1 + self.px(NEXT) + gh + self.px(HEAD);
-            ((high, long), (((high - gw) / 2.0).round(), long - self.px(HEAD) - gh), (0.0, self.px(HEAD), high, size.1 - self.px(NEXT + TALL)))
+        let (stands, high, rest, muted) = (self.stands(), self.px(self.high()), self.loud.rest, app.is_some() && v.muted);
+        // What there is but for the line, and what the line has from the number.
+        let (short, gap) = if stands { (2.0 * self.px(HEAD) + rest.1 + self.px(NEXT) + gh, self.px(NEXT)) } else { (2.0 * self.px(PAD) + gw + self.px(GAP) + rest.0, self.px(GAP)) };
+        if new {
+            let was = self.pair(self.faces[1].size()).0 as f32;
+            self.loud.line = if self.under_pointer() { was - short - gap } else { self.px(if stands { TALL } else { LINE }) };
+            if self.loud.line < self.px(LEAST) {
+                self.loud.line = 0.0;
+            }
+            self.loud.held = self.under_pointer().then_some(was);
+            self.loud.rail.visual().SetIsVisible(self.loud.line > 0.0)?;
+            self.loud.rail.resize(self.loud.line)?;
+            let (all, line) = self.loud.long(stands, gap);
+            if stands {
+                self.loud.rail.stand((high / 2.0).round(), all)?;
+            } else {
+                self.loud.figures.place(line, ((high - self.face.measure("100%")?.1) / 2.0).round())?;
+            }
+        }
+        // (With no room for a line, what is left is between the sign and the number.)
+        let long = (short + self.loud.long(stands, gap).1).max(self.loud.held.unwrap_or(0.0));
+        let ((w, h), at, number) = if stands {
+            ((high, long), (((high - gw) / 2.0).round(), long - self.px(HEAD) - gh), (0.0, self.px(HEAD), high, rest.1))
         } else {
-            let wide = self.px(PAD) + gw + self.px(GAP) + size.0 + self.px(PAD);
-            let line = self.px(LINE + GAP);
-            ((wide, high), (self.px(PAD), ((high - gh) / 2.0).round()), (wide - self.px(PAD) - size.0 + line, 0.0, size.0 - line, high))
+            ((long, high), (self.px(PAD), ((high - gh) / 2.0).round()), (long - self.px(PAD) - rest.0, 0.0, rest.0, high))
         };
         self.faces[0].resize(w as u32, h as u32)?;
         self.faces[0].paint(|dc| {
@@ -101,6 +130,12 @@ impl Bar {
         Ok(())
     }
 
+    /// The pointer is on the bar, and not on the pill.
+    fn under_pointer(&self) -> bool {
+        let pill = self.shapes()[1];
+        self.pointer.is_some_and(|(x, y)| !(x >= pill.x && x < pill.x + pill.w && y >= pill.y && y < pill.y + pill.h))
+    }
+
     /// The line and the number come and go with that face, in the pill as it is told to be now, and are as loud as it says.
     pub(super) fn stage_loud(&mut self) -> Result<()> {
         let (v, app) = match &self.said {
@@ -109,7 +144,7 @@ impl Bar {
             _ => return if std::mem::take(&mut self.loud.shown) { leave(self.loud.pin.visual()) } else { Ok(()) },
         };
         let long = self.pair(self.faces[0].size()).0 as f32;
-        let x = if self.stands() { self.px(HEAD) - long / 2.0 } else { long / 2.0 - self.px(PAD) - self.loud.size.0 };
+        let x = if self.stands() { self.px(HEAD) - long / 2.0 } else { long / 2.0 - self.px(PAD) - self.loud.long(false, self.px(GAP)).0 };
         let (loud, level) = (&mut self.loud, if v.muted { 0 } else { v.level.min(100) });
         let was = std::mem::replace(&mut loud.shown, true);
         if was { loud.pin.go(x, self.pill.swing())? } else { loud.pin.put(x)? }
@@ -117,7 +152,7 @@ impl Bar {
         let text = format!("{level}%");
         loud.figures.show(&text)?;
         if self.screen.edge.stands() {
-            loud.figures.place((loud.size.0 - loud.figures.wide(&text)) / 2.0, 0.0)?;
+            loud.figures.place((loud.rest.0 - loud.figures.wide(&text)) / 2.0, 0.0)?;
         }
         let told = !(app && v.muted);
         if std::mem::replace(&mut loud.told, told) != told {
@@ -146,7 +181,7 @@ mod tests {
             looked_at(&t, &format!("loud-{n}"))?;
             let size = |t: &Seen| t.bar.pair((t.bar.shapes()[1].w, t.bar.shapes()[1].h));
             let (long, across) = size(&t);
-            assert!(across <= t.bar.px(t.bar.high()) && t.bar.pair(t.bar.loud.size).0 < long);
+            assert!(across <= t.bar.px(t.bar.high()) && t.bar.loud.line > 0.0);
             let face = t.bar.faces[0].visual().clone();
             t.bar.say(&of(1, 100, false), &mut t.icons, None)?;
             assert!(t.bar.faces[0].visual() == &face && size(&t).0 == long);
@@ -162,6 +197,37 @@ mod tests {
             looked_at(&t, &format!("loud-{n}-pc"))?;
             t.bar.say(&Face::Idle(lumbak_core::pill::Greeting::Morning), &mut t.icons, None)?;
             assert!(!t.bar.loud.shown);
+        }
+        Ok(())
+    }
+
+    /// With the pointer over an app the pill is as long as it was, whatever it said, so that the app stays under it; and as long as
+    /// it wants with the pointer nowhere.
+    #[test]
+    fn nothing_moves_from_under_the_pointer() -> Result<()> {
+        for (n, (look, position, scale)) in [(Look::Islands, Edge::Bottom, 1.0), (Look::Base, Edge::Top, 1.5), (Look::Islands, Edge::Left, 1.25)].into_iter().enumerate() {
+            let mut t = Seen::with(Settings { look, position, ..Settings::default() }, scale)?;
+            let song = |title: &str| Face::Media(lumbak_core::pill::Track { title: title.into(), artist: "Nobody".into(), app: Seen::app(1), playing: true });
+            for (m, idle) in [Face::Idle(lumbak_core::pill::Greeting::Morning), song("Song"), song("A song whose name is a very long one")].into_iter().enumerate() {
+                t.bar.point(None)?;
+                t.bar.say(&idle, &mut t.icons, None)?;
+                let row = t.bar.shapes();
+                let apps = row[2];
+                t.bar.point(Some((apps.x + apps.w / 2.0, apps.y + apps.h / 2.0)))?;
+                for (app, level, muted) in [(1, 40, false), (1, 100, false), (2, 7, false), (2, 7, true)] {
+                    t.bar.say(&of(app, level, muted), &mut t.icons, None)?;
+                    // (A standing pill may have only a dot or a cover, and no room for a sign and a number: it is as long as those.)
+                    let grows = t.bar.stands() && t.bar.loud.line == 0.0;
+                    assert!(t.bar.shapes() == row || grows, "{look:?} {position:?} {idle:?}");
+                    if !muted {
+                        looked_at(&t, &format!("loud-held-{n}-{m}-{level}"))?;
+                    }
+                }
+                t.bar.say(&idle, &mut t.icons, None)?;
+                t.bar.point(None)?;
+                t.bar.say(&of(1, 40, false), &mut t.icons, None)?;
+                assert!(t.bar.loud.held.is_none() && t.bar.loud.line == t.bar.px(if t.bar.stands() { TALL } else { LINE }));
+            }
         }
         Ok(())
     }
