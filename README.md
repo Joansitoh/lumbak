@@ -67,7 +67,7 @@ Then right-click the bar → **Settings** to make it yours. lumbak updates itsel
 
 ## What's in it
 
-lumbak 2 is a rewrite from scratch: one file under 4 MB, drawn by Windows' own compositor, with
+lumbak 2 is a rewrite from scratch: one file under 5 MB, drawn by Windows' own compositor, with
 no UI toolkit and nothing to install beside it.
 
 - **Looks**: Islands (floating pills), Base (one bar against the edge), and Windows 10, 8.1 and 7,
