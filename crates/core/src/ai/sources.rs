@@ -70,12 +70,14 @@ use How::{Bearer, Own};
 use Place::{File, Newest, Vault, Vscode};
 
 /// In the order they are offered: plans and apps, then APIs, the best known first.
-pub static SOURCES: [Source; 44] = [
+pub static SOURCES: [Source; 45] = [
     // (Its address soon says that it is asked too much.)
     Source { every: 300, ..app("claude_cli", "Claude", logos::CLAUDE, Some(0xd97757), "Claude Code", &[File("CLAUDE_CONFIG_DIR", ".claude", ".credentials.json"), File("CLAUDE_CONFIG_DIR", "", ".claude.json")], claude, Own(ask_claude)) },
     app("codex_local", "Codex", logos::OPENAI, None, "Codex", &[File("CODEX_HOME", ".codex", "auth.json")], codex, Own(ask_codex)),
     app("cursor", "Cursor", logos::CURSOR, None, "Cursor", &[Vscode("Cursor", "cursorAuth/accessToken"), Vscode("Cursor", "cursorAuth/cachedEmail"), Vscode("Cursor", "cursorAuth/stripeMembershipType")], cursor, Own(ask_cursor)),
     app("copilot", "Copilot", logos::COPILOT, None, "GitHub Copilot", &[File("LOCALAPPDATA", "AppData/Local", "github-copilot/apps.json"), File("LOCALAPPDATA", "AppData/Local", "github-copilot/hosts.json")], copilot, Own(ask_copilot)),
+    // (Its command line keeps its sign-in in the file, and its app in the vault.)
+    Source { every: 300, ..app("antigravity", "Antigravity", logos::ANTIGRAVITY, Some(0x3186ff), "Antigravity", &[File(USER, "", ".gemini/antigravity-cli/antigravity-oauth-token"), Vault("gemini:antigravity")], antigravity, Own(ask_antigravity)) },
     app("gemini", "Gemini", logos::GEMINI, Some(0x4285f4), "Gemini CLI", &[File(USER, "", ".gemini/oauth_creds.json")], gemini, Own(ask_gemini)),
     app("grok", "Grok", logos::GROK, None, "Grok Build", &[File("GROK_HOME", ".grok", "auth.json")], grok, Own(ask_grok)),
     app("windsurf", "Windsurf", logos::WINDSURF, Some(0x09b6a2), "Windsurf", &[Vscode("Windsurf", "windsurf.settings.cachedPlanInfo")], kept, Own(|key, net| net.read(&key.token, windsurf))),

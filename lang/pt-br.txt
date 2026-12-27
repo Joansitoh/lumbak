@@ -959,6 +959,9 @@ A sessão é a do seu plugin para JetBrains ou Vim: o VS Code esconde a dele.
 Only Workspace, education and Code Assist accounts say their limits.
 Só as contas do Workspace, de educação e do Code Assist dizem os seus limites.
 
+Its sign-in lasts an hour, and only Antigravity renews it: open it to have new numbers.
+A sessão dele dura uma hora e só o Antigravity a renova: abra-o para ter dados novos.
+
 It takes an Admin key: the others can't see what is spent.
 É preciso uma chave de administrador: as outras não veem o gasto.
 

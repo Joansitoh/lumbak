@@ -370,6 +370,7 @@ fn hint(ai: Ai) -> Option<&'static str> {
     match ai.source().id {
         "copilot" => Some(say("The sign-in is that of its plugin for JetBrains or Vim: VS Code hides its own.", "La sesión es la de su plugin de JetBrains o Vim: VS Code esconde la suya.")),
         "gemini" => Some(say("Only Workspace, education and Code Assist accounts say their limits.", "Solo las cuentas de Workspace, educación y Code Assist dicen sus límites.")),
+        "antigravity" => Some(say("Its sign-in lasts an hour, and only Antigravity renews it: open it to have new numbers.", "Su sesión dura una hora y solo Antigravity la renueva: ábrelo para tener datos nuevos.")),
         "anthropic_admin" | "openai_admin" | "fal" => Some(say("It takes an Admin key: the others can't see what is spent.", "Hace falta una clave de administrador: las otras no ven el gasto.")),
         "zenmux" => Some(say("It takes a management key, not one for the models.", "Hace falta una clave de gestión, no una para los modelos.")),
         _ => None,

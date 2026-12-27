@@ -272,6 +272,8 @@ every figure, ring and bar to what is left. One that isn't signed in is not told
 - *A sign-in is an app's or a key.* An app's is one of four places (`Place`): a file, a row of VS Code's small database (`platform::vscdb`, with
   Windows' own SQLite, read only and with nothing written beside it), an entry of Windows' vault, or the newest of some folders' files. A key is the user's:
   pasted in the settings, kept in Windows' vault as `lumbak:<id>` (`platform::vault`; v1's name for it, so a key given to v1 is there).
+- *Antigravity's sign-in* is in its command line's file or in the vault, where its app keeps it: the one that still goes is taken, and of two that are over the
+  last that went, so that the numbers there are stay with their account. It lasts an hour and only Antigravity renews it; the next reading finds it renewed.
 - *A limit is a part of 100 or an amount* (`Limit::unit`: dollars, yuan, tokens, credits). An amount has no ring, no bar and no pace: it is a line in the
   panel and a figure on the pill, whose room is that of its own figures. The pill tells it if the provider has no limit of the first kind.
 - *The logos* are v1's outlines, one line of SVG each, static. `core::svg` reads the line and `compose::logo` has Direct2D fill it at the size asked,
