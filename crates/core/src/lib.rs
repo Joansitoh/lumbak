@@ -39,6 +39,7 @@ pub mod own_icons;
 pub mod pill;
 pub mod played;
 pub mod quick;
+pub mod resume;
 pub mod search;
 pub mod settings;
 pub mod sounds;
