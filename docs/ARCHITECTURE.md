@@ -99,7 +99,7 @@ The tests in `fit.rs` lay out a whole bar on a monitor that isn't there (`Screen
 the pointer, with 1 to 59 of them and all along the row; and in Windows 10's look on every row.
 
 **What the pill says** is a pure function of the state (`lumbak_core::pill`, with tests), the first that applies: the
-volume, the PC's or an app's, the last to change, for 1.5 s; a running timer; what is playing; what is paused; a greeting. The
+volume, the PC's or an app's, the last to change, for 1.5 s; the apps of the last session, to open again; a running timer; what is playing; what is paused; a greeting. The
 same thing again (a second less of a timer) is painted in place; another thing comes in softly while the old one
 leaves fast and the glass takes its size, swinging a little when it grows and never when it shrinks. One timer waits
 for the moment the face changes by itself; nothing ticks otherwise.
@@ -132,6 +132,28 @@ the screen it grows beside the bar, as the panels do. What goes on meanwhile is 
 - A flat look has no pill, so no card: there Windows' own banners stay.
 
 `--fake-pill` plays all of it, and the song and an app's volume, made up, in some 18 s.
+
+**The apps of the last session** (`resume_apps`, off to begin with; `core::resume` decides, `platform::resume` asks Windows, `app/src/resume.rs`
+goes between them and `bar/resume.rs` paints). After Windows starts again the pill asks whether to open the apps that were open, with their icons, Yes and
+No; behind a notification or a volume, over a timer, for two minutes and once. Yes opens them one after another as a click on their icon does, with
+a ring and which one it is of how many, and the first window of each goes where it was.
+
+- *What is kept*: each app's id, the box of its last used window, its monitor and whether it was maximised or minimised (`resume.toml`; 30 apps at
+  most). Never a title nor what is open in it. While the session lasts it is only in memory, renewed when the bar hears of the windows (`WM_WINS`);
+  the file is written once, at `WM_ENDSESSION`. So lumbak closing, updating or falling writes none (nor does `ENDSESSION_CLOSEAPP`, an installer's),
+  and after a power cut there is nothing to offer.
+- *Windows closes the programs in no known order*: what goes with the session ending (`SM_SHUTTINGDOWN`, from `WM_QUERYENDSESSION` on), or in the 5 s
+  before that is heard, was open. An end that is called off changes nothing.
+- *Another session* is one with another sign-in time (`WTSINFOW::LogonTime`): it is another with fast startup too, where the PC's boot isn't. The
+  file is deleted as it is read, before anything is asked: it can't come twice.
+- *Left out*: what runs as administrator, what has only a process' name, a program on another PC, what is no longer installed, and
+  what is open already, by itself or by Windows (looked at again before each one). An app that brings no window in 15 s gives its turn to the next.
+- *Where a window goes* (`resume::put`): the same box if its monitor is as it was; else the same to the eye on the nearest, inside what is free
+  there. A window of an app that starts under another id than it had is not found, and stays where it opened.
+- The windows on other virtual desktops aren't in the bar's list, so they aren't kept.
+- A flat look has no pill to ask on: there nothing is kept.
+
+`--fake-resume` plays it with made-up apps in some 12 s.
 
 **Music on the pill** (`app/src/bar/music.rs`): one line: the track's picture at the left end, the title, the artist beside it, dimmer,
 and the waves of what is sounding at the right end, in the picture's main colour made light enough for the glass (the accent, with no picture). The title has all it needs; the artist

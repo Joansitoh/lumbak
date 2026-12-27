@@ -110,6 +110,8 @@
 //!                           made-up sound; mutes it, slides its volume, uses its player, presses Space over a card and closes them (see `fake_windows::previews`)
 //!   --fake-pill             a trial of what the main pill tells of: a made-up song, an app's volume, notifications on their card, an answer that
 //!                           writes itself, a code and a call (some 18 s, and it ends by itself; see `fake_pill`). Nothing of the user's is read, and nothing reaches Windows
+//!   --fake-resume           a trial of the main pill asking whether to open the apps of the last session: made-up ones, with a notification over the
+//!                           question, Yes, and No (some 12 s, and it ends by itself; see `resume`). Nothing is opened, moved nor kept
 #![windows_subsystem = "windows"]
 
 mod accent;
@@ -136,6 +138,7 @@ mod blocks;
 mod own;
 mod quick;
 mod pull;
+mod resume;
 mod signs;
 mod songs;
 mod switch;
@@ -292,6 +295,9 @@ const WM_FAKE_WINDOWS: u32 = WM_APP + 25;
 const WM_CALLS: u32 = WM_APP + 63;
 /// Posted by the trial of the main pill, with its step (see `fake_pill`).
 const WM_FAKE_PILL: u32 = WM_APP + 67;
+/// Posted when what the last session left open has been read; and by its trial, with its step (see `resume`).
+const WM_RESUME: u32 = WM_APP + 75;
+const WM_PLAY_RESUME: u32 = WM_APP + 76;
 /// Posted when the code of a notification is in the clipboard; the notification is its `LPARAM`.
 const WM_COPIED: u32 = WM_APP + 68;
 /// Posted when something of the user's own icons is to change (`bar::own_icons`).
@@ -377,9 +383,14 @@ unsafe extern "system" fn input(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRES
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         taskbar::APPBAR_MSG if w.0 == ABN_FULLSCREENAPP => post(WM_FULL),
         taskbar::APPBAR_MSG if w.0 == ABN_POSCHANGED => note(Event::Areas(h)),
+        WM_QUERYENDSESSION => {
+            resume::ending(l, false);
+            return LRESULT(1);
+        }
         // Windows is shutting down and this is the last we hear: there is no loop to go back to.
         // Past 5 s it tells the user that we don't let it shut down.
         WM_ENDSESSION if w.0 != 0 => {
+            resume::ending(l, true);
             if let Some(dir) = TAKEN.get() {
                 taskbar::within(Duration::from_secs(1), || _ = banners::restore(dir));
                 taskbar::within(Duration::from_secs(1), || taskbar::session_end(dir));
@@ -1822,16 +1833,20 @@ fn run() -> Result<()> {
     mark("the tray's signs, the switcher ready, icons asked for");
     let (songs, previews, player_plays) = (has("--fake-songs"), has("--fake-previews"), has("--fake-player"));
     let flyouts_play = has("--fake-flyouts");
-    let pill_play = has("--fake-pill");
-    let fake = has("--fake-notes") || songs || flyouts_play || player_plays || pill_play;
+    let (pill_play, resume_play) = (has("--fake-pill"), has("--fake-resume"));
+    let fake = has("--fake-notes") || songs || flyouts_play || player_plays || pill_play || resume_play;
     let accents_play = has("--fake-accent");
     let blocks_play = has("--fake-blocks");
     let made_up = has("--fake-quick") || flyouts_play || accents_play || side || blocks_play;
     // Whether Windows' banners were to be off when last looked at (see `hush`).
     let mut hushed = None;
     TRIAL.store(trial, Relaxed);
+    let mut again = resume::Again::new((!trial || has("--data")).then_some(&*data), resume_play);
+    again.want(&chosen, &mut mind.state);
+    resume::saw(&apps.all);
+    again.begin();
     _ = lyrics::KEPT.set(data.join("lyrics"));
-    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if pill_play { fake_pill::begin } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
+    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
     let mut turned = turned::Turned::new(trial);
     mark("the readers and the cards");
@@ -1945,7 +1960,7 @@ fn run() -> Result<()> {
         }
         // (It doesn't take the keyboard, so nothing puts it away.)
         let start_play = has("--fake-start") || has("--fake-start-options") || blocks_play;
-        if let (true, Some(bar)) = (fake && !songs && !start_play && !pill_play, bars.first_mut().filter(|bar| !flyouts_play || !bar.flat())) {
+        if let (true, Some(bar)) = (fake && !songs && !start_play && !pill_play && !resume_play, bars.first_mut().filter(|bar| !flyouts_play || !bar.flat())) {
             home(bar, &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
         }
         if let (true, Some(bar)) = (flyouts_play, bars.first()) {
@@ -2186,6 +2201,7 @@ fn run() -> Result<()> {
                 gaze(&mut bars, &engine, &painter, gazed)?;
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == mind.passing && mind.passing != 0 {
                 // What the pill said has passed: it says what comes next.
+                again.look(&mut mind.state, &mut apps);
                 mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_LOAD {
                 loads.came(m.wParam.0, &mut chosen, &mut bars, &painter)?;
@@ -2522,6 +2538,14 @@ fn run() -> Result<()> {
                     fake_pill::play(m.wParam.0, bar, &painter, &mut mind)?;
                     mind.speak(&painter, &mut bars, &mut icons)?;
                 }
+            } else if m.hwnd.is_invalid() && m.message == WM_RESUME {
+                again.came(&mut mind.state, &mut apps);
+                mind.speak(&painter, &mut bars, &mut icons)?;
+            } else if m.hwnd.is_invalid() && m.message == WM_PLAY_RESUME {
+                if let Some(bar) = bars.first_mut() {
+                    again.play(m.wParam.0, bar, &mut mind.state, &mut apps)?;
+                    mind.speak(&painter, &mut bars, &mut icons)?;
+                }
             } else if m.hwnd.is_invalid() && m.message == WM_COPIED {
                 bars.iter_mut().for_each(|bar| bar.copied(m.lParam.0 as u32));
                 mind.speak(&painter, &mut bars, &mut icons)?;
@@ -2537,6 +2561,10 @@ fn run() -> Result<()> {
                 apps.look(&pins, &chosen);
                 if apps.front != front {
                     calls::look(); // (messages are read in a window that came to the front)
+                }
+                resume::saw(&apps.all);
+                if again.look(&mut mind.state, &mut apps) {
+                    mind.speak(&painter, &mut bars, &mut icons)?;
                 }
                 pull.look(&mut bars, &apps.all)?;
                 switcher.heard(&apps.all, &mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
@@ -2768,6 +2796,7 @@ fn run() -> Result<()> {
                                 if let Err(e) = chosen.save(&data) {
                                     eprintln!("lumbak: the settings weren't saved: {e}");
                                 }
+                                again.want(&chosen, &mut mind.state);
                             }
                             painter.recolour(accent::follow(chosen.accent, last))?;
                             if last {
@@ -3439,6 +3468,7 @@ fn run() -> Result<()> {
                                         });
                                     }
                                     Spot::Group(id) => bars[i].unfold_app(id),
+                                    Spot::Resume(yes) => again.answer(yes, &mut mind.state, &mut apps),
                                     Spot::Did(id) => mind.do_this(|todo| todo.turn(id)),
                                     Spot::Undo(id) => mind.do_this(|todo| todo.drop(id)),
                                     Spot::Clear => {
