@@ -1,12 +1,13 @@
 //! The user's mailboxes: which provider an address is of, what of a mailbox is kept in the settings, what is known of its
-//! messages, and those of several put together in one list. How a server is talked with is [`imap`]'s and what a message's
-//! header says [`header`]'s. The network and the passwords are `lumbak_platform::mail`'s.
+//! messages, and those of several put together in one list. How a server is talked with is [`imap`]'s, what a message's
+//! header says [`header`]'s, and what the message itself says [`body`]'s. The network and the passwords are `lumbak_platform::mail`'s.
 //!
-//! **Read only**, and only who, what about, when, and whether it was read. All that a server says is somebody else's: it has a
+//! **Read only**: who, what about, when, and whether it was read; and the text of a message only when the user opens it. All that a server says is somebody else's: it has a
 //! ceiling, and no answer, however wrong, may do more than fail. What fails is said by its kind, with nothing of what was read.
 use std::cmp::Reverse;
 use std::fmt;
 
+pub mod body;
 pub mod header;
 pub mod imap;
 pub mod told;
@@ -79,6 +80,8 @@ pub enum Fail {
     Unexpected,
     /// Windows' vault wouldn't keep the password.
     NotKept,
+    /// The message isn't in the mailbox any more.
+    Gone,
 }
 
 /// A password: cleared from memory once done with, and with no way to be printed.
@@ -228,6 +231,8 @@ pub struct Inbox {
     pub messages: Vec<Message>,
     /// How many are unread, of all there are.
     pub unread: u32,
+    /// Which numbering its messages' are of: with another one, a number is another message's. (None: the server doesn't say.)
+    pub valid: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -331,8 +336,8 @@ mod tests {
     #[test]
     fn several_go_together_by_date() {
         let boxes = [
-            (of("a@gmail.com"), Inbox { messages: vec![one(1, Some(5), true, true), one(2, Some(30), false, false), one(3, Some(50), true, false)], unread: 9 }),
-            (of("a@yahoo.com"), Inbox { messages: vec![one(10, None, true, false), one(11, Some(40), false, false), one(12, Some(50), true, false)], unread: 2 }),
+            (of("a@gmail.com"), Inbox { messages: vec![one(1, Some(5), true, true), one(2, Some(30), false, false), one(3, Some(50), true, false)], unread: 9, valid: None }),
+            (of("a@yahoo.com"), Inbox { messages: vec![one(10, None, true, false), one(11, Some(40), false, false), one(12, Some(50), true, false)], unread: 2, valid: None }),
         ];
         assert_eq!(ids(&boxes, Which::All), [3, 12, 11, 2, 10]);
         assert_eq!(ids(&boxes, Which::Unread), [3, 12, 1, 10]);

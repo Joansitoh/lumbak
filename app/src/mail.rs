@@ -3,8 +3,11 @@
 //! is old, when the user asks, and every five minutes, on the clock's own minute, but only while something shows how many are
 //! unread. Else, and with no mailbox, there is nothing here: no thread, no connection, no timer.
 //!
+//! What a message says is asked for only when the user opens it, one at a time ([`Mail::reads`]), and is kept while it is open and no longer.
+//!
 //! **What is read is the user's mail**, so a run that is tried (`--trial`, any `--fake-…`) never does: its people are made up,
-//! and no password is looked at or kept. Nothing here says an address, a name or a subject on stderr.
+//! and no password is looked at or kept. Nothing here says an address, a name, a subject or a text on stderr.
+use lumbak_core::mail::body::{self, Body};
 use lumbak_core::mail::{Fail, Inbox, Mailbox, Message, Secret, Which, together};
 use lumbak_core::settings::Settings;
 use lumbak_platform::{awake, mail as asked};
@@ -29,9 +32,15 @@ struct Source {
     forget: fn(&Mailbox) -> bool,
     find: fn(&Mailbox) -> Result<Mailbox, Fail>,
     read: fn(&Mailbox, &Secret) -> Result<Inbox, Fail>,
+    open: fn(&Mailbox, &Secret, Numbered) -> Result<Body, Fail>,
 }
 
-const REAL: Source = Source { key: asked::key, keep: asked::keep, forget: asked::forget, find: asked::find, read: asked::read };
+/// Which message: the numbering it is of, and its number.
+type Numbered = (Option<u32>, u32);
+/// A message's text as it comes, with the turn it was asked for in.
+type Came = (u32, Result<Body, Fail>);
+
+const REAL: Source = Source { key: asked::key, keep: asked::keep, forget: asked::forget, find: asked::find, read: asked::read, open: asked::open };
 const MADE_UP: Source = Source {
     key: |_| Some(Secret::new(String::new())),
     keep: |_, _| true,
@@ -40,6 +49,10 @@ const MADE_UP: Source = Source {
     read: |of, password| {
         std::thread::sleep(PLAYED);
         made_up(of, password.text(), lumbak_platform::ai::now())
+    },
+    open: |_, _, (_, id)| {
+        std::thread::sleep(PLAYED);
+        made_up_text(id)
     },
 };
 
@@ -86,9 +99,23 @@ struct Answer {
     came: Result<Inbox, Fail>,
 }
 
+/// The message that is open.
+struct Opened {
+    address: String,
+    which: Numbered,
+    /// Which asking for it was the last.
+    turn: u32,
+    /// What came of it. None: it hasn't yet.
+    came: Option<Result<Body, Fail>>,
+}
+
 pub struct Mail {
     kept: Vec<Kept>,
     adding: Option<Adding>,
+    opened: Option<Opened>,
+    /// One is being asked for, though it may be another than the one that is open by now.
+    opening: bool,
+    texts: (Sender<Came>, Receiver<Came>),
     /// Something shows how many are unread, so they are read by themselves.
     shown: bool,
     last_id: u32,
@@ -127,7 +154,7 @@ impl Mail {
             chosen.mail_boxes = ["vera@example.com", "vera.montes@example.org"].iter().filter_map(|address| Mailbox::of(address, "imap.example.com").ok()).collect();
             std::thread::spawn(move || pretend(tell));
         }
-        let mut mail = Mail { kept: Vec::new(), adding: None, shown: false, last_id: 0, source: if real { REAL } else { MADE_UP }, answers: channel(), tell };
+        let mut mail = Mail { kept: Vec::new(), adding: None, opened: None, opening: false, texts: channel(), shown: false, last_id: 0, source: if real { REAL } else { MADE_UP }, answers: channel(), tell };
         for of in &chosen.mail_boxes {
             let id = mail.id();
             mail.kept.push(Kept { of: of.clone(), inbox: None, fail: None, busy: false, id, when: None });
@@ -155,6 +182,57 @@ impl Mail {
             let (source, answers, tell) = (self.source, self.answers.0.clone(), self.tell);
             std::thread::spawn(move || work(jobs, source, &answers, tell));
         }
+    }
+
+    /// The message the user has open, by its mailbox and its number, or none: what it says is asked for, and what another said is gone.
+    pub fn reads(&mut self, wanted: Option<(&str, u32)>) {
+        let Some((address, id)) = wanted else {
+            self.opened = None;
+            return;
+        };
+        if self.opened.as_ref().is_none_or(|o| (&*o.address, o.which.1) != (address, id)) {
+            let valid = self.kept.iter().find(|k| k.of.is(address)).and_then(|k| k.inbox.as_ref()?.valid);
+            self.opened = Some(Opened { address: address.into(), which: (valid, id), turn: self.id(), came: None });
+            self.open();
+        }
+    }
+
+    /// The same one again: it couldn't be read.
+    pub fn reads_again(&mut self) {
+        if let Some(opened) = self.opened.as_mut().filter(|o| matches!(o.came, Some(Err(_)))) {
+            opened.came = None;
+            self.open();
+        }
+    }
+
+    /// (One at a time, however fast the user goes from one to the next: the last is asked for once the one before has come.)
+    fn open(&mut self) {
+        let Some(opened) = self.opened.as_mut().filter(|o| !self.opening && o.came.is_none()) else { return };
+        let Some(kept) = self.kept.iter().find(|k| k.of.is(&opened.address)) else {
+            opened.came = Some(Err(Fail::Gone));
+            return;
+        };
+        self.opening = true;
+        let (of, which, turn, source, texts, tell) = (kept.of.clone(), opened.which, opened.turn, self.source, self.texts.0.clone(), self.tell);
+        std::thread::spawn(move || {
+            let came = (source.key)(&of).ok_or(Fail::Rejected).and_then(|password| (source.open)(&of, &password, which));
+            _ = texts.send((turn, came));
+            tell(0);
+        });
+    }
+
+    /// What the open one says, or why it can't be read. None: it is on its way, or another is open.
+    pub fn text(&self, address: &str, id: u32) -> Option<&Result<Body, Fail>> {
+        self.opened.as_ref().filter(|o| (&*o.address, o.which.1) == (address, id))?.came.as_ref()
+    }
+
+    /// (Of one that was shut meanwhile, it is dropped here.)
+    fn heard(&mut self, (turn, came): Came) {
+        self.opening = false;
+        if let Some(opened) = self.opened.as_mut().filter(|o| o.turn == turn) {
+            opened.came = Some(came);
+        }
+        self.open();
     }
 
     /// The view opens: with what is known, and what is old is read again.
@@ -221,6 +299,9 @@ impl Mail {
         while let Ok(answer) = self.answers.1.try_recv() {
             others |= self.take(answer, chosen);
         }
+        while let Ok(text) = self.texts.1.try_recv() {
+            self.heard(text);
+        }
         if let Some((does, _)) = step.checked_sub(1).and_then(|n| RUN.get(n)) {
             others |= self.play(does, chosen);
             let failed = self.boxes().iter().filter(|k| k.fail.is_some()).count();
@@ -263,7 +344,7 @@ impl Mail {
     /// What a step of the trial does.
     fn play(&mut self, does: &Does, chosen: &mut Settings) -> bool {
         match *does {
-            Does::Nothing => {}
+            Does::Nothing | Does::Sees(_) => {}
             Does::Open => self.opens(),
             Does::Again => self.again(),
             Does::Show(shown) => self.show(shown),
@@ -288,13 +369,30 @@ enum Does {
     Add(&'static str, &'static str),
     Cancel,
     Remove(&'static str),
+    Sees(Sees),
+}
+
+/// And what is done in the view (`mail::plays` there).
+#[derive(Clone, Copy)]
+pub enum Sees {
+    Opens,
+    /// The second message; the one after it; and the list again.
+    Message,
+    Next,
+    Back,
+    Shuts,
+}
+
+/// If the view has a part in that step.
+pub fn sees(step: usize) -> Option<Sees> {
+    if let Does::Sees(what) = RUN.get(step.checked_sub(1)?)?.0 { Some(what) } else { None }
 }
 
 /// The password that no made-up server takes.
 const WRONG: &str = "wrong";
 
-/// The trial: what is done, and ms to the next. (30 s in all.)
-const RUN: [(Does, u64); 12] = {
+/// The trial: what is done, and ms to the next. (40 s in all.)
+const RUN: [(Does, u64); 17] = {
     use Does::*;
     [
         (Open, 3000), // the two there are come, one after another
@@ -306,6 +404,11 @@ const RUN: [(Does, u64); 12] = {
         (Cancel, 1000),
         (Nothing, 5000),
         (Again, 4000), // one more has come to each
+        (Sees(self::Sees::Opens), 3000),
+        (Sees(self::Sees::Message), 3000),
+        (Sees(self::Sees::Next), 2000),
+        (Sees(self::Sees::Back), 1500),
+        (Sees(self::Sees::Shuts), 500),
         (Remove("vera@example.com"), 2000),
         (Show(false), 1000),
         (Nothing, 2000),
@@ -351,7 +454,20 @@ fn made_up(of: &Mailbox, password: &str, now: i64) -> Result<Inbox, Fail> {
             Message { id: (newest - back) as u32, from: from.to_string(), address, subject: subject.to_string(), at: Some(at), unread: back % 3 == 0, older: back > 9 }
         })
         .collect();
-    Ok(Inbox { unread: messages.iter().filter(|m| m.unread).count() as u32, messages })
+    Ok(Inbox { unread: messages.iter().filter(|m| m.unread).count() as u32, messages, valid: Some(1) })
+}
+
+/// What a made-up message says, by its number: a short one, a page with files, one with more than is shown, one with no text, and one
+/// of each ten that can't be read. All as they would come.
+fn made_up_text(id: u32) -> Result<Body, Fail> {
+    let raw = match id % 5 {
+        2 if id % 10 == 7 => return Err(Fail::Offline),
+        0 | 2 => "Content-Type: text/plain; charset=utf-8\r\n\r\nHola, Vera:\r\n\r\nTe paso lo del sábado, que al final fuimos más de los que pensábamos. Si te\r\nviene bien, quedamos el jueves a las 7 y lo vemos con calma.\r\n\r\n- Traigo las fotos\r\n- Falta decidir el sitio\r\n\r\nUn abrazo,\r\nBruno".into(),
+        1 => "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<style>p { color: red }</style><h1>Tu pedido va de camino</h1><p>Hola, Vera. Llega <b>mañana</b> entre las 9 y las 14&nbsp;h.</p><ul><li>Una l&aacute;mpara</li><li>Dos bombillas</li></ul><p><a href=\"https://example.com/\">Seguir el envío</a></p>\r\n--b\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=factura-118.pdf\r\n\r\n".to_string() + &"%".repeat(84_000) + "\r\n--b\r\nContent-Disposition: attachment; filename=\"Condiciones de la garantía y de las devoluciones de la tienda.txt\"\r\n\r\nAl abrir\r\n--b--",
+        3 => "Content-Type: text/plain; charset=utf-8\r\n\r\n".to_string() + &"Las diez de la semana, contadas con calma y sin prisa ninguna, para leerlas con un café.\r\n\r\n".repeat(400),
+        _ => "Content-Type: text/html\r\n\r\n<img src=\"https://example.com/a.png\">".into(),
+    };
+    Ok(body::read(raw.as_bytes(), &|_, bytes| String::from_utf8_lossy(bytes).into_owned()))
 }
 
 /// (All with made-up mail: no test looks at the vault or opens a connection.)
@@ -363,6 +479,7 @@ mod tests {
     const QUICK: Source = Source {
         key: |_| Some(Secret::new("good".into())),
         read: |of, password| made_up(of, if password.text() == "good" { "" } else { WRONG }, 1_797_868_500),
+        open: |_, _, (_, id)| made_up_text(id),
         ..MADE_UP
     };
 
@@ -495,6 +612,62 @@ mod tests {
         assert!(mail.kept.is_empty() && chosen.mail_boxes.is_empty());
     }
 
+    /// The next text, heard.
+    fn listen(mail: &mut Mail) {
+        let text = mail.texts.1.recv_timeout(Duration::from_secs(20)).unwrap();
+        mail.heard(text);
+    }
+
+    #[test]
+    fn what_a_message_says_is_asked_for_as_it_opens_and_is_gone_as_it_shuts() {
+        let mut chosen = chosen(&["a@example.com"]);
+        let mut mail = mail(&mut chosen, QUICK);
+        mail.opens();
+        hear(&mut mail, &mut chosen);
+        assert!(mail.opened.is_none() && !mail.opening);
+        mail.reads(Some(("a@example.com", 10)));
+        assert!(mail.opening && mail.text("a@example.com", 10).is_none() && mail.opened.as_ref().unwrap().which == (Some(1), 10));
+        listen(&mut mail);
+        assert!(mail.text("a@example.com", 10).unwrap().as_ref().unwrap().text.starts_with("Hola") && mail.text("a@example.com", 11).is_none());
+        // (Said again, nothing more is asked.)
+        mail.reads(Some(("a@example.com", 10)));
+        assert!(!mail.opening);
+        mail.reads(None);
+        assert!(mail.text("a@example.com", 10).is_none());
+    }
+
+    #[test]
+    fn going_fast_from_one_to_another_only_the_last_is_asked_for() {
+        let mut chosen = chosen(&["a@example.com"]);
+        let mut mail = mail(&mut chosen, QUICK);
+        for id in 10..20 {
+            mail.reads(Some(("a@example.com", id)));
+        }
+        listen(&mut mail);
+        assert!(mail.opening && mail.text("a@example.com", 19).is_none());
+        listen(&mut mail);
+        assert!(!mail.opening && mail.text("a@example.com", 19).is_some());
+        // One that comes once it is shut is nobody's.
+        mail.reads(Some(("a@example.com", 20)));
+        mail.reads(None);
+        listen(&mut mail);
+        assert!(!mail.opening && mail.opened.is_none());
+    }
+
+    #[test]
+    fn one_that_can_not_be_read_is_asked_for_again_by_the_user() {
+        let mut chosen = chosen(&["a@example.com"]);
+        let mut mail = mail(&mut chosen, QUICK);
+        mail.reads(Some(("a@example.com", 7)));
+        listen(&mut mail);
+        assert!(matches!(mail.text("a@example.com", 7), Some(Err(Fail::Offline))));
+        mail.reads_again();
+        assert!(mail.opening && mail.text("a@example.com", 7).is_none());
+        listen(&mut mail);
+        mail.reads(Some(("nobody@example.com", 1)));
+        assert!(matches!(mail.text("nobody@example.com", 1), Some(Err(Fail::Gone))) && !mail.opening);
+    }
+
     #[test]
     fn outlooks_are_refused_before_anything_is_asked() {
         let mut chosen = chosen(&[]);
@@ -507,11 +680,11 @@ mod tests {
     fn a_run_that_is_tried_reads_nobodys_mail() {
         let mail = Mail::watch(&mut chosen(&["a@example.com"]), false, false, |_| {});
         // (By their addresses: these aren't functions of the platform's.)
-        assert!(!std::ptr::fn_addr_eq(mail.source.read, REAL.read) && !std::ptr::fn_addr_eq(mail.source.key, REAL.key));
+        assert!(!std::ptr::fn_addr_eq(mail.source.read, REAL.read) && !std::ptr::fn_addr_eq(mail.source.key, REAL.key) && !std::ptr::fn_addr_eq(mail.source.open, REAL.open));
     }
 
     #[test]
     fn the_trial_ends_when_it_says() {
-        assert_eq!(RUN.iter().map(|step| step.1).sum::<u64>() / 1000, 30);
+        assert_eq!(RUN.iter().map(|step| step.1).sum::<u64>() / 1000, 40);
     }
 }

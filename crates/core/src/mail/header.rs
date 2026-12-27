@@ -33,7 +33,7 @@ pub fn read(raw: &[u8], decode: Decode) -> Header {
 }
 
 /// The first line with that name, with what goes on in the next ones. Empty: none.
-fn field(raw: &[u8], name: &str) -> Vec<u8> {
+pub(super) fn field(raw: &[u8], name: &str) -> Vec<u8> {
     let mut lines = raw.split(|b| *b == b'\n').map(|l| l.strip_suffix(b"\r").unwrap_or(l));
     let first = lines.by_ref().find_map(|line| {
         let colon = line.iter().position(|b| *b == b':')?;
@@ -58,7 +58,7 @@ fn field(raw: &[u8], name: &str) -> Vec<u8> {
 }
 
 /// Text with the words that are written in another way (RFC 2047) as they are read.
-fn words(raw: &[u8], decode: Decode) -> String {
+pub(super) fn words(raw: &[u8], decode: Decode) -> String {
     let mut out = String::new();
     // Words of one page that follow one another are read as one: some programs cut a letter in two between them.
     let mut run: Option<(u32, Vec<u8>)> = None;
@@ -102,14 +102,14 @@ fn encoded(raw: &[u8]) -> Option<(u32, Vec<u8>, usize)> {
     }
     let bytes = match how {
         b"B" | b"b" => base64(text),
-        b"Q" | b"q" => quoted(text),
+        b"Q" | b"q" => quoted(text, true),
         _ => return None,
     };
     let page = std::str::from_utf8(page).ok()?;
     Some((code_page(page.split('*').next().unwrap_or(page)), bytes, 2 + page.len() + 1 + how.len() + 1 + text.len() + 2))
 }
 
-fn base64(text: &[u8]) -> Vec<u8> {
+pub(super) fn base64(text: &[u8]) -> Vec<u8> {
     let (mut out, mut bits, mut many) = (Vec::with_capacity(text.len() * 3 / 4), 0u32, 0);
     for b in text {
         let six = match b {
@@ -131,7 +131,8 @@ fn base64(text: &[u8]) -> Vec<u8> {
     out
 }
 
-fn quoted(text: &[u8]) -> Vec<u8> {
+/// `word`: in a header, where a space is `_`. In a text, a line that ends in `=` goes on in the next one.
+pub(super) fn quoted(text: &[u8], word: bool) -> Vec<u8> {
     let hex = |b: Option<&u8>| b.and_then(|b| (*b as char).to_digit(16)).map(|d| d as u8);
     let (mut out, mut at) = (Vec::with_capacity(text.len()), 0);
     while let Some(b) = text.get(at) {
@@ -141,15 +142,22 @@ fn quoted(text: &[u8]) -> Vec<u8> {
                 out.push(high << 4 | low);
                 at += 2;
             }
-            (b'_', ..) => out.push(b' '),
+            (b'_', ..) if word => out.push(b' '),
+            (b'=', ..) if !word && ends(text.get(at..).unwrap_or_default()).is_some() => at += ends(&text[at..]).unwrap_or(0),
             _ => out.push(*b),
         }
     }
     out
 }
 
+/// How long the end of the line is that starts there, with the spaces some servers leave before it. None: there is more in the line.
+fn ends(text: &[u8]) -> Option<usize> {
+    let spaces = text.iter().take_while(|b| matches!(b, b' ' | b'\t' | b'\r')).count();
+    (text.get(spaces) == Some(&b'\n')).then_some(spaces + 1)
+}
+
 /// Windows' number for a page by its name in mail. 0: one that isn't known, and it is guessed.
-fn code_page(name: &str) -> u32 {
+pub(super) fn code_page(name: &str) -> u32 {
     let name = name.to_ascii_lowercase();
     let after = |start: &str| name.strip_prefix(start).and_then(|n| n.parse::<u32>().ok());
     // (What says it is Latin-1 is written with Windows' page, which has all of it and more.)
@@ -177,7 +185,7 @@ fn code_page(name: &str) -> u32 {
     }
 }
 
-fn said(page: u32, bytes: &[u8], decode: Decode) -> String {
+pub(super) fn said(page: u32, bytes: &[u8], decode: Decode) -> String {
     match page {
         UTF8 => String::from_utf8_lossy(bytes).into_owned(),
         0 => plain(bytes, decode),
@@ -193,9 +201,13 @@ fn plain(bytes: &[u8], decode: Decode) -> String {
     }
 }
 
+/// One that isn't seen, or that turns the text around.
+pub(super) fn hidden(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{180e}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}')
+}
+
 /// One line that shows all it has: no control characters, none that turn the text around or that aren't seen, and an end.
-fn clean(text: &str, most: usize) -> String {
-    let hidden = |c: char| matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{180e}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}');
+pub(super) fn clean(text: &str, most: usize) -> String {
     let mut out = String::new();
     let mut letters = 0;
     for c in text.chars().filter(|c| !hidden(*c)) {

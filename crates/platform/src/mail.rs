@@ -1,5 +1,5 @@
 //! The user's mailboxes, read: the connection and the password. What is asked and what the answers mean is
-//! `lumbak_core::mail`'s, which asks for nothing that could change a mailbox nor for any body.
+//! `lumbak_core::mail`'s, which asks for nothing that could change a mailbox, and for what a message says only of the one the user opens.
 //!
 //! **The password goes to its server and nowhere else**, inside TLS from the first byte (port 993): there is no other way in,
 //! so none to fall back to. Windows' own sockets look at the certificate and its name, and with anything wrong in it there is
@@ -7,6 +7,7 @@
 //!
 //! Everything here blocks, for [`WITHIN`] at most: on a thread of its own.
 use crate::vault;
+use lumbak_core::mail::body::Body;
 use lumbak_core::mail::imap::{self, Wire};
 use lumbak_core::mail::{Fail, Inbox, Mailbox, PORT, Secret};
 use std::sync::mpsc::{Receiver, channel};
@@ -47,6 +48,12 @@ pub fn find(of: &Mailbox) -> Result<Mailbox, Fail> {
 pub fn read(of: &Mailbox, password: &Secret) -> Result<Inbox, Fail> {
     let mut line = Line::to(of.server().ok_or(Fail::NoServer)?, WITHIN)?;
     imap::read(&mut line, &of.users(), password.text(), crate::ai::now(), &text)
+}
+
+/// What one of its messages says: `which` is their numbering and its number.
+pub fn open(of: &Mailbox, password: &Secret, which: (Option<u32>, u32)) -> Result<Body, Fail> {
+    let mut line = Line::to(of.server().ok_or(Fail::NoServer)?, WITHIN)?;
+    imap::open(&mut line, &of.users(), password.text(), which, &text)
 }
 
 /// The line to a server, closed when dropped.

@@ -2,7 +2,9 @@
 //! messages takes. The server's end is a [`Wire`], so that all of this is tried without a network.
 //!
 //! The mailbox is opened with EXAMINE, in which nothing can be changed, and the headers are read with BODY.PEEK, which marks
-//! nothing as read. Only `From`, `Subject`, `Date` and the flags are asked for: never a body, never what is attached.
+//! nothing as read. Of a list only `From`, `Subject`, `Date` and the flags are asked for ([`read`]); and of the one message that the
+//! user opens, its beginning ([`open`]).
+use super::body::{self, Body, CAP};
 use super::header::{self, Decode};
 use super::{Fail, Inbox, Message, wipe};
 use std::borrow::Cow;
@@ -22,10 +24,10 @@ const UNREAD: usize = 30;
 const LOOKED: u32 = 5000;
 
 /// The ceilings of what a server says: a line (one has the numbers of [`LOOKED`] messages), a piece that says its own length
-/// (a message's three lines), one answer, and all of them together.
+/// (a message's three lines; of the one that is opened, [`CAP`]), one answer, and all of them together.
 const LINE: usize = 64 << 10;
 const PIECE: usize = 64 << 10;
-const ANSWER: usize = 256 << 10;
+const ANSWER: usize = CAP + PIECE;
 const ALL: usize = 2 << 20;
 /// Of an address or a password, in bytes; and room for a command that has both, with each of them escaped.
 const LONG: usize = 512;
@@ -43,8 +45,7 @@ pub fn read(wire: &mut dyn Wire, users: &[&str], password: &str, now: i64, decod
     let mut unread = None;
     talk.done("STATUS INBOX (UNSEEN)", &mut |line| unread = unseen(line).or(unread))?;
     let unread = unread.ok_or(Fail::Unexpected)?;
-    let mut many = 0;
-    talk.done("EXAMINE INBOX", &mut |line| many = exist(line).unwrap_or(many))?;
+    let (many, valid) = talk.examine()?;
     // Those to be read, by the server's number, and whether each is there only because it is unread.
     let mut wanted = BTreeMap::new();
     let from = |last: u32| many.saturating_sub(last - 1).max(1);
@@ -67,12 +68,30 @@ pub fn read(wire: &mut dyn Wire, users: &[&str], password: &str, now: i64, decod
             }
         })?;
     }
-    // (It would close by itself; nobody waits for its goodbye.)
-    _ = talk.wire.send(b"z LOGOUT\r\n");
+    talk.leave();
     let mut messages: Vec<Message> = messages.into_values().collect();
     settle(&mut messages, now);
     let seen = messages.iter().filter(|m| m.unread).count() as u32;
-    Ok(Inbox { messages, unread: unread.max(seen) })
+    Ok(Inbox { messages, unread: unread.max(seen), valid })
+}
+
+/// What that message says, by its number in the numbering `valid`: only its beginning is asked for, and it stays unread if it was.
+pub fn open(wire: &mut dyn Wire, users: &[&str], password: &str, (valid, id): (Option<u32>, u32), decode: Decode) -> Result<Body, Fail> {
+    let mut talk = Talk::new(wire);
+    talk.greeted()?;
+    talk.sign_in(users, password)?;
+    if talk.examine()?.1 != valid {
+        return Err(Fail::Gone);
+    }
+    let mut came = None;
+    talk.piece = CAP;
+    talk.done(&format!("UID FETCH {id} (FLAGS BODY.PEEK[]<0.{CAP}>)"), &mut |line| {
+        if let Some((_, _, raw)) = fetched(line).filter(|f| f.0 == id) {
+            came = Some(body::read(&raw, decode));
+        }
+    })?;
+    talk.leave();
+    came.ok_or(Fail::Gone)
 }
 
 /// The date is the sender's to write, and one from the future would stay above all others. One that can't be goes by the
@@ -103,15 +122,17 @@ struct Talk<'a> {
     /// All that has come so far, in bytes.
     all: usize,
     asked: u32,
+    /// How long a piece can be.
+    piece: usize,
 }
 
 impl<'a> Talk<'a> {
-    fn new(wire: &'a mut dyn Wire) -> Self { Talk { wire, came: Vec::new(), all: 0, asked: 0 } }
+    fn new(wire: &'a mut dyn Wire) -> Self { Talk { wire, came: Vec::new(), all: 0, asked: 0, piece: PIECE } }
 
     /// The next thing the server says, whole.
     fn next(&mut self) -> Result<Vec<u8>, Fail> {
         loop {
-            if let Some(long) = whole(&self.came)? {
+            if let Some(long) = whole(&self.came, self.piece)? {
                 return Ok(self.came.drain(..long).collect());
             }
             let had = self.came.len();
@@ -197,6 +218,19 @@ impl<'a> Talk<'a> {
         Err(Fail::Rejected)
     }
 
+    /// The inbox, opened only to be read: how many messages it has, and which their numbering is.
+    fn examine(&mut self) -> Result<(u32, Option<u32>), Fail> {
+        let (mut many, mut valid) = (0, None);
+        self.done("EXAMINE INBOX", &mut |line| {
+            many = exist(line).unwrap_or(many);
+            valid = numbering(line).or(valid);
+        })?;
+        Ok((many, valid))
+    }
+
+    /// (It would close by itself; nobody waits for its goodbye.)
+    fn leave(&mut self) { _ = self.wire.send(b"z LOGOUT\r\n"); }
+
     /// The numbers of the last messages that are so, `most` of them.
     fn search(&mut self, what: &str, most: usize) -> Result<Vec<u32>, Fail> {
         let mut ids = Vec::new();
@@ -246,8 +280,9 @@ fn login(user: &str, password: &str) -> Option<Vec<Vec<u8>>> {
     Some(parts)
 }
 
-/// How long the first thing said there is: a line, with the pieces in it that say their own length. None: it hasn't all come.
-fn whole(bytes: &[u8]) -> Result<Option<usize>, Fail> {
+/// How long the first thing said there is: a line, with the pieces in it that say their own length, each `most` at most. None: it
+/// hasn't all come.
+fn whole(bytes: &[u8], most: usize) -> Result<Option<usize>, Fail> {
     let mut at = 0;
     loop {
         let rest = bytes.get(at..).unwrap_or_default();
@@ -257,7 +292,7 @@ fn whole(bytes: &[u8]) -> Result<Option<usize>, Fail> {
         at += end + 2;
         match piece {
             None => return Ok(Some(at)),
-            Some(long) if long > PIECE || at + long > ANSWER => return Err(Fail::Unexpected),
+            Some(long) if long > most || at + long > ANSWER => return Err(Fail::Unexpected),
             Some(long) => at += long,
         }
     }
@@ -291,6 +326,13 @@ fn later(why: &[u8]) -> bool {
 fn exist(line: &[u8]) -> Option<u32> {
     let (many, what) = word(line);
     number(many).filter(|_| word(what).0.eq_ignore_ascii_case(b"EXISTS"))
+}
+
+/// `OK [UIDVALIDITY 3857529045] ok`.
+fn numbering(line: &[u8]) -> Option<u32> {
+    let (name, number_of) = word(word(line).1.strip_prefix(b"[")?);
+    let end = number_of.iter().position(|b| *b == b']')?;
+    number(&number_of[..end]).filter(|_| name.eq_ignore_ascii_case(b"UIDVALIDITY"))
 }
 
 #[derive(Debug, PartialEq)]
@@ -465,7 +507,7 @@ mod tests {
             let told: Vec<_> = inbox.messages.iter().map(|m| (m.id, &*m.from, &*m.subject, m.unread, m.at.unwrap())).collect();
             // (The one with no date goes by the one before.)
             assert_eq!(told, [(10, "b@example.com", "(a \"b\") {3}", true, 1_796_083_200), (20, "", "c", false, 1_796_083_200), (30, "Ana", "¡Hola!", true, 1_797_868_500)]);
-            assert_eq!(inbox.unread, 2);
+            assert_eq!((inbox.unread, inbox.valid), (2, Some(1)));
         }
     }
 
@@ -553,13 +595,13 @@ mod tests {
 
     #[test]
     fn what_is_said_has_a_ceiling() {
-        assert!(whole(&vec![b'a'; LINE + 1]).is_err());
-        assert_eq!(whole(&vec![b'a'; LINE - 1]), Ok(None));
+        assert!(whole(&vec![b'a'; LINE + 1], PIECE).is_err());
+        assert_eq!(whole(&vec![b'a'; LINE - 1], PIECE), Ok(None));
         for long in ["65537", "99999999999999999999999999", "18446744073709551615"] {
-            assert!(whole(format!("* 1 FETCH (BODY[] {{{long}}}\r\n").as_bytes()).is_err(), "{long}");
+            assert!(whole(format!("* 1 FETCH (BODY[] {{{long}}}\r\n").as_bytes(), PIECE).is_err(), "{long}");
         }
         let many = format!("{{65536}}\r\n{}", " ".repeat(65536)).repeat(5);
-        assert!(whole(many.as_bytes()).is_err());
+        assert!(whole(many.as_bytes(), PIECE).is_err());
     }
 
     #[test]
@@ -588,6 +630,62 @@ mod tests {
         };
         assert_eq!(settled(&[None, Some(5), Some(9_000_000), Some(1_000_100), Some(7)]), [Some(5), Some(5), Some(5), Some(1_000_000), Some(7)]);
         assert_eq!(settled(&[None, Some(i64::MAX)]), [None, None]);
+    }
+
+    const BODY: &str = "Subject: a\r\n\r\nHello, (Vera) \"{3}\r\n";
+
+    /// The conversation in which one is opened, with the numbering the server says.
+    fn opening(numbering: &str) -> Vec<String> {
+        let fetch = format!("* 7 FETCH (UID 99 FLAGS () BODY[]<0> {{1}}\r\nx)\r\n* 3 FETCH (UID 30 FLAGS () BODY[]<0> {{{}}}\r\n{BODY})\r\na3 OK\r\n", BODY.len());
+        ["* OK\r\n".into(), "a1 OK\r\n".into(), format!("* 3 EXISTS\r\n* OK [{numbering}] ok\r\na2 OK\r\n"), fetch].to_vec()
+    }
+
+    fn opened(says: &[String], valid: Option<u32>) -> (Result<Body, Fail>, Vec<String>) {
+        let mut script = Script::new(&says.iter().map(|s| &**s).collect::<Vec<_>>(), 50);
+        (open(&mut script, &["ana"], "p", (valid, 30), &latin), script.sent)
+    }
+
+    #[test]
+    fn the_one_that_is_opened_is_only_looked_at() {
+        let (body, sent) = opened(&opening("UIDVALIDITY 7"), Some(7));
+        assert_eq!(body.unwrap().text, "Hello, (Vera) \"{3}");
+        assert_eq!(sent, ["a1 LOGIN \"ana\" \"p\"\r\n", "a2 EXAMINE INBOX\r\n", "a3 UID FETCH 30 (FLAGS BODY.PEEK[]<0.262144>)\r\n", "z LOGOUT\r\n"]);
+    }
+
+    #[test]
+    fn with_another_numbering_or_without_it_the_message_is_gone() {
+        let (body, sent) = opened(&opening("UIDVALIDITY 8"), Some(7));
+        assert!(body == Err(Fail::Gone) && sent.len() == 2);
+        assert_eq!(opened(&opening("READ-ONLY"), Some(7)).0, Err(Fail::Gone));
+        let mut says = opening("UIDVALIDITY 7");
+        says[3] = "a3 OK\r\n".into();
+        assert_eq!(opened(&says, Some(7)).0, Err(Fail::Gone));
+    }
+
+    #[test]
+    fn as_much_as_was_asked_for_fits_and_no_more() {
+        let said = |long: usize| format!("* 1 FETCH (UID 30 FLAGS () BODY[]<0> {{{long}}}\r\n{})\r\na3 OK\r\n", "a".repeat(long));
+        let mut says = opening("UIDVALIDITY 7");
+        says[3] = said(CAP);
+        assert!(opened(&says, Some(7)).0.unwrap().cut);
+        says[3] = said(CAP + 1);
+        assert_eq!(opened(&says, Some(7)).0, Err(Fail::Unexpected));
+    }
+
+    #[test]
+    fn nothing_said_of_the_one_opened_is_too_wrong() {
+        let (good, mut seed) = (opening("UIDVALIDITY 7"), 1u32);
+        for turn in 0..good.len() {
+            for at in 0..good[turn].len() {
+                let mut cut = good.clone();
+                cut[turn].truncate(at);
+                _ = opened(&cut, Some(7));
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let mut other = good.clone();
+                other[turn].replace_range(at..=at, char::from((seed >> 25) as u8).encode_utf8(&mut [0; 4]));
+                _ = opened(&other, Some(7));
+            }
+        }
     }
 
     /// Every answer cut at every byte, and with each byte changed: it may fail, and no more.
@@ -620,7 +718,7 @@ mod tests {
                 seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                 noise.extend_from_slice(PIECES[(seed >> 16) as usize % PIECES.len()]);
             }
-            _ = (whole(&noise), fetched(&noise), unseen(&noise), exist(&noise), later(&noise));
+            _ = (whole(&noise, PIECE), numbering(&noise), fetched(&noise), unseen(&noise), exist(&noise), later(&noise));
             _ = fetched(&[b"1 FETCH (", &noise[..]].concat());
             _ = [&b"From: "[..], b"Subject: ", b"Date: "].map(|name| header::read(&[name, &noise].concat(), &latin));
         }
