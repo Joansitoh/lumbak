@@ -73,6 +73,11 @@ impl Rail {
         self.visual.SetOffset(Vector3 { X: x + self.round - self.high / 2.0, Y: y - self.high / 2.0, Z: 0.0 })
     }
 
+    /// Its line begins at `y` and goes up along `x`.
+    pub fn stand(&self, x: f32, y: f32) -> Result<()> {
+        self.visual.SetRotationAngleInDegrees(-90.0)?;
+        self.visual.SetOffset(Vector3 { X: x - self.high / 2.0, Y: y + self.high / 2.0 - self.round, Z: 0.0 })
+    }
 
     /// Be `part` of the way along now, or soon if it is `soft`; and from there go on to the end, to be there in `left`.
     /// None: it stays.

@@ -50,9 +50,9 @@ Their order is the user's (below); this one is what it starts as. Its edge is th
 | AI usage | For up to four of the providers the user added, by its logo, the limit most used or the money left, as a number or with a ring | Grows into its panel: all of them, whose each is, and all its limits, in pages (below) | A widget, off to begin with. Asked every 5 min, one short thread for all |
 | Peripherals | The device with least battery, or up to four, by what it is and its number; red when it is low, a bolt while it charges | Grows into its panel: all of them by their names, each with its bar, and a button for Windows' settings | A widget, off to begin with. Asked every 2 min while a bar is seen |
 | Calls | Only during a call: its app, how long it has lasted, a key for the microphone and one for the sound, red when they are muted. While somebody calls: their app, their name and the toast's own answers | The app: brings its window. A key: mutes, or answers. The rest: grows into its panel (below) | A widget, off to begin with. Heard from Windows, nothing asked from time to time |
-| The pill | One thing at a time, the most pressing (below) | Grows into its panel; on a notification, brings its sender | Wheel: volume |
+| The pill | One thing at a time, the most pressing (below) | Grows into its panel | Wheel: volume. A notification that comes makes it grow into a card (below) |
 | Start | Windows' mark, first in the apps' island (none with Start in the pill) | The Start menu grows out of it (below), or goes back; or Windows' own opens | The Windows key, while we are the taskbar. Lit as under the pointer while its menu is open |
-| Apps | Pins, and the open apps, the new ones last; a dot for each window up to three, a line for the one in front. A badge with how much waits to be read, how far something is, and a light while one asks for the user (below). Dragged to another place, or together into a folder (below) | Starts, brings, goes to its next window, or minimises; a folder opens | Right click: the app's own menu (below). Resting on one: its name, then live pictures of its windows; resting on a picture: that window whole; a picture dragged out: that window goes there. Win+number |
+| Apps | Pins, and the open apps, the new ones last; a dot for each window up to three, a line for the one in front. A badge with how much waits to be read, how far something is, and a light while one asks for the user (below). Dragged to another place, or together into a folder (below) | Starts, brings, goes to its next window, or minimises; a folder opens | Right click: the app's own menu (below). Resting on one: its name, then live pictures of its windows; resting on a picture: that window whole; a picture dragged out: that window goes there. Win+number. Wheel: how loud the app is, on the pill |
 | Status | An arrow while some of the tray's icons are kept away, the icons that show (while we are the taskbar), network, sound, battery | The arrow: the drawer (below). An icon: passed to its program. The rest: grows into the quick settings (below) | Wheel: volume. Icons are dragged in and out of the drawer |
 | Clock | The time | The pill's panel; or grows into the month, if that is its (below) | |
 
@@ -63,7 +63,7 @@ this order, each only as much as is still needed (`lumbak_core::fit::compress`, 
 2. The widgets, one after another, told the short way: numbers without their marks, rings without their numbers. (The
    network's keep their arrow, or one couldn't be told from the other.) It is all of a widget or nothing, so what
    it saves too much goes back to the air.
-3. The room of the song's words: up to 190 px, down to 60.
+3. The room of the song's words: up to 234 px, down to 84.
 4. From one app to the next: 40 px down to 32. The icons keep their size.
 
 What is still too wide scrolls. To *scroll*, nothing is given up. It is worked out with every panel closed: opening one changes nobody's
@@ -99,19 +99,48 @@ The tests in `fit.rs` lay out a whole bar on a monitor that isn't there (`Screen
 the pointer, with 1 to 59 of them and all along the row; and in Windows 10's look on every row.
 
 **What the pill says** is a pure function of the state (`lumbak_core::pill`, with tests), the first that applies: the
-volume for 1.5 s after it changes; a new notification for 6 s (not in do-not-disturb or during a focus session); a
-running timer; what is playing; what is paused; a greeting. No queue: a newer notification replaces the one shown. The
-same thing again (the volume a notch higher) is painted in place; another thing comes in softly while the old one
+volume, the PC's or an app's, the last to change, for 1.5 s; a running timer; what is playing; what is paused; a greeting. The
+same thing again (a second less of a timer) is painted in place; another thing comes in softly while the old one
 leaves fast and the glass takes its size, swinging a little when it grows and never when it shrinks. One timer waits
 for the moment the face changes by itself; nothing ticks otherwise.
 
-**Music on the pill** (`app/src/bar/music.rs`): the track's picture at the left end, the title over the artist, and the
-waves of what is sounding at the right one. With no picture, the icon of the app that plays, on a plate of its main colour taken into
+*A volume* (`app/src/bar/loud.rs`) is its sign (the PC's, or the app's icon), a line and the number. The line and the number are the pill's and
+not of a face, one for both (`compose::Rail`, `compose::Digits`): from a notch to the next the line runs to its new place and nothing
+is painted. An app that is muted has the mute sign in the number's place. *The wheel over an app* turns its volume, 2 % a notch: with its
+previews out it is their slider's, and the pill shows it too; with them closed only the pill does (`app/src/turned.rs`), and Windows is asked for
+the app's sound (`sessions::Follow`) from the first notch to 1.5 s after the last. What is turned before it answers is done then. An app with no sound
+of its own shows nothing, and where the row is wider than the screen the wheel goes along it, as before.
+
+**A notification that comes** (`app/src/bar/notice.rs`) makes the pill's glass grow into a card, with its foot where it was: the
+sender's icon, its name, the title, two lines of the text, its box to answer in and its buttons (`reply.rs`, below), and a cross with a
+ring that empties in the 6 s it stays. In our look Base the card is a glass of its own that comes out of the pill, and at a side of
+the screen it grows beside the bar, as the panels do. What goes on meanwhile is said behind it (`pill::behind`) and is there when it closes.
+
+- The ring is one animation of the compositor's (`Level::drain`), told when the time starts and not again. With the pointer on the card, or
+  while it is answered, it fills and stops, and then all the time starts again.
+- The next one waits (`State::turn`): the card says how many do, five at most (of more, the oldest are only in the panel), and goes from one to the next
+  without closing. One put away anywhere else leaves it too.
+- A call (`scenario="incomingCall"` in the toast) goes before the rest and stays until it is answered or gone. Its buttons are green and red only
+  if the toast says which is which (`hint-buttonStyle`, or Windows' own "dismiss"): never by their words, which are in any language.
+- One that brings a code to sign in with (`core::code`, pure, with tests: 4 to 8 digits, also "123 456" and "G-123456", by a word for a code
+  and with nothing that makes a price, a date, an hour, a telephone or an order of them; in doubt, none) shows it in big digits, each on
+  its plate, with who sends it and a key that copies it. The key says "Copied" and the plates fill with green when it is in
+  the clipboard, not before. Its own buttons are left for the panel. Of a call no number is a code.
+- None comes in do-not-disturb, in a focus session or over a full-screen app. A bar that hides by itself comes in for it.
+- With a panel of that bar open there is no card: the pill says it in its row, as wide as its words, and a click brings its sender.
+- Its box takes the keyboard when it is clicked, and gives it back to whoever had it when it is left or sent.
+- A flat look has no pill, so no card: there Windows' own banners stay.
+
+`--fake-pill` plays all of it, and the song and an app's volume, made up, in some 18 s.
+
+**Music on the pill** (`app/src/bar/music.rs`): one line: the track's picture at the left end, the title, the artist beside it, dimmer,
+and the waves of what is sounding at the right end, in the picture's main colour made light enough for the glass (the accent, with no picture). The title has all it needs; the artist
+has what is left, cut, and goes when that is less than a few letters (`share`). With no picture, the icon of the app that plays, on a plate of its main colour taken into
 the dark (`core::cover`: the fullest of a dozen hues); with neither, a note on a quiet plate (`bar/cover.rs`, the panel's card too). The picture
 and the waves are the pill's and not of a face: from one track to the next the words change over, the picture comes
 through the last one and the waves go on, each at its end of the glass while that changes width (`compose::Pin`, on the
 glass's own swing). Paused, the waves lie down to a row of dots and dim; a word or a picture is painted only when it is another. With the pointer on
-the pill the player's three buttons take the waves' place, and a click on one is the player's; anywhere else it opens the panel.
+the pill the player's three buttons take the place of the waves and of the artist: the words are painted once without them, one through the other, and the title stays where it is. A click on one is the player's; anywhere else it opens the panel.
 
 
 **The panel** is the pill itself, grown, with its foot where it was. From the top: the head (greeting, day, time);
@@ -530,8 +559,9 @@ many pins); nothing of the screen is looked at.
 
 `--fake-moved` plays it by itself, with a `--data` folder.
 
-**The waves** are sixteen bars, 2 px thick and 12 high at their strongest, that stretch from their middle: visuals with one small
-picture painted once (`compose::Waves`). One property set for all the monitors (`compose::Sound`) holds the last four steps of
+**The waves** are five bars, 2 px thick and 12 high at their strongest, that stretch from their middle: visuals with one small
+picture painted once, which their colour is poured through (`compose::Waves`): another colour is an animation, not a paint. They are five of the
+sixteen bands that are heard, from low to high. One property set for all the monitors (`compose::Sound`) holds the last four steps of
 the sound and a clock, and every bar's height is tied to them by an expression: where the clock is between two steps. The
 clock is the only animation, started when the sound is; fifteen times a second the loop writes the next two steps as plain
 numbers and the compositor takes the bars through them at the display's rate, with no paint. (Starting an animation for
@@ -556,9 +586,9 @@ the user's. It is three numbers of the process, ours and a flat bar's two, and a
 - *What is a plate follows by itself.* A plate, a ring, a rail or a caret made of it (`Tint::Live`) shares the one brush there is of that
   shade (`compose::tint`), and `Painter::recolour` tells those few brushes: all of them on every monitor go to the new colour together, in
   160 ms, with nobody going through them and nothing painted. Such a plate is never told a tint of its own.
-- *What is painted keeps the colour beside what it says*, and is painted again only when either is another: the greeting's dot and the volume
+- *What is painted keeps the colour beside what it says*, and is painted again only when either is another: the greeting's dot
   on the pill, the buttons and today in its panel, the settings' small pictures cross with the old ones; the charts and the bars of the
-  widgets, and the waves (one dot), are painted over at once. What is painted often anyway, or anew each time it opens (what is selected in a field,
+  widgets are painted over at once. (The waves, without a picture to take their colour from, go to it.) What is painted often anyway, or anew each time it opens (what is selected in a field,
   the Performance page's line, Windows 10's calendar), has it from the next time.
 - *While it is picked by hand* only the brushes follow. What is painted, and the bar's icons, wait for the hand to let go.
 - *What is written on it* is white until white is lost (2.5 to 1; for the small sign in the play button, 4), and then dark: the tiles of the status
@@ -1145,7 +1175,7 @@ back, `Screen::long` and `deep` its size. What is inside a box is not turned: a 
   | Apps, Start | The same tiles, one under another; the marks between the icon and the screen's edge |
   | Load, AI usage, peripherals | Each value a name, a logo or a sign over its number, one under another; its ring over them, or its chart under them; a rate without its "/s", and down and up together as "↑2 K" over "↓18 M" (`bar/widget/standing.rs`) |
   | Calls | The app over its time, and its keys under them; who calls, their app over the two keys (words have no room: they are in the notification) |
-  | The pill | A dot; a song's picture with its waves under it; a notification's sender; the volume's number, its line on end and its sign; a timer's sign over what is left (`Bar::say_standing`) |
+  | The pill | A dot; a song's picture with its waves under it; a notification's sender; a volume's number, its line on end and its sign, or its app's icon; a timer's sign over what is left (`Bar::say_standing`) |
   | Status | The arrow, which points where the drawer opens, the icons and the signs, one under another; two abreast in Windows 10's look |
   | Clock | The time, the seconds small, the date small, each on a line |
 
@@ -1159,7 +1189,7 @@ back, `Screen::long` and `deep` its size. What is inside a box is not turned: a 
 
 **Out of the way.** A bar is out for one of two reasons: the user wants it to hide by itself, or a full-screen app
 has its monitor. One function decides (`lumbak_core::hide`, with tests), each bar for its monitor, at the end of each
-turn of the loop, so nothing that opens or closes has anybody to tell: a panel and the live pictures
+turn of the loop, so nothing that opens or closes has anybody to tell: a panel, a notification's card and the live pictures
 count as open in one place (`Bar::engaged`). The motion is one too: the pills go under their edge on their springs, and
 half a second later the window that shows is hidden; coming back, the window is there first. A timer runs only while a bar
 waits to turn.

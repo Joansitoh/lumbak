@@ -146,7 +146,7 @@ impl Bar {
         self.home.point(&self.spots, None)?;
         leave(self.home.stand.visual())?;
         let wide = self.px(WIDE);
-        let own = Pieces::wide(painter, wide)?;
+        let own = Pieces::of(painter, wide)?;
         let (on, big) = (own.stand.visual(), 4.0 * wide);
         let (shade, nowhere) = (shade(None), Shape { x: 0.0, y: 0.0, w: wide, h: wide, r: 0.0 });
         let ground = Plate::new(painter, Shape { x: -big, y: -big, w: 2.0 * big + wide, h: 2.0 * big, r: 0.0 }, shade)?;

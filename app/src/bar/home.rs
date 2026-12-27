@@ -70,7 +70,7 @@ const MONTH: f32 = 34.0;
 const DAYS: f32 = 22.0;
 const WEEK: f32 = 38.0;
 /// What stands out a little from the glass: a card, a button.
-const RAISED: Color = Color { A: 17, ..WHITE };
+pub(super) const RAISED: Color = Color { A: 17, ..WHITE };
 
 /// In a block of the Start menu: the least there is room in for the time beside the day, and the most notifications.
 const BOTH: f32 = 250.0;
@@ -134,6 +134,8 @@ pub enum Spot {
     /// Something to do: it is done, or not yet after all; or it goes.
     Did(u32),
     Undo(u32),
+    /// The code that notification brings goes to the clipboard.
+    Copy(u32),
     Clear,
     Earlier,
     Later,
@@ -226,7 +228,7 @@ pub(super) fn along(s: Shape, x: f32) -> f32 {
 /// What the panel is made of. Each piece is painted by itself, and only when what it says changes; one
 /// that wasn't there comes in, one that is no longer wanted goes, and the rest make room.
 #[derive(PartialEq)]
-enum Key {
+pub(super) enum Key {
     /// The time, and the line under it all. Beside it who it greets and the day; or, while the volume is news, that in
     /// their place: one goes up as the other comes from under it, and the time stays as it is.
     Head,
@@ -268,29 +270,35 @@ enum Key {
     Month(i32, u8, Color),
     /// A piece of the big player.
     Big(player::What),
+    /// On the card of a notification that has just come (`notice.rs`): who sends it, with how many more wait; and what puts
+    /// it away.
+    Sender(String, usize),
+    Cross,
+    /// What copies the code that one brings; and the same once it is copied.
+    Copy(u32, bool),
 }
 
 pub(super) type Spots = Vec<(Shape, Spot)>;
 
 pub(super) struct Part {
-    key: Key,
+    pub key: Key,
     /// What is painted on it.
     says: String,
-    piece: Piece,
+    pub piece: Piece,
     /// Where it goes: from the panel's left and from its top.
-    x: f32,
-    y: f32,
+    pub x: f32,
+    pub y: f32,
     /// What a click on it can land on, from its own top.
-    spots: Spots,
+    pub spots: Spots,
     /// The box to answer in, of a notification that has one.
-    answer: Option<Answer>,
+    pub answer: Option<Answer>,
     /// What moves on the line of what is playing.
     pub along: Option<Along>,
     /// The volume's line and number, in the head.
     loud: Option<Loud>,
     /// The timer's ring, and how full it is.
     ring: Option<(Level, Ring)>,
-    new: bool,
+    pub new: bool,
 }
 
 /// The volume in the head: its line and its number. The compositor moves both: a step paints nothing.
@@ -317,16 +325,16 @@ pub(super) struct Pieces {
 }
 
 /// A panel being told again: the pieces it had, and those it has now.
-struct Told<'a> {
-    stand: &'a Stand,
-    old: Vec<Part>,
-    parts: Vec<Part>,
+pub(super) struct Told<'a> {
+    pub stand: &'a Stand,
+    pub old: Vec<Part>,
+    pub parts: Vec<Part>,
 }
 
 impl Told<'_> {
     /// The piece `key` at that place, of that size: the one there was, painted again only if it says
     /// something else now.
-    fn show(&mut self, key: Key, (x, y): (f32, f32), (w, h): (f32, f32), says: String, draw: &mut dyn FnMut(&Context, &mut Spots) -> Result<()>) -> Result<()> {
+    pub fn show(&mut self, key: Key, (x, y): (f32, f32), (w, h): (f32, f32), says: String, draw: &mut dyn FnMut(&Context, &mut Spots) -> Result<()>) -> Result<()> {
         let mut part = match self.old.iter().position(|p| p.key == key) {
             Some(i) => Part { x, y, new: false, ..self.old.swap_remove(i) },
             None => Part { key, says: String::new(), piece: self.stand.piece(w as u32, h as u32)?, x, y, spots: Vec::new(), answer: None, along: None, loud: None, ring: None, new: true },
@@ -343,7 +351,7 @@ impl Told<'_> {
 }
 
 /// What a click can land on in those, from the panel's top.
-fn spots_of(parts: &[Part]) -> Spots {
+pub(super) fn spots_of(parts: &[Part]) -> Spots {
     parts.iter().flat_map(|p| p.spots.iter().map(|(s, spot)| (Shape { x: s.x + p.x, y: s.y + p.y, ..*s }, *spot))).collect()
 }
 
@@ -432,10 +440,11 @@ fn goes(p: &Part, card: bool, stays: bool, way: f32, px: impl Fn(f32) -> f32) ->
 
 impl Pieces {
     pub fn new(painter: &Painter, scale: f32) -> Result<Self> {
-        Self::wide(painter, (WIDE * scale).round())
+        Self::of(painter, (WIDE * scale).round())
     }
 
-    fn wide(painter: &Painter, wide: f32) -> Result<Self> {
+    /// For something else than a panel, `wide` px.
+    pub fn of(painter: &Painter, wide: f32) -> Result<Self> {
         let stand = Stand::new(painter, wide)?;
         let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
@@ -467,7 +476,7 @@ impl Pieces {
     }
 
     /// It has those parts now. The light is over everything; and it goes out if what it was on is no longer there.
-    fn relight(&mut self, parts: &[Part], spots: &[(Shape, Spot)]) -> Result<()> {
+    pub fn relight(&mut self, parts: &[Part], spots: &[(Shape, Spot)]) -> Result<()> {
         if parts.iter().any(|p| p.new) {
             let all = self.stand.visual().Children()?;
             all.Remove(self.light.visual())?;

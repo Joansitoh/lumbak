@@ -136,7 +136,7 @@ impl Talks {
         if !self.real {
             return false;
         }
-        let rings = |note: &&Note| note.extra.rings && self.answered != Some(note.id) && note.when.elapsed().unwrap_or_default() < RINGS;
+        let rings = |note: &&Note| note.extra.call && self.answered != Some(note.id) && note.when.elapsed().unwrap_or_default() < RINGS;
         let rings = held.iter().find(rings).map(rings_of);
         // (One that rang for too long is still the same one.)
         let same = self.rings == rings;
@@ -366,7 +366,7 @@ mod tests {
 
     fn note(id: u32, rings: bool, ago: Duration) -> Note {
         let button = |label: &str, tone| Button { label: label.into(), go: Go::App(label.into()), tone };
-        let extra = Extra { rings, buttons: vec![button("Yes", Tone::Good), button("No", Tone::Bad)], ..Extra::default() };
+        let extra = Extra { call: rings, buttons: vec![button("Yes", Tone::Good), button("No", Tone::Bad)], ..Extra::default() };
         Note { id, app: "a".into(), app_name: "A chat".into(), title: "Some\nbody ".to_string() + &"x".repeat(5_000), text: String::new(), when: SystemTime::now() - ago, extra: Arc::new(extra) }
     }
 

@@ -639,7 +639,7 @@ impl Bar {
 
     /// What takes the pointer besides the boxes: the whole bar, and the panel that is open.
     pub(super) fn flat_reach(&self) -> [Shape; 2] {
-        [self.ground(), self.flyout_at().or_else(|| self.board().map(|panel| self.panel_at(panel))).unwrap_or(self.ground())]
+        [self.ground(), self.flyout_at().or_else(|| self.board().map(|panel| self.panel_at(panel))).or_else(|| self.notice_at()).unwrap_or(self.ground())]
     }
 
     /// The pointer is on that, and the button is down on it or not.

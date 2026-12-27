@@ -108,6 +108,8 @@
 //!                           `fake_calls`). No program is heard and Explorer isn't asked
 //!   --fake-previews         a trial of what a window can be asked from its card among the previews: windows of its own, one with a
 //!                           made-up sound; mutes it, slides its volume, uses its player, presses Space over a card and closes them (see `fake_windows::previews`)
+//!   --fake-pill             a trial of what the main pill tells of: a made-up song, an app's volume, notifications on their card, an answer that
+//!                           writes itself, a code and a call (some 18 s, and it ends by itself; see `fake_pill`). Nothing of the user's is read, and nothing reaches Windows
 #![windows_subsystem = "windows"]
 
 mod accent;
@@ -119,6 +121,7 @@ mod devices;
 mod drops;
 mod fake_calls;
 mod fake_player;
+mod fake_pill;
 mod fake_windows;
 mod folders;
 mod hand;
@@ -137,6 +140,7 @@ mod signs;
 mod songs;
 mod switch;
 mod talk;
+mod turned;
 mod update;
 
 use lang::say;
@@ -286,6 +290,10 @@ const WM_SONGS: u32 = WM_APP + 49;
 const WM_FAKE_WINDOWS: u32 = WM_APP + 25;
 /// Posted when an app says something else on its button: a badge, how far something is (`calls`).
 const WM_CALLS: u32 = WM_APP + 63;
+/// Posted by the trial of the main pill, with its step (see `fake_pill`).
+const WM_FAKE_PILL: u32 = WM_APP + 67;
+/// Posted when the code of a notification is in the clipboard; the notification is its `LPARAM`.
+const WM_COPIED: u32 = WM_APP + 68;
 /// Posted when something of the user's own icons is to change (`bar::own_icons`).
 const WM_OWN_ICONS: u32 = WM_APP + 30;
 /// Posted when a worker has read the icons the settings' page of them shows, or the bar's apps are others.
@@ -693,6 +701,19 @@ fn pretend_away(spot: Spot) {
     post(WM_NOTES_READ);
 }
 
+/// The code of notification `id` goes to the clipboard, and its card says so once it is there. In a trial the user's stays
+/// as it is.
+fn copy(id: u32, code: String, pretend: bool) {
+    std::thread::spawn(move || {
+        if pretend {
+            eprintln!("would copy a code");
+        } else if lumbak_platform::clipboard::copy(&code).is_err() {
+            return;
+        }
+        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_COPIED, WPARAM(0), LPARAM(id as isize)) };
+    });
+}
+
 /// A part of notification `id` is pressed. Of a made-up one it is said what it would have done; in a trial, only what
 /// was pressed.
 fn press(held: &Option<Vec<notes::Note>>, id: u32, part: notes::Part, fake: bool) {
@@ -905,14 +926,15 @@ impl Mind {
         // A timer that ran out says so, once.
         if let Some(over) = self.state.timer.take_if(|t| t.state(now) == Status::Over) {
             let title = if over.kind() == Kind::Focus { say("Focus is over", "Fin de la concentración") } else { say("Time is up", "Se acabó el tiempo") };
-            self.state.note(pill::Notification { id: OURS, title: title.into(), text: String::new(), sender: String::new() }, now);
+            self.state.note(pill::Notification { id: OURS, title: title.into(), text: String::new(), sender: String::new(), call: false }, now);
             unsafe { MessageBeep(0x40 /* MB_ICONASTERISK */) };
         }
         self.state.hour = unsafe { GetLocalTime() }.wHour as u8;
         if let Some(chosen) = bars.first().map(Bar::chosen) {
             (self.state.hide_notifications, self.state.hide_media) = (!chosen.pill_notifications, !chosen.pill_media);
         }
-        let face = pill::face(&self.state, now);
+        self.state.turn(now);
+        let (face, behind) = (pill::face(&self.state, now), pill::behind(&self.state, now));
         let held = || self.held.iter().flatten().map(|n| n.id);
         if bars.iter().any(|bar| bar.opened() == Some(Panel::Notes)) {
             self.looked = held().collect();
@@ -920,7 +942,9 @@ impl Mind {
         let some = held().any(|id| !self.looked.contains(&id));
         for bar in bars {
             bar.noted(painter, some)?;
-            bar.say(&face, icons, self.cover.as_ref())?;
+            // (On a card of its own a notification covers nothing the pill says.)
+            bar.notice(painter, self.notice(now).as_ref(), icons)?;
+            bar.say(if bar.noticed() { &behind } else { &face }, icons, self.cover.as_ref())?;
             if bar.playing() {
                 bar.hear(self.more(bar.sings()));
             }
@@ -949,6 +973,13 @@ impl Mind {
         let track = self.state.media.as_ref();
         let song = |track: &pill::Track| lumbak_core::lyrics::Song { title: track.title.clone(), artist: track.artist.clone(), length: self.played.map(|p| p.length) };
         player::Now { sound: track.and_then(|track| mixer::of(&track.app)), lyrics: track.filter(|_| sings).map(|track| lyrics::of(song(track))), ..self.more.clone() }
+    }
+
+    /// The notification that is news, with what else is known of it.
+    fn notice(&self, now: Instant) -> Option<bar::Notice<'_>> {
+        let note = self.state.notified(now)?;
+        let held = self.held.iter().flatten().find(|n| n.id == note.id);
+        Some(bar::Notice { note, name: held.map_or("lumbak", |n| &n.app_name), extra: held.map(|n| &*n.extra), more: self.state.more(), until: self.state.until() })
     }
 
     /// What the pill's panel shows now.
@@ -985,7 +1016,7 @@ impl Mind {
             part: self.state.timer.map_or(0.0, |t| t.fraction(now)),
             todo: &self.todo.things,
             notes: &notes,
-            volume: match pill::face(&self.state, now) {
+            volume: match pill::behind(&self.state, now) {
                 Face::Volume(v) => Some((v.level, v.muted)),
                 _ => None,
             },
@@ -1791,7 +1822,8 @@ fn run() -> Result<()> {
     mark("the tray's signs, the switcher ready, icons asked for");
     let (songs, previews, player_plays) = (has("--fake-songs"), has("--fake-previews"), has("--fake-player"));
     let flyouts_play = has("--fake-flyouts");
-    let fake = has("--fake-notes") || songs || flyouts_play || player_plays;
+    let pill_play = has("--fake-pill");
+    let fake = has("--fake-notes") || songs || flyouts_play || player_plays || pill_play;
     let accents_play = has("--fake-accent");
     let blocks_play = has("--fake-blocks");
     let made_up = has("--fake-quick") || flyouts_play || accents_play || side || blocks_play;
@@ -1799,8 +1831,9 @@ fn run() -> Result<()> {
     let mut hushed = None;
     TRIAL.store(trial, Relaxed);
     _ = lyrics::KEPT.set(data.join("lyrics"));
-    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
+    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if pill_play { fake_pill::begin } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
+    let mut turned = turned::Turned::new(trial);
     mark("the readers and the cards");
     // What the quick settings show, whether their foot offers the ways of leaving, and their reader.
     let (mut tuned, mut leaving, mut tuning) = (Tuned::default(), false, Source::idle(if made_up { || {} } else { read_tuned }));
@@ -1888,6 +1921,8 @@ fn run() -> Result<()> {
         }
         // The window that has a panel or a menu, and the one that had the keyboard before it.
         let mut opened: Option<(HWND, HWND)> = None;
+        // (That was for the box of a card that came by itself.)
+        let mut replying = false;
         // The app the menu showing is about, as it was when it was asked for.
         let mut about: Option<wins::Button> = None;
         // Asked for from outside (a shortcut, a trial).
@@ -1910,7 +1945,7 @@ fn run() -> Result<()> {
         }
         // (It doesn't take the keyboard, so nothing puts it away.)
         let start_play = has("--fake-start") || has("--fake-start-options") || blocks_play;
-        if let (true, Some(bar)) = (fake && !songs && !start_play, bars.first_mut().filter(|bar| !flyouts_play || !bar.flat())) {
+        if let (true, Some(bar)) = (fake && !songs && !start_play && !pill_play, bars.first_mut().filter(|bar| !flyouts_play || !bar.flat())) {
             home(bar, &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
         }
         if let (true, Some(bar)) = (flyouts_play, bars.first()) {
@@ -1996,7 +2031,7 @@ fn run() -> Result<()> {
         settle(&mut bars, &mut hiding)?;
         // Whether what sounds is being listened to, for the waves; and what for, but in a trial.
         let mut listening = false;
-        let (source, waves) = (if songs || previews || too_wide { levels::Source::MadeUp } else { levels::Source::Sound }, !has("--still"));
+        let (source, waves) = (if songs || previews || too_wide || pill_play { levels::Source::MadeUp } else { levels::Source::Sound }, !has("--still"));
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == quit && quit != 0 {
@@ -2091,6 +2126,7 @@ fn run() -> Result<()> {
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && cards.rests(m.wParam.0) {
                 bars.iter_mut().try_for_each(Bar::rest_controls)?;
+            } else if m.hwnd.is_invalid() && m.message == WM_TIMER && turned.rests(m.wParam.0) {
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && let Some(bar) = bars.iter_mut().find(|bar| bar.ticks(m.wParam.0)) {
                 bar.tick(&painter)?; // the calendar that is open there, each second
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && let Some(open) = sheet.as_mut().filter(|s| s.ticks(m.wParam.0)) {
@@ -2187,6 +2223,10 @@ fn run() -> Result<()> {
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_SOUNDS {
                 cards.came(&mut bars, &painter)?;
+                if let Some((app, volume)) = turned.came() {
+                    mind.state.app_changed(app, volume, Instant::now());
+                    mind.speak(&painter, &mut bars, &mut icons)?;
+                }
                 if mixer::came(&bars) {
                     tune(&mut bars, &painter, heard, &tuned, leaving)?;
                     if bars.iter().any(Bar::playing) {
@@ -2426,16 +2466,16 @@ fn run() -> Result<()> {
                 noted.came();
                 calls::look(); // (what notifies tends to count too)
                 let list = NOTES.lock().unwrap().clone().unwrap_or_default();
-                mind.state.do_not_disturb = notes::quiet();
-                // The newest that wasn't there before goes to the pill. (Before the first read
+                mind.state.do_not_disturb = !fake && notes::quiet();
+                // Those that weren't there before go to the pill, the oldest first. (Before the first read
                 // nothing was: those are old.)
-                if let Some(new) = mind.held.as_ref().and_then(|held| list.iter().find(|n| !held.iter().any(|h| h.id == n.id))) {
-                    mind.state.note(pill::Notification { id: new.id, title: new.title.clone(), text: new.text.clone(), sender: new.app.clone() }, Instant::now());
+                let now = Instant::now();
+                for new in mind.held.iter().flat_map(|held| list.iter().rev().filter(|n| !held.iter().any(|h| h.id == n.id))) {
+                    mind.state.note(pill::Notification { id: new.id, title: new.title.clone(), text: new.text.clone(), sender: new.app.clone(), call: new.extra.call }, now);
                 }
+                list.iter().filter(|n| n.extra.call).for_each(|n| mind.state.rings(n.id, now));
                 // One put away elsewhere leaves the pill too.
-                if mind.state.notification.as_ref().is_some_and(|(n, _)| n.id != OURS && !list.iter().any(|h| h.id == n.id)) {
-                    mind.state.notification = None;
-                }
+                mind.state.keep(|id| id == OURS || list.iter().any(|n| n.id == id), now);
                 if talks.notes(&list) {
                     post(WM_TALK);
                 }
@@ -2477,6 +2517,14 @@ fn run() -> Result<()> {
                     tune(&mut bars, &painter, heard, &tuned, leaving)?;
                 }
                 tray_keys = signs::sign(&mut bars, &painter, &SYSTEM.lock().unwrap().0, &mut pins)?;
+            } else if m.hwnd.is_invalid() && m.message == WM_FAKE_PILL {
+                if let Some(bar) = bars.first_mut() {
+                    fake_pill::play(m.wParam.0, bar, &painter, &mut mind)?;
+                    mind.speak(&painter, &mut bars, &mut icons)?;
+                }
+            } else if m.hwnd.is_invalid() && m.message == WM_COPIED {
+                bars.iter_mut().for_each(|bar| bar.copied(m.lParam.0 as u32));
+                mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_CALLS {
                 calls::heard();
                 for (i, bar) in bars.iter_mut().enumerate() {
@@ -2776,6 +2824,12 @@ fn run() -> Result<()> {
                     pull::Left::All => e,
                     pull::Left::This(e) => e,
                     pull::Left::Nothing => {
+                        if let Some((window, heard)) = cards.turned.take()
+                            && let Some(app) = apps.all.iter().find(|b| b.windows.iter().any(|w| w.hwnd == window))
+                        {
+                            mind.state.app_changed(&app.app, pill::Volume { level: (heard.level * 100.0).round() as u8, muted: heard.muted }, Instant::now());
+                            mind.speak(&painter, &mut bars, &mut icons)?;
+                        }
                         rest(&mut bars, &engine, &painter, &mut gazed, &mut gazing, None)?;
                         continue;
                     }
@@ -3032,6 +3086,19 @@ fn run() -> Result<()> {
                             icons.fetch(icons_came);
                             continue;
                         }
+                        // Over an app: how loud that one is, on the main pill. (A flat bar has none to show it.)
+                        if let Some(on @ (Hit::App(_) | Hit::Inside(_))) = bars[i].hit(at.0, at.1)
+                            && !bars[i].flat()
+                            && matches!(bars[i].opened(), None | Some(Panel::Folder))
+                        {
+                            if let Some(app) = apps.under(&bars[i], i, on).filter(|b| !b.windows.is_empty() && !folders::is(&b.app))
+                                && let Some(volume) = turned.wheel(app, notches)
+                            {
+                                mind.state.app_changed(&app.app, volume, Instant::now());
+                                mind.speak(&painter, &mut bars, &mut icons)?;
+                            }
+                            continue;
+                        }
                         // With the status panel open the wheel moves the slider it is over, and nothing anywhere else.
                         if bars[i].opened() == Some(Panel::Quick) {
                             let (spot, now) = match bars[i].hit(at.0, at.1) {
@@ -3149,6 +3216,7 @@ fn run() -> Result<()> {
                     // the keyboard back to whoever had it.
                     Event::Away(_) | Event::Key(..) => {
                         if matches!(e, Event::Away(_) | Event::Key(_, 0x1B /* Esc */)) && opened.is_some_and(|(of, _)| of == h) {
+                            bars[i].answer_left(&painter)?;
                             bars[i].open(None)?;
                             if let (Event::Key(..), Some((_, before))) = (&e, opened.take()) {
                                 _ = SetForegroundWindow(before);
@@ -3341,10 +3409,25 @@ fn run() -> Result<()> {
                                     // (If its program comes forward, the panel goes as the keyboard does.)
                                     Spot::Note(id) => press(&mind.held, id, notes::Part::Body, fake),
                                     Spot::Act(id, n) => press(&mind.held, id, notes::Part::Button(n), fake),
-                                    Spot::Answer(id) => bars[i].answer(&painter, id)?,
+                                    Spot::Answer(id) => {
+                                        bars[i].answer(&painter, id)?;
+                                        // (On its card, which nobody asked for, the keyboard is another's until now.)
+                                        if bars[i].noticed() && opened.is_none() {
+                                            opened = Some((h, GetForegroundWindow()));
+                                            replying = true;
+                                            if !trial {
+                                                post(WM_KEYBOARD);
+                                            }
+                                        }
+                                    }
                                     Spot::Send(id) => {
                                         if !send_answer(&mut bars[i], &painter, &mut mind, id, fake)? {
                                             bars[i].answer(&painter, id)?;
+                                        }
+                                    }
+                                    Spot::Copy(id) => {
+                                        if let Some(code) = bars[i].code(id) {
+                                            copy(id, code, fake || trial);
                                         }
                                     }
                                     // (The list follows when Windows has let go of them.)
@@ -3371,6 +3454,10 @@ fn run() -> Result<()> {
                                     }
                                     Spot::Today => mind.month = None,
                                     _ => {} // (the quick settings' own)
+                                }
+                                // From its card, a notification that was opened or put away gives its place to the next.
+                                if let (true, Spot::Note(id) | Spot::Act(id, _) | Spot::Dismiss(id)) = (bars[i].noticed(), spot) {
+                                    mind.state.away(id, now);
                                 }
                                 mind.speak(&painter, &mut bars, &mut icons)?;
                                 continue;
@@ -3461,7 +3548,7 @@ fn run() -> Result<()> {
                         if let Some(bar) = was.and_then(|(of, _)| bars.iter_mut().find(|b| b.screen.input() == of)) {
                             bar.open(None)?;
                         }
-                        let noted = matches!(pill::face(&mind.state, Instant::now()), Face::Notification(_));
+                        let noted = !bars[i].noticed() && mind.state.notified(Instant::now()).is_some();
                         let opens = match hit {
                             _ if flyout.is_some() => shown != flyout,
                             // (A click on the clock with its panel open only puts it away.)
@@ -3510,8 +3597,10 @@ fn run() -> Result<()> {
                         match hit {
                             // A notification on the pill: a click does what it is for, and it has been seen.
                             Some(Hit::Pill) if noted && shown != Some(Panel::Home) => {
-                                if let Some((seen, _)) = mind.state.notification.take() {
-                                    press(&mind.held, seen.id, notes::Part::Body, fake);
+                                let now = Instant::now();
+                                if let Some(seen) = mind.state.notified(now).map(|n| n.id) {
+                                    press(&mind.held, seen, notes::Part::Body, fake);
+                                    mind.state.away(seen, now);
                                 }
                                 mind.speak(&painter, &mut bars, &mut icons)?;
                             }
@@ -3741,9 +3830,19 @@ fn run() -> Result<()> {
             for app in apps.begun.drain(..) {
                 bars.iter_mut().try_for_each(|bar| bar.begin(&painter, &app))?;
             }
-            // (A notification that is being read stays.)
-            if mind.state.point(bars.iter().any(Bar::on_pill), Instant::now()) {
+            // (A notification that is being read stays, and so does one that is being answered; then the keyboard goes back
+            // to who had it. And something of a bar may have opened over its card, or left it room.)
+            let now = Instant::now();
+            mind.state.answering = bars.iter().any(Bar::answering);
+            let notified = mind.state.notified(now).is_some();
+            if mind.state.point(bars.iter().any(Bar::on_notice), now) || !bars.iter().all(|bar| bar.told(notified)) {
                 mind.speak(&painter, &mut bars, &mut icons)?;
+            }
+            if replying && !mind.state.answering {
+                replying = false;
+                if let Some(i) = opened.and_then(|(of, _)| bars.iter().position(|b| b.screen.input() == of && b.opened().is_none())) {
+                    start_away(&mut bars, i, &mut opened, true)?;
+                }
             }
             settle(&mut bars, &mut hiding)?;
             sheet.iter_mut().for_each(Sheet::watch);

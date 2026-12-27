@@ -214,6 +214,9 @@ pub fn words() -> Vec<Word> {
 impl Bar {
     /// The box of that notification, if its card is there.
     fn answer_of(&mut self, id: u32) -> Option<&mut Answer> {
+        if self.notice.is_some() {
+            return self.notice.as_mut()?.answer(id);
+        }
         match self.open {
             _ if self.in_blocks() || self.open == Some(Panel::Start) => self.start.as_mut()?.answer(id),
             Some(Panel::Home) => self.home.answer(id),

@@ -12,8 +12,8 @@ use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 use windows::Foundation::TimeSpan;
 use windows::UI::Color;
-use windows::UI::Composition::{CompositionPropertySet, CompositionStretch, Compositor, LinearEasingFunction, SpriteVisual};
-use windows::core::{HSTRING, Result, h};
+use windows::UI::Composition::{CompositionColorBrush, CompositionPropertySet, CompositionStretch, Compositor, LinearEasingFunction, SpriteVisual};
+use windows::core::{HSTRING, Interface, Result, h};
 use windows_numerics::{Vector2, Vector3, Vector4};
 
 /// The bars' strengths, four to a number of the compositor's.
@@ -138,17 +138,13 @@ impl Sound {
 /// two px they fall. Two px more in its middle, to stretch.
 const AIR: f32 = 1.0;
 
-fn paint(dot: &Surface, thick: f32, tint: Color) -> Result<()> {
-    dot.paint(|dc| fill(dc, Shape { x: AIR, y: AIR, w: thick, h: thick + 2.0, r: thick / 2.0 }, tint))
-}
-
 /// One row of bars. Out of sight until it is told to [`fade`](Waves::fade) in.
 pub struct Waves {
     row: SpriteVisual,
     size: (f32, f32),
-    /// What every bar shows: a dot, whose middle stretches. And how thick it is.
-    dot: Surface,
-    thick: f32,
+    /// What every bar shows: a dot, whose middle stretches. It is only their form: the colour is poured through it.
+    _dot: Surface,
+    colour: CompositionColorBrush,
     tint: Cell<Color>,
 }
 
@@ -156,32 +152,41 @@ impl Waves {
     /// Bars `thick` px wide with `gap` px between them, `high` px at their strongest and a dot at rest.
     /// Whole px, all three.
     pub fn new(painter: &Painter, sound: &Sound, thick: f32, gap: f32, high: f32, tint: Color) -> Result<Self> {
+        Self::few(painter, sound, BARS, thick, gap, high, tint)
+    }
+
+    /// Only so many bars: as many of the bands, as far from each other, low notes still on the left.
+    pub fn few(painter: &Painter, sound: &Sound, bars: usize, thick: f32, gap: f32, high: f32, tint: Color) -> Result<Self> {
         let comp = &painter.comp;
         // A dot in the middle of the row falls between two px if one is odd and the other even.
         let high = if (high - thick) % 2.0 == 0.0 { high } else { high + 1.0 };
 
         let dot = Surface::new(painter, (thick + 2.0 * AIR) as u32, (thick + 2.0 + 2.0 * AIR) as u32)?;
-        paint(&dot, thick, tint)?;
+        dot.paint(|dc| fill(dc, Shape { x: AIR, y: AIR, w: thick, h: thick + 2.0, r: thick / 2.0 }, Color { A: 255, R: 255, G: 255, B: 255 }))?;
         let stretch = comp.CreateNineGridBrush()?;
         let cap = AIR + thick / 2.0;
         stretch.SetInsetsWithValues(0.0, cap, 0.0, cap)?;
         let source = comp.CreateSurfaceBrushWithSurface(&dot.surface)?;
         source.SetStretch(CompositionStretch::Fill)?;
         stretch.SetSource(&source)?;
+        let (colour, poured) = (comp.CreateColorBrushWithColor(tint)?, comp.CreateMaskBrush()?);
+        poured.SetMask(&stretch)?;
+        poured.SetSource(&colour)?;
 
         let row = comp.CreateSpriteVisual()?;
-        let size = ((thick + gap) * BARS as f32 - gap, high);
+        let size = ((thick + gap) * bars as f32 - gap, high);
         row.SetSize(Vector2 { X: size.0, Y: size.1 })?;
         row.SetOpacity(0.0)?;
-        for bar in 0..BARS {
+        for bar in 0..bars.min(BARS) {
             let one = comp.CreateSpriteVisual()?;
-            one.SetBrush(&stretch)?;
+            one.SetBrush(&poured)?;
             one.SetAnchorPoint(Vector2 { X: 0.0, Y: 0.5 })?;
             one.SetOffset(Vector3 { X: (thick + gap) * bar as f32 - AIR, Y: high / 2.0, Z: 0.0 })?;
             one.SetSize(Vector2 { X: thick + 2.0 * AIR, Y: thick + 2.0 * AIR })?;
             // Between which two steps the clock is, and how far: the first and the last stand for
             // all that is before and after.
-            let step = |knot: usize| format!("s.{}{knot}.{}", FOURS[bar / 4], ["X", "Y", "Z", "W"][bar % 4]);
+            let band = (bar * BARS + BARS / 2) / bars;
+            let step = |knot: usize| format!("s.{}{knot}.{}", FOURS[band / 4], ["X", "Y", "Z", "W"][band % 4]);
             let along = "((s.c - s.t) * s.r)";
             let level = format!(
                 "({along} < 1 ? Lerp({}, {}, Clamp({along}, 0, 1)) : ({along} < 2 ? Lerp({}, {}, {along} - 1) : Lerp({}, {}, Clamp({along} - 2, 0, 1))))",
@@ -192,12 +197,12 @@ impl Waves {
             one.StartAnimation(h!("Size.Y"), &e)?;
             row.Children()?.InsertAtTop(&one)?;
         }
-        Ok(Waves { row, size, dot, thick, tint: Cell::new(tint) })
+        Ok(Waves { row, size, _dot: dot, colour, tint: Cell::new(tint) })
     }
 
-    /// Be of another colour, at once: the one bar there is, painted again.
+    /// Go to another colour.
     pub fn tint(&self, to: Color) -> Result<()> {
-        if self.tint.replace(to) == to { Ok(()) } else { paint(&self.dot, self.thick, to) }
+        if self.tint.replace(to) == to { Ok(()) } else { crate::glass::recolour(&self.row.Compositor()?, &self.colour.cast()?, to) }
     }
 
     pub fn visual(&self) -> &SpriteVisual {
@@ -231,6 +236,28 @@ mod tests {
     use crate::Engine;
     use std::time::Instant;
 
+    /// The strong bars are high and the others a dot, each of its band; and all of the last colour they were told.
+    #[test]
+    fn they_stretch_in_their_colour() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let sound = Sound::new(&painter)?;
+        let few = Waves::few(&painter, &sound, 5, 4.0, 4.0, 24.0, Color { A: 255, R: 0, G: 0, B: 255 })?;
+        few.fade(1.0, 1)?;
+        few.tint(Color { A: 255, R: 255, G: 0, B: 0 })?;
+        let low = std::array::from_fn(|band| if band < BARS / 2 { 1.0 } else { 0.0 });
+        sound.play(&[low; KNOTS], Duration::from_millis(33))?;
+        let seen = crate::shot::seen(few.visual(), 36, 24, 700)?;
+        for bar in 0..5 {
+            let (x, high) = (8 * bar + 2, bar < 2);
+            let ([b, _, r, _], [_, _, top, _]) = (seen.at(x, 12), seen.at(x, 4));
+            assert!(r > 200 && b < 40, "{bar}: {:?}", seen.at(x, 12));
+            assert_eq!(top > 200, high, "{bar}");
+            assert!(bar == 4 || seen.at(x + 4, 12)[2] < 40, "{bar}: there is a gap");
+        }
+        Ok(())
+    }
+
     /// The compositor refuses a wrong expression, property or animation where it is given. Also what
     /// a second of waves takes on our side: `cargo test --release -p lumbak-compose waves -- --nocapture`.
     #[test]
@@ -242,10 +269,12 @@ mod tests {
         let rows = [(2.0, 20.0), (3.0, 25.0), (3.0, 30.0), (4.0, 40.0)].map(|(thick, high)| Waves::new(&painter, &sound, thick, thick, high, blue));
         for row in rows {
             let row = row?;
-            assert_eq!((row.size().1 - row.dot.size().0 as f32) % 2.0, 0.0, "a bar at rest is in whole px");
+            assert_eq!((row.size().1 - row._dot.size().0 as f32) % 2.0, 0.0, "a bar at rest is in whole px");
             row.fade(1.0, 250)?;
             row.tint(Color { A: 255, R: 224, G: 100, B: 164 })?;
         }
+        let few = Waves::few(&painter, &sound, 5, 2.0, 2.0, 12.0, blue)?;
+        assert_eq!((few.size(), few.visual().Children()?.Count()?), ((18.0, 12.0), 5));
         sound.play(&[], Duration::from_millis(33))?;
         let start = Instant::now();
         for i in 0..150 {

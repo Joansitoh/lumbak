@@ -31,7 +31,7 @@ impl Bar {
     /// Is anything open that came out of this bar? While there is, the bar stays: whatever comes to
     /// open here says so in this place and nowhere else.
     fn engaged(&self) -> bool {
-        self.open.is_some() || self.peek.is_some() || self.gaze.is_some() || self.menu.is_some() || self.start.is_some() || self.docked
+        self.open.is_some() || self.peek.is_some() || self.gaze.is_some() || self.menu.is_some() || self.start.is_some() || self.docked || self.notice.is_some()
     }
 
     fn reasons(&self) -> Reasons {
@@ -60,6 +60,11 @@ impl Bar {
     /// Look again at who has the monitor.
     pub fn check(&mut self) {
         self.away.monitor = fullscreen::monitor(self.screen.rect);
+    }
+
+    /// A full-screen app has the monitor: nothing comes out of the bar by itself.
+    pub(super) fn taken(&self) -> bool {
+        self.away.monitor == Monitor::Taken
     }
 
     /// Out of the way, or on its way there.

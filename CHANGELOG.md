@@ -22,9 +22,13 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Click the music in the main pill's panel for a big player: its cover, the time left, shuffle and repeat, the app's own volume and where the sound goes.
 - The song's lyrics in that player, line by line as it is sung; click a line to go there. They come from LRCLIB, which gets the title, artist and length only while you look at them.
 - Alt + Tab has a new look, Carousel: your windows in depth, the chosen one big in front and the others behind it at its sides. Choose it in Settings > Alt + Tab.
+- A notification grows out of the main pill as a card, with its buttons, a box to reply and a ring around its X that shows how long it stays. A call stays until it is answered.
+- A sign-in code in a notification is shown big: one click copies it.
+- Turn the wheel over an app on the taskbar and the main pill shows its volume.
 
 ### Improved
 
+- The song on the main pill takes one line, the artist beside the title, with simpler waves in the color of its cover.
 - Liquid glass uses far less: it no longer works for what changes on the screen but isn't behind it, and its panels close without a bright frame.
 - The icons' background takes any color, as their border does.
 - The calendar can open from the clock instead of the main pill (Settings > Taskbar > Clock).

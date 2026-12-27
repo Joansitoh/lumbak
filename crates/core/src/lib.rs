@@ -10,6 +10,7 @@ pub mod blocks;
 pub mod calls;
 pub mod charm;
 pub mod choose;
+pub mod code;
 pub mod cover;
 pub mod deck;
 pub mod devices;

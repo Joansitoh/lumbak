@@ -12,11 +12,9 @@ const WIDE: f32 = 44.0;
 const ENDS: f32 = 14.0;
 /// The small letters: the date, the seconds, a rate.
 pub(super) const LITTLE: f32 = 10.5;
-/// From the ends of a face to what it says, and between two things of it.
+/// From the ends of a face to what it says.
 const PAD: f32 = 13.0;
-const NEXT: f32 = 9.0;
-/// The volume's line, how long and how thick; and a notification's sender.
-const LINE: (f32, f32) = (76.0, 6.0);
+/// A notification's sender.
 const SENDER: f32 = 24.0;
 /// How much closer than their boxes two lines are, which have air of their own.
 const CLOSER: f32 = 3.0;
@@ -167,6 +165,9 @@ impl Bar {
 
     /// The pill of a bar that stands that is open, and how big its panel is.
     pub(super) fn panel_of_row(&self) -> Option<(Part, (f32, f32))> {
+        if let Some(size) = self.notice_size().filter(|_| self.stands() && !self.apart()) {
+            return Some((Part::Pill, size));
+        }
         match self.open.filter(|_| self.stands() && !self.apart())? {
             Panel::Home => Some((Part::Pill, self.home_size())),
             Panel::Quick => Some((Part::Status, self.quick_size())),
@@ -192,37 +193,20 @@ impl Bar {
         self.pens.as_ref().map_or((&self.dim, &self.face), |p| (&p.little, &p.small))
     }
 
-    /// The pill's face, down a pill as narrow as an app's tile: the sender's icon of a notification, the volume's line on
-    /// end, and what is left of a timer. (With nothing to say, the dot alone.)
+    /// The pill's face, down a pill as narrow as an app's tile: the sender's icon of a notification, and
+    /// what is left of a timer. (A volume is `loud.rs`'.) (With nothing to say, the dot alone.)
     pub(super) fn say_standing(&self, face: &Face, icons: &mut Icons) -> Result<()> {
         let wide = self.px(self.high());
-        let (pad, next) = (self.px(PAD), self.px(NEXT));
+        let pad = self.px(PAD);
         let centred = |w: f32| ((wide - w) / 2.0).round();
         let paint = |high: f32, draw: &dyn Fn(&Context) -> Result<()>| {
             self.faces[0].resize(wide as u32, high as u32)?;
             self.faces[0].paint(draw)
         };
-        let mut one = [0; 4];
         match face {
             Face::Idle(_) => {
                 let dot = self.px(7.0);
                 paint(wide, &|dc| fill(dc, Shape { x: centred(dot), y: centred(dot), w: dot, h: dot, r: dot / 2.0 }, self.tint))
-            }
-            Face::Volume(v) => {
-                let level = if v.muted { 0.0 } else { v.level as f32 };
-                let glyph = &*status::sound_glyph(&status::Sound { volume: level / 100.0, muted: v.muted }).encode_utf8(&mut one);
-                let text = format!("{level}%");
-                let ((gw, gh), (tw, th)) = (self.glyph.measure(glyph)?, self.face.measure(&text)?);
-                let (long, thick) = (self.px(LINE.0), self.px(LINE.1));
-                let top = pad + th + next;
-                // (The number is over it, where the line grows to.)
-                paint(top + long + next + gh + pad, &|dc| {
-                    self.face.draw(dc, &text, centred(tw), pad, f32::MAX)?;
-                    let line = |from: f32, tint| fill(dc, Shape { x: centred(thick), y: top + from, w: thick, h: long - from, r: thick / 2.0 }, tint);
-                    line(0.0, Color { A: 46, ..WHITE })?;
-                    line(long - (long * level / 100.0).max(thick), self.tint)?;
-                    self.glyph.draw(dc, glyph, centred(gw), top + long + next, f32::MAX)
-                })
             }
             Face::Notification(n) => {
                 let side = self.px(SENDER);
@@ -254,7 +238,7 @@ impl Bar {
                     pen.draw(dc, &text, centred(tw), pad + gh + self.px(5.0), wide)
                 })
             }
-            Face::Media(_) => Ok(()), // (`track` has it.)
+            Face::Media(_) | Face::Volume(_) | Face::App(..) => Ok(()), // (`track` has the first, and `say_loud` the others.)
         }
     }
 

@@ -1145,7 +1145,7 @@ impl Plan<'_> {
                     ),
                     (
                         say("Artist", "Artista"),
-                        say("Under the song's name.", "Debajo del nombre de la canción."),
+                        say("Beside the song's name.", "Al lado del nombre de la canción."),
                         Control::Switch(chosen.pill_artist, Some(with(&|s| s.pill_artist ^= true))),
                         ours && chosen.pill_media,
                     ),

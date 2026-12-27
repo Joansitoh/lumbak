@@ -41,10 +41,12 @@ pub mod flyout;
 mod folders;
 mod home;
 mod load;
+mod loud;
 mod marks;
 mod marks81;
 mod menu;
 mod music;
+mod notice;
 pub mod own_icons;
 mod plans;
 mod peek_controls;
@@ -70,6 +72,7 @@ pub use drawer::{Moved, Sign, Stowed};
 pub use folders::Pulled;
 pub use home::{Home, Spot, TODO, player};
 pub use menu::{About, Act, Of};
+pub use notice::Notice;
 pub use peek_controls::{Control, Player};
 pub use plans::{brand, reason, told};
 pub use quick::{Quick, REACHES};
@@ -334,6 +337,8 @@ pub struct Bar {
     said: Option<Face>,
     /// What the face for music has besides its words.
     music: music::Music,
+    /// The line and the number of a volume that is being turned.
+    loud: loud::Loud,
     stale: bool,
     /// The accent its face was last painted with.
     tint: Color,
@@ -348,6 +353,9 @@ pub struct Bar {
     open: Option<Panel>,
     /// What is typed in a notification's box, in the panel that is open.
     draft: Option<reply::Draft>,
+    /// The notification that has just come, while it shows; and where the pointer is, which keeps it there.
+    notice: Option<notice::Card>,
+    pointer: Option<(f32, f32)>,
     /// What a click in the panel can land on, as it was painted.
     spots: Vec<(Shape, Spot)>,
     title: Text,
@@ -498,9 +506,10 @@ impl Bar {
         let faint = Color { A: 140, ..WHITE };
         let small = if is_flat { Text::named(painter, flat::ICONS, px(10.0), 400, faint)? } else { Text::glyphs(painter, px(10.0), faint)? };
         let (home, dates, quick) = (home::Pieces::new(painter, scale)?, home::Pieces::new(painter, scale)?, quick::Pieces::new(painter, scale, [written(px(11.0), 400, Color { A: 200, ..WHITE })?, small])?);
-        let music = music::Music::new(painter, sound, scale, edge.stands())?;
+        let music = music::Music::new(painter, sound, scale)?;
+        let loud = loud::Loud::new(painter, &face, scale, px(high), edge, accent::LIVE)?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, talk: Default::default(), gone: Vec::new() };
+        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, talk: Default::default(), gone: Vec::new() };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -517,6 +526,7 @@ impl Bar {
             bar.pill.rest(face.visual())?;
         }
         bar.music.on(&bar.pill, px(high))?;
+        bar.loud.on(&bar.pill, px(high))?;
         bar.apps = glass(&bar.screen, apps)?;
         bar.status = glass(&bar.screen, status)?;
         bar.clock = glass(&bar.screen, clock)?;
@@ -611,7 +621,7 @@ impl Bar {
         // Open, the pill is its panel: the same glass, its foot where it was. (At a side it leaves its row: `beside_row`; and
         // on one bar it stays as it is.)
         let open = self.open.filter(|_| !self.stands() && !self.apart());
-        let (pill_w, pill_h) = if open == Some(Panel::Home) { self.home_size() } else { (self.pair(self.faces[0].size()).0 as f32, h) };
+        let (pill_w, pill_h) = if open == Some(Panel::Home) { self.home_size() } else if let Some(card) = self.notice_size().filter(|_| !self.stands() && !self.apart()) { card } else { (self.pair(self.faces[0].size()).0 as f32, h) };
         let (status_w, status_h) = if open == Some(Panel::Quick) { self.quick_size() } else { (status_w, h) };
         let clock = if open == Some(Panel::Month) { self.dates_size() } else { (self.pair(self.time.size()).0 as f32 + 2.0 * self.ends(), h) };
         // With nothing to tell yet, a widget's pill takes no place: it waits under the edge of the screen.
@@ -722,6 +732,9 @@ impl Bar {
     /// (Paint it first: `head`, `quick`.)
     pub fn open(&mut self, to: Option<Panel>) -> Result<()> {
         self.menu_away()?;
+        if to.is_some() {
+            self.notice_away()?;
+        }
         if self.open != to {
             self.draft = None;
             if let Some(panel) = to {
@@ -807,6 +820,7 @@ impl Bar {
         if let Some(panel) = self.board() {
             self.glass_of(panel).go(self.panel_at(panel))?;
         }
+        self.lay_notice()?;
         if self.fit != was {
             self.give(was)?;
         }
@@ -1094,7 +1108,7 @@ impl Bar {
         }
         // (Of another accent, what is painted with it gives its place as another face would.)
         let tint = accent::now();
-        let tinted = matches!(face, Face::Idle(_) | Face::Volume(_)) && std::mem::replace(&mut self.tint, tint) != tint;
+        let tinted = matches!(face, Face::Idle(_)) && std::mem::replace(&mut self.tint, tint) != tint;
         if self.said.as_ref() == Some(face) && !std::mem::take(&mut self.stale) && !tinted {
             return Ok(());
         }
@@ -1106,6 +1120,8 @@ impl Bar {
         let (h, pad) = (self.px(self.high()), self.px(16.0));
         let middle = |th: f32| ((h - th) / 2.0).round();
         match face {
+            Face::Volume(v) => self.say_loud(None, *v, icons, !same)?,
+            Face::App(app, v) => self.say_loud(Some(app), *v, icons, !same)?,
             _ if self.stands() && !matches!(face, Face::Media(_)) => self.say_standing(face, icons)?,
             Face::Idle(greeting) => {
                 let greeting = crate::greeting(*greeting);
@@ -1115,22 +1131,6 @@ impl Bar {
                 self.faces[0].paint(|dc| {
                     fill(dc, Shape { x: pad, y: middle(dot), w: dot, h: dot, r: dot / 2.0 }, tint)?;
                     self.face.draw(dc, greeting, pad + dot + self.px(10.0), middle(th), f32::MAX)
-                })?;
-            }
-            Face::Volume(v) => {
-                let level = if v.muted { 0.0 } else { v.level as f32 };
-                let (mut one, text) = ([0; 4], format!("{level}%"));
-                let glyph = &*status::sound_glyph(&status::Sound { volume: level / 100.0, muted: v.muted }).encode_utf8(&mut one);
-                let ((gw, gh), (_, th)) = (self.glyph.measure(glyph)?, self.face.measure(&text)?);
-                // The number keeps the room of its widest, so the pill doesn't twitch.
-                let (bar, gap, room) = (self.px(130.0), self.px(12.0), self.face.measure("100%")?.0);
-                self.faces[0].resize((pad + gw + gap + bar + gap + room + pad) as u32, h as u32)?;
-                self.faces[0].paint(|dc| {
-                    self.glyph.draw(dc, glyph, pad, middle(gh), f32::MAX)?;
-                    let line = |w: f32, tint| fill(dc, Shape { x: pad + gw + gap, y: middle(self.px(6.0)), w, h: self.px(6.0), r: self.px(3.0) }, tint);
-                    line(bar, Color { A: 46, ..WHITE })?;
-                    line((bar * level / 100.0).max(self.px(6.0)), self.tint)?;
-                    self.face.draw(dc, &text, pad + gw + gap + bar + gap, middle(th), f32::MAX)
                 })?;
             }
             // Its sender's icon, or a bell.
@@ -1162,9 +1162,9 @@ impl Bar {
         self.stage()
     }
 
-    /// The pill is its panel now, and its face is not seen.
+    /// The pill is its panel now, or a notification's card, and its face is not seen.
     fn unfaced(&self) -> bool {
-        self.open == Some(Panel::Home) && !self.apart()
+        (self.open == Some(Panel::Home) || self.noticed()) && !self.apart()
     }
 
     /// A face of two lines beside a picture (or a glyph, with none), as wide as its words within
@@ -1393,7 +1393,7 @@ impl Bar {
         if let Some(flat) = &self.flat {
             return self.flat_hit(flat, x, y);
         }
-        if let Some(hit) = self.hit_board(x, y) {
+        if let Some(hit) = self.hit_board(x, y).or_else(|| self.hit_notice(x, y)) {
             return Some(hit);
         }
         if within(clock) {
@@ -1453,6 +1453,7 @@ impl Bar {
     /// The pointer is there, or gone: the light goes under that app.
     pub fn point(&mut self, at: Option<(f32, f32)>) -> Result<()> {
         self.away.near = at.is_some();
+        self.pointer = at;
         if self.menu.is_some() {
             return self.point_menu(at);
         }
@@ -1491,6 +1492,7 @@ impl Bar {
             _ => None,
         })?;
         self.point_flyout(at)?;
+        self.point_notice(hit)?;
         self.point_song(hit == Some(Hit::Home(Spot::Seek)))?;
         // In the pill's panel, or the clock's, over what can be clicked.
         let on = |panel| match hit {

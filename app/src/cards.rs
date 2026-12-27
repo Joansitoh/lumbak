@@ -80,6 +80,8 @@ pub struct Cards {
     /// So is the sound (`--fake-previews`): nobody is asked for it.
     made_up: bool,
     timing: bool,
+    /// The wheel turned the sound of that window's app: for the main pill, which shows it too.
+    pub turned: Option<(isize, Heard)>,
     /// Since the wheel last turned over the icon: the controls it brought go when it rings.
     quiet: usize,
 }
@@ -89,7 +91,7 @@ const STILL: u32 = 1300;
 
 impl Cards {
     pub fn new(trial: bool, fake: bool, made_up: bool, timing: bool) -> Self {
-        Cards { held: None, out: None, follow: None, sounds: Vec::new(), player: None, key: Key { ours: false, timer: 0, trial }, trial, fake, made_up, timing, quiet: 0 }
+        Cards { held: None, out: None, follow: None, sounds: Vec::new(), player: None, key: Key { ours: false, timer: 0, trial }, trial, fake, made_up, timing, turned: None, quiet: 0 }
     }
 
     /// That timer is the wheel's: it has rung, and rings no more.
@@ -218,6 +220,7 @@ impl Cards {
                 self.loud(window, heard.level + notches * 0.02);
                 self.show(bars, painter, false)?;
                 bars[i].turned(window)?;
+                self.turned = self.heard(window).map(|heard| (window, heard));
                 self.quiet = unsafe { SetTimer(None, self.quiet, STILL, None) };
                 return Ok(Left::Nothing);
             }
