@@ -1935,6 +1935,18 @@ Mixer de volume do Windows
 Drag to reorder
 Arraste para reordenar
 
+Add blocks
+Adicionar blocos
+
+Drag a block to move it
+Arraste um bloco para movê-lo
+
+or its corner to resize it
+ou o canto dele para mudar o tamanho
+
+In columns. Or press its pencil and drag its side.
+Em colunas. Ou clique no lápis dele e arraste a borda.
+
 Opens its Windows settings.
 Abre as configurações dele no Windows.
 
@@ -2233,8 +2245,8 @@ Não encontro esse app.
 I can't find one window of that app to close.
 Não encontro uma única janela desse app para fechar.
 
-I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Widgets › Lumbi.
-Isso eu não sei fazer. Experimente “volume 40” ou “open Paint”; ou escolha uma IA para o resto em Configurações › Widgets › Lumbi.
+I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
+Isso eu não sei fazer. Experimente “volume 40” ou “open Paint”; ou escolha uma IA para o resto em Configurações › Lumbi.
 
 On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
 Sozinho eu abro apps, ajusto o volume e inicio timers: “open Paint”, “volume 40”, “timer 5 min”.
@@ -2242,8 +2254,8 @@ Sozinho eu abro apps, ajusto o volume e inicio timers: “open Paint”, “volu
 With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
 Com {name} também respondo, escrevo por você e uso as suas janelas, se você me deixar vê-las: “o que há na minha tela?”, “escreva uma mensagem de agradecimento”.
 
-To answer, write for you or see your screen I need an AI: choose one in Settings › Widgets › Lumbi.
-Para responder, escrever por você ou ver a sua tela preciso de uma IA: escolha uma em Configurações › Widgets › Lumbi.
+To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
+Para responder, escrever por você ou ver a sua tela preciso de uma IA: escolha uma em Configurações › Lumbi.
 
 Close {name}? Anything unsaved there may be lost.
 Fechar {name}? O que não foi salvo ali pode se perder.
@@ -2304,8 +2316,23 @@ O que estiver escolhido nele
 And {more} more: type to find them.
 E mais {more}: escreva para encontrá-los.
 
-For what it can't do by itself, an AI
-Para o que ele não sabe fazer sozinho, uma IA
+Choose an AI
+Escolha uma IA
+
+For what Lumbi can't do by itself.
+Para o que o Lumbi não sabe fazer.
+
+How you call Lumbi, and the AI it uses.
+Como você chama o Lumbi e qual IA ele usa.
+
+Voice
+Voz
+
+Say it instead of typing it.
+Fale em vez de escrever.
+
+Artificial intelligence
+Inteligência artificial
 
 With your plan, by its own program
 Com o seu plano, pelo programa dela
@@ -2361,8 +2388,8 @@ Ligar o {what}?
 Turn {what} off?
 Desligar o {what}?
 
-Choose which model of {name} thinks for me, in Settings › Widgets › Lumbi.
-Escolha qual modelo de {name} pensa por mim, em Configurações › Widgets › Lumbi.
+Choose which model of {name} thinks for me, in Settings › Lumbi.
+Escolha qual modelo de {name} pensa por mim, em Configurações › Lumbi.
 
 Step {step} done. Thinking…
 Passo {step} feito. Pensando…
@@ -2382,29 +2409,29 @@ Eram passos demais, e parei. Peça-me por partes.
 That was taking too long, and I've stopped. Try again, or ask me for it in parts.
 Estava demorando demais, e parei. Tente de novo, ou peça-me por partes.
 
-Try again, or choose another AI or model in Settings › Widgets › Lumbi.
-Tente de novo, ou escolha outra IA ou outro modelo em Configurações › Widgets › Lumbi.
+Try again, or choose another AI or model in Settings › Lumbi.
+Tente de novo, ou escolha outra IA ou outro modelo em Configurações › Lumbi.
 
-Choose another in Settings › Widgets › Lumbi.
-Escolha outro em Configurações › Widgets › Lumbi.
+Choose another in Settings › Lumbi.
+Escolha outro em Configurações › Lumbi.
 
 {name} has no key.
 {name} não tem chave.
 
-Give it one in Settings › Widgets › Lumbi.
-Dê uma em Configurações › Widgets › Lumbi.
+Give it one in Settings › Lumbi.
+Dê uma em Configurações › Lumbi.
 
 {name} doesn't accept its key, or that model isn't for it.
 {name} não aceita a chave, ou esse modelo não entra nela.
 
-Change either in Settings › Widgets › Lumbi.
-Mude uma ou outro em Configurações › Widgets › Lumbi.
+Change either in Settings › Lumbi.
+Mude uma ou outro em Configurações › Lumbi.
 
 There is no credit left at {name}.
 Não há mais saldo em {name}.
 
-Add some on its website, or choose another AI in Settings › Widgets › Lumbi.
-Recarregue no site, ou escolha outra IA em Configurações › Widgets › Lumbi.
+Add some on its website, or choose another AI in Settings › Lumbi.
+Recarregue no site, ou escolha outra IA em Configurações › Lumbi.
 
 {name} doesn't have that model.
 {name} não tem esse modelo.
@@ -2412,8 +2439,8 @@ Recarregue no site, ou escolha outra IA em Configurações › Widgets › Lumbi
 {name} is too busy, or your limit was reached.
 {name} está sobrecarregado, ou você chegou ao seu limite.
 
-Try later, or choose another AI in Settings › Widgets › Lumbi.
-Tente mais tarde, ou escolha outra IA em Configurações › Widgets › Lumbi.
+Try later, or choose another AI in Settings › Lumbi.
+Tente mais tarde, ou escolha outra IA em Configurações › Lumbi.
 
 {name} isn't running on this PC.
 {name} não está aberto neste PC.

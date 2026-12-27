@@ -25,7 +25,7 @@ pub const ORDER: u8 = 4;
 pub enum Heard {
     /// The microphone is open: the one chosen, or (`true`) Windows' default one because that one isn't there.
     Open(bool),
-    /// While an order is listened for, somebody began to talk, or stopped: [`talking`] says which.
+    /// Somebody began to talk, or stopped: [`talking`] says which.
     Talking,
     /// The wake phrase, with nothing after it.
     Wake,
@@ -46,7 +46,7 @@ struct Shared { wants: AtomicU8, again: AtomicBool, changed: HANDLE }
 static NOW: Mutex<Weak<Shared>> = Mutex::new(Weak::new());
 static TALKING: AtomicBool = AtomicBool::new(false);
 
-/// Somebody is talking right now, while an order is listened for. (Told of by `tell`, at once: nobody has to ask again and again.)
+/// Somebody is talking right now, to it or not. (Told of by `tell`, at once: nobody has to ask again and again.)
 pub fn talking() -> bool { TALKING.load(SeqCst) }
 
 /// Windows has other sound devices than before, or another default. From any thread, and it waits for nothing.
@@ -316,7 +316,7 @@ fn hear(shared: &Shared, spanish: bool, apps: &[String], sound: impl Fn(bool) ->
                         }
                     }
                     SPEI_FALSE_RECOGNITION if wants & ORDER != 0 => say(Heard::Unclear),
-                    SPEI_SOUND_START | SPEI_SOUND_END => talks(kind == SPEI_SOUND_START && wants & ORDER != 0),
+                    SPEI_SOUND_START | SPEI_SOUND_END => talks(kind == SPEI_SOUND_START),
                     SPEI_END_SR_STREAM => gone = true,
                     _ => {}
                 }

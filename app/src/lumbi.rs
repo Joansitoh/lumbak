@@ -417,7 +417,7 @@ impl Lumbi {
             Some(action) => self.begin(Tool::Local(action), apps),
             None => if !self.think(said) {
                 self.finish(Done::No);
-                self.answer = say("I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Widgets › Lumbi.", "Eso no lo sé hacer. Prueba «volumen 40» o «abre Paint»; o elige una IA para lo demás en Ajustes › Widgets › Lumbi.").into();
+                self.answer = say("I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.", "Eso no lo sé hacer. Prueba «volumen 40» o «abre Paint»; o elige una IA para lo demás en Ajustes › Lumbi.").into();
             },
         }
     }

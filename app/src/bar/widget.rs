@@ -813,7 +813,7 @@ impl Bar {
 
     /// The button of the panel that is open: whose it is, and where, in the screen's window.
     pub fn head_button(&self) -> Option<(Widget, Shape)> {
-        let widget = Widget::OFFERED.into_iter().find(|widget| self.grown(*widget))?;
+        let widget = Widget::OFFERED.into_iter().chain([Widget::Lumbi]).find(|widget| self.grown(*widget))?;
         let (at, w, h) = (self.panel_at(Panel::Widget(widget)), self.px(BUTTON.0), self.px(BUTTON.1));
         Some((widget, Shape { x: at.x + at.w - self.px(CORNER) - w, y: at.y + self.px(CORNER), w, h, r: h / 2.0 }))
     }

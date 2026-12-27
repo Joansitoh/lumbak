@@ -40,9 +40,10 @@ impl Lumbi {
             return pretends.hearing;
         }
         // (`Heard::Talking` turns the loop as somebody begins to talk, and as they stop.)
+        // Waiting for its name too: it pricks up its ears before it knows whether it is for it.
         match self.task.phase() == Phase::Listening || self.hears_answer() {
             _ if !self.hears => Hearing::Off,
-            true if ear::talking() => Hearing::Talking,
+            _ if ear::talking() => Hearing::Talking,
             true => Hearing::Awake,
             false => Hearing::Waiting,
         }

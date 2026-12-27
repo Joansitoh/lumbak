@@ -79,6 +79,7 @@ enum Tab {
     Icons,
     /// What the user adds to it.
     Widgets,
+    Lumbi,
     Start,
     Switcher,
     System,
@@ -104,6 +105,7 @@ fn entries() -> [Entry; Sheet::PAGES] {
         entry(Tab::Icons, None, "\u{E8B9}", say("Icons", "Iconos"), say("Change the look of all the icons, or of a single app's.", "Cambia el aspecto de todos los iconos o el de una sola app.")),
         entry(Tab::Content, Some(say("Parts", "Partes")), "\u{E90E}", say("Taskbar", "Barra de tareas"), say("What the bar shows and how it behaves.", "Qué muestra la barra y cómo se comporta.")),
         entry(Tab::Widgets, None, "\u{E74C}", "Widgets", say("Extra information on the bar.", "Información extra en la barra.")),
+        entry(Tab::Lumbi, None, "", "Lumbi", say("How you call Lumbi, and the AI it uses.", "Cómo llamas a Lumbi y qué IA usa.")),
         entry(Tab::Start, None, "\u{E80A}", say("Start menu", "Menú Inicio"), say("Choose the Start menu and what it shows.", "Elige el menú Inicio y qué muestra.")),
         entry(Tab::Switcher, None, "\u{E7C4}", "Alt + Tab", say("How you switch between windows.", "Cómo cambias de una ventana a otra.")),
         entry(Tab::System, Some(""), "\u{E713}", say("System", "Sistema"), say("Startup, language and updates.", "Inicio, idioma y actualizaciones.")),
@@ -160,6 +162,8 @@ enum Dial {
     Corners,
     /// How much of the bar's colour covers what is behind.
     Ground,
+    /// How many columns the Start menu of blocks has.
+    Wide,
     /// Of the icons' look, or of the one an app has of its own.
     Icons(Whose, Part),
 }
@@ -170,6 +174,7 @@ impl Dial {
         match self {
             Dial::Corners => (0, 20, 1),
             Dial::Ground => (0, 100, 5),
+            Dial::Wide => (lumbak_core::blocks::LEAST as u8, super::start::WIDEST.load(Relaxed), 1),
             Dial::Icons(_, part) => part.range(),
         }
     }
@@ -184,6 +189,8 @@ impl Dial {
         match self {
             Dial::Corners => chosen.corners,
             Dial::Ground => chosen.bar_tint_strength,
+            // (It may have been made on a wider monitor.)
+            Dial::Wide => (chosen.start_blocks.columns as u8).min(self.range().1),
             Dial::Icons(_, part) => part.of(chosen.icon_look),
         }
     }
@@ -197,13 +204,14 @@ impl Dial {
         match self {
             Dial::Corners => to.corners = value,
             Dial::Ground => to.bar_tint_strength = value,
+            Dial::Wide => to.start_blocks.columns = value.into(),
             Dial::Icons(_, part) => *part.at(&mut to.icon_look) = value,
         }
         Said::Chosen(to, last)
     }
 
     fn said(self, value: u8) -> String {
-        if matches!(self, Dial::Corners | Dial::Icons(_, Part::Width)) { value.to_string() } else { format!("{value} %") }
+        if matches!(self, Dial::Corners | Dial::Wide | Dial::Icons(_, Part::Width)) { value.to_string() } else { format!("{value} %") }
     }
 }
 
@@ -967,7 +975,14 @@ impl Plan<'_> {
         let tints = icons::start_tints(chosen, self.free == Some(Hue::Start));
         let place = |to| Some(with(&|s| s.start_place = to));
         let over = chosen.start_place == StartPlace::Tile;
-        let end = self.rows(x, y, wide, &[
+        let places = [(say("Over its button", "Sobre su botón"), place(StartPlace::Tile), over), (say("In the middle", "En el centro"), place(StartPlace::Middle), !over)];
+        let width = (
+            say("Width", "Ancho"),
+            say("In columns. Or press its pencil and drag its side.", "En columnas. O pulsa su lápiz y arrastra el borde."),
+            Control::Slider(Dial::Wide, Dial::Wide.of(chosen)),
+            true,
+        );
+        let mut first = vec![
             (
                 say("Icon", "Icono"),
                 say("The last one is any picture of yours.", "El último es cualquier imagen tuya."),
@@ -983,7 +998,7 @@ impl Plan<'_> {
             (
                 say("Where it opens", "Dónde se abre"),
                 say("Only if Start has its own button.", "Solo si Inicio tiene su propio botón."),
-                Control::Words(&[(say("Over its button", "Sobre su botón"), place(StartPlace::Tile), over), (say("In the middle", "En el centro"), place(StartPlace::Middle), !over)]),
+                Control::Words(&places),
                 tile,
             ),
             (
@@ -992,7 +1007,12 @@ impl Plan<'_> {
                 Control::Switch(chosen.start_key, Some(with(&|s| s.start_key ^= true))),
                 ours,
             ),
-        ])?;
+        ];
+        // (Only the menu of blocks has it.)
+        if ours && !chosen.start_blocks.is_empty() {
+            first.insert(3, width);
+        }
+        let end = self.rows(x, y, wide, &first)?;
         self.rows(x, end + self.px(14.0), wide, &[
             (
                 say("Pinned apps", "Apps ancladas"),
@@ -1287,6 +1307,7 @@ impl Plan<'_> {
             }
             Tab::Icons => self.icons(x, y, inner, chosen, &own_icons::there())?,
             Tab::Widgets => self.widgets(x, y, inner, chosen)?,
+            Tab::Lumbi => self.lumbi(x, y, inner, chosen)?,
             Tab::Start => {
                 let all = [
                     (StartMenu::Tile, say("Its own tile", "Su propio botón")),
@@ -1703,6 +1724,8 @@ fn names(painter: &Painter, texts: &[Text; 7], scale: f32, side: &Surface) -> Re
         if let Some(group) = entry.group {
             down.word(Pen::Small, group, px(26.0), at.y - px(12.0), f32::MAX)?;
         }
+        // (Lumbi's sign is its own head, a bit wider than a glyph for as much of it to be seen.)
+        if entry.tab == Tab::Lumbi { down.logos.push((Emblem::Lumbi, (at.x + px(13.0), mid - px(9.0)), px(18.0), 1.0)); }
         down.word(Pen::Glyph, entry.sign, at.x + px(14.0), mid, f32::MAX)?;
         down.word(Pen::Face, entry.name, at.x + px(44.0), mid, at.w - px(48.0))?;
     }
@@ -1969,20 +1992,22 @@ fn front(h: HWND) {
 
 impl Sheet {
     /// How many pages there are.
-    pub const PAGES: usize = 9;
-    /// Where among them the icons' is, the bar's own, and the widgets'.
+    pub const PAGES: usize = 10;
+    /// Where among them the icons' is, the bar's own, the widgets', and Lumbi's.
     pub const ICONS: usize = 2;
     pub const CONTENT: usize = 3;
     pub const WIDGETS: usize = 4;
+    pub const LUMBI: usize = 5;
     /// And the one with the language.
-    pub const SYSTEM: usize = 7;
+    pub const SYSTEM: usize = 8;
 
     /// `open` is the window from now on: made on page `tab` in the middle of `monitor`, if it wasn't there. And
     /// it comes to the front.
     pub fn open(open: &mut Option<Sheet>, engine: &Engine, painter: &Painter, chosen: &Settings, monitor: RECT, tab: usize) -> Result<()> {
         if open.is_none() {
             let window = Window::new(engine, Some(heard), title(), monitor, PANE)?;
-            let doing = Doing::new();
+            let mut doing = Doing::new();
+            if tab == Self::LUMBI { doing.lumbi(chosen); }
             let body = Body::new(painter, &window, (tab, None, &doing), chosen)?;
             let mut sheet = Sheet { tab, held: None, pointer: None, hot: None, picked: None, faces: None, picker: None, hint: None, list: None, doing, body, gone: Vec::new(), window };
             sheet.dress(painter)?;
@@ -2109,8 +2134,9 @@ impl Sheet {
         one.map_or(Ok(()), |one| self.bring_in_sight(one))
     }
 
-    /// The Widgets page, with that one's card unfolded and in sight.
+    /// The Widgets page, with that one's card unfolded and in sight; or Lumbi's own.
     pub fn widget(&mut self, painter: &Painter, chosen: &Settings, widget: Widget) -> Result<()> {
+        if widget == Widget::Lumbi { return self.turn(painter, chosen, Self::LUMBI) }
         self.unfold(painter, chosen, Of::Widget(widget))
     }
 
@@ -2124,7 +2150,6 @@ impl Sheet {
         if of == Of::Widget(Widget::Ai) {
             crate::ai::look(chosen.ai_providers.clone(), || crate::post(crate::WM_AI)); // who is signed in may be others
         }
-        if of == Of::Widget(Widget::Lumbi) && chosen.has(Widget::Lumbi) { crate::lumbi::models(chosen); }
         let tab = if of == Of::Quick { Self::CONTENT } else { Self::WIDGETS };
         if self.tab == tab { self.tell(painter, chosen)? } else { self.turn(painter, chosen, tab)? }
         // (With the air over the page's first: in sight, a card isn't cut by the page's name.)
@@ -2162,6 +2187,9 @@ impl Sheet {
         place.map_or(Ok(()), |place| self.bring_in_sight(place))
     }
 
+    /// The page shown is one where something is typed.
+    fn typing(&self) -> bool { matches!(self.tab, Self::WIDGETS | Self::LUMBI) }
+
     /// That is typed, as the keyboard would.
     pub fn write(&mut self, painter: &Painter, chosen: &Settings, text: &str) -> Result<()> {
         text.encode_utf16().try_for_each(|unit| self.typed(painter, chosen, unit))
@@ -2171,7 +2199,7 @@ impl Sheet {
     fn typed(&mut self, painter: &Painter, chosen: &Settings, unit: u16) -> Result<()> {
         const PASTE: u16 = 0x16;
         let adding = self.doing.adding();
-        let line = self.doing.line(chosen).filter(|_| self.tab == Self::WIDGETS);
+        let line = self.doing.line(chosen);
         let changed = line.is_some_and(|line| match unit {
             // (What the user has copied isn't read in a trial. And whoever has it may take its time to say it.)
             PASTE if !TRIAL.load(Relaxed) => {
@@ -2190,7 +2218,7 @@ impl Sheet {
     /// seen.)
     pub fn pasted(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
         let came = PASTED.lock().unwrap_or_else(PoisonError::into_inner).take();
-        let Some((_, text)) = came.filter(|(adding, _)| self.tab == Self::WIDGETS && *adding == self.doing.adding()) else { return Ok(()) };
+        let Some((_, text)) = came.filter(|(adding, _)| *adding == self.doing.adding()) else { return Ok(()) };
         if self.doing.line(chosen).is_some_and(|line| line.paste(&text)) { self.tell(painter, chosen) } else { Ok(()) }
     }
 
@@ -2331,6 +2359,7 @@ impl Sheet {
             return Ok(());
         }
         let way = self.body.px(if tab > self.tab { 22.0 } else { -22.0 });
+        if tab == Self::LUMBI { self.doing.lumbi(chosen); }
         self.bring(painter, chosen, tab, way)?;
         let body = &self.body;
         body.marks[0].go(item(tab, body.scale))?;
@@ -2452,6 +2481,7 @@ impl Sheet {
                     crate::admin::press();
                 }
                 if let Some((_, Act::Become(to))) = self.body.page.leaf.spots.get(n).filter(|(_, act)| *act != Act::Become(chosen.clone())) {
+                    if self.tab == Self::LUMBI && to.has(Widget::Lumbi) && !chosen.has(Widget::Lumbi) { crate::lumbi::models(to); }
                     return Ok(Said::Chosen(to.clone(), true));
                 }
             }
@@ -2559,7 +2589,7 @@ impl Sheet {
                     self.put_away(painter, chosen)?;
                 }
             }
-            Event::Key(_, ESC) if self.tab == Self::WIDGETS && self.doing.undo() => self.tell(painter, chosen)?,
+            Event::Key(_, ESC) if self.typing() && self.doing.undo() => self.tell(painter, chosen)?,
             Event::Key(_, ESC) => return Ok(Said::Close),
             Event::Char(_, unit) => self.typed(painter, chosen, unit)?,
             Event::Key(_, key) => return self.key(painter, chosen, key),
@@ -2588,9 +2618,9 @@ impl Sheet {
         }
         let back = match key {
             // (A space among other letters is one of them.)
-            0x20 if self.tab == Self::WIDGETS && self.doing.line(chosen).is_some_and(|line| !line.text().is_empty()) => return Ok(Said::Nothing),
+            0x20 if self.doing.line(chosen).is_some_and(|line| !line.text().is_empty()) => return Ok(Said::Nothing),
             // With a box open and nothing else lit by the keys, it is what the box is for.
-            0x0D if self.tab == Self::WIDGETS && self.doing.adding().is_some() && self.hot.is_none_or(|hot| self.pointer.is_some_and(|(x, y)| self.body.at(x, y) == Some(hot))) => return match self.doing.enter() { Act::Mind(ask) => self.mind(painter, chosen, ask), _ => self.ai(painter, chosen, widgets::Ask::Add) },
+            0x0D if self.typing() && self.doing.adding().is_some() && self.hot.is_none_or(|hot| self.pointer.is_some_and(|(x, y)| self.body.at(x, y) == Some(hot))) => return match self.doing.enter() { Act::Mind(ask) => self.mind(painter, chosen, ask), _ => self.ai(painter, chosen, widgets::Ask::Add) },
             0x0D | 0x20 => return self.hot.map_or(Ok(Said::Nothing), |place| self.press(painter, chosen, place)),
             0x09 => shifted(),
             0x25 | 0x26 => true,
@@ -2657,6 +2687,8 @@ mod tests {
                 };
                 for (_, act) in &plan(&chosen)?.spots {
                     let Act::Become(to) = act else { continue };
+                    // (Off, all that is Lumbi's goes to sleep: each part through what it was, in its place.)
+                    if entry.tab == Tab::Lumbi && to.widgets != chosen.widgets { continue }
                     let mut first = plan(&chosen)?;
                     first.ink();
                     let mut leaf = Leaf::new(&painter, first, 660.0, 700.0)?;
@@ -2729,6 +2761,36 @@ mod tests {
         let (one, other) = (held([200, 30, 60], 0)?, held([10, 90, 40], 100)?);
         assert!(one.fills == other.fills && one.words == other.words && one.over == other.over);
         assert_eq!((Dial::Ground.said(0), Dial::Ground.range()), ("0 %".into(), (0, 100, 5)));
+        Ok(())
+    }
+
+    /// How wide the Start menu is, is only of the one of blocks; and of one made on a wider monitor it says no more than there is.
+    #[test]
+    fn the_start_menu_of_blocks_has_a_width() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let texts = [0; 7].map(|_| Text::new(&painter, 13.0, 400, WHITE).unwrap());
+        let blocks = lumbak_core::blocks::Menu::of(lumbak_core::blocks::Style::Work.laid(), 60);
+        for (look, _) in looks() {
+            for (start_blocks, some) in [(Default::default(), false), (blocks.clone(), !look.flat())] {
+                let mut plan = Plan::new(&texts, 1.0);
+                plan.page(Tab::Start, &Settings { look, start_blocks, ..Settings::default() }, 660.0)?;
+                assert_eq!(plan.spots.iter().any(|(_, act)| *act == Act::Slide(Dial::Wide)), some, "{look:?}");
+            }
+        }
+        let chosen = Settings { start_blocks: blocks, ..Settings::default() };
+        let (least, most, _) = Dial::Wide.range();
+        assert!((7..=12).contains(&least) && most >= 12 && Dial::Wide.of(&chosen) == most);
+        assert!(matches!(Dial::Wide.to(9, &chosen, true), Said::Chosen(to, true) if to.start_blocks.columns == 9 && to.start_blocks.ready() == chosen.start_blocks.ready()));
+        // (And for somebody to look at.)
+        if std::env::var_os("LUMBAK_SHOTS").is_some() {
+            accent::tell(&painter, &Settings::default(), true)?;
+            let page = entries().iter().position(|e| e.tab == Tab::Start).unwrap_or_default();
+            let doing = Doing::new();
+            let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
+            let _body = Body::new(&painter, &window, (page, None, &doing), &chosen)?;
+            lumbak_compose::shot_of(&window, 700)?.keep("wide-settings").map_err(windows::core::Error::from)?;
+        }
         Ok(())
     }
 

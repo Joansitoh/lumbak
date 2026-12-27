@@ -134,15 +134,15 @@ pub fn levels(maker: &Maker, model: &str) -> Vec<Named> {
 /// Why it can't, and what the person can do about it: in two sentences.
 fn told(why: Trouble, maker: &Maker) -> (String, String) {
     let (say, name) = (crate::say::<String>, maker.name());
-    let another = || say("Try again, or choose another AI or model in Settings › Widgets › Lumbi.".into(), "Vuelve a probar, o elige otra IA u otro modelo en Ajustes › Widgets › Lumbi.".into());
-    let other = || say("Choose another in Settings › Widgets › Lumbi.".into(), "Elige otro en Ajustes › Widgets › Lumbi.".into());
+    let another = || say("Try again, or choose another AI or model in Settings › Lumbi.".into(), "Vuelve a probar, o elige otra IA u otro modelo en Ajustes › Lumbi.".into());
+    let other = || say("Choose another in Settings › Lumbi.".into(), "Elige otro en Ajustes › Lumbi.".into());
     match why {
-        Trouble::NoKey => (say(format!("{name} has no key."), format!("{name} no tiene clave.")), say("Give it one in Settings › Widgets › Lumbi.".into(), "Dásela en Ajustes › Widgets › Lumbi.".into())),
+        Trouble::NoKey => (say(format!("{name} has no key."), format!("{name} no tiene clave.")), say("Give it one in Settings › Lumbi.".into(), "Dásela en Ajustes › Lumbi.".into())),
         Trouble::BadKey => (say(format!("{name} doesn't accept its key, or that model isn't for it."), format!("{name} no acepta su clave, o ese modelo no entra con ella.")),
-            say("Change either in Settings › Widgets › Lumbi.".into(), "Cambia una u otro en Ajustes › Widgets › Lumbi.".into())),
-        Trouble::NoCredit => (say(format!("There is no credit left at {name}."), format!("No queda saldo en {name}.")), say("Add some on its website, or choose another AI in Settings › Widgets › Lumbi.".into(), "Recarga en su web, o elige otra IA en Ajustes › Widgets › Lumbi.".into())),
+            say("Change either in Settings › Lumbi.".into(), "Cambia una u otro en Ajustes › Lumbi.".into())),
+        Trouble::NoCredit => (say(format!("There is no credit left at {name}."), format!("No queda saldo en {name}.")), say("Add some on its website, or choose another AI in Settings › Lumbi.".into(), "Recarga en su web, o elige otra IA en Ajustes › Lumbi.".into())),
         Trouble::NoModel => (say(format!("{name} doesn't have that model."), format!("{name} no tiene ese modelo.")), other()),
-        Trouble::Busy => (say(format!("{name} is too busy, or your limit was reached."), format!("{name} está saturado, o has llegado a tu límite.")), say("Try later, or choose another AI in Settings › Widgets › Lumbi.".into(), "Prueba más tarde, o elige otra IA en Ajustes › Widgets › Lumbi.".into())),
+        Trouble::Busy => (say(format!("{name} is too busy, or your limit was reached."), format!("{name} está saturado, o has llegado a tu límite.")), say("Try later, or choose another AI in Settings › Lumbi.".into(), "Prueba más tarde, o elige otra IA en Ajustes › Lumbi.".into())),
         Trouble::Offline if maker.local() => (say(format!("{name} isn't running on this PC."), format!("{name} no está abierto en este PC.")), say("Open it and try again.".into(), "Ábrelo y vuelve a probar.".into())),
         Trouble::Offline => (say(format!("I can't reach {name}."), format!("No llego a {name}.")), say("Check the connection and try again.".into(), "Mira si hay conexión y vuelve a probar.".into())),
         Trouble::NoProgram => (say(format!("The command line of {name} isn't on this PC."), format!("La línea de comandos de {name} no está en este PC.")), say("Install it and sign in to it once.".into(), "Instálala e inicia sesión en ella una vez.".into())),
