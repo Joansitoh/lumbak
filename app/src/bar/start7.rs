@@ -181,24 +181,34 @@ fn homed(room: &Room, split: f32, pins: usize, often: &[usize]) -> (Vec<Place>, 
     (places, y + room.row * often.len() as f32)
 }
 
-/// The words over a group of what was found: how many there are in it, and whether they are pages of Windows' settings.
-/// (Another number is another heading, and is painted anew.)
-fn heading(many: usize, pages: bool) -> Key {
-    Key::Letter(2 * many + usize::from(pages))
+/// What a thing found is, which is the group it goes in.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Group {
+    Programs,
+    Settings,
+    Files,
 }
 
-/// What was found, the best first, each with whether it is a page of Windows' settings: in their two groups under their
-/// headings, first the one that has the best.
-fn grouped(room: &Room, found: &[(usize, bool)], read: bool) -> (Vec<Place>, f32) {
+const GROUPS: [Group; 3] = [Group::Programs, Group::Settings, Group::Files];
+
+/// The words over a group of what was found: how many there are in it, and which it is.
+/// (Another number is another heading, and is painted anew.)
+fn heading(many: usize, group: Group) -> Key {
+    Key::Letter(GROUPS.len() * many + group as usize)
+}
+
+/// What was found, the best first, each with what it is: in their groups under their headings, first the one that has the
+/// best.
+fn grouped(room: &Room, found: &[(usize, Group)], read: bool) -> (Vec<Place>, f32) {
     let Some((_, best)) = found.first() else { return (vec![room.line(if read { Key::Nothing } else { Key::Reading }, 0.0, room.label)], room.label) };
     let (mut places, mut y) = (Vec::new(), 0.0);
-    for pages in [*best, !*best] {
-        let many = found.iter().filter(|f| f.1 == pages).count();
+    for group in std::iter::once(*best).chain(GROUPS.into_iter().filter(|group| group != best)) {
+        let many = found.iter().filter(|f| f.1 == group).count();
         if many > 0 {
-            places.push(room.line(heading(many, pages), y, room.label));
+            places.push(room.line(heading(many, group), y, room.label));
             y += room.label;
         }
-        for (i, _) in found.iter().filter(|f| f.1 == pages) {
+        for (i, _) in found.iter().filter(|f| f.1 == group) {
             places.push(room.line(Key::Thing(*i), y, room.row));
             y += room.row;
         }
@@ -625,7 +635,7 @@ impl Bar {
     fn seven_home(&self, start: &Start, seven: &mut Seven) -> Result<()> {
         let (room, split, pins) = (seven.home.room, seven.px(SPLIT), start.pins.len());
         let most = room_for(room.high, room.row, split, pins); // (always there, as in Windows 7: `start_used` is of the other menus)
-        let pinned = |i: &usize| start.pins.iter().any(|p| p.0.eq_ignore_ascii_case(&start.index.entries()[*i].key));
+        let pinned = |i: &usize| start.pins.iter().any(|p| p.0.eq_ignore_ascii_case(&start.entry(*i).key));
         let often: Vec<usize> = start.often(most + pins).into_iter().filter(|i| !pinned(i)).take(most).collect();
         seven.home.set(homed(&room, split, pins, &often))
     }
@@ -645,7 +655,7 @@ impl Bar {
     /// The folder in that place opens, or closes: what is under it makes room, and what is in it is brought into sight, as
     /// much of it as there is room for under its name.
     fn seven_unfold(&mut self, painter: &Painter, start: &mut Start, seven: &mut Seven, at: usize, first: usize) -> Result<()> {
-        let folder = start.index.entries()[first].folder.clone();
+        let folder = start.entry(first).folder.clone();
         match seven.open.iter().position(|o| *o == folder) {
             Some(i) => _ = seven.open.swap_remove(i),
             None => seven.open.push(folder),
@@ -680,10 +690,10 @@ impl Bar {
         let rule = |dc: &Context, x: f32| fill(dc, Shape { x, y: (at.h / 2.0).round(), w: at.w - x - self.px(8.0), h: 1.0, r: 0.0 }, RULE);
         match place.key {
             Key::Pin(i) => words(&pens.name, &start.pins[i].1, self.px(NAMES[0])),
-            Key::Often(i) => words(&pens.name, &start.index.entries()[i].name, self.px(NAMES[0])),
-            Key::Thing(i) => words(&pens.name, &start.index.entries()[i].name, self.px(NAMES[1])),
+            Key::Often(i) => words(&pens.name, &start.entry(i).name, self.px(NAMES[0])),
+            Key::Thing(i) => words(&pens.name, &start.entry(i).name, self.px(NAMES[1])),
             Key::Folder(i) => {
-                let thing = words(&pens.name, &start.index.entries()[i].folder, self.px(NAMES[1]))?;
+                let thing = words(&pens.name, &start.entry(i).folder, self.px(NAMES[1]))?;
                 let sign = self.flat.as_ref().map_or(&self.glyph, |f| &f.glyph).tinted(YELLOW);
                 let h = sign.measure(FOLDER)?.1;
                 let on = Surface::new(painter, self.px(NAMES[1]) as u32, at.h as u32)?;
@@ -697,7 +707,12 @@ impl Bar {
                 Ok(thing)
             }
             Key::Letter(n) => {
-                let says = format!("{} ({})", if n % 2 == 1 { crate::say("Settings", "Configuración") } else { crate::say("Programs", "Programas") }, n / 2);
+                let group = match GROUPS[n % GROUPS.len()] {
+                    Group::Programs => crate::say("Programs", "Programas"),
+                    Group::Settings => crate::say("Settings", "Configuración"),
+                    Group::Files => crate::say("Files", "Archivos"),
+                };
+                let says = format!("{group} ({})", n / GROUPS.len());
                 let (pen, x) = (pens.name.tinted(TITLE), self.px(6.0));
                 let (w, h) = pen.measure(&says)?;
                 let thing = made(at.w)?;
@@ -708,7 +723,7 @@ impl Bar {
                 Ok(thing)
             }
             Key::Nothing => words(&pens.name.tinted(GREY), crate::say("No items match your search.", "Ningún elemento coincide con la búsqueda."), self.px(6.0)),
-            _ => words(&pens.name.tinted(GREY), crate::say("Reading your apps", "Leyendo tus aplicaciones"), self.px(6.0)),
+            _ => words(&pens.name.tinted(GREY), start.waiting(), self.px(6.0)),
         }
     }
 
@@ -866,11 +881,12 @@ impl Bar {
         if !was {
             found.things.clear();
         }
-        // (With room for both headings.)
-        let most = ((found.room.high - 2.0 * found.room.label) / found.room.row).max(1.0) as usize;
-        let ids: Vec<(usize, bool)> = start.index.search(seven.field.text(), &start.started, most).into_iter().map(|i| (i, start.index.entries()[i].page())).collect();
+        // (With room for all the headings.)
+        let most = ((found.room.high - GROUPS.len() as f32 * found.room.label) / found.room.row).max(1.0) as usize;
+        let group = |entry: &Entry| if entry.file() { Group::Files } else if entry.page() { Group::Settings } else { Group::Programs };
+        let ids: Vec<(usize, Group)> = start.results(seven.field.text(), most).into_iter().map(|i| (i, group(start.entry(i)))).collect();
         let searched = begun.elapsed();
-        found.set(grouped(&found.room, &ids, start.stamp.is_some()))?;
+        found.set(grouped(&found.room, &ids, start.knows()))?;
         settle(&found.places, &mut found.things)?.into_iter().for_each(|thing| self.bin(thing));
         let painted = self.supply(painter, start, found, &seven.pens, 0.0, was)?;
         let best = found.first().map(Spot::App);
@@ -906,7 +922,20 @@ impl Bar {
             self.bin(old);
         }
         let mut ask = None;
-        if other.is_some() {
+        if start.only_found() {
+            if seven.searching() {
+                let lit = match seven.on { Some(Spot::App(i)) => Some(i), _ => None };
+                let (hurry, kept) = (seven.hurry, found::gone_to(&seven.found.places, lit));
+                self.seven_sought(painter, start, &mut seven, true)?;
+                if let Some(i) = found::again(&seven.found.places, kept) {
+                    self.seven_choose(&mut seven, Some(Spot::App(i)), false)?;
+                }
+                if let (true, Some(best)) = (hurry, seven.on) {
+                    ask = self.seven_do(painter, start, &mut seven, best, false)?;
+                }
+                seven.hurry = hurry && ask.is_none() && start.looking();
+            }
+        } else if other.is_some() {
             // What was in a place isn't what is there now.
             if matches!(seven.on, Some(Spot::App(_))) {
                 self.seven_choose(&mut seven, None, false)?;
@@ -1014,7 +1043,7 @@ impl Bar {
             }
             (ENTER, Some(on)) => return self.seven_do(painter, start, seven, on, true),
             (ENTER, None) => {
-                seven.hurry = start.stamp.is_none() && searching;
+                seven.hurry = start.looking() && searching;
                 None
             }
             (TAB, _) => {
@@ -1116,7 +1145,7 @@ impl Bar {
             }
             Spot::App(i) => seven.shown().places.get(i).and_then(|place| match place.key {
                 Key::Pin(i) => Some(Ask::Start(start.pins[i].0.clone())),
-                Key::Thing(i) | Key::Often(i) => Some(Ask::Start(start.index.entries()[i].key.to_string())),
+                Key::Thing(i) | Key::Often(i) => Some(start.opens(i)),
                 _ => None,
             }),
             Spot::Turn => {
@@ -1312,8 +1341,8 @@ mod tests {
 
     #[test]
     fn what_is_found_is_in_two_groups_and_the_best_one_first() {
-        let (places, long) = grouped(&ROOM, &[(5, true), (1, false), (6, true)], true);
-        assert_eq!(keys(&places), [heading(2, true), Key::Thing(5), Key::Thing(6), heading(1, false), Key::Thing(1)]);
+        let (places, long) = grouped(&ROOM, &[(5, Group::Settings), (1, Group::Programs), (6, Group::Settings)], true);
+        assert_eq!(keys(&places), [heading(2, Group::Settings), Key::Thing(5), Key::Thing(6), heading(1, Group::Programs), Key::Thing(1)]);
         assert_eq!(long, 2.0 * 27.0 + 3.0 * 38.0);
         assert_eq!(keys(&grouped(&ROOM, &[], true).0), [Key::Nothing]);
         assert_eq!(keys(&grouped(&ROOM, &[], false).0), [Key::Reading]);
@@ -1416,7 +1445,7 @@ mod tests {
         write(&mut seen, &mut start, "ca")?;
         seen.seen("start7-found")?;
         assert!(wide(&seen) > before);
-        assert!(matches!(seen.bar.start_key(&seen.painter, &mut start, 0x0D)?, Some(Ask::Start(key)) if start.index.find(&key).is_some_and(|i| start.index.entries()[i].name.starts_with("Ca"))));
+        assert!(matches!(seen.bar.start_key(&seen.painter, &mut start, 0x0D)?, Some(Ask::Start(key)) if start.index.find(&key).is_some_and(|i| start.entry(i).name.starts_with("Ca"))));
         write(&mut seen, &mut start, "zzz")?;
         seen.seen("start7-nothing")?;
         assert_eq!(seen.bar.start_key(&seen.painter, &mut start, 0x0D)?, None);

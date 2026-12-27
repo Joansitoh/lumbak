@@ -5,13 +5,17 @@
 //! And the light that stays on Start's tile while its menu is open.
 use super::*;
 use crate::Act;
-use lumbak_core::offers::{self, Do};
+use lumbak_core::files;
+use lumbak_core::offers::{self, Do, Sort};
+use lumbak_core::search::Kind;
 use lumbak_core::state::{self, State};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CHAR, WM_KEYDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP};
 
 const ENTER: usize = 0x0D;
 const DOWN: usize = 0x28;
+/// What the path of a file or a folder has before it where an app's key would be: no key begins so.
+const FILE: &str = "file|";
 /// How far into a row its menu goes when no pointer says where.
 const ASIDE: f32 = 120.0;
 
@@ -39,23 +43,40 @@ pub(in crate::bar) fn told(what: Do) -> (&'static str, &'static str) {
         Do::Unlist => ("\u{ED1A}", crate::say("Don't show in this list", "No mostrar en esta lista")),
         Do::Uninstall => ("\u{E74D}", crate::say("Uninstall", "Desinstalar")),
         Do::Empty => ("\u{E74D}", crate::say("Empty Recycle Bin", "Vaciar papelera de reciclaje")),
+        Do::With => ("\u{E7AC}", crate::say("Open with…", "Abrir con…")),
+        Do::Copy => ("\u{E8C8}", crate::say("Copy", "Copiar")),
+        Do::CopyPath => ("\u{E71B}", crate::say("Copy as path", "Copiar como ruta de acceso")),
+        Do::Details => ("\u{E946}", crate::say("Properties", "Propiedades")),
     }
 }
 
 /// What that asks of the PC; none if it only changes what lumbak shows ([`keep`]).
 pub fn asks(what: Do, key: &str) -> Option<Ask> {
+    if let Some(path) = file(key) {
+        return match what {
+            Do::Open => Some(Ask::File(path.to_string())),
+            Do::PinStart | Do::UnpinStart | Do::PinBar | Do::UnpinBar => None,
+            _ => Some(Ask::With(what, path.to_string())),
+        };
+    }
     match what {
         Do::Open => Some(Ask::Start(key.to_string())),
         Do::Elevate => Some(Ask::Elevate(key.to_string())),
         Do::Place => Some(Ask::Place(key.to_string())),
         Do::Uninstall => Some(Ask::Open(INSTALLED)),
         Do::Empty => Some(Ask::Empty),
-        Do::PinStart | Do::UnpinStart | Do::PinBar | Do::UnpinBar | Do::Unlist => None,
+        _ => None,
     }
+}
+
+/// The path, if that is a file or a folder: it is the user's, and not to be said.
+pub fn file(key: &str) -> Option<&str> {
+    key.strip_prefix(FILE)
 }
 
 /// That is kept among the pins. From here the Start menu's are its own: what is done to the bar's leaves them as they were.
 pub fn keep(what: Do, key: &str, pins: &mut State) {
+    let key = file(key).unwrap_or(key);
     match what {
         Do::PinStart | Do::UnpinStart => state::pin_to_start(pins, key, what == Do::PinStart),
         Do::PinBar => {
@@ -66,7 +87,7 @@ pub fn keep(what: Do, key: &str, pins: &mut State) {
             pins.own_start();
             state::unpin(pins, key);
         }
-        Do::Open | Do::Elevate | Do::Place | Do::Unlist | Do::Uninstall | Do::Empty => {}
+        _ => {}
     }
 }
 
@@ -115,6 +136,7 @@ impl Start {
     /// The same, but as administrator, if that is starting something that can be; else as it was.
     pub fn raised(&self, ask: Ask) -> Ask {
         match ask {
+            Ask::File(path) if files::program(&path) => Ask::With(Do::Elevate, path),
             Ask::Start(key) if !key.starts_with(lumbak_core::search::PAGE) && self.can(&key).elevate => Ask::Elevate(key),
             other => other,
         }
@@ -193,18 +215,33 @@ impl Bar {
 
     fn start_asked(&mut self, start: &Start, pins: &State, pick: Option<Pick>, at: Option<(f32, f32)>) -> Option<Asked> {
         let (is, place) = self.start_place(pick)?;
-        let (key, name, page, used) = match is {
+        let of_file = |path: &str, name: &str, folder| (path.to_string(), name.to_string(), offers::Thing::of_file(path, folder));
+        let (key, name, thing) = match is {
             Key::Pin(i) => {
                 let (key, name) = start.pins.get(i)?;
-                (key.clone(), name.clone(), false, i >= start.pinned && !start.lent)
+                if programs::is_folder(key) {
+                    of_file(key, name, true)
+                } else {
+                    (key.clone(), name.clone(), offers::Thing { can: start.can(key), used: i >= start.pinned && !start.lent, ..Default::default() })
+                }
             }
             Key::Thing(i) | Key::Often(i) => {
-                let entry = &start.index.entries()[i];
-                (entry.key.to_string(), entry.name.to_string(), entry.page(), matches!(is, Key::Often(_)))
+                let entry = start.entry(i);
+                if entry.file() {
+                    of_file(&entry.key, &entry.name, entry.kind == Kind::Folder)
+                } else {
+                    let sort = if entry.page() { Sort::Page } else { Sort::App };
+                    (entry.key.to_string(), entry.name.to_string(), offers::Thing { sort, can: start.can(&entry.key), used: matches!(is, Key::Often(_)), ..Default::default() })
+                }
+            }
+            Key::Near(kind, i) => {
+                let near = start.near.of(kind).get(i)?;
+                of_file(&near.path, &near.name, kind == blocks::Kind::Places)
             }
             _ => return None,
         };
-        let thing = offers::Thing { page, can: start.can(&key), on_start: state::is_on_start(pins, &key), on_bar: state::is_pinned(pins, &key), used };
+        let thing = offers::Thing { on_start: state::is_on_start(pins, &key), on_bar: state::is_pinned(pins, &key), ..thing };
+        let key = if matches!(thing.sort, Sort::File | Sort::Folder) { format!("{FILE}{key}") } else { key };
         let on = (place.x + (place.w / 2.0).min(self.px(ASIDE)), place.y + (place.h / 2.0).round());
         Some(Asked { key, name, thing, at: at.unwrap_or(on) })
     }
@@ -382,6 +419,23 @@ mod tests {
     }
 
     #[test]
+    fn a_file_is_asked_for_as_one_and_is_only_said_to_be_one() {
+        let key = format!(r"{FILE}D:\Made up\Notes.txt");
+        let path = || r"D:\Made up\Notes.txt".to_string();
+        assert_eq!(asks(Do::Open, &key), Some(Ask::File(path())));
+        for what in [Do::Elevate, Do::With, Do::Place, Do::Copy, Do::CopyPath, Do::Details] {
+            assert_eq!(asks(what, &key), Some(Ask::With(what, path())));
+        }
+        // What is kept of a program found, or of a folder, is its path as an app's.
+        let mut pins = State::default();
+        assert_eq!(asks(Do::PinStart, &key), None);
+        keep(Do::PinStart, &key, &mut pins);
+        assert_eq!(pins.start_pins(), [path()]);
+        keep(Do::UnpinStart, &key, &mut pins);
+        assert!(pins.start_pins().is_empty());
+    }
+
+    #[test]
     fn unpinning_from_the_bar_leaves_starts_pins() {
         let mut pins = State { pins: vec!["a.exe".into(), "b.exe".into()], ..State::default() };
         keep(Do::UnpinBar, "a.exe", &mut pins);
@@ -419,5 +473,7 @@ mod tests {
             assert_eq!(raised(other), Ask::Start(other.into()));
         }
         assert_eq!(start.raised(Ask::Account), Ask::Account);
+        assert_eq!(start.raised(Ask::File(r"D:\a.cmd".into())), Ask::With(Do::Elevate, r"D:\a.cmd".into()));
+        assert_eq!(start.raised(Ask::File(r"D:\a.txt".into())), Ask::File(r"D:\a.txt".into()));
     }
 }

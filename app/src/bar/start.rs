@@ -25,8 +25,10 @@ use lumbak_core::buttons;
 use lumbak_core::calls::Picture;
 use lumbak_core::field::Field;
 use lumbak_core::icon_look::Tint as Tinted;
-use lumbak_core::search::{Entry, Index, Started};
+use lumbak_core::offers;
+use lumbak_core::search::{Entry, Index, PAGE, Started};
 use lumbak_core::settings::{Settings, StartIcon, StartMenu, StartPlace};
+use lumbak_core::usual;
 use lumbak_platform::{power, programs, start_pins};
 use std::ops::Range;
 use std::path::PathBuf;
@@ -46,7 +48,10 @@ pub(super) use start81::Eight;
 #[path = "start_item.rs"]
 mod item;
 pub(super) use item::told;
-pub use item::{asks, keep, pretend, tell};
+pub use item::{asks, file, keep, pretend, tell};
+/// What is typed finds.
+#[path = "start_found.rs"]
+mod found;
 /// In blocks, as the user arranged it.
 #[path = "start_blocks.rs"]
 mod grid;
@@ -124,6 +129,8 @@ pub enum Ask {
     Open(&'static str),
     /// Open that file, or that folder: a path of the user's, which is nothing to write down.
     File(String),
+    /// Do that with a file or a folder of the user's.
+    With(offers::Do, String),
     Power(power::Action),
     /// Empty the recycle bin: Windows asks the user first.
     Empty,
@@ -177,6 +184,7 @@ pub struct Start {
     /// The pinned ones show.
     shows: bool,
     icons: Icons,
+    hunt: found::Hunt,
     /// What the workers call when the index is read, and when an icon is.
     tell: [fn(); 2],
     timing: bool,
@@ -185,7 +193,7 @@ pub struct Start {
 impl Start {
     pub fn new(data: PathBuf, tell: [fn(); 2], timing: bool) -> Self {
         let started = Started::load(&data);
-        Start { index: Index::default(), stamp: None, windows: None, reading: false, started, data, user: String::new(), pins: Vec::new(), pinned: 0, lent: false, near: Default::default(), shows: true, icons: Icons::new(), tell, timing }
+        Start { index: Index::default(), stamp: None, windows: None, reading: false, started, data, user: String::new(), pins: Vec::new(), pinned: 0, lent: false, near: Default::default(), shows: true, icons: Icons::new(), hunt: Default::default(), tell, timing }
     }
 
     /// For tests: one that knows no app, and never looks for those of the PC.
@@ -206,7 +214,10 @@ impl Start {
             // (With the folders it is another reading: a change of look asks for it.)
             let stamp = programs::stamp() ^ u64::from(shelved);
             if known != Some(stamp) {
-                let items = programs::read(shelved);
+                let mut items = programs::read(shelved);
+                if !items.iter().any(|i| i.key.starts_with(PAGE)) {
+                    items.extend(usual::pages(crate::lang::spanish()));
+                }
                 let read = begun.elapsed();
                 let index = Index::new(items);
                 if timing {
@@ -279,20 +290,24 @@ impl Start {
         }
     }
 
-    /// Take in what was read. If what there is to find is other: whether anything was known before.
+    /// Take in what was read, and what was found of what is typed. If what there is to find is other: whether what is
+    /// painted may be called as something else is now.
     pub fn came(&mut self) -> Option<bool> {
+        let found = self.found();
         let (index, user) = {
             let mut read = READ.lock().unwrap();
             (read.index.take(), read.user.take())
         };
-        self.reading = false;
+        self.reading &= found; // (it may have been only that)
         if let Some(user) = user {
             self.user = user;
         }
-        index.map(|(stamp, index)| {
+        self.hunt.only = found && index.is_none();
+        let other = index.map(|(stamp, index)| {
             self.index = index;
             self.stamp.replace(stamp).is_some()
-        })
+        });
+        other.or(found.then_some(false))
     }
 
     /// What Windows' own Start has pinned, if it was read since the last time.
@@ -309,6 +324,7 @@ impl Start {
 
     /// The menu is closed: of the icons, those of the pins stay for the next time.
     pub fn rest(&mut self) {
+        self.call_off();
         self.icons.arrived();
         let pins = &self.pins;
         self.icons.have.retain(|(app, ..), _| pins.iter().any(|p| p.0 == *app));
@@ -664,13 +680,14 @@ impl Open {
     }
 
     /// And what goes in it: its places, and how long it is.
-    fn places(&self, start: &Start) -> (Vec<Place>, f32) {
+    fn places(&self, start: &mut Start) -> (Vec<Place>, f32) {
         match self.list() {
             List::Row => self.room.row(start.ahead()),
             List::Blocks => (Vec::new(), 0.0),
             List::All => self.room.home(start.ahead(), start.index.apps().len()),
             List::Found => {
-                self.room.results(&start.index.search(self.field.text(), &start.started, self.room.most()), start.stamp.is_some())
+                let found = start.results(self.field.text(), self.room.most());
+                self.room.results(&found, start.knows())
             }
         }
     }
@@ -1168,7 +1185,7 @@ impl Bar {
 
     /// Paint the field's line, and take the caret to its end.
     fn write(&self, open: &Open) -> Result<()> {
-        written(&open.line.surface, &open.caret, &open.writing, &open.field, crate::say("Search apps and settings", "Busca aplicaciones y ajustes"), self.screen.scale)?;
+        written(&open.line.surface, &open.caret, &open.writing, &open.field, crate::say("Search apps, files and settings", "Busca aplicaciones, archivos y ajustes"), self.screen.scale)?;
         open.caret.blink()
     }
 
@@ -1395,12 +1412,14 @@ impl Bar {
         let row = |name: &str, more: &str| -> Result<Thing> {
             let x = self.px(NAME);
             let ((nw, nh), (kw, kh)) = (self.face.measure(name)?, self.dim.measure(more)?);
+            // (It gives way to the name, but not all the way.)
+            let kw = kw.min((at.w - x - self.px(10.0 + PAD) - nw).max((at.w - x) * 0.3));
             let after = if more.is_empty() { 0.0 } else { self.px(10.0) + kw };
             let room = nw.min(at.w - x - after - self.px(PAD));
             let thing = made(x + room + after)?;
             thing.face.paint(|dc| {
                 self.face.draw(dc, name, x, middle(nh), room)?;
-                if more.is_empty() { Ok(()) } else { self.dim.draw(dc, more, x + room + self.px(10.0), middle(kh), f32::MAX) }
+                if more.is_empty() { Ok(()) } else { self.dim.draw(dc, more, x + room + self.px(10.0), middle(kh), kw) }
             })?;
             Ok(thing)
         };
@@ -1409,7 +1428,7 @@ impl Bar {
             Key::Used => words(crate::say("Most used", "Más usadas")),
             Key::All => words(crate::say("All apps", "Todas las aplicaciones")),
             Key::Nothing => alone(crate::say("Nothing with that name", "No hay nada con ese nombre")),
-            Key::Reading => alone(crate::say("Reading your apps", "Leyendo tus aplicaciones")),
+            Key::Reading => alone(start.waiting()),
             Key::Letter(_) | Key::Often(_) | Key::Folder(_) => words(""),
             Key::Block(kind) => words(grid::named(kind)),
             Key::NoFiles => words(crate::say("No recent files", "No hay archivos recientes")),
@@ -1418,12 +1437,7 @@ impl Bar {
                 let near = &start.near.of(kind)[i];
                 if at.h > self.px(ROW) { tile(&near.name) } else { row(&near.name, &near.says(at.w, self.screen.scale)) }
             }
-            Key::Thing(i) => {
-                // A setting says it is one: its name alone may be an app's.
-                let entry = &start.index.entries()[i];
-                let kind = if searching && entry.page() { crate::say("Settings", "Ajustes") } else { "" };
-                row(&entry.name, kind)
-            }
+            Key::Thing(i) => row(&start.entry(i).name, if searching { start.tag(i, crate::say("Settings", "Ajustes")) } else { "" }),
         }
     }
 
@@ -1450,23 +1464,23 @@ impl Bar {
     /// The icon of what is in that place, so big, painted; none if it has none or hasn't been read.
     fn icon_of(&self, painter: &Painter, start: &mut Start, key: Key, side: f32) -> Result<Option<Surface>> {
         let (app, name, sign) = match key {
-            Key::Pin(i) => (&*start.pins[i].0, &*start.pins[i].1, None),
+            Key::Pin(i) => (start.pins[i].0.clone(), start.pins[i].1.clone(), None),
             Key::Thing(i) | Key::Often(i) => {
-                let e: &Entry = &start.index.entries()[i];
-                (&*e.key, &*e.name, e.page().then_some(e.sign.unwrap_or('\u{E713}')))
+                let e = start.entry(i);
+                (found::pictured(e), e.name.to_string(), e.page().then_some(e.sign.unwrap_or('\u{E713}')))
             }
             Key::Near(kind, i) => {
                 let near = &start.near.of(kind)[i];
-                (&*near.icon, &*near.name, None)
+                (near.icon.clone(), near.name.clone(), None)
             }
             _ => return Ok(None),
         };
         // (With the look of the bar's, if the user wants them alike. What is no app has its own.)
         let worn = self.chosen.icons_in_start && !matches!(key, Key::Near(..));
-        if sign.is_none() && start.icons.ask(app, side as u32, worn).is_none() && start.icons.waits(app, side as u32, worn) {
+        if sign.is_none() && start.icons.ask(&app, side as u32, worn).is_none() && start.icons.waits(&app, side as u32, worn) {
             return Ok(None);
         }
-        let picture_of = if sign.is_some() { None } else { start.icons.ask(app, side as u32, worn) };
+        let picture_of = if sign.is_some() { None } else { start.icons.ask(&app, side as u32, worn) };
         let icon = Surface::new(painter, side as u32, side as u32)?;
         // (Windows 7's are on white.)
         let ink = if self.aero() { Color { A: 255, R: 0x3A, G: 0x5A, B: 0x80 } } else { WHITE };
@@ -1527,10 +1541,17 @@ impl Bar {
         let was = open.page.list;
         self.sign_foot(&mut open, start)?;
         self.near_read(painter, start, &mut open)?;
+        // (What is found is news only for a list of it.)
+        let other = other.filter(|_| !start.only_found() || was == List::Found);
         if let Some(known) = other {
+            let kept = found::gone_to(&open.page.places, open.page.chosen).filter(|_| start.only_found());
             self.fill(painter, start, &mut open, known)?;
+            if let Some(i) = found::again(&open.page.places, kept) {
+                open.page.choose(Some(i))?;
+            }
         }
-        let ask = if other.is_some() && std::mem::take(&mut open.hurry) { chosen(&open, start) } else { None };
+        let ask = if other.is_some() && open.hurry { chosen(&open, start) } else { None };
+        open.hurry &= ask.is_none() && start.looking();
         self.put_back(open, was)?;
         Ok(ask)
     }
@@ -1644,7 +1665,7 @@ impl Bar {
             }
             0x0D /* Enter */ => {
                 ask = chosen(&open, start);
-                open.hurry = ask.is_none() && start.stamp.is_none() && !open.field.text().is_empty();
+                open.hurry = ask.is_none() && start.looking() && !open.field.text().is_empty();
                 None
             }
             0x25 => step(page.chosen, Way::Left),
@@ -1875,7 +1896,7 @@ fn chosen(open: &Open, start: &Start) -> Option<Ask> {
     };
     match key {
         Key::Pin(i) => Some(Ask::Start(start.pins[i].0.clone())),
-        Key::Thing(i) => Some(Ask::Start(start.index.entries()[i].key.to_string())),
+        Key::Thing(i) => Some(start.opens(i)),
         Key::Near(kind, i) => Some(Ask::File(start.near.of(kind).get(i)?.path.clone())),
         _ => None,
     }

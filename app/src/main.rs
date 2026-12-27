@@ -1624,6 +1624,7 @@ fn own_start(chosen: &Settings) -> bool {
 
 /// The bars have these options from now on, and the Start menu that is open on one with them.
 fn give(bars: &mut [Bar], painter: &Painter, start: &mut Start, chosen: &Settings) -> Result<()> {
+    start.look_in(&chosen.search);
     bars.iter_mut().try_for_each(|bar| bar.set(chosen).and_then(|_| bar.start_follow(painter, start)))
 }
 
@@ -1765,6 +1766,8 @@ fn start_away(bars: &mut [Bar], i: usize, opened: &mut Option<(HWND, HWND)>, bac
 fn start_does(bars: &mut [Bar], i: usize, start: &mut Start, opened: &mut Option<(HWND, HWND)>, ask: Ask, trial: bool) -> Result<()> {
     match &ask {
         Ask::Close => {}
+        Ask::File(_) if trial => eprintln!("would open a file"), // (which one is nobody's business)
+        Ask::With(what, _) if trial => eprintln!("would do with a file: {what:?}"),
         _ if trial => eprintln!("would do: {ask:?}"),
         Ask::Start(key) => start.start(key, bars[i].start_text()),
         // The only place where anything is asked for as administrator: from the user's own key or click, and Windows asks
@@ -1775,14 +1778,29 @@ fn start_does(bars: &mut [Bar], i: usize, start: &mut Start, opened: &mut Option
         Ask::Account => wins::launch("ms-settings:yourinfo"),
         Ask::Open(what) => wins::launch(what),
         Ask::File(path) => recent::open(path),
+        Ask::With(what, path) => match what {
+            Do::Elevate => programs::elevate(path, bars[i].screen.input().0 as isize),
+            Do::With => programs::open_with(path),
+            Do::Place => programs::show_file(path),
+            Do::Details => programs::details(path),
+            // (Nothing opens: whoever copies one may want another, so the menu stays as it is.)
+            Do::Copy | Do::CopyPath => {
+                let (whole, path) = (*what == Do::Copy, path.clone());
+                std::thread::spawn(move || if whole { clipboard::copy_file(&path) } else { clipboard::copy(&format!("\"{path}\"")) });
+            }
+            _ => {}
+        },
         Ask::Power(action) => {
             let action = *action;
             std::thread::spawn(move || power::run(action));
         }
     }
+    if let Ask::With(Do::Copy | Do::CopyPath, _) = ask {
+        return Ok(());
+    }
     // What starts comes to the front by itself, which Windows allows it while we are there: the window
     // that was in front is not brought back before it.
-    start_away(bars, i, opened, !matches!(ask, Ask::Start(_) | Ask::Elevate(_) | Ask::Place(_) | Ask::Empty | Ask::Account | Ask::Open(_) | Ask::File(_)))
+    start_away(bars, i, opened, !matches!(ask, Ask::Start(_) | Ask::Elevate(_) | Ask::Place(_) | Ask::Empty | Ask::Account | Ask::Open(_) | Ask::File(_) | Ask::With(..)))
 }
 
 /// The bar is one that Windows had: flat, and with a Start menu of its own whatever that option says.
@@ -2040,6 +2058,7 @@ fn run() -> Result<()> {
     }
     // (A trial with no folder of its own draws and writes nothing.)
     bar::own_icons::begin(&mut pins, &chosen, (trial && has("--data")).then_some(&*data), has("--fake-icons"));
+    start.look_in(&chosen.search);
     let fake_switch = has("--fake-switch");
     let fake_run = [("--fake-switch-docked", fake_switch::Run::Docked), ("--fake-switch-carousel", fake_switch::Run::Carousel), ("--fake-switch-options", fake_switch::Run::Options)].into_iter().find(|(flag, _)| has(flag)).map(|(_, run)| run);
     if (fake_switch || fake_run.is_some()) && chosen.alt_tab == settings::AltTab::Windows {
@@ -3451,7 +3470,7 @@ fn run() -> Result<()> {
                                 wins_changed(); // the bar shows its own
                             }
                             if trial {
-                                eprintln!("would do: {what:?} {}{}", b.app, if keep.is_some() { ", kept in the trial's folder" } else { "" });
+                                eprintln!("would do: {what:?} {}{}", if bar::start_file(&b.app).is_some() { "a file" } else { &b.app }, if keep.is_some() { ", kept in the trial's folder" } else { "" });
                             }
                             bars[i].start_pinned(&painter, &mut start, &pins.start_pins())?;
                             if bars[i].start_in_pill() {

@@ -576,12 +576,12 @@ impl Bar {
     /// How big the picture of a thing is, and the colour it gives it: the accent's, while it isn't here or has none.
     fn eight_tint(&self, start: &mut Start, key: Key) -> (f32, Color) {
         let (app, side) = match key {
-            Key::Pin(i) => (&*start.pins[i].0, self.px(PICTURE)),
-            Key::Thing(i) => (&*start.index.entries()[i].key, self.px(SMALL)),
+            Key::Pin(i) => (start.pins[i].0.clone(), self.px(PICTURE)),
+            Key::Thing(i) => (super::found::pictured(start.entry(i)), self.px(SMALL)),
             _ => return (0.0, self.link()),
         };
         let page = app.starts_with(lumbak_core::search::PAGE);
-        let picture = if page { None } else { start.icons.ask(app, side as u32, self.chosen.icons_in_start) };
+        let picture = if page { None } else { start.icons.ask(&app, side as u32, self.chosen.icons_in_start) };
         // (A little darker than the icon, which would be lost on its own colour.)
         (side, picture.and_then(|p| tint::of_icon(&p.bgra)).map_or(self.link(), |rgb| accent::colour(tint::mix(rgb, [0; 3], 0.25))))
     }
@@ -617,11 +617,11 @@ impl Bar {
                 Ok(thing)
             }
             Key::Thing(i) => {
-                let (mut thing, entry, plate) = (made(at.w, at.h)?, &start.index.entries()[i], self.px(PLATE));
-                let (x, page) = (plate + self.px(10.0), entry.page());
+                let (mut thing, entry, plate) = (made(at.w, at.h)?, start.entry(i), self.px(PLATE));
+                let kind = start.tag(i, crate::say("Settings", "Configuración"));
+                let (x, page) = (plate + self.px(10.0), !kind.is_empty());
                 let room = at.w - x - self.px(4.0);
                 let high = pens.name.high(&entry.name, room, if page { 1 } else { 2 })?;
-                let kind = crate::say("Settings", "Configuración");
                 let all = high + if page { pens.faint.measure(kind)?.1 } else { 0.0 };
                 let y = ((at.h - all) / 2.0).round();
                 thing.face.paint(|dc| {
@@ -634,7 +634,7 @@ impl Bar {
                 Ok(thing)
             }
             Key::Letter(i) => {
-                let (thing, letter) = (made(at.w, at.h)?, start10::letter(&start.index.entries()[i].name));
+                let (thing, letter) = (made(at.w, at.h)?, start10::letter(&start.entry(i).name));
                 let (high, thin) = (pens.letter.measure("A")?.1, self.px(1.0).max(1.0));
                 thing.face.paint(|dc| {
                     let foot = at.h - self.px(8.0);
@@ -742,16 +742,16 @@ impl Bar {
         let begun = Instant::now();
         eight.hurry = false;
         self.eight_choose(eight, None, false)?;
-        written(&eight.line, &eight.caret, &eight.pens.typed, &eight.field, crate::say("Apps and settings", "Aplicaciones y ajustes"), eight.scale)?;
+        written(&eight.line, &eight.caret, &eight.pens.typed, &eight.field, crate::say("Apps, files and settings", "Aplicaciones, archivos y ajustes"), eight.scale)?;
         eight.caret.blink()?;
         let (row, side, wide) = (self.px(ROW), self.px(SIDE), self.px(PANE - 2.0 * SIDE));
         let most = (eight.found.at.h / row) as usize;
-        let ids = if eight.field.text().is_empty() { Vec::new() } else { start.index.search(eight.field.text(), &start.started, most) };
+        let ids = start.results(eight.field.text(), most);
         let searched = begun.elapsed();
         let place = |key, n: usize| Place { key, at: Shape { x: side, y: row * n as f32, w: wide, h: row, r: 0.0 } };
         let places = match (&ids[..], eight.field.text()) {
             ([], "") => Vec::new(),
-            ([], _) => vec![place(if start.stamp.is_some() { Key::Nothing } else { Key::Reading }, 0)],
+            ([], _) => vec![place(if start.knows() { Key::Nothing } else { Key::Reading }, 0)],
             _ => ids.iter().enumerate().map(|(n, i)| place(Key::Thing(*i), n)).collect(),
         };
         eight.found.set((places, 0.0))?;
@@ -781,7 +781,20 @@ impl Bar {
         let Some(mut eight) = self.eight.take() else { return Ok(None) };
         self.eight_who(painter, start, &mut eight)?;
         let mut ask = None;
-        if other.is_some() {
+        if start.only_found() {
+            if eight.seeks {
+                let lit = match eight.on { Some(Spot::Found(i)) => Some(i), _ => None };
+                let (hurry, kept) = (eight.hurry, found::gone_to(&eight.found.places, lit));
+                self.eight_sought(painter, start, &mut eight)?;
+                if let Some(i) = found::again(&eight.found.places, kept) {
+                    self.eight_choose(&mut eight, Some(Spot::Found(i)), false)?;
+                }
+                if let (true, Some(best)) = (hurry, eight.on) {
+                    ask = self.eight_do(painter, start, &mut eight, best, false)?;
+                }
+                eight.hurry = hurry && ask.is_none() && start.looking();
+            }
+        } else if other.is_some() {
             // What was in a place isn't what is there now.
             if matches!(eight.on, Some(Spot::App(_) | Spot::Found(_))) {
                 self.eight_choose(&mut eight, None, false)?;
@@ -892,7 +905,7 @@ impl Bar {
                 if let Some(on) = on {
                     return self.eight_do(painter, start, eight, on, true);
                 }
-                eight.hurry = start.stamp.is_none() && !eight.field.text().is_empty();
+                eight.hurry = start.looking() && !eight.field.text().is_empty();
                 None
             }
             TAB if !eight.seeks => {
@@ -959,7 +972,7 @@ impl Bar {
             Spot::Tile(_) | Spot::App(_) | Spot::Found(_) => {
                 return Ok(eight.strip(spot).and_then(|(strip, i, _)| match strip.places.get(i)?.key {
                     Key::Pin(i) => Some(Ask::Start(start.pins[i].0.clone())),
-                    Key::Thing(i) => Some(Ask::Start(start.index.entries()[i].key.to_string())),
+                    Key::Thing(i) => Some(start.opens(i)),
                     _ => None,
                 }));
             }
@@ -1186,7 +1199,7 @@ mod tests {
         seen.seen("search81")?;
         assert_eq!(seen.bar.start_text(), "cal");
         let best = seen.bar.start_key(&seen.painter, &mut start, 0x0D)?;
-        assert!(matches!(best, Some(Ask::Start(key)) if start.index.find(&key).is_some_and(|i| start.index.entries()[i].name.starts_with("Cal"))));
+        assert!(matches!(best, Some(Ask::Start(key)) if start.index.find(&key).is_some_and(|i| start.entry(i).name.starts_with("Cal"))));
         // A click beside it puts it away, and the tiles are there to be clicked again.
         let Some(Hit::Found(Some(beside))) = seen.bar.hit_eight(300.0, 300.0) else { panic!("nothing beside the search") };
         seen.bar.start_pick(&seen.painter, &mut start, beside)?;

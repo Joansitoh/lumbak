@@ -8,7 +8,7 @@
 use crate::icons::{self, Icon};
 use crate::wins::{self, canonical_app};
 use lumbak_core::offers::{self, Can};
-use lumbak_core::search::{self, Item, PAGE};
+use lumbak_core::search::{self, Item, LINK, PAGE, PANEL};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -19,17 +19,21 @@ use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
 use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
 use windows::Win32::Storage::EnhancedStorage::PKEY_Link_TargetParsingPath;
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoAllowSetForegroundWindow, CoCreateInstance, CoInitializeEx, CoTaskMemFree};
-use windows::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_SZ, RegCloseKey, RegGetValueW, RegOpenKeyExW, RegQueryInfoKeyW};
+use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+use windows::Win32::System::Registry::{
+    HKEY, HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_DWORD, REG_VALUE_TYPE, RRF_RT_ANY, RRF_RT_REG_SZ, RegCloseKey, RegGetValueW, RegOpenKeyExW,
+    RegQueryInfoKeyW,
+};
 use windows::Win32::System::SystemServices::SFGAO_FOLDER;
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
     AO_NONE, ApplicationActivationManager, BHID_EnumItems, FOLDERID_AppsFolder, FOLDERID_CommonPrograms, FOLDERID_Programs,
-    IApplicationActivationManager, IEnumShellItems, ILFree, IShellItem, IShellItem2, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI, SEE_MASK_INVOKEIDLIST,
+    IApplicationActivationManager, IEnumShellItems, ILFree, IOpenControlPanel, OpenControlPanel, IShellItem, IShellItem2, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI, SEE_MASK_INVOKEIDLIST,
     SEE_MASK_NOASYNC, SHCreateItemFromParsingName, SHELLEXECUTEINFOW, SHEmptyRecycleBinW, SHGetKnownFolderItem, SHGetKnownFolderPath, SHOpenFolderAndSelectItems, SHParseDisplayName,
     SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, ShellExecuteExW,
 };
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_DIGITIZER, SW_SHOWNORMAL};
 use windows::core::{GUID, HSTRING, Interface, PCWSTR, PWSTR, Result, w};
 
 pub(crate) const APPS: &str = r"shell:AppsFolder\";
@@ -47,11 +51,72 @@ const PACKAGES: PCWSTR =
 pub fn read(shelved: bool) -> Vec<Item> {
     unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
     let mut items = apps(if shelved { folders() } else { HashMap::new() }).unwrap_or_default();
-    // ponytail: with no such file (before Windows 11) no settings are found, only the Settings app. v1
-    // had a short table of links for those; bring it if lumbak ever runs there.
-    let json = settings_cache().and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
-    items.extend(search::pages(json.trim_start_matches('\u{feff}')));
+    items.extend(settings(false));
     items
+}
+
+/// The pages of Windows' settings; or, with `parts`, what is inside them and out of them (`search::settings`). None
+/// where Windows keeps no such list, before Windows 11. Blocks, as [`read`].
+pub fn settings(parts: bool) -> Vec<Item> {
+    let json = settings_cache().and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
+    search::settings(json.trim_start_matches('\u{feff}'), parts, holds)
+}
+
+/// Whether what Windows says of a setting is so on this PC: `shcond://v1#<what>;<1: if not>;<name>;<value>…`. What can't be told
+/// from here is taken as so: the setting shows.
+fn holds(condition: &str) -> bool {
+    let Some(condition) = condition.strip_prefix("shcond://v1#") else { return true };
+    let mut parts = condition.split(';');
+    let (what, not) = (parts.next().unwrap_or_default(), parts.next() == Some("1"));
+    let given: Vec<&str> = parts.collect();
+    let of = |name: &str| given.chunks_exact(2).find(|pair| pair[0].eq_ignore_ascii_case(name)).map_or("", |pair| pair[1]);
+    let value = || registry_text(of("Regkey"), of("Regval"));
+    let is = match what {
+        "IsServer" => registry_text(r"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\ProductOptions", "ProductType").is_some_and(|kind| !kind.eq_ignore_ascii_case("WinNT")),
+        "IsMachineOnDomain" => registry_text(r"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters", "Domain").is_some_and(|name| !name.is_empty()),
+        "IsMobilePC" | "IsMobilityCenterEnabled" | "IsPresentationSettingsEnabled" => {
+            let mut power = SYSTEM_POWER_STATUS::default();
+            unsafe { GetSystemPowerStatus(&mut power) }.is_ok() && power.BatteryFlag < 128 // (no battery, or it isn't known)
+        }
+        // (A screen for fingers, and one for a pen, by their bits.)
+        "IsTouchAvailable" => (unsafe { GetSystemMetrics(SM_DIGITIZER) }) & 0x03 != 0,
+        "IsPenAvailable" => (unsafe { GetSystemMetrics(SM_DIGITIZER) }) & 0x0C != 0,
+        // What hardly any PC has.
+        "IsIrDASupported" | "IsProximityProviderAvailable" | "IsOfflineFilesEnabled" => false,
+        "RegkeyExists" => registry_key(of("Regkey")).is_some_and(|(root, sub)| {
+            let mut key = HKEY::default();
+            let there = unsafe { RegOpenKeyExW(root, &HSTRING::from(sub), None, KEY_READ, &mut key) }.is_ok();
+            if there {
+                _ = unsafe { RegCloseKey(key) };
+            }
+            there
+        }),
+        "RegvalExists" => value().is_some(),
+        "RegvalEquals" => value().is_some_and(|has| has.eq_ignore_ascii_case(of("RegvalExpected"))),
+        // (The home editions are "Core" and its like.)
+        "SkuEquals" => of("Sku") == "anyhome" && registry_text(r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "EditionID").is_some_and(|kind| kind.starts_with("Core")),
+        _ => return true,
+    };
+    is != not
+}
+
+/// The root of a key written whole, and the rest of it.
+fn registry_key(key: &str) -> Option<(HKEY, &str)> {
+    let (root, sub) = key.split_once('\\')?;
+    let roots = [("HKEY_LOCAL_MACHINE", HKEY_LOCAL_MACHINE), ("HKEY_CURRENT_USER", HKEY_CURRENT_USER), ("HKEY_CLASSES_ROOT", HKEY_CLASSES_ROOT)];
+    Some((roots.iter().find(|r| r.0.eq_ignore_ascii_case(root))?.1, sub))
+}
+
+/// What a value says, a number in decimals; none if it isn't there, or is far too long to be compared with anything.
+fn registry_text(key: &str, name: &str) -> Option<String> {
+    let (root, sub) = registry_key(key)?;
+    let (mut text, mut kind) = ([0u16; 512], REG_VALUE_TYPE::default());
+    let mut size = size_of_val(&text) as u32;
+    unsafe { RegGetValueW(root, &HSTRING::from(sub), &HSTRING::from(name), RRF_RT_ANY, Some(&mut kind), Some(text.as_mut_ptr().cast()), Some(&mut size)) }.ok().ok()?;
+    if kind == REG_DWORD {
+        return Some((u32::from(text[0]) | u32::from(text[1]) << 16).to_string());
+    }
+    Some(String::from_utf16_lossy(&text[..(size as usize / 2).min(text.len())]).trim_end_matches('\0').to_string())
 }
 
 fn settings_cache() -> Option<PathBuf> {
@@ -239,9 +304,15 @@ pub(crate) fn sid() -> Result<String> {
 
 /// Start what `key` is, off the calling thread.
 pub fn start(key: &str) {
+    if let Some(link) = key.strip_prefix(LINK) {
+        return wins::launch(link);
+    }
+    if let Some(item) = key.strip_prefix(PANEL) {
+        return panel(item);
+    }
     let Some(page) = key.strip_prefix(PAGE) else { return wins::launch(key) };
-    // What Windows' own search passes for a page.
-    let page = HSTRING::from(format!("page={page}&ActivationType=Search"));
+    // What Windows' own search passes for a page, and for something in it.
+    let page = HSTRING::from(format!("page={page}{}", if page.contains("&group=") { "" } else { "&ActivationType=Search" }));
     thread::spawn(move || unsafe {
         _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let open = || {
@@ -253,6 +324,23 @@ pub fn start(key: &str) {
             wins::launch("ms-settings:");
         }
     });
+}
+
+/// Open one of the old Control Panel by its canonical name, and the page of it that comes after a `\`. Off the calling thread.
+fn panel(item: &str) {
+    let item = item.to_string();
+    thread::spawn(move || unsafe {
+        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let (name, page) = item.split_once('\\').unwrap_or((&item, ""));
+        if let Ok(panels) = CoCreateInstance::<_, IOpenControlPanel>(&OpenControlPanel, None, CLSCTX_ALL) {
+            _ = panels.Open(&HSTRING::from(name), &HSTRING::from(page), None);
+        }
+    });
+}
+
+/// Whether what is pinned by that key is a folder. (One on another PC isn't asked for: it may take long to say.)
+pub fn is_folder(key: &str) -> bool {
+    key.get(1..3) == Some(r":\") && !crate::recent::far(key) && Path::new(key).is_dir()
 }
 
 /// What the shell can do with an app that isn't among those read, by its key.
@@ -304,6 +392,25 @@ pub fn show_place(key: &str) {
     });
 }
 
+/// Open the folder that file or folder is in, with it chosen. Off the calling thread.
+pub fn show_file(path: &str) {
+    let path = path.to_string();
+    thread::spawn(move || {
+        unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        with(&path, |item| _ = unsafe { SHOpenFolderAndSelectItems(item, None, 0) });
+    });
+}
+
+/// Windows' own question of which program opens that file.
+pub fn open_with(path: &str) {
+    ask(path, w!("openas"), 0);
+}
+
+/// Windows' own window with what there is to say of that file or folder.
+pub fn details(path: &str) {
+    ask(path, w!("properties"), 0);
+}
+
 /// It names an app, and not a running process, nor a page of the settings.
 fn opens(key: &str) -> bool {
     !key.is_empty() && !["proc:", "hwnd:", PAGE].iter().any(|p| key.starts_with(p))
@@ -353,6 +460,14 @@ mod tests {
             assert!(hidden(name, id), "{name}");
         }
         assert!(!hidden("Uninstaller Pro", r"{x}\pro.exe") && !hidden("Example", "Example.App_x!App"));
+    }
+
+    #[test]
+    fn what_a_setting_is_for_is_looked_up_here() {
+        assert!(holds("") && holds("shcond://v1#SomethingNew;0") && !holds("shcond://v1#IsIrDASupported;0") && holds("shcond://v1#IsIrDASupported;1"));
+        let windows = r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+        assert!(holds(&format!("shcond://v1#RegkeyExists;0;Regkey;{windows}")) && !holds(&format!("shcond://v1#RegkeyExists;0;Regkey;{windows}\\Nobody")));
+        assert!(holds(&format!("shcond://v1#RegvalExists;0;Regkey;{windows};Regval;EditionID")) && !holds(&format!("shcond://v1#RegvalEquals;0;Regkey;{windows};Regval;EditionID;RegvalExpected;None")));
     }
 
     #[test]

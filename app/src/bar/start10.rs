@@ -580,17 +580,19 @@ impl Bar {
             Ok(thing)
         };
         match place.key {
-            Key::Letter(i) => words(&pens.name, letter(&start.index.entries()[i].name).encode_utf8(&mut [0; 4]), self.px(PAD)),
+            Key::Letter(i) => words(&pens.name, letter(&start.entry(i).name).encode_utf8(&mut [0; 4]), self.px(PAD)),
             Key::Thing(i) | Key::Often(i) => {
-                let (entry, x, gap) = (&start.index.entries()[i], self.px(NAME), self.px(10.0));
-                let (kind, dim) = (if searching && entry.page() { crate::say("Settings", "Configuración") } else { "" }, pens.name.tinted(FAINT));
+                let (entry, x, gap) = (start.entry(i), self.px(NAME), self.px(10.0));
+                let (kind, dim) = (if searching { start.tag(i, crate::say("Settings", "Configuración")) } else { "" }, pens.name.tinted(FAINT));
                 let ((nw, nh), (kw, kh)) = (pens.name.measure(&entry.name)?, dim.measure(kind)?);
+                // (It gives way to the name, but not all the way.)
+                let kw = kw.min((at.w - x - gap - self.px(AIR) - nw).max((at.w - x) * 0.3));
                 let after = if kind.is_empty() { 0.0 } else { gap + kw };
                 let room = nw.min(at.w - x - after - self.px(AIR));
                 let thing = made(x + room + after, at.h)?;
                 thing.face.paint(|dc| {
                     pens.name.draw(dc, &entry.name, x, ((at.h - nh) / 2.0).round(), room)?;
-                    if kind.is_empty() { Ok(()) } else { dim.draw(dc, kind, x + room + gap, ((at.h - kh) / 2.0).round(), f32::MAX) }
+                    if kind.is_empty() { Ok(()) } else { dim.draw(dc, kind, x + room + gap, ((at.h - kh) / 2.0).round(), kw) }
                 })?;
                 Ok(thing)
             }
@@ -607,7 +609,7 @@ impl Bar {
             Key::Pinned => words(&pens.name, if start.lent { crate::say("Suggested", "Sugeridas") } else { crate::say("Pinned", "Ancladas") }, 0.0),
             Key::Used => words(&pens.name, crate::say("Most used", "Más usadas"), self.px(PAD)),
             Key::Nothing => words(&pens.name.tinted(FAINT), crate::say("Nothing with that name", "No hay nada con ese nombre"), self.px(NAME)),
-            _ => words(&pens.name.tinted(FAINT), crate::say("Reading your apps", "Leyendo tus aplicaciones"), self.px(PAD)),
+            _ => words(&pens.name.tinted(FAINT), start.waiting(), self.px(PAD)),
         }
     }
 
@@ -744,9 +746,9 @@ impl Bar {
             found.things.clear();
         }
         let most = (found.room.high / found.room.row) as usize;
-        let ids = start.index.search(ten.field.text(), &start.started, most);
+        let ids = start.results(ten.field.text(), most);
         let searched = begun.elapsed();
-        found.set(found.room.results(&ids, start.stamp.is_some()))?;
+        found.set(found.room.results(&ids, start.knows()))?;
         for mut thing in std::mem::take(&mut found.things) {
             match found.places.iter().find(|p| p.key == thing.key) {
                 Some(p) => {
@@ -786,7 +788,20 @@ impl Bar {
         let Some(mut ten) = self.ten.take() else { return Ok(None) };
         ten.user.clone_from(&start.user);
         let mut ask = None;
-        if other.is_some() {
+        if start.only_found() {
+            if ten.searching() {
+                let lit = match ten.on { Some(Spot::App(i)) => Some(i), _ => None };
+                let (hurry, kept) = (ten.hurry, found::gone_to(&ten.found.places, lit));
+                self.ten_sought(painter, start, &mut ten, true)?;
+                if let Some(i) = found::again(&ten.found.places, kept) {
+                    self.ten_choose(&mut ten, Some(Spot::App(i)), false)?;
+                }
+                if let (true, Some(best)) = (hurry, ten.on) {
+                    ask = self.ten_do(painter, start, &mut ten, best, false)?;
+                }
+                ten.hurry = hurry && ask.is_none() && start.looking();
+            }
+        } else if other.is_some() {
             // What was in a place isn't what is there now.
             if matches!(ten.on, Some(Spot::App(_))) {
                 self.ten_choose(&mut ten, None, false)?;
@@ -885,7 +900,7 @@ impl Bar {
             }
             (ENTER, Some(on)) => return self.ten_do(painter, start, ten, on, true),
             (ENTER, None) => {
-                ten.hurry = start.stamp.is_none() && ten.searching();
+                ten.hurry = start.looking() && ten.searching();
                 None
             }
             (TAB, _) => {
@@ -976,7 +991,7 @@ impl Bar {
         Ok(match spot {
             Spot::App(i) | Spot::Tile(i) => ten.pane(spot).and_then(|(pane, _)| match pane.places.get(i)?.key {
                 Key::Pin(i) => Some(Ask::Start(start.pins[i].0.clone())),
-                Key::Thing(i) | Key::Often(i) => Some(Ask::Start(start.index.entries()[i].key.to_string())),
+                Key::Thing(i) | Key::Often(i) => Some(start.opens(i)),
                 _ => None,
             }),
             Spot::Door(door @ (USER | POWER)) => {

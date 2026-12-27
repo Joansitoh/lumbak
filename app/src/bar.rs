@@ -88,7 +88,7 @@ pub use sheet::welcome::{Welcome, moves, pretend as welcome_pretend};
 pub(crate) use widget::lumbi::mascot;
 pub use widget::{go, talk};
 pub use reply::label;
-pub use start::{Ask, Pick, Start, Touch, asks as start_asks, keep as start_keeps, pretend as start_pretend, steps as start_steps, tell as start_tell, widens as start_widens};
+pub use start::{Ask, Pick, Start, Touch, asks as start_asks, file as start_file, keep as start_keeps, pretend as start_pretend, steps as start_steps, tell as start_tell, widens as start_widens};
 
 /// What a pill can grow into: the pill its panel, the status pill the quick settings.
 #[derive(Clone, Copy, PartialEq)]
