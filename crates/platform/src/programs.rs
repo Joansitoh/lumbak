@@ -221,7 +221,7 @@ pub fn face(px: u32) -> Option<Icon> {
 }
 
 /// The number of the user's account, written out.
-fn sid() -> Result<String> {
+pub(crate) fn sid() -> Result<String> {
     // (A `TOKEN_USER` and the number after it, which is 68 bytes at the most.)
     let (mut token, mut about, mut long) = (HANDLE::default(), [0u64; 16], 0);
     unsafe {
