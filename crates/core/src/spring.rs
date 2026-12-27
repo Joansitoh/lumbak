@@ -75,6 +75,12 @@ impl Motion {
         self.spring
     }
 
+    /// All of its way that much further on, with the speed it has.
+    pub fn shift(&mut self, by: f32) {
+        self.spring.from += by;
+        self.spring.to += by;
+    }
+
     pub fn value(&self, now: Instant) -> f32 {
         self.spring.at(self.elapsed(now)).0
     }
