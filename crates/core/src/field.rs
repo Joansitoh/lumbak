@@ -18,6 +18,8 @@ pub struct Field {
     anchor: usize,
     /// The first half of a character beyond 16 bits, until the second arrives.
     half: Option<u16>,
+    /// What is typed is a password: nothing of it is given out, and what goes is cleared from memory.
+    secret: bool,
     /// How far it is rolled to the left, for who draws it: one longer than its box stays where it is while its caret is seen.
     pub rolled: Cell<f32>,
 }
@@ -35,7 +37,22 @@ impl Default for Field {
 impl Field {
     /// One that takes `most` bytes.
     pub fn long(most: usize) -> Self {
-        Field { text: String::new(), most, caret: 0, anchor: 0, half: None, rolled: Cell::new(0.0) }
+        Field { text: String::new(), most, caret: 0, anchor: 0, half: None, secret: false, rolled: Cell::new(0.0) }
+    }
+
+    /// One for a password. (With all its room from the start: growing would leave a copy behind.)
+    pub fn secret(most: usize) -> Self {
+        let mut field = Field::long(most);
+        (field.text, field.secret) = (String::with_capacity(most), true);
+        field
+    }
+
+    /// As it is to be seen: a dot for each letter, with the same caret and the same selected.
+    pub fn masked(&self) -> Field {
+        const DOT: &str = "•";
+        let upto = |at: usize| self.text[..at].chars().count() * DOT.len();
+        let text = DOT.repeat(self.text.chars().count());
+        Field { most: text.len(), text, caret: upto(self.caret), anchor: upto(self.anchor), half: None, secret: false, rolled: self.rolled.clone() }
     }
 
     /// What was copied, after what there is or in place of what is selected; what can't be typed is left out. True if
@@ -64,7 +81,7 @@ impl Field {
 
     /// What there is to copy.
     pub fn picked(&self) -> &str {
-        &self.text[self.selection()]
+        if self.secret { "" } else { &self.text[self.selection()] }
     }
 
     pub fn caret(&self) -> usize {
@@ -75,7 +92,31 @@ impl Field {
     pub fn clear(&mut self) -> bool {
         (self.caret, self.anchor) = (0, 0);
         self.rolled.set(0.0);
+        if self.secret {
+            let some = !self.text.is_empty();
+            self.wipe();
+            return some;
+        }
         !std::mem::take(&mut self.text).is_empty()
+    }
+
+    /// All its room is cleared, also where there were letters that are gone, and is kept.
+    fn wipe(&mut self) {
+        let mut all = std::mem::take(&mut self.text).into_bytes();
+        all.resize(all.capacity(), 0);
+        crate::mail::wipe(&mut all);
+        all.clear();
+        self.text = String::from_utf8(all).unwrap_or_default();
+    }
+
+    /// What is selected goes, and nobody wants it.
+    fn erase(&mut self) -> bool {
+        let gone = self.cut();
+        let some = gone.is_some();
+        if let Some(gone) = gone.filter(|_| self.secret) {
+            crate::mail::wipe(&mut gone.into_bytes());
+        }
+        some
     }
 
     /// What is selected goes, and is given to who asked. None: nothing was.
@@ -127,7 +168,7 @@ impl Field {
     /// The Delete key: what is selected, or the letter after the caret, or all up to the next word.
     pub fn delete(&mut self, words: bool) -> bool {
         if self.selection().is_empty() { self.go(Way::Right, words, true); }
-        self.cut().is_some()
+        self.erase()
     }
 
     /// Where the word before the caret starts.
@@ -151,7 +192,7 @@ impl Field {
             0x01 => { let was = self.selected(); (self.anchor, self.caret) = (0, self.text.len()); !was && self.selected() }
             0x08 | 0x7f => {
                 if self.selection().is_empty() { self.go(Way::Left, unit == 0x7f, true); }
-                self.cut().is_some()
+                self.erase()
             }
             0xd800..=0xdbff => {
                 self.half = Some(unit);
@@ -165,7 +206,7 @@ impl Field {
     }
 
     fn put(&mut self, c: char) -> bool {
-        let went = self.cut().is_some();
+        let went = self.erase();
         // A space before anything would only push the text along.
         let room = self.text.len() + c.len_utf8() <= self.most && !(c == ' ' && self.text.is_empty());
         if room {
@@ -174,6 +215,14 @@ impl Field {
             self.anchor = self.caret;
         }
         room || went
+    }
+}
+
+impl Drop for Field {
+    fn drop(&mut self) {
+        if self.secret {
+            self.wipe();
+        }
     }
 }
 
@@ -194,7 +243,25 @@ mod tests {
     fn after(typed: &[&str]) -> String {
         let mut f = Field::default();
         typed.concat().encode_utf16().for_each(|u| _ = f.typed(u));
-        f.text
+        f.text().to_string()
+    }
+
+    /// It is seen as dots, wherever its caret is, and nothing of it is given out nor left in its room.
+    #[test]
+    fn a_password_is_only_dots_and_leaves_nothing() {
+        let mut f = Field::secret(40);
+        f.paste("contraseña");
+        f.go(Way::Left, false, false);
+        f.go(Way::Left, false, true);
+        let seen = f.masked();
+        assert_eq!((seen.text(), seen.caret(), seen.selection()), ("••••••••••", 24, 24..27));
+        assert_eq!(f.picked(), "");
+        assert!(f.typed(8) && f.text() == "contrasea" && f.text.capacity() == 40);
+        let (at, room) = (f.text.as_ptr(), f.text.capacity());
+        assert!(f.clear() && !f.clear() && f.text.as_ptr() == at && f.text.capacity() == room);
+        let mut all = std::mem::take(&mut f.text).into_bytes();
+        // SAFETY: clearing wrote all of its room.
+        assert!(all.spare_capacity_mut().iter().all(|b| unsafe { b.assume_init() } == 0));
     }
 
     #[test]

@@ -15,6 +15,7 @@
 //! settings is the loop's (`crate::quick::edit`): here a tile that is dragged only shows where it would go.
 mod subview;
 
+pub use subview::mail::{self, Act};
 use super::home::{along, chip, sign};
 use super::*;
 use crate::mixer::{ICON, Playing};
@@ -138,6 +139,8 @@ enum Key {
     Switch(Tile),
     Aside(Tile),
     Body(Tile),
+    /// What is in the mail's.
+    Mail(mail::Bit),
 }
 
 impl Key {
@@ -156,8 +159,10 @@ enum Inside {
     /// A tile's colour, over its box and under its words, and whether it is on. Its words: first its sign and its name, and where
     /// those two are in it, which go to the head of its subview; and then the rest. Each with what it says.
     Tile { lit: Plate, on: bool, words: Vec<(Surface, String)>, signs: [Shape; 2] },
-    /// Over the dot of the page that shows.
+    /// Over the dot of the page that shows, or the list of the mail that does.
     Dots(Plate),
+    /// A line to write in.
+    Line(mail::Line),
     /// A switch's colour and its knob, and whether it is on.
     Switch(Plate, Plate, bool),
     /// The button at the end of a subview's head, while what it asks for is being done.
@@ -248,6 +253,7 @@ pub(super) struct Pieces {
     view: Option<Tile>,
     viewed: Option<Tile>,
     body: Option<subview::Body>,
+    mail: mail::Desk,
     /// What can be clicked in its head.
     heads: Vec<(Shape, Spot)>,
     /// It is to open where the volume of each app is; and a widget is telling its lines in it.
@@ -277,13 +283,14 @@ impl Pieces {
         let light = Plate::new(painter, nowhere, Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, body: None, heads: Vec::new(), to_apps: false, telling: false, editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, small, mark })
+        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, body: None, mail: mail::Desk::default(), heads: Vec::new(), to_apps: false, telling: false, editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, small, mark })
     }
 
     /// The panel is going: nothing in it is held or under the pointer any more, and it will open as it is.
     pub fn let_all_go(&mut self) -> Result<()> {
         (self.held, self.view, self.to_apps, self.page, self.shown) = (None, None, false, 0, 0);
         (self.editing, self.shelf, self.racked, self.taken) = (false, 0, 0, None);
+        self.mail.shut();
         self.point(None)
     }
 
@@ -433,6 +440,7 @@ pub(super) fn told(tile: Tile) -> (&'static str, &'static str) {
             let (glyph, name, _) = sheet::widgets::told(widget);
             (glyph, name)
         }),
+        Tile::Mail => ("\u{E715}", say("Mail", "Correo")),
     }
 }
 
@@ -689,6 +697,9 @@ impl Bar {
     pub fn quick(&mut self, painter: &Painter, q: &Quick) -> Result<()> {
         // (One this PC no longer has what it is about of is left.)
         self.quick.view = self.quick.view.filter(|tile| !self.quick.editing && q.state.views(*tile));
+        if self.quick.view != Some(Tile::Mail) {
+            self.quick.mail.shut();
+        }
         if let Some(tile) = self.quick.view {
             return self.subview(painter, q, tile);
         }
@@ -923,8 +934,14 @@ impl Bar {
                         glyph.draw(dc, what, signs[0].x, signs[0].y, f32::MAX)?;
                         names.draw(dc, name, signs[1].x, signs[1].y, at.w)
                     };
-                    let opened = |dc: &Context| opens.map_or(Ok(()), |of| mark.draw(dc, of, at.w - px(8.0) - mark.measure(of)?.0, px(7.0), f32::MAX));
-                    let says: [Words; 2] = [(pen.R.to_string(), &sign), (pen.R.to_string(), &opened)];
+                    // (How many messages are unread, in the place of its mark.)
+                    let unread = if one == Tile::Mail { self.quick.mail.count() } else { None };
+                    let opened = |dc: &Context| match (&unread, opens) {
+                        (Some(many), _) => self.mail_badge(dc, many, (at.w - px(5.0), px(5.0))),
+                        (None, Some(of)) => mark.draw(dc, of, at.w - px(8.0) - mark.measure(of)?.0, px(7.0), f32::MAX),
+                        _ => Ok(()),
+                    };
+                    let says: [Words; 2] = [(pen.R.to_string(), &sign), (format!("{} {}", pen.R, unread.as_deref().unwrap_or_default()), &opened)];
                     tile(&mut laying, Key::Small(one, opens), at, own, on, signs, if opens.is_some() { &says } else { &says[..1] })?;
                     if editing {
                         cross(&mut laying, one, at)?;

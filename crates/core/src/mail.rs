@@ -9,6 +9,7 @@ use std::fmt;
 
 pub mod header;
 pub mod imap;
+pub mod told;
 
 /// A provider whose address says where its mail is.
 #[derive(Debug, PartialEq, Eq)]

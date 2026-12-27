@@ -239,6 +239,8 @@ pub enum Spot {
     View(Tile),
     Head(lumbak_core::settings::Widget),
     Mode(Mode),
+    /// And in the mail's, all it has.
+    Mail(super::quick::Act),
     /// Somewhere of Windows', by its address.
     Go(&'static str),
     /// A page of the small tiles.

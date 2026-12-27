@@ -6,6 +6,8 @@
 //! One is a [`Tile`]'s, and is there while `Pieces::view` says so. It has a [`Head`], and a [`Body`] with one of the kinds of
 //! [`Content`]: who tells that lays it from its own top, and leaves in the body how `long` it is and the `spots` a click can
 //! land on. All else (the way in and back, the height, the rolling, what of the spots shows) is the same for all of them.
+pub mod mail;
+
 use super::*;
 use crate::bar::sheet::{edge_knob, knob};
 use crate::bar::widget::{Lines, button_of};
@@ -216,6 +218,7 @@ impl Bar {
     /// The subview of that tile opens, the next time the panel is told how things are.
     pub fn quick_view(&mut self, tile: Tile) {
         (self.quick.view, self.quick.to_apps) = (Some(tile), false);
+        self.quick.mail.opens();
     }
 
     /// That of the sound, where the volume of each app is.
@@ -223,9 +226,11 @@ impl Bar {
         (self.quick.view, self.quick.to_apps) = (Some(Tile::Sound), true);
     }
 
-    /// And the panel is back at its first view.
+    /// And the panel is back at its first view; or the mail at the page before.
     pub fn quick_back(&mut self) {
-        self.quick.view = None;
+        if self.quick.view != Some(Tile::Mail) || !self.quick.mail.back() {
+            self.quick.view = None;
+        }
     }
 
     /// Whether a subview is open.
@@ -263,7 +268,7 @@ impl Bar {
     pub(super) fn subview(&mut self, painter: &Painter, q: &Quick, tile: Tile) -> Result<()> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
-        let (edge, wide, high) = (px(EDGE), px(WIDE), px(HEAD));
+        let (edge, wide, high, top) = (px(EDGE), px(WIDE), px(HEAD), self.under_head());
         let anew = self.quick.body.as_ref().is_none_or(|body| body.of != tile);
         let mut body = match self.quick.body.take() {
             Some(body) if !anew => body,
@@ -272,11 +277,12 @@ impl Bar {
                 Body::new(painter, tile, (wide, self.tallest()), edge)?
             }
         };
-        let apps = self.tell_rows(painter, &mut body, items(tile, q), !anew && self.open == Some(Panel::Quick))?;
+        let seen = !anew && self.open == Some(Panel::Quick);
+        let apps = if tile == Tile::Mail { self.tell_mail(painter, &mut body, seen)? } else { self.tell_rows(painter, &mut body, items(tile, q), seen)? };
 
         let mut laying = Laying { stand: &self.quick.stand, old: std::mem::take(&mut self.quick.parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
         let (glyph, title, soft) = (&self.glyph, &self.title, if self.flat() { 0.0 } else { 1.0 });
-        let part = laying.piece(Key::Body(tile), Shape { x: 0.0, y: edge + high + px(AIR), w: 1.0, h: 1.0, r: 0.0 }, |_| Ok(()))?;
+        let part = laying.piece(Key::Body(tile), Shape { x: 0.0, y: top, w: 1.0, h: 1.0, r: 0.0 }, |_| Ok(()))?;
         if anew {
             part.piece.surface.visual().Children()?.InsertAtTop(body.view.visual())?;
         }
@@ -287,9 +293,19 @@ impl Bar {
             laying.piece(key, at, |dc| sign(dc, glyph, scale, 0.0, 0.0, what).map(drop)).map(drop)
         };
         button(&mut laying, Key::Back, edge - px(8.0), "\u{E72B}", Spot::Back)?;
-        let head = head(tile, q);
+        let mut head = head(tile, q);
         let end = edge + px(WIDE - 2.0 * EDGE);
         let ends = match head.aside {
+            Aside::Nothing if tile == Tile::Mail => {
+                head.name = self.quick.mail.title().into();
+                let mut end = end;
+                for (key, what, act) in self.quick.mail.buttons() {
+                    button(&mut laying, key, end + px(6.0) - px(34.0), what, Spot::Mail(act))?;
+                    end -= px(38.0);
+                }
+                self.mail_lists(painter, &mut laying)?;
+                end
+            }
             Aside::Nothing => end,
             Aside::Button(what, spot) => {
                 button(&mut laying, Key::Aside(tile), end + px(6.0) - px(34.0), what, spot)?;
@@ -341,7 +357,7 @@ impl Bar {
         // (Joined with the clock, the pill's row is where a click shuts it: see `month_end`. Else the rest goes on down to the foot.)
         let (joined, room) = (self.joined(), self.quick.low.map_or(f32::MAX, px).min(self.tallest()));
         let foot = if joined { self.month_end() } else { px(EDGE) };
-        let around = px(EDGE) + px(HEAD) + px(AIR) + foot;
+        let around = self.under_head() + foot;
         let (shows, all, first) = (self.open == Some(Panel::Quick), self.tallest(), self.quick.viewed != self.quick.view);
         let Some(body) = &mut self.quick.body else { return Ok(()) };
         let (shown, high) = within(around, body.long, room);
@@ -357,9 +373,15 @@ impl Bar {
         self.quick_settle(Told { spots, own: high, high, ..told })
     }
 
+    /// Where what rolls starts: under the head, and what of the mail stays with it.
+    fn under_head(&self) -> f32 {
+        let lists = if self.quick.view == Some(Tile::Mail) { self.quick.mail.over() } else { 0.0 };
+        self.px(EDGE) + self.px(HEAD) + self.px(AIR) + self.px(lists)
+    }
+
     /// What can be clicked of the subview: its head, and what shows under it.
     fn subview_spots(&self) -> Vec<(Shape, Spot)> {
-        let (mut spots, top) = (self.quick.heads.clone(), self.px(EDGE) + self.px(HEAD) + self.px(AIR));
+        let (mut spots, top) = (self.quick.heads.clone(), self.under_head());
         if let Some(body) = &self.quick.body {
             spots.extend(body.spots.iter().filter_map(|(at, spot)| {
                 let (y, h) = seen((at.y, at.h), body.roll.to(), body.shown + body.more, matches!(spot, Spot::App(_)))?;
@@ -552,12 +574,12 @@ mod tests {
 
     const OURS: [Look; 2] = [Look::Islands, Look::Base];
 
-    fn has(bar: &Bar, spot: Spot) -> bool {
+    pub(super) fn has(bar: &Bar, spot: Spot) -> bool {
         bar.quick.spots.iter().any(|(_, s)| *s == spot)
     }
 
     /// Where the middle of that is on the screen's window.
-    fn at(bar: &Bar, spot: Spot) -> Option<(f32, f32)> {
+    pub(super) fn at(bar: &Bar, spot: Spot) -> Option<(f32, f32)> {
         let panel = bar.panel_at(Panel::Quick);
         bar.quick.spots.iter().find(|(_, s)| *s == spot).map(|(at, _)| (panel.x + at.x + at.w / 2.0, panel.y + at.y + at.h / 2.0))
     }
@@ -620,7 +642,7 @@ mod tests {
     }
 
     /// What a made-up laptop has, with so many apps with a sound.
-    fn tell(t: &mut Seen, apps: usize) -> Result<()> {
+    pub(super) fn tell(t: &mut Seen, apps: usize) -> Result<()> {
         let names = ["A player", "A game", "A browser with a very long made-up name indeed", "Calls", "Radio", "Videos", "Alarm", "Recorder"];
         let apps: Vec<Playing> = (0..apps).map(|n| Playing { id: n as isize, app: Arc::new(App { app: Seen::app(n % 5), name: names[n % 8].into(), icon: None }), sound: sounds::Sound { level: 0.2 + 0.1 * n as f32, muted: n == 1 } }).collect();
         let network = Network { kind: NetworkKind::Wifi { bars: 4 }, internet: true, name: "Home".into() };
@@ -635,7 +657,7 @@ mod tests {
         Settings { look, position, quick_small: vec![Tile::Quiet, Tile::Load, Tile::Ai, Tile::Devices], widgets: Vec::new(), ..Settings::default() }
     }
 
-    fn open(chosen: Settings, scale: f32, size: (i32, i32)) -> Result<Seen> {
+    pub(super) fn open(chosen: Settings, scale: f32, size: (i32, i32)) -> Result<Seen> {
         let mut t = Seen::on(chosen, scale, size)?;
         t.bar.say(&Face::Idle(pill::Greeting::Morning), &mut t.icons, None)?;
         tell(&mut t, 3)?;

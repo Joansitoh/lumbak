@@ -27,6 +27,7 @@ fn about(tile: Tile) -> &'static str {
         Tile::Load => say("How busy the PC is, also without its widget.", "Lo ocupado que está el PC, también sin su widget."),
         Tile::Ai => say("What you have used, also without its widget.", "Lo que has gastado, también sin su widget."),
         Tile::Devices => say("Their batteries, also without the widget.", "Sus baterías, también sin su widget."),
+        Tile::Mail => say("Your last messages and how many are unread.", "Tus últimos mensajes y cuántos hay sin leer."),
     }
 }
 

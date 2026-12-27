@@ -57,6 +57,9 @@ pub struct Kept {
 }
 
 impl Kept {
+    /// How long ago it was last asked.
+    pub fn ago(&self) -> Option<Duration> { self.when.map(|at| at.elapsed()) }
+
     /// (A password that isn't taken is not tried again by itself: some providers lock the account.)
     fn is_old(&self, than: Duration) -> bool {
         self.fail != Some(Fail::Rejected) && self.when.is_none_or(|at| at.elapsed() >= than)
@@ -341,8 +344,9 @@ fn made_up(of: &Mailbox, password: &str, now: i64) -> Result<Inbox, Fail> {
     let messages: Vec<Message> = (0..12)
         .rev()
         .map(|back: i64| {
-            let (from, subject) = PEOPLE[(first + back as usize) % PEOPLE.len()];
-            let address = if from.contains('@') { from.to_string() } else { "hola@example.com".to_string() };
+            let who = (first + back as usize) % PEOPLE.len();
+            let (from, subject) = PEOPLE[who];
+            let address = if from.contains('@') { from.to_string() } else { format!("hola{who}@example.com") };
             let at = newest * 10 - back * back * 5400 - first as i64;
             Message { id: (newest - back) as u32, from: from.to_string(), address, subject: subject.to_string(), at: Some(at), unread: back % 3 == 0, older: back > 9 }
         })

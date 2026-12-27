@@ -185,7 +185,7 @@ mod update;
 
 use lang::say;
 use bar::talk::Key;
-use bar::{reply, About, Act, Ask, Bar, Hit, Home, Icons, Latest, player, Moved, Of, Old, Panel, Quick, Said, Scene, Sheet, Spot, Start, TODO, Welcome};
+use bar::{mail_view, reply, About, Act, Ask, Bar, Hit, Home, Icons, Latest, player, Moved, Of, Old, Panel, Quick, Said, Scene, Sheet, Spot, Start, TODO, Welcome};
 use lumbak_compose::{Engine, Look, PAINTS, Painter, Result, Screen, Sound};
 use lumbak_core::buttons::Button;
 use lumbak_core::edge::Edge;
@@ -847,6 +847,15 @@ fn send_answer(bar: &mut Bar, painter: &Painter, mind: &mut Mind, id: u32, fake:
     }
     press(&mind.held, id, notes::Part::Reply(text), fake);
     Ok(true)
+}
+
+/// The settings have other mailboxes: they are written down (`keep`: where, if anywhere), and the settings window knows. (It writes
+/// them from its own copy: without the new one it would lose it.)
+fn mails_kept(chosen: &Settings, keep: Option<&std::path::Path>, sheet: Option<&mut Sheet>, painter: &Painter) -> Result<()> {
+    if let Some(Err(e)) = keep.map(|dir| chosen.save(dir)) {
+        eprintln!("lumbak: the settings weren't saved: {e}");
+    }
+    sheet.map_or(Ok(()), |open| open.tell(painter, chosen))
 }
 
 /// The key the mouse's back button is told as: a keyboard's own.
@@ -2142,6 +2151,7 @@ fn run() -> Result<()> {
     let own_plans = !trial && !args.iter().any(|a| a.starts_with("--fake"));
     let mut ais = ai::Ais::watch(&mut chosen, own_plans, has("--fake-ai"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_AI, WPARAM(step), LPARAM(0)) });
     let mut mails = mail::Mail::watch(&mut chosen, own_plans, has("--fake-mail"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_MAIL, WPARAM(step), LPARAM(0)) });
+    let mut mail_seen = mail_view::Seen::default();
     let mut devices = devices::Devices::watch(&mut chosen, own_plans, has("--fake-devices"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_DEVICES, WPARAM(step), LPARAM(0)) });
     let mut talks = talk::Talks::watch(&mut chosen, &pins, own_plans, has("--fake-talk"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_TALK, WPARAM(step), LPARAM(0)) });
     let load_came = |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_LOAD, WPARAM(step), LPARAM(0)) };
@@ -2588,14 +2598,11 @@ fn run() -> Result<()> {
                 ais.came(m.wParam.0, &mut chosen, &mut bars, sheet.as_mut(), &painter)?;
             } else if m.hwnd.is_invalid() && m.message == WM_MAIL {
                 if mails.came(m.wParam.0, &mut chosen) {
-                    if let Some(Err(e)) = keep.map(|dir| chosen.save(dir)) {
-                        eprintln!("lumbak: the settings weren't saved: {e}");
-                    }
-                    // (Its page writes the settings from its own copy: without the new mailbox it would lose it.)
-                    if let Some(open) = &mut sheet {
-                        open.tell(&painter, &chosen)?;
-                    }
+                    mails_kept(&chosen, keep, sheet.as_mut(), &painter)?;
                 }
+                mail_view::pasted(&mut bars);
+                bars.iter_mut().for_each(|bar| bar.mail(&mails));
+                tune(&mut bars, &painter, heard, &tuned, leaving)?;
             } else if m.hwnd.is_invalid() && m.message == lumbi::MODELS {
                 if thinks::came() && let Some(open) = &mut sheet {
                     open.tell(&painter, &chosen)?;
@@ -3720,6 +3727,10 @@ fn run() -> Result<()> {
                         if !bars[i].on_menu(x, y) {
                             dismiss(&mut bars, &mut opened)?;
                         }
+                        // (The panel stayed while the user was on a mail provider's page: the keyboard comes back to it.)
+                        if bars[i].mail_waits() && matches!(bars[i].hit(x, y), Some(Hit::Quick(..))) {
+                            post(WM_KEYBOARD);
+                        }
                         // (So does the keyboard from a notification's box.)
                         if bars[i].answering() && !matches!(bars[i].hit(x, y), Some(Hit::Home(Spot::Answer(_) | Spot::Send(_)))) {
                             bars[i].answer_left(&painter)?;
@@ -3768,6 +3779,19 @@ fn run() -> Result<()> {
                         }),
                         _ => bars[i].name_typed([unit].into_iter())?,
                     },
+                    // A mailbox that is being added. (Esc and the mouse's back button leave it, as any other page.)
+                    Event::Key(_, key) if !matches!(key, 0x1B | BACK) && bars[i].mail_writes() => {
+                        if let Some(act) = bars[i].mail_key(key, GetKeyState(0x11 /* Ctrl */) < 0, GetKeyState(0x10 /* Shift */) < 0) {
+                            _ = bars[i].mail_does(act, &mut mails, &mut chosen);
+                        }
+                        bars[i].mail(&mails);
+                        tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                    }
+                    Event::Char(_, unit) if bars[i].mail_writes() => {
+                        // (Ctrl+V. What the user has copied isn't read in a trial.)
+                        if unit == 0x16 { bars[i].mail_paste(fake || trial) } else { bars[i].mail_typed(unit) }
+                        tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                    }
                     // Esc, Backspace and the mouse's back button leave a subview of the status panel for the first one.
                     Event::Key(_, 0x1B | 0x08 | BACK) if bars[i].viewing() => {
                         bars[i].quick_back();
@@ -3793,6 +3817,8 @@ fn run() -> Result<()> {
                     }
                     // (Not from under a second click on an icon in the drawer, nor its program's menu.)
                     Event::Away(_) if clicks.waits != 0 => {}
+                    // (Nor while the user is on the page where the password of a mailbox is made.)
+                    Event::Away(_) if bars[i].mail_waits() => {}
                     // A panel goes when the keyboard does (a click elsewhere), and at Esc, which gives
                     // the keyboard back to whoever had it.
                     Event::Away(_) | Event::Key(..) => {
@@ -4040,6 +4066,22 @@ fn run() -> Result<()> {
                                 continue;
                             }
 
+                            // The mail: only a message's page takes the panel's place.
+                            Some(Hit::Quick(Spot::Mail(act), _)) => {
+                                match bars[i].mail_does(act, &mut mails, &mut chosen) {
+                                    mail_view::Asked::Nothing => {}
+                                    mail_view::Asked::Page(page) => really(act, move || wins::launch(page)),
+                                    mail_view::Asked::Web(page) => {
+                                        start_away(&mut bars, i, &mut opened, false)?;
+                                        really(act, move || wins::launch(page));
+                                        continue;
+                                    }
+                                    mail_view::Asked::Others => mails_kept(&chosen, keep, sheet.as_mut(), &painter)?,
+                                }
+                                bars[i].mail(&mails);
+                                tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                                continue;
+                            }
                             // The quick settings: all of these leave the panel open.
                             Some(Hit::Quick(spot, _)) if !quick::closes(spot) => {
                                 match spot {
@@ -4391,6 +4433,10 @@ fn run() -> Result<()> {
             }
             cards.look(&mut bars, &painter, of.flatten())?;
             mixer::look(bars.iter().chain(mind.float.bar()), &tuned.outputs);
+            if mail_view::look(&bars, &mut mails, &mut mail_seen) {
+                bars.iter_mut().for_each(|bar| bar.mail(&mails));
+                tune(&mut bars, &painter, heard, &tuned, leaving)?;
+            }
             let keep = (!trial || has("--data")).then_some(&*data);
             blocks::look(&mut bars, blocks::Room { painter: &painter, start: &mut start, icons: &mut icons, mind: &mind, loads: &mut loads, ais: &mut ais, devices: &mut devices, chosen: &mut chosen, keep })?;
             for app in apps.begun.drain(..) {
