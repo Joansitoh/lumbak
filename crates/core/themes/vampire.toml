@@ -1,8 +1,8 @@
-# Two fat blocks of purple, pink switches and a handful of bright drops in the dark.
+# Purple blocks on top, pink switches and a handful of bright drops in the dark.
 # The colours are those of the Dracula palette.
 name = "Vampire"
 name_es = "Vampiro"
-about = "Fat purple sliders, hot pink switches"
+about = "Purple sliders, hot pink switches"
 about_es = "Barras moradas y botones rosa chicle"
 accent = "#ff79c6"
 ground = "#282a36fa"
@@ -11,31 +11,8 @@ card = "#414060"
 ink = "#f8f8f2"
 dim = "#c3c7e0"
 icons = ["#50fa7b", "#8be9fd", "#ffb86c", "#f1fa8c"]
-edge = 12
-gap = 8
-apart = 14
 order = ["sliders", "wide", "small", "foot"]
 sliders = "block"
-sliders_high = 96
-sliders_round = 24
-sliders_icon = 34
-sliders_text = 36
-sliders_pad = 22
 sliders_fill = "#bd93f9"
 sliders_rest = "#3d3663"
-sliders_mixer = "none"
-wide = "beside"
-wide_columns = 2
-wide_high = 92
-wide_round = 24
-wide_icon = 28
-wide_text = 15
-wide_state = 14
-wide_pad = 10
-wide_arrow = false
 small = "icon"
-small_columns = 5
-small_high = 60
-small_round = 30
-small_icon = 28
-small_arrow = false

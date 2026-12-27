@@ -254,7 +254,7 @@ impl Bar {
         let line = Shape { x: edge + px(14.0), y, w: inner - px(28.0), h: px(UNDER + ROW), r: 0.0 };
         let middle = px(UNDER) + px(ROW) / 2.0;
         let bar = Shape { x: px(34.0), y: px(UNDER + (ROW - THIN) / 2.0), w: line.w - px(34.0 + 44.0), h: px(THIN), r: px(THIN / 2.0) };
-        let rail = Rail { bar, sign: (px(11.0), middle), count: (line.w, middle), middle: false, caption: None };
+        let rail = Rail { bar, sign: (px(11.0), middle), count: (line.w, middle), middle: false };
         let look = Shown { form: Slide::Bar, rail, tint: Color { A: 235, ..WHITE }.into(), rest: Color { A: 31, ..WHITE }, count: &self.face, over: None, glyph: self.glyph.clone() };
         let what = crate::say("Darkness", "Oscuridad");
         let mut laying = Laying { stand: &board.stand, old: std::mem::take(&mut board.parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };

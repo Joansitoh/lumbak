@@ -71,19 +71,6 @@ pub struct Ring {
 impl Ring {
     /// `side` px across and its line `thick`, filled in `tint` as far as `level` is; the rest in `rest`.
     pub fn new(painter: &Painter, level: &Level, side: f32, thick: f32, tint: Tint, rest: Tint) -> Result<Self> {
-        Self::of(painter, level, (side, thick), [tint, rest], 1.0)
-    }
-
-    /// The same open at its foot, as a dial: three quarters of a ring.
-    pub fn dial(painter: &Painter, level: &Level, side: f32, thick: f32, tint: Tint, rest: Tint) -> Result<Self> {
-        let ring = Self::of(painter, level, (side, thick), [tint, rest], 0.75)?;
-        ring.visual.SetCenterPoint(Vector3 { X: side / 2.0, Y: side / 2.0, Z: 0.0 })?;
-        ring.visual.SetRotationAngleInDegrees(225.0)?;
-        Ok(ring)
-    }
-
-    /// Of which there is only `all`, from its top on.
-    fn of(painter: &Painter, level: &Level, (side, thick): (f32, f32), [tint, rest]: [Tint; 2], all: f32) -> Result<Self> {
         let comp = &painter.comp;
         let visual = comp.CreateShapeVisual()?;
         visual.SetSize(Vector2 { X: side, Y: side })?;
@@ -100,8 +87,8 @@ impl Ring {
             visual.Shapes()?.Append(&shape)?;
             Ok(line)
         };
-        circle(rest)?.SetTrimEnd(all)?;
-        let filled = comp.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("l.v * {all}")))?;
+        circle(rest)?;
+        let filled = comp.CreateExpressionAnimationWithExpression(h!("l.v"))?;
         filled.SetReferenceParameter(h!("l"), &level.props)?;
         circle(tint)?.StartAnimation(h!("TrimEnd"), &filled)?;
         Ok(Ring { visual })
@@ -165,7 +152,7 @@ impl Ring {
     }
 }
 
-/// What something painted shows of itself from its left, or from its foot, as far as a level is: notches that light up, a ruler's.
+/// What something painted shows of itself from its left, or from its foot, as far as a level is.
 pub struct Reveal {
     visual: SpriteVisual,
 }
@@ -190,13 +177,6 @@ impl Reveal {
         clip.StartAnimation(side, &hidden)?;
         visual.SetClip(&clip)?;
         Ok(Reveal { visual })
-    }
-
-    /// `mark` goes along with it: from `x`, `y`, as far as `long` px.
-    pub fn along(painter: &Painter, level: &Level, mark: &crate::Surface, (x, y): (f32, f32), long: f32) -> Result<()> {
-        let e = painter.comp.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector3({x} + {long} * l.v, {y}, 0)")))?;
-        e.SetReferenceParameter(h!("l"), &level.props)?;
-        mark.visual().StartAnimation(h!("Offset"), &e)
     }
 
     pub fn visual(&self) -> &SpriteVisual {

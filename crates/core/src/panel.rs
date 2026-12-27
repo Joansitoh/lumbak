@@ -1,19 +1,20 @@
 //! Where everything goes in the quick settings' panel: the user's sections and tiles, arranged as the theme says, in pages when they
 //! don't fit.
 use crate::quick::{Place, Section};
-use crate::theme::{Form, Ground, Mixer, Slide, Status, Theme, Tiles, own};
+use crate::theme::{Form, Slide, Theme, Tiles, own};
 
-/// How high the rest is, px at 100 %: a screen's name over its slider, the volume mixer's button under it, the dots of the pages,
-/// what is said over everything (in a line, or in a number), and the foot.
+/// From the panel's edge, between two things, and between two sections, px at 100 %.
+pub const EDGE: f32 = 18.0;
+pub const GAP: f32 = 8.0;
+pub const APART: f32 = 14.0;
+/// How high a slider is; and the rest: a screen's name over its slider, the volume mixer's button under it, the dots of the pages,
+/// and the foot.
+const SLIDER: f32 = 40.0;
 const NAME: f32 = 18.0;
 const MIXER: f32 = 34.0;
 const PAGES: f32 = 24.0;
-const LINE: f32 = 24.0;
-const NUMBER: f32 = 74.0;
 const FOOT: f32 = 32.0;
 const THEME: f32 = 44.0;
-/// What a card has around the things of a section that are all in it.
-const PAD: f32 = 5.0;
 
 /// What there is to lay out.
 #[derive(Clone, Copy, Debug)]
@@ -39,12 +40,8 @@ pub struct Asked<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum What {
-    /// What is said over everything.
-    Status,
     /// The way to the themes.
     Theme,
-    /// The card behind all of a section. It comes before what is on it.
-    Under(Section),
     Wide(usize),
     Name(usize),
     Slider(usize),
@@ -76,9 +73,9 @@ pub struct Laid {
     pub shelf: usize,
 }
 
-/// How the tiles there are to add are: as the small ones, unless those are in lines, which would take all the panel.
+/// How the tiles there are to add are: as the small ones, unless those say no name, for nobody has seen these yet.
 pub fn shelf(theme: &Theme) -> &Tiles {
-    if theme.small.columns >= 4 { &theme.small } else { &own().small }
+    if theme.small.form == Form::Icon { &own().small } else { &theme.small }
 }
 
 /// Where everything goes in a panel `wide` px wide. When the screen is too low for all of it the tiles to add go in pages first, and
@@ -145,7 +142,7 @@ impl Desk<'_> {
     /// With so many rows of small tiles in a page, and of those to add.
     fn lay(&self, rows: usize, racks: usize) -> Laid {
         let (theme, asked) = (self.theme, self.asked);
-        let (edge, gap, apart) = (self.px(theme.edge), self.px(theme.gap), self.px(theme.apart));
+        let (edge, gap, apart) = (self.px(EDGE), self.px(GAP), self.px(APART));
         let inner = self.wide - 2.0 * edge;
         let each = rows * theme.small.columns - 2 * self.stand;
         let (pages, page) = paged(asked.small, each, asked.page);
@@ -154,11 +151,6 @@ impl Desk<'_> {
         let (shelves, shelf) = paged(asked.more, full, asked.shelf);
         let mut to = Vec::new();
         let mut y = edge;
-        if theme.status != Status::None {
-            let high = self.px(if theme.status == Status::Line { LINE } else { NUMBER });
-            to.push((What::Status, Place { x: edge, y, w: inner, h: high }));
-            y += high;
-        }
         if asked.themes {
             to.push((What::Theme, Place { x: edge, y, w: inner, h: self.px(THEME) }));
             y += self.px(THEME);
@@ -172,16 +164,7 @@ impl Desk<'_> {
             if y > edge {
                 y += apart;
             }
-            let ground = match section {
-                Section::Wide => theme.wide.ground,
-                Section::Sliders if self.stand > 0 => Ground::Card,
-                Section::Sliders => theme.sliders.ground,
-                Section::Small | Section::Foot => theme.small.ground,
-            };
-            let (top, under) = (y, to.len());
-            let pad = if ground == Ground::Group { self.px(PAD) } else { 0.0 };
-            y += pad;
-            let room = (edge + pad, inner - 2.0 * pad);
+            let room = (edge, inner);
             match section {
                 Section::Wide if asked.wide == 0 => y = self.empty(&mut to, section, y, room),
                 Section::Small if asked.small == 0 => y = self.empty(&mut to, section, y, room),
@@ -203,15 +186,11 @@ impl Desk<'_> {
                 Section::Sliders => y = self.sliders(&mut to, room, y),
                 Section::Foot => {}
             }
-            y += pad;
-            if ground == Ground::Group {
-                to.insert(under, (What::Under(section), Place { x: edge, y: top, w: inner, h: y - top }));
-            }
             if (section == Section::Small || stood) && pages > 1 {
                 to.push((What::Pages, Place { x: edge, y, w: inner, h: self.px(PAGES) }));
                 y += self.px(PAGES);
             }
-            if stood && section == Section::Sliders && asked.mixer && theme.sliders.mixer != Mixer::None {
+            if stood && section == Section::Sliders && asked.mixer {
                 y = self.mixer(&mut to, y + gap) - gap;
             }
         }
@@ -229,7 +208,7 @@ impl Desk<'_> {
             }
         }
         // (A panel with nothing else has it all the same: there is always the way to the settings.)
-        if asked.sections.contains(&Section::Foot) || to.iter().all(|(what, _)| *what == What::Status) {
+        if asked.sections.contains(&Section::Foot) || to.is_empty() {
             if y > edge {
                 y += apart;
             }
@@ -247,18 +226,17 @@ impl Desk<'_> {
 
     /// The button of the volume mixer, all along.
     fn mixer(&self, to: &mut Vec<(What, Place)>, y: f32) -> f32 {
-        let edge = self.px(self.theme.edge);
+        let edge = self.px(EDGE);
         to.push((What::Mixer, Place { x: edge, y, w: self.wide - 2.0 * edge, h: self.px(MIXER) }));
-        y + self.px(MIXER) + self.px(self.theme.gap)
+        y + self.px(MIXER) + self.px(GAP)
     }
 
     /// Those tiles from `y` down, in rows, with `stand` pillars two rows high in the first places. The room is that of a full page
     /// (`most` of them): nothing moves from one to the other. Where that ends.
     fn tiles(&self, to: &mut Vec<(What, Place)>, tiles: &Tiles, room: (f32, f32), y: f32, shown: std::ops::Range<usize>, (most, stand): (usize, usize), one: fn(usize) -> What) -> f32 {
         let (columns, high) = (tiles.columns, self.px(tiles.high));
-        // (Lines in one card are told apart by a line, not by a gap.)
-        let gap = self.px(self.theme.gap);
-        let step = high + if tiles.ground != Ground::Card && columns == 1 { 0.0 } else { gap };
+        let gap = self.px(GAP);
+        let step = high + gap;
         let taken = |cell: usize| {
             let (column, row) = (cell % columns, cell / columns);
             row / 2 * columns + column < stand
@@ -268,7 +246,7 @@ impl Desk<'_> {
         for (at, n) in shown.enumerate() {
             let cell = cells.next().unwrap_or_default();
             // What says how it is has all the row for itself, if it is alone in it.
-            let stretches = stand == 0 && matches!(tiles.form, Form::Beside | Form::Above | Form::Line);
+            let stretches = stand == 0 && tiles.tells();
             let many = if stretches { columns.min(end - from - at / columns * columns) } else { columns };
             let (x, w) = self.across(room, gap, cell % columns, many);
             to.push((one(n), Place { x, y: y + step * (cell / columns) as f32, w, h: high }));
@@ -278,40 +256,29 @@ impl Desk<'_> {
     }
 
     fn sliders(&self, to: &mut Vec<(What, Place)>, room: (f32, f32), mut y: f32) -> f32 {
-        let (sliders, gap) = (&self.theme.sliders, self.px(self.theme.gap));
-        let pillar = sliders.form == Slide::Pillar;
-        let high = if pillar { 2.0 * self.px(self.theme.small.high) + gap } else { self.px(sliders.high) };
-        let between = if sliders.ground == Ground::Card || pillar || matches!(sliders.form, Slide::Block | Slide::Notches | Slide::Dial) { gap } else { 0.0 };
-        let all = self.asked.sliders;
-        for (row, those) in all.chunks(sliders.columns).enumerate() {
+        let (gap, all) = (self.px(GAP), self.asked.sliders);
+        let pillar = self.theme.sliders.form == Slide::Pillar;
+        let (columns, high) = if pillar { (self.theme.small.columns, 2.0 * self.px(self.theme.small.high) + gap) } else { (1, self.px(SLIDER)) };
+        // (A bar is less high than its row; the rest are all of it.)
+        let between = if self.theme.sliders.form == Slide::Bar { 0.0 } else { gap };
+        for (row, those) in all.chunks(columns).enumerate() {
             if row > 0 {
                 y += between;
             }
-            let first = row * sliders.columns;
-            if sliders.columns == 1 && !sliders.is_named() && those == [true] {
+            let first = row * columns;
+            if !pillar && those == [true] {
                 to.push((What::Name(first), Place { x: room.0, y, w: room.1, h: self.px(NAME) }));
                 y += self.px(NAME);
             }
-            let mixes = row == 0 && self.asked.mixer;
-            let beside = mixes && sliders.mixer == Mixer::Beside && sliders.columns == 1;
-            let side = high.min(self.px(56.0));
             for n in 0..those.len() {
                 let (x, w) = self.across(room, gap, n, those.len());
-                to.push((What::Slider(first + n), Place { x, y, w: if beside { w - side - gap } else { w }, h: high }));
-            }
-            if beside {
-                to.push((What::Mixer, Place { x: room.0 + room.1 - side, y: y + ((high - side) / 2.0).round(), w: side, h: side }));
+                to.push((What::Slider(first + n), Place { x, y, w, h: high }));
             }
             y += high;
-            // (Right under the volume; or under all of them, if there are more in its row or they are in one card.)
-            let under = if sliders.columns == 1 && sliders.ground != Ground::Group { row == 0 } else { first + those.len() == all.len() };
-            if under && self.asked.mixer && sliders.mixer == Mixer::Under {
-                y += between;
-                to.push((What::Mixer, Place { x: room.0, y, w: room.1, h: self.px(MIXER) }));
-                y += self.px(MIXER);
-                if between == 0.0 && first + those.len() < all.len() || between == 0.0 && sliders.ground != Ground::Group {
-                    y += gap;
-                }
+            // (Right under the volume; or under all of them, if there are more in its row.)
+            let under = if pillar { first + those.len() == all.len() } else { row == 0 };
+            if under && self.asked.mixer {
+                y = self.mixer(to, y + between) - between;
             }
         }
         y
@@ -332,15 +299,14 @@ mod tests {
         laid.places.iter().find(|(w, _)| *w == what).map(|(_, at)| *at)
     }
 
-    /// Everything within the margins, and nothing over anything else but on its card.
+    /// Everything within the margins, and nothing over anything else.
     fn sound(theme: &Theme, laid: &Laid, scale: f32, when: &str) {
-        let edge = (theme.edge * scale).round();
+        let edge = (EDGE * scale).round();
         for (n, (what, a)) in laid.places.iter().enumerate() {
             assert!(a.w > 0.0 && a.x >= edge && a.x + a.w <= WIDE * scale - edge && a.y >= edge && a.y + a.h <= laid.high - edge, "{}, {when}: {what:?} {a:?} in {}", theme.id, laid.high);
             for (other, b) in &laid.places[n + 1..] {
                 let apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
-                let holds = matches!(what, What::Under(_)) && a.x <= b.x && a.y <= b.y && a.x + a.w >= b.x + b.w && a.y + a.h >= b.y + b.h;
-                assert!(apart || holds, "{}, {when}: {what:?} {a:?} over {other:?} {b:?}", theme.id);
+                assert!(apart, "{}, {when}: {what:?} {a:?} over {other:?} {b:?}", theme.id);
             }
         }
     }

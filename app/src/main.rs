@@ -2543,9 +2543,6 @@ fn run() -> Result<()> {
                     bar.tell(&time)?;
                     bar.notes_again(&painter)?; // (what is "now" there isn't any more)
                 }
-                if bars.iter().any(Bar::quick_dates) {
-                    tune(&mut bars, &painter, heard, &tuned, leaving)?;
-                }
                 // A note has something to remind of.
                 if let Some((title, text)) = desk::minute() {
                     mind.state.note(pill::Notification { id: OURS, title, text, sender: String::new(), call: false }, Instant::now());
