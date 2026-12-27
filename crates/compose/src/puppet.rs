@@ -1,8 +1,10 @@
 //! lumbak's little character (`assets/brand`): a bar with two eyes and a line under it, five shapes of the compositor's that
 //! its gestures move. No picture of it is painted nor kept: it is as sharp at any size, and nothing of ours runs while it
 //! moves. (Its eyes are cut out in the drawings; here they are of the colour of what is behind.)
-use crate::{Painter, Plate, Shape, Surface};
+use crate::{Painter, Plate, Shape, Surface, Swing};
 use lumbak_core::gesture::{Gesture, Key};
+use lumbak_core::spring::Spring;
+use std::cell::Cell;
 use windows::Foundation::TimeSpan;
 use windows::UI::Color;
 use windows::UI::Composition::{AnimationDelayBehavior, AnimationIterationBehavior, CompositionEasingFunction, CompositionStrokeCap, Compositor, ContainerVisual, KeyFrameAnimation};
@@ -13,8 +15,10 @@ pub struct Puppet {
     /// What takes it from one place to another, whatever it is doing.
     bearer: ContainerVisual,
     side: f32,
-    ground: Color,
     figure: Figure,
+    /// Where it looks, and in Z how much it does. How opaque this is (nothing shows it) is how awake it is.
+    aim: ContainerVisual,
+    last: Cell<Option<(f32, f32)>>,
 }
 
 /// Where it stands: the middle of its foot, and how many px across its drawing is there.
@@ -39,73 +43,203 @@ const FOOT: f32 = 22.9;
 impl Puppet {
     /// How long it is in the air from one place to another, ms.
     pub const HOP: u32 = 460;
+    /// How long it is left alone before it dozes off, ms; and a pointer still, before it looks elsewhere.
+    pub const DOZE: u32 = 10_000;
+    const BORED: u32 = 2600;
+    /// From its leap to where it lands, and until it is out of sight.
+    pub const LANDS: u32 = 540;
+    pub const LEAP: u32 = 900;
 
-    /// At `at`, white with eyes of `ground`, making those gestures one after another from now on: the last may be one that
-    /// never ends, and with none it is still. `side`: the most px across it will be (it is drawn for that).
-    pub fn new(painter: &Painter, side: f32, ground: Color, at: Foothold, gestures: &[Gesture]) -> Result<Puppet> {
-        let bearer = painter.comp.CreateContainerVisual()?;
-        let figure = Figure::new(painter, side, ground, gestures)?;
+    /// The origin stays at its foot, even as the character changes size. `life`: how it is left to itself, and how it sleeps.
+    /// Without it, it is still.
+    pub fn new(painter: &Painter, side: f32, ground: Color, at: Foothold, life: Option<(&Gesture, &Gesture)>) -> Result<Puppet> {
+        let comp = &painter.comp;
+        let (bearer, aim) = (comp.CreateContainerVisual()?, comp.CreateContainerVisual()?);
+        bearer.Children()?.InsertAtBottom(&aim)?;
+        let figure = Figure::new(painter, side, ground, life, &aim, &bearer)?;
+        let foot = Vector3 { X: side / 2.0, Y: FOOT / 32.0 * side, Z: 0.0 };
+        figure.stage.visual().SetCenterPoint(foot)?;
+        figure.stage.visual().SetOffset(Vector3 { X: -foot.X, Y: -foot.Y, Z: 0.0 })?;
         bearer.Children()?.InsertAtTop(figure.stage.visual())?;
         let k = at.side / side;
-        bearer.SetOffset(Vector3 { X: (at.mid - at.side / 2.0).round(), Y: (at.foot - FOOT / 32.0 * at.side).round(), Z: 0.0 })?;
+        bearer.SetOffset(Vector3 { X: at.mid, Y: at.foot, Z: 0.0 })?;
         bearer.SetScale(Vector3 { X: k, Y: k, Z: 1.0 })?;
-        Ok(Puppet { bearer, side, ground, figure })
+        let puppet = Puppet { bearer, side, figure, aim, last: Cell::new(None) };
+        if life.is_some() {
+            puppet.stir()?;
+        }
+        Ok(puppet)
     }
 
-    /// Those gestures from now on, in place of what it was doing. What it was, to be kept until it has gone.
-    pub fn play(&mut self, painter: &Painter, gestures: &[Gesture]) -> Result<impl Sized + use<>> {
-        let new = Figure::new(painter, self.side, self.ground, gestures)?;
-        self.bearer.Children()?.InsertAtTop(new.stage.visual())?;
-        // (One through the other: it may have been looking elsewhere.)
-        new.stage.cross(&self.figure.stage, 140)?;
-        Ok(std::mem::replace(&mut self.figure, new))
+    /// Somebody is there: it wakes up, if it had dozed off, and will doze when it is left alone. All of it is told to the
+    /// compositor now, so nobody has to come back for it.
+    fn stir(&self) -> Result<()> {
+        let comp = self.bearer.Compositor()?;
+        let way = comp.CreateScalarKeyFrameAnimation()?;
+        let all = Self::DOZE + 1100;
+        let ease = comp.CreateCubicBezierEasingFunction(Vector2 { X: 0.42, Y: 0.0 }, Vector2 { X: 0.58, Y: 1.0 })?;
+        for (ms, awake) in [(220, 1.0), (Self::DOZE, 1.0), (all, 0.0)] {
+            way.InsertKeyFrameWithEasingFunction(ms as f32 / all as f32, awake, &ease)?;
+        }
+        way.SetDuration(TimeSpan { Duration: i64::from(all) * 10_000 })?;
+        self.aim.StartAnimation(h!("Opacity"), &way)
+    }
+
+    /// The eyes lead the line. The compositor knows where the character is, even in mid-air. (One that stays where it is
+    /// is looked at for a while, and then it goes back to its own things.)
+    pub fn watch(&self, point: Option<(f32, f32)>) -> Result<()> {
+        let was = self.last.replace(point);
+        if was == point {
+            return Ok(());
+        }
+        let comp = self.bearer.Compositor()?;
+        let way = comp.CreateVector3KeyFrameAnimation()?;
+        let (x, y) = point.or(was).unwrap_or_default();
+        let ease = comp.CreateCubicBezierEasingFunction(Vector2 { X: 0.12, Y: 0.7 }, Vector2 { X: 0.25, Y: 1.0 })?;
+        let key = |ms: u32, z| way.InsertKeyFrameWithEasingFunction(ms as f32 / (Self::BORED + 500) as f32, Vector3 { X: x, Y: y, Z: z }, &ease);
+        if point.is_some() {
+            key(160, 1.0)?;
+            key(Self::BORED, 1.0)?;
+            self.stir()?;
+        } else {
+            key(240, 0.0)?;
+        }
+        key(Self::BORED + 500, 0.0)?;
+        way.SetDuration(TimeSpan { Duration: i64::from(Self::BORED + 500) * 10_000 })?;
+        self.aim.StartAnimation(h!("Offset"), &way)
+    }
+
+    /// Play once on top of the breathing and the gaze, without replacing any shape.
+    pub fn react(&self, gesture: &Gesture, wait: u32) -> Result<()> {
+        self.stir()?;
+        let comp = self.bearer.Compositor()?;
+        let mover = Mover::new(&comp, self.side / 32.0)?;
+        for (name, part) in &self.figure.parts {
+            if let Some(keys) = gesture.part(name) {
+                mover.go(part, gesture, keys, wait)?;
+            }
+        }
+        Ok(())
     }
 
     /// Hop to the first of those places from wherever it is, and from each to the next after `stay` ms there.
     pub fn hop(&self, stops: &[Foothold], stay: u32) -> Result<()> {
         let comp = self.bearer.Compositor()?;
         let bezier = |a: (f32, f32), b: (f32, f32)| comp.CreateCubicBezierEasingFunction(Vector2 { X: a.0, Y: a.1 }, Vector2 { X: b.0, Y: b.1 });
-        let (even, up, down) = (bezier((0.4, 0.0), (0.3, 1.0))?, bezier((0.2, 0.6), (0.5, 1.0))?, bezier((0.5, 0.0), (0.8, 0.5))?);
+        let (even, up, down) = (bezier((0.4, 0.0), (0.25, 1.0))?, bezier((0.2, 0.6), (0.5, 1.0))?, bezier((0.5, 0.0), (0.8, 0.5))?);
         let all = (stops.len() as u32 * (Self::HOP + stay)).saturating_sub(stay).max(1);
         let when = |ms: u32| ms as f32 / all as f32;
-        let (x, y, size) = (comp.CreateScalarKeyFrameAnimation()?, comp.CreateScalarKeyFrameAnimation()?, comp.CreateVector3KeyFrameAnimation()?);
+        let (travel, size) = (comp.CreateVector3KeyFrameAnimation()?, comp.CreateVector3KeyFrameAnimation()?);
+        let (lift, squash) = (comp.CreateScalarKeyFrameAnimation()?, comp.CreateVector3KeyFrameAnimation()?);
+        let vector = |x, y| Vector3 { X: x, Y: y, Z: 1.0 };
         let mut before = None;
         for (n, stop) in stops.iter().enumerate() {
             let (from, k) = (n as u32 * (Self::HOP + stay), stop.side / self.side);
-            let to = ((stop.mid - stop.side / 2.0).round(), (stop.foot - FOOT / 32.0 * stop.side).round(), Vector3 { X: k, Y: k, Z: 1.0 });
-            let (top, land) = (when(from + Self::HOP * 2 / 5), when(from + Self::HOP));
-            let rise = stop.side * 0.3;
-            if let Some((was_x, was_y, was)) = before.replace(to) {
-                x.InsertKeyFrame(when(from), was_x)?;
-                y.InsertKeyFrame(when(from), was_y)?;
-                size.InsertKeyFrame(when(from), was)?;
-                y.InsertKeyFrameWithEasingFunction(top, to.1.min(was_y) - rise, &up)?;
-            } else {
-                // (Only the compositor knows where it is now.)
-                y.InsertExpressionKeyFrameWithEasingFunction(top, &HSTRING::from(format!("Min(this.StartingValue, {:.1}) - {rise:.1}", to.1)), &up)?;
+            let to = Vector3 { X: stop.mid, Y: stop.foot, Z: 0.0 };
+            let at = |t| when(from + t);
+            if let Some((was, scale)) = before.replace((to, vector(k, k))) {
+                travel.InsertKeyFrame(at(0), was)?;
+                size.InsertKeyFrame(at(0), scale)?;
+                lift.InsertKeyFrame(at(0), 0.0)?;
+                squash.InsertKeyFrame(at(0), vector(1.0, 1.0))?;
             }
-            x.InsertKeyFrameWithEasingFunction(land, to.0, &even)?;
-            y.InsertKeyFrameWithEasingFunction(land, to.1, &down)?;
-            size.InsertKeyFrameWithEasingFunction(land, to.2, &even)?;
+            travel.InsertKeyFrameWithEasingFunction(at(380), to, &even)?;
+            size.InsertKeyFrameWithEasingFunction(at(380), vector(k, k), &even)?;
+            lift.InsertKeyFrame(at(58), 0.0)?;
+            lift.InsertKeyFrameWithEasingFunction(at(208), -self.side * 0.135, &up)?;
+            lift.InsertKeyFrameWithEasingFunction(at(358), 0.0, &down)?;
+            for (ms, x, y) in [(58, 1.09, 0.84), (150, 0.91, 1.13), (290, 1.0, 1.0), (370, 1.08, 0.87), (Self::HOP, 1.0, 1.0)] {
+                squash.InsertKeyFrame(at(ms), vector(x, y))?;
+            }
         }
         let time = TimeSpan { Duration: i64::from(all) * 10_000 };
-        x.SetDuration(time)?;
-        y.SetDuration(time)?;
+        travel.SetDuration(time)?;
         size.SetDuration(time)?;
-        self.bearer.StartAnimation(h!("Offset.X"), &x)?;
-        self.bearer.StartAnimation(h!("Offset.Y"), &y)?;
-        self.bearer.StartAnimation(h!("Scale"), &size)
+        lift.SetDuration(time)?;
+        squash.SetDuration(time)?;
+        self.bearer.StartAnimation(h!("Offset"), &travel)?;
+        self.bearer.StartAnimation(h!("Scale"), &size)?;
+        self.figure.stage.visual().StartAnimation(h!("TransformMatrix._42"), &lift)?;
+        self.figure.stage.visual().StartAnimation(h!("Scale"), &squash)
     }
 
-    /// Over all there is in what holds it: something came after it.
-    pub fn rise(&self) -> Result<()> {
-        let all = self.bearer.Parent()?.Children()?;
-        all.Remove(&self.bearer)?;
-        all.InsertAtTop(&self.bearer)
+    /// Go there as what it stands on goes with `swing`: its foot never leaves it.
+    pub fn ride(&self, to: Foothold, swing: Swing) -> Result<()> {
+        let (comp, k) = (self.bearer.Compositor()?, to.side / self.side);
+        let (damping, period) = swing.feel();
+        // (Key frames, and not the compositor's own spring: they take over from a hop that is still in the air.)
+        let (spring, long) = (Spring { from: 0.0, to: 1.0, velocity: 0.0, damping, period }, period * 9.0);
+        let even = comp.CreateLinearEasingFunction()?;
+        for (name, end) in [(h!("Offset"), Vector3 { X: to.mid, Y: to.foot, Z: 0.0 }), (h!("Scale"), Vector3 { X: k, Y: k, Z: 1.0 })] {
+            let way = comp.CreateVector3KeyFrameAnimation()?;
+            way.SetVector3Parameter(h!("to"), end)?;
+            for i in 1..=24 {
+                let at = i as f32 / 24.0;
+                let done = if i == 24 { 1.0 } else { spring.at(long * at).0 };
+                way.InsertExpressionKeyFrameWithEasingFunction(at, &HSTRING::from(format!("this.StartingValue + (to - this.StartingValue) * {done:.4}")), &even)?;
+            }
+            way.SetDuration(TimeSpan { Duration: (long * 1e7) as i64 })?;
+            self.bearer.StartAnimation(name, &way)?;
+        }
+        Ok(())
+    }
+
+    /// A crouch, a leap (from `from` px across, `high` times as high as its drawing) that lands on `on`, and from there down
+    /// into what it stands on, where it is gone. In [`Puppet::LEAP`] ms.
+    pub fn leap(&self, from: f32, high: f32, on: Foothold, into: Foothold) -> Result<()> {
+        let comp = self.bearer.Compositor()?;
+        let bezier = |a: (f32, f32), b: (f32, f32)| comp.CreateCubicBezierEasingFunction(Vector2 { X: a.0, Y: a.1 }, Vector2 { X: b.0, Y: b.1 });
+        let (away, up, down, soft) = (bezier((0.5, 0.0), (0.7, 0.8))?, bezier((0.2, 0.6), (0.5, 1.0))?, bezier((0.6, 0.0), (0.9, 0.6))?, bezier((0.4, 0.0), (0.4, 1.0))?);
+        let at = |ms: u32| ms as f32 / Self::LEAP as f32;
+        let vector = |x, y| Vector3 { X: x, Y: y, Z: 1.0 };
+        let (travel, size) = (comp.CreateVector3KeyFrameAnimation()?, comp.CreateVector3KeyFrameAnimation()?);
+        let (lift, turn, squash) = (comp.CreateScalarKeyFrameAnimation()?, comp.CreateScalarKeyFrameAnimation()?, comp.CreateVector3KeyFrameAnimation()?);
+        for way in [&travel, &size] {
+            way.InsertExpressionKeyFrame(at(110), h!("this.StartingValue"))?;
+        }
+        for (ms, to, ease) in [(Self::LANDS, on, &away), (Self::LANDS + 130, on, &soft), (Self::LEAP, into, &down)] {
+            travel.InsertKeyFrameWithEasingFunction(at(ms), Vector3 { X: to.mid, Y: to.foot, Z: 0.0 }, ease)?;
+            size.InsertKeyFrameWithEasingFunction(at(ms), vector(to.side / self.side, to.side / self.side), ease)?;
+        }
+        for (ms, y, ease) in [(110, 0.0, &soft), (300, -self.side * high, &up), (Self::LANDS, 0.0, &down)] {
+            lift.InsertKeyFrameWithEasingFunction(at(ms), y, ease)?;
+        }
+        // (It leans the way it goes, and stands up to land.)
+        let lean = if on.mid < from { -9.0 } else { 9.0 };
+        for (ms, by) in [(110, 0.0), (270, lean), (Self::LANDS, 0.0)] {
+            turn.InsertKeyFrameWithEasingFunction(at(ms), by, &soft)?;
+        }
+        for (ms, x, y) in [(110, 1.16, 0.68), (230, 0.86, 1.2), (400, 1.0, 1.0), (Self::LANDS - 20, 0.94, 1.1), (Self::LANDS + 55, 1.24, 0.6), (Self::LANDS + 140, 0.92, 1.14), (Self::LEAP, 1.0, 1.0)] {
+            squash.InsertKeyFrameWithEasingFunction(at(ms), vector(x, y), &soft)?;
+        }
+        let time = TimeSpan { Duration: i64::from(Self::LEAP) * 10_000 };
+        for way in [&travel, &size, &squash] {
+            way.SetDuration(time)?;
+        }
+        for way in [&lift, &turn] {
+            way.SetDuration(time)?;
+        }
+        self.bearer.StartAnimation(h!("Offset"), &travel)?;
+        self.bearer.StartAnimation(h!("Scale"), &size)?;
+        let stage = self.figure.stage.visual();
+        stage.StartAnimation(h!("TransformMatrix._42"), &lift)?;
+        stage.StartAnimation(h!("RotationAngleInDegrees"), &turn)?;
+        stage.StartAnimation(h!("Scale"), &squash)
+    }
+
+    /// Out of the window it was in, with all it is doing: whoever takes it puts it somewhere else.
+    pub fn uproot(&self) -> Result<()> {
+        self.bearer.Parent()?.Children()?.Remove(&self.bearer)
     }
 
     pub fn visual(&self) -> &ContainerVisual {
         &self.bearer
+    }
+}
+
+impl Drop for Puppet {
+    fn drop(&mut self) {
+        _ = self.uproot();
     }
 }
 
@@ -114,13 +248,52 @@ struct Figure {
     /// What holds them, clear.
     stage: Surface,
     _boxes: Vec<Plate>,
+    parts: Vec<(&'static str, ContainerVisual)>,
 }
 
 impl Figure {
-    fn new(painter: &Painter, side: f32, ground: Color, gestures: &[Gesture]) -> Result<Figure> {
-        let stage = Surface::new(painter, side as u32, side as u32)?;
+    fn new(painter: &Painter, side: f32, ground: Color, life: Option<(&Gesture, &Gesture)>, aim: &ContainerVisual, bearer: &ContainerVisual) -> Result<Figure> {
+        let stage = Surface::new(painter, 1, 1)?;
         let k = side / 32.0;
-        let mover = Mover { comp: &painter.comp, ease: painter.comp.CreateCubicBezierEasingFunction(Vector2 { X: 0.42, Y: 0.0 }, Vector2 { X: 0.58, Y: 1.0 })?.cast()?, k, gestures };
+        let mover = Mover::new(&painter.comp, k)?;
+        let mut parts = Vec::new();
+        let mut part = |name, parent: &ContainerVisual, x, y| -> Result<ContainerVisual> {
+            let base = painter.comp.CreateContainerVisual()?;
+            base.SetOffset(Vector3 { X: x * k, Y: y * k, Z: 0.0 })?;
+            parent.Children()?.InsertAtTop(&base)?;
+            let on = painter.comp.CreateContainerVisual()?;
+            if let Some((idle, sleep)) = life && let (Some(keys), Some([asleep, ..])) = (idle.part(name), sleep.part(name)) {
+                let rest = painter.comp.CreateContainerVisual()?;
+                mover.go(&rest, idle, keys, 0)?;
+                base.Children()?.InsertAtBottom(&rest)?;
+                // (There is room left for a gesture's own eye movements on top of the gaze.)
+                let awake = match name {
+                    "eyes" => "Lerp(rest.Offset, Vector3(Clamp((aim.Offset.X-body.Offset.X)*0.035,-3,5)-4, Clamp((aim.Offset.Y-body.Offset.Y+8*k*body.Scale.Y)*0.018,-1.7,1.7), 0)*k, aim.Offset.Z)",
+                    "line" => "Lerp(rest.Offset, Vector3(Clamp((aim.Offset.X-body.Offset.X)*0.021,-4,4)-4,0,0)*k, aim.Offset.Z)",
+                    _ => "rest.Offset",
+                };
+                // Asleep it breathes deeper, and neither blinks nor looks around.
+                let deep = if name == "face" { 3.0 } else { 0.0 };
+                for (what, says) in [
+                    (h!("Offset"), format!("Lerp(asleep*k + rest.Offset*{deep}, {awake}, aim.Opacity)")),
+                    (h!("Scale"), format!("Lerp(shut + (rest.Scale - Vector3(1,1,1))*{deep}, rest.Scale, aim.Opacity)")),
+                ] {
+                    let e = painter.comp.CreateExpressionAnimationWithExpression(&HSTRING::from(says))?;
+                    e.SetReferenceParameter(h!("rest"), &rest)?;
+                    e.SetReferenceParameter(h!("aim"), aim)?;
+                    e.SetReferenceParameter(h!("body"), bearer)?;
+                    e.SetVector3Parameter(h!("asleep"), Vector3 { X: asleep.by.0, Y: asleep.by.1, Z: 0.0 })?;
+                    e.SetVector3Parameter(h!("shut"), Vector3 { X: asleep.size.0, Y: asleep.size.1, Z: 1.0 })?;
+                    e.SetScalarParameter(h!("k"), k)?;
+                    on.StartAnimation(what, &e)?;
+                }
+            }
+            base.Children()?.InsertAtTop(&on)?;
+            let action = painter.comp.CreateContainerVisual()?;
+            on.Children()?.InsertAtTop(&action)?;
+            parts.push((name, action.clone()));
+            Ok(action)
+        };
         let white = Color { A: 255, R: 255, G: 255, B: 255 };
         let mut boxes = Vec::new();
         // (A box around the middle of what holds it.)
@@ -131,18 +304,18 @@ impl Figure {
             Ok(())
         };
         let stage_there: ContainerVisual = stage.visual().cast()?;
-        let line = mover.part("line", &stage_there, (20.0, 22.15))?;
+        let line = part("line", &stage_there, 20.0, 22.15)?;
         put(&line, (8.0, 1.5), 0.75, white)?;
-        let face = mover.part("face", &stage_there, (16.0, 15.0))?;
+        let face = part("face", &stage_there, 16.0, 15.0)?;
         put(&face, (24.0, 10.0), 2.7, white)?;
-        let eyes = mover.part("eyes", &face, (4.0, 0.0))?;
+        let eyes = part("eyes", &face, 4.0, 0.0)?;
         for x in [-2.5, 2.5] {
-            put(&mover.part("lids", &eyes, (x, 0.0))?, (2.0, 4.2), 1.0, ground)?;
+            put(&part("lids", &eyes, x, 0.0)?, (2.0, 4.2), 1.0, ground)?;
         }
-        if gestures.iter().any(|g| g.part("happy").is_some()) {
-            smile(painter, &mover.part("happy", &eyes, (0.0, 0.0))?, k, ground)?;
-        }
-        Ok(Figure { stage, _boxes: boxes })
+        let happy = part("happy", &eyes, 0.0, 0.0)?;
+        happy.SetScale(Vector3 { X: 0.01, Y: 0.01, Z: 1.0 })?;
+        smile(painter, &happy, k, ground)?;
+        Ok(Figure { stage, _boxes: boxes, parts })
     }
 }
 
@@ -173,37 +346,26 @@ struct Mover<'a> {
     comp: &'a Compositor,
     ease: CompositionEasingFunction,
     k: f32,
-    gestures: &'a [Gesture<'a>],
 }
 
-impl Mover<'_> {
-    /// A part of it at `at` within `under`: what goes in there moves as that part does. A gesture starts and ends with all
-    /// in its place, so each has a visual of its own, one in another, and the next only waits for the ones before: nobody
-    /// has to be told that one ended.
-    fn part(&self, name: &str, under: &ContainerVisual, (x, y): (f32, f32)) -> Result<ContainerVisual> {
-        let mut inner = self.comp.CreateContainerVisual()?;
-        inner.SetOffset(Vector3 { X: x * self.k, Y: y * self.k, Z: 0.0 })?;
-        under.Children()?.InsertAtTop(&inner)?;
-        let mut wait = 0;
-        for gesture in self.gestures {
-            if let Some(keys) = gesture.part(name) {
-                let moves = self.comp.CreateContainerVisual()?;
-                inner.Children()?.InsertAtTop(&moves)?;
-                self.go(&moves, gesture, keys, wait)?;
-                inner = moves;
-            }
-            wait += gesture.ms;
-        }
-        Ok(inner)
+impl<'a> Mover<'a> {
+    fn new(comp: &'a Compositor, k: f32) -> Result<Self> {
+        let ease = comp.CreateCubicBezierEasingFunction(Vector2 { X: 0.42, Y: 0.0 }, Vector2 { X: 0.58, Y: 1.0 })?.cast()?;
+        Ok(Self { comp, ease, k })
     }
 
     fn go(&self, visual: &ContainerVisual, gesture: &Gesture, keys: &[Key], wait: u32) -> Result<()> {
         let timed = |way: &KeyFrameAnimation| -> Result<()> {
             way.SetDuration(TimeSpan { Duration: i64::from(gesture.ms) * 10_000 })?;
             way.SetDelayTime(TimeSpan { Duration: i64::from(wait) * 10_000 })?;
-            way.SetDelayBehavior(AnimationDelayBehavior::SetInitialValueBeforeDelay)?;
+            if gesture.loops {
+                way.SetDelayBehavior(AnimationDelayBehavior::SetInitialValueBeforeDelay)?;
+            }
             if gesture.loops { way.SetIterationBehavior(AnimationIterationBehavior::Forever) } else { Ok(()) }
         };
+        // A new reaction starts at the current pose. Only the sleeping face starts with closed eyes.
+        let Some(first) = keys.first() else { return Ok(()) };
+        let keys = if !gesture.loops && first.by == (0.0, 0.0) && (first.size == (1.0, 1.0) || first.size == (0.01, 0.01)) { &keys[1..] } else { keys };
         // (Only what changes: most parts do one thing.)
         if keys.iter().any(|key| key.by != (0.0, 0.0)) {
             let way = self.comp.CreateVector3KeyFrameAnimation()?;
@@ -223,6 +385,78 @@ impl Mover<'_> {
             timed(&way.cast()?)?;
             visual.StartAnimation(h!("RotationAngleInDegrees"), &way)?;
         }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Engine, shot::seen};
+
+    #[test]
+    fn both_eyes_follow_the_pointer() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let all = engine.comp.CreateContainerVisual()?;
+        all.SetSize(Vector2 { X: 400.0, Y: 180.0 })?;
+        let ground = Color { A: 255, R: 0, G: 0, B: 0 };
+        let at = Foothold { mid: 200.0, foot: 140.0, side: 192.0 };
+        let idle = lumbak_core::gesture::read(include_str!("../../../assets/brand/transparent/idle.svg"));
+        let sleep = lumbak_core::gesture::read(include_str!("../../../assets/brand/transparent/sleep.svg"));
+        let puppet = Puppet::new(&painter, at.side, ground, at, idle.as_ref().zip(sleep.as_ref()))?;
+        all.Children()?.InsertAtTop(puppet.visual())?;
+        let eyes = |x, name| -> Result<i32> {
+            puppet.watch(Some((x, 92.0)))?;
+            let frame = seen(&all, 400, 180, 400)?;
+            frame.keep(name).map_err(windows::core::Error::from)?;
+            let dark = (138..262).filter(|x| frame.at(*x, 92)[2] < 64).collect::<Vec<_>>();
+            assert!(dark.len() >= 16 && dark.len() <= 30, "{name} {dark:?}");
+            Ok(dark.iter().sum::<i32>() / dark.len() as i32)
+        };
+        let left = eyes(10.0, "eyes-left")?;
+        let right = eyes(390.0, "eyes-right")?;
+        assert!(left < 195 && right > 220, "{left} {right}");
+        // Its foot ends where it is taken, from the middle of a hop too: the line is there, and nothing where it was.
+        puppet.hop(&[Foothold { mid: 90.0, ..at }], 0)?;
+        seen(&all, 400, 180, 150)?;
+        puppet.ride(Foothold { mid: 300.0, foot: 120.0, side: 96.0 }, Swing::alone())?;
+        let there = seen(&all, 400, 180, 700)?;
+        there.keep("ridden").map_err(windows::core::Error::from)?;
+        let white = |x: i32, y: i32| there.at(x, y)[2] > 200;
+        assert!((290..335).any(|x| white(x, 117)) && white(270, 96) && !white(225, 96) && !(0..200).any(|x| white(x, 92)));
+        // And out of the leap nothing of it is left to see.
+        puppet.leap(300.0, 0.62, Foothold { mid: 120.0, foot: 100.0, side: 60.0 }, Foothold { mid: 120.0, foot: 130.0, side: 0.0 })?;
+        seen(&all, 400, 180, 260)?.keep("leap").map_err(windows::core::Error::from)?;
+        let gone = seen(&all, 400, 180, 1000)?;
+        assert!(gone.px.iter().all(|px| px[2] < 40));
+        Ok(())
+    }
+
+    /// Left alone it dozes off, by itself; and wakes at the first move of the pointer. (Told as if it had been left long ago.)
+    #[test]
+    fn it_dozes_off_and_wakes() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let all = engine.comp.CreateContainerVisual()?;
+        all.SetSize(Vector2 { X: 400.0, Y: 180.0 })?;
+        let at = Foothold { mid: 200.0, foot: 140.0, side: 192.0 };
+        let idle = lumbak_core::gesture::read(include_str!("../../../assets/brand/transparent/idle.svg"));
+        let sleep = lumbak_core::gesture::read(include_str!("../../../assets/brand/transparent/sleep.svg"));
+        let puppet = Puppet::new(&painter, at.side, Color { A: 255, R: 0, G: 0, B: 0 }, at, idle.as_ref().zip(sleep.as_ref()))?;
+        all.Children()?.InsertAtTop(puppet.visual())?;
+        // How high an eye is: the most dark there is in a column of the face.
+        let high = |name| -> Result<usize> {
+            let frame = seen(&all, 400, 180, 420)?;
+            frame.keep(name).map_err(windows::core::Error::from)?;
+            Ok((140..260).map(|x| (72..120).filter(|y| frame.at(x, *y)[2] < 64).count()).max().unwrap_or(0))
+        };
+        puppet.aim.StopAnimation(h!("Opacity"))?;
+        puppet.aim.SetOpacity(0.0)?;
+        let shut = high("asleep")?;
+        puppet.watch(Some((200.0, 92.0)))?;
+        let open = high("awake")?;
+        assert!(shut < 12 && open > 18, "{shut} {open}");
         Ok(())
     }
 }

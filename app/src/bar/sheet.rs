@@ -35,6 +35,7 @@ mod icons;
 pub mod moved;
 pub(super) mod languages;
 mod tiles;
+mod tour;
 mod usage;
 pub(super) mod welcome;
 pub(super) mod widgets;

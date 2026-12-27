@@ -193,6 +193,11 @@ impl Plate {
         Ok(())
     }
 
+    /// Set a private brush when motion is off.
+    pub fn tint_now(&self, to: Color) -> Result<()> {
+        self.brush.SetColor(to)
+    }
+
     /// Take another colour, not in a cut.
     pub fn tint(&self, to: Color) -> Result<()> {
         crate::glass::recolour(&self.comp, &self.brush.cast()?, to)
