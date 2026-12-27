@@ -24,6 +24,7 @@ use crate::calls;
 use crate::icons::Icon;
 use crate::taskbar::explorer_tray;
 use crate::wins;
+use lumbak_core::talk::{Says, says};
 use std::path::Path;
 use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -144,9 +145,10 @@ pub fn items(px: u32) -> Vec<Item> {
     list(&mut lock(&ICONS), px)
 }
 
-/// The picture that app has there now, at the size it gave it.
-pub fn picture_of(app: &str) -> Option<Arc<Icon>> {
-    lock(&ICONS).iter().find(|i| i.gone.is_none() && wins::same_key(&i.app, app))?.icon.clone()
+/// What Discord says there of the user: that of the apps that are `whose`. (It may have more than one icon, and an old one that says nothing new: the one that says
+/// the most.) None: it says nothing, or we don't have the tray.
+pub fn talks(whose: impl Fn(&str) -> bool) -> Option<Says> {
+    lock(&ICONS).iter().filter(|i| i.gone.is_none() && whose(&i.app)).filter_map(|i| says(&i.icon.as_ref()?.bgra)).max()
 }
 
 /// Windows' own sound, network and battery, which Explorer adds like any other program: the bar has its own of each.

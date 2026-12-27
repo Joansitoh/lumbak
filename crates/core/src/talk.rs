@@ -62,11 +62,38 @@ pub fn its_keys(found: &[(String, String)]) -> Option<[usize; 2]> {
     Some([key(0)?, key(1)?])
 }
 
-/// Whether that picture (BGRA) is the one Discord puts in the tray while the user is heard: a disc of bright green in place of its logo. In
-/// a call and silent it is a dark ring, seen through; and muted, a white sign crossed in red.
-pub fn is_heard(bgra: &[u8]) -> bool {
-    let green = bgra.chunks_exact(4).filter(|p| p[3] > 200 && p[1] >= 150 && p[1] > p[2].saturating_add(60) && p[1] > p[0].saturating_add(20)).count();
-    green * 10 > bgra.len() / 4 * 4
+/// What Discord says of the user with its picture in the tray, from the least to the most.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Says {
+    /// In no call, though it may still have the microphone open.
+    Out,
+    /// In one, and silent or muted.
+    In,
+    Heard,
+}
+
+/// What that picture (BGRA) says: a disc of bright green while the user is heard; a dark ring of green, seen through, while they are silent; a
+/// white sign crossed in red with the microphone or the sound muted; and in no call its logo, white, with a red dot at its top or without. None:
+/// it is none of these.
+pub fn says(bgra: &[u8]) -> Option<Says> {
+    let (mut bright, mut dark, mut white, mut crossed) = (0, 0, 0, 0);
+    let half = bgra.len() / 8;
+    for (n, p) in bgra.chunks_exact(4).enumerate().filter(|(_, p)| p[3] > 200) {
+        let [b, g, r] = [p[0], p[1], p[2]].map(i32::from);
+        match () {
+            () if g > r + 40 && g > b + 20 => *(if g >= 150 { &mut bright } else { &mut dark }) += 1,
+            () if n > half && r > 180 && g < 110 && b < 110 => crossed += 1,
+            () if r.min(g).min(b) > 200 => white += 1,
+            () => {}
+        }
+    }
+    let over = |many: usize, of_100: usize| many * 100 > bgra.len() / 4 * of_100;
+    match () {
+        () if over(bright, 40) => Some(Says::Heard),
+        () if over(dark, 8) => Some(Says::In),
+        () if over(white, 8) => Some(if over(crossed, 1) { Says::In } else { Says::Out }),
+        () => None,
+    }
 }
 
 /// How far what is drawn on a picture (BGRA, `side` px each way) begins from its edge, and how round its corners are, in parts of its side:
@@ -167,6 +194,11 @@ impl Calls {
     /// The one to tell of. (Who takes a call with another going on talks in the new one; when it ends, the other is back.)
     pub fn now(&self) -> Option<&Call> {
         self.0.last()
+    }
+
+    /// It is known that the one of that app is over.
+    pub fn over(&mut self, app: &str) {
+        self.0.retain(|call| !call.app.eq_ignore_ascii_case(app));
     }
 
     pub fn of(&self, app: &str) -> bool {
@@ -458,7 +490,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_green_disc_of_discord_says_that_the_user_is_heard() {
+    fn discords_picture_in_the_tray_says_how_the_user_is() {
         // 20 x 20, premultiplied: a disc of that colour on nothing, with its middle of another.
         let disc = |rim: [u8; 4], middle: [u8; 4]| -> Vec<u8> {
             (0..400).flat_map(|n| {
@@ -467,8 +499,21 @@ mod tests {
             }).collect()
         };
         let (bright, dark, white) = ([129, 181, 67, 255], [88, 123, 46, 255], [255; 4]);
-        assert!(is_heard(&disc(bright, bright)));
-        assert!(!is_heard(&disc(dark, [30, 40, 16, 90])) && !is_heard(&disc(white, white)) && !is_heard(&disc(bright, white)) && !is_heard(&[]));
+        assert_eq!(says(&disc(bright, bright)), Some(Says::Heard));
+        assert_eq!(says(&disc(dark, [30, 40, 16, 90])), Some(Says::In));
+        // White: the logo, with a red dot at its top or without; and crossed in red to its foot, it is a sign.
+        let red = |lines: std::ops::Range<usize>| {
+            let mut picture = disc(white, white);
+            lines.for_each(|n| picture[(n * 20 + n) * 4..][..8].copy_from_slice(&[71, 71, 240, 255, 71, 71, 240, 255]));
+            picture
+        };
+        assert_eq!([red(0..0), red(3..8), red(3..17)].map(|picture| says(&picture)), [Some(Says::Out), Some(Says::Out), Some(Says::In)]);
+        // And nothing that is something else.
+        assert_eq!([says(&[]), says(&disc([242, 101, 88, 255], [242, 101, 88, 255]))], [None; 2]);
+        let mut calls = Calls::default();
+        calls.heard(&apps(&[A, B]), Instant::now());
+        calls.over(&B.to_lowercase());
+        assert!(calls.of(A) && !calls.of(B));
         // And how round what is on it is: a circle, a square, and nothing.
         assert!(outline(&disc(white, white), 20).1 > 0.4);
         // A square of 28 with corners of 8, in one of 32.

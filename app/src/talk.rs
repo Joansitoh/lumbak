@@ -10,7 +10,7 @@ use lumbak_compose::{PAINTS, Painter, Result};
 use lumbak_core::settings::{Settings, Widget};
 use lumbak_core::sounds::Sound;
 use lumbak_core::state::State;
-use lumbak_core::talk::{Keys, RINGS, What, is_heard, keys, mutes_itself};
+use lumbak_core::talk::{Keys, RINGS, Says, What, keys, mutes_itself};
 use lumbak_core::toast::Tone;
 use lumbak_core::wins::Click;
 use lumbak_platform::notes::{self, Note};
@@ -39,6 +39,8 @@ pub struct Talks {
     /// When that toast came; and the one that was answered here, which may still be among the notifications.
     since: Option<Instant>,
     answered: Option<u32>,
+    /// Discord says in the tray that it is in no call.
+    out: bool,
     /// How many times something was asked to be muted, or not. (What Windows says before it has done them all is old.)
     asked: u32,
     /// A timer of the thread, 0 if there is none: the next second of the call, or the ring that nobody answers.
@@ -64,7 +66,7 @@ impl Talks {
             chosen.widgets = vec![Widget::Talk];
             std::thread::spawn(move || pretend(play));
         }
-        let mut talks = Talks { follow: None, real, call: (!real && !fake).then(|| made_up(0)), own: false, rings: None, since: None, answered: None, asked: 0, timer: 0, tell: came };
+        let mut talks = Talks { follow: None, real, call: (!real && !fake).then(|| made_up(0)), own: false, rings: None, since: None, answered: None, out: false, asked: 0, timer: 0, tell: came };
         talks.want(chosen, pins);
         talks
     }
@@ -120,12 +122,19 @@ impl Talks {
     /// Whether the user is heard now, by the picture Discord has in the tray: it says so there, and no other app does. Whether that is news.
     fn listen(&mut self) -> bool {
         let Some(call) = self.call.as_mut().filter(|call| self.real && mutes_itself(&call.app)) else { return false };
-        let now = tray::picture_of(&call.app).is_some_and(|icon| is_heard(&icon.bgra));
+        let now = tray::talks(|app| wins::same_key(app, &call.app)) == Some(Says::Heard);
         std::mem::replace(&mut call.heard, now) != now
     }
 
     /// Something in the tray is another.
     pub fn tray(&mut self, bars: &[Bar]) -> Result<()> {
+        // (That a call is over, or isn't any more, is for who follows them.)
+        if let Some(follow) = &self.follow
+            && let out = tray::talks(mutes_itself) == Some(Says::Out)
+            && std::mem::replace(&mut self.out, out) != out
+        {
+            follow.tray();
+        }
         if self.listen() { bars.iter().try_for_each(|bar| bar.hears(self.call.as_ref())) } else { Ok(()) }
     }
 
@@ -392,7 +401,7 @@ mod tests {
     use std::time::SystemTime;
 
     fn talks(real: bool) -> Talks {
-        Talks { follow: None, real, call: None, own: false, rings: None, since: None, answered: None, asked: 0, timer: 0, tell: || {} }
+        Talks { follow: None, real, call: None, own: false, rings: None, since: None, answered: None, out: false, asked: 0, timer: 0, tell: || {} }
     }
 
     fn note(id: u32, rings: bool, ago: Duration) -> Note {

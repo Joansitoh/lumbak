@@ -13,9 +13,9 @@
 
 use crate::discord::Discord;
 use crate::sessions::{OnCreated, OnSession, Say};
-use crate::{status, wins};
+use crate::{status, tray, wins};
 use lumbak_core::sounds::{self, Sound};
-use lumbak_core::talk::{Calls, Owed, What, mutes_itself, talks};
+use lumbak_core::talk::{Calls, Owed, Says, What, mutes_itself, talks};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -104,6 +104,11 @@ impl Follow {
         _ = self.to.send(Say::Moved);
     }
 
+    /// Discord's picture in the tray says something else.
+    pub fn tray(&self) {
+        _ = self.to.send(Say::Moved);
+    }
+
     /// Whether somebody sees a bar: with nobody there, no app is asked how it is.
     pub fn seen(&self, seen: bool) {
         if std::mem::replace(&mut lock(&self.shared).unseen, !seen) == seen {
@@ -152,6 +157,14 @@ fn run(to: Sender<Say>, from: Receiver<Say>, shared: &Mutex<Shared>, mut owed: O
             let mut hear = active(&microphones);
             // (Muted by itself it may let go of the microphone, and is still in the call as long as it plays.)
             hear.extend(discord.iter().filter(|d| d.is_muted(What::Microphone) == Some(true) && active(outputs.as_deref().unwrap_or_default()).contains(&d.app)).map(|d| d.app.clone()));
+            // (Discord may keep it open with the call over: that it is, it says in the tray.)
+            hear.retain(|app| {
+                let over = mutes_itself(app) && tray::talks(|its| wins::same_key(its, app)) == Some(Says::Out);
+                if over {
+                    calls.over(app);
+                }
+                !over
+            });
             calls.heard(&hear, Instant::now());
         } else {
             calls = Calls::default();
