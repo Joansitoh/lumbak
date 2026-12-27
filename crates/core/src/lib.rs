@@ -36,6 +36,7 @@ pub mod pill;
 pub mod played;
 pub mod quick;
 pub mod search;
+pub mod sections;
 pub mod settings;
 pub mod sounds;
 pub mod spring;
