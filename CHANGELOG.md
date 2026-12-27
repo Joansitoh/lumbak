@@ -22,7 +22,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Ask Lumbi “what can you do?” and it tells you, with examples.
 - Each value of the system widget can be on the bar, or only in the panel a click opens.
 - Choose the background color of the taskbar, its panels and its menus, and how much shows through: Settings > Colors.
-- Move each pill to the left, the middle or the right of the taskbar: right-click it, choose Arrange the bar, and drag them there.
+- Move each pill to the left, the middle or the right of the taskbar by dragging it, at any time. To keep them where they are, right-click the taskbar and choose Lock the taskbar (also in Settings > Bar and apps).
+- The Start menu in the main pill can open in the middle of the screen too: Settings > Start menu > Where it opens.
 - The Start button can have any picture of your PC, and any colour: Settings > Start menu.
 - Right-click the recycle bin, in the Start menu or on the taskbar, to empty it.
 - A volume mixer in the quick settings: the button under the volume opens a slider for each app, and stays where it is so another click closes it.

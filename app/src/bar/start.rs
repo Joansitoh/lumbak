@@ -924,12 +924,12 @@ impl Bar {
         self.start_in_pill() || self.chosen.start_user || self.chosen.start_power || self.blocks().is_some()
     }
 
-    /// Where the menu goes: over its tile, or in the middle of the screen; or on the pill.
+    /// Where the menu goes: over its tile, or in the middle of the screen; or on the pill, which goes to the middle too.
     fn start_frame(&self) -> Frame {
         let own = !self.start_in_pill();
         // The bar may be out of the way: it comes back at once, so the menu goes by where it will be.
         let (tile, pill) = (self.run(self.start_tile()), self.screen.lay(self.panel_at(Panel::Home)));
-        let foot = if own { self.floor() } else { pill.y + pill.h - self.sunk() };
+        let foot = if own || self.centred() { self.floor() } else { pill.y + pill.h - self.sunk() };
         let (edge, wide, columns) = match self.home_wide() {
             _ if own => (self.px(EDGE), self.px(CELL.0) * COLUMNS as f32, COLUMNS),
             (w, edge) => (edge, w - 2.0 * edge, FEW),
@@ -1807,7 +1807,13 @@ pub fn steps(kind: StartMenu) -> Vec<Step> {
         step("lock and power go (from its own tile, the whole foot)", |s| s.start_power = false),
     ];
     if kind == StartMenu::Pill {
-        all.push(step("the greeting goes", |s| s.start_greeting = false));
+        all.extend([
+            step("the greeting goes", |s| s.start_greeting = false),
+            step("it goes to the middle", |s| s.start_place = StartPlace::Middle),
+            turn("the menu goes into its pill", |_| {}),
+            turn("it opens in the middle", |_| {}),
+            step("it goes back to its pill", |s| s.start_place = StartPlace::Tile),
+        ]);
     }
     all.extend([
         turn("the menu goes", |_| {}),

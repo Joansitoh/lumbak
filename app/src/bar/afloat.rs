@@ -178,9 +178,10 @@ impl Bar {
 
     /// Where the player would be if it were this bar's panel, open: so big.
     fn home_from(&mut self, size: (f32, f32)) -> Shape {
-        let was = (self.open.replace(Panel::Home), std::mem::replace(&mut self.home.size, size));
+        // (`plain`: by its pill, wherever the Start menu opens.)
+        let was = (self.open.replace(Panel::Home), std::mem::replace(&mut self.home.size, size), std::mem::replace(&mut self.plain, true));
         let at = self.panel_at(Panel::Home);
-        (self.open, self.home.size) = was;
+        (self.open, self.home.size, self.plain) = was;
         at
     }
 

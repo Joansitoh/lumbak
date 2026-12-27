@@ -69,8 +69,8 @@ Máx.
 Done
 Pronto
 
-Arrange the bar
-Organizar a barra
+Lock the taskbar
+Bloquear a barra de tarefas
 
 Settings
 Configurações
@@ -1075,11 +1075,11 @@ Esvaziar Lixeira
 Where it opens
 Onde abre
 
-Only if Start has its own button.
-Só se o Iniciar tiver seu próprio botão.
+In the middle it always opens in the same place.
+No centro, abre sempre no mesmo lugar.
 
-Over its button
-Sobre o botão
+Where you click
+Onde você clica
 
 In the middle
 No centro
@@ -1318,6 +1318,9 @@ Espanhol
 
 Portuguese (Brazil)
 Português (Brasil)
+
+If off, drag any part of the bar to move it.
+Se desativar, arraste qualquer parte da barra para movê-la.
 
 Order of the bar
 Ordem da barra
@@ -1819,8 +1822,8 @@ Arraste-os pela barra. Com o botão direito você fixa um.
 Put it in your order
 Deixe na sua ordem
 
-Drag the apps. For the rest, right click and Arrange the bar.
-Arraste os apps. Para o resto, botão direito e Organizar a barra.
+Drag the apps, and any other part of the bar too.
+Arraste os apps, e também qualquer outra parte da barra.
 
 All set
 Tudo pronto

@@ -2819,6 +2819,7 @@ fn run() -> Result<()> {
                 cards.space(&mut bars, &painter)?;
             } else if m.hwnd.is_invalid() && m.message == WM_HOTKEY {
                 pull.escape();
+                hand::escape(&bars);
             } else if m.hwnd.is_invalid() && m.message == WM_UPDATE {
                 match m.wParam.0 {
                     update::RESTART if trial => eprintln!("would restart"),
@@ -3379,8 +3380,7 @@ fn run() -> Result<()> {
                 // Where the pins are written down. None in a trial with no folder of its own.
                 let keep = (!trial || has("--data")).then_some(&*data);
                 if let Some(act) = act {
-                    // (A loose bar takes the keyboard over from the menu; the rest give it back.)
-                    if act == Act::Arrange { bars[i].menu_away()? } else { dismiss(&mut bars, &mut opened)? }
+                    dismiss(&mut bars, &mut opened)?;
                     match (act, about.take()) {
                         (Act::New | Act::Minimize | Act::Close | Act::End | Act::Tasks | Act::Quit, _) if trial => eprintln!("would do: {act:?}"),
                         (Act::Quit, _) => PostQuitMessage(0),
@@ -3391,22 +3391,14 @@ fn run() -> Result<()> {
                         (Act::Notices, _) if trial => eprintln!("would do: {act:?}"),
                         (Act::Notices, _) => wins::launch("ms-settings:notifications"),
                         (Act::Settings, _) => Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, tab)?,
-                        (Act::Arrange, _) if bars[i].opened() == Some(Panel::Arrange) => start_away(&mut bars, i, &mut opened, true)?,
-                        // A loose bar takes the keyboard, like a panel, to know when to go.
-                        (Act::Arrange, _) => {
-                            let before = match opened.take() {
-                                Some((of, before)) => {
-                                    if let Some(bar) = bars.iter_mut().find(|b| b.screen.input() == of) {
-                                        bar.open(None)?;
-                                    }
-                                    before
-                                }
-                                None => GetForegroundWindow(),
-                            };
-                            opened = Some((h, before));
-                            bars[i].arrange(&painter)?;
-                            if !trial {
-                                post(WM_KEYBOARD);
+                        (Act::Lock, _) => {
+                            chosen.lock_bar ^= true;
+                            if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| chosen.save(dir))) {
+                                eprintln!("lumbak: the settings weren't saved: {e}");
+                            }
+                            bars.iter_mut().try_for_each(|bar| bar.set(&chosen))?;
+                            if let Some(open) = &mut sheet {
+                                open.tell(&painter, &chosen)?;
                             }
                         }
                         (Act::Rename, Some(b)) => {
@@ -3512,7 +3504,7 @@ fn run() -> Result<()> {
                 } {
                     folders::named(&mut bars[i], &painter, &mut pins, keep, true)?;
                 }
-                // What is dragged along the bar, and a loose bar, have the pointer before the rest.
+                // What is dragged along the bar has the pointer before the rest.
                 let order = (chosen.order, chosen.order_cuts);
                 if hand::point(&e, i, &mut hand::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons, apps: &mut apps, pins: &mut pins, chosen: &mut chosen, data: keep, trial })? {
                     folders::done(&e, &mut bars, i, &mut opened)?;
@@ -3620,7 +3612,7 @@ fn run() -> Result<()> {
                         // where it has nothing else to do.
                         let side = matches!(e, Event::Sideways(..));
                         // (On a flat bar, from one row of apps to another, over them alone.)
-                        let along = if bars[i].flat() { bars[i].on_rows(at.0, at.1) } else { side || GetKeyState(0x10 /* Shift */) < 0 || matches!(bars[i].hit(at.0, at.1).map(|hit| bars[i].meant(hit)), None | Some(Hit::App(_) | Hit::Start | Hit::Widget(_) | Hit::Clock | Hit::Part(_))) };
+                        let along = if bars[i].flat() { bars[i].on_rows(at.0, at.1) } else { side || GetKeyState(0x10 /* Shift */) < 0 || matches!(bars[i].hit(at.0, at.1).map(|hit| bars[i].meant(hit)), None | Some(Hit::App(_) | Hit::Start | Hit::Widget(_) | Hit::Clock)) };
                         if along && bars[i].travel(if side { notches } else { -notches })? {
                             // What was over an app went by with it; and another thing is under the pointer.
                             ask(&mut wanted, &mut waiting, None, h, None);
@@ -4213,7 +4205,7 @@ fn run() -> Result<()> {
                             Some(Hit::Start) => flyouts::start(),
                             Some(Hit::Desktop) if trial => eprintln!("would open: the desktop"),
                             Some(Hit::Desktop) => flyouts::desktop(),
-                            Some(Hit::Lumbi(_) | Hit::Notes | Hit::Sign(_) | Hit::Peek(_) | Hit::Home(_) | Hit::Again | Hit::Page(_) | Hit::Found(_) | Hit::Part(_) | Hit::Arrow | Hit::Drawer | Hit::Inside(_) | Hit::Head | Hit::Folder | Hit::Flyout) => {}
+                            Some(Hit::Lumbi(_) | Hit::Notes | Hit::Sign(_) | Hit::Peek(_) | Hit::Home(_) | Hit::Again | Hit::Page(_) | Hit::Found(_) | Hit::Arrow | Hit::Drawer | Hit::Inside(_) | Hit::Head | Hit::Folder | Hit::Flyout) => {}
                             // Windows 10's arrows, to another row of apps.
                             Some(Hit::Turn(next)) => {
                                 bars[i].travel(if next { 1.0 } else { -1.0 })?;

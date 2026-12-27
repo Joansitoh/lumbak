@@ -1201,7 +1201,7 @@ impl Bar {
         let (over, under) = (self.home.over, self.home.under);
         // On a low screen some of it gives way.
         let (tall, last) = (if self.month_apart() { 0.0 } else { self.month_high() }, edge - px(6.0));
-        let room = self.tallest();
+        let room = self.home_tall();
         // (With the Start menu in it, the user may want it without its head.)
         let greets = !self.start_in_pill() || self.chosen.start_greeting;
         let rest = over + if greets { px(HEAD) } else { 0.0 } + if home.track.is_some() { px(PLAYING + 12.0) } else { 0.0 } + px(ROW + 12.0) + last + under;

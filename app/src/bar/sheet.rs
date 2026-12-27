@@ -1015,7 +1015,8 @@ impl Plan<'_> {
         let tints = icons::start_tints(chosen, self.free == Some(Hue::Start));
         let place = |to| Some(with(&|s| s.start_place = to));
         let over = chosen.start_place == StartPlace::Tile;
-        let places = [(say("Over its button", "Sobre su botón"), place(StartPlace::Tile), over), (say("In the middle", "En el centro"), place(StartPlace::Middle), !over)];
+        // (True of its button and of the main pill: the page is the same for both.)
+        let places = [(say("Where you click", "Donde haces clic"), place(StartPlace::Tile), over), (say("In the middle", "En el centro"), place(StartPlace::Middle), !over)];
         let width = (
             say("Width", "Ancho"),
             say("In columns. Or press its pencil and drag its side.", "En columnas. O pulsa su lápiz y arrastra el borde."),
@@ -1037,9 +1038,9 @@ impl Plan<'_> {
             ),
             (
                 say("Where it opens", "Dónde se abre"),
-                say("Only if Start has its own button.", "Solo si Inicio tiene su propio botón."),
+                say("In the middle it always opens in the same place.", "En el centro se abre siempre en el mismo sitio."),
                 Control::Words(&places),
-                tile,
+                ours,
             ),
             (
                 say("Open with the Windows key", "Abrir con la tecla Windows"),
@@ -1270,6 +1271,12 @@ impl Plan<'_> {
                         say("When there are too many apps", "Si hay demasiadas apps"),
                         say("Shrink the bar, or move along it with the wheel.", "Encoger la barra, o moverte por ella con la rueda."),
                         Control::Words(&[(say("Shrink", "Encoger"), overflow(settings::Overflow::Compress), !scrolls), (say("Scroll", "Desplazar"), overflow(settings::Overflow::Scroll), scrolls)]),
+                        ours,
+                    ),
+                    (
+                        say("Lock the taskbar", "Bloquear la barra de tareas"),
+                        say("If off, drag any part of the bar to move it.", "Si lo desactivas, arrastra cualquier parte de la barra para moverla."),
+                        Control::Switch(chosen.lock_bar, Some(with(&|s| s.lock_bar ^= true))),
                         ours,
                     ),
                     (
@@ -3002,15 +3009,16 @@ mod tests {
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         let texts = [0; 7].map(|_| Text::new(&painter, 13.0, 400, WHITE).unwrap());
-        // The three cards, and: the marks, their colours, the two places and the key; the parts (the greeting is only the pill's).
-        for (start_menu, awake) in [(StartMenu::Tile, 6 + 9 + 2 + 1 + 5 + 3), (StartMenu::Pill, 1 + 6 + 3), (StartMenu::Windows, 0)] {
+        // The three cards, and: the marks and their colours, only of a tile; the two places and the key; the parts (the greeting is
+        // only the pill's).
+        for (start_menu, awake) in [(StartMenu::Tile, 6 + 9 + 2 + 1 + 5 + 3), (StartMenu::Pill, 2 + 1 + 6 + 3), (StartMenu::Windows, 0)] {
             let chosen = Settings { start_menu, ..Settings::default() };
             let mut plan = Plan::new(&texts, 1.0);
             plan.page(Tab::Start, &chosen, 660.0)?;
             assert_eq!(plan.spots.len(), 3 + awake, "{start_menu:?}");
-            // (One of the marks, one of their colours and one of the two places are the ones there are.)
+            // (One of the two places is the one there is; and one of the marks, and one of their colours.)
             let others = plan.spots.iter().filter(|(_, act)| *act != Act::Become(chosen.clone())).count();
-            assert_eq!(others, 2 + awake - if start_menu == StartMenu::Tile { 3 } else { 0 });
+            assert_eq!(others, 2 + awake - match start_menu { StartMenu::Tile => 3, StartMenu::Pill => 1, StartMenu::Windows => 0 });
         }
         Ok(())
     }
@@ -3120,7 +3128,7 @@ mod tests {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };
-                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.notices_full_screen, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock, s.clock_in_status, s.notifications), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order, s.resume_apps);
+                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.notices_full_screen, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock, s.clock_in_status, s.notifications), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), (s.order, s.lock_bar), s.resume_apps);
                 assert!(asleep(to) == asleep(&from), "{}", entry.name);
                 // What a click would change, all together.
                 read.screens = if to.screens != from.screens { to.screens } else { read.screens };

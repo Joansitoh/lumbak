@@ -60,14 +60,16 @@ impl Bar {
         }
     }
 
-    /// That panel is about to open: over the clock, if that is what was clicked, for it may be far from the pill.
-    pub(super) fn comes_from(&mut self, panel: Panel) {
+    /// That panel is about to open: over the clock, if that is what was clicked, for it may be far from the pill. (On its way to the
+    /// middle the pill goes over the others.)
+    pub(super) fn comes_from(&mut self, panel: Panel) -> Result<()> {
         if let Some(b) = &mut self.base {
             let clock = b.pressed.take() == Some(Part::Clock);
             if panel == Panel::Home {
                 b.home = if clock { Part::Clock } else { Part::Pill };
             }
         }
+        if panel == Panel::Home && !self.apart() && self.centred() { self.pill.raise() } else { Ok(()) }
     }
 
     /// The ground goes to its place, and the light stays under its part: the one in the hand, the one under the pointer, or
@@ -93,9 +95,9 @@ impl Bar {
         if bright(lit) != bright(was) { b.wash.fade(bright(lit)) } else { Ok(()) }
     }
 
-    /// The pointer is there, or gone. (The apps have a light of their own, but for a loose bar's.)
+    /// The pointer is there, or gone. (The apps have a light of their own.)
     pub(super) fn point_base(&mut self, at: Option<(f32, f32)>) -> Result<()> {
-        let on = at.and_then(|(x, y)| self.part_at(x, y)).filter(|part| *part != Part::Apps || self.open == Some(Panel::Arrange));
+        let on = at.and_then(|(x, y)| self.part_at(x, y)).filter(|part| *part != Part::Apps);
         let Some(b) = self.base.as_mut().filter(|b| b.on != on) else { return Ok(()) };
         (b.on, b.pressed) = (on, None);
         self.lay_base()
@@ -244,22 +246,20 @@ mod tests {
         Ok(())
     }
 
-    /// Loose, a part is taken to the other end along the bar, never out of it, and its light goes with it.
+    /// A part is taken to the other end along the bar, never out of it, and its light goes with it.
     #[test]
     fn a_part_is_dragged_to_the_other_end() -> Result<()> {
         for edge in Edge::ALL {
             let mut t = seen(edge, 1.0)?;
-            t.bar.arrange(&t.painter)?;
             let (x, y) = middle(t.bar.shapes()[Part::Clock as usize]);
             t.bar.grasp(x, y);
-            for along in [40.0, 0.0] {
+            for along in [t.bar.along_at(x, y), 40.0, 0.0] {
                 t.bar.haul(&t.painter, along)?;
             }
             let (held, ground) = (t.bar.clock.to(), t.bar.ground());
             assert_eq!(t.bar.run(held).0, 0.0, "{edge:?}");
             assert_eq!((t.bar.screen.lay(held).y, t.bar.base.as_ref().unwrap().lit.get()), (t.bar.screen.lay(ground).y, Some((Part::Clock, true))), "{edge:?}");
             assert!(matches!(t.bar.let_go()?, Some(Dropped::Part(order, _)) if order[0] == Part::Clock), "{edge:?}");
-            t.bar.open(None)?;
             assert_eq!(t.bar.run(t.bar.shapes()[Part::Clock as usize]).0, 0.0, "{edge:?}");
         }
         Ok(())
@@ -370,9 +370,6 @@ mod tests {
         t.bar.menu(&t.engine, &t.painter, at, None)?;
         t.seen("base-menu")?;
         t.bar.menu_away()?;
-        t.bar.arrange(&t.painter)?;
-        t.bar.point(Some(middle(row[Part::Pill as usize])))?;
-        t.seen("base-loose")?;
         Ok(())
     }
 }

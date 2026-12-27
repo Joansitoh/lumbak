@@ -45,7 +45,7 @@ impl Bar {
     /// Is anything open that came out of this bar? While there is, the bar stays: whatever comes to
     /// open here says so in this place and nowhere else.
     fn engaged(&self) -> bool {
-        self.open.is_some() || self.peek.is_some() || self.gaze.is_some() || self.menu.is_some() || self.start.is_some() || self.docked || self.answering()
+        self.open.is_some() || self.peek.is_some() || self.gaze.is_some() || self.menu.is_some() || self.start.is_some() || self.docked || self.carrying() || self.answering()
     }
 
     fn reasons(&self) -> Reasons {

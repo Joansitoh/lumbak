@@ -1,5 +1,5 @@
 //! The menu of a right click: over an app or a widget, what can be done with it and nothing else; where there is
-//! none nor a tray icon, the bar's own: putting it in order, the settings, and quitting. A sheet of glass that is born
+//! none nor a tray icon, the bar's own: locking it, the settings, and quitting. A sheet of glass that is born
 //! small where the click was, grows to its size over the bar, and goes back there when it goes.
 //!
 //! It is painted once, when it opens. The light under the item pointed at is a [`Plate`]: the
@@ -66,8 +66,8 @@ pub enum Act {
     Hide(Widget),
     /// Lumbi listens for its name, or no longer.
     Wake,
-    /// Make the bar loose to put it in another order, or be done with that.
-    Arrange,
+    /// The bar's parts can't be dragged, or can again.
+    Lock,
     Settings,
     /// Open Windows' Task Manager.
     Tasks,
@@ -113,13 +113,14 @@ impl About<'_> {
     }
 }
 
-/// What the menu offers, in groups: the things of what it is about, or the bar's, which may be `loose`. With `end`
+/// What the menu offers, in groups: the things of what it is about, or the bar's, which may be `locked`. With `end`
 /// (`Settings::end_task`), an app that has a window can be ended too.
-fn groups(of: Option<Of>, loose: bool, end: bool) -> Vec<Vec<Item>> {
+fn groups(of: Option<Of>, locked: bool, end: bool) -> Vec<Vec<Item>> {
     let item = |act, sign, name: &str, able| Item { act, sign, name: name.to_string(), able };
     let Some(of) = of else {
         return vec![vec![
-            if loose { item(Act::Arrange, "\u{E73E}", crate::say("Done", "Listo"), true) } else { item(Act::Arrange, "\u{E7C2}", crate::say("Arrange the bar", "Organizar la barra"), true) },
+            // (A tick, or nothing: as Windows says it.)
+            item(Act::Lock, if locked { "\u{E73E}" } else { "" }, crate::say("Lock the taskbar", "Bloquear la barra de tareas"), true),
             item(Act::Settings, "\u{E713}", crate::say("Settings", "Ajustes"), true),
         ], vec![
             item(Act::Tasks, "\u{E9D9}", crate::say("Task Manager", "Administrador de tareas"), true),
@@ -296,10 +297,10 @@ impl Bar {
     pub fn menu(&mut self, engine: &Engine, painter: &Painter, (x, y): (f32, f32), about: Option<&About>) -> Result<()> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
-        let mut groups = groups(about.map(|a| a.of), self.open == Some(Panel::Arrange), self.chosen.end_task);
+        let mut groups = groups(about.map(|a| a.of), self.chosen.lock_bar, self.chosen.end_task);
         if about.is_some_and(|a| matches!(a.of, Of::Widget(Widget::Lumbi))) { groups.insert(0, vec![wake(self.chosen.lumbi_wake)]); }
         // (A flat bar has one order: Windows'.)
-        groups.iter_mut().filter(|_| self.flat()).for_each(|g| g.retain(|item| item.act != Act::Arrange));
+        groups.iter_mut().filter(|_| self.flat()).for_each(|g| g.retain(|item| item.act != Act::Lock));
         // (Without that the settings would be alone between two lines: the Task Manager is with them.)
         if self.flat() && about.is_none() {
             let next = groups.remove(1);
@@ -495,13 +496,15 @@ mod tests {
 
     #[test]
     fn the_bar_offers_only_what_concerns_lumbak() {
-        assert_eq!(acts(None), [Act::Arrange, Act::Settings, Act::Tasks, Act::Quit]);
+        assert_eq!(acts(None), [Act::Lock, Act::Settings, Act::Tasks, Act::Quit]);
+        let tick = |locked| groups(None, locked, true)[0][0].sign;
+        assert_eq!([tick(false), tick(true)], ["", "\u{E73E}"]);
     }
 
     #[test]
     fn a_widget_is_configured_or_hidden_a_group_for_each() {
         let bar: Vec<Vec<Act>> = groups(None, false, true).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
-        assert_eq!(bar, [vec![Act::Arrange, Act::Settings], vec![Act::Tasks], vec![Act::Quit]]);
+        assert_eq!(bar, [vec![Act::Lock, Act::Settings], vec![Act::Tasks], vec![Act::Quit]]);
         let groups: Vec<Vec<Act>> = groups(Some(Of::Widget(Widget::Load)), false, true).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
         assert_eq!(groups, [[Act::Configure(Widget::Load)], [Act::Hide(Widget::Load)]]);
     }
