@@ -4200,7 +4200,6 @@ fn run() -> Result<()> {
                                     Spot::Hush(id) => mixer::hush(id),
                                     Spot::Edit(on) => bars[i].quick_edit(on),
                                     Spot::Shelf(n) => bars[i].quick_shelf(n),
-                                    Spot::Add(tile) => quick::edit(&Change::Add(tile), &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?,
                                     Spot::Away(tile) => quick::edit(&Change::Away(tile), &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?,
                                     Spot::Page(n) => bars[i].quick_page(n),
                                     Spot::Mode(mode) => quick::work(mode, &mut tuned),

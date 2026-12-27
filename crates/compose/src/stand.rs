@@ -98,9 +98,33 @@ impl Stand {
 
     /// A new piece of `w` x `h` px, over the others. Paint it and [`put`](Piece::put) it somewhere.
     pub fn piece(&self, w: u32, h: u32) -> Result<Piece> {
+        self.hung(&self.foot, w, h)
+    }
+
+    /// The same in another piece: its place counts from that one's top left corner, and up from it.
+    pub fn within(&self, holder: &Piece, w: u32, h: u32) -> Result<Piece> {
+        self.hung(holder.surface.visual(), w, h)
+    }
+
+    fn hung(&self, from: &SpriteVisual, w: u32, h: u32) -> Result<Piece> {
         let surface = Surface::of(&self.comp, &self.surfaces, w, h)?;
-        self.foot.Children()?.InsertAtTop(surface.visual())?;
-        Ok(Piece { surface, x: RefCell::new((0.0, Motion::rest(0.0))), up: RefCell::new((0.0, Motion::rest(0.0))) })
+        from.Children()?.InsertAtTop(surface.visual())?;
+        Ok(Piece { surface, x: RefCell::new((0.0, Motion::rest(0.0))), up: RefCell::new((0.0, Motion::rest(0.0))), times: RefCell::new(Motion::rest(1.0)) })
+    }
+
+    /// That piece is there now, as with [`Piece::hold`]. `rides`: the foot may be on its way, in a glass whose top stays, and the piece
+    /// goes with it, so that it is under the pointer all the while.
+    pub fn hold(&self, piece: &Piece, x: f32, up: f32, rides: bool) -> Result<()> {
+        piece.hold(x, up)?;
+        let (tall, motion) = *self.tall.borrow();
+        if !rides || !motion.moving(Instant::now()) {
+            return Ok(());
+        }
+        let (to, own) = &mut *piece.up.borrow_mut();
+        (*to, *own) = (up, motion);
+        own.shift(up - tall);
+        let visual = piece.surface.visual();
+        visual.StartAnimation(h!("Offset.Y"), &Swing::like(motion.feel()).spring(&self.comp, own, up, -1.0)?)
     }
 }
 
@@ -119,6 +143,8 @@ pub struct Piece {
     /// there.
     x: RefCell<(f32, Motion)>,
     up: RefCell<(f32, Motion)>,
+    /// And of the one that takes it to its own size.
+    times: RefCell<Motion>,
 }
 
 impl Piece {
@@ -135,9 +161,20 @@ impl Piece {
         let visual = self.surface.visual();
         visual.SetCenterPoint(Vector3::default())?;
         for name in [h!("Scale.X"), h!("Scale.Y")] {
-            visual.StartAnimation(name, &swing.spring(&visual.Compositor()?, &mut Motion::rest(from), to, 1.0)?)?;
+            let mut times = Motion::rest(from);
+            visual.StartAnimation(name, &swing.spring(&visual.Compositor()?, &mut times, to, 1.0)?)?;
+            *self.times.borrow_mut() = times;
         }
         Ok(())
+    }
+
+    /// Be where `old` is, wherever that is on its way, and as big: `times` this one's own size when that one is at its own. It comes to its
+    /// own as `swing` says, and [`Piece::go`] takes it from there to its place.
+    pub fn takes(&self, old: &Piece, times: f32, swing: Swing) -> Result<()> {
+        let now = Instant::now();
+        // (No place is this one's yet: wherever it is told to go, it goes.)
+        (*self.x.borrow_mut(), *self.up.borrow_mut()) = ((f32::NAN, old.x.borrow().1), (f32::NAN, old.up.borrow().1));
+        self.size(times * old.times.borrow().value(now), 1.0, swing)
     }
 
     /// How far over the foot its top is, or is going to be.
@@ -279,6 +316,45 @@ mod tests {
     use super::*;
     use crate::{Engine, Shape};
     use std::time::Duration;
+
+    /// One in the hand stays under a still pointer while the foot of a glass that hangs goes down.
+    #[test]
+    fn a_piece_held_stays_where_it_is_as_the_foot_goes() -> Result<()> {
+        let engine = Engine::new()?;
+        let stand = Stand::new(&Painter::new(&engine)?, 360.0)?;
+        stand.hangs.set(true);
+        stand.tall(400.0, None)?;
+        let piece = stand.piece(10, 10)?;
+        stand.hold(&piece, 0.0, 380.0, true)?;
+        stand.tall(464.0, Some(Swing::grows()))?;
+        for _ in 0..3 {
+            stand.hold(&piece, 0.0, 444.0, true)?;
+            for ms in [0, 20, 60, 150, 600] {
+                let when = Instant::now() + Duration::from_millis(ms);
+                assert!((stand.tall.borrow().1.value(when) - piece.up.borrow().1.value(when) - 20.0).abs() < 0.05, "at {ms} ms");
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        Ok(())
+    }
+
+    /// One that takes the place of another halfway goes on from there.
+    #[test]
+    fn a_piece_that_takes_anothers_place_goes_on_from_it() -> Result<()> {
+        let engine = Engine::new()?;
+        let stand = Stand::new(&Painter::new(&engine)?, 360.0)?;
+        let holder = stand.piece(1, 1)?;
+        let (old, new) = (stand.within(&holder, 10, 10)?, stand.within(&holder, 20, 20)?);
+        old.put(0.0, 0.0)?;
+        old.go(100.0, -50.0, Swing::alone())?;
+        std::thread::sleep(Duration::from_millis(30));
+        new.takes(&old, 0.5, Swing::alone())?;
+        new.go(100.0, -50.0, Swing::alone())?;
+        let now = Instant::now();
+        assert!((new.x.borrow().1.value(now) - old.x.borrow().1.value(now)).abs() < 8.0 && new.x.borrow().1.value(now) > 1.0);
+        assert!(new.goes_across() == 100.0 && new.times.borrow().value(now) < 0.8 && new.times.borrow().value(now + Duration::from_secs(2)) > 0.99);
+        Ok(())
+    }
 
     /// What rides with the glass's top (the panel's head) stays where it is in the glass all the way, also
     /// when the glass turns around halfway: one swing for both.

@@ -1950,8 +1950,8 @@ Copia a cor de qualquer ponto da tela.
 Takes a picture of the part of the screen you choose.
 Captura a parte da tela que você escolher.
 
-Sound, network, Bluetooth and power, two per row.
-Som, rede, Bluetooth e energia, dois por linha.
+Each one says how it is, two per row.
+Cada um diz como está, dois por linha.
 
 The volume and the brightness of each screen.
 O volume e o brilho de cada tela.
@@ -1974,8 +1974,17 @@ Nenhum app está tocando som
 Windows' volume mixer
 Mixer de volume do Windows
 
-Drag to reorder
-Arraste para reordenar
+{many} unread
+{many} não lidas
+
+Drag to move or resize
+Arraste para mover ou redimensionar
+
+Drag a button here to make it wide
+Arraste um botão aqui para deixá-lo largo
+
+Drag a button here to make it small
+Arraste um botão aqui para deixá-lo pequeno
 
 Add blocks
 Adicionar blocos

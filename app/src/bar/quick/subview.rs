@@ -190,7 +190,7 @@ fn items<'a>(tile: Tile, q: &Quick<'a>) -> Vec<Item<'a>> {
 
 /// The piece of that tile, among those.
 pub(super) fn tile(parts: &[Part], of: Option<Tile>) -> Option<&Part> {
-    parts.iter().find(|p| matches!(p.inside, Inside::Tile { .. }) && p.key.tile() == of)
+    parts.iter().find(|p| matches!(p.inside, Inside::Tile(_)) && p.key.tile() == of)
 }
 
 /// The sign and the name of a subview's tile go from it to the head, or back from there: those of the head are what is seen of
@@ -199,7 +199,8 @@ pub(super) fn tile(parts: &[Part], of: Option<Tile>) -> Option<&Part> {
 pub(super) fn travel(stand: &Stand, old: &[Part], parts: &[Part], of: Option<Tile>, swing: Swing) -> Result<()> {
     let into = tile(old, of);
     let (Some(from), head) = (into.or_else(|| tile(parts, of)), if into.is_some() { parts } else { old }) else { return Ok(()) };
-    let Inside::Tile { words, signs, .. } = &from.inside else { return Ok(()) };
+    let Inside::Tile(dress) = &from.inside else { return Ok(()) };
+    let (words, signs) = (&dress.words[..2], dress.signs);
     let all = stand.visual().Children()?;
     for p in head {
         let place = match p.key {
@@ -221,9 +222,13 @@ pub(super) fn travel(stand: &Stand, old: &[Part], parts: &[Part], of: Option<Til
             p.piece.surface.fade_after(THERE, 0.0)?;
         }
     }
-    let Some((own, _)) = words.first() else { return Ok(()) };
-    own.visual().SetOpacity(0.0)?;
-    if into.is_some() { Ok(()) } else { own.fade_after(THERE, 1.0) }
+    for (own, _) in words {
+        own.surface.visual().SetOpacity(0.0)?;
+        if into.is_none() {
+            own.surface.fade_after(THERE, 1.0)?;
+        }
+    }
+    Ok(())
 }
 
 impl Bar {
@@ -593,7 +598,7 @@ impl Bar {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::tests::told;
     use super::*;
     use crate::bar::seen::{Seen, looked_at};

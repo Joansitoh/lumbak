@@ -327,7 +327,7 @@ impl Board {
 }
 
 /// When that was, shortly: now, the time if it is today, yesterday, or the day.
-fn moment(at: i64) -> String {
+pub(in crate::bar::quick) fn moment(at: i64) -> String {
     let (now, then) = (desk::now(), crate::lang::local(at));
     let day = |at: i64| { let t = crate::lang::local(at); (t.wYear, t.wMonth, t.wDay) };
     if (0..60).contains(&(now - at)) {

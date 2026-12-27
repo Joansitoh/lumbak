@@ -206,7 +206,7 @@ fn hear(volume: f32, muted: bool) {
 /// What it says, ms to the next one, and what happens, in the loop.
 type Step = (&'static str, u64, fn(&mut Stage) -> Result<()>);
 
-const STEPS: [Step; 54] = [
+const STEPS: [Step; 55] = [
     ("the panel opens: a laptop with all of it", 2600, |s| {
         s.laptop();
         hear(0.30, false);
@@ -319,7 +319,7 @@ const STEPS: [Step; 54] = [
         [Tile::Night, Tile::Picker].into_iter().for_each(|tile| s.press(tile));
         Ok(())
     }),
-    ("in the settings: every small tile there is", 1500, |s| s.choose(|to| to.quick_small = Tile::ALL.map(|(tile, _)| tile).into_iter().filter(|tile| !tile.is_wide()).collect())),
+    ("in the settings: every small tile there is", 1500, |s| s.choose(|to| to.quick_small = Tile::ALL.map(|(tile, _)| tile).into_iter().filter(|tile| !to.quick_wide.contains(tile)).collect())),
     ("a low screen: the small ones go in pages", 1600, |s| {
         s.bar.quick_low(Some(480.0));
         Ok(())
@@ -354,8 +354,9 @@ const STEPS: [Step; 54] = [
         Ok(())
     }),
     ("two go away, one of each kind", 1300, |s| s.choose(|to| [Tile::Bluetooth, Tile::Cast].map(Change::Away).iter().for_each(|change| change.done(&mut to.quick_wide, &mut to.quick_small)))),
-    ("two are added", 1300, |s| s.choose(|to| [Tile::Bluetooth, Tile::Sharing].map(Change::Add).iter().for_each(|change| change.done(&mut to.quick_wide, &mut to.quick_small)))),
+    ("two are added", 1300, |s| s.choose(|to| [Change::Add(Tile::Bluetooth, true), Change::Add(Tile::Sharing, false)].iter().for_each(|change| change.done(&mut to.quick_wide, &mut to.quick_small)))),
     ("the last goes first", 1300, |s| s.choose(|to| to.quick_small.rotate_right(1))),
+    ("one is made wide, and another small", 1500, |s| s.choose(|to| [Change::Add(Tile::Dark, true), Change::Add(Tile::Sound, false)].iter().for_each(|change| change.done(&mut to.quick_wide, &mut to.quick_small)))),
     ("on a low screen those to add go in pages", 1500, |s| {
         s.bar.quick_low(Some(480.0));
         Ok(())
@@ -448,7 +449,7 @@ mod tests {
         let painter = Painter::new(&engine)?;
         let mut chosen = Settings { look: Look::Islands, ..Settings::default() };
         let mut bars = [Bar::new(&engine, &painter, &Sound::new(&painter)?, Screen::unseen(&engine, 1920, 1080, 1.0)?, 10.0, &chosen)?];
-        edit(&Change::Add(Tile::Dark), &mut chosen, &mut bars, None, &painter, Some(&dir))?;
+        edit(&Change::Add(Tile::Dark, false), &mut chosen, &mut bars, None, &painter, Some(&dir))?;
         assert!(!dir.exists());
         edit(&Change::Away(Tile::Dark), &mut chosen, &mut bars, None, &painter, Some(&dir))?;
         let kept = Settings::load(&dir).quick_small;

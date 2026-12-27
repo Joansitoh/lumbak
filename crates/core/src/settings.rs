@@ -409,7 +409,7 @@ pub struct Settings {
     /// Windows' own banners are kept quiet while the pill tells of the notifications.
     pub quiet_banners: bool,
     /// The status pill's panel: its parts, in their order (the foot is always the last); and in them the wide tiles and
-    /// the small ones. Windows 10's panel has the same tiles.
+    /// the small ones: any of them in either, and in one at most. Windows 10's panel has the same tiles.
     pub quick_sections: Vec<Section>,
     pub quick_wide: Vec<Tile>,
     pub quick_small: Vec<Tile>,
@@ -730,6 +730,7 @@ impl Settings {
         let d = Settings::default();
         let hundredths = |key, was: u8| t.real(key).map_or(was, |v| (v * 100.0).round().clamp(0.0, 100.0) as u8);
         let (order, order_cuts) = ordered(t);
+        let (quick_wide, quick_small) = tiles([t.list("quick_wide"), t.list("quick_small")].map(|list| list.map(|names| known(names, &Tile::ALL))), &d);
         Settings {
             look: match t.text("look") {
                 Some("windows11") => Look::Windows11,
@@ -810,8 +811,8 @@ impl Settings {
             pill_artist: t.flag("pill_artist").unwrap_or(d.pill_artist),
             quiet_banners: t.flag("quiet_banners").unwrap_or(d.quiet_banners),
             quick_sections: t.list("quick_sections").map_or(d.quick_sections, |list| known(list, &Section::ALL)),
-            quick_wide: t.list("quick_wide").map_or(d.quick_wide, |list| known(list, &Tile::ALL).into_iter().filter(|tile| tile.is_wide()).collect()),
-            quick_small: t.list("quick_small").map_or(d.quick_small, |list| known(list, &Tile::ALL).into_iter().filter(|tile| !tile.is_wide()).collect()),
+            quick_wide,
+            quick_small,
             load_values: t.list("load_values").map_or(d.load_values, |list| known(list, &Load::ALL)),
             load_panel: t.list("load_panel").map_or(d.load_panel, |list| known(list, &Load::ALL)),
             load_look: ValueLook::read(t.text("load_look")),
@@ -1073,6 +1074,15 @@ fn known<T: Copy + PartialEq>(list: &[String], all: &[(T, &str)]) -> Vec<T> {
     each_once(list.iter().filter_map(|name| all.iter().find(|(_, n)| n == name)).map(|(what, _)| *what))
 }
 
+/// The wide tiles and the small ones. One that is said in both is wide; and where the file says nothing they are as at first, but
+/// for those it has in the other.
+fn tiles([wide, small]: [Option<Vec<Tile>>; 2], first: &Settings) -> (Vec<Tile>, Vec<Tile>) {
+    let but = |all: Vec<Tile>, other: &[Tile]| all.into_iter().filter(|tile| !other.contains(tile)).collect::<Vec<_>>();
+    let wide = wide.unwrap_or_else(|| but(first.quick_wide.clone(), small.as_deref().unwrap_or_default()));
+    let small = but(small.unwrap_or_else(|| first.quick_small.clone()), &wide);
+    (wide, small)
+}
+
 fn each_once<T: PartialEq>(all: impl Iterator<Item = T>) -> Vec<T> {
     let mut found = Vec::new();
     for what in all {
@@ -1181,8 +1191,8 @@ mod tests {
             pill_artist: false,
             quiet_banners: true,
             quick_sections: vec![Section::Small, Section::Wide],
-            quick_wide: vec![Tile::Sound, Tile::Network],
-            quick_small: vec![Tile::Settings, Tile::Night, Tile::Saver],
+            quick_wide: vec![Tile::Sound, Tile::Night],
+            quick_small: vec![Tile::Settings, Tile::Network, Tile::Saver],
             load_values: vec![Load::Up, Load::Vram, Load::Disk, Load::Cpu, Load::Down, Load::Gpu],
             load_panel: vec![Load::Disk, Load::Gpu],
             load_look: ValueLook::Charts,
@@ -1442,11 +1452,19 @@ mod tests {
     }
 
     #[test]
-    fn a_quick_tile_is_only_where_it_goes() {
+    fn a_quick_tile_is_wide_or_small_and_never_both() {
         let read = |text: &str| Settings::from_table(&store::parse(text));
         let s = read("quick_sections = [\"small\", \"music\", \"small\"]\nquick_wide = [\"dark\", \"power\"]\nquick_small = [\"power\", \"dark\"]");
-        assert_eq!((s.quick_sections, s.quick_wide, s.quick_small), (vec![Section::Small], vec![Tile::Power], vec![Tile::Dark]));
-        assert_eq!((read("quick_small = []").quick_small, read("").quick_small), (vec![], Tile::FIRST.to_vec()));
+        assert_eq!((s.quick_sections, s.quick_wide, s.quick_small), (vec![Section::Small], vec![Tile::Dark, Tile::Power], vec![]));
+        let read = |text: &str| { let s = read(text); (s.quick_wide, s.quick_small) };
+        let (wide, small) = (Tile::WIDE.to_vec(), Tile::FIRST.to_vec());
+        assert_eq!((read(""), read("quick_small = []"), read("quick_wide = []")), ((wide.clone(), small.clone()), (wide.clone(), vec![]), (vec![], small.clone())));
+        // Files of before, with each where it could only be.
+        assert_eq!(read("quick_wide = [\"sound\", \"network\"]\nquick_small = [\"mail\", \"dark\"]"), (vec![Tile::Sound, Tile::Network], vec![Tile::Mail, Tile::Dark]));
+        // Any of them in either; and what the file says of one goes before where it would be at first.
+        assert_eq!(read("quick_wide = [\"notes\", \"dark\"]\nquick_small = [\"network\"]"), (vec![Tile::Notes, Tile::Dark], vec![Tile::Network]));
+        assert_eq!(read("quick_wide = [\"dark\"]"), (vec![Tile::Dark], [&small[..1], &small[2..]].concat()));
+        assert_eq!(read("quick_small = [\"network\"]"), (wide[1..].to_vec(), vec![Tile::Network]));
     }
 
     #[test]

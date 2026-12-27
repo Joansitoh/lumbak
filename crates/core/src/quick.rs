@@ -6,16 +6,16 @@ use crate::settings::Widget;
 /// Something quick to reach. It switches, opens a subview of the panel, or opens something of Windows'.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tile {
-    // The wide ones: under their name they say how things are, and they have a subview.
+    // With a subview of what there is to choose or to see.
     Network,
     Bluetooth,
     Sound,
     Power,
-    // The small ones that switch something, and are lit while it is on.
+    // They switch something, and are lit while it is on.
     Quiet,
     Dark,
     Awake,
-    // The small ones that open something. Windows has no documented way to switch these from outside, or they are a
+    // They open something. Windows has no documented way to switch these from outside, or they are a
     // window of its own.
     Night,
     Saver,
@@ -29,14 +29,14 @@ pub enum Tile {
     Captions,
     Sharing,
     Settings,
-    // The small ones with a widget's panel as their subview, whether it is on the bar or not. (Not the notifications', which are a
+    // With a widget's panel as their subview, whether it is on the bar or not. (Not the notifications', which are a
     // panel already, nor Lumbi's, who is written to in his; and with no call there is nothing to tell of one.)
     Load,
     Ai,
     Devices,
     // And the user's mailboxes.
     Mail,
-    // The small ones with something of lumbak's own as their subview.
+    // With something of lumbak's own as their subview.
     Calc,
     Notes,
 }
@@ -70,12 +70,21 @@ impl Tile {
         (Tile::Calc, "calculator"),
         (Tile::Notes, "notes"),
     ];
+    /// The wide ones, and the small, until the user says otherwise: each can be either.
     pub const WIDE: [Tile; 4] = [Tile::Network, Tile::Bluetooth, Tile::Sound, Tile::Power];
-    /// The small ones until the user says otherwise.
     pub const FIRST: [Tile; 8] = [Tile::Quiet, Tile::Dark, Tile::Night, Tile::Awake, Tile::Snip, Tile::Picker, Tile::Cast, Tile::Project];
 
-    pub fn is_wide(self) -> bool {
-        Tile::WIDE.contains(&self)
+    /// Whether it goes among the wide ones when it is added and nobody says where: as at first, if that section shows.
+    pub fn goes_wide(self, sections: &[Section]) -> bool {
+        let wide = Tile::WIDE.contains(&self);
+        wide == sections.contains(if wide { &Section::Wide } else { &Section::Small })
+    }
+
+    /// Those there are to add: in neither of the two sections of tiles, or in one that doesn't show. (With neither showing, none.)
+    pub fn loose(sections: &[Section], wide: &[Tile], small: &[Tile]) -> Vec<Tile> {
+        let [wide, small] = [(Section::Wide, wide), (Section::Small, small)].map(|(of, mine)| sections.contains(&of).then_some(mine));
+        let mine = |tile: &Tile| [wide, small].into_iter().flatten().any(|all| all.contains(tile));
+        Tile::ALL.iter().map(|(tile, _)| *tile).filter(|tile| (wide.is_some() || small.is_some()) && !mine(tile)).collect()
     }
 
     /// The widget whose panel its subview is.
@@ -188,7 +197,7 @@ impl State {
 
     /// Whether it has a subview to open in the panel.
     pub fn views(&self, tile: Tile) -> bool {
-        self.has(tile) && (tile.is_ours() || tile.is_wide() && (tile != Tile::Power || self.mode.is_some()))
+        self.has(tile) && (tile.is_ours() || matches!(tile, Tile::Network | Tile::Bluetooth | Tile::Sound) || tile == Tile::Power && self.mode.is_some())
     }
 
     pub fn does(&self, tile: Tile) -> Does {
@@ -200,10 +209,9 @@ impl State {
         }
     }
 
-    /// The tiles there are to add in the edit mode: what this PC has, of the sections that show, and the user hasn't.
+    /// The tiles there are to add in the edit mode: of those that are [loose](Tile::loose), what this PC has.
     pub fn spare(&self, sections: &[Section], wide: &[Tile], small: &[Tile]) -> Vec<Tile> {
-        let of = |tile: Tile| if tile.is_wide() { Section::Wide } else { Section::Small };
-        Tile::ALL.iter().map(|(tile, _)| *tile).filter(|tile| self.has(*tile) && sections.contains(&of(*tile)) && !wide.contains(tile) && !small.contains(tile)).collect()
+        self.there(&Tile::loose(sections, wide, small))
     }
 
     /// Of the tiles the user chose, those this PC has.
@@ -215,26 +223,32 @@ impl State {
 /// What the edit mode does to the user's tiles.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
-    /// It goes after the rest of its kind.
-    Add(Tile),
+    /// It goes after the rest, of the wide ones (true) or of the small.
+    Add(Tile, bool),
     Away(Tile),
-    /// Those of a kind that show go in this order.
-    Order(Vec<Tile>),
+    /// It goes among the wide ones (true) or the small, and those of them that show go in this order.
+    Put(Tile, bool, Vec<Tile>),
 }
 
 impl Change {
-    /// Done to the wide tiles and the small ones the user has. One this PC lacks keeps its place.
+    /// Done to the wide tiles and the small ones the user has: a tile is in one of the two at most. One this PC lacks keeps its place.
     pub fn done(&self, wide: &mut Vec<Tile>, small: &mut Vec<Tile>) {
-        let of = match self {
-            Change::Add(tile) | Change::Away(tile) => Some(tile),
-            Change::Order(shown) => shown.first(),
+        let (tile, to) = match self {
+            Change::Add(tile, to) | Change::Put(tile, to, _) => (tile, Some(*to)),
+            Change::Away(tile) => (tile, None),
         };
-        let list = if of.is_some_and(|tile| tile.is_wide()) { wide } else { small };
-        match self {
-            Change::Add(tile) if list.contains(tile) => {}
-            Change::Add(tile) => list.push(*tile),
-            Change::Away(tile) => list.retain(|one| one != tile),
-            Change::Order(shown) => crate::order::among(list, shown),
+        for (list, of) in [(&mut *wide, true), (&mut *small, false)] {
+            if to != Some(of) {
+                list.retain(|one| one != tile);
+            }
+        }
+        let Some(to) = to else { return };
+        let list = if to { wide } else { small };
+        if !list.contains(tile) {
+            list.push(*tile);
+        }
+        if let Change::Put(.., shown) = self {
+            crate::order::among(list, shown);
         }
     }
 }
@@ -284,7 +298,9 @@ pub struct Asked<'a> {
     pub mixer: bool,
     pub small: usize,
     pub page: usize,
-    /// In the edit mode, how many tiles there are to add, and which page of them shows.
+    /// In the edit mode a section with no tile is there too, for one to be put in; and there are so many to add, and that page
+    /// of them shows.
+    pub edits: bool,
     pub more: usize,
     pub shelf: usize,
     /// As high as the panel can be.
@@ -298,6 +314,8 @@ pub enum What {
     Slider(usize),
     Mixer,
     Small(usize),
+    /// In the place of the tiles of a section with none.
+    Empty(Section),
     /// The dots of the pages.
     Pages,
     /// What is said over the tiles there are to add, those, and the dots of their pages.
@@ -360,12 +378,12 @@ fn paged(all: usize, rows: usize, page: usize) -> (usize, usize, usize) {
     (each, pages, page.min(pages - 1))
 }
 
-/// Which of those places something whose middle is there is nearest to: where a tile in the hand goes. (They stay still
-/// while it moves, so nothing trembles at a border.)
-pub fn nearest(places: impl IntoIterator<Item = (usize, Place)>, x: f32, y: f32) -> Option<usize> {
+/// Which of those places the pointer is nearest to: where a tile in the hand goes. None, if it is further than `reach` over or under
+/// that row. (While it moves a section only gets longer than it was, never shorter, so nothing trembles at a border.)
+pub fn nearest<T>(places: impl IntoIterator<Item = (T, Place)>, (x, y): (f32, f32), reach: f32) -> Option<T> {
     let out = |from: f32, long: f32, at: f32| (from - at).max(at - from - long).max(0.0);
     let far = |at: Place| out(at.x, at.w, x).hypot(out(at.y, at.h, y));
-    places.into_iter().min_by(|a, b| far(a.1).total_cmp(&far(b.1))).map(|(n, _)| n)
+    places.into_iter().min_by(|a, b| far(a.1).total_cmp(&far(b.1))).filter(|(_, at)| out(at.y, at.h, y) <= reach).map(|(what, _)| what)
 }
 
 /// With so many rows of small tiles in a page, and of those to add.
@@ -398,9 +416,9 @@ fn with(s: &Sizes, asked: &Asked, rows: usize, racks: usize) -> Laid {
         end
     };
     let nothing = |section: &Section| match section {
-        Section::Wide => asked.wide == 0,
+        Section::Wide => asked.wide == 0 && !asked.edits,
         Section::Sliders => asked.sliders.is_empty(),
-        Section::Small => asked.small == 0,
+        Section::Small => asked.small == 0 && !asked.edits,
         Section::Foot => true,
     };
     for section in asked.sections.iter().filter(|s| !nothing(s)) {
@@ -408,6 +426,14 @@ fn with(s: &Sizes, asked: &Asked, rows: usize, racks: usize) -> Laid {
             y += s.apart;
         }
         match section {
+            Section::Wide if asked.wide == 0 => {
+                put(What::Empty(Section::Wide), s.edge, y, inner, s.wide);
+                y += s.wide;
+            }
+            Section::Small if asked.small == 0 => {
+                put(What::Empty(Section::Small), s.edge, y, inner, s.small);
+                y += s.small;
+            }
             Section::Wide => {
                 for first in (0..asked.wide).step_by(WIDE) {
                     if first > 0 {
@@ -470,7 +496,7 @@ mod tests {
 
     const SIZES: Sizes = Sizes { panel: 360.0, edge: 18.0, gap: 8.0, apart: 14.0, wide: 56.0, name: 18.0, slider: 40.0, mixer: 34.0, small: 68.0, pages: 24.0, foot: 32.0 };
     const SECTIONS: [Section; 4] = [Section::Wide, Section::Sliders, Section::Small, Section::Foot];
-    const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, sliders: &[false, false], mixer: false, small: 8, page: 0, more: 0, shelf: 0, most: 1000.0 };
+    const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, sliders: &[false, false], mixer: false, small: 8, page: 0, edits: false, more: 0, shelf: 0, most: 1000.0 };
     /// A PC with all of it, and one with none.
     const ALL: State = State { wifi: Some(true), bluetooth: Some(false), quiet: Some(false), dark: Some(true), awake: false, mode: Some(Mode::Balanced), sound: true, battery: true };
     const NONE: State = State { wifi: None, bluetooth: None, quiet: None, dark: None, awake: false, mode: None, sound: false, battery: false };
@@ -516,7 +542,7 @@ mod tests {
         let of = Tile::ALL.map(|(tile, _)| tile).into_iter().filter(|tile| tile.is_ours());
         for tile in of.clone() {
             assert_eq!([ALL.does(tile), NONE.does(tile)], [Does::View; 2], "{tile:?}");
-            assert!(!tile.is_wide() && !Tile::FIRST.contains(&tile), "{tile:?}");
+            assert!(!Tile::WIDE.contains(&tile) && !Tile::FIRST.contains(&tile), "{tile:?}");
         }
         assert_eq!(of.count(), 6);
         assert!(!NONE.views(Tile::Sound) && NONE.views(Tile::Network));
@@ -611,8 +637,8 @@ mod tests {
     fn a_tile_in_the_hand_goes_to_the_nearest_place() {
         let laid = lay(&SIZES, &Asked { wide: 3, ..ASKED });
         let wide = || laid.places.iter().filter_map(|(what, at)| if let What::Wide(n) = what { Some((*n, *at)) } else { None });
-        let to = [(0.0, 0.0), (300.0, 40.0), (100.0, 100.0), (900.0, 900.0)].map(|(x, y)| nearest(wide(), x, y));
-        assert_eq!(to, [Some(0), Some(1), Some(2), Some(2)]);
+        let to = [(0.0, 0.0), (300.0, 40.0), (100.0, 100.0), (900.0, 150.0), (100.0, 900.0)].map(|at| nearest(wide(), at, 20.0));
+        assert_eq!(to, [Some(0), Some(1), Some(2), Some(2), None]);
     }
 
     #[test]
@@ -620,22 +646,46 @@ mod tests {
         let all = [Section::Wide, Section::Small];
         assert_eq!(ALL.spare(&all, &Tile::WIDE[1..], &Tile::FIRST), [Tile::Network, Tile::Saver, Tile::Airplane, Tile::Hotspot, Tile::Access, Tile::Captions, Tile::Sharing, Tile::Settings, Tile::Load, Tile::Ai, Tile::Devices, Tile::Mail, Tile::Calc, Tile::Notes]);
         assert_eq!(NONE.spare(&all, &[Tile::Network], &Tile::FIRST), [Tile::Power, Tile::Access, Tile::Captions, Tile::Sharing, Tile::Settings, Tile::Load, Tile::Ai, Tile::Devices, Tile::Mail, Tile::Calc, Tile::Notes]);
-        assert_eq!(ALL.spare(&[Section::Wide], &[Tile::Sound], &[]), [Tile::Network, Tile::Bluetooth, Tile::Power]);
+        // What is in a section that doesn't show can be added to the other.
+        let less = ALL.spare(&[Section::Wide], &[Tile::Sound], &[Tile::Dark]);
+        assert!(less.contains(&Tile::Dark) && !less.contains(&Tile::Sound) && less.len() == Tile::ALL.len() - 1);
+        assert!(ALL.spare(&[Section::Sliders], &[], &[]).is_empty());
     }
 
     #[test]
-    fn the_edit_mode_changes_only_the_tiles_of_that_kind() {
+    fn one_added_goes_where_it_was_at_first_if_that_shows() {
+        let goes = |tile: Tile| [&[Section::Wide, Section::Small][..], &[Section::Small], &[Section::Wide]].map(|sections| tile.goes_wide(sections));
+        assert_eq!([goes(Tile::Sound), goes(Tile::Dark)], [[true, false, true], [false, false, true]]);
+    }
+
+    #[test]
+    fn edited_an_empty_section_has_a_place_for_one() {
+        for (wide, small) in [(0, 8), (4, 0), (0, 0)] {
+            let laid = lay(&SIZES, &Asked { wide, small, more: 5, edits: true, ..ASKED });
+            sound(&laid);
+            assert_eq!([Section::Wide, Section::Small].map(|of| at(&laid, What::Empty(of)).is_some()), [wide == 0, small == 0]);
+            assert!(!lay(&SIZES, &Asked { wide, small, ..ASKED }).places.iter().any(|(what, _)| matches!(what, What::Empty(_))));
+        }
+    }
+
+    #[test]
+    fn the_edit_mode_leaves_a_tile_in_one_section_at_most() {
         let after = |change: Change| {
             let (mut wide, mut small) = (vec![Tile::Network, Tile::Bluetooth, Tile::Sound], vec![Tile::Dark, Tile::Night]);
             change.done(&mut wide, &mut small);
             (wide, small)
         };
         let (wide, small) = (vec![Tile::Network, Tile::Bluetooth, Tile::Sound], vec![Tile::Dark, Tile::Night]);
-        assert_eq!(after(Change::Add(Tile::Power)), ([&wide[..], &[Tile::Power]].concat(), small.clone()));
-        assert_eq!(after(Change::Add(Tile::Dark)), (wide.clone(), small.clone()));
+        assert_eq!(after(Change::Add(Tile::Power, true)), ([&wide[..], &[Tile::Power]].concat(), small.clone()));
+        assert_eq!(after(Change::Add(Tile::Mail, true)), ([&wide[..], &[Tile::Mail]].concat(), small.clone()));
+        assert_eq!(after(Change::Add(Tile::Dark, false)), (wide.clone(), small.clone()));
+        assert_eq!(after(Change::Add(Tile::Dark, true)), ([&wide[..], &[Tile::Dark]].concat(), vec![Tile::Night]));
         assert_eq!(after(Change::Away(Tile::Dark)), (wide.clone(), vec![Tile::Night]));
         // Bluetooth, which this PC lacks and so doesn't show, stays where it was.
-        assert_eq!(after(Change::Order(vec![Tile::Sound, Tile::Network])), (vec![Tile::Sound, Tile::Bluetooth, Tile::Network], small.clone()));
-        assert_eq!(after(Change::Order(Vec::new())), (wide, small));
+        assert_eq!(after(Change::Put(Tile::Sound, true, vec![Tile::Sound, Tile::Network])), (vec![Tile::Sound, Tile::Bluetooth, Tile::Network], small.clone()));
+        // From one to the other, and from neither.
+        assert_eq!(after(Change::Put(Tile::Night, true, vec![Tile::Night, Tile::Network, Tile::Sound])), (vec![Tile::Night, Tile::Bluetooth, Tile::Network, Tile::Sound], vec![Tile::Dark]));
+        assert_eq!(after(Change::Put(Tile::Sound, false, vec![Tile::Dark, Tile::Sound, Tile::Night])), (wide[..2].to_vec(), vec![Tile::Dark, Tile::Sound, Tile::Night]));
+        assert_eq!(after(Change::Put(Tile::Notes, false, vec![Tile::Notes, Tile::Dark, Tile::Night])), (wide, vec![Tile::Notes, Tile::Dark, Tile::Night]));
     }
 }
