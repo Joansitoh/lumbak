@@ -34,11 +34,13 @@ pub enum Tile {
     Load,
     Ai,
     Devices,
+    // And the user's mailboxes.
+    Mail,
 }
 
 impl Tile {
     /// All of them, by the names they have in the settings.
-    pub const ALL: [(Tile, &'static str); 22] = [
+    pub const ALL: [(Tile, &'static str); 23] = [
         (Tile::Network, "network"),
         (Tile::Bluetooth, "bluetooth"),
         (Tile::Sound, "sound"),
@@ -61,6 +63,7 @@ impl Tile {
         (Tile::Load, "system_load"),
         (Tile::Ai, "ai_usage"),
         (Tile::Devices, "peripherals"),
+        (Tile::Mail, "mail"),
     ];
     pub const WIDE: [Tile; 4] = [Tile::Network, Tile::Bluetooth, Tile::Sound, Tile::Power];
     /// The small ones until the user says otherwise.
@@ -102,7 +105,7 @@ impl Tile {
             Tile::Captions => "ms-settings:easeofaccess-closedcaptioning",
             Tile::Sharing => "ms-settings:crossdevice",
             Tile::Settings => "ms-settings:",
-            Tile::Picker | Tile::Load | Tile::Ai | Tile::Devices => return None,
+            Tile::Picker | Tile::Load | Tile::Ai | Tile::Devices | Tile::Mail => return None,
         })
     }
 }
@@ -175,7 +178,7 @@ impl State {
 
     /// Whether it has a subview to open in the panel.
     pub fn views(&self, tile: Tile) -> bool {
-        self.has(tile) && (tile.widget().is_some() || tile.is_wide() && (tile != Tile::Power || self.mode.is_some()))
+        self.has(tile) && (tile.widget().is_some() || tile == Tile::Mail || tile.is_wide() && (tile != Tile::Power || self.mode.is_some()))
     }
 
     pub fn does(&self, tile: Tile) -> Does {
@@ -507,12 +510,13 @@ mod tests {
         }
         assert_eq!(of.count(), 3);
         assert!(!NONE.views(Tile::Sound) && NONE.views(Tile::Network));
+        assert!(NONE.does(Tile::Mail) == Does::View && !Tile::FIRST.contains(&Tile::Mail));
     }
 
     #[test]
     fn whatever_opens_is_windows_own_or_ours() {
         for (tile, name) in Tile::ALL {
-            assert_eq!(tile.page().is_some_and(|page| page.starts_with("ms-")), tile != Tile::Picker && tile.widget().is_none(), "{name}");
+            assert_eq!(tile.page().is_some_and(|page| page.starts_with("ms-")), ![Tile::Picker, Tile::Mail].contains(&tile) && tile.widget().is_none(), "{name}");
         }
     }
 
@@ -605,8 +609,8 @@ mod tests {
     #[test]
     fn only_what_the_pc_has_and_shows_can_be_added() {
         let all = [Section::Wide, Section::Small];
-        assert_eq!(ALL.spare(&all, &Tile::WIDE[1..], &Tile::FIRST), [Tile::Network, Tile::Saver, Tile::Airplane, Tile::Hotspot, Tile::Access, Tile::Captions, Tile::Sharing, Tile::Settings, Tile::Load, Tile::Ai, Tile::Devices]);
-        assert_eq!(NONE.spare(&all, &[Tile::Network], &Tile::FIRST), [Tile::Power, Tile::Access, Tile::Captions, Tile::Sharing, Tile::Settings, Tile::Load, Tile::Ai, Tile::Devices]);
+        assert_eq!(ALL.spare(&all, &Tile::WIDE[1..], &Tile::FIRST), [Tile::Network, Tile::Saver, Tile::Airplane, Tile::Hotspot, Tile::Access, Tile::Captions, Tile::Sharing, Tile::Settings, Tile::Load, Tile::Ai, Tile::Devices, Tile::Mail]);
+        assert_eq!(NONE.spare(&all, &[Tile::Network], &Tile::FIRST), [Tile::Power, Tile::Access, Tile::Captions, Tile::Sharing, Tile::Settings, Tile::Load, Tile::Ai, Tile::Devices, Tile::Mail]);
         assert_eq!(ALL.spare(&[Section::Wide], &[Tile::Sound], &[]), [Tile::Network, Tile::Bluetooth, Tile::Power]);
     }
 

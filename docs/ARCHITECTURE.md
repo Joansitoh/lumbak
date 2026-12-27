@@ -300,6 +300,7 @@ notifications alike.
 | Night light, energy saver, airplane, hotspot, accessibility, captions, sharing, all settings | Open their page of Windows' settings | `ms-settings:`. No documented way switches them | Saver with a battery; airplane with a radio; hotspot with Wi-Fi |
 | Screenshot, cast, project | Open Windows' own | `ms-screenclip:`; the other two addresses aren't documented, and are Windows 10's own | Always |
 | System, AI usage, peripherals | Their subview: the panel of that widget, also when it isn't on the bar | The widget's own lines (`Bar::in_subview`) | Only once added. Not in the looks of Windows |
+| Mail | Its subview: the last messages of the user's mailboxes. In its corner, how many are unread | `app/src/mail.rs` (see *The mailboxes*) | Only once added. Not in the looks of Windows |
 
 A shortcut has a small mark in its corner: it never looks like a switch. An address is a fixed text of ours. One that switches shows it at
 once and Windows is asked again after: what it says is what stays. How things are is read on a worker thread when the panel opens (the
@@ -330,6 +331,18 @@ Another subview is:
 as `in_block` does those of a block of the Start menu; so its options are the widget's, and so is the button at its end. Its reader is awake while the widget is on the bar or in
 sight in the menu or here (`Bar::widgets_seen`, in `blocks::look`), and it is asked at once as the subview comes (`subview_due`); at rest nothing is read for the tile, so it doesn't say how
 it is. The notes have no tile (their panel is a place to write, with windows of its own), nor Lumbi (it is talked to in its own), nor the calls (with no call there is nothing to tell).
+
+*The mail's* (`app/src/bar/quick/subview/mail.rs`) has three pages, and back goes one at a time: the messages by day, all or the unread ones; the mailboxes, each with how
+it is; and adding one. The gear goes from the first to the second and back, from the same place; with no mailbox there is only the third. Which list shows stays under the head while
+the messages roll.
+- *It shows a copy* that `Bar::mail` makes of what the engine has, only while the subview is open: after each word of the engine's (`WM_MAIL`), a click or a key, and then the panel is
+  told again as for anything else. Closed, a bar has only how many are unread.
+- *When it is read* is `mail::look`'s, at the end of each turn of the loop: `opens` as it comes, `show(true)` only while the panel is open with the tile or the subview in sight, and
+  `cancel` when nobody waits any more for a mailbox that was being added.
+- *A mailbox is added* by its address: its provider is known by it, and says what password it takes and where that is made. While the user is on that page the panel stays, though it
+  loses the keyboard, and a click in it takes it back. Of another domain the server is asked for only once it wasn't found.
+- *The password* is in a `Field::secret`: seen as dots, never given out, and cleared once handed over, or as the subview goes. What was copied comes in a `Secret`, for that line and no other.
+- *A click on a message* opens the web page of its mailbox, one of the fixed ones of `core::mail::PROVIDERS`, and nothing that a message says. One of another domain answers nothing.
 
 *The volume mixer* is the second half of the sound's subview, under the outputs, and the button under the volume goes straight to it: a row for each app that holds a session on the default output, with its icon, its
 name, its own slider and a glyph that mutes it, Windows' own sounds after them, and at its end Windows' own mixer, for what this one doesn't do (another
@@ -530,8 +543,8 @@ every figure, ring and bar to what is left. One that isn't signed in is not told
 5. *A copy that is being tried never reads them*: with `--trial` or any `--fake-…` the numbers are made up. The tests go by made-up files in
    folders of their own, and ask nobody.
 
-**The mailboxes.** (The engine; the view that shows them in the quick settings comes after.) `core::mail` knows the providers, what is asked of a
-server and what its answers mean (`imap`), and what a message's header says (`header`); `platform::mail` has the connection and the passwords;
+**The mailboxes.** (The engine. What shows them is a subview of the quick settings.) `core::mail` knows the providers, what is asked of a
+server and what its answers mean (`imap`), what a message's header says (`header`) and how one is told in a list (`told`); `platform::mail` has the connection and the passwords;
 `app/src/mail.rs` says when, and is what the view asks: `opens`, `again`, `show`, `add`, `adding`, `cancel`, `remove`, `boxes`, `list`, `unread`.
 
 - *When it reads*: when the view opens and what is known is older than a minute, when the user asks, and every five minutes on the clock's own minute only

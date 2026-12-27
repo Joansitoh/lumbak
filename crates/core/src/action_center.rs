@@ -4,17 +4,17 @@ use crate::quick::{State, Tile};
 use crate::stacks;
 
 /// The tiles for that PC, of those the user chose for the status pill's panel, wide and small: Windows 10 has them all
-/// alike. The sound has a panel of its own there, and the widgets' panels have no place in it; and at the end, the way to all of Windows' settings.
+/// alike. The sound has a panel of its own there, and the widgets' panels and the mail have no place in it; and at the end, the way to all of Windows' settings.
 pub fn tiles(has: &State, wide: &[Tile], small: &[Tile]) -> Vec<Tile> {
     let mut there = has.there(&[wide, small].concat());
-    there.retain(|tile| ![Tile::Sound, Tile::Settings].contains(tile) && tile.widget().is_none());
+    there.retain(|tile| ![Tile::Sound, Tile::Settings, Tile::Mail].contains(tile) && tile.widget().is_none());
     there.push(Tile::Settings);
     there
 }
 
 /// How many tiles go in a row, and the most rows there can be.
 pub const COLUMNS: usize = 4;
-pub const ROWS: usize = (Tile::ALL.len() - 3).div_ceil(COLUMNS); // (all but the three widgets')
+pub const ROWS: usize = (Tile::ALL.len() - 4).div_ceil(COLUMNS); // (all but the three widgets' and the mail)
 
 /// How many rows of so many tiles show: all, or folded only the first.
 pub fn rows(tiles: usize, unfolded: bool) -> usize {
@@ -97,7 +97,7 @@ mod tests {
     #[test]
     fn it_has_the_users_tiles_and_the_settings_at_the_end() {
         let all = State { wifi: Some(true), bluetooth: Some(true), sound: true, battery: true, ..State::default() };
-        let (wide, small) = (Tile::WIDE, [Tile::Snip, Tile::Settings, Tile::Ai, Tile::Quiet]);
+        let (wide, small) = (Tile::WIDE, [Tile::Snip, Tile::Settings, Tile::Ai, Tile::Mail, Tile::Quiet]);
         assert_eq!(tiles(&all, &wide, &small), [Tile::Network, Tile::Bluetooth, Tile::Power, Tile::Snip, Tile::Quiet, Tile::Settings]);
         assert_eq!(tiles(&State::default(), &[Tile::Bluetooth], &[]), [Tile::Settings]);
     }

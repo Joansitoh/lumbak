@@ -31,6 +31,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A volume mixer in the quick settings: a slider for each app, under the outputs in Sound. The button under the volume goes straight to it.
 - System, AI usage and Peripherals can be buttons of the quick settings: each opens that widget's panel, also with the widget off the taskbar. Add them with the pencil or in Settings > Clock and tray.
 - Antigravity in the AI usage widget: the 5-hour and weekly limits of Gemini and of Claude/GPT, with the sign-in Antigravity keeps on your PC. It lasts an hour: open Antigravity to renew it.
+- Your mail in the quick settings: the last messages of all your mailboxes, by day, and how many are unread. Gmail, iCloud, Yahoo and others, or your own domain; Outlook can't be added yet. It reads only who wrote, the subject and the date, and the password stays in Windows. Add the Mail button with the pencil.
 - Edit the quick settings in place: the pencil lets you add, remove and drag the buttons.
 - Apps show their unread messages on the taskbar, how far a download or a copy has got, and light up in orange when they need you, in each look's own way.
 - Build your own Start menu: its pencil turns it into blocks (your pins, the calendar, music, the volume mixer, a timer, a to-do list, system load and more) to add, drag and resize.

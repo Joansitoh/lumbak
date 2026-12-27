@@ -2808,3 +2808,125 @@ Versão e atualizações
 
 Win+N opens them there too.
 Win+N também as abre ali.
+
+# ---- The mail, in the quick settings
+
+Your last messages and how many are unread.
+Suas últimas mensagens e quantas não foram lidas.
+
+Mail
+E-mail
+
+Mailboxes
+Caixas de e-mail
+
+Add a mailbox
+Adicionar caixa
+
+No date
+Sem data
+
+(No subject)
+(Sem assunto)
+
+Today
+Hoje
+
+Yesterday
+Ontem
+
+Password refused. Click here to paste a new one.
+Senha recusada. Clique aqui para colar outra.
+
+Last read at {time}
+Última leitura: {time}
+
+Not read yet
+Ainda não foi lida
+
+That isn't a whole address. Write it like name@example.com.
+Esse endereço não está completo. Escreva como nome@exemplo.com.
+
+That isn't the name of a server. Write it like imap.example.com.
+Isso não é o nome de um servidor. Escreva como imap.exemplo.com.
+
+Outlook, Hotmail and Microsoft 365 can't be added yet: they only let in programs registered with Microsoft.
+Outlook, Hotmail e Microsoft 365 ainda não podem ser adicionados: só aceitam programas registrados na Microsoft.
+
+lumbak didn't find its server. Write it here: your provider's help has it, as IMAP.
+O lumbak não encontrou o servidor. Escreva-o aqui: está na ajuda do seu provedor, como IMAP.
+
+Its server doesn't answer. Check your connection and try again.
+O servidor não responde. Verifique sua conexão e tente de novo.
+
+The server couldn't prove who it is, so your password wasn't sent. Check its name, or try on another network.
+O servidor não conseguiu provar quem é, e sua senha não foi enviada. Verifique o nome ou tente em outra rede.
+
+The address or the password was refused. Paste it again, or make a new one.
+O endereço ou a senha foi recusado. Cole-a de novo ou crie outra.
+
+Its server is busy. Try again in a few minutes.
+O servidor está ocupado. Tente de novo em alguns minutos.
+
+Its server answered something lumbak doesn't understand. Try again later.
+O servidor respondeu algo que o lumbak não entende. Tente mais tarde.
+
+Windows didn't keep the password. Paste it again.
+O Windows não guardou a senha. Cole-a de novo.
+
+Unread
+Não lidas
+
+{} can't be read
+Não é possível ler {}
+
+{} mailboxes can't be read
+Não é possível ler {} caixas de e-mail
+
+You have read them all.
+Você já leu todas.
+
+There are no messages.
+Não há mensagens.
+
+And {more} more unread, on its page
+E mais {more} não lidas, na página
+
+Press again to take it away, and its password with it.
+Clique de novo para removê-la, junto com a senha.
+
+Windows kept its password: delete it in Windows' Credential Manager.
+O Windows manteve a senha: exclua-a no Gerenciador de Credenciais do Windows.
+
+See your last messages here
+Veja aqui suas últimas mensagens
+
+lumbak reads only who wrote, the subject and the date, and changes nothing. The password stays in Windows, on this PC.
+O lumbak só lê quem escreveu, o assunto e a data, e não muda nada. A senha fica no Windows, neste PC.
+
+{name} asks for a password made only for lumbak. Create it on its page and paste it here.
+{name} pede uma senha feita só para o lumbak. Crie-a na página dele e cole aqui.
+
+It is your usual {name} password. First let other programs read your mail: its page says how.
+É a sua senha de sempre do {name}. Antes, permita que outros programas leiam seu e-mail: a página diz como.
+
+Open the page again
+Abrir a página de novo
+
+Open the {name} page
+Abrir a página do {name}
+
+lumbak will look for its server.
+O lumbak vai procurar o servidor.
+
+Connecting…
+Conectando…
+
+Your e-mail address
+Seu endereço de e-mail
+
+Its server, like imap.example.com
+O servidor, como imap.exemplo.com
+
+Paste the password here
+Cole a senha aqui
