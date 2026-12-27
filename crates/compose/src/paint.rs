@@ -723,10 +723,20 @@ fn stops(dc: &Context, colours: &[(f32, Color)]) -> Result<ID2D1GradientStopColl
 
 /// A box with round corners filled with a gradient from its top to its foot.
 pub fn shaded(dc: &Context, at: Shape, colours: &[(f32, Color)]) -> Result<()> {
+    graded(dc, at, Vector2 { X: at.x, Y: at.y + at.h }, colours)
+}
+
+/// The same from its left to its right.
+pub fn washed(dc: &Context, at: Shape, colours: &[(f32, Color)]) -> Result<()> {
+    graded(dc, at, Vector2 { X: at.x + at.w, Y: at.y }, colours)
+}
+
+/// From its top left corner to there.
+fn graded(dc: &Context, at: Shape, to: Vector2, colours: &[(f32, Color)]) -> Result<()> {
     let r = at.r.min(at.w / 2.0).min(at.h / 2.0);
     let rect = D2D_RECT_F { left: at.x, top: at.y, right: at.x + at.w, bottom: at.y + at.h };
     unsafe {
-        let way = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: Vector2 { X: at.x, Y: at.y }, endPoint: Vector2 { X: at.x, Y: at.y + at.h } };
+        let way = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: Vector2 { X: at.x, Y: at.y }, endPoint: to };
         let brush = dc.CreateLinearGradientBrush(&way, None, &stops(dc, colours)?)?;
         dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect, radiusX: r, radiusY: r }, &brush);
     }

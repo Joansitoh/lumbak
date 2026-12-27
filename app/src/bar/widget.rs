@@ -10,6 +10,7 @@ use lumbak_core::load::RATES;
 use lumbak_core::settings::{ValueLook, Widget};
 use std::borrow::Cow;
 
+pub(super) mod notes;
 mod standing;
 pub mod talk;
 
@@ -265,6 +266,7 @@ pub(super) fn button_of(widget: Widget) -> (Hit, &'static str) {
         Widget::Ai => (Hit::Again, "\u{E72C}"),
         Widget::Devices => (Hit::Bluetooth, "\u{E713}"),
         Widget::Talk => (Hit::Talk(talk::Key::Open), "\u{E8A7}"),
+        Widget::Notes => (Hit::Widget(widget), ""), // (its panel has none: `head_button`)
     }
 }
 
@@ -500,8 +502,10 @@ impl Bar {
 
     /// The pill, which is on its way to that width, tells its values the short way or whole, as `fit` says now.
     pub(super) fn narrow(&self, widget: Widget) -> Result<()> {
-        if widget == Widget::Talk {
-            return self.fold_talk();
+        match widget {
+            Widget::Talk => return self.fold_talk(),
+            Widget::Notes => return self.spread_notes(false),
+            _ => {}
         }
         self.widgets[widget as usize].items.iter().try_for_each(|item| item.fold(self.fit.narrow[widget as usize]))?;
         self.spread(widget, |_| false)
@@ -611,9 +615,12 @@ impl Bar {
             if self.grown(widget) == is {
                 continue;
             }
-            if widget == Widget::Talk && !apart {
-                self.turn_talk(is)?;
+            match widget {
+                Widget::Talk if !apart => self.turn_talk(is)?,
+                Widget::Notes if !apart => self.turn_notes(is)?,
+                _ => {}
             }
+            let stand = self.stand_of(widget).visual().clone();
             let shown = &mut self.widgets[widget as usize];
             let turn = |visual| if is { leave(visual) } else { arrive(visual) };
             // (On one bar the panel is another glass: the pill goes on telling.)
@@ -621,10 +628,10 @@ impl Bar {
                 shown.items.iter().try_for_each(|item| turn(item.pin.visual()))?;
             }
             if is {
-                arrive(shown.stand.visual())?;
+                arrive(&stand)?;
                 continue;
             }
-            leave(shown.stand.visual())?;
+            leave(&stand)?;
             // Nobody sees it any more: once faded it goes.
             let rows = std::mem::take(&mut shown.rows);
             rows.iter().try_for_each(|row| row.piece.surface.leave())?;
@@ -632,6 +639,11 @@ impl Bar {
             self.button_away()?;
         }
         Ok(())
+    }
+
+    /// What its panel stands on.
+    pub(super) fn stand_of(&self, widget: Widget) -> &Stand {
+        if widget == Widget::Notes { &self.news.pieces.stand } else { &self.widgets[widget as usize].stand }
     }
 
     /// What the panel's last line has.
@@ -788,7 +800,7 @@ impl Bar {
 
     /// The button of the panel that is open: whose it is, and where, in the screen's window.
     pub fn head_button(&self) -> Option<(Widget, Shape)> {
-        let widget = Widget::ALL.into_iter().map(|w| w.0).find(|widget| self.grown(*widget))?;
+        let widget = Widget::OFFERED.into_iter().find(|widget| self.grown(*widget))?;
         let (at, w, h) = (self.panel_at(Panel::Widget(widget)), self.px(BUTTON.0), self.px(BUTTON.1));
         Some((widget, Shape { x: at.x + at.w - self.px(CORNER) - w, y: at.y + self.px(CORNER), w, h, r: h / 2.0 }))
     }

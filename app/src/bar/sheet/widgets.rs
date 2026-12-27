@@ -158,6 +158,7 @@ pub(in crate::bar) fn told(widget: Widget) -> (&'static str, &'static str, &'sta
         Widget::Ai => ("\u{E99A}", say("AI usage", "Uso de IA"), say("How much you have used of your AI plans.", "Cuánto has gastado de tus planes de IA.")),
         Widget::Devices => ("\u{E962}", say("Peripherals", "Periféricos"), say("The battery of your mouse, keyboard, headphones and controller.", "La batería de tu ratón, teclado, auriculares y mando.")),
         Widget::Talk => ("\u{E717}", say("Calls", "Llamadas"), say("Only there during a call: mute yourself or answer from the bar.", "Solo sale durante una llamada: silénciate o responde desde la barra.")),
+        Widget::Notes => ("\u{EA8F}", say("Notifications", "Notificaciones"), ""), // (it has no card)
     }
 }
 
@@ -170,7 +171,7 @@ fn lacks(widget: Widget, chosen: &Settings, out: impl Fn(Ai) -> bool) -> Option<
         Widget::Ai => chosen.ai_providers.iter().all(|ai| out(*ai)).then(|| crate::say("Nothing to show: none of them is signed in.", "Nada que mostrar: ninguno tiene sesión.")),
         Widget::Devices if chosen.devices_kinds.is_empty() => Some(crate::say("Nothing to show: turn on one of its kinds.", "Nada que mostrar: activa alguno de sus tipos.")),
         // (It says of itself that it is only there during a call.)
-        Widget::Talk => None,
+        Widget::Talk | Widget::Notes => None,
         Widget::Devices => crate::devices::none().then(|| crate::say("Nothing to show: no device was found.", "Nada que mostrar: no se ha encontrado ninguno.")),
     }
 }
@@ -403,6 +404,7 @@ impl<'a> Plan<'a> {
             Of::Widget(Widget::Ai) => self.ai_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Devices) => self.devices_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Talk) => self.talk_parts(&mut parts, w, chosen)?,
+            Of::Widget(Widget::Notes) => {} // (its option is with the clock's, and it has no card)
             Of::Quick => self.quick_parts(&mut parts, w, chosen)?,
         }
         Ok(parts)
@@ -726,7 +728,7 @@ impl Plan<'_> {
 
     /// What the page holds, from `y` down. Where it ends.
     pub(super) fn widgets(&mut self, x: f32, mut y: f32, w: f32, chosen: &Settings) -> Result<f32> {
-        for (n, (widget, _)) in Widget::ALL.into_iter().enumerate() {
+        for (n, widget) in Widget::OFFERED.into_iter().enumerate() {
             if n > 0 {
                 y += self.px(14.0);
             }
@@ -888,14 +890,14 @@ mod tests {
             });
             assert!(places(&off())? == places(&Settings::default())?);
         }
-        assert_eq!(choices(&off()).len(), Widget::ALL.len());
+        assert_eq!(choices(&off()).len(), Widget::OFFERED.len());
         Ok(())
     }
 
     #[test]
     fn folded_there_is_its_head_to_click_besides_its_switch() -> Result<()> {
         laid(&Settings::default(), None, |plan| {
-            assert_eq!(plan.spots.len(), 2 * Widget::ALL.len());
+            assert_eq!(plan.spots.len(), 2 * Widget::OFFERED.len());
             for (card, spots) in plan.widgets.iter().zip(plan.spots.chunks(2)) {
                 // The switch first, which is over the head; and the head is all of the card.
                 assert!(matches!(spots[0].1, Act::Become(_)) && spots[1].1 == Act::Fold(card.of));
@@ -907,9 +909,9 @@ mod tests {
 
     #[test]
     fn a_click_on_a_head_unfolds_that_card_and_folds_the_one_that_was() -> Result<()> {
-        for on in Widget::ALL.map(|w| Of::Widget(w.0)) {
+        for on in Widget::OFFERED.map(Of::Widget) {
             assert_eq!(after(Some(on), on), None);
-            for from in Widget::ALL.map(|w| Some(Of::Widget(w.0))).into_iter().chain([None]).filter(|from| *from != Some(on)) {
+            for from in Widget::OFFERED.map(|w| Some(Of::Widget(w))).into_iter().chain([None]).filter(|from| *from != Some(on)) {
                 assert_eq!(after(from, on), Some(on));
             }
             laid(&Settings::default(), Some(on), |plan| {

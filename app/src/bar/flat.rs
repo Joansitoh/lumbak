@@ -95,7 +95,7 @@ pub(super) struct Flat {
 }
 
 /// The panels that have a glass of their own on one bar.
-pub(super) const BOARDS: [Panel; 7] = [Panel::Home, Panel::Quick, Panel::Month, Panel::Widget(Widget::Load), Panel::Widget(Widget::Ai), Panel::Widget(Widget::Devices), Panel::Widget(Widget::Talk)];
+pub(super) const BOARDS: [Panel; 8] = [Panel::Home, Panel::Quick, Panel::Month, Panel::Widget(Widget::Load), Panel::Widget(Widget::Ai), Panel::Widget(Widget::Devices), Panel::Widget(Widget::Talk), Panel::Widget(Widget::Notes)];
 
 /// Start's mark, white and as it is under the pointer.
 enum Logo {
@@ -392,8 +392,8 @@ impl Bar {
         let (row, h) = (self.row(f), self.px(self.high()));
         let y = self.screen.deep() - self.px(self.lift) + self.sunk() - h;
         let at = |x: f32, end: f32| Shape { x, y, w: end - x, h, r: 0.0 };
-        let [load, ai, devices, talk] = row.widgets.map(|s| at(s.x, s.end()));
-        [load, at(0.0, 0.0), at(0.0, row.apps.end()), at(row.tray.x, row.signs.end()), at(row.clock.x, row.clock.end()), ai, devices, talk].map(|s| self.screen.turn(s))
+        let [load, ai, devices, talk, notes] = row.widgets.map(|s| at(s.x, s.end()));
+        [load, at(0.0, 0.0), at(0.0, row.apps.end()), at(row.tray.x, row.signs.end()), at(row.clock.x, row.clock.end()), ai, devices, talk, notes].map(|s| self.screen.turn(s))
     }
 
     /// The stretch of the flat bar that is `on`'s. (An app's is the same with its row in sight or not.)
@@ -471,6 +471,7 @@ impl Bar {
         let (x, y) = (x - at.x, y - at.y);
         Some(match panel {
             Panel::Quick => home::spot_at(&self.quick.spots, x, y).map_or(Hit::System, |(spot, part)| Hit::Quick(spot, part)),
+            Panel::Widget(Widget::Notes) => self.note_at(x, y),
             Panel::Widget(widget) => Hit::Widget(widget),
             _ => home::spot_at(&self.spots, x, y).map_or(if panel == Panel::Month { Hit::Clock } else { Hit::Pill }, |(spot, _)| Hit::Home(spot)),
         })
@@ -543,7 +544,7 @@ impl Bar {
                         Panel::Home => self.home.stand.on(&glass)?,
                         Panel::Quick => self.quick.stand.on(&glass)?,
                         Panel::Month => self.dates.stand.on(&glass)?,
-                        Panel::Widget(widget) => self.widgets[widget as usize].stand.on(&glass)?,
+                        Panel::Widget(widget) => self.stand_of(widget).on(&glass)?,
                         _ => {}
                     }
                     self.boards[n] = Some(glass);

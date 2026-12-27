@@ -220,6 +220,7 @@ impl Bar {
         match self.open {
             _ if self.in_blocks() || self.open == Some(Panel::Start) => self.start.as_mut()?.answer(id),
             Some(Panel::Home) => self.home.answer(id),
+            Some(panel @ (Panel::Month | Panel::Widget(Widget::Notes))) => self.aside_of(panel).answer(id),
             _ => self.flyout_answer(id),
         }
     }

@@ -271,6 +271,18 @@ fn primary(language: u16) -> u16 {
     language & 0x3FF
 }
 
+/// Where the notifications are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum News {
+    /// In the main pill's panel.
+    #[default]
+    Pill,
+    /// In a pill of their own, that is there only while there are any (`Widget::Notes`).
+    Own,
+    /// In the clock's panel, with a mark by the time while there are any not seen yet.
+    Clock,
+}
+
 /// What the user adds to the bar, or takes off it. (Where it is among the rest, `Settings::order` says.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Widget {
@@ -282,10 +294,14 @@ pub enum Widget {
     Devices,
     /// The call going on, and who calls: a pill that is there only meanwhile (`crate::talk`).
     Talk,
+    /// The notifications, there only while there are any: it is `News` that puts it on the bar, and not the user's list.
+    Notes,
 }
 
 impl Widget {
-    pub const ALL: [(Widget, &'static str); 4] = [(Widget::Load, "load"), (Widget::Ai, "ai"), (Widget::Devices, "devices"), (Widget::Talk, "talk")];
+    pub const ALL: [(Widget, &'static str); 5] = [(Widget::Load, "load"), (Widget::Ai, "ai"), (Widget::Devices, "devices"), (Widget::Talk, "talk"), (Widget::Notes, "notes")];
+    /// Those the user adds by themselves.
+    pub const OFFERED: [Widget; 4] = [Widget::Load, Widget::Ai, Widget::Devices, Widget::Talk];
 
     /// Its place on the bar.
     pub fn part(self) -> Part {
@@ -294,6 +310,7 @@ impl Widget {
             Widget::Ai => Part::Ai,
             Widget::Devices => Part::Devices,
             Widget::Talk => Part::Talk,
+            Widget::Notes => Part::Notes,
         }
     }
 }
@@ -309,6 +326,7 @@ pub enum Part {
     Ai,
     Devices,
     Talk,
+    Notes,
 }
 
 /// The parts from the left, each once.
@@ -316,8 +334,8 @@ pub type Order = [Part; Part::ALL.len()];
 
 impl Part {
     /// (In the order of the enum, which is not the one they start in: `FIRST` is.)
-    pub const ALL: [(Part, &'static str); 8] = [(Part::Load, "load"), (Part::Pill, "pill"), (Part::Apps, "apps"), (Part::Status, "status"), (Part::Clock, "clock"), (Part::Ai, "ai"), (Part::Devices, "devices"), (Part::Talk, "talk")];
-    pub const FIRST: Order = [Part::Load, Part::Ai, Part::Devices, Part::Talk, Part::Pill, Part::Apps, Part::Status, Part::Clock];
+    pub const ALL: [(Part, &'static str); 9] = [(Part::Load, "load"), (Part::Pill, "pill"), (Part::Apps, "apps"), (Part::Status, "status"), (Part::Clock, "clock"), (Part::Ai, "ai"), (Part::Devices, "devices"), (Part::Talk, "talk"), (Part::Notes, "notes")];
+    pub const FIRST: Order = [Part::Load, Part::Ai, Part::Devices, Part::Talk, Part::Pill, Part::Apps, Part::Notes, Part::Status, Part::Clock];
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -420,6 +438,7 @@ pub struct Settings {
     pub clock_date: bool,
     /// The month comes out of the clock, by itself. Off, it is in the main pill's panel, which a click on the clock opens too.
     pub calendar_on_clock: bool,
+    pub notifications: News,
     /// A folder of pictures named after apps, which are those apps' icons (`crate::own_icons`). Empty: none.
     pub icon_pack: String,
     /// What is done to the bar's icons, all of them: `icon_tint`, `icon_tint_strength`, `icon_plate`, `icon_plate_corners`,
@@ -500,6 +519,7 @@ impl Default for Settings {
             clock_seconds: false,
             clock_date: false,
             calendar_on_clock: false,
+            notifications: News::default(),
             icon_pack: String::new(),
             icon_look: IconLook::default(),
             update_channel: Channel::default(),
@@ -720,6 +740,11 @@ impl Settings {
             clock_seconds: t.flag("clock_seconds").unwrap_or(d.clock_seconds),
             clock_date: t.flag("clock_date").unwrap_or(d.clock_date),
             calendar_on_clock: t.flag("calendar_on_clock").unwrap_or(d.calendar_on_clock),
+            notifications: match t.text("notifications") {
+                Some("own") => News::Own,
+                Some("clock") => News::Clock,
+                _ => News::Pill,
+            },
             icon_pack: t.text("icon_pack").unwrap_or_default().to_string(),
             icon_look: IconLook {
                 tint: t.text("icon_tint").map_or(d.icon_look.tint, Tint::parse),
@@ -838,6 +863,11 @@ impl Settings {
             ("clock_seconds", Value::Bool(self.clock_seconds)),
             ("clock_date", Value::Bool(self.clock_date)),
             ("calendar_on_clock", Value::Bool(self.calendar_on_clock)),
+            ("notifications", text(match self.notifications {
+                News::Pill => "pill",
+                News::Own => "own",
+                News::Clock => "clock",
+            })),
             ("icon_pack", text(&self.icon_pack)),
             ("icon_tint", Value::Text(self.icon_look.tint.text())),
             ("icon_tint_strength", Value::Real(self.icon_look.strength as f64 / 100.0)),
@@ -886,21 +916,21 @@ fn each_once<T: PartialEq>(all: impl Iterator<Item = T>) -> Vec<T> {
 }
 
 /// The parts in the order of the file, and how many the user took to each end. A file of before there was one of these: it
-/// comes after the other, at the end where that one is, and the rest stays as the user put it.
+/// comes after the other (or, with 0, before it), at the end where that one is, and the rest stays as the user put it.
 fn ordered(t: &Table) -> (Order, Option<Cuts>) {
     let end = |key| t.int(key).and_then(|n| usize::try_from(n).ok());
     let mut cuts = end("order_left").zip(end("order_right"));
     let order = t.list("order").and_then(|list| {
         let mut parts = known(list, &Part::ALL);
-        for (new, after) in [(Part::Ai, Part::Load), (Part::Devices, Part::Ai), (Part::Talk, Part::Devices)] {
+        for (new, other, after) in [(Part::Ai, Part::Load, 1), (Part::Devices, Part::Ai, 1), (Part::Talk, Part::Devices, 1), (Part::Notes, Part::Status, 0)] {
             if !parts.contains(&new) {
-                let at = parts.iter().position(|p| *p == after)?;
+                let at = parts.iter().position(|p| *p == other)?;
                 match &mut cuts {
                     Some((left, _)) if at < *left => *left = left.saturating_add(1),
                     Some((_, right)) if parts.len() - at <= *right => *right = right.saturating_add(1),
                     _ => {}
                 }
-                parts.insert(at + 1, new);
+                parts.insert(at + after, new);
             }
         }
         parts.try_into().ok()
@@ -916,13 +946,13 @@ mod tests {
     #[test]
     fn the_look_says_what_is_at_the_ends_until_the_user_does() {
         let cuts = |look, text: &str| Settings { look, ..Settings::from_table(&store::parse(text)) }.cuts();
-        assert_eq!([cuts(Look::Islands, ""), cuts(Look::Base, "")], [(0, 0), (5, 2)]);
+        assert_eq!([cuts(Look::Islands, ""), cuts(Look::Base, "")], [(0, 0), (5, 3)]);
         assert_eq!([cuts(Look::Islands, "order_left = 1\norder_right = 2"), cuts(Look::Base, "order_left = 1\norder_right = 2")], [(1, 2); 2]);
-        assert_eq!([cuts(Look::Islands, "order_left = 6\norder_right = 3"), cuts(Look::Islands, "order_left = 9223372036854775807\norder_right = 1")], [(0, 0); 2]);
+        assert_eq!([cuts(Look::Islands, "order_left = 6\norder_right = 4"), cuts(Look::Islands, "order_left = 9223372036854775807\norder_right = 1")], [(0, 0); 2]);
         let mut s = Settings { look: Look::Base, ..Settings::default() };
-        s.set_order(Part::FIRST, (0, 8));
-        assert_eq!(s.order_cuts, Some((0, 8)));
-        s.set_order(Part::FIRST, (5, 2));
+        s.set_order(Part::FIRST, (0, 9));
+        assert_eq!(s.order_cuts, Some((0, 9)));
+        s.set_order(Part::FIRST, (5, 3));
         assert_eq!(s.order_cuts, None);
     }
 
@@ -995,11 +1025,12 @@ mod tests {
             clock_seconds: true,
             clock_date: true,
             calendar_on_clock: true,
+            notifications: News::Own,
             icon_pack: r"D:\Mis iconos".into(),
             icon_look: IconLook { tint: Tint::Fixed([0x5F, 0xD6, 0xA8]), strength: 35, plate: Tint::Fixed([0x12, 0x34, 0x56]), round: 20, border: Tint::Accent, thick: 9, glow: 55, scale: 85 },
             update_channel: Channel::Nightly,
             update_auto: false,
-            order: [Part::Clock, Part::Apps, Part::Ai, Part::Pill, Part::Devices, Part::Talk, Part::Status, Part::Load],
+            order: [Part::Clock, Part::Apps, Part::Ai, Part::Pill, Part::Devices, Part::Notes, Part::Talk, Part::Status, Part::Load],
             order_cuts: Some((1, 3)),
             language: Language::En,
         };
@@ -1099,8 +1130,9 @@ mod tests {
     fn an_order_of_before_a_widget_is_kept_with_it_after_the_others() {
         use Part::*;
         let order = |list: &str| Settings::from_table(&store::parse(&format!("order = [{list}]"))).order;
-        assert_eq!(order(r#""clock", "load", "pill", "status", "apps""#), [Clock, Load, Ai, Devices, Talk, Pill, Status, Apps]);
-        assert_eq!(order(r#""ai", "clock", "load", "pill", "status", "apps""#), [Ai, Devices, Talk, Clock, Load, Pill, Status, Apps]);
+        assert_eq!(order(r#""clock", "load", "pill", "status", "apps""#), [Clock, Load, Ai, Devices, Talk, Pill, Notes, Status, Apps]);
+        assert_eq!(order(r#""ai", "clock", "load", "pill", "status", "apps""#), [Ai, Devices, Talk, Clock, Load, Pill, Notes, Status, Apps]);
+        assert_eq!(order(r#""load", "ai", "devices", "talk", "pill", "apps", "status", "clock""#), Part::FIRST);
         assert_eq!([order(r#""clock", "load""#), order(r#""clock", "pill", "status", "apps", "ai""#)], [Part::FIRST; 2]);
     }
 
@@ -1109,8 +1141,20 @@ mod tests {
     fn a_new_widget_goes_to_the_end_where_the_one_before_it_is() {
         let cuts = |left: u8, right: u8, list: &str| Settings::from_table(&store::parse(&format!("order = [{list}]\norder_left = {left}\norder_right = {right}"))).order_cuts;
         let was = r#""load", "ai", "devices", "pill", "apps", "status", "clock""#;
-        assert_eq!([cuts(3, 2, was), cuts(2, 2, was), cuts(4, 1, was)], [Some((4, 2)), Some((2, 2)), Some((5, 1))]);
+        assert_eq!([cuts(3, 2, was), cuts(2, 2, was), cuts(4, 1, was)], [Some((4, 3)), Some((2, 3)), Some((5, 1))]);
         assert_eq!(cuts(1, 2, r#""pill", "load", "ai", "apps", "status", "clock", "devices""#), Some((1, 3)));
+    }
+
+    /// The notifications' pill goes with the status one, wherever the user has that: at the left, in the middle, or first of the
+    /// right, which it doesn't push it out of.
+    #[test]
+    fn the_notifications_come_beside_the_status() {
+        let read = |left: u8, right: u8, list: &str| Settings::from_table(&store::parse(&format!("order = [{list}]\norder_left = {left}\norder_right = {right}")));
+        let was = r#""status", "load", "ai", "devices", "talk", "pill", "apps", "clock""#;
+        let s = [read(1, 1, was), read(0, 1, was)];
+        assert!(s.iter().all(|s| s.order[..2] == [Part::Notes, Part::Status]));
+        assert_eq!(s.map(|s| s.order_cuts), [Some((2, 1)), Some((0, 1))]);
+        assert_eq!(read(5, 2, r#""load", "ai", "devices", "talk", "pill", "apps", "status", "clock""#).order_cuts, Some((5, 3)));
     }
 
     #[test]

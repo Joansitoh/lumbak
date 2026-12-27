@@ -213,11 +213,11 @@ mod tests {
 
     #[test]
     fn everything_has_its_place_from_its_side() {
-        let row = row(Parts { widgets: [120.0, 80.0, 0.0, 0.0], ..MAIN });
+        let row = row(Parts { widgets: [120.0, 80.0, 0.0, 0.0, 0.0], ..MAIN });
         assert_eq!((row.start, row.apps), (span(0.0, 48.0), span(49.0, 245.0)));
         assert_eq!((row.strip, row.notes), (span(1915.0, 5.0), span(1863.0, 48.0)));
         assert_eq!((row.clock, row.signs, row.tray), (span(1789.0, 74.0), span(1717.0, 72.0), span(1621.0, 96.0)));
-        assert_eq!(row.widgets, [span(1421.0, 120.0), span(1541.0, 80.0), span(1621.0, 0.0), span(1621.0, 0.0)]);
+        assert_eq!(row.widgets, [span(1421.0, 120.0), span(1541.0, 80.0), span(1621.0, 0.0), span(1621.0, 0.0), span(1621.0, 0.0)]);
     }
 
     #[test]
@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn from_the_tray_to_the_notifications_there_is_no_gap() {
-        let row = row(Parts { scale: 1.25, widgets: [101.0, 57.0, 63.0, 0.0], ..MAIN });
+        let row = row(Parts { scale: 1.25, widgets: [101.0, 57.0, 63.0, 0.0, 0.0], ..MAIN });
         let all = [row.widgets[0], row.widgets[1], row.widgets[2], row.tray, row.signs, row.clock, row.notes];
         assert!(all.windows(2).all(|two| two[0].end() == two[1].x));
     }
@@ -253,8 +253,8 @@ mod tests {
     #[test]
     fn a_widget_that_is_not_there_takes_nothing() {
         let widgets = |widgets| row(Parts { widgets, ..MAIN }).widgets;
-        assert_eq!(widgets([0.0, 80.0, 0.0, 0.0]), [span(1541.0, 0.0), span(1541.0, 80.0), span(1621.0, 0.0), span(1621.0, 0.0)]);
-        assert_eq!(widgets([120.0, 0.0, 0.0, 0.0])[0], span(1501.0, 120.0));
+        assert_eq!(widgets([0.0, 80.0, 0.0, 0.0, 0.0]), [span(1541.0, 0.0), span(1541.0, 80.0), span(1621.0, 0.0), span(1621.0, 0.0), span(1621.0, 0.0)]);
+        assert_eq!(widgets([120.0, 0.0, 0.0, 0.0, 0.0])[0], span(1501.0, 120.0));
     }
 
     #[test]
