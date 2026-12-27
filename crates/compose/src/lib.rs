@@ -4,6 +4,8 @@
 //! Nothing here runs per frame. A [`Glass`] is told where to be and Windows' compositor takes it
 //! there, on its own thread, at the screen's refresh rate.
 mod behind;
+#[cfg(test)]
+mod bend;
 mod chart;
 mod cloth;
 mod coat;

@@ -15,6 +15,27 @@ pub fn behind(comp: &Compositor, blur: f32, sat: f32) -> Result<CompositionBrush
     brush.cast()
 }
 
+/// That brush, blurred and more vivid.
+#[cfg(test)]
+pub fn of(comp: &Compositor, what: &CompositionBrush, blur: f32, sat: f32) -> Result<CompositionBrush> {
+    let brush = comp.CreateEffectFactory(&vivid(blur, sat)?)?.CreateBrush()?;
+    brush.SetSourceParameter(h!("what"), what)?;
+    brush.cast()
+}
+
+/// That picture through a map of its px to those of who shows it. (Told inside the effect, a surface is drawn once for all
+/// that show it; with a brush each of its own, once for each.)
+#[cfg(test)]
+pub fn bent(comp: &Compositor, what: &CompositionBrush, m: [f32; 6]) -> Result<CompositionBrush> {
+    // CLSID_D2D12DAffineTransform: interpolation (linear), border (hard), matrix, sharpness.
+    let id = GUID::from_u128(0x6aa97485_6354_4cfc_908c_e4a74f62c96c);
+    let matrix = PropertyValue::CreateSingleArray(&m)?.cast()?;
+    let effect: IGraphicsEffect = Effect { id, props: vec![mode(1)?, mode(1)?, matrix, number(0.0)?], sources: vec![named(h!("what"))?] }.into();
+    let brush = comp.CreateEffectFactory(&effect)?.CreateBrush()?;
+    brush.SetSourceParameter(h!("what"), what)?;
+    brush.cast()
+}
+
 /// The same, seen only as far as two masks let it: what is clear in either is clear. Their brushes are "left" and "right".
 pub fn behind_masked(comp: &Compositor, blur: f32, sat: f32) -> Result<CompositionEffectBrush> {
     let brush = comp.CreateEffectFactory(&masked(vivid(blur, sat)?.cast()?)?)?.CreateBrush()?;
