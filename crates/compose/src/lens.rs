@@ -207,7 +207,9 @@ fn run(engine: &Engine, jobs: Receiver<Job>) {
             tick();
         } else {
             let gone = bench.card.as_ref().map(|c| c.gone.0);
-            unsafe { MsgWaitForMultipleObjectsEx(gone.as_ref().map(std::slice::from_ref), INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
+            // (What is left of it: a window's message halfway doesn't start it again.)
+            let most = gone.and(bench.unseen).map_or(INFINITE, |since| UNSEEN.saturating_sub(since.elapsed()).as_millis() as u32 + 1);
+            unsafe { MsgWaitForMultipleObjectsEx(gone.as_ref().map(std::slice::from_ref), most, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
         }
     }
 }
@@ -244,11 +246,16 @@ fn late() -> Duration {
     Duration::from_secs_f32(2.0 / hz.clamp(30.0, 1000.0))
 }
 
+/// With no glass to be seen for this long (a game has the screen) the card goes: its driver is tens of MB in our process.
+const UNSEEN: Duration = Duration::from_secs(30);
+
 /// All there is on the lens' thread.
 #[derive(Default)]
 struct Bench {
     /// One for all the monitors, while any has a lens.
     card: Option<Card>,
+    /// Since when none of them is seen.
+    unseen: Option<Instant>,
     views: Vec<View>,
     watch: Watch,
 }
@@ -256,14 +263,16 @@ struct Bench {
 impl Bench {
     /// Whether something is on its way: call again at the next frame.
     fn step(&mut self, engine: &Engine) -> bool {
-        if self.card.as_ref().is_some_and(Card::lost) {
-            // A new driver, or a laptop's other card. The blur is back until there is a picture again.
+        self.unseen = if self.views.iter().any(|v| v.on) { None } else { self.unseen.or_else(|| Some(Instant::now())) };
+        let long = self.unseen.is_some_and(|since| since.elapsed() >= UNSEEN);
+        if self.card.as_ref().is_some_and(|card| long || card.lost()) {
+            // Or a new driver, or a laptop's other card. The blur is back until there is a picture again.
             self.views.iter_mut().for_each(View::let_go);
             self.card = None;
         }
         if self.views.is_empty() {
             self.card = None;
-        } else if self.card.is_none() {
+        } else if self.card.is_none() && !long {
             // ponytail: a card that can't be had is asked for again at the next event, not by a timer.
             self.card = Card::new().ok();
         }

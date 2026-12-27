@@ -1,4 +1,4 @@
-//! The icons on disk (`tray.bin`), between a lumbak that closes and the next (an update, a restart): some programs
+//! The icons on disk (`tray.bin`), between a lumbak that closes or falls and the next (an update, a restart): some programs
 //! (NVIDIA's) add theirs once and never again, whatever `TaskbarCreated` says.
 
 use super::picture::MAX_SIDE;
@@ -24,10 +24,11 @@ pub fn write(dir: &Path, icons: &[Entry]) {
     _ = std::fs::write(file(dir), out);
 }
 
-/// The icons the last lumbak had, of the programs still there. The file goes: they are only good once.
-pub fn read(dir: &Path) -> Vec<Entry> {
+/// The icons the last lumbak had, of the programs still there. The file goes: they are only good once. `fell`: it ended just now,
+/// and the file is from when an icon last came or went.
+pub fn read(dir: &Path, fell: bool) -> Vec<Entry> {
     let f = file(dir);
-    let fresh = std::fs::metadata(&f).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e < KEPT_FOR));
+    let fresh = fell || std::fs::metadata(&f).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e < KEPT_FOR));
     let bytes = if fresh { std::fs::read(&f).unwrap_or_default() } else { Vec::new() };
     _ = std::fs::remove_file(&f);
     // The number of a window can be another's by now.
@@ -97,12 +98,19 @@ mod tests {
         let mut gone = entry(4);
         gone.gone = Some(std::time::Instant::now());
         write(&dir, &[entry(1), Entry { guid: Some(GUID::from_u128(9)), ..entry(2) }, other, gone]);
-        let back = read(&dir);
+        let back = read(&dir, false);
         assert_eq!(back.iter().map(|i| i.uid).collect::<Vec<_>>(), [1, 2]);
         let i = &back[1];
         assert_eq!((i.tip.as_str(), i.callback, i.version, i.hidden, i.showtip, i.restored), ("Música", 0x401, 4, true, false, true));
         assert_eq!((i.guid, &i.icon.as_ref().unwrap().bgra), (Some(GUID::from_u128(9)), &vec![1, 2, 3, 4, 5, 6, 7, 8]));
-        assert!(read(&dir).is_empty()); // only once
+        assert!(read(&dir, true).is_empty()); // only once
+        // An old one is good only after a fall.
+        for fell in [false, true] {
+            write(&dir, &[entry(1)]);
+            let old = std::time::SystemTime::now() - 2 * KEPT_FOR;
+            std::fs::File::options().write(true).open(file(&dir)).unwrap().set_modified(old).unwrap();
+            assert_eq!(read(&dir, fell).len(), fell as usize);
+        }
         _ = std::fs::remove_dir(&dir);
     }
 

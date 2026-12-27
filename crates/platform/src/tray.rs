@@ -25,7 +25,7 @@ use crate::icons::Icon;
 use crate::taskbar::explorer_tray;
 use crate::wins;
 use lumbak_core::talk::{Says, says};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
@@ -38,7 +38,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EVENT_OBJECT_REORDER, FindWindowW,
     GetMessageW, GetWindowThreadProcessId, HWND_BOTTOM, HWND_BROADCAST, HWND_MESSAGE, HWND_NOTOPMOST, HWND_TOPMOST, InSendMessage,
     IsWindow, KillTimer, MSG, MSGFLT_ALLOW, PostMessageW, PostQuitMessage, RegisterClassExW, RegisterWindowMessageW, SMTO_ABORTIFHUNG,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SendMessageTimeoutW, SetParent, SetTimer, SetWindowPos, WINEVENT_OUTOFCONTEXT, WM_COMMAND,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SendMessageTimeoutW, SetParent, SetTimer, SetWindowPos, WINEVENT_OUTOFCONTEXT, WM_CLOSE, WM_COMMAND,
     WM_COPYDATA, WM_TIMER, WM_USER, WNDCLASSEXW, WS_CHILD, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
 };
 use windows::core::{GUID, PCWSTR, w};
@@ -291,6 +291,11 @@ static BROADCAST: Mutex<Option<Instant>> = Mutex::new(None);
 const RESYNC_TIMER: usize = 1;
 /// An icon taken out is past its `GRACE`.
 const GONE_TIMER: usize = 2;
+/// The icons that came or went are written down (`kept`), once no more do for a moment.
+const KEEP_TIMER: usize = 3;
+const KEEP_MS: u32 = 5000;
+/// Where.
+static KEEP: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// After a missed stretch, wait this long for the dust to settle (Explorer still setting up its tray), then ask the
 /// programs for their icons again.
 const RESYNC_DELAY_MS: u32 = 1500;
@@ -337,7 +342,8 @@ fn tell() {
 }
 
 /// Create our tray window and ask every program to add its icons again. False: Windows refused the window.
-/// `state_dir`: where the last lumbak's `stop` left its icons (`tray.bin`, good for 2 minutes).
+/// `state_dir`: where the last lumbak left its icons (`tray.bin`): good for 2 minutes after it closed, and whatever their age if
+/// it fell, which was just now.
 ///
 /// `changed` is called when the list or an icon changes: time to read `items` again. It runs on the tray's own thread,
 /// while the program that sent the icon waits for its answer: it must post a message and do nothing else.
@@ -351,7 +357,8 @@ pub fn start(state_dir: &Path, changed: fn()) -> bool {
         return true;
     }
     *lock(&CHANGED) = Some(changed);
-    lock(&ICONS).extend(kept::read(state_dir));
+    lock(&ICONS).extend(kept::read(state_dir, crate::taskbar::falls() > 0));
+    *lock(&KEEP) = Some(state_dir.into());
     let (tx, rx) = std::sync::mpsc::channel::<isize>();
     _ = std::thread::Builder::new().name("tray".into()).spawn(move || unsafe {
         let Some((h, hook)) = create() else { return };
@@ -369,6 +376,11 @@ pub fn start(state_dir: &Path, changed: fn()) -> bool {
     true
 }
 
+/// The tray is ours.
+pub fn on() -> bool {
+    OURS.load(Relaxed) != 0
+}
+
 /// Hand the tray back to Explorer: drop our window and have programs add their icons with it. Any number of times,
 /// from any thread, also from a panic hook: it waits for none of our own locks.
 pub fn stop(state_dir: &Path) {
@@ -377,6 +389,12 @@ pub fn stop(state_dir: &Path) {
         return;
     }
     let h = HWND(h as _);
+    // (First of all: whoever ends us may not wait for the rest. `try_lock`: a panic may have come with it held.)
+    let keep = || ICONS.try_lock().is_ok_and(|icons| {
+        kept::write(state_dir, &icons);
+        true
+    });
+    let done = keep();
     unsafe {
         // Only its own thread can destroy it (`close_msg`; called on that thread, a panic there, it runs right here).
         // Not done (that thread hung): make it unfindable (message-only windows are invisible to FindWindow) so the
@@ -386,10 +404,9 @@ pub fn stop(state_dir: &Path) {
             _ = SetParent(h, Some(HWND_MESSAGE));
         }
     }
-    // (Its thread is done with the icons. `try_lock`: the panic may have come with it held.)
-    if let Ok(mut icons) = ICONS.try_lock() {
-        kept::write(state_dir, &icons);
-        icons.clear();
+    // (Its thread is done with the icons.)
+    if done || keep() {
+        ICONS.try_lock().iter_mut().for_each(|icons| icons.clear());
     }
     rebroadcast();
 }
@@ -492,6 +509,14 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             _ = unsafe { KillTimer(Some(h), GONE_TIMER) };
             tell();
         }
+        WM_TIMER if wp.0 == KEEP_TIMER => {
+            _ = unsafe { KillTimer(Some(h), KEEP_TIMER) };
+            if let Some(dir) = &*lock(&KEEP) {
+                kept::write(dir, &lock(&ICONS));
+            }
+        }
+        // (From a program that closes all it finds. Windows would destroy it, and every icon be gone.)
+        WM_CLOSE => {}
         // Explorer's tray was (re)created (it restarted, or rebuilt its taskbar on a DPI or display change) and told
         // every program: they registered again with whichever "Shell_TrayWnd" FindWindow gave them, maybe its new one,
         // in front of ours. Those icons would be missing for good (programs only add once): ours in front again, then
@@ -555,6 +580,9 @@ unsafe fn copydata(h: HWND, wp: WPARAM, lp: LPARAM) -> isize {
         let (applied, changed) = update(&mut lock(&ICONS), asked, &n);
         if changed {
             tell();
+        }
+        if applied && matches!(n.message, NIM_ADD | NIM_DELETE) {
+            unsafe { SetTimer(Some(h), KEEP_TIMER, KEEP_MS, None) };
         }
         if applied && asked && n.message == NIM_DELETE {
             unsafe { SetTimer(Some(h), GONE_TIMER, GRACE.as_millis() as u32 + 50, None) };

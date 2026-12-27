@@ -485,7 +485,6 @@ pub struct Settings {
     pub icon_look: IconLook,
     /// Where new versions come from, and whether they are put in place without asking.
     pub update_channel: Channel,
-    pub update_auto: bool,
     /// The parts of the bar, from the left. Always all of them, once each.
     pub order: Order,
     /// How many of them are at each end of the bar, the rest being in its middle; none: as the look has them (`Settings::cuts`).
@@ -579,7 +578,6 @@ impl Default for Settings {
             icon_pack: String::new(),
             icon_look: IconLook::default(),
             update_channel: Channel::default(),
-            update_auto: true,
             order: Part::FIRST,
             order_cuts: None,
             language: Language::default(),
@@ -863,7 +861,6 @@ impl Settings {
                 Some("nightly") => Channel::Nightly,
                 _ => Channel::Stable,
             },
-            update_auto: t.flag("update_auto").unwrap_or(d.update_auto),
             order,
             order_cuts,
             language: t.text("language").and_then(|code| Language::ALL.iter().find(|l| l.1 == code)).map_or(Language::Auto, |l| l.0),
@@ -997,7 +994,6 @@ impl Settings {
             ("icon_glow", Value::Real(self.icon_look.glow as f64 / 100.0)),
             ("icon_scale", Value::Real(self.icon_look.scale as f64 / 100.0)),
             ("update_channel", text(self.update_channel.name())),
-            ("update_auto", Value::Bool(self.update_auto)),
             ("order", Value::List(self.order.iter().map(|part| name(&Part::ALL, *part)).collect())),
             // (Below zero: the look says.)
             ("order_left", Value::Int(self.order_cuts.map_or(-1, |cuts| cuts.0 as i64))),
@@ -1193,7 +1189,6 @@ mod tests {
             icon_pack: r"D:\Mis iconos".into(),
             icon_look: IconLook { tint: Tint::Fixed([0x5F, 0xD6, 0xA8]), strength: 35, plate: Tint::Fixed([0x12, 0x34, 0x56]), round: 20, border: Tint::Accent, thick: 9, glow: 55, scale: 85 },
             update_channel: Channel::Nightly,
-            update_auto: false,
             order: [Part::Clock, Part::Apps, Part::Ai, Part::Pill, Part::Devices, Part::Notes, Part::Talk, Part::Lumbi, Part::Status, Part::Load],
             order_cuts: Some((1, 3)),
             language: Language::En,

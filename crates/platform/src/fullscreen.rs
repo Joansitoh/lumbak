@@ -16,7 +16,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, EVENT_OBJECT_REORDER, EnumWindows, GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetDesktopWindow, GetForegroundWindow, GetPropW, GetWindowLongPtrW,
-    GetWindowRect, IsIconic, IsZoomed, RegisterClassW, RegisterShellHookWindow, RegisterWindowMessageW, WINEVENT_OUTOFCONTEXT, WNDCLASSW, WS_CAPTION,
+    GetWindowRect, IsIconic, IsZoomed, RegisterClassW, RegisterShellHookWindow, RegisterWindowMessageW, WINEVENT_OUTOFCONTEXT, WM_CLOSE, WNDCLASSW, WS_CAPTION,
     WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP, WS_THICKFRAME,
 };
 use windows::core::{BOOL, w};
@@ -149,6 +149,9 @@ unsafe extern "system" fn told(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
     const FULLSCREEN_ENTER: usize = 0x35;
     const FULLSCREEN_EXIT: usize = 0x36;
     const FLASH: usize = 0x8006;
+    if msg == WM_CLOSE {
+        return LRESULT(0); // (from a program that closes all it finds)
+    }
     if msg != SHELLHOOK.get() || msg == 0 {
         return unsafe { DefWindowProcW(h, msg, w, l) };
     }

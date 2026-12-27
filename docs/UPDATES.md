@@ -76,8 +76,9 @@ reads it.
 2. **Trusts** a file only if its hash is the feed's, the signature of that hash is good for `KEY`, and it carries the feed's
    version: without that last one an old release, truly signed, could be passed off as a new one. Only then is it written, to
    `lumbak.exe.new`, with its feed beside the settings (`update.toml`).
-3. **Waits** for a quiet moment, with `update_auto`: two minutes with nobody at the mouse or keyboard, or the screen off or locked;
-   no panel, menu nor the settings open; no timer running on the pill; nothing full screen. Else for its button.
+   It is run once then, with `--ready`, which ends at once: the antivirus looks at it while there is still a bar.
+3. **Waits for the user**: it is never put in place by itself. Once for each version, and with nothing open nor full screen, the main
+   pill says that there is one, with Update and Later (a dialog of Windows', where there is no such pill); and its button stays in the settings.
 4. **Changes places**: it starts itself again as `--update-swap` and ends as it does when it is quit, giving Windows' taskbar
    back. That process waits for it, checks the file all over again, writes the version down (`update_tried`), renames `lumbak.exe` to
    `.old` and `.new` to `lumbak.exe`, starts it with `--take` and watches it for 30 seconds.

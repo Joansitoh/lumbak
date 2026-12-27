@@ -635,8 +635,8 @@ Ilhas
 Background effect
 Efeito de fundo
 
-Liquid uses the graphics card more.
-Líquido usa mais a placa de vídeo.
+Liquid takes about 40 MB more and uses the graphics card.
+Líquido ocupa uns 40 MB a mais e usa a placa de vídeo.
 
 Blurred
 Desfocado
@@ -1322,11 +1322,20 @@ Nightly recebe as novidades antes, mas menos testadas.
 Stable
 Estável
 
-Update by itself
-Atualizar automaticamente
+Restart lumbak
+Reiniciar o lumbak
 
-When you aren't using the PC. If off, you install them from here.
-Quando você não usa o PC. Se desativar, você instala por aqui.
+If something looks wrong. The taskbar is back in a moment.
+Se algo estiver estranho. A barra volta em um instante.
+
+There is a new version of lumbak
+Há uma nova versão do lumbak
+
+Later
+Mais tarde
+
+The taskbar is back in a moment. You can also do it later, in Settings > System.
+A barra volta em um instante. Você também pode fazer isso depois, em Configurações > Sistema.
 
 Updates
 Atualizações
@@ -1348,9 +1357,6 @@ Em dia, buscado às
 
 Version {version} is ready
 A versão {version} está pronta
-
-Restart to update
-Reiniciar e atualizar
 
 Version {version} did not run here
 A versão {version} não funcionou aqui
@@ -2653,3 +2659,18 @@ Claro! Às nove
 
 Holiday photos
 Fotos das férias
+
+The last option you changed made lumbak fail, so it has been undone
+A última opção que você mudou fazia o lumbak falhar e foi desfeita
+
+Everything else is as you had it.
+Todo o resto está como você tinha.
+
+lumbak kept failing and has started with its basic options
+O lumbak falhava repetidamente e iniciou com as opções básicas
+
+Yours are still saved: they come back the next time it starts, unless you change something in Settings.
+As suas continuam salvas: voltam na próxima vez que ele iniciar, a menos que você mude algo nas Configurações.
+
+OK
+OK

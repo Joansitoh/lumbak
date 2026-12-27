@@ -224,7 +224,10 @@ fn one(step: &Step, roots: &Roots, start: &dyn Fn(&Path) -> io::Result<Child>, d
         }
         // (Read and written, not copied: a copy brings along Windows' mark of a file that was downloaded, and it would
         // ask about it at each start. The user has already said yes to this one.)
-        Step::Write(at) => env::current_exe().and_then(fs::read).and_then(|me| fs::write(at, me)).map_err(|e| Trouble::Write(at.clone(), e))?,
+        Step::Write(at) => {
+            env::current_exe().and_then(fs::read).and_then(|me| fs::write(at, me)).map_err(|e| Trouble::Write(at.clone(), e))?;
+            update::warm(at);
+        }
         Step::End(exe) => end(exe)?,
         Step::OldAway { uninstaller, exe } => {
             if !old::away(uninstaller, roots) {
@@ -308,6 +311,9 @@ fn first(new: &Path, exe: &Path, start: &dyn Fn(&Path) -> io::Result<Child>) -> 
     good
 }
 
+/// What comes with our own `WM_CLOSE` (its wParam). Any other is some program closing all it finds, and a taskbar stays.
+pub const END_US: usize = 0x6C75_6D62;
+
 /// Ask the copy that runs from `exe` to end as a click on Quit would, so that it puts things back, and wait for it and
 /// for its guard. Nobody is killed.
 fn end(exe: &Path) -> Result<(), Trouble> {
@@ -317,7 +323,7 @@ fn end(exe: &Path) -> Result<(), Trouble> {
         unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
         if !asked.contains(&pid) && all.iter().any(|(id, _)| *id == pid) {
             asked.push(pid);
-            _ = unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+            _ = unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(END_US), LPARAM(0)) };
         }
         h = Some(window);
     }

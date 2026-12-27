@@ -111,7 +111,6 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Icons: size (`icon_scale`) | 0.6 to 1 of their place | More air between them, without another bar |
 | Language (`language`) | Automatic (`auto`) · English (`en`) · Español (`es`) · Português (Brasil) (`pt-br`), from a list with their flags | A Windows in one language and a taste for another. Automatic is Windows' own, or the nearest to it, and English for one we don't speak. The dates go with it. The owner asked for it |
 | Update channel (`update_channel`) | Stable · Nightly | Each version as it is made, or only those that are done. The owner asked for it |
-| Update by itself (`update_auto`) | On · Off | Never to think of it, or to say when the taskbar restarts |
 
 Past the ceiling of ten: the owner asked for each monitor's own windows, what a bar that doesn't fit does, the accent, the bar's colour, those of Alt+Tab's and of Start's own, the windows' marks and clicks, the load's, the AI widget's, the status panel's, the icons' pack and look, the language and the updates' channel.
 

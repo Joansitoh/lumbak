@@ -235,6 +235,8 @@ mod tests {
     fn made(name: &str, files: &[&str]) -> (PathBuf, Vec<String>) {
         let dir = std::env::temp_dir().join(format!("lumbak2-drops-{name}-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
+        // (By its long name, which is the one the shell gives: Windows may have the folder of the temporary files by its short one.)
+        let dir = PathBuf::from(fs::canonicalize(&dir).unwrap().to_str().unwrap().trim_start_matches(r"\\?\"));
         let all = files.iter().map(|f| dir.join(f)).inspect(|f| fs::write(f, "").unwrap()).map(|f| f.to_string_lossy().into_owned()).collect();
         (dir, all)
     }

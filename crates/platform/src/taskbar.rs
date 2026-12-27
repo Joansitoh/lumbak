@@ -731,7 +731,22 @@ pub const FELL: u32 = 70;
 
 /// How many times in a row it has fallen: each guard has it from the lumbak it guards.
 const FALLS: &str = "LUMBAK_FALLS";
-const MOST_FALLS: u32 = 4;
+const MOST_FALLS: u32 = 20;
+
+/// How many times in a row the one before this fell, for this one to be here. 0: it wasn't started for that.
+pub fn falls() -> u32 {
+    std::env::var(FALLS).ok().and_then(|n| n.parse().ok()).unwrap_or(0)
+}
+
+/// How long before starting it again after so many falls: what brought it down may not be over. A user with no taskbar is worse off
+/// than one whose taskbar comes late: it goes on trying for two hours.
+fn rest(falls: u32) -> Duration {
+    Duration::from_secs(match falls {
+        ..=4 => falls.into(),
+        5..=10 => 60,
+        _ => 600,
+    })
+}
 
 /// Whether an exit code is a fall: ours, a panic's, or what Windows ends a crashed program with. Quitting is 0, and
 /// who ends a program from outside (Task Manager, a script) leaves 1 or -1: those meant it.
@@ -748,10 +763,10 @@ fn count(code: u32, before: u32, lived: Duration) -> Option<u32> {
 
 /// The taskbar ended with that code: if it fell, another. It is looked after until its own guard surely does.
 fn again(mut code: u32, mut lived: Duration) {
-    let mut falls = std::env::var(FALLS).ok().and_then(|n| n.parse().ok()).unwrap_or(0);
+    let mut falls = falls();
     while let Some(n) = count(code, falls, lived) {
         falls = n;
-        thread::sleep(Duration::from_secs(n.into())); // (what brought it down may not be over)
+        thread::sleep(rest(n));
         let Ok(exe) = std::env::current_exe() else { return };
         let Ok(mut child) = apart(Command::new(exe).arg("--take").env(FALLS, n.to_string())) else { return };
         let began = Instant::now();
@@ -1167,6 +1182,8 @@ mod tests {
         assert_eq!(count(FELL, MOST_FALLS - 1, soon), Some(MOST_FALLS));
         assert_eq!(count(FELL, MOST_FALLS, soon), None);
         assert_eq!(count(FELL, MOST_FALLS, late), Some(1));
+        let waits: Vec<u64> = (1..=MOST_FALLS).map(|n| rest(n).as_secs()).collect();
+        assert!(waits.is_sorted() && waits[0] == 1 && waits[..4].iter().sum::<u64>() <= 10, "at once at first, and then less and less");
     }
 
     #[test]

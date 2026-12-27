@@ -209,7 +209,7 @@ impl Admin {
 }
 
 /// The pill isn't there, or stands and has no room for the question.
-fn in_dialog(chosen: &Settings) -> bool {
+pub fn in_dialog(chosen: &Settings) -> bool {
     !matches!(chosen.look, Look::Islands | Look::Base) || chosen.edge().stands()
 }
 

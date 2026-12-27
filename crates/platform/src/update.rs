@@ -23,9 +23,7 @@ use windows::Win32::Security::Cryptography::{
     BCRYPT_ECCPUBLIC_BLOB, BCRYPT_ECDSA_P256_ALG_HANDLE, BCRYPT_ECDSA_PUBLIC_P256_MAGIC, BCRYPT_FLAGS, BCRYPT_KEY_HANDLE, BCRYPT_SHA256_ALG_HANDLE, BCryptHash,
     BCryptImportKeyPair, BCryptVerifySignature,
 };
-use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::{DETACHED_PROCESS, INFINITE, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SHUTTINGDOWN};
 use windows::core::Owned;
 
@@ -193,14 +191,30 @@ pub fn spawn_swap(data: &Path) -> io::Result<()> {
     taskbar::start(SWAP, std::process::id(), &std::path::absolute(data)?).map(|_| ())
 }
 
+/// And the one that only starts it again.
+const RESTART: &str = "--restart-after";
+
+pub fn spawn_restart(data: &Path) -> io::Result<()> {
+    taskbar::start(RESTART, std::process::id(), &std::path::absolute(data)?).map(|_| ())
+}
+
+/// Whether this process was started by `spawn_restart`: the process to wait for.
+pub fn restart_args() -> Option<u32> {
+    parse_role(RESTART, std::env::args_os().skip(1).collect()).map(|(pid, _)| pid)
+}
+
 /// Whether this process was started by `spawn_swap`: the process to wait for, and the data folder.
 pub fn swap_args() -> Option<(u32, PathBuf)> {
     parse_swap(std::env::args_os().skip(1).collect())
 }
 
 fn parse_swap(args: Vec<OsString>) -> Option<(u32, PathBuf)> {
+    parse_role(SWAP, args)
+}
+
+fn parse_role(what: &str, args: Vec<OsString>) -> Option<(u32, PathBuf)> {
     let [role, pid, data] = &args[..] else { return None };
-    (role == SWAP).then(|| Some((pid.to_str()?.parse().ok()?, PathBuf::from(data))))?
+    (role == what).then(|| Some((pid.to_str()?.parse().ok()?, PathBuf::from(data))))?
 }
 
 /// Until process `pid` ends.
@@ -208,6 +222,17 @@ pub fn wait_for(pid: u32) {
     // (It can't be opened: it has ended.)
     if let Ok(process) = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) } {
         unsafe { WaitForSingleObject(*Owned::new(process), INFINITE) };
+    }
+}
+
+/// What [`warm`] starts a program with: it ends at once.
+pub const READY: &str = "--ready";
+
+/// The file that waits is run once, to do nothing. An antivirus holds a program that nobody knows the first time it is started, for
+/// seconds at times: better now, with a bar on the screen, than between the old one and the new one. (Only ever one of ours, verified.)
+pub fn warm(new: &Path) {
+    if let Ok(child) = Command::new(new).arg(READY).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(DETACHED_PROCESS.0).spawn() {
+        _ = ended(child, Duration::from_secs(30));
     }
 }
 
@@ -261,15 +286,6 @@ pub(crate) fn patiently(act: impl Fn() -> io::Result<()>) -> io::Result<()> {
         }
     }
     act()
-}
-
-/// How long nobody has touched the mouse nor the keyboard.
-pub fn untouched() -> Duration {
-    let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
-    if !unsafe { GetLastInputInfo(&mut last) }.as_bool() {
-        return Duration::ZERO;
-    }
-    Duration::from_millis(unsafe { GetTickCount() }.wrapping_sub(last.dwTime) as u64)
 }
 
 #[cfg(test)]

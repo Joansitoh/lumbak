@@ -25,6 +25,8 @@ const LONGEST: f32 = 240.0;
 const TICK: &str = "\u{E73E}";
 const CROSS: &str = "\u{E711}";
 const SHIELD: &str = "\u{EA18}";
+/// And of a newer version.
+const NEWER: &str = "\u{E896}";
 
 pub(super) struct Asked {
     /// It holds the ring; and this one, which stands where the face begins, what lights a key.
@@ -66,15 +68,16 @@ impl Bar {
         match what {
             Resume::Offer(apps) => {
                 let words = [crate::say("Yes", "Sí"), crate::say("No", "No")];
-                self.say_offer(apps, crate::say("Pick up where you left off?", "¿Seguir donde lo dejaste?"), words, icons)
+                self.say_offer(apps, "", crate::say("Pick up where you left off?", "¿Seguir donde lo dejaste?"), words, icons)
             }
-            Resume::Admin => self.say_offer(&[], crate::admin::question(), [crate::admin::yes(), crate::admin::no()], icons),
+            Resume::Admin => self.say_offer(&[], SHIELD, crate::admin::question(), [crate::admin::yes(), crate::admin::no()], icons),
+            Resume::Update => self.say_offer(&[], NEWER, crate::update::question(), [crate::update::yes(), crate::update::no()], icons),
             Resume::Opening(name, n, of) => self.say_opening(name, *n, *of),
         }
     }
 
-    /// (With no apps, a shield is in their place: it is about administrators.)
-    fn say_offer(&mut self, apps: &[String], question: &str, words: [&str; 2], icons: &mut Icons) -> Result<()> {
+    /// (With no apps, that sign is in their place.)
+    fn say_offer(&mut self, apps: &[String], sign: &str, question: &str, words: [&str; 2], icons: &mut Icons) -> Result<()> {
         let (stands, high, side) = (self.stands(), self.px(self.high()), self.px(ICON));
         let middle = |w: f32| ((high - w) / 2.0).round();
         let (step, wide) = (self.px(STEP), side + self.px(STEP) * apps.len().saturating_sub(1) as f32);
@@ -93,7 +96,7 @@ impl Bar {
         }
         let (w, h) = self.pair((at - self.px(BETWEEN) + around, high));
         let accent = self.accent(false);
-        let (sw, sh) = self.glyph.measure(SHIELD)?;
+        let (sw, sh) = self.glyph.measure(sign)?;
         let looks = [(accent, accent::ink(accent, accent::WORDS)), (Color { A: 36, ..WHITE }, WHITE)];
         // (Those not here yet are read together, and the face is painted again when they come.)
         apps.iter().for_each(|app| _ = icons.get(app, side as u32));
@@ -110,7 +113,7 @@ impl Bar {
             }
             if apps.is_empty() {
                 let (x, y) = self.pair((self.px(PAD), middle(side)));
-                self.glyph.draw(dc, SHIELD, x + ((side - sw) / 2.0).round(), y + ((side - sh) / 2.0).round(), f32::MAX)?;
+                self.glyph.draw(dc, sign, x + ((side - sw) / 2.0).round(), y + ((side - sh) / 2.0).round(), f32::MAX)?;
             }
             if !stands {
                 self.face.draw(dc, question, after, middle(qh), f32::MAX)?;
@@ -150,7 +153,7 @@ impl Bar {
 
     /// What it says ends in the keys.
     pub(super) fn asks(&self) -> bool {
-        matches!(self.said, Some(Face::Resume(Resume::Offer(_) | Resume::Admin)))
+        matches!(self.said, Some(Face::Resume(Resume::Offer(_) | Resume::Admin | Resume::Update)))
     }
 
     fn offers(&self) -> bool {
@@ -262,6 +265,8 @@ mod tests {
     #[test]
     fn administrators_windows_are_asked_about_the_same_way() -> Result<()> {
         each(|name, mut t| {
+            t.bar.say(&Face::Resume(Resume::Update), &mut t.icons, None)?;
+            super::super::seen::looked_at(&t, "offer-update")?;
             t.bar.say(&Face::Resume(Resume::Admin), &mut t.icons, None)?;
             looked_at(&t, &format!("admin-{name}"))?;
             let pill = t.bar.shapes()[1];

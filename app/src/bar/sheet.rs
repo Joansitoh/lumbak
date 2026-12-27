@@ -150,6 +150,8 @@ enum Act {
     Mind(widgets::Mind),
     /// The updater's button: what it does is what it says (`crate::update`).
     Update,
+    /// lumbak ends and starts again.
+    Restart,
     /// Working with administrators' windows, or no more: Windows is asked, not the settings (`crate::admin`).
     Admin,
     /// Something of the welcome tour.
@@ -1084,9 +1086,9 @@ impl Plan<'_> {
                 true,
             ),
             (
-                say("Update by itself", "Actualizar automáticamente"),
-                say("When you aren't using the PC. If off, you install them from here.", "Cuando no usas el PC. Si lo desactivas, las instalas tú desde aquí."),
-                Control::Switch(chosen.update_auto, Some(Settings { update_auto: !chosen.update_auto, ..chosen.clone() })),
+                say("Restart lumbak", "Reiniciar lumbak"),
+                say("If something looks wrong. The taskbar is back in a moment.", "Si algo se ve mal. La barra vuelve en un momento."),
+                Control::Button(say("Restart", "Reiniciar"), Some(Act::Restart)),
                 true,
             ),
             // (Its place: what is on it comes and goes by itself.)
@@ -1136,7 +1138,7 @@ impl Plan<'_> {
                 let mut rows = vec![
                     (
                         say("Background effect", "Efecto de fondo"),
-                        say("Liquid uses the graphics card more.", "Líquido usa más la tarjeta gráfica."),
+                        say("Liquid takes about 40 MB more and uses the graphics card.", "Líquido ocupa unos 40 MB más y usa la tarjeta gráfica."),
                         Control::Words(&effects),
                         ours,
                     ),
@@ -2506,6 +2508,9 @@ impl Sheet {
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Update) {
                     crate::update::press();
                 }
+                if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Restart) {
+                    crate::update::restart();
+                }
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Latest(latest::Ask::Open)) {
                     return Ok(Said::Latest);
                 }
@@ -2927,7 +2932,7 @@ mod tests {
             plan.page(entry.tab, &from, 660.0)?;
             for (_, act) in &plan.spots {
                 // (The icons, the widgets' cards and the updater's button are every look's.)
-                if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Latest(_) | Act::Admin | Act::Free(..) | Act::Slide(Dial::Icons(..))) {
+                if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Restart | Act::Latest(_) | Act::Admin | Act::Free(..) | Act::Slide(Dial::Icons(..))) {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };

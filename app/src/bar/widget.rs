@@ -649,7 +649,10 @@ impl Bar {
             let rows = std::mem::take(&mut shown.rows);
             rows.iter().try_for_each(|row| row.piece.surface.leave())?;
             self.bin(rows);
-            self.button_away()?;
+            // (The panel that opens in its place has its own by now.)
+            if self.button.as_ref().is_some_and(|button| button.of == widget) {
+                self.button_away()?;
+            }
         }
         Ok(())
     }
@@ -793,7 +796,8 @@ impl Bar {
         if self.framed.is_some() {
             return Ok(());
         }
-        if self.button.as_ref().is_none_or(|button| button.of != of) {
+        let made = self.button.as_ref().is_none_or(|button| button.of != of);
+        if made {
             self.button_away()?;
             let (w, h) = (self.px(BUTTON.0), self.px(BUTTON.1));
             let piece = self.widgets[of as usize].stand.piece(w as u32, h as u32)?;
@@ -805,8 +809,10 @@ impl Bar {
             inside.InsertAtTop(light.visual())?;
             self.button = Some(Button { of, piece, sign, light, lit: false, spins: false });
         }
+        let at = (self.px(WIDE - CORNER) - self.px(BUTTON.0), high - self.px(CORNER));
         match &self.button {
-            Some(button) => self.set_piece(of, &button.piece, (self.px(WIDE - CORNER) - self.px(BUTTON.0), high - self.px(CORNER)), false),
+            // (A new one is there at once: it has no place to come from.)
+            Some(button) => self.set_piece(of, &button.piece, at, made),
             None => Ok(()),
         }
     }
@@ -870,4 +876,28 @@ fn come(what: &Surface, old: bool, wait: u32, way: f32) -> Result<()> {
     }
     what.visual().SetOpacity(0.0)?;
     what.fade_after(wait, OLD)
+}
+
+#[cfg(test)]
+mod switching {
+    use super::*;
+
+    /// From one panel to another each has its own button, in its place, from the start; and shut, none.
+    #[test]
+    fn each_panel_has_its_own_button() -> Result<()> {
+        let widgets = vec![Widget::Load, Widget::Devices, Widget::Ai];
+        for look in [lumbak_core::settings::Look::Islands, lumbak_core::settings::Look::Base] {
+            let mut t = seen::Seen::with(lumbak_core::settings::Settings { look, widgets: widgets.clone(), ..Default::default() }, 1.0)?;
+            let history = crate::load::Loads::made_up(|_| {}).history;
+            for widget in [Widget::Load, Widget::Devices, Widget::Load, Widget::Devices, Widget::Devices] {
+                if widget == Widget::Load { t.bar.history(&t.painter, &history)? } else { t.bar.batteries(&t.painter, &[])? }
+                t.bar.open(Some(Panel::Widget(widget)))?;
+                assert!(t.bar.button.as_ref().is_some_and(|button| button.of == widget), "{widget:?}");
+                seen::looked_at(&t, &format!("switch-{look:?}-{widget:?}"))?;
+            }
+            t.bar.open(None)?;
+            assert!(t.bar.button.is_none());
+        }
+        Ok(())
+    }
 }

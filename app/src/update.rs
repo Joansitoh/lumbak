@@ -11,6 +11,7 @@ use lumbak_core::settings::{Channel, Settings};
 use lumbak_core::state::State;
 use lumbak_core::update::{Version, due};
 use lumbak_platform::awake;
+use lumbak_platform::dialog::{self, Question};
 use lumbak_platform::update::{self as platform, Asker, Files, Found, MARK, Trouble};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -75,6 +76,10 @@ static BROUGHT: Mutex<Option<(Channel, News, bool)>> = Mutex::new(None);
 
 const FEED_TIME: Duration = Duration::from_secs(30);
 const FILE_TIME: Duration = Duration::from_secs(300);
+/// How long the pill offers one.
+pub const ASKS: Duration = Duration::from_secs(30);
+/// `WM_UPDATE`'s, for lumbak to start again.
+pub const RESTART: usize = 2;
 /// How long a new version is watched before it is believed to run.
 const WATCH: Duration = Duration::from_secs(30);
 
@@ -113,10 +118,9 @@ impl Updater {
         Updater { awake: placed && published(), data: data.to_path_buf(), began: Instant::now(), looked: false, asked: 0, busy: false, settled: false, leaving: false }
     }
 
-    /// Each time the clock changes. Whether this process has to end now, for the new version to take its place: with
-    /// one that waits, if the user lets it be done by itself, once nobody has touched the PC for two minutes (or
-    /// the screen is off or locked) and it is `quiet`. Never one that was put in place before and did not run.
-    pub fn tick(&mut self, chosen: &Settings, state: &State, quiet: impl FnOnce() -> bool) -> bool {
+    /// Each time the clock changes. Whether the user is to be told now that there is a newer version: once for each, when it is
+    /// `quiet`. It is only put in place when they say so. Never told of one that was put in place before and did not run.
+    pub fn tick(&mut self, chosen: &Settings, state: &mut State, quiet: impl FnOnce() -> bool) -> bool {
         let up = self.began.elapsed();
         // (The start is as fast as it was: nothing before ten seconds.)
         if !self.awake || self.leaving || up < Duration::from_secs(10) {
@@ -133,8 +137,16 @@ impl Updater {
             self.look(ask, false, chosen, state);
         }
         let News::Ready(version) = *NEWS.lock().unwrap() else { return false };
-        let alone = || platform::untouched() > Duration::from_secs(120) || !awake::now();
-        chosen.update_auto && version.to_string() != state.update_tried && alone() && quiet() && self.leave()
+        let version = version.to_string();
+        // (With the screen off or locked nobody would see it.)
+        if [&state.update_tried, &state.update_told].contains(&&version) || !awake::now() || !quiet() {
+            return false;
+        }
+        state.update_told = version;
+        if let Err(e) = state.save(&self.data) {
+            eprintln!("lumbak: that the user was told of an update wasn't saved: {e}");
+        }
+        true
     }
 
     /// See whether one waits, and `ask` the channel, on a thread that ends with it.
@@ -230,7 +242,10 @@ fn look(data: &Path, channel: Channel, tried: &str, by_hand: bool, ask: bool, be
         Ok(Found::Nothing) => (News::Newest(now()), true),
         Ok(Found::Refused(version)) => (News::Refused(version), true),
         Ok(Found::New(version, feed, file)) => match files.keep(&feed, &file) {
-            Ok(()) => (News::Ready(version), true),
+            Ok(()) => {
+                platform::warm(&files.new);
+                (News::Ready(version), true)
+            }
             Err(_) => (News::Trouble(Trouble::Disk), false),
         },
         Err(trouble) => (or_waiting(News::Trouble(trouble)), false),
@@ -240,6 +255,10 @@ fn look(data: &Path, channel: Channel, tried: &str, by_hand: bool, ask: bool, be
 /// If this process was started to put the new version in place, do it, and the exit code to leave with. Whatever
 /// goes wrong, the program there was is started again.
 pub fn swap_main() -> Option<i32> {
+    if let Some(pid) = platform::restart_args() {
+        platform::wait_for(pid);
+        return Some(std::env::current_exe().and_then(|exe| platform::run(&exe)).is_err() as i32);
+    }
     let (pid, data) = platform::swap_args()?;
     platform::wait_for(pid);
     let Some(files) = files(&data) else { return Some(1) };
@@ -299,6 +318,42 @@ pub fn press() {
     unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_UPDATE, WPARAM(1), LPARAM(0)) };
 }
 
+/// And the one that restarts it.
+pub fn restart() {
+    unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_UPDATE, WPARAM(RESTART), LPARAM(0)) };
+}
+
+/// Another starts once this one has ended, which it has to do now. False: it can't be.
+pub fn again(data: &Path) -> bool {
+    platform::spawn_restart(data).inspect_err(|e| eprintln!("lumbak: it can't restart: {e}")).is_ok()
+}
+
+/// What the pill says of a newer version.
+pub fn question() -> &'static str {
+    say("There is a new version of lumbak", "Hay una versión nueva de lumbak")
+}
+
+pub fn yes() -> &'static str {
+    say("Update", "Actualizar")
+}
+
+pub fn no() -> &'static str {
+    say("Later", "Más tarde")
+}
+
+/// The same in a dialog of Windows', where there is no such pill.
+pub fn offer() {
+    std::thread::spawn(|| {
+        let text = say("The taskbar is back in a moment. You can also do it later, in Settings > System.", "La barra vuelve en un momento. También puedes hacerlo luego, en Ajustes > Sistema.");
+        let asked = Question { title: "lumbak", main: question(), text, yes: Some((yes(), true)), no: no(), check: None };
+        match dialog::ask(&asked) {
+            Ok(Some(_)) => press(),
+            Ok(None) => {}
+            Err(e) => eprintln!("lumbak: there is no asking: {e}"),
+        }
+    });
+}
+
 /// What the settings say: the line, its button, and whether that does anything now.
 pub fn told() -> (String, &'static str, bool) {
     tell(*NEWS.lock().unwrap())
@@ -311,7 +366,7 @@ fn tell(news: News) -> (String, &'static str, bool) {
         News::Unasked => (say("Not looked yet", "Aún no se ha buscado").into(), look, true),
         News::Looking => (say("Looking…", "Buscando…").into(), look, false),
         News::Newest(then) => (format!("{} {}", say("Up to date, looked at", "Al día, buscado a las"), clock(then)), look, true),
-        News::Ready(version) => (say(format!("Version {version} is ready"), format!("La versión {version} está lista")), say("Restart to update", "Reiniciar y actualizar"), true),
+        News::Ready(version) => (say(format!("Version {version} is ready"), format!("La versión {version} está lista")), yes(), true),
         News::Refused(version) => (say(format!("Version {version} did not run here"), format!("La versión {version} no funcionó aquí")), look, true),
         News::Trouble(trouble) => {
             let why = match trouble {
@@ -358,9 +413,9 @@ mod tests {
     fn it_asks_github_for_its_own_releases_and_not_at_once() {
         assert!(published());
         assert!(BASE.starts_with("https://api.github.com/repos/Joansitoh/lumbak/releases") && FROM == "https://github.com/Joansitoh/lumbak/releases/download/");
-        let state = State::default();
+        let mut state = State::default();
         let mut updater = Updater::new(true, Path::new("nowhere"), &state);
-        assert!(updater.awake && !updater.tick(&Settings::default(), &state, || true) && !updater.busy);
+        assert!(updater.awake && !updater.tick(&Settings::default(), &mut state, || true) && !updater.busy);
     }
 
     #[test]

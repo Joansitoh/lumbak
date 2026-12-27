@@ -166,6 +166,7 @@ mod migrate;
 mod mixer;
 mod overflow;
 mod blocks;
+mod proof;
 mod opener;
 mod own;
 mod quick;
@@ -205,7 +206,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, Once, OnceLock, PoisonError};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, FILETIME, GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -257,6 +258,8 @@ thread_local! {
 
 /// (In the `windows` crate it sits with the common controls, a feature for one number.)
 const WM_MOUSELEAVE: u32 = 0x02A3;
+/// `ENDSESSION_CLOSEAPP`: it is not the session that ends.
+const CLOSEAPP: isize = 1;
 /// What Explorer tells an app bar's window (`taskbar::APPBAR_MSG`'s wParam).
 const ABN_POSCHANGED: usize = 1;
 const ABN_FULLSCREENAPP: usize = 2;
@@ -315,7 +318,7 @@ const WM_START_RAISE: u32 = WM_APP + 51;
 const WM_PLACES: u32 = WM_APP + 24;
 /// Posted when something dragged from another program is over a bar, goes or is let go (`drops`).
 const WM_DROP: u32 = WM_APP + 57;
-/// Posted when a look for updates is over (0), and by the button in the settings (1).
+/// Posted when a look for updates is over (0), and by the button in the settings (1), and by the one that restarts (2).
 const WM_UPDATE: u32 = WM_APP + 32;
 /// Posted when a worker has something to say of a notification's box to answer in (`bar::reply::words`).
 const WM_REPLY: u32 = WM_APP + 34;
@@ -401,6 +404,8 @@ static HEARS: AtomicBool = AtomicBool::new(false);
 static RULED: AtomicBool = AtomicBool::new(false);
 /// Windows' taskbar is hidden and its place is ours.
 static HIDDEN: AtomicBool = AtomicBool::new(false);
+/// The window of a bar, for who sees whether the loop still answers (0: none yet).
+static BAR: AtomicIsize = AtomicIsize::new(0);
 static TUNED: Mutex<Option<Tuned>> = Mutex::new(None);
 /// A trial: nothing done in the quick settings may reach the PC (sound, screens, radios, locking, leaving).
 static TRIAL: AtomicBool = AtomicBool::new(false);
@@ -431,13 +436,17 @@ unsafe extern "system" fn input(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRES
         WM_CAPTURECHANGED => note(Event::Lost(h)),
         // (At a side of the Start menu that can be dragged.)
         WM_SETCURSOR if bar::start_widens() => return LRESULT(1),
-        WM_CLOSE => unsafe { PostQuitMessage(0) },
+        // (Only who installs or removes us. Programs that "free memory" ask all they find to close, and the taskbar isn't theirs.)
+        WM_CLOSE if w.0 == lumbak_platform::install::END_US => unsafe { PostQuitMessage(0) },
+        WM_CLOSE => {}
         WM_DISPLAYCHANGE | WM_DPICHANGED => note(Event::Display(h)),
         // (It names what changed. Not one of ours: whatever it points at is only there while this runs.)
         WM_SETTINGCHANGE if l.0 != 0 && unsafe { windows::core::PCWSTR(l.0 as _).to_string() }.is_ok_and(|what| what == "ImmersiveColorSet") => note(Event::Colours(h)),
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         taskbar::APPBAR_MSG if w.0 == ABN_FULLSCREENAPP => post(WM_FULL),
         taskbar::APPBAR_MSG if w.0 == ABN_POSCHANGED => note(Event::Areas(h)),
+        // An installer has whoever uses its files closed, and nobody starts us again: we stay, and hear no more of it.
+        WM_QUERYENDSESSION | WM_ENDSESSION if l.0 & CLOSEAPP != 0 => {}
         WM_QUERYENDSESSION => {
             resume::ending(l, false);
             return LRESULT(1);
@@ -1297,6 +1306,9 @@ fn main() {
         return lumbak_platform::brain::relay(pipe);
     }
     // Before anything else: this process may have been started to be the guard, to put an update in place, to be the helper for administrators' windows, or to install or remove it.
+    if std::env::args().nth(1).is_some_and(|arg| arg == lumbak_platform::update::READY) {
+        return;
+    }
     if let Some(code) = taskbar::guard_main().or_else(update::swap_main).or_else(lumbak_platform::admin::main).or_else(install::main) {
         std::process::exit(code);
     }
@@ -1794,6 +1806,7 @@ fn build(engine: &Engine, painter: &Painter, sound: &Sound, lift: f32, chosen: &
     };
     let screens: Vec<Screen> = Screen::all(engine, Some(input))?.into_iter().filter(wanted).collect();
     apps.bars = screens.iter().map(|s| s.input().0 as isize).collect();
+    BAR.store(0, Relaxed);
     if std::mem::take(&mut apps.coming) {
         apps.refold(pins, chosen); // (the bar that something was over may go: it will be heard of again)
     }
@@ -1818,7 +1831,25 @@ fn build(engine: &Engine, painter: &Painter, sound: &Sound, lift: f32, chosen: &
         bar.drops = drops::accept(&bar.screen);
         bars.push(bar);
     }
+    BAR.store(bars.first().map_or(0, |bar| bar.screen.input().0 as isize), Relaxed);
     Ok(bars)
+}
+
+/// A loop that no longer answers is a taskbar that nobody has, and nobody else would say so: it ends as if it had fallen, and the
+/// guard starts another. (From the thread of its own, which is all that still runs then.)
+fn watchdog() {
+    _ = std::thread::Builder::new().name("watchdog".into()).spawn(|| {
+        let mut missed = 0;
+        while missed < 4 {
+            std::thread::sleep(Duration::from_secs(20));
+            let bar = HWND(BAR.load(Relaxed) as _);
+            let answers = || unsafe { SendMessageTimeoutW(bar, WM_NULL, WPARAM(0), LPARAM(0), SMTO_NORMAL, 10_000, None) }.0 != 0;
+            missed = if !unsafe { IsWindow(Some(bar)) }.as_bool() || answers() { 0 } else { missed + 1 };
+        }
+        eprintln!("lumbak: the loop has not answered for two minutes");
+        give_back();
+        std::process::exit(taskbar::FELL as i32);
+    });
 }
 
 /// A bar's strip, for the `taskbar` thread: its window, its monitor, the edge it is at, and how deep.
@@ -1844,20 +1875,34 @@ fn with_windows(on: bool) {
     });
 }
 
-/// Hide Windows' taskbar and take its place: the strips and the tray. On the `taskbar` thread. With
-/// no Explorer yet (at sign-in) nothing is taken, and it is tried again when Explorer says it is there.
+/// Hide Windows' taskbar and take its place, or what isn't ours of it yet: the strips and the tray. On the `taskbar` thread. With
+/// no Explorer (at sign-in) nothing is taken, and it is tried again when Explorer says it is there, and each minute.
 fn take_over(dir: &std::path::Path, strips: Vec<Strip>) {
-    match taskbar::hide(dir) {
-        Ok(()) => {
-            HIDDEN.store(true, Relaxed);
-            reserve(strips);
-            calls::on_change(|| post(WM_CALLS));
-            if !tray::start(dir, tray_changed) {
-                eprintln!("lumbak: the tray stays with Windows");
-            }
+    // No guard, no hiding: nothing is taken that might not be given back.
+    if TAKEN.get().is_none() {
+        if let Err(e) = taskbar::spawn_guard(dir) {
+            return eprintln!("lumbak: no guard, Windows' taskbar stays: {e}");
         }
-        Err(e) => eprintln!("lumbak: Windows' taskbar stays for now: {e}"),
+        guarded(dir);
     }
+    if !HIDDEN.load(Relaxed) {
+        if let Err(e) = taskbar::hide(dir) {
+            return eprintln!("lumbak: Windows' taskbar stays for now: {e}");
+        }
+        HIDDEN.store(true, Relaxed);
+        reserve(strips);
+        calls::on_change(|| post(WM_CALLS));
+    }
+    if !tray::start(dir, tray_changed) {
+        eprintln!("lumbak: the tray stays with Windows");
+    }
+}
+
+/// There is a guard: only now is there something to give back on the way out.
+fn guarded(dir: &std::path::Path) {
+    _ = TAKEN.set(dir.into());
+    // Whoever looks for Explorer's taskbar must not find our tray's window instead.
+    taskbar::set_bypass(tray::bypass);
 }
 
 fn run() -> Result<()> {
@@ -1915,6 +1960,11 @@ fn run() -> Result<()> {
         std::process::exit(!migrate::main(after("--from").map(PathBuf::from), &data, has("--over"), trial) as i32);
     }
     unsafe { _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    // First of all, for whatever may fail from here on: the guard starts another. (Aside: it is two processes.)
+    let guard = take.then(|| {
+        let dir = data.clone();
+        std::thread::spawn(move || taskbar::spawn_guard(&dir))
+    });
 
     // With `--timing`, where the start's time goes: each part as it is done.
     let timing = has("--timing");
@@ -1956,17 +2006,23 @@ fn run() -> Result<()> {
     let tour = has("--fake-welcome") || real && pins.wants_tour(Settings::are_there(&data));
     // And before it what to bring from the old lumbak, if there was one: at every start until it is answered. Only the installed one asks,
     // for the old settings are deleted with the answer.
-    let asks = placed && !pins.moved;
-    // What is new, to who had another version before: to who is new here all of it is.
-    let mut news = has("--fake-news") || placed && !tour && !asks && pins.news_seen != bar::latest::edition();
-    if tour || asks {
-        pins.news_seen = bar::latest::edition().into(); // (written with their own answer)
-    }
     // What the settings file says. ponytail: only what their sheet offers is read (the glass, the
     // load's pill, the monitors, hiding); the rest of `Settings` as each thing comes to be.
-    let mut chosen = Settings::load(&data);
+    // (After a fall they may not be the user's: what made it fall is undone.)
+    let keep = (!trial || has("--data")).then_some(&*data);
+    let (mut chosen, undone) = keep.map_or_else(|| (Settings::load(&data), None), |data| proof::begin(data, taskbar::falls()));
+    let mut proof = proof::Proof::new(keep);
     if demo && !chosen.has(Widget::Lumbi) { chosen.widgets.push(Widget::Lumbi); }
     lang::choose(chosen.language);
+    if let Some(undone) = undone {
+        proof::tell(undone, trial);
+    }
+    let old = if has("--fake-moved") { Some((Old::default(), bar::moved::made_up())) } else if placed && !pins.moved { found(&chosen) } else { None };
+    // What is new, to who had another version before: to who is new here, or comes from the old lumbak, all of it is.
+    let mut news = has("--fake-news") || placed && !tour && old.is_none() && pins.news_seen != bar::latest::edition();
+    if tour || old.is_some() {
+        pins.news_seen = bar::latest::edition().into(); // (written with their own answer)
+    }
     if !chosen.start_windows {
         pins.windows.clear();
     }
@@ -2099,16 +2155,19 @@ fn run() -> Result<()> {
         }));
         let (dir, strips) = (data.clone(), strips(&bars));
         explorer.ask(move || {
-            // No guard, no hiding: nothing is taken that might not be given back.
-            if let Err(e) = taskbar::spawn_guard(&dir) {
-                return eprintln!("lumbak: no guard, Windows' taskbar stays: {e}");
+            if guard.is_some_and(|guard| matches!(guard.join(), Ok(Ok(())))) {
+                guarded(&dir);
             }
-            // Only now is there something to give back on the way out.
-            _ = TAKEN.set(dir.clone());
-            // Whoever looks for Explorer's taskbar must not find our tray's window instead.
-            taskbar::set_bypass(tray::bypass);
-            take_over(&dir, strips);
+            take_over(&dir, strips.clone());
+            // (Explorer may be busy with its own start.)
+            if !HIDDEN.load(Relaxed) || !tray::on() {
+                std::thread::sleep(Duration::from_secs(3));
+                take_over(&dir, strips);
+            }
         });
+        if !trial {
+            watchdog();
+        }
     }
 
     unsafe {
@@ -2116,8 +2175,10 @@ fn run() -> Result<()> {
         // `wins` waits for a burst of changes to calm down with one.)
         let quit = quit_after.map_or(0, |s| SetTimer(None, 0, (s * 1000.0) as u32, None));
         let mut minute = SetTimer(None, 0, next, None);
-        // Runs while the monitors are changing, and 0 when they aren't.
-        let mut settling = 0;
+        // Runs while the monitors are changing, and 0 when they aren't. (With no bar no window hears of a monitor that comes: it is
+        // looked at again until there is one.)
+        let none = |bars: &[Bar]| if bars.is_empty() { SetTimer(None, 0, 2000, None) } else { 0 };
+        let mut settling = none(&bars);
         // The settings window, while it is open, and the page last looked at.
         let (mut sheet, mut tab) = (None::<Sheet>, if has("--fake-own") { Sheet::PAGES - 1 } else if has("--fake-languages") || admin_play { Sheet::SYSTEM } else { after("--settings").and_then(|n| n.parse().ok()).filter(|n| *n < Sheet::PAGES).unwrap_or(0) });
         // The welcome tour, while it is open; and where: on the main monitor, whose corner is the desktop's.
@@ -2126,7 +2187,6 @@ fn run() -> Result<()> {
         let main = |bars: &[Bar]| bars.iter().map(|b| b.screen.rect).find(|r| r.left == 0 && r.top == 0).or(bars.first().map(|b| b.screen.rect));
         // The film for who comes from the old lumbak: before the tour, and never both at once.
         let mut scene = None::<Scene>;
-        let old = if has("--fake-moved") { Some((Old::default(), bar::moved::made_up())) } else if asks { found(&chosen) } else { None };
         if let (Some((old, lines)), Some(on)) = (old, main(&bars)) {
             Scene::open(&mut scene, &engine, &painter, old, Some(lines), on)?;
             if has("--fake-moved") {
@@ -2142,12 +2202,16 @@ fn run() -> Result<()> {
                 bar::welcome_pretend();
             }
         }
-        // What is new in this version: now, or once nothing is full screen (as the clock changes its minute).
+        // What is new in this version: now, on the first monitor with nothing full screen, or as soon as there is one.
         let mut latest = None::<Latest>;
         let free = |bars: &[Bar]| bars.iter().all(|b| fullscreen::monitor(b.screen.rect) == lumbak_core::hide::Monitor::Free);
-        if let Some(on) = main(&bars).filter(|_| news && free(&bars)) {
+        let room = |bars: &[Bar]| {
+            let free = |on: &RECT| fullscreen::monitor(*on) == lumbak_core::hide::Monitor::Free;
+            main(bars).filter(free).or_else(|| bars.iter().map(|b| b.screen.rect).find(free))
+        };
+        if news && let Some(on) = room(&bars) {
             news = false;
-            show_news(&mut latest, &engine, &painter, on, &mut pins, (!trial || has("--data")).then_some(&*data))?;
+            show_news(&mut latest, &engine, &painter, on, &mut pins, keep)?;
         }
         // The window that has a panel or a menu, and the one that had the keyboard before it.
         let mut opened: Option<(HWND, HWND)> = None;
@@ -2290,6 +2354,13 @@ fn run() -> Result<()> {
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             // One message. False: that was the last. (A loop of one, for its `continue`s to end it.)
             let mut turn = || -> Result<bool> { for () in [()] {
+            // (Before the settings, for who opens them meanwhile: what changed in them is there.)
+            if news && (sheet.is_some() || m.hwnd.is_invalid() && matches!(m.message, WM_FULL | WM_TIMER))
+                && let Some(on) = room(&bars).or_else(|| main(&bars).filter(|_| sheet.is_some()))
+            {
+                news = false;
+                show_news(&mut latest, &engine, &painter, on, &mut pins, keep)?;
+            }
             // (With the pointer still it comes once a second, and there is nothing in it for anybody else.)
             if lumbi.beat(&m, &mut bars)? { continue }
             lumbi.message(&m, &apps);
@@ -2392,11 +2463,14 @@ fn run() -> Result<()> {
                 // A new version takes its place when nothing would be cut short: no panel, menu nor settings open, no
                 // timer of the pill's (it is only in memory), and nothing full screen on any monitor with a bar.
                 let quiet = || opened.is_none() && sheet.is_none() && welcome.is_none() && scene.is_none() && latest.is_none() && mind.state.timer.is_none() && free(&bars);
-                if news && quiet() && let Some(on) = main(&bars) {
-                    news = false;
-                    show_news(&mut latest, &engine, &painter, on, &mut pins, (!trial || has("--data")).then_some(&*data))?;
-                } else if updater.tick(&chosen, &pins, quiet) {
-                    PostQuitMessage(0);
+                if updater.tick(&chosen, &mut pins, quiet) {
+                    if admin::in_dialog(&chosen) { update::offer() } else { mind.state.update = Some(Instant::now() + update::ASKS) }
+                    mind.speak(&painter, &mut bars, &mut icons)?;
+                }
+                proof.tick();
+                if take && (!HIDDEN.load(Relaxed) || !tray::on()) {
+                    let (dir, strips) = (data.clone(), strips(&bars));
+                    explorer.ask(move || take_over(&dir, strips));
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && cards.rests(m.wParam.0) {
                 bars.iter_mut().try_for_each(Bar::rest_controls)?;
@@ -2727,8 +2801,10 @@ fn run() -> Result<()> {
             } else if m.hwnd.is_invalid() && m.message == WM_HOTKEY {
                 pull.escape();
             } else if m.hwnd.is_invalid() && m.message == WM_UPDATE {
-                if updater.heard(m.wParam.0 == 1, &chosen, &mut pins) {
-                    PostQuitMessage(0);
+                match m.wParam.0 {
+                    update::RESTART if trial => eprintln!("would restart"),
+                    update::RESTART => if update::again(&data) { PostQuitMessage(0) },
+                    what => if updater.heard(what == 1, &chosen, &mut pins) { PostQuitMessage(0) },
                 }
                 if let Some(open) = &mut sheet {
                     open.tell(&painter, &chosen)?;
@@ -3124,6 +3200,9 @@ fn run() -> Result<()> {
                         }
                         Said::Chosen(now, last) => {
                             let was = std::mem::replace(&mut chosen, now);
+                            if was != chosen {
+                                proof.of(&was);
+                            }
                             if placed && was.start_with_windows != chosen.start_with_windows {
                                 with_windows(chosen.start_with_windows);
                             } else if trial && was.start_with_windows != chosen.start_with_windows {
@@ -3862,6 +3941,10 @@ fn run() -> Result<()> {
                                     }
                                     Spot::Group(id) => bars[i].unfold_app(id),
                                     Spot::Resume(yes) if pill::behind(&mind.state, now) == Face::Resume(pill::Resume::Admin) => administrators.answer(yes, &mut pins, &mut mind.state),
+                                    Spot::Resume(yes) if pill::behind(&mind.state, now) == Face::Resume(pill::Resume::Update) => {
+                                        mind.state.update = None;
+                                        if yes { update::press() }
+                                    }
                                     Spot::Resume(yes) => again.answer(yes, &mut mind.state, &mut apps),
                                     Spot::Did(id) => mind.do_this(|todo| todo.turn(id)),
                                     Spot::Undo(id) => mind.do_this(|todo| todo.drop(id)),
@@ -4324,12 +4407,17 @@ fn run() -> Result<()> {
                     eprintln!("lumbak: {e}, in message {:#x}", m.message); // (never what came with it: it may be a key)
                     afresh = true;
                     if settling == 0 {
-                        let Some(wait) = patience(&mut failed, Instant::now()) else { return Err(e) };
+                        // (An option just chosen that makes it fail twice will go on doing so. The next one starts without it.)
+                        let Some(wait) = patience(&mut failed, Instant::now()).filter(|_| failed.len() < 2 || !proof.on()) else { return Err(e) };
                         settling = SetTimer(None, 0, wait, None);
                     }
                 }
             }
+            if settling == 0 {
+                settling = none(&bars);
+            }
         }
+        proof.over();
         // (Ended under the tour, it was closed too.)
         if welcome.is_some() {
             welcomed(&mut pins, (!trial || has("--data")).then_some(&*data));

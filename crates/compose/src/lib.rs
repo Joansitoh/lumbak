@@ -61,6 +61,8 @@ pub use under::Under;
 pub use veil::Veil;
 pub use water::Water;
 pub use waves::{Sound, Waves};
+#[cfg(debug_assertions)]
+pub use window::STILL;
 pub use window::{Window, moves};
 pub use words::Words;
 

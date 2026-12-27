@@ -185,10 +185,10 @@ impl Bar {
         self.clock.shadow(!on, SHADES)?;
         if self.joint.water.is_none() {
             let (cuts, runs) = (!moves(), self.said.is_some() && self.near());
-            if runs && !cuts {
-                self.pour()?;
-            } else {
-                self.clock.shed(on, cuts)?;
+            // (A PC that can't show the water has the two change in a cut.)
+            let dry = runs && !cuts && self.pour().inspect_err(|e| eprintln!("lumbak: no water between the clock and the tray: {e}")).is_err();
+            if !runs || cuts || dry {
+                self.clock.shed(on, cuts || dry)?;
                 self.clock.look(&self.screen, self.look)?;
             }
             self.joint.cuts = cuts;
@@ -260,7 +260,9 @@ impl Bar {
         }
         let rest = self.rest();
         if let Some(water) = &mut self.joint.water {
-            water.go(rest)?;
+            if water.go(rest).is_err() {
+                return self.dry();
+            }
             tidy_soon();
         }
         Ok(())
@@ -655,6 +657,64 @@ mod tests {
             t.bar.tell("12:34")?;
             assert!(t.bar.shapes() == apart);
         }
+        Ok(())
+    }
+
+    /// Whatever the bar is like, with Windows' animations or without them: they join and part and join, also halfway, and the
+    /// panel opens after it. Nothing fails, and nothing is in the end where it isn't seen.
+    #[test]
+    fn they_join_on_any_bar() -> Result<()> {
+        let sizes = [(800, 600), (1024, 768), (1280, 1024), (1366, 768), (1920, 1080), (3440, 1440)];
+        let mut n = 0usize;
+        for still in [false, true] {
+            lumbak_compose::STILL.set(still);
+            for size in sizes {
+                for (scale, position) in [1.0, 1.25, 1.75].into_iter().flat_map(|s| Edge::ALL.map(|e| (s, e))) {
+                    n += 1;
+                    let pick = |of: usize, step: usize| (n / step) % of;
+                    let chosen = Settings {
+                        look: OURS[pick(2, 1)], position, corners: [20, 0, 8][pick(3, 2)], overflow: [lumbak_core::settings::Overflow::Compress, lumbak_core::settings::Overflow::Scroll][pick(2, 3)],
+                        islands_glass: [lumbak_core::settings::Glass::Blur, lumbak_core::settings::Glass::Liquid][pick(2, 5)], notifications: [News::Pill, News::Own, News::Clock][pick(3, 1)], clock_date: pick(2, 7) == 1,
+                        widgets: if pick(3, 3) == 0 { vec![lumbak_core::settings::Widget::Load, lumbak_core::settings::Widget::Ai, lumbak_core::settings::Widget::Devices] } else { Vec::new() },
+                        ..Settings::default()
+                    };
+                    let what = format!("{size:?} {scale} still {still} {chosen:?}");
+                    macro_rules! ok { ($done:expr) => { match $done { Ok(done) => done, Err(e) => panic!("{e}: {what}") } } }
+                    // (The lens of the one before lets go of its things on a thread of its own.)
+                    let made = (0..100).find_map(|_| Seen::on(chosen.clone(), scale, size).inspect_err(|_| {
+                        use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
+                        let mut m = MSG::default();
+                        while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
+                            unsafe { DispatchMessageW(&m) };
+                        }
+                        std::thread::sleep(Duration::from_millis(10));
+                    }).ok());
+                    let mut t = made.unwrap_or_else(|| panic!("{what}"));
+                    // (Some have nothing in the tray, nor any sign: what was taken out of Windows.)
+                    if pick(2, 2) == 0 { ok!(t.bar.sign(&t.painter, [Vec::new(), Vec::new()], ["", "\u{E767}"][pick(2, 4)])); }
+                    if pick(4, 1) != 0 { ok!(t.bar.say(&Face::Idle(pill::Greeting::Morning), &mut t.icons, None)); }
+                    if pick(2, 5) == 1 { ok!(t.bar.look(lumbak_compose::Look::Liquid)); }
+                    for on in [true, false, true, true, false, true] {
+                        ok!(t.bar.set(&Settings { clock_in_status: on, ..chosen.clone() }));
+                        t.bar.tidy();
+                    }
+                    ok!(t.bar.days(&day(12)));
+                    ok!(tell(&mut t));
+                    ok!(t.bar.open(Some(Panel::Quick)));
+                    ok!(tell(&mut t));
+                    t.bar.fold_month();
+                    // (And with no sound, no radios and no network: what was taken out of Windows is not there to be told.)
+                    let network = status::Network::default();
+                    ok!(t.bar.quick(&t.painter, &Quick { sound: None, outputs: &[], apps: None, screens: &[], state: State::default(), network: &network, devices: &[], battery: None, known: true, leaving: false }));
+                    ok!(t.bar.set(&chosen));
+                    ok!(t.bar.open(None));
+                    ok!(t.bar.set(&Settings { clock_in_status: true, ..chosen.clone() }));
+                    let at = t.bar.status.to();
+                    assert!([at.x, at.y, at.w, at.h].iter().all(|v| v.is_finite()) && at.w > 0.0 && at.h > 0.0, "{at:?}: {what}");
+                }
+            }
+        }
+        lumbak_compose::STILL.set(false);
         Ok(())
     }
 

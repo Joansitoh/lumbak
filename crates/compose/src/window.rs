@@ -149,8 +149,18 @@ impl Window {
     }
 }
 
+#[cfg(debug_assertions)]
+thread_local! {
+    /// As if Windows' animations were off, on this thread: for tests.
+    pub static STILL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// The user has Windows move things.
 pub fn moves() -> bool {
+    #[cfg(debug_assertions)]
+    if STILL.get() {
+        return false;
+    }
     let mut on = windows::core::BOOL(1);
     _ = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut on).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
     on.as_bool()

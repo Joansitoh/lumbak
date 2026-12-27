@@ -48,10 +48,14 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The notifications of one app are now together, with the newest in front. Click "+3 notifications" to see the rest, and again in the same place to fold them.
 - See at a glance that you have notifications: the icons of the last two apps and how many there are, at the end of the main pill, in their own pill or beside the time. The number turns gray once you have seen them.
 - Two more blocks for the Start menu: Folders (Desktop, Documents, Downloads and the rest) and Recent files, the last ones you opened and when. The menu's pencil adds them.
+- Restart lumbak with one click: Settings > System.
 - This window: what stands out of each version, once, after it is installed, and all that changed. Again in Settings > System > What's new.
 
 ### Improved
 
+- Updates are only installed when you say so: the main pill tells you once that there is a new version, with Update and Later, and the button stays in Settings > System.
+- The taskbar is away for far less time while it updates.
+- If an option makes lumbak fail on your PC, it is undone by itself, the taskbar comes back, and it tells you.
 - Lumbi's box works like any other: select with the mouse or with Shift, and copy, cut and paste. Its answer has a key to copy it; Ctrl + C with nothing selected does the same.
 - When a notification shrinks into the pill, or grows out of it, its picture, title and text travel to their new place instead of vanishing and showing up again.
 - The welcome tour and the move from your old bar are far more animated. Lumbak looks at your pointer, reacts to what you choose and to a click, dozes off if you leave it alone, and jumps onto your taskbar at the end. You can skip straight to the offer to bring your settings.
@@ -59,7 +63,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Joining the clock and the tray (Settings > Taskbar > Clock) runs the two pills together like drops of water, and separating them stretches the pill until it parts in two.
 - The song on the main pill takes one line, the artist beside the title, with simpler waves in the color of its cover.
 - Each notification has a soft tint of its app's color.
-- Liquid glass uses far less: it no longer works for what changes on the screen but isn't behind it, and its panels close without a bright frame.
+- Liquid glass uses far less: it no longer works for what changes on the screen but isn't behind it, and its panels close without a bright frame. While a game or a video has the whole screen, it lets go of the graphics card and of its memory.
 - The icons' background takes any color, as their border does.
 - The calendar can open from the clock instead of the main pill (Settings > Taskbar > Clock).
 - Turn the wheel over an app whose previews are open to change its volume, as over the previews themselves. The main pill shows the level.
@@ -76,6 +80,12 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Fixed
 
+- The taskbar no longer disappears for good: it is not closed by programs that close everything to free memory, nor by installers, it starts again if it ever stops answering, and it goes on trying if it fails.
+- The tray icons no longer go missing when lumbak restarts after a failure, nor when Windows is slow to start.
+- Joining the clock and the tray no longer takes the taskbar down on PCs that can't show its effect.
+- The taskbar comes back by itself when a monitor that was off or unplugged returns.
+- What is new shows as soon as lumbak updates, before anything else, also with something full screen on another monitor.
+- Going from the panel of one widget to another's no longer leaves their buttons on top of each other.
 - Lumbi no longer stops Antigravity and other AI programs just for asking to use a tool of their own: it says no, and they go on with Lumbi's. When something fails, it says what to do next.
 - The settings window no longer flashes on an HDR monitor as it closes.
 - With the pointer on a notification, only that monitor shows it big. The others tell of it in their pill, and show it again when you leave it.

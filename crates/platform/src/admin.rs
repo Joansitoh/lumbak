@@ -332,10 +332,13 @@ mod tests {
         assert!(place.starts_with(programs_folder().unwrap()) && place.ends_with(EXE));
     }
 
-    /// (The tests are never run as an administrator: they would try nothing if they were.)
     #[test]
-    fn this_process_is_an_ordinary_one() {
-        assert_eq!(high(unsafe { GetCurrentProcess() }), Some(install::elevated()));
+    fn this_process_is_above_the_ordinary_ones_only_if_it_was_raised() {
+        let me = unsafe { GetCurrentProcess() };
+        // (Where Windows asks nobody for consent, as on GitHub's machines, every program of an administrator's is.)
+        let no_asking = install::kind(me) == Some(windows::Win32::Security::TokenElevationTypeDefault);
+        let high = high(me);
+        assert!(high == Some(install::elevated()) || high == Some(true) && no_asking);
     }
 
     #[test]

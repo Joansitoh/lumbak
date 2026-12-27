@@ -22,6 +22,10 @@ use windows::core::BOOL;
 use windows::core::{Interface, Param, Result, w};
 
 unsafe extern "system" fn showing(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    // (Windows would destroy it, and the bar be gone with the program still running.)
+    if msg == WM_CLOSE {
+        return LRESULT(0);
+    }
     unsafe { DefWindowProcW(h, msg, w, l) }
 }
 

@@ -47,7 +47,7 @@ use windows::Win32::UI::Accessibility::{
 use windows::Win32::UI::WindowsAndMessaging::{
     ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyWindow, EnumChildWindows, EnumWindows, FindWindowExW, GetForegroundWindow, GetPropW,
     GetWindowThreadProcessId, IsWindow, MSGFLT_ALLOW, RegisterClassExW, RegisterWindowMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
-    SendNotifyMessageW, SetPropW, WM_APP, WM_USER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP,
+    SendNotifyMessageW, SetPropW, WM_APP, WM_CLOSE, WM_USER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{BOOL, BSTR, GUID, Interface, PCWSTR, Ref, Result, implement, w};
 
@@ -300,6 +300,9 @@ pub(crate) fn nudge() {
 
 /// Everything here comes from other programs: any window's number, any value, a picture that may be none.
 unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if msg == WM_CLOSE {
+        return LRESULT(0); // (from a program that closes all it finds)
+    }
     if !(WM_USER..WM_APP).contains(&msg) {
         return unsafe { DefWindowProcW(h, msg, wp, lp) };
     }
