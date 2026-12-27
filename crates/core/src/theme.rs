@@ -11,7 +11,12 @@ use std::sync::OnceLock;
 pub type Rgba = [u8; 4];
 
 /// Those there are: how the settings call each, and its file. The first is lumbak's own.
-const FILES: &[(&str, &str)] = &[("lumbak", include_str!("../themes/lumbak.toml"))];
+const FILES: &[(&str, &str)] = &[
+    ("lumbak", include_str!("../themes/lumbak.toml")),
+    ("blocks", include_str!("../themes/blocks.toml")),
+    ("lines", include_str!("../themes/lines.toml")),
+    ("dials", include_str!("../themes/dials.toml")),
+];
 
 /// How a tile says what it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -197,10 +202,15 @@ pub fn all() -> &'static [Theme] {
     ALL.get_or_init(|| FILES.iter().filter_map(|(id, text)| read(id, text).ok()).collect())
 }
 
+/// Lumbak's own.
+pub fn own() -> &'static Theme {
+    static OWN: OnceLock<Theme> = OnceLock::new();
+    all().first().unwrap_or_else(|| OWN.get_or_init(|| Theme::base("lumbak")))
+}
+
 /// The one of that name; or lumbak's own.
 pub fn named(id: &str) -> &'static Theme {
-    static OWN: OnceLock<Theme> = OnceLock::new();
-    all().iter().find(|theme| theme.id == id).or(all().first()).unwrap_or_else(|| OWN.get_or_init(|| Theme::base("lumbak")))
+    all().iter().find(|theme| theme.id == id).unwrap_or_else(own)
 }
 
 macro_rules! words {

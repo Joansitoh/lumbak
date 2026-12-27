@@ -48,6 +48,7 @@ pub mod order;
 pub mod own;
 pub mod own_icons;
 pub mod page;
+pub mod panel;
 pub mod pill;
 pub mod played;
 pub mod quick;
