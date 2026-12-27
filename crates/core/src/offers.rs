@@ -153,6 +153,18 @@ pub fn groups(thing: Thing) -> Vec<Vec<Do>> {
     .collect()
 }
 
+/// As many of them as there is room for, in the same order: what is asked for the least is left to the menu of a right click.
+pub fn first(thing: Thing, most: usize) -> Vec<Do> {
+    let mut all = groups(thing).concat();
+    for least in [Do::Details, Do::Copy, Do::With, Do::Unlist, Do::Uninstall, Do::Empty, Do::PinStart, Do::UnpinStart] {
+        if all.len() > most {
+            all.retain(|what| *what != least);
+        }
+    }
+    all.truncate(most);
+    all
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,6 +201,15 @@ mod tests {
         for path in [r"D:\", "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"] {
             assert_eq!(of(path, true), [[Do::Open], [Do::Details]]);
         }
+    }
+
+    #[test]
+    fn with_less_room_the_least_asked_for_is_left_out() {
+        let program = Thing::of_file(r"D:\Work\Setup.exe", false);
+        assert_eq!(first(program, 6), [Do::Open, Do::Elevate, Do::Place, Do::PinStart, Do::PinBar, Do::CopyPath]);
+        assert_eq!(first(program, 3), [Do::Open, Do::Elevate, Do::Place]);
+        assert_eq!(first(program, 20), groups(program).concat());
+        assert_eq!(first(Thing::of_file(r"D:\Work\Notes.txt", false), 5), [Do::Open, Do::With, Do::Place, Do::Copy, Do::CopyPath]);
     }
 
     #[test]

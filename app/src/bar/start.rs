@@ -52,6 +52,9 @@ pub use item::{asks, file, keep, pretend, tell};
 /// What is typed finds.
 #[path = "start_found.rs"]
 mod found;
+/// The one chosen of what is found, told beside the list.
+#[path = "start_side.rs"]
+mod side;
 /// In blocks, as the user arranged it.
 #[path = "start_blocks.rs"]
 mod grid;
@@ -107,6 +110,8 @@ pub enum Pick {
     /// Something of its blocks, or its pencil.
     Grid(Touch),
     Power(power::Action),
+    /// Something to do with what is chosen, beside what is found.
+    Do(offers::Do),
     /// Something of Windows 10's menu.
     Ten(start10::Spot),
     /// Of Windows 8.1's.
@@ -132,6 +137,8 @@ pub enum Ask {
     File(String),
     /// Do that with a file or a folder of the user's.
     With(offers::Do, String),
+    /// Pin that, or unpin it ([`keep`]): nothing is asked of the PC, and the menu stays.
+    Keep(offers::Do, String),
     Power(power::Action),
     /// Empty the recycle bin: Windows asks the user first.
     Empty,
@@ -178,6 +185,8 @@ pub struct Start {
     /// Each pinned app and its name; and after so many of them, the most used.
     pins: Vec<(String, String)>,
     pinned: usize,
+    /// The bar's pins ([`Start::on_bar`]).
+    on_bar: Vec<String>,
     /// Windows 10's tiles are not pins: with none, the usual apps are lent to them.
     pub(super) lent: bool,
     /// The user's folders and last files, for the blocks that have them.
@@ -185,6 +194,8 @@ pub struct Start {
     /// The pinned ones show.
     shows: bool,
     icons: Icons,
+    /// How big, in px, those are that go when the menu shuts, a pin's too: they are shown beside what is found.
+    big: u32,
     hunt: found::Hunt,
     /// What the workers call when the index is read, and when an icon is.
     tell: [fn(); 2],
@@ -194,7 +205,7 @@ pub struct Start {
 impl Start {
     pub fn new(data: PathBuf, tell: [fn(); 2], timing: bool) -> Self {
         let started = Started::load(&data);
-        Start { index: Index::default(), stamp: None, windows: None, reading: false, started, data, user: String::new(), pins: Vec::new(), pinned: 0, lent: false, near: Default::default(), shows: true, icons: Icons::new(), hunt: Default::default(), tell, timing }
+        Start { index: Index::default(), stamp: None, windows: None, reading: false, started, data, user: String::new(), pins: Vec::new(), pinned: 0, on_bar: Vec::new(), lent: false, near: Default::default(), shows: true, icons: Icons::new(), big: 0, hunt: Default::default(), tell, timing }
     }
 
     /// For tests: one that knows no app, and never looks for those of the PC.
@@ -327,8 +338,8 @@ impl Start {
     pub fn rest(&mut self) {
         self.call_off();
         self.icons.arrived();
-        let pins = &self.pins;
-        self.icons.have.retain(|(app, ..), _| pins.iter().any(|p| p.0 == *app));
+        let (pins, big) = (&self.pins, self.big);
+        self.icons.have.retain(|(app, px, _), _| *px != big && pins.iter().any(|p| p.0 == *app));
     }
 
     /// The user's own icons changed (`own_icons`): of that app, or of any.
@@ -635,6 +646,9 @@ pub(super) struct Open {
     full: f32,
     // In the order they go.
     page: Page,
+    /// The one chosen of what is found, told beside it; and what is waited for to tell of it.
+    side: Option<side::Side>,
+    rest: Option<side::Rest>,
     /// The user's blocks, if they have arranged them.
     grid: Option<Grid>,
     glow: Plate,
@@ -687,8 +701,10 @@ impl Open {
             List::Blocks => (Vec::new(), 0.0),
             List::All => self.room.home(start.ahead(), start.index.apps().len()),
             List::Found => {
-                let found = start.results(self.field.text(), self.room.most());
-                self.room.results(&found, start.knows())
+                // (That there is nothing is said across all of it.)
+                let room = self.room.beside().map_or(self.room, |both| both.0);
+                let found = start.results(self.field.text(), room.most());
+                if found.is_empty() { self.room } else { room }.results(&found, start.knows())
             }
         }
     }
@@ -719,6 +735,9 @@ impl Open {
         let (left, down) = (self.edge, y - self.top);
         if down < 0.0 || down >= self.room.high {
             return None;
+        }
+        if let Some(row) = self.side_pick(x - left, down) {
+            return Some(row);
         }
         let y = down + self.page.roll.to();
         self.page.places.iter().position(|p| p.can_be_chosen() && within(&p.at, x - left, y)).map(Pick::Thing)
@@ -993,12 +1012,19 @@ impl Bar {
             self.doors(&mut open)?;
         }
         if anew || open.places(start).0 != open.page.places {
-            // (The light was on a place of the list that was.)
+            // (The light was on a place of the list that was. On something found, it stays.)
+            let kept = found::gone_to(&open.page.places, open.page.chosen).filter(|_| open.page.list == List::Found);
             open.page.choose(None)?;
             self.fill(painter, start, &mut open, false)?;
+            if let Some(i) = found::again(&open.page.places, kept) {
+                open.page.choose(Some(i))?;
+            }
             let was = open.page.roll.to();
             open.page.roll.go(was.min((open.page.long - open.room.high).max(0.0)))?;
             self.stock(painter, start, &mut open, was, true)?;
+        }
+        if open.side.is_some() {
+            self.tell_side(painter, start, &mut open)?; // (what it offers may be other)
         }
         self.start = Some(open);
         self.lay()
@@ -1068,7 +1094,8 @@ impl Bar {
 
     /// The menu is back in its place, saying `was` before: in the pill, what its panel says gives way to a list or
     /// comes back, and the glass takes the height of what shows.
-    fn put_back(&mut self, open: Open, was: List) -> Result<()> {
+    fn put_back(&mut self, mut open: Open, was: List) -> Result<()> {
+        open.follow(side::TYPED);
         let (own, is, blocks) = (open.glass.is_some(), open.page.list, open.grid.is_some());
         self.start = Some(open);
         if blocks && was != is {
@@ -1171,7 +1198,7 @@ impl Bar {
         let grid = blocks.map(|laid| self.grid(painter, &view, laid)).transpose()?;
         let mut open = Open {
             at, room, edge, top, field: Field::default(), hurry: false, all: false, leaving: false, near: None, hot: None, keyed: false, doors: Vec::new(),
-            writing: Text::new(painter, px(15.0), 400, WHITE)?, full, page, grid, glow, caret, line, foot: None, who: None, rule: None, view, ground, plate, stand, glass,
+            writing: Text::new(painter, px(15.0), 400, WHITE)?, full, page, side: None, rest: None, grid, glow, caret, line, foot: None, who: None, rule: None, view, ground, plate, stand, glass,
         };
         self.write(&open)?;
         self.rule(painter, &mut open)?;
@@ -1335,6 +1362,11 @@ impl Bar {
             let page = &mut open.page;
             (page.places, page.long) = (places, long);
             item::settle(&page.places, &mut page.things)?.into_iter().for_each(|thing| self.bin(thing));
+        }
+        if list != List::Found {
+            self.shut_side(open)?;
+        } else if anew {
+            open.side_stale();
         }
         let painted = self.stock(painter, start, open, open.page.roll.to(), !anew)?;
         let page = &mut open.page;
@@ -1523,6 +1555,7 @@ impl Bar {
         for thing in open.page.things.iter_mut().chain(blocks) {
             self.dress(painter, start, thing, true)?;
         }
+        self.side_icons(painter, start, &mut open)?;
         self.start = Some(open);
         Ok(())
     }
@@ -1573,6 +1606,7 @@ impl Bar {
             self.blocks_edit(painter, start, false)?;
         }
         let Some(mut open) = self.start.take() else { return Ok(()) };
+        open.side_out()?;
         let was = open.page.list;
         let before = open.field.text().len();
         let first = open.field.selected();
@@ -1613,6 +1647,10 @@ impl Bar {
         }
         let Some(mut open) = self.start.take() else { return Ok(None) };
         let (mut ask, was) = (None, open.page.list);
+        if let Some(ask) = self.side_key(painter, start, &mut open, key)? {
+            self.start = Some(open);
+            return Ok(ask);
+        }
         if key == 0x09 /* Tab */ || open.keyed && matches!(key, 0x0D | 0x25 | 0x27) {
             if key == 0x0D {
                 let Some(pick) = open.hot else { return self.put_back(open, was).map(|_| None) };
@@ -1633,6 +1671,7 @@ impl Bar {
                 let best = open.page.places.iter().position(Place::can_be_chosen).filter(|_| to.is_none() && was == List::Found);
                 open.page.choose(best)?;
                 open.glow(to.map(|i| open.doors[i].1), true)?;
+                open.follow(side::TYPED);
             }
             self.start = Some(open);
             return Ok(None);
@@ -1735,10 +1774,12 @@ impl Bar {
             return self.point_grid(glass, at);
         }
         let pick = at.and_then(|(x, y)| open.pick(glass, x, y));
+        open.side_point(glass, at, matches!(pick, Some(Pick::Thing(_))))?;
         if let Some(Pick::Thing(i)) = pick {
             open.page.choose(Some(i))?;
         }
-        open.glow(pick.filter(|p| !matches!(p, Pick::Thing(_))), false)
+        open.follow(side::RESTED);
+        open.glow(pick.filter(|p| !matches!(p, Pick::Thing(_) | Pick::Do(_))), false)
     }
 
     /// A click on something of the menu.
@@ -1762,6 +1803,7 @@ impl Bar {
                 open.page.choose(Some(i))?;
                 chosen(&open, start)
             }
+            Pick::Do(what) => self.side_does(painter, &mut open, what)?,
             Pick::Account => Some(Ask::Account),
             Pick::Power(action) => Some(Ask::Power(action)),
             Pick::Ten(_) | Pick::Eight(_) | Pick::Seven(_) | Pick::Grid(_) => None,

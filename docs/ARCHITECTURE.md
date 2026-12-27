@@ -1264,6 +1264,22 @@ line and what it brings: what stays slides to its place, what goes fades. The li
 (`compose::Roll` in a `View`) that the compositor rolls, and only what is near what shows is on it. The caret is a plate that
 the compositor blinks. Closed, there is no surface and no thread: the index stays, and the pins' icons.
 
+*Beside what is found, the one chosen* (`start_side.rs`) has its icon big, its name, what it is, the folder of a file, and what can be done with it as rows,
+with the keys of the first two (Enter; Ctrl+Shift+Enter, told as Shift+Enter where there is less room: both work).
+- *One list.* Those are `offers::first`: the groups of the right click's menu (below), one after another, without what is asked for the least when not all
+  fit. The words, the signs and the asking are that menu's too (`told`, `asks`); what only lumbak keeps, a pin, comes to the loop as `Ask::Keep`, and
+  `start_keep` does it for both.
+- *Where.* `Room::beside` shares out the width: 272 to 340 px for it and at least 284 for the list, both at 100 %. The menu of the tile has just that; the main
+  pill's as it comes hasn't, and is as it was; with blocks it is by their columns (twelve are enough). The menu doesn't grow for it: the buttons of the foot would go from under the
+  pointer, and the row of the pills would move at the first letter.
+- *When.* What is chosen is told of 60 ms after a key and 140 after the pointer came to rest (`Rest`, a timer that posts `WM_START_SIDE`), so no
+  letter waits for it: telling takes some 0.5 ms in a turn of its own. The pointer in it calls that off and puts the light back on what is told, so the
+  rows crossed on the way there change nothing. What both results have (a row, the same words) stays or slides; the rest fades.
+- *Keys.* Tab, or the right arrow where the list has nothing more to the right, goes in; up, down and Tab go through the rows, and Tab on to the foot; the left arrow and Esc
+  come back. The list's light is dimmed meanwhile. A letter is always the field's.
+- Its icon is read as the others are, off the loop, and goes with the menu, a pin's too (`Start::big`). The size and the date of a file aren't told: the search doesn't
+  bring them, and nothing is read of a file for it.
+
 *A right click on one of its things*, or the menu key and Shift+F10 on the one chosen, opens the bar's own menu over the
 Start menu, which stays (`menu::Of::Thing`; which thing, and what each entry says, `app/src/bar/start_item.rs`). What it
 offers is `lumbak_core::offers::groups`, pure and tested, in Windows' order:
