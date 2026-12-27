@@ -2309,3 +2309,57 @@ A linha de comando de {name} não está neste PC: instale-a e entre na sua conta
 
 {name} didn't answer as it should. Try again.
 {name} não respondeu como devia. Tente de novo.
+
+See the window in front without asking
+Ver a janela da frente sem perguntar
+
+A picture of it, or the names in it, go to {name}. Off, it asks in each task.
+A imagem, ou os nomes nela, vão para {name}. Se não, pede a cada tarefa.
+
+Continue
+Continuar
+
+What I found there wasn't what I expected, so I've stopped.
+O que encontrei não era o que eu esperava, então parei.
+
+Flights
+Voos
+
+There are three on Friday: the first leaves at 9:15.
+Há três na sexta: o primeiro sai às 9:15.
+
+May I see {app}? A picture of that window, or the names in it, go to {to} during this task.
+Posso ver {app}? Uma imagem dessa janela, ou os nomes nela, vão para {to} durante esta tarefa.
+
+your AI
+a sua IA
+
+Press Enter in {app}, with this written: “{holds}”?
+Apertar Enter em {app}, com isto escrito: “{holds}”?
+
+Press Enter in {app}?
+Apertar Enter em {app}?
+
+Press a key on “{name}” in {app}?
+Apertar uma tecla em “{name}” de {app}?
+
+Type this in {app}: “{text}”?
+Escrever isto em {app}: “{text}”?
+
+Click there in {app}? I can't tell what it does.
+Clicar ali em {app}? Não sei o que faz.
+
+Press “{name}” in {app}?
+Apertar “{name}” em {app}?
+
+Looking at {app}…
+Olhando {app}…
+
+Typing in {app}…
+Escrevendo em {app}…
+
+Using {app}…
+Usando {app}…
+
+You took over, so I've paused.
+Você assumiu o controle, então parei por ora.

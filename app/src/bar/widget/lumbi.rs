@@ -259,9 +259,11 @@ impl Bar {
         let mut row: Vec<(Key, &str)> = Vec::new();
         if phase.busy() { row.push((Key::Stop, crate::say("Stop", "Parar"))); }
         if phase == Phase::Asking && !state.question() { row.push((Key::Approve, crate::say("Allow once", "Permitir una vez"))); }
-        let wide = ((w + gap) / row.len().max(1) as f32).floor() - gap;
+        if state.can_go_on() { row.extend([(Key::Stop, crate::say("Stop", "Parar")), (Key::Continue, crate::say("Continue", "Seguir"))]); }
+        // (The stop is where it will be when there is another beside it.)
+        let wide = ((w + gap) / if state.uses() { 2.0 } else { row.len().max(1) as f32 }).floor() - gap;
         let places: Vec<Shape> = (0..row.len()).map(|n| Shape { x: (wide + gap) * n as f32, w: wide, ..field }).collect();
-        let key = format!("keys {}", row.iter().map(|k| k.1).collect::<Vec<_>>().join(" "));
+        let key = format!("keys {wide} {}", row.iter().map(|k| k.1).collect::<Vec<_>>().join(" "));
         let under = match board.take(&key) {
             Some(row) => row,
             None => self.words(OF, &key, (gap + h + foot, gap + h, 0.0), |dc| {
@@ -317,13 +319,14 @@ mod tests {
                 assert!(t.bar.hit(x,y) == Some(Hit::Widget(OF)) || left && t.bar.hit(x, y).is_none(), "{look:?} {position:?} {second}");
                 let at = t.bar.panel_at(PANEL);
                 let keys = &t.bar.lumbi.as_ref().unwrap().keys;
-                assert_eq!(keys.iter().any(|k| k.1 == Key::Approve), matches!(second, 8 | 9 | 12 | 13), "{second}");
-                assert_eq!(keys.iter().any(|k| k.1 == Key::Stop), state.task.phase().busy());
+                assert_eq!(keys.iter().any(|k| k.1 == Key::Approve), matches!(second, 8 | 9 | 12 | 13 | 15 | 16), "{second}");
+                assert_eq!(keys.iter().any(|k| k.1 == Key::Continue), second == 19);
+                assert_eq!(keys.iter().any(|k| k.1 == Key::Stop), state.task.phase().busy() || second == 19);
                 for (a, key) in keys {
                     let hit = t.bar.hit(at.x + t.bar.px(EDGE) + a.x + a.w/2.0, at.y + t.bar.px(EDGE) + a.y + a.h/2.0);
                     assert!(hit == Some(Hit::Lumbi(*key)), "{look:?} {position:?} {second}");
                 }
-                if second == 12 || (matches!(second, 1 | 4 | 16 | 19) && position == Edge::Bottom) {
+                if second == 12 || (matches!(second, 16 | 17 | 19 | 21 | 23) && position == Edge::Bottom) {
                     looked_at(&t, &format!("lumbi-{look:?}-{position:?}-{second}"))?;
                 }
             }

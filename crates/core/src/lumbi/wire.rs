@@ -15,6 +15,17 @@ pub struct Call { pub id: String, pub name: String, pub args: String }
 #[derive(Clone, Default, PartialEq)]
 pub struct Outcome { pub text: String, pub picture: Option<String> }
 
+/// As a picture is sent.
+pub fn base64(bytes: &[u8]) -> String {
+    const OF: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for three in bytes.chunks(3) {
+        let n = three.iter().fold(0u32, |n, b| n << 8 | u32::from(*b)) << (8 * (3 - three.len()));
+        for k in 0..4 { out.push(if k <= three.len() { char::from(OF[(n >> (18 - 6 * k)) as usize & 63]) } else { '=' }); }
+    }
+    out
+}
+
 impl From<&str> for Outcome {
     fn from(text: &str) -> Self { Self { text: text.into(), picture: None } }
 }
@@ -334,6 +345,11 @@ mod tests {
         }
         let mut h = Talk::new(Way::Api(Form::Chat, ""), "m", String::new(), false, "a").unwrap().hear();
         assert!(h.feed(&vec![b'a'; MOST + 1], &mut |_| {}).is_err());
+    }
+
+    #[test]
+    fn a_picture_is_sent_in_base_64() {
+        assert_eq!(["", "f", "fo", "foo", "foob"].map(|s| base64(s.as_bytes())), ["", "Zg==", "Zm8=", "Zm9v", "Zm9vYg=="]);
     }
 
     #[test]

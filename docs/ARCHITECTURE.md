@@ -388,7 +388,17 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   step, one ticket, 24 at most in five minutes. Of a model's it asks also before a search, the lock and turning Wi-Fi or Bluetooth on or off; and it opens no terminal. Nothing a
   model says can be a yes: that is a click, as ever. When it asks something, what is typed next is the answer, but a stop, which is always a stop.
 - The last order it did and its answer are kept in memory for five minutes, for "and now close it", and go with the panel.
-- `WM_APP + 88`: a worker left word; `+ 89`: the ear did; `+ 90`: who thinks did; `+ 91`: its models came, for the settings. A timer runs only while something is going on. Off, there is nothing.
+- *It sees and uses one window, the one in front* (`platform::hands`), on a thread that is there only while a task needs it. First the names of what can be pressed,
+  by UI Automation; a picture (`PrintWindow`, a JPEG of 1280 px at most, only in memory) if asked for. Both only after a yes that says which window and who will have
+  it. Passwords aren't listed. Ours, Windows' shell, its security, an administrator's and the Run box aren't touched.
+- *Each step is weighed, and then done if it is still the same one* (`core::lumbi::judge`): the same window, control, name and place, or nothing is done. What only
+  shows or looks for something goes; what isn't known, or matters (send, pay, delete, install, close, an account), is asked by its name; what is secret, or runs what is typed,
+  never. A name is the window's own word: it can have a step asked about or left, and never trusted more than its kind is. After four that weren't as expected it stops.
+- *Its hands*: a control's own pattern before the pointer. Each letter and each click goes down and up in one `SendInput`, after a look at the ticket and at who
+  has the keyboard: nothing is ever left held.
+- *The person's hands win*: while it uses the window, raw input is heard (no hook), and the first thing that comes of a real device revokes the ticket from that very thread.
+  It is paused, and goes on only by a click. What a program sends has no device, and so neither pauses it nor counts as anybody. If they can't be heard nothing is done.
+- `WM_APP + 88`: a worker left word; `+ 89`: the ear did; `+ 90`: who thinks did; `+ 91`: its models came, for the settings; `+ 92`: the person took over. A timer runs only while something is going on. Off, there is nothing.
 - `--fake-lumbi --data <folder>` plays it all in 25 s (`Lumbi::play`), with nothing real; without `--data` it doesn't start.
 
 **The AI widget** (`"ai"`, off to begin with) tells how much is used of the user's AI plans, and how much is left in their accounts. When to ask is
@@ -1611,6 +1621,7 @@ the events change the one App and mark topics → the surfaces that care repaint
 | Sessions | Only while the windows of an app are out as pictures, or the volume mixer or the big player is open: Windows' audio service takes its time, and calls back |
 | Ear | Only while Lumbi listens: the recogniser and the microphone are its own, and go with it |
 | Brain | Only while an AI thinks for Lumbi: it waits for the provider or for its program. Another has the pipe its tools go by |
+| Hands, and who watches the person's | Only in a task of an AI's that is about a window: another program may take its time to say what is in it, and a stop doesn't wait for it |
 | Workers, on demand | Icons, files, how hot the disks are, network, media, the AI programs' providers, the lyrics while they show: slow work answers with a message and ends |
 
 A **guard process** (the same exe, `--guard`, outside our process tree) waits for the main one to end for any reason and

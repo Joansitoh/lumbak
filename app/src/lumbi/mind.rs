@@ -3,15 +3,22 @@
 //! the task: from then on nothing it says is heard.
 use super::*;
 use crate::thinks;
-use lumbak_core::lumbi::wire::Outcome;
-use lumbak_core::lumbi::{Asked, Maker, Switch, asked, brief, told};
+use lumbak_core::lumbi::judge::Kind;
+use lumbak_core::lumbi::{Asked, Key, Maker, Switch, asked, brief, told};
 use lumbak_platform::brain::{Brain, Trouble, Word};
+use lumbak_platform::hands::{About, Felt, Hands, Watch};
 use std::sync::mpsc::SyncSender;
 
 /// It left word.
 pub(super) const THOUGHT: u32 = WM_APP + 90;
 /// It told which models it has, which the settings show.
 pub const MODELS: u32 = WM_APP + 91;
+/// The person took the mouse or the keyboard.
+pub(super) const FELT: u32 = WM_APP + 92;
+/// How long it waits, paused, for the person to have it go on.
+const PATIENCE: Duration = Duration::from_secs(120);
+/// How many steps in a row may find another thing than was expected.
+const WRONG: u8 = 4;
 /// How long what was said before still counts, so that "and now close it" is understood.
 const RECENT: Duration = Duration::from_secs(300);
 /// How long an answer is listened for, when the task began with the voice.
@@ -26,6 +33,16 @@ pub(super) struct Mind {
     /// Where what comes of the step that goes on is waited for.
     reply: Option<SyncSender<Outcome>>,
     since: Option<Instant>,
+    /// What sees and uses the window in front, once a step is about it.
+    hands: Option<Hands>,
+    /// What tells when the person takes over, once a step has `used` the window; and of Esc, once the keyboard is elsewhere.
+    watch: Option<Watch>,
+    used: bool,
+    /// It may see: the person said so, for this task or in the settings.
+    sees: bool,
+    /// What the step is about, and whether it is to be asked.
+    about: Option<(About, bool)>,
+    wrong: u8,
 }
 
 /// Its models, for the settings.
@@ -70,7 +87,7 @@ impl Lumbi {
         }
         let before = self.last.take_if(|_| true).filter(|l| l.2.elapsed() < RECENT);
         let text = before.map_or_else(|| order.into(), |(said, answer, _)| format!("(A moment ago I asked: {said}\nAnd you answered: {answer})\n\n{order}"));
-        let brain = if self.real { Brain::new(maker, &model, brief(false, crate::lang::spanish()), false, Some(text), || crate::post(THOUGHT)) } else { None };
+        let brain = if self.real { Brain::new(maker, &model, brief(true, crate::lang::spanish()), true, Some(text), || crate::post(THOUGHT)) } else { None };
         if self.real && brain.is_none() {
             self.lost(Trouble::Broken);
             return true
@@ -82,12 +99,17 @@ impl Lumbi {
     pub(super) fn minds(&mut self, order: &str, brain: Option<Brain>) {
         let Some(t) = self.ticket.as_ref().and_then(|t| self.task.lengthen(t)) else { self.stop(); return };
         self.ticket = Some(t);
-        self.mind = Some(Mind { brain, order: order.into(), said: String::new(), reply: None, since: None });
+        self.mind = Some(Mind { brain, order: order.into(), said: String::new(), reply: None, since: None, hands: None, watch: None, used: false, sees: self.sees, about: None, wrong: 0 });
         self.revision += 1;
     }
 
     pub(super) fn thought(&mut self, apps: &Apps) {
-        while let Some(word) = self.mind.as_ref().and_then(|m| m.brain.as_ref()).and_then(Brain::heard) { self.word(word, apps); }
+        // (Paused, what it says waits there.)
+        while self.task.phase() != Phase::Paused
+            && let Some(word) = self.mind.as_ref().and_then(|m| m.brain.as_ref()).and_then(Brain::heard)
+        {
+            self.word(word, apps);
+        }
     }
 
     /// It ends, and that is what the person can do about it.
@@ -114,8 +136,9 @@ impl Lumbi {
                 mind.said += &text;
                 if self.task.phase() == Phase::Thinking { self.answer = told(&mind.said); }
             },
-            Word::Tool(name, args, reply) => match asked(&name, &args, false) {
-                _ if self.task.phase() != Phase::Thinking => _ = reply.send("One step at a time.".into()),
+            Word::Tool(name, args, reply) => match asked(&name, &args, true) {
+                // (Also while the last one is still being looked at.)
+                _ if mind.reply.is_some() || self.task.phase() != Phase::Thinking => _ = reply.send("One step at a time.".into()),
                 Err(why) => _ = reply.send(why.into()),
                 Ok(Asked::Done(text)) => self.ends(text),
                 Ok(Asked::Do(tool)) => {
@@ -147,6 +170,11 @@ impl Lumbi {
 
     /// It couldn't even begin: it goes on thinking.
     pub(super) fn refused(&mut self, why: &str) {
+        if self.mind.as_mut().is_some_and(|m| { m.wrong += 1; m.wrong >= WRONG }) {
+            self.finish(Done::No);
+            self.answer = say("What I found there wasn't what I expected, so I've stopped.", "Lo que he encontrado no era lo que esperaba, así que lo he dejado.").into();
+            return
+        }
         if let Some(reply) = self.mind.as_mut().and_then(|m| m.reply.take()) { _ = reply.send(why.into()); }
     }
 
@@ -166,7 +194,10 @@ impl Lumbi {
                 if let Some(mind) = &mut self.mind { mind.since = Some(Instant::now()); }
             }
             Tool::Local(action) => self.answer = question(action),
-            _ => {}
+            _ => if let Some((about, _)) = self.mind.as_ref().and_then(|m| m.about.as_ref()) {
+                let to = self.chosen.as_ref().map_or_else(|| say("your AI", "tu IA"), |c| c.0.name());
+                self.answer = step_question(tool, about, to);
+            },
         }
     }
 
@@ -179,6 +210,8 @@ impl Lumbi {
     }
 }
 
+fn about(kind: Kind, name: &str) -> About { About { kind, name: name.into(), app: "Edge".into(), holds: String::new() } }
+
 /// What the made-up model does at that second of the trial.
 pub(super) fn played(l: &mut Lumbi, second: usize) {
     let step = |l: &mut Lumbi, name: &str, args: String| l.word(Word::Tool(name.into(), args, std::sync::mpsc::sync_channel(1).0), &Apps::default());
@@ -190,17 +223,164 @@ pub(super) fn played(l: &mut Lumbi, second: usize) {
             l.ticket = l.ticket.take().and_then(|t| l.task.approve(&t));
             l.answer.clear();
         }
-        15 | 19 => l.step_went(Done::Yes),
-        16 => step(l, "ask", format!(r#"{{"question":"{}"}}"#, say("For which day?", "¿Para qué día?"))),
-        17 => _ = l.field.paste(say("Friday", "El viernes")),
-        18 => {
-            l.field.clear();
-            l.went("Friday".into());
-            step(l, "wait", r#"{"ms":1000}"#.into());
+        15 => {
+            l.step_went(Done::Yes);
+            step(l, "look", String::new());
+            l.weighed(Weighed::Go(about(Kind::Other, "")));
         }
+        17 => {
+            l.ticket = l.ticket.take().and_then(|t| l.task.approve(&t));
+            l.may_see();
+            l.answer.clear();
+            l.doing = l.does(&Tool::Look);
+        }
+        18 => {
+            l.step_went(Done::Yes);
+            step(l, "press", r#"{"number":3}"#.into());
+            l.weighed(Weighed::Go(about(Kind::Link, say("Flights", "Vuelos"))));
+        }
+        19 => l.pause(),
+        20 => l.resume(&Apps::default()),
+        21 => step(l, "ask", format!(r#"{{"question":"{}"}}"#, say("For which day?", "¿Para qué día?"))),
+        22 => {
+            l.went("Friday".into());
+            l.word(Word::Text(say("There are three on Friday: the first leaves at 9:15.", "El viernes hay tres: el primero sale a las 9:15.").into()), &Apps::default());
+        }
+        23 => l.word(Word::Over(Ok(())), &Apps::default()),
         _ => return,
     }
     l.revision += 1;
+}
+
+/// What is asked before a step in somebody's window: what it is on, and whose. (Its name is the window's word, and is in quotes.)
+fn step_question(tool: &Tool, About { kind, name, app, holds }: &About, to: &str) -> String {
+    match tool {
+        Tool::Look | Tool::Controls => say(
+            format!("May I see {app}? A picture of that window, or the names in it, go to {to} during this task."),
+            format!("¿Puedo ver {app}? Una imagen de esa ventana, o los nombres que hay en ella, irán a {to} durante esta tarea."),
+        ),
+        Tool::Key(Key::Enter) if !holds.is_empty() => say(format!("Press Enter in {app}, with this written: “{holds}”?"), format!("¿Pulsar Intro en {app}, con esto escrito: «{holds}»?")),
+        Tool::Key(Key::Enter) => say(format!("Press Enter in {app}?"), format!("¿Pulsar Intro en {app}?")),
+        Tool::Key(_) => say(format!("Press a key on “{name}” in {app}?"), format!("¿Pulsar una tecla en «{name}» de {app}?")),
+        Tool::Type(text) => say(format!("Type this in {app}: “{text}”?"), format!("¿Escribir esto en {app}: «{text}»?")),
+        _ if name.is_empty() || *kind == Kind::Other => say(format!("Click there in {app}? I can't tell what it does."), format!("¿Hacer clic ahí en {app}? No sé qué hace.")),
+        _ => say(format!("Press “{name}” in {app}?"), format!("¿Pulsar «{name}» en {app}?")),
+    }
+}
+
+/// The steps in the window in front.
+impl Lumbi {
+    /// It is found and judged first. (In a trial there is no window: what comes of it is made up.)
+    pub(super) fn weigh(&mut self, tool: Tool) {
+        let Some(mind) = &mut self.mind else { self.stop(); return };
+        if !mind.sees && !matches!(tool, Tool::Look | Tool::Controls) { self.refused("Look at the window first."); return }
+        self.action = Some(tool.clone());
+        if !self.real { return }
+        if mind.hands.is_none() { mind.hands = Hands::new(); }
+        let (Some(hands), Some(ticket)) = (&mind.hands, &self.ticket) else { self.lost(Trouble::Broken); return };
+        let (send, receive) = mpsc::sync_channel(1);
+        self.waiting = Some(receive);
+        hands.weigh(tool, ticket.clone(), move |how| if send.send(Reply::Weighed(how)).is_ok() { crate::post(CAME); });
+    }
+
+    pub(super) fn weighed(&mut self, how: Weighed) {
+        let (Some(tool), Some(mind)) = (self.action.take(), &mut self.mind) else { self.stop(); return };
+        mind.about = match how {
+            Weighed::Never(why) => { self.refused(why); return }
+            Weighed::Ask(about) => Some((about, true)),
+            Weighed::Go(about) => Some((about, !mind.sees)),
+        };
+        mind.wrong = 0;
+        self.propose(tool);
+    }
+
+    /// It was said yes to, or needs none: for the rest of this task.
+    pub(super) fn may_see(&mut self) { if let Some(mind) = &mut self.mind { mind.sees = true; } }
+
+    pub(super) fn unsure(&self) -> bool { self.mind.as_ref().and_then(|m| m.about.as_ref()).is_none_or(|a| a.1) }
+
+    /// What it is doing, with whose window it is on.
+    pub(super) fn does(&self, tool: &Tool) -> Option<String> {
+        let about = self.mind.as_ref().and_then(|m| m.about.as_ref()).map(|a| &a.0);
+        Some(match (tool, about) {
+            (Tool::Look | Tool::Controls, Some(About { app, .. })) => say(format!("Looking at {app}…"), format!("Mirando {app}…")),
+            (Tool::Type(_), Some(About { app, .. })) => say(format!("Typing in {app}…"), format!("Escribiendo en {app}…")),
+            (Tool::Press(_) | Tool::Click(..) | Tool::Key(_) | Tool::Scroll(_), Some(About { app, .. })) => say(format!("Using {app}…"), format!("Usando {app}…")),
+            _ => return doing(tool),
+        })
+    }
+
+    /// The step is done, by its own thread. What uses the mouse or the keyboard is done only while the person's are heard.
+    pub(super) fn reach(&mut self, tool: Tool, ticket: Ticket) {
+        let Some(mind) = &mut self.mind else { self.stop(); return };
+        if !matches!(tool, Tool::Look | Tool::Controls) && !mind.used {
+            if mind.watch.is_none() { mind.watch = Watch::new(|| crate::post(FELT)); }
+            mind.used = true;
+            let Some(watch) = &mind.watch else { self.lost(Trouble::Broken); return };
+            // (Who has just said yes still has the hand there.)
+            watch.calm();
+        }
+        if let Some(watch) = mind.watch.as_ref().filter(|_| mind.used) { watch.hold(Some(ticket.clone())); }
+        let Some(hands) = &mind.hands else { self.lost(Trouble::Broken); return };
+        let (send, receive) = mpsc::sync_channel(1);
+        self.waiting = Some(receive);
+        hands.go(tool, ticket, move |out| if send.send(Reply::Went(out)).is_ok() { crate::post(CAME); });
+    }
+
+    /// What the person's hands end: what is thought or done now, and not a question to them.
+    pub(super) fn hold(&self) {
+        let Some(watch) = self.mind.as_ref().filter(|m| m.used).and_then(|m| m.watch.as_ref()) else { return };
+        watch.hold(self.ticket.clone().filter(|_| matches!(self.task.phase(), Phase::Thinking | Phase::Acting)));
+    }
+
+    /// The keyboard went to another window, and it goes on: Esc is heard there too.
+    pub(super) fn left(&mut self) {
+        self.alone = Some(Instant::now());
+        if let Some(mind) = self.mind.as_mut().filter(|m| self.real && m.watch.is_none()) { mind.watch = Watch::new(|| crate::post(FELT)); }
+    }
+
+    pub(super) fn calm(&self) {
+        if let Some(watch) = self.mind.as_ref().and_then(|m| m.watch.as_ref()) { watch.calm(); }
+    }
+
+    /// It uses the window: the place of a second key is kept beside the stop, so that this never moves.
+    pub fn uses(&self) -> bool { self.mind.as_ref().is_some_and(|m| m.used) || self.can_go_on() }
+
+    pub fn can_go_on(&self) -> bool { self.task.phase() == Phase::Paused && self.mind.is_some() }
+
+    pub(super) fn felt(&mut self) {
+        while let Some(what) = self.mind.as_ref().and_then(|m| m.watch.as_ref()).and_then(Watch::felt) {
+            match what { Felt::Escape => self.stop(), Felt::Hands => self.pause() }
+        }
+    }
+
+    pub(super) fn pause(&mut self) {
+        self.task.interrupt();
+        if !self.can_go_on() { return }
+        (self.waiting, self.action, self.window, self.ticket, self.doing) = (None, None, None, None, None);
+        self.answer = say("You took over, so I've paused.", "Has cogido tú el control y me he parado.").into();
+        if let Some(mind) = &mut self.mind {
+            mind.since = Some(Instant::now());
+            if let Some(hands) = &mind.hands { hands.forget(); }
+        }
+        self.revision += 1;
+    }
+
+    /// By the person's own click. What it was on is looked at anew.
+    pub(super) fn resume(&mut self, apps: &Apps) {
+        if !self.can_go_on() { return }
+        self.ticket = self.task.resume();
+        self.answer.clear();
+        self.calm();
+        if let Some(reply) = self.mind.as_mut().and_then(|m| m.reply.take()) { _ = reply.send("The person used the PC in the middle of that step, and now lets you go on. Look at the window again first.".into()); }
+        self.revision += 1;
+        self.thought(apps);
+    }
+
+    /// Paused, it doesn't wait for ever.
+    pub(super) fn tires(&mut self) {
+        if self.can_go_on() && self.mind.as_ref().and_then(|m| m.since).is_some_and(|s| s.elapsed() > PATIENCE) { self.stop(); }
+    }
 }
 
 #[cfg(test)]
@@ -277,6 +457,68 @@ mod tests {
         l.chosen = Some((Maker::of("openai").unwrap(), String::new()));
         l.order("cuéntame un chiste", &Apps::default());
         assert!(l.task.phase() == Phase::Failed && l.mind.is_none() && l.answer.contains("OpenAI"));
+    }
+
+    /// To see it needs a yes, once in the task; what it presses is asked by what it is; and before it has seen it does nothing.
+    #[test]
+    fn it_sees_only_with_a_yes() {
+        let apps = Apps::default();
+        let mut l = thinking();
+        assert!(step(&mut l, "press", r#"{"number":1}"#).try_recv().is_ok_and(|o| o.text.contains("Look")));
+        let came = step(&mut l, "controls", "");
+        l.weighed(Weighed::Go(about(Kind::Other, "")));
+        assert!(l.task.phase() == Phase::Asking && l.answer.contains("Edge") && l.answer.contains("Claude"));
+        l.run(&apps);
+        assert!(came.try_recv().is_err());
+        l.ticket = l.task.approve(&l.ticket.clone().unwrap());
+        l.run(&apps);
+        assert!(came.try_recv().is_ok() && l.task.phase() == Phase::Thinking);
+        // (From here on, only what matters.)
+        let came = step(&mut l, "look", "");
+        l.weighed(Weighed::Go(about(Kind::Other, "")));
+        l.run(&apps);
+        assert!(came.try_recv().is_ok());
+        let came = step(&mut l, "press", r#"{"number":2}"#);
+        assert!(step(&mut l, "press", r#"{"number":3}"#).try_recv().is_ok_and(|o| o.text.contains("One step")) && came.try_recv().is_err());
+        l.weighed(Weighed::Ask(about(Kind::Button, "Send")));
+        assert!(l.task.phase() == Phase::Asking && l.answer.contains("Send") && came.try_recv().is_err());
+        l.stop();
+        assert!(came.recv().is_err());
+    }
+
+    /// The person's hands pause it: what it was doing isn't done, what it says waits, and only their click has it go on.
+    #[test]
+    fn the_persons_hands_pause_it() {
+        let mut l = thinking();
+        l.may_see();
+        let came = step(&mut l, "type", r#"{"text":"hola"}"#);
+        l.weighed(Weighed::Go(about(Kind::Edit, "")));
+        let ticket = l.ticket.clone().unwrap();
+        assert_eq!(l.task.phase(), Phase::Acting);
+        l.pause();
+        assert!(l.can_go_on() && !ticket.live() && came.try_recv().is_err() && l.act(&Apps::default()).is_none());
+        l.resume(&Apps::default());
+        assert!(l.task.phase() == Phase::Thinking && came.try_recv().is_ok_and(|o| o.text.contains("Look")));
+        l.pause();
+        l.order("volumen 40", &Apps::default());
+        assert!(l.task.phase() == Phase::Acting && l.mind.is_none(), "another order is another task");
+        // (A question isn't anything it does: the hand that goes to answer it doesn't pause it.)
+        let mut l = thinking();
+        _ = step(&mut l, "order", r#"{"text":"lock"}"#);
+        l.pause();
+        assert_eq!(l.task.phase(), Phase::Asking);
+    }
+
+    #[test]
+    fn it_leaves_what_is_never_as_it_expected() {
+        let mut l = thinking();
+        l.may_see();
+        for n in 1..=WRONG {
+            assert_eq!(l.task.phase(), Phase::Thinking, "{n}");
+            _ = step(&mut l, "press", r#"{"number":1}"#);
+            l.weighed(Weighed::Never("no"));
+        }
+        assert!(l.task.phase() == Phase::Failed && l.mind.is_none());
     }
 
     /// It never comes to an end by itself: the task does.

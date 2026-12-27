@@ -425,6 +425,8 @@ pub struct Settings {
     /// Who thinks of what it can't do by itself (`lumbi::Maker`), and with which of its models. Empty: nobody; the one it is set to.
     pub lumbi_ai: String,
     pub lumbi_model: String,
+    /// It may see the window in front without asking in each task. It is about who thinks: with another it is off again.
+    pub lumbi_sees: bool,
     /// A mark under an app for each of its windows (up to three), not one. A click on the app in
     /// front goes to its next window, not out of the way. A live picture can be dragged out of the
     /// previews: the window goes where it is dropped.
@@ -533,6 +535,7 @@ impl Default for Settings {
             lumbi_wake: false,
             lumbi_ai: String::new(),
             lumbi_model: String::new(),
+            lumbi_sees: false,
             window_marks: true,
             end_task: true,
             drag_previews: true,
@@ -781,6 +784,7 @@ impl Settings {
             lumbi_wake: t.flag("lumbi_wake").unwrap_or(d.lumbi_wake),
             lumbi_ai: t.text("lumbi_ai").and_then(crate::lumbi::Maker::of).map_or(String::new(), |m| m.id.into()),
             lumbi_model: t.text("lumbi_model").filter(|m| crate::lumbi::wire::model(m)).map_or(String::new(), String::from),
+            lumbi_sees: t.flag("lumbi_sees").unwrap_or(d.lumbi_sees),
             ai_shows: if t.text("ai_shows") == Some("left") { AiShows::Left } else { AiShows::Used },
             window_marks: t.flag("window_marks").unwrap_or(d.window_marks),
             end_task: t.flag("end_task").unwrap_or(d.end_task),
@@ -919,6 +923,7 @@ impl Settings {
             ("lumbi_wake", Value::Bool(self.lumbi_wake)),
             ("lumbi_ai", Value::Text(self.lumbi_ai.clone())),
             ("lumbi_model", Value::Text(self.lumbi_model.clone())),
+            ("lumbi_sees", Value::Bool(self.lumbi_sees)),
             ("window_marks", Value::Bool(self.window_marks)),
             ("end_task", Value::Bool(self.end_task)),
             ("drag_previews", Value::Bool(self.drag_previews)),
@@ -1128,6 +1133,7 @@ mod tests {
             lumbi_wake: true,
             lumbi_ai: "antigravity".into(),
             lumbi_model: "gemini-x".into(),
+            lumbi_sees: true,
             window_marks: false,
             end_task: false,
             drag_previews: false,

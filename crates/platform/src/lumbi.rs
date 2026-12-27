@@ -13,7 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNORMAL, SwitchToThisWindow}
 use windows::core::{HSTRING, Owned, PCWSTR, w};
 
 /// That process has no more rights than its user does.
-fn ordinary(process: HANDLE) -> bool {
+pub(crate) fn ordinary(process: HANDLE) -> bool {
     unsafe {
         let (mut h, mut e, mut size) = (HANDLE::default(), TOKEN_ELEVATION::default(), 0);
         if OpenProcessToken(process, TOKEN_QUERY, &mut h).is_err() { return false }
@@ -23,12 +23,12 @@ fn ordinary(process: HANDLE) -> bool {
 }
 
 /// What is never opened, closed nor touched: what guards Windows, what changes it, and ourselves.
-fn guarded(value: &str) -> bool {
+pub(crate) fn guarded(value: &str) -> bool {
     has(value, &["sechealth", "securityhealth", "windows security", "seguridad de windows", "segurança do windows", "lumbak", "consent.exe", "logonui", "credentialui", "regedit", "mmc.exe", "wscript", "cscript", "mshta", "rundll32", "msiexec", "unins", "setup.exe"])
 }
 
 /// Where what is typed is an order for the PC. Only the person opens one, and nothing is typed there.
-fn commands(value: &str) -> bool {
+pub(crate) fn commands(value: &str) -> bool {
     has(value, &["cmd.exe", "powershell", "pwsh", "terminal", "wsl", "bash", "conhost", "alacritty", "wezterm", "mintty"])
 }
 
