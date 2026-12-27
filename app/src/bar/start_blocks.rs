@@ -32,6 +32,9 @@ const CORNER: f32 = 18.0;
 /// The cross and the grip of a block, and how far from its corners they are.
 const CROSS: f32 = 20.0;
 const IN: f32 = 6.0;
+/// The grip where blocks are round, px at 100 %: a band 3 thick with round ends, `IN` from the block's edge all along its corner
+/// (whose middle is at 2, 2: `CROSS` less `CORNER`).
+const ROUNDS: &str = "M14 2A12 12 0 0 1 2 14A1.5 1.5 0 0 1 2 11A9 9 0 0 0 11 2A1.5 1.5 0 0 1 14 2Z";
 /// A word on the shelf: how high it is, and from one to the next; and the small map before the name of an arrangement.
 const CHIP: f32 = 30.0;
 const MAP: (f32, f32) = (24.0, 18.0);
@@ -661,9 +664,12 @@ impl Bar {
         })?;
         let (grip, side) = (Surface::new(painter, px(CROSS) as u32, px(CROSS) as u32)?, px(CROSS));
         grip.paint(|dc| {
-            let (thick, long, off) = (px(3.0), px(11.0), px(IN));
             let tint = Color { A: 200, ..WHITE };
-            fill(dc, Shape { x: side - off - long, y: side - off - thick, w: long, h: thick, r: thick / 2.0 * soft }, tint)?;
+            if !self.flat() {
+                return lumbak_compose::logo(dc, ROUNDS, (0.0, 0.0), px(24.0), tint);
+            }
+            let (thick, long, off) = (px(3.0), px(11.0), px(IN));
+            fill(dc, Shape { x: side - off - long, y: side - off - thick, w: long, h: thick, r: 0.0 }, tint)?;
             fill(dc, Shape { x: side - off - thick, y: side - off - long, w: thick, h: long - thick, r: 0.0 }, tint)
         })?;
         cross.place(tile.at.w - px(CROSS) - (grid.apart * IN / APART).round(), (grid.apart * IN / APART).round())?;
