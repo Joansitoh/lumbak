@@ -712,6 +712,12 @@ Pílula principal
 New ones show on the pill for a few seconds.
 As novas aparecem na pílula por alguns segundos.
 
+Notifications over full-screen apps
+Notificações sobre apps em tela cheia
+
+Unless Windows turns on Do not disturb there.
+A menos que o Windows ative o Não incomodar ali.
+
 Hide Windows' own banners
 Ocultar os avisos do Windows
 

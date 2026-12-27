@@ -1154,6 +1154,12 @@ impl Plan<'_> {
                         ours,
                     ),
                     (
+                        say("Notifications over full-screen apps", "Notificaciones sobre apps en pantalla completa"),
+                        say("Unless Windows turns on Do not disturb there.", "Salvo si Windows activa ahí No molestar."),
+                        Control::Switch(chosen.notices_full_screen, Some(with(&|s| s.notices_full_screen ^= true))),
+                        ours && chosen.pill_notifications,
+                    ),
+                    (
                         say("Hide Windows' own banners", "Ocultar los avisos de Windows"),
                         say("New notifications show only on the pill.", "Las notificaciones nuevas salen solo en la píldora."),
                         Control::Switch(chosen.quiet_banners, Some(with(&|s| s.quiet_banners ^= true))),
@@ -2759,7 +2765,7 @@ mod tests {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };
-                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock, s.clock_in_status, s.notifications), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order, s.resume_apps);
+                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.notices_full_screen, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock, s.clock_in_status, s.notifications), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order, s.resume_apps);
                 assert!(asleep(to) == asleep(&from), "{}", entry.name);
                 // What a click would change, all together.
                 read.screens = if to.screens != from.screens { to.screens } else { read.screens };

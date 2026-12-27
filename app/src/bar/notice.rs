@@ -98,9 +98,9 @@ impl Card {
 
 impl Bar {
     /// A notification that comes now has a card on this bar. With anything of the bar's open the pill tells of it as it can,
-    /// and nothing comes over a full-screen app.
+    /// and over a full-screen app only if the options say so.
     fn notices(&self) -> bool {
-        !self.flat() && self.open.is_none() && !self.taken()
+        !self.flat() && self.open.is_none() && (!self.taken() || self.chosen.notices_full_screen)
     }
 
     /// Its card is there.
@@ -113,9 +113,25 @@ impl Bar {
         self.noticed() == (notified && self.notices())
     }
 
-    /// The pointer is on the card, or it is being answered, or its menu is open.
+    /// The pointer is on the card (or on the bar that came for that), or it is being answered, or its menu is open.
     pub fn on_notice(&self) -> bool {
-        self.noticed() && (self.answering() || self.menu_shown() || self.pointer.is_some_and(|(x, y)| self.hit_notice(x, y).is_some()))
+        self.noticed() && (self.answering() || self.menu_shown() || self.visited() || !self.unmoved() && self.pointer.is_some_and(|(x, y)| self.hit_notice(x, y).is_some()))
+    }
+
+    /// The notification whose card is there, if having read it is enough for it to go. (A call stays until it is answered.)
+    pub(super) fn read_through(&self) -> Option<u32> {
+        let (note, ..) = self.notice.as_ref()?.said.as_ref()?;
+        (!note.call).then_some(note.id)
+    }
+
+    /// The glass of the card, if it isn't the pill's.
+    pub(super) fn notice_glass(&self) -> Option<&Glass> {
+        self.notice.as_ref()?.glass.as_ref()
+    }
+
+    /// What was on a card that is on its way out fades: something else comes in its glass.
+    pub(super) fn fade_parted(&self) -> Result<()> {
+        self.gone.iter().filter_map(|gone| gone.downcast_ref::<Card>()).try_for_each(|card| leave(card.pieces.stand.visual()))
     }
 
     /// The middle of the card, or of the pill: for a trial's pointer.
@@ -135,6 +151,9 @@ impl Bar {
         let pill = row[Part::Pill as usize];
         if !self.apart() {
             return Some(pill);
+        }
+        if self.away.alone {
+            return self.lone(&row);
         }
         let (from, long) = self.run(pill);
         Some(Shape { r: self.corner(self.px(28.0)), ..self.beside(row[2], self.above(), from + long / 2.0, size, self.above()) })
@@ -196,7 +215,8 @@ impl Bar {
         let said = (n.note.clone(), n.more, n.extra.cloned().unwrap_or_default(), icon.is_some());
         let opening = self.notice.is_none();
         // (The pill says it already: that line becomes the card.)
-        let from = if opening { self.said_line(n.note.id)? } else { None };
+        let alone = opening && self.out() && self.taken();
+        let from = if opening && !alone { self.said_line(n.note.id)? } else { None };
         let mut card = match self.notice.take() {
             Some(card) => card,
             None => self.new_card(painter)?,
@@ -408,7 +428,12 @@ impl Bar {
             if let Some(card) = &mut self.notice {
                 card.pieces.stand.tall(high, None)?;
                 card.pieces.parts = parts;
-                arrive(card.pieces.stand.visual())?;
+                // (By itself it comes from where it isn't seen: whole.)
+                if alone { stay(card.pieces.stand.visual())? } else { arrive(card.pieces.stand.visual())? }
+            }
+            if alone {
+                self.fade_parted()?;
+                self.come_alone()?;
             }
             if !self.apart() {
                 leave(self.faces[0].visual())?;
@@ -484,6 +509,15 @@ impl Bar {
         let Some(mut card) = self.notice.take() else { return Ok(()) };
         if self.draft.take().is_some() {
             self.start_caret(true)?;
+        }
+        // By itself, it goes back past the edge as it is.
+        if std::mem::take(&mut self.away.alone) && self.out() {
+            match &card.glass {
+                Some(glass) => glass.go(self.past(glass.to()))?,
+                None => self.part_alone(card.pieces.size),
+            }
+            self.bin(card);
+            return self.lay();
         }
         // The pill says the same in a line: what is in both goes from one to the other, and only the rest goes away.
         let id = card.said.as_ref().map(|said| said.0.id);

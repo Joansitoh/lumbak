@@ -138,7 +138,8 @@ the screen it grows beside the bar, as the panels do. What goes on meanwhile is 
   and with nothing that makes a price, a date, an hour, a telephone or an order of them; in doubt, none) shows it in big digits, each on
   its plate, with who sends it and a key that copies it. The key says "Copied" and the plates fill with green when it is in
   the clipboard, not before. Its own buttons are left for the panel. Of a call no number is a code.
-- None comes in do-not-disturb, in a focus session or over a full-screen app. A bar that hides by itself comes in for it.
+- None comes in do-not-disturb or in a focus session. A bar that hides by itself comes in for it.
+- Over a full-screen app its card comes alone ("Out of the way", below), unless `notices_full_screen` is off: then none does.
 - A right click on it opens the menu of that notification, and it waits while that is open ("The notifications of one app", below).
 - With a panel of that bar open there is no card: the pill says it in its row, as wide as its words, and a click brings its sender.
 - Its box takes the keyboard when it is clicked, and gives it back to whoever had it when it is left or sent.
@@ -1421,8 +1422,8 @@ back, `Screen::long` and `deep` its size. What is inside a box is not turned: a 
 
 **Out of the way.** A bar is out for one of two reasons: the user wants it to hide by itself, or a full-screen app
 has its monitor. One function decides (`lumbak_core::hide`, with tests), each bar for its monitor, at the end of each
-turn of the loop, so nothing that opens or closes has anybody to tell: a panel, a notification's card and the live pictures
-count as open in one place (`Bar::engaged`). The motion is one too: the pills go under their edge on their springs, and
+turn of the loop, so nothing that opens or closes has anybody to tell: a panel, a menu and the live pictures
+count as open in one place (`Bar::engaged`); a notification's card is a reason of its own (`Reasons::notice`). The motion is one too: the pills go under their edge on their springs, and
 half a second later the window that shows is hidden; coming back, the window is there first. A timer runs only while a bar
 waits to turn.
 
@@ -1432,6 +1433,16 @@ waits to turn.
   reach the edge, and Explorer still tells it of full-screen apps.
 - *A full-screen app*: it goes, and comes back, once that has been so for 250 ms. Its edge doesn't call it then, as with
   Windows' own taskbar (v1 had an option for it, off unless asked for).
+- *A notification over one* (`Away::alone`): the bar stays out and only the card comes, from past the edge, at the middle of it and as far
+  from it as a panel that stands over the bar. So the bar has its place free under it (beside it, at a side): the pointer on the card for
+  80 ms brings it there, and the card doesn't move. In the islands the card is the pill's glass, which has no place in the row meanwhile;
+  put away then, it closes into it there. The card is held while the pointer is on it or on the bar; 500 ms after it left both, the bar goes,
+  and the card with it: it was read (`Bar::read`), and the next one that waits has its place. A call stays. A card that was on the pill when the
+  app came goes to the same place. The input window is there for the card and cut to it: the edge of the screen is the app's. A pointer that
+  was at rest where the card came calls nothing until it moves. Half a second after the card has gone, so have both windows.
+  `--fake-fullscreen-notice` plays it, with no app.
+- *What keeps it from coming* is what does anywhere. Windows' automatic rules are among that: it turns do not disturb on by itself in a game and
+  in a full-screen app, if its settings say so (System > Notifications), and the profile we read (`notes::quieted`) says it as if the user had.
 
 Who has a monitor (`platform::fullscreen`) is looked at when the open windows change, and when Explorer (`ABN_FULLSCREENAPP`)
 or Windows' shell hook says a window took a monitor or let go of it. Neither is believed; they say when to look.

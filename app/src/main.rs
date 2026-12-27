@@ -122,6 +122,9 @@
 //!   --fake-stacks           a trial of the notifications of one app together, of their menu and of the key that quiets them: made-up ones, in a pill of
 //!                           their own, with the clock, in the main pill's panel and on their card, by clicks posted to the bar (some 50 s, and it
 //!                           ends by itself; see `fake_stacks`). Nothing is turned off nor opened, and Windows hears of nothing
+//!   --fake-fullscreen-notice  a trial of the notifications over a full-screen app, made up both: the card alone, the bar that comes under it with the
+//!                           pointer, one that goes by itself, two, a call, and an app that takes the screen from under a card (some 33 s, and it ends
+//!                           by itself; see `fake_full`). No real app, pointer nor notification has a part in it
 //!   --fake-joined           a trial of the clock in the status pill: it goes in, the panel opens with the month under made-up quick settings, which
 //!                           folds and turns, and it comes out again; then in and out once more, and twice fast (some 21 s, and it ends by
 //!                           itself; see `fake_joined`). With `--slow <times>` the two pills join and part so many times slower
@@ -136,6 +139,7 @@ mod cards;
 mod devices;
 mod drops;
 mod fake_calls;
+mod fake_full;
 mod fake_joined;
 mod fake_float;
 mod fake_messages;
@@ -323,6 +327,8 @@ const WM_FAKE_PILL: u32 = WM_APP + 67;
 const WM_FAKE_MESSAGES: u32 = WM_APP + 73;
 /// And by that of their stacks (`fake_stacks`).
 const WM_FAKE_STACKS: u32 = WM_APP + 85;
+/// And by that of the notifications over a full-screen app (`fake_full`).
+const WM_FAKE_FULL: u32 = WM_APP + 93;
 /// And by that of the clock in the status pill (`fake_joined`).
 const WM_FAKE_JOINED: u32 = WM_APP + 80;
 /// Posted when what the last session left open has been read; and by its trial, with its step (see `resume`).
@@ -1992,7 +1998,7 @@ fn run() -> Result<()> {
     let (songs, previews, player_plays) = (has("--fake-songs"), has("--fake-previews"), has("--fake-player") || has("--fake-float"));
     let flyouts_play = has("--fake-flyouts");
     let (messages_play, stacks_play) = (has("--fake-messages"), has("--fake-stacks"));
-    let (pill_play, resume_play) = (has("--fake-pill") || messages_play || stacks_play, has("--fake-resume"));
+    let (pill_play, resume_play) = (has("--fake-pill") || messages_play || stacks_play || has("--fake-fullscreen-notice"), has("--fake-resume"));
     let admin_play = has("--fake-admin");
     let fake = has("--fake-notes") || songs || flyouts_play || player_plays || pill_play || resume_play || admin_play;
     let accents_play = has("--fake-accent");
@@ -2007,7 +2013,7 @@ fn run() -> Result<()> {
     resume::saw(&apps.all);
     again.begin();
     _ = lyrics::KEPT.set(data.join("lyrics"));
-    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if messages_play { fake_messages::begin } else if stacks_play { fake_stacks::begin } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if admin_play { admin::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if has("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
+    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if messages_play { fake_messages::begin } else if stacks_play { fake_stacks::begin } else if has("--fake-fullscreen-notice") { fake_full::begin } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if admin_play { admin::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if has("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
     let mut turned = turned::Turned::new(trial);
     mark("the readers and the cards");
@@ -2775,6 +2781,9 @@ fn run() -> Result<()> {
                 mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_FAKE_STACKS {
                 fake_stacks::play(m.wParam.0, &mut chosen, &mut bars, &painter, &mut start, &mut mind, &mut icons)?;
+                mind.speak(&painter, &mut bars, &mut icons)?;
+            } else if m.hwnd.is_invalid() && m.message == WM_FAKE_FULL {
+                fake_full::play(m.wParam.0, &mut bars, &mut mind)?;
                 mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_FAKE_JOINED {
                 if m.wParam.0 == 0
@@ -4161,6 +4170,12 @@ fn run() -> Result<()> {
                 mind.speak(&painter, &mut bars, &mut icons)?;
             }
             settle(&mut bars, mind.float.bar_mut(), &mut hiding)?;
+            // (One that was read over a full-screen app goes with the bar, or gives its place to the next.)
+            if let Some(id) = bars.iter_mut().find_map(Bar::read) {
+                mind.state.away(id, now);
+                mind.state.point(bars.iter().any(Bar::on_notice), now);
+                mind.speak(&painter, &mut bars, &mut icons)?;
+            }
             mind.float.keep(&mut pins, (!trial || has("--data")).then_some(&*data));
             sheet.iter_mut().for_each(Sheet::watch);
             welcome.iter_mut().try_for_each(|open| open.watch(&painter, &chosen))?;

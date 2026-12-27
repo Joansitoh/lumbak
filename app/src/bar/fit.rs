@@ -114,7 +114,7 @@ impl Bar {
             (from, from + long)
         };
         let from = match self.open {
-            None if self.noticed() && !self.apart() => span(Part::Pill),
+            None if self.noticed() && !self.apart() && !self.unrowed() => span(Part::Pill),
             Some(panel @ (Panel::Home | Panel::Quick | Panel::Month | Panel::Widget(_))) => span(self.part_of(panel)),
             Some(Panel::Drawer) => span(Part::Status),
             Some(Panel::Start) => (span(Part::Apps).0, span(Part::Apps).0 + self.px(PAD + SLOT)),
@@ -133,7 +133,8 @@ impl Bar {
         if most > 0.0 {
             self.veiled = true;
             // (A panel that is beside the row, at a side of the screen, is all seen.)
-            let panel = self.panel_of_row().map(|(part, _)| part as usize);
+            // (And a card that is by itself.)
+            let panel = if self.unrowed() { Some(Part::Pill as usize) } else { self.panel_of_row().map(|(part, _)| part as usize) };
             return self.glasses().into_iter().enumerate().try_for_each(|(n, glass)| glass.veil(panel != Some(n)));
         }
         if self.veiled {
