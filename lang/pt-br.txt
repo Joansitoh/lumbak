@@ -791,6 +791,12 @@ Data
 The day and the month, before the time.
 O dia e o mês, antes da hora.
 
+Calendar
+Calendário
+
+The panel that has the month. A click on the clock opens it.
+O painel que tem o mês. Um clique no relógio o abre.
+
 # ---- Settings: Icons
 
 All icons

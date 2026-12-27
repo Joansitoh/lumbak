@@ -53,7 +53,7 @@ Their order is the user's (below); this one is what it starts as. Its edge is th
 | Start | Windows' mark, first in the apps' island (none with Start in the pill) | The Start menu grows out of it (below), or goes back; or Windows' own opens | The Windows key, while we are the taskbar. Lit as under the pointer while its menu is open |
 | Apps | Pins, and the open apps, the new ones last; a dot for each window up to three, a line for the one in front, amber while one asks for the user. Dragged to another place, or together into a folder (below) | Starts, brings, goes to its next window, or minimises; a folder opens | Right click: the app's own menu (below). Resting on one: its name, then live pictures of its windows; resting on a picture: that window whole; a picture dragged out: that window goes there. Win+number |
 | Status | An arrow while some of the tray's icons are kept away, the icons that show (while we are the taskbar), network, sound, battery | The arrow: the drawer (below). An icon: passed to its program. The rest: grows into the quick settings (below) | Wheel: volume. Icons are dragged in and out of the drawer |
-| Clock | The time | The pill's panel | |
+| Clock | The time | The pill's panel; or grows into the month, if that is its (below) | |
 
 **A row wider than its monitor** (`app/src/bar/fit.rs`; the option is `overflow`). To *compress*, its parts give up room in
 this order, each only as much as is still needed (`lumbak_core::fit::compress`, pure, with tests):
@@ -868,6 +868,12 @@ the accent too.
 `--fake-start` runs the kind chosen through all of this with this PC's real apps: it takes no keyboard, starts nothing and writes nothing but the pins, in a `--data` folder.
 `--fake-start-options` changes each of its options after another in that same menu, with made-up apps as the most used.
 
+**The month on the clock** (`calendar_on_clock`, off to begin with; `Panel::Month`, `Bar::dates` in `home.rs`). The main pill's panel has no
+month then, and a click on the clock has it grow into one of its own, with nothing else in it: the same two pieces, painted by the same
+`Bar::month` and turned the same way, in a `home::Pieces` of the clock's. It is always as high. It is opened as the flat looks' flyouts are
+(`Bar::flyout_of`), but told first, for a pill grows to what it holds. The time rests on the row of its pill (`Glass::rest`), so it goes out and comes
+back where it is and not with the glass's corner. The keys of the notifications (Win+N) still open the main pill's.
+
 **Base** (`look = "base"`; `app/src/bar/base.rs`) is the islands' program on one bar as long as its edge and flush against it, at any of the
 four. All of it is the islands' code; what changes:
 - *One glass*, the ground (`Base::ground`), blurred or liquid. The pills are boxes over it that only hold (`Glass::bare`), so there is one blur, or one
@@ -880,7 +886,7 @@ four. All of it is the islands' code; what changes:
   in the hand on a loose bar, and under a part while its panel is open. The apps have theirs, as always.
 - *Panels.* A part has no glass to grow, so its panel is one of its own, as on a flat bar (`Bar::boards`, `Bar::apart` says which bars): born as the
   part's box, it grows out of it to stand over the bar, and goes back into it. The part stays and goes on telling. The main pill's comes out of
-  the clock if that was clicked, which may be at the other end of the screen (`Bar::comes_from`).
+  the clock if that was clicked, which may be at the other end of the screen (`Bar::comes_from`); the clock's own month, always.
 
 **Windows 10's look** (`look = "windows10"`; `app/src/bar/flat.rs`, with the measures of [WINDOWS10.md](WINDOWS10.md)) is
 the same bar with other clothes. There is one sheet of glass, the ground, from side to side on the screen's edge; the boxes

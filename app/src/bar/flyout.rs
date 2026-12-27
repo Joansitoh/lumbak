@@ -176,6 +176,7 @@ impl Bar {
             Hit::Sign(n) if self.system.chars().nth(n).is_some_and(of_sound) => Some(Panel::Volume),
             Hit::Sign(n) if self.skin()?.aero() => Some(if self.system.chars().nth(n).is_some_and(of_power) { Panel::Power } else { Panel::Network }),
             Hit::Clock if self.flat() => Some(Panel::Calendar),
+            Hit::Clock if self.month_apart() => Some(Panel::Month),
             Hit::Notes => Some(Panel::Notes),
             // (Windows 8.1's pane is of the network and the battery too.)
             Hit::Sign(_) if self.windows81() => Some(Panel::Notes),

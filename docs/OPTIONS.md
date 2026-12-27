@@ -63,6 +63,7 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Start: what it shows (`start_pins`, `start_used`, `start_greeting`, `start_user`, `start_power`) | Each on or off; the most used off to begin with | Whoever has the pins on the bar doesn't need them twice; whoever never turns the PC off there wants no button for it. The greeting is only the main pill's. The owner asked for it |
 | Start: Windows' pinned apps too (`start_windows`) | On · Off | What is pinned from Windows itself ("Pin to Start" on a shortcut) shows after lumbak's own pins. Off, only lumbak's. The owner asked for it |
 | Start with Windows | On · Off | Trying it without committing to it |
+| Clock: the calendar (`calendar_on_clock`) | In the main pill's panel (off) · On the clock (on); off to begin with | One panel with all of the day, or the month by itself where the date is. The owner asked for it |
 | A mark for each window (`window_marks`) | On · Off | Under an app, one for each window up to three; or one for all, as in Windows |
 | End task in an app's menu (`end_task`) | On · Off | The right click on an app with a window can cut its process at once, as Task Manager does. On, as the owner asked; off for who fears a slip of the hand: nothing is asked before |
 | A click goes round the windows (`click_cycles`) | On · Off | On the app in front: to its next window, or out of the way as in Windows. With one window, always out of the way |
@@ -112,7 +113,7 @@ Past the ceiling of ten: the owner asked for each monitor's own windows, what a 
 
 In Windows' looks (10, 8.1 and 7) what is only of ours (Islands and Base) is not read, and is asleep in the settings window: the glass, the corners,
 what a bar that doesn't fit does, all of the main pill (there is none: Windows' banners stay), the order of the parts, a mark for each window (its line says one or
-several), the date (always there) and all of the Start menu's (its button opens a menu of its own whatever `start_menu` and its own options say).
+several), the date (always there), where the calendar is (their clocks have their own) and all of the Start menu's (its button opens a menu of its own whatever `start_menu` and its own options say).
 The sound, the clock and the notifications open lumbak's own as Windows 10 had them (Windows 7's look has a volume, a clock and hidden icons of its own; the signs of the network and the
 battery open theirs, the flag the notifications, and the orb a Start menu of two columns: [WINDOWS7.md](WINDOWS7.md); 8.1's has a volume,
 a clock and a pane with six tiles of its own, which don't follow the tiles chosen for the quick settings; its Start is all of the screen but the bar, with the same pins as tiles: [WINDOWS81.md](WINDOWS81.md)). A page with nothing awake says why in a line.

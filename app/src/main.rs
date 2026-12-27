@@ -862,6 +862,7 @@ impl Mind {
             bar.say(&face, icons, self.cover.as_ref())?;
             match bar.opened() {
                 Some(Panel::Home) => self.home(|home| bar.head(painter, home, icons))?,
+                Some(Panel::Month) => self.home(|home| bar.dates(home))?,
                 Some(Panel::Calendar) => self.home(|home| bar.calendar(painter, home))?,
                 Some(Panel::Notes) => bar.notes(painter, self.held.as_deref().unwrap_or_default(), icons)?,
                 _ => {}
@@ -3204,6 +3205,7 @@ fn run() -> Result<()> {
                             Some(Hit::Pill) if bars[i].opened() == Some(Panel::Home) && !bars[i].on_row((x, y)) => continue,
                             Some(Hit::System) if bars[i].opened() == Some(Panel::Quick) && !bars[i].on_row((x, y)) => continue,
                             Some(Hit::Widget(widget)) if bars[i].opened() == Some(Panel::Widget(widget)) && !bars[i].on_row((x, y)) => continue,
+                            Some(Hit::Clock) if bars[i].opened() == Some(Panel::Month) && !bars[i].on_row((x, y)) => continue,
                             Some(Hit::Again) => {
                                 ais.again(&mut bars[i], &painter)?;
                                 continue;
@@ -3239,10 +3241,14 @@ fn run() -> Result<()> {
                         if !matches!(hit, Some(Hit::Tray(_))) {
                             clicks.dismiss();
                         }
-                        // Windows 10's own: the volume, the calendar, the notifications.
+                        // Windows 10's own: the volume, the calendar, the notifications. And the month of our own clock.
                         if let Some(panel) = flyout {
                             if opens {
                                 opened = Some((h, before.unwrap_or_else(|| GetForegroundWindow())));
+                                if panel == Panel::Month {
+                                    mind.month = None;
+                                    mind.home(|home| bars[i].dates(home))?; // (a pill grows to what it holds)
+                                }
                                 bars[i].open(Some(panel))?;
                                 if panel != Panel::Volume {
                                     mind.month = None;

@@ -81,6 +81,8 @@ pub use start::{Ask, Pick, Start, asks as start_asks, keep as start_keeps, prete
 pub enum Panel {
     Home,
     Quick,
+    /// The clock, the month: with that option (`calendar_on_clock`).
+    Month,
     /// A widget's pill, what it has more to tell.
     Widget(Widget),
     /// Not a pill grown: a glass that comes out of its tile.
@@ -328,6 +330,8 @@ pub struct Bar {
     tint: Color,
     /// What the pill grows into, and whether it has.
     home: home::Pieces,
+    /// The clock's panel.
+    dates: home::Pieces,
     /// The status pill's panel.
     quick: quick::Pieces,
     open: Option<Panel>,
@@ -467,10 +471,10 @@ impl Bar {
         let slide = if is_flat { None } else { Some(Rc::new(Slide::new(painter, &screen)?)) };
         let faint = Color { A: 140, ..WHITE };
         let small = if is_flat { Text::named(painter, flat::ICONS, px(10.0), 400, faint)? } else { Text::glyphs(painter, px(10.0), faint)? };
-        let (home, quick) = (home::Pieces::new(painter, scale)?, quick::Pieces::new(painter, scale, [written(px(11.0), 400, Color { A: 200, ..WHITE })?, small])?);
+        let (home, dates, quick) = (home::Pieces::new(painter, scale)?, home::Pieces::new(painter, scale)?, quick::Pieces::new(painter, scale, [written(px(11.0), 400, Color { A: 200, ..WHITE })?, small])?);
         let music = music::Music::new(painter, sound, scale, edge.stands())?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, stale: false, tint: accent::now(), home, quick, open: None, draft: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, look: Look::Glass, lent: false, docked: false, pressed: None, lift, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, gone: Vec::new() };
+        let mut bar = Bar { chosen: Default::default(), peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, look: Look::Glass, lent: false, docked: false, pressed: None, lift, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, gone: Vec::new() };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -499,6 +503,7 @@ impl Bar {
             bar.widgets.iter().try_for_each(|w| w.stand.on(&w.glass))?;
             bar.home.stand.on(&bar.pill)?;
             bar.quick.stand.on(&bar.status)?;
+            bar.dates.stand.on(&bar.clock)?;
         }
         // (And a flat bar's lights are plates.)
         if !is_flat {
@@ -516,10 +521,11 @@ impl Bar {
             bar.paint_flag()?;
             bar.flags[0].visual().SetOpacity(if bar.start_in_pill() { 0.0 } else { 1.0 })?;
         }
-        if !edge.stands() {
-            bar.time.place(px(ENDS), (px(high) - bar.time.size().1 as f32) / 2.0)?;
-        }
         bar.clock.hold(bar.time.visual())?;
+        // (It stays on the row while its pill grows into its panel. A flat bar's goes where `tell_flat` says.)
+        if !is_flat {
+            bar.clock.rest(bar.time.visual())?;
+        }
         Ok(bar)
     }
 
@@ -576,15 +582,15 @@ impl Bar {
         let apps_w = self.px(self.first()) + self.step() * self.shown.len() as f32 + self.px(PAD);
         // (A tray icon and a glyph have some air of their own in their cells.)
         let status_w = self.signs_width() + 2.0 * self.before_tray();
-        let clock_w = self.pair(self.time.size()).0 as f32 + 2.0 * self.ends();
         // Open, the pill is its panel: the same glass, its foot where it was. (At a side it leaves its row: `beside_row`; and
         // on one bar it stays as it is.)
         let open = self.open.filter(|_| !self.stands() && !self.apart());
         let (pill_w, pill_h) = if open == Some(Panel::Home) { self.home_size() } else { (self.pair(self.faces[0].size()).0 as f32, h) };
         let (status_w, status_h) = if open == Some(Panel::Quick) { self.quick_size() } else { (status_w, h) };
+        let clock = if open == Some(Panel::Month) { self.dates_size() } else { (self.pair(self.time.size()).0 as f32 + 2.0 * self.ends(), h) };
         // With nothing to tell yet, a widget's pill takes no place: it waits under the edge of the screen.
         let [load, ai, devices] = Widget::ALL.map(|(widget, _)| self.widget_size(widget));
-        let sizes = [load, (pill_w, pill_h), (apps_w, h), (status_w, status_h), (clock_w, h), ai, devices];
+        let sizes = [load, (pill_w, pill_h), (apps_w, h), (status_w, status_h), clock, ai, devices];
         let widths = sizes.map(|s| s.0);
         let gaps = widths.iter().filter(|w| **w > 0.0).count() as f32 - 1.0;
         // (One bar goes to the very ends of its edge, and so do the parts there: the corners of the screen are theirs.)
@@ -703,7 +709,7 @@ impl Bar {
                 self.comes_from(panel);
             }
         }
-        for (panel, small, big) in [(Panel::Home, &[self.faces[0].visual()][..], self.home.stand.visual()), (Panel::Quick, &self.tray.ends()[..], self.quick.stand.visual())] {
+        for (panel, small, big) in [(Panel::Home, &[self.faces[0].visual()][..], self.home.stand.visual()), (Panel::Quick, &self.tray.ends()[..], self.quick.stand.visual()), (Panel::Month, &[self.time.visual()][..], self.dates.stand.visual())] {
             let (was, is) = (self.open == Some(panel), to == Some(panel));
             if was != is {
                 // (On one bar what the panel came out of stays as it was.)
@@ -1291,14 +1297,16 @@ impl Bar {
         }
         // (With the seconds or the date it is longer: the clock's pill takes that width on its springs.)
         let (w, h) = self.face.measure(text)?;
-        let was = self.time.size().0 as f32;
-        let grows = was as u32 != w as u32 + 2;
+        let (was, high) = (self.time.size().0 as f32, self.px(self.high()));
+        let size = (w as u32 + 2, high as u32);
+        let grows = self.time.size() != size;
         if grows {
-            self.time.resize(w as u32 + 2, h as u32)?;
+            self.time.resize(size.0, size.1)?;
         }
-        self.time.paint(|dc| self.face.draw(dc, text, 1.0, 0.0, f32::MAX))?;
+        self.time.paint(|dc| self.face.draw(dc, text, 1.0, ((high - h) / 2.0).round(), f32::MAX))?;
         // (Longer or shorter by more than a figure, an option did it: it is seen to come.)
-        if was > 2.0 && (was - w).abs() > self.px(14.0) {
+        // (Not over its panel, where it isn't seen.)
+        if was > 2.0 && (was - w).abs() > self.px(14.0) && (self.open != Some(Panel::Month) || self.apart()) {
             self.time.arrive()?;
         }
         if grows { self.lay() } else { Ok(()) }
@@ -1357,7 +1365,9 @@ impl Bar {
             return Some(hit);
         }
         if within(clock) {
-            return Some(Hit::Clock);
+            // Open, it is its panel: one of its spots, or nothing in particular.
+            let spot = home::spot_at(&self.spots, x - clock.x, y - clock.y).filter(|_| self.open == Some(Panel::Month) && !self.apart());
+            return Some(spot.map_or(Hit::Clock, |(spot, _)| Hit::Home(spot)));
         }
         if within(pill) {
             // The player's buttons, while the pointer has them out.
@@ -1449,12 +1459,14 @@ impl Bar {
         })?;
         self.point_flyout(at)?;
         self.point_song(hit == Some(Hit::Home(Spot::Seek)))?;
-        // In the pill's panel, over what can be clicked.
-        let spot = match hit {
-            Some(Hit::Home(spot)) if self.open == Some(Panel::Home) => Some(spot),
+        // In the pill's panel, or the clock's, over what can be clicked.
+        let on = |panel| match hit {
+            Some(Hit::Home(spot)) if self.open == Some(panel) => Some(spot),
             _ => None,
         };
+        let (spot, day) = (on(Panel::Home), on(Panel::Month));
         self.home.point(&self.spots, spot)?;
+        self.dates.point(&self.spots, day)?;
         // And in the quick settings, over what can be clicked.
         self.quick.point(match hit {
             Some(Hit::Quick(spot, _)) => Some(spot),

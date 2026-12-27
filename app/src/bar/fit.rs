@@ -80,9 +80,6 @@ impl Bar {
 
     /// The pills are on their way to other widths: what is in each goes to its place there. `was`: what they gave before.
     pub(super) fn give(&mut self, was: Given) -> Result<()> {
-        if was.end != self.fit.end {
-            self.glide(&self.time, self.ends(), 0.0)?;
-        }
         if was.app != self.fit.app {
             let carried = self.carried();
             for (n, tile) in self.tiles.iter().enumerate().filter(|(n, _)| Some(*n) != carried) {
@@ -115,7 +112,7 @@ impl Bar {
             (from, from + long)
         };
         let from = match self.open {
-            Some(panel @ (Panel::Home | Panel::Quick | Panel::Widget(_))) => span(self.part_of(panel)),
+            Some(panel @ (Panel::Home | Panel::Quick | Panel::Month | Panel::Widget(_))) => span(self.part_of(panel)),
             Some(Panel::Drawer) => span(Part::Status),
             Some(Panel::Start) => (span(Part::Apps).0, span(Part::Apps).0 + self.px(PAD + SLOT)),
             // (For a folder it was before it opened: `bring`.)

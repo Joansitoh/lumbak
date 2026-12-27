@@ -411,6 +411,8 @@ pub struct Settings {
     pub start_greeting: bool,
     pub clock_seconds: bool,
     pub clock_date: bool,
+    /// The month comes out of the clock, by itself. Off, it is in the main pill's panel, which a click on the clock opens too.
+    pub calendar_on_clock: bool,
     /// A folder of pictures named after apps, which are those apps' icons (`crate::own_icons`). Empty: none.
     pub icon_pack: String,
     /// What is done to the bar's icons, all of them: `icon_tint`, `icon_tint_strength`, `icon_plate`, `icon_plate_corners`,
@@ -489,6 +491,7 @@ impl Default for Settings {
             start_greeting: true,
             clock_seconds: false,
             clock_date: false,
+            calendar_on_clock: false,
             icon_pack: String::new(),
             icon_look: IconLook::default(),
             update_channel: Channel::default(),
@@ -689,6 +692,7 @@ impl Settings {
             start_greeting: t.flag("start_greeting").unwrap_or(d.start_greeting),
             clock_seconds: t.flag("clock_seconds").unwrap_or(d.clock_seconds),
             clock_date: t.flag("clock_date").unwrap_or(d.clock_date),
+            calendar_on_clock: t.flag("calendar_on_clock").unwrap_or(d.calendar_on_clock),
             icon_pack: t.text("icon_pack").unwrap_or_default().to_string(),
             icon_look: IconLook {
                 tint: t.text("icon_tint").map_or(d.icon_look.tint, Tint::parse),
@@ -815,6 +819,7 @@ impl Settings {
             ("start_greeting", Value::Bool(self.start_greeting)),
             ("clock_seconds", Value::Bool(self.clock_seconds)),
             ("clock_date", Value::Bool(self.clock_date)),
+            ("calendar_on_clock", Value::Bool(self.calendar_on_clock)),
             ("icon_pack", text(&self.icon_pack)),
             ("icon_tint", Value::Text(self.icon_look.tint.text())),
             ("icon_tint_strength", Value::Real(self.icon_look.strength as f64 / 100.0)),
@@ -933,6 +938,7 @@ mod tests {
             start_greeting: false,
             clock_seconds: true,
             clock_date: true,
+            calendar_on_clock: true,
             icon_pack: r"D:\Mis iconos".into(),
             icon_look: IconLook { tint: Tint::Fixed([0x5F, 0xD6, 0xA8]), strength: 35, plate: Tint::Fixed([0x12, 0x34, 0x56]), round: 20, border: Tint::Accent, thick: 9, glow: 55, scale: 85 },
             update_channel: Channel::Nightly,
