@@ -82,7 +82,8 @@ impl Bar {
             mark.fade(0.75)?;
             Ok(Grip { mark, _pin: pin })
         };
-        self.grips = self.glasses().into_iter().map(grip).collect::<Result<_>>()?;
+        let joined = self.joined();
+        self.grips = self.glasses().into_iter().enumerate().filter(|(n, _)| !joined || *n != Part::Clock as usize).map(|(_, glass)| grip(glass)).collect::<Result<_>>()?;
         self.open(Some(Panel::Arrange))
     }
 
@@ -176,7 +177,7 @@ impl Bar {
     /// The pill at that point.
     pub(super) fn part_at(&self, x: f32, y: f32) -> Option<Part> {
         let row = self.shapes();
-        self.order().into_iter().find(|part| {
+        self.order().into_iter().filter(|part| self.has(*part)).find(|part| {
             let s = row[*part as usize];
             x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h
         })
@@ -306,6 +307,12 @@ impl Bar {
             glass.raise()?;
         }
         glass.carry(x)?;
+        if part == Part::Status && self.joined() {
+            if starts {
+                self.clock.raise()?;
+            }
+            self.clock.carry(x + self.run(row[Part::Clock as usize]).0 - self.run(row[part as usize]).0)?;
+        }
         if starts || other { self.lay() } else { self.lay_base() }
     }
 

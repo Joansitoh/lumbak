@@ -74,9 +74,9 @@ const HEADS: f32 = 44.0;
 const TINT: (u8, f32) = (78, 0.72);
 const PART: f32 = 32.0;
 const WORDS: f32 = 44.0;
-const MONTH: f32 = 34.0;
-const DAYS: f32 = 22.0;
-const WEEK: f32 = 38.0;
+pub(super) const MONTH: f32 = 34.0;
+pub(super) const DAYS: f32 = 22.0;
+pub(super) const WEEK: f32 = 38.0;
 /// What stands out a little from the glass: a card, a button.
 pub(super) const RAISED: Color = Color { A: 17, ..WHITE };
 
@@ -120,6 +120,13 @@ pub struct Home<'a> {
     pub notes: &'a [Noted<'a>],
     /// The volume, of 100, and whether it is muted, while it is news: open, the panel is where the pill says it.
     pub volume: Option<(u8, bool)>,
+}
+
+/// How a month is laid: from the left of the panel to its name; and whether that and the arrows are under the days, not over them.
+#[derive(Clone, Copy)]
+pub(super) struct Head {
+    pub name: f32,
+    pub under: bool,
 }
 
 /// What a click in the panel can land on.
@@ -283,9 +290,14 @@ pub(super) enum Key {
     Do(u32, bool),
     /// In one with nothing to tell: that.
     Nothing(&'static str),
-    /// The month's arrows and the days' names; and the month (year, month).
+    /// The month's arrows, and the days' names; and the month (year, month).
     Frame,
+    Names,
     Month(i32, u8, Color),
+    /// Under the quick settings: the line between both, what folds the month, and the day, which is all there is of it folded.
+    Line,
+    Fold,
+    Day,
     /// A piece of the big player.
     Big(player::What),
     /// On the card of a notification that has just come (`notice.rs`): who sends it, with how many more wait; and what puts
@@ -375,7 +387,7 @@ pub(super) fn spots_of(parts: &[Part]) -> Spots {
 
 /// How far the month shown now comes from, where another was: a later one from the right, an earlier one from the left,
 /// and from nowhere the same one in another accent.
-fn turned(old: &[Part], shown: (i32, u8), by: f32) -> f32 {
+pub(super) fn turned(old: &[Part], shown: (i32, u8), by: f32) -> f32 {
     match old.iter().find_map(|p| if let Key::Month(year, month, _) = p.key { Some((year, month)) } else { None }) {
         Some(was) if was == shown => 0.0,
         Some(was) if was > shown => -by,
@@ -413,7 +425,7 @@ pub(super) fn image(dc: &Context, p: &Icon, x: f32, y: f32, side: f32) -> Result
 
 /// Those there are now go to their places as `swing` says, counted from `high` px over the foot, and the new ones come in: what needs
 /// room, `after` px from there, and another month `way` px from its side.
-fn comes(parts: &[Part], old: &[Part], high: f32, (swing, after, way): (Swing, f32, f32), px: impl Fn(f32) -> f32) -> Result<()> {
+pub(super) fn comes(parts: &[Part], old: &[Part], high: f32, (swing, after, way): (Swing, f32, f32), px: impl Fn(f32) -> f32) -> Result<()> {
     let card = parts.iter().any(|p| p.new && p.key == Key::Card);
     for p in parts {
         if p.new {
@@ -445,7 +457,7 @@ fn comes(parts: &[Part], old: &[Part], high: f32, (swing, after, way): (Swing, f
 }
 
 /// And one that is no more goes. `card`: what is playing has just come; `stays`: something is.
-fn goes(p: &Part, card: bool, stays: bool, way: f32, px: impl Fn(f32) -> f32) -> Result<()> {
+pub(super) fn goes(p: &Part, card: bool, stays: bool, way: f32, px: impl Fn(f32) -> f32) -> Result<()> {
     match p.key {
         // (Seen through the one that crosses it, if the card stays.)
         Key::Cover(_) if !card && stays => Ok(()),
@@ -534,7 +546,7 @@ impl Bar {
 
     /// The month, as wide as `inner` from `edge` and from `y` down, with weeks so high: earlier, later and the days' names, which stay; its name (a click goes back to
     /// today) and its days, which are another piece for each month.
-    fn month(&self, home: &Home, (edge, y, inner): (f32, f32, f32), week: f32, told: &mut Told) -> Result<()> {
+    pub(super) fn month(&self, home: &Home, (edge, y, inner): (f32, f32, f32), week: f32, head: Option<Head>, told: &mut Told) -> Result<()> {
         let (scale, soft, accent) = (self.screen.scale, if self.flat() { 0.0 } else { 1.0 }, self.accent(false));
         let px = |v: f32| (v * scale).round();
         let (wide, face, dim) = (edge + inner, &self.face, &self.dim);
@@ -543,18 +555,25 @@ impl Bar {
             let (tw, th) = text.measure(s)?;
             text.draw(dc, s, x + ((cell - tw) / 2.0).round(), y + ((h - th) / 2.0).round(), f32::MAX)
         };
-        told.show(Key::Frame, (0.0, y), (wide, px(MONTH + DAYS)), String::new(), &mut |dc, spots| {
-            spots.push((Shape { x: edge, y: 0.0, w: px(170.0).min(inner - px(76.0)), h: px(MONTH - 4.0), r: px((MONTH - 4.0) / 2.0) * soft }, Spot::Today));
-            spots.push((sign(dc, &self.glyph, scale, edge + inner - px(72.0), -px(2.0), "\u{E76B}")?, Spot::Earlier));
-            spots.push((sign(dc, &self.glyph, scale, edge + inner - px(34.0), -px(2.0), "\u{E76C}")?, Spot::Later));
-            home.days.iter().enumerate().try_for_each(|(i, day)| middle(dc, dim, day, edge + cell * i as f32, px(MONTH), px(DAYS)))
+        let head = head.unwrap_or(Head { name: edge, under: false });
+        let arrows = edge + inner - px(72.0);
+        // From `y`: its name and the arrows, the days' names, and the first week.
+        let (top, names, first) = if head.under { (px(DAYS) + week * 6.0, 0.0, px(DAYS)) } else { (0.0, px(MONTH), px(MONTH + DAYS)) };
+        told.show(Key::Frame, (0.0, y + top), (wide, px(MONTH)), String::new(), &mut |dc, spots| {
+            spots.push((Shape { x: head.name, y: 0.0, w: px(170.0).min(arrows - head.name - px(4.0)), h: px(MONTH - 4.0), r: px((MONTH - 4.0) / 2.0) * soft }, Spot::Today));
+            spots.push((sign(dc, &self.glyph, scale, arrows, -px(2.0), "\u{E76B}")?, Spot::Earlier));
+            spots.push((sign(dc, &self.glyph, scale, arrows + px(38.0), -px(2.0), "\u{E76C}")?, Spot::Later));
+            Ok(())
+        })?;
+        told.show(Key::Names, (0.0, y + names), (wide, px(DAYS)), String::new(), &mut |dc, _| {
+            home.days.iter().enumerate().try_for_each(|(i, day)| middle(dc, dim, day, edge + cell * i as f32, 0.0, px(DAYS)))
         })?;
         let today = face.tinted(accent::ink(accent, accent::WORDS));
         told.show(Key::Month(home.shown.0, home.shown.1, accent), (0.0, y), (wide, px(MONTH + DAYS) + week * 6.0), format!("{:?} {week}", home.today), &mut |dc, _| {
-            face.draw(dc, home.month, edge, px(6.0), inner - px(76.0))?;
+            face.draw(dc, home.month, head.name, top + px(6.0), arrows - head.name - px(4.0))?;
             for (row, days) in month::grid(home.shown.0, home.shown.1, First::Monday, home.today).iter().enumerate() {
                 for (i, day) in days.iter().enumerate() {
-                    let (x, y) = (edge + cell * i as f32, px(MONTH + DAYS) + week * row as f32);
+                    let (x, y) = (edge + cell * i as f32, first + week * row as f32);
                     if day.today {
                         let side = px(32.0).min(week - px(2.0)).min(cell);
                         fill(dc, Shape { x: x + ((cell - side) / 2.0).round(), y: y + ((week - side) / 2.0).round(), w: side, h: side, r: px(11.0) * soft }, accent)?;
@@ -566,9 +585,10 @@ impl Bar {
         })
     }
 
-    /// The month is the clock's and not the main pill's. (A flat bar's clock has a calendar of its own.)
+    /// The month is the clock's and not the main pill's, by itself or under the quick settings. (A flat bar's clock has a
+    /// calendar of its own.)
     pub(super) fn month_apart(&self) -> bool {
-        self.chosen.calendar_on_clock && !self.flat()
+        (self.chosen.calendar_on_clock || self.chosen.clock_in_status) && !self.flat()
     }
 
     /// What the clock's panel is made of, or that of the notifications' own pill.
@@ -614,7 +634,7 @@ impl Bar {
             y += high;
         }
         if month {
-            self.month(home, (edge, y, inner), px(WEEK), &mut told)?;
+            self.month(home, (edge, y, inner), px(WEEK), None, &mut told)?;
             y += tall;
         }
         let high = y + air;
@@ -1022,7 +1042,7 @@ impl Bar {
             }
             Kind::Calendar => {
                 let week = ((room - px(MONTH + DAYS)) / 6.0).floor().clamp(px(20.0), px(WEEK));
-                self.month(home, (0.0, 0.0, wide), week, &mut told)?;
+                self.month(home, (0.0, 0.0, wide), week, None, &mut told)?;
                 px(MONTH + DAYS) + 6.0 * week
             }
             Kind::Playing if home.track.is_none() => nothing(&mut told, crate::say("Nothing is playing", "No suena nada"))?,
@@ -1157,7 +1177,7 @@ impl Bar {
         }
 
         if month {
-            self.month(home, (edge, y, inner), px(WEEK), &mut told)?;
+            self.month(home, (edge, y, inner), px(WEEK), None, &mut told)?;
             y += tall;
         }
         let high = y + last + under;
@@ -1435,7 +1455,7 @@ mod tests {
         t.bar.open(Some(Panel::Month))?;
         let mut turn = |month| -> Result<usize> {
             t.bar.aside(&t.painter, Panel::Month, &day(month), &mut t.icons)?;
-            assert_eq!(t.bar.dates.parts.len(), 2);
+            assert_eq!(t.bar.dates.parts.len(), 3);
             Ok(t.bar.dates.parts.iter().filter(|p| p.new).count())
         };
         assert_eq!([turn(11)?, turn(11)?, turn(12)?], [1, 0, 1]);

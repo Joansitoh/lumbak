@@ -1200,7 +1200,15 @@ impl Plan<'_> {
                 ),
             ])?;
                 let top = self.part("\u{E823}", say("Clock", "Reloj"), x, end + between, inner, false)?;
+                let joined = ours && chosen.clock_in_status;
+                // (Windows' looks have both in one already: they don't show the first.)
                 let end = self.rows(x, top, inner, &[
+                (
+                    say("Join the clock and the tray", "Unir el reloj y la bandeja"),
+                    say("One click opens the status panel, with the calendar under it.", "Un clic abre el panel de estado, con el calendario debajo."),
+                    Control::Switch(chosen.clock_in_status, Some(with(&|s| s.clock_in_status ^= true))),
+                    true,
+                ),
                 (
                     say("Seconds", "Segundos"),
                     "",
@@ -1215,16 +1223,16 @@ impl Plan<'_> {
                 ),
                 (
                     say("Calendar", "Calendario"),
-                    say("In the main pill's panel, or by clicking the clock.", "En el panel de la píldora principal o al hacer clic en el reloj."),
+                    if joined { say("In the status panel: the clock and the tray are joined.", "En el panel de estado: el reloj y la bandeja están unidos.") } else { say("In the main pill's panel, or by clicking the clock.", "En el panel de la píldora principal o al hacer clic en el reloj.") },
                     Control::Words(&[
                         (say("Main pill", "Píldora principal"), Some(with(&|s| s.calendar_on_clock = false)), !chosen.calendar_on_clock),
                         (say("Clock", "Reloj"), Some(with(&|s| s.calendar_on_clock = true)), chosen.calendar_on_clock),
                     ]),
-                    ours,
+                    ours && !joined,
                 ),
                 (
                     say("Notifications", "Notificaciones"),
-                    say("Where they are, and what Win+N opens.", "Dónde están y qué abre Win+N."),
+                    if joined && chosen.notifications == settings::News::Clock { say("In the main pill; the clock counts them.", "En la píldora principal; el reloj las cuenta.") } else { say("Where they are, and what Win+N opens.", "Dónde están y qué abre Win+N.") },
                     Control::Words(&[
                         (say("Main pill", "Píldora principal"), settings::News::Pill),
                         (say("On their own", "Aparte"), settings::News::Own),
@@ -1232,7 +1240,7 @@ impl Plan<'_> {
                     ].map(|(name, to)| (name, Some(with(&|s| s.notifications = to)), chosen.notifications == to))),
                     ours,
                 ),
-            ])?;
+            ][usize::from(!ours)..])?;
                 // (The last: it grows and shrinks, and nothing of the page is under it to be painted again.)
                 self.card(Of::Quick, x, end + between, inner, chosen)?
             }
@@ -2708,7 +2716,7 @@ mod tests {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };
-                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock, s.notifications), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order, s.resume_apps);
+                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock, s.clock_in_status, s.notifications), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order, s.resume_apps);
                 assert!(asleep(to) == asleep(&from), "{}", entry.name);
                 // What a click would change, all together.
                 read.screens = if to.screens != from.screens { to.screens } else { read.screens };
@@ -2757,6 +2765,7 @@ mod tests {
                 plan.word(Pen::Dim, entry.about, 0.0, 0.0, SIZE.0 - SIDE - CORNER - 2.0 * TOP.0 - 2.0 * EDGE)?;
                 plan.word(Pen::Face, entry.name, 0.0, 0.0, SIDE - 24.0 - 48.0)?;
                 plan.page(entry.tab, &Settings { look, ..Settings::default() }, SIZE.0 - SIDE)?;
+                plan.page(entry.tab, &Settings { look, clock_in_status: true, notifications: settings::News::Clock, ..Settings::default() }, SIZE.0 - SIDE)?;
                 for (pen, what, _, _, room) in &plan.words {
                     let wide = plan.wide(*pen, what)?;
                     if wide > *room {

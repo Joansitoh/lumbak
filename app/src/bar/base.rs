@@ -29,7 +29,7 @@ pub(super) struct Base {
     pressed: Option<Part>,
     home: Part,
     /// What the light is under, and whether it is pressed.
-    lit: Cell<Option<(Part, bool)>>,
+    pub(super) lit: Cell<Option<(Part, bool)>>,
 }
 
 impl Base {

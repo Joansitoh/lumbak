@@ -424,7 +424,7 @@ impl Bar {
 
     /// That part of the bar is on it now: a widget may have nothing to tell.
     pub(super) fn has(&self, part: Part) -> bool {
-        Widget::ALL.iter().all(|(widget, _)| widget.part() != part || self.widgets[*widget as usize].shows)
+        Widget::ALL.iter().all(|(widget, _)| widget.part() != part || self.widgets[*widget as usize].shows) && !(part == Part::Clock && self.joined())
     }
 
     /// The middle of the pill, or of where it was if it is open, in the screen's window.

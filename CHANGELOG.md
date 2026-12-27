@@ -33,6 +33,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - After Windows restarts, the main pill can offer to open again the apps you had open, each window where it was. Off to begin with: Settings > System. Only which apps and where their windows were is saved, on this PC.
 - The notifications can leave the main pill: for a pill of their own, there only while there are any, or for the clock, with a mark that counts the new ones (Settings > Taskbar > Notifications).
 - The system widget's panel, and its block in the Start menu, say how hot the graphics card and the SSDs are, in °C or in °F as your region does. It turns amber when the part itself says that it is too much. Not the processor: Windows doesn't tell it to an app without administrator rights.
+- Join the clock and the tray in one pill (Settings > Taskbar > Clock): one click opens the quick settings with the calendar under them. The calendar folds to a line with today's date, and stays as you leave it.
 - Two more blocks for the Start menu: Folders (Desktop, Documents, Downloads and the rest) and Recent files, the last ones you opened and when. The menu's pencil adds them.
 
 ### Improved

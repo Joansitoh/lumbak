@@ -176,6 +176,7 @@ impl Bar {
             Hit::Sign(n) if self.system.chars().nth(n).is_some_and(of_sound) => Some(Panel::Volume),
             Hit::Sign(n) if self.skin()?.aero() => Some(if self.system.chars().nth(n).is_some_and(of_power) { Panel::Power } else { Panel::Network }),
             Hit::Clock if self.flat() => Some(Panel::Calendar),
+            Hit::Clock if self.joined() => None,
             Hit::Clock if self.month_apart() || self.news_panel() == Panel::Month => Some(Panel::Month),
             Hit::Widget(Widget::Notes) => Some(Panel::Widget(Widget::Notes)),
             Hit::Notes => Some(Panel::Notes),
