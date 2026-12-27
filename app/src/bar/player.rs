@@ -243,6 +243,7 @@ impl Bar {
             return Some(say("Do not disturb", "No molestar"));
         }
         match spot {
+            Spot::Tile(Tile::Mail) => return Some(say("Mail", "Correo")),
             Spot::Clear => return Some(say("Clear all", "Borrar todas")),
             Spot::Settings => return Some(say("Notification settings", "Ajustes de notificaciones")),
             _ => {}

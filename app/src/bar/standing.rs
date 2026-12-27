@@ -210,7 +210,7 @@ impl Bar {
     pub(super) fn beside_row(&self, mut row: Row) -> Row {
         let Some((part, size)) = self.panel_of_row() else { return row };
         let from = row[part as usize];
-        let spare = self.open.filter(|_| part == Part::Status).map_or(0.0, |panel| self.month_spare(panel));
+        let spare = self.open.map_or(0.0, |panel| self.month_spare(panel));
         let (more, up) = self.open.map_or((0.0, 0.0), |panel| self.stretched(panel));
         let at = self.beside(from, self.above(), self.over_part(self.open, from), (size.0, size.1 + spare - more), self.px(AROUND));
         row[part as usize] = Shape { y: at.y - up, h: size.1, r: self.corner(self.px(28.0)), ..at };

@@ -355,6 +355,8 @@ pub(super) enum Key {
     Many(String),
     Clear,
     Gear,
+    /// The way to the mail, in the quick settings.
+    Post,
     Quiet(bool),
     /// At the right of a notification's card, while the pointer is on it: what shows all of it, and its cross.
     Tools(u32),
@@ -569,7 +571,7 @@ pub(super) fn comes(parts: &[Part], old: &[Part], high: f32, (swing, after, way)
                 _ if matches!(p.way, Way::Over) => p.piece.surface.enter(0.0, -px(10.0))?,
                 // These need room: they wait until what is over them has mostly left it, and follow it.
                 Key::Card | Key::Title | Key::Note(..) => p.piece.surface.enter_after(100, 0.0, after)?,
-                Key::Many(_) | Key::Clear | Key::Gear | Key::Quiet(_) if title => p.piece.surface.enter_after(100, 0.0, after)?,
+                Key::Many(_) | Key::Clear | Key::Gear | Key::Post | Key::Quiet(_) if title => p.piece.surface.enter_after(100, 0.0, after)?,
                 // (And all that is on the card with it.)
                 Key::Cover(_) | Key::Song(..) | Key::Mark(_) | Key::Length(_) | Key::Along | Key::Keys(_) | Key::Sign(..) | Key::Own(..) if card => p.piece.surface.enter_after(100, 0.0, after)?,
                 Key::Cover(_) => match old.iter().find(|o| matches!(o.key, Key::Cover(_))) {
@@ -764,16 +766,27 @@ impl Bar {
         let (gap, mut piles) = (px(6.0), if news { self.piles(panel, home, MANY) } else { Vec::new() });
         let tops = news && self.tops(panel, home, !piles.is_empty());
         let highs: Vec<f32> = piles.iter().map(|p| self.pile_high(p) + gap).collect();
+        if self.open != Some(panel) && calendar {
+            self.joint.as_left();
+        }
         // (In a pill that has grown nothing that can be clicked is where what opened it was: `month_end`.)
-        let foot = if dates && self.joined() && !piles.is_empty() { air.max(self.month_end()) } else { air };
+        let foot = if calendar || dates && self.joined() && !piles.is_empty() { air.max(self.month_end()) } else { air };
         let bare = air + foot + if tops && piles.is_empty() { px(HEADS) } else { 0.0 };
         let one = self.one_whole(&piles, home, inner)?;
         let (some, month) = fits(self.tallest(), bare + one, &highs, px(HEADS), if calendar { tall + px(8.0) } else { 0.0 });
+        // Folded it leaves its room to the notifications, but where they are over what folds it: it would go from under the pointer.
+        let shut = calendar && self.joint.folded();
+        let line = if shut { px(MONTH) } else { tall };
+        let kept_high = if self.screen.hangs() { tall } else { line };
+        let some = if month && kept_high < tall { fits(self.tallest(), bare + one, &highs, px(HEADS), kept_high + px(8.0)).0 } else { some };
         piles.truncate(some);
         let (month, none) = (calendar && (month || some == 0), px(64.0));
+        if dates {
+            self.joint.aside = month;
+        }
         // How high it is with every stack folded; and the room that leaves is for those that aren't.
         let after = |month: bool| if month { px(8.0) } else { -gap };
-        let folded = bare + if month { tall } else { 0.0 } + if piles.is_empty() { if month { 0.0 } else { none } } else { px(HEADS) + highs[..some].iter().sum::<f32>() + after(month) };
+        let folded = bare + if month { kept_high } else { 0.0 } + if piles.is_empty() { if month { 0.0 } else { none } } else { px(HEADS) + highs[..some].iter().sum::<f32>() + after(month) };
         let grown = self.pieces(panel).grown;
         self.give_room(panel, home, &mut piles, (wide, folded), gap)?;
 
@@ -795,8 +808,9 @@ impl Bar {
             y += high;
         }
         if month {
-            self.month(home, (edge, y, inner), px(WEEK), None, &mut told)?;
-            y += tall;
+            // (The day is over the notifications already.)
+            self.folding_month(home, (edge, y, inner), px(WEEK), if tops { home.month } else { home.date }, &mut told)?;
+            y += line;
         }
         let high = y + foot;
         let Told { mut old, mut parts, .. } = told;
@@ -816,17 +830,23 @@ impl Bar {
             let pieces = self.aside_of(panel);
             (pieces.parts, pieces.piles) = (parts, piles);
             pieces.stand.tall(high, None)?;
-            return pieces.parts.iter().try_for_each(|p| p.piece.put(p.x, high - p.y));
+            pieces.parts.iter().try_for_each(|p| p.piece.put(p.x, high - p.y))?;
+            let parts = std::mem::take(&mut self.aside_of(panel).parts);
+            let turned = self.unfolds(&parts, &[], true);
+            self.aside_of(panel).parts = parts;
+            return turned;
         }
         if was != high || moved {
             self.lay()?;
         }
-        let (swing, way) = (self.glass_of(panel).swing(), turned(&old, home.shown, px(40.0)));
+        let (swing, way) = (self.glass_of(panel).swing(), super::joined::turns(&old, &parts, home.shown, px(40.0)));
         self.slides(&piles, &mut parts, &mut old, high, swing)?;
         let after = self.edgeward(if high > was { px(10.0) } else { -px(10.0) });
         let pieces = self.aside_of(panel);
         pieces.stand.tall(high, Some(swing))?;
         comes(&parts, &old, high, (swing, after, way), px)?;
+        self.unfolds(&parts, &old, false)?;
+        let pieces = self.aside_of(panel);
         (pieces.parts, pieces.piles) = (parts, piles);
         for p in old {
             goes(&p, false, false, way, px)?;
@@ -963,7 +983,10 @@ impl Bar {
     fn news(&self, (edge, y, inner): (f32, f32, f32), top: Top, (quiet, clear): (Option<bool>, bool), told: &mut Told) -> Result<()> {
         let (px, dim, scale, soft) = (|v| self.px(v), &self.dim, self.screen.scale, if self.flat() { 0.0 } else { 1.0 });
         let (key, step) = ((px(34.0), px(32.0)), px(38.0));
-        let room = inner - 3.0 * step - px(4.0);
+        // (The way to the mail, for who has it in the quick settings.)
+        let mail = top != Top::Block && !self.flat() && self.chosen.quick_small.contains(&Tile::Mail);
+        let post = f32::from(u8::from(mail));
+        let room = inner - (3.0 + post) * step - px(4.0);
         let middle = if let Top::Day(day, many) = top {
             // (It begins a line of its own: "sunday" in the middle of one isn't how it is written there.)
             let mut letters = day.chars();
@@ -1004,8 +1027,14 @@ impl Bar {
                 Ok(())
             })?;
         }
+        if mail {
+            told.show(Key::Post, at(quiet_too + 1.0), key, String::new(), &mut |dc, spots| {
+                spots.push((sign(dc, &self.glyph, scale, 0.0, 0.0, "\u{E715}")?, Spot::Tile(Tile::Mail)));
+                Ok(())
+            })?;
+        }
         if clear {
-            told.show(Key::Clear, at(if top == Top::Block { 0.0 } else { quiet_too + 1.0 }), key, String::new(), &mut |dc, spots| {
+            told.show(Key::Clear, at(if top == Top::Block { 0.0 } else { quiet_too + post + 1.0 }), key, String::new(), &mut |dc, spots| {
                 spots.push((sign(dc, &self.glyph, scale, 0.0, 0.0, "\u{E74D}")?, Spot::Clear));
                 Ok(())
             })?;
@@ -1753,11 +1782,44 @@ mod tests {
         t.bar.open(Some(Panel::Month))?;
         let mut turn = |month| -> Result<usize> {
             t.bar.aside(&t.painter, Panel::Month, &day(month), &mut t.icons)?;
-            assert_eq!(t.bar.dates.parts.len(), 3);
+            assert_eq!(t.bar.dates.parts.len(), 4);
             Ok(t.bar.dates.parts.iter().filter(|p| p.new).count())
         };
         assert_eq!([turn(11)?, turn(11)?, turn(12)?], [1, 0, 1]);
         assert_eq!([(2026, 11), (2026, 12), (2027, 1)].map(|shown| turned(&t.bar.dates.parts, shown, 40.0)), [-40.0, 0.0, 40.0]);
+        Ok(())
+    }
+
+    /// The clock's month folds to its line and back, with what folds it in the same place of the screen at any edge, and nothing
+    /// that can be clicked where the clock was. The mail is there for who has it in the quick settings.
+    #[test]
+    fn the_clocks_month_folds() -> Result<()> {
+        let (extra, when) = (Extra::default(), SystemTime::now());
+        for (look, position) in [Look::Islands, Look::Base].into_iter().flat_map(|look| Edge::ALL.map(|edge| (look, edge))) {
+            let mut quick_small = Settings::default().quick_small;
+            quick_small.push(Tile::Mail);
+            let mut t = Seen::with(Settings { look, position, calendar_on_clock: true, notifications: lumbak_core::settings::News::Clock, quick_small, ..Settings::default() }, 1.0)?;
+            t.bar.say(&Face::Idle(Greeting::Morning), &mut Icons::new(), None)?;
+            let notes: [Noted; 2] = [(2, "a", "Ana", "See you at six", &extra, "a", when), (1, "b", "Build", "Done", &extra, "b", when)];
+            let home = Home { notes: &notes, quiet: Some(false), date: "Wednesday, September 30", ..day(12) };
+            let tell = |t: &mut Seen| t.bar.aside(&t.painter, Panel::Month, &home, &mut t.icons);
+            tell(&mut t)?;
+            t.bar.open(Some(Panel::Month))?;
+            let has = |t: &Seen, spot| t.bar.home_spot(spot);
+            let (fold, open) = (has(&t, Spot::Fold).unwrap(), t.bar.dates_size().1);
+            assert!(has(&t, Spot::Later).is_some() && has(&t, Spot::Tile(Tile::Mail)).is_some());
+            t.seen(&format!("fold-{look:?}-{position:?}-open"))?;
+            assert!(t.bar.fold_month());
+            tell(&mut t)?;
+            assert_eq!((has(&t, Spot::Fold), has(&t, Spot::Later)), (Some(fold), None), "{look:?} {position:?}");
+            assert_eq!(open - t.bar.dates_size().1, t.bar.month_high() - t.bar.px(MONTH));
+            let (x, y) = (fold.x + fold.w / 2.0, fold.y + fold.h / 2.0);
+            assert!(t.bar.beneath(x, y) == Some(Hit::Home(Spot::Fold)) && !t.bar.on_row((x, y)), "{look:?} {position:?}");
+            t.seen(&format!("fold-{look:?}-{position:?}-shut"))?;
+            assert!(!t.bar.fold_month());
+            tell(&mut t)?;
+            assert_eq!((has(&t, Spot::Fold), t.bar.dates_size().1), (Some(fold), open), "{look:?} {position:?}");
+        }
         Ok(())
     }
 

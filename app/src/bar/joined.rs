@@ -75,12 +75,14 @@ pub struct Joint {
     slow: f32,
     /// The row goes to its places in a cut.
     cuts: bool,
+    /// The clock's own panel has the month too (`Bar::aside`).
+    pub(super) aside: bool,
 }
 
 impl Joint {
     pub(super) fn new(painter: &Painter) -> Result<Self> {
         let line = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, QUIET)?.hidden()?;
-        Ok(Joint { line, day: None, parts: Vec::new(), folded: false, asked: false, week: 0.0, turned: false, at: (0.0, 0.0), rolled: 0.0, water: None, slow: 1.0, cuts: false })
+        Ok(Joint { line, day: None, parts: Vec::new(), folded: false, asked: false, week: 0.0, turned: false, at: (0.0, 0.0), rolled: 0.0, water: None, slow: 1.0, cuts: false, aside: false })
     }
 
     /// Its line goes with the signs.
@@ -106,6 +108,17 @@ impl Joint {
     pub(super) fn folded(&self) -> bool {
         self.folded
     }
+
+    /// A panel with the month is about to open: as the user left it.
+    pub(super) fn as_left(&mut self) {
+        self.folded = FOLDED.load(Relaxed);
+    }
+}
+
+/// How far the month comes from (`home::turned`), in a panel where it folds: unfolded it is there at once.
+pub(super) fn turns(old: &[home::Part], parts: &[home::Part], shown: (i32, u8), by: f32) -> f32 {
+    let has = |all: &[home::Part]| all.iter().any(|p| matches!(p.key, Key::Month(..)));
+    if has(old) && has(parts) { home::turned(old, shown, by) } else { 0.0 }
 }
 
 impl Bar {
@@ -361,8 +374,46 @@ impl Bar {
     /// Beside a bar at a side a panel has its middle at its pill's, and would grow both ways: with the month folded its top is where it is
     /// unfolded, and so many px are missing at its foot.
     pub(super) fn month_spare(&self, panel: Panel) -> f32 {
-        let folds = panel == Panel::Quick && self.stands() && self.joined() && !self.viewing() && self.joint.day.is_some() && self.joint.folded;
-        if folds { self.px(DAYS) + self.joint.week * 6.0 } else { 0.0 }
+        let under = panel == Panel::Quick && self.joined() && !self.viewing() && self.joint.day.is_some();
+        match panel {
+            _ if !self.stands() || !self.joint.folded => 0.0,
+            Panel::Month if self.joint.aside => self.px(DAYS) + self.px(WEEK) * 6.0,
+            _ if under => self.px(DAYS) + self.joint.week * 6.0,
+            _ => 0.0,
+        }
+    }
+
+    /// The month from `y` down in a panel, with weeks so high, or its line alone, which says `word`: the line has what folds it, and is
+    /// under the days in a panel that grows upwards.
+    pub(super) fn folding_month(&self, home: &Home, (edge, y, inner): (f32, f32, f32), week: f32, word: &str, told: &mut Told) -> Result<()> {
+        let (scale, over) = (self.screen.scale, !self.screen.hangs());
+        let px = |v: f32| (v * scale).round();
+        let head = if over && !self.joint.folded { y + px(DAYS) + week * 6.0 } else { y };
+        told.show(Key::Fold, (px(FOLDS), head - px(2.0)), (px(34.0), px(32.0)), String::new(), &mut |dc, spots| {
+            spots.push((home::sign(dc, &self.glyph, scale, 0.0, 0.0, "\u{E70D}")?, Spot::Fold));
+            Ok(())
+        })?;
+        if !self.joint.folded {
+            return self.month(home, (edge, y, inner), week, Some(Head { name: px(NAME), under: over }), told);
+        }
+        let room = edge + inner - px(NAME);
+        told.show(Key::Day, (px(NAME), head), (room, px(MONTH)), word.into(), &mut |dc, _| self.face.draw(dc, word, 0.0, px(6.0), room))
+    }
+
+    /// Those have just been told to come: the days of a month that unfolds wait until what was in their place has left it (it was
+    /// seen one over the other), and what folds it says which way it goes: up where it opens over its line.
+    pub(super) fn unfolds(&mut self, parts: &[home::Part], old: &[home::Part], opening: bool) -> Result<()> {
+        if !opening && old.iter().any(|p| p.key == Key::Day) {
+            parts.iter().filter(|p| p.new && matches!(p.key, Key::Month(..))).try_for_each(|p| p.piece.surface.enter_after(ROOM, 0.0, 0.0))?;
+        }
+        if let Some(fold) = parts.iter().find(|p| p.key == Key::Fold) {
+            let was = self.joint.turned && !fold.new;
+            self.joint.turned = self.joint.folded != self.screen.hangs();
+            if was != self.joint.turned {
+                fold.piece.surface.turn(if self.joint.turned { 180.0 } else { 0.0 })?;
+            }
+        }
+        Ok(())
     }
 
     /// It goes under quick settings `own` px high, in a panel `high` px high: at once, or with it open as `swing` says. Whether
@@ -371,7 +422,7 @@ impl Bar {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let (edge, wide) = (px(EDGE), self.quick_size().0);
-        let (inner, over) = (wide - 2.0 * edge, !self.screen.hangs());
+        let inner = wide - 2.0 * edge;
         let mut told = Told { stand: &self.quick.stand, old: std::mem::take(&mut self.joint.parts), parts: Vec::new() };
         let mut shown = (0, 0);
         if let Some(day) = self.joint.day.as_ref().filter(|_| self.joined() && !self.viewing()) {
@@ -379,38 +430,15 @@ impl Bar {
             shown = day.shown;
             let line = own - edge + px(BEFORE);
             told.show(Key::Line, (edge, line), (inner, 1.0), String::new(), &mut |dc, _| fill(dc, Shape { x: 0.0, y: 0.0, w: inner, h: 1.0, r: 0.0 }, Color { A: 24, ..WHITE }))?;
-            let top = line + px(AFTER);
-            // (Its line: at the foot of a panel that grows from there.)
-            let head = if over { high - self.month_end() - px(MONTH) } else { top };
-            told.show(Key::Fold, (px(FOLDS), head - px(2.0)), (px(34.0), px(32.0)), String::new(), &mut |dc, spots| {
-                spots.push((home::sign(dc, &self.glyph, scale, 0.0, 0.0, "\u{E70D}")?, Spot::Fold));
-                Ok(())
-            })?;
-            if self.joint.folded {
-                told.show(Key::Day, (px(NAME), head), (wide - px(NAME) - edge, px(MONTH)), day.date.clone(), &mut |dc, _| self.face.draw(dc, &day.date, 0.0, px(6.0), wide - px(NAME) - edge))?;
-            } else {
-                self.month(&home, (edge, top, inner), self.joint.week, Some(Head { name: px(NAME), under: over }), &mut told)?;
-            }
+            self.folding_month(&home, (edge, line + px(AFTER), inner), self.joint.week, &day.date, &mut told)?;
         }
         let Told { old, parts, .. } = told;
-        // (Unfolded it is there at once; another month comes from its side.)
-        let way = if old.iter().any(|p| matches!(p.key, Key::Month(..))) && parts.iter().any(|p| matches!(p.key, Key::Month(..))) { home::turned(&old, shown, px(40.0)) } else { 0.0 };
+        let way = turns(&old, &parts, shown, px(40.0));
         match swing {
             Some(swing) => home::comes(&parts, &old, high, (swing, 0.0, way), px)?,
             None => parts.iter().try_for_each(|p| p.piece.put(p.x, high - p.y))?,
         }
-        // (The days wait until the quick settings have left their place: they were seen one over the other.)
-        if swing.is_some() && old.iter().any(|p| p.key == Key::Day) {
-            parts.iter().filter(|p| p.new && matches!(p.key, Key::Month(..))).try_for_each(|p| p.piece.surface.enter_after(ROOM, 0.0, 0.0))?;
-        }
-        // What folds it says which way it goes: up where it opens over its line.
-        if let Some(fold) = parts.iter().find(|p| p.key == Key::Fold) {
-            let was = self.joint.turned && !fold.new;
-            self.joint.turned = self.joint.folded == over;
-            if was != self.joint.turned {
-                fold.piece.surface.turn(if self.joint.turned { 180.0 } else { 0.0 })?;
-            }
-        }
+        self.unfolds(&parts, &old, swing.is_none())?;
         let spots = home::spots_of(&parts);
         self.quick.spots.retain(|(_, spot)| !spots.iter().any(|(_, own)| own == spot));
         self.quick.spots.extend(spots);

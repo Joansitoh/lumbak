@@ -931,6 +931,19 @@ fn open_quick(bar: &mut Bar, painter: &Painter, mind: &mut Mind, heard: Option<s
     bar.open(Some(Panel::Quick))
 }
 
+/// The month folds, or unfolds, and is to be found so the next time.
+fn fold_month(bar: &mut Bar, pins: &mut State, keep: Option<&std::path::Path>) {
+    pins.calendar_folded = bar.fold_month();
+    bar::joined::FOLDED.store(pins.calendar_folded, Relaxed);
+    keep_folds(pins, keep);
+}
+
+fn keep_folds(pins: &State, keep: Option<&std::path::Path>) {
+    if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| pins.save(dir))) {
+        eprintln!("lumbak: what is folded wasn't saved: {e}");
+    }
+}
+
 /// Tell Windows the volume, off the loop (its sound service may take its time). While one is being
 /// told, only the newest waits: a slider dragged or a wheel spun never ends on an old value.
 fn volume(to: f32) {
@@ -4043,6 +4056,12 @@ fn run() -> Result<()> {
                                         open_quick(&mut bars[i], &painter, &mut mind, heard, &tuned)?;
                                         tuning.changed();
                                     }
+                                    Spot::Tile(lumbak_core::quick::Tile::Mail) => {
+                                        leaving = false;
+                                        bars[i].quick_view(lumbak_core::quick::Tile::Mail);
+                                        open_quick(&mut bars[i], &painter, &mut mind, heard, &tuned)?;
+                                    }
+                                    Spot::Fold => fold_month(&mut bars[i], &mut pins, keep),
                                     // What it shows is made up, or this is a trial: Windows must not hear of it.
                                     // From its card, or from its menu.
                                     Spot::Dismiss(_) | Spot::Forget(_) => silence::clear(spot, &mind.held, (fake, trial)),
@@ -4198,13 +4217,10 @@ fn run() -> Result<()> {
                                     Spot::Fold => {
                                         // (The month under the quick settings, or the rows of Windows 10's quick actions.)
                                         if bars[i].joined() {
-                                            pins.calendar_folded = bars[i].fold_month();
-                                            bar::joined::FOLDED.store(pins.calendar_folded, Relaxed);
+                                            fold_month(&mut bars[i], &mut pins, keep);
                                         } else {
                                             pins.tiles_unfolded = !bar::flyout::UNFOLDED.fetch_xor(true, Relaxed);
-                                        }
-                                        if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| pins.save(dir))) {
-                                            eprintln!("lumbak: what is folded wasn't saved: {e}");
+                                            keep_folds(&pins, keep);
                                         }
                                     }
                                     Spot::Leaving => leaving = !leaving,
