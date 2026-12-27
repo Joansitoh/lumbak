@@ -55,6 +55,9 @@ fn held<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
     what.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Not a run that is tried: what there is on this PC may be looked at.
+pub fn real() -> bool { REAL.load(Relaxed) }
+
 /// Nothing: nobody has looked yet.
 pub fn known(ai: Ai) -> Option<Known> {
     held(&KNOWN).iter().find(|k| k.0 == ai).map(|k| k.1.clone())

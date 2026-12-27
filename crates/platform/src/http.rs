@@ -26,7 +26,7 @@ pub enum Fail {
 
 /// `https://host[:port]/path` in its three parts. Anything else is no address of ours: no other scheme, no user
 /// and password before the host, nothing that is not plain letters.
-fn address(url: &str) -> Option<(&str, u16, &str)> {
+pub(crate) fn address(url: &str) -> Option<(&str, u16, &str)> {
     let rest = url.strip_prefix("https://")?;
     let (host, path) = rest.split_at(rest.find('/')?);
     let (host, port) = match host.split_once(':') {
@@ -41,7 +41,7 @@ fn address(url: &str) -> Option<(&str, u16, &str)> {
 const AGENT: &str = "User-Agent";
 
 /// The headers as they are sent. None: one has in it what would end it and begin another.
-fn lines(headers: &[(&str, &str)]) -> Option<String> {
+pub(crate) fn lines(headers: &[(&str, &str)]) -> Option<String> {
     let plain = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_graphic() || b == b' ');
     headers.iter().all(|(name, value)| plain(name) && plain(value)).then(|| headers.iter().filter(|(name, _)| *name != AGENT).map(|(name, value)| format!("{name}: {value}\r\n")).collect())
 }

@@ -246,7 +246,7 @@ impl Bar {
             }
         };
         if let Has::Command(e) = &entry.has {
-            start::written(&e.line, &e.caret, &self.face, &state.field, crate::say("Type an order", "Escribe una orden"), self.screen.scale)?;
+            start::written(&e.line, &e.caret, &self.face, &state.field, if state.question() { crate::say("Type your answer", "Escribe tu respuesta") } else { crate::say("Type an order", "Escribe una orden") }, self.screen.scale)?;
             e.arrow.fade(if state.field.text().is_empty() { 0.4 } else { 1.0 })?;
             if let Some((lit, _)) = &e.speak { lit.fade(if phase == Phase::Listening { 1.0 } else { 0.0 })?; }
         }
@@ -258,7 +258,7 @@ impl Bar {
         // With something going on, a stop as wide as there is room for; and beside it the yes, if it asks.
         let mut row: Vec<(Key, &str)> = Vec::new();
         if phase.busy() { row.push((Key::Stop, crate::say("Stop", "Parar"))); }
-        if phase == Phase::Asking { row.push((Key::Approve, crate::say("Allow once", "Permitir una vez"))); }
+        if phase == Phase::Asking && !state.question() { row.push((Key::Approve, crate::say("Allow once", "Permitir una vez"))); }
         let wide = ((w + gap) / row.len().max(1) as f32).floor() - gap;
         let places: Vec<Shape> = (0..row.len()).map(|n| Shape { x: (wide + gap) * n as f32, w: wide, ..field }).collect();
         let key = format!("keys {}", row.iter().map(|k| k.1).collect::<Vec<_>>().join(" "));
@@ -317,13 +317,13 @@ mod tests {
                 assert!(t.bar.hit(x,y) == Some(Hit::Widget(OF)) || left && t.bar.hit(x, y).is_none(), "{look:?} {position:?} {second}");
                 let at = t.bar.panel_at(PANEL);
                 let keys = &t.bar.lumbi.as_ref().unwrap().keys;
-                assert_eq!(keys.iter().any(|k| k.1 == Key::Approve), (13..15).contains(&second));
+                assert_eq!(keys.iter().any(|k| k.1 == Key::Approve), matches!(second, 8 | 9 | 12 | 13), "{second}");
                 assert_eq!(keys.iter().any(|k| k.1 == Key::Stop), state.task.phase().busy());
                 for (a, key) in keys {
                     let hit = t.bar.hit(at.x + t.bar.px(EDGE) + a.x + a.w/2.0, at.y + t.bar.px(EDGE) + a.y + a.h/2.0);
                     assert!(hit == Some(Hit::Lumbi(*key)), "{look:?} {position:?} {second}");
                 }
-                if second == 13 || (matches!(second, 1 | 7) && position == Edge::Bottom) {
+                if second == 12 || (matches!(second, 1 | 4 | 16 | 19) && position == Edge::Bottom) {
                     looked_at(&t, &format!("lumbi-{look:?}-{position:?}-{second}"))?;
                 }
             }

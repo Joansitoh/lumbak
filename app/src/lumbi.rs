@@ -2,7 +2,7 @@
 //! closing the panel, another order or a stop revokes the ticket and lets go of the worker. So stopping waits for nobody.
 use crate::{Apps, Bar, Event, Hit, Kind, Painter, Panel, Result, Timer, Widget, say};
 use lumbak_core::field::Field;
-use lumbak_core::lumbi::{Action, App, Level, Phase, Task, Ticket, Tool, parse};
+use lumbak_core::lumbi::{Action, App, Level, Maker, Phase, Task, Ticket, Tool, parse};
 use lumbak_core::settings::Settings;
 use lumbak_platform::ear::{self, Ear, Heard};
 use lumbak_platform::lumbi::{self as pc, Done};
@@ -11,6 +11,9 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::{GetCurrentInputMessageSource, IMO_HARDWARE, INPUT_MESSAGE_SOURCE};
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, MSG, SetTimer, WM_APP, WM_KEYUP, WM_LBUTTONUP, WM_TIMER};
+
+mod mind;
+pub use mind::{MODELS, models};
 
 pub const PANEL: Panel = Panel::Widget(Widget::Lumbi);
 /// A worker left word.
@@ -66,7 +69,13 @@ pub struct Lumbi {
     ticket: Option<Ticket>,
     /// The question the button went down on.
     pressed: Option<Ticket>,
-    action: Option<Action>,
+    action: Option<Tool>,
+    /// What was typed or said, for who thinks if we can't.
+    said: String,
+    /// Who thinks of what we don't know, and with which model; the thinking that goes on; and the last order it did, for a while.
+    chosen: Option<(&'static Maker, String)>,
+    mind: Option<mind::Mind>,
+    last: Option<(String, String, Instant)>,
     /// The window a question to close is about.
     window: Option<pc::Window>,
     waiting: Option<Receiver<Reply>>,
@@ -78,13 +87,14 @@ impl Lumbi {
     pub fn new(real: bool, demo: bool) -> Self {
         Self {
             task: Task::default(), field: Field::long(LONG), answer: String::new(), doing: None, revision: 0, demo, hears: false, speaks: true, ear: None, lacks: None, by_voice: false, tail: None, called: false, alone: None,
-            real, enabled: false, owner: None, ticket: None, pressed: None, action: None, window: None, waiting: None, timer: 0, second: 0,
+            real, enabled: false, owner: None, ticket: None, pressed: None, action: None, said: String::new(), chosen: None, mind: None, last: None, window: None, waiting: None, timer: 0, second: 0,
         }
     }
 
     /// Nothing of the last order is left but how it ended.
     fn clear(&mut self) {
-        (self.waiting, self.pressed, self.ticket, self.action, self.window) = (None, None, None, None, None);
+        (self.waiting, self.pressed, self.ticket, self.action, self.window, self.mind) = (None, None, None, None, None, None);
+        self.said.clear();
         self.answer.clear();
         self.doing = None;
         self.revision += 1;
@@ -115,7 +125,7 @@ impl Lumbi {
     fn ears(&mut self, wake: bool) {
         let (phase, spanish) = (self.task.phase(), crate::lang::spanish());
         let wants = if !self.real || !self.enabled || !lumbak_platform::awake::now() { 0 }
-            else if phase == Phase::Listening { ear::ORDER }
+            else if phase == Phase::Listening || self.hears_answer() { ear::ORDER }
             else { (if wake { ear::WAKE } else { 0 }) | if phase.busy() && (wake || self.by_voice) || self.tail.is_some() { ear::STOP } else { 0 } };
         if self.ear.as_ref().is_some_and(|(of, _)| wants == 0 || *of != spanish) { self.ear = None; }
         if !wake && wants == 0 { self.lacks = None; }
@@ -167,6 +177,10 @@ impl Lumbi {
                 self.field.clear();
                 self.field.paste(&said);
             }
+            Heard::Maybe(said) if self.question() => {
+                self.field.clear();
+                self.field.paste(&said);
+            }
             Heard::Unclear if listening => self.answer = say("I didn't get that. Say it again.", "No te he entendido. Dilo otra vez.").into(),
             _ => {}
         }
@@ -195,6 +209,11 @@ impl Lumbi {
             self.revision += 1;
             if !self.speaks && self.task.phase() == Phase::Listening { self.stop(); }
         }
+        let mind = Maker::of(&chosen.lumbi_ai);
+        if self.chosen.as_ref().map(|c| (c.0.id, &*c.1)) != mind.map(|m| (m.id, &*chosen.lumbi_model)) {
+            if self.mind.is_some() { self.stop(); }
+            self.chosen = mind.map(|m| (m, chosen.lumbi_model.clone()));
+        }
         if self.real && !lumbak_platform::awake::now() && self.task.phase().busy() { self.stop(); }
         if std::mem::take(&mut self.called) && let Some(bar) = first(bars) {
             (self.owner, self.alone) = (Some(bar.screen.input()), Some(Instant::now()));
@@ -204,7 +223,7 @@ impl Lumbi {
         if let Some(h) = self.owner && (!enabled || !bars.iter().any(|b| b.screen.input() == h && b.opened() == Some(PANEL))) {
             self.stop();
             self.field.clear();
-            (self.owner, self.alone) = (None, None);
+            (self.owner, self.alone, self.last) = (None, None, None);
             self.task = Task::default();
         }
         // One that nobody opened by hand goes by itself, unless the pointer is on it.
@@ -257,14 +276,36 @@ impl Lumbi {
         };
     }
 
-    fn propose(&mut self, action: Action) {
-        let asks = Tool::asks(&action, false);
-        let Some(t) = self.ticket.as_ref().and_then(|t| self.task.propose(t, Tool::Local(action.clone()), asks)) else { self.stop(); return };
-        if let Action::App(App::Close, name) = &action {
+    /// That is the next step. (To close an app its window is looked for first: the question is about that one.)
+    fn begin(&mut self, tool: Tool, apps: &Apps) {
+        if self.real && let Tool::Local(Action::App(App::Close, name)) = &tool {
+            let (name, windows) = (name.clone(), handles(apps));
+            self.action = Some(tool);
+            self.work(move || Reply::Found(pc::closing(&name, &windows)));
+            return
+        }
+        self.propose(tool);
+    }
+
+    fn propose(&mut self, tool: Tool) {
+        let asks = match &tool { Tool::Local(action) => Tool::asks(action, self.mind.is_some()), Tool::Ask(_) => true, _ => false };
+        let Some(t) = self.ticket.as_ref().and_then(|t| self.task.propose(t, tool.clone(), asks)) else {
+            let long = self.mind.is_some();
+            self.stop();
+            if long { self.answer = say("That was taking too many steps, and I've stopped.", "Eran demasiados pasos y lo he dejado.").into(); }
+            return
+        };
+        if let Tool::Local(Action::App(App::Close, name)) = &tool {
             let name = self.window.as_ref().map_or(name, |w| &w.name);
             self.answer = say(format!("Close {name}? Anything unsaved there may be lost."), format!("¿Cerrar {name}? Lo que no hayas guardado ahí se puede perder."));
+        } else if asks { self.asks(&tool); }
+        self.doing = if asks { None } else { mind::doing(&tool) };
+        if self.mind.is_some() && !asks {
+            let step = self.task.step();
+            let what = self.doing.take().unwrap_or_else(|| say("Working…", "En ello…").into());
+            self.doing = Some(say(format!("Step {step} · {what}"), format!("Paso {step} · {what}")));
         }
-        (self.action, self.ticket) = (Some(action), Some(t));
+        (self.action, self.ticket) = (Some(tool), Some(t));
         self.revision += 1;
     }
 
@@ -279,36 +320,58 @@ impl Lumbi {
     /// That is the order from now on, in place of whatever was going on.
     fn order(&mut self, said: &str, apps: &Apps) {
         let order = parse(said);
+        // (Whatever it is, but a stop: it asked, and that is the answer.)
+        if self.question() && !matches!(order, Some(Action::Stop | Action::Listen)) {
+            self.went(format!("The person answered: {said}").as_str().into());
+            return
+        }
         self.stop();
         if matches!(order, Some(Action::Stop | Action::Listen)) { return }
         self.ticket = Some(self.task.start(false));
-        let Some(action) = order else {
-            self.finish(Done::No);
-            self.answer = say("I don't know that one. Try “volume 40” or “open Paint”.", "Eso no lo sé hacer. Prueba «volumen 40» o «abre Paint».").into();
-            return
-        };
-        if self.real && let Action::App(App::Close, name) = &action {
-            let (name, windows) = (name.clone(), handles(apps));
-            self.action = Some(action);
-            self.work(move || Reply::Found(pc::closing(&name, &windows)));
-            return
+        self.said = said.into();
+        match order {
+            Some(action) => self.begin(Tool::Local(action), apps),
+            None => if !self.think(said) {
+                self.finish(Done::No);
+                self.answer = say("I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Widgets › Lumbi.", "Eso no lo sé hacer. Prueba «volumen 40» o «abre Paint»; o elige una IA para lo demás en Ajustes › Widgets › Lumbi.").into();
+            },
         }
-        self.propose(action);
     }
 
     fn act(&mut self, apps: &Apps) -> Option<Timer> {
         if self.task.phase() != Phase::Acting || self.waiting.is_some() { return None }
-        let (action, ticket, owner) = (self.action.take()?, self.ticket.clone()?, self.owner?);
-        if !ticket.allows(&Tool::Local(action.clone())) { self.stop(); return None }
-        if !self.real { self.finish(Done::Yes); return None }
-        if let Action::Timer(length) = action {
-            self.finish(Done::Yes);
-            return Some(Timer::start(Kind::Timer, length, Instant::now()))
-        }
-        let (bar, closing) = (owner.0 as isize, self.window.take());
+        let (tool, ticket, owner) = (self.action.take()?, self.ticket.clone()?, self.owner?);
+        if !ticket.allows(&tool) { self.stop(); return None }
+        if !self.real { self.did(Done::Yes); return None }
+        let action = match tool {
+            Tool::Local(Action::Timer(length)) => {
+                self.did(Done::Yes);
+                return Some(Timer::start(Kind::Timer, length, Instant::now()))
+            }
+            Tool::Local(action) => action,
+            Tool::Wait(long) => {
+                self.work(move || { std::thread::sleep(long); Reply::Ran(Done::Yes) });
+                return None
+            }
+            _ => { self.did(Done::No); return None }
+        };
+        let (bar, closing, by_model) = (owner.0 as isize, self.window.take(), self.mind.is_some());
         let windows = if matches!(action, Action::App(..)) { handles(apps) } else { Vec::new() };
-        self.work(move || Reply::Ran(pc::run(&action, &ticket, false, bar, &windows, closing.as_ref())));
+        self.work(move || Reply::Ran(pc::run(&action, &ticket, by_model, bar, &windows, closing.as_ref())));
         None
+    }
+
+    /// The step was done, or not: the end of an order of the person's; and of one of a model's, only that.
+    fn did(&mut self, done: Done) {
+        if self.mind.is_some() { self.step_went(done); return }
+        // (An app nobody has here may be something else said in a way we don't get.)
+        if done == Done::NoApp && self.chosen.is_some() && let Some(t) = self.ticket.as_ref().and_then(|t| self.task.again(t)) {
+            (self.ticket, self.doing) = (Some(t), None);
+            let said = std::mem::take(&mut self.said);
+            self.think(&said);
+            return
+        }
+        self.finish(done);
     }
 
     /// A key or a click in its panel. True if it was its own.
@@ -316,7 +379,7 @@ impl Lumbi {
         if self.owner != Some(bar.screen.input()) || bar.opened() != Some(PANEL) || bar.menu_shown() { return false }
         match *e {
             // Ctrl+V. (What the user has copied isn't read in a trial.)
-            Event::Char(_, 0x16) if self.real && !self.task.phase().busy() => self.work(|| Reply::Pasted(lumbak_platform::clipboard::text(LONG))),
+            Event::Char(_, 0x16) if self.real && (!self.task.phase().busy() || self.question()) => self.work(|| Reply::Pasted(lumbak_platform::clipboard::text(LONG))),
             Event::Char(_, unit) => {
                 // (Typing isn't an order yet: what goes on goes on until Enter.)
                 if self.field.typed(unit) { self.revision += 1; }
@@ -333,7 +396,7 @@ impl Lumbi {
                 Some(Hit::Lumbi(Button::Speak)) => if self.task.phase() == Phase::Listening { self.rest(""); } else { self.listen(); },
                 Some(Hit::Lumbi(Button::Approve)) => {
                     // Yes is only a real click, that went down and came up on this very question.
-                    if m.hwnd == bar.screen.input() && m.message == WM_LBUTTONUP && by_hand() && let Some(t) = self.pressed.take().and_then(|t| self.task.approve(&t)) {
+                    if m.hwnd == bar.screen.input() && m.message == WM_LBUTTONUP && by_hand() && !self.question() && let Some(t) = self.pressed.take().and_then(|t| self.task.approve(&t)) {
                         self.ticket = Some(t);
                         self.answer.clear();
                         self.revision += 1;
@@ -358,12 +421,15 @@ impl Lumbi {
             let listening = self.task.phase() == Phase::Listening;
             self.task.expire();
             if self.task.phase() == Phase::Stopped && self.ticket.is_some() {
+                let thought = self.mind.is_some();
                 if listening { self.rest(say("I didn't hear anything.", "No he oído nada.")); } else { self.clear(); }
+                if thought { self.answer = say("That was taking too long, and I've stopped.", "Tardaba demasiado y lo he dejado.").into(); }
             }
         }
         if m.message == HEARD {
             while let Some(heard) = self.ear.as_ref().and_then(|(_, ear)| ear.heard()) { self.heard(heard, apps); }
         }
+        if m.message == mind::THOUGHT { self.thought(apps); }
         if m.message != CAME { return }
         let Some(reply) = self.waiting.as_ref().and_then(|r| r.try_recv().ok()) else { return };
         self.waiting = None;
@@ -377,11 +443,15 @@ impl Lumbi {
                 self.window = Some(window);
                 if let Some(order) = self.action.take() { self.propose(order); }
             }
+            Reply::Found(None) if self.mind.is_some() => {
+                self.action = None;
+                self.refused("There isn't exactly one window of that app to close.");
+            }
             Reply::Found(None) => {
                 self.finish(Done::NoApp);
                 self.answer = say("I can't find one window of that app to close.", "No encuentro una única ventana de esa aplicación que cerrar.").into();
             }
-            Reply::Ran(done) => self.finish(done),
+            Reply::Ran(done) => self.did(done),
             Reply::Pasted(_) => {}
         }
     }
@@ -391,34 +461,30 @@ impl Lumbi {
         if self.demo || !self.enabled { None } else { self.act(apps) }
     }
 
-    /// The trial, at that second of it: made-up orders, that reach nothing.
+    /// The trial, at that second of it: made-up orders, and a made-up model, that reach nothing.
     pub fn play(&mut self, second: usize) {
-        let think = |lumbi: &mut Self| {
-            lumbi.stop();
-            lumbi.ticket = Some(lumbi.task.start(false));
-        };
+        use mind::played;
         match second {
             1 => _ = self.field.paste("volume 40"),
-            3 | 13 | 17 | 21 => {
-                think(self);
-                self.field.clear();
-                self.propose(match second {
-                    3 => Action::Volume(Level::Set(40)),
-                    13 => Action::App(App::Close, "Paint".into()),
-                    17 => Action::Next,
-                    _ => Action::Play(false),
-                });
-            }
-            5 | 23 => self.finish(Done::Yes),
-            6 => { self.listen(); self.hears = true; }
-            8 => { think(self); self.hears = false; }
-            10 => self.propose(Action::Next),
-            11 | 15 | 24 => self.stop(),
-            18 => { self.task.interrupt(); self.clear(); }
-            19 => { think(self); self.finish(Done::NoApp); }
-            _ => return,
+            2 => { self.fresh(); self.field.clear(); self.propose(Tool::Local(Action::Volume(Level::Set(40)))); }
+            3 => self.finish(Done::Yes),
+            4 => { self.listen(); self.hears = true; }
+            5 => { self.fresh(); self.hears = false; }
+            6 => self.propose(Tool::Local(Action::Next)),
+            7 | 24 => self.stop(),
+            8 => { self.fresh(); self.propose(Tool::Local(Action::App(App::Close, "Paint".into()))); }
+            // Another order in place of the one it asked about, for the model.
+            10 => { self.fresh(); self.minds("", None); }
+            20 => { self.task.interrupt(); self.clear(); }
+            22 => { self.fresh(); self.finish(Done::NoApp); }
+            _ => return played(self, second),
         }
         self.revision += 1;
+    }
+
+    fn fresh(&mut self) {
+        self.stop();
+        self.ticket = Some(self.task.start(false));
     }
 }
 

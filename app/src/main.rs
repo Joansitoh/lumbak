@@ -145,6 +145,7 @@ mod install;
 mod lang;
 mod load;
 mod lumbi;
+mod thinks;
 mod lyrics;
 mod migrate;
 mod mixer;
@@ -1233,6 +1234,10 @@ static ENTERED: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
 
 fn main() {
     _ = ENTERED.set(since_start());
+    // (Run by who thinks for Lumbi: it passes its tools on, and is nothing else.)
+    if let [_, what, pipe] = &std::env::args().collect::<Vec<_>>()[..] && what == lumbak_platform::brain::TOOLS {
+        return lumbak_platform::brain::relay(pipe);
+    }
     // Before anything else: this process may have been started to be the guard, to put an update in place, to be the helper for administrators' windows, or to install or remove it.
     if let Some(code) = taskbar::guard_main().or_else(update::swap_main).or_else(lumbak_platform::admin::main).or_else(install::main) {
         std::process::exit(code);
@@ -2364,6 +2369,10 @@ fn run() -> Result<()> {
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_AI {
                 ais.came(m.wParam.0, &mut chosen, &mut bars, sheet.as_mut(), &painter)?;
+            } else if m.hwnd.is_invalid() && m.message == lumbi::MODELS {
+                if thinks::came() && let Some(open) = &mut sheet {
+                    open.tell(&painter, &chosen)?;
+                }
             } else if m.hwnd.is_invalid() && m.message == WM_DEVICES {
                 let others = devices.came(m.wParam.0, &mut chosen, &mut bars, &painter)?;
                 if let Some(open) = sheet.as_mut().filter(|_| others) {

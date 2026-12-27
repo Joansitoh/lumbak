@@ -422,6 +422,9 @@ pub struct Settings {
     /// Lumbi: its panel has a key to speak; and it answers when it is called, for which the microphone stays open.
     pub lumbi_mic: bool,
     pub lumbi_wake: bool,
+    /// Who thinks of what it can't do by itself (`lumbi::Maker`), and with which of its models. Empty: nobody; the one it is set to.
+    pub lumbi_ai: String,
+    pub lumbi_model: String,
     /// A mark under an app for each of its windows (up to three), not one. A click on the app in
     /// front goes to its next window, not out of the way. A live picture can be dragged out of the
     /// previews: the window goes where it is dropped.
@@ -528,6 +531,8 @@ impl Default for Settings {
             talk_time: false,
             lumbi_mic: true,
             lumbi_wake: false,
+            lumbi_ai: String::new(),
+            lumbi_model: String::new(),
             window_marks: true,
             end_task: true,
             drag_previews: true,
@@ -774,6 +779,8 @@ impl Settings {
             talk_time: t.flag("talk_time").unwrap_or(d.talk_time),
             lumbi_mic: t.flag("lumbi_mic").unwrap_or(d.lumbi_mic),
             lumbi_wake: t.flag("lumbi_wake").unwrap_or(d.lumbi_wake),
+            lumbi_ai: t.text("lumbi_ai").and_then(crate::lumbi::Maker::of).map_or(String::new(), |m| m.id.into()),
+            lumbi_model: t.text("lumbi_model").filter(|m| crate::lumbi::wire::model(m)).map_or(String::new(), String::from),
             ai_shows: if t.text("ai_shows") == Some("left") { AiShows::Left } else { AiShows::Used },
             window_marks: t.flag("window_marks").unwrap_or(d.window_marks),
             end_task: t.flag("end_task").unwrap_or(d.end_task),
@@ -910,6 +917,8 @@ impl Settings {
             ("talk_time", Value::Bool(self.talk_time)),
             ("lumbi_mic", Value::Bool(self.lumbi_mic)),
             ("lumbi_wake", Value::Bool(self.lumbi_wake)),
+            ("lumbi_ai", Value::Text(self.lumbi_ai.clone())),
+            ("lumbi_model", Value::Text(self.lumbi_model.clone())),
             ("window_marks", Value::Bool(self.window_marks)),
             ("end_task", Value::Bool(self.end_task)),
             ("drag_previews", Value::Bool(self.drag_previews)),
@@ -1117,6 +1126,8 @@ mod tests {
             talk_time: true,
             lumbi_mic: false,
             lumbi_wake: true,
+            lumbi_ai: "antigravity".into(),
+            lumbi_model: "gemini-x".into(),
             window_marks: false,
             end_task: false,
             drag_previews: false,
