@@ -1157,6 +1157,27 @@ Iniciar com o Windows
 lumbak opens when you sign in.
 O lumbak abre quando você entra.
 
+Offer to reopen your apps after a restart
+Oferecer reabrir seus apps depois de reiniciar
+
+Only which apps were open and where their windows were is saved, on this PC.
+Só fica salvo quais apps estavam abertos e onde estavam as janelas, neste PC.
+
+Pick up where you left off?
+Continuar de onde parou?
+
+Yes
+Sim
+
+No
+Não
+
+Opening {name}
+Abrindo {name}
+
+· {n} of {of}
+· {n} de {of}
+
 Language
 Idioma
 

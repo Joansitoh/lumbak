@@ -289,6 +289,7 @@ impl Bar {
     /// as it is told to be now; and the waves are bright only while it plays.
     pub(super) fn stage(&mut self) -> Result<()> {
         self.stage_loud()?;
+        self.stage_resume()?;
         let now = match &self.said {
             Some(Face::Media(t)) if !self.unfaced() => if t.playing { Stage::Playing } else { Stage::Paused },
             _ => Stage::Out,

@@ -1239,6 +1239,13 @@ impl Plan<'_> {
                         Control::Switch(chosen.start_with_windows, Some(with(&|s| s.start_with_windows ^= true))),
                         true,
                     ),
+                    // (The main pill asks. The hint says what is kept, which is all that can worry anybody.)
+                    (
+                        say("Offer to reopen your apps after a restart", "Ofrecer volver a abrir tus apps al reiniciar"),
+                        say("Only which apps were open and where their windows were is saved, on this PC.", "Solo se guarda qué apps había abiertas y dónde estaban sus ventanas, en este PC."),
+                        Control::Switch(chosen.resume_apps, Some(with(&|s| s.resume_apps ^= true))),
+                        ours,
+                    ),
                     (
                         say("Language", "Idioma"),
                         say("For lumbak's texts and dates.", "El de los textos y las fechas de lumbak."),
@@ -2657,7 +2664,7 @@ mod tests {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };
-                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order);
+                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order, s.resume_apps);
                 assert!(asleep(to) == asleep(&from), "{}", entry.name);
                 // What a click would change, all together.
                 read.screens = if to.screens != from.screens { to.screens } else { read.screens };

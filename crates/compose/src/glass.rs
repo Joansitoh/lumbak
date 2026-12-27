@@ -16,7 +16,7 @@ use windows::core::{HSTRING, Interface, Param, Result, h};
 use windows_numerics::{Vector2, Vector3};
 
 /// Where a glass is, in px of its screen's window, and how round its corners are.
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Shape {
     pub x: f32,
     pub y: f32,

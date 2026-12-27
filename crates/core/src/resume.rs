@@ -201,39 +201,39 @@ impl Back {
         self.until
     }
 
-    /// Yes: `windows` has those an app has now.
-    pub fn yes(&mut self, windows: impl Fn(&str) -> Vec<isize>, now: Instant) -> Vec<Do> {
+    /// Yes. `window` says which one an app has now, if it is open.
+    pub fn yes(&mut self, window: impl Fn(&str) -> Option<isize>, now: Instant) -> Vec<Do> {
         if self.now.is_some() {
             return Vec::new();
         }
-        self.left.retain(|a| windows(&a.id).is_empty());
+        self.left.retain(|a| window(&a.id).is_none());
         let of = self.left.len();
-        self.next(0, of, &windows, now).into_iter().collect()
+        self.next(0, of, &window, now).into_iter().collect()
     }
 
     /// To be told whenever windows come and go, and when its time is over. Whatever is open by itself is neither opened nor
     /// moved.
-    pub fn look(&mut self, windows: impl Fn(&str) -> Vec<isize>, now: Instant) -> Vec<Do> {
+    pub fn look(&mut self, window: impl Fn(&str) -> Option<isize>, now: Instant) -> Vec<Do> {
         let Some((app, n, of)) = &self.now else {
-            self.left.retain(|a| windows(&a.id).is_empty());
+            self.left.retain(|a| window(&a.id).is_none());
             if now >= self.until {
                 self.left.clear();
             }
             return Vec::new();
         };
         let (n, of) = (*n, *of);
-        let put = windows(&app.id).first().map(|w| Do::Put(*w, app.place));
+        let put = window(&app.id).map(|w| Do::Put(w, app.place));
         if put.is_none() && now < self.until {
             return Vec::new();
         }
-        put.into_iter().chain(self.next(n, of, &windows, now)).collect()
+        put.into_iter().chain(self.next(n, of, &window, now)).collect()
     }
 
-    fn next(&mut self, mut n: usize, of: usize, windows: &impl Fn(&str) -> Vec<isize>, now: Instant) -> Option<Do> {
+    fn next(&mut self, mut n: usize, of: usize, window: &impl Fn(&str) -> Option<isize>, now: Instant) -> Option<Do> {
         self.now = None;
         while let Some(app) = self.left.pop_front() {
             n += 1;
-            if windows(&app.id).is_empty() {
+            if window(&app.id).is_none() {
                 let open = Do::Open(app.id.clone());
                 (self.now, self.until) = (Some((app, n, of)), now + self.wait);
                 return Some(open);
@@ -416,9 +416,9 @@ mod tests {
     }
 
     /// The apps that are open, by the number in their name, each with a window of that number.
-    fn open(those: &[usize]) -> impl Fn(&str) -> Vec<isize> {
+    fn open(those: &[usize]) -> impl Fn(&str) -> Option<isize> {
         let those = those.to_vec();
-        move |id| those.iter().filter(|n| some(**n).id == id).map(|n| *n as isize).collect()
+        move |id| those.iter().find(|n| some(**n).id == id).map(|n| *n as isize)
     }
 
     #[test]
