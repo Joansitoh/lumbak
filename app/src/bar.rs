@@ -84,6 +84,7 @@ pub use quick::{Quick, REACHES};
 pub use sheet::{Said, Sheet, edges, looks};
 pub use sheet::moved::{self, Old, Scene};
 pub use sheet::welcome::{Welcome, moves, pretend as welcome_pretend};
+pub(crate) use widget::lumbi::mascot;
 pub use widget::{go, talk};
 pub use reply::label;
 pub use start::{Ask, Pick, Start, Touch, asks as start_asks, keep as start_keeps, pretend as start_pretend, steps as start_steps, tell as start_tell};

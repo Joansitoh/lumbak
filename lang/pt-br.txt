@@ -2116,6 +2116,12 @@ Limpar
 
 # ---- Lumbi
 
+Listening for “Hey Lumbi”
+Aguardando “Hey Lumbi”
+
+Listening for “stop”
+Aguardando “stop”
+
 Lumbi · Demo
 Lumbi · Demonstração
 
@@ -2360,6 +2366,9 @@ O que encontrei não era o que eu esperava, então parei.
 
 Flights
 Voos
+
+Where to?
+Para onde?
 
 There are three on Friday: the first leaves at 9:15.
 Há três na sexta: o primeiro sai às 9:15.

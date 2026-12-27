@@ -403,7 +403,8 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
 - *It hears with Windows' own recogniser* (SAPI 5.4 inside this process, `platform::ear`), which comes with the speech recognition of each language: no sound
   leaves the PC, none is kept (`SPAO_NONE`), and it learns nothing of who speaks (`AdaptationOn`). There is an ear only while something is listened for: with it
   go its thread, the recogniser and the microphone. After a click on the key it hears one order, for 12 s at most, and then only a stop for as long as
-  that order is being done. With the wake phrase it stays, but not while the PC is locked or its screen off. A red mark is on Lumbi while the microphone is open.
+  that order is being done. With the wake phrase it stays, but not while the PC is locked or its screen off. An open microphone is always seen
+  on Lumbi: a line of the accent around the mascot (below).
 - *What is listened for is whole phrases* (`core::lumbi::spoken`), and `parse` knows every one of them. Dictation is on only after a call. For the wake phrase
   its two words have to be sure by themselves: an order that is clear makes up for a name nobody said, in the sum. What isn't sure is written in the
   box for a yes with Enter. A stop is taken from half a sentence. When Lumbi is called by voice its panel opens without the keyboard, and goes by itself.
@@ -430,8 +431,23 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   has the keyboard: nothing is ever left held.
 - *The person's hands win*: while it uses the window, raw input is heard (no hook), and the first thing that comes of a real device revokes the ticket from that very thread.
   It is paused, and goes on only by a click. What a program sends has no device, and so neither pauses it nor counts as anybody. If they can't be heard nothing is done.
-- `WM_APP + 88`: a worker left word; `+ 89`: the ear did; `+ 90`: who thinks did; `+ 91`: its models came, for the settings; `+ 92`: the person took over. A timer runs only while something is going on. Off, there is nothing.
-- `--fake-lumbi --data <folder>` plays it all in 25 s (`Lumbi::play`), with nothing real; without `--data` it doesn't start.
+- *The mascot says how it is* (`widget/lumbi/mascot.rs`), with a motion for each thing: thinking, working, asking, done, failed, stopped, paused. Each takes it from
+  the pose it finds, so there is no cut. The line around it (`compose::Halo`) is there while the microphone is open and not else, also with Windows' animations
+  off: quiet while it waits for its name, going with whoever talks, and with a ring that goes out when it is called. `Lumbi::hearing` says which of the four
+  it is. Resting the pointer on it says it in words. Where the pill grows into its panel the same mascot goes to the panel's head and back (`Bar::lumbi_seat`).
+- *It is alive with one timer* (`app/src/lumbi/alive.rs`; how often and what is `core::alive`): it asks where the pointer is, 8 times a second while it moves, some once a
+  second while it is still, and every 1.5 s once it dozes, after 3 minutes with nothing touched. No hook and no raw input. The eyes have 25 places across and 11 up
+  and down, and only another one is told to the compositor. A blink every 4 to 8 s is one short animation, so nothing is drawn between two. There is no
+  timer with Lumbi off, the bar out of the way on every monitor, the session locked, the screen off or Windows' animations off.
+- *Its own pointer* (`compose::Pointer`, told by `app/src/lumbi/ghost.rs`) shows where a step is about to be done: the head comes out of the bar with an arrow of
+  the accent, goes there along a bent way (`core::route`, 250 to 450 ms), and goes back in when the task ends, pauses or is stopped. It has a window
+  of its own over all monitors, made for the first step and gone after the last: no click finds it (`WS_EX_TRANSPARENT`, disabled, never active), nor does
+  `WindowFromPoint`, and it is in no picture of the screen (`WDA_EXCLUDEFROMCAPTURE`). It only shows: `hands` says where (`hands::guide`), waits for as
+  long as it is told, looking at the ticket meanwhile, and only then looks at all it looks at and does the step. The real pointer still does what needs
+  one, and comes to the same point under the bigger arrow; what a control does by itself leaves it where the person has it.
+- `WM_APP + 88`: a worker left word; `+ 89`: the ear did; `+ 90`: who thinks did; `+ 91`: its models came, for the settings; `+ 92`: the person took over; `+ 94`: the hands are about to do something somewhere. Its other timer runs only while something is going on. Off, there is nothing.
+- `--fake-lumbi --data <folder>` plays it all in 25 s (`Lumbi::play`), with nothing real; without `--data` it doesn't start. `--fake-lumbi-alive` does the same with how it is
+  seen (`Lumbi::act_alive`): its eyes, its sleep, a made-up voice and its own pointer.
 
 **The AI widget** (`"ai"`, off to begin with) tells how much is used of the user's AI plans, and how much is left in their accounts. When to ask is
 `app/src/ai.rs`'s, asking `platform::ai`'s, what the files and the answers mean `core::ai`'s, and what is shown `app/src/bar/plans.rs`'s. On the pill each provider is
@@ -687,7 +703,7 @@ things to know, and goodbye. What is chosen goes the settings' way (`Said::Chose
   Position, size, jump height and squash run separately. A new jump takes over the values on screen. At the three tips
   it hops along the bar while the matching cards spring forward, all in one commit.
 - *Eyes and gestures.* The pointer or the keys' light give the eyes a destination. An expression uses the moving foot and
-  scale. A pointer that stays still is looked at for 2.6 s. The face, eyelids and line have separate layers for breathing and
+  scale. (Lumbi's, `Puppet::tended`, is told where to look and when to sleep instead, and nothing of it moves between two of those.) A pointer that stays still is looked at for 2.6 s. The face, eyelids and line have separate layers for breathing and
   for waking, nodding, jumping or smiling when clicked. `core::gesture` reads six of the brand's SVGs. Out of the window
   nothing tells of the pointer, so `tour::Lookout` asks where it is 20 times a second: only while a tour is open, not
   minimised, and the pointer is elsewhere. There is no hook, and no picture of the character.

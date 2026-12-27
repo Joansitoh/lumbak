@@ -7,7 +7,7 @@ use lumbak_core::lumbi::judge::{self, Kind, Place, Verdict};
 use lumbak_core::lumbi::wire::{Outcome, base64};
 use lumbak_core::lumbi::{Key, Ticket, Tool};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::*;
@@ -39,6 +39,18 @@ pub enum Weighed { Go(About), Ask(About), Never(&'static str) }
 
 const GONE: &str = "The window isn't as it was. Look at it again.";
 const NOT_THIS: &str = "That window isn't to be touched.";
+
+/// What somebody who looks at the screen is shown of a step, by whoever [guides](guide) them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Shown { /** It is about to be done there, on the desktop. */ To((i32, i32)), Click, Types }
+
+static GUIDE: OnceLock<fn(Shown) -> Duration> = OnceLock::new();
+
+/// `with` is told of each step that uses the mouse or the keyboard, on the thread that does it, and says how long to wait before
+/// it is done. Only to show it: nothing depends on it.
+pub fn guide(with: fn(Shown) -> Duration) { _ = GUIDE.set(with); }
+
+fn show(what: Shown) -> Duration { GUIDE.get().map_or(Duration::ZERO, |with| with(what)) }
 
 type Job = Box<dyn FnOnce(&mut Eyes) + Send>;
 
@@ -282,8 +294,32 @@ impl Eyes {
         })
     }
 
+    /// Where on the desktop a step is going to be seen. None: it touches nothing.
+    fn place(&self, tool: &Tool, was: &Seen) -> Option<(i32, i32)> {
+        let (l, t, r, b) = was.at;
+        // (In a box, by its beginning: what it says stays to be seen.)
+        let beside = (l + ((r - l) / 2).min(60), t + ((b - t) / 2).min(40));
+        match tool {
+            Tool::Press(_) if matches!(was.about.kind, Kind::Edit | Kind::Document) => Some(beside),
+            Tool::Press(n) => {
+                let mut at = POINT { x: (l + r) / 2, y: (t + b) / 2 };
+                if let Some(one) = (*n as usize).checked_sub(1).and_then(|n| self.list.get(n)) { unsafe { _ = one.GetClickablePoint(&mut at) }; }
+                Some((at.x, at.y))
+            }
+            Tool::Click(x, y) => self.picture.as_ref().map(|t| point(t.rect, *x, *y)).map(|at| (at.x, at.y)),
+            Tool::Type(_) | Tool::Key(_) => Some(beside),
+            Tool::Scroll(_) => Some(point(was.target.rect, 500, 500)).map(|at| (at.x, at.y)),
+            _ => None,
+        }
+    }
+
     fn go(&mut self, tool: &Tool, live: &dyn Fn() -> bool) -> std::result::Result<Outcome, &'static str> {
         let (weighed, was, thought) = self.weighed.take().filter(|w| w.0 == *tool).ok_or(GONE)?;
+        // (First whoever looks is shown where. Nothing is touched yet, and all there is to look at is looked at after this.)
+        if let Some(at) = self.place(tool, &was) {
+            let (lasts, since) = (show(Shown::To(at)), Instant::now());
+            while live() && since.elapsed() < lasts { std::thread::sleep(Duration::from_millis(10)); }
+        }
         if !live() { return Err(GONE) }
         // (Said yes to one, and another came to its place, or something else is written in it: it isn't done.)
         let (verdict, now) = self.weigh(&weighed, live)?;
@@ -291,6 +327,7 @@ impl Eyes {
         if verdict != thought || now.about.app != was.about.app || now != was && !matches!(tool, Tool::Look | Tool::Controls) { return Err(GONE) }
         let mut send = |inputs: &[INPUT]| unsafe { SendInput(inputs, size_of::<INPUT>() as i32) == inputs.len() as u32 };
         let on_it = || live() && unsafe { GetForegroundWindow() } == HWND(now.target.handle as _);
+        if matches!(tool, Tool::Type(_) | Tool::Key(_)) { show(Shown::Types); }
         let done = match tool {
             Tool::Look => {
                 let picture = picture(&now.target).ok_or("That window doesn't let itself be seen.")?;
@@ -325,6 +362,7 @@ impl Eyes {
             }
             _ => false,
         };
+        if done && matches!(tool, Tool::Press(_) | Tool::Click(..)) { show(Shown::Click); }
         self.typed.clear();
         if let Tool::Type(text) = tool { self.typed.clone_from(text); }
         let since = Instant::now();

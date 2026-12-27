@@ -179,7 +179,8 @@ pub(in crate::bar) fn told(widget: Widget) -> (&'static str, &'static str, &'sta
         Widget::Ai => ("\u{E99A}", say("AI usage", "Uso de IA"), say("How much you have used of your AI plans.", "Cuánto has gastado de tus planes de IA.")),
         Widget::Devices => ("\u{E962}", say("Peripherals", "Periféricos"), say("The battery of your mouse, keyboard, headphones and controller.", "La batería de tu ratón, teclado, auriculares y mando.")),
         Widget::Talk => ("\u{E717}", say("Calls", "Llamadas"), say("Only there during a call: mute yourself or answer from the bar.", "Solo sale durante una llamada: silénciate o responde desde la barra.")),
-        Widget::Lumbi => ("\u{E945}", "Lumbi", say("Tell your PC what to do: “volume 40”, “open Paint”.", "Dile al PC lo que quieres: «volumen 40», «abre Paint».")),
+        // (Its sign is its own head: `title`.)
+        Widget::Lumbi => ("", "Lumbi", say("Tell your PC what to do: “volume 40”, “open Paint”.", "Dile al PC lo que quieres: «volumen 40», «abre Paint».")),
         Widget::Notes => ("\u{EA8F}", say("Notifications", "Notificaciones"), ""), // (it has no card)
     }
 }
@@ -860,7 +861,12 @@ impl Plan<'_> {
         let (pad, side, high) = (self.px(18.0), self.px(SQUARE), self.px(TITLE));
         let mid = high / 2.0;
         self.fill(Shape { x: pad, y: mid - side / 2.0, w: side, h: side, r: self.px(10.0) }, Color { A: 28, ..WHITE });
-        self.word(Pen::Glyph, sign, pad + ((side - self.wide(Pen::Glyph, sign)?) / 2.0).round(), mid, f32::MAX)?;
+        if of == Of::Widget(Widget::Lumbi) {
+            let wide = self.px(20.0);
+            self.logos.push((Emblem::Lumbi, (pad + ((side - wide) / 2.0).round(), (mid - wide / 2.0).round()), wide, 1.0));
+        } else {
+            self.word(Pen::Glyph, sign, pad + ((side - self.wide(Pen::Glyph, sign)?) / 2.0).round(), mid, f32::MAX)?;
+        }
         let mut left = w - pad - self.px(ARROW) - self.px(12.0);
         if let Of::Widget(widget) = of {
             let mut to = chosen.clone();

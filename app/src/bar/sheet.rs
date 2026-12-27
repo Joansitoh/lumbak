@@ -255,6 +255,8 @@ enum Pen {
 #[derive(Clone, Copy, PartialEq)]
 enum Emblem {
     Brand(lumbak_core::ai::Ai),
+    /// Its little head.
+    Lumbi,
     Glyph(&'static str),
 }
 
@@ -385,6 +387,7 @@ impl Plan<'_> {
         }
         self.logos.iter().try_for_each(|(what, at, wide, seen)| match what {
             Emblem::Brand(ai) => brand(dc, *ai, *at, *wide, *seen),
+            Emblem::Lumbi => lumbak_compose::logo(dc, lumbak_compose::HEAD, *at, *wide, Color { A: (seen * 255.0) as u8, ..WHITE }),
             Emblem::Glyph(sign) => {
                 let pen = self.texts[Pen::Glyph as usize].tinted(Color { A: (seen * 255.0) as u8, ..WHITE });
                 let (w, h) = pen.measure(sign)?;

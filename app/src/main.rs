@@ -41,6 +41,8 @@
 //!                           18 s, and it ends by itself; with `--settings 4` its page follows it; see `devices::pretend`). In any
 //!                           trial no real device is asked
 //!   --fake-lumbi            Lumbi tries commands on a made-up PC for 25 s. Needs --data.
+//!   --fake-lumbi-alive      the same of how Lumbi is seen: its eyes on a made-up pointer, asleep, hearing a made-up voice, and its
+//!                           own pointer over made-up places. Nothing is heard, clicked nor typed (25 s). Needs --data.
 //!   --fake-talk             the same of the calls' widget: a made-up somebody calls and is answered, the call's keys are pressed, two
 //!                           more call, and its panel opens and shuts (some 15 s, and it ends by itself; see `talk::pretend`). In any
 //!                           trial no real call is looked at, and nothing is muted nor answered
@@ -1839,7 +1841,8 @@ fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let has = |flag: &str| args.iter().any(|a| a == flag);
     let after = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1));
-    let demo = has("--fake-lumbi");
+    let alive = has("--fake-lumbi-alive");
+    let demo = has("--fake-lumbi") || alive;
     if demo && after("--data").is_none_or(|p| p.starts_with("--") || p.is_empty()) {
         eprintln!("--fake-lumbi needs a --data folder");
         return Ok(());
@@ -2110,8 +2113,9 @@ fn run() -> Result<()> {
         // The window that has a panel or a menu, and the one that had the keyboard before it.
         let mut opened: Option<(HWND, HWND)> = None;
         let mut lumbi = lumbi::Lumbi::new(own_plans, demo);
+        if alive { lumbi.pretend(); }
         lumbi.show(&mut bars, &painter, &chosen)?;
-        if demo && let Some(bar) = bars.first_mut() {
+        if demo && !alive && let Some(bar) = bars.first_mut() {
             lumbi.open(bar, &painter)?;
             bar.open(Some(lumbi::PANEL))?;
             opened = Some((bar.screen.input(), GetForegroundWindow()));
@@ -2238,6 +2242,8 @@ fn run() -> Result<()> {
             };
         }
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
+            // (With the pointer still it comes once a second, and there is nothing in it for anybody else.)
+            if lumbi.beat(&m, &mut bars)? { continue }
             lumbi.message(&m, &apps);
             if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == quit && quit != 0 {
                 break;
@@ -2363,6 +2369,7 @@ fn run() -> Result<()> {
                         Some(Hit::Notes) => (say("Notifications", "Notificaciones").to_string(), None),
                         Some(Hit::Desktop) => (say("Show desktop", "Mostrar escritorio").to_string(), None),
                         Some(Hit::Clock) => (today(), None),
+                        Some(on @ Hit::Widget(Widget::Lumbi)) if bar.tells(on) => (Bar::lumbi_says(&lumbi), None),
                         // (Its panel may have gone meanwhile.)
                         Some(on @ Hit::Tasks) if bar.tells(on) => (say("Task Manager", "Administrador de tareas").to_string(), None),
                         Some(on @ Hit::Again) if bar.tells(on) => (say("Refresh", "Actualizar").to_string(), None),
@@ -3355,7 +3362,7 @@ fn run() -> Result<()> {
                             Some(Hit::Peek(_)) => bars[i].peeked().map(|p| (p.0, true)),
                             _ if bars[i].opened() == Some(Panel::Folder) && !matches!(hit, Some(Hit::Inside(_))) => None,
                             Some(at @ (Hit::App(_) | Hit::Inside(_))) => apps.under(&bars[i], i, at).map(|b| (at, !b.windows.is_empty() && !folders::is(&b.app))),
-                            Some(at @ (Hit::Tray(_) | Hit::Arrow | Hit::System | Hit::Clock | Hit::Start | Hit::Sign(_) | Hit::Notes | Hit::Desktop | Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(_) | Hit::Home(_))) if bars[i].tells(at) => Some((at, false)),
+                            Some(at @ (Hit::Tray(_) | Hit::Arrow | Hit::System | Hit::Clock | Hit::Start | Hit::Sign(_) | Hit::Notes | Hit::Desktop | Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(_) | Hit::Home(_) | Hit::Widget(Widget::Lumbi))) if bars[i].tells(at) => Some((at, false)),
                             _ => None,
                         };
                         ask(&mut wanted, &mut waiting, shown(&bars), h, on);

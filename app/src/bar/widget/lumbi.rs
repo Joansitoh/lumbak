@@ -3,15 +3,21 @@
 //! What is nearest the bar has nothing in it, so that the click that opened the panel closes it from the same place.
 use super::*;
 use crate::lumbi::{Button as Key, Lumbi, PANEL};
-use lumbak_compose::{Foothold, Puppet};
-use lumbak_core::{gesture, lumbi::Phase};
-use windows::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW};
+use crate::lumbi::Hearing;
+use lumbak_compose::Foothold;
+use lumbak_core::alive::Beat;
+use lumbak_core::lumbi::Phase;
+
+pub mod mascot;
+pub(in crate::bar) use mascot::Mascot;
 
 const OF: Widget = Widget::Lumbi;
-const IDLE: &str = include_str!("../../../../assets/brand/transparent/idle.svg");
-const SLEEP: &str = include_str!("../../../../assets/brand/transparent/sleep.svg");
-const EYES: Color = Color { A: 255, R: 31, G: 35, B: 43 };
-/// What an open microphone is marked with.
+/// The mascot on the bar, and how far under the middle of the row its foot is, in parts of that; and in the panel's head,
+/// with its foot from the head's top.
+const SIDE: f32 = 32.0;
+const UNDER: f32 = 0.21;
+const HEAD: (f32, f32) = (40.0, 30.0);
+/// What lights the key to speak.
 const OPEN: Color = Color { A: 255, R: 224, G: 60, B: 60 };
 const MICROPHONE: &str = "\u{E720}";
 /// The box to type in and the keys; what is between two rows; and the most lines an answer has.
@@ -21,11 +27,7 @@ const LINES: usize = 10;
 
 pub struct Face {
     pin: Pin,
-    actor: Puppet,
-    /// There while the microphone is open.
-    mic: Surface,
-    hears: bool,
-    phase: Phase,
+    mascot: Mascot,
     revision: usize,
     /// Where each key of the panel is, from its first line's corner.
     keys: Vec<(Shape, Key)>,
@@ -40,48 +42,9 @@ pub(in crate::bar) struct Entry {
     speak: Option<(Surface, Surface)>,
 }
 
-/// The mascot in the head of the panel, and what it plays.
-pub(in crate::bar) struct Actor(Puppet, Phase, Surface, bool);
-
-/// The microphone is open: a mark over the corner of whatever is as wide as `side`.
-fn mark(bar: &Bar, painter: &Painter, (x, y): (f32, f32)) -> Result<Surface> {
-    let side = bar.px(16.0);
-    let mark = Surface::new(painter, side as u32, side as u32)?;
-    let glyph = Text::glyphs(painter, bar.px(9.0), WHITE)?;
-    mark.place((x - side).round(), y.round())?;
-    mark.paint(|dc| {
-        fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: side / 2.0 }, OPEN)?;
-        middle(dc, &glyph, MICROPHONE, (0.0, 0.0), side)
-    })?;
-    mark.visual().SetOpacity(0.0)?;
-    Ok(mark)
-}
-
 fn middle(dc: &Context, glyph: &Text, sign: &str, (x, y): (f32, f32), side: f32) -> Result<()> {
     let (w, h) = glyph.measure(sign)?;
     glyph.draw(dc, sign, x + ((side - w) / 2.0).round(), y + ((side - h) / 2.0).round(), side)
-}
-
-/// Whether Windows lets things move by themselves.
-fn moves() -> bool {
-    let mut on = windows::core::BOOL(1);
-    _ = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut on).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
-    on.as_bool()
-}
-
-/// What it does as the task goes. None: it is left to itself.
-fn motion(phase: Phase) -> Option<gesture::Gesture<'static>> {
-    if !moves() { return None }
-    gesture::read(match phase {
-        Phase::Done => include_str!("../../../../assets/brand/transparent/success.svg"),
-        Phase::Stopped | Phase::Failed => include_str!("../../../../assets/brand/transparent/error.svg"),
-        Phase::Thinking => include_str!("../../../../assets/brand/transparent/loading.svg"),
-        Phase::Acting => include_str!("../../../../assets/brand/transparent/click.svg"),
-        Phase::Listening => include_str!("../../../../assets/brand/transparent/wake.svg"),
-        Phase::Paused => SLEEP,
-        Phase::Asking => include_str!("../../../../assets/brand/transparent/notify.svg"),
-        Phase::Idle => return None,
-    })
 }
 
 fn status(phase: Phase) -> &'static str {
@@ -110,47 +73,111 @@ impl Bar {
             }
             return Ok(())
         }
-        let phase = state.task.phase();
         if self.lumbi.is_none() {
-            let (side, across) = (self.px(32.0), self.px(self.high()));
-            let (w, h) = self.pair((side, across));
-            let pin = Pin::new(painter, (w, h))?;
-            let at = Foothold { mid: w / 2.0, foot: h / 2.0 + side * 0.21, side };
+            let (side, across) = (self.px(SIDE), self.px(self.high()));
+            let pin = Pin::new(painter, self.pair((side, across)))?;
             // (Still while it has nothing to do: what moves for ever has the screen drawn for ever.)
-            let actor = Puppet::new(painter, side, EYES, at, None)?;
-            pin.visual().Children()?.InsertAtTop(actor.visual())?;
-            let mic = mark(self, painter, ((w + side) / 2.0, (h - side) / 2.0))?;
-            pin.visual().Children()?.InsertAtTop(mic.visual())?;
+            let mascot = Mascot::new(painter, side, self.screen.scale, self.lumbi_seat(), state.task.phase(), state.hearing())?;
+            pin.visual().Children()?.InsertAtTop(mascot.puppet().visual())?;
             let shown = &mut self.widgets[OF as usize];
             pin.on(&shown.glass, across)?;
             pin.put(-side / 2.0)?;
             shown.shows = true;
             shown.own = Some((side, side));
-            self.lumbi = Some(Face { pin, actor, mic, hears: false, phase, revision: 0, keys: Vec::new() });
+            self.lumbi = Some(Face { pin, mascot, revision: 0, keys: Vec::new() });
             self.lay()?;
-        }
-        if let Some(face) = &mut self.lumbi && face.hears != state.hears {
-            face.hears = state.hears;
-            face.mic.fade(if state.hears { 1.0 } else { 0.0 })?;
-        }
-        if let Some(face) = &mut self.lumbi && face.phase != phase {
-            face.phase = phase;
-            face.actor.play(motion(phase).as_ref())?;
         }
         if self.opened() == Some(PANEL) && self.lumbi.as_ref().is_some_and(|f| f.revision != state.revision) {
             self.lumbi_panel(state, painter)?;
         }
+        // (With its panel open it is in the head of it, unless that is another glass: the same one goes there and back.)
+        let (seat, swing) = (self.lumbi_seat(), self.glass_of(PANEL).swing());
+        self.mascots().try_for_each(|mascot| mascot.be(state.task.phase(), state.hearing()))?;
+        if let Some(face) = &mut self.lumbi { face.mascot.sits(seat, swing)?; }
         Ok(())
+    }
+
+    /// The one on the bar, and the one in the head of a panel that is another glass.
+    fn mascots(&mut self) -> impl Iterator<Item = &mut Mascot> {
+        let head = self.widgets[OF as usize].rows.iter_mut().find_map(|row| if let Has::Mascot(mascot) = &mut row.has { Some(&mut **mascot) } else { None });
+        self.lumbi.as_mut().map(|face| &mut face.mascot).into_iter().chain(head)
+    }
+
+    /// Its panel is open, and is what its pill grew into.
+    fn lumbi_grown(&self) -> bool { self.opened() == Some(PANEL) && !self.apart() }
+
+    /// What the panel leaves clear over its lines and under them. (What the click that opened it is on: over it all at the top,
+    /// and under it with the bar at the foot.)
+    fn lumbi_clear(&self) -> (f32, f32) {
+        let bar = if self.apart() || self.stands() { 0.0 } else { self.px(self.high()) - self.px(EDGE) };
+        if self.screen.edge == Edge::Top { (bar, 0.0) } else { (0.0, bar) }
+    }
+
+    /// Where the one in the head stands, from the panel's corner.
+    fn lumbi_head(&self) -> Foothold {
+        let (side, edge) = (self.px(HEAD.0), self.px(EDGE));
+        Foothold { mid: edge + side / 2.0, foot: edge + self.lumbi_clear().0 + self.px(HEAD.1), side }
+    }
+
+    /// Where the bar's stands, from the corner of what holds it.
+    fn lumbi_seat(&self) -> Foothold {
+        let (side, across) = (self.px(SIDE), self.px(self.high()));
+        let (w, h) = self.pair((side, across));
+        if !self.lumbi_grown() { return Foothold { mid: w / 2.0, foot: h / 2.0 + side * UNDER, side } }
+        // (That corner is where its pin is in the glass: `Pin::on`.)
+        let (glass, head) = (self.panel_at(PANEL), self.lumbi_head());
+        let (x, y) = match self.screen.edge {
+            Edge::Bottom => ((glass.w - w) / 2.0, (glass.h - across).floor()),
+            Edge::Top => ((glass.w - w) / 2.0, 0.0),
+            Edge::Left | Edge::Right => (0.0, (glass.h - h) / 2.0),
+        };
+        Foothold { mid: head.mid - x, foot: head.foot - y, ..head }
+    }
+
+    /// Where the bar's stands on the desktop: what goes out of it comes from there, and goes back.
+    pub fn lumbi_home(&self) -> Foothold {
+        let (left, top) = (self.screen.rect.left as f32, self.screen.rect.top as f32);
+        if self.lumbi_grown() {
+            let (at, head) = (self.panel_at(PANEL), self.lumbi_head());
+            return Foothold { mid: left + at.x + head.mid, foot: top + at.y + head.foot, ..head }
+        }
+        let ((x, y), side) = (self.widget_foot(OF), self.px(SIDE));
+        Foothold { mid: left + x, foot: top + y + side * UNDER, side }
+    }
+
+    /// Its head is out on the screen from `wait` ms on, or back.
+    pub fn lumbi_lent(&self, out: bool, wait: u32) -> Result<()> {
+        self.lumbi.as_ref().map_or(Ok(()), |face| face.mascot.puppet().lend(out, wait))
+    }
+
+    /// What it does by itself, with the pointer at that point of the desktop.
+    pub fn lumbi_lives(&mut self, beat: Beat, (x, y): (i32, i32)) -> Result<()> {
+        let (home, scale, apart) = (self.lumbi_home(), self.screen.scale, self.opened() == Some(PANEL) && self.apart());
+        let from = |at: Foothold| ((x as f32 - at.mid) / scale, (y as f32 - at.foot + at.side * UNDER) / scale);
+        let mut eyes = vec![from(home)];
+        if apart {
+            let (at, head, corner) = (self.panel_at(PANEL), self.lumbi_head(), self.screen.rect);
+            eyes.push(from(Foothold { mid: corner.left as f32 + at.x + head.mid, foot: corner.top as f32 + at.y + head.foot, ..head }));
+        }
+        self.mascots().zip(eyes).try_for_each(|(mascot, at)| mascot.lives(beat, at))
+    }
+
+    /// How it is, for whoever rests the pointer on it.
+    pub fn lumbi_says(state: &Lumbi) -> String {
+        let phase = state.task.phase();
+        let waits = if state.wakes { crate::say("Listening for “Hey Lumbi”", "Esperando a «Oye Lumbi»") } else { crate::say("Listening for “stop”", "Esperando a «para»") };
+        let hears = match state.hearing() {
+            Hearing::Off => None,
+            Hearing::Waiting | Hearing::Talking => Some(waits),
+            Hearing::Awake => (phase != Phase::Listening).then(|| status(Phase::Listening)),
+        };
+        std::iter::once("Lumbi").chain((phase != Phase::Idle).then(|| status(phase))).chain(hears).collect::<Vec<_>>().join(" · ")
     }
 
     /// The pointer is on its panel.
     pub fn lumbi_pointed(&self) -> bool {
         let at = self.panel_at(PANEL);
         self.opened() == Some(PANEL) && self.pointer.is_some_and(|(x, y)| x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h)
-    }
-
-    pub(super) fn turn_lumbi(&self, open: bool) -> Result<()> {
-        self.lumbi.as_ref().map_or(Ok(()), |f| if open { leave(f.pin.visual()) } else { arrive(f.pin.visual()) })
     }
 
     pub(in crate::bar) fn lumbi_at(&self, x: f32, y: f32) -> Option<Key> {
@@ -164,35 +191,25 @@ impl Bar {
     pub fn lumbi_panel(&mut self, state: &Lumbi, painter: &Painter) -> Result<()> {
         let phase = state.task.phase();
         let (w, h, gap, text) = (self.inner(), self.px(TALL), self.px(APART), self.px(48.0));
-        // (What the click that opened it is on: over it all at the top, and under it with the bar at the foot.)
-        let bar = if self.apart() || self.stands() { 0.0 } else { self.px(self.high()) - self.px(EDGE) };
-        let (top, foot) = if self.screen.edge == Edge::Top { (bar, 0.0) } else { (0.0, bar) };
+        let (top, foot) = self.lumbi_clear();
         let mut board = self.begin_lines(OF);
 
         // Who it is, and beside it what it does: that alone is painted as it changes.
-        let mut head = match board.take("head") {
+        let head = match board.take("head") {
             Some(row) => row,
             None => {
                 let label = if state.demo { crate::say("Lumbi · Demo", "Lumbi · Prueba") } else { "Lumbi" };
                 let mut row = self.words(OF, "head", (top + self.px(25.0), top + h, 0.0), |dc| self.title.draw(dc, label, text, top, w - text))?;
-                let life = moves().then(|| gesture::read(IDLE).zip(gesture::read(SLEEP))).flatten();
-                let actor = Puppet::new(painter, h, EYES, Foothold { mid: h / 2.0, foot: top + self.px(30.0), side: h }, life.as_ref().map(|(idle, sleep)| (idle, sleep)))?;
-                actor.play(motion(phase).as_ref())?;
-                row.piece.surface.visual().Children()?.InsertAtTop(actor.visual())?;
-                let mic = mark(self, painter, (h, top))?;
-                row.piece.surface.visual().Children()?.InsertAtTop(mic.visual())?;
-                row.has = Has::Mascot(Box::new(Actor(actor, phase, mic, false)));
+                // (Else it is the bar's own that comes to stand there.)
+                if self.apart() {
+                    let (at, edge) = (self.lumbi_head(), self.px(EDGE));
+                    let mascot = Mascot::new(painter, at.side, self.screen.scale, Foothold { mid: at.mid - edge, foot: at.foot - edge, ..at }, phase, state.hearing())?;
+                    row.piece.surface.visual().Children()?.InsertAtTop(mascot.puppet().visual())?;
+                    row.has = Has::Mascot(Box::new(mascot));
+                }
                 row
             }
         };
-        if let Has::Mascot(actor) = &mut head.has && actor.1 != phase {
-            actor.1 = phase;
-            actor.0.play(motion(phase).as_ref())?;
-        }
-        if let Has::Mascot(actor) = &mut head.has && actor.3 != state.hears {
-            actor.3 = state.hears;
-            actor.2.fade(if state.hears { 1.0 } else { 0.0 })?;
-        }
         board.push(head);
         let mut y = top + self.px(25.0);
         let doing = state.doing.as_deref().unwrap_or(status(phase));
@@ -294,6 +311,7 @@ impl Bar {
 mod tests {
     use super::*;
     use crate::bar::seen::{Seen, looked_at};
+    use lumbak_compose::Shot;
     use lumbak_core::settings::{Look, Settings};
 
     /// Through the whole trial, in each look: a click where the one that opened it was is still the widget's, each key is
@@ -306,6 +324,102 @@ mod tests {
     fn its_keys_on_a_base() -> Result<()> { played(&[(Look::Base, Edge::Right), (Look::Base, Edge::Bottom)]) }
     #[test]
     fn its_keys_in_the_old_looks() -> Result<()> { played(&[(Look::Windows10, Edge::Bottom), (Look::Windows81, Edge::Bottom), (Look::Windows7, Edge::Top)]) }
+
+    fn with(look: Look, position: Edge, scale: f32) -> Result<Seen> {
+        Seen::with(Settings { look, position, widgets: vec![OF], ..Settings::default() }, scale)
+    }
+
+    /// How many px around the mascot changed much from one picture to another.
+    fn differ(a: &Shot, b: &Shot, home: Foothold) -> usize {
+        let [l, t, r, b_] = home.takes().map(|v| v as i32);
+        let out = (home.side * 0.12) as i32;
+        (t - out..b_ + out).flat_map(|y| (l - out..r + out).map(move |x| (x, y))).filter(|&(x, y)| a.at(x, y).iter().zip(b.at(x, y)).any(|(a, b)| a.abs_diff(b) > 40)).count()
+    }
+
+    /// Its microphone open is seen on the bar, whatever it is doing, and in the head of its panel; and with it shut nothing of
+    /// that is left.
+    #[test]
+    fn an_open_microphone_is_always_seen() -> Result<()> {
+        for look in [Look::Islands, Look::Base] {
+            let mut t = with(look, Edge::Bottom, 1.0)?;
+            let mut state = Lumbi::new(false, true);
+            t.bar.lumbi(&state, &t.painter, true)?;
+            let (home, off) = (t.bar.lumbi_home(), t.seen("lumbi-deaf")?);
+            state.hears = true;
+            t.bar.lumbi(&state, &t.painter, true)?;
+            let on = t.seen("lumbi-hears")?;
+            assert!(differ(&off, &on, home) > 60, "{look:?} {}", differ(&off, &on, home));
+            state.hears = false;
+            t.bar.lumbi(&state, &t.painter, true)?;
+            assert_eq!(differ(&off, &t.seen("lumbi-deaf-again")?, home), 0);
+            assert_eq!(mascot::motion(mascot::Pose::Rests), None, "at rest nothing goes on");
+        }
+        for hearing in [Hearing::Waiting, Hearing::Talking, Hearing::Awake] {
+            for phase in [Phase::Thinking, Phase::Acting, Phase::Asking, Phase::Paused] {
+                assert!(mascot::Pose::of(phase, hearing) != mascot::Pose::Rests);
+            }
+        }
+        Ok(())
+    }
+
+    /// Its panel open, the bar's own is in the head of it (white where its face is), whatever edge the bar is on; and back.
+    #[test]
+    fn it_goes_to_the_head_of_its_panel() -> Result<()> {
+        for (position, scale) in [(Edge::Bottom, 1.0), (Edge::Top, 1.0), (Edge::Left, 1.0), (Edge::Right, 1.25)] {
+            let mut t = with(Look::Islands, position, scale)?;
+            let mut state = Lumbi::new(false, true);
+            t.bar.lumbi(&state, &t.painter, true)?;
+            let face = |t: &Seen, name: &str| -> Result<([u8; 4], Foothold)> {
+                let at = t.bar.lumbi_home();
+                Ok((t.seen(name)?.at((at.mid - at.side * 0.28) as i32, (at.foot - at.side * 0.25) as i32), at))
+            };
+            let (white, home) = face(&t, "lumbi-home")?;
+            assert!(white[0] > 240 && white[2] > 240, "{position:?} {white:?}");
+            state.open(&mut t.bar, &t.painter)?;
+            t.bar.open(Some(PANEL))?;
+            t.bar.lumbi(&state, &t.painter, true)?;
+            let (white, head) = face(&t, &format!("lumbi-head-{position:?}"))?;
+            assert!(white[0] > 240 && white[2] > 240 && head.side > home.side, "{position:?} {white:?}");
+            t.bar.open(None)?;
+            t.bar.lumbi(&state, &t.painter, true)?;
+            assert!(t.bar.lumbi_home() == home);
+        }
+        Ok(())
+    }
+
+    /// Each of its states on the bar, one beside another: for somebody to look at.
+    #[test]
+    fn its_states_to_look_at() -> Result<()> {
+        if std::env::var_os("LUMBAK_SHOTS").is_none() { return Ok(()) }
+        let all = [
+            (Phase::Idle, Hearing::Off), (Phase::Idle, Hearing::Waiting), (Phase::Idle, Hearing::Talking), (Phase::Listening, Hearing::Awake), (Phase::Thinking, Hearing::Waiting), (Phase::Acting, Hearing::Waiting),
+            (Phase::Asking, Hearing::Off), (Phase::Paused, Hearing::Off), (Phase::Done, Hearing::Off), (Phase::Failed, Hearing::Off),
+        ];
+        std::thread::scope(|s| {
+            for look in [Look::Islands, Look::Base] {
+                for scale in [1.0, 1.25, 1.5] {
+                    s.spawn(move || -> Result<()> {
+                        let mut t = with(look, Edge::Bottom, scale)?;
+                        accent::tell(&t.painter, &Settings::default(), true)?;
+                        t.bar.lumbi(&Lumbi::new(false, true), &t.painter, true)?;
+                        let (home, half) = (t.bar.lumbi_home(), (28.0 * scale) as i32);
+                        let (w, h) = (2 * half, 2 * half);
+                        let mut strip = Shot { w: w * all.len() as i32, h, px: vec![[0; 4]; (w * h) as usize * all.len()] };
+                        for (n, (phase, hearing)) in all.into_iter().enumerate() {
+                            if let Some(face) = &mut t.bar.lumbi { face.mascot.be(phase, hearing)?; }
+                            // (What it does once is seen halfway.)
+                            let shot = lumbak_compose::shot(&t.bar.screen, if matches!(phase, Phase::Done | Phase::Failed) { 330 } else { 1300 })?;
+                            for (x, y) in (0..h).flat_map(|y| (0..w).map(move |x| (x, y))) {
+                                strip.px[(y * strip.w + n as i32 * w + x) as usize] = shot.at(home.mid as i32 - half + x, ((home.foot - home.side * UNDER) as i32 - half + y).min(shot.h - 1));
+                            }
+                        }
+                        strip.keep(&format!("states-{look:?}-{}", scale * 100.0)).map_err(windows::core::Error::from)
+                    });
+                }
+            }
+        });
+        Ok(())
+    }
 
     fn played(looks: &[(Look, Edge)]) -> Result<()> {
         for &(look, position) in looks {

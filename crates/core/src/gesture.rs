@@ -13,6 +13,12 @@ pub struct Key {
     pub size: (f32, f32),
 }
 
+impl Key {
+    pub const fn new(at: f32, by: (f32, f32), turn: f32, size: (f32, f32)) -> Self {
+        Key { at, by, turn, size }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gesture<'a> {
     pub ms: u32,
@@ -21,7 +27,12 @@ pub struct Gesture<'a> {
     parts: Vec<(&'a str, Vec<Key>)>,
 }
 
-impl Gesture<'_> {
+impl<'a> Gesture<'a> {
+    /// One of our own, that no file has.
+    pub fn made(ms: u32, loops: bool, parts: &[(&'a str, &[Key])]) -> Self {
+        Gesture { ms, loops, parts: parts.iter().map(|(part, keys)| (*part, keys.to_vec())).collect() }
+    }
+
     /// Nothing, for that long: between two others.
     pub fn rest(ms: u32) -> Self {
         Gesture { ms, loops: false, parts: Vec::new() }

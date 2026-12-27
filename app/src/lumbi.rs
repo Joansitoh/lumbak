@@ -14,8 +14,13 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::{GetCurrentInputMessageSource, IMO_HARDWARE, INPUT_MESSAGE_SOURCE};
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, MSG, SetTimer, WM_APP, WM_KEYUP, WM_LBUTTONUP, WM_TIMER};
 
+mod alive;
+mod ghost;
 mod mind;
+mod trial;
 pub use mind::{MODELS, models};
+
+pub use alive::Hearing;
 
 pub const PANEL: Panel = Panel::Widget(Widget::Lumbi);
 /// A worker left word.
@@ -51,6 +56,13 @@ pub struct Lumbi {
     pub hears: bool,
     /// There is a key to speak.
     pub speaks: bool,
+    /// It answers to its name, as the settings have it.
+    pub wakes: bool,
+    /// What keeps it alive on the bar, while somebody can see it; its own pointer, while it uses the screen; and in a trial of
+    /// all that, how it is made up to be.
+    life: Option<alive::Life>,
+    ghost: Option<ghost::Ghost>,
+    pretends: Option<trial::Pretends>,
     /// There while the microphone is wanted, and the language it hears.
     ear: Option<(bool, Ear)>,
     /// Windows can't hear that language: for the wake phrase it isn't tried again.
@@ -89,8 +101,9 @@ pub struct Lumbi {
 
 impl Lumbi {
     pub fn new(real: bool, demo: bool) -> Self {
+        if real { lumbak_platform::hands::guide(ghost::told); }
         Self {
-            task: Task::default(), field: Field::long(LONG), answer: String::new(), doing: None, revision: 0, demo, hears: false, speaks: true, ear: None, lacks: None, by_voice: false, tail: None, called: false, alone: None,
+            task: Task::default(), field: Field::long(LONG), answer: String::new(), doing: None, revision: 0, demo, hears: false, speaks: true, wakes: false, life: None, ghost: None, pretends: None, ear: None, lacks: None, by_voice: false, tail: None, called: false, alone: None,
             real, enabled: false, owner: None, ticket: None, pressed: None, action: None, said: String::new(), chosen: None, sees: false, mind: None, last: None, window: None, waiting: None, timer: 0, second: 0,
         }
     }
@@ -213,7 +226,8 @@ impl Lumbi {
             self.revision += 1;
             if !self.speaks && self.task.phase() == Phase::Listening { self.stop(); }
         }
-        self.sees = chosen.lumbi_sees;
+        self.sees = chosen.lumbi_sees || self.pretends.is_some();
+        self.wakes = chosen.lumbi_wake || self.pretends.is_some();
         let mind = Maker::of(&chosen.lumbi_ai);
         if self.chosen.as_ref().map(|c| (c.0.id, &*c.1)) != mind.map(|m| (m.id, &*chosen.lumbi_model)) {
             if self.mind.is_some() { self.stop(); }
@@ -257,7 +271,10 @@ impl Lumbi {
                 self.timer = 0;
             }
         }
-        bars.iter_mut().try_for_each(|bar| bar.lumbi(self, painter, enabled))
+        bars.iter_mut().try_for_each(|bar| bar.lumbi(self, painter, enabled))?;
+        self.haunts(bars, painter)?;
+        self.keep(bars);
+        Ok(())
     }
 
     /// Its panel opened by itself, and that is a press on it: from here on it is like any other, and has the keyboard.
@@ -431,7 +448,7 @@ impl Lumbi {
         if self.owner == Some(m.hwnd) && m.message == WM_KEYUP && m.wParam.0 == 13 { self.submit(apps); }
         if !m.hwnd.is_invalid() { return }
         if m.message == WM_TIMER && self.timer == m.wParam.0 && self.timer != 0 {
-            if self.demo { self.second += 1; self.play(self.second); }
+            if self.demo { self.second += 1; if self.pretends.is_some() { self.act_alive(self.second); } else { self.play(self.second); } }
             let listening = self.task.phase() == Phase::Listening;
             self.task.expire();
             if self.task.phase() == Phase::Stopped && self.ticket.is_some() {

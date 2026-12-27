@@ -9,6 +9,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 - New widget, Lumbi: tell your PC what to do, in English or Spanish. Type it, click the microphone and say it, or turn on “Hey Lumbi” to call it at any time. What it hears stays on your PC. Open or close an app, the volume, the music, the brightness, Wi-Fi, a timer, a search. Esc or Stop ends it at once.
 - Lumbi can also use your AI for what it doesn't know by itself: Claude, Codex, Antigravity, OpenCode and others with the plan you have, by their own program; OpenAI, Anthropic, Gemini, OpenRouter and more with a key; or Ollama and LM Studio on your PC. You choose which, and its model, in Settings › Widgets › Lumbi. It asks before anything that matters. If you let it, it can see the window in front and use it for you: touch the mouse or the keyboard and it pauses.
+- Lumbi is alive on the taskbar: its eyes follow your pointer, it blinks, dozes off when nobody is there, and has a move for thinking, working, asking and finishing. A line around it shows that the microphone is open.
+- When Lumbi uses your PC you see where: its own pointer comes out of the taskbar, goes to what it is about to click or type in, and goes back when it is done.
 - **lumbak 2**: rebuilt from scratch. It is one file under 5 MB, uses about half the memory, starts at once, and everything in it moves smoothly.
 - **Looks**: Islands (floating pills), Base (one bar against the edge), and Windows 10, 8.1 and 7, each with its own Start menu, tray and panels. Glass or liquid glass.
 - **The main pill** shows what's playing with its cover, your notifications (reply from there) and the calendar. Win + N opens it, and Win + A the quick settings.

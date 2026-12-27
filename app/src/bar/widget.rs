@@ -240,7 +240,7 @@ pub(super) struct Row {
 /// What a line has besides what was painted when it was made.
 pub(super) enum Has {
     Command(Box<lumbi::Entry>),
-    Mascot(Box<lumbi::Actor>),
+    Mascot(Box<lumbi::Mascot>),
     Nothing,
     /// A value of 100: its number, and beside it a bar as full as that with words under it, as they were painted.
     Full(Digits, Surface, Option<Filled>),
@@ -629,7 +629,6 @@ impl Bar {
             }
             match widget {
                 Widget::Talk if !apart => self.turn_talk(is)?,
-                Widget::Lumbi if !apart => self.turn_lumbi(is)?,
                 Widget::Notes if !apart => self.turn_notes(is)?,
                 _ => {}
             }

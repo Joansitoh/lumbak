@@ -1,0 +1,113 @@
+//! The trial of all that is seen of Lumbi (`--fake-lumbi-alive`): a made-up pointer for its eyes, a made-up voice, and its own
+//! pointer over made-up places of the trial's monitor. Nothing is listened to, moved, clicked nor typed.
+use super::*;
+use lumbak_core::lumbi::judge::Kind;
+use lumbak_platform::brain::Word;
+use lumbak_platform::hands::{About, Shown};
+
+pub(super) struct Pretends {
+    pub hearing: Hearing,
+    pub dozes: bool,
+    since: Instant,
+    /// The made-up pointer goes around the bar's middle; else it is still.
+    moves: bool,
+}
+
+impl Pretends {
+    pub fn pointer(&self, bars: &[Bar]) -> Option<(i32, i32)> {
+        let home = bars.first()?.lumbi_home();
+        let turn = if self.moves { self.since.elapsed().as_secs_f32() * 2.2 } else { 0.0 };
+        Some(((home.mid + 520.0 * turn.cos()) as i32, (home.foot - 260.0 - 300.0 * turn.sin()) as i32))
+    }
+}
+
+impl Lumbi {
+    pub fn pretend(&mut self) {
+        self.pretends = Some(Pretends { hearing: Hearing::Off, dozes: false, since: Instant::now(), moves: true });
+    }
+
+    /// What it does at that second.
+    pub(super) fn act_alive(&mut self, second: usize) {
+        let step = |l: &mut Self, name: &str, args: &str, kind, on: &str| {
+            l.word(Word::Tool(name.into(), args.into(), mpsc::sync_channel(1).0), &Apps::default());
+            l.weighed(Weighed::Go(About { kind, name: on.into(), app: "Edge".into(), holds: String::new() }));
+        };
+        // (Parts of the monitor whose bar it came out of, for whoever reads this: a button, and a box to type in.)
+        let to = |l: &Self, x: f32, y: f32| if let Some(at) = l.owner.map(monitor) {
+            _ = ghost::ask(Shown::To((at.left + ((at.right - at.left) as f32 * x) as i32, at.top + ((at.bottom - at.top) as f32 * y) as i32)));
+        };
+        let Some(pretends) = &mut self.pretends else { return };
+        match second {
+            4 => pretends.moves = false,
+            5 => pretends.dozes = true,
+            7 => (pretends.dozes, pretends.moves, pretends.hearing) = (false, true, Hearing::Waiting),
+            9 => (pretends.moves, pretends.hearing) = (false, Hearing::Talking),
+            11 => {
+                pretends.hearing = Hearing::Awake;
+                self.listen();
+                self.called = true;
+            }
+            13 => {
+                pretends.hearing = Hearing::Waiting;
+                self.fresh();
+                self.minds("", None);
+            }
+            15 => {
+                step(self, "press", r#"{"number":3}"#, Kind::Link, say("Flights", "Vuelos"));
+                to(self, 0.3, 0.3);
+            }
+            16 => _ = ghost::ask(Shown::Click),
+            17 => {
+                self.step_went(Done::Yes);
+                step(self, "type", r#"{"text":"rome"}"#, Kind::Edit, say("Where to?", "¿A dónde?"));
+                to(self, 0.62, 0.42);
+            }
+            18 => _ = ghost::ask(Shown::Types),
+            20 => {
+                self.step_went(Done::Yes);
+                self.word(Word::Tool("ask".into(), format!(r#"{{"question":"{}"}}"#, say("For which day?", "¿Para qué día?")), mpsc::sync_channel(1).0), &Apps::default());
+            }
+            22 => {
+                self.went("Friday".into());
+                self.word(Word::Over(Ok(())), &Apps::default());
+            }
+            // Its panel goes, and the mascot with it back to its place on the bar.
+            24 => self.alone = Instant::now().checked_sub(Duration::from_secs(60)),
+            _ => return,
+        }
+        self.revision += 1;
+    }
+}
+
+fn monitor(of: HWND) -> windows::Win32::Foundation::RECT {
+    let mut at = Default::default();
+    _ = unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowRect(of, &mut at) };
+    at
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// All there is to see of it comes, in its order, before the trial ends; and each hearing is told in words.
+    #[test]
+    fn the_trial_goes_through_it_all() {
+        let mut l = Lumbi::new(false, true);
+        l.pretend();
+        (l.sees, l.wakes) = (true, true);
+        let (mut phases, mut hearings, mut words) = (Vec::new(), Vec::new(), Vec::new());
+        for second in 1..=super::TRIAL as usize {
+            l.act_alive(second);
+            phases.push(l.task.phase());
+            hearings.push(l.hearing());
+            words.push(Bar::lumbi_says(&l));
+        }
+        phases.dedup();
+        hearings.dedup();
+        assert_eq!(phases, [Phase::Idle, Phase::Listening, Phase::Thinking, Phase::Acting, Phase::Asking, Phase::Done]);
+        assert_eq!(hearings, [Hearing::Off, Hearing::Waiting, Hearing::Talking, Hearing::Awake, Hearing::Waiting]);
+        assert_eq!(words[0], "Lumbi");
+        assert!(words[6].starts_with("Lumbi · ") && words[6].contains("Lumbi»") | words[6].contains("Lumbi”"), "{}", words[6]);
+        assert_eq!(words[10].matches(" · ").count(), 1, "{}", words[10]);
+    }
+}
