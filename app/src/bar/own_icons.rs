@@ -22,7 +22,7 @@ use lumbak_core::folder_face;
 use lumbak_core::folders::Folder;
 use lumbak_core::icon_look::{DARK, IconLook, LIGHT, Rgb, Tint};
 use lumbak_core::own_icons::{self as own, Pack};
-use lumbak_core::settings::Settings;
+use lumbak_core::settings::{Settings, StartIcon};
 use lumbak_core::state::{self, State};
 use lumbak_platform::{pick, wins};
 use std::io;
@@ -44,6 +44,8 @@ pub enum Change {
     Given(String, IconLook, bool),
     /// No app has anything of its own: neither a picture chosen nor being left out, nor a look.
     AllBack,
+    /// The mark of Start's tile is that file's picture.
+    Start(String),
     /// The pack is that folder, or there is none.
     Pack(Option<String>),
     /// The look they all have is this. (The settings window has its own way, [`follow`]: this is a trial's.)
@@ -54,6 +56,7 @@ pub enum Change {
 pub enum Ask {
     /// Have the user choose a picture for that app; or a folder, for the pack.
     App(String),
+    Start,
     Pack,
     Do(Change),
 }
@@ -159,6 +162,8 @@ static HANDS: Mutex<Vec<Hand>> = Mutex::new(Vec::new());
 static MADE_UP: OnceLock<PathBuf> = OnceLock::new();
 /// The trial of all this is on: the settings window is as high as its longest page.
 pub(super) static PLAYS: AtomicBool = AtomicBool::new(false);
+/// What a picture's own file is asked for with, in place of an app's key ([`Icons::get`]): it is nobody's.
+pub(super) const PICTURE: &str = "picture:";
 /// A made-up program: it has no icon but the one it is given.
 const NOBODY: &str = r"C:\made-up\Paint pot.exe";
 
@@ -350,6 +355,9 @@ fn raw(app: &str, px: u32) -> Option<Arc<Icon>> {
 
 fn find(app: &str, px: u32) -> Option<Icon> {
     use lumbak_platform::icons;
+    if let Some(file) = app.strip_prefix(PICTURE) {
+        return icons::picture(file, px);
+    }
     let files = files(app);
     let found = files.iter().enumerate().find_map(|(n, file)| Some((n, icons::picture(file.to_str()?, px)?)));
     if found.as_ref().is_none_or(|f| f.0 > 0) {
@@ -448,31 +456,40 @@ impl Bar {
 /// Do that, or have the user choose what for: over `owner`, or over nothing (a null one). One dialog at a time.
 pub fn ask(ask: Ask, owner: HWND) {
     static ASKING: AtomicBool = AtomicBool::new(false);
-    let app = match ask {
-        Ask::Do(change) => return tell(change),
-        Ask::App(app) => Some(app),
-        Ask::Pack => None,
-    };
+    if let Ask::Do(change) = ask {
+        return tell(change);
+    }
     if TRIAL.load(Relaxed) {
-        return made_up_answer(app);
+        return made_up_answer(ask);
     }
     if ASKING.swap(true, Relaxed) {
         return;
     }
     let owner = owner.0 as isize;
     std::thread::spawn(move || {
-        let chosen = match &app {
-            Some(app) => {
-                let title = format!("{}: {}", crate::say("Icon", "Icono"), called(app));
-                pick::pick(owner, &title, Some((crate::say("Pictures and programs", "Imágenes y programas"), "*.png;*.ico;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.exe;*.dll")))
-            }
-            None => pick::pick(owner, crate::say("Folder with the icons", "Carpeta con los iconos"), None),
+        let picture = |of: &str| {
+            let title = format!("{}: {of}", crate::say("Icon", "Icono"));
+            pick::pick(owner, &title, Some((crate::say("Pictures and programs", "Imágenes y programas"), "*.png;*.ico;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.exe;*.dll")))
+        };
+        let chosen = match &ask {
+            Ask::App(app) => picture(&called(app)),
+            Ask::Start => picture(crate::say("Start", "Inicio")),
+            _ => pick::pick(owner, crate::say("Folder with the icons", "Carpeta con los iconos"), None),
         };
         ASKING.store(false, Relaxed);
         if let Some(chosen) = chosen {
-            tell(app.map_or(Change::Pack(Some(chosen.clone())), |app| Change::App(app, Some(chosen))));
+            tell(answered(ask, chosen));
         }
     });
+}
+
+/// The change that file is, or that folder, for who asked for it.
+fn answered(ask: Ask, chosen: String) -> Change {
+    match ask {
+        Ask::App(app) => Change::App(app, Some(chosen)),
+        Ask::Start => Change::Start(chosen),
+        _ => Change::Pack(Some(chosen)),
+    }
 }
 
 /// A note for the loop, from any thread.
@@ -485,6 +502,13 @@ fn tell(change: Change) {
 pub fn apply(pins: &mut State, chosen: &mut Settings, keep: Option<&Path>, icons: &mut Icons, start: &mut Start) {
     let changes = std::mem::take(&mut *CHANGES.lock().unwrap());
     for change in changes {
+        if let Change::Start(file) = change {
+            (chosen.start_icon, chosen.start_image) = (StartIcon::Own, file);
+            if let Some(Err(e)) = keep.map(|dir| chosen.save(dir)) {
+                eprintln!("lumbak: the settings weren't saved: {e}");
+            }
+            continue;
+        }
         // Whose icons are others now (nobody's in particular: all), and whether that is only on the bar.
         let (mut app, mut bar, mut last) = (None, false, true);
         match &change {
@@ -512,6 +536,7 @@ pub fn apply(pins: &mut State, chosen: &mut Settings, keep: Option<&Path>, icons
                 pins.looks.clear();
                 pins.folders.iter_mut().for_each(|f| f.sign = None);
             }
+            Change::Start(_) => {}
             Change::Look(look) => (chosen.icon_look, bar) = (*look, true),
             Change::Pack(folder) => chosen.icon_pack = folder.clone().unwrap_or_default(),
         }
@@ -560,10 +585,10 @@ fn hand(what: Hand) {
 }
 
 /// In place of the dialog, a picture or a folder drawn for the occasion, chosen at once.
-fn made_up_answer(app: Option<String>) {
-    let Some(dir) = MADE_UP.get() else { return eprintln!("would ask for a picture, or a folder, for {app:?}") };
+fn made_up_answer(ask: Ask) {
+    let Some(dir) = MADE_UP.get() else { return eprintln!("would ask for a picture, or a folder, for {ask:?}") };
     match draw(dir) {
-        Ok((picture, pack)) => tell(app.map_or(Change::Pack(Some(pack)), |app| Change::App(app, Some(picture)))),
+        Ok((picture, pack)) => tell(answered(ask.clone(), if ask == Ask::Pack { pack } else { picture })),
         Err(e) => eprintln!("the made-up pictures weren't drawn: {e}"),
     }
 }

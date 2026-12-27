@@ -38,6 +38,7 @@ pub(in crate::bar) fn told(what: Do) -> (&'static str, &'static str) {
         Do::UnpinBar => ("\u{E77A}", crate::say("Unpin from taskbar", "Desanclar de la barra de tareas")),
         Do::Unlist => ("\u{ED1A}", crate::say("Don't show in this list", "No mostrar en esta lista")),
         Do::Uninstall => ("\u{E74D}", crate::say("Uninstall", "Desinstalar")),
+        Do::Empty => ("\u{E74D}", crate::say("Empty Recycle Bin", "Vaciar papelera de reciclaje")),
     }
 }
 
@@ -48,6 +49,7 @@ pub fn asks(what: Do, key: &str) -> Option<Ask> {
         Do::Elevate => Some(Ask::Elevate(key.to_string())),
         Do::Place => Some(Ask::Place(key.to_string())),
         Do::Uninstall => Some(Ask::Open(INSTALLED)),
+        Do::Empty => Some(Ask::Empty),
         Do::PinStart | Do::UnpinStart | Do::PinBar | Do::UnpinBar | Do::Unlist => None,
     }
 }
@@ -64,7 +66,7 @@ pub fn keep(what: Do, key: &str, pins: &mut State) {
             pins.own_start();
             state::unpin(pins, key);
         }
-        Do::Open | Do::Elevate | Do::Place | Do::Unlist | Do::Uninstall => {}
+        Do::Open | Do::Elevate | Do::Place | Do::Unlist | Do::Uninstall | Do::Empty => {}
     }
 }
 
@@ -374,9 +376,9 @@ mod tests {
 
     #[test]
     fn what_reaches_the_pc_is_asked_and_the_rest_is_only_kept() {
-        let all = [Do::Open, Do::Elevate, Do::Place, Do::PinStart, Do::UnpinStart, Do::PinBar, Do::UnpinBar, Do::Unlist, Do::Uninstall];
+        let all = [Do::Open, Do::Elevate, Do::Place, Do::PinStart, Do::UnpinStart, Do::PinBar, Do::UnpinBar, Do::Unlist, Do::Uninstall, Do::Empty];
         let asked: Vec<Ask> = all.into_iter().filter_map(|what| asks(what, "a.exe")).collect();
-        assert_eq!(asked, [Ask::Start("a.exe".into()), Ask::Elevate("a.exe".into()), Ask::Place("a.exe".into()), Ask::Open("ms-settings:appsfeatures")]);
+        assert_eq!(asked, [Ask::Start("a.exe".into()), Ask::Elevate("a.exe".into()), Ask::Place("a.exe".into()), Ask::Open("ms-settings:appsfeatures"), Ask::Empty]);
     }
 
     #[test]

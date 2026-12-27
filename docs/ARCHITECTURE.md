@@ -104,6 +104,9 @@ same thing again (a second less of a timer) is painted in place; another thing c
 leaves fast and the glass takes its size, swinging a little when it grows and never when it shrinks. One timer waits
 for the moment the face changes by itself; nothing ticks otherwise.
 
+*The volume keys* are the hook's while the main monitor has the pill to show them (`keys::volume`, told in `settle`): 2 % a press, and
+Windows' own sign doesn't come up over it. With a flat bar, or the bar away, they are Windows' as always.
+
 *A volume* (`app/src/bar/loud.rs`) is its sign (the PC's, or the app's icon), a line and the number. The line and the number are the pill's and
 not of a face, one for both (`compose::Rail`, `compose::Digits`): from a notch to the next the line runs to its new place and nothing
 is painted. An app that is muted has the mute sign in the number's place. *The wheel over an app* turns its volume, 2 % a notch: with its
@@ -479,6 +482,9 @@ same rows as the look of all, which come out from under that switch.
   page puts it away.
 - *The page can be longer or shorter* after a choice (an app may have a look of its own): how far it rolls goes with it.
 - "Customize icon…" in an app's menu opens it with that app chosen, rolled to where its rows are.
+
+**A button with no words of its own** says what it is for after 400 ms under the pointer (`app/src/bar/sheet/hint.rs`): a page says which of its
+spots have one (`Plan::tips`). It is painted as the pointer comes and the wait is the compositor's: no timer.
 
 **The Widgets page** (`app/src/bar/sheet/widgets.rs`) is what the user adds to the bar: a card for each widget, which
 folds. Folded it is one row: what the widget is, its switch and an arrow. A click on it anywhere but on the switch unfolds it, its options
@@ -928,7 +934,7 @@ and with one of ours chosen. The cases, most of them v1's bugs:
 | A key whose press was taken | Its repeats and its release are taken too, also after it has gone: no lone Tab reaches the window brought, nor Alt+Esc Windows |
 | A key it has no use for | It passes, always |
 | Alt let go with nothing else heard by the window in front (it would open its menu, or change the keyboard's language) | A key that means nothing (0xE8) goes in between |
-| An administrator's window in front | Windows doesn't call the hook: the hot key opens it, and a window of ours has the keyboard until it goes |
+| An administrator's window in front | Windows doesn't call the hook (nor for the volume keys, whose sign is then Windows' own): the hot key opens it, and a window of ours has the keyboard until it goes |
 | The hook was late, or Windows took it away | The hot key opens it, and the hook is put back at once |
 | Another program has registered Alt+Tab before us | It is said in `last.log`, and asked for again every 30 s. The hook has it meanwhile |
 | The window chosen doesn't come to the front | 300 ms later the one that had the keyboard has it back |

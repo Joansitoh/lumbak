@@ -40,6 +40,15 @@ const REHOOK_MS: u32 = 30_000;
 /// The hook's thread and its id. The hook itself never takes this lock.
 static RUNNING: Mutex<Option<(u32, JoinHandle<()>)>> = Mutex::new(None);
 
+/// The keys of the volume are the bar's.
+static VOLUME: AtomicBool = AtomicBool::new(false);
+
+/// The keys of the volume come as [`Action::Volume`] from now on, or go to Windows, which shows its own sign for them. For
+/// while the bar shows the volume itself; it needs the hook ([`start`]). It costs nothing: at any time, as often as one likes.
+pub fn volume(on: bool) {
+    VOLUME.store(on, SeqCst);
+}
+
 thread_local! {
     /// The hook thread's. A `Cell`, copied out and in: Windows may call the hook again from inside
     /// itself (`SendInput`), and nothing is borrowed when it does.
@@ -136,6 +145,7 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     if let Some(taken) = switch_key(e, &next) {
         return taken;
     }
+    keys.takes_volume(VOLUME.load(SeqCst));
     let v = keys.key(e, down);
     STATE.set(Some((keys, on_action)));
     // Keys refused: the real release goes through, or Win would be left down for every program.

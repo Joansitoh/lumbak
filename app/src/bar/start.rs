@@ -21,7 +21,10 @@
 use super::*;
 use lumbak_compose::{Piece, Roll, Stand, View};
 use lumbak_core::blocks::{self, Block};
+use lumbak_core::buttons;
+use lumbak_core::calls::Picture;
 use lumbak_core::field::Field;
+use lumbak_core::icon_look::Tint as Tinted;
 use lumbak_core::search::{Entry, Index, Started};
 use lumbak_core::settings::{Settings, StartIcon, StartMenu, StartPlace};
 use lumbak_platform::{power, programs, start_pins};
@@ -117,6 +120,8 @@ pub enum Ask {
     /// Open that file, or that folder: a path of the user's, which is nothing to write down.
     File(String),
     Power(power::Action),
+    /// Empty the recycle bin: Windows asks the user first.
+    Empty,
 }
 
 // ---- What is known with the menu closed
@@ -681,6 +686,18 @@ impl Open {
 const MASCOT_TILE: Color = Color { A: 255, R: 58, G: 60, B: 70 };
 const MASCOT_RIM: Color = Color { A: 255, R: 92, G: 95, B: 110 };
 
+/// What each mark is, for who rests on it.
+pub(super) fn called(icon: StartIcon) -> &'static str {
+    match icon {
+        StartIcon::Tiles => crate::say("Rounded panes", "Ventanas redondeadas"),
+        StartIcon::Windows => crate::say("Windows", "Windows"),
+        StartIcon::Dots => crate::say("Dots", "Puntos"),
+        StartIcon::Lumbak => "lumbak",
+        StartIcon::Circle => crate::say("Circle", "Círculo"),
+        StartIcon::Own => crate::say("Choose a picture…", "Elegir una imagen…"),
+    }
+}
+
 /// The tile's mark in a square of `side` px: the boxes it is made of, to be filled.
 pub(super) fn mark(icon: StartIcon, x: f32, y: f32, side: f32, scale: f32) -> Vec<(Shape, Color)> {
     // So many boxes a line, as big as they fit with `gap` between them; in the middle of the square, but the first
@@ -715,6 +732,8 @@ pub(super) fn mark(icon: StartIcon, x: f32, y: f32, side: f32, scale: f32) -> Ve
             ]
         }
         StartIcon::Circle => vec![(Shape { x, y, w: side, h: side, r: side / 2.0 }, WHITE)],
+        // (A picture, not boxes: [`Bar::paint_flag`]. Until it is here, or if it is gone, the first mark is.)
+        StartIcon::Own => mark(StartIcon::Tiles, x, y, side, scale),
     }
 }
 
@@ -780,8 +799,33 @@ impl Bar {
         let (flag, side) = (&self.flags[0], self.px(GLYPH));
         let (w, h) = self.pair((self.px(SLOT), self.px(self.high())));
         flag.resize(w as u32, h as u32)?;
+        let ink = self.chosen.start_tint.colour(accent::rgb()).map_or(WHITE, |[r, g, b]| Color { A: 255, R: r, G: g, B: b });
+        if let Some(own) = self.start_own.as_ref().filter(|_| self.chosen.start_icon == StartIcon::Own) {
+            let at = (((w - own.w as f32) / 2.0).round(), ((h - own.h as f32) / 2.0).round());
+            let size = (own.w as f32, own.h as f32);
+            if self.chosen.start_tint == Tinted::Own {
+                return flag.paint(|dc| picture(dc, &own.bgra, (own.w, own.h), at, size));
+            }
+            let bgra = buttons::inked(&Picture { w: own.w, h: own.h, bgra: own.bgra.clone() }, [ink.R, ink.G, ink.B, 255]);
+            return flag.paint(|dc| picture(dc, &bgra, (own.w, own.h), at, size));
+        }
         let (x, y) = (((w - side) / 2.0).round(), ((h - side) / 2.0).round());
-        flag.paint(|dc| mark(self.chosen.start_icon, x, y, side, self.screen.scale).into_iter().try_for_each(|(at, tint)| fill(dc, at, tint)))
+        flag.paint(|dc| mark(self.chosen.start_icon, x, y, side, self.screen.scale).into_iter().try_for_each(|(at, tint)| fill(dc, at, if tint == WHITE { ink } else { tint })))
+    }
+
+    /// The user's own picture for the tile, asked for if it is their choice; once it is here, or it is known not to be, the tile
+    /// has it.
+    pub(super) fn start_picture(&mut self, icons: &mut Icons) -> Result<()> {
+        if self.chosen.start_icon != StartIcon::Own || self.chosen.start_image.is_empty() || self.flat() {
+            return Ok(());
+        }
+        let (of, px) = (format!("{}{}", own_icons::PICTURE, self.chosen.start_image), self.px(ICON) as u32);
+        let got = icons.get(&of, px).map(|i| Icon { w: i.w, h: i.h, bgra: i.bgra.clone() });
+        if (got.is_none() && icons.waits(&of, px, false)) || own_icons::same(got.as_ref(), self.start_own.as_ref()) {
+            return Ok(());
+        }
+        self.start_own = got;
+        self.start_sign(!self.start_in_pill())
     }
 
     /// The tile has another mark: one comes through the other. (`shown`: there is a tile; else nobody sees it.)
@@ -790,6 +834,10 @@ impl Bar {
             return Ok(());
         }
         if !shown {
+            return self.paint_flag();
+        }
+        // (One that is still coming is only painted: under a hand that picks a colour each would start anew, and none be seen.)
+        if self.signed.replace(Instant::now()).is_some_and(|last| last.elapsed().as_millis() < 300) {
             return self.paint_flag();
         }
         self.flags.swap(0, 1);
@@ -1791,6 +1839,8 @@ mod tests {
         for scale in [1.0, 1.25, 1.5, 2.0, 3.0] {
             let side = (GLYPH * scale).round();
             let marks = StartIcon::ALL.map(|(icon, _)| mark(icon, 0.0, 0.0, side, scale));
+            // (The last is the user's own picture: until it is here, the first stands for it.)
+            let marks = &marks[..marks.len() - 1];
             for (n, boxes) in marks.iter().enumerate() {
                 // (lumbak's own is on a tile as big as an app's icon, around the square.)
                 let out = if StartIcon::ALL[n].0 == StartIcon::Lumbak { (((ICON - GLYPH) * scale).round() / 2.0).ceil() } else { 0.0 };

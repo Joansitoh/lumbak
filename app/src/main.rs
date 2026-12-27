@@ -322,6 +322,8 @@ const WM_PLAY_WELCOME: u32 = WM_APP + 54;
 const WM_PLAY_MOVED: u32 = WM_APP + 60;
 /// Win+N: the pill's panel, where the notifications are, comes or goes. With 1, Win+A: the quick settings.
 const WM_NOTES_KEY: u32 = WM_APP + 61;
+/// A volume key, taken for the main pill to show it: how many steps up (wParam, as a signed number), or 0 to mute.
+const WM_VOLUME_KEY: u32 = WM_APP + 84;
 /// The windows of the desktop have another order: ours must be over them. One at a time (`ORDER`).
 const WM_ORDER: u32 = WM_APP + 62;
 static ORDER: AtomicBool = AtomicBool::new(false);
@@ -1063,6 +1065,8 @@ fn settle(bars: &mut [Bar], waiting: &mut (usize, Option<Instant>)) -> Result<()
     load::seen(seen);
     devices::seen(seen);
     talk::seen(seen);
+    // Windows shows its own sign of the volume on the main monitor: the pill is in its place while it is there to be seen.
+    keys::volume(bars.iter().any(|b| (b.screen.rect.left, b.screen.rect.top) == (0, 0) && !b.flat() && !b.out()) && awake::now());
     if due != waiting.1 {
         unsafe {
             if waiting.0 != 0 {
@@ -1155,6 +1159,7 @@ fn key_pressed(action: Action) {
     match action {
         Action::Button(n) => unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_KEY, WPARAM(n), LPARAM(0)) },
         Action::Start => post(WM_START),
+        Action::Volume(steps) => unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_VOLUME_KEY, WPARAM(steps as isize as usize), LPARAM(0)) },
         Action::Notes => post(WM_NOTES_KEY),
         Action::Quick => unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_NOTES_KEY, WPARAM(1), LPARAM(0)) },
     }
@@ -1594,6 +1599,7 @@ fn start_does(bars: &mut [Bar], i: usize, start: &mut Start, opened: &mut Option
         // them. (Not written down as started: they may say no, and nobody tells us.)
         Ask::Elevate(key) => programs::elevate(key, bars[i].screen.input().0 as isize),
         Ask::Place(key) => programs::show_place(key),
+        Ask::Empty => programs::empty_bin(bars[i].screen.input().0 as isize),
         Ask::Account => wins::launch("ms-settings:yourinfo"),
         Ask::Open(what) => wins::launch(what),
         Ask::File(path) => recent::open(path),
@@ -1604,7 +1610,7 @@ fn start_does(bars: &mut [Bar], i: usize, start: &mut Start, opened: &mut Option
     }
     // What starts comes to the front by itself, which Windows allows it while we are there: the window
     // that was in front is not brought back before it.
-    start_away(bars, i, opened, !matches!(ask, Ask::Start(_) | Ask::Elevate(_) | Ask::Place(_) | Ask::Account | Ask::Open(_) | Ask::File(_)))
+    start_away(bars, i, opened, !matches!(ask, Ask::Start(_) | Ask::Elevate(_) | Ask::Place(_) | Ask::Empty | Ask::Account | Ask::Open(_) | Ask::File(_)))
 }
 
 /// The bar is one that Windows had: flat, and with a Start menu of its own whatever that option says.
@@ -2335,6 +2341,21 @@ fn run() -> Result<()> {
                     }
                     post(WM_KEYBOARD);
                 }
+            } else if m.hwnd.is_invalid() && m.message == WM_VOLUME_KEY {
+                // What Windows does with it: a step is 2 %, and it is heard again. (Mute alone is heard of when it is done.)
+                let steps = m.wParam.0 as isize as f32;
+                let was_muted = heard.is_some_and(|s| s.muted);
+                if let (Some(s), true) = (heard, steps != 0.0) {
+                    let to = (s.volume + steps * 0.02).clamp(0.0, 1.0);
+                    heard = Some(status::Sound { volume: to, muted: false });
+                    mind.state.volume_changed(pill::Volume { level: (to * 100.0).round() as u8, muted: false }, Instant::now());
+                    mind.speak(&painter, &mut bars, &mut icons)?;
+                    tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                    volume(to);
+                }
+                if steps == 0.0 || heard.is_some() && was_muted {
+                    really("mute, or not", status::toggle_mute);
+                }
             } else if m.hwnd.is_invalid() && m.message == WM_NOTES_KEY {
                 // As the Windows key: on the monitor the pointer is on, or away from wherever it is open. The flat looks
                 // have panels of their own for them, out of the main monitor's bar.
@@ -2631,6 +2652,8 @@ fn run() -> Result<()> {
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_OWN_ICONS {
                 bar::own_icons::apply(&mut pins, &mut chosen, (!trial || has("--data")).then_some(&*data), &mut icons, &mut start);
+                give(&mut bars, &painter, &mut start, &chosen)?; // (the mark of Start's tile is the settings')
+                wins_changed();
                 if let Some(sheet) = &mut sheet {
                     sheet.tell(&painter, &chosen)?;
                 }

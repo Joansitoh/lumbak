@@ -56,7 +56,8 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Alt+Tab: behind it (`alt_tab_behind`) | Nothing (`none`) · Dim the screen (`dim`) | What was being done still there to be seen, or only the panel |
 | Alt+Tab: docked to the bar (`alt_tab_docked`) | Off · On | In the middle of the screen, where one looks, or out of the bar as its other islands. Any of ours |
 | Start menu | From its tile · In the main pill · Windows' own | A menu apart, one panel for everything, or the one they know |
-| Start: its mark (`start_icon`) | Rounded panes · Windows' panes · Dots · lumbak's · Circle | It is the first thing on the bar. Only with its tile. The owner asked for it |
+| Start: its mark (`start_icon`, `start_image`) | Rounded panes · Windows' panes · Dots · lumbak's · Circle · any picture of the user's | It is the first thing on the bar. Only with its tile. The owner asked for it |
+| Start: the mark's colour (`start_tint`) | White · the accent · the ready ones · any | A picture of several colours keeps its own. Only with its tile. The owner asked for it |
 | Start: where it opens (`start_place`) | Over its tile · In the middle | Near the pointer, or always in the same place. Only with its tile. The owner asked for it |
 | Start: the Windows key opens it (`start_key`) | On · Off | Ours with the pointer and Windows' own with the key. The owner asked for it |
 | Start: what it shows (`start_pins`, `start_used`, `start_greeting`, `start_user`, `start_power`) | Each on or off; the most used off to begin with | Whoever has the pins on the bar doesn't need them twice; whoever never turns the PC off there wants no button for it. The greeting is only the main pill's. The owner asked for it |

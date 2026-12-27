@@ -806,6 +806,9 @@ impl Bar {
     /// The accent may be another, or whether Windows wants things solid: what doesn't follow by itself is told.
     pub fn recolour(&mut self) -> Result<()> {
         self.music.recolour()?;
+        if self.chosen.start_tint == lumbak_core::icon_look::Tint::Accent {
+            self.start_sign(!self.start_in_pill())?;
+        }
         let Some(f) = &mut self.flat else { return Ok(()) };
         let now = accent::colours();
         if std::mem::replace(&mut f.colours, now) == now {

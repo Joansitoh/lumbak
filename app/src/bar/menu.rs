@@ -164,6 +164,10 @@ fn groups(of: Option<Of>, loose: bool, end: bool) -> Vec<Vec<Item>> {
     } else if many == 1 {
         all.push(vec![item(Act::Close, "\u{E711}", crate::say("Close window", "Cerrar ventana"), true)]);
     }
+    if offers::is_bin(&b.app) {
+        let (sign, name) = start::told(offers::Do::Empty);
+        all.push(vec![item(Act::Thing(offers::Do::Empty), sign, name, true)]);
+    }
     if end && many > 0 {
         all.last_mut().into_iter().for_each(|last| last.push(item(Act::End, "\u{E71A}", crate::say("End task", "Finalizar tarea"), true)));
     }
@@ -481,7 +485,7 @@ mod tests {
 
     #[test]
     fn a_thing_of_the_start_menu_has_what_core_offers_group_by_group() {
-        let thing = offers::Thing { can: offers::Can { elevate: true, place: true, uninstall: true }, on_bar: true, ..Default::default() };
+        let thing = offers::Thing { can: offers::Can { elevate: true, place: true, uninstall: true, ..Default::default() }, on_bar: true, ..Default::default() };
         let made: Vec<Vec<Act>> = groups(Some(Of::Thing(thing)), false, true).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
         let offered: Vec<Vec<Act>> = offers::groups(thing).iter().map(|g| g.iter().map(|what| Act::Thing(*what)).collect()).collect();
         assert_eq!(made, offered);

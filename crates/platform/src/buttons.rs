@@ -95,8 +95,12 @@ fn shared(block: isize, size: impl FnOnce(u32) -> Option<usize>) -> Option<Vec<u
     }
 }
 
-/// A window's list of pictures, as `ImageList_Write` writes it.
+/// A window's list of pictures, as `ImageList_Write` writes it: that of today's common controls, read by us, or that of the ones
+/// before, which are this process'.
 fn pictures(written: &[u8]) -> Option<Vec<Option<Arc<Picture>>>> {
+    if let Some(all) = buttons::listed(written, LIST as usize, picture::MAX_SIDE) {
+        return Some(all);
+    }
     unsafe {
         let list = ImageList_Read(&SHCreateMemStream(Some(written))?);
         if list.is_invalid() {

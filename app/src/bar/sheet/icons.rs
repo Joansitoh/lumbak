@@ -68,6 +68,8 @@ impl Which {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Hue {
     Accent,
+    /// The mark of Start's tile.
+    Start,
     Icons(Whose, Which),
 }
 
@@ -264,6 +266,11 @@ pub(super) fn accents(chosen: &Settings, free: bool) -> Vec<(Swatch, Act, bool)>
     let offered = [(paint(OWN), Chosen::Own), (Swatch::Live(colour(windows).into()), Chosen::Windows)].into_iter().chain(PRESETS.map(|c| (paint(c), Chosen::Fixed(c))));
     let all = offered.map(|(swatch, to)| (swatch, Act::Become(Settings { accent: to, ..chosen.clone() }), !free && to == chosen.accent)).collect();
     with_free(all, Some(chosen.accent.colour(windows)), Act::Free(Hue::Accent))
+}
+
+/// Those of the mark of Start's tile: white, as it is, or any other.
+pub(super) fn start_tints(chosen: &Settings, free: bool) -> Vec<(Swatch, Act, bool)> {
+    swatches(Swatch::Paint(WHITE), &[], chosen.start_tint, free, |tint| Act::Become(Settings { start_tint: tint, ..chosen.clone() }), Act::Free(Hue::Start))
 }
 
 impl Plan<'_> {
@@ -514,6 +521,7 @@ impl<'a> Plan<'a> {
         for (plan, top) in [(Some(&mut head), y), (rows.as_mut(), y + high)] {
             let spots = plan.into_iter().flat_map(|plan| plan.spots.drain(..));
             self.spots.extend(spots.map(|(at, act)| (Shape { x: at.x + x, y: at.y + top, ..at }, act)));
+            // ponytail: what is on these cards has no tips; take them here as the spots, when one does.
         }
         self.cards.push(Laid { at: Shape { x, y, w, h: high + more, r: self.px(16.0) }, head, high, rows });
         y + high + more

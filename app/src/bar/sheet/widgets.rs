@@ -694,6 +694,13 @@ impl Plan<'_> {
                     self.fill(button, Color { A: 36, ..WHITE });
                 }
                 self.logos.push((Emblem::Glyph(BAR), (button.x + ((h - sign) / 2.0).round(), ((high - sign) / 2.0).round()), sign, if !on { ASLEEP } else if is { 1.0 } else { 0.35 }));
+                if on {
+                    self.tips.push((button, match (is, turns.is_some()) {
+                        (true, true) => crate::say("Take off the bar", "Quitar de la barra"),
+                        (true, false) => crate::say("The only one on the bar", "El único que hay en la barra"),
+                        (false, _) => crate::say("Show on the bar", "Mostrar en la barra"),
+                    }.into()));
+                }
                 // (Before its tile's own, which is under it.)
                 self.spots.extend(turns.filter(|_| on).map(|act| (button, act)));
                 end = button.x;
@@ -786,6 +793,7 @@ impl Plan<'_> {
         for (plan, top) in std::iter::once((&mut head, y)).chain(under) {
             let spots = plan.spots.drain(..);
             self.spots.extend(spots.map(|(at, act)| (Shape { x: at.x + x, y: at.y + top, ..at }, act)));
+            self.tips.extend(plan.tips.drain(..).map(|(at, says)| (Shape { x: at.x + x, y: at.y + top, ..at }, says)));
         }
         self.widgets.push(Laid { of, at: Shape { x, y, w, h, r: self.px(16.0) }, head, rows });
         Ok(y + h)

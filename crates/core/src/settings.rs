@@ -211,11 +211,13 @@ pub enum StartIcon {
     /// lumbak's own mark: a bar with two eyes, and a line under it.
     Lumbak,
     Circle,
+    /// A picture of the user's (`Settings::start_image`).
+    Own,
 }
 
 impl StartIcon {
-    pub const ALL: [(StartIcon, &'static str); 5] =
-        [(StartIcon::Tiles, "tiles"), (StartIcon::Windows, "windows"), (StartIcon::Dots, "dots"), (StartIcon::Lumbak, "lumbak"), (StartIcon::Circle, "circle")];
+    pub const ALL: [(StartIcon, &'static str); 6] =
+        [(StartIcon::Tiles, "tiles"), (StartIcon::Windows, "windows"), (StartIcon::Dots, "dots"), (StartIcon::Lumbak, "lumbak"), (StartIcon::Circle, "circle"), (StartIcon::Own, "own")];
 }
 
 /// Where the menu that comes out of the tile opens.
@@ -426,6 +428,10 @@ pub struct Settings {
     pub start_menu: StartMenu,
     /// Of our own Start menu, in our own looks. The mark and the place are its tile's: with none, not read.
     pub start_icon: StartIcon,
+    /// The picture's file (or a program, which has one), for the mark that is the user's own. Empty: none was chosen.
+    pub start_image: String,
+    /// What the mark is painted in; its own colours, else.
+    pub start_tint: Tint,
     pub start_place: StartPlace,
     /// The Windows key opens it. Off, the key is Windows', and the tile or the pill still opens ours.
     pub start_key: bool,
@@ -518,6 +524,8 @@ impl Default for Settings {
             icons_in_start: false,
             start_menu: StartMenu::default(),
             start_icon: StartIcon::default(),
+            start_image: String::new(),
+            start_tint: Tint::Own,
             start_place: StartPlace::default(),
             start_key: true,
             start_pins: true,
@@ -764,6 +772,8 @@ impl Settings {
                 _ => d.start_menu,
             },
             start_icon: t.text("start_icon").and_then(|name| StartIcon::ALL.iter().find(|(_, n)| *n == name)).map_or(d.start_icon, |i| i.0),
+            start_image: t.text("start_image").unwrap_or_default().to_string(),
+            start_tint: t.text("start_tint").map_or(d.start_tint, Tint::parse),
             start_place: match t.text("start_place") {
                 Some("middle") => StartPlace::Middle,
                 _ => StartPlace::Tile,
@@ -894,6 +904,8 @@ impl Settings {
                 StartMenu::Windows => "windows",
             })),
             ("start_icon", text(StartIcon::ALL.iter().find(|(i, _)| *i == self.start_icon).map_or("", |i| i.1))),
+            ("start_image", text(&self.start_image)),
+            ("start_tint", Value::Text(self.start_tint.text())),
             ("start_place", text(if self.start_place == StartPlace::Middle { "middle" } else { "tile" })),
             ("start_key", Value::Bool(self.start_key)),
             ("start_pins", Value::Bool(self.start_pins)),
@@ -1092,6 +1104,8 @@ mod tests {
             icons_in_start: true,
             start_menu: StartMenu::Tile,
             start_icon: StartIcon::Lumbak,
+            start_image: r"C:\a b\ñ.png".into(),
+            start_tint: Tint::Fixed([0xF0, 0x80, 0x20]),
             start_place: StartPlace::Middle,
             start_key: false,
             start_pins: false,

@@ -7,7 +7,7 @@
 
 use crate::icons::{self, Icon};
 use crate::wins::{self, canonical_app};
-use lumbak_core::offers::Can;
+use lumbak_core::offers::{self, Can};
 use lumbak_core::search::{self, Item, PAGE};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -26,7 +26,7 @@ use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
     AO_NONE, ApplicationActivationManager, BHID_EnumItems, FOLDERID_AppsFolder, FOLDERID_CommonPrograms, FOLDERID_Programs,
     IApplicationActivationManager, IEnumShellItems, ILFree, IShellItem, IShellItem2, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI, SEE_MASK_INVOKEIDLIST,
-    SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SHGetKnownFolderItem, SHGetKnownFolderPath, SHOpenFolderAndSelectItems, SHParseDisplayName,
+    SEE_MASK_NOASYNC, SHCreateItemFromParsingName, SHELLEXECUTEINFOW, SHEmptyRecycleBinW, SHGetKnownFolderItem, SHGetKnownFolderPath, SHOpenFolderAndSelectItems, SHParseDisplayName,
     SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, ShellExecuteExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -257,6 +257,14 @@ pub fn start(key: &str) {
 
 /// What the shell can do with an app that isn't among those read, by its key.
 pub fn can(key: &str) -> Can {
+    // (Windows pins the recycle bin by a shortcut, which is no app of the list.)
+    let bin = || {
+        let link: IShellItem2 = unsafe { SHCreateItemFromParsingName(&HSTRING::from(key), None) }.ok()?;
+        taken(unsafe { link.GetString(&PKEY_Link_TargetParsingPath) }).filter(|to| offers::is_bin(to))
+    };
+    if key.to_ascii_lowercase().ends_with(".lnk") && bin().is_some() {
+        return Can { empty: true, ..Can::default() };
+    }
     Can::guess(key, &wins::windows_dir())
 }
 
@@ -266,6 +274,16 @@ pub fn can(key: &str) -> Can {
 /// answer.
 pub fn elevate(key: &str, owner: isize) {
     ask(key, w!("runas"), owner);
+}
+
+/// Empty the recycle bin of every drive, once the user has said yes to Windows' own question, over `owner`. Off the calling
+/// thread, which would wait for the answer.
+pub fn empty_bin(owner: isize) {
+    thread::spawn(move || {
+        unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        // (With no flags it asks, and shows how it goes. An empty one is an error, and nothing happens.)
+        _ = unsafe { SHEmptyRecycleBinW(Some(HWND(owner as _)), None, 0) };
+    });
 }
 
 /// Open the folder an app's shortcut is in, with it chosen; without one, that of its exe. Off the calling thread.

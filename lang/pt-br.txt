@@ -1030,8 +1030,38 @@ O do Windows
 This look always opens its own Start menu.
 Este estilo abre sempre o seu próprio menu Iniciar.
 
-The picture on the Start button.
-O desenho do botão Iniciar.
+The last one is any picture of yours.
+O último é qualquer imagem sua.
+
+Icon color
+Cor do ícone
+
+A picture of several colors keeps its own.
+Uma imagem de várias cores mantém as suas.
+
+Rounded panes
+Janelas arredondadas
+
+Dots
+Pontos
+
+Circle
+Círculo
+
+Choose a picture…
+Escolher uma imagem…
+
+Take off the bar
+Tirar da barra
+
+Show on the bar
+Mostrar na barra
+
+The only one on the bar
+O único na barra
+
+Empty Recycle Bin
+Esvaziar Lixeira
 
 Where it opens
 Onde abre

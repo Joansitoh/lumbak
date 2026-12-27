@@ -29,6 +29,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, GetKeyState, Relea
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 mod colour;
+mod hint;
 mod icons;
 pub mod moved;
 pub(super) mod languages;
@@ -282,6 +283,8 @@ struct Plan<'a> {
     /// it is seen.
     logos: Vec<(Emblem, (f32, f32), f32, f32)>,
     spots: Vec<(Shape, Act)>,
+    /// What has no words of its own, and what it says when the pointer rests on it ([`hint`]).
+    tips: Vec<(Shape, String)>,
     moving: Vec<Moving>,
     dots: Vec<Dot>,
     /// On a light accent, the plates what is written on is dark ([`Plan::ink`]).
@@ -306,7 +309,7 @@ struct Plan<'a> {
 
 impl<'a> Plan<'a> {
     fn new(texts: &'a [Text; 7], scale: f32) -> Self {
-        Plan { texts, scale, fills: Vec::new(), words: Vec::new(), flags: Vec::new(), over: Vec::new(), logos: Vec::new(), spots: Vec::new(), moving: Vec::new(), dots: Vec::new(), inked: Vec::new(), numbers: Vec::new(), news: None, usage: None, icons: None, picked: None, cards: Vec::new(), free: None, widgets: Vec::new(), doing: None }
+        Plan { texts, scale, fills: Vec::new(), words: Vec::new(), flags: Vec::new(), over: Vec::new(), logos: Vec::new(), spots: Vec::new(), tips: Vec::new(), moving: Vec::new(), dots: Vec::new(), inked: Vec::new(), numbers: Vec::new(), news: None, usage: None, icons: None, picked: None, cards: Vec::new(), free: None, widgets: Vec::new(), doing: None }
     }
 }
 
@@ -403,6 +406,11 @@ impl Plan<'_> {
     /// A mark of the Start menu's tile in the middle of its place.
     fn mark(&mut self, icon: StartIcon, at: Shape) -> Result<()> {
         let side = self.px(GLYPH);
+        if icon == StartIcon::Own {
+            let sign = "\u{E8B9}"; // a picture
+            let w = self.wide(Pen::Glyph, sign)?;
+            return self.word(Pen::Glyph, sign, at.x + ((at.w - w) / 2.0).round(), at.y + at.h / 2.0, f32::MAX);
+        }
         self.over.extend(start::mark(icon, at.x + ((at.w - side) / 2.0).round(), at.y + ((at.h - side) / 2.0).round(), side, self.scale));
         Ok(())
     }
@@ -475,6 +483,10 @@ impl Plan<'_> {
             Control::Marks(marks) => {
                 let boxes = self.over.len();
                 let left = self.choices(38.0, marks, (right, y), Self::mark, awake)?;
+                if awake {
+                    let (w, h) = (self.px(38.0), self.px(30.0));
+                    self.tips.extend(marks.iter().enumerate().map(|(n, (icon, ..))| (Shape { x: left + w * n as f32, y: y - h / 2.0, w, h, r: 0.0 }, start::called(*icon).to_string())));
+                }
                 self.ink_over(boxes);
                 Ok(left)
             }
@@ -932,14 +944,23 @@ impl Plan<'_> {
         };
         let ours = !chosen.look.flat() && chosen.start_menu != StartMenu::Windows;
         let (tile, pill) = (ours && chosen.start_menu == StartMenu::Tile, ours && chosen.start_menu == StartMenu::Pill);
-        let marks = StartIcon::ALL.map(|(icon, _)| (icon, Act::Become(with(&|s| s.start_icon = icon)), icon == chosen.start_icon));
+        // (The user's own is always asked for: so is another in its place.)
+        let act = |icon| if icon == StartIcon::Own { Act::Icons(own_icons::Ask::Start) } else { Act::Become(with(&|s| s.start_icon = icon)) };
+        let marks = StartIcon::ALL.map(|(icon, _)| (icon, act(icon), icon == chosen.start_icon));
+        let tints = icons::start_tints(chosen, self.free == Some(Hue::Start));
         let place = |to| Some(with(&|s| s.start_place = to));
         let over = chosen.start_place == StartPlace::Tile;
         let end = self.rows(x, y, wide, &[
             (
                 say("Icon", "Icono"),
-                say("The picture on the Start button.", "El dibujo del botón de Inicio."),
+                say("The last one is any picture of yours.", "El último es cualquier imagen tuya."),
                 Control::Marks(&marks),
+                tile,
+            ),
+            (
+                say("Icon color", "Color del icono"),
+                say("A picture of several colors keeps its own.", "Una imagen de varios colores conserva los suyos."),
+                Control::Swatches(&tints),
                 tile,
             ),
             (
@@ -1381,6 +1402,7 @@ struct Leaf {
     over: Vec<(Shape, Color)>,
     flags: Vec<(Shape, &'static str)>,
     spots: Vec<(Shape, Act)>,
+    tips: Vec<(Shape, String)>,
     back: Surface,
 }
 
@@ -1437,7 +1459,7 @@ impl Leaf {
         let usage = plan.usage.map(|places| Usage::new(painter, places, texts, scale, &back)).transpose()?;
         let widgets = plan.widgets.into_iter().map(|card| widgets::Card::new(painter, card, &back)).collect::<Result<_>>()?;
         let cards = plan.cards.into_iter().map(|card| icons::Card::new(painter, card, &back)).collect::<Result<_>>()?;
-        Ok(Leaf { plates, dots, numbers, news, usage, icons: plan.icons, faces: None, cards, widgets, light, front, changed: [None, None], over: plan.over, flags: plan.flags, fills: plan.fills, words: plan.words, logos: plan.logos, inked: plan.inked, light_accent: accent::is_light(), spots: plan.spots, back })
+        Ok(Leaf { plates, dots, numbers, news, usage, icons: plan.icons, faces: None, cards, widgets, light, front, changed: [None, None], over: plan.over, flags: plan.flags, fills: plan.fills, words: plan.words, logos: plan.logos, inked: plan.inked, light_accent: accent::is_light(), spots: plan.spots, tips: plan.tips, back })
     }
 
     /// It is as `plan` says from now on, `high` px of it: what shows a choice goes to its place (at once under a slider
@@ -1460,7 +1482,7 @@ impl Leaf {
             if !same {
                 self.rewrite(painter, &mut plan, high, &mut gone)?;
             }
-            (self.spots, self.icons) = (plan.spots, plan.icons);
+            (self.spots, self.tips, self.icons) = (plan.spots, plan.tips, plan.icons);
             if std::mem::replace(&mut self.light_accent, accent::is_light()) != accent::is_light() {
                 self.plates.iter().filter(|plate| plate.2).try_for_each(|plate| edge_knob(&plate.0, plan.scale))?;
             }
@@ -1828,6 +1850,8 @@ pub struct Sheet {
     faces: Option<Faces>,
     /// The card a colour is picked on, while it is out.
     picker: Option<Picker>,
+    /// What the thing under the pointer is for.
+    hint: Option<hint::Hint>,
     /// The list of the languages, while it is out.
     list: Option<languages::List>,
     /// What is being done among the widgets' cards.
@@ -1905,7 +1929,7 @@ impl Sheet {
             let window = Window::new(engine, Some(heard), title(), monitor, PANE)?;
             let doing = Doing::new();
             let body = Body::new(painter, &window, (tab, None, &doing), chosen)?;
-            let mut sheet = Sheet { tab, held: None, pointer: None, hot: None, picked: None, faces: None, picker: None, list: None, doing, body, gone: Vec::new(), window };
+            let mut sheet = Sheet { tab, held: None, pointer: None, hot: None, picked: None, faces: None, picker: None, hint: None, list: None, doing, body, gone: Vec::new(), window };
             sheet.dress(painter)?;
             *open = Some(sheet);
         }
@@ -1930,7 +1954,7 @@ impl Sheet {
 
     /// All of it painted anew: its monitor has another scale, or Windows took the painting device away.
     pub fn renew(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
-        (self.held, self.hot, self.picker, self.list) = (None, None, None, None);
+        (self.held, self.hot, self.picker, self.list, self.hint) = (None, None, None, None, None);
         self.gone.clear();
         self.body = Body::new(painter, &self.window, (self.tab, self.picked.as_deref(), &self.doing), chosen)?;
         self.dress(painter)
@@ -1983,6 +2007,7 @@ impl Sheet {
         let mut to = self.seen(of.whose(), chosen);
         match of {
             Hue::Accent => to.accent = lumbak_core::accent::Accent::Fixed(is),
+            Hue::Start => to.start_tint = icon_look::Tint::Fixed(is),
             Hue::Icons(_, which) => to.icon_look = which.with(icon_look::Tint::Fixed(is), to.icon_look),
         }
         self.done(of.whose(), Said::Chosen(to, last))
@@ -1992,6 +2017,7 @@ impl Sheet {
     fn pick_colour(&mut self, painter: &Painter, chosen: &Settings, of: Hue, at: Shape) -> Result<Said> {
         let is = match of {
             Hue::Accent => accent::rgb(),
+            Hue::Start => chosen.start_tint.colour(accent::rgb()).unwrap_or(FIRST),
             Hue::Icons(whose, which) => which.of(&self.seen(whose, chosen).icon_look).colour(accent::rgb()).unwrap_or(FIRST),
         };
         let body = &self.body;
@@ -2216,6 +2242,7 @@ impl Sheet {
         if let Some(one) = one {
             self.bring_in_sight(one)?;
         }
+        self.hint(painter)?;
         self.light()
     }
 
@@ -2251,6 +2278,7 @@ impl Sheet {
             part.exit(0.0, -way)?;
         }
         self.bin(old);
+        self.hint(painter)?;
         self.dress(painter)
     }
 
@@ -2366,6 +2394,12 @@ impl Sheet {
 
     /// Something happened in the window. What the loop has to do about it.
     pub fn hear(&mut self, e: &Event, painter: &Painter, chosen: &Settings) -> Result<Said> {
+        let said = self.heard(e, painter, chosen)?;
+        self.hint(painter)?;
+        Ok(said)
+    }
+
+    fn heard(&mut self, e: &Event, painter: &Painter, chosen: &Settings) -> Result<Said> {
         let (h, trial) = (self.window.hwnd(), TRIAL.load(Relaxed));
         if let Some(said) = self.on_list(e, chosen)? {
             return Ok(said);
@@ -2596,15 +2630,15 @@ mod tests {
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         let texts = [0; 7].map(|_| Text::new(&painter, 13.0, 400, WHITE).unwrap());
-        // The three cards, and: the marks, the two places and the key; the parts (the greeting is only the pill's).
-        for (start_menu, awake) in [(StartMenu::Tile, 5 + 2 + 1 + 5), (StartMenu::Pill, 1 + 6), (StartMenu::Windows, 0)] {
+        // The three cards, and: the marks, their colours, the two places and the key; the parts (the greeting is only the pill's).
+        for (start_menu, awake) in [(StartMenu::Tile, 6 + 9 + 2 + 1 + 5), (StartMenu::Pill, 1 + 6), (StartMenu::Windows, 0)] {
             let chosen = Settings { start_menu, ..Settings::default() };
             let mut plan = Plan::new(&texts, 1.0);
             plan.page(Tab::Start, &chosen, 660.0)?;
             assert_eq!(plan.spots.len(), 3 + awake, "{start_menu:?}");
-            // (One of the five marks and one of the two places are the ones there are.)
+            // (One of the marks, one of their colours and one of the two places are the ones there are.)
             let others = plan.spots.iter().filter(|(_, act)| *act != Act::Become(chosen.clone())).count();
-            assert_eq!(others, 2 + awake - if start_menu == StartMenu::Tile { 2 } else { 0 });
+            assert_eq!(others, 2 + awake - if start_menu == StartMenu::Tile { 3 } else { 0 });
         }
         Ok(())
     }

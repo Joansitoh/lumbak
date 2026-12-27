@@ -230,7 +230,7 @@ mod tests {
         // The keys go over its items, and Enter says which.
         trial.bar.menu_key(0x28)?;
         assert_eq!(trial.bar.menu_key(0x0D)?, Some(Act::Tasks));
-        let thing = offers::Thing { can: offers::Can { elevate: true, place: true, uninstall: true }, on_bar: true, ..Default::default() };
+        let thing = offers::Thing { can: offers::Can { elevate: true, place: true, uninstall: true, ..Default::default() }, on_bar: true, ..Default::default() };
         trial.bar.menu(&trial.engine, &trial.painter, (300.0, 400.0), Some(&About { on: Hit::Found(None), name: "A thing", of: Of::Thing(thing) }))?;
         point(&mut trial, Act::Thing(offers::Do::Place))?;
         trial.seen("menu7-thing")?;

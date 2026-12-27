@@ -98,6 +98,41 @@ pub fn read(block: &[u8], mut icon: impl FnMut(u32) -> Option<Arc<Picture>>) -> 
     Some(all.as_chunks().0.iter().map(one).collect())
 }
 
+/// A window's list of pictures as today's Windows writes one (`ImageList_Write` of its common controls 6, which those of before,
+/// ours, can't read): its header, and a bitmap with all of them side by side in rows. None: it isn't such a list, or not of 32 bits.
+// ponytail: the pictures of one of fewer bits, or with a mask, are not read, and those buttons have none. No player sends any.
+pub fn listed(written: &[u8], most: usize, side: u32) -> Option<Vec<Option<Arc<Picture>>>> {
+    let short = |at: usize| Some(u32::from(u16::from_le_bytes(*written.get(at..)?.first_chunk()?)));
+    let long = |at: usize| Some(u32::from_le_bytes(*written.get(at..)?.first_chunk()?));
+    // "IL", its version, how many there are and there is room for, by how many it grows, how wide and high each is.
+    let (count, w, h) = (short(4)? as usize, short(10)?, short(12)?);
+    if short(0)? != 0x4C49 || short(2)? != 0x0620 || !(1..=side).contains(&w) || !(1..=side).contains(&h) {
+        return None;
+    }
+    // "BM", where its dots are; how wide and high all of it is, from its foot up, 32 bits a dot and as they are.
+    const MAP: usize = 28;
+    let (wide, high) = (long(MAP + 18)?, long(MAP + 22)?);
+    if short(MAP)? != 0x4D42 || short(MAP + 28)? != 32 || long(MAP + 30)? != 0 || wide < w || high > i32::MAX as u32 {
+        return None;
+    }
+    let dots = written.get(MAP.checked_add(long(MAP + 10)? as usize)?..)?.get(..(wide as usize).checked_mul(high as usize)?.checked_mul(4)?)?;
+    let across = wide / w;
+    let one = |n: u32| {
+        let (left, top) = (n % across * w, n / across * h);
+        if top + h > high {
+            return None;
+        }
+        let rows = (top..top + h).flat_map(|y| dots[(((high - 1 - y) * wide + left) * 4) as usize..][..(w * 4) as usize].as_chunks::<4>().0);
+        let mut bgra: Vec<[u8; 4]> = rows.copied().collect();
+        // (Some are written with their colours as they are, and some as much of them as is seen: ours are the last.)
+        if bgra.iter().any(|p| p[..3].iter().any(|c| *c > p[3])) {
+            bgra.iter_mut().for_each(|[b, g, r, a]| [b, g, r].into_iter().for_each(|c| *c = (u32::from(*c) * u32::from(*a) / 255) as u8));
+        }
+        bgra.iter().any(|p| p[3] != 0).then(|| Arc::new(Picture { w, h, bgra: bgra.into_flattened() }))
+    };
+    Some((0..count.min(most) as u32).map(one).collect())
+}
+
 /// Up to the end of what is written, on one line.
 fn words(letters: &[u8]) -> String {
     let letters = letters.as_chunks().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|c| *c != 0);
@@ -321,6 +356,33 @@ mod tests {
         }
         assert!(beside(r"C:\Spotify\other.exe", &four).is_none(), "its folder's name says nothing");
         assert!(!same_player(r"C:\a.exe", r"C:\a.exe"));
+    }
+
+    /// Two of 2 by 1 dots, one over the other, as Windows writes them.
+    #[test]
+    fn todays_list_of_pictures_is_read_and_nothing_else_is() {
+        let mut list = vec![0x49, 0x4C, 0x20, 6, 2, 0, 2, 0, 4, 0, 2, 0, 1, 0];
+        list.resize(28, 0xFF);
+        list.extend([0x42, 0x4D, 0, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 40, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1, 0, 32, 0]);
+        list.resize(28 + 54, 0);
+        // (The last row is the first.) Half of a white, as it is; and green, as much as is seen.
+        list.extend([0, 0, 0, 0, 0, 100, 0, 100, 255, 255, 255, 128, 0, 0, 0, 0]);
+        let read = |list: &[u8]| listed(list, 32, 64).map(|all| all.into_iter().map(|p| p.map(|p| (p.w, p.h, p.bgra.clone()))).collect::<Vec<_>>());
+        let both = vec![Some((2, 1, vec![128, 128, 128, 128, 0, 0, 0, 0])), Some((2, 1, vec![0, 0, 0, 0, 0, 100, 0, 100]))];
+        assert_eq!(read(&list), Some(both));
+        // More said than there are, and cut or changed anywhere: none, or nothing worse.
+        let mut more = list.clone();
+        more[4] = 3;
+        assert_eq!(read(&more).map(|all| (all.len(), all[2].is_none())), Some((3, true)));
+        assert!((0..list.len()).all(|n| read(&list[..n]).is_none()));
+        for n in 0..28 + 54 {
+            for v in [0, 1, 0x7F, 0xFF] {
+                let mut other = list.clone();
+                other[n] = v;
+                _ = read(&other);
+            }
+        }
+        assert!(listed(&list, 32, 1).is_none(), "too big");
     }
 
     #[test]

@@ -13,6 +13,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - **Alt + Tab**: live pictures, icons or a list. Type to find a window; Delete or its X closes it.
 - **Widgets**: system load, AI usage, and your peripherals' battery. Each value of the system widget can be on the bar, or only in the panel a click opens.
 - Move each pill to the left, the middle or the right of the taskbar: right-click it, choose Arrange the bar, and drag them there.
+- The Start button can have any picture of your PC, and any colour: Settings > Start menu.
+- Right-click the recycle bin, in the Start menu or on the taskbar, to empty it.
 - A volume mixer in the quick settings: the button under the volume opens a slider for each app, and stays where it is so another click closes it.
 - Antigravity in the AI usage widget: the 5-hour and weekly limits of Gemini and of Claude/GPT, with the sign-in Antigravity keeps on your PC. It lasts an hour: open Antigravity to renew it.
 - Edit the quick settings in place: the pencil lets you add, remove and drag the buttons.
@@ -54,7 +56,10 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 ### Fixed
 
 - lumbak and its panels are always over your windows: after a full-screen game they could stay behind them.
-- The volume shows once: Windows' own icon no longer comes in among the tray's.
+- The volume shows once: Windows' own icon no longer comes in among the tray's, and its sign no longer comes up over the main pill when you use the volume keys.
+- The buttons Spotify puts under its preview show their pictures, and its like is a heart.
+- A quick press on Discord's mute and deafen buttons is never lost.
+- The lyrics fade evenly at both ends on a screen with HDR.
 - The Start menu closes with its animation instead of vanishing.
 
 ## 2026-12-25

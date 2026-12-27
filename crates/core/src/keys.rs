@@ -1,5 +1,5 @@
 //! The keys a taskbar owns: the Windows key alone (Start) and Win+1 to Win+0 (the bar's first ten
-//! buttons). What to do with each key, decided from its press or release and from what Windows has
+//! buttons), and those of the volume while the bar shows it. What to do with each key, decided from its press or release and from what Windows has
 //! down; the hook that asks is `lumbak_platform::keys`.
 //!
 //! **A release goes where its press went.** Windows sees every Win press, so that Win+E and the rest
@@ -33,6 +33,8 @@ pub enum Action {
     Notes,
     /// The quick settings were asked for (Win+A).
     Quick,
+    /// So many steps up, or down; 0 is mute.
+    Volume(i8),
 }
 
 /// A key's press (its repeats too) or release.
@@ -90,11 +92,19 @@ pub struct Keys {
     hold: Hold,
     /// The numbers we swallowed and are still down, with the time of their last press or repeat.
     taken: [Option<u32>; 12],
+    /// The keys of the volume are ours now; and those of them whose press was.
+    volume: bool,
+    turning: [bool; 3],
 }
 
 impl Keys {
     pub fn new(wants: Wants) -> Self {
         Keys { wants, ..Default::default() }
+    }
+
+    /// The keys of the volume are ours from now on, or Windows'. (Mute, down and up: it shows a sign of its own for them.)
+    pub fn takes_volume(&mut self, on: bool) {
+        self.volume = on;
     }
 
     /// `down`: whether Windows has a key down, not counting this event yet.
@@ -125,6 +135,19 @@ impl Keys {
                 self.hold = if held { Hold::Hidden } else { Hold::Alone };
             }
             return PASS;
+        }
+        if let Some(n) = VOLUME.iter().position(|(vk, _)| *vk == e.vk) {
+            if e.up {
+                return if std::mem::take(&mut self.turning[n]) { SWALLOW } else { PASS };
+            }
+            // (One Windows has down went to it, and the rest follows.)
+            if self.volume && !down(e.vk) {
+                self.turning[n] = true;
+                if self.hold == Hold::Alone {
+                    self.hold = Hold::Hidden;
+                }
+                return Verdict { action: Some(Action::Volume(VOLUME[n].1)), ..SWALLOW };
+            }
         }
         // (Win+N is taken as one more of them: the same press, repeats and release.)
         if let Some(n) = number(e.vk).or(match e.vk {
@@ -193,6 +216,9 @@ const NOTES: usize = 10;
 /// And the same for the quick settings.
 const A: u32 = 0x41;
 const QUICK: usize = 11;
+
+/// The keys of the volume, and what each does.
+const VOLUME: [(u32, i8); 3] = [(0xAD, 0), (0xAE, -1), (0xAF, 1)];
 
 /// Which of the bar's buttons a number key is, from 0.
 fn number(vk: u32) -> Option<usize> {
@@ -353,6 +379,29 @@ mod tests {
             go(next, left - 1);
         }
         go(World::new(BOTH), 6);
+    }
+
+    /// Held, it goes on turning; a press goes whole to whoever had it, and with Win it is no tap.
+    #[test]
+    fn the_volume_is_ours_only_while_the_bar_shows_it() {
+        const UP: u32 = 0xAF;
+        let mut keys = Keys::new(BOTH);
+        let key = |keys: &mut Keys, vk, up, has: &[u32]| {
+            let v = keys.key(Event { vk, up, ours: false, time: 0 }, |k| has.contains(&k));
+            (v.swallow, v.action)
+        };
+        assert_eq!([key(&mut keys, UP, false, &[]), key(&mut keys, UP, true, &[UP])], [(false, None); 2]);
+        keys.takes_volume(true);
+        assert_eq!([key(&mut keys, UP, false, &[]), key(&mut keys, UP, false, &[])], [(true, Some(Action::Volume(1))); 2]);
+        keys.takes_volume(false);
+        assert_eq!(key(&mut keys, UP, true, &[]), (true, None));
+        assert_eq!(key(&mut keys, UP, false, &[]), (false, None));
+        keys.takes_volume(true);
+        assert_eq!([key(&mut keys, UP, false, &[UP]), key(&mut keys, UP, true, &[UP])], [(false, None); 2]);
+        assert_eq!((key(&mut keys, 0xAD, false, &[]).1, key(&mut keys, 0xAE, false, &[]).1), (Some(Action::Volume(0)), Some(Action::Volume(-1))));
+        key(&mut keys, LWIN, false, &[]);
+        key(&mut keys, UP, false, &[LWIN]);
+        assert_eq!(key(&mut keys, LWIN, true, &[LWIN]), (true, None));
     }
 
     enum Step {
