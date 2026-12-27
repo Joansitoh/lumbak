@@ -47,6 +47,8 @@ pub enum Resume {
     Offer(Vec<String>),
     /// They are opening: this one's name, and which it is of how many.
     Opening(String, usize, usize),
+    /// And in the same words and keys: whether lumbak may work with administrators' windows.
+    Admin,
 }
 
 /// What the app knows. It fills this in as things happen, then asks `face` and `next_change`.
@@ -69,6 +71,8 @@ pub struct State {
     pub do_not_disturb: bool,
     /// And until when it is said.
     pub resume: Option<(Resume, Instant)>,
+    /// Until when it is asked whether to work with administrators' windows.
+    pub admin: Option<Instant>,
     pub timer: Option<Timer>,
     pub media: Option<Track>,
     /// The options: the pill doesn't tell of notifications, or of what plays.
@@ -92,6 +96,7 @@ impl Default for State {
             answering: false,
             do_not_disturb: false,
             resume: None,
+            admin: None,
             timer: None,
             media: None,
             hide_notifications: false,
@@ -273,6 +278,9 @@ pub fn behind(state: &State, now: Instant) -> Face {
     {
         return Face::Resume(resume.clone());
     }
+    if state.admin.is_some_and(|until| now < until) {
+        return Face::Resume(Resume::Admin);
+    }
     if let Some(timer) = state.timer
         && timer.state(now) != Status::Over
     {
@@ -300,6 +308,7 @@ pub enum Identity<'a> {
     Notification(u32),
     /// (By the app that opens; none, the question.)
     Resume(&'a str),
+    Admin,
     /// (And whether it is paused: it says so in words.)
     Timer(Kind, bool),
     Media(&'a str),
@@ -315,6 +324,7 @@ pub fn identity(face: &Face) -> Identity<'_> {
         Face::Notification(n) => Identity::Notification(n.id),
         Face::Resume(Resume::Offer(_)) => Identity::Resume(""),
         Face::Resume(Resume::Opening(name, ..)) => Identity::Resume(name),
+        Face::Resume(Resume::Admin) => Identity::Admin,
         Face::Timer { kind, paused, .. } => Identity::Timer(*kind, *paused),
         Face::Media(track) => Identity::Media(&track.title),
         Face::Idle(_) => Identity::Idle,
@@ -336,7 +346,7 @@ pub fn next_change(state: &State, now: Instant) -> Option<Duration> {
     });
     let both = |at| (face(state, at), behind(state, at));
     let shown = both(now);
-    let moments = [volume, notification, resume, second].into_iter().flatten();
+    let moments = [volume, notification, resume, state.admin, second].into_iter().flatten();
     moments.filter(|&at| at > now && both(at) != shown).min().map(|at| at - now)
 }
 
@@ -443,6 +453,15 @@ mod tests {
         let opening = |name: &str, n| Face::Resume(Resume::Opening(name.into(), n, 3));
         assert_ne!(identity(&seen[1].1), identity(&opening("A", 1)));
         assert_ne!(identity(&opening("A", 1)), identity(&opening("B", 2)));
+    }
+
+    /// The other question waits for that one, and goes by itself too.
+    #[test]
+    fn the_two_questions_come_one_after_the_other() {
+        let now = Instant::now();
+        let offer = Resume::Offer(vec!["a".into()]);
+        let s = State { resume: Some((offer.clone(), now + ms(5000))), admin: Some(now + ms(20_000)), hour: 9, ..State::default() };
+        assert_eq!(play(&s, now, 9), [(0, Face::Resume(offer)), (5000, Face::Resume(Resume::Admin)), (20_000, Face::Idle(Greeting::Morning))]);
     }
 
     #[test]

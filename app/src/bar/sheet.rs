@@ -18,6 +18,7 @@
 //! the bar (`widgets`) and what lumbak uses (`usage`). So is the list of the languages (`languages`). The welcome tour, a window
 //! of its own made of the same pieces, is in `welcome`; and the film for who comes from the old lumbak, in `moved`.
 use super::*;
+use crate::admin::Stand;
 use crate::{Event, TRIAL, WM_MOUSELEAVE};
 use lumbak_compose::{Context, Roll, View, Window, flag};
 use lumbak_core::icon_look::{self, IconLook};
@@ -141,6 +142,8 @@ enum Act {
     Ai(widgets::Ask),
     /// The updater's button: what it does is what it says (`crate::update`).
     Update,
+    /// Working with administrators' windows, or no more: Windows is asked, not the settings (`crate::admin`).
+    Admin,
     /// Something of the welcome tour.
     Tour(welcome::Ask),
     /// Something of the film for who comes from the old lumbak.
@@ -210,6 +213,8 @@ enum Control<'a> {
     Slider(Dial, u8),
     /// A switch of something that isn't in the settings: what a click asks for.
     Turn(bool, own_icons::Ask),
+    /// The switch of `Act::Admin`.
+    Admin(bool),
     /// A button. (Nothing to do: there is nothing for it to do now.)
     Button(&'a str, Option<Act>),
     /// Buttons side by side, each with what it asks for (nothing: not now).
@@ -472,6 +477,7 @@ impl Plan<'_> {
             }
             Control::Switch(on, to) => self.switch(*on, to.clone().map(Act::Become), right, y, awake),
             Control::Turn(on, ask) => self.switch(*on, Some(Act::Icons(ask.clone())), right, y, awake),
+            Control::Admin(on) => self.switch(*on, Some(Act::Admin), right, y, awake),
             Control::Marks(marks) => {
                 let boxes = self.over.len();
                 let left = self.choices(38.0, marks, (right, y), Self::mark, awake)?;
@@ -1242,7 +1248,8 @@ impl Plan<'_> {
             }
             Tab::System => {
                 let first = Settings::default().order;
-                let end = self.rows(x, y, inner, &[
+                let stand = crate::admin::stand();
+                let mut rows = vec![
                     (
                         say("Start with Windows", "Iniciar con Windows"),
                         say("lumbak opens when you sign in.", "lumbak se abre al iniciar sesión."),
@@ -1268,7 +1275,12 @@ impl Plan<'_> {
                         Control::Button(say("Put back", "Restablecer"), (ours && (chosen.order, chosen.order_cuts) != (first, None)).then(|| Act::Become(with(&|s| (s.order, s.order_cuts) = (first, None))))),
                         ours,
                     ),
-                ])?;
+                ];
+                if stand != Stand::Hidden {
+                    let row = say("Control administrator windows too", "Controlar también las ventanas de administrador");
+                    rows.insert(1, (row, crate::admin::hint(stand), Control::Admin(matches!(stand, Stand::On | Stand::Asking(true))), true));
+                }
+                let end = self.rows(x, y, inner, &rows)?;
                 self.updates(x, end + self.px(14.0), inner, chosen)?
             }
             Tab::Performance => self.usage(x, y, inner)?,
@@ -2338,6 +2350,9 @@ impl Sheet {
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Update) {
                     crate::update::press();
                 }
+                if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Admin) {
+                    crate::admin::press();
+                }
                 if let Some((_, Act::Become(to))) = self.body.page.leaf.spots.get(n).filter(|(_, act)| *act != Act::Become(chosen.clone())) {
                     return Ok(Said::Chosen(to.clone(), true));
                 }
@@ -2670,7 +2685,7 @@ mod tests {
             plan.page(entry.tab, &from, 660.0)?;
             for (_, act) in &plan.spots {
                 // (The icons, the widgets' cards and the updater's button are every look's.)
-                if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Free(..) | Act::Slide(Dial::Icons(..))) {
+                if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Admin | Act::Free(..) | Act::Slide(Dial::Icons(..))) {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };
@@ -2691,6 +2706,22 @@ mod tests {
         }
         assert!(read.screens != from.screens && read.alt_tab != from.alt_tab && read.load_look != from.load_look && read.load_values != from.load_values);
         assert!(read.hide_automatically && read.apps_by_monitor && read.clock_seconds && read.widgets.is_empty() && !read.load_history && !read.drag_previews);
+        Ok(())
+    }
+
+    /// Working with administrators' windows has its switch only where there is something to turn on, whatever it says.
+    #[test]
+    fn administrators_windows_have_a_switch_only_for_who_can_use_it() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let texts = [0; 7].map(|_| Text::new(&painter, 13.0, 400, WHITE).unwrap());
+        for stand in [Stand::Hidden, Stand::Off, Stand::On, Stand::Asking(true), Stand::Asking(false), Stand::Stale, Stand::Failed] {
+            crate::admin::stands(stand);
+            let mut plan = Plan::new(&texts, 1.0);
+            plan.page(Tab::System, &Settings::default(), 660.0)?;
+            assert_eq!(plan.spots.iter().filter(|(_, act)| *act == Act::Admin).count(), (stand != Stand::Hidden) as usize, "{stand:?}");
+        }
+        crate::admin::stands(Stand::Hidden);
         Ok(())
     }
 

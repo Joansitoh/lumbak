@@ -24,6 +24,7 @@ const THICK: f32 = 2.5;
 const LONGEST: f32 = 240.0;
 const TICK: &str = "\u{E73E}";
 const CROSS: &str = "\u{E711}";
+const SHIELD: &str = "\u{EA18}";
 
 pub(super) struct Asked {
     /// It holds the ring; and this one, which stands where the face begins, what lights a key.
@@ -63,17 +64,21 @@ impl Asked {
 impl Bar {
     pub(super) fn say_resume(&mut self, what: &Resume, icons: &mut Icons) -> Result<()> {
         match what {
-            Resume::Offer(apps) => self.say_offer(apps, icons),
+            Resume::Offer(apps) => {
+                let words = [crate::say("Yes", "Sí"), crate::say("No", "No")];
+                self.say_offer(apps, crate::say("Pick up where you left off?", "¿Seguir donde lo dejaste?"), words, icons)
+            }
+            Resume::Admin => self.say_offer(&[], crate::admin::question(), [crate::admin::yes(), crate::admin::no()], icons),
             Resume::Opening(name, n, of) => self.say_opening(name, *n, *of),
         }
     }
 
-    fn say_offer(&mut self, apps: &[String], icons: &mut Icons) -> Result<()> {
+    /// (With no apps, a shield is in their place: it is about administrators.)
+    fn say_offer(&mut self, apps: &[String], question: &str, words: [&str; 2], icons: &mut Icons) -> Result<()> {
         let (stands, high, side) = (self.stands(), self.px(self.high()), self.px(ICON));
         let middle = |w: f32| ((high - w) / 2.0).round();
         let (step, wide) = (self.px(STEP), side + self.px(STEP) * apps.len().saturating_sub(1) as f32);
-        let question = crate::say("Pick up where you left off?", "¿Seguir donde lo dejaste?");
-        let (pen, words) = if stands { (&self.glyph, [TICK, CROSS]) } else { (&self.face, [crate::say("Yes", "Sí"), crate::say("No", "No")]) };
+        let (pen, words) = if stands { (&self.glyph, [TICK, CROSS]) } else { (&self.face, words) };
         let (qw, qh) = self.face.measure(question)?;
         let after = self.px(PAD) + wide + self.px(GAP);
         let around = self.px(AROUND);
@@ -88,6 +93,7 @@ impl Bar {
         }
         let (w, h) = self.pair((at - self.px(BETWEEN) + around, high));
         let accent = self.accent(false);
+        let (sw, sh) = self.glyph.measure(SHIELD)?;
         let looks = [(accent, accent::ink(accent, accent::WORDS)), (Color { A: 36, ..WHITE }, WHITE)];
         // (Those not here yet are read together, and the face is painted again when they come.)
         apps.iter().for_each(|app| _ = icons.get(app, side as u32));
@@ -101,6 +107,10 @@ impl Bar {
                 let (w, h) = ((p.w as f32 * scale).round(), (p.h as f32 * scale).round());
                 let (x, y) = self.pair((self.px(PAD) + step * n as f32, middle(side)));
                 picture(dc, &p.bgra, (p.w, p.h), (x + ((side - w) / 2.0).round(), y + ((side - h) / 2.0).round()), (w, h))?;
+            }
+            if apps.is_empty() {
+                let (x, y) = self.pair((self.px(PAD), middle(side)));
+                self.glyph.draw(dc, SHIELD, x + ((side - sw) / 2.0).round(), y + ((side - sh) / 2.0).round(), f32::MAX)?;
             }
             if !stands {
                 self.face.draw(dc, question, after, middle(qh), f32::MAX)?;
@@ -139,7 +149,7 @@ impl Bar {
     }
 
     fn offers(&self) -> bool {
-        matches!(self.said, Some(Face::Resume(Resume::Offer(_)))) && !self.unfaced()
+        matches!(self.said, Some(Face::Resume(Resume::Offer(_) | Resume::Admin))) && !self.unfaced()
     }
 
     /// The ring comes and goes with its face, at the pill's end as it is told to be now, and is as full as it says.
@@ -239,6 +249,21 @@ mod tests {
             t.bar.say(&Face::Idle(pill::Greeting::Morning), &mut t.icons, None)?;
             assert!(t.bar.asked.hot.is_none());
             assert!(!matches!(t.bar.beneath(middle(no).0, middle(no).1), Some(Hit::Home(_))), "{name}: no longer asked");
+            Ok(())
+        })
+    }
+
+    /// The other question: the same keys, with their own words, and a shield where the apps are.
+    #[test]
+    fn administrators_windows_are_asked_about_the_same_way() -> Result<()> {
+        each(|name, mut t| {
+            t.bar.say(&Face::Resume(Resume::Admin), &mut t.icons, None)?;
+            looked_at(&t, &format!("admin-{name}"))?;
+            let pill = t.bar.shapes()[1];
+            for (key, says) in t.bar.asked.keys.into_iter().zip([true, false]) {
+                assert!(key.x >= 0.0 && key.y >= 0.0 && key.x + key.w <= pill.w && key.y + key.h <= pill.h, "{name}: {key:?} in {pill:?}");
+                assert!(t.bar.beneath(pill.x + key.x + key.w / 2.0, pill.y + key.y + key.h / 2.0) == Some(Hit::Home(Spot::Resume(says))), "{name}");
+            }
             Ok(())
         })
     }
