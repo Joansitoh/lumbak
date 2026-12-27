@@ -40,6 +40,7 @@ pub mod latest;
 pub mod moved;
 pub(super) mod languages;
 mod seek;
+mod themes;
 mod tiles;
 mod tour;
 mod usage;
@@ -193,6 +194,8 @@ enum Dial {
     Corners,
     /// How much of the bar's colour covers what is behind.
     Ground,
+    /// How much blacker the status panel is.
+    Black,
     /// How many columns the Start menu of blocks has.
     Wide,
     /// Of the icons' look, or of the one an app has of its own.
@@ -204,7 +207,7 @@ impl Dial {
     fn range(self) -> (u8, u8, u8) {
         match self {
             Dial::Corners => (0, 20, 1),
-            Dial::Ground => (0, 100, 5),
+            Dial::Ground | Dial::Black => (0, 100, 5),
             Dial::Wide => (lumbak_core::blocks::LEAST as u8, super::start::WIDEST.load(Relaxed), 1),
             Dial::Icons(_, part) => part.range(),
         }
@@ -220,6 +223,7 @@ impl Dial {
         match self {
             Dial::Corners => chosen.corners,
             Dial::Ground => chosen.bar_tint_strength,
+            Dial::Black => chosen.quick_black,
             // (It may have been made on a wider monitor.)
             Dial::Wide => (chosen.start_blocks.columns as u8).min(self.range().1),
             Dial::Icons(_, part) => part.of(chosen.icon_look),
@@ -235,6 +239,7 @@ impl Dial {
         match self {
             Dial::Corners => to.corners = value,
             Dial::Ground => to.bar_tint_strength = value,
+            Dial::Black => to.quick_black = value,
             Dial::Wide => to.start_blocks.columns = value.into(),
             Dial::Icons(_, part) => *part.at(&mut to.icon_look) = value,
         }
@@ -1951,7 +1956,7 @@ impl Body {
     /// Around the knob of the slider at `track`. (No other knob is as big, and that one is on its track.)
     fn halo(&self, track: Shape) -> Shape {
         let leaf = &self.page.leaf;
-        let knob = leaf.plates.iter().map(|p| p.0.to()).chain(leaf.cards.iter().flat_map(icons::Card::plates)).find(|at| at.w == self.px(KNOB) && at.y >= track.y && at.y < track.y + track.h).unwrap_or(track);
+        let knob = leaf.plates.iter().map(|p| p.0.to()).chain(leaf.cards.iter().flat_map(icons::Card::plates)).chain(leaf.widgets.iter().flat_map(widgets::Card::plates)).find(|at| at.w == self.px(KNOB) && at.y >= track.y && at.y < track.y + track.h).unwrap_or(track);
         let more = self.px(6.0);
         Shape { x: knob.x - more, y: knob.y - more, w: knob.w + 2.0 * more, h: knob.h + 2.0 * more, r: knob.r + more }
     }
@@ -2255,6 +2260,7 @@ impl Sheet {
         match of {
             Hue::Accent => to.accent = lumbak_core::accent::Accent::Fixed(is),
             Hue::Ground => to.bar_tint = icon_look::Tint::Fixed(is),
+            Hue::Quick => to.quick_accent = icon_look::Tint::Fixed(is),
             Hue::Start => to.start_tint = icon_look::Tint::Fixed(is),
             Hue::Icons(_, which) => to.icon_look = which.with(icon_look::Tint::Fixed(is), to.icon_look),
         }
@@ -2266,6 +2272,7 @@ impl Sheet {
         let is = match of {
             Hue::Accent => accent::rgb(),
             Hue::Ground => chosen.bar_tint.colour(accent::rgb()).unwrap_or([TINT.R, TINT.G, TINT.B]),
+            Hue::Quick => chosen.quick_accent.colour(accent::rgb()).or(lumbak_core::theme::named(chosen.quick_theme).accent).unwrap_or_else(accent::rgb),
             Hue::Start => chosen.start_tint.colour(accent::rgb()).unwrap_or(FIRST),
             Hue::Icons(whose, which) => which.of(&self.seen(whose, chosen).icon_look).colour(accent::rgb()).unwrap_or(FIRST),
         };

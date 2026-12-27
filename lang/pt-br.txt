@@ -545,7 +545,7 @@ Pictures ← Imágenes
 Imagens
 
 Power
-Ligar/Desligar
+Energia
 
 Change account settings
 Alterar configurações da conta
@@ -3047,3 +3047,18 @@ Fonte
 
 Of the bar, its panels and these settings. Segoe UI is Windows' own.
 Da barra, dos painéis e daqui. A Segoe UI é a do Windows.
+
+Theme
+Tema
+
+Darkness
+Escuridão
+
+What it shows
+O que mostra
+
+The first is the theme's own.
+A primeira é a do próprio tema.
+
+At 100 %, the panel is black.
+Em 100 %, o painel é preto.

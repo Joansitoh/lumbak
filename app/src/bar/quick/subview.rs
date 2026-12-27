@@ -459,6 +459,11 @@ impl Bar {
     }
 
     /// Its rows say this, if it is one with rows: what is new comes in, if it was seen already. How far down the volume of each app is.
+    /// How round its cards are: no more than those of the panel's theme.
+    fn rounded(&self) -> f32 {
+        self.quick.style.theme.small.round.min(ROUND)
+    }
+
     fn tell_rows(&mut self, painter: &Painter, body: &mut Body, items: Vec<Item>, shows: bool) -> Result<Option<f32>> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
@@ -483,7 +488,7 @@ impl Bar {
             }
             let high = items.iter().map(|item| px(if matches!(item, Item::App(_)) { MIXED } else { LISTED })).sum::<f32>() + 2.0 * px(LIP);
             // (Under its rows, as high as they are: one more or one less and it grows or shrinks.)
-            let card = Shape { x: 0.0, y: 0.0, w: inner, h: high, r: px(ROUND) * soft };
+            let card = Shape { x: 0.0, y: 0.0, w: inner, h: high, r: px(self.rounded()) * soft };
             let part = laying.piece(Key::Card(body.of, over.unwrap_or_default(), items[0].leaves()), Shape { x: edge, y, w: 1.0, h: 1.0, r: 0.0 }, |_| Ok(()))?;
             match &part.inside {
                 Inside::Card(plate) if plate.to() == card => {}
@@ -505,7 +510,7 @@ impl Bar {
                         y += px(MIXED);
                     }
                     Item::Row(row) => {
-                        let at = Shape { x: edge + px(LIP), y, w: inner - 2.0 * px(LIP), h: px(LISTED), r: px(ROUND - LIP) * soft };
+                        let at = Shape { x: edge + px(LIP), y, w: inner - 2.0 * px(LIP), h: px(LISTED), r: px((self.rounded() - LIP).max(0.0)) * soft };
                         y += px(LISTED);
                         // (What is only to be seen answers nothing.)
                         if row.spot != Spot::Ground {
@@ -616,7 +621,7 @@ impl Bar {
             body.long += self.px(LISTED);
         }
         body.long += 2.0 * air;
-        let (was, at) = (card.to(), Shape { x: self.px(EDGE), y: 0.0, w: whole, h: body.long, r: if self.flat() { 0.0 } else { self.px(ROUND) } });
+        let (was, at) = (card.to(), Shape { x: self.px(EDGE), y: 0.0, w: whole, h: body.long, r: if self.flat() { 0.0 } else { self.px(self.rounded()) } });
         if was.h == 0.0 || self.quick.unseen() { card.put(at)? } else if was != at { card.go(at)? }
         Ok(())
     }

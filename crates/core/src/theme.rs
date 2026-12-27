@@ -17,6 +17,16 @@ const FILES: &[(&str, &str)] = &[
     ("candy", include_str!("../themes/candy.toml")),
     ("ember", include_str!("../themes/ember.toml")),
     ("midnight", include_str!("../themes/midnight.toml")),
+    ("neon", include_str!("../themes/neon.toml")),
+    ("vampire", include_str!("../themes/vampire.toml")),
+    ("forest", include_str!("../themes/forest.toml")),
+    ("sunset", include_str!("../themes/sunset.toml")),
+    ("tide", include_str!("../themes/tide.toml")),
+    ("rose", include_str!("../themes/rose.toml")),
+    ("notebook", include_str!("../themes/notebook.toml")),
+    ("phosphor", include_str!("../themes/phosphor.toml")),
+    ("blueprint", include_str!("../themes/blueprint.toml")),
+    ("carbon", include_str!("../themes/carbon.toml")),
 ];
 
 /// How a tile says what it is.

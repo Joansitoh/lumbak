@@ -74,6 +74,8 @@ pub(super) enum Hue {
     Accent,
     /// The bar's glass.
     Ground,
+    /// What is on in the status panel.
+    Quick,
     /// The mark of Start's tile.
     Start,
     Icons(Whose, Which),
@@ -283,6 +285,12 @@ pub(super) fn grounds(chosen: &Settings, free: bool) -> Vec<(Swatch, Act, bool)>
     let offered = std::iter::once((Swatch::Auto, Tint::Own)).chain(greys.iter().copied().map(paint)).chain([(Swatch::Live(accent::LIVE), Tint::Accent)]).chain(colours.iter().copied().map(paint));
     let all = offered.map(|(swatch, tint)| (swatch, Act::Become(Settings { bar_tint: tint, ..chosen.clone() }), !free && tint == chosen.bar_tint)).collect();
     with_free(all, chosen.bar_tint.colour(accent::rgb()).map(ground), Act::Free(Hue::Ground))
+}
+
+/// Those of the status panel: its theme's own, or any other.
+pub(super) fn quick_tints(chosen: &Settings, free: bool) -> Vec<(Swatch, Act, bool)> {
+    let own = lumbak_core::theme::named(chosen.quick_theme).accent.map_or(Swatch::Live(accent::LIVE), |own| Swatch::Paint(colour(own)));
+    swatches(own, &[], chosen.quick_accent, free, |tint| Act::Become(Settings { quick_accent: tint, ..chosen.clone() }), Act::Free(Hue::Quick))
 }
 
 /// Those of the mark of Start's tile: white, as it is, or any other.

@@ -243,8 +243,6 @@ pub(super) struct Laid<'a> {
 }
 
 /// A card as it shows.
-// ponytail: the light over a slider looks for its knob among the page's own plates (`Body::halo`), and these rows have
-// theirs. For when a widget has a slider.
 pub(super) struct Card {
     pub of: Of,
     /// What is under it and holds it all, and cuts what is out of it.
@@ -294,6 +292,17 @@ impl Card {
         leaf.back.place(0.0, y)?;
         self.ground.visual().Children()?.InsertAtBottom(leaf.back.visual())?;
         Ok((key, y, leaf))
+    }
+
+    /// Where its plates are, in the page.
+    pub fn plates(&self) -> impl Iterator<Item = Shape> {
+        let at = self.ground.to();
+        self.rows.iter().flatten().flat_map(move |(_, y, leaf)| {
+            leaf.plates.iter().map(move |(plate, ..)| {
+                let p = plate.to();
+                Shape { x: p.x + at.x, y: p.y + at.y + y, ..p }
+            })
+        })
     }
 
     /// Where a part is in the page, and where it ends.

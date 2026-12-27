@@ -67,6 +67,10 @@ impl<'a> Plan<'a> {
     /// What is under the head: the sections in their order, and then the tiles of each kind, the user's and those there
     /// are to add.
     pub(super) fn quick_parts(&self, parts: &mut Vec<Part<'a>>, w: f32, chosen: &Settings) -> Result<()> {
+        // (Windows' own looks are as Windows has them.)
+        if !chosen.look.flat() {
+            self.theme_parts(parts, w, chosen, self.free)?;
+        }
         let shown = &chosen.quick_sections;
         let rest = Section::ALL.iter().map(|(section, _)| section).filter(|section| !shown.contains(section));
         // The foot is said where it is: at the end.

@@ -16,7 +16,7 @@
 //!
 //! A tile is one piece whatever its shape ([`Form`]): its box grows or shrinks, its sign and its name go from one place to the
 //! other, and only the rest is another ([`Dress`]).
-mod style;
+pub(super) mod style;
 mod subview;
 pub use subview::notes::beam;
 
@@ -886,7 +886,7 @@ impl Bar {
     /// One of the panel's own, as its theme has them: named so, if they have a name.
     fn slide(&self, painter: &Painter, laying: &mut Laying, (id, name): (&str, &str), (at, shows): (Shape, bool), told: (char, Spot, u8)) -> Result<()> {
         let style = &*self.quick.style;
-        let (sliders, rail, (tint, _, on)) = (&style.theme.sliders, style::rail(style, (at.w, at.h)), style.fill());
+        let (sliders, rail, (tint, _, on)) = (&style.theme.sliders, style::rail(style.theme, (style.scale, style.of.flat), (at.w, at.h)), style.fill());
         let inside = matches!(sliders.form, Slide::Block | Slide::Pillar);
         let look = Shown {
             form: sliders.form,
@@ -1120,7 +1120,8 @@ impl Bar {
                     // (Of none: the room it has left.)
                     let Some((one, form)) = of(what) else { continue };
                     let tiles = style.tiles(form);
-                    let (at, by) = placed(one, shape(at, tiles.round), tiles.columns);
+                    let round = style.round_of(form);
+                    let (at, by) = placed(one, shape(at, round), tiles.columns);
                     self.tile_as(painter, &mut laying, q, (one, form), at, by)?;
                     if is_held(what) {
                         continue;
@@ -1136,7 +1137,7 @@ impl Bar {
                     if tiles.form == theme::Form::Under {
                         // (The light goes over its box, and its name answers too.)
                         let high = at.h - px(style::NAMED);
-                        laying.spots.push((Shape { h: high, r: px(tiles.round).min(high / 2.0) * soft, ..at }, spot));
+                        laying.spots.push((Shape { h: high, r: px(round).min(high / 2.0) * soft, ..at }, spot));
                         laying.spots.push((Shape { y: at.y + high, h: at.h - high, ..at }, spot));
                     } else {
                         laying.spots.push((at, spot));
@@ -1403,9 +1404,10 @@ impl Bar {
         // (On a flat bar every corner is square: `at` says it.)
         let soft = if self.flat() { 0.0 } else { 1.0 };
         let put = |p: Place, r: f32| Shape { x: by.0 + p.x, y: by.1 + p.y, w: p.w, h: p.h, r: r.min(p.w / 2.0).min(p.h / 2.0) * soft };
-        let own = put(face.own, px(tiles.round));
+        let round = px(style.round_of(form));
+        let own = put(face.own, round);
         let around = put(face.circle.unwrap_or(face.sign), f32::MAX);
-        let lit = if face.circle == Some(face.lit) { around } else { put(face.lit, px(tiles.round)) };
+        let lit = if face.circle == Some(face.lit) { around } else { put(face.lit, round) };
         // (With no name, where it would come from: its icon.)
         let named = if name.is_empty() { Place { h: nh, ..face.sign } } else { face.name };
         let signs = [put(face.sign, 0.0), put(named, 0.0)];
@@ -1457,7 +1459,7 @@ impl Bar {
         ];
         let Inside::Tile(dress) = &mut part.inside else {
             let circled = style.theme.wide.circle.max(style.theme.small.circle) > 0.0;
-            let circle = if circled { Some(Plate::new(painter, around, Color { A: 26, ..WHITE })?) } else { None };
+            let circle = if circled { Some(Plate::new(painter, around, style.circle(tiles))?) } else { None };
             let (ground, lit_up) = (style.plate(painter, own)?, Plate::new(painter, lit, style.accent)?);
             let over = holder.surface.visual().Children()?;
             for (plate, seen) in [(Some(&lit_up), seen[2]), (circle.as_ref(), seen[1]), (Some(&ground), seen[0])] {
@@ -2082,14 +2084,38 @@ pub(super) mod tests {
 
     /// In every theme all of it is painted, can be clicked and edited, opens its subviews and slides; and so it is in the one of the file
     /// `LUMBAK_THEME` names, for who writes one: docs/THEMES.md.
+    // (In parts, for them to run beside each other.)
     #[test]
-    fn every_theme_has_all_there_is() -> Result<()> {
+    fn every_theme_has_all_there_is_1() -> Result<()> {
+        themes(0)
+    }
+
+    #[test]
+    fn every_theme_has_all_there_is_2() -> Result<()> {
+        themes(1)
+    }
+
+    #[test]
+    fn every_theme_has_all_there_is_3() -> Result<()> {
+        themes(2)
+    }
+
+    #[test]
+    fn every_theme_has_all_there_is_4() -> Result<()> {
+        themes(3)
+    }
+
+    fn themes(part: usize) -> Result<()> {
+        // (One being made is tried by the first alone.)
+        if part > 0 && std::env::var_os("LUMBAK_THEME").is_some() {
+            return Ok(());
+        }
         let tried = std::env::var("LUMBAK_THEME").ok().map(|path| {
             let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
             theme::try_out(&text).unwrap_or_else(|wrong| panic!("{path}: {wrong}"));
             theme::named("tried")
         });
-        let all: Vec<&'static theme::Theme> = tried.map_or_else(|| theme::all().iter().collect(), |one| vec![one]);
+        let all: Vec<&'static theme::Theme> = tried.map_or_else(|| theme::all().iter().skip(part).step_by(4).collect(), |one| vec![one]);
         for (theme, look) in all.into_iter().flat_map(|theme| [(theme, Look::Islands), (theme, Look::Base)]) {
             let mut chosen = Settings { look, quick_theme: theme.id, ..Settings::default() };
             // (Something of each kind, and rows that aren't whole.)
@@ -2108,14 +2134,15 @@ pub(super) mod tests {
             let mut cut = Vec::new();
             for language in [lumbak_core::settings::Language::Es, lumbak_core::settings::Language::PtBr, lumbak_core::settings::Language::En] {
                 crate::lang::choose(language);
-                
                 let style = Style::new(&t.painter, style::Wants::new(&t.bar.chosen, false, 1.5), (10.0, 10.0))?;
                 for (tile, (form, w)) in Tile::ALL.iter().flat_map(|(tile, _)| cells.map(|cell| (*tile, cell))) {
                     let tiles = style.tiles(form);
                     let [glyph, names, state, _] = style.pens(form, tile, false);
                     let said = style.cased(super::told(tile).1);
+                    // (What only opens a page says nothing under its name: that goes over the arrow.)
+                    let arrow = tiles.arrow && tiles.tells() && State { mode: Some(Mode::Balanced), ..State::default() }.views(tile);
                     let (glyph, wide) = (glyph.measure("\u{E701}")?, names.measure(&said)?);
-                    let face = tiles.face((w, t.bar.px(tiles.high)), [glyph, wide, state.measure("On")?], tiles.arrow && tiles.tells(), 1.5);
+                    let face = tiles.face((w, t.bar.px(tiles.high)), [glyph, wide, state.measure("On")?], arrow, 1.5);
                     // (And big enough to be read.)
                     if tiles.form != theme::Form::Icon && (face.name.w < wide.0 || names.measure("x")?.1 < 9.0 * 1.5 * 1.2) {
                         cut.push(format!("{said} takes {:.0} px and has {:.0}", wide.0 / 1.5, face.name.w / 1.5));

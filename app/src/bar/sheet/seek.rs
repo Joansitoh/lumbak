@@ -295,7 +295,7 @@ mod tests {
                 ("notificaciones", "Notificaciones"), ("música", "Música"), ("spotify", "Música"), ("actualiz", "Actualizaciones"), ("idioma", "Idioma"), ("wifi", "Zona Wi-Fi"),
                 ("monitor", "Monitores"), ("acento", "Color de acento"), ("carrusel", "Carrusel"), ("transparencia", "Efecto de fondo"), ("tecla windows", "Abrir con la tecla Windows"),
             ][..]),
-            (Language::En, &[("restart", "Restart lumbak"), ("calendar", "Calendar"), ("theme", "Style"), ("battery", "Battery percentage"), ("banners", "Hide Windows' own banners"), ("arriba", "")][..]),
+            (Language::En, &[("restart", "Restart lumbak"), ("calendar", "Calendar"), ("theme", "Theme"), ("look", "Style"), ("battery", "Battery percentage"), ("banners", "Hide Windows' own banners"), ("arriba", "")][..]),
         ] {
             crate::lang::choose(language);
             let all = everything(&Settings::default())?;
@@ -359,6 +359,15 @@ mod tests {
             let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
             let _body = Body::new(&painter, &window, (tab, None, &doing), &Settings::default())?;
             lumbak_compose::shot_of(&window, 700)?.keep(&format!("page-{tab}")).map_err(windows::core::Error::from)?;
+        }
+        // And the status panel's card open, with its themes.
+        let mut doing = Doing::new();
+        doing.unfold(Some(widgets::Of::Quick));
+        let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1500 }, PANE)?;
+        let body = Body::new(&painter, &window, (5, None, &doing), &Settings { quick_theme: "tide", ..Settings::default() })?;
+        for (n, down) in [420.0, 900.0].into_iter().enumerate() {
+            body.page.roll.put(down)?;
+            lumbak_compose::shot_of(&window, 700)?.keep(&format!("page-themes-{n}")).map_err(windows::core::Error::from)?;
         }
         Ok(())
     }

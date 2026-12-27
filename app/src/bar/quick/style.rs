@@ -3,6 +3,7 @@
 use super::*;
 use lumbak_compose::{Ground as Floor, arc};
 use lumbak_core::icon_look::{Rgb, Tint as Hue};
+use lumbak_core::panel::{Asked, What};
 use lumbak_core::theme::{self, Case, Font, Form, Ground, Lit, Pattern, Rgba, Slide, Theme, Weight};
 
 /// How high the name under a tile's box is, with what is between them, px at 100 %.
@@ -18,7 +19,7 @@ pub struct Wants {
     /// The accent of the rest of lumbak, as it is now; and whether it is written in our own typeface.
     accent: Rgb,
     ours: bool,
-    flat: bool,
+    pub(super) flat: bool,
     /// The longest name there is under an icon, as it is said now: all of them are written as big as that one fits.
     longest: &'static str,
     /// So many hundredths of its size.
@@ -143,7 +144,7 @@ impl Style {
             little: written(px(11.0), small, fainter(0.785))?,
             count: written(px(theme.sliders.count()), names, ink)?,
             slide: icons(px(theme.sliders.icon), ink)?,
-            huge: written(px(46.0), 300, ink)?,
+            huge: written(px(46.0), if theme.weight == Weight::Heavy { 700 } else { 300 }, ink)?,
             title: written(px(19.0), names, ink)?,
             glyph: icons(px(GLYPH), ink)?,
             mark: icons(px(10.0), fainter(0.55))?,
@@ -187,6 +188,17 @@ impl Style {
         }
     }
 
+    /// How round the tiles of that kind are. (Those there are to add, no more than the theme's small ones.)
+    pub(super) fn round_of(&self, form: super::Form) -> f32 {
+        let round = self.tiles(form).round;
+        if form == super::Form::More { round.min(self.theme.small.round) } else { round }
+    }
+
+    /// What is behind an icon in a circle: with no card under it, that is its card.
+    pub fn circle(&self, tiles: &theme::Tiles) -> Color {
+        if tiles.ground == Ground::Card { Color { A: 26, ..WHITE } } else { self.card }
+    }
+
     /// With what a tile's icon, its name and how it is are written.
     pub(super) fn pens(&self, form: super::Form, tile: Tile, on: bool) -> [Text; 4] {
         let tiles = self.tiles(form);
@@ -202,7 +214,9 @@ impl Style {
             (true, Lit::Words) => (None, self.shade, self.shade),
             _ => (None, self.icon(tile), pens.state.colour()),
         };
-        [pens.sign.tinted(sign), over.map_or(pens.name.clone(), |ink| pens.name.tinted(ink)), pens.state.tinted(state), over.map_or(self.mark.clone(), |ink| self.mark.tinted(ink))]
+        // (Under its box, a name isn't on the accent.)
+        let named = over.filter(|_| tiles.form != Form::Under);
+        [pens.sign.tinted(sign), named.map_or(pens.name.clone(), |ink| pens.name.tinted(ink)), pens.state.tinted(state), over.map_or(self.mark.clone(), |ink| self.mark.tinted(ink))]
     }
 
     /// Of a card, or of what is on it: with its line around it, if the theme has one.
@@ -348,19 +362,19 @@ pub(super) struct Rail {
 }
 
 /// Those of a slider of the theme's in a cell of that size.
-pub(super) fn rail(style: &Style, (w, h): (f32, f32)) -> Rail {
-    let (px, sliders) = (|v: f32| style.px(v), &style.theme.sliders);
+pub(super) fn rail(theme: &Theme, (scale, flat): (f32, bool), (w, h): (f32, f32)) -> Rail {
+    let (px, sliders) = (|v: f32| (v * scale).round(), &theme.sliders);
     // (With no card its icon starts where all else does.)
     let inset = match sliders.ground {
         Ground::Card => px(sliders.pad),
         Ground::Group => px((sliders.pad - 4.0).max(0.0)),
         Ground::None => 0.0,
     };
-    let (mid, soft) = (h / 2.0, if style.of.flat { 0.0 } else { 1.0 });
+    let (mid, soft) = (h / 2.0, if flat { 0.0 } else { 1.0 });
     let r = |side: f32| (px(sliders.round)).min(side / 2.0) * soft;
     // (Half a line of its number, and what its icon and its number take at the ends of a bar.)
     let (icon, line) = (sliders.icon, sliders.count() * 0.67);
-    let (before, after) = (px(icon + 19.0), px(sliders.count() * 3.4));
+    let (before, after) = (px(icon + 19.0), px(if sliders.form == Slide::Bar { sliders.count() * 2.6 + 10.0 } else { sliders.count() * 2.0 + 18.0 }));
     match sliders.form {
         Slide::Bar | Slide::Line | Slide::Ruler => {
             let thick = px(sliders.thick);
@@ -424,3 +438,145 @@ pub(super) fn said(form: Slide, part: f32) -> String {
     if form == Slide::Bar { format!("{much}%") } else { format!("{much}") }
 }
 
+
+/// A small picture of the panel in that theme, to choose it by: its cards, what is on in them, and where its icons and its words
+/// are. (No letters: as small as they would be, nobody would read them.) `colours`: the user's own accent for it, and how much blacker it is.
+pub(in crate::bar) fn picture(theme: &Theme, colours: (Hue, u8), accent: Rgb, at: Shape) -> Vec<(Shape, Color)> {
+    let k = at.w / super::WIDE;
+    let order: Vec<_> = theme.order.iter().copied().filter(|section| *section != lumbak_core::quick::Section::Foot).collect();
+    let stand = if theme.sliders.form == Slide::Pillar { 4 } else { 0 };
+    let lay = |rows: usize| {
+        let asked = Asked { sections: &order, wide: 2, sliders: &[false; 2], mixer: false, small: rows * theme.small.columns - stand, page: 0, edits: false, more: 0, shelf: 0, most: f32::MAX };
+        lumbak_core::panel::lay(theme, super::WIDE, 1.0, &asked)
+    };
+    // (As many rows as there is room for, and one at the least; beside pillars, two.)
+    let least = if stand > 0 { 2 } else { 1 };
+    let laid = (least..=4).rev().map(lay).find(|laid| laid.high * k <= at.h + 0.5).unwrap_or_else(|| lay(least));
+
+    let solid = |top: Color, under: Color| Color { A: 255, ..over(top, under) };
+    let glass = Color { A: 255, R: 34, G: 38, B: 48 };
+    let ground = blacker(theme.ground, colours.1).map_or(glass, |[a, b]| {
+        let half = |n: usize| ((u16::from(a[n]) + u16::from(b[n])) / 2) as u8;
+        solid(tone([half(0), half(1), half(2), half(3)]), glass)
+    });
+    let card = solid(tone(theme.card), ground);
+    let shade = crate::accent::colour(match colours.0 {
+        Hue::Own => theme.accent.unwrap_or(accent),
+        Hue::Accent => accent,
+        Hue::Fixed(own) => own,
+    });
+    let (ink, dim, on) = (tone(theme.ink), tone(theme.dim), crate::accent::ink(shade, crate::accent::WORDS));
+    let lined = (theme.line_px > 0.0 && theme.line[3] > 0).then(|| solid(tone(theme.line), ground));
+
+    let mut all = vec![(Shape { r: 26.0 * k, ..at }, ground)];
+    // Something from the corner of a cell, as big as it is here, on whole pixels.
+    let put = |cell: Place, p: Shape| {
+        let (x, y) = ((at.x + (cell.x + p.x) * k).round(), (at.y + (cell.y + p.y) * k).round());
+        let (w, h) = ((at.x + (cell.x + p.x + p.w) * k).round() - x, (at.y + (cell.y + p.y + p.h) * k).round() - y);
+        Shape { x, y, w: w.max(1.0), h: h.max(1.0), r: (p.r * k).min(w / 2.0).min(h / 2.0).max(0.0) }
+    };
+    let whole = |cell: Place, r: f32| Shape { x: 0.0, y: 0.0, w: cell.w, h: cell.h, r };
+    let carded = |all: &mut Vec<_>, s: Shape| {
+        if let Some(line) = lined {
+            let px = (theme.line_px * k).max(1.0);
+            all.push((s, line));
+            all.push((Shape { x: s.x + px, y: s.y + px, w: s.w - 2.0 * px, h: s.h - 2.0 * px, r: (s.r - px).max(0.0) }, card));
+        } else {
+            all.push((s, card));
+        }
+    };
+    // A line of letters: as high as the small ones are.
+    let words = |p: Place| Shape { x: p.x, y: p.y + p.h * 0.28, w: p.w, h: p.h * 0.5, r: p.h };
+    let sign = |p: Place| Shape { x: p.x + p.w * 0.1, y: p.y + p.h * 0.1, w: p.w * 0.8, h: p.h * 0.8, r: p.w * 0.3 };
+    for (what, cell) in laid.places {
+        if (cell.y + cell.h) * k > at.h {
+            continue;
+        }
+        match what {
+            What::Status => {
+                let high = if theme.status == theme::Status::Number { 34.0 } else { 10.0 };
+                all.push((put(cell, Shape { x: 0.0, y: 6.0, w: high * 2.1, h: high, r: high * 0.3 }), ink));
+            }
+            What::Under(section) => {
+                let r = if section == lumbak_core::quick::Section::Sliders { theme.sliders.round } else { theme.tiles(section == lumbak_core::quick::Section::Wide).round };
+                carded(&mut all, put(cell, whole(cell, r)));
+            }
+            What::Wide(n) | What::Small(n) => {
+                let wide = matches!(what, What::Wide(_));
+                let (tiles, lit) = (theme.tiles(wide), n == if wide { 0 } else { 1 });
+                let face = tiles.face((cell.w, cell.h), [(tiles.icon, tiles.icon), (tiles.text * 3.6, tiles.text * 1.33), (tiles.state * 2.6, tiles.state * 1.33)], false, 1.0);
+                let of = |p: Place, r: f32| Shape { x: p.x, y: p.y, w: p.w, h: p.h, r };
+                if tiles.ground == Ground::Card {
+                    carded(&mut all, put(cell, of(face.own, tiles.round)));
+                }
+                if let Some(circle) = face.circle {
+                    all.push((put(cell, of(circle, f32::MAX)), if tiles.ground == Ground::Card { Color { A: 26, ..WHITE } } else { card }));
+                }
+                if lit && (tiles.lit == Lit::Box || tiles.lit == Lit::Icon && face.circle.is_some()) {
+                    all.push((put(cell, of(face.lit, if face.circle.is_some() && tiles.lit == Lit::Icon { f32::MAX } else { tiles.round })), shade));
+                }
+                let (icon, name, state) = match tiles.lit {
+                    Lit::Box if lit => (on, on, Color { A: 160, ..on }),
+                    Lit::Icon if lit => (if face.circle.is_some() { on } else { shade }, ink, dim),
+                    Lit::Words if lit => (shade, ink, shade),
+                    _ => (theme.icons.get(n % theme.icons.len().max(1)).map_or(ink, |own| crate::accent::colour(*own)), ink, dim),
+                };
+                all.push((put(cell, sign(face.sign)), icon));
+                if tiles.form != Form::Icon {
+                    all.push((put(cell, words(face.name)), if tiles.tells() { name } else { Color { A: (f32::from(name.A) * 0.8) as u8, ..name } }));
+                }
+                if tiles.tells() {
+                    all.push((put(cell, words(face.state)), state));
+                }
+            }
+            What::Slider(n) => {
+                let (sliders, part) = (&theme.sliders, [0.45, 0.72][n % 2]);
+                let (rail, lit) = (rail(theme, (1.0, false), (cell.w, cell.h)), sliders.fill.map_or(shade, tone));
+                let rest = solid(tone(sliders.rest), if sliders.ground == Ground::None { ground } else { card });
+                let inside = matches!(sliders.form, Slide::Block | Slide::Pillar);
+                if sliders.ground == Ground::Card && !inside {
+                    carded(&mut all, put(cell, whole(cell, sliders.round)));
+                }
+                let bar = rail.bar;
+                match sliders.form {
+                    Slide::Dial => {
+                        // (Dots so close together that they are a ring.)
+                        const DOTS: usize = 40;
+                        let (thick, r) = (sliders.thick.max(1.6 / k), bar.w / 2.0);
+                        for dot in 0..=DOTS {
+                            let far = dot as f32 / DOTS as f32;
+                            let (sin, cos) = ((far * 270.0 - 135.0).to_radians()).sin_cos();
+                            let (x, y) = (cell.x + bar.x + r + (r - thick / 2.0) * sin, cell.y + bar.y + r - (r - thick / 2.0) * cos);
+                            let side = thick * k;
+                            all.push((Shape { x: at.x + x * k - side / 2.0, y: at.y + y * k - side / 2.0, w: side, h: side, r: side / 2.0 }, if far <= part { lit } else { rest }));
+                        }
+                    }
+                    Slide::Notches | Slide::Ruler => {
+                        // (Fewer than there are: as close, they would be one.)
+                        let many = (bar.w * k / 4.0).floor().max(4.0);
+                        for n in 0..=many as usize {
+                            let high = if sliders.form == Slide::Ruler && n % 4 != 0 { bar.h * 0.55 } else { bar.h };
+                            let one = put(cell, Shape { x: bar.x + (bar.w - 2.0 / k) * n as f32 / many, y: bar.y + (bar.h - high) / 2.0, w: 2.0 / k, h: high, r: 0.0 });
+                            all.push((one, if n as f32 / many <= part { lit } else { rest }));
+                        }
+                    }
+                    Slide::Pillar => {
+                        // (Its fill is straight at its top and round at its foot: the bare part goes over it.)
+                        all.push((put(cell, bar), rest));
+                        all.push((put(cell, Shape { y: bar.y + bar.h * (1.0 - part), h: bar.h * part, ..bar }), lit));
+                    }
+                    _ => {
+                        all.push((put(cell, bar), rest));
+                        all.push((put(cell, Shape { w: bar.w * part, ..bar }), lit));
+                    }
+                }
+                let icon = sliders.icon;
+                all.push((put(cell, sign(Place { x: rail.sign.0 - icon / 2.0, y: rail.sign.1 - icon / 2.0, w: icon, h: icon })), if inside { crate::accent::ink(lit, crate::accent::SIGNS) } else { ink }));
+                let (wide, high) = (sliders.count() * 1.1, sliders.count() * 1.33);
+                all.push((put(cell, words(Place { x: rail.count.0 - if rail.middle { wide / 2.0 } else { wide }, y: rail.count.1 - high / 2.0, w: wide, h: high })), ink));
+            }
+            _ => {}
+        }
+    }
+    all
+}

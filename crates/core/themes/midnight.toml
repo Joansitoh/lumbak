@@ -1,7 +1,8 @@
+# A night sky: one big number, two golden dials over the stars, and the rest in quiet lines.
 name = "Midnight"
 name_es = "Medianoche"
-about = "The time, big, over a starry sky"
-about_es = "La hora, grande, sobre estrellas"
+about = "Golden dials over a starry sky"
+about_es = "Diales dorados sobre un cielo estrellado"
 accent = "#ffd479"
 ground = "#0d1026fa"
 ground_to = "#251a45fa"
