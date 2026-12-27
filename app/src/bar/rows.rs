@@ -6,10 +6,8 @@
 //! to go to another row is one new target for each strip, and Windows moves them. All that asks where an app is
 //! gets its place along the bar, which is the same in every row; which app is at a place goes by the row in sight. (On a
 //! bar at a side the rows stand too: each is a column, the next one is at its right, and the strips go sideways.)
-use super::sections::Home;
 use super::*;
 use lumbak_compose::{Roll, View};
-use lumbak_core::sections::Section;
 use lumbak_core::flat::{self as places, Span};
 
 /// How long from one row to another, ms: another notch before that takes it on from where it is.
@@ -119,29 +117,25 @@ impl Bar {
         self.flat.as_ref().is_some_and(|f| f.rows.leads(next))
     }
 
-    /// Hold a tile, over the others: in the pill of its section, or on the strip of a flat bar.
-    pub(super) fn hold_tile(&self, tile: &windows::UI::Composition::SpriteVisual, section: Section) -> Result<()> {
+    /// Hold a tile, over the others: in the apps' pill, or on the strip of a flat bar.
+    pub(super) fn hold_tile(&self, tile: &windows::UI::Composition::SpriteVisual) -> Result<()> {
         match &self.flat {
             Some(f) => f.rows.strips[1].hold(tile),
-            None => self.glass_in(section).hold(tile),
+            None => self.apps.hold(tile),
         }
     }
 
-    /// A tile goes from its place `from` to `to`: along its row on a spring; to another row, or to another section's pill, it
-    /// leaves where it is and comes in there. What is left of it, to be binned.
-    pub(super) fn reseat_tile(&self, tile: &Surface, (pill, from): Home, (other, to): Home) -> Result<Option<Surface>> {
-        if pill == other && self.pair(from).1 == self.pair(to).1 {
+    /// A tile goes from its place `from` to `to`: along its row on a spring; to another row it leaves where it is and
+    /// comes in there. What is left of it, to be binned.
+    pub(super) fn reseat_tile(&self, tile: &Surface, from: (f32, f32), to: (f32, f32)) -> Result<Option<Surface>> {
+        if self.pair(from).1 == self.pair(to).1 {
             tile.slide(to.0, to.1)?;
             return Ok(None);
         }
         let left = tile.twin()?;
         left.place(from.0, from.1)?;
-        self.hold_tile(left.visual(), pill)?;
+        self.hold_tile(left.visual())?;
         left.leave()?;
-        if pill != other {
-            tile.visual().Parent()?.Children()?.Remove(tile.visual())?;
-            self.hold_tile(tile.visual(), other)?;
-        }
         tile.put(to.0, to.1)?;
         tile.enter(0.0, 0.0)?;
         Ok(Some(left))
@@ -211,7 +205,7 @@ impl Bar {
         let before = move |n: usize| edge.pair((first + step * (n % was) as f32, (n / was) as f32 * down));
         let mut gone: Vec<Surface> = Vec::new();
         for (n, tile) in self.tiles.iter().enumerate().filter(|(n, _)| Some(*n) != carried && before(*n) != self.tile_to(*n)) {
-            gone.extend(self.reseat_tile(tile, (Section::Centre, before(n)), self.home(n))?);
+            gone.extend(self.reseat_tile(tile, before(n), self.tile_to(n))?);
         }
         let mut old = Vec::new();
         for n in (0..self.marks.len()).filter(|n| before(*n) != self.tile_to(*n)).collect::<Vec<_>>() {

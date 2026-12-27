@@ -57,6 +57,8 @@ pub(super) struct Music {
     keys: Surface,
     signs: Text,
     over: bool,
+    /// It is on the pill, whatever that says.
+    near: bool,
     pause: Option<bool>,
     /// How much the words of the track take. They may be painted with less, in a row that has to fit.
     words: f32,
@@ -84,7 +86,7 @@ impl Music {
         keys.place(((waves.size().0 - px(KEY) * 3.0) / 2.0).round(), ((waves.size().1 - px(KEY)) / 2.0).round())?;
         right.visual().Children()?.InsertAtTop(keys.visual())?;
         let signs = Text::glyphs(painter, px(SIGN), WHITE)?;
-        Ok(Music { stage: Stage::Out, art: None, round: 0.0, arts, left, waves, right, keys, signs, over: false, pause: None, words: 0.0, again: false })
+        Ok(Music { stage: Stage::Out, art: None, round: 0.0, arts, left, waves, right, keys, signs, over: false, near: false, pause: None, words: 0.0, again: false })
     }
 
     pub(super) fn recolour(&self) -> Result<()> {
@@ -197,6 +199,7 @@ impl Bar {
     /// The pointer is on the pill, or not: on it, the player's buttons take the waves' place. (Where they have the room of one, at
     /// a side, they are only in the panel.)
     pub(super) fn over(&mut self, on: bool) -> Result<()> {
+        self.music.near = on;
         let on = on && !self.stands() && self.chosen.pill_waves && self.music.stage != Stage::Out;
         if on == std::mem::replace(&mut self.music.over, on) {
             return Ok(());
@@ -208,6 +211,11 @@ impl Bar {
             (_, Stage::Playing) => 1.0,
         };
         self.music.waves.fade(waves, 140)
+    }
+
+    /// The pointer is on the pill, closed.
+    pub fn on_pill(&self) -> bool {
+        self.music.near && self.open.is_none()
     }
 
     /// The player's button at `x` of the pill, while they show.

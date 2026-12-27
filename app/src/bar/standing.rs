@@ -454,7 +454,7 @@ mod tests {
                 let px = seen.at(x as i32, y as i32);
                 [(px[0], wall.B), (px[1], wall.G), (px[2], wall.R)].into_iter().all(|(is, was)| is.abs_diff(was) < 3)
             };
-            for s in t.bar.shapes().into_iter().filter(|s| s.h > 0.0) {
+            for s in t.bar.shapes() {
                 assert!(!bare(s.x + 5.0, s.y + s.h / 2.0) && !bare(s.x + s.w - 5.0, s.y + s.h / 2.0), "{edge:?} {s:?}");
                 assert!(bare(s.x - 4.0, s.y + s.h / 2.0) && bare(s.x + s.w + 4.0, s.y + s.h / 2.0), "{edge:?} {s:?}");
             }

@@ -46,7 +46,7 @@ impl Bar {
                 if n == self.marks[i].len() {
                     let mark = Plate::new(painter, self.shut(at), colour(marks.asks))?;
                     mark.visual().SetOpacity(0.0)?;
-                    self.glass_in(self.section_of(i)).hold(mark.visual())?;
+                    self.apps.hold(mark.visual())?;
                     self.marks[i].push(mark);
                 }
                 let mark = &self.marks[i][n];
@@ -68,7 +68,7 @@ impl Bar {
     }
 
     /// These go, each into its middle.
-    pub(super) fn unmark(&mut self, marks: Vec<Plate>) -> Result<()> {
+    fn unmark(&mut self, marks: Vec<Plate>) -> Result<()> {
         for mark in &marks {
             mark.go(self.shut(mark.to()))?;
             mark.fade(0.0)?;

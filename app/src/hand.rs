@@ -3,7 +3,6 @@
 use super::*;
 use bar::Dropped;
 use lumbak_core::folders as folding;
-use lumbak_core::sections;
 use lumbak_core::settings::Part;
 use std::io;
 use std::path::Path;
@@ -55,31 +54,6 @@ impl Room<'_> {
         self.show()
     }
 
-    /// The app in the hand on bar `i`, that far `along`, goes to the section it is by now, if it is another: on every bar. One that
-    /// isn't pinned is from then on, or it would have no place there; back in the middle in the same drag, it isn't again.
-    pub fn cross(&mut self, i: usize, along: f32) -> Result<()> {
-        let Some((app, to)) = self.bars[i].crosses(along) else { return Ok(()) };
-        if app == state::COMING {
-            self.apps.coming_to = to;
-        } else {
-            let order = folding::unfold(self.apps.list.iter().map(|b| &b.app));
-            // (A window of nobody's has no name to pin.)
-            if !folding::inside(&app).all(|app| state::is_pinned(self.pins, app)) && !app.starts_with("hwnd:") {
-                let before = order.iter().take_while(|a| !wins::same_key(a, &app)).filter(|a| state::is_pinned(self.pins, a)).count();
-                state::order_pins(self.pins, &order);
-                state::pin(self.pins, &app, Some(before));
-                self.apps.lent = true;
-            }
-            if !sections::send(self.pins, &app, to, &order) {
-                return Ok(());
-            }
-            if to == Section::Centre && std::mem::take(&mut self.apps.lent) {
-                state::unpin(self.pins, &app);
-            }
-        }
-        self.refold()
-    }
-
     /// The pins are written down.
     pub fn save_pins(&self) {
         self.save("the pins", |dir| self.pins.save(dir));
@@ -87,7 +61,6 @@ impl Room<'_> {
 
     /// The button came up on bar `i`. False if nothing was being dragged.
     fn drop(&mut self, i: usize) -> Result<bool> {
-        self.apps.lent = false;
         let dropped = self.bars[i].let_go()?;
         self.bars[i].zones(self.painter)?;
         match dropped {
@@ -103,14 +76,14 @@ impl Room<'_> {
                 self.save_pins();
                 wins_changed(); // (a folder that was open holds others now: see `folders::check`)
             }
-            Some(Dropped::Part(order)) if order != self.chosen.order => {
-                self.chosen.order = order;
+            Some(Dropped::Part(order, cuts)) if (order, cuts) != (self.chosen.order, self.chosen.cuts()) => {
+                self.chosen.set_order(order, cuts);
                 self.save("the settings", |dir| self.chosen.save(dir));
                 for bar in self.bars.iter_mut() {
                     bar.set(self.chosen)?;
                 }
             }
-            Some(Dropped::Part(_)) => {}
+            Some(Dropped::Part(..)) => {}
         }
         unsafe { _ = ReleaseCapture() };
         Ok(true)
@@ -129,7 +102,6 @@ pub fn point(e: &Event, i: usize, room: &mut Room) -> Result<bool> {
         Event::Move(h, x, y) => {
             let before = room.bars[i].carrying();
             let along = room.bars[i].along_at(x, y);
-            room.cross(i, along)?;
             let passed = room.bars[i].haul(room.painter, along)?;
             if room.bars[i].carrying() && !before {
                 // The pointer is ours until the button comes up, wherever it goes.
@@ -145,7 +117,7 @@ pub fn point(e: &Event, i: usize, room: &mut Room) -> Result<bool> {
         }
         Event::Click(_, x, y) => {
             // (On a loose bar a click is nothing.)
-            if !room.drop(i)? && !room.bars[i].loose_at(x, y) {
+            if !room.drop(i)? && !matches!(room.bars[i].hit(x, y), Some(Hit::Part(_))) {
                 return Ok(false);
             }
             room.bars[i].press(None)?;

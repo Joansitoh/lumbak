@@ -5,7 +5,6 @@
 //! On the bar a folder is a button like the others, with a key that says which one it is and what it holds: when that
 //! changes it is another key, and only then is its face painted again. Which one it is ([`own`]) never changes: by that
 //! its name, its sign, its picture and its look are kept (`crate::own_icons`), whatever comes in or goes out of it.
-use crate::sections;
 use crate::state::{self, State, find};
 use crate::wins::{self, Marks};
 use std::time::Duration;
@@ -153,12 +152,6 @@ pub fn tidy(s: &mut State) {
         s.pins.splice(at..at, folder.iter().cloned());
     }
     s.folders.retain(|folder| folder.apps.len() > 1);
-    // (And in one section of the bar, its first one's: out of it, they are where it was.)
-    for folder in s.folders.clone() {
-        let there = sections::of(s, &folder.key());
-        folder.apps.iter().for_each(|app| sections::put(s, app, there));
-    }
-    sections::tidy(s);
     // (Or the next one with its number would come with its picture.)
     let State { folders, icons, plain, looks, .. } = s;
     let there = |key: &str| !is(key) || of(folders, key).is_some();

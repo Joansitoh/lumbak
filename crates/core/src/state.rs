@@ -1,6 +1,5 @@
 //! What the user arranged by hand on the bar, and what the updater remembers. Not options: Settings doesn't show them.
 use crate::own_icons;
-use crate::sections;
 use crate::folders::{self, Folder};
 use crate::icon_look::IconLook;
 use crate::store::{self, Value};
@@ -18,10 +17,6 @@ pub struct State {
     /// Pinned apps, in order: `shell:AppsFolder\...` or the path of the exe, as the open windows' buttons
     /// name their app. Compared ignoring ASCII case.
     pub pins: Vec<String>,
-    /// Those of them that are at the left of the bar and at its right, with the apps in sections (`crate::sections`); the rest
-    /// are in its middle.
-    pub pins_left: Vec<String>,
-    pub pins_right: Vec<String>,
     /// The Start menu's own, once the user has changed them there; none: they are the bar's.
     pub start: Option<Vec<String>>,
     /// Those of Windows' own Start as last read, in its order, which follow them (`crate::start_pins`): each app's key, and
@@ -67,7 +62,7 @@ impl State {
         let folders = t.lists("folder_").enumerate().map(|(n, apps)| Folder::from_line(about.get(n).map_or("", |line| line), apps.to_vec())).collect();
         let start = t.list("start_pins").map(|pins| arrange(pins, &[], &[]));
         let windows = own_icons::from_lines(t.list("windows_start").unwrap_or_default());
-        let mut s = State { pins: list("pins"), pins_left: list("pins_left"), pins_right: list("pins_right"), start, windows, windows_off: list("windows_start_off"), folders, tray_shown: list("tray_shown"), tray_hidden: list("tray_hidden"), icons: own_icons::from_lines(t.list("app_icons").unwrap_or_default()), plain: list("plain_icons"), looks: own_icons::looks(t.list("icon_looks").unwrap_or_default()), tiles_unfolded: t.flag("tiles_unfolded").unwrap_or(false), update_asked: t.int("update_asked").unwrap_or(0), update_tried: t.text("update_tried").unwrap_or_default().to_string(), welcomed: t.flag("welcomed").unwrap_or(false), moved: t.flag("moved").unwrap_or(false) };
+        let mut s = State { pins: list("pins"), start, windows, windows_off: list("windows_start_off"), folders, tray_shown: list("tray_shown"), tray_hidden: list("tray_hidden"), icons: own_icons::from_lines(t.list("app_icons").unwrap_or_default()), plain: list("plain_icons"), looks: own_icons::looks(t.list("icon_looks").unwrap_or_default()), tiles_unfolded: t.flag("tiles_unfolded").unwrap_or(false), update_asked: t.int("update_asked").unwrap_or(0), update_tried: t.text("update_tried").unwrap_or_default().to_string(), welcomed: t.flag("welcomed").unwrap_or(false), moved: t.flag("moved").unwrap_or(false) };
         folders::tidy(&mut s);
         s
     }
@@ -75,7 +70,7 @@ impl State {
     pub fn save(&self, dir: &Path) -> io::Result<()> {
         let list = |l: &[String]| Value::List(l.to_vec());
         let names: Vec<String> = (1..=self.folders.len()).map(|n| format!("folder_{n}")).collect();
-        let mut all = vec![("pins", list(&self.pins)), ("pins_left", list(&self.pins_left)), ("pins_right", list(&self.pins_right))];
+        let mut all = vec![("pins", list(&self.pins))];
         all.extend(self.start.iter().map(|pins| ("start_pins", list(pins))));
         all.extend([("windows_start", Value::List(own_icons::lines(&self.windows))), ("windows_start_off", list(&self.windows_off))]);
         all.extend(names.iter().map(String::as_str).zip(self.folders.iter().map(|f| list(&f.apps))));
@@ -157,7 +152,6 @@ pub fn pin(s: &mut State, app: &str, at: Option<usize>) {
 pub fn unpin(s: &mut State, app: &str) {
     s.pins.retain(|x| !x.eq_ignore_ascii_case(app));
     folders::leave(s, app);
-    sections::leave(s, app);
     folders::tidy(s);
 }
 
@@ -177,8 +171,6 @@ pub fn order_pins(s: &mut State, bar: &[String]) {
 /// `apps` were let go on the bar, whose apps are `bar` with [`COMING`] where they land (last, without it): they are pinned
 /// there, in their order, wherever they were before, also in a folder. The bar's apps from then on.
 pub fn land(s: &mut State, apps: &[String], bar: &[String]) -> Vec<String> {
-    // (With the apps in sections the pins may still have an order of before that.)
-    order_pins(s, bar);
     let mut bar: Vec<String> = bar.iter().filter(|b| find(apps, b).is_none()).cloned().collect();
     apps.iter().for_each(|app| unpin(s, app));
     let at = find(&bar, COMING).unwrap_or(bar.len());
@@ -242,7 +234,7 @@ mod tests {
         let dir = store::default_dir().join("state");
         _ = std::fs::remove_dir_all(&dir);
         assert_eq!(State::load(&dir), State::default());
-        let mut s = State { pins: keys(&[r"shell:AppsFolder\Some.App_x!App", r"C:\Año\a.exe"]), pins_right: keys(&[r"shell:AppsFolder\Some.App_x!App"]), tray_shown: keys(&["7820AE73-23E3-4229-82C1-E41CB67D5B9C"]), tray_hidden: keys(&[r"C:\t.exe:3"]), windows: vec![("Acme.A".into(), r"C:\a.exe".into()), ("x".into(), "x".into())], windows_off: keys(&["x"]), icons: vec![(r"C:\Año\a.exe".into(), r"D:\a.png".into())], plain: keys(&["MSEdge"]), looks: vec![("MSEdge".into(), IconLook { glow: 30, ..IconLook::NONE })], tiles_unfolded: true, update_asked: 1_800_000_000, update_tried: "1.2.3".into(), welcomed: true, moved: true, ..State::default() };
+        let mut s = State { pins: keys(&[r"shell:AppsFolder\Some.App_x!App", r"C:\Año\a.exe"]), tray_shown: keys(&["7820AE73-23E3-4229-82C1-E41CB67D5B9C"]), tray_hidden: keys(&[r"C:\t.exe:3"]), windows: vec![("Acme.A".into(), r"C:\a.exe".into()), ("x".into(), "x".into())], windows_off: keys(&["x"]), icons: vec![(r"C:\Año\a.exe".into(), r"D:\a.png".into())], plain: keys(&["MSEdge"]), looks: vec![("MSEdge".into(), IconLook { glow: 30, ..IconLook::NONE })], tiles_unfolded: true, update_asked: 1_800_000_000, update_tried: "1.2.3".into(), welcomed: true, moved: true, ..State::default() };
         s.save(&dir).unwrap();
         assert_eq!(State::load(&dir), s);
         let clean = s.clone();
@@ -314,13 +306,6 @@ mod tests {
         unpin(&mut s, "not there");
         assert_eq!(s.pins, ["d", "c", "a"]);
         assert!(is_pinned(&s, "D") && !is_pinned(&s, "b"));
-    }
-
-    #[test]
-    fn what_lands_is_pinned_where_the_bar_shows_it_whatever_the_pins_order_was() {
-        let mut s = State { pins: keys(&["c", "a"]), pins_right: keys(&["c"]), ..State::default() };
-        land(&mut s, &keys(&["x"]), &keys(&["a", COMING, "c"]));
-        assert_eq!(s.pins, ["a", "x", "c"]);
     }
 
     /// The pins, and the bar as it is arranged from them, after `apps` land on `bar`; `x` and `y` are open and not pinned.

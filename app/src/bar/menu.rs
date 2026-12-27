@@ -61,7 +61,6 @@ pub enum Act {
     Undo,
     /// Its name is written, in the open folder.
     Rename,
-    /// To that section of the bar.
     /// To that widget's place in the settings; and off the bar with it.
     Configure(Widget),
     Hide(Widget),

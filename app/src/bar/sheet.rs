@@ -1227,7 +1227,7 @@ impl Plan<'_> {
                     (
                         say("Order of the bar", "Orden de la barra"),
                         say("Puts each part of the bar back in its first place.", "Devuelve cada parte de la barra a su sitio original."),
-                        Control::Button(say("Put back", "Restablecer"), (ours && chosen.order != first).then(|| Act::Become(with(&|s| s.order = first)))),
+                        Control::Button(say("Put back", "Restablecer"), (ours && (chosen.order, chosen.order_cuts) != (first, None)).then(|| Act::Become(with(&|s| (s.order, s.order_cuts) = (first, None))))),
                         ours,
                     ),
                 ])?;
@@ -1315,8 +1315,8 @@ impl News {
 /// What a page holds, as it shows: what is under the words (with the plates of what is chosen, and the
 /// light), the words, and over them the knobs.
 struct Leaf {
-    /// Each with how much of it is seen.
-    plates: Vec<(Plate, f32)>,
+    /// Each with how much of it is seen, and whether it is a knob.
+    plates: Vec<(Plate, f32, bool)>,
     /// (And its colour.)
     dots: Vec<(Plate, Tint, f32)>,
     /// (And how much of it is seen.)
@@ -1341,8 +1341,14 @@ struct Leaf {
     inked: Vec<Shape>,
     light_accent: bool,
     over: Vec<(Shape, Color)>,
+    flags: Vec<(Shape, &'static str)>,
     spots: Vec<(Shape, Act)>,
     back: Surface,
+}
+
+/// A knob on a light accent has a line around it: it is white, and so may be what is under it.
+fn edge_knob(knob: &Plate, scale: f32) -> Result<()> {
+    knob.edge(scale.round(), Color { A: if accent::is_light() { 90 } else { 0 }, R: 0, G: 0, B: 0 })
 }
 
 /// A line of a page: how, what, where and the room it has.
@@ -1365,12 +1371,12 @@ impl Leaf {
         let mut plates = Vec::new();
         for moving in &plan.moving {
             let plate = Plate::new(painter, moving.at, if moving.knob { WHITE.into() } else { accent::LIVE })?;
-            if moving.knob && accent::is_light() {
-                plate.edge(scale.round(), Color { A: 90, R: 0, G: 0, B: 0 })?; // (it is white, and so may be what is under it)
+            if moving.knob {
+                edge_knob(&plate, scale)?;
             }
             plate.visual().SetOpacity(moving.opacity)?;
             if moving.knob { inside.InsertAtTop(plate.visual())? } else { inside.InsertAtBottom(plate.visual())? }
-            plates.push((plate, moving.opacity));
+            plates.push((plate, moving.opacity, moving.knob));
         }
         let mut dots = Vec::new();
         for dot in &plan.dots {
@@ -1393,7 +1399,7 @@ impl Leaf {
         let usage = plan.usage.map(|places| Usage::new(painter, places, texts, scale, &back)).transpose()?;
         let widgets = plan.widgets.into_iter().map(|card| widgets::Card::new(painter, card, &back)).collect::<Result<_>>()?;
         let cards = plan.cards.into_iter().map(|card| icons::Card::new(painter, card, &back)).collect::<Result<_>>()?;
-        Ok(Leaf { plates, dots, numbers, news, usage, icons: plan.icons, faces: None, cards, widgets, light, front, changed: [None, None], over: plan.over, fills: plan.fills, words: plan.words, logos: plan.logos, inked: plan.inked, light_accent: accent::is_light(), spots: plan.spots, back })
+        Ok(Leaf { plates, dots, numbers, news, usage, icons: plan.icons, faces: None, cards, widgets, light, front, changed: [None, None], over: plan.over, flags: plan.flags, fills: plan.fills, words: plan.words, logos: plan.logos, inked: plan.inked, light_accent: accent::is_light(), spots: plan.spots, back })
     }
 
     /// It is as `plan` says from now on, `high` px of it: what shows a choice goes to its place (at once under a slider
@@ -1408,15 +1414,18 @@ impl Leaf {
                 number.fade(*now)?;
             }
         }
-        // (With flags among the words, or anything in another place, it is another page.)
-        let rest = plan.logos == self.logos && plan.flags.is_empty() && accent::is_light() == self.light_accent;
+        // (With anything in another place it is another page.)
+        let rest = plan.logos == self.logos && plan.flags == self.flags;
         let same = plan.fills == self.fills && plan.words == self.words && plan.inked == self.inked;
         let laid = plan.fills.iter().map(|f| f.0).eq(self.fills.iter().map(|f| f.0)) && moving.len() == self.plates.len() && plan.dots.len() == self.dots.len() && plan.numbers.len() == self.numbers.len();
-        if plan.logos == self.logos && same && accent::is_light() == self.light_accent || rest && laid {
+        if rest && (same || laid) {
             if !same {
                 self.rewrite(painter, &mut plan, high, &mut gone)?;
             }
             (self.spots, self.icons) = (plan.spots, plan.icons);
+            if std::mem::replace(&mut self.light_accent, accent::is_light()) != accent::is_light() {
+                self.plates.iter().filter(|plate| plate.2).try_for_each(|plate| edge_knob(&plate.0, plan.scale))?;
+            }
             self.tune(&moving, held)?;
             for ((plate, tint, seen), dot) in self.dots.iter_mut().zip(&plan.dots) {
                 // (One of the accent follows it by itself.)
@@ -1449,7 +1458,7 @@ impl Leaf {
             // The new plates start where the old ones are, and go from there. (Those of a row that wasn't there come in
             // their place.)
             let old = self.plates.iter().map(Some).chain(std::iter::repeat(None));
-            plan.moving = moving.iter().zip(old).map(|(m, old)| old.map_or(Moving { opacity: 0.0, ..*m }, |(plate, seen)| Moving { at: plate.to(), opacity: *seen, ..*m })).collect();
+            plan.moving = moving.iter().zip(old).map(|(m, old)| old.map_or(Moving { opacity: 0.0, ..*m }, |(plate, seen, _)| Moving { at: plate.to(), opacity: *seen, ..*m })).collect();
             let mut new = Leaf::made(painter, plan, self.back.size().0 as f32, high)?;
             let (there, here) = (new.back.visual(), self.back.visual());
             there.SetOffset(here.Offset()?)?;
@@ -1526,7 +1535,7 @@ impl Leaf {
 
     /// The plates go to where the settings have them now.
     fn tune(&mut self, moving: &[Moving], at_once: bool) -> Result<()> {
-        for ((plate, seen), moving) in self.plates.iter_mut().zip(moving) {
+        for ((plate, seen, _), moving) in self.plates.iter_mut().zip(moving) {
             if plate.to() != moving.at {
                 if at_once { plate.put(moving.at)? } else { plate.go(moving.at)? }
             }
@@ -2475,6 +2484,35 @@ mod tests {
         Ok(())
     }
 
+    /// Whatever is clicked, only what it changes is seen to change: no page comes through itself, which is a blink of all of it.
+    #[test]
+    fn no_choice_has_the_whole_page_blink() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let texts = [0; 7].map(|_| Text::new(&painter, 13.0, 400, WHITE).unwrap());
+        for look in [settings::Look::Islands, settings::Look::Base, settings::Look::Windows10] {
+            // (With an order of the user's, for there to be one to put back.)
+            let chosen = Settings { look, start_menu: StartMenu::Tile, order_cuts: Some((1, 1)), ..Settings::default() };
+            for entry in entries() {
+                let plan = |chosen: &Settings| {
+                    let mut plan = Plan::new(&texts, 1.0);
+                    plan.page(entry.tab, chosen, 660.0).map(|_| plan)
+                };
+                for (_, act) in &plan(&chosen)?.spots {
+                    let Act::Become(to) = act else { continue };
+                    let mut first = plan(&chosen)?;
+                    first.ink();
+                    let mut leaf = Leaf::new(&painter, first, 660.0, 700.0)?;
+                    for chosen in [to, &chosen] {
+                        let gone = leaf.tell(&painter, plan(chosen)?, 700.0, false)?;
+                        assert!(gone.iter().all(|gone| !gone.is::<Leaf>()), "{look:?}, {}", entry.name);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// On a light accent the words of what is chosen are dark, and none is on lumbak's own; and while an accent is being
     /// picked nothing is painted.
     #[test]
@@ -2509,7 +2547,8 @@ mod tests {
         let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 700, bottom: 700 }, PANE)?;
         window.hold(leaf.back.visual())?;
         accent::follow(yellow, true);
-        assert_eq!(leaf.tell(&painter, plan(Tab::Look, yellow)?, 700.0, false)?.len(), 1);
+        let gone = leaf.tell(&painter, plan(Tab::Look, yellow)?, 700.0, false)?;
+        assert!(!gone.is_empty() && gone.iter().all(|gone| !gone.is::<Leaf>()));
         Ok(())
     }
 

@@ -5,11 +5,10 @@
 //! What is dragged follows the pointer at once (a spring would lag behind it), and what makes room for
 //! it goes on springs. Nothing is painted. The apps change places as they are passed, on every bar;
 //! the pills do only here until the button comes up, so that Esc leaves them as they were.
-use super::sections::Home;
 use super::*;
 use lumbak_compose::Pin;
 use lumbak_core::folders::{self, HOLD, Over};
-use lumbak_core::order::{self, TRAVEL};
+use lumbak_core::order::{self, Cuts, TRAVEL};
 use lumbak_core::settings::Order;
 use std::time::Instant;
 
@@ -26,10 +25,9 @@ enum Held {
     App(String),
     Part {
         part: Part,
-        /// The parts that showed when it was taken, and where: what decides where it lands.
-        parts: Vec<Part>,
-        row: Vec<(f32, f32)>,
+        /// What the bar's order is with it where it is now, and how many of it are at each end.
         order: Order,
+        cuts: Cuts,
     },
     /// What was held has been put back: the button that has still to come up does nothing.
     Nothing,
@@ -53,8 +51,8 @@ pub enum Dropped {
     App,
     /// That app, held long enough over another or over a folder: it goes in with it.
     Into(String, String),
-    /// A pill, and the bar's order now.
-    Part(Order),
+    /// A pill, and the bar's order now, with how many are at each end.
+    Part(Order, Cuts),
     Nothing,
 }
 
@@ -84,8 +82,7 @@ impl Bar {
             mark.fade(0.75)?;
             Ok(Grip { mark, _pin: pin })
         };
-        // (The two sections at the sides stay there: only the parts have an order, and apps are taken from one to another.)
-        self.grips = self.glasses().into_iter().take(Part::ALL.len()).map(grip).collect::<Result<_>>()?;
+        self.grips = self.glasses().into_iter().map(grip).collect::<Result<_>>()?;
         self.open(Some(Panel::Arrange))
     }
 
@@ -107,11 +104,10 @@ impl Bar {
         Ok(())
     }
 
-    /// The pills, in the order of a [`Row`]: those of the apps' sections at the sides only if there are any.
-    pub(super) fn glasses(&self) -> Vec<&Glass> {
+    /// The pills, in the order of [`Part`].
+    pub(super) fn glasses(&self) -> [&Glass; Part::ALL.len()] {
         let [load, ai, devices] = &self.widgets;
-        let parts = [&load.glass, &self.pill, &self.apps, &self.status, &self.clock, &ai.glass, &devices.glass];
-        parts.into_iter().chain(self.wing_glasses()).collect()
+        [&load.glass, &self.pill, &self.apps, &self.status, &self.clock, &ai.glass, &devices.glass]
     }
 
     /// The parts from the left: as chosen, or as they would be with the one in the hand let go now.
@@ -119,6 +115,14 @@ impl Bar {
         match &self.hand {
             Some(Hand { held: Held::Part { order, .. }, .. }) => *order,
             _ => self.chosen.order,
+        }
+    }
+
+    /// How many of them are at each end of the bar: the same.
+    pub(super) fn cuts(&self) -> Cuts {
+        match &self.hand {
+            Some(Hand { held: Held::Part { cuts, .. }, .. }) => *cuts,
+            _ => self.chosen.cuts(),
         }
     }
 
@@ -182,45 +186,15 @@ impl Bar {
     /// dragged if the pointer goes far enough with the button down.
     pub fn grasp(&mut self, x: f32, y: f32) {
         let row = self.shapes();
-        let on = self.loose_app(x, y).or_else(|| self.hit(x, y));
-        let (held, left) = match on {
-            Some(Hit::App(n)) => (Held::App(self.shown[n].0.clone()), self.run(row[self.pill_with(n)]).0 + self.tile_at(n)),
+        let (held, left) = match self.hit(x, y) {
+            Some(Hit::App(n)) => (Held::App(self.shown[n].0.clone()), self.run(row[Part::Apps as usize]).0 + self.tile_at(n)),
             Some(Hit::Part(part)) => {
-                // (A widget's pill takes no place while it is out of sight.)
-                let parts: Vec<Part> = self.order().into_iter().filter(|p| self.has(*p)).collect();
-                let places = parts.iter().map(|p| self.run(row[*p as usize])).collect();
-                (Held::Part { part, parts, row: places, order: self.order() }, self.run(row[part as usize]).0)
+                (Held::Part { part, order: self.order(), cuts: self.cuts() }, self.run(row[part as usize]).0)
             }
             _ => return self.hand = None,
         };
         let from = self.along_at(x, y);
         self.hand = Some(Hand { held, from, off: from - left, moves: false, x: left, onto: None });
-    }
-
-    /// The app there on a loose bar, where the grip of their pill isn't.
-    fn loose_app(&self, x: f32, y: f32) -> Option<Hit> {
-        if self.open != Some(Panel::Arrange) || self.menu.is_some() {
-            return None;
-        }
-        let (row, within) = (self.shapes(), |s: Shape| x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h);
-        let (grip, near) = (self.grip_of_apps(), self.px(GRIP.0));
-        if (x - grip.0).abs() < near && (y - grip.1).abs() < self.px(4.0) || self.stands() && (y - grip.1).abs() < near && (x - grip.0).abs() < self.px(4.0) {
-            return None;
-        }
-        self.app_at(&row, self.along_at(x, y), within).filter(|on| matches!(on, Hit::App(_)))
-    }
-
-    /// The bar is loose, and one of its pills is there.
-    pub fn loose_at(&self, x: f32, y: f32) -> bool {
-        self.loose_app(x, y).is_some() || matches!(self.hit(x, y), Some(Hit::Part(_)))
-    }
-
-    /// The middle of the mark that the apps' pill is taken by.
-    pub(super) fn grip_of_apps(&self) -> (f32, f32) {
-        let at = self.screen.lay(self.shapes()[Part::Apps as usize]);
-        let mark = Shape { x: at.x + at.w / 2.0, y: at.y + at.h - self.px(UNDER) + self.px(GRIP.1) / 2.0, w: 0.0, h: 0.0, r: 0.0 };
-        let mark = self.screen.turn(mark);
-        (mark.x, mark.y)
     }
 
     /// That app, which has just come onto the bar with the pointer at `x` along it (out of a folder), is in the hand by its middle.
@@ -260,25 +234,22 @@ impl Bar {
             self.lay()?;
             let visual = self.tiles[n].visual();
             visual.Parent()?.Children()?.Remove(visual)?;
-            self.hold_tile(visual, self.section_of(n))?; // over the others
+            self.hold_tile(visual)?; // over the others
         }
-        // The places it can go to: those of its section and, on a flat bar, of the row it is in.
+        let (first, slot) = (self.tile_at(0), self.step());
+        let mut x = left - self.run(self.shapes()[Part::Apps as usize]).0 - first;
+        // The places it can go to: on a flat bar, those of the row it is in.
         // ponytail: it can't be taken to another row; the wheel, or a rest on an arrow, could turn them under it.
-        let those = self.those_in(self.section_of(n));
-        let before = those.start + (n - those.start) / self.each() * self.each();
-        let many = (those.end - before).min(self.each());
-        let (first, slot) = (self.tile_at(before), self.step());
-        let x = left - self.run(self.shapes()[self.pill_with(n)]).0 - first;
-        let within = x.clamp(0.0, slot * (many - 1) as f32);
-        let (to_x, to_y) = self.pair((first + within, self.pair(self.tile_to(n)).1));
+        let before = n - n % self.each();
+        let most = slot * ((self.tiles.len() - before).min(self.each()) - 1) as f32;
+        let (to_x, to_y) = self.pair((first + x.clamp(0.0, most), self.pair(self.tile_to(n)).1));
         self.tiles[n].put(to_x, to_y)?;
+        if self.flat() {
+            x = x.clamp(0.0, most) + slot * before as f32;
+        }
         // (A flat bar has no folders. What comes from another program goes in none: over an open app it may be for that one.)
         let comes = self.shown[n].0 == COMING;
-        let joins = |k: usize| if comes { self.has_windows(before + k) } else { !self.flat() && folders::joins(&self.shown[n].0, &self.shown[before + k].0) };
-        let over = match folders::over(if self.flat() { within } else { x } / slot, n - before, many, joins) {
-            Over::Place(k) => Over::Place(before + k),
-            Over::On(k) => Over::On(before + k),
-        };
+        let over = folders::over(x / slot, n, self.tiles.len(), |k| if comes { self.has_windows(k) } else { !self.flat() && folders::joins(&self.shown[n].0, &self.shown[k].0) });
         let on = if let Over::On(k) = over { Some(self.shown[k].0.clone()) } else { None };
         let Some(hand) = self.hand.as_mut() else { return Ok(None) };
         if hand.onto.as_ref().map(|o| &o.0) != on.as_ref() {
@@ -318,15 +289,18 @@ impl Bar {
     }
 
     fn haul_part(&mut self, left: f32, starts: bool) -> Result<()> {
-        let (long, chosen) = (self.screen.long(), self.chosen.order);
-        let Some(Hand { held: Held::Part { part, parts, row, order }, x, .. }) = &mut self.hand else { return Ok(()) };
-        let (part, Some(n)) = (*part, parts.iter().position(|p| p == part)) else { return Ok(()) };
-        *x = left.clamp(0.0, (long - row[n].1).max(0.0)).round();
-        let mut seen = parts.clone();
-        order::shift(&mut seen, n, order::lands(row, n, *x));
-        let (x, mut now) = (*x, chosen);
-        order::among(&mut now, &seen);
-        let other = std::mem::replace(order, now) != now;
+        let ((row, most), long, gap, air) = (self.laid(), self.screen.long(), self.gap(), self.air());
+        let along = self.along(&row, most);
+        let widths = self.order().map(|part| if self.has(part) { self.run(row[part as usize]).1 } else { 0.0 });
+        let Some(Hand { held: Held::Part { part, order, cuts }, x, .. }) = &mut self.hand else { return Ok(()) };
+        let Some(n) = order.iter().position(|p| p == part) else { return Ok(()) };
+        let (part, wide) = (*part, widths[n]);
+        *x = left.clamp(0.0, (long - wide).max(0.0)).round();
+        let x = *x;
+        let (to, now) = order::finds(widths, n, *cuts, x + along + wide / 2.0, long, gap, air);
+        let other = to != n || now != *cuts;
+        order::shift(order, n, to);
+        *cuts = now;
         let glass = self.glasses()[part as usize];
         if starts {
             glass.raise()?;
@@ -354,21 +328,20 @@ impl Bar {
                 }
                 Dropped::App
             }
-            Held::Part { order, .. } => {
-                self.chosen.order = order;
+            Held::Part { order, cuts, .. } => {
+                self.chosen.set_order(order, cuts);
                 self.lay()?;
-                Dropped::Part(order)
+                Dropped::Part(order, cuts)
             }
             Held::Nothing => Dropped::Nothing,
         }))
     }
 
-    /// The bar is about to show the apps in `now`, and those it shows were in `homes`. If they are the same in other places,
-    /// each tile goes to its new one, with its mark, and nothing is painted.
-    pub(super) fn reseat(&mut self, now: &[(String, Marks)], homes: &[Home]) -> Result<()> {
+    /// The bar is about to show the apps in `now`. If they are those it shows in another order, each
+    /// tile goes to its new place, with its mark, and nothing is painted.
+    pub(super) fn reseat(&mut self, now: &[(String, Marks)]) -> Result<()> {
         let from: Option<Vec<usize>> = now.iter().map(|(app, _)| self.shown.iter().position(|s| s.0 == *app)).collect();
-        let moved = |from: &Vec<usize>| from.iter().enumerate().any(|(i, n)| homes[*n] != self.home(i));
-        let Some(from) = from.filter(|from| from.len() == self.shown.len() && moved(from)) else { return Ok(()) };
+        let Some(from) = from.filter(|from| from.len() == self.shown.len() && !from.is_sorted()) else { return Ok(()) };
         let all = std::mem::take(&mut self.shown).into_iter().zip(std::mem::take(&mut self.tiles)).zip(std::mem::take(&mut self.marks));
         let mut all: Vec<_> = all.map(Some).collect();
         for n in &from {
@@ -381,10 +354,8 @@ impl Bar {
         // (The one in the hand is where the pointer has it. The marks are `show`'s.)
         let carried = self.carried();
         let mut gone = Vec::new();
-        for (i, tile) in self.tiles.iter().enumerate() {
-            if let Some(there) = self.leaves(tile, homes[from[i]], i, Some(i) == carried)? {
-                gone.extend(self.reseat_tile(tile, there, self.home(i))?);
-            }
+        for (i, tile) in self.tiles.iter().enumerate().filter(|(i, _)| from[*i] != *i && Some(*i) != carried) {
+            gone.extend(self.reseat_tile(tile, self.tile_to(from[i]), self.tile_to(i))?);
         }
         if !gone.is_empty() {
             self.bin(gone);

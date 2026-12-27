@@ -4,6 +4,7 @@ use crate::ai::Ai;
 use crate::devices::{self, Kind};
 use crate::edge::Edge;
 use crate::icon_look::{IconLook, Tint};
+use crate::order::Cuts;
 use crate::quick::{Section, Tile};
 use crate::store::{self, Table, Value};
 use std::io;
@@ -420,6 +421,8 @@ pub struct Settings {
     pub update_auto: bool,
     /// The parts of the bar, from the left. Always all of them, once each.
     pub order: Order,
+    /// How many of them are at each end of the bar, the rest being in its middle; none: as the look has them (`Settings::cuts`).
+    pub order_cuts: Option<Cuts>,
     pub language: Language,
 }
 
@@ -492,12 +495,30 @@ impl Default for Settings {
             update_channel: Channel::default(),
             update_auto: true,
             order: Part::FIRST,
+            order_cuts: None,
             language: Language::default(),
         }
     }
 }
 
 impl Settings {
+    /// How many of the parts are at each end of the bar: those the user took there, or as the look has them.
+    pub fn cuts(&self) -> Cuts {
+        self.order_cuts.unwrap_or_else(|| self.own_cuts(&self.order))
+    }
+
+    /// As the look has them, in that order: on one bar the apps are in the middle and the rest at the ends; islands are together.
+    fn own_cuts(&self, order: &Order) -> Cuts {
+        let apps = order.iter().position(|part| *part == Part::Apps).unwrap_or(0);
+        if self.look == Look::Base { (apps, order.len() - 1 - apps) } else { (0, 0) }
+    }
+
+    /// The parts go in that order from now on, so many at each end. (As the look would have them: it still says.)
+    pub fn set_order(&mut self, order: Order, cuts: Cuts) {
+        self.order_cuts = Some(cuts).filter(|cuts| *cuts != self.own_cuts(&order));
+        self.order = order;
+    }
+
     /// The edge the bar is at: `position`. (At a side, one of a flat look lies at the bottom, for now.)
     pub fn edge(&self) -> Edge {
         if self.look.flat() && self.position.stands() { Edge::Bottom } else { self.position }
@@ -714,6 +735,10 @@ impl Settings {
                 }
                 parts.try_into().ok()
             }).unwrap_or(d.order),
+            order_cuts: match (t.int("order_left"), t.int("order_right")) {
+                (Some(left), Some(right)) => usize::try_from(left).ok().zip(usize::try_from(right).ok()).filter(|(left, right)| left.saturating_add(*right) <= Part::ALL.len()),
+                _ => None,
+            },
             language: t.text("language").and_then(|code| Language::ALL.iter().find(|l| l.1 == code)).map_or(Language::Auto, |l| l.0),
         }
     }
@@ -823,6 +848,9 @@ impl Settings {
             ("update_channel", text(self.update_channel.name())),
             ("update_auto", Value::Bool(self.update_auto)),
             ("order", Value::List(self.order.iter().map(|part| name(&Part::ALL, *part)).collect())),
+            // (Below zero: the look says.)
+            ("order_left", Value::Int(self.order_cuts.map_or(-1, |cuts| cuts.0 as i64))),
+            ("order_right", Value::Int(self.order_cuts.map_or(-1, |cuts| cuts.1 as i64))),
             ("language", text(self.language.code())),
         ]
     }
@@ -859,6 +887,19 @@ fn each_once<T: PartialEq>(all: impl Iterator<Item = T>) -> Vec<T> {
 mod tests {
     use super::*;
     use crate::icon_look;
+
+    #[test]
+    fn the_look_says_what_is_at_the_ends_until_the_user_does() {
+        let cuts = |look, text: &str| Settings { look, ..Settings::from_table(&store::parse(text)) }.cuts();
+        assert_eq!([cuts(Look::Islands, ""), cuts(Look::Base, "")], [(0, 0), (4, 2)]);
+        assert_eq!([cuts(Look::Islands, "order_left = 1\norder_right = 2"), cuts(Look::Base, "order_left = 1\norder_right = 2")], [(1, 2); 2]);
+        assert_eq!([cuts(Look::Islands, "order_left = 5\norder_right = 3"), cuts(Look::Islands, "order_left = 9223372036854775807\norder_right = 1")], [(0, 0); 2]);
+        let mut s = Settings { look: Look::Base, ..Settings::default() };
+        s.set_order(Part::FIRST, (0, 7));
+        assert_eq!(s.order_cuts, Some((0, 7)));
+        s.set_order(Part::FIRST, (4, 2));
+        assert_eq!(s.order_cuts, None);
+    }
 
     #[test]
     fn saved_and_loaded() {
@@ -933,6 +974,7 @@ mod tests {
             update_channel: Channel::Nightly,
             update_auto: false,
             order: [Part::Clock, Part::Apps, Part::Ai, Part::Pill, Part::Devices, Part::Status, Part::Load],
+            order_cuts: Some((1, 3)),
             language: Language::En,
         };
         for look in [Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::Islands, Look::Base] {

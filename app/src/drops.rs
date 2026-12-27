@@ -1,7 +1,7 @@
 //! What is dragged onto a bar from any other program, the loop's side: a program, a shortcut or an app of Start's is
 //! pinned where it is let go. While it is over a bar there is a place for it among the apps ([`state::COMING`]), which
 //! goes along as an app in the hand does (`hand.rs`, `bar/arrange.rs`): an empty one. And anything at all, held over an
-//! open app, brings its window, to be let go there.
+//! open app, brings its window, to be let go there; or, if it has several, their previews, and held over one of those, that one.
 //!
 //! OLE's calls (`lumbak_platform::drops`) come with the other program waiting: they leave a word, and the loop does the rest.
 use super::*;
@@ -10,8 +10,20 @@ use lumbak_core::state::COMING;
 use lumbak_platform::drops::{Accepts, Drag, accept as hear_of, keys, refuse};
 use std::path::Path;
 
-/// How long something is held over an open app before its window comes, ms.
+/// How long something is held over an open app, or over the preview of a window, before that window comes, ms.
 const HELD: u32 = 500;
+/// And how long the previews wait for it once it is over nothing: on its way to them, there is a gap between.
+const PATIENT: u32 = 400;
+
+/// What something dragged is over, that takes its time.
+#[derive(Clone, PartialEq)]
+enum On {
+    App(String),
+    /// The preview of that window.
+    Window(isize),
+    /// Nothing, with previews that show.
+    Away,
+}
 
 /// What there is to do, for the loop.
 enum Word {
@@ -46,9 +58,9 @@ pub struct Drops {
     /// It was let go, and a worker is seeing what it is: its place waits for it.
     // ponytail: until it says, no other is taken; a path on a server that doesn't answer keeps it for Windows' own while.
     landing: bool,
-    /// The open app it is over, on the bar with that window; the timer that waits to bring its window (0: none); and whether
-    /// that came: from then on what is dragged is for the window, and the bar takes none of it while it stays there.
-    over: Option<(isize, String)>,
+    /// What it is over, on the bar with that window; the timer that waits for what comes of it (0: none); and whether a window
+    /// came: from then on what is dragged is for the window, and the bar takes none of it while it stays there.
+    over: Option<(isize, On)>,
     pub timer: usize,
     came: bool,
 }
@@ -73,24 +85,38 @@ impl Drops {
         match drag {
             Drag::Over { x, y, pins } => {
                 let at = here(x, y);
-                if room.bars[i].peeked().is_some() {
+                if let Some(Hit::Peek(n)) = room.bars[i].hit(at.0, at.1) {
+                    let on = room.bars[i].peeked().and_then(|p| p.1.get(n).copied());
+                    self.hold(on.map(|on| (window, On::Window(on))));
+                    room.bars[i].let_go()?;
+                    close(room)?;
+                    return room.bars[i].point(Some(at));
+                }
+                // (The previews of the app it is over stay, and for a while those of the one it comes from.)
+                let shown = room.bars[i].peeked().map(|p| (p.0, p.1.is_empty()));
+                let over = room.bars[i].held_over(at, pins).map(On::App);
+                if shown.is_some_and(|(of, name)| name || over.is_some() && room.bars[i].hit(at.0, at.1) != Some(of)) {
                     room.bars[i].peek(room.engine, room.painter, None, &[])?;
+                }
+                if over.is_none() && room.bars[i].peeked().is_some() {
+                    self.hold(Some((window, On::Away)));
+                    return room.bars[i].point(Some(at));
                 }
                 // (Over the middle of an open app the others don't start to move: that one would go from under it.)
                 if pins && (room.apps.coming || room.bars[i].held_over(at, true).is_none()) {
                     make_room(room, i, at)?;
                 }
-                self.hold(room.bars[i].held_over(at, pins).map(|app| (window, app)));
+                self.hold(room.bars[i].held_over(at, pins).map(|app| (window, On::App(app))));
                 room.bars[i].point(Some(at))
             }
             Drag::Leave => {
-                self.hold(None);
+                self.hold(room.bars[i].peeked().map(|_| (window, On::Away)));
                 room.bars[i].let_go()?;
                 close(room)?;
                 room.bars[i].point(None)
             }
             // (Let go before Windows had heard that it couldn't be.)
-            Drag::Drop { .. } if self.came => self.hear(Word::Drag(window, Drag::Leave), room),
+            Drag::Drop { x, y, .. } if self.came || { let at = here(x, y); matches!(room.bars[i].hit(at.0, at.1), Some(Hit::Peek(_))) } => self.hear(Word::Drag(window, Drag::Leave), room),
             Drag::Drop { x, y, things } => {
                 self.hold(None);
                 make_room(room, i, here(x, y))?;
@@ -104,39 +130,63 @@ impl Drops {
     }
 
     /// It is over that app now, or over none.
-    fn hold(&mut self, over: Option<(isize, String)>) {
+    fn hold(&mut self, over: Option<(isize, On)>) {
         if over == self.over {
             return;
         }
         if self.timer != 0 {
             unsafe { _ = KillTimer(None, self.timer) };
         }
-        self.timer = if over.is_some() { unsafe { SetTimer(None, 0, HELD, None) } } else { 0 };
+        let wait = over.as_ref().map(|over| if over.1 == On::Away { PATIENT } else { HELD });
+        self.timer = wait.map_or(0, |wait| unsafe { SetTimer(None, 0, wait, None) });
         self.over = over;
         if std::mem::take(&mut self.came) {
             refuse(false);
         }
     }
 
-    /// It has been held over that app long enough: the window of it that was used last comes to the front, if none is there.
-    // ponytail: with several windows Windows' own taskbar opens their previews, to choose. When somebody misses that.
-    pub fn bring(&mut self, room: &mut Room) {
+    /// It has been there long enough. Over an app its window comes to the front, if it isn't there, or the previews of all it has;
+    /// over a preview, that one; and over nothing, they go.
+    pub fn bring(&mut self, room: &mut Room) -> Result<()> {
         unsafe { _ = KillTimer(None, std::mem::take(&mut self.timer)) };
-        let Some((window, app)) = &self.over else { return };
-        let Some(i) = room.bars.iter().position(|b| b.screen.input().0 as isize == *window) else { return };
-        let Some(button) = room.apps.on(i).iter().find(|b| b.app == *app) else { return };
-        let (recent, front) = (button.recent, room.apps.front);
+        let Some((window, on)) = self.over.clone() else { return Ok(()) };
+        let Some(i) = room.bars.iter().position(|b| b.screen.input().0 as isize == window) else { return Ok(()) };
         // (Windows' Start would have to be closed with a key that ends the drag too: what comes from it is for the bar.)
-        if recent == 0 || button.windows.iter().any(|w| w.hwnd == front && !w.minimized) || wins::start_in_front() {
-            return;
+        let front = |w: &wins::Win| w.hwnd == room.apps.front && !w.minimized;
+        let (app, chosen) = match on {
+            On::Away => {
+                self.over = None;
+                return room.bars[i].peek(room.engine, room.painter, None, &[]);
+            }
+            On::Window(chosen) => {
+                let Some(button) = room.apps.on(i).iter().find(|b| b.windows.iter().any(|w| w.hwnd == chosen)) else { return Ok(()) };
+                (button.app.clone(), chosen)
+            }
+            On::App(app) => {
+                let Some(n) = room.apps.on(i).iter().position(|b| b.app == app) else { return Ok(()) };
+                let button = &room.apps.on(i)[n];
+                if button.windows.len() > 1 {
+                    let windows: Vec<(isize, &str)> = button.windows.iter().map(|w| (w.hwnd, &w.title[..])).collect();
+                    return room.bars[i].peek(room.engine, room.painter, Some((Hit::App(n), "")), &windows);
+                }
+                if button.recent == 0 || button.windows.iter().any(front) {
+                    return Ok(());
+                }
+                (app, button.recent)
+            }
+        };
+        if wins::start_in_front() {
+            return Ok(());
         }
-        if room.trial && !wins::ours(recent) {
+        if room.trial && !wins::ours(chosen) {
             eprintln!("would bring a window");
         } else {
-            room.apps.go(app, Click::Bring(recent));
+            room.apps.go(&app, Click::Bring(chosen));
         }
         self.came = true;
         refuse(true);
+        // (What is behind them is what it is for now.)
+        if room.bars[i].peeked().is_some() { room.bars[i].peek(room.engine, room.painter, None, &[]) } else { Ok(()) }
     }
 
     /// What was let go is those apps: they are pinned in the place there is for them.
@@ -146,9 +196,6 @@ impl Drops {
             return close(room);
         }
         let order = state::land(room.pins, apps, &folding::unfold(room.apps.list.iter().map(|b| &b.app)));
-        for app in apps {
-            lumbak_core::sections::send(room.pins, app, room.apps.coming_to, &order);
-        }
         room.apps.coming = false;
         room.apps.reorder(&order, room.pins, room.chosen);
         room.show()?;
@@ -160,10 +207,8 @@ impl Drops {
 
 /// There is a place on every bar for what is at that point of bar `i`, the nearest one to it there.
 fn make_room(room: &mut Room, i: usize, (x, y): (f32, f32)) -> Result<()> {
-    let along = room.bars[i].along_at(x, y);
     if !room.apps.coming {
         let (near, last) = (room.bars[i].place_at((x, y)), room.bars[i].last_in_sight());
-        room.apps.coming_to = room.bars[i].section_on(along);
         room.apps.coming = true;
         room.apps.refold(room.pins, room.chosen);
         // It comes last, and goes at once to where it is; on a flat bar with more rows of apps, in the one that shows.
@@ -171,10 +216,10 @@ fn make_room(room: &mut Room, i: usize, (x, y): (f32, f32)) -> Result<()> {
         let to = [Some(from), near, last].into_iter().flatten().min().unwrap_or(from);
         room.shift(i, from, to)?;
     }
+    let along = room.bars[i].along_at(x, y);
     if !room.bars[i].carrying() {
         room.bars[i].take(COMING.into(), along);
     }
-    room.cross(i, along)?;
     match room.bars[i].haul(room.painter, along)? {
         Some((from, to)) => room.shift(i, from, to),
         None => Ok(()),
@@ -327,10 +372,7 @@ mod tests {
         }
 
         fn bring(&mut self) -> bool {
-            _ = self.with(|drops, room| {
-                drops.bring(room);
-                Ok(())
-            });
+            self.with(|drops, room| drops.bring(room)).unwrap();
             self.drops.came
         }
 
@@ -340,92 +382,6 @@ mod tests {
 
         fn names(&self) -> String {
             self.apps.list.iter().map(|b| b.app.rsplit('\\').next().unwrap_or_default().trim_end_matches(".exe")).collect::<Vec<_>>().join(" ")
-        }
-    }
-
-    /// With the apps in sections: 0 at the left, 1 to 3 in the middle and 4 at the right.
-    fn parted(look: Look, edge: Edge) -> Result<Table> {
-        let mut t = Table::new(look, edge, 5)?;
-        (t.pins.pins_left, t.pins.pins_right) = (vec![t.pins.pins[0].clone()], vec![t.pins.pins[4].clone()]);
-        let chosen = t.chosen.clone();
-        t.trial.bar.set(&chosen)?;
-        t.with(|_, room| room.refold())?;
-        Ok(t)
-    }
-
-    /// How many of the bar's apps are in each section.
-    fn shares(t: &Table) -> [usize; 3] {
-        let mut many = [0; 3];
-        t.apps.list.iter().filter(|b| b.app != COMING).for_each(|b| many[lumbak_core::sections::of(&t.pins, &b.app) as usize] += 1);
-        many
-    }
-
-    #[test]
-    fn what_is_let_go_on_a_section_is_pinned_there() {
-        for (look, edge) in [(Look::Islands, Edge::Bottom), (Look::Base, Edge::Bottom), (Look::Islands, Edge::Left)] {
-            for (over, names, many) in [(0, ["new 0 1 2 3 4", "0 new 1 2 3 4"], [2, 3, 1]), (2, ["0 1 new 2 3 4", "0 1 2 new 3 4"], [1, 4, 1]), (4, ["0 1 2 3 new 4", "0 1 2 3 4 new"], [1, 3, 2])] {
-                let what = format!("{look:?} {edge:?} {over}");
-                let mut t = parted(look, edge).unwrap();
-                let at = t.apps_at()[over];
-                t.hold(at, true).unwrap();
-                let (x, y) = t.point(at);
-                t.drag(Drag::Drop { x, y, things: Vec::new() }).unwrap();
-                t.with(|drops, room| drops.hear(Word::Are(vec![NEW.into()]), room)).unwrap();
-                assert!(names.contains(&t.names().as_str()), "{what}: {}", t.names());
-                assert_eq!(shares(&t), many, "{what}");
-                assert_eq!(t.pins.pins, t.apps.list.iter().map(|b| b.app.clone()).collect::<Vec<_>>(), "{what}");
-            }
-        }
-    }
-
-    /// An app in the hand goes along the bar: from its section to the next as it gets nearer to that one, also to one that
-    /// is empty, and back; and one that isn't pinned stays in the middle.
-    #[test]
-    fn an_app_in_the_hand_goes_from_section_to_section() {
-        for (look, edge) in [(Look::Islands, Edge::Bottom), (Look::Base, Edge::Bottom), (Look::Islands, Edge::Left), (Look::Base, Edge::Top)] {
-            let what = format!("{look:?} {edge:?}");
-            let mut t = parted(look, edge).unwrap();
-            t.trial.bar.arrange(&t.trial.painter).unwrap();
-            let end = t.trial.bar.screen.long() - 1.0;
-            let haul = |t: &mut Table, x: f32| {
-                t.with(|_, room| {
-                    for _ in 0..4 {
-                        room.cross(0, x)?;
-                        if let Some((from, to)) = room.bars[0].haul(room.painter, x)? {
-                            room.shift(0, from, to)?;
-                        }
-                    }
-                    Ok(())
-                })
-                .unwrap()
-            };
-            let grasp = |t: &mut Table, n: usize| {
-                let (x, y) = t.apps_at()[n];
-                t.trial.bar.grasp(x, y);
-                t.trial.bar.along_at(x, y)
-            };
-            // The last one at the left leaves it empty, goes to the other end, and comes back to where there is nobody.
-            let from = grasp(&mut t, 0);
-            haul(&mut t, from + 9.0);
-            for (x, names, many) in [(end, "1 2 3 4 0", [0, 3, 2]), (0.0, "0 1 2 3 4", [1, 3, 1]), (end, "1 2 3 4 0", [0, 3, 2])] {
-                haul(&mut t, x);
-                assert_eq!((t.names().as_str(), shares(&t)), (names, many), "{what} at {x}");
-                assert!(t.trial.bar.carrying(), "{what}");
-                t.trial.agrees_in_hand();
-            }
-            assert!(matches!(t.trial.bar.let_go().unwrap(), Some(bar::Dropped::App)), "{what}");
-            // (Loose, what is under the pointer are its pills.)
-            t.trial.bar.open(None).unwrap();
-            t.trial.agrees();
-            t.trial.bar.arrange(&t.trial.painter).unwrap();
-            // One that is only open.
-            t.apps.all.push(wins::Button { app: NEW.into(), windows: vec![wins::Win { hwnd: FIRST, title: String::new(), app: NEW.into(), minimized: false }], recent: FIRST });
-            t.with(|_, room| room.refold()).unwrap();
-            let n = t.apps.list.iter().position(|b| b.app == NEW).unwrap();
-            let from = grasp(&mut t, n);
-            haul(&mut t, from - 9.0);
-            haul(&mut t, 0.0);
-            assert_eq!(t.names(), "new 1 2 3 4 0", "{what}");
         }
     }
 
@@ -476,7 +432,7 @@ mod tests {
                 let mut t = Table::new(look, edge, 5)?;
                 t.open(&[2, 3])?;
                 let (closed, open) = (t.apps_at()[1], t.apps_at()[2]);
-                let waits = |t: &Table| (t.drops.over.as_ref().map(|o| o.1.clone()), t.drops.timer != 0);
+                let waits = |t: &Table| (t.drops.over.as_ref().map(|o| if let On::App(app) = &o.1 { app.clone() } else { String::new() }), t.drops.timer != 0);
                 t.hold(open, pins)?;
                 assert_eq!((waits(&t), t.gap()), ((Some(t.pins.pins[2].clone()), true), None), "{what}, {pins}");
                 assert!(t.bring(), "{what}, {pins}");
@@ -491,6 +447,39 @@ mod tests {
                 assert_eq!((waits(&t), t.gap().is_some()), ((None, false), pins), "{what}, {pins}");
                 t.drag(Drag::Leave)?;
             }
+            Ok(())
+        });
+    }
+
+    /// Of an app with several windows, held over it, the previews come; and held over one of those, that window.
+    #[test]
+    fn what_is_held_over_a_preview_brings_that_window() {
+        everywhere(|look, edge, what| {
+            let mut t = Table::new(look, edge, 5)?;
+            t.open(&[2])?;
+            let more = wins::Win { hwnd: FIRST + 50, title: String::new(), app: t.pins.pins[2].clone(), minimized: false };
+            let two = t.pins.pins[2].clone();
+            t.apps.all.iter_mut().find(|b| b.app == two).unwrap().windows.push(more);
+            t.with(|_, room| room.refold())?;
+            let app = t.apps_at()[2];
+            t.hold(app, false)?;
+            let came = t.bring();
+            assert_eq!((came, t.trial.bar.peeked().map(|p| p.1.len())), (false, Some(2)), "{what}");
+            // On its way there it is over nothing, and they wait for it.
+            t.drag(Drag::Leave)?;
+            assert!(t.trial.bar.peeked().is_some() && t.drops.timer != 0, "{what}");
+            let (w, h) = t.trial.bar.screen.size();
+            let (across, down) = ((0..w as i32).step_by(20), (0..h as i32).step_by(20));
+            let card = across.flat_map(|x| down.clone().map(move |y| (x as f32, y as f32))).find(|at| t.trial.bar.hit(at.0, at.1) == Some(Hit::Peek(1))).expect(what);
+            t.hold(card, false)?;
+            assert!(matches!(t.drops.over, Some((_, On::Window(on))) if on == FIRST + 50), "{what}");
+            assert!(t.bring() && t.trial.bar.peeked().is_none(), "{what}");
+            // Another time it goes, and so do they.
+            t.drag(Drag::Leave)?;
+            t.hold(app, false)?;
+            assert!(!t.bring() && t.trial.bar.peeked().is_some(), "{what}");
+            t.drag(Drag::Leave)?;
+            assert!(!t.bring() && t.trial.bar.peeked().is_none(), "{what}");
             Ok(())
         });
     }

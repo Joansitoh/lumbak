@@ -12,7 +12,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - **The main pill** shows what's playing with its cover, your notifications (reply from there) and the calendar. Win + N opens it, and Win + A the quick settings.
 - **Alt + Tab**: live pictures, icons or a list. Type to find a window; Delete or its X closes it.
 - **Widgets**: system load, AI usage, and your peripherals' battery.
-- Keep some apps at the left or the right of the taskbar: right-click it, choose to arrange it, and drag them there.
+- Move each pill to the left, the middle or the right of the taskbar: right-click it, choose Arrange the bar, and drag them there.
 - A volume mixer in the quick settings: the button under the volume opens a slider for each app.
 - Edit the quick settings in place: the pencil lets you add, remove and drag the buttons.
 
@@ -21,6 +21,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The icons' background takes any color, as their border does.
 - The calendar can open from the clock instead of the main pill (Settings > Taskbar > Clock).
 - Turn the wheel over an app whose previews are open to change its volume, as over the previews themselves; the preview shows the level, and hides it again when you stop.
+- Drag a file over an app with several windows to see their previews, and over one of those to bring that window.
+- A notification on the main pill stays while the pointer is on it.
 - An app you open from the taskbar shows a ring over its icon until its window comes.
 - A click on an app with several windows always goes to the next one.
 - Pausing a timer and changing an option in Settings fade only what changes, without a blink.

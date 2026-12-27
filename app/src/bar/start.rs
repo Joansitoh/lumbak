@@ -20,7 +20,6 @@ use super::*;
 use lumbak_compose::{Piece, Roll, Stand, View};
 use lumbak_core::field::Field;
 use lumbak_core::search::{Entry, Index, Started};
-use lumbak_core::sections::Section;
 use lumbak_core::settings::{Settings, StartIcon, StartMenu, StartPlace};
 use lumbak_platform::{power, programs, start_pins};
 use std::ops::Range;
@@ -735,7 +734,7 @@ impl Bar {
         for (i, tile) in self.tiles.iter().enumerate() {
             self.glide(tile, self.tile_at(i), 0.0)?;
         }
-        for mark in self.those_in(Section::Centre).filter_map(|n| self.marks.get(n)).flatten() {
+        for mark in self.marks.iter().flatten() {
             let (from, long) = self.run(mark.to());
             mark.go(self.with_run(mark.to(), (from + by, long)))?;
         }

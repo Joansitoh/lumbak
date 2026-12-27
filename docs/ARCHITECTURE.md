@@ -83,18 +83,6 @@ not what is behind the window. So each glass has its backdrop, its shade and all
 (`compose/src/slide.rs`), which expressions keep at the edges of the monitor. Painted once; put on when the row stops
 fitting (1 ms) and taken off once it fits again. Nothing runs for it per frame.
 
-*The apps in sections* (`app/src/bar/sections.rs`, and `lumbak_core::sections` for what is decided). The apps
-are still one list, those at the left first and those at the right last, so Win and a number, the previews and the folders know nothing of it;
-where the list is parted is two numbers (`Seats`). Each section has a glass of its own, for a glass cuts what it holds: the middle one is the
-apps' pill as ever, with Start's tile, and the other two are made when the first app goes there. An app that changes section
-fades out in one pill as it comes into the other, and an empty section shrinks to a point and fades. In Islands the two are at the ends of the monitor
-and the rest of the row between them, with the middle section in the middle of the monitor or as near to it as there is room;
-on Base's one bar they are next to what each end has. An app changes section by dragging it while the bar is being arranged, and only then: `zones.rs` marks the three over the bar.
-Compressing and scrolling are the row's, sections and all. A pin is in the
-middle until its menu says otherwise, or it is dragged: an app in the hand goes to the section it is nearest to by then, an empty one too, and what
-is dropped from another program is pinned in the one it is let go on. An app that isn't pinned is always in the middle. The flat looks have one
-row, as Windows'.
-
 *Windows 10's look* has none of it, and the option is asleep there: Windows 10 has no such choice, and we do as it does (`app/src/bar/rows.rs`).
 The apps that don't fit go to further rows of the list, one row in sight, and two small arrows come at its end; Start, the widgets, the tray and
 the clock stay as they are. How many go in a row is `lumbak_core::flat::row`'s, with tests: with the arrows there may be one less. The tiles and the marks
@@ -650,6 +638,10 @@ springs, and nothing is painted.
   places, on every bar. The pins' order is saved when it is let go. An app that isn't pinned can go anywhere too, also among the
   pins, and that doesn't pin it (v1's rule): it keeps that place while it is open, and opened again it goes last. Pinned
   or unpinned from its menu, it stays where it is.
+- *Where each pill is*: the parts have one order (`order`), and two numbers say how many of them are at each end of the bar (`Settings::cuts`; none are
+  saved until the user takes one there: islands are together in the middle, and one bar has the apps there and the rest at its ends). A pill in
+  the hand goes to the place, of all it could have, whose middle is the nearest to its own (`lumbak_core::order::finds`), which asks nothing of where
+  the others are now, so nothing trembles. Meanwhile `zones.rs` marks the two ends and the middle, and an empty one says its name.
 - *The pills*, with the bar loose: "Arrange the bar" in its menu. They go a little apart, each with a mark on it, and nothing on them
   answers. The one taken goes over the others; let go, the order is saved (`order`) and given to every bar. "Done" in the same
   menu, Esc, or a click elsewhere ends it; Esc with a pill in the hand puts that one back. A loose bar is a panel for
@@ -664,7 +656,8 @@ a shortcut or an app dragged from Start, up to 16 at once if all of them are suc
 
 - *Making room* is the arranging above: an empty place (`state::COMING`) is among the apps while the drag is over the bar,
   and it is what is in the hand. The drag goes, and so does the place. One that was pinned already moves; one in a folder comes out of it.
-- *Held over an open app* for half a second, anything at all brings that app's last used window, to be let go in it. From then on the bar takes
+- *Held over an open app* for half a second, anything at all brings its window, to be let go in it; or, of an app with several, their previews, and
+  held over one of those as long, that window. (Over nothing, on its way to them, they wait 400 ms.) From then on the bar takes
   nothing there ("no drop") until the pointer goes on. What could be pinned is over an app only in its middle (0.28 of a slot around it, as for
   a folder), which then doesn't give way: beside it, it is on its way to a place. Not over a folder, nor with Windows' Start in front, which would
   have to be closed by an Escape that ends the drag too.

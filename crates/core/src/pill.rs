@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 
 /// How long the volume stays after each change.
 const VOLUME: Duration = Duration::from_millis(1500);
+/// How long a notification that the pointer was on stays once that leaves, at least.
+const AFTER: Duration = Duration::from_millis(1500);
 /// The same notification again this soon is the same one.
 const REPEAT: Duration = Duration::from_secs(4);
 
@@ -43,6 +45,9 @@ pub struct State {
     pub notification: Option<(Notification, Instant)>,
     /// How long a notification shows, for those still to come.
     pub notification_time: Duration,
+    /// The pointer is on the pill, and on a notification there: that one stays while it is, before anything else.
+    over: bool,
+    held: bool,
     /// Windows is in do not disturb.
     pub do_not_disturb: bool,
     pub timer: Option<Timer>,
@@ -62,6 +67,8 @@ impl Default for State {
             volume: None,
             notification: None,
             notification_time: Duration::from_secs(6),
+            over: false,
+            held: false,
             do_not_disturb: false,
             timer: None,
             media: None,
@@ -87,6 +94,20 @@ impl State {
         }
         self.recent.push((new.title.clone(), new.text.clone(), now));
         self.notification = Some((new, now + self.notification_time));
+        self.held = self.over;
+        true
+    }
+
+    /// The pointer is on the pill now, or not. False if it was already so.
+    pub fn point(&mut self, over: bool, now: Instant) -> bool {
+        if over == self.over {
+            return false;
+        }
+        if let Some((_, until)) = self.notification.as_mut().filter(|_| self.held) {
+            *until = (*until).max(now + AFTER);
+        }
+        self.held = over && matches!(face(self, now), Face::Notification(_));
+        self.over = over;
         true
     }
 
@@ -117,6 +138,9 @@ pub enum Face {
 
 /// The first that applies, from the most pressing to the least.
 pub fn face(state: &State, now: Instant) -> Face {
+    if let Some((notification, _)) = state.notification.as_ref().filter(|_| state.held && !state.silent(now)) {
+        return Face::Notification(notification.clone());
+    }
     if let Some((volume, until)) = state.volume
         && now < until
     {
@@ -267,6 +291,27 @@ mod tests {
         assert_eq!(face(&s, now + ms(2500)), Face::Idle(Greeting::Evening));
         assert_eq!(next_change(&s, now + ms(1000)), Some(ms(1500)));
         assert_eq!(next_change(&s, now + ms(2500)), None);
+    }
+
+    /// Whoever is reading it has it for as long as the pointer is on it, whatever sounds; and a moment more.
+    #[test]
+    fn a_notification_under_the_pointer_stays() {
+        let now = Instant::now();
+        let mut s = State { media: Some(track("song", true)), ..State::default() };
+        s.note(notification(1), now);
+        let (note, song) = (Face::Notification(notification(1)), Face::Media(track("song", true)));
+        assert!(s.point(true, now + ms(3000)) && !s.point(true, now + ms(3001)));
+        s.volume_changed(vol(40), now + ms(3500));
+        assert_eq!(play(&s, now + ms(3500), 9), [(0, note.clone())]);
+        s.point(false, now + ms(20_000));
+        assert_eq!(play(&s, now + ms(20_000), 9), [(0, note.clone()), (1500, song.clone())]);
+        // One that has gone doesn't come back with the pointer; and one that comes under it stays.
+        s.point(true, now + ms(30_000));
+        assert_eq!(face(&s, now + ms(30_000)), song);
+        s.note(notification(2), now + ms(31_000));
+        assert_eq!(play(&s, now + ms(31_000), 9), [(0, Face::Notification(notification(2)))]);
+        s.notification = None;
+        assert_eq!(face(&s, now + ms(32_000)), song);
     }
 
     #[test]

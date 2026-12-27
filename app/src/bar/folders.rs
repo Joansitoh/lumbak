@@ -433,7 +433,8 @@ impl Bar {
 
     /// The pointer moved. The app is taken once it has gone some way, and goes along at once: a copy of it on a plate.
     pub fn folder_move(&mut self, painter: &Painter, icons: &mut Icons, x: f32, y: f32) -> Result<Pulled> {
-        let half = self.px(HAND) / 2.0;
+        let (half, near) = (self.px(HAND) / 2.0, self.px(NEAR));
+        let apps = self.shapes()[Part::Apps as usize];
         let Some(held) = &self.folding.held else { return Ok(Pulled::Not) };
         let (cell, to) = (held.cell, (x - held.grab.0 - half, y - held.grab.1 - half));
         match &held.hold {
@@ -460,7 +461,7 @@ impl Bar {
                 }
                 Ok(Pulled::Goes)
             }
-            Hold::Drag(_) if self.by_apps(x, y, self.px(NEAR)) => {
+            Hold::Drag(_) if x >= apps.x - near && x < apps.x + apps.w + near && y >= apps.y - near && y < apps.y + apps.h + near => {
                 let app = self.folder_app(cell).map(str::to_string);
                 if let Some(Held { hold: Hold::Drag(hand), .. }) = self.folding.held.take() {
                     hand.leave()?; // (the bar's own tile of it comes in its place)
@@ -511,8 +512,7 @@ impl Bar {
         let ring = Plate::new(painter, at, RINGED)?;
         ring.visual().SetOpacity(0.0)?;
         // Under the icons, over the light.
-        let light = self.light_in(self.section_of(k)).visual();
-        light.Parent()?.Children()?.InsertAbove(ring.visual(), light)?;
+        self.light.visual().Parent()?.Children()?.InsertAbove(ring.visual(), self.light.visual())?;
         ring.fade_after(HOLD.as_millis() as u32, 1.0)?;
         self.folding.ring = Some(ring);
         Ok(())

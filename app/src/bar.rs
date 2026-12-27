@@ -51,7 +51,6 @@ mod pull;
 mod quick;
 mod rows;
 pub mod reply;
-pub mod sections;
 #[cfg(test)]
 mod seen;
 mod sheet;
@@ -385,10 +384,10 @@ pub struct Bar {
     face: Text,
     pub letter: Text,
     hot: Option<usize>,
-    /// Which apps are at the left and at the right, with a pill for each (`bar/sections.rs`).
-    parted: sections::Sections,
     /// The apps a click has started, until they show it.
     begun: Vec<starting::Begun>,
+    /// The marks of the bar's two ends and its middle, while a pill is taken from one to another (`bar/zones.rs`).
+    zones: Option<[zones::Zone; 3]>,
     /// What the pills are made of.
     pub look: Look,
     /// The window switcher is on this monitor ([`Bar::lend`]).
@@ -428,8 +427,8 @@ pub struct Bar {
     pub screen: Screen,
 }
 
-/// What there is for each part of the bar, at its place in `Part`; and after them the apps' two sections at the sides.
-type Row = [Shape; sections::PLACES];
+/// What there is for each part of the bar, at its place in `Part`.
+type Row = [Shape; Part::ALL.len()];
 
 impl Bar {
     /// A bar of the look there is in `chosen`, for as long as it lives.
@@ -484,7 +483,7 @@ impl Bar {
         let (home, dates, quick) = (home::Pieces::new(painter, scale)?, home::Pieces::new(painter, scale)?, quick::Pieces::new(painter, scale, [written(px(11.0), 400, Color { A: 200, ..WHITE })?, small])?);
         let music = music::Music::new(painter, sound, scale, edge.stands())?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, parted: Default::default(), begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, gone: Vec::new() };
+        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, gone: Vec::new() };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -589,7 +588,7 @@ impl Bar {
         }
         let (width, height) = (self.screen.long(), self.screen.deep());
         let (h, foot, gap) = (self.px(self.high()), height - self.px(self.lift) + self.sunk(), self.gap());
-        let [left_w, apps_w, right_w] = self.sections_wide();
+        let apps_w = self.px(self.first()) + self.step() * self.shown.len() as f32 + self.px(PAD);
         // (A tray icon and a glyph have some air of their own in their cells.)
         let status_w = self.signs_width() + 2.0 * self.before_tray();
         // Open, the pill is its panel: the same glass, its foot where it was. (At a side it leaves its row: `beside_row`; and
@@ -600,33 +599,29 @@ impl Bar {
         let clock = if open == Some(Panel::Month) { self.dates_size() } else { (self.pair(self.time.size()).0 as f32 + 2.0 * self.ends(), h) };
         // With nothing to tell yet, a widget's pill takes no place: it waits under the edge of the screen.
         let [load, ai, devices] = Widget::ALL.map(|(widget, _)| self.widget_size(widget));
-        let sizes = [load, (pill_w, pill_h), (apps_w, h), (status_w, status_h), clock, ai, devices, (left_w, h), (right_w, h)];
+        let sizes = [load, (pill_w, pill_h), (apps_w, h), (status_w, status_h), clock, ai, devices];
         let widths = sizes.map(|s| s.0);
         let gaps = widths.iter().filter(|w| **w > 0.0).count() as f32 - 1.0;
-        // (One bar goes to the very ends of its edge, and so do the parts there: the corners of the screen are theirs.)
-        let (total, air) = (widths.iter().sum::<f32>() + gaps * gap, if self.base.is_some() { 0.0 } else { self.px(GAP) });
+        let (total, air) = (widths.iter().sum::<f32>() + gaps * gap, self.air());
         let most = (total + 2.0 * air - width).max(0.0).ceil();
-        let mut x = if most > 0.0 { air } else { ((width - total) / 2.0).round() };
         let mut row = widths.map(|w| Shape { x: 0.0, y: foot - h, w, h, r: self.corner(h / 2.0) });
-        if let Some(starts) = self.parted_row(widths, width, gap, air) {
-            row.iter_mut().zip(starts).for_each(|(at, x)| at.x = x);
-        } else {
-            (row[sections::LEFT].x, row[sections::RIGHT].x) = (air, width - air);
-            for part in self.order() {
-                let pill = &mut row[part as usize];
-                pill.x = x;
-                if pill.w > 0.0 {
-                    x += pill.w + gap;
-                }
-            }
+        let order = self.order();
+        for (part, x) in order.into_iter().zip(lumbak_core::order::places(order.map(|part| widths[part as usize]), self.cuts(), width, gap, air)) {
+            row[part as usize].x = x;
         }
-        for (n, (at, (w, tall))) in row.iter_mut().zip(sizes).enumerate() {
+        for (at, (w, tall)) in row.iter_mut().zip(sizes) {
             *at = match w {
-                0.0 if !sections::is_section(n) => Shape { y: height + self.px(8.0), w: h, ..*at },
+                0.0 => Shape { y: height + self.px(8.0), w: h, ..*at },
                 _ => Shape { y: foot - tall, h: tall, r: self.corner(if tall > h { self.px(28.0) } else { h / 2.0 }), ..*at },
             };
         }
         (row.map(|s| self.screen.turn(s)), most)
+    }
+
+    /// From the ends of the screen to the first pill and the last.
+    // (One bar goes to the very ends of its edge, and so do the parts there: the corners of the screen are theirs.)
+    fn air(&self) -> f32 {
+        if self.base.is_some() { 0.0 } else { self.px(GAP) }
     }
 
     /// So many px towards what a panel stands on: its foot, or its top in one that hangs.
@@ -667,7 +662,7 @@ impl Bar {
         // (Its pills, or its one bar and the panels it has had.)
         let own = match &self.base {
             Some(b) => std::iter::once(&b.ground).chain(self.boards.iter().flatten()).collect(),
-            None => self.glasses(),
+            None => self.glasses().to_vec(),
         };
         own.into_iter().chain(self.peek.as_ref().map(|p| &p.glass)).try_for_each(|glass| glass.look(&self.screen, look))
     }
@@ -680,7 +675,7 @@ impl Bar {
         if (was.pill_waves, was.pill_artist) != (chosen.pill_waves, chosen.pill_artist) {
             self.track_set()?;
         }
-        if was.order != chosen.order {
+        if (was.order, was.cuts()) != (chosen.order, chosen.cuts()) {
             self.ordered()?;
         }
         if was.corners != chosen.corners || was.overflow != chosen.overflow {
@@ -766,7 +761,7 @@ impl Bar {
         let was = self.fit;
         let words = self.refit()?;
         self.go_along()?;
-        let row @ [load, pill, apps, status, clock, ai, devices, left, right] = self.shapes();
+        let row @ [load, pill, apps, status, clock, ai, devices] = self.shapes();
         let [line, ground] = self.edge(&row);
         let reach = |s: Shape| RECT { left: s.x as i32, top: s.y as i32, right: (s.x + s.w) as i32, bottom: (s.y + s.h) as i32 };
         let peek = self.peek.as_ref().filter(|p| !p.windows.is_empty()).map_or(pill, |p| p.at);
@@ -777,7 +772,7 @@ impl Bar {
         let whole = Shape { x: 0.0, y: 0.0, w: self.screen.size().0, h: self.screen.size().1, r: 0.0 };
         let line = if self.lent { reach(whole) } else { line };
         let flat = if self.apart() { self.flat_reach() } else { [pill; 2] };
-        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(load), reach(ai), reach(devices), reach(pill), reach(apps), reach(left), reach(right), reach(status), reach(clock), reach(peek), reach(menu), reach(start), reach(drawer), line, ground]);
+        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(load), reach(ai), reach(devices), reach(pill), reach(apps), reach(status), reach(clock), reach(peek), reach(menu), reach(start), reach(drawer), line, ground]);
         // Pressed, a pill (not a panel) gives a little around its middle, and swings back when let
         // go. What takes the pointer stays where it was. (On one bar it is the light under it that tells.)
         let risen = |i: usize, s: Shape| {
@@ -788,7 +783,6 @@ impl Bar {
             Shape { x: s.x + give.0, y: s.y + give.1, w: s.w - 2.0 * give.0, h: s.h - 2.0 * give.1, r: s.r - self.pair(give).1 }
         };
         self.glasses().into_iter().zip(row).enumerate().try_for_each(|(i, (glass, place))| glass.go(self.lifted(i, place).unwrap_or_else(|| risen(i, place))))?;
-        self.lay_sections()?;
         self.lay_flat()?;
         self.lay_base()?;
         if let Some(panel) = self.board() {
@@ -823,7 +817,7 @@ impl Bar {
             from + long / 2.0
         };
         match on {
-            Hit::App(n) => self.run(row[self.pill_with(n)]).0 + self.tile_at(n) + self.px(SLOT) / 2.0,
+            Hit::App(n) => apps + self.tile_at(n) + self.px(SLOT) / 2.0,
             Hit::Inside(n) => half(self.folder_cell(n).unwrap_or(row[2])),
             Hit::Start => apps + self.px(PAD + SLOT * 0.5),
             Hit::Tray(n) => half(self.tray_cell(n)),
@@ -1205,22 +1199,18 @@ impl Bar {
             Marks { asks: asking.iter().any(|w| windows.contains(w)), ..marks }
         };
         let now: Vec<(String, Marks)> = apps.iter().map(|b| (b.app.clone(), marks(b))).collect();
-        let seats = self.seats_for(apps);
-        let moved = !self.sits(seats);
-        if now == self.shown && !moved {
+        if now == self.shown {
             return Ok(());
         }
         self.room_for(now.len())?;
-        let homes: Vec<sections::Home> = (0..self.shown.len()).map(|n| self.home(n)).collect();
-        self.seat_apps(seats, &now)?;
-        self.reseat(&now, &homes)?;
+        self.reseat(&now)?;
         let (wide, h, icon) = (self.px(self.button()), self.px(self.high()), self.px(self.icon()));
         self.mark(painter, &now)?;
         // The same apps: only their marks changed, and those are not painted.
         if now.iter().map(|t| &t.0).eq(self.shown.iter().map(|t| &t.0)) {
             self.shown = now;
             self.began()?;
-            return if self.follow() | moved { self.lay() } else { Ok(()) };
+            return if self.follow() { self.lay() } else { Ok(()) };
         }
         // The tiles there are, and where.
         let (carried, resized) = (self.carried(), now.len() != self.shown.len());
@@ -1236,8 +1226,8 @@ impl Bar {
             // One that stays goes to its place. (The one in the hand is where the pointer has it.)
             if let Some(n) = before.iter().position(|b| b.1 == *app) {
                 let (was, _, tile) = before.swap_remove(n);
-                if let Some(from) = self.leaves(&tile, homes[was], i, carried == Some(was))? {
-                    gone.extend(self.reseat_tile(&tile, from, self.home(i))?);
+                if was != i && carried != Some(was) {
+                    gone.extend(self.reseat_tile(&tile, self.tile_to(was), self.tile_to(i))?);
                 }
                 tiles.push(tile);
                 continue;
@@ -1249,12 +1239,12 @@ impl Bar {
             let at = ((tw - icon) / 2.0, (th - icon) / 2.0);
             let at = if self.stands() { (at.0 + self.screen.edge.towards(-up).0, at.1) } else { (at.0, at.1 - up) };
             tile.paint(|dc| if app == COMING { Ok(()) } else { self.app_icon(dc, icons.dressed(app, icon as u32), app, at, icon) })?;
-            let (section, (x, y)) = self.home(i);
-            self.hold_tile(tile.visual(), section)?;
-            match before.iter().find(|b| folding::is(&b.1) && folding::kin(&b.1, app) && homes[b.0].0 == section) {
+            self.hold_tile(tile.visual())?;
+            let (x, y) = self.tile_to(i);
+            match before.iter().find(|b| folding::is(&b.1) && folding::kin(&b.1, app)) {
                 // Out of a folder that was there: from its place. Or it is that one, with other apps in it.
                 Some((was, _, old)) => {
-                    let (_, from) = homes[*was];
+                    let from = if self.stands() { (x, self.tile_at(*was)) } else { (self.tile_at(*was), y) };
                     tile.place(from.0, from.1)?;
                     tile.slide(x, y)?;
                     if folding::is(app) { tile.cross(old, 200)? } else { tile.enter(0.0, 0.0)? }
@@ -1269,8 +1259,8 @@ impl Bar {
             tiles.push(tile);
         }
         // Those that are no more go: into the folder that has them now, or where they are.
-        for (was, app, tile) in before.into_iter().filter(|b| !b.1.is_empty()) {
-            match now.iter().position(|(key, _)| folding::is(key) && folding::kin(key, &app)).filter(|n| self.section_of(*n) == homes[was].0) {
+        for (_, app, tile) in before.into_iter().filter(|b| !b.1.is_empty()) {
+            match now.iter().position(|(key, _)| folding::is(key) && folding::kin(key, &app)) {
                 Some(n) if !folding::is(&app) => {
                     let (x, y) = self.pair((self.tile_at(n), 0.0));
                     tile.sink(x, y)?
@@ -1291,7 +1281,7 @@ impl Bar {
             // (The new tiles stand where the frames under them ask.)
             (0..self.shown.len()).try_for_each(|i| self.underline(i, self.shown[i].1))?;
         }
-        if self.follow() | resized | moved { self.lay() } else { Ok(()) }
+        if self.follow() | resized { self.lay() } else { Ok(()) }
     }
 
     /// An icon came: paint the tiles again, if any was without its own.
@@ -1344,7 +1334,7 @@ impl Bar {
         if self.open == Some(Panel::Arrange) {
             return self.part_at(x, y).map(Hit::Part);
         }
-        let row @ [_, pill, _, status, clock, ..] = self.shapes();
+        let row @ [_, pill, apps, status, clock, ..] = self.shapes();
         let within = |s: Shape| x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
         if let (Some(start), Some(at)) = (&self.start, self.start_at().filter(|at| within(*at))) {
             match start.pick(at, x, y) {
@@ -1403,7 +1393,12 @@ impl Bar {
         if within(status) {
             return Some(self.hit_tray((along - self.run(status).0, 0.0)).unwrap_or(Hit::System));
         }
-        self.app_at(&row, along, within)
+        // (The pill's end is the tile's too; with no tile, the first app's.)
+        let i = ((along - self.run(apps).0 - self.px(self.first())) / self.step()).floor();
+        if within(apps) && i < 0.0 && !self.start_in_pill() {
+            return Some(Hit::Start);
+        }
+        (within(apps) && (i as usize) < self.shown.len()).then_some(Hit::App(i as usize))
     }
 
     /// The window's card there, among the live pictures that are out.
@@ -1513,18 +1508,15 @@ impl Bar {
         if hot == self.hot {
             return Ok(());
         }
-        // (Each section has its own: from one to another, one goes out as the other comes.)
-        let (was, is) = (self.hot.map(|i| self.lit_in(i)), hot.map(|i| self.lit_in(i)));
-        if let (Some(i), Some(section)) = (hot, is) {
-            let ((x, y), light) = (self.pair((self.light_at(i), self.px(4.0))), self.light_in(section));
-            match was {
-                Some(was) if was == section => self.glide(light, self.light_at(i), self.px(4.0))?,
-                _ => light.place(x, y)?, // it was out: it appears there
+        if let Some(i) = hot {
+            let (x, y) = self.pair((self.light_at(i), self.px(4.0)));
+            match self.hot {
+                Some(_) => self.glide(&self.light, self.light_at(i), self.px(4.0))?,
+                None => self.light.place(x, y)?, // it was out: it appears there
             }
         }
-        if was != is {
-            was.map_or(Ok(()), |section| self.light_in(section).fade(0.0))?;
-            is.map_or(Ok(()), |section| self.light_in(section).fade(1.0))?;
+        if hot.is_some() != self.hot.is_some() {
+            self.light.fade(if hot.is_some() { 1.0 } else { 0.0 })?;
         }
         self.hot = hot;
         Ok(())

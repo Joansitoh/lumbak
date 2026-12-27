@@ -3,7 +3,7 @@
 //! ([`Glass::bare`]). Under the one the pointer is on there is a light: one plate, that goes from part to part.
 //!
 //! A part has no glass of its own to grow into its panel, so that is another one, as on a flat bar (`Bar::turn_boards`):
-//! it comes out of the part, which stays where it was. Where the parts go is `lumbak_core::base`'s.
+//! it comes out of the part, which stays where it was. Where the parts go is `lumbak_core::order`'s.
 use super::*;
 use std::cell::Cell;
 
@@ -108,8 +108,8 @@ impl Bar {
         if down {
             b.pressed = b.on;
         }
-        if let Some(hot) = self.hot {
-            self.light_in(self.lit_in(hot)).fade(if down { RESTING } else { 1.0 })?;
+        if self.hot.is_some() {
+            self.light.fade(if down { RESTING } else { 1.0 })?;
         }
         self.lay_base()
     }
@@ -258,7 +258,7 @@ mod tests {
             let (held, ground) = (t.bar.clock.to(), t.bar.ground());
             assert_eq!(t.bar.run(held).0, 0.0, "{edge:?}");
             assert_eq!((t.bar.screen.lay(held).y, t.bar.base.as_ref().unwrap().lit.get()), (t.bar.screen.lay(ground).y, Some((Part::Clock, true))), "{edge:?}");
-            assert!(matches!(t.bar.let_go()?, Some(Dropped::Part(order)) if order[0] == Part::Clock), "{edge:?}");
+            assert!(matches!(t.bar.let_go()?, Some(Dropped::Part(order, _)) if order[0] == Part::Clock), "{edge:?}");
             t.bar.open(None)?;
             assert_eq!(t.bar.run(t.bar.shapes()[Part::Clock as usize]).0, 0.0, "{edge:?}");
         }

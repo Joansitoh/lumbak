@@ -231,7 +231,7 @@ impl Card {
         let at = self.ground.to();
         let parts = [Some((&self.head, 0.0)), self.rows.as_ref().map(|rows| (rows, self.high))];
         parts.into_iter().flatten().flat_map(move |(leaf, down)| {
-            leaf.plates.iter().map(move |(plate, _)| {
+            leaf.plates.iter().map(move |(plate, ..)| {
                 let p = plate.to();
                 Shape { x: p.x + at.x, y: p.y + at.y + down, ..p }
             })

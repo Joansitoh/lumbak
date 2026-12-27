@@ -26,6 +26,51 @@ pub fn shift<T>(list: &mut [T], from: usize, to: usize) {
     if from < to { list[from..=to].rotate_left(1) } else { list[to..=from].rotate_right(1) }
 }
 
+/// How many of the things of a row are at its left end, and how many at its right one. The rest are in the middle.
+pub type Cuts = (usize, usize);
+
+/// Where each of `widths` starts, in their order, on a row `wide` px long, `air` from its ends and `gap` from one to the next
+/// (one of no width takes none): some at each end, and the rest in one run in the middle of it, or as near to it as those at
+/// the ends leave it. With no room for all they go one after another from the start, and past the end.
+pub fn places<const N: usize>(widths: [f32; N], (left, right): Cuts, wide: f32, gap: f32, air: f32) -> [f32; N] {
+    let right = N - right.min(N);
+    let left = left.min(right);
+    // How long a run of them is, with the gap that parts it from what comes next.
+    let run = |some: &[f32]| some.iter().filter(|w| **w > 0.0).map(|w| w + gap).sum::<f32>();
+    let (own, last) = (run(&widths[left..right]), wide - air - run(&widths[right..]) + gap);
+    let middle = ((wide - own + gap) / 2.0).round().min(last - own).max(air + run(&widths[..left]));
+    let mut x = air;
+    std::array::from_fn(|n| {
+        if n == right {
+            x = last.max(if left < right { x.max(middle) } else { x });
+        } else if n == left {
+            x = middle;
+        }
+        let here = x;
+        if widths[n] > 0.0 {
+            x += widths[n] + gap;
+        }
+        here
+    })
+}
+
+/// Where the one at `held` goes in such a row, with its middle now at `x`: its place in the order, and the cuts with it there. Of
+/// all the places that it could have, at an end that is empty too, it is the one whose middle is the nearest. As that asks nothing
+/// of where the others are now, nothing trembles at a border.
+pub fn finds<const N: usize>(widths: [f32; N], held: usize, cuts: Cuts, x: f32, wide: f32, gap: f32, air: f32) -> (usize, Cuts) {
+    let (in_left, in_right) = (held < cuts.0, held >= N - cuts.1);
+    let (left, right) = (cuts.0 - usize::from(in_left), cuts.1 - usize::from(in_right));
+    let far = |(to, cuts): (usize, Cuts)| {
+        let mut row = widths;
+        shift(&mut row, held, to);
+        (places(row, cuts, wide, gap, air)[to] + row[to] / 2.0 - x).abs()
+    };
+    let at_left = (0..=left).map(|to| (to, (left + 1, right)));
+    let at_right = (N - 1 - right..N).map(|to| (to, (left, right + 1)));
+    let between = (left..=N - 1 - right).map(|to| (to, (left, right)));
+    at_left.chain(between).chain(at_right).fold((held, cuts), |best, one| if far(one) < far(best) { one } else { best })
+}
+
 /// `order` once those that show go as in `shown`. One that doesn't show keeps its place.
 pub fn among<T: Copy + PartialEq>(order: &mut [T], shown: &[T]) {
     for (place, next) in order.iter_mut().filter(|one| shown.contains(one)).zip(shown) {
@@ -75,6 +120,64 @@ mod tests {
             list.iter().collect::<String>()
         };
         assert_eq!([moved(0, 2), moved(3, 1), moved(1, 1), moved(0, 99), moved(9, 0)], ["bcad", "adbc", "abcd", "bcda", "abcd"]);
+    }
+
+    /// On a row of 1000, 8 between two and 10 at its ends.
+    fn on<const N: usize>(widths: [f32; N], cuts: Cuts) -> [f32; N] {
+        places(widths, cuts, 1000.0, 8.0, 10.0)
+    }
+
+    #[test]
+    fn some_are_at_the_ends_and_the_rest_in_the_middle() {
+        assert_eq!(on([100.0, 50.0, 300.0, 80.0, 60.0], (2, 2)), [10.0, 118.0, 350.0, 842.0, 930.0]);
+        assert_eq!(on([100.0, 50.0, 300.0], (0, 0)), [267.0, 375.0, 433.0]);
+        assert_eq!(on([300.0, 100.0, 50.0], (0, 2)), [350.0, 832.0, 940.0]);
+        assert_eq!(on([100.0, 60.0], (1, 1)), [10.0, 930.0]);
+        assert_eq!([on([100.0, 60.0], (2, 0)), on([100.0, 60.0], (0, 2))], [[10.0, 118.0], [822.0, 930.0]]);
+    }
+
+    /// It is pushed off the middle by whichever side needs the room, and no further.
+    #[test]
+    fn the_middle_gives_way_before_anything_overlaps() {
+        assert_eq!(on([400.0, 300.0, 60.0], (1, 1)), [10.0, 418.0, 930.0]);
+        assert_eq!(on([60.0, 300.0, 400.0], (1, 1)), [10.0, 282.0, 590.0]);
+        // All the room there is: 980 less two gaps.
+        assert_eq!(on([400.0, 300.0, 264.0], (1, 1)), [10.0, 418.0, 726.0]);
+    }
+
+    #[test]
+    fn with_no_room_they_follow_one_another_from_the_start() {
+        assert_eq!([on([400.0, 500.0, 264.0], (1, 1)), on([400.0, 500.0, 264.0], (0, 0))], [[10.0, 418.0, 926.0]; 2]);
+    }
+
+    #[test]
+    fn what_does_not_show_takes_no_place() {
+        let [load, ai, _, clock] = on([0.0, 100.0, 300.0, 60.0], (2, 1));
+        assert_eq!((load, ai, clock), (10.0, 10.0, 930.0));
+        assert_eq!(on([100.0, 300.0, 0.0, 60.0], (1, 2))[3], 930.0);
+    }
+
+    #[test]
+    fn one_in_the_hand_goes_to_the_nearest_place_an_empty_end_too() {
+        let finds = |held, cuts, x| super::finds([100.0, 50.0, 300.0], held, cuts, x, 1000.0, 8.0, 10.0);
+        // All in the middle, from 267 on: the first goes to the left end, or stays, or passes the one after it, or goes to the right one.
+        assert_eq!([90.0, 317.0, 380.0, 930.0].map(|x| finds(0, (0, 0), x)), [(0, (1, 0)), (0, (0, 0)), (1, (0, 0)), (2, (0, 1))]);
+        // At the left end alone, it comes back.
+        assert_eq!([60.0, 300.0].map(|x| finds(0, (1, 0), x)), [(0, (1, 0)), (0, (0, 0))]);
+        // From one end to the other, past everybody.
+        assert_eq!(finds(0, (1, 1), 940.0), (2, (0, 2)));
+    }
+
+    /// Whatever the row, one that has not moved stays where it is.
+    #[test]
+    fn one_that_is_held_still_goes_nowhere() {
+        let widths = [120.0, 0.0, 40.0, 300.0, 90.0];
+        for cuts in (0..=5).flat_map(|left| (0..=5 - left).map(move |right| (left, right))) {
+            for held in [0, 2, 3, 4] {
+                let middle = on(widths, cuts)[held] + widths[held] / 2.0;
+                assert_eq!(super::finds(widths, held, cuts, middle, 1000.0, 8.0, 10.0), (held, cuts), "{cuts:?}");
+            }
+        }
     }
 
     #[test]

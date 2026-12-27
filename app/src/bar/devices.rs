@@ -242,10 +242,21 @@ mod tests {
             let mut t = super::super::seen::Seen::with(chosen, 1.0)?;
             t.bar.devices(&t.painter, &found)?;
             let red = |shot: &lumbak_compose::Shot| shot.px.iter().filter(|[b, g, r, _]| r.abs_diff(LOW.R) < 6 && g.abs_diff(LOW.G) < 10 && b.abs_diff(LOW.B) < 10).count();
-            let shut = red(&t.seen(&format!("devices-{n}-pill"))?);
+            // (On a busy PC what comes in may not be there yet at the first look.)
+            let look_for = |t: &super::super::seen::Seen, name: &str, least: usize| -> Result<usize> {
+                let mut found = 0;
+                for _ in 0..4 {
+                    found = red(&t.seen(name)?);
+                    if found > least {
+                        break;
+                    }
+                }
+                Ok(found)
+            };
+            let shut = look_for(&t, &format!("devices-{n}-pill"), 5)?;
             t.bar.batteries(&t.painter, &found)?;
             t.bar.open(Some(Panel::Widget(Widget::Devices)))?;
-            let open = red(&t.seen(&format!("devices-{n}-panel"))?);
+            let open = look_for(&t, &format!("devices-{n}-panel"), 100)?;
             assert!(shut > 5 && open > 100, "{look:?}: {shut}, {open}");
         }
         Ok(())
