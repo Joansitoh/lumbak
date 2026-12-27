@@ -37,17 +37,18 @@ pub struct Talk {
     model: String,
     brief: String,
     sees: bool,
-    /// Told to think little: a step on the PC is no hard thought, and the person waits. Not all models let themselves be told.
-    pub quick: bool,
+    /// How much it is told to think. Not all models let themselves be told: empty, it isn't.
+    pub effort: String,
     /// What was said by each, as it is sent.
     said: Vec<String>,
 }
 
 impl Talk {
-    /// None: it isn't asked by an API.
-    pub fn new(way: Way, model: &str, brief: String, sees: bool, order: &str) -> Option<Self> {
+    /// None: it isn't asked by an API. With no `effort` it is told to think little: a step on the PC is no hard thought, and the
+    /// person waits.
+    pub fn new(way: Way, model: &str, effort: &str, brief: String, sees: bool, order: &str) -> Option<Self> {
         let Way::Api(form, base) = way else { return None };
-        Some(Self { form, base, model: model.into(), brief, sees, quick: true, said: vec![format!(r#"{{"role":"user","content":{}}}"#, quote(order))] })
+        Some(Self { form, base, model: model.into(), brief, sees, effort: if effort.is_empty() { "low" } else { effort }.into(), said: vec![format!(r#"{{"role":"user","content":{}}}"#, quote(order))] })
     }
 
     pub fn url(&self) -> String {
@@ -57,21 +58,21 @@ impl Talk {
     pub fn body(&self) -> String {
         let (model, brief, said) = (quote(&self.model), quote(&self.brief), self.said.join(","));
         let tools = |f: fn(&Skill) -> String| skills(self.sees).map(f).collect::<Vec<_>>().join(",");
-        let quick = |s: &'static str| if self.quick { s } else { "" };
+        let thinks = |before: &str, after: &str| if self.effort.is_empty() { String::new() } else { format!("{before}{}{after}", quote(&self.effort)) };
         match self.form {
             Form::Chat => format!(
                 r#"{{"model":{model},"stream":true{},"messages":[{{"role":"system","content":{brief}}},{said}],"tools":[{}]}}"#,
-                quick(r#","reasoning_effort":"low""#),
+                thinks(r#","reasoning_effort":"#, ""),
                 tools(|s| format!(r#"{{"type":"function","function":{{"name":"{}","description":{},"parameters":{}}}}}"#, s.name, quote(s.what), s.schema())),
             ),
             Form::Messages => format!(
                 r#"{{"model":{model},"max_tokens":8192,"stream":true{},"cache_control":{{"type":"ephemeral"}},"system":{brief},"tool_choice":{{"type":"auto","disable_parallel_tool_use":true}},"tools":[{}],"messages":[{said}]}}"#,
-                quick(r#","output_config":{"effort":"low"}"#),
+                thinks(r#","output_config":{"effort":"#, "}"),
                 tools(|s| format!(r#"{{"name":"{}","description":{},"input_schema":{}}}"#, s.name, quote(s.what), s.schema())),
             ),
             Form::Responses => format!(
                 r#"{{"model":{model},"stream":true,"store":false,"include":["reasoning.encrypted_content"]{},"parallel_tool_calls":false,"instructions":{brief},"tools":[{}],"input":[{said}]}}"#,
-                quick(r#","reasoning":{"effort":"low"}"#),
+                thinks(r#","reasoning":{"effort":"#, "}"),
                 tools(|s| format!(r#"{{"type":"function","name":"{}","description":{},"parameters":{},"strict":false}}"#, s.name, quote(s.what), s.schema())),
             ),
         }
@@ -126,8 +127,30 @@ pub fn listed(answer: &str) -> Vec<String> {
     names
 }
 
+/// How much that one can be told to think, least first, where the answer says it of its models: two of them do.
+pub fn levels(answer: &str, model: &str) -> Option<Vec<&'static str>> {
+    let all = Json::of(answer)?;
+    let of = |m: Json| -> Option<Vec<&'static str>> {
+        let known = ["minimal", "low", "medium", "high", "xhigh", "max"].into_iter();
+        if let Some(efforts) = m.at(&["reasoning", "supported_efforts"]) {
+            // (Nothing said of which: all.)
+            let some: Vec<String> = efforts.items().filter_map(Json::text).collect();
+            return Some(known.filter(|l| efforts.is_null() || some.iter().any(|s| s == l)).collect())
+        }
+        let effort = m.at(&["capabilities", "effort"])?;
+        Some(known.filter(|l| effort.at(&[l, "supported"]).and_then(Json::flag) == Some(true)).collect())
+    };
+    let models = || all.get("data").unwrap_or(all).items();
+    let one = models().find(|m| m.get("id").and_then(Json::text).as_deref() == Some(model));
+    // (Said of others and not of this one, it can't be told.)
+    one.and_then(of).or_else(|| models().any(|m| of(m).is_some()).then(Vec::new))
+}
+
 /// It can be a model's name.
 pub fn model(id: &str) -> bool { (1..=120).contains(&id.len()) && !id.starts_with('-') && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.:/@+[]".contains(&b)) }
+
+/// It can be the word for how much a model is to think.
+pub fn effort(word: &str) -> bool { (1..=24).contains(&word.len()) && word.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b)) && !word.starts_with('-') }
 
 #[derive(Default)]
 struct Item { id: String, name: String, args: String, kind: String, raw: String, text: String, sign: String }
@@ -285,7 +308,7 @@ mod tests {
 
     /// (As the network brings it: in any pieces.)
     fn heard(form: Form, lines: &str) -> (Talk, Result<Heard, Broken>, String) {
-        let talk = Talk::new(Way::Api(form, "https://a.example"), "m", "be brief".into(), false, "pon \"algo\"\n").unwrap();
+        let talk = Talk::new(Way::Api(form, "https://a.example"), "m", "", "be brief".into(), false, "pon \"algo\"\n").unwrap();
         let (mut h, mut said) = (talk.hear(), String::new());
         for piece in lines.as_bytes().chunks(7) {
             if h.feed(piece, &mut |t| said += t).is_err() { return (talk, Err(Broken), said) }
@@ -325,8 +348,11 @@ mod tests {
             let body = talk.body();
             assert!(Json::of(&body).is_some(), "{form:?} {body}");
             for part in back { assert!(body.contains(part), "{form:?} {part}\n{body}"); }
-            talk.quick = false;
-            assert!(!talk.body().contains("effort"));
+            assert!(body.contains("\"low\""));
+            talk.effort = "xhigh".into();
+            assert!(talk.body().contains("\"xhigh\"") && Json::of(&talk.body()).is_some());
+            talk.effort.clear();
+            assert!(!talk.body().contains("effort") && Json::of(&talk.body()).is_some());
         }
     }
 
@@ -343,8 +369,17 @@ mod tests {
         ] {
             assert!(heard(form, lines).1.is_err(), "{form:?} {lines}");
         }
-        let mut h = Talk::new(Way::Api(Form::Chat, ""), "m", String::new(), false, "a").unwrap().hear();
+        let mut h = Talk::new(Way::Api(Form::Chat, ""), "m", "", String::new(), false, "a").unwrap().hear();
         assert!(h.feed(&vec![b'a'; MOST + 1], &mut |_| {}).is_err());
+    }
+
+    #[test]
+    fn how_much_a_model_can_think_is_what_its_provider_says() {
+        let all = r#"{"data":[{"id":"a/x","reasoning":{"supported_efforts":["high","low","none"]}},{"id":"a/any","reasoning":{"supported_efforts":null}},{"id":"a/none"},
+            {"id":"c","capabilities":{"effort":{"supported":true,"low":{"supported":true},"max":{"supported":false},"high":{"supported":true}}}}]}"#;
+        assert_eq!(levels(all, "a/x"), Some(vec!["low", "high"]));
+        assert_eq!((levels(all, "c"), levels(all, "a/none"), levels(all, "a/any").unwrap().len()), (Some(vec!["low", "high"]), Some(vec![]), 6));
+        assert_eq!(levels(r#"{"data":[{"id":"a"}]}"#, "a"), None, "nothing is said of any");
     }
 
     #[test]

@@ -40,7 +40,7 @@ impl Doing {
         }
         self.offer(None);
         self.filter.clear();
-        Some(Settings { lumbi_ai: maker.id.into(), lumbi_model: String::new(), lumbi_sees: false, ..chosen.clone() })
+        Some(Settings { lumbi_ai: maker.id.into(), lumbi_model: String::new(), lumbi_effort: String::new(), lumbi_sees: false, ..chosen.clone() })
     }
 
     /// The settings with nobody. Its key goes too, if it was given for this alone.
@@ -48,7 +48,7 @@ impl Doing {
         self.offer(None);
         self.filter.clear();
         if let Some(maker) = Maker::of(&chosen.lumbi_ai) { thinks::forget(maker, chosen.ai_providers.iter().any(|ai| ai.source().id == maker.id)); }
-        Settings { lumbi_ai: String::new(), lumbi_model: String::new(), lumbi_sees: false, ..chosen.clone() }
+        Settings { lumbi_ai: String::new(), lumbi_model: String::new(), lumbi_effort: String::new(), lumbi_sees: false, ..chosen.clone() }
     }
 }
 
@@ -84,6 +84,14 @@ impl<'a> Plan<'a> {
                 plan.word(pens.1, &goes(maker), x, mid + plan.px(10.0), left - plan.px(14.0) - x)?;
                 Ok(high)
             })?;
+            let levels = thinks::levels(maker, &chosen.lumbi_model);
+            if !levels.is_empty() {
+                let to = |level: &str| Some(Settings { lumbi_effort: level.into(), ..chosen.clone() });
+                let words: Vec<(&str, Option<Settings>, bool)> = std::iter::once((say("Automatic", "Automático"), to(""), chosen.lumbi_effort.is_empty()))
+                    .chain(levels.iter().map(|(id, name)| (&**name, to(id), *id == chosen.lumbi_effort))).collect();
+                let effort = (say("Effort", "Esfuerzo"), say("Higher is slower.", "Más alto, más lento."), Control::Words(&words), on);
+                self.under(parts, "effort", |plan| plan.lines(0.0, 0.0, w, &[effort], true))?;
+            }
             let name = maker.name();
             let about = crate::say(format!("A picture of it, or the names in it, go to {name}. Off, it asks in each task."), format!("Su imagen, o sus nombres, van a {name}. Si no, lo pide en cada tarea."));
             let sees = [(say("See the window in front without asking", "Ver la ventana de delante sin preguntar"),
@@ -92,7 +100,7 @@ impl<'a> Plan<'a> {
             self.under(parts, "its models", |plan| plan.finder(w, say("Its model", "Su modelo"), doing.filter.text(), true, on))?;
             let models = match thinks::models(maker) {
                 None => { return self.under(parts, "asking", |plan| dim(plan, say("Asking which it has…", "Preguntando cuáles tiene…"), 40.0)); }
-                Some(Err(why)) => { self.under(parts, "trouble", |plan| dim(plan, &thinks::trouble(why, maker), 40.0))?; Vec::new() }
+                Some(Err(why)) => { self.under(parts, "trouble", |plan| dim(plan, &thinks::wrong(why, maker), 40.0))?; Vec::new() }
                 Some(Ok(models)) => models,
             };
             let mut all: Vec<(String, String)> = models.into_iter().filter(|(id, name)| id.to_lowercase().contains(&filter) || name.to_lowercase().contains(&filter)).collect();
@@ -105,7 +113,8 @@ impl<'a> Plan<'a> {
             for (n, row) in all.chunks(ACROSS).enumerate() {
                 let tiles = row.iter().map(|(id, name)| Tile {
                     emblem: Emblem::Glyph("\u{E945}"), name: name.rsplit('/').next().unwrap_or(name).to_string().into(), lit: *id == chosen.lumbi_model, quiet: false,
-                    act: Act::Become(Settings { lumbi_model: id.clone(), ..chosen.clone() }), bar: None,
+                    // (Each has its own levels.)
+                    act: Act::Become(Settings { lumbi_model: id.clone(), lumbi_effort: if *id == chosen.lumbi_model { chosen.lumbi_effort.clone() } else { String::new() }, ..chosen.clone() }), bar: None,
                 });
                 self.under(parts, format!("model {n}"), |plan| plan.tiles(tiles, w, on))?;
             }
@@ -215,6 +224,27 @@ mod tests {
         Ok(())
     }
 
+    /// How much it thinks is offered beside its model, where it can be told; and with another model, or another who thinks, it is
+    /// as it was.
+    #[test]
+    fn how_much_it_thinks_is_of_the_model() -> Result<()> {
+        const OF: Widget = Widget::Lumbi;
+        let one = Settings { widgets: vec![OF], lumbi_ai: "claude_cli".into(), lumbi_model: "opus".into(), lumbi_effort: "max".into(), ..Settings::default() };
+        for (language, ..) in Language::ALL {
+            crate::lang::choose(language);
+            let (parts, acts, ..) = card_of(OF, &one, &doing(|_| ()))?;
+            assert!(parts.contains(&"effort".to_string()));
+            let becomes: Vec<&Settings> = acts.iter().filter_map(|a| if let Act::Become(to) = a { Some(to) } else { None }).collect();
+            assert!(["", "low", "xhigh"].iter().all(|level| becomes.iter().any(|to| to.lumbi_effort == *level && to.lumbi_model == "opus")));
+            assert!(becomes.iter().filter(|to| to.lumbi_model != "opus").all(|to| to.lumbi_effort.is_empty()));
+        }
+        // (It is started with it, by the program itself: nothing to ask it.)
+        let (parts, ..) = card_of(OF, &Settings { lumbi_ai: "antigravity".into(), ..one.clone() }, &doing(|_| ()))?;
+        assert!(!parts.contains(&"effort".to_string()), "nobody said that it can be told");
+        assert!(doing(|_| ()).unmind(&one).lumbi_effort.is_empty());
+        Ok(())
+    }
+
     /// For somebody to look at (`LUMBAK_SHOTS`): the card with nobody, with a box open, and with one chosen.
     #[test]
     fn how_it_looks() -> Result<()> {
@@ -223,7 +253,7 @@ mod tests {
         let painter = Painter::new(&engine)?;
         let none = Settings { widgets: vec![Widget::Lumbi], ..Settings::default() };
         let one = Settings { lumbi_ai: "claude_cli".into(), lumbi_model: "haiku".into(), ..none.clone() };
-        thinks::look(Maker::of("claude_cli").unwrap(), || ());
+        thinks::look(Maker::of("claude_cli").unwrap(), "haiku", || ());
         for (name, chosen, box_of) in [("none", &none, None), ("program", &none, Some("antigravity")), ("key", &none, Some("anthropic")), ("one", &one, None)] {
             let doing = doing(|d| d.consider(box_of));
             let monitor = RECT { left: 0, top: 0, right: 1920, bottom: 2400 };

@@ -193,7 +193,7 @@ pub fn run(action: &Action, ticket: &Ticket, by_model: bool, bar: isize, windows
         Action::Screenshot => launch("ms-screenclip:"),
         Action::Page(p) => launch(page(*p)),
         Action::Web(query) => launch(&search(query)),
-        Action::Stop | Action::Listen | Action::Timer(_) => false,
+        Action::Stop | Action::Listen | Action::Help | Action::Timer(_) => false,
     };
     if done { Done::Yes } else { Done::No }
 }

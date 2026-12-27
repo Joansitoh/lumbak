@@ -546,10 +546,30 @@ impl<'a> Plan<'a> {
         let rows = [
             (say("Microphone key", "Tecla de micrófono"), say("Click it and speak: the microphone closes when you finish.", "Haz clic y habla: el micrófono se cierra cuando acabas."),
                 Control::Switch(chosen.lumbi_mic, Some(Settings { lumbi_mic: !chosen.lumbi_mic, ..chosen.clone() })), on),
-            (say("Answer to “Hey Lumbi”", "Responder a «Oye Lumbi»"), say("Keeps the microphone open. What it hears isn't kept and doesn't leave the PC.", "Deja el micrófono abierto. Lo que oye no se guarda ni sale del PC."),
+            (crate::lumbi::wakes(), say("Keeps the microphone open. What it hears isn't kept and doesn't leave the PC.", "Deja el micrófono abierto. Lo que oye no se guarda ni sale del PC."),
                 Control::Switch(chosen.lumbi_wake, Some(Settings { lumbi_wake: !chosen.lumbi_wake, ..chosen.clone() })), on),
         ];
         self.under(parts, "called", |plan| plan.lines(0.0, 0.0, w, &rows, true))?;
+        if (chosen.lumbi_mic || chosen.lumbi_wake) && let Some(all) = crate::thinks::microphones() {
+            let gone = !chosen.lumbi_microphone.is_empty() && !all.iter().any(|m| m.0 == chosen.lumbi_microphone);
+            let about = if gone { say("The one you chose isn't connected: Lumbi hears Windows' default one.", "El que elegiste no está conectado: Lumbi oye por el predeterminado de Windows.") }
+                else { say("The one Lumbi hears you by.", "Por el que te oye Lumbi.") };
+            self.under(parts, "microphone", |plan| {
+                plan.rule(w);
+                let pens = if on { (Pen::Face, Pen::Dim) } else { (Pen::Faint, Pen::FaintDim) };
+                for (pen, words, y) in [(pens.0, say("Microphone", "Micrófono"), 22.0), (pens.1, about, 41.0)] { plan.word(pen, words, plan.px(18.0), plan.px(y), w - plan.px(36.0))?; }
+                Ok(plan.px(ROW))
+            })?;
+            let first = (String::new(), say("Windows' default", "Predeterminado").to_string());
+            let all: Vec<(String, String)> = std::iter::once(first).chain(all).collect();
+            for (n, row) in all.chunks(ACROSS).enumerate() {
+                let tiles = row.iter().map(|(id, name)| Tile {
+                    emblem: Emblem::Glyph("\u{E720}"), name: name.clone().into(), lit: *id == chosen.lumbi_microphone || gone && id.is_empty(), quiet: false,
+                    act: Act::Become(Settings { lumbi_microphone: id.clone(), ..chosen.clone() }), bar: None,
+                });
+                self.under(parts, format!("microphone {n}"), |plan| plan.tiles(tiles, w, on))?;
+            }
+        }
         // (The tests aren't of what this PC has.)
         let deaf = on && (chosen.lumbi_mic || chosen.lumbi_wake) && !cfg!(test) && !lumbak_platform::ear::knows(crate::lang::spanish());
         let hint = if deaf { crate::lumbi::no_speech() } else { say("It understands English and Spanish. Esc, Stop or “stop” ends what it is doing.", "Entiende inglés y español. Esc, Parar o decir «para» corta lo que esté haciendo.") };
@@ -749,6 +769,8 @@ impl Plan<'_> {
                 self.spots.extend(turns.filter(|_| on).map(|act| (button, act)));
                 end = button.x;
             }
+            // (One that is cut says the rest over it.)
+            if on && self.wide(pen, &name)? > end - start { self.tips.push((at, name.to_string())); }
             self.word(pen, &name, start, high / 2.0, end - start)?;
             if on {
                 self.spots.push((at, act));

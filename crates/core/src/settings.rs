@@ -432,6 +432,11 @@ pub struct Settings {
     /// Who thinks of what it can't do by itself (`lumbi::Maker`), and with which of its models. Empty: nobody; the one it is set to.
     pub lumbi_ai: String,
     pub lumbi_model: String,
+    /// How much that model is to think, in its provider's word. Empty: as is best for what is quick. It is about the model: with
+    /// another it is empty again.
+    pub lumbi_effort: String,
+    /// The microphone Lumbi hears by, as Windows' audio devices have it. Empty: Windows' default one.
+    pub lumbi_microphone: String,
     /// It may see the window in front without asking in each task. It is about who thinks: with another it is off again.
     pub lumbi_sees: bool,
     /// A mark under an app for each of its windows (up to three), not one. A click on the app in
@@ -545,6 +550,8 @@ impl Default for Settings {
             lumbi_wake: false,
             lumbi_ai: String::new(),
             lumbi_model: String::new(),
+            lumbi_effort: String::new(),
+            lumbi_microphone: String::new(),
             lumbi_sees: false,
             window_marks: true,
             end_task: true,
@@ -802,6 +809,8 @@ impl Settings {
             lumbi_wake: t.flag("lumbi_wake").unwrap_or(d.lumbi_wake),
             lumbi_ai: t.text("lumbi_ai").and_then(crate::lumbi::Maker::of).map_or(String::new(), |m| m.id.into()),
             lumbi_model: t.text("lumbi_model").filter(|m| crate::lumbi::wire::model(m)).map_or(String::new(), String::from),
+            lumbi_effort: t.text("lumbi_effort").filter(|e| crate::lumbi::wire::effort(e)).map_or(String::new(), String::from),
+            lumbi_microphone: t.text("lumbi_microphone").filter(|id| id.len() <= 200 && id.bytes().all(|b| b.is_ascii_graphic() && b != b'"' && b != b'\\')).map_or(String::new(), String::from),
             lumbi_sees: t.flag("lumbi_sees").unwrap_or(d.lumbi_sees),
             ai_shows: if t.text("ai_shows") == Some("left") { AiShows::Left } else { AiShows::Used },
             window_marks: t.flag("window_marks").unwrap_or(d.window_marks),
@@ -944,6 +953,8 @@ impl Settings {
             ("lumbi_wake", Value::Bool(self.lumbi_wake)),
             ("lumbi_ai", Value::Text(self.lumbi_ai.clone())),
             ("lumbi_model", Value::Text(self.lumbi_model.clone())),
+            ("lumbi_effort", Value::Text(self.lumbi_effort.clone())),
+            ("lumbi_microphone", Value::Text(self.lumbi_microphone.clone())),
             ("lumbi_sees", Value::Bool(self.lumbi_sees)),
             ("window_marks", Value::Bool(self.window_marks)),
             ("end_task", Value::Bool(self.end_task)),
@@ -1157,6 +1168,8 @@ mod tests {
             lumbi_wake: true,
             lumbi_ai: "antigravity".into(),
             lumbi_model: "gemini-x".into(),
+            lumbi_effort: "xhigh".into(),
+            lumbi_microphone: "{0.0.1.00000000}.{a-b}".into(),
             lumbi_sees: true,
             window_marks: false,
             end_task: false,

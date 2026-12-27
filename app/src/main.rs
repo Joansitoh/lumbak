@@ -3227,6 +3227,7 @@ fn run() -> Result<()> {
                                 open.widget(&painter, &chosen, widget)?;
                             }
                         }
+                        (Act::Wake, _) => lumbi.turn(),
                         (Act::Hide(widget), _) => {
                             chosen.turn(widget);
                             if let Some(Err(e)) = keep.map(|dir| chosen.save(dir)) {
@@ -4170,6 +4171,17 @@ fn run() -> Result<()> {
                 replying = false;
                 if let Some(i) = opened.and_then(|(of, _)| bars.iter().position(|b| b.screen.input() == of && b.opened().is_none())) {
                     start_away(&mut bars, i, &mut opened, true)?;
+                }
+            }
+            // (From its panel or its menu: the same option as in the settings, which show it.)
+            if lumbi.turned() {
+                chosen.lumbi_wake ^= true;
+                if let Some(Err(e)) = keep.map(|dir| chosen.save(dir)) {
+                    eprintln!("lumbak: the settings weren't saved: {e}");
+                }
+                bars.iter_mut().try_for_each(|bar| bar.set(&chosen))?;
+                if let Some(open) = &mut sheet {
+                    open.tell(&painter, &chosen)?;
                 }
             }
             lumbi.show(&mut bars, &painter, &chosen)?;
