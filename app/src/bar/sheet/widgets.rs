@@ -901,7 +901,7 @@ impl Plan<'_> {
                 (sign, name, lacks(widget, chosen, out).filter(|_| chosen.has(widget)).unwrap_or(about))
             }
             Of::Quick => tiles::told(),
-            Of::Voice => ("\u{E720}", crate::say("Voice", "Voz"), crate::say("Say it instead of typing it.", "Dilo en vez de escribirlo.")),
+            Of::Voice => ("\u{E720}", crate::say("Voice", "Voz"), crate::say("It often mishears for now. Typing works better.", "De momento falla mucho al oírte. Por escrito va mejor.")),
             Of::Mind => ("\u{E99A}", crate::say("Artificial intelligence", "Inteligencia artificial"), crate::say("For what Lumbi can't do by itself.", "Para lo que Lumbi no sepa hacer.")),
         };
         let (pad, side, high) = (self.px(18.0), self.px(SQUARE), self.px(TITLE));

@@ -55,6 +55,17 @@ fn middle(dc: &Context, glyph: &Text, sign: &str, (x, y): (f32, f32), side: f32)
     glyph.draw(dc, sign, x + ((side - w) / 2.0).round(), y + ((side - h) / 2.0).round(), side)
 }
 
+/// The mark that it is still a trial, after its name: `x` is where that ends and `mid` its middle. Amber, not the accent: it warns.
+pub(in crate::bar) fn alpha(dc: &Context, pen: &Text, (x, mid): (f32, f32), scale: f32) -> Result<()> {
+    const AMBER: Color = Color { A: 255, R: 255, G: 190, B: 92 };
+    let px = |v: f32| (v * scale).round();
+    let what = crate::say("Alpha", "Alfa");
+    let (w, h) = pen.measure(what)?;
+    let at = Shape { x: (x + px(8.0)).round(), y: (mid - h / 2.0).round() - px(1.0), w: w + 2.0 * px(7.0), h: h + 2.0 * px(1.0), r: (h / 2.0 + px(1.0)).round() };
+    fill(dc, at, Color { A: 46, ..AMBER })?;
+    pen.tinted(AMBER).draw(dc, what, at.x + px(7.0), at.y + px(1.0), f32::MAX)
+}
+
 fn status(phase: Phase) -> &'static str {
     let say = crate::say::<&'static str>;
     match phase {
@@ -251,7 +262,11 @@ impl Bar {
             Some(row) => row,
             None => {
                 let label = if state.demo { crate::say("Lumbi · Demo", "Lumbi · Prueba") } else { "Lumbi" };
-                let mut row = self.words(OF, "head", (top + self.px(25.0), top + h, 0.0), |dc| self.title.draw(dc, label, text, top, w - text))?;
+                let mut row = self.words(OF, "head", (top + self.px(25.0), top + h, 0.0), |dc| {
+                    self.title.draw(dc, label, text, top, w - text)?;
+                    let (long, high) = self.title.measure(label)?;
+                    alpha(dc, &self.dim, (text + long, top + high / 2.0), self.screen.scale)
+                })?;
                 // (Else it is the bar's own that comes to stand there.)
                 if self.apart() {
                     let (at, edge) = (self.lumbi_head(), self.px(EDGE));
@@ -463,7 +478,7 @@ mod tests {
         let chosen = Settings { widgets: vec![OF], ..Settings::default() };
         let mut t = Seen::with(chosen.clone(), 1.0)?;
         let mut state = Lumbi::new(false, false);
-        let mut show = |t: &mut Seen, state: &mut Lumbi| state.show(std::slice::from_mut(&mut t.bar), &t.painter, &chosen);
+        let show = |t: &mut Seen, state: &mut Lumbi| state.show(std::slice::from_mut(&mut t.bar), &t.painter, &chosen);
         show(&mut t, &mut state)?;
         let (home, alone) = (t.bar.lumbi_home(), t.bar.widget_size(OF).0);
         let word = |t: &Seen| t.bar.lumbi.as_ref().unwrap().word.as_ref().map(|w| w.0.clone());

@@ -2322,14 +2322,17 @@ Escolha uma IA
 For what Lumbi can't do by itself.
 Para o que o Lumbi não sabe fazer.
 
-How you call Lumbi, and the AI it uses.
-Como você chama o Lumbi e qual IA ele usa.
+An early version: it can get things wrong, above all by voice.
+Uma versão muito inicial: pode errar, principalmente por voz.
+
+Alpha
+Alfa
 
 Voice
 Voz
 
-Say it instead of typing it.
-Fale em vez de escrever.
+It often mishears for now. Typing works better.
+Por enquanto ele ouve mal muitas vezes. Escrever funciona melhor.
 
 Artificial intelligence
 Inteligência artificial

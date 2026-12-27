@@ -10,7 +10,7 @@ pub(super) struct Ink {
     pub big: Text,
     pub line: Text,
     pub bold: Text,
-    small: Text,
+    pub small: Text,
     huge: Text,
     sign: Text,
     large: Text,

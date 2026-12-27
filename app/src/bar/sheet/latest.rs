@@ -261,6 +261,10 @@ impl Stage {
         let there = Surface::new(painter, px(STAGE.1) as u32, px(WORDS.1) as u32)?;
         there.paint(|dc| {
             ink.big.draw(dc, title, 0.0, 0.0, px(STAGE.1))?;
+            if HOT[on] == Hot::Lumbi {
+                let (wide, high) = ink.big.measure(title)?;
+                crate::bar::widget::lumbi::alpha(dc, &ink.small, (wide, high / 2.0), scale)?;
+            }
             ink.line.write(dc, line, (0.0, px(38.0)), px(LINE), 2)
         })?;
         there.place(0.0, px(WORDS.0 - STAGE.0))?;

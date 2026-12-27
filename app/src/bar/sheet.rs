@@ -107,7 +107,7 @@ fn entries() -> [Entry; Sheet::PAGES] {
         entry(Tab::Icons, None, "\u{E8B9}", say("Icons", "Iconos"), say("Change the look of all the icons, or of a single app's.", "Cambia el aspecto de todos los iconos o el de una sola app.")),
         entry(Tab::Content, Some(say("Parts", "Partes")), "\u{E90E}", say("Taskbar", "Barra de tareas"), say("What the bar shows and how it behaves.", "Qué muestra la barra y cómo se comporta.")),
         entry(Tab::Widgets, None, "\u{E74C}", "Widgets", say("Extra information on the bar.", "Información extra en la barra.")),
-        entry(Tab::Lumbi, None, "", "Lumbi", say("How you call Lumbi, and the AI it uses.", "Cómo llamas a Lumbi y qué IA usa.")),
+        entry(Tab::Lumbi, None, "", "Lumbi", say("An early version: it can get things wrong, above all by voice.", "Una versión muy temprana: puede equivocarse, sobre todo por voz.")),
         entry(Tab::Start, None, "\u{E80A}", say("Start menu", "Menú Inicio"), say("Choose the Start menu and what it shows.", "Elige el menú Inicio y qué muestra.")),
         entry(Tab::Switcher, None, "\u{E7C4}", "Alt + Tab", say("How you switch between windows.", "Cómo cambias de una ventana a otra.")),
         entry(Tab::System, Some(""), "\u{E713}", say("System", "Sistema"), say("Startup, language and updates.", "Inicio, idioma y actualizaciones.")),
@@ -1740,7 +1740,13 @@ fn names(painter: &Painter, texts: &[Text; 7], scale: f32, side: &Surface) -> Re
         down.word(Pen::Face, entry.name, at.x + px(44.0), mid, at.w - px(48.0))?;
     }
     let names = Surface::new(painter, side.size().0, side.size().1)?;
-    names.paint(|dc| down.paint_words(dc))?;
+    names.paint(|dc| {
+        down.paint_words(dc)?;
+        entries().iter().enumerate().filter(|(_, entry)| entry.tab == Tab::Lumbi).try_for_each(|(n, entry)| {
+            let at = item(n, scale);
+            super::widget::lumbi::alpha(dc, &texts[Pen::Small as usize], (at.x + px(44.0) + down.wide(Pen::Face, entry.name)?, at.y + at.h / 2.0), scale)
+        })
+    })?;
     side.visual().Children()?.InsertAtTop(names.visual())?;
     Ok(names)
 }
@@ -1871,7 +1877,11 @@ impl Page {
         let mut plan = Plan::new(texts, scale);
         plan.word(Pen::Title, entry.name, px(EDGE), px(38.0), f32::MAX)?;
         plan.word(Pen::Dim, entry.about, px(EDGE), px(64.0), head.size().0 as f32 - px(EDGE))?;
-        head.paint(|dc| plan.paint_words(dc))?;
+        head.paint(|dc| {
+            plan.paint_words(dc)?;
+            if entry.tab != Tab::Lumbi { return Ok(()) }
+            super::widget::lumbi::alpha(dc, &texts[Pen::Small as usize], (px(EDGE) + plan.wide(Pen::Title, entry.name)?, px(38.0)), scale)
+        })?;
         head.place(px(SIDE), 0.0)?;
         window.hold(head.visual())?;
 
