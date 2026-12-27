@@ -43,8 +43,10 @@ pub struct Track {
 /// What the app knows. It fills this in as things happen, then asks `face` and `next_change`.
 #[derive(Clone, Debug)]
 pub struct State {
-    /// The last change of the volume, and until when it shows: `volume_changed` sets both.
+    /// The last change of a volume, and until when it shows: `volume_changed` and `app_changed` set both. And whose it is:
+    /// an app's, by its key, or the PC's (empty).
     pub volume: Option<(Volume, Instant)>,
+    of: String,
     /// The notification that shows, and until when (a call: until it goes); and those that wait for it.
     shown: Option<(Notification, Option<Instant>)>,
     waiting: VecDeque<Notification>,
@@ -71,6 +73,7 @@ impl Default for State {
     fn default() -> Self {
         State {
             volume: None,
+            of: String::new(),
             shown: None,
             waiting: VecDeque::new(),
             notification_time: Duration::from_secs(6),
@@ -90,7 +93,15 @@ impl Default for State {
 impl State {
     /// The volume changed: show it, from now.
     pub fn volume_changed(&mut self, volume: Volume, now: Instant) {
+        self.app_changed("", volume, now);
+    }
+
+    /// That app's did. (Of the two, the last to change is the one that shows.)
+    pub fn app_changed(&mut self, app: &str, volume: Volume, now: Instant) {
         self.volume = Some((volume, now + VOLUME));
+        if self.of != app {
+            self.of = app.into();
+        }
     }
 
     /// A notification arrived. False if it only repeats one of a moment ago, and is ignored.
@@ -221,6 +232,8 @@ pub enum Greeting {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Face {
     Volume(Volume),
+    /// Of that app, by its key.
+    App(String, Volume),
     Notification(Notification),
     /// `left` in whole seconds, as `timer::label` shows it, and `fraction` the part of the ring that
     /// goes with it.
@@ -239,7 +252,7 @@ pub fn behind(state: &State, now: Instant) -> Face {
     if let Some((volume, until)) = state.volume
         && now < until
     {
-        return Face::Volume(volume);
+        return if state.of.is_empty() { Face::Volume(volume) } else { Face::App(state.of.clone(), volume) };
     }
     if let Some(timer) = state.timer
         && timer.state(now) != Status::Over
@@ -263,6 +276,8 @@ pub fn behind(state: &State, now: Instant) -> Face {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Identity<'a> {
     Volume,
+    /// (And whether it is muted: something else is in the number's place.)
+    App(&'a str, bool),
     Notification(u32),
     /// (And whether it is paused: it says so in words.)
     Timer(Kind, bool),
@@ -275,6 +290,7 @@ pub enum Identity<'a> {
 pub fn identity(face: &Face) -> Identity<'_> {
     match face {
         Face::Volume(_) => Identity::Volume,
+        Face::App(app, v) => Identity::App(app, v.muted),
         Face::Notification(n) => Identity::Notification(n.id),
         Face::Timer { kind, paused, .. } => Identity::Timer(*kind, *paused),
         Face::Media(track) => Identity::Media(&track.title),
@@ -318,6 +334,27 @@ mod tests {
 
     fn track(title: &str, playing: bool) -> Track {
         Track { title: title.into(), artist: "artist".into(), app: String::new(), playing }
+    }
+
+    /// An app's volume takes the place of the PC's and the other way round, each for its time from the last change.
+    #[test]
+    fn the_last_volume_to_change_shows() {
+        let now = Instant::now();
+        let mut s = State { hour: 9, ..State::default() };
+        s.volume_changed(vol(40), now);
+        s.app_changed("player", vol(70), now + ms(500));
+        let of = |s: &State, at| face(s, now + ms(at));
+        assert_eq!(of(&s, 600), Face::App("player".into(), vol(70)));
+        assert_eq!((of(&s, 1999), of(&s, 2000)), (Face::App("player".into(), vol(70)), Face::Idle(Greeting::Morning)));
+        assert_eq!(next_change(&s, now + ms(600)), Some(ms(1400)));
+        s.volume_changed(vol(42), now + ms(700));
+        assert_eq!(of(&s, 800), Face::Volume(vol(42)));
+        // A notch more is the same thing; muted, or another app's, it is another.
+        let app = |app: &str, level, muted| Face::App(app.into(), Volume { level, muted });
+        assert_eq!(identity(&app("a", 1, false)), identity(&app("a", 90, false)));
+        assert_ne!(identity(&app("a", 1, false)), identity(&app("a", 1, true)));
+        assert_ne!(identity(&app("a", 1, false)), identity(&app("b", 1, false)));
+        assert_ne!(identity(&app("a", 1, false)), identity(&Face::Volume(vol(1))));
     }
 
     /// Everything at once, at `now`: a minute's timer, music, a notification and the volume.

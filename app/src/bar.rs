@@ -41,6 +41,7 @@ pub mod flyout;
 mod folders;
 mod home;
 mod load;
+mod loud;
 mod marks;
 mod marks81;
 mod menu;
@@ -333,6 +334,8 @@ pub struct Bar {
     said: Option<Face>,
     /// What the face for music has besides its words.
     music: music::Music,
+    /// The line and the number of a volume that is being turned.
+    loud: loud::Loud,
     stale: bool,
     /// The accent its face was last painted with.
     tint: Color,
@@ -490,8 +493,9 @@ impl Bar {
         let small = if is_flat { Text::named(painter, flat::ICONS, px(10.0), 400, faint)? } else { Text::glyphs(painter, px(10.0), faint)? };
         let (home, dates, quick) = (home::Pieces::new(painter, scale)?, home::Pieces::new(painter, scale)?, quick::Pieces::new(painter, scale, [written(px(11.0), 400, Color { A: 200, ..WHITE })?, small])?);
         let music = music::Music::new(painter, sound, scale)?;
+        let loud = loud::Loud::new(painter, &face, scale, px(high), edge, accent::LIVE)?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, gone: Vec::new() };
+        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, gone: Vec::new() };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -508,6 +512,7 @@ impl Bar {
             bar.pill.rest(face.visual())?;
         }
         bar.music.on(&bar.pill, px(high))?;
+        bar.loud.on(&bar.pill, px(high))?;
         bar.apps = glass(&bar.screen, apps)?;
         bar.status = glass(&bar.screen, status)?;
         bar.clock = glass(&bar.screen, clock)?;
@@ -1086,7 +1091,7 @@ impl Bar {
         }
         // (Of another accent, what is painted with it gives its place as another face would.)
         let tint = accent::now();
-        let tinted = matches!(face, Face::Idle(_) | Face::Volume(_)) && std::mem::replace(&mut self.tint, tint) != tint;
+        let tinted = matches!(face, Face::Idle(_)) && std::mem::replace(&mut self.tint, tint) != tint;
         if self.said.as_ref() == Some(face) && !std::mem::take(&mut self.stale) && !tinted {
             return Ok(());
         }
@@ -1098,6 +1103,8 @@ impl Bar {
         let (h, pad) = (self.px(self.high()), self.px(16.0));
         let middle = |th: f32| ((h - th) / 2.0).round();
         match face {
+            Face::Volume(v) => self.say_loud(None, *v, icons, !same)?,
+            Face::App(app, v) => self.say_loud(Some(app), *v, icons, !same)?,
             _ if self.stands() && !matches!(face, Face::Media(_)) => self.say_standing(face, icons)?,
             Face::Idle(greeting) => {
                 let greeting = crate::greeting(*greeting);
@@ -1107,22 +1114,6 @@ impl Bar {
                 self.faces[0].paint(|dc| {
                     fill(dc, Shape { x: pad, y: middle(dot), w: dot, h: dot, r: dot / 2.0 }, tint)?;
                     self.face.draw(dc, greeting, pad + dot + self.px(10.0), middle(th), f32::MAX)
-                })?;
-            }
-            Face::Volume(v) => {
-                let level = if v.muted { 0.0 } else { v.level as f32 };
-                let (mut one, text) = ([0; 4], format!("{level}%"));
-                let glyph = &*status::sound_glyph(&status::Sound { volume: level / 100.0, muted: v.muted }).encode_utf8(&mut one);
-                let ((gw, gh), (_, th)) = (self.glyph.measure(glyph)?, self.face.measure(&text)?);
-                // The number keeps the room of its widest, so the pill doesn't twitch.
-                let (bar, gap, room) = (self.px(130.0), self.px(12.0), self.face.measure("100%")?.0);
-                self.faces[0].resize((pad + gw + gap + bar + gap + room + pad) as u32, h as u32)?;
-                self.faces[0].paint(|dc| {
-                    self.glyph.draw(dc, glyph, pad, middle(gh), f32::MAX)?;
-                    let line = |w: f32, tint| fill(dc, Shape { x: pad + gw + gap, y: middle(self.px(6.0)), w, h: self.px(6.0), r: self.px(3.0) }, tint);
-                    line(bar, Color { A: 46, ..WHITE })?;
-                    line((bar * level / 100.0).max(self.px(6.0)), self.tint)?;
-                    self.face.draw(dc, &text, pad + gw + gap + bar + gap, middle(th), f32::MAX)
                 })?;
             }
             // Its sender's icon, or a bell.

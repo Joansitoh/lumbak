@@ -1,5 +1,5 @@
-//! `--fake-pill`: what the main pill tells of, one thing after another, all of it made up: a song, notifications that grow
-//! into their card and wait for each other, an answer that writes itself and a call. Each step is told on stderr, and it
+//! `--fake-pill`: what the main pill tells of, one thing after another, all of it made up: a song, an app's
+//! volume, notifications that grow into their card and wait for each other, an answer that writes itself, a code and a call. Each step is told on stderr, and it
 //! ends by itself, as it began.
 //!
 //! The pointer and what is typed are only the bar's: nothing is posted to any window, Windows hears of nothing, and what a
@@ -21,9 +21,15 @@ enum Step {
     Send,
     /// The code it brings is copied: it is only said.
     Copy,
+    /// An app is that loud, or muted.
+    Loud(u8),
+    Hush,
 }
 
-const STEPS: [Step; 7] = [Step::Over, Step::Out, Step::Cross, Step::Box, Step::Type, Step::Send, Step::Copy];
+const STEPS: [Step; 11] = [Step::Over, Step::Out, Step::Cross, Step::Box, Step::Type, Step::Send, Step::Copy, Step::Loud(40), Step::Loud(46), Step::Loud(70), Step::Hush];
+
+/// Whose volume is turned.
+const LOUD: &str = r"C:\Windows\System32\mspaint.exe";
 
 fn note(id: u32, app: &str, name: &str, title: &str, text: &str, extra: Extra) -> notes::Note {
     let app = if app.is_empty() { String::new() } else { format!(r"C:\Windows\System32\{app}.exe") };
@@ -59,36 +65,42 @@ pub fn begin() {
         };
         hold(&[]);
         song(true);
-        step("a song", 1000);
+        step("a song", 800);
         does(Step::Over);
-        step("the pointer is on it: its artist and its waves give way to the buttons", 900);
+        step("the pointer is on it: its artist and its waves give way to the buttons", 800);
         does(Step::Out);
-        step("and come back", 700);
+        step("and come back", 500);
+        for loud in [40, 46, 70] {
+            does(Step::Loud(loud));
+            step("the wheel turns over an app: how loud it is", 450);
+        }
+        does(Step::Hush);
+        step("it is muted", 1900);
         hold(std::slice::from_ref(&mail));
-        step("a notification: the pill grows into its card", 1300);
+        step("a notification: the pill grows into its card", 1100);
         hold(&[chat.clone(), mail.clone()]);
-        step("another waits for it", 900);
+        step("another waits for it", 700);
         does(Step::Over);
-        step("the pointer is on it: its ring fills and stops", 1200);
+        step("the pointer is on it: its ring fills and stops", 900);
         does(Step::Out);
-        step("and leaves: all its time again", 900);
+        step("and leaves: all its time again", 700);
         does(Step::Cross);
-        step("it is put away, and the other takes the card", 1000);
+        step("it is put away, and the other takes the card", 800);
         does(Step::Box);
         step("its box is open", 300);
         does(Step::Type);
         step("something is typed", 600);
         does(Step::Send);
-        step("and sent: the card closes", 2000);
+        step("and sent: the card closes", 1300);
         hold(std::slice::from_ref(&code));
-        step("a code: big, on its plates", 1500);
+        step("a code: big, on its plates", 1200);
         does(Step::Copy);
-        step("it is copied: they fill one after another", 1800);
+        step("it is copied: they fill one after another", 1300);
         does(Step::Cross);
         hold(std::slice::from_ref(&call));
-        step("somebody calls: it stays", 2000);
+        step("somebody calls: it stays", 1500);
         hold(&[]);
-        step("they have hung up", 1200);
+        step("they have hung up", 800);
         song(false);
         step("done", 900);
         unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
@@ -108,6 +120,8 @@ pub fn play(n: usize, bar: &mut Bar, painter: &Painter, mind: &mut Mind) -> Resu
         (Some(Step::Cross), Some(id)) => mind.state.away(id, now),
         (Some(Step::Box), Some(id)) => bar.answer(painter, id)?,
         (Some(Step::Type), _) => bar.answer_typed(painter, "A made-up answer".encode_utf16())?,
+        (Some(Step::Loud(level)), _) => mind.state.app_changed(LOUD, pill::Volume { level: *level, muted: false }, now),
+        (Some(Step::Hush), _) => mind.state.app_changed(LOUD, pill::Volume { level: 70, muted: true }, now),
         (Some(Step::Copy), Some(id)) => {
             if let Some(code) = bar.code(id) {
                 copy(id, code, true);

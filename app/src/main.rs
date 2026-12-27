@@ -98,8 +98,8 @@
 //!                           `fake_calls`). No program is heard and Explorer isn't asked
 //!   --fake-previews         a trial of what a window can be asked from its card among the previews: windows of its own, one with a
 //!                           made-up sound; mutes it, slides its volume, uses its player, presses Space over a card and closes them (see `fake_windows::previews`)
-//!   --fake-pill             a trial of what the main pill tells of: a made-up song, notifications on their card, an answer that writes itself
-//!                           and a call (some 15 s, and it ends by itself; see `fake_pill`). Nothing of the user's is read, and nothing reaches Windows
+//!   --fake-pill             a trial of what the main pill tells of: a made-up song, an app's volume, notifications on their card, an answer that
+//!                           writes itself, a code and a call (some 18 s, and it ends by itself; see `fake_pill`). Nothing of the user's is read, and nothing reaches Windows
 #![windows_subsystem = "windows"]
 
 mod accent;
@@ -126,6 +126,7 @@ mod pull;
 mod signs;
 mod songs;
 mod switch;
+mod turned;
 mod update;
 
 use lang::say;
@@ -272,8 +273,8 @@ const WM_FAKE_WINDOWS: u32 = WM_APP + 25;
 const WM_CALLS: u32 = WM_APP + 63;
 /// Posted by the trial of the main pill, with its step (see `fake_pill`).
 const WM_FAKE_PILL: u32 = WM_APP + 67;
-/// Posted when something the main pill asked of a worker is done: 0, the code of a notification is copied (and which).
-const WM_PILL_DONE: u32 = WM_APP + 68;
+/// Posted when the code of a notification is in the clipboard; the notification is its `LPARAM`.
+const WM_COPIED: u32 = WM_APP + 68;
 /// Posted when something of the user's own icons is to change (`bar::own_icons`).
 const WM_OWN_ICONS: u32 = WM_APP + 30;
 /// Posted when a worker has read the icons the settings' page of them shows, or the bar's apps are others.
@@ -683,7 +684,7 @@ fn copy(id: u32, code: String, pretend: bool) {
         } else if lumbak_platform::clipboard::copy(&code).is_err() {
             return;
         }
-        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PILL_DONE, WPARAM(0), LPARAM(id as isize)) };
+        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_COPIED, WPARAM(0), LPARAM(id as isize)) };
     });
 }
 
@@ -1758,6 +1759,7 @@ fn run() -> Result<()> {
     TRIAL.store(trial, Relaxed);
     let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side { || {} } else if pill_play { fake_pill::begin } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if fake || previews || too_wide { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
+    let mut turned = turned::Turned::new(trial);
     mark("the readers and the cards");
     // What the quick settings show, whether their foot offers the ways of leaving, and their reader.
     let (mut tuned, mut leaving, mut tuning) = (Tuned::default(), false, Source::idle(if made_up { || {} } else { read_tuned }));
@@ -2046,6 +2048,7 @@ fn run() -> Result<()> {
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && cards.rests(m.wParam.0) {
                 bars.iter_mut().try_for_each(Bar::rest_controls)?;
+            } else if m.hwnd.is_invalid() && m.message == WM_TIMER && turned.rests(m.wParam.0) {
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && let Some(bar) = bars.iter_mut().find(|bar| bar.ticks(m.wParam.0)) {
                 bar.tick(&painter)?; // the calendar that is open there, each second
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && let Some(open) = sheet.as_mut().filter(|s| s.ticks(m.wParam.0)) {
@@ -2137,6 +2140,10 @@ fn run() -> Result<()> {
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_SOUNDS {
                 cards.came(&mut bars, &painter)?;
+                if let Some((app, volume)) = turned.came() {
+                    mind.state.app_changed(app, volume, Instant::now());
+                    mind.speak(&painter, &mut bars, &mut icons)?;
+                }
                 if mixer::came(&bars) {
                     tune(&mut bars, &painter, heard, &tuned, leaving)?;
                 }
@@ -2405,7 +2412,7 @@ fn run() -> Result<()> {
                     fake_pill::play(m.wParam.0, bar, &painter, &mut mind)?;
                     mind.speak(&painter, &mut bars, &mut icons)?;
                 }
-            } else if m.hwnd.is_invalid() && m.message == WM_PILL_DONE {
+            } else if m.hwnd.is_invalid() && m.message == WM_COPIED {
                 bars.iter_mut().for_each(|bar| bar.copied(m.lParam.0 as u32));
                 mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_CALLS {
@@ -2705,6 +2712,12 @@ fn run() -> Result<()> {
                     pull::Left::All => e,
                     pull::Left::This(e) => e,
                     pull::Left::Nothing => {
+                        if let Some((window, heard)) = cards.turned.take()
+                            && let Some(app) = apps.all.iter().find(|b| b.windows.iter().any(|w| w.hwnd == window))
+                        {
+                            mind.state.app_changed(&app.app, pill::Volume { level: (heard.level * 100.0).round() as u8, muted: heard.muted }, Instant::now());
+                            mind.speak(&painter, &mut bars, &mut icons)?;
+                        }
                         rest(&mut bars, &engine, &painter, &mut gazed, &mut gazing, None)?;
                         continue;
                     }
@@ -2958,6 +2971,19 @@ fn run() -> Result<()> {
                         }
                         if bars[i].roll(&painter, &mut icons, at, notches)? {
                             icons.fetch(icons_came);
+                            continue;
+                        }
+                        // Over an app: how loud that one is, on the main pill. (A flat bar has none to show it.)
+                        if let Some(on @ (Hit::App(_) | Hit::Inside(_))) = bars[i].hit(at.0, at.1)
+                            && !bars[i].flat()
+                            && matches!(bars[i].opened(), None | Some(Panel::Folder))
+                        {
+                            if let Some(app) = apps.under(&bars[i], i, on).filter(|b| !b.windows.is_empty() && !folders::is(&b.app))
+                                && let Some(volume) = turned.wheel(app, notches)
+                            {
+                                mind.state.app_changed(&app.app, volume, Instant::now());
+                                mind.speak(&painter, &mut bars, &mut icons)?;
+                            }
                             continue;
                         }
                         // With the status panel open the wheel moves the slider it is over, and nothing anywhere else.

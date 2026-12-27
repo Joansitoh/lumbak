@@ -51,7 +51,7 @@ Their order is the user's (below); this one is what it starts as. Its edge is th
 | Peripherals | The device with least battery, or up to four, by what it is and its number; red when it is low, a bolt while it charges | Grows into its panel: all of them by their names, each with its bar, and a button for Windows' settings | A widget, off to begin with. Asked every 2 min while a bar is seen |
 | The pill | One thing at a time, the most pressing (below) | Grows into its panel | Wheel: volume. A notification that comes makes it grow into a card (below) |
 | Start | Windows' mark, first in the apps' island (none with Start in the pill) | The Start menu grows out of it (below), or goes back; or Windows' own opens | The Windows key, while we are the taskbar. Lit as under the pointer while its menu is open |
-| Apps | Pins, and the open apps, the new ones last; a dot for each window up to three, a line for the one in front. A badge with how much waits to be read, how far something is, and a light while one asks for the user (below). Dragged to another place, or together into a folder (below) | Starts, brings, goes to its next window, or minimises; a folder opens | Right click: the app's own menu (below). Resting on one: its name, then live pictures of its windows; resting on a picture: that window whole; a picture dragged out: that window goes there. Win+number |
+| Apps | Pins, and the open apps, the new ones last; a dot for each window up to three, a line for the one in front. A badge with how much waits to be read, how far something is, and a light while one asks for the user (below). Dragged to another place, or together into a folder (below) | Starts, brings, goes to its next window, or minimises; a folder opens | Right click: the app's own menu (below). Resting on one: its name, then live pictures of its windows; resting on a picture: that window whole; a picture dragged out: that window goes there. Win+number. Wheel: how loud the app is, on the pill |
 | Status | An arrow while some of the tray's icons are kept away, the icons that show (while we are the taskbar), network, sound, battery | The arrow: the drawer (below). An icon: passed to its program. The rest: grows into the quick settings (below) | Wheel: volume. Icons are dragged in and out of the drawer |
 | Clock | The time | The pill's panel; or grows into the month, if that is its (below) | |
 
@@ -98,10 +98,17 @@ The tests in `fit.rs` lay out a whole bar on a monitor that isn't there (`Screen
 the pointer, with 1 to 59 of them and all along the row; and in Windows 10's look on every row.
 
 **What the pill says** is a pure function of the state (`lumbak_core::pill`, with tests), the first that applies: the
-volume for 1.5 s after it changes; a running timer; what is playing; what is paused; a greeting. The
-same thing again (the volume a notch higher) is painted in place; another thing comes in softly while the old one
+volume, the PC's or an app's, the last to change, for 1.5 s; a running timer; what is playing; what is paused; a greeting. The
+same thing again (a second less of a timer) is painted in place; another thing comes in softly while the old one
 leaves fast and the glass takes its size, swinging a little when it grows and never when it shrinks. One timer waits
 for the moment the face changes by itself; nothing ticks otherwise.
+
+*A volume* (`app/src/bar/loud.rs`) is its sign (the PC's, or the app's icon), a line and the number. The line and the number are the pill's and
+not of a face, one for both (`compose::Rail`, `compose::Digits`): from a notch to the next the line runs to its new place and nothing
+is painted. An app that is muted has the mute sign in the number's place. *The wheel over an app* turns its volume, 2 % a notch: with its
+previews out it is their slider's, and the pill shows it too; with them closed only the pill does (`app/src/turned.rs`), and Windows is asked for
+the app's sound (`sessions::Follow`) from the first notch to 1.5 s after the last. What is turned before it answers is done then. An app with no sound
+of its own shows nothing, and where the row is wider than the screen the wheel goes along it, as before.
 
 **A notification that comes** (`app/src/bar/notice.rs`) makes the pill's glass grow into a card, with its foot where it was: the
 sender's icon, its name, the title, two lines of the text, its box to answer in and its buttons (`reply.rs`, below), and a cross with a
@@ -123,7 +130,7 @@ the screen it grows beside the bar, as the panels do. What goes on meanwhile is 
 - Its box takes the keyboard when it is clicked, and gives it back to whoever had it when it is left or sent.
 - A flat look has no pill, so no card: there Windows' own banners stay.
 
-`--fake-pill` plays all of it with made-up notifications in some 15 s.
+`--fake-pill` plays all of it, and the song and an app's volume, made up, in some 18 s.
 
 **Music on the pill** (`app/src/bar/music.rs`): one line: the track's picture at the left end, the title, the artist beside it, dimmer,
 and the waves of what is sounding at the right end, in the picture's main colour made light enough for the glass (the accent, with no picture). The title has all it needs; the artist
@@ -541,7 +548,7 @@ the user's. It is three numbers of the process, ours and a flat bar's two, and a
 - *What is a plate follows by itself.* A plate, a ring, a rail or a caret made of it (`Tint::Live`) shares the one brush there is of that
   shade (`compose::tint`), and `Painter::recolour` tells those few brushes: all of them on every monitor go to the new colour together, in
   160 ms, with nobody going through them and nothing painted. Such a plate is never told a tint of its own.
-- *What is painted keeps the colour beside what it says*, and is painted again only when either is another: the greeting's dot and the volume
+- *What is painted keeps the colour beside what it says*, and is painted again only when either is another: the greeting's dot
   on the pill, the buttons and today in its panel, the settings' small pictures cross with the old ones; the charts and the bars of the
   widgets are painted over at once. (The waves, without a picture to take their colour from, go to it.) What is painted often anyway, or anew each time it opens (what is selected in a field,
   the Performance page's line, Windows 10's calendar), has it from the next time.
@@ -1082,7 +1089,7 @@ back, `Screen::long` and `deep` its size. What is inside a box is not turned: a 
   |---|---|
   | Apps, Start | The same tiles, one under another; the marks between the icon and the screen's edge |
   | Load, AI usage, peripherals | Each value a name, a logo or a sign over its number, one under another; its ring over them, or its chart under them; a rate without its "/s", and down and up together as "↑2 K" over "↓18 M" (`bar/widget/standing.rs`) |
-  | The pill | A dot; a song's picture with its waves under it; a notification's sender; the volume's number, its line on end and its sign; a timer's sign over what is left (`Bar::say_standing`) |
+  | The pill | A dot; a song's picture with its waves under it; a notification's sender; a volume's number, its line on end and its sign, or its app's icon; a timer's sign over what is left (`Bar::say_standing`) |
   | Status | The arrow, which points where the drawer opens, the icons and the signs, one under another; two abreast in Windows 10's look |
   | Clock | The time, the seconds small, the date small, each on a line |
 
