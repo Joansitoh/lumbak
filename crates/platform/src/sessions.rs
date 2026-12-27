@@ -56,8 +56,8 @@ enum Whose {
     All(u32, Arc<Mutex<Vec<Arc<App>>>>),
 }
 
-/// What the thread is told.
-enum Say {
+/// What the thread is told. (`talk`'s too: of those it has no use for `Set`.)
+pub(crate) enum Say {
     /// A volume or a mute moved.
     Moved,
     /// A sound came or went.
@@ -272,7 +272,7 @@ impl Drop for Open<'_> {
 
 /// An app that had no sound has one now.
 #[implement(IAudioSessionNotification)]
-struct OnCreated(Sender<Say>);
+pub(crate) struct OnCreated(pub Sender<Say>);
 impl IAudioSessionNotification_Impl for OnCreated_Impl {
     fn OnSessionCreated(&self, _: Ref<'_, IAudioSessionControl>) -> Result<()> {
         _ = self.0.send(Say::Others);
@@ -281,16 +281,15 @@ impl IAudioSessionNotification_Impl for OnCreated_Impl {
 }
 
 #[implement(IAudioSessionEvents)]
-struct OnSession(Sender<Say>);
+pub(crate) struct OnSession(pub Sender<Say>);
 impl IAudioSessionEvents_Impl for OnSession_Impl {
     fn OnSimpleVolumeChanged(&self, _: f32, _: BOOL, _: *const GUID) -> Result<()> {
         _ = self.0.send(Say::Moved);
         Ok(())
     }
     fn OnStateChanged(&self, state: AudioSessionState) -> Result<()> {
-        if state == AudioSessionStateExpired {
-            _ = self.0.send(Say::Others);
-        }
+        // (That it began or stopped is only `talk`'s to know: for the rest it is one look more, at what is the same.)
+        _ = self.0.send(if state == AudioSessionStateExpired { Say::Others } else { Say::Moved });
         Ok(())
     }
     fn OnSessionDisconnected(&self, _: AudioSessionDisconnectReason) -> Result<()> {
