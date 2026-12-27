@@ -51,7 +51,7 @@ Their order is the user's (below); this one is what it starts as. Its edge is th
 | Peripherals | The device with least battery, or up to four, by what it is and its number; red when it is low, a bolt while it charges | Grows into its panel: all of them by their names, each with its bar, and a button for Windows' settings | A widget, off to begin with. Asked every 2 min while a bar is seen |
 | The pill | One thing at a time, the most pressing (below) | Grows into its panel; on a notification, brings its sender | Wheel: volume |
 | Start | Windows' mark, first in the apps' island (none with Start in the pill) | The Start menu grows out of it (below), or goes back; or Windows' own opens | The Windows key, while we are the taskbar. Lit as under the pointer while its menu is open |
-| Apps | Pins, and the open apps, the new ones last; a dot for each window up to three, a line for the one in front, amber while one asks for the user. Dragged to another place, or together into a folder (below) | Starts, brings, goes to its next window, or minimises; a folder opens | Right click: the app's own menu (below). Resting on one: its name, then live pictures of its windows; resting on a picture: that window whole; a picture dragged out: that window goes there. Win+number |
+| Apps | Pins, and the open apps, the new ones last; a dot for each window up to three, a line for the one in front. A badge with how much waits to be read, how far something is, and a light while one asks for the user (below). Dragged to another place, or together into a folder (below) | Starts, brings, goes to its next window, or minimises; a folder opens | Right click: the app's own menu (below). Resting on one: its name, then live pictures of its windows; resting on a picture: that window whole; a picture dragged out: that window goes there. Win+number |
 | Status | An arrow while some of the tray's icons are kept away, the icons that show (while we are the taskbar), network, sound, battery | The arrow: the drawer (below). An icon: passed to its program. The rest: grows into the quick settings (below) | Wheel: volume. Icons are dragged in and out of the drawer |
 | Clock | The time | The pill's panel; or grows into the month, if that is its (below) | |
 
@@ -687,7 +687,7 @@ stands where the first of its apps would, and has two at least: left with one, i
   apps on a plate, one of twelve signs of Windows' own icon font (`folders::SIGNS`), or a file. The icons and the signs are read on the
   worker; the four are put together from what is read already (`lumbak_core::folder_face`, with tests). When it is another the tile
   crosses to it. An open app that is in a folder shows only there, and one mark under the folder says that some app of it is open;
-  it is amber, as an app's own, while a window of one of them asks for the user, and in the open folder that app's is.
+  it is amber, as an app's own, while a window of one of them asks for the user, and in the open folder that app's is. Badges the same.
 - *Its name* (60 bytes at most, one line) is what the bar says of it, and the head of the open folder; with none those say its apps, and
   "Folder", dim. A click on the head, or Rename in its menu, makes a field of it (`core::field`, the Start menu's) in place: Enter keeps
   it, and so does a press elsewhere or the keyboard's going; Esc leaves it as it was.
@@ -709,8 +709,31 @@ When the apps change, a tile whose app stays is kept and goes to its new place o
 
 **A window that asks for the user** (Windows' taskbar flashes it) is told by the shell hook of `platform::fullscreen` (`HSHELL_FLASH`),
 which was there already. It is remembered until it has been in front or is gone (`wins::asking`, `lumbak_core::wins::still_asking`, with
-tests), and read when the marks are laid: nothing blinks and nothing runs. Windows doesn't say when an app takes it back. Windows 10's
-look doesn't show it yet.
+tests), and read when the marks are laid. Windows doesn't say when an app takes it back. On the pills its marks are amber and an orange light
+comes under its icon, on a flat bar its button is orange: three pulses, key frames that end, and then it stays as it is until the window is looked at.
+
+**What an app says on its button** (`ITaskbarList3`): a badge, and how far something is. `core::calls` decides, with tests (a value
+alone is a normal one, paused and failed stay; an app has the first badge and the first progress of its windows; a folder has its apps'
+numbers together, or a dot); `platform::calls` hears; `bar/calls.rs` draws.
+- *How it comes.* Windows' code for it runs in the program and sends messages to the window that the property `TaskbandHWND` of the first
+  `Shell_TrayWnd` names. The first one is our tray's, so it names a window of ours, on the tray's thread. We keep what we draw and every
+  message goes on to Explorer's own window, whose answer the program gets. Nothing of ours is in another program.
+- *Who had asked before.* A program looks for that window once, and again when it is gone. So Explorer's tray names ours too, again when
+  Explorer starts again, and all windows are told `TaskbarButtonCreated` once. `taskbar::restore`, which quitting, the guard, `--restore` and removing
+  lumbak all go through, has Explorer's name its own again and tells them once more. If nobody could, the name is of a window that is no more, and programs look again.
+- *What doesn't come.* Store apps, also pinned ones that don't run, give their number to Windows. Explorer's hidden taskbar has them in
+  words for whoever reads the screen to somebody, and the thread `badges` asks for those by UI Automation: when Windows says the words of a
+  button changed, when an app sets a picture (its number is in the words), when a notification comes or another window is in front, and every 30 s,
+  as nobody promises the first. Once a second at most. Not on Windows 10, whose taskbar is another.
+- *Untrusted.* A message is a number: windows are checked, 256 are kept at most, a picture is read while its program waits, up to 1024 px, and
+  kept at 48. What they say is only in memory: never on stderr nor in a file.
+- *On the pills* the badge is at the icon's corner away from the marks: a red pill with the number, or the app's picture, or a dot. It is
+  painted when it changes, and hangs from the app's tile as its child: whatever moves the tile moves it. How far something is takes the
+  place of the marks, which go into their middle and come back. What is under the icon follows the tile by an expression (`compose::Under`).
+  At rest nothing runs; only what nobody knows when it ends goes on, in the compositor.
+- *On a flat bar* it is as each Windows had it: how far something is fills the button from the left, and one that asks has it orange, both
+  behind the icon and inside what is drawn of the button (`Bar::line_at`); the badge is at the icon's bottom right, the app's picture before a number.
+- *In a trial* nothing is heard, named, told or asked. `--fake-calls` plays all of it with made-up apps, in some 20 s.
 
 **The window switcher** (`app/src/switch.rs`) is what Alt+Tab brings up when the user chooses one of ours: the
 windows' live pictures in rows, their icons in rows with the name of the one chosen under them, or a list with that
@@ -1080,7 +1103,7 @@ The cases, each a bug v1 had once:
 | The game changes the display mode, or puts it back | Looked at again with the new bounds. A bar whose monitor is as it was is not made again, nor its strip; a new one is born out |
 | The app leaves a window over the bar | Coming back, the bar puts itself on top again |
 
-Not there: an app that asks for attention doesn't bring a hidden bar (the bar doesn't show which one asks yet), nor does
+Not there: an app that asks for attention doesn't bring a hidden bar, nor does
 Win+T (not ours yet). (Something dragged to the edge does, as the pointer.) A maximised window that goes over the strip isn't
 pushed back, as v1 did.
 
@@ -1296,6 +1319,8 @@ the events change the one App and mark topics → the surfaces that care repaint
 | Main | The loop, the state, every compositor and Direct2D call (but the lens') |
 | Keys | The low-level hook must answer at once |
 | Taskbar | Whoever asks Explorer something waits for its answer; Explorer may never give it |
+| Tray | Programs wait for the answer to what they say of their icons and of their buttons: it does nothing else |
+| Badges | Only with the taskbar taken: asks Explorer what badges it has, which can take 2 s of an Explorer that hangs. It sleeps between |
 | Lens | Only once the liquid look is chosen: hears of windows that move behind, draws the bend |
 | Waves | Only while music plays with its face in sight: hears what sounds, fifteen times a second |
 | Sessions | Only while the windows of an app are out as pictures, or the volume mixer is open: Windows' audio service takes its time, and calls back |
@@ -1345,7 +1370,7 @@ which cost the same whatever they carry) and 3.6 on the hearing one. The made-up
 while the bars move. To check: `--timing` says when the waves start and stop, how many times they were told and how many
 paints there have been; the cycles of the process with a song playing, against the same with `--still`.
 
-Threads: only those that start in our own file are ours to budget (main, taskbar, tray, keys). The rest are Windows'
+Threads: only those that start in our own file are ours to budget (main, taskbar, tray, keys, badges). The rest are Windows'
 pool, which grows with what we ask of it (COM, sound and network notices: 10 at rest with all of it wired) and shrinks
 by itself; its ceiling is there to catch a leak.
 

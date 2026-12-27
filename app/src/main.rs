@@ -93,6 +93,9 @@
 //!                           tour comes, and then the film again as from the settings. Each step on stderr with its time (see
 //!                           `bar::sheet::moved`); some 20 s, and it ends by itself. It needs a `--data` folder, best an empty one: there
 //!                           is that old lumbak written, in `made-up old lumbak`, or read if there is one; how much of it would be deleted is only said
+//!   --fake-calls            a trial of what apps say on their buttons: made-up ones get badges of every kind, get on with something,
+//!                           stop and fail, and ask for the user, in the look the settings have (some 20 s, and it ends by itself; see
+//!                           `fake_calls`). No program is heard and Explorer isn't asked
 //!   --fake-previews         a trial of what a window can be asked from its card among the previews: windows of its own, one with a
 //!                           made-up sound; mutes it, slides its volume, uses its player, presses Space over a card and closes them (see `fake_windows::previews`)
 #![windows_subsystem = "windows"]
@@ -104,6 +107,7 @@ mod fake_switch;
 mod cards;
 mod devices;
 mod drops;
+mod fake_calls;
 mod fake_windows;
 mod folders;
 mod hand;
@@ -139,7 +143,7 @@ use lumbak_core::timer::{self, Kind, Status, Timer};
 use lumbak_core::toast::{Extra, Go};
 use lumbak_core::wins::Click;
 use lumbak_platform::icons::Icon;
-use lumbak_platform::{autostart, awake, banners, brightness, clipboard, flyouts, fullscreen, keys, levels, media, notes, outputs, power, programs, quick as switches, radios, status, taskbar, tray, wins};
+use lumbak_platform::{autostart, awake, banners, brightness, calls, clipboard, flyouts, fullscreen, keys, levels, media, notes, outputs, power, programs, quick as switches, radios, status, taskbar, tray, wins};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -261,6 +265,8 @@ const WM_OVERFLOW: u32 = WM_APP + 38;
 const WM_SONGS: u32 = WM_APP + 49;
 /// Posted by `fake_windows`: what it asks of the loop.
 const WM_FAKE_WINDOWS: u32 = WM_APP + 25;
+/// Posted when an app says something else on its button: a badge, how far something is (`calls`).
+const WM_CALLS: u32 = WM_APP + 63;
 /// Posted when something of the user's own icons is to change (`bar::own_icons`).
 const WM_OWN_ICONS: u32 = WM_APP + 30;
 /// Posted when a worker has read the icons the settings' page of them shows, or the bar's apps are others.
@@ -1235,6 +1241,7 @@ impl Apps {
         self.list = folding::fold(&names, if flat { &[] } else { &pins.folders }).into_iter().map(of).collect();
         self.share(pins);
         overflow::fill(self);
+        fake_calls::fill(self, flat);
     }
 
     /// Each bar has what is on its monitor, if that is the option and there is more than one. (Windows is asked for the
@@ -1552,6 +1559,7 @@ fn take_over(dir: &std::path::Path, strips: Vec<Strip>) {
         Ok(()) => {
             HIDDEN.store(true, Relaxed);
             reserve(strips);
+            calls::on_change(|| post(WM_CALLS));
             if !tray::start(dir, tray_changed) {
                 eprintln!("lumbak: the tray stays with Windows");
             }
@@ -1577,7 +1585,7 @@ fn run() -> Result<()> {
         let channel = if has("--data") { Settings::load(&data).update_channel } else { settings::Channel::default() };
         std::process::exit(!update::rehearse(std::path::Path::new(folder), channel) as i32);
     }
-    let (take, trial) = (has("--take"), has("--trial") || has("--fake-quick") || has("--fake-switch") || has("--fake-switch-options") || has("--fake-switch-docked") || has("--fake-start") || has("--fake-start-options") || has("--fake-arrange") || has("--fake-drop") || has("--fake-folders") || has("--fake-windows") || has("--fake-previews") || has("--fake-monitors") || has("--fake-tray") || has("--fake-load") || has("--fake-ai") || has("--fake-devices") || has("--fake-flat") || has("--fake-flyouts") || has("--fake-icons") || has("--fake-own") || has("--fake-overflow") || has("--fake-languages") || has("--fake-accent") || has("--fake-side") || has("--fake-welcome") || has("--fake-moved"));
+    let (take, trial) = (has("--take"), has("--trial") || has("--fake-quick") || has("--fake-switch") || has("--fake-switch-options") || has("--fake-switch-docked") || has("--fake-start") || has("--fake-start-options") || has("--fake-arrange") || has("--fake-drop") || has("--fake-folders") || has("--fake-windows") || has("--fake-previews") || has("--fake-monitors") || has("--fake-tray") || has("--fake-load") || has("--fake-ai") || has("--fake-devices") || has("--fake-flat") || has("--fake-flyouts") || has("--fake-icons") || has("--fake-own") || has("--fake-overflow") || has("--fake-languages") || has("--fake-accent") || has("--fake-side") || has("--fake-welcome") || has("--fake-moved") || has("--fake-calls"));
     if has("--fake-moved") && !has("--data") {
         eprintln!("--fake-moved needs a --data folder: that it was seen is written down");
         return Ok(());
@@ -1663,6 +1671,9 @@ fn run() -> Result<()> {
     let too_wide = side || has("--fake-overflow");
     if too_wide {
         overflow::begin(&mut chosen, side);
+    }
+    if has("--fake-calls") {
+        fake_calls::begin();
     }
     // (A trial with no folder of its own draws and writes nothing.)
     bar::own_icons::begin(&mut pins, &chosen, (trial && has("--data")).then_some(&*data), has("--fake-icons"));
@@ -2309,6 +2320,7 @@ fn run() -> Result<()> {
                 playing.changed();
             } else if m.hwnd.is_invalid() && m.message == WM_NOTES_READ {
                 noted.came();
+                calls::look(); // (what notifies tends to count too)
                 let list = NOTES.lock().unwrap().clone().unwrap_or_default();
                 mind.state.do_not_disturb = notes::quiet();
                 // The newest that wasn't there before goes to the pill. (Before the first read
@@ -2355,8 +2367,19 @@ fn run() -> Result<()> {
                     tune(&mut bars, &painter, heard, &tuned, leaving)?;
                 }
                 tray_keys = signs::sign(&mut bars, &painter, &SYSTEM.lock().unwrap().0, &mut pins)?;
+            } else if m.hwnd.is_invalid() && m.message == WM_CALLS {
+                calls::heard();
+                for (i, bar) in bars.iter_mut().enumerate() {
+                    bar.show(&painter, &mut icons, apps.on(i), apps.front)?;
+                }
+                folders::check(&mut bars, &apps, &mut opened)?;
             } else if m.hwnd.is_invalid() && m.message == WM_WINS {
+                let front = apps.front;
+                calls::heard(); // (what they say is read again here too: a word of it that was lost blocks nothing)
                 apps.look(&pins, &chosen);
+                if apps.front != front {
+                    calls::look(); // (messages are read in a window that came to the front)
+                }
                 pull.look(&mut bars, &apps.all)?;
                 switcher.heard(&apps.all, &mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
                 switcher.prepare(&chosen, &apps.all, &bars, &mut icons);

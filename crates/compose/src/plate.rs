@@ -159,6 +159,40 @@ impl Plate {
         self.visual.StartAnimation(h!("Opacity"), &fade)
     }
 
+    /// Light up that many times, softly, and stay with `rest` ([`Plate::show`] takes it from there).
+    pub fn pulse(&self, times: u32, rest: f32) -> Result<()> {
+        self.seen.set(rest);
+        let pulse = self.comp.CreateScalarKeyFrameAnimation()?;
+        let steps = 2 * times.max(1);
+        for n in 1..=steps {
+            let opacity = if n % 2 == 1 { 1.0 } else if n == steps { rest } else { rest * 0.4 };
+            pulse.InsertKeyFrame(n as f32 / steps as f32, opacity)?;
+        }
+        pulse.SetDuration(TimeSpan { Duration: steps as i64 * 4_000_000 })?;
+        self.visual.StartAnimation(h!("Opacity"), &pulse)
+    }
+
+    /// Run along `track` from one end to the other again and again, as something does that nobody knows when it ends. Windows
+    /// does it until this is told to be somewhere with [`Plate::put`].
+    pub fn sweep(&self, track: Shape) -> Result<()> {
+        let stands = track.h > track.w;
+        let (place, size, from, long) = if stands { (h!("y"), h!("h"), track.y, track.h) } else { (h!("x"), h!("w"), track.x, track.w) };
+        self.put(if stands { Shape { h: 0.0, ..track } } else { Shape { w: 0.0, ..track } })?;
+        // (It grows as it leaves and shrinks as it arrives: never out of the track, with nothing to cut it.)
+        for (name, steps) in [(place, [(0.35, from), (1.0, from + long)]), (size, [(0.5, 0.45 * long), (1.0, 0.0)])] {
+            let run = self.comp.CreateScalarKeyFrameAnimation()?;
+            let even = self.comp.CreateLinearEasingFunction()?;
+            run.InsertKeyFrame(0.0, if name == place { from } else { 0.0 })?;
+            for (at, v) in steps {
+                run.InsertKeyFrameWithEasingFunction(at, v, &even)?;
+            }
+            run.SetDuration(TimeSpan { Duration: 16_000_000 })?;
+            run.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
+            self.props.StartAnimation(name, &run)?;
+        }
+        Ok(())
+    }
+
     /// Take another colour, not in a cut.
     pub fn tint(&self, to: Color) -> Result<()> {
         crate::glass::recolour(&self.comp, &self.brush.cast()?, to)

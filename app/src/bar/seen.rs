@@ -71,7 +71,7 @@ impl Seen {
         Ok(seen)
     }
 
-    fn app(n: usize) -> String {
+    pub fn app(n: usize) -> String {
         format!(r"C:\Made up\{n}.exe")
     }
 

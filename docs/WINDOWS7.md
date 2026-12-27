@@ -63,8 +63,9 @@ wide (G) from the screen's edge.
 | Progress | green behind the icon, from the left | M |
 | The light comes and goes in | 250 ms | A |
 
-**Ours**: the last two that the *apps* ask for, attention and progress, lumbak has in no look: they come for all of them or
-not at all. A light under a button that isn't open follows the pointer too, white.
+**Ours**: the colour of attention is more orange than what was read of it (`#eda63c` to `#ffcb20`), not to be taken for a paused
+progress, which is yellow; one that failed is red. Both are inside the frame's lines, over its glass (`aero.rs`, `calls.rs`). A badge is the
+app's own picture at the icon's bottom right; with none the number in red with a line of light around it, or a dot. A light under a button that isn't open follows the pointer too, white.
 
 ### The other end
 
@@ -181,8 +182,7 @@ as high as its pins ask for when it opens, ten rows at the least; past what the 
 
 ## 6. What is left out
 
-Aero Peek and Aero Shake; the streaks of the glass; gadgets; the icons' progress and their call for attention, that lumbak
-has in no look; the documents of a jump list; balloons (section 3).
+Aero Peek and Aero Shake; the streaks of the glass; gadgets; the documents of a jump list; balloons (section 3).
 
 ## 7. Sources
 

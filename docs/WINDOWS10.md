@@ -99,9 +99,9 @@ look that has none.
 | Labels | none | off by default. On: 152 wide, icon and title, line all along (M) | none by default; with `app_names`, those 152 (step 8) |
 | Names over the icons | none | a name for an app without windows; previews for one with them (K) | see 3 |
 | More than fit | cut | further rows of the same list, one in sight; two small arrows, one over the other, at the list's right end, before the tray; an arrow or the wheel over the list goes a row up or down, at once. Nothing else of the bar moves or shrinks (K) | the same, rolling there in 200 ms; the arrows 17 wide, a scroll bar's width, glyphs 8 (P), the one with nowhere to go dim |
-| Asking for attention | the whole button `#f7630c` α 0.7 (hover 0.85) | orange, flashes, then stays (K) | later |
-| Progress | 4 px bar over the icon's foot | green filling the button from the left (K) | later, Windows' way |
-| Badge | red `#d13438`, top right | the app's own small picture at the icon's bottom right (K) | later |
+| Asking for attention | the whole button `#f7630c` α 0.7 (hover 0.85) | orange, flashes, then stays (K) | the whole button v1's orange but its line: three pulses, then α 0.7 until it is looked at. The same under the pointer |
+| Progress | 4 px bar over the icon's foot | green filling the button from the left (K) | the same, over the line: green, yellow if it is paused, red if it failed; with no end known, a stretch that runs along (`bar/calls.rs`) |
+| Badge | red `#d13438`, top right | the app's own small picture at the icon's bottom right (K) | the same, 16 wide; with no picture the number in red, or a dot |
 
 Clicks, wheel, dragging and pins do as in v2's other looks.
 
@@ -288,7 +288,8 @@ Which of today's settings count here (the others are asleep in the settings wind
 | The desktop shown and brought back; three signs apart; the notifications button; the clock by the locale | `crates/platform`, `bar.rs`, `main.rs` |
 | Tiles, a lettered list | done: `app/src/bar/start10.rs` |
 | Folders of programs | `platform::programs`; not built |
-| Attention, progress, badges, language, jump lists | nothing yet in any look |
+| Attention, progress, badges | done: `app/src/bar/calls.rs`, `crates/platform/src/calls.rs` |
+| Language, jump lists | nothing yet in any look |
 
 ## 6. The plan
 
@@ -303,7 +304,7 @@ Every step can be seen on the screen by itself. The look could be chosen in the 
 | 5 | Windows 10's Start: rail, lettered list, search, power | **Done** (`app/src/bar/start10.rs`): new layout in its own file, over the same `Start` data. How deep it stands is one function, `Bar::ten_foot` |
 | 6 | Its tiles | **Done**: from the pins; `Roll` for what doesn't fit |
 | 7 | Volume flyout, then calendar, then notifications panel | **Done** (`app/src/bar/flyout.rs` and its three). Left out: what plays, in the volume's; some tiles, in the notifications' (section 3) |
-| 8 | Light mode and accent on the bar; names on the buttons; attention, progress, badges; language; widening rail; Win+X | Each when asked. Light mode needs captures first |
+| 8 | Light mode and accent on the bar; names on the buttons; attention, progress, badges (**done**); language; widening rail; Win+X | Each when asked. Light mode needs captures first |
 
 **At a side of the screen** a flat bar isn't offered for now: with `position = "left"` or `"right"` it lies at the bottom
 (`Settings::edge`), and the settings window has only the two other edges. What follows is built, and only its tests ask for it (from

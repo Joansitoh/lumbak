@@ -70,7 +70,9 @@ A button is 60 x 40, one every 62; the icon is 32, in the middle (M).
 | Several windows | The plate ends 4 px sooner and the end of another one shows past it (M, at 125 %) | the same |
 | Under the pointer | unknown | white 20 % more (G) |
 | Pressed | unknown | white 10 % more (G) |
-| Wants attention | orange, blinking (R) | **not built**: no look of v2 knows of it yet |
+| Wants attention | orange, blinking (R) | what is inside the plate, orange: three pulses, and it stays until it is looked at |
+| Progress | unknown | inside the plate, green from the left; yellow if it is paused, red if it failed (G: as 7 and 10) |
+| Badge | the app's own small picture at the icon's bottom right (G: as 7 and 10) | the same; with none the number on a red square, as nothing here is round, or a small one with nothing |
 
 ### The right end
 

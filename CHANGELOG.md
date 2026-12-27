@@ -16,6 +16,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A volume mixer in the quick settings: the button under the volume opens a slider for each app.
 - Antigravity in the AI usage widget: the 5-hour and weekly limits of Gemini and of Claude/GPT, with the sign-in Antigravity keeps on your PC. It lasts an hour: open Antigravity to renew it.
 - Edit the quick settings in place: the pencil lets you add, remove and drag the buttons.
+- Apps show their unread messages on the taskbar, how far a download or a copy has got, and light up in orange when they need you, in each look's own way.
 
 ### Improved
 

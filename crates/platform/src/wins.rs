@@ -128,6 +128,11 @@ pub fn asking() -> Vec<isize> {
     ASKING.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
+/// The windows the last snapshot listed.
+pub(crate) fn listed() -> Vec<isize> {
+    LISTED.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
 /// Window `h` flashed. (It does so many times: only the first is news.)
 pub(crate) fn asked(h: isize) {
     let mut all = ASKING.lock().unwrap_or_else(PoisonError::into_inner);

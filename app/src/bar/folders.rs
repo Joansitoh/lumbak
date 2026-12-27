@@ -9,6 +9,7 @@
 //! is its face and nothing else.
 use super::start::{SELECT_ALL, written};
 use super::*;
+use lumbak_core::calls::Badge;
 use lumbak_core::field::Field;
 use lumbak_core::folders::{self, HOLD};
 use lumbak_core::settings::Part;
@@ -21,7 +22,7 @@ const TOP_STANDING: f32 = 8.0;
 const FACED: Color = Color { A: 40, ..WHITE };
 /// What an app takes of an open one: its icon, its name, and the mark that says it is open.
 const BOX: (f32, f32) = (84.0, 80.0);
-const PICTURE: f32 = 32.0;
+pub(super) const PICTURE: f32 = 32.0;
 const PICTURE_TOP: f32 = 12.0;
 const NAME_TOP: f32 = 50.0;
 const DOT: (f32, f32, f32) = (5.0, 3.0, 71.0);
@@ -72,6 +73,8 @@ struct Cell {
     asks: std::cell::Cell<bool>,
     /// Its icon is still being read.
     waits: bool,
+    /// What it says on its button, at its icon's corner (`calls.rs`).
+    badge: Option<(Badge, Surface)>,
 }
 
 /// The head of an open one.
@@ -201,7 +204,7 @@ impl Bar {
             let dot = (self.px(DOT.0), self.px(DOT.1));
             let mark = Plate::new(painter, Shape { x: x + ((cw - dot.0) / 2.0).round(), y: y + self.px(DOT.2), w: dot.0, h: dot.1, r: dot.1 / 2.0 }, WHITE)?.hidden()?;
             glass.hold(mark.visual())?;
-            let mut cell = Cell { app: app.to_string(), name: wins::name(app, None), face, mark, asks: Default::default(), waits: true };
+            let mut cell = Cell { app: app.to_string(), name: wins::name(app, None), face, mark, asks: Default::default(), waits: true, badge: None };
             self.paint_cell(icons, &mut cell)?;
             cell.face.enter(0.0, self.px(6.0))?;
             cells.push(cell);
@@ -209,6 +212,7 @@ impl Bar {
         glass.go(at)?;
         self.folding.open = Some(Open { folder, head: head_of, at, from, lit: None, light, cells, glass });
         self.folder_marks(apps)?;
+        self.folder_badges(painter, apps)?;
         self.lay()
     }
 
@@ -319,7 +323,7 @@ impl Bar {
     /// Which apps of the open folder have a window, of `apps`, and which of those ask for the user.
     pub fn folder_marks(&self, apps: &[Button]) -> Result<()> {
         let Some(open) = &self.folding.open else { return Ok(()) };
-        let asking = wins::asking();
+        let asking = lumbak_platform::calls::asking();
         for cell in &open.cells {
             let windows = apps.iter().find(|b| wins::same_key(&b.app, &cell.app)).map_or(&[][..], |b| &b.windows);
             let asks = windows.iter().any(|w| asking.contains(&w.hwnd));
@@ -329,6 +333,32 @@ impl Bar {
             cell.mark.show(if asks { 1.0 } else if windows.is_empty() { 0.0 } else { 0.6 }, 160)?;
         }
         Ok(())
+    }
+
+    /// The corner of an app's icon in its cell.
+    pub(super) fn folder_icon(&self) -> (f32, f32) {
+        (((self.px(BOX.0) - self.px(PICTURE)) / 2.0).round(), self.px(PICTURE_TOP))
+    }
+
+    /// What app `n` of the open folder says.
+    pub(super) fn folder_says(&self, n: usize) -> Option<&Badge> {
+        self.folding.open.as_ref()?.cells.get(n)?.badge.as_ref().map(|b| &b.0)
+    }
+
+    /// App `n` of the open folder says that, painted and with its place; what it said, if that was another, is on its way out.
+    pub(super) fn folder_badge(&mut self, n: usize, now: Option<Badge>, made: Option<(Surface, (f32, f32))>) -> Result<Option<Surface>> {
+        let Some(cell) = self.folding.open.as_mut().and_then(|open| open.cells.get_mut(n)) else { return Ok(None) };
+        let old = cell.badge.take().map(|b| b.1);
+        if let Some(old) = &old {
+            old.shrink()?;
+        }
+        if let (Some(now), Some((new, at))) = (now, made) {
+            new.place(at.0, at.1)?;
+            cell.face.visual().Children()?.InsertAtTop(new.visual())?;
+            new.pop()?;
+            cell.badge = Some((now, new));
+        }
+        Ok(old)
     }
 
     /// The open folder, if there is one, goes back into its place, and what was dragged with it.

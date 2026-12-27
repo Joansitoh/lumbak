@@ -329,6 +329,40 @@ impl Surface {
         self.spin(false)
     }
 
+    /// Come out of its middle, a little past its size and back.
+    pub fn pop(&self) -> Result<()> {
+        let comp = self.visual.Compositor()?;
+        self.middle()?;
+        let one = |v: f32| PropertyValue::CreateSingle(v)?.cast::<IReference<f32>>();
+        for part in [h!("Scale.X"), h!("Scale.Y")] {
+            let spring = comp.CreateSpringScalarAnimation()?;
+            spring.SetInitialValue(&one(0.2)?)?;
+            spring.SetFinalValue(&one(1.0)?)?;
+            spring.SetDampingRatio(0.55)?;
+            spring.SetPeriod(TimeSpan { Duration: 550_000 })?;
+            self.visual.StartAnimation(part, &spring)?;
+        }
+        self.appear(0)
+    }
+
+    /// Go back into its middle. Keep it until it has gone, as for [`exit`](Self::exit).
+    pub fn shrink(&self) -> Result<()> {
+        let comp = self.visual.Compositor()?;
+        self.middle()?;
+        for part in [h!("Scale.X"), h!("Scale.Y")] {
+            let small = comp.CreateScalarKeyFrameAnimation()?;
+            small.InsertKeyFrame(1.0, 0.2)?;
+            small.SetDuration(TimeSpan { Duration: 1_600_000 })?;
+            self.visual.StartAnimation(part, &small)?;
+        }
+        self.fade(0.0)
+    }
+
+    fn middle(&self) -> Result<()> {
+        let (w, h) = self.size.get();
+        self.visual.SetCenterPoint(Vector3 { X: w as f32 / 2.0, Y: h as f32 / 2.0, Z: 0.0 })
+    }
+
     /// Go away: a quick fade, so that what comes in its place is never read through it.
     pub fn leave(&self) -> Result<()> {
         leave(&self.visual)

@@ -6,6 +6,7 @@ pub mod action_center;
 pub mod aero;
 pub mod ai;
 pub mod banners;
+pub mod calls;
 pub mod charm;
 pub mod choose;
 pub mod cover;

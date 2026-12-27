@@ -30,6 +30,7 @@ mod aero;
 mod arrange;
 mod away;
 mod base;
+mod calls;
 mod cover;
 mod devices;
 mod dock;
@@ -370,6 +371,8 @@ pub struct Bar {
     shown: Vec<(String, Marks)>,
     /// Those marks, app by app (`mark`).
     marks: Vec<Vec<Plate>>,
+    /// And what each app says on its button (`bar/calls.rs`).
+    worn: Vec<calls::Worn>,
     /// Some tile was painted without its icon, which is still being read.
     waits: bool,
     folding: folders::Folding,
@@ -483,7 +486,7 @@ impl Bar {
         let (home, dates, quick) = (home::Pieces::new(painter, scale)?, home::Pieces::new(painter, scale)?, quick::Pieces::new(painter, scale, [written(px(11.0), 400, Color { A: 200, ..WHITE })?, small])?);
         let music = music::Music::new(painter, sound, scale, edge.stands())?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, gone: Vec::new() };
+        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, gone: Vec::new() };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -1189,10 +1192,9 @@ impl Bar {
         self.px(SMALL) as u32
     }
 
-    /// The apps are these (one without windows is a pin), and `front` is the window in front. Paints
-    /// only if a tile changed.
-    pub fn show(&mut self, painter: &Painter, icons: &mut Icons, apps: &[Button], front: isize) -> Result<()> {
-        let asking = wins::asking();
+    /// [`Bar::show`], but for what the apps say. Paints only if a tile changed.
+    fn show_apps(&mut self, painter: &Painter, icons: &mut Icons, apps: &[Button], front: isize) -> Result<()> {
+        let asking = lumbak_platform::calls::asking();
         let marks = |b: &Button| {
             let windows: Vec<isize> = b.windows.iter().map(|w| w.hwnd).collect();
             let marks = if folding::is(&b.app) { folding::mark(&windows, front) } else { lumbak_core::wins::marks(&windows, front, self.flat() || self.chosen.window_marks) };
@@ -1234,10 +1236,7 @@ impl Bar {
             }
             let (tw, th) = self.pair((wide, h));
             let tile = Surface::new(painter, tw as u32, th as u32)?;
-            // (Over the pills' marks it is a px higher; a folder's plate, which is bigger, another.)
-            let up = if self.flat() { 0.0 } else if folding::is(app) { self.px(2.0) } else { self.px(1.0) };
-            let at = ((tw - icon) / 2.0, (th - icon) / 2.0);
-            let at = if self.stands() { (at.0 + self.screen.edge.towards(-up).0, at.1) } else { (at.0, at.1 - up) };
+            let at = self.icon_at(app);
             tile.paint(|dc| if app == COMING { Ok(()) } else { self.app_icon(dc, icons.dressed(app, icon as u32), app, at, icon) })?;
             self.hold_tile(tile.visual())?;
             let (x, y) = self.tile_to(i);
