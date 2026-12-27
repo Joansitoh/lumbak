@@ -328,13 +328,23 @@ impl Bar {
     pub(super) fn point_controls(&mut self, at: Option<(f32, f32)>) -> Result<()> {
         let (on, way) = (at.and_then(|(x, y)| self.control_at(x, y)).map(|(_, what)| what), self.px(WAY));
         let Some(peek) = &mut self.peek else { return Ok(()) };
-        let hot = peek.hot;
+        if peek.hot.is_some() {
+            peek.turned = None;
+        }
+        let hot = peek.hot.or(peek.turned);
         for (i, card) in peek.held.cards.iter_mut().enumerate() {
             let here = hot == Some(i);
             card.show(here, way)?;
             card.point(on.filter(|_| here))?;
         }
         Ok(())
+    }
+
+    /// The wheel moved the volume of `window` from its app's icon: its card's slider is there to see it.
+    pub fn turned(&mut self, window: isize) -> Result<()> {
+        let Some(peek) = self.peek.as_mut().filter(|p| p.hot.is_none()) else { return Ok(()) };
+        peek.turned = peek.windows.iter().position(|w| *w == window);
+        self.point_controls(None)
     }
 
     /// The control at that point of the screen's window, and whose it is.
@@ -411,6 +421,7 @@ impl Bar {
             }
         }
         // Another is under the pointer now, if any: the next move says which.
+        peek.turned = None;
         if peek.hot.take().is_some() {
             peek.held.light.fade(0.0)?;
         }

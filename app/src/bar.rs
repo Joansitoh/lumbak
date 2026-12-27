@@ -288,6 +288,9 @@ struct Peek {
     at: Shape,
     /// The card the pointer is on.
     hot: Option<usize>,
+    /// The card whose volume the wheel moved from the app's icon: its controls show as if the pointer were on it, until it
+    /// is on another.
+    turned: Option<usize>,
     held: Held,
     glass: Glass,
 }
@@ -929,7 +932,7 @@ impl Bar {
         words.iter().try_for_each(|w| w.enter(way.0, way.1))?;
         let cards = self.new_cards(painter, &glass, windows.len())?;
         glass.go(at)?;
-        self.peek = Some(Peek { on, windows: windows.iter().map(|w| w.0).collect(), at, hot: None, held: Held { light, words, pictures, cards }, glass });
+        self.peek = Some(Peek { on, windows: windows.iter().map(|w| w.0).collect(), at, hot: None, turned: None, held: Held { light, words, pictures, cards }, glass });
         self.lay()
     }
 

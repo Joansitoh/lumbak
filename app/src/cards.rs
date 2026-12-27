@@ -203,6 +203,7 @@ impl Cards {
                 let Some((window, heard)) = window.and_then(|w| Some((w, self.heard(w)?))) else { return Ok(Left::All) };
                 self.loud(window, heard.level + notches * 0.02);
                 self.show(bars, painter, false)?;
+                bars[i].turned(window)?;
                 return Ok(Left::Nothing);
             }
             _ => {}
