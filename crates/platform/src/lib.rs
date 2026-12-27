@@ -32,6 +32,7 @@ pub mod power;
 pub mod programs;
 pub mod quick;
 pub mod radios;
+pub mod recent;
 pub mod resume;
 pub mod sessions;
 pub mod start_pins;

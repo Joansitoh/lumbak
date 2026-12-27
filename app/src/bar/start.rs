@@ -114,6 +114,8 @@ pub enum Ask {
     Account,
     /// Open that: a folder of the user's, or Windows' settings.
     Open(&'static str),
+    /// Open that file, or that folder: a path of the user's, which is nothing to write down.
+    File(String),
     Power(power::Action),
 }
 
@@ -160,6 +162,8 @@ pub struct Start {
     pinned: usize,
     /// Windows 10's tiles are not pins: with none, the usual apps are lent to them.
     pub(super) lent: bool,
+    /// The user's folders and last files, for the blocks that have them.
+    near: grid::Known,
     /// The pinned ones show.
     shows: bool,
     icons: Icons,
@@ -171,7 +175,7 @@ pub struct Start {
 impl Start {
     pub fn new(data: PathBuf, tell: [fn(); 2], timing: bool) -> Self {
         let started = Started::load(&data);
-        Start { index: Index::default(), stamp: None, windows: None, reading: false, started, data, user: String::new(), pins: Vec::new(), pinned: 0, lent: false, shows: true, icons: Icons::new(), tell, timing }
+        Start { index: Index::default(), stamp: None, windows: None, reading: false, started, data, user: String::new(), pins: Vec::new(), pinned: 0, lent: false, near: Default::default(), shows: true, icons: Icons::new(), tell, timing }
     }
 
     /// For tests: one that knows no app, and never looks for those of the PC.
@@ -350,6 +354,11 @@ enum Key {
     Letter(usize),
     /// Only in Windows 7's: a folder of all the programs, by the place in the index of the first in it.
     Folder(usize),
+    /// Only in blocks: the name of one, over what it lists; a folder or a file of the user's, by its place there; and that there is
+    /// no file.
+    Block(blocks::Kind),
+    Near(blocks::Kind, usize),
+    NoFiles,
 }
 
 /// A place of the list, in px from the strip's top left corner.
@@ -361,7 +370,7 @@ struct Place {
 
 impl Place {
     fn can_be_chosen(&self) -> bool {
-        matches!(self.key, Key::Pin(_) | Key::Thing(_) | Key::Often(_) | Key::Folder(_))
+        matches!(self.key, Key::Pin(_) | Key::Thing(_) | Key::Often(_) | Key::Folder(_) | Key::Near(..))
     }
 }
 
@@ -1256,6 +1265,26 @@ impl Bar {
             thing.face.paint(|dc| self.dim.draw(dc, what, ((at.w - tw) / 2.0).round(), middle(th), at.w))?;
             Ok(thing)
         };
+        let tile = |name: &str| -> Result<Thing> {
+            let (text, inset) = (self.dim.tinted(WHITE), self.px(6.0));
+            let thing = made(at.w)?;
+            let tw = text.measure(name)?.0.min(at.w - 2.0 * inset);
+            thing.face.paint(|dc| text.draw(dc, name, ((at.w - tw) / 2.0).round(), self.px(12.0 + TILE + 8.0), at.w - 2.0 * inset))?;
+            Ok(thing)
+        };
+        // (`more` is dimmed after its name, if there is any.)
+        let row = |name: &str, more: &str| -> Result<Thing> {
+            let x = self.px(NAME);
+            let ((nw, nh), (kw, kh)) = (self.face.measure(name)?, self.dim.measure(more)?);
+            let after = if more.is_empty() { 0.0 } else { self.px(10.0) + kw };
+            let room = nw.min(at.w - x - after - self.px(PAD));
+            let thing = made(x + room + after)?;
+            thing.face.paint(|dc| {
+                self.face.draw(dc, name, x, middle(nh), room)?;
+                if more.is_empty() { Ok(()) } else { self.dim.draw(dc, more, x + room + self.px(10.0), middle(kh), f32::MAX) }
+            })?;
+            Ok(thing)
+        };
         match place.key {
             Key::Pinned => words(crate::say("Pinned", "Ancladas")),
             Key::Used => words(crate::say("Most used", "Más usadas")),
@@ -1263,26 +1292,18 @@ impl Bar {
             Key::Nothing => alone(crate::say("Nothing with that name", "No hay nada con ese nombre")),
             Key::Reading => alone(crate::say("Reading your apps", "Leyendo tus aplicaciones")),
             Key::Letter(_) | Key::Often(_) | Key::Folder(_) => words(""),
-            Key::Pin(i) => {
-                let (name, text, inset) = (&start.pins[i].1, self.dim.tinted(WHITE), self.px(6.0));
-                let thing = made(at.w)?;
-                let tw = text.measure(name)?.0.min(at.w - 2.0 * inset);
-                thing.face.paint(|dc| text.draw(dc, name, ((at.w - tw) / 2.0).round(), self.px(12.0 + TILE + 8.0), at.w - 2.0 * inset))?;
-                Ok(thing)
+            Key::Block(kind) => words(grid::named(kind)),
+            Key::NoFiles => words(crate::say("No recent files", "No hay archivos recientes")),
+            Key::Pin(i) => tile(&start.pins[i].1),
+            Key::Near(kind, i) => {
+                let near = &start.near.of(kind)[i];
+                if at.h > self.px(ROW) { tile(&near.name) } else { row(&near.name, &near.says(at.w, self.screen.scale)) }
             }
             Key::Thing(i) => {
                 // A setting says it is one: its name alone may be an app's.
-                let (entry, x) = (&start.index.entries()[i], self.px(NAME));
+                let entry = &start.index.entries()[i];
                 let kind = if searching && entry.page() { crate::say("Settings", "Ajustes") } else { "" };
-                let ((nw, nh), (kw, kh)) = (self.face.measure(&entry.name)?, self.dim.measure(kind)?);
-                let after = if kind.is_empty() { 0.0 } else { self.px(10.0) + kw };
-                let room = nw.min(at.w - x - after - self.px(PAD));
-                let thing = made(x + room + after)?;
-                thing.face.paint(|dc| {
-                    self.face.draw(dc, &entry.name, x, middle(nh), room)?;
-                    if kind.is_empty() { Ok(()) } else { self.dim.draw(dc, kind, x + room + self.px(10.0), middle(kh), f32::MAX) }
-                })?;
-                Ok(thing)
+                row(&entry.name, kind)
             }
         }
     }
@@ -1291,7 +1312,7 @@ impl Bar {
     /// initial. `late`: it was already looked at, so it comes in.
     fn dress(&self, painter: &Painter, start: &mut Start, thing: &mut Thing, late: bool) -> Result<()> {
         let (side, x, y) = match thing.key {
-            Key::Pin(_) => (self.px(TILE), ((thing.at.w - self.px(TILE)) / 2.0).round(), self.px(12.0)),
+            Key::Pin(_) | Key::Near(..) if thing.at.h > self.px(ROW) => (self.px(TILE), ((thing.at.w - self.px(TILE)) / 2.0).round(), self.px(12.0)),
             _ => (self.px(ICON), self.px(PAD), ((thing.at.h - self.px(ICON)) / 2.0).round()),
         };
         if thing.icon.is_some() {
@@ -1315,10 +1336,14 @@ impl Bar {
                 let e: &Entry = &start.index.entries()[i];
                 (&*e.key, &*e.name, e.page().then_some(e.sign.unwrap_or('\u{E713}')))
             }
+            Key::Near(kind, i) => {
+                let near = &start.near.of(kind)[i];
+                (&*near.icon, &*near.name, None)
+            }
             _ => return Ok(None),
         };
-        // (With the look of the bar's, if the user wants them alike.)
-        let worn = self.chosen.icons_in_start;
+        // (With the look of the bar's, if the user wants them alike. What is no app has its own.)
+        let worn = self.chosen.icons_in_start && !matches!(key, Key::Near(..));
         if sign.is_none() && start.icons.ask(app, side as u32, worn).is_none() && start.icons.waits(app, side as u32, worn) {
             return Ok(None);
         }
@@ -1382,6 +1407,7 @@ impl Bar {
         let Some(mut open) = self.start.take() else { return Ok(None) };
         let was = open.page.list;
         self.sign_foot(&mut open, start)?;
+        self.near_read(painter, start, &mut open)?;
         if let Some(known) = other {
             self.fill(painter, start, &mut open, known)?;
         }
@@ -1709,6 +1735,7 @@ fn chosen(open: &Open, start: &Start) -> Option<Ask> {
     match key {
         Key::Pin(i) => Some(Ask::Start(start.pins[i].0.clone())),
         Key::Thing(i) => Some(Ask::Start(start.index.entries()[i].key.to_string())),
+        Key::Near(kind, i) => Some(Ask::File(start.near.of(kind).get(i)?.path.clone())),
         _ => None,
     }
 }

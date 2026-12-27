@@ -28,6 +28,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Turn the wheel over an app on the taskbar and the main pill shows its volume.
 - After Windows restarts, the main pill can offer to open again the apps you had open, each window where it was. Off to begin with: Settings > System. Only which apps and where their windows were is saved, on this PC.
 - The notifications can leave the main pill: for a pill of their own, there only while there are any, or for the clock, with a mark that counts the new ones (Settings > Taskbar > Notifications).
+- Two more blocks for the Start menu: Folders (Desktop, Documents, Downloads and the rest) and Recent files, the last ones you opened and when. The menu's pencil adds them.
 
 ### Improved
 

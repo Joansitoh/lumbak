@@ -12,6 +12,9 @@
 //! with a few ready-made arrangements. What is done is kept at once, and can be undone until it is done with.
 #[path = "start_rings.rs"]
 mod rings;
+#[path = "start_near.rs"]
+mod near;
+pub use near::Known;
 
 use super::*;
 use crate::bar::{home, quick, widget};
@@ -40,7 +43,7 @@ const CUT: i64 = 260;
 /// them, what is playing its own air, and a timer hardly has room.
 fn air(kind: Kind) -> (f32, f32) {
     match kind {
-        Kind::Pins | Kind::Apps | Kind::Used => (4.0, 6.0),
+        Kind::Pins | Kind::Apps | Kind::Used | Kind::Places | Kind::Files => (4.0, 6.0),
         Kind::Playing => (2.0, 12.0),
         Kind::Timer => (14.0, 3.0),
         Kind::Week => (10.0, 12.0),
@@ -190,12 +193,14 @@ fn within(s: Shape, x: f32, y: f32) -> bool {
 }
 
 /// What a block is called.
-fn named(kind: Kind) -> &'static str {
+pub(super) fn named(kind: Kind) -> &'static str {
     let say = crate::say::<&'static str>;
     match kind {
         Kind::Pins => say("Pinned", "Ancladas"),
         Kind::Apps => say("All apps", "Todas las aplicaciones"),
         Kind::Used => say("Most used", "Más usadas"),
+        Kind::Places => say("Folders", "Carpetas"),
+        Kind::Files => say("Recent files", "Archivos recientes"),
         Kind::Date => say("Date and time", "Fecha y hora"),
         Kind::Calendar => say("Calendar", "Calendario"),
         Kind::Playing => say("Music", "Música"),
@@ -704,7 +709,10 @@ impl Bar {
             view.place(off.0, off.1)?;
             let (mut long, mut told) = (0.0, false);
             let has = match kind {
-                Kind::Pins | Kind::Apps | Kind::Used => {
+                Kind::Pins | Kind::Apps | Kind::Used | Kind::Places | Kind::Files => {
+                    if matches!(kind, Kind::Places | Kind::Files) && grid.tiles[i].inside.is_none() {
+                        start.near.recall(kind, start.tell[0]); // (it has just come, as the menu opened or later)
+                    }
                     let columns = (size.0 / self.px(CELL.0)).floor().max(1.0);
                     let room = Room { wide: size.0, columns: columns as usize, cell: ((size.0 / columns).floor(), self.px(CELL.1)), row: self.px(ROW), label: self.px(LABEL), round: self.round(ROUND), high: size.1 };
                     let mut page = page(painter, &view, List::Blocks, &room)?;
@@ -1379,6 +1387,7 @@ fn listed(kind: Kind, room: &Room, start: &Start) -> (Vec<Place>, f32) {
     let (words, (places, long)) = match kind {
         Kind::Pins => (Key::Pinned, room.home([pins, none()], 0)),
         Kind::Used => (Key::Used, room.home([none(), used], 0)),
+        Kind::Places | Kind::Files => return near::listed(kind, room, &start.near),
         _ => (if start.stamp.is_some() { Key::All } else { Key::Reading }, room.home([none(), none()], start.index.apps().len())),
     };
     // (With nothing in it, it still says what it is.)
@@ -1681,6 +1690,43 @@ mod tests {
         Ok(())
     }
 
+    /// The arrows go along them as in any other list, and a click opens the one there, by its path alone.
+    #[test]
+    fn the_folders_and_the_last_files_are_chosen_and_opened() -> Result<()> {
+        for kind in BOTH {
+            let mut tried = Tried::new(of(kind, blocks::with(&blocks::with(&[], Kind::Places).unwrap(), Kind::Files).unwrap()), 1.0, BIG)?;
+            tried.open()?;
+            tried.key(0x28)?;
+            assert_eq!(tried.grid().unwrap().chosen, Some((Kind::Places, 1)));
+            assert_eq!(tried.key(0x0D)?, Some(Ask::File(tried.start.near.of(Kind::Places)[0].path.clone())));
+            let (x, y) = tried.at(Touch::Hold(Kind::Files));
+            let Some(Hit::Found(Some(pick @ Pick::Grid(Touch::Thing(Kind::Files, i))))) = tried.seen.bar.beneath(x, y) else { panic!("no file there") };
+            let path = tried.start.near.of(Kind::Files)[i - 1].path.clone();
+            assert_eq!(tried.seen.bar.start_pick(&tried.seen.painter, &mut tried.start, pick)?, Some(Ask::File(path)));
+        }
+        Ok(())
+    }
+
+    /// Read again, those that stay go to their place without being painted; and what was chosen in another block still is.
+    #[test]
+    fn files_that_come_later_find_their_place() -> Result<()> {
+        let mut tried = Tried::new(of(StartMenu::Tile, blocks::with(&blocks::with(&[], Kind::Pins).unwrap(), Kind::Files).unwrap()), 1.0, BIG)?;
+        tried.open()?;
+        let tell = |tried: &mut Tried, names: &[&str]| tried.seen.bar.near_told(&tried.seen.painter, &mut tried.start, Kind::Files, names);
+        let faces = |tried: &mut Tried| tried.seen.bar.start.as_mut().unwrap().grid.as_mut().unwrap().pages().filter(|p| p.0 == Kind::Files).flat_map(|p| &p.1.things).map(|t| (t.key, t.face.visual().clone())).collect::<Vec<_>>();
+        let face = |tried: &mut Tried, i| faces(tried).into_iter().find(|f| f.0 == Key::Near(Kind::Files, i)).map(|f| f.1);
+        tell(&mut tried, &["One.txt", "Two.txt"])?;
+        tried.key(0x28)?;
+        let (chosen, one) = (tried.grid().unwrap().chosen, face(&mut tried, 0));
+        assert!(chosen.is_some_and(|c| c.0 == Kind::Pins) && one.is_some());
+        tell(&mut tried, &["New.txt", "One.txt"])?;
+        assert!(faces(&mut tried).len() == 3 && face(&mut tried, 1) == one && tried.grid().unwrap().chosen == chosen);
+        tell(&mut tried, &[])?;
+        assert_eq!(faces(&mut tried).iter().map(|f| f.0).collect::<Vec<_>>(), [Key::Block(Kind::Files), Key::NoFiles]);
+        tried.sound();
+        Ok(())
+    }
+
     /// What is typed in a block's box is not searched for: it is one more thing to do, which is ticked and goes; and the same boxes
     /// answer a notification.
     #[test]
@@ -1792,6 +1838,25 @@ mod tests {
         }
         let mut tried = Tried::new(of(StartMenu::Tile, vec![Block { kind: Kind::Ai, x: 0, y: 0, w: 6, h: 6 }, Block { kind: Kind::Devices, x: 6, y: 0, w: 6, h: 6 }, Block { kind: Kind::Used, x: 0, y: 6, w: 12, h: 3 }]), 1.0, BIG)?;
         tried.open()?;
-        crate::bar::seen::looked_at(&tried.seen, "blocks-rest")
+        crate::bar::seen::looked_at(&tried.seen, "blocks-rest")?;
+        drop(tried);
+        // The folders and the last files, in blocks as they come and in the least they can be; and with no files.
+        for kind in BOTH {
+            for (name, blocks) in [("near", vec![(Kind::Places, 0, 0, 7, 5), (Kind::Files, 7, 0, 5, 6)]), ("near-least", vec![(Kind::Files, 0, 0, 4, 4), (Kind::Places, 4, 0, 3, 8), (Kind::Pins, 7, 0, 5, 4)])] {
+                let mut tried = Tried::new(of(kind, blocks.into_iter().map(|(kind, x, y, w, h)| Block { kind, x, y, w, h }).collect()), 1.0, BIG)?;
+                tried.open()?;
+                // (Their icons are those of their kinds, which are read as they are for the user.)
+                std::thread::sleep(std::time::Duration::from_millis(700));
+                tried.seen.bar.start_icons(&tried.seen.painter, &mut tried.start)?;
+                let (x, y) = tried.at(Touch::Hold(Kind::Files));
+                tried.seen.bar.point(Some((x, y)))?;
+                crate::bar::seen::looked_at(&tried.seen, &format!("blocks-{name}-{kind:?}"))?;
+                if name == "near" {
+                    tried.seen.bar.near_told(&tried.seen.painter, &mut tried.start, Kind::Files, &[])?;
+                    crate::bar::seen::looked_at(&tried.seen, &format!("blocks-near-none-{kind:?}"))?;
+                }
+            }
+        }
+        Ok(())
     }
 }

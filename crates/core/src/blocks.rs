@@ -4,7 +4,7 @@
 
 pub const COLUMNS: i32 = 12;
 /// The most rows they take in all. What would take more isn't done.
-pub const ROWS: i32 = 36;
+pub const ROWS: i32 = 42;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -12,6 +12,10 @@ pub enum Kind {
     Apps,
     /// The most used.
     Used,
+    /// The user's own folders.
+    Places,
+    /// The last files they opened.
+    Files,
     /// The day and the time, and who it greets.
     Date,
     Calendar,
@@ -35,10 +39,12 @@ pub enum Kind {
 
 impl Kind {
     /// All of them, by the names they have in the settings and in the order they are offered.
-    pub const ALL: [(Kind, &'static str); 15] = [
+    pub const ALL: [(Kind, &'static str); 17] = [
         (Kind::Pins, "pins"),
         (Kind::Apps, "apps"),
         (Kind::Used, "used"),
+        (Kind::Places, "places"),
+        (Kind::Files, "files"),
         (Kind::Date, "date"),
         (Kind::Calendar, "calendar"),
         (Kind::Week, "week"),
@@ -56,11 +62,11 @@ impl Kind {
     /// The least it can be, in columns and rows: under that what it says has no room.
     pub fn least(self) -> (i32, i32) {
         match self {
-            Kind::Pins | Kind::Apps | Kind::Used => (3, 3),
+            Kind::Pins | Kind::Apps | Kind::Used | Kind::Places => (3, 3),
             Kind::Date => (3, 2),
             Kind::Timer => (3, 1),
             Kind::Calendar => (4, 5),
-            Kind::Playing | Kind::Load | Kind::Ai => (4, 3),
+            Kind::Playing | Kind::Load | Kind::Ai | Kind::Files => (4, 3),
             Kind::Notes | Kind::Mixer | Kind::Devices | Kind::Space => (4, 2),
             Kind::Week => (5, 2),
             Kind::Todo => (4, 3),
@@ -73,6 +79,7 @@ impl Kind {
             Kind::Pins => (8, 3),
             Kind::Apps => (8, 6),
             Kind::Used => (6, 3),
+            Kind::Places => (7, 5),
             Kind::Date => (5, 2),
             Kind::Calendar => (4, 6),
             Kind::Playing => (6, 3),
@@ -82,7 +89,7 @@ impl Kind {
             Kind::Devices | Kind::Space => (6, 2),
             Kind::Mixer => (4, 5),
             Kind::Load => (5, 5),
-            Kind::Ai => (5, 6),
+            Kind::Ai | Kind::Files => (5, 6),
         }
     }
 }
@@ -142,13 +149,13 @@ impl Style {
         match self {
             Style::Balanced => vec![b(Pins, 0, 0, 8, 5), b(Calendar, 8, 0, 4, 6), b(Playing, 0, 5, 8, 3), b(Date, 8, 6, 4, 2)],
             Style::Essential => vec![b(Pins, 0, 0, 12, 5), b(Date, 0, 5, 5, 2), b(Week, 5, 5, 7, 2)],
-            Style::Classic => vec![b(Apps, 0, 0, 5, 9), b(Pins, 5, 0, 7, 5), b(Playing, 5, 5, 7, 4)],
+            Style::Classic => vec![b(Apps, 0, 0, 4, 9), b(Pins, 4, 0, 8, 5), b(Files, 4, 5, 5, 4), b(Places, 9, 5, 3, 4)],
             Style::Day => vec![b(Date, 0, 0, 5, 2), b(Week, 5, 0, 7, 2), b(Calendar, 0, 2, 4, 6), b(Todo, 4, 2, 4, 6), b(Notes, 8, 2, 4, 6), b(Pins, 0, 8, 12, 3)],
-            Style::Work => vec![b(Date, 0, 0, 5, 2), b(Week, 5, 0, 7, 2), b(Pins, 0, 2, 7, 5), b(Todo, 7, 2, 5, 5), b(Timer, 0, 7, 5, 4), b(Space, 5, 7, 7, 2), b(Devices, 5, 9, 7, 2)],
+            Style::Work => vec![b(Date, 0, 0, 5, 2), b(Week, 5, 0, 7, 2), b(Pins, 0, 2, 7, 5), b(Todo, 7, 2, 5, 5), b(Files, 0, 7, 7, 5), b(Places, 7, 7, 5, 5)],
             Style::Leisure => vec![b(Playing, 0, 0, 6, 4), b(Pins, 6, 0, 6, 5), b(Mixer, 0, 4, 6, 5), b(Load, 6, 5, 6, 4)],
             Style::Focus => vec![b(Timer, 0, 0, 5, 4), b(Date, 5, 0, 7, 2), b(Week, 5, 2, 7, 2), b(Todo, 0, 4, 6, 4), b(Playing, 6, 4, 6, 4), b(Pins, 0, 8, 12, 3)],
             Style::Control => vec![b(Load, 0, 0, 6, 5), b(Mixer, 6, 0, 6, 5), b(Space, 0, 5, 6, 2), b(Devices, 6, 5, 6, 2), b(Pins, 0, 7, 12, 3)],
-            Style::Development => vec![b(Pins, 0, 0, 7, 5), b(Ai, 7, 0, 5, 6), b(Load, 0, 5, 7, 5), b(Timer, 7, 6, 5, 4)],
+            Style::Development => vec![b(Pins, 0, 0, 7, 5), b(Ai, 7, 0, 5, 6), b(Load, 0, 5, 7, 5), b(Files, 7, 6, 5, 4)],
         }
     }
 }
@@ -391,7 +398,7 @@ mod tests {
         sound(&odd);
         assert!(!odd.is_empty() && odd.iter().filter(|b| b.kind == Pins).count() <= 1);
         // (All of them, each as high as can be: those with no room are left out.)
-        let high: Vec<String> = Kind::ALL.iter().map(|k| format!("{} 0 0 12 20", k.1)).collect();
+        let high: Vec<String> = Kind::ALL.iter().map(|k| format!("{} 0 0 12 22", k.1)).collect();
         sound(&read(&high));
         assert_eq!(read(&high).len(), 1);
     }
