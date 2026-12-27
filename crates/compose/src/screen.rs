@@ -79,11 +79,6 @@ impl Screen {
         }
     }
 
-    #[cfg(test)]
-    pub fn at(engine: &Engine, rect: RECT) -> Result<Self> {
-        unsafe { Self::made(engine, rect, 1.0) }
-    }
-
     /// Another pair on this one's monitor, over it and out of sight until told to [show](Screen::show).
     pub fn another(&self, engine: &Engine) -> Result<Self> {
         unsafe { Self::made(engine, self.rect, self.scale) }
@@ -185,7 +180,7 @@ impl Screen {
         if let Some(l) = self.lens.borrow().upgrade() {
             return Ok(l);
         }
-        let l = Rc::new(Lens::new(comp, self.showing, self.rect, self.scale, self.edge, dye)?);
+        let l = Lens::new(comp, self.showing, self.rect, self.scale, self.edge, dye)?;
         self.lens.replace(Rc::downgrade(&l));
         Ok(l)
     }

@@ -2,8 +2,7 @@
 //! Pure numbers; the compositor goes from one outline to the next by itself (`compose::Water`), so all have the same points.
 //!
 //! It is all told along the bar, and off the middle of its height. Where the two face each other they run into each other as
-//! far as they are soft: near enough, a neck comes out of both; far enough, it is as thin as nothing and it breaks. The same is
-//! asked by the lens for each px of the liquid look (`compose/src/lens.hlsl`, which has [`SOFT`] and [`Moment::field`] too).
+//! far as they are soft: near enough, a neck comes out of both; far enough, it is as thin as nothing and it breaks.
 //!
 //! What moves is five numbers on springs, so that a change of mind goes on from wherever they are.
 use crate::spring::Motion;
@@ -16,7 +15,7 @@ pub type Point = (f32, f32);
 /// How far off each other two that are wholly soft begin to run together, of their height.
 pub const SOFT: f32 = 0.75;
 /// Square ends are round this much sooner than they are soft: two flat faces would run together all at once.
-pub const ROUNDS: f32 = 6.0;
+const ROUNDS: f32 = 6.0;
 /// Into how many pieces the way from a pill's edge to its tip goes, and each of its far corners.
 const SIDE: usize = 18;
 const CORNER: usize = 10;
@@ -100,11 +99,6 @@ impl Melt {
     /// The spring of its far ends, for what the pills hold to go with them: the damping and the period.
     pub fn swing(&self, joins: bool) -> (f32, f32) {
         self.feels(joins)[0]
-    }
-
-    /// Something of it is on its way.
-    pub fn moving(&self, now: Instant) -> bool {
-        self.ends.iter().chain([&self.mid, &self.gap, &self.soft]).any(|motion| motion.moving(now))
     }
 
     pub fn at(&self, now: Instant) -> Moment {

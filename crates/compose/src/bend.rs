@@ -5,18 +5,18 @@
 //! one surface as big as the glass, one brush of it that all the rings share, and the map of each ring is told inside its effect.
 //! Everything is tied by expressions to the numbers of the glass, as the rest of it is: nothing of ours runs while it moves.
 use crate::effect;
-use crate::glass::Shape;
+use std::cell::Cell;
 use windows::UI::Color;
 use windows::UI::Composition::*;
 use windows::core::{HSTRING, Interface, Result, h};
-use windows_numerics::{Vector2, Vector3};
+use windows_numerics::Vector2;
 
 /// From the rim to where the glass is flat. Fewer are seen as steps in a thin line that goes under a pill.
 const RINGS: usize = 14;
 /// The blur's deviation on a pill and on a panel, px at 100 %.
 const BLUR: (f32, f32) = (3.2, 9.6);
-/// How far out of the glass what is behind still colours it, px at 100 %.
-pub(crate) const NEAR: f32 = 20.0;
+/// How far out of the glass what is behind still colours it, px at 100 %: little, as the rim looks in.
+pub(crate) const NEAR: f32 = 6.0;
 /// The surfaces grow by so many px at once: a new size is a new surface.
 const STEP: f32 = 64.0;
 
@@ -33,11 +33,14 @@ impl Tools {
     }
 }
 
-/// What the numbers in an expression are of: "p" the glass, "s" the row it slides in, "w" the two pills that run together in it.
+/// What the numbers in an expression are of: "p" the glass, "s" the row it slides in, "w" the two pills that run together in it, with
+/// the line around them, and "l" its monitor's lens.
 pub(crate) struct Of<'a> {
     pub p: &'a CompositionPropertySet,
     pub slide: Option<&'a CompositionPropertySet>,
-    pub water: Option<&'a CompositionPropertySet>,
+    pub water: Option<&'a (CompositionPropertySet, CompositionPathGeometry)>,
+    /// "on": how much of the bend has come over the blur.
+    pub state: &'a CompositionPropertySet,
     /// Its row goes up and down.
     pub stands: bool,
     pub scale: f32,
@@ -48,7 +51,7 @@ pub(crate) struct Bend {
     pub glass: ContainerVisual,
     pub light: SpriteVisual,
     /// Where the light is: as much of it as there is white.
-    shine: ShapeVisual,
+    shine: ContainerVisual,
     lit: CompositionVisualSurface,
     behind: CompositionVisualSurface,
     soft: SpriteVisual,
@@ -56,7 +59,7 @@ pub(crate) struct Bend {
     near: f32,
     /// What the expressions count with: let go, it would stand still.
     _numbers: CompositionPropertySet,
-    size: std::cell::Cell<(f32, f32)>,
+    size: Cell<(f32, f32)>,
 }
 
 /// `v` as big as the surfaces are made for it.
@@ -64,7 +67,7 @@ fn step(v: f32) -> f32 {
     (v / STEP).ceil().max(1.0) * STEP
 }
 
-/// Of ring `n`: where its middle is, from the rim (0) to where the glass is flat (1), and how much of all the way in it looks. The
+/// Of ring `n`: where it starts, from the rim (0) to where the glass is flat (1), and how much of all the way in it looks. The
 /// edge is a quarter of a circle: flat where it meets the middle, steep at the rim.
 fn ring(n: usize) -> (f32, f32) {
     let at = n as f32 / RINGS as f32;
@@ -88,7 +91,7 @@ impl Bend {
         let q = comp.CreatePropertySet()?;
         let tie = |what: &CompositionObject, property: &str, to: &str| -> Result<()> {
             let e = comp.CreateExpressionAnimationWithExpression(&HSTRING::from(to))?;
-            for (name, set) in [("p", Some(of.p)), ("q", Some(&q)), ("s", of.slide), ("w", of.water)] {
+            for (name, set) in [("p", Some(of.p)), ("q", Some(&q)), ("s", of.slide), ("w", of.water.map(|(ends, _)| ends)), ("l", Some(of.state))] {
                 set.map_or(Ok(()), |set| e.SetReferenceParameter(&HSTRING::from(name), set))?;
             }
             what.StartAnimation(&HSTRING::from(property), &e)
@@ -132,14 +135,22 @@ impl Bend {
         let whole = Vector2 { X: 1.0, Y: 1.0 };
         let glass = comp.CreateContainerVisual()?;
         glass.SetRelativeSizeAdjustment(whole)?;
+        tie(&glass.cast()?, "Opacity", "l.on")?;
         let pills: &[[&str; 4]] = if of.water.is_some() { &[["w.a", "w.b", "0", "w.mid"], ["w.c", "w.d", "w.mid", long]] } else { &[["0", long, "0", long]] };
         let (first, last) = if of.stands { ("TopInset", "BottomInset") } else { ("LeftInset", "RightInset") };
-        let cut = |on: &ContainerVisual, from: &str, to: &str| -> Result<()> {
+        let cut = |on: &Visual, from: &str, to: &str| -> Result<()> {
             let clip = comp.CreateInsetClip()?;
             tie(&clip.cast()?, first, from)?;
             tie(&clip.cast()?, last, &format!("{long} - ({to})"))?;
             on.SetClip(&clip)
         };
+        for n in 0..=RINGS {
+            // How much bigger a px gets going out from the middle of an end, along; and from the middle, across.
+            let (at, looks) = ring(n);
+            for (name, half) in [("u", "q.end"), ("v", &format!("{high} / 2"))] {
+                number(&format!("{name}{n}"), &format!("1 / Max(1 - {looks} * q.bend / Max({half} - {at} * q.band, 1), 0.05)"))?;
+            }
+        }
         for [from, to, starts, ends] in pills {
             // Its two ends are bent all around and what is between them only across: a line that goes under it stays straight.
             let (one, other) = (format!("({from} + q.end)"), format!("({to} - q.end)"));
@@ -148,34 +159,30 @@ impl Bend {
             for (around, starts, ends) in sides {
                 let column = comp.CreateContainerVisual()?;
                 column.SetRelativeSizeAdjustment(whole)?;
-                cut(&column, starts, ends)?;
+                cut(&column.cast()?, starts, ends)?;
                 glass.Children()?.InsertAtTop(&column)?;
                 columns.push((around, column));
             }
             for n in 0..=RINGS {
-                let ((at, looks), name) = (ring(n), format!("{n}"));
-                // How much bigger a px gets going out from the middle, across; and from the middle of an end, along.
-                let bigger = |half: &str| format!("1 / Max(1 - {looks} * q.bend / Max({half} - {at} * q.band, 1), 0.05)");
-                if *from == pills[0][0] {
-                    number(&format!("u{name}"), &bigger("q.end"))?;
-                    number(&format!("v{name}"), &bigger(&format!("{high} / 2")))?;
-                }
                 let outline = comp.CreateRoundedRectangleGeometry()?;
-                let inside = format!("{at} * q.band");
+                let inside = format!("{} * q.band", ring(n).0);
                 tie(&outline.cast()?, "Offset", &two(&format!("{from} + {inside}"), &inside))?;
                 tie(&outline.cast()?, "Size", &two(&format!("Max({to} - {from} - 2 * {inside}, 0)"), &format!("Max({high} - 2 * {inside}, 0)")))?;
                 tie(&outline.cast()?, "CornerRadius", &format!("Vector2(1, 1) * Max(q.round - {inside}, 0)"))?;
-                let clip = comp.CreateGeometricClipWithGeometry(&outline)?;
+                // (The first is all of the glass, which is cut already.)
+                let clip = (n > 0).then(|| comp.CreateGeometricClipWithGeometry(&outline)).transpose()?;
                 for (around, column) in &columns {
                     let brush = tools.bent.CreateBrush()?;
                     brush.SetSourceParameter(h!("what"), &shown)?;
-                    let (u, by) = around.map_or(("1".into(), "0".into()), |mid| (format!("q.u{name}"), format!("{mid} * (1 - q.u{name})")));
-                    let (v, off) = (format!("q.v{name}"), format!("{high} / 2 * (1 - q.v{name})"));
+                    let (u, by) = around.map_or(("1".into(), "0".into()), |mid| (format!("q.u{n}"), format!("{mid} * (1 - q.u{n})")));
+                    let (v, off) = (format!("q.v{n}"), format!("{high} / 2 * (1 - q.v{n})"));
                     tie(&brush.cast()?, "Map.TransformMatrix", &if of.stands { format!("Matrix3x2({v}, 0, 0, {u}, {off}, {by})") } else { format!("Matrix3x2({u}, 0, 0, {v}, {by}, {off})") })?;
                     let sprite = comp.CreateSpriteVisual()?;
                     sprite.SetRelativeSizeAdjustment(whole)?;
                     sprite.SetBrush(&brush)?;
-                    sprite.SetClip(&clip)?;
+                    if let Some(clip) = &clip {
+                        sprite.SetClip(clip)?;
+                    }
                     column.Children()?.InsertAtTop(&sprite)?;
                 }
             }
@@ -188,20 +195,33 @@ impl Bend {
         glass.Children()?.InsertAtTop(&dim)?;
 
         // The light is what is there, brighter.
-        let shine = shine(comp, &tie, of, pills)?;
+        let shine = comp.CreateContainerVisual()?;
+        for [from, to, starts, ends] in pills {
+            let one = shine_on(comp, &tie, of, (from, to))?;
+            if pills.len() > 1 {
+                cut(&one.cast()?, starts, ends)?;
+            }
+            shine.Children()?.InsertAtTop(&one)?;
+        }
         let (lit, much) = surface(comp, &shine.cast()?)?;
         let (light, brush) = (comp.CreateSpriteVisual()?, tools.lit.CreateBrush()?);
         brush.SetSourceParameter(h!("what"), &shown)?;
         brush.SetSourceParameter(h!("much"), &much)?;
         light.SetRelativeSizeAdjustment(whole)?;
         light.SetBrush(&brush)?;
-        tie(&light.cast()?, "Opacity", "1 - 0.2 * q.big")?;
+        tie(&light.cast()?, "Opacity", "l.on * (1 - 0.2 * q.big)")?;
         Ok(Bend { glass, light, shine, lit, behind, soft, blurred, near, _numbers: q, size: Default::default() })
     }
 
-    /// Have room for a glass of that size.
-    pub fn fit(&self, (w, h): (f32, f32)) -> Result<()> {
-        let to = (step(w), step(h));
+    pub fn show(&self, on: bool) -> Result<()> {
+        self.glass.SetIsVisible(on)?;
+        self.light.SetIsVisible(on)
+    }
+
+    /// Have room for a glass of that size, and, if it is on its way, no less than there is.
+    pub fn fit(&self, (w, h): (f32, f32), moving: bool) -> Result<()> {
+        let (to, was) = ((step(w), step(h)), self.size.get());
+        let to = if moving { (to.0.max(was.0), to.1.max(was.1)) } else { to };
         if self.size.replace(to) != to {
             let all = Vector2 { X: to.0 + 2.0 * self.near, Y: to.1 + 2.0 * self.near };
             self.behind.SetSourceSize(all)?;
@@ -221,14 +241,18 @@ fn white(much: f32) -> Color {
 }
 
 /// The light comes from the top left, and out at the bottom right: a thin line, brightest there and faint at the other two corners.
-fn shine(comp: &Compositor, tie: &impl Fn(&CompositionObject, &str, &str) -> Result<()>, of: &Of, pills: &[[&str; 4]]) -> Result<ShapeVisual> {
-    let (from, to) = (pills[0][0], pills[pills.len() - 1][1]);
+fn shine_on(comp: &Compositor, tie: &impl Fn(&CompositionObject, &str, &str) -> Result<()>, of: &Of, (from, to): (&str, &str)) -> Result<ShapeVisual> {
     let (x, y, w, h) = if of.stands { ("0", from, "p.w".into(), format!("({to} - {from})")) } else { (from, "0", format!("({to} - {from})"), "p.h".into()) };
     let light = comp.CreateShapeVisual()?;
+    tie(&light.cast()?, "Size", "Vector2(p.w, p.h)")?;
     let outline = comp.CreateRoundedRectangleGeometry()?;
     tie(&outline.cast()?, "Offset", &format!("Vector2({x}, {y})"))?;
     tie(&outline.cast()?, "Size", &format!("Vector2({w}, {h})"))?;
     tie(&outline.cast()?, "CornerRadius", "Vector2(q.round, q.round)")?;
+    // (Of two that run together the line is told apart, half a px in: nothing of it goes across from one to the other. Half of any
+    // other is out of the glass, which cuts it.)
+    let less = if of.water.is_some() { 1.0 } else { 0.0 };
+    let outline: CompositionGeometry = of.water.map_or_else(|| outline.cast(), |(_, line)| line.cast())?;
     // Across the glass from one corner to its middle, and mirrored: how bright the line is where a corner is, half way
     // around it and where it ends. (How much of it looks at the light says how far along that is.)
     for (corner, way, much) in [("", 1, [0.55, 0.38, 0.0]), ("+ 1", -1, [0.28, 0.44, 0.66])] {
@@ -245,15 +269,14 @@ fn shine(comp: &Compositor, tie: &impl Fn(&CompositionObject, &str, &str) -> Res
         }
         let shape = comp.CreateSpriteShapeWithGeometry(&outline)?;
         shape.SetStrokeBrush(&brush)?;
-        // (Half of it is out of the glass, which cuts it.)
-        shape.SetStrokeThickness(2.9 * of.scale)?;
+        shape.SetStrokeThickness(2.9 * of.scale - less)?;
         light.Shapes()?.Append(&shape)?;
     }
     // And a faint glow on the curve, less and less to where it is flat.
     for (wide, much) in [(0.8, 0.012), (0.55, 0.016), (0.35, 0.02), (0.18, 0.024)] {
         let shape = comp.CreateSpriteShapeWithGeometry(&outline)?;
         shape.SetStrokeBrush(&comp.CreateColorBrushWithColor(white(much))?)?;
-        tie(&shape.cast()?, "StrokeThickness", &format!("{} * q.band", 2.0 * wide))?;
+        tie(&shape.cast()?, "StrokeThickness", &format!("{} * q.band - {less}", 2.0 * wide))?;
         light.Shapes()?.Append(&shape)?;
     }
     Ok(light)
@@ -262,7 +285,8 @@ fn shine(comp: &Compositor, tie: &impl Fn(&CompositionObject, &str, &str) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Engine, Screen, Shot, shot};
+    use crate::{Engine, Screen, Shape, Shot, shot};
+    use windows_numerics::Vector3;
 
     /// The nearer the rim, the further in it looks; and where the glass is flat, straight.
     #[test]
@@ -284,12 +308,13 @@ mod tests {
             part.SetBrush(&comp.CreateColorBrushWithColor(*tint)?)?;
             source.Children()?.InsertAtTop(&part)?;
         }
-        let p = comp.CreatePropertySet()?;
+        let (p, state) = (comp.CreatePropertySet()?, comp.CreatePropertySet()?);
+        state.InsertScalar(h!("on"), 1.0)?;
         for (name, v) in (Shape { x: 50.0, y: 50.0, w, h, r }).numbers() {
             p.InsertScalar(&HSTRING::from(name), v)?;
         }
-        let bend = Bend::new(comp, &Tools::new(comp)?, &source.cast()?, &Of { p: &p, slide: None, water: None, stands, scale: 1.0 })?;
-        bend.fit((w, h))?;
+        let bend = Bend::new(comp, &Tools::new(comp)?, &source.cast()?, &Of { p: &p, slide: None, water: None, state: &state, stands, scale: 1.0 })?;
+        bend.fit((w, h), false)?;
         let body = comp.CreateContainerVisual()?;
         body.SetSize(Vector2 { X: w, Y: h })?;
         body.SetOffset(Vector3 { X: 50.0, Y: 50.0, Z: 0.0 })?;

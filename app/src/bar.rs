@@ -748,8 +748,7 @@ impl Bar {
         self.screen.point(at).1 >= self.screen.deep() - self.px(self.lift) + self.sunk() - self.px(self.high())
     }
 
-    /// The pills are made of this from now on: the blur, or the liquid look (which takes the
-    /// graphics card's driver into the process while any glass has it).
+    /// The pills are made of this from now on: the blur, or the liquid look.
     pub fn look(&mut self, look: Look) -> Result<()> {
         if self.flat() {
             return Ok(());

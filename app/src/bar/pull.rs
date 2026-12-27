@@ -59,7 +59,7 @@ impl Bar {
         if to.x >= width || to.y >= height || to.x + to.w <= 0.0 || to.y + to.h <= 0.0 {
             return Ok(());
         }
-        // Never of the liquid look: the lens is drawn a moment after the hand, and its shadow doesn't fade.
+        // Never of the liquid look: its shadow doesn't fade.
         let glass = Glass::new(engine, &self.screen, to, TINT)?;
         let rim = self.px(RIM);
         let picture = Thumb::new(engine, &self.screen, window, Shape { x: rim, y: rim, ..at }).ok();

@@ -680,7 +680,7 @@ mod tests {
                     };
                     let what = format!("{size:?} {scale} still {still} {chosen:?}");
                     macro_rules! ok { ($done:expr) => { match $done { Ok(done) => done, Err(e) => panic!("{e}: {what}") } } }
-                    // (The lens of the one before lets go of its things on a thread of its own.)
+                    // (Windows may not have let go of the one before yet.)
                     let made = (0..100).find_map(|_| Seen::on(chosen.clone(), scale, size).inspect_err(|_| {
                         use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
                         let mut m = MSG::default();
