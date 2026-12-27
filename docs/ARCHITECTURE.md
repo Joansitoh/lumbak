@@ -1813,16 +1813,20 @@ brush. What it takes is a live picture of each window behind, as `Thumb`'s, and 
 - *What is behind* (`behind.rs`): live pictures of the windows on a visual of no window, one such for each monitor. Which there are and
   where is asked on a thread of its own, only while there is liquid glass to be seen, and told to whoever draws when it changes. While the
   glasses are still, a window that is behind none of them is left out, so the one that ends just over the bar costs nothing.
-- *The bend* (`bend.rs`), for each glass: a surface of what is behind, as big as the glass and 6 px more (in steps of 64: a new size is a
+- *The bend* (`bend.rs`), for each glass: a surface of the piece of the monitor behind it and 6 px more (in steps of 64: a new size is a
   new surface); that blurred, and its light held, by one effect; and a surface of that, seen through 14 rings one inside the other and
-  the middle, each of which shrinks it a bit differently. **All share one brush**, and the map of each is a property of its effect
+  the middle, each of which shrinks it a bit differently. **The piece holds still while the glass goes over it**: it is told at once as big
+  as all the way the glass will take, and is drawn and blurred once. With a piece that went with the glass, all of it was taken and blurred
+  again at each frame, and a big menu that opened lost half of its frames. **All share one brush**, and the map of each is a property of its effect
   (`Map.TransformMatrix`). With a brush each, Windows draws the surface again for every one: 44 % of the graphics card and not 6.
-- *Each ring is three pieces*: its two ends shrink around their own middle, and what is between them only across, so a line that goes under a
-  pill stays straight. For a bar at a side, turned.
+- *Each ring is three maps*: its two ends shrink around their own middle, and what is between them only across, so a line that goes under a
+  pill stays straight. For a bar at a side, turned. They are only drawn in the strips along the edge where they show, not one over the other
+  all over a panel.
 - *It goes with its glass by expressions*: the numbers of the glass say where the surface looks, how wide the edge is, the map of each ring and its cut.
   So the bend is never late, and nothing of ours runs while a glass moves. What is told once more, when it has stopped, is how much room it needs
   and which windows are behind it (`lens.rs`).
-- *The light and the shadow*: the line on the edge is what is behind made brighter, as far as a drawing of the line lets it be seen. The shadow is
+- *The light and the shadow*: the line on the edge is a drawing of the line, in a faint white. (What is behind made brighter took a surface and
+  an effect as big as the glass at each frame, and looks the same.) The shadow is
   twelve faint lines around the glass, each wider than the one before.
 - *Two pills that run together* are two of those bends in one glass, cut where they meet (`Water::pills`).
 - The tint is the blur look's own, dyed as it is. The blur and its line are there under the bend, not shown: the bend comes over them in 160 ms
@@ -1841,7 +1845,7 @@ corners (hence the lines of the shadow).
 3. *Bent.* The edge is a quarter of a circle, 16 px wide on a pill and 26 on a panel. The nearer the rim, the further in it looks (22 to 44 px), so what is
    behind bends, and comes back in a thin line along the rim.
 4. *The tint*, whole. White text over a white window has a contrast of 4.5 on a pill and 6 on a panel.
-5. *The light on the edge*: a thin line and a faint glow, strongest at the top left and the bottom right, in the colour of what is there.
+5. *The light on the edge*: a thin line, strongest at the top left and the bottom right.
 
 It was drawn by a shader of ours until 2.1; over the same made-up wall the two are 1 to 3 levels of 255 apart on average.
 
@@ -1856,7 +1860,10 @@ blur's at 6.9, and 2.5 MB of private memory in both. As it is now:
 | Processor, nothing changing behind | 1.7 Mcycles/s | 2.4 |
 | Processor, a window that goes up and down behind, 100 times a second | 1.7 | 2.8 |
 | Graphics card, something moving behind (the desktop's) | not measured | not measured: Windows' counter says 0 for both |
-| Visuals for each glass, besides the blur's | — | 53, and 3 on no window |
+| Visuals for each glass, besides the blur's | — | 122, and 2 on no window |
+
+**A big menu that opens in it** (the Start menu of five blocks out of a bar that hides, `--fake-blocks --opens --timing` and the times at which the desktop
+gets a new frame; frames of 28 ms or more in four openings): glass 0, liquid 5, and 101 while what is behind was blurred at each frame.
 
 ## Who paints, who moves
 

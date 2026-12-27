@@ -37,12 +37,6 @@ pub fn bent(comp: &Compositor) -> Result<CompositionEffectFactory> {
     comp.CreateEffectFactoryWithProperties(&map, &moved("Map.TransformMatrix"))
 }
 
-/// A picture of `frost`'s ("what"), brighter: the light on the edge of the glass, as much of it as there is of "much".
-pub fn lit(comp: &Compositor) -> Result<CompositionEffectFactory> {
-    let brighter = coloured(named(h!("what"))?, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.4; 3]])?;
-    comp.CreateEffectFactory(&within(brighter.cast()?, &[h!("much")])?)
-}
-
 /// The one property that is moved from outside.
 fn moved(name: &str) -> IIterable<HSTRING> {
     vec![HSTRING::from(name)].into()

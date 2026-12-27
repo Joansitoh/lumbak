@@ -143,9 +143,12 @@ enum Does {
     Drag(Touch, (f32, f32)),
     Type(&'static str),
     Key(usize),
+    /// The key of Start.
+    Start,
 }
 
-/// `--fake-blocks`: the menu is open, as it comes. Each step says what it does and when on stderr. `wide`: only how wide it is.
+/// `--fake-blocks`: the menu is open, as it comes. Each step says what it does and when on stderr. `wide`: only how wide it is;
+/// with `--opens`, it shuts and opens a few times and nothing else, to see how smoothly.
 pub fn pretend(bar: HWND, scale: f32, wide: bool) {
     use Does::*;
     let note = |id: u32| notes::Note { id, app: String::new(), app_name: "Trial".into(), title: format!("Made-up notification {id}"), text: "Nothing of the user's".into(), when: std::time::SystemTime::now(), extra: Default::default() };
@@ -186,6 +189,7 @@ pub fn pretend(bar: HWND, scale: f32, wide: bool) {
             ("and is rubbed out", Type("\u{8}\u{8}"), 1200),
             ("Esc", Key(0x1B), 600),
         ];
+        let opens = (0..6).flat_map(|_| [("Esc", Key(0x1B), 900), ("the menu opens", Start, 1300)]).collect();
         let all = vec![
             ("the pencil: the menu as it comes, in blocks", Click(Touch::Edit), 2000),
             ("the templates", Click(Touch::Templates(true)), 1200),
@@ -231,7 +235,7 @@ pub fn pretend(bar: HWND, scale: f32, wide: bool) {
             PLACES.lock().unwrap_or_else(PoisonError::into_inner).iter().find(|p| p.0 == of).map(|p| p.1)
         };
         wait(2500);
-        for (what, does, after) in if wide { widths } else { all } {
+        for (what, does, after) in if wide { widths } else if std::env::args().any(|arg| arg == "--opens") { opens } else { all } {
             let say = |more: &str| eprintln!("step {:.1} s: {what}{more}", begun.elapsed().as_secs_f32());
             match does {
                 Click(_) | Press(_) => match find(if let Click(on) = does { On::Grid(on) } else if let Press(on) = does { On::Block(on) } else { continue }) {
@@ -281,6 +285,10 @@ pub fn pretend(bar: HWND, scale: f32, wide: bool) {
                         send(WM_CHAR, unit.into(), (0.0, 0.0));
                         wait(180);
                     }
+                }
+                Start => {
+                    say("");
+                    post(crate::WM_START);
                 }
                 Key(key) => {
                     say("");

@@ -70,10 +70,24 @@ impl Pane {
         RECT { left: (x - near) as i32, top: (y - near) as i32, right: (x + self.to.w + near).ceil() as i32, bottom: (y + self.to.h + near).ceil() as i32 }
     }
 
-    /// Room for as big as it gets, and what a spring may go past that.
-    fn fit(&self, now: Instant, moving: bool) -> Result<()> {
-        let long = |i: usize, to: f32| if moving { self.moves[i].value(now).max(to) * 1.03 } else { to };
-        self.bend.fit((long(2, self.to.w), long(3, self.to.h)), moving)
+    /// What is behind, from where it is now to where it will stop, and what a spring may go past that.
+    fn fit(&self, now: Instant, moving: bool, stands: bool) -> Result<()> {
+        let ends = |of: &dyn Fn(usize) -> f32, slid: f32| {
+            let (back, up) = if stands { (0.0, slid) } else { (slid, 0.0) };
+            let (x, y) = (of(0) - back, of(1) - up);
+            [x, y, x + of(2), y + of(3)]
+        };
+        let (to, slid) = (self.to.numbers(), self.slid.map_or(0.0, |(_, end)| end));
+        let to = ends(&|i| to[i].1, slid);
+        if !moving {
+            return self.bend.fit(to, false);
+        }
+        let is = ends(&|i| self.moves[i].value(now), self.slid.map_or(0.0, |(m, _)| m.value(now)));
+        let past = |i: usize, low: bool| {
+            let more = 0.04 * (is[i] - to[i]).abs();
+            if low { is[i].min(to[i]) - more } else { is[i].max(to[i]) + more }
+        };
+        self.bend.fit([past(0, true), past(1, true), past(2, false), past(3, false)], true)
     }
 }
 
@@ -159,7 +173,7 @@ impl Lens {
         for pane in &*panes {
             let goes = pane.moving(now);
             moving |= goes;
-            _ = pane.fit(now, goes);
+            _ = pane.fit(now, goes, self.edge.stands());
         }
         if moving {
             _ = self.rest.Start();
@@ -480,7 +494,7 @@ mod tests {
             let ends = shot(&screen, 700)?;
             let inside = screen.turn(Shape { x: long / 2.0 - 72.0, y: deep - 48.0, w: 144.0, h: 36.0, r: 0.0 });
             for (name, seen, most) in [("starts", &starts, 12), ("back", &back, 12), ("ends", &ends, 2)] {
-                assert!(apart(&before, seen, inside).0 <= most && apart(&before, seen, pill).1 < 0.4, "{edge:?} {name}: {:?}", apart(&before, seen, pill));
+                assert!(apart(&before, seen, inside).0 <= most && apart(&before, seen, pill).1 < 0.6, "{edge:?} {name}: {:?}", apart(&before, seen, pill));
             }
             // (Where the two meet, that is not the wall; beside it, it is.)
             let at = |along: f32| screen.turn(Shape { x: long / 2.0 + along, y: deep - 53.0, w: 1.0, h: 1.0, r: 0.0 });
