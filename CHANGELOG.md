@@ -9,6 +9,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 - The Start menu finds your files and folders too, as you type, with the folder each one is in. It asks the index Windows keeps, so there is nothing else running.
 - It also finds the settings inside each page of Windows' settings (“Add or remove programs”, “Change the pointer speed”), and those of the Control Panel and Windows Security, not only whole pages.
+- As you search in the Start menu, the chosen result is told beside the list: its icon big, where it is, and what you can do with it, such as open its location, pin it or run it as administrator. Tab or the right arrow goes there. The menu has to be wide enough: from its own button it is, and in the main pill once it has blocks.
 - Type > before your words in the Start menu to look for them inside your files.
 - Right-click a file or a folder in the Start menu (or press the menu key) to open it with another program, open its location, copy it or its path, or see its properties. A program found this way can be run as administrator or pinned, and a folder pinned to Start.
 - Add your own folders to the search, or a whole drive: lumbak keeps a list of what is in them, always up to date and out of memory. Choose there too which folders are never searched, whether hidden files are found, and whether Windows' index is used: Settings > Start menu > Search.

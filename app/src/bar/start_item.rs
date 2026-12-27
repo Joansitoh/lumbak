@@ -133,6 +133,39 @@ impl Start {
         self.index.find(key).map_or_else(|| programs::can(key), |i| self.index.entries()[i].can)
     }
 
+    /// What is in that place of a list: how the loop knows it, its name, and what can be asked of it.
+    pub(super) fn thing_of(&self, is: Key) -> Option<(String, String, offers::Thing)> {
+        let of_file = |path: &str, name: &str, folder| (path.to_string(), name.to_string(), offers::Thing::of_file(path, folder));
+        let (key, name, thing) = match is {
+            Key::Pin(i) => {
+                let (key, name) = self.pins.get(i)?;
+                if programs::is_folder(key) {
+                    of_file(key, name, true)
+                } else {
+                    (key.clone(), name.clone(), offers::Thing { can: self.can(key), used: i >= self.pinned && !self.lent, ..Default::default() })
+                }
+            }
+            Key::Thing(i) | Key::Often(i) => {
+                let entry = self.entry(i);
+                if entry.file() {
+                    of_file(&entry.key, &entry.name, entry.kind == Kind::Folder)
+                } else {
+                    let sort = if entry.page() { Sort::Page } else { Sort::App };
+                    (entry.key.to_string(), entry.name.to_string(), offers::Thing { sort, can: self.can(&entry.key), used: matches!(is, Key::Often(_)), ..Default::default() })
+                }
+            }
+            Key::Near(kind, i) => {
+                let near = self.near.of(kind).get(i)?;
+                of_file(&near.path, &near.name, kind == blocks::Kind::Places)
+            }
+            _ => return None,
+        };
+        let on_start = self.pins[..self.pinned].iter().any(|pin| pin.0.eq_ignore_ascii_case(&key));
+        let thing = offers::Thing { on_start, on_bar: self.on_bar.iter().any(|pin| pin.eq_ignore_ascii_case(&key)), ..thing };
+        let key = if matches!(thing.sort, Sort::File | Sort::Folder) { format!("{FILE}{key}") } else { key };
+        Some((key, name, thing))
+    }
+
     /// The same, but as administrator, if that is starting something that can be; else as it was.
     pub fn raised(&self, ask: Ask) -> Ask {
         match ask {
@@ -188,6 +221,8 @@ impl Bar {
         }
         let i = match pick {
             Some(Pick::Thing(i)) => i,
+            // (Beside what is found: what is told of there.)
+            Some(Pick::Do(_)) => open.page.chosen?,
             Some(_) => return None,
             None => open.page.chosen.filter(|_| !open.keyed)?,
         };
@@ -215,40 +250,19 @@ impl Bar {
 
     fn start_asked(&mut self, start: &Start, pins: &State, pick: Option<Pick>, at: Option<(f32, f32)>) -> Option<Asked> {
         let (is, place) = self.start_place(pick)?;
-        let of_file = |path: &str, name: &str, folder| (path.to_string(), name.to_string(), offers::Thing::of_file(path, folder));
-        let (key, name, thing) = match is {
-            Key::Pin(i) => {
-                let (key, name) = start.pins.get(i)?;
-                if programs::is_folder(key) {
-                    of_file(key, name, true)
-                } else {
-                    (key.clone(), name.clone(), offers::Thing { can: start.can(key), used: i >= start.pinned && !start.lent, ..Default::default() })
-                }
-            }
-            Key::Thing(i) | Key::Often(i) => {
-                let entry = start.entry(i);
-                if entry.file() {
-                    of_file(&entry.key, &entry.name, entry.kind == Kind::Folder)
-                } else {
-                    let sort = if entry.page() { Sort::Page } else { Sort::App };
-                    (entry.key.to_string(), entry.name.to_string(), offers::Thing { sort, can: start.can(&entry.key), used: matches!(is, Key::Often(_)), ..Default::default() })
-                }
-            }
-            Key::Near(kind, i) => {
-                let near = start.near.of(kind).get(i)?;
-                of_file(&near.path, &near.name, kind == blocks::Kind::Places)
-            }
-            _ => return None,
-        };
-        let thing = offers::Thing { on_start: state::is_on_start(pins, &key), on_bar: state::is_pinned(pins, &key), ..thing };
-        let key = if matches!(thing.sort, Sort::File | Sort::Folder) { format!("{FILE}{key}") } else { key };
+        let (key, name, thing) = start.thing_of(is)?;
         let on = (place.x + (place.w / 2.0).min(self.px(ASIDE)), place.y + (place.h / 2.0).round());
+        let app = file(&key).unwrap_or(&key);
+        let thing = offers::Thing { on_start: state::is_on_start(pins, app), on_bar: state::is_pinned(pins, app), ..thing };
         Some(Asked { key, name, thing, at: at.unwrap_or(on) })
     }
 
     /// Enter, asked for as administrator. Nothing is left waiting: what the apps, once read, turn out to have is not
     /// what the user was looking at.
     pub fn start_raise(&mut self, painter: &Painter, start: &mut Start) -> Result<Option<Ask>> {
+        if let Some(open) = &mut self.start {
+            open.side_out()?; // (it is for the thing, whatever row of what can be done with it the keys are on)
+        }
         let ask = self.start_key(painter, start, ENTER)?;
         if let Some(open) = &mut self.start {
             open.hurry = false;

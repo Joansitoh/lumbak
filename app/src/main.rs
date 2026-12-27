@@ -317,6 +317,8 @@ const WM_AWAKE: u32 = WM_APP + 17;
 const WM_START: u32 = WM_APP + 21;
 const WM_START_READ: u32 = WM_APP + 22;
 const WM_START_ICON: u32 = WM_APP + 23;
+/// Posted when what is chosen in the Start menu has been so for a moment: it is told of beside the list.
+const WM_START_SIDE: u32 = WM_APP + 97;
 /// Posted by the trial of the Start menu: Enter, as administrator. (Only a trial hears of it: it is said, and nothing runs.)
 const WM_START_RAISE: u32 = WM_APP + 51;
 /// Posted by the trial that drags things: where are they?
@@ -524,8 +526,27 @@ fn moved(pins: &mut State, keep: Option<&std::path::Path>) {
 /// The Start menu has other pins: the one that is open, if one is, shows them. Whether that is in the main pill.
 fn start_has(bars: &mut [Bar], painter: &Painter, start: &mut Start, pins: &State) -> Result<bool> {
     let Some(bar) = bars.iter_mut().find(|b| b.starting()) else { return Ok(false) };
+    start.on_bar(pins);
     bar.start_pinned(painter, start, &pins.start_pins())?;
     Ok(bar.start_in_pill())
+}
+
+/// Something of the Start menu is pinned, unpinned or taken off a list, and that is kept (in a trial, only in a folder of its
+/// own); and the menu shows it. As [`start_has`], whether that is in the main pill.
+fn start_keep(bars: &mut [Bar], painter: &Painter, start: &mut Start, (pins, keep): (&mut State, Option<&std::path::Path>), what: Do, key: &str, trial: bool) -> Result<bool> {
+    if what == Do::Unlist {
+        start.unlist(key, keep.is_some());
+    } else {
+        bar::start_keeps(what, key, pins);
+        if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| pins.save(dir))) {
+            eprintln!("lumbak: the pins weren't saved: {e}");
+        }
+        wins_changed(); // the bar shows its own
+    }
+    if trial {
+        eprintln!("would do: {what:?} {}{}", if bar::start_file(key).is_some() { "a file" } else { key }, if keep.is_some() { ", kept in the trial's folder" } else { "" });
+    }
+    start_has(bars, painter, start, pins)
 }
 
 fn keep_seen(pins: &State, keep: Option<&std::path::Path>) {
@@ -1729,6 +1750,7 @@ fn seek(there: Played, mind: &mut Mind, fake: bool, trial: bool) {
 
 /// The Start menu opens on that bar, of the kind the user chose, once `start_asked` says so.
 fn start_menu(bar: &mut Bar, engine: &Engine, painter: &Painter, start: &mut Start, pins: &State, mind: &mut Mind, icons: &mut Icons) -> Result<()> {
+    start.on_bar(pins);
     if bar.start_in_pill() { home(bar, engine, painter, start, pins, mind, icons) } else { bar.start(engine, painter, start, &pins.start_pins()) }
 }
 
@@ -1774,7 +1796,7 @@ fn start_away(bars: &mut [Bar], i: usize, opened: &mut Option<(HWND, HWND)>, bac
 /// What the Start menu on bar `i` asked for, done; or only said, in a trial. It goes with any of it.
 fn start_does(bars: &mut [Bar], i: usize, start: &mut Start, opened: &mut Option<(HWND, HWND)>, ask: Ask, trial: bool) -> Result<()> {
     match &ask {
-        Ask::Close => {}
+        Ask::Close | Ask::Keep(..) => {} // (that one, `start_keep`)
         Ask::File(_) if trial => eprintln!("would open a file"), // (which one is nobody's business)
         Ask::With(what, _) if trial => eprintln!("would do with a file: {what:?}"),
         _ if trial => eprintln!("would do: {ask:?}"),
@@ -2780,6 +2802,10 @@ fn run() -> Result<()> {
                 {
                     start_does(&mut bars, i, &mut start, &mut opened, ask, trial)?;
                 }
+            } else if m.hwnd.is_invalid() && m.message == WM_START_SIDE {
+                if let Some(bar) = bars.iter_mut().find(|b| b.starting()) {
+                    bar.start_side(&painter, &mut start)?;
+                }
             } else if m.hwnd.is_invalid() && m.message == WM_START_ICON {
                 match bars.iter_mut().find(|b| b.starting()) {
                     Some(bar) => bar.start_icons(&painter, &mut start)?,
@@ -3482,20 +3508,7 @@ fn run() -> Result<()> {
                                 start_does(&mut bars, i, &mut start, &mut opened, ask, trial)?;
                                 continue;
                             }
-                            if what == Do::Unlist {
-                                start.unlist(&b.app, keep.is_some());
-                            } else {
-                                bar::start_keeps(what, &b.app, &mut pins);
-                                if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| pins.save(dir))) {
-                                    eprintln!("lumbak: the pins weren't saved: {e}");
-                                }
-                                wins_changed(); // the bar shows its own
-                            }
-                            if trial {
-                                eprintln!("would do: {what:?} {}{}", if bar::start_file(&b.app).is_some() { "a file" } else { &b.app }, if keep.is_some() { ", kept in the trial's folder" } else { "" });
-                            }
-                            bars[i].start_pinned(&painter, &mut start, &pins.start_pins())?;
-                            if bars[i].start_in_pill() {
+                            if start_keep(&mut bars, &painter, &mut start, (&mut pins, keep), what, &b.app, trial)? {
                                 mind.speak(&painter, &mut bars, &mut icons)?; // (its panel may be of another height)
                             }
                         }
@@ -3782,8 +3795,14 @@ fn run() -> Result<()> {
                     Event::Key(_, key) if bars[i].starting() => {
                         // (Shift+Enter, and Windows' own Ctrl+Shift+Enter: as administrator.)
                         let raised = key == 0x0D && GetKeyState(0x10 /* Shift */) < 0;
-                        if let Some(ask) = if raised { bars[i].start_raise(&painter, &mut start)? } else { bars[i].start_key(&painter, &mut start, key)? } {
-                            start_does(&mut bars, i, &mut start, &mut opened, ask, trial)?;
+                        match if raised { bars[i].start_raise(&painter, &mut start)? } else { bars[i].start_key(&painter, &mut start, key)? } {
+                            Some(Ask::Keep(what, key)) => {
+                                if start_keep(&mut bars, &painter, &mut start, (&mut pins, keep), what, &key, trial)? {
+                                    mind.speak(&painter, &mut bars, &mut icons)?;
+                                }
+                            }
+                            Some(ask) => start_does(&mut bars, i, &mut start, &mut opened, ask, trial)?,
+                            None => {}
                         }
                     }
                     Event::Char(_, unit) => {
@@ -3906,6 +3925,12 @@ fn run() -> Result<()> {
                                     && let Some(ask) = bars[i].start_pick(&painter, &mut start, pick)?
                                 {
                                     // (Ctrl+Shift+click: as administrator.)
+                                    if let Ask::Keep(what, key) = &ask {
+                                        if start_keep(&mut bars, &painter, &mut start, (&mut pins, keep), *what, key, trial)? {
+                                            mind.speak(&painter, &mut bars, &mut icons)?;
+                                        }
+                                        continue;
+                                    }
                                     let raised = [0x10, 0x11].iter().all(|key| GetKeyState(*key) < 0);
                                     let ask = if raised { start.raised(ask) } else { ask };
                                     start_does(&mut bars, i, &mut start, &mut opened, ask, trial)?;

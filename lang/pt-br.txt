@@ -511,6 +511,15 @@ Apps, arquivos e configurações
 Searching
 Buscando
 
+App
+Aplicativo
+
+File
+Arquivo
+
+Setting
+Configuração
+
 Pinned
 Fixados
 
@@ -1559,9 +1568,6 @@ Mixer
 
 Play sound through:
 Reproduzir o som em:
-
-1 notification
-1 notificação
 
 notifications
 notificações
