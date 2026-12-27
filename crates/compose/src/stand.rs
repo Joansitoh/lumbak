@@ -41,6 +41,11 @@ impl Stand {
         Ok(Stand { comp: painter.comp.clone(), surfaces: painter.surfaces.clone(), foot, high, tall, wide, hangs: Cell::new(false) })
     }
 
+    /// For one that stands in no glass: its left and its foot, within what holds it.
+    pub fn place(&self, x: f32, y: f32) -> Result<()> {
+        self.foot.SetOffset(Vector3 { X: x.round(), Y: y.round(), Z: 0.0 })
+    }
+
     /// Stand in that glass, in the middle of it whatever its width; and no more in the one it was in, if in any.
     pub fn on(&self, glass: &Glass) -> Result<()> {
         // (That one may be gone by now, and then so has what tied them.)

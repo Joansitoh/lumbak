@@ -25,7 +25,7 @@ pub static FOLDED: AtomicBool = AtomicBool::new(false);
 
 /// From the signs, which have some air of their own, to the clock's box, which has more; and the line in the middle of that air.
 pub(super) const JOINT: f32 = 0.0;
-const LINE_AT: f32 = 7.0;
+const LINE_AT: f32 = 5.0;
 const LINE: (f32, f32) = (1.0, 16.0);
 const QUIET: Color = Color { A: 46, ..WHITE };
 /// From the quick settings' foot to the line under it, from that to the month, and from the month to the panel's end. What the panel has

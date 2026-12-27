@@ -807,7 +807,7 @@ mod tests {
         };
         let ((one, slim, narrow), (two, twice, _)) = (long(1.0, 3)?, long(2.0, 1)?);
         assert!(!narrow && one == slim + STEP && (twice - 2.0 * slim).abs() <= 2.0 && two >= twice);
-        let (wide, slim, narrow) = long(1.0, 18)?;
+        let (wide, slim, narrow) = long(1.0, 20)?;
         assert!(narrow && wide == slim, "{wide} {slim}");
         Ok(())
     }

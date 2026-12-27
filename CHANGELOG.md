@@ -27,7 +27,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The Start menu in the main pill can open in the middle of the screen too: it comes out of the pill, which stays where it is, joined to it. Settings > Start menu > Where it opens.
 - The Start button can have any picture of your PC, and any colour: Settings > Start menu.
 - Right-click the recycle bin, in the Start menu or on the taskbar, to empty it.
-- The network, Bluetooth, sound and power of the quick settings open inside the same panel, each with its own page and an arrow to go back. Esc, Backspace and the mouse's back button go back too.
+- The network, Bluetooth, sound and power of the quick settings open inside the same panel, each with its own page, in cards, and an arrow to go back. Esc, Backspace and the mouse's back button go back too.
 - A volume mixer in the quick settings: a slider for each app, under the outputs in Sound. The button under the volume goes straight to it.
 - A calculator in the quick settings: click its keys or type, and the result is there as you go. Enter for the answer, Ctrl + C to copy it. Add its button with the pencil or in Settings > Clock and tray.
 - Notes in the quick settings: notebooks, a search in all of them, checklists that show how much is done, and "Remind me", which brings a card out of the main pill when it is time. They are saved as you write, on your PC only, and a deleted one can be undone for a few seconds. Add its button with the pencil or in Settings > Clock and tray.
@@ -66,6 +66,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- The pills are narrower: less empty room at their ends.
 - lumbak is written in a new font, Inter, clearer and more modern. To go back to Windows' own: Settings > Colors > Font.
 - The settings are easier to find your way in: notifications, and the clock with the tray, have pages of their own, colors are together, and each option is where you would look for it.
 - Updates are only installed when you say so: the main pill tells you once that there is a new version, with Update and Later, and the button stays in Settings > System.

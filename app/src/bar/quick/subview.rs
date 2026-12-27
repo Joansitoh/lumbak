@@ -19,7 +19,14 @@ use lumbak_core::settings::Widget;
 use lumbak_core::subview::{rolled, seen, within};
 
 /// How far to a side one goes, and from where the other comes.
-pub(super) const SLIDES: f32 = 56.0;
+pub(super) const SLIDES: f32 = 28.0;
+/// What was there is gone in so many ms, and only then what takes its place comes: the two are never read one over the other.
+/// Until then whatever is told of the new one takes its place at once, for nobody has seen it.
+pub(super) const GOES: u32 = 90;
+/// What is under a head is in cards: how round, what they have over and under their rows, and at the sides of a widget's lines.
+const ROUND: f32 = 18.0;
+const LIP: f32 = 4.0;
+const WITHIN: (f32, f32) = (14.0, 14.0);
 /// Once so many ms have gone by, what went back to the tile is there, and the tile's own takes its place.
 const THERE: u32 = 260;
 /// The head's height, and from it to the rest.
@@ -73,7 +80,7 @@ enum Content {
     /// Rows, and the sliders of the apps: pieces as the panel's.
     Rows(Stand, Vec<Part>),
     /// The lines of a widget's panel; and what is said while they say nothing.
-    Lines(Lines, Option<(&'static str, Piece)>),
+    Lines(Lines, Plate, Option<(&'static str, Piece)>),
     Calc(Box<calc::Board>),
     Notes(Box<notes::Board>),
 }
@@ -101,11 +108,14 @@ impl Body {
         let roll = view.roll()?;
         let stand = |stand: &Stand| roll.hold(stand.visual()).and(stand.visual().SetOpacity(1.0));
         let content = if of.widget().is_some() {
-            // (These lines count from their own side.)
-            let lines = Lines::new(painter, wide - 2.0 * edge)?;
+            let (x, y) = ((WITHIN.0 * scale).round(), (WITHIN.1 * scale).round());
+            let lines = Lines::new(painter, wide - 2.0 * (edge + x))?;
+            let card = Plate::new(painter, Shape { x: edge, y: 0.0, w: wide - 2.0 * edge, h: 0.0, r: 0.0 }, RAISED)?;
+            roll.hold(card.visual())?;
+            // (These count from their own corner, which is inside of the card.)
+            lines.stand.place(edge + x, y)?;
             stand(&lines.stand)?;
-            view.place(edge, 0.0)?;
-            Content::Lines(lines, None)
+            Content::Lines(lines, card, None)
         } else if of == Tile::Calc {
             let board = calc::Board::new(painter, wide, scale)?;
             stand(&board.stand)?;
@@ -146,6 +156,25 @@ impl Entry {
     fn leaves(&self) -> bool {
         matches!(self.spot, Spot::Go(_))
     }
+}
+
+impl Item<'_> {
+    fn leaves(&self) -> bool {
+        matches!(self, Item::Row(row) if row.leaves())
+    }
+}
+
+/// Those that go together, with what is said over them: under each such word, and by themselves those that go to Windows' own.
+fn cards(items: Vec<Item>) -> Vec<(Option<&'static str>, Vec<Item>)> {
+    let mut all: Vec<(Option<&'static str>, Vec<Item>)> = Vec::new();
+    for item in items {
+        match (item, all.last_mut()) {
+            (Item::Over(what), _) => all.push((Some(what), Vec::new())),
+            (item, Some((_, last))) if last.first().is_none_or(|one| one.leaves() == item.leaves()) => last.push(item),
+            (item, _) => all.push((None, vec![item])),
+        }
+    }
+    all
 }
 
 /// What a subview with rows has: what there is to choose, or to see, and at its end Windows' own settings.
@@ -259,7 +288,8 @@ impl Bar {
     pub fn widgets_seen(&self) -> [bool; 4] {
         let mut all = self.block_widgets();
         for (seen, of) in all.iter_mut().zip([Widget::Load, Widget::Ai, Widget::Devices]) {
-            *seen |= self.widget_viewed() == Some(of);
+            // (And the two that cost little are known by when their tile is pressed: their subview comes whole.)
+            *seen |= self.widget_viewed() == Some(of) || of != Widget::Ai && self.open == Some(Panel::Quick) && !self.quick.editing && self.chosen.quick_wide.iter().chain(&self.chosen.quick_small).any(|tile| tile.widget() == Some(of));
         }
         all
     }
@@ -384,12 +414,13 @@ impl Bar {
     fn subview_settle(&mut self, told: Told, apps: Option<f32>) -> Result<()> {
         let (joined, (room, foot, around)) = (self.joined(), self.view_around());
         let (shows, all, first) = (self.open == Some(Panel::Quick), self.tallest(), self.quick.viewed != self.quick.view);
+        let new = self.quick.unseen();
         let Some(body) = &mut self.quick.body else { return Ok(()) };
         let (shown, high) = within(around, body.long, room);
         let more = if joined { 0.0 } else { foot };
         if (body.shown, body.more) != (shown, more) {
             (body.shown, body.more) = (shown, more);
-            body.view.cut(all - shown - more, if shows && !first { 160 } else { 0 })?;
+            body.view.cut(all - shown - more, if shows && !first && !new { 160 } else { 0 })?;
         }
         let to = apps.filter(|_| std::mem::take(&mut self.quick.to_apps)).unwrap_or(body.roll.to());
         let to = rolled(to, 0.0, body.long, shown);
@@ -427,71 +458,90 @@ impl Bar {
         let (mut y, mut apps) = (0.0, None);
         // (Among others to choose from, the one chosen stands out; and what goes to Windows' own never does.)
         let choice = items.iter().any(|item| matches!(item, Item::Row(row) if row.chosen));
-        let mut last: Option<bool> = None; // (whether the one before goes to Windows' own)
-        for item in items {
-            let leaves = matches!(&item, Item::Row(row) if row.leaves());
-            match item {
-                Item::Over(what) => {
-                    y += if last.is_some() { px(APART) } else { 0.0 };
-                    if what == each() {
-                        apps = Some(y);
-                    }
-                    laying.piece(Key::Name(String::new(), what.into()), Shape { x: edge, y, w: inner, h: px(OVER), r: 0.0 }, |dc| dim.draw(dc, what, 0.0, 0.0, inner))?;
-                    y += px(OVER);
+        for (n, (over, items)) in cards(items).into_iter().enumerate() {
+            y += if n == 0 { 0.0 } else if over.is_some() { px(APART) } else { px(GAP) };
+            if let Some(what) = over {
+                if what == each() {
+                    apps = Some(y);
                 }
-                Item::App(playing) => {
-                    self.app_slider(painter, &mut laying, playing, Line { x: edge, y, wide: inner, bar: (UNDER, THIN), shows })?;
-                    y += px(MIXED);
+                laying.piece(Key::Name(String::new(), what.into()), Shape { x: edge, y, w: inner, h: px(OVER), r: 0.0 }, |dc| dim.draw(dc, what, 0.0, 0.0, inner))?;
+                y += px(OVER);
+            }
+            if items.is_empty() {
+                continue;
+            }
+            let high = items.iter().map(|item| px(if matches!(item, Item::App(_)) { MIXED } else { LISTED })).sum::<f32>() + 2.0 * px(LIP);
+            // (Under its rows, as high as they are: one more or one less and it grows or shrinks.)
+            let card = Shape { x: 0.0, y: 0.0, w: inner, h: high, r: px(ROUND) * soft };
+            let part = laying.piece(Key::Card(body.of, over.unwrap_or_default(), items[0].leaves()), Shape { x: edge, y, w: 1.0, h: 1.0, r: 0.0 }, |_| Ok(()))?;
+            match &part.inside {
+                Inside::Card(plate) if plate.to() == card => {}
+                Inside::Card(plate) => plate.go(card)?,
+                _ => {
+                    let plate = Plate::new(painter, card, RAISED)?;
+                    let all = part.piece.surface.visual();
+                    all.Children()?.InsertAtTop(plate.visual())?;
+                    part.inside = Inside::Card(plate);
                 }
-                Item::Row(row) => {
-                    y += if leaves && last == Some(false) { px(GAP) } else { 0.0 };
-                    let at = Shape { x: edge, y, w: inner, h: px(LISTED) - px(2.0), r: px(12.0) * soft };
-                    y += px(LISTED);
-                    // (What is only to be seen answers nothing.)
-                    if row.spot != Spot::Ground {
-                        laying.spots.push((at, row.spot));
+            }
+            y += px(LIP);
+            for item in items {
+                let leaves = item.leaves();
+                match item {
+                    Item::Over(_) => {}
+                    Item::App(playing) => {
+                        self.app_slider(painter, &mut laying, playing, Line { x: edge + px(14.0), y: y + px(4.0), wide: inner - px(28.0), bar: (UNDER, THIN), shows })?;
+                        y += px(MIXED);
                     }
-                    if row.chosen {
-                        laying.piece(Key::Mark(body.of), at, |dc| {
-                            let (gw, gh) = glyph.measure("\u{E73E}")?;
-                            fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
-                            glyph.draw(dc, "\u{E73E}", at.w - px(12.0) - gw, ((at.h - gh) / 2.0).round(), f32::MAX)
-                        })?;
-                    }
-                    let lit = row.chosen || !(choice || leaves);
-                    let seen = if lit { 1.0 } else { QUIET };
-                    // (Nothing is painted on the piece itself: it comes and goes, and the name on it has its own light.)
-                    let part = laying.piece(Key::Row(body.of, row.id.clone(), row.name.clone()), Shape { w: 1.0, h: 1.0, ..at }, |_| Ok(()))?;
-                    match &mut part.inside {
-                        Inside::Row(words, was) => {
-                            if *was != lit {
-                                *was = lit;
-                                words.fade(seen)?;
-                            }
+                    Item::Row(row) => {
+                        let at = Shape { x: edge + px(LIP), y, w: inner - 2.0 * px(LIP), h: px(LISTED), r: px(ROUND - LIP) * soft };
+                        y += px(LISTED);
+                        // (What is only to be seen answers nothing.)
+                        if row.spot != Spot::Ground {
+                            laying.spots.push((at, row.spot));
                         }
-                        inside => {
-                            let words = Surface::new(painter, at.w as u32, at.h as u32)?;
-                            words.paint(|dc| {
-                                if leaves {
-                                    let (w, h) = self.quick.mark.measure(AWAY)?;
-                                    self.quick.mark.draw(dc, AWAY, at.w - px(15.0) - w, ((at.h - h) / 2.0).round(), f32::MAX)?;
-                                }
-                                face.draw(dc, &row.name, px(12.0), ((at.h - face.measure(&row.name)?.1) / 2.0).round(), at.w - px(12.0 + 40.0))
+                        if row.chosen {
+                            laying.piece(Key::Mark(body.of), at, |dc| {
+                                let (gw, gh) = glyph.measure("\u{E73E}")?;
+                                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+                                glyph.draw(dc, "\u{E73E}", at.w - px(12.0) - gw, ((at.h - gh) / 2.0).round(), f32::MAX)
                             })?;
-                            words.visual().SetOpacity(seen)?;
-                            part.piece.surface.visual().Children()?.InsertAtTop(words.visual())?;
-                            *inside = Inside::Row(words, lit);
+                        }
+                        let lit = row.chosen || !(choice || leaves);
+                        let seen = if lit { 1.0 } else { QUIET };
+                        // (Nothing is painted on the piece itself: it comes and goes, and the name on it has its own light.)
+                        let part = laying.piece(Key::Row(body.of, row.id.clone(), row.name.clone()), Shape { w: 1.0, h: 1.0, ..at }, |_| Ok(()))?;
+                        match &mut part.inside {
+                            Inside::Row(words, was) => {
+                                if *was != lit {
+                                    *was = lit;
+                                    words.fade(seen)?;
+                                }
+                            }
+                            inside => {
+                                let words = Surface::new(painter, at.w as u32, at.h as u32)?;
+                                words.paint(|dc| {
+                                    if leaves {
+                                        let (w, h) = self.quick.mark.measure(AWAY)?;
+                                        self.quick.mark.draw(dc, AWAY, at.w - px(15.0) - w, ((at.h - h) / 2.0).round(), f32::MAX)?;
+                                    }
+                                    face.draw(dc, &row.name, px(12.0), ((at.h - face.measure(&row.name)?.1) / 2.0).round(), at.w - px(12.0 + 40.0))
+                                })?;
+                                words.visual().SetOpacity(seen)?;
+                                part.piece.surface.visual().Children()?.InsertAtTop(words.visual())?;
+                                *inside = Inside::Row(words, lit);
+                            }
                         }
                     }
                 }
             }
-            last = Some(leaves);
+            y += px(LIP);
         }
         let Laying { old, parts: now, signs, spots, .. } = laying;
         for p in &now {
             // (They hang from its top, however long it is.)
-            if p.new { p.piece.put(p.at.x, -p.at.y)? } else { p.piece.go(p.at.x, -p.at.y, Swing::alone())? }
-            if p.new && shows {
+            if p.new || self.quick.unseen() { p.piece.put(p.at.x, -p.at.y)? } else { p.piece.go(p.at.x, -p.at.y, Swing::alone())? }
+            if p.new && shows && !self.quick.unseen() {
                 p.piece.surface.enter_after(60, 0.0, px(8.0))?;
             }
         }
@@ -524,8 +574,9 @@ impl Bar {
     }
 
     fn tell_lines(&mut self, widget: Widget, body: &mut Body, tell: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
-        let inner = self.px(WIDE) - 2.0 * self.px(EDGE);
-        let Content::Lines(lines, note) = &mut body.content else { return Ok(()) };
+        let (whole, (x, air)) = (self.px(WIDE) - 2.0 * self.px(EDGE), (self.px(WITHIN.0), self.px(WITHIN.1)));
+        let inner = whole - 2.0 * x;
+        let Content::Lines(lines, card, note) = &mut body.content else { return Ok(()) };
         self.quick.telling = true;
         let told = self.in_block(widget, lines, inner, tell);
         self.quick.telling = false;
@@ -553,6 +604,9 @@ impl Bar {
             piece.put(0.0, -lines.high)?;
             body.long += self.px(LISTED);
         }
+        body.long += 2.0 * air;
+        let (was, at) = (card.to(), Shape { x: self.px(EDGE), y: 0.0, w: whole, h: body.long, r: if self.flat() { 0.0 } else { self.px(ROUND) } });
+        if was.h == 0.0 || self.quick.unseen() { card.put(at)? } else if was != at { card.go(at)? }
         Ok(())
     }
 
@@ -639,7 +693,8 @@ mod tests {
     #[test]
     fn the_sounds_has_where_it_goes_and_each_app() -> Result<()> {
         told(&Settings::default(), |bar, tell| {
-            assert!(!bar.mixing());
+            // (Known from when the panel opens, for it to come whole.)
+            assert!(bar.mixing());
             bar.quick_mix();
             tell(bar)?;
             assert!(bar.mixing());
@@ -776,12 +831,14 @@ mod tests {
     #[test]
     fn a_widgets_panel_is_told_there_and_only_while_it_shows() -> Result<()> {
         let mut t = open(chosen(Look::Islands, Edge::Bottom), 1.0, (1000, 1000))?;
-        assert!(t.bar.widgets_seen() == [false; 4] && t.bar.subview_due().is_none());
+        // (The load and the peripherals are read from when the panel opens, for them to be known; who has a plan is asked only then.)
+        let ahead = [true, false, true, false];
+        assert!(t.bar.widgets_seen() == ahead && t.bar.subview_due().is_none());
         for (n, tile) in [Tile::Load, Tile::Ai, Tile::Devices].into_iter().enumerate() {
             let widget = tile.widget().unwrap();
             t.bar.quick_view(tile);
             tell(&mut t, 3)?;
-            assert_eq!(t.bar.widgets_seen(), [0, 1, 2, 3].map(|i| i == n));
+            assert_eq!(t.bar.widgets_seen(), [0, 1, 2, 3].map(|i| i == n || ahead[i]));
             assert_eq!((t.bar.subview_due(), t.bar.subview_due()), (Some(widget), None));
             let low = t.bar.quick.size.1;
             told_widgets(&mut t)?;
@@ -793,7 +850,7 @@ mod tests {
             let (x, y) = at(&t.bar, Spot::Head(widget)).unwrap();
             assert!(t.bar.hit(x, y).map(|hit| t.bar.meant(hit)) == Some(button_of(widget).0) && t.bar.widget_size(widget).0 == 0.0);
             t.bar.quick_back();
-            assert_eq!(t.bar.widgets_seen(), [false; 4]);
+            assert_eq!(t.bar.widgets_seen(), ahead);
             tell(&mut t, 3)?;
         }
         // Nor once the panel is shut.
@@ -813,7 +870,7 @@ mod tests {
             t.bar.quick_view(Tile::Load);
             tell(&mut t, 3)?;
             t.bar.busy(&t.painter, &lumbak_core::load::History::default(), &[])?;
-            let Some(Body { content: Content::Lines(_, Some((note, _))), .. }) = &t.bar.quick.body else { panic!("{name}") };
+            let Some(Body { content: Content::Lines(_, _, Some((note, _))), .. }) = &t.bar.quick.body else { panic!("{name}") };
             assert_eq!(*note, says);
             looked_at(&t, &format!("sub-{name}"))?;
         }

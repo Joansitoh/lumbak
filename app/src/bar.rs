@@ -136,10 +136,10 @@ const HEIGHT: f32 = 36.0;
 /// What one app takes of the pill, and the icon in it.
 const SLOT: f32 = 40.0;
 const ICON: f32 = 22.0;
-const PAD: f32 = 10.0;
+const PAD: f32 = 4.0;
 const GAP: f32 = 8.0;
 /// From the ends of a short pill (the load, the status, the clock) to what it says.
-const ENDS: f32 = 22.0;
+const ENDS: f32 = 14.0;
 /// Between the pills and the edge of the screen when the bar is the taskbar.
 pub const MARGIN: f32 = 6.0;
 /// A window's card among the live pictures of an app: its title over its picture. And the space
@@ -1226,7 +1226,7 @@ impl Bar {
         if !same {
             self.faces.swap(0, 1);
         }
-        let (h, pad) = (self.px(self.high()), self.px(16.0));
+        let (h, pad) = (self.px(self.high()), self.px(ENDS));
         let middle = |th: f32| ((h - th) / 2.0).round();
         match face {
             Face::Volume(v) => self.say_loud(None, *v, icons, !same)?,

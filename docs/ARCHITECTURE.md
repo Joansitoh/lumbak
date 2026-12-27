@@ -311,9 +311,11 @@ with the panel shut none of it is read. A slider follows the pointer while the b
 only the newest value waits while one is being told.
 
 *A subview* (`app/src/bar/quick/subview.rs`) takes the place of all the rest in the same panel: a head with the way back, the tile's sign and name, and at its
-end what it needs (its switch, a button), and under it its content. The first view leaves to the left as it comes from the right, and back is the reverse; the
+end what it needs (its switch, a button), and under it its content. The first view leaves to the left, and once it is gone (90 ms) the subview comes from the right, and back is the reverse; the
 sign and the name are in both, so they travel, and scale, from the tile to the head. The panel goes to the new height on its spring, with its side against the bar where
 it was, and never past the screen: then what is under the head rolls (`core::subview`: how much shows, how far it rolls and what of it can be clicked, with tests).
+What is under the head is in cards: the rows that go together, and a widget's lines. It comes whole: the apps' volumes, the load and the peripherals are read from when the
+panel opens, if their tile is there, and what is told before anybody has seen it (`Pieces::unseen`) is in its place at once instead of going there.
 The arrow, Esc, Backspace and the mouse's back button go back; a panel that shuts opens again at the first view; the edit mode has none. With the clock in the pill the
 month leaves with the first view. There is one a tile, and `Pieces::view` is which.
 

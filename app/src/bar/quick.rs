@@ -108,6 +108,8 @@ enum Key {
     /// Of a subview: what is behind the row that is the one (it moves to another when that one is chosen); and a row,
     /// by its id and its name.
     Mark(Tile),
+    /// What is under some rows of a subview: whose, what is said over them, and whether they go to Windows' own.
+    Card(Tile, &'static str, bool),
     Row(Tile, String, String),
     Volume,
     /// The mixer's button; and an app in it: its key, its name, and whether it has an icon.
@@ -164,6 +166,8 @@ enum Inside {
     Tile { lit: Plate, on: bool, words: Vec<(Surface, String)>, signs: [Shape; 2] },
     /// Over the dot of the page that shows, or the list of the mail that does.
     Dots(Plate),
+    /// The card under some rows of a subview, as high as they are.
+    Card(Plate),
     /// A line to write in.
     Line(mail::Line),
     /// A switch's colour and its knob, and whether it is on.
@@ -255,6 +259,8 @@ pub(super) struct Pieces {
     /// the page of the small ones does.
     view: Option<Tile>,
     viewed: Option<Tile>,
+    /// When what shows took the place of another.
+    came: Option<Instant>,
     body: Option<subview::Body>,
     mail: mail::Desk,
     /// What can be clicked in its head.
@@ -288,7 +294,12 @@ impl Pieces {
         let light = Plate::new(painter, nowhere, Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, body: None, mail: mail::Desk::default(), heads: Vec::new(), to_apps: false, telling: false, calc: Calc::default(), editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, small, mark })
+        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, mail: mail::Desk::default(), heads: Vec::new(), to_apps: false, telling: false, calc: Calc::default(), editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, small, mark })
+    }
+
+    /// A subview has just been opened, and what is in it is still to be seen: whatever is told of it now is there from the start.
+    fn unseen(&self) -> bool {
+        self.view.is_some() && self.came.is_some_and(|at| at.elapsed().as_millis() < subview::GOES.into())
     }
 
     /// The panel is going: nothing in it is held or under the pointer any more, and it will open as it is.
@@ -500,9 +511,9 @@ impl Bar {
         self.quick.size
     }
 
-    /// Whether the volume mixer shows, or the big player: only then are the apps' sounds followed.
+    /// Whether the volume mixer shows, or could with a click, for it to come whole; or the big player: only then are the apps' sounds followed.
     pub fn mixing(&self) -> bool {
-        (self.open == Some(Panel::Quick) && self.quick.view == Some(Tile::Sound)) || self.has_block(Kind::Mixer) || self.playing()
+        self.open == Some(Panel::Quick) || self.has_block(Kind::Mixer) || self.playing()
     }
 
     /// And that page of the small ones shows. (One that isn't there is the last there is.)
@@ -1077,9 +1088,13 @@ impl Bar {
         // (What is in both, the sign and the name of its tile, goes from one to the other, if the tile is there.)
         let of = self.quick.view.or(from);
         let goes = aside != 0.0 && subview::tile(if aside > 0.0 { &old } else { &parts }, of).is_some();
+        if aside != 0.0 {
+            self.quick.came = Some(Instant::now());
+        }
+        let unseen = self.quick.unseen();
         for p in &mut parts {
             p.up = high - p.at.y;
-            if !shows || p.new {
+            if !shows || p.new || unseen && !matches!(p.key, Key::Sign(..) | Key::Title(..)) {
                 p.piece.put(p.at.x, p.up)?;
             } else if in_hand(&p.key) {
                 p.piece.hold(p.at.x, p.up)?;
@@ -1090,7 +1105,7 @@ impl Bar {
                 let surface = &p.piece.surface;
                 match p.key {
                     Key::Sign(..) | Key::Title(..) if goes => {}
-                    _ if aside != 0.0 => surface.enter_after(50, aside, 0.0)?,
+                    _ if aside != 0.0 => surface.enter_after(subview::GOES, aside, 0.0)?,
                     // These take the place of another.
                     Key::Power | Key::Cancel | Key::Sign(..) | Key::Title(..) => surface.enter(0.0, 0.0)?,
                     // The ways of leaving come one after another out of their button's side, and what they
@@ -1118,7 +1133,7 @@ impl Bar {
             }
             for p in old.iter().filter(|p| !(goes && matches!(p.key, Key::Sign(..) | Key::Title(..)))) {
                 p.piece.surface.exit(-aside, 0.0)?;
-                leave_in(p.piece.surface.visual(), 150)?;
+                leave_in(p.piece.surface.visual(), subview::GOES)?;
             }
             if goes {
                 subview::travel(&self.quick.stand, &old, &parts, of, swing)?;

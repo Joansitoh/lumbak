@@ -18,7 +18,7 @@ const BARS: usize = 5;
 const THICK: f32 = 2.0;
 const HIGH: f32 = 12.0;
 const BEFORE: f32 = 14.0;
-const AFTER: f32 = 18.0;
+const AFTER: f32 = 13.0;
 /// In a pill that stands: from the picture to the waves under it, and from them to the pill's end.
 const UNDER: f32 = 6.0;
 const FOOT: f32 = 11.0;

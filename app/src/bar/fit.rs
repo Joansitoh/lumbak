@@ -15,7 +15,7 @@ pub(super) type Given = Fit<{ Widget::ALL.len() }>;
 
 /// The most the air between two pills gives up, and that at each end inside of one, px at 100 %.
 const GAP_GIVES: f32 = 4.0;
-const END_GIVES: f32 = 10.0;
+const END_GIVES: f32 = 5.0;
 /// From one app to the next, at the closest: the marks of three windows still have their place, and the icons their size.
 const CLOSEST: f32 = 32.0;
 /// What a notch of the wheel goes along the row: two apps and a bit.
