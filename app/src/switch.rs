@@ -118,8 +118,6 @@ struct Open {
     dim: bool,
     /// It is to come out of the bar; once it shows, whether it did.
     docked: bool,
-    /// What is written on the key over Tab, when the line of keys tells of it.
-    over: Option<char>,
     /// The window in front when it opened (a dialog's own), and what was in front whatever it was.
     here: Option<isize>,
     front: HWND,
@@ -476,7 +474,6 @@ impl Open {
             match hint {
                 Hint::Move(ways) => (match ways { Ways::Across => "← →", Ways::Along => "↑ ↓", Ways::All => "← ↑ ↓ →" }.into(), crate::say("Move", "Moverse")),
                 Hint::Go => (crate::say("Enter", "Intro").into(), crate::say("Go to it", "Ir a ella")),
-                Hint::Same => (self.over.map(String::from).unwrap_or_default(), crate::say("Only this app", "Solo esta app")),
                 Hint::Find => (crate::say("Letters", "Letras").into(), crate::say("Find", "Buscar")),
                 Hint::Cancel => ("Esc".into(), crate::say("Cancel", "Cancelar")),
                 Hint::Close => (crate::say("Del", "Supr").into(), crate::say("Close", "Cerrar")),
@@ -488,8 +485,7 @@ impl Open {
             let (key, does) = said(hint);
             Ok(cap(&key)? + pad + dim.measure(does)?.0)
         };
-        let takes = Takes { same: self.over.is_some(), ..self.takes };
-        let hints = switch::hints(&lay.cells, takes, lay.w - 2.0 * kit.px(switch::EDGE), apart, |hint| wide(hint).unwrap_or_default());
+        let hints = switch::hints(&lay.cells, self.takes, lay.w - 2.0 * kit.px(switch::EDGE), apart, |hint| wide(hint).unwrap_or_default());
         if held.keys.as_ref().is_some_and(|k| k.0 == hints) {
             return Ok(());
         }
@@ -683,7 +679,7 @@ impl Switcher {
     pub fn ask(&mut self, ask: Ask, chosen: &Settings, windows: impl FnOnce() -> Vec<Win>, room: &mut Room) -> Result<()> {
         if self.open.is_some() {
             self.answer(ask, room)?;
-        } else if matches!(ask, Ask::Next | Ask::Back | Ask::Same | Ask::SameBack) {
+        } else if matches!(ask, Ask::Next | Ask::Back) {
             match fake_switch::now().filter(|_| self.trial) {
                 Some((chosen, windows)) => {
                     let front = windows.first().map(|w| w.hwnd);
@@ -709,10 +705,6 @@ impl Switcher {
             Ask::Next | Ask::Back => {
                 open.list.step(if ask == Ask::Next { 1 } else { -1 });
                 return open.moved(room);
-            }
-            Ask::Same | Ask::SameBack => {
-                open.list.same(if ask == Ask::Same { 1 } else { -1 });
-                return open.changed(room);
             }
             Ask::Type(_) | Ask::Erase => {
                 open.name();
@@ -764,7 +756,7 @@ impl Switcher {
         }
         let how = How { style: chosen.alt_tab, size: chosen.alt_tab_size, keys: chosen.alt_tab_keys, typed: false };
         let dim = chosen.alt_tab_behind == AltTabBehind::Dim;
-        self.open = Some(Open { list, how, takes: Takes::new(chosen), apps: chosen.alt_tab_apps, dim, docked: chosen.alt_tab_docked, over: None, here: front, front: unsafe { GetForegroundWindow() }, view: None });
+        self.open = Some(Open { list, how, takes: Takes::new(chosen), apps: chosen.alt_tab_apps, dim, docked: chosen.alt_tab_docked, here: front, front: unsafe { GetForegroundWindow() }, view: None });
         self.wait(SHOW);
     }
 
@@ -915,7 +907,6 @@ impl Open {
         if self.apps {
             self.name();
         }
-        self.over = (self.how.keys && self.takes.same).then(hook::over_tab).flatten();
         if docked {
             // (Before anything is placed: its row closes in.)
             kit.bar.make_way(kit.engine, kit.painter)?;

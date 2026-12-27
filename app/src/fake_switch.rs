@@ -7,7 +7,7 @@ use crate::fake_windows::pause;
 use lumbak_core::choose::List;
 use lumbak_core::keys::Event;
 use lumbak_core::settings::{AltTab, AltTabBehind, AltTabSize, Settings};
-use lumbak_core::switch::{ALT, Ask, OVER_TAB, Switch, Takes};
+use lumbak_core::switch::{ALT, Ask, Switch, Takes};
 use lumbak_platform::wins::Win;
 use std::sync::Mutex;
 use std::time::Instant;
@@ -22,8 +22,6 @@ const SHIFT: u32 = 0x10;
 const ESC: u32 = 0x1B;
 const BACKSPACE: u32 = 0x08;
 const RIGHT: u32 = 0x27;
-/// The key over Tab.
-const OVER: u32 = 0xDC;
 
 /// The made-up keyboard.
 struct Hand {
@@ -41,7 +39,7 @@ impl Hand {
 
     /// A key goes down or up, and nothing more happens for `wait` ms.
     fn key(&mut self, vk: u32, up: bool, wait: u64) {
-        let e = Event { vk, scan: if vk == OVER { OVER_TAB } else { 0 }, up, ours: false, time: self.clock.elapsed().as_millis() as u32 };
+        let e = Event { vk, up, ours: false, time: self.clock.elapsed().as_millis() as u32 };
         let down = &self.down;
         let a = self.keys.key(e, self.takes, |k| down.contains(&k) || (k == ALT && down.contains(&LALT)), |k| char::from_u32(k).filter(char::is_ascii_alphanumeric));
         if !a.swallow {
@@ -175,7 +173,7 @@ pub fn options(chosen: Settings, monitors: Vec<RECT>, docked: bool, asked: fn(As
         let windows: Vec<Win> = made.iter().zip(WINDOWS).map(|(h, (title, app, _, minimized))| Win { hwnd: h.0 as isize, title: title.into(), app: format!(r"{root}\{app}"), minimized }).collect();
 
         // Everything off but what a step is about.
-        let plain = Settings { alt_tab_keys: false, alt_tab_search: false, alt_tab_same: false, alt_tab_minimized: true, alt_tab_here: false, alt_tab_apps: false, alt_tab_size: AltTabSize::Medium, alt_tab_behind: AltTabBehind::Nothing, alt_tab_docked: docked, ..chosen };
+        let plain = Settings { alt_tab_keys: false, alt_tab_search: false, alt_tab_minimized: true, alt_tab_here: false, alt_tab_apps: false, alt_tab_size: AltTabSize::Medium, alt_tab_behind: AltTabBehind::Nothing, alt_tab_docked: docked, ..chosen };
         // Alt goes down with these settings; it is let go or put away by the step.
         let with = |what: &str, change: &dyn Fn(&mut Settings)| {
             let mut s = plain.clone();
@@ -231,7 +229,7 @@ pub fn options(chosen: Settings, monitors: Vec<RECT>, docked: bool, asked: fn(As
         let mut hand = with("nothing on", &|_| {});
         hand.tap(TAB, 1000);
         end(hand);
-        let mut hand = with("alt_tab_keys: what each key does, along its foot", &|s| (s.alt_tab_keys, s.alt_tab_search, s.alt_tab_same) = (true, true, true));
+        let mut hand = with("alt_tab_keys: what each key does, along its foot", &|s| (s.alt_tab_keys, s.alt_tab_search) = (true, true));
         hand.tap(TAB, 1500);
         hand.tap(TAB, 500);
         end(hand);
@@ -254,14 +252,6 @@ pub fn options(chosen: Settings, monitors: Vec<RECT>, docked: bool, asked: fn(As
         end(hand);
         let mut hand = with("alt_tab_apps: one for each app", &|s| s.alt_tab_apps = true);
         hand.tap(TAB, 1200);
-        end(hand);
-        let mut hand = with("alt_tab_same: the key over Tab, through the windows of the app in front", &|s| s.alt_tab_same = true);
-        hand.tap(OVER, 900);
-        hand.tap(OVER, 500);
-        hand.key(LALT, true, 500);
-        let mut hand = with("the same after Tab: only the chosen one's app stays", &|s| s.alt_tab_same = true);
-        hand.tap(TAB, 800);
-        hand.tap(OVER, 900);
         end(hand);
         for style in [AltTab::Pictures, AltTab::Icons, AltTab::List] {
             for size in [AltTabSize::Small, AltTabSize::Large] {

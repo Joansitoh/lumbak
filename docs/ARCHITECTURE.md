@@ -714,8 +714,6 @@ added) are read when it opens. Which windows there are to choose, and the one ch
   window, but after a letter it is a space. A letter with Ctrl goes on to whoever it is for.
 - **Which windows**: minimised ones or not (`alt_tab_minimized`), only the pointer's monitor's (`alt_tab_here`), one for
   each app, its last used, with how many it has (`alt_tab_apps`). With none left, Alt+Tab does nothing.
-- **The key above Tab** (`alt_tab_same`), by its place on the keyboard: only the windows of the app in front or, after
-  Tab, of the one chosen. (On a Japanese keyboard that key turns the writing over, and stays Windows'.)
 - **Behind it** (`alt_tab_behind`): a dark plate over its monitor, under the bar, that fades in and out with it.
 - **Docked to the bar** (`alt_tab_docked`, off by default; `app/src/bar/dock.rs`), whatever its kind: one more of the
   bar's islands. Its glass is born as the apps' pill, on it, and goes on the same springs to rest beside the bar with the

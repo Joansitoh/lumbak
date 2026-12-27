@@ -31,7 +31,7 @@ pub use coat::{ACROSS, Coat, DOWN, Glow, Page, Ramp, Shade, Sheet};
 pub use flag::{FLAG, flag};
 pub use glass::{Glass, Look, Shape, Swing};
 pub use mote::{Berth, Mote};
-pub use paint::{Context, Digits, PAINTS, Painter, Surface, Text, arrive, ball, cover, fill, fill_but, leave, logo, picture, shaded};
+pub use paint::{Context, Digits, PAINTS, Painter, Surface, Text, arrive, ball, cover, fill, fill_but, leave, leave_in, logo, picture, shaded};
 pub use plate::Plate;
 pub use puppet::{Foothold, Puppet};
 pub use rail::Rail;

@@ -2490,18 +2490,8 @@ fn run() -> Result<()> {
                 };
                 if let Some(said) = said {
                     match said {
-                        Said::Nothing => {}
-                        Said::Tour | Said::Scene(_) => {
-                            // (One of the two at a time: if one is open, it is that one which comes to the front.)
-                            if let Some(on) = main(&bars) {
-                                if scene.is_some() || welcome.is_none() && !matches!(said, Said::Tour) {
-                                    let old = if real { found(&chosen).map(|old| old.0) } else { None };
-                                    Scene::open(&mut scene, &engine, &painter, old.unwrap_or_default(), None, on)?;
-                                } else {
-                                    Welcome::open(&mut welcome, &engine, &painter, &chosen, on)?;
-                                }
-                            }
-                        }
+                        // (The film's answer was seen to already.)
+                        Said::Nothing | Said::Scene(_) => {}
                         Said::Close | Said::Settings if touring => {
                             welcomed(&mut pins, (!trial || has("--data")).then_some(&*data));
                             if let Some(gone) = welcome.take() {

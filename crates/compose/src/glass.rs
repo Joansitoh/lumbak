@@ -497,6 +497,19 @@ impl Glass {
         self.body.StartAnimation(h!("Opacity"), &fade)
     }
 
+    /// Go back into `to`, seen all the way, and fade as it gets there: for a big one, that in the time of a small one would
+    /// be gone in a cut. Keep it half a second.
+    pub fn sink(&self, to: Shape) -> Result<()> {
+        self.go(to)?;
+        self.out.set(true);
+        self.unlens()?;
+        let fade = self.comp.CreateScalarKeyFrameAnimation()?;
+        fade.InsertKeyFrame(0.35, 1.0)?;
+        fade.InsertKeyFrame(1.0, 0.0)?;
+        fade.SetDuration(TimeSpan { Duration: 2_400_000 })?;
+        self.body.StartAnimation(h!("Opacity"), &fade)
+    }
+
     /// Come in: all of it fades in from nothing, for one just made where nothing hides its start.
     pub fn appear(&self) -> Result<()> {
         self.body.SetOpacity(0.0)?;

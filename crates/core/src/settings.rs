@@ -339,8 +339,6 @@ pub struct Settings {
     pub alt_tab_minimized: bool,
     pub alt_tab_here: bool,
     pub alt_tab_apps: bool,
-    /// Alt and the key over Tab go through the windows of the app in front.
-    pub alt_tab_same: bool,
     pub alt_tab_size: AltTabSize,
     pub alt_tab_behind: AltTabBehind,
     /// It comes out of the bar, as an island, in place of in the middle of the monitor.
@@ -443,7 +441,6 @@ impl Default for Settings {
             alt_tab_minimized: true,
             alt_tab_here: false,
             alt_tab_apps: false,
-            alt_tab_same: true,
             alt_tab_size: AltTabSize::default(),
             alt_tab_behind: AltTabBehind::default(),
             alt_tab_docked: false,
@@ -623,7 +620,6 @@ impl Settings {
             alt_tab_minimized: t.flag("alt_tab_minimized").unwrap_or(d.alt_tab_minimized),
             alt_tab_here: t.flag("alt_tab_here").unwrap_or(d.alt_tab_here),
             alt_tab_apps: t.flag("alt_tab_apps").unwrap_or(d.alt_tab_apps),
-            alt_tab_same: t.flag("alt_tab_same").unwrap_or(d.alt_tab_same),
             alt_tab_size: match t.text("alt_tab_size") {
                 Some("small") => AltTabSize::Small,
                 Some("large") => AltTabSize::Large,
@@ -761,7 +757,6 @@ impl Settings {
             ("alt_tab_minimized", Value::Bool(self.alt_tab_minimized)),
             ("alt_tab_here", Value::Bool(self.alt_tab_here)),
             ("alt_tab_apps", Value::Bool(self.alt_tab_apps)),
-            ("alt_tab_same", Value::Bool(self.alt_tab_same)),
             ("alt_tab_size", text(match self.alt_tab_size {
                 AltTabSize::Small => "small",
                 AltTabSize::Medium => "medium",
@@ -886,7 +881,6 @@ mod tests {
             alt_tab_minimized: false,
             alt_tab_here: true,
             alt_tab_apps: true,
-            alt_tab_same: false,
             alt_tab_size: AltTabSize::Small,
             alt_tab_behind: AltTabBehind::Dim,
             alt_tab_docked: true,

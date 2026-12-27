@@ -155,7 +155,7 @@ pub(in crate::bar) fn told(widget: Widget) -> (&'static str, &'static str, &'sta
     let say = crate::say::<&'static str>;
     match widget {
         Widget::Load => ("\u{E9D9}", say("System", "Sistema"), say("Processor, memory, graphics, disk and network, on a pill.", "Procesador, memoria, gráfica, disco y red, en una píldora.")),
-        Widget::Ai => ("\u{E99A}", say("AI usage", "Uso de IA"), say("What is used of your AI plans, and left in your accounts.", "Lo gastado de tus planes de IA y lo que queda en tus cuentas.")),
+        Widget::Ai => ("\u{E99A}", say("AI usage", "Uso de IA"), say("How much you have used of your AI plans.", "Cuánto has gastado de tus planes de IA.")),
         Widget::Devices => ("\u{E962}", say("Peripherals", "Periféricos"), say("The battery of your mouse, keyboard, headphones and controller.", "La batería de tu ratón, teclado, auriculares y mando.")),
     }
 }
@@ -431,14 +431,14 @@ impl<'a> Plan<'a> {
         if has(Load::Disk) {
             let (every, disks) = (chosen.load_disks == LoadDisks::All, |to| Some(with(&|s| s.load_disks = to)));
             let which = [(say("Windows'", "La de Windows"), disks(LoadDisks::Windows), !every), (say("All", "Todas"), disks(LoadDisks::All), every)];
-            let row = (say("Drives", "Unidades"), say("Which drives the disk value shows.", "Qué unidades muestra el valor de disco."), Control::Words(&which), on);
+            let row = (say("Drives", "Unidades"), "", Control::Words(&which), on);
             self.under(parts, "drives", |plan| plan.lines(0.0, 0.0, w, &[row], true))?;
         }
         let looks = looks([ValueLook::Numbers, ValueLook::Rings, ValueLook::Charts], chosen.load_look, |to| Some(with(&|s| s.load_look = to)));
         let shown = shown_as(&looks, say("The number alone, with a ring, or with a chart.", "El número solo, con un anillo o con una gráfica."), on);
         let opens = (
             say("A click opens the history", "Un clic abre el historial"),
-            say("Off, it opens Windows' Task Manager.", "Apagado, abre el Administrador de tareas."),
+            say("If off, it opens Task Manager.", "Si lo desactivas, abre el Administrador de tareas."),
             Control::Switch(chosen.load_history, Some(with(&|s| s.load_history ^= true))),
             on,
         );
@@ -471,10 +471,10 @@ impl<'a> Plan<'a> {
         let many: [Choice; devices::PILL as usize] = [(1, "1"), (2, "2"), (3, "3"), (4, "4")].map(|(n, name)| (name, Some(with(&|s| s.devices_many = n)), chosen.devices_many == n));
         let low = [(10, "10%"), (20, "20%"), (30, "30%")].map(|(n, name)| (name, Some(with(&|s| s.devices_low = n)), chosen.devices_low == n));
         let rows = [
-            (say("On the pill", "En la píldora"), say("How many at most, least battery first.", "Cuántos como mucho, antes los de menos batería."), Control::Words(&many), on),
-            (say("Battery percentage", "Porcentaje de batería"), say("Off, only what each device is.", "Apagado, solo qué es cada uno."), Control::Switch(chosen.devices_numbers, Some(with(&|s| s.devices_numbers ^= true))), on),
-            (say("Low battery", "Batería baja"), say("From there down it is marked in red.", "De ahí para abajo se marca en rojo."), Control::Words(&low), on),
-            (say("Only when one is low", "Solo si alguna está baja"), say("The rest of the time the pill isn't there.", "El resto del tiempo la píldora no está."), Control::Switch(chosen.devices_only_low, Some(with(&|s| s.devices_only_low ^= true))), on),
+            (say("On the pill", "En la píldora"), say("The ones with the least battery come first.", "Primero salen los que tienen menos batería."), Control::Words(&many), on),
+            (say("Battery percentage", "Porcentaje de batería"), say("If off, only each device's icon shows.", "Si lo desactivas, solo sale el icono de cada uno."), Control::Switch(chosen.devices_numbers, Some(with(&|s| s.devices_numbers ^= true))), on),
+            (say("Low battery", "Batería baja"), say("Below this it shows in red.", "Por debajo de esto sale en rojo."), Control::Words(&low), on),
+            (say("Only when one is low", "Solo si alguna está baja"), say("Hides the pill while all of them have enough.", "Oculta la píldora mientras todos tengan suficiente."), Control::Switch(chosen.devices_only_low, Some(with(&|s| s.devices_only_low ^= true))), on),
         ];
         self.under(parts, "shown", |plan| plan.lines(0.0, 0.0, w, &rows, true))
     }
@@ -782,7 +782,7 @@ impl Plan<'_> {
         let shows = (say("Shows", "Muestra"), say("How much of each limit is used, or is left.", "Cuánto se ha usado de cada límite, o cuánto queda."), Control::Words(&which), on);
         let pace = (
             say("Pace mark", "Marca de ritmo"),
-            say("On each bar of its panel, where you would be spending evenly: amber if it runs out early.", "En cada barra de su panel, dónde irías a gasto constante: ámbar si se agota antes."),
+            say("Marks how much you should have used by now. Amber: you will run out.", "Marca cuánto deberías llevar gastado. En ámbar, no te llegará."),
             Control::Switch(chosen.ai_pace, with(&|s| s.ai_pace ^= true)),
             on,
         );

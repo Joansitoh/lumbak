@@ -390,9 +390,14 @@ impl Drop for Surface {
 
 /// [`Surface::leave`], for any visual and all it holds.
 pub fn leave(visual: &SpriteVisual) -> Result<()> {
+    leave_in(visual, 80)
+}
+
+/// The same in so many ms: what goes with a big glass, which takes longer.
+pub fn leave_in(visual: &SpriteVisual, ms: u32) -> Result<()> {
     let fade = visual.Compositor()?.CreateScalarKeyFrameAnimation()?;
     fade.InsertKeyFrame(1.0, 0.0)?;
-    fade.SetDuration(TimeSpan { Duration: 800_000 })?;
+    fade.SetDuration(TimeSpan { Duration: ms as i64 * 10_000 })?;
     visual.StartAnimation(h!("Opacity"), &fade)
 }
 

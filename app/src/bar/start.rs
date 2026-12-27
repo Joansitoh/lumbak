@@ -643,10 +643,9 @@ impl Open {
 
     /// Go back into `to`, fading; or only fade, for the pill to say what it says. Keep it until it has gone.
     pub fn leave(&self, to: Shape) -> Result<()> {
-        leave(self.stand.visual())?;
-        let Some(glass) = &self.glass else { return Ok(()) };
-        glass.go(to)?;
-        glass.fade(0.0)
+        let Some(glass) = &self.glass else { return leave(self.stand.visual()) };
+        glass.sink(to)?;
+        lumbak_compose::leave_in(self.stand.visual(), 160)
     }
 }
 

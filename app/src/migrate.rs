@@ -109,7 +109,7 @@ fn lines(had: &Old) -> Vec<String> {
             Goes::Start => say("Start menu", "Menú Inicio").into(),
             Goes::Clock => say("Clock", "Reloj").into(),
             Goes::Corners => say("Corners", "Esquinas").into(),
-            Goes::Glass => say("Glass", "Cristal").into(),
+            Goes::Glass => say("Background effect", "Efecto de fondo").into(),
             Goes::Hiding => say("Hide automatically", "Ocultar automáticamente").into(),
             Goes::Screens => say("Monitors", "Monitores").into(),
             Goes::Order => say("Order of the bar", "Orden de la barra").into(),
@@ -234,12 +234,12 @@ pub mod tests {
         assert_eq!(old, moved::Old { edge: lumbak_core::edge::Edge::Top, floating: true, icon: 28.0, corners: 8.0, accent: [0xe0, 0x50, 0x8a], pins: 3 });
         assert_eq!(english, [
             "3 pinned apps", "1 folder", "The bar: Top, Islands", "Accent color", "2 widgets", "1 app pinned to Start", "The tray's icons, in their places", "The look of the icons", "Start menu",
-            "Clock", "Corners", "Glass", "Hide automatically", "Monitors", "Order of the bar", "Alt + Tab", "Notifications", "Language",
+            "Clock", "Corners", "Background effect", "Hide automatically", "Monitors", "Order of the bar", "Alt + Tab", "Notifications", "Language",
         ]);
         let (_, spanish) = said(Language::Es);
         assert_eq!(spanish, [
             "3 apps ancladas", "1 carpeta", "La barra: Arriba, Islas", "Color de acento", "2 widgets", "1 app anclada en Inicio", "Los iconos de la bandeja, en su sitio", "El aspecto de los iconos",
-            "Menú Inicio", "Reloj", "Esquinas", "Cristal", "Ocultar automáticamente", "Monitores", "Orden de la barra", "Alt + Tab", "Notificaciones", "Idioma",
+            "Menú Inicio", "Reloj", "Esquinas", "Efecto de fondo", "Ocultar automáticamente", "Monitores", "Orden de la barra", "Alt + Tab", "Notificaciones", "Idioma",
         ]);
         // (What is here as it was there isn't to be brought.)
         let here = lumbak_core::migrate::read(Some(SETTINGS), None, &Settings::default()).settings;

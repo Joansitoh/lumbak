@@ -77,9 +77,9 @@ impl Plan<'_> {
         let value = || Control::Said("");
         let end = self.rows(x, from, w, &[
             (say("Running for", "En marcha desde hace"), say("Without the time the PC slept.", "Sin contar el tiempo que el PC ha dormido."), value(), true),
-            (say("Processor time used", "Tiempo de procesador usado"), say("All of it since it started.", "En total, desde que arrancó."), value(), true),
-            (say("Most memory", "Memoria máxima"), say("The most it has had at once.", "Lo máximo que ha ocupado a la vez."), value(), true),
-            (say("Threads", "Hilos"), say("Its own and those Windows adds.", "Los suyos y los que añade Windows."), value(), true),
+            (say("Processor time used", "Tiempo de procesador usado"), say("Since lumbak started.", "Desde que arrancó lumbak."), value(), true),
+            (say("Most memory", "Memoria máxima"), say("The most it has used at any moment.", "Lo máximo que ha usado en algún momento."), value(), true),
+            (say("Threads", "Hilos"), say("lumbak's own and those Windows adds.", "Los de lumbak y los que añade Windows."), value(), true),
         ])?;
         let row = self.px(ROW);
         self.usage = Some(Places { big, lines, right: x + w - pad, rows: std::array::from_fn(|n| from + row * n as f32 + row / 2.0) });

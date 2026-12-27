@@ -553,9 +553,6 @@ Enter
 Go to it
 Ir para ela
 
-Only this app
-Só este app
-
 Letters
 Letras
 
@@ -579,53 +576,53 @@ Partes
 Style
 Estilo
 
-What the bar looks like. Each style brings its own sizes.
-Como é a barra. Cada estilo traz os seus tamanhos.
+How the bar, its menus and its panels look.
+A aparência da barra, de seus menus e painéis.
 
 Appearance
 Aparência
 
-What it is made of, its color and its edge of the screen.
-Do que ela é feita, a sua cor e a sua borda da tela.
+The bar's background, color and position.
+O fundo, a cor e a posição da barra.
 
 Taskbar
 Barra de tarefas
 
-When it shows, and what each part of it does.
-Quando aparece e o que cada parte faz.
+What the bar shows and how it behaves.
+O que a barra mostra e como se comporta.
 
-Where and when
-Onde e quando
+Screen
+Tela
 
 Icons
 Ícones
 
-The apps' icons: all at once, or one app's own.
-Os ícones dos apps: todos de uma vez, ou o de um app.
+Change the look of all the icons, or of a single app's.
+Mude a aparência de todos os ícones ou de um só app.
 
-What you add to the bar.
-O que você adiciona à barra.
+Extra information on the bar.
+Informações extras na barra.
 
 Start menu
 Menu Iniciar
 
-What the Windows key opens, and where it comes from.
-O que a tecla Windows abre e de onde sai.
+Choose the Start menu and what it shows.
+Escolha o menu Iniciar e o que ele mostra.
 
-What comes up while you hold Alt and press Tab.
-O que aparece ao segurar Alt e apertar Tab.
+How you switch between windows.
+Como você alterna entre janelas.
 
 System
 Sistema
 
-lumbak and Windows.
-lumbak e Windows.
+Startup, language and updates.
+Inicialização, idioma e atualizações.
 
 Performance
 Desempenho
 
-What lumbak itself uses on this PC.
-O que o próprio lumbak consome neste PC.
+How much memory and processor lumbak uses.
+Quanta memória e processador o lumbak usa.
 
 Soon
 Em breve
@@ -635,11 +632,11 @@ Em breve
 Islands
 Ilhas
 
-Glass
-Vidro
+Background effect
+Efeito de fundo
 
-What the bar is made of. Liquid uses the graphics card.
-Do que é feita a barra. Líquido usa a placa de vídeo.
+Liquid uses the graphics card more.
+Líquido usa mais a placa de vídeo.
 
 Blurred
 Desfocado
@@ -650,23 +647,20 @@ Líquido
 Corners
 Cantos
 
-From square to fully round.
-De retos a totalmente redondos.
+How rounded the bar and its panels are.
+O quanto a barra e seus painéis são arredondados.
 
 Accent color
 Cor de destaque
 
-Ours, Windows' own or any other.
-A nossa, a do Windows ou outra.
+For switches and what is selected.
+Em interruptores e no que é selecionado.
 
-If it doesn't fit
-Se não couber
+When there are too many apps
+Se houver apps demais
 
-A bar longer than its screen gives up room, or scrolls.
-Uma barra mais comprida que a tela encolhe ou desliza.
-
-Compress
-Comprimir
+Shrink the bar, or move along it with the wheel.
+Encolher a barra ou percorrê-la com a roda.
 
 Scroll
 Deslizar
@@ -687,8 +681,8 @@ Em cima
 Monitors
 Monitores
 
-Which ones have a bar.
-Em quais há uma barra.
+The ones that show the bar.
+Em quais a barra aparece.
 
 All
 Todos
@@ -699,49 +693,49 @@ Todas
 Main only
 Só o principal
 
-Each monitor's own windows
-As janelas de cada monitor
+Separate apps by monitor
+Separar os apps por monitor
 
-Each bar shows only the windows that are on its monitor.
-Cada barra mostra só as janelas que estão no seu monitor.
+Each bar shows only the apps open on its monitor.
+Cada barra mostra só os apps abertos em seu monitor.
 
 Hide automatically
 Ocultar automaticamente
 
-Out of sight until the pointer reaches its edge.
-Fora de vista até o ponteiro chegar à sua borda.
+Move the mouse to the edge of the screen to show it.
+Leve o mouse à borda da tela para que apareça.
 
 # ---- Settings: Taskbar
 
 Main pill
 Pílula principal
 
-A new one shows on the pill for a few seconds.
-Uma nova aparece na pílula por alguns segundos.
+New ones show on the pill for a few seconds.
+As novas aparecem na pílula por alguns segundos.
 
-In place of Windows' banners
-No lugar dos avisos do Windows
+Hide Windows' own banners
+Ocultar os avisos do Windows
 
-Only the pill tells you: Windows' own stay quiet.
-Só a pílula avisa: os do Windows não aparecem.
+New notifications show only on the pill.
+As notificações novas aparecem só na pílula.
 
 What is playing
 O que está tocando
 
-The song, who sings it and its picture.
-A música, quem canta e a capa.
+The song you are listening to, with its cover.
+A música que você está ouvindo, com sua capa.
 
 Waves
 Ondas
 
-They move with the sound, beside the song.
-Elas se movem com o som, ao lado da música.
+An animation beside the song that follows the sound.
+Uma animação ao lado da música que segue o som.
 
 Artist
 Artista
 
-Who sings it, under the song's name.
-Quem canta, embaixo do nome da música.
+Under the song's name.
+Abaixo do nome da música.
 
 This look has no main pill.
 Este estilo não tem pílula principal.
@@ -749,32 +743,32 @@ Este estilo não tem pílula principal.
 A mark for each window
 Uma marca por janela
 
-Up to three under an app. Off, a single one.
-Até três embaixo de cada app. Desativado, uma só.
+Shows how many windows each app has open, up to three.
+Indica quantas janelas cada app tem abertas, até três.
 
-A click goes to the next window
-Um clique passa para a próxima janela
+Click an app to go to its next window
+Clique num app para ir à sua próxima janela
 
-On the app in front. Off, a click minimises it.
-No app que está na frente. Desativado, um clique o minimiza.
+When you are already in it. If off, the click minimises it.
+Quando você já está nele. Se desativar, o clique o minimiza.
 
 Drag windows out of the previews
 Arrastar janelas das miniaturas
 
-The window goes where you drop its picture.
-A janela vai para onde você soltar a miniatura.
+Drop the picture anywhere to move its window there.
+Solte a miniatura onde quiser para levar a janela até lá.
 
-End task in an app's menu
-Finalizar tarefa no menu de um app
+End task on right click
+Finalizar tarefa com o botão direito
 
-Its right click can cut it at once. What was not saved is lost.
-O clique direito pode encerrá-lo na hora. O que não foi salvo se perde.
+Force closes the app: whatever you haven't saved is lost.
+Força o fechamento do app: o que não foi salvo se perde.
 
 App names
 Nomes dos apps
 
-Beside each icon. Islands shows none.
-Ao lado de cada ícone. Ilhas não os mostra.
+Beside each icon. Not in the Islands style.
+Ao lado de cada ícone. Não no estilo Ilhas.
 
 Clock
 Relógio
@@ -782,13 +776,10 @@ Relógio
 Seconds
 Segundos
 
-After the minutes.
-Depois dos minutos.
-
 Date
 Data
 
-The day and the month, before the time.
+The day and month, before the time.
 O dia e o mês, antes da hora.
 
 # ---- Settings: Icons
@@ -903,8 +894,8 @@ Pode ter um visual próprio, aqui embaixo.
 Processor, memory, graphics, disk and network, on a pill.
 Processador, memória, vídeo, disco e rede, em uma pílula.
 
-What is used of your AI plans, and left in your accounts.
-O que já usou dos seus planos de IA e o que resta nas suas contas.
+How much you have used of your AI plans.
+Quanto você já usou dos seus planos de IA.
 
 Nothing to show: turn on one of its values.
 Nada para mostrar: ative algum dos seus valores.
@@ -930,14 +921,11 @@ A do Windows
 Drives
 Unidades
 
-Which drives the disk value shows.
-Quais unidades o valor de disco mostra.
-
 A click opens the history
 Um clique abre o histórico
 
-Off, it opens Windows' Task Manager.
-Desativado, abre o Gerenciador de Tarefas.
+If off, it opens Task Manager.
+Se desativar, abre o Gerenciador de Tarefas.
 
 Signed in
 Com sessão
@@ -1023,8 +1011,8 @@ Quanto já foi usado de cada limite, ou quanto resta.
 Pace mark
 Marca de ritmo
 
-On each bar of its panel, where you would be spending evenly: amber if it runs out early.
-Em cada barra do painel, onde você estaria em ritmo constante: âmbar se acabar antes.
+Marks how much you should have used by now. Amber: you will run out.
+Marca quanto você já deveria ter usado. Âmbar: não vai durar.
 
 Numbers
 Números
@@ -1049,14 +1037,14 @@ O do Windows
 This look always opens its own Start menu.
 Este estilo abre sempre o seu próprio menu Iniciar.
 
-The mark on its own button.
-O desenho do seu próprio botão.
+The picture on the Start button.
+O desenho do botão Iniciar.
 
 Where it opens
 Onde abre
 
-When it has its own button.
-Quando tem o seu próprio botão.
+Only if Start has its own button.
+Só se o Iniciar tiver seu próprio botão.
 
 Over its button
 Sobre o botão
@@ -1064,64 +1052,61 @@ Sobre o botão
 In the middle
 No centro
 
-The Windows key opens it
-A tecla Windows o abre
+Open with the Windows key
+Abrir com a tecla Windows
 
-Off, that key opens Windows' own.
-Desativado, essa tecla abre o do Windows.
+If off, the key opens Windows' Start.
+Se desativar, a tecla abre o Iniciar do Windows.
 
 Pinned apps
 Apps fixados
 
-The ones pinned to the bar, before all the others.
-Os fixados na barra, antes de todos os outros.
+Shows the apps pinned to the bar first.
+Mostra primeiro os apps fixados na barra.
 
-Show Windows' pinned apps
-Mostrar os apps fixados no Windows
+Windows' pinned apps
+Apps fixados no Windows
 
-Those of its own Start, after yours. Unpinned here, they stay there.
-Os do Iniciar dele, depois dos seus. Desafixados aqui, continuam lá.
+Adds those of Windows' Start. Removing them here keeps them there.
+Adiciona os do Iniciar do Windows. Remover aqui não remove lá.
 
 Most used
 Mais usados
 
-Those you start most from this menu, before the rest.
-Os que você mais abre por este menu, antes dos outros.
+The apps you open most from this menu.
+Os apps que você mais abre neste menu.
 
 Greeting, day and time
 Saudação, dia e hora
 
-Only when it opens from the main pill.
-Só quando sai da pílula principal.
+Only if Start opens from the main pill.
+Só se o Iniciar abrir pela pílula principal.
 
 Your name
 Seu nome
 
-A click on it opens your account in Windows.
-Um clique nele abre a sua conta no Windows.
+Click it to open your Windows account.
+Clique nele para abrir sua conta do Windows.
 
 Lock and power
 Bloquear e desligar
 
-The two buttons at its foot.
-Os dois botões de baixo.
+The buttons at the bottom of the menu.
+Os botões na parte de baixo do menu.
 
 # ---- Settings: Alt + Tab
 
 List
 Lista
 
-Over a program run as administrator it is always Windows' own.
-Sobre um programa aberto como administrador aparece sempre o do Windows.
-
 Show the keys
 Mostrar as teclas
 
-Along the bottom, what each one does.
-Embaixo, o que cada uma faz.
+A line at the bottom says what each key does.
+Uma linha embaixo lembra o que cada tecla faz.
 
-With many windows they shrink to fit.
-Com muitas janelas, encolhem para caber.
+With many windows open, they get smaller to fit.
+Com muitas janelas, diminuem para que caibam.
 
 Small
 Pequeno
@@ -1132,67 +1117,55 @@ Médio
 Large
 Grande
 
-Docked to the bar
-Junto à barra
+Open from the bar
+Abrir a partir da barra
 
-It opens from the bar, as an island.
-Abre a partir da barra, como uma ilha.
-
-Behind it
-Atrás
-
-The screen as it is, or darker.
-A tela como está, ou mais escura.
-
-Nothing
-Nada
+It comes out of the bar, not in the middle of the screen.
+Sai da barra, e não no centro da tela.
 
 Dim the screen
 Escurecer a tela
 
-Minimised windows
-Janelas minimizadas
+While you choose a window.
+Enquanto você escolhe uma janela.
 
-They are among the others. Off, they are left out.
-Aparecem com as outras. Desativado, ficam de fora.
+Shrink
+Encolher
+
+Include minimised windows
+Incluir janelas minimizadas
 
 Only this monitor's windows
 Só as janelas deste monitor
 
-The monitor the pointer is on.
-O monitor onde está o ponteiro.
+Shows those on the monitor the mouse is on.
+Mostra as do monitor onde está o mouse.
 
-One entry per app
-Uma entrada por app
+Group by app
+Agrupar por app
 
-It goes to the window of that app you used last.
-Leva à última janela que você usou desse app.
+Each app shows once and takes you to its last window you used.
+Cada app aparece uma vez e leva à última janela usada.
 
 Type to search
 Digitar para buscar
 
-Without letting go of Alt, by the title or the app.
-Sem soltar Alt, pelo título ou pelo app.
-
-Alt + the key above Tab
-Alt + a tecla acima de Tab
-
-Only through the windows of the app you are using.
-Só pelas janelas do app que você está usando.
+Holding Alt, type the name of a window or an app.
+Com Alt pressionado, digite o nome de uma janela ou app.
 
 # ---- Settings: System
 
 Start with Windows
 Iniciar com o Windows
 
-The bar is there when you sign in.
-A barra já está lá quando você entra.
+lumbak opens when you sign in.
+O lumbak abre quando você entra.
 
 Language
 Idioma
 
-Of lumbak's texts and dates.
-Dos textos e das datas do lumbak.
+For lumbak's texts and dates.
+O dos textos e das datas do lumbak.
 
 Automatic
 Automático
@@ -1212,20 +1185,20 @@ Português (Brasil)
 Order of the bar
 Ordem da barra
 
-Widgets, main pill, apps, status and clock.
-Widgets, pílula principal, apps, status e relógio.
+Puts each part of the bar back in its first place.
+Devolve cada parte da barra ao seu lugar original.
 
 Put back
 Restaurar
 
-A taskbar for Windows, on Windows' own compositor.
-Uma barra de tarefas para Windows, sobre o seu compositor.
+A taskbar for Windows.
+Uma barra de tarefas para Windows.
 
 Update channel
 Canal de atualizações
 
-Nightly brings each version on the way, less tried.
-Nightly traz cada versão a caminho, menos testada.
+Nightly gets new things sooner, but less tested.
+Nightly recebe as novidades antes, mas menos testadas.
 
 Stable
 Estável
@@ -1233,8 +1206,8 @@ Estável
 Update by itself
 Atualizar automaticamente
 
-While you are away. Off, it waits for you to say so.
-Quando você não está. Desativado, espera você mandar.
+When you aren't using the PC. If off, you install them from here.
+Quando você não usa o PC. Se desativar, você instala por aqui.
 
 Updates
 Atualizações
@@ -1301,20 +1274,20 @@ Sem contar o tempo que o PC dormiu.
 Processor time used
 Tempo de processador usado
 
-All of it since it started.
-No total, desde que iniciou.
+Since lumbak started.
+Desde que o lumbak iniciou.
 
 Most memory
 Memória máxima
 
-The most it has had at once.
-O máximo que ocupou de uma vez.
+The most it has used at any moment.
+O máximo que já usou em algum momento.
 
 Threads
 Threads
 
-Its own and those Windows adds.
-Os seus e os que o Windows adiciona.
+lumbak's own and those Windows adds.
+Os do lumbak e os que o Windows adiciona.
 
 With this window open it uses a little more: the window is lumbak's too.
 Com esta janela aberta consome um pouco mais: a janela também é do lumbak.
@@ -1617,34 +1590,28 @@ Controle
 Others
 Outros
 
-How many at most, least battery first.
-Quantos no máximo, os com menos bateria primeiro.
+The ones with the least battery come first.
+Primeiro aparecem os que têm menos bateria.
 
 Battery percentage
 Porcentagem da bateria
 
-Off, only what each device is.
-Desativado, só o que cada um é.
+If off, only each device's icon shows.
+Se desativar, só aparece o ícone de cada um.
 
-From there down it is marked in red.
-Daí para baixo é marcada em vermelho.
+Below this it shows in red.
+Abaixo disso aparece em vermelho.
 
 Only when one is low
 Só quando uma estiver fraca
 
-The rest of the time the pill isn't there.
-No resto do tempo a pílula não aparece.
+Hides the pill while all of them have enough.
+Oculta a pílula enquanto todos tiverem o suficiente.
 
 Bluetooth & devices settings
 Configurações de Bluetooth e dispositivos
 
 # ---- The welcome tour
-
-Welcome tour
-Tour de boas-vindas
-
-The first steps, once more.
-Os primeiros passos, outra vez.
 
 Welcome to lumbak
 Boas-vindas ao lumbak
@@ -1750,9 +1717,6 @@ Sua barra de antes se abriu e virou esta.
 and {many} more
 e mais {many}
 
-From the old lumbak to this one
-Do lumbak de antes para este
-
 1 pinned app
 1 app fixado
 
@@ -1780,5 +1744,3 @@ Os ícones da bandeja, em seus lugares
 The look of the icons
 A aparência dos ícones
 
-How the old bar became the new one.
-Como a barra de antes virou a nova.

@@ -191,16 +191,19 @@ impl Cards {
                 self.slide(i, bars, painter, x)?;
                 return Ok(Left::Nothing);
             }
-            // Anywhere on a card, as v1 had it: its app's volume, 2 % a notch. (Told where on the desktop.)
+            // Anywhere on a card, or on the icon the cards are of: its app's volume, 2 % a notch. (Told where on the desktop.)
             Event::Wheel(_, x, y, notches) => {
                 let corner = bars[i].screen.rect;
-                if let (Some(Hit::Peek(n)), Some((_, windows))) = (bars[i].hit(x - corner.left as f32, y - corner.top as f32), bars[i].peeked())
-                    && let Some((window, heard)) = windows.get(n).and_then(|w| Some((*w, self.heard(*w)?)))
-                {
-                    self.loud(window, heard.level + notches * 0.02);
-                    self.show(bars, painter, false)?;
-                }
-                return Ok(Left::All); // (nobody else wants it there)
+                let over = bars[i].hit(x - corner.left as f32, y - corner.top as f32);
+                let window = bars[i].peeked().and_then(|(of, windows)| match over? {
+                    Hit::Peek(n) => windows.get(n).copied(),
+                    on if on == of => windows.iter().copied().find(|w| self.heard(*w).is_some()),
+                    _ => None,
+                });
+                let Some((window, heard)) = window.and_then(|w| Some((w, self.heard(w)?))) else { return Ok(Left::All) };
+                self.loud(window, heard.level + notches * 0.02);
+                self.show(bars, painter, false)?;
+                return Ok(Left::Nothing);
             }
             _ => {}
         }

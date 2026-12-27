@@ -532,9 +532,8 @@ fn alt_tab(old: &Fields, s: &mut Settings, islands: bool) {
         ("altTabMinimized", &mut s.alt_tab_minimized),
         ("altTabHere", &mut s.alt_tab_here),
         ("altTabApps", &mut s.alt_tab_apps),
-        ("altTabSame", &mut s.alt_tab_same),
     ] {
-        // (All six began as they do here.)
+        // (All five began as they do here.)
         *now = old.flag(key, *now).unwrap_or(*now);
     }
 }

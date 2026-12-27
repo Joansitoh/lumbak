@@ -1,5 +1,5 @@
 //! The windows the switcher offers and the one chosen among them: which the options leave in, what the search
-//! finds, one app's by themselves. The keys that ask and the panel's layout are `crate::switch`.
+//! finds. The keys that ask and the panel's layout are `crate::switch`.
 use crate::search::fold;
 use crate::settings::Settings;
 use crate::switch::{Ask, step};
@@ -32,8 +32,6 @@ pub struct List {
     here: Option<isize>,
     /// One for each app: its last used.
     apps: bool,
-    /// Only this app's, each window.
-    only: Option<String>,
     typed: String,
     /// Those that show, by their place in `all`; and the one chosen, by its place among these.
     shown: Vec<usize>,
@@ -45,13 +43,10 @@ impl List {
     /// then) or not.
     pub fn open(ask: Ask, all: Vec<Card>, front: Option<(isize, &str)>, apps: bool) -> List {
         let here = front.map(|f| f.0).filter(|f| all.first().is_some_and(|c| c.window == *f));
-        let only = matches!(ask, Ask::Same | Ask::SameBack).then(|| front.map(|f| f.1).or(all.first().map(|c| &c.app[..])).map(str::to_string)).flatten();
-        // (With none of that app's there is nothing to open: not the others instead.)
-        let none = only.as_ref().is_some_and(|app| !all.iter().any(|c| same(&c.app, app)));
-        let mut list = List { all: if none { Vec::new() } else { all }, here, apps, only, ..List::default() };
+        let mut list = List { all, here, apps, ..List::default() };
         list.filter(None);
         list.at = match ask {
-            Ask::Back | Ask::SameBack => list.shown.len().saturating_sub(1),
+            Ask::Back => list.shown.len().saturating_sub(1),
             // The one before. (With the desktop in front the first one is already another window.)
             _ => list.past_front(),
         };
@@ -70,17 +65,10 @@ impl List {
         let words: Vec<&str> = typed.split_whitespace().collect();
         self.shown.clear();
         for (n, card) in self.all.iter().enumerate() {
-            let there = match &self.only {
-                Some(app) => same(app, &card.app),
-                None => !self.apps || !self.shown.iter().any(|&k| same(&self.all[k].app, &card.app)),
-            };
+            let there = !self.apps || !self.shown.iter().any(|&k| same(&self.all[k].app, &card.app));
             if there && (words.is_empty() || { let said = fold(&format!("{} {}", card.title, card.name)); words.iter().all(|w| said.contains(w)) }) {
                 self.shown.push(n);
             }
-        }
-        // (The last window of the one app closed: the rest are back.)
-        if self.shown.is_empty() && self.typed.is_empty() && self.only.take().is_some() {
-            return self.filter(was);
         }
         self.at = self.shown.iter().position(|&n| Some(self.all[n].window) == was).unwrap_or(self.at.min(self.shown.len().saturating_sub(1)));
     }
@@ -105,7 +93,7 @@ impl List {
 
     /// What is written of it: its title or, where it stands for others of its app, the app and how many.
     pub fn title(&self, card: &Card) -> String {
-        let many = if self.apps && self.only.is_none() { self.all.iter().filter(|c| same(&c.app, &card.app)).count() } else { 1 };
+        let many = if self.apps { self.all.iter().filter(|c| same(&c.app, &card.app)).count() } else { 1 };
         if many > 1 { format!("{} ({many})", card.name) } else { card.title.clone() }
     }
 
@@ -124,16 +112,6 @@ impl List {
 
     pub fn step(&mut self, by: i32) {
         self.at = step(self.at, by, self.shown.len());
-    }
-
-    /// Only the windows of the chosen one's app, and on to the next.
-    pub fn same(&mut self, by: i32) {
-        if self.only.is_none() {
-            let Some(card) = self.chosen().cloned() else { return };
-            self.only = Some(card.app);
-            self.filter(Some(card.window));
-        }
-        self.step(by);
     }
 
     /// A letter more, or the last one off: on to the first it finds that isn't in front already.
@@ -212,26 +190,6 @@ mod tests {
     }
 
     #[test]
-    fn the_key_over_tab_goes_through_one_app() {
-        let list = open(Ask::Same, false);
-        assert_eq!((shown(&list), chosen(&list)), (vec![1, 3], Some(3)));
-        // Also with one for each app, and there they have their own titles.
-        let mut list = open(Ask::Next, true);
-        list.same(1);
-        assert_eq!((shown(&list), chosen(&list)), (vec![2, 4], Some(4)));
-        assert_eq!(list.title(list.chosen().unwrap()), "Lisbon trip");
-        list.same(1);
-        assert_eq!(chosen(&list), Some(2), "round the end");
-    }
-
-    #[test]
-    fn the_app_in_front_counts_though_its_window_is_left_out() {
-        let others = || cards(&[(2, "Notes", ""), (3, "Web", "")]);
-        assert_eq!(shown(&List::open(Ask::Same, others(), Some((1, "Web")), false)), [3]);
-        assert!(List::open(Ask::Same, others(), Some((1, "Paint")), false).is_over(), "and with none of its own, nothing");
-    }
-
-    #[test]
     fn typing_finds_by_title_or_app() {
         let mut list = open(Ask::Next, false);
         let write = |list: &mut List, text: &str| text.chars().for_each(|c| list.write(Some(c)));
@@ -255,11 +213,8 @@ mod tests {
         assert_eq!((shown(&list), chosen(&list)), (vec![1, 3, 4], Some(4)));
         list.keep(|w| w != 4);
         assert_eq!(chosen(&list), Some(3), "the chosen one closed: the last there is");
-        let mut one = open(Ask::Same, false);
-        one.keep(|w| w == 2);
-        assert_eq!(shown(&one), [2], "none of that app left: the rest");
-        one.keep(|_| false);
-        assert!(one.is_over());
+        list.keep(|_| false);
+        assert!(list.is_over());
     }
 
     #[test]

@@ -96,15 +96,15 @@ fn entries() -> [Entry; Sheet::PAGES] {
     let say = crate::say::<&'static str>;
     let entry = |tab, group, sign, name, about| Entry { tab, group, sign, name, about };
     [
-        entry(Tab::Style, Some(say("Personalization", "Personalización")), "\u{E771}", say("Style", "Estilo"), say("What the bar looks like. Each style brings its own sizes.", "Cómo es la barra. Cada estilo trae sus tamaños.")),
-        entry(Tab::Look, None, "\u{E790}", say("Appearance", "Apariencia"), say("What it is made of, its color and its edge of the screen.", "De qué está hecha, su color y su borde de la pantalla.")),
-        entry(Tab::Icons, None, "\u{E8B9}", say("Icons", "Iconos"), say("The apps' icons: all at once, or one app's own.", "Los iconos de las apps: todos de golpe, o el de una app.")),
-        entry(Tab::Content, Some(say("Parts", "Partes")), "\u{E90E}", say("Taskbar", "Barra de tareas"), say("When it shows, and what each part of it does.", "Cuándo se ve y qué hace cada parte.")),
-        entry(Tab::Widgets, None, "\u{E74C}", "Widgets", say("What you add to the bar.", "Lo que añades a la barra.")),
-        entry(Tab::Start, None, "\u{E80A}", say("Start menu", "Menú Inicio"), say("What the Windows key opens, and where it comes from.", "Qué abre la tecla Windows y de dónde sale.")),
-        entry(Tab::Switcher, None, "\u{E7C4}", "Alt + Tab", say("What comes up while you hold Alt and press Tab.", "Lo que sale al mantener Alt y pulsar Tab.")),
-        entry(Tab::System, Some(""), "\u{E713}", say("System", "Sistema"), say("lumbak and Windows.", "lumbak y Windows.")),
-        entry(Tab::Performance, None, "\u{EC4A}", say("Performance", "Rendimiento"), say("What lumbak itself uses on this PC.", "Lo que consume el propio lumbak en este PC.")),
+        entry(Tab::Style, Some(say("Personalization", "Personalización")), "\u{E771}", say("Style", "Estilo"), say("How the bar, its menus and its panels look.", "El aspecto de la barra, sus menús y sus paneles.")),
+        entry(Tab::Look, None, "\u{E790}", say("Appearance", "Apariencia"), say("The bar's background, color and position.", "El fondo, el color y la posición de la barra.")),
+        entry(Tab::Icons, None, "\u{E8B9}", say("Icons", "Iconos"), say("Change the look of all the icons, or of a single app's.", "Cambia el aspecto de todos los iconos o el de una sola app.")),
+        entry(Tab::Content, Some(say("Parts", "Partes")), "\u{E90E}", say("Taskbar", "Barra de tareas"), say("What the bar shows and how it behaves.", "Qué muestra la barra y cómo se comporta.")),
+        entry(Tab::Widgets, None, "\u{E74C}", "Widgets", say("Extra information on the bar.", "Información extra en la barra.")),
+        entry(Tab::Start, None, "\u{E80A}", say("Start menu", "Menú Inicio"), say("Choose the Start menu and what it shows.", "Elige el menú Inicio y qué muestra.")),
+        entry(Tab::Switcher, None, "\u{E7C4}", "Alt + Tab", say("How you switch between windows.", "Cómo cambias de una ventana a otra.")),
+        entry(Tab::System, Some(""), "\u{E713}", say("System", "Sistema"), say("Startup, language and updates.", "Inicio, idioma y actualizaciones.")),
+        entry(Tab::Performance, None, "\u{EC4A}", say("Performance", "Rendimiento"), say("How much memory and processor lumbak uses.", "Cuánta memoria y procesador usa lumbak.")),
     ]
 }
 
@@ -141,9 +141,9 @@ enum Act {
     Ai(widgets::Ask),
     /// The updater's button: what it does is what it says (`crate::update`).
     Update,
-    /// Something of the welcome tour: here, to see it.
+    /// Something of the welcome tour.
     Tour(welcome::Ask),
-    /// Something of the film for who comes from the old lumbak: here, to see it.
+    /// Something of the film for who comes from the old lumbak.
     Scene(moved::Ask),
 }
 
@@ -548,8 +548,11 @@ impl Plan<'_> {
             let left = self.control(control, x + w - pad, top + row / 2.0, *awake)?;
             let room = left - self.px(14.0) - x - pad;
             let pens = if *awake { (Pen::Face, Pen::Dim) } else { (Pen::Faint, Pen::FaintDim) };
-            self.word(pens.0, name, x + pad, top + row / 2.0 - self.px(9.0), room)?;
-            self.word(pens.1, about, x + pad, top + row / 2.0 + self.px(10.0), room)?;
+            // (With nothing more to say of it, the name has the middle.)
+            self.word(pens.0, name, x + pad, top + row / 2.0 - if about.is_empty() { 0.0 } else { self.px(9.0) }, room)?;
+            if !about.is_empty() {
+                self.word(pens.1, about, x + pad, top + row / 2.0 + self.px(10.0), room)?;
+            }
         }
         Ok(y + row * rows.len() as f32)
     }
@@ -784,49 +787,49 @@ impl Plan<'_> {
             Some(to)
         };
         let size = |name, to| (name, with(&|s| s.alt_tab_size = to), chosen.alt_tab_size == to);
-        let behind = |name, to| (name, with(&|s| s.alt_tab_behind = to), chosen.alt_tab_behind == to);
+        let dims = chosen.alt_tab_behind == AltTabBehind::Dim;
         let end = self.rows(x, y, inner, &[
             (
                 say("Show the keys", "Mostrar las teclas"),
-                say("Along the bottom, what each one does.", "Abajo, qué hace cada una."),
+                say("A line at the bottom says what each key does.", "Una línea abajo recuerda para qué sirve cada tecla."),
                 Control::Switch(chosen.alt_tab_keys, with(&|s| s.alt_tab_keys ^= true)),
                 ours,
             ),
             (
                 say("Size", "Tamaño"),
-                say("With many windows they shrink to fit.", "Con muchas ventanas se encogen para caber."),
+                say("With many windows open, they get smaller to fit.", "Con muchas ventanas se reducen para que quepan."),
                 Control::Words(&[size(say("Small", "Pequeño"), AltTabSize::Small), size(say("Medium", "Mediano"), AltTabSize::Medium), size(say("Large", "Grande"), AltTabSize::Large)]),
                 ours,
             ),
             (
-                say("Docked to the bar", "Pegado a la barra"),
-                say("It opens from the bar, as an island.", "Se abre desde la barra, como una isla."),
+                say("Open from the bar", "Abrir desde la barra"),
+                say("It comes out of the bar, not in the middle of the screen.", "Sale de la barra y no en el centro de la pantalla."),
                 Control::Switch(chosen.alt_tab_docked, with(&|s| s.alt_tab_docked ^= true)),
                 ours,
             ),
             (
-                say("Behind it", "Detrás"),
-                say("The screen as it is, or darker.", "La pantalla como está, o más oscura."),
-                Control::Words(&[behind(say("Nothing", "Nada"), AltTabBehind::Nothing), behind(say("Dim the screen", "Oscurecer la pantalla"), AltTabBehind::Dim)]),
+                say("Dim the screen", "Oscurecer la pantalla"),
+                say("While you choose a window.", "Mientras eliges una ventana."),
+                Control::Switch(dims, with(&|s| s.alt_tab_behind = if dims { AltTabBehind::Nothing } else { AltTabBehind::Dim })),
                 ours,
             ),
         ])?;
         let end = self.rows(x, end + air, inner, &[
             (
-                say("Minimised windows", "Ventanas minimizadas"),
-                say("They are among the others. Off, they are left out.", "Salen con las demás. Apagado, no salen."),
+                say("Include minimised windows", "Incluir ventanas minimizadas"),
+                "",
                 Control::Switch(chosen.alt_tab_minimized, with(&|s| s.alt_tab_minimized ^= true)),
                 ours,
             ),
             (
                 say("Only this monitor's windows", "Solo las ventanas de este monitor"),
-                say("The monitor the pointer is on.", "El monitor donde está el puntero."),
+                say("Shows those on the monitor the mouse is on.", "Muestra las del monitor donde tienes el ratón."),
                 Control::Switch(chosen.alt_tab_here, with(&|s| s.alt_tab_here ^= true)),
                 ours,
             ),
             (
-                say("One entry per app", "Una entrada por app"),
-                say("It goes to the window of that app you used last.", "Lleva a la última ventana que usaste de esa app."),
+                say("Group by app", "Agrupar por app"),
+                say("Each app shows once and takes you to its last window you used.", "Cada app sale una vez y te lleva a su última ventana usada."),
                 Control::Switch(chosen.alt_tab_apps, with(&|s| s.alt_tab_apps ^= true)),
                 ours,
             ),
@@ -834,14 +837,8 @@ impl Plan<'_> {
         self.rows(x, end + air, inner, &[
             (
                 say("Type to search", "Escribir para buscar"),
-                say("Without letting go of Alt, by the title or the app.", "Sin soltar Alt, por el título o la app."),
+                say("Holding Alt, type the name of a window or an app.", "Con Alt pulsado, escribe el nombre de una ventana o app."),
                 Control::Switch(chosen.alt_tab_search, with(&|s| s.alt_tab_search ^= true)),
-                ours,
-            ),
-            (
-                say("Alt + the key above Tab", "Alt + la tecla de encima de Tab"),
-                say("Only through the windows of the app you are using.", "Solo por las ventanas de la app que estás usando."),
-                Control::Switch(chosen.alt_tab_same, with(&|s| s.alt_tab_same ^= true)),
                 ours,
             ),
         ])
@@ -921,19 +918,19 @@ impl Plan<'_> {
         let end = self.rows(x, y, wide, &[
             (
                 say("Icon", "Icono"),
-                say("The mark on its own button.", "El dibujo de su propio botón."),
+                say("The picture on the Start button.", "El dibujo del botón de Inicio."),
                 Control::Marks(&marks),
                 tile,
             ),
             (
                 say("Where it opens", "Dónde se abre"),
-                say("When it has its own button.", "Cuando tiene su propio botón."),
+                say("Only if Start has its own button.", "Solo si Inicio tiene su propio botón."),
                 Control::Words(&[(say("Over its button", "Sobre su botón"), place(StartPlace::Tile), over), (say("In the middle", "En el centro"), place(StartPlace::Middle), !over)]),
                 tile,
             ),
             (
-                say("The Windows key opens it", "La tecla Windows lo abre"),
-                say("Off, that key opens Windows' own.", "Apagado, esa tecla abre el de Windows."),
+                say("Open with the Windows key", "Abrir con la tecla Windows"),
+                say("If off, the key opens Windows' Start.", "Si lo desactivas, la tecla abre el Inicio de Windows."),
                 Control::Switch(chosen.start_key, Some(with(&|s| s.start_key ^= true))),
                 ours,
             ),
@@ -941,39 +938,39 @@ impl Plan<'_> {
         self.rows(x, end + self.px(14.0), wide, &[
             (
                 say("Pinned apps", "Apps ancladas"),
-                say("The ones pinned to the bar, before all the others.", "Las ancladas a la barra, antes que todas las demás."),
+                say("Shows the apps pinned to the bar first.", "Muestra primero las apps que tienes ancladas en la barra."),
                 Control::Switch(chosen.start_pins, Some(with(&|s| s.start_pins ^= true))),
                 ours,
             ),
             (
-                say("Show Windows' pinned apps", "Mostrar las apps ancladas en Windows"),
-                say("Those of its own Start, after yours. Unpinned here, they stay there.", "Las de su Inicio, tras las tuyas. Si las desanclas aquí, allí siguen."),
+                say("Windows' pinned apps", "Apps ancladas en Windows"),
+                say("Adds those of Windows' Start. Removing them here keeps them there.", "Añade las del Inicio de Windows. Quitarlas aquí no las quita allí."),
                 Control::Switch(chosen.start_windows, Some(with(&|s| s.start_windows ^= true))),
                 // (Windows' looks always show the pins.)
                 (ours && chosen.start_pins) || chosen.look.flat(),
             ),
             (
                 say("Most used", "Más usadas"),
-                say("Those you start most from this menu, before the rest.", "Las que más abres desde este menú, antes que el resto."),
+                say("The apps you open most from this menu.", "Las apps que más abres desde este menú."),
                 Control::Switch(chosen.start_used, Some(with(&|s| s.start_used ^= true))),
                 // (The menu of Windows' looks has them too, at the top of its list.)
                 ours || chosen.look.flat(),
             ),
             (
                 say("Greeting, day and time", "Saludo, día y hora"),
-                say("Only when it opens from the main pill.", "Solo cuando sale de la píldora principal."),
+                say("Only if Start opens from the main pill.", "Solo si Inicio se abre desde la píldora principal."),
                 Control::Switch(chosen.start_greeting, Some(with(&|s| s.start_greeting ^= true))),
                 pill,
             ),
             (
                 say("Your name", "Tu nombre"),
-                say("A click on it opens your account in Windows.", "Un clic en él abre tu cuenta en Windows."),
+                say("Click it to open your Windows account.", "Al hacer clic se abre tu cuenta de Windows."),
                 Control::Switch(chosen.start_user, Some(with(&|s| s.start_user ^= true))),
                 ours,
             ),
             (
                 say("Lock and power", "Bloquear y apagar"),
-                say("The two buttons at its foot.", "Los dos botones de abajo."),
+                say("The buttons at the bottom of the menu.", "Los botones de la parte de abajo del menú."),
                 Control::Switch(chosen.start_power, Some(with(&|s| s.start_power ^= true))),
                 ours,
             ),
@@ -988,19 +985,19 @@ impl Plan<'_> {
         let end = self.rows(x, y, w, &[
             (
                 "lumbak",
-                say("A taskbar for Windows, on Windows' own compositor.", "Una barra de tareas para Windows, sobre su compositor."),
+                say("A taskbar for Windows.", "Una barra de tareas para Windows."),
                 Control::Said(&crate::update::said_version()),
                 true,
             ),
             (
                 say("Update channel", "Canal de actualizaciones"),
-                say("Nightly brings each version on the way, less tried.", "Nightly trae cada versión en camino, menos probada."),
+                say("Nightly gets new things sooner, but less tested.", "Nightly recibe antes las novedades, pero menos probadas."),
                 Control::Words(&[(say("Stable", "Estable"), to(settings::Channel::Stable), !nightly), ("Nightly", to(settings::Channel::Nightly), nightly)]),
                 true,
             ),
             (
                 say("Update by itself", "Actualizar automáticamente"),
-                say("While you are away. Off, it waits for you to say so.", "Cuando no estás. Apagado, espera a que lo digas."),
+                say("When you aren't using the PC. If off, you install them from here.", "Cuando no usas el PC. Si lo desactivas, las instalas tú desde aquí."),
                 Control::Switch(chosen.update_auto, Some(Settings { update_auto: !chosen.update_auto, ..chosen.clone() })),
                 true,
             ),
@@ -1048,20 +1045,20 @@ impl Plan<'_> {
                 let end = self.cards((x, y, inner), &all[..if chosen.look.flat() { 2 } else { 4 }], Plan::placed, true)?;
                 self.rows(x, end + self.px(14.0), inner, &[
                     (
-                        say("Glass", "Cristal"),
-                        say("What the bar is made of. Liquid uses the graphics card.", "De qué está hecha la barra. Líquido usa la gráfica."),
+                        say("Background effect", "Efecto de fondo"),
+                        say("Liquid uses the graphics card more.", "Líquido usa más la tarjeta gráfica."),
                         Control::Words(&[(say("Blurred", "Borroso"), glass(settings::Glass::Blur), !liquid), (say("Liquid", "Líquido"), glass(settings::Glass::Liquid), liquid)]),
                         ours,
                     ),
                     (
                         say("Corners", "Esquinas"),
-                        say("From square to fully round.", "De rectas a redondas del todo."),
+                        say("How rounded the bar and its panels are.", "Lo redondeados que son la barra y sus paneles."),
                         Control::Slider(Dial::Corners, chosen.corners),
                         ours,
                     ),
                     (
                         say("Accent color", "Color de acento"),
-                        say("Ours, Windows' own or any other.", "El nuestro, el de Windows u otro."),
+                        say("For switches and what is selected.", "En interruptores y lo seleccionado."),
                         Control::Swatches(&accents),
                         true,
                     ),
@@ -1071,30 +1068,30 @@ impl Plan<'_> {
                 let (every, scrolls) = (chosen.screens == settings::Screens::All, chosen.overflow == settings::Overflow::Scroll);
                 let overflow = |to| Some(with(&|s| s.overflow = to));
                 let screens = |to| Some(with(&|s| s.screens = to));
-                let top = self.part("\u{E7F4}", say("Where and when", "Dónde y cuándo"), x, y, inner, false)?;
+                let top = self.part("\u{E7F4}", say("Screen", "Pantalla"), x, y, inner, false)?;
                 let end = self.rows(x, top, inner, &[
                     (
                         say("Monitors", "Monitores"),
-                        say("Which ones have a bar.", "En cuáles hay barra."),
+                        say("The ones that show the bar.", "En cuáles aparece la barra."),
                         Control::Words(&[(say("All", "Todos"), screens(settings::Screens::All), every), (say("Main only", "Solo el principal"), screens(settings::Screens::MainOnly), !every)]),
                         true,
                     ),
                     (
-                        say("Each monitor's own windows", "Las ventanas de cada monitor"),
-                        say("Each bar shows only the windows that are on its monitor.", "Cada barra muestra solo las ventanas que hay en su monitor."),
+                        say("Separate apps by monitor", "Separar las apps por monitor"),
+                        say("Each bar shows only the apps open on its monitor.", "Cada barra muestra solo las apps abiertas en su monitor."),
                         Control::Switch(chosen.apps_by_monitor, Some(with(&|s| s.apps_by_monitor ^= true))),
                         every,
                     ),
                     (
                         say("Hide automatically", "Ocultar automáticamente"),
-                        say("Out of sight until the pointer reaches its edge.", "Fuera de la vista hasta que el puntero llega a su borde."),
+                        say("Move the mouse to the edge of the screen to show it.", "Lleva el ratón al borde de la pantalla para que aparezca."),
                         Control::Switch(chosen.hide_automatically, Some(with(&|s| s.hide_automatically ^= true))),
                         true,
                     ),
                     (
-                        say("If it doesn't fit", "Si no cabe"),
-                        say("A bar longer than its screen gives up room, or scrolls.", "Una barra más larga que su pantalla se encoge o se desliza."),
-                        Control::Words(&[(say("Compress", "Comprimir"), overflow(settings::Overflow::Compress), !scrolls), (say("Scroll", "Deslizar"), overflow(settings::Overflow::Scroll), scrolls)]),
+                        say("When there are too many apps", "Si hay demasiadas apps"),
+                        say("Shrink the bar, or move along it with the wheel.", "Encoger la barra, o moverte por ella con la rueda."),
+                        Control::Words(&[(say("Shrink", "Encoger"), overflow(settings::Overflow::Compress), !scrolls), (say("Scroll", "Desplazar"), overflow(settings::Overflow::Scroll), scrolls)]),
                         ours,
                     ),
                 ])?;
@@ -1102,13 +1099,13 @@ impl Plan<'_> {
                 let end = self.rows(x, top, inner, &[
                     (
                         say("Notifications", "Notificaciones"),
-                        say("A new one shows on the pill for a few seconds.", "Una nueva sale en la píldora unos segundos."),
+                        say("New ones show on the pill for a few seconds.", "Las nuevas salen en la píldora unos segundos."),
                         Control::Switch(chosen.pill_notifications, Some(with(&|s| s.pill_notifications ^= true))),
                         ours,
                     ),
                     (
-                        say("In place of Windows' banners", "En lugar de los avisos de Windows"),
-                        say("Only the pill tells you: Windows' own stay quiet.", "Solo te avisa la píldora: los de Windows no salen."),
+                        say("Hide Windows' own banners", "Ocultar los avisos de Windows"),
+                        say("New notifications show only on the pill.", "Las notificaciones nuevas salen solo en la píldora."),
                         Control::Switch(chosen.quiet_banners, Some(with(&|s| s.quiet_banners ^= true))),
                         ours && chosen.pill_notifications,
                     ),
@@ -1116,19 +1113,19 @@ impl Plan<'_> {
                 let end = self.rows(x, end + self.px(14.0), inner, &[
                     (
                         say("What is playing", "Lo que suena"),
-                        say("The song, who sings it and its picture.", "La canción, quién la canta y su portada."),
+                        say("The song you are listening to, with its cover.", "La canción que estás escuchando, con su portada."),
                         Control::Switch(chosen.pill_media, Some(with(&|s| s.pill_media ^= true))),
                         ours,
                     ),
                     (
                         say("Waves", "Ondas"),
-                        say("They move with the sound, beside the song.", "Se mueven con el sonido, junto a la canción."),
+                        say("An animation beside the song that follows the sound.", "Una animación junto a la canción que sigue el sonido."),
                         Control::Switch(chosen.pill_waves, Some(with(&|s| s.pill_waves ^= true))),
                         ours && chosen.pill_media,
                     ),
                     (
                         say("Artist", "Artista"),
-                        say("Who sings it, under the song's name.", "Quién la canta, bajo el nombre de la canción."),
+                        say("Under the song's name.", "Debajo del nombre de la canción."),
                         Control::Switch(chosen.pill_artist, Some(with(&|s| s.pill_artist ^= true))),
                         ours && chosen.pill_media,
                     ),
@@ -1138,31 +1135,31 @@ impl Plan<'_> {
                 let end = self.rows(x, top, inner, &[
                 (
                     say("A mark for each window", "Una marca por ventana"),
-                    say("Up to three under an app. Off, a single one.", "Hasta tres bajo cada app. Apagado, una sola."),
+                    say("Shows how many windows each app has open, up to three.", "Indica cuántas ventanas tiene abiertas cada app, hasta tres."),
                     Control::Switch(chosen.window_marks, Some(with(&|s| s.window_marks ^= true))),
                     ours,
                 ),
                 (
-                    say("A click goes to the next window", "Un clic pasa a la siguiente ventana"),
-                    say("On the app in front. Off, a click minimises it.", "En la app que está delante. Apagado, un clic la minimiza."),
+                    say("Click an app to go to its next window", "Clic en una app para ir a su siguiente ventana"),
+                    say("When you are already in it. If off, the click minimises it.", "Cuando ya estás en ella. Si lo desactivas, el clic la minimiza."),
                     Control::Switch(chosen.click_cycles, Some(with(&|s| s.click_cycles ^= true))),
                     true,
                 ),
                 (
-                    say("End task in an app's menu", "Finalizar tarea en el menú de una app"),
-                    say("Its right click can cut it at once. What was not saved is lost.", "Su clic derecho puede cortarla al momento. Lo que no se guardó se pierde."),
+                    say("End task on right click", "Finalizar tarea con clic derecho"),
+                    say("Force closes the app: whatever you haven't saved is lost.", "Fuerza el cierre de la app: se pierde lo que no hayas guardado."),
                     Control::Switch(chosen.end_task, Some(with(&|s| s.end_task ^= true))),
                     true,
                 ),
                 (
                     say("Drag windows out of the previews", "Arrastrar ventanas desde las miniaturas"),
-                    say("The window goes where you drop its picture.", "La ventana va a donde sueltes su miniatura."),
+                    say("Drop the picture anywhere to move its window there.", "Suelta la miniatura donde quieras para llevar allí la ventana."),
                     Control::Switch(chosen.drag_previews, Some(with(&|s| s.drag_previews ^= true))),
                     true,
                 ),
                 (
                     say("App names", "Nombres de las apps"),
-                    say("Beside each icon. Islands shows none.", "Junto a cada icono. Islas no los enseña."),
+                    say("Beside each icon. Not in the Islands style.", "Al lado de cada icono. En el estilo Islas no salen."),
                     Control::Switch(chosen.app_names, None),
                     true,
                 ),
@@ -1171,13 +1168,13 @@ impl Plan<'_> {
                 let end = self.rows(x, top, inner, &[
                 (
                     say("Seconds", "Segundos"),
-                    say("After the minutes.", "Después de los minutos."),
+                    "",
                     Control::Switch(chosen.clock_seconds, Some(with(&|s| s.clock_seconds ^= true))),
                     true,
                 ),
                 (
                     say("Date", "Fecha"),
-                    say("The day and the month, before the time.", "El día y el mes, antes de la hora."),
+                    say("The day and month, before the time.", "El día y el mes, delante de la hora."),
                     Control::Switch(chosen.clock_date, Some(with(&|s| s.clock_date ^= true))),
                     ours,
                 ),
@@ -1207,7 +1204,6 @@ impl Plan<'_> {
                 ];
                 let all = all.map(|(style, name)| (style, name, with(&|s| s.alt_tab = style), style == chosen.alt_tab));
                 let end = self.cards((x, y, inner), &all, Plan::switcher, true)?;
-                let end = self.note(say("Over a program run as administrator it is always Windows' own.", "Sobre un programa abierto como administrador sale siempre el de Windows."), x, end, inner)?;
                 self.switcher_rows((x, end + self.px(14.0), inner), chosen)?
             }
             Tab::System => {
@@ -1215,33 +1211,21 @@ impl Plan<'_> {
                 let end = self.rows(x, y, inner, &[
                     (
                         say("Start with Windows", "Iniciar con Windows"),
-                        say("The bar is there when you sign in.", "La barra está ahí al iniciar sesión."),
+                        say("lumbak opens when you sign in.", "lumbak se abre al iniciar sesión."),
                         Control::Switch(chosen.start_with_windows, Some(with(&|s| s.start_with_windows ^= true))),
                         true,
                     ),
                     (
                         say("Language", "Idioma"),
-                        say("Of lumbak's texts and dates.", "De los textos y las fechas de lumbak."),
+                        say("For lumbak's texts and dates.", "El de los textos y las fechas de lumbak."),
                         Control::Language(chosen.language),
                         true,
                     ),
                     (
                         say("Order of the bar", "Orden de la barra"),
-                        say("Widgets, main pill, apps, status and clock.", "Widgets, píldora principal, apps, estado y reloj."),
+                        say("Puts each part of the bar back in its first place.", "Devuelve cada parte de la barra a su sitio original."),
                         Control::Button(say("Put back", "Restablecer"), (ours && chosen.order != first).then(|| Act::Become(with(&|s| s.order = first)))),
                         ours,
-                    ),
-                    (
-                        say("Welcome tour", "Tour de bienvenida"),
-                        say("The first steps, once more.", "Los primeros pasos, otra vez."),
-                        Control::Button(say("Open", "Abrir"), Some(Act::Tour(welcome::Ask::Open))),
-                        true,
-                    ),
-                    (
-                        say("From the old lumbak to this one", "Del lumbak de antes a este"),
-                        say("How the old bar became the new one.", "Cómo la barra de antes se volvió la nueva."),
-                        Control::Button(say("Open", "Abrir"), Some(Act::Scene(moved::Ask::See))),
-                        true,
                     ),
                 ])?;
                 self.updates(x, end + self.px(14.0), inner, chosen)?
@@ -1696,9 +1680,7 @@ pub enum Said {
     Chosen(Settings, bool),
     /// A page of the web, for the user's browser.
     Page(&'static str),
-    /// The welcome tour, from its first step.
-    Tour,
-    /// What was asked for in the film for who comes from the old lumbak; or to see it.
+    /// What was asked for in the film for who comes from the old lumbak.
     Scene(moved::Ask),
     /// The settings, in place of the tour that asks.
     Settings,
@@ -2228,12 +2210,6 @@ impl Sheet {
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Update) {
                     crate::update::press();
                 }
-                if let Some((_, Act::Tour(_))) = self.body.page.leaf.spots.get(n) {
-                    return Ok(Said::Tour);
-                }
-                if let Some((_, Act::Scene(ask))) = self.body.page.leaf.spots.get(n) {
-                    return Ok(Said::Scene(*ask));
-                }
                 if let Some((_, Act::Become(to))) = self.body.page.leaf.spots.get(n).filter(|(_, act)| *act != Act::Become(chosen.clone())) {
                     return Ok(Said::Chosen(to.clone(), true));
                 }
@@ -2492,18 +2468,6 @@ mod tests {
         Ok(())
     }
 
-    /// The tour and the film for who comes from the old lumbak can both be seen again.
-    #[test]
-    fn what_came_once_can_be_seen_again() -> Result<()> {
-        let engine = Engine::new()?;
-        let painter = Painter::new(&engine)?;
-        let texts = [0; 7].map(|_| Text::new(&painter, 13.0, 400, WHITE).unwrap());
-        let mut plan = Plan::new(&texts, 1.0);
-        plan.page(Tab::System, &Settings::default(), 660.0)?;
-        assert!([Act::Tour(welcome::Ask::Open), Act::Scene(moved::Ask::See)].iter().all(|act| plan.spots.iter().any(|spot| spot.1 == *act)));
-        Ok(())
-    }
-
     /// In Windows' looks what they don't read takes no click, and all that they read does.
     #[test]
     fn what_a_look_does_not_read_is_asleep() -> Result<()> {
@@ -2548,7 +2512,7 @@ mod tests {
             plan.page(entry.tab, &from, 660.0)?;
             for (_, act) in &plan.spots {
                 // (The icons, the widgets' cards and the updater's button are every look's.)
-                if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Tour(_) | Act::Scene(_) | Act::Free(..) | Act::Slide(Dial::Icons(..))) {
+                if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Free(..) | Act::Slide(Dial::Icons(..))) {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };
@@ -2594,6 +2558,7 @@ mod tests {
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         let texts = [(19.0, 600), (13.0, 600), (13.0, 400), (GLYPH, 400), (12.0, 600), (13.0, 600), (13.0, 400)].map(|(size, weight)| Text::new(&painter, size, weight, WHITE).unwrap());
+        let mut cut = Vec::new();
         for (language, look) in Language::ALL.into_iter().flat_map(|l| [settings::Look::Islands, settings::Look::Base, settings::Look::Windows10, settings::Look::Windows81].map(|look| (l.0, look))) {
             crate::lang::choose(language);
             for entry in entries() {
@@ -2602,10 +2567,16 @@ mod tests {
                 plan.word(Pen::Face, entry.name, 0.0, 0.0, SIDE - 24.0 - 48.0)?;
                 plan.page(entry.tab, &Settings { look, ..Settings::default() }, SIZE.0 - SIDE)?;
                 for (pen, what, _, _, room) in &plan.words {
-                    assert!(plan.wide(*pen, what)? <= *room, "{}: {what}", entry.name);
+                    let wide = plan.wide(*pen, what)?;
+                    if wide > *room {
+                        cut.push(format!("{} px in {room}: {what}", wide.round()));
+                    }
                 }
             }
         }
+        cut.sort();
+        cut.dedup();
+        assert!(cut.is_empty(), "{}", cut.join("\n"));
         Ok(())
     }
 
@@ -2622,12 +2593,12 @@ mod tests {
         };
         assert_eq!(clicks(&Settings::default())?.len(), 4, "only the kinds");
         let ours = Settings { alt_tab: AltTab::Icons, ..Settings::default() };
-        let own = |s: &Settings| (s.alt_tab_keys, s.alt_tab_search, s.alt_tab_minimized, s.alt_tab_here, s.alt_tab_apps, s.alt_tab_same, s.alt_tab_size, s.alt_tab_behind, s.alt_tab_docked);
+        let own = |s: &Settings| (s.alt_tab_keys, s.alt_tab_search, s.alt_tab_minimized, s.alt_tab_here, s.alt_tab_apps, s.alt_tab_size, s.alt_tab_behind, s.alt_tab_docked);
         let made = clicks(&ours)?;
-        assert_eq!(made.len(), 4 + 7 + 3 + 2);
-        // Seven switches, the two other sizes and the other thing behind: ten ways of being another, each once.
+        assert_eq!(made.len(), 4 + 7 + 3);
+        // Seven switches and the two other sizes: nine ways of being another, each once.
         let others: Vec<_> = made[4..].iter().map(own).filter(|o| *o != own(&ours)).collect();
-        assert!(others.len() == 10 && others.iter().enumerate().all(|(n, o)| !others[..n].contains(o)));
+        assert!(others.len() == 9 && others.iter().enumerate().all(|(n, o)| !others[..n].contains(o)));
         Ok(())
     }
 

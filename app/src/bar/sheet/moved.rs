@@ -71,8 +71,6 @@ impl Old {
 /// What a button asks for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ask {
-    /// To see it again (the settings' button).
-    See,
     /// The old settings, brought here.
     Bring,
     /// None of them.

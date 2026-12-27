@@ -38,9 +38,8 @@ pub enum Action {
 /// A key's press (its repeats too) or release.
 #[derive(Clone, Copy, Debug)]
 pub struct Event {
-    /// The virtual key code; and where the key is on the keyboard, whatever is written on it (0: not said).
+    /// The virtual key code.
     pub vk: u32,
-    pub scan: u32,
     pub up: bool,
     /// lumbak typed it. Only that: any other injected key is somebody typing (a remote desktop, an
     /// on-screen keyboard, a key remapper), and their Win is as much a Win as a keyboard's.
@@ -273,7 +272,7 @@ mod tests {
             self.time = self.time.wrapping_add(100);
             let (seen, fresh) = (self.seen, self.pressed & bit(vk) == 0);
             let down = |k: u32| seen & bit(if k == 0x11 { CTRL } else { k }) != 0;
-            let v = self.keys.key(Event { vk, scan: 0, up, ours: false, time: self.time }, down);
+            let v = self.keys.key(Event { vk, up, ours: false, time: self.time }, down);
 
             if !up {
                 self.pressed |= bit(vk);
@@ -451,7 +450,7 @@ mod tests {
     #[test]
     fn our_own_keys_pass_unread() {
         let mut k = Keys::new(BOTH);
-        let ours = |vk, up| Event { vk, scan: 0, up, ours: true, time: 0 };
+        let ours = |vk, up| Event { vk, up, ours: true, time: 0 };
         assert_eq!((k.key(ours(LWIN, false), |_| false), k.key(ours(LWIN, true), |_| true)), (PASS, PASS));
         // Nor do they spoil a tap: the dummy key goes through the hook too.
         k.key(Event { ours: false, ..ours(LWIN, false) }, |_| false);
@@ -463,7 +462,7 @@ mod tests {
     #[test]
     fn a_press_another_hook_takes_is_not_ours() {
         let mut k = Keys::new(BOTH);
-        let e = |vk, up| Event { vk, scan: 0, up, ours: false, time: 0 };
+        let e = |vk, up| Event { vk, up, ours: false, time: 0 };
         k.key(e(LWIN, false), |_| false);
         k.refused(LWIN);
         assert_eq!(k.key(e(ONE, false), |_| false), PASS);

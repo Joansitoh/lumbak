@@ -22,9 +22,6 @@ pub enum Ask {
     /// Open it, or on to the next window; and the same backwards.
     Next,
     Back,
-    /// The same among the windows of one app.
-    Same,
-    SameBack,
     Left,
     Up,
     Right,
@@ -44,7 +41,7 @@ pub enum Ask {
 
 impl Ask {
     /// All but the letters, which go after them by their own number.
-    const PLAIN: [Ask; 13] = [Ask::Next, Ask::Back, Ask::Same, Ask::SameBack, Ask::Left, Ask::Up, Ask::Right, Ask::Down, Ask::Pick, Ask::Cancel, Ask::Lost, Ask::Erase, Ask::Close];
+    const PLAIN: [Ask; 11] = [Ask::Next, Ask::Back, Ask::Left, Ask::Up, Ask::Right, Ask::Down, Ask::Pick, Ask::Cancel, Ask::Lost, Ask::Erase, Ask::Close];
 
     /// One travels in a message as a number.
     pub fn number(self) -> usize {
@@ -66,8 +63,6 @@ impl Ask {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Takes {
     pub on: bool,
-    /// Alt and the key over Tab too.
-    pub same: bool,
     /// While it is open, those that type something.
     pub search: bool,
 }
@@ -75,7 +70,7 @@ pub struct Takes {
 impl Takes {
     pub fn new(chosen: &Settings) -> Takes {
         let on = chosen.alt_tab != AltTab::Windows;
-        Takes { on, same: on && chosen.alt_tab_same, search: on && chosen.alt_tab_search }
+        Takes { on, search: on && chosen.alt_tab_search }
     }
 }
 
@@ -105,10 +100,6 @@ const WINS: [u32; 2] = [0x5B, 0x5C];
 pub const TAB: u32 = 0x09;
 const SPACE: u32 = 0x20;
 const BACKSPACE: u32 = 0x08;
-/// Where the key over Tab is, whatever is written on it (`, º, ^...).
-pub const OVER_TAB: u32 = 0x29;
-/// On a Japanese keyboard that key turns the writing over, also with Alt: these stay its own.
-pub const WRITING: [u32; 5] = [0x19, 0xF0, 0xF2, 0xF3, 0xF4];
 /// The keys that mean something while it is open. (F4: Alt+F4 closes what one is looking at, which is the
 /// switcher and not the window behind.)
 const KEYS: [(u32, Ask); 10] = [
@@ -178,10 +169,9 @@ impl Switch {
         // Older than a repeat can be, its release never came and this is a new press.
         let repeat = last.is_some_and(|t| e.time.wrapping_sub(t) < REPEAT_MS);
         // Ctrl+Alt+Tab (which AltGr+Tab is too) and Win+Alt+Tab stay Windows'.
-        let over = takes.same && e.scan == OVER_TAB && !WRITING.contains(&e.vk);
-        let opens = !self.open && !repeat && takes.on && (e.vk == TAB || over) && down(ALT) && ![CTRL, WINS[0], WINS[1]].into_iter().any(&down);
+        let opens = !self.open && !repeat && takes.on && e.vk == TAB && down(ALT) && ![CTRL, WINS[0], WINS[1]].into_iter().any(&down);
         let shift = down(SHIFT);
-        let ask = if self.open || opens { self.means(e.vk, over, shift, takes.search && !down(CTRL), types) } else { None };
+        let ask = if self.open || opens { self.means(e.vk, shift, takes.search && !down(CTRL), types) } else { None };
         // (Held down, Delete closes one window and no more.)
         let ask = ask.filter(|ask| !(repeat && *ask == Ask::Close));
         if ask.is_none() && !repeat {
@@ -219,10 +209,9 @@ impl Switch {
     }
 
     /// What a key asks while it is open, if anything.
-    fn means(&self, vk: u32, over: bool, shift: bool, search: bool, types: impl Fn(u32) -> Option<char>) -> Option<Ask> {
+    fn means(&self, vk: u32, shift: bool, search: bool, types: impl Fn(u32) -> Option<char>) -> Option<Ask> {
         match vk {
             TAB if shift => Some(Ask::Back),
-            _ if over => Some(if shift { Ask::SameBack } else { Ask::Same }),
             SPACE if search && self.typed > 0 => Some(Ask::Type(' ')),
             _ => KEYS.iter().find(|k| k.0 == vk).map(|k| k.1).or_else(|| match vk {
                 _ if !search => None,
@@ -469,8 +458,6 @@ pub enum Hint {
     Move(Ways),
     /// Enter: to the window chosen.
     Go,
-    /// The key over Tab: only this app's.
-    Same,
     /// The letters: they find one.
     Find,
     /// Esc.
@@ -492,9 +479,8 @@ pub fn hints(cells: &[Cell], takes: Takes, room: f32, gap: f32, wide: impl Fn(Hi
     let one = |of: fn(&Cell) -> f32| cells.iter().all(|c| of(c) == of(&cells[0]));
     let ways = if one(|c| c.y) { Ways::Across } else if one(|c| c.x) { Ways::Along } else { Ways::All };
     // Each with how soon it goes.
-    let mut all = vec![(0, Hint::Move(ways)), (0, Hint::Go), (3, Hint::Same), (1, Hint::Find), (2, Hint::Cancel), (2, Hint::Close)];
+    let mut all = vec![(0, Hint::Move(ways)), (0, Hint::Go), (1, Hint::Find), (2, Hint::Cancel), (2, Hint::Close)];
     all.retain(|(_, hint)| match hint {
-        Hint::Same => takes.same,
         Hint::Find => takes.search,
         _ => true,
     });
@@ -510,13 +496,11 @@ mod tests {
     use super::*;
 
     /// Alt+Tab alone, as it is with every option off; and with all of them.
-    const PLAIN: Takes = Takes { on: true, same: false, search: false };
-    const WHOLE: Takes = Takes { on: true, same: true, search: true };
-    /// The key over Tab on a Spanish keyboard.
-    const OVER: u32 = 0xDC;
+    const PLAIN: Takes = Takes { on: true, search: false };
+    const WHOLE: Takes = Takes { on: true, search: true };
 
     fn event(vk: u32, up: bool, time: u32) -> Event {
-        Event { vk, scan: if vk == OVER { OVER_TAB } else { 0 }, up, ours: false, time }
+        Event { vk, up, ours: false, time }
     }
 
     fn types(vk: u32) -> Option<char> {
@@ -553,7 +537,7 @@ mod tests {
             let down = |k: u32| seen.iter().any(|&s| s == k || (k == ALT && ALTS.contains(&s)));
             let a = self.switch.key(event(vk, up, self.time), self.takes, down, types);
             let found = self.takes.search && (vk == BACKSPACE || types(vk).is_some());
-            assert!(!a.swallow || KEYS.iter().any(|k| k.0 == vk) || (self.takes.same && vk == OVER) || found, "only the switcher's keys are taken");
+            assert!(!a.swallow || KEYS.iter().any(|k| k.0 == vk) || found, "only the switcher's keys are taken");
             assert!(!a.swallow || a.ask.is_some() || up || !fresh || self.doubted.contains(&vk), "a press taken and not acted on");
             self.doubted.retain(|&k| k != vk);
             if !up && fresh {
@@ -607,13 +591,8 @@ mod tests {
             }
             self.seen.push(vk);
             let down = |keys: &[u32]| keys.iter().any(|k| self.seen.contains(k));
-            if self.takes.on && (vk == TAB || (self.takes.same && vk == OVER)) && down(&ALTS) && !down(&[CTRL, LWIN]) {
-                let ask = match (vk == TAB, down(&[SHIFT])) {
-                    (true, false) => Ask::Next,
-                    (true, true) => Ask::Back,
-                    (false, false) => Ask::Same,
-                    (false, true) => Ask::SameBack,
-                };
+            if self.takes.on && vk == TAB && down(&ALTS) && !down(&[CTRL, LWIN]) {
+                let ask = if down(&[SHIFT]) { Ask::Back } else { Ask::Next };
                 self.asked.extend(self.switch.hot(vk, ask, self.takes).ask);
                 assert!(self.switch.open, "Alt+Tab, and the switcher isn't there");
             }
@@ -657,11 +636,11 @@ mod tests {
         go(&World { time: u32::MAX - 300, takes: PLAIN, ..Default::default() }, &[LALT, TAB, SHIFT, ESC, X], 6);
     }
 
-    /// With the letters and the key over Tab too.
+    /// With the letters too.
     #[test]
     fn nor_with_every_key_the_options_take() {
-        go(&World { time: u32::MAX - 300, takes: WHOLE, ..Default::default() }, &[LALT, TAB, SHIFT, X, OVER], 5);
-        go(&World { time: u32::MAX - 300, takes: WHOLE, ..Default::default() }, &[LALT, OVER, X, SPACE, BACKSPACE], 5);
+        go(&World { time: u32::MAX - 300, takes: WHOLE, ..Default::default() }, &[LALT, TAB, SHIFT, X], 5);
+        go(&World { time: u32::MAX - 300, takes: WHOLE, ..Default::default() }, &[LALT, TAB, X, SPACE, BACKSPACE], 5);
     }
 
     enum Step {
@@ -791,29 +770,6 @@ mod tests {
         for (name, steps, asked) in table {
             assert_eq!(play_with(WHOLE, steps).0, *asked, "{name}");
         }
-    }
-
-    #[test]
-    fn what_the_key_over_tab_asks_for() {
-        use Ask::{Next, Pick, Same, SameBack};
-        let table: &[(&str, Takes, &[Step], &[Ask])] = &[
-            ("it opens, and goes on and back", WHOLE, &[Down(LALT), Down(OVER), Up(OVER), Down(SHIFT), Down(OVER), Up(LALT)], &[Same, SameBack, Pick]),
-            ("after Tab", WHOLE, &[Down(LALT), Down(TAB), Up(TAB), Down(OVER), Up(LALT)], &[Next, Same, Pick]),
-            ("alone it types", WHOLE, &[Down(OVER), Up(OVER)], &[]),
-            ("with Ctrl it is somebody's", WHOLE, &[Down(CTRL), Down(LALT), Down(OVER)], &[]),
-            ("off, it is anybody's", PLAIN, &[Down(LALT), Down(OVER), Up(OVER), Down(TAB), Up(TAB), Down(OVER), Up(LALT)], &[Next, Pick]),
-        ];
-        for (name, takes, steps, asked) in table {
-            assert_eq!(play_with(*takes, steps).0, *asked, "{name}");
-        }
-    }
-
-    /// A Japanese keyboard's turns the writing over there.
-    #[test]
-    fn the_key_that_changes_the_writing_stays_its_own() {
-        let e = |vk| Event { scan: OVER_TAB, ..event(vk, false, 0) };
-        assert_eq!(Switch::default().key(e(WRITING[0]), WHOLE, |k| k == ALT, types), Answer::default());
-        assert!(Switch::default().key(e(0xC0), WHOLE, |k| k == ALT, types).opened);
     }
 
     #[test]
@@ -952,13 +908,13 @@ mod tests {
 
     #[test]
     fn the_keys_told_are_those_there_are_and_fit() {
-        use Hint::{Cancel, Close, Find, Go, Move, Same};
+        use Hint::{Cancel, Close, Find, Go, Move};
         let cells = |n: usize, style| lay(bare(style), &vec![1.6; n], (1574.0, 864.0), 1.0).cells;
         let row = cells(3, AltTab::Pictures);
         let told = |takes, room| hints(&row, takes, room, 10.0, |_| 90.0);
-        assert_eq!(told(WHOLE, 1000.0), [Move(Ways::Across), Go, Same, Find, Cancel, Close]);
+        assert_eq!(told(WHOLE, 1000.0), [Move(Ways::Across), Go, Find, Cancel, Close]);
         assert_eq!(told(PLAIN, 1000.0), [Move(Ways::Across), Go, Cancel, Close]);
-        // Out they go (590 px take all six): the one over Tab first, then Delete, then Esc.
+        // Out they go (490 px take all five): Delete first, then Esc.
         assert_eq!(told(WHOLE, 489.0), [Move(Ways::Across), Go, Find, Cancel]);
         assert_eq!(told(WHOLE, 300.0), [Move(Ways::Across), Go, Find]);
         assert_eq!(told(WHOLE, 10.0).len(), 1);

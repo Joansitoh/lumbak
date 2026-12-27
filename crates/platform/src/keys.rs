@@ -14,7 +14,7 @@
 
 use crate::wins::SENT;
 use lumbak_core::keys::{Action, Event, Keys, Wants};
-use lumbak_core::switch::{ALT, Answer, Ask, NOTHING, OVER_TAB, Switch, TAB, Takes, WRITING};
+use lumbak_core::switch::{ALT, Answer, Ask, NOTHING, Switch, TAB, Takes};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::SeqCst};
 use std::sync::{Mutex, OnceLock, PoisonError, mpsc};
@@ -24,7 +24,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
-    MAPVK_VK_TO_CHAR, MAPVK_VSC_TO_VK, MOD_ALT, MOD_SHIFT, MapVirtualKeyExW, RegisterHotKey, SendInput, SetFocus, UnregisterHotKey, VIRTUAL_KEY, VK_LWIN, VK_RWIN,
+    MAPVK_VK_TO_CHAR, MOD_ALT, MOD_SHIFT, MapVirtualKeyExW, RegisterHotKey, SendInput, SetFocus, UnregisterHotKey, VIRTUAL_KEY, VK_LWIN, VK_RWIN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetMessageW, GetShellWindow, GetWindowThreadProcessId, HHOOK,
@@ -129,7 +129,6 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let k = unsafe { &*(lp.0 as *const KBDLLHOOKSTRUCT) };
     let e = Event {
         vk: k.vkCode,
-        scan: k.scanCode,
         up: k.flags.contains(LLKHF_UP),
         ours: k.flags.contains(LLKHF_INJECTED) && k.dwExtraInfo == SENT,
         time: k.time,
@@ -185,7 +184,6 @@ fn input(vk: VIRTUAL_KEY, up: bool) -> INPUT {
 /// Which keys are ours ([`Takes`]), and the switcher is open. That one is the hook's to say, but for a switcher that
 /// closed by itself ([`switcher_closed`]).
 static SWITCHES: AtomicBool = AtomicBool::new(false);
-static SAME: AtomicBool = AtomicBool::new(false);
 static SEARCH: AtomicBool = AtomicBool::new(false);
 static OPEN: AtomicBool = AtomicBool::new(false);
 static ASKED: OnceLock<fn(Ask)> = OnceLock::new();
@@ -205,7 +203,6 @@ const FOLLOW: u32 = WM_APP;
 /// `asked` runs inside the hook, as `start`'s: it may only post a message. The first one given stays.
 pub fn switcher(takes: Takes, asked: fn(Ask)) {
     _ = ASKED.set(asked);
-    SAME.store(takes.same, SeqCst);
     SEARCH.store(takes.search, SeqCst);
     SWITCHES.store(takes.on, SeqCst);
     if !takes.on {
@@ -217,7 +214,7 @@ pub fn switcher(takes: Takes, asked: fn(Ask)) {
 }
 
 fn takes() -> Takes {
-    Takes { on: SWITCHES.load(SeqCst), same: SAME.load(SeqCst), search: SEARCH.load(SeqCst) }
+    Takes { on: SWITCHES.load(SeqCst), search: SEARCH.load(SeqCst) }
 }
 
 /// The switcher closed without the keys (a click): they are everybody's again.
@@ -239,18 +236,6 @@ fn layout() -> HKL {
 /// The letter that key types by itself there, if it types one. (What would only put an accent on the next doesn't.)
 fn types(vk: u32) -> Option<char> {
     char::from_u32(unsafe { MapVirtualKeyExW(vk, MAPVK_VK_TO_CHAR, Some(layout())) }).filter(|c| !c.is_control())
-}
-
-/// The number of the key over Tab there; 0 if there is none.
-fn over_key() -> u32 {
-    unsafe { MapVirtualKeyExW(OVER_TAB, MAPVK_VSC_TO_VK, Some(layout())) }
-}
-
-/// What is written on the key over Tab, for telling of it; none if it types nothing.
-pub fn over_tab() -> Option<char> {
-    let c = unsafe { MapVirtualKeyExW(over_key(), MAPVK_VK_TO_CHAR, Some(layout())) };
-    // (The top bit says that it is an accent for the next letter.)
-    char::from_u32(c & 0x7FFF_FFFF).filter(|c| !c.is_control())
 }
 
 /// What the switcher does with a key: the hook's answer if it takes it, none if it is the others'.
@@ -288,22 +273,20 @@ fn act(switch: Switch, a: Answer) {
 
 // ---- The keys the hook isn't called for: an administrator's window has the keyboard, or Windows took the hook away
 
-/// Each hot key by its number: what it asks for. They are Alt and Tab or the key over it, with Shift for backwards.
-const HOT: [Ask; 4] = [Ask::Next, Ask::Back, Ask::Same, Ask::SameBack];
+/// Each hot key by its number: what it asks for. They are Alt and Tab, with Shift for backwards.
+const HOT: [Ask; 2] = [Ask::Next, Ask::Back];
 
 /// The same keys, asked of Windows (`RegisterHotKey`): it looks for them itself, after the hooks and before its own
 /// switcher, whoever has the keyboard. So one comes only when the hook didn't take that press, and never both.
 /// They are the thread's that asks for them: each is the key that Windows has given it there, if any.
 #[derive(Default)]
-struct HotKeys([Option<u32>; 4]);
+struct HotKeys([Option<u32>; 2]);
 
 impl HotKeys {
     /// They become those the options want now. `say`: tell of one that another program has.
     fn follow(&mut self, say: bool) {
-        let takes = takes();
-        let over = Some(over_key()).filter(|vk| takes.same && *vk != 0 && !WRITING.contains(vk));
-        let tab = takes.on.then_some(TAB);
-        for (n, (has, wanted)) in self.0.iter_mut().zip([tab, tab, over, over]).enumerate() {
+        let wanted = takes().on.then_some(TAB);
+        for (n, has) in self.0.iter_mut().enumerate() {
             if *has == wanted {
                 continue;
             }

@@ -59,8 +59,6 @@ impl Step {
 /// What a button of the tour asks for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ask {
-    /// To see it (the settings' button).
-    Open,
     To(Step),
     Leave,
     Settings,
@@ -649,7 +647,6 @@ impl Welcome {
             Ask::To(step) => self.turn(painter, chosen, step)?,
             Ask::Leave => return Ok(Said::Close),
             Ask::Settings => return Ok(Said::Settings),
-            Ask::Open => {}
         }
         Ok(Said::Nothing)
     }

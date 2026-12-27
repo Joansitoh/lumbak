@@ -52,7 +52,6 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Alt+Tab: minimised windows (`alt_tab_minimized`) | On · Off | Put away to be out of the way, or only for a moment |
 | Alt+Tab: only this monitor's windows (`alt_tab_here`) | Off · On | A monitor for each task, or one desk of several monitors |
 | Alt+Tab: one entry per app (`alt_tab_apps`) | Off · On | One thinks of windows, or of apps |
-| Alt+Tab: the key above Tab (`alt_tab_same`) | On · Off | With Alt, only through the windows of the app in front; or that key is some program's shortcut |
 | Alt+Tab: size (`alt_tab_size`) | Medium · Small · Large | Bigger pictures, or a smaller panel |
 | Alt+Tab: behind it (`alt_tab_behind`) | Nothing (`none`) · Dim the screen (`dim`) | What was being done still there to be seen, or only the panel |
 | Alt+Tab: docked to the bar (`alt_tab_docked`) | Off · On | In the middle of the screen, where one looks, or out of the bar as its other islands. Any of the three kinds |
