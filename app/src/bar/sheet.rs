@@ -113,7 +113,7 @@ fn entries() -> [Entry; Sheet::PAGES] {
     let entry = |tab, group, sign, name, about| Entry { tab, group, sign, name, about };
     [
         entry(Tab::Style, Some(say("Personalization", "Personalización")), "\u{E771}", say("Style", "Estilo"), say("How the bar, its menus and its panels look.", "El aspecto de la barra, sus menús y sus paneles.")),
-        entry(Tab::Look, None, "\u{E790}", say("Colors", "Colores"), say("The background, the accent and the corners.", "El fondo, el acento y las esquinas.")),
+        entry(Tab::Look, None, "\u{E790}", say("Colors", "Colores"), say("The background, the accent, the corners and the font.", "El fondo, el acento, las esquinas y la fuente.")),
         entry(Tab::Icons, None, "\u{E8B9}", say("Icons", "Iconos"), say("Change the look of all the icons, or of a single app's.", "Cambia el aspecto de todos los iconos o el de una sola app.")),
         entry(Tab::Content, Some(say("Taskbar", "Barra de tareas")), "\u{E90E}", say("Bar and apps", "Barra y apps"), say("Where it is, when it shows and what is on it.", "Dónde está, cuándo se ve y qué lleva.")),
         entry(Tab::Notices, None, "\u{EA8F}", say("Notifications", "Notificaciones"), say("How new ones come, and where they stay.", "Cómo llegan las nuevas y dónde se quedan.")),
@@ -1213,6 +1213,7 @@ impl Plan<'_> {
                 let glass = |to| Some(with(&|s| s.islands_glass = to));
                 let accents = icons::accents(chosen, self.free == Some(Hue::Accent));
                 let grounds = icons::grounds(chosen, self.free == Some(Hue::Ground));
+                let fonts = [("Inter", settings::Font::Inter), ("Segoe UI", settings::Font::Windows)].map(|(name, font)| (name, Some(with(&|s| s.font = font)), chosen.font == font));
                 let effects = [(say("Blurred", "Borroso"), glass(settings::Glass::Blur), !liquid), (say("Liquid", "Líquido"), glass(settings::Glass::Liquid), liquid)];
                 let mut rows = vec![
                     (
@@ -1237,6 +1238,12 @@ impl Plan<'_> {
                         say("Corners", "Esquinas"),
                         say("How rounded the bar and its panels are.", "Lo redondeados que son la barra y sus paneles."),
                         Control::Slider(Dial::Corners, chosen.corners),
+                        ours,
+                    ),
+                    (
+                        say("Font", "Fuente"),
+                        say("Of the bar, its panels and these settings. Segoe UI is Windows' own.", "La de la barra, sus paneles y estos ajustes. Segoe UI es la de Windows."),
+                        Control::Words(&fonts),
                         ours,
                     ),
                     (
@@ -2912,8 +2919,8 @@ mod tests {
         };
         assert_eq!([held(Tab::Look)?, held(Tab::Start)?], [(0, true); 2]);
         accent::follow(yellow, true);
-        // Glass and its colour (the sign of none); of the bar its edge, the monitors and what doesn't fit; where the notifications are; the calendar; of Start the kind, its mark and its place.
-        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Notices, yellow)?.inked.len(), plan(Tab::Clock, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [2, 3, 1, 1, 3]);
+        // Glass, its colour (the sign of none) and the typeface; of the bar its edge, the monitors and what doesn't fit; where the notifications are; the calendar; of Start the kind, its mark and its place.
+        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Notices, yellow)?.inked.len(), plan(Tab::Clock, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [3, 3, 1, 1, 3]);
         let start = plan(Tab::Start, yellow)?;
         let dark = accent::ink(accent::now(), accent::WORDS);
         let mark: Vec<_> = start.over.iter().filter(|(at, _)| start.inked.iter().any(|lit| inside(lit, at.x, at.y))).collect();

@@ -1898,7 +1898,7 @@ table with the reason. Measured on the release build, on the owner's PC (240 Hz,
 
 | | Budget | v1 today | A bar built this way | Checked |
 |---|---|---|---|---|
-| Program file | ≤ 5 MB | 45 MB | 3.3 MB | now |
+| Program file | ≤ 6 MB, 0.9 of them the typeface | 45 MB | 3.3 MB | now |
 | Crates in `Cargo.lock` | ≤ 40 | 538 | 44 | now |
 | Build after a one-line change (dev) | ≤ 10 s | 4-14 min (25 s live) | "seconds" | now |
 | Clean build (dev) | ≤ 90 s | — | — | by hand |

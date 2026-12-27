@@ -37,6 +37,10 @@ pub struct Painter {
     pub(crate) surfaces: CompositionGraphicsDevice,
     fonts: IDWriteFactory,
     look: IDWriteRenderingParams,
+    /// Our own typeface. (None: this Windows can't read one out of a program.)
+    inter: Option<IDWriteFontCollection>,
+    /// Whether that is what is written with, or Windows' own.
+    ours: Cell<bool>,
     /// The accent, and what has it: see `tint.rs`.
     pub(crate) live: tint::Live,
     pub(crate) cloth: Rc<Cloth>,
@@ -51,6 +55,25 @@ fn device() -> Result<(ID3D11Device, ID2D1Device)> {
         let d3d = d3d.ok_or(E_FAIL)?;
         let d2d = D2D1CreateDevice(&d3d.cast::<IDXGIDevice>()?, None)?;
         Ok((d3d, d2d))
+    }
+}
+
+/// Inter's small letters are higher than Segoe UI's, and it is wider: at this much of the size they are as high, so that both
+/// look as big and take about the same room.
+const ALIKE: f32 = 0.92;
+
+/// Inter, out of the program itself: nothing is installed, nor written anywhere.
+fn inter(fonts: &IDWriteFactory) -> Result<IDWriteFontCollection> {
+    static FILE: &[u8] = include_bytes!("../../../assets/inter/Inter.ttf");
+    unsafe {
+        let fonts: IDWriteFactory5 = fonts.cast()?;
+        let loader = fonts.CreateInMemoryFontFileLoader()?;
+        fonts.RegisterFontFileLoader(&loader)?;
+        // (With somebody who owns it, it is read where it is: without, all of it is copied.)
+        let file = loader.CreateInMemoryFontFileReference(&fonts, FILE.as_ptr().cast(), FILE.len() as u32, &fonts)?;
+        let set = fonts.CreateFontSetBuilder()?;
+        set.AddFontFile(&file)?;
+        fonts.CreateFontCollectionFromFontSet(&set.CreateFontSet()?)?.cast()
     }
 }
 
@@ -71,7 +94,8 @@ impl Painter {
                 own.GetPixelGeometry(),
                 DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC,
             )?;
-            Ok(Painter { comp: engine.comp.clone(), d3d: RefCell::new(d3d), surfaces, fonts, look: look.cast()?, live: Default::default(), cloth: engine.cloth.clone() })
+            let inter = inter(&fonts).ok();
+            Ok(Painter { comp: engine.comp.clone(), d3d: RefCell::new(d3d), surfaces, fonts, look: look.cast()?, inter, ours: Cell::new(true), live: Default::default(), cloth: engine.cloth.clone() })
         }
     }
 
@@ -87,6 +111,12 @@ impl Painter {
         unsafe { self.surfaces.cast::<ICompositionGraphicsDeviceInterop>()?.SetRenderingDevice(&d2d)? };
         self.d3d.replace(d3d);
         Ok(())
+    }
+
+    /// Write with our own typeface from now on, or with Windows'. Whether that is a change: the [`Text`]s there are stay as
+    /// they were made.
+    pub fn write_with(&self, ours: bool) -> bool {
+        self.ours.replace(ours) != ours
     }
 
     fn has(&self, family: &HSTRING) -> bool {
@@ -525,8 +555,20 @@ pub struct Text {
 }
 
 impl Text {
-    /// Windows' own typeface. `size` in physical px, `weight` from 100 to 900 (400 is regular).
+    /// The typeface chosen: ours, or Windows' own. `size` in physical px, `weight` from 100 to 900 (400 is regular).
     pub fn new(painter: &Painter, size: f32, weight: u16, colour: Color) -> Result<Self> {
+        if let (true, Some(inter)) = (painter.ours.get(), &painter.inter) {
+            let text = Self::made(painter, h!("Inter"), Some(inter), size * ALIKE, weight, DWRITE_FONT_STYLE_NORMAL, colour)?;
+            unsafe {
+                // Its lines are as high as Segoe UI's, and stand where they do: what is laid out for one is for the other.
+                text.format.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, size * 1.33, size * 1.079)?;
+                // Its titles have a cut of their own, by the size. (Windows 10 before 2004 has no way to ask for it.)
+                if let Ok(format) = text.format.cast::<IDWriteTextFormat3>() {
+                    format.SetAutomaticFontAxes(DWRITE_AUTOMATIC_FONT_AXES_OPTICAL_SIZE)?;
+                }
+            }
+            return Ok(text);
+        }
         // The typeface has a cut for reading and one for titles.
         // ponytail: chosen by physical px, so between 100 and 200 % titles of 20 to 28 px keep the
         // reading cut. Pass the screen's scale if that ever shows.
@@ -565,8 +607,12 @@ impl Text {
 
     fn cut(painter: &Painter, family: HSTRING, or: &str, size: f32, weight: u16, style: DWRITE_FONT_STYLE, colour: Color) -> Result<Self> {
         let family = if painter.has(&family) { family } else { or.into() };
+        Self::made(painter, &family, None, size, weight, style, colour)
+    }
+
+    fn made(painter: &Painter, family: &HSTRING, of: Option<&IDWriteFontCollection>, size: f32, weight: u16, style: DWRITE_FONT_STYLE, colour: Color) -> Result<Self> {
         unsafe {
-            let format = painter.fonts.CreateTextFormat(&family, None, DWRITE_FONT_WEIGHT(weight as i32), style, DWRITE_FONT_STRETCH_NORMAL, size, w!(""))?;
+            let format = painter.fonts.CreateTextFormat(family, of, DWRITE_FONT_WEIGHT(weight as i32), style, DWRITE_FONT_STRETCH_NORMAL, size, w!(""))?;
             format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
             let dots = painter.fonts.CreateEllipsisTrimmingSign(&format)?;
             format.SetTrimming(&DWRITE_TRIMMING { granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER, ..Default::default() }, &dots)?;
@@ -581,7 +627,15 @@ impl Text {
         let mut m = DWRITE_TEXT_METRICS::default();
         unsafe {
             let l = self.fonts.CreateTextLayout(&text, &self.format, room.clamp(0.0, 1e5), 1e5)?;
-            l.SetTypography(&self.figures, DWRITE_TEXT_RANGE { startPosition: 0, length: text.len() as u32 })?;
+            // Only the figures: Inter makes a hyphen as wide as one too, and "Wi-Fi" would come apart.
+            let figure = |c: &u16| (48..58).contains(c);
+            let mut at = 0;
+            for run in text.chunk_by(|a, b| figure(a) == figure(b)) {
+                if figure(&run[0]) {
+                    l.SetTypography(&self.figures, DWRITE_TEXT_RANGE { startPosition: at, length: run.len() as u32 })?;
+                }
+                at += run.len() as u32;
+            }
             l.GetMetrics(&mut m)?;
             Ok((l, m))
         }
@@ -976,6 +1030,28 @@ mod tests {
         assert!(!painter.lost());
         painter.renew()?;
         paint()
+    }
+
+    #[test]
+    fn our_own_typeface_takes_the_place_windows_does() -> Result<()> {
+        let painter = Painter::new(&Engine::new()?)?;
+        assert!(painter.inter.is_some());
+        let of = |size, weight| -> Result<_> {
+            let text = Text::new(&painter, size, weight, Color::default())?;
+            Ok(["iiii", "0000", "1111", "Reunión 日本 🙂"].map(|says| text.measure(says).unwrap()))
+        };
+        let (small, heavy, big) = (of(13.0, 400)?, of(13.0, 700)?, of(52.0, 400)?);
+        assert!(!painter.write_with(true) && painter.write_with(false));
+        let windows = of(13.0, 400)?;
+        // Another one, as high, whose figures are all as wide; it has its weights, and its cut for titles (tighter).
+        assert!(small[3].0 != windows[3].0 && small[0].1 == windows[0].1, "{small:?} {windows:?}");
+        assert!(small[1].0 == small[2].0 && heavy[3].0 > small[3].0);
+        assert!(big[3].0 < small[3].0 * 4.0 - 8.0, "{big:?} {small:?}");
+        // (A hyphen is no figure.)
+        painter.write_with(true);
+        let text = Text::new(&painter, 130.0, 400, Color::default())?;
+        assert!(text.measure("-")?.0 < text.measure("0")?.0 * 0.85);
+        Ok(())
     }
 
     #[test]

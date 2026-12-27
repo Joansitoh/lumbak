@@ -89,6 +89,15 @@ pub enum AltTabBehind {
     Dim,
 }
 
+/// What lumbak writes with, but in Windows' looks, which write with theirs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Font {
+    #[default]
+    Inter,
+    /// Segoe UI, Windows' own.
+    Windows,
+}
+
 /// What the pills of Islands are made of, and the bar of Base.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Glass {
@@ -363,6 +372,7 @@ pub struct Settings {
     pub windows11_apps: Apps,
     /// Only for ours, `Look::Islands` and `Look::Base`.
     pub islands_glass: Glass,
+    pub font: Font,
     /// The colour of that glass and of all that comes out of the bar; and how much of it covers what is behind, in
     /// hundredths ([`Dye`]).
     pub bar_tint: Tint,
@@ -514,6 +524,7 @@ impl Default for Settings {
             resume_apps: false,
             windows11_apps: Apps::default(),
             islands_glass: Glass::default(),
+            font: Font::default(),
             bar_tint: Tint::Own,
             bar_tint_strength: Dye::OWN,
             widgets: vec![Widget::Load],
@@ -752,6 +763,10 @@ impl Settings {
                 Some("liquid") => Glass::Liquid,
                 _ => Glass::Blur,
             },
+            font: match t.text("font") {
+                Some("windows") => Font::Windows,
+                _ => Font::Inter,
+            },
             bar_tint: t.text("bar_tint").map_or(d.bar_tint, Tint::parse),
             bar_tint_strength: hundredths("bar_tint_strength", d.bar_tint_strength),
             widgets: match t.list("widgets") {
@@ -916,6 +931,7 @@ impl Settings {
             ("resume_apps", Value::Bool(self.resume_apps)),
             ("windows11_apps", text(if self.windows11_apps == Apps::Left { "left" } else { "centred" })),
             ("islands_glass", text(if self.islands_glass == Glass::Liquid { "liquid" } else { "blur" })),
+            ("font", text(if self.font == Font::Windows { "windows" } else { "inter" })),
             ("bar_tint", Value::Text(self.bar_tint.text())),
             ("bar_tint_strength", Value::Real(self.bar_tint_strength as f64 / 100.0)),
             ("widgets", names(&self.widgets, &Widget::ALL)),
@@ -1142,6 +1158,7 @@ mod tests {
             resume_apps: true,
             windows11_apps: Apps::Left,
             islands_glass: Glass::Liquid,
+            font: Font::Windows,
             bar_tint: Tint::Fixed([0x14, 0x28, 0x50]),
             bar_tint_strength: 85,
             widgets: Vec::new(),
