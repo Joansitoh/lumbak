@@ -275,6 +275,9 @@ const WM_PLAY_WELCOME: u32 = WM_APP + 54;
 const WM_PLAY_MOVED: u32 = WM_APP + 60;
 /// Win+N: the pill's panel, where the notifications are, comes or goes. With 1, Win+A: the quick settings.
 const WM_NOTES_KEY: u32 = WM_APP + 61;
+/// The windows of the desktop have another order: ours must be over them. One at a time (`ORDER`).
+const WM_ORDER: u32 = WM_APP + 62;
+static ORDER: AtomicBool = AtomicBool::new(false);
 /// Posted when there is something new to know of the sound of the windows in the previews (see `cards`).
 const WM_SOUNDS: u32 = WM_APP + 31;
 /// The notifications as last read, newest first (none until the first read), and what is playing
@@ -1666,6 +1669,11 @@ fn run() -> Result<()> {
     MAIN.store(unsafe { GetCurrentThreadId() }, Relaxed);
     wins::watch(wins_changed);
     fullscreen::watch(|| post(WM_FULL));
+    fullscreen::watch_order(|| {
+        if !ORDER.swap(true, Relaxed) {
+            post(WM_ORDER);
+        }
+    });
     mark("the windows' and fullscreen's watch");
     // ponytail: the first list takes ~40 ms, nearly all of it the Apps folder's first answer (`wins::warm` has it half
     // done by now). The whole list on a worker thread if the start ever needs those too.
@@ -1945,6 +1953,9 @@ fn run() -> Result<()> {
                 bars.iter_mut().for_each(Bar::check);
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == clicks.waits && clicks.waits != 0 {
                 clicks.lapse(&mut bars, &mut opened)?;
+            } else if m.hwnd.is_invalid() && m.message == WM_ORDER {
+                ORDER.store(false, Relaxed);
+                bars.iter().for_each(|b| b.screen.keep_over());
             } else if m.hwnd.is_invalid() && m.message == WM_FULL {
                 bars.iter_mut().for_each(Bar::check);
                 // The same notice is all that tells of a window that went to another monitor.
@@ -2335,6 +2346,7 @@ fn run() -> Result<()> {
                 switcher.prepare(&chosen, &apps.all, &bars, &mut icons);
                 for (i, bar) in bars.iter_mut().enumerate() {
                     bar.check();
+                    bar.screen.keep_over();
                     bar.show(&painter, &mut icons, apps.on(i), apps.front)?;
                     // What is over an icon whose app is no more, or whose windows are others, goes.
                     if let Some((at @ (Hit::App(_) | Hit::Inside(_)), windows)) = bar.peeked() {

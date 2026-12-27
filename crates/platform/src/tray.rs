@@ -143,6 +143,13 @@ pub fn items(px: u32) -> Vec<Item> {
     list(&mut lock(&ICONS), px)
 }
 
+/// Windows' own sound, network and battery, which Explorer adds like any other program: the bar has its own of each.
+const SYSTEM: [GUID; 3] = [
+    GUID::from_u128(0x7820ae73_23e3_4229_82c1_e41cb67d5b9c),
+    GUID::from_u128(0x7820ae74_23e3_4229_82c1_e41cb67d5b9c),
+    GUID::from_u128(0x7820ae75_23e3_4229_82c1_e41cb67d5b9c),
+];
+
 fn list(icons: &mut Vec<Entry>, px: u32) -> Vec<Item> {
     icons.retain(|i| i.gone.map_or_else(|| unsafe { IsWindow(Some(HWND(i.hwnd as _))) }.as_bool(), |t| t.elapsed() < GRACE));
     // One whose picture couldn't be read when it came: read again (cheap, and only for those).
@@ -153,7 +160,7 @@ fn list(icons: &mut Vec<Entry>, px: u32) -> Vec<Item> {
         let icon = i.icon_at(px)?;
         Some(Item { key: i.key(), id: i.id(), tip: i.tip.clone(), own_tip: i.own_tip(), icon, hidden: i.hidden, hwnd: i.hwnd, callback: i.callback })
     };
-    icons.iter_mut().filter_map(item).collect()
+    icons.iter_mut().filter(|i| i.guid.is_none_or(|g| !SYSTEM.contains(&g))).filter_map(item).collect()
 }
 
 /// The process of window `hwnd` (0: no such window).

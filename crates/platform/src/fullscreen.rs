@@ -7,14 +7,16 @@ use crate::flyouts;
 use crate::wins::{class, is_app_window, shown};
 use lumbak_core::hide::Monitor;
 use std::cell::Cell;
+use std::sync::OnceLock;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect, MonitorFromWindow,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, EnumWindows, GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetForegroundWindow, GetPropW, GetWindowLongPtrW,
-    GetWindowRect, IsIconic, IsZoomed, RegisterClassW, RegisterShellHookWindow, RegisterWindowMessageW, WNDCLASSW, WS_CAPTION,
+    CreateWindowExW, DefWindowProcW, EVENT_OBJECT_REORDER, EnumWindows, GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetDesktopWindow, GetForegroundWindow, GetPropW, GetWindowLongPtrW,
+    GetWindowRect, IsIconic, IsZoomed, RegisterClassW, RegisterShellHookWindow, RegisterWindowMessageW, WINEVENT_OUTOFCONTEXT, WNDCLASSW, WS_CAPTION,
     WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP, WS_THICKFRAME,
 };
 use windows::core::{BOOL, w};
@@ -123,6 +125,21 @@ pub fn watch(changed: fn()) -> bool {
         SHELLHOOK.set(RegisterWindowMessageW(w!("SHELLHOOK")));
         RegisterShellHookWindow(h).as_bool()
     }
+}
+
+static REORDERED: OnceLock<fn()> = OnceLock::new();
+
+/// Call `changed` when the windows of the desktop change their order. Once, from the thread with the message loop;
+/// `changed` must only leave word, as `watch`'s. False if Windows refused.
+pub fn watch_order(changed: fn()) -> bool {
+    unsafe extern "system" fn heard(_: HWINEVENTHOOK, _: u32, h: HWND, _: i32, _: i32, _: u32, _: u32) {
+        // (Lists and the like tell of their own insides too.)
+        if let Some(changed) = REORDERED.get().filter(|_| h == unsafe { GetDesktopWindow() }) {
+            changed();
+        }
+    }
+    _ = REORDERED.set(changed);
+    !unsafe { SetWinEventHook(EVENT_OBJECT_REORDER, EVENT_OBJECT_REORDER, None, Some(heard), 0, 0, WINEVENT_OUTOFCONTEXT) }.is_invalid()
 }
 
 unsafe extern "system" fn told(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {

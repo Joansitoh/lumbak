@@ -195,6 +195,22 @@ impl Screen {
         unsafe { _ = SetWindowPos(h, on.then_some(HWND_TOPMOST), 0, 0, 0, 0, if on { still | SWP_SHOWWINDOW } else { still | SWP_NOZORDER | SWP_HIDEWINDOW }) };
     }
 
+    /// Over everything again, if a common window got above: Windows puts what is always on top behind a full-screen app,
+    /// and leaves it there when that one goes.
+    pub fn keep_over(&self) {
+        let sunk = |h: HWND| unsafe {
+            let above = std::iter::successors(GetWindow(h, GW_HWNDPREV).ok(), |&h| GetWindow(h, GW_HWNDPREV).ok());
+            // (They change as they are read. No desktop has that many.)
+            let common = |h: HWND| IsWindowVisible(h).as_bool() && GetWindowLongPtrW(h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0;
+            IsWindowVisible(h).as_bool() && above.take(2000).any(common)
+        };
+        for h in [self.showing, self.input] {
+            if sunk(h) {
+                Self::raise(h, true);
+            }
+        }
+    }
+
     /// Both windows where the monitor is: a display change may have pushed them off it.
     pub fn place(&self) {
         let r = self.rect;

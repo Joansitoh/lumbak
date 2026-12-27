@@ -740,6 +740,9 @@ impl Bar {
             self.fasten()?;
         }
         self.open = to;
+        if to.is_some() {
+            self.screen.keep_over();
+        }
         self.lay()?;
         self.stage()
     }

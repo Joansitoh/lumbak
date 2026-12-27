@@ -18,6 +18,11 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - lumbak updates itself to this version and offers to bring your settings and pins over. What you don't bring is not kept.
 - Some designs, widgets and options of the version before are not in this one yet.
 
+### Fixed
+
+- lumbak and its panels are always over your windows: after a full-screen game they could stay behind them.
+- The volume shows once: Windows' own icon no longer comes in among the tray's.
+
 ## 2026-12-25
 
 ### New

@@ -1,35 +1,17 @@
-# Puts the release build in place as the taskbar of this PC: the copy that runs is asked to end (so it
-# gives Windows' taskbar back), the file is swapped and it starts again. What it says goes to last.log in its data folder.
-# Another taskbar program is not ours to stop: end it first. To go back: end this one the same way.
-# This copy is not the installed one: it has a folder, a file name (the old lumbak closes and deletes by the name lumbak.exe) and
-# data of its own. Out of its place, and with --data, it never updates itself, installs, or touches what the old lumbak has.
+# Installs the release build on this PC, the way an update does: the taskbar that runs ends, gives its place to this one,
+# and it starts again. Its version is the one the next nightly would have, so that later ones still come by themselves.
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
-$place = Join-Path $env:LOCALAPPDATA 'Programs\lumbak2'; $exe = Join-Path $place 'lumbak2.exe'; $data = Join-Path $env:LOCALAPPDATA 'lumbak2'
+$env:LUMBAK_VERSION = "2.0.0-nightly.$(git rev-list --count HEAD)"
 cargo build --release -p lumbak; if ($LASTEXITCODE) { exit 1 }
-# (The task at log on, which an earlier build made: with no --data it would start this one on the installed one's settings.)
-$with = "--take --data `"$data`""
-$task = Get-ScheduledTask "lumbak2 ($env:USERNAME)" -ErrorAction SilentlyContinue
-if ($task -and $task.Actions[0].Arguments -ne $with) { $task.Actions[0].Arguments = $with; $task | Set-ScheduledTask | Out-Null }
-# (Asked through its window, as a click on Quit would, so that it puts things back. taskkill finds no window to ask.)
-Add-Type 'using System; using System.Runtime.InteropServices; public class Bar {
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr after, string cls, string title);
-  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); }'
-Get-Process lumbak2 -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and $_.CommandLine -notmatch '--guard' } | ForEach-Object {
-    $h = [IntPtr]::Zero
-    while (($h = [Bar]::FindWindowEx([IntPtr]::Zero, $h, 'lumbak2-input', [NullString]::Value)) -ne [IntPtr]::Zero) {
-        $id = 0; [void][Bar]::GetWindowThreadProcessId($h, [ref]$id)
-        if ($id -eq $_.Id) { [void][Bar]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); break }   # WM_CLOSE
-    }
-    if (-not $_.WaitForExit(8000)) { throw 'the running copy did not end' }
-}
-# (Its guard runs from the same file, and ends a moment after it.)
-foreach ($try in 1..50) { if (-not (Get-Process lumbak2 -ErrorAction SilentlyContinue | Where-Object Path -eq $exe)) { break }; Start-Sleep -Milliseconds 200 }
-New-Item -ItemType Directory -Force $place, $data | Out-Null
-Copy-Item target/release/lumbak.exe $exe -Force
-# (Started with nothing of ours in its hands: whoever waits for this script's output would wait for the bar's.)
-$p = Start-Process $exe -ArgumentList $with -PassThru
-Start-Sleep 3; $p.Refresh()
-if ($p.HasExited) { Get-Content (Join-Path $data 'last.log'); throw "it ended at once ($($p.ExitCode))" }
-"lumbak2 is the taskbar (process $($p.Id))"
+# (A copy: whoever builds meanwhile needs the file.)
+$setup = Join-Path $env:TEMP 'lumbak-live-setup.exe'
+Copy-Item target/release/lumbak.exe $setup -Force
+$p = Start-Process $setup -ArgumentList '/S /UPDATE /R /ARGS --updated' -PassThru
+if (-not $p.WaitForExit(60000)) { throw 'it is still installing after a minute' }
+if ($p.ExitCode) { throw "it did not install ($($p.ExitCode))" }
+$place = Join-Path $env:LOCALAPPDATA 'Programs\lumbak\lumbak.exe'
+if ((Get-FileHash $place).Hash -ne (Get-FileHash $setup).Hash) { throw 'the installed file is not this build' }
+foreach ($try in 1..25) { if (Get-Process lumbak -ErrorAction SilentlyContinue | Where-Object Path -eq $place) { break }; Start-Sleep -Milliseconds 200 }
+if (-not (Get-Process lumbak -ErrorAction SilentlyContinue | Where-Object Path -eq $place)) { throw 'it did not start again' }
+"installed: $env:LUMBAK_VERSION ($(git rev-parse --short HEAD))"

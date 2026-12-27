@@ -57,6 +57,17 @@ fn a_change_of_one_never_seen() {
     assert_eq!(update(&mut icons, false, &n), (true, true));
 }
 
+/// Explorer's own speaker came to stand beside ours.
+#[test]
+fn windows_own_sound_is_not_listed() {
+    let mut icons = Vec::new();
+    for id in [0x7820ae73_23e3_4229_82c1_e41cb67d5b9c, 0x7820ae78_23e3_4229_82c1_e41cb67d5b9c] {
+        update(&mut icons, false, &Notify { guid: Some(GUID::from_u128(id)), ..add(1) });
+    }
+    let shown: Vec<String> = list(&mut icons, 256).into_iter().map(|i| i.id).collect();
+    assert_eq!(shown, ["7820AE78-23E3-4229-82C1-E41CB67D5B9C"]); // (what takes a USB stick out safely stays)
+}
+
 #[test]
 fn a_guid_is_the_icon_whatever_its_window() {
     let mut icons = Vec::new();
