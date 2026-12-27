@@ -1766,13 +1766,12 @@ blur's at 6.9, and 2.5 MB of private memory in both. As it is now:
 
 | | Glass | Liquid |
 |---|---|---|
-| Private memory | 1.9 MB | to be measured |
-| Threads | 4-5 | to be measured (one more of ours) |
+| Private memory, the whole program | 18.5 MB | 20.7 MB |
+| Threads, Windows' included | 21 | 22 |
 | Graphics driver loaded | no | no |
-| Processor, nothing changing behind | under 0.1 Mcycles/s | to be measured |
-| Processor, something changing 100 times a second behind a glass | under 0.1 | to be measured |
-| Processor, a window dragged behind | under 0.1 | to be measured |
-| Graphics card, something moving behind (the desktop's) | to be measured | to be measured |
+| Processor, nothing changing behind | 1.7 Mcycles/s | 2.4 |
+| Processor, a window that goes up and down behind, 100 times a second | 1.7 | 2.8 |
+| Graphics card, something moving behind (the desktop's) | not measured | not measured: Windows' counter says 0 for both |
 | Visuals for each glass, besides the blur's | — | 53, and 3 on no window |
 
 ## Who paints, who moves
