@@ -356,9 +356,11 @@ could be before it. `app/src/desk.rs` has them while they are open, one for all 
 - *The hand.* A press on the text has the pointer until it comes up (`notes_press`, `notes_drag`, `notes_drop`), and there the pointer is a beam (`bar::note_beam`). Esc leaves one thing at a time: the name of a notebook, the times to be reminded
   at, the note where it is alone, the search, and then the subview.
 
-*The mail's* (`app/src/bar/quick/subview/mail.rs`) has three pages, and back goes one at a time: the messages by day, all or the unread ones; the mailboxes, each with how
-it is; and adding one. The gear goes from the first to the second and back, from the same place; with no mailbox there is only the third. Which list shows stays under the head while
-the messages roll.
+*The mail's* (`app/src/bar/quick/subview/mail.rs`) has four pages, and back goes one at a time: the messages, all or the unread ones, each day a card; one message; the
+mailboxes, each with how it is; and adding one. The gear goes from the list to the mailboxes and back, from the same place; with no mailbox there is only the last. Which list shows
+stays under the head while the messages roll.
+- *It is no higher than* `HIGH` (560 at 100 %, less on a low screen: `view_around`), and the rest rolls. A page keeps the height the subview had, so nothing jumps from one to the
+  other; only with no mailbox is it as high as its form.
 - *It shows a copy* that `Bar::mail` makes of what the engine has, only while the subview is open: after each word of the engine's (`WM_MAIL`), a click or a key, and then the panel is
   told again as for anything else. Closed, a bar has only how many are unread.
 - *When it is read* is `mail::look`'s, at the end of each turn of the loop: `opens` as it comes, `show(true)` only while the panel is open with the tile or the subview in sight, and
@@ -366,7 +368,11 @@ the messages roll.
 - *A mailbox is added* by its address: its provider is known by it, and says what password it takes and where that is made. While the user is on that page the panel stays, though it
   loses the keyboard, and a click in it takes it back. Of another domain the server is asked for only once it wasn't found.
 - *The password* is in a `Field::secret`: seen as dots, never given out, and cleared once handed over, or as the subview goes. What was copied comes in a `Secret`, for that line and no other.
-- *A click on a message* opens the web page of its mailbox, one of the fixed ones of `core::mail::PROVIDERS`, and nothing that a message says. One of another domain answers nothing.
+- *A click on a message* opens it in there: who, the subject whole, when, the mailbox it came to, its text and the names of what it brings. Its circle, who wrote and the subject are the
+  row's own, which travel and scale to the page and back (`mail_travels`); the rest fades. In the place of the lists are the messages at its sides and a key that opens the mailbox in
+  the browser: the web page of its provider, one of the fixed ones of `core::mail::PROVIDERS`, and nothing that a message says. One of another domain has no such key.
+- *The text* is asked for as the page opens (`Mail::reads`) and dropped as it shuts. Until it is here the page says so, and what fails is said there with a key to try again. It is
+  only text: a link in it can't be clicked.
 
 *The volume mixer* is the second half of the sound's subview, under the outputs, and the button under the volume goes straight to it: a row for each app that holds a session on the default output, with its icon, its
 name, its own slider and a glyph that mutes it, Windows' own sounds after them, and at its end Windows' own mixer, for what this one doesn't do (another
@@ -568,15 +574,21 @@ every figure, ring and bar to what is left. One that isn't signed in is not told
    folders of their own, and ask nobody.
 
 **The mailboxes.** (The engine. What shows them is a subview of the quick settings.) `core::mail` knows the providers, what is asked of a
-server and what its answers mean (`imap`), what a message's header says (`header`) and how one is told in a list (`told`); `platform::mail` has the connection and the passwords;
-`app/src/mail.rs` says when, and is what the view asks: `opens`, `again`, `show`, `add`, `adding`, `cancel`, `remove`, `boxes`, `list`, `unread`.
+server and what its answers mean (`imap`), what a message's header says (`header`), what its text is (`body`) and how one is told in a list (`told`); `platform::mail` has the connection and the passwords;
+`app/src/mail.rs` says when, and is what the view asks: `opens`, `again`, `show`, `add`, `adding`, `cancel`, `remove`, `boxes`, `list`, `unread`, `reads`, `text`.
 
 - *When it reads*: when the view opens and what is known is older than a minute, when the user asks, and every five minutes on the clock's own minute only
   while something shows how many are unread (`Mail::show`). One thread reads them one after another, leaves word of each (`WM_MAIL`) and ends with the
   last. With no mailbox there is nothing: no thread, no connection, no timer. A password that wasn't taken is tried again only when the user asks.
 - *What it reads*: of the inbox, the last 30 messages and the last 30 unread, and how many are unread. Only `From`, `Subject`, `Date` and the flags, by
-  EXAMINE and BODY.PEEK: nothing is marked, moved or deleted, and no body is asked for. The date is the sender's to write: one from the future, or none, goes by
+  EXAMINE and BODY.PEEK: nothing is marked, moved or deleted. The date is the sender's to write: one from the future, or none, goes by
   the message that came before it.
+- *A message's text* is asked for only when the user opens it, one at a time and on its own thread, by its number (`UID FETCH … BODY.PEEK[]<0.262144>`) and only if
+  the server still counts its messages the same way (UIDVALIDITY); else it is said to be gone. It stays unread there. Only its first 256 KB come, and 20,000 letters of them are shown,
+  with a line that says there is more. It is kept in memory while it is open, and no longer.
+- *What a message says is somebody else's too* (`core::mail::body`): its parts are gone through with a list, not by calling itself, and how many and how deep has a ceiling. Its plain
+  text is taken; where there is only HTML, its words are, by a small reader that knows no styles, scripts nor pictures. Nothing in it is fetched, run or opened, and of what is attached
+  only the names and sizes are told. The tests cut and change its bytes.
 - *The password goes to its server and nowhere else*, inside TLS from the first byte on port 993. Windows' own sockets (`StreamSocket`) look at the
   certificate and its name; there is no other way to connect, so none to fall back to. Of a known provider the server is the table's, whatever the settings say. Of
   another domain with no server given, `imap.` and `mail.` of that same domain are knocked at, with no password. Mozilla's list isn't asked
@@ -588,7 +600,7 @@ server and what its answers mean (`imap`), what a message's header says (`header
   (`lumbak:mail:<address>`), kept only once its server took it. A `Mailbox` prints as "Mailbox", a `Secret` can't be printed, and what fails is said by its
   kind (`core::mail::Fail`).
 - *Outlook.com, Hotmail and Microsoft 365 can't be added*: they only take a sign-in on Microsoft's page, for which lumbak would have to be registered there.
-- `--fake-mail` plays all of it with made-up people in some 30 s, and says on stderr only how many. No trial reads a real mailbox nor looks at a password.
+- `--fake-mail` plays all of it with made-up people in some 40 s, a message opened in the subview among it, and says on stderr only how many. No trial reads a real mailbox nor looks at a password.
 
 **The peripherals' pill.** `platform::devices` finds what is connected and asks each its battery in the ways v1 found, one after another: Windows' own
 word for what is by Bluetooth, the standard reports, and a file for each maker's own (`devices/brands`). `app/src/devices.rs` says when,

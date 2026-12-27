@@ -1,15 +1,17 @@
-//! The mail's subview: the last messages of all the user's mailboxes, by day; the mailboxes, each with how it is; and adding one.
-//! Three pages of the same subview: the gear goes from the first to the mailboxes and back, and with no mailbox there is only the
-//! last. What is read, when, and what is kept is `crate::mail`'s: here it is only shown, from a copy that lasts while it is seen.
+//! The mail's subview: the last messages of all the user's mailboxes, by day; one of them, with what it says; the mailboxes, each
+//! with how it is; and adding one. Four pages of the same subview, in cards: a click on a message goes to it, the gear from the list
+//! to the mailboxes and back, and with no mailbox there is only the last. The panel stays as high as the list has been. What is read,
+//! when, and what is kept is `crate::mail`'s: here it is only shown, from a copy that lasts while it is seen.
 //!
 //! **All of it is the user's mail.** Nothing here is printed or written anywhere, a password is a dot for each letter from the
 //! moment it is typed and is cleared as soon as it is handed over or the subview goes, and what a message says is somebody
-//! else's text, already made one short line by `core::mail::header`. A page that is opened is always one of the fixed ones of
-//! `core::mail::PROVIDERS`.
+//! else's text, already cleaned by `core::mail`: its links are words, and nothing in it is opened. A page that is opened is always
+//! one of the fixed ones of `core::mail::PROVIDERS`.
 use super::*;
 use crate::bar::start::written;
-use crate::mail::{Kept, Mail};
+use crate::mail::{Kept, Mail, Sees};
 use lumbak_core::field::{Field, Way};
+use lumbak_core::mail::body::Body as Says;
 use lumbak_core::mail::told::{Day, day, hue, letter};
 use lumbak_core::mail::{Fail, Mailbox, Provider, Secret, Which};
 use lumbak_core::month::Date;
@@ -22,14 +24,33 @@ const LONG: usize = 320;
 /// The most messages that are shown.
 // ponytail: each is a picture of its own, some 64 KB at 100 %. Painting only those near what shows if more are missed.
 const MOST: usize = 40;
-/// The lists, and what they and the air under them take from what rolls.
+/// The panel is never higher with the mail in it.
+pub(super) const HIGH: f32 = 560.0;
+/// The lists, or what there is to do with a message, and what they and the air under them take from what rolls.
 const CHIP: f32 = 28.0;
 const LISTS: f32 = CHIP + 8.0;
+/// A card's corners, and from its side to what is in it; and from its top to its first message, under the name of its day.
+const CORNER: f32 = 18.0;
+const IN: f32 = 16.0;
+const DAY: f32 = 32.0;
 /// A message, and the least of a mailbox; the circle of who it is from, and where its words start.
 const MESSAGE: f32 = 52.0;
 const MAILBOX: f32 = 56.0;
 const ROUND: f32 = 32.0;
 const WORDS: f32 = 56.0;
+/// The same circle on the message's page; and how big who it is from and its subject are written there.
+const FACE: f32 = 40.0;
+const FROM: f32 = 15.0;
+const ABOUT: f32 = 16.0;
+/// How big those three are in the list, of what they are on the page. (The bar's `face` and `dim`.)
+const LESS: [f32; 3] = [ROUND / FACE, 13.0 / FROM, 12.5 / ABOUT];
+/// The arrows to the messages at its sides; and a file's line.
+const STEP: f32 = 34.0;
+/// The mail's sign where one is added.
+const BADGE: f32 = 52.0;
+const FILE: f32 = 26.0;
+/// How much of a text is painted together, in letters and in lines.
+const TOGETHER: (usize, usize) = (1500, 60);
 /// A box to write in, and a button as wide as the panel.
 const WRITES: f32 = 40.0;
 const PRESSED: f32 = 36.0;
@@ -39,6 +60,8 @@ const HUES: [[u8; 3]; 8] = [[128, 84, 208], [38, 104, 208], [192, 80, 40], [36, 
 const RED: Color = Color { A: 255, R: 196, G: 43, B: 28 };
 const WARNS: &str = "\u{E7BA}";
 const BIN: &str = "\u{E74D}";
+const CLIP: &str = "\u{E723}";
+const ENVELOPE: &str = "\u{E715}";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Page {
@@ -46,6 +69,7 @@ enum Page {
     List,
     Boxes,
     Add,
+    Message,
 }
 
 /// A line of the page that adds one.
@@ -60,8 +84,12 @@ pub enum Slot {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Act {
     Which(Which),
-    /// That message, in the order shown.
+    /// That message, in the order shown; the one after the open one, or before it; and that one asked for again.
     Message(usize),
+    Step(bool),
+    Retry,
+    /// Its mailbox on the web.
+    Web,
     Again,
     /// To the mailboxes, or back from them.
     Boxes,
@@ -94,8 +122,19 @@ pub enum Bit {
     /// Behind the list that shows; and each list, by its name.
     Chosen,
     List(Which, String),
+    /// What is behind some of them; and the name of a day.
+    Card(String),
     Day(String),
     Message(String),
+    /// Of the open message: who it is from, in a circle and by name, and its subject, whose first line comes from the list; a part of
+    /// what it says; a file; and what there is to do with it.
+    Round(String),
+    From(String),
+    About(String, bool),
+    Text(String),
+    File(String),
+    Web(String),
+    Step(bool),
     Said(String),
     /// A row that goes somewhere, by what it says.
     Goes(String),
@@ -137,10 +176,18 @@ struct Shown {
     read: bool,
 }
 
+#[derive(Clone)]
 struct Message {
-    /// All that is painted, and whose it is.
+    /// All that is painted, and whose it is; that begins with which one it is.
     key: String,
-    web: Option<&'static str>,
+    which: String,
+    /// The mailbox it came to, and its number there.
+    to: String,
+    id: u32,
+    web: Option<&'static Provider>,
+    /// The address it is from, and its whole date.
+    address: String,
+    when: String,
     letter: String,
     hue: usize,
     from: String,
@@ -148,6 +195,24 @@ struct Message {
     day: String,
     time: String,
     unread: bool,
+}
+
+/// The message that is open.
+struct Open {
+    m: Message,
+    /// What it says. None: it is on its way.
+    came: Option<std::result::Result<Says, Fail>>,
+    /// It took the place of the one before it, 1, or of the one after it, -1.
+    from: f32,
+}
+
+/// What it showed the last time it was laid.
+#[derive(Clone, PartialEq)]
+struct Laid {
+    page: Page,
+    which: Which,
+    /// The message that was open.
+    open: String,
 }
 
 /// What is known of the address that is being written.
@@ -271,8 +336,11 @@ pub(in crate::bar) struct Desk {
     /// The mailbox that goes away at another press; and that one went, but Windows kept its password.
     armed: Option<String>,
     left: bool,
-    /// What it showed the last time it was laid.
-    laid: Option<(Page, Which)>,
+    open: Option<Open>,
+    laid: Option<Laid>,
+    /// How far down the list was when a message was opened; and how high the panel has been with it, px.
+    at: f32,
+    tall: f32,
 }
 
 impl Desk {
@@ -283,7 +351,7 @@ impl Desk {
 
     /// It is gone. What was being added stays only if the user went for its password or its server is still thinking; and never the password.
     pub fn shut(&mut self) {
-        (self.told, self.armed, self.left, self.laid) = (None, None, false, None);
+        (self.told, self.armed, self.left, self.laid, self.open, self.tall) = (None, None, false, None, None, 0.0);
         if let Some(form) = self.form.as_mut().filter(|form| form.went || form.sent) {
             form.password.clear();
         } else {
@@ -293,12 +361,12 @@ impl Desk {
 
     /// To the page before. False: there is none.
     pub fn back(&mut self) -> bool {
-        self.form = None;
+        (self.form, self.open) = (None, None);
         (self.armed, self.left) = (None, false);
         let any = self.told.as_ref().is_some_and(|told| !told.boxes.is_empty());
         self.page = match self.page {
             Page::Add if any => Page::Boxes,
-            Page::Boxes => Page::List,
+            Page::Boxes | Page::Message => Page::List,
             Page::List | Page::Add => return false,
         };
         true
@@ -319,13 +387,14 @@ impl Desk {
         match self.page {
             Page::Boxes => crate::say("Mailboxes", "Buzones"),
             Page::Add if any => crate::say("Add a mailbox", "Añadir un buzón"),
+            Page::Message => crate::say("Message", "Mensaje"),
             Page::List | Page::Add => crate::say("Mail", "Correo"),
         }
     }
 
     /// What is at its end, from there back.
     pub(in crate::bar::quick) fn buttons(&self) -> Vec<(Key, &'static str, Act)> {
-        if self.told.as_ref().is_none_or(|told| told.boxes.is_empty()) {
+        if self.page == Page::Message || self.told.as_ref().is_none_or(|told| told.boxes.is_empty()) {
             return Vec::new();
         }
         let gear = (Key::Aside(Tile::Mail), "\u{E713}", Act::Boxes);
@@ -333,9 +402,23 @@ impl Desk {
         if self.page == Page::Add { vec![gear] } else { vec![gear, again] }
     }
 
-    /// How high the lists are, which don't roll.
+    /// How high the lists are, or what there is to do with a message, which don't roll.
     pub fn over(&self) -> f32 {
-        if self.page == Page::List && self.told.is_some() { LISTS } else { 0.0 }
+        if matches!(self.page, Page::List | Page::Message) && self.told.is_some() { LISTS } else { 0.0 }
+    }
+
+    /// That message, of those shown, is opened.
+    fn opened(&mut self, n: usize, from: f32) {
+        if let Some(m) = self.told.as_ref().and_then(|told| told.messages.get(n)) {
+            (self.open, self.page) = (Some(Open { m: m.clone(), came: None, from }), Page::Message);
+        }
+    }
+
+    /// The one after the open one in the list, or before it.
+    fn beside(&self, next: bool) -> Option<usize> {
+        let (told, open) = (self.told.as_ref()?, self.open.as_ref()?);
+        let now = told.messages.iter().position(|m| m.which == open.m.which)?;
+        if next { Some(now + 1).filter(|n| *n < told.messages.len()) } else { now.checked_sub(1) }
     }
 
     /// How the mailboxes are now. `viewed`: what they say is seen, and not only how many are unread.
@@ -352,9 +435,12 @@ impl Desk {
             return;
         }
         self.told = Some(self.tell(mails));
+        if let Some(open) = self.open.as_mut().filter(|open| open.came.is_none()) {
+            open.came = mails.text(&open.m.to, open.m.id).cloned();
+        }
         // (With no mailbox there is nothing to see but how one is added.)
         if mails.boxes().is_empty() {
-            self.page = Page::Add;
+            (self.page, self.open) = (Page::Add, None);
         }
         if self.page != Page::Add {
             self.form = None;
@@ -372,8 +458,9 @@ impl Desk {
             let at = m.at.map(crate::lang::local);
             let (day, time) = at.map_or_else(|| (crate::say("No date", "Sin fecha").into(), String::new()), |at| (called(&at, today), crate::lang::time(Some(&at), false)));
             let subject = if m.subject.is_empty() { crate::say("(No subject)", "(Sin asunto)").into() } else { m.subject.clone() };
-            let key = [of.address(), &m.id.to_string(), &m.from, &subject, &time, if m.unread { "1" } else { "" }].join("\n");
-            Message { key, web: of.provider().map(|p| p.web), letter: letter(&m.from), hue: hue(&m.address, &m.from, HUES.len()), from: m.from.clone(), subject, day, time, unread: m.unread }
+            let (which, when) = (format!("{}\n{}\n", of.address(), m.id), at.as_ref().map_or_else(String::new, whole));
+            let key = [&*which, &m.from, &subject, &time, if m.unread { "1" } else { "" }].join("\n");
+            Message { key, which, to: of.address().into(), id: m.id, web: of.provider(), address: m.address.clone(), when, letter: letter(&m.from), hue: hue(&m.address, &m.from, HUES.len()), from: m.from.clone(), subject, day, time, unread: m.unread }
         });
         Told { messages: messages.collect(), more, busy: mails.boxes().iter().any(|kept| kept.busy), boxes: mails.boxes().iter().map(shown).collect() }
     }
@@ -400,9 +487,73 @@ fn called(at: &SYSTEMTIME, today: Date) -> String {
         Day::Other { this_year: true } => w!("dddd d MMM"),
         Day::Other { this_year: false } => w!("d MMM yyyy"),
     };
-    let text = crate::lang::date(at, how);
+    begun(&crate::lang::date(at, how))
+}
+
+/// With a capital, as what a line starts with.
+fn begun(text: &str) -> String {
     let mut letters = text.chars();
     letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default()
+}
+
+/// What opens its mailbox on the web.
+fn web(of: &Provider) -> String {
+    let name = of.name;
+    crate::say(format!("Open {name} in the browser"), format!("Abrir {name} en el navegador"))
+}
+
+/// The whole date of a message.
+fn whole(at: &SYSTEMTIME) -> String {
+    format!("{}, {}", begun(&crate::lang::date(at, w!("dddd d MMM yyyy"))), crate::lang::time(Some(at), false))
+}
+
+/// How long a file is.
+fn size(bytes: usize) -> String {
+    match bytes as f32 / 1024.0 {
+        kb @ ..1000.0 => format!("{:.0} KB", kb.max(1.0)),
+        kb => format!("{:.1} MB", kb / 1024.0).replace('.', &crate::lang::numbers().point),
+    }
+}
+
+/// A text in parts that are painted one by one, each with whole lines of it, unless one is as long as all that.
+fn in_parts(text: &str) -> Vec<&str> {
+    let (mut all, mut rest) = (Vec::new(), text);
+    while !rest.is_empty() {
+        let (mut lines, mut end, mut space) = (0, None, None);
+        let mut letters = rest.char_indices();
+        for (at, c) in letters.by_ref().take(TOGETHER.0) {
+            match c {
+                '\n' => (lines, end) = (lines + 1, Some(at)),
+                ' ' => space = Some(at),
+                _ => {}
+            }
+            if lines == TOGETHER.1 {
+                break;
+            }
+        }
+        // (What is left is all of it, or it is cut at a line's end, at a word's, or wherever.)
+        let over = letters.next().map(|(at, _)| at);
+        let Some(at) = over.map(|over| end.or(space).unwrap_or(over)) else {
+            all.push(rest);
+            break;
+        };
+        let (part, more) = rest.split_at(at);
+        all.push(part);
+        rest = more.strip_prefix(['\n', ' ']).unwrap_or(more);
+    }
+    all
+}
+
+/// How much of `text` fits in a line of `room`, by its words. (None fits: all of it.)
+fn first_line(pen: &Text, text: &str, room: f32) -> Result<usize> {
+    let mut end = 0;
+    for at in text.match_indices(' ').map(|(at, _)| at).chain([text.len()]) {
+        if pen.measure(text.get(..at).unwrap_or_default())?.0 > room {
+            break;
+        }
+        end = at;
+    }
+    Ok(if end == 0 { text.len() } else { end })
 }
 
 /// How a mailbox is, in plain words.
@@ -433,6 +584,7 @@ fn why(fail: Fail) -> &'static str {
         Fail::Rejected => say("The address or the password was refused. Paste it again, or make a new one.", "Ha rechazado la dirección o la contraseña. Vuelve a pegarla o crea otra."),
         Fail::Busy => say("Its server is busy. Try again in a few minutes.", "Su servidor está ocupado. Prueba dentro de unos minutos."),
         Fail::Unexpected => say("Its server answered something lumbak doesn't understand. Try again later.", "Su servidor ha respondido algo que lumbak no entiende. Prueba más tarde."),
+        Fail::Gone => say("This message isn't in the mailbox any more.", "Este mensaje ya no está en el buzón."),
         Fail::NotKept => say("Windows didn't keep the password. Paste it again.", "Windows no ha guardado la contraseña. Vuelve a pegarla."),
     }
 }
@@ -455,19 +607,41 @@ pub struct Seen {
     counts: bool,
     views: bool,
     adds: bool,
+    /// The message that is open.
+    reads: Option<u32>,
+}
+
+/// What the trial does here.
+pub fn plays(bars: &mut [Bar], mails: &mut Mail, chosen: &mut lumbak_core::settings::Settings, what: Sees) -> Result<()> {
+    let Some(bar) = bars.first_mut() else { return Ok(()) };
+    match what {
+        Sees::Opens => {
+            bar.open(Some(Panel::Quick))?;
+            bar.quick_view(Tile::Mail);
+        }
+        Sees::Message => _ = bar.mail_does(Act::Message(1), mails, chosen),
+        Sees::Next => _ = bar.mail_does(Act::Step(true), mails, chosen),
+        Sees::Back => bar.quick_back(),
+        Sees::Shuts => bar.open(None)?,
+    }
+    Ok(())
 }
 
 /// At the end of each turn of the loop: by itself the mail is read only while something shows how many are unread, and what is old as
-/// its view opens; and one nobody waits for any more isn't added. True: there is something to tell the bars.
+/// its view opens; what a message says while that one is open; and one nobody waits for any more isn't added. True: there is something to tell the bars.
 pub fn look(bars: &[Bar], mails: &mut Mail, seen: &mut Seen) -> bool {
     let any = |is: fn(&Bar) -> bool| bars.iter().any(is);
-    let now = Seen { counts: any(Bar::mail_counts), views: any(Bar::mailing), adds: any(|bar| bar.quick.mail.form.as_ref().is_some_and(|form| form.sent)) };
+    let open = bars.iter().find_map(Bar::mail_open);
+    let now = Seen { counts: any(Bar::mail_counts), views: any(Bar::mailing), adds: any(|bar| bar.quick.mail.form.as_ref().is_some_and(|form| form.sent)), reads: open.map(|open| open.1) };
     let was = std::mem::replace(seen, now);
     if now.counts != was.counts {
         mails.show(now.counts);
     }
     if now.views && !was.views {
         mails.opens();
+    }
+    if open.is_some() || was.reads.is_some() {
+        mails.reads(open);
     }
     if was.adds && !now.adds {
         mails.cancel();
@@ -479,6 +653,11 @@ impl Bar {
     /// The mail's subview is open.
     fn mailing(&self) -> bool {
         self.viewing() && self.quick.view == Some(Tile::Mail)
+    }
+
+    /// The message that is open: its mailbox, and its number.
+    fn mail_open(&self) -> Option<(&str, u32)> {
+        self.quick.mail.open.as_ref().filter(|_| self.mailing()).map(|open| (&*open.m.to, open.m.id))
     }
 
     /// Something shows how many are unread: that subview, or its tile.
@@ -554,10 +733,19 @@ impl Bar {
         desk.left = false;
         match act {
             Act::Which(which) => desk.which = Some(which),
-            Act::Message(n) => {
-                let web = desk.told.as_ref().and_then(|told| told.messages.get(n)?.web);
-                return web.map_or(Asked::Nothing, Asked::Web);
+            Act::Message(n) => desk.opened(n, 0.0),
+            Act::Step(next) => {
+                if let Some(n) = desk.beside(next) {
+                    desk.opened(n, if next { 1.0 } else { -1.0 });
+                }
             }
+            Act::Retry => {
+                if let Some(open) = &mut desk.open {
+                    open.came = None;
+                    mails.reads_again();
+                }
+            }
+            Act::Web => return desk.open.as_ref().and_then(|open| open.m.web).map_or(Asked::Nothing, |of| Asked::Web(of.web)),
             Act::Again => {
                 mails.again();
                 if !mails.boxes().iter().any(|kept| kept.busy) {
@@ -613,7 +801,7 @@ impl Bar {
         text.draw(dc, many, end - wide + ((wide - w) / 2.0).round(), top + ((high - h) / 2.0).round(), f32::MAX)
     }
 
-    /// Under the head, what doesn't roll: each list, and what glides behind the one that shows. And the arrows of the head turn while it
+    /// Under the head, what doesn't roll: each list, and what glides behind the one that shows; or what there is to do with a message. And the arrows of the head turn while it
     /// is read.
     pub(super) fn mail_lists(&self, painter: &Painter, laying: &mut Laying) -> Result<()> {
         let desk = &self.quick.mail;
@@ -623,6 +811,9 @@ impl Bar {
         {
             part.inside = if told.busy { Inside::Spins } else { Inside::Nothing };
             part.piece.surface.spin(told.busy)?;
+        }
+        if desk.page == Page::Message {
+            return self.mail_keys(laying);
         }
         if desk.page != Page::List {
             return Ok(());
@@ -662,34 +853,79 @@ impl Bar {
         let Content::Rows(stand, parts) = &mut body.content else { return Ok(None) };
         let mut laying = Laying { stand, old: std::mem::take(parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
         let desk = &self.quick.mail;
-        let (now, was) = ((desk.page, desk.which()), desk.laid);
-        let long = match (&desk.told, desk.page, &desk.form) {
-            (Some(told), Page::List, _) => self.mail_list(&mut laying, told)?,
-            (Some(told), Page::Boxes, _) => self.mail_boxes(&mut laying, told)?,
-            (Some(told), Page::Add, Some(form)) => self.mail_form(painter, &mut laying, form, told.boxes.is_empty())?,
-            _ => 0.0,
+        let now = Laid { page: desk.page, which: desk.which(), open: desk.open.as_ref().map(|open| open.m.which.clone()).unwrap_or_default() };
+        let was = desk.laid.clone();
+        let long = match (&desk.told, desk.page) {
+            (Some(told), Page::List) => self.mail_list(painter, &mut laying, told)?,
+            (Some(told), Page::Boxes) => self.mail_boxes(&mut laying, told)?,
+            (Some(_), Page::Add) => desk.form.as_ref().map_or(Ok(0.0), |form| self.mail_form(painter, &mut laying, form))?,
+            (Some(_), Page::Message) => desk.open.as_ref().map_or(Ok(0.0), |open| self.mail_message(painter, &mut laying, open))?,
+            (None, _) => 0.0,
         };
-        let told = desk.told.is_some();
-        // A page comes from the side it is at, as the subview did.
-        let aside = was.filter(|_| shows).map_or(0.0, |was| (now.0 as i32 - was.0 as i32).signum() as f32 * self.px(SLIDES));
-        if was.is_some_and(|was| was != now) {
+        // As high as the list has been: a click doesn't take what is under the pointer elsewhere.
+        let (told, room, around) = (desk.told.is_some(), self.view_room(), self.view_around().2);
+        let tall = if now.page == Page::List { desk.tall.max(around + long.min(room)) } else { desk.tall };
+        let long = long.max((tall - around).min(room));
+        // Another page begins at its top, and the list where it was, with the message that was open in sight.
+        let paged = was.as_ref().filter(|was| (was.page, &was.open) != (now.page, &now.open));
+        let (into, back) = (paged.is_some_and(|was| was.page == Page::List && now.page == Page::Message), paged.is_some_and(|was| was.page == Page::Message && now.page == Page::List));
+        let (from, mut at) = (body.roll.to(), desk.at);
+        let row = |parts: &[Part], which: &str| parts.iter().position(|p| matches!(&p.key, Key::Mail(Bit::Message(key)) if key.starts_with(which)));
+        // The row that the message goes from, or back to.
+        let travels = match paged {
+            Some(_) if into => row(&laying.old, &now.open),
+            Some(was) if back => row(&laying.parts, &was.open),
+            _ => None,
+        };
+        let mut shift = 0.0;
+        if paged.is_some() {
+            let mut to = 0.0;
+            if into {
+                at = from;
+            } else if back {
+                to = travels.map_or(at, |n| at.max(laying.parts[n].at.y + laying.parts[n].at.h - room).min(laying.parts[n].at.y));
+                to = rolled(to, 0.0, long, room);
+            }
+            // (What was there stays where it is seen, though the strip under it is at another place.)
+            shift = to - from;
+            for p in laying.old.iter().chain(laying.parts.iter().filter(|p| !p.new)) {
+                p.piece.hold(p.piece.goes_across(), p.piece.goes_up() - shift)?;
+            }
+            body.roll.put(to)?;
+            self.quick.point(None)?;
+        } else if was.as_ref().is_some_and(|was| was.which != now.which) {
             body.roll.go(0.0)?;
         }
+        // A page comes from the side it is at, as the subview did.
+        let side = |was: &Laid| if was.page == now.page { self.quick.mail.open.as_ref().map_or(0.0, |open| open.from) } else { (now.page as i32 - was.page as i32).signum() as f32 };
+        let aside = paged.filter(|_| shows).map_or(0.0, |was| side(was) * self.px(SLIDES));
         let Laying { old, parts: now_there, signs, spots, .. } = laying;
-        for p in &now_there {
+        for (n, p) in now_there.iter().enumerate() {
             if p.new { p.piece.put(p.at.x, -p.at.y)? } else { p.piece.go(p.at.x, -p.at.y, Swing::alone())? }
             if p.new && shows && was.is_some() {
-                if aside != 0.0 { p.piece.surface.enter_after(50, aside, 0.0)? } else { p.piece.surface.enter_after(60, 0.0, self.px(8.0))? }
+                match (&p.key, travels) {
+                    (Key::Mail(Bit::Round(_) | Bit::From(_) | Bit::About(_, true)), Some(_)) if into => {}
+                    // (Its words are on their way to it.)
+                    (_, Some(row)) if back && row == n => p.piece.surface.enter_after(60, 0.0, 0.0)?,
+                    _ if aside != 0.0 => p.piece.surface.enter_after(50, aside, 0.0)?,
+                    _ => p.piece.surface.enter_after(60, 0.0, self.px(8.0))?,
+                }
             }
         }
+        if let Some(n) = travels.filter(|_| shows) {
+            let (row, page, y) = if into { (&old[n], &now_there, old[n].at.y + shift) } else { (&now_there[n], &old, now_there[n].at.y) };
+            self.mail_travels(stand, (row, y), page, into)?;
+        }
         (*parts, body.spots, body.long) = (now_there, spots, long);
-        self.quick.mail.laid = told.then_some(now);
+        (self.quick.mail.laid, self.quick.mail.at, self.quick.mail.tall) = (told.then_some(now), at, tall);
         for p in old {
-            if aside != 0.0 {
-                p.piece.surface.exit(-aside, 0.0)?;
-                leave_in(p.piece.surface.visual(), 150)?;
-            } else {
-                p.piece.surface.leave()?;
+            match &p.key {
+                Key::Mail(Bit::Round(_) | Bit::From(_) | Bit::About(_, true)) if back && travels.is_some() && shows => {}
+                _ if aside != 0.0 => {
+                    p.piece.surface.exit(-aside, 0.0)?;
+                    leave_in(p.piece.surface.visual(), 150)?;
+                }
+                _ => p.piece.surface.leave()?,
             }
             self.bin(p);
         }
@@ -697,22 +933,88 @@ impl Bar {
         Ok(None)
     }
 
-    /// How wide what is under the head is, and how round a row.
-    fn mail_room(&self) -> (f32, f32, f32) {
-        (self.px(EDGE), self.px(WIDE) - 2.0 * self.px(EDGE), if self.flat() { 0.0 } else { self.px(12.0) })
+    /// Who a message is from and its subject go `into` its page from its row in the list, which is `y` px down, or back to it: those of
+    /// the page are what is seen of them meanwhile.
+    fn mail_travels(&self, stand: &Stand, (row, y): (&Part, f32), page: &[Part], into: bool) -> Result<()> {
+        let (places, swing) = (self.mail_places(row.at)?, Swing::alone());
+        let all = stand.visual().Children()?;
+        for p in page {
+            let n = match p.key {
+                Key::Mail(Bit::Round(_)) => 0,
+                Key::Mail(Bit::From(_)) => 1,
+                Key::Mail(Bit::About(_, true)) => 2,
+                _ => continue,
+            };
+            let (x, up, less) = (row.at.x + places[n].x, -(y + places[n].y), LESS[n]);
+            // (It is over all that comes and goes.)
+            all.Remove(p.piece.surface.visual())?;
+            all.InsertAtTop(p.piece.surface.visual())?;
+            if into {
+                p.piece.put(x, up)?;
+                p.piece.size(less, 1.0, swing)?;
+                p.piece.go(p.at.x, -p.at.y, swing)?;
+            } else {
+                p.piece.size(1.0, less, swing)?;
+                p.piece.go(x, up, swing)?;
+                p.piece.surface.fade_after(THERE, 0.0)?;
+            }
+        }
+        let Inside::Row(words, _) = &row.inside else { return Ok(()) };
+        if into {
+            return row.piece.surface.visual().Children()?.RemoveAll();
+        }
+        words.visual().SetOpacity(0.0)?;
+        words.fade_after(THERE, 1.0)
+    }
+
+    /// Where what is under the head starts, and how wide it is; and so inside a card.
+    fn mail_room(&self) -> (f32, f32) {
+        (self.px(EDGE), self.px(WIDE) - 2.0 * self.px(EDGE))
+    }
+
+    fn mail_inside(&self) -> (f32, f32) {
+        let (x, w) = self.mail_room();
+        (x + self.px(IN), w - 2.0 * self.px(IN))
+    }
+
+    /// How round a corner is, square on a flat bar.
+    fn mail_round(&self, r: f32) -> f32 {
+        if self.flat() { 0.0 } else { self.px(r) }
+    }
+
+    /// How a message's page is written where the bar has nothing of that size.
+    fn mail_pen(&self, painter: &Painter, size: f32) -> Result<Text> {
+        if self.flat() { Text::plain(painter, self.px(size), 600, WHITE) } else { Text::new(painter, self.px(size), 600, WHITE) }
+    }
+
+    /// A card, under what is on it, from `y` to `end`: once there it goes to another size on its spring. Where the next thing goes.
+    fn mail_card(&self, painter: &Painter, laying: &mut Laying, name: &str, (y, end): (f32, f32)) -> Result<f32> {
+        let (x, w) = self.mail_room();
+        let own = Shape { x: 0.0, y: 0.0, w, h: end - y, r: self.mail_round(CORNER) };
+        let under = laying.stand.visual().Children()?;
+        let part = laying.piece(Key::Mail(Bit::Card(name.into())), Shape { x, y, w: 1.0, h: 1.0, r: 0.0 }, |_| Ok(()))?;
+        if let Inside::Dots(plate) = &part.inside {
+            plate.go(own)?;
+        } else {
+            let (plate, visual) = (Plate::new(painter, own, RAISED)?, part.piece.surface.visual());
+            visual.Children()?.InsertAtTop(plate.visual())?;
+            under.Remove(visual)?;
+            under.InsertAtBottom(visual)?;
+            part.inside = Inside::Dots(plate);
+        }
+        Ok(end + self.px(GAP))
     }
 
     /// Some words from `y` down, in as many lines as they take. Where they end.
-    fn mail_says(&self, laying: &mut Laying, y: f32, text: &str, pen: &Text) -> Result<f32> {
-        let (x, w, _) = self.mail_room();
+    fn mail_says(&self, laying: &mut Laying, (x, y, w): (f32, f32, f32), text: &str, pen: &Text) -> Result<f32> {
         let high = pen.high(text, w, 8)?;
         laying.piece(Key::Mail(Bit::Said(text.into())), Shape { x, y, w, h: high, r: 0.0 }, |dc| pen.write(dc, text, (0.0, 0.0), w, 8))?;
         Ok(y + high)
     }
 
     /// The same of something that went wrong, with its sign.
-    fn mail_warns(&self, laying: &mut Laying, y: f32, text: &str) -> Result<f32> {
-        let ((x, w, _), left, pen) = (self.mail_room(), self.px(26.0), self.dim.tinted(Color { A: 235, ..WHITE }));
+    fn mail_warns(&self, laying: &mut Laying, (x, y, w): (f32, f32, f32), text: &str) -> Result<f32> {
+        let (left, pen) = (self.px(26.0), self.dim.tinted(Color { A: 235, ..WHITE }));
         let high = pen.high(text, w - left, 8)?;
         laying.piece(Key::Mail(Bit::Said(text.into())), Shape { x, y, w, h: high.max(self.px(18.0)), r: 0.0 }, |dc| {
             self.glyph.draw(dc, WARNS, 0.0, 0.0, f32::MAX)?;
@@ -721,32 +1023,39 @@ impl Bar {
         Ok(y + high.max(self.px(18.0)))
     }
 
-    /// A row that goes somewhere else in the subview, with its sign.
+    /// A card that goes somewhere else in the subview, with its sign.
     fn mail_goes(&self, laying: &mut Laying, y: f32, (sign, text): (&str, &str), act: Act) -> Result<f32> {
-        let (x, w, r) = self.mail_room();
-        let at = Shape { x, y, w, h: self.px(PRESSED), r };
+        let (x, w) = self.mail_room();
+        let at = Shape { x, y, w, h: self.px(ROW), r: self.mail_round(CORNER) };
         laying.spots.push((at, Spot::Mail(act)));
         laying.piece(Key::Mail(Bit::Goes(text.into())), at, |dc| {
             fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
             let ((sw, sh), (_, h), (iw, ih), mark) = (self.glyph.measure(sign)?, self.face.measure(text)?, self.quick.mark.measure(INTO)?, &self.quick.mark);
-            self.glyph.draw(dc, sign, (self.px(20.0) - sw / 2.0).round(), ((at.h - sh) / 2.0).round(), f32::MAX)?;
-            self.face.draw(dc, text, self.px(38.0), ((at.h - h) / 2.0).round(), w - self.px(38.0 + 30.0))?;
-            mark.draw(dc, INTO, w - self.px(14.0) - iw, ((at.h - ih) / 2.0).round(), f32::MAX)
+            self.glyph.draw(dc, sign, (self.px(24.0) - sw / 2.0).round(), ((at.h - sh) / 2.0).round(), f32::MAX)?;
+            self.face.draw(dc, text, self.px(42.0), ((at.h - h) / 2.0).round(), w - self.px(42.0 + 30.0))?;
+            mark.draw(dc, INTO, w - self.px(IN) - iw, ((at.h - ih) / 2.0).round(), f32::MAX)
         })?;
         Ok(y + at.h)
     }
 
-    /// A letter in a circle of its own colour, its left at `x` and in the middle of `high`.
-    fn mail_circle(&self, dc: &Context, x: f32, high: f32, letter: &str, hue: usize) -> Result<()> {
-        let ([red, green, blue], side) = (HUES[hue], self.px(ROUND));
-        let (y, (w, h)) = (((high - side) / 2.0).round(), self.face.measure(letter)?);
-        fill(dc, Shape { x, y, w: side, h: side, r: side / 2.0 }, Color { A: 255, R: red, G: green, B: blue })?;
-        self.face.draw(dc, letter, x + ((side - w) / 2.0).round(), y + ((side - h) / 2.0).round(), f32::MAX)
+    /// A letter in a circle of its own colour.
+    fn mail_circle(&self, dc: &Context, at: Shape, (letter, hue): (&str, usize), pen: &Text) -> Result<()> {
+        let ([red, green, blue], (w, h)) = (HUES[hue], pen.measure(letter)?);
+        fill(dc, at, Color { A: 255, R: red, G: green, B: blue })?;
+        pen.draw(dc, letter, at.x + ((at.w - w) / 2.0).round(), at.y + ((at.h - h) / 2.0).round(), f32::MAX)
     }
 
-    /// The messages, by day.
-    fn mail_list(&self, laying: &mut Laying, told: &Told) -> Result<f32> {
-        let (px, (x, w, r)) = (|v: f32| self.px(v), self.mail_room());
+    /// Where in a message's row its circle, who it is from and its subject are.
+    fn mail_places(&self, row: Shape) -> Result<[Shape; 3]> {
+        let px = |v: f32| self.px(v);
+        let (left, side, nh, sh) = (px(WORDS), px(ROUND), self.face.measure("0")?.1, self.dim.measure("0")?.1);
+        let (top, w) = (((row.h - nh - sh) / 2.0).round(), row.w - left - px(10.0));
+        Ok([Shape { x: px(14.0), y: ((row.h - side) / 2.0).round(), w: side, h: side, r: side / 2.0 }, Shape { x: left, y: top, w, h: nh, r: 0.0 }, Shape { x: left, y: top + nh, w, h: sh, r: 0.0 }])
+    }
+
+    /// The messages, a card for each day.
+    fn mail_list(&self, painter: &Painter, laying: &mut Laying, told: &Told) -> Result<f32> {
+        let (px, (x, w), (left, inner)) = (|v: f32| self.px(v), self.mail_room(), self.mail_inside());
         let mut y = 0.0;
         let failed: Vec<&Shown> = told.boxes.iter().filter(|one| one.fails).collect();
         let warns = match &failed[..] {
@@ -755,7 +1064,7 @@ impl Bar {
             some => Some(crate::say(format!("{} mailboxes can't be read", some.len()), format!("No se pueden leer {} buzones", some.len()))),
         };
         if let Some(text) = &warns {
-            y = self.mail_goes(laying, y, (WARNS, text), Act::Boxes)? + px(8.0);
+            y = self.mail_goes(laying, y, (WARNS, text), Act::Boxes)? + px(GAP);
         }
         if told.messages.is_empty() {
             let text = if told.busy && !told.boxes.iter().all(|one| one.read) {
@@ -767,65 +1076,184 @@ impl Bar {
             } else {
                 return Ok(y); // (why is said over it)
             };
-            return Ok(self.mail_says(laying, y + px(4.0), text, &self.dim)? + px(4.0));
+            let end = self.mail_says(laying, (left, y + px(IN), inner), text, &self.dim)? + px(IN);
+            return Ok(self.mail_card(painter, laying, "", (y, end))? - px(GAP));
         }
-        let mut last = "";
-        for (n, m) in told.messages.iter().enumerate() {
-            if m.day != last {
-                y += if last.is_empty() { 0.0 } else { px(8.0) };
-                laying.piece(Key::Mail(Bit::Day(m.day.clone())), Shape { x, y, w, h: px(OVER), r: 0.0 }, |dc| self.dim.draw(dc, &m.day, 0.0, 0.0, w))?;
-                (y, last) = (y + px(OVER), &m.day);
-            }
-            let at = Shape { x, y, w, h: px(MESSAGE) - px(2.0), r };
-            // (One of a domain of somebody's has no page that is known.)
-            if m.web.is_some() {
+        let mut n = 0;
+        for of_day in told.messages.chunk_by(|a, b| a.day == b.day) {
+            let (from, day) = (y, &of_day[0].day);
+            laying.piece(Key::Mail(Bit::Day(day.clone())), Shape { x: left, y: y + px(10.0), w: inner, h: px(OVER - 4.0), r: 0.0 }, |dc| self.dim.draw(dc, day, 0.0, 0.0, inner))?;
+            y += px(DAY);
+            for m in of_day {
+                let at = Shape { x: x + px(4.0), y, w: w - px(8.0), h: px(MESSAGE) - px(2.0), r: self.mail_round(CORNER - 4.0) };
                 laying.spots.push((at, Spot::Mail(Act::Message(n))));
-            }
-            laying.piece(Key::Mail(Bit::Message(m.key.clone())), at, |dc| {
-                let left = px(WORDS);
-                let (name, about) = if m.unread { (self.face.clone(), self.dim.tinted(Color { A: 225, ..WHITE })) } else { (self.face.tinted(Color { A: 190, ..WHITE }), self.dim.clone()) };
-                if m.unread {
-                    let dot = px(6.0);
-                    fill(dc, Shape { x: px(3.0), y: ((at.h - dot) / 2.0).round(), w: dot, h: dot, r: dot / 2.0 }, self.accent(false))?;
+                let [circle, from, about] = self.mail_places(at)?;
+                let time = self.dim.measure(&m.time)?;
+                let part = laying.piece(Key::Mail(Bit::Message(m.key.clone())), at, |dc| {
+                    if m.unread {
+                        let dot = px(6.0);
+                        fill(dc, Shape { x: px(4.0), y: ((at.h - dot) / 2.0).round(), w: dot, h: dot, r: dot / 2.0 }, self.accent(false))?;
+                    }
+                    self.dim.draw(dc, &m.time, at.w - px(10.0) - time.0, from.y + ((from.h - time.1) / 2.0).round(), f32::MAX)
+                })?;
+                if part.new {
+                    // (By themselves: they are what goes to the message's page.)
+                    let words = Surface::new(painter, at.w as u32, at.h as u32)?;
+                    words.paint(|dc| {
+                        let (name, subject) = if m.unread { (self.face.clone(), self.dim.tinted(Color { A: 225, ..WHITE })) } else { (self.face.tinted(Color { A: 190, ..WHITE }), self.dim.clone()) };
+                        self.mail_circle(dc, circle, (&m.letter, m.hue), &self.face)?;
+                        name.draw(dc, &m.from, from.x, from.y, from.w - time.0 - px(10.0))?;
+                        subject.draw(dc, &m.subject, about.x, about.y, about.w)
+                    })?;
+                    part.piece.surface.visual().Children()?.InsertAtTop(words.visual())?;
+                    part.inside = Inside::Row(words, true);
                 }
-                self.mail_circle(dc, px(14.0), at.h, &m.letter, m.hue)?;
-                let ((_, nh), (_, sh), (tw, th)) = (name.measure(&m.from)?, about.measure(&m.subject)?, self.dim.measure(&m.time)?);
-                let top = ((at.h - nh - sh) / 2.0).round();
-                name.draw(dc, &m.from, left, top, w - left - tw - px(20.0))?;
-                self.dim.draw(dc, &m.time, w - px(10.0) - tw, top + ((nh - th) / 2.0).round(), f32::MAX)?;
-                about.draw(dc, &m.subject, left, top + nh, w - left - px(10.0))
-            })?;
-            y += px(MESSAGE);
+                (y, n) = (y + px(MESSAGE), n + 1);
+            }
+            y = self.mail_card(painter, laying, day, (from, y + px(2.0)))?;
         }
+        y -= px(GAP);
         if told.more > 0 {
             let more = told.more;
-            y = self.mail_says(laying, y + px(8.0), &crate::say(format!("And {more} more unread, on its page"), format!("Y {more} más sin leer, en su página")), &self.dim)?;
+            y = self.mail_says(laying, (left, y + px(12.0), inner), &crate::say(format!("And {more} more unread, on its page"), format!("Y {more} más sin leer, en su página")), &self.dim)?;
         }
         Ok(y)
     }
 
+    /// What there is to do with the open message, over it: its mailbox on the web, and the messages at its sides.
+    fn mail_keys(&self, laying: &mut Laying) -> Result<()> {
+        let (px, desk) = (|v: f32| self.px(v), &self.quick.mail);
+        let (y, h, r, end) = (px(EDGE) + px(HEAD) + px(AIR), px(CHIP), self.mail_round(CHIP / 2.0), px(WIDE) - px(EDGE));
+        if let Some(of) = desk.open.as_ref().and_then(|open| open.m.web) {
+            let (text, mark) = (web(of), &self.quick.mark);
+            let ((w, high), (mw, mh)) = (self.face.measure(&text)?, mark.measure(AWAY)?);
+            let at = Shape { x: px(EDGE), y, w: w + mw + px(32.0), h, r };
+            laying.spots.push((at, Spot::Mail(Act::Web)));
+            laying.piece(Key::Mail(Bit::Web(text.clone())), at, |dc| {
+                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+                self.face.draw(dc, &text, px(12.0), ((h - high) / 2.0).round(), f32::MAX)?;
+                mark.draw(dc, AWAY, at.w - px(12.0) - mw, ((h - mh) / 2.0).round(), f32::MAX)
+            })?;
+        }
+        // (Each in its place, also with no other there.)
+        for (next, sign, x) in [(false, "\u{E70E}", end - px(2.0 * STEP + 6.0)), (true, "\u{E70D}", end - px(STEP))] {
+            if desk.beside(next).is_none() {
+                continue;
+            }
+            let at = Shape { x, y, w: px(STEP), h, r };
+            laying.spots.push((at, Spot::Mail(Act::Step(next))));
+            laying.piece(Key::Mail(Bit::Step(next)), at, |dc| {
+                let (w, high) = self.quick.mark.measure(sign)?;
+                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+                self.quick.mark.tinted(WHITE).draw(dc, sign, ((at.w - w) / 2.0).round(), ((h - high) / 2.0).round(), f32::MAX)
+            })?;
+        }
+        Ok(())
+    }
+
+    /// A message: who, what about, when and to which mailbox; what it says; and what is attached.
+    fn mail_message(&self, painter: &Painter, laying: &mut Laying, open: &Open) -> Result<f32> {
+        let (px, (x, w), m) = (|v: f32| self.px(v), self.mail_inside(), &open.m);
+        let (face, big, dim) = (self.mail_pen(painter, FROM)?, self.mail_pen(painter, ABOUT)?, &self.dim);
+        let (circle, beside) = (Shape { x: 0.0, y: 0.0, w: px(FACE), h: px(FACE), r: px(FACE) / 2.0 }, px(FACE + 12.0));
+        laying.piece(Key::Mail(Bit::Round(m.which.clone())), Shape { x, y: px(IN), ..circle }, |dc| self.mail_circle(dc, circle, (&m.letter, m.hue), &self.mail_pen(painter, 13.0 / LESS[0])?))?;
+        // (With no name, the address is what is in its place.)
+        let address = if m.address == m.from { "" } else { &m.address };
+        let ((_, nh), (_, ah), room) = (face.measure("0")?, dim.measure("0")?, w - beside);
+        let top = px(IN) + ((circle.h - nh - if address.is_empty() { 0.0 } else { ah }) / 2.0).round();
+        laying.piece(Key::Mail(Bit::From(m.which.clone())), Shape { x: x + beside, y: top, w: room, h: nh, r: 0.0 }, |dc| face.draw(dc, &m.from, 0.0, 0.0, room))?;
+        if !address.is_empty() {
+            self.mail_says(laying, (x + beside, top + nh, room), address, dim)?;
+        }
+        // The subject, whole: its first line is what was in the list.
+        let mut y = px(IN) + circle.h + px(12.0);
+        let (first, rest) = m.subject.split_at(first_line(&big, &m.subject, w)?);
+        for (text, is_first) in [(first, true), (rest.trim_start(), false)].into_iter().filter(|(text, _)| !text.is_empty()) {
+            let high = big.high(text, w, 8)?;
+            laying.piece(Key::Mail(Bit::About(m.which.clone(), is_first)), Shape { x, y, w, h: high, r: 0.0 }, |dc| big.write(dc, text, (0.0, 0.0), w, 8))?;
+            y += high;
+        }
+        y += px(8.0);
+        for text in [m.when.clone(), crate::say(format!("To {}", m.to), format!("Para {}", m.to))].iter().filter(|text| !text.is_empty()) {
+            y = self.mail_says(laying, (x, y, w), text, dim)?;
+        }
+        let from = self.mail_card(painter, laying, "head", (0.0, y + px(IN)))?;
+        // What it says.
+        y = from + px(IN);
+        let says = match &open.came {
+            None => {
+                y = self.mail_says(laying, (x, y, w), crate::say("Reading…", "Leyendo…"), dim)?;
+                None
+            }
+            Some(Err(fail)) => {
+                y = self.mail_warns(laying, (x, y, w), why(*fail))? + px(12.0);
+                y = self.mail_button(painter, laying, (x, y, w), (crate::say("Try again", "Reintentar"), false), Some(Act::Retry))?;
+                None
+            }
+            Some(Ok(says)) => Some(says),
+        };
+        let Some(says) = says else { return Ok(self.mail_card(painter, laying, "says", (from, y + px(IN)))? - px(GAP)) };
+        let pen = dim.tinted(Color { A: 235, ..WHITE });
+        for part in in_parts(&says.text) {
+            let lines = part.len() + 1; // (more than it can take)
+            let high = pen.high(part, w, lines)?;
+            laying.piece(Key::Mail(Bit::Text(part.into())), Shape { x, y, w, h: high, r: 0.0 }, |dc| pen.write(dc, part, (0.0, 0.0), w, lines))?;
+            y += high;
+        }
+        let ends = match (says.text.is_empty(), says.more) {
+            (true, _) => Some(crate::say("There is no text in this message that can be shown here.", "Este mensaje no tiene texto que se pueda mostrar aquí.")),
+            (_, true) => Some(crate::say("The message goes on, but no more of it is shown here.", "El mensaje sigue, pero aquí no se muestra más.")),
+            _ => None,
+        };
+        if let Some(text) = ends {
+            y = self.mail_says(laying, (x, if says.text.is_empty() { y } else { y + px(12.0) }, w), text, dim)?;
+        }
+        y = self.mail_card(painter, laying, "says", (from, y + px(IN)))?;
+        if says.files.is_empty() && !says.cut {
+            return Ok(y - px(GAP));
+        }
+        // What is attached: only told.
+        let from = y;
+        y = self.mail_says(laying, (x, y + px(12.0), w), crate::say("Attachments", "Adjuntos"), dim)? + px(4.0);
+        for (n, file) in says.files.iter().enumerate() {
+            let name = if file.name.is_empty() { crate::say("No name", "Sin nombre") } else { &file.name };
+            let long = file.size.map(size).unwrap_or_default();
+            laying.piece(Key::Mail(Bit::File(format!("{n}\n{name}\n{long}"))), Shape { x, y, w, h: px(FILE), r: 0.0 }, |dc| {
+                let ((_, gh), (_, h), (lw, lh)) = (self.glyph.measure(CLIP)?, pen.measure(name)?, dim.measure(&long)?);
+                self.glyph.draw(dc, CLIP, 0.0, ((px(FILE) - gh) / 2.0).round(), f32::MAX)?;
+                pen.draw(dc, name, px(26.0), ((px(FILE) - h) / 2.0).round(), w - px(26.0 + 10.0) - lw)?;
+                dim.draw(dc, &long, w - lw, ((px(FILE) - lh) / 2.0).round(), f32::MAX)
+            })?;
+            y += px(FILE);
+        }
+        if says.cut {
+            y = self.mail_says(laying, (x, y + px(4.0), w), crate::say("The message is too long to tell all it has.", "El mensaje es demasiado largo para decir todos los que tiene."), dim)?;
+        }
+        Ok(self.mail_card(painter, laying, "files", (from, y + px(12.0)))? - px(GAP))
+    }
+
     /// The mailboxes, each with how it is and what takes it away; and at the end, adding one.
     fn mail_boxes(&self, laying: &mut Laying, told: &Told) -> Result<f32> {
-        let (px, (x, w, r)) = (|v: f32| self.px(v), self.mail_room());
+        let (px, (x, w), r) = (|v: f32| self.px(v), self.mail_room(), self.mail_round(CORNER));
         let mut y = self.mail_left(laying)?;
         for (n, one) in told.boxes.iter().enumerate() {
             let armed = self.quick.mail.armed.as_ref() == Some(&one.address);
             let says = if armed { crate::say("Press again to take it away, and its password with it.", "Pulsa otra vez para quitarlo, y su contraseña con él.") } else { &one.says };
-            let (left, bin) = (px(WORDS), px(34.0));
+            let (left, bin, side) = (px(WORDS + 4.0), px(34.0), px(ROUND));
             let room = w - left - bin - px(14.0);
             let ((_, nh), sh) = (self.face.measure(&one.address)?, self.dim.high(says, room, 4)?);
-            let at = Shape { x, y, w, h: (nh + sh + px(18.0)).max(px(MAILBOX)), r };
+            let at = Shape { x, y, w, h: (nh + sh + px(22.0)).max(px(MAILBOX)), r };
             if one.refused {
                 laying.spots.push((at, Spot::Mail(Act::Box(n))));
             }
             laying.piece(Key::Mail(Bit::Box(one.address.clone(), says.into())), at, |dc| {
                 fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
-                self.mail_circle(dc, px(12.0), at.h, &letter(&one.address), hue(&one.address, "", HUES.len()))?;
+                self.mail_circle(dc, Shape { x: px(IN), y: ((at.h - side) / 2.0).round(), w: side, h: side, r: side / 2.0 }, (&letter(&one.address), hue(&one.address, "", HUES.len())), &self.face)?;
                 let top = ((at.h - nh - sh) / 2.0).round();
                 self.face.draw(dc, &one.address, left, top, room)?;
                 self.dim.write(dc, says, (left, top + nh), room, 4)
             })?;
-            let away = Shape { x: x + w - bin - px(6.0), y: y + ((at.h - px(32.0)) / 2.0).round(), w: bin, h: px(32.0), r: if r > 0.0 { px(16.0) } else { 0.0 } };
+            let away = Shape { x: x + w - bin - px(8.0), y: y + ((at.h - px(32.0)) / 2.0).round(), w: bin, h: px(32.0), r: self.mail_round(16.0) };
             laying.spots.push((away, Spot::Mail(Act::Bin(n))));
             laying.piece(Key::Mail(Bit::Bin(one.address.clone(), armed)), away, |dc| {
                 if armed {
@@ -843,23 +1271,35 @@ impl Bar {
         if !self.quick.mail.left {
             return Ok(0.0);
         }
-        let text = crate::say("Windows kept its password: delete it in Windows' Credential Manager.", "Windows ha conservado su contraseña: bórrala en el Administrador de credenciales de Windows.");
-        Ok(self.mail_warns(laying, 0.0, text)? + self.px(12.0))
+        let (text, (x, w)) = (crate::say("Windows kept its password: delete it in Windows' Credential Manager.", "Windows ha conservado su contraseña: bórrala en el Administrador de credenciales de Windows."), self.mail_room());
+        Ok(self.mail_warns(laying, (x, 0.0, w), text)? + self.px(12.0))
     }
 
-    /// A mailbox is added: its address, what its provider asks for, and its password. `first`: there is none yet.
-    fn mail_form(&self, painter: &Painter, laying: &mut Laying, form: &Form, first: bool) -> Result<f32> {
-        let (px, say) = (|v: f32| self.px(v), crate::say::<&'static str>);
-        let mut y = self.mail_left(laying)?;
-        if first {
-            y = self.mail_says(laying, y, say("See your last messages here", "Mira aquí tus últimos mensajes"), &self.face)? + px(4.0);
-        }
-        let reads = say("lumbak reads only who wrote, the subject and the date, and changes nothing. The password stays in Windows, on this PC.", "lumbak solo lee quién escribe, el asunto y la fecha, y no cambia nada. La contraseña se queda en Windows, en este PC.");
-        y = self.mail_says(laying, y, reads, &self.dim)? + px(12.0);
-        y = self.mail_line(painter, laying, y, form, Slot::Address)? + px(12.0);
+    /// A mailbox is added, all of it in a card: what it is for, its address, what its provider asks for, and its password.
+    fn mail_form(&self, painter: &Painter, laying: &mut Laying, form: &Form) -> Result<f32> {
+        let (px, say, (x, w)) = (|v: f32| self.px(v), crate::say::<&'static str>, self.mail_inside());
+        let from = self.mail_left(laying)?;
+        let (side, beside) = (px(BADGE), px(BADGE + 14.0));
+        let mut y = from + px(IN);
+        let (name, reads) = (say("See your last messages here", "Mira aquí tus últimos mensajes"), say("lumbak only reads, and changes nothing. The password stays in Windows, on this PC.", "lumbak solo lee, no cambia nada. La contraseña se queda en Windows, en este PC."));
+        let high = self.face.high(name, w - beside, 2)? + px(2.0) + self.dim.high(reads, w - beside, 8)?;
+        let badge = Shape { x, y: y + ((high - side) / 2.0).round().max(0.0), w: side, h: side, r: self.mail_round(16.0) };
+        laying.piece(Key::Mail(Bit::Card(ENVELOPE.into())), badge, |dc| {
+            let glyph = if self.flat() { Text::plain_glyphs(painter, px(26.0), WHITE)? } else { Text::glyphs(painter, px(26.0), WHITE)? };
+            let (gw, gh) = glyph.measure(ENVELOPE)?;
+            fill(dc, Shape { x: 0.0, y: 0.0, ..badge }, RAISED)?;
+            glyph.draw(dc, ENVELOPE, ((side - gw) / 2.0).round(), ((side - gh) / 2.0).round(), f32::MAX)
+        })?;
+        let under = self.mail_says(laying, (x + beside, y + ((side - high) / 2.0).round().max(0.0), w - beside), name, &self.face)? + px(2.0);
+        self.mail_says(laying, (x + beside, under, w - beside), reads, &self.dim)?;
+        y += high.max(side) + px(IN);
+        y = self.mail_line(painter, laying, (x, y, w), form, Slot::Address)? + px(12.0);
         let stage = form.stage();
         match &stage {
-            Stage::Microsoft => return self.mail_warns(laying, y, why(Fail::Microsoft)),
+            Stage::Microsoft => {
+                y = self.mail_warns(laying, (x, y, w), why(Fail::Microsoft))?;
+                return Ok(self.mail_card(painter, laying, "add", (from, y + px(IN)))? - px(GAP));
+            }
             Stage::Known(provider) => {
                 let name = provider.name;
                 let asks = if provider.app_password {
@@ -867,19 +1307,19 @@ impl Bar {
                 } else {
                     crate::say(format!("It is your usual {name} password. First let other programs read your mail: its page says how."), format!("Es tu contraseña de siempre de {name}. Antes permite que otros programas lean tu correo: su página dice cómo."))
                 };
-                y = self.mail_says(laying, y, &asks, &self.dim)? + px(10.0);
+                y = self.mail_says(laying, (x, y, w), &asks, &self.dim)? + px(10.0);
                 let opens = if form.went { say("Open the page again", "Abrir la página otra vez").into() } else { crate::say(format!("Open the {name} page"), format!("Abrir la página de {name}")) };
-                y = self.mail_button(painter, laying, y, (&opens, !form.went), Some(Act::Page))? + px(10.0);
+                y = self.mail_button(painter, laying, (x, y, w), (&opens, !form.went), Some(Act::Page))? + px(10.0);
             }
-            Stage::Own if form.asks => y = self.mail_line(painter, laying, y, form, Slot::Server)? + px(10.0),
-            Stage::Own => y = self.mail_says(laying, y, say("lumbak will look for its server.", "lumbak buscará su servidor."), &self.dim)? + px(10.0),
+            Stage::Own if form.asks => y = self.mail_line(painter, laying, (x, y, w), form, Slot::Server)? + px(10.0),
+            Stage::Own => y = self.mail_says(laying, (x, y, w), say("lumbak will look for its server.", "lumbak buscará su servidor."), &self.dim)? + px(10.0),
             Stage::Writing => {}
         }
         if !matches!(stage, Stage::Writing) {
-            y = self.mail_line(painter, laying, y, form, Slot::Password)? + px(12.0);
+            y = self.mail_line(painter, laying, (x, y, w), form, Slot::Password)? + px(12.0);
         }
         if let Some(fail) = form.fail {
-            y = self.mail_warns(laying, y, why(fail))? + px(12.0);
+            y = self.mail_warns(laying, (x, y, w), why(fail))? + px(12.0);
         }
         // (What it is for now stands out once there is something to go on with.)
         let (what, ready) = match &stage {
@@ -887,13 +1327,13 @@ impl Bar {
             _ if form.sent => (say("Connecting…", "Conectando…"), false),
             _ => (say("Connect", "Conectar"), !form.password.text().is_empty()),
         };
-        self.mail_button(painter, laying, y, (what, ready), (!form.sent).then_some(Act::Go))
+        y = self.mail_button(painter, laying, (x, y, w), (what, ready), (!form.sent).then_some(Act::Go))?;
+        Ok(self.mail_card(painter, laying, "add", (from, y + px(IN)))? - px(GAP))
     }
 
-    /// A button as wide as the panel; `lit`, in the accent.
-    fn mail_button(&self, painter: &Painter, laying: &mut Laying, y: f32, (text, lit): (&str, bool), act: Option<Act>) -> Result<f32> {
-        let (x, w, r) = self.mail_room();
-        let at = Shape { x, y, w, h: self.px(PRESSED), r };
+    /// A button so wide; `lit`, in the accent.
+    fn mail_button(&self, painter: &Painter, laying: &mut Laying, (x, y, w): (f32, f32, f32), (text, lit): (&str, bool), act: Option<Act>) -> Result<f32> {
+        let at = Shape { x, y, w, h: self.px(PRESSED), r: self.mail_round(12.0) };
         laying.spots.extend(act.map(|act| (at, Spot::Mail(act))));
         let pen = if lit { self.face.tinted(accent::ink(self.accent(false), accent::WORDS)) } else { self.face.clone() };
         let own = Shape { x: 0.0, y: 0.0, ..at };
@@ -915,10 +1355,10 @@ impl Bar {
     }
 
     /// A line to write in, with its sign, and what is written in it: of the password, a dot for each letter.
-    fn mail_line(&self, painter: &Painter, laying: &mut Laying, y: f32, form: &Form, slot: Slot) -> Result<f32> {
-        let (px, (x, w, r)) = (|v: f32| self.px(v), self.mail_room());
+    fn mail_line(&self, painter: &Painter, laying: &mut Laying, (x, y, w): (f32, f32, f32), form: &Form, slot: Slot) -> Result<f32> {
+        let (px, r) = (|v: f32| self.px(v), self.mail_round(12.0));
         let (sign, hint) = match slot {
-            Slot::Address => ("\u{E715}", crate::say("Your e-mail address", "Tu dirección de correo")),
+            Slot::Address => (ENVELOPE, crate::say("Your e-mail address", "Tu dirección de correo")),
             Slot::Server => ("\u{E774}", crate::say("Its server, like imap.example.com", "Su servidor, como imap.ejemplo.com")),
             Slot::Password => ("\u{E72E}", crate::say("Paste the password here", "Pega aquí la contraseña")),
         };
@@ -1036,6 +1476,20 @@ mod tests {
             self.tell()?;
             self.turn()
         }
+
+        /// Until what the open message says has come.
+        fn read(&mut self) -> Result<()> {
+            let end = Instant::now() + Duration::from_secs(20);
+            while self.open().came.is_none() {
+                assert!(Instant::now() < end);
+                std::thread::sleep(Duration::from_millis(20));
+                self.mails.came(0, &mut self.chosen);
+                self.t.bar.mail(&self.mails);
+            }
+            self.tell()
+        }
+
+        fn open(&self) -> &Open { self.t.bar.quick.mail.open.as_ref().unwrap() }
 
         fn has(&self, act: Act) -> bool { has(&self.t.bar, Spot::Mail(act)) }
 
@@ -1196,18 +1650,147 @@ mod tests {
         Ok(())
     }
 
+    /// A message opens inside; its key opens its mailbox's page, and one of no known one has none.
     #[test]
-    fn a_message_opens_its_mailboxs_page_and_one_of_no_known_one_nothing() -> Result<()> {
+    fn a_message_opens_in_the_subview_and_its_mailbox_by_its_key() -> Result<()> {
         {
             let mut desk = islands(&["vera@gmail.com"])?;
             desk.wait()?;
-            assert!(matches!(desk.does(Act::Message(0))?, Asked::Web("https://mail.google.com/")));
-            assert!(matches!(desk.does(Act::Message(900))?, Asked::Nothing));
+            assert!(!desk.has(Act::Web) && matches!(desk.does(Act::Message(1))?, Asked::Nothing));
+            assert!(desk.page() == Page::Message && desk.has(Act::Web) && !desk.has(Act::Boxes) && desk.open().came.is_none());
+            desk.keep("message-reading")?;
+            desk.read()?;
+            assert!(desk.open().came.is_some());
+            assert!(matches!(desk.does(Act::Web)?, Asked::Web("https://mail.google.com/")));
+            // (One that isn't there opens nothing.)
+            desk.t.bar.quick_back();
+            assert!(matches!(desk.does(Act::Message(900))?, Asked::Nothing) && desk.page() == Page::List && matches!(desk.does(Act::Web)?, Asked::Nothing));
         }
         let mut desk = islands(&["vera@example.org"])?;
         desk.wait()?;
-        assert!(!desk.has(Act::Message(0)) && matches!(desk.does(Act::Message(0))?, Asked::Nothing));
+        desk.does(Act::Message(0))?;
+        assert!(desk.page() == Page::Message && !desk.has(Act::Web) && matches!(desk.does(Act::Web)?, Asked::Nothing));
         Ok(())
+    }
+
+    /// What it says is there while it is open, and nowhere once it is shut.
+    #[test]
+    fn what_a_message_says_goes_as_it_shuts() -> Result<()> {
+        let mut desk = islands(&["vera@gmail.com"])?;
+        desk.wait()?;
+        desk.does(Act::Message(0))?;
+        let (to, id) = (desk.open().m.to.clone(), desk.open().m.id);
+        desk.read()?;
+        assert!(desk.mails.text(&to, id).is_some());
+        desk.t.bar.quick_back();
+        desk.tell()?;
+        desk.turn()?;
+        assert!(desk.mails.text(&to, id).is_none() && desk.t.bar.quick.mail.open.is_none() && desk.page() == Page::List && desk.t.bar.viewing());
+        desk.does(Act::Message(0))?;
+        desk.read()?;
+        desk.t.bar.open(None)?;
+        desk.turn()?;
+        assert!(desk.mails.text(&to, id).is_none() && desk.t.bar.quick.mail.open.is_none() && desk.t.bar.quick.mail.told.is_none());
+        Ok(())
+    }
+
+    /// From one to the next, up to the ends of the list; and each kind of message there is.
+    #[test]
+    fn the_messages_at_its_sides_are_a_click_away() -> Result<()> {
+        let mut desk = islands(&["vera@gmail.com"])?;
+        desk.wait()?;
+        desk.does(Act::Message(0))?;
+        assert!(!desk.has(Act::Step(false)) && desk.has(Act::Step(true)));
+        let place = at(&desk.t.bar, Spot::Mail(Act::Step(true)));
+        let (mut seen, mut failed) = (1, 0);
+        while desk.has(Act::Step(true)) {
+            desk.does(Act::Step(true))?;
+            seen += 1;
+            assert!(at(&desk.t.bar, Spot::Mail(Act::Step(true))).is_none_or(|now| Some(now) == place));
+            // (One of each kind.)
+            if seen <= 6 {
+                desk.read()?;
+                desk.keep(&format!("message-{seen}"))?;
+                if desk.has(Act::Retry) {
+                    failed += 1;
+                    desk.does(Act::Retry)?;
+                    assert!(desk.open().came.is_none() && !desk.has(Act::Retry));
+                }
+            }
+        }
+        assert!(seen == 10 && desk.has(Act::Step(false)) && failed <= 1);
+        Ok(())
+    }
+
+    /// The panel has a ceiling, stays as high as the list has been, and back the list is where it was.
+    #[test]
+    fn it_is_no_higher_than_it_should_and_does_not_jump() -> Result<()> {
+        let mut desk = islands(&TWO)?;
+        desk.wait()?;
+        let high = |desk: &Desk| desk.t.bar.panel_at(Panel::Quick).h;
+        assert_eq!(high(&desk), HIGH);
+        let down = |desk: &Desk| desk.t.bar.quick.body.as_ref().unwrap().roll.to();
+        let panel = desk.t.bar.panel_at(Panel::Quick);
+        assert!(desk.t.bar.quick_rolls((panel.x + 180.0, panel.y + 300.0), -4.0)?);
+        let was = down(&desk);
+        assert!(was > 0.0);
+        let n = (0..MOST).find(|n| desk.has(Act::Message(n + 2)) && !desk.has(Act::Message(0))).unwrap() + 3;
+        desk.does(Act::Message(n))?;
+        desk.keep("opening")?;
+        assert_eq!((high(&desk), down(&desk)), (HIGH, 0.0));
+        desk.read()?;
+        assert_eq!(high(&desk), HIGH);
+        desk.t.bar.quick_back();
+        desk.tell()?;
+        desk.keep("back")?;
+        assert_eq!((high(&desk), down(&desk)), (HIGH, was));
+        // One that is out of sight is brought into it.
+        desk.does(Act::Message(n))?;
+        (0..8).try_for_each(|_| desk.does(Act::Step(true)).map(drop))?;
+        desk.t.bar.quick_back();
+        desk.tell()?;
+        assert!(down(&desk) > was && desk.has(Act::Message(n + 8)));
+        for act in [Act::Which(Which::Unread), Act::Boxes, Act::New] {
+            desk.does(act)?;
+            assert_eq!(high(&desk), HIGH, "{act:?}");
+        }
+        Ok(())
+    }
+
+    /// Who, and the beginning of the subject, are the row's own on their way to the page and back.
+    #[test]
+    fn what_is_in_the_row_and_on_the_page_goes_from_one_to_the_other() -> Result<()> {
+        let mut desk = islands(&["vera@gmail.com"])?;
+        desk.wait()?;
+        let row = |desk: &Desk| desk.t.bar.quick.body.as_ref().unwrap().parts().iter().find(|p| matches!(p.key, Key::Mail(Bit::Message(_)))).map(|p| p.at).unwrap();
+        let at = row(&desk);
+        desk.does(Act::Message(0))?;
+        let parts = desk.t.bar.quick.body.as_ref().unwrap().parts();
+        let on_page = parts.iter().filter(|p| matches!(p.key, Key::Mail(Bit::Round(_) | Bit::From(_) | Bit::About(_, true)))).count();
+        assert_eq!(on_page, 3);
+        let places = desk.t.bar.mail_places(at)?;
+        // As big there as here, once made smaller.
+        assert!((places[0].h - FACE * LESS[0]).abs() < 0.01);
+        desk.t.bar.quick_back();
+        desk.tell()?;
+        assert_eq!(row(&desk), at);
+        Ok(())
+    }
+
+    #[test]
+    fn a_long_text_is_in_parts_and_none_of_it_is_lost() {
+        let long = format!("{}\n\n{}\n{}", "word ".repeat(700), "a line\n\n".repeat(100), "ñ".repeat(2 * TOGETHER.0 + 7));
+        let parts = in_parts(&long);
+        let plain = |text: &str| text.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+        assert_eq!(plain(&parts.concat()), plain(&long));
+        assert!(parts.iter().all(|part| part.chars().count() <= TOGETHER.0 && part.matches('\n').count() <= TOGETHER.1));
+        assert_eq!((in_parts(""), in_parts("a\nb")), (vec![], vec!["a\nb"]));
+    }
+
+    #[test]
+    fn a_files_size_is_told_short() {
+        assert_eq!([0, 5, 84_000].map(size), ["1 KB", "1 KB", "82 KB"]);
+        assert!(size(3 << 20).starts_with('3') && size(3 << 20).ends_with("0 MB"));
     }
 
     /// Told again with nothing new nothing is painted, and what is in both lists is only moved.
@@ -1283,6 +1866,10 @@ mod tests {
             desk.does(Act::Which(Which::Unread))?;
             assert!(desk.has(Act::Message(0)), "another list begins at its top");
             desk.keep(&format!("{name}-unread"))?;
+            desk.does(Act::Message(1))?;
+            desk.read()?;
+            desk.keep(&format!("{name}-message"))?;
+            desk.t.bar.quick_back();
             desk.does(Act::Boxes)?;
             desk.keep(&format!("{name}-boxes"))?;
             desk.does(Act::New)?;
@@ -1305,18 +1892,19 @@ mod tests {
     fn no_word_is_cut() -> Result<()> {
         let desk = islands(&TWO)?;
         let bar = &desk.t.bar;
-        let (_, wide, _) = bar.mail_room();
+        let (_, wide) = bar.mail_inside();
         for (language, ..) in Language::ALL {
             crate::lang::choose(language);
-            let fails = [Fail::Address, Fail::Server, Fail::Microsoft, Fail::NoServer, Fail::Offline, Fail::Untrusted, Fail::Rejected, Fail::Busy, Fail::Unexpected, Fail::NotKept];
+            let fails = [Fail::Address, Fail::Server, Fail::Microsoft, Fail::NoServer, Fail::Offline, Fail::Untrusted, Fail::Rejected, Fail::Busy, Fail::Unexpected, Fail::NotKept, Fail::Gone];
             for fail in fails {
                 // (As in the narrowest place, under a mailbox's address.)
-                assert!(bar.dim.high(why(fail), wide - 104.0, 9)? <= bar.dim.high("0", wide, 1)? * 4.0 + 1.0, "{}", why(fail));
+                assert!(bar.dim.high(why(fail), wide - 72.0, 9)? <= bar.dim.high("0", wide, 1)? * 4.0 + 1.0, "{}", why(fail));
             }
             for provider in &PROVIDERS {
                 let name = provider.name;
                 let opens = crate::say(format!("Open the {name} page"), format!("Abrir la página de {name}"));
                 assert!(bar.face.measure(&opens)?.0 <= wide - 24.0, "{opens}");
+                assert!(bar.face.measure(&web(provider))?.0 + 32.0 + 11.0 + GAP + 2.0 * STEP + 6.0 <= bar.mail_room().1, "{}", web(provider));
             }
             let hints = [crate::say("Your e-mail address", "Tu dirección de correo"), crate::say("Its server, like imap.example.com", "Su servidor, como imap.ejemplo.com"), crate::say("Paste the password here", "Pega aquí la contraseña")];
             for hint in hints {

@@ -89,12 +89,18 @@ impl Roll {
         self.to.get()
     }
 
-    /// Have `down` px of it over the view's top at once: a strip that comes in the place of another. (Before any
-    /// [`go`](Self::go).)
+    /// Have `down` px of it over the view's top at once: a strip that comes in the place of another, or another thing
+    /// on the same one.
     pub fn put(&self, down: f32) -> Result<()> {
         self.to.set(down);
         let (x, y) = if self.aside { (-down, 0.0) } else { (0.0, -down) };
-        self.visual.SetOffset(Vector3 { X: x, Y: y, Z: 0.0 })
+        self.visual.SetOffset(Vector3 { X: x, Y: y, Z: 0.0 })?;
+        // (And over the spring that was taking it elsewhere, as `crate::rest` does.)
+        let still = self.visual.Compositor()?.CreateScalarKeyFrameAnimation()?;
+        still.InsertKeyFrame(0.0, -down)?;
+        still.InsertKeyFrame(1.0, -down)?;
+        still.SetDuration(TimeSpan { Duration: 10_000 })?;
+        self.visual.StartAnimation(self.way(), &still)
     }
 
     /// Roll to have `down` px of it over the view's top, on a spring that doesn't swing past.

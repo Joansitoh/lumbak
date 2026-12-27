@@ -2973,8 +2973,38 @@ O Windows manteve a senha: exclua-a no Gerenciador de Credenciais do Windows.
 See your last messages here
 Veja aqui suas últimas mensagens
 
-lumbak reads only who wrote, the subject and the date, and changes nothing. The password stays in Windows, on this PC.
-O lumbak só lê quem escreveu, o assunto e a data, e não muda nada. A senha fica no Windows, neste PC.
+lumbak only reads, and changes nothing. The password stays in Windows, on this PC.
+O lumbak só lê e não muda nada. A senha fica no Windows, neste PC.
+
+Message
+Mensagem
+
+To {}
+Para {}
+
+Open {name} in the browser
+Abrir {name} no navegador
+
+Attachments
+Anexos
+
+No name
+Sem nome
+
+Try again
+Tentar de novo
+
+The message is too long to tell all it has.
+A mensagem é longa demais para listar todos.
+
+There is no text in this message that can be shown here.
+Esta mensagem não tem texto que possa ser mostrado aqui.
+
+The message goes on, but no more of it is shown here.
+A mensagem continua, mas aqui não aparece mais.
+
+This message isn't in the mailbox any more.
+Esta mensagem não está mais na caixa.
 
 {name} asks for a password made only for lumbak. Create it on its page and paste it here.
 {name} pede uma senha feita só para o lumbak. Crie-a na página dele e cole aqui.

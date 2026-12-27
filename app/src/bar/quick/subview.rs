@@ -371,7 +371,8 @@ impl Bar {
         let px = |v: f32| self.px(v);
         // (Joined with the clock, the pill's row is where a click shuts it: see `month_end`. Else the rest goes on down to the foot.)
         let foot = if self.joined() { self.month_end() } else { px(EDGE) };
-        (self.quick.low.map_or(f32::MAX, px).min(self.tallest()), foot, self.under_head() + foot)
+        let most = if self.quick.view == Some(Tile::Mail) { px(mail::HIGH) } else { f32::MAX };
+        (self.quick.low.map_or(most, px).min(most).min(self.tallest()), foot, self.under_head() + foot)
     }
 
     /// And how much there is for that.

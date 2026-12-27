@@ -37,8 +37,8 @@
 //!                           (some 62 s; with `--settings 4` its page follows it, its card unfolded; see `load::pretend`)
 //!   --fake-ai               the same of the AI widget: made-up plans of many providers (some 57 s; with `--settings 4` its page follows it; see
 //!                           `ai::pretend`). No sign-in is read and nobody is asked, as in any trial
-//!   --fake-mail             the same of the mailboxes, which nothing shows yet: made-up ones are read, added and taken away, and how many messages
-//!                           there are is said on stderr (some 30 s). In any trial no real mailbox is read, nor its password
+//!   --fake-mail             the same of the mailboxes: made-up ones are read, added and taken away, how many messages there are is said on
+//!                           stderr, and the first bar shows them and opens two (some 40 s). In any trial no real mailbox is read, nor its password
 //!   --fake-devices          the same of the peripherals' widget: made-up devices whose batteries change, its panel opened and shut (some
 //!                           18 s, and it ends by itself; with `--settings 4` its page follows it; see `devices::pretend`). In any
 //!                           trial no real device is asked
@@ -2651,6 +2651,9 @@ fn run() -> Result<()> {
                     mails_kept(&chosen, keep, sheet.as_mut(), &painter)?;
                 }
                 mail_view::pasted(&mut bars);
+                if let Some(what) = mail::sees(m.wParam.0) {
+                    mail_view::plays(&mut bars, &mut mails, &mut chosen, what)?;
+                }
                 bars.iter_mut().for_each(|bar| bar.mail(&mails));
                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
             } else if m.hwnd.is_invalid() && m.message == lumbi::MODELS {
@@ -4167,7 +4170,7 @@ fn run() -> Result<()> {
                                 continue;
                             }
 
-                            // The mail: only a message's page takes the panel's place.
+                            // The mail: only its mailbox on the web takes the panel's place.
                             Some(Hit::Quick(Spot::Mail(act), _)) => {
                                 match bars[i].mail_does(act, &mut mails, &mut chosen) {
                                     mail_view::Asked::Nothing => {}
