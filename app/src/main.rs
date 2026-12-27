@@ -148,6 +148,7 @@ mod migrate;
 mod mixer;
 mod overflow;
 mod blocks;
+mod opener;
 mod own;
 mod quick;
 mod pull;
@@ -1962,7 +1963,7 @@ fn run() -> Result<()> {
     resume::saw(&apps.all);
     again.begin();
     _ = lyrics::KEPT.set(data.join("lyrics"));
-    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if messages_play { fake_messages::begin } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if admin_play { admin::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if has("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
+    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if messages_play { fake_messages::begin } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if admin_play { admin::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if has("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
     let mut turned = turned::Turned::new(trial);
     mark("the readers and the cards");
@@ -2032,6 +2033,7 @@ fn run() -> Result<()> {
         let (mut sheet, mut tab) = (None::<Sheet>, if has("--fake-own") { Sheet::PAGES - 1 } else if has("--fake-languages") || admin_play { Sheet::SYSTEM } else { after("--settings").and_then(|n| n.parse().ok()).filter(|n| *n < Sheet::PAGES).unwrap_or(0) });
         // The welcome tour, while it is open; and where: on the main monitor, whose corner is the desktop's.
         let mut welcome = None::<Welcome>;
+        let mut opener = opener::Opener::default();
         let main = |bars: &[Bar]| bars.iter().map(|b| b.screen.rect).find(|r| r.left == 0 && r.top == 0).or(bars.first().map(|b| b.screen.rect));
         // The film for who comes from the old lumbak: before the tour, and never both at once.
         let mut scene = None::<Scene>;
@@ -3230,7 +3232,8 @@ fn run() -> Result<()> {
                                 signs::open(&mut bars, i, &engine, &painter, &mut opened)?;
                             }
                         }
-                        if moved != Moved::Not {
+                        // (Nor does what came under the pointer that opened it light up, till that goes somewhere.)
+                        if moved != Moved::Not || opener.rests(h, (x, y), bars[i].screen.scale, bars[i].opened()) {
                             continue;
                         }
                         bars[i].point(Some((x, y)))?;
@@ -3493,6 +3496,7 @@ fn run() -> Result<()> {
                         }
                         // (Which of the signs it was is only for their names.)
                         let hit = bars[i].hit(x, y).map(|hit| if matches!(hit, Hit::Sign(_)) && bars[i].flyout_of(hit).is_none() { Hit::System } else { bars[i].meant(hit) });
+                        let hit = opener.click(h, (x, y), bars[i].screen.scale, hit, bars[i].opened());
                         let flyout = hit.and_then(|hit| bars[i].flyout_of(hit));
                         // A click on a live picture brings that window; any click puts them away.
                         if let (Some(Hit::Peek(n)), Some((_, windows))) = (hit, bars[i].peeked()) {

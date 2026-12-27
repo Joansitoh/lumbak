@@ -65,6 +65,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A quick press on Discord's mute and deafen buttons is never lost.
 - The lyrics fade evenly at both ends on a screen with HDR.
 - The Start menu closes with its animation instead of vanishing.
+- A second click on the same spot always closes the panel the first one opened. It could land on a button of that panel instead.
 
 ## 2026-12-25
 
