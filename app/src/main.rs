@@ -2374,6 +2374,7 @@ fn run() -> Result<()> {
                 folders::check(&mut bars, &apps, &mut opened)?;
             } else if m.hwnd.is_invalid() && m.message == WM_WINS {
                 let front = apps.front;
+                calls::heard(); // (what they say is read again here too: a word of it that was lost blocks nothing)
                 apps.look(&pins, &chosen);
                 if apps.front != front {
                     calls::look(); // (messages are read in a window that came to the front)

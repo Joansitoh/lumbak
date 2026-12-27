@@ -340,12 +340,14 @@ impl Bar {
         (((self.px(BOX.0) - self.px(PICTURE)) / 2.0).round(), self.px(PICTURE_TOP))
     }
 
+    /// What app `n` of the open folder says.
+    pub(super) fn folder_says(&self, n: usize) -> Option<&Badge> {
+        self.folding.open.as_ref()?.cells.get(n)?.badge.as_ref().map(|b| &b.0)
+    }
+
     /// App `n` of the open folder says that, painted and with its place; what it said, if that was another, is on its way out.
     pub(super) fn folder_badge(&mut self, n: usize, now: Option<Badge>, made: Option<(Surface, (f32, f32))>) -> Result<Option<Surface>> {
         let Some(cell) = self.folding.open.as_mut().and_then(|open| open.cells.get_mut(n)) else { return Ok(None) };
-        if cell.badge.as_ref().map(|b| &b.0) == now.as_ref() {
-            return Ok(None);
-        }
         let old = cell.badge.take().map(|b| b.1);
         if let Some(old) = &old {
             old.shrink()?;

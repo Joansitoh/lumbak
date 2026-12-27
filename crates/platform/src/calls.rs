@@ -175,8 +175,8 @@ pub(crate) fn begin(tray: HWND) {
         let class = WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(wndproc), hInstance: inst, lpszClassName: w!("lumbak2.buttons"), ..Default::default() };
         RegisterClassExW(&class);
         let Ok(h) = CreateWindowExW(WS_EX_TOOLWINDOW, w!("lumbak2.buttons"), w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst), None) else { return };
-        // (For when lumbak runs as administrator, as in the tray.)
-        for m in VALUE..=OVERLAY {
+        // (For when lumbak runs as administrator, as in the tray: all that programs send there, not only what we keep.)
+        for m in WM_USER..WM_USER + 128 {
             _ = ChangeWindowMessageFilterEx(h, m, MSGFLT_ALLOW, None);
         }
         BAND.store(h.0 as isize, Relaxed);

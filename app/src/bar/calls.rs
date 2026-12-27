@@ -107,6 +107,9 @@ impl Bar {
             let Some(cell) = self.folder_app(n).map(str::to_string) else { return Ok(()) };
             let windows: Vec<isize> = apps.iter().flat_map(|b| &b.windows).filter(|w| wins::same_key(&w.app, &cell)).map(|w| w.hwnd).collect();
             let now = calls::of(&cell, &windows).badge;
+            if self.folder_says(n) == now.as_ref() {
+                continue; // (nothing is painted for what is there already)
+            }
             let made = now.as_ref().map(|now| self.badge_of(painter, now, self.folder_icon(), self.px(folders::PICTURE))).transpose()?;
             let old = self.folder_badge(n, now, made)?;
             old.into_iter().for_each(|old| self.bin(old));
@@ -477,6 +480,13 @@ mod tests {
             assert!((warm(&lit, 2) - warm(&still, 2)).abs() < 10);
             let parent = trial.bar.worn[1].under.as_ref().map(|u| u.visual().and_then(|v| v.Parent())).unwrap()?;
             assert!(parent == trial.bar.tiles[1].visual().Parent()?);
+            // Its tile is in another pill: the light goes there too.
+            let tile = trial.bar.tiles[1].visual().clone();
+            tile.Parent()?.Children()?.Remove(&tile)?;
+            trial.bar.clock.hold(&tile)?;
+            trial.bar.wear(&trial.painter, vec![Calls::default(); 5])?;
+            let parent = trial.bar.worn[1].under.as_ref().map(|u| u.visual().and_then(|v| v.Parent())).unwrap()?;
+            assert!(parent == tile.Parent()? && parent != trial.bar.tiles[2].visual().Parent()?);
             trial.bar.shown[1].1.asks = false;
             trial.bar.wear(&trial.painter, vec![Calls::default(); 5])?;
             assert!(trial.bar.worn[1].light.is_none());
