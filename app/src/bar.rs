@@ -636,13 +636,22 @@ impl Bar {
         // With nothing to tell yet, a widget's pill takes no place: it waits under the edge of the screen.
         let [load, ai, devices, talk, notes] = Widget::ALL.map(|(widget, _)| self.widget_size(widget));
         let sizes = [load, (pill_w, pill_h), (apps_w, h), (status_w, status_h), clock, ai, devices, talk, notes];
-        let widths = sizes.map(|s| s.0);
+        // (What a call's time takes, out of an end of its pill, moves only those on that side of it.)
+        let (before, more) = self.time_out().unwrap_or((true, 0.0));
+        let mut widths = sizes.map(|s| s.0);
+        widths[Part::Talk as usize] -= more;
         let gaps = widths.iter().filter(|w| **w > 0.0).count() as f32 - 1.0;
         let (total, air) = (widths.iter().sum::<f32>() + gaps * gap, self.air());
         let most = (total + 2.0 * air - width).max(0.0).ceil();
         let mut row = widths.map(|w| Shape { x: 0.0, y: foot - h, w, h, r: self.corner(h / 2.0) });
         let order = self.order();
-        for (part, x) in order.into_iter().zip(lumbak_core::order::places(order.map(|part| widths[part as usize]), self.cuts(), width, gap, air)) {
+        let in_order = order.map(|part| widths[part as usize]);
+        let mut places = lumbak_core::order::places(in_order, self.cuts(), width, gap, air);
+        if let Some(held) = order.iter().position(|part| *part == Part::Talk).filter(|_| more > 0.0) {
+            places = lumbak_core::order::stretch(places, in_order, held, more, before, gap);
+            row[Part::Talk as usize].w += more;
+        }
+        for (part, x) in order.into_iter().zip(places) {
             row[part as usize].x = x;
         }
         for (at, (w, tall)) in row.iter_mut().zip(sizes) {
@@ -1466,6 +1475,7 @@ impl Bar {
     pub fn point(&mut self, at: Option<(f32, f32)>) -> Result<()> {
         self.away.near = at.is_some();
         self.pointer = at;
+        self.over_talk(at)?;
         if self.menu.is_some() {
             return self.point_menu(at);
         }

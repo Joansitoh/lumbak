@@ -83,6 +83,7 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Peripherals: the number (`devices_numbers`) | On · Off | Off, the pill has only what each is, in red if it is low |
 | Peripherals: when a battery is low (`devices_low`) | 10, 20 or 30 %, 20 to begin with; the file takes 1 to 99 | One lasts weeks and another an afternoon |
 | Peripherals: only when one is low (`devices_only_low`) | On · Off, off to begin with | Whoever wants to hear of it only when there is something to do |
+| Calls: always show the time (`talk_time`) | On · Off, off to begin with | The pill is small and says how long the call has lasted with the pointer on it; on, for who wants it in sight. The owner asked for it |
 | Status panel: its sections (`quick_sections`) | Wide tiles (`wide`) · Sliders (`sliders`) · Small tiles (`small`) · Foot (`foot`), each or none, in any order (the foot is always the last). All four to begin with, in that order | Whoever only wants the volume has only the volume. The owner asked for it, as for the next two |
 | Status panel: wide tiles (`quick_wide`) | `network` · `bluetooth` · `sound` · `power`, each or none, in any order; all of them to begin with | What one looks at before pressing. One the PC doesn't have isn't shown |
 | Status panel: small tiles (`quick_small`) | To begin with `quiet` · `dark` · `night_light` · `keep_awake` · `screenshot` · `color_picker` · `cast` · `project`; and `energy_saver` · `airplane` · `hotspot` · `accessibility` · `captions` · `sharing` · `windows_settings`, in any order | The ones each person uses. The tiles of a flat look's notifications are these and the wide ones |
@@ -160,7 +161,7 @@ settings are: which there are, where, how big, some ready-made arrangements, and
 
 ## Not decided here
 
-- Widgets: which others there will be. (The load, AI usage, the peripherals and the calls are the first; the calls have no options of their own.)
+- Widgets: which others there will be. (The load, AI usage, the peripherals and the calls are the first.)
 - Another account for an AI program, chosen from its panel, and a second key for one provider. The widget only reads now.
 - Notifications: the panel is Windows' own, or lumbak's. The pill tells of one that comes (`pill_notifications`), and can
   take the place of Windows' banners (`quiet_banners`, off by default; without the first it does nothing). (Start is lumbak's

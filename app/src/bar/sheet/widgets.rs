@@ -486,12 +486,19 @@ impl<'a> Plan<'a> {
         self.under(parts, "shown", |plan| plan.lines(0.0, 0.0, w, &rows, true))
     }
 
-    /// Nothing to choose: only what one may wonder at.
+    /// Whether the time is always there; and what one may wonder at.
     fn talk_parts(&self, parts: &mut Vec<Part<'a>>, w: f32, chosen: &Settings) -> Result<()> {
+        let time = (
+            crate::say("Always show the time", "Mostrar siempre el tiempo"),
+            crate::say("If off, it shows with the pointer on the pill.", "Si lo desactivas, sale al poner el puntero en la píldora."),
+            Control::Switch(chosen.talk_time, Some(Settings { talk_time: !chosen.talk_time, ..chosen.clone() })),
+            chosen.has(Widget::Talk),
+        );
+        self.under(parts, "shown", |plan| plan.lines(0.0, 0.0, w, &[time], true))?;
         self.under(parts, "hint", |plan| {
             plan.rule(w);
             let pen = if chosen.has(Widget::Talk) { Pen::Dim } else { Pen::FaintDim };
-            plan.word(pen, crate::say("Windows does the muting, so the app's own icon doesn't change.", "Silencia Windows, así que el icono de la propia app no cambia."), plan.px(18.0), plan.px(ROW / 2.0), w - plan.px(36.0))?;
+            plan.word(pen, crate::say("Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.", "Discord muestra que está silenciado. A las demás las silencia Windows, y su icono no cambia."), plan.px(18.0), plan.px(ROW / 2.0), w - plan.px(36.0))?;
             Ok(plan.px(ROW))
         })
     }
@@ -1161,6 +1168,16 @@ mod tests {
         }
         assert!(card_of(Widget::Devices, &Settings { widgets: Vec::new(), ..chosen.clone() }, &doing(|_| {}))?.1.is_empty());
         assert!(lacks(Widget::Devices, &Settings { devices_kinds: Vec::new(), ..chosen }, |_| false).is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn the_calls_card_has_the_time_always_or_not() -> Result<()> {
+        let chosen = Settings { widgets: vec![Widget::Talk], ..Settings::default() };
+        let (parts, acts, ..) = card_of(Widget::Talk, &chosen, &doing(|_| {}))?;
+        assert_eq!(parts, ["shown", "hint"]);
+        assert!(!chosen.talk_time && matches!(&acts[..], [Act::Become(to)] if to.talk_time));
+        assert!(card_of(Widget::Talk, &Settings { widgets: Vec::new(), ..chosen }, &doing(|_| {}))?.1.is_empty());
         Ok(())
     }
 

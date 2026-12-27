@@ -1,7 +1,7 @@
 //! The calls' widget, the loop's side: the call going on, as Windows tells it (`platform::talk`, on a thread of its own only
 //! while the widget is on, or while an app is still to be given back what was muted of it), and the one that comes in, by its
-//! toast among the notifications. Its pill is told once a second while there is a call and a bar is seen; with none there is no
-//! timer. What lumbak mutes is written down before it is done (`State::talk_muted`), and given back when the call ends, when
+//! toast among the notifications. Its pill is told once a second only while the time of a call can be seen; else there is no
+//! timer. Discord mutes itself (`platform::discord`), and nothing is owed of that. What lumbak mutes is written down before it is done (`State::talk_muted`), and given back when the call ends, when
 //! the widget goes, when lumbak does, or at the next start.
 use crate::bar::talk::{Call, Key, Rings};
 use crate::bar::Bar;
@@ -20,7 +20,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, PostMessageW, PostThreadMessageW, SetTimer, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_QUIT};
+use windows::Win32::UI::WindowsAndMessaging::{KillTimer, PostMessageW, PostThreadMessageW, SetTimer, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_QUIT};
 
 /// The longest name of who calls, in characters.
 const WHO: usize = 80;
@@ -33,6 +33,8 @@ pub struct Talks {
     /// Windows is asked: else it is all made up.
     real: bool,
     call: Option<Call>,
+    /// That one is muted by its own app, not by Windows.
+    own: bool,
     rings: Option<Rings>,
     /// When that toast came; and the one that was answered here, which may still be among the notifications.
     since: Option<Instant>,
@@ -46,7 +48,7 @@ pub struct Talks {
 
 /// Whether anybody sees a bar. Asked at every turn of the loop.
 pub fn seen(now: bool) {
-    if !SEEN.swap(now, Relaxed) && now {
+    if SEEN.swap(now, Relaxed) != now {
         came();
     }
 }
@@ -62,7 +64,7 @@ impl Talks {
             chosen.widgets = vec![Widget::Talk];
             std::thread::spawn(move || pretend(play));
         }
-        let mut talks = Talks { follow: None, real, call: (!real && !fake).then(|| made_up(0)), rings: None, since: None, answered: None, asked: 0, timer: 0, tell: came };
+        let mut talks = Talks { follow: None, real, call: (!real && !fake).then(|| made_up(0)), own: false, rings: None, since: None, answered: None, asked: 0, timer: 0, tell: came };
         talks.want(chosen, pins);
         talks
     }
@@ -86,7 +88,11 @@ impl Talks {
     /// The loop was told: Windows has something to say of the call, a second has gone, or the settings are others. Every bar
     /// shows it.
     pub fn show(&mut self, chosen: &Settings, room: &mut Room, pins: &mut State, keep: Option<&Path>) -> Result<()> {
+        if let Some(follow) = &self.follow {
+            follow.seen(SEEN.load(Relaxed));
+        }
         if let Some(heard) = self.follow.as_ref().map(Follow::take).filter(|heard| heard.done == self.asked) {
+            self.own = heard.call.as_ref().is_some_and(|now| now.own);
             self.call = heard.call.map(|now| match self.call.take() {
                 Some(call) if call.app == now.app => Call { began: now.began, microphone: now.microphone.or(call.microphone), sound: now.sound.or(call.sound), ..call },
                 _ => Call { name: wins::name(&now.app, None), app: now.app, began: now.began, microphone: now.microphone, sound: now.sound },
@@ -106,14 +112,14 @@ impl Talks {
             bar.talk(room.painter, room.icons, self.call.as_ref(), self.rings.as_ref())?;
         }
         room.icons.fetch(crate::icons_came);
-        self.wind(chosen);
+        self.wind(chosen, room.bars.iter().any(Bar::times_call));
         Ok(())
     }
 
-    /// The timer for the next thing that changes by itself, if anybody would see it.
-    fn wind(&mut self, chosen: &Settings) {
+    /// The timer for the next thing that changes by itself, if anybody would see it. `times`: how long the call lasts is out.
+    fn wind(&mut self, chosen: &Settings, times: bool) {
         let on = chosen.has(Widget::Talk) && SEEN.load(Relaxed);
-        let second = self.call.as_ref().map(|call| 1_000 - call.began.elapsed().subsec_millis());
+        let second = self.call.as_ref().filter(|_| times).map(|call| 1_000 - call.began.elapsed().subsec_millis());
         let rings = self.since.map(|since| RINGS.saturating_sub(since.elapsed()).as_millis() as u32);
         unsafe {
             if self.timer != 0 {
@@ -153,6 +159,7 @@ impl Talks {
 
     /// The panel is to open on that bar.
     pub fn opens(&self, bar: &mut Bar, painter: &Painter) -> Result<()> {
+        (self.tell)(); // (its time goes on from now on)
         self.call.as_ref().map_or(Ok(()), |call| bar.talk_lines(painter, call))
     }
 
@@ -212,8 +219,9 @@ impl Talks {
         if let Some(follow) = &self.follow {
             let mut owed = lumbak_core::talk::Owed::from_lines(&pins.talk_muted);
             owed.set(what, &call.app, muted);
-            // (Only what is to be muted is written before it is: what is given back, once it has been.)
-            if muted {
+            // (Only what is to be muted is written before it is: what is given back, once it has been. What its app mutes itself
+            // isn't owed; if its keys are gone at this very click, Windows mutes, and it is written when that is told.)
+            if muted && !self.own {
                 write(pins, owed.lines(), keep);
             }
             self.asked += 1;
@@ -295,18 +303,22 @@ enum Posts {
     Click(Key),
     Panel,
     Esc,
+    /// The pointer goes to the pill, or away.
+    Over(bool),
 }
 
 type Step = (&'static str, fn(&mut Talks), Posts, u64);
 
 const YES_NO: [(&str, Tone); 2] = [("Decline", Tone::Bad), ("Answer", Tone::Good)];
 
-/// The trial: what happens, what is done, and ms to the next. (15 s in all.)
-const RUN: [Step; 14] = [
+/// The trial: what happens, what is done, and ms to the next. (17 s in all.)
+const RUN: [Step; 16] = [
     ("nothing", |_| {}, Posts::Nothing, 700),
     ("somebody calls", |t| t.ring(Some(made_up_ring(1, "Somebody made up", &YES_NO))), Posts::Nothing, 1500),
     ("it is answered", |_| {}, Posts::Click(Key::Button(1)), 150),
     ("the call begins", |t| t.call = Some(made_up(0)), Posts::Nothing, 1800),
+    ("the pointer is on it", |_| {}, Posts::Over(true), 800),
+    ("and leaves", |_| {}, Posts::Over(false), 600),
     ("the microphone is muted", |_| {}, Posts::Click(Key::Microphone), 1000),
     ("and the sound", |_| {}, Posts::Click(Key::Sound), 1000),
     ("the mixer lets the microphone be heard", |t| t.call.iter_mut().for_each(|c| c.microphone = Some(Sound { level: 1.0, muted: false })), Posts::Nothing, 900),
@@ -335,6 +347,10 @@ impl Talks {
             Posts::Nothing => {}
             Posts::Click(key) => bar.talk_foot(key).into_iter().for_each(click),
             Posts::Panel => click(bar.talk_blank()),
+            Posts::Over(on) => {
+                let (x, y) = if on { bar.talk_foot(Key::App).unwrap_or_default() } else { (0.0, 0.0) };
+                post(WM_MOUSEMOVE, 0, (y as isize) << 16 | x as isize);
+            }
             Posts::Esc => post(WM_KEYDOWN, 0x1B, 0),
         }
         Ok(())
@@ -361,7 +377,7 @@ mod tests {
     use std::time::SystemTime;
 
     fn talks(real: bool) -> Talks {
-        Talks { follow: None, real, call: None, rings: None, since: None, answered: None, asked: 0, timer: 0, tell: || {} }
+        Talks { follow: None, real, call: None, own: false, rings: None, since: None, answered: None, asked: 0, timer: 0, tell: || {} }
     }
 
     fn note(id: u32, rings: bool, ago: Duration) -> Note {
