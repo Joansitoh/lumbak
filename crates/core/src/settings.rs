@@ -3,7 +3,7 @@ use crate::accent::Accent;
 use crate::ai::Ai;
 use crate::devices::{self, Kind};
 use crate::edge::Edge;
-use crate::icon_look::{self, IconLook, Tint};
+use crate::icon_look::{IconLook, Tint};
 use crate::quick::{Section, Tile};
 use crate::store::{self, Table, Value};
 use std::io;
@@ -693,7 +693,7 @@ impl Settings {
             icon_look: IconLook {
                 tint: t.text("icon_tint").map_or(d.icon_look.tint, Tint::parse),
                 strength: hundredths("icon_tint_strength", d.icon_look.strength),
-                plate: t.text("icon_plate").and_then(icon_look::Plate::parse).unwrap_or(d.icon_look.plate),
+                plate: t.text("icon_plate").map_or(d.icon_look.plate, Tint::parse_plate),
                 round: hundredths("icon_plate_corners", d.icon_look.round),
                 border: t.text("icon_border").map_or(d.icon_look.border, Tint::parse),
                 thick: hundredths("icon_border_width", d.icon_look.thick),
@@ -818,7 +818,7 @@ impl Settings {
             ("icon_pack", text(&self.icon_pack)),
             ("icon_tint", Value::Text(self.icon_look.tint.text())),
             ("icon_tint_strength", Value::Real(self.icon_look.strength as f64 / 100.0)),
-            ("icon_plate", text(self.icon_look.plate.text())),
+            ("icon_plate", Value::Text(self.icon_look.plate.text())),
             ("icon_plate_corners", Value::Real(self.icon_look.round as f64 / 100.0)),
             ("icon_border", Value::Text(self.icon_look.border.text())),
             ("icon_border_width", Value::Real(self.icon_look.thick as f64 / 100.0)),
@@ -862,6 +862,7 @@ fn each_once<T: PartialEq>(all: impl Iterator<Item = T>) -> Vec<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::icon_look;
 
     #[test]
     fn saved_and_loaded() {
@@ -933,7 +934,7 @@ mod tests {
             clock_seconds: true,
             clock_date: true,
             icon_pack: r"D:\Mis iconos".into(),
-            icon_look: IconLook { tint: Tint::Fixed([0x5F, 0xD6, 0xA8]), strength: 35, plate: icon_look::Plate::Dark, round: 20, border: Tint::Accent, thick: 9, glow: 55, scale: 85 },
+            icon_look: IconLook { tint: Tint::Fixed([0x5F, 0xD6, 0xA8]), strength: 35, plate: Tint::Fixed([0x12, 0x34, 0x56]), round: 20, border: Tint::Accent, thick: 9, glow: 55, scale: 85 },
             update_channel: Channel::Nightly,
             update_auto: false,
             order: [Part::Clock, Part::Apps, Part::Ai, Part::Pill, Part::Devices, Part::Status, Part::Load],
@@ -954,7 +955,7 @@ mod tests {
             s.save(&dir).unwrap();
             assert_eq!(Settings::load(&dir).start_icon, start_icon);
         }
-        for (plate, _) in icon_look::Plate::ALL {
+        for plate in [Tint::Own, Tint::Accent, Tint::Fixed(icon_look::DARK), Tint::Fixed(icon_look::LIGHT)] {
             s.icon_look.plate = plate;
             s.save(&dir).unwrap();
             assert_eq!(Settings::load(&dir).icon_look, s.icon_look);
@@ -1015,6 +1016,7 @@ mod tests {
         assert_eq!(look("icon_tint_strength = 0.02\nicon_scale = 0.1"), IconLook { strength: 10, scale: 60, ..Default::default() });
         assert_eq!(look("icon_plate_corners = 9\nicon_border = \"none\"\nicon_border_width = 0.5\nicon_glow = -1"), IconLook { round: 100, thick: 14, glow: 0, ..Default::default() });
         assert_eq!(look("icon_border = \"#0A0b0C\"\nicon_border_width = 0").border, Tint::Fixed([10, 11, 12]));
+        assert_eq!(["dark", "light", "accent"].map(|was| look(&format!("icon_plate = \"{was}\"")).plate), [Tint::Fixed(icon_look::DARK), Tint::Fixed(icon_look::LIGHT), Tint::Accent]);
         assert_eq!(look("icon_tint = \"mauve\"\nicon_tint_strength = 7\nicon_plate = \"wood\"\nicon_scale = -1.5"), IconLook { scale: 60, ..Default::default() });
     }
 

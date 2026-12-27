@@ -9,7 +9,7 @@ use crate::ai::Ai;
 use crate::devices;
 use crate::edge::Edge;
 use crate::folders::{self, Folder};
-use crate::icon_look::{IconLook, Plate, Rgb, Tint};
+use crate::icon_look::{IconLook, Rgb, Tint};
 use crate::json::{Json, mended};
 use crate::settings::{AiShows, AltTab, AltTabBehind, AltTabSize, Channel, Glass, Language, Load, Look, Order, Part, Screens, Settings, StartIcon, StartMenu, StartPlace, ValueLook, Widget};
 use crate::state::{State, arrange, find};
@@ -671,7 +671,7 @@ fn dressed(look: Json) -> (IconLook, bool) {
     let is = IconLook {
         tint,
         strength: if tint == Tint::Own { 100 } else { part("tintStrength") },
-        plate: if plate == "accent" { Plate::Accent } else { Plate::None },
+        plate: if plate == "accent" { Tint::Accent } else { Tint::Own },
         scale: part("scale"),
         ..IconLook::NONE
     };
@@ -905,7 +905,7 @@ mod tests {
     #[test]
     fn an_app_with_a_look_of_its_own_is_left_out_of_the_others() {
         let state = read(Some(ALL_SET), None).state;
-        assert_eq!((state.plain, state.looks), (keys(&[r"C:\a.exe"]), vec![(r"C:\a.exe".to_string(), IconLook { plate: Plate::Accent, ..IconLook::NONE })]));
+        assert_eq!((state.plain, state.looks), (keys(&[r"C:\a.exe"]), vec![(r"C:\a.exe".to_string(), IconLook { plate: Tint::Accent, ..IconLook::NONE })]));
     }
 
     #[test]

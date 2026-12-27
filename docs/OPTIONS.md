@@ -27,7 +27,7 @@ What the user arranges by hand is not an option and needs no Settings: pinning, 
 parts, which tray icons are hidden. That is done on the bar, as in Windows, and kept in a state file (the parts' order, which
 the looks go by, with the settings). What one app's icon has of its own is kept there too, though it is chosen in the settings:
 its picture (`app_icons`), being left out of the look they all have (`plain_icons`), and the look it has then (`icon_looks`: a
-line `app|tint=#ff5c8a strength=100 plate=dark corners=44 border=accent width=6 glow=40 size=100` for each, with the values of the
+line `app|tint=#ff5c8a strength=100 plate=#1e222e corners=44 border=accent width=6 glow=40 size=100` for each, with the values of the
 settings below, in hundredths; an app left out with no line there is plain: its own colors, no background, full size). A folder has the
 same three, under `folder:<its number>`, and its name and its sign in `folders` (a line `number|sign|name` for each, the sign as its
 hexadecimal code, or nothing for the small icons of its apps). So is whether all of Windows 10's quick
@@ -88,7 +88,7 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | The look in the Start menu too (`icons_in_start`) | Off · On | The Start menu's apps wear the look the bar's icons have (Windows 10's menu not yet). Off, they are as they are. The owner asked for it |
 | Icon pack (`icon_pack`) | None · a folder | A set of icons drawn alike, for every app that has a file in it. The owner asked for it |
 | Icons: color (`icon_tint`, `icon_tint_strength`) | Their own (`own`) · the accent, whatever it is (`accent`) · a colour (`"#rrggbb"`: white and six more offered, and any other picked by hand); how much of it, 0.1 to 1 | A row of icons all of one kind, or each as its maker drew it. The owner asked for it, as for the rest of the icons' |
-| Icons: background (`icon_plate`) | None (`none`) · Dark (`dark`) · Light (`light`) · Accent (`accent`) | The same shape behind each, whatever its own |
+| Icons: background (`icon_plate`) | None (`none`) · the accent (`accent`) · a colour (`"#rrggbb"`: a dark, a light and six more offered, and any other picked by hand; `dark` and `light`, as it was written before, are still read) | The same shape behind each, whatever its own |
 | Icons: the background's corners (`icon_plate_corners`) | 0 (square) to 1 (a circle); 0.44 to begin with | Those of the bar around them are of any roundness too |
 | Icons: border (`icon_border`, `icon_border_width`) | None (`none`) · the accent (`accent`) · a colour (`"#rrggbb"`); how wide, 0.02 to 0.14 of the background | A line that tells the icon from what is behind. Only with a background |
 | Icons: outer glow (`icon_glow`) | 0 (none) to 1 | A neon sign, in the border's colour. Only with a border |

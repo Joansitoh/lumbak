@@ -7,10 +7,10 @@
 
 pub type Rgb = [u8; 3];
 
-/// The colour the icons are drawn in, or their plate's border.
+/// The colour the icons are drawn in, or that of their plate or of its border.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tint {
-    /// Their own colours; no border.
+    /// Their own colours; no plate; no border.
     #[default]
     Own,
     /// Lumbak's accent, whatever it is.
@@ -18,7 +18,20 @@ pub enum Tint {
     Fixed(Rgb),
 }
 
+/// The two plates offered beside the colours.
+pub const DARK: Rgb = [30, 34, 46];
+pub const LIGHT: Rgb = [242, 244, 248];
+
 impl Tint {
+    /// A plate's colour as the settings have it: as any other, or by the two names it had before it could be any.
+    pub fn parse_plate(text: &str) -> Tint {
+        match text {
+            "dark" => Tint::Fixed(DARK),
+            "light" => Tint::Fixed(LIGHT),
+            _ => Tint::parse(text),
+        }
+    }
+
     /// As the settings have it: "", "accent" or "#rrggbb". Anything else is no colour.
     pub fn parse(text: &str) -> Tint {
         let fixed = |hex: &str| {
@@ -47,38 +60,6 @@ impl Tint {
     }
 }
 
-/// The rounded square behind each icon.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Plate {
-    #[default]
-    None,
-    Dark,
-    Light,
-    Accent,
-}
-
-impl Plate {
-    pub const ALL: [(Plate, &'static str); 4] = [(Plate::None, ""), (Plate::Dark, "dark"), (Plate::Light, "light"), (Plate::Accent, "accent")];
-
-    pub fn parse(text: &str) -> Option<Plate> {
-        Self::ALL.iter().find(|(_, name)| *name == text).map(|(plate, _)| *plate)
-    }
-
-    pub fn text(self) -> &'static str {
-        Self::ALL.iter().find(|(plate, _)| *plate == self).map_or("", |(_, name)| name)
-    }
-
-    /// Its colour, with the accent being `accent`.
-    pub fn colour(self, accent: Rgb) -> Option<Rgb> {
-        match self {
-            Plate::None => None,
-            Plate::Dark => Some([30, 34, 46]),
-            Plate::Light => Some([242, 244, 248]),
-            Plate::Accent => Some(accent),
-        }
-    }
-}
-
 /// The least the colour's strength and the icons' size can be, in hundredths. (The most is 100.)
 pub const FAINTEST: u8 = 10;
 pub const SMALLEST: u8 = 60;
@@ -91,7 +72,8 @@ pub struct IconLook {
     pub tint: Tint,
     /// How much of that colour, in hundredths: the rest is the icon's own.
     pub strength: u8,
-    pub plate: Plate,
+    /// The rounded square behind each icon.
+    pub plate: Tint,
     /// How round the plate's corners are, in hundredths: from a square to a circle.
     pub round: u8,
     /// The line along the plate's edge, and how much of the plate it takes, in hundredths.
@@ -117,15 +99,15 @@ const REACH: f32 = 0.25;
 const BRIGHT: f32 = 0.7;
 
 impl IconLook {
-    pub const NONE: IconLook = IconLook { tint: Tint::Own, strength: 100, plate: Plate::None, round: 44, border: Tint::Own, thick: 6, glow: 0, scale: 100 };
+    pub const NONE: IconLook = IconLook { tint: Tint::Own, strength: 100, plate: Tint::Own, round: 44, border: Tint::Own, thick: 6, glow: 0, scale: 100 };
 
     /// It changes nothing. (A strength with no colour is nothing, nor is a border with no plate.)
     pub fn is_plain(&self) -> bool {
-        (self.tint, self.plate, self.scale) == (Tint::Own, Plate::None, 100)
+        (self.tint, self.plate, self.scale) == (Tint::Own, Tint::Own, 100)
     }
 
     pub fn uses_accent(&self) -> bool {
-        self.tint == Tint::Accent || self.plate == Plate::Accent || self.plate != Plate::None && self.border == Tint::Accent
+        self.tint == Tint::Accent || self.plate == Tint::Accent || self.plate != Tint::Own && self.border == Tint::Accent
     }
 
     /// With each number within what it can be.
@@ -146,7 +128,7 @@ impl IconLook {
             match key {
                 "tint" => look.tint = Tint::parse(value),
                 "strength" => look.strength = number(look.strength),
-                "plate" => look.plate = Plate::parse(value).unwrap_or(look.plate),
+                "plate" => look.plate = Tint::parse_plate(value),
                 "corners" => look.round = number(look.round),
                 "border" => look.border = Tint::parse(value),
                 "width" => look.thick = number(look.thick),
@@ -171,13 +153,13 @@ impl IconLook {
 
     /// How big the icon itself has to be read, for [`IconLook::dress`] to give one of `px`.
     pub fn side(&self, px: u32) -> u32 {
-        let share = if self.plate == Plate::None { 1.0 } else { INSIDE };
+        let share = if self.plate == Tint::Own { 1.0 } else { INSIDE };
         Self::part(px, self.scale as f32 / 100.0 * share)
     }
 
     /// How far the glow goes out of a place of `px`, at each side. Nothing without a border to glow, or its plate.
     fn reach(&self, px: u32) -> u32 {
-        let glows = self.plate != Plate::None && self.border != Tint::Own && self.glow > 0;
+        let glows = self.plate != Tint::Own && self.border != Tint::Own && self.glow > 0;
         if glows { ((px as f32 * REACH).round() as u32).max(1) } else { 0 }
     }
 
@@ -346,21 +328,21 @@ mod tests {
 
     #[test]
     fn no_pixel_is_brighter_than_it_is_solid() {
-        let look = IconLook { tint: Tint::Fixed([255; 3]), plate: Plate::Light, border: Tint::Fixed([255; 3]), glow: 90, ..Default::default() };
+        let look = IconLook { tint: Tint::Fixed([255; 3]), plate: Tint::Fixed(LIGHT), border: Tint::Fixed([255; 3]), glow: 90, ..Default::default() };
         let dressed = look.dress(ACCENT, 32, (22, 22), &square(22, [77, 77, 77, 77]));
         assert!(dressed.chunks(4).all(|p| p[..3].iter().all(|v| *v <= p[3])));
     }
 
     #[test]
     fn a_plate_is_a_square_with_clear_corners() {
-        let look = IconLook { plate: Plate::Accent, ..Default::default() };
+        let look = IconLook { plate: Tint::Accent, ..Default::default() };
         let dressed = look.dress(ACCENT, 32, (0, 0), &[]);
         let corners = [(0, 0), (31, 0), (0, 31), (31, 31)].map(|(x, y)| at(&dressed, 32, x, y)[3]);
         let inside = [(16, 0), (0, 16), (31, 16), (16, 31), (4, 4), (16, 16)].map(|(x, y)| at(&dressed, 32, x, y));
         assert_eq!((corners, inside), ([0; 4], [[215, 120, 0, 255]; 6]));
     }
 
-    const NEON: IconLook = IconLook { plate: Plate::Dark, border: RED, glow: 100, ..IconLook::NONE };
+    const NEON: IconLook = IconLook { plate: Tint::Fixed(DARK), border: RED, glow: 100, ..IconLook::NONE };
 
     #[test]
     fn a_border_is_along_the_plates_edge_and_inside_it() {
@@ -373,7 +355,7 @@ mod tests {
 
     #[test]
     fn without_a_plate_there_is_no_border_and_no_glow() {
-        let (look, icon) = (IconLook { plate: Plate::None, ..NEON }, square(16, [9, 9, 9, 200]));
+        let (look, icon) = (IconLook { plate: Tint::Own, ..NEON }, square(16, [9, 9, 9, 200]));
         assert!(look.is_plain() && look.whole(16) == 16 && look.dress(ACCENT, 16, (16, 16), &icon) == icon);
     }
 
@@ -401,7 +383,7 @@ mod tests {
     #[test]
     fn the_corners_go_from_a_square_to_a_circle() {
         let seen = |round| {
-            let dressed = IconLook { plate: Plate::Light, round, ..Default::default() }.dress(ACCENT, 40, (0, 0), &[]);
+            let dressed = IconLook { plate: Tint::Fixed(LIGHT), round, ..Default::default() }.dress(ACCENT, 40, (0, 0), &[]);
             dressed.chunks(4).map(|p| p[3] as f32 / 255.0).sum::<f32>()
         };
         assert!(seen(0) == 1600.0 && (seen(100) - 400.0 * std::f32::consts::PI).abs() < 4.0);
@@ -416,7 +398,7 @@ mod tests {
 
     #[test]
     fn a_look_goes_in_a_line_and_comes_back() {
-        let look = IconLook { tint: Tint::Accent, strength: 35, plate: Plate::Light, round: 0, border: RED, thick: 9, glow: 70, scale: 80 };
+        let look = IconLook { tint: Tint::Accent, strength: 35, plate: Tint::Fixed(LIGHT), round: 0, border: RED, thick: 9, glow: 70, scale: 80 };
         assert_eq!([look, IconLook::NONE].map(|look| IconLook::from_line(&look.line())), [look, IconLook::NONE]);
         let odd = IconLook::from_line("tint=mauve plate=wood size=5 strength=-3 width=99 what glow=many border=#00ff00");
         assert_eq!(odd, IconLook { border: Tint::Fixed([0, 255, 0]), thick: THICK, scale: SMALLEST, ..IconLook::NONE });
@@ -433,7 +415,7 @@ mod tests {
 
     #[test]
     fn whatever_the_size_the_icon_stands_on_whole_pixels() {
-        for (px, scale, plate) in (1..=96).flat_map(|px| (SMALLEST..=100).flat_map(move |scale| [Plate::None, Plate::Dark].map(|plate| (px, scale, plate)))) {
+        for (px, scale, plate) in (1..=96).flat_map(|px| (SMALLEST..=100).flat_map(move |scale| [Tint::Own, Tint::Fixed(DARK)].map(|plate| (px, scale, plate)))) {
             let look = IconLook { scale, plate, ..Default::default() };
             let (side, outer) = (look.side(px), look.outer(px));
             assert!(side >= 1 && side <= outer && outer <= px && (px - side) % 2 == 0 && (px - outer) % 2 == 0, "{px} {scale}: {side} in {outer}");
@@ -446,5 +428,18 @@ mod tests {
             assert_eq!(Tint::parse(&tint.text()), tint);
         }
         assert_eq!(["red", "#fff", "#+12345", "#12345ñ", "#1234567"].map(Tint::parse), [Tint::Own; 5]);
+    }
+
+    #[test]
+    fn a_plate_saved_by_its_old_name_is_the_one_it_was() {
+        let were = ["", "none", "dark", "light", "accent", "#5fd6a8"].map(Tint::parse_plate);
+        assert_eq!(were, [Tint::Own, Tint::Own, Tint::Fixed([30, 34, 46]), Tint::Fixed([242, 244, 248]), Tint::Accent, Tint::Fixed([95, 214, 168])]);
+        assert_eq!(IconLook::from_line("plate=dark size=80"), IconLook { plate: Tint::Fixed(DARK), scale: 80, ..IconLook::NONE });
+    }
+
+    #[test]
+    fn a_plate_is_of_any_colour() {
+        let look = IconLook { plate: Tint::Fixed([1, 2, 3]), ..Default::default() };
+        assert_eq!(at(&look.dress(ACCENT, 32, (0, 0), &[]), 32, 16, 16), [3, 2, 1, 255]);
     }
 }
