@@ -287,7 +287,8 @@ impl Eyes {
         if !live() { return Err(GONE) }
         // (Said yes to one, and another came to its place, or something else is written in it: it isn't done.)
         let (verdict, now) = self.weigh(&weighed, live)?;
-        if verdict != thought || now != was && !matches!(tool, Tool::Look | Tool::Controls) { return Err(GONE) }
+        // (To see it, the app is what was asked about: another in front now isn't shown for it.)
+        if verdict != thought || now.about.app != was.about.app || now != was && !matches!(tool, Tool::Look | Tool::Controls) { return Err(GONE) }
         let mut send = |inputs: &[INPUT]| unsafe { SendInput(inputs, size_of::<INPUT>() as i32) == inputs.len() as u32 };
         let on_it = || live() && unsafe { GetForegroundWindow() } == HWND(now.target.handle as _);
         let done = match tool {
@@ -297,7 +298,11 @@ impl Eyes {
                 self.picture = Some(now.target);
                 return Ok(out)
             }
-            Tool::Controls => return Ok(Outcome { text: self.controls()?, picture: None }),
+            Tool::Controls => {
+                let text = self.controls()?;
+                if self.listed.as_ref().is_none_or(|t| t.app != was.about.app) { return Err(GONE) }
+                return Ok(Outcome { text, picture: None })
+            }
             Tool::Press(n) => {
                 let one = self.list.get(*n as usize - 1).cloned().ok_or(GONE)?;
                 match now.about.kind {

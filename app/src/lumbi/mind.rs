@@ -38,7 +38,9 @@ pub(super) struct Mind {
     /// What tells when the person takes over, once a step has `used` the window; and of Esc, once the keyboard is elsewhere.
     watch: Option<Watch>,
     used: bool,
-    /// It may see: the person said so, for this task or in the settings.
+    /// Whose windows it was let see, in this task: a yes is for that app's alone.
+    seen: Vec<String>,
+    /// It may see any: the person said so in the settings.
     sees: bool,
     /// What the step is about, and whether it is to be asked.
     about: Option<(About, bool)>,
@@ -99,7 +101,7 @@ impl Lumbi {
     pub(super) fn minds(&mut self, order: &str, brain: Option<Brain>) {
         let Some(t) = self.ticket.as_ref().and_then(|t| self.task.lengthen(t)) else { self.stop(); return };
         self.ticket = Some(t);
-        self.mind = Some(Mind { brain, order: order.into(), said: String::new(), reply: None, since: None, hands: None, watch: None, used: false, sees: self.sees, about: None, wrong: 0 });
+        self.mind = Some(Mind { brain, order: order.into(), said: String::new(), reply: None, since: None, hands: None, watch: None, used: false, seen: Vec::new(), sees: self.sees, about: None, wrong: 0 });
         self.revision += 1;
     }
 
@@ -273,7 +275,7 @@ impl Lumbi {
     /// It is found and judged first. (In a trial there is no window: what comes of it is made up.)
     pub(super) fn weigh(&mut self, tool: Tool) {
         let Some(mind) = &mut self.mind else { self.stop(); return };
-        if !mind.sees && !matches!(tool, Tool::Look | Tool::Controls) { self.refused("Look at the window first."); return }
+        if !mind.sees && mind.seen.is_empty() && !matches!(tool, Tool::Look | Tool::Controls) { self.refused("Look at the window first."); return }
         self.action = Some(tool.clone());
         if !self.real { return }
         if mind.hands.is_none() { mind.hands = Hands::new(); }
@@ -288,14 +290,19 @@ impl Lumbi {
         mind.about = match how {
             Weighed::Never(why) => { self.refused(why); return }
             Weighed::Ask(about) => Some((about, true)),
-            Weighed::Go(about) => Some((about, !mind.sees)),
+            Weighed::Go(about) => {
+                let asks = !mind.sees && !mind.seen.contains(&about.app);
+                Some((about, asks))
+            }
         };
         mind.wrong = 0;
         self.propose(tool);
     }
 
-    /// It was said yes to, or needs none: for the rest of this task.
-    pub(super) fn may_see(&mut self) { if let Some(mind) = &mut self.mind { mind.sees = true; } }
+    /// It was said yes to, or needs none: for the rest of this task, in that app.
+    pub(super) fn may_see(&mut self) {
+        if let Some(mind) = &mut self.mind && let Some((about, _)) = &mind.about && !mind.seen.contains(&about.app) { mind.seen.push(about.app.clone()); }
+    }
 
     pub(super) fn unsure(&self) -> bool { self.mind.as_ref().and_then(|m| m.about.as_ref()).is_none_or(|a| a.1) }
 
@@ -478,6 +485,12 @@ mod tests {
         l.weighed(Weighed::Go(about(Kind::Other, "")));
         l.run(&apps);
         assert!(came.try_recv().is_ok());
+        // (Another app's window is another question.)
+        let mut other = thinking();
+        other.mind.as_mut().unwrap().seen.push("Edge".into());
+        let unseen = step(&mut other, "look", "");
+        other.weighed(Weighed::Go(About { app: "Mail".into(), ..about(Kind::Other, "") }));
+        assert!(other.task.phase() == Phase::Asking && other.answer.contains("Mail") && unseen.try_recv().is_err());
         let came = step(&mut l, "press", r#"{"number":2}"#);
         assert!(step(&mut l, "press", r#"{"number":3}"#).try_recv().is_ok_and(|o| o.text.contains("One step")) && came.try_recv().is_err());
         l.weighed(Weighed::Ask(about(Kind::Button, "Send")));
@@ -490,7 +503,7 @@ mod tests {
     #[test]
     fn the_persons_hands_pause_it() {
         let mut l = thinking();
-        l.may_see();
+        l.mind.as_mut().unwrap().sees = true;
         let came = step(&mut l, "type", r#"{"text":"hola"}"#);
         l.weighed(Weighed::Go(about(Kind::Edit, "")));
         let ticket = l.ticket.clone().unwrap();
@@ -512,7 +525,7 @@ mod tests {
     #[test]
     fn it_leaves_what_is_never_as_it_expected() {
         let mut l = thinking();
-        l.may_see();
+        l.mind.as_mut().unwrap().sees = true;
         for n in 1..=WRONG {
             assert_eq!(l.task.phase(), Phase::Thinking, "{n}");
             _ = step(&mut l, "press", r#"{"number":1}"#);
