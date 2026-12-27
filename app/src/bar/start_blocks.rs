@@ -1077,7 +1077,7 @@ impl Bar {
             let first = grid.blocks.first().map(|b| b.kind);
             return grid.focus(first).map(|_| true);
         };
-        let down = |key: i32| unsafe { GetKeyState(key) } < 0;
+        let down = |key: i32| !cfg!(test) && unsafe { GetKeyState(key) } < 0;
         let new = match key {
             0x2E => blocks::without(&grid.blocks, focus),
             _ if down(0x11 /* Ctrl */) => blocks::stepped(&grid.blocks, focus, way),

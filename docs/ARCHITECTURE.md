@@ -1719,6 +1719,13 @@ the events change the one App and mark topics → the surfaces that care repaint
 
 A **guard process** (the same exe, `--guard`, outside our process tree) waits for the main one to end for any reason and
 puts the Windows taskbar back, and Windows' notification banners. v1 did this with a panic hook; a hook does not run when the process is killed.
+If it *fell* (it ended with an error, a panic or a crash: `taskbar::fell`, by the exit code), the guard starts another, up to four in a row
+that didn't last a minute. Not if it was quit or ended from outside. Why it fell is the end of `before.log`, beside `last.log`.
+
+**What fails doesn't end it.** Each message of the main loop is handled in a closure (`turn`): an error out of it is said in the log and
+everything is made again in a moment, as when the monitors change, with a new painting device. While Windows changes the mode for a game
+it refuses for a while what it always does. It fails ten times in a minute, later each time (`patience`), before it gives up and falls.
+`--fake-fail 3` plays it.
 
 **A helper** (the same exe again, `--admin-helper`, as administrator) is there only if the user turned it on: "Administrators' windows", below.
 

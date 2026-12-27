@@ -1531,7 +1531,7 @@ impl Bar {
                 }
                 return Ok(ask);
             }
-            let back = key == 0x25 || key == 0x09 && unsafe { GetKeyState(VK_SHIFT.0.into()) } < 0;
+            let back = key == 0x25 || key == 0x09 && !cfg!(test) && unsafe { GetKeyState(VK_SHIFT.0.into()) } < 0;
             let at = open.doors.iter().position(|d| open.keyed && Some(d.1) == open.hot);
             let to = tab(at, open.doors.len(), back);
             // (An arrow stays at the ends; Tab goes on to the list.)

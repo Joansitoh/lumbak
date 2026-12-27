@@ -226,7 +226,7 @@ fn ours(name: &str) -> bool {
     if let Some((folder, link)) = name.split_once('\\') {
         return folder == LINKS && link.ends_with(".lnk") && !link.contains('\\');
     }
-    const FILES: [&str; 8] = ["settings.toml", "state.toml", "started.toml", "banners.toml", "update.toml", "taskbar.txt", "tray.bin", "last.log"];
+    const FILES: [&str; 9] = ["settings.toml", "state.toml", "started.toml", "banners.toml", "update.toml", "taskbar.txt", "tray.bin", "last.log", "before.log"];
     // (`store`'s: the copy of a damaged one, and one that was being written: `<name>.<process>.tmp`.)
     let number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
     let written = |name: &str| name.strip_suffix(".tmp").and_then(|n| n.rsplit_once('.')).filter(|(_, process)| number(process)).map(|(n, _)| n.to_string());

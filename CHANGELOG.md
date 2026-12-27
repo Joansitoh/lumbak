@@ -75,6 +75,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The settings window no longer flashes on an HDR monitor as it closes.
 - With the pointer on a notification, only that monitor shows it big. The others tell of it in their pill, and show it again when you leave it.
 - The big player no longer flickers as it goes back into the taskbar.
+- A game that changes the resolution no longer closes the taskbar. And if anything ever does, it comes back by itself in a few seconds.
 - lumbak and its panels are always over your windows: after a full-screen game they could stay behind them.
 - The volume shows once: Windows' own icon no longer comes in among the tray's, and its sign no longer comes up over the main pill when you use the volume keys.
 - The buttons Spotify puts under its preview show their pictures, and its like is a heart.

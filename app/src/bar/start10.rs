@@ -854,7 +854,7 @@ impl Bar {
             0x28 => Some(Way::Down),
             _ => None,
         };
-        let back = key == TAB && unsafe { GetKeyState(VK_SHIFT.0.into()) } < 0;
+        let back = key == TAB && !cfg!(test) && unsafe { GetKeyState(VK_SHIFT.0.into()) } < 0;
         if let Some(ways) = &ten.ways {
             let (door, at) = (ways.door, if let Some(Spot::Way(i)) = ten.on { Some(i) } else { None });
             match (key, way) {
