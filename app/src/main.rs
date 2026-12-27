@@ -200,7 +200,7 @@ use lumbak_core::todo::Todo;
 use lumbak_core::toast::{Extra, Go};
 use lumbak_core::wins::Click;
 use lumbak_platform::icons::Icon;
-use lumbak_platform::{autostart, awake, banners, brightness, buttons, calls, clipboard, flyouts, fullscreen, keys, levels, media, notes, outputs, power, programs, quick as switches, radios, recent, seek, status, taskbar, tray, wins};
+use lumbak_platform::{autostart, awake, banners, brightness, buttons, calls, clipboard, flyouts, fullscreen, keys, levels, media, notes, outputs, power, programs, quick as switches, radios, recent, status, taskbar, tray, wins};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -1612,6 +1612,7 @@ fn own_start(chosen: &Settings) -> bool {
 
 /// The bars have these options from now on, and the Start menu that is open on one with them.
 fn give(bars: &mut [Bar], painter: &Painter, start: &mut Start, chosen: &Settings) -> Result<()> {
+    start.look_in(&chosen.search);
     bars.iter_mut().try_for_each(|bar| bar.set(chosen).and_then(|_| bar.start_follow(painter, start)))
 }
 
@@ -1939,7 +1940,6 @@ fn run() -> Result<()> {
     let lift = if take { bar::MARGIN } else { after("--lift").and_then(|s| s.parse().ok()).unwrap_or(96.0) };
     let mut icons = Icons::new();
     let mut start = Start::new(data.clone(), [|| post(WM_START_READ), || post(WM_START_ICON)], has("--timing"));
-    start.look_in(Some(seek::Options { windows: true }));
     let mut apps = Apps::default();
     let mut pins = State::load(&data);
     if (has("--fake-arrange") || has("--fake-drop") || has("--fake-icons") || has("--fake-monitors")) && pins.pins.is_empty() {
@@ -1986,6 +1986,7 @@ fn run() -> Result<()> {
     }
     // (A trial with no folder of its own draws and writes nothing.)
     bar::own_icons::begin(&mut pins, &chosen, (trial && has("--data")).then_some(&*data), has("--fake-icons"));
+    start.look_in(&chosen.search);
     let fake_switch = has("--fake-switch");
     let fake_run = [("--fake-switch-docked", fake_switch::Run::Docked), ("--fake-switch-carousel", fake_switch::Run::Carousel), ("--fake-switch-options", fake_switch::Run::Options)].into_iter().find(|(flag, _)| has(flag)).map(|(_, run)| run);
     if (fake_switch || fake_run.is_some()) && chosen.alt_tab == settings::AltTab::Windows {

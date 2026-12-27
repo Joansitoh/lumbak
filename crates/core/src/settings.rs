@@ -4,6 +4,7 @@ use crate::ai::Ai;
 use crate::blocks::Menu;
 use crate::devices::{self, Kind};
 use crate::edge::Edge;
+use crate::files::Search;
 use crate::icon_look::{IconLook, Rgb, Tint};
 use crate::tint::Dye;
 use crate::order::Cuts;
@@ -471,6 +472,8 @@ pub struct Settings {
     pub start_blocks: Menu,
     /// The last arrangement that was the user's own work, to come back to from a ready-made one ([`Settings::arrange`]).
     pub start_own: Menu,
+    /// Where the menu's search looks for files.
+    pub search: Search,
     pub clock_seconds: bool,
     pub clock_date: bool,
     /// The month comes out of the clock, by itself. Off, it is in the main pill's panel, which a click on the clock opens too.
@@ -571,6 +574,7 @@ impl Default for Settings {
             start_greeting: true,
             start_blocks: Menu::default(),
             start_own: Menu::default(),
+            search: Search::default(),
             clock_seconds: false,
             clock_date: false,
             calendar_on_clock: false,
@@ -838,6 +842,12 @@ impl Settings {
             start_greeting: t.flag("start_greeting").unwrap_or(d.start_greeting),
             start_blocks: t.list("start_blocks").map(Menu::read).unwrap_or_default(),
             start_own: t.list("start_own").or(t.list("start_blocks")).map(Menu::read).filter(|own| own.ready().is_none()).unwrap_or_default(),
+            search: Search {
+                folders: t.list("search_folders").unwrap_or_default().to_vec(),
+                leave_out: t.list("search_leave_out").unwrap_or_default().to_vec(),
+                hidden: t.flag("search_hidden").unwrap_or(d.search.hidden),
+                windows: t.flag("search_windows").unwrap_or(d.search.windows),
+            },
             clock_seconds: t.flag("clock_seconds").unwrap_or(d.clock_seconds),
             clock_date: t.flag("clock_date").unwrap_or(d.clock_date),
             calendar_on_clock: t.flag("calendar_on_clock").unwrap_or(d.calendar_on_clock),
@@ -978,6 +988,10 @@ impl Settings {
             ("start_greeting", Value::Bool(self.start_greeting)),
             ("start_blocks", Value::List(self.start_blocks.lines())),
             ("start_own", Value::List(self.start_own.lines())),
+            ("search_folders", Value::List(self.search.folders.clone())),
+            ("search_leave_out", Value::List(self.search.leave_out.clone())),
+            ("search_hidden", Value::Bool(self.search.hidden)),
+            ("search_windows", Value::Bool(self.search.windows)),
             ("clock_seconds", Value::Bool(self.clock_seconds)),
             ("clock_date", Value::Bool(self.clock_date)),
             ("calendar_on_clock", Value::Bool(self.calendar_on_clock)),
@@ -1185,6 +1199,7 @@ mod tests {
             start_greeting: false,
             start_blocks: Menu::of(crate::blocks::Style::Work.laid(), 16),
             start_own: Menu::of(crate::blocks::first(true, 1, true), 12),
+            search: Search { folders: vec![r"D:\".into(), r"C:\Mis 'cosas'".into()], leave_out: vec!["*.bak".into()], hidden: true, windows: false },
             clock_seconds: true,
             clock_date: true,
             calendar_on_clock: true,

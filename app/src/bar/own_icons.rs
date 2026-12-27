@@ -48,6 +48,8 @@ pub enum Change {
     Start(String),
     /// The pack is that folder, or there is none.
     Pack(Option<String>),
+    /// The Start menu's search looks in that folder too, or never (true).
+    Folder(bool, String),
     /// The look they all have is this. (The settings window has its own way, [`follow`]: this is a trial's.)
     Look(IconLook),
 }
@@ -58,6 +60,8 @@ pub enum Ask {
     App(String),
     Start,
     Pack,
+    /// And a folder for the Start menu's search: to look in, or to leave out (true).
+    Folder(bool),
     Do(Change),
 }
 
@@ -474,6 +478,8 @@ pub fn ask(ask: Ask, owner: HWND) {
         let chosen = match &ask {
             Ask::App(app) => picture(&called(app)),
             Ask::Start => picture(crate::say("Start", "Inicio")),
+            Ask::Folder(false) => pick::pick(owner, crate::say("Folder or drive to search", "Carpeta o unidad donde buscar"), None),
+            Ask::Folder(true) => pick::pick(owner, crate::say("Folder to leave out of the search", "Carpeta que no se busca"), None),
             _ => pick::pick(owner, crate::say("Folder with the icons", "Carpeta con los iconos"), None),
         };
         ASKING.store(false, Relaxed);
@@ -488,6 +494,7 @@ fn answered(ask: Ask, chosen: String) -> Change {
     match ask {
         Ask::App(app) => Change::App(app, Some(chosen)),
         Ask::Start => Change::Start(chosen),
+        Ask::Folder(out) => Change::Folder(out, chosen),
         _ => Change::Pack(Some(chosen)),
     }
 }
@@ -502,8 +509,22 @@ fn tell(change: Change) {
 pub fn apply(pins: &mut State, chosen: &mut Settings, keep: Option<&Path>, icons: &mut Icons, start: &mut Start) {
     let changes = std::mem::take(&mut *CHANGES.lock().unwrap());
     for change in changes {
-        if let Change::Start(file) = change {
-            (chosen.start_icon, chosen.start_image) = (StartIcon::Own, file);
+        // (These two are only the settings'.)
+        let only = match &change {
+            Change::Start(file) => {
+                (chosen.start_icon, chosen.start_image) = (StartIcon::Own, file.clone());
+                true
+            }
+            Change::Folder(out, folder) => {
+                let list = if *out { &mut chosen.search.leave_out } else { &mut chosen.search.folders };
+                if !list.iter().any(|there| there.eq_ignore_ascii_case(folder)) {
+                    list.push(folder.clone());
+                }
+                true
+            }
+            _ => false,
+        };
+        if only {
             if let Some(Err(e)) = keep.map(|dir| chosen.save(dir)) {
                 eprintln!("lumbak: the settings weren't saved: {e}");
             }
@@ -536,7 +557,7 @@ pub fn apply(pins: &mut State, chosen: &mut Settings, keep: Option<&Path>, icons
                 pins.looks.clear();
                 pins.folders.iter_mut().for_each(|f| f.sign = None);
             }
-            Change::Start(_) => {}
+            Change::Start(_) | Change::Folder(..) => {}
             Change::Look(look) => (chosen.icon_look, bar) = (*look, true),
             Change::Pack(folder) => chosen.icon_pack = folder.clone().unwrap_or_default(),
         }
@@ -588,7 +609,7 @@ fn hand(what: Hand) {
 fn made_up_answer(ask: Ask) {
     let Some(dir) = MADE_UP.get() else { return eprintln!("would ask for a picture, or a folder, for {ask:?}") };
     match draw(dir) {
-        Ok((picture, pack)) => tell(answered(ask.clone(), if ask == Ask::Pack { pack } else { picture })),
+        Ok((picture, pack)) => tell(answered(ask.clone(), if matches!(ask, Ask::Pack | Ask::Folder(_)) { pack } else { picture })),
         Err(e) => eprintln!("the made-up pictures weren't drawn: {e}"),
     }
 }

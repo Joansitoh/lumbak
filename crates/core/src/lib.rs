@@ -32,6 +32,7 @@ pub mod icon_look;
 pub mod install;
 pub mod json;
 pub mod keys;
+pub mod listing;
 pub mod load;
 pub mod lumbi;
 pub mod lyrics;

@@ -1,19 +1,24 @@
-//! What the Start menu finds besides the apps and the pages of Windows' settings: files and folders, from the index
-//! Windows keeps for its own search, and the settings inside those pages.
+//! What the Start menu finds besides the apps and the pages of Windows' settings: files and folders, from the list of
+//! those in the user's folders ([`crate::keeper`]) and from the index Windows keeps for its own search; and the settings inside those pages.
 //!
 //! It is looked for on a thread that lives while somebody types and has all that needs: the list of settings, the way to
 //! Windows' index. It sleeps between one key and the next, the newest is always what it goes for, and with the
 //! [`Seeker`] it all goes away. Nothing of it is kept, and what it finds is the user's: neither written down nor said.
-use crate::recent::far;
+use crate::keeper::View;
 use crate::programs::{self, taken};
-use lumbak_core::files;
+use crate::recent::far;
+use lumbak_core::files::{self, LeaveOut, Search, within};
+use lumbak_core::listing::{self, Place};
 use lumbak_core::search::{self, Entry, Hit, Index, Item, Kind, Started};
 use std::collections::HashSet;
+use std::fs::File;
+use std::io::Read;
 use std::mem::ManuallyDrop;
-use std::path::Path;
+use std::os::windows::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::time::SystemTime;
-use windows::Win32::Storage::FileSystem::GetLogicalDrives;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS, FILE_ATTRIBUTE_RECALL_ON_OPEN, GetLogicalDrives};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoFreeUnusedLibrariesEx, CoInitializeEx, CoUninitialize};
 use windows::Win32::System::Search::{
     DBACCESSOR_ROWDATA, DBBINDING, DBMEMOWNER_CLIENTOWNED, DBPARAMIO_NOTPARAM, DBPART_STATUS, DBPART_VALUE, DBTYPE_WSTR, HACCESSOR, IAccessor, ICommandText, IDBCreateCommand,
@@ -29,12 +34,18 @@ use windows::core::{GUID, HSTRING, Interface, Result};
 pub const INSIDE: char = '>';
 /// How many of each are answered: more than any menu shows.
 const MOST: usize = 24;
+/// The files that are read for what is inside them: the last changed, and none longer than this.
+const READ: usize = 20_000;
+const LONG: u64 = 10 << 20;
+/// The list of the user's folders is at hand from a key to the next, but no longer than this.
+const HELD: Duration = Duration::from_secs(1);
 
 /// Where to look.
 #[derive(Clone, Default, PartialEq)]
 pub struct Options {
-    /// In Windows' own index.
-    pub windows: bool,
+    pub search: Search,
+    /// The folder where the list of the user's own is.
+    pub data: PathBuf,
 }
 
 /// What was found for what was typed, the best first.
@@ -114,6 +125,10 @@ fn seek(shared: &Shared, options: &Options, started: &Started, tell: fn()) {
     let settings = Index::new(programs::settings(true));
     let mut places: Option<Vec<Item>> = None;
     let mut windows: Option<Windows> = None;
+    let (own, out) = (!options.search.folders.is_empty(), LeaveOut::new(&options.search.leave_out));
+    // (The list may be of the folders there were, for a moment.)
+    let ours = |path: &str| options.search.folders.iter().any(|folder| within(path, folder));
+    let mut list: Option<View> = None;
     loop {
         let typed = {
             let mut asked = shared.asked();
@@ -124,7 +139,13 @@ fn seek(shared: &Shared, options: &Options, started: &Started, tell: fn()) {
                 if let Some(typed) = asked.typed.take() {
                     break typed;
                 }
-                asked = shared.wake.wait(asked).unwrap_or_else(PoisonError::into_inner);
+                asked = if list.is_none() {
+                    shared.wake.wait(asked).unwrap_or_else(PoisonError::into_inner)
+                } else {
+                    let (asked, waited) = shared.wake.wait_timeout(asked, HELD).unwrap_or_else(PoisonError::into_inner);
+                    list = list.filter(|_| !waited.timed_out());
+                    asked
+                }
             }
         };
         let answer = |settings, files, more| {
@@ -155,11 +176,23 @@ fn seek(shared: &Shared, options: &Options, started: &Started, tell: fn()) {
             let found = search::best(words, seen.newest_first(), started, MOST, inside);
             found.into_iter().map(|(hit, item)| (hit, Entry::from(item))).collect::<Vec<_>>()
         };
-        answer(parts(), files(&seen), options.windows);
-        if !options.windows || shared.stale() {
+        if own {
+            list = list.filter(|list| !list.grown()).or_else(|| View::open(&options.data));
+        }
+        if let Some(list) = list.as_ref().filter(|_| !inside) {
+            let places = listing::find(list, words, 64, &|| shared.stale());
+            places.into_iter().filter(|place| ours(&place.path)).for_each(|place| seen.place(place));
+        }
+        let read = own && inside && words.len() > 1;
+        if !options.search.windows && !read {
+            answer(parts(), files(&seen), false);
             continue;
         }
-        if windows.is_none() {
+        answer(parts(), files(&seen), true);
+        if shared.stale() {
+            continue;
+        }
+        if options.search.windows && windows.is_none() {
             windows = Windows::open().ok();
         }
         if let Some(windows) = &windows {
@@ -168,12 +201,47 @@ fn seek(shared: &Shared, options: &Options, started: &Started, tell: fn()) {
                     continue;
                 }
                 for path in sql(words, most, what).and_then(|sql| windows.ask(&sql).ok()).unwrap_or_default() {
-                    seen.path(path);
+                    if !out.holds(&path) {
+                        seen.path(path);
+                    }
+                }
+            }
+        }
+        if read {
+            answer(Vec::new(), files(&seen), true);
+            let words = words.to_lowercase();
+            let words: Vec<&str> = words.split_whitespace().collect();
+            // (Reading them may take long: not with the list held.)
+            let places = list.take().map(|list| listing::newest(&list, &files::TEXT, READ, &|| shared.stale())).unwrap_or_default();
+            let (mut text, mut said, mut news) = (Vec::new(), Instant::now(), false);
+            for place in places {
+                if shared.stale() || seen.all.len() >= 2 * MOST {
+                    break;
+                }
+                if ours(&place.path) && holds(&place.path, &words, &mut text) {
+                    seen.place(place);
+                    news = true;
+                }
+                // (What there is so far, now and then.)
+                if news && said.elapsed() > Duration::from_millis(150) {
+                    (said, news) = (Instant::now(), false);
+                    answer(Vec::new(), files(&seen), true);
                 }
             }
         }
         answer(parts(), files(&seen), false);
     }
+}
+
+/// Whether those words are in that file's text. What a cloud would have to bring first is let be, and so is what is no text.
+// ponytail: text of one byte or UTF-8, as nearly all is; what is in UTF-16 has zeros and is taken for no text.
+fn holds(path: &str, words: &[&str], text: &mut Vec<u8>) -> bool {
+    let away = (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS | FILE_ATTRIBUTE_RECALL_ON_OPEN).0;
+    text.clear();
+    std::fs::metadata(path).is_ok_and(|about| about.file_attributes() & away == 0 && about.len() <= LONG)
+        && File::open(path).and_then(|file| file.take(LONG).read_to_end(text)).is_ok()
+        && !text[..text.len().min(4096)].contains(&0)
+        && listing::inside(text, words)
 }
 
 /// What has been found so far, each path once.
@@ -199,6 +267,15 @@ impl Seen {
             (about.modified().ok(), about.is_dir())
         };
         self.take(item(path, folder), when);
+    }
+
+    /// One from the list, which says what it is.
+    fn place(&mut self, place: Place) {
+        if far(&place.path) {
+            self.take(item(place.path, place.folder), Some(UNIX_EPOCH + Duration::from_secs(u64::from(place.hours) * 3600)));
+        } else {
+            self.path(place.path);
+        }
     }
 
     fn newest_first(&self) -> Vec<Item> {
@@ -361,5 +438,35 @@ mod tests {
         }
         std::fs::remove_dir_all(&top).unwrap();
         assert_eq!(seen.all.iter().map(|one| (&*one.1.name, one.1.kind)).collect::<Vec<_>>(), [("notes.txt", Kind::File), ("Notes", Kind::Folder)]);
+    }
+
+    #[test]
+    fn what_is_in_the_users_folders_is_found_by_its_name_and_by_what_is_in_it() {
+        static TOLD: Condvar = Condvar::new();
+        let top = std::env::temp_dir().join(format!("lumbak-own-{}", std::process::id()));
+        std::fs::create_dir_all(top.join("things")).unwrap();
+        let folder = top.join("things").to_string_lossy().into_owned();
+        for (name, text) in [("a quokka.txt", "nothing"), ("b.md", "Some QUOKKAS eat Hojas"), ("c.txt", "quokka\0"), ("d.png", "quokka hojas")] {
+            std::fs::write(Path::new(&folder).join(name), text).unwrap();
+        }
+        let options = Options { search: Search { folders: vec![folder.clone()], windows: false, ..Search::default() }, data: top.join("data") };
+        let _keeper = crate::keeper::Keeper::new(&options.data, &options.search);
+        while View::open(&options.data).is_none() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let seeker = Seeker::new(options, Started::default(), || TOLD.notify_all());
+        let found = |typed: &str| {
+            seeker.ask(typed);
+            let held = Mutex::new(());
+            loop {
+                if let Some(found) = seeker.found().filter(|found| found.typed == typed && !found.more) {
+                    return found.files.into_iter().map(|one| one.1.name.to_string()).collect::<Vec<_>>();
+                }
+                _ = TOLD.wait_timeout(held.lock().unwrap(), Duration::from_millis(50)).unwrap();
+            }
+        };
+        assert_eq!([found("quokka"), found("> quokka hojas"), found(">quokka")], [["a quokka.txt"], ["b.md"], ["b.md"]]);
+        drop(seeker);
+        std::fs::remove_dir_all(&top).unwrap();
     }
 }

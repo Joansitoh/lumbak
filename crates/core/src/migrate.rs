@@ -8,6 +8,7 @@ use crate::accent::Accent;
 use crate::ai::Ai;
 use crate::devices;
 use crate::edge::Edge;
+use crate::files::{OWN, Search};
 use crate::folders::{self, Folder};
 use crate::icon_look::{IconLook, Rgb, Tint};
 use crate::json::{Json, mended};
@@ -481,7 +482,15 @@ fn options(old: &Fields, mut s: Settings, left: &mut Vec<(Stays, usize)>) -> Set
     s
 }
 
+/// Where the search looked. (What it left out from the start is left out here with nothing said.)
+fn search(old: &Fields) -> Search {
+    let list = |key| old.items(key).into_iter().filter_map(Json::text).filter(|one| !one.trim().is_empty()).collect::<Vec<_>>();
+    let leave_out = list("searchExclude").into_iter().filter(|one| !OWN.iter().any(|own| own.eq_ignore_ascii_case(one))).collect();
+    Search { folders: list("searchFolders"), leave_out, hidden: old.flag("searchHidden", false) == Some(true), windows: old.flag("searchIndex", true) != Some(false) }
+}
+
 fn start_menu(old: &Fields, s: &mut Settings, leaves: &mut impl FnMut(Stays, bool)) {
+    s.search = search(old);
     let Some(menu) = old.text("startMenu", "windows") else { return };
     s.start_menu = if menu == "windows" { StartMenu::Windows } else { StartMenu::Tile };
     if menu != "windows" {
@@ -844,7 +853,7 @@ mod tests {
         "monitors":"primary","perMonitor":true,"autoHide":true,"autoHideFull":true,"radius":8,"accent":"#E0508a","previews":false,"winNumbers":false,"charms":true,
         "startMenu":"board","startPosition":"","startIcon":"dots","startFrequent":false,"notifyBanners":"lumbak","notifySound":"C:\\ding.wav","lang":"pt","updates":"all",
         "altTab":true,"altTabView":"list","altTabSize":"large","altTabBehind":"peek","altTabSearch":false,"altTabHere":true,"altTabKeys":false,"expandWidgets":true,
-        "searchFolders":["D:\\things"],"schema":5,
+        "searchFolders":["D:\\things"],"searchExclude":["node_modules","*.bak"],"schema":5,
         "appLooks":{"*":{"tint":"accent","tintStrength":0.4,"scale":0.8,"shadow":true},"C:\\a.exe":{"plate":"accent"},"C:\\b.exe":{"name":"Bee","image":"data:image/png;base64,AAAA"}},
         "folders":[{"id":"f1","name":"Work","apps":["C:\\c.exe","shell:AppsFolder\\D_x!App"],"color":"#ff0000","icon":"","look":""}],
         "widgets":[{"id":"s","type":"system","place":"bubble","group":"g1","opts":{"show":["gpuMem","cpu","cpuTemp","net","diskSpace"],"format":"graph","netDir":"total"}},
@@ -885,6 +894,7 @@ mod tests {
             start_menu: StartMenu::Tile,
             start_icon: StartIcon::Dots,
             start_place: StartPlace::Middle,
+            search: Search { folders: vec![r"D:\things".into()], leave_out: vec!["*.bak".into()], ..Search::default() },
             clock_seconds: true,
             icon_look: IconLook { tint: Tint::Accent, strength: 40, scale: 80, ..IconLook::NONE },
             update_channel: Channel::Nightly,

@@ -25,6 +25,7 @@ pub mod heat;
 pub mod http;
 pub mod icons;
 pub mod install;
+pub mod keeper;
 pub mod keys;
 pub mod levels;
 pub mod load;

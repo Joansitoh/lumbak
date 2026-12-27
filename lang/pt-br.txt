@@ -1171,6 +1171,42 @@ Bloquear e desligar
 The buttons at the bottom of the menu.
 Os botões na parte de baixo do menu.
 
+Folders to search
+Pastas onde buscar
+
+Any folder or drive. lumbak finds what is in them by itself.
+Qualquer pasta ou unidade. O lumbak encontra sozinho o que há nelas.
+
+Add…
+Adicionar…
+
+Leave out
+Não buscar em
+
+Those of the system and of programs are never searched.
+Nas do sistema e nas dos programas nunca se busca.
+
+Hidden files
+Arquivos ocultos
+
+Also finds those in the folders you add.
+Encontra também os que há nas pastas que você adiciona.
+
+Windows' index
+Índice do Windows
+
+What Windows already has listed, such as your documents.
+O que o Windows já tem indexado, como seus documentos.
+
+Type > first to search for text inside the files.
+Digite > antes para buscar texto dentro dos arquivos.
+
+Folder or drive to search
+Pasta ou unidade onde buscar
+
+Folder to leave out of the search
+Pasta onde não se busca
+
 # ---- Settings: Alt + Tab
 
 Carousel

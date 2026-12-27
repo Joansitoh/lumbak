@@ -3,8 +3,9 @@
 //!
 //! Whoever looks is there while something is typed, and goes with the menu, as does all that it found.
 use super::*;
-use lumbak_core::files;
+use lumbak_core::files::{self, Search};
 use lumbak_core::search::{self, Hit};
+use lumbak_platform::keeper::Keeper;
 use lumbak_platform::seek::{Found, Options, Seeker};
 
 /// Where the numbers of what was found so begin: what is in the index has those before, however many it has.
@@ -15,6 +16,8 @@ const MORE: usize = 1 << 24;
 pub(super) struct Hunt {
     /// Where to look. None: nowhere, as in every test that doesn't say.
     places: Option<Options>,
+    /// Who keeps the list of the user's folders, if there are any: it is there with the menu closed too.
+    keeper: Option<Keeper>,
     seeker: Option<Seeker>,
     /// What it was last asked for.
     asked: String,
@@ -31,16 +34,30 @@ pub(super) struct Hunt {
 }
 
 impl Start {
-    /// Look in those places from now on; with none, only in the index.
-    pub fn look_in(&mut self, places: Option<Options>) {
-        if self.hunt.places != places {
-            self.hunt = Hunt { places, ..Hunt::default() };
+    /// Look in those places from now on. (Never told, only in the index: so are the tests.)
+    pub fn look_in(&mut self, search: &Search) {
+        let mut places = Options { search: search.clone(), data: self.data.clone() };
+        // (A trial with no folder of its own writes nothing in the user's.)
+        if crate::TRIAL.load(Relaxed) && self.data == lumbak_core::store::default_dir() {
+            places.search.folders.clear();
         }
+        let places = Some(places);
+        if self.hunt.places == places {
+            return;
+        }
+        self.hunt.seeker = None; // (it may have the list, that another is to take the place of)
+        let of = |places: &Option<Options>| places.as_ref().map(|p| (p.search.folders.clone(), p.search.leave_out.clone(), p.search.hidden));
+        let mut keeper = self.hunt.keeper.take();
+        if of(&self.hunt.places) != of(&places) {
+            drop(keeper.take()); // (before there is another, which writes the same file)
+            keeper = places.as_ref().and_then(|p| Keeper::new(&p.data, &p.search));
+        }
+        self.hunt = Hunt { places, keeper, ..Hunt::default() };
     }
 
     /// The menu is closed: whoever looks goes, with all that it found.
     pub(super) fn call_off(&mut self) {
-        self.hunt = Hunt { places: self.hunt.places.take(), ..Hunt::default() };
+        self.hunt = Hunt { places: self.hunt.places.take(), keeper: self.hunt.keeper.take(), ..Hunt::default() };
     }
 
     /// What has that number: a place in the index, or one of those found besides.
@@ -113,7 +130,12 @@ impl Start {
         hunt.looking = false;
         if let Some(places) = hunt.places.as_ref().filter(|_| !words.is_empty()) {
             let (started, tell) = (&self.started, self.tell[0]);
-            hunt.seeker.get_or_insert_with(|| Seeker::new(places.clone(), started.clone(), tell)).ask(&hunt.asked);
+            let keeper = &hunt.keeper;
+            let begin = || {
+                keeper.iter().for_each(Keeper::looked);
+                Seeker::new(places.clone(), started.clone(), tell)
+            };
+            hunt.seeker.get_or_insert_with(begin).ask(&hunt.asked);
             hunt.looking = true;
         }
     }

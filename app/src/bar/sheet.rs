@@ -22,6 +22,7 @@ use super::*;
 use crate::admin::Stand;
 use crate::{Event, TRIAL, WM_MOUSELEAVE};
 use lumbak_compose::{Context, Roll, View, Window, flag};
+use lumbak_core::files::{self, Search};
 use lumbak_core::icon_look::{self, IconLook};
 use lumbak_core::own_icons as own;
 use lumbak_core::settings::{self, AltTab, AltTabBehind, AltTabSize, Language, Settings, StartIcon, StartMenu, StartPlace, Widget};
@@ -1017,7 +1018,7 @@ impl Plan<'_> {
             first.insert(3, width);
         }
         let end = self.rows(x, y, wide, &first)?;
-        self.rows(x, end + self.px(14.0), wide, &[
+        let end = self.rows(x, end + self.px(14.0), wide, &[
             (
                 say("Pinned apps", "Apps ancladas"),
                 say("Shows the apps pinned to the bar first.", "Muestra primero las apps que tienes ancladas en la barra."),
@@ -1056,7 +1057,53 @@ impl Plan<'_> {
                 Control::Switch(chosen.start_power, Some(with(&|s| s.start_power ^= true))),
                 ours,
             ),
-        ])
+        ])?;
+        let top = self.part("\u{E721}", say("Search", "Búsqueda"), x, end + self.px(26.0), wide, false)?;
+        self.search_rows(chosen, x, top, wide, ours || chosen.look.flat())
+    }
+
+    /// Where the menu's search looks for files: the folders lumbak has a list of, each with its way out; what is left out; and
+    /// Windows' index. Asleep if the menu is Windows'. Where it ends.
+    fn search_rows(&mut self, chosen: &Settings, x: f32, y: f32, wide: f32, awake: bool) -> Result<f32> {
+        let say = crate::say::<&'static str>;
+        let search = |change: &dyn Fn(&mut Search)| {
+            let mut to = chosen.clone();
+            change(&mut to.search);
+            to
+        };
+        let add = |out| [(say("Add…", "Añadir…"), awake.then_some(own_icons::Ask::Folder(out)))];
+        let (more, less) = (add(false), add(true));
+        let now = &chosen.search;
+        let one = |path, without: Settings| (files::title(path), path, Control::Button(say("Remove", "Quitar"), awake.then_some(Act::Become(without))), awake);
+        let mut rows: Vec<Row> = vec![(
+            say("Folders to search", "Carpetas donde buscar"),
+            say("Any folder or drive. lumbak finds what is in them by itself.", "Cualquier carpeta o unidad. lumbak encuentra por sí solo lo que hay dentro."),
+            Control::Icons(&more),
+            awake,
+        )];
+        rows.extend(now.folders.iter().enumerate().map(|(n, path)| one(&path[..], search(&|s| _ = s.folders.remove(n)))));
+        rows.push((
+            say("Leave out", "No buscar en"),
+            say("Those of the system and of programs are never searched.", "En las del sistema y las de los programas nunca se busca."),
+            Control::Icons(&less),
+            awake,
+        ));
+        rows.extend(now.leave_out.iter().enumerate().map(|(n, path)| one(&path[..], search(&|s| _ = s.leave_out.remove(n)))));
+        rows.push((
+            say("Hidden files", "Archivos ocultos"),
+            say("Also finds those in the folders you add.", "Encuentra también los que hay en las carpetas que añades."),
+            Control::Switch(now.hidden, Some(search(&|s| s.hidden ^= true))),
+            // (Of the others Windows' index knows nothing.)
+            awake && !now.folders.is_empty(),
+        ));
+        rows.push((
+            say("Windows' index", "Índice de Windows"),
+            say("What Windows already has listed, such as your documents.", "Lo que Windows ya tiene indexado, como tus documentos."),
+            Control::Switch(now.windows, Some(search(&|s| s.windows ^= true))),
+            awake,
+        ));
+        let end = self.rows(x, y, wide, &rows)?;
+        self.note(say("Type > first to search for text inside the files.", "Escribe > delante para buscar texto dentro de los archivos."), x + self.px(18.0), end, wide)
     }
 
     /// What lumbak is, and how it comes by its next version: a card from `y` down. Where it ends.
@@ -2854,7 +2901,7 @@ mod tests {
         let painter = Painter::new(&engine)?;
         let texts = [0; 7].map(|_| Text::new(&painter, 13.0, 400, WHITE).unwrap());
         // The three cards, and: the marks, their colours, the two places and the key; the parts (the greeting is only the pill's).
-        for (start_menu, awake) in [(StartMenu::Tile, 6 + 9 + 2 + 1 + 5), (StartMenu::Pill, 1 + 6), (StartMenu::Windows, 0)] {
+        for (start_menu, awake) in [(StartMenu::Tile, 6 + 9 + 2 + 1 + 5 + 3), (StartMenu::Pill, 1 + 6 + 3), (StartMenu::Windows, 0)] {
             let chosen = Settings { start_menu, ..Settings::default() };
             let mut plan = Plan::new(&texts, 1.0);
             plan.page(Tab::Start, &chosen, 660.0)?;
@@ -2862,6 +2909,46 @@ mod tests {
             // (One of the marks, one of their colours and one of the two places are the ones there are.)
             let others = plan.spots.iter().filter(|(_, act)| *act != Act::Become(chosen.clone())).count();
             assert_eq!(others, 2 + awake - if start_menu == StartMenu::Tile { 3 } else { 0 });
+        }
+        Ok(())
+    }
+
+    /// Each folder of the search has its way out, which takes only that one; and hidden files are asked about once there is one.
+    #[test]
+    fn the_folders_of_the_search_come_and_go() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let texts = [0; 7].map(|_| Text::new(&painter, 13.0, 400, WHITE).unwrap());
+        let search = Search { folders: vec![r"D:\".into(), r"C:\Made up\Work".into()], leave_out: vec![r"D:\Old".into()], ..Search::default() };
+        let chosen = Settings { start_menu: StartMenu::Tile, search: search.clone(), ..Settings::default() };
+        let mut plan = Plan::new(&texts, 1.0);
+        plan.page(Tab::Start, &chosen, 660.0)?;
+        let to: Vec<Search> = plan.spots.iter().filter_map(|(_, act)| if let Act::Become(to) = act { Some(to.search.clone()) } else { None }).filter(|to| *to != search).collect();
+        assert_eq!(to, [
+            Search { folders: vec![r"C:\Made up\Work".into()], ..search.clone() },
+            Search { folders: vec![r"D:\".into()], ..search.clone() },
+            Search { leave_out: Vec::new(), ..search.clone() },
+            Search { hidden: true, ..search.clone() },
+            Search { windows: false, ..search },
+        ]);
+        let asks = plan.spots.iter().filter_map(|(_, act)| if let Act::Icons(own_icons::Ask::Folder(out)) = act { Some(*out) } else { None }).collect::<Vec<_>>();
+        assert_eq!(asks, [false, true]);
+        Ok(())
+    }
+
+    /// The group of the search, to look at (`LUMBAK_SHOTS`).
+    #[test]
+    fn the_search_group_can_be_seen() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let page = entries().iter().position(|e| e.tab == Tab::Start).unwrap();
+        let search = Search { folders: vec![r"D:\".into(), r"C:\Made up\A folder with a name that is long\And another in it\That is not short\Work".into()], leave_out: vec![r"D:\Old".into()], ..Search::default() };
+        for (name, start_menu) in [("own", StartMenu::Tile), ("windows", StartMenu::Windows)] {
+            let doing = Doing::new();
+            let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
+            let mut body = Body::new(&painter, &window, (page, None, &doing), &Settings { start_menu, search: search.clone(), ..Settings::default() })?;
+            body.roll(9999.0)?;
+            lumbak_compose::shot_of(&window, 700)?.keep(&format!("search-page-{name}")).map_err(windows::core::Error::from)?;
         }
         Ok(())
     }

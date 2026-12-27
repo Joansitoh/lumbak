@@ -25,7 +25,7 @@ fn main() {
     _ = TOLD.set(Mutex::new(to));
     eprintln!("at rest: {:.1} MB of its own", own());
     for turn in 1..=3 {
-        let seeker = Seeker::new(Options { windows: true }, Started::default(), || _ = TOLD.get().unwrap().lock().unwrap().send(Instant::now()));
+        let seeker = Seeker::new(Options::default(), Started::default(), || _ = TOLD.get().unwrap().lock().unwrap().send(Instant::now()));
         for typed in ["zqxj", "zqxjk", "zqxjkv", "settings", "a"] {
             let begun = Instant::now();
             seeker.ask(typed);

@@ -1187,6 +1187,20 @@ the menu (`start_found.rs`) what was found keeps its place while the next answer
 user went to; and an Enter that has nothing yet waits. A file's path is written down nowhere, not even in `started.toml`.
 Control Panel's tasks that only a command line opens (some sixty) are not there: lumbak runs none.
 
+*The folders the user adds* (`search_folders`; a whole drive too) have a list of lumbak's own: one file, `files.list` in the data folder,
+which is lines of text (`core::listing` says how). None of it is ever read in. The search maps it, looks for the letters as bytes
+through all of it, sixteen at a time, reads only the lines they are in, and lets go of it a second after the last key. Who writes it is a thread
+(`platform::keeper`) in Windows' background mode, whose work and disk wait for everybody else's: it lists the folders once, and then sleeps until
+Windows tells of a name that came (`ReadDirectoryChangesW`), which it adds at the end, at most once every 3 s. What is gone stays in the
+list, for whoever finds something looks whether it is there. All is written again, to a file that then takes its place, when a quarter more was added, when
+Windows lost count, when other things are asked for, and at a start more than a day after the last time. Disks that can be taken out aren't listened
+to, or Windows would say that they are in use: those are listed again when somebody searches, an hour later at least. Links and
+junctions are in the list and aren't gone into; what programs and builds keep for themselves is left out always (`files::OWN`), and
+`search_leave_out` besides. After a `>` the text files of those folders are read one by one, the last changed first (none over 10 MB, nor one that a
+cloud would have to bring). With no folder there is neither thread nor file. With 500 000 names (a file of 16.2 MB) a key takes 1 to 9 ms, 10 the first, and
+the process's own memory is the same before, during and after, 1.1 MB in all; 0.05 MB more for the thread that waits. Listing takes
+11 µs a name if Windows has them at hand (`cargo run --release -p lumbak-platform --example keeper -- <an empty folder>`).
+
 Each thing in the list is a surface painted once, when it comes; its icon comes in when it has been read. A key paints the field's
 line and what it brings: what stays slides to its place, what goes fades. The list is a strip behind a window
 (`compose::Roll` in a `View`) that the compositor rolls, and only what is near what shows is on it. The caret is a plate that
