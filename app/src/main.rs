@@ -1939,7 +1939,7 @@ fn run() -> Result<()> {
     if !chosen.start_windows {
         pins.windows.clear();
     }
-    painter.recolour(accent::follow(chosen.accent, true))?;
+    accent::tell(&painter, &chosen, true)?;
     if placed {
         with_windows(chosen.start_with_windows);
     }
@@ -2902,7 +2902,7 @@ fn run() -> Result<()> {
                         if last {
                             EVENTS.with_borrow_mut(|q| q.push(Event::Colours(bar.screen.input())));
                         } else {
-                            painter.recolour(accent::follow(to, false))?;
+                            accent::tell(&painter, &chosen, false)?;
                             if let Some(open) = &mut sheet {
                                 open.tell(&painter, &chosen)?;
                             }
@@ -3082,7 +3082,7 @@ fn run() -> Result<()> {
                                 }
                                 again.want(&chosen, &mut mind.state);
                             }
-                            painter.recolour(accent::follow(chosen.accent, last))?;
+                            accent::tell(&painter, &chosen, last)?;
                             if last {
                                 bars.iter_mut().try_for_each(Bar::recolour)?;
                             }
@@ -4101,7 +4101,7 @@ fn run() -> Result<()> {
                     Event::Display(_) | Event::Lost(_) => {}
                     Event::Colours(_) if i == 0 => {
                         let was = accent::all();
-                        painter.recolour(accent::follow(chosen.accent, true))?;
+                        accent::tell(&painter, &chosen, true)?;
                         bars.iter_mut().try_for_each(Bar::recolour)?;
                         // What is painted with it is painted again, each when it is told what it says.
                         if accent::all() != was {

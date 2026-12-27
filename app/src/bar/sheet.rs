@@ -158,6 +158,8 @@ enum Act {
 #[derive(Clone, Copy, PartialEq)]
 enum Dial {
     Corners,
+    /// How much of the bar's colour covers what is behind.
+    Ground,
     /// Of the icons' look, or of the one an app has of its own.
     Icons(Whose, Part),
 }
@@ -167,6 +169,7 @@ impl Dial {
     fn range(self) -> (u8, u8, u8) {
         match self {
             Dial::Corners => (0, 20, 1),
+            Dial::Ground => (0, 100, 5),
             Dial::Icons(_, part) => part.range(),
         }
     }
@@ -180,6 +183,7 @@ impl Dial {
     fn of(self, chosen: &Settings) -> u8 {
         match self {
             Dial::Corners => chosen.corners,
+            Dial::Ground => chosen.bar_tint_strength,
             Dial::Icons(_, part) => part.of(chosen.icon_look),
         }
     }
@@ -192,6 +196,7 @@ impl Dial {
         let mut to = chosen.clone();
         match self {
             Dial::Corners => to.corners = value,
+            Dial::Ground => to.bar_tint_strength = value,
             Dial::Icons(_, part) => *part.at(&mut to.icon_look) = value,
         }
         Said::Chosen(to, last)
@@ -1090,14 +1095,28 @@ impl Plan<'_> {
                 let liquid = chosen.islands_glass == settings::Glass::Liquid;
                 let glass = |to| Some(with(&|s| s.islands_glass = to));
                 let accents = icons::accents(chosen, self.free == Some(Hue::Accent));
+                let grounds = icons::grounds(chosen, self.free == Some(Hue::Ground));
+                let effects = [(say("Blurred", "Borroso"), glass(settings::Glass::Blur), !liquid), (say("Liquid", "Líquido"), glass(settings::Glass::Liquid), liquid)];
                 let all = edges().map(|(edge, name)| ((edge, chosen.look), name, with(&|s| s.position = edge), edge == chosen.edge()));
                 // (One of a flat look lies, so far: `Settings::edge`.)
                 let end = self.cards((x, y, inner), &all[..if chosen.look.flat() { 2 } else { 4 }], Plan::placed, true)?;
-                self.rows(x, end + self.px(14.0), inner, &[
+                let mut rows = vec![
                     (
                         say("Background effect", "Efecto de fondo"),
                         say("Liquid uses the graphics card more.", "Líquido usa más la tarjeta gráfica."),
-                        Control::Words(&[(say("Blurred", "Borroso"), glass(settings::Glass::Blur), !liquid), (say("Liquid", "Líquido"), glass(settings::Glass::Liquid), liquid)]),
+                        Control::Words(&effects),
+                        ours,
+                    ),
+                    (
+                        say("Background color", "Color de fondo"),
+                        say("Also in the panels and menus.", "También en los paneles y menús."),
+                        Control::Swatches(&grounds),
+                        ours,
+                    ),
+                    (
+                        say("Intensity", "Intensidad"),
+                        say("At 100 %, nothing shows through.", "Al 100 % no se ve lo que hay detrás."),
+                        Control::Slider(Dial::Ground, chosen.bar_tint_strength),
                         ours,
                     ),
                     (
@@ -1112,7 +1131,11 @@ impl Plan<'_> {
                         Control::Swatches(&accents),
                         true,
                     ),
-                ])?
+                ];
+                if !ours {
+                    rows.drain(1..3); // (Windows' looks have their own colours)
+                }
+                self.rows(x, end + self.px(14.0), inner, &rows)?
             }
             Tab::Content => {
                 let (every, scrolls) = (chosen.screens == settings::Screens::All, chosen.overflow == settings::Overflow::Scroll);
@@ -2035,6 +2058,7 @@ impl Sheet {
         let mut to = self.seen(of.whose(), chosen);
         match of {
             Hue::Accent => to.accent = lumbak_core::accent::Accent::Fixed(is),
+            Hue::Ground => to.bar_tint = icon_look::Tint::Fixed(is),
             Hue::Start => to.start_tint = icon_look::Tint::Fixed(is),
             Hue::Icons(_, which) => to.icon_look = which.with(icon_look::Tint::Fixed(is), to.icon_look),
         }
@@ -2045,6 +2069,7 @@ impl Sheet {
     fn pick_colour(&mut self, painter: &Painter, chosen: &Settings, of: Hue, at: Shape) -> Result<Said> {
         let is = match of {
             Hue::Accent => accent::rgb(),
+            Hue::Ground => chosen.bar_tint.colour(accent::rgb()).unwrap_or([TINT.R, TINT.G, TINT.B]),
             Hue::Start => chosen.start_tint.colour(accent::rgb()).unwrap_or(FIRST),
             Hue::Icons(whose, which) => which.of(&self.seen(whose, chosen).icon_look).colour(accent::rgb()).unwrap_or(FIRST),
         };
@@ -2663,8 +2688,8 @@ mod tests {
         };
         assert_eq!([held(Tab::Look)?, held(Tab::Start)?], [(0, true); 2]);
         accent::follow(yellow, true);
-        // Glass and the edge; of the bar the monitors, what doesn't fit, the calendar and the notifications; of Start the kind, its mark and its place.
-        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [2, 4, 3]);
+        // Glass, its colour (the sign of none) and the edge; of the bar the monitors, what doesn't fit, the calendar and the notifications; of Start the kind, its mark and its place.
+        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [3, 4, 3]);
         let start = plan(Tab::Start, yellow)?;
         let dark = accent::ink(accent::now(), accent::WORDS);
         let mark: Vec<_> = start.over.iter().filter(|(at, _)| start.inked.iter().any(|lit| inside(lit, at.x, at.y))).collect();
@@ -2678,6 +2703,50 @@ mod tests {
         accent::follow(yellow, true);
         let gone = leaf.tell(&painter, plan(Tab::Look, yellow)?, 700.0, false)?;
         assert!(!gone.is_empty() && gone.iter().all(|gone| !gone.is::<Leaf>()));
+        Ok(())
+    }
+
+    /// The bar's colour is chosen where the bar has our glass, and isn't there in Windows' looks. Under the hand that picks it or
+    /// drags how much of it there is, nothing is painted.
+    #[test]
+    fn the_bars_colour_is_only_of_our_looks_and_follows_the_hand() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let texts = [0; 7].map(|_| Text::new(&painter, 13.0, 400, WHITE).unwrap());
+        let plan = |chosen: &Settings, free| {
+            let mut plan = Plan { free, ..Plan::new(&texts, 1.0) };
+            plan.page(Tab::Look, chosen, 660.0).map(|_| plan)
+        };
+        for (look, _) in looks() {
+            let plan = plan(&Settings { look, ..Settings::default() }, None)?;
+            let there = [Act::Slide(Dial::Ground), Act::Free(Hue::Ground)].map(|act| plan.spots.iter().any(|(_, there)| *there == act));
+            assert_eq!(there, [!look.flat(); 2], "{look:?}");
+        }
+        let held = |tint, bar_tint_strength| plan(&Settings { bar_tint: icon_look::Tint::Fixed(tint), bar_tint_strength, ..Settings::default() }, Some(Hue::Ground));
+        let (one, other) = (held([200, 30, 60], 0)?, held([10, 90, 40], 100)?);
+        assert!(one.fills == other.fills && one.words == other.words && one.over == other.over);
+        assert_eq!((Dial::Ground.said(0), Dial::Ground.range()), ("0 %".into(), (0, 100, 5)));
+        Ok(())
+    }
+
+    /// For somebody to look at (`LUMBAK_SHOTS`): the page with nothing chosen, one of the ready ones, one picked, and in one of
+    /// Windows' looks.
+    #[test]
+    fn how_the_bars_colour_is_chosen() -> Result<()> {
+        if std::env::var_os("LUMBAK_SHOTS").is_none() {
+            return Ok(());
+        }
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        accent::tell(&painter, &Settings::default(), true)?;
+        let page = entries().iter().position(|e| e.tab == Tab::Look).unwrap_or_default();
+        let fixed = icon_look::Tint::Fixed;
+        for (name, look, bar_tint, bar_tint_strength) in [("auto", settings::Look::Islands, icon_look::Tint::Own, 50), ("blue", settings::Look::Base, fixed([16, 38, 92]), 85), ("picked", settings::Look::Islands, fixed([255, 230, 0]), 100), ("ten", settings::Look::Windows10, fixed([0; 3]), 100)] {
+            let doing = Doing::new();
+            let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
+            let _body = Body::new(&painter, &window, (page, None, &doing), &Settings { look, bar_tint, bar_tint_strength, ..Settings::default() })?;
+            lumbak_compose::shot_of(&window, 700)?.keep(&format!("ground-page-{name}")).map_err(windows::core::Error::from)?;
+        }
         Ok(())
     }
 

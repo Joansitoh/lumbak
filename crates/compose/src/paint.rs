@@ -4,9 +4,11 @@
 //!
 //! The device is WARP, Windows' software rasteriser: a hardware one loads the card's driver into the
 //! process (tens of MB, a dozen threads) to draw pictures this small and this rare.
+use crate::cloth::Cloth;
 use crate::{Engine, Shape, tint};
 use lumbak_core::svg::{self, Step};
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use windows::Foundation::{IReference, PropertyValue, Size, TimeSpan};
 use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
@@ -37,6 +39,7 @@ pub struct Painter {
     look: IDWriteRenderingParams,
     /// The accent, and what has it: see `tint.rs`.
     pub(crate) live: tint::Live,
+    pub(crate) cloth: Rc<Cloth>,
 }
 
 fn device() -> Result<(ID3D11Device, ID2D1Device)> {
@@ -68,7 +71,7 @@ impl Painter {
                 own.GetPixelGeometry(),
                 DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC,
             )?;
-            Ok(Painter { comp: engine.comp.clone(), d3d: RefCell::new(d3d), surfaces, fonts, look: look.cast()?, live: Default::default() })
+            Ok(Painter { comp: engine.comp.clone(), d3d: RefCell::new(d3d), surfaces, fonts, look: look.cast()?, live: Default::default(), cloth: engine.cloth.clone() })
         }
     }
 

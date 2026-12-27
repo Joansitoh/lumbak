@@ -1,12 +1,14 @@
 //! A sheet of glass: what is behind it blurred, a tint, a rim of light, and (later) content.
 //! Every part is tied by expressions to five numbers in one property set, so the parts cannot
 //! drift apart while the shape changes: none of them has a size of its own.
+use crate::cloth::Cloth;
 use crate::coat::{Coat, Shade, Sheet, pour};
 use crate::lens::{Lens, Pane, REACH};
 use crate::{Engine, Painter, Screen, Slide, effect};
 use lumbak_core::edge::Edge;
 use lumbak_core::melt::Melt;
 use lumbak_core::spring::Motion;
+use lumbak_core::tint::Dye;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -45,13 +47,16 @@ pub enum Look {
 
 pub struct Glass {
     comp: Compositor,
+    /// What it is dyed with, if it is one of our own.
+    cloth: Option<Rc<Cloth>>,
     /// x, y, w, h, r: what the springs run on.
     props: CompositionPropertySet,
     body: ContainerVisual,
     /// The blur, and the tint over it.
     behind: SpriteVisual,
     colour: SpriteVisual,
-    tint: [f32; 4],
+    /// Its own, before any dye: red, green, blue and how much of it.
+    tint: [u8; 4],
     /// How blurred and how vivid what is behind is; none, and there is no blur.
     blur: Option<(f32, f32)>,
     /// What it slides in with its row, if it is in one. Its x (or its y) counts from there, and whoever asks or tells
@@ -99,10 +104,12 @@ struct Make<'a> {
     blur: f32,
     coat: Option<&'static Coat>,
     shade: Option<&'a Shade>,
+    /// What dyes that tint, whatever it is then.
+    cloth: Option<&'a Rc<Cloth>>,
 }
 
 impl Make<'_> {
-    const PLAIN: Self = Make { tint: None, vivid: 1.0, rim: None, still: true, blur: BLUR, coat: None, shade: None };
+    const PLAIN: Self = Make { tint: None, vivid: 1.0, rim: None, still: true, blur: BLUR, coat: None, shade: None, cloth: None };
 
     /// Our own.
     fn cloud(tint: Color) -> Self {
@@ -207,6 +214,16 @@ pub(crate) fn recolour(comp: &Compositor, what: &CompositionObject, to: Color) -
     what.StartAnimation(h!("Color"), &change)
 }
 
+/// A colour goes through those, each at its part of `ms` (0 to 1).
+pub(crate) fn through(comp: &Compositor, what: &CompositionObject, tints: &[(f32, Color)], ms: i64) -> Result<()> {
+    let change = comp.CreateColorKeyFrameAnimation()?;
+    // (Left to itself it goes from white to a blue by way of purple.)
+    change.SetInterpolationColorSpace(CompositionColorSpace::Rgb)?;
+    tints.iter().try_for_each(|(at, tint)| change.InsertKeyFrame(*at, *tint))?;
+    change.SetDuration(TimeSpan { Duration: ms * 10_000 })?;
+    what.StartAnimation(h!("Color"), &change)
+}
+
 /// All that is in one goes to the other, in its order and over what is there.
 fn move_all(from: &VisualCollection, to: &VisualCollection) -> Result<()> {
     let all: Vec<Visual> = from.into_iter().collect();
@@ -220,23 +237,24 @@ fn move_all(from: &VisualCollection, to: &VisualCollection) -> Result<()> {
 const BLUR: f32 = 30.0;
 
 impl Glass {
-    /// On `screen`, at `at`, with `tint` over what is behind.
+    /// One of our own: on `screen`, at `at`, with `tint` over what is behind, or what the dye there is makes of it
+    /// ([`Painter::dye`]), which it follows by itself. (Never told another tint: its brush is that of all of them.)
     pub fn new(engine: &Engine, screen: &Screen, at: Shape, tint: Color) -> Result<Self> {
-        Self::clouded(&engine.comp, screen, at, tint)
+        Self::clouded(&engine.comp, Some(&engine.cloth), screen, at, tint)
     }
 
-    /// One of those that is no bar's: on `on`, in a window of ours.
+    /// One of those that is no bar's: on `on`, in a window of ours, and of no dye but the one `tint` may have.
     pub fn within(painter: &Painter, on: &SpriteVisual, scale: f32, at: Shape, tint: Color) -> Result<Self> {
         Self::made(&painter.comp, &on.cast()?, (scale, Edge::Bottom), at, Make::cloud(tint))
     }
 
     /// Another of those, on the same screen as this.
     pub fn another_new(&self, screen: &Screen, at: Shape, tint: Color) -> Result<Self> {
-        Self::clouded(&self.comp, screen, at, tint)
+        Self::clouded(&self.comp, self.cloth.as_ref(), screen, at, tint)
     }
 
-    fn clouded(comp: &Compositor, screen: &Screen, at: Shape, tint: Color) -> Result<Self> {
-        Self::made(comp, screen.root(), (screen.scale, screen.edge), at, Make::cloud(tint))
+    fn clouded(comp: &Compositor, cloth: Option<&Rc<Cloth>>, screen: &Screen, at: Shape, tint: Color) -> Result<Self> {
+        Self::made(comp, screen.root(), (screen.scale, screen.edge), at, Make { cloth, ..Make::cloud(tint) })
     }
 
     /// One that lets nothing through, of that colour: what floats on its own over the screen. Its shadow is there once it is
@@ -333,6 +351,7 @@ impl Glass {
         let blur = make.tint.is_some_and(|tint| tint.A < 255 && make.blur > 0.0).then_some((make.blur * scale, make.vivid));
         if let Some((blur, vivid)) = blur {
             behind.SetBrush(&effect::behind(&comp, blur, vivid)?)?;
+            make.cloth.map_or(Ok(()), |cloth| cloth.over(&behind))?;
         }
         behind.SetRelativeSizeAdjustment(whole)?;
         behind.SetSize(Vector2 { X: 2.0 * pad, Y: 2.0 * pad })?;
@@ -341,8 +360,10 @@ impl Glass {
 
         let colour = comp.CreateSpriteVisual()?;
         let tint = make.tint.unwrap_or_default();
-        if tint.A > 0 {
-            colour.SetBrush(&comp.CreateColorBrushWithColor(tint)?)?;
+        match make.cloth {
+            Some(cloth) => colour.SetBrush(&cloth.brush(tint)?)?,
+            None if tint.A > 0 => colour.SetBrush(&comp.CreateColorBrushWithColor(tint)?)?,
+            None => {}
         }
         colour.SetRelativeSizeAdjustment(whole)?;
         parts.InsertAtTop(&colour)?;
@@ -383,8 +404,8 @@ impl Glass {
         }
         root.Children()?.InsertAtTop(&body)?;
         let moves = RefCell::new(at.numbers().map(|(_, v)| Motion::rest(v)));
-        let tint = [tint.R, tint.G, tint.B, tint.A].map(|v| v as f32 / 255.0);
-        Ok(Glass { comp, props, body, behind, colour, tint, blur, slide: OnceCell::new(), veil: RefCell::default(), shade, liquid: RefCell::default(), rim, moves, to: Cell::new(at), swing: Cell::new(Swing::between(at, at)), still: make.still, out: Cell::new(false), lent: Cell::new(false), water: Cell::new(None), edge, row: edge.pair((at.w, at.h)).1, scale })
+        let tint = [tint.R, tint.G, tint.B, tint.A];
+        Ok(Glass { comp, cloth: make.cloth.cloned(), props, body, behind, colour, tint, blur, slide: OnceCell::new(), veil: RefCell::default(), shade, liquid: RefCell::default(), rim, moves, to: Cell::new(at), swing: Cell::new(Swing::between(at, at)), still: make.still, out: Cell::new(false), lent: Cell::new(false), water: Cell::new(None), edge, row: edge.pair((at.w, at.h)).1, scale })
     }
 
     /// Be one of a row that slides: from now on it moves with it, and is over what else is in it. Said before anything
@@ -682,12 +703,7 @@ impl Glass {
 
     /// Go through those tints, each at its part of `ms` (0 to 1).
     pub fn cool(&self, tints: &[(f32, Color)], ms: u32) -> Result<()> {
-        let change = self.comp.CreateColorKeyFrameAnimation()?;
-        // (Left to itself it goes from white to a blue by way of purple.)
-        change.SetInterpolationColorSpace(CompositionColorSpace::Rgb)?;
-        tints.iter().try_for_each(|(at, tint)| change.InsertKeyFrame(*at, *tint))?;
-        change.SetDuration(TimeSpan { Duration: i64::from(ms) * 10_000 })?;
-        self.colour.Brush()?.StartAnimation(h!("Color"), &change)
+        through(&self.comp, &self.colour.Brush()?.cast()?, tints, ms.into())
     }
 
     pub(crate) fn tell_lens(&self) {
@@ -710,7 +726,7 @@ impl Glass {
             self.unlens()?;
             return self.still_lent();
         }
-        let lens = screen.lens(&self.comp)?;
+        let lens = screen.lens(&self.comp, self.cloth.as_ref().map_or(Dye::default(), |cloth| cloth.dye()))?;
         // The whole monitor, laid so that each px is where it is on the monitor; the body cuts it.
         let visual = self.comp.CreateSpriteVisual()?;
         visual.SetBrush(&lens.brush)?;

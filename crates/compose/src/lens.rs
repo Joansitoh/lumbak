@@ -10,10 +10,12 @@
 //! glass's shape is still the compositor's: it cuts the picture, so an edge is never a frame late,
 //! only the bend inside it may be. Whatever fails, the glass goes on showing the blur.
 use crate::behind::{PACE, Scene, Watch, part};
+use crate::cloth::FADE;
 use crate::{Engine, Shape};
 use lumbak_core::edge::Edge;
 use lumbak_core::melt::Melt;
 use lumbak_core::spring::Motion;
+use lumbak_core::tint::Dye;
 use std::ffi::c_void;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Mutex, OnceLock};
@@ -72,8 +74,8 @@ const CORNER: f32 = 20.0;
 pub struct Pane {
     /// Which glass.
     pub id: usize,
-    /// Red, green, blue and how much of it.
-    pub tint: [f32; 4],
+    /// Its own, which the dye is laid on: red, green, blue and how much of it.
+    pub tint: [u8; 4],
     pub moves: [Motion; 5],
     pub to: Shape,
     /// How far to the left the row it is in goes, and will be. (Up, if it stands.)
@@ -88,7 +90,7 @@ fn going(m: &Motion, end: f32, now: Instant) -> bool {
 }
 
 impl Lens {
-    pub fn new(comp: &Compositor, showing: HWND, monitor: RECT, scale: f32, edge: Edge) -> Result<Self> {
+    pub fn new(comp: &Compositor, showing: HWND, monitor: RECT, scale: f32, edge: Edge, dye: Dye) -> Result<Self> {
         let (brush, state) = (comp.CreateSurfaceBrush()?, comp.CreatePropertySet()?);
         brush.SetStretch(CompositionStretch::None)?;
         // It grows from its edge without anything having to move.
@@ -103,7 +105,7 @@ impl Lens {
         let on = unsafe { IsWindowVisible(showing) }.as_bool();
         let (showing, comp) = (lens.showing, comp.clone());
         let start = if starts(edge) { 0 } else { deep(edge, &monitor) };
-        on_lens(move |b| b.views.push(View { showing: HWND(showing as _), monitor, scale, comp, brush, under, state, panes: Vec::new(), edge, rows: (start, start), on, dirty: false, swap: None, shaded: None, live: None }));
+        on_lens(move |b| b.views.push(View { showing: HWND(showing as _), monitor, scale, comp, brush, under, state, panes: Vec::new(), dyeing: Dyeing::done(dye), edge, rows: (start, start), on, dirty: false, swap: None, shaded: None, live: None }));
         Ok(lens)
     }
 
@@ -159,9 +161,22 @@ impl Drop for Lens {
 
 type Job = Box<dyn FnOnce(&mut Bench) + Send>;
 
+static THREAD: OnceLock<(u32, Mutex<Sender<Job>>)> = OnceLock::new();
+
+/// The liquid glass there is goes to that dye. (Without any there may be no thread, and none starts for this.)
+pub fn dye(to: Dye) {
+    if THREAD.get().is_some() {
+        on_lens(move |b| {
+            b.views.iter_mut().for_each(|v| {
+                v.dirty = true;
+                v.dyeing = Dyeing { was: v.dyeing.to, to, since: Instant::now() };
+            });
+        });
+    }
+}
+
 /// Do it on the lens' thread, which starts with the first job and stays, asleep.
 fn on_lens(job: impl FnOnce(&mut Bench) + Send + 'static) {
-    static THREAD: OnceLock<(u32, Mutex<Sender<Job>>)> = OnceLock::new();
     let (id, jobs) = THREAD.get_or_init(|| {
         let ((to, jobs), (ready, started)) = (channel(), channel());
         _ = std::thread::Builder::new().name("lens".into()).spawn(move || {
@@ -264,6 +279,31 @@ impl Bench {
     }
 }
 
+/// From one dye to another, in the time the blur's brushes take (cloth.rs).
+// ponytail: another in the middle of it starts from the one it was going to. Under a hand that drags they are too near each other
+// for that to be seen; from one ready colour to another and at once to a third it is a small jump.
+struct Dyeing {
+    was: Dye,
+    to: Dye,
+    since: Instant,
+}
+
+impl Dyeing {
+    fn done(to: Dye) -> Self {
+        Dyeing { was: to, to, since: Instant::now() }
+    }
+
+    fn part(&self, now: Instant) -> f32 {
+        if self.was == self.to { 1.0 } else { (now.saturating_duration_since(self.since).as_secs_f32() * 1000.0 / FADE as f32).min(1.0) }
+    }
+
+    /// What `own` is of then: red, green, blue and how much, 0 to 1.
+    fn on(&self, own: [u8; 4], now: Instant) -> [f32; 4] {
+        let ([was, to], part) = ([self.was, self.to].map(|dye| dye.on(own).map(|v| f32::from(v) / 255.0)), self.part(now));
+        std::array::from_fn(|i| was[i] + (to[i] - was[i]) * part)
+    }
+}
+
 /// One monitor.
 struct View {
     showing: HWND,
@@ -276,6 +316,7 @@ struct View {
     shaded: Option<IDXGISwapChain1>,
     state: CompositionPropertySet,
     panes: Vec<Pane>,
+    dyeing: Dyeing,
     /// Where the glasses come from.
     edge: Edge,
     /// From which row to which there is glass, the bar's edge included: only of those is a picture taken and drawn.
@@ -387,17 +428,19 @@ impl View {
         if self.live.is_none() {
             self.live = Some(Live::new(engine, card, self.showing, self.monitor, self.scale, self.edge, rows)?);
         }
-        let through = (!moving).then(|| self.through());
+        // (Through solid glass nothing is: what passes behind it has nothing drawn, and fewer pictures taken.)
+        let dyes = self.dyeing.part(now) < 1.0;
+        let through = (!moving).then(|| if self.dyeing.to.is_solid() && !dyes { Vec::new() } else { self.through() });
         let Some(live) = &mut self.live else { return Ok(false) };
         live.fit(card, rows)?;
         live.scene.through(through.clone());
         let new = live.take(card, through.as_deref())?;
         live.hurry(if moving || dragged { PACE } else if live.same < SAME { CALM } else { QUIET });
-        if new || moving || self.dirty || !fits {
-            self.dirty = moving; // (once more when it has stopped)
+        if new || moving || dyes || self.dirty || !fits {
+            self.dirty = moving || dyes; // (once more when it has stopped)
             self.draw(card, if moving { now - late() } else { now })?;
         }
-        Ok(moving)
+        Ok(moving || dyes)
     }
 
     /// What is drawn on, for those rows.
@@ -442,7 +485,7 @@ impl View {
         let mut scene = Look { copy: [blurred.of.Width as f32, blurred.of.Height as f32, 0.0, panes as f32], target: [w, h, 0.0, self.scale], from, panes: [[0.0; 12]; MOST] };
         for (to, p) in scene.panes.iter_mut().zip(&self.panes) {
             let [x, y, w, h, r] = p.moves.each_ref().map(|m| m.value(at));
-            let [red, green, blue, much] = p.tint;
+            let [red, green, blue, much] = self.dyeing.on(p.tint, Instant::now());
             let (left, up) = self.edge.pair((p.slid.map_or(0.0, |(m, _)| m.value(at)), 0.0));
             *to = [x - left, y - up, w.max(1.0), h.max(1.0), r, 0.0, 0.0, 0.0, red, green, blue, much];
             if let Some(water) = p.water.map(|melt| melt.at(at)) {
@@ -800,7 +843,7 @@ mod tests {
             let mut m = Motion::rest(y);
             m.go(now, to, 0.78, 1.0 / 15.0);
             let at = Shape { x: 0.0, y: to, w: 100.0, h: 40.0, r: 20.0 };
-            Pane { id: 0, tint: [0.0; 4], moves: [Motion::rest(0.0), m, Motion::rest(100.0), Motion::rest(40.0), Motion::rest(20.0)], to: at, slid: None, water: None }
+            Pane { id: 0, tint: [0; 4], moves: [Motion::rest(0.0), m, Motion::rest(100.0), Motion::rest(40.0), Motion::rest(20.0)], to: at, slid: None, water: None }
         };
         let top_of = |panes: &[Pane]| rows_of(panes, now, 1440, Edge::Bottom);
         assert_eq!(top_of(&[pane(1390.0, 1390.0)]), (1390, 1440)); // still: not a row more
@@ -818,7 +861,7 @@ mod tests {
             let mut m = Motion::rest(h);
             m.go(now, to, 0.78, 1.0 / 15.0);
             let at = Shape { x: 0.0, y, w: 100.0, h: to, r: 20.0 };
-            Pane { id: 0, tint: [0.0; 4], moves: [Motion::rest(0.0), Motion::rest(y), Motion::rest(100.0), m, Motion::rest(20.0)], to: at, slid: None, water: None }
+            Pane { id: 0, tint: [0; 4], moves: [Motion::rest(0.0), Motion::rest(y), Motion::rest(100.0), m, Motion::rest(20.0)], to: at, slid: None, water: None }
         };
         let rows = |panes: &[Pane]| rows_of(panes, now, 1440, Edge::Top);
         assert_eq!(rows(&[pane(40.0, 40.0, 6.0)]), (0, 46));
@@ -845,13 +888,81 @@ mod tests {
         let now = Instant::now();
         let pane = |x: f32, w: f32| {
             let at = Shape { x, y: 200.0, w, h: 900.0, r: 20.0 };
-            Pane { id: 0, tint: [0.0; 4], moves: at.numbers().map(|(_, v)| Motion::rest(v)), to: at, slid: None, water: None }
+            Pane { id: 0, tint: [0; 4], moves: at.numbers().map(|(_, v)| Motion::rest(v)), to: at, slid: None, water: None }
         };
         assert_eq!(rows_of(&[pane(6.0, 44.0)], now, 2560, Edge::Left), (0, 50));
         assert_eq!(rows_of(&[pane(2510.0, 44.0)], now, 2560, Edge::Right), (2510, 2560));
         let monitor = RECT { left: 100, top: 50, right: 2660, bottom: 1490 };
         assert_eq!(part(Edge::Right, &monitor, (2432, 2560)), RECT { left: 2432, top: 0, right: 2560, bottom: 1440 });
         assert_eq!(part(Edge::Bottom, &monitor, (1344, 1440)), RECT { left: 0, top: 1344, right: 2560, bottom: 1440 });
+    }
+
+    fn sheet(card: &Card, (w, h): (i32, i32), usage: D3D11_USAGE, bind: i32, access: i32, px: Option<&[[u8; 4]]>) -> Result<ID3D11Texture2D> {
+        let d = D3D11_TEXTURE2D_DESC { Width: w as u32, Height: h as u32, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: usage, BindFlags: bind as u32, CPUAccessFlags: access as u32, ..Default::default() };
+        let from = px.map(|px| D3D11_SUBRESOURCE_DATA { pSysMem: px.as_ptr().cast(), SysMemPitch: 4 * w as u32, ..Default::default() });
+        let mut t = None;
+        unsafe { card.device.CreateTexture2D(&d, from.as_ref().map(std::ptr::from_ref), Some(&mut t))? };
+        made(t)
+    }
+
+    /// What the card draws of those glasses, on no window.
+    fn drawn(card: &Card, size: (i32, i32), look: &Look, panes: usize, blurred: &Blurred) -> Result<crate::Shot> {
+        let (drawn, read, mut to) = (sheet(card, size, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET.0, 0, None)?, sheet(card, size, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0, None)?, None);
+        unsafe {
+            card.device.CreateRenderTargetView(&drawn, None, Some(&mut to))?;
+            card.draw(&made(to)?, look, panes, blurred);
+            card.ctx.CopyResource(&read, &drawn);
+            let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+            card.ctx.Map(&read, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
+            let row = |y: usize| std::slice::from_raw_parts(m.pData.cast::<u8>().add(y * m.RowPitch as usize).cast::<[u8; 4]>(), size.0 as usize);
+            let px = (0..size.1 as usize).flat_map(row).copied().collect();
+            card.ctx.Unmap(&read, 0);
+            Ok(crate::Shot { w: size.0, h: size.1, px })
+        }
+    }
+
+    /// Undyed it has the tint it is told, as before there were dyes; and it goes from one dye to another in a moment.
+    #[test]
+    fn a_dye_goes_to_another_and_undyed_the_tint_is_its_own() {
+        let (own, now) = ([22, 26, 34, 120], Instant::now());
+        let whole = |v: [f32; 4]| v.map(|v| (v * 255.0).round() as u8);
+        assert_eq!(Dyeing::done(Dye::default()).on(own, now), own.map(|v| f32::from(v) / 255.0));
+        let to = Dye::new(Some([80, 20, 40]), 100);
+        let dyeing = Dyeing { was: Dye::default(), to, since: now };
+        let after = |ms| whole(dyeing.on(own, now + Duration::from_millis(ms)));
+        assert_eq!([after(0), after(FADE as u64), after(5000)], [own, to.on(own), to.on(own)]);
+        assert!((own[3] + 1..255).contains(&after(FADE as u64 / 2)[3]));
+    }
+
+    /// Solid, liquid glass is of its dye and lets nothing through but the light on its edge. Kept with `LUMBAK_SHOTS`, over stripes,
+    /// with others beside it: undyed, clear, and dyed by half and by most of it.
+    #[test]
+    fn solid_liquid_glass_shows_nothing_of_what_is_behind() -> Result<()> {
+        const SIZE: (i32, i32) = (640, 420);
+        let Ok(card) = Card::new() else { return Ok(()) };
+        let behind: Vec<[u8; 4]> = (0..SIZE.0 * SIZE.1).map(|n| [[255, 255, 255, 255], [40, 120, 230, 255], [30, 30, 30, 255], [200, 150, 70, 255]][(n % SIZE.0 / 34 % 4) as usize]).collect();
+        let mut from = None;
+        unsafe { card.device.CreateShaderResourceView(&sheet(&card, SIZE, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE.0, 0, Some(&behind))?, None, Some(&mut from))? };
+        let blurred = card.blurred(SizeInt32 { Width: SIZE.0, Height: SIZE.1 }, 1.0)?;
+        unsafe { card.blur(&made(from)?, &blurred) };
+        let (w, h) = (SIZE.0 as f32, SIZE.1 as f32);
+        let wine = [88, 22, 40];
+        let dyes = [Dye::default(), Dye::new(None, 0), Dye::new(Some(wine), 50), Dye::new(Some(wine), 80), Dye::new(Some(wine), 100)];
+        let mut look = Look { copy: [w, h, 0.0, 10.0], target: [w, h, 0.0, 1.0], from: [0.0; 4], panes: [[0.0; 12]; MOST] };
+        for (n, dye) in dyes.into_iter().enumerate() {
+            let y = 10.0 + 82.0 * n as f32;
+            for (k, (x, w, h, r, own)) in [(10.0, 300.0, 40.0, 20.0, [22, 26, 34, 120]), (330.0, 300.0, 72.0, 16.0, [18, 20, 28, 176])].into_iter().enumerate() {
+                let [red, green, blue, much] = dye.on(own).map(|v| f32::from(v) / 255.0);
+                look.panes[2 * n + k] = [x, y, w, h, r, 0.0, 0.0, 0.0, red, green, blue, much];
+            }
+        }
+        let shot = drawn(&card, SIZE, &look, 10, &blurred)?;
+        shot.keep("lens-dyes")?;
+        // (Along the middle of each, from stripe to stripe.)
+        let unlike = |y: i32| (60..260).flat_map(|x| shot.at(x, y)[..3].iter().zip(&shot.at(60, y)[..3]).map(|(a, b)| a.abs_diff(*b)).collect::<Vec<_>>()).max();
+        assert_eq!((shot.at(160, 358)[..3].iter().rev().zip(wine).map(|(a, b)| a.abs_diff(b)).max() <= Some(4), unlike(358) <= Some(1)), (true, true), "{:?} {:?}", shot.at(160, 358), unlike(358));
+        assert!(unlike(30) > Some(30) && unlike(112) > unlike(30));
+        Ok(())
     }
 
     /// Two pills that run together are drawn as one glass: there is glass all along their neck, light on its sides and none across
@@ -877,24 +988,7 @@ mod tests {
             let (w, h) = (SIZE.0 as f32, SIZE.1 as f32);
             let mut look = Look { copy: [w, h, 0.0, 1.0], target: [w, h, 0.0, 1.0], from: [0.0; 4], panes: [[0.0; 12]; MOST] };
             look.panes[0] = [water.ends[0], 6.0, water.ends[1] - water.ends[0], 36.0, 18.0, water.mid, water.gap, water.soft, 0.08, 0.1, 0.13, 0.47];
-            let shot = unsafe {
-                let sheet = |usage, bind: i32, access: i32| -> Result<ID3D11Texture2D> {
-                    let d = D3D11_TEXTURE2D_DESC { Width: SIZE.0 as u32, Height: SIZE.1 as u32, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: usage, BindFlags: bind as u32, CPUAccessFlags: access as u32, ..Default::default() };
-                    let mut t = None;
-                    card.device.CreateTexture2D(&d, None, Some(&mut t))?;
-                    made(t)
-                };
-                let (drawn, read, mut to) = (sheet(D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET.0, 0)?, sheet(D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0)?, None);
-                card.device.CreateRenderTargetView(&drawn, None, Some(&mut to))?;
-                card.draw(&made(to)?, &look, 1, &blurred);
-                card.ctx.CopyResource(&read, &drawn);
-                let mut m = D3D11_MAPPED_SUBRESOURCE::default();
-                card.ctx.Map(&read, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
-                let row = |y: usize| std::slice::from_raw_parts(m.pData.cast::<u8>().add(y * m.RowPitch as usize).cast::<[u8; 4]>(), SIZE.0 as usize);
-                let px = (0..SIZE.1 as usize).flat_map(row).copied().collect();
-                card.ctx.Unmap(&read, 0);
-                crate::Shot { w: SIZE.0, h: SIZE.1, px }
-            };
+            let shot = drawn(&card, SIZE, &look, 1, &blurred)?;
             shot.keep(&format!("lens-water-{n}"))?;
             let (waist, mid) = (water.waist(), water.mid as i32);
             let light = |x: i32, y: i32| i32::from(shot.at(x, y)[1]);

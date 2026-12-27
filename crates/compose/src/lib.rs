@@ -5,6 +5,7 @@
 //! there, on its own thread, at the screen's refresh rate.
 mod behind;
 mod chart;
+mod cloth;
 mod coat;
 mod deck;
 mod effect;
@@ -70,6 +71,8 @@ use windows::Win32::System::WinRT::{CreateDispatcherQueueController, DQTAT_COM_S
 pub struct Engine {
     _queue: DispatcherQueueController,
     comp: Compositor,
+    /// What our own glass is of: see `cloth.rs`.
+    cloth: std::rc::Rc<cloth::Cloth>,
 }
 
 impl Engine {
@@ -77,7 +80,8 @@ impl Engine {
         let o = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
         let queue = unsafe { CreateDispatcherQueueController(o)? };
         // The one live pictures need; without it, the usual one and no pictures.
-        Ok(Engine { _queue: queue, comp: thumbs::compositor().or_else(|_| Compositor::new())? })
+        let comp = thumbs::compositor().or_else(|_| Compositor::new())?;
+        Ok(Engine { _queue: queue, cloth: cloth::Cloth::new(&comp)?.into(), comp })
     }
 }
 

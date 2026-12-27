@@ -9,6 +9,7 @@
 //! colour that isn't among those offered is picked on a card over the page (`colour`).
 use super::*;
 use lumbak_core::icon_look::{Rgb, Tint};
+use lumbak_core::tint::ground;
 use lumbak_core::own_icons as own;
 use lumbak_core::accent::{Accent as Chosen, OWN, PRESETS};
 use lumbak_platform::colours;
@@ -30,6 +31,9 @@ const CHOSEN: f32 = 0.4;
 
 /// Colours that are told apart on glass, and light enough for a mark in them to be read there.
 const COLOURS: [Rgb; 6] = [[108, 184, 255], [95, 214, 168], [255, 196, 92], [255, 140, 122], [245, 138, 194], [176, 150, 255]];
+
+/// And those of the bar's glass, dark for white to be read on them: black and two greys; and a blue, a green, a red and a violet.
+const GROUNDS: [Rgb; 7] = [[0, 0, 0], [42, 44, 50], [28, 40, 62], [16, 38, 92], [6, 62, 60], [88, 22, 40], [56, 32, 102]];
 
 /// Whose look a control is about: that of them all, or the one the app chosen has of its own.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -68,6 +72,8 @@ impl Which {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Hue {
     Accent,
+    /// The bar's glass.
+    Ground,
     /// The mark of Start's tile.
     Start,
     Icons(Whose, Which),
@@ -125,6 +131,8 @@ pub(super) enum Swatch {
     /// Each icon's own colours.
     Own,
     Nothing,
+    /// None in particular: as it is when nobody chooses.
+    Auto,
     Paint(Color),
     /// One that may change while it is looked at: the accent, or Windows'.
     Live(super::Tint),
@@ -268,6 +276,15 @@ pub(super) fn accents(chosen: &Settings, free: bool) -> Vec<(Swatch, Act, bool)>
     with_free(all, Some(chosen.accent.colour(windows)), Act::Free(Hue::Accent))
 }
 
+/// Those of the bar's glass: its own colour, the dark ones, the accent and the free one, which is seen as dark as the bar has it.
+pub(super) fn grounds(chosen: &Settings, free: bool) -> Vec<(Swatch, Act, bool)> {
+    let paint = |c| (Swatch::Paint(colour(c)), Tint::Fixed(c));
+    let (greys, colours) = GROUNDS.split_at(3);
+    let offered = std::iter::once((Swatch::Auto, Tint::Own)).chain(greys.iter().copied().map(paint)).chain([(Swatch::Live(accent::LIVE), Tint::Accent)]).chain(colours.iter().copied().map(paint));
+    let all = offered.map(|(swatch, tint)| (swatch, Act::Become(Settings { bar_tint: tint, ..chosen.clone() }), !free && tint == chosen.bar_tint)).collect();
+    with_free(all, chosen.bar_tint.colour(accent::rgb()).map(ground), Act::Free(Hue::Ground))
+}
+
 /// Those of the mark of Start's tile: white, as it is, or any other.
 pub(super) fn start_tints(chosen: &Settings, free: bool) -> Vec<(Swatch, Act, bool)> {
     swatches(Swatch::Paint(WHITE), &[], chosen.start_tint, free, |tint| Act::Become(Settings { start_tint: tint, ..chosen.clone() }), Act::Free(Hue::Start))
@@ -285,7 +302,10 @@ impl Plan<'_> {
                     self.over.push((Shape { x: x + step * (n % 2) as f32, y: y + step * (n / 2) as f32, w: dot, h: dot, r: dot / 2.0 }, colour(tint)));
                 }
             }
-            Swatch::Nothing => {
+            Swatch::Nothing | Swatch::Auto => {
+                if matches!(what, Swatch::Auto) {
+                    self.tips.push((at, crate::say("Automatic", "Automático").to_string()));
+                }
                 let sign = "\u{E733}"; // a circle crossed out
                 let w = self.wide(Pen::Glyph, sign)?;
                 self.word(Pen::Glyph, sign, at.x + ((at.w - w) / 2.0).round(), at.y + at.h / 2.0, f32::MAX)?;
@@ -877,6 +897,14 @@ mod tests {
         assert_eq!(lit(Chosen::Fixed([1, 2, 3]), false), (vec![9], Some(colour([1, 2, 3]))));
         assert_eq!(lit(Chosen::Own, true), (vec![9], Some(colour(OWN))));
         Ok(())
+    }
+
+    /// What is offered for the bar is of that very colour on it; and what is picked is seen as the bar has it.
+    #[test]
+    fn a_colour_for_the_bar_is_seen_as_it_will_be() {
+        assert_eq!(GROUNDS.map(ground), GROUNDS);
+        let of = |tint| grounds(&Settings { bar_tint: tint, ..Settings::default() }, false).pop().map(|last| if let (Swatch::Free(is), .., true) = last { is } else { None });
+        assert_eq!((of(Tint::Own), of(Tint::Fixed([255, 230, 0]))), (Some(None), Some(Some(colour(ground([255, 230, 0]))))));
     }
 
     /// The plates go by their order: whichever app is chosen, and whatever the look is. And under a slider or a colour

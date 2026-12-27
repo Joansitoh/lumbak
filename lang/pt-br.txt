@@ -644,6 +644,18 @@ Desfocado
 Liquid
 Líquido
 
+Background color
+Cor de fundo
+
+Also in the panels and menus.
+Também nos painéis e menus.
+
+Intensity
+Intensidade
+
+At 100 %, nothing shows through.
+Com 100 %, não se vê o que está atrás.
+
 Corners
 Cantos
 

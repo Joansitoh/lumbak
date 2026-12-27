@@ -4,9 +4,10 @@
 //! What the compositor draws (`Tint::Live`) follows by itself: the painter is told. What is painted asks [`now`], and is
 //! painted again by whoever keeps it, only if it was of another: it keeps the colour beside what it says.
 use crate::{MAIN, WM_PLAY_ACCENT};
-use lumbak_compose::{Accent, PAINTS, Tint};
+use lumbak_compose::{Accent, PAINTS, Painter, Result, Tint};
 use lumbak_core::accent::{self as rules, DARK, OWN};
 use lumbak_core::icon_look::{Rgb, mixed};
+use lumbak_core::settings::Settings;
 use lumbak_platform::colours::{self, Colours};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::{Duration, Instant};
@@ -95,6 +96,14 @@ pub fn follow(chosen: rules::Accent, last: bool) -> [Color; 3] {
         marks(|m| m[3].store(u32::from(windows.solid), Relaxed));
     }
     shades.map(colour)
+}
+
+/// The accent and the dye of our glass are as `chosen` has them, on all there is on the screen. (`last`: as in [`follow`]. The
+/// dye may be of the accent, and nothing of it is painted.)
+pub fn tell(painter: &Painter, chosen: &Settings, last: bool) -> Result<()> {
+    let shades = follow(chosen.accent, last);
+    painter.recolour(shades)?;
+    painter.dye(chosen.dye([shades[0].R, shades[0].G, shades[0].B]))
 }
 
 /// The three of them.

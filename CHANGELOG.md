@@ -14,6 +14,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - **The main pill** shows what's playing with its cover, your notifications (reply from there) and the calendar. Win + N opens it, and Win + A the quick settings.
 - **Alt + Tab**: live pictures, icons or a list. Type to find a window; Delete or its X closes it.
 - **Widgets**: system load, AI usage, and your peripherals' battery. Each value of the system widget can be on the bar, or only in the panel a click opens.
+- Choose the background color of the taskbar, its panels and its menus, and how much shows through: Settings > Appearance.
 - Move each pill to the left, the middle or the right of the taskbar: right-click it, choose Arrange the bar, and drag them there.
 - The Start button can have any picture of your PC, and any colour: Settings > Start menu.
 - Right-click the recycle bin, in the Start menu or on the taskbar, to empty it.

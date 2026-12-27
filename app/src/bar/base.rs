@@ -302,6 +302,38 @@ mod tests {
         Ok(())
     }
 
+    /// The bar and what comes out of it are of the one colour chosen, whether they were there or come after; and with nothing seen
+    /// through them, of that very colour. (`LUMBAK_SHOTS` keeps these, and more of them.)
+    #[test]
+    fn the_colour_chosen_is_that_of_all_there_is() -> Result<()> {
+        use lumbak_core::icon_look::Tint;
+        let kept = std::env::var_os("LUMBAK_SHOTS").is_some();
+        let all = [("solid", Tint::Fixed([16, 38, 92]), 100), ("auto", Tint::Own, 50), ("clear", Tint::Own, 0), ("black", Tint::Fixed([0; 3]), 85), ("wine", Tint::Fixed([88, 22, 40]), 60), ("accent", Tint::Accent, 100), ("yellow", Tint::Fixed([255, 230, 0]), 75)];
+        for (n, (name, bar_tint, bar_tint_strength)) in all.into_iter().enumerate().take(if kept { all.len() } else { 1 }) {
+            for look in [Look::Islands, Look::Base].into_iter().filter(|look| !kept || n == 0 || (n % 2 == 0) == (*look == Look::Islands)) {
+                let chosen = Settings { look, bar_tint, bar_tint_strength, ..Settings::default() };
+                let mut t = Seen::with(chosen.clone(), 1.0)?;
+                t.bar.say(&Face::Idle(Greeting::Morning), &mut Icons::new(), None)?;
+                told(&mut t)?;
+                // (The bar is there already; the panel's glass, in Base, and the menu are made after.)
+                crate::accent::tell(&t.painter, &chosen, true)?;
+                t.bar.open(Some(Panel::Quick))?;
+                let ground = t.bar.ground();
+                t.bar.menu(&t.engine, &t.painter, (t.bar.middle(Hit::App(1)), ground.y + 20.0), None)?;
+                let shot = t.seen(&format!("ground-{name}-{look:?}"))?;
+                if n > 0 {
+                    continue;
+                }
+                let (panel, menu) = (t.bar.panel_at(Panel::Quick), t.bar.menu.as_ref().unwrap().at);
+                let pill = t.bar.shapes()[Part::Apps as usize];
+                for (what, x, y) in [("the bar", pill.x + pill.w / 2.0, pill.y + 2.0), ("the panel", panel.x + panel.w / 2.0, panel.y + 5.0), ("the menu", menu.x + menu.w / 2.0, menu.y + 3.0)] {
+                    assert_eq!(shot.at(x as i32, y as i32), [92, 38, 16, 255], "{look:?}: {what}");
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// For somebody to look at (`LUMBAK_SHOTS`): a song, what is lit, the names, a menu and the panels.
     #[test]
     fn what_comes_out_of_it() -> Result<()> {

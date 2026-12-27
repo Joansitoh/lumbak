@@ -11,6 +11,7 @@ use lumbak_compose::{Berth, Foothold, Mote, PAINTS, Puppet, Swing, ball};
 use lumbak_core::accent::{Accent, PRESETS};
 use lumbak_core::edge::Edge;
 use lumbak_core::settings::{Glass, Look};
+use lumbak_core::tint::{Dye, mix};
 use std::time::{Duration, Instant};
 
 const SIZE: (f32, f32) = (720.0, 656.0);
@@ -377,12 +378,16 @@ fn miniature(step: Step, chosen: &Settings, scale: f32, w: f32) -> Vec<(Shape, C
     let h = if large { 32.0 } else { 26.0 };
     let gap = if split { 7.0 } else { 0.0 };
     let glass = !flat && chosen.islands_glass == Glass::Liquid;
+    let dye = chosen.dye(accent::rgb());
+    let [r, g, b, cover] = dye.on([TINT.R, TINT.G, TINT.B, TINT.A]);
     let ground = match chosen.look {
         Look::Windows10 => Color { A: 245, R: 12, G: 12, B: 14 },
         Look::Windows81 => Color { A: 255, R: 43, G: 108, B: 158 },
         Look::Windows7 => Color { A: 160, R: 89, G: 141, B: 190 },
-        _ if glass => Color { A: 48, ..WHITE },
-        _ => Color { A: 244, R: 44, G: 50, B: 66 },
+        _ if glass && dye == Dye::default() => Color { A: 48, ..WHITE },
+        _ if glass => Color { A: cover, R: r, G: g, B: b },
+        // (What is behind it, blurred, under the bar's own tint.)
+        _ => Color { A: 244, ..accent::colour(mix([64, 71, 94], [r, g, b], f32::from(cover) / 255.0)) },
     };
     let mut shapes = Vec::new();
     let mut place = |x: f32, wide: f32, high: f32, radius: f32, tint| {

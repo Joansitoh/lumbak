@@ -4,7 +4,8 @@ use crate::ai::Ai;
 use crate::blocks::{self, Block};
 use crate::devices::{self, Kind};
 use crate::edge::Edge;
-use crate::icon_look::{IconLook, Tint};
+use crate::icon_look::{IconLook, Rgb, Tint};
+use crate::tint::Dye;
 use crate::order::Cuts;
 use crate::quick::{Section, Tile};
 use crate::store::{self, Table, Value};
@@ -360,6 +361,10 @@ pub struct Settings {
     pub windows11_apps: Apps,
     /// Only for ours, `Look::Islands` and `Look::Base`.
     pub islands_glass: Glass,
+    /// The colour of that glass and of all that comes out of the bar; and how much of it covers what is behind, in
+    /// hundredths ([`Dye`]).
+    pub bar_tint: Tint,
+    pub bar_tint_strength: u8,
     /// Those that are on, each once.
     pub widgets: Vec<Widget>,
     pub alt_tab: AltTab,
@@ -496,6 +501,8 @@ impl Default for Settings {
             resume_apps: false,
             windows11_apps: Apps::default(),
             islands_glass: Glass::default(),
+            bar_tint: Tint::Own,
+            bar_tint_strength: Dye::OWN,
             widgets: vec![Widget::Load],
             alt_tab: AltTab::default(),
             alt_tab_keys: true,
@@ -594,6 +601,11 @@ impl Settings {
     /// The edge the bar is at: `position`. (At a side, one of a flat look lies at the bottom, for now.)
     pub fn edge(&self) -> Edge {
         if self.look.flat() && self.position.stands() { Edge::Bottom } else { self.position }
+    }
+
+    /// What our glass is dyed with, the accent being `accent`. (Windows' looks have their own colours: nothing in them is.)
+    pub fn dye(&self, accent: Rgb) -> Dye {
+        if self.look.flat() { Dye::default() } else { Dye::new(self.bar_tint.colour(accent), self.bar_tint_strength) }
     }
 
     /// That widget is on.
@@ -723,6 +735,8 @@ impl Settings {
                 Some("liquid") => Glass::Liquid,
                 _ => Glass::Blur,
             },
+            bar_tint: t.text("bar_tint").map_or(d.bar_tint, Tint::parse),
+            bar_tint_strength: hundredths("bar_tint_strength", d.bar_tint_strength),
             widgets: match t.list("widgets") {
                 Some(list) => known(list, &Widget::ALL),
                 // (A file of before there were widgets: the load had a switch of its own.)
@@ -876,6 +890,8 @@ impl Settings {
             ("resume_apps", Value::Bool(self.resume_apps)),
             ("windows11_apps", text(if self.windows11_apps == Apps::Left { "left" } else { "centred" })),
             ("islands_glass", text(if self.islands_glass == Glass::Liquid { "liquid" } else { "blur" })),
+            ("bar_tint", Value::Text(self.bar_tint.text())),
+            ("bar_tint_strength", Value::Real(self.bar_tint_strength as f64 / 100.0)),
             ("widgets", names(&self.widgets, &Widget::ALL)),
             ("alt_tab", text(match self.alt_tab {
                 AltTab::Windows => "windows",
@@ -1097,6 +1113,8 @@ mod tests {
             resume_apps: true,
             windows11_apps: Apps::Left,
             islands_glass: Glass::Liquid,
+            bar_tint: Tint::Fixed([0x14, 0x28, 0x50]),
+            bar_tint_strength: 85,
             widgets: Vec::new(),
             alt_tab: AltTab::List,
             alt_tab_keys: false,
@@ -1239,6 +1257,21 @@ mod tests {
         let (mexico, britain) = (0x080A, 0x0809);
         let keeps = |language: Language| [mexico, britain].map(|region| language.keeps_region(region));
         assert_eq!([keeps(Language::Auto), keeps(Language::En), keeps(Language::Es)], [[true, true], [false, true], [true, false]]);
+    }
+
+    /// Nobody's bar changes until they ask for it, whatever their file has; nor does one of Windows' looks.
+    #[test]
+    fn the_bar_is_dyed_only_when_asked_and_only_in_our_looks() {
+        let read = |text: &str| Settings::from_table(&store::parse(text));
+        for text in ["", "bar_tint = \"mauve\"", "bar_tint = 7\nbar_tint_strength = \"much\""] {
+            assert_eq!(read(text).dye([1, 2, 3]), Dye::default(), "{text}");
+        }
+        let blue = "bar_tint = \"#102040\"\nbar_tint_strength = 9";
+        assert_eq!(read(blue).dye([0; 3]), Dye::new(Some([16, 32, 64]), 100));
+        assert_eq!(read("bar_tint = \"accent\"").dye([1, 2, 3]), Dye::new(Some([1, 2, 3]), Dye::OWN));
+        for look in ["windows10", "windows81", "windows7"] {
+            assert_eq!(read(&format!("look = \"{look}\"\n{blue}")).dye([0; 3]), Dye::default(), "{look}");
+        }
     }
 
     #[test]
