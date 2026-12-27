@@ -50,6 +50,7 @@ pub mod tiles;
 pub mod timer;
 pub mod tint;
 pub mod toast;
+pub mod todo;
 pub mod update;
 pub mod waves;
 pub mod wins;

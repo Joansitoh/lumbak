@@ -6,12 +6,13 @@ use super::reply::{self, Answer};
 use super::song::{Along, REACH, TIMES};
 use super::*;
 use lumbak_core::quick::{Mode, Tile};
-use lumbak_compose::{Piece, Rail, Stand, Swing};
+use lumbak_compose::{Level, Piece, Rail, Ring, Stand, Swing};
 use lumbak_core::blocks::Kind;
 use lumbak_core::month::{self, Date, First};
 use lumbak_core::pill::Track;
 use lumbak_core::played::{Played, figures};
 use lumbak_core::toast::Extra;
+use lumbak_core::todo::Thing;
 
 const WIDE: f32 = 456.0;
 const EDGE: f32 = 22.0;
@@ -69,6 +70,12 @@ const RAISED: Color = Color { A: 17, ..WHITE };
 /// In a block of the Start menu: the least there is room in for the time beside the day, and the most notifications.
 const BOTH: f32 = 250.0;
 const MANY: usize = 10;
+/// The box to write something to do in is asked for as a notification's is, by this id, which none of Windows' has.
+pub const TODO: u32 = u32::MAX;
+/// A thing to do: how high it is. A timer with its ring: the least there is room in for it, and the most it is across; its line.
+const DO: f32 = 34.0;
+const DIAL: (f32, f32) = (110.0, 150.0);
+const THICK: f32 = 6.0;
 
 type Noted<'a> = (u32, &'a str, &'a str, &'a str, &'a Extra);
 
@@ -88,6 +95,10 @@ pub struct Home<'a> {
     pub played: Option<Played>,
     /// A timer: what is left, what it is, and whether it is paused.
     pub timer: Option<(String, &'a str, bool)>,
+    /// How much of it is left, 0 to 1.
+    pub part: f32,
+    /// What the user wrote that there is to do.
+    pub todo: &'a [Thing],
     /// The newest notifications: Windows' id, the sender's app, title, text, and what else each carries.
     pub notes: &'a [Noted<'a>],
     /// The volume, of 100, and whether it is muted, while it is news: open, the panel is where the pill says it.
@@ -115,6 +126,9 @@ pub enum Spot {
     Act(u32, usize),
     Answer(u32),
     Send(u32),
+    /// Something to do: it is done, or not yet after all; or it goes.
+    Did(u32),
+    Undo(u32),
     Clear,
     Earlier,
     Later,
@@ -227,7 +241,14 @@ enum Key {
     Title,
     /// With so many rows of parts: with others, another takes its place.
     Note(u32, usize),
-    /// In a block of the Start menu with nothing to tell: that.
+    /// In blocks of the Start menu, of the timer: its ring; and what starts one.
+    Dial(Color),
+    Go,
+    /// This week; the box to write what there is to do in; and one of those things, done or not: another takes its place.
+    Week(Color),
+    Write,
+    Do(u32, bool),
+    /// In one with nothing to tell: that.
     Nothing(&'static str),
     /// The month's arrows and the days' names; and the month (year, month).
     Frame,
@@ -252,6 +273,8 @@ pub(super) struct Part {
     pub along: Option<Along>,
     /// The volume's line and number, in the head.
     loud: Option<Loud>,
+    /// The timer's ring, and how full it is.
+    ring: Option<(Level, Ring)>,
     new: bool,
 }
 
@@ -289,7 +312,7 @@ impl Told<'_> {
     fn show(&mut self, key: Key, (x, y): (f32, f32), (w, h): (f32, f32), says: String, draw: &mut dyn FnMut(&Context, &mut Spots) -> Result<()>) -> Result<()> {
         let mut part = match self.old.iter().position(|p| p.key == key) {
             Some(i) => Part { x, y, new: false, ..self.old.swap_remove(i) },
-            None => Part { key, says: String::new(), piece: self.stand.piece(w as u32, h as u32)?, x, y, spots: Vec::new(), answer: None, along: None, loud: None, new: true },
+            None => Part { key, says: String::new(), piece: self.stand.piece(w as u32, h as u32)?, x, y, spots: Vec::new(), answer: None, along: None, loud: None, ring: None, new: true },
         };
         if part.new || part.says != says {
             part.spots.clear();
@@ -434,7 +457,7 @@ impl Pieces {
 
     /// The box to answer that notification in.
     pub fn answer(&mut self, id: u32) -> Option<&mut Answer> {
-        self.parts.iter_mut().find(|p| matches!(p.key, Key::Note(of, _) if of == id))?.answer.as_mut()
+        self.parts.iter_mut().find(|p| matches!(p.key, Key::Note(of, _) if of == id) || id == TODO && p.key == Key::Write)?.answer.as_mut()
     }
 }
 
@@ -702,9 +725,144 @@ impl Bar {
         Ok(())
     }
 
+    /// Over what was painted with room for one, the box to write in.
+    fn boxes(&self, painter: &Painter, home: &Home, parts: &mut [Part], opening: bool) -> Result<()> {
+        for part in parts.iter_mut().filter(|p| p.answer.is_none() || opening) {
+            let hint = match part.key {
+                Key::Note(id, _) => home.notes.iter().find(|n| n.0 == id).and_then(|n| n.4.reply.as_ref()).map(|r| &r.hint[..]),
+                Key::Write => Some(crate::say("Something to do", "Algo que hacer")),
+                _ => None,
+            };
+            if let (Some(hint), Some((at, _))) = (hint, part.spots.iter().find(|s| matches!(s.1, Spot::Answer(_)))) {
+                part.answer = Some(Answer::new(painter, &part.piece.surface, *at, hint, (&self.dim.tinted(WHITE), &self.glyph), self.screen.scale, None)?);
+            }
+        }
+        Ok(())
+    }
+
+    /// A timer with room for its ring: what is left of it is how full that is, with the time and what starts or stops it inside; and beside
+    /// it, if there is room, two more to start, or what it is.
+    fn dial(&self, painter: &Painter, home: &Home, (wide, room): (f32, f32), told: &mut Told) -> Result<()> {
+        let scale = self.screen.scale;
+        let px = move |v: f32| (v * scale).round();
+        let soft = if self.flat() { 0.0 } else { 1.0 };
+        let (face, dim, title, glyph, accent) = (&self.face, &self.dim, &self.title, &self.glyph, self.accent(false));
+        let sign = |dc: &Context, x: f32, y: f32, what: &str| sign(dc, glyph, scale, x, y, what);
+        let side = room.min(wide).min(px(DIAL.1));
+        let beside = wide - side - px(16.0);
+        let more = beside >= px(76.0);
+        let (x, y) = (if more { 0.0 } else { ((wide - side) / 2.0).round() }, ((room - side) / 2.0).round());
+        told.show(Key::Dial(accent), (x, y), (side, side), String::new(), &mut |_, _| Ok(()))?;
+        let left = home.timer.as_ref().map_or("25:00", |t| &t.0);
+        let (lw, lh) = title.measure(&left.replace(|c: char| c.is_ascii_digit(), "0"))?;
+        let mid = y + (side / 2.0).round();
+        told.show(Key::Left, (x + ((side - lw) / 2.0).round(), mid - lh + px(4.0)), (lw + px(2.0), lh), left.to_string(), &mut |dc, _| title.draw(dc, left, 0.0, 0.0, f32::MAX))?;
+        let (under, right) = ((x + ((side - px(34.0)) / 2.0).round(), mid + px(6.0)), x + side + px(16.0));
+        match &home.timer {
+            None => {
+                told.show(Key::Go, under, (px(34.0), px(32.0)), String::new(), &mut |dc, spots| {
+                    spots.push((sign(dc, 0.0, 0.0, "\u{E768}")?, Spot::Timer(25, true)));
+                    Ok(())
+                })?;
+                if more {
+                    told.show(Key::Chips, (right, mid - px(36.0)), (beside, px(72.0)), String::new(), &mut |dc, spots| {
+                        for (n, (text, minutes)) in [("5 min", 5), ("15 min", 15)].into_iter().enumerate() {
+                            spots.push((chip(dc, face, scale, soft, 0.0, px(40.0) * n as f32, text)?, Spot::Timer(minutes, false)));
+                        }
+                        Ok(())
+                    })?;
+                }
+            }
+            Some((_, kind, paused)) => {
+                told.show(Key::Pause(*paused), under, (px(34.0), px(32.0)), String::new(), &mut |dc, spots| {
+                    spots.push((sign(dc, 0.0, 0.0, if *paused { "\u{E768}" } else { "\u{E769}" })?, Spot::Pause));
+                    Ok(())
+                })?;
+                let kh = dim.measure(kind)?.1;
+                if more {
+                    told.show(Key::Doing(kind.to_string()), (right, mid - kh - px(4.0)), (beside, kh.ceil()), String::new(), &mut |dc, _| dim.draw(dc, kind, 0.0, 0.0, beside))?;
+                }
+                // (Beside it, under what it is; or in the corner the ring leaves.)
+                let at = if more { (right - px(8.0), mid) } else { (wide - px(34.0), 0.0) };
+                told.show(Key::Running, at, (px(34.0), px(32.0)), String::new(), &mut |dc, spots| {
+                    spots.push((sign(dc, 0.0, 0.0, "\u{E711}")?, Spot::End));
+                    Ok(())
+                })?;
+            }
+        }
+        for part in told.parts.iter_mut().filter(|p| matches!(p.key, Key::Dial(_))) {
+            let ring = match &part.ring {
+                Some(ring) => ring,
+                None => {
+                    let level = Level::new(painter)?;
+                    let ring = Ring::new(painter, &level, side, THICK * scale, self.lit(false), super::widget::REST.into())?;
+                    part.piece.surface.visual().Children()?.InsertAtTop(ring.visual())?;
+                    part.ring.insert((level, ring))
+                }
+            };
+            ring.0.go(home.part)?;
+        }
+        Ok(())
+    }
+
+    /// This week, each day under its initial and today marked, as high as `high` from `y` down.
+    fn week(&self, home: &Home, (y, wide, high): (f32, f32, f32), told: &mut Told) -> Result<()> {
+        let (accent, cell) = (self.accent(false), (wide / 7.0).floor());
+        let today = home.today;
+        told.show(Key::Week(accent), (0.0, y), (wide, high), format!("{today:?}"), &mut |dc, _| {
+            let weeks = month::grid(today.year, today.month, First::Monday, today);
+            let Some(days) = weeks.iter().find(|week| week.iter().any(|day| day.today)) else { return Ok(()) };
+            let ((_, dh), (_, nh)) = (self.dim.measure("0")?, self.face.measure("0")?);
+            let top = ((high - dh - nh) / 2.0).round();
+            for (i, (day, name)) in days.iter().zip(home.days).enumerate() {
+                let ink = accent::ink(accent, accent::WORDS);
+                let (dim, face) = if day.today { (self.dim.tinted(ink), self.face.tinted(ink)) } else { (self.dim.clone(), self.face.clone()) };
+                if day.today {
+                    let w = cell.min(self.px(48.0));
+                    fill(dc, Shape { x: cell * i as f32 + ((cell - w) / 2.0).round(), y: 0.0, w, h: high, r: if self.flat() { 0.0 } else { self.px(14.0) } }, accent)?;
+                }
+                for (text, what, y) in [(&dim, name, top), (&face, &*day.date.day.to_string(), top + dh)] {
+                    text.draw(dc, what, cell * i as f32 + ((cell - text.measure(what)?.0) / 2.0).round(), y, f32::MAX)?;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// The box to write what there is to do in, and under it all there is; how high they are.
+    fn todo(&self, home: &Home, wide: f32, told: &mut Told) -> Result<f32> {
+        let scale = self.screen.scale;
+        let px = move |v: f32| (v * scale).round();
+        let (round, high) = (if self.flat() { 0.0 } else { px(PART / 2.0) }, px(PART));
+        told.show(Key::Write, (0.0, 0.0), (wide, high), String::new(), &mut |dc, spots| {
+            let at = Shape { x: 0.0, y: 0.0, w: wide, h: high, r: round };
+            fill(dc, at, RAISED)?;
+            spots.extend([(at, Spot::Answer(TODO)), (Shape { x: wide - high, w: high, ..at }, Spot::Send(TODO))]);
+            Ok(())
+        })?;
+        let mut y = high + px(8.0);
+        for thing in home.todo {
+            let accent = self.accent(true);
+            told.show(Key::Do(thing.id, thing.done), (0.0, y), (wide, px(DO)), thing.text.clone(), &mut |dc, spots| {
+                spots.push((Shape { x: 0.0, y: 0.0, w: wide, h: px(DO), r: round.min(px(12.0)) }, Spot::Did(thing.id)));
+                let (mark, words) = if thing.done { (self.glyph.tinted(accent), &self.dim) } else { (self.glyph.clone(), &self.face) };
+                sign(dc, &mark, scale, 0.0, px(1.0), if thing.done { "\u{E930}" } else { "\u{EA3A}" })?;
+                let (x, room, (w, h)) = (px(36.0), wide - px(36.0 + 34.0), words.measure(&thing.text)?);
+                let y = ((px(DO) - h) / 2.0).round();
+                words.draw(dc, &thing.text, x, y, room)?;
+                if thing.done {
+                    fill(dc, Shape { x, y: y + (h * 0.55).round(), w: w.min(room), h: px(1.0), r: 0.0 }, words.colour())?;
+                }
+                spots.push((sign(dc, &self.glyph.tinted(self.dim.colour()), scale, wide - px(34.0), px(1.0), "\u{E711}")?, Spot::Undo(thing.id)));
+                Ok(())
+            })?;
+            y += px(DO);
+        }
+        Ok(y)
+    }
+
     /// A block of the Start menu shows that much of `home`, on pieces of its own in `held`, painted as the panel's are: so wide, from
     /// the block's top down, and in the middle of `room` px if it is lower. How high it is, and what a click on it can land on.
-    // ponytail: a notification has neither its buttons nor its box to answer in, which the panel has (a click on the clock).
     pub(super) fn home_block(&mut self, kind: Kind, (wide, room): (f32, f32), held: &mut Pieces, painter: &Painter, home: &Home, icons: &mut Icons) -> Result<(f32, Spots)> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
@@ -746,6 +904,16 @@ impl Bar {
                 self.playing(painter, home, icons, (0.0, mid(px(PLAYING)), wide), true, &mut told)?;
                 px(PLAYING)
             }
+            Kind::Timer if room >= px(DIAL.0) => {
+                self.dial(painter, home, (wide, room), &mut told)?;
+                room
+            }
+            Kind::Week => {
+                let high = room.min(px(60.0));
+                self.week(home, (mid(high), wide, high), &mut told)?;
+                high
+            }
+            Kind::Todo => self.todo(home, wide, &mut told)?,
             Kind::Timer => {
                 self.timers(home, (0.0, mid(px(ROW)), wide), &mut told)?;
                 px(ROW)
@@ -753,14 +921,15 @@ impl Bar {
             Kind::Notes if home.notes.is_empty() => nothing(&mut told, crate::say("No new notifications", "No hay notificaciones nuevas"))?,
             Kind::Notes => {
                 self.news((0.0, 0.0, wide), &mut told)?;
-                let plain = Extra::default();
-                home.notes.iter().take(MANY).try_fold(px(NEWS), |y, &(id, app, name, text, _)| {
-                    self.note(&(id, app, name, text, &plain), icons, (0.0, y, wide), px(NOTE), &mut told).map(|_| y + px(NOTE + 4.0))
+                home.notes.iter().take(MANY).try_fold(px(NEWS), |y, note| {
+                    let high = px(NOTE) + px(PARTS) * reply::rows(note.4) as f32;
+                    self.note(note, icons, (0.0, y, wide), high, &mut told).map(|_| y + high + px(4.0))
                 })?
             }
             _ => 0.0,
         };
         let Told { old, mut parts, .. } = told;
+        self.boxes(painter, home, &mut parts, opening)?;
         self.moves(painter, home, &mut parts, opening)?;
         let (spots, way, stays) = (spots_of(&parts), turned(&old, home.shown, px(40.0)), home.track.is_some());
         if opening {
@@ -802,7 +971,6 @@ impl Bar {
         let highs: Vec<f32> = home.notes.iter().take(3).map(|n| note_high(n.4) + px(4.0)).collect();
         let (notes, month) = fits(room, rest, &highs, px(NEWS) + px(8.0), tall);
         let month = month && !self.month_apart();
-        let plain = self.dim.tinted(WHITE);
         let (face, dim, title, big, glyph) = (&self.face, &self.dim, &self.title, &self.big, &self.glyph);
 
         let mut told = Told { stand: &self.home.stand, old: std::mem::take(&mut self.home.parts), parts: Vec::new() };
@@ -867,12 +1035,7 @@ impl Bar {
 
         // Over a card, once painted, the box to answer in. (Opening, another: what was typed in the last one went with it.)
         let opening = self.open != Some(Panel::Home);
-        for part in parts.iter_mut().filter(|p| p.answer.is_none() || opening) {
-            let hint = home.notes.iter().find(|n| matches!(part.key, Key::Note(id, _) if id == n.0)).and_then(|n| n.4.reply.as_ref()).map(|r| &r.hint);
-            if let (Some(hint), Some((at, _))) = (hint, part.spots.iter().find(|s| matches!(s.1, Spot::Answer(_)))) {
-                part.answer = Some(Answer::new(painter, &part.piece.surface, *at, hint, (&plain, glyph), scale, None)?);
-            }
-        }
+        self.boxes(painter, home, &mut parts, opening)?;
 
         // The volume's line goes to where it is now, softly if it was seen elsewhere.
         if let Some((level, x, line, mid, half)) = loud {
@@ -939,12 +1102,12 @@ mod tests {
 
     /// What there is to show on a day with nothing else, with that month of the year.
     fn day(month: u8) -> Home<'static> {
-        Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, month), month: "December 2026", days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, played: None, timer: None, notes: &[], volume: None }
+        Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, month), month: "December 2026", days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], volume: None }
     }
 
     /// The panel of a bar on a monitor that isn't there, with that track or none. The first time it opens.
     fn shows(bar: &mut Bar, painter: &Painter, track: Option<&Track>, cover: Option<&Arc<Icon>>, played: Option<Played>) -> Result<()> {
-        let home = Home { greeting: "Hello", date: "Today", time: "12:00", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M"; 7], track, cover, played, timer: None, notes: &[], volume: None };
+        let home = Home { greeting: "Hello", date: "Today", time: "12:00", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M"; 7], track, cover, played, timer: None, part: 0.0, todo: &[], notes: &[], volume: None };
         bar.head(painter, &home, &mut Icons::new())?;
         if bar.open.is_none() { bar.open(Some(Panel::Home)) } else { Ok(()) }
     }

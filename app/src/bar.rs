@@ -68,7 +68,7 @@ use skin::Kind;
 pub use arrange::Dropped;
 pub use drawer::{Moved, Sign, Stowed};
 pub use folders::Pulled;
-pub use home::{Home, Spot};
+pub use home::{Home, Spot, TODO};
 pub use menu::{About, Act, Of};
 pub use peek_controls::{Control, Player};
 pub use plans::{brand, reason, told};

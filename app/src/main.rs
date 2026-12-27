@@ -52,8 +52,8 @@
 //!                           the settings of the folder say of which kind (see `bar::start_steps`)
 //!   --fake-blocks           a trial of the Start menu's blocks, in the menu the settings have (its own or the pill's): it opens by itself
 //!                           with made-up pins, song, notifications, sounds and numbers, and its pencil is used: a ready-made
-//!                           arrangement, blocks added, dragged, sized and taken out, undone, something typed, and as it comes again
-//!                           (some 41 s; see `blocks::pretend`). What is arranged is only written in a `--data` folder
+//!                           arrangement, blocks added, dragged, sized and taken out, undone, something typed, a timer and something
+//!                           to do in their blocks, and as it comes again (some 59 s; see `blocks::pretend`). What is arranged is only written in a `--data` folder
 //!   --fake-arrange          a trial of putting the bar in order: apps and pills are dragged by themselves (see `hand::pretend`)
 //!   --fake-drop             a trial of what is dragged onto the bar from another program: a document held over the app of a window
 //!                           made here, which comes; and a made-up program held over the bar, that goes, comes again and is let go, and once
@@ -127,7 +127,7 @@ mod switch;
 mod update;
 
 use lang::say;
-use bar::{reply, About, Act, Ask, Bar, Hit, Home, Icons, Moved, Of, Old, Panel, Quick, Said, Scene, Sheet, Spot, Start, Welcome};
+use bar::{reply, About, Act, Ask, Bar, Hit, Home, Icons, Moved, Of, Old, Panel, Quick, Said, Scene, Sheet, Spot, Start, TODO, Welcome};
 use lumbak_compose::{Engine, Look, PAINTS, Painter, Result, Screen, Sound};
 use lumbak_core::edge::Edge;
 use lumbak_core::folders as folding;
@@ -142,6 +142,7 @@ use lumbak_core::settings::{self, Settings, Widget};
 use lumbak_core::state::{self, State};
 use lumbak_core::switch::Takes;
 use lumbak_core::timer::{self, Kind, Status, Timer};
+use lumbak_core::todo::Todo;
 use lumbak_core::toast::{Extra, Go};
 use lumbak_core::wins::Click;
 use lumbak_platform::icons::Icon;
@@ -701,9 +702,13 @@ fn press(held: &Option<Vec<notes::Note>>, id: u32, part: notes::Part, fake: bool
 }
 
 /// What is typed in the box of notification `id` is sent, if there is anything.
-fn send_answer(bar: &mut Bar, painter: &Painter, held: &Option<Vec<notes::Note>>, id: u32, fake: bool) -> Result<bool> {
+fn send_answer(bar: &mut Bar, painter: &Painter, mind: &mut Mind, id: u32, fake: bool) -> Result<bool> {
     let Some(text) = bar.answer_sent(painter, id)? else { return Ok(false) };
-    press(held, id, notes::Part::Reply(text), fake);
+    if id == TODO {
+        mind.do_this(|todo| _ = todo.add(&text));
+        return bar.answer_anew(painter, id).map(|_| true);
+    }
+    press(&mind.held, id, notes::Part::Reply(text), fake);
     Ok(true)
 }
 
@@ -848,11 +853,22 @@ struct Mind {
     month: Option<(i32, u8)>,
     /// A timer of the thread: it runs while the pill says something that passes, and is 0 otherwise.
     passing: usize,
+    /// What the user wrote that there is to do, and where it is written, if anywhere.
+    todo: Todo,
+    todo_in: Option<PathBuf>,
 }
 
 impl Mind {
     fn new() -> Mind {
-        Mind { state: pill::State::default(), held: None, looked: Vec::new(), cover: None, played: None, month: None, passing: 0 }
+        Mind { state: pill::State::default(), held: None, looked: Vec::new(), cover: None, played: None, month: None, passing: 0, todo: Todo::default(), todo_in: None }
+    }
+
+    /// What there is to do is another, and is written down.
+    fn do_this(&mut self, does: impl FnOnce(&mut Todo)) {
+        does(&mut self.todo);
+        if let Some(Err(e)) = self.todo_in.as_deref().map(|dir| std::fs::create_dir_all(dir).and_then(|_| self.todo.save(dir))) {
+            eprintln!("lumbak: what there is to do wasn't saved: {e}");
+        }
     }
 
     /// The pill of every bar says what is most pressing now, an open panel shows what there is,
@@ -929,6 +945,8 @@ impl Mind {
                 };
                 (timer::label(t.left(now)), kind, paused)
             }),
+            part: self.state.timer.map_or(0.0, |t| t.fraction(now)),
+            todo: &self.todo.things,
             notes: &notes,
             volume: match pill::face(&self.state, now) {
                 Face::Volume(v) => Some((v.level, v.muted)),
@@ -1712,6 +1730,12 @@ fn run() -> Result<()> {
     // What the pill chooses from, the sound as last heard (for the wheel), the notifications held
     // (none known before the first read) and the picture of what is playing.
     let mut mind = Mind::new();
+    mind.todo_in = (!trial || has("--data")).then(|| data.clone());
+    mind.todo = mind.todo_in.as_deref().map(Todo::load).unwrap_or_default();
+    if has("--fake-blocks") {
+        mind.todo = Todo::default();
+        blocks::THINGS.iter().for_each(|text| _ = mind.todo.add(text));
+    }
     mind.state.hour = unsafe { GetLocalTime() }.wHour as u8;
     let mut heard = None::<status::Sound>;
     let mut bars = build(&engine, &painter, &sound, lift, &chosen, &mut icons, &mut apps, &pins, &time, &pill::face(&mind.state, Instant::now()), None, Vec::new())?;
@@ -2975,7 +2999,8 @@ fn run() -> Result<()> {
                     // A notification's box to answer in, open, comes before anything else.
                     Event::Key(_, key) if bars[i].answers(key) => {
                         if let Some(id) = bars[i].answer_key(&painter, key)? {
-                            send_answer(&mut bars[i], &painter, &mind.held, id, fake)?;
+                            send_answer(&mut bars[i], &painter, &mut mind, id, fake)?;
+                            mind.speak(&painter, &mut bars, &mut icons)?;
                         }
                     }
                     Event::Char(_, unit) if bars[i].answering() => match unit {
@@ -3174,7 +3199,7 @@ fn run() -> Result<()> {
                                     Spot::Act(id, n) => press(&mind.held, id, notes::Part::Button(n), fake),
                                     Spot::Answer(id) => bars[i].answer(&painter, id)?,
                                     Spot::Send(id) => {
-                                        if !send_answer(&mut bars[i], &painter, &mind.held, id, fake)? {
+                                        if !send_answer(&mut bars[i], &painter, &mut mind, id, fake)? {
                                             bars[i].answer(&painter, id)?;
                                         }
                                     }
@@ -3187,6 +3212,8 @@ fn run() -> Result<()> {
                                         });
                                     }
                                     Spot::Group(id) => bars[i].unfold_app(id),
+                                    Spot::Did(id) => mind.do_this(|todo| todo.turn(id)),
+                                    Spot::Undo(id) => mind.do_this(|todo| todo.drop(id)),
                                     Spot::Clear => {
                                         std::thread::spawn(|| {
                                             notes::clear();

@@ -34,7 +34,7 @@ const TO: f32 = 7.0;
 /// Between two values: more with rings or charts, or one would seem the end of the value before.
 const BETWEEN: [f32; 3] = [12.0, 18.0, 18.0];
 /// What of a ring isn't filled.
-const REST: Color = Color { A: 46, ..WHITE };
+pub(super) const REST: Color = Color { A: 46, ..WHITE };
 
 /// The panel: its head, a value's line and the most there is between two; and in a line, where its bar starts.
 pub(super) const WIDE: f32 = 340.0;

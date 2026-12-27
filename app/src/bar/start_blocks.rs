@@ -10,10 +10,14 @@
 //! The pencil in the menu's foot lets the blocks be arranged there: each goes where it is dragged, on steps of the grid, while the
 //! rest make room; its corner makes it larger, its cross takes it out, and those there are to add are on a shelf over the foot,
 //! with a few ready-made arrangements. What is done is kept at once, and can be undone until it is done with.
+#[path = "start_rings.rs"]
+mod rings;
+
 use super::*;
 use crate::bar::{home, quick, widget};
 use crate::mixer::Playing;
 use lumbak_core::blocks::{self, Block, Kind, Style};
+use lumbak_core::cover::{main_colour, plate};
 use lumbak_core::settings::Widget;
 
 /// A column and a row of the grid, with the air after them, and that air.
@@ -38,6 +42,9 @@ fn air(kind: Kind) -> (f32, f32) {
         Kind::Pins | Kind::Apps | Kind::Used => (4.0, 6.0),
         Kind::Playing => (2.0, 12.0),
         Kind::Timer => (14.0, 3.0),
+        Kind::Week => (10.0, 12.0),
+        Kind::Load => (14.0, 9.0),
+        Kind::Devices | Kind::Space => (14.0, 8.0),
         _ => (14.0, 12.0),
     }
 }
@@ -68,6 +75,7 @@ enum Has {
     /// The lines of a widget's panel.
     Lines(Roll, widget::Lines),
     Mix(Roll, quick::Sliders),
+    Rings(Roll, rings::Gauges),
 }
 
 struct Inside {
@@ -85,7 +93,7 @@ impl Inside {
     fn roll(&self) -> &Roll {
         match &self.has {
             Has::List(page, _) => &page.roll,
-            Has::Home(roll, ..) | Has::Lines(roll, _) | Has::Mix(roll, _) => roll,
+            Has::Home(roll, ..) | Has::Lines(roll, _) | Has::Mix(roll, _) | Has::Rings(roll, _) => roll,
         }
     }
 
@@ -105,6 +113,8 @@ struct Tile {
     /// Its cross and its grip, while the blocks are arranged.
     marks: Option<[Surface; 2]>,
     ground: Plate,
+    /// The picture its ground has the colour of: that of what is playing.
+    cover: Option<Arc<Icon>>,
     /// Holds all of it, and shows nothing itself.
     frame: Surface,
 }
@@ -180,6 +190,9 @@ fn named(kind: Kind) -> &'static str {
         Kind::Date => say("Date and time", "Fecha y hora"),
         Kind::Calendar => say("Calendar", "Calendario"),
         Kind::Playing => say("Music", "Música"),
+        Kind::Week => say("Week", "Semana"),
+        Kind::Todo => say("To do", "Tareas"),
+        Kind::Space => say("Memory and disk", "Memoria y disco"),
         Kind::Timer => say("Timer", "Temporizador"),
         Kind::Notes => say("Notifications", "Notificaciones"),
         Kind::Mixer => say("Volume mixer", "Mezclador de volumen"),
@@ -206,7 +219,6 @@ fn widget_of(kind: Kind) -> Option<Widget> {
     match kind {
         Kind::Load => Some(Widget::Load),
         Kind::Ai => Some(Widget::Ai),
-        Kind::Devices => Some(Widget::Devices),
         _ => None,
     }
 }
@@ -332,7 +344,7 @@ impl Grid {
             Has::List(page, _) => page.places.iter().position(|p| p.can_be_chosen() && within(p.at, x, y)).map(|i| Hit::Found(Some(Pick::Grid(Touch::Thing(tile.kind, i))))),
             Has::Home(.., spots) => home::spot_at(spots, x, y).map(|(spot, _)| Hit::Home(spot)),
             Has::Mix(_, sliders) => home::spot_at(&sliders.spots, x, y).map(|(spot, part)| Hit::Quick(spot, part)),
-            Has::Lines(..) => None,
+            Has::Lines(..) | Has::Rings(..) => None,
         }
     }
 
@@ -376,7 +388,7 @@ impl Grid {
         }
         let at = match hit {
             // (A line that is held shows by itself that it follows the pointer.)
-            Some(Hit::Home(Spot::Seek) | Hit::Quick(Spot::App(_), _)) => None,
+            Some(Hit::Home(Spot::Seek | Spot::Answer(_)) | Hit::Quick(Spot::App(_), _)) => None,
             Some(Hit::Home(spot) | Hit::Quick(spot, _)) => self.spot(spot, true),
             Some(Hit::Found(Some(Pick::Grid(touch @ (Touch::Out(kind) | Touch::Corner(kind)))))) => self.tiles.iter().find(|t| t.kind == kind).map(|t| {
                 let side = self.zone();
@@ -444,6 +456,14 @@ impl Open {
         }
         let (left, top) = self.corner(at);
         if y >= top && y < top + self.room.high { grid.under(x - left, y - top) } else { None }
+    }
+
+    /// The box to write in of that notification, or of what there is to do, in a block.
+    pub(in crate::bar) fn answer(&mut self, id: u32) -> Option<&mut reply::Answer> {
+        self.grid.as_mut()?.tiles.iter_mut().find_map(|t| match &mut t.inside {
+            Some(Inside { has: Has::Home(_, pieces, _), .. }) => pieces.answer(id),
+            _ => None,
+        })
     }
 
     /// The pieces what is playing is told on, in its block.
@@ -585,7 +605,7 @@ impl Bar {
         if seen {
             frame.enter_after(60, 0.0, self.px(10.0))?;
         }
-        let mut tile = Tile { kind: block.kind, at, inside: None, marks: None, ground, frame };
+        let mut tile = Tile { kind: block.kind, at, inside: None, marks: None, ground, cover: None, frame };
         if grid.edit.is_some() {
             self.mark_tile(painter, grid, &mut tile)?;
         }
@@ -670,13 +690,19 @@ impl Bar {
                     arrive(sliders.stand.visual())?;
                     Has::Mix(roll, sliders)
                 }
-                Kind::Load | Kind::Ai | Kind::Devices => {
+                Kind::Space | Kind::Devices => {
+                    let (roll, rings) = (view.roll()?, rings::Gauges::new(painter, size.0)?);
+                    roll.hold(rings.stand.visual())?;
+                    arrive(rings.stand.visual())?;
+                    Has::Rings(roll, rings)
+                }
+                Kind::Load | Kind::Ai => {
                     let (roll, lines) = (view.roll()?, widget::Lines::new(painter, size.0)?);
                     roll.hold(lines.stand.visual())?;
                     arrive(lines.stand.visual())?;
                     Has::Lines(roll, lines)
                 }
-                Kind::Date | Kind::Calendar | Kind::Playing | Kind::Timer | Kind::Notes => {
+                Kind::Date | Kind::Calendar | Kind::Playing | Kind::Timer | Kind::Notes | Kind::Week | Kind::Todo => {
                     let (roll, pieces) = (view.roll()?, home::Pieces::new(painter, self.screen.scale)?);
                     roll.hold(pieces.stand.visual())?;
                     arrive(pieces.stand.visual())?;
@@ -1146,7 +1172,7 @@ impl Bar {
     // ---- What they are told
 
     /// Where a line held in a block is, on the screen: how far along what is playing is, or how loud an app is.
-    pub(in crate::bar) fn block_spot(&self, spot: Spot) -> Option<Shape> {
+    pub fn block_spot(&self, spot: Spot) -> Option<Shape> {
         let (glass, open) = (self.start_at()?, self.start.as_ref()?);
         let (grid, (left, top)) = (open.grid()?, open.corner(glass));
         let at = grid.spot(spot, false)?;
@@ -1165,6 +1191,15 @@ impl Bar {
         for tile in open.grid.iter_mut().flat_map(|grid| &mut grid.tiles) {
             let Some(inside) = &mut tile.inside else { continue };
             let Has::Home(_, pieces, spots) = &mut inside.has else { continue };
+            if tile.kind == Kind::Playing {
+                // (The same picture is read once: it is looked at once too.)
+                let cover = home.cover.filter(|_| home.track.is_some()).cloned();
+                if tile.cover.as_ref().map(Arc::as_ptr) != cover.as_ref().map(Arc::as_ptr) {
+                    let main = cover.as_ref().and_then(|c| main_colour(&c.bgra)).map(plate);
+                    tile.ground.tint(main.map_or(RAISED, |(r, g, b)| Color { A: 170, R: r, G: g, B: b }))?;
+                    tile.cover = cover;
+                }
+            }
             match self.home_block(tile.kind, inside.size, pieces, painter, home, icons) {
                 Ok((long, new)) => {
                     (*spots, inside.told) = (new, true);
@@ -1174,6 +1209,8 @@ impl Bar {
             }
         }
         self.start = Some(open);
+        let writes = self.has_block(Kind::Todo);
+        self.keep_draft(painter, |id| if id == home::TODO { writes } else { home.notes.iter().any(|n| n.0 == id) })?;
         said
     }
 
@@ -1202,7 +1239,7 @@ impl Bar {
             let Some(inside) = &mut tile.inside else { continue };
             match (&inside.has, inside.told) {
                 (Has::Home(..), false) => due.home = true,
-                (Has::Lines(..), false) => (due.lines, inside.told) = (true, true),
+                (Has::Lines(..) | Has::Rings(..), false) => (due.lines, inside.told) = (true, true),
                 _ => {}
             }
         }
@@ -1235,8 +1272,8 @@ impl Bar {
     }
 
     /// Which of the widgets' blocks are on the screen.
-    pub fn block_widgets(&self) -> [bool; 3] {
-        [Kind::Load, Kind::Ai, Kind::Devices].map(|kind| self.has_block(kind))
+    pub fn block_widgets(&self) -> [bool; 4] {
+        [Kind::Load, Kind::Ai, Kind::Devices, Kind::Space].map(|kind| self.has_block(kind))
     }
 
     /// The mixer's block, if there is one, shows those apps; if they are not what it was last told.
@@ -1580,16 +1617,53 @@ mod tests {
         Ok(())
     }
 
+    /// What is typed in a block's box is not searched for: it is one more thing to do, which is ticked and goes; and the same boxes
+    /// answer a notification.
+    #[test]
+    fn what_there_is_to_do_is_written_ticked_and_taken_out() -> Result<()> {
+        for kind in BOTH {
+            let mut tried = Tried::new(of(kind, blocks::with(&Style::Work.blocks(), Kind::Notes).unwrap()), 1.0, BIG)?;
+            let reply = lumbak_core::toast::Reply { input: "box".into(), hint: "Type".into(), go: lumbak_core::toast::Go::App("made up".into()) };
+            let extra = std::sync::Arc::new(lumbak_core::toast::Extra { reply: Some(reply), ..Default::default() });
+            tried.mind.held = Some(vec![lumbak_platform::notes::Note { id: 7, app: String::new(), app_name: "Trial".into(), title: "One".into(), text: String::new(), when: std::time::SystemTime::now(), extra }]);
+            tried.open()?;
+            let write = |tried: &mut Tried, text: &str| -> Result<bool> {
+                let Tried { seen: Seen { bar, painter, .. }, mind, .. } = tried;
+                assert!(bar.block_spot(Spot::Answer(home::TODO)).is_some());
+                bar.answer(painter, home::TODO)?;
+                bar.answer_typed(painter, text.encode_utf16())?;
+                let sent = crate::send_answer(bar, painter, mind, home::TODO, true)?;
+                mind.home(|home| bar.blocks_say(painter, home, &mut Icons::new())).map(|_| sent)
+            };
+            assert!(write(&mut tried, "  ")? != true && write(&mut tried, "water the plants")? && write(&mut tried, "call")?);
+            assert!(tried.seen.bar.answering() && tried.seen.bar.start.as_ref().unwrap().field.text().is_empty());
+            let ids: Vec<u32> = tried.mind.todo.things.iter().map(|t| t.id).collect();
+            assert_eq!(ids.len(), 2);
+            let say = |tried: &mut Tried| tried.mind.home(|home| tried.seen.bar.blocks_say(&tried.seen.painter, home, &mut Icons::new()));
+            tried.mind.do_this(|todo| todo.turn(ids[0]));
+            tried.mind.do_this(|todo| todo.drop(ids[1]));
+            say(&mut tried)?;
+            assert!(tried.seen.bar.block_spot(Spot::Did(ids[0])).is_some() && tried.seen.bar.block_spot(Spot::Undo(ids[1])).is_none());
+            tried.seen.bar.answer(&tried.seen.painter, 7)?;
+            assert!(tried.seen.bar.answering() && tried.seen.bar.block_spot(Spot::Send(7)).is_some());
+            // Its block away, nothing is typed anywhere but in the field.
+            tried.mind.held = None;
+            say(&mut tried)?;
+            assert!(!tried.seen.bar.answering());
+        }
+        Ok(())
+    }
+
     /// Closed, or the pill's panel opened to see the day, nothing of the blocks is there, and nobody reads for them.
     #[test]
     fn closed_it_costs_nothing_and_the_day_is_as_it_was() -> Result<()> {
         let mut tried = Tried::new(of(StartMenu::Pill, Style::Leisure.blocks()), 1.0, BIG)?;
         tried.open()?;
-        assert!(tried.seen.bar.mixing() && tried.seen.bar.block_widgets() == [true, false, false] && tried.seen.bar.home.timer == 0);
+        assert!(tried.seen.bar.mixing() && tried.seen.bar.block_widgets() == [true, false, false, false] && tried.seen.bar.home.timer == 0);
         assert!(tried.seen.bar.start.as_ref().unwrap().song_timer() != 0 && tried.seen.bar.song_line().is_some());
         tried.seen.bar.open(None)?;
         tried.turn()?;
-        assert!(!tried.seen.bar.mixing() && tried.seen.bar.block_widgets() == [false; 3] && tried.grid().is_none());
+        assert!(!tried.seen.bar.mixing() && tried.seen.bar.block_widgets() == [false; 4] && tried.grid().is_none());
         tried.seen.bar.plain = true;
         tried.open()?;
         assert!(tried.grid().is_none() && !tried.seen.bar.home.parts.is_empty());
@@ -1612,6 +1686,20 @@ mod tests {
                     tried.seen.seen(&format!("blocks-{name}-edit"))?;
                 }
             }
+        }
+        // What the day has, with a timer that runs, things to do, a cover and peripherals.
+        for kind in BOTH {
+            let mut tried = Tried::new(of(kind, blocks::moved(&blocks::with(&blocks::without(&Style::Work.blocks(), Kind::Pins).unwrap(), Kind::Playing).unwrap(), Kind::Playing, (0, 2)).unwrap()), 1.0, BIG)?;
+            let cover = Icon { w: 8, h: 8, bgra: [30, 90, 220, 255].repeat(64) };
+            tried.mind.cover = Some(Arc::new(cover));
+            tried.mind.state.timer = Some(lumbak_core::timer::Timer::start(lumbak_core::timer::Kind::Focus, std::time::Duration::from_secs(1500), Instant::now() - std::time::Duration::from_secs(500)));
+            ["Pick up the prints", "Call the studio", "Send the invoice"].into_iter().for_each(|text| _ = tried.mind.todo.add(text));
+            tried.mind.todo.things[0].done = true;
+            tried.open()?;
+            use lumbak_core::devices::Kind as Of;
+            let found = [("Controller", Of::Gamepad, Some(54)), ("Headphones", Of::Audio, Some(12)), ("Mouse", Of::Mouse, Some(90)), ("Keyboard", Of::Keyboard, None)].map(|(name, kind, battery)| lumbak_core::devices::Device { name: name.into(), kind, battery, charging: battery == Some(90), approx: false });
+            tried.seen.bar.devices(&tried.seen.painter, &found)?;
+            tried.seen.seen(&format!("blocks-day-{kind:?}"))?;
         }
         let mut tried = Tried::new(of(StartMenu::Tile, vec![Block { kind: Kind::Ai, x: 0, y: 0, w: 6, h: 6 }, Block { kind: Kind::Devices, x: 6, y: 0, w: 6, h: 6 }, Block { kind: Kind::Used, x: 0, y: 6, w: 12, h: 3 }]), 1.0, BIG)?;
         tried.open()?;

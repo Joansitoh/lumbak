@@ -897,17 +897,21 @@ is one arrangement for the menu's own glass and for the main pill's (`StartMenu:
 click on the clock open the pill's panel with the day as ever (`Bar::plain`). What is typed takes the blocks' place, and they come back when it is rubbed out.
 
 - *The rules* are pure: no two share a cell and none hangs in the air (`settle`); the one in the hand goes before those whose middle is under its top; each kind
-  has a least size, and what would need more than 30 rows isn't done. The settings have a line for each, `"pins 0 0 8 5"`: an unknown one is ignored.
+  has a least size, and what would need more than 36 rows isn't done. The settings have a line for each, `"pins 0 0 8 5"`: an unknown one is ignored.
 - *What a block says* is painted by who paints it elsewhere, on pieces of the block's own: the main pill's panel's (`Bar::home_block`), the widgets'
   panels' (`Bar::in_block` lends them the block's lines while they are told), the mixer's (`Bar::mix_block`), and the menu's own lists. It is made
   again only when its block has another size; the rest are neither painted nor moved. One longer than its block rolls in it, the grid too if the screen is low.
+- *Of their own* there are the week in a line, the timer's ring (with room for it; lower, it is the panel's row), what there is to do
+  (`lumbak_core::todo`, in `todo.toml`; the box is the one that answers a notification, asked for with an id of its own, `TODO`), and the small rings
+  (`start_rings.rs`) of the memory, the disk and the peripherals' batteries: a `Level` each, so a new number paints two words and moves a ring.
+  The ground of what is playing takes the colour of its cover.
 - *Every move is the compositor's*: a block is a holder that slides, its ground a `Plate` that grows on springs, and what it says fades from one size to the other.
 - *Arranging.* Each has a cross and a grip; it goes by its middle, a plate says where to. Those not there are on a shelf over the foot, with the
   ready-made arrangements and "As it comes", which empties the setting. All is kept as it is done; "Undo" goes back to how it was when the pencil
   was used, "Done" or Esc ends it and leaves the menu open. By the keyboard: the arrows go from one to another, with Ctrl they move it, with Shift they size it, Del takes it out.
 - *It costs nothing closed.* The blocks go with the menu. While one is on a screen the reader of its widget runs as if the bar had it
   (`blocks::look`, at the end of each turn of the loop) and the sounds are watched as for the quick settings' mixer; not a moment more.
-- *Not there*: a notification has no buttons nor box to answer in, and one dragged to the end of a grid that rolls doesn't roll it.
+- *Not there*: a block dragged to the end of a grid that rolls doesn't roll it.
 
 `--fake-blocks` does all of it by itself with made-up things, in the menu the settings have. (Not with Ctrl nor Shift: a posted key can't hold them.)
 

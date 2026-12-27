@@ -1,11 +1,11 @@
 //! The Start menu's blocks, the loop's side (`bar/start_blocks.rs` shows them): each is told what it says once it is there, what
 //! it needs from the PC is read only while it is on a screen, and an arrangement the user makes is theirs on every bar and
 //! written down.
-use crate::bar::{Bar, Icons, Start, Touch};
+use crate::bar::{Bar, Icons, Spot, Start, TODO, Touch};
 use crate::{MEDIA, Mind, NOTES, WM_MEDIA_READ, WM_NOTES_READ, ai, devices, load, mixer, post};
 use lumbak_compose::Painter;
 use lumbak_core::blocks::{Kind, Style};
-use lumbak_core::settings::{Settings, Widget};
+use lumbak_core::settings::{Load, Settings, Widget};
 use lumbak_platform::{media, notes};
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
@@ -31,7 +31,7 @@ pub struct Room<'a> {
 }
 
 /// The widgets whose readers run for a block: they would not for the bar alone.
-static LENT: Mutex<[bool; 3]> = Mutex::new([false; 3]);
+static LENT: Mutex<[bool; 4]> = Mutex::new([false; 4]);
 
 /// The end of each turn of the loop: whatever opens the menu, changes its blocks or puts it away has nobody to tell.
 pub fn look(bars: &mut [Bar], room: Room) -> Result<()> {
@@ -62,18 +62,30 @@ pub fn look(bars: &mut [Bar], room: Room) -> Result<()> {
     }
     // What the widgets' blocks are told is told by who tells the bar's widgets, and read as if the bar had them.
     // ponytail: a change of the settings while the menu is open asks for the bar's alone, until the menu opens again.
-    let shown = bars.iter().map(Bar::block_widgets).fold([false; 3], |all, one| [0, 1, 2].map(|i| all[i] || one[i]));
+    let shown = bars.iter().map(Bar::block_widgets).fold([false; 4], |all, one| [0, 1, 2, 3].map(|i| all[i] || one[i]));
     let mut lent = LENT.lock().unwrap_or_else(PoisonError::into_inner);
     if lines || shown != *lent {
         let mut with = chosen.clone();
+        if shown[3] {
+            // (The rings of the memory and the disk need those two, and no more if nobody else tells of the load.)
+            if !shown[0] && !with.has(Widget::Load) {
+                with.load_values.clear();
+                with.turn(Widget::Load);
+            }
+            for value in [Load::Ram, Load::Disk] {
+                if !with.load_values.contains(&value) {
+                    with.load_values.push(value);
+                }
+            }
+        }
         for (_, widget) in shown.iter().zip([Widget::Load, Widget::Ai, Widget::Devices]).filter(|(on, _)| **on) {
             if !with.has(widget) {
                 with.turn(widget);
             }
         }
-        let asked = [0, 1, 2].map(|i| shown[i] || lent[i]);
+        let asked = [0, 1, 2, 3].map(|i| shown[i] || lent[i]);
         *lent = shown;
-        if asked[0] {
+        if asked[0] || asked[3] {
             loads.want(&with);
         }
         if asked[1] {
@@ -88,18 +100,32 @@ pub fn look(bars: &mut [Bar], room: Room) -> Result<()> {
 
 // ---- Made up
 
-/// Where each thing of the blocks is, for the run.
-static PLACES: Mutex<Vec<(Touch, (f32, f32))>> = Mutex::new(Vec::new());
+/// Something of the blocks or in one, to click on.
+#[derive(Clone, Copy, PartialEq)]
+enum On {
+    Grid(Touch),
+    Block(Spot),
+}
+
+/// What the run clicks on inside the blocks: a timer to start, the box of what there is to do, and the one thing it writes there.
+const INSIDE: [Spot; 3] = [Spot::Timer(25, true), Spot::Answer(TODO), Spot::Did(4)];
+/// What there is to do before it.
+pub const THINGS: [&str; 3] = ["Pick up the prints", "Call the studio", "Send the invoice"];
+
+/// Where each of those is, for the run.
+static PLACES: Mutex<Vec<(On, (f32, f32))>> = Mutex::new(Vec::new());
 
 /// `WM_BLOCKS`: the run asked for them.
 pub fn tell(bar: &Bar) {
-    *PLACES.lock().unwrap_or_else(PoisonError::into_inner) = bar.touches();
+    let inside = INSIDE.into_iter().filter_map(|spot| bar.block_spot(spot).map(|s| (On::Block(spot), (s.x + s.w / 2.0, s.y + s.h / 2.0))));
+    *PLACES.lock().unwrap_or_else(PoisonError::into_inner) = bar.touches().into_iter().map(|(touch, at)| (On::Grid(touch), at)).chain(inside).collect();
 }
 
 /// What the run does, by messages to the bar's own window. (Which keys are down can't be posted: those with Ctrl and Shift are
 /// left out.)
 enum Does {
     Click(Touch),
+    Press(Spot),
     /// From that to so far from there, px at 100 %.
     Drag(Touch, (f32, f32)),
     Type(&'static str),
@@ -129,7 +155,7 @@ pub fn pretend(bar: HWND, scale: f32) {
     post(WM_MEDIA_READ);
     let bar = bar.0 as isize;
     std::thread::spawn(move || {
-        let steps: [(&str, Does, u64); 19] = [
+        let steps: [(&str, Does, u64); 27] = [
             ("the pencil: the menu as it comes, in blocks", Click(Touch::Edit), 2000),
             ("a ready-made one: balanced", Click(Touch::Style(Some(Style::Balanced))), 2200),
             ("the volume mixer comes", Click(Touch::Add(Kind::Mixer)), 1800),
@@ -145,6 +171,14 @@ pub fn pretend(bar: HWND, scale: f32) {
             ("done", Click(Touch::Done), 2200),
             ("something is typed: what it finds takes the blocks' place", Type("ca"), 1600),
             ("and is rubbed out: they are back", Type("\u{8}\u{8}"), 1800),
+            ("the pencil once more", Click(Touch::Edit), 1200),
+            ("another: work", Click(Touch::Style(Some(Style::Work))), 2000),
+            ("done", Click(Touch::Done), 1500),
+            ("its timer is started", Press(Spot::Timer(25, true)), 2000),
+            ("the box of what there is to do", Press(Spot::Answer(TODO)), 500),
+            ("something is written in it", Type("Water the plants"), 500),
+            ("Enter: there is one more", Key(0x0D), 1500),
+            ("it is done", Press(Spot::Did(4)), 1800),
             ("the pencil again", Click(Touch::Edit), 1200),
             ("as it comes", Click(Touch::Style(None)), 1800),
             ("done: the menu is as it was", Click(Touch::Done), 2500),
@@ -153,7 +187,7 @@ pub fn pretend(bar: HWND, scale: f32) {
         let begun = Instant::now();
         let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
         let send = |message, what: usize, (x, y): (f32, f32)| unsafe { _ = PostMessageW(Some(HWND(bar as _)), message, WPARAM(what), LPARAM(((y as i32) << 16 | x as i32 & 0xFFFF) as isize)) };
-        let find = |of: Touch| {
+        let find = |of: On| {
             post(WM_BLOCKS);
             wait(120);
             PLACES.lock().unwrap_or_else(PoisonError::into_inner).iter().find(|p| p.0 == of).map(|p| p.1)
@@ -162,7 +196,7 @@ pub fn pretend(bar: HWND, scale: f32) {
         for (what, does, after) in steps {
             let say = |more: &str| eprintln!("step {:.1} s: {what}{more}", begun.elapsed().as_secs_f32());
             match does {
-                Click(on) => match find(on) {
+                Click(_) | Press(_) => match find(if let Click(on) = does { On::Grid(on) } else if let Press(on) = does { On::Block(on) } else { continue }) {
                     Some(at) => {
                         say("");
                         send(WM_MOUSEMOVE, 0, at);
@@ -173,7 +207,7 @@ pub fn pretend(bar: HWND, scale: f32) {
                     }
                     None => say(": it is not there"),
                 },
-                Drag(on, (dx, dy)) => match find(on) {
+                Drag(on, (dx, dy)) => match find(On::Grid(on)) {
                     Some((x, y)) => {
                         say("");
                         let at = |part: f32| (x + dx * scale * part, y + dy * scale * part);

@@ -83,6 +83,7 @@ impl Bar {
         };
         self.tell_pill(Widget::Load, painter, look, values)?;
         self.in_start(Kind::Load, |bar| bar.history(painter, history))?;
+        self.space_rings(painter, history)?;
         if self.grown(Widget::Load) { self.history(painter, history) } else { Ok(()) }
     }
 

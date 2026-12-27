@@ -213,7 +213,11 @@ pub fn words() -> Vec<Word> {
 impl Bar {
     /// The box of that notification, if its card is there.
     fn answer_of(&mut self, id: u32) -> Option<&mut Answer> {
-        if self.open == Some(Panel::Home) { self.home.answer(id) } else { self.flyout_answer(id) }
+        match self.open {
+            _ if self.in_blocks() || self.open == Some(Panel::Start) => self.start.as_mut()?.answer(id),
+            Some(Panel::Home) => self.home.answer(id),
+            _ => self.flyout_answer(id),
+        }
     }
 
     /// Whether what is typed is for a notification's box.
@@ -307,6 +311,12 @@ impl Bar {
         let text = draft.field.text().to_string();
         self.follow_draft(painter)?;
         Ok(Some(text))
+    }
+
+    /// What was typed was taken: the box is empty, and is still written in.
+    pub fn answer_anew(&mut self, painter: &Painter, id: u32) -> Result<()> {
+        self.draft = None;
+        self.answer(painter, id)
     }
 
     /// A worker says that.

@@ -15,7 +15,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Keep some apps at the left or the right of the taskbar: right-click it, choose to arrange it, and drag them there.
 - A volume mixer in the quick settings: the button under the volume opens a slider for each app.
 - Edit the quick settings in place: the pencil lets you add, remove and drag the buttons.
-- Build your own Start menu: its pencil turns it into blocks (your pins, the calendar, music, the volume mixer, system load and more) to add, drag and resize.
+- Build your own Start menu: its pencil turns it into blocks (your pins, the calendar, music, the volume mixer, a timer, a to-do list, system load and more) to add, drag and resize.
 
 ### Improved
 

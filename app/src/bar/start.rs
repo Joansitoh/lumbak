@@ -8,6 +8,8 @@
 //! (home.rs). The field and a row of pins stand over what the panel says and the foot under it, on the pill's
 //! glass; what is found, or all the apps, takes the panel's place, and the glass the height that needs.
 //!
+//! Once the user has arranged it with the pencil in its foot, what is between the field and the foot is blocks: start_blocks.rs.
+//!
 //! What it finds and in which order is `lumbak_core::search`; what there is to find,
 //! `lumbak_platform::programs`, read off the loop the first time the menu opens, and again only if
 //! something was installed since. Closed, what is left of the menu is that index and the pins' icons.

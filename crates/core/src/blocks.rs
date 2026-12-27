@@ -4,7 +4,7 @@
 
 pub const COLUMNS: i32 = 12;
 /// The most rows they take in all. What would take more isn't done.
-pub const ROWS: i32 = 30;
+pub const ROWS: i32 = 36;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -19,6 +19,12 @@ pub enum Kind {
     Playing,
     Timer,
     Notes,
+    /// This week, its days in a line.
+    Week,
+    /// What the user wrote that there is to do.
+    Todo,
+    /// How full the memory and the disk are.
+    Space,
     /// How loud each app is.
     Mixer,
     /// How busy the PC is, and has been.
@@ -29,18 +35,21 @@ pub enum Kind {
 
 impl Kind {
     /// All of them, by the names they have in the settings and in the order they are offered.
-    pub const ALL: [(Kind, &'static str); 12] = [
+    pub const ALL: [(Kind, &'static str); 15] = [
         (Kind::Pins, "pins"),
         (Kind::Apps, "apps"),
         (Kind::Used, "used"),
         (Kind::Date, "date"),
         (Kind::Calendar, "calendar"),
+        (Kind::Week, "week"),
         (Kind::Playing, "playing"),
         (Kind::Mixer, "mixer"),
         (Kind::Load, "load"),
+        (Kind::Space, "space"),
         (Kind::Ai, "ai"),
         (Kind::Devices, "devices"),
         (Kind::Timer, "timer"),
+        (Kind::Todo, "todo"),
         (Kind::Notes, "notes"),
     ];
 
@@ -52,7 +61,9 @@ impl Kind {
             Kind::Timer => (3, 1),
             Kind::Calendar => (4, 5),
             Kind::Playing | Kind::Load | Kind::Ai => (4, 3),
-            Kind::Notes | Kind::Mixer | Kind::Devices => (4, 2),
+            Kind::Notes | Kind::Mixer | Kind::Devices | Kind::Space => (4, 2),
+            Kind::Week => (5, 2),
+            Kind::Todo => (4, 3),
         }
     }
 
@@ -65,8 +76,10 @@ impl Kind {
             Kind::Date => (5, 2),
             Kind::Calendar => (4, 6),
             Kind::Playing => (6, 3),
-            Kind::Timer => (5, 1),
-            Kind::Notes | Kind::Devices => (4, 4),
+            Kind::Timer | Kind::Todo => (5, 4),
+            Kind::Notes => (4, 4),
+            Kind::Week => (8, 2),
+            Kind::Devices | Kind::Space => (6, 2),
             Kind::Mixer => (4, 5),
             Kind::Load => (5, 5),
             Kind::Ai => (5, 6),
@@ -121,9 +134,9 @@ impl Style {
         let b = Block::new;
         match self {
             Style::Balanced => vec![b(Pins, 0, 0, 8, 5), b(Calendar, 8, 0, 4, 6), b(Playing, 0, 5, 8, 3), b(Date, 8, 6, 4, 2)],
-            Style::Essential => vec![b(Pins, 0, 0, 12, 5), b(Date, 0, 5, 12, 2)],
+            Style::Essential => vec![b(Pins, 0, 0, 12, 5), b(Date, 0, 5, 5, 2), b(Week, 5, 5, 7, 2)],
             Style::Classic => vec![b(Apps, 0, 0, 5, 9), b(Pins, 5, 0, 7, 5), b(Playing, 5, 5, 7, 4)],
-            Style::Work => vec![b(Calendar, 0, 0, 4, 6), b(Pins, 4, 0, 8, 5), b(Date, 4, 5, 8, 2), b(Timer, 0, 6, 4, 1), b(Notes, 0, 7, 12, 3)],
+            Style::Work => vec![b(Date, 0, 0, 5, 2), b(Week, 5, 0, 7, 2), b(Pins, 0, 2, 7, 5), b(Todo, 7, 2, 5, 5), b(Timer, 0, 7, 5, 4), b(Space, 5, 7, 7, 2), b(Devices, 5, 9, 7, 2)],
             Style::Leisure => vec![b(Playing, 0, 0, 6, 4), b(Pins, 6, 0, 6, 5), b(Mixer, 0, 4, 6, 5), b(Load, 6, 5, 6, 4)],
         }
     }

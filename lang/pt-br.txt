@@ -1828,3 +1828,18 @@ Trabalho
 
 Leisure
 Lazer
+
+Something to do
+Algo para fazer
+
+To do
+Tarefas
+
+Memory and disk
+Memória e disco
+
+Free
+Livres
+
+No peripherals
+Nenhum periférico
