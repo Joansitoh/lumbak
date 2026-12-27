@@ -18,6 +18,8 @@
 //! the bar (`widgets`) and what lumbak uses (`usage`). So is the list of the languages (`languages`). The welcome tour, a window
 //! of its own made of the same pieces, is in `welcome`; the film for who comes from the old lumbak, in `moved`; and what is new
 //! in a version, in `latest`.
+//!
+//! Over the pages' names there is a box to look for any of what they have (`seek`).
 use super::*;
 use crate::admin::Stand;
 use crate::{Event, TRIAL, WM_MOUSELEAVE};
@@ -37,6 +39,7 @@ mod icons;
 pub mod latest;
 pub mod moved;
 pub(super) mod languages;
+mod seek;
 mod tiles;
 mod tour;
 mod usage;
@@ -75,9 +78,13 @@ const DARK: Color = Color { A: 215, R: 14, G: 16, B: 24 };
 #[derive(Clone, Copy, PartialEq)]
 enum Tab {
     Style,
+    /// Its colours.
     Look,
-    /// The bar itself, all of it on one page: when it shows, the main pill, the apps, the clock.
+    /// The bar itself: where it is, when it shows, its apps, the music.
     Content,
+    Notices,
+    /// The clock, and the tray with its panel.
+    Clock,
     /// Its icons: all of them, or one app's.
     Icons,
     /// What the user adds to it.
@@ -87,6 +94,8 @@ enum Tab {
     Switcher,
     System,
     Performance,
+    /// What the search found: it has no name down the side.
+    Found,
 }
 
 /// A page's name down the side.
@@ -104,16 +113,29 @@ fn entries() -> [Entry; Sheet::PAGES] {
     let entry = |tab, group, sign, name, about| Entry { tab, group, sign, name, about };
     [
         entry(Tab::Style, Some(say("Personalization", "Personalización")), "\u{E771}", say("Style", "Estilo"), say("How the bar, its menus and its panels look.", "El aspecto de la barra, sus menús y sus paneles.")),
-        entry(Tab::Look, None, "\u{E790}", say("Appearance", "Apariencia"), say("The bar's background, color and position.", "El fondo, el color y la posición de la barra.")),
+        entry(Tab::Look, None, "\u{E790}", say("Colors", "Colores"), say("The background, the accent and the corners.", "El fondo, el acento y las esquinas.")),
         entry(Tab::Icons, None, "\u{E8B9}", say("Icons", "Iconos"), say("Change the look of all the icons, or of a single app's.", "Cambia el aspecto de todos los iconos o el de una sola app.")),
-        entry(Tab::Content, Some(say("Parts", "Partes")), "\u{E90E}", say("Taskbar", "Barra de tareas"), say("What the bar shows and how it behaves.", "Qué muestra la barra y cómo se comporta.")),
+        entry(Tab::Content, Some(say("Taskbar", "Barra de tareas")), "\u{E90E}", say("Bar and apps", "Barra y apps"), say("Where it is, when it shows and what is on it.", "Dónde está, cuándo se ve y qué lleva.")),
+        entry(Tab::Notices, None, "\u{EA8F}", say("Notifications", "Notificaciones"), say("How new ones come, and where they stay.", "Cómo llegan las nuevas y dónde se quedan.")),
+        entry(Tab::Clock, None, "\u{E823}", say("Clock and tray", "Reloj y bandeja"), say("The time, the calendar and the status panel.", "La hora, el calendario y el panel de estado.")),
         entry(Tab::Widgets, None, "\u{E74C}", "Widgets", say("Extra information on the bar.", "Información extra en la barra.")),
-        entry(Tab::Lumbi, None, "", "Lumbi", say("An early version: it can get things wrong, above all by voice.", "Una versión muy temprana: puede equivocarse, sobre todo por voz.")),
-        entry(Tab::Start, None, "\u{E80A}", say("Start menu", "Menú Inicio"), say("Choose the Start menu and what it shows.", "Elige el menú Inicio y qué muestra.")),
+        entry(Tab::Start, Some(say("Menus and assistant", "Menús y asistente")), "\u{E80A}", say("Start menu", "Menú Inicio"), say("Choose the Start menu and what it shows.", "Elige el menú Inicio y qué muestra.")),
         entry(Tab::Switcher, None, "\u{E7C4}", "Alt + Tab", say("How you switch between windows.", "Cómo cambias de una ventana a otra.")),
+        entry(Tab::Lumbi, None, "", "Lumbi", say("An early version: it can get things wrong, above all by voice.", "Una versión muy temprana: puede equivocarse, sobre todo por voz.")),
         entry(Tab::System, Some(""), "\u{E713}", say("System", "Sistema"), say("Startup, language and updates.", "Inicio, idioma y actualizaciones.")),
         entry(Tab::Performance, None, "\u{EC4A}", say("Performance", "Rendimiento"), say("How much memory and processor lumbak uses.", "Cuánta memoria y procesador usa lumbak.")),
     ]
+}
+
+/// What page `tab` is called. (After the last there are the search's results.)
+fn entry(tab: usize) -> Entry {
+    entries().into_iter().nth(tab).unwrap_or_else(|| Entry {
+        tab: Tab::Found,
+        group: None,
+        sign: "",
+        name: crate::say("Results", "Resultados"),
+        about: crate::say("Enter opens the first one, Esc goes back.", "Intro abre el primero, Esc vuelve atrás."),
+    })
 }
 
 /// The looks offered, ours first and then Windows', each with its name.
@@ -155,6 +177,8 @@ enum Act {
     Restart,
     /// Working with administrators' windows, or no more: Windows is asked, not the settings (`crate::admin`).
     Admin,
+    /// To that one of the search's results.
+    Go(usize),
     /// Something of the welcome tour.
     Tour(welcome::Ask),
     /// Something of the film for who comes from the old lumbak.
@@ -329,6 +353,9 @@ struct Plan<'a> {
     /// Where the Icons page has the icons themselves; and the app chosen in it.
     icons: Option<icons::Places>,
     picked: Option<String>,
+    /// What there is to be found in it, and the part of the page being laid out.
+    named: Vec<seek::Named>,
+    section: String,
     /// Its cards; and which colour is being picked.
     cards: Vec<icons::Laid<'a>>,
     free: Option<Hue>,
@@ -339,7 +366,7 @@ struct Plan<'a> {
 
 impl<'a> Plan<'a> {
     fn new(texts: &'a [Text; 7], scale: f32) -> Self {
-        Plan { texts, scale, fills: Vec::new(), words: Vec::new(), flags: Vec::new(), over: Vec::new(), logos: Vec::new(), spots: Vec::new(), tips: Vec::new(), moving: Vec::new(), dots: Vec::new(), inked: Vec::new(), numbers: Vec::new(), news: None, usage: None, icons: None, picked: None, cards: Vec::new(), free: None, widgets: Vec::new(), doing: None }
+        Plan { texts, scale, fills: Vec::new(), words: Vec::new(), flags: Vec::new(), over: Vec::new(), logos: Vec::new(), spots: Vec::new(), tips: Vec::new(), moving: Vec::new(), dots: Vec::new(), inked: Vec::new(), numbers: Vec::new(), news: None, usage: None, icons: None, picked: None, named: Vec::new(), section: String::new(), cards: Vec::new(), free: None, widgets: Vec::new(), doing: None }
     }
 }
 
@@ -586,6 +613,7 @@ impl Plan<'_> {
         let (row, pad) = (self.px(ROW), self.px(18.0));
         for (n, (name, about, control, awake)) in rows.iter().enumerate() {
             let top = y + row * n as f32;
+            self.name(name, about, top, top + row);
             if n > 0 || under {
                 self.fill(Shape { x: x + pad, y: top, w: w - 2.0 * pad, h: 1.0, r: 0.0 }, Color { A: 20, ..WHITE });
             }
@@ -615,6 +643,7 @@ impl Plan<'_> {
             let y = top + (n / across) as f32 * (high + gap);
             let at = Shape { x: x + (n % across) as f32 * (w + gap), y, w, h: high, r: self.px(14.0) };
             self.fill(at, RAISED);
+            self.name(said, "", y, y + high);
             let first = self.fills.len();
             draw(self, *what, Shape { x: at.x + pad, y: y + pad, w: w - 2.0 * pad, h: pic, r: 0.0 });
             self.fills[first..].iter_mut().for_each(|(_, tint)| tint.A = (tint.A as f32 * seen) as u8);
@@ -643,6 +672,7 @@ impl Plan<'_> {
             for (n, (look, name)) in some.iter().enumerate() {
                 let at = Shape { x: x + n as f32 * (w + gap), y: top, w, h: card, r: self.px(14.0) };
                 let lit = *look == using;
+                self.name(name, "", top, top + card);
                 self.fill(at, if lit { Color { A: 70, ..accent::now() } } else { RAISED });
                 self.picture(*look, Shape { x: at.x + self.px(8.0), y: at.y + self.px(8.0), w: w - self.px(16.0), h: pic, r: 0.0 });
                 let mid = at.y + self.px(8.0) + pic + (card - pic - self.px(8.0)) / 2.0;
@@ -951,6 +981,9 @@ impl Plan<'_> {
     /// it names starts.
     fn part(&mut self, sign: &str, name: &str, x: f32, top: f32, w: f32, soon: bool) -> Result<f32> {
         let mid = top + self.px(11.0);
+        self.section.clear();
+        self.name(name, "", top, top + self.px(34.0));
+        self.section = name.into();
         self.word(Pen::Glyph, sign, x + self.px(4.0), mid, f32::MAX)?;
         self.word(if soon { Pen::Faint } else { Pen::Face }, name, x + self.px(32.0), mid, f32::MAX)?;
         if soon {
@@ -1147,6 +1180,7 @@ impl Plan<'_> {
         let mut news = Plan::new(self.texts, self.scale);
         for place in news.segments(&[button], if awake { Pen::Face } else { Pen::Faint }, w - pad, mid)? {
             let room = place.x - self.px(14.0) - pad;
+            self.name(say("Updates", "Actualizaciones"), "", end - row, end);
             news.word(Pen::Face, say("Updates", "Actualizaciones"), pad, mid - self.px(9.0), room)?;
             news.word(Pen::Dim, &line, pad, mid + self.px(10.0), room)?;
             if awake {
@@ -1179,9 +1213,6 @@ impl Plan<'_> {
                 let accents = icons::accents(chosen, self.free == Some(Hue::Accent));
                 let grounds = icons::grounds(chosen, self.free == Some(Hue::Ground));
                 let effects = [(say("Blurred", "Borroso"), glass(settings::Glass::Blur), !liquid), (say("Liquid", "Líquido"), glass(settings::Glass::Liquid), liquid)];
-                let all = edges().map(|(edge, name)| ((edge, chosen.look), name, with(&|s| s.position = edge), edge == chosen.edge()));
-                // (One of a flat look lies, so far: `Settings::edge`.)
-                let end = self.cards((x, y, inner), &all[..if chosen.look.flat() { 2 } else { 4 }], Plan::placed, true)?;
                 let mut rows = vec![
                     (
                         say("Background effect", "Efecto de fondo"),
@@ -1217,13 +1248,38 @@ impl Plan<'_> {
                 if !ours {
                     rows.drain(1..3); // (Windows' looks have their own colours)
                 }
-                self.rows(x, end + self.px(14.0), inner, &rows)?
+                self.rows(x, y, inner, &rows)?
             }
             Tab::Content => {
                 let (every, scrolls) = (chosen.screens == settings::Screens::All, chosen.overflow == settings::Overflow::Scroll);
                 let overflow = |to| Some(with(&|s| s.overflow = to));
                 let screens = |to| Some(with(&|s| s.screens = to));
-                let top = self.part("\u{E7F4}", say("Screen", "Pantalla"), x, y, inner, false)?;
+                let first = Settings::default().order;
+                let all = edges().map(|(edge, name)| ((edge, chosen.look), name, with(&|s| s.position = edge), edge == chosen.edge()));
+                let top = self.part("\u{E90E}", say("Position", "Posición"), x, y, inner, false)?;
+                // (One of a flat look lies, so far: `Settings::edge`.)
+                let end = self.cards((x, top, inner), &all[..if chosen.look.flat() { 2 } else { 4 }], Plan::placed, true)?;
+                let end = self.rows(x, end + self.px(14.0), inner, &[
+                    (
+                        say("Hide automatically", "Ocultar automáticamente"),
+                        say("Move the mouse to the edge of the screen to show it.", "Lleva el ratón al borde de la pantalla para que aparezca."),
+                        Control::Switch(chosen.hide_automatically, Some(with(&|s| s.hide_automatically ^= true))),
+                        true,
+                    ),
+                    (
+                        say("When there are too many apps", "Si hay demasiadas apps"),
+                        say("Shrink the bar, or move along it with the wheel.", "Encoger la barra, o moverte por ella con la rueda."),
+                        Control::Words(&[(say("Shrink", "Encoger"), overflow(settings::Overflow::Compress), !scrolls), (say("Scroll", "Desplazar"), overflow(settings::Overflow::Scroll), scrolls)]),
+                        ours,
+                    ),
+                    (
+                        say("Order of the bar", "Orden de la barra"),
+                        say("Puts each part of the bar back in its first place.", "Devuelve cada parte de la barra a su sitio original."),
+                        Control::Button(say("Put back", "Restablecer"), (ours && (chosen.order, chosen.order_cuts) != (first, None)).then(|| Act::Become(with(&|s| (s.order, s.order_cuts) = (first, None))))),
+                        ours,
+                    ),
+                ])?;
+                let top = self.part("\u{E7F4}", say("Screens", "Pantallas"), x, end + between, inner, false)?;
                 let end = self.rows(x, top, inner, &[
                     (
                         say("Monitors", "Monitores"),
@@ -1237,41 +1293,36 @@ impl Plan<'_> {
                         Control::Switch(chosen.apps_by_monitor, Some(with(&|s| s.apps_by_monitor ^= true))),
                         every,
                     ),
+                ])?;
+                let top = self.part("\u{E71D}", "Apps", x, end + between, inner, false)?;
+                let end = self.rows(x, top, inner, &[
                     (
-                        say("Hide automatically", "Ocultar automáticamente"),
-                        say("Move the mouse to the edge of the screen to show it.", "Lleva el ratón al borde de la pantalla para que aparezca."),
-                        Control::Switch(chosen.hide_automatically, Some(with(&|s| s.hide_automatically ^= true))),
+                        say("App names", "Nombres de las apps"),
+                        say("Beside each icon. Not in the Islands style.", "Al lado de cada icono. En el estilo Islas no salen."),
+                        Control::Switch(chosen.app_names, None),
                         true,
                     ),
                     (
-                        say("When there are too many apps", "Si hay demasiadas apps"),
-                        say("Shrink the bar, or move along it with the wheel.", "Encoger la barra, o moverte por ella con la rueda."),
-                        Control::Words(&[(say("Shrink", "Encoger"), overflow(settings::Overflow::Compress), !scrolls), (say("Scroll", "Desplazar"), overflow(settings::Overflow::Scroll), scrolls)]),
+                        say("A mark for each window", "Una marca por ventana"),
+                        say("Shows how many windows each app has open, up to three.", "Indica cuántas ventanas tiene abiertas cada app, hasta tres."),
+                        Control::Switch(chosen.window_marks, Some(with(&|s| s.window_marks ^= true))),
                         ours,
                     ),
+                    (
+                        say("Drag windows out of the previews", "Arrastrar ventanas desde las miniaturas"),
+                        say("Drop the picture anywhere to move its window there.", "Suelta la miniatura donde quieras para llevar allí la ventana."),
+                        Control::Switch(chosen.drag_previews, Some(with(&|s| s.drag_previews ^= true))),
+                        true,
+                    ),
+                    (
+                        say("End task on right click", "Finalizar tarea con clic derecho"),
+                        say("Force closes the app: whatever you haven't saved is lost.", "Fuerza el cierre de la app: se pierde lo que no hayas guardado."),
+                        Control::Switch(chosen.end_task, Some(with(&|s| s.end_task ^= true))),
+                        true,
+                    ),
                 ])?;
-                let top = self.part("\u{EA8F}", say("Main pill", "Píldora principal"), x, end + between, inner, false)?;
+                let top = self.part("\u{E8D6}", say("Music", "Música"), x, end + between, inner, false)?;
                 let end = self.rows(x, top, inner, &[
-                    (
-                        say("Notifications", "Notificaciones"),
-                        say("New ones show on the pill for a few seconds.", "Las nuevas salen en la píldora unos segundos."),
-                        Control::Switch(chosen.pill_notifications, Some(with(&|s| s.pill_notifications ^= true))),
-                        ours,
-                    ),
-                    (
-                        say("Notifications over full-screen apps", "Notificaciones sobre apps en pantalla completa"),
-                        say("Only their card. Point at it and the taskbar comes too.", "Solo su tarjeta. Pon el ratón encima y sale también la barra."),
-                        Control::Switch(chosen.notices_full_screen, Some(with(&|s| s.notices_full_screen ^= true))),
-                        ours && chosen.pill_notifications,
-                    ),
-                    (
-                        say("Hide Windows' own banners", "Ocultar los avisos de Windows"),
-                        say("New notifications show only on the pill.", "Las notificaciones nuevas salen solo en la píldora."),
-                        Control::Switch(chosen.quiet_banners, Some(with(&|s| s.quiet_banners ^= true))),
-                        ours && chosen.pill_notifications,
-                    ),
-                ])?;
-                let end = self.rows(x, end + self.px(14.0), inner, &[
                     (
                         say("What is playing", "Lo que suena"),
                         say("The song you are listening to, with its cover.", "La canción que estás escuchando, con su portada."),
@@ -1291,78 +1342,80 @@ impl Plan<'_> {
                         ours && chosen.pill_media,
                     ),
                 ])?;
-                let end = if ours { end } else { self.note(say("This look has no main pill.", "Este estilo no tiene píldora principal."), x, end, inner)? };
-                let top = self.part("\u{E71D}", "Apps", x, end + between, inner, false)?;
-                let end = self.rows(x, top, inner, &[
-                (
-                    say("A mark for each window", "Una marca por ventana"),
-                    say("Shows how many windows each app has open, up to three.", "Indica cuántas ventanas tiene abiertas cada app, hasta tres."),
-                    Control::Switch(chosen.window_marks, Some(with(&|s| s.window_marks ^= true))),
-                    ours,
-                ),
-                (
-                    say("End task on right click", "Finalizar tarea con clic derecho"),
-                    say("Force closes the app: whatever you haven't saved is lost.", "Fuerza el cierre de la app: se pierde lo que no hayas guardado."),
-                    Control::Switch(chosen.end_task, Some(with(&|s| s.end_task ^= true))),
-                    true,
-                ),
-                (
-                    say("Drag windows out of the previews", "Arrastrar ventanas desde las miniaturas"),
-                    say("Drop the picture anywhere to move its window there.", "Suelta la miniatura donde quieras para llevar allí la ventana."),
-                    Control::Switch(chosen.drag_previews, Some(with(&|s| s.drag_previews ^= true))),
-                    true,
-                ),
-                (
-                    say("App names", "Nombres de las apps"),
-                    say("Beside each icon. Not in the Islands style.", "Al lado de cada icono. En el estilo Islas no salen."),
-                    Control::Switch(chosen.app_names, None),
-                    true,
-                ),
-            ])?;
-                let top = self.part("\u{E823}", say("Clock", "Reloj"), x, end + between, inner, false)?;
+                if ours { end } else { self.note(say("This look doesn't show the music on the bar.", "Este estilo no muestra la música en la barra."), x, end, inner)? }
+            }
+            Tab::Notices => {
+                let joined = ours && chosen.clock_in_status;
+                let end = self.rows(x, y, inner, &[
+                    (
+                        say("Show new ones", "Mostrar las nuevas"),
+                        say("They come out of the bar for a few seconds.", "Salen de la barra unos segundos."),
+                        Control::Switch(chosen.pill_notifications, Some(with(&|s| s.pill_notifications ^= true))),
+                        ours,
+                    ),
+                    (
+                        say("Hide Windows' own banners", "Ocultar los avisos de Windows"),
+                        say("New notifications show only on the pill.", "Las notificaciones nuevas salen solo en la píldora."),
+                        Control::Switch(chosen.quiet_banners, Some(with(&|s| s.quiet_banners ^= true))),
+                        ours && chosen.pill_notifications,
+                    ),
+                    (
+                        say("Over full-screen apps too", "También sobre apps en pantalla completa"),
+                        say("Only their card. Point at it and the taskbar comes too.", "Solo su tarjeta. Pon el ratón encima y sale también la barra."),
+                        Control::Switch(chosen.notices_full_screen, Some(with(&|s| s.notices_full_screen ^= true))),
+                        ours && chosen.pill_notifications,
+                    ),
+                ])?;
+                let end = self.rows(x, end + self.px(14.0), inner, &[
+                    (
+                        say("Where they are", "Dónde están"),
+                        if joined && chosen.notifications == settings::News::Clock { say("In the main pill; the clock counts them.", "En la píldora principal; el reloj las cuenta.") } else { say("Where they are, and what Win+N opens.", "Dónde están y qué abre Win+N.") },
+                        Control::Words(&[
+                            (say("Main pill", "Píldora principal"), settings::News::Pill),
+                            (say("On their own", "Aparte"), settings::News::Own),
+                            (say("With the clock", "Con el reloj"), settings::News::Clock),
+                        ].map(|(name, to)| (name, Some(with(&|s| s.notifications = to)), chosen.notifications == to))),
+                        ours,
+                    ),
+                ])?;
+                if ours { end } else { self.note(say("With this look, new ones come as Windows' own banners.", "Con este estilo, las nuevas salen como avisos de Windows."), x, end, inner)? }
+            }
+            Tab::Clock => {
+                let top = self.part("\u{E823}", say("Clock", "Reloj"), x, y, inner, false)?;
                 let joined = ours && chosen.clock_in_status;
                 // (Windows' looks have both in one already: they don't show the first.)
                 let end = self.rows(x, top, inner, &[
-                (
-                    say("Join the clock and the tray", "Unir el reloj y la bandeja"),
-                    say("One click opens the status panel, with the calendar under it.", "Un clic abre el panel de estado, con el calendario debajo."),
-                    Control::Switch(chosen.clock_in_status, Some(with(&|s| s.clock_in_status ^= true))),
-                    true,
-                ),
-                (
-                    say("Seconds", "Segundos"),
-                    "",
-                    Control::Switch(chosen.clock_seconds, Some(with(&|s| s.clock_seconds ^= true))),
-                    true,
-                ),
-                (
-                    say("Date", "Fecha"),
-                    say("The day and month, before the time.", "El día y el mes, delante de la hora."),
-                    Control::Switch(chosen.clock_date, Some(with(&|s| s.clock_date ^= true))),
-                    ours,
-                ),
-                (
-                    say("Calendar", "Calendario"),
-                    if joined { say("In the status panel: the clock and the tray are joined.", "En el panel de estado: el reloj y la bandeja están unidos.") } else { say("In the main pill's panel, or by clicking the clock.", "En el panel de la píldora principal o al hacer clic en el reloj.") },
-                    Control::Words(&[
-                        (say("Main pill", "Píldora principal"), Some(with(&|s| s.calendar_on_clock = false)), !chosen.calendar_on_clock),
-                        (say("Clock", "Reloj"), Some(with(&|s| s.calendar_on_clock = true)), chosen.calendar_on_clock),
-                    ]),
-                    ours && !joined,
-                ),
-                (
-                    say("Notifications", "Notificaciones"),
-                    if joined && chosen.notifications == settings::News::Clock { say("In the main pill; the clock counts them.", "En la píldora principal; el reloj las cuenta.") } else { say("Where they are, and what Win+N opens.", "Dónde están y qué abre Win+N.") },
-                    Control::Words(&[
-                        (say("Main pill", "Píldora principal"), settings::News::Pill),
-                        (say("On their own", "Aparte"), settings::News::Own),
-                        (say("With the clock", "Con el reloj"), settings::News::Clock),
-                    ].map(|(name, to)| (name, Some(with(&|s| s.notifications = to)), chosen.notifications == to))),
-                    ours,
-                ),
-            ][usize::from(!ours)..])?;
+                    (
+                        say("Join the clock and the tray", "Unir el reloj y la bandeja"),
+                        say("One click opens the status panel, with the calendar under it.", "Un clic abre el panel de estado, con el calendario debajo."),
+                        Control::Switch(chosen.clock_in_status, Some(with(&|s| s.clock_in_status ^= true))),
+                        true,
+                    ),
+                    (
+                        say("Date", "Fecha"),
+                        say("The day and month, before the time.", "El día y el mes, delante de la hora."),
+                        Control::Switch(chosen.clock_date, Some(with(&|s| s.clock_date ^= true))),
+                        ours,
+                    ),
+                    (
+                        say("Seconds", "Segundos"),
+                        "",
+                        Control::Switch(chosen.clock_seconds, Some(with(&|s| s.clock_seconds ^= true))),
+                        true,
+                    ),
+                    (
+                        say("Calendar", "Calendario"),
+                        if joined { say("In the status panel: the clock and the tray are joined.", "En el panel de estado: el reloj y la bandeja están unidos.") } else { say("In the main pill's panel, or by clicking the clock.", "En el panel de la píldora principal o al hacer clic en el reloj.") },
+                        Control::Words(&[
+                            (say("Main pill", "Píldora principal"), Some(with(&|s| s.calendar_on_clock = false)), !chosen.calendar_on_clock),
+                            (say("Clock", "Reloj"), Some(with(&|s| s.calendar_on_clock = true)), chosen.calendar_on_clock),
+                        ]),
+                        ours && !joined,
+                    ),
+                ][usize::from(!ours)..])?;
+                let top = self.part("\u{E9E9}", say("Tray", "Bandeja"), x, end + between, inner, false)?;
                 // (The last: it grows and shrinks, and nothing of the page is under it to be painted again.)
-                self.card(Of::Quick, x, end + between, inner, chosen)?
+                self.card(Of::Quick, x, top, inner, chosen)?
             }
             Tab::Icons => self.icons(x, y, inner, chosen, &own_icons::there())?,
             Tab::Widgets => self.widgets(x, y, inner, chosen)?,
@@ -1391,42 +1444,39 @@ impl Plan<'_> {
                 self.switcher_rows((x, end + self.px(14.0), inner), chosen)?
             }
             Tab::System => {
-                let first = Settings::default().order;
-                let stand = crate::admin::stand();
-                let mut rows = vec![
+                let top = self.part("\u{E7E8}", say("When the PC starts", "Al encender el PC"), x, y, inner, false)?;
+                let end = self.rows(x, top, inner, &[
                     (
                         say("Start with Windows", "Iniciar con Windows"),
                         say("lumbak opens when you sign in.", "lumbak se abre al iniciar sesión."),
                         Control::Switch(chosen.start_with_windows, Some(with(&|s| s.start_with_windows ^= true))),
                         true,
                     ),
-                    // (The main pill asks. The hint says what is kept, which is all that can worry anybody.)
+                    // (The main pill asks. What is kept is all that can worry anybody.)
                     (
-                        say("Offer to reopen your apps after a restart", "Ofrecer volver a abrir tus apps al reiniciar"),
-                        say("Only which apps were open and where their windows were is saved, on this PC.", "Solo se guarda qué apps había abiertas y dónde estaban sus ventanas, en este PC."),
+                        say("Bring back the apps you had open", "Recuperar las apps que tenías abiertas"),
+                        say("It asks you first. Only which apps and where they were is saved.", "Antes te pregunta. Solo se guarda qué apps eran y dónde estaban."),
                         Control::Switch(chosen.resume_apps, Some(with(&|s| s.resume_apps ^= true))),
                         ours,
                     ),
-                    (
-                        say("Language", "Idioma"),
-                        say("For lumbak's texts and dates.", "El de los textos y las fechas de lumbak."),
-                        Control::Language(chosen.language),
-                        true,
-                    ),
-                    (
-                        say("Order of the bar", "Orden de la barra"),
-                        say("Puts each part of the bar back in its first place.", "Devuelve cada parte de la barra a su sitio original."),
-                        Control::Button(say("Put back", "Restablecer"), (ours && (chosen.order, chosen.order_cuts) != (first, None)).then(|| Act::Become(with(&|s| (s.order, s.order_cuts) = (first, None))))),
-                        ours,
-                    ),
-                ];
+                ])?;
+                let top = self.part("\u{E713}", crate::say("General", "General"), x, end + between, inner, false)?;
+                let mut rows = vec![(
+                    say("Language", "Idioma"),
+                    say("For lumbak's texts and dates.", "El de los textos y las fechas de lumbak."),
+                    Control::Language(chosen.language),
+                    true,
+                )];
+                let stand = crate::admin::stand();
                 if stand != Stand::Hidden {
                     let row = say("Control administrator windows too", "Controlar también las ventanas de administrador");
-                    rows.insert(1, (row, crate::admin::hint(stand), Control::Admin(matches!(stand, Stand::On | Stand::Asking(true))), true));
+                    rows.push((row, crate::admin::hint(stand), Control::Admin(matches!(stand, Stand::On | Stand::Asking(true))), true));
                 }
-                let end = self.rows(x, y, inner, &rows)?;
-                self.updates(x, end + self.px(14.0), inner, chosen)?
+                let end = self.rows(x, top, inner, &rows)?;
+                let top = self.part("\u{E895}", say("Version and updates", "Versión y actualizaciones"), x, end + between, inner, false)?;
+                self.updates(x, top, inner, chosen)?
             }
+            Tab::Found => self.results(x, y, inner)?,
             Tab::Performance => self.usage(x, y, inner)?,
         };
         Ok(end + edge)
@@ -1442,8 +1492,8 @@ fn knob(track: Shape, on: bool, scale: f32) -> Shape {
 /// Where the name of entry `n` is, down the side. Its group's name, if it starts one, is over it.
 fn item(n: usize, scale: f32) -> Shape {
     let px = |v: f32| (v * scale).round();
-    let before = entries().iter().take(n + 1).filter_map(|e| e.group).map(|name| if name.is_empty() { px(14.0) } else { px(34.0) }).sum::<f32>();
-    Shape { x: px(12.0), y: px(68.0) + n as f32 * px(38.0) + before, w: px(SIDE - 24.0), h: px(36.0), r: px(10.0) }
+    let before = entries().iter().take(n + 1).filter_map(|e| e.group).map(|name| if name.is_empty() { px(14.0) } else { px(30.0) }).sum::<f32>();
+    Shape { x: px(12.0), y: px(58.0) + n as f32 * px(34.0) + before, w: px(SIDE - 24.0), h: px(32.0), r: px(9.0) }
 }
 
 /// The line beside the name of the page chosen.
@@ -1770,13 +1820,15 @@ struct Body {
     /// The side's words, by themselves for [`Sheet::reword`]; and the side, which holds them.
     names: Surface,
     side: Surface,
+    seek: seek::Line,
 }
 
-/// Whose settings these are and the pages' names in their groups, on the window's side.
+/// The search's sign and the pages' names in their groups, on the window's side.
 fn names(painter: &Painter, texts: &[Text; 7], scale: f32, side: &Surface) -> Result<Surface> {
     let px = |v: f32| (v * scale).round();
     let mut down = Plan::new(texts, scale);
-    down.word(Pen::Title, crate::say("Settings", "Ajustes"), px(26.0), px(38.0), f32::MAX)?;
+    let at = seek::place(scale);
+    down.word(Pen::Glyph, "\u{E721}", at.x + px(12.0), at.y + at.h / 2.0, f32::MAX)?;
     for (n, entry) in entries().iter().enumerate() {
         let at = item(n, scale);
         let mid = at.y + at.h / 2.0;
@@ -1822,13 +1874,18 @@ impl Body {
         let ((w, h), side) = (size, px(SIDE));
         let texts = pens(painter, scale, 19.0)?;
         let side_there = Surface::new(painter, side as u32, h as u32)?;
-        side_there.paint(|dc| fill(dc, Shape { x: 0.0, y: 0.0, w: side, h, r: 0.0 }, Color { A: 70, R: 0, G: 0, B: 0 }))?;
+        side_there.paint(|dc| {
+            fill(dc, Shape { x: 0.0, y: 0.0, w: side, h, r: 0.0 }, Color { A: 70, R: 0, G: 0, B: 0 })?;
+            fill(dc, seek::place(scale), Color { A: 26, ..WHITE })
+        })?;
         window.hold(side_there.visual())?;
         let names = names(painter, &texts, scale, &side_there)?;
         let marks = [Plate::new(painter, item(tab, scale), Color { A: 28, ..WHITE })?, Plate::new(painter, line(tab, scale), accent::LIVE)?];
         for mark in &marks {
             side_there.visual().Children()?.InsertAtTop(mark.visual())?;
+            if tab == Sheet::FOUND { mark.visual().SetOpacity(0.0)?; }
         }
+        let seek = seek::Line::new(painter, &side_there, scale)?;
 
         let view = View::new(painter, w - side, h - px(HEAD))?;
         view.place(side, px(HEAD))?;
@@ -1848,7 +1905,7 @@ impl Body {
         window.hold(tops.visual())?;
         let lights = [Light::new(painter, &side_there)?, Light::new(painter, &tops)?];
         let page = Page::new(painter, window, &view, &texts, (scale, size), (tab, picked, doing), chosen)?;
-        let body = Body { scale, size, texts, marks, lights, thumb, page, view, _tops: tops, names, side: side_there };
+        let body = Body { scale, size, texts, marks, lights, thumb, page, view, _tops: tops, names, side: side_there, seek };
         body.show_thumb()?;
         Ok(body)
     }
@@ -1868,6 +1925,9 @@ impl Body {
         if let Some(n) = (0..2).find(|n| within(self.top(*n), x, y)) {
             return Some(Place::Top(n));
         }
+        if within(seek::place(self.scale), x, y) {
+            return Some(Place::Seek);
+        }
         if x < self.px(SIDE) {
             return (0..entries().len()).find(|n| within(item(*n, self.scale), x, y)).map(Place::Side);
         }
@@ -1886,6 +1946,7 @@ impl Body {
     /// The light is over that place, pressed or not, and over no other.
     fn shine(&mut self, on: Option<(Place, bool)>) -> Result<()> {
         let at = |n| match on {
+            Some((Place::Seek, pressed)) if n == 0 => Some((seek::place(self.scale), pressed)),
             Some((Place::Side(i), pressed)) if n == 0 => Some((item(i, self.scale), pressed)),
             Some((Place::Top(i), pressed)) if n == 1 => Some((Shape { x: self.px(TOP.0) * i as f32, y: 0.0, ..self.top(i) }, pressed)),
             // (The slider's is a ring around its knob.)
@@ -1921,7 +1982,7 @@ impl Page {
     fn new(painter: &Painter, window: &Window, view: &View, texts: &[Text; 7], (scale, size): (f32, (f32, f32)), (tab, picked, doing): (usize, Option<&str>, &Doing), chosen: &Settings) -> Result<Page> {
         let px = |v: f32| (v * scale).round();
         let (wide, high) = (size.0 - px(SIDE), size.1 - px(HEAD));
-        let entry = &entries()[tab];
+        let entry = entry(tab);
         let head = Surface::new(painter, (wide - px(CORNER + 2.0 * TOP.0)) as u32, px(HEAD) as u32)?;
         let mut plan = Plan::new(texts, scale);
         plan.word(Pen::Title, entry.name, px(EDGE), px(38.0), f32::MAX)?;
@@ -1953,6 +2014,8 @@ fn paper(plan: &Plan, end: f32) -> f32 {
 /// something in the page, by its number.
 #[derive(Clone, Copy, PartialEq)]
 enum Place {
+    /// The search's box.
+    Seek,
     Side(usize),
     Page(usize),
     Top(usize),
@@ -1991,7 +2054,11 @@ pub enum Said {
 /// The settings window, while it is open. Dropped, nothing of it is left.
 pub struct Sheet {
     /// The page shown.
-    pub tab: usize,
+    tab: usize,
+    /// What is looked for among all of them.
+    seek: seek::Seek,
+    /// Where a result led, lit for a moment.
+    lit: Option<Plate>,
     held: Option<Held>,
     /// Where the pointer is, and what the light is on (the pointer's or the keys' choice).
     pointer: Option<(f32, f32)>,
@@ -2065,14 +2132,16 @@ fn front(h: HWND) {
 
 impl Sheet {
     /// How many pages there are.
-    pub const PAGES: usize = 10;
-    /// Where among them the icons' is, the bar's own, the widgets', and Lumbi's.
+    pub const PAGES: usize = 12;
+    /// Where among them the icons' is, the clock's with the tray, the widgets', and Lumbi's.
     pub const ICONS: usize = 2;
-    pub const CONTENT: usize = 3;
-    pub const WIDGETS: usize = 4;
-    pub const LUMBI: usize = 5;
+    pub const CLOCK: usize = 5;
+    pub const WIDGETS: usize = 6;
+    pub const LUMBI: usize = 9;
     /// And the one with the language.
-    pub const SYSTEM: usize = 8;
+    pub const SYSTEM: usize = 10;
+    /// After all of them, what the search found.
+    const FOUND: usize = Self::PAGES;
 
     /// `open` is the window from now on: made on page `tab` in the middle of `monitor`, if it wasn't there. And
     /// it comes to the front.
@@ -2082,7 +2151,7 @@ impl Sheet {
             let mut doing = Doing::new();
             if tab == Self::LUMBI { doing.lumbi(chosen); }
             let body = Body::new(painter, &window, (tab, None, &doing), chosen)?;
-            let mut sheet = Sheet { tab, held: None, pointer: None, hot: None, picked: None, faces: None, picker: None, hint: None, list: None, doing, body, gone: Vec::new(), window };
+            let mut sheet = Sheet { tab, seek: seek::Seek::default(), lit: None, held: None, pointer: None, hot: None, picked: None, faces: None, picker: None, hint: None, list: None, doing, body, gone: Vec::new(), window };
             sheet.dress(painter)?;
             *open = Some(sheet);
         }
@@ -2109,11 +2178,18 @@ impl Sheet {
         self.window.hwnd() == h
     }
 
+    /// The page to come back to.
+    pub fn page(&self) -> usize {
+        if self.tab == Self::FOUND { self.seek.before } else { self.tab }
+    }
+
     /// All of it painted anew: its monitor has another scale, or Windows took the painting device away.
     pub fn renew(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
         (self.held, self.hot, self.picker, self.list, self.hint) = (None, None, None, None, None);
         self.gone.clear();
         self.body = Body::new(painter, &self.window, (self.tab, self.picked.as_deref(), &self.doing), chosen)?;
+        self.lit = None;
+        self.say_sought()?;
         self.dress(painter)
     }
 
@@ -2218,7 +2294,7 @@ impl Sheet {
         self.unfold(painter, chosen, Of::Widget(widget))
     }
 
-    /// And the bar's own page, with that of the status pill's panel.
+    /// And the clock's page, with that of the status pill's panel.
     pub fn quick(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
         self.unfold(painter, chosen, Of::Quick)
     }
@@ -2228,7 +2304,7 @@ impl Sheet {
         if of == Of::Widget(Widget::Ai) {
             crate::ai::look(chosen.ai_providers.clone(), || crate::post(crate::WM_AI)); // who is signed in may be others
         }
-        let tab = if of == Of::Quick { Self::CONTENT } else { Self::WIDGETS };
+        let tab = if of == Of::Quick { Self::CLOCK } else { Self::WIDGETS };
         if self.tab == tab { self.tell(painter, chosen)? } else { self.turn(painter, chosen, tab)? }
         // (With the air over the page's first: in sight, a card isn't cut by the page's name.)
         let (air, card) = (self.body.px(4.0), self.body.page.leaf.widgets.iter().find(|card| card.of == of));
@@ -2395,7 +2471,7 @@ impl Sheet {
         let body = &mut self.body;
         let mut plan = Plan { picked: self.picked.clone(), doing: Some(&self.doing), free: self.picker.as_ref().map(|picker| picker.of), ..Plan::new(&body.texts, body.scale) };
         let high = body.size.1 - (HEAD * body.scale).round();
-        let end = plan.page(entries()[self.tab].tab, chosen, body.size.0 - (SIDE * body.scale).round())?.max(high);
+        let end = plan.page(entry(self.tab).tab, chosen, body.size.0 - (SIDE * body.scale).round())?.max(high);
         // (Other apps in the same places.)
         if !icons::Places::same(body.page.leaf.icons.as_ref(), plan.icons.as_ref()) {
             self.faces.iter_mut().for_each(Faces::moved);
@@ -2440,10 +2516,17 @@ impl Sheet {
         if tab == Self::LUMBI { self.doing.lumbi(chosen); }
         self.bring(painter, chosen, tab, way)?;
         let body = &self.body;
-        body.marks[0].go(item(tab, body.scale))?;
-        body.marks[1].go(line(tab, body.scale))?;
+        let seen = tab != Self::FOUND;
+        if seen {
+            body.marks[0].go(item(tab, body.scale))?;
+            body.marks[1].go(line(tab, body.scale))?;
+        }
+        if seen != (self.tab != Self::FOUND) {
+            body.marks.iter().try_for_each(|mark| mark.fade(seen as u8 as f32))?;
+        }
         body.show_thumb()?;
         self.tab = tab;
+        if seen { self.sought()? }
         Ok(())
     }
 
@@ -2480,6 +2563,7 @@ impl Sheet {
         self.bin(old);
         self.bring(painter, chosen, self.tab, 0.0)?;
         self.body.page.roll.put(down.min(self.body.page.most))?;
+        self.say_sought()?;
         self.light()
     }
 
@@ -2510,6 +2594,7 @@ impl Sheet {
     /// A click on that place, or Enter.
     fn press(&mut self, painter: &Painter, chosen: &Settings, place: Place) -> Result<Said> {
         match place {
+            Place::Seek => self.seeking(true)?,
             Place::Side(tab) => {
                 // (Come to by its name, the widgets' page has every card folded.)
                 if tab != self.tab {
@@ -2534,6 +2619,11 @@ impl Sheet {
                 if let Some((at, Act::Languages)) = self.body.page.leaf.spots.get(n) {
                     let at = *at;
                     self.ask_language(painter, chosen, at)?;
+                    return Ok(Said::Nothing);
+                }
+                if let Some((_, Act::Go(to))) = self.body.page.leaf.spots.get(n) {
+                    let to = *to;
+                    self.go(painter, chosen, to)?;
                     return Ok(Said::Nothing);
                 }
                 if let Some((_, Act::Pick(app))) = self.body.page.leaf.spots.get(n) {
@@ -2638,6 +2728,7 @@ impl Sheet {
             }
             Event::Press(_, x, y) => {
                 self.point(Some((x, y)))?;
+                self.seeking(self.hot == Some(Place::Seek) || self.tab == Self::FOUND)?;
                 let held = self.hot.map(|place| match place {
                     Place::Page(n) if let Act::Slide(dial) = self.body.page.leaf.spots[n].1 => Held::Slider(dial),
                     place => Held::Thing(place),
@@ -2673,8 +2764,11 @@ impl Sheet {
                     self.put_away(painter, chosen)?;
                 }
             }
+            Event::Key(_, ESC) if self.tab == Self::FOUND => self.turn(painter, chosen, self.seek.before)?,
             Event::Key(_, ESC) if self.typing() && self.doing.undo() => self.tell(painter, chosen)?,
             Event::Key(_, ESC) => return Ok(Said::Close),
+            Event::Char(_, seek::FIND) => self.seeking(true)?,
+            Event::Char(_, unit) if self.seek.on || !self.typing() || self.doing.line(chosen).is_none() => self.look_for(painter, chosen, unit)?,
             Event::Char(_, unit) => self.typed(painter, chosen, unit)?,
             Event::Key(_, key) => return self.key(painter, chosen, key),
             Event::Display(_) if self.held.is_none() && self.window.scale() != self.body.scale => self.renew(painter, chosen)?,
@@ -2702,9 +2796,12 @@ impl Sheet {
         }
         let back = match key {
             // (A space among other letters is one of them.)
+            0x20 if self.seek.on => return Ok(Said::Nothing),
             0x20 if self.doing.line(chosen).is_some_and(|line| !line.text().is_empty()) => return Ok(Said::Nothing),
             // With a box open and nothing else lit by the keys, it is what the box is for.
             0x0D if self.typing() && self.doing.adding().is_some() && self.hot.is_none_or(|hot| self.pointer.is_some_and(|(x, y)| self.body.at(x, y) == Some(hot))) => return match self.doing.enter() { Act::Mind(ask) => self.mind(painter, chosen, ask), _ => self.ai(painter, chosen, widgets::Ask::Add) },
+            // The first of what was found, if the keys lit no other.
+            0x0D if self.tab == Self::FOUND && !self.keyed() => return self.press(painter, chosen, Place::Page(0)),
             0x0D | 0x20 => return self.hot.map_or(Ok(Said::Nothing), |place| self.press(painter, chosen, place)),
             0x09 => shifted(),
             0x25 | 0x26 => true,
@@ -2712,10 +2809,11 @@ impl Sheet {
             _ => return Ok(Said::Nothing),
         };
         let names = (0..entries().len()).map(Place::Side).collect::<Vec<_>>();
-        let all: Vec<Place> = names.into_iter().chain((0..spots.len()).map(Place::Page)).chain((0..2).map(Place::Top)).collect();
+        let all: Vec<Place> = std::iter::once(Place::Seek).chain(names).chain((0..spots.len()).map(Place::Page)).chain((0..2).map(Place::Top)).collect();
         // From nowhere, the page shown.
-        let next = match self.hot.and_then(|hot| all.iter().position(|p| *p == hot)) {
+        let next = match self.hot.filter(|_| self.tab != Self::FOUND || self.keyed()).and_then(|hot| all.iter().position(|p| *p == hot)) {
             Some(n) => all[(n + if back { all.len() - 1 } else { 1 }) % all.len()],
+            None if self.tab == Self::FOUND => if spots.is_empty() { Place::Seek } else { Place::Page(0) },
             None => Place::Side(self.tab),
         };
         // It has to be seen.
@@ -2807,8 +2905,8 @@ mod tests {
         };
         assert_eq!([held(Tab::Look)?, held(Tab::Start)?], [(0, true); 2]);
         accent::follow(yellow, true);
-        // Glass, its colour (the sign of none) and the edge; of the bar the monitors, what doesn't fit, the calendar and the notifications; of Start the kind, its mark and its place.
-        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [3, 4, 3]);
+        // Glass and its colour (the sign of none); of the bar its edge, the monitors and what doesn't fit; where the notifications are; the calendar; of Start the kind, its mark and its place.
+        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Notices, yellow)?.inked.len(), plan(Tab::Clock, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [2, 3, 1, 1, 3]);
         let start = plan(Tab::Start, yellow)?;
         let dark = accent::ink(accent::now(), accent::WORDS);
         let mark: Vec<_> = start.over.iter().filter(|(at, _)| start.inked.iter().any(|lit| inside(lit, at.x, at.y))).collect();
@@ -3125,7 +3223,7 @@ mod tests {
         Ok(())
     }
 
-    /// The Content page is its parts one under another: no card of rows is over another.
+    /// A page is its parts one under another: no card of rows is over another.
     #[test]
     fn the_parts_of_a_page_stand_one_under_another() -> Result<()> {
         let engine = Engine::new()?;

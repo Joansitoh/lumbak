@@ -21,7 +21,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Turn “Hey Lumbi” on and off from Lumbi's own panel, or by right-clicking Lumbi. Off, the microphone closes at once.
 - Ask Lumbi “what can you do?” and it tells you, with examples.
 - Each value of the system widget can be on the bar, or only in the panel a click opens.
-- Choose the background color of the taskbar, its panels and its menus, and how much shows through: Settings > Appearance.
+- Choose the background color of the taskbar, its panels and its menus, and how much shows through: Settings > Colors.
 - Move each pill to the left, the middle or the right of the taskbar: right-click it, choose Arrange the bar, and drag them there.
 - The Start button can have any picture of your PC, and any colour: Settings > Start menu.
 - Right-click the recycle bin, in the Start menu or on the taskbar, to empty it.
@@ -43,21 +43,23 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Notifications over full-screen apps: only the card comes up, in the middle of the edge the taskbar is at, and goes by itself. Point at it and the taskbar comes too. None comes while you have Do not disturb on. To turn the cards off: Settings > Taskbar > Main pill.
 - A sign-in code in a notification is shown big: one click copies it.
 - Turn the wheel over an app on the taskbar and the main pill shows its volume. In the Start menu's volume mixer, it changes the app under the pointer.
-- After Windows restarts, the main pill can offer to open again the apps you had open, each window where it was. Off to begin with: Settings > System. Only which apps and where their windows were is saved, on this PC.
+- After Windows restarts, the main pill can offer to open again the apps you had open, each window where it was. Off to begin with: Settings > System > When the PC starts. Only which apps and where their windows were is saved, on this PC.
 - Work with the windows of programs opened as administrator: minimize, open and close them from the bar, and use the Windows key over them. Turn it on in Settings > System; Windows asks you once. The first time something can't be done because of it, lumbak tells you.
-- The notifications can leave the main pill: for a pill of their own, there only while there are any, or for the clock (Settings > Taskbar > Notifications).
+- The notifications can leave the main pill: for a pill of their own, there only while there are any, or for the clock (Settings > Notifications).
 - The system widget's panel, and its block in the Start menu, say how hot the graphics card and the SSDs are, in °C or in °F as your region does. It turns amber when the part itself says that it is too much. Not the processor: Windows doesn't tell it to an app without administrator rights.
-- Join the clock and the tray in one pill (Settings > Taskbar > Clock): one click opens the quick settings with the calendar under them. The calendar folds to a line with today's date, and stays as you leave it.
+- Join the clock and the tray in one pill (Settings > Clock and tray): one click opens the quick settings with the calendar under them. The calendar folds to a line with today's date, and stays as you leave it.
 - Do not disturb from the notifications: the bell beside their title turns it on and off, the same as the quick settings' button.
 - Right-click a notification to turn off all the ones from that app, to open Windows' notification settings, or to clear it. Turned off by mistake? Undo is right there.
 - The notifications of one app are now together, with the newest in front. Click "+3 notifications" to see the rest, and again in the same place to fold them.
 - See at a glance that you have notifications: the icons of the last two apps and how many there are, at the end of the main pill, in their own pill or beside the time. The number turns gray once you have seen them.
 - Two more blocks for the Start menu: Folders (Desktop, Documents, Downloads and the rest) and Recent files, the last ones you opened and when. The menu's pencil adds them.
+- Search the settings: type in the box over the pages (or just start typing) and one click takes you to the option, lit up in its page.
 - Restart lumbak with one click: Settings > System.
 - This window: what stands out of each version, once, after it is installed, and all that changed. Again in Settings > System > What's new.
 
 ### Improved
 
+- The settings are easier to find your way in: notifications, and the clock with the tray, have pages of their own, colors are together, and each option is where you would look for it.
 - Updates are only installed when you say so: the main pill tells you once that there is a new version, with Update and Later, and the button stays in Settings > System.
 - The taskbar is away for far less time while it updates.
 - If an option makes lumbak fail on your PC, it is undone by itself, the taskbar comes back, and it tells you.
@@ -65,12 +67,12 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - When a notification shrinks into the pill, or grows out of it, its picture, title and text travel to their new place instead of vanishing and showing up again.
 - The welcome tour and the move from your old bar are far more animated. Lumbak looks at your pointer, reacts to what you choose and to a click, dozes off if you leave it alone, and jumps onto your taskbar at the end. You can skip straight to the offer to bring your settings.
 - The main pill opens up as the pinned player comes back into it, and draws in as it leaves.
-- Joining the clock and the tray (Settings > Taskbar > Clock) runs the two pills together like drops of water, and separating them stretches the pill until it parts in two.
+- Joining the clock and the tray (Settings > Clock and tray) runs the two pills together like drops of water, and separating them stretches the pill until it parts in two.
 - The song on the main pill takes one line, the artist beside the title, with simpler waves in the color of its cover.
 - Each notification has a soft tint of its app's color.
 - Liquid glass uses far less: it no longer works for what changes on the screen but isn't behind it, and its panels close without a bright frame. While a game or a video has the whole screen, it lets go of the graphics card and of its memory.
 - The icons' background takes any color, as their border does.
-- The calendar can open from the clock instead of the main pill (Settings > Taskbar > Clock).
+- The calendar can open from the clock instead of the main pill (Settings > Clock and tray).
 - Turn the wheel over an app whose previews are open to change its volume, as over the previews themselves. The main pill shows the level.
 - The taskbar stays still while you turn an app's volume: the main pill keeps its width, and the wheel stays on that app until you stop.
 - Drag a file over an app with several windows to see their previews, and over one of those to bring that window.

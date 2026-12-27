@@ -91,7 +91,8 @@ impl Hot {
         let tab = match self {
             Hot::Lumbi => Tab::Lumbi,
             Hot::Start => Tab::Start,
-            Hot::Player | Hot::Notices => Tab::Content,
+            Hot::Player => Tab::Content,
+            Hot::Notices => Tab::Notices,
             Hot::Colours => Tab::Look,
             Hot::Carousel => Tab::Switcher,
         };
@@ -850,7 +851,7 @@ mod tests {
         click(&mut open, Ask::Hot(1))?;
         assert_eq!(open.on, 1);
         keep(&open, "latest-on-its-way", 110)?;
-        assert!(matches!(click(&mut open, Ask::Page(HOT[1].page()))?, Said::Look(6)));
+        assert!(matches!(click(&mut open, Ask::Page(HOT[1].page()))?, Said::Look(7)));
         click(&mut open, Ask::All(true))?;
         assert!(open.all && open.body.stage.is_none());
         keep(&open, "latest-all", 700)?;

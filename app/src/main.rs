@@ -2257,7 +2257,7 @@ fn run() -> Result<()> {
                 open.pick(&painter, &chosen, first)?;
             }
             let played = [("--fake-load", Widget::Load), ("--fake-ai", Widget::Ai), ("--fake-devices", Widget::Devices), ("--fake-talk", Widget::Talk)].into_iter().find(|(flag, _)| has(flag) && tab == Sheet::WIDGETS);
-            if let (true, Some(open)) = (has("--fake-quick") && tab == Sheet::CONTENT, &mut sheet) {
+            if let (true, Some(open)) = (has("--fake-quick") && tab == Sheet::CLOCK, &mut sheet) {
                 open.quick(&painter, &chosen)?;
             }
             if let (Some((_, widget)), Some(open)) = (played, &mut sheet) {
@@ -3219,7 +3219,7 @@ fn run() -> Result<()> {
                         Said::Page(page) => wins::launch(page),
                         Said::Close => {
                             if let Some(gone) = sheet.take() {
-                                tab = gone.tab;
+                                tab = gone.page();
                                 gone.leave();
                                 if let Some(bar) = bars.first_mut() {
                                     bar.bin(gone);
@@ -4168,7 +4168,7 @@ fn run() -> Result<()> {
                             // leaving (asked for twice: its button, then which).
                             // (The panel's own settings: its card, unfolded.)
                             Some(Hit::Quick(Spot::Settings, _)) => {
-                                Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, Sheet::CONTENT)?;
+                                Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, Sheet::CLOCK)?;
                                 if let Some(open) = &mut sheet {
                                     open.quick(&painter, &chosen)?;
                                 }

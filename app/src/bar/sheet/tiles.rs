@@ -1,4 +1,4 @@
-//! The card of the status pill's panel, in the Content page: its sections, and the tiles in them. It is a card as the
+//! The card of the status pill's panel, in the page of the clock and the tray: its sections, and the tiles in them. It is a card as the
 //! widgets' are, and its parts move by themselves the same way: one that goes up a place, one that leaves, one added.
 use super::widgets::Part;
 use super::*;
@@ -142,6 +142,7 @@ impl<'a> Plan<'a> {
     /// A row's name and what it is about, from `x` to `right`. How high the row is.
     fn told(&mut self, name: &str, about: &str, x: f32, mid: f32, right: f32) -> Result<f32> {
         let room = right - self.px(14.0) - x;
+        self.name(name, about, 0.0, self.px(ROW));
         self.word(Pen::Face, name, x, mid - self.px(9.0), room)?;
         self.word(Pen::Dim, about, x, mid + self.px(10.0), room)?;
         Ok(self.px(ROW))
@@ -154,6 +155,7 @@ impl<'a> Plan<'a> {
             let (in_by, at, (sign, name)) = (self.px(INSIDE), self.beside(n, w), tile(*one));
             let at = Shape { x: at.x + in_by * (1.0 - n as f32 / widgets::ACROSS as f32), w: at.w - in_by / widgets::ACROSS as f32, ..at };
             self.fill(at, RAISED);
+            self.name(name, about(*one), 0.0, at.h);
             self.word(Pen::Glyph, sign, at.x + self.px(12.0), at.h / 2.0, f32::MAX)?;
             let start = at.x + self.px(40.0);
             self.word(Pen::Face, name, start, at.h / 2.0, at.x + at.w - self.px(8.0) - start)?;

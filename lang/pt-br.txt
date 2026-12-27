@@ -72,9 +72,6 @@ Pronto
 Arrange the bar
 Organizar a barra
 
-Settings
-Configurações
-
 Quit lumbak
 Sair do lumbak
 
@@ -245,9 +242,6 @@ Não tem chave
 Left
 Restante
 
-Left ← Lo que queda
-O que resta
-
 Used
 Usado
 
@@ -363,74 +357,38 @@ sábado
 January
 janeiro
 
-January ← Enero
-Janeiro
-
 February
 fevereiro
-
-February ← Febrero
-Fevereiro
 
 March
 março
 
-March ← Marzo
-Março
-
 April
 abril
-
-April ← Abril
-Abril
 
 May
 maio
 
-May ← may
-mai
-
 June
 junho
-
-June ← Junio
-Junho
 
 July
 julho
 
-July ← Julio
-Julho
-
 August
 agosto
-
-August ← Agosto
-Agosto
 
 September
 setembro
 
-September ← Septiembre
-Setembro
-
 October
 outubro
-
-October ← Octubre
-Outubro
 
 November
 novembro
 
-November ← Noviembre
-Novembro
-
 December
 dezembro
-
-December ← Diciembre
-Dezembro
 
 Jan
 jan
@@ -473,9 +431,6 @@ S
 T
 T
 
-T ← J
-Q
-
 W
 Q
 
@@ -484,9 +439,6 @@ S
 
 S
 S
-
-S ← D
-D
 
 # ---- Start and Alt + Tab
 
@@ -519,9 +471,6 @@ Documentos
 
 Pictures
 Miniaturas
-
-Pictures ← Imágenes
-Imagens
 
 Power
 Ligar/Desligar
@@ -576,26 +525,14 @@ Configurações do lumbak
 Personalization
 Personalização
 
-Parts
-Partes
-
 Style
 Estilo
 
 How the bar, its menus and its panels look.
 A aparência da barra, de seus menus e painéis.
 
-Appearance
-Aparência
-
-The bar's background, color and position.
-O fundo, a cor e a posição da barra.
-
 Taskbar
 Barra de tarefas
-
-What the bar shows and how it behaves.
-O que a barra mostra e como se comporta.
 
 Screen
 Tela
@@ -727,12 +664,6 @@ Leve o mouse à borda da tela para que apareça.
 Main pill
 Pílula principal
 
-New ones show on the pill for a few seconds.
-As novas aparecem na pílula por alguns segundos.
-
-Notifications over full-screen apps
-Notificações sobre apps em tela cheia
-
 Only their card. Point at it and the taskbar comes too.
 Só o cartão. Aponte para ele e a barra aparece também.
 
@@ -759,9 +690,6 @@ Artista
 
 Beside the song's name.
 Ao lado do nome da música.
-
-This look has no main pill.
-Este estilo não tem pílula principal.
 
 A mark for each window
 Uma marca por janela
@@ -1285,12 +1213,6 @@ Iniciar com o Windows
 
 lumbak opens when you sign in.
 O lumbak abre quando você entra.
-
-Offer to reopen your apps after a restart
-Oferecer reabrir seus apps depois de reiniciar
-
-Only which apps were open and where their windows were is saved, on this PC.
-Só fica salvo quais apps estavam abertos e onde estavam as janelas, neste PC.
 
 Control administrator windows too
 Controlar também as janelas de administrador
@@ -1864,9 +1786,6 @@ Tudo isto pode ser mudado depois, em Configurações.
 Skip
 Pular
 
-Start ← Empezar
-Começar
-
 Next
 Avançar
 
@@ -2343,17 +2262,11 @@ Esforço
 Higher is slower.
 Mais é mais lento.
 
-None ← Nada
-Nada
-
 Minimal
 Mínimo
 
 Low
 Baixo
-
-High ← Alto
-Alto
 
 Very high
 Muito alto
@@ -2725,3 +2638,83 @@ As suas continuam salvas: voltam na próxima vez que ele iniciar, a menos que vo
 
 OK
 OK
+
+# ---- The settings' pages and their search
+
+The background, the accent and the corners.
+O fundo, a cor de destaque e os cantos.
+
+Bar and apps
+Barra e apps
+
+Where it is, when it shows and what is on it.
+Onde fica, quando aparece e o que tem nela.
+
+How new ones come, and where they stay.
+Como chegam as novas e onde ficam.
+
+Clock and tray
+Relógio e bandeja
+
+The time, the calendar and the status panel.
+A hora, o calendário e o painel de status.
+
+Menus and assistant
+Menus e assistente
+
+Results
+Resultados
+
+Enter opens the first one, Esc goes back.
+Enter abre o primeiro, Esc volta.
+
+Search settings
+Buscar um ajuste
+
+Nothing by that name
+Não há nada com esse nome
+
+Try another word.
+Tente outra palavra.
+
+Position
+Posição
+
+Screens
+Telas
+
+Tray
+Bandeja
+
+This look doesn't show the music on the bar.
+Este estilo não mostra a música na barra.
+
+Show new ones
+Mostrar as novas
+
+They come out of the bar for a few seconds.
+Saem da barra por alguns segundos.
+
+Over full-screen apps too
+Também sobre apps em tela cheia
+
+With this look, new ones come as Windows' own banners.
+Com este estilo, as novas chegam como avisos do Windows.
+
+Where they are
+Onde ficam
+
+When the PC starts
+Ao ligar o PC
+
+Bring back the apps you had open
+Recuperar os apps que estavam abertos
+
+It asks you first. Only which apps and where they were is saved.
+Pergunta antes. Só se guarda quais apps eram e onde estavam.
+
+General
+Geral
+
+Version and updates
+Versão e atualizações

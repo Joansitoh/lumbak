@@ -570,10 +570,13 @@ behind, blurred (always blurred: the liquid look's lens belongs to a monitor's w
 control drags it. Its cross, Esc or Alt+F4 close it, and then nothing of it is left. (Windows' own loops for moving a window and for its
 menu drop what is posted to our thread, so the window never enters them: the drag is ours.)
 
-Down its left side the pages in groups: Personalization (Style, Appearance, Icons), Parts (Taskbar, Widgets, Start menu, Alt + Tab), and System and Performance (`--settings <n>` opens
-one by its place there, from 0).
-Taskbar is one page: on which monitors and when it shows, and a part for each thing the bar always holds (main pill, apps, clock, and the status panel, whose own gear opens it there): the owner wants one place for
-all of it, not a page each. Style has the looks, each with a small drawn picture.
+Down its left side the pages in groups: Personalization (Style, Colors, Icons), Taskbar (Bar and apps, Notifications, Clock and tray, Widgets), Menus and assistant (Start menu, Alt + Tab, Lumbi), and System and
+Performance (`--settings <n>` opens one by its place there, from 0). An option goes where one would look for it by what it changes, not by what part of the program does it: where the bar is, with the bar and
+not with its colors; all that is of notifications on one page. A page of more than one matter has a name over each.
+Over them there is a box to search all of it (`app/src/bar/sheet/seek.rs`): any letter typed on a page that takes none goes there, and so does Ctrl + F. What can be found is what the pages say of themselves as they are
+laid out (`Plan::name`, called by each row, card and tile), gathered with the first letter and let go with the search: a new option is found with nothing more written down, and at rest it takes nothing. A few words people use
+and we don't are in `seek::ALSO`. The results are a page after the last one; one of them opens its page with the option in sight and lit twice.
+Style has the looks, each with a small drawn picture.
 The other pages are rows: a name, what it is about, and a switch, a few words, a few marks, a slider or a button. What is offered
 but not built says "Soon"; that, and what another option has switched off, takes no click. Everything that can be
 pointed at lights and answers to a press, and the keys do it all too (Tab, arrows, Enter, Space). A place to click
@@ -629,7 +632,7 @@ nothing chosen to show, its line says so.
   the drives is a part that is only there while the disk is on. The AI's providers are a part each, and so is each row of tiles.
 - *What is clicked* goes by its place in the page, as everywhere, so the pointer and the keys know nothing of cards.
 
-**The status panel's card** (`app/src/bar/sheet/tiles.rs`) is one of the same, the last of the Taskbar page: its sections, each with an
+**The status panel's card** (`app/src/bar/sheet/tiles.rs`) is one of the same, the last of the Clock and tray page: its sections, each with an
 arrow that takes it up and a switch; the user's tiles of each kind, with an arrow and a cross; and those there are to add. It has no switch
 of its own.
 
@@ -791,7 +794,7 @@ the user's. It is three numbers of the process, ours and a flat bar's two, and a
 
 `--fake-accent` goes through them by itself in some 17 s; with `--settings 1` the row that chooses it goes along.
 
-**The dye** (`compose::cloth`; the rules, with tests, in `core::tint::Dye`) is the colour of all our glass, chosen in Settings > Appearance
+**The dye** (`compose::cloth`; the rules, with tests, in `core::tint::Dye`) is the colour of all our glass, chosen in Settings > Colors
 (`bar_tint`, `bar_tint_strength`): the bar's, the panels', the menus', the previews', the card of a notification, Start's and our Alt+Tab's.
 `accent::tell` says it once, with the accent, for it may be of it.
 

@@ -10,7 +10,7 @@
 //! there goes to its new place, and only the ones that come or leave are painted or fade. So the AI's providers, which the
 //! user adds, takes away and puts in another order, move by themselves.
 //!
-//! The status pill's panel has a card as these, in the Content page (`tiles`). And Lumbi, which is more than a widget, has a page
+//! The status pill's panel has a card as these, in the page of the clock and the tray (`tiles`). And Lumbi, which is more than a widget, has a page
 //! of its own made of them: its switch, how it is called and who thinks for it, always open.
 //!
 //! Another widget is another of `settings::Widget`, what it is called (`told`) and its rows (`options`).
@@ -26,7 +26,7 @@ mod thinks;
 pub(super) use thinks::Mind;
 
 /// A card's head, and the square its glyph is in.
-const TITLE: f32 = 72.0;
+pub(super) const TITLE: f32 = 72.0;
 const SQUARE: f32 = 36.0;
 /// The arrow at its right end, a glyph as big as the rest of them.
 const ARROW: f32 = 20.0;
@@ -53,13 +53,15 @@ pub(in crate::bar) enum Of {
 
 impl Of {
     /// It is of Lumbi's page, where nothing folds.
-    fn fixed(self) -> bool { matches!(self, Of::Widget(Widget::Lumbi) | Of::Voice | Of::Mind) }
+    pub(super) fn fixed(self) -> bool { matches!(self, Of::Widget(Widget::Lumbi) | Of::Voice | Of::Mind) }
 }
 
 /// What is being done in the page, which no setting says.
 pub(in crate::bar) struct Doing {
     /// Whose card is unfolded.
     pub unfolded: Option<Of>,
+    /// What the search of the settings found.
+    pub(super) found: Vec<seek::Found>,
     /// What narrows the list of providers.
     filter: Field,
     /// The provider whose box is open, to be added; the key given for it; and whether Windows didn't keep it.
@@ -74,7 +76,7 @@ pub(in crate::bar) struct Doing {
 
 impl Doing {
     pub fn new() -> Doing {
-        Doing { unfolded: None, filter: Field::default(), adding: None, key: Field::long(told_of::KEY), lost: false, leaving: None, mind: None }
+        Doing { unfolded: None, found: Vec::new(), filter: Field::default(), adding: None, key: Field::long(told_of::KEY), lost: false, leaving: None, mind: None }
     }
 
     /// That card is unfolded from now on, or none, with nothing begun in it.
@@ -762,6 +764,7 @@ impl Plan<'_> {
                 (false, false) => (Pen::Faint, ASLEEP),
                 (false, true) => (Pen::FaintDim, ASLEEP),
             };
+            self.name(&name, "", 0.0, high);
             let x = at.x + self.px(12.0);
             self.logos.push((emblem, (x, ((high - side) / 2.0).round()), side, seen));
             let start = x + side + self.px(10.0);
@@ -852,6 +855,14 @@ impl Plan<'_> {
         Ok(end + self.px(GAP))
     }
 
+    /// Its cards, for whoever looks for something in them: each's head and parts, by the parts' names.
+    pub(super) fn in_cards(&mut self) -> impl Iterator<Item = (Of, Option<String>, Vec<seek::Named>)> {
+        self.widgets.iter_mut().flat_map(|card| {
+            let (of, head) = (card.of, std::mem::take(&mut card.head.named));
+            std::iter::once((of, None, head)).chain(card.rows.iter_mut().flatten().map(move |part| (of, Some(part.key.clone()), std::mem::take(&mut part.plan.named))))
+        })
+    }
+
     /// What the page holds, from `y` down. Where it ends.
     pub(super) fn widgets(&mut self, x: f32, mut y: f32, w: f32, chosen: &Settings) -> Result<f32> {
         for (n, widget) in Widget::OFFERED.into_iter().enumerate() {
@@ -895,15 +906,8 @@ impl Plan<'_> {
 
     /// The head of a card, from the card's corner.
     fn title(&mut self, of: Of, w: f32, chosen: &Settings) -> Result<()> {
-        let (sign, name, about) = match of {
-            Of::Widget(widget) => {
-                let (sign, name, about) = told(widget);
-                (sign, name, lacks(widget, chosen, out).filter(|_| chosen.has(widget)).unwrap_or(about))
-            }
-            Of::Quick => tiles::told(),
-            Of::Voice => ("\u{E720}", crate::say("Voice", "Voz"), crate::say("It often mishears for now. Typing works better.", "De momento falla mucho al oírte. Por escrito va mejor.")),
-            Of::Mind => ("\u{E99A}", crate::say("Artificial intelligence", "Inteligencia artificial"), crate::say("For what Lumbi can't do by itself.", "Para lo que Lumbi no sepa hacer.")),
-        };
+        let (sign, name, mut about) = head(of);
+        if let Of::Widget(widget) = of && chosen.has(widget) && let Some(lacks) = lacks(widget, chosen, out) { about = lacks; }
         let (pad, side, high) = (self.px(18.0), self.px(SQUARE), self.px(TITLE));
         let mid = high / 2.0;
         self.fill(Shape { x: pad, y: mid - side / 2.0, w: side, h: side, r: self.px(10.0) }, Color { A: 28, ..WHITE });
@@ -923,6 +927,7 @@ impl Plan<'_> {
         if !of.fixed() { self.spots.push((Shape { x: 0.0, y: 0.0, w, h: high, r: self.px(16.0) }, Act::Fold(of))); }
         let start = pad + side + self.px(14.0);
         let room = left - self.px(14.0) - start;
+        self.name(name, about, 0.0, high);
         self.word(Pen::Face, name, start, mid - self.px(9.0), room)?;
         self.word(Pen::Dim, about, start, mid + self.px(10.0), room)
     }
@@ -948,6 +953,19 @@ impl Plan<'_> {
         self.lines(0.0, 0.0, w, &[shown_as(&looks, say("The number, or a ring that fills up.", "El número, o un anillo que se llena."), on), shows, pace], true)
     }
 }
+
+/// What a card's head says: a glyph, a name, and what it is.
+fn head(of: Of) -> (&'static str, &'static str, &'static str) {
+    match of {
+        Of::Widget(widget) => told(widget),
+        Of::Quick => tiles::told(),
+        Of::Voice => ("\u{E720}", crate::say("Voice", "Voz"), crate::say("It often mishears for now. Typing works better.", "De momento falla mucho al oírte. Por escrito va mejor.")),
+        Of::Mind => ("\u{E99A}", crate::say("Artificial intelligence", "Inteligencia artificial"), crate::say("For what Lumbi can't do by itself.", "Para lo que Lumbi no sepa hacer.")),
+    }
+}
+
+/// And its name.
+pub(super) fn called(of: Of) -> &'static str { head(of).1 }
 
 type Choice = (&'static str, Option<Settings>, bool);
 
