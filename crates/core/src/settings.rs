@@ -298,12 +298,13 @@ pub enum Widget {
     Talk,
     /// The notifications, there only while there are any: it is `News` that puts it on the bar, and not the user's list.
     Notes,
+    Lumbi,
 }
 
 impl Widget {
-    pub const ALL: [(Widget, &'static str); 5] = [(Widget::Load, "load"), (Widget::Ai, "ai"), (Widget::Devices, "devices"), (Widget::Talk, "talk"), (Widget::Notes, "notes")];
+    pub const ALL: [(Widget, &'static str); 6] = [(Widget::Load, "load"), (Widget::Ai, "ai"), (Widget::Devices, "devices"), (Widget::Talk, "talk"), (Widget::Notes, "notes"), (Widget::Lumbi, "lumbi")];
     /// Those the user adds by themselves.
-    pub const OFFERED: [Widget; 4] = [Widget::Load, Widget::Ai, Widget::Devices, Widget::Talk];
+    pub const OFFERED: [Widget; 5] = [Widget::Load, Widget::Ai, Widget::Devices, Widget::Talk, Widget::Lumbi];
 
     /// Its place on the bar.
     pub fn part(self) -> Part {
@@ -313,6 +314,7 @@ impl Widget {
             Widget::Devices => Part::Devices,
             Widget::Talk => Part::Talk,
             Widget::Notes => Part::Notes,
+            Widget::Lumbi => Part::Lumbi,
         }
     }
 }
@@ -329,6 +331,7 @@ pub enum Part {
     Devices,
     Talk,
     Notes,
+    Lumbi,
 }
 
 /// The parts from the left, each once.
@@ -336,8 +339,8 @@ pub type Order = [Part; Part::ALL.len()];
 
 impl Part {
     /// (In the order of the enum, which is not the one they start in: `FIRST` is.)
-    pub const ALL: [(Part, &'static str); 9] = [(Part::Load, "load"), (Part::Pill, "pill"), (Part::Apps, "apps"), (Part::Status, "status"), (Part::Clock, "clock"), (Part::Ai, "ai"), (Part::Devices, "devices"), (Part::Talk, "talk"), (Part::Notes, "notes")];
-    pub const FIRST: Order = [Part::Load, Part::Ai, Part::Devices, Part::Talk, Part::Pill, Part::Apps, Part::Notes, Part::Status, Part::Clock];
+    pub const ALL: [(Part, &'static str); 10] = [(Part::Load, "load"), (Part::Pill, "pill"), (Part::Apps, "apps"), (Part::Status, "status"), (Part::Clock, "clock"), (Part::Ai, "ai"), (Part::Devices, "devices"), (Part::Talk, "talk"), (Part::Notes, "notes"), (Part::Lumbi, "lumbi")];
+    pub const FIRST: Order = [Part::Load, Part::Ai, Part::Devices, Part::Talk, Part::Lumbi, Part::Pill, Part::Apps, Part::Notes, Part::Status, Part::Clock];
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -416,6 +419,14 @@ pub struct Settings {
     pub devices_only_low: bool,
     /// How long a call has lasted is always on its pill, not only while the pointer is there.
     pub talk_time: bool,
+    /// Lumbi: its panel has a key to speak; and it answers when it is called, for which the microphone stays open.
+    pub lumbi_mic: bool,
+    pub lumbi_wake: bool,
+    /// Who thinks of what it can't do by itself (`lumbi::Maker`), and with which of its models. Empty: nobody; the one it is set to.
+    pub lumbi_ai: String,
+    pub lumbi_model: String,
+    /// It may see the window in front without asking in each task. It is about who thinks: with another it is off again.
+    pub lumbi_sees: bool,
     /// A mark under an app for each of its windows (up to three), not one. A click on the app in
     /// front goes to its next window, not out of the way. A live picture can be dragged out of the
     /// previews: the window goes where it is dropped.
@@ -520,6 +531,11 @@ impl Default for Settings {
             devices_low: 20,
             devices_only_low: false,
             talk_time: false,
+            lumbi_mic: true,
+            lumbi_wake: false,
+            lumbi_ai: String::new(),
+            lumbi_model: String::new(),
+            lumbi_sees: false,
             window_marks: true,
             end_task: true,
             drag_previews: true,
@@ -764,6 +780,11 @@ impl Settings {
             devices_low: t.int("devices_low").map_or(d.devices_low, |n| n.clamp(1, 99) as u8),
             devices_only_low: t.flag("devices_only_low").unwrap_or(d.devices_only_low),
             talk_time: t.flag("talk_time").unwrap_or(d.talk_time),
+            lumbi_mic: t.flag("lumbi_mic").unwrap_or(d.lumbi_mic),
+            lumbi_wake: t.flag("lumbi_wake").unwrap_or(d.lumbi_wake),
+            lumbi_ai: t.text("lumbi_ai").and_then(crate::lumbi::Maker::of).map_or(String::new(), |m| m.id.into()),
+            lumbi_model: t.text("lumbi_model").filter(|m| crate::lumbi::wire::model(m)).map_or(String::new(), String::from),
+            lumbi_sees: t.flag("lumbi_sees").unwrap_or(d.lumbi_sees),
             ai_shows: if t.text("ai_shows") == Some("left") { AiShows::Left } else { AiShows::Used },
             window_marks: t.flag("window_marks").unwrap_or(d.window_marks),
             end_task: t.flag("end_task").unwrap_or(d.end_task),
@@ -898,6 +919,11 @@ impl Settings {
             ("devices_low", Value::Int(self.devices_low.into())),
             ("devices_only_low", Value::Bool(self.devices_only_low)),
             ("talk_time", Value::Bool(self.talk_time)),
+            ("lumbi_mic", Value::Bool(self.lumbi_mic)),
+            ("lumbi_wake", Value::Bool(self.lumbi_wake)),
+            ("lumbi_ai", Value::Text(self.lumbi_ai.clone())),
+            ("lumbi_model", Value::Text(self.lumbi_model.clone())),
+            ("lumbi_sees", Value::Bool(self.lumbi_sees)),
             ("window_marks", Value::Bool(self.window_marks)),
             ("end_task", Value::Bool(self.end_task)),
             ("drag_previews", Value::Bool(self.drag_previews)),
@@ -994,7 +1020,7 @@ fn ordered(t: &Table) -> (Order, Option<Cuts>) {
     let mut cuts = end("order_left").zip(end("order_right"));
     let order = t.list("order").and_then(|list| {
         let mut parts = known(list, &Part::ALL);
-        for (new, other, after) in [(Part::Ai, Part::Load, 1), (Part::Devices, Part::Ai, 1), (Part::Talk, Part::Devices, 1), (Part::Notes, Part::Status, 0)] {
+        for (new, other, after) in [(Part::Ai, Part::Load, 1), (Part::Devices, Part::Ai, 1), (Part::Talk, Part::Devices, 1), (Part::Lumbi, Part::Talk, 1), (Part::Notes, Part::Status, 0)] {
             if !parts.contains(&new) {
                 let at = parts.iter().position(|p| *p == other)?;
                 match &mut cuts {
@@ -1018,13 +1044,13 @@ mod tests {
     #[test]
     fn the_look_says_what_is_at_the_ends_until_the_user_does() {
         let cuts = |look, text: &str| Settings { look, ..Settings::from_table(&store::parse(text)) }.cuts();
-        assert_eq!([cuts(Look::Islands, ""), cuts(Look::Base, "")], [(0, 0), (5, 3)]);
+        assert_eq!([cuts(Look::Islands, ""), cuts(Look::Base, "")], [(0, 0), (6, 3)]);
         assert_eq!([cuts(Look::Islands, "order_left = 1\norder_right = 2"), cuts(Look::Base, "order_left = 1\norder_right = 2")], [(1, 2); 2]);
-        assert_eq!([cuts(Look::Islands, "order_left = 6\norder_right = 4"), cuts(Look::Islands, "order_left = 9223372036854775807\norder_right = 1")], [(0, 0); 2]);
+        assert_eq!([cuts(Look::Islands, "order_left = 7\norder_right = 4"), cuts(Look::Islands, "order_left = 9223372036854775807\norder_right = 1")], [(0, 0); 2]);
         let mut s = Settings { look: Look::Base, ..Settings::default() };
         s.set_order(Part::FIRST, (0, 9));
         assert_eq!(s.order_cuts, Some((0, 9)));
-        s.set_order(Part::FIRST, (5, 3));
+        s.set_order(Part::FIRST, (6, 3));
         assert_eq!(s.order_cuts, None);
     }
 
@@ -1103,6 +1129,11 @@ mod tests {
             devices_low: 10,
             devices_only_low: true,
             talk_time: true,
+            lumbi_mic: false,
+            lumbi_wake: true,
+            lumbi_ai: "antigravity".into(),
+            lumbi_model: "gemini-x".into(),
+            lumbi_sees: true,
             window_marks: false,
             end_task: false,
             drag_previews: false,
@@ -1130,7 +1161,7 @@ mod tests {
             icon_look: IconLook { tint: Tint::Fixed([0x5F, 0xD6, 0xA8]), strength: 35, plate: Tint::Fixed([0x12, 0x34, 0x56]), round: 20, border: Tint::Accent, thick: 9, glow: 55, scale: 85 },
             update_channel: Channel::Nightly,
             update_auto: false,
-            order: [Part::Clock, Part::Apps, Part::Ai, Part::Pill, Part::Devices, Part::Notes, Part::Talk, Part::Status, Part::Load],
+            order: [Part::Clock, Part::Apps, Part::Ai, Part::Pill, Part::Devices, Part::Notes, Part::Talk, Part::Lumbi, Part::Status, Part::Load],
             order_cuts: Some((1, 3)),
             language: Language::En,
         };
@@ -1230,8 +1261,8 @@ mod tests {
     fn an_order_of_before_a_widget_is_kept_with_it_after_the_others() {
         use Part::*;
         let order = |list: &str| Settings::from_table(&store::parse(&format!("order = [{list}]"))).order;
-        assert_eq!(order(r#""clock", "load", "pill", "status", "apps""#), [Clock, Load, Ai, Devices, Talk, Pill, Notes, Status, Apps]);
-        assert_eq!(order(r#""ai", "clock", "load", "pill", "status", "apps""#), [Ai, Devices, Talk, Clock, Load, Pill, Notes, Status, Apps]);
+        assert_eq!(order(r#""clock", "load", "pill", "status", "apps""#), [Clock, Load, Ai, Devices, Talk, Lumbi, Pill, Notes, Status, Apps]);
+        assert_eq!(order(r#""ai", "clock", "load", "pill", "status", "apps""#), [Ai, Devices, Talk, Lumbi, Clock, Load, Pill, Notes, Status, Apps]);
         assert_eq!(order(r#""load", "ai", "devices", "talk", "pill", "apps", "status", "clock""#), Part::FIRST);
         assert_eq!([order(r#""clock", "load""#), order(r#""clock", "pill", "status", "apps", "ai""#)], [Part::FIRST; 2]);
     }
@@ -1241,8 +1272,8 @@ mod tests {
     fn a_new_widget_goes_to_the_end_where_the_one_before_it_is() {
         let cuts = |left: u8, right: u8, list: &str| Settings::from_table(&store::parse(&format!("order = [{list}]\norder_left = {left}\norder_right = {right}"))).order_cuts;
         let was = r#""load", "ai", "devices", "pill", "apps", "status", "clock""#;
-        assert_eq!([cuts(3, 2, was), cuts(2, 2, was), cuts(4, 1, was)], [Some((4, 3)), Some((2, 3)), Some((5, 1))]);
-        assert_eq!(cuts(1, 2, r#""pill", "load", "ai", "apps", "status", "clock", "devices""#), Some((1, 3)));
+        assert_eq!([cuts(3, 2, was), cuts(2, 2, was), cuts(4, 1, was)], [Some((5, 3)), Some((2, 3)), Some((6, 1))]);
+        assert_eq!(cuts(1, 2, r#""pill", "load", "ai", "apps", "status", "clock", "devices""#), Some((1, 4)));
     }
 
     /// The notifications' pill goes with the status one, wherever the user has that: at the left, in the middle, or first of the
@@ -1254,7 +1285,7 @@ mod tests {
         let s = [read(1, 1, was), read(0, 1, was)];
         assert!(s.iter().all(|s| s.order[..2] == [Part::Notes, Part::Status]));
         assert_eq!(s.map(|s| s.order_cuts), [Some((2, 1)), Some((0, 1))]);
-        assert_eq!(read(5, 2, r#""load", "ai", "devices", "talk", "pill", "apps", "status", "clock""#).order_cuts, Some((5, 3)));
+        assert_eq!(read(5, 2, r#""load", "ai", "devices", "talk", "pill", "apps", "status", "clock""#).order_cuts, Some((6, 3)));
     }
 
     #[test]

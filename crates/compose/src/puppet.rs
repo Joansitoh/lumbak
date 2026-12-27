@@ -122,6 +122,26 @@ impl Puppet {
         Ok(())
     }
 
+    /// That from now on, in place of the last one, which may have been going on for ever; none, and it is left to itself.
+    pub fn play(&self, gesture: Option<&Gesture>) -> Result<()> {
+        let comp = self.bearer.Compositor()?;
+        for (name, part) in &self.figure.parts {
+            let size = if *name == "happy" { 0.01 } else { 1.0 };
+            for (what, to) in [(h!("Offset"), Vector3::default()), (h!("Scale"), Vector3 { X: size, Y: size, Z: 1.0 })] {
+                let way = comp.CreateVector3KeyFrameAnimation()?;
+                way.InsertKeyFrame(1.0, to)?;
+                way.SetDuration(TimeSpan { Duration: 1_800_000 })?;
+                part.StartAnimation(what, &way)?;
+            }
+            let way = comp.CreateScalarKeyFrameAnimation()?;
+            way.InsertKeyFrame(1.0, 0.0)?;
+            way.SetDuration(TimeSpan { Duration: 1_800_000 })?;
+            part.StartAnimation(h!("RotationAngleInDegrees"), &way)?;
+        }
+        // (What it moves takes over from that, from wherever it was.)
+        gesture.map_or(Ok(()), |gesture| self.react(gesture, 0))
+    }
+
     /// Hop to the first of those places from wherever it is, and from each to the next after `stay` ms there.
     pub fn hop(&self, stops: &[Foothold], stay: u32) -> Result<()> {
         let comp = self.bearer.Compositor()?;

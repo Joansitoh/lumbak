@@ -384,6 +384,54 @@ What the network brings and takes are one value if both are told (`widget::Says:
 and to the left with its arrow before it, what goes above and to the right with its arrow after it, in the room of the widest either can say.
 With rings it is the same: it has no part of 100 to fill one with. One of them alone is a value as the others.
 
+**Lumbi** (`lumbi`, off by default) is the mascot, that does what it is told on this PC. `app/src/lumbi.rs` keeps its one task, whichever bar its panel is
+on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order is and what may be done; `platform::lumbi` does it.
+
+- *An order is understood on the PC* (`core::lumbi::parse`): whole phrases in English and Spanish, politeness and the usual typos included. What isn't one of
+  them is none, and nobody guesses. "Lower the volume 20" is 20 less; "to 20" is 20. What is searched keeps the letters it was written with. A stop at the
+  start wins over all that follows it.
+- *An app is found by its name* as the Start menu finds it (`search::Index` on Windows' own list, kept while the widget is on and read anew when something is
+  installed). Two with the same name open none, and what guards Windows or changes it (its Security, the registry's editor, uninstallers) isn't one of
+  them. A window to close must be the only one of its app, and the same one when the answer comes.
+- *A task has one ticket* (`core::lumbi::Ticket`): a flag and an end. The workers have a copy, and look at it after each wait and right before each thing they
+  change. Stopping, another order or the panel's going revoke it at once: no thread is waited for, no lock taken. A ticket is for one step; another step, or
+  a yes, is another ticket. Every order in which ten things can happen is tried, five deep.
+- *It asks* before closing an app. The yes is only a click that a device made (`GetCurrentInputMessageSource`), down and up on that very question: no key,
+  no program and nothing of ours can say it.
+- Nothing typed or answered is kept or written anywhere. A stopped step says nothing. Night light opens its settings, as no safe way is known to switch it.
+- *It hears with Windows' own recogniser* (SAPI 5.4 inside this process, `platform::ear`), which comes with the speech recognition of each language: no sound
+  leaves the PC, none is kept (`SPAO_NONE`), and it learns nothing of who speaks (`AdaptationOn`). There is an ear only while something is listened for: with it
+  go its thread, the recogniser and the microphone. After a click on the key it hears one order, for 12 s at most, and then only a stop for as long as
+  that order is being done. With the wake phrase it stays, but not while the PC is locked or its screen off. A red mark is on Lumbi while the microphone is open.
+- *What is listened for is whole phrases* (`core::lumbi::spoken`), and `parse` knows every one of them. Dictation is on only after a call. For the wake phrase
+  its two words have to be sure by themselves: an order that is clear makes up for a name nobody said, in the sum. What isn't sure is written in the
+  box for a yes with Enter. A stop is taken from half a sentence. When Lumbi is called by voice its panel opens without the keyboard, and goes by itself.
+- What it costs, with a made-up voice in memory (2026-12-27): ready in 70 ms, 15 MB while it is open, and of one core 0.3 % in silence and 1 % with
+  somebody talking. In 13 minutes of talk nobody called it, and it didn't answer. A real voice in a real room is still to be tried.
+- *What it doesn't understand is for the AI the person chose*, and for nobody if they chose none. `core::lumbi::makers` is the list: the AI widget's own, and how
+  each is talked to. By an **API**, in one of three forms (`core::lumbi::wire`), read as it comes by WinHTTP's asynchronous way (`platform::stream`): HTTPS only, but
+  for this PC; no redirect followed; the key from Windows' vault to that provider alone. By **its own program** (`core::lumbi::guest`), as its makers let others run it:
+  what the Agent Client Protocol says, or the command line of the two that don't speak it. Its sign-in is never looked at, what is asked goes by its input and
+  never on a command line, and with nothing of its own allowed: what it asks leave for is refused, and one seen running or writing something is ended.
+- *Such a program has Lumbi's tools by MCP*: it runs `lumbak.exe --lumbi-tools <pipe>`, which passes lines on to the pipe and knows nothing
+  (`platform::brain::relay`). The pipe takes only who is in the task's own job object, and letting go of the `Brain` ends the job with all that is in it.
+- *A tool is one of eleven* (`core::lumbi::tools`), each with its few arguments: anything else is no step. What a model asks for goes the way of what is typed: one
+  step, one ticket, 24 at most in five minutes. Of a model's it asks also before a search, the lock and turning Wi-Fi or Bluetooth on or off; and it opens no terminal. Nothing a
+  model says can be a yes: that is a click, as ever. When it asks something, what is typed next is the answer, but a stop, which is always a stop.
+- The last order it did and its answer are kept in memory for five minutes, for "and now close it", and go with the panel.
+- *It sees and uses one window, the one in front* (`platform::hands`), on a thread that is there only while a task needs it. First the names of what can be pressed,
+  by UI Automation; a picture (`PrintWindow`, a JPEG of 1280 px at most, only in memory) if asked for. Both only after a yes that says which window and who will have
+  it. Passwords aren't listed. Ours, Windows' shell, its security, an administrator's and the Run box aren't touched.
+- *Each step is weighed, and then done if it is still the same one* (`core::lumbi::judge`): the same window, control, name and place, or nothing is done. What only
+  shows or looks for something goes; what isn't known, or matters (send, pay, delete, install, close, an account), is asked by its name; what is secret, or runs what is typed,
+  never. A name is the window's own word: it can have a step asked about or left, and never trusted more than its kind is. After four that weren't as expected it stops.
+- *Its hands*: a control's own pattern before the pointer. Each letter and each click goes down and up in one `SendInput`, after a look at the ticket and at who
+  has the keyboard: nothing is ever left held.
+- *The person's hands win*: while it uses the window, raw input is heard (no hook), and the first thing that comes of a real device revokes the ticket from that very thread.
+  It is paused, and goes on only by a click. What a program sends has no device, and so neither pauses it nor counts as anybody. If they can't be heard nothing is done.
+- `WM_APP + 88`: a worker left word; `+ 89`: the ear did; `+ 90`: who thinks did; `+ 91`: its models came, for the settings; `+ 92`: the person took over. A timer runs only while something is going on. Off, there is nothing.
+- `--fake-lumbi --data <folder>` plays it all in 25 s (`Lumbi::play`), with nothing real; without `--data` it doesn't start.
+
 **The AI widget** (`"ai"`, off to begin with) tells how much is used of the user's AI plans, and how much is left in their accounts. When to ask is
 `app/src/ai.rs`'s, asking `platform::ai`'s, what the files and the answers mean `core::ai`'s, and what is shown `app/src/bar/plans.rs`'s. On the pill each provider is
 its logo and its tightest limit, a part of 100 or an amount; the panel has a line for whose the plan is and one for each limit, with when it starts anew and,
@@ -1631,6 +1679,9 @@ the events change the one App and mark topics → the surfaces that care repaint
 | Waves | Only while music plays with its face in sight: hears what sounds, fifteen times a second |
 | Calls | Only while the calls' widget is on, or an app is still to be given back what was muted of it: the same service, which calls back; and in a call of Discord's, its two keys. It sleeps between |
 | Sessions | Only while the windows of an app are out as pictures, or the volume mixer or the big player is open: Windows' audio service takes its time, and calls back |
+| Ear | Only while Lumbi listens: the recogniser and the microphone are its own, and go with it |
+| Brain | Only while an AI thinks for Lumbi: it waits for the provider or for its program. Another has the pipe its tools go by |
+| Hands, and who watches the person's | Only in a task of an AI's that is about a window: another program may take its time to say what is in it, and a stop doesn't wait for it |
 | Workers, on demand | Icons, files, how hot the disks are, network, media, the AI programs' providers, the lyrics while they show: slow work answers with a message and ends |
 
 A **guard process** (the same exe, `--guard`, outside our process tree) waits for the main one to end for any reason and

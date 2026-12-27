@@ -286,7 +286,7 @@ pub(crate) fn enumerator() -> Result<IMMDeviceEnumerator> {
     unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
 }
 
-fn output(en: &IMMDeviceEnumerator) -> Result<IAudioEndpointVolume> {
+pub(crate) fn output(en: &IMMDeviceEnumerator) -> Result<IAudioEndpointVolume> {
     unsafe { en.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate(CLSCTX_ALL, None) }
 }
 

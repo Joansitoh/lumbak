@@ -19,6 +19,10 @@ use lumbak_core::ai::{self as told_of, Ai, Fail, Sign};
 use lumbak_core::devices::{self, Kind};
 use lumbak_core::field::Field;
 use lumbak_core::settings::{AiShows, Load, LoadDisks, PILL, ValueLook, Widget};
+use std::borrow::Cow;
+
+mod thinks;
+pub(super) use thinks::Mind;
 
 /// A card's head, and the square its glyph is in.
 const TITLE: f32 = 72.0;
@@ -56,11 +60,13 @@ pub(in crate::bar) struct Doing {
     lost: bool,
     /// The one that leaves if the user says so again: its key goes with it.
     leaving: Option<Ai>,
+    /// Who may think for Lumbi, whose box is open; and whether what it needs is there already.
+    mind: Option<(&'static lumbak_core::lumbi::Maker, bool)>,
 }
 
 impl Doing {
     pub fn new() -> Doing {
-        Doing { unfolded: None, filter: Field::default(), adding: None, key: Field::long(told_of::KEY), lost: false, leaving: None }
+        Doing { unfolded: None, filter: Field::default(), adding: None, key: Field::long(told_of::KEY), lost: false, leaving: None, mind: None }
     }
 
     /// That card is unfolded from now on, or none, with nothing begun in it.
@@ -72,18 +78,28 @@ impl Doing {
 
     /// The box of that one opens, or the one that was open shuts.
     pub fn offer(&mut self, ai: Option<Ai>) {
-        (self.adding, self.key, self.lost, self.leaving) = (ai, Field::long(told_of::KEY), false, None);
+        (self.adding, self.key, self.lost, self.leaving, self.mind) = (ai, Field::long(told_of::KEY), false, None, None);
     }
 
     /// Esc: the last thing begun is as if it hadn't been. False if there was none.
     pub fn undo(&mut self) -> bool {
-        let begun = self.adding.is_some() || self.leaving.is_some();
+        let begun = self.adding.is_some() || self.leaving.is_some() || self.mind.is_some();
         self.offer(None);
         begun || self.filter.clear()
     }
 
     /// Where what is typed goes, if anything takes it: the key's box, or else what narrows the list.
     pub fn line(&mut self, chosen: &Settings) -> Option<&mut Field> {
+        if self.unfolded == Some(Of::Widget(Widget::Lumbi)) && chosen.has(Widget::Lumbi) {
+            return match self.mind {
+                None => Some(&mut self.filter),
+                Some((maker, _)) if maker.page().is_some() => {
+                    self.lost = false;
+                    Some(&mut self.key)
+                }
+                Some(_) => None,
+            };
+        }
         match self.adding {
             _ if self.unfolded != Some(Of::Widget(Widget::Ai)) || !chosen.has(Widget::Ai) => None,
             None => Some(&mut self.filter),
@@ -100,9 +116,14 @@ impl Doing {
         !ai.by_key() || told_of::pasted(self.key.text()).is_some() || self.key.text().is_empty() && crate::ai::known(ai).is_some_and(|k| k.fail.is_none())
     }
 
-    /// The provider whose box is open.
-    pub fn adding(&self) -> Option<Ai> {
-        self.adding
+    /// Whose box is open.
+    pub fn adding(&self) -> Option<&'static str> {
+        self.adding.map(|ai| ai.source().id).or(self.mind.map(|m| m.0.id))
+    }
+
+    /// What Enter does with it.
+    pub(super) fn enter(&self) -> Act {
+        if self.mind.is_some() { Act::Mind(Mind::Use) } else { Act::Ai(Ask::Add) }
     }
 
     /// The settings without that one. Nothing yet, of one that has a key the user gave: the row asks first.
@@ -158,6 +179,7 @@ pub(in crate::bar) fn told(widget: Widget) -> (&'static str, &'static str, &'sta
         Widget::Ai => ("\u{E99A}", say("AI usage", "Uso de IA"), say("How much you have used of your AI plans.", "Cuánto has gastado de tus planes de IA.")),
         Widget::Devices => ("\u{E962}", say("Peripherals", "Periféricos"), say("The battery of your mouse, keyboard, headphones and controller.", "La batería de tu ratón, teclado, auriculares y mando.")),
         Widget::Talk => ("\u{E717}", say("Calls", "Llamadas"), say("Only there during a call: mute yourself or answer from the bar.", "Solo sale durante una llamada: silénciate o responde desde la barra.")),
+        Widget::Lumbi => ("\u{E945}", "Lumbi", say("Tell your PC what to do: “volume 40”, “open Paint”.", "Dile al PC lo que quieres: «volumen 40», «abre Paint».")),
         Widget::Notes => ("\u{EA8F}", say("Notifications", "Notificaciones"), ""), // (it has no card)
     }
 }
@@ -171,7 +193,7 @@ fn lacks(widget: Widget, chosen: &Settings, out: impl Fn(Ai) -> bool) -> Option<
         Widget::Ai => chosen.ai_providers.iter().all(|ai| out(*ai)).then(|| crate::say("Nothing to show: none of them is signed in.", "Nada que mostrar: ninguno tiene sesión.")),
         Widget::Devices if chosen.devices_kinds.is_empty() => Some(crate::say("Nothing to show: turn on one of its kinds.", "Nada que mostrar: activa alguno de sus tipos.")),
         // (It says of itself that it is only there during a call.)
-        Widget::Talk | Widget::Notes => None,
+        Widget::Talk | Widget::Notes | Widget::Lumbi => None,
         Widget::Devices => crate::devices::none().then(|| crate::say("Nothing to show: no device was found.", "Nada que mostrar: no se ha encontrado ninguno.")),
     }
 }
@@ -342,7 +364,7 @@ fn kinds() -> [(Kind, &'static str); 5] {
 /// A thing among others side by side, to turn on or choose.
 struct Tile {
     emblem: Emblem,
-    name: &'static str,
+    name: Cow<'static, str>,
     /// It is on: its plate is lit. And those that aren't are quiet, where it is what they are that counts.
     lit: bool,
     quiet: bool,
@@ -409,6 +431,7 @@ impl<'a> Plan<'a> {
             Of::Widget(Widget::Ai) => self.ai_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Devices) => self.devices_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Talk) => self.talk_parts(&mut parts, w, chosen)?,
+            Of::Widget(Widget::Lumbi) => self.lumbi_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Notes) => {} // (its option is with the clock's, and it has no card)
             Of::Quick => self.quick_parts(&mut parts, w, chosen)?,
         }
@@ -443,7 +466,7 @@ impl<'a> Plan<'a> {
                 let act = Act::Become(with(&|s| s.load_values = Load::ALL.iter().map(|l| l.0).filter(|l| if of.contains(l) { !lit } else { has(*l) }).collect()));
                 let turned = with(&|s| s.load_turn(of));
                 let bar = (lit && chosen.load_history).then(|| (of.iter().any(|load| pill.contains(load)), (turned != *chosen).then_some(Act::Become(turned))));
-                Tile { emblem: Emblem::Glyph(sign), name, lit, quiet: !lit, act, bar }
+                Tile { emblem: Emblem::Glyph(sign), name: name.into(), lit, quiet: !lit, act, bar }
             });
             self.under(parts, format!("values {n}"), |plan| plan.tiles(tiles, w, on))?;
         }
@@ -484,7 +507,7 @@ impl<'a> Plan<'a> {
             let tiles = row.iter().map(|&(kind, name)| {
                 let lit = has(kind);
                 let act = Act::Become(with(&|s| s.devices_kinds = Kind::ALL.iter().map(|k| k.0).filter(|k| if *k == kind { !lit } else { has(*k) }).collect()));
-                Tile { emblem: Emblem::Glyph(sign(kind)), name, lit, quiet: !lit, act, bar: None }
+                Tile { emblem: Emblem::Glyph(sign(kind)), name: name.into(), lit, quiet: !lit, act, bar: None }
             });
             self.under(parts, format!("kinds {n}"), |plan| plan.tiles(tiles, w, on))?;
         }
@@ -517,6 +540,27 @@ impl<'a> Plan<'a> {
         })
     }
 
+    /// How it can be called, besides typing; and what one may wonder at.
+    fn lumbi_parts(&self, parts: &mut Vec<Part<'a>>, w: f32, chosen: &Settings) -> Result<()> {
+        let (say, on) = (crate::say::<&'static str>, chosen.has(Widget::Lumbi));
+        let rows = [
+            (say("Microphone key", "Tecla de micrófono"), say("Click it and speak: the microphone closes when you finish.", "Haz clic y habla: el micrófono se cierra cuando acabas."),
+                Control::Switch(chosen.lumbi_mic, Some(Settings { lumbi_mic: !chosen.lumbi_mic, ..chosen.clone() })), on),
+            (say("Answer to “Hey Lumbi”", "Responder a «Oye Lumbi»"), say("Keeps the microphone open. What it hears isn't kept and doesn't leave the PC.", "Deja el micrófono abierto. Lo que oye no se guarda ni sale del PC."),
+                Control::Switch(chosen.lumbi_wake, Some(Settings { lumbi_wake: !chosen.lumbi_wake, ..chosen.clone() })), on),
+        ];
+        self.under(parts, "called", |plan| plan.lines(0.0, 0.0, w, &rows, true))?;
+        // (The tests aren't of what this PC has.)
+        let deaf = on && (chosen.lumbi_mic || chosen.lumbi_wake) && !cfg!(test) && !lumbak_platform::ear::knows(crate::lang::spanish());
+        let hint = if deaf { crate::lumbi::no_speech() } else { say("It understands English and Spanish. Esc, Stop or “stop” ends what it is doing.", "Entiende inglés y español. Esc, Parar o decir «para» corta lo que esté haciendo.") };
+        self.under(parts, if deaf { "deaf" } else { "hint" }, |plan| {
+            plan.rule(w);
+            plan.word(if on { Pen::Dim } else { Pen::FaintDim }, hint, plan.px(18.0), plan.px(ROW / 2.0), w - plan.px(36.0))?;
+            Ok(plan.px(ROW))
+        })?;
+        self.mind_parts(parts, w, chosen)
+    }
+
     /// The user's providers, how they are shown, and the ones there are to add.
     fn ai_parts(&self, parts: &mut Vec<Part<'a>>, w: f32, chosen: &Settings) -> Result<()> {
         let (say, on, nothing) = (crate::say::<&'static str>, chosen.has(Widget::Ai), Doing::new());
@@ -533,7 +577,7 @@ impl<'a> Plan<'a> {
         }
         self.under(parts, "shown", |plan| plan.ai_rows(w, chosen))?;
         // (With a list this long a part is a row of tiles: a box opens under its own, and the rows after it make room.)
-        self.under(parts, "add", |plan| plan.finder(w, doing.filter.text(), doing.adding.is_none(), on))?;
+        self.under(parts, "add", |plan| plan.finder(w, say("Add a provider", "Añadir un proveedor"), doing.filter.text(), doing.adding.is_none(), on))?;
         let all = offered(chosen, doing.filter.text());
         if all.is_empty() {
             self.under(parts, "no such", |plan| {
@@ -553,7 +597,7 @@ impl<'a> Plan<'a> {
             for (n, row) in of.chunks(ACROSS).enumerate() {
                 let tiles = row.iter().map(|ai| {
                     let lit = doing.adding == Some(*ai);
-                    Tile { emblem: Emblem::Brand(*ai), name: ai.source().name, lit, quiet: false, act: Act::Ai(Ask::Offer((!lit).then_some(*ai))), bar: None }
+                    Tile { emblem: Emblem::Brand(*ai), name: ai.source().name.into(), lit, quiet: false, act: Act::Ai(Ask::Offer((!lit).then_some(*ai))), bar: None }
                 });
                 self.under(parts, format!("{name} {n}"), |plan| plan.tiles(tiles, w, on))?;
                 if let Some(ai) = doing.adding.filter(|ai| on && row.contains(ai)) {
@@ -637,11 +681,11 @@ impl Plan<'_> {
     }
 
     /// The head of what there is to add, and at its right what narrows it: what is typed goes there, with no click.
-    fn finder(&mut self, w: f32, filter: &str, takes: bool, on: bool) -> Result<f32> {
+    fn finder(&mut self, w: f32, head: &str, filter: &str, takes: bool, on: bool) -> Result<f32> {
         let (say, pad, mid, wide, h) = (crate::say::<&'static str>, self.px(18.0), self.px(30.0), self.px(210.0), self.px(30.0));
         let (face, dim) = if on { (Pen::Face, Pen::Dim) } else { (Pen::Faint, Pen::FaintDim) };
         self.rule(w);
-        self.word(face, say("Add a provider", "Añadir un proveedor"), pad, mid, f32::MAX)?;
+        self.word(face, head, pad, mid, w - 2.0 * pad - wide - self.px(14.0))?;
         let at = Shape { x: w - pad - wide, y: mid - h / 2.0, w: wide, h, r: h / 2.0 };
         self.fill(at, RAISED);
         let (x, room) = (at.x + self.px(14.0), wide - self.px(28.0));
@@ -705,12 +749,27 @@ impl Plan<'_> {
                 self.spots.extend(turns.filter(|_| on).map(|act| (button, act)));
                 end = button.x;
             }
-            self.word(pen, name, start, high / 2.0, end - start)?;
+            self.word(pen, &name, start, high / 2.0, end - start)?;
             if on {
                 self.spots.push((at, act));
             }
         }
         Ok(high + gap)
+    }
+
+    /// Where a key is pasted, seen as dots. Where it ends.
+    fn paste(&mut self, x: f32, y: f32, inner: f32, key: &str) -> Result<f32> {
+        let at = Shape { x, y, w: inner, h: self.px(PASTED), r: self.px(10.0) };
+        self.fill(at, Color { A: 90, R: 0, G: 0, B: 0 });
+        let (mid, start, dots) = (y + at.h / 2.0, x + self.px(12.0), "•".repeat(key.chars().count().min(DOTS)));
+        if dots.is_empty() {
+            self.word(Pen::Dim, "Ctrl + V", start + self.px(5.0), mid, inner)?;
+        } else {
+            self.word(Pen::Face, &dots, start, mid, inner - self.px(24.0))?;
+        }
+        let end = if dots.is_empty() { 0.0 } else { self.wide(Pen::Face, &dots)?.min(inner - self.px(24.0)) };
+        self.caret(start + end + 1.0, mid);
+        Ok(y + at.h + self.px(12.0))
     }
 
     /// The box that adds that one: the app that has to be signed in, and whether it is; or where its key is pasted.
@@ -740,17 +799,7 @@ impl Plan<'_> {
         }
         y += self.px(18.0);
         if ai.by_key() {
-            let at = Shape { x, y, w: inner, h: self.px(PASTED), r: self.px(10.0) };
-            self.fill(at, Color { A: 90, R: 0, G: 0, B: 0 });
-            let (mid, start, dots) = (y + at.h / 2.0, x + self.px(12.0), "•".repeat(key.chars().count().min(DOTS)));
-            if dots.is_empty() {
-                self.word(Pen::Dim, "Ctrl + V", start + self.px(5.0), mid, inner)?;
-            } else {
-                self.word(Pen::Face, &dots, start, mid, inner - self.px(24.0))?;
-            }
-            let end = if dots.is_empty() { 0.0 } else { self.wide(Pen::Face, &dots)?.min(inner - self.px(24.0)) };
-            self.caret(start + end + 1.0, mid);
-            y += at.h + self.px(12.0);
+            y = self.paste(x, y, inner, key)?;
         }
         let mid = y + self.px(15.0);
         let left = self.button(say("Add", "Añadir"), doing.ready(ai).then_some(Act::Ai(Ask::Add)), x + inner, mid)?;
@@ -1025,7 +1074,7 @@ mod tests {
     type Card = (Vec<String>, Vec<Act>, Vec<String>, f32);
 
     /// And any widget's, with how high it is under its head.
-    fn card_of(widget: Widget, chosen: &Settings, doing: &Doing) -> Result<Card> {
+    pub(super) fn card_of(widget: Widget, chosen: &Settings, doing: &Doing) -> Result<Card> {
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         let texts = letters(&painter);

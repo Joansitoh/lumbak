@@ -142,6 +142,8 @@ enum Act {
     Languages,
     /// Something in the AI's card, which isn't all in the settings.
     Ai(widgets::Ask),
+    /// Who thinks for Lumbi, which isn't either.
+    Mind(widgets::Mind),
     /// The updater's button: what it does is what it says (`crate::update`).
     Update,
     /// Working with administrators' windows, or no more: Windows is asked, not the settings (`crate::admin`).
@@ -1893,7 +1895,7 @@ const ESC: usize = 0x1B;
 const CLOSE: usize = usize::MAX;
 
 /// What was copied, read off the loop, and the provider whose box was open when it was asked for.
-static PASTED: Mutex<Option<(Option<Ai>, String)>> = Mutex::new(None);
+static PASTED: Mutex<Option<(Option<&'static str>, String)>> = Mutex::new(None);
 
 /// The window's name, for its button and Alt+Tab.
 fn title() -> &'static str {
@@ -2088,6 +2090,7 @@ impl Sheet {
         if of == Of::Widget(Widget::Ai) {
             crate::ai::look(chosen.ai_providers.clone(), || crate::post(crate::WM_AI)); // who is signed in may be others
         }
+        if of == Of::Widget(Widget::Lumbi) && chosen.has(Widget::Lumbi) { crate::lumbi::models(chosen); }
         let tab = if of == Of::Quick { Self::CONTENT } else { Self::WIDGETS };
         if self.tab == tab { self.tell(painter, chosen)? } else { self.turn(painter, chosen, tab)? }
         // (With the air over the page's first: in sight, a card isn't cut by the page's name.)
@@ -2155,6 +2158,28 @@ impl Sheet {
         let came = PASTED.lock().unwrap_or_else(PoisonError::into_inner).take();
         let Some((_, text)) = came.filter(|(adding, _)| self.tab == Self::WIDGETS && *adding == self.doing.adding()) else { return Ok(()) };
         if self.doing.line(chosen).is_some_and(|line| line.paste(&text)) { self.tell(painter, chosen) } else { Ok(()) }
+    }
+
+    /// What a click on who thinks for Lumbi asked for.
+    fn mind(&mut self, painter: &Painter, chosen: &Settings, ask: widgets::Mind) -> Result<Said> {
+        use widgets::Mind;
+        match ask {
+            Mind::Open(id) => {
+                self.doing.consider(id);
+                self.tell(painter, chosen)?;
+                let place = self.body.page.leaf.widgets.iter().find_map(|card| card.place(widgets::BOX));
+                place.map_or(Ok(()), |place| self.bring_in_sight(place))?;
+            }
+            Mind::Use => match self.doing.mind(chosen) {
+                Some(to) => {
+                    crate::lumbi::models(&to);
+                    return Ok(Said::Chosen(to, true));
+                }
+                None => self.tell(painter, chosen)?,
+            },
+            Mind::Off => return Ok(Said::Chosen(self.doing.unmind(chosen), true)),
+        }
+        Ok(Said::Nothing)
     }
 
     /// What a click in the AI's card asked for.
@@ -2383,6 +2408,9 @@ impl Sheet {
                 if let Some((_, Act::Ai(ask))) = self.body.page.leaf.spots.get(n) {
                     return self.ai(painter, chosen, *ask);
                 }
+                if let Some((_, Act::Mind(ask))) = self.body.page.leaf.spots.get(n) {
+                    return self.mind(painter, chosen, *ask);
+                }
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Update) {
                     crate::update::press();
                 }
@@ -2528,7 +2556,7 @@ impl Sheet {
             // (A space among other letters is one of them.)
             0x20 if self.tab == Self::WIDGETS && self.doing.line(chosen).is_some_and(|line| !line.text().is_empty()) => return Ok(Said::Nothing),
             // With a box open and nothing else lit by the keys, it is what the box is for.
-            0x0D if self.tab == Self::WIDGETS && self.doing.adding().is_some() && self.hot.is_none_or(|hot| self.pointer.is_some_and(|(x, y)| self.body.at(x, y) == Some(hot))) => return self.ai(painter, chosen, widgets::Ask::Add),
+            0x0D if self.tab == Self::WIDGETS && self.doing.adding().is_some() && self.hot.is_none_or(|hot| self.pointer.is_some_and(|(x, y)| self.body.at(x, y) == Some(hot))) => return match self.doing.enter() { Act::Mind(ask) => self.mind(painter, chosen, ask), _ => self.ai(painter, chosen, widgets::Ask::Add) },
             0x0D | 0x20 => return self.hot.map_or(Ok(Said::Nothing), |place| self.press(painter, chosen, place)),
             0x09 => shifted(),
             0x25 | 0x26 => true,

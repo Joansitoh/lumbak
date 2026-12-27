@@ -492,7 +492,7 @@ pub fn repeat(what: Repeat) -> bool {
     ask(|s| s.TryChangeAutoRepeatModeAsync(mode)?.join())
 }
 
-fn ask(button: impl Fn(&Session) -> Result<bool>) -> bool {
+pub(crate) fn ask(button: impl Fn(&Session) -> Result<bool>) -> bool {
     let took = session().and_then(|s| button(&s)).unwrap_or(false);
     // Whoever pressed it may already show its effect, so what the player says next is told even if it is what was
     // expected before (a player that ignored it).

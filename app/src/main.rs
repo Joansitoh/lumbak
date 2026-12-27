@@ -40,6 +40,7 @@
 //!   --fake-devices          the same of the peripherals' widget: made-up devices whose batteries change, its panel opened and shut (some
 //!                           18 s, and it ends by itself; with `--settings 4` its page follows it; see `devices::pretend`). In any
 //!                           trial no real device is asked
+//!   --fake-lumbi            Lumbi tries commands on a made-up PC for 25 s. Needs --data.
 //!   --fake-talk             the same of the calls' widget: a made-up somebody calls and is answered, the call's keys are pressed, two
 //!                           more call, and its panel opens and shuts (some 15 s, and it ends by itself; see `talk::pretend`). In any
 //!                           trial no real call is looked at, and nothing is muted nor answered
@@ -148,6 +149,8 @@ mod hand;
 mod install;
 mod lang;
 mod load;
+mod lumbi;
+mod thinks;
 mod lyrics;
 mod migrate;
 mod mixer;
@@ -1262,6 +1265,10 @@ static ENTERED: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
 
 fn main() {
     _ = ENTERED.set(since_start());
+    // (Run by who thinks for Lumbi: it passes its tools on, and is nothing else.)
+    if let [_, what, pipe] = &std::env::args().collect::<Vec<_>>()[..] && what == lumbak_platform::brain::TOOLS {
+        return lumbak_platform::brain::relay(pipe);
+    }
     // Before anything else: this process may have been started to be the guard, to put an update in place, to be the helper for administrators' windows, or to install or remove it.
     if let Some(code) = taskbar::guard_main().or_else(update::swap_main).or_else(lumbak_platform::admin::main).or_else(install::main) {
         std::process::exit(code);
@@ -1822,7 +1829,12 @@ fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let has = |flag: &str| args.iter().any(|a| a == flag);
     let after = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1));
-    let quit_after = after("--quit-after").and_then(|s| s.parse::<f32>().ok());
+    let demo = has("--fake-lumbi");
+    if demo && after("--data").is_none_or(|p| p.starts_with("--") || p.is_empty()) {
+        eprintln!("--fake-lumbi needs a --data folder");
+        return Ok(());
+    }
+    let quit_after = after("--quit-after").and_then(|s| s.parse::<f32>().ok()).or(demo.then_some(lumbi::TRIAL));
     // Ours, not v1's `%APPDATA%\lumbak`.
     let data = after("--data").map(PathBuf::from).unwrap_or_else(lumbak_core::store::default_dir);
     if has("--restore") {
@@ -1912,6 +1924,7 @@ fn run() -> Result<()> {
     // What the settings file says. ponytail: only what their sheet offers is read (the glass, the
     // load's pill, the monitors, hiding); the rest of `Settings` as each thing comes to be.
     let mut chosen = Settings::load(&data);
+    if demo && !chosen.has(Widget::Lumbi) { chosen.widgets.push(Widget::Lumbi); }
     lang::choose(chosen.language);
     if !chosen.start_windows {
         pins.windows.clear();
@@ -2086,6 +2099,13 @@ fn run() -> Result<()> {
         }
         // The window that has a panel or a menu, and the one that had the keyboard before it.
         let mut opened: Option<(HWND, HWND)> = None;
+        let mut lumbi = lumbi::Lumbi::new(own_plans, demo);
+        lumbi.show(&mut bars, &painter, &chosen)?;
+        if demo && let Some(bar) = bars.first_mut() {
+            lumbi.open(bar, &painter)?;
+            bar.open(Some(lumbi::PANEL))?;
+            opened = Some((bar.screen.input(), GetForegroundWindow()));
+        }
         // (That was for the box of a card that came by itself.)
         let mut replying = false;
         // The app the menu showing is about, as it was when it was asked for.
@@ -2208,6 +2228,7 @@ fn run() -> Result<()> {
             };
         }
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
+            lumbi.message(&m, &apps);
             if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == quit && quit != 0 {
                 break;
             } else if float::turn(&m, &mut mind, &mut room!())? {
@@ -2380,6 +2401,10 @@ fn run() -> Result<()> {
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_AI {
                 ais.came(m.wParam.0, &mut chosen, &mut bars, sheet.as_mut(), &painter)?;
+            } else if m.hwnd.is_invalid() && m.message == lumbi::MODELS {
+                if thinks::came() && let Some(open) = &mut sheet {
+                    open.tell(&painter, &chosen)?;
+                }
             } else if m.hwnd.is_invalid() && m.message == WM_DEVICES {
                 let others = devices.came(m.wParam.0, &mut chosen, &mut bars, &painter)?;
                 if let Some(open) = sheet.as_mut().filter(|_| others) {
@@ -3247,6 +3272,14 @@ fn run() -> Result<()> {
                     }
                     continue;
                 }
+                if lumbi.takes_keys(&e, &bars[i]) {
+                    opened = Some((h, GetForegroundWindow()));
+                    post(WM_KEYBOARD);
+                }
+                if lumbi.event(&e, &bars[i], &m, &apps) {
+                    if matches!(e, Event::Click(..)) { bars[i].press(None)?; _ = ReleaseCapture(); }
+                    continue;
+                }
                 // A folder's name that was being written is kept by a press anywhere else, and by the keyboard's going.
                 if bars[i].naming() && match e {
                     Event::Press(_, x, y) => bars[i].hit(x, y) != Some(Hit::Head),
@@ -3927,6 +3960,7 @@ fn run() -> Result<()> {
                                     Widget::Ai => ais.opens(&mut bars[i], &painter)?,
                                     Widget::Devices => devices.opens(&mut bars[i], &painter)?,
                                     Widget::Talk => talks.opens(&mut bars[i], &painter)?,
+                                    Widget::Lumbi => lumbi.open(&mut bars[i], &painter)?,
                                     Widget::Notes => {} // (it is one of the flyouts, above)
                                 }
                                 bars[i].open(Some(Panel::Widget(widget)))?;
@@ -3951,7 +3985,7 @@ fn run() -> Result<()> {
                             Some(Hit::Start) => flyouts::start(),
                             Some(Hit::Desktop) if trial => eprintln!("would open: the desktop"),
                             Some(Hit::Desktop) => flyouts::desktop(),
-                            Some(Hit::Notes | Hit::Sign(_) | Hit::Peek(_) | Hit::Home(_) | Hit::Again | Hit::Page(_) | Hit::Found(_) | Hit::Part(_) | Hit::Arrow | Hit::Drawer | Hit::Inside(_) | Hit::Head | Hit::Folder | Hit::Flyout) => {}
+                            Some(Hit::Lumbi(_) | Hit::Notes | Hit::Sign(_) | Hit::Peek(_) | Hit::Home(_) | Hit::Again | Hit::Page(_) | Hit::Found(_) | Hit::Part(_) | Hit::Arrow | Hit::Drawer | Hit::Inside(_) | Hit::Head | Hit::Folder | Hit::Flyout) => {}
                             // Windows 10's arrows, to another row of apps.
                             Some(Hit::Turn(next)) => {
                                 bars[i].travel(if next { 1.0 } else { -1.0 })?;
@@ -4120,6 +4154,11 @@ fn run() -> Result<()> {
                 if let Some(i) = opened.and_then(|(of, _)| bars.iter().position(|b| b.screen.input() == of && b.opened().is_none())) {
                     start_away(&mut bars, i, &mut opened, true)?;
                 }
+            }
+            lumbi.show(&mut bars, &painter, &chosen)?;
+            if let Some(timer) = lumbi.run(&apps) {
+                mind.state.timer = Some(timer);
+                mind.speak(&painter, &mut bars, &mut icons)?;
             }
             settle(&mut bars, mind.float.bar_mut(), &mut hiding)?;
             mind.float.keep(&mut pins, (!trial || has("--data")).then_some(&*data));

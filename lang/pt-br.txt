@@ -2095,3 +2095,289 @@ Ir para as configurações de notificação
 
 Clear
 Limpar
+
+# ---- Lumbi
+
+Lumbi · Demo
+Lumbi · Demonstração
+
+Tell your PC what to do: “volume 40”, “open Paint”.
+Diga ao PC o que fazer: “volume 40”, “open Paint”.
+
+It understands English and Spanish. Esc, Stop or “stop” ends what it is doing.
+Ele entende inglês e espanhol. Esc, Parar ou dizer “stop” encerra o que está fazendo.
+
+Microphone key
+Tecla de microfone
+
+Click it and speak: the microphone closes when you finish.
+Clique e fale: o microfone se fecha quando você termina.
+
+Answer to “Hey Lumbi”
+Responder a “Hey Lumbi”
+
+Keeps the microphone open. What it hears isn't kept and doesn't leave the PC.
+Deixa o microfone aberto. O que ele ouve não é guardado nem sai do PC.
+
+Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
+O Windows não entende a fala em inglês neste PC. Adicione o reconhecimento de fala em Configurações do Windows › Hora e idioma › Idioma.
+
+I can't hear you: there is no microphone, or Windows doesn't let apps use it.
+Não ouço você: não há microfone, ou o Windows não deixa os apps usá-lo.
+
+I didn't hear anything.
+Não ouvi nada.
+
+I didn't get that. Say it again.
+Não entendi. Diga outra vez.
+
+Did you say this? Press Enter if so.
+Você disse isto? Aperte Enter se foi.
+
+Ready
+Tudo pronto
+
+Thinking…
+Pensando…
+
+Listening…
+Ouvindo…
+
+Working…
+Fazendo…
+
+Waiting for your answer
+Esperando sua resposta
+
+Stopped
+Parado
+
+Couldn't finish
+Não deu certo
+
+Try “volume 40”, “open Paint” or “timer 5 min”.
+Experimente “volume 40”, “open Paint” ou “timer 5 min”.
+
+Type an order
+Escreva uma ordem
+
+Stop
+Parar
+
+Allow once
+Permitir uma vez
+
+Enter to do it · Esc to close
+Enter para fazer · Esc para fechar
+
+I couldn't do that.
+Não consegui fazer isso.
+
+I can't find that app.
+Não encontro esse app.
+
+I can't find one window of that app to close.
+Não encontro uma única janela desse app para fechar.
+
+I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Widgets › Lumbi.
+Isso eu não sei fazer. Experimente “volume 40” ou “open Paint”; ou escolha uma IA para o resto em Configurações › Widgets › Lumbi.
+
+Close {name}? Anything unsaved there may be lost.
+Fechar {name}? O que não foi salvo ali pode se perder.
+
+# (Who thinks for it.)
+
+It runs on this PC: nothing you ask leaves it.
+Funciona neste PC: nada do que você pedir sai dele.
+
+What you ask goes to {name} by its own program, and uses up your plan.
+O que você pedir vai para {name} e gasta do seu plano.
+
+What you ask goes to {name}, which charges it to your key.
+O que você pedir vai para {name} e é cobrado na sua chave.
+
+the model it is set to
+o modelo que estiver escolhido nele
+
+choose a model below
+escolha um modelo abaixo
+
+Its model
+O modelo
+
+Asking which it has…
+Perguntando quais ele tem…
+
+Use “{typed}”
+Usar “{typed}”
+
+The one it is set to
+O que estiver escolhido nele
+
+And {more} more: type to find them.
+E mais {more}: escreva para encontrá-los.
+
+For what it can't do by itself, an AI
+Para o que ele não sabe fazer sozinho, uma IA
+
+With your plan, by its own program
+Com o seu plano, pelo programa dela
+
+With a key, paid by use
+Com uma chave, paga pelo uso
+
+On this PC
+Neste PC
+
+Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
+O Lumbi a para se ela agir por conta própria. O que for dito pode ficar no histórico dela.
+
+There is a key already: use that one, or paste another.
+Já há uma chave: use essa, ou cole outra.
+
+Paste an ordinary key. Windows keeps it in its Credential Manager.
+Cole uma chave comum. O Windows a guarda nas suas credenciais.
+
+{name} thinks for Lumbi
+{name} pensa pelo Lumbi
+
+Use it
+Usar
+
+Type your answer
+Escreva sua resposta
+
+Opening {name}…
+Abrindo {name}…
+
+Going to {name}…
+Indo para {name}…
+
+Closing {name}…
+Fechando {name}…
+
+Searching for “{words}”…
+Buscando “{words}”…
+
+Waiting a moment…
+Esperando um momento…
+
+Search the web for “{words}”? Google will see it.
+Buscar “{words}” na web? O Google vai ver.
+
+Lock this PC?
+Bloquear este PC?
+
+Turn {what} on?
+Ligar o {what}?
+
+Turn {what} off?
+Desligar o {what}?
+
+Choose which model of {name} thinks for me, in Settings › Widgets › Lumbi.
+Escolha qual modelo de {name} pensa por mim, em Configurações › Widgets › Lumbi.
+
+Step {step} done. Thinking…
+Passo {step} feito. Pensando…
+
+Step {step} · {what}
+Passo {step} · {what}
+
+I'll look it up for you.
+Vou procurar.
+
+For which day?
+Para que dia?
+
+That was taking too many steps, and I've stopped.
+Eram passos demais, e parei.
+
+That was taking too long, and I've stopped.
+Estava demorando demais, e parei.
+
+{name} has no key: give it one in Settings › Widgets › Lumbi.
+{name} não tem chave: dê uma em Configurações › Widgets › Lumbi.
+
+{name} doesn't accept its key, or that model isn't for it.
+{name} não aceita a chave, ou esse modelo não entra nela.
+
+There is no credit left at {name}.
+Não há mais saldo em {name}.
+
+{name} doesn't have that model: choose another in Settings › Widgets › Lumbi.
+{name} não tem esse modelo: escolha outro em Configurações › Widgets › Lumbi.
+
+{name} is too busy, or your limit was reached. Try later.
+{name} está sobrecarregado, ou você chegou ao seu limite. Tente mais tarde.
+
+{name} isn't running on this PC.
+{name} não está aberto neste PC.
+
+I can't reach {name}. Is there a connection?
+Não consigo falar com {name}. Há conexão?
+
+The command line of {name} isn't on this PC: install it and sign in to it once.
+A linha de comando de {name} não está neste PC: instale-a e entre na sua conta nela uma vez.
+
+{name} isn't signed in on this PC: open it and sign in.
+{name} não está com a sua conta neste PC: abra-o e entre nela.
+
+{name} went to do something by itself, and I stopped it.
+{name} ia fazer algo por conta própria, e eu parei.
+
+{name} didn't answer as it should. Try again.
+{name} não respondeu como devia. Tente de novo.
+
+See the window in front without asking
+Ver a janela da frente sem perguntar
+
+A picture of it, or the names in it, go to {name}. Off, it asks in each task.
+A imagem, ou os nomes nela, vão para {name}. Se não, pede a cada tarefa.
+
+Continue
+Continuar
+
+What I found there wasn't what I expected, so I've stopped.
+O que encontrei não era o que eu esperava, então parei.
+
+Flights
+Voos
+
+There are three on Friday: the first leaves at 9:15.
+Há três na sexta: o primeiro sai às 9:15.
+
+May I see {app}? A picture of that window, or the names in it, go to {to} during this task.
+Posso ver {app}? Uma imagem dessa janela, ou os nomes nela, vão para {to} durante esta tarefa.
+
+your AI
+a sua IA
+
+Press Enter in {app}, with this written: “{holds}”?
+Apertar Enter em {app}, com isto escrito: “{holds}”?
+
+Press Enter in {app}?
+Apertar Enter em {app}?
+
+Press a key on “{name}” in {app}?
+Apertar uma tecla em “{name}” de {app}?
+
+Type this in {app}: “{text}”?
+Escrever isto em {app}: “{text}”?
+
+Click there in {app}? I can't tell what it does.
+Clicar ali em {app}? Não sei o que faz.
+
+Press “{name}” in {app}?
+Apertar “{name}” em {app}?
+
+Looking at {app}…
+Olhando {app}…
+
+Typing in {app}…
+Escrevendo em {app}…
+
+Using {app}…
+Usando {app}…
+
+You took over, so I've paused.
+Você assumiu o controle, então parei por ora.

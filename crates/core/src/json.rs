@@ -54,6 +54,11 @@ impl<'a> Json<'a> {
         })
     }
 
+    /// As it is written.
+    pub fn raw(self) -> &'a str {
+        self.0
+    }
+
     pub fn text(self) -> Option<String> {
         string(self.0.strip_prefix('"')?).map(|(text, _)| text)
     }

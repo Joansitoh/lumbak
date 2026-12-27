@@ -274,6 +274,7 @@ pub(super) mod tests {
             let call = super::super::talk::Call { app: String::new(), name: "Made up".into(), began: std::time::Instant::now(), microphone: None, sound: None, heard: false };
             bar.talk(&painter, &mut icons, Some(&call), None)?;
             bar.heard(&painter, &mut icons, &["a", "b"], 2)?;
+            bar.lumbi(&crate::lumbi::Lumbi::new(false, false), &painter, true)?;
             let track = Track { title: "A made-up song with quite a long name".into(), artist: "Nobody".into(), app: String::new(), playing: true };
             bar.say(&Face::Media(track), &mut icons, None)?;
             Ok(Trial { bar, painter, icons, engine })

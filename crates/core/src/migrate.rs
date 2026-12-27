@@ -654,7 +654,7 @@ fn order(bubbles: &[String], widgets: &[Had]) -> Option<Order> {
     for part in [Part::Status, Part::Clock].into_iter().filter(|p| !parts.contains(p)).collect::<Vec<_>>() {
         parts.push(part);
     }
-    for (new, before) in [(Part::Notes, Part::Status), (Part::Pill, Part::Apps)] {
+    for (new, before) in [(Part::Lumbi, Part::Talk), (Part::Notes, Part::Status), (Part::Pill, Part::Apps)] {
         let at = parts.iter().position(|p| *p == before)?;
         parts.insert(at, new);
     }
@@ -888,7 +888,7 @@ mod tests {
             clock_seconds: true,
             icon_look: IconLook { tint: Tint::Accent, strength: 40, scale: 80, ..IconLook::NONE },
             update_channel: Channel::Nightly,
-            order: [Part::Talk, Part::Ai, Part::Notes, Part::Status, Part::Clock, Part::Pill, Part::Apps, Part::Devices, Part::Load],
+            order: [Part::Lumbi, Part::Talk, Part::Ai, Part::Notes, Part::Status, Part::Clock, Part::Pill, Part::Apps, Part::Devices, Part::Load],
             language: Language::PtBr,
             ..Settings::default()
         };

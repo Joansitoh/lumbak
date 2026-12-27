@@ -662,7 +662,7 @@ mod tests {
     #[test]
     fn far_from_each_other_they_do_not_run_together() -> Result<()> {
         let mut order = Settings::default().order;
-        order[4..8].rotate_left(1); // (the main pill goes between the two)
+        order[5..9].rotate_left(1); // (the main pill goes between the two)
         for chosen in [Settings { order, ..joined(Look::Islands, Edge::Bottom) }, joined(Look::Base, Edge::Bottom)] {
             let mut t = seen(Settings { clock_in_status: false, ..chosen.clone() }, 1.0)?;
             t.bar.set(&chosen)?;
