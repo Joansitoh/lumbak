@@ -2086,8 +2086,35 @@ Lumbi · Demonstração
 Tell your PC what to do: “volume 40”, “open Paint”.
 Diga ao PC o que fazer: “volume 40”, “open Paint”.
 
-It understands English and Spanish. Esc or Stop ends what it is doing.
-Ele entende inglês e espanhol. Esc ou Parar encerra o que está fazendo.
+It understands English and Spanish. Esc, Stop or “stop” ends what it is doing.
+Ele entende inglês e espanhol. Esc, Parar ou dizer “stop” encerra o que está fazendo.
+
+Microphone key
+Tecla de microfone
+
+Click it and speak: the microphone closes when you finish.
+Clique e fale: o microfone se fecha quando você termina.
+
+Answer to “Hey Lumbi”
+Responder a “Hey Lumbi”
+
+Keeps the microphone open. What it hears isn't kept and doesn't leave the PC.
+Deixa o microfone aberto. O que ele ouve não é guardado nem sai do PC.
+
+Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
+O Windows não entende a fala em inglês neste PC. Adicione o reconhecimento de fala em Configurações do Windows › Hora e idioma › Idioma.
+
+I can't hear you: there is no microphone, or Windows doesn't let apps use it.
+Não ouço você: não há microfone, ou o Windows não deixa os apps usá-lo.
+
+I didn't hear anything.
+Não ouvi nada.
+
+I didn't get that. Say it again.
+Não entendi. Diga outra vez.
+
+Did you say this? Press Enter if so.
+Você disse isto? Aperte Enter se foi.
 
 Ready
 Tudo pronto

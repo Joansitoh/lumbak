@@ -410,12 +410,7 @@ impl<'a> Plan<'a> {
             Of::Widget(Widget::Ai) => self.ai_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Devices) => self.devices_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Talk) => self.talk_parts(&mut parts, w, chosen)?,
-            Of::Widget(Widget::Lumbi) => self.under(&mut parts, "examples", |plan| {
-                plan.rule(w);
-                let pen = if chosen.has(Widget::Lumbi) { Pen::Dim } else { Pen::FaintDim };
-                plan.word(pen, crate::say("It understands English and Spanish. Esc or Stop ends what it is doing.", "Entiende inglés y español. Esc o Parar corta lo que esté haciendo."), plan.px(18.0), plan.px(ROW / 2.0), w - plan.px(36.0))?;
-                Ok(plan.px(ROW))
-            })?,
+            Of::Widget(Widget::Lumbi) => self.lumbi_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Notes) => {} // (its option is with the clock's, and it has no card)
             Of::Quick => self.quick_parts(&mut parts, w, chosen)?,
         }
@@ -520,6 +515,26 @@ impl<'a> Plan<'a> {
             plan.rule(w);
             let pen = if chosen.has(Widget::Talk) { Pen::Dim } else { Pen::FaintDim };
             plan.word(pen, crate::say("Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.", "Discord muestra que está silenciado. A las demás las silencia Windows, y su icono no cambia."), plan.px(18.0), plan.px(ROW / 2.0), w - plan.px(36.0))?;
+            Ok(plan.px(ROW))
+        })
+    }
+
+    /// How it can be called, besides typing; and what one may wonder at.
+    fn lumbi_parts(&self, parts: &mut Vec<Part<'a>>, w: f32, chosen: &Settings) -> Result<()> {
+        let (say, on) = (crate::say::<&'static str>, chosen.has(Widget::Lumbi));
+        let rows = [
+            (say("Microphone key", "Tecla de micrófono"), say("Click it and speak: the microphone closes when you finish.", "Haz clic y habla: el micrófono se cierra cuando acabas."),
+                Control::Switch(chosen.lumbi_mic, Some(Settings { lumbi_mic: !chosen.lumbi_mic, ..chosen.clone() })), on),
+            (say("Answer to “Hey Lumbi”", "Responder a «Oye Lumbi»"), say("Keeps the microphone open. What it hears isn't kept and doesn't leave the PC.", "Deja el micrófono abierto. Lo que oye no se guarda ni sale del PC."),
+                Control::Switch(chosen.lumbi_wake, Some(Settings { lumbi_wake: !chosen.lumbi_wake, ..chosen.clone() })), on),
+        ];
+        self.under(parts, "called", |plan| plan.lines(0.0, 0.0, w, &rows, true))?;
+        // (The tests aren't of what this PC has.)
+        let deaf = on && (chosen.lumbi_mic || chosen.lumbi_wake) && !cfg!(test) && !lumbak_platform::ear::knows(crate::lang::spanish());
+        let hint = if deaf { crate::lumbi::no_speech() } else { say("It understands English and Spanish. Esc, Stop or “stop” ends what it is doing.", "Entiende inglés y español. Esc, Parar o decir «para» corta lo que esté haciendo.") };
+        self.under(parts, if deaf { "deaf" } else { "hint" }, |plan| {
+            plan.rule(w);
+            plan.word(if on { Pen::Dim } else { Pen::FaintDim }, hint, plan.px(18.0), plan.px(ROW / 2.0), w - plan.px(36.0))?;
             Ok(plan.px(ROW))
         })
     }

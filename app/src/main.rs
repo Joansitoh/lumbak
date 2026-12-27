@@ -2062,7 +2062,7 @@ fn run() -> Result<()> {
         // The window that has a panel or a menu, and the one that had the keyboard before it.
         let mut opened: Option<(HWND, HWND)> = None;
         let mut lumbi = lumbi::Lumbi::new(own_plans, demo);
-        lumbi.show(&mut bars, &painter, chosen.has(Widget::Lumbi))?;
+        lumbi.show(&mut bars, &painter, &chosen)?;
         if demo && let Some(bar) = bars.first_mut() {
             lumbi.open(bar, &painter)?;
             bar.open(Some(lumbi::PANEL))?;
@@ -3203,6 +3203,10 @@ fn run() -> Result<()> {
                     }
                     continue;
                 }
+                if lumbi.takes_keys(&e, &bars[i]) {
+                    opened = Some((h, GetForegroundWindow()));
+                    post(WM_KEYBOARD);
+                }
                 if lumbi.event(&e, &bars[i], &m, &apps) {
                     if matches!(e, Event::Click(..)) { bars[i].press(None)?; _ = ReleaseCapture(); }
                     continue;
@@ -4080,7 +4084,7 @@ fn run() -> Result<()> {
                     start_away(&mut bars, i, &mut opened, true)?;
                 }
             }
-            lumbi.show(&mut bars, &painter, chosen.has(Widget::Lumbi))?;
+            lumbi.show(&mut bars, &painter, &chosen)?;
             if let Some(timer) = lumbi.run(&apps) {
                 mind.state.timer = Some(timer);
                 mind.speak(&painter, &mut bars, &mut icons)?;

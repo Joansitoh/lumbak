@@ -419,6 +419,9 @@ pub struct Settings {
     pub devices_only_low: bool,
     /// How long a call has lasted is always on its pill, not only while the pointer is there.
     pub talk_time: bool,
+    /// Lumbi: its panel has a key to speak; and it answers when it is called, for which the microphone stays open.
+    pub lumbi_mic: bool,
+    pub lumbi_wake: bool,
     /// A mark under an app for each of its windows (up to three), not one. A click on the app in
     /// front goes to its next window, not out of the way. A live picture can be dragged out of the
     /// previews: the window goes where it is dropped.
@@ -523,6 +526,8 @@ impl Default for Settings {
             devices_low: 20,
             devices_only_low: false,
             talk_time: false,
+            lumbi_mic: true,
+            lumbi_wake: false,
             window_marks: true,
             end_task: true,
             drag_previews: true,
@@ -767,6 +772,8 @@ impl Settings {
             devices_low: t.int("devices_low").map_or(d.devices_low, |n| n.clamp(1, 99) as u8),
             devices_only_low: t.flag("devices_only_low").unwrap_or(d.devices_only_low),
             talk_time: t.flag("talk_time").unwrap_or(d.talk_time),
+            lumbi_mic: t.flag("lumbi_mic").unwrap_or(d.lumbi_mic),
+            lumbi_wake: t.flag("lumbi_wake").unwrap_or(d.lumbi_wake),
             ai_shows: if t.text("ai_shows") == Some("left") { AiShows::Left } else { AiShows::Used },
             window_marks: t.flag("window_marks").unwrap_or(d.window_marks),
             end_task: t.flag("end_task").unwrap_or(d.end_task),
@@ -901,6 +908,8 @@ impl Settings {
             ("devices_low", Value::Int(self.devices_low.into())),
             ("devices_only_low", Value::Bool(self.devices_only_low)),
             ("talk_time", Value::Bool(self.talk_time)),
+            ("lumbi_mic", Value::Bool(self.lumbi_mic)),
+            ("lumbi_wake", Value::Bool(self.lumbi_wake)),
             ("window_marks", Value::Bool(self.window_marks)),
             ("end_task", Value::Bool(self.end_task)),
             ("drag_previews", Value::Bool(self.drag_previews)),
@@ -1106,6 +1115,8 @@ mod tests {
             devices_low: 10,
             devices_only_low: true,
             talk_time: true,
+            lumbi_mic: false,
+            lumbi_wake: true,
             window_marks: false,
             end_task: false,
             drag_previews: false,

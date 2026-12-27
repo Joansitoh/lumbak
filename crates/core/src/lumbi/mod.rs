@@ -1,6 +1,7 @@
 //! What Lumbi may do, and until when. A task owns one ticket, which stopping revokes. Nothing a worker, a model or a page
 //! sends back can start a task or approve a step.
 mod orders;
+pub mod spoken;
 pub use orders::{Action, App, Level, Page, Switch, parse};
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use std::time::{Duration, Instant};
@@ -8,6 +9,8 @@ use std::time::{Duration, Instant};
 /// How many steps a task may take, and how long: one order of the person's, or what a model does for them.
 pub const STEPS: u8 = 24;
 const LIMIT: Duration = Duration::from_secs(60);
+/// How long the person has to say an order once it listens: the microphone doesn't stay open for longer.
+const SAYING: Duration = Duration::from_secs(12);
 const LONG: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -67,7 +70,7 @@ impl Task {
         self.stop();
         self.step = 0;
         self.phase = if listen { Phase::Listening } else { Phase::Thinking };
-        self.issue(Instant::now() + LIMIT, None)
+        self.issue(Instant::now() + if listen { SAYING } else { LIMIT }, None)
     }
 
     /// The model takes it from here, which takes longer.

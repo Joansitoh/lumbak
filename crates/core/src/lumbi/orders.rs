@@ -212,6 +212,8 @@ pub fn parse(input: &str) -> Option<Action> {
     if matches!(stop.split(' ').next(), Some("stop" | "para" | "parate" | "cancel" | "cancela" | "cancelalo" | "cancelar" | "detente" | "parar" | "quieto")) {
         return Some(if stop.contains("otra cosa") || stop.contains("something else") { Action::Listen } else { Action::Stop });
     }
+    // (The end of such a stop, when it was said apart.)
+    if matches!(s, "otra cosa" | "vamos a hacer otra cosa" | "something else" | "let's do something else" | "lets do something else") { return Some(Action::Listen) }
     if input.chars().any(char::is_control) { return None }
     let written = |t: &str| words[said - t.split(' ').count()..said].iter().map(|w| w.0).collect::<Vec<_>>().join(" ");
     let action = match s {

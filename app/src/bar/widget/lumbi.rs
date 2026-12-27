@@ -10,6 +10,9 @@ use windows::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SYSTEM
 const OF: Widget = Widget::Lumbi;
 const IDLE: &str = include_str!("../../../../assets/brand/transparent/idle.svg");
 const EYES: Color = Color { A: 255, R: 31, G: 35, B: 43 };
+/// What an open microphone is marked with.
+const OPEN: Color = Color { A: 255, R: 224, G: 60, B: 60 };
+const MICROPHONE: &str = "\u{E720}";
 /// The box to type in and the keys; what is between two rows; and the most lines an answer has.
 const TALL: f32 = 40.0;
 const APART: f32 = 10.0;
@@ -18,6 +21,9 @@ const LINES: usize = 10;
 pub struct Face {
     pin: Pin,
     actor: Puppet,
+    /// There while the microphone is open.
+    mic: Surface,
+    hears: bool,
     phase: Phase,
     revision: usize,
     /// Where each key of the panel is, from its first line's corner.
@@ -29,10 +35,31 @@ pub(in crate::bar) struct Entry {
     line: Surface,
     caret: Plate,
     arrow: Surface,
+    /// Its key to speak, and what lights it.
+    speak: Option<(Surface, Surface)>,
 }
 
 /// The mascot in the head of the panel, and what it plays.
-pub(in crate::bar) struct Actor(Puppet, Phase);
+pub(in crate::bar) struct Actor(Puppet, Phase, Surface, bool);
+
+/// The microphone is open: a mark over the corner of whatever is as wide as `side`.
+fn mark(bar: &Bar, painter: &Painter, (x, y): (f32, f32)) -> Result<Surface> {
+    let side = bar.px(16.0);
+    let mark = Surface::new(painter, side as u32, side as u32)?;
+    let glyph = Text::glyphs(painter, bar.px(9.0), WHITE)?;
+    mark.place((x - side).round(), y.round())?;
+    mark.paint(|dc| {
+        fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: side / 2.0 }, OPEN)?;
+        middle(dc, &glyph, MICROPHONE, (0.0, 0.0), side)
+    })?;
+    mark.visual().SetOpacity(0.0)?;
+    Ok(mark)
+}
+
+fn middle(dc: &Context, glyph: &Text, sign: &str, (x, y): (f32, f32), side: f32) -> Result<()> {
+    let (w, h) = glyph.measure(sign)?;
+    glyph.draw(dc, sign, x + ((side - w) / 2.0).round(), y + ((side - h) / 2.0).round(), side)
+}
 
 fn motion(phase: Phase) -> Vec<gesture::Gesture<'static>> {
     let mut on = windows::core::BOOL(1);
@@ -87,13 +114,19 @@ impl Bar {
             let at = Foothold { mid: w / 2.0, foot: h / 2.0 + side * 0.21, side };
             let actor = Puppet::new(painter, side, EYES, at, &motion(phase))?;
             pin.visual().Children()?.InsertAtTop(actor.visual())?;
+            let mic = mark(self, painter, ((w + side) / 2.0, (h - side) / 2.0))?;
+            pin.visual().Children()?.InsertAtTop(mic.visual())?;
             let shown = &mut self.widgets[OF as usize];
             pin.on(&shown.glass, across)?;
             pin.put(-side / 2.0)?;
             shown.shows = true;
             shown.own = Some((side, side));
-            self.lumbi = Some(Face { pin, actor, phase, revision: 0, keys: Vec::new() });
+            self.lumbi = Some(Face { pin, actor, mic, hears: false, phase, revision: 0, keys: Vec::new() });
             self.lay()?;
+        }
+        if let Some(face) = &mut self.lumbi && face.hears != state.hears {
+            face.hears = state.hears;
+            face.mic.fade(if state.hears { 1.0 } else { 0.0 })?;
         }
         if let Some(face) = &mut self.lumbi && face.phase != phase {
             face.phase = phase;
@@ -104,6 +137,12 @@ impl Bar {
             self.lumbi_panel(state, painter)?;
         }
         Ok(())
+    }
+
+    /// The pointer is on its panel.
+    pub fn lumbi_pointed(&self) -> bool {
+        let at = self.panel_at(PANEL);
+        self.opened() == Some(PANEL) && self.pointer.is_some_and(|(x, y)| x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h)
     }
 
     pub(super) fn turn_lumbi(&self, open: bool) -> Result<()> {
@@ -134,7 +173,9 @@ impl Bar {
                 let mut row = self.words(OF, "head", (top + self.px(25.0), top + h, 0.0), |dc| self.title.draw(dc, label, text, top, w - text))?;
                 let actor = Puppet::new(painter, h, EYES, Foothold { mid: h / 2.0, foot: top + self.px(30.0), side: h }, &motion(phase))?;
                 row.piece.surface.visual().Children()?.InsertAtTop(actor.visual())?;
-                row.has = Has::Mascot(Box::new(Actor(actor, phase)));
+                let mic = mark(self, painter, (h, top))?;
+                row.piece.surface.visual().Children()?.InsertAtTop(mic.visual())?;
+                row.has = Has::Mascot(Box::new(Actor(actor, phase, mic, false)));
                 row
             }
         };
@@ -142,6 +183,10 @@ impl Bar {
             actor.1 = phase;
             let old = actor.0.play(painter, &motion(phase))?;
             self.bin(old);
+        }
+        if let Has::Mascot(actor) = &mut head.has && actor.3 != state.hears {
+            actor.3 = state.hears;
+            actor.2.fade(if state.hears { 1.0 } else { 0.0 })?;
         }
         board.push(head);
         let mut y = top + self.px(25.0);
@@ -170,31 +215,44 @@ impl Bar {
         }
 
         let field = Shape { x: 0.0, y: 0.0, w, h, r: self.round(10.0) };
-        let entry = match board.take("entry") {
+        let (name, ends) = if state.speaks { ("entry, or speak", 2.0 * h) } else { ("entry", h) };
+        let entry = match board.take(name) {
             Some(row) => row,
             None => {
-                let mut row = self.words(OF, "entry", (h, h, 0.0), |dc| fill(dc, field, Color { A: 35, ..WHITE }))?;
-                let line = Surface::new(painter, (w - h - self.px(14.0)) as u32, h as u32)?;
+                let mut row = self.words(OF, name, (h, h, 0.0), |dc| fill(dc, field, Color { A: 35, ..WHITE }))?;
+                let line = Surface::new(painter, (w - ends - self.px(14.0)) as u32, h as u32)?;
                 line.place(self.px(14.0), 0.0)?;
                 let caret = Plate::new(painter, Shape { x: 0.0, y: self.px(11.0), w: self.px(2.0), h: self.px(18.0), r: self.px(1.0) }, accent::LIVE)?;
                 line.visual().Children()?.InsertAtTop(caret.visual())?;
                 let arrow = Surface::new(painter, h as u32, h as u32)?;
                 arrow.place(w - h, 0.0)?;
-                let (aw, ah) = self.glyph.measure("\u{E724}")?;
-                arrow.paint(|dc| self.glyph.draw(dc, "\u{E724}", ((h - aw) / 2.0).round(), ((h - ah) / 2.0).round(), h))?;
+                arrow.paint(|dc| middle(dc, &self.glyph, "\u{E724}", (0.0, 0.0), h))?;
                 let on = row.piece.surface.visual().Children()?;
                 on.InsertAtTop(line.visual())?;
                 on.InsertAtTop(arrow.visual())?;
-                row.has = Has::Command(Box::new(Entry { line, caret, arrow }));
+                let speak = if state.speaks {
+                    let (lit, sign, pad) = (Surface::new(painter, h as u32, h as u32)?, Surface::new(painter, h as u32, h as u32)?, self.px(5.0));
+                    lit.paint(|dc| fill(dc, Shape { x: pad, y: pad, w: h - 2.0 * pad, h: h - 2.0 * pad, r: h / 2.0 - pad }, OPEN))?;
+                    sign.paint(|dc| middle(dc, &self.glyph, MICROPHONE, (0.0, 0.0), h))?;
+                    lit.visual().SetOpacity(0.0)?;
+                    for one in [&lit, &sign] {
+                        one.place(w - 2.0 * h, 0.0)?;
+                        on.InsertAtTop(one.visual())?;
+                    }
+                    Some((lit, sign))
+                } else { None };
+                row.has = Has::Command(Box::new(Entry { line, caret, arrow, speak }));
                 row
             }
         };
         if let Has::Command(e) = &entry.has {
             start::written(&e.line, &e.caret, &self.face, &state.field, crate::say("Type an order", "Escribe una orden"), self.screen.scale)?;
             e.arrow.fade(if state.field.text().is_empty() { 0.4 } else { 1.0 })?;
+            if let Some((lit, _)) = &e.speak { lit.fade(if phase == Phase::Listening { 1.0 } else { 0.0 })?; }
         }
         board.push(entry);
-        let mut keys = vec![(Shape { y, ..field }, Key::Field), (Shape { x: w - h, y, w: h, ..field }, Key::Send)];
+        let mut keys = vec![(Shape { y, w: w - ends, ..field }, Key::Field), (Shape { x: w - h, y, w: h, ..field }, Key::Send)];
+        if state.speaks { keys.push((Shape { x: w - 2.0 * h, y, w: h, ..field }, Key::Speak)); }
         y += h + gap;
 
         // With something going on, a stop as wide as there is room for; and beside it the yes, if it asks.
@@ -265,7 +323,7 @@ mod tests {
                     let hit = t.bar.hit(at.x + t.bar.px(EDGE) + a.x + a.w/2.0, at.y + t.bar.px(EDGE) + a.y + a.h/2.0);
                     assert!(hit == Some(Hit::Lumbi(*key)), "{look:?} {position:?} {second}");
                 }
-                if second == 13 || (second == 1 && position == Edge::Bottom) {
+                if second == 13 || (matches!(second, 1 | 7) && position == Edge::Bottom) {
                     looked_at(&t, &format!("lumbi-{look:?}-{position:?}-{second}"))?;
                 }
             }

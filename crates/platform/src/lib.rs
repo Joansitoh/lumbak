@@ -15,6 +15,7 @@ pub mod devices;
 pub mod dialog;
 mod discord;
 pub mod drops;
+pub mod ear;
 pub mod eyedrop;
 pub mod flyouts;
 pub mod fullscreen;
