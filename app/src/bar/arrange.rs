@@ -5,6 +5,7 @@
 //! What is dragged follows the pointer at once (a spring would lag behind it), and what makes room for
 //! it goes on springs. Nothing is painted. The apps change places as they are passed, on every bar;
 //! the pills do only here until the button comes up, so that Esc leaves them as they were.
+use super::sections::Home;
 use super::*;
 use lumbak_compose::Pin;
 use lumbak_core::folders::{self, HOLD, Over};
@@ -83,7 +84,8 @@ impl Bar {
             mark.fade(0.75)?;
             Ok(Grip { mark, _pin: pin })
         };
-        self.grips = self.glasses().into_iter().map(grip).collect::<Result<_>>()?;
+        // (The apps at the sides stay there: only the parts have an order.)
+        self.grips = self.glasses().into_iter().take(Part::ALL.len()).map(grip).collect::<Result<_>>()?;
         self.open(Some(Panel::Arrange))
     }
 
@@ -104,10 +106,11 @@ impl Bar {
         Ok(())
     }
 
-    /// The pills, in the order of [`Part`].
-    pub(super) fn glasses(&self) -> [&Glass; Part::ALL.len()] {
+    /// The pills, in the order of a [`Row`]: those of the apps' sections at the sides only if there are any.
+    pub(super) fn glasses(&self) -> Vec<&Glass> {
         let [load, ai, devices] = &self.widgets;
-        [&load.glass, &self.pill, &self.apps, &self.status, &self.clock, &ai.glass, &devices.glass]
+        let parts = [&load.glass, &self.pill, &self.apps, &self.status, &self.clock, &ai.glass, &devices.glass];
+        parts.into_iter().chain(self.wing_glasses()).collect()
     }
 
     /// The parts from the left: as chosen, or as they would be with the one in the hand let go now.
@@ -179,7 +182,7 @@ impl Bar {
     pub fn grasp(&mut self, x: f32, y: f32) {
         let row = self.shapes();
         let (held, left) = match self.hit(x, y) {
-            Some(Hit::App(n)) => (Held::App(self.shown[n].0.clone()), self.run(row[Part::Apps as usize]).0 + self.tile_at(n)),
+            Some(Hit::App(n)) => (Held::App(self.shown[n].0.clone()), self.run(row[self.pill_with(n)]).0 + self.tile_at(n)),
             Some(Hit::Part(part)) => {
                 // (A widget's pill takes no place while it is out of sight.)
                 let parts: Vec<Part> = self.order().into_iter().filter(|p| self.has(*p)).collect();
@@ -229,22 +232,25 @@ impl Bar {
             self.lay()?;
             let visual = self.tiles[n].visual();
             visual.Parent()?.Children()?.Remove(visual)?;
-            self.hold_tile(visual)?; // over the others
+            self.hold_tile(visual, self.section_of(n))?; // over the others
         }
-        let (first, slot) = (self.tile_at(0), self.step());
-        let mut x = left - self.run(self.shapes()[Part::Apps as usize]).0 - first;
-        // The places it can go to: on a flat bar, those of the row it is in.
+        // The places it can go to: those of its section and, on a flat bar, of the row it is in.
         // ponytail: it can't be taken to another row; the wheel, or a rest on an arrow, could turn them under it.
-        let before = n - n % self.each();
-        let most = slot * ((self.tiles.len() - before).min(self.each()) - 1) as f32;
-        let (to_x, to_y) = self.pair((first + x.clamp(0.0, most), self.pair(self.tile_to(n)).1));
+        let those = self.those_in(self.section_of(n));
+        let before = those.start + (n - those.start) / self.each() * self.each();
+        let many = (those.end - before).min(self.each());
+        let (first, slot) = (self.tile_at(before), self.step());
+        let x = left - self.run(self.shapes()[self.pill_with(n)]).0 - first;
+        let within = x.clamp(0.0, slot * (many - 1) as f32);
+        let (to_x, to_y) = self.pair((first + within, self.pair(self.tile_to(n)).1));
         self.tiles[n].put(to_x, to_y)?;
-        if self.flat() {
-            x = x.clamp(0.0, most) + slot * before as f32;
-        }
         // (A flat bar has no folders. What comes from another program goes in none: over an open app it may be for that one.)
         let comes = self.shown[n].0 == COMING;
-        let over = folders::over(x / slot, n, self.tiles.len(), |k| if comes { self.has_windows(k) } else { !self.flat() && folders::joins(&self.shown[n].0, &self.shown[k].0) });
+        let joins = |k: usize| if comes { self.has_windows(before + k) } else { !self.flat() && folders::joins(&self.shown[n].0, &self.shown[before + k].0) };
+        let over = match folders::over(if self.flat() { within } else { x } / slot, n - before, many, joins) {
+            Over::Place(k) => Over::Place(before + k),
+            Over::On(k) => Over::On(before + k),
+        };
         let on = if let Over::On(k) = over { Some(self.shown[k].0.clone()) } else { None };
         let Some(hand) = self.hand.as_mut() else { return Ok(None) };
         if hand.onto.as_ref().map(|o| &o.0) != on.as_ref() {
@@ -328,11 +334,12 @@ impl Bar {
         }))
     }
 
-    /// The bar is about to show the apps in `now`. If they are those it shows in another order, each
-    /// tile goes to its new place, with its mark, and nothing is painted.
-    pub(super) fn reseat(&mut self, now: &[(String, Marks)]) -> Result<()> {
+    /// The bar is about to show the apps in `now`, and those it shows were in `homes`. If they are the same in other places,
+    /// each tile goes to its new one, with its mark, and nothing is painted.
+    pub(super) fn reseat(&mut self, now: &[(String, Marks)], homes: &[Home]) -> Result<()> {
         let from: Option<Vec<usize>> = now.iter().map(|(app, _)| self.shown.iter().position(|s| s.0 == *app)).collect();
-        let Some(from) = from.filter(|from| from.len() == self.shown.len() && !from.is_sorted()) else { return Ok(()) };
+        let moved = |from: &Vec<usize>| from.iter().enumerate().any(|(i, n)| homes[*n] != self.home(i));
+        let Some(from) = from.filter(|from| from.len() == self.shown.len() && moved(from)) else { return Ok(()) };
         let all = std::mem::take(&mut self.shown).into_iter().zip(std::mem::take(&mut self.tiles)).zip(std::mem::take(&mut self.marks));
         let mut all: Vec<_> = all.map(Some).collect();
         for n in &from {
@@ -345,8 +352,10 @@ impl Bar {
         // (The one in the hand is where the pointer has it. The marks are `show`'s.)
         let carried = self.carried();
         let mut gone = Vec::new();
-        for (i, tile) in self.tiles.iter().enumerate().filter(|(i, _)| from[*i] != *i && Some(*i) != carried) {
-            gone.extend(self.reseat_tile(tile, self.tile_to(from[i]), self.tile_to(i))?);
+        for (i, tile) in self.tiles.iter().enumerate() {
+            if let Some(there) = self.leaves(tile, homes[from[i]], i, Some(i) == carried)? {
+                gone.extend(self.reseat_tile(tile, there, self.home(i))?);
+            }
         }
         if !gone.is_empty() {
             self.bin(gone);

@@ -71,18 +71,19 @@ impl Seen {
         Ok(seen)
     }
 
-    fn app(n: usize) -> String {
+    pub fn app(n: usize) -> String {
         format!(r"C:\Made up\{n}.exe")
     }
 
     /// The window in front is that one: 2 of the second app, 3 of the third, 4 to 6 of the fourth.
     pub fn show(&mut self, front: isize) -> Result<()> {
         let windows: [&[isize]; 5] = [&[], &[2], &[3], &[4, 5, 6], &[7, 8]];
-        let apps: Vec<Button> = windows
+        let mut apps: Vec<Button> = windows
             .iter()
             .enumerate()
             .map(|(n, all)| Button { app: Self::app(n), windows: all.iter().map(|hwnd| Win { hwnd: *hwnd, title: String::new(), app: Self::app(n), minimized: false }).collect(), recent: 0 })
             .collect();
+        sections::sort(&mut apps);
         self.bar.show(&self.painter, &mut self.icons, &apps, front)
     }
 

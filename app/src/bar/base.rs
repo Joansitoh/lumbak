@@ -107,8 +107,8 @@ impl Bar {
         if down {
             b.pressed = b.on;
         }
-        if self.hot.is_some() {
-            self.light.fade(if down { RESTING } else { 1.0 })?;
+        if let Some(hot) = self.hot {
+            self.light_in(self.lit_in(hot)).fade(if down { RESTING } else { 1.0 })?;
         }
         self.lay_base()
     }

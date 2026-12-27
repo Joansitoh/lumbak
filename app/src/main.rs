@@ -130,6 +130,7 @@ use lumbak_core::month::{self, Date};
 use lumbak_core::offers::Do;
 use lumbak_core::pill::{self, Face};
 use lumbak_core::played::{self, Played};
+use lumbak_core::sections::Section;
 use lumbak_core::settings::{self, Settings, Widget};
 use lumbak_core::state::{self, State};
 use lumbak_core::switch::Takes;
@@ -1157,6 +1158,8 @@ struct Apps {
     all: Vec<wins::Button>,
     /// Something is being dragged onto a bar: it has a place among them, as [`state::COMING`].
     coming: bool,
+    /// With the apps in sections, the one that is for.
+    coming_to: Section,
     /// (While the keyboard is with one of our bars, for something open on it, the one that had it before.)
     front: isize,
     /// And whether it is with one of our bars now.
@@ -1175,7 +1178,7 @@ impl Apps {
         let now = wins::list_windows(&mut self.keys);
         self.fronted(now.active);
         self.stack = if chosen.apps_by_monitor { now.windows.iter().map(|w| w.hwnd).collect() } else { Vec::new() };
-        self.place(wins::buttons(now.windows, &order), &order, pins, is_flat(chosen));
+        self.place(wins::buttons(now.windows, &order), &order, pins, chosen);
     }
 
     /// That window is in front. What opens on a bar takes the keyboard only to know when to go: the app in front keeps its
@@ -1195,11 +1198,12 @@ impl Apps {
     /// The same, and they had this order before.
     fn reorder(&mut self, order: &[String], pins: &State, chosen: &Settings) {
         let open = std::mem::take(&mut self.all).into_iter().filter(|b| !b.windows.is_empty()).collect();
-        self.place(open, order, pins, is_flat(chosen));
+        self.place(open, order, pins, chosen);
     }
 
-    /// (A flat bar has no folders: their apps are pins there.)
-    fn place(&mut self, mut open: Vec<wins::Button>, order: &[String], pins: &State, flat: bool) {
+    /// (A flat bar has no folders, nor sections: their apps are pins there, all in one row.)
+    fn place(&mut self, mut open: Vec<wins::Button>, order: &[String], pins: &State, chosen: &Settings) {
+        let flat = is_flat(chosen);
         folders::lend(&mut open);
         if self.coming {
             open.push(wins::Button { app: state::COMING.into(), windows: Vec::new(), recent: 0 });
@@ -1222,6 +1226,7 @@ impl Apps {
             }
         };
         self.list = folding::fold(&names, if flat { &[] } else { &pins.folders }).into_iter().map(of).collect();
+        bar::sections::split(&mut self.list, (chosen.apps_split && !flat).then_some((pins, self.coming_to)));
         self.share(pins);
         overflow::fill(self);
     }
@@ -1277,6 +1282,7 @@ impl Apps {
         let at = |n: usize| shown.get(n).and_then(|app| self.list.iter().position(|b| b.app == app.app));
         if let (Some(from), Some(to)) = (at(from), at(to.min(shown.len().saturating_sub(1)))) {
             lumbak_core::order::shift(&mut self.list, from, to);
+            bar::sections::sort(&mut self.list);
         }
     }
 
@@ -2715,14 +2721,16 @@ fn run() -> Result<()> {
                                 open.tell(&painter, &chosen)?;
                             }
                         }
-                        (choice @ (Act::Pin | Act::Unpin | Act::Undo), Some(b)) => {
+                        (choice @ (Act::Pin | Act::Unpin | Act::Undo | Act::Send(_)), Some(b)) => {
                             match choice {
                                 // It stays where it is: after the pins there are before it.
                                 Act::Pin => {
                                     let before = apps.list.iter().take_while(|a| !wins::same_key(&a.app, &b.app)).flat_map(|a| folding::inside(&a.app)).filter(|a| state::is_pinned(&pins, a)).count();
+                                    state::order_pins(&mut pins, &folding::unfold(apps.list.iter().map(|b| &b.app)));
                                     state::pin(&mut pins, &b.app, Some(before))
                                 }
                                 Act::Undo => folding::undo(&mut pins, &b.app),
+                                Act::Send(to) => _ = lumbak_core::sections::send(&mut pins, &b.app, to, &folding::unfold(apps.list.iter().map(|b| &b.app))),
                                 _ => state::unpin(&mut pins, &b.app),
                             }
                             if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| pins.save(dir))) {

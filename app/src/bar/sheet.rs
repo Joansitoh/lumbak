@@ -1137,6 +1137,12 @@ impl Plan<'_> {
                 let top = self.part("\u{E71D}", "Apps", x, end + between, inner, false)?;
                 let end = self.rows(x, top, inner, &[
                 (
+                    say("Split the apps", "Separar las apps"),
+                    say("At the left, in the middle and at the right: right-click one.", "A la izquierda, en el centro y a la derecha: clic derecho en una."),
+                    Control::Switch(chosen.apps_split, Some(with(&|s| s.apps_split ^= true))),
+                    ours,
+                ),
+                (
                     say("A mark for each window", "Una marca por ventana"),
                     say("Up to three under an app. Off, a single one.", "Hasta tres bajo cada app. Apagado, una sola."),
                     Control::Switch(chosen.window_marks, Some(with(&|s| s.window_marks ^= true))),
@@ -2552,7 +2558,7 @@ mod tests {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };
-                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, s.clock_date, (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order);
+                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), (s.window_marks, s.apps_split), s.clock_date, (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), s.order);
                 assert!(asleep(to) == asleep(&from), "{}", entry.name);
                 // What a click would change, all together.
                 read.screens = if to.screens != from.screens { to.screens } else { read.screens };

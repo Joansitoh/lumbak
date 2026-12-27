@@ -177,6 +177,8 @@ pub fn order_pins(s: &mut State, bar: &[String]) {
 /// `apps` were let go on the bar, whose apps are `bar` with [`COMING`] where they land (last, without it): they are pinned
 /// there, in their order, wherever they were before, also in a folder. The bar's apps from then on.
 pub fn land(s: &mut State, apps: &[String], bar: &[String]) -> Vec<String> {
+    // (With the apps in sections the pins may still have an order of before that.)
+    order_pins(s, bar);
     let mut bar: Vec<String> = bar.iter().filter(|b| find(apps, b).is_none()).cloned().collect();
     apps.iter().for_each(|app| unpin(s, app));
     let at = find(&bar, COMING).unwrap_or(bar.len());
@@ -312,6 +314,13 @@ mod tests {
         unpin(&mut s, "not there");
         assert_eq!(s.pins, ["d", "c", "a"]);
         assert!(is_pinned(&s, "D") && !is_pinned(&s, "b"));
+    }
+
+    #[test]
+    fn what_lands_is_pinned_where_the_bar_shows_it_whatever_the_pins_order_was() {
+        let mut s = State { pins: keys(&["c", "a"]), pins_right: keys(&["c"]), ..State::default() };
+        land(&mut s, &keys(&["x"]), &keys(&["a", COMING, "c"]));
+        assert_eq!(s.pins, ["a", "x", "c"]);
     }
 
     /// The pins, and the bar as it is arranged from them, after `apps` land on `bar`; `x` and `y` are open and not pinned.

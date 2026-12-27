@@ -117,6 +117,18 @@ Fechar as {many} janelas
 Minimize all
 Minimizar todas
 
+At the left
+À esquerda
+
+At the right
+À direita
+
+At the top
+Em cima
+
+At the bottom
+Embaixo
+
 Close window
 Fechar janela
 
@@ -745,6 +757,12 @@ Quem canta, embaixo do nome da música.
 
 This look has no main pill.
 Este estilo não tem pílula principal.
+
+Split the apps
+Separar os apps
+
+At the left, in the middle and at the right: right-click one.
+À esquerda, no centro e à direita: clique direito em um.
 
 A mark for each window
 Uma marca por janela

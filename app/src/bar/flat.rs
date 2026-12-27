@@ -393,7 +393,7 @@ impl Bar {
         let y = self.screen.deep() - self.px(self.lift) + self.sunk() - h;
         let at = |x: f32, end: f32| Shape { x, y, w: end - x, h, r: 0.0 };
         let [load, ai, devices] = row.widgets.map(|s| at(s.x, s.end()));
-        [load, at(0.0, 0.0), at(0.0, row.apps.end()), at(row.tray.x, row.signs.end()), at(row.clock.x, row.clock.end()), ai, devices].map(|s| self.screen.turn(s))
+        [load, at(0.0, 0.0), at(0.0, row.apps.end()), at(row.tray.x, row.signs.end()), at(row.clock.x, row.clock.end()), ai, devices, at(0.0, 0.0), at(0.0, 0.0)].map(|s| self.screen.turn(s))
     }
 
     /// The stretch of the flat bar that is `on`'s. (An app's is the same with its row in sight or not.)

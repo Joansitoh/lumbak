@@ -276,7 +276,7 @@ Which of today's settings count here (the others are asleep in the settings wind
 | `hide_automatically`, `screens`, `alt_tab`, `start_with_windows`, `widgets`, `load_*` and `ai_*`, `clock_seconds`, `click_cycles`, `drag_previews`, `language` | as in any look |
 | `position` | top is Windows 10's too (K): the same bar with the line still at the buttons' foot (K), panels falling from it. In v2 too (`ARCHITECTURE.md`, "At the other edges"): in the volume flyout the outputs unfold under the slider. Left and right are too, below |
 | `app_names` | wide buttons: step 8 |
-| `islands_glass`, `corners`, `pill_*`, `quiet_banners`, `start_menu`, `window_marks`, `clock_date`, `order` | not read: the look decides |
+| `islands_glass`, `corners`, `pill_*`, `quiet_banners`, `start_menu`, `apps_split`, `window_marks`, `clock_date`, `order` | not read: the look decides |
 
 | v2 lacks | Where |
 |---|---|

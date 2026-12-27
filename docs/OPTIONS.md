@@ -63,6 +63,7 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Start: what it shows (`start_pins`, `start_used`, `start_greeting`, `start_user`, `start_power`) | Each on or off; the most used off to begin with | Whoever has the pins on the bar doesn't need them twice; whoever never turns the PC off there wants no button for it. The greeting is only the main pill's. The owner asked for it |
 | Start: Windows' pinned apps too (`start_windows`) | On · Off | What is pinned from Windows itself ("Pin to Start" on a shortcut) shows after lumbak's own pins. Off, only lumbak's. The owner asked for it |
 | Start with Windows | On · Off | Trying it without committing to it |
+| Split the apps (`apps_split`) | Off · On | One group in the middle as ever; or up to three, at the left, in the middle and at the right, for whoever keeps some apps apart. Which one each pin is in is said in its menu, and kept in `state.toml` (`pins_left`, `pins_right`) also while it is off. The owner asked for it |
 | A mark for each window (`window_marks`) | On · Off | Under an app, one for each window up to three; or one for all, as in Windows |
 | End task in an app's menu (`end_task`) | On · Off | The right click on an app with a window can cut its process at once, as Task Manager does. On, as the owner asked; off for who fears a slip of the hand: nothing is asked before |
 | A click goes round the windows (`click_cycles`) | On · Off | On the app in front: to its next window, or out of the way as in Windows. With one window, always out of the way |

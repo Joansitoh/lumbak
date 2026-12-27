@@ -9,6 +9,7 @@ use super::*;
 use lumbak_compose::{Piece, Stand, rise};
 use lumbak_core::folders;
 use lumbak_core::offers;
+use lumbak_core::sections::Section;
 use lumbak_core::settings::Widget;
 use std::time::{Duration, Instant};
 
@@ -61,6 +62,8 @@ pub enum Act {
     Undo,
     /// Its name is written, in the open folder.
     Rename,
+    /// To that section of the bar.
+    Send(Section),
     /// To that widget's place in the settings; and off the bar with it.
     Configure(Widget),
     Hide(Widget),
@@ -170,6 +173,18 @@ fn groups(of: Option<Of>, loose: bool, end: bool) -> Vec<Vec<Item>> {
     all
 }
 
+/// The places of an app on a bar with its apps in sections, which may stand: the one where it is has a mark. (An app that isn't
+/// pinned is in the middle, and it `can` go nowhere.)
+fn places(now: Section, stands: bool, can: bool) -> Vec<Item> {
+    let item = |to, sign, name: &str| Item { act: Act::Send(to), sign: if to == now { "\u{E73E}" } else { sign }, name: name.to_string(), able: can };
+    let middle = item(Section::Centre, "\u{E8E3}", crate::say("In the middle", "En el centro"));
+    if stands {
+        vec![item(Section::Left, "\u{E74A}", crate::say("At the top", "Arriba")), middle, item(Section::Right, "\u{E74B}", crate::say("At the bottom", "Abajo"))]
+    } else {
+        vec![item(Section::Left, "\u{E8E4}", crate::say("At the left", "A la izquierda")), middle, item(Section::Right, "\u{E8E2}", crate::say("At the right", "A la derecha"))]
+    }
+}
+
 /// The top left corner of a menu of that size asked for at `x`, `y`: its middle over the point, its
 /// foot there or, down on the bar, over it (`over`); and all of it on the screen, `air` from its sides.
 fn place((w, h): (f32, f32), (x, y): (f32, f32), over: f32, (wide, high): (f32, f32), air: f32) -> (f32, f32) {
@@ -271,6 +286,12 @@ impl Bar {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let mut groups = groups(about.map(|a| a.of), self.open == Some(Panel::Arrange), self.chosen.end_task);
+        if let Some(About { on: Hit::App(n), of: Of::App(b, pinned), .. }) = about
+            && self.chosen.apps_split
+            && !self.flat()
+        {
+            groups.insert(1, places(self.section_of(*n), self.stands(), *pinned || folders::is(&b.app)));
+        }
         // (A flat bar has one order: Windows'.)
         groups.iter_mut().filter(|_| self.flat()).for_each(|g| g.retain(|item| item.act != Act::Arrange));
         // (Without that the settings would be alone between two lines: the Task Manager is with them.)
@@ -512,6 +533,13 @@ mod tests {
     fn a_folder_is_named_and_made_ones_own_and_apart_from_that_undone() {
         let groups: Vec<Vec<Act>> = groups(Some(Of::App(&button("folder:1\na.exe\nb.exe", &[false, false]), false)), false, false).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
         assert_eq!(groups, [vec![Act::Rename, Act::Icon], vec![Act::Undo]]);
+    }
+
+    #[test]
+    fn the_place_where_an_app_is_has_a_mark() {
+        let marked = |now| places(now, false, true).iter().map(|i| i.sign == "\u{E73E}").collect::<Vec<_>>();
+        assert_eq!(Section::ALL.map(marked), [[true, false, false], [false, true, false], [false, false, true]]);
+        assert!(places(Section::Centre, true, false).iter().all(|i| !i.able));
     }
 
     #[test]
