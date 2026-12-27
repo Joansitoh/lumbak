@@ -39,9 +39,6 @@ Não incomodar ativado
 Do not disturb is off
 Não incomodar desativado
 
-1 notification
-1 notificação
-
 {many} notifications
 {many} notificações
 
