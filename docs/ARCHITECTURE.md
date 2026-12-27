@@ -273,13 +273,10 @@ them stays a plain list.
 `--fake-stacks` plays all of it, made up, in some 50 s.
 
 **The quick settings** are the status pill, grown the same way (`app/src/bar/quick.rs`), in up to four sections, which the user
-chooses and orders: the *wide tiles*, two in a row, each with how it is under its name and a list that opens by its row, one at a
-time; the *sliders*, the volume (its glyph mutes, and a button under it opens the volume mixer) and one for each screen whose brightness can be set; the *small tiles*, four in a
+chooses and orders: the *wide tiles*, two in a row, each with how it is under its name and an arrow, where it has more to say or to choose, that opens its *subview* (below); the *sliders*, the volume (its glyph mutes, and a button under it goes to the volume of each app) and one for each screen whose brightness can be set; the *small tiles*, four in a
 row; and the *foot*, always the last: the battery, lumbak's settings, locking, and leaving (sleep, restart, shut down: asked
 for twice, the power button and then which). The panel is as high as it has to be, and never higher than its room: then the
-small tiles go in pages, with dots under them and the wheel over them. One panel is open at a time. What opens a list stays where it was, to
-shut it with another click (`Asked::over`): a panel that stands on the bar grows upwards, so its lists open over what was clicked, and their
-arrows point there; in one that hangs they open under it.
+small tiles go in pages, with dots under them and the wheel over them. One panel is open at a time.
 
 `lumbak_core::quick` is the one table of the tiles: their names in `settings.toml`, whether a PC has each, what a press on it does,
 and where everything goes in the panel (`lay`), with tests. `app/src/quick.rs` does it, for this panel and for the tiles of Windows 10's
@@ -287,16 +284,17 @@ notifications alike.
 
 | Tile | A press | How | Shown |
 |---|---|---|---|
-| Network | Switches the Wi-Fi; without one, its list. The list goes to Windows' networks and its settings | WinRT's radios. `ms-availablenetworks:` isn't documented | Always |
-| Bluetooth | Switches it. The list has what is connected | WinRT's radios | With one |
-| Sound | Its list: another output | `IPolicyConfig`, **not documented** (`platform::outputs`) | With an output |
-| Power | Its list: another power mode. Without modes it opens Windows' page | `PowerSetUserConfiguredACPowerMode` and the battery's twin, documented for Windows 11 and looked for by name | Always |
+| Network | Switches the Wi-Fi; without one, its subview, which says the network it is on and goes to Windows' networks and its settings | WinRT's radios. `ms-availablenetworks:` isn't documented | Always |
+| Bluetooth | Switches it. Its subview has what is connected | WinRT's radios | With one |
+| Sound | Its subview: another output, and the volume of each app | `IPolicyConfig`, **not documented** (`platform::outputs`) | With an output |
+| Power | Its subview: another power mode. Without modes it opens Windows' page | `PowerSetUserConfiguredACPowerMode` and the battery's twin, documented for Windows 11 and looked for by name | Always |
 | Quiet | Switches do not disturb | **Not documented** (`notes::set_quiet`, v1's) | Always; where it can't be read, it opens Windows' page |
 | Dark | Switches apps and Windows, light or dark | Two values of the user's own registry and the word that they changed: v1's way, **not documented** for writing | Always, the same |
 | Keep awake | Neither the screen nor the PC sleeps, until it is off or lumbak ends | `SetThreadExecutionState`, by the loop's thread, which is the one that lasts | Always |
 | Pick colour | The next click on the screen copies the colour under it as `#RRGGBB`, and the pill says so; the right button, or half a minute, leaves it | A mouse hook that lives only that long (`platform::eyedrop`) | Always |
 | Night light, energy saver, airplane, hotspot, accessibility, captions, sharing, all settings | Open their page of Windows' settings | `ms-settings:`. No documented way switches them | Saver with a battery; airplane with a radio; hotspot with Wi-Fi |
 | Screenshot, cast, project | Open Windows' own | `ms-screenclip:`; the other two addresses aren't documented, and are Windows 10's own | Always |
+| System, AI usage, peripherals | Their subview: the panel of that widget, also when it isn't on the bar | The widget's own lines (`Bar::in_subview`) | Only once added. Not in the looks of Windows |
 
 A shortcut has a small mark in its corner: it never looks like a switch. An address is a fixed text of ours. One that switches shows it at
 once and Windows is asked again after: what it says is what stays. How things are is read on a worker thread when the panel opens (the
@@ -305,11 +303,34 @@ mode (`PowerRegisterForEffectivePowerModeNotifications`, which has a thread of W
 with the panel shut none of it is read. A slider follows the pointer while the button is down; Windows is told off the loop, and
 only the newest value waits while one is being told.
 
-*The volume mixer* is one of those lists, and opens in place of another: a row for each app that holds a session on the default output, with its icon, its
+*A subview* (`app/src/bar/quick/subview.rs`) takes the place of all the rest in the same panel: a head with the way back, the tile's sign and name, and at its
+end what it needs (its switch, a button), and under it its content. The first view leaves to the left as it comes from the right, and back is the reverse; the
+sign and the name are in both, so they travel, and scale, from the tile to the head. The panel goes to the new height on its spring, with its side against the bar where
+it was, and never past the screen: then what is under the head rolls (`core::subview`: how much shows, how far it rolls and what of it can be clicked, with tests).
+The arrow, Esc, Backspace and the mouse's back button go back; a panel that shuts opens again at the first view; the edit mode has none. With the clock in the pill the
+month leaves with the first view. There is one a tile, and `Pieces::view` is which.
+
+Another subview is:
+1. A tile in `core::quick::Tile` (its name in the settings, whether a PC has it, and `Does::View` for a press on it if it has nothing to switch), with
+   `State::views` true for it; what it is called and its sign are `says`'s, and what the settings say of it `sheet::tiles::about`'s. The compiler asks for each.
+2. What is at the end of its head: a line in `subview::head` (`Aside`: nothing, its switch, or a button with the `Spot` it answers).
+3. Its content. If it is rows, they are an arm of `subview::items` and there is no more to do. If it is something else (a list of messages with a field to write in),
+   it is another kind of `Content`: who tells it lays it on its `Stand` from its own top, and leaves in the `Body` how `long` it is and its `spots`, from that top too.
+   The way in and back, the height, the rolling and which spots show are the same for all. What comes later (an answer from the net) tells the body again and ends in `subview_settle`,
+   as `in_subview` does.
+4. What it reads, only while `Pieces::view` is its tile and the panel is open (`Bar::widgets_seen` is that for the widgets').
+5. With a field, its keys: an arm of its own in the loop *before* the one that goes back (`viewing()`, in `main.rs`), or Backspace would leave while one types.
+
+*A widget's panel there* is the widget's own: what tells its panel (`Bar::busy`, `plans`, `devices`) tells the subview too, by `in_subview`, which lends it the subview's lines
+as `in_block` does those of a block of the Start menu; so its options are the widget's, and so is the button at its end. Its reader is awake while the widget is on the bar or in
+sight in the menu or here (`Bar::widgets_seen`, in `blocks::look`), and it is asked at once as the subview comes (`subview_due`); at rest nothing is read for the tile, so it doesn't say how
+it is. The notes have no tile (their panel is a place to write, with windows of its own), nor Lumbi (it is talked to in its own), nor the calls (with no call there is nothing to tell).
+
+*The volume mixer* is the second half of the sound's subview, under the outputs, and the button under the volume goes straight to it: a row for each app that holds a session on the default output, with its icon, its
 name, its own slider and a glyph that mutes it, Windows' own sounds after them, and at its end Windows' own mixer, for what this one doesn't do (another
-output for an app; more than six apps). `app/src/mixer.rs` holds what it shows. It is `platform::sessions` again, of everybody instead of some windows: an app is
-its key (`wins::key_of`: the program of the first process of its kind), several sounds of one are one row, and its thread lives from the arrow's click to the
-mixer's going (`mixer::look`, at the end of each turn of the loop). Another default output is looked at anew. In a trial its apps are made up.
+output for an app). `app/src/mixer.rs` holds what it shows. It is `platform::sessions` again, of everybody instead of some windows: an app is
+its key (`wins::key_of`: the program of the first process of its kind), several sounds of one are one row, and its thread lives from the subview's coming to its
+going (`mixer::look`, at the end of each turn of the loop). Another default output is looked at anew. In a trial its apps are made up.
 
 *The edit mode* (the pencil in the foot, while there is a section of tiles) is for the user's tiles, in the panel itself: each has a cross that takes it away,
 those this PC has and the user hasn't are under them to be added at a click, and one is put elsewhere among those of its kind by dragging it: it follows the
@@ -322,7 +343,7 @@ is a plate and its number is `Digits`, so dragging one, or a volume key, paints 
 painted when it is another. The button going down takes the slider: the fill springs to the pointer, then follows it
 at once wherever it goes, until the button comes up. A tile's colour is a plate that fades over it, and what a wide one says is
 painted alone when it is other words; the mark of the row in use is one piece that glides to the one
-chosen; one light glides over what the pointer is on. A list, a page, a screen, a tile or a whole section come, go and move as the pill's
+chosen; one light glides over what the pointer is on. A subview, a page, a screen, a tile or a whole section come, go and move as the pill's
 pieces do: another order paints nothing. With them open the pill doesn't say the volume:
 they show it. `--fake-quick` runs them through all of it with made-up things, and nothing done in them reaches Windows.
 
@@ -1310,7 +1331,7 @@ are no pills, it means the same: one light under both, one click, one part when 
   painted again nor given to another. `Bar::meant` says what a click, the wheel or a menu there is for: the pill. Its name, with the long date, is its own.
 - *The month* is `Bar::month` once more, in pieces on the quick settings' own stand. What folds it, its name and its arrows are one line: at the foot,
   with the days over it, where the panel grows upwards; over the days where it hangs from the top or stands beside a bar at a side. So what folds it stays
-  under the pointer. In a pill that has grown, that line is over where the pill was: a click there shuts the panel, as always.
+  under the pointer. While a subview is open the month isn't there. In a pill that has grown, that line is over where the pill was: a click there shuts the panel, as always.
 - *Folded* it is the day, in one line. It is kept (`State::calendar_folded`). Where all of it doesn't fit it comes folded, which isn't kept; unfolded there, its weeks
   are lower, and if that isn't enough the small tiles make room (`Joint::fits`, `lumbak_core::quick::under`). The wheel over it turns it.
 - *With the other two options*: the month is there and nowhere else, whatever `calendar_on_clock` says. With `notifications = "clock"` their pile is by the

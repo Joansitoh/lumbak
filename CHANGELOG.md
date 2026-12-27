@@ -25,7 +25,9 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Move each pill to the left, the middle or the right of the taskbar: right-click it, choose Arrange the bar, and drag them there.
 - The Start button can have any picture of your PC, and any colour: Settings > Start menu.
 - Right-click the recycle bin, in the Start menu or on the taskbar, to empty it.
-- A volume mixer in the quick settings: the button under the volume opens a slider for each app, and stays where it is so another click closes it.
+- The network, Bluetooth, sound and power of the quick settings open inside the same panel, each with its own page and an arrow to go back. Esc, Backspace and the mouse's back button go back too.
+- A volume mixer in the quick settings: a slider for each app, under the outputs in Sound. The button under the volume goes straight to it.
+- System, AI usage and Peripherals can be buttons of the quick settings: each opens that widget's panel, also with the widget off the taskbar. Add them with the pencil or in Settings > Clock and tray.
 - Antigravity in the AI usage widget: the 5-hour and weekly limits of Gemini and of Claude/GPT, with the sign-in Antigravity keeps on your PC. It lasts an hour: open Antigravity to renew it.
 - Edit the quick settings in place: the pencil lets you add, remove and drag the buttons.
 - Apps show their unread messages on the taskbar, how far a download or a copy has got, and light up in orange when they need you, in each look's own way.

@@ -57,13 +57,23 @@ pub fn look(bars: &mut [Bar], room: Room) -> Result<()> {
         if due.home {
             icons.fetch(crate::icons_came);
         }
+        // (A subview of the status pill's panel with a widget's lines asks for them as a block does; and as that widget's panel
+        // does, for what is old to be read again.)
+        if let Some(of) = bar.subview_due() {
+            lines = true;
+            match of {
+                Widget::Ai => ais.freshen(),
+                Widget::Devices => devices::look(),
+                _ => {}
+            }
+        }
         if bar.has_mixer() {
             bar.blocks_mix(painter, mixer::playing().as_deref())?;
         }
     }
     // What the widgets' blocks are told is told by who tells the bar's widgets, and read as if the bar had them.
     // ponytail: a change of the settings while the menu is open asks for the bar's alone, until the menu opens again.
-    let shown = bars.iter().map(Bar::block_widgets).fold([false; 4], |all, one| [0, 1, 2, 3].map(|i| all[i] || one[i]));
+    let shown = bars.iter().map(Bar::widgets_seen).fold([false; 4], |all, one| [0, 1, 2, 3].map(|i| all[i] || one[i]));
     let mut lent = LENT.lock().unwrap_or_else(PoisonError::into_inner);
     if lines || shown != *lent {
         let mut with = chosen.clone();

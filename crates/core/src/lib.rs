@@ -57,6 +57,7 @@ pub mod stacks;
 pub mod start_pins;
 pub mod state;
 pub mod store;
+pub mod subview;
 pub mod svg;
 pub mod switch;
 pub mod talk;

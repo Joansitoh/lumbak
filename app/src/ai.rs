@@ -230,13 +230,18 @@ impl Ais {
         (self.tell)(0);
     }
 
-    /// The panel is to open on that bar: with what is known, and what is old is asked for.
-    pub fn opens(&mut self, bar: &mut Bar, painter: &Painter) -> Result<()> {
+    /// Somebody looks at them now: what is old is asked for.
+    pub fn freshen(&mut self) {
         let old = |ai: &Ai| {
             let busy = self.said[ai.place()].as_ref().is_some_and(|usage| usage.fail == Some(Fail::Busy));
             self.older(*ai, if busy { EVERY } else { FRESH })
         };
         self.ask(self.on.iter().copied().filter(old).collect());
+    }
+
+    /// The panel is to open on that bar: with what is known, and what is old is asked for.
+    pub fn opens(&mut self, bar: &mut Bar, painter: &Painter) -> Result<()> {
+        self.freshen();
         self.rolled = 0.0;
         bar.first_page();
         bar.limits(painter, &self.plans(), self.oldest(), now())?;
@@ -257,7 +262,8 @@ impl Ais {
         if !self.asks() {
             return bar.nod_button();
         }
-        bar.limits(painter, &self.plans(), self.oldest(), now())?;
+        // (Whichever has it: the panel, or the status pill's.)
+        bar.plans(painter, &self.plans(), &self.levels, self.oldest(), now())?;
         bar.spin_button(Widget::Ai, true)
     }
 
@@ -396,6 +402,12 @@ impl Ais {
             bar.spin_button(Widget::Ai, asks)
         })
     }
+}
+
+/// For the tests of what shows them: two made-up plans.
+#[cfg(test)]
+pub fn made_up_plans() -> Vec<(Ai, Usage)> {
+    [Ai::CLAUDE, Ai::CODEX].map(|ai| (ai, made_up(ai, START))).into()
 }
 
 /// How much a made-up provider says at first.

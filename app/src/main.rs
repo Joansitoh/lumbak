@@ -429,6 +429,7 @@ unsafe extern "system" fn input(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRES
         WM_MOUSEWHEEL => note(Event::Wheel(h, at().0, at().1, (w.0 >> 16) as i16 as f32 / 120.0)),
         WM_MOUSEHWHEEL => note(Event::Sideways(h, at().0, at().1, (w.0 >> 16) as i16 as f32 / 120.0)),
         WM_KEYDOWN => note(Event::Key(h, w.0)),
+        WM_XBUTTONUP if w.0 >> 16 == XBUTTON1.into() => note(Event::Key(h, BACK)),
         WM_CHAR => note(Event::Char(h, w.0 as u16)),
         // Alt+F4 with a panel open puts it away. (Windows would make of it the `WM_CLOSE` that ends us.)
         WM_SYSKEYDOWN if w.0 == 0x73 => note(Event::Away(h)),
@@ -842,6 +843,9 @@ fn send_answer(bar: &mut Bar, painter: &Painter, mind: &mut Mind, id: u32, fake:
     press(&mind.held, id, notes::Part::Reply(text), fake);
     Ok(true)
 }
+
+/// The key the mouse's back button is told as: a keyboard's own.
+const BACK: usize = 0xA6;
 
 /// Whether that bar has a panel open that shows any of the quick settings.
 fn tuned_to(bar: &Bar) -> bool {
@@ -3111,12 +3115,12 @@ fn run() -> Result<()> {
                     continue;
                 }
                 let (Event::Move(h, ..) | Event::Out(h) | Event::Press(h, ..) | Event::Click(h, ..) | Event::Wheel(h, ..) | Event::Sideways(h, ..) | Event::Key(h, _) | Event::Char(h, _) | Event::Away(h) | Event::Lost(h) | Event::Menu(h, ..) | Event::Asked(h) | Event::Display(h) | Event::Colours(h) | Event::Areas(h) | Event::Explorer(h)) = e;
-                // The free player. (Where the sound goes is a list of the quick settings'.)
+                // The free player. (Where the sound goes is a subview of the quick settings'.)
                 if let Some(asks) = float::hear(&e, &mut mind, &mut room!())? {
                     if let Some(i) = asks {
                         clear(&mut bars, i, &mut opened)?;
                         leaving = false;
-                        bars[i].quick_list(lumbak_core::quick::Tile::Sound);
+                        bars[i].quick_view(lumbak_core::quick::Tile::Sound);
                         tune_one(&mut bars[i], &painter, heard, &tuned, leaving)?;
                         bars[i].open(Some(Panel::Quick))?;
                         tuning.changed();
@@ -3611,6 +3615,10 @@ fn run() -> Result<()> {
                             }
                             continue;
                         }
+                        // A subview of the status pill's rolls, if it is longer than its place.
+                        if bars[i].quick_rolls(at, notches)? {
+                            continue;
+                        }
                         // And so does the status pill's, where its small tiles are in several.
                         if bars[i].quick_turns(at, notches) {
                             tune(&mut bars, &painter, heard, &tuned, leaving)?;
@@ -3751,6 +3759,11 @@ fn run() -> Result<()> {
                         }),
                         _ => bars[i].name_typed([unit].into_iter())?,
                     },
+                    // Esc, Backspace and the mouse's back button leave a subview of the status panel for the first one.
+                    Event::Key(_, 0x1B | 0x08 | BACK) if bars[i].viewing() => {
+                        bars[i].quick_back();
+                        tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                    }
                     // Esc ends the edit mode of the status panel's tiles, and the next one the panel.
                     Event::Key(_, 0x1B) if bars[i].editing() => {
                         bars[i].quick_edit(false);
@@ -3914,10 +3927,10 @@ fn run() -> Result<()> {
                                         bars[i].shrink()?;
                                         home(&mut bars[i], &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
                                     }
-                                    // Where the sound goes is a list of the quick settings'.
+                                    // Where the sound goes is a subview of the quick settings'.
                                     Spot::Outputs => {
                                         leaving = false;
-                                        bars[i].quick_list(lumbak_core::quick::Tile::Sound);
+                                        bars[i].quick_view(lumbak_core::quick::Tile::Sound);
                                         open_quick(&mut bars[i], &painter, &mut mind, heard, &tuned)?;
                                         tuning.changed();
                                     }
@@ -4024,7 +4037,8 @@ fn run() -> Result<()> {
                                     }
                                     Spot::Outputs => bars[i].unfold()?,
                                     Spot::Over(one) => bars[i].stand_over(one),
-                                    Spot::List(tile) => bars[i].quick_list(tile),
+                                    Spot::View(tile) => bars[i].quick_view(tile),
+                                    Spot::Back => bars[i].quick_back(),
                                     Spot::Mixer => bars[i].quick_mix(),
                                     Spot::Hush(id) => mixer::hush(id),
                                     Spot::Edit(on) => bars[i].quick_edit(on),

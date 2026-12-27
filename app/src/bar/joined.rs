@@ -114,11 +114,12 @@ impl Bar {
     }
 
     /// What a click, the wheel or a menu there is for: joined, the clock is the pill it is in; and the month's own are the same
-    /// wherever it is.
+    /// wherever it is, as is the button of a widget's panel.
     pub fn meant(&self, hit: Hit) -> Hit {
         match hit {
             Hit::Clock if self.joined() => Hit::System,
             Hit::Quick(spot @ (Spot::Earlier | Spot::Later | Spot::Today), _) => Hit::Home(spot),
+            Hit::Quick(Spot::Head(widget), _) => widget::button_of(widget).0,
             _ => hit,
         }
     }
@@ -360,7 +361,7 @@ impl Bar {
     /// Beside a bar at a side a panel has its middle at its pill's, and would grow both ways: with the month folded its top is where it is
     /// unfolded, and so many px are missing at its foot.
     pub(super) fn month_spare(&self, panel: Panel) -> f32 {
-        let folds = panel == Panel::Quick && self.stands() && self.joined() && self.joint.day.is_some() && self.joint.folded;
+        let folds = panel == Panel::Quick && self.stands() && self.joined() && !self.viewing() && self.joint.day.is_some() && self.joint.folded;
         if folds { self.px(DAYS) + self.joint.week * 6.0 } else { 0.0 }
     }
 
@@ -373,7 +374,7 @@ impl Bar {
         let (inner, over) = (wide - 2.0 * edge, !self.screen.hangs());
         let mut told = Told { stand: &self.quick.stand, old: std::mem::take(&mut self.joint.parts), parts: Vec::new() };
         let mut shown = (0, 0);
-        if let Some(day) = self.joint.day.as_ref().filter(|_| self.joined()) {
+        if let Some(day) = self.joint.day.as_ref().filter(|_| self.joined() && !self.viewing()) {
             let home = Home { greeting: "", date: &day.date, time: "", today: day.today, shown: day.shown, month: &day.month, days: std::array::from_fn(|n| &day.days[n][..]), track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None };
             shown = day.shown;
             let line = own - edge + px(BEFORE);

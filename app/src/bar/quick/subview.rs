@@ -1,0 +1,833 @@
+//! A subview of the status pill's panel: what a tile has more to say or to choose takes the place of all the rest, under a head with
+//! the way back, the tile's sign and its name, and at its end what it needs there. The panel goes to the height of both, as
+//! far as there is room, and past that what is under the head rolls. How much shows and how far it rolls is
+//! `lumbak_core::subview`'s.
+//!
+//! One is a [`Tile`]'s, and is there while `Pieces::view` says so. It has a [`Head`], and a [`Body`] with one of the kinds of
+//! [`Content`]: who tells that lays it from its own top, and leaves in the body how `long` it is and the `spots` a click can
+//! land on. All else (the way in and back, the height, the rolling, what of the spots shows) is the same for all of them.
+use super::*;
+use crate::bar::sheet::{edge_knob, knob};
+use crate::bar::widget::{Lines, button_of};
+use lumbak_compose::{Roll, View};
+use lumbak_core::quick::{NETWORK, NETWORKS};
+use lumbak_core::settings::Widget;
+use lumbak_core::subview::{rolled, seen, within};
+
+/// How far to a side one goes, and from where the other comes.
+pub(super) const SLIDES: f32 = 56.0;
+/// Once so many ms have gone by, what went back to the tile is there, and the tile's own takes its place.
+const THERE: u32 = 260;
+/// The head's height, and from it to the rest.
+const HEAD: f32 = 32.0;
+const AIR: f32 = 12.0;
+/// In it: where the tile's sign starts, and from it to its name; and the switch.
+const SIGN: f32 = 32.0;
+const NEAR: f32 = 10.0;
+const SWITCH: (f32, f32) = (44.0, 24.0);
+/// What is said over some rows.
+const OVER: f32 = 24.0;
+/// How far a notch of the wheel goes.
+const NOTCH: f32 = 68.0;
+/// How much is seen of a row that isn't the one, among those to choose from.
+const QUIET: f32 = 0.66;
+/// Windows' own mixer: which app goes to which output.
+const MIXER: &str = "ms-settings:apps-volume";
+
+/// What the button under the volume says, and what is over the apps.
+pub(super) fn each() -> &'static str {
+    crate::say("Volume of each app", "Volumen de cada app")
+}
+
+/// What is at the end of a head.
+enum Aside {
+    Nothing,
+    /// The tile's own switch, which is on or not.
+    Switch(bool),
+    /// A button with that sign, and what it answers.
+    Button(&'static str, Spot),
+}
+
+struct Head {
+    sign: String,
+    name: String,
+    aside: Aside,
+}
+
+fn head(tile: Tile, q: &Quick) -> Head {
+    let (sign, name, _) = says(tile, q);
+    let aside = match (tile.widget(), q.state.on(tile)) {
+        (Some(widget), _) => Aside::Button(button_of(widget).1, Spot::Head(widget)),
+        (_, Some(on)) => Aside::Switch(on),
+        _ => Aside::Nothing,
+    };
+    Head { sign, name, aside }
+}
+
+/// What is under a head.
+enum Content {
+    /// Rows, and the sliders of the apps: pieces as the panel's.
+    Rows(Stand, Vec<Part>),
+    /// The lines of a widget's panel; and what is said while they say nothing.
+    Lines(Lines, Option<(&'static str, Piece)>),
+}
+
+pub(super) struct Body {
+    of: Tile,
+    content: Content,
+    roll: Roll,
+    /// How long it is, and how much of it shows: more than what can be clicked, where it goes on under the panel's foot.
+    long: f32,
+    shown: f32,
+    more: f32,
+    /// From its own top.
+    spots: Vec<(Shape, Spot)>,
+    /// What is needed to tell it has been asked for.
+    asked: bool,
+    view: View,
+}
+
+impl Body {
+    /// `wide` px, and never higher than `high`.
+    fn new(painter: &Painter, of: Tile, (wide, high): (f32, f32), edge: f32) -> Result<Self> {
+        let view = View::new(painter, wide, high)?;
+        let roll = view.roll()?;
+        let stand = |stand: &Stand| roll.hold(stand.visual()).and(stand.visual().SetOpacity(1.0));
+        let content = if of.widget().is_some() {
+            // (These lines count from their own side.)
+            let lines = Lines::new(painter, wide - 2.0 * edge)?;
+            stand(&lines.stand)?;
+            view.place(edge, 0.0)?;
+            Content::Lines(lines, None)
+        } else {
+            let rows = Stand::new(painter, wide)?;
+            stand(&rows)?;
+            Content::Rows(rows, Vec::new())
+        };
+        Ok(Body { of, content, roll, long: 0.0, shown: 0.0, more: 0.0, spots: Vec::new(), asked: false, view })
+    }
+
+    pub fn parts(&self) -> &[Part] {
+        if let Content::Rows(_, parts) = &self.content { parts } else { &[] }
+    }
+}
+
+/// Something of a subview with rows.
+enum Item<'a> {
+    /// What is said over those under it.
+    Over(&'static str),
+    Row(Entry),
+    App(&'a Playing),
+}
+
+struct Entry {
+    id: String,
+    name: String,
+    chosen: bool,
+    spot: Spot,
+}
+
+impl Entry {
+    /// It goes to Windows' own.
+    fn leaves(&self) -> bool {
+        matches!(self.spot, Spot::Go(_))
+    }
+}
+
+/// What a subview with rows has: what there is to choose, or to see, and at its end Windows' own settings.
+fn items<'a>(tile: Tile, q: &Quick<'a>) -> Vec<Item<'a>> {
+    let say = crate::say::<&'static str>;
+    let row = |id: &str, name: &str, chosen, spot| Item::Row(Entry { id: id.into(), name: name.into(), chosen, spot });
+    let goes = |name: &str, to| row("", name, false, Spot::Go(to));
+    let mut all = Vec::new();
+    match tile {
+        Tile::Network => {
+            // (The one it is on is only to be seen.)
+            if !q.network.name.is_empty() && q.network.kind != NetworkKind::None {
+                all.push(row("", &q.network.name, true, Spot::Ground));
+            }
+            all.extend([goes(say("Available networks", "Redes disponibles"), NETWORKS), goes(say("Network settings", "Configuración de red"), NETWORK)]);
+        }
+        Tile::Bluetooth => {
+            all.extend(q.devices.iter().enumerate().map(|(n, name)| row(&n.to_string(), name, false, Spot::Ground)));
+            all.extend(tile.page().map(|page| goes(say("Bluetooth settings", "Configuración de Bluetooth"), page)));
+        }
+        Tile::Sound => {
+            all.push(Item::Over(say("Output", "Salida")));
+            all.extend(q.outputs.iter().enumerate().map(|(n, &(id, name, chosen))| row(id, name, chosen, Spot::Output(n))));
+            // (Nothing of the apps until they are known.)
+            if let Some(apps) = q.apps {
+                all.push(Item::Over(each()));
+                all.extend(apps.iter().map(Item::App));
+                if apps.is_empty() {
+                    all.push(row("", say("No app is playing sound", "Ninguna aplicación está sonando"), false, Spot::Ground));
+                }
+            }
+            all.extend(tile.page().map(|page| goes(say("Sound settings", "Configuración de sonido"), page)));
+            all.push(goes(say("Windows' volume mixer", "Mezclador de volumen de Windows"), MIXER));
+        }
+        _ => {
+            all.extend(Mode::ALL.map(|is| row("", mode(is), q.state.mode == Some(is), Spot::Mode(is))));
+            all.extend(tile.page().map(|page| goes(say("Power settings", "Configuración de energía"), page)));
+        }
+    }
+    all
+}
+
+/// The piece of that tile, among those.
+pub(super) fn tile(parts: &[Part], of: Option<Tile>) -> Option<&Part> {
+    parts.iter().find(|p| matches!(p.inside, Inside::Tile { .. }) && p.key.tile() == of)
+}
+
+/// The sign and the name of a subview's tile go from it to the head, or back from there: those of the head are what is seen of
+/// them meanwhile.
+// ponytail: on a light accent, dark on a tile that is on, they are white from the start.
+pub(super) fn travel(stand: &Stand, old: &[Part], parts: &[Part], of: Option<Tile>, swing: Swing) -> Result<()> {
+    let into = tile(old, of);
+    let (Some(from), head) = (into.or_else(|| tile(parts, of)), if into.is_some() { parts } else { old }) else { return Ok(()) };
+    let Inside::Tile { words, signs, .. } = &from.inside else { return Ok(()) };
+    let all = stand.visual().Children()?;
+    for p in head {
+        let place = match p.key {
+            Key::Sign(..) => signs[0],
+            Key::Title(..) => signs[1],
+            _ => continue,
+        };
+        let (x, up, size) = (from.at.x + place.x, from.up - place.y, place.h / p.at.h);
+        // (It is over all that comes and goes.)
+        all.Remove(p.piece.surface.visual())?;
+        all.InsertAtTop(p.piece.surface.visual())?;
+        if into.is_some() {
+            p.piece.put(x, up)?;
+            p.piece.size(size, 1.0, swing)?;
+            p.piece.go(p.at.x, p.up, swing)?;
+        } else {
+            p.piece.size(1.0, size, swing)?;
+            p.piece.go(x, up, swing)?;
+            p.piece.surface.fade_after(THERE, 0.0)?;
+        }
+    }
+    let Some((own, _)) = words.first() else { return Ok(()) };
+    own.visual().SetOpacity(0.0)?;
+    if into.is_some() { Ok(()) } else { own.fade_after(THERE, 1.0) }
+}
+
+impl Bar {
+    /// The subview of that tile opens, the next time the panel is told how things are.
+    pub fn quick_view(&mut self, tile: Tile) {
+        (self.quick.view, self.quick.to_apps) = (Some(tile), false);
+    }
+
+    /// That of the sound, where the volume of each app is.
+    pub fn quick_mix(&mut self) {
+        (self.quick.view, self.quick.to_apps) = (Some(Tile::Sound), true);
+    }
+
+    /// And the panel is back at its first view.
+    pub fn quick_back(&mut self) {
+        self.quick.view = None;
+    }
+
+    /// Whether a subview is open.
+    pub fn viewing(&self) -> bool {
+        self.open == Some(Panel::Quick) && self.quick.view.is_some()
+    }
+
+    /// The widget whose panel that is, if it is one's.
+    fn widget_viewed(&self) -> Option<Widget> {
+        self.quick.view.filter(|_| self.viewing()).and_then(Tile::widget)
+    }
+
+    /// The same as `block_widgets`, and the one in the subview: whose readers have something to read for.
+    pub fn widgets_seen(&self) -> [bool; 4] {
+        let mut all = self.block_widgets();
+        for (seen, of) in all.iter_mut().zip([Widget::Load, Widget::Ai, Widget::Devices]) {
+            *seen |= self.widget_viewed() == Some(of);
+        }
+        all
+    }
+
+    /// The widget in the subview, if it has just opened and nobody has been asked for what it says.
+    pub fn subview_due(&mut self) -> Option<Widget> {
+        let of = self.widget_viewed()?;
+        let body = self.quick.body.as_mut().filter(|body| body.of.widget() == Some(of))?;
+        (!std::mem::replace(&mut body.asked, true)).then_some(of)
+    }
+
+    /// The lines of a widget's panel are being told under a head that has their title.
+    pub(in crate::bar) fn headed(&self) -> bool {
+        self.quick.telling
+    }
+
+    /// The subview, in place of all the rest.
+    pub(super) fn subview(&mut self, painter: &Painter, q: &Quick, tile: Tile) -> Result<()> {
+        let scale = self.screen.scale;
+        let px = move |v: f32| (v * scale).round();
+        let (edge, wide, high) = (px(EDGE), px(WIDE), px(HEAD));
+        let anew = self.quick.body.as_ref().is_none_or(|body| body.of != tile);
+        let mut body = match self.quick.body.take() {
+            Some(body) if !anew => body,
+            gone => {
+                gone.into_iter().for_each(|body| self.bin(body));
+                Body::new(painter, tile, (wide, self.tallest()), edge)?
+            }
+        };
+        let apps = self.tell_rows(painter, &mut body, items(tile, q), !anew && self.open == Some(Panel::Quick))?;
+
+        let mut laying = Laying { stand: &self.quick.stand, old: std::mem::take(&mut self.quick.parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
+        let (glyph, title, soft) = (&self.glyph, &self.title, if self.flat() { 0.0 } else { 1.0 });
+        let part = laying.piece(Key::Body(tile), Shape { x: 0.0, y: edge + high + px(AIR), w: 1.0, h: 1.0, r: 0.0 }, |_| Ok(()))?;
+        if anew {
+            part.piece.surface.visual().Children()?.InsertAtTop(body.view.visual())?;
+        }
+        // A button of the head, as those of the panel's foot.
+        let button = |laying: &mut Laying, key: Key, x: f32, what: &str, spot: Spot| -> Result<()> {
+            let at = Shape { x, y: edge, w: px(34.0), h: high, r: px(16.0) * soft };
+            laying.spots.push((at, spot));
+            laying.piece(key, at, |dc| sign(dc, glyph, scale, 0.0, 0.0, what).map(drop)).map(drop)
+        };
+        button(&mut laying, Key::Back, edge - px(8.0), "\u{E72B}", Spot::Back)?;
+        let head = head(tile, q);
+        let end = edge + px(WIDE - 2.0 * EDGE);
+        let ends = match head.aside {
+            Aside::Nothing => end,
+            Aside::Button(what, spot) => {
+                button(&mut laying, Key::Aside(tile), end + px(6.0) - px(34.0), what, spot)?;
+                end - px(34.0)
+            }
+            Aside::Switch(on) => {
+                let (w, h) = (px(SWITCH.0), px(SWITCH.1));
+                let track = Shape { x: 0.0, y: ((high - h) / 2.0).round(), w, h, r: h / 2.0 };
+                let at = Shape { x: end - w, y: edge, w, h: high, r: 0.0 };
+                laying.spots.push((Shape { y: at.y + track.y, h, r: track.r, ..at }, Spot::Tile(tile)));
+                let part = laying.piece(Key::Switch(tile), at, |dc| fill(dc, track, Color { A: 36, ..WHITE }))?;
+                match &mut part.inside {
+                    Inside::Switch(lit, one, was) if *was != on => {
+                        lit.fade(if on { 1.0 } else { 0.0 })?;
+                        one.go(knob(track, on, scale))?;
+                        *was = on;
+                    }
+                    Inside::Switch(..) => {}
+                    inside => {
+                        let (lit, one) = (Plate::new(painter, track, self.lit(false))?, Plate::new(painter, knob(track, on, scale), WHITE)?);
+                        lit.visual().SetOpacity(if on { 1.0 } else { 0.0 })?;
+                        edge_knob(&one, scale)?;
+                        let over = part.piece.surface.visual().Children()?;
+                        over.InsertAtTop(lit.visual())?;
+                        over.InsertAtTop(one.visual())?;
+                        *inside = Inside::Switch(lit, one, on);
+                    }
+                }
+                at.x
+            }
+        };
+        let ((sw, sh), (nw, nh)) = (glyph.measure(&head.sign)?, title.measure(&head.name)?);
+        let middle = |h: f32| edge + ((high - h) / 2.0).round();
+        let at = Shape { x: edge + px(SIGN), y: middle(sh), w: sw.ceil() + 1.0, h: sh, r: 0.0 };
+        let name = at.x + at.w + px(NEAR);
+        laying.piece(Key::Sign(tile, head.sign.clone()), at, |dc| glyph.draw(dc, &head.sign, 0.0, 0.0, f32::MAX))?;
+        let room = (nw.ceil() + 1.0).min(ends - px(NEAR) - name);
+        laying.piece(Key::Title(tile, head.name.clone()), Shape { x: name, y: middle(nh), w: room, h: nh, r: 0.0 }, |dc| title.draw(dc, &head.name, 0.0, 0.0, room))?;
+
+        let Laying { old, parts, signs, spots, .. } = laying;
+        self.quick.body = Some(body);
+        self.quick.heads = spots;
+        self.subview_settle(Told { old, parts, signs, spots: Vec::new(), own: 0.0, high: 0.0, turned: 0.0, racked: 0.0, busy: false }, apps)
+    }
+
+    /// The panel goes to the height its subview needs now, as far as there is room. `apps`: how far down in it the volume of each is, if it is.
+    fn subview_settle(&mut self, told: Told, apps: Option<f32>) -> Result<()> {
+        let px = |v: f32| self.px(v);
+        // (Joined with the clock, the pill's row is where a click shuts it: see `month_end`. Else the rest goes on down to the foot.)
+        let (joined, room) = (self.joined(), self.quick.low.map_or(f32::MAX, px).min(self.tallest()));
+        let foot = if joined { self.month_end() } else { px(EDGE) };
+        let around = px(EDGE) + px(HEAD) + px(AIR) + foot;
+        let (shows, all, first) = (self.open == Some(Panel::Quick), self.tallest(), self.quick.viewed != self.quick.view);
+        let Some(body) = &mut self.quick.body else { return Ok(()) };
+        let (shown, high) = within(around, body.long, room);
+        let more = if joined { 0.0 } else { foot };
+        if (body.shown, body.more) != (shown, more) {
+            (body.shown, body.more) = (shown, more);
+            body.view.cut(all - shown - more, if shows && !first { 160 } else { 0 })?;
+        }
+        let to = apps.filter(|_| std::mem::take(&mut self.quick.to_apps)).unwrap_or(body.roll.to());
+        let to = rolled(to, 0.0, body.long, shown);
+        if first { body.roll.put(to)? } else { body.roll.go(to)? }
+        let spots = self.subview_spots();
+        self.quick_settle(Told { spots, own: high, high, ..told })
+    }
+
+    /// What can be clicked of the subview: its head, and what shows under it.
+    fn subview_spots(&self) -> Vec<(Shape, Spot)> {
+        let (mut spots, top) = (self.quick.heads.clone(), self.px(EDGE) + self.px(HEAD) + self.px(AIR));
+        if let Some(body) = &self.quick.body {
+            spots.extend(body.spots.iter().filter_map(|(at, spot)| {
+                let (y, h) = seen((at.y, at.h), body.roll.to(), body.shown + body.more, matches!(spot, Spot::App(_)))?;
+                Some((Shape { y: top + y, h, ..*at }, *spot))
+            }));
+        }
+        spots
+    }
+
+    /// Its rows say this, if it is one with rows: what is new comes in, if it was seen already. How far down the volume of each app is.
+    fn tell_rows(&mut self, painter: &Painter, body: &mut Body, items: Vec<Item>, shows: bool) -> Result<Option<f32>> {
+        let scale = self.screen.scale;
+        let px = move |v: f32| (v * scale).round();
+        let Content::Rows(stand, parts) = &mut body.content else { return Ok(None) };
+        let (edge, inner, soft) = (px(EDGE), px(WIDE) - 2.0 * px(EDGE), if self.flat() { 0.0 } else { 1.0 });
+        let (face, dim, glyph) = (&self.face, &self.dim, &self.glyph);
+        let mut laying = Laying { stand, old: std::mem::take(parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
+        let (mut y, mut apps) = (0.0, None);
+        // (Among others to choose from, the one chosen stands out; and what goes to Windows' own never does.)
+        let choice = items.iter().any(|item| matches!(item, Item::Row(row) if row.chosen));
+        let mut last: Option<bool> = None; // (whether the one before goes to Windows' own)
+        for item in items {
+            let leaves = matches!(&item, Item::Row(row) if row.leaves());
+            match item {
+                Item::Over(what) => {
+                    y += if last.is_some() { px(APART) } else { 0.0 };
+                    if what == each() {
+                        apps = Some(y);
+                    }
+                    laying.piece(Key::Name(String::new(), what.into()), Shape { x: edge, y, w: inner, h: px(OVER), r: 0.0 }, |dc| dim.draw(dc, what, 0.0, 0.0, inner))?;
+                    y += px(OVER);
+                }
+                Item::App(playing) => {
+                    self.app_slider(painter, &mut laying, playing, Line { x: edge, y, wide: inner, bar: (UNDER, THIN), shows })?;
+                    y += px(MIXED);
+                }
+                Item::Row(row) => {
+                    y += if leaves && last == Some(false) { px(GAP) } else { 0.0 };
+                    let at = Shape { x: edge, y, w: inner, h: px(LISTED) - px(2.0), r: px(12.0) * soft };
+                    y += px(LISTED);
+                    // (What is only to be seen answers nothing.)
+                    if row.spot != Spot::Ground {
+                        laying.spots.push((at, row.spot));
+                    }
+                    if row.chosen {
+                        laying.piece(Key::Mark(body.of), at, |dc| {
+                            let (gw, gh) = glyph.measure("\u{E73E}")?;
+                            fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+                            glyph.draw(dc, "\u{E73E}", at.w - px(12.0) - gw, ((at.h - gh) / 2.0).round(), f32::MAX)
+                        })?;
+                    }
+                    let lit = row.chosen || !(choice || leaves);
+                    let seen = if lit { 1.0 } else { QUIET };
+                    // (Nothing is painted on the piece itself: it comes and goes, and the name on it has its own light.)
+                    let part = laying.piece(Key::Row(body.of, row.id.clone(), row.name.clone()), Shape { w: 1.0, h: 1.0, ..at }, |_| Ok(()))?;
+                    match &mut part.inside {
+                        Inside::Row(words, was) => {
+                            if *was != lit {
+                                *was = lit;
+                                words.fade(seen)?;
+                            }
+                        }
+                        inside => {
+                            let words = Surface::new(painter, at.w as u32, at.h as u32)?;
+                            words.paint(|dc| {
+                                if leaves {
+                                    let (w, h) = self.quick.mark.measure(AWAY)?;
+                                    self.quick.mark.draw(dc, AWAY, at.w - px(15.0) - w, ((at.h - h) / 2.0).round(), f32::MAX)?;
+                                }
+                                face.draw(dc, &row.name, px(12.0), ((at.h - face.measure(&row.name)?.1) / 2.0).round(), at.w - px(12.0 + 40.0))
+                            })?;
+                            words.visual().SetOpacity(seen)?;
+                            part.piece.surface.visual().Children()?.InsertAtTop(words.visual())?;
+                            *inside = Inside::Row(words, lit);
+                        }
+                    }
+                }
+            }
+            last = Some(leaves);
+        }
+        let Laying { old, parts: now, signs, spots, .. } = laying;
+        for p in &now {
+            // (They hang from its top, however long it is.)
+            if p.new { p.piece.put(p.at.x, -p.at.y)? } else { p.piece.go(p.at.x, -p.at.y, Swing::alone())? }
+            if p.new && shows {
+                p.piece.surface.enter_after(60, 0.0, px(8.0))?;
+            }
+        }
+        (*parts, body.spots, body.long) = (now, spots, y);
+        for p in old {
+            p.piece.surface.leave()?;
+            self.bin(p);
+        }
+        signs.into_iter().for_each(|sign| self.bin(sign));
+        Ok(apps)
+    }
+
+    /// What tells a widget's panel tells the subview too, if it is that widget's: the very same lines.
+    pub(in crate::bar) fn in_subview(&mut self, widget: Widget, tell: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
+        if self.widget_viewed() != Some(widget) {
+            return Ok(());
+        }
+        let Some(mut body) = self.quick.body.take_if(|body| body.of.widget() == Some(widget)) else { return Ok(()) };
+        let told = self.tell_lines(widget, &mut body, tell);
+        self.quick.body = Some(body);
+        told?;
+        let mut parts = std::mem::take(&mut self.quick.parts);
+        parts.iter_mut().for_each(|p| p.new = false);
+        self.subview_settle(Told { old: Vec::new(), parts, signs: Vec::new(), spots: Vec::new(), own: 0.0, high: 0.0, turned: 0.0, racked: 0.0, busy: false }, None)
+    }
+
+    fn tell_lines(&mut self, widget: Widget, body: &mut Body, tell: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
+        let inner = self.px(WIDE) - 2.0 * self.px(EDGE);
+        let Content::Lines(lines, note) = &mut body.content else { return Ok(()) };
+        self.quick.telling = true;
+        let told = self.in_block(widget, lines, inner, tell);
+        self.quick.telling = false;
+        told?;
+        body.long = lines.high;
+        // No more than what is over them: it is being read, or there is nothing to tell.
+        let says = (lines.high <= self.px(crate::bar::widget::HEAD)).then(|| {
+            sheet::widgets::lacks(widget, &self.chosen, sheet::widgets::out).unwrap_or(crate::say("Reading…", "Leyendo…"))
+        });
+        if note.as_ref().map(|(says, _)| *says) != says {
+            if let Some((_, old)) = note.take() {
+                old.surface.leave()?;
+                self.bin(old);
+            }
+            if let Some(says) = says {
+                let high = self.px(LISTED);
+                let piece = lines.stand.piece(inner as u32, high as u32)?;
+                piece.surface.paint(|dc| self.face.draw(dc, says, 0.0, 0.0, inner))?;
+                // (Not for what is read at once.)
+                piece.surface.enter_after(400, 0.0, 0.0)?;
+                *note = Some((says, piece));
+            }
+        }
+        if let Some((_, piece)) = note {
+            piece.put(0.0, -lines.high)?;
+            body.long += self.px(LISTED);
+        }
+        Ok(())
+    }
+
+    /// The wheel turned there: a subview longer than its place rolls. False if there is none there.
+    pub fn quick_rolls(&mut self, (x, y): (f32, f32), notches: f32) -> Result<bool> {
+        let at = self.panel_at(Panel::Quick);
+        if !self.viewing() || x < at.x || x >= at.x + at.w || y < at.y || y >= at.y + at.h {
+            return Ok(false);
+        }
+        let by = -notches * self.px(NOTCH);
+        let Some(body) = self.quick.body.as_ref().filter(|body| body.long > body.shown) else { return Ok(false) };
+        body.roll.go(rolled(body.roll.to(), by, body.long, body.shown))?;
+        self.quick.to_apps = false;
+        self.quick.spots = self.subview_spots();
+        // (Another thing is under the pointer, which hasn't moved.)
+        self.quick.point(None)?;
+        self.point(Some((x, y)))?;
+        Ok(true)
+    }
+
+    /// The button at the end of that widget's subview, which is its panel's: what it asks for is being done, or not any more.
+    pub(in crate::bar) fn spin_head(&mut self, of: Widget, on: bool) -> Result<()> {
+        let part = self.quick.parts.iter_mut().find(|p| matches!(p.key, Key::Aside(tile) if tile.widget() == Some(of)));
+        match part {
+            Some(Part { piece, inside, .. }) if matches!(inside, Inside::Spins) != on => {
+                *inside = if on { Inside::Spins } else { Inside::Nothing };
+                piece.surface.spin(on)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// And there was nothing to do: one turn says that it was heard.
+    pub(in crate::bar) fn nod_head(&self) -> Result<()> {
+        let part = self.quick.parts.iter().find(|p| matches!(p.key, Key::Aside(_)) && !matches!(p.inside, Inside::Spins));
+        part.map_or(Ok(()), |part| part.piece.surface.round())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::told;
+    use super::*;
+    use crate::bar::seen::{Seen, looked_at};
+    use lumbak_core::devices::{Device, Kind as DeviceKind};
+    use lumbak_core::settings::{Look, Settings};
+    use lumbak_core::sounds;
+    use lumbak_platform::sessions::App;
+
+    const OURS: [Look; 2] = [Look::Islands, Look::Base];
+
+    fn has(bar: &Bar, spot: Spot) -> bool {
+        bar.quick.spots.iter().any(|(_, s)| *s == spot)
+    }
+
+    /// Where the middle of that is on the screen's window.
+    fn at(bar: &Bar, spot: Spot) -> Option<(f32, f32)> {
+        let panel = bar.panel_at(Panel::Quick);
+        bar.quick.spots.iter().find(|(_, s)| *s == spot).map(|(at, _)| (panel.x + at.x + at.w / 2.0, panel.y + at.y + at.h / 2.0))
+    }
+
+    #[test]
+    fn one_takes_the_place_of_the_rest_and_back_it_is_as_it_was() -> Result<()> {
+        told(&Settings::default(), |bar, tell| {
+            let before = (bar.quick.size.1, bar.quick.spots.len());
+            for tile in Tile::WIDE {
+                bar.quick_view(tile);
+                tell(bar)?;
+                bar.quick_is_sound("in a subview");
+                assert!(bar.viewing() && bar.quick.parts.iter().all(|p| p.new && p.key.tile().is_none()), "{tile:?}");
+                // Its switch is what the tile does; and the sound's and the power's have nothing to switch.
+                assert_eq!(has(bar, Spot::Tile(tile)), matches!(tile, Tile::Network | Tile::Bluetooth), "{tile:?}");
+                // Told again nothing is new.
+                tell(bar)?;
+                assert!(bar.quick.parts.iter().all(|p| !p.new), "{tile:?}");
+                bar.quick_back();
+                tell(bar)?;
+                assert!((bar.quick.size.1, bar.quick.spots.len()) == before && bar.quick.body.is_none(), "{tile:?}");
+            }
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn the_sounds_has_where_it_goes_and_each_app() -> Result<()> {
+        told(&Settings::default(), |bar, tell| {
+            assert!(!bar.mixing());
+            bar.quick_mix();
+            tell(bar)?;
+            assert!(bar.mixing());
+            for spot in [4, 1, 2].into_iter().flat_map(|id| [Spot::App(id), Spot::Hush(id)]).chain([Spot::Output(0), Spot::Output(1), Spot::Go(MIXER)]) {
+                assert!(has(bar, spot), "{spot:?}");
+            }
+            // It ends with the panel, which opens at the first view.
+            bar.open(None)?;
+            assert!(!bar.mixing() && !bar.viewing());
+            tell(bar)?;
+            assert!(has(bar, Spot::Mixer) && !has(bar, Spot::Back));
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn in_the_edit_mode_there_is_none_and_what_the_pc_lacks_has_none() -> Result<()> {
+        told(&Settings::default(), |bar, tell| {
+            bar.quick_view(Tile::Sound);
+            bar.quick_edit(true);
+            tell(bar)?;
+            assert!(!bar.viewing() && bar.editing());
+            bar.quick_edit(false);
+            // (No battery in it: its page is Windows'.)
+            bar.quick_view(Tile::Saver);
+            tell(bar)?;
+            assert!(!bar.viewing());
+            Ok(())
+        })
+    }
+
+    /// What a made-up laptop has, with so many apps with a sound.
+    fn tell(t: &mut Seen, apps: usize) -> Result<()> {
+        let names = ["A player", "A game", "A browser with a very long made-up name indeed", "Calls", "Radio", "Videos", "Alarm", "Recorder"];
+        let apps: Vec<Playing> = (0..apps).map(|n| Playing { id: n as isize, app: Arc::new(App { app: Seen::app(n % 5), name: names[n % 8].into(), icon: None }), sound: sounds::Sound { level: 0.2 + 0.1 * n as f32, muted: n == 1 } }).collect();
+        let network = Network { kind: NetworkKind::Wifi { bars: 4 }, internet: true, name: "Home".into() };
+        let state = State { wifi: Some(true), bluetooth: Some(true), quiet: Some(false), dark: Some(true), awake: false, mode: Some(Mode::Balanced), sound: true, battery: true };
+        let outputs = [("a", "Speakers (Made up)", true), ("b", "Headphones (Made up)", false), ("c", "A television with a very long made-up name indeed", false)];
+        let devices = ["Made-up mouse".to_string(), "Made-up headphones".into()];
+        t.bar.quick(&t.painter, &Quick { sound: Some(('\u{E767}', 30)), outputs: &outputs, apps: Some(&apps), screens: &[], state, network: &network, devices: &devices, battery: Some(Battery { percent: 80, charging: false, plugged: false }), known: true, leaving: false })
+    }
+
+    /// With the three widgets' tiles, and none of them on the bar.
+    fn chosen(look: Look, position: Edge) -> Settings {
+        Settings { look, position, quick_small: vec![Tile::Quiet, Tile::Load, Tile::Ai, Tile::Devices], widgets: Vec::new(), ..Settings::default() }
+    }
+
+    fn open(chosen: Settings, scale: f32, size: (i32, i32)) -> Result<Seen> {
+        let mut t = Seen::on(chosen, scale, size)?;
+        t.bar.say(&Face::Idle(pill::Greeting::Morning), &mut t.icons, None)?;
+        tell(&mut t, 3)?;
+        t.bar.open(Some(Panel::Quick))?;
+        tell(&mut t, 3)?;
+        Ok(t)
+    }
+
+    /// Each widget with something to say, as its reader's loop tells it.
+    fn told_widgets(t: &mut Seen) -> Result<()> {
+        let loads = crate::load::Loads::made_up(|_| {});
+        t.bar.busy(&t.painter, &loads.history, &[])?;
+        let device = |name: &str, kind, battery, charging| Device { name: name.into(), kind, battery: Some(battery), charging, approx: false };
+        t.bar.devices(&t.painter, &[device("Made-up mouse", DeviceKind::Mouse, 12, false), device("Made-up keyboard", DeviceKind::Keyboard, 64, false), device("Made-up headphones", DeviceKind::Audio, 90, true)])
+    }
+
+    /// In a panel lower than all it has, it rolls to its end and no further, and only what shows can be clicked.
+    #[test]
+    fn a_long_one_rolls() -> Result<()> {
+        for look in OURS {
+            for position in [Edge::Bottom, Edge::Top, Edge::Left] {
+                let mut t = open(chosen(look, position), 1.0, (1000, 520))?;
+                t.bar.quick_view(Tile::Sound);
+                tell(&mut t, 8)?;
+                t.bar.quick_is_sound("a long one");
+                assert!(has(&t.bar, Spot::Output(0)) && !has(&t.bar, Spot::App(7)) && !has(&t.bar, Spot::Go(MIXER)));
+                looked_at(&t, &format!("sub-long-{look:?}-{position:?}"))?;
+                let panel = t.bar.panel_at(Panel::Quick);
+                let middle = (panel.x + panel.w / 2.0, panel.y + panel.h / 2.0);
+                for _ in 0..12 {
+                    assert!(t.bar.quick_rolls(middle, -1.0)?);
+                }
+                t.bar.quick_is_sound("rolled");
+                assert!(!has(&t.bar, Spot::Output(0)) && has(&t.bar, Spot::App(7)) && has(&t.bar, Spot::Go(MIXER)) && has(&t.bar, Spot::Back));
+                looked_at(&t, &format!("sub-rolled-{look:?}-{position:?}"))?;
+                // Outside it nothing rolls; and with fewer there is nothing to roll, and it is back at its top.
+                assert!(!t.bar.quick_rolls((2.0, 2.0), 1.0)?);
+                tell(&mut t, 0)?;
+                assert!(!t.bar.quick_rolls(middle, -1.0)? && has(&t.bar, Spot::Output(0)));
+                // By the button of the volume it opens where the apps are.
+                t.bar.quick_back();
+                tell(&mut t, 8)?;
+                t.bar.quick_mix();
+                tell(&mut t, 8)?;
+                assert!(!has(&t.bar, Spot::Output(0)) && has(&t.bar, Spot::App(0)));
+            }
+        }
+        Ok(())
+    }
+
+    /// On every edge and size the panel stays on the screen, with its side against the bar where it was.
+    #[test]
+    fn it_is_on_the_screen_whatever_its_height() -> Result<()> {
+        for look in OURS {
+            for (position, scale) in [(Edge::Bottom, 1.0), (Edge::Top, 1.25), (Edge::Left, 1.5), (Edge::Right, 1.0), (Edge::Bottom, 1.5)] {
+                let mut t = open(chosen(look, position), scale, (1300, 900))?;
+                let side = |at: Shape| match position {
+                    Edge::Bottom => at.y + at.h,
+                    Edge::Top => at.y,
+                    Edge::Left => at.x,
+                    Edge::Right => at.x + at.w,
+                };
+                let was = t.bar.panel_at(Panel::Quick);
+                for tile in Tile::WIDE.into_iter().chain([Tile::Load, Tile::Devices]) {
+                    t.bar.quick_view(tile);
+                    tell(&mut t, 3)?;
+                    told_widgets(&mut t)?;
+                    let now = t.bar.panel_at(Panel::Quick);
+                    assert!(now.w == was.w && side(now) == side(was) && now.y >= 0.0 && now.y + now.h <= 900.0, "{look:?} {position:?} {tile:?}: {now:?}");
+                    t.bar.quick_is_sound("on an edge");
+                    // (Each picture takes a second: every one at the bottom, and the longest on the rest.)
+                    if (position, scale) == (Edge::Bottom, 1.0) || tile == Tile::Sound {
+                        looked_at(&t, &format!("sub-{look:?}-{position:?}-{}-{tile:?}", scale * 100.0))?;
+                    }
+                }
+                t.bar.quick_back();
+                tell(&mut t, 3)?;
+                assert_eq!(t.bar.panel_at(Panel::Quick).h, was.h);
+                looked_at(&t, &format!("sub-{look:?}-{position:?}-{}-back", scale * 100.0))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// A widget that isn't on the bar has its own panel's lines there, and is read only while they show.
+    #[test]
+    fn a_widgets_panel_is_told_there_and_only_while_it_shows() -> Result<()> {
+        let mut t = open(chosen(Look::Islands, Edge::Bottom), 1.0, (1000, 1000))?;
+        assert!(t.bar.widgets_seen() == [false; 4] && t.bar.subview_due().is_none());
+        for (n, tile) in [Tile::Load, Tile::Ai, Tile::Devices].into_iter().enumerate() {
+            let widget = tile.widget().unwrap();
+            t.bar.quick_view(tile);
+            tell(&mut t, 3)?;
+            assert_eq!(t.bar.widgets_seen(), [0, 1, 2, 3].map(|i| i == n));
+            assert_eq!((t.bar.subview_due(), t.bar.subview_due()), (Some(widget), None));
+            let low = t.bar.quick.size.1;
+            told_widgets(&mut t)?;
+            let usage = crate::ai::made_up_plans();
+            t.bar.plans(&t.painter, &usage, &[], None, 0)?;
+            assert!(t.bar.quick.size.1 > low, "{tile:?}");
+            looked_at(&t, &format!("sub-widget-{tile:?}"))?;
+            // Its button is that of the widget's panel, and it isn't on the bar for this.
+            let (x, y) = at(&t.bar, Spot::Head(widget)).unwrap();
+            assert!(t.bar.hit(x, y).map(|hit| t.bar.meant(hit)) == Some(button_of(widget).0) && t.bar.widget_size(widget).0 == 0.0);
+            t.bar.quick_back();
+            assert_eq!(t.bar.widgets_seen(), [false; 4]);
+            tell(&mut t, 3)?;
+        }
+        // Nor once the panel is shut.
+        t.bar.quick_view(Tile::Load);
+        tell(&mut t, 3)?;
+        t.bar.open(None)?;
+        assert_eq!(t.bar.widgets_seen(), [false; 4]);
+        Ok(())
+    }
+
+    /// With nothing read yet it says so, and with nothing chosen why.
+    #[test]
+    fn with_nothing_to_tell_it_says_why() -> Result<()> {
+        crate::lang::choose(lumbak_core::settings::Language::En);
+        for (name, chosen, says) in [("reading", chosen(Look::Islands, Edge::Bottom), "Reading…"), ("none", Settings { load_values: Vec::new(), ..chosen(Look::Islands, Edge::Bottom) }, "Nothing to show: turn on one of its values.")] {
+            let mut t = open(chosen, 1.0, (1000, 700))?;
+            t.bar.quick_view(Tile::Load);
+            tell(&mut t, 3)?;
+            t.bar.busy(&t.painter, &lumbak_core::load::History::default(), &[])?;
+            let Some(Body { content: Content::Lines(_, Some((note, _))), .. }) = &t.bar.quick.body else { panic!("{name}") };
+            assert_eq!(*note, says);
+            looked_at(&t, &format!("sub-{name}"))?;
+        }
+        Ok(())
+    }
+
+    /// With the clock in the pill the month leaves with the first view, and comes back with it; and nothing that can be clicked is
+    /// where a click shuts the panel.
+    #[test]
+    fn the_month_leaves_with_the_first_view() -> Result<()> {
+        for look in OURS {
+            for position in [Edge::Bottom, Edge::Top, Edge::Right] {
+                let mut t = Seen::on(Settings { clock_in_status: true, ..chosen(look, position) }, 1.0, (1000, 1000))?;
+                t.bar.say(&Face::Idle(pill::Greeting::Morning), &mut t.icons, None)?;
+                t.bar.days(&crate::bar::joined::tests::day(12))?;
+                tell(&mut t, 3)?;
+                t.bar.open(Some(Panel::Quick))?;
+                tell(&mut t, 3)?;
+                let (was, had) = (t.bar.panel_at(Panel::Quick), has(&t.bar, Spot::Fold));
+                assert!(had);
+                looked_at(&t, &format!("sub-joined-{look:?}-{position:?}-first"))?;
+                t.bar.quick_view(Tile::Sound);
+                tell(&mut t, 3)?;
+                assert!(!has(&t.bar, Spot::Fold) && !has(&t.bar, Spot::Later));
+                let panel = t.bar.panel_at(Panel::Quick);
+                let end = t.bar.quick.spots.iter().map(|(at, _)| at.y + at.h).fold(0.0, f32::max);
+                assert!(end <= panel.h - t.bar.month_end(), "{look:?} {position:?}");
+                looked_at(&t, &format!("sub-joined-{look:?}-{position:?}"))?;
+                t.bar.quick_back();
+                tell(&mut t, 3)?;
+                assert!(has(&t.bar, Spot::Fold) && t.bar.panel_at(Panel::Quick) == was);
+            }
+        }
+        Ok(())
+    }
+
+    /// Every name in a head, beside its switch or its button, and every row has the room it takes, in each language.
+    #[test]
+    fn no_word_is_cut() -> Result<()> {
+        for language in [lumbak_core::settings::Language::En, lumbak_core::settings::Language::Es, lumbak_core::settings::Language::PtBr] {
+            crate::lang::choose(language);
+            told(&Settings::default(), |bar, _| {
+                let q = Quick { apps: Some(&[]), sound: Some((' ', 0)), outputs: &[], screens: &[], state: State { wifi: Some(true), bluetooth: Some(true), mode: Some(Mode::Balanced), sound: true, ..State::default() }, network: &Network::default(), devices: &[], battery: None, known: true, leaving: false };
+                let inner = WIDE - 2.0 * EDGE;
+                for tile in Tile::ALL.map(|(tile, _)| tile).into_iter().filter(|tile| q.state.views(*tile)) {
+                    let head = head(tile, &q);
+                    let ends = match head.aside {
+                        Aside::Nothing => 0.0,
+                        Aside::Switch(_) => SWITCH.0,
+                        Aside::Button(..) => 34.0,
+                    };
+                    let (sign, name) = (bar.glyph.measure(&head.sign)?.0, bar.title.measure(&head.name)?.0);
+                    assert!(SIGN + sign + 3.0 + 2.0 * NEAR + name + ends <= inner, "{}", head.name);
+                    for item in items(tile, &q) {
+                        match item {
+                            Item::Over(what) => assert!(bar.dim.measure(what)?.0 <= inner, "{what}"),
+                            Item::Row(row) => assert!(bar.face.measure(&row.name)?.0 <= inner - 12.0 - 40.0, "{}", row.name),
+                            Item::App(_) => {}
+                        }
+                    }
+                }
+                assert!(bar.face.measure(each())?.0 <= inner - 34.0 - ENDS);
+                Ok(())
+            })?;
+        }
+        crate::lang::choose(lumbak_core::settings::Language::En);
+        Ok(())
+    }
+}

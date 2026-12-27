@@ -1977,6 +1977,21 @@ Centro
 Volume of each app
 Volume de cada app
 
+Output
+Saída
+
+Reading…
+Lendo…
+
+How busy the PC is, also without its widget.
+O quanto o PC está ocupado, também sem o widget.
+
+What you have used, also without its widget.
+O que você já usou, também sem o widget.
+
+Their batteries, also without the widget.
+As baterias deles, também sem o widget.
+
 # ---- The Start menu's blocks
 
 Undo

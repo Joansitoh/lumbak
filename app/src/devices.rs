@@ -63,7 +63,7 @@ pub fn near(now: bool) {
     }
 }
 
-fn look() {
+pub fn look() {
     LOOKED.store(true, Relaxed);
     wake();
 }

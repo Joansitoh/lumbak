@@ -833,6 +833,7 @@ impl Bar {
 
     /// What it asks for is being done, and its sign turns; or not any more.
     pub fn spin_button(&mut self, of: Widget, on: bool) -> Result<()> {
+        self.spin_head(of, on)?;
         match &mut self.button {
             Some(button) if button.of == of && button.spins != on => {
                 button.spins = on;
@@ -844,6 +845,7 @@ impl Bar {
 
     /// It was clicked, and there is nothing to do: one turn says that it was heard.
     pub fn nod_button(&self) -> Result<()> {
+        self.nod_head()?;
         self.button.as_ref().filter(|button| !button.spins).map_or(Ok(()), |button| button.sign.round())
     }
 

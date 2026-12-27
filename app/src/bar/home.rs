@@ -182,15 +182,16 @@ pub enum Spot {
     Output(usize),
     /// How bright that screen is, in the order shown.
     Bright(usize),
-    /// The volume mixer, under the volume's slider: shown or put away. In it, by its number there, how loud an app is, and
-    /// muting it.
+    /// The volume of each app, in the subview of the sound. There, by its number, how loud an app is, and muting it.
     Mixer,
     App(isize),
     Hush(isize),
     /// What that tile does, for whoever has it: the panel or Windows 10's quick actions.
     Tile(Tile),
-    /// Its list, or no more; and in one, how hard the PC may work.
-    List(Tile),
+    /// Its subview; what the button in the head of that widget's panel does, in the one with that panel; and in the power's, how hard
+    /// the PC may work.
+    View(Tile),
+    Head(lumbak_core::settings::Widget),
     Mode(Mode),
     /// Somewhere of Windows', by its address.
     Go(&'static str),
@@ -223,7 +224,7 @@ pub enum Spot {
     /// Of Windows 8.1's pane: what that tile has over it, shown or put away; and what is open there where it answers nothing.
     Over(lumbak_core::charm::One),
     Ground,
-    // Of the big player: back to the panel; the window of its app comes; its songs in no order, and again.
+    // Of the big player: back to the panel (and from a subview of the status pill's); the window of its app comes; its songs in no order, and again.
     Back,
     Bring,
     Shuffle,
