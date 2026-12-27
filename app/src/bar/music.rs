@@ -195,8 +195,8 @@ impl Bar {
     /// How wide the pill is with nothing given up, and how much of that its words could give.
     pub(super) fn pill_wide(&self) -> (f32, f32) {
         match &self.said {
-            Some(Face::Media(_)) if !self.stands() => (self.track_wide(self.music.words), self.music.words - self.px(WORDS.0)),
-            _ => (self.pair(self.faces[0].size()).0 as f32, 0.0),
+            Some(Face::Media(_)) if !self.stands() => (self.track_wide(self.music.words) + self.tail_long(true), self.music.words - self.px(WORDS.0)),
+            _ => (self.pair(self.faces[0].size()).0 as f32 + self.tail_long(true), 0.0),
         }
     }
 
@@ -264,7 +264,7 @@ impl Bar {
             return None;
         }
         let key = self.px(KEY);
-        let left = pill.x + pill.w - self.px(END) - key * 3.0;
+        let left = pill.x + pill.w - self.tail_long(false) - self.px(END) - key * 3.0;
         let i = ((x - left) / key).floor();
         (0.0..3.0).contains(&i).then(|| KEYS[i as usize])
     }
@@ -290,6 +290,7 @@ impl Bar {
     pub(super) fn stage(&mut self) -> Result<()> {
         self.stage_loud()?;
         self.stage_resume()?;
+        self.stage_pile()?;
         let now = match &self.said {
             Some(Face::Media(t)) if !self.unfaced() => if t.playing { Stage::Playing } else { Stage::Paused },
             _ => Stage::Out,
@@ -306,7 +307,8 @@ impl Bar {
         let (music, wide) = (&self.music, self.pair(self.faces[0].size()).0 as f32);
         if now != Stage::Out {
             let after = self.px(if self.stands() { FOOT } else { AFTER });
-            let places = [(&music.left, self.px(EDGE) - wide / 2.0), (&music.right, wide / 2.0 - after - self.pair(music.waves.size()).0)];
+            let lean = self.lean();
+            let places = [(&music.left, lean + self.px(EDGE) - wide / 2.0), (&music.right, lean + wide / 2.0 - after - self.pair(music.waves.size()).0)];
             // (Waves that an option hides fade where they are: with the pill's new end they would go over the words.)
             let shown = if self.chosen.pill_waves || was == Stage::Out { 2 } else { 1 };
             for (pin, x) in places.into_iter().take(shown) {

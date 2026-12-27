@@ -510,10 +510,10 @@ impl Bar {
     }
 
     /// The pill, which is on its way to that width, tells its values the short way or whole, as `fit` says now.
-    pub(super) fn narrow(&self, widget: Widget) -> Result<()> {
+    pub(super) fn narrow(&mut self, widget: Widget) -> Result<()> {
         match widget {
             Widget::Talk => return self.fold_talk(),
-            Widget::Notes => return self.spread_notes(false),
+            Widget::Notes => return self.fold_notes(),
             _ => {}
         }
         self.widgets[widget as usize].items.iter().try_for_each(|item| item.fold(self.fit.narrow[widget as usize]))?;

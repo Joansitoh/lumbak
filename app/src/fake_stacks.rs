@@ -74,7 +74,7 @@ pub fn begin() {
             step("folded", 1200, Some(Step::Click(Spot::Group(9))));
             step("shut", 800, Some(Step::Shut));
         }
-        step("with the main pill", 700, Some(Step::Go(News::Pill)));
+        step("with the main pill: two icons and the number at its end", 1500, Some(Step::Go(News::Pill)));
         step("the main pill's panel: three stacks", 1600, Some(Step::Open));
         step("the mail's unfolds", 1700, Some(Step::Click(Spot::Group(9))));
         step("and a click on the same place folds it", 1300, Some(Step::Click(Spot::Group(9))));

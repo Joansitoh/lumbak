@@ -148,13 +148,18 @@ impl Bar {
         })
     }
 
+    /// What it says ends in the keys.
+    pub(super) fn asks(&self) -> bool {
+        matches!(self.said, Some(Face::Resume(Resume::Offer(_) | Resume::Admin)))
+    }
+
     fn offers(&self) -> bool {
-        matches!(self.said, Some(Face::Resume(Resume::Offer(_) | Resume::Admin))) && !self.unfaced()
+        self.asks() && !self.unfaced()
     }
 
     /// The ring comes and goes with its face, at the pill's end as it is told to be now, and is as full as it says.
     pub(super) fn stage_resume(&mut self) -> Result<()> {
-        let x = self.pair(self.faces[0].size()).0 as f32 / -2.0;
+        let x = self.lean() - self.pair(self.faces[0].size()).0 as f32 / 2.0;
         if self.offers() {
             self.asked.lights.put(x)?;
         } else {

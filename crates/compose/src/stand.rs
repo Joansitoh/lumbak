@@ -199,6 +199,21 @@ impl Pin {
         glass.hold(&self.holder)
     }
 
+    /// Keep `content`, which that glass holds, as [`Glass::rest`] does, but with its middle as far from the glass's as this is.
+    pub fn rests(&self, glass: &Glass, content: &SpriteVisual) -> Result<()> {
+        // (The two springs that keep it still are not the same to the last bit: a quarter of a px, and none of it is rounded away.)
+        let along = |long: &str, size: &str| format!("Floor((p.{long} - this.Target.Size.{size}) / 2 + o.x + 0.25)");
+        let to = match glass.edge {
+            Edge::Bottom => format!("Vector3({}, Floor(p.h - this.Target.Size.Y), 0)", along("w", "X")),
+            Edge::Top => format!("Vector3({}, 0, 0)", along("w", "X")),
+            Edge::Left | Edge::Right => format!("Vector3(0, {}, 0)", along("h", "Y")),
+        };
+        let e = self.comp.CreateExpressionAnimationWithExpression(&HSTRING::from(to))?;
+        e.SetReferenceParameter(h!("p"), glass.props())?;
+        e.SetReferenceParameter(h!("o"), &self.place)?;
+        content.StartAnimation(h!("Offset"), &e)
+    }
+
     fn tie(&self, glass: &CompositionPropertySet, edge: Edge, from: &str) -> Result<()> {
         let to = if edge.stands() { format!("Vector3({from}, p.h / 2 + o.x, 0)") } else { format!("Vector3(p.w / 2 + o.x, {from}, 0)") };
         let e = self.comp.CreateExpressionAnimationWithExpression(&HSTRING::from(to))?;
