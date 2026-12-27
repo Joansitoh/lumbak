@@ -31,6 +31,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - **Pin the big player to the screen**: the button in its top right corner lifts it off the taskbar like a drop of water. It stays on top while you do other things, so you can follow the lyrics or change songs; drag it wherever you like, on any monitor. The same button puts it back.
 - Alt + Tab has a new look, Carousel: your windows in depth, the chosen one big in front and the others behind it at its sides. Choose it in Settings > Alt + Tab.
 - A notification grows out of the main pill as a card, with its buttons, a box to reply and a ring around its X that shows how long it stays. A call stays until it is answered.
+- Notifications over full-screen apps: only the card comes up, in the middle of the edge the taskbar is at, and goes by itself. Point at it and the taskbar comes too. None comes while you have Do not disturb on. To turn the cards off: Settings > Taskbar > Main pill.
 - A sign-in code in a notification is shown big: one click copies it.
 - Turn the wheel over an app on the taskbar and the main pill shows its volume. In the Start menu's volume mixer, it changes the app under the pointer.
 - After Windows restarts, the main pill can offer to open again the apps you had open, each window where it was. Off to begin with: Settings > System. Only which apps and where their windows were is saved, on this PC.

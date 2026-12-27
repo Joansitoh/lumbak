@@ -645,7 +645,13 @@ impl Bar {
 
     /// Where the pills belong now, each at its place in `Part` whatever their order on the screen (`order`).
     fn shapes(&self) -> Row {
-        if self.stands() { self.beside_row(self.in_row()) } else { self.in_row() }
+        let row = self.in_row();
+        if self.unrowed() {
+            let mut row = row;
+            row[Part::Pill as usize] = self.lone(&row).unwrap_or(row[Part::Pill as usize]);
+            return row;
+        }
+        if self.stands() { self.beside_row(row) } else { row }
     }
 
     /// The same, before a panel leaves its row for the side of a bar that stands.
@@ -676,7 +682,7 @@ impl Bar {
         // Open, the pill is its panel: the same glass, its foot where it was. (At a side it leaves its row: `beside_row`; and
         // on one bar it stays as it is.)
         let open = self.open.filter(|_| !self.stands() && !self.apart());
-        let (pill_w, pill_h) = if open == Some(Panel::Home) { self.home_size() } else if let Some(card) = self.notice_size().filter(|_| !self.stands() && !self.apart()) { card } else { (self.swell.unwrap_or(self.pill_long()), h) };
+        let (pill_w, pill_h) = if open == Some(Panel::Home) { self.home_size() } else if self.unrowed() { (0.0, h) } else if let Some(card) = self.notice_size().filter(|_| !self.stands() && !self.apart()) { card } else { (self.swell.unwrap_or(self.pill_long()), h) };
         let (status_w, status_h) = if open == Some(Panel::Quick) { self.quick_size() } else { (status_w, h) };
         // (In the status pill it takes no place of its own: it is at the end of that one.)
         let clock = if self.joined() { (0.0, h) } else if open == Some(Panel::Month) { self.dates_size() } else { (self.clock_long(), h) };
@@ -1134,7 +1140,7 @@ impl Bar {
         }
         // (Otherwise as `settle` leaves it: the bar's own pointer, or the edge that calls it.)
         let edge = self.edge(&self.shapes())[0] != RECT::default();
-        self.screen.listen(on || !self.out() || edge);
+        self.screen.listen(on || !self.out() || edge || self.only_card());
         self.lay()
     }
 
@@ -1251,7 +1257,7 @@ impl Bar {
 
     /// The pill is its panel now, or a notification's card, and its face is not seen.
     fn unfaced(&self) -> bool {
-        (self.open == Some(Panel::Home) || self.noticed()) && !self.apart()
+        (self.open == Some(Panel::Home) || self.noticed() || self.parting()) && !self.apart()
     }
 
     /// A face of two lines beside a picture (or a glyph, with none), as wide as its words within
@@ -1549,7 +1555,7 @@ impl Bar {
 
     /// The pointer is there, or gone: the light goes under that app.
     pub fn point(&mut self, at: Option<(f32, f32)>) -> Result<()> {
-        self.away.near = at.is_some();
+        self.nears(at);
         self.pointer = at;
         self.over_talk(at)?;
         if self.menu.is_some() {

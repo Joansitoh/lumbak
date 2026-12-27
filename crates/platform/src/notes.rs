@@ -29,7 +29,7 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CLSCTX_LOCAL_SERVER, COI
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
 use windows::Win32::UI::Shell::{IShellItem, KF_FLAG_DEFAULT, SHCreateItemFromParsingName, SHGetKnownFolderPath};
-use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, PCSTR, PCWSTR, Result, s, w};
+use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, PCSTR, PCWSTR, PWSTR, Result, s, w};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Note {
@@ -238,23 +238,51 @@ pub fn set_quiet(on: bool) {
     set_quiet_while(on, || true);
 }
 
+const ALL_THROUGH: PCWSTR = w!("Microsoft.QuietHoursProfile.Unrestricted");
+
 pub(crate) fn set_quiet_while(on: bool, live: impl FnOnce() -> bool) {
+    type Put = unsafe extern "system" fn(this: *mut c_void, profile: PCWSTR) -> HRESULT;
+    let profile = if on { w!("Microsoft.QuietHoursProfile.PriorityOnly") } else { ALL_THROUGH };
+    let Some(quiet) = quiet_hours() else { return };
+    // The profile the user has chosen: the fifth of its functions, after IUnknown's three and the one that reads it.
+    unsafe {
+        let functions = *quiet.as_raw().cast::<*const Put>();
+        if live() { _ = (*functions.add(4))(quiet.as_raw(), profile); }
+    }
+}
+
+/// Do not disturb is on and the user hasn't turned it on: it is one of Windows' automatic rules. False when this Windows can't
+/// say. It blocks a moment (COM): call it on a worker thread.
+pub fn ruled() -> bool {
+    type Get = unsafe extern "system" fn(this: *mut c_void, profile: *mut PWSTR) -> HRESULT;
+    if !quiet() {
+        return false;
+    }
+    let Some(quiet) = quiet_hours() else { return false };
+    let mut chosen = PWSTR::null();
+    unsafe {
+        let functions = *quiet.as_raw().cast::<*const Get>();
+        if (*functions.add(3))(quiet.as_raw(), &mut chosen).is_err() || chosen.is_null() {
+            return false;
+        }
+        let is = chosen.as_wide() == ALL_THROUGH.as_wide();
+        CoTaskMemFree(Some(chosen.0 as _));
+        is
+    }
+}
+
+/// What Windows' own settings use for do not disturb.
+fn quiet_hours() -> Option<IUnknown> {
     const SETTINGS: GUID = GUID::from_u128(0xf53321fa_34f8_4b7f_b9a3_361877cb94cf);
     const QUIET_HOURS: GUID = GUID::from_u128(0x6bff4732_81ec_4ffb_ae67_b6c1bc29631f);
-    /// The profile the user has chosen: the fifth of its functions, after IUnknown's three and the one that reads it.
-    const PUT_PROFILE: usize = 4;
-    type Put = unsafe extern "system" fn(this: *mut c_void, profile: PCWSTR) -> HRESULT;
-    let profile = if on { w!("Microsoft.QuietHoursProfile.PriorityOnly") } else { w!("Microsoft.QuietHoursProfile.Unrestricted") };
     crate::status::com();
     unsafe {
-        let Ok(found) = CoCreateInstance::<_, IUnknown>(&SETTINGS, None, CLSCTX_INPROC_SERVER | CLSCTX_LOCAL_SERVER) else { return };
+        let found: IUnknown = CoCreateInstance(&SETTINGS, None, CLSCTX_INPROC_SERVER | CLSCTX_LOCAL_SERVER).ok()?;
         let mut this = std::ptr::null_mut();
         if found.query(&QUIET_HOURS, &mut this).is_err() || this.is_null() {
-            return;
+            return None;
         }
-        let quiet = IUnknown::from_raw(this); // (let go of when dropped)
-        let functions = *quiet.as_raw().cast::<*const Put>();
-        if live() { _ = (*functions.add(PUT_PROFILE))(quiet.as_raw(), profile); }
+        Some(IUnknown::from_raw(this)) // (let go of when dropped)
     }
 }
 

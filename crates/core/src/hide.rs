@@ -33,6 +33,8 @@ pub struct Reasons {
     pub pointer: bool,
     /// Something that came out of it is open.
     pub open: bool,
+    /// The card of a notification is there. Over a full-screen app it is there by itself, with the bar out.
+    pub notice: bool,
 }
 
 /// Whether a bar is out, and since when it has had a reason to turn.
@@ -40,16 +42,23 @@ pub struct Reasons {
 pub struct Hide {
     out: bool,
     since: Option<Instant>,
+    /// Over a full-screen app, the pointer on a notification's card brought it.
+    visited: bool,
 }
 
 impl Hide {
     /// For a bar that has just been made: it doesn't come in only to go.
     pub fn new(why: Reasons) -> Self {
-        Hide { out: !why.open && (why.auto || why.monitor == Monitor::Taken), since: None }
+        Hide { out: !why.open && (why.auto || why.monitor == Monitor::Taken), since: None, visited: false }
     }
 
     pub fn out(&self) -> bool {
         self.out
+    }
+
+    /// It is in over a full-screen app, and only for as long as the pointer is on it or on the card that called it.
+    pub fn visited(&self) -> bool {
+        self.visited
     }
 
     /// How long it has to go on being so for the bar to turn (go if it is in, come if it is out).
@@ -57,11 +66,14 @@ impl Hide {
     fn wait(&self, why: Reasons) -> Option<Duration> {
         match (self.out, why.monitor) {
             (false, _) if why.pointer || why.open => None,
-            (false, Monitor::Taken) => Some(SETTLE),
+            // (From a card to the bar that came with it there is a gap to cross.)
+            (false, Monitor::Taken) => Some(if why.notice || self.visited { LINGER } else { SETTLE }),
+            (false, _) if why.notice => None,
             (false, _) => why.auto.then_some(LINGER),
             (true, _) if why.open => Some(Duration::ZERO),
-            // As Windows' own: nothing at the edge brings it over a full-screen app.
-            (true, Monitor::Taken) => None,
+            // As Windows' own: nothing at the edge brings it over a full-screen app. Only the card of a notification.
+            (true, Monitor::Taken) => (why.notice && why.pointer).then_some(DWELL),
+            (true, _) if why.auto && why.notice => Some(Duration::ZERO),
             (true, _) if why.auto => why.pointer.then_some(DWELL),
             // Asked for: nothing to make sure of.
             (true, Monitor::Called) => Some(Duration::ZERO),
@@ -71,6 +83,7 @@ impl Hide {
 
     /// Things are like this at `now`. True: the bar turns.
     pub fn look(&mut self, why: Reasons, now: Instant) -> bool {
+        self.visited &= why.monitor == Monitor::Taken;
         let Some(wait) = self.wait(why) else {
             self.since = None;
             return false;
@@ -78,6 +91,7 @@ impl Hide {
         let turns = now.saturating_duration_since(*self.since.get_or_insert(now)) >= wait;
         if turns {
             (self.out, self.since) = (!self.out, None);
+            self.visited = !self.out && !why.open && why.notice && why.monitor == Monitor::Taken;
         }
         turns
     }
@@ -92,7 +106,7 @@ impl Hide {
 mod tests {
     use super::*;
 
-    const NOTHING: Reasons = Reasons { auto: false, monitor: Monitor::Free, pointer: false, open: false };
+    const NOTHING: Reasons = Reasons { auto: false, monitor: Monitor::Free, pointer: false, open: false, notice: false };
     const AUTO: Reasons = Reasons { auto: true, ..NOTHING };
     const TAKEN: Reasons = Reasons { monitor: Monitor::Taken, ..NOTHING };
 
@@ -184,6 +198,42 @@ mod tests {
         for why in [AUTO, TAKEN] {
             assert_eq!(turns(&mut Hide::new(why), Reasons { open: true, ..why }), Some(Duration::ZERO));
         }
+    }
+
+    #[test]
+    fn a_notification_over_a_full_screen_app_comes_without_the_bar() {
+        assert_eq!(turns(&mut Hide::new(TAKEN), Reasons { notice: true, ..TAKEN }), None);
+    }
+
+    #[test]
+    fn the_pointer_on_that_brings_the_bar_and_keeps_it() {
+        for auto in [false, true] {
+            let (mut hide, on) = (Hide::new(TAKEN), Reasons { auto, notice: true, pointer: true, ..TAKEN });
+            assert_eq!(turns(&mut hide, on), Some(DWELL));
+            assert!(hide.visited() && turns(&mut hide, on).is_none());
+        }
+    }
+
+    #[test]
+    fn it_goes_when_the_pointer_has_left_whether_the_card_is_still_there_or_not() {
+        for notice in [true, false] {
+            let mut hide = Hide::new(TAKEN);
+            turns(&mut hide, Reasons { notice: true, pointer: true, ..TAKEN });
+            assert_eq!(turns(&mut hide, Reasons { notice, ..TAKEN }), Some(LINGER));
+            assert!(!hide.visited());
+        }
+    }
+
+    #[test]
+    fn a_full_screen_app_puts_it_out_from_under_a_notification() {
+        assert_eq!(turns(&mut Hide::default(), Reasons { notice: true, ..TAKEN }), Some(LINGER));
+    }
+
+    #[test]
+    fn with_no_full_screen_app_a_notification_has_the_bar_with_it() {
+        let why = Reasons { notice: true, ..AUTO };
+        assert_eq!(turns(&mut Hide::default(), why), None);
+        assert_eq!(turns(&mut Hide::new(AUTO), why), Some(Duration::ZERO));
     }
 
     #[test]

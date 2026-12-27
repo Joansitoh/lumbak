@@ -243,6 +243,25 @@ impl State {
     }
 }
 
+/// Whether Windows turned do not disturb on because of a full-screen app, which is no wish of the user's.
+#[derive(Default)]
+pub struct Rule {
+    /// Since when it is on, by itself; and since when an app has a monitor.
+    quiet: Option<Instant>,
+    full: Option<Instant>,
+}
+
+impl Rule {
+    /// `ruled`: it is on and the user hasn't turned it on. One that was on before the app came is another rule: the user's hours.
+    pub fn is(&mut self, ruled: bool, full: bool, now: Instant) -> bool {
+        // (Which of the two is heard of first isn't sure.)
+        const TOGETHER: Duration = Duration::from_secs(5);
+        self.quiet = self.quiet.filter(|_| ruled).or(ruled.then_some(now));
+        self.full = self.full.filter(|_| full).or(full.then_some(now));
+        matches!((self.quiet, self.full), (Some(quiet), Some(full)) if quiet + TOGETHER > full)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Greeting {
     Morning,
@@ -605,6 +624,17 @@ mod tests {
         assert!(s.note(same(5), now + ms(4000)), "ignored repeats don't lengthen the wait");
         let other_text = Notification { text: "more".into(), ..same(6) };
         assert!(s.note(other_text, now + ms(4001)));
+    }
+
+    #[test]
+    fn a_rule_for_full_screen_is_told_from_the_users_hours() {
+        let (from, s) = (Instant::now(), Duration::from_secs);
+        let mut rule = Rule::default();
+        assert!(!rule.is(false, true, from) && rule.is(true, true, from + s(2)) && rule.is(true, true, from + s(900)));
+        assert!(!rule.is(true, false, from + s(901)) && !rule.is(false, false, from + s(902)));
+        // Heard of a moment before the app, it is that too; long before, it isn't.
+        assert!(!rule.is(true, false, from + s(1000)) && rule.is(true, true, from + s(1001)));
+        assert!(!rule.is(true, false, from + s(1100)) && !rule.is(true, true, from + s(1101)));
     }
 
     #[test]

@@ -28,10 +28,17 @@ impl Mind {
         self.state.do_not_disturb = quiet == Some(true);
     }
 
+    /// Over a full-screen app they come as the option says, though Windows quietens them there by itself.
+    pub fn over(&mut self, bars: &[Bar]) {
+        let is = self.rule.is(self.quiet == Some(true) && RULED.load(Relaxed), bars.iter().any(Bar::taken), Instant::now());
+        self.state.do_not_disturb = self.quiet == Some(true) && !(is && bars.first().is_some_and(|bar| bar.chosen().notices_full_screen));
+    }
+
     /// The key over the notifications: the quick settings' tile for it, and the same state.
     pub fn turn_quiet(&mut self, tuned: &mut Tuned) {
         let on = self.quiet != Some(true);
         self.quieted(Some(on));
+        RULED.store(false, Relaxed);
         quick::turn(lumbak_core::quick::Tile::Quiet, on, tuned);
     }
 
