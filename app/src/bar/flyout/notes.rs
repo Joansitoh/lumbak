@@ -688,6 +688,7 @@ impl Bar {
 
     /// The app whose newest notification that is shows all of its, or a few again: when it is next told what there is.
     pub fn unfold_app(&mut self, id: u32) {
+        self.turn_pile(id);
         if let Some(What::Notes(notes)) = self.flat.as_mut().and_then(|flat| flat.flyout.as_mut()).map(|fly| &mut fly.what) {
             notes.unfold(id);
         }

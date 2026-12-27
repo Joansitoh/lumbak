@@ -109,7 +109,7 @@ mod tests {
         let at = trial.bar.flyout_at();
         trial.bar.open(Some(Panel::Calendar))?;
         let today = Date { year: 2026, month: 12, day: 26 };
-        let home = Home { greeting: "", date: "", time: "", today, shown: (2026, 12), month: "", days: [""; 7], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], volume: None };
+        let home = Home { greeting: "", date: "", time: "", today, shown: (2026, 12), month: "", days: [""; 7], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None };
         trial.bar.calendar(&trial.painter, &home)?;
         let clock = trial.seen("81-clock")?;
         for (seen, at) in [(volume, at), (clock, trial.bar.flyout_at())] {

@@ -230,6 +230,11 @@ impl Bar {
         self.draft.as_ref().is_some_and(|d| d.way != Way::Left)
     }
 
+    /// And whose.
+    pub(super) fn answering_to(&self) -> Option<u32> {
+        self.draft.as_ref().filter(|d| d.way != Way::Left).map(|d| d.id)
+    }
+
     /// Whether that key is. (Esc while it is being sent is the panel's.)
     pub fn answers(&self, key: usize) -> bool {
         self.draft.as_ref().is_some_and(|d| d.way == Way::Open || d.way == Way::Sending && key != ESC)

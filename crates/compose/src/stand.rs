@@ -123,6 +123,11 @@ impl Piece {
         Ok(())
     }
 
+    /// How far over the foot its top is, or is going to be.
+    pub fn goes_up(&self) -> f32 {
+        self.up.borrow().0
+    }
+
     /// Be there now, whatever was taking it somewhere: for one in the hand, that follows the pointer.
     pub fn hold(&self, x: f32, up: f32) -> Result<()> {
         *self.x.borrow_mut() = (x, Motion::rest(x));

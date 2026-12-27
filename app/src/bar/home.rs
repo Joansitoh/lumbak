@@ -73,7 +73,7 @@ const NEWS: f32 = 34.0;
 const HEADS: f32 = 44.0;
 const TINT: (u8, f32) = (78, 0.72);
 const PART: f32 = 32.0;
-const WORDS: f32 = 44.0;
+pub(super) const WORDS: f32 = 44.0;
 pub(super) const MONTH: f32 = 34.0;
 pub(super) const DAYS: f32 = 22.0;
 pub(super) const WEEK: f32 = 38.0;
@@ -81,7 +81,7 @@ pub(super) const WEEK: f32 = 38.0;
 pub(super) const RAISED: Color = Color { A: 17, ..WHITE };
 
 /// In a block of the Start menu: the least there is room in for the time beside the day, and the most notifications (in a
-/// panel of their own, too).
+/// panel of their own, stacks of them).
 // ponytail: the rest wait until one of these goes, as in the main pill's; a list that rolls, if anybody keeps so many.
 const BOTH: f32 = 250.0;
 const MANY: usize = 10;
@@ -92,7 +92,16 @@ const DO: f32 = 34.0;
 const DIAL: (f32, f32) = (110.0, 150.0);
 const THICK: f32 = 6.0;
 
-type Noted<'a> = (u32, &'a str, &'a str, &'a str, &'a Extra);
+/// Windows' id of a notification, its app, its title and its text, what else it carries, and who sends it, by name.
+pub type Noted<'a> = (u32, &'a str, &'a str, &'a str, &'a Extra, &'a str);
+
+/// An app whose notifications have just been turned off, which can still be undone: whose they are, its key, and which place its stack had.
+#[derive(Clone, Copy)]
+pub struct Off<'a> {
+    pub who: &'a str,
+    pub app: &'a str,
+    pub place: usize,
+}
 
 /// What the panel shows.
 #[derive(Clone)]
@@ -117,8 +126,10 @@ pub struct Home<'a> {
     pub part: f32,
     /// What the user wrote that there is to do.
     pub todo: &'a [Thing],
-    /// The newest notifications: Windows' id, the sender's app, title, text, and what else each carries.
+    /// The newest notifications; whether Windows has them quiet (none: it can't say); and the app that was just turned off.
     pub notes: &'a [Noted<'a>],
+    pub quiet: Option<bool>,
+    pub off: Option<Off<'a>>,
     /// The volume, of 100, and whether it is muted, while it is news: open, the panel is where the pill says it.
     pub volume: Option<(u8, bool)>,
 }
@@ -205,6 +216,8 @@ pub enum Spot {
     /// By the id of its newest notification, an app: all of its show, or a few; and all of them away.
     Group(u32),
     Forget(u32),
+    /// The app that was just turned off notifies again.
+    Allow,
     /// The quick actions: all the rows of them, or one.
     Fold,
     /// Of Windows 8.1's pane: what that tile has over it, shown or put away; and what is open there where it answers nothing.
@@ -283,8 +296,16 @@ pub(super) enum Key {
     Pause(bool),
     Left,
     Title,
+    /// What puts them all away; and what quiets them, by whether they are.
+    Clear,
+    Quiet(bool),
     /// With so many rows of parts: with others, another takes its place.
     Note(u32, usize),
+    /// Of a stack of them (`stacks.rs`), by whose they are: the edges of those behind; what unfolds it, by what it says; and what is in
+    /// its place once its app is turned off.
+    Behind(String),
+    More(String, String),
+    Off(String),
     /// In blocks of the Start menu, of the timer: its ring; and what starts one.
     Dial(Color),
     Go,
@@ -337,6 +358,18 @@ pub(super) struct Part {
     /// The timer's ring, and how full it is.
     ring: Option<(Level, Ring)>,
     pub new: bool,
+    pub way: Way,
+}
+
+/// How one comes or goes, if not as the rest of its kind.
+#[derive(Clone, Copy, Default)]
+pub(super) enum Way {
+    #[default]
+    Own,
+    /// From so far over the foot, on the panel's own swing; in the place of another, over it; and it is on its way already, and fades in so many ms.
+    From(f32),
+    Over,
+    Back(u32),
 }
 
 /// The volume in the head: its line and its number. The compositor moves both: a step paints nothing.
@@ -357,6 +390,11 @@ pub(super) struct Pieces {
     /// The room the Start menu takes of it, over the head and under the month, px (`Bar::start_room`).
     pub over: f32,
     pub under: f32,
+    /// The stacks of notifications as last shown; whose are unfolded, in the order they were; and how much higher the panel is for that,
+    /// and whether it grew up (`stacks.rs`).
+    pub piles: Vec<super::stacks::Pile>,
+    pub unfolded: Vec<String>,
+    pub grown: (f32, bool),
     /// Under the pointer, over what a click would land on; and that.
     light: Plate,
     hot: Option<Spot>,
@@ -374,8 +412,8 @@ impl Told<'_> {
     /// something else now.
     pub fn show(&mut self, key: Key, (x, y): (f32, f32), (w, h): (f32, f32), says: String, draw: &mut dyn FnMut(&Context, &mut Spots) -> Result<()>) -> Result<()> {
         let mut part = match self.old.iter().position(|p| p.key == key) {
-            Some(i) => Part { x, y, new: false, ..self.old.swap_remove(i) },
-            None => Part { key, says: String::new(), piece: self.stand.piece(w as u32, h as u32)?, x, y, spots: Vec::new(), answer: None, along: None, loud: None, ring: None, new: true },
+            Some(i) => Part { x, y, new: false, way: Way::Own, ..self.old.swap_remove(i) },
+            None => Part { key, says: String::new(), piece: self.stand.piece(w as u32, h as u32)?, x, y, spots: Vec::new(), answer: None, along: None, loud: None, ring: None, new: true, way: Way::Own },
         };
         if part.new || part.says != says {
             part.spots.clear();
@@ -434,13 +472,20 @@ pub(super) fn image(dc: &Context, p: &Icon, x: f32, y: f32, side: f32) -> Result
 /// Those there are now go to their places as `swing` says, counted from `high` px over the foot, and the new ones come in: what needs
 /// room, `after` px from there, and another month `way` px from its side.
 pub(super) fn comes(parts: &[Part], old: &[Part], high: f32, (swing, after, way): (Swing, f32, f32), px: impl Fn(f32) -> f32) -> Result<()> {
-    let card = parts.iter().any(|p| p.new && p.key == Key::Card);
+    let new = |key: Key| parts.iter().any(|p| p.new && p.key == key);
+    let (card, title) = (new(Key::Card), new(Key::Title));
     for p in parts {
-        if p.new {
+        if let (true, Way::From(up)) = (p.new, p.way) {
+            p.piece.put(p.x, up)?;
+            p.piece.go(p.x, high - p.y, swing)?;
+            p.piece.surface.enter(0.0, 0.0)?;
+        } else if p.new {
             p.piece.put(p.x, high - p.y)?;
             match p.key {
+                _ if matches!(p.way, Way::Over) => p.piece.surface.enter(0.0, -px(10.0))?,
                 // These need room: they wait until what is over them has mostly left it, and follow it.
                 Key::Card | Key::Title | Key::Note(..) => p.piece.surface.enter_after(100, 0.0, after)?,
+                Key::Clear | Key::Quiet(_) if title => p.piece.surface.enter_after(100, 0.0, after)?,
                 // (And all that is on the card with it.)
                 Key::Cover(_) | Key::Song(..) | Key::Mark(_) | Key::Length(_) | Key::Along | Key::Keys(_) | Key::Sign(..) | Key::Own(..) if card => p.piece.surface.enter_after(100, 0.0, after)?,
                 Key::Cover(_) => match old.iter().find(|o| matches!(o.key, Key::Cover(_))) {
@@ -466,6 +511,9 @@ pub(super) fn comes(parts: &[Part], old: &[Part], high: f32, (swing, after, way)
 
 /// And one that is no more goes. `card`: what is playing has just come; `stays`: something is.
 pub(super) fn goes(p: &Part, card: bool, stays: bool, way: f32, px: impl Fn(f32) -> f32) -> Result<()> {
+    if let Way::Back(ms) = p.way {
+        return lumbak_compose::leave_in(p.piece.surface.visual(), ms);
+    }
     match p.key {
         // (Seen through the one that crosses it, if the card stays.)
         Key::Cover(_) if !card && stays => Ok(()),
@@ -487,7 +535,7 @@ impl Pieces {
         let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, parts: Vec::new(), timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, light, hot: None })
+        Ok(Pieces { stand, parts: Vec::new(), timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, piles: Vec::new(), unfolded: Vec::new(), grown: (0.0, false), light, hot: None })
     }
 
     /// Where the light goes for `spot` of those (`Bar::spots`): they count from the panel's top, and it from its foot.
@@ -616,28 +664,32 @@ impl Bar {
         let (edge, air, wide) = (px(EDGE), px(EDGE - 6.0), px(WIDE));
         let (inner, tall, dates) = (wide - 2.0 * edge, self.month_high(), panel == Panel::Month);
         let (news, calendar) = (!dates || self.news_in() == News::Clock, dates && self.month_apart());
-        let notes = if news { &home.notes[..home.notes.len().min(MANY)] } else { &[] };
-        let note_high = |extra: &Extra| px(NOTE) + px(PARTS) * reply::rows(extra) as f32;
-        let highs: Vec<f32> = notes.iter().map(|n| note_high(n.4) + px(6.0)).collect();
-        let (some, month) = fits(self.tallest(), 2.0 * air, &highs, px(HEADS), if calendar { tall + px(8.0) } else { 0.0 });
-        let (notes, month) = (&notes[..some], calendar && (month || some == 0));
+        let (gap, mut piles) = (px(6.0), if news { self.piles(panel, home, MANY) } else { Vec::new() });
+        let tops = news && self.tops(panel, home, !piles.is_empty());
+        let highs: Vec<f32> = piles.iter().map(|p| self.pile_high(home, p) + gap).collect();
+        let bare = 2.0 * air + if tops && piles.is_empty() { px(HEADS) } else { 0.0 };
+        let (some, month) = fits(self.tallest(), bare, &highs, px(HEADS), if calendar { tall + px(8.0) } else { 0.0 });
+        piles.truncate(some);
+        let (month, none) = (calendar && (month || some == 0), px(64.0));
+        // How high it is with every stack folded; and the room that leaves is for those that aren't.
+        let after = |month: bool| if month { px(8.0) } else { -gap };
+        let folded = bare + if month { tall } else { 0.0 } + if piles.is_empty() { if month { 0.0 } else { none } } else { px(HEADS) + highs[..some].iter().sum::<f32>() + after(month) };
+        let grown = self.pieces(panel).grown;
+        self.give_room(panel, home, &mut piles, (wide, folded), gap);
 
         let old = std::mem::take(&mut self.aside_of(panel).parts);
         let mut told = Told { stand: if dates { &self.dates.stand } else { &self.news.pieces.stand }, old, parts: Vec::new() };
         let mut y = air;
-        if !notes.is_empty() {
-            self.news((edge, y, inner), true, &mut told)?;
+        if tops {
+            self.news((edge, y, inner), true, (home.quiet, piles.iter().any(|p| !p.is_off())), &mut told)?;
             y += px(HEADS);
-            for note in notes {
-                let high = note_high(note.4);
-                self.note(note, icons, (edge, y, inner), high, &mut told)?;
-                y += high + px(6.0);
-            }
-            y += if month { px(8.0) } else { -px(6.0) };
+        }
+        if !piles.is_empty() {
+            y = self.show_piles(panel, home, &piles, icons, ((edge, y, inner), gap), &mut told)? + after(month);
         } else if !month {
             let what = crate::say("No new notifications", "No hay notificaciones nuevas");
             let (w, h) = self.dim.measure(what)?;
-            let (w, high) = (w.ceil().min(inner), px(64.0));
+            let (w, high) = (w.ceil().min(inner), none);
             told.show(Key::Nothing(what), (((wide - w) / 2.0).round(), y + ((high - h) / 2.0).round()), (w + 1.0, h.ceil()), String::new(), &mut |dc, _| self.dim.draw(dc, what, 0.0, 0.0, w + 1.0))?;
             y += high;
         }
@@ -646,12 +698,13 @@ impl Bar {
             y += tall;
         }
         let high = y + air;
-        let Told { old, mut parts, .. } = told;
+        let Told { mut old, mut parts, .. } = told;
         let opening = self.open != Some(panel);
         self.boxes(painter, home, &mut parts, opening)?;
 
         let spots = spots_of(&parts);
         let pieces = self.aside_of(panel);
+        let moved = grown != pieces.grown;
         let was = std::mem::replace(&mut pieces.size, (wide, high)).1;
         pieces.relight(&parts, &spots)?;
         self.spots = spots;
@@ -661,19 +714,20 @@ impl Bar {
         if opening {
             // Nobody sees it: everything is in its place, and what is gone is dropped.
             let pieces = self.aside_of(panel);
-            pieces.parts = parts;
+            (pieces.parts, pieces.piles) = (parts, piles);
             pieces.stand.tall(high, None)?;
             return pieces.parts.iter().try_for_each(|p| p.piece.put(p.x, high - p.y));
         }
-        if was != high {
+        if was != high || moved {
             self.lay()?;
         }
         let (swing, way) = (self.glass_of(panel).swing(), turned(&old, home.shown, px(40.0)));
+        self.slides(&piles, &mut parts, &mut old, high, swing)?;
         let after = self.edgeward(if high > was { px(10.0) } else { -px(10.0) });
         let pieces = self.aside_of(panel);
         pieces.stand.tall(high, Some(swing))?;
         comes(&parts, &old, high, (swing, after, way), px)?;
-        pieces.parts = parts;
+        (pieces.parts, pieces.piles) = (parts, piles);
         for p in old {
             goes(&p, false, false, way, px)?;
             self.bin(p);
@@ -804,27 +858,51 @@ impl Bar {
         Ok(())
     }
 
-    /// What is over the notifications, and what puts them all away, in the same way. `heads`: it is the head of the panel.
-    fn news(&self, (edge, y, inner): (f32, f32, f32), heads: bool, told: &mut Told) -> Result<()> {
-        let (px, dim, soft) = (|v| self.px(v), &self.dim, if self.flat() { 0.0 } else { 1.0 });
-        told.show(Key::Title, (0.0, y), (edge + inner, px(if heads { 32.0 } else { 26.0 })), String::new(), &mut |dc, spots| {
-            let (word, clear) = (crate::say("Notifications", "Notificaciones"), crate::say("Clear all", "Borrar todas"));
-            if heads {
-                self.title.draw(dc, word, edge, ((px(32.0) - self.title.measure(word)?.1) / 2.0).round(), f32::MAX)?;
-                let x = edge + inner - dim.measure(clear)?.0 - px(26.0);
-                spots.push((chip(dc, dim, self.screen.scale, soft, x.round(), 0.0, clear)?, Spot::Clear));
-                return Ok(());
-            }
-            dim.draw(dc, word, edge, px(2.0), f32::MAX)?;
-            let (cw, ch) = dim.measure(clear)?;
-            dim.draw(dc, clear, edge + inner - cw, px(2.0), f32::MAX)?;
-            spots.push((Shape { x: edge + inner - cw - px(8.0), y: -px(4.0), w: cw + px(16.0), h: ch + px(12.0), r: ((ch + px(12.0)) / 2.0).round() * soft }, Spot::Clear));
-            Ok(())
+    /// What is over the notifications, in the same way: that they are; after it, where nothing moves it, the key that quiets them, if it is
+    /// known whether they are; and what puts them all away, if there are any to `clear`. `heads`: it is the head of the panel.
+    fn news(&self, (edge, y, inner): (f32, f32, f32), heads: bool, (quiet, clear): (Option<bool>, bool), told: &mut Told) -> Result<()> {
+        let (px, dim, scale, soft) = (|v| self.px(v), &self.dim, self.screen.scale, if self.flat() { 0.0 } else { 1.0 });
+        let (word, all) = (crate::say("Notifications", "Notificaciones"), crate::say("Clear all", "Borrar todas"));
+        let pen = if heads { &self.title } else { dim };
+        let (high, (w, h)) = (px(if heads { 32.0 } else { 26.0 }), pen.measure(word)?);
+        let top = if heads { ((high - h) / 2.0).round() } else { px(2.0) };
+        told.show(Key::Title, (edge, y), (w.ceil() + 1.0, high), String::new(), &mut |dc, _| pen.draw(dc, word, 0.0, top, f32::MAX))?;
+        if let Some(quiet) = quiet {
+            let at = (edge + w.ceil() + px(4.0), y + top + ((h - px(32.0)) / 2.0).round());
+            told.show(Key::Quiet(quiet), at, (px(34.0), px(32.0)), String::new(), &mut |dc, spots| {
+                if quiet {
+                    fill(dc, Shape { x: 0.0, y: 0.0, w: px(34.0), h: px(32.0), r: px(16.0) * soft }, RAISED)?;
+                }
+                // (Quiet, the sign of the quick settings' tile for the same thing.)
+                let (sign, pen) = if quiet { ("\u{E708}", &self.glyph) } else { ("\u{EA8F}", &self.glyph.tinted(dim.colour())) };
+                spots.push((self::sign(dc, pen, scale, 0.0, 0.0, sign)?, Spot::Tile(Tile::Quiet)));
+                Ok(())
+            })?;
+        }
+        if !clear {
+            return Ok(());
+        }
+        let (cw, ch) = dim.measure(all)?;
+        if heads {
+            let wide = cw + px(26.0);
+            return told.show(Key::Clear, ((edge + inner - wide).round(), y), (wide.ceil(), high), String::new(), &mut |dc, spots| {
+                spots.push((chip(dc, dim, scale, soft, 0.0, 0.0, all)?, Spot::Clear));
+                Ok(())
+            });
+        }
+        told.show(Key::Clear, (edge + inner - cw - px(8.0), y), (cw + px(16.0), high), String::new(), &mut |dc, spots| {
+            spots.push((Shape { x: 0.0, y: -px(4.0), w: cw + px(16.0), h: ch + px(12.0), r: ((ch + px(12.0)) / 2.0).round() * soft }, Spot::Clear));
+            dim.draw(dc, all, px(8.0), top, f32::MAX)
         })
     }
 
-    /// A notification, so high, in the same way.
-    fn note(&self, (id, app, name, text, extra): &Noted, icons: &mut Icons, (edge, y, inner): (f32, f32, f32), high: f32, told: &mut Told) -> Result<()> {
+    /// How high the card of one is, with what it carries.
+    pub(super) fn note_high(&self, extra: Option<&Extra>) -> f32 {
+        self.px(NOTE) + self.px(PARTS) * extra.map_or(0, reply::rows) as f32
+    }
+
+    /// A notification, so high, in the same way. `cross`: what its cross does.
+    pub(super) fn note(&self, (id, app, name, text, extra, _): &Noted, cross: Spot, icons: &mut Icons, (edge, y, inner): (f32, f32, f32), high: f32, told: &mut Told) -> Result<()> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let soft = if self.flat() { 0.0 } else { 1.0 };
@@ -832,7 +910,7 @@ impl Bar {
         let rows = reply::Rows { high: px(PART), step: px(PARTS), gap: px(8.0), round: px(PART / 2.0) * soft, loose: true };
         let sign = |dc: &Context, x: f32, y: f32, what: &str| sign(dc, glyph, scale, x, y, what);
         let icon = icons.get(app, px(24.0) as u32);
-        told.show(Key::Note(*id, reply::rows(extra)), (0.0, y), (wide, high), format!("{name}\n{text}\n{}\n{}", icon.is_some(), reply::says(extra)), &mut |dc, spots| {
+        told.show(Key::Note(*id, reply::rows(extra)), (0.0, y), (wide, high), format!("{name}\n{text}\n{}\n{cross:?}\n{}", icon.is_some(), reply::says(extra)), &mut |dc, spots| {
             let row = Shape { x: edge, y: 0.0, w: inner, h: high, r: px(12.0) * soft };
             fill(dc, row, RAISED)?;
             // (Whose it is, at a glance: its icon's colour, from its side.)
@@ -852,7 +930,7 @@ impl Bar {
             let top = ((px(NOTE) - th - if text.is_empty() { 0.0 } else { sh }) / 2.0).round();
             face.draw(dc, name, x, top, room)?;
             dim.draw(dc, text, x, top + th, room)?;
-            spots.push((sign(dc, edge + inner - px(38.0), px(6.0), "\u{E711}")?, Spot::Dismiss(*id)));
+            spots.push((sign(dc, edge + inner - px(38.0), px(6.0), "\u{E711}")?, cross));
             let parts = reply::parts(*id, extra, (x, px(NOTE)), inner - px(WORDS + 10.0), &rows, &plain)?;
             reply::paint(dc, extra, &parts, &plain, RAISED, None)?;
             spots.extend(parts);
@@ -1074,10 +1152,10 @@ impl Bar {
             }
             Kind::Notes if home.notes.is_empty() => nothing(&mut told, crate::say("No new notifications", "No hay notificaciones nuevas"))?,
             Kind::Notes => {
-                self.news((0.0, 0.0, wide), false, &mut told)?;
+                self.news((0.0, 0.0, wide), false, (None, true), &mut told)?;
                 home.notes.iter().take(MANY).try_fold(px(NEWS), |y, note| {
-                    let high = px(NOTE) + px(PARTS) * reply::rows(note.4) as f32;
-                    self.note(note, icons, (0.0, y, wide), high, &mut told).map(|_| y + high + px(4.0))
+                    let high = self.note_high(Some(note.4));
+                    self.note(note, Spot::Dismiss(note.0), icons, (0.0, y, wide), high, &mut told).map(|_| y + high + px(4.0))
                 })?
             }
             _ => 0.0,
@@ -1124,11 +1202,18 @@ impl Bar {
         // (With the Start menu in it, the user may want it without its head.)
         let greets = !self.start_in_pill() || self.chosen.start_greeting;
         let rest = over + if greets { px(HEAD) } else { 0.0 } + if home.track.is_some() { px(PLAYING + 12.0) } else { 0.0 } + px(ROW + 12.0) + last + under;
-        let note_high = |extra: &Extra| px(NOTE) + px(PARTS) * reply::rows(extra) as f32;
-        let most = if self.news_in() == News::Pill { 3 } else { 0 };
-        let highs: Vec<f32> = home.notes.iter().take(most).map(|n| note_high(n.4) + px(4.0)).collect();
-        let (notes, month) = fits(room, rest, &highs, px(NEWS) + px(8.0), tall);
-        let month = month && !self.month_apart();
+        // (With none, a pill of their own isn't there, and this is where they are quiet or not.)
+        let (gap, news) = (px(4.0), self.news_in());
+        let mut piles = if news == News::Pill { self.piles(Panel::Home, home, 3) } else { Vec::new() };
+        let tops = (news == News::Pill || news == News::Own && home.notes.is_empty()) && self.tops(Panel::Home, home, !piles.is_empty());
+        let rest = rest + if tops && piles.is_empty() { px(NEWS) } else { 0.0 };
+        let highs: Vec<f32> = piles.iter().map(|p| self.pile_high(home, p) + gap).collect();
+        let (some, month) = fits(room, rest, &highs, px(NEWS) + px(8.0), tall);
+        let (month, tops) = (month && !self.month_apart(), tops && (some > 0 || piles.is_empty()));
+        piles.truncate(some);
+        // How high it is with every stack folded; and the room that leaves is for those that aren't.
+        let folded = rest + if month { tall } else { 0.0 } + if some > 0 { px(NEWS) + px(8.0) + highs[..some].iter().sum::<f32>() } else { 0.0 };
+        self.give_room(Panel::Home, home, &mut piles, (wide, folded), gap);
         let (face, dim, title, big, glyph) = (&self.face, &self.dim, &self.title, &self.big, &self.glyph);
 
         let mut told = Told { stand: &self.home.stand, old: std::mem::take(&mut self.home.parts), parts: Vec::new() };
@@ -1172,16 +1257,12 @@ impl Bar {
         y += px(ROW + 12.0);
 
         // The newest notifications.
-        let notes = &home.notes[..notes];
-        if !notes.is_empty() {
-            self.news((edge, y, inner), false, &mut told)?;
+        if tops {
+            self.news((edge, y, inner), false, (home.quiet, piles.iter().any(|p| !p.is_off())), &mut told)?;
             y += px(NEWS);
-            for note in notes {
-                let high = note_high(note.4);
-                self.note(note, icons, (edge, y, inner), high, &mut told)?;
-                y += high + px(4.0);
-            }
-            y += px(8.0);
+        }
+        if !piles.is_empty() {
+            y = self.show_piles(Panel::Home, home, &piles, icons, ((edge, y, inner), gap), &mut told)? + px(8.0);
         }
 
         if month {
@@ -1189,7 +1270,7 @@ impl Bar {
             y += tall;
         }
         let high = y + last + under;
-        let Told { old, mut parts, .. } = told;
+        let Told { mut old, mut parts, .. } = told;
 
         // Over a card, once painted, the box to answer in. (Opening, another: what was typed in the last one went with it.)
         let opening = self.open != Some(Panel::Home);
@@ -1225,7 +1306,7 @@ impl Bar {
         self.home.relight(&parts, &self.spots)?;
         if opening {
             // Nobody sees it: everything is in its place, and what is gone is dropped.
-            self.home.parts = parts;
+            (self.home.parts, self.home.piles) = (parts, piles);
             self.home.count();
             self.home.stand.tall(high, None)?;
             return self.home.parts.iter().try_for_each(|p| p.piece.put(p.x, high - p.y));
@@ -1233,13 +1314,14 @@ impl Bar {
         self.lay()?;
         let way = turned(&old, home.shown, px(40.0));
         let swing = self.glass_of(Panel::Home).swing();
+        self.slides(&piles, &mut parts, &mut old, high, swing)?;
         self.home.stand.tall(high, Some(swing))?;
         self.start_rides()?;
         // What needs room comes the way the glass grows.
         let after = self.edgeward(if grows { px(10.0) } else { -px(10.0) });
         let stays = home.track.is_some();
         comes(&parts, &old, high, (swing, after, way), px)?;
-        self.home.parts = parts;
+        (self.home.parts, self.home.piles) = (parts, piles);
         self.home.count();
         let card = self.home.parts.iter().any(|p| p.new && p.key == Key::Card);
         for p in old {
@@ -1260,12 +1342,12 @@ mod tests {
 
     /// What there is to show on a day with nothing else, with that month of the year.
     fn day(month: u8) -> Home<'static> {
-        Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, month), month: "December 2026", days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], volume: None }
+        Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, month), month: "December 2026", days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None }
     }
 
     /// The panel of a bar on a monitor that isn't there, with that track or none. The first time it opens.
     fn shows(bar: &mut Bar, painter: &Painter, track: Option<&Track>, cover: Option<&Arc<Icon>>, played: Option<Played>) -> Result<()> {
-        let home = Home { greeting: "Hello", date: "Today", time: "12:00", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M"; 7], track, cover, own: None, played, timer: None, part: 0.0, todo: &[], notes: &[], volume: None };
+        let home = Home { greeting: "Hello", date: "Today", time: "12:00", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M"; 7], track, cover, own: None, played, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None };
         bar.head(painter, &home, &mut Icons::new())?;
         if bar.open.is_none() { bar.open(Some(Panel::Home)) } else { Ok(()) }
     }

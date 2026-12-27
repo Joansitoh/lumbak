@@ -118,6 +118,9 @@
 //!                           through all it can say (some 12 s, and it ends by itself; see `admin`). Windows is asked nothing, and nothing is put anywhere
 //!   --fake-messages         a trial of the notifications out of the main pill: made-up ones come and go in a pill of their own, which opens, and
 //!                           then with the clock, whose mark counts them (some 15 s, and it ends by itself; see `fake_messages`)
+//!   --fake-stacks           a trial of the notifications of one app together, of their menu and of the key that quiets them: made-up ones, in a pill of
+//!                           their own, with the clock, in the main pill's panel and on their card, by clicks posted to the bar (some 50 s, and it
+//!                           ends by itself; see `fake_stacks`). Nothing is turned off nor opened, and Windows hears of nothing
 //!   --fake-joined           a trial of the clock in the status pill: it goes in, the panel opens with the month under made-up quick settings, which
 //!                           folds and turns, and it comes out again; then in and out once more, and twice fast (some 21 s, and it ends by
 //!                           itself; see `fake_joined`). With `--slow <times>` the two pills join and part so many times slower
@@ -137,6 +140,7 @@ mod fake_float;
 mod fake_messages;
 mod fake_player;
 mod fake_pill;
+mod fake_stacks;
 mod fake_windows;
 mod float;
 mod folders;
@@ -155,6 +159,7 @@ mod quick;
 mod pull;
 mod resume;
 mod signs;
+mod silence;
 mod songs;
 mod switch;
 mod talk;
@@ -313,6 +318,8 @@ const WM_CALLS: u32 = WM_APP + 63;
 const WM_FAKE_PILL: u32 = WM_APP + 67;
 /// And by that of the notifications out of it (`fake_messages`).
 const WM_FAKE_MESSAGES: u32 = WM_APP + 73;
+/// And by that of their stacks (`fake_stacks`).
+const WM_FAKE_STACKS: u32 = WM_APP + 85;
 /// And by that of the clock in the status pill (`fake_joined`).
 const WM_FAKE_JOINED: u32 = WM_APP + 80;
 /// Posted when what the last session left open has been read; and by its trial, with its step (see `resume`).
@@ -940,6 +947,9 @@ struct Mind {
     held: Option<Vec<notes::Note>>,
     /// Of those, the ones that were there with their panel open, by Windows' ids: they are no news.
     looked: Vec<u32>,
+    /// Whether they are quiet (none: Windows can't say), and the app that was just turned off, which can still be undone (`silence`).
+    quiet: Option<bool>,
+    off: Option<silence::Off>,
     cover: Option<Arc<Icon>>,
     /// Where that is, if it has a length.
     played: Option<Played>,
@@ -972,7 +982,7 @@ fn all_told(bars: &[Bar], notified: bool) -> bool {
 
 impl Mind {
     fn new() -> Mind {
-        Mind { state: pill::State::default(), held: None, looked: Vec::new(), cover: None, played: None, more: Default::default(), own: None, month: None, passing: 0, todo: Todo::default(), todo_in: None, float: Default::default() }
+        Mind { state: pill::State::default(), held: None, looked: Vec::new(), quiet: Some(false), off: None, cover: None, played: None, more: Default::default(), own: None, month: None, passing: 0, todo: Todo::default(), todo_in: None, float: Default::default() }
     }
 
     /// What there is to do is another, and is written down.
@@ -1067,7 +1077,7 @@ impl Mind {
     fn notice(&self, now: Instant) -> Option<bar::Notice<'_>> {
         let note = self.state.notified(now)?;
         let held = self.held.iter().flatten().find(|n| n.id == note.id);
-        Some(bar::Notice { note, name: held.map_or("lumbak", |n| &n.app_name), extra: held.map(|n| &*n.extra), more: self.state.more(), until: self.state.until() })
+        Some(bar::Notice { note, name: held.map_or("lumbak", |n| &n.app_name), extra: held.map(|n| &*n.extra).or_else(|| self.off_extra(note)), more: self.state.more(), until: self.state.until() })
     }
 
     /// What the pill's panel shows now.
@@ -1079,8 +1089,8 @@ impl Mind {
         );
         let shown = self.month.unwrap_or((t.wYear as i32, t.wMonth as u8));
         // A notification without a title goes by its sender's name.
-        let notes: Vec<(u32, &str, &str, &str, &Extra)> =
-            self.held.iter().flatten().map(|n| (n.id, &n.app[..], if n.title.is_empty() { &n.app_name[..] } else { &n.title[..] }, &n.text[..], &*n.extra)).collect();
+        let notes: Vec<bar::Noted> =
+            self.held.iter().flatten().map(|n| (n.id, &n.app[..], if n.title.is_empty() { &n.app_name[..] } else { &n.title[..] }, &n.text[..], &*n.extra, n.sender())).collect();
         then(&Home {
             greeting: greeting_now(),
             date: &today(),
@@ -1105,6 +1115,8 @@ impl Mind {
             part: self.state.timer.map_or(0.0, |t| t.fraction(now)),
             todo: &self.todo.things,
             notes: &notes,
+            quiet: self.quiet,
+            off: self.off(),
             volume: match pill::behind(&self.state, now) {
                 Face::Volume(v) => Some((v.level, v.muted)),
                 _ => None,
@@ -1966,8 +1978,8 @@ fn run() -> Result<()> {
     mark("the tray's signs, the switcher ready, icons asked for");
     let (songs, previews, player_plays) = (has("--fake-songs"), has("--fake-previews"), has("--fake-player") || has("--fake-float"));
     let flyouts_play = has("--fake-flyouts");
-    let messages_play = has("--fake-messages");
-    let (pill_play, resume_play) = (has("--fake-pill") || messages_play, has("--fake-resume"));
+    let (messages_play, stacks_play) = (has("--fake-messages"), has("--fake-stacks"));
+    let (pill_play, resume_play) = (has("--fake-pill") || messages_play || stacks_play, has("--fake-resume"));
     let admin_play = has("--fake-admin");
     let fake = has("--fake-notes") || songs || flyouts_play || player_plays || pill_play || resume_play || admin_play;
     let accents_play = has("--fake-accent");
@@ -1976,13 +1988,13 @@ fn run() -> Result<()> {
     let made_up = joined_play || has("--fake-quick") || flyouts_play || accents_play || side || blocks_play;
     // Whether Windows' banners were to be off when last looked at (see `hush`).
     let mut hushed = None;
-    TRIAL.store(trial, Relaxed);
+    TRIAL.store(trial || stacks_play, Relaxed);
     let mut again = resume::Again::new((!trial || has("--data")).then_some(&*data), resume_play);
     again.want(&chosen, &mut mind.state);
     resume::saw(&apps.all);
     again.begin();
     _ = lyrics::KEPT.set(data.join("lyrics"));
-    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if messages_play { fake_messages::begin } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if admin_play { admin::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if has("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
+    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if messages_play { fake_messages::begin } else if stacks_play { fake_stacks::begin } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if admin_play { admin::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if has("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
     let mut turned = turned::Turned::new(trial);
     mark("the readers and the cards");
@@ -2648,7 +2660,9 @@ fn run() -> Result<()> {
                 noted.came();
                 calls::look(); // (what notifies tends to count too)
                 let list = NOTES.lock().unwrap().clone().unwrap_or_default();
-                mind.state.do_not_disturb = !fake && notes::quiet();
+                if !fake {
+                    mind.quieted(notes::quieted());
+                }
                 // Those that weren't there before go to the pill, the oldest first. (Before the first read
                 // nothing was: those are old.)
                 let now = Instant::now();
@@ -2730,6 +2744,9 @@ fn run() -> Result<()> {
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_FAKE_MESSAGES {
                 fake_messages::play(m.wParam.0, &mut chosen, &mut bars, &painter, &mut start, &mut mind, &mut icons)?;
+                mind.speak(&painter, &mut bars, &mut icons)?;
+            } else if m.hwnd.is_invalid() && m.message == WM_FAKE_STACKS {
+                fake_stacks::play(m.wParam.0, &mut chosen, &mut bars, &painter, &mut start, &mut mind, &mut icons)?;
                 mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_FAKE_JOINED {
                 if m.wParam.0 == 0
@@ -3117,6 +3134,11 @@ fn run() -> Result<()> {
                         (Act::New | Act::Minimize | Act::Close | Act::End | Act::Tasks | Act::Quit, _) if trial => eprintln!("would do: {act:?}"),
                         (Act::Quit, _) => PostQuitMessage(0),
                         // A window of its own: open already, it comes to the front.
+                        // Of a notification.
+                        (Act::Clear(spot), _) => silence::clear(spot, &mind.held, (fake, trial)),
+                        (Act::Hush(id), _) => mind.hush(id, bars[i].noticed(), (fake, trial)),
+                        (Act::Notices, _) if trial => eprintln!("would do: {act:?}"),
+                        (Act::Notices, _) => wins::launch("ms-settings:notifications"),
                         (Act::Settings, _) => Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, tab)?,
                         (Act::Arrange, _) if bars[i].opened() == Some(Panel::Arrange) => start_away(&mut bars, i, &mut opened, true)?,
                         // A loose bar takes the keyboard, like a panel, to know when to go.
@@ -3213,6 +3235,12 @@ fn run() -> Result<()> {
                             }
                         }
                         _ => {}
+                    }
+                    if let Act::Clear(_) | Act::Hush(_) = act {
+                        if let (true, Act::Clear(Spot::Dismiss(id))) = (bars[i].noticed(), act) {
+                            mind.state.away(id, Instant::now());
+                        }
+                        mind.speak(&painter, &mut bars, &mut icons)?;
                     }
                     continue;
                 }
@@ -3634,7 +3662,11 @@ fn run() -> Result<()> {
                                         tuning.changed();
                                     }
                                     // What it shows is made up, or this is a trial: Windows must not hear of it.
-                                    Spot::Dismiss(_) | Spot::Forget(_) | Spot::Clear | Spot::Manage if fake || trial => {
+                                    // From its card, or from its menu.
+                                    Spot::Dismiss(_) | Spot::Forget(_) => silence::clear(spot, &mind.held, (fake, trial)),
+                                    Spot::Allow | Spot::Act(OURS, _) => mind.unhush(),
+                                    Spot::Tile(lumbak_core::quick::Tile::Quiet) => mind.turn_quiet(&mut tuned),
+                                    Spot::Clear | Spot::Manage if fake || trial => {
                                         eprintln!("would do: {spot:?}");
                                         if fake {
                                             pretend_away(spot);
@@ -3675,14 +3707,6 @@ fn run() -> Result<()> {
                                             copy(id, code, fake || trial);
                                         }
                                     }
-                                    // (The list follows when Windows has let go of them.)
-                                    Spot::Dismiss(_) | Spot::Forget(_) => {
-                                        let away = bar::flyout::put_away(spot, mind.held.as_deref().unwrap_or_default());
-                                        std::thread::spawn(move || {
-                                            away.into_iter().for_each(notes::dismiss);
-                                            post(WM_NOTES);
-                                        });
-                                    }
                                     Spot::Group(id) => bars[i].unfold_app(id),
                                     Spot::Resume(yes) if pill::behind(&mind.state, now) == Face::Resume(pill::Resume::Admin) => administrators.answer(yes, &mut pins, &mut mind.state),
                                     Spot::Resume(yes) => again.answer(yes, &mut mind.state, &mut apps),
@@ -3709,6 +3733,9 @@ fn run() -> Result<()> {
                             // needs none: it goes back to who had it.)
                             Some(Hit::Quick(Spot::Tile(tile), _)) => {
                                 let Some(does) = quick::press(tile, &mut bars[i], &mut tuned, heard.is_some()) else {
+                                    if tile == lumbak_core::quick::Tile::Quiet {
+                                        mind.quieted(tuned.quiet);
+                                    }
                                     tune(&mut bars, &painter, heard, &tuned, leaving)?;
                                     continue;
                                 };
@@ -3986,7 +4013,7 @@ fn run() -> Result<()> {
                             Some(Hit::Again) => Some(About::widget(Widget::Ai)),
                             Some(Hit::Bluetooth) => Some(About::widget(Widget::Devices)),
                             Some(Hit::Talk(_)) => Some(About::widget(Widget::Talk)),
-                            _ => None,
+                            _ => bars[i].note_at_hand(beneath).and_then(|note| mind.menu_of(note)),
                         });
                         bars[i].menu(&engine, &painter, (x, y), over.as_ref())?;
                         about = app.map(|(_, b)| b.clone());
@@ -4078,6 +4105,7 @@ fn run() -> Result<()> {
             }
             // (A notification that is being read stays, and so does one that is being answered; then the keyboard goes back
             // to who had it. And something of a bar may have opened over its card, or left it room.)
+            mind.settle_off(&bars, (fake, trial));
             let now = Instant::now();
             mind.state.answering = bars.iter().any(Bar::answering);
             let notified = mind.state.notified(now).is_some();

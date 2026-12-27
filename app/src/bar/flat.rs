@@ -504,9 +504,9 @@ impl Bar {
         let ((from, long), widget) = (self.run(row[part]), matches!(panel, Panel::Widget(_)));
         let middle = if self.flat() && !widget { f32::MAX } else { from + long / 2.0 };
         let r = if self.flat() { self.curve(Kind::Board) } else { self.corner(self.px(28.0)) };
-        let spare = self.month_spare(panel);
-        let at = self.beside(row[2], self.above(), middle, (w, h + spare), self.above());
-        Shape { h, r, ..at }
+        let (spare, (more, up)) = (self.month_spare(panel), self.stretched(panel));
+        let at = self.beside(row[2], self.above(), middle, (w, h + spare - more), self.above());
+        Shape { y: at.y - up, h, r, ..at }
     }
 
     /// The panels go up or down to be as `to` says, and what they come out of is lit. (`self.open` is still what

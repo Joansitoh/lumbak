@@ -211,6 +211,11 @@ impl State {
         (self.held || until.is_none_or(|until| now < until)).then_some(notification)
     }
 
+    /// Whether that one shows, or waits to.
+    pub fn tells(&self, id: u32) -> bool {
+        self.shown.iter().map(|shown| &shown.0).chain(&self.waiting).any(|n| n.id == id)
+    }
+
     /// How many wait for it.
     pub fn more(&self) -> usize {
         self.waiting.len()

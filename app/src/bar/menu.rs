@@ -72,6 +72,10 @@ pub enum Act {
     Quit,
     /// Something of the Start menu's.
     Thing(offers::Do),
+    /// Of a notification: what its cross does; no more from the app that sent that one; and Windows' settings for them.
+    Clear(Spot),
+    Hush(u32),
+    Notices,
 }
 
 struct Item {
@@ -97,6 +101,8 @@ pub enum Of<'a> {
     Widget(Widget),
     /// A thing of the Start menu.
     Thing(offers::Thing),
+    /// A notification, or its stack: which, what clears it, and whether its app can be turned off.
+    Note(u32, Spot, bool),
 }
 
 impl About<'_> {
@@ -129,6 +135,14 @@ fn groups(of: Option<Of>, loose: bool, end: bool) -> Vec<Vec<Item>> {
             let (sign, name) = start::told(what);
             item(Act::Thing(what), sign, name, true)
         }).collect()).collect(),
+        // (Whose they are is over it all: Windows' words have no name in them either, as its help says them.)
+        Of::Note(id, clear, able) => return vec![
+            vec![item(Act::Clear(clear), "\u{E711}", if let Spot::Forget(_) = clear { crate::say("Clear all", "Borrar todas") } else { crate::say("Clear", "Borrar") }, true)],
+            vec![
+                item(Act::Hush(id), "\u{E708}", crate::say("Turn off all notifications", "Desactivar todas las notificaciones"), able),
+                item(Act::Notices, "\u{E713}", crate::say("Go to notification settings", "Ir a la configuración de notificaciones"), true),
+            ],
+        ],
     };
     if folders::is(&b.app) {
         return vec![vec![
@@ -489,6 +503,14 @@ mod tests {
         let made: Vec<Vec<Act>> = groups(Some(Of::Thing(thing)), false, true).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
         let offered: Vec<Vec<Act>> = offers::groups(thing).iter().map(|g| g.iter().map(|what| Act::Thing(*what)).collect()).collect();
         assert_eq!(made, offered);
+    }
+
+    /// What the cross does by itself, and what stops the rest apart from it; of a sender with no settings in Windows, that can't be.
+    #[test]
+    fn a_notification_is_cleared_or_its_app_turned_off() {
+        let acts = |clear, able| -> Vec<Vec<(Act, bool)>> { groups(Some(Of::Note(7, clear, able)), false, true).iter().map(|g| g.iter().map(|i| (i.act, i.able)).collect()).collect() };
+        assert_eq!(acts(Spot::Dismiss(7), true), [vec![(Act::Clear(Spot::Dismiss(7)), true)], vec![(Act::Hush(7), true), (Act::Notices, true)]]);
+        assert_eq!(acts(Spot::Forget(7), false), [vec![(Act::Clear(Spot::Forget(7)), true)], vec![(Act::Hush(7), false), (Act::Notices, true)]]);
     }
 
     #[test]

@@ -48,6 +48,7 @@ pub mod search;
 pub mod settings;
 pub mod sounds;
 pub mod spring;
+pub mod stacks;
 pub mod start_pins;
 pub mod state;
 pub mod store;

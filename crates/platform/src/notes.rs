@@ -68,7 +68,7 @@ impl Note {
     }
 
     /// Its sender's AppUserModelID. Empty: it has none (a tray icon's balloon).
-    fn id_of_app(&self) -> &str {
+    pub fn id_of_app(&self) -> &str {
         self.app.strip_prefix(APPS).unwrap_or_default()
     }
 

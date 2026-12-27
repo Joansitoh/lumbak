@@ -284,10 +284,10 @@ mod tests {
     fn hold(t: &mut Seen, many: usize, new: usize, panel: Option<Panel>) -> Result<()> {
         let apps: Vec<String> = (0..many).map(|n| Seen::app(n % 5)).collect();
         let extras: Vec<Extra> = (0..many).map(extra).collect();
-        let notes: Vec<_> = (0..many).map(|n| (n as u32 + 1, &apps[n][..], "Somebody", "This is a made-up message, long enough to be cut before its end by the cross of its card", &extras[n])).collect();
+        let notes: Vec<_> = (0..many).map(|n| (n as u32 + 1, &apps[n][..], "Somebody", "This is a made-up message, long enough to be cut before its end by the cross of its card", &extras[n], &apps[n][..])).collect();
         let from: Vec<&str> = apps.iter().map(|app| &app[..]).collect();
         t.bar.heard(&t.painter, &mut t.icons, &from, new)?;
-        let home = Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &notes, volume: None };
+        let home = Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &notes, quiet: None, off: None, volume: None };
         match panel {
             Some(Panel::Home) => t.bar.head(&t.painter, &home, &mut t.icons),
             Some(panel) => t.bar.aside(&t.painter, panel, &home, &mut t.icons),
@@ -361,7 +361,8 @@ mod tests {
             let panel = t.bar.panel_at(Panel::Widget(OF));
             assert!(whole(panel) && t.bar.glass_of(Panel::Widget(OF)).to() == panel, "{look:?} {edge:?} {panel:?}");
             assert!(has(&t, |spot| matches!(spot, Spot::Note(_))) >= 5 && has(&t, |spot| matches!(spot, Spot::Clear | Spot::Answer(1) | Spot::Send(1) | Spot::Act(2, 0))) == 4);
-            for wanted in [Spot::Clear, Spot::Dismiss(1), Spot::Act(2, 0)] {
+            // (The first and the sixth are of one app: a stack, and its cross is for both.)
+            for wanted in [Spot::Clear, Spot::Forget(1), Spot::Group(1), Spot::Dismiss(3), Spot::Act(2, 0)] {
                 let (x, y) = t.bar.spots.iter().find(|s| s.1 == wanted).map(|s| middle(s.0)).unwrap();
                 assert!(t.bar.beneath(panel.x + x, panel.y + y) == Some(Hit::Home(wanted)), "{look:?} {edge:?} {wanted:?}");
             }

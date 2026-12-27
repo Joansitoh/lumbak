@@ -41,7 +41,8 @@ pub fn press(tile: Tile, bar: &mut Bar, tuned: &mut Tuned, sound: bool) -> Optio
     None
 }
 
-fn turn(tile: Tile, on: bool, tuned: &mut Tuned) {
+/// What such a tile is about goes on or off.
+pub fn turn(tile: Tile, on: bool, tuned: &mut Tuned) {
     let radio = Some(if on { radios::State::On } else { radios::State::Off });
     let (what, job): (_, fn(bool)) = match tile {
         Tile::Network => (&mut tuned.radios.wifi, |on| _ = radios::set(radios::Kind::Wifi, on)),

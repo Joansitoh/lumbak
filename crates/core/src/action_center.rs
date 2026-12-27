@@ -1,6 +1,7 @@
 //! Windows 10's Action Center, what of it can be decided without Windows: which quick tiles it has, how high its
 //! foot is folded and unfolded, and how the notifications go under their apps (docs/WINDOWS10.md, "Notifications panel").
 use crate::quick::{State, Tile};
+use crate::stacks;
 
 /// The tiles for that PC, of those the user chose for the status pill's panel, wide and small: Windows 10 has them all
 /// alike. The sound has a panel of its own there; and at the end, the way to all of Windows' settings.
@@ -69,17 +70,16 @@ pub struct Item {
 /// row, between two of its notifications, and after the last.
 pub fn list(notes: &[(u32, &str, f32)], unfolded: &[String], [app, gap, after]: [f32; 3]) -> (Vec<Item>, f32) {
     let (mut items, mut y) = (Vec::new(), 0.0);
-    for (first, (_, name, _)) in notes.iter().enumerate() {
-        if notes[..first].iter().any(|n| n.1 == *name) {
-            continue;
-        }
-        let own = || notes.iter().enumerate().filter(|(_, n)| n.1 == *name);
-        let (held, open) = (own().count(), unfolded.iter().any(|u| u == name));
+    for own in stacks::of(&notes.iter().map(|n| n.1).collect::<Vec<_>>()) {
+        let (first, held) = (own[0], own.len());
+        let name = notes[first].1;
+        let open = unfolded.iter().any(|u| u == name);
         let shown = if open { held } else { held.min(SHOWN) };
         items.push(Item { key: Key::App(name.to_string()), note: first, y, h: app, more: (held > SHOWN).then_some(held - shown) });
         y += app;
-        for (i, (id, _, h)) in own().take(shown) {
-            items.push(Item { key: Key::Note(*id), note: i, y, h: *h, more: None });
+        for i in own.into_iter().take(shown) {
+            let (id, _, h) = notes[i];
+            items.push(Item { key: Key::Note(id), note: i, y, h, more: None });
             y += h + gap;
         }
         y += after - gap;
