@@ -9,9 +9,9 @@ lumbak-core.workspace = true
 # after asking the user for their location.
 windows = { workspace = true, features = [
   "ApplicationModel", "Data_Xml_Dom", "Devices_Bluetooth", "Devices_Enumeration", "Devices_Power", "Devices_Radios", "Foundation", "Gaming_Input", "Media_Control",
-  "Networking_Connectivity", "Storage_Streams", "System", "System_Power", "UI_Notifications", "UI_Notifications_Management",
+  "Networking_Connectivity", "Networking_Sockets", "Storage_Streams", "System", "System_Power", "UI_Notifications", "UI_Notifications_Management",
   "Wdk_Graphics_Direct3D", "Wdk_System_SystemInformation", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Display",
-  "Win32_Devices_FunctionDiscovery", "Win32_Devices_HumanInterfaceDevice", "Win32_Devices_Properties", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi",
+  "Win32_Devices_FunctionDiscovery", "Win32_Devices_HumanInterfaceDevice", "Win32_Devices_Properties", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi",
   "Win32_Graphics_Imaging", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Media_Speech",
   "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinHttp", "Win32_Security", "Win32_Security_Authentication_Identity", "Win32_Security_Authorization",
   "Win32_Security_Credentials", "Win32_Security_Cryptography",

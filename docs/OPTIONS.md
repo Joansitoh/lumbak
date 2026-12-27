@@ -1,3 +1,4 @@
+| Mail: the mailboxes (`mail_boxes`) | None, to begin with; one line for each, `address` or `address server`, in the order they were added. The server is there only if its provider isn't one of `core::mail::PROVIDERS`; of one that is, it is not read | Whose mail is shown is the user's to say: they are added and taken away in the mail's view. The passwords are never here: Windows' Credential Manager has them, under `lumbak:mail:<address>`. The owner asked for it |
 # Options (proposal)
 
 A proposal for the owner to trim. v1's `settings.json` has about 150 keys, 37 templates and a Settings app of 23 pages.

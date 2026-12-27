@@ -504,6 +504,29 @@ every figure, ring and bar to what is left. One that isn't signed in is not told
 5. *A copy that is being tried never reads them*: with `--trial` or any `--fake-…` the numbers are made up. The tests go by made-up files in
    folders of their own, and ask nobody.
 
+**The mailboxes.** (The engine; the view that shows them in the quick settings comes after.) `core::mail` knows the providers, what is asked of a
+server and what its answers mean (`imap`), and what a message's header says (`header`); `platform::mail` has the connection and the passwords;
+`app/src/mail.rs` says when, and is what the view asks: `opens`, `again`, `show`, `add`, `adding`, `cancel`, `remove`, `boxes`, `list`, `unread`.
+
+- *When it reads*: when the view opens and what is known is older than a minute, when the user asks, and every five minutes on the clock's own minute only
+  while something shows how many are unread (`Mail::show`). One thread reads them one after another, leaves word of each (`WM_MAIL`) and ends with the
+  last. With no mailbox there is nothing: no thread, no connection, no timer. A password that wasn't taken is tried again only when the user asks.
+- *What it reads*: of the inbox, the last 30 messages and the last 30 unread, and how many are unread. Only `From`, `Subject`, `Date` and the flags, by
+  EXAMINE and BODY.PEEK: nothing is marked, moved or deleted, and no body is asked for. The date is the sender's to write: one from the future, or none, goes by
+  the message that came before it.
+- *The password goes to its server and nowhere else*, inside TLS from the first byte on port 993. Windows' own sockets (`StreamSocket`) look at the
+  certificate and its name; there is no other way to connect, so none to fall back to. Of a known provider the server is the table's, whatever the settings say. Of
+  another domain with no server given, `imap.` and `mail.` of that same domain are knocked at, with no password. Mozilla's list isn't asked
+  (it would be told whose mail it is), nor the domain's own autoconfig file (it may come without TLS and send the password anywhere).
+- *What a server says is somebody else's*: a line, a piece, an answer and all of them together have ceilings, and so has the time. Nothing is built of
+  brackets inside brackets. Control characters, and those that turn a text around or aren't seen, are left out of names and subjects. A name or a password goes
+  quoted or by its length, and one with an end of line in it isn't sent. The tests cut and change every byte of a conversation.
+- *Nothing of a mailbox is written anywhere* but its address and server in the settings (`mail_boxes`) and its password in Windows' vault
+  (`lumbak:mail:<address>`), kept only once its server took it. A `Mailbox` prints as "Mailbox", a `Secret` can't be printed, and what fails is said by its
+  kind (`core::mail::Fail`).
+- *Outlook.com, Hotmail and Microsoft 365 can't be added*: they only take a sign-in on Microsoft's page, for which lumbak would have to be registered there.
+- `--fake-mail` plays all of it with made-up people in some 30 s, and says on stderr only how many. No trial reads a real mailbox nor looks at a password.
+
 **The peripherals' pill.** `platform::devices` finds what is connected and asks each its battery in the ways v1 found, one after another: Windows' own
 word for what is by Bluetooth, the standard reports, and a file for each maker's own (`devices/brands`). `app/src/devices.rs` says when,
 `core::devices` which go on the pill and in what order, and `app/src/bar/devices.rs` shows them.
