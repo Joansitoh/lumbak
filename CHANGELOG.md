@@ -41,6 +41,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 ### Improved
 
 - The welcome tour and the move from your old bar are far more animated. Lumbak looks at your pointer, reacts to what you choose and to a click, dozes off if you leave it alone, and jumps onto your taskbar at the end. You can skip straight to the offer to bring your settings.
+- The main pill opens up as the pinned player comes back into it, and draws in as it leaves.
 - The song on the main pill takes one line, the artist beside the title, with simpler waves in the color of its cover.
 - Each notification has a soft tint of its app's color.
 - Liquid glass uses far less: it no longer works for what changes on the screen but isn't behind it, and its panels close without a bright frame.
@@ -61,6 +62,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 ### Fixed
 
 - The settings window no longer flashes on an HDR monitor as it closes.
+- With the pointer on a notification, only that monitor shows it big. The others tell of it in their pill, and show it again when you leave it.
+- The big player no longer flickers as it goes back into the taskbar.
 - lumbak and its panels are always over your windows: after a full-screen game they could stay behind them.
 - The volume shows once: Windows' own icon no longer comes in among the tray's, and its sign no longer comes up over the main pill when you use the volume keys.
 - The buttons Spotify puts under its preview show their pictures, and its like is a heart.

@@ -127,6 +127,7 @@ the screen it grows beside the bar, as the panels do. What goes on meanwhile is 
 
 - The ring is one animation of the compositor's (`Level::drain`), told when the time starts and not again. With the pointer on the card, or
   while it is answered, it fills and stops, and then all the time starts again.
+- With more than one monitor all of them have it, but while it is read or answered on one (`reader`, in `main.rs`) the others only say it in their row.
 - The next one waits (`State::turn`): the card says how many do, five at most (of more, the oldest are only in the panel), and goes from one to the next
   without closing. One put away anywhere else leaves it too.
 - A call (`scenario="incomingCall"` in the toast) goes before the rest and stays until it is answered or gone. Its buttons are green and red only
@@ -234,7 +235,7 @@ a flight, the words of a button, the 30 s) ring once each, and at rest it has no
 *The drop* it leaves as is told to the compositor once. `core::drop` works out the outline of the water between the bar's face and the player's foot at any moment, always with the same points, from the
 same spring that moves the player's glass; `compose::Neck` gives 41 of those outlines to a `PathKeyFrameAnimation` for each side of it, the bar's still and the player's riding on its glass, so that no seam opens between them. It is one until 0.3 s and two after, each springing back. The water is of the player's own colour,
 and at each end a round of it (`compose::Stain`), inside that glass and cut by it, clears away, over a cover too: so it goes with glass, liquid and Base alike, and nothing is read from them. Going
-back, the player glides over its pill, the two sides reach out for 0.1 s, touch, and it comes down into the panel's place, where the panel takes it with no change to be seen. With Windows' animations off it only fades.
+back, the player glides over its pill, the two sides reach out for 0.1 s, touch, and it comes down into the panel's place, where the panel takes it with no change to be seen. In a row of pills, its pill is meanwhile as long as it (`Bar::swell`) and the others give way, as they will for the panel; leaving, it draws in from that length. With Windows' animations off it only fades.
 
 **What a notification carries** (`app/src/bar/reply.rs`, the same in Windows 10's panel): its buttons, up to five, and one box to answer
 in. The buttons and the box's ground are painted with the card; what is typed is on a line of its own, written as in the Start menu's

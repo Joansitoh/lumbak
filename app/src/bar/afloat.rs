@@ -19,9 +19,10 @@ const SHADOW: (f32, f32) = (26.0, 0.42);
 /// Off a bar that goes from side to side, how much of it the water takes.
 const BAR: f32 = 230.0;
 /// The bar's side of it springs back, but for its face, which the water is on: by how much, and how (its damping and its
-/// period).
+/// period). And when it was as long as what leaves it, how it goes back to what it is.
 const GIVES: f32 = 5.0;
 const WOBBLES: (f32, f32) = (0.3, 0.075);
+const DRAWS_IN: (f32, f32) = (0.62, 0.07);
 
 /// Of a bar that has only the big player.
 pub(super) struct Afloat {
@@ -183,6 +184,25 @@ impl Bar {
         at
     }
 
+    /// Its pills are beside each other, each a glass: one that grows has the others give way.
+    fn is_row(&self) -> bool {
+        !self.stands() && !self.apart()
+    }
+
+    /// The free player isn't coming back after all: its pill is as long as what it says.
+    pub fn unswell(&mut self) -> Result<()> {
+        if self.swell.take().is_none() {
+            return Ok(());
+        }
+        self.lay()
+    }
+
+    /// Nothing of it is seen from now on, in the same frame as what takes its place: to be kept until that has come.
+    pub fn vanish(&self) -> Result<()> {
+        self.screen.listen(false);
+        self.pill.hide()
+    }
+
     fn face(&self) -> Mouth {
         let row = self.shapes();
         if self.apart() {
@@ -215,7 +235,13 @@ impl Bar {
     /// The free player leaves `bar` (closed now, and its panel where this is), or, not `out`, goes back into it from over it:
     /// it goes, the water between the two does what water does, and the bar's side gives. `slow` times slower than it is.
     pub fn drips(&mut self, painter: &Painter, bar: &mut Bar, out: bool, slow: f32) -> Result<Flight> {
-        let (from, face, scale) = (self.at(), bar.face(), bar.screen.scale);
+        let (from, scale) = (self.at(), bar.screen.scale);
+        // (Its pill opens up for it, and those beside it give way, as they will for the panel it is about to be.)
+        if !out && bar.is_row() {
+            bar.swell = Some(from.w);
+            bar.lay()?;
+        }
+        let face = bar.face();
         let to = if out { bar.rests_at((from.w, from.h)) } else { bar.home_from((from.w, from.h)) };
         let gap = |at: Shape| {
             let laid = bar.screen.lay(at);
@@ -245,8 +271,9 @@ impl Bar {
         // The bar's gives a little as it goes.
         if out && !bar.apart() {
             let (at, by) = (bar.screen.lay(bar.shapes()[1]), bar.px(GIVES));
-            bar.pill.be(bar.screen.turn(Shape { x: at.x + by, w: at.w - 2.0 * by, h: at.h - by, ..at }))?;
-            bar.pill.go_as(bar.shapes()[1], Swing::like((WOBBLES.0, WOBBLES.1 * slow)))?;
+            let (whole, (damping, period)) = if bar.is_row() { (bar.screen.lay(from), DRAWS_IN) } else { (at, WOBBLES) };
+            bar.pill.be(bar.screen.turn(Shape { x: whole.x + by, w: whole.w - 2.0 * by, h: at.h - by, ..at }))?;
+            bar.pill.go_as(bar.shapes()[1], Swing::like((damping, period * slow)))?;
         }
         Ok(Flight { _neck: neck, _stains: stains, lasts: drop.lasts() })
     }
@@ -390,8 +417,14 @@ mod tests {
             assert!(has(&free, Spot::Verses) && has(&free, Spot::Back) && !has(&free, Spot::Shut) && has(&free, Spot::Pin));
             free.sing(false);
 
+            // (In a row of pills, the one it goes into is as long as it meanwhile, where the panel will be; and not if it is left.)
+            let (narrow, row) = (t.bar.shapes(), t.bar.is_row());
             let _flight = free.drips(&t.painter, &mut t.bar, false, 1.0)?;
             assert_eq!(free.at(), docked, "{look:?} {edge:?}");
+            let along = |at: Shape| (at.x, at.w);
+            assert!(!row || along(t.bar.shapes()[1]) == along(docked) && along(narrow[1]) != along(docked), "{look:?} {edge:?}");
+            t.bar.unswell()?;
+            assert!(t.bar.shapes() == narrow, "{look:?} {edge:?}");
             t.bar.takes_in(&mut free, true)?;
             told(&mut t.bar, &t.painter, None)?;
             assert!(!free.playing() && t.bar.playing() && t.bar.big_at() == docked && t.bar.glass_of(Panel::Home).to() == docked, "{look:?} {edge:?}");

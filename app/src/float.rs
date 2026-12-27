@@ -159,6 +159,7 @@ impl Float {
     /// It goes away, faded, and what it had with it.
     fn gone(&mut self, bars: &mut [Bar]) -> Result<()> {
         self.still();
+        bars.iter_mut().try_for_each(Bar::unswell)?;
         self.ends.set(None);
         if let Some(free) = self.bar.take() {
             player::SHOWS.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -316,7 +317,9 @@ fn arrived(mind: &mut Mind, room: &mut Room) -> Result<()> {
                 shut(i, room)?;
             }
             room.bars[i].takes_in(&mut free, at_once)?;
-            drop(free);
+            // (Its windows would go at once, and what takes its place comes with the next frame.)
+            free.vanish()?;
+            room.bars[i].bin(free);
             if stays {
                 if !room.trial {
                     post(WM_KEYBOARD);

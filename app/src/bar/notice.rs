@@ -542,6 +542,33 @@ mod tests {
         Ok(())
     }
 
+    /// Every monitor's bar has its card; but while the one of a bar is read the others tell of it in a line, and have it again after.
+    #[test]
+    fn it_is_read_on_one_monitor() -> Result<()> {
+        let mut t = seen(Look::Islands, Edge::Bottom, 1.0)?;
+        let mut screen = Screen::unseen(&t.engine, SIZE.0, SIZE.1, 1.0)?;
+        screen.rect = t.bar.screen.rect;
+        let other = Bar::new(&t.engine, &t.painter, &Sound::new(&t.painter)?, screen, t.bar.lift, &t.bar.chosen)?;
+        let mut bars = [t.bar, other];
+        let (mut mind, now) = (crate::Mind::new(), Instant::now());
+        mind.state.note(note(1, "Somebody", "Hello"), now);
+        let mut cards = |bars: &mut [Bar; 2]| -> Result<[bool; 2]> {
+            mind.state.point(crate::reader(bars).is_some(), now);
+            mind.speak(&t.painter, bars, &mut t.icons)?;
+            assert!(crate::all_told(bars, true));
+            Ok(bars.each_ref().map(Bar::noticed))
+        };
+        assert_eq!(cards(&mut bars)?, [true, true]);
+        for n in [0, 1] {
+            bars[n].pointer = Some(bars[n].pill_middle());
+            assert!(!crate::all_told(&bars, true));
+            assert_eq!(cards(&mut bars)?, [n == 0, n == 1]);
+            bars[n].pointer = None;
+            assert_eq!(cards(&mut bars)?, [true, true]);
+        }
+        Ok(())
+    }
+
     /// A code to sign in with is shown big and copied from there, on every edge, however many its digits are; once it is
     /// copied its plates are green, and with the next one they aren't.
     #[test]

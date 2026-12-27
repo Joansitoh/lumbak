@@ -579,6 +579,12 @@ impl Glass {
         self.body.StartAnimation(h!("Opacity"), &still)
     }
 
+    /// Not seen from the next frame on, nor its shadow.
+    pub fn hide(&self) -> Result<()> {
+        self.body.SetIsVisible(false)?;
+        self.shade.as_ref().map_or(Ok(()), |shade| shade.SetIsVisible(false))
+    }
+
     /// Away from what is under it, or back on it: its shadow comes, or goes, in `ms`.
     pub fn lift(&self, on: bool, ms: u32) -> Result<()> {
         let lift = self.comp.CreateScalarKeyFrameAnimation()?;

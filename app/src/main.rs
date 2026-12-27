@@ -957,6 +957,18 @@ struct Mind {
     float: float::Float,
 }
 
+/// The bar whose card of a notification is being read, or answered. The others have none meanwhile: their pills tell of it in a
+/// line, and all have it again when it is left.
+fn reader(bars: &[Bar]) -> Option<usize> {
+    bars.iter().position(Bar::on_notice)
+}
+
+/// Every bar tells of the notification as it has to.
+fn all_told(bars: &[Bar], notified: bool) -> bool {
+    let reader = reader(bars);
+    bars.iter().enumerate().all(|(i, bar)| bar.told(notified && reader.is_none_or(|on| on == i)))
+}
+
 impl Mind {
     fn new() -> Mind {
         Mind { state: pill::State::default(), held: None, looked: Vec::new(), cover: None, played: None, more: Default::default(), own: None, month: None, passing: 0, todo: Todo::default(), todo_in: None, float: Default::default() }
@@ -993,11 +1005,12 @@ impl Mind {
         }
         let new = held().filter(|id| !self.looked.contains(id)).count();
         let from: Vec<&str> = self.held.iter().flatten().map(|n| &n.app[..]).collect();
-        for bar in bars.iter_mut() {
+        let reader = reader(bars);
+        for (i, bar) in bars.iter_mut().enumerate() {
             bar.noted(painter, new > 0)?;
             bar.heard(painter, icons, &from, new)?;
             // (On a card of its own a notification covers nothing the pill says.)
-            bar.notice(painter, self.notice(now).as_ref(), icons)?;
+            bar.notice(painter, self.notice(now).filter(|_| reader.is_none_or(|on| on == i)).as_ref(), icons)?;
             bar.say(if bar.noticed() { &behind } else { &face }, icons, self.cover.as_ref())?;
             if bar.playing() {
                 bar.hear(self.more(bar.sings()));
@@ -4063,7 +4076,7 @@ fn run() -> Result<()> {
             let now = Instant::now();
             mind.state.answering = bars.iter().any(Bar::answering);
             let notified = mind.state.notified(now).is_some();
-            if mind.state.point(bars.iter().any(Bar::on_notice), now) || !bars.iter().all(|bar| bar.told(notified)) {
+            if mind.state.point(bars.iter().any(Bar::on_notice), now) || !all_told(&bars, notified) {
                 mind.speak(&painter, &mut bars, &mut icons)?;
             }
             if replying && !mind.state.answering {
