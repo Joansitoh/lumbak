@@ -241,6 +241,10 @@ pub enum Spot {
     Mode(Mode),
     /// And in the mail's, all it has.
     Mail(super::quick::Act),
+    /// A key of the calculator.
+    Calc(lumbak_core::calc::Key),
+    /// Something of the notes.
+    Desk(crate::desk::Does),
     /// Somewhere of Windows', by its address.
     Go(&'static str),
     /// A page of the small tiles.

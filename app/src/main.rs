@@ -144,6 +144,7 @@ mod ai;
 mod bar;
 mod fake_switch;
 mod cards;
+mod desk;
 mod devices;
 mod drops;
 mod fake_calls;
@@ -168,6 +169,7 @@ mod mail;
 mod migrate;
 mod mixer;
 mod overflow;
+mod pad;
 mod blocks;
 mod proof;
 mod opener;
@@ -296,6 +298,8 @@ const WM_TALK: u32 = WM_APP + 71;
 const WM_PLAY_TALK: u32 = WM_APP + 72;
 /// What the user copied has been read, for the settings window's line (`Sheet::pasted`).
 const WM_PASTED: u32 = WM_APP + 36;
+/// The same for what is typed in the calculator (see `pad`).
+const WM_PAD: u32 = WM_APP + 96;
 /// Posted when the sound's outputs or the radios changed, and when a worker has read what the
 /// quick settings show into `TUNED`.
 const WM_QUICK: u32 = WM_APP + 12;
@@ -443,7 +447,7 @@ unsafe extern "system" fn input(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRES
         WM_ACTIVATE if w.0 & 0xFFFF == 0 => note(Event::Away(h)),
         WM_CAPTURECHANGED => note(Event::Lost(h)),
         // (At a side of the Start menu that can be dragged.)
-        WM_SETCURSOR if bar::start_widens() => return LRESULT(1),
+        WM_SETCURSOR if bar::start_widens() || bar::note_beam() => return LRESULT(1),
         // (Only who installs or removes us. Programs that "free memory" ask all they find to close, and the taskbar isn't theirs.)
         WM_CLOSE if w.0 == lumbak_platform::install::END_US => unsafe { PostQuitMessage(0) },
         WM_CLOSE => {}
@@ -463,6 +467,7 @@ unsafe extern "system" fn input(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRES
         // Past 5 s it tells the user that we don't let it shut down.
         WM_ENDSESSION if w.0 != 0 => {
             resume::ending(l, true);
+            desk::end();
             if let Some(dir) = TAKEN.get() {
                 taskbar::within(Duration::from_secs(1), || _ = banners::restore(dir));
                 taskbar::within(Duration::from_secs(1), || taskbar::session_end(dir));
@@ -2129,6 +2134,7 @@ fn run() -> Result<()> {
     mind.float = float::Float::new(pins.float.clone());
     mind.todo_in = (!trial || has("--data")).then(|| data.clone());
     mind.todo = mind.todo_in.as_deref().map(Todo::load).unwrap_or_default();
+    desk::begin(mind.todo_in.clone());
     if has("--fake-blocks") {
         mind.todo = Todo::default();
         blocks::THINGS.iter().for_each(|text| _ = mind.todo.add(text));
@@ -2520,6 +2526,12 @@ fn run() -> Result<()> {
                 mails.tick();
                 for bar in &mut bars {
                     bar.tell(&time)?;
+                    bar.notes_again(&painter)?; // (what is "now" there isn't any more)
+                }
+                // A note has something to remind of.
+                if let Some((title, text)) = desk::minute() {
+                    mind.state.note(pill::Notification { id: OURS, title, text, sender: String::new(), call: false }, Instant::now());
+                    MessageBeep(0x40 /* MB_ICONASTERISK */);
                 }
                 mind.speak(&painter, &mut bars, &mut icons)?; // the greeting follows the hour
                 // A new version takes its place when nothing would be cut short: no panel, menu nor settings open, no
@@ -2534,6 +2546,8 @@ fn run() -> Result<()> {
                     let (dir, strips) = (data.clone(), strips(&bars));
                     explorer.ask(move || take_over(&dir, strips));
                 }
+            } else if m.hwnd.is_invalid() && m.message == WM_TIMER && desk::ticks(m.wParam.0) {
+                bars.iter_mut().try_for_each(|bar| bar.notes_again(&painter))?;
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && cards.rests(m.wParam.0) {
                 bars.iter_mut().try_for_each(Bar::rest_controls)?;
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && turned.rests(m.wParam.0) {
@@ -2825,6 +2839,17 @@ fn run() -> Result<()> {
                     } else if let (reply::Word::Pasted(text), Some(bar)) = (&word, bars.iter_mut().find(|b| b.naming())) {
                         bar.name_typed(text.encode_utf16())?;
                     }
+                }
+            } else if m.hwnd.is_invalid() && m.message == WM_PAD {
+                for said in pad::said() {
+                    if let Some(bar) = bars.iter_mut().find(|b| b.calculating()) {
+                        bar.calc_said(&painter, &said)?;
+                    } else if let Some(bar) = bars.iter_mut().find(|b| b.noting()) {
+                        bar.notes_said(&painter, &said)?;
+                    }
+                }
+                if desk::went() {
+                    bars.iter_mut().try_for_each(|bar| bar.notes_again(&painter))?;
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_SONGS {
                 match (m.wParam.0, bars.first_mut()) {
@@ -3568,7 +3593,10 @@ fn run() -> Result<()> {
                             slide(spot, part, &mut heard, &mut tuned);
                             tune(&mut bars, &painter, heard, &tuned, leaving)?;
                             continue;
+                        } else if bars[i].notes_drag(&painter, x, y)? {
+                            continue;
                         }
+                        bars[i].notes_beam(Some((x, y)));
                         // A tray icon in the hand. Taken with the drawer closed, that opens by itself.
                         let moved = bars[i].tray_move(&painter, x, y)?;
                         if moved == Moved::Taken {
@@ -3615,6 +3643,7 @@ fn run() -> Result<()> {
                         }
                         bars[i].press(None)?;
                         bars[i].point(None)?;
+                        bars[i].notes_beam(None);
                         devices::near(false);
                         ask(&mut wanted, &mut waiting, shown(&bars), h, None);
                         rest(&mut bars, &engine, &painter, &mut gazed, &mut gazing, None)?;
@@ -3645,7 +3674,7 @@ fn run() -> Result<()> {
                             continue;
                         }
                         // A subview of the status pill's rolls, if it is longer than its place.
-                        if bars[i].quick_rolls(at, notches)? {
+                        if bars[i].notes_rolls(&painter, at, notches)? || bars[i].quick_rolls(at, notches)? {
                             continue;
                         }
                         // And so does the status pill's, where its small tiles are in several.
@@ -3758,6 +3787,8 @@ fn run() -> Result<()> {
                             SetCapture(h);
                             slide(spot, part, &mut heard, &mut tuned);
                             tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                        } else if bars[i].notes_press(&painter, x, y)? {
+                            SetCapture(h);
                         }
                     }
                     // A notification's box to answer in, open, comes before anything else.
@@ -3805,6 +3836,17 @@ fn run() -> Result<()> {
                         if unit == 0x16 { bars[i].mail_paste(fake || trial) } else { bars[i].mail_typed(unit) }
                         tune(&mut bars, &painter, heard, &tuned, leaving)?;
                     }
+                    // The calculator has what is typed: only Esc and the mouse's back button leave it. (Delete is its C.)
+                    Event::Key(_, key) if bars[i].calculating() && !matches!(key, 0x1B | BACK) => {
+                        if key == 0x2E {
+                            bars[i].calc_press(&painter, lumbak_core::calc::Key::Clear)?;
+                        }
+                    }
+                    Event::Char(_, unit) if bars[i].calculating() => bars[i].calc_typed(&painter, unit)?,
+                    // And so have the notes. (Esc and that button leave one thing at a time: a box, the note, and then the subview.)
+                    Event::Key(_, 0x1B | BACK) if bars[i].notes_back(&painter)? => {}
+                    Event::Key(_, key) if bars[i].noting() && !matches!(key, 0x1B | BACK) => bars[i].notes_key(&painter, key)?,
+                    Event::Char(_, unit) if bars[i].noting() => bars[i].notes_typed(&painter, unit)?,
                     // Esc, Backspace and the mouse's back button leave a subview of the status panel for the first one.
                     Event::Key(_, 0x1B | 0x08 | BACK) if bars[i].viewing() => {
                         bars[i].quick_back();
@@ -3861,6 +3903,10 @@ fn run() -> Result<()> {
                         }
                         // A slider was held: the button coming up is no click.
                         if let_go(&mut bars, i, &painter, &mut mind, &mut icons, fake, trial)? {
+                            continue;
+                        }
+                        // Nor what is written, if it was being selected.
+                        if bars[i].notes_drop() {
                             continue;
                         }
                         // Nor was it if a tray icon was dragged: it stays where it was let go.
@@ -4085,6 +4131,14 @@ fn run() -> Result<()> {
                                 quick::open(tile, does);
                                 continue;
                             }
+                            Some(Hit::Quick(Spot::Calc(key), _)) => {
+                                bars[i].calc_press(&painter, key)?;
+                                continue;
+                            }
+                            Some(Hit::Quick(Spot::Desk(does), _)) => {
+                                bars[i].notes_does(&painter, does, (x, y))?;
+                                continue;
+                            }
                             Some(Hit::Quick(Spot::Go(page), _)) => {
                                 start_away(&mut bars, i, &mut opened, false)?;
                                 really(page, move || wins::launch(page));
@@ -4119,7 +4173,7 @@ fn run() -> Result<()> {
                                     Spot::Outputs => bars[i].unfold()?,
                                     Spot::Over(one) => bars[i].stand_over(one),
                                     Spot::View(tile) => bars[i].quick_view(tile),
-                                    Spot::Back => bars[i].quick_back(),
+                                    Spot::Back => if !bars[i].notes_back(&painter)? { bars[i].quick_back() },
                                     Spot::Mixer => bars[i].quick_mix(),
                                     Spot::Hush(id) => mixer::hush(id),
                                     Spot::Edit(on) => bars[i].quick_edit(on),
@@ -4550,6 +4604,7 @@ fn run() -> Result<()> {
             welcomed(&mut pins, (!trial || has("--data")).then_some(&*data));
         }
     }
+    desk::end();
     drop(cards); // (Space is everybody's before giving back the taskbar, which may take a while)
     keys::stop();
     talks.end(&mut pins, (!trial || has("--data")).then_some(&*data));

@@ -2013,6 +2013,81 @@ O que você já usou, também sem o widget.
 Their batteries, also without the widget.
 As baterias deles, também sem o widget.
 
+Your notes in the panel, with checklists and reminders.
+Suas notas no painel, com listas e lembretes.
+
+Notes
+Notas
+
+New note
+Nova nota
+
+New notebook
+Novo caderno
+
+Its name
+O nome dele
+
+Search every note
+Buscar nas notas
+
+Nothing found
+Nada encontrado
+
+Title
+Título
+
+Checklist
+Lista
+
+Remind me
+Lembrar
+
+In 1 hour
+Em 1 hora
+
+This evening
+Hoje à noite
+
+Tomorrow
+Amanhã
+
+Yesterday
+Ontem
+
+Now
+Agora
+
+Saving…
+Salvando…
+
+Saved
+Salvo
+
+Not saved
+Não salvo
+
+Note deleted
+Nota excluída
+
+Reminder
+Lembrete
+
+{n} reminders
+{n} lembretes
+
+A calculator in the panel, by mouse or keyboard.
+Uma calculadora no painel, com mouse ou teclado.
+
+Calculator
+Calculadora
+
+Can't divide by zero
+Não é possível dividir por zero
+
+Too big
+Grande demais
+
 # ---- The Start menu's blocks
 
 Undo
