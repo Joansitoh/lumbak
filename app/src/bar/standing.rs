@@ -362,7 +362,7 @@ mod tests {
                 t.bar.peek(&t.engine, &t.painter, Some((on, "What it is called")), &[])?;
                 off(&t, t.bar.peek.as_ref().unwrap().at, "a name");
             }
-            t.bar.peek(&t.engine, &t.painter, Some((Hit::App(5), "An app")), &[(1, "A window"), (2, "Another")])?;
+            t.bar.peek(&t.engine, &t.painter, Some((Hit::App(3), "An app")), &[(1, "A window"), (2, "Another")])?;
             off(&t, t.bar.peek.as_ref().unwrap().at, "the previews");
             t.bar.peek(&t.engine, &t.painter, None, &[])?;
             for on in [Hit::App(0), Hit::Clock] {

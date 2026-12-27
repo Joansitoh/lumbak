@@ -329,11 +329,23 @@ What the network brings and takes are one value if both are told (`widget::Says:
 and to the left with its arrow before it, what goes above and to the right with its arrow after it, in the room of the widest either can say.
 With rings it is the same: it has no part of 100 to fill one with. One of them alone is a value as the others.
 
-**Lumbi's local commands** (`core::lumbi`, `platform::lumbi`). The English and Spanish grammar accepts whole commands.
-A new task revokes the last one's ticket. A worker checks its ticket, its deadline and the last input time again between a slow read
-and the operation. Pausing discards the step. An approval belongs to one task and can be used once. No simulated keys or mouse clicks.
-Only a unique app in Windows' Apps folder can be opened by name. A close needs a single matching window, checked again by handle,
-process and app. Night light opens its settings. Screen tools are refused. No microphone, model or screen reader runs.
+**Lumbi** (`lumbi`, off by default) is the mascot, that does what it is told on this PC. `app/src/lumbi.rs` keeps its one task, whichever bar its panel is
+on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order is and what may be done; `platform::lumbi` does it.
+
+- *An order is understood on the PC* (`core::lumbi::parse`): whole phrases in English and Spanish, politeness and the usual typos included. What isn't one of
+  them is none, and nobody guesses. "Lower the volume 20" is 20 less; "to 20" is 20. What is searched keeps the letters it was written with. A stop at the
+  start wins over all that follows it.
+- *An app is found by its name* as the Start menu finds it (`search::Index` on Windows' own list, kept while the widget is on and read anew when something is
+  installed). Two with the same name open none, and what guards Windows or changes it (its Security, the registry's editor, uninstallers) isn't one of
+  them. A window to close must be the only one of its app, and the same one when the answer comes.
+- *A task has one ticket* (`core::lumbi::Ticket`): a flag and an end. The workers have a copy, and look at it after each wait and right before each thing they
+  change. Stopping, another order or the panel's going revoke it at once: no thread is waited for, no lock taken. A ticket is for one step; another step, or
+  a yes, is another ticket. Every order in which ten things can happen is tried, five deep.
+- *It asks* before closing an app. The yes is only a click that a device made (`GetCurrentInputMessageSource`), down and up on that very question: no key,
+  no program and nothing of ours can say it.
+- Nothing typed or answered is kept or written anywhere. A stopped step says nothing. Night light opens its settings, as no safe way is known to switch it.
+- `WM_APP + 88`: a worker left word. A timer runs only while something is going on. Off, there is nothing.
+- `--fake-lumbi --data <folder>` plays it all in 25 s (`Lumbi::play`), with nothing real; without `--data` it doesn't start.
 
 **The AI widget** (`"ai"`, off to begin with) tells how much is used of the user's AI plans, and how much is left in their accounts. When to ask is
 `app/src/ai.rs`'s, asking `platform::ai`'s, what the files and the answers mean `core::ai`'s, and what is shown `app/src/bar/plans.rs`'s. On the pill each provider is

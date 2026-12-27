@@ -2032,3 +2032,65 @@ Copiar
 
 Copied
 Copiado
+
+# ---- Lumbi
+
+Lumbi · Demo
+Lumbi · Demonstração
+
+Tell your PC what to do: “volume 40”, “open Paint”.
+Diga ao PC o que fazer: “volume 40”, “open Paint”.
+
+It understands English and Spanish. Esc or Stop ends what it is doing.
+Ele entende inglês e espanhol. Esc ou Parar encerra o que está fazendo.
+
+Ready
+Tudo pronto
+
+Thinking…
+Pensando…
+
+Listening…
+Ouvindo…
+
+Working…
+Fazendo…
+
+Waiting for your answer
+Esperando sua resposta
+
+Stopped
+Parado
+
+Couldn't finish
+Não deu certo
+
+Try “volume 40”, “open Paint” or “timer 5 min”.
+Experimente “volume 40”, “open Paint” ou “timer 5 min”.
+
+Type an order
+Escreva uma ordem
+
+Stop
+Parar
+
+Allow once
+Permitir uma vez
+
+Enter to do it · Esc to close
+Enter para fazer · Esc para fechar
+
+I couldn't do that.
+Não consegui fazer isso.
+
+I can't find that app.
+Não encontro esse app.
+
+I can't find one window of that app to close.
+Não encontro uma única janela desse app para fechar.
+
+I don't know that one. Try “volume 40” or “open Paint”.
+Isso eu não sei fazer. Experimente “volume 40” ou “open Paint”.
+
+Close {name}? Anything unsaved there may be lost.
+Fechar {name}? O que não foi salvo ali pode se perder.

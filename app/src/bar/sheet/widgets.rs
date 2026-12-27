@@ -158,6 +158,7 @@ pub(in crate::bar) fn told(widget: Widget) -> (&'static str, &'static str, &'sta
         Widget::Ai => ("\u{E99A}", say("AI usage", "Uso de IA"), say("How much you have used of your AI plans.", "Cuánto has gastado de tus planes de IA.")),
         Widget::Devices => ("\u{E962}", say("Peripherals", "Periféricos"), say("The battery of your mouse, keyboard, headphones and controller.", "La batería de tu ratón, teclado, auriculares y mando.")),
         Widget::Talk => ("\u{E717}", say("Calls", "Llamadas"), say("Only there during a call: mute yourself or answer from the bar.", "Solo sale durante una llamada: silénciate o responde desde la barra.")),
+        Widget::Lumbi => ("\u{E945}", "Lumbi", say("Tell your PC what to do: “volume 40”, “open Paint”.", "Dile al PC lo que quieres: «volumen 40», «abre Paint».")),
         Widget::Notes => ("\u{EA8F}", say("Notifications", "Notificaciones"), ""), // (it has no card)
     }
 }
@@ -171,7 +172,7 @@ fn lacks(widget: Widget, chosen: &Settings, out: impl Fn(Ai) -> bool) -> Option<
         Widget::Ai => chosen.ai_providers.iter().all(|ai| out(*ai)).then(|| crate::say("Nothing to show: none of them is signed in.", "Nada que mostrar: ninguno tiene sesión.")),
         Widget::Devices if chosen.devices_kinds.is_empty() => Some(crate::say("Nothing to show: turn on one of its kinds.", "Nada que mostrar: activa alguno de sus tipos.")),
         // (It says of itself that it is only there during a call.)
-        Widget::Talk | Widget::Notes => None,
+        Widget::Talk | Widget::Notes | Widget::Lumbi => None,
         Widget::Devices => crate::devices::none().then(|| crate::say("Nothing to show: no device was found.", "Nada que mostrar: no se ha encontrado ninguno.")),
     }
 }
@@ -409,6 +410,12 @@ impl<'a> Plan<'a> {
             Of::Widget(Widget::Ai) => self.ai_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Devices) => self.devices_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Talk) => self.talk_parts(&mut parts, w, chosen)?,
+            Of::Widget(Widget::Lumbi) => self.under(&mut parts, "examples", |plan| {
+                plan.rule(w);
+                let pen = if chosen.has(Widget::Lumbi) { Pen::Dim } else { Pen::FaintDim };
+                plan.word(pen, crate::say("It understands English and Spanish. Esc or Stop ends what it is doing.", "Entiende inglés y español. Esc o Parar corta lo que esté haciendo."), plan.px(18.0), plan.px(ROW / 2.0), w - plan.px(36.0))?;
+                Ok(plan.px(ROW))
+            })?,
             Of::Widget(Widget::Notes) => {} // (its option is with the clock's, and it has no card)
             Of::Quick => self.quick_parts(&mut parts, w, chosen)?,
         }

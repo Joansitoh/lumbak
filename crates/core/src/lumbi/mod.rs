@@ -1,11 +1,14 @@
-//! A task owns one revocable ticket. Nothing a worker sends back can start a task or approve a step.
+//! What Lumbi may do, and until when. A task owns one ticket, which stopping revokes. Nothing a worker, a model or a page
+//! sends back can start a task or approve a step.
 mod orders;
 pub use orders::{Action, App, Level, Page, Switch, parse};
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use std::time::{Duration, Instant};
 
-pub const STEPS: u8 = 12;
+/// How many steps a task may take, and how long: one order of the person's, or what a model does for them.
+pub const STEPS: u8 = 24;
 const LIMIT: Duration = Duration::from_secs(60);
+const LONG: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub enum Phase {
@@ -19,21 +22,27 @@ impl Phase {
     }
 }
 
-/// Clones go to workers. Check again after each blocking read and just before a write.
+/// Clones go to the workers, who look at it after each wait and right before each thing they do to the PC. It is one flag
+/// and a clock: whoever stops waits for nobody.
 #[derive(Clone)]
 pub struct Ticket {
     revoked: Arc<AtomicBool>,
     until: Instant,
+    /// What it is for. None: it is to think with, and allows nothing.
+    tool: Option<Arc<Tool>>,
     acting: bool,
-    action: Option<Arc<Action>>,
 }
 
 impl Ticket {
-    pub fn allows(&self, action: &Action) -> bool { self.acting && self.action.as_deref() == Some(action) && self.live() }
+    /// That very thing may be done now.
+    pub fn allows(&self, tool: &Tool) -> bool { self.acting && self.tool.as_deref() == Some(tool) && self.live() }
 
     pub fn live(&self) -> bool {
         !self.revoked.load(Ordering::Acquire) && Instant::now() < self.until
     }
+
+    /// From any thread: nothing more is done with it, and the task hears of it by `Task::expire`.
+    pub fn revoke(&self) { self.revoked.store(true, Ordering::Release); }
 }
 
 #[derive(Default)]
@@ -53,6 +62,7 @@ impl Task {
     pub fn phase(&self) -> Phase { self.phase }
     pub fn step(&self) -> u8 { self.step }
 
+    /// Another task, in place of the one there was.
     pub fn start(&mut self, listen: bool) -> Ticket {
         self.stop();
         self.step = 0;
@@ -60,21 +70,36 @@ impl Task {
         self.issue(Instant::now() + LIMIT, None)
     }
 
-    fn issue(&mut self, until: Instant, action: Option<Arc<Action>>) -> Ticket {
-        let ticket = Ticket { revoked: Arc::new(AtomicBool::new(false)), until, action, acting: self.phase == Phase::Acting };
+    /// The model takes it from here, which takes longer.
+    pub fn lengthen(&mut self, t: &Ticket) -> Option<Ticket> {
+        if !self.accepts(t) || self.phase != Phase::Thinking { return None }
+        self.end(Phase::Thinking);
+        Some(self.issue(Instant::now() + LONG, None))
+    }
+
+    /// One that was paused goes on, only by the person's word: with the steps it had left.
+    pub fn resume(&mut self) -> Option<Ticket> {
+        if self.phase != Phase::Paused { return None }
+        self.phase = Phase::Thinking;
+        Some(self.issue(Instant::now() + LONG, None))
+    }
+
+    fn issue(&mut self, until: Instant, tool: Option<Arc<Tool>>) -> Ticket {
+        let ticket = Ticket { revoked: Arc::new(AtomicBool::new(false)), until, tool, acting: self.phase == Phase::Acting };
         self.ticket = Some(ticket.clone());
         ticket
     }
 
     fn end(&mut self, phase: Phase) {
         if let Some(t) = self.ticket.take() {
-            t.revoked.store(true, Ordering::Release);
+            t.revoke();
         }
         self.phase = phase;
     }
 
     pub fn stop(&mut self) { self.end(Phase::Stopped); }
 
+    /// The person took the mouse or the keyboard: what was being done isn't any more.
     pub fn interrupt(&mut self) {
         if matches!(self.phase, Phase::Thinking | Phase::Acting) { self.end(Phase::Paused); }
     }
@@ -83,28 +108,35 @@ impl Task {
         self.ticket.as_ref().is_some_and(|own| Arc::ptr_eq(&own.revoked, &t.revoked)) && t.live()
     }
 
+    /// Its time ended, or another thread revoked it.
     pub fn expire(&mut self) {
         if self.ticket.as_ref().is_some_and(|t| !t.live()) { self.stop(); }
     }
 
-    /// Revoke the planner's ticket even when waiting for the person.
-    pub fn propose(&mut self, t: &Ticket, tool: &Tool) -> Option<Ticket> {
+    /// What comes next. The ticket it was thought with ends here, also if the person is to be asked first.
+    pub fn propose(&mut self, t: &Ticket, tool: Tool, asks: bool) -> Option<Ticket> {
         if !self.accepts(t) || self.phase != Phase::Thinking { return None }
         if self.step >= STEPS || !tool.allowed() {
             self.stop();
             return None;
         }
         self.step += 1;
-        self.end(if tool.asks() { Phase::Asking } else { Phase::Acting });
-        let action = if let Tool::Local(a) = tool { Some(Arc::new(a.clone())) } else { None };
-        Some(self.issue(t.until, action))
+        self.end(if asks { Phase::Asking } else { Phase::Acting });
+        Some(self.issue(t.until, Some(Arc::new(tool))))
     }
 
-    /// Called only from the panel's own confirmation button. The asking ticket cannot be reused.
+    /// Only from the person's own click on the panel's key. The ticket that asked can't be used again.
     pub fn approve(&mut self, t: &Ticket) -> Option<Ticket> {
         if self.phase != Phase::Asking || !self.accepts(t) { return None }
         self.end(Phase::Acting);
-        Some(self.issue(t.until, t.action.clone()))
+        Some(self.issue(t.until, t.tool.clone()))
+    }
+
+    /// The step is done, or the person answered: the model thinks of the next one.
+    pub fn again(&mut self, t: &Ticket) -> Option<Ticket> {
+        if !self.accepts(t) || !matches!(self.phase, Phase::Acting | Phase::Asking) { return None }
+        self.end(Phase::Thinking);
+        Some(self.issue(t.until, None))
     }
 
     pub fn finish(&mut self, t: &Ticket, ok: bool) {
@@ -114,27 +146,51 @@ impl Task {
     }
 }
 
-/// No shell, file, URL, credentials or approval in the vocabulary. Screen tools stay closed until
-/// a trusted target can be bound. No decoder or executor may treat an unknown tool as local text.
+/// All there is that can be done. No command line, file nor address, and no way to approve: what isn't here can't be asked
+/// for. (With no `Debug`: it has the person's words.)
+#[derive(Clone, PartialEq)]
 pub enum Tool {
-    Local(Action), Look, Controls, Press(u32), Click(u32, u32), Type(String), Key(Key),
-    Scroll(i8), Wait(Duration), Ask(String), Done(String),
+    Local(Action),
+    /// A picture of the window in front, and what can be pressed in it.
+    Look, Controls,
+    /// The one with that number in the last list.
+    Press(u32),
+    /// There, in thousandths of the picture.
+    Click(u16, u16),
+    Type(String), Key(Key),
+    Scroll(i8), Wait(Duration), Ask(String),
 }
 
-pub enum Key { Tab, Enter, Escape, Up, Down, Left, Right }
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Key { Tab, Enter, Escape, Up, Down, Left, Right, Backspace, PageUp, PageDown, Home, End }
+
+/// The longest thing typed in one go, and said.
+pub const TYPED: usize = 1000;
+pub const SAID: usize = 600;
 
 impl Tool {
     pub fn allowed(&self) -> bool {
+        // (No line's end nor tab in what is typed: those are keys, which are asked for by themselves.)
+        let plain = |s: &str, most| !s.trim().is_empty() && s.len() <= most && !s.chars().any(char::is_control);
         match self {
             Self::Local(action) => action.valid(),
-            Self::Wait(d) => !d.is_zero() && *d <= Duration::from_secs(2),
-            Self::Ask(s) | Self::Done(s) => !s.is_empty() && s.len() <= 512 && !s.chars().any(char::is_control),
-            _ => false,
+            Self::Wait(d) => !d.is_zero() && *d <= Duration::from_secs(3),
+            Self::Ask(s) => plain(s, SAID),
+            Self::Type(s) => plain(s, TYPED),
+            Self::Click(x, y) => *x <= 1000 && *y <= 1000,
+            Self::Scroll(n) => (1..=10).contains(&n.unsigned_abs()),
+            Self::Look | Self::Controls | Self::Press(_) | Self::Key(_) => true,
         }
     }
 
-    fn asks(&self) -> bool {
-        matches!(self, Self::Ask(_) | Self::Local(Action::App(App::Close, _) | Action::Web(_) | Action::Lock))
+    /// Of an order done on the PC: the person is asked before it. Their own words are enough for all but closing an app, which
+    /// may have something unsaved; a model's aren't for what leaves the PC, cuts it off or shuts it.
+    pub fn asks(action: &Action, by_model: bool) -> bool {
+        match action {
+            Action::App(App::Close, _) => true,
+            Action::Web(_) | Action::Lock | Action::Switch(Switch::Wifi | Switch::Bluetooth, _) => by_model,
+            _ => false,
+        }
     }
 }
 
