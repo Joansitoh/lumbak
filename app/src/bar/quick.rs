@@ -21,6 +21,7 @@ use crate::mixer::{ICON, Playing};
 use super::start::{Pick, Touch};
 use lumbak_compose::{Piece, Stand, Swing, leave_in};
 use lumbak_core::blocks::Kind;
+use lumbak_core::calc::Calc;
 use lumbak_core::order;
 use lumbak_core::quick::{self as rules, Asked, Change, Does, Mode, Place, Section, Sizes, State, Tile, What};
 use lumbak_platform::status::{self, Battery, Network, NetworkKind};
@@ -253,6 +254,8 @@ pub(super) struct Pieces {
     /// It is to open where the volume of each app is; and a widget is telling its lines in it.
     to_apps: bool,
     telling: bool,
+    /// What is in the calculator, which stays there while lumbak runs.
+    calc: Calc,
     /// The edit mode is on; the page of the tiles there are to add, and the one that showed the last time the panel was laid.
     editing: bool,
     shelf: usize,
@@ -277,7 +280,7 @@ impl Pieces {
         let light = Plate::new(painter, nowhere, Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, body: None, heads: Vec::new(), to_apps: false, telling: false, editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, small, mark })
+        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, body: None, heads: Vec::new(), to_apps: false, telling: false, calc: Calc::default(), editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, small, mark })
     }
 
     /// The panel is going: nothing in it is held or under the pointer any more, and it will open as it is.
@@ -433,6 +436,7 @@ pub(super) fn told(tile: Tile) -> (&'static str, &'static str) {
             let (glyph, name, _) = sheet::widgets::told(widget);
             (glyph, name)
         }),
+        Tile::Calc => ("\u{E8EF}", say("Calculator", "Calculadora")),
     }
 }
 

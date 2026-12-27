@@ -300,6 +300,7 @@ notifications alike.
 | Night light, energy saver, airplane, hotspot, accessibility, captions, sharing, all settings | Open their page of Windows' settings | `ms-settings:`. No documented way switches them | Saver with a battery; airplane with a radio; hotspot with Wi-Fi |
 | Screenshot, cast, project | Open Windows' own | `ms-screenclip:`; the other two addresses aren't documented, and are Windows 10's own | Always |
 | System, AI usage, peripherals | Their subview: the panel of that widget, also when it isn't on the bar | The widget's own lines (`Bar::in_subview`) | Only once added. Not in the looks of Windows |
+| Calculator | Its subview | Ours (below) | The same |
 
 A shortcut has a small mark in its corner: it never looks like a switch. An address is a fixed text of ours. One that switches shows it at
 once and Windows is asked again after: what it says is what stays. How things are is read on a worker thread when the panel opens (the
@@ -330,6 +331,12 @@ Another subview is:
 as `in_block` does those of a block of the Start menu; so its options are the widget's, and so is the button at its end. Its reader is awake while the widget is on the bar or in
 sight in the menu or here (`Bar::widgets_seen`, in `blocks::look`), and it is asked at once as the subview comes (`subview_due`); at rest nothing is read for the tile, so it doesn't say how
 it is. The notes have no tile (their panel is a place to write, with windows of its own), nor Lumbi (it is talked to in its own), nor the calls (with no call there is nothing to tell).
+
+*The calculator* (`app/src/bar/quick/subview/calc.rs`; what its keys make is `core::calc`, pure, with tests) has what is typed, big, and under it what that comes to so far. It counts in tens
+and not in halves (`Number`: 18 figures and a power of ten), so 0.1 + 0.2 is 0.3; an answer goes on with all its figures, not the 16 that are told, so 1 ÷ 3 × 3 is 1. A percentage is of what it
+is added to or taken from, as in Windows'. What makes no sense isn't typed, so there is no wrong calculation, only an unfinished one: what is left open counts as closed. The numbers are written as the user's region does
+(`lang::numbers`). What is typed is written from its left on one piece, which goes left on its spring as it grows; with = the answer grows out of its own line and what was asked goes up over it. The keys are painted once.
+It has the keyboard while it is open (`Bar::calculating`): only Esc and the mouse's back button leave it. Its clipboard is `app/src/pad.rs`. What was typed stays until lumbak ends, and is written nowhere.
 
 *The volume mixer* is the second half of the sound's subview, under the outputs, and the button under the volume goes straight to it: a row for each app that holds a session on the default output, with its icon, its
 name, its own slider and a glyph that mutes it, Windows' own sounds after them, and at its end Windows' own mixer, for what this one doesn't do (another

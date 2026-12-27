@@ -2010,6 +2010,18 @@ O que você já usou, também sem o widget.
 Their batteries, also without the widget.
 As baterias deles, também sem o widget.
 
+A calculator in the panel, by mouse or keyboard.
+Uma calculadora no painel, com mouse ou teclado.
+
+Calculator
+Calculadora
+
+Can't divide by zero
+Não é possível dividir por zero
+
+Too big
+Grande demais
+
 # ---- The Start menu's blocks
 
 Undo

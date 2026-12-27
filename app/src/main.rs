@@ -168,6 +168,7 @@ mod mail;
 mod migrate;
 mod mixer;
 mod overflow;
+mod pad;
 mod blocks;
 mod proof;
 mod opener;
@@ -296,6 +297,8 @@ const WM_TALK: u32 = WM_APP + 71;
 const WM_PLAY_TALK: u32 = WM_APP + 72;
 /// What the user copied has been read, for the settings window's line (`Sheet::pasted`).
 const WM_PASTED: u32 = WM_APP + 36;
+/// The same for what is typed in the calculator (see `pad`).
+const WM_PAD: u32 = WM_APP + 96;
 /// Posted when the sound's outputs or the radios changed, and when a worker has read what the
 /// quick settings show into `TUNED`.
 const WM_QUICK: u32 = WM_APP + 12;
@@ -2793,6 +2796,12 @@ fn run() -> Result<()> {
                         bar.name_typed(text.encode_utf16())?;
                     }
                 }
+            } else if m.hwnd.is_invalid() && m.message == WM_PAD {
+                for said in pad::said() {
+                    if let Some(bar) = bars.iter_mut().find(|b| b.calculating()) {
+                        bar.calc_said(&painter, &said)?;
+                    }
+                }
             } else if m.hwnd.is_invalid() && m.message == WM_SONGS {
                 match (m.wParam.0, bars.first_mut()) {
                     (songs::OPEN, Some(bar)) => home(bar, &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?,
@@ -3768,6 +3777,13 @@ fn run() -> Result<()> {
                         }),
                         _ => bars[i].name_typed([unit].into_iter())?,
                     },
+                    // The calculator has what is typed: only Esc and the mouse's back button leave it. (Delete is its C.)
+                    Event::Key(_, key) if bars[i].calculating() && !matches!(key, 0x1B | BACK) => {
+                        if key == 0x2E {
+                            bars[i].calc_press(&painter, lumbak_core::calc::Key::Clear)?;
+                        }
+                    }
+                    Event::Char(_, unit) if bars[i].calculating() => bars[i].calc_typed(&painter, unit)?,
                     // Esc, Backspace and the mouse's back button leave a subview of the status panel for the first one.
                     Event::Key(_, 0x1B | 0x08 | BACK) if bars[i].viewing() => {
                         bars[i].quick_back();
@@ -4032,6 +4048,10 @@ fn run() -> Result<()> {
                                 };
                                 start_away(&mut bars, i, &mut opened, does == lumbak_core::quick::Does::Pick)?;
                                 quick::open(tile, does);
+                                continue;
+                            }
+                            Some(Hit::Quick(Spot::Calc(key), _)) => {
+                                bars[i].calc_press(&painter, key)?;
                                 continue;
                             }
                             Some(Hit::Quick(Spot::Go(page), _)) => {

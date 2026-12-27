@@ -27,6 +27,7 @@ fn about(tile: Tile) -> &'static str {
         Tile::Load => say("How busy the PC is, also without its widget.", "Lo ocupado que está el PC, también sin su widget."),
         Tile::Ai => say("What you have used, also without its widget.", "Lo que has gastado, también sin su widget."),
         Tile::Devices => say("Their batteries, also without the widget.", "Sus baterías, también sin su widget."),
+        Tile::Calc => say("A calculator in the panel, by mouse or keyboard.", "Una calculadora en el panel, con ratón o teclado."),
     }
 }
 
@@ -83,7 +84,7 @@ impl<'a> Plan<'a> {
             }
             let more = Tile::ALL.iter().map(|(one, _)| *one).filter(|one| one.is_wide() == wide && !mine.contains(one));
             // (Windows' own looks have no place for a widget's panel in theirs.)
-            let more: Vec<Tile> = more.filter(|one| one.widget().is_none() || !chosen.look.flat()).collect();
+            let more: Vec<Tile> = more.filter(|one| !one.is_ours() || !chosen.look.flat()).collect();
             if more.is_empty() {
                 continue;
             }
@@ -208,7 +209,7 @@ mod tests {
             for chosen in [Settings { look: lumbak_core::settings::Look::Windows10, ..none.clone() }, first.clone(), none] {
                 let clicks: Vec<Settings> = card(&chosen)?.into_iter().flat_map(|part| part.1).collect();
                 for (one, name) in Tile::ALL {
-                    if one.widget().is_some() && chosen.look.flat() {
+                    if one.is_ours() && chosen.look.flat() {
                         continue;
                     }
                     let has = |s: &Settings| s.quick_wide.contains(&one) || s.quick_small.contains(&one);

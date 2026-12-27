@@ -239,6 +239,8 @@ pub enum Spot {
     View(Tile),
     Head(lumbak_core::settings::Widget),
     Mode(Mode),
+    /// A key of the calculator.
+    Calc(lumbak_core::calc::Key),
     /// Somewhere of Windows', by its address.
     Go(&'static str),
     /// A page of the small tiles.

@@ -9,12 +9,13 @@
 //! A text already painted doesn't follow by itself. When the language changes the loop makes the bars again, as for
 //! another look, so whatever a bar keeps is followed with nobody having to remember it. What outlives a bar, and keeps
 //! words, has to be told there (`Said::Chosen` in main.rs): the signs' words and the settings window.
+use lumbak_core::calc::Way;
 use lumbak_core::settings::Language;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
-use windows::Win32::Globalization::{ENUM_DATE_FORMATS_FLAGS, GetDateFormatEx, GetLocaleInfoEx, GetTimeFormatEx, GetUserDefaultLCID, GetUserDefaultUILanguage, LOCALE_IMEASURE, LOCALE_SSHORTTIME, LOCALE_STIMEFORMAT, TIME_FORMAT_FLAGS, TIME_NOSECONDS};
+use windows::Win32::Globalization::{ENUM_DATE_FORMATS_FLAGS, GetDateFormatEx, GetLocaleInfoEx, GetTimeFormatEx, GetUserDefaultLCID, GetUserDefaultUILanguage, LOCALE_IMEASURE, LOCALE_SDECIMAL, LOCALE_SSHORTTIME, LOCALE_STHOUSAND, LOCALE_STIMEFORMAT, TIME_FORMAT_FLAGS, TIME_NOSECONDS};
 use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 use windows::core::{PCWSTR, w};
 
@@ -250,6 +251,17 @@ pub fn time(at: Option<&SYSTEMTIME>, seconds: bool) -> String {
 pub fn fahrenheit() -> bool {
     let mut text = [0u16; 2];
     unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_IMEASURE, Some(&mut text)) > 0 && text[0] == u16::from(b'1') }
+}
+
+/// How the user's numbers are written, by their region: its decimal sign, and what goes between the thousands.
+pub fn numbers() -> Way {
+    let of = |what| {
+        let mut text = [0u16; 8];
+        let n = unsafe { GetLocaleInfoEx(PCWSTR::null(), what, Some(&mut text)) };
+        String::from_utf16_lossy(&text[..(n as usize).saturating_sub(1)])
+    };
+    let (point, apart) = (of(LOCALE_SDECIMAL), of(LOCALE_STHOUSAND));
+    Way { point: if point.is_empty() { ".".into() } else { point }, apart }
 }
 
 /// That day in the pattern of Windows' (`ddd`, `d MMM`), with the names of the user's language.

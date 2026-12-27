@@ -28,6 +28,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Right-click the recycle bin, in the Start menu or on the taskbar, to empty it.
 - The network, Bluetooth, sound and power of the quick settings open inside the same panel, each with its own page and an arrow to go back. Esc, Backspace and the mouse's back button go back too.
 - A volume mixer in the quick settings: a slider for each app, under the outputs in Sound. The button under the volume goes straight to it.
+- A calculator in the quick settings: click its keys or type, and the result is there as you go. Enter for the answer, Ctrl + C to copy it. Add its button with the pencil or in Settings > Clock and tray.
 - System, AI usage and Peripherals can be buttons of the quick settings: each opens that widget's panel, also with the widget off the taskbar. Add them with the pencil or in Settings > Clock and tray.
 - Antigravity in the AI usage widget: the 5-hour and weekly limits of Gemini and of Claude/GPT, with the sign-in Antigravity keeps on your PC. It lasts an hour: open Antigravity to renew it.
 - Edit the quick settings in place: the pencil lets you add, remove and drag the buttons.

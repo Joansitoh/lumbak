@@ -10,6 +10,7 @@ pub mod ai;
 pub mod banners;
 pub mod blocks;
 pub mod buttons;
+pub mod calc;
 pub mod calls;
 pub mod charm;
 pub mod choose;

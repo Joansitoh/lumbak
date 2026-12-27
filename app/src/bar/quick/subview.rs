@@ -6,6 +6,8 @@
 //! One is a [`Tile`]'s, and is there while `Pieces::view` says so. It has a [`Head`], and a [`Body`] with one of the kinds of
 //! [`Content`]: who tells that lays it from its own top, and leaves in the body how `long` it is and the `spots` a click can
 //! land on. All else (the way in and back, the height, the rolling, what of the spots shows) is the same for all of them.
+mod calc;
+
 use super::*;
 use crate::bar::sheet::{edge_knob, knob};
 use crate::bar::widget::{Lines, button_of};
@@ -70,6 +72,7 @@ enum Content {
     Rows(Stand, Vec<Part>),
     /// The lines of a widget's panel; and what is said while they say nothing.
     Lines(Lines, Option<(&'static str, Piece)>),
+    Calc(Box<calc::Board>),
 }
 
 pub(super) struct Body {
@@ -89,7 +92,7 @@ pub(super) struct Body {
 
 impl Body {
     /// `wide` px, and never higher than `high`.
-    fn new(painter: &Painter, of: Tile, (wide, high): (f32, f32), edge: f32) -> Result<Self> {
+    fn new(painter: &Painter, of: Tile, (wide, high): (f32, f32), edge: f32, scale: f32) -> Result<Self> {
         let view = View::new(painter, wide, high)?;
         let roll = view.roll()?;
         let stand = |stand: &Stand| roll.hold(stand.visual()).and(stand.visual().SetOpacity(1.0));
@@ -99,6 +102,10 @@ impl Body {
             stand(&lines.stand)?;
             view.place(edge, 0.0)?;
             Content::Lines(lines, None)
+        } else if of == Tile::Calc {
+            let board = calc::Board::new(painter, wide, scale)?;
+            stand(&board.stand)?;
+            Content::Calc(Box::new(board))
         } else {
             let rows = Stand::new(painter, wide)?;
             stand(&rows)?;
@@ -269,9 +276,10 @@ impl Bar {
             Some(body) if !anew => body,
             gone => {
                 gone.into_iter().for_each(|body| self.bin(body));
-                Body::new(painter, tile, (wide, self.tallest()), edge)?
+                Body::new(painter, tile, (wide, self.tallest()), edge, scale)?
             }
         };
+        self.tell_calc(painter, &mut body)?;
         let apps = self.tell_rows(painter, &mut body, items(tile, q), !anew && self.open == Some(Panel::Quick))?;
 
         let mut laying = Laying { stand: &self.quick.stand, old: std::mem::take(&mut self.quick.parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
@@ -466,6 +474,11 @@ impl Bar {
         let told = self.tell_lines(widget, &mut body, tell);
         self.quick.body = Some(body);
         told?;
+        self.subview_again()
+    }
+
+    /// What is under the head has been told by itself: the panel goes to the height it needs now.
+    fn subview_again(&mut self) -> Result<()> {
         let mut parts = std::mem::take(&mut self.quick.parts);
         parts.iter_mut().for_each(|p| p.new = false);
         self.subview_settle(Told { old: Vec::new(), parts, signs: Vec::new(), spots: Vec::new(), own: 0.0, high: 0.0, turned: 0.0, racked: 0.0, busy: false }, None)
@@ -620,7 +633,7 @@ mod tests {
     }
 
     /// What a made-up laptop has, with so many apps with a sound.
-    fn tell(t: &mut Seen, apps: usize) -> Result<()> {
+    pub fn tell(t: &mut Seen, apps: usize) -> Result<()> {
         let names = ["A player", "A game", "A browser with a very long made-up name indeed", "Calls", "Radio", "Videos", "Alarm", "Recorder"];
         let apps: Vec<Playing> = (0..apps).map(|n| Playing { id: n as isize, app: Arc::new(App { app: Seen::app(n % 5), name: names[n % 8].into(), icon: None }), sound: sounds::Sound { level: 0.2 + 0.1 * n as f32, muted: n == 1 } }).collect();
         let network = Network { kind: NetworkKind::Wifi { bars: 4 }, internet: true, name: "Home".into() };
@@ -631,11 +644,11 @@ mod tests {
     }
 
     /// With the three widgets' tiles, and none of them on the bar.
-    fn chosen(look: Look, position: Edge) -> Settings {
+    pub fn chosen(look: Look, position: Edge) -> Settings {
         Settings { look, position, quick_small: vec![Tile::Quiet, Tile::Load, Tile::Ai, Tile::Devices], widgets: Vec::new(), ..Settings::default() }
     }
 
-    fn open(chosen: Settings, scale: f32, size: (i32, i32)) -> Result<Seen> {
+    pub fn open(chosen: Settings, scale: f32, size: (i32, i32)) -> Result<Seen> {
         let mut t = Seen::on(chosen, scale, size)?;
         t.bar.say(&Face::Idle(pill::Greeting::Morning), &mut t.icons, None)?;
         tell(&mut t, 3)?;
