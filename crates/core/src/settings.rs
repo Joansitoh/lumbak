@@ -61,6 +61,8 @@ pub enum AltTab {
     Pictures,
     /// Ours: the apps' icons, in a row.
     Icons,
+    /// Ours: live pictures of them stacked in depth, the one chosen in front.
+    Carousel,
     /// Ours: the titles, one under another, and a picture of the one chosen.
     List,
 }
@@ -643,6 +645,7 @@ impl Settings {
             alt_tab: match t.text("alt_tab") {
                 Some("pictures") => AltTab::Pictures,
                 Some("icons") => AltTab::Icons,
+                Some("carousel") => AltTab::Carousel,
                 Some("list") => AltTab::List,
                 _ => AltTab::Windows,
             },
@@ -773,6 +776,7 @@ impl Settings {
                 AltTab::Windows => "windows",
                 AltTab::Pictures => "pictures",
                 AltTab::Icons => "icons",
+                AltTab::Carousel => "carousel",
                 AltTab::List => "list",
             })),
             ("alt_tab_keys", Value::Bool(self.alt_tab_keys)),
@@ -1004,7 +1008,7 @@ mod tests {
             s.save(&dir).unwrap();
             assert_eq!(Settings::load(&dir), s);
         }
-        for alt_tab in [AltTab::Windows, AltTab::Pictures, AltTab::Icons, AltTab::List] {
+        for alt_tab in [AltTab::Windows, AltTab::Pictures, AltTab::Carousel, AltTab::Icons, AltTab::List] {
             s.alt_tab = alt_tab;
             s.save(&dir).unwrap();
             assert_eq!(Settings::load(&dir).alt_tab, alt_tab);

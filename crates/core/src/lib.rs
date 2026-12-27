@@ -11,6 +11,7 @@ pub mod calls;
 pub mod charm;
 pub mod choose;
 pub mod cover;
+pub mod deck;
 pub mod devices;
 pub mod drawer;
 pub mod edge;

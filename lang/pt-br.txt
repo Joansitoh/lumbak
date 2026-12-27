@@ -1089,6 +1089,9 @@ Os botões na parte de baixo do menu.
 
 # ---- Settings: Alt + Tab
 
+Carousel
+Carrossel
+
 List
 Lista
 

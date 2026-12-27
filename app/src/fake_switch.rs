@@ -2,7 +2,8 @@
 //! has (each is said on stderr, with what it asks). Windows never hears of any of them.
 //!
 //! `--fake-switch` goes over the real windows, as the settings have it ([`pretend`]); `--fake-switch-options` over
-//! windows it makes itself, with one option after another, and `--fake-switch-docked` docked to the bar ([`options`]).
+//! windows it makes itself, with one option after another, `--fake-switch-docked` docked to the bar and
+//! `--fake-switch-carousel` as the carousel ([`options`]).
 use crate::fake_windows::pause;
 use lumbak_core::choose::List;
 use lumbak_core::keys::Event;
@@ -156,9 +157,17 @@ fn window(n: usize, corner: (i32, i32)) -> HWND {
     }
 }
 
+/// What [`options`] plays.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Run {
+    Options,
+    Docked,
+    Carousel,
+}
+
 /// The run. `chosen` are the settings it starts from: their kind of switcher is the one the first steps have. `monitors`
-/// are the bars': the last two windows go on the first that the pointer isn't on. `docked`: the run of that option alone.
-pub fn options(chosen: Settings, monitors: Vec<RECT>, docked: bool, asked: fn(Ask)) {
+/// are the bars': the last two windows go on the first that the pointer isn't on.
+pub fn options(chosen: Settings, monitors: Vec<RECT>, run: Run, asked: fn(Ask)) {
     std::thread::spawn(move || {
         let mut p = POINT::default();
         _ = unsafe { GetCursorPos(&mut p) };
@@ -173,7 +182,7 @@ pub fn options(chosen: Settings, monitors: Vec<RECT>, docked: bool, asked: fn(As
         let windows: Vec<Win> = made.iter().zip(WINDOWS).map(|(h, (title, app, _, minimized))| Win { hwnd: h.0 as isize, title: title.into(), app: format!(r"{root}\{app}"), minimized }).collect();
 
         // Everything off but what a step is about.
-        let plain = Settings { alt_tab_keys: false, alt_tab_search: false, alt_tab_minimized: true, alt_tab_here: false, alt_tab_apps: false, alt_tab_size: AltTabSize::Medium, alt_tab_behind: AltTabBehind::Nothing, alt_tab_docked: docked, ..chosen };
+        let plain = Settings { alt_tab_keys: false, alt_tab_search: false, alt_tab_minimized: true, alt_tab_here: false, alt_tab_apps: false, alt_tab_size: AltTabSize::Medium, alt_tab_behind: AltTabBehind::Nothing, alt_tab_docked: run == Run::Docked, ..chosen };
         // Alt goes down with these settings; it is let go or put away by the step.
         let with = |what: &str, change: &dyn Fn(&mut Settings)| {
             let mut s = plain.clone();
@@ -194,7 +203,11 @@ pub fn options(chosen: Settings, monitors: Vec<RECT>, docked: bool, asked: fn(As
             eprintln!("step: the end");
         };
         pause(1500);
-        if docked {
+        if run == Run::Carousel {
+            carousel(&windows, &with);
+            return over();
+        }
+        if run == Run::Docked {
             let mut hand = with("docked, in pictures: out of the bar and back into it", &|s| (s.alt_tab, s.alt_tab_keys) = (AltTab::Pictures, true));
             hand.tap(TAB, 1200);
             hand.tap(TAB, 500);
@@ -273,4 +286,55 @@ pub fn options(chosen: Settings, monitors: Vec<RECT>, docked: bool, asked: fn(As
         end(hand);
         over();
     });
+}
+
+/// Alt goes down for a step called that, with the settings changed so.
+type With<'a> = dyn Fn(&str, &dyn Fn(&mut Settings)) -> Hand + 'a;
+
+/// The carousel, in some 15 s: forwards, backwards and round the end, Tab held down, what is typed, over a darker screen with
+/// more windows than there are dots, and out of the bar.
+fn carousel(windows: &[Win], with: &With) {
+    let whole = |s: &mut Settings| (s.alt_tab, s.alt_tab_keys, s.alt_tab_search) = (AltTab::Carousel, true, true);
+    let mut hand = with("the carousel: on, and back past the first", &whole);
+    for wait in [900, 500, 500] {
+        hand.tap(TAB, wait);
+    }
+    hand.key(SHIFT, false, 40);
+    for _ in 0..4 {
+        hand.tap(TAB, 350);
+    }
+    hand.key(SHIFT, true, 200);
+    hand.key(LALT, true, 500);
+    let mut hand = with("typed: two are left, none, and all again", &whole);
+    hand.tap(TAB, 500);
+    for letter in "LISX".bytes() {
+        hand.tap(letter as u32, 350);
+    }
+    for _ in 0..4 {
+        hand.tap(BACKSPACE, 250);
+    }
+    hand.tap(ESC, 40);
+    hand.key(LALT, true, 400);
+    // More windows than there are: these have no picture, and are seen as their icon.
+    let mut hand = with("twenty-four of them, over a darker screen, with Tab held down", &|s| {
+        whole(s);
+        s.alt_tab_behind = AltTabBehind::Dim;
+    });
+    if let Some((_, play)) = PLAY.lock().unwrap().as_mut() {
+        play.extend((0..16).map(|n| Win { hwnd: -1000 - n, title: format!("Draft {}", n + 1), ..windows[n as usize % windows.len()].clone() }));
+    }
+    hand.key(TAB, false, 500);
+    for _ in 0..30 {
+        hand.key(TAB, false, 33);
+    }
+    hand.key(TAB, true, 700);
+    hand.key(LALT, true, 500);
+    let mut hand = with("out of the bar and back into it", &|s| {
+        whole(s);
+        s.alt_tab_docked = true;
+    });
+    hand.tap(TAB, 800);
+    hand.tap(TAB, 500);
+    hand.tap(ESC, 40);
+    hand.key(LALT, true, 450);
 }

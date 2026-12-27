@@ -46,6 +46,7 @@
 //!   --fake-switch-options   the same with one of its options after another, over windows it makes itself (see
 //!                           `fake_switch::options`)
 //!   --fake-switch-docked    the same with it docked to the bar, in each of its kinds (some 21 s)
+//!   --fake-switch-carousel  the same as the carousel: on and back, Tab held down over many windows, typing, out of the bar (some 15 s)
 //!   --fake-tray             a trial of the tray's icons and their drawer: made-up ones, dragged in and out by themselves.
 //!                           A click on one is only said, and nothing is written down (see `signs::pretend`)
 //!   --fake-start            a trial of the Start menu: it opens by itself, looks through this PC's real apps and has
@@ -1744,9 +1745,8 @@ fn run() -> Result<()> {
     // (A trial with no folder of its own draws and writes nothing.)
     bar::own_icons::begin(&mut pins, &chosen, (trial && has("--data")).then_some(&*data), has("--fake-icons"));
     let fake_switch = has("--fake-switch");
-    let fake_docked = has("--fake-switch-docked");
-    let fake_options = fake_docked || has("--fake-switch-options");
-    if (fake_switch || fake_options) && chosen.alt_tab == settings::AltTab::Windows {
+    let fake_run = [("--fake-switch-docked", fake_switch::Run::Docked), ("--fake-switch-carousel", fake_switch::Run::Carousel), ("--fake-switch-options", fake_switch::Run::Options)].into_iter().find(|(flag, _)| has(flag)).map(|(_, run)| run);
+    if (fake_switch || fake_run.is_some()) && chosen.alt_tab == settings::AltTab::Windows {
         chosen.alt_tab = settings::AltTab::Pictures;
     }
     let mut updater = update::Updater::new(placed, &data, &pins);
@@ -1926,8 +1926,8 @@ fn run() -> Result<()> {
         if fake_switch {
             fake_switch::pretend(Takes::new(&chosen), switch_asked);
         }
-        if fake_options {
-            fake_switch::options(chosen.clone(), bars.iter().map(|b| b.screen.rect).collect(), fake_docked, switch_asked);
+        if let Some(run) = fake_run {
+            fake_switch::options(chosen.clone(), bars.iter().map(|b| b.screen.rect).collect(), run, switch_asked);
         }
         if let (true, Some(bar)) = (has("--fake-windows"), bars.first()) {
             fake_windows::play(bar.screen.input());

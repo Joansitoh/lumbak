@@ -562,10 +562,14 @@ impl Plan<'_> {
     fn cards<T: Copy>(&mut self, (x, y, wide): (f32, f32, f32), all: &[(T, &str, Settings, bool)], draw: fn(&mut Self, T, Shape), awake: bool) -> Result<f32> {
         let (pen, seen) = if awake { (Pen::Face, 1.0) } else { (Pen::Faint, ASLEEP) };
         let (gap, pad, pic, name) = (self.px(12.0), self.px(8.0), self.px(CARD.0), self.px(30.0));
-        let w = ((wide - gap * (all.len() - 1) as f32) / all.len() as f32).floor();
+        // (More than four don't fit side by side with their names.)
+        let across = if all.len() > 4 { 3 } else { all.len() };
+        let w = ((wide - gap * (across - 1) as f32) / across as f32).floor();
         let high = pad + pic + pad + name + pad;
+        let top = y;
         for (n, (what, said, to, lit)) in all.iter().enumerate() {
-            let at = Shape { x: x + n as f32 * (w + gap), y, w, h: high, r: self.px(14.0) };
+            let y = top + (n / across) as f32 * (high + gap);
+            let at = Shape { x: x + (n % across) as f32 * (w + gap), y, w, h: high, r: self.px(14.0) };
             self.fill(at, RAISED);
             let first = self.fills.len();
             draw(self, *what, Shape { x: at.x + pad, y: y + pad, w: w - 2.0 * pad, h: pic, r: 0.0 });
@@ -580,7 +584,7 @@ impl Plan<'_> {
                 self.spots.push((at, Act::Become(to.clone())));
             }
         }
-        Ok(y + high)
+        Ok(top + all.len().div_ceil(across) as f32 * (high + gap) - gap)
     }
 
     /// The looks offered from `top` down, each with its picture: ours on one line, Windows' on the next. Where they end.
@@ -754,6 +758,22 @@ impl Plan<'_> {
                     block(x + px(8.0 + 33.0 * n as f32), y + px(17.0), px(26.0), px(22.0), px(3.0), window);
                     block(x + px(8.0 + 33.0 * n as f32), y + px(9.0), px(4.0), px(4.0), px(1.5), Color { A: 215, ..WHITE });
                     block(x + px(14.0 + 33.0 * n as f32), y + px(9.5), px(14.0), px(3.0), px(1.5), window);
+                }
+            }
+            // No panel: one in front of the others, its name under it, and the dots.
+            AltTab::Carousel => {
+                let mid = (at.w / 2.0).round();
+                let foot = ((at.h - px(62.0)) / 2.0).round();
+                for (out, w, h, light) in [(39.0, 24.0, 26.0, 90), (24.0, 32.0, 32.0, 140), (0.0, 48.0, 40.0, 226)] {
+                    for side in if out == 0.0 { &[1.0][..] } else { &[-1.0, 1.0] } {
+                        block(mid + side * px(out) - (px(w) / 2.0).round(), foot + ((px(40.0) - px(h)) / 2.0).round(), px(w), px(h), px(4.0), Color { A: 255, R: light, G: light + 4, B: light + 16 });
+                    }
+                }
+                block(mid - px(17.0), foot + px(45.0), px(34.0), px(9.0), px(4.5), DARK);
+                block(mid - px(13.0), foot + px(47.5), px(4.0), px(4.0), px(1.5), Color { A: 215, ..WHITE });
+                block(mid - px(6.0), foot + px(48.0), px(18.0), px(3.0), px(1.5), window);
+                for (x, w, tint) in [(-11.0, 3.0, window), (-5.0, 10.0, accent::now()), (8.0, 3.0, window)] {
+                    block(mid + px(x), foot + px(58.0), px(w), px(3.0), px(1.5), tint);
                 }
             }
             AltTab::Icons => {
@@ -1202,6 +1222,7 @@ impl Plan<'_> {
                 let all = [
                     (AltTab::Windows, say("Windows' own", "El de Windows")),
                     (AltTab::Pictures, say("Pictures", "Miniaturas")),
+                    (AltTab::Carousel, say("Carousel", "Carrusel")),
                     (AltTab::Icons, say("Icons", "Iconos")),
                     (AltTab::List, say("List", "Lista")),
                 ];
@@ -2710,13 +2731,13 @@ mod tests {
             plan.page(Tab::Switcher, chosen, 660.0)?;
             Ok(plan.spots.into_iter().filter_map(|(_, act)| if let Act::Become(to) = act { Some(to) } else { None }).collect())
         };
-        assert_eq!(clicks(&Settings::default())?.len(), 4, "only the kinds");
+        assert_eq!(clicks(&Settings::default())?.len(), 5, "only the kinds");
         let ours = Settings { alt_tab: AltTab::Icons, ..Settings::default() };
         let own = |s: &Settings| (s.alt_tab_keys, s.alt_tab_search, s.alt_tab_minimized, s.alt_tab_here, s.alt_tab_apps, s.alt_tab_size, s.alt_tab_behind, s.alt_tab_docked);
         let made = clicks(&ours)?;
-        assert_eq!(made.len(), 4 + 7 + 3);
+        assert_eq!(made.len(), 5 + 7 + 3);
         // Seven switches and the two other sizes: nine ways of being another, each once.
-        let others: Vec<_> = made[4..].iter().map(own).filter(|o| *o != own(&ours)).collect();
+        let others: Vec<_> = made[5..].iter().map(own).filter(|o| *o != own(&ours)).collect();
         assert!(others.len() == 9 && others.iter().enumerate().all(|(n, o)| !others[..n].contains(o)));
         Ok(())
     }

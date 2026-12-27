@@ -6,6 +6,7 @@
 mod behind;
 mod chart;
 mod coat;
+mod deck;
 mod effect;
 mod flag;
 mod glass;
@@ -31,6 +32,7 @@ mod words;
 
 pub use chart::{Level, Ring, line};
 pub use coat::{ACROSS, Coat, DOWN, Glow, Page, Ramp, Shade, Sheet};
+pub use deck::{Deck, Leaf, Pose};
 pub use flag::{FLAG, flag};
 pub use glass::{Glass, Look, Shape, Swing};
 pub use mote::{Berth, Mote};

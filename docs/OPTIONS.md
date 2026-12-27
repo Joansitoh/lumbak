@@ -46,7 +46,7 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | If it doesn't fit (`overflow`) | Compress (`compress`) · Scroll (`scroll`) | Everything in sight and tighter, or everything at its size and the wheel to go along it. Compress to begin with: nothing is out of sight without having been asked for, and a bar that fits is the same in both. Past what it can give, it scrolls too. The owner asked for it |
 | Accent color (`accent`) | Lumbak's own blue (`default`) · Windows' own, whatever it is (`windows`) · a colour (`"#rrggbb"`: seven offered, and any other picked by hand). Anything else in the file is the first | What is on or chosen, everywhere. The owner asked for it, as v1 had it. In Windows 10's and Windows 7's looks the first two are both Windows' own, as those looks have always been; a colour of the user's is followed there too, a little darker where white words go on it |
 | App names | Off · On | Windows 11's most contested change: icons alone, or a button with its title. Not shown in Islands |
-| Alt+Tab | Windows' own · Pictures · Icons · List | Habit, and how many windows one has: a picture tells two documents apart, an icon is found faster, a list fits the most. The next nine are ours' own, asleep while it is Windows' own; place and order are settled |
+| Alt+Tab | Windows' own · Pictures · Carousel · Icons · List | Habit, and how many windows one has: a picture tells two documents apart, the carousel (`carousel`) shows a few of them big and goes by one at a time, an icon is found faster, a list fits the most. The next nine are ours' own, asleep while it is Windows' own; place and order are settled |
 | Alt+Tab: show the keys (`alt_tab_keys`) | On · Off | A line along its foot that says what each key does: a help until one knows them. The owner asked for it, as for the next eight |
 | Alt+Tab: type to search (`alt_tab_search`) | On · Off | Many windows are found by name; or the letters go on to the window in front |
 | Alt+Tab: minimised windows (`alt_tab_minimized`) | On · Off | Put away to be out of the way, or only for a moment |
@@ -54,7 +54,7 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Alt+Tab: one entry per app (`alt_tab_apps`) | Off · On | One thinks of windows, or of apps |
 | Alt+Tab: size (`alt_tab_size`) | Medium · Small · Large | Bigger pictures, or a smaller panel |
 | Alt+Tab: behind it (`alt_tab_behind`) | Nothing (`none`) · Dim the screen (`dim`) | What was being done still there to be seen, or only the panel |
-| Alt+Tab: docked to the bar (`alt_tab_docked`) | Off · On | In the middle of the screen, where one looks, or out of the bar as its other islands. Any of the three kinds |
+| Alt+Tab: docked to the bar (`alt_tab_docked`) | Off · On | In the middle of the screen, where one looks, or out of the bar as its other islands. Any of ours |
 | Start menu | From its tile · In the main pill · Windows' own | A menu apart, one panel for everything, or the one they know |
 | Start: its mark (`start_icon`) | Rounded panes · Windows' panes · Dots · lumbak's · Circle | It is the first thing on the bar. Only with its tile. The owner asked for it |
 | Start: where it opens (`start_place`) | Over its tile · In the middle | Near the pointer, or always in the same place. Only with its tile. The owner asked for it |

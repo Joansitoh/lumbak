@@ -808,6 +808,28 @@ the glass closes in around the same middle; one is painted again only if its cel
 glass's top and moves on its swing; the line of keys stands on its foot. The panel is always an even number of px wide, so
 that what is in the middle rests on whole px whatever width it came with.
 
+**The carousel** (`alt_tab = "carousel"`, `app/src/switch/carousel.rs`) is the same switcher with its windows stacked in depth and no
+panel: the chosen one in front, three at each side behind it, smaller, darker and fainter with distance; under them a pill
+with its icon and name, and its dots (past twelve windows, "3 / 24" in `Digits`).
+
+- *One spring.* `compose::Deck` has one number, which window is in front, and each `Leaf` its own; its place, size, dark and
+  opacity are expressions of how far apart the two are, by the curves of `core::deck`. Going on is one spring for
+  all, so a window made halfway is in step with the rest, and Tab held down only sends it further.
+- *Which is over which* can't be animated: it is changed once, halfway (75 ms after, by the timer that looks at Alt), and the
+  curves have the one that comes and the one that goes not touch then, whatever their shapes (with a test). If another step comes
+  first, it changes with that one.
+- *Few pictures.* Only those within three places of the front are made; those left behind go once nothing moves, or eight places
+  away while Tab is held. A jump past seven (round the end of a long list) renumbers what is there to be next to what comes:
+  nothing is made for what is between, and the screen isn't empty on the way.
+- *Sizes* are decided as it opens, for the widest three that can be side by side: a picture is made as big as it is in front,
+  whole px there, and the compositor makes it smaller; none is made again for another place. The box is as high for all, and no
+  window is bigger than it is. What Windows has no picture of is its icon on a plate of its proportions.
+- *The pointer* over a window chooses nothing, for they would go by under it. A click goes to the one under it.
+- What is typed and the keys are the switcher's own, on a stage that shows nothing, with a glass of their own behind each. Gone to, it
+  goes a little into where that window is; docked, it comes out of the bar and goes back into it whole.
+
+`--fake-switch-carousel` plays it, in some 15 s.
+
 What happens with the keys is decided on the hook's thread by `lumbak_core::switch`, a state machine tried in its tests
 with every run of six keys, heard or missed. The hook takes Alt+Tab only in the copy that is the taskbar (`--take`, not a trial)
 and with one of ours chosen. The cases, most of them v1's bugs:
