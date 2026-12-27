@@ -63,7 +63,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Joining the clock and the tray (Settings > Taskbar > Clock) runs the two pills together like drops of water, and separating them stretches the pill until it parts in two.
 - The song on the main pill takes one line, the artist beside the title, with simpler waves in the color of its cover.
 - Each notification has a soft tint of its app's color.
-- Liquid glass uses far less: it no longer works for what changes on the screen but isn't behind it, and its panels close without a bright frame. While a game or a video has the whole screen, it lets go of the graphics card and of its memory.
+- Liquid glass is much lighter: Windows alone draws it, without the graphics card's driver in lumbak. Its panels close without a bright frame.
 - The icons' background takes any color, as their border does.
 - The calendar can open from the clock instead of the main pill (Settings > Taskbar > Clock).
 - Turn the wheel over an app whose previews are open to change its volume, as over the previews themselves. The main pill shows the level.

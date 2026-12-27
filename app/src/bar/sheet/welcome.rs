@@ -153,7 +153,7 @@ impl Plan<'_> {
                 } else {
                     let glass = |glass, name| (glass, name, Settings { islands_glass: glass, ..chosen.clone() }, chosen.islands_glass == glass);
                     let end = self.cards((x, end + self.px(14.0), inner), &[glass(Glass::Blur, say("Blurred", "Borroso")), glass(Glass::Liquid, say("Liquid", "Líquido"))], Plan::glass, true)?;
-                    self.note(say("What the bar is made of. Liquid uses the graphics card.", "De qué está hecha la barra. Líquido usa la gráfica."), x, end, inner)?;
+                    self.note(say("What the bar is made of.", "De qué está hecha la barra."), x, end, inner)?;
                 }
             }
             Step::Know => {

@@ -38,9 +38,8 @@ graphics card's driver. Drawing everything on the graphics card instead would co
 day. Shapes that morph, like a panel pouring out of its island, and what keeps changing inside a
 panel would still be drawn as today.
 
-The bar's real glass already works on the graphics card. The blur costs next to nothing; the liquid
-effect costs a little while something moves behind it, and uses parts of Windows that aren't
-documented.
+The bar's real glass already works on the graphics card. The blur costs next to nothing, and
+so does the liquid effect, which uses parts of Windows that aren't documented.
 
 **How we'll find out**
 
