@@ -3098,3 +3098,110 @@ Nada de novo
 
 {many} notes
 {many} notas
+
+# ---- What a wide tile says under its name: switches and Windows' pages
+
+On · only alarms and priority
+Ativado · só alarmes e prioridade
+
+Only priority
+Só urgentes
+
+Off · all notifications show
+Desativado · chegam todos os avisos
+
+All come in
+Chega tudo
+
+Hides notification pop-ups
+Oculta os avisos pop-up
+
+Fewer alerts
+Menos avisos
+
+On · Windows and apps in dark
+Ativado · Windows e apps no escuro
+
+All in dark
+Tudo escuro
+
+Off · Windows and apps in light
+Desativado · Windows e apps no claro
+
+All in light
+Tudo claro
+
+Dark colours for Windows and apps
+Cores escuras no Windows e nos apps
+
+Easy on eyes
+Menos brilho
+
+On · the screen stays on
+Ativado · a tela não apaga
+
+Screen stays
+Não apaga
+
+Off · sleeps as usual
+Desativado · suspende como sempre
+
+As usual
+Como sempre
+
+Warmer colours, easier at night
+Cores quentes para a noite
+
+Warm colours
+Mais quente
+
+Makes the battery last longer
+Faz a bateria durar mais
+
+Uses less
+Gasta menos
+
+{n}% battery · saves power
+{n}% bateria · gasta menos
+
+Turns Wi-Fi and Bluetooth off
+Desliga o Wi-Fi e o Bluetooth
+
+Radios off
+Sem rádios
+
+Shares your Internet over Wi-Fi
+Compartilha sua Internet por Wi-Fi
+
+Share the net
+Dá Internet
+
+Part of the screen · Win+Shift+S
+Parte da tela · Win+Shift+S
+
+Click a colour, copy its code
+Clique numa cor e copie o código
+
+Copies code
+Copia código
+
+Your screen on a TV · Win+K
+Sua tela na TV · Win+K
+
+Duplicate or extend · Win+P
+Duplicar ou estender · Win+P
+
+Text size, contrast, zoom · Win+U
+Texto, contraste, zoom · Win+U
+
+Text, zoom
+Texto e zoom
+
+Live captions · Win+Ctrl+L
+Legendas ao vivo · Win+Ctrl+L
+
+Send to your phone and nearby PCs
+Envie ao celular e a PCs próximos
+
+To nearby PCs
+PCs próximos
