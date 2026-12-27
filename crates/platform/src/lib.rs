@@ -6,6 +6,7 @@ pub mod autostart;
 pub mod awake;
 pub mod banners;
 pub mod brightness;
+pub mod buttons;
 pub mod calls;
 pub mod clipboard;
 pub mod colours;
