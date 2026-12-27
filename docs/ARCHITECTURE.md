@@ -1143,7 +1143,7 @@ back where it is and not with the glass's corner.
 the time, and a click anywhere on it but the tray's icons and their arrow opens the quick settings, with the month under them. On Base, where there
 are no pills, it means the same: one light under both, one click, one part when the bar is arranged.
 - *The row.* The clock is no part of it meanwhile (`Bar::has`): what the user chose for its place waits in `order`, and it goes back there. Its glass
-  stays as a box over the end of the status pill (`Bar::rides`), told on that pill's swing, and only what it is made of fades (`Glass::shed`): the time isn't
+  stays as a box over the end of the status pill (`Bar::rides`), told on that pill's swing, and only what it is made of goes (`Glass::shed`): the time isn't
   painted again nor given to another. `Bar::meant` says what a click, the wheel or a menu there is for: the pill. Its name, with the long date, is its own.
 - *The month* is `Bar::month` once more, in pieces on the quick settings' own stand. What folds it, its name and its arrows are one line: at the foot,
   with the days over it, where the panel grows upwards; over the days where it hangs from the top or stands beside a bar at a side. So what folds it stays
@@ -1153,7 +1153,22 @@ are no pills, it means the same: one light under both, one click, one part when 
 - *With the other two options*: the month is there and nowhere else, whatever `calendar_on_clock` says; and with `notifications = "clock"` the mark by the
   time goes on counting them, but they are in the main pill's panel, which is what Win+N opens.
 
-`--fake-joined` plays it, made up, in some 17 s.
+- *The two pills become one as drops of water do, and part so.* `core::melt` works out the outline of both at any moment: two round ends that run together as
+  far as they are soft (a smooth union), which is a neck when they are near and nothing when they are far. What moves is five numbers on springs (the two far
+  ends, where they meet, how far apart they are and how soft), so a switch clicked half way goes on from wherever it is. They reach for each other, touch at
+  some 0.05 s and are one at 0.16 s; parting, the neck breaks at some 0.16 s and each goes a little too far. All is still in half a second. Square pills
+  round off the ends that face each other meanwhile, or the two flat faces would run together all at once.
+- *The water is one glass* (`compose::Water`), under both pills. They lend it what they are made of (`Glass::lend`) and go on holding what they hold, on the
+  same spring as its ends: so nothing is painted, there is no seam and nowhere is one glass seen through another. Its clip and its line are two paths, of which the compositor is
+  told 41 of each once; the line is left open where the two meet. Liquid, the lens draws it as one pane with the same smooth union
+  (`lens.hlsl` has the two numbers of `core::melt`, and a test compares them). Still, it is dropped by the timer that drops what has left, and the pills have it all back.
+- *When there is none:* on Base, with another pill between the two, with one of them open, in the hand or out of sight: then the clock's glass goes there and
+  what it is made of fades. With Windows' animations off the row is there in a cut. If a panel opens half way, the water is gone at once.
+- *Known:* the blur of the clock's own glass has the status pill beside it in it, and the water's hasn't. Over white, as it ends apart, the clock's near
+  end gets some 3 % darker in one frame.
+
+`--fake-joined` plays it, made up, in some 21 s, the last of it joining and parting, and twice fast. `--slow 5` has the two pills go five times slower, for
+pictures (the rest of the row goes as fast as ever, and may touch them). With `LUMBAK_SHOTS` naming a folder, the test `pictures_of_the_water` leaves strips of it there.
 
 **The notifications out of the main pill** (`notifications`: `pill` to begin with, `own` or `clock`; `app/src/bar/widget/notes.rs`). The main pill's
 panel has none then; the card a new one grows on that pill stays, and so does a block of them the user put in the Start menu. `Bar::news_panel` says

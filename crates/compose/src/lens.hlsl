@@ -11,9 +11,10 @@ cbuffer Scene : register(b0) {
     float4 copy;    // size of the picture of what's behind; nothing; how many glasses
     float4 target;  // size of what is drawn; nothing; px per logical one
     float4 starts;  // the px of the monitor each of them starts at
-    float4 panes[96]; // three each: x y w h, in px of the monitor | radius | tint
+    float4 panes[96]; // three each: x y w h, in px of the monitor | radius, and of two that run
+                      // together where they meet, how far apart they are and how soft (or nothing) | tint
 };
-struct V { float4 at : SV_Position; float2 p : P; nointerpolation float4 box : B; nointerpolation float2 more : M; nointerpolation float4 tint : T; };
+struct V { float4 at : SV_Position; float2 p : P; nointerpolation float4 box : B; nointerpolation float2 more : M; nointerpolation float3 melt : W; nointerpolation float4 tint : T; };
 
 /* ---- the blurred pictures ---- */
 
@@ -54,11 +55,25 @@ float3 soft(Texture2D from, float2 uv) {
 V vs(uint i : SV_VertexID, uint n : SV_InstanceID) {
     uint glasses = copy.w, one = n % glasses;
     float around = n < glasses ? 1 : 0;
-    V o; o.box = panes[one * 3]; o.more = float2(panes[one * 3 + 1].x, around); o.tint = panes[one * 3 + 2];
+    V o; o.box = panes[one * 3]; o.more = float2(panes[one * 3 + 1].x, around); o.melt = panes[one * 3 + 1].yzw; o.tint = panes[one * 3 + 2];
     float pad = 32 * target.w * around;
     o.p = lerp(o.box.xy - pad, o.box.xy + o.box.zw + pad, float2(i & 1, i >> 1));
     o.at = float4((o.p - starts.zw) / target.xy * float2(2, -2) + float2(-1, 1), 0, 1);
     return o;
+}
+
+// Two pills that run together, `high` px high: how far out of both a point is, `far` px along from where they meet and `off` px
+// from their middle. (`Moment::field` in crates/core/src/melt.rs, whose outline the compositor cuts it to.)
+static const float SOFT = 0.75, ROUNDS = 6.0;
+float past(float along, float off, float round) {
+    float2 q = float2(along, off) + round;
+    return length(max(q, 0)) + min(max(q.x, q.y), 0) - round;
+}
+float field(float far, float off, float3 melt, float high, float round) {
+    float facing = lerp(round, high / 2, saturate(ROUNDS * melt.z / (SOFT * high)));
+    float a = past(melt.y / 2 - far, off - high / 2, facing), b = past(melt.y / 2 + far, off - high / 2, facing);
+    float near_ = max(melt.z - abs(a - b), 0);
+    return min(a, b) - near_ * near_ / max(4 * melt.z, 0.001);
 }
 
 // The compositor cuts it to the glass's shape, and may be a frame ahead: so there is some around it too,
@@ -69,12 +84,25 @@ float4 ps(V i) : SV_Target {
     float least = min(i.box.z, i.box.w), r = min(i.more.x, least / 2), one = target.w;
     float2 k = abs(p) - half_ + r;
     float d = r - length(max(k, 0)) - min(max(k.x, k.y), 0); // in from the edge
-    if (i.more.y > 0 ? d > 1 : d < -1) discard;
-
     // The way out: rounder than the box, so a square corner doesn't fold the picture.
     float round = min(max(r * 1.5, 0.36 * least), least / 2);
     float2 q = abs(p) - half_ + round;
     float2 n = sign(p) * (min(q.x, q.y) > 0 ? normalize(q) : q.x > q.y ? float2(1, 0) : float2(0, 1));
+    if (i.melt.x > 0) {
+        // Where the two face each other that is their edge, and the way out of it.
+        bool lies = i.box.z > i.box.w;
+        float far = (lies ? i.p.x : i.p.y) - i.melt.x, side = lies ? p.y : p.x, off = abs(side);
+        float out_ = field(far, off, i.melt, least, r);
+        if (-out_ < d) {
+            d = -out_;
+            // (Not made as long as any other: in the middle of the neck there is no way out, and nothing bends.)
+            float2 way = float2(field(far + 0.5, off, i.melt, least, r) - field(far - 0.5, off, i.melt, least, r),
+                                field(far, off + 0.5, i.melt, least, r) - field(far, off - 0.5, i.melt, least, r));
+            way.y *= side < 0 ? -1 : 1;
+            n = lies ? way : way.yx;
+        }
+    }
+    if (i.more.y > 0 ? d > 1 : d < -1) discard;
 
     // How big it is, 0 a pill and 1 a panel: a big one is thicker, so it bends and blurs more.
     float big = smoothstep(48 * one, 240 * one, least);

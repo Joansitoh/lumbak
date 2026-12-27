@@ -12,6 +12,7 @@
 use crate::behind::{PACE, Scene, Watch, part};
 use crate::{Engine, Shape};
 use lumbak_core::edge::Edge;
+use lumbak_core::melt::Melt;
 use lumbak_core::spring::Motion;
 use std::ffi::c_void;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -77,6 +78,8 @@ pub struct Pane {
     pub to: Shape,
     /// How far to the left the row it is in goes, and will be. (Up, if it stands.)
     pub slid: Option<(Motion, f32)>,
+    /// It is no box, but two that run together within it.
+    pub water: Option<Melt>,
 }
 
 /// Whether that number is still on its way there.
@@ -372,7 +375,7 @@ impl View {
             return Ok(false);
         }
         let now = Instant::now();
-        let moving = self.panes.iter().any(|p| p.moves.iter().zip(p.to.numbers()).any(|(m, (_, end))| going(m, end, now)) || p.slid.is_some_and(|(m, end)| going(&m, end, now)));
+        let moving = self.panes.iter().any(|p| p.moves.iter().zip(p.to.numbers()).any(|(m, (_, end))| going(m, end, now)) || p.slid.is_some_and(|(m, end)| going(&m, end, now)) || p.water.is_some_and(|melt| melt.moving(now)));
         let need = rows_of(&self.panes, now, deep(self.edge, &self.monitor), self.edge);
         // More at once; fewer only when all is still.
         let rows = if moving { (need.0.min(self.rows.0), need.1.max(self.rows.1)) } else { need };
@@ -442,6 +445,12 @@ impl View {
             let [red, green, blue, much] = p.tint;
             let (left, up) = self.edge.pair((p.slid.map_or(0.0, |(m, _)| m.value(at)), 0.0));
             *to = [x - left, y - up, w.max(1.0), h.max(1.0), r, 0.0, 0.0, 0.0, red, green, blue, much];
+            if let Some(water) = p.water.map(|melt| melt.at(at)) {
+                let (from, long) = (water.ends[0], water.ends[1] - water.ends[0]);
+                let (axis, back) = if self.edge.stands() { (1, up) } else { (0, left) };
+                (to[axis], to[axis + 2]) = (from - back, long.max(1.0));
+                (to[5], to[6], to[7]) = (water.mid - back, water.gap, water.soft);
+            }
         }
         unsafe {
             if target.is_none() {
@@ -779,7 +788,9 @@ mod tests {
     fn the_shader_compiles() {
         assert!(compile(PLACE, s!("vs_4_0")).unwrap().iter().chain(&compile(COLOUR, s!("ps_4_0")).unwrap()).all(|code| !code.is_empty()));
         assert_eq!(size_of::<Look>() % 16, 0); // what a constant buffer takes
-        assert!(include_str!("lens.hlsl").contains(&format!("panes[{}]", MOST * 3)));
+        let text = include_str!("lens.hlsl");
+        assert!(text.contains(&format!("panes[{}]", MOST * 3)));
+        assert!(text.contains(&format!("SOFT = {:?}, ROUNDS = {:?};", lumbak_core::melt::SOFT, lumbak_core::melt::ROUNDS)));
     }
 
     #[test]
@@ -789,7 +800,7 @@ mod tests {
             let mut m = Motion::rest(y);
             m.go(now, to, 0.78, 1.0 / 15.0);
             let at = Shape { x: 0.0, y: to, w: 100.0, h: 40.0, r: 20.0 };
-            Pane { id: 0, tint: [0.0; 4], moves: [Motion::rest(0.0), m, Motion::rest(100.0), Motion::rest(40.0), Motion::rest(20.0)], to: at, slid: None }
+            Pane { id: 0, tint: [0.0; 4], moves: [Motion::rest(0.0), m, Motion::rest(100.0), Motion::rest(40.0), Motion::rest(20.0)], to: at, slid: None, water: None }
         };
         let top_of = |panes: &[Pane]| rows_of(panes, now, 1440, Edge::Bottom);
         assert_eq!(top_of(&[pane(1390.0, 1390.0)]), (1390, 1440)); // still: not a row more
@@ -807,7 +818,7 @@ mod tests {
             let mut m = Motion::rest(h);
             m.go(now, to, 0.78, 1.0 / 15.0);
             let at = Shape { x: 0.0, y, w: 100.0, h: to, r: 20.0 };
-            Pane { id: 0, tint: [0.0; 4], moves: [Motion::rest(0.0), Motion::rest(y), Motion::rest(100.0), m, Motion::rest(20.0)], to: at, slid: None }
+            Pane { id: 0, tint: [0.0; 4], moves: [Motion::rest(0.0), Motion::rest(y), Motion::rest(100.0), m, Motion::rest(20.0)], to: at, slid: None, water: None }
         };
         let rows = |panes: &[Pane]| rows_of(panes, now, 1440, Edge::Top);
         assert_eq!(rows(&[pane(40.0, 40.0, 6.0)]), (0, 46));
@@ -834,12 +845,65 @@ mod tests {
         let now = Instant::now();
         let pane = |x: f32, w: f32| {
             let at = Shape { x, y: 200.0, w, h: 900.0, r: 20.0 };
-            Pane { id: 0, tint: [0.0; 4], moves: at.numbers().map(|(_, v)| Motion::rest(v)), to: at, slid: None }
+            Pane { id: 0, tint: [0.0; 4], moves: at.numbers().map(|(_, v)| Motion::rest(v)), to: at, slid: None, water: None }
         };
         assert_eq!(rows_of(&[pane(6.0, 44.0)], now, 2560, Edge::Left), (0, 50));
         assert_eq!(rows_of(&[pane(2510.0, 44.0)], now, 2560, Edge::Right), (2510, 2560));
         let monitor = RECT { left: 100, top: 50, right: 2660, bottom: 1490 };
         assert_eq!(part(Edge::Right, &monitor, (2432, 2560)), RECT { left: 2432, top: 0, right: 2560, bottom: 1440 });
         assert_eq!(part(Edge::Bottom, &monitor, (1344, 1440)), RECT { left: 0, top: 1344, right: 2560, bottom: 1440 });
+    }
+
+    /// Two pills that run together are drawn as one glass: there is glass all along their neck, light on its sides and none across
+    /// it, and nothing of it where their outline isn't. (On no window.)
+    #[test]
+    fn two_that_run_together_are_one_glass() -> Result<()> {
+        use lumbak_core::melt::Rest;
+        const SIZE: (i32, i32) = (320, 48);
+        // (A PC with no card has no liquid look.)
+        let Ok(card) = Card::new() else { return Ok(()) };
+        let now = Instant::now();
+        for (n, ms) in [0, 40, 60, 90, 130, 400].into_iter().enumerate() {
+            let mut melt = Melt::new(Rest::two((10.0, 150.0), (158.0, 300.0)), (36.0, 18.0), 1.0);
+            melt.go(now, Rest::one((14.0, 296.0), 150.0, 36.0));
+            let water = melt.at(now + Duration::from_millis(ms));
+            let size = SizeInt32 { Width: SIZE.0, Height: SIZE.1 };
+            let mut blurred = card.blurred(size, 1.0)?;
+            // Behind, all is one blue.
+            unsafe {
+                [&blurred.light, &blurred.deep].iter().for_each(|small| card.ctx.ClearRenderTargetView(&small.to, &[0.1, 0.3, 0.6, 1.0]));
+            }
+            blurred.corner = (0, 0);
+            let (w, h) = (SIZE.0 as f32, SIZE.1 as f32);
+            let mut look = Look { copy: [w, h, 0.0, 1.0], target: [w, h, 0.0, 1.0], from: [0.0; 4], panes: [[0.0; 12]; MOST] };
+            look.panes[0] = [water.ends[0], 6.0, water.ends[1] - water.ends[0], 36.0, 18.0, water.mid, water.gap, water.soft, 0.08, 0.1, 0.13, 0.47];
+            let shot = unsafe {
+                let sheet = |usage, bind: i32, access: i32| -> Result<ID3D11Texture2D> {
+                    let d = D3D11_TEXTURE2D_DESC { Width: SIZE.0 as u32, Height: SIZE.1 as u32, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: usage, BindFlags: bind as u32, CPUAccessFlags: access as u32, ..Default::default() };
+                    let mut t = None;
+                    card.device.CreateTexture2D(&d, None, Some(&mut t))?;
+                    made(t)
+                };
+                let (drawn, read, mut to) = (sheet(D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET.0, 0)?, sheet(D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0)?, None);
+                card.device.CreateRenderTargetView(&drawn, None, Some(&mut to))?;
+                card.draw(&made(to)?, &look, 1, &blurred);
+                card.ctx.CopyResource(&read, &drawn);
+                let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+                card.ctx.Map(&read, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
+                let row = |y: usize| std::slice::from_raw_parts(m.pData.cast::<u8>().add(y * m.RowPitch as usize).cast::<[u8; 4]>(), SIZE.0 as usize);
+                let px = (0..SIZE.1 as usize).flat_map(row).copied().collect();
+                card.ctx.Unmap(&read, 0);
+                crate::Shot { w: SIZE.0, h: SIZE.1, px }
+            };
+            shot.keep(&format!("lens-water-{n}"))?;
+            let (waist, mid) = (water.waist(), water.mid as i32);
+            let light = |x: i32, y: i32| i32::from(shot.at(x, y)[1]);
+            if waist > 8.0 {
+                // From one pill to the other along the middle there is no line, nor any px much brighter than the one before.
+                assert!((mid - 20..mid + 20).all(|x| (light(x, 24) - light(x + 1, 24)).abs() < 4), "{ms} ms");
+                assert!((0..4).any(|by| light(mid, 24 - waist as i32 + by) > light(80, 24) + 20), "its side, at {ms} ms");
+            }
+        }
+        Ok(())
     }
 }

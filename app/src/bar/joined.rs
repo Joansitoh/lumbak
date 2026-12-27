@@ -5,12 +5,16 @@
 //! fades, so the time is never painted again nor given to another. As a part of the row it is not there (`Bar::has`), and what the
 //! user chose for it waits: apart again, it goes back to its place.
 //!
+//! Beside each other, the two pills become one as drops of water do, and part so (`lumbak_core::melt`, `compose::Water`): while they
+//! are on their way the water is what both are made of, and what they hold goes along with its two ends.
+//!
 //! The month is `Bar::month`, in pieces that stand on the quick settings' own stand. Its line, with what folds it, is at the
 //! panel's foot where the panel grows upwards, with the days over it; and over the days where it hangs. So it stays under the
 //! pointer that folds it.
 use super::home::{self, DAYS, Head, Home, Key, MONTH, Told, WEEK};
 use super::*;
-use lumbak_compose::Swing;
+use lumbak_compose::{Swing, Water, moves};
+use lumbak_core::melt::Rest;
 use lumbak_core::month::Date;
 use lumbak_core::quick::under;
 use std::sync::atomic::AtomicBool;
@@ -29,6 +33,11 @@ const BEFORE: f32 = 14.0;
 const AFTER: f32 = 9.0;
 const END: f32 = 10.0;
 const EDGE: f32 = 18.0;
+/// A spring that is there at once, for what goes in a cut.
+const CUT: (f32, f32) = (1.0, 0.001);
+/// How long the shadows of the two take to be one, or two; and what the line between them waits for the water, in ms.
+const SHADES: u32 = 200;
+const PARTED: f32 = 160.0;
 /// What the days wait for their room, in ms.
 const ROOM: u32 = 170;
 /// The lowest a week gets, where the user wants the month in a screen with little room.
@@ -60,12 +69,17 @@ pub struct Joint {
     at: (f32, f32),
     /// Part of a notch of the wheel.
     rolled: f32,
+    /// The two pills on their way to be one, or two; and how many times slower than it is that is seen, in a trial.
+    water: Option<Water>,
+    slow: f32,
+    /// The row goes to its places in a cut.
+    cuts: bool,
 }
 
 impl Joint {
     pub(super) fn new(painter: &Painter) -> Result<Self> {
         let line = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, QUIET)?.hidden()?;
-        Ok(Joint { line, day: None, parts: Vec::new(), folded: false, asked: false, week: 0.0, turned: false, at: (0.0, 0.0), rolled: 0.0 })
+        Ok(Joint { line, day: None, parts: Vec::new(), folded: false, asked: false, week: 0.0, turned: false, at: (0.0, 0.0), rolled: 0.0, water: None, slow: 1.0, cuts: false })
     }
 
     /// Its line goes with the signs.
@@ -126,15 +140,26 @@ impl Bar {
         Shape { x: (status.x + (status.w + self.status_long()) / 2.0 - long).round(), w: long, ..at }
     }
 
-    /// Where the glass of the part in place `n` goes if it is in another, which may be in the hand.
-    pub(super) fn rides(&self, n: usize, place: Shape) -> Option<Shape> {
-        if n != Part::Clock as usize || !self.joined() {
+    /// Where the glass of the part in place `n` goes, and how, if it is not by itself: in another, which may be in the hand, or
+    /// an end of the water between two.
+    pub(super) fn rides(&self, n: usize, place: Shape) -> Option<(Shape, Swing)> {
+        if self.joint.cuts {
+            return Some((self.lifted(n, place).unwrap_or(place), Swing::like(CUT)));
+        }
+        let water = self.joint.water.as_ref().map(|water| Swing::like(water.swing(self.joined())));
+        if n == Part::Status as usize && self.pressed != Some(n) && self.lifted(n, place).is_none() {
+            return water.map(|swing| (place, swing));
+        }
+        if n != Part::Clock as usize {
             return None;
+        }
+        if !self.joined() {
+            return water.map(|swing| (place, swing));
         }
         let of = Part::Status as usize;
         let status = self.shapes()[of];
         let held = self.lifted(of, status).unwrap_or(status);
-        Some(Shape { x: place.x + held.x - status.x, y: place.y + held.y - status.y, ..place })
+        Some((Shape { x: place.x + held.x - status.x, y: place.y + held.y - status.y, ..place }, water.unwrap_or(self.status.swing())))
     }
 
     /// What the status pill shows, for when it is a panel instead.
@@ -157,10 +182,109 @@ impl Bar {
         if on {
             self.clock.raise()?; // (one that was dragged since is over it)
         }
-        self.clock.shed(on)?;
-        self.clock.look(&self.screen, self.look)?;
-        self.joint.line.fade(if on { 1.0 } else { 0.0 })?;
-        self.ordered()
+        self.clock.shadow(!on, SHADES)?;
+        if self.joint.water.is_none() {
+            let (cuts, runs) = (!moves(), self.said.is_some() && self.near());
+            if runs && !cuts {
+                self.pour()?;
+            } else {
+                self.clock.shed(on, cuts)?;
+                self.clock.look(&self.screen, self.look)?;
+            }
+            self.joint.cuts = cuts;
+        }
+        self.joint.line.fade_after(if on && self.joint.water.is_some() { (PARTED * self.joint.slow) as u32 } else { 0 }, if on { 1.0 } else { 0.0 })?;
+        let laid = self.ordered();
+        self.joint.cuts = false;
+        laid
+    }
+
+    // ---- The water between the two
+
+    /// The two are pills of their own, shut and beside each other, before they join or once they have parted.
+    fn near(&self) -> bool {
+        // (The clock's glass and the status pill's are still where they were.)
+        let row = self.shapes();
+        let [status, clock] = if self.joined() { [self.status.to(), self.clock.to()] } else { [Part::Status, Part::Clock].map(|part| row[part as usize]) };
+        let ((a, long), (b, wide)) = (self.run(status), self.run(clock));
+        let apart = if a < b { b - a - long } else { a - b - wide };
+        !self.apart() && self.pills() && apart > 0.0 && apart < self.gap() + 1.5
+    }
+
+    /// Both are in sight, and neither is a panel, nor in the hand or under the button.
+    fn pills(&self) -> bool {
+        let high = self.px(self.high());
+        let shut = |glass: &Glass| self.pair((glass.to().w, glass.to().h)).1 == high;
+        !self.out() && self.open.is_none() && shut(&self.status) && shut(&self.clock) && self.held_part().is_none()
+    }
+
+    /// How the two are now that they have been told where to go: one, or two.
+    fn rest(&self) -> Rest {
+        let [status, clock] = [&self.status, &self.clock].map(|glass| self.run(glass.to()));
+        let ends = |(from, long): (f32, f32)| (from, from + long);
+        // (The clock may be before it in the row.)
+        let place = |part: Part| self.order().into_iter().position(|p| p == part);
+        let first = place(Part::Clock) < place(Part::Status);
+        match (self.joined(), first) {
+            (true, false) => Rest::one(ends(status), clock.0 + self.px(LINE_AT), self.px(self.high())),
+            (true, true) => Rest::one(ends(status), status.0 + clock.1, self.px(self.high())),
+            (false, false) => Rest::two(ends(status), ends(clock)),
+            (false, true) => Rest::two(ends(clock), ends(status)),
+        }
+    }
+
+    /// The water is there in place of what both are made of, as they are until they are told to go.
+    fn pour(&mut self) -> Result<()> {
+        let on = self.joined();
+        if !on {
+            self.clock.shed(false, true)?;
+            self.clock.look(&self.screen, self.look)?;
+        }
+        // (The option is another already, and the two are still as it was.)
+        self.chosen.clock_in_status = !on;
+        let rest = self.rest();
+        self.chosen.clock_in_status = on;
+        let water = Water::new(&self.screen, [&self.status, &self.clock], rest, TINT, self.look, self.joint.slow)?;
+        water.veil(self.veiled)?;
+        self.joint.water = Some(water);
+        Ok(())
+    }
+
+    /// The two have been told where to go, and the water goes there; or it is over, if something else is to be seen of them.
+    pub(super) fn flow(&mut self) -> Result<()> {
+        if self.joint.water.is_none() {
+            return Ok(());
+        }
+        if !self.pills() {
+            return self.dry();
+        }
+        let rest = self.rest();
+        if let Some(water) = &mut self.joint.water {
+            water.go(rest)?;
+            tidy_soon();
+        }
+        Ok(())
+    }
+
+    /// The water that is still is gone, or is asked for again.
+    pub(super) fn still(&mut self) {
+        match &self.joint.water {
+            Some(water) if water.over() => _ = self.dry(),
+            Some(_) => tidy_soon(),
+            None => {}
+        }
+    }
+
+    /// The two pills, or the one, are what is seen again.
+    fn dry(&mut self) -> Result<()> {
+        let Some(water) = self.joint.water.take() else { return Ok(()) };
+        water.ends([&self.status, &self.clock])?;
+        if self.joined() { self.clock.shed(true, true) } else { Ok(()) }
+    }
+
+    /// For a trial: it is seen so many times slower.
+    pub fn slower(&mut self, times: f32) {
+        self.joint.slow = times.clamp(1.0, 20.0);
     }
 
     /// The line before the time is after the signs, however many they are.
@@ -497,6 +621,94 @@ mod tests {
             if t.bar.travel(20.0)? {
                 let row = t.bar.shapes();
                 assert!(row[Part::Clock as usize].x + row[Part::Clock as usize].w <= SIZE.0 as f32);
+            }
+        }
+        Ok(())
+    }
+
+    /// Beside each other they are water until they are one, or two: how often the switch is clicked, and whatever is told meanwhile. Then
+    /// nothing of it is left, and each glass is what it was.
+    #[test]
+    fn two_pills_run_together_and_part() -> Result<()> {
+        if !moves() {
+            return Ok(());
+        }
+        let parted = |position| Settings { clock_in_status: false, ..joined(Look::Islands, position) };
+        for position in Edge::ALL {
+            let mut t = seen(parted(position), 1.0)?;
+            let apart = t.bar.shapes();
+            for on in [true, false, true, false, false, true] {
+                t.bar.set(&Settings { clock_in_status: on, ..parted(position) })?;
+                assert!(t.bar.joint.water.is_some(), "{position:?}");
+            }
+            // (The time gets longer, and the row with it.)
+            t.bar.tell("12:34:56")?;
+            assert!(t.bar.joint.water.as_ref().is_some_and(|water| !water.over()));
+            std::thread::sleep(std::time::Duration::from_millis(900));
+            t.bar.tidy();
+            assert!(t.bar.joint.water.is_none() && t.bar.joined());
+            t.bar.set(&parted(position))?;
+            // Something else is to be seen of one of them: it is that at once.
+            t.bar.open(Some(Panel::Quick))?;
+            assert!(t.bar.joint.water.is_none(), "{position:?}");
+            t.bar.open(None)?;
+            t.bar.tell("12:34")?;
+            assert!(t.bar.shapes() == apart);
+        }
+        Ok(())
+    }
+
+    /// With another pill between them there is no water, nor on the looks with no pills.
+    #[test]
+    fn far_from_each_other_they_do_not_run_together() -> Result<()> {
+        let mut order = Settings::default().order;
+        order[4..8].rotate_left(1); // (the main pill goes between the two)
+        for chosen in [Settings { order, ..joined(Look::Islands, Edge::Bottom) }, joined(Look::Base, Edge::Bottom)] {
+            let mut t = seen(Settings { clock_in_status: false, ..chosen.clone() }, 1.0)?;
+            t.bar.set(&chosen)?;
+            assert!(t.bar.joint.water.is_none() && t.bar.clock.to() == t.bar.shapes()[Part::Clock as usize]);
+        }
+        Ok(())
+    }
+
+    /// Together and apart: pictures of its way, one over the other, for somebody to look at.
+    #[test]
+    fn pictures_of_the_water() -> Result<()> {
+        if std::env::var_os("LUMBAK_SHOTS").is_none() {
+            return Ok(());
+        }
+        const SLOW: f32 = 5.0;
+        let only = std::env::var("LUMBAK_ONLY").unwrap_or_default();
+        for (position, corners, scale) in Edge::ALL.map(|edge| (edge, 20, 1.0)).into_iter().chain([(Edge::Bottom, 0, 1.0), (Edge::Bottom, 8, 1.5), (Edge::Bottom, 20, 2.0)]) {
+            let name = format!("water-{position:?}-{corners}-{}", scale * 100.0).to_lowercase();
+            if !name.contains(&only) {
+                continue;
+            }
+            let parted = Settings { corners, clock_in_status: false, ..joined(Look::Islands, position) };
+            let mut t = Seen::on(parted.clone(), scale, ((SIZE.0 as f32 * scale) as i32, (SIZE.1 as f32 * scale) as i32))?;
+            t.bar.say(&Face::Idle(pill::Greeting::Morning), &mut t.icons, None)?;
+            t.bar.slower(SLOW);
+            let (row, px) = (t.bar.shapes(), |v: f32| t.bar.px(v) as i32);
+            let [status, clock] = [Part::Status, Part::Clock].map(|part| row[part as usize]);
+            let (x, y, air) = (status.x as i32, status.y as i32, px(14.0));
+            let (w, h) = ((clock.x + clock.w) as i32 - x + 2 * air, (clock.y + clock.h) as i32 - y + 2 * air);
+            lumbak_compose::shots(&t.painter, &[&t.bar.screen], &[700])?;
+            for on in [true, false] {
+                t.bar.set(&Settings { clock_in_status: on, ..parted.clone() })?;
+                let times = [0.0, 0.03, 0.05, 0.07, 0.1, 0.13, 0.15, 0.17, 0.2, 0.25, 0.32, 0.45, 0.65].map(|s| (s * SLOW * 1000.0) as u64);
+                let mut all = lumbak_compose::shots(&t.painter, &[&t.bar.screen], &times)?;
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                t.bar.tidy();
+                assert!(t.bar.joint.water.is_none());
+                all.extend(lumbak_compose::shots(&t.painter, &[&t.bar.screen], &[100])?);
+                let at = |shot: &lumbak_compose::Shot, a: i32, b: i32| shot.at((x - air + a).clamp(0, shot.w - 1), (y - air + b).clamp(0, shot.h - 1));
+                let many = all.len() as i32;
+                let strip = if position.stands() {
+                    lumbak_compose::Shot { w: w * many, h, px: (0..h).flat_map(|b| all.iter().flat_map(move |shot| (0..w).map(move |a| at(shot, a, b)))).collect() }
+                } else {
+                    lumbak_compose::Shot { w, h: h * many, px: all.iter().flat_map(|shot| (0..h).flat_map(move |b| (0..w).map(move |a| at(shot, a, b)))).collect() }
+                };
+                strip.keep(&format!("{name}-{}", if on { "joins" } else { "parts" }))?;
             }
         }
         Ok(())
