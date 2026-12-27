@@ -7,7 +7,7 @@
 //! an error, and nothing here has a `Debug`.
 use crate::{WM_PAD, pad, post};
 use lumbak_core::field::Field;
-use lumbak_core::notes::{FIRST, NAME, Notes, When};
+use lumbak_core::notes::{FIRST, NAME, Note, Notes, When};
 use lumbak_core::page::{self, Page};
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -83,8 +83,27 @@ struct State {
     shown: bool,
     /// When the next reminder is, in seconds since 1970.
     next: Option<i64>,
+    /// What there was of them when they were last in memory.
+    about: About,
     saves: usize,
     forgets: usize,
+}
+
+/// What their tile says of them: how many there are, the last one's title, and when the next reminder is, with its note's.
+#[derive(Clone, Default)]
+pub struct About {
+    pub many: usize,
+    pub last: String,
+    pub next: Option<(i64, String)>,
+}
+
+impl About {
+    fn of(notes: &Notes) -> About {
+        let title = |n: &Note| n.title().trim_start_matches([page::OPEN, page::DONE]).trim().to_string();
+        let written = || notes.all.iter().filter(|n| !n.blank());
+        let next = notes.all.iter().filter_map(|n| Some((n.remind?, n))).min_by_key(|(at, _)| *at);
+        About { many: written().count(), last: written().max_by_key(|n| (n.changed, n.id)).map_or_else(String::new, title), next: next.map(|(at, n)| (at, title(n))) }
+    }
 }
 
 thread_local! {
@@ -106,8 +125,12 @@ pub fn now() -> i64 {
 
 /// They are kept there; and the time of the next reminder is known from now on.
 pub fn begin(dir: Option<PathBuf>) {
-    let next = dir.as_deref().and_then(|dir| Notes::load(dir).next_due());
-    state(|s| *s = State { dir, next, ..State::default() });
+    let notes = dir.as_deref().map(Notes::load).unwrap_or_default();
+    state(|s| *s = State { dir, next: notes.next_due(), about: About::of(&notes), ..State::default() });
+}
+
+pub fn about() -> About {
+    state(|s| s.desk.as_ref().map_or_else(|| s.about.clone(), |desk| About::of(&desk.notes)))
 }
 
 /// Something is done with the notes, which are read if they weren't.
@@ -186,11 +209,6 @@ pub fn went() -> bool {
     let went = std::mem::take(&mut *WENT.lock().unwrap_or_else(PoisonError::into_inner));
     went.iter().for_each(|well| state(|s| s.wrote(*well)));
     !went.is_empty()
-}
-
-/// When the next reminder is, in seconds since 1970: it is known with the notes closed too.
-pub fn reminds() -> Option<i64> {
-    state(|s| s.next())
 }
 
 /// The loop's minute. What there is to be reminded of now, if anything: its title, and what else it says.
@@ -286,6 +304,7 @@ impl State {
     fn rest(&mut self) {
         if !self.shown && self.desk.as_ref().is_some_and(|desk| !desk.changed && desk.writing == 0) {
             self.next = self.next();
+            self.about = self.desk.as_ref().map(|desk| About::of(&desk.notes)).unwrap_or_default();
             self.desk = None;
         }
     }

@@ -332,6 +332,8 @@ pub(in crate::bar) struct Desk {
     /// None: nobody has told yet.
     told: Option<Told>,
     unread: u32,
+    /// Who the newest unread one is from, empty with none unread. None: a mailbox isn't read yet.
+    newest: Option<String>,
     form: Option<Form>,
     /// The mailbox that goes away at another press; and that one went, but Windows kept its password.
     armed: Option<String>,
@@ -381,6 +383,11 @@ impl Desk {
         (self.unread > 0).then(|| many(self.unread))
     }
 
+    /// Who the newest unread one is from, for the tile; as `core::mail` cleaned it.
+    pub fn newest(&self) -> Option<&str> {
+        self.newest.as_deref()
+    }
+
     /// What the head says.
     pub fn title(&self) -> &'static str {
         let any = self.told.as_ref().is_some_and(|told| !told.boxes.is_empty());
@@ -424,6 +431,8 @@ impl Desk {
     /// How the mailboxes are now. `viewed`: what they say is seen, and not only how many are unread.
     fn hear(&mut self, mails: &Mail, viewed: bool) {
         self.unread = mails.unread();
+        let read = mails.boxes().iter().all(|kept| kept.inbox.is_some());
+        self.newest = read.then(|| mails.list(Which::Unread).first().map_or_else(String::new, |(_, m)| m.from.clone()));
         if let Some(form) = self.form.as_mut().filter(|form| form.sent) {
             match mails.adding() {
                 Some(None) => {}
