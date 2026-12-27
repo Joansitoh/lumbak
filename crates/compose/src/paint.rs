@@ -601,6 +601,11 @@ impl Text {
         Self::of(painter, family.into(), "Segoe UI", size, weight, colour)
     }
 
+    /// The same, or that other one where there is no such typeface.
+    pub fn either(painter: &Painter, family: &str, or: &str, size: f32, weight: u16, colour: Color) -> Result<Self> {
+        Self::of(painter, family.into(), or, size, weight, colour)
+    }
+
     fn of(painter: &Painter, family: HSTRING, or: &str, size: f32, weight: u16, colour: Color) -> Result<Self> {
         Self::cut(painter, family, or, size, weight, DWRITE_FONT_STYLE_NORMAL, colour)
     }

@@ -135,7 +135,7 @@ pub enum Font {
     Own,
     Mono,
     Serif,
-    Narrow,
+    Technical,
     Hand,
 }
 
@@ -231,7 +231,7 @@ words! {
     Mixer: Under "under", Beside "beside", None "none";
     Status: None "none", Line "line", Number "number";
     Foot: Row "row", Spread "spread";
-    Font: Own "own", Mono "mono", Serif "serif", Narrow "narrow", Hand "hand";
+    Font: Own "own", Mono "mono", Serif "serif", Technical "technical", Hand "hand";
     Case: Same "same", Upper "upper", Lower "lower";
     Pattern: None "none", Dots "dots", Grid "grid", Lines "lines", Stars "stars", Rain "rain", Waves "waves", Leaves "leaves";
 }

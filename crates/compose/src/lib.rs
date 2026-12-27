@@ -39,7 +39,7 @@ mod waves;
 mod window;
 mod words;
 
-pub use chart::{Level, Reveal, Ring, line};
+pub use chart::{Level, Reveal, Ring, arc, line};
 pub use coat::{ACROSS, Coat, DOWN, Glow, Page, Ramp, Shade, Sheet};
 pub use deck::{Deck, Leaf, Pose};
 pub use flag::{FLAG, flag};

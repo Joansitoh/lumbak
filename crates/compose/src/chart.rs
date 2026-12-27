@@ -216,6 +216,28 @@ impl Drop for Ring {
     }
 }
 
+/// Part of a circle, from one turn of it to another (0 is its top, 1 all of it round), painted `thick` px wide with round ends.
+pub fn arc(dc: &Context, (x, y): (f32, f32), radius: f32, (from, to): (f32, f32), thick: f32, tint: Color) -> Result<()> {
+    // (In so many straight steps that none is seen: an arc of Direct2D's has two answers at half a turn.)
+    const STEPS: usize = 48;
+    let point = |n: usize| {
+        let turn = (from + (to - from) * n as f32 / STEPS as f32) * std::f32::consts::TAU;
+        Vector2 { X: x + radius * turn.sin(), Y: y - radius * turn.cos() }
+    };
+    unsafe {
+        let factory = dc.GetFactory()?;
+        let path = factory.CreatePathGeometry()?;
+        let pen = path.Open()?;
+        pen.BeginFigure(point(0), D2D1_FIGURE_BEGIN_HOLLOW);
+        (1..=STEPS).for_each(|n| pen.AddLine(point(n)));
+        pen.EndFigure(D2D1_FIGURE_END_OPEN);
+        pen.Close()?;
+        let round = D2D1_STROKE_STYLE_PROPERTIES { startCap: D2D1_CAP_STYLE_ROUND, endCap: D2D1_CAP_STYLE_ROUND, lineJoin: D2D1_LINE_JOIN_ROUND, ..Default::default() };
+        dc.DrawGeometry(&path, &dc.CreateSolidColorBrush(&colour(tint), None)?, thick, &factory.CreateStrokeStyle(&round, None)?);
+    }
+    Ok(())
+}
+
 /// How something has been, across all of `at`: each of `parts` (0 to 1 of its height) a step further on, and none a hole
 /// in the line. `thick` px, and under it the same colour, faint.
 pub fn line(dc: &Context, parts: impl ExactSizeIterator<Item = Option<f32>>, at: Shape, thick: f32, tint: Color) -> Result<()> {
