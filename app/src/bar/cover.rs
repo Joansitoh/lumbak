@@ -2,7 +2,7 @@
 //! the app that plays it on a plate of that icon's colour; without that either, a note on a quiet plate.
 use super::*;
 use lumbak_compose::cover;
-use lumbak_core::cover::{main_colour, plate};
+use lumbak_core::cover::{bright, main_colour, plate};
 
 #[derive(Clone)]
 pub(super) enum Art {
@@ -34,6 +34,16 @@ impl Art {
             None if icon => Art::App(app.to_string()),
             None => Art::Note,
         }
+    }
+
+    /// Its main colour, for what goes with it on the glass. None of a note.
+    pub fn colour(&self, icon: Option<&Icon>) -> Option<Color> {
+        let seen = match self {
+            Art::Picture(p) => p,
+            Art::App(_) => icon?,
+            Art::Note => return None,
+        };
+        main_colour(&seen.bgra).map(bright).map(|(r, g, b)| Color { A: 255, R: r, G: g, B: b })
     }
 
     /// Painted filling `at`: the app's icon `side` px across in the middle, or the note as `note` writes.

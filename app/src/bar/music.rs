@@ -1,6 +1,7 @@
-//! What the pill's face for music has besides its words: the track's picture at the left end and the
-//! waves of what sounds at the right one. They are the pill's own and not of a face, so that from one
-//! track to the next only what is another changes: the words, and the picture through the last one.
+//! What the pill says of the music, in one line: the track's picture, its title, who sings it, and the waves of what sounds
+//! at the right end, in the picture's colour. The picture and the waves are the pill's own and not of a face, so that from one
+//! track to the next only what is another changes: the words, and the picture through the last one. With the pointer on it
+//! the artist and the waves give way to the player's buttons.
 use super::cover::Art;
 use super::*;
 use lumbak_compose::{Pin, Sound, Waves};
@@ -11,25 +12,38 @@ const EDGE: f32 = 9.0;
 const NEXT: f32 = 10.0;
 /// An app's icon in its place, on a plate of its colour.
 const APP: f32 = 16.0;
-/// The waves: how thick a bar is (and the gap after it), how high at its strongest, and from the words
+/// The waves: how many bars, how thick each is (and the gap after it), how high at its strongest, and from the words
 /// to them and from them to the pill's end.
+const BARS: usize = 5;
 const THICK: f32 = 2.0;
 const HIGH: f32 = 12.0;
 const BEFORE: f32 = 14.0;
 const AFTER: f32 = 18.0;
-/// In a pill that stands: how thick a bar is, from the picture to the waves under it, and from them to the pill's end.
-const THIN: f32 = 1.0;
+/// In a pill that stands: from the picture to the waves under it, and from them to the pill's end.
 const UNDER: f32 = 6.0;
 const FOOT: f32 = 11.0;
 /// How well the waves are seen while the music is paused and they lie still.
 const PAUSED: f32 = 0.35;
-/// The player's buttons, which take the waves' place while the pointer is on the pill: what each takes, and
-/// its glyph's size.
+/// The player's buttons, at the pill's end while the pointer is on it: what each takes, its glyph's size, and from the
+/// title to them and from them to the end.
 const KEY: f32 = 24.0;
 const SIGN: f32 = 12.0;
+const CLOSE: f32 = 4.0;
+const END: f32 = 10.0;
 const KEYS: [Spot; 3] = [Spot::Previous, Spot::Play, Spot::Next];
-/// The words have as much room as they need within these.
-const WORDS: (f32, f32) = (60.0, 190.0);
+/// The words have as much room as they need within these. (With the least there is still some of the title beside the
+/// buttons.)
+const WORDS: (f32, f32) = (84.0, 234.0);
+/// From the title to the artist, and the least of the artist that is worth showing: a few letters.
+const APART: f32 = 8.0;
+const LETTERS: f32 = 34.0;
+
+/// How much of `room` the title takes and how much the artist: the title all it needs, and the artist what is left, or
+/// nothing if that is less than `least` and than it needs.
+fn share(title: f32, artist: f32, room: f32, apart: f32, least: f32) -> (f32, f32) {
+    let left = room - title - apart;
+    if artist > 0.0 && left >= artist.min(least) { (title, artist.min(left)) } else { (title.min(room), 0.0) }
+}
 
 /// Whether the face for music is the one that shows, and how.
 #[derive(Clone, Copy, PartialEq)]
@@ -65,8 +79,7 @@ pub(super) struct Music {
 }
 
 impl Music {
-    /// (`stands`: for a pill of a bar at a side, no wider than the waves.)
-    pub(super) fn new(painter: &Painter, sound: &Sound, scale: f32, stands: bool) -> Result<Self> {
+    pub(super) fn new(painter: &Painter, sound: &Sound, scale: f32) -> Result<Self> {
         let px = |v: f32| (v * scale).round();
         let side = px(SIDE);
         let left = Pin::new(painter, (side, side))?;
@@ -75,20 +88,20 @@ impl Music {
         for art in &arts {
             left.visual().Children()?.InsertAtTop(art.visual())?;
         }
-        let thick = px(if stands { THIN } else { THICK });
-        let waves = Waves::new(painter, sound, thick, thick, px(HIGH), accent::now())?;
+        let waves = Waves::few(painter, sound, BARS, px(THICK), px(THICK), px(HIGH), accent::now())?;
         let right = Pin::new(painter, waves.size())?;
         right.visual().Children()?.InsertAtTop(waves.visual())?;
         let keys = Surface::new(painter, (px(KEY) * 3.0) as u32, px(KEY) as u32)?;
         keys.visual().SetOpacity(0.0)?;
-        keys.place(((waves.size().0 - px(KEY) * 3.0) / 2.0).round(), ((waves.size().1 - px(KEY)) / 2.0).round())?;
+        keys.place(waves.size().0 + px(AFTER) - px(END) - px(KEY) * 3.0, ((waves.size().1 - px(KEY)) / 2.0).round())?;
         right.visual().Children()?.InsertAtTop(keys.visual())?;
         let signs = Text::glyphs(painter, px(SIGN), WHITE)?;
         Ok(Music { stage: Stage::Out, art: None, round: 0.0, arts, left, waves, right, keys, signs, over: false, pause: None, words: 0.0, again: false })
     }
 
+    /// The accent is another: the waves take it, if they have no picture to take their colour from.
     pub(super) fn recolour(&self) -> Result<()> {
-        self.waves.tint(accent::now())
+        if matches!(self.art, None | Some(Art::Note)) { self.waves.tint(accent::now()) } else { Ok(()) }
     }
 
     /// Stand in the pill, which is `high` px across, in the middle of that, whatever else it grows into.
@@ -116,14 +129,36 @@ impl Bar {
         let artist = self.track_words(title, artist)?;
         let room = self.music.words - self.fitting().words;
         self.faces[0].resize(self.track_wide(room) as u32, self.px(self.high()) as u32)?;
-        self.faces[0].paint(|dc| self.lines(dc, title, artist, self.px(EDGE) + self.px(SIDE) + self.px(NEXT), room))
+        let (left, h) = (self.px(EDGE) + self.px(SIDE) + self.px(NEXT), self.px(self.high()));
+        let (title_w, artist_w) = self.track_line(title, artist, room, self.music.over)?;
+        self.faces[0].paint(|dc| {
+            let middle = |text: &Text, what: &str| -> Result<f32> { Ok(((h - text.measure(what)?.1) / 2.0).round()) };
+            self.face.draw(dc, title, left, middle(&self.face, title)?, title_w)?;
+            if artist_w > 0.0 {
+                self.dim.draw(dc, artist, left + title_w + self.px(APART), middle(&self.dim, artist)?, artist_w)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// How much of that room the title takes, and the artist. Under the buttons there is no artist, and the title ends before
+    /// them.
+    fn track_line(&self, title: &str, artist: &str, room: f32, over: bool) -> Result<(f32, f32)> {
+        let (title_w, artist_w) = (self.face.measure(title)?.0.ceil(), self.dim.measure(artist)?.0.ceil());
+        if over {
+            let buttons = self.px(CLOSE) + self.px(KEY) * 3.0 + self.px(END);
+            return Ok((title_w.min(room + self.after() - buttons), 0.0));
+        }
+        Ok(share(title_w, artist_w, room, self.px(APART), self.px(LETTERS)))
     }
 
     /// How much room the words take. The artist, or nothing where the options leave them out.
     fn track_words<'a>(&mut self, title: &str, artist: &'a str) -> Result<&'a str> {
         let artist = if self.chosen.pill_artist { artist } else { "" };
-        let (title_w, artist_w) = (self.face.measure(title)?.0, self.dim.measure(artist)?.0);
-        self.music.words = title_w.max(artist_w).clamp(self.px(WORDS.0), self.px(WORDS.1));
+        let (least, most) = (self.px(WORDS.0), self.px(WORDS.1));
+        let (title_w, artist_w) = self.track_line(title, artist, most, false)?;
+        let apart = if artist_w > 0.0 { self.px(APART) } else { 0.0 };
+        self.music.words = (title_w + apart + artist_w).clamp(least, most);
         Ok(artist)
     }
 
@@ -149,9 +184,12 @@ impl Bar {
             let waves = if self.chosen.pill_waves { self.px(UNDER) + self.music.waves.size().1 + self.px(FOOT) } else { self.px(EDGE) };
             return self.px(EDGE) + self.px(SIDE) + waves;
         }
-        // (Without the waves the words end the pill, with the air the picture has at the other end.)
-        let waves = if self.chosen.pill_waves { self.px(BEFORE) + self.music.waves.size().0 + self.px(AFTER) } else { self.px(EDGE + 5.0) };
-        self.px(EDGE) + self.px(SIDE) + self.px(NEXT) + room + waves
+        self.px(EDGE) + self.px(SIDE) + self.px(NEXT) + room + self.after()
+    }
+
+    /// From the words to the pill's end. (Without the waves they end it, with the air the picture has at the other end.)
+    fn after(&self) -> f32 {
+        if self.chosen.pill_waves { self.px(BEFORE) + self.music.waves.size().0 + self.px(AFTER) } else { self.px(EDGE + 5.0) }
     }
 
     /// How wide the pill is with nothing given up, and how much of that its words could give.
@@ -189,13 +227,14 @@ impl Bar {
         self.music.arts.swap(0, 1);
         let [new, old] = &self.music.arts;
         new.paint(|dc| art.paint(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: round }, icon, size, &self.glyph))?;
+        self.music.waves.tint(art.colour(icon).unwrap_or(accent::now()))?;
         (self.music.art, self.music.round) = (Some(art), round);
         // Out of sight there is nothing to go through.
         new.cross(old, if self.music.stage == Stage::Out { 1 } else { 260 })
     }
 
-    /// The pointer is on the pill, or not: on it, the player's buttons take the waves' place. (Where they have the room of one, at
-    /// a side, they are only in the panel.)
+    /// The pointer is on the pill, or not: on it, the player's buttons take the place of the waves and of the artist. (Where
+    /// they have the room of one, at a side, they are only in the panel.)
     pub(super) fn over(&mut self, on: bool) -> Result<()> {
         let on = on && !self.stands() && self.chosen.pill_waves && self.music.stage != Stage::Out;
         if on == std::mem::replace(&mut self.music.over, on) {
@@ -207,7 +246,16 @@ impl Bar {
             (_, Stage::Paused) => PAUSED,
             (_, Stage::Playing) => 1.0,
         };
-        self.music.waves.fade(waves, 140)
+        self.music.waves.fade(waves, 140)?;
+        // The words through those there were: where the title stays the same, only the artist is seen to come or go.
+        let Some(Face::Media(t)) = self.said.clone().filter(|_| self.music.stage != Stage::Out) else { return Ok(()) };
+        let (room, artist) = (self.music.words - self.fit.words, if self.chosen.pill_artist { &t.artist[..] } else { "" });
+        if self.track_line(&t.title, artist, room, true)? == self.track_line(&t.title, artist, room, false)? {
+            return Ok(());
+        }
+        self.faces.swap(0, 1);
+        self.track(&t.title, &t.artist)?;
+        self.faces[0].cross(&self.faces[1], 180)
     }
 
     /// The player's button at `x` of the pill, while they show.
@@ -216,7 +264,7 @@ impl Bar {
             return None;
         }
         let key = self.px(KEY);
-        let left = pill.x + pill.w - self.px(AFTER) - (self.music.waves.size().0 + key * 3.0) / 2.0;
+        let left = pill.x + pill.w - self.px(END) - key * 3.0;
         let i = ((x - left) / key).floor();
         (0.0..3.0).contains(&i).then(|| KEYS[i as usize])
     }
@@ -246,7 +294,10 @@ impl Bar {
         };
         let was = std::mem::replace(&mut self.music.stage, now);
         match now {
-            Stage::Out if std::mem::take(&mut self.music.over) => self.music.keys.fade(0.0)?,
+            Stage::Out if std::mem::take(&mut self.music.over) => {
+                self.music.keys.fade(0.0)?;
+                self.music.again = true; // (without the buttons, once it is seen again)
+            }
             Stage::Out => {}
             _ => self.keys(now == Stage::Playing)?,
         }
@@ -287,9 +338,54 @@ impl Bar {
 
 #[cfg(test)]
 mod tests {
-    use super::super::seen::Seen;
+    use super::super::seen::{Seen, looked_at};
     use super::*;
     use lumbak_core::settings::Look as Style;
+
+    #[test]
+    fn the_title_goes_before_the_artist() {
+        let line = |title, artist| share(title, artist, 200.0, 8.0, 34.0);
+        assert_eq!(line(80.0, 60.0), (80.0, 60.0));
+        assert_eq!(line(80.0, 300.0), (80.0, 112.0)); // cut
+        assert_eq!(line(170.0, 60.0), (170.0, 0.0)); // three letters aren't a name
+        assert_eq!(line(170.0, 20.0), (170.0, 20.0)); // unless it is that short
+        assert_eq!(line(300.0, 60.0), (200.0, 0.0));
+        assert_eq!(line(80.0, 0.0), (80.0, 0.0));
+    }
+
+    /// Under the pointer the artist gives way to the buttons, which are where they are pressed, and nothing changes size; and
+    /// what of the words stays as it was isn't painted again.
+    #[test]
+    fn the_buttons_take_the_artists_place() -> Result<()> {
+        for (n, (title, artist, scale)) in [("A made-up song", "Nobody at all", 1.0), ("A song with a name so long that it is cut at its end", "Nobody", 1.5), ("Hi", "", 1.0), ("Short", "Somebody with a name so long that it is cut", 1.25)].into_iter().enumerate() {
+            let mut t = Seen::new(Style::Islands, false, scale)?;
+            let track = lumbak_core::pill::Track { app: Seen::app(n), title: title.into(), artist: artist.into(), playing: true };
+            t.bar.say(&Face::Media(track), &mut t.icons, None)?;
+            let (pill, face) = (t.bar.shapes()[1], t.bar.faces[0].visual().clone());
+            assert!(pill.w <= t.bar.track_wide(t.bar.px(WORDS.1)));
+            looked_at(&t, &format!("music-{n}"))?;
+            let end = pill.x + pill.w;
+            assert!(t.bar.music_key(end - t.bar.px(END) - 3.0, pill).is_none());
+            t.bar.point(Some((end - t.bar.px(END) - 3.0, pill.y + pill.h / 2.0)))?;
+            assert_eq!(t.bar.shapes()[1], pill);
+            assert_eq!(t.bar.faces[0].visual() == &face, title == "Hi", "{title}");
+            let keys = [1.0, 2.0, 3.0].map(|n| t.bar.music_key(end - t.bar.px(END) - t.bar.px(KEY) * n + 3.0, pill));
+            assert_eq!(keys, [Some(Spot::Next), Some(Spot::Play), Some(Spot::Previous)]);
+            // (The title ends before the first.)
+            let (room, before) = (t.bar.music.words - t.bar.fit.words, end - t.bar.px(END) - t.bar.px(KEY) * 3.0);
+            assert!(pill.x + t.bar.px(EDGE) + t.bar.px(SIDE) + t.bar.px(NEXT) + t.bar.track_line(title, artist, room, true)?.0 < before);
+            looked_at(&t, &format!("music-{n}-over"))?;
+            t.bar.point(None)?;
+            assert!(t.bar.music_key(end - t.bar.px(END) - 3.0, pill).is_none());
+            // With the panel over it and gone again, the artist is back.
+            t.bar.point(Some((end - t.bar.px(END) - 3.0, pill.y + pill.h / 2.0)))?;
+            t.bar.open(Some(Panel::Home))?;
+            assert!(!t.bar.music.over && t.bar.music.again);
+            t.bar.open(None)?;
+            assert!(!t.bar.music.again);
+        }
+        Ok(())
+    }
 
     #[test]
     fn what_an_option_hides_goes_as_the_pill_closes_in() -> Result<()> {

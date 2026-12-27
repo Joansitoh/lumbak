@@ -733,8 +733,8 @@ Uma animação ao lado da música que segue o som.
 Artist
 Artista
 
-Under the song's name.
-Abaixo do nome da música.
+Beside the song's name.
+Ao lado do nome da música.
 
 This look has no main pill.
 Este estilo não tem pílula principal.

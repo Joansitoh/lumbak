@@ -57,12 +57,31 @@ pub fn plate(main: Rgb) -> Rgb {
     (mix(main.0, to.0), mix(main.1, to.1), mix(main.2, to.2))
 }
 
+/// That colour as light as something thin has to be to show on the dark of the glass: towards white, no more than it needs.
+pub fn bright(main: Rgb) -> Rgb {
+    const LEAST: f32 = 0.6;
+    let part = ((LEAST - light(main)) / (1.0 - light(main)).max(0.01)).clamp(0.0, 1.0);
+    let mix = |v: u8| (v as f32 + (255.0 - v as f32) * part).round() as u8;
+    (mix(main.0), mix(main.1), mix(main.2))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const GREY: [u8; 4] = [90, 90, 90, 255];
     const RED: [u8; 4] = [0, 0, 200, 255];
+
+    #[test]
+    fn a_dark_colour_is_made_light_and_a_light_one_stays() {
+        for dark in [(0, 0, 0), (200, 0, 0), (10, 20, 120), (60, 60, 60)] {
+            assert!(light(bright(dark)) >= 0.59, "{dark:?} {:?}", bright(dark));
+        }
+        let (r, _, b) = bright((200, 0, 0));
+        assert!(r > b + 60, "it is still red");
+        assert_eq!(bright((250, 200, 60)), (250, 200, 60));
+        assert_eq!(bright((255, 255, 255)), (255, 255, 255));
+    }
 
     fn of(parts: &[([u8; 4], usize)]) -> Option<Rgb> {
         main_colour(&parts.iter().flat_map(|(c, n)| c.repeat(*n)).collect::<Vec<_>>())

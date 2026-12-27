@@ -98,3 +98,9 @@ impl Seen {
         Ok(seen)
     }
 }
+
+/// A picture for somebody to look at, which no test does: taken only if they are kept, for each keeps the graphics busy a
+/// second and the tests at its side measure what they see.
+pub fn looked_at(t: &Seen, name: &str) -> Result<()> {
+    if std::env::var_os("LUMBAK_SHOTS").is_some() { t.seen(name).map(|_| ()) } else { Ok(()) }
+}

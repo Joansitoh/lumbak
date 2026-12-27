@@ -59,7 +59,11 @@ pub fn begin() {
         };
         hold(&[]);
         song(true);
-        step("a song", 1500);
+        step("a song", 1000);
+        does(Step::Over);
+        step("the pointer is on it: its artist and its waves give way to the buttons", 900);
+        does(Step::Out);
+        step("and come back", 700);
         hold(std::slice::from_ref(&mail));
         step("a notification: the pill grows into its card", 1300);
         hold(&[chat.clone(), mail.clone()]);

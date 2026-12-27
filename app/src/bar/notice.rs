@@ -445,7 +445,7 @@ impl Bar {
 
 #[cfg(test)]
 mod tests {
-    use super::super::seen::{SIZE, Seen};
+    use super::super::seen::{SIZE, Seen, looked_at};
     use super::*;
     use lumbak_core::pill::{Greeting, Track};
     use lumbak_core::settings::{Look, Settings};
@@ -458,12 +458,6 @@ mod tests {
         let mut seen = Seen::with(Settings { look, position, ..Settings::default() }, scale)?;
         seen.bar.say(&Face::Media(Track { title: "A made-up song".into(), artist: "Nobody".into(), app: Seen::app(1), playing: true }), &mut seen.icons, None)?;
         Ok(seen)
-    }
-
-    /// A picture for somebody to look at, which no test does: taken only if they are kept, for each keeps the graphics busy a
-    /// second and the tests at its side measure what they see.
-    fn looked_at(t: &Seen, name: &str) -> Result<()> {
-        if std::env::var_os("LUMBAK_SHOTS").is_some() { t.seen(name).map(|_| ()) } else { Ok(()) }
     }
 
     fn note(id: u32, title: &str, text: &str) -> Notification {

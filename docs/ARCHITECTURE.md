@@ -62,7 +62,7 @@ this order, each only as much as is still needed (`lumbak_core::fit::compress`, 
 2. The widgets, one after another, told the short way: numbers without their marks, rings without their numbers. (The
    network's keep their arrow, or one couldn't be told from the other.) It is all of a widget or nothing, so what
    it saves too much goes back to the air.
-3. The room of the song's words: up to 190 px, down to 60.
+3. The room of the song's words: up to 234 px, down to 84.
 4. From one app to the next: 40 px down to 32. The icons keep their size.
 
 What is still too wide scrolls. To *scroll*, nothing is given up. It is worked out with every panel closed: opening one changes nobody's
@@ -125,13 +125,14 @@ the screen it grows beside the bar, as the panels do. What goes on meanwhile is 
 
 `--fake-pill` plays all of it with made-up notifications in some 15 s.
 
-**Music on the pill** (`app/src/bar/music.rs`): the track's picture at the left end, the title over the artist, and the
-waves of what is sounding at the right one. With no picture, the icon of the app that plays, on a plate of its main colour taken into
+**Music on the pill** (`app/src/bar/music.rs`): one line: the track's picture at the left end, the title, the artist beside it, dimmer,
+and the waves of what is sounding at the right end, in the picture's main colour made light enough for the glass (the accent, with no picture). The title has all it needs; the artist
+has what is left, cut, and goes when that is less than a few letters (`share`). With no picture, the icon of the app that plays, on a plate of its main colour taken into
 the dark (`core::cover`: the fullest of a dozen hues); with neither, a note on a quiet plate (`bar/cover.rs`, the panel's card too). The picture
 and the waves are the pill's and not of a face: from one track to the next the words change over, the picture comes
 through the last one and the waves go on, each at its end of the glass while that changes width (`compose::Pin`, on the
 glass's own swing). Paused, the waves lie down to a row of dots and dim; a word or a picture is painted only when it is another. With the pointer on
-the pill the player's three buttons take the waves' place, and a click on one is the player's; anywhere else it opens the panel.
+the pill the player's three buttons take the place of the waves and of the artist: the words are painted once without them, one through the other, and the title stays where it is. A click on one is the player's; anywhere else it opens the panel.
 
 
 **The panel** is the pill itself, grown, with its foot where it was. From the top: the head (greeting, day, time);
@@ -513,8 +514,9 @@ many pins); nothing of the screen is looked at.
 
 `--fake-moved` plays it by itself, with a `--data` folder.
 
-**The waves** are sixteen bars, 2 px thick and 12 high at their strongest, that stretch from their middle: visuals with one small
-picture painted once (`compose::Waves`). One property set for all the monitors (`compose::Sound`) holds the last four steps of
+**The waves** are five bars, 2 px thick and 12 high at their strongest, that stretch from their middle: visuals with one small
+picture painted once, which their colour is poured through (`compose::Waves`): another colour is an animation, not a paint. They are five of the
+sixteen bands that are heard, from low to high. One property set for all the monitors (`compose::Sound`) holds the last four steps of
 the sound and a clock, and every bar's height is tied to them by an expression: where the clock is between two steps. The
 clock is the only animation, started when the sound is; fifteen times a second the loop writes the next two steps as plain
 numbers and the compositor takes the bars through them at the display's rate, with no paint. (Starting an animation for
@@ -541,7 +543,7 @@ the user's. It is three numbers of the process, ours and a flat bar's two, and a
   160 ms, with nobody going through them and nothing painted. Such a plate is never told a tint of its own.
 - *What is painted keeps the colour beside what it says*, and is painted again only when either is another: the greeting's dot and the volume
   on the pill, the buttons and today in its panel, the settings' small pictures cross with the old ones; the charts and the bars of the
-  widgets, and the waves (one dot), are painted over at once. What is painted often anyway, or anew each time it opens (what is selected in a field,
+  widgets are painted over at once. (The waves, without a picture to take their colour from, go to it.) What is painted often anyway, or anew each time it opens (what is selected in a field,
   the Performance page's line, Windows 10's calendar), has it from the next time.
 - *While it is picked by hand* only the brushes follow. What is painted, and the bar's icons, wait for the hand to let go.
 - *What is written on it* is white until white is lost (2.5 to 1; for the small sign in the play button, 4), and then dark: the tiles of the status
