@@ -17,7 +17,7 @@
 //! A tile is one piece whatever its shape ([`Form`]): its box grows or shrinks, its sign and its name go from one place to the
 //! other, and only the rest is another ([`Dress`]).
 pub(super) mod style;
-mod brief;
+pub(super) mod brief;
 mod subview;
 pub use subview::notes::beam;
 
@@ -1417,6 +1417,14 @@ impl Bar {
                     new.surface.visual().SetOpacity(0.0)?;
                     new.surface.fade(if n == 0 { pale } else { 1.0 })?;
                 }
+                // (Numbers that go on changing: fading, all the line would blink each time.)
+                _ if !other && one.widget().is_some() => {
+                    new.put(by.0, -by.1)?;
+                    word.surface.visual().SetOpacity(0.0)?;
+                    gone.push(std::mem::replace(word, new).surface);
+                    *was = now;
+                    continue;
+                }
                 _ => {
                     new.put(by.0, -by.1)?;
                     new.surface.enter_after(if other { 90 } else { 30 }, 0.0, 0.0)?;
@@ -1964,6 +1972,30 @@ pub(super) mod tests {
             }
             Ok(())
         })
+    }
+
+    /// The wide tiles of the widgets say what those know, as soon as it is known, and nothing is told again for nothing.
+    #[test]
+    fn the_widgets_tiles_say_what_they_know() -> Result<()> {
+        use lumbak_core::load::{History, VALUES};
+        let mut t = open(Settings { quick_wide: vec![Tile::Load, Tile::Ai, Tile::Devices], ..Settings::default() }, 1.5, (1000, 1300))?;
+        tell(&mut t, 1)?;
+        assert!(!t.bar.brief_due() && t.bar.widgets_seen()[..3] == [true; 3]);
+        let mut history = History::default();
+        history.tell(Duration::ZERO, [Some(12); VALUES]);
+        for again in [false, true] {
+            t.bar.busy(&t.painter, &history, &[])?;
+            t.bar.plans(&t.painter, &crate::ai::made_up_plans(), &[], None, 0)?;
+            t.bar.devices(&t.painter, &crate::devices::made_up())?;
+            assert_eq!(t.bar.brief_due(), !again);
+        }
+        tell(&mut t, 1)?;
+        let q = [Tile::Load, Tile::Ai, Tile::Devices].map(|of| t.bar.quick.parts.iter().find_map(|p| match (&p.key, &p.inside) {
+            (Key::Tile(one, Form::Wide), Inside::Tile(dress)) if *one == of => Some(dress.words[2].1.clone()),
+            _ => None,
+        }).unwrap_or_default());
+        assert!(q[0].contains("CPU 12") && q.iter().all(|said| said.contains('%') || said.contains("CPU")), "{q:?}");
+        looked_at(&t, "brief-widgets")
     }
 
     #[test]

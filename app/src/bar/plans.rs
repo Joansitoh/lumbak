@@ -150,6 +150,11 @@ impl Bar {
             values.extend(plans.first().map(value));
         }
         self.tell_pill(Widget::Ai, painter, look, values)?;
+        let known: Vec<(&str, String)> = plans.iter().filter_map(|(ai, usage)| {
+            let limit = tight(usage, now)?;
+            Some((ai.source().name, amount(&limit, true).or_else(|| Some(format!("{}%", limit.told(shows)?)))?))
+        }).collect();
+        self.brief_told(lumbak_core::quick::Tile::Ai, quick::brief::widgets::ai((!self.chosen.ai_providers.is_empty()).then_some(&known[..])));
         self.in_start(Kind::Ai, |bar| bar.limits(painter, plans, since, now))?;
         self.in_subview(Widget::Ai, |bar| bar.limits(painter, plans, since, now))?;
         if self.grown(Widget::Ai) { self.limits(painter, plans, since, now) } else { Ok(()) }

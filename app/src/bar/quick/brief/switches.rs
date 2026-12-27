@@ -1,7 +1,8 @@
 //! The tiles that turn something on, and those that open something of Windows'.
 use super::*;
 
-/// For the whole row and for half of it. What Windows doesn't tell how it is says what it is for, or the key Windows has for it.
+/// For the whole row and for half of it. What Windows doesn't tell how it is says what it is for, or the key Windows has for it. With
+/// nothing for half a row, it says there whether it is on.
 pub(super) fn says(tile: Tile, q: &Quick) -> Vec<String> {
     let say = crate::say::<&'static str>;
     if let (Tile::Saver, Some(battery)) = (tile, q.battery) {
@@ -11,18 +12,18 @@ pub(super) fn says(tile: Tile, q: &Quick) -> Vec<String> {
         return vec![whole, half];
     }
     let two = match (tile, q.state.on(tile)) {
-        (Tile::Quiet, Some(true)) => [say("On · only alarms and priority", "Activado · solo alarmas y prioridad"), say("Only priority", "Solo urgentes")],
-        (Tile::Quiet, Some(false)) => [say("Off · all notifications show", "Desactivado · llegan todos los avisos"), say("All come in", "Llega todo")],
+        (Tile::Quiet, Some(true)) => [say("On · only alarms and priority", "Activado · solo alarmas y prioridad"), ""],
+        (Tile::Quiet, Some(false)) => [say("Off · all notifications show", "Desactivado · llegan todos los avisos"), ""],
         (Tile::Quiet, None) => [say("Hides notification pop-ups", "Oculta los avisos emergentes"), say("Fewer alerts", "Menos avisos")],
-        (Tile::Dark, Some(true)) => [say("On · Windows and apps in dark", "Activado · Windows y apps en oscuro"), say("All in dark", "Todo oscuro")],
-        (Tile::Dark, Some(false)) => [say("Off · Windows and apps in light", "Desactivado · Windows y apps en claro"), say("All in light", "Todo en claro")],
-        (Tile::Dark, None) => [say("Dark colours for Windows and apps", "Colores oscuros en Windows y apps"), say("Easy on eyes", "Menos brillo")],
-        (Tile::Awake, Some(true)) => [say("On · the screen stays on", "Activado · la pantalla no se apaga"), say("Screen stays", "No se apaga")],
-        (Tile::Awake, _) => [say("Off · sleeps as usual", "Desactivado · reposo como siempre"), say("As usual", "Con reposo")],
+        (Tile::Dark, Some(true)) => [say("On · Windows and apps in dark", "Activado · Windows y apps en oscuro"), ""],
+        (Tile::Dark, Some(false)) => [say("Off · Windows and apps in light", "Desactivado · Windows y apps en claro"), ""],
+        (Tile::Dark, None) => [say("Dark colours for Windows and apps", "Colores oscuros en Windows y apps"), say("Dark colours", "Tono oscuro")],
+        (Tile::Awake, Some(true)) => [say("On · the screen stays on", "Activado · la pantalla no se apaga"), ""],
+        (Tile::Awake, _) => [say("Off · sleeps as usual", "Desactivado · reposo como siempre"), ""],
         (Tile::Night, _) => [say("Warmer colours, easier at night", "Colores cálidos para la noche"), say("Warm colours", "Más cálido")],
         (Tile::Saver, _) => [say("Makes the battery last longer", "Hace que la batería dure más"), say("Uses less", "Gasta menos")],
         (Tile::Airplane, _) => [say("Turns Wi-Fi and Bluetooth off", "Apaga el Wi-Fi y el Bluetooth"), say("Radios off", "Sin radios")],
-        (Tile::Hotspot, _) => [say("Shares your Internet over Wi-Fi", "Comparte tu Internet por Wi-Fi"), say("Share the net", "Da Internet")],
+        (Tile::Hotspot, _) => [say("Shares your Internet over Wi-Fi", "Comparte tu Internet por Wi-Fi"), say("For sharing", "Compartir")],
         (Tile::Snip, _) => [say("Part of the screen · Win+Shift+S", "Parte de la pantalla · Win+Shift+S"), "Win+Shift+S"],
         (Tile::Picker, _) => [say("Click a colour, copy its code", "Clic en un color y copia su código"), say("Copies code", "Copia código")],
         (Tile::Cast, _) => [say("Your screen on a TV · Win+K", "Tu pantalla en la tele · Win+K"), "Win+K"],

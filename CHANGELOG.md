@@ -36,7 +36,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Your mail in the quick settings: the last messages of all your mailboxes, by day, and how many are unread. Gmail, iCloud, Yahoo and others, or your own domain; Outlook can't be added yet. Click a message to read its text right there, with the next and the previous one at hand and a key to open the mailbox in the browser. lumbak only reads: it marks nothing as read, loads no pictures and opens no links of a message, and the password stays in Windows. Add the Mail button with the pencil.
 - Themes for the quick settings: ten of them besides lumbak's own, each with its colors and its own way to place the buttons and the sliders: a starry night, a forest, a sunset, neon in the rain… Pick one in the panel itself, with its pencil: go from one to the next, and change its color and how dark it is.
 - Edit the quick settings in place: the pencil lets you add, remove and drag the buttons.
-- Any button of the quick settings can be wide or small: with the pencil, drag it up among the wide ones or down among the small, or use the arrows of its row in Settings > Clock and tray. A wide one also says how it is: on or off, how many messages are unread, when the next reminder is.
+- Any button of the quick settings can be wide or small: with the pencil, drag it up among the wide ones or down among the small, or use the arrows of its row in Settings > Clock and tray. A wide one also says something of use under its name, more or less by the room it has: how busy the PC is, what is left of your AI plans, your peripherals' batteries, the network's signal, unread messages, the next reminder…
 - Apps show their unread messages on the taskbar, how far a download or a copy has got, and light up in orange when they need you, in each look's own way.
 - Build your own Start menu: its pencil turns it into blocks (your pins, the calendar, music, the volume mixer, a timer, a to-do list, system load and more) to add, drag and resize.
 - Templates for the Start menu, each with a small picture: My day, Work, Focus, Leisure, My PC, Development and more. Press the menu's pencil, then Templates. The one you make by hand is kept as Mine.
@@ -68,6 +68,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- The liquid look opens its menus and panels smoothly, also a big Start menu, and uses less of the processor.
 - The pills are narrower: less empty room at their ends.
 - lumbak is written in a new font, Inter, clearer and more modern. To go back to Windows' own: Settings > Colors > Font.
 - The settings are easier to find your way in: notifications, and the clock with the tray, have pages of their own, colors are together, and each option is where you would look for it.

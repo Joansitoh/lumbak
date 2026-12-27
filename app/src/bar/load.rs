@@ -84,6 +84,9 @@ impl Bar {
             None => wanted.into_iter().map(value).collect(),
         };
         self.tell_pill(Widget::Load, painter, look, values)?;
+        // (And its tile in the quick settings, all that the panel has. A drive only by its letter would say nothing.)
+        let known: Vec<_> = history.told(&self.chosen.load_values).into_iter().map(|(what, value)| (name(what), said(what.load, value))).collect();
+        self.brief_told(lumbak_core::quick::Tile::Load, quick::brief::widgets::load(&known));
         self.in_start(Kind::Load, |bar| bar.history(painter, history))?;
         self.in_subview(Widget::Load, |bar| bar.history(painter, history))?;
         self.space_rings(painter, history)?;

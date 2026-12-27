@@ -6,7 +6,7 @@ use super::*;
 mod desk;
 mod links;
 mod switches;
-mod widgets;
+pub(in crate::bar) mod widgets;
 
 /// What the widgets' tiles say, as their readers last told.
 #[derive(Default)]
@@ -22,7 +22,7 @@ impl Briefs {
     }
 
     /// That tile says this from now on.
-    pub fn tell(&mut self, tile: Tile, says: Vec<String>) {
+    fn tell(&mut self, tile: Tile, says: Vec<String>) {
         if let Some(n) = Self::place(tile).filter(|n| self.told[*n] != says) {
             self.told[n] = says;
             self.due = true;
@@ -35,6 +35,13 @@ impl Briefs {
 }
 
 impl Bar {
+    /// The tile of a widget says this from now on, by who tells that widget; nothing, if it isn't known yet: it is left as it was.
+    pub(in crate::bar) fn brief_told(&mut self, tile: Tile, says: Vec<String>) {
+        if !says.is_empty() {
+            self.quick.briefs.tell(tile, says);
+        }
+    }
+
     /// A wide tile has something else to say, once: the panel is to be told again.
     pub fn brief_due(&mut self) -> bool {
         std::mem::take(&mut self.quick.briefs.due) && self.open == Some(Panel::Quick) && self.quick.view.is_none() && self.chosen.quick_wide.iter().any(|tile| tile.widget().is_some())

@@ -304,8 +304,10 @@ impl Bar {
     pub fn widgets_seen(&self) -> [bool; 4] {
         let mut all = self.block_widgets();
         for (seen, of) in all.iter_mut().zip([Widget::Load, Widget::Ai, Widget::Devices]) {
-            // (And the two that cost little are known by when their tile is pressed: their subview comes whole.)
-            *seen |= self.widget_viewed() == Some(of) || of != Widget::Ai && self.open == Some(Panel::Quick) && !self.quick.editing && self.chosen.quick_wide.iter().chain(&self.chosen.quick_small).any(|tile| tile.widget() == Some(of));
+            // (A wide tile says something of it. And the two that cost little are known by when a small one is pressed: their subview
+            // comes whole.)
+            let small = if of == Widget::Ai { &[][..] } else { &self.chosen.quick_small };
+            *seen |= self.widget_viewed() == Some(of) || self.open == Some(Panel::Quick) && !self.quick.editing && self.chosen.quick_wide.iter().chain(small).any(|tile| tile.widget() == Some(of));
         }
         all
     }
