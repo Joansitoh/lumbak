@@ -1,6 +1,6 @@
 //! `--fake-messages`: the notifications out of the main pill, all of them made up. In a pill of their own first: it comes with
-//! the first one, takes in the next, grows into its panel, loses some and goes with the last. Then with the clock: its mark
-//! counts them, and goes once its panel is seen. Each step is told on stderr, and it ends by itself with the options it began
+//! the first one, takes in the next, grows into its panel, loses some and goes with the last. Then with the clock: they are
+//! by the time, and their number goes quiet once its panel is seen. Each step is told on stderr, and it ends by itself with the options it began
 //! with. Nothing is clicked or typed, nothing is written down, and Windows hears of nothing.
 use super::fake_pill::{hold, note};
 use super::*;
@@ -51,9 +51,9 @@ pub fn begin() {
         hold(&all[4..]);
         step("the first: its pill comes beside the status one", 1300);
         hold(&all[3..]);
-        step("another app's: its icon goes over the first", 1000);
+        step("another app's: its icon comes over the first", 1000);
         hold(&all);
-        step("five of four apps: three icons, and the number", 1200);
+        step("five of four apps: the two newest, and the number", 1200);
         does(Step::Open);
         step("the pill grows into their panel", 1900);
         hold(&all[2..]);
@@ -66,13 +66,13 @@ pub fn begin() {
         // (Others, as Windows' are: these ones have been seen.)
         let all = all.map(|note| notes::Note { id: note.id + 10, ..note });
         hold(&all[4..]);
-        step("with the clock: the mark after the time says one", 1100);
+        step("with the clock: one, after the time", 1100);
         hold(&all[2..]);
         step("and three", 1200);
         does(Step::Open);
         step("the clock's panel: they are over the month, and seen", 2000);
         does(Step::Shut);
-        step("the clock alone, with no mark", 900);
+        step("they are by the time still, and their number is quiet", 900);
         hold(&[]);
         does(Step::Back);
         step("done", 800);

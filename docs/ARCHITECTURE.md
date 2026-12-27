@@ -50,7 +50,7 @@ Their order is the user's (below); this one is what it starts as. Its edge is th
 | AI usage | For up to four of the providers the user added, by its logo, the limit most used or the money left, as a number or with a ring | Grows into its panel: all of them, whose each is, and all its limits, in pages (below) | A widget, off to begin with. Asked every 5 min, one short thread for all |
 | Peripherals | The device with least battery, or up to four, by what it is and its number; red when it is low, a bolt while it charges | Grows into its panel: all of them by their names, each with its bar, and a button for Windows' settings | A widget, off to begin with. Asked every 2 min while a bar is seen |
 | Calls | Only during a call: its app, a key for the microphone and one for the sound, red when they are muted; with the pointer on it, how long it has lasted; and a green line around the icon, of its shape, while the user is heard in Discord. While somebody calls: their app, their name and the toast's own answers | The app: brings its window. A key: mutes, or answers. The rest: grows into its panel (below) | A widget, off to begin with. Heard from Windows; only Discord is asked, for its own two keys (below); that the user is heard, or in no call any more, is known by its picture in the tray (`core::talk::says`) |
-| The pill | One thing at a time, the most pressing (below) | Grows into its panel | Wheel: volume. A notification that comes makes it grow into a card (below) |
+| The pill | One thing at a time, the most pressing, and at its end the notifications there are (below) | Grows into its panel | Wheel: volume. A notification that comes makes it grow into a card (below) |
 | Start | Windows' mark, first in the apps' island (none with Start in the pill) | The Start menu grows out of it (below), or goes back; or Windows' own opens | The Windows key, while we are the taskbar. Lit as under the pointer while its menu is open |
 | Apps | Pins, and the open apps, the new ones last; a dot for each window up to three, a line for the one in front. A badge with how much waits to be read, how far something is, and a light while one asks for the user (below). Dragged to another place, or together into a folder (below) | Starts, brings, goes to its next window, or minimises; a folder opens | Right click: the app's own menu (below). Resting on one: its name, then live pictures of its windows; resting on a picture: that window whole; a picture dragged out: that window goes there. Win+number. Wheel: how loud the app is, on the pill |
 | Status | An arrow while some of the tray's icons are kept away, the icons that show (while we are the taskbar), network, sound, battery | The arrow: the drawer (below). An icon: passed to its program. The rest: grows into the quick settings (below) | Wheel: volume. Icons are dragged in and out of the drawer |
@@ -61,7 +61,7 @@ this order, each only as much as is still needed (`lumbak_core::fit::compress`, 
 
 1. The air: between the pills 8 px down to 4, at each end inside of the short ones 22 down to 12.
 2. The widgets, one after another, told the short way: numbers without their marks, rings without their numbers. (The
-   network's keep their arrow, or one couldn't be told from the other.) It is all of a widget or nothing, so what
+   network's keep their arrow, or one couldn't be told from the other. The notifications', wherever they are, the newest icon alone.) It is all of a widget or nothing, so what
    it saves too much goes back to the air.
 3. The room of the song's words: up to 234 px, down to 84.
 4. From one app to the next: 40 px down to 32. The icons keep their size.
@@ -1246,20 +1246,24 @@ are no pills, it means the same: one light under both, one click, one part when 
 `--fake-joined` plays it, made up, in some 21 s, the last of it joining and parting, and twice fast. `--slow 5` has the two pills go five times slower, for
 pictures (the rest of the row goes as fast as ever, and may touch them). With `LUMBAK_SHOTS` naming a folder, the test `pictures_of_the_water` leaves strips of it there.
 
-**The notifications out of the main pill** (`notifications`: `pill` to begin with, `own` or `clock`; `app/src/bar/widget/notes.rs`). The main pill's
-panel has none then; the card a new one grows on that pill stays, and so does a block of them the user put in the Start menu. `Bar::news_panel` says
-which panel they are in: it is what Win+N opens, and what has them seen (`Mind::looked`).
+**Where the notifications are** (`notifications`: `pill` to begin with, `own` or `clock`; `app/src/bar/widget/notes.rs`). `Bar::news_panel` says
+which panel they are in: it is what Win+N opens, and what has them seen (`Mind::looked`). Out of the main pill its panel has none; the card a new one
+grows on that pill stays, and so does a block of them the user put in the Start menu.
+- *The pile* is how they are seen with their panel closed, the same (`Pile`) in the three places: the icons of the last two apps, the newest over the other,
+  and on its corner how many there are, in the accent while some are new and grey once seen. Each icon is painted once. The number is one more
+  piece: with as many figures as before only its figures change, else the new one crosses with the old.
+- *At the end of the main pill* it goes after whatever the pill says. The pill is as much longer, and what it says stands off its middle by half of that
+  (`Bar::lean`, on a `Pin`): both go on the pill's own spring, and neither is painted again as the other changes. A card or the panel hides it (`stage_pile`), and a card
+  that closes sends its icon into it.
 - *Both panels are one function*, `Bar::aside`: the notifications, in stacks, as many as there is room for up to ten, over the month if the clock has it. The
   cards, the boxes to answer in and what puts them away are the main pill's (`Bar::note`), so all of them have the same tint: the icon's colour
   (`lumbak_core::tint`), painted once with the card, from its left side to nothing.
 - *Their own pill* is a widget (`Widget::Notes`) that the option puts on the bar and not the list of `widgets`: its place in the row, the
-  arranging, the short way and the glass of Base come with that. It has the icons of the last three apps and how many there are; told the short way, the
-  icons. Its place to begin with, and in a file from before it, is before the status pill, at the end where that one is. With none there is no pill,
+  arranging, the short way and the glass of Base come with that. Its place to begin with, and in a file from before it, is before the status pill, at the end where that one is. With none there is no pill,
   and Win+N opens the main one's.
-- *The mark on the clock* stands with the time on the same `Pin`. It counts those not seen since the clock's panel was last open. With as many figures as before only
-  its figures change; with more, another one takes its place.
+- *On the clock* the pile stands with the time on the same `Pin`.
 
-`--fake-messages` plays both, made up, in some 15 s.
+`--fake-messages` plays the last two, made up, in some 15 s, and `--fake-stacks` has them at the end of the main pill.
 
 **Base** (`look = "base"`; `app/src/bar/base.rs`) is the islands' program on one bar as long as its edge and flush against it, at any of the
 four. All of it is the islands' code; what changes:

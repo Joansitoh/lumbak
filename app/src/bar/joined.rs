@@ -164,7 +164,7 @@ impl Bar {
 
     /// What the status pill shows, for when it is a panel instead.
     pub(super) fn status_ends(&self) -> Vec<&windows::UI::Composition::SpriteVisual> {
-        let day = self.joined().then(|| self.news.day.visual());
+        let day = if self.joined() { self.day_ends() } else { Vec::new() };
         self.tray.ends().into_iter().chain(day).collect()
     }
 
@@ -593,7 +593,7 @@ mod tests {
         Ok(())
     }
 
-    /// Joined, the month is there and in no other panel, and the notifications the clock had are the main pill's, with the mark by the time all the same; a flat bar goes on as it was.
+    /// Joined, the month is there and in no other panel, and the notifications the clock had are the main pill's, icons and all; a flat bar goes on as it was.
     #[test]
     fn the_other_panels_give_it_what_is_its() -> Result<()> {
         for calendar_on_clock in [false, true] {
@@ -601,7 +601,7 @@ mod tests {
             assert!(t.bar.month_apart() && t.bar.news_panel() == Panel::Home);
             let was = t.bar.status_long();
             t.bar.heard(&t.painter, &mut t.icons, &["a"], 3)?;
-            assert!(t.bar.status_long() > was && t.bar.clock.to() == t.bar.shapes()[Part::Clock as usize]);
+            assert!(t.bar.status_long() == was && t.bar.clock.to() == t.bar.shapes()[Part::Clock as usize]);
         }
         let t = Seen::with(joined(Look::Windows10, Edge::Bottom), 1.0)?;
         assert!(!t.bar.joined() && t.bar.flyout_of(Hit::Clock) == Some(Panel::Calendar));

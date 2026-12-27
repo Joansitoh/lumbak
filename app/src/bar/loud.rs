@@ -144,7 +144,7 @@ impl Bar {
             _ => return if std::mem::take(&mut self.loud.shown) { leave(self.loud.pin.visual()) } else { Ok(()) },
         };
         let long = self.pair(self.faces[0].size()).0 as f32;
-        let x = if self.stands() { self.px(HEAD) - long / 2.0 } else { long / 2.0 - self.px(PAD) - self.loud.long(false, self.px(GAP)).0 };
+        let x = self.lean() + if self.stands() { self.px(HEAD) - long / 2.0 } else { long / 2.0 - self.px(PAD) - self.loud.long(false, self.px(GAP)).0 };
         let (loud, level) = (&mut self.loud, if v.muted { 0 } else { v.level.min(100) });
         let was = std::mem::replace(&mut loud.shown, true);
         if was { loud.pin.go(x, self.pill.swing())? } else { loud.pin.put(x)? }

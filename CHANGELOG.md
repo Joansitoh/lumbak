@@ -35,12 +35,13 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Turn the wheel over an app on the taskbar and the main pill shows its volume. In the Start menu's volume mixer, it changes the app under the pointer.
 - After Windows restarts, the main pill can offer to open again the apps you had open, each window where it was. Off to begin with: Settings > System. Only which apps and where their windows were is saved, on this PC.
 - Work with the windows of programs opened as administrator: minimize, open and close them from the bar, and use the Windows key over them. Turn it on in Settings > System; Windows asks you once. The first time something can't be done because of it, lumbak tells you.
-- The notifications can leave the main pill: for a pill of their own, there only while there are any, or for the clock, with a mark that counts the new ones (Settings > Taskbar > Notifications).
+- The notifications can leave the main pill: for a pill of their own, there only while there are any, or for the clock (Settings > Taskbar > Notifications).
 - The system widget's panel, and its block in the Start menu, say how hot the graphics card and the SSDs are, in °C or in °F as your region does. It turns amber when the part itself says that it is too much. Not the processor: Windows doesn't tell it to an app without administrator rights.
 - Join the clock and the tray in one pill (Settings > Taskbar > Clock): one click opens the quick settings with the calendar under them. The calendar folds to a line with today's date, and stays as you leave it.
 - Do not disturb from the notifications: the bell beside their title turns it on and off, the same as the quick settings' button.
 - Right-click a notification to turn off all the ones from that app, to open Windows' notification settings, or to clear it. Turned off by mistake? Undo is right there.
 - The notifications of one app are now together, with the newest in front. Click "+3 notifications" to see the rest, and again in the same place to fold them.
+- See at a glance that you have notifications: the icons of the last two apps and how many there are, at the end of the main pill, in their own pill or beside the time. The number turns gray once you have seen them.
 - Two more blocks for the Start menu: Folders (Desktop, Documents, Downloads and the rest) and Recent files, the last ones you opened and when. The menu's pencil adds them.
 
 ### Improved

@@ -473,7 +473,7 @@ impl Bar {
             return Ok(None);
         }
         let (h, side, edge) = (self.px(self.high()), self.px(FACE.0), self.px(FACE.1));
-        let left = ((self.px(WIDE) - self.faces[0].size().0 as f32) / 2.0).round();
+        let left = ((self.px(WIDE) - self.pill_long()) / 2.0).round();
         let up = h - ((h - side) / 2.0).round();
         let (words, (title, text)) = (left + edge + side + self.px(FACE.2), self.line_tops(&n.title, &n.text)?);
         Ok(Some([(left + edge, up), (words, h - title), (words, h - text)]))
@@ -511,6 +511,26 @@ impl Bar {
             self.faces[0].fade_after(COMES, 1.0)?;
             self.bin(card);
             return self.stage();
+        }
+        // Or it says something else, and its sender's is the newest icon of the pile there: that goes into it.
+        card.pieces.point(&[], None)?;
+        let face = card.pieces.parts.iter().find_map(|part| if let Key::Face(sender) = &part.key { Some((part, self.newest_at(sender)?)) } else { None });
+        if let (Some((home::Part { piece, .. }, (x, up))), true) = (face, self.is_row()) {
+            arrive(self.faces[0].visual())?;
+            self.lay()?;
+            let (swing, icon) = (self.pill.swing(), self.px(widget::notes::ICON));
+            card.pieces.stand.tall(self.px(self.high()), Some(swing))?;
+            for part in &card.pieces.parts {
+                if !matches!(part.key, Key::Face(_)) {
+                    part.piece.surface.leave()?;
+                }
+            }
+            piece.size(1.0, icon / piece.surface.size().0 as f32, swing).and(piece.go(self.px(WIDE) / 2.0 + x, up, swing))?;
+            piece.surface.fade_after(GOES, 0.0)?;
+            self.stage()?;
+            self.newest_after(COMES)?;
+            self.bin(card);
+            return Ok(());
         }
         leave(card.pieces.stand.visual())?;
         match &card.glass {

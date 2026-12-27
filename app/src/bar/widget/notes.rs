@@ -1,68 +1,105 @@
-//! The notifications out of the main pill, as `Settings::notifications` says. In a pill of their own, there only while there
-//! are any: the icons of the apps that sent them, one over another with the newest first, and how many there are. Or with the
-//! clock: a mark after the time with how many haven't been seen. Their panel, in both, is `Bar::aside`'s (`home.rs`).
+//! The notifications on the bar, wherever `Settings::notifications` has them: a pile of the icons of the last apps that sent one,
+//! the newest over the other, with how many there are on its corner. It is in the main pill, after what that says; in a pill of
+//! their own, there only while there are any; or by the time. The number is lit while some haven't been seen, and quiet after. The
+//! panel of the last two is `Bar::aside`'s (`home.rs`).
+//!
+//! In the main pill the pile is the pill's and not of a face: what the pill says changes before it and nothing of it is painted.
+//! What the pill says, with all that goes with it, leans to the near end to leave it room (`Bar::lean`).
 use super::*;
 use lumbak_core::settings::News;
 
 const OF: Widget = Widget::Notes;
-/// An app's icon, how far the next one is from it, and how many there are at most.
-const ICON: f32 = 22.0;
-const STEP: f32 = 13.0;
-const MOST: usize = 3;
-/// From the icons to the number.
-const BESIDE: f32 = 7.0;
-/// The mark: how high it is, its number, the air at the sides of that, and from the time to it.
-const MARK: f32 = 18.0;
-const SMALL: f32 = 11.0;
-const AIR: f32 = 5.0;
-const AFTER: f32 = 7.0;
+/// An app's icon, how much is seen of the one under it, and how many there are at most.
+pub(in crate::bar) const ICON: f32 = 22.0;
+const STEP: f32 = 12.0;
+const MOST: usize = 2;
+/// The number: how high, how big its figures, and the air at their sides; how far past the newest icon it goes, and over it. In a
+/// bar that stands it is at the icon's foot, that far under it.
+const BADGE: f32 = 15.0;
+const FIGURES: f32 = 10.0;
+const AIR: f32 = 4.0;
+const OUT: f32 = 6.0;
+const UP: f32 = 3.0;
+const DOWN: f32 = 5.0;
+/// How long one takes to go through the one that was in its place, in ms.
+const TURNS: u32 = 220;
+/// Its colour once all have been seen.
+const QUIET: Color = Color { A: 255, R: 92, G: 98, B: 110 };
+/// From the pile to the main pill's end; what there is before it if the face ends in keys, which have no air of their own; and
+/// from the time to it, also in a bar that stands.
+const END: f32 = 8.0;
+const KEYS: f32 = 9.0;
+const AFTER: (f32, f32) = (9.0, 5.0);
 
 /// The number of them, never of more than three figures.
 fn figures(n: usize) -> String {
     if n > 99 { "99+".into() } else { n.to_string() }
 }
 
-/// What the pill has.
+/// What a pile is on.
+#[derive(Clone, Copy, PartialEq)]
+enum On {
+    Pill,
+    Own,
+    Clock,
+}
+
+const ALL: [On; 3] = [On::Pill, On::Own, On::Clock];
+
 struct Pile {
     pin: Pin,
-    /// Each app's icon, the newest first, and whether it is its own (or a bell, while it isn't known).
-    icons: Vec<(String, Surface, bool)>,
-    /// What holds the number, which goes where the icons end.
-    tail: Surface,
-    count: Digits,
-    /// How long all of it is, and only the icons.
+    /// The newest first.
+    icons: Vec<Shows>,
+    badge: Badge,
+    many: usize,
+    /// How long it is, whole and told the short way: the newest icon alone.
     long: (f32, f32),
 }
 
-/// The mark by the time.
-struct Mark {
+struct Shows {
+    app: String,
+    surface: Surface,
+    /// It is the app's own, and not a bell while that isn't known.
+    known: bool,
+    /// Where it is in the pile, and whether it is seen; none before it has been in it.
+    at: Option<((f32, f32), bool)>,
+}
+
+struct Badge {
     /// What holds the rest, which comes and goes.
     on: Surface,
     _ground: Plate,
     count: Digits,
-    /// The ink of the number, and how many figures it is made for: with others, another takes its place.
-    is: (Color, usize),
+    is: Is,
+    at: Option<(f32, f32)>,
 }
+
+/// Its ink, whether some haven't been seen, and how many figures it is made for: with others, another takes its place.
+type Is = (Color, bool, usize);
 
 pub struct Notes {
     /// The panel of their own pill.
     pub pieces: home::Pieces,
-    pile: Option<Pile>,
-    mark: Option<Mark>,
-    /// What stands on the clock's pill: the time, and the mark after it.
+    /// Each at its place in `On`.
+    piles: [Option<Pile>; 3],
+    /// How far from the middle of the main pill what it says is.
+    pub lean: Pin,
+    /// The main pill is something else now, and its pile isn't seen.
+    out: bool,
+    /// The time, on the clock's pill.
     pub day: Pin,
 }
 
 impl Notes {
     /// `across`: how big the bar is across it, as a size there.
     pub fn new(painter: &Painter, scale: f32, across: (f32, f32)) -> Result<Self> {
-        Ok(Notes { pieces: home::Pieces::new(painter, scale)?, pile: None, mark: None, day: Pin::new(painter, across)? })
+        Ok(Notes { pieces: home::Pieces::new(painter, scale)?, piles: Default::default(), lean: Pin::new(painter, across)?, out: false, day: Pin::new(painter, across)? })
     }
 }
 
 impl Bar {
     /// Where the notifications are. (Windows' own bars have panels of their own for them. And a clock in the status pill has no
-    /// panel for them to be in: it has its mark, and they are in the main pill's.)
+    /// panel for them to be in: they are the main pill's.)
     pub(in crate::bar) fn news_in(&self) -> News {
         match self.chosen.notifications {
             _ if self.flat() => News::Pill,
@@ -83,120 +120,320 @@ impl Bar {
 
     /// These apps have sent one, the newest first (an app as many times as it has), and so many haven't been seen.
     pub fn heard(&mut self, painter: &Painter, icons: &mut Icons, from: &[&str], new: usize) -> Result<()> {
-        let news = self.news_in();
-        self.mark_day(painter, if self.chosen.notifications == News::Clock && !self.flat() { new } else { 0 })?;
-        if news == News::Own && !from.is_empty() { self.pile(painter, icons, from) } else { self.idle(OF) }
-    }
-
-    /// Something of that size goes so far along the pill, in the middle across it.
-    fn along_pill(&self, along: f32, (w, h): (f32, f32)) -> (f32, f32) {
-        let across = self.px(self.high());
-        if self.stands() { (((across - w) / 2.0).round(), along) } else { (along, ((across - h) / 2.0).round()) }
-    }
-
-    fn pile(&mut self, painter: &Painter, icons: &mut Icons, from: &[&str]) -> Result<()> {
-        let first = !std::mem::replace(&mut self.widgets[OF as usize].shows, true);
-        let (across, side, step) = (self.px(self.high()), self.px(ICON), self.px(STEP));
-        let mut pile = match self.news.pile.take() {
-            Some(pile) => pile,
-            None => {
-                let pin = Pin::new(painter, self.pair((1.0, across)))?;
-                let tail = Surface::new(painter, 1, 1)?;
-                let count = Digits::new(painter, &self.face, "0123456789+", 3)?;
-                tail.visual().Children()?.InsertAtTop(count.visual())?;
-                pin.visual().Children()?.InsertAtTop(tail.visual())?;
-                pin.on(&self.widgets[OF as usize].glass, across)?;
-                Pile { pin, icons: Vec::new(), tail, count, long: (0.0, 0.0) }
-            }
-        };
-        if first {
-            pile.icons.clear(); // (they went under the edge with the pill)
+        if self.flat() {
+            return Ok(());
         }
+        for on in ALL {
+            let there = match on {
+                On::Pill => self.news_in() == News::Pill && self.chosen.pill_notifications,
+                On::Own => self.news_in() == News::Own,
+                On::Clock => self.news_in() == News::Clock,
+            };
+            if there && !from.is_empty() { self.pile(painter, icons, on, from, new > 0)? } else { self.unpile(on)? }
+        }
+        Ok(())
+    }
+
+    // ---- The pile
+
+    fn piled(&self, on: On) -> Option<&Pile> {
+        self.news.piles[on as usize].as_ref()
+    }
+
+    /// How long it is as it is told now.
+    fn pile_long(&self, on: On) -> f32 {
+        self.piled(on).map_or(0.0, |pile| if self.fit.narrow[OF as usize] { pile.long.1 } else { pile.long.0 })
+    }
+
+    /// What those in the main pill and by the time save told the short way. (Their own pill is a widget as any other.)
+    pub(in crate::bar) fn pile_saves(&self) -> f32 {
+        [On::Pill, On::Clock].into_iter().filter_map(|on| self.piled(on)).map(|pile| pile.long.0 - pile.long.1).sum()
+    }
+
+    fn holds_pile(&self, on: On) -> &Glass {
+        match on {
+            On::Pill => &self.pill,
+            On::Own => &self.widgets[OF as usize].glass,
+            On::Clock => &self.clock,
+        }
+    }
+
+    /// Where it is there is a panel now, or a card.
+    fn covers_pile(&self, on: On) -> bool {
+        match on {
+            On::Pill => self.unfaced(),
+            _ if self.apart() => false,
+            On::Own => self.grown(OF),
+            On::Clock => self.open == Some(Panel::Month) || self.under_panel(),
+        }
+    }
+
+    /// Where it starts, from the middle of what it is on.
+    fn pile_at(&self, on: On) -> f32 {
+        match on {
+            On::Pill => self.pill_long() / 2.0 - self.px(END) - self.pile_long(on),
+            On::Own => -self.widget_wide(OF) / 2.0,
+            On::Clock => self.day_long() / 2.0 - self.pile_long(on),
+        }
+    }
+
+    /// And where it comes from and goes: the end of what is there, with none.
+    fn pile_from(&self, on: On) -> f32 {
+        match on {
+            On::Pill => self.pill_long() / 2.0,
+            On::Own => 0.0,
+            On::Clock => self.day_long() / 2.0,
+        }
+    }
+
+    /// The corner of the icon in place `n` of so many, in the pile.
+    fn icon_in(&self, n: usize, many: usize, short: bool) -> (f32, f32) {
+        let along = if short { 0.0 } else { self.px(STEP) * (many - 1 - n) as f32 };
+        self.pair((along, ((self.px(self.high()) - self.px(ICON)) / 2.0).round()))
+    }
+
+    /// And of the number, so wide. (A longer one goes as far back over the icon as past it.)
+    fn badge_in(&self, wide: f32, many: usize, short: bool) -> (f32, f32) {
+        let ((x, y), side, high) = (self.icon_in(0, many, short), self.px(ICON), self.px(BADGE));
+        let left = x + side + self.px(OUT) - high - ((wide - high) / 2.0).round();
+        if self.stands() { (left.min(self.px(self.high()) - self.px(UP) - wide), y + side + self.px(DOWN) - high) } else { (left, y - self.px(UP)) }
+    }
+
+    fn pile(&mut self, painter: &Painter, icons: &mut Icons, on: On, from: &[&str], new: bool) -> Result<()> {
         let mut apps: Vec<&str> = Vec::new();
         for app in from {
             if apps.len() < MOST && !apps.contains(app) {
                 apps.push(app);
             }
         }
+        let (text, accent, side) = (figures(from.len()), self.accent(false), self.px(ICON));
+        let is = (if new { accent::ink(accent, accent::SIGNS) } else { WHITE }, new, text.len());
+        let (mut pile, first) = match self.news.piles[on as usize].take() {
+            Some(pile) => (pile, false),
+            None => {
+                let pin = Pin::new(painter, self.pair((1.0, self.px(self.high()))))?;
+                if self.covers_pile(on) {
+                    pin.visual().SetOpacity(0.0)?;
+                }
+                pin.on(self.holds_pile(on), self.px(self.high()))?;
+                pin.put(self.pile_from(on))?;
+                (Pile { pin, icons: Vec::new(), badge: self.new_badge(painter, is)?, many: 0, long: (0.0, 0.0) }, true)
+            }
+        };
+
+        // Only what is another is painted.
         let mut old = std::mem::take(&mut pile.icons);
-        let others = !old.iter().map(|icon| &icon.0[..]).eq(apps.iter().copied());
-        for (n, app) in apps.iter().enumerate() {
-            let (x, y) = self.along_pill(step * n as f32, (side, side));
-            let (mut own, new) = match old.iter().position(|icon| icon.0 == *app) {
-                Some(at) => (old.remove(at), false),
-                None => ((app.to_string(), Surface::new(painter, side as u32, side as u32)?, false), true),
-            };
-            let picture = if own.2 { None } else { icons.get(app, side as u32) };
-            if new || picture.is_some() {
-                own.1.paint(|dc| match picture {
-                    Some(icon) => home::image(dc, icon, 0.0, 0.0, side),
-                    None => {
-                        let (w, h) = self.glyph.measure("\u{EA8F}")?;
-                        self.glyph.draw(dc, "\u{EA8F}", ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX)
-                    }
-                })?;
-                own.2 = picture.is_some();
+        let mut others = !old.iter().map(|icon| &icon.app[..]).eq(apps.iter().copied());
+        for app in &apps {
+            let was = old.iter().position(|icon| icon.app == *app).map(|at| old.remove(at));
+            let picture = if was.as_ref().is_some_and(|was| was.known) { None } else { icons.get(app, side as u32) };
+            if let (Some(_), None) = (&was, picture) {
+                pile.icons.extend(was);
+                continue;
             }
-            if new {
-                own.1.place(x, y)?;
-                if !first {
-                    own.1.pop()?;
+            let surface = Surface::new(painter, side as u32, side as u32)?;
+            surface.paint(|dc| match picture {
+                Some(icon) => home::image(dc, icon, 0.0, 0.0, side),
+                None => {
+                    let (w, h) = self.glyph.measure("\u{EA8F}")?;
+                    self.glyph.draw(dc, "\u{EA8F}", ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX)
                 }
-            } else if others {
-                own.1.slide(x, y)?;
+            })?;
+            others = true;
+            let mut new = Shows { app: app.to_string(), surface, known: picture.is_some(), at: None };
+            // (The bell it had is seen until it is under it.)
+            if let Some((bell, (at, true))) = was.and_then(|bell| bell.at.map(|at| (bell.surface, at))) {
+                pile.pin.visual().Children()?.InsertAtTop(new.surface.visual())?;
+                new.surface.place(at.0, at.1)?;
+                new.surface.cross(&bell, TURNS)?;
+                new.at = Some((at, true));
+                self.bin(bell);
             }
-            pile.icons.push(own);
+            pile.icons.push(new);
         }
-        if others {
-            // (The newest is over the others, which go under it from the first on.)
+        let last = if pile.badge.is == is { None } else { Some(std::mem::replace(&mut pile.badge, self.new_badge(painter, is)?)) };
+        let badge = &mut pile.badge;
+        if let Some((last, at)) = last.as_ref().and_then(|last| Some((last, last.at?))) {
+            pile.pin.visual().Children()?.InsertAtTop(badge.on.visual())?;
+            badge.on.place(at.0, at.1)?;
+            badge.on.cross(&last.on, TURNS)?;
+            badge.at = Some(at);
+        }
+        let (w, h) = (badge.on.size().0 as f32, badge.on.size().1 as f32);
+        badge.count.place(((w - badge.count.wide(&text)) / 2.0).round(), ((h - badge.count.high()) / 2.0).round())?;
+        badge.count.show(&text)?;
+        if std::mem::replace(&mut pile.many, from.len()) < from.len() && last.is_none() && !first {
+            badge.on.bounce(0)?;
+        }
+        if others || last.is_some() || first {
             let all = pile.pin.visual().Children()?;
-            for (_, icon, _) in pile.icons.iter().rev() {
-                if icon.visual().Parent().is_ok() {
-                    all.Remove(icon.visual())?;
+            for visual in pile.icons.iter().rev().map(|icon| icon.surface.visual()).chain([badge.on.visual()]) {
+                if visual.Parent().is_ok() {
+                    all.Remove(visual)?;
                 }
-                all.InsertAtTop(icon.visual())?;
+                all.InsertAtTop(visual)?;
             }
         }
-        for (_, icon, _) in old {
-            icon.shrink()?;
-            self.bin(icon);
+
+        let long = |short: bool| self.pair(self.badge_in(w, apps.len(), short)).0 + self.pair((w, h)).0;
+        let long = (long(false), long(true));
+        let turns = std::mem::replace(&mut pile.long, long) != long || first;
+        self.news.piles[on as usize] = Some(pile);
+        if on == On::Own {
+            (self.widgets[OF as usize].own, self.widgets[OF as usize].shows) = (Some(long), true);
         }
-        // The number, after them, or under them where the bar stands.
-        let (text, stands) = (figures(from.len()), self.stands());
-        let icons_long = side + step * (apps.len() - 1) as f32;
-        let number = (pile.count.wide(&text), pile.count.high());
-        let (along, across) = if stands { (icons_long, self.along_pill(0.0, number).0) } else { (icons_long + self.px(BESIDE), self.along_pill(0.0, number).1) };
-        let ((x, y), (dx, dy)) = (self.pair((along, 0.0)), self.pair((0.0, across)));
-        pile.count.place(dx, dy)?;
-        pile.count.show(&text)?;
-        let long = (along + self.pair(number).0, icons_long);
-        let was = std::mem::replace(&mut pile.long, long);
-        let turns = was != long || first;
-        if first {
-            pile.tail.place(x, y)?;
-        } else if was.1 != icons_long {
-            pile.tail.slide(x, y)?;
-        }
-        self.news.pile = Some(pile);
-        self.widgets[OF as usize].own = Some(long);
         if turns {
             self.lay()?;
-            self.spread_notes(first)?;
+        }
+        self.seat_pile(on, on != On::Own || !first)?;
+        if turns {
+            self.lead_pile(on, on == On::Own && first)?;
+        }
+        old.iter().try_for_each(|icon| icon.surface.shrink())?;
+        if !old.is_empty() || last.is_some() {
+            self.bin((old, last));
         }
         Ok(())
     }
 
-    /// What is on the pill is in the middle of it, with its number or, told the short way, without. `there`: at once.
-    pub(super) fn spread_notes(&self, there: bool) -> Result<()> {
-        let Some(pile) = &self.news.pile else { return Ok(()) };
-        let from = -self.widget_wide(OF) / 2.0;
-        pile.tail.fade(if self.fit.narrow[OF as usize] { 0.0 } else { 1.0 })?;
-        if there { pile.pin.put(from) } else { pile.pin.go(from, self.widgets[OF as usize].glass.swing()) }
+    /// With none there is no pile. (That of their own pill goes with the pill.)
+    fn unpile(&mut self, on: On) -> Result<()> {
+        if on == On::Own {
+            self.idle(OF)?;
+        }
+        let Some(pile) = self.news.piles[on as usize].take() else { return Ok(()) };
+        if on != On::Own {
+            pile.icons.iter().map(|icon| &icon.surface).chain([&pile.badge.on]).try_for_each(Surface::shrink)?;
+            self.lay()?;
+            self.lead_pile(on, false)?;
+            pile.pin.go(self.pile_from(on), self.holds_pile(on).swing())?;
+        }
+        self.bin(pile);
+        Ok(())
     }
+
+    fn new_badge(&self, painter: &Painter, is: Is) -> Result<Badge> {
+        let count = Digits::new(painter, &Text::new(painter, FIGURES * self.screen.scale, 700, is.0)?, "0123456789+", 3)?;
+        let h = self.px(BADGE);
+        let w = (count.wide(["", "0", "00", "00+"][is.2.min(3)]) + 2.0 * self.px(AIR)).ceil().max(h);
+        let on = Surface::new(painter, w as u32, h as u32)?;
+        let ground = Plate::new(painter, Shape { x: 0.0, y: 0.0, w, h, r: h / 2.0 }, if is.1 { self.lit(false) } else { QUIET.into() })?;
+        let inside = on.visual().Children()?;
+        inside.InsertAtTop(ground.visual())?;
+        inside.InsertAtTop(count.visual())?;
+        Ok(Badge { on, _ground: ground, count, is, at: None })
+    }
+
+    /// Each thing of it goes to its place in it, and a new one comes there; or, not `seen`, is just there.
+    fn seat_pile(&mut self, on: On, seen: bool) -> Result<()> {
+        let short = self.fit.narrow[OF as usize];
+        let Some(mut pile) = self.news.piles[on as usize].take() else { return Ok(()) };
+        let many = pile.icons.len();
+        for (n, icon) in pile.icons.iter_mut().enumerate() {
+            // (Told the short way, the one under the newest goes behind it.)
+            let (at, shows) = (self.icon_in(n, many, short), n == 0 || !short);
+            match icon.at.replace((at, shows)) {
+                None => {
+                    icon.surface.place(at.0, at.1)?;
+                    if !shows {
+                        icon.surface.visual().SetOpacity(0.0)?;
+                    } else if seen {
+                        icon.surface.pop()?;
+                    }
+                }
+                Some((was, showed)) => {
+                    if was != at {
+                        icon.surface.slide(at.0, at.1)?;
+                    }
+                    if showed != shows {
+                        icon.surface.fade(if shows { 1.0 } else { 0.0 })?;
+                    }
+                }
+            }
+        }
+        let (x, y) = self.badge_in(pile.badge.on.size().0 as f32, many, short);
+        let badge = &mut pile.badge;
+        match badge.at.replace((x, y)) {
+            None => {
+                badge.on.place(x, y)?;
+                if seen {
+                    badge.on.pop()?;
+                }
+            }
+            Some(was) if was != (x, y) => badge.on.slide(x, y)?,
+            Some(_) => {}
+        }
+        self.news.piles[on as usize] = Some(pile);
+        Ok(())
+    }
+
+    /// It goes to its place on what it is on, which is on its way to another length, and so does what is there with it.
+    fn lead_pile(&mut self, on: On, there: bool) -> Result<()> {
+        match on {
+            On::Pill => self.stage(),
+            On::Clock => self.set_day(false),
+            On::Own => {
+                let Some(pile) = self.piled(on) else { return Ok(()) };
+                if there { pile.pin.put(self.pile_at(on)) } else { pile.pin.go(self.pile_at(on), self.holds_pile(on).swing()) }
+            }
+        }
+    }
+
+    /// They are told the short way from now on, or whole again.
+    pub(super) fn fold_notes(&mut self) -> Result<()> {
+        ALL.into_iter().try_for_each(|on| self.seat_pile(on, true).and_then(|()| self.lead_pile(on, false)))
+    }
+
+    // ---- In the main pill
+
+    /// How much longer the pill is for its pile, whole or as it is told now.
+    pub(in crate::bar) fn tail_long(&self, whole: bool) -> f32 {
+        let Some(pile) = self.piled(On::Pill) else { return 0.0 };
+        self.px(END) + if whole { pile.long.0 } else { self.pile_long(On::Pill) } + if self.asks() { self.px(KEYS) } else { 0.0 }
+    }
+
+    /// How long the pill is, shut.
+    pub(in crate::bar) fn pill_long(&self) -> f32 {
+        self.pair(self.faces[0].size()).0 as f32 + self.tail_long(false)
+    }
+
+    /// How far from the pill's middle that of what it says is.
+    pub(in crate::bar) fn lean(&self) -> f32 {
+        self.tail_long(false) / -2.0
+    }
+
+    /// The pile stays at the end of the pill as it is told to be now, and comes and goes with what that says.
+    pub(in crate::bar) fn stage_pile(&mut self) -> Result<()> {
+        let (out, swing) = (self.unfaced(), self.pill.swing());
+        let was = std::mem::replace(&mut self.news.out, out);
+        self.news.lean.go(self.lean(), swing)?;
+        let Some(pile) = self.piled(On::Pill) else { return Ok(()) };
+        if was { pile.pin.put(self.pile_at(On::Pill))? } else { pile.pin.go(self.pile_at(On::Pill), swing)? }
+        match (was, out) {
+            (false, true) => leave(pile.pin.visual()),
+            (true, false) => arrive(pile.pin.visual()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Where the icon of that app is, from the pill's middle and its foot, if it is the newest: what shows it bigger may go there.
+    pub(in crate::bar) fn newest_at(&self, app: &str) -> Option<(f32, f32)> {
+        let newest = self.piled(On::Pill)?.icons.first().filter(|icon| icon.known && icon.app == app)?;
+        let ((x, y), _) = newest.at?;
+        Some((self.pile_at(On::Pill) + x, self.px(self.high()) - y))
+    }
+
+    /// It has gone there: the pile's own, and the number on it, come under it that many ms from now.
+    pub(in crate::bar) fn newest_after(&self, wait: u32) -> Result<()> {
+        let Some(pile) = self.piled(On::Pill) else { return Ok(()) };
+        pile.icons.first().map(|icon| &icon.surface).into_iter().chain([&pile.badge.on]).try_for_each(|what| what.enter_after(wait, 0.0, 0.0))
+    }
+
+    // ---- In their own
 
     /// The pill grows into its panel, or is back.
     pub(super) fn turn_notes(&self, open: bool) -> Result<()> {
-        self.news.pile.as_ref().map_or(Ok(()), |pile| if open { leave(pile.pin.visual()) } else { arrive(pile.pin.visual()) })
+        self.piled(On::Own).map_or(Ok(()), |pile| if open { leave(pile.pin.visual()) } else { arrive(pile.pin.visual()) })
     }
 
     /// What of its panel is at that point of it.
@@ -206,61 +443,34 @@ impl Bar {
 
     // ---- By the time
 
-    /// How long what the clock's pill says is: the time, and the mark after it.
-    pub(in crate::bar) fn day_long(&self) -> f32 {
-        let time = self.pair(self.time.size()).0 as f32;
-        self.news.mark.as_ref().map_or(time, |mark| time + self.px(if self.stands() { AIR } else { AFTER }) + self.pair(mark.on.size()).0 as f32)
+    /// How long what the clock's pill says is, with the pile `by` long.
+    fn day_with(&self, by: f32) -> f32 {
+        let after = self.px(if self.stands() { AFTER.1 } else { AFTER.0 });
+        self.pair(self.time.size()).0 as f32 + if by > 0.0 { after + by } else { 0.0 }
     }
 
-    /// The time and its mark are in the middle of their pill, the mark after the time as long as that is now. `there`: at once.
+    pub(in crate::bar) fn day_long(&self) -> f32 {
+        self.day_with(self.pile_long(On::Clock))
+    }
+
+    /// And with nothing given up.
+    pub(in crate::bar) fn day_whole(&self) -> f32 {
+        self.day_with(self.piled(On::Clock).map_or(0.0, |pile| pile.long.0))
+    }
+
+    /// What is on the clock's pill, for when it is a panel instead.
+    pub(in crate::bar) fn day_ends(&self) -> Vec<&windows::UI::Composition::SpriteVisual> {
+        std::iter::once(&self.news.day).chain(self.piled(On::Clock).map(|pile| &pile.pin)).map(Pin::visual).collect()
+    }
+
+    /// The time and the pile after it are in the middle of their pill. `there`: the time at once.
     pub(in crate::bar) fn set_day(&self, there: bool) -> Result<()> {
         if self.flat() {
             return Ok(());
         }
-        let long = self.day_long();
-        if let Some(mark) = &self.news.mark {
-            let (w, h) = mark.on.size();
-            let (x, y) = self.along_pill(long - self.pair((w, h)).0 as f32, (w as f32, h as f32));
-            mark.on.place(x, y)?;
-        }
-        if there { self.news.day.put(-long / 2.0) } else { self.news.day.go(-long / 2.0, self.clock.swing()) }
-    }
-
-    /// So many haven't been seen: the mark says it, and with none there is no mark.
-    fn mark_day(&mut self, painter: &Painter, new: usize) -> Result<()> {
-        let (text, accent) = (figures(new), self.accent(false));
-        let is = (accent::ink(accent, accent::WORDS), text.len());
-        if self.news.mark.as_ref().map(|mark| mark.is) != (new > 0).then_some(is) {
-            let old = self.news.mark.take();
-            if new > 0 {
-                let mark = self.new_mark(painter, is)?;
-                self.news.day.visual().Children()?.InsertAtTop(mark.on.visual())?;
-                mark.on.pop()?;
-                self.news.mark = Some(mark);
-            }
-            self.lay()?;
-            self.set_day(false)?;
-            if let Some(old) = old {
-                old.on.shrink()?;
-                self.bin(old);
-            }
-        }
-        let Some(mark) = &self.news.mark else { return Ok(()) };
-        let (w, h) = mark.on.size();
-        mark.count.place(((w as f32 - mark.count.wide(&text)) / 2.0).round(), ((h as f32 - mark.count.high()) / 2.0).round())?;
-        mark.count.show(&text)
-    }
-
-    fn new_mark(&self, painter: &Painter, is: (Color, usize)) -> Result<Mark> {
-        let count = Digits::new(painter, &Text::new(painter, SMALL * self.screen.scale, 600, is.0)?, "0123456789+", 3)?;
-        let h = self.px(MARK);
-        let w = (count.wide(["", "0", "00", "00+"][is.1.min(3)]) + 2.0 * self.px(AIR)).ceil().max(h);
-        let on = Surface::new(painter, w as u32, h as u32)?;
-        let ground = Plate::new(painter, Shape { x: 0.0, y: 0.0, w, h, r: h / 2.0 }, self.lit(false))?;
-        let inside = on.visual().Children()?;
-        inside.InsertAtTop(ground.visual())?;
-        inside.InsertAtTop(count.visual())?;
-        Ok(Mark { on, _ground: ground, count, is })
+        let (x, swing) = (-self.day_long() / 2.0, self.clock.swing());
+        self.piled(On::Clock).map_or(Ok(()), |pile| pile.pin.go(self.pile_at(On::Clock), swing))?;
+        if there { self.news.day.put(x) } else { self.news.day.go(x, swing) }
     }
 }
 
@@ -280,6 +490,11 @@ mod tests {
         }
     }
 
+    /// The pile there.
+    fn pile(t: &Seen, on: On) -> &Pile {
+        t.bar.piled(on).unwrap()
+    }
+
     /// So many made-up notifications, each app's in turn, are what there is: on the pills, and in that panel.
     fn hold(t: &mut Seen, many: usize, new: usize, panel: Option<Panel>) -> Result<()> {
         let apps: Vec<String> = (0..many).map(|n| Seen::app(n % 5)).collect();
@@ -296,7 +511,11 @@ mod tests {
     }
 
     fn trial(look: Look, position: Edge, notifications: News, calendar_on_clock: bool) -> Result<Seen> {
-        let mut t = Seen::with(Settings { look, position, notifications, calendar_on_clock, ..Settings::default() }, 1.0)?;
+        scaled(Settings { look, position, notifications, calendar_on_clock, ..Settings::default() }, 1.0)
+    }
+
+    fn scaled(chosen: Settings, scale: f32) -> Result<Seen> {
+        let mut t = Seen::on(chosen, scale, ((SIZE.0 as f32 * scale) as i32, (SIZE.1 as f32 * scale) as i32))?;
         t.bar.say(&Face::Idle(lumbak_core::pill::Greeting::Morning), &mut t.icons, None)?;
         t.painter.recolour(accent::follow(lumbak_core::accent::Accent::Own, true))?;
         Ok(t)
@@ -314,7 +533,8 @@ mod tests {
         at.x >= 0.0 && at.y >= 0.0 && at.x + at.w <= SIZE.0 as f32 && at.y + at.h <= SIZE.1 as f32
     }
 
-    /// Each option has them in one place, and no other shows them or says how many there are.
+    /// Each option has them in one place, and no other shows them or says how many there are. (With the clock in the
+    /// status pill, that has no panel for them, they are the main pill's.)
     #[test]
     fn they_are_in_one_place() -> Result<()> {
         for (news, place) in [(News::Pill, Panel::Home), (News::Own, Panel::Widget(OF)), (News::Clock, Panel::Month)] {
@@ -324,12 +544,29 @@ mod tests {
                 hold(&mut t, 2, 2, Some(panel))?;
                 assert_eq!(has(&t, |spot| matches!(spot, Spot::Note(_))), if panel == place { 2 } else { 0 }, "{news:?}");
             }
-            assert_eq!((t.bar.has(Part::Notes), t.bar.news.mark.is_some()), (news == News::Own, news == News::Clock), "{news:?}");
+            assert_eq!(ALL.map(|on| t.bar.piled(on).is_some()), [news == News::Pill, news == News::Own, news == News::Clock], "{news:?}");
+            assert_eq!(t.bar.has(Part::Notes), news == News::Own);
+            // From one place to another.
+            let to = if news == News::Pill { News::Clock } else { News::Pill };
+            let chosen = Settings { notifications: to, ..t.bar.chosen().clone() };
+            t.bar.set(&chosen)?;
+            hold(&mut t, 2, 2, None)?;
+            assert_eq!(ALL.map(|on| t.bar.piled(on).is_some()), [to == News::Pill, false, to == News::Clock], "{news:?}");
         }
+        // (One engine to a thread.)
+        let mut t = scaled(Settings { notifications: News::Clock, clock_in_status: true, ..Settings::default() }, 1.0)?;
+        hold(&mut t, 2, 2, None)?;
+        assert_eq!(ALL.map(|on| t.bar.piled(on).is_some()), [true, false, false]);
+        // Turned off in the pill, they aren't there.
+        let chosen = Settings { pill_notifications: false, notifications: News::Pill, ..t.bar.chosen().clone() };
+        t.bar.set(&chosen)?;
+        hold(&mut t, 2, 2, None)?;
+        assert!(t.bar.piled(On::Pill).is_none() && t.bar.tail_long(true) == 0.0);
+        drop(t);
         // Windows' own bars have panels of theirs, whatever is chosen.
         let mut t = trial(Look::Windows10, Edge::Bottom, News::Own, true)?;
         hold(&mut t, 2, 2, None)?;
-        assert!(t.bar.news_panel() == Panel::Notes && !t.bar.has(Part::Notes) && t.bar.news.mark.is_none());
+        assert!(t.bar.news_panel() == Panel::Notes && !t.bar.has(Part::Notes) && ALL.iter().all(|on| t.bar.piled(*on).is_none()));
         Ok(())
     }
 
@@ -346,8 +583,7 @@ mod tests {
             let row = t.bar.shapes();
             let (at, status) = (t.bar.run(row[Part::Notes as usize]), t.bar.run(row[Part::Status as usize]));
             assert!(whole(row[Part::Notes as usize]) && at.0 + at.1 <= status.0, "{look:?} {edge:?} {at:?}");
-            let pile = t.bar.news.pile.as_ref().unwrap();
-            assert_eq!((pile.icons.len(), at.1), (MOST, pile.long.0 + 2.0 * t.bar.ends()));
+            assert_eq!((pile(&t, On::Own).icons.len(), at.1), (MOST, pile(&t, On::Own).long.0 + 2.0 * t.bar.ends()));
             assert!(t.bar.flyout_of(Hit::Widget(OF)) == Some(Panel::Widget(OF)));
             let middle = |s: Shape| (s.x + s.w / 2.0, s.y + s.h / 2.0);
             let on = middle(row[Part::Notes as usize]);
@@ -379,10 +615,10 @@ mod tests {
         Ok(())
     }
 
-    /// The clock takes its mark in, wide enough for its number, and is as it was without it; its panel has them over the
-    /// month if that is there too, and fits; with none it says so.
+    /// The clock takes the pile in, and is as it was without it; its panel has them over the month if that is there too, and fits;
+    /// once seen they are still there, and quiet; with none it says so.
     #[test]
-    fn the_clock_tells_those_not_seen() -> Result<()> {
+    fn the_clock_has_them_by_the_time() -> Result<()> {
         for (look, edge) in all() {
             let mut t = trial(look, edge, News::Clock, true)?;
             let clock = |t: &Seen| t.bar.run(t.bar.shapes()[Part::Clock as usize]).1;
@@ -392,7 +628,7 @@ mod tests {
             assert!(two > alone, "{look:?} {edge:?}");
             looked_at(&t, &format!("notes-mark-{look:?}-{edge:?}"))?;
             hold(&mut t, 12, 12, None)?;
-            assert!(clock(&t) >= two && t.bar.news.mark.as_ref().is_some_and(|mark| mark.is.1 == 2));
+            assert!(clock(&t) >= two && pile(&t, On::Clock).badge.is.2 == 2);
             t.bar.tell("26 Dec   12:35")?;
             assert!(whole(t.bar.shapes()[Part::Clock as usize]));
             t.bar.tell("12:34")?;
@@ -400,11 +636,13 @@ mod tests {
             t.bar.open(Some(Panel::Month))?;
             hold(&mut t, 2, 0, Some(Panel::Month))?;
             let panel = t.bar.panel_at(Panel::Month);
-            assert!(t.bar.news.mark.is_none() && whole(panel), "{look:?} {edge:?} {panel:?}");
+            assert!(!pile(&t, On::Clock).badge.is.1 && whole(panel), "{look:?} {edge:?} {panel:?}");
             let top = |is: Spot| t.bar.spots.iter().find(|s| s.1 == is).map(|s| s.0.y);
             assert!(top(Spot::Note(2)) < top(Spot::Earlier) || top(Spot::Earlier).is_none(), "{look:?} {edge:?}");
             looked_at(&t, &format!("notes-clock-{look:?}-{edge:?}"))?;
             t.bar.open(None)?;
+            assert_eq!(clock(&t), two, "{look:?} {edge:?}");
+            hold(&mut t, 0, 0, None)?;
             assert_eq!(clock(&t), alone, "{look:?} {edge:?}");
         }
         let mut t = trial(Look::Islands, Edge::Bottom, News::Clock, false)?;
@@ -414,8 +652,7 @@ mod tests {
         Ok(())
     }
 
-    /// At twice the size they are as far from each other as twice; and with no room for all, the number goes and the icons
-    /// stay in the middle of a pill as wide as they are.
+    /// At twice the size it is as long as twice; and with no room for all, only the newest is there, with the number.
     #[test]
     fn they_are_told_the_short_way_and_at_any_scale() -> Result<()> {
         let long = |scale: f32, pins: usize| -> Result<(f32, f32, bool)> {
@@ -424,13 +661,167 @@ mod tests {
             t.bar.show(&t.painter, &mut t.icons, &apps, 0)?;
             hold(&mut t, 12, 0, None)?;
             looked_at(&t, &format!("notes-scale-{scale}-{pins}"))?;
-            let pile = t.bar.news.pile.as_ref().unwrap();
-            Ok((t.bar.widget_wide(OF), pile.long.1, t.bar.fit.narrow[OF as usize]))
+            Ok((t.bar.widget_wide(OF), pile(&t, On::Own).long.1, t.bar.fit.narrow[OF as usize]))
         };
-        let ((one, icons, narrow), (two, twice, _)) = (long(1.0, 3)?, long(2.0, 1)?);
-        assert!(!narrow && one > icons && twice == 2.0 * icons && two >= twice);
-        let (wide, icons, narrow) = long(1.0, 18)?;
-        assert!(narrow && wide == icons, "{wide} {icons}");
+        let ((one, slim, narrow), (two, twice, _)) = (long(1.0, 3)?, long(2.0, 1)?);
+        assert!(!narrow && one == slim + STEP && (twice - 2.0 * slim).abs() <= 2.0 && two >= twice);
+        let (wide, slim, narrow) = long(1.0, 18)?;
+        assert!(narrow && wide == slim, "{wide} {slim}");
+        Ok(())
+    }
+
+    fn song(playing: bool) -> Face {
+        Face::Media(lumbak_core::pill::Track { title: "A made-up song".into(), artist: "Nobody at all".into(), app: Seen::app(1), playing })
+    }
+
+    fn timer() -> Face {
+        Face::Timer { kind: lumbak_core::timer::Kind::Focus, left: std::time::Duration::from_secs(1499), fraction: 0.5, paused: false }
+    }
+
+    /// The main pill is as much longer as its pile, whatever it says; what it says changes and nothing of the pile is painted or
+    /// takes another's place; all of it is within the pill and after the words; and with the last of them the pill is as it was.
+    #[test]
+    fn the_main_pill_has_them_at_its_end() -> Result<()> {
+        for ((look, edge), scale) in all().zip([1.0, 1.25, 1.5, 1.0].into_iter().cycle()) {
+            let mut t = scaled(Settings { look, position: edge, ..Settings::default() }, scale)?;
+            let pill = |t: &Seen| t.bar.run(t.bar.shapes()[Part::Pill as usize]).1;
+            let none = pill(&t);
+            hold(&mut t, 1, 1, None)?;
+            let one = pill(&t);
+            hold(&mut t, 7, 7, None)?;
+            assert!(none < one && one < pill(&t), "{look:?} {edge:?}");
+            let parts: Vec<_> = pile(&t, On::Pill).icons.iter().map(|icon| icon.surface.visual().clone()).collect();
+            let volume = lumbak_core::pill::Volume { level: 40, muted: false };
+            for face in [song(true), timer(), Face::Volume(volume), song(false)] {
+                t.bar.say(&face, &mut t.icons, None)?;
+                let (long, said) = (pill(&t), t.bar.pair(t.bar.faces[0].size()).0 as f32);
+                assert_eq!(long, said + t.bar.tail_long(false), "{look:?} {edge:?}");
+                // (From the pill's middle: what is said ends before it, and it ends in the pill.)
+                let (from, badge) = (t.bar.pile_at(On::Pill), pile(&t, On::Pill).badge.on.size());
+                assert_eq!(t.bar.lean() + said / 2.0, from, "{look:?} {edge:?}");
+                assert_eq!(from + t.bar.pile_long(On::Pill) + t.bar.px(END), long / 2.0);
+                let (x, y) = t.bar.badge_in(badge.0 as f32, 2, false);
+                let across = t.bar.pair((x + badge.0 as f32, y + badge.1 as f32)).1;
+                assert!(t.bar.pair((x, y)).1 >= 1.0 && across < t.bar.px(t.bar.high()), "{look:?} {edge:?}");
+            }
+            assert!(parts.iter().eq(pile(&t, On::Pill).icons.iter().map(|icon| icon.surface.visual())));
+            // A click on it is one on the pill.
+            let at = t.bar.shapes()[Part::Pill as usize];
+            let end = t.bar.pair((t.bar.run(at).0 + pill(&t) - 12.0, t.bar.pair((at.x, at.y)).1 + 20.0));
+            assert!(t.bar.beneath(end.0, end.1) == Some(Hit::Pill), "{look:?} {edge:?}");
+            // As a panel it has none, but where that is another glass.
+            hold(&mut t, 7, 7, Some(Panel::Home))?;
+            t.bar.open(Some(Panel::Home))?;
+            assert_eq!(t.bar.news.out, look == Look::Islands);
+            t.bar.open(None)?;
+            assert!(!t.bar.news.out);
+            hold(&mut t, 0, 0, None)?;
+            t.bar.say(&Face::Idle(lumbak_core::pill::Greeting::Morning), &mut t.icons, None)?;
+            assert_eq!((pill(&t), t.bar.lean()), (none, 0.0), "{look:?} {edge:?}");
+        }
+        Ok(())
+    }
+
+    /// With too many apps its pile is only the newest icon with the number, and whole again with room.
+    #[test]
+    fn a_full_row_has_the_newest_alone() -> Result<()> {
+        let mut t = trial(Look::Islands, Edge::Bottom, News::Pill, false)?;
+        hold(&mut t, 7, 7, None)?;
+        let whole = t.bar.pill_long();
+        for (pins, short) in [(18, true), (3, false)] {
+            let apps: Vec<_> = (0..pins).map(|n| lumbak_platform::wins::Button { app: Seen::app(n % 5) + &n.to_string(), windows: Vec::new(), recent: 0 }).collect();
+            t.bar.show(&t.painter, &mut t.icons, &apps, 0)?;
+            assert_eq!(t.bar.fit.narrow[OF as usize], short);
+            assert_eq!(t.bar.pill_long(), whole - if short { STEP } else { 0.0 });
+            assert_eq!(pile(&t, On::Pill).icons.iter().map(|icon| icon.at.unwrap().1).collect::<Vec<_>>(), [true, !short]);
+            looked_at(&t, &format!("pile-short-{short}"))?;
+        }
+        Ok(())
+    }
+
+    /// The number is lit until all have been seen, and then another takes its place; another more changes only the figures.
+    #[test]
+    fn the_number_is_quiet_once_seen() -> Result<()> {
+        let mut t = trial(Look::Islands, Edge::Bottom, News::Pill, false)?;
+        let badge = |t: &Seen| (pile(t, On::Pill).badge.is.1, pile(t, On::Pill).badge.on.visual().clone());
+        hold(&mut t, 2, 2, None)?;
+        let two = badge(&t);
+        hold(&mut t, 3, 1, None)?;
+        assert!(two == badge(&t) && two.0);
+        hold(&mut t, 3, 0, None)?;
+        assert!(!badge(&t).0 && badge(&t).1 != two.1);
+        Ok(())
+    }
+
+    /// The icon of who sent it goes from the card into the pile; with another there, or none, the card just goes.
+    #[test]
+    fn a_card_goes_into_the_pile() -> Result<()> {
+        let mut t = trial(Look::Islands, Edge::Bottom, News::Pill, false)?;
+        t.bar.say(&song(true), &mut t.icons, None)?;
+        assert!(t.bar.newest_at(&Seen::app(0)).is_none());
+        hold(&mut t, 2, 2, None)?;
+        assert!(t.bar.newest_at(&Seen::app(0)).is_some() && t.bar.newest_at(&Seen::app(1)).is_none());
+        let note = lumbak_core::pill::Notification { id: 1, title: "Somebody".into(), text: "Something they say".into(), sender: Seen::app(0), call: false };
+        let notice = Notice { note: &note, name: "Made-up mail", extra: None, more: 0, until: None };
+        t.bar.notice(&t.painter, Some(&notice), &mut t.icons)?;
+        assert!(t.bar.news.out);
+        let strips = std::env::var_os("LUMBAK_SHOTS").is_some();
+        for name in ["card", "goes"] {
+            if strips {
+                for (n, shot) in lumbak_compose::shots(&t.painter, &[&t.bar.screen], &[15, 60, 110, 170, 240, 310, 380, 450, 700])?.iter().enumerate() {
+                    shot.keep(&format!("pile-{name}-{n}"))?;
+                }
+            }
+            t.bar.notice(&t.painter, None, &mut t.icons)?;
+        }
+        assert!(!t.bar.news.out && !t.bar.noticed());
+        Ok(())
+    }
+
+    /// How it comes, takes another in, is seen, stays while the pill says something else, and goes: pictures for somebody to look at.
+    #[test]
+    fn pictures_of_its_way() -> Result<()> {
+        if std::env::var_os("LUMBAK_SHOTS").is_none() {
+            return Ok(());
+        }
+        for (edge, news) in [(Edge::Bottom, News::Pill), (Edge::Left, News::Pill), (Edge::Bottom, News::Clock)] {
+            let mut t = trial(Look::Islands, edge, news, false)?;
+            t.seen("way-before")?;
+            for (n, (many, new, face)) in [(1, 1, None), (2, 2, None), (2, 0, None), (2, 0, Some(song(true))), (2, 0, Some(timer())), (0, 0, None)].into_iter().enumerate() {
+                if let Some(face) = face {
+                    t.bar.say(&face, &mut t.icons, None)?;
+                }
+                hold(&mut t, many, new, None)?;
+                for (at, shot) in lumbak_compose::shots(&t.painter, &[&t.bar.screen], &[15, 45, 80, 130, 200, 300, 600])?.iter().enumerate() {
+                    shot.keep(&format!("way-{edge:?}-{news:?}-{n}-{at}").to_lowercase())?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Pictures of it, for somebody to look at: every edge and look, at some scales, with what the pill says and how many there are.
+    #[test]
+    fn pictures_of_the_pile() -> Result<()> {
+        if std::env::var_os("LUMBAK_SHOTS").is_none() {
+            return Ok(());
+        }
+        let only = std::env::var("LUMBAK_ONLY").unwrap_or_default();
+        let idle = || Face::Idle(lumbak_core::pill::Greeting::Morning);
+        for ((look, edge), scale) in all().flat_map(|of| [1.0, 1.25, 1.5].map(|scale| (of, scale))) {
+            for (place, notifications) in [("pill", News::Pill), ("own", News::Own), ("clock", News::Clock)] {
+                let name = format!("pile-{place}-{look:?}-{edge:?}-{}", scale * 100.0).to_lowercase();
+                if !name.contains(&only) {
+                    continue;
+                }
+                let mut t = scaled(Settings { look, position: edge, notifications, ..Settings::default() }, scale)?;
+                for (n, (many, new, face)) in [(1, 1, idle()), (2, 2, song(true)), (5, 0, timer()), (120, 9, song(true))].into_iter().enumerate() {
+                    t.bar.say(&face, &mut t.icons, None)?;
+                    hold(&mut t, many, new, None)?;
+                    t.seen(&format!("{name}-{n}"))?;
+                }
+            }
+        }
         Ok(())
     }
 

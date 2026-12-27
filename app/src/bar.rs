@@ -550,7 +550,7 @@ impl Bar {
         for face in &bar.faces {
             face.visual().SetOpacity(0.0)?;
             bar.pill.hold(face.visual())?;
-            bar.pill.rest(face.visual())?;
+            bar.news.lean.rests(&bar.pill, face.visual())?;
         }
         bar.music.on(&bar.pill, px(high))?;
         bar.loud.on(&bar.pill, px(high))?;
@@ -676,7 +676,7 @@ impl Bar {
         // Open, the pill is its panel: the same glass, its foot where it was. (At a side it leaves its row: `beside_row`; and
         // on one bar it stays as it is.)
         let open = self.open.filter(|_| !self.stands() && !self.apart());
-        let (pill_w, pill_h) = if open == Some(Panel::Home) { self.home_size() } else if let Some(card) = self.notice_size().filter(|_| !self.stands() && !self.apart()) { card } else { (self.swell.unwrap_or(self.pair(self.faces[0].size()).0 as f32), h) };
+        let (pill_w, pill_h) = if open == Some(Panel::Home) { self.home_size() } else if let Some(card) = self.notice_size().filter(|_| !self.stands() && !self.apart()) { card } else { (self.swell.unwrap_or(self.pill_long()), h) };
         let (status_w, status_h) = if open == Some(Panel::Quick) { self.quick_size() } else { (status_w, h) };
         // (In the status pill it takes no place of its own: it is at the end of that one.)
         let clock = if self.joined() { (0.0, h) } else if open == Some(Panel::Month) { self.dates_size() } else { (self.clock_long(), h) };
@@ -812,7 +812,7 @@ impl Bar {
                 self.comes_from(panel);
             }
         }
-        for (panel, small, big) in [(Panel::Home, &[self.faces[0].visual()][..], self.home.stand.visual()), (Panel::Quick, &self.status_ends()[..], self.quick.stand.visual()), (Panel::Month, &[self.news.day.visual()][..], self.dates.stand.visual())] {
+        for (panel, small, big) in [(Panel::Home, &[self.faces[0].visual()][..], self.home.stand.visual()), (Panel::Quick, &self.status_ends()[..], self.quick.stand.visual()), (Panel::Month, &self.day_ends()[..], self.dates.stand.visual())] {
             let (was, is) = (self.open == Some(panel), to == Some(panel));
             if was != is {
                 // (On one bar what the panel came out of stays as it was.)

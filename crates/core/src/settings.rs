@@ -276,12 +276,12 @@ fn primary(language: u16) -> u16 {
 /// Where the notifications are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum News {
-    /// In the main pill's panel.
+    /// In the main pill: their icons at its end, and all of them in its panel.
     #[default]
     Pill,
     /// In a pill of their own, that is there only while there are any (`Widget::Notes`).
     Own,
-    /// In the clock's panel, with a mark by the time while there are any not seen yet.
+    /// In the clock's panel, with their icons by the time while there are any.
     Clock,
 }
 

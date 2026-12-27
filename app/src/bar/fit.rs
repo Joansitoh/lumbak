@@ -59,7 +59,7 @@ impl Bar {
         let (gap, end) = (self.px(GAP), self.px(self.end_air()));
         let shown: Vec<_> = self.widgets.iter().map(|w| w.widths()).collect();
         let (pill, words) = self.pill_wide();
-        let widths = [pill, self.px(self.first()) + self.px(SLOT) * apps as f32 + self.px(PAD), self.signs_width() + 2.0 * self.px(self.end_air() - 5.0), self.day_long() + 2.0 * end];
+        let widths = [pill, self.px(self.first()) + self.px(SLOT) * apps as f32 + self.px(PAD), self.signs_width() + 2.0 * self.px(self.end_air() - 5.0), self.day_whole() + 2.0 * end];
         let others = shown.iter().filter(|w| w.0 > 0.0).count();
         // (With the clock in the status pill there is one pill less, and one end of it.)
         let (joined, saved) = if self.joined() { (1, gap + self.px(self.end_air() - 5.0) - self.px(joined::JOINT)) } else { (0, 0.0) };
@@ -70,6 +70,8 @@ impl Bar {
         for (saves, (whole, narrow)) in row.widgets.iter_mut().zip(shown) {
             *saves = whole - narrow;
         }
+        // (The notifications have the same short way wherever they are.)
+        row.widgets[Widget::Notes as usize] += self.pile_saves();
         fit::compress(&row)
     }
 
