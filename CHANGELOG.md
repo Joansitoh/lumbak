@@ -40,6 +40,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- When a notification shrinks into the pill, or grows out of it, its picture, title and text travel to their new place instead of vanishing and showing up again.
 - The welcome tour and the move from your old bar are far more animated. Lumbak looks at your pointer, reacts to what you choose and to a click, dozes off if you leave it alone, and jumps onto your taskbar at the end. You can skip straight to the offer to bring your settings.
 - The main pill opens up as the pinned player comes back into it, and draws in as it leaves.
 - The song on the main pill takes one line, the artist beside the title, with simpler waves in the color of its cover.

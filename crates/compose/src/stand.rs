@@ -112,6 +112,17 @@ impl Piece {
         self.surface.visual().SetOffset(Vector3 { X: x, Y: -up, Z: 0.0 })
     }
 
+    /// From `from` times its size to `to` times, about its top left corner, as `swing` says: with [`Piece::go`], all of it goes
+    /// from one place to another of another size.
+    pub fn size(&self, from: f32, to: f32, swing: Swing) -> Result<()> {
+        let visual = self.surface.visual();
+        visual.SetCenterPoint(Vector3::default())?;
+        for name in [h!("Scale.X"), h!("Scale.Y")] {
+            visual.StartAnimation(name, &swing.spring(&visual.Compositor()?, &mut Motion::rest(from), to, 1.0)?)?;
+        }
+        Ok(())
+    }
+
     /// Be there now, whatever was taking it somewhere: for one in the hand, that follows the pointer.
     pub fn hold(&self, x: f32, up: f32) -> Result<()> {
         *self.x.borrow_mut() = (x, Motion::rest(x));

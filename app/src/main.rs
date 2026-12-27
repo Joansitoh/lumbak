@@ -1009,8 +1009,12 @@ impl Mind {
         for (i, bar) in bars.iter_mut().enumerate() {
             bar.noted(painter, new > 0)?;
             bar.heard(painter, icons, &from, new)?;
-            // (On a card of its own a notification covers nothing the pill says.)
-            bar.notice(painter, self.notice(now).filter(|_| reader.is_none_or(|on| on == i)).as_ref(), icons)?;
+            // (On a card of its own a notification covers nothing the pill says. And a card that goes is told what it goes into.)
+            let notice = self.notice(now).filter(|_| reader.is_none_or(|on| on == i));
+            if notice.is_none() {
+                bar.say(&face, icons, self.cover.as_ref())?;
+            }
+            bar.notice(painter, notice.as_ref(), icons)?;
             bar.say(if bar.noticed() { &behind } else { &face }, icons, self.cover.as_ref())?;
             if bar.playing() {
                 bar.hear(self.more(bar.sings()));

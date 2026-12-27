@@ -128,6 +128,8 @@ the screen it grows beside the bar, as the panels do. What goes on meanwhile is 
 - The ring is one animation of the compositor's (`Level::drain`), told when the time starts and not again. With the pointer on the card, or
   while it is answered, it fills and stops, and then all the time starts again.
 - With more than one monitor all of them have it, but while it is read or answered on one (`reader`, in `main.rs`) the others only say it in their row.
+- What the card and that row both have (the picture, the title, the text) is one thing that goes from one to the other and changes
+  size; only the rest comes and goes (`said_line`).
 - The next one waits (`State::turn`): the card says how many do, five at most (of more, the oldest are only in the panel), and goes from one to the next
   without closing. One put away anywhere else leaves it too.
 - A call (`scenario="incomingCall"` in the toast) goes before the rest and stays until it is answered or gone. Its buttons are green and red only

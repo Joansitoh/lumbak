@@ -124,6 +124,9 @@ fn tidy_soon() {
 pub const WHITE: Color = Color { A: 255, R: 255, G: 255, B: 255 };
 const TINT: Color = Color { A: 120, R: 22, G: 26, B: 34 };
 
+/// The picture of a face of the pill, from the pill's end to it, and from it to the words. px at 100 %.
+const FACE: (f32, f32, f32) = (26.0, 9.0, 10.0);
+
 // The look, in logical px.
 /// How high the islands are. (A flat bar has its own: `flat::HEIGHT`, and `Bar::high` says which.)
 const HEIGHT: f32 = 36.0;
@@ -1250,10 +1253,10 @@ impl Bar {
     /// those limits.
     // ponytail: the picture's corners are square. Round ones when pictures can be cut to a shape.
     fn card(&self, image: Option<&Icon>, glyph: char, title: &str, text: &str, (least, most): (f32, f32)) -> Result<()> {
-        let (h, side, edge) = (self.px(self.high()), self.px(26.0), self.px(9.0));
+        let (h, side, edge) = (self.px(self.high()), self.px(FACE.0), self.px(FACE.1));
         let (tw, sw) = (self.face.measure(title)?.0, self.dim.measure(text)?.0);
         let room = tw.max(sw).clamp(self.px(least), self.px(most));
-        let x = edge + side + self.px(10.0);
+        let x = edge + side + self.px(FACE.2);
         self.faces[0].resize((x + room + self.px(16.0)) as u32, h as u32)?;
         self.faces[0].paint(|dc| {
             match image {
@@ -1272,15 +1275,21 @@ impl Bar {
 
     /// Two lines at `x` in a face, one over the other in its middle; or the first alone.
     fn lines(&self, dc: &Context, title: &str, text: &str, x: f32, room: f32) -> Result<()> {
-        let (h, th, sh) = (self.px(self.high()), self.face.measure(title)?.1, self.dim.measure(text)?.1);
+        let (top, second) = self.line_tops(title, text)?;
+        self.face.draw(dc, title, x, top, room)?;
+        if text.is_empty() { Ok(()) } else { self.dim.draw(dc, text, x, second, room) }
+    }
+
+    /// How far down each of the two is.
+    fn line_tops(&self, title: &str, text: &str) -> Result<(f32, f32)> {
+        let (h, th) = (self.px(self.high()), self.face.measure(title)?.1);
         if text.is_empty() {
-            return self.face.draw(dc, title, x, ((h - th) / 2.0).round(), room);
+            return Ok((((h - th) / 2.0).round(), h));
         }
         // (Closer than their line boxes, which have air of their own: the two read as one thing.)
         let closer = self.px(3.0);
-        let top = ((h - th - sh + closer) / 2.0).round();
-        self.face.draw(dc, title, x, top, room)?;
-        self.dim.draw(dc, text, x, top + th - closer, room)
+        let top = ((h - th - self.dim.measure(text)?.1 + closer) / 2.0).round();
+        Ok((top, top + th - closer))
     }
 
     /// The size tray icons are wanted at here, px.

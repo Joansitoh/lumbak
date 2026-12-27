@@ -9,7 +9,7 @@
 use super::home::{self, Key, Pieces, RAISED, Told};
 use super::reply::{self, Answer};
 use super::*;
-use lumbak_compose::{Level, Ring};
+use lumbak_compose::{Level, Ring, leave_in, stay};
 use lumbak_core::code;
 use lumbak_core::pill::Notification;
 use lumbak_core::toast::{Extra, Tone};
@@ -44,6 +44,10 @@ const BIG: f32 = 24.0;
 const NEXT: u32 = 65;
 const SMALL: f32 = 32.0;
 const NEAR: f32 = 10.0;
+/// Between a card and the line of the pill that says the same: when that line comes, under what has gone there, and when that
+/// goes. In ms.
+const COMES: u32 = 260;
+const GOES: u32 = 370;
 /// Of those that take a call and turn it down. (And of a code that is copied, the first.)
 const GOOD: Color = Color { A: 255, R: 24, G: 134, B: 75 };
 const BAD: Color = Color { A: 255, R: 205, G: 47, B: 47 };
@@ -191,6 +195,8 @@ impl Bar {
         let icon = icons.get(&n.note.sender, px(if code.is_some() { SMALL } else { SENDER }) as u32);
         let said = (n.note.clone(), n.more, n.extra.cloned().unwrap_or_default(), icon.is_some());
         let opening = self.notice.is_none();
+        // (The pill says it already: that line becomes the card.)
+        let from = if opening { self.said_line(n.note.id)? } else { None };
         let mut card = match self.notice.take() {
             Some(card) => card,
             None => self.new_card(painter)?,
@@ -257,28 +263,14 @@ impl Bar {
         let mut told = Told { stand: &card.pieces.stand, old: std::mem::take(&mut card.pieces.parts), parts: Vec::new() };
         // (A code is a card of another kind, as if it had more rows than any.)
         let kind = if code.is_some() { usize::MAX } else { many };
-        told.show(Key::Note(id, kind), (0.0, 0.0), (wide, high), format!("{title}\n{text}\n{}\n{}", icon.is_some(), reply::says(extra)), &mut |dc, spots| {
+        told.show(Key::Note(id, kind), (0.0, 0.0), (wide, high), reply::says(extra), &mut |dc, spots| {
             spots.push((Shape { x: 0.0, y: 0.0, w: wide, h: high, r: 0.0 }, Spot::Note(id)));
             for (n, at) in digits.iter().enumerate() {
                 fill(dc, *at, RAISED)?;
                 digit(dc, n, *at)?;
             }
-            let at = Shape { x: edge, y: if code.is_some() { foot } else { edge }, w: side, h: side, r: self.corner((side * CURVE / SENDER).round()) };
-            match icon {
-                Some(p) => lumbak_compose::cover(dc, &p.bgra, (p.w, p.h), at)?,
-                // Whoever sent it has no picture anywhere: a bell, as Windows puts its own.
-                None => {
-                    fill(dc, at, RAISED)?;
-                    let (w, h) = self.glyph.measure("\u{EA8F}")?;
-                    self.glyph.draw(dc, "\u{EA8F}", at.x + ((side - w) / 2.0).round(), at.y + ((side - h) / 2.0).round(), f32::MAX)?
-                }
-            }
-            face.draw(dc, title, left, top + nh, room)?;
             if code.is_some() {
                 return Ok(());
-            }
-            if !text.is_empty() {
-                dim.write(dc, text, (left, top + nh + th), room, 2)?;
             }
             let parts = reply::parts(id, extra, (left, foot), wide - left - edge, &rows, &plain)?;
             for (at, spot) in &parts {
@@ -293,6 +285,24 @@ impl Bar {
             spots.extend(parts);
             Ok(())
         })?;
+        told.show(Key::Face(n.note.sender.clone()), (edge, if code.is_some() { foot } else { edge }), (side, side), format!("{side} {}", icon.is_some()), &mut |dc, _| {
+            let at = Shape { x: 0.0, y: 0.0, w: side, h: side, r: self.corner((side * CURVE / SENDER).round()) };
+            match icon {
+                Some(p) => lumbak_compose::cover(dc, &p.bgra, (p.w, p.h), at),
+                // Whoever sent it has no picture anywhere: a bell, as Windows puts its own.
+                None => {
+                    fill(dc, at, RAISED)?;
+                    let (w, h) = self.glyph.measure("\u{EA8F}")?;
+                    self.glyph.draw(dc, "\u{EA8F}", ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX)
+                }
+            }
+        })?;
+        let (tw, tall) = face.measure(title)?;
+        told.show(Key::Named(title.into()), (left, top + nh), (tw.min(room).ceil().max(1.0), tall.ceil()), room.to_string(), &mut |dc, _| face.draw(dc, title, 0.0, 0.0, room))?;
+        if sh > 0.0 {
+            let one = sh < 1.5 * dim.measure("0")?.1;
+            told.show(Key::Said(text.into(), one), (left, top + nh + th), (room, sh.ceil()), String::new(), &mut |dc, _| dim.write(dc, text, (0.0, 0.0), room, 2))?;
+        }
         if nh > 0.0 {
             // (However long the name is, how many wait is seen.)
             let dot = if name.is_empty() || more.is_empty() { "" } else { " · " };
@@ -359,6 +369,38 @@ impl Bar {
         card.pieces.size = (wide, high);
         self.notice = Some(card);
 
+        let low = px(self.high());
+        if let (Some([face, title, text]), Some(card)) = (from, &mut self.notice) {
+            // (One that was still on its way into that line gives it up.)
+            self.gone.retain(|gone| !gone.is::<Card>());
+            card.pieces.stand.tall(low, None)?;
+            for part in &parts {
+                match part.key {
+                    Key::Face(_) => part.piece.put(face.0, face.1)?,
+                    Key::Named(_) => part.piece.put(title.0, title.1)?,
+                    Key::Said(..) => part.piece.put(text.0, text.1)?,
+                    _ => part.piece.put(part.x, high - part.y)?,
+                }
+            }
+            card.pieces.parts = parts;
+            stay(card.pieces.stand.visual())?;
+            leave_in(self.faces[0].visual(), 40)?;
+            self.screen.keep_over();
+            self.lay()?;
+            let (swing, small) = (self.pill.swing(), px(FACE.0));
+            let Some(card) = &self.notice else { return Ok(()) };
+            card.pieces.stand.tall(high, Some(swing))?;
+            for home::Part { key, piece, x, y, .. } in &card.pieces.parts {
+                match key {
+                    Key::Face(_) => piece.size(small / piece.surface.size().0 as f32, 1.0, swing).and(piece.go(*x, high - y, swing))?,
+                    Key::Named(_) | Key::Said(_, true) => piece.go(*x, high - y, swing)?,
+                    // (The line had only some of it.)
+                    Key::Said(_, false) => piece.surface.enter_after(0, 0.0, 0.0).and(piece.go(*x, high - y, swing))?,
+                    _ => piece.surface.enter_after(150, 0.0, px(10.0))?,
+                }
+            }
+            return self.stage();
+        }
         if opening {
             for part in &parts {
                 part.piece.put(part.x, high - part.y)?;
@@ -389,7 +431,7 @@ impl Bar {
                         last.piece.go(last.x, high - last.y, swing)?;
                         part.piece.surface.cross(&last.piece.surface, 180)?;
                     }
-                    None => part.piece.surface.enter_after(60, 0.0, by)?,
+                    None => part.piece.surface.enter_after(150, 0.0, by)?,
                 }
             } else {
                 part.piece.go(part.x, high - part.y, swing)?;
@@ -423,11 +465,52 @@ impl Bar {
         Ok(Card { pieces, spots: Vec::new(), glass, level, ring, small, cross, big, until: None, code: None, copied: None, green: Vec::new(), said: None })
     }
 
+    /// The pill says that notification in its line, or is about to: where the picture, the title and the text are there, on a card's
+    /// stand (from its left, and up from its foot).
+    fn said_line(&self, id: u32) -> Result<Option<[(f32, f32); 3]>> {
+        let Some(Face::Notification(n)) = self.said.as_ref().filter(|_| self.is_row()) else { return Ok(None) };
+        if n.id != id {
+            return Ok(None);
+        }
+        let (h, side, edge) = (self.px(self.high()), self.px(FACE.0), self.px(FACE.1));
+        let left = ((self.px(WIDE) - self.faces[0].size().0 as f32) / 2.0).round();
+        let up = h - ((h - side) / 2.0).round();
+        let (words, (title, text)) = (left + edge + side + self.px(FACE.2), self.line_tops(&n.title, &n.text)?);
+        Ok(Some([(left + edge, up), (words, h - title), (words, h - text)]))
+    }
+
     /// The card closes into the pill, and what that says comes back.
     pub(super) fn notice_away(&mut self) -> Result<()> {
-        let Some(card) = self.notice.take() else { return Ok(()) };
+        let Some(mut card) = self.notice.take() else { return Ok(()) };
         if self.draft.take().is_some() {
             self.start_caret(true)?;
+        }
+        // The pill says the same in a line: what is in both goes from one to the other, and only the rest goes away.
+        let id = card.said.as_ref().map(|said| said.0.id);
+        if let Some([face, title, text]) = id.map_or(Ok(None), |id| self.said_line(id))? {
+            self.lay()?;
+            let (swing, small) = (self.pill.swing(), self.px(FACE.0));
+            card.pieces.stand.tall(self.px(self.high()), Some(swing))?;
+            card.pieces.point(&[], None)?;
+            for home::Part { key, piece, .. } in &card.pieces.parts {
+                match key {
+                    Key::Face(_) => piece.size(1.0, small / piece.surface.size().0 as f32, swing).and(piece.go(face.0, face.1, swing))?,
+                    Key::Named(_) => piece.go(title.0, title.1, swing)?,
+                    Key::Said(_, one) => {
+                        piece.go(text.0, text.1, swing)?;
+                        piece.surface.fade_after(if *one { GOES } else { 0 }, 0.0)?;
+                        continue;
+                    }
+                    _ => {
+                        piece.surface.leave()?;
+                        continue;
+                    }
+                }
+                piece.surface.fade_after(GOES, 0.0)?;
+            }
+            self.faces[0].fade_after(COMES, 1.0)?;
+            self.bin(card);
+            return self.stage();
         }
         leave(card.pieces.stand.visual())?;
         match &card.glass {
@@ -536,9 +619,9 @@ mod tests {
         comes(&mut t, &one, Some(&extra), 0)?;
         let body = |t: &Seen| t.bar.notice.as_ref().unwrap().pieces.parts.iter().map(|p| p.new).collect::<Vec<_>>();
         comes(&mut t, &one, Some(&extra), 0)?;
-        assert_eq!(body(&t), [true; 3], "it isn't gone through");
+        assert_eq!(body(&t), [true; 6], "it isn't gone through");
         comes(&mut t, &one, Some(&extra), 1)?;
-        assert_eq!(body(&t), [false, true, false]);
+        assert_eq!(body(&t), [false, false, false, false, true, false]);
         Ok(())
     }
 
@@ -565,6 +648,42 @@ mod tests {
             assert_eq!(cards(&mut bars)?, [n == 0, n == 1]);
             bars[n].pointer = None;
             assert_eq!(cards(&mut bars)?, [true, true]);
+        }
+        Ok(())
+    }
+
+    /// From the card to the line of the pill that says the same, and back: the picture and the title are never two nor none.
+    /// (With LUMBAK_SHOTS, pictures of its way for somebody to look at.)
+    #[test]
+    fn what_both_have_goes_from_one_to_the_other() -> Result<()> {
+        for (look, edge, scale) in [(Look::Islands, Edge::Bottom, 1.0), (Look::Islands, Edge::Top, 1.5), (Look::Islands, Edge::Left, 1.0), (Look::Base, Edge::Bottom, 1.0)] {
+            let mut t = seen(look, edge, scale)?;
+            let (one, extra) = (note(1, "Somebody", "Something they say"), carries(&[("Open it", Tone::Plain)], false));
+            let line = |t: &mut Seen| t.bar.say(&Face::Notification(one.clone()), &mut t.icons, None);
+            comes(&mut t, &one, Some(&extra), 0)?;
+            assert!(t.bar.said_line(1)?.is_none(), "the pill says something else");
+            line(&mut t)?;
+            let row = look == Look::Islands && !edge.stands();
+            assert_eq!((t.bar.said_line(1)?.is_some(), t.bar.said_line(2)?.is_some()), (row, false), "{look:?} {edge:?}");
+            if std::env::var_os("LUMBAK_SHOTS").is_none() || !row {
+                goes(&mut t)?;
+                assert!(!t.bar.noticed());
+                comes(&mut t, &one, Some(&extra), 0)?;
+                assert!(t.bar.noticed() && !t.bar.gone.iter().any(|gone| row && gone.is::<Card>()), "{look:?} {edge:?}");
+                continue;
+            }
+            const TIMES: [u64; 8] = [15, 45, 80, 120, 170, 220, 290, 600];
+            let keep = |t: &Seen, name: &str| -> Result<()> {
+                for (n, shot) in lumbak_compose::shots(&t.painter, &[&t.bar.screen], &TIMES)?.iter().enumerate() {
+                    shot.keep(&format!("line-{edge:?}-{name}-{n}").to_lowercase())?;
+                }
+                Ok(())
+            };
+            keep(&t, "card")?;
+            goes(&mut t)?;
+            keep(&t, "away")?;
+            comes(&mut t, &one, Some(&extra), 0)?;
+            keep(&t, "back")?;
         }
         Ok(())
     }

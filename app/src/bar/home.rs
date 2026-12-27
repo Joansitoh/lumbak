@@ -305,8 +305,12 @@ pub(super) enum Key {
     /// A piece of the big player.
     Big(player::What),
     /// On the card of a notification that has just come (`notice.rs`): who sends it, with how many more wait; and what puts
-    /// it away.
+    /// it away. And what stays seen when the card closes into the pill's line, and from one of the same to the next: the sender's
+    /// picture, the title, and the text (and whether that is one line).
     Sender(String, usize),
+    Face(String),
+    Named(String),
+    Said(String, bool),
     Cross,
     /// What copies the code that one brings; and the same once it is copied.
     Copy(u32, bool),

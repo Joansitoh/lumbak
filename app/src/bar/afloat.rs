@@ -185,7 +185,7 @@ impl Bar {
     }
 
     /// Its pills are beside each other, each a glass: one that grows has the others give way.
-    fn is_row(&self) -> bool {
+    pub(super) fn is_row(&self) -> bool {
         !self.stands() && !self.apart()
     }
 
