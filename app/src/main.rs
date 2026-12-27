@@ -117,6 +117,7 @@ mod hand;
 mod install;
 mod lang;
 mod load;
+mod lyrics;
 mod migrate;
 mod mixer;
 mod overflow;
@@ -291,6 +292,8 @@ const WM_ORDER: u32 = WM_APP + 62;
 static ORDER: AtomicBool = AtomicBool::new(false);
 /// A step of `--fake-player`.
 const WM_PLAYER: u32 = WM_APP + 69;
+/// The lyrics of what is playing have come, or it is known that they won't.
+const WM_LYRICS: u32 = WM_APP + 70;
 /// Posted when there is something new to know of the sound of the windows in the previews (see `cards`).
 const WM_SOUNDS: u32 = WM_APP + 31;
 /// The notifications as last read, newest first (none until the first read), and what is playing
@@ -885,7 +888,7 @@ impl Mind {
             bar.noted(painter, some)?;
             bar.say(&face, icons, self.cover.as_ref())?;
             if bar.playing() {
-                bar.hear(self.more());
+                bar.hear(self.more(bar.sings()));
             }
             match bar.opened() {
                 Some(Panel::Home) => self.home(|home| bar.head(painter, home, icons))?,
@@ -906,9 +909,11 @@ impl Mind {
         Ok(())
     }
 
-    /// What the big player shows besides that.
-    fn more(&self) -> player::Now {
-        player::Now { sound: self.state.media.as_ref().and_then(|track| mixer::of(&track.app)), ..self.more.clone() }
+    /// What the big player shows besides that; with the lyrics, which are looked for then, if it `sings`.
+    fn more(&self, sings: bool) -> player::Now {
+        let track = self.state.media.as_ref();
+        let song = |track: &pill::Track| lumbak_core::lyrics::Song { title: track.title.clone(), artist: track.artist.clone(), length: self.played.map(|p| p.length) };
+        player::Now { sound: track.and_then(|track| mixer::of(&track.app)), lyrics: track.filter(|_| sings).map(|track| lyrics::of(song(track))), ..self.more.clone() }
     }
 
     /// What the pill's panel shows now.
@@ -1415,22 +1420,27 @@ fn home(bar: &mut Bar, engine: &Engine, painter: &Painter, start: &mut Start, pi
 fn let_go(bars: &mut [Bar], i: usize, painter: &Painter, mind: &mut Mind, icons: &mut Icons, fake: bool, trial: bool) -> Result<bool> {
     let Some(bar) = bars.get_mut(i) else { return Ok(false) };
     if let Some(there) = bar.sought() {
-        if fake || trial {
-            eprintln!("would do: {:?} to {}", Spot::Seek, played::figures(there.at));
-        } else {
-            std::thread::spawn(move || {
-                if !media::seek(there.at) {
-                    post(WM_MEDIA);
-                }
-            });
-        }
-        // (In a trial over what really plays, it goes back to where that is.)
-        if fake || !trial {
-            mind.played = Some(there);
-            mind.speak(painter, bars, icons)?;
-        }
+        seek(there, mind, fake, trial);
+        mind.speak(painter, bars, icons)?;
     }
     bars[i].drop_slider()
+}
+
+/// What is playing goes on from there, in its player and in what we show of it.
+fn seek(there: Played, mind: &mut Mind, fake: bool, trial: bool) {
+    if fake || trial {
+        eprintln!("would do: {:?} to {}", Spot::Seek, played::figures(there.at));
+    } else {
+        std::thread::spawn(move || {
+            if !media::seek(there.at) {
+                post(WM_MEDIA);
+            }
+        });
+    }
+    // (In a trial over what really plays, it goes back to where that is.)
+    if fake || !trial {
+        mind.played = Some(there);
+    }
 }
 
 /// The Start menu opens on that bar, of the kind the user chose, once `start_asked` says so.
@@ -1743,6 +1753,7 @@ fn run() -> Result<()> {
     // Whether Windows' banners were to be off when last looked at (see `hush`).
     let mut hushed = None;
     TRIAL.store(trial, Relaxed);
+    _ = lyrics::KEPT.set(data.join("lyrics"));
     let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || player_plays { || {} } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
     mark("the readers and the cards");
@@ -2373,10 +2384,12 @@ fn run() -> Result<()> {
                     tune(&mut bars, &painter, heard, &tuned, leaving)?;
                 }
                 hush(&explorer, &data, &chosen, real && !fake, &mut hushed);
+            } else if m.hwnd.is_invalid() && m.message == WM_LYRICS {
+                mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_MEDIA_READ {
                 playing.came();
                 let (track, picture) = MEDIA.lock().unwrap().clone();
-                mind.more = track.as_ref().map_or_else(Default::default, |t| player::Now { cover: LARGE.lock().unwrap().clone(), previous: t.can_previous, next: t.can_next, shuffle: t.shuffle, repeat: t.repeat, sound: None });
+                mind.more = track.as_ref().map_or_else(Default::default, |t| player::Now { cover: LARGE.lock().unwrap().clone(), previous: t.can_previous, next: t.can_next, shuffle: t.shuffle, repeat: t.repeat, sound: None, lyrics: None });
                 mind.played = track.as_ref().and_then(|t| Played::new(t.position?, t.read, t.length?, if t.playing { t.rate } else { 0.0 }, t.can_seek));
                 mind.state.media = track.map(|t| pill::Track { title: t.title, artist: t.artist, app: t.app, playing: t.playing });
                 mind.cover = picture;
@@ -2968,6 +2981,10 @@ fn run() -> Result<()> {
                             }
                             continue;
                         }
+                        if let Some(Hit::Home(Spot::Verses)) = bars[i].hit(at.0, at.1) {
+                            bars[i].roll_lyrics(&painter, notches)?;
+                            continue;
+                        }
                         // So does the line of its app's in the big player.
                         if let Some(Hit::Home(spot @ Spot::App(id))) = bars[i].hit(at.0, at.1) {
                             if let Some(now) = mixer::level(id) {
@@ -3184,11 +3201,22 @@ fn run() -> Result<()> {
                                 match spot {
                                     // The music opens the big player (a flat bar has none: there its app comes, below).
                                     Spot::Player if !bars[i].flat() => {
-                                        mind.home(|home| bars[i].play_big(&painter, home, mind.more(), &mut icons))?;
+                                        mind.home(|home| bars[i].play_big(&painter, home, mind.more(false), &mut icons))?;
                                         if !fake {
                                             playing.changed(); // (for its picture, bigger)
                                         }
                                         tuning.changed(); // (for where the sound can go, one click from there)
+                                    }
+                                    // Its lyrics, and back to its cover; and from one of their lines.
+                                    Spot::Lyrics | Spot::Back if spot == Spot::Lyrics || bars[i].sings() => {
+                                        lyrics::again();
+                                        let on = !bars[i].sings();
+                                        bars[i].sing(on);
+                                    }
+                                    Spot::Verses => {
+                                        if let Some(there) = bars[i].line_there(y) {
+                                            seek(there, &mut mind, fake, trial);
+                                        }
                                     }
                                     Spot::Back => {
                                         bars[i].shrink()?;

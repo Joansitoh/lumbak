@@ -1,8 +1,10 @@
 //! `--fake-player`: the big player by itself, with made-up songs. It opens from the pill's panel, goes through what it can
 //! show, and all is as before: the clicks are posted to it, and no player, no sound and no server is asked anything.
+use crate::lyrics::Said;
 use crate::songs::{ask_of, play};
 use crate::{Icon, WM_PLAYER, media};
 use lumbak_compose::PAINTS;
+use lumbak_core::lyrics::{Line, Lyrics};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
@@ -12,13 +14,30 @@ pub const OPEN: usize = 0;
 pub const SHUT: usize = 1;
 /// (And from here on, what is clicked.)
 pub const CLICKS: usize = 2;
-pub const SPOTS: [crate::Spot; 4] = [crate::Spot::Player, crate::Spot::Shuffle, crate::Spot::Repeat, crate::Spot::Back];
+pub const SPOTS: [crate::Spot; 6] = [crate::Spot::Player, crate::Spot::Shuffle, crate::Spot::Repeat, crate::Spot::Back, crate::Spot::Lyrics, crate::Spot::Verses];
 /// (The line in the hand, at so many hundredths; and let go.)
 pub const HOLD: usize = 100;
 pub const DROP: usize = 201;
 
 /// The first of the made-up apps of the mixer (`mixer::made_up`), so that it has a volume.
 const APP: &str = r"shell:AppsFolder\MSEdge";
+
+/// The song with no picture, which has no lyrics either; and the one whose words are timed.
+const BARE: &str = "Without a picture";
+const FIRST: &str = "A made-up song";
+const LONG: &str = "Another one, with a name so long that it has no room at all";
+
+/// In place of what a server would say of that song: lines from its first minute on.
+pub fn lyrics(title: &str) -> Said {
+    let texts = ["Here is a line that nobody wrote", "and here comes another", "a longer one, for it to go on to a second line and see how it stands", "then a short one", "and it goes on", "with nothing to say", "until the last"];
+    let line = |n: usize| {
+        let (text, at) = (texts[n % texts.len()], Duration::from_millis(60_000 + 1_400 * n as u64));
+        let begins = text.split(' ').scan(0, |from, word| Some(std::mem::replace(from, *from + word.len() + 1)));
+        let words = begins.enumerate().map(|(i, from)| (at + Duration::from_millis(90 * i as u64), from));
+        Line { at, text: text.into(), words: if title == FIRST { words.collect() } else { Vec::new() } }
+    };
+    Said::Here(Arc::new(if title == BARE { Lyrics::Missing } else { Lyrics::Timed((0..40).map(line).collect()) }))
+}
 
 /// A disc over the dusk of two colours.
 fn picture(top: [f32; 3], foot: [f32; 3]) -> Option<Arc<Icon>> {
@@ -54,25 +73,28 @@ pub fn pretend() {
         let click = |n: usize| ask(CLICKS + n);
         let (dusk, sea) = (picture([236.0, 120.0, 60.0], [90.0, 30.0, 60.0]), picture([40.0, 130.0, 190.0], [10.0, 50.0, 90.0]));
         step("a song, and the panel opens", 1200, &|| {
-            song("A made-up song", 72, true, &dusk);
+            song(FIRST, 72, true, &dusk);
             ask(OPEN);
         });
-        step("a click on its card: the big player", 2600, &|| click(0));
+        step("a click on its card: the big player", 1600, &|| click(0));
         step("in no order, and again", 900, &|| {
             click(1);
             click(2);
         });
-        step("another song crosses it", 1800, &|| song("Another one, with a name so long that it has no room at all", 0, true, &sea));
-        step("paused", 900, &|| song("Another one, with a name so long that it has no room at all", 2, false, &sea));
-        step("and with no picture: its app's icon", 1500, &|| song("Without a picture", 30, true, &None));
-        step("the line in the hand", 900, &|| {
+        step("its lyrics: the cover goes to its corner", 3000, &|| click(4));
+        step("a click on a line", 800, &|| click(5));
+        step("another song crosses it", 1700, &|| song(LONG, 63, true, &sea));
+        step("paused", 600, &|| song(LONG, 65, false, &sea));
+        step("and with no picture and no lyrics: its app's icon", 1000, &|| song(BARE, 30, true, &None));
+        step("back to its cover", 1000, &|| click(4));
+        step("the line in the hand", 500, &|| {
             for at in (15..=70).step_by(5) {
                 ask(HOLD + at);
                 std::thread::sleep(Duration::from_millis(30));
             }
             ask(DROP);
         });
-        step("back to the panel", 1200, &|| click(3));
+        step("back to the panel", 1000, &|| click(3));
         step("which shuts, and nothing plays", 800, &|| {
             ask(SHUT);
             play(None, None);

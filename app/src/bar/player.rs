@@ -3,11 +3,16 @@
 //! glass: while it shows, the bar's `home` is this one's pieces and the panel's own wait aside, so that all that knows of
 //! the panel (where it is, what is under the pointer, the line of the song and its seconds) is told nothing.
 use super::*;
-use lumbak_compose::Veil;
+use lumbak_compose::{Swing, Veil};
 use lumbak_core::cover::main_colour;
 use lumbak_core::tint;
 use lumbak_platform::media::Repeat;
 use std::sync::atomic::AtomicBool;
+use verses::Verses;
+
+// (Of this one: it is told with it.)
+#[path = "verses.rs"]
+mod verses;
 
 /// How big it is, where there is room; and from its side to what it says.
 const WIDE: f32 = 360.0;
@@ -30,8 +35,16 @@ const BESIDE: f32 = 78.0;
 const SIGN: f32 = 40.0;
 /// The app's icon where there is no cover.
 const APP: f32 = 96.0;
+/// How slowly the cover goes to its corner and back: seen, and there in under half a second.
+const TRAVELS: f32 = 0.06;
 /// The knob of the volume.
 const KNOB: f32 = 5.0;
+/// With the lyrics: from the top to the cover, its side and its corners' radius; from it to the names; and from it down to the
+/// lines, and from them to the song's.
+const HEAD: f32 = 56.0;
+const LITTLE: (f32, f32) = (52.0, 8.0);
+const SIDE: f32 = 14.0;
+const UNDER: f32 = 10.0;
 /// Of nothing in particular: under a song with no picture.
 const CALM: [u8; 3] = [58, 62, 74];
 
@@ -52,6 +65,8 @@ pub struct Now {
     pub repeat: Option<Repeat>,
     /// How loud its app is: its number in the mixer, 0 to 1, and whether it is muted.
     pub sound: Option<(isize, f32, bool)>,
+    /// Its lyrics, or that they are being looked for: told only while they show ([`Bar::sings`]).
+    pub lyrics: Option<crate::lyrics::Said>,
 }
 
 /// Its pieces. (The song's line is the panel's own `Key::Along`.)
@@ -67,6 +82,7 @@ pub enum What {
     Sound(isize),
     /// A button of the last row, by its place in it.
     Shuffle(bool),
+    Lyrics(bool),
     Outputs,
     Repeat(Repeat),
 }
@@ -81,7 +97,11 @@ pub struct Player {
     melt: Veil,
     /// What the cover is in, and that.
     slot: Glass,
-    art: Option<(Art, Surface)>,
+    /// (Painted twice: small, the big one would be a blur. That one is on it, and seen only then.)
+    art: Option<(Art, Surface, Surface)>,
+    /// The lyrics show, or are to; and they, while they do.
+    sings: bool,
+    verses: Option<Verses>,
     /// The volume's line, on its piece, and where it is.
     loud: Option<(Rail, f32)>,
 }
@@ -136,7 +156,7 @@ impl Bar {
         on.Children()?.InsertAtTop(melt.visual())?;
         own.stand.on(self.glass_of(Panel::Home))?;
         let aside = std::mem::replace(&mut self.home, own);
-        self.player = Some(Box::new(Player { aside, now, ground, shade, melt, slot, art: None, loud: None }));
+        self.player = Some(Box::new(Player { aside, now, ground, shade, melt, slot, art: None, sings: false, verses: None, loud: None }));
         SHOWS.store(true, Relaxed);
         self.head(painter, home, icons)?;
         arrive(self.home.stand.visual())
@@ -159,6 +179,48 @@ impl Bar {
             arrive(self.home.stand.visual())?;
         }
         Ok(())
+    }
+
+    /// Whether it shows the song's lyrics.
+    pub fn sings(&self) -> bool {
+        self.player.as_ref().is_some_and(|player| player.sings)
+    }
+
+    /// It is to show them, or its cover again, the next time it is told.
+    pub fn sing(&mut self, on: bool) {
+        if let Some(player) = &mut self.player {
+            player.sings = on;
+        }
+    }
+
+    /// What is due of the lyrics is done: the next line, or the list goes back to it.
+    pub(in crate::bar) fn sing_on(&mut self, painter: &Painter) -> Result<()> {
+        if self.home.due.is_some_and(|due| due <= Instant::now()) {
+            self.verses(|verses| verses.sing(painter, false)).transpose()?;
+        }
+        Ok(())
+    }
+
+    fn verses<R>(&mut self, does: impl FnOnce(&mut Verses) -> R) -> Option<R> {
+        let verses = self.player.as_mut()?.verses.as_mut()?;
+        let done = does(verses);
+        let gone = std::mem::take(&mut verses.gone);
+        self.home.due = verses.due();
+        gone.into_iter().for_each(|thing| self.bin(thing));
+        Some(done)
+    }
+
+    /// The wheel over the lyrics.
+    pub fn roll_lyrics(&mut self, painter: &Painter, notches: f32) -> Result<()> {
+        self.verses(|verses| verses.wheel(painter, notches)).transpose()?;
+        self.home.count();
+        Ok(())
+    }
+
+    /// The song from the line at that height of the screen's window, if its player goes there.
+    pub fn line_there(&mut self, y: f32) -> Option<Played> {
+        let (at, on) = (self.spots.iter().find(|s| s.1 == Spot::Verses)?.0, self.panel_at(Panel::Home));
+        self.verses(|verses| verses.from(y - on.y - at.y))?
     }
 
     /// The middle of that in the open panel, in the screen's window: where a made-up run clicks.
@@ -193,33 +255,63 @@ impl Bar {
         self.home.stand.tall(high, if first { None } else { Some(swing) })?;
 
         // The cover, and the colour all is on.
-        let now = &player.now;
+        let now = player.now.clone();
         let (app, picture) = (home.track.map_or("", |t| &t.app), now.cover.as_ref().or(home.cover));
         let icon = if picture.is_none() { icons.get(app, px(APP) as u32) } else { None };
         let art = Art::of(app, picture, icon.is_some());
-        if player.art.as_ref().is_none_or(|(was, _)| *was != art) {
+        if player.art.as_ref().is_none_or(|(was, ..)| *was != art) {
             let surface = Surface::new(painter, wide as u32, wide as u32)?;
             let all = Shape { x: 0.0, y: 0.0, w: wide, h: wide, r: 0.0 };
             surface.paint(|dc| art.paint(dc, all, icon, px(APP), &Text::glyphs(painter, px(72.0), Color { A: 150, ..WHITE })?))?;
             surface.fills()?;
             player.slot.hold(surface.visual())?;
+            let little = Surface::new(painter, px(LITTLE.0) as u32, px(LITTLE.0) as u32)?;
+            let all = Shape { x: 0.0, y: 0.0, w: px(LITTLE.0), h: px(LITTLE.0), r: 0.0 };
+            little.paint(|dc| art.paint(dc, all, icon, px(LITTLE.0 * 0.6), &Text::glyphs(painter, px(24.0), Color { A: 150, ..WHITE })?))?;
+            little.fills()?;
+            little.visual().SetOpacity(if player.verses.is_some() { 1.0 } else { 0.0 })?;
+            surface.visual().Children()?.InsertAtTop(little.visual())?;
             let shade = shade(home.cover.or(picture).map(|p| &**p).or(icon));
             if player.shade != shade {
                 player.shade = shade;
                 player.ground.tint(shade)?;
                 player.melt.tint(shade)?;
+                player.verses.iter().try_for_each(|verses| verses.tint(shade))?;
             }
-            if let Some((_, last)) = player.art.replace((art, surface)) {
-                player.art.iter().try_for_each(|(_, new)| new.cross(&last, 260))?;
-                self.bin(last);
+            if let Some((_, last, small)) = player.art.replace((art, surface, little)) {
+                player.art.iter().try_for_each(|(_, new, _)| new.cross(&last, 260))?;
+                self.bin((last, small));
             }
         }
+        // (On a low screen there is less of the cover: what is in its middle stays over the names.)
+        let (names, foot) = (from_foot(NAMES), (from_foot(NAMES) + px(12.0)).min(wide));
+        let (sings, side) = (player.sings, px(LITTLE.0));
+        let small = Shape { x: edge, y: px(HEAD) - high, w: side, h: side, r: px(LITTLE.1) * soft };
+        let whole = Shape { x: 0.0, y: -high, w: wide, h: foot, r: 0.0 };
+        // Where the lyrics are, from the panel's top.
+        let list = px(HEAD) + side + px(UNDER);
+        let list = Shape { x: edge, y: list, w: inner, h: (from_foot(LINE) - px(REACH / 2.0 + UNDER) - list).max(1.0), r: 0.0 };
         if first {
             // (Nobody sees it yet: all is put where it goes.)
-            // (On a low screen there is less of the cover: what is in its middle stays over the names.)
-            let (names, foot) = (from_foot(NAMES), (from_foot(NAMES) + px(12.0)).min(wide));
-            player.slot.put(Shape { x: 0.0, y: -high, w: wide, h: foot, r: 0.0 })?;
+            player.slot.put(whole)?;
             player.melt.place(Shape { x: 0.0, y: names - px(MELT) - high, w: wide, h: foot - names + px(MELT), r: 0.0 })?;
+        }
+        // The cover goes to its corner beside the names, or comes back from it: the same one, on one spring with them.
+        let turns = sings != player.verses.is_some();
+        let swing = if turns { Swing::slow(TRAVELS) } else { swing };
+        if turns {
+            player.slot.go_as(if sings { small } else { whole }, swing)?;
+            player.melt.fade(if sings { 0.0 } else { 1.0 }, if sings { 160 } else { 420 })?;
+            player.art.iter().try_for_each(|(.., little)| little.fade_after(if sings { 140 } else { 0 }, if sings { 1.0 } else { 0.0 }))?;
+            if sings {
+                player.verses = Some(Verses::new(painter, &self.home.stand, Shape { y: list.y - high, ..list }, scale, player.shade)?);
+            } else if let Some(verses) = player.verses.take() {
+                verses.leave()?;
+                self.bin(verses);
+            }
+        }
+        if let Some(verses) = &mut player.verses {
+            verses.tell(painter, player.now.lyrics.as_ref(), home.played)?;
         }
 
         let mut told = Told { stand: &self.home.stand, old: std::mem::take(&mut self.home.parts), parts: Vec::new() };
@@ -237,10 +329,14 @@ impl Bar {
         })?;
         let nothing = crate::say("Nothing is playing", "No suena nada");
         let (name, artist) = home.track.map_or((nothing, ""), |t| (&t.title, &t.artist));
-        let ((_, th), (_, ah)) = (title.measure(name)?, dim.measure(artist)?);
-        show(What::Names(name.into(), artist.into()), (edge, from_foot(NAMES)), (inner, th + ah), String::new(), &mut |dc, _| {
-            title.draw(dc, name, 0.0, 0.0, inner)?;
-            dim.draw(dc, artist, 0.0, th, inner)
+        let ((tw, th), (aw, ah)) = (title.measure(name)?, dim.measure(artist)?);
+        // (Beside the little cover there is less room: that is something else to paint only if they need more.)
+        let beside = inner - side - px(SIDE);
+        let (at, room) = if sings { ((edge + side + px(SIDE), (px(HEAD) + (side - th - ah) / 2.0).round()), beside) } else { ((edge, names), inner) };
+        let cut = sings && tw.max(aw) > beside;
+        show(What::Names(name.into(), artist.into()), at, (inner, th + ah), cut.to_string(), &mut |dc, _| {
+            title.draw(dc, name, 0.0, 0.0, room)?;
+            dim.draw(dc, artist, 0.0, th, room)
         })?;
         if let Some(track) = home.track {
             let round = |x: f32, side: f32| Shape { x, y: 0.0, w: side, h: side, r: side / 2.0 * soft };
@@ -278,6 +374,7 @@ impl Bar {
         let on = |on: bool| if on { Color { A: 52, ..WHITE } } else { Color::default() };
         let row: Vec<(What, &str, Spot, bool)> = [
             now.shuffle.map(|on| (What::Shuffle(on), "\u{E8B1}", Spot::Shuffle, on)),
+            home.track.map(|_| (What::Lyrics(sings), "\u{ED1E}", Spot::Lyrics, sings)),
             Some((What::Outputs, "\u{E7F5}", Spot::Outputs, false)),
             now.repeat.map(|how| (What::Repeat(how), if how == Repeat::One { "\u{E8ED}" } else { "\u{E8EE}" }, Spot::Repeat, how != Repeat::Off)),
         ]
@@ -340,7 +437,11 @@ impl Bar {
         self.spots = spots_of(&parts);
         // (Under all the rest: the cover and the names are its app.)
         if home.track.is_some() {
-            self.spots.insert(0, (Shape { x: 0.0, y: 0.0, w: wide, h: from_foot(LINE) - reach / 2.0, r: 0.0 }, Spot::Bring));
+            let high = if sings { list.y } else { from_foot(LINE) - reach / 2.0 };
+            self.spots.insert(0, (Shape { x: 0.0, y: 0.0, w: wide, h: high, r: 0.0 }, Spot::Bring));
+        }
+        if sings {
+            self.spots.insert(0, (list, Spot::Verses));
         }
         self.home.relight(&parts, &self.spots)?;
         for p in &parts {
@@ -355,12 +456,14 @@ impl Bar {
             }
         }
         self.home.parts = parts;
-        self.home.count();
         for p in old {
             p.piece.surface.leave()?;
             self.bin(p);
         }
         self.player = Some(player);
+        self.home.due = None;
+        self.verses(|_| ());
+        self.home.count();
         Ok(())
     }
 }
@@ -369,8 +472,10 @@ impl Bar {
 mod tests {
     use super::super::super::seen::{SIZE, Seen};
     use super::*;
+    use crate::lyrics::Said;
+    use lumbak_core::lyrics::{Line, Lyrics};
     use lumbak_core::settings::{Look, Settings};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     /// A picture of a red kind, brighter in the middle.
     fn picture(side: u32) -> Arc<Icon> {
@@ -388,7 +493,7 @@ mod tests {
     }
 
     fn all() -> Now {
-        Now { cover: Some(picture(64)), previous: true, next: true, shuffle: Some(true), repeat: Some(Repeat::Off), sound: Some((3, 0.6, false)) }
+        Now { cover: Some(picture(64)), previous: true, next: true, shuffle: Some(true), repeat: Some(Repeat::Off), sound: Some((3, 0.6, false)), lyrics: None }
     }
 
     fn at(secs: u64, rate: f64) -> Option<Played> {
@@ -481,6 +586,106 @@ mod tests {
         assert_eq!(t.bar.grab(line.x + line.w / 2.0, line.y + 5.0)?, Some((Spot::App(3), 0.5)));
         assert_eq!(t.bar.drag(line.x + 2.0 * line.w, 0.0)?, Some((Spot::App(3), 1.0)));
         assert!(t.bar.player.as_ref().unwrap().loud.as_ref().unwrap().1 == 1.0 && t.bar.drop_slider()?);
+        Ok(())
+    }
+
+    fn sung(lyrics: Lyrics) -> Option<Said> {
+        Some(Said::Here(Arc::new(lyrics)))
+    }
+
+    /// A line each two seconds; the words of the even ones are timed.
+    fn timed(many: usize) -> Option<Said> {
+        let line = |n: usize| {
+            let (at, long) = (Duration::from_secs(2 * n as u64), if n % 3 == 0 { " and it goes on to the next one, so long it is" } else { "" });
+            let words = [(at, 0), (at + Duration::from_millis(900), 5)];
+            Line { at, text: format!("Line {n}{long}"), words: if n % 2 == 0 { words.into() } else { Vec::new() } }
+        };
+        sung(Lyrics::Timed((0..many).map(line).collect()))
+    }
+
+    fn sings(t: &mut Seen, played: Option<Played>, lyrics: &Option<Said>) -> Result<usize> {
+        let one = track("A made-up song", true);
+        t.bar.sing(true);
+        tell(t, &day(Some(&one), played), Now { lyrics: lyrics.clone(), cover: t.bar.player.as_ref().and_then(|p| p.now.cover.clone()), ..all() })
+    }
+
+    /// The cover goes to its corner with the names beside it, the lines are under them, and it all goes back; nothing is
+    /// out of its place on any edge, nor on a low screen.
+    #[test]
+    fn the_lyrics_take_the_place_of_the_cover() -> Result<()> {
+        for (look, position, scale) in [(Look::Islands, Edge::Bottom, 1.0), (Look::Islands, Edge::Left, 1.5), (Look::Base, Edge::Top, 1.0), (Look::Base, Edge::Right, 1.0)] {
+            let mut t = opened(look, position, scale, all())?;
+            let spot = |t: &Seen, spot| t.bar.spots.iter().find(|s| s.1 == spot).map(|s| s.0);
+            let whole = t.bar.player.as_ref().unwrap().slot.to();
+            // (Only its key is another piece: the names go, they aren't painted.)
+            assert_eq!(sings(&mut t, at(21, 1.0), &timed(40))?, 1, "{look:?} {position:?}");
+            let (on, list, slot) = (t.bar.panel_at(Panel::Home), spot(&t, Spot::Verses).unwrap(), t.bar.player.as_ref().unwrap().slot.to());
+            assert!(slot.w == slot.h && slot.w < whole.w / 4.0 && slot.y + on.h + slot.h < list.y, "{slot:?} {list:?}");
+            assert!(list.h > 60.0 && list.y + list.h < spot(&t, Spot::Seek).unwrap().y, "{list:?}");
+            assert!(t.bar.beneath(on.x + on.w / 2.0, on.y + list.y + 20.0) == Some(Hit::Home(Spot::Verses)));
+            if position == Edge::Bottom || position == Edge::Left {
+                t.seen(&format!("lyrics-{position:?}"))?;
+            }
+            t.bar.sing(false);
+            let one = track("A made-up song", true);
+            let now = t.bar.player.as_ref().unwrap().now.clone();
+            assert_eq!(tell(&mut t, &day(Some(&one), at(21, 1.0)), Now { lyrics: None, ..now })?, 1);
+            assert!(t.bar.player.as_ref().unwrap().slot.to() == whole && spot(&t, Spot::Verses).is_none() && t.bar.home.due.is_none());
+        }
+        Ok(())
+    }
+
+    /// It goes on by itself, line after line, painting only what comes near; and rests when it is paused.
+    #[test]
+    fn the_line_that_is_sung_is_kept_in_its_place() -> Result<()> {
+        let mut t = opened(Look::Islands, Edge::Bottom, 1.0, all())?;
+        let lyrics = timed(100);
+        let wait = |t: &Seen| t.bar.home.due.map(|due| due.saturating_duration_since(Instant::now()).as_millis());
+        sings(&mut t, at(21, 1.0), &lyrics)?;
+        // (Lit 150 ms before it is sung.)
+        assert!((600..=850).contains(&wait(&t).unwrap()), "{:?}", wait(&t));
+        let state = |t: &Seen| t.bar.player.as_ref().unwrap().verses.as_ref().unwrap().state();
+        let (n, down, there) = state(&t);
+        assert!(n == Some(10) && down > 0.0 && there < 40, "{:?}", state(&t));
+        sings(&mut t, at(23, 1.0), &lyrics)?;
+        assert!(state(&t).0 == Some(11) && state(&t).1 > down);
+        // A silence of nothing to do: paused, no line is due.
+        sings(&mut t, at(23, 0.0), &lyrics)?;
+        assert_eq!(t.bar.home.due, None);
+        // The wheel takes it, and it goes back later, paused or not.
+        let down = state(&t).1;
+        t.bar.roll_lyrics(&t.painter, 3.0)?;
+        assert!(state(&t).1 < down && (3500..=4000).contains(&wait(&t).unwrap()));
+        t.bar.roll_lyrics(&t.painter, 999.0)?;
+        assert_eq!(state(&t).1, 0.0);
+        // A click on the first line goes to it, and the list is let go.
+        let (on, list) = (t.bar.panel_at(Panel::Home), t.bar.spots.iter().find(|s| s.1 == Spot::Verses).unwrap().0);
+        assert_eq!(t.bar.line_there(on.y + list.y + 40.0).map(|p| p.at), Some(Duration::ZERO));
+        assert_eq!(t.bar.home.due, None);
+        // Far away: other lines, and no more of them than before.
+        sings(&mut t, at(150, 1.0), &lyrics)?;
+        assert!(state(&t).0 == Some(75) && state(&t).2 < 40, "{:?}", state(&t));
+        Ok(())
+    }
+
+    /// With no times it only goes with the wheel, and what there is none of is said; long lines, none, and many.
+    #[test]
+    fn without_times_nothing_moves_by_itself() -> Result<()> {
+        let mut t = opened(Look::Islands, Edge::Bottom, 1.0, all())?;
+        let long = "Aword ".repeat(60);
+        let many = sung(Lyrics::Plain((0..900).map(|n| if n % 5 == 4 { String::new() } else if n == 2 { long.clone() } else { format!("Line {n}") }).collect()));
+        let state = |t: &Seen| t.bar.player.as_ref().unwrap().verses.as_ref().unwrap().state();
+        for (n, lyrics) in [many, sung(Lyrics::Missing), sung(Lyrics::Instrumental), Some(Said::Looking), Some(Said::Failed), None].into_iter().enumerate() {
+            sings(&mut t, at(50, 1.0), &lyrics)?;
+            assert!(state(&t).0.is_none() && state(&t).1 == 0.0 && t.bar.home.due.is_none());
+            t.bar.roll_lyrics(&t.painter, -5.0)?;
+            assert!((state(&t).1 > 0.0) == (n == 0) && t.bar.home.due.is_none());
+            assert!(t.bar.line_there(300.0).is_none());
+            if n < 2 {
+                t.bar.roll_lyrics(&t.painter, 4.0)?;
+                t.seen(if n == 0 { "lyrics-plain" } else { "lyrics-none" })?;
+            }
+        }
         Ok(())
     }
 }

@@ -149,9 +149,10 @@ you return, unless you tick the box to delete them.
 
 ## Security and privacy
 
-- **No accounts, no telemetry.** lumbak connects to GitHub (updates) and to your AI providers (AI
+- **No accounts, no telemetry.** lumbak connects to GitHub (updates), to your AI providers (AI
   usage widget, with the sign-ins their apps keep on your PC, or keys kept in Windows' Credential
-  Manager). Logitech G HUB and your devices are read on your own PC, never online.
+  Manager) and, only while you look at a song's lyrics, to [LRCLIB](https://lrclib.net), which is sent
+  its title, artist and length. Logitech G HUB and your devices are read on your own PC, never online.
 - **Built in the open.** Every release is built from this repository by
   [GitHub Actions](.github/workflows/build.yml), never on a personal machine.
 

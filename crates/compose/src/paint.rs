@@ -576,6 +576,25 @@ impl Text {
         Ok(self.block(text, room, lines)?.1)
     }
 
+    /// Where on that its words are, each from where it begins in `text` (`from`, in order) to the next: one that goes over to
+    /// another line has a place on each.
+    pub fn places(&self, text: &str, room: f32, lines: usize, from: &[usize]) -> Result<Vec<(usize, Shape)>> {
+        let (layout, high) = self.block(text, room, lines)?;
+        // (DirectWrite counts as Windows does. A place that is in the middle of a letter is none.)
+        let count = |to: usize| text.get(..to).map(|t| t.encode_utf16().count() as u32);
+        let mut places = Vec::new();
+        for (n, start) in from.iter().enumerate() {
+            let (Some(start), Some(end)) = (count(*start), count(from.get(n + 1).copied().unwrap_or(text.len()))) else { continue };
+            let (mut found, mut many) = ([DWRITE_HIT_TEST_METRICS::default(); 8], 0);
+            if unsafe { layout.HitTestTextRange(start, end.saturating_sub(start), 0.0, 0.0, Some(&mut found), &mut many) }.is_err() {
+                continue; // (in more parts than any word is)
+            }
+            let seen = found.iter().take(many as usize).filter(|m| m.width > 0.0 && m.top < high);
+            places.extend(seen.map(|m| (n, Shape { x: m.left, y: m.top, w: m.width, h: m.height, r: 0.0 })));
+        }
+        Ok(places)
+    }
+
     /// And drawn, with its top left corner at `x`, `y`.
     pub fn write(&self, dc: &Context, text: &str, (x, y): (f32, f32), room: f32, lines: usize) -> Result<()> {
         self.ink(dc, &self.block(text, room, lines)?.0, x, y)

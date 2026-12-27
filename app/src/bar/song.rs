@@ -92,10 +92,11 @@ impl home::Pieces {
         self.along().map_or(Ok(()), Along::still)
     }
 
-    /// The timer rings when the figures change; or not at all, if they won't by themselves.
+    /// The timer rings when the figures change, or the big player has something due; or not at all, if nothing will by itself.
     pub(super) fn count(&mut self) {
-        let next = self.along().filter(|a| a.hand.is_none()).and_then(|a| a.played.next(Instant::now()));
-        self.ring(next);
+        let now = Instant::now();
+        let next = self.along().filter(|a| a.hand.is_none()).and_then(|a| a.played.next(now));
+        self.ring(next.into_iter().chain(self.due.map(|due| due.saturating_duration_since(now))).min());
     }
 
     fn ring(&mut self, next: Option<Duration>) {
@@ -117,7 +118,8 @@ impl Drop for home::Pieces {
 
 impl Bar {
     /// The next second of what is playing has come.
-    pub(super) fn second(&mut self) -> Result<()> {
+    pub(super) fn second(&mut self, painter: &Painter) -> Result<()> {
+        self.sing_on(painter)?;
         if let Some(along) = self.home.along().filter(|a| a.hand.is_none()) {
             along.tells(along.played.at(Instant::now()))?;
         }

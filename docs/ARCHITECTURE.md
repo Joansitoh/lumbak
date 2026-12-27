@@ -143,12 +143,20 @@ the second changes, while the panel is open and the track goes on; the panel shu
 
 **The big player** (`bar/player.rs`): a click on that card grows it into the panel's place, on the same glass: the cover from side to side, melting
 into a dark shade of its own colour (`core::tint`) on which all the rest stands: the names, the line with the time gone and the time left, the buttons,
-how loud the app that plays is, and a last row with what the player says it can do (in no order, again) and where the sound goes, which is
+how loud the app that plays is, and a last row with what the player says it can do (in no order, again), its lyrics (below) and where the sound goes, which is
 the list the quick settings have. The button on the cover goes back to the panel; the cover and the names bring the app that plays. It is told by the same `Bar::head`: while
 it shows, `Bar::home` holds its pieces and the panel's own wait aside, so the line, its seconds, the light, the slider in the hand and the four edges
 are the panel's, and nothing else had to learn of it. The cover is in a box of its own (`Glass::slot`), with a gradient of the compositor's over its foot (`compose::Veil`);
 another song's comes through it while the ground and the gradient go to its colour, and only the names are painted. The volume is the mixer's (`mixer::of`), whose sessions are followed while
 it is open, and its picture is read bigger only then too. In the flat looks there is none, and the click brings the app. `--fake-player` plays it by itself.
+
+*Its lyrics* (`bar/verses.rs`): the cover goes to a corner, the same one on a spring, with the names beside it, and the lines take its place. The one that
+is sung is bright and near the top, and the list glides to it; the wheel takes the list for four seconds, a click on a line seeks there, and those with no times
+only scroll. Each line is painted once, when it comes near, and dropped when it is far; where the time of each word is known they are windows on the
+line's own picture that the compositor lights one by one (`compose::Words`). The panel's timer rings when the next line is due, and not at all while it is paused.
+They come from LRCLIB (`core::lyrics` says what is asked and reads the answer, `app/lyrics.rs` asks), which is sent the title, the artist and the
+length, and `lumbak/<version>` as who asks: only while the lyrics show, once for each song. The view says so. The answers, that there are none too (for three days), are kept in `lyrics` in the data
+folder, 300 at most, each named by a hash. A trial asks nobody and shows made-up ones.
 
 **What a notification carries** (`app/src/bar/reply.rs`, the same in Windows 10's panel): its buttons, up to five, and one box to answer
 in. The buttons and the box's ground are painted with the card; what is typed is on a line of its own, written as in the Start menu's
@@ -1333,7 +1341,7 @@ the events change the one App and mark topics → the surfaces that care repaint
 | Lens | Only once the liquid look is chosen: hears of windows that move behind, draws the bend |
 | Waves | Only while music plays with its face in sight: hears what sounds, fifteen times a second |
 | Sessions | Only while the windows of an app are out as pictures, or the volume mixer or the big player is open: Windows' audio service takes its time, and calls back |
-| Workers, on demand | Icons, files, network, media, the AI programs' providers: slow work answers with a message and ends |
+| Workers, on demand | Icons, files, network, media, the AI programs' providers, the lyrics while they show: slow work answers with a message and ends |
 
 A **guard process** (the same exe, `--guard`, outside our process tree) waits for the main one to end for any reason and
 puts the Windows taskbar back, and Windows' notification banners. v1 did this with a panic hook; a hook does not run when the process is killed.

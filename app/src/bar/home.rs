@@ -11,6 +11,7 @@ use lumbak_core::month::{self, Date, First};
 use lumbak_core::pill::Track;
 use lumbak_core::played::{Played, figures};
 use lumbak_core::toast::Extra;
+use std::time::Instant;
 
 // (Of this one: it is made of the same pieces.)
 #[path = "player.rs"]
@@ -165,6 +166,9 @@ pub enum Spot {
     Bring,
     Shuffle,
     Repeat,
+    /// Its lyrics, shown or put away; and them, where a line is.
+    Lyrics,
+    Verses,
 }
 
 /// A word in a raised pill (its ends as round as `soft` says, 0 to 1), and a glyph in a box: both answer where they are.
@@ -267,6 +271,8 @@ pub(super) struct Pieces {
     pub parts: Vec<Part>,
     /// Rings when the time played says another second (`song.rs`); 0 with nothing to count.
     pub timer: usize,
+    /// When something else in it is due (a line of the big player's lyrics).
+    pub due: Option<Instant>,
     size: (f32, f32),
     /// The room the Start menu takes of it, over the head and under the month, px (`Bar::start_room`).
     pub over: f32,
@@ -349,7 +355,7 @@ impl Pieces {
         let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, parts: Vec::new(), timer: 0, size: (1.0, 1.0), over: 0.0, under: 0.0, light, hot: None })
+        Ok(Pieces { stand, parts: Vec::new(), timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, light, hot: None })
     }
 
     /// Where the light goes for `spot` of those (`Bar::spots`): they count from the panel's top, and it from its foot.
@@ -360,7 +366,7 @@ impl Pieces {
     /// The pointer is on `spot` of those, or on none: the light goes there. (The line of what is playing and a box
     /// to write in show by themselves that they have it.)
     pub fn point(&mut self, spots: &[(Shape, Spot)], spot: Option<Spot>) -> Result<()> {
-        let spot = spot.filter(|s| !matches!(s, Spot::Seek | Spot::Answer(_) | Spot::Bring | Spot::App(_)));
+        let spot = spot.filter(|s| !matches!(s, Spot::Seek | Spot::Answer(_) | Spot::Bring | Spot::App(_) | Spot::Verses));
         if spot == self.hot {
             return Ok(());
         }
