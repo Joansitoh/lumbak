@@ -32,6 +32,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A sign-in code in a notification is shown big: one click copies it.
 - Turn the wheel over an app on the taskbar and the main pill shows its volume. In the Start menu's volume mixer, it changes the app under the pointer.
 - After Windows restarts, the main pill can offer to open again the apps you had open, each window where it was. Off to begin with: Settings > System. Only which apps and where their windows were is saved, on this PC.
+- Work with the windows of programs opened as administrator: minimize, open and close them from the bar, and use the Windows key over them. Turn it on in Settings > System; Windows asks you once. The first time something can't be done because of it, lumbak tells you.
 - The notifications can leave the main pill: for a pill of their own, there only while there are any, or for the clock, with a mark that counts the new ones (Settings > Taskbar > Notifications).
 - The system widget's panel, and its block in the Start menu, say how hot the graphics card and the SSDs are, in °C or in °F as your region does. It turns amber when the part itself says that it is too much. Not the processor: Windows doesn't tell it to an app without administrator rights.
 - Join the clock and the tray in one pill (Settings > Taskbar > Clock): one click opens the quick settings with the calendar under them. The calendar folds to a line with today's date, and stays as you leave it.

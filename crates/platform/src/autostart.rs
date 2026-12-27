@@ -32,7 +32,20 @@ pub fn set(exe: &Path, on: bool) -> Result<()> {
 
 /// The task called `name` starts that program, or there is none.
 pub(crate) fn put(name: &str, exe: Option<&Path>) -> Result<()> {
-    let name = BSTR::from(name);
+    let (name, none) = (BSTR::from(name), VARIANT::default());
+    in_tasks(|root| unsafe {
+        let Some(exe) = exe else {
+            // (Not there: that is what was asked.)
+            return root.DeleteTask(&name, 0).or_else(|e| if e.code() == ERROR_FILE_NOT_FOUND.to_hresult() { Ok(()) } else { Err(e) });
+        };
+        // Naming the user is what lets somebody who is no administrator make a task at log on.
+        let xml = xml(&exe.display().to_string(), &format!("{}\\{}", user("USERDOMAIN"), user("USERNAME")));
+        root.RegisterTask(&name, &BSTR::from(xml), TASK_CREATE_OR_UPDATE.0, &none, &none, TASK_LOGON_INTERACTIVE_TOKEN, &none).map(|_| ())
+    })
+}
+
+/// With the folder the tasks are in.
+pub(crate) fn in_tasks<T>(act: impl FnOnce(&ITaskFolder) -> Result<T>) -> Result<T> {
     unsafe {
         // (Ours to undo only if this thread had none. With another kind already there, that one does.)
         let ours = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
@@ -40,14 +53,7 @@ pub(crate) fn put(name: &str, exe: Option<&Path>) -> Result<()> {
             let service: ITaskService = CoCreateInstance(&TaskScheduler, None, CLSCTX_INPROC_SERVER)?;
             let none = VARIANT::default();
             service.Connect(&none, &none, &none, &none)?;
-            let root: ITaskFolder = service.GetFolder(&BSTR::from(r"\"))?;
-            let Some(exe) = exe else {
-                // (Not there: that is what was asked.)
-                return root.DeleteTask(&name, 0).or_else(|e| if e.code() == ERROR_FILE_NOT_FOUND.to_hresult() { Ok(()) } else { Err(e) });
-            };
-            // Naming the user is what lets somebody who is no administrator make a task at log on.
-            let xml = xml(&exe.display().to_string(), &format!("{}\\{}", user("USERDOMAIN"), user("USERNAME")));
-            root.RegisterTask(&name, &BSTR::from(xml), TASK_CREATE_OR_UPDATE.0, &none, &none, TASK_LOGON_INTERACTIVE_TOKEN, &none).map(|_| ())
+            act(&service.GetFolder(&BSTR::from(r"\"))?)
         })();
         if ours {
             CoUninitialize();

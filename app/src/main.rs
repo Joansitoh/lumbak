@@ -114,6 +114,8 @@
 //!                           writes itself, a code and a call (some 18 s, and it ends by itself; see `fake_pill`). Nothing of the user's is read, and nothing reaches Windows
 //!   --fake-resume           a trial of the main pill asking whether to open the apps of the last session: made-up ones, with a notification over the
 //!                           question, Yes, and No (some 12 s, and it ends by itself; see `resume`). Nothing is opened, moved nor kept
+//!   --fake-admin            a trial of working with administrators' windows: the main pill offers it, Yes and No, and its switch in the settings goes
+//!                           through all it can say (some 12 s, and it ends by itself; see `admin`). Windows is asked nothing, and nothing is put anywhere
 //!   --fake-messages         a trial of the notifications out of the main pill: made-up ones come and go in a pill of their own, which opens, and
 //!                           then with the clock, whose mark counts them (some 15 s, and it ends by itself; see `fake_messages`)
 //!   --fake-joined           a trial of the clock in the status pill: it goes in, the panel opens with the month under made-up quick settings, which
@@ -121,6 +123,7 @@
 #![windows_subsystem = "windows"]
 
 mod accent;
+mod admin;
 mod ai;
 mod bar;
 mod fake_switch;
@@ -313,6 +316,10 @@ const WM_FAKE_JOINED: u32 = WM_APP + 80;
 /// Posted when what the last session left open has been read; and by its trial, with its step (see `resume`).
 const WM_RESUME: u32 = WM_APP + 75;
 const WM_PLAY_RESUME: u32 = WM_APP + 76;
+/// Posted when there is something about working with administrators' windows; and by its trial, with its step (see `admin`). (The one before
+/// them, `WM_APP + 81`, is what the helper posts: a key, `lumbak_platform::admin::WM_KEY`.)
+const WM_ADMIN: u32 = WM_APP + 82;
+const WM_PLAY_ADMIN: u32 = WM_APP + 83;
 /// Posted when the code of a notification is in the clipboard; the notification is its `LPARAM`.
 const WM_COPIED: u32 = WM_APP + 68;
 /// Posted when something of the user's own icons is to change (`bar::own_icons`).
@@ -1224,8 +1231,8 @@ static ENTERED: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
 
 fn main() {
     _ = ENTERED.set(since_start());
-    // Before anything else: this process may have been started to be the guard, to put an update in place, or to install or remove it.
-    if let Some(code) = taskbar::guard_main().or_else(update::swap_main).or_else(install::main) {
+    // Before anything else: this process may have been started to be the guard, to put an update in place, to be the helper for administrators' windows, or to install or remove it.
+    if let Some(code) = taskbar::guard_main().or_else(update::swap_main).or_else(lumbak_platform::admin::main).or_else(install::main) {
         std::process::exit(code);
     }
     if let Err(e) = run() {
@@ -1539,6 +1546,7 @@ fn take_keys(wants: Wants) {
     if let Err(e) = keys::start(wants, key_pressed) {
         eprintln!("lumbak: the keys stay with Windows: {e}");
     }
+    lumbak_platform::admin::keys(wants);
 }
 
 /// The pill grows into its panel, and the Start menu comes in it if they are one thing.
@@ -1940,7 +1948,8 @@ fn run() -> Result<()> {
     let flyouts_play = has("--fake-flyouts");
     let messages_play = has("--fake-messages");
     let (pill_play, resume_play) = (has("--fake-pill") || messages_play, has("--fake-resume"));
-    let fake = has("--fake-notes") || songs || flyouts_play || player_plays || pill_play || resume_play;
+    let admin_play = has("--fake-admin");
+    let fake = has("--fake-notes") || songs || flyouts_play || player_plays || pill_play || resume_play || admin_play;
     let accents_play = has("--fake-accent");
     let blocks_play = has("--fake-blocks");
     let joined_play = has("--fake-joined");
@@ -1953,7 +1962,7 @@ fn run() -> Result<()> {
     resume::saw(&apps.all);
     again.begin();
     _ = lyrics::KEPT.set(data.join("lyrics"));
-    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if messages_play { fake_messages::begin } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if has("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
+    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if messages_play { fake_messages::begin } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if admin_play { admin::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if has("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
     let mut turned = turned::Turned::new(trial);
     mark("the readers and the cards");
@@ -1973,6 +1982,7 @@ fn run() -> Result<()> {
         eprintln!("start {:.1} ms", since_start());
     }
 
+    let mut administrators = admin::Admin::new((!trial || has("--data")).then(|| data.clone()), placed, trial, admin_play);
     let explorer = Asker::new();
     let mut tray = taskbar::explorer_tray().map(|h| h.0 as isize);
     let mut wanting = wants(&chosen);
@@ -2019,7 +2029,7 @@ fn run() -> Result<()> {
         // Runs while the monitors are changing, and 0 when they aren't.
         let mut settling = 0;
         // The settings window, while it is open, and the page last looked at.
-        let (mut sheet, mut tab) = (None::<Sheet>, if has("--fake-own") { Sheet::PAGES - 1 } else if has("--fake-languages") { Sheet::SYSTEM } else { after("--settings").and_then(|n| n.parse().ok()).filter(|n| *n < Sheet::PAGES).unwrap_or(0) });
+        let (mut sheet, mut tab) = (None::<Sheet>, if has("--fake-own") { Sheet::PAGES - 1 } else if has("--fake-languages") || admin_play { Sheet::SYSTEM } else { after("--settings").and_then(|n| n.parse().ok()).filter(|n| *n < Sheet::PAGES).unwrap_or(0) });
         // The welcome tour, while it is open; and where: on the main monitor, whose corner is the desktop's.
         let mut welcome = None::<Welcome>;
         let main = |bars: &[Bar]| bars.iter().map(|b| b.screen.rect).find(|r| r.left == 0 && r.top == 0).or(bars.first().map(|b| b.screen.rect));
@@ -2048,7 +2058,7 @@ fn run() -> Result<()> {
         // The app the menu showing is about, as it was when it was asked for.
         let mut about: Option<wins::Button> = None;
         // Asked for from outside (a shortcut, a trial).
-        if let (true, Some(bar)) = (has("--settings") || has("--fake-own") || has("--fake-languages"), bars.first()) {
+        if let (true, Some(bar)) = (has("--settings") || has("--fake-own") || has("--fake-languages") || admin_play, bars.first()) {
             let started = Instant::now();
             Sheet::open(&mut sheet, &engine, &painter, &chosen, bar.screen.rect, tab)?;
             if has("--timing") {
@@ -2067,7 +2077,7 @@ fn run() -> Result<()> {
         }
         // (It doesn't take the keyboard, so nothing puts it away.)
         let start_play = has("--fake-start") || has("--fake-start-options") || blocks_play;
-        if let (true, Some(bar)) = (fake && !songs && !start_play && !pill_play && !resume_play, bars.first_mut().filter(|bar| !flyouts_play || !bar.flat())) {
+        if let (true, Some(bar)) = (fake && !songs && !start_play && !pill_play && !resume_play && !admin_play, bars.first_mut().filter(|bar| !flyouts_play || !bar.flat())) {
             home(bar, &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
         }
         if joined_play {
@@ -2682,6 +2692,22 @@ fn run() -> Result<()> {
                     again.play(m.wParam.0, bar, &mut mind.state, &mut apps)?;
                     mind.speak(&painter, &mut bars, &mut icons)?;
                 }
+            } else if m.hwnd.is_invalid() && m.message == lumbak_platform::admin::WM_KEY {
+                // (Over an administrator's window it is the helper that hears it.)
+                if let Some(action) = lumbak_core::admin::heard(m.wParam.0) {
+                    key_pressed(action);
+                }
+            } else if m.hwnd.is_invalid() && m.message == WM_ADMIN {
+                administrators.heard(&chosen, &mut pins, &mut mind.state);
+                mind.speak(&painter, &mut bars, &mut icons)?;
+                if let Some(open) = &mut sheet {
+                    open.tell(&painter, &chosen)?;
+                }
+            } else if m.hwnd.is_invalid() && m.message == WM_PLAY_ADMIN {
+                if let Some(bar) = bars.first_mut() {
+                    administrators.play(m.wParam.0, bar, &mut pins, &mut mind.state)?;
+                    post(WM_ADMIN);
+                }
             } else if m.hwnd.is_invalid() && m.message == WM_FAKE_MESSAGES {
                 fake_messages::play(m.wParam.0, &mut chosen, &mut bars, &painter, &mut start, &mut mind, &mut icons)?;
                 mind.speak(&painter, &mut bars, &mut icons)?;
@@ -2713,7 +2739,7 @@ fn run() -> Result<()> {
                     calls::look(); // (messages are read in a window that came to the front)
                 }
                 resume::saw(&apps.all);
-                if again.look(&mut mind.state, &mut apps) {
+                if again.look(&mut mind.state, &mut apps) | administrators.saw(&chosen, &pins, &mut mind.state) {
                     mind.speak(&painter, &mut bars, &mut icons)?;
                 }
                 pull.look(&mut bars, &apps.all)?;
@@ -3627,6 +3653,7 @@ fn run() -> Result<()> {
                                         });
                                     }
                                     Spot::Group(id) => bars[i].unfold_app(id),
+                                    Spot::Resume(yes) if pill::behind(&mind.state, now) == Face::Resume(pill::Resume::Admin) => administrators.answer(yes, &mut pins, &mut mind.state),
                                     Spot::Resume(yes) => again.answer(yes, &mut mind.state, &mut apps),
                                     Spot::Did(id) => mind.do_this(|todo| todo.turn(id)),
                                     Spot::Undo(id) => mind.do_this(|todo| todo.drop(id)),

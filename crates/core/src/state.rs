@@ -52,6 +52,8 @@ pub struct State {
     /// Who came from the old lumbak was asked what to bring from it, and answered. Until then it is asked at every start, whatever was
     /// chosen here meanwhile; and what the old one had is there until then.
     pub moved: bool,
+    /// That administrators' windows can be worked with was said, and the user wants no more of it.
+    pub admin_told: bool,
     /// What lumbak has muted of the apps in a call and must give back, as lines (`crate::talk::Owed`).
     pub talk_muted: Vec<String>,
     pub float: Float,
@@ -92,7 +94,7 @@ impl State {
         let folders = t.lists("folder_").enumerate().map(|(n, apps)| Folder::from_line(about.get(n).map_or("", |line| line), apps.to_vec())).collect();
         let start = t.list("start_pins").map(|pins| arrange(pins, &[], &[]));
         let windows = own_icons::from_lines(t.list("windows_start").unwrap_or_default());
-        let mut s = State { pins: list("pins"), start, windows, windows_off: list("windows_start_off"), folders, tray_shown: list("tray_shown"), tray_hidden: list("tray_hidden"), icons: own_icons::from_lines(t.list("app_icons").unwrap_or_default()), plain: list("plain_icons"), looks: own_icons::looks(t.list("icon_looks").unwrap_or_default()), tiles_unfolded: t.flag("tiles_unfolded").unwrap_or(false), calendar_folded: t.flag("calendar_folded").unwrap_or(false), update_asked: t.int("update_asked").unwrap_or(0), update_tried: t.text("update_tried").unwrap_or_default().to_string(), welcomed: t.flag("welcomed").unwrap_or(false), moved: t.flag("moved").unwrap_or(false), talk_muted: list("talk_muted"), float: Float::from_line(t.flag("player_free").unwrap_or(false), t.list("player_at").unwrap_or_default()) };
+        let mut s = State { pins: list("pins"), start, windows, windows_off: list("windows_start_off"), folders, tray_shown: list("tray_shown"), tray_hidden: list("tray_hidden"), icons: own_icons::from_lines(t.list("app_icons").unwrap_or_default()), plain: list("plain_icons"), looks: own_icons::looks(t.list("icon_looks").unwrap_or_default()), tiles_unfolded: t.flag("tiles_unfolded").unwrap_or(false), calendar_folded: t.flag("calendar_folded").unwrap_or(false), update_asked: t.int("update_asked").unwrap_or(0), update_tried: t.text("update_tried").unwrap_or_default().to_string(), welcomed: t.flag("welcomed").unwrap_or(false), moved: t.flag("moved").unwrap_or(false), admin_told: t.flag("admin_told").unwrap_or(false), talk_muted: list("talk_muted"), float: Float::from_line(t.flag("player_free").unwrap_or(false), t.list("player_at").unwrap_or_default()) };
         folders::tidy(&mut s);
         s
     }
@@ -104,7 +106,7 @@ impl State {
         all.extend(self.start.iter().map(|pins| ("start_pins", list(pins))));
         all.extend([("windows_start", Value::List(own_icons::lines(&self.windows))), ("windows_start_off", list(&self.windows_off))]);
         all.extend(names.iter().map(String::as_str).zip(self.folders.iter().map(|f| list(&f.apps))));
-        all.extend([("folders", Value::List(self.folders.iter().map(Folder::line).collect())), ("tray_shown", list(&self.tray_shown)), ("tray_hidden", list(&self.tray_hidden)), ("app_icons", Value::List(own_icons::lines(&self.icons))), ("plain_icons", list(&self.plain)), ("icon_looks", Value::List(own_icons::look_lines(&self.looks))), ("tiles_unfolded", Value::Bool(self.tiles_unfolded)), ("calendar_folded", Value::Bool(self.calendar_folded)), ("update_asked", Value::Int(self.update_asked)), ("update_tried", Value::Text(self.update_tried.clone())), ("welcomed", Value::Bool(self.welcomed)), ("moved", Value::Bool(self.moved)), ("talk_muted", list(&self.talk_muted)), ("player_free", Value::Bool(self.float.on)), ("player_at", Value::List(self.float.line()))]);
+        all.extend([("folders", Value::List(self.folders.iter().map(Folder::line).collect())), ("tray_shown", list(&self.tray_shown)), ("tray_hidden", list(&self.tray_hidden)), ("app_icons", Value::List(own_icons::lines(&self.icons))), ("plain_icons", list(&self.plain)), ("icon_looks", Value::List(own_icons::look_lines(&self.looks))), ("tiles_unfolded", Value::Bool(self.tiles_unfolded)), ("calendar_folded", Value::Bool(self.calendar_folded)), ("update_asked", Value::Int(self.update_asked)), ("update_tried", Value::Text(self.update_tried.clone())), ("welcomed", Value::Bool(self.welcomed)), ("moved", Value::Bool(self.moved)), ("admin_told", Value::Bool(self.admin_told)), ("talk_muted", list(&self.talk_muted)), ("player_free", Value::Bool(self.float.on)), ("player_at", Value::List(self.float.line()))]);
         store::save(dir, FILE, &all)
     }
 

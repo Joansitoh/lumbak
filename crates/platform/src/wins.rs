@@ -1,13 +1,15 @@
 //! The open windows a taskbar shows, the app each belongs to, acting on them, and hearing about
 //! changes. From v1's `shell/apps.rs`.
 
+use crate::admin;
+use lumbak_core::admin::Do;
 use lumbak_core::sounds::Process;
 use lumbak_core::wins::{Area, Monitor, dropped};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 use std::{path::Path, thread, time::Duration};
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, HWND, LPARAM, POINT, RECT, SetLastError, WIN32_ERROR, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, MonitorFromRect, MonitorFromWindow};
 use windows::Win32::Storage::EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_AppUserModel_RelaunchCommand, PKEY_FileDescription, PKEY_Link_TargetParsingPath};
@@ -30,12 +32,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_UNCLOAKED,
     EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EnumWindows, FindWindowExW, GW_OWNER, GWL_EXSTYLE, GWL_STYLE,
     GetClassNameW, GetCursorPos, GetForegroundWindow, GetLastActivePopup, GetWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
-    IsIconic, IsWindowVisible, IsZoomed, KillTimer, OBJID_WINDOW, PostMessageW, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOZORDER,
+    IsIconic, IsWindowVisible, IsZoomed, KillTimer, OBJID_WINDOW, PostMessageW, SC_CLOSE, SC_MINIMIZE, SC_RESTORE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOZORDER,
     SetTimer, SetWindowPlacement, SetWindowPos, ShowWindowAsync, SwitchToThisWindow,
-    WINDOWPLACEMENT, WINEVENT_OUTOFCONTEXT, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    WINDOWPLACEMENT, WINEVENT_OUTOFCONTEXT, WM_CLOSE, WM_SYSCOMMAND, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     WPF_ASYNCWINDOWPLACEMENT, WS_THICKFRAME,
 };
-use windows::core::{BOOL, HSTRING, Interface, PWSTR, w};
+use windows::core::{BOOL, HSTRING, Interface, PWSTR, Result, w};
 
 /// An open window.
 #[derive(Clone, Debug, PartialEq)]
@@ -220,7 +222,7 @@ pub(crate) fn key_of(processes: &[Process], root: u32) -> String {
     process_exe(root).map_or_else(named, |exe| canonical_app(&exe))
 }
 
-fn process_exe(pid: u32) -> Option<String> {
+pub(crate) fn process_exe(pid: u32) -> Option<String> {
     unsafe {
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buf = [0u16; 1024];
@@ -531,16 +533,17 @@ pub fn activate(hwnd: isize) {
     // back by a message of its own, and one program was seen to stay minimised with the keyboard, with Windows' error
     // sound, until a second click.
     if unsafe { IsIconic(HWND(hwnd as _)).as_bool() } {
-        unsafe { _ = ShowWindowAsync(HWND(hwnd as _), SW_RESTORE) };
-        thread::spawn(move || {
-            for _ in 0..20 {
-                if !unsafe { IsIconic(HWND(hwnd as _)).as_bool() } {
-                    break;
+        if told(hwnd, |h| unsafe { ShowWindowAsync(h, SW_RESTORE).ok() }, SC_RESTORE, Do::Bring) {
+            thread::spawn(move || {
+                for _ in 0..20 {
+                    if !unsafe { IsIconic(HWND(hwnd as _)).as_bool() } {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(10));
                 }
-                thread::sleep(Duration::from_millis(10));
-            }
-            unsafe { SwitchToThisWindow(HWND(hwnd as _), true) };
-        });
+                unsafe { SwitchToThisWindow(HWND(hwnd as _), true) };
+            });
+        }
     } else {
         // Unlike SetForegroundWindow this isn't blocked for a non-foreground caller.
         unsafe { SwitchToThisWindow(HWND(hwnd as _), true) };
@@ -582,7 +585,22 @@ fn is_start_host(h: HWND) -> bool {
 
 /// Minimize a window, without waiting for it: it may hang.
 pub fn minimize(hwnd: isize) {
-    unsafe { _ = ShowWindowAsync(HWND(hwnd as _), SW_MINIMIZE) };
+    told(hwnd, |h| unsafe { ShowWindowAsync(h, SW_MINIMIZE).ok() }, SC_MINIMIZE, Do::Minimize);
+}
+
+/// `tell` tells a window something, and whether it was told. Windows keeps from the bar those of an administrator (UIPI: "access
+/// denied"). What the buttons of its own frame send it has been seen to come through, so that is what it is sent then; and if it
+/// doesn't, the helper is asked (`crate::admin`).
+fn told(hwnd: isize, tell: impl Fn(HWND) -> Result<()>, button: u32, what: Do) -> bool {
+    let h = HWND(hwnd as _);
+    let refused = |r: Result<()>| r.is_err_and(|e| e.code() == ERROR_ACCESS_DENIED.to_hresult());
+    // (It may fail for no reason said: then the last one would be somebody else's.)
+    unsafe { SetLastError(WIN32_ERROR(0)) };
+    if !refused(tell(h)) || !refused(unsafe { PostMessageW(Some(h), WM_SYSCOMMAND, WPARAM(button as usize), LPARAM(0)) }) {
+        return true;
+    }
+    admin::instead(what, hwnd);
+    false
 }
 
 /// Whether this process made that window: all a trial may touch.
@@ -654,7 +672,7 @@ pub fn drop_at(hwnd: isize, grip: (f32, f32), pointer: (i32, i32)) -> Option<REC
 
 /// Ask a window to close, as its X does: the app may ask to save first.
 pub fn close_window(hwnd: isize) {
-    unsafe { _ = PostMessageW(Some(HWND(hwnd as _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+    told(hwnd, |h| unsafe { PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)) }, SC_CLOSE, Do::Close);
 }
 
 /// Which of those windows' processes are cut, each once, and which windows are only asked to close: those of a

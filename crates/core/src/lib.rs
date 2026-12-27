@@ -3,6 +3,7 @@
 
 pub mod accent;
 pub mod action_center;
+pub mod admin;
 pub mod aero;
 pub mod ai;
 pub mod banners;

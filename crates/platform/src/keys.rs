@@ -8,9 +8,8 @@
 //! It reads which key, up or down, and when; it keeps no keys and writes none down.
 //!
 //! With an administrator's window in front Windows doesn't call it. Alt+Tab comes all the same, as a hot key
-//! (see [`HotKeys`]); but the Windows key opens Windows' Start there. v1 watches for that and shuts it (`apps::replace_start`), through a part of Windows
-//! nobody documents.
-// ponytail: left at that. Bring v1's way if people who work as administrators miss our Start there.
+//! (see [`HotKeys`]); the Windows key opens Windows' Start there, as the volume's keys show its sign, unless the user has the helper (`crate::admin`), where this same
+//! hook runs meanwhile.
 
 use crate::wins::SENT;
 use lumbak_core::keys::{Action, Event, Keys, Wants};
@@ -46,7 +45,13 @@ static VOLUME: AtomicBool = AtomicBool::new(false);
 /// The keys of the volume come as [`Action::Volume`] from now on, or go to Windows, which shows its own sign for them. For
 /// while the bar shows the volume itself; it needs the hook ([`start`]). It costs nothing: at any time, as often as one likes.
 pub fn volume(on: bool) {
-    VOLUME.store(on, SeqCst);
+    if VOLUME.swap(on, SeqCst) != on {
+        crate::admin::others();
+    }
+}
+
+pub(crate) fn ours_is_volume() -> bool {
+    VOLUME.load(SeqCst)
 }
 
 thread_local! {
@@ -67,7 +72,9 @@ pub fn start(wants: Wants, on_action: fn(Action)) -> Result<()> {
     }
     let (tx, rx) = mpsc::channel();
     let thread = thread::Builder::new().name("keys".into()).spawn(move || {
-        STATE.set(Some((Keys::new(wants), on_action)));
+        let mut keys = Keys::new(wants);
+        keys.join(down);
+        STATE.set(Some((keys, on_action)));
         let mut m = MSG::default();
         unsafe {
             _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE); // makes its queue, for `stop`
@@ -169,7 +176,7 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
 
 /// Whether Windows has `vk` down. It is told of a key only after the hook, so inside it this is how
 /// things were before the event.
-fn down(vk: u32) -> bool {
+pub(crate) fn down(vk: u32) -> bool {
     unsafe { GetAsyncKeyState(vk as i32) < 0 }
 }
 
@@ -389,13 +396,18 @@ pub fn give_back() {
     }
 }
 
+/// An input of ours that does nothing, the pointer moved by nothing: the last one is this program's.
+pub(crate) fn nudge() {
+    unsafe { SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32) };
+}
+
 /// The keyboard goes to `window`, one of this thread's, though Windows didn't give it when asked. It gives
 /// it only to the program with the last input, and a Windows key that the hook took counts as nobody's.
-/// v1's way: an input of ours that does nothing (the pointer, moved by nothing), and if the program in
+/// v1's way: [`nudge`], and if the program in
 /// front still keeps it, asking as if we were part of that program.
 pub fn insist(window: HWND) {
+    nudge();
     unsafe {
-        SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
         _ = SetForegroundWindow(window);
         let front = GetForegroundWindow();
         if front != window && !front.is_invalid() {

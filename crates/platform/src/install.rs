@@ -102,12 +102,17 @@ pub fn elevated() -> bool {
 
 /// The same of any process. None: Windows won't say, as with those of an administrator asked by who isn't.
 pub(crate) fn full(process: HANDLE) -> Option<bool> {
+    kind(process).map(|kind| kind == TokenElevationTypeFull)
+}
+
+/// Whether it has all of its user's rights, or the ordinary ones of who has more, or the only ones there are.
+pub(crate) fn kind(process: HANDLE) -> Option<TOKEN_ELEVATION_TYPE> {
     unsafe {
         let (mut token, mut kind, mut size) = (HANDLE::default(), TOKEN_ELEVATION_TYPE::default(), 0);
         OpenProcessToken(process, TOKEN_QUERY, &mut token).ok()?;
         let token = Owned::new(token);
         GetTokenInformation(*token, TokenElevationType, Some((&raw mut kind).cast()), size_of_val(&kind) as u32, &mut size).ok()?;
-        Some(kind == TokenElevationTypeFull)
+        Some(kind)
     }
 }
 
