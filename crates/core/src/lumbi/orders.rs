@@ -31,14 +31,17 @@ pub enum Page { Settings, Display, Sound, Wifi, Bluetooth, Night, Notifications,
 /// (With no `Debug`: it has the person's own words.)
 #[derive(Clone, PartialEq, Eq)]
 pub enum Action {
-    Stop, Listen, App(App, String), Volume(Level), Brightness(Level), Switch(Switch, bool),
+    Stop, Listen,
+    /// What it can do is asked, which it says by itself.
+    Help,
+    App(App, String), Volume(Level), Brightness(Level), Switch(Switch, bool),
     Play(bool), Next, Previous, Screenshot, Lock, Desktop, Timer(Duration), Web(String), Page(Page),
 }
 
 impl Action {
     pub fn valid(&self) -> bool {
         match self {
-            Self::Stop | Self::Listen => false,
+            Self::Stop | Self::Listen | Self::Help => false,
             Self::App(_, s) => name(s),
             Self::Timer(d) => (1..=86400).contains(&d.as_secs()),
             // (Figures alone may be a code or a card's, which have no business in a search.)
@@ -208,6 +211,8 @@ pub fn parse(input: &str) -> Option<Action> {
     }
     // (These begin as a stop, and are the player's. They are another order, which stops the one before as well.)
     if matches!(s, "stop the music" | "stop music" | "stop the song" | "para la musica" | "para la cancion" | "para musica") { return Some(Action::Play(false)) }
+    if matches!(s, "what can you do" | "what can you do for me" | "what else can you do" | "what do you do" | "what are you for" | "how can you help me" | "help" | "help me" | "que puedes hacer" | "que puedes hacer por mi" | "que mas puedes hacer"
+        | "que sabes hacer" | "que cosas puedes hacer" | "que cosas sabes hacer" | "que haces" | "para que sirves" | "en que puedes ayudarme" | "en que me puedes ayudar" | "ayuda" | "ayudame") { return Some(Action::Help) }
     let stop = after(s, &["no no no", "no no", "nono", "no", "eh", "oye", "espera", "wait"]).unwrap_or(s);
     if matches!(stop.split(' ').next(), Some("stop" | "para" | "parate" | "cancel" | "cancela" | "cancelalo" | "cancelar" | "detente" | "parar" | "quieto")) {
         return Some(if stop.contains("otra cosa") || stop.contains("something else") { Action::Listen } else { Action::Stop });

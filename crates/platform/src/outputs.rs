@@ -18,7 +18,7 @@ use crate::status;
 use std::sync::OnceLock;
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Media::Audio::{
-    DEVICE_STATE_ACTIVE, ERole, IMMDevice, IMMDeviceEnumerator, eCommunications, eConsole, eMultimedia, eRender,
+    DEVICE_STATE_ACTIVE, EDataFlow, ERole, IMMDevice, IMMDeviceEnumerator, eCapture, eCommunications, eConsole, eMultimedia, eRender,
 };
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, STGM_READ};
 use windows::core::{GUID, HRESULT, HSTRING, IUnknown, IUnknown_Vtbl, PCWSTR, Result, interface};
@@ -37,14 +37,19 @@ pub struct Output {
 /// The outputs that are active now (plugged in and not disabled), in Windows' order. Empty: there are none, or
 /// Windows' audio service doesn't answer. Blocks: 7 to 9 ms with six.
 pub fn list() -> Vec<Output> {
-    status::enumerator().and_then(|en| read(&en)).unwrap_or_default()
+    status::enumerator().and_then(|en| read(&en, eRender)).unwrap_or_default()
 }
 
-fn read(en: &IMMDeviceEnumerator) -> Result<Vec<Output>> {
+/// The microphones there are, told in the same way. None is opened.
+pub fn microphones() -> Vec<Output> {
+    status::enumerator().and_then(|en| read(&en, eCapture)).unwrap_or_default()
+}
+
+fn read(en: &IMMDeviceEnumerator, way: EDataFlow) -> Result<Vec<Output>> {
     unsafe {
         // No default is no error: the list still counts.
-        let default = en.GetDefaultAudioEndpoint(eRender, eConsole).and_then(|d| id(&d)).unwrap_or_default();
-        let all = en.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+        let default = en.GetDefaultAudioEndpoint(way, eConsole).and_then(|d| id(&d)).unwrap_or_default();
+        let all = en.EnumAudioEndpoints(way, DEVICE_STATE_ACTIVE)?;
         let one = |i| -> Result<Output> {
             let d = all.Item(i)?;
             let name = d.OpenPropertyStore(STGM_READ)?.GetValue(&PKEY_Device_FriendlyName)?.to_string();
@@ -116,6 +121,7 @@ pub fn watch(changed: fn()) -> bool {
 /// `status` hears Windows' audio devices for both.
 pub(crate) fn tell() {
     crate::talk::again();
+    crate::ear::again();
     if let Some(changed) = CHANGED.get() {
         changed();
     }

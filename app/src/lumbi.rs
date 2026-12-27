@@ -1,7 +1,7 @@
 //! Lumbi's one task, whichever bar its panel is on. What takes time goes to a worker, which has a ticket and leaves word;
 //! closing the panel, another order or a stop revokes the ticket and lets go of the worker. So stopping waits for nobody.
 use crate::{Apps, Bar, Event, Hit, Kind, Painter, Panel, Result, Timer, Widget, say};
-use lumbak_core::field::Field;
+use lumbak_core::field::{Field, Way};
 use lumbak_core::lumbi::{Action, App, Level, Maker, Phase, Task, Ticket, Tool, parse};
 use lumbak_core::settings::Settings;
 use lumbak_platform::ear::{self, Ear, Heard};
@@ -11,6 +11,7 @@ use lumbak_platform::lumbi::{self as pc, Done};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetDoubleClickTime, GetKeyState, VK_CONTROL, VK_SHIFT};
 use windows::Win32::UI::Input::{GetCurrentInputMessageSource, IMO_HARDWARE, INPUT_MESSAGE_SOURCE};
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, MSG, SetTimer, WM_APP, WM_KEYUP, WM_LBUTTONUP, WM_TIMER};
 
@@ -26,13 +27,17 @@ const HEARD: u32 = WM_APP + 89;
 const STAYS: Duration = Duration::from_secs(6);
 /// How long after a stop the end of that sentence is waited for.
 const TAIL: Duration = Duration::from_secs(3);
+/// How long it says that something was copied.
+const COPIED: Duration = Duration::from_millis(1500);
 /// The most that is typed, in bytes.
 const LONG: usize = 1000;
 /// How long the trial lasts, in seconds.
 pub const TRIAL: f32 = 25.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Button { Send, Speak, Stop, Approve, Continue, Field }
+pub enum Button { Send, Speak, Stop, Approve, Continue, Field, /// Copies the answer.
+    Copy, /// Has it listen for its name, or no longer.
+    Wake }
 
 enum Reply { Found(Option<pc::Window>), Ran(Done), Pasted(Option<String>), Weighed(Weighed), Went(Outcome) }
 
@@ -51,8 +56,19 @@ pub struct Lumbi {
     pub hears: bool,
     /// There is a key to speak.
     pub speaks: bool,
-    /// There while the microphone is wanted, and the language it hears.
-    ear: Option<(bool, Ear)>,
+    /// It answers when it is called: the microphone stays open for that. And somebody said that it is to be the other way.
+    pub wake: bool,
+    turns: bool,
+    /// The microphone it is to hear by, and that it hears by another because that one isn't there.
+    microphone: String,
+    instead: bool,
+    /// The answer was copied that long ago.
+    pub copied: Option<Instant>,
+    /// The button went down on the box, and what it goes over is selected; and when and where, for a second click there.
+    drags: bool,
+    down: Option<(Instant, f32, f32)>,
+    /// There while the microphone is wanted, the language it hears and by which.
+    ear: Option<((bool, String), Ear)>,
     /// Windows can't hear that language: for the wake phrase it isn't tried again.
     lacks: Option<bool>,
     /// What goes on began with the voice: it can stop it too.
@@ -74,8 +90,9 @@ pub struct Lumbi {
     action: Option<Tool>,
     /// What was typed or said, for who thinks if we can't.
     said: String,
-    /// Who thinks of what we don't know, and with which model; the thinking that goes on; and the last order it did, for a while.
-    chosen: Option<(&'static Maker, String)>,
+    /// Who thinks of what we don't know, with which model and how much; the thinking that goes on; and the last order it did, for
+    /// a while.
+    chosen: Option<(&'static Maker, String, String)>,
     /// It may see what is in front with no question first.
     sees: bool,
     mind: Option<mind::Mind>,
@@ -90,7 +107,7 @@ pub struct Lumbi {
 impl Lumbi {
     pub fn new(real: bool, demo: bool) -> Self {
         Self {
-            task: Task::default(), field: Field::long(LONG), answer: String::new(), doing: None, revision: 0, demo, hears: false, speaks: true, ear: None, lacks: None, by_voice: false, tail: None, called: false, alone: None,
+            task: Task::default(), field: Field::long(LONG), answer: String::new(), doing: None, revision: 0, demo, hears: false, speaks: true, wake: false, turns: false, microphone: String::new(), instead: false, copied: None, drags: false, down: None, ear: None, lacks: None, by_voice: false, tail: None, called: false, alone: None,
             real, enabled: false, owner: None, ticket: None, pressed: None, action: None, said: String::new(), chosen: None, sees: false, mind: None, last: None, window: None, waiting: None, timer: 0, second: 0,
         }
     }
@@ -100,8 +117,23 @@ impl Lumbi {
         (self.waiting, self.pressed, self.ticket, self.action, self.window, self.mind) = (None, None, None, None, None, None);
         self.said.clear();
         self.answer.clear();
-        self.doing = None;
+        (self.doing, self.copied) = (None, None);
         self.revision += 1;
+    }
+
+    /// What it answered, that can be copied: not what it asks, nor what isn't whole yet.
+    pub fn answered(&self) -> Option<&str> { Some(&*self.answer).filter(|a| !a.is_empty() && !self.task.phase().busy() && self.task.phase() != Phase::Paused) }
+
+    /// It is to listen for its name, if it doesn't, or no longer: whoever keeps the settings does it, with `turned`.
+    pub fn turn(&mut self) { self.turns = true; }
+
+    pub fn turned(&mut self) -> bool { std::mem::take(&mut self.turns) }
+
+    /// Told while an order is listened for, if it isn't the microphone the person chose.
+    fn says_instead(&mut self) {
+        if self.instead && self.task.phase() == Phase::Listening && self.answer.is_empty() {
+            self.answer = say("The microphone you chose isn't connected: I hear you by Windows' default one.", "El micrófono que elegiste no está conectado: te oigo por el predeterminado de Windows.").into();
+        }
     }
 
     /// Now, and before anything else is looked at: the ticket every worker has is worth nothing from here on.
@@ -123,6 +155,7 @@ impl Lumbi {
         self.field.clear();
         self.ticket = Some(self.task.start(true));
         self.by_voice = true;
+        self.says_instead();
     }
 
     /// The microphone is open for as long as something is listened for, and no longer.
@@ -131,12 +164,12 @@ impl Lumbi {
         let wants = if !self.real || !self.enabled || !lumbak_platform::awake::now() { 0 }
             else if phase == Phase::Listening || self.hears_answer() { ear::ORDER }
             else { (if wake { ear::WAKE } else { 0 }) | if phase.busy() && (wake || self.by_voice) || self.tail.is_some() { ear::STOP } else { 0 } };
-        if self.ear.as_ref().is_some_and(|(of, _)| wants == 0 || *of != spanish) { self.ear = None; }
+        if self.ear.as_ref().is_some_and(|((of, by), _)| wants == 0 || *of != spanish || *by != self.microphone) { self.ear = None; }
         if !wake && wants == 0 { self.lacks = None; }
         match &self.ear {
             Some((_, ear)) => ear.listen(wants),
             None if wants != 0 && (phase == Phase::Listening || self.lacks != Some(spanish)) => {
-                self.ear = Ear::new(spanish, wants, || pc::apps().map_or(Vec::new(), |apps| apps.0.iter().map(|app| app.name.clone()).collect()), || crate::post(HEARD)).map(|ear| (spanish, ear));
+                self.ear = Ear::new(spanish, wants, self.microphone.clone(), || pc::apps().map_or(Vec::new(), |apps| apps.0.iter().map(|app| app.name.clone()).collect()), || crate::post(HEARD)).map(|ear| ((spanish, self.microphone.clone()), ear));
                 if self.ear.is_none() {
                     self.lacks = Some(spanish);
                     if phase == Phase::Listening { self.rest(no_speech()); }
@@ -144,13 +177,21 @@ impl Lumbi {
             }
             None => {}
         }
-        if self.ear.is_none() && !self.demo && std::mem::take(&mut self.hears) { self.revision += 1; }
+        if self.ear.is_none() {
+            self.instead = false;
+            if !self.demo && std::mem::take(&mut self.hears) { self.revision += 1; }
+        }
     }
 
     fn heard(&mut self, heard: Heard, apps: &Apps) {
         let listening = self.task.phase() == Phase::Listening;
         match heard {
-            Heard::Open => self.hears = true,
+            // (For who shows it: nothing of the panel's says it.)
+            Heard::Talking => return,
+            Heard::Open(instead) => {
+                (self.hears, self.instead) = (true, instead);
+                self.says_instead();
+            }
             Heard::Deaf => {
                 self.hears = false;
                 if listening { self.rest(say("I can't hear you: there is no microphone, or Windows doesn't let apps use it.", "No te oigo: no hay micrófono, o Windows no deja que las aplicaciones lo usen.")); }
@@ -213,12 +254,25 @@ impl Lumbi {
             self.revision += 1;
             if !self.speaks && self.task.phase() == Phase::Listening { self.stop(); }
         }
-        self.sees = chosen.lumbi_sees;
-        let mind = Maker::of(&chosen.lumbi_ai);
-        if self.chosen.as_ref().map(|c| (c.0.id, &*c.1)) != mind.map(|m| (m.id, &*chosen.lumbi_model)) {
-            if self.mind.is_some() { self.stop(); }
-            self.chosen = mind.map(|m| (m, chosen.lumbi_model.clone()));
+        let called = !self.wake && chosen.lumbi_wake;
+        if self.wake != chosen.lumbi_wake {
+            self.wake = chosen.lumbi_wake;
+            self.revision += 1;
+            // (Off, the microphone closes now, whatever it was open for.)
+            if !self.wake {
+                (self.by_voice, self.tail) = (false, None);
+                if self.task.phase() == Phase::Listening { self.rest(""); }
+            }
         }
+        self.sees = chosen.lumbi_sees;
+        if self.microphone != chosen.lumbi_microphone { self.microphone.clone_from(&chosen.lumbi_microphone); }
+        let mind = Maker::of(&chosen.lumbi_ai);
+        if self.chosen.as_ref().map(|c| (c.0.id, &*c.1, &*c.2)) != mind.map(|m| (m.id, &*chosen.lumbi_model, &*chosen.lumbi_effort)) {
+            if self.mind.is_some() { self.stop(); }
+            self.chosen = mind.map(|m| (m, chosen.lumbi_model.clone(), chosen.lumbi_effort.clone()));
+            if let Some(maker) = mind { crate::thinks::follow(maker, &chosen.lumbi_model, || crate::post(MODELS)); }
+        }
+        if self.copied.take_if(|since| since.elapsed() > COPIED).is_some() { self.revision += 1; }
         if self.real && !lumbak_platform::awake::now() && self.task.phase().busy() { self.stop(); }
         if std::mem::take(&mut self.called) && let Some(bar) = first(bars) {
             (self.owner, self.alone) = (Some(bar.screen.input()), Some(Instant::now()));
@@ -245,8 +299,10 @@ impl Lumbi {
         if !self.task.phase().busy() { self.by_voice = false; }
         self.tail.take_if(|since| since.elapsed() > TAIL);
         self.ears(chosen.lumbi_wake);
+        // (Just turned on where Windows can't hear: said there, or it would seem to listen.)
+        if called && self.lacks.is_some() && self.owner.is_some() && !self.task.phase().busy() { self.rest(no_speech()); }
         // (Only while something goes on: a task has an end.)
-        let clock = self.demo || self.alone.is_some() || self.tail.is_some() || self.mind.is_some() || self.task.phase().busy();
+        let clock = self.demo || self.copied.is_some() || self.alone.is_some() || self.tail.is_some() || self.mind.is_some() || self.task.phase().busy();
         self.hold();
         if clock != (self.timer != 0) {
             if clock {
@@ -301,7 +357,7 @@ impl Lumbi {
         let Some(t) = self.ticket.as_ref().and_then(|t| self.task.propose(t, tool.clone(), asks)) else {
             let long = self.mind.is_some();
             self.stop();
-            if long { self.answer = say("That was taking too many steps, and I've stopped.", "Eran demasiados pasos y lo he dejado.").into(); }
+            if long { self.answer = say("That was taking too many steps, and I've stopped. Ask me for it in parts.", "Eran demasiados pasos y lo he dejado. Pídemelo por partes.").into(); }
             return
         };
         if let Tool::Local(Action::App(App::Close, name)) = &tool {
@@ -336,6 +392,11 @@ impl Lumbi {
         }
         self.stop();
         if matches!(order, Some(Action::Stop | Action::Listen)) { return }
+        if order == Some(Action::Help) {
+            let thinks = self.chosen.as_ref().map(|c| c.0.name());
+            self.rest(&mind::abilities(thinks));
+            return
+        }
         self.ticket = Some(self.task.start(false));
         self.said = said.into();
         match order {
@@ -384,15 +445,56 @@ impl Lumbi {
         self.finish(done);
     }
 
+    /// What was typed and is selected, or the last answer: on a worker, as Windows may have others wait for it. (In a trial
+    /// nothing of the user's is touched.)
+    fn copies(&mut self, answer: bool) {
+        let text = if answer { self.answered().unwrap_or_default() } else { self.field.picked() }.to_string();
+        if text.is_empty() { return }
+        if self.real { _ = std::thread::Builder::new().spawn(move || _ = lumbak_platform::clipboard::copy(&text)); }
+        if answer {
+            self.copied = Some(Instant::now());
+            self.revision += 1;
+        }
+    }
+
+    /// The pointer goes down on what is written: the caret goes there, or as far as there is selected, or that word.
+    fn grasps(&mut self, bar: &Bar, x: f32, y: f32, keeps: bool) {
+        let near = |(since, a, b): (Instant, f32, f32)| since.elapsed().as_millis() < unsafe { GetDoubleClickTime() }.into() && (x - a).abs() < 5.0 && (y - b).abs() < 5.0;
+        let twice = self.down.take().is_some_and(near);
+        // (Of a word, the letter that is under the pointer: not the nearest gap.)
+        let at = bar.lumbi_letter(&self.field, if twice { x - 4.0 * bar.screen.scale } else { x });
+        self.drags = !twice;
+        if !twice { self.down = Some((Instant::now(), x, y)); }
+        if if twice { self.field.word(at) } else { self.field.point(at, keeps) } { self.revision += 1; }
+    }
+
     /// A key or a click in its panel. True if it was its own.
     pub fn event(&mut self, e: &Event, bar: &Bar, m: &MSG, apps: &Apps) -> bool {
         if self.owner != Some(bar.screen.input()) || bar.opened() != Some(PANEL) || bar.menu_shown() { return false }
+        let held = |key: u16| !cfg!(test) && unsafe { GetKeyState(key.into()) } < 0;
         match *e {
+            // Ctrl+C and Ctrl+X.
+            Event::Char(_, 0x03) => self.copies(self.field.picked().is_empty()),
+            Event::Char(_, 0x18) => {
+                self.copies(false);
+                if self.field.cut().is_some() { self.revision += 1; }
+            }
             // Ctrl+V. (What the user has copied isn't read in a trial.)
             Event::Char(_, 0x16) if self.real && (!self.task.phase().busy() || self.question()) => self.work(|| Reply::Pasted(lumbak_platform::clipboard::text(LONG))),
             Event::Char(_, unit) => {
                 // (Typing isn't an order yet: what goes on goes on until Enter.)
                 if self.field.typed(unit) { self.revision += 1; }
+            }
+            Event::Key(_, key @ (0x23..=0x25 | 0x27 | 0x2e)) => {
+                let (words, keeps) = (held(VK_CONTROL.0), held(VK_SHIFT.0));
+                let changed = match key {
+                    0x2e => self.field.delete(words),
+                    0x23 => self.field.go(Way::End, words, keeps),
+                    0x24 => self.field.go(Way::Home, words, keeps),
+                    0x25 => self.field.go(Way::Left, words, keeps),
+                    _ => self.field.go(Way::Right, words, keeps),
+                };
+                if changed { self.revision += 1; }
             }
             Event::Key(_, 0x1b) if self.task.phase().busy() || self.mind.is_some() => self.stop(),
             // (What it opens or uses takes the keyboard from here: that isn't somebody who left.)
@@ -400,8 +502,20 @@ impl Lumbi {
             Event::Press(_, x, y) => {
                 let on = matches!(bar.hit(x, y), Some(Hit::Lumbi(Button::Approve))) && by_hand();
                 self.pressed = self.ticket.clone().filter(|_| on);
+                self.drags = false;
+                if bar.hit(x, y) == Some(Hit::Lumbi(Button::Field)) { self.grasps(bar, x, y, held(VK_SHIFT.0)); } else { self.down = None; }
                 return false
             }
+            Event::Move(_, x, _) if self.drags => {
+                if self.field.point(bar.lumbi_letter(&self.field, x), true) { self.revision += 1; }
+                return false
+            }
+            Event::Lost(_) => {
+                self.drags = false;
+                return false
+            }
+            // (One that began on what is written ends there, wherever it comes up.)
+            Event::Click(..) if std::mem::take(&mut self.drags) => {}
             Event::Click(_, x, y) => match bar.hit(x, y) {
                 Some(Hit::Lumbi(Button::Stop)) => self.stop(),
                 Some(Hit::Lumbi(Button::Send)) => self.submit(apps),
@@ -416,6 +530,8 @@ impl Lumbi {
                     }
                 }
                 Some(Hit::Lumbi(Button::Continue)) => if by_hand() { self.resume(apps); },
+                Some(Hit::Lumbi(Button::Copy)) => self.copies(true),
+                Some(Hit::Lumbi(Button::Wake)) => self.turn(),
                 Some(Hit::Lumbi(Button::Field)) => {}
                 _ => return false,
             }
@@ -430,6 +546,8 @@ impl Lumbi {
         // (On its way up: down, it would come again and again.)
         if self.owner == Some(m.hwnd) && m.message == WM_KEYUP && m.wParam.0 == 13 { self.submit(apps); }
         if !m.hwnd.is_invalid() { return }
+        // (Windows' sound devices are others: also the microphones the settings show.)
+        if m.message == crate::WM_QUICK { crate::thinks::listen_for_microphones(true, || crate::post(MODELS)); }
         if m.message == WM_TIMER && self.timer == m.wParam.0 && self.timer != 0 {
             if self.demo { self.second += 1; self.play(self.second); }
             let listening = self.task.phase() == Phase::Listening;
@@ -437,7 +555,7 @@ impl Lumbi {
             if self.task.phase() == Phase::Stopped && self.ticket.is_some() {
                 let thought = self.mind.is_some();
                 if listening { self.rest(say("I didn't hear anything.", "No he oído nada.")); } else { self.clear(); }
-                if thought { self.answer = say("That was taking too long, and I've stopped.", "Tardaba demasiado y lo he dejado.").into(); }
+                if thought { self.answer = say("That was taking too long, and I've stopped. Try again, or ask me for it in parts.", "Tardaba demasiado y lo he dejado. Vuelve a probar, o pídemelo por partes.").into(); }
             }
         }
         if m.message == HEARD {
@@ -510,6 +628,9 @@ fn first(bars: &mut [Bar]) -> Option<&mut Bar> {
     bars.get_mut(n)
 }
 
+/// The option to have it answer when it is called, wherever it is.
+pub fn wakes() -> &'static str { say("Listen for “Hey Lumbi”", "Escuchar «Oye Lumbi»") }
+
 pub fn no_speech() -> &'static str {
     say(
         "Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.",
@@ -536,7 +657,7 @@ mod tests {
     #[test]
     fn the_voice_calls_orders_and_stops() {
         let (mut l, apps) = (Lumbi::new(false, false), Apps::default());
-        l.heard(Heard::Open, &apps);
+        l.heard(Heard::Open(false), &apps);
         l.heard(Heard::Wake, &apps);
         assert!(l.hears && l.called && l.task.phase() == Phase::Listening);
         l.heard(Heard::Unclear, &apps);
@@ -562,6 +683,35 @@ mod tests {
         assert!(!asked.live() && l.task.approve(&asked).is_none());
         l.heard(Heard::Deaf, &apps);
         assert!(!l.hears && l.task.phase() == Phase::Idle);
+    }
+
+    /// By another microphone than the one chosen, it says so to who speaks; and turned off, whatever was listened for ends.
+    #[test]
+    fn it_says_by_which_it_hears_and_closes_at_once() {
+        let (mut l, apps) = (Lumbi::new(false, false), Apps::default());
+        l.heard(Heard::Open(true), &apps);
+        assert!(l.answer.is_empty(), "nobody is speaking to it");
+        l.heard(Heard::Wake, &apps);
+        assert!(l.task.phase() == Phase::Listening && !l.answer.is_empty());
+        let revision = l.revision;
+        l.heard(Heard::Talking, &apps);
+        assert_eq!(l.revision, revision, "the panel isn't told again for that");
+        (l.enabled, l.wake, l.by_voice) = (true, true, true);
+        l.turn();
+        assert!(l.turned() && !l.turned());
+    }
+
+    /// What can be copied is an answer: never a question, nor one that isn't whole.
+    #[test]
+    fn an_answer_is_copied_and_a_question_is_not() {
+        let mut l = Lumbi::new(false, false);
+        l.copies(true);
+        assert!(l.copied.is_none());
+        l.rest("Ya");
+        l.copies(true);
+        assert!(l.answered() == Some("Ya") && l.copied.is_some());
+        l.order("cierra paint", &Apps::default());
+        assert!(!l.answer.is_empty() && l.answered().is_none() && l.copied.is_none());
     }
 
     /// Off, or in a trial, no ear is made; and nothing of the widget's is left when it is turned off.

@@ -68,6 +68,12 @@ fn small_jobs() {
     understood(&["take a screenshot", "haz una captura"], Action::Screenshot);
 }
 
+#[test]
+fn what_it_can_do_is_asked_in_many_ways() {
+    understood(&["¿Qué puedes hacer?", "oye lumbi, qué sabes hacer", "¿para qué sirves?", "what can you do?", "Lumbi, what can you do for me", "help"], Action::Help);
+    assert!(!Action::Help.valid(), "nothing is done on the PC for it");
+}
+
 /// What is searched goes as it was written: "año" is no "ano", and a figure said as a word stays one.
 #[test]
 fn a_search_keeps_its_letters() {

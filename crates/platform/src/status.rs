@@ -18,7 +18,7 @@ use windows::Win32::Media::Audio::Endpoints::{
 };
 use windows::Win32::Media::Audio::{
     AUDIO_VOLUME_NOTIFICATION_DATA, DEVICE_STATE, EDataFlow, ERole, IMMDeviceEnumerator, IMMNotificationClient,
-    IMMNotificationClient_Impl, MMDeviceEnumerator, eConsole, eRender,
+    IMMNotificationClient_Impl, MMDeviceEnumerator, eCapture, eConsole, eRender,
 };
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoIncrementMTAUsage};
 use windows::Win32::System::Power::{
@@ -378,6 +378,9 @@ impl IMMNotificationClient_Impl for OnDevice_Impl {
                 tell(What::Sound);
                 outputs::tell();
             });
+        } else if flow == eCapture && role == eConsole {
+            // (For who listens, and for the list of microphones.)
+            outputs::tell();
         }
         Ok(())
     }
