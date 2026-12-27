@@ -54,6 +54,26 @@ pub fn places<const N: usize>(widths: [f32; N], (left, right): Cuts, wide: f32, 
     })
 }
 
+/// Those that start `at`, with the one at `held` `by` px longer on one side of it: the others on that side make room, no more than
+/// it takes, and nothing on the other one moves. (They may go past the end of the row: that is for who asks to look at.)
+pub fn stretch<const N: usize>(mut at: [f32; N], widths: [f32; N], held: usize, by: f32, before: bool, gap: f32) -> [f32; N] {
+    if before {
+        at[held] -= by;
+        let mut next = at[held];
+        for n in (0..held).rev().filter(|n| widths[*n] > 0.0) {
+            at[n] = at[n].min(next - gap - widths[n]);
+            next = at[n];
+        }
+    } else {
+        let mut end = at[held] + widths[held] + by;
+        for n in (held + 1..N).filter(|n| widths[*n] > 0.0) {
+            at[n] = at[n].max(end + gap);
+            end = at[n] + widths[n];
+        }
+    }
+    at
+}
+
 /// Where the one at `held` goes in such a row, with its middle now at `x`: its place in the order, and the cuts with it there. Of
 /// all the places that it could have, at an end that is empty too, it is the one whose middle is the nearest. As that asks nothing
 /// of where the others are now, nothing trembles at a border.
@@ -134,6 +154,17 @@ mod tests {
         assert_eq!(on([300.0, 100.0, 50.0], (0, 2)), [350.0, 832.0, 940.0]);
         assert_eq!(on([100.0, 60.0], (1, 1)), [10.0, 930.0]);
         assert_eq!([on([100.0, 60.0], (2, 0)), on([100.0, 60.0], (0, 2))], [[10.0, 118.0], [822.0, 930.0]]);
+    }
+
+    #[test]
+    fn one_that_grows_on_a_side_moves_only_those_in_its_way() {
+        let widths = [100.0, 0.0, 50.0, 300.0, 60.0];
+        let at = on(widths, (1, 1));
+        assert_eq!(at, [10.0, 321.0, 321.0, 379.0, 930.0]);
+        // There is room between the end's and it: nobody moves. Past that, they do; and its own right side never.
+        assert_eq!(stretch(at, widths, 2, 40.0, true, 8.0), [10.0, 321.0, 281.0, 379.0, 930.0]);
+        assert_eq!(stretch(at, widths, 2, 213.0, true, 8.0), [0.0, 321.0, 108.0, 379.0, 930.0]);
+        assert_eq!(stretch(at, widths, 2, 40.0, false, 8.0), [10.0, 321.0, 321.0, 419.0, 930.0]);
     }
 
     /// It is pushed off the middle by whichever side needs the room, and no further.

@@ -1669,7 +1669,8 @@ mod tests {
 
     #[test]
     fn the_arrows_go_from_block_to_block_and_enter_starts_what_is_chosen() -> Result<()> {
-        let mut tried = Tried::new(of(StartMenu::Pill, Style::Classic.blocks()), 1.0, BIG)?;
+        let blocks = [(Kind::Apps, 0, 0, 5, 9), (Kind::Pins, 5, 0, 7, 5), (Kind::Playing, 5, 5, 7, 4)].map(|(kind, x, y, w, h)| Block { kind, x, y, w, h });
+        let mut tried = Tried::new(of(StartMenu::Pill, blocks.into()), 1.0, BIG)?;
         tried.open()?;
         tried.key(0x28)?;
         assert_eq!(tried.grid().unwrap().chosen, Some((Kind::Apps, 1)));

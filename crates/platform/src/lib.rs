@@ -11,6 +11,7 @@ pub mod clipboard;
 pub mod colours;
 pub mod devices;
 pub mod dialog;
+mod discord;
 pub mod drops;
 pub mod eyedrop;
 pub mod flyouts;

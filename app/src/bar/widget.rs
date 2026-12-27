@@ -410,7 +410,8 @@ impl Bar {
     /// How wide what the pill says is: nothing, out of sight.
     pub(super) fn widget_wide(&self, widget: Widget) -> f32 {
         let (whole, narrow) = self.widgets[widget as usize].widths();
-        if self.fit.narrow[widget as usize] { narrow } else { whole }
+        let out = if widget == Widget::Talk { self.time_out().map_or(0.0, |(_, long)| long) } else { 0.0 };
+        out + if self.fit.narrow[widget as usize] { narrow } else { whole }
     }
 
     /// That part of the bar is on it now: a widget may have nothing to tell.

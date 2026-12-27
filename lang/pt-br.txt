@@ -1924,8 +1924,14 @@ Chamadas
 Only there during a call: mute yourself or answer from the bar.
 Só aparece durante uma chamada: silencie-se ou atenda pela barra.
 
-Windows does the muting, so the app's own icon doesn't change.
-Quem silencia é o Windows, então o ícone do próprio aplicativo não muda.
+Always show the time
+Mostrar sempre o tempo
+
+If off, it shows with the pointer on the pill.
+Se desativar, aparece com o ponteiro na pílula.
+
+Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
+O Discord mostra que está silenciado. Os outros o Windows silencia, e o ícone deles não muda.
 
 Microphone
 Microfone

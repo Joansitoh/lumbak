@@ -1,6 +1,6 @@
 //! The calls of the apps people talk with: which apps those are, when a call of theirs has begun and ended, and what lumbak
 //! has muted of them and must give back. All it goes by is that such an app is hearing a microphone, which Windows tells
-//! (`lumbak_platform::talk`): no app is asked anything.
+//! (`lumbak_platform::talk`). Only Discord is asked something: the state of its own two keys ([`mutes_itself`], [`Own`]).
 use crate::toast::{Button, Tone};
 use std::time::{Duration, Instant};
 
@@ -25,8 +25,86 @@ pub fn talks(app: &str) -> bool {
     if let Some(id) = app.strip_prefix(APPS) {
         return PACKAGES.iter().any(|name| id.starts_with(name));
     }
-    let file = app.rsplit(['\\', '/', ':']).next().unwrap_or_default();
-    file.strip_suffix(".exe").is_some_and(|name| PROGRAMS.contains(&name))
+    program(&app).is_some_and(|name| PROGRAMS.contains(&name))
+}
+
+/// The name of its file with no ".exe", of a key or a path in small letters.
+fn program(app: &str) -> Option<&str> {
+    app.rsplit(['\\', '/', ':']).next()?.strip_suffix(".exe")
+}
+
+/// Whether the app of that key, or the program of that name, is one whose own keys lumbak presses: Discord, of any of its channels.
+pub fn mutes_itself(app: &str) -> bool {
+    program(&app.to_ascii_lowercase()).is_some_and(|name| ["discord", "discordptb", "discordcanary"].contains(&name))
+}
+
+/// The classes of the windows where Discord has them.
+pub const ITS_WINDOWS: [&str; 2] = ["Zed::Window", "Chrome_WidgetWin_1"];
+/// Its key of the microphone and that of the sound, by the id each has for who reads the screen.
+pub const ITS_IDS: [&str; 2] = ["user-panel-mute", "user-panel-deafen"];
+/// And by what each is called, for a Discord that gives no ids: muted and not, in some languages.
+// ponytail: six languages by hand, and only the Spanish "Silenciar" and "Ensordecer" were read in a real one. In another, or once
+// Discord calls them something else, they aren't found and it is Windows that mutes, as with the other apps.
+pub const ITS_WORDS: [&[&str]; 2] = [
+    &["Mute", "Unmute", "Silenciar", "Quitar silencio", "Dejar de silenciar", "Desativar silêncio", "Rendre muet", "Ne plus rendre muet", "Stummschalten", "Stummschaltung aufheben", "Silenzia", "Desilenzia"],
+    &["Deafen", "Undeafen", "Ensordecer", "Dejar de ensordecer", "Ensurdecer", "Desensurdecer", "Mettre en sourdine", "Désactiver la sourdine", "Ein- und Ausgabe deaktivieren", "Ein- und Ausgabe aktivieren", "Disattiva audio", "Attiva audio"],
+];
+
+/// Which of these, each with its id and its name, are Discord's two keys: the microphone's and the sound's. Both or none. By
+/// its name one is taken only if no other is called so: a menu may have a "Mute" for somebody else.
+pub fn its_keys(found: &[(String, String)]) -> Option<[usize; 2]> {
+    let by_id = |n: usize| found.iter().position(|(id, _)| id == ITS_IDS[n]);
+    let by_word = |n: usize| {
+        let mut all = found.iter().enumerate().filter(|(_, (_, name))| ITS_WORDS[n].contains(&&name[..])).map(|(at, _)| at);
+        all.next().filter(|_| all.next().is_none())
+    };
+    let key = |n| by_id(n).or_else(|| by_word(n));
+    Some([key(0)?, key(1)?])
+}
+
+/// What Discord says of its two keys, and what was asked of them a moment ago.
+#[derive(Clone, Debug)]
+pub struct Own {
+    says: [bool; 2],
+    /// A key that was just pressed says so before Discord does, until then at most.
+    asked: [Option<(bool, Instant)>; 2],
+    /// It has told by itself of the last change there was: it is asked just in case, and not every second.
+    tells: bool,
+    again: Instant,
+}
+
+impl Own {
+    /// How long Discord has to do what was asked, and how often it is asked while it isn't known to tell; and if it is.
+    const SOON: Duration = Duration::from_secs(1);
+    const SELDOM: Duration = Duration::from_secs(30);
+
+    pub fn new(says: [bool; 2], now: Instant) -> Self {
+        Own { says, asked: [None; 2], tells: false, again: now + Self::SOON }
+    }
+
+    /// It says that they are so, muted or not; `told`: it had left word that something changed.
+    pub fn says(&mut self, says: [bool; 2], told: bool, now: Instant) {
+        if std::mem::replace(&mut self.says, says) != says {
+            self.tells = told;
+        }
+        for (asked, is) in self.asked.iter_mut().zip(says) {
+            *asked = asked.filter(|(to, until)| *to != is && now < *until);
+        }
+        self.again = now + if self.tells { Self::SELDOM } else { Self::SOON };
+    }
+
+    pub fn ask(&mut self, what: What, muted: bool, now: Instant) {
+        self.asked[what as usize] = Some((muted, now + Self::SOON));
+    }
+
+    pub fn is_muted(&self, what: What) -> bool {
+        self.asked[what as usize].map_or(self.says[what as usize], |(to, _)| to)
+    }
+
+    /// When it is to be asked again with no word from it. `seen`: somebody sees a bar.
+    pub fn next(&self, seen: bool) -> Option<Instant> {
+        self.asked.iter().flatten().map(|(_, until)| *until).chain(seen.then_some(self.again)).min()
+    }
 }
 
 /// An app lets go of the microphone for a moment and takes it again (another microphone, a call that moves): less than this
@@ -141,6 +219,11 @@ impl Owed {
         self.0.iter_mut().filter(|debt| !talking(&debt.app)).for_each(|debt| debt.due = true);
     }
 
+    /// The app itself has done what the user asked: what Windows does of it is to be given back, with the call still on.
+    pub fn let_go(&mut self, what: What, app: &str) {
+        self.0.iter_mut().filter(|debt| debt.is(what, app)).for_each(|debt| debt.due = true);
+    }
+
     /// What is to be given back, as soon as Windows has that app's sound in its hands.
     pub fn due(&self) -> Vec<(What, String)> {
         self.0.iter().filter(|debt| debt.due).map(|debt| (debt.what, debt.app.clone())).collect()
@@ -200,6 +283,66 @@ mod tests {
         assert!(yes.iter().all(|app| talks(app)));
         let no = ["", r"C:\x\chrome.exe", r"C:\Discord\Update.exe", r"C:\x\discord", r"C:\x\notdiscord.exe", r"shell:AppsFolder\Some.MSTeams_x!App", "hwnd:1"];
         assert!(!no.iter().any(|app| talks(app)));
+    }
+
+    #[test]
+    fn only_discord_mutes_itself() {
+        assert!([A, "Discord.exe", "DiscordPTB.exe", r"c:\x\discordcanary.exe", "proc:Discord.exe"].iter().all(|app| mutes_itself(app)));
+        assert!(![B, "", "zoom.exe", r"C:\Discord\Update.exe", "vesktop.exe", "discord"].iter().any(|app| mutes_itself(app)));
+    }
+
+    #[test]
+    fn its_keys_are_known_by_their_ids_and_else_by_their_exact_words() {
+        let keys = |all: &[(&str, &str)]| its_keys(&all.iter().map(|(id, name)| (id.to_string(), name.to_string())).collect::<Vec<_>>());
+        assert_eq!(keys(&[("", "Mute"), ("user-panel-deafen", "x"), ("user-panel-mute", "y")]), Some([2, 1]));
+        assert_eq!(keys(&[("", "Ensordecer"), ("", "Silenciar")]), Some([1, 0]));
+        assert_eq!(keys(&[("a", "Unmute"), ("b", "Deafen")]), Some([0, 1]));
+        // One without the other, two with the same name, or one that only has the word in it: none.
+        for none in [&[][..], &[("user-panel-mute", "")], &[("", "Mute"), ("", "Mute"), ("", "Deafen")], &[("", "Mute @somebody"), ("", "Deafen")], &[("", "mute"), ("", "deafen")]] {
+            assert_eq!(keys(none), None, "{none:?}");
+        }
+        assert!(!ITS_WORDS[0].iter().any(|word| ITS_WORDS[1].contains(word)));
+    }
+
+    #[test]
+    fn a_key_says_what_was_asked_until_discord_has_had_its_time() {
+        let (from, ms) = (Instant::now(), Duration::from_millis);
+        let shows = |own: &Own| [What::Microphone, What::Sound].map(|what| own.is_muted(what));
+        let mut own = Own::new([false; 2], from);
+        own.ask(What::Sound, true, from);
+        own.says([false; 2], true, from + ms(50));
+        assert_eq!(shows(&own), [false, true]);
+        // It did it, and the microphone with it: that is told, not guessed.
+        own.says([true; 2], true, from + ms(90));
+        assert_eq!(shows(&own), [true; 2]);
+        // It doesn't do this: the key is back when its time is over, seen or not.
+        own.ask(What::Microphone, false, from + ms(200));
+        assert_eq!((shows(&own), own.next(false)), ([false, true], Some(from + ms(1_200))));
+        own.says([true; 2], false, from + ms(1_200));
+        assert_eq!((shows(&own), own.next(false)), ([true; 2], None));
+    }
+
+    #[test]
+    fn it_is_asked_each_second_until_it_tells_by_itself() {
+        let (from, s) = (Instant::now(), Duration::from_secs);
+        let mut own = Own::new([false; 2], from);
+        assert_eq!(own.next(true), Some(from + s(1)));
+        own.says([true, false], true, from + s(1));
+        assert_eq!(own.next(true), Some(from + s(31)));
+        own.says([true, false], false, from + s(31));
+        assert_eq!(own.next(true), Some(from + s(61)));
+        // A change it said nothing of.
+        own.says([false; 2], false, from + s(61));
+        assert_eq!(own.next(true), Some(from + s(62)));
+    }
+
+    #[test]
+    fn what_discord_mutes_itself_is_given_back_during_the_call() {
+        let mut owed = Owed::default();
+        owed.set(What::Microphone, A, true);
+        owed.set(What::Sound, A, true);
+        owed.let_go(What::Microphone, &A.to_uppercase());
+        assert_eq!((owed.due(), owed.holds()), (vec![(What::Microphone, A.to_string())], vec![(What::Sound, A.to_string())]));
     }
 
     #[test]

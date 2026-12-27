@@ -19,7 +19,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Apps show their unread messages on the taskbar, how far a download or a copy has got, and light up in orange when they need you, in each look's own way.
 - Build your own Start menu: its pencil turns it into blocks (your pins, the calendar, music, the volume mixer, a timer, a to-do list, system load and more) to add, drag and resize.
 - Templates for the Start menu, each with a small picture: My day, Work, Focus, Leisure, My PC, Development and more. Press the menu's pencil, then Templates. The one you make by hand is kept as Mine.
-- New widget, Calls: during a call it shows the app, how long it has lasted, and keys to mute your microphone or the sound. When someone calls, answer or decline from the bar. Turn it on in Settings > Widgets.
+- New widget, Calls: during a call it shows the app and keys to mute your microphone or the sound, and how long it has lasted when you point at it. In Discord the keys are Discord's own mute and deafen. When someone calls, answer or decline from the bar. Turn it on in Settings > Widgets.
 - Click the music in the main pill's panel for a big player: its cover, the time left, shuffle and repeat, the app's own volume and where the sound goes.
 - The song's lyrics in that player, line by line as it is sung; click a line to go there. They come from LRCLIB, which gets the title, artist and length only while you look at them.
 - Alt + Tab has a new look, Carousel: your windows in depth, the chosen one big in front and the others behind it at its sides. Choose it in Settings > Alt + Tab.

@@ -1,5 +1,6 @@
 //! The call going on: an app people talk with (`lumbak_core::talk`) that hears a microphone, how long it has, and muting its
-//! microphone or its sound. It is Windows that mutes them, as its volume mixer does: the app isn't asked, nor does it know.
+//! microphone or its sound. It is Windows that mutes them, as its volume mixer does: the app isn't asked, nor does it know. But for
+//! Discord, whose own two keys are pressed and read (`discord.rs`); while they can't be found, it is as any other.
 //!
 //! - **What blocks** is all on a thread of ours, which lives as long as the [`Follow`]: while the widget is on, or while an
 //!   app is still to be given back what was muted of it. It sleeps until Windows calls back; only while a call may have ended
@@ -10,10 +11,11 @@
 // ponytail: an app that hears the microphone out of a call (its settings' test of it, one that never lets go of it) counts as
 // one, and one that lets go of it when muted from within has ended it after the grace. Windows says no more than this.
 
+use crate::discord::Discord;
 use crate::sessions::{OnCreated, OnSession, Say};
 use crate::{status, wins};
 use lumbak_core::sounds::{self, Sound};
-use lumbak_core::talk::{Calls, Owed, What, talks};
+use lumbak_core::talk::{Calls, Owed, What, mutes_itself, talks};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -33,6 +35,8 @@ pub struct Now {
     /// None: it has none open now.
     pub microphone: Option<Sound>,
     pub sound: Option<Sound>,
+    /// It is the app's own mute, and nothing is owed of it.
+    pub own: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -47,6 +51,8 @@ pub struct Heard {
 #[derive(Default)]
 struct Shared {
     on: bool,
+    /// Nobody sees a bar.
+    unseen: bool,
     asked: Vec<(What, String, bool)>,
     heard: Heard,
 }
@@ -98,7 +104,15 @@ impl Follow {
         _ = self.to.send(Say::Moved);
     }
 
-    /// Mute that of the app in a call, or let it be heard again. Returns at once; it has been written down before.
+    /// Whether somebody sees a bar: with nobody there, no app is asked how it is.
+    pub fn seen(&self, seen: bool) {
+        if std::mem::replace(&mut lock(&self.shared).unseen, !seen) == seen {
+            _ = self.to.send(Say::Moved);
+        }
+    }
+
+    /// Mute that of the app in a call, or let it be heard again. Returns at once; it has been written down before, unless the
+    /// app mutes itself ([`Now::own`]).
     pub fn mute(&self, what: What, app: &str, muted: bool) {
         lock(&self.shared).asked.push((what, app.to_string(), muted));
         _ = self.to.send(Say::Moved);
@@ -120,7 +134,8 @@ impl Drop for Follow {
 }
 
 fn run(to: Sender<Say>, from: Receiver<Say>, shared: &Mutex<Shared>, mut owed: Owed, tell: fn()) {
-    let events: Events = (OnSession(to.clone()).into(), OnCreated(to).into());
+    let events: Events = (OnSession(to.clone()).into(), OnCreated(to.clone()).into());
+    let mut discord: Option<Discord> = None;
     let (mut microphones, mut outputs): (Vec<Open>, Option<Vec<Open>>) = (Vec::new(), None);
     let (mut calls, mut others, mut ends, mut told, mut done) = (Calls::default(), true, false, false, 0);
     loop {
@@ -129,11 +144,18 @@ fn run(to: Sender<Say>, from: Receiver<Say>, shared: &Mutex<Shared>, mut owed: O
             microphones.clear();
             microphones = open(eCapture, &events);
         }
-        let (on, asked) = {
+        let (on, seen, asked) = {
             let mut shared = lock(shared);
-            (shared.on && !ends, std::mem::take(&mut shared.asked))
+            (shared.on && !ends, !shared.unseen, std::mem::take(&mut shared.asked))
         };
-        if on { calls.heard(&active(&microphones), Instant::now()) } else { calls = Calls::default() }
+        if on {
+            let mut hear = active(&microphones);
+            // (Muted by itself it may let go of the microphone, and is still in the call as long as it plays.)
+            hear.extend(discord.iter().filter(|d| d.is_muted(What::Microphone) == Some(true) && active(outputs.as_deref().unwrap_or_default()).contains(&d.app)).map(|d| d.app.clone()));
+            calls.heard(&hear, Instant::now());
+        } else {
+            calls = Calls::default();
+        }
         let wanted = calls.now().is_some() || owed.of(What::Sound);
         let fresh = others || wanted && outputs.is_none();
         if fresh || !wanted {
@@ -144,6 +166,15 @@ fn run(to: Sender<Say>, from: Receiver<Say>, shared: &Mutex<Shared>, mut owed: O
             What::Microphone => &microphones[..],
             What::Sound => outputs.as_deref().unwrap_or_default(),
         };
+        // The keys of a Discord in a call. (One whose call ended is let go of last: that may wait for it.)
+        let its = calls.now().map(|call| &call.app).filter(|app| mutes_itself(app));
+        let gone = discord.take_if(|d| its != Some(&d.app));
+        if let (Some(app), None) = (its, &discord) {
+            discord = Discord::new(app, to.clone()).ok();
+        }
+        if let Some(discord) = &mut discord {
+            discord.look(seen);
+        }
         // Another microphone or output of an app that is muted: that too.
         if fresh {
             owed.holds().iter().for_each(|(what, app)| _ = set(of(*what), app, true));
@@ -151,7 +182,12 @@ fn run(to: Sender<Say>, from: Receiver<Say>, shared: &Mutex<Shared>, mut owed: O
         done += asked.len() as u32;
         for (what, app, muted) in asked {
             // (Of a call that ended meanwhile, nothing: nobody would give it back.)
-            if !muted || calls.of(&app) {
+            let own = discord.as_mut().filter(|d| wins::same_key(&d.app, &app)).is_some_and(|d| d.turn(what, muted));
+            if own {
+                // (Muted by Windows before the keys were found, it stays so until this click: given back by itself, a
+                // microphone that the user had muted would be heard.)
+                owed.let_go(what, &app);
+            } else if !muted || calls.of(&app) {
                 owed.set(what, &app, muted);
                 set(of(what), &app, muted);
             }
@@ -167,7 +203,15 @@ fn run(to: Sender<Say>, from: Receiver<Say>, shared: &Mutex<Shared>, mut owed: O
                 owed.heard(what, &app);
             }
         }
-        let call = calls.now().map(|call| Now { app: call.app.clone(), began: call.began, microphone: sound(&microphones, &call.app), sound: sound(of(What::Sound), &call.app) });
+        let call = calls.now().map(|call| {
+            let held = |what| owed.holds().iter().any(|(w, app)| *w == what && wins::same_key(app, &call.app));
+            let own = |what| discord.as_ref().and_then(|d| d.is_muted(what)).map(|muted| muted || held(what));
+            let says = |what| match (sound(of(what), &call.app), own(what)) {
+                (sound, Some(muted)) => Some(Sound { level: sound.map_or(1.0, |s| s.level), muted }),
+                (sound, None) => sound,
+            };
+            Now { app: call.app.clone(), began: call.began, microphone: says(What::Microphone), sound: says(What::Sound), own: own(What::Microphone).is_some() }
+        });
         let now = Heard { call, owed: owed.lines(), done };
         let news = std::mem::replace(&mut lock(shared).heard, now.clone()) != now;
         if ends {
@@ -176,7 +220,8 @@ fn run(to: Sender<Say>, from: Receiver<Say>, shared: &Mutex<Shared>, mut owed: O
         if news || !std::mem::replace(&mut told, true) {
             tell();
         }
-        let first = match calls.wait(Instant::now()) {
+        drop(gone);
+        let first = match calls.wait(Instant::now()).into_iter().chain(discord.as_ref().and_then(|d| d.wait(seen))).min() {
             Some(wait) => from.recv_timeout(wait + Duration::from_millis(5)),
             None => from.recv().map_err(|_| RecvTimeoutError::Disconnected),
         };
