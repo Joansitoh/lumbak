@@ -66,6 +66,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - lumbak updates itself to this version and offers to bring your settings and pins over. What you don't bring is not kept.
 - Some designs, widgets and options of the version before are not in this one yet.
 - Alt + the key above Tab is no longer taken: it is yours again.
+- Apps that don't set a badge, or not always, as Discord, have one too: how many of their notifications came since you last opened them.
 
 ### Fixed
 

@@ -200,13 +200,14 @@ impl Bar {
     }
 
     fn pile(&mut self, painter: &Painter, icons: &mut Icons, on: On, from: &[&str], new: bool) -> Result<()> {
-        let mut apps: Vec<&str> = Vec::new();
+        let (text, accent, side) = (figures(from.len()), self.accent(false), self.px(ICON));
+        let (mut apps, mut bell): (Vec<&str>, bool) = (Vec::new(), false);
         for app in from {
-            if apps.len() < MOST && !apps.contains(app) {
+            // (Of those with no icon, one: two bells say no more.)
+            if apps.len() < MOST && !apps.contains(app) && (icons.get(app, side as u32).is_some() || !std::mem::replace(&mut bell, true)) {
                 apps.push(app);
             }
         }
-        let (text, accent, side) = (figures(from.len()), self.accent(false), self.px(ICON));
         let is = (if new { accent::ink(accent, accent::SIGNS) } else { WHITE }, new, text.len());
         let (mut pile, first) = match self.news.piles[on as usize].take() {
             Some(pile) => (pile, false),

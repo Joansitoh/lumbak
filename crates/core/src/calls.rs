@@ -90,6 +90,55 @@ pub fn badge(overlay: Option<&Option<Arc<Picture>>>, said: Option<&str>, asks: b
     (overlay.is_some() || said.is_some()).then(|| Badge { number: said.unwrap_or_default().to_string(), picture: overlay.cloned().flatten() })
 }
 
+/// The notifications that came since their app was last in front: how many wait, for an app that says nothing of itself.
+#[derive(Default)]
+pub struct Waits {
+    /// Those there were the last time. None: it wasn't asked yet.
+    held: Option<Vec<u32>>,
+    /// Each with its app, in small letters.
+    of: Vec<(u32, String)>,
+}
+
+impl Waits {
+    pub const fn new() -> Self {
+        Waits { held: None, of: Vec::new() }
+    }
+
+    /// These are all there are. (Those of before the first time may have been read long ago.)
+    pub fn told<'a>(&mut self, now: impl Iterator<Item = (u32, &'a str)>) {
+        let now: Vec<_> = now.collect();
+        self.of.retain(|(id, _)| now.iter().any(|(n, _)| n == id));
+        if let Some(held) = &self.held {
+            self.of.extend(now.iter().filter(|(id, app)| !app.is_empty() && !held.contains(id)).map(|(id, app)| (*id, app.to_lowercase())));
+        }
+        self.held = Some(now.iter().map(|(id, _)| *id).collect());
+    }
+
+    /// An app that goes by any of these names is in front.
+    pub fn read(&mut self, names: &[&str]) {
+        self.of.retain(|(_, app)| !names.contains(&&app[..]));
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.of.is_empty()
+    }
+
+    /// What its button says: "" for none.
+    pub fn number(&self, names: &[&str]) -> String {
+        match self.of.iter().filter(|(_, app)| names.contains(&&app[..])).count() {
+            0 => String::new(),
+            n => written(n as u32, false),
+        }
+    }
+}
+
+/// The badge of an app that says nothing of itself: how many of its notifications wait (`waits`, or ""), and what its picture in
+/// the tray says there is (`unread`; None: nothing).
+pub fn guessed(waits: String, unread: Option<bool>) -> Option<Badge> {
+    let is = unread.unwrap_or(!waits.is_empty());
+    is.then_some(Badge { number: waits, picture: None })
+}
+
 /// An app's, from those of its windows in their order: the first badge, and the first progress.
 pub fn app(windows: impl IntoIterator<Item = Calls>) -> Calls {
     windows.into_iter().fold(Calls::default(), |all, one| Calls { badge: all.badge.or(one.badge), progress: all.progress.or(one.progress) })
@@ -145,6 +194,31 @@ pub fn is_progress(said: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_came_since_an_app_was_in_front_waits() {
+        let mut waits = Waits::default();
+        let say = |waits: &mut Waits, all: &[(u32, &str)]| waits.told(all.iter().copied());
+        // Those there were at the start are old.
+        say(&mut waits, &[(1, "Chat")]);
+        assert!(waits.is_empty());
+        say(&mut waits, &[(3, "Chat"), (2, "Mail"), (4, ""), (1, "Chat")]);
+        say(&mut waits, &[(5, "Chat"), (3, "Chat"), (2, "Mail"), (1, "Chat")]);
+        assert_eq!(["chat", "mail", ""].map(|app| waits.number(&[app])), ["2", "1", ""]);
+        // One put away doesn't wait, and none does of the one in front.
+        say(&mut waits, &[(5, "Chat"), (2, "Mail")]);
+        assert_eq!(waits.number(&["other", "chat"]), "1");
+        waits.read(&["chat", "other"]);
+        assert_eq!(["chat", "mail"].map(|app| waits.number(&[app])), ["", "1"]);
+        say(&mut waits, &[(5, "Chat"), (2, "Mail")]);
+        assert_eq!(waits.number(&["chat"]), "");
+    }
+
+    #[test]
+    fn its_picture_in_the_tray_says_whether_there_is_anything() {
+        let is = |waits: &str, unread| guessed(waits.into(), unread).map(|b| b.number);
+        assert_eq!([is("", None), is("2", None), is("2", Some(false)), is("", Some(true)), is("2", Some(true))], [None, Some("2".into()), None, Some(String::new()), Some("2".into())]);
+    }
 
     fn dot(number: &str) -> Calls {
         Calls { badge: Some(Badge { number: number.into(), picture: None }), progress: None }

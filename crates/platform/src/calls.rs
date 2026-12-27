@@ -17,6 +17,10 @@
 //! the screen to somebody: a thread asks it for that (`listen`). It sleeps until Windows says that one changed, or somebody
 //! wants a look (`look`); and as nobody promises that Windows says it, it looks by itself now and then.
 //!
+//! **Who says nothing.** Some never say it to anybody, or not always (Discord), and their notifications are there: those that came
+//! since the app was last in front are its number (`waits`), until it says one of its own. And Discord says in the tray whether
+//! anything waits, but for during a call.
+//!
 //! **Private.** Who has how many messages is kept here in memory and goes nowhere but to the bar: not to stderr, not to a file.
 
 use crate::buttons;
@@ -24,11 +28,12 @@ use crate::icons::Icon;
 use crate::taskbar::{explorer_tray, taskbars};
 use crate::tray::picture;
 use crate::wins;
-use lumbak_core::calls::{self, Calls, Change, Picture, Told};
-use std::collections::{BTreeMap, HashMap};
+use lumbak_core::calls::{self, Calls, Change, Picture, Told, Waits};
+use lumbak_core::talk::mutes_itself;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree};
@@ -40,7 +45,7 @@ use windows::Win32::UI::Accessibility::{
     TreeScope_Subtree, UIA_AutomationIdPropertyId, UIA_ClassNamePropertyId, UIA_HelpTextPropertyId, UIA_PROPERTY_ID,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyWindow, EnumChildWindows, EnumWindows, FindWindowExW, GetPropW,
+    ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyWindow, EnumChildWindows, EnumWindows, FindWindowExW, GetForegroundWindow, GetPropW,
     GetWindowThreadProcessId, IsWindow, MSGFLT_ALLOW, RegisterClassExW, RegisterWindowMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
     SendNotifyMessageW, SetPropW, WM_APP, WM_USER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
@@ -58,12 +63,20 @@ const SIDE: u32 = 48;
 
 /* ---------------- what is kept ---------------- */
 
+#[derive(Default)]
 struct Kept {
     /// What reached us, by window.
     told: BTreeMap<isize, Told>,
     said: Said,
     /// Windows that ask for the user in a trial.
     asks: Vec<isize>,
+    waits: Waits,
+    /// What Explorer calls the app of each window; known while some app has something.
+    ids: HashMap<isize, String>,
+    /// The apps that have said something by themselves: their word is enough.
+    speak: BTreeSet<String>,
+    /// What Discord says in the tray.
+    unread: Option<bool>,
 }
 
 /// The badges Explorer's taskbar shows, as the number of each ("": it has none), by the app's id in small letters and by window.
@@ -73,7 +86,7 @@ struct Said {
     windows: BTreeMap<isize, String>,
 }
 
-static KEPT: Mutex<Kept> = Mutex::new(Kept { told: BTreeMap::new(), said: Said { apps: BTreeMap::new(), windows: BTreeMap::new() }, asks: Vec::new() });
+static KEPT: LazyLock<Mutex<Kept>> = LazyLock::new(Default::default);
 static CHANGED: Mutex<Option<fn()>> = Mutex::new(None);
 /// Somebody was told, and hasn't looked yet: a program that copies files says so many times a second.
 static TOLD: AtomicBool = AtomicBool::new(false);
@@ -104,7 +117,28 @@ pub fn heard() {
 
 /// What app `app` (a key of `wins`) says on its button, with these windows. One without any may have a badge too.
 pub fn of(app: &str, windows: &[isize]) -> Calls {
-    let kept = lock(&KEPT);
+    let mut kept = lock(&KEPT);
+    let all = said(&kept, app, windows);
+    let key = app.to_lowercase();
+    if all.badge.is_some() {
+        kept.speak.insert(key);
+        return all;
+    }
+    if kept.speak.contains(&key) {
+        return all;
+    }
+    let names: Vec<&str> = std::iter::once(id_in(&key)).chain(windows.iter().filter_map(|w| Some(&kept.ids.get(w)?[..]))).collect();
+    let unread = kept.unread.filter(|_| mutes_itself(app));
+    Calls { badge: calls::guessed(kept.waits.number(&names), unread), ..all }
+}
+
+/// The app's own id in its key, both in small letters. (Of a program that has none, its path.)
+fn id_in(key: &str) -> &str {
+    key.strip_prefix(r"shell:appsfolder\").unwrap_or(key)
+}
+
+/// What it says itself, or Explorer of it.
+fn said(kept: &Kept, app: &str, windows: &[isize]) -> Calls {
     let known = || kept.said.apps.get(app.to_lowercase().strip_prefix(r"shell:appsfolder\")?).map(String::as_str);
     if windows.is_empty() {
         return Calls { badge: calls::badge(None, known(), false), progress: None };
@@ -115,6 +149,19 @@ pub fn of(app: &str, windows: &[isize]) -> Calls {
         let said = kept.said.windows.get(w).map(String::as_str).or_else(known);
         Calls { badge: calls::badge(told.and_then(|t| t.overlay.as_ref()), said, asking.contains(w)), progress: told.and_then(|t| t.progress) }
     }))
+}
+
+/// These are the notifications there are: the number of each and the key of its app.
+pub fn notes<'a>(all: impl Iterator<Item = (u32, &'a str)>) {
+    let all: Vec<(u32, String)> = all.map(|(n, app)| (n, id_in(&app.to_lowercase()).to_string())).collect();
+    lock(&KEPT).waits.told(all.iter().map(|(n, app)| (*n, &app[..])));
+    look();
+}
+
+/// Something in the tray is another. Whether that changes what a button says.
+pub fn tray() -> bool {
+    let now = crate::tray::unread();
+    std::mem::replace(&mut lock(&KEPT).unread, now) != now
 }
 
 /// The windows that ask for the user (`wins::asking`), and a trial's.
@@ -355,7 +402,13 @@ fn listen(own: Sender<Word>, words: &Receiver<Word>) {
             let mut kept = lock(&KEPT);
             kept.told.retain(|w, _| there(*w));
             buttons::tidy();
-            let other = kept.said != said;
+            let was = (kept.waits.is_empty(), kept.ids.len());
+            kept.ids.clone_from(&eyes.ids);
+            let front = unsafe { GetForegroundWindow() };
+            let app = wins::app_key(front).unwrap_or_default().to_lowercase();
+            let names = [id_in(&app), eyes.ids.get(&(front.0 as isize)).map_or("", |id| id)];
+            kept.waits.read(&names);
+            let other = kept.said != said || !was.0 || was != (kept.waits.is_empty(), kept.ids.len());
             kept.said = said;
             other
         };
@@ -432,7 +485,7 @@ impl Eyes {
             }
         }
         // (Most of the time there is none, and no window to look for.)
-        if !said.apps.is_empty() {
+        if !said.apps.is_empty() || !lock(&KEPT).waits.is_empty() {
             let listed = wins::listed();
             self.ids.retain(|w, _| listed.contains(w));
             for w in listed {

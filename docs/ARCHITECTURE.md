@@ -974,6 +974,9 @@ numbers together, or a dot); `platform::calls` hears; `bar/calls.rs` draws.
   words for whoever reads the screen to somebody, and the thread `badges` asks for those by UI Automation: when Windows says the words of a
   button changed, when an app sets a picture (its number is in the words), when a notification comes or another window is in front, and every 30 s,
   as nobody promises the first. Once a second at most. Not on Windows 10, whose taskbar is another.
+- *Who says nothing* to anybody, or not always (Discord, whose program was seen to set no badge with messages waiting): the notifications of
+  the app that came since it was last in front, and are still there, are its number (`core::calls::Waits`, with tests). One badge of its own and that is over: its
+  word is enough. Discord's picture in the tray also says whether anything waits, out of a call: with it its icon has at least a dot, and without it nothing.
 - *Untrusted.* A message is a number: windows are checked, 256 are kept at most, a picture is read while its program waits, up to 1024 px, and
   kept at 48. What they say is only in memory: never on stderr nor in a file.
 - *On the pills* the badge is at the icon's corner away from the marks: a red pill with the number, or the app's picture, or a dot. It is

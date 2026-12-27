@@ -114,6 +114,13 @@ pub fn says(bgra: &[u8]) -> Option<Says> {
     }
 }
 
+/// Whether Discord's picture in the tray says that something waits to be read: a red dot at the top of its logo. None: it is in a call,
+/// and says how that is instead.
+pub fn unread(bgra: &[u8]) -> Option<bool> {
+    let red = |p: &&[u8]| p[3] > 200 && p[2] > 180 && p[1] < 110 && p[0] < 110;
+    (says(bgra)? == Says::Out).then(|| bgra[..bgra.len() / 8 * 4].chunks_exact(4).filter(red).count() * 100 > bgra.len() / 4)
+}
+
 /// How far what is drawn on a picture (BGRA, `side` px each way) begins from its edge, and how round its corners are, in parts of its side:
 /// for a line around it.
 pub fn outline(bgra: &[u8], side: usize) -> (f32, f32) {
@@ -526,6 +533,7 @@ mod tests {
             picture
         };
         assert_eq!([red(0..0), red(3..8), red(3..17)].map(|picture| says(&picture)), [Some(Says::Out), Some(Says::Out), Some(Says::Muted)]);
+        assert_eq!([red(0..0), red(3..8), red(3..17)].map(|picture| unread(&picture)), [Some(false), Some(true), None]);
         // The sound's has nothing in the middle of its foot.
         let mut sound = red(3..17);
         (16..20).for_each(|y| sound[(y * 20 + 8) * 4..][..16].fill(0));

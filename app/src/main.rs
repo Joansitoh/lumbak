@@ -2683,8 +2683,8 @@ fn run() -> Result<()> {
                 playing.changed();
             } else if m.hwnd.is_invalid() && m.message == WM_NOTES_READ {
                 noted.came();
-                calls::look(); // (what notifies tends to count too)
                 let list = NOTES.lock().unwrap().clone().unwrap_or_default();
+                calls::notes(list.iter().map(|n| (n.id, &n.app[..])));
                 if !fake {
                     mind.quieted(notes::quieted());
                 }
@@ -2721,6 +2721,9 @@ fn run() -> Result<()> {
             } else if m.hwnd.is_invalid() && (m.message == WM_STATUS_READ || m.message == WM_TRAY) {
                 if m.message == WM_TRAY {
                     talks.tray(&bars)?;
+                    if calls::tray() {
+                        post(WM_CALLS);
+                    }
                 }
                 if m.message == WM_STATUS_READ {
                     system.came();

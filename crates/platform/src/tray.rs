@@ -151,6 +151,11 @@ pub fn talks(whose: impl Fn(&str) -> bool) -> Option<Says> {
     lock(&ICONS).iter().filter(|i| i.gone.is_none() && whose(&i.app)).filter_map(|i| says(&i.icon.as_ref()?.bgra)).max()
 }
 
+/// Whether Discord says there that something waits to be read. None: it is in a call, or isn't there.
+pub(crate) fn unread() -> Option<bool> {
+    lock(&ICONS).iter().filter(|i| i.gone.is_none() && lumbak_core::talk::mutes_itself(&i.app)).filter_map(|i| lumbak_core::talk::unread(&i.icon.as_ref()?.bgra)).max()
+}
+
 /// Windows' own sound, network and battery, which Explorer adds like any other program: the bar has its own of each.
 const SYSTEM: [GUID; 3] = [
     GUID::from_u128(0x7820ae73_23e3_4229_82c1_e41cb67d5b9c),
