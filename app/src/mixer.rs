@@ -71,7 +71,7 @@ pub fn came<'a>(bars: impl Iterator<Item = &'a Bar> + Clone) -> bool {
         })
         .collect();
     // Windows' own go last.
-    playing.sort_by_key(|p| p.app.app.is_empty());
+    lumbak_core::order::few(&mut playing, |p| p.app.app.is_empty());
     mixer.playing = Some(playing);
     true
 }
@@ -129,6 +129,6 @@ fn made_up(many: usize) -> Vec<Playing> {
     apps.insert(1, nobody("made-up".into(), "A made-up player with a very long name that has no room at all"));
     apps.insert(2, nobody(String::new(), ""));
     let mut playing: Vec<Playing> = apps.into_iter().take(many).enumerate().map(|(n, app)| Playing { id: n as isize, app, sound: Sound { level: 1.0 - 0.2 * n as f32, muted: n == 1 } }).collect();
-    playing.sort_by_key(|p| p.app.app.is_empty());
+    lumbak_core::order::few(&mut playing, |p| p.app.app.is_empty());
     playing
 }

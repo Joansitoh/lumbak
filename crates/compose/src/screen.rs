@@ -61,7 +61,7 @@ impl Screen {
             let mut monitors: Vec<HMONITOR> = Vec::new();
             _ = EnumDisplayMonitors(None, None, Some(each), LPARAM(&raw mut monitors as isize));
             let mut screens = monitors.into_iter().map(|m| Self::on(engine, m)).collect::<Result<Vec<_>>>()?;
-            screens.sort_by_key(|s| (s.rect.left, s.rect.top) != (0, 0)); // the main one is at 0, 0
+            lumbak_core::order::few(&mut screens, |s| (s.rect.left, s.rect.top) != (0, 0)); // the main one is at 0, 0
             Ok(screens)
         }
     }

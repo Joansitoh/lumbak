@@ -26,6 +26,19 @@ pub fn shift<T>(list: &mut [T], from: usize, to: usize) {
     if from < to { list[from..=to].rotate_left(1) } else { list[to..=from].rotate_right(1) }
 }
 
+/// By that, the least first, and two alike as they came. For the few things of a list that is always short: `sort_by_key` costs
+/// 3.5 KB of program for each kind of thing that is sorted.
+// ponytail: each one goes up past those before it, n² steps; what can be hundreds is `sort_by_key`'s.
+pub fn few<T, K: Ord>(list: &mut [T], key: impl Fn(&T) -> K) {
+    for n in 1..list.len() {
+        let mut at = n;
+        while at > 0 && key(&list[at]) < key(&list[at - 1]) {
+            list.swap(at, at - 1);
+            at -= 1;
+        }
+    }
+}
+
 /// How many of the things of a row are at its left end, and how many at its right one. The rest are in the middle.
 pub type Cuts = (usize, usize);
 
@@ -101,6 +114,16 @@ pub fn among<T: Copy + PartialEq>(order: &mut [T], shown: &[T]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_short_list_is_sorted_as_windows_of_the_same_are() {
+        for list in [vec![], vec![(1, 'a')], vec![(3, 'a'), (1, 'b'), (3, 'c'), (2, 'd'), (1, 'e'), (0, 'f')]] {
+            let (mut own, mut whole) = (list.clone(), list);
+            few(&mut own, |one| one.0);
+            whole.sort_by_key(|one| one.0);
+            assert_eq!(own, whole);
+        }
+    }
     use crate::settings::Part::{self, *};
 
     fn among(mut order: [Part; 5], shown: &[Part]) -> [Part; 5] {

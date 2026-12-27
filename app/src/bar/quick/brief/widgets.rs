@@ -41,7 +41,7 @@ pub(in crate::bar) fn devices(found: &[&Device]) -> Vec<String> {
     // (By their names, or by what they are, which is shorter.)
     let mut says = fewer(&known.iter().map(|(device, battery)| format!("{} {battery}%", device.name)).collect::<Vec<_>>());
     says.extend(fewer(&known.iter().map(|(device, battery)| format!("{} {battery}%", kind(device)).trim_start().to_string()).collect::<Vec<_>>()));
-    says.sort_by_key(|one| std::cmp::Reverse(one.chars().count()));
+    lumbak_core::order::few(&mut says, |one| std::cmp::Reverse(one.chars().count()));
     says.extend(known.first().map(|(_, battery)| format!("{battery}%")));
     says
 }

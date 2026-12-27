@@ -396,7 +396,7 @@ pub fn rows(blocks: &[Block]) -> i32 {
 /// its top. They are in the order they are read from then on.
 pub fn settle(blocks: &mut [Block], held: Option<Kind>) {
     let mut order: Vec<usize> = (0..blocks.len()).collect();
-    order.sort_by_key(|&i| (blocks[i].y, blocks[i].x));
+    crate::order::few(&mut order, |&i| (blocks[i].y, blocks[i].x));
     if let Some(h) = blocks.iter().position(|b| Some(b.kind) == held) {
         order.retain(|&i| i != h);
         let hand = blocks[h];
@@ -410,7 +410,7 @@ pub fn settle(blocks: &mut [Block], held: Option<Kind>) {
         b.y = low[columns.clone()].iter().copied().max().unwrap_or(0);
         low[columns].fill(b.y + b.h);
     }
-    blocks.sort_by_key(|b| (b.y, b.x));
+    crate::order::few(blocks, |b| (b.y, b.x));
 }
 
 /// What was made of `was`, settled; if it doesn't take too many rows. (Those that already did may, but no more.)
