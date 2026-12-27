@@ -959,6 +959,9 @@ impl Bar {
         let (key, step) = ((px(34.0), px(32.0)), px(38.0));
         let room = inner - 3.0 * step - px(4.0);
         let middle = if let Top::Day(day, many) = top {
+            // (It begins a line of its own: "sunday" in the middle of one isn't how it is written there.)
+            let mut letters = day.chars();
+            let day = &letters.next().map_or(String::new(), |first| first.to_uppercase().chain(letters).collect());
             let (title, (_, h), (_, dh)) = (&self.title, self.title.measure(day)?, dim.measure("0")?);
             told.show(Key::Title, (edge, y), (room, h.ceil()), day.to_string(), &mut |dc, _| title.draw(dc, day, 0.0, 0.0, room))?;
             let says = match many {
