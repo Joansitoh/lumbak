@@ -780,7 +780,7 @@ impl Bar {
             y += px(HEADS);
         }
         if !piles.is_empty() {
-            y = self.show_piles(painter, panel, home, &piles, icons, ((edge, y, inner), gap), &mut told)? + after(month);
+            y = self.show_piles((painter, panel), home, &piles, icons, ((edge, y, inner), gap), &mut told)? + after(month);
         } else if !month {
             let what = crate::say("No new notifications", "No hay notificaciones nuevas");
             let (w, h) = self.dim.measure(what)?;
@@ -1072,7 +1072,7 @@ impl Bar {
                 none => none.insert(Whole { sash: Sash::new(part.piece.surface.visual(), Shape { x: edge, y: 0.0, w: inner, h: low, r: round })?, high, open: false, text: None }),
             };
             whole.high = high;
-            if whole.text.as_ref().map(|t| &t.0[..]) != Some(text).filter(|_| both) {
+            if whole.text.as_ref().map(|t| &t.0[..]) != both.then_some(text) {
                 whole.text = None;
                 if both {
                     let of = |lines: usize, high: f32, seen: bool| -> Result<Surface> {
@@ -1462,7 +1462,7 @@ impl Bar {
             y += px(NEWS);
         }
         if !piles.is_empty() {
-            y = self.show_piles(painter, Panel::Home, home, &piles, icons, ((edge, y, inner), gap), &mut told)? + px(8.0);
+            y = self.show_piles((painter, Panel::Home), home, &piles, icons, ((edge, y, inner), gap), &mut told)? + px(8.0);
         }
 
         if month {

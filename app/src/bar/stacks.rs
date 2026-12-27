@@ -188,7 +188,7 @@ impl Bar {
     }
 
     /// The stacks, one after another from `y` down, each piece as in the rest of the panel; and where they end.
-    pub(super) fn show_piles(&self, painter: &Painter, panel: Panel, home: &Home, piles: &[Pile], icons: &mut Icons, ((edge, mut y, inner), gap): ((f32, f32, f32), f32), told: &mut Told) -> Result<f32> {
+    pub(super) fn show_piles(&self, (painter, panel): (&Painter, Panel), home: &Home, piles: &[Pile], icons: &mut Icons, ((edge, mut y, inner), gap): ((f32, f32, f32), f32), told: &mut Told) -> Result<f32> {
         let pieces = self.pieces(panel);
         let up = pieces.grown.1;
         for pile in piles {
