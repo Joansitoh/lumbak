@@ -8,7 +8,7 @@ use lumbak_core::edge::Edge;
 use lumbak_core::spring::Motion;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
 use windows::UI::Color;
 use windows::UI::Composition::{CompositionColorSpace, CompositionObject, CompositionPropertySet, Compositor, ContainerVisual, LayerVisual, ShapeVisual, SpringScalarNaturalMotionAnimation, SpriteVisual, Visual, VisualCollection};
@@ -118,12 +118,25 @@ const GROWS: (f32, f32) = (0.78, 1.0 / 15.0);
 pub struct Swing {
     damping: f32,
     period: f32,
+    /// From when it moves: later than it was told, in one that [waits](Swing::after).
     now: Instant,
+    wait: Duration,
 }
 
 impl Swing {
     pub(crate) fn new(damping: f32, period: f32) -> Self {
-        Swing { damping, period, now: Instant::now() }
+        Swing { damping, period, now: Instant::now(), wait: Duration::ZERO }
+    }
+
+    /// As that spring says: its damping and its period (1/ω, in seconds).
+    pub fn like((damping, period): (f32, f32)) -> Self {
+        Swing::new(damping, period)
+    }
+
+    /// The same, so many seconds later. For what is still when it is told.
+    pub fn after(self, wait: f32) -> Self {
+        let wait = Duration::from_secs_f32(wait);
+        Swing { now: self.now + wait, wait, ..self }
     }
 
     pub(crate) fn between(was: Shape, to: Shape) -> Self {
@@ -174,6 +187,9 @@ impl Swing {
         spring.SetFinalValue(&number(end)?)?;
         spring.SetDampingRatio(self.damping)?;
         spring.SetPeriod(TimeSpan { Duration: (self.period * 1e7) as i64 })?;
+        if !self.wait.is_zero() {
+            spring.SetDelayTime(self.wait.into())?;
+        }
         Ok(spring)
     }
 }
@@ -216,6 +232,19 @@ impl Glass {
 
     fn clouded(comp: &Compositor, screen: &Screen, at: Shape, tint: Color) -> Result<Self> {
         Self::made(comp, screen.root(), (screen.scale, screen.edge), at, Make::cloud(tint))
+    }
+
+    /// One that lets nothing through, of that colour: what floats on its own over the screen. Its shadow is there once it is
+    /// [lifted](Glass::lift).
+    pub fn solid(engine: &Engine, screen: &Screen, at: Shape, tint: Color, shade: &Shade) -> Result<Self> {
+        let glass = Self::made(&engine.comp, screen.root(), (screen.scale, screen.edge), at, Make { shade: Some(shade), ..Make::cloud(tint) })?;
+        glass.props.InsertScalar(h!("lift"), 0.0)?;
+        Ok(glass)
+    }
+
+    /// The line around our own.
+    pub fn rim() -> Color {
+        Make::cloud(Color::default()).rim.unwrap_or_default()
     }
 
     /// The same, but it goes to its place and stops there, as [`Glass::flat`] does.
@@ -454,6 +483,12 @@ impl Glass {
         Ok(())
     }
 
+    /// The same, whatever it was told in this same frame (`crate::rest`).
+    pub fn be(&self, to: Shape) -> Result<()> {
+        self.put(to)?;
+        self.in_row(to).numbers().into_iter().try_for_each(|(name, v)| crate::rest(&self.comp, &self.props, &HSTRING::from(name), v))
+    }
+
     /// Have its left at `at` now (its top, in a row that stands), for one that follows the pointer along its row. The
     /// rest of it goes on as told.
     pub fn carry(&self, at: f32) -> Result<()> {
@@ -519,6 +554,43 @@ impl Glass {
     pub fn appear(&self) -> Result<()> {
         self.body.SetOpacity(0.0)?;
         self.fade(1.0)
+    }
+
+    /// All of it seen now, whatever was fading it.
+    pub fn stay(&self) -> Result<()> {
+        self.out.set(false);
+        let still = self.comp.CreateScalarKeyFrameAnimation()?;
+        still.InsertKeyFrame(0.0, 1.0)?;
+        still.InsertKeyFrame(1.0, 1.0)?;
+        still.SetDuration(TimeSpan { Duration: 10_000 })?;
+        self.body.StartAnimation(h!("Opacity"), &still)
+    }
+
+    /// Away from what is under it, or back on it: its shadow comes, or goes, in `ms`.
+    pub fn lift(&self, on: bool, ms: u32) -> Result<()> {
+        let lift = self.comp.CreateScalarKeyFrameAnimation()?;
+        lift.InsertKeyFrame(1.0, if on { 1.0 } else { 0.0 })?;
+        lift.SetDuration(TimeSpan { Duration: i64::from(ms) * 10_000 })?;
+        self.props.StartAnimation(h!("lift"), &lift)
+    }
+
+    /// Here it is: it swells a little and goes back, or, `still`, only dims and is back.
+    pub fn nudge(&self, still: bool) -> Result<()> {
+        let time = TimeSpan { Duration: 4_200_000 };
+        if still {
+            let dims = self.comp.CreateScalarKeyFrameAnimation()?;
+            dims.InsertKeyFrame(0.4, 0.55)?;
+            dims.InsertKeyFrame(1.0, 1.0)?;
+            dims.SetDuration(time)?;
+            return self.body.StartAnimation(h!("Opacity"), &dims);
+        }
+        let to = self.to.get();
+        self.body.SetCenterPoint(Vector3 { X: to.w / 2.0, Y: to.h / 2.0, Z: 0.0 })?;
+        let swells = self.comp.CreateVector3KeyFrameAnimation()?;
+        swells.InsertKeyFrame(0.35, Vector3 { X: 1.03, Y: 1.03, Z: 1.0 })?;
+        swells.InsertKeyFrame(1.0, Vector3 { X: 1.0, Y: 1.0, Z: 1.0 })?;
+        swells.SetDuration(time)?;
+        self.body.StartAnimation(h!("Scale"), &swells)
     }
 
     /// Take another tint, not in a cut.

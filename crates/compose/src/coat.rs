@@ -168,14 +168,16 @@ impl Shade {
         Ok(Shade { brush, reach, down, _corners: corners })
     }
 
-    /// One for a sheet with those numbers, as much seen as `body` is.
+    /// One for a sheet with those numbers, as much seen as `body` is, and as "lift" says of all it can be.
     pub(crate) fn under(&self, comp: &Compositor, p: &CompositionPropertySet, body: &ContainerVisual) -> Result<SpriteVisual> {
         let visual = comp.CreateSpriteVisual()?;
         visual.SetBrush(&self.brush)?;
         tie(comp, p, &visual.cast()?, h!("Offset"), &format!("Vector3(p.x - {0}, p.y - {0} + {1}, 0)", self.reach, self.down))?;
         tie(comp, p, &visual.cast()?, h!("Size"), &format!("Vector2(p.w + {0}, p.h + {0})", 2.0 * self.reach))?;
-        let e = comp.CreateExpressionAnimationWithExpression(h!("b.Opacity"))?;
+        let e = comp.CreateExpressionAnimationWithExpression(h!("b.Opacity * p.lift"))?;
+        p.InsertScalar(h!("lift"), 1.0)?;
         e.SetReferenceParameter(h!("b"), body)?;
+        e.SetReferenceParameter(h!("p"), p)?;
         visual.StartAnimation(h!("Opacity"), &e)?;
         Ok(visual)
     }
