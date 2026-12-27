@@ -14,9 +14,9 @@ fn short(says: &str) -> &str {
     says.strip_suffix("/s").unwrap_or(says)
 }
 
-/// And with its arrow beside it: "1.2 M".
-fn least(says: &str) -> &str {
-    says.strip_suffix("B/s").unwrap_or(says)
+/// And with its arrow beside it, and no room for a space: "1.2M".
+fn least(says: &str) -> String {
+    says.strip_suffix("B/s").unwrap_or(says).replace(' ', "")
 }
 
 impl Item {
@@ -145,7 +145,7 @@ mod tests {
         for look in [ValueLook::Numbers, ValueLook::Rings, ValueLook::Charts] {
             let t = Trial::with(Settings { position: Edge::Left, load_look: look, devices_kinds: vec![lumbak_core::devices::Kind::Gamepad], ..Settings::default() })?;
             let both = t.bar.widgets[Widget::Load as usize].items.iter().find(|item| item.counts.len() == 2).unwrap();
-            assert!(both.counts[0].0.wide("↓000 M") <= t.bar.high() - 4.0);
+            assert!(both.counts[0].0.wide("↓000M") <= t.bar.high() - 4.0);
             // (And a controller's battery, which Windows only knows more or less.)
             let about = &t.bar.widgets[Widget::Devices as usize].items[0].counts[0].0;
             assert!(about.wide("~100%") <= t.bar.high() - 4.0);
@@ -157,6 +157,6 @@ mod tests {
     #[test]
     fn a_rate_is_told_without_its_second() {
         assert_eq!([short("1.2 MB/s"), short("40%"), short("–")], ["1.2 MB", "40%", "–"]);
-        assert_eq!(least("999 KB/s"), "999 K");
+        assert_eq!(least("999 KB/s"), "999K");
     }
 }

@@ -2074,6 +2074,7 @@ fn run() -> Result<()> {
     // (After a fall they may not be the user's: what made it fall is undone.)
     let keep = (!trial || has("--data")).then_some(&*data);
     let (mut chosen, undone) = keep.map_or_else(|| (Settings::load(&data), None), |data| proof::begin(data, taskbar::falls()));
+    painter.write_with(chosen.font == settings::Font::Inter);
     let mut proof = proof::Proof::new(keep);
     if demo && !chosen.has(Widget::Lumbi) { chosen.widgets.push(Widget::Lumbi); }
     lang::choose(chosen.language);
@@ -3351,6 +3352,8 @@ fn run() -> Result<()> {
                             if reworded {
                                 system.changed(); // (what the signs say is kept in `SYSTEM`)
                             }
+                            // (So is what is written with another typeface: all of it again.)
+                            let reworded = painter.write_with(chosen.font == settings::Font::Inter) || reworded;
                             if reworded || was.look != chosen.look || was.edge() != chosen.edge() {
                                 bars.iter_mut().filter(|b| reworded || !b.suits(&chosen)).try_for_each(Bar::sink)?;
                                 if settling != 0 {

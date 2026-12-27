@@ -2803,8 +2803,8 @@ OK
 
 # ---- The settings' pages and their search
 
-The background, the accent and the corners.
-O fundo, a cor de destaque e os cantos.
+The background, the accent, the corners and the font.
+O fundo, a cor de destaque, os cantos e a fonte.
 
 Bar and apps
 Barra e apps
@@ -3002,3 +3002,9 @@ O servidor, como imap.exemplo.com
 
 Paste the password here
 Cole a senha aqui
+
+Font
+Fonte
+
+Of the bar, its panels and these settings. Segoe UI is Windows' own.
+Da barra, dos painéis e daqui. A Segoe UI é a do Windows.

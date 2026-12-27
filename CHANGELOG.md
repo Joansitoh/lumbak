@@ -66,6 +66,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- lumbak is written in a new font, Inter, clearer and more modern. To go back to Windows' own: Settings > Colors > Font.
 - The settings are easier to find your way in: notifications, and the clock with the tray, have pages of their own, colors are together, and each option is where you would look for it.
 - Updates are only installed when you say so: the main pill tells you once that there is a new version, with Update and Later, and the button stays in Settings > System.
 - The taskbar is away for far less time while it updates.

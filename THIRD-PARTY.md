@@ -1,5 +1,8 @@
 # Third-party notices
 
+The typeface lumbak writes with is [Inter](https://github.com/rsms/inter), Copyright 2020 The Inter Project Authors, under the
+SIL Open Font License 1.1 ([its text](assets/inter/OFL.txt)). It goes inside the program, whole and as it is published.
+
 The providers' logos in the AI usage widget (`crates/core/src/ai/logos.rs`) are, most of them, from
 [lobe-icons](https://github.com/lobehub/lobe-icons), Copyright (c) 2023 LobeHub, under the MIT
 License. The logos are trademarks of their owners.
