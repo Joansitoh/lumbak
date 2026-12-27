@@ -9,20 +9,20 @@ use lumbak_core::quick::{Section, Tile};
 fn about(tile: Tile) -> &'static str {
     let say = crate::say::<&'static str>;
     match tile {
-        Tile::Network => say("On and off, where there is Wi-Fi. Its list has the networks.", "Enciende y apaga, donde haya Wi-Fi. Su lista lleva a las redes."),
-        Tile::Bluetooth => say("On and off, and what is connected. Only where there is one.", "Enciende y apaga, y lo conectado. Solo donde lo haya."),
-        Tile::Sound => say("Where the sound goes, to choose another.", "Por dónde suena, para elegir otra salida."),
-        Tile::Power => say("How hard the PC works, to choose another mode.", "Cuánto se esfuerza el PC, para elegir otro modo."),
-        Tile::Quiet => say("Switches Windows' do not disturb.", "Activa el no molestar de Windows."),
-        Tile::Dark => say("Switches apps and Windows between light and dark.", "Pasa las apps y Windows de claro a oscuro."),
-        Tile::Awake => say("Neither the screen nor the PC sleeps while it is on.", "Ni la pantalla ni el PC se suspenden mientras está activo."),
-        Tile::Picker => say("A click on the screen copies the colour under it.", "Un clic en la pantalla copia el color que hay debajo."),
-        Tile::Snip => say("Opens Windows' screen snip.", "Abre el recorte de pantalla de Windows."),
+        Tile::Network => say("Turns Wi-Fi on and off, and lists the networks.", "Enciende y apaga el Wi-Fi y muestra las redes."),
+        Tile::Bluetooth => say("Turns Bluetooth on and off, and lists your devices.", "Enciende y apaga el Bluetooth y muestra tus dispositivos."),
+        Tile::Sound => say("Choose where sound plays: speakers, headphones…", "Elige por dónde suena: altavoces, auriculares…"),
+        Tile::Power => say("Choose between saving power and full speed.", "Elige entre ahorrar energía o máximo rendimiento."),
+        Tile::Quiet => say("Silences notifications.", "Silencia las notificaciones."),
+        Tile::Dark => say("Switches between the light and the dark theme.", "Cambia entre el tema claro y el oscuro."),
+        Tile::Awake => say("Keeps the PC and the screen from sleeping.", "Evita que el PC y la pantalla se suspendan."),
+        Tile::Picker => say("Copies the color of any point of the screen.", "Copia el color de cualquier punto de la pantalla."),
+        Tile::Snip => say("Takes a picture of the part of the screen you choose.", "Captura la parte de la pantalla que elijas."),
         Tile::Cast | Tile::Project => say("Opens Windows' own panel.", "Abre el panel de Windows."),
-        Tile::Saver => say("Opens Windows' page. Only with a battery.", "Abre la página de Windows. Solo con batería."),
-        Tile::Airplane => say("Opens Windows' page. Only with Wi-Fi or Bluetooth.", "Abre la página de Windows. Solo con Wi-Fi o Bluetooth."),
-        Tile::Hotspot => say("Opens Windows' page. Only with Wi-Fi.", "Abre la página de Windows. Solo con Wi-Fi."),
-        Tile::Night | Tile::Access | Tile::Captions | Tile::Sharing => say("Opens Windows' page.", "Abre la página de Windows."),
+        Tile::Saver => say("Opens its Windows settings. Only with a battery.", "Abre su configuración de Windows. Solo con batería."),
+        Tile::Airplane => say("Opens its Windows settings. Only with Wi-Fi or Bluetooth.", "Abre su configuración de Windows. Solo con Wi-Fi o Bluetooth."),
+        Tile::Hotspot => say("Opens its Windows settings. Only with Wi-Fi.", "Abre su configuración de Windows. Solo con Wi-Fi."),
+        Tile::Night | Tile::Access | Tile::Captions | Tile::Sharing => say("Opens its Windows settings.", "Abre su configuración de Windows."),
         Tile::Settings => say("Opens Windows' settings.", "Abre la configuración de Windows."),
     }
 }
@@ -30,17 +30,17 @@ fn about(tile: Tile) -> &'static str {
 fn section(section: Section) -> (&'static str, &'static str) {
     let say = crate::say::<(&'static str, &'static str)>;
     match section {
-        Section::Wide => say(("Wide tiles", "Sound, network, Bluetooth and power: two in a row, each with how it is."), ("Botones anchos", "Sonido, red, Bluetooth y energía: dos por fila, con su estado.")),
-        Section::Sliders => say(("Sliders", "The volume, and how bright each screen is."), ("Deslizadores", "El volumen y el brillo de cada pantalla.")),
+        Section::Wide => say(("Wide tiles", "Sound, network, Bluetooth and power, two per row."), ("Botones anchos", "Sonido, red, Bluetooth y energía, dos por fila.")),
+        Section::Sliders => say(("Sliders", "The volume and the brightness of each screen."), ("Deslizadores", "El volumen y el brillo de cada pantalla.")),
         Section::Small => say(("Small tiles", "Quick switches and shortcuts, four in a row."), ("Botones pequeños", "Interruptores y accesos rápidos, cuatro por fila.")),
-        Section::Foot => say(("Foot", "The battery, the settings, locking and leaving. Always the last."), ("Pie", "La batería, la configuración, bloquear y apagar. Siempre al final.")),
+        Section::Foot => say(("Bottom row", "Battery, settings, lock and power."), ("Fila de abajo", "Batería, configuración, bloquear y apagar.")),
     }
 }
 
 /// What the head of the card says: a glyph, a name, and what it is.
 pub(super) fn told() -> (&'static str, &'static str, &'static str) {
     let say = crate::say::<&'static str>;
-    ("\u{E9E9}", say("Status panel", "Panel de estado"), say("What the panel of network, sound and battery has, and in what order.", "Qué lleva el panel de red, sonido y batería, y en qué orden."))
+    ("\u{E9E9}", say("Status panel", "Panel de estado"), say("Choose what the network, sound and battery panel shows.", "Elige qué muestra el panel de red, sonido y batería."))
 }
 
 /// A place up and a place down: arrows, not the chevrons that fold a card.
@@ -216,7 +216,7 @@ mod tests {
         let first = Settings::default();
         assert_eq!(clicks(&first, "Wide tiles")?, [vec![Sliders, Small, Foot], vec![Sliders, Wide, Small, Foot]]);
         assert_eq!(clicks(&first, "Small tiles")?, [vec![Wide, Sliders, Foot], vec![Wide, Small, Sliders, Foot]]);
-        assert_eq!(clicks(&first, "Foot")?, [vec![Wide, Sliders, Small]]);
+        assert_eq!(clicks(&first, "Bottom row")?, [vec![Wide, Sliders, Small]]);
         // One that isn't there comes at the end, and has no place to go up from.
         let less = Settings { quick_sections: vec![Foot, Small], ..first };
         assert_eq!(clicks(&less, "Wide tiles")?, [vec![Foot, Small, Wide]]);

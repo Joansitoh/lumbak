@@ -1,5 +1,5 @@
 //! The status pill's panel: in the sections the user has chosen and in that order, the wide tiles, each with how it is
-//! under its name and a list that opens under it; the sliders of the sound and of the screens; the small tiles, in pages
+//! under its name and a list that opens under it; the sliders of the sound, with the volume mixer that opens under it, and of the screens; the small tiles, in pages
 //! when there are too many; and the foot, with the battery, the settings, and leaving. Which tiles there are, what each
 //! does and where everything goes is `lumbak_core::quick`'s.
 //!
@@ -8,10 +8,16 @@
 //! slider is and its number, which row of a list is the one, whether a tile is on, what is under the pointer) is moved or
 //! faded by the compositor. Only the sound's sign and what a wide tile says are painted again, alone, when they are
 //! others.
+//!
+//! The pencil in its foot puts it in the edit mode: the user's tiles, each with a cross that takes it away, to be put in
+//! another order by dragging them; and under them those there are to add. The sliders wait outside. What it does to the
+//! settings is the loop's (`crate::quick::edit`): here a tile that is dragged only shows where it would go.
 use super::home::{along, chip, sign};
 use super::*;
+use crate::mixer::{ICON, Playing};
 use lumbak_compose::{Piece, Stand, Swing};
-use lumbak_core::quick::{self as rules, Asked, Does, Mode, NETWORK, NETWORKS, Place, Section, Sizes, State, Tile, What, kept};
+use lumbak_core::order;
+use lumbak_core::quick::{self as rules, Asked, Change, Does, Mode, NETWORK, NETWORKS, Place, Section, Sizes, State, Tile, What, kept};
 use lumbak_platform::status::{self, Battery, Network, NetworkKind};
 use std::time::{Duration, Instant};
 
@@ -22,6 +28,13 @@ const ROW: f32 = 40.0;
 const NAMED: f32 = 18.0;
 const LISTED: f32 = 34.0;
 const FOOT: f32 = 32.0;
+/// A slider's bar, and what is after its number: the arrow of the mixer.
+const THICK: f32 = 26.0;
+const MORE: f32 = 30.0;
+/// An app's row in the mixer (its name over its slider), its bar, and where its slider's row starts in it.
+const MIXED: f32 = 56.0;
+const THIN: f32 = 20.0;
+const UNDER: f32 = 16.0;
 /// A wide tile; the box of a small one, and what it takes with its name under it.
 const CARD: f32 = 56.0;
 const BOX: f32 = 48.0;
@@ -41,10 +54,21 @@ const SAYS: f32 = 44.0;
 const ENDS: f32 = 32.0;
 /// What stands out a little from the glass.
 const RAISED: Color = Color { A: 17, ..WHITE };
+/// The cross on a tile in the edit mode, how far out of the tile's corner it is, and how far around it a click still counts.
+const CROSS: f32 = 20.0;
+const OUT: f32 = 5.0;
+const ROUND: f32 = 3.0;
+/// The ground and the glyph of a tile there is to add.
+const FAINT: Color = Color { A: 10, ..WHITE };
+const PALE: Color = Color { A: 168, ..WHITE };
 /// How much is seen of a list's row that isn't the one.
 const QUIET: f32 = 0.66;
 /// The mark of what opens something of Windows'.
 const AWAY: &str = "\u{E8A7}";
+/// The mark of what opens a list, which turns when it does.
+const DOWN: &str = "\u{E70D}";
+/// Windows' own mixer: which app goes to which output, and those that have no room here.
+const MIXER: &str = "ms-settings:apps-volume";
 /// After the button goes down on a slider, how long the fill takes to get there on its spring. Only
 /// then can it be put under the pointer without a jump.
 pub const REACHES: Duration = Duration::from_millis(250);
@@ -55,6 +79,8 @@ pub struct Quick<'a> {
     pub sound: Option<(char, u8)>,
     /// Where the sound can go: Windows' id, its name, and whether it goes there.
     pub outputs: &'a [(&'a str, &'a str, bool)],
+    /// The apps that have a sound, for the mixer. None: it isn't known yet.
+    pub apps: Option<&'a [Playing]>,
     /// The screens whose brightness can be set: Windows' id, its name, and it, of 100.
     pub screens: &'a [(&'a str, &'a str, u8)],
     /// What the PC has of what the tiles are about, and how it is.
@@ -79,18 +105,37 @@ enum Key {
     Mark(Tile),
     Row(Tile, String, String),
     Volume,
+    /// The arrow of the mixer; and an app in it: its key, its name, and whether it has an icon.
+    Mixer,
+    App(String, String, bool),
     Name(String, String),
     Bright(String),
     /// A small tile, and whether it only opens something.
     Small(Tile, bool),
     /// The dots, so many.
     Pages(usize),
+    /// In the edit mode: the cross of a tile, what is said over those there are to add, one of them, and their dots; and its
+    /// foot.
+    Cross(Tile),
+    Add,
+    More(Tile),
+    Shelves(usize),
+    Hint,
+    Done,
     Battery(char, u8),
+    Pencil,
     Gear,
     Lock,
     Power,
     Cancel,
     Way(usize),
+}
+
+impl Key {
+    /// The user's tile it is of, or is the cross of.
+    fn tile(&self) -> Option<Tile> {
+        if let Key::Wide(tile, ..) | Key::Small(tile, _) | Key::Cross(tile) = self { Some(*tile) } else { None }
+    }
 }
 
 /// What a piece holds that changes without a paint.
@@ -104,6 +149,8 @@ enum Inside {
     Tile { lit: Plate, on: bool, words: Surface, said: String, arrow: Option<(Surface, Color)>, open: bool },
     /// Over the dot of the page that shows.
     Dots(Plate),
+    /// The mixer's arrow, and whether it is turned.
+    Arrow(Surface, bool),
 }
 
 struct Slider {
@@ -162,6 +209,18 @@ struct Held {
     since: Instant,
 }
 
+/// A tile with the button down on it, in the edit mode.
+struct Taken {
+    tile: Tile,
+    /// Where in the panel the button went down, and where it is now: as it was until it `moves`, then under the pointer.
+    from: (f32, f32),
+    at: Shape,
+    corner: (f32, f32),
+    moves: bool,
+    /// Those of its kind that show, as they would be if it were let go now.
+    order: Vec<Tile>,
+}
+
 /// The panel: its pieces as last shown, standing on the status pill's foot.
 pub(super) struct Pieces {
     pub stand: Stand,
@@ -175,6 +234,18 @@ pub(super) struct Pieces {
     hot: Option<Spot>,
     /// The wide tile whose list is open, and the page of the small ones. They last as long as the panel is open.
     list: Option<Tile>,
+    /// The mixer is open instead of a list.
+    mixer: bool,
+    /// The edit mode is on, and was the last time the panel was laid; the page of the tiles there are to add, and the one
+    /// that showed then.
+    editing: bool,
+    edited: bool,
+    shelf: usize,
+    racked: usize,
+    taken: Option<Taken>,
+    /// In it, the tiles that show, wide and small, and every place.
+    mine: [Vec<Tile>; 2],
+    cells: Vec<(What, Place)>,
     page: usize,
     /// The page that showed the last time it was told.
     shown: usize,
@@ -191,12 +262,13 @@ impl Pieces {
         let light = Plate::new(painter, nowhere, Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, list: None, page: 0, shown: 0, low: None, small, mark })
+        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, list: None, mixer: false, editing: false, edited: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, small, mark })
     }
 
     /// The panel is going: nothing in it is held or under the pointer any more, and it will open as it is.
     pub fn let_all_go(&mut self) -> Result<()> {
-        (self.held, self.list, self.page, self.shown) = (None, None, 0, 0);
+        (self.held, self.list, self.mixer, self.page, self.shown) = (None, None, false, 0, 0);
+        (self.editing, self.shelf, self.racked, self.taken) = (false, 0, 0, None);
         self.point(None)
     }
 
@@ -208,7 +280,7 @@ impl Pieces {
     /// The pointer is on `spot`, or on none: the light goes there. (A slider shows by itself that it
     /// follows the pointer.)
     pub fn point(&mut self, spot: Option<Spot>) -> Result<()> {
-        let spot = spot.filter(|s| self.held.is_none() && !matches!(s, Spot::Volume | Spot::Bright(_)));
+        let spot = spot.filter(|s| self.held.is_none() && !matches!(s, Spot::Volume | Spot::Bright(_) | Spot::App(_)));
         if spot == self.hot {
             return Ok(());
         }
@@ -355,6 +427,19 @@ fn list(tile: Tile, q: &Quick) -> Vec<Entry> {
     rows
 }
 
+/// What the mixer has: the apps, and at its end Windows' own. Nothing until they are known.
+// ponytail: six apps at most, as a list has `rules::ROWS` rows. The rest are in Windows' own; pages if that is missed.
+fn mixer(q: &Quick) -> Vec<Entry> {
+    let Some(apps) = q.apps else { return Vec::new() };
+    let row = |id: &str, name: &str, spot| Entry { id: id.into(), name: name.into(), chosen: false, spot, leaves: matches!(spot, Spot::Go(_)) };
+    let mut rows: Vec<Entry> = apps.iter().map(|p| row(&p.app.app, if p.app.app.is_empty() { crate::say("System sounds", "Sonidos del sistema") } else { &p.app.name }, Spot::App(p.id))).collect();
+    if rows.is_empty() {
+        rows.push(row("", crate::say("No app is playing sound", "Ninguna aplicación está sonando"), Spot::Ground));
+    }
+    rows.push(row("", crate::say("Windows' volume mixer", "Mezclador de volumen de Windows"), Spot::Go(MIXER)));
+    rows
+}
+
 impl Bar {
     pub(super) fn quick_size(&self) -> (f32, f32) {
         self.quick.size
@@ -362,7 +447,17 @@ impl Bar {
 
     /// The list of that wide tile opens, the next time the panel is told how things are; or shuts, if it is the one open.
     pub fn quick_list(&mut self, tile: Tile) {
-        self.quick.list = (self.quick.list != Some(tile)).then_some(tile);
+        (self.quick.list, self.quick.mixer) = ((self.quick.list != Some(tile)).then_some(tile), false);
+    }
+
+    /// The same of the volume mixer.
+    pub fn quick_mix(&mut self) {
+        (self.quick.list, self.quick.mixer) = (None, !self.quick.mixer);
+    }
+
+    /// Whether the volume mixer shows: only then are the apps' sounds followed.
+    pub fn mixing(&self) -> bool {
+        self.open == Some(Panel::Quick) && self.quick.mixer
     }
 
     /// And that page of the small ones shows. (One that isn't there is the last there is.)
@@ -370,15 +465,88 @@ impl Bar {
         self.quick.page = page;
     }
 
+    /// The edit mode is on, or off, the next time the panel is told how things are. (A tile in the hand goes back.)
+    pub fn quick_edit(&mut self, on: bool) {
+        (self.quick.list, self.quick.mixer, self.quick.shelf, self.quick.taken) = (None, false, 0, None);
+        self.quick.editing = on;
+    }
+
+    pub fn editing(&self) -> bool {
+        self.open == Some(Panel::Quick) && self.quick.editing
+    }
+
+    /// And that page of the tiles there are to add shows.
+    pub fn quick_shelf(&mut self, page: usize) {
+        self.quick.shelf = page;
+    }
+
+    /// The button came up with a tile in the hand: what that does to the user's.
+    pub fn tile_dropped(&mut self) -> Option<Change> {
+        self.quick.taken.take().map(|taken| Change::Order(taken.order))
+    }
+
+    /// The button is down on that tile, with the pointer there in the panel.
+    fn take_tile(&mut self, tile: Tile, (x, y): (f32, f32)) {
+        let at = self.quick.parts.iter().find(|p| p.key.tile() == Some(tile) && p.key != Key::Cross(tile)).map(|p| p.at);
+        self.quick.taken = at.map(|at| Taken { tile, from: (x, y), at, corner: (at.x, at.y), moves: false, order: self.quick.mine[usize::from(!tile.is_wide())].clone() });
+    }
+
+    /// The pointer is there: the tile in the hand goes along, once it has gone far enough not to be a click, and the rest make
+    /// room for it where it would go.
+    // ponytail: only among those of the page that shows. Turning it with one in the hand if that is missed.
+    fn drag_tile(&mut self, (x, y): (f32, f32)) -> Result<()> {
+        let (far, (wide, high)) = (self.px(order::TRAVEL), self.quick.size);
+        let Some(taken) = &mut self.quick.taken else { return Ok(()) };
+        let (dx, dy) = (x - taken.from.0, y - taken.from.1);
+        if !taken.moves {
+            if dx.hypot(dy) < far {
+                return Ok(());
+            }
+            taken.moves = true;
+            // It goes over the rest, its cross over it and the light over all.
+            let all = self.quick.stand.visual().Children()?;
+            for part in self.quick.parts.iter().filter(|p| p.key.tile() == Some(taken.tile)) {
+                all.Remove(part.piece.surface.visual())?;
+                all.InsertAtTop(part.piece.surface.visual())?;
+            }
+            all.Remove(self.quick.light.visual())?;
+            all.InsertAtTop(self.quick.light.visual())?;
+        }
+        let at = &mut taken.at;
+        (at.x, at.y) = ((taken.corner.0 + dx).clamp(0.0, wide - at.w).round(), (taken.corner.1 + dy).clamp(0.0, high - at.h).round());
+        let places = self.quick.cells.iter().filter_map(|(what, at)| match what {
+            What::Wide(n) if taken.tile.is_wide() => Some((*n, *at)),
+            What::Small(n) if !taken.tile.is_wide() => Some((*n, *at)),
+            _ => None,
+        });
+        let to = rules::nearest(places, at.x + at.w / 2.0, at.y + at.h / 2.0);
+        if let (Some(from), Some(to)) = (taken.order.iter().position(|tile| *tile == taken.tile), to) {
+            order::shift(&mut taken.order, from, to);
+        }
+        Ok(())
+    }
+
     /// For a trial: the panel is laid as on a screen with only so much room.
     pub fn quick_low(&mut self, room: Option<f32>) {
         self.quick.low = room;
     }
 
-    /// The page the wheel goes to over the status pill's panel, if it has another that way.
-    pub fn quick_turned(&self, notches: f32) -> Option<usize> {
-        let to = if notches < 0.0 { self.quick.page + 1 } else { self.quick.page.checked_sub(1)? };
-        (self.open == Some(Panel::Quick) && self.quick.spots.iter().any(|(_, spot)| *spot == Spot::Page(to))).then_some(to)
+    /// The wheel turned there: the small tiles of the status pill's panel go to another page, or those there are to add if it
+    /// is over them. False if there is none that way.
+    pub fn quick_turns(&mut self, (x, y): (f32, f32), notches: f32) -> bool {
+        let more = match self.hit(x, y) {
+            Some(Hit::Quick(Spot::Add(_) | Spot::Shelf(_), _)) => true,
+            Some(Hit::System | Hit::Quick(Spot::Tile(_) | Spot::Page(_) | Spot::Hold(_) | Spot::Away(_), _)) => false,
+            _ => return false,
+        };
+        let now = if more { self.quick.shelf } else { self.quick.page };
+        let Some(to) = (if notches < 0.0 { Some(now + 1) } else { now.checked_sub(1) }) else { return false };
+        let spot = if more { Spot::Shelf(to) } else { Spot::Page(to) };
+        if self.open != Some(Panel::Quick) || self.on_row((x, y)) || !self.quick.spots.iter().any(|(_, s)| *s == spot) {
+            return false;
+        }
+        if more { self.quick.shelf = to } else { self.quick.page = to }
+        true
     }
 
     /// The panel shows this. Open, what is new comes in, what is gone fades out, and the rest slide as
@@ -399,21 +567,45 @@ impl Bar {
         let held = self.quick.held.map(|h| h.spot);
 
         // What there is, and where it all goes.
-        let (cards, small) = (q.state.there(&self.chosen.quick_wide), q.state.there(&self.chosen.quick_small));
-        let open = self.quick.list.filter(|tile| cards.contains(tile) && q.state.lists(*tile) && self.chosen.quick_sections.contains(&Section::Wide));
-        let rows = open.map(|tile| list(tile, q)).unwrap_or_default();
+        let chosen = &self.chosen.quick_sections;
+        let edits = chosen.contains(&Section::Wide) || chosen.contains(&Section::Small);
+        let editing = self.quick.editing && edits;
+        // (In the edit mode only the tiles; and the foot, for the way out.)
+        let sections: Vec<Section> = if editing { chosen.iter().copied().filter(|s| matches!(s, Section::Wide | Section::Small)).chain([Section::Foot]).collect() } else { chosen.clone() };
+        let mut mine = [&self.chosen.quick_wide, &self.chosen.quick_small].map(|all| q.state.there(all));
+        let more = if editing { q.state.spare(chosen, &self.chosen.quick_wide, &self.chosen.quick_small) } else { Vec::new() };
+        // One in the hand has its place among those of its kind. (If they are others by now, it is let go.)
+        let others = |taken: &mut Taken| {
+            let now = &mine[usize::from(!taken.tile.is_wide())];
+            !editing || now.len() != taken.order.len() || now.iter().any(|tile| !taken.order.contains(tile))
+        };
+        _ = self.quick.taken.take_if(others);
+        if let Some(taken) = &self.quick.taken {
+            mine[usize::from(!taken.tile.is_wide())].clone_from(&taken.order);
+        }
+        let hand = self.quick.taken.as_ref().filter(|taken| taken.moves).map(|taken| (taken.tile, taken.at));
+        let in_hand = |key: &Key| hand.is_some_and(|(tile, _)| key.tile() == Some(tile));
+        let placed = |tile: Tile, at: Shape| hand.filter(|(of, _)| *of == tile).map_or(at, |(_, now)| Shape { x: now.x, y: now.y, w: now.w, ..at });
+        let [cards, small] = &mine;
+        let open = self.quick.list.filter(|_| !editing).filter(|tile| cards.contains(tile) && q.state.lists(*tile) && self.chosen.quick_sections.contains(&Section::Wide));
+        let mixes = self.quick.mixer && !editing && q.sound.is_some() && self.chosen.quick_sections.contains(&Section::Sliders);
+        let rows = if mixes { mixer(q) } else { open.map(|tile| list(tile, q)).unwrap_or_default() };
+        let row = if rows.iter().any(|row| matches!(row.spot, Spot::App(_))) { MIXED } else { LISTED };
+        let under = if mixes { Some(What::Slider(0)) } else { open.and_then(|tile| cards.iter().position(|t| *t == tile)).map(What::Wide) };
         // (Screens are told apart by name when there are several.)
         let named = q.screens.len() > 1;
         let sliders: Vec<bool> = q.sound.iter().map(|_| false).chain(q.screens.iter().map(|_| named)).collect();
         let laid = rules::lay(
-            &Sizes { panel: wide, edge, gap: px(GAP), apart: px(APART), wide: px(CARD), row: px(LISTED), name: px(NAMED), slider: px(ROW), small: px(SMALL), pages: px(PAGES), foot: px(FOOT) },
+            &Sizes { panel: wide, edge, gap: px(GAP), apart: px(APART), wide: px(CARD), row: px(row), last: px(LISTED), name: px(NAMED), slider: px(ROW), small: px(SMALL), pages: px(PAGES), foot: px(FOOT) },
             &Asked {
-                sections: &self.chosen.quick_sections,
+                sections: &sections,
                 wide: cards.len(),
-                list: open.and_then(|tile| Some((cards.iter().position(|t| *t == tile)?, rows.len()))),
+                list: under.filter(|_| !rows.is_empty()).map(|under| (under, rows.len())),
                 sliders: &sliders,
                 small: small.len(),
                 page: self.quick.page,
+                more: more.len(),
+                shelf: self.quick.shelf,
                 most: self.quick.low.map_or(f32::MAX, px).min(self.tallest()),
             },
         );
@@ -425,13 +617,17 @@ impl Bar {
         // The small ones of another page come from its side.
         let turned = if self.quick.parts.iter().any(|p| matches!(&p.key, Key::Small(tile, _) if small.iter().skip(laid.page * laid.each).take(laid.each).any(|t| t == tile))) { 0.0 } else { laid.page as f32 - self.quick.shown as f32 };
         let turned = turned.clamp(-1.0, 1.0) * px(24.0);
-        (self.quick.list, self.quick.page, self.quick.shown) = (open, laid.page, laid.page);
+        let racked = (laid.shelf as f32 - self.quick.racked as f32).clamp(-1.0, 1.0) * px(24.0);
+        (self.quick.list, self.quick.mixer, self.quick.page, self.quick.shown) = (open, mixes, laid.page, laid.page);
+        (self.quick.editing, self.quick.shelf, self.quick.racked) = (editing, laid.shelf, laid.shelf);
+        let turns = std::mem::replace(&mut self.quick.edited, editing) != editing;
 
         let mut laying = Laying { stand: &self.quick.stand, old: std::mem::take(&mut self.quick.parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
         let shape = |at: Place, r: f32| Shape { x: at.x, y: at.y, w: at.w, h: at.h, r: px(r) * soft };
 
         // A button with a glyph, a word in a raised pill (it answers where the next one goes), and a
-        // slider, which goes to `percent` unless it is held: then it is already where the pointer is.
+        // slider, which goes to `percent` unless it is held: then it is already where the pointer is. (Its row starts so
+        // far down in its piece, with what is said `over` it.)
         let button = |laying: &mut Laying, key: Key, x: f32, y: f32, what: &str, spot: Spot| -> Result<()> {
             let at = Shape { x, y, w: px(34.0), h: px(32.0), r: px(16.0) };
             laying.spots.push((at, spot));
@@ -443,24 +639,27 @@ impl Bar {
             laying.piece(key, at, |dc| chip(dc, face, scale, soft, 0.0, 0.0, what).map(drop))?;
             Ok(x + at.w + px(8.0))
         };
-        let slider = |laying: &mut Laying, key: Key, y: f32, what: char, spot: Spot, percent: u8| -> Result<()> {
-            let bar = Shape { x: px(34.0), y: px(7.0), w: inner - px(34.0 + 44.0), h: px(26.0), r: px(13.0) * soft };
+        let slider = |laying: &mut Laying, key: Key, y: f32, (down, thick): (f32, f32), what: char, spot: Spot, percent: u8, over: &dyn Fn(&Context) -> Result<()>| -> Result<()> {
+            let bar = Shape { x: px(34.0), y: px(down + (ROW - thick) / 2.0), w: inner - px(34.0 + 44.0 + MORE), h: px(thick), r: px(thick / 2.0) * soft };
             laying.spots.push((Shape { x: edge + bar.x, y: y + bar.y, ..bar }, spot));
             let written = || -> Result<Surface> {
                 let surface = Surface::new(painter, px(34.0) as u32, px(32.0) as u32)?;
                 surface.paint(|dc| sign(dc, glyph, scale, 0.0, 0.0, what.encode_utf8(&mut [0; 4])).map(drop))?;
-                surface.place(-px(6.0), px(4.0))?;
+                surface.place(-px(6.0), px(down + 4.0))?;
                 Ok(surface)
             };
-            let part = laying.piece(key, Shape { x: edge, y, w: inner, h: px(ROW), r: 0.0 }, |dc| fill(dc, bar, Color { A: 31, ..WHITE }))?;
+            let part = laying.piece(key, Shape { x: edge, y, w: inner, h: px(down + ROW), r: 0.0 }, |dc| {
+                over(dc)?;
+                fill(dc, bar, Color { A: 31, ..WHITE })
+            })?;
             if part.new {
                 let (fill, count, sign) = (Plate::new(painter, bar, accent)?, Digits::new(painter, face, "0123456789%", 4)?, written()?);
                 let inside = part.piece.surface.visual().Children()?;
                 inside.InsertAtTop(sign.visual())?;
                 inside.InsertAtTop(fill.visual())?;
                 inside.InsertAtTop(count.visual())?;
-                let top = ((px(ROW) - count.high()) / 2.0).round();
-                part.inside = Inside::Slider(Slider { spot, sign, what, bar, fill, count, right: inner, top });
+                let top = px(down) + ((px(ROW) - count.high()) / 2.0).round();
+                part.inside = Inside::Slider(Slider { spot, sign, what, bar, fill, count, right: inner - px(MORE), top });
             }
             let (Inside::Slider(slider), inside) = (&mut part.inside, part.piece.surface.visual()) else { return Ok(()) };
             slider.spot = spot;
@@ -516,13 +715,27 @@ impl Bar {
             Ok(())
         };
 
+        // The cross at a tile's corner: dark on light, on whatever the tile is.
+        let cross = |laying: &mut Laying, one: Tile, tile: Shape| -> Result<()> {
+            let at = Shape { x: tile.x - px(OUT), y: tile.y - px(OUT), w: px(CROSS), h: px(CROSS), r: px(CROSS / 2.0) * soft };
+            let round = px(ROUND);
+            laying.spots.push((Shape { x: at.x - round, y: at.y - round, w: at.w + 2.0 * round, h: at.h + 2.0 * round, r: (at.w / 2.0 + round) * soft }, Spot::Away(one)));
+            laying.piece(Key::Cross(one), at, |dc| {
+                let mark = self.quick.mark.tinted(Color { A: 255, R: 24, G: 24, B: 24 });
+                let (w, h) = mark.measure("\u{E711}")?;
+                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, Color { A: 235, ..WHITE })?;
+                mark.draw(dc, "\u{E711}", ((at.w - w) / 2.0).round(), ((at.h - h) / 2.0).round(), f32::MAX)
+            })?;
+            Ok(())
+        };
+
         for &(what, at) in &laid.places {
             match what {
                 What::Wide(n) => {
-                    let (one, at) = (cards[n], shape(at, 16.0));
+                    let (one, at) = (cards[n], placed(cards[n], shape(at, 16.0)));
                     let (lists, own) = (q.state.lists(one), Shape { x: 0.0, y: 0.0, ..at });
-                    laying.spots.push((at, Spot::Tile(one)));
-                    if lists {
+                    laying.spots.push((at, if editing { Spot::Hold(one) } else { Spot::Tile(one) }));
+                    if lists && !editing {
                         // (Over the tile, at its end.)
                         let side = Shape { x: at.x + at.w - px(OPENS + 4.0), y: at.y + px(4.0), w: px(OPENS), h: at.h - px(8.0), r: px(12.0) * soft };
                         laying.spots.push((side, Spot::List(one)));
@@ -544,11 +757,12 @@ impl Bar {
                         dim.draw(dc, &state, left, top + nh, room)
                     })?;
                     if let Some(Part { piece, inside: Inside::Tile { arrow, open: was, .. }, .. }) = laying.parts.last_mut().filter(|_| lists) {
-                        if arrow.as_ref().is_none_or(|(_, of)| *of != pen) {
+                        let anew = arrow.as_ref().is_none_or(|(_, of)| *of != pen);
+                        if anew {
                             let new = Surface::new(painter, px(ARROW) as u32, px(ARROW) as u32)?;
                             new.paint(|dc| {
-                                let (w, h) = mark.measure("\u{E70D}")?;
-                                mark.draw(dc, "\u{E70D}", ((px(ARROW) - w) / 2.0).round(), ((px(ARROW) - h) / 2.0).round(), f32::MAX)
+                                let (w, h) = mark.measure(DOWN)?;
+                                mark.draw(dc, DOWN, ((px(ARROW) - w) / 2.0).round(), ((px(ARROW) - h) / 2.0).round(), f32::MAX)
                             })?;
                             new.place(at.w - px(4.0) - ((px(OPENS) + px(ARROW)) / 2.0).round(), ((at.h - px(ARROW)) / 2.0).round())?;
                             piece.surface.visual().Children()?.InsertAtTop(new.visual())?;
@@ -565,12 +779,41 @@ impl Bar {
                             arrow.turn(if is { 180.0 } else { 0.0 })?;
                             *was = is;
                         }
+                        // (There is no list to open while the tiles are edited.)
+                        if let Some((arrow, _)) = arrow.as_ref().filter(|_| turns || anew && editing) {
+                            arrow.fade(if editing { 0.0 } else { 1.0 })?;
+                        }
+                    }
+                    if editing {
+                        cross(&mut laying, one, at)?;
                     }
                 }
                 What::Row(n) => {
-                    let (Some(of), Some(row)) = (open, rows.get(n)) else { continue };
+                    let (of, Some(row)) = (open.unwrap_or(Tile::Sound), rows.get(n)) else { continue };
+                    if let Spot::App(id) = row.spot {
+                        let Some(playing) = q.apps.into_iter().flatten().find(|p| p.id == id) else { continue };
+                        let (app, percent) = (&playing.app, (playing.sound.level * 100.0).round() as u8);
+                        let sign = status::sound_glyph(&status::Sound { volume: playing.sound.level, muted: playing.sound.muted });
+                        slider(&mut laying, Key::App(row.id.clone(), row.name.clone(), app.icon.is_some()), at.y, (UNDER, THIN), sign, row.spot, percent, &|dc| {
+                            // Its icon over the middle of its sign, and its name where its bar starts.
+                            let (side, name) = (px(ICON), dim.measure(&row.name)?.1);
+                            let (x, y) = (px(11.0) - (side / 2.0).round(), px(2.0));
+                            if app.app.is_empty() {
+                                let (w, h) = glyph.measure("\u{E770}")?;
+                                glyph.draw(dc, "\u{E770}", x + ((side - w) / 2.0).round(), y + ((side - h) / 2.0).round(), f32::MAX)?;
+                            } else {
+                                self.app_icon(dc, app.icon.as_ref(), &app.app, (x, y), side)?;
+                            }
+                            dim.draw(dc, &row.name, px(34.0), y + ((side - name) / 2.0).round(), inner - px(34.0 + MORE))
+                        })?;
+                        laying.spots.push((Shape { x: edge - px(6.0), y: at.y + px(UNDER + 4.0), w: px(34.0), h: px(32.0), r: px(16.0) }, Spot::Hush(id)));
+                        continue;
+                    }
                     let at = Shape { h: at.h - px(2.0), ..shape(at, 12.0) };
-                    laying.spots.push((at, row.spot));
+                    // (What says that there is nothing answers nothing.)
+                    if row.spot != Spot::Ground {
+                        laying.spots.push((at, row.spot));
+                    }
                     if row.chosen {
                         laying.piece(Key::Mark(of), at, |dc| {
                             let (gw, gh) = glyph.measure("\u{E73E}")?;
@@ -610,22 +853,43 @@ impl Bar {
                 }
                 What::Slider(n) => match (q.sound, n.checked_sub(q.sound.iter().len())) {
                     (Some((what, level)), None) => {
-                        slider(&mut laying, Key::Volume, at.y, what, Spot::Volume, level)?;
+                        slider(&mut laying, Key::Volume, at.y, (0.0, THICK), what, Spot::Volume, level, &|_| Ok(()))?;
                         laying.spots.push((Shape { x: edge - px(6.0), y: at.y + px(4.0), w: px(34.0), h: px(32.0), r: px(16.0) }, Spot::Mute));
+                        // (As far out of the row as the sign is at the other end.)
+                        let at = Shape { x: edge + inner - px(28.0), y: at.y + px(4.0), w: px(34.0), h: px(32.0), r: px(16.0) * soft };
+                        laying.spots.push((at, Spot::Mixer));
+                        let part = laying.piece(Key::Mixer, at, |_| Ok(()))?;
+                        if part.new {
+                            let (arrow, mark) = (Surface::new(painter, px(ARROW) as u32, px(ARROW) as u32)?, &self.quick.mark);
+                            arrow.paint(|dc| {
+                                let (w, h) = mark.measure(DOWN)?;
+                                mark.draw(dc, DOWN, ((px(ARROW) - w) / 2.0).round(), ((px(ARROW) - h) / 2.0).round(), f32::MAX)
+                            })?;
+                            arrow.place(((at.w - px(ARROW)) / 2.0).round(), ((at.h - px(ARROW)) / 2.0).round())?;
+                            part.piece.surface.visual().Children()?.InsertAtTop(arrow.visual())?;
+                            part.inside = Inside::Arrow(arrow, false);
+                        }
+                        if let Inside::Arrow(arrow, was) = &mut part.inside
+                            && *was != mixes
+                        {
+                            arrow.turn(if mixes { 180.0 } else { 0.0 })?;
+                            *was = mixes;
+                        }
                     }
                     (_, Some(n)) => {
                         if let Some(&(id, _, percent)) = q.screens.get(n) {
-                            slider(&mut laying, Key::Bright(id.into()), at.y, '\u{E706}', Spot::Bright(n), percent)?;
+                            slider(&mut laying, Key::Bright(id.into()), at.y, (0.0, THICK), '\u{E706}', Spot::Bright(n), percent, &|_| Ok(()))?;
                         }
                     }
                     (None, None) => {}
                 },
                 What::Small(n) => {
-                    let (one, at) = (small[n], shape(at, 16.0));
+                    let (one, at) = (small[n], placed(small[n], shape(at, 16.0)));
                     let own = Shape { x: 0.0, y: 0.0, h: px(BOX), ..at };
+                    let spot = if editing { Spot::Hold(one) } else { Spot::Tile(one) };
                     // (The light goes over its box, and its name answers too.)
-                    laying.spots.push((Shape { h: px(BOX), ..at }, Spot::Tile(one)));
-                    laying.spots.push((Shape { y: at.y + px(BOX), h: at.h - px(BOX), ..at }, Spot::Tile(one)));
+                    laying.spots.push((Shape { h: px(BOX), ..at }, spot));
+                    laying.spots.push((Shape { y: at.y + px(BOX), h: at.h - px(BOX), ..at }, spot));
                     let (on, (what, name)) = (q.state.on(one) == Some(true), told(one));
                     let (glyph, mark, pen) = (inked(glyph, on), inked(&self.quick.mark, on), if on { ink } else { WHITE });
                     let opens = matches!(q.state.does(one), Does::Open(_));
@@ -638,25 +902,57 @@ impl Bar {
                         }
                         names.draw(dc, name, ((at.w - nw) / 2.0).round(), own.h + px(3.0), at.w)
                     })?;
+                    if editing {
+                        cross(&mut laying, one, at)?;
+                    }
                 }
-                What::Pages => {
-                    let from = ((inner - px(PAGES) * laid.pages as f32) / 2.0).round();
+                What::Add => {
+                    let what = crate::say("Add", "Añadir");
+                    laying.piece(Key::Add, Shape { h: px(NAMED + 2.0), ..shape(at, 0.0) }, |dc| dim.draw(dc, what, 0.0, 0.0, at.w))?;
+                }
+                // One there is to add: as a small one, fainter, with a plus in its corner.
+                What::More(n) => {
+                    let (one, at) = (more[n], shape(at, 16.0));
+                    let own = Shape { x: 0.0, y: 0.0, h: px(BOX), ..at };
+                    laying.spots.push((Shape { h: px(BOX), ..at }, Spot::Add(one)));
+                    laying.spots.push((Shape { y: at.y + px(BOX), h: at.h - px(BOX), ..at }, Spot::Add(one)));
+                    let ((what, name), names, mark) = (told(one), &self.quick.small, &self.quick.mark);
+                    laying.piece(Key::More(one), at, |dc| {
+                        let (nw, (gw, gh)) = (names.measure(name)?.0.min(at.w), glyph.measure(what)?);
+                        fill(dc, own, FAINT)?;
+                        glyph.tinted(PALE).draw(dc, what, ((at.w - gw) / 2.0).round(), ((own.h - gh) / 2.0).round(), f32::MAX)?;
+                        mark.draw(dc, "\u{E710}", at.w - px(8.0) - mark.measure("\u{E710}")?.0, px(7.0), f32::MAX)?;
+                        names.draw(dc, name, ((at.w - nw) / 2.0).round(), own.h + px(3.0), at.w)
+                    })?;
+                }
+                What::Pages | What::Shelves => {
+                    let small = what == What::Pages;
+                    let (pages, page) = if small { (laid.pages, laid.page) } else { (laid.shelves, laid.shelf) };
+                    let from = ((inner - px(PAGES) * pages as f32) / 2.0).round();
                     let (dot, gap) = (px(DOT), px(PAGES));
                     let of = |n: usize, w: f32| Shape { x: from + gap * n as f32 + ((gap - w) / 2.0).round(), y: ((gap - dot) / 2.0).round(), w, h: dot, r: dot / 2.0 * soft };
-                    laying.spots.extend((0..laid.pages).map(|n| (Shape { x: edge + from + gap * n as f32, y: at.y, w: gap, h: gap, r: gap / 2.0 * soft }, Spot::Page(n))));
-                    let part = laying.piece(Key::Pages(laid.pages), shape(at, 0.0), |dc| (0..laid.pages).try_for_each(|n| fill(dc, of(n, dot), Color { A: 70, ..WHITE })))?;
+                    laying.spots.extend((0..pages).map(|n| (Shape { x: edge + from + gap * n as f32, y: at.y, w: gap, h: gap, r: gap / 2.0 * soft }, if small { Spot::Page(n) } else { Spot::Shelf(n) })));
+                    let part = laying.piece(if small { Key::Pages(pages) } else { Key::Shelves(pages) }, shape(at, 0.0), |dc| (0..pages).try_for_each(|n| fill(dc, of(n, dot), Color { A: 70, ..WHITE })))?;
                     match &part.inside {
-                        Inside::Dots(now) => now.go(of(laid.page, 2.0 * dot))?,
+                        Inside::Dots(now) => now.go(of(page, 2.0 * dot))?,
                         _ => {
-                            let now = Plate::new(painter, of(laid.page, 2.0 * dot), Color { A: 230, ..WHITE })?;
+                            let now = Plate::new(painter, of(page, 2.0 * dot), Color { A: 230, ..WHITE })?;
                             part.piece.surface.visual().Children()?.InsertAtTop(now.visual())?;
                             part.inside = Inside::Dots(now);
                         }
                     }
                 }
-                // The battery, lumbak's settings, locking, and (asked for) the ways of leaving.
+                // The battery, the pencil, lumbak's settings, locking, and (asked for) the ways of leaving. While the tiles are
+                // edited, how that is done and its end.
                 What::Foot => {
                     let (y, right) = (at.y, edge + inner - px(34.0));
+                    if editing {
+                        let (done, hint) = (crate::say("Done", "Listo"), crate::say("Drag to reorder", "Arrastra para ordenar"));
+                        let ((w, h), end) = (dim.measure(hint)?, face.measure(done)?.0 + px(26.0));
+                        laying.piece(Key::Hint, Shape { x: edge, y, w: w + px(2.0), h: px(FOOT), r: 0.0 }, |dc| dim.draw(dc, hint, 0.0, ((px(FOOT) - h) / 2.0).round(), f32::MAX))?;
+                        word(&mut laying, Key::Done, edge + inner - end, y, done, Spot::Edit(false))?;
+                        continue;
+                    }
                     if q.leaving {
                         let ways = [crate::say("Sleep", "Suspender"), crate::say("Restart", "Reiniciar"), crate::say("Shut down", "Apagar")];
                         let mut x = edge;
@@ -678,6 +974,9 @@ impl Bar {
                             dim.draw(dc, &left, px(18.0) + gw, ((at.h - h) / 2.0).round(), f32::MAX)
                         })?;
                     }
+                    if edits {
+                        button(&mut laying, Key::Pencil, right - 3.0 * px(38.0), y, "\u{E70F}", Spot::Edit(true))?;
+                    }
                     button(&mut laying, Key::Gear, right - 2.0 * px(38.0), y, "\u{E713}", Spot::Settings)?;
                     button(&mut laying, Key::Lock, right - px(38.0), y, "\u{E72E}", Spot::Lock)?;
                     button(&mut laying, Key::Power, right, y, "\u{E7E8}", Spot::Leaving)?;
@@ -688,7 +987,7 @@ impl Bar {
 
         let Laying { old, mut parts, signs, spots, .. } = laying;
         let grows = high > self.quick.size.1;
-        let moves = high != self.quick.size.1 || parts.iter().any(|p| !p.new && p.up != high - p.at.y);
+        let moves = high != self.quick.size.1 || parts.iter().any(|p| !p.new && !in_hand(&p.key) && p.up != high - p.at.y);
         // (The glass's own when it moves too. When it doesn't, one of now: its last one is of another moment.)
         let still = high == self.quick.size.1;
         self.quick.size = (wide, high);
@@ -703,6 +1002,8 @@ impl Bar {
             p.up = high - p.at.y;
             if !shows || p.new {
                 p.piece.put(p.at.x, p.up)?;
+            } else if in_hand(&p.key) {
+                p.piece.hold(p.at.x, p.up)?;
             } else {
                 p.piece.go(p.at.x, p.up, swing)?;
             }
@@ -714,10 +1015,13 @@ impl Bar {
                     // The ways of leaving come one after another out of their button's side, and what they
                     // took the place of comes back from its own.
                     Key::Way(i) => surface.enter_after(70 + 30 * i as u32, way, 0.0)?,
-                    Key::Battery(..) => surface.enter_after(70, -way, 0.0)?,
-                    Key::Lock | Key::Gear => surface.enter_after(70, way, 0.0)?,
+                    Key::Battery(..) | Key::Hint => surface.enter_after(70, -way, 0.0)?,
+                    // (With its tile, wherever that comes from.)
+                    Key::Cross(_) => surface.enter_after(140, 0.0, 0.0)?,
+                    Key::More(_) | Key::Add if racked != 0.0 => surface.enter_after(40, racked, 0.0)?,
+                    Key::Lock | Key::Gear | Key::Pencil | Key::Done => surface.enter_after(70, way, 0.0)?,
                     // A list comes out from under its tile, and a page from its side.
-                    Key::Row(..) | Key::Mark(_) => surface.enter_after(if grows { 90 } else { 30 }, 0.0, -way)?,
+                    Key::Row(..) | Key::Mark(_) | Key::App(..) => surface.enter_after(if grows { 90 } else { 30 }, 0.0, -way)?,
                     Key::Small(..) if turned != 0.0 => surface.enter_after(40, turned, 0.0)?,
                     // The rest need room: they wait until what is over them has mostly left it.
                     _ => surface.enter_after(140, 0.0, self.edgeward(if grows { px(10.0) } else { -px(10.0) }))?,
@@ -735,6 +1039,9 @@ impl Bar {
         }
         self.quick.held = self.quick.held.filter(|h| self.quick.spots.iter().any(|(_, spot)| *spot == h.spot));
         self.quick.parts = parts;
+        if editing {
+            (self.quick.mine, self.quick.cells) = (mine, laid.places);
+        }
         for sign in signs {
             self.bin(sign);
         }
@@ -742,10 +1049,13 @@ impl Bar {
             let surface = &p.piece.surface;
             match p.key {
                 Key::Power | Key::Cancel => surface.leave()?,
-                Key::Way(_) | Key::Lock | Key::Gear => surface.exit(way, 0.0)?,
-                Key::Battery(..) if q.leaving => surface.exit(-way, 0.0)?,
+                Key::Way(_) | Key::Lock | Key::Gear | Key::Pencil | Key::Done => surface.exit(way, 0.0)?,
+                Key::Cross(_) => surface.leave()?,
+                Key::More(_) if racked != 0.0 => surface.exit(-racked, 0.0)?,
+                Key::Hint => surface.exit(-way, 0.0)?,
+                Key::Battery(..) if q.leaving || editing => surface.exit(-way, 0.0)?,
                 Key::Battery(..) => surface.leave()?,
-                Key::Row(..) | Key::Mark(_) => surface.exit(0.0, -way)?,
+                Key::Row(..) | Key::Mark(_) | Key::App(..) => surface.exit(0.0, -way)?,
                 Key::Small(..) if turned != 0.0 => surface.exit(-turned, 0.0)?,
                 _ => surface.exit(0.0, self.edgeward(px(8.0)))?,
             }
@@ -758,7 +1068,14 @@ impl Bar {
     /// goes to the pointer. Which one, and how far along it, 0 to 1.
     pub fn grab(&mut self, x: f32, y: f32) -> Result<Option<(Spot, f32)>> {
         let (spot, bar) = match self.hit(x, y) {
-            Some(Hit::Quick(spot @ (Spot::Volume | Spot::Bright(_)), _)) => {
+            // (In the edit mode, a tile.)
+            Some(Hit::Quick(spot @ Spot::Hold(tile), _)) => {
+                let panel = self.panel_at(Panel::Quick);
+                self.take_tile(tile, (x - panel.x, y - panel.y));
+                self.quick.point(None)?;
+                return Ok(Some((spot, 0.0)));
+            }
+            Some(Hit::Quick(spot @ (Spot::Volume | Spot::Bright(_) | Spot::App(_)), _)) => {
                 // (Windows 10's flyouts have the same ones, in another place.)
                 let own = || self.quick.spots.iter().find(|(_, s)| *s == spot).map(|(at, _)| Shape { x: self.panel_at(Panel::Quick).x + at.x, ..*at });
                 (spot, self.slider_at().or_else(own))
@@ -776,6 +1093,11 @@ impl Bar {
     /// The pointer is there: the slider held, if any, goes along, wherever the pointer is. Which one,
     /// and how far along it. Nothing is painted.
     pub fn drag(&mut self, x: f32, y: f32) -> Result<Option<(Spot, f32)>> {
+        if let Some(tile) = self.quick.taken.as_ref().map(|taken| taken.tile) {
+            let panel = self.panel_at(Panel::Quick);
+            self.drag_tile((x - panel.x, y - panel.y))?;
+            return Ok(Some((Spot::Hold(tile), 0.0)));
+        }
         let Some(held) = self.quick.held else { return Ok(None) };
         let (part, there) = (part(held.bar, x, y), held.since.elapsed() > REACHES);
         if held.spot == Spot::Seek {
@@ -794,10 +1116,11 @@ impl Bar {
         self.quick.held.is_some_and(|h| h.spot == spot)
     }
 
-    /// The button came up (or was found up). True if it held a slider: then this was no click.
+    /// The button came up (or was found up). True if it held a slider, or a tile, which goes back: then this was no click.
     pub fn drop_slider(&mut self) -> Result<bool> {
         self.song_let_go()?;
-        Ok(self.quick.held.take().is_some())
+        let tile = self.quick.taken.take().is_some();
+        Ok(self.quick.held.take().is_some() || tile)
     }
 }
 
@@ -819,6 +1142,7 @@ mod tests {
     use super::*;
     use lumbak_compose::{Engine, Screen, Sound};
     use lumbak_core::settings::Settings;
+    use lumbak_platform::sessions::App;
 
     /// A laptop with all of it, and on it a bar on a monitor that isn't there.
     fn told<T>(chosen: &Settings, with: impl FnOnce(&mut Bar, &mut dyn FnMut(&mut Bar) -> Result<()>) -> Result<T>) -> Result<T> {
@@ -830,11 +1154,52 @@ mod tests {
         let state = State { wifi: Some(true), bluetooth: Some(false), quiet: Some(false), dark: Some(true), awake: false, mode: Some(Mode::Balanced), sound: true, battery: true };
         let outputs = [("a", "Speakers", true), ("b", "Headphones", false)];
         let battery = Some(Battery { percent: 80, charging: false, plugged: true });
-        let q = Quick { sound: Some(('\u{E767}', 30)), outputs: &outputs, screens: &[("0", "Screen", 70)], state, network: &network, devices: &[], battery, known: true, leaving: false };
+        let apps = made_up();
+        let q = Quick { sound: Some(('\u{E767}', 30)), outputs: &outputs, apps: Some(&apps), screens: &[("0", "Screen", 70)], state, network: &network, devices: &[], battery, known: true, leaving: false };
         let mut tell = |bar: &mut Bar| bar.quick(&painter, &q);
         tell(&mut bar)?;
         bar.open(Some(Panel::Quick))?;
         with(&mut bar, &mut tell)
+    }
+
+    fn made_up() -> Vec<Playing> {
+        let app = |id, app: &str, name: &str| Playing { id, app: Arc::new(App { app: app.into(), name: name.into(), icon: None }), sound: lumbak_core::sounds::Sound { level: 0.5, muted: false } };
+        vec![app(4, "a", "A player"), app(1, "b", "A game"), app(2, "", "")]
+    }
+
+    #[test]
+    fn the_mixer_opens_under_the_volume_with_a_slider_for_each_app() -> Result<()> {
+        told(&Settings::default(), |bar, tell| {
+            let before = bar.quick.size.1;
+            bar.quick_mix();
+            tell(bar)?;
+            // Its three rows, and the way to Windows' own.
+            assert_eq!(bar.quick.size.1, before + 3.0 * MIXED + LISTED);
+            assert!(bar.mixing() && bar.quick.parts.iter().all(|p| p.new == matches!(p.key, Key::Row(..) | Key::App(..))));
+            for spot in [4, 1, 2].into_iter().flat_map(|id| [Spot::App(id), Spot::Hush(id)]) {
+                assert!(bar.quick.spots.iter().any(|(_, s)| *s == spot), "{spot:?}");
+            }
+            // A list takes its place, and the panel's going puts it away.
+            bar.quick_list(Tile::Power);
+            tell(bar)?;
+            assert!(!bar.mixing());
+            bar.quick_mix();
+            tell(bar)?;
+            bar.open(None)?;
+            tell(bar)?;
+            assert!(!bar.mixing() && bar.quick.size.1 == before);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn without_the_sliders_there_is_no_mixer() -> Result<()> {
+        told(&Settings { quick_sections: vec![Section::Wide, Section::Foot], ..Settings::default() }, |bar, tell| {
+            bar.quick_mix();
+            tell(bar)?;
+            assert!(!bar.mixing());
+            Ok(())
+        })
     }
 
     #[test]
@@ -882,6 +1247,94 @@ mod tests {
         })
     }
 
+    /// Where the middle of that spot is on the screen's window.
+    fn middle(bar: &Bar, spot: Spot) -> (f32, f32) {
+        let panel = bar.panel_at(Panel::Quick);
+        bar.quick.spots.iter().find(|(_, s)| *s == spot).map(|(at, _)| (panel.x + at.x + at.w / 2.0, panel.y + at.y + at.h / 2.0)).unwrap()
+    }
+
+    #[test]
+    fn the_edit_mode_has_a_cross_on_each_tile_and_the_rest_to_add() -> Result<()> {
+        told(&Settings::default(), |bar, tell| {
+            let (before, had) = (bar.quick.size.1, bar.quick.spots.len());
+            bar.quick_edit(true);
+            tell(bar)?;
+            bar.quick_is_sound("editing");
+            let has = |bar: &Bar, spot: Spot| bar.quick.spots.iter().any(|(_, s)| *s == spot);
+            for (tile, name) in Tile::ALL {
+                let mine = Tile::WIDE.contains(&tile) || Tile::FIRST.contains(&tile);
+                assert!(has(bar, Spot::Hold(tile)) == mine && has(bar, Spot::Away(tile)) == mine && has(bar, Spot::Add(tile)) != mine && !has(bar, Spot::Tile(tile)), "{name}");
+            }
+            // The user's own tiles are the ones there were: none is painted again.
+            assert!(bar.quick.parts.iter().all(|p| !p.new || !matches!(p.key, Key::Wide(..) | Key::Small(..))));
+            assert!(has(bar, Spot::Edit(false)) && !has(bar, Spot::Volume));
+            bar.quick_edit(false);
+            tell(bar)?;
+            assert_eq!((bar.quick.size.1, bar.quick.spots.len()), (before, had));
+            // The panel's going ends it.
+            bar.quick_edit(true);
+            tell(bar)?;
+            bar.open(None)?;
+            tell(bar)?;
+            assert!(!bar.editing() && bar.quick.size.1 == before);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn a_tile_dragged_changes_places_and_nothing_is_painted() -> Result<()> {
+        told(&Settings::default(), |bar, tell| {
+            bar.quick_edit(true);
+            tell(bar)?;
+            let ((x, y), to) = (middle(bar, Spot::Hold(Tile::Quiet)), middle(bar, Spot::Hold(Tile::Night)));
+            // A press that hardly moves is no drag.
+            bar.grab(x, y)?;
+            bar.drag(x + 3.0, y)?;
+            assert_eq!(bar.tile_dropped(), Some(Change::Order(Tile::FIRST.into())));
+            bar.grab(x, y)?;
+            bar.drag(to.0, to.1)?;
+            tell(bar)?;
+            assert!(bar.quick.parts.iter().all(|p| !p.new));
+            // It is in the hand, with its cross, and the others have made room.
+            let now = bar.quick.parts.iter().find(|p| matches!(p.key, Key::Small(Tile::Quiet, _))).unwrap().at;
+            assert_eq!(now.x + now.w / 2.0, to.0 - bar.panel_at(Panel::Quick).x);
+            let dropped = bar.tile_dropped();
+            assert!(matches!(&dropped, Some(Change::Order(order)) if order[..4] == [Tile::Dark, Tile::Night, Tile::Quiet, Tile::Awake]), "{dropped:?}");
+            assert_eq!(bar.tile_dropped(), None);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn out_of_the_panel_a_tile_stays_within_it() -> Result<()> {
+        told(&Settings::default(), |bar, tell| {
+            bar.quick_edit(true);
+            tell(bar)?;
+            let (x, y) = middle(bar, Spot::Hold(Tile::Network));
+            for to in [(-900.0, -900.0), (9000.0, 9000.0)] {
+                bar.grab(x, y)?;
+                bar.drag(to.0, to.1)?;
+                tell(bar)?;
+                let at = bar.quick.parts.iter().find(|p| matches!(p.key, Key::Wide(Tile::Network, ..))).unwrap().at;
+                assert!(at.x >= 0.0 && at.y >= 0.0 && at.x + at.w <= bar.quick.size.0 && at.y + at.h <= bar.quick.size.1, "{at:?}");
+                assert!(bar.drop_slider()?);
+                tell(bar)?;
+            }
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn with_neither_kind_of_tile_there_is_no_pencil() -> Result<()> {
+        told(&Settings { quick_sections: vec![Section::Sliders, Section::Foot], ..Settings::default() }, |bar, tell| {
+            assert!(!bar.quick.spots.iter().any(|(_, spot)| *spot == Spot::Edit(true)));
+            bar.quick_edit(true);
+            tell(bar)?;
+            assert!(!bar.editing());
+            Ok(())
+        })
+    }
+
     #[test]
     fn a_press_finds_the_tile_and_its_list() -> Result<()> {
         told(&Settings::default(), |bar, _| {
@@ -906,6 +1359,14 @@ mod tests {
                 for (tile, _) in Tile::ALL.into_iter().filter(|(tile, _)| !tile.is_wide()) {
                     let name = super::told(tile).1;
                     assert!(bar.quick.small.measure(name)?.0 <= cell, "{name}: {:?} of {cell}", bar.quick.small.measure(name)?);
+                }
+                // (The edit mode's foot, and the last row of the mixer.)
+                let inner = WIDE - 2.0 * EDGE;
+                let foot = bar.dim.measure(crate::say("Drag to reorder", "Arrastra para ordenar"))?.0 + bar.face.measure(crate::say("Done", "Listo"))?.0 + 26.0;
+                assert!(foot + GAP <= inner, "{foot}");
+                let last = mixer(&Quick { apps: Some(&[]), sound: None, outputs: &[], screens: &[], state: State::default(), network: &Network::default(), devices: &[], battery: None, known: true, leaving: false });
+                for row in last {
+                    assert!(bar.face.measure(&row.name)?.0 <= inner - 12.0 - 40.0, "{}", row.name);
                 }
                 let room = (WIDE - 2.0 * EDGE - GAP) / 2.0 - SAYS - ENDS;
                 for name in Tile::WIDE.map(|tile| super::told(tile).1) {

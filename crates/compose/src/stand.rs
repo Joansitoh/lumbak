@@ -108,6 +108,13 @@ impl Piece {
         self.surface.visual().SetOffset(Vector3 { X: x, Y: -up, Z: 0.0 })
     }
 
+    /// Be there now, whatever was taking it somewhere: for one in the hand, that follows the pointer.
+    pub fn hold(&self, x: f32, up: f32) -> Result<()> {
+        *self.x.borrow_mut() = (x, Motion::rest(x));
+        *self.up.borrow_mut() = (up, Motion::rest(up));
+        self.surface.put(x, -up)
+    }
+
     /// Go there, as `swing` says: the glass's own ([`Glass::swing`]), so that both move as one.
     pub fn go(&self, x: f32, up: f32, swing: Swing) -> Result<()> {
         let ((left, across), (to, motion)) = (&mut *self.x.borrow_mut(), &mut *self.up.borrow_mut());

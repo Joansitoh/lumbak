@@ -1,12 +1,14 @@
 //! The quick settings' tiles, done: what a press on one does to the PC, for the status pill's panel and for Windows 10's
 //! alike, and what is made up of all of it for a trial.
-use crate::bar::{Bar, Panel, Spot};
+use crate::bar::{Bar, Panel, Sheet, Spot};
 use crate::{Tuned, WM_PICKED, WM_QUICK, WM_NOTES, WM_QUICK_READ, WM_STATUS_READ, MAIN, SYSTEM, post, really, say};
+use lumbak_compose::Painter;
 use lumbak_core::pill::Notification;
-use lumbak_core::quick::{Does, Mode, Section, State, Tile};
+use lumbak_core::quick::{Change, Does, Mode, Section, State, Tile};
 use lumbak_core::settings::Settings;
 use lumbak_platform::status::{self, Battery, Network, NetworkKind};
 use lumbak_platform::{brightness, clipboard, eyedrop, notes, outputs, quick, radios, wins};
+use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
@@ -129,6 +131,21 @@ pub fn picked() -> Option<Notification> {
     SAYS.lock().ok()?.take()
 }
 
+/// The edit mode did that to the user's tiles: they are so on every bar, in the settings window if it is open, and written
+/// down (`keep`: where, if anywhere). The same settings as that window's card.
+pub fn edit(change: &Change, chosen: &mut Settings, bars: &mut [Bar], sheet: Option<&mut Sheet>, painter: &Painter, keep: Option<&Path>) -> Result<()> {
+    let was = (chosen.quick_wide.clone(), chosen.quick_small.clone());
+    change.done(&mut chosen.quick_wide, &mut chosen.quick_small);
+    if was == (chosen.quick_wide.clone(), chosen.quick_small.clone()) {
+        return Ok(());
+    }
+    if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| chosen.save(dir))) {
+        eprintln!("lumbak: the settings weren't saved: {e}");
+    }
+    bars.iter_mut().try_for_each(|bar| bar.set(chosen))?;
+    sheet.map_or(Ok(()), |open| open.tell(painter, chosen))
+}
+
 // ---- Made up
 
 /// What a step of the made-up run has at hand.
@@ -188,7 +205,7 @@ fn hear(volume: f32, muted: bool) {
 /// What it says, ms to the next one, and what happens, in the loop.
 type Step = (&'static str, u64, fn(&mut Stage) -> Result<()>);
 
-const STEPS: [Step; 34] = [
+const STEPS: [Step; 48] = [
     ("the panel opens: a laptop with all of it", 2600, |s| {
         s.laptop();
         hear(0.30, false);
@@ -207,6 +224,38 @@ const STEPS: [Step; 34] = [
         Ok(())
     }),
     ("the sound's list opens", 1400, |s| {
+        s.press(Tile::Sound);
+        Ok(())
+    }),
+    ("the volume mixer, in its place", 1500, |s| {
+        s.bar.quick_mix();
+        crate::mixer::pretend(3);
+        Ok(())
+    }),
+    ("two more apps sound", 1300, |_| {
+        crate::mixer::pretend(5);
+        Ok(())
+    }),
+    ("one is louder, and another muted", 1000, |_| {
+        crate::mixer::loud(3, 0.9);
+        crate::mixer::hush(0);
+        Ok(())
+    }),
+    ("only one is left", 1100, |_| {
+        crate::mixer::pretend(1);
+        Ok(())
+    }),
+    ("none", 1100, |_| {
+        crate::mixer::pretend(0);
+        Ok(())
+    }),
+    ("on a low screen, with five", 1500, |s| {
+        s.bar.quick_low(Some(480.0));
+        crate::mixer::pretend(5);
+        Ok(())
+    }),
+    ("the sound's list again", 1200, |s| {
+        s.bar.quick_low(None);
         s.press(Tile::Sound);
         Ok(())
     }),
@@ -280,6 +329,27 @@ const STEPS: [Step; 34] = [
         let first = Settings::default();
         s.choose(|to| (to.quick_sections, to.quick_wide, to.quick_small) = (first.quick_sections, first.quick_wide, first.quick_small))
     }),
+    ("the pencil: the tiles are edited", 1600, |s| {
+        s.bar.quick_edit(true);
+        Ok(())
+    }),
+    ("two go away, one of each kind", 1300, |s| s.choose(|to| [Tile::Bluetooth, Tile::Cast].map(Change::Away).iter().for_each(|change| change.done(&mut to.quick_wide, &mut to.quick_small)))),
+    ("two are added", 1300, |s| s.choose(|to| [Tile::Bluetooth, Tile::Sharing].map(Change::Add).iter().for_each(|change| change.done(&mut to.quick_wide, &mut to.quick_small)))),
+    ("the last goes first", 1300, |s| s.choose(|to| to.quick_small.rotate_right(1))),
+    ("on a low screen those to add go in pages", 1500, |s| {
+        s.bar.quick_low(Some(480.0));
+        Ok(())
+    }),
+    ("the second page of them", 1100, |s| {
+        s.bar.quick_shelf(1);
+        Ok(())
+    }),
+    ("done", 1500, |s| {
+        s.bar.quick_low(None);
+        s.bar.quick_edit(false);
+        let first = Settings::default();
+        s.choose(|to| (to.quick_wide, to.quick_small) = (first.quick_wide, first.quick_small))
+    }),
     ("another PC: no radio, no battery, no power mode, one output", 1700, |s| {
         (s.tuned.radios, s.tuned.mode) = (radios::Radios::default(), None);
         s.outputs(1, 0);
@@ -345,6 +415,24 @@ mod tests {
     use lumbak_compose::{Engine, Painter, Screen, Sound};
     use lumbak_core::accent::Accent;
     use lumbak_core::settings::Look;
+
+    /// What the edit mode does is written where the settings are, on every bar, and nowhere if it changes nothing.
+    #[test]
+    fn a_change_of_the_tiles_is_kept() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("lumbak-tiles-{}", std::process::id()));
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let mut chosen = Settings { look: Look::Islands, ..Settings::default() };
+        let mut bars = [Bar::new(&engine, &painter, &Sound::new(&painter)?, Screen::unseen(&engine, 1920, 1080, 1.0)?, 10.0, &chosen)?];
+        edit(&Change::Add(Tile::Dark), &mut chosen, &mut bars, None, &painter, Some(&dir))?;
+        assert!(!dir.exists());
+        edit(&Change::Away(Tile::Dark), &mut chosen, &mut bars, None, &painter, Some(&dir))?;
+        let kept = Settings::load(&dir).quick_small;
+        _ = std::fs::remove_dir_all(&dir);
+        assert!(!kept.contains(&Tile::Dark) && kept.len() == Tile::FIRST.len() - 1);
+        assert!(kept == chosen.quick_small && kept == bars[0].chosen().quick_small);
+        Ok(())
+    }
 
     /// All of the made-up run on a bar of a monitor that isn't there, 1080 px high: every step can be shown, and the panel
     /// is never higher than its room.

@@ -117,6 +117,11 @@ pub enum Spot {
     Output(usize),
     /// How bright that screen is, in the order shown.
     Bright(usize),
+    /// The volume mixer, under the volume's slider: shown or put away. In it, by its number there, how loud an app is, and
+    /// muting it.
+    Mixer,
+    App(isize),
+    Hush(isize),
     /// What that tile does, for whoever has it: the panel or Windows 10's quick actions.
     Tile(Tile),
     /// Its list, or no more; and in one, how hard the PC may work.
@@ -126,6 +131,13 @@ pub enum Spot {
     Go(&'static str),
     /// A page of the small tiles.
     Page(usize),
+    /// The edit mode of the tiles, on or off. In it: one of the user's, to drag; away with it; one there is to add; and a
+    /// page of those.
+    Edit(bool),
+    Hold(Tile),
+    Away(Tile),
+    Add(Tile),
+    Shelf(usize),
     /// lumbak's own settings.
     Settings,
     Lock,

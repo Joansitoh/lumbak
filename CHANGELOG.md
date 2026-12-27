@@ -13,6 +13,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - **Alt + Tab**: live pictures, icons or a list. Type to find a window; Delete or its X closes it.
 - **Widgets**: system load, AI usage, and your peripherals' battery.
 - Split your apps between the left, the middle and the right of the taskbar (Settings > Taskbar > Apps).
+- A volume mixer in the quick settings: the arrow beside the volume opens a slider for each app.
+- Edit the quick settings in place: the pencil lets you add, remove and drag the buttons.
 
 ### Improved
 

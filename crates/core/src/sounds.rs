@@ -43,6 +43,18 @@ pub fn together(all: impl IntoIterator<Item = Sound>) -> Option<Sound> {
     all.into_iter().reduce(|a, b| Sound { level: a.level.max(b.level), muted: a.muted && b.muted })
 }
 
+/// Of the keys of the apps that sound, those nobody `knows` yet, once each. (Of one app there may be several sounds, and
+/// a key is the same in any case.)
+pub fn news(keys: &[String], knows: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut new: Vec<String> = Vec::new();
+    for key in keys {
+        if !knows(key) && !new.iter().any(|n| n.eq_ignore_ascii_case(key)) {
+            new.push(key.clone());
+        }
+    }
+    new
+}
+
 /// What a window's card among the previews has to sound with: its app's player, and its volume.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Offers {
@@ -123,6 +135,12 @@ mod tests {
     #[test]
     fn space_is_not_ours_with_the_button_down() {
         assert_eq!(space(Some(Offers { player: true, volume: true }), true), None);
+    }
+
+    #[test]
+    fn an_app_with_several_sounds_is_new_once() {
+        let keys = [r"C:\a.exe", r"c:\A.exe", "", r"C:\b.exe", ""].map(String::from);
+        assert_eq!(news(&keys, |key| key.ends_with("b.exe")), [r"C:\a.exe", ""]);
     }
 
     #[test]

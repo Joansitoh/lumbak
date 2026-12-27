@@ -161,7 +161,7 @@ there are is decided in `lumbak_core::toast`, with tests.
 
 **The quick settings** are the status pill, grown the same way (`app/src/bar/quick.rs`), in up to four sections, which the user
 chooses and orders: the *wide tiles*, two in a row, each with how it is under its name and a list that opens under its row, one at a
-time; the *sliders*, the volume (its glyph mutes) and one for each screen whose brightness can be set; the *small tiles*, four in a
+time; the *sliders*, the volume (its glyph mutes, and an arrow at its end opens the volume mixer under it) and one for each screen whose brightness can be set; the *small tiles*, four in a
 row; and the *foot*, always the last: the battery, lumbak's settings, locking, and leaving (sleep, restart, shut down: asked
 for twice, the power button and then which). The panel is as high as it has to be, and never higher than its room: then the
 small tiles go in pages, with dots under them and the wheel over them. One panel is open at a time.
@@ -189,6 +189,18 @@ screens take ~50 ms each to answer), and again only by word: of the outputs, the
 mode (`PowerRegisterForEffectivePowerModeNotifications`, which has a thread of Windows' own only leave word). Nothing asks from time to time, and
 with the panel shut none of it is read. A slider follows the pointer while the button is down; Windows is told off the loop, and
 only the newest value waits while one is being told.
+
+*The volume mixer* is one of those lists, and opens in place of another: a row for each app that holds a session on the default output, with its icon, its
+name, its own slider and a glyph that mutes it, Windows' own sounds after them, and at its end Windows' own mixer, for what this one doesn't do (another
+output for an app; more than six apps). `app/src/mixer.rs` holds what it shows. It is `platform::sessions` again, of everybody instead of some windows: an app is
+its key (`wins::key_of`: the program of the first process of its kind), several sounds of one are one row, and its thread lives from the arrow's click to the
+mixer's going (`mixer::look`, at the end of each turn of the loop). Another default output is looked at anew. In a trial its apps are made up.
+
+*The edit mode* (the pencil in the foot, while there is a section of tiles) is for the user's tiles, in the panel itself: each has a cross that takes it away,
+those this PC has and the user hasn't are under them to be added at a click, and one is put elsewhere among those of its kind by dragging it: it follows the
+pointer (`Piece::hold`), and the rest go to where they would be (`core::quick::nearest`, `core::order::shift`). The sliders wait outside. "Done", Esc or the panel's going
+ends it. What it does is a `core::quick::Change`, done by `quick::edit` to the same settings as the status panel's card, which shows it if it is open; a drag is only
+written down when it is let go. One the PC lacks keeps its place in the settings. With no room those to add go in pages first; a tile isn't dragged from one page to another.
 
 They are a stack of pieces too, on the status pill's foot, and each is painted once, when it comes. How full a slider is
 is a plate and its number is `Digits`, so dragging one, or a volume key, paints nothing; the speaker's sign beside it is
@@ -1290,7 +1302,7 @@ the events change the one App and mark topics → the surfaces that care repaint
 | Taskbar | Whoever asks Explorer something waits for its answer; Explorer may never give it |
 | Lens | Only once the liquid look is chosen: hears of windows that move behind, draws the bend |
 | Waves | Only while music plays with its face in sight: hears what sounds, fifteen times a second |
-| Sessions | Only while the windows of an app are out as pictures: Windows' audio service takes its time, and calls back |
+| Sessions | Only while the windows of an app are out as pictures, or the volume mixer is open: Windows' audio service takes its time, and calls back |
 | Workers, on demand | Icons, files, network, media, the AI programs' providers: slow work answers with a message and ends |
 
 A **guard process** (the same exe, `--guard`, outside our process tree) waits for the main one to end for any reason and

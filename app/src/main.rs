@@ -27,7 +27,7 @@
 //!   --still                 the waves of what is playing don't move, and nothing is listened to: for measuring rest
 //!   --fake-quick            the same of the quick settings: a made-up PC, its tiles on and off, their lists and pages, and
 //!                           the options that move them, one after another. Nothing in the panel reaches Windows (some
-//!                           38 s; with `--settings 3` the page of its options follows it; see `quick::pretend`)
+//!                           57 s; with `--settings 3` the page of its options follows it; see `quick::pretend`)
 //!   --fake-load             the same of the load's pill: made-up numbers, and all it can show, one after another. It
 //!                           opens and shuts its panel by clicks posted to itself, and at the end the widget is turned off and on
 //!                           (some 62 s; with `--settings 4` its page follows it, its card unfolded; see `load::pretend`)
@@ -111,6 +111,7 @@ mod install;
 mod lang;
 mod load;
 mod migrate;
+mod mixer;
 mod overflow;
 mod own;
 mod quick;
@@ -130,6 +131,7 @@ use lumbak_core::month::{self, Date};
 use lumbak_core::offers::Do;
 use lumbak_core::pill::{self, Face};
 use lumbak_core::played::{self, Played};
+use lumbak_core::quick::Change;
 use lumbak_core::sections::Section;
 use lumbak_core::settings::{self, Settings, Widget};
 use lumbak_core::state::{self, State};
@@ -715,7 +717,9 @@ fn tune_one(bar: &mut Bar, painter: &Painter, heard: Option<status::Sound>, tune
     let outputs: Vec<(&str, &str, bool)> = tuned.outputs.iter().map(|o| (&o.id[..], &o.name[..], o.is_default)).collect();
     let screens: Vec<(&str, &str, u8)> = tuned.screens.iter().filter_map(|s| Some((&s.id[..], &s.name[..], s.percent?))).collect();
     let (network, battery) = quick::AROUND.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let apps = mixer::playing();
     let quick = Quick {
+        apps: apps.as_deref(),
         sound: heard.map(|s| (status::sound_glyph(&s), (s.volume * 100.0).round() as u8)),
         outputs: &outputs,
         screens: &screens,
@@ -770,6 +774,7 @@ fn slide(spot: Spot, part: f32, heard: &mut Option<status::Sound>, tuned: &mut T
                 volume(part);
             }
         }
+        Spot::App(id) => mixer::loud(id, part),
         Spot::Bright(n) => {
             if let Some(screen) = tuned.screens.get_mut(n) {
                 let percent = (part * 100.0).round() as u8;
@@ -2087,6 +2092,9 @@ fn run() -> Result<()> {
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_SOUNDS {
                 cards.came(&mut bars, &painter)?;
+                if mixer::came(&bars) {
+                    tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                }
             } else if m.hwnd.is_invalid() && m.message == WM_QUICK {
                 if bars.iter().any(tuned_to) {
                     tuning.changed();
@@ -2790,7 +2798,9 @@ fn run() -> Result<()> {
                     Event::Move(h, x, y) => {
                         // (In a trial the clicks are posted: Windows knows of no button down.)
                         if GetKeyState(0x01 /* the left button */) >= 0 && !trial {
-                            bars[i].drop_slider()?;
+                            if bars[i].drop_slider()? {
+                                tune(&mut bars, &painter, heard, &tuned, leaving)?; // (a tile goes back)
+                            }
                             bars[i].tray_lost();
                         } else if let Some((spot, part)) = bars[i].drag(x, y)? {
                             // A slider held follows the pointer wherever it goes.
@@ -2857,8 +2867,7 @@ fn run() -> Result<()> {
                             continue;
                         }
                         // And so does the status pill's, where its small tiles are in several.
-                        if let Some(page) = bars[i].quick_turned(notches).filter(|_| bars[i].hit(at.0, at.1).is_some_and(|hit| matches!(hit, Hit::System | Hit::Quick(Spot::Tile(_) | Spot::Page(_), _))) && !bars[i].on_row(at)) {
-                            bars[i].quick_page(page);
+                        if bars[i].quick_turns(at, notches) {
                             tune(&mut bars, &painter, heard, &tuned, leaving)?;
                             continue;
                         }
@@ -2893,6 +2902,7 @@ fn run() -> Result<()> {
                             let (spot, now) = match bars[i].hit(at.0, at.1) {
                                 Some(Hit::Quick(Spot::Volume, _)) => (Spot::Volume, heard.map(|s| s.volume)),
                                 Some(Hit::Quick(Spot::Bright(n), _)) => (Spot::Bright(n), tuned.screens.get(n).and_then(|s| s.percent).map(|p| p as f32 / 100.0)),
+                                Some(Hit::Quick(spot @ Spot::App(id), _)) => (spot, mixer::level(id)),
                                 _ => continue,
                             };
                             if let Some(now) = now {
@@ -2967,6 +2977,11 @@ fn run() -> Result<()> {
                         }),
                         _ => bars[i].name_typed([unit].into_iter())?,
                     },
+                    // Esc ends the edit mode of the status panel's tiles, and the next one the panel.
+                    Event::Key(_, 0x1B) if bars[i].editing() => {
+                        bars[i].quick_edit(false);
+                        tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                    }
                     // The Start menu's keys and what is typed in it. (With our menu over it, that one's.)
                     Event::Key(_, key) if bars[i].starting() => {
                         // (Shift+Enter, and Windows' own Ctrl+Shift+Enter: as administrator.)
@@ -2996,6 +3011,12 @@ fn run() -> Result<()> {
                     Event::Click(h, x, y) => {
                         bars[i].press(None)?;
                         _ = ReleaseCapture();
+                        // A tile of the status panel was in the hand, or down there: it is no click.
+                        if let Some(change) = bars[i].tile_dropped() {
+                            quick::edit(&change, &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?;
+                            tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                            continue;
+                        }
                         // A slider was held: the button coming up is no click.
                         if let_go(&mut bars, i, &painter, &mut mind, &mut icons, fake, trial)? {
                             continue;
@@ -3186,6 +3207,12 @@ fn run() -> Result<()> {
                                     Spot::Outputs => bars[i].unfold()?,
                                     Spot::Over(one) => bars[i].stand_over(one),
                                     Spot::List(tile) => bars[i].quick_list(tile),
+                                    Spot::Mixer => bars[i].quick_mix(),
+                                    Spot::Hush(id) => mixer::hush(id),
+                                    Spot::Edit(on) => bars[i].quick_edit(on),
+                                    Spot::Shelf(n) => bars[i].quick_shelf(n),
+                                    Spot::Add(tile) => quick::edit(&Change::Add(tile), &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?,
+                                    Spot::Away(tile) => quick::edit(&Change::Away(tile), &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?,
                                     Spot::Page(n) => bars[i].quick_page(n),
                                     Spot::Mode(mode) => quick::work(mode, &mut tuned),
                                     // (Shown at once; the list is read again when Windows has done it.)
@@ -3498,6 +3525,7 @@ fn run() -> Result<()> {
                 rest(&mut bars, &engine, &painter, &mut gazed, &mut gazing, None)?;
             }
             cards.look(&mut bars, &painter, of.flatten())?;
+            mixer::look(&bars, &tuned.outputs);
             settle(&mut bars, &mut hiding)?;
             sheet.iter_mut().for_each(Sheet::watch);
             welcome.iter_mut().try_for_each(|open| open.watch(&painter, &chosen))?;

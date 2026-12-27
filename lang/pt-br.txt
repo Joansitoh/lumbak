@@ -677,7 +677,6 @@ Encolher a barra ou percorrê-la com a roda.
 Scroll
 Deslizar
 
-
 Bottom
 Embaixo
 
@@ -1759,6 +1758,62 @@ Os ícones da bandeja, em seus lugares
 The look of the icons
 A aparência dos ícones
 
-
 In the main pill's panel, or by clicking the clock.
 No painel da pílula principal ou ao clicar no relógio.
+
+Turns Wi-Fi on and off, and lists the networks.
+Liga e desliga o Wi-Fi e mostra as redes.
+
+Turns Bluetooth on and off, and lists your devices.
+Liga e desliga o Bluetooth e mostra os seus dispositivos.
+
+Choose where sound plays: speakers, headphones…
+Escolha onde o som toca: alto-falantes, fones…
+
+Choose between saving power and full speed.
+Escolha entre economizar energia e desempenho máximo.
+
+Silences notifications.
+Silencia as notificações.
+
+Switches between the light and the dark theme.
+Alterna entre o tema claro e o escuro.
+
+Keeps the PC and the screen from sleeping.
+Evita que o PC e a tela sejam suspensos.
+
+Copies the color of any point of the screen.
+Copia a cor de qualquer ponto da tela.
+
+Takes a picture of the part of the screen you choose.
+Captura a parte da tela que você escolher.
+
+Sound, network, Bluetooth and power, two per row.
+Som, rede, Bluetooth e energia, dois por linha.
+
+The volume and the brightness of each screen.
+O volume e o brilho de cada tela.
+
+Battery, settings, lock and power.
+Bateria, configurações, bloquear e desligar.
+
+Choose what the network, sound and battery panel shows.
+Escolha o que o painel de rede, som e bateria mostra.
+
+Bottom row
+Linha de baixo
+
+System sounds
+Sons do sistema
+
+No app is playing sound
+Nenhum app está tocando som
+
+Windows' volume mixer
+Mixer de volume do Windows
+
+Drag to reorder
+Arraste para reordenar
+
+Opens its Windows settings.
+Abre as configurações dele no Windows.
