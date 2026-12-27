@@ -534,6 +534,17 @@ impl Glass {
         self.in_row(to).numbers().into_iter().try_for_each(|(name, v)| crate::rest(&self.comp, &self.props, &HSTRING::from(name), v))
     }
 
+    /// Go to `to`, but be as wide as that, and there across, at once: a side of it is in the hand.
+    pub fn follow(&self, to: Shape) -> Result<()> {
+        self.go(to)?;
+        for (i, (name, v)) in self.in_row(to).numbers().into_iter().enumerate().filter(|(_, (name, _))| matches!(*name, "x" | "w")) {
+            self.moves.borrow_mut()[i] = Motion::rest(v);
+            crate::rest(&self.comp, &self.props, &HSTRING::from(name), v)?;
+        }
+        self.tell_lens();
+        Ok(())
+    }
+
     /// Have its left at `at` now (its top, in a row that stands), for one that follows the pointer along its row. The
     /// rest of it goes on as told.
     pub fn carry(&self, at: f32) -> Result<()> {

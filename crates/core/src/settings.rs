@@ -1,7 +1,7 @@
 //! The options, all of them: `docs/OPTIONS.md` says which exist and why no others do.
 use crate::accent::Accent;
 use crate::ai::Ai;
-use crate::blocks::{self, Block};
+use crate::blocks::Menu;
 use crate::devices::{self, Kind};
 use crate::edge::Edge;
 use crate::icon_look::{IconLook, Rgb, Tint};
@@ -468,9 +468,9 @@ pub struct Settings {
     pub start_power: bool,
     pub start_greeting: bool,
     /// What it is made of, as the user arranged it with its pencil (`crate::blocks`). Empty: as it comes, by the switches above.
-    pub start_blocks: Vec<Block>,
+    pub start_blocks: Menu,
     /// The last arrangement that was the user's own work, to come back to from a ready-made one ([`Settings::arrange`]).
-    pub start_own: Vec<Block>,
+    pub start_own: Menu,
     pub clock_seconds: bool,
     pub clock_date: bool,
     /// The month comes out of the clock, by itself. Off, it is in the main pill's panel, which a click on the clock opens too.
@@ -569,8 +569,8 @@ impl Default for Settings {
             start_user: true,
             start_power: true,
             start_greeting: true,
-            start_blocks: Vec::new(),
-            start_own: Vec::new(),
+            start_blocks: Menu::default(),
+            start_own: Menu::default(),
             clock_seconds: false,
             clock_date: false,
             calendar_on_clock: false,
@@ -836,8 +836,8 @@ impl Settings {
             start_user: t.flag("start_user").unwrap_or(d.start_user),
             start_power: t.flag("start_power").unwrap_or(d.start_power),
             start_greeting: t.flag("start_greeting").unwrap_or(d.start_greeting),
-            start_blocks: t.list("start_blocks").map(blocks::read).unwrap_or_default(),
-            start_own: t.list("start_own").or(t.list("start_blocks")).map(blocks::read).filter(|own| blocks::ready(own).is_none()).unwrap_or_default(),
+            start_blocks: t.list("start_blocks").map(Menu::read).unwrap_or_default(),
+            start_own: t.list("start_own").or(t.list("start_blocks")).map(Menu::read).filter(|own| own.ready().is_none()).unwrap_or_default(),
             clock_seconds: t.flag("clock_seconds").unwrap_or(d.clock_seconds),
             clock_date: t.flag("clock_date").unwrap_or(d.clock_date),
             calendar_on_clock: t.flag("calendar_on_clock").unwrap_or(d.calendar_on_clock),
@@ -976,8 +976,8 @@ impl Settings {
             ("start_user", Value::Bool(self.start_user)),
             ("start_power", Value::Bool(self.start_power)),
             ("start_greeting", Value::Bool(self.start_greeting)),
-            ("start_blocks", Value::List(blocks::lines(&self.start_blocks))),
-            ("start_own", Value::List(blocks::lines(&self.start_own))),
+            ("start_blocks", Value::List(self.start_blocks.lines())),
+            ("start_own", Value::List(self.start_own.lines())),
             ("clock_seconds", Value::Bool(self.clock_seconds)),
             ("clock_date", Value::Bool(self.clock_date)),
             ("calendar_on_clock", Value::Bool(self.calendar_on_clock)),
@@ -1010,11 +1010,11 @@ impl Settings {
 impl Settings {
     /// The Start menu is made of those (of none: as it comes). What the user made by hand is kept for when a ready-made one takes
     /// its place.
-    pub fn arrange(&mut self, blocks: Vec<Block>) {
-        if !blocks.is_empty() && blocks::ready(&blocks).is_none() {
-            self.start_own.clone_from(&blocks);
+    pub fn arrange(&mut self, menu: Menu) {
+        if !menu.is_empty() && menu.ready().is_none() {
+            self.start_own.clone_from(&menu);
         }
-        self.start_blocks = blocks;
+        self.start_blocks = menu;
     }
 }
 
@@ -1088,23 +1088,19 @@ mod tests {
 
     #[test]
     fn an_arrangement_of_the_users_own_outlives_a_ready_made_one() {
-        use crate::blocks::{Kind, Style, settle, with};
-        let ready = |style: Style| {
-            let mut all = style.blocks();
-            settle(&mut all, None);
-            all
-        };
-        let own = with(&ready(Style::Essential), Kind::Timer).unwrap();
+        use crate::blocks::{Kind, Style, with};
+        let ready = |style: Style| Menu::of(style.laid(), 15);
+        let own = Menu::of(with(&Style::Essential.laid(), Kind::Timer).unwrap(), 18);
         let mut s = Settings::default();
         s.arrange(ready(Style::Work));
-        assert_eq!(s.start_own, []);
+        assert_eq!(s.start_own, Menu::default());
         s.arrange(own.clone());
         s.arrange(ready(Style::Day));
-        s.arrange(Vec::new());
-        assert_eq!((&s.start_own, s.start_blocks.len()), (&own, 0));
+        s.arrange(Menu::default());
+        assert!(s.start_own == own && s.start_blocks.is_empty());
         // A file of before it was kept: what the menu is made of, if that is the user's.
-        let of = |blocks: &[Block]| Settings::from_table(&store::parse(&format!("start_blocks = {:?}", blocks::lines(blocks)))).start_own;
-        assert_eq!((of(&own), of(&ready(Style::Work))), (own.clone(), Vec::new()));
+        let of = |menu: &Menu| Settings::from_table(&store::parse(&format!("start_blocks = {:?}", menu.lines()))).start_own;
+        assert_eq!((of(&own), of(&ready(Style::Work))), (own.clone(), Menu::default()));
     }
 
     #[test]
@@ -1187,8 +1183,8 @@ mod tests {
             start_user: false,
             start_power: false,
             start_greeting: false,
-            start_blocks: blocks::Style::Work.blocks(),
-            start_own: blocks::first(true, 1, true),
+            start_blocks: Menu::of(crate::blocks::Style::Work.laid(), 16),
+            start_own: Menu::of(crate::blocks::first(true, 1, true), 12),
             clock_seconds: true,
             clock_date: true,
             calendar_on_clock: true,

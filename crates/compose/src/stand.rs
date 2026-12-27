@@ -20,9 +20,11 @@ pub struct Stand {
     surfaces: CompositionGraphicsDevice,
     /// A line as wide as the pieces, on the glass's foot. It shows nothing itself: they stand on it.
     foot: SpriteVisual,
-    /// In a glass that hangs: how far under its top the foot is, "h", and the model of the spring that moves it.
+    /// In a glass that hangs: how far under its top the foot is, "h", and the model of the spring that moves it. And how wide it
+    /// stands, "w", with its own.
     high: CompositionPropertySet,
     tall: RefCell<(f32, Motion)>,
+    wide: RefCell<(f32, Motion)>,
     hangs: Cell<bool>,
 }
 
@@ -34,8 +36,9 @@ impl Stand {
         foot.SetOpacity(0.0)?;
         let high = painter.comp.CreatePropertySet()?;
         high.InsertScalar(h!("h"), 0.0)?;
-        let tall = RefCell::new((0.0, Motion::rest(0.0)));
-        Ok(Stand { comp: painter.comp.clone(), surfaces: painter.surfaces.clone(), foot, high, tall, hangs: Cell::new(false) })
+        high.InsertScalar(h!("w"), wide)?;
+        let (tall, wide) = (RefCell::new((0.0, Motion::rest(0.0))), RefCell::new((wide, Motion::rest(wide))));
+        Ok(Stand { comp: painter.comp.clone(), surfaces: painter.surfaces.clone(), foot, high, tall, wide, hangs: Cell::new(false) })
     }
 
     /// Stand in that glass, in the middle of it whatever its width; and no more in the one it was in, if in any.
@@ -48,12 +51,10 @@ impl Stand {
         // only one of the two would shake what should stay still. Where they come to rest is whole.)
         let hangs = glass.edge != Edge::Bottom;
         self.hangs.set(hangs);
-        let to = if hangs { h!("Vector3((p.w - this.Target.Size.X) / 2, t.h, 0)") } else { h!("Vector3((p.w - this.Target.Size.X) / 2, p.h, 0)") };
+        let to = if hangs { h!("Vector3((p.w - t.w) / 2, t.h, 0)") } else { h!("Vector3((p.w - t.w) / 2, p.h, 0)") };
         let e = self.comp.CreateExpressionAnimationWithExpression(to)?;
         e.SetReferenceParameter(h!("p"), glass.props())?;
-        if hangs {
-            e.SetReferenceParameter(h!("t"), &self.high)?;
-        }
+        e.SetReferenceParameter(h!("t"), &self.high)?;
         self.foot.StartAnimation(h!("Offset"), &e)?;
         glass.hold(&self.foot)
     }
@@ -73,6 +74,22 @@ impl Stand {
         }
         *motion = Motion::rest(high);
         crate::rest(&self.comp, &self.high, h!("h"), high)
+    }
+
+    /// For pieces that wide in all from now on, as the glass is: on its own swing, or at once with its side in the hand. Its left end
+    /// stays at the glass's, and the pieces, which count from there, with it.
+    pub fn widen(&self, to: f32, swing: Option<Swing>) -> Result<()> {
+        let (wide, motion) = &mut *self.wide.borrow_mut();
+        if *wide == to && !motion.moving(Instant::now()) {
+            return Ok(());
+        }
+        *wide = to;
+        if let Some(swing) = swing {
+            self.high.InsertScalar(h!("w"), to)?;
+            return self.high.StartAnimation(h!("w"), &swing.spring(&self.comp, motion, to, 1.0)?);
+        }
+        *motion = Motion::rest(to);
+        crate::rest(&self.comp, &self.high, h!("w"), to)
     }
 
     pub fn visual(&self) -> &SpriteVisual {
@@ -126,6 +143,11 @@ impl Piece {
     /// How far over the foot its top is, or is going to be.
     pub fn goes_up(&self) -> f32 {
         self.up.borrow().0
+    }
+
+    /// How far from the stand's left it is, or is going to be.
+    pub fn goes_across(&self) -> f32 {
+        self.x.borrow().0
     }
 
     /// Be there now, whatever was taking it somewhere: for one in the hand, that follows the pointer.
@@ -301,6 +323,29 @@ mod tests {
             std::thread::sleep(Duration::from_millis(30));
             was = to;
         }
+        Ok(())
+    }
+
+    /// The left end of what stands in a glass that is made wider is at the glass's all the way.
+    #[test]
+    fn a_stand_goes_on_from_the_left_of_a_glass_that_widens() -> Result<()> {
+        let engine = Engine::new()?;
+        let stand = Stand::new(&Painter::new(&engine)?, 740.0)?;
+        let glass = |w: f32| Shape { x: 0.0, y: 0.0, w, h: 400.0, r: 28.0 };
+        let (mut wide, mut was) = (Motion::rest(740.0), 740.0);
+        for to in [860.0, 800.0, 440.0] {
+            let swing = Swing::between(glass(was), glass(to));
+            swing.spring(&engine.comp, &mut wide, to, 1.0)?;
+            stand.widen(to, Some(swing))?;
+            for ms in [0, 20, 60, 150, 600] {
+                let when = Instant::now() + Duration::from_millis(ms);
+                assert!((stand.wide.borrow().1.value(when) - wide.value(when)).abs() < 0.01, "to {to} at {ms} ms");
+            }
+            std::thread::sleep(Duration::from_millis(30));
+            was = to;
+        }
+        stand.widen(500.0, None)?;
+        assert_eq!(stand.wide.borrow().1.value(Instant::now()), 500.0);
         Ok(())
     }
 

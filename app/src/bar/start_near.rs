@@ -148,8 +148,8 @@ pub(super) fn listed(kind: Kind, room: &Room, known: &Known) -> (Vec<Place>, f32
         places.push(room.line(Key::NoFiles, y, room.row));
         return (places, y + room.row);
     }
-    places.extend((0..some).map(|i| room.line(Key::Near(kind, i), y + room.row * i as f32, room.row)));
-    (places, y + room.row * some as f32)
+    let long = room.rows(&mut places, (0..some).map(|i| Key::Near(kind, i)), y);
+    (places, long)
 }
 
 impl Bar {

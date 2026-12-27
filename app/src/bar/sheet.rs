@@ -160,6 +160,8 @@ enum Dial {
     Corners,
     /// How much of the bar's colour covers what is behind.
     Ground,
+    /// How many columns the Start menu of blocks has.
+    Wide,
     /// Of the icons' look, or of the one an app has of its own.
     Icons(Whose, Part),
 }
@@ -170,6 +172,7 @@ impl Dial {
         match self {
             Dial::Corners => (0, 20, 1),
             Dial::Ground => (0, 100, 5),
+            Dial::Wide => (lumbak_core::blocks::LEAST as u8, super::start::WIDEST.load(Relaxed), 1),
             Dial::Icons(_, part) => part.range(),
         }
     }
@@ -184,6 +187,8 @@ impl Dial {
         match self {
             Dial::Corners => chosen.corners,
             Dial::Ground => chosen.bar_tint_strength,
+            // (It may have been made on a wider monitor.)
+            Dial::Wide => (chosen.start_blocks.columns as u8).min(self.range().1),
             Dial::Icons(_, part) => part.of(chosen.icon_look),
         }
     }
@@ -197,13 +202,14 @@ impl Dial {
         match self {
             Dial::Corners => to.corners = value,
             Dial::Ground => to.bar_tint_strength = value,
+            Dial::Wide => to.start_blocks.columns = value.into(),
             Dial::Icons(_, part) => *part.at(&mut to.icon_look) = value,
         }
         Said::Chosen(to, last)
     }
 
     fn said(self, value: u8) -> String {
-        if matches!(self, Dial::Corners | Dial::Icons(_, Part::Width)) { value.to_string() } else { format!("{value} %") }
+        if matches!(self, Dial::Corners | Dial::Wide | Dial::Icons(_, Part::Width)) { value.to_string() } else { format!("{value} %") }
     }
 }
 
@@ -964,7 +970,14 @@ impl Plan<'_> {
         let tints = icons::start_tints(chosen, self.free == Some(Hue::Start));
         let place = |to| Some(with(&|s| s.start_place = to));
         let over = chosen.start_place == StartPlace::Tile;
-        let end = self.rows(x, y, wide, &[
+        let places = [(say("Over its button", "Sobre su botón"), place(StartPlace::Tile), over), (say("In the middle", "En el centro"), place(StartPlace::Middle), !over)];
+        let width = (
+            say("Width", "Ancho"),
+            say("In columns. Or press its pencil and drag its side.", "En columnas. O pulsa su lápiz y arrastra el borde."),
+            Control::Slider(Dial::Wide, Dial::Wide.of(chosen)),
+            true,
+        );
+        let mut first = vec![
             (
                 say("Icon", "Icono"),
                 say("The last one is any picture of yours.", "El último es cualquier imagen tuya."),
@@ -980,7 +993,7 @@ impl Plan<'_> {
             (
                 say("Where it opens", "Dónde se abre"),
                 say("Only if Start has its own button.", "Solo si Inicio tiene su propio botón."),
-                Control::Words(&[(say("Over its button", "Sobre su botón"), place(StartPlace::Tile), over), (say("In the middle", "En el centro"), place(StartPlace::Middle), !over)]),
+                Control::Words(&places),
                 tile,
             ),
             (
@@ -989,7 +1002,12 @@ impl Plan<'_> {
                 Control::Switch(chosen.start_key, Some(with(&|s| s.start_key ^= true))),
                 ours,
             ),
-        ])?;
+        ];
+        // (Only the menu of blocks has it.)
+        if ours && !chosen.start_blocks.is_empty() {
+            first.insert(3, width);
+        }
+        let end = self.rows(x, y, wide, &first)?;
         self.rows(x, end + self.px(14.0), wide, &[
             (
                 say("Pinned apps", "Apps ancladas"),
@@ -2726,6 +2744,36 @@ mod tests {
         let (one, other) = (held([200, 30, 60], 0)?, held([10, 90, 40], 100)?);
         assert!(one.fills == other.fills && one.words == other.words && one.over == other.over);
         assert_eq!((Dial::Ground.said(0), Dial::Ground.range()), ("0 %".into(), (0, 100, 5)));
+        Ok(())
+    }
+
+    /// How wide the Start menu is, is only of the one of blocks; and of one made on a wider monitor it says no more than there is.
+    #[test]
+    fn the_start_menu_of_blocks_has_a_width() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let texts = [0; 7].map(|_| Text::new(&painter, 13.0, 400, WHITE).unwrap());
+        let blocks = lumbak_core::blocks::Menu::of(lumbak_core::blocks::Style::Work.laid(), 60);
+        for (look, _) in looks() {
+            for (start_blocks, some) in [(Default::default(), false), (blocks.clone(), !look.flat())] {
+                let mut plan = Plan::new(&texts, 1.0);
+                plan.page(Tab::Start, &Settings { look, start_blocks, ..Settings::default() }, 660.0)?;
+                assert_eq!(plan.spots.iter().any(|(_, act)| *act == Act::Slide(Dial::Wide)), some, "{look:?}");
+            }
+        }
+        let chosen = Settings { start_blocks: blocks, ..Settings::default() };
+        let (least, most, _) = Dial::Wide.range();
+        assert!((7..=12).contains(&least) && most >= 12 && Dial::Wide.of(&chosen) == most);
+        assert!(matches!(Dial::Wide.to(9, &chosen, true), Said::Chosen(to, true) if to.start_blocks.columns == 9 && to.start_blocks.ready() == chosen.start_blocks.ready()));
+        // (And for somebody to look at.)
+        if std::env::var_os("LUMBAK_SHOTS").is_some() {
+            accent::tell(&painter, &Settings::default(), true)?;
+            let page = entries().iter().position(|e| e.tab == Tab::Start).unwrap_or_default();
+            let doing = Doing::new();
+            let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
+            let _body = Body::new(&painter, &window, (page, None, &doing), &chosen)?;
+            lumbak_compose::shot_of(&window, 700)?.keep("wide-settings").map_err(windows::core::Error::from)?;
+        }
         Ok(())
     }
 
