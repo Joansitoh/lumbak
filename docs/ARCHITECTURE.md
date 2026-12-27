@@ -767,6 +767,20 @@ the user's. It is three numbers of the process, ours and a flat bar's two, and a
 
 `--fake-accent` goes through them by itself in some 17 s; with `--settings 1` the row that chooses it goes along.
 
+**The dye** (`compose::cloth`; the rules, with tests, in `core::tint::Dye`) is the colour of all our glass, chosen in Settings > Appearance
+(`bar_tint`, `bar_tint_strength`): the bar's, the panels', the menus', the previews', the card of a notification, Start's and our Alt+Tab's.
+`accent::tell` says it once, with the accent, for it may be of it.
+
+- *Each thing keeps its own tint in the code* (`TINT`, and `PANE` for what is there to be read), and the dye makes of it what is seen: another colour, and more or
+  less of it. So a panel still lets less through than a pill; undyed, at 50 %, all is as it is written, and at 100 % nothing is seen through any of it.
+- *One brush for each tint*, shared by all the glasses that have it (`Glass::new`), as with the accent. While the slider or the picker moves, those two or three brushes
+  are told and the compositor takes them there in 160 ms: no glass is gone through, made or painted. A glass of that kind is so never told a tint of its own (`Glass::tint`).
+  The lens is told apart and goes from one to the other in the same time, drawing at each refresh meanwhile and then no more.
+- *Solid glass has nothing to blur*: its blur has no size while the dye covers all, and in the liquid look nothing behind counts as seen, so nothing is drawn for it
+  and pictures are taken at the slowest pace. (The gain on the graphics card is reasoned, not measured.)
+- *White is read on it*: a colour is darkened until white has 7 to 1 on it, which leaves some 4 for the fainter words. There is no light bar.
+- *Not dyed*: the settings window and what floats on its own in a colour of its own (the big player, of its cover). Nor Windows' looks, which are painted in theirs.
+
 **Over an app's icon** one glass says what the app is and shows its windows. The pointer resting on an icon brings the
 app's name (120 ms; the name is the program's own description, read with its icon), and its windows as live pictures
 330 ms later; from one app to the next it is 60 ms, and everything goes 260 ms after the pointer leaves both. It is
@@ -1541,7 +1555,7 @@ root (monitor)
 ├─ bar                      in Islands, the box that slides when the row is wider than the monitor
 │   └─ glass × N            one for a full-width bar, one per island in Islands
 │       ├─ backdrop         blur of what is behind (CreateBackdropBrush), or wallpaper, or solid
-│       ├─ tint, rim, shadow
+│       ├─ tint, rim, shadow    (the tint's brush is shared: "The dye")
 │       └─ content          app icons (two visuals each), painted strips (clock, tray, labels)
 ├─ panels                   Start, hidden icons, previews, menus: each a glass
 └─ overlay                  what is dragged, banners, the volume indicator
@@ -1601,7 +1615,7 @@ already turned down in v1.
 2. *Blurs*, by mixing the two small pictures: mostly the light one on a pill (shapes and colours stay, text can't be read),
    mostly the deep one on a panel. In between while one grows into the other.
 3. *Holds the light.* Colours a little richer; then black is lifted and white brought down, more on a panel, and the
-   caller's tint goes on whole. White text over a white window has a contrast of 4.5 on a pill and 6 on a panel.
+   caller's tint goes on whole, dyed. White text over a white window has a contrast of 4.5 on a pill and 6 on a panel.
 4. *Lights the edge.* A thin line and a faint glow, strongest at the top left and the bottom right, in the colour of what
    is there; a little darker at the other two corners.
 

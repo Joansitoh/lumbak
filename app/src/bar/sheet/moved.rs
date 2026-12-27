@@ -357,7 +357,7 @@ impl Stage {
         over.InsertAtTop(there.visual())?;
         let flare = light(WHITE, Berth { mid: (size.0 / 2.0, px(HEART)), size: (px(260.0), px(120.0)) })?;
 
-        let (at, tint) = if rests { (rest.pills[APPS], TINT) } else { (was.at, PALE) };
+        let (at, tint) = if rests { (rest.pills[APPS], painter.dyed(TINT)) } else { (was.at, PALE) };
         let bar = Glass::within(painter, there.visual(), scale, at, tint)?;
 
         let ink = |size: f32, weight, tint| Text::new(painter, size, weight, tint);
@@ -422,7 +422,7 @@ impl Stage {
         stage.bar.rest(stage.told[APPS].visual())?;
         stage.bar.hold(stage.told[APPS].visual())?;
         if rests {
-            stage.part(painter, None, TINT)?;
+            stage.part(painter, None, painter.dyed(TINT))?;
             stage.puppet = Some(tour::character(painter, stage.px(FIGURE), stage.stands(), false)?);
             stage.show_puppet()?;
         } else {
@@ -518,7 +518,7 @@ impl Stage {
                 if let Some(puppet) = &self.puppet {
                     puppet.hop(&[Foothold { foot: self.new.pills[0].y, ..self.stands() }], 0)?;
                 }
-                let cools = [(0.22, accent::now()), (0.50, Color { A: 166, ..accent::now() }), (1.0, TINT)];
+                let cools = [(0.22, accent::now()), (0.50, Color { A: 166, ..accent::now() }), (1.0, painter.dyed(TINT))];
                 self.pills.iter().chain([&self.bar]).try_for_each(|pill| pill.cool(&cools, COOLS))?;
                 for (i, said) in self.told.iter().enumerate() {
                     said.fade_after(340 + i as u32 * 45, 1.0)?;
@@ -560,7 +560,7 @@ impl Stage {
             icon.arc(0.0, 160)?;
         }
         for glass in self.pills.iter().chain([&self.bar]) {
-            glass.cool(&[(1.0, TINT)], 240)?;
+            glass.cool(&[(1.0, painter.dyed(TINT))], 240)?;
         }
         for text in &self.told {
             text.fade_after(180, 1.0)?;

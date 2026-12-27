@@ -22,9 +22,62 @@ pub fn mix(of: Rgb, to: Rgb, much: f32) -> Rgb {
     std::array::from_fn(|i| (f32::from(of[i]) + (f32::from(to[i]) - f32::from(of[i])) * much).round() as u8)
 }
 
+/// It, or as much darker as it takes for white to stand out on it by `least`.
+fn darkened(of: Rgb, least: f32) -> Rgb {
+    (0..=50).map(|n| mix(of, [0; 3], n as f32 / 50.0)).find(|c| contrast(*c) >= least).unwrap_or_default()
+}
+
 /// It, or as much darker as it takes for white words to be read on it.
 pub fn readable(of: Rgb) -> Rgb {
-    (0..=50).map(|n| mix(of, [0; 3], n as f32 / 50.0)).find(|c| contrast(*c) >= 4.5).unwrap_or_default()
+    darkened(of, 4.5)
+}
+
+/// The shade of it that our glass takes. All that is written there is white, and some of it is only two thirds of a white:
+/// for that to be read too it is darker than white by itself asks for.
+// ponytail: no light bar. That takes a dark ink for all that is written and drawn on the bar and on its panels.
+pub fn ground(of: Rgb) -> Rgb {
+    darkened(of, 7.0)
+}
+
+/// What all of our glass is dyed with: the bar's, and that of what comes out of it. It is said once, and each thing makes its
+/// own tint of it: they are of one stuff, and yet a panel lets less through than a pill.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dye {
+    /// None: each thing has its own.
+    colour: Option<Rgb>,
+    /// How much it covers, 0 to 100.
+    strength: u8,
+}
+
+impl Default for Dye {
+    fn default() -> Self {
+        Dye { colour: None, strength: Self::OWN }
+    }
+}
+
+impl Dye {
+    /// As much as each thing has of its own.
+    pub const OWN: u8 = 50;
+
+    /// Of that colour, made as dark as it has to be.
+    pub fn new(colour: Option<Rgb>, strength: u8) -> Self {
+        Dye { colour: colour.map(ground), strength: strength.min(100) }
+    }
+
+    /// Nothing is seen through it.
+    pub fn is_solid(self) -> bool {
+        self.strength == 100
+    }
+
+    /// What a thing whose own tint is `own` (red, green, blue and how much it covers) is of. At the most it covers all, and at the
+    /// least three quarters of what it does by itself: with half, white was lost over a white window.
+    pub fn on(self, own: [u8; 4]) -> [u8; 4] {
+        let [r, g, b, much] = own;
+        let [r, g, b] = self.colour.unwrap_or([r, g, b]);
+        let (much, part) = (f32::from(much), f32::from(self.strength) / f32::from(Self::OWN));
+        let covers = if part <= 1.0 { much * (0.75 + 0.25 * part) } else { much + (255.0 - much) * (part - 1.0) };
+        [r, g, b, covers.round() as u8]
+    }
 }
 
 /// The dark shade of it that all of a screen can be.
@@ -71,6 +124,51 @@ mod tests {
         for of in [[255, 255, 255], [255, 235, 59], [0, 120, 215], [0, 0, 0], [118, 185, 237]] {
             assert!(contrast(readable(of)) >= 4.5 && contrast(deep(of)) >= 4.5, "{of:?}");
         }
+    }
+
+    /// The bar's own tint and a panel's (`TINT` and `PANE` in the app).
+    const OURS: [[u8; 4]; 2] = [[22, 26, 34, 120], [18, 20, 28, 176]];
+
+    #[test]
+    fn undyed_everything_is_as_it_was() {
+        for own in (0..=255).map(|much| [22, 26, 34, much]).chain(OURS) {
+            assert_eq!([Dye::default(), Dye::new(None, Dye::OWN)].map(|dye| dye.on(own)), [own; 2]);
+        }
+    }
+
+    /// White on any colour there is, and the fainter white of what matters less.
+    #[test]
+    fn what_is_written_on_it_is_read_whatever_the_colour() {
+        let steps = || (0..=255u8).step_by(17);
+        for of in steps().flat_map(|r| steps().flat_map(move |g| steps().map(move |b| [r, g, b]))) {
+            let [r, g, b, much] = Dye::new(Some(of), 100).on(OURS[0]);
+            let faint = mix([r, g, b], [255; 3], 168.0 / 255.0);
+            let (white, faint) = (contrast([r, g, b]), contrast([r, g, b]) / contrast(faint));
+            assert!(much == 255 && white >= 4.5 && faint >= 3.5, "{of:?}: {white} {faint}");
+        }
+    }
+
+    /// At its clearest white is still read on it over a grey half as bright as white, whatever the colour.
+    #[test]
+    fn at_the_least_it_is_read_over_a_middling_grey() {
+        for of in [None, Some([255; 3]), Some([255, 230, 0]), Some([0, 160, 255]), Some([0; 3])] {
+            for own in OURS {
+                let [r, g, b, much] = Dye::new(of, 0).on(own);
+                let seen = mix([128; 3], [r, g, b], f32::from(much) / 255.0);
+                assert!(contrast(seen) >= 4.5, "{of:?}: {}", contrast(seen));
+            }
+        }
+    }
+
+    /// The stronger, the less is seen through: from three quarters of what the thing has by itself to all.
+    #[test]
+    fn it_covers_more_the_stronger_it_is() {
+        for own in OURS {
+            let covers: Vec<u8> = (0..=100).map(|strength| Dye::new(Some([90, 20, 40]), strength).on(own)[3]).collect();
+            assert!(covers.is_sorted());
+            assert_eq!([covers[0], covers[50], covers[100]], [own[3] / 4 * 3, own[3], 255]);
+        }
+        assert_eq!(Dye::new(Some([10, 20, 30]), 50).on(OURS[0]), [10, 20, 30, 120]);
     }
 
     #[test]

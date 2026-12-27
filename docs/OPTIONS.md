@@ -45,6 +45,8 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Each monitor's own windows (`apps_by_monitor`) | Off · On | A monitor for each task, or one desk of several monitors. The pins and the folders are on every bar; asleep with only the main one's. The owner asked for it |
 | If it doesn't fit (`overflow`) | Compress (`compress`) · Scroll (`scroll`) | Everything in sight and tighter, or everything at its size and the wheel to go along it. Compress to begin with: nothing is out of sight without having been asked for, and a bar that fits is the same in both. Past what it can give, it scrolls too. The owner asked for it |
 | Accent color (`accent`) | Lumbak's own blue (`default`) · Windows' own, whatever it is (`windows`) · a colour (`"#rrggbb"`: seven offered, and any other picked by hand). Anything else in the file is the first | What is on or chosen, everywhere. The owner asked for it, as v1 had it. In Windows 10's and Windows 7's looks the first two are both Windows' own, as those looks have always been; a colour of the user's is followed there too, a little darker where white words go on it |
+| Background color (`bar_tint`) | Automatic (nothing written) · the accent, whatever it is (`accent`) · a colour (`"#rrggbb"`: black, two greys and four dark colours offered, and any other picked by hand, made dark enough for the white words on it) | Of the bar and of all that comes out of it, and of our Alt+Tab. In Islands and Base; Windows' looks have their own colours, and the two rows aren't there. The owner asked for it, as for the next |
+| Background: intensity (`bar_tint_strength`) | 0 to 1; 0.5 to begin with, as each thing is by itself. At 0 it covers three quarters of that, at 1 all | What is behind is nice to see, or it is in the way |
 | App names | Off · On | Windows 11's most contested change: icons alone, or a button with its title. Not shown in Islands |
 | Alt+Tab | Windows' own · Pictures · Carousel · Icons · List | Habit, and how many windows one has: a picture tells two documents apart, the carousel (`carousel`) shows a few of them big and goes by one at a time, an icon is found faster, a list fits the most. The next nine are ours' own, asleep while it is Windows' own; place and order are settled |
 | Alt+Tab: show the keys (`alt_tab_keys`) | On · Off | A line along its foot that says what each key does: a help until one knows them. The owner asked for it, as for the next eight |
@@ -108,7 +110,7 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Update channel (`update_channel`) | Stable · Nightly | Each version as it is made, or only those that are done. The owner asked for it |
 | Update by itself (`update_auto`) | On · Off | Never to think of it, or to say when the taskbar restarts |
 
-Past the ceiling of ten: the owner asked for each monitor's own windows, what a bar that doesn't fit does, the accent, those of Alt+Tab's and of Start's own, the windows' marks and clicks, the load's, the AI widget's, the status panel's, the icons' pack and look, the language and the updates' channel.
+Past the ceiling of ten: the owner asked for each monitor's own windows, what a bar that doesn't fit does, the accent, the bar's colour, those of Alt+Tab's and of Start's own, the windows' marks and clicks, the load's, the AI widget's, the status panel's, the icons' pack and look, the language and the updates' channel.
 
 ## Per look
 
@@ -118,10 +120,10 @@ Past the ceiling of ten: the owner asked for each monitor's own windows, what a 
 | **Windows 10** | none | Square, flat, accent line under open apps, Start at the left, wide tray, "show desktop" sliver |
 | **Windows 8.1** | none | The bar in the accent, see-through and not blurred; a plate under open apps, Start at the left, "show desktop" zone; the charms if they come back |
 | **Windows 7** | none | Aero glass, button with glow, the orb, classic tray, "show desktop" button |
-| **Islands** | Glass: blur · liquid | Separate pills, centred, floating, a pill grows into its panel |
+| **Islands** | Glass: blur · liquid; its colour and how much of it | Separate pills, centred, floating, a pill grows into its panel |
 | **Base** | none: it has all of Islands' | One bar of the same glass against its edge, 40 px high, square; the apps in the middle and the rest at its two ends, in the user's order; a panel comes out over its part |
 
-In Windows' looks (10, 8.1 and 7) what is only of ours (Islands and Base) is not read, and is asleep in the settings window: the glass, the corners,
+In Windows' looks (10, 8.1 and 7) what is only of ours (Islands and Base) is not read, and is asleep in the settings window: the glass, its colour and how much of it (not even shown), the corners,
 what a bar that doesn't fit does, all of the main pill (there is none: Windows' banners stay), the order of the parts, a mark for each window (its line says one or
 several), the date (always there), where the calendar is (their clocks have their own), the clock joined with the tray (not even shown) and all of the Start menu's (its button opens a menu of its own whatever `start_menu` and its own options say).
 The sound, the clock and the notifications open lumbak's own as Windows 10 had them (Windows 7's look has a volume, a clock and hidden icons of its own; the signs of the network and the
@@ -154,7 +156,7 @@ The owner turned down one short page: with several looks, each with options of i
 one window, an app's, with its pages down the left side in groups: Personalization (Style, Appearance, Icons), Parts (Taskbar, Widgets, Start menu, Alt + Tab), System and Performance. Style is the look picker, a picture of each. No search, no previews to keep in step with the bar: changing an
 option changes the bar behind the window at once. The ten-option count above was the owner's to raise, and they did: what
 the main pill tells, which widgets there are, what the load and the AI widget show, what the clock says, how apps are marked and clicked, which Start menu opens. The sliders are theirs too:
-the pills' corners, and what is a matter of how much in the icons' look (the colour's strength, the background's corners, the border's width, the glow, the size). The order of the bar is arranged on the bar; System has the button that puts it back, and the language.
+the pills' corners, how much of its colour the bar has, and what is a matter of how much in the icons' look (the colour's strength, the background's corners, the border's width, the glow, the size). The order of the bar is arranged on the bar; System has the button that puts it back, and the language.
 
 The naming rules of v1's `lumbak-ux` skill still hold when the texts are written: name the effect the user sees, use
 Windows' own words, positive switches, no hint that repeats its label.

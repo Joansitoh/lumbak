@@ -6,6 +6,7 @@
 use crate::{Engine, Shape};
 use crate::lens::Lens;
 use lumbak_core::edge::Edge;
+use lumbak_core::tint::Dye;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 use windows::UI::Composition::{Compositor, ContainerVisual, Visual};
@@ -171,11 +172,11 @@ impl Screen {
     }
 
     /// The lens of this monitor, made with its first liquid glass.
-    pub(crate) fn lens(&self, comp: &Compositor) -> Result<Rc<Lens>> {
+    pub(crate) fn lens(&self, comp: &Compositor, dye: Dye) -> Result<Rc<Lens>> {
         if let Some(l) = self.lens.borrow().upgrade() {
             return Ok(l);
         }
-        let l = Rc::new(Lens::new(comp, self.showing, self.rect, self.scale, self.edge)?);
+        let l = Rc::new(Lens::new(comp, self.showing, self.rect, self.scale, self.edge, dye)?);
         self.lens.replace(Rc::downgrade(&l));
         Ok(l)
     }
