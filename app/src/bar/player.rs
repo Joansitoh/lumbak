@@ -15,8 +15,8 @@ use verses::Verses;
 mod verses;
 
 /// How big it is, where there is room; and from its side to what it says.
-const WIDE: f32 = 360.0;
-const HIGH: f32 = 580.0;
+pub(in crate::bar) const WIDE: f32 = 360.0;
+pub(in crate::bar) const HIGH: f32 = 580.0;
 const EDGE: f32 = 24.0;
 /// Up from its foot: the top of the names, and the middle of the song's line, of the buttons, of the volume and of the last
 /// row.
@@ -74,7 +74,10 @@ pub struct Now {
 /// Its pieces. (The song's line is the panel's own `Key::Along`.)
 #[derive(PartialEq)]
 pub enum What {
-    Back,
+    /// Or a cross, which closes the free one.
+    Back(bool),
+    /// It is free.
+    Pin(bool),
     Names(String, String),
     /// What can be pressed: before, after.
     Beside(bool, bool),
@@ -92,11 +95,11 @@ pub enum What {
 
 pub struct Player {
     /// The panel's own pieces, until it goes.
-    aside: Pieces,
+    pub(in crate::bar) aside: Pieces,
     pub now: Now,
     /// The dark colour, under everything and past all its edges: the glass cuts it.
     ground: Plate,
-    shade: Color,
+    pub(in crate::bar) shade: Color,
     melt: Veil,
     /// What the cover is in, and that.
     slot: Glass,
@@ -110,7 +113,7 @@ pub struct Player {
 }
 
 /// The dark colour for a song: of its picture's, or of its app's icon.
-fn shade(picture: Option<&Icon>) -> Color {
+pub(in crate::bar) fn shade(picture: Option<&Icon>) -> Color {
     let of = |icon: &Icon| tint::of_icon(&icon.bgra).or(main_colour(&icon.bgra).map(|(r, g, b)| [r, g, b]));
     let [r, g, b] = tint::deep(picture.and_then(of).unwrap_or(CALM));
     Color { A: 255, R: r, G: g, B: b }
@@ -246,6 +249,9 @@ impl Bar {
             Spot::Lyrics => say("Lyrics", "Letra"),
             Spot::Outputs => say("Sound output", "Salida de sonido"),
             Spot::Repeat => say("Repeat", "Repetir"),
+            Spot::Pin if self.floats() => say("Back to the bar", "Volver a la barra"),
+            Spot::Pin => say("Keep it on the screen", "Dejarlo en pantalla"),
+            Spot::Shut => say("Close", "Cerrar"),
             _ => return None,
         })
     }
@@ -278,6 +284,12 @@ impl Bar {
         let (inner, high) = (wide - 2.0 * edge, px(HIGH).min(self.tallest()));
         let from_foot = |v: f32| high - px(v);
         let first = player.art.is_none();
+        // (It may have come to a screen with less room, or more.)
+        let other = first || self.home.size.1 != high;
+        if other && let Some(verses) = player.verses.take() {
+            verses.leave()?;
+            self.bin(verses);
+        }
         self.home.size = (wide, high);
         self.lay()?;
         let swing = self.glass_of(Panel::Home).swing();
@@ -306,6 +318,7 @@ impl Bar {
                 player.ground.tint(shade)?;
                 player.melt.tint(shade)?;
                 player.verses.iter().try_for_each(|verses| verses.tint(shade))?;
+                self.tint_afloat(shade)?;
             }
             if let Some((_, last, small)) = player.art.replace((art, surface, little)) {
                 player.art.iter().try_for_each(|(_, new, _)| new.cross(&last, 260))?;
@@ -320,7 +333,7 @@ impl Bar {
         // Where the lyrics are, from the panel's top.
         let list = px(HEAD) + side + px(UNDER);
         let list = Shape { x: edge, y: list, w: inner, h: (from_foot(LINE) - px(REACH / 2.0 + UNDER) - list).max(1.0), r: 0.0 };
-        if first {
+        if other {
             // (Nobody sees it yet: all is put where it goes.)
             player.slot.put(whole)?;
             player.melt.place(Shape { x: 0.0, y: names - px(MELT) - high, w: wide, h: foot - names + px(MELT), r: 0.0 })?;
@@ -350,12 +363,21 @@ impl Bar {
         // (The last, of a button that can't be pressed now.)
         let (faint, gone) = (&sign.tinted(Color { A: 150, ..WHITE }), &key.tinted(Color { A: 70, ..WHITE }));
 
-        show(What::Back, (px(BACK.0), px(BACK.0)), (px(BACK.1), px(BACK.1)), String::new(), &mut |dc, spots| {
-            let at = Shape { x: 0.0, y: 0.0, w: px(BACK.1), h: px(BACK.1), r: px(BACK.1 / 2.0) * soft };
-            fill(dc, at, Color { A: 96, R: 0, G: 0, B: 0 })?;
-            spots.push((at, Spot::Back));
-            mark(dc, sign, at, "\u{E76B}")
-        })?;
+        // (Free there is no panel to go back to: from its cover it closes. The other takes it off its bar, or back.)
+        let free = self.floats();
+        let shuts = free && !sings;
+        let (back, pin) = (if shuts { ("\u{E711}", Spot::Shut) } else { ("\u{E76B}", Spot::Back) }, if free { "\u{E77A}" } else { "\u{E718}" });
+        for (what, x, (says, spot), lit) in [(What::Back(shuts), px(BACK.0), back, false), (What::Pin(free), wide - px(BACK.0 + BACK.1), (pin, Spot::Pin), free)] {
+            show(what, (x, px(BACK.0)), (px(BACK.1), px(BACK.1)), String::new(), &mut |dc, spots| {
+                let at = Shape { x: 0.0, y: 0.0, w: px(BACK.1), h: px(BACK.1), r: px(BACK.1 / 2.0) * soft };
+                fill(dc, at, Color { A: 96, R: 0, G: 0, B: 0 })?;
+                if lit {
+                    fill(dc, at, Color { A: 52, ..WHITE })?;
+                }
+                spots.push((at, spot));
+                mark(dc, sign, at, says)
+            })?;
+        }
         let nothing = crate::say("Nothing is playing", "No suena nada");
         let (name, artist) = home.track.map_or((nothing, ""), |t| (&t.title, &t.artist));
         let ((tw, th), (aw, ah)) = (title.measure(name)?, dim.measure(artist)?);

@@ -1989,6 +1989,12 @@ Saída de som
 Repeat
 Repetir
 
+Keep it on the screen
+Manter na tela
+
+Back to the bar
+Voltar para a barra
+
 The song's title, artist and length are sent to lrclib.net to find its lyrics
 O título, o artista e a duração são enviados a lrclib.net para buscar a letra
 

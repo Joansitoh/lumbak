@@ -26,6 +26,8 @@
 //!                           music is read or listened to, and no button reaches it (see `songs`)
 //!   --fake-player           the big player with made-up songs: it opens from the pill's panel, by clicks posted to itself, goes through what
 //!                           it can show and goes back (some 15 s; see `fake_player`). No player, no sound and no server is asked anything
+//!   --fake-float            the big player with a made-up song leaves its bar by itself, is dragged about, shows its lyrics and goes back (some
+//!                           13 s; see `fake_float`). As `--fake-player`, nothing real is asked anything
 //!   --still                 the waves of what is playing don't move, and nothing is listened to: for measuring rest
 //!   --fake-quick            the same of the quick settings: a made-up PC, its tiles on and off, their lists and pages, and
 //!                           the options that move them, one after another. Nothing in the panel reaches Windows (some
@@ -124,10 +126,12 @@ mod cards;
 mod devices;
 mod drops;
 mod fake_calls;
+mod fake_float;
 mod fake_messages;
 mod fake_player;
 mod fake_pill;
 mod fake_windows;
+mod float;
 mod folders;
 mod hand;
 mod install;
@@ -327,6 +331,9 @@ const WM_ORDER: u32 = WM_APP + 62;
 static ORDER: AtomicBool = AtomicBool::new(false);
 /// A step of `--fake-player`.
 const WM_PLAYER: u32 = WM_APP + 69;
+/// The big player is to be free on the screen and isn't there (`float`); and a step of `--fake-float`.
+const WM_FLOAT: u32 = WM_APP + 77;
+const WM_FAKE_FLOAT: u32 = WM_APP + 78;
 /// The lyrics of what is playing have come, or it is known that they won't.
 const WM_LYRICS: u32 = WM_APP + 70;
 /// Posted when there is something new to know of the sound of the windows in the previews (see `cards`).
@@ -923,11 +930,13 @@ struct Mind {
     /// What the user wrote that there is to do, and where it is written, if anywhere.
     todo: Todo,
     todo_in: Option<PathBuf>,
+    /// The big player, while it is off its bar.
+    float: float::Float,
 }
 
 impl Mind {
     fn new() -> Mind {
-        Mind { state: pill::State::default(), held: None, looked: Vec::new(), cover: None, played: None, more: Default::default(), own: None, month: None, passing: 0, todo: Todo::default(), todo_in: None }
+        Mind { state: pill::State::default(), held: None, looked: Vec::new(), cover: None, played: None, more: Default::default(), own: None, month: None, passing: 0, todo: Todo::default(), todo_in: None, float: Default::default() }
     }
 
     /// What there is to do is another, and is written down.
@@ -961,7 +970,7 @@ impl Mind {
         }
         let new = held().filter(|id| !self.looked.contains(id)).count();
         let from: Vec<&str> = self.held.iter().flatten().map(|n| &n.app[..]).collect();
-        for bar in bars {
+        for bar in bars.iter_mut() {
             bar.noted(painter, new > 0)?;
             bar.heard(painter, icons, &from, new)?;
             // (On a card of its own a notification covers nothing the pill says.)
@@ -979,6 +988,7 @@ impl Mind {
                 _ => {}
             }
         }
+        float::tell(self, painter, bars.first().map(Bar::chosen), icons)?;
         icons.fetch(icons_came);
         unsafe {
             if self.passing != 0 {
@@ -1052,11 +1062,11 @@ impl Mind {
     }
 }
 
-/// Each bar goes out of the way or comes back, as things are now, and `waiting` is the timer (0: none)
+/// Each bar goes out of the way or comes back, as things are now, and so does the free player; and `waiting` is the timer (0: none)
 /// for the first that has to wait for it, and when it rings. The end of each turn of the loop.
-fn settle(bars: &mut [Bar], waiting: &mut (usize, Option<Instant>)) -> Result<()> {
+fn settle(bars: &mut [Bar], free: Option<&mut Bar>, waiting: &mut (usize, Option<Instant>)) -> Result<()> {
     let (now, mut due) = (Instant::now(), None::<Instant>);
-    for bar in bars.iter_mut() {
+    for bar in bars.iter_mut().chain(free) {
         due = [due, bar.settle(now)?].into_iter().flatten().min();
     }
     let seen = bars.iter().any(|b| !b.out()) && awake::now();
@@ -1523,6 +1533,52 @@ fn let_go(bars: &mut [Bar], i: usize, painter: &Painter, mind: &mut Mind, icons:
     bars[i].drop_slider()
 }
 
+/// What a click on the music does, in the pill's panel or in the big player, on its bar or free. In a trial, or with a
+/// made-up song, its player doesn't hear of it: that is only said.
+fn song_does(spot: Spot, bar: &mut Bar, y: f32, mind: &mut Mind, apps: &mut Apps, (fake, trial): (bool, bool)) {
+    match spot {
+        // Its lyrics, and back to its cover; and from one of their lines.
+        Spot::Lyrics | Spot::Back => {
+            lyrics::again();
+            let on = !bar.sings();
+            bar.sing(on);
+        }
+        Spot::Verses => {
+            if let Some(there) = bar.line_there(y) {
+                seek(there, mind, fake, trial);
+            }
+        }
+        Spot::Hush(id) => mixer::hush(id),
+        // (Shown at once; a player that won't is asked how it is.)
+        Spot::Shuffle => {
+            let on = !mind.more.shuffle.unwrap_or_default();
+            mind.more.shuffle = Some(on);
+            really(spot, move || if !media::shuffle(on) { post(WM_MEDIA) });
+        }
+        Spot::Repeat => {
+            let next = match mind.more.repeat {
+                Some(media::Repeat::Off) => media::Repeat::All,
+                Some(media::Repeat::All) => media::Repeat::One,
+                _ => media::Repeat::Off,
+            };
+            mind.more.repeat = Some(next);
+            really(spot, move || if !media::repeat(next) { post(WM_MEDIA) });
+        }
+        _ if fake || trial => eprintln!("would do: {spot:?}"),
+        Spot::Player | Spot::Bring => {
+            if let Some(player) = mind.state.media.as_ref().map(|track| track.app.clone()) {
+                apps.bring(&player);
+            }
+        }
+        Spot::Previous => _ = std::thread::spawn(media::previous),
+        Spot::Play => _ = std::thread::spawn(media::play_pause),
+        Spot::Next => _ = std::thread::spawn(media::next),
+        // (What it shows is another once its app says so.)
+        Spot::Own => mind.own.iter().for_each(|(window, own)| buttons::press(*window, own.id)),
+        _ => {}
+    }
+}
+
 /// What is playing goes on from there, in its player and in what we show of it.
 fn seek(there: Played, mind: &mut Mind, fake: bool, trial: bool) {
     if fake || trial {
@@ -1831,6 +1887,7 @@ fn run() -> Result<()> {
     // What the pill chooses from, the sound as last heard (for the wheel), the notifications held
     // (none known before the first read) and the picture of what is playing.
     let mut mind = Mind::new();
+    mind.float = float::Float::new(pins.float.clone());
     mind.todo_in = (!trial || has("--data")).then(|| data.clone());
     mind.todo = mind.todo_in.as_deref().map(Todo::load).unwrap_or_default();
     if has("--fake-blocks") {
@@ -1849,7 +1906,7 @@ fn run() -> Result<()> {
     switcher.prepare(&chosen, &apps.all, &bars, &mut icons);
     icons.fetch(icons_came);
     mark("the tray's signs, the switcher ready, icons asked for");
-    let (songs, previews, player_plays) = (has("--fake-songs"), has("--fake-previews"), has("--fake-player"));
+    let (songs, previews, player_plays) = (has("--fake-songs"), has("--fake-previews"), has("--fake-player") || has("--fake-float"));
     let flyouts_play = has("--fake-flyouts");
     let messages_play = has("--fake-messages");
     let (pill_play, resume_play) = (has("--fake-pill") || messages_play, has("--fake-resume"));
@@ -1865,7 +1922,7 @@ fn run() -> Result<()> {
     resume::saw(&apps.all);
     again.begin();
     _ = lyrics::KEPT.set(data.join("lyrics"));
-    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if messages_play { fake_messages::begin } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
+    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if messages_play { fake_messages::begin } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if has("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
     let mut turned = turned::Turned::new(trial);
     mark("the readers and the cards");
@@ -2062,14 +2119,21 @@ fn run() -> Result<()> {
         let mut shut = false;
         // The timer of the bars that wait to go or to come (see `settle`).
         let mut hiding = (0, None);
-        settle(&mut bars, &mut hiding)?;
+        settle(&mut bars, None, &mut hiding)?;
         // Whether what sounds is being listened to, for the waves; and what for, but in a trial.
         let mut listening = false;
         let (source, waves) = (if songs || previews || too_wide || pill_play { levels::Source::MadeUp } else { levels::Source::Sound }, !has("--still"));
         let mut m = MSG::default();
+        // (What the free player needs of all this.)
+        macro_rules! room {
+            () => {
+                float::Room { engine: &engine, painter: &painter, sound: &sound, bars: &mut bars, icons: &mut icons, apps: &mut apps, opened: &mut opened, fake, trial }
+            };
+        }
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == quit && quit != 0 {
                 break;
+            } else if float::turn(&m, &mut mind, &mut room!())? {
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == settling && settling != 0 {
                 // The monitors are what they will be: new windows and bars for them, in place of the old.
                 _ = KillTimer(None, settling);
@@ -2095,6 +2159,7 @@ fn run() -> Result<()> {
                 mind.speak(&painter, &mut bars, &mut icons)?; // (whether there are notifications, for a new bar's button)
                 old.retain(|h| !bars.iter().any(|b| b.screen.input().0 as isize == *h));
                 bars.iter_mut().for_each(Bar::check);
+                float::moved(lost, &mut mind, &mut room!())?;
                 if opened.is_some_and(|(of, _)| !bars.iter().any(|b| b.screen.input() == of)) {
                     opened = None;
                 }
@@ -2119,14 +2184,14 @@ fn run() -> Result<()> {
                 // A bar has waited to go or to come: is it still so?
                 _ = KillTimer(None, hiding.0);
                 hiding = (0, None);
-                bars.iter_mut().for_each(Bar::check);
+                bars.iter_mut().chain(mind.float.bar_mut()).for_each(Bar::check);
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == clicks.waits && clicks.waits != 0 {
                 clicks.lapse(&mut bars, &mut opened)?;
             } else if m.hwnd.is_invalid() && m.message == WM_ORDER {
                 ORDER.store(false, Relaxed);
-                bars.iter().for_each(|b| b.screen.keep_over());
+                bars.iter().chain(mind.float.bar()).for_each(|b| b.screen.keep_over());
             } else if m.hwnd.is_invalid() && m.message == WM_FULL {
-                bars.iter_mut().for_each(Bar::check);
+                bars.iter_mut().chain(mind.float.bar_mut()).for_each(Bar::check);
                 // The same notice is all that tells of a window that went to another monitor.
                 if chosen.apps_by_monitor {
                     wins_changed();
@@ -2134,7 +2199,7 @@ fn run() -> Result<()> {
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == bar::TIDY.load(Relaxed) && m.wParam.0 != 0 {
                 // What left the bars has faded by now.
                 _ = KillTimer(None, bar::TIDY.swap(0, Relaxed));
-                bars.iter_mut().for_each(Bar::tidy);
+                bars.iter_mut().chain(mind.float.bar_mut()).for_each(Bar::tidy);
                 sheet.iter_mut().for_each(Sheet::tidy);
                 welcome.iter_mut().for_each(Welcome::tidy);
                 scene.iter_mut().for_each(Scene::tidy);
@@ -2161,7 +2226,7 @@ fn run() -> Result<()> {
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && cards.rests(m.wParam.0) {
                 bars.iter_mut().try_for_each(Bar::rest_controls)?;
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && turned.rests(m.wParam.0) {
-            } else if m.hwnd.is_invalid() && m.message == WM_TIMER && let Some(bar) = bars.iter_mut().find(|bar| bar.ticks(m.wParam.0)) {
+            } else if m.hwnd.is_invalid() && m.message == WM_TIMER && let Some(bar) = bars.iter_mut().chain(mind.float.bar_mut()).find(|bar| bar.ticks(m.wParam.0)) {
                 bar.tick(&painter)?; // the calendar that is open there, each second
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && let Some(open) = sheet.as_mut().filter(|s| s.ticks(m.wParam.0)) {
                 open.tick(&painter)?; // the page of what is used, while it shows
@@ -2264,9 +2329,9 @@ fn run() -> Result<()> {
                     mind.state.app_changed(app, volume, Instant::now());
                     mind.speak(&painter, &mut bars, &mut icons)?;
                 }
-                if mixer::came(&bars) {
+                if mixer::came(bars.iter().chain(mind.float.bar())) {
                     tune(&mut bars, &painter, heard, &tuned, leaving)?;
-                    if bars.iter().any(Bar::playing) {
+                    if player::SHOWS.load(Relaxed) {
                         mind.speak(&painter, &mut bars, &mut icons)?;
                     }
                 }
@@ -2699,6 +2764,21 @@ fn run() -> Result<()> {
                     continue;
                 }
                 let (Event::Move(h, ..) | Event::Out(h) | Event::Press(h, ..) | Event::Click(h, ..) | Event::Wheel(h, ..) | Event::Sideways(h, ..) | Event::Key(h, _) | Event::Char(h, _) | Event::Away(h) | Event::Lost(h) | Event::Menu(h, ..) | Event::Asked(h) | Event::Display(h) | Event::Colours(h) | Event::Areas(h) | Event::Explorer(h)) = e;
+                // The free player. (Where the sound goes is a list of the quick settings'.)
+                if let Some(asks) = float::hear(&e, &mut mind, &mut room!())? {
+                    if let Some(i) = asks {
+                        clear(&mut bars, i, &mut opened)?;
+                        leaving = false;
+                        bars[i].quick_list(lumbak_core::quick::Tile::Sound);
+                        tune_one(&mut bars[i], &painter, heard, &tuned, leaving)?;
+                        bars[i].open(Some(Panel::Quick))?;
+                        tuning.changed();
+                        if !trial {
+                            post(WM_KEYBOARD);
+                        }
+                    }
+                    continue;
+                }
                 // The settings window, and the tour: what is chosen in them is done and written down at once.
                 let touring = welcome.as_ref().is_some_and(|w| w.is(h));
                 // What the film's window had to say, when it is that one; and whether the tour comes after it.
@@ -3403,6 +3483,8 @@ fn run() -> Result<()> {
                                 let now = Instant::now();
                                 match spot {
                                     // The music opens the big player (a flat bar has none, nor has the Start menu: there its app comes, below).
+                                    // (Free on the screen it is there already, and shows where.)
+                                    Spot::Player if !bars[i].flat() && bars[i].opened() == Some(Panel::Home) && float::here(&mind.float)? => {}
                                     Spot::Player if !bars[i].flat() && bars[i].opened() == Some(Panel::Home) => {
                                         mind.home(|home| bars[i].play_big(&painter, home, mind.more(false), &mut icons))?;
                                         if !fake {
@@ -3410,36 +3492,16 @@ fn run() -> Result<()> {
                                         }
                                         tuning.changed(); // (for where the sound can go, one click from there)
                                     }
-                                    // Its lyrics, and back to its cover; and from one of their lines.
-                                    Spot::Lyrics | Spot::Back if spot == Spot::Lyrics || bars[i].sings() => {
-                                        lyrics::again();
-                                        let on = !bars[i].sings();
-                                        bars[i].sing(on);
-                                    }
-                                    Spot::Verses => {
-                                        if let Some(there) = bars[i].line_there(y) {
-                                            seek(there, &mut mind, fake, trial);
-                                        }
+                                    // What is done to the music itself, in the big player or in the panel.
+                                    Spot::Lyrics | Spot::Verses | Spot::Hush(_) | Spot::Shuffle | Spot::Repeat | Spot::Player | Spot::Bring | Spot::Previous | Spot::Play | Spot::Next | Spot::Own => song_does(spot, &mut bars[i], y, &mut mind, &mut apps, (fake, trial)),
+                                    Spot::Back if bars[i].sings() => song_does(spot, &mut bars[i], y, &mut mind, &mut apps, (fake, trial)),
+                                    Spot::Pin => {
+                                        float::off(i, &mut mind, &mut room!())?;
+                                        continue;
                                     }
                                     Spot::Back => {
                                         bars[i].shrink()?;
                                         home(&mut bars[i], &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
-                                    }
-                                    Spot::Hush(id) => mixer::hush(id),
-                                    // (Shown at once; a player that won't is asked how it is.)
-                                    Spot::Shuffle => {
-                                        let on = !mind.more.shuffle.unwrap_or_default();
-                                        mind.more.shuffle = Some(on);
-                                        really(spot, move || if !media::shuffle(on) { post(WM_MEDIA) });
-                                    }
-                                    Spot::Repeat => {
-                                        let next = match mind.more.repeat {
-                                            Some(media::Repeat::Off) => media::Repeat::All,
-                                            Some(media::Repeat::All) => media::Repeat::One,
-                                            _ => media::Repeat::Off,
-                                        };
-                                        mind.more.repeat = Some(next);
-                                        really(spot, move || if !media::repeat(next) { post(WM_MEDIA) });
                                     }
                                     // Where the sound goes is a list of the quick settings'.
                                     Spot::Outputs => {
@@ -3450,7 +3512,7 @@ fn run() -> Result<()> {
                                         tuning.changed();
                                     }
                                     // What it shows is made up, or this is a trial: Windows must not hear of it.
-                                    Spot::Player | Spot::Bring | Spot::Previous | Spot::Play | Spot::Next | Spot::Own | Spot::Dismiss(_) | Spot::Forget(_) | Spot::Clear | Spot::Manage if fake || trial => {
+                                    Spot::Dismiss(_) | Spot::Forget(_) | Spot::Clear | Spot::Manage if fake || trial => {
                                         eprintln!("would do: {spot:?}");
                                         if fake {
                                             pretend_away(spot);
@@ -3458,16 +3520,6 @@ fn run() -> Result<()> {
                                     }
                                     Spot::Manage => wins::launch("ms-settings:notifications"),
                                     Spot::Seek => {} // held, not clicked
-                                    Spot::Player | Spot::Bring => {
-                                        if let Some(player) = mind.state.media.as_ref().map(|track| track.app.clone()) {
-                                            apps.bring(&player);
-                                        }
-                                    }
-                                    Spot::Previous => _ = std::thread::spawn(media::previous),
-                                    Spot::Play => _ = std::thread::spawn(media::play_pause),
-                                    Spot::Next => _ = std::thread::spawn(media::next),
-                                    // (What it shows is another once its app says so.)
-                                    Spot::Own => mind.own.iter().for_each(|(window, own)| buttons::press(*window, own.id)),
                                     Spot::Timer(minutes, focus) => {
                                         mind.state.timer = Some(Timer::start(if focus { Kind::Focus } else { Kind::Timer }, Duration::from_secs(minutes * 60), now));
                                     }
@@ -3894,7 +3946,7 @@ fn run() -> Result<()> {
                 rest(&mut bars, &engine, &painter, &mut gazed, &mut gazing, None)?;
             }
             cards.look(&mut bars, &painter, of.flatten())?;
-            mixer::look(&bars, &tuned.outputs);
+            mixer::look(bars.iter().chain(mind.float.bar()), &tuned.outputs);
             let keep = (!trial || has("--data")).then_some(&*data);
             blocks::look(&mut bars, blocks::Room { painter: &painter, start: &mut start, icons: &mut icons, mind: &mind, loads: &mut loads, ais: &mut ais, devices: &mut devices, chosen: &mut chosen, keep })?;
             for app in apps.begun.drain(..) {
@@ -3914,7 +3966,8 @@ fn run() -> Result<()> {
                     start_away(&mut bars, i, &mut opened, true)?;
                 }
             }
-            settle(&mut bars, &mut hiding)?;
+            settle(&mut bars, mind.float.bar_mut(), &mut hiding)?;
+            mind.float.keep(&mut pins, (!trial || has("--data")).then_some(&*data));
             sheet.iter_mut().for_each(Sheet::watch);
             welcome.iter_mut().try_for_each(|open| open.watch(&painter, &chosen))?;
             // The waves move while they are there to be seen and something sounds. Asked here, as `settle`:

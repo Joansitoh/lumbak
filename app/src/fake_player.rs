@@ -24,7 +24,7 @@ const APP: &str = r"shell:AppsFolder\MSEdge";
 
 /// The song with no picture, which has no lyrics either; and the one whose words are timed.
 const BARE: &str = "Without a picture";
-const FIRST: &str = "A made-up song";
+pub const FIRST: &str = "A made-up song";
 const LONG: &str = "Another one, with a name so long that it has no room at all";
 
 /// In place of what a server would say of that song: lines from its first minute on.
@@ -40,7 +40,7 @@ pub fn lyrics(title: &str) -> Said {
 }
 
 /// A disc over the dusk of two colours.
-fn picture(top: [f32; 3], foot: [f32; 3]) -> Option<Arc<Icon>> {
+pub fn picture(top: [f32; 3], foot: [f32; 3]) -> Option<Arc<Icon>> {
     const SIDE: u32 = 480;
     let of = |i: u32| {
         let (x, y) = ((i % SIDE) as f32 / SIDE as f32, (i / SIDE) as f32 / SIDE as f32);
@@ -54,6 +54,12 @@ fn picture(top: [f32; 3], foot: [f32; 3]) -> Option<Arc<Icon>> {
     Some(Arc::new(Icon { w: SIDE, h: SIDE, bgra: (0..SIDE * SIDE).flat_map(of).collect() }))
 }
 
+/// A song that is at that second.
+pub fn playing(title: &str, at: u64, playing: bool) -> media::Track {
+    let secs = |s| Some(Duration::from_secs(s));
+    media::Track { title: title.into(), artist: "Nobody and some others".into(), app: APP.into(), playing, position: secs(at), length: secs(214), can_next: true, can_previous: true, can_seek: true, shuffle: Some(false), repeat: Some(media::Repeat::Off), rate: 1.0, read: Instant::now() }
+}
+
 pub fn pretend() {
     std::thread::spawn(|| {
         let from = Instant::now();
@@ -65,11 +71,7 @@ pub fn pretend() {
             std::thread::sleep(Duration::from_millis(wait));
             eprintln!("  painted {}", PAINTS.load(Relaxed) - painted);
         };
-        let song = |title: &str, at: u64, playing: bool, cover: &Option<Arc<Icon>>| {
-            let secs = |s| Some(Duration::from_secs(s));
-            let track = media::Track { title: title.into(), artist: "Nobody and some others".into(), app: APP.into(), playing, position: secs(at), length: secs(214), can_next: true, can_previous: true, can_seek: true, shuffle: Some(false), repeat: Some(media::Repeat::Off), rate: 1.0, read: Instant::now() };
-            play(Some(track), cover.clone());
-        };
+        let song = |title: &str, at: u64, on: bool, cover: &Option<Arc<Icon>>| play(Some(playing(title, at, on)), cover.clone());
         let click = |n: usize| ask(CLICKS + n);
         let (dusk, sea) = (picture([236.0, 120.0, 60.0], [90.0, 30.0, 60.0]), picture([40.0, 130.0, 190.0], [10.0, 50.0, 90.0]));
         step("a song, and the panel opens", 1200, &|| {
