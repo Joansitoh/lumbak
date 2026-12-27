@@ -383,6 +383,16 @@ impl Surface {
         Ok(Surface { surface: self.surface.clone(), visual, size: self.size.clone(), leans: Cell::new(0.0) })
     }
 
+    /// Be as big as what holds it from now on, whatever its own size: its picture covers it, cut from the middle, and nothing is painted.
+    pub fn fills(&self) -> Result<()> {
+        let brush = self.visual.Brush()?.cast::<CompositionSurfaceBrush>()?;
+        brush.SetStretch(CompositionStretch::UniformToFill)?;
+        brush.SetHorizontalAlignmentRatio(0.5)?;
+        brush.SetVerticalAlignmentRatio(0.5)?;
+        self.visual.SetSize(Vector2::default())?;
+        self.visual.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })
+    }
+
     /// Paint it again after this if the size changed.
     pub fn resize(&self, w: u32, h: u32) -> Result<()> {
         let (w, h) = (w.max(1), h.max(1));

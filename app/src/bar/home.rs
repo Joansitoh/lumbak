@@ -12,6 +12,10 @@ use lumbak_core::pill::Track;
 use lumbak_core::played::{Played, figures};
 use lumbak_core::toast::Extra;
 
+// (Of this one: it is made of the same pieces.)
+#[path = "player.rs"]
+pub mod player;
+
 const WIDE: f32 = 456.0;
 const EDGE: f32 = 22.0;
 /// Its head (greeting, day, time), what is playing, the timer's row, a notification, the month's
@@ -156,6 +160,11 @@ pub enum Spot {
     /// Of Windows 8.1's pane: what that tile has over it, shown or put away; and what is open there where it answers nothing.
     Over(lumbak_core::charm::One),
     Ground,
+    // Of the big player: back to the panel; the window of its app comes; its songs in no order, and again.
+    Back,
+    Bring,
+    Shuffle,
+    Repeat,
 }
 
 /// A word in a raised pill (its ends as round as `soft` says, 0 to 1), and a glyph in a box: both answer where they are.
@@ -221,6 +230,8 @@ enum Key {
     /// The month's arrows and the days' names; and the month (year, month).
     Frame,
     Month(i32, u8, Color),
+    /// A piece of the big player.
+    Big(player::What),
 }
 
 type Spots = Vec<(Shape, Spot)>;
@@ -330,7 +341,11 @@ fn fits(room: f32, rest: f32, notes: &[f32], title: f32, month: f32) -> (usize, 
 
 impl Pieces {
     pub fn new(painter: &Painter, scale: f32) -> Result<Self> {
-        let stand = Stand::new(painter, (WIDE * scale).round())?;
+        Self::wide(painter, (WIDE * scale).round())
+    }
+
+    fn wide(painter: &Painter, wide: f32) -> Result<Self> {
+        let stand = Stand::new(painter, wide)?;
         let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         stand.visual().Children()?.InsertAtTop(light.visual())?;
@@ -345,7 +360,7 @@ impl Pieces {
     /// The pointer is on `spot` of those, or on none: the light goes there. (The line of what is playing and a box
     /// to write in show by themselves that they have it.)
     pub fn point(&mut self, spots: &[(Shape, Spot)], spot: Option<Spot>) -> Result<()> {
-        let spot = spot.filter(|s| !matches!(s, Spot::Seek | Spot::Answer(_)));
+        let spot = spot.filter(|s| !matches!(s, Spot::Seek | Spot::Answer(_) | Spot::Bring | Spot::App(_)));
         if spot == self.hot {
             return Ok(());
         }
@@ -472,6 +487,9 @@ impl Bar {
     /// fades in, what is gone fades out and the rest slide as the pill takes the new height: all of it
     /// the compositor's, on the pill's own springs.
     pub fn head(&mut self, painter: &Painter, home: &Home, icons: &mut Icons) -> Result<()> {
+        if self.playing() {
+            return self.tell_player(painter, home, icons);
+        }
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let (edge, wide) = (px(EDGE), px(WIDE));

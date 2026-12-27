@@ -24,6 +24,8 @@
 //!   --fake-songs [panel]    made-up songs on the pill, with pictures and waves of a made-up sound, and then on the card of its
 //!                           panel, which opens by itself (some 67 s; with `panel` only that, 35 s): nothing of the user's
 //!                           music is read or listened to, and no button reaches it (see `songs`)
+//!   --fake-player           the big player with made-up songs: it opens from the pill's panel, by clicks posted to itself, goes through what
+//!                           it can show and goes back (some 15 s; see `fake_player`). No player, no sound and no server is asked anything
 //!   --still                 the waves of what is playing don't move, and nothing is listened to: for measuring rest
 //!   --fake-quick            the same of the quick settings: a made-up PC, its tiles on and off, their lists and pages, and
 //!                           the options that move them, one after another. Nothing in the panel reaches Windows (some
@@ -108,6 +110,7 @@ mod cards;
 mod devices;
 mod drops;
 mod fake_calls;
+mod fake_player;
 mod fake_windows;
 mod folders;
 mod hand;
@@ -126,7 +129,7 @@ mod switch;
 mod update;
 
 use lang::say;
-use bar::{reply, About, Act, Ask, Bar, Hit, Home, Icons, Moved, Of, Old, Panel, Quick, Said, Scene, Sheet, Spot, Start, Welcome};
+use bar::{reply, About, Act, Ask, Bar, Hit, Home, Icons, player, Moved, Of, Old, Panel, Quick, Said, Scene, Sheet, Spot, Start, Welcome};
 use lumbak_compose::{Engine, Look, PAINTS, Painter, Result, Screen, Sound};
 use lumbak_core::edge::Edge;
 use lumbak_core::folders as folding;
@@ -286,12 +289,16 @@ const WM_NOTES_KEY: u32 = WM_APP + 61;
 /// The windows of the desktop have another order: ours must be over them. One at a time (`ORDER`).
 const WM_ORDER: u32 = WM_APP + 62;
 static ORDER: AtomicBool = AtomicBool::new(false);
+/// A step of `--fake-player`.
+const WM_PLAYER: u32 = WM_APP + 69;
 /// Posted when there is something new to know of the sound of the windows in the previews (see `cards`).
 const WM_SOUNDS: u32 = WM_APP + 31;
 /// The notifications as last read, newest first (none until the first read), and what is playing
 /// with its picture.
 static NOTES: Mutex<Option<Vec<notes::Note>>> = Mutex::new(None);
 static MEDIA: Mutex<(Option<media::Track>, Option<Arc<Icon>>)> = Mutex::new((None, None));
+/// And that picture bigger, for the big player: none while that doesn't show.
+static LARGE: Mutex<Option<Arc<Icon>>> = Mutex::new(None);
 /// Between those words.
 const BETWEEN: &str = "  ·  ";
 /// The glyphs of the network, the sound and the battery, the sound itself, and the three in words,
@@ -494,7 +501,7 @@ fn pretend() {
         for (ids, song, wait) in steps {
             let note = |id: &u32| notes::Note { id: *id, app: String::new(), app_name: "Trial".into(), title: format!("Made-up notification {id}"), text: "Nothing of the user's".into(), when: std::time::SystemTime::now(), extra: Default::default() };
             *NOTES.lock().unwrap() = Some(ids.iter().map(note).collect());
-            let track = media::Track { title: format!("Made-up song {song}"), artist: "Nobody".into(), app: String::new(), playing: song > 1, position: None, length: None, can_next: true, can_previous: true, can_seek: true, rate: 1.0, read: Instant::now() };
+            let track = media::Track { title: format!("Made-up song {song}"), artist: "Nobody".into(), app: String::new(), playing: song > 1, position: None, length: None, can_next: true, can_previous: true, can_seek: true, shuffle: None, repeat: None, rate: 1.0, read: Instant::now() };
             *MEDIA.lock().unwrap() = ((song > 0).then_some(track), None);
             eprintln!("step {ids:?} {song}");
             post(WM_NOTES_READ);
@@ -521,6 +528,7 @@ fn read_media() {
                 WATCH.call_once(|| _ = media::watch(|| post(WM_MEDIA)));
                 let track = media::now();
                 let cover = track.as_ref().and_then(|_| media::cover(192));
+                *LARGE.lock().unwrap() = track.as_ref().filter(|_| player::SHOWS.load(Relaxed)).and_then(|_| media::cover(player::PICTURE));
                 *MEDIA.lock().unwrap() = (track, cover);
                 post(WM_MEDIA_READ);
             }
@@ -844,6 +852,8 @@ struct Mind {
     cover: Option<Arc<Icon>>,
     /// Where that is, if it has a length.
     played: Option<Played>,
+    /// And what only the big player says of it.
+    more: player::Now,
     /// The month the panel shows, when it isn't this one.
     month: Option<(i32, u8)>,
     /// A timer of the thread: it runs while the pill says something that passes, and is 0 otherwise.
@@ -874,6 +884,9 @@ impl Mind {
         for bar in bars {
             bar.noted(painter, some)?;
             bar.say(&face, icons, self.cover.as_ref())?;
+            if bar.playing() {
+                bar.hear(self.more());
+            }
             match bar.opened() {
                 Some(Panel::Home) => self.home(|home| bar.head(painter, home, icons))?,
                 Some(Panel::Month) => self.home(|home| bar.dates(home))?,
@@ -891,6 +904,11 @@ impl Mind {
             self.passing = pill::next_change(&self.state, now).map_or(0, |wait| SetTimer(None, 0, wait.as_millis() as u32 + 15, None));
         }
         Ok(())
+    }
+
+    /// What the big player shows besides that.
+    fn more(&self) -> player::Now {
+        player::Now { sound: self.state.media.as_ref().and_then(|track| mixer::of(&track.app)), ..self.more.clone() }
     }
 
     /// What the pill's panel shows now.
@@ -1585,7 +1603,7 @@ fn run() -> Result<()> {
         let channel = if has("--data") { Settings::load(&data).update_channel } else { settings::Channel::default() };
         std::process::exit(!update::rehearse(std::path::Path::new(folder), channel) as i32);
     }
-    let (take, trial) = (has("--take"), has("--trial") || has("--fake-quick") || has("--fake-switch") || has("--fake-switch-options") || has("--fake-switch-docked") || has("--fake-start") || has("--fake-start-options") || has("--fake-arrange") || has("--fake-drop") || has("--fake-folders") || has("--fake-windows") || has("--fake-previews") || has("--fake-monitors") || has("--fake-tray") || has("--fake-load") || has("--fake-ai") || has("--fake-devices") || has("--fake-flat") || has("--fake-flyouts") || has("--fake-icons") || has("--fake-own") || has("--fake-overflow") || has("--fake-languages") || has("--fake-accent") || has("--fake-side") || has("--fake-welcome") || has("--fake-moved") || has("--fake-calls"));
+    let (take, trial) = (has("--take"), has("--trial") || has("--fake-quick") || has("--fake-switch") || has("--fake-switch-options") || has("--fake-switch-docked") || has("--fake-start") || has("--fake-start-options") || has("--fake-arrange") || has("--fake-drop") || has("--fake-folders") || has("--fake-windows") || has("--fake-previews") || has("--fake-monitors") || has("--fake-tray") || has("--fake-load") || has("--fake-ai") || has("--fake-devices") || has("--fake-flat") || has("--fake-flyouts") || has("--fake-icons") || has("--fake-own") || has("--fake-overflow") || has("--fake-languages") || has("--fake-accent") || has("--fake-side") || has("--fake-welcome") || has("--fake-moved") || has("--fake-calls") || has("--fake-player"));
     if has("--fake-moved") && !has("--data") {
         eprintln!("--fake-moved needs a --data folder: that it was seen is written down");
         return Ok(());
@@ -1704,7 +1722,7 @@ fn run() -> Result<()> {
     let (time, next) = clock(chosen.clock_seconds, chosen.clock_date);
     // What the pill chooses from, the sound as last heard (for the wheel), the notifications held
     // (none known before the first read) and the picture of what is playing.
-    let mut mind = Mind { state: pill::State::default(), held: None, looked: Vec::new(), cover: None, played: None, month: None, passing: 0 };
+    let mut mind = Mind { state: pill::State::default(), held: None, looked: Vec::new(), cover: None, played: None, more: Default::default(), month: None, passing: 0 };
     mind.state.hour = unsafe { GetLocalTime() }.wHour as u8;
     let mut heard = None::<status::Sound>;
     let mut bars = build(&engine, &painter, &sound, lift, &chosen, &mut icons, &mut apps, &pins, &time, &pill::face(&mind.state, Instant::now()), None, Vec::new())?;
@@ -1717,15 +1735,15 @@ fn run() -> Result<()> {
     switcher.prepare(&chosen, &apps.all, &bars, &mut icons);
     icons.fetch(icons_came);
     mark("the tray's signs, the switcher ready, icons asked for");
-    let (songs, previews) = (has("--fake-songs"), has("--fake-previews"));
+    let (songs, previews, player_plays) = (has("--fake-songs"), has("--fake-previews"), has("--fake-player"));
     let flyouts_play = has("--fake-flyouts");
-    let fake = has("--fake-notes") || songs || flyouts_play;
+    let fake = has("--fake-notes") || songs || flyouts_play || player_plays;
     let accents_play = has("--fake-accent");
     let made_up = has("--fake-quick") || flyouts_play || accents_play || side;
     // Whether Windows' banners were to be off when last looked at (see `hush`).
     let mut hushed = None;
     TRIAL.store(trial, Relaxed);
-    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side { || {} } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if fake || previews || too_wide { || {} } else { read_media }));
+    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || player_plays { || {} } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
     mark("the readers and the cards");
     // What the quick settings show, whether their foot offers the ways of leaving, and their reader.
@@ -2106,6 +2124,9 @@ fn run() -> Result<()> {
                 cards.came(&mut bars, &painter)?;
                 if mixer::came(&bars) {
                     tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                    if bars.iter().any(Bar::playing) {
+                        mind.speak(&painter, &mut bars, &mut icons)?;
+                    }
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_QUICK {
                 if bars.iter().any(tuned_to) {
@@ -2258,6 +2279,19 @@ fn run() -> Result<()> {
                     (at, Some(bar)) => bar.song_hold(at as f32 / 100.0)?,
                     _ => {}
                 }
+            } else if m.hwnd.is_invalid() && m.message == WM_PLAYER {
+                match (m.wParam.0, bars.first_mut()) {
+                    (fake_player::OPEN, Some(bar)) => home(bar, &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?,
+                    (fake_player::SHUT, Some(bar)) => bar.open(None)?,
+                    (fake_player::DROP, _) => _ = let_go(&mut bars, 0, &painter, &mut mind, &mut icons, true, true)?,
+                    (at @ fake_player::HOLD.., Some(bar)) => bar.song_hold((at - fake_player::HOLD) as f32 / 100.0)?,
+                    (n, Some(bar)) => {
+                        if let Some((x, y)) = bar.middle_of(fake_player::SPOTS[n - fake_player::CLICKS]) {
+                            EVENTS.with_borrow_mut(|events| events.push(Event::Click(bar.screen.input(), x, y)));
+                        }
+                    }
+                    _ => {}
+                }
             } else if m.hwnd.is_invalid() && m.message == WM_PLACES {
                 bars.first().into_iter().for_each(|bar| {
                     hand::tell(bar);
@@ -2342,6 +2376,7 @@ fn run() -> Result<()> {
             } else if m.hwnd.is_invalid() && m.message == WM_MEDIA_READ {
                 playing.came();
                 let (track, picture) = MEDIA.lock().unwrap().clone();
+                mind.more = track.as_ref().map_or_else(Default::default, |t| player::Now { cover: LARGE.lock().unwrap().clone(), previous: t.can_previous, next: t.can_next, shuffle: t.shuffle, repeat: t.repeat, sound: None });
                 mind.played = track.as_ref().and_then(|t| Played::new(t.position?, t.read, t.length?, if t.playing { t.rate } else { 0.0 }, t.can_seek));
                 mind.state.media = track.map(|t| pill::Track { title: t.title, artist: t.artist, app: t.app, playing: t.playing });
                 mind.cover = picture;
@@ -2933,6 +2968,14 @@ fn run() -> Result<()> {
                             }
                             continue;
                         }
+                        // So does the line of its app's in the big player.
+                        if let Some(Hit::Home(spot @ Spot::App(id))) = bars[i].hit(at.0, at.1) {
+                            if let Some(now) = mixer::level(id) {
+                                slide(spot, (now + notches * 0.02).clamp(0.0, 1.0), &mut heard, &mut tuned);
+                                mind.speak(&painter, &mut bars, &mut icons)?;
+                            }
+                            continue;
+                        }
                         if let (Some(Hit::Pill | Hit::System | Hit::Sign(_) | Hit::Tray(_) | Hit::Arrow | Hit::Quick(..) | Hit::Flyout), Some(s)) = (bars[i].hit(at.0, at.1), heard) {
                             let to = (s.volume + notches * 0.02).clamp(0.0, 1.0);
                             heard = Some(status::Sound { volume: to, ..s });
@@ -3139,8 +3182,44 @@ fn run() -> Result<()> {
                             Some(Hit::Home(spot)) => {
                                 let now = Instant::now();
                                 match spot {
+                                    // The music opens the big player (a flat bar has none: there its app comes, below).
+                                    Spot::Player if !bars[i].flat() => {
+                                        mind.home(|home| bars[i].play_big(&painter, home, mind.more(), &mut icons))?;
+                                        if !fake {
+                                            playing.changed(); // (for its picture, bigger)
+                                        }
+                                        tuning.changed(); // (for where the sound can go, one click from there)
+                                    }
+                                    Spot::Back => {
+                                        bars[i].shrink()?;
+                                        home(&mut bars[i], &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
+                                    }
+                                    Spot::Hush(id) => mixer::hush(id),
+                                    // (Shown at once; a player that won't is asked how it is.)
+                                    Spot::Shuffle => {
+                                        let on = !mind.more.shuffle.unwrap_or_default();
+                                        mind.more.shuffle = Some(on);
+                                        really(spot, move || if !media::shuffle(on) { post(WM_MEDIA) });
+                                    }
+                                    Spot::Repeat => {
+                                        let next = match mind.more.repeat {
+                                            Some(media::Repeat::Off) => media::Repeat::All,
+                                            Some(media::Repeat::All) => media::Repeat::One,
+                                            _ => media::Repeat::Off,
+                                        };
+                                        mind.more.repeat = Some(next);
+                                        really(spot, move || if !media::repeat(next) { post(WM_MEDIA) });
+                                    }
+                                    // Where the sound goes is a list of the quick settings'.
+                                    Spot::Outputs => {
+                                        leaving = false;
+                                        bars[i].quick_list(lumbak_core::quick::Tile::Sound);
+                                        tune_one(&mut bars[i], &painter, heard, &tuned, leaving)?;
+                                        bars[i].open(Some(Panel::Quick))?;
+                                        tuning.changed();
+                                    }
                                     // What it shows is made up, or this is a trial: Windows must not hear of it.
-                                    Spot::Player | Spot::Previous | Spot::Play | Spot::Next | Spot::Dismiss(_) | Spot::Forget(_) | Spot::Clear | Spot::Manage if fake || trial => {
+                                    Spot::Player | Spot::Bring | Spot::Previous | Spot::Play | Spot::Next | Spot::Dismiss(_) | Spot::Forget(_) | Spot::Clear | Spot::Manage if fake || trial => {
                                         eprintln!("would do: {spot:?}");
                                         if fake {
                                             pretend_away(spot);
@@ -3148,7 +3227,7 @@ fn run() -> Result<()> {
                                     }
                                     Spot::Manage => wins::launch("ms-settings:notifications"),
                                     Spot::Seek => {} // held, not clicked
-                                    Spot::Player => {
+                                    Spot::Player | Spot::Bring => {
                                         if let Some(player) = mind.state.media.as_ref().map(|track| track.app.clone()) {
                                             apps.bring(&player);
                                         }

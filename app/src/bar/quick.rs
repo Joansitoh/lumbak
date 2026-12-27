@@ -456,9 +456,9 @@ impl Bar {
         (self.quick.list, self.quick.mixer) = (None, !self.quick.mixer);
     }
 
-    /// Whether the volume mixer shows: only then are the apps' sounds followed.
+    /// Whether the volume mixer shows, or the big player: only then are the apps' sounds followed.
     pub fn mixing(&self) -> bool {
-        self.open == Some(Panel::Quick) && self.quick.mixer
+        self.open == Some(Panel::Quick) && self.quick.mixer || self.playing()
     }
 
     /// And that page of the small ones shows. (One that isn't there is the last there is.)
@@ -1090,8 +1090,8 @@ impl Bar {
                 let own = || self.quick.spots.iter().find(|(_, s)| *s == spot).map(|(at, _)| Shape { x: self.panel_at(Panel::Quick).x + at.x, ..*at });
                 (spot, self.slider_at().or_else(own))
             }
-            // (And the line of what is playing, in the pill's panel.)
-            Some(Hit::Home(Spot::Seek)) => (Spot::Seek, self.song_line()),
+            // (And the line of what is playing, in the pill's panel, and of how loud its app is.)
+            Some(Hit::Home(spot @ (Spot::Seek | Spot::App(_)))) => (spot, self.line_of(spot)),
             _ => return Ok(None),
         };
         let Some(bar) = bar else { return Ok(None) };
@@ -1115,6 +1115,7 @@ impl Bar {
             return Ok(Some((held.spot, part)));
         }
         self.slide_flyout(part, there)?;
+        self.slide_player(part, there)?;
         if let Some(slider) = self.quick.slider(held.spot) {
             slider.show(part, there)?;
         }

@@ -1802,3 +1802,8 @@ Centro
 
 Volume of each app
 Volume de cada app
+
+# ---- The big player
+
+Nothing is playing
+Nada está tocando
