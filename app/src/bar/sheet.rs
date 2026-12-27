@@ -35,6 +35,7 @@ mod icons;
 pub mod moved;
 pub(super) mod languages;
 mod tiles;
+mod tour;
 mod usage;
 pub(super) mod welcome;
 pub(super) mod widgets;
@@ -1962,10 +1963,9 @@ impl Sheet {
         front(self.window.hwnd());
     }
 
-    /// It goes, as Windows has windows go. (Keep it until it has gone: without its visuals only the frame of
-    /// it would fade.)
+    /// It fades away. (Keep it until it has gone.)
     pub fn leave(&self) {
-        unsafe { _ = ShowWindow(self.window.hwnd(), SW_HIDE) };
+        self.window.leave();
     }
 
     pub fn is(&self, h: HWND) -> bool {

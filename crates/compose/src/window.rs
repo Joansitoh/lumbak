@@ -5,8 +5,8 @@ use crate::{Engine, effect};
 use windows::UI::Color;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::{ContainerVisual, Visual};
-use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute};
+use windows::Win32::Foundation::{COLORREF, HWND, RECT};
+use windows::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmFlush, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
@@ -111,10 +111,49 @@ impl Window {
         unsafe { _ = SetWindowPos(self.hwnd, None, x, y, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE) };
     }
 
+    /// It fades away whole, its shadow too, and is hidden. Not as Windows has windows go: that shows a picture of it, which on a
+    /// monitor with HDR is far brighter than it was, and still has what was taken out of it a moment before. (Keep it until it
+    /// has gone, [`Window::GOES`].)
+    pub fn leave(&self) {
+        let (hwnd, cut) = (self.hwnd.0 as usize, 1i32);
+        unsafe {
+            _ = DwmSetWindowAttribute(self.hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, (&raw const cut).cast(), 4);
+            // (What is under it can be clicked already.)
+            SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE) | (WS_EX_LAYERED | WS_EX_TRANSPARENT).0 as isize);
+            _ = SetLayeredWindowAttributes(self.hwnd, COLORREF(0), 255, LWA_ALPHA);
+            if !moves() {
+                _ = ShowWindow(self.hwnd, SW_HIDE);
+                return;
+            }
+        }
+        std::thread::spawn(move || {
+            let (hwnd, from) = (HWND(hwnd as _), std::time::Instant::now());
+            loop {
+                let left = 1.0 - from.elapsed().as_secs_f32() / Self::GOES.as_secs_f32();
+                unsafe {
+                    if left <= 0.0 || SetLayeredWindowAttributes(hwnd, COLORREF(0), (left * left * 255.0) as u8, LWA_ALPHA).is_err() || DwmFlush().is_err() {
+                        _ = ShowWindowAsync(hwnd, SW_HIDE);
+                        break;
+                    }
+                }
+            }
+        });
+    }
+
+    /// How long it takes to leave.
+    pub const GOES: std::time::Duration = std::time::Duration::from_millis(160);
+
     /// Puts `content` over all it holds; its offset counts from the window's corner.
     pub fn hold(&self, content: impl Param<Visual>) -> Result<()> {
         self.root.Children()?.InsertAtTop(content)
     }
+}
+
+/// The user has Windows move things.
+pub fn moves() -> bool {
+    let mut on = windows::core::BOOL(1);
+    _ = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut on).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
+    on.as_bool()
 }
 
 impl Drop for Window {

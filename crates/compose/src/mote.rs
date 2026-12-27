@@ -72,6 +72,18 @@ impl Mote {
         Ok(())
     }
 
+    /// Bend the path of a spring without changing either end. The next arc takes over mid-flight.
+    pub fn arc(&self, by: f32, ms: u32) -> Result<()> {
+        let comp = self.visual().Compositor()?;
+        let path = comp.CreateScalarKeyFrameAnimation()?;
+        let up = comp.CreateCubicBezierEasingFunction(Vector2 { X: 0.26, Y: 0.74 }, Vector2 { X: 0.52, Y: 1.0 })?;
+        let down = comp.CreateCubicBezierEasingFunction(Vector2 { X: 0.46, Y: 0.0 }, Vector2 { X: 0.58, Y: 1.0 })?;
+        path.InsertKeyFrameWithEasingFunction(0.38, by, &up)?;
+        path.InsertKeyFrameWithEasingFunction(1.0, 0.0, &down)?;
+        path.SetDuration(TimeSpan { Duration: i64::from(ms) * 10_000 })?;
+        self.visual().StartAnimation(h!("TransformMatrix._42"), &path)
+    }
+
     /// Be seen in full all of a sudden, and go out slowly: a flash, `ms` in all.
     pub fn flash(&self, ms: u32) -> Result<()> {
         let comp = self.visual().Compositor()?;

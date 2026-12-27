@@ -175,6 +175,37 @@ impl Surface {
         Ok(())
     }
 
+    /// A short spring from below. The delay and all the motion belong to the compositor.
+    pub fn rise_after(&self, wait: u32, by: f32) -> Result<()> {
+        self.appear(i64::from(wait) * 10_000)?;
+        let comp = self.visual.Compositor()?;
+        let way = comp.CreateScalarKeyFrameAnimation()?;
+        // A natural spring has no delay. Sample its path once for the compositor's delayed key frames.
+        let spring = lumbak_core::spring::Spring { from: by, to: 0.0, velocity: 0.0, damping: 0.68, period: 0.041 };
+        let even = comp.CreateLinearEasingFunction()?;
+        for i in 0..24 {
+            let at = i as f32 / 24.0;
+            way.InsertKeyFrameWithEasingFunction(at, spring.at(0.39 * at).0, &even)?;
+        }
+        way.InsertKeyFrameWithEasingFunction(1.0, 0.0, &even)?;
+        way.SetDelayTime(TimeSpan { Duration: i64::from(wait) * 10_000 })?;
+        way.SetDelayBehavior(AnimationDelayBehavior::SetInitialValueBeforeDelay)?;
+        way.SetDuration(TimeSpan { Duration: 3_900_000 })?;
+        self.visual.StartAnimation(h!("TransformMatrix._42"), &way)
+    }
+
+    /// Give a little, then spring back. Also works while the surface is still rising.
+    pub fn bounce(&self, wait: u32) -> Result<()> {
+        self.middle()?;
+        let way = self.visual.Compositor()?.CreateVector3KeyFrameAnimation()?;
+        for (at, v) in [(0.19, 0.955), (0.53, 1.025), (1.0, 1.0)] {
+            way.InsertKeyFrame(at, Vector3 { X: v, Y: v, Z: 1.0 })?;
+        }
+        way.SetDelayTime(TimeSpan { Duration: i64::from(wait) * 10_000 })?;
+        way.SetDuration(TimeSpan { Duration: 3_600_000 })?;
+        self.visual.StartAnimation(h!("Scale"), &way)
+    }
+
     /// Come in: it appears while it travels the last `dx`, `dy` px to its place. (The way is made
     /// with its anchor, so whatever decides its place, a spring or an expression, is left alone.)
     pub fn enter(&self, dx: f32, dy: f32) -> Result<()> {

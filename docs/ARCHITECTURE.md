@@ -599,32 +599,46 @@ things to know, and goodbye. What is chosen goes the settings' way (`Said::Chose
 
 - *When it comes.* By itself only where lumbak is the taskbar (`--take`, no trial), with no `settings.toml` and no `welcomed` in
   `state.toml` (`State::wants_tour`). Closed in any way, or with the program ending under it, `welcomed` is written. The System page has it again.
-- *Its three parts* are a leaf each: the step, which slides and fades as another comes; the strip under it, whose lit plate and long dot go
-  on springs; and the cross. On a screen it doesn't fit in, all of it is drawn smaller.
-- *Keys.* Left and right turn the steps, Enter goes on (or presses what Tab, up or down lit), Esc leaves.
-- *The character* (`compose::Puppet`) is five shapes of the compositor's: no picture of it is painted or kept. Its gestures are read from
-  the owner's own SVGs, five of which go inside the program as they are (`core::gesture` reads the key frames of their CSS). Each is a
-  visual within the one before, waiting its turn, so nobody is told that one ended. It is not there while the
-  window is minimised, and with Windows' animations off it is still, and in its new place at once. While it breathes the compositor draws at the screen's own rate.
-- *It goes along.* One character for the whole tour: big at both ends, and small between them, where `places` has it: on the look in
-  use, over the color in use, under the glass if that was chosen last, and by each of the three things to know, one after another.
-  `Welcome::tell` looks whether that has changed, and `Puppet::hop` takes it there, or through all of them, in one animation of the
-  compositor's from wherever it is. It never stands on a word (a test tries every choice, look and language).
+- *The stage.* The same miniature taskbar runs through all five steps. Its four plates join or part with the style, its marks
+  move and change colour, and a small pool of the accent follows the choice. At either end the whole group settles lower.
+  The buttons, progress dots and cross stay put. The contents scale down together when the work area is small.
+- *Both tours* use `sheet/tour.rs`. A `Frame` keeps the hit map and takes a settings plan apart into small leaves. Each title,
+  card or row rises on its own delayed spring. The compositor gets the path once. Choices move a ring, the live plates and the
+  miniature. The real bar changes at once.
+- *Keys.* Left and right turn the steps, Enter goes on or presses what Tab, up or down lit. Esc leaves.
+- *The character* (`compose::Puppet`) stays in a band above the words and controls. The foot carries the whole figure.
+  Position, size, jump height and squash run separately. A new jump takes over the values on screen. At the three tips
+  it hops along the bar while the matching cards spring forward, all in one commit.
+- *Eyes and gestures.* The pointer or the keys' light give the eyes a destination. An expression uses the moving foot and
+  scale. A pointer that stays still is looked at for 2.6 s. The face, eyelids and line have separate layers for breathing and
+  for waking, nodding, jumping or smiling when clicked. `core::gesture` reads six of the brand's SVGs. Out of the window
+  nothing tells of the pointer, so `tour::Lookout` asks where it is 20 times a second: only while a tour is open, not
+  minimised, and the pointer is elsewhere. There is no hook, and no picture of the character.
+- *Left alone* for 10 s it dozes off, and any of the above wakes it. The whole wait is one key frame animation
+  (`Puppet::stir`) that each sign of somebody starts again: no timer is behind it. How awake it is, one number, takes every
+  part from its idle gesture to its sleeping one.
+- *Done* hands over to the real bar (`Welcome::finish`): the same character, with all it is doing, goes from the tour's window
+  to the bar's own showing window, which covers the monitor, lets every click through and never has the focus. It leaps to
+  the main pill (or the end with Start), lands at 540 ms, goes in, and the first twelve apps give one after another. At 900 ms
+  it is gone (`Bar::guest`). Leaving in any other way takes it along with the window.
+- With animation off both tours put everything straight in its final place.
 
-`--fake-welcome` goes through it by itself, with a `--data` folder.
+`--fake-welcome` supplies its own pointer, choices and end, with a `--data` folder.
 
 **Who comes from the old lumbak** sees their old bar become the new one before that tour (`app/src/bar/sheet/moved.rs`), in a window of its own.
 The old bar is a likeness painted from a few of its settings (`Old`: the edge, floating or not, the icons' size, the corners, the accent and how
 many pins); nothing of the screen is looked at.
 
-- *The film* is five beats (`FILM`), each a one-shot timer that tells the compositor where all goes: the old bar leaves its edge and gathers its icons,
-  swells into light, gives, and four pills cool into glass; the bar goes up to its place, the character comes out of it, and the offer comes in. The
-  old bar's own glass ends as the apps' pill, and the icons are the same ones all along. All is painted before it begins but the character. At rest there
-  is no timer and nothing moves. With Windows' animations off the new bar comes through the old one, with the offer.
-- *Its pieces.* `compose::Mote` is a picture painted once and taken anywhere at any size, on springs. `Glass::go_as` takes a glass to its place with
-  another spring than the usual one, and `Glass::cool` its color through several (in RGB: by itself the compositor goes from white to blue by way of purple).
-- *The offer* is two leaves of the settings' pieces: what was found, a line for each thing, with bringing it or starting fresh; and the cross. Tab
-  and the arrows go through them, Enter presses, Esc leaves. While the film goes on the window can only be moved or closed.
+- *The film.* At 680 ms the old glass leaves its edge and its icons gather in two rows. At 1240 ms the character wakes on
+  it. At 1900 ms the glass flattens under it, and it goes down with it (`Puppet::ride`). At 2140 ms it jumps to the first of four pills while the same icons fan out
+  along arcs. The old glass itself becomes the apps' pill. At 2800 ms the row rises with it on top, and at 3120 ms the offer comes in.
+  Each beat is a one-shot timer. All pictures are painted before the first beat. Nothing on the loop drives a frame.
+- *Its pieces.* `compose::Mote` moves a picture on springs and bends its path independently. `Glass::go_as` changes the
+  spring for each beat and `Glass::cool` takes the glass through the accent to its final tint in RGB.
+- *The offer.* A click in the film, Enter, Space, Tab or an arrow brings the offer forward from the current positions.
+  That input answers nothing. A held Enter cannot answer on repeat. Once there, Tab and the arrows go through the buttons
+  and Enter presses. Esc and the cross can close at any point. With animation off the offer is complete from the outset.
+  The film timer is cancelled on skip, close or rebuild, and ends on the last beat.
 - *When it comes.* Before the tour, in the installed copy, at every start with no `moved` in `state.toml` and an old lumbak found (`found` in
   `main.rs`). An answer writes `moved` and has the old settings deleted, on a thread of its own (`docs/MIGRATE.md`), and the tour comes after it if it was due. Closed without one nothing is written and no tour comes: it is asked at the
   next start. The System page has the film again, with no offer. The two windows are never there at once.

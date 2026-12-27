@@ -98,12 +98,12 @@
 //!   --fake-side             a trial of a bar at a side of the screen, in the look and at the edge the settings have: the same made-up
 //!                           bar, all that opens from it and then more apps than fit, by clicks posted to itself (49 s; in
 //!                           Windows 10's look, 41; see `overflow`)
-//!   --fake-welcome          a trial of the welcome tour: it opens and goes through its steps by itself, choosing on the way (some 25 s; see
+//!   --fake-welcome          a trial of the welcome tour: it opens and goes through its steps by itself, choosing on the way (some 39 s; see
 //!                           `bar::sheet::welcome`). It needs a `--data` folder, where what it chooses is written
 //!   --fake-moved            a trial of what somebody who comes from the old lumbak sees first: a made-up old bar becomes the new one, and it
 //!                           asks whether to bring the old settings; it chooses to by itself, a made-up old lumbak's are brought and the bar changes, the
 //!                           tour comes, and then the film again as from the settings. Each step on stderr with its time (see
-//!                           `bar::sheet::moved`); some 20 s, and it ends by itself. It needs a `--data` folder, best an empty one: there
+//!                           `bar::sheet::moved`); some 17 s, and it ends by itself. It needs a `--data` folder, best an empty one: there
 //!                           is that old lumbak written, in `made-up old lumbak`, or read if there is one; how much of it would be deleted is only said
 //!   --fake-calls            a trial of what apps say on their buttons: made-up ones get badges of every kind, get on with something,
 //!                           stop and fail, and ask for the user, in the look the settings have (some 20 s, and it ends by itself; see
@@ -1807,11 +1807,12 @@ fn run() -> Result<()> {
     }
     // (A made-up run is a trial: nothing real is reached.)
     let (take, trial) = (has("--take"), has("--trial") || args.iter().any(|a| a.starts_with("--fake-")));
-    if has("--fake-moved") && !has("--data") {
+    let no_data = after("--data").is_none_or(|path| path.is_empty() || path.starts_with("--"));
+    if has("--fake-moved") && no_data {
         eprintln!("--fake-moved needs a --data folder: that it was seen is written down");
         return Ok(());
     }
-    if has("--fake-welcome") && !has("--data") {
+    if has("--fake-welcome") && no_data {
         eprintln!("--fake-welcome needs a --data folder: what is chosen in the tour is written down");
         return Ok(());
     }
@@ -2248,7 +2249,6 @@ fn run() -> Result<()> {
                 bars.iter_mut().chain(mind.float.bar_mut()).for_each(Bar::tidy);
                 sheet.iter_mut().for_each(Sheet::tidy);
                 welcome.iter_mut().for_each(Welcome::tidy);
-                scene.iter_mut().for_each(Scene::tidy);
                 if !bars.iter().any(Bar::starting) {
                     start.rest();
                 }
@@ -2794,7 +2794,9 @@ fn run() -> Result<()> {
                     open.play_languages();
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_PLAY_WELCOME {
-                if let Some(open) = &welcome {
+                if has("--fake-welcome") && m.wParam.0 == usize::MAX {
+                    PostQuitMessage(0);
+                } else if let Some(open) = &welcome {
                     open.play(m.wParam.0, &chosen);
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_PLAY_MOVED {
@@ -2841,6 +2843,10 @@ fn run() -> Result<()> {
                 post(WM_TALK); // (or the call's)
                 mind.speak(&painter, &mut bars, &mut icons)?;
             }
+            // Enter held down to skip the film must never answer the offer too, nor go through the tour that comes after it.
+            if m.message == WM_KEYDOWN && m.wParam.0 == 0x0D && m.lParam.0 & (1 << 30) != 0 && (scene.as_ref().is_some_and(|s| s.is(m.hwnd)) || welcome.as_ref().is_some_and(|w| w.is(m.hwnd))) {
+                continue;
+            }
             // (What a key types comes as a message of its own, for a panel that has the keyboard.)
             _ = TranslateMessage(&m);
             DispatchMessageW(&m);
@@ -2872,7 +2878,7 @@ fn run() -> Result<()> {
                 if let Some(open) = scene.as_mut().filter(|s| s.is(h)) {
                     film = Some(Said::Nothing);
                     let said = open.hear(&e, &painter)?;
-                    if matches!(said, Said::Close | Said::Scene(_)) && let Some(gone) = scene.take() {
+                    if matches!(said, Said::Close | Said::Scene(_)) && let Some(mut gone) = scene.take() {
                         gone.leave();
                         if let Some(bar) = bars.first_mut() {
                             bar.bin(gone);
@@ -2915,7 +2921,10 @@ fn run() -> Result<()> {
                         Said::Nothing | Said::Scene(_) => {}
                         Said::Close | Said::Settings if touring => {
                             welcomed(&mut pins, (!trial || has("--data")).then_some(&*data));
-                            if let Some(gone) = welcome.take() {
+                            if let Some(mut gone) = welcome.take() {
+                                if let Some(bar) = bars.first_mut() {
+                                    gone.finish(&painter, bar)?;
+                                }
                                 gone.leave();
                                 if let Some(bar) = bars.first_mut() {
                                     bar.bin(gone);
@@ -4067,6 +4076,7 @@ fn run() -> Result<()> {
             mind.float.keep(&mut pins, (!trial || has("--data")).then_some(&*data));
             sheet.iter_mut().for_each(Sheet::watch);
             welcome.iter_mut().try_for_each(|open| open.watch(&painter, &chosen))?;
+            scene.iter_mut().try_for_each(Scene::watch)?;
             // The waves move while they are there to be seen and something sounds. Asked here, as `settle`:
             // whatever changes it has nobody to tell.
             let heard = songs || !heard.is_some_and(|s| s.muted);

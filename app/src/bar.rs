@@ -21,6 +21,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
 use windows::UI::Color;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
@@ -460,6 +461,8 @@ pub struct Bar {
     kept: bool,
     /// What is leaving (fading, shrinking), kept until it has gone.
     gone: Vec<Box<dyn Any>>,
+    /// The character, on its way in from the welcome tour, and until when.
+    guest: Option<(Instant, Box<dyn Any>)>,
     /// What is dragged from other programs is heard of (`crate::drops`), while its window is there.
     pub drops: Option<lumbak_platform::drops::Accepts>,
     /// Last: its windows go after what was drawn in them.
@@ -525,7 +528,7 @@ impl Bar {
         let loud = loud::Loud::new(painter, &face, scale, px(high), edge, accent::LIVE)?;
         let asked = resume::Asked::new(painter, scale, px(high))?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, talk: Default::default(), news, joint: joined::Joint::new(painter)?, gone: Vec::new() };
+        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, talk: Default::default(), news, joint: joined::Joint::new(painter)?, gone: Vec::new(), guest: None };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -601,6 +604,24 @@ impl Bar {
         self.gone.clear();
         self.unveil();
         self.withdraw();
+        if self.guest.as_ref().is_some_and(|guest| guest.0 > Instant::now()) {
+            tidy_soon();
+        } else {
+            self.guest = None;
+        }
+    }
+
+    /// Keep `thing` for that long, whatever else leaves meanwhile: `bin` is only for what goes at once.
+    fn welcome(&mut self, thing: impl Any, stays: Duration) {
+        self.guest = Some((Instant::now() + stays, Box::new(thing)));
+        tidy_soon();
+    }
+
+    /// Where on the screen somebody who comes from outside lands: the main pill, or the end of the bar that Start is at.
+    fn landing(&self) -> Shape {
+        let [_, pill, apps, ..] = self.shapes();
+        let side = apps.w.min(apps.h);
+        if pill.w.min(pill.h) > 0.0 { pill } else { Shape { w: side, h: side, ..apps } }
     }
 
     /// How wide the tray's icons and the glyphs are together, with what a flat bar has between them. (All that is "wide" of a

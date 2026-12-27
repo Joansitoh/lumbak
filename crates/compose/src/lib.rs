@@ -54,7 +54,7 @@ pub use tint::{Accent, Tint};
 pub use under::Under;
 pub use veil::Veil;
 pub use waves::{Sound, Waves};
-pub use window::Window;
+pub use window::{Window, moves};
 pub use words::Words;
 
 pub use windows::core::Result;

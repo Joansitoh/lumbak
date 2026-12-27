@@ -3,35 +3,27 @@
 //! settings, so leaving in the middle undoes nothing. Once closed, however it was, it is written down as seen
 //! (`State::welcomed`), and the settings' System page has it again.
 //!
-//! The character goes along: it welcomes, hops onto whatever is chosen, goes from one thing to know to the next, and is glad
-//! at the end. It is a [`Puppet`] of the compositor's, and moves by itself.
+//! The same little bar carries the character all the way through. Its part of the window stays clear even mid-jump. And done
+//! with the tour, it leaps from that bar to the real one ([`Welcome::finish`]).
 use super::*;
-use lumbak_compose::{PAINTS, Puppet, Foothold};
+use super::tour::{self, Frame, Lookout, Mood};
+use lumbak_compose::{Berth, Foothold, Mote, PAINTS, Puppet, Swing, ball};
 use lumbak_core::accent::{Accent, PRESETS};
-use lumbak_core::gesture::{self, Gesture};
+use lumbak_core::edge::Edge;
 use lumbak_core::settings::{Glass, Look};
 use std::time::{Duration, Instant};
 
-const SIZE: (f32, f32) = (720.0, 548.0);
+const SIZE: (f32, f32) = (720.0, 656.0);
 /// From the window's edges to what is in it, and where that starts under a step's name.
 const EDGE: f32 = 40.0;
-const FIRST: f32 = 104.0;
+const FIRST: f32 = 242.0;
 /// The buttons' strip along the bottom.
 const FOOT: f32 = 76.0;
 /// The picture of a thing to know.
 const PICTURE: f32 = 150.0;
-/// How far a step travels as it comes and goes.
-const WAY: f32 = 28.0;
-
-const WAKE: &str = include_str!("../../../../assets/brand/transparent/wake.svg");
-const HOPS: &str = include_str!("../../../../assets/brand/transparent/notify.svg");
-const SMILE: &str = include_str!("../../../../assets/brand/transparent/success.svg");
-const IDLE: &str = include_str!("../../../../assets/brand/transparent/idle.svg");
-const CLICK: &str = include_str!("../../../../assets/brand/transparent/click.svg");
-
-/// How big the character is beside what there is to choose, and how long it stays at each thing to know, ms.
-const SMALL: f32 = 84.0;
-const STAY: u32 = 2600;
+const SMALL: f32 = 116.0;
+const BIG: f32 = 206.0;
+const STAY: u32 = 1880;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Step {
@@ -139,8 +131,8 @@ impl Plan<'_> {
                 self.word(pen, what, ((w - wide) / 2.0).round(), self.px(y), inner)?;
             }
         } else {
-            self.word(Pen::Title, name, x, self.px(42.0), inner)?;
-            self.word(Pen::Dim, line, x, self.px(74.0), inner)?;
+            self.word(Pen::Title, name, x, self.px(180.0), inner)?;
+            self.word(Pen::Dim, line, x, self.px(212.0), inner)?;
         }
         match step {
             Step::Hello => {}
@@ -178,7 +170,7 @@ impl Plan<'_> {
             }
             Step::Ready => {
                 let wide = self.px(460.0).min(inner);
-                self.rows(((w - wide) / 2.0).round(), self.px(330.0), wide, &[(
+                self.rows(((w - wide) / 2.0).round(), self.px(372.0), wide, &[(
                     say("Start with Windows", "Iniciar con Windows"),
                     say("The bar is there when you sign in.", "La barra está ahí al iniciar sesión."),
                     Control::Switch(chosen.start_with_windows, Some(Settings { start_with_windows: !chosen.start_with_windows, ..chosen.clone() })),
@@ -320,66 +312,159 @@ impl Plan<'_> {
 /// How big the character is in that step and where its name goes under it. None: it is a small one, beside what there is.
 fn stands(step: Step) -> Option<(f32, f32)> {
     match step {
-        Step::Hello => Some((236.0, 300.0)),
-        Step::Ready => Some((190.0, 236.0)),
+        Step::Hello => Some((BIG, 250.0)),
+        Step::Ready => Some((BIG, 258.0)),
         _ => None,
     }
 }
 
-/// The user has Windows move things. (With that off the character is there, and still.)
-pub fn moves() -> bool {
-    let mut on = windows::core::BOOL(1);
-    _ = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut on).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
-    on.as_bool()
-}
+/// (With that off the character is there, and still.)
+pub use lumbak_compose::moves;
 
-/// Where the character stands in that step, one place after another: on the look or the color in use, under the glass
-/// (`glass`: that was chosen last), or by the name of each thing to know. `spots`: what there is to click in the step.
+/// All landings and the whole path between them fit above the first line of text.
 fn places(step: Step, spots: &[(Shape, Act)], chosen: &Settings, glass: bool, (scale, w): (f32, f32)) -> Vec<Foothold> {
-    let px = |v: f32| (v * scale).round();
-    if let Some((side, name)) = stands(step) {
-        return vec![Foothold { mid: w / 2.0, foot: (name - 0.224 * side) * scale, side: side * scale }];
+    if let Some((side, _)) = stands(step) {
+        return vec![Foothold { mid: w / 2.0, foot: 146.0 * scale, side: side * scale }];
     }
-    let small = |mid, foot| Foothold { mid, foot, side: SMALL * scale };
+    let small = |mid: f32| Foothold { mid: mid.clamp(124.0 * scale, w - 124.0 * scale), foot: 101.0 * scale, side: SMALL * scale };
     if step == Step::Know {
-        return (0..3).map(|n| small(w - px(EDGE + 54.0), px(FIRST) + n as f32 * (px(CARD.0) + 2.0 * px(8.0) + px(9.0)) + px(50.0))).collect();
+        return [-186.0, 0.0, 186.0].map(|x| small(w / 2.0 + x * scale)).to_vec();
     }
-    // (The glass has its choices after the accents, and each has one that is as things are.)
     let glass = glass && step == Step::Colour && !chosen.look.flat();
     let is = |spot: &&(Shape, Act)| matches!(&spot.1, Act::Become(to) if to == chosen);
-    let on = if glass { spots.iter().rfind(is) } else { spots.iter().find(is) }.or(spots.first()).map_or(Shape { x: 0.0, y: 0.0, w, h: 0.0, r: 0.0 }, |spot| spot.0);
-    vec![if glass {
-        Foothold { mid: on.x + on.w / 2.0, foot: on.y + on.h + px(122.0), side: 130.0 * scale }
-    } else if step == Step::Colour {
-        small(on.x + on.w / 2.0, px(FIRST))
-    } else {
-        small(on.x + on.w - px(46.0), on.y)
-    }]
+    let at = if glass { spots.iter().rfind(is) } else { spots.iter().find(is) };
+    let mid = at.map_or(w / 2.0, |(at, _)| at.x + at.w / 2.0);
+    // Each swatch gets a distinct landing even near the close button.
+    vec![small(if !glass && step == Step::Colour { w / 2.0 + (mid - w / 2.0) * 0.78 } else { mid })]
 }
 
-fn gestures(all: &[&'static str]) -> Vec<Gesture<'static>> {
-    all.iter().filter_map(|svg| gesture::read(svg)).collect()
+/// Where the leap to the real bar lands, whole on a screen `wide` px across, and where it goes in: the middle of what is at
+/// `on`.
+fn landing(on: Shape, scale: f32, edge: Edge, wide: f32) -> [Foothold; 2] {
+    let (mid, middle, side) = (on.x + on.w / 2.0, on.y + on.h / 2.0, 76.0 * scale);
+    let into = Foothold { mid, foot: middle, side: 0.01 };
+    // (There is only something to stand on where the bar is at the bottom.)
+    let foot = if edge == Edge::Bottom { on.y } else { middle + 12.0 * scale };
+    [Foothold { mid: mid.clamp(side * 0.5, wide - side * 0.5), foot, side }, into]
 }
 
-/// What it does as it comes to that step, once it has landed, and then goes on doing.
-fn arrives(step: Step) -> Vec<Gesture<'static>> {
-    let mut all = vec![Gesture::rest(Puppet::HOP)];
+fn reaction(step: Step, glass: bool) -> Mood {
     match step {
-        Step::Hello => all.extend(gestures(&[HOPS])),
-        Step::Look | Step::Colour => all.extend(gestures(&[CLICK])),
-        Step::Know => {
-            for _ in 0..2 {
-                let click = gestures(&[CLICK]);
-                let rest = STAY.saturating_sub(click.iter().map(|g| g.ms).sum());
-                all.extend(click);
-                all.push(Gesture::rest(rest + Puppet::HOP));
-            }
-            all.extend(gestures(&[CLICK]));
-        }
-        Step::Ready => all.extend(gestures(&[SMILE])),
+        Step::Hello => Mood::Wake,
+        Step::Ready => Mood::Delight,
+        Step::Colour if glass => Mood::Play,
+        Step::Colour => Mood::Delight,
+        Step::Know | Step::Look => Mood::Nod,
     }
-    all.extend(gestures(&[IDLE]));
-    all
+}
+
+/// Four islands, five apps and the status marks. The same shapes join into a single bar and split again.
+struct Model {
+    shapes: Vec<(Plate, Color)>,
+    glow: Mote,
+    accent: Color,
+    lit: bool,
+    ring: Plate,
+}
+
+fn miniature(step: Step, chosen: &Settings, scale: f32, w: f32) -> Vec<(Shape, Color)> {
+    let (flat, split) = (chosen.look.flat(), chosen.look == Look::Islands);
+    let large = stands(step).is_some();
+    let k = if large { 0.76 } else { 1.0 };
+    let width = if flat { 596.0 } else { 544.0 } * k;
+    let left = (w / scale - width) / 2.0;
+    let y = if large { 158.0 } else { 111.0 };
+    let h = if large { 32.0 } else { 26.0 };
+    let gap = if split { 7.0 } else { 0.0 };
+    let glass = !flat && chosen.islands_glass == Glass::Liquid;
+    let ground = match chosen.look {
+        Look::Windows10 => Color { A: 245, R: 12, G: 12, B: 14 },
+        Look::Windows81 => Color { A: 255, R: 43, G: 108, B: 158 },
+        Look::Windows7 => Color { A: 160, R: 89, G: 141, B: 190 },
+        _ if glass => Color { A: 48, ..WHITE },
+        _ => Color { A: 244, R: 44, G: 50, B: 66 },
+    };
+    let mut shapes = Vec::new();
+    let mut place = |x: f32, wide: f32, high: f32, radius: f32, tint| {
+        let px = |v: f32| (v * scale).round();
+        shapes.push((Shape { x: px(left + x), y: px(y + (h - high) / 2.0), w: px(left + x + wide) - px(left + x), h: px(high), r: px(radius) }, tint));
+    };
+    let mut x = 0.0;
+    for fraction in [0.23, 0.42, 0.18, 0.17] {
+        let wide = (width - 3.0 * gap) * fraction;
+        place(x, wide, h, if split { h / 2.0 } else { 0.0 }, ground);
+        x += wide + gap;
+    }
+    let light = Color { A: 202, ..WHITE };
+    place(14.0, if flat { 12.0 } else { 0.23 * width - 32.0 }, if flat { 12.0 } else { 5.0 }, if flat { 1.0 } else { 2.5 }, accent::now());
+    let start = if flat { 48.0 } else { width * 0.44 - 53.0 };
+    for n in 0..5 {
+        place(start + 24.0 * n as f32, 12.0, 12.0, if flat { 1.0 } else { 4.0 }, if n == 1 { accent::now() } else { light });
+    }
+    for n in 0..3 {
+        place(width * 0.74 - 14.0 + 13.0 * n as f32, 5.0, 5.0, 2.5, light);
+    }
+    place(width * 0.91 - 16.0, 32.0, 5.0, 2.5, light);
+    shapes
+}
+
+impl Model {
+    fn glow_at(body: &Body, mid: f32, large: bool) -> Berth {
+        let scale = body.scale;
+        let (y, w, h) = if large { (132.0, 670.0, 388.0) } else { (94.0, 490.0, 236.0) };
+        Berth { mid: (mid, y * scale), size: (w * scale, h * scale) }
+    }
+
+    fn glow(painter: &Painter, body: &Body, at: Berth) -> Result<Mote> {
+        let halo = Mote::new(painter, (192.0, 192.0), at, |dc| {
+            let ink = |a| Color { A: a, ..accent::now() };
+            ball(dc, Shape { w: 192.0, h: 192.0, ..Shape::default() }, (0.5, 0.5), &[(0.0, ink(78)), (0.48, ink(28)), (1.0, ink(0))])
+        })?;
+        body.stage.visual().Children()?.InsertAtBottom(halo.visual())?;
+        if body.moves {
+            halo.visual().SetOpacity(0.0)?;
+            halo.show(1.0, 260)?;
+        }
+        Ok(halo)
+    }
+
+    fn new(painter: &Painter, step: Step, chosen: &Settings, body: &Body) -> Result<Self> {
+        let mut shapes = Vec::new();
+        for (at, tint) in miniature(step, chosen, body.scale, body.size.0) {
+            let from = if body.moves { Shape { x: body.size.0 / 2.0, w: 1.0, ..at } } else { at };
+            let plate = Plate::new(painter, from, tint)?;
+            body.stage.visual().Children()?.InsertAtTop(plate.visual())?;
+            plate.go(at)?;
+            shapes.push((plate, tint));
+        }
+        let ring = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 1.0, h: 1.0, r: 0.0 }, Color { A: 0, ..WHITE })?;
+        ring.edge_of(painter, 2.0 * body.scale, accent::LIVE)?;
+        let ring = ring.hidden()?;
+        body.stage.visual().Children()?.InsertAtTop(ring.visual())?;
+        let glow = Self::glow(painter, body, Self::glow_at(body, body.size.0 / 2.0, stands(step).is_some()))?;
+        Ok(Self { shapes, ring, glow, accent: accent::now(), lit: false })
+    }
+
+    fn set(&mut self, step: Step, chosen: &Settings, body: &Body, target: Option<Shape>) -> Result<()> {
+        for ((plate, was), (at, tint)) in self.shapes.iter_mut().zip(miniature(step, chosen, body.scale, body.size.0)) {
+            if at != plate.to() {
+                if body.moves { plate.go(at)? } else { plate.put(at)? }
+            }
+            if *was != tint {
+                if body.moves { plate.tint(tint)? } else { plate.tint_now(tint)? }
+                *was = tint;
+            }
+        }
+        if let Some(at) = target && at != self.ring.to() {
+            if !body.moves || !self.lit { self.ring.put(at)? } else { self.ring.go(at)? }
+        }
+        if self.lit != target.is_some() {
+            self.lit = target.is_some();
+            let seen = if self.lit { 1.0 } else { 0.0 };
+            if body.moves { self.ring.fade_after(if self.lit { 220 } else { 0 }, seen)? } else { self.ring.visual().SetOpacity(seen)? }
+        }
+        Ok(())
+    }
 }
 
 /// The step, the strip under it, and the cross: by their number in `Body::leaves`.
@@ -393,17 +478,41 @@ struct Body {
     scale: f32,
     size: (f32, f32),
     texts: [Text; 7],
-    leaves: [Leaf; PARTS],
+    moves: bool,
+    stage: Surface,
+    shift: f32,
+    leaves: [Frame; PARTS],
 }
 
 impl Body {
+    /// The bar, character and words move as one, so even a reversal cannot take one over another.
+    fn shift(step: Step, scale: f32) -> f32 {
+        (scale * match step { Step::Hello => 118.0, Step::Ready => 52.0, _ => 0.0 }).round()
+    }
+
+    fn local(&self, (x, y): (f32, f32)) -> (f32, f32) {
+        (x, y - self.shift)
+    }
+
     fn new(painter: &Painter, window: &Window, step: Step, chosen: &Settings) -> Result<Body> {
         let (size, on) = (window.fit(SIZE.0, SIZE.1), window.scale());
         let scale = on * (size.0 / (SIZE.0 * on)).min(size.1 / (SIZE.1 * on)).min(1.0);
         let texts = pens(painter, scale, 24.0)?;
-        let leaf = |n| Body::leaf(painter, window, n, step, chosen, &texts, scale, size);
+        let moves = moves();
+        let stage = Surface::new(painter, 1, 1)?;
+        let shift = Self::shift(step, scale);
+        stage.place(0.0, shift)?;
+        window.hold(stage.visual())?;
+        let leaf = |n| Body::leaf(painter, n, step, chosen, &texts, scale, size);
         let leaves = [leaf(0)?, leaf(1)?, leaf(2)?];
-        Ok(Body { on, scale, size, texts, leaves })
+        stage.visual().Children()?.InsertAtTop(leaves[STEP].back.visual())?;
+        window.hold(leaves[STRIP].back.visual())?;
+        window.hold(leaves[2].back.visual())?;
+        if moves {
+            leaves[STEP].enter(scale, 40)?;
+            leaves[STRIP].enter(scale, 110)?;
+        }
+        Ok(Body { on, scale, size, texts, moves, stage, shift, leaves })
     }
 
     /// Where that part is in the window.
@@ -432,26 +541,57 @@ impl Body {
         Ok(plan)
     }
 
-    #[expect(clippy::too_many_arguments)]
-    fn leaf(painter: &Painter, window: &Window, n: usize, step: Step, chosen: &Settings, texts: &[Text; 7], scale: f32, size: (f32, f32)) -> Result<Leaf> {
+    fn areas(n: usize, step: Step, plan: &Plan, at: Shape) -> Vec<Shape> {
+        let whole = Shape { x: 0.0, y: 0.0, ..at };
+        if n != STEP {
+            return vec![whole];
+        }
+        let stripe = |y, h| Shape { y, h, ..whole };
+        let px = |v| plan.px(v);
+        let title = stands(step).map_or(180.0, |(_, y)| y);
+        let mut areas = vec![stripe(px(title - 21.0), px(42.0)), stripe(px(title + 16.0), px(34.0))];
+        match step {
+            Step::Look => {
+                for row in [&plan.spots[..2], &plan.spots[2..]] {
+                    areas.push(stripe(row[0].0.y - px(25.0), px(25.0)));
+                    areas.extend(row.iter().map(|(at, _)| *at));
+                }
+            }
+            Step::Colour => {
+                let end = px(FIRST) + px(ROW);
+                areas.push(stripe(px(FIRST), px(ROW)));
+                if let Some((card, _)) = plan.spots.last().filter(|(at, _)| at.h > px(ROW)) {
+                    areas.push(stripe(card.y, card.h));
+                    areas.push(stripe(card.y + card.h, px(44.0)));
+                } else {
+                    areas.push(stripe(end, px(44.0)));
+                }
+            }
+            Step::Know | Step::Ready => areas.extend(plan.fills.iter().filter(|(shape, _)| shape.w > px(400.0)).map(|(shape, _)| *shape)),
+            Step::Hello => {}
+        }
+        areas
+    }
+
+    fn leaf(painter: &Painter, n: usize, step: Step, chosen: &Settings, texts: &[Text; 7], scale: f32, size: (f32, f32)) -> Result<Frame> {
         let at = Body::at(n, scale, size);
-        let leaf = Leaf::new(painter, Body::plan(n, step, chosen, texts, scale, size)?, at.w, at.h)?;
-        leaf.back.place(at.x, at.y)?;
-        window.hold(leaf.back.visual())?;
-        Ok(leaf)
+        let plan = Body::plan(n, step, chosen, texts, scale, size)?;
+        let areas = Body::areas(n, step, &plan, at);
+        Frame::new(painter, plan, at, &areas)
     }
 
     /// What can be clicked at that point: the part, and which of its spots.
     fn under(&self, x: f32, y: f32) -> Option<(usize, usize)> {
         (0..PARTS).rev().find_map(|n| {
             let at = Body::at(n, self.scale, self.size);
+            let y = if n == STEP { y - self.shift } else { y };
             self.leaves[n].spots.iter().position(|(spot, _)| inside(spot, x - at.x, y - at.y)).map(|i| (n, i))
         })
     }
 }
 
 /// Where the keys take the light from `lit`: to the next thing to click in all of `leaves`, or `back` to the one before.
-pub(super) fn turn(leaves: &[Leaf], lit: Option<(usize, usize)>, back: bool) -> (usize, usize) {
+pub(super) fn turn(leaves: &[Frame], lit: Option<(usize, usize)>, back: bool) -> (usize, usize) {
     let all: Vec<_> = leaves.iter().enumerate().flat_map(|(n, leaf)| (0..leaf.spots.len()).map(move |i| (n, i))).collect();
     // (From nowhere, the first; or the last, going back.)
     let from = lit.and_then(|hot| all.iter().position(|p| *p == hot));
@@ -480,6 +620,12 @@ pub struct Welcome {
     /// It is minimised, and the character is not there.
     away: bool,
     puppet: Option<Puppet>,
+    model: Model,
+    arrived: Instant,
+    done: bool,
+    /// How many clicks there have been on it.
+    pats: usize,
+    lookout: Lookout,
     /// Where it stands, or goes by.
     places: Vec<Foothold>,
     /// The glass was the last thing chosen, and not the color.
@@ -504,14 +650,22 @@ impl Welcome {
     fn new(engine: &Engine, painter: &Painter, chosen: &Settings, monitor: RECT) -> Result<Welcome> {
         let (window, step) = (Window::new(engine, Some(heard), title(), monitor, PANE)?, Step::Hello);
         let body = Body::new(painter, &window, step, chosen)?;
-        let mut tour = Welcome { step, held: None, pointer: None, hot: None, keyed: false, away: false, puppet: None, places: Vec::new(), glass: false, body, gone: Vec::new(), window };
-        tour.stand(painter, chosen, &[WAKE, HOPS, IDLE])?;
+        let model = Model::new(painter, step, chosen, &body)?;
+        let mut tour = Welcome { step, model, done: false, pats: 0, lookout: Lookout::default(), arrived: Instant::now(), held: None, pointer: None, hot: None, keyed: false, away: false, puppet: None, places: Vec::new(), glass: false, body, gone: Vec::new(), window };
+        tour.places = tour.places(chosen);
+        // It comes up out of the little bar, still half asleep.
+        let place = tour.places[0];
+        tour.appear(painter, if tour.body.moves { Foothold { side: 1.0, ..place } } else { place })?;
+        if let Some(puppet) = &tour.puppet && tour.body.moves {
+            puppet.hop(&[place], 0)?;
+            Mood::Wake.say(puppet, 0)?;
+        }
         Ok(tour)
     }
 
-    /// It goes, as Windows has windows go. (To be kept until it has gone, as `Sheet::leave`.)
+    /// It fades away. (To be kept until it has gone, as `Sheet::leave`.)
     pub fn leave(&self) {
-        unsafe { _ = ShowWindow(self.window.hwnd(), SW_HIDE) };
+        self.window.leave();
     }
 
     pub fn is(&self, h: HWND) -> bool {
@@ -524,7 +678,9 @@ impl Welcome {
         (self.held, self.hot, self.keyed) = (None, None, false);
         self.gone.clear();
         self.body = Body::new(painter, &self.window, self.step, chosen)?;
-        self.stand(painter, chosen, &[IDLE])
+        self.model = Model::new(painter, self.step, chosen, &self.body)?;
+        self.update_model(chosen)?;
+        self.stand(painter, chosen)
     }
 
     fn places(&self, chosen: &Settings) -> Vec<Foothold> {
@@ -532,48 +688,112 @@ impl Welcome {
     }
 
     /// The character, new, where it belongs; or none, while it can't be seen.
-    fn stand(&mut self, painter: &Painter, chosen: &Settings, does: &[&'static str]) -> Result<()> {
+    fn stand(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
         self.places = self.places(chosen);
         self.puppet = None;
-        if !self.away {
-            let side = (stands(Step::Hello).map_or(SMALL, |hello| hello.0) * self.body.scale).round();
-            let does = if moves() { gestures(does) } else { Vec::new() };
-            let puppet = Puppet::new(painter, side, Color { A: 255, ..PANE }, self.places[0], &does)?;
-            self.window.hold(puppet.visual())?;
-            self.puppet = Some(puppet);
+        if self.away { Ok(()) } else { self.appear(painter, self.places[0]) }
+    }
+
+    fn appear(&mut self, painter: &Painter, at: Foothold) -> Result<()> {
+        let puppet = tour::character(painter, BIG * self.body.scale, at, self.body.moves)?;
+        self.body.stage.visual().Children()?.InsertAtTop(puppet.visual())?;
+        if self.body.moves {
+            puppet.watch(self.pointer.map(|at| self.body.local(at)))?;
         }
+        self.puppet = Some(puppet);
         Ok(())
     }
 
-    /// It goes where it belongs now, if that is elsewhere, and does what it does there.
+    fn update_model(&mut self, chosen: &Settings) -> Result<()> {
+        let spots = &self.body.leaves[STEP].spots;
+        let is = |spot: &&(Shape, Act)| matches!(&spot.1, Act::Become(to) if to == chosen);
+        let selected = match self.step {
+            Step::Look => spots.iter().find(is),
+            Step::Colour if self.glass && !chosen.look.flat() => spots.iter().rfind(is),
+            Step::Colour => spots.iter().find(|spot| spot.0.h < ROW * self.body.scale && is(spot)),
+            _ => None,
+        };
+        self.model.set(self.step, chosen, &self.body, selected.map(|s| s.0))
+    }
+
     fn go(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
+        self.update_model(chosen)?;
         let to = self.places(chosen);
-        if to == self.places || self.puppet.is_none() {
+        // (Where it goes by several, the light is under all of them.)
+        let mid = to.iter().map(|at| at.mid).sum::<f32>() / to.len() as f32;
+        let at = Model::glow_at(&self.body, mid, stands(self.step).is_some());
+        if self.model.accent != accent::now() || !self.body.moves && self.model.glow.to() != at {
+            let new = Model::glow(painter, &self.body, at)?;
+            let old = std::mem::replace(&mut self.model.glow, new);
+            self.model.accent = accent::now();
+            if self.body.moves {
+                old.show(0.0, 240)?;
+                self.bin(old);
+            }
+        } else if self.model.glow.to() != at {
+            self.model.glow.go(at, Swing::slow(0.074))?;
+        }
+        let Some(puppet) = &self.puppet else { return Ok(()) };
+        if to == self.places {
             return Ok(());
         }
-        if !moves() {
-            return self.stand(painter, chosen, &[]);
+        if !self.body.moves {
+            return self.stand(painter, chosen);
         }
+        self.arrived = Instant::now();
         self.places = to;
-        self.does(painter, &arrives(self.step))?;
-        self.puppet.as_ref().map_or(Ok(()), |puppet| puppet.hop(&self.places, STAY))
-    }
-
-    fn does(&mut self, painter: &Painter, all: &[Gesture]) -> Result<()> {
-        if let Some(puppet) = &mut self.puppet
-            && moves()
-        {
-            let old = puppet.play(painter, all)?;
-            self.bin(old);
+        puppet.hop(&self.places, STAY)?;
+        reaction(self.step, self.glass).say(puppet, 300)?;
+        if self.step == Step::Know {
+            for (i, (_, card)) in self.body.leaves[STEP].pieces.iter().skip(2).enumerate() {
+                card.back.bounce(340 + i as u32 * (Puppet::HOP + STAY))?;
+            }
         }
         Ok(())
     }
 
-    /// The character is there only while it can be seen. Asked at every turn of the loop.
+    fn landing(&self) -> Foothold {
+        let ms = self.arrived.elapsed().as_millis() as usize;
+        self.places[(ms / (Puppet::HOP + STAY) as usize).min(self.places.len() - 1)]
+    }
+
+    /// Closed with Done, the character leaves the window for the real bar: it leaps over, lands on it, goes in, and the
+    /// apps feel it one after another. It is on the bars' own window, which lets every click through, for less than a second.
+    /// Escape, Skip and the cross simply close.
+    pub fn finish(&mut self, painter: &Painter, bar: &mut Bar) -> Result<()> {
+        if !self.done || !self.body.moves {
+            return Ok(());
+        }
+        let Some(puppet) = self.puppet.take() else { return Ok(()) };
+        // The very same one, and where it was: only what it counts from changes.
+        let (corner, screen) = (self.window.at(), &bar.screen);
+        let (x, y) = ((corner.left - screen.rect.left) as f32, (corner.top - screen.rect.top) as f32 + self.body.shift);
+        let over = Surface::new(painter, 1, 1)?;
+        over.place(x, y)?;
+        puppet.uproot()?;
+        over.visual().Children()?.InsertAtTop(puppet.visual())?;
+        screen.over(over.visual())?;
+        let [on, into] = landing(bar.landing(), screen.scale, screen.edge, screen.size().0).map(|at| Foothold { mid: at.mid - x, foot: at.foot - y, ..at });
+        // (Going up, or aside, a high one would leave the screen.)
+        puppet.leap(self.landing().mid, if screen.edge == Edge::Bottom { 0.62 } else { 0.1 }, on, into)?;
+        // (A long bar's wave stops after twelve.)
+        for (i, tile) in bar.tiles.iter().take(12).enumerate() {
+            tile.bounce(Puppet::LANDS + 20 + i as u32 * 32)?;
+        }
+        bar.welcome((puppet, over), Duration::from_millis(u64::from(Puppet::LEAP)));
+        Ok(())
+    }
+
+    /// The character is there only while it can be seen, and looks at the pointer wherever it is. Asked at every turn of the
+    /// loop.
     pub fn watch(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
         let away = unsafe { IsIconic(self.window.hwnd()) }.as_bool();
         if std::mem::replace(&mut self.away, away) != away {
-            self.stand(painter, chosen, &[IDLE])?;
+            self.stand(painter, chosen)?;
+        }
+        self.lookout.keep(self.body.moves && !away && self.pointer.is_none());
+        if let (Some(at), Some(puppet)) = (self.lookout.sees(&self.window), &self.puppet) {
+            puppet.watch(Some(self.body.local(at)))?;
         }
         Ok(())
     }
@@ -591,9 +811,22 @@ impl Welcome {
     /// The settings are these now: what shows a choice goes to its place, and what is painted with it comes through itself.
     pub fn tell(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
         for n in 0..PARTS {
-            let Body { scale, size, texts, leaves, .. } = &mut self.body;
+            let Body { scale, size, texts, leaves, moves, stage, .. } = &mut self.body;
             let plan = Body::plan(n, self.step, chosen, texts, *scale, *size)?;
-            let gone = leaves[n].tell(painter, plan, Body::at(n, *scale, *size).h, false)?;
+            let at = Body::at(n, *scale, *size);
+            let areas = Body::areas(n, self.step, &plan, at);
+            if !leaves[n].pieces.iter().map(|(area, _)| area).eq(&areas) {
+                let new = Frame::new(painter, plan, at, &areas)?;
+                stage.visual().Children()?.InsertBelow(new.back.visual(), self.model.ring.visual())?;
+                let old = std::mem::replace(&mut leaves[n], new);
+                if *moves {
+                    leaves[n].enter(*scale, 40)?;
+                    old.back.leave()?;
+                    self.bin(old);
+                }
+                continue;
+            }
+            let gone = leaves[n].tell(painter, plan, *moves)?;
             if !gone.is_empty() {
                 self.bin(gone);
             }
@@ -604,16 +837,28 @@ impl Welcome {
 
     /// Another step: it comes from its side, and the one there leaves by the other.
     fn turn(&mut self, painter: &Painter, chosen: &Settings, to: Step) -> Result<()> {
-        let way = (WAY * self.body.scale).round() * if to as usize > self.step as usize { 1.0 } else { -1.0 };
+        let way = (36.0 * self.body.scale).round() * if to as usize > self.step as usize { 1.0 } else { -1.0 };
         (self.step, self.glass) = (to, false);
         let Body { scale, size, texts, .. } = &self.body;
-        let new = Body::leaf(painter, &self.window, STEP, to, chosen, texts, *scale, *size)?;
-        new.back.enter(way, 0.0)?;
+        let new = Body::leaf(painter, STEP, to, chosen, texts, *scale, *size)?;
+        self.body.stage.visual().Children()?.InsertBelow(new.back.visual(), self.model.ring.visual())?;
+        let shift = Body::shift(to, *scale);
+        if self.body.shift != shift {
+            self.body.shift = shift;
+            if self.body.moves {
+                self.body.stage.slide(0.0, shift)?;
+                if let Some(puppet) = &self.puppet {
+                    puppet.watch(self.pointer.map(|at| self.body.local(at)))?;
+                }
+            } else {
+                self.body.stage.place(0.0, shift)?;
+            }
+        }
         let old = std::mem::replace(&mut self.body.leaves[STEP], new);
-        old.back.exit(-way, 0.0)?;
-        self.bin(old);
-        if let Some(puppet) = &self.puppet {
-            puppet.rise()?;
+        if self.body.moves {
+            self.body.leaves[STEP].enter(self.body.scale, 32)?;
+            old.back.exit(-way, 0.0)?;
+            self.bin(old);
         }
         // The light stays on the strip's button for the keys, and goes under the pointer for the pointer.
         if !self.keyed {
@@ -631,7 +876,7 @@ impl Welcome {
         let pressed = self.hot.is_some_and(|hot| self.held == Some(Held::Thing(hot)));
         for (n, leaf) in self.body.leaves.iter_mut().enumerate() {
             let on = self.hot.filter(|hot| hot.0 == n).map(|hot| (leaf.spots[hot.1].0, pressed));
-            leaf.light.go(on, self.body.scale, false)?;
+            leaf.light(on, self.body.scale, self.body.moves)?;
         }
         Ok(())
     }
@@ -639,6 +884,9 @@ impl Welcome {
     fn point(&mut self, at: Option<(f32, f32)>) -> Result<()> {
         (self.pointer, self.keyed) = (at, false);
         self.hot = at.and_then(|(x, y)| self.body.under(x, y));
+        if self.body.moves && let Some(puppet) = &self.puppet {
+            puppet.watch(at.map(|at| self.body.local(at)))?;
+        }
         self.light()
     }
 
@@ -656,14 +904,28 @@ impl Welcome {
         // (Each choice holds all the settings there would be: as they are now, whatever was changed on the bar meanwhile.)
         self.tell(painter, chosen)?;
         match self.body.leaves[n].spots.get(i).map(|spot| spot.1.clone()) {
-            Some(Act::Become(to)) if to != *chosen => {
-                self.glass = to.islands_glass != chosen.islands_glass;
-                if self.step == Step::Ready {
-                    self.does(painter, &gestures(&[SMILE, IDLE]))?;
+            Some(Act::Become(to)) => {
+                let frame = &self.body.leaves[n];
+                let at = frame.spots[i].0;
+                self.glass = self.step == Step::Colour && at.h > ROW * self.body.scale;
+                if self.body.moves {
+                    if let Some((_, part)) = frame.pieces.iter().find(|(area, _)| inside(area, at.x, at.y)) {
+                        part.back.bounce(0)?;
+                    }
+                    if let Some(puppet) = &self.puppet {
+                        reaction(self.step, self.glass).say(puppet, 0)?;
+                    }
+                }
+                if to == *chosen {
+                    self.go(painter, chosen)?;
+                    return Ok(Said::Nothing);
                 }
                 Ok(Said::Chosen(to, true))
             }
-            Some(Act::Tour(ask)) => self.ask(painter, chosen, ask),
+            Some(Act::Tour(ask)) => {
+                self.done = n == STRIP && self.step == Step::Ready && ask == Ask::Leave;
+                self.ask(painter, chosen, ask)
+            }
             _ => Ok(Said::Nothing),
         }
     }
@@ -671,7 +933,7 @@ impl Welcome {
     /// Something happened in the window. What the loop has to do about it.
     pub fn hear(&mut self, e: &Event, painter: &Painter, chosen: &Settings) -> Result<Said> {
         // (In a trial the clicks are posted: Windows holds no pointer for them.)
-        let (h, trial) = (self.window.hwnd(), TRIAL.load(Relaxed));
+        let (h, trial) = (self.window.hwnd(), cfg!(test) || TRIAL.load(Relaxed));
         match *e {
             Event::Move(..) if self.held.is_some() && !trial && unsafe { GetCapture() } != h => self.let_go(painter, chosen)?,
             Event::Move(_, x, y) => {
@@ -685,6 +947,10 @@ impl Welcome {
             Event::Out(_) if !trial => self.point(None)?,
             Event::Press(_, x, y) => {
                 self.point(Some((x, y)))?;
+                if self.hot.is_none() && self.body.moves && tour::near(self.landing(), x, y - self.body.shift) && let Some(puppet) = &self.puppet {
+                    Mood::patted(self.pats).say(puppet, 0)?;
+                    self.pats += 1;
+                }
                 self.held = Some(self.hot.map_or(Held::Window(x, y), Held::Thing));
                 if !trial {
                     unsafe { SetCapture(h) };
@@ -693,7 +959,9 @@ impl Welcome {
             }
             Event::Click(_, x, y) => {
                 let held = self.held;
-                unsafe { _ = ReleaseCapture() };
+                if !trial {
+                    unsafe { _ = ReleaseCapture() };
+                }
                 self.let_go(painter, chosen)?;
                 self.point(Some((x, y)))?;
                 if let (Some(Held::Thing(down)), Some(up)) = (held, self.hot)
@@ -706,10 +974,19 @@ impl Welcome {
                 let lit = self.hot.filter(|_| self.keyed);
                 match key(self.step, code, lit.is_some(), shifted()) {
                     Does::Nothing => {}
-                    Does::Ask(ask) => return self.ask(painter, chosen, ask),
+                    Does::Ask(ask) => {
+                        self.done = self.step == Step::Ready && code == 0x0D;
+                        return self.ask(painter, chosen, ask);
+                    }
                     Does::Press => return lit.map_or(Ok(Said::Nothing), |hot| self.press(painter, chosen, hot)),
                     Does::Light(back) => {
                         (self.hot, self.keyed) = (Some(turn(&self.body.leaves, lit, back)), true);
+                        if let Some((n, i)) = self.hot && let Some(puppet) = &self.puppet && self.body.moves {
+                            let part = Body::at(n, self.body.scale, self.body.size);
+                            let at = self.body.leaves[n].spots[i].0;
+                            let y = part.y + at.y + at.h / 2.0 - if n == STEP { 0.0 } else { self.body.shift };
+                            puppet.watch(Some((part.x + at.x + at.w / 2.0, y)))?;
+                        }
                         self.light()?;
                     }
                 }
@@ -739,6 +1016,16 @@ impl Welcome {
     /// Click `n` of the made-up run, by the pointer's own way: down and up on the thing it is about.
     pub fn play(&self, n: usize, chosen: &Settings) {
         let Some((.., hand)) = PLAY.get(n) else { return };
+        let h = self.window.hwnd();
+        match hand {
+            Hand::Move(x, y) => return crate::EVENTS.with_borrow_mut(|q| q.push(Event::Move(h, x * self.body.scale, y * self.body.scale))),
+            Hand::Pat => {
+                let at = self.landing();
+                let (x, y) = (at.mid, self.body.shift + at.foot - at.side * 0.25);
+                return crate::EVENTS.with_borrow_mut(|q| q.extend([Event::Press(h, x, y), Event::Click(h, x, y)]));
+            }
+            _ => {}
+        }
         let does = |act: &Act| match (hand, act) {
             (Hand::On, Act::Tour(ask)) => *ask == self.step.main(),
             (Hand::Pick(is), Act::Become(to)) => is(to, chosen),
@@ -746,7 +1033,10 @@ impl Welcome {
         };
         let part = if matches!(hand, Hand::On) { STRIP } else { STEP };
         let Some((spot, _)) = self.body.leaves[part].spots.iter().find(|(_, act)| does(act)) else { return eprintln!("  that isn't there to click") };
-        let at = Body::at(part, self.body.scale, self.body.size);
+        let mut at = Body::at(part, self.body.scale, self.body.size);
+        if part == STEP {
+            at.y += self.body.shift;
+        }
         let (h, x, y) = (self.window.hwnd(), at.x + spot.x + spot.w / 2.0, at.y + spot.y + spot.h / 2.0);
         crate::EVENTS.with_borrow_mut(|q| q.extend([Event::Press(h, x, y), Event::Click(h, x, y)]));
     }
@@ -754,13 +1044,20 @@ impl Welcome {
 
 /// What the made-up hand clicks: the lit button, or the choice that makes the settings so (it is told those there are too).
 enum Hand {
+    Move(f32, f32),
+    Pat,
     On,
     Pick(fn(&Settings, &Settings) -> bool),
 }
 
 /// How long it waits before each, ms.
-const PLAY: [(u64, &str, Hand); 14] = [
-    (3400, "Start", Hand::On),
+const PLAY: &[(u64, &str, Hand)] = &[
+    (1100, "look left", Hand::Move(68.0, 130.0)),
+    (400, "then up", Hand::Move(320.0, 24.0)),
+    (400, "then right", Hand::Move(630.0, 194.0)),
+    (400, "a pat", Hand::Pat),
+    (1300, "and another", Hand::Pat),
+    (1200, "Start", Hand::On),
     (1500, "Base", Hand::Pick(|to, _| to.look == Look::Base)),
     (1600, "Windows 10", Hand::Pick(|to, _| to.look == Look::Windows10)),
     (1600, "Islands", Hand::Pick(|to, _| to.look == Look::Islands)),
@@ -770,11 +1067,11 @@ const PLAY: [(u64, &str, Hand); 14] = [
     (1300, "blurred", Hand::Pick(|to, _| to.islands_glass == Glass::Blur)),
     (1000, "Next: what to know", Hand::On),
     // (The character goes by the three of them.)
-    (7000, "Next: ready", Hand::On),
+    (6000, "Next: ready", Hand::On),
     (1100, "start with Windows, the other way", Hand::Pick(|to, is| to.start_with_windows != is.start_with_windows)),
     (900, "and back", Hand::Pick(|to, is| to.start_with_windows != is.start_with_windows)),
-    (1500, "Done", Hand::On),
-    (500, "it is gone", Hand::On),
+    (11_600, "left alone it dozed off: the pointer moves, and it wakes", Hand::Move(560.0, 470.0)),
+    (1400, "Done: it leaps to the real bar", Hand::On),
 ];
 
 /// `--fake-welcome`: it goes through the steps by itself, once open.
@@ -789,6 +1086,8 @@ pub fn pretend() {
             eprintln!("welcome at {:.1} s: {said}", from.elapsed().as_secs_f32());
             crate::play_welcome(n);
         }
+        std::thread::sleep(Duration::from_millis(1800));
+        crate::play_welcome(usize::MAX);
     });
 }
 
@@ -817,6 +1116,100 @@ mod tests {
         assert_eq!([Hello, Know, Ready].map(|step| key(step, ENTER, false, false)), [to(Look), to(Ready), Does::Ask(Ask::Leave)]);
         // What the keys lit is what Enter and Space press; with nothing lit a space is nothing.
         assert_eq!([key(Look, ENTER, true, false), key(Look, 0x20, true, false), key(Look, 0x20, false, false)], [Does::Press, Does::Press, Does::Nothing]);
+    }
+
+    #[test]
+    fn each_choice_has_a_reply() {
+        assert_eq!(Step::ALL.map(|s| reaction(s, false)), [Mood::Wake, Mood::Nod, Mood::Delight, Mood::Nod, Mood::Delight]);
+        assert_eq!(reaction(Step::Colour, true), Mood::Play);
+    }
+
+    /// Done, and only that, sends the character over to the real bar: whatever its look and its edge it lands on something of
+    /// it that is on the screen, it is seen there, and it is gone after. With `LUMBAK_SHOTS`, on its way.
+    #[test]
+    fn when_it_is_done_it_leaps_to_the_real_bar() -> Result<()> {
+        use super::super::super::seen::Seen;
+        use lumbak_compose::shot;
+        let all = [(Look::Islands, Edge::Bottom), (Look::Base, Edge::Bottom), (Look::Windows10, Edge::Bottom), (Look::Islands, Edge::Top), (Look::Islands, Edge::Left), (Look::Base, Edge::Right)];
+        for (look, position) in all {
+            let chosen = Settings { look, position, ..Settings::default() };
+            let mut t = Seen::with(chosen.clone(), 1.0)?;
+            t.bar.say(&Face::Idle(lumbak_core::pill::Greeting::Morning), &mut Icons::new(), None)?;
+            let (on, (w, h)) = (t.bar.landing(), t.bar.screen.size());
+            assert!(on.w > 0.0 && on.h > 0.0 && on.x >= 0.0 && on.y >= 0.0 && on.x + on.w <= w && on.y + on.h <= h, "{look:?} {position:?}: {on:?}");
+            let [stands, into] = landing(on, 1.0, position, w);
+            let [left, _, right, _] = stands.takes();
+            assert!(inside(&on, into.mid, into.foot) && left >= 0.0 && right <= w && stands.foot > stands.side * 0.4 && stands.foot <= h, "{look:?} {position:?}: {stands:?}");
+            let open = |t: &Seen| -> Result<Welcome> {
+                let mut tour = Welcome::new(&t.engine, &t.painter, &chosen, RECT { left: 0, top: 0, right: w as i32, bottom: h as i32 })?;
+                tour.stand(&t.painter, &chosen)?;
+                tour.done = true;
+                Ok(tour)
+            };
+            let mut tour = open(&t)?;
+            tour.done = false;
+            // Left in any other way it is not there.
+            tour.finish(&t.painter, &mut t.bar)?;
+            assert!(tour.puppet.is_some() && t.bar.guest.is_none());
+            tour.done = true;
+            if !tour.body.moves {
+                continue;
+            }
+            tour.finish(&t.painter, &mut t.bar)?;
+            assert!(tour.puppet.is_none() && t.bar.guest.is_some());
+            // (What leaves the bar meanwhile doesn't take it along.)
+            t.bar.tidy();
+            assert!(t.bar.guest.is_some());
+            // (Each its own leap: a picture takes longer than a moment of it.)
+            for ms in if std::env::var_os("LUMBAK_SHOTS").is_some() { &[60, 170, 300, 420, 500, 590, 700, 800][..] } else { &[] } {
+                open(&t)?.finish(&t.painter, &mut t.bar)?;
+                shot(&t.bar.screen, *ms)?.keep(&format!("leap-{look:?}-{position:?}-{ms}")).map_err(windows::core::Error::from)?;
+            }
+            std::thread::sleep(Duration::from_millis(u64::from(Puppet::LEAP)));
+            t.bar.tidy();
+            assert!(t.bar.guest.is_none());
+        }
+        Ok(())
+    }
+
+    /// The entire flight stays in a clear band, including the squash on landing. A change of direction
+    /// starts inside the same band. Only the cross shares its height.
+    #[test]
+    fn the_character_has_the_whole_path_to_itself() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        for scale in [0.8, 1.0, 1.25, 1.5, 1.75, 2.0] {
+            let size = (SIZE.0 * scale, SIZE.1 * scale);
+            let texts = pens(&painter, scale, 24.0)?;
+            let cross = Body::at(2, scale, size);
+            for (language, ..) in Language::ALL {
+                crate::lang::choose(language);
+                for look in LOOKS {
+                    let chosen = Settings { look, ..Settings::default() };
+                    for step in Step::ALL {
+                        let plan = Body::plan(STEP, step, &chosen, &texts, scale, size)?;
+                        let areas = Body::areas(STEP, step, &plan, Body::at(STEP, scale, size));
+                        for (pen, word, x, y, room) in &plan.words {
+                            let (w, h) = texts[*pen as usize].measure(word)?;
+                            assert!(w <= *room && *y > 153.0 * scale, "{scale} {look:?} {language:?} {word}");
+                            assert!(areas.iter().any(|a| inside(a, *x, *y) && x + w <= a.x + a.w && y + h <= a.y + a.h), "{scale} {look:?} {language:?} {word} outside its piece");
+                        }
+                        assert!(plan.spots.iter().all(|(at, _)| at.y > 153.0 * scale));
+                        for to in plan.spots.iter().filter_map(|(_, act)| if let Act::Become(to) = act { Some(to) } else { None }).chain([&chosen]) {
+                            let spots = Body::plan(STEP, step, to, &texts, scale, size)?.spots;
+                            for glass in [false, true] {
+                                for stand in places(step, &spots, to, glass, (scale, size.0)) {
+                                    let margin = stand.side * 0.46;
+                                    assert!(stand.mid - margin >= 0.0 && stand.mid + margin < cross.x);
+                                    assert!(stand.foot <= 146.0 * scale && stand.foot >= stand.side * 0.68);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Each step in each look and language: every word has its room and is within its part, and so is all there is to click.
@@ -896,8 +1289,22 @@ mod tests {
             }
             Ok(())
         };
-        keep(&tour, "welcome-0-hello-hop", 1380)?;
-        keep(&tour, "welcome-0-hello", 1800)?;
+        for ms in [60, 160, 460] {
+            keep(&tour, &format!("welcome-wake-{ms}"), ms)?;
+        }
+        let s = tour.body.scale;
+        for (x, y, name) in [(56.0, 220.0, "left"), (680.0, 390.0, "right")] {
+            tour.hear(&Event::Move(h, x * s, y * s), &painter, &chosen)?;
+            keep(&tour, &format!("welcome-watch-{name}"), 330)?;
+        }
+        let at = tour.landing();
+        let (x, y) = (at.mid, at.foot + tour.body.shift - at.side * 0.25);
+        assert!(tour.body.under(x, y).is_none());
+        for event in [Event::Press(h, x, y), Event::Click(h, x, y)] {
+            assert!(matches!(tour.hear(&event, &painter, &chosen)?, Said::Nothing));
+        }
+        keep(&tour, "welcome-pat", 380)?;
+        tour.point(None)?;
         for (n, step) in Step::ALL.into_iter().enumerate() {
             assert_eq!((tour.step, tour.puppet.is_some(), tour.places.len()), (step, true, if step == Step::Know { 3 } else { 1 }));
             let (first, spot) = (tour.places[0], |tour: &Welcome, n: usize| tour.body.leaves[STEP].spots[n].0);
@@ -912,8 +1319,8 @@ mod tests {
                 chosen = to;
                 painter.recolour(accent::follow(chosen.accent, true))?;
                 tour.tell(&painter, &chosen)?;
-                // It went from the first color to that one, and then under the glass; and stays there for what isn't of the step.
-                assert_eq!(tour.places[0].mid - first.mid, spot(&tour, 2).x - spot(&tour, 0).x);
+                // A change elsewhere must leave it over the last choice.
+                assert!(tour.places[0].mid > first.mid);
                 keep(&tour, "welcome-2-colour-hopped", 900)?;
                 tour.hear(&Event::Key(h, 0x25), &painter, &chosen)?;
                 tour.hear(&Event::Key(h, 0x27), &painter, &chosen)?;
@@ -922,13 +1329,14 @@ mod tests {
                 chosen = to;
                 tour.tell(&painter, &chosen)?;
                 let under = tour.places[0];
-                assert!(under.foot > spot(&tour, last).y + spot(&tour, last).h && under.side > first.side);
+                assert!(under.foot < spot(&tour, last).y && under.mid > first.mid);
                 chosen.clock_seconds ^= true;
                 tour.tell(&painter, &chosen)?;
                 assert_eq!(tour.places, [under]);
             }
             if step == Step::Look {
                 keep(&tour, "welcome-1-in-the-air", 180)?;
+                keep(&tour, "welcome-1-cards", 510)?;
             }
             if step == Step::Know {
                 keep(&tour, "welcome-3-on-its-way", 3250)?;
