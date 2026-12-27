@@ -88,6 +88,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The taskbar no longer disappears for good: it is not closed by programs that close everything to free memory, nor by installers, it starts again if it ever stops answering, and it goes on trying if it fails.
 - The tray icons no longer go missing when lumbak restarts after a failure, nor when Windows is slow to start.
 - Joining the clock and the tray no longer takes the taskbar down on PCs that can't show its effect.
+- What you are writing in a notification is no longer lost when the same person sends another message: the message changes, and your answer stays.
 - The taskbar comes back by itself when a monitor that was off or unplugged returns.
 - What is new shows as soon as lumbak updates, before anything else, also with something full screen on another monitor.
 - Going from the panel of one widget to another's no longer leaves their buttons on top of each other.

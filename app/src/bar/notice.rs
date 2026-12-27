@@ -94,6 +94,27 @@ impl Card {
     pub(super) fn answer(&mut self, id: u32) -> Option<&mut Answer> {
         self.pieces.answer(id)
     }
+
+    /// What is there of the notification `was` is of this one now, painted or not.
+    pub(super) fn renamed(&mut self, was: u32, is: u32) {
+        let spots = self.pieces.parts.iter_mut().flat_map(|part| {
+            if let Key::Note(id, _) = &mut part.key
+                && *id == was
+            {
+                *id = is;
+            }
+            if part.key == Key::Cross {
+                part.says = is.to_string();
+            }
+            &mut part.spots
+        });
+        for (_, spot) in spots.chain(&mut self.spots) {
+            match spot {
+                Spot::Note(id) | Spot::Dismiss(id) | Spot::Act(id, _) | Spot::Answer(id) | Spot::Send(id) if *id == was => *id = is,
+                _ => {}
+            }
+        }
+    }
 }
 
 impl Bar {
@@ -281,8 +302,8 @@ impl Bar {
         };
 
         let mut told = Told { stand: &card.pieces.stand, old: std::mem::take(&mut card.pieces.parts), parts: Vec::new() };
-        // (A code is a card of another kind, as if it had more rows than any.)
-        let kind = if code.is_some() { usize::MAX } else { many };
+        // (A code is a card of another kind, as if it had more rows than any. And rows elsewhere are other rows.)
+        let kind = if code.is_some() { usize::MAX } else { many * (foot as usize + 1) };
         told.show(Key::Note(id, kind), (0.0, 0.0), (wide, high), reply::says(extra), &mut |dc, spots| {
             spots.push((Shape { x: 0.0, y: 0.0, w: wide, h: high, r: 0.0 }, Spot::Note(id)));
             for (n, at) in digits.iter().enumerate() {
@@ -662,6 +683,34 @@ mod tests {
         looked_at(&t, "notice-short")?;
         goes(&mut t)?;
         assert_eq!(t.bar.shapes()[1].w, t.bar.faces[0].size().0 as f32);
+        Ok(())
+    }
+
+    /// One that comes from who is being answered takes the place of theirs: the box and what is typed in it stay, painted once.
+    #[test]
+    fn who_goes_on_doesnt_cut_the_answer() -> Result<()> {
+        for look in [Look::Islands, Look::Base] {
+            let mut t = seen(look, Edge::Bottom, 1.0)?;
+            let (extra, sender) = (carries(&[], true), Seen::app(1));
+            let one = |id, text: &str| Notification { sender: sender.clone(), ..note(id, "Somebody", text) };
+            comes(&mut t, &one(1, "Hello"), Some(&extra), 0)?;
+            t.bar.answer(&t.painter, 1)?;
+            t.bar.answer_typed(&t.painter, "half of an ans".encode_utf16())?;
+            looked_at(&t, &format!("goes-on-{look:?}-before"))?;
+            // (A text of two lines puts the box lower: another takes its place, with the same in it.)
+            for (id, text, stays) in [(2, "Are you there?", true), (3, LONG, false)] {
+                t.bar.answer_goes_on(id);
+                comes(&mut t, &one(id, text), Some(&extra), 0)?;
+                let card = t.bar.notice.as_mut().unwrap();
+                assert!(card.answer(id).is_some() && card.answer(id - 1).is_none());
+                assert_eq!(card.pieces.parts.iter().any(|p| p.key == Key::Cross && p.new), false);
+                assert_eq!(card.pieces.parts.iter().any(|p| matches!(p.key, Key::Note(..)) && !p.new), stays, "{text}");
+                assert!(card.spots.iter().any(|s| s.1 == Spot::Send(id)) && !card.spots.iter().any(|s| s.1 == Spot::Send(id - 1)));
+                assert!(t.bar.typing_to() == Some((id, true)));
+                looked_at(&t, &format!("goes-on-{look:?}-{id}"))?;
+            }
+            assert_eq!(t.bar.answer_sent(&t.painter, 3)?.as_deref(), Some("half of an ans"));
+        }
         Ok(())
     }
 

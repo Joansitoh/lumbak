@@ -342,7 +342,7 @@ pub(super) type Spots = Vec<(Shape, Spot)>;
 pub(super) struct Part {
     pub key: Key,
     /// What is painted on it.
-    says: String,
+    pub says: String,
     pub piece: Piece,
     /// Where it goes: from the panel's left and from its top.
     pub x: f32,

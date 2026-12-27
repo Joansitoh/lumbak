@@ -161,6 +161,16 @@ impl State {
         }
     }
 
+    /// Whoever sent the one that shows, which is being answered, goes on: this is told of in its place, for as long as that. False if
+    /// that one doesn't show.
+    pub fn goes_on(&mut self, id: u32, new: Notification, now: Instant) -> bool {
+        let Some((shown, _)) = self.shown.as_mut().filter(|(n, _)| n.id == id) else { return false };
+        self.recent.push((new.title.clone(), new.text.clone(), now));
+        self.waiting.retain(|n| n.id != new.id);
+        *shown = new;
+        true
+    }
+
     /// It is known now that this one is a call: what a notification carries may come after its words.
     pub fn rings(&mut self, id: u32, now: Instant) {
         match &mut self.shown {
@@ -634,6 +644,20 @@ mod tests {
         assert!(s.note(same(5), now + ms(4000)), "ignored repeats don't lengthen the wait");
         let other_text = Notification { text: "more".into(), ..same(6) };
         assert!(s.note(other_text, now + ms(4001)));
+    }
+
+    #[test]
+    fn who_is_being_answered_goes_on_in_the_same_place() {
+        let now = Instant::now();
+        let mut s = State::default();
+        s.note(notification(1), now);
+        s.note(notification(2), now);
+        s.point(true, now);
+        assert!(s.goes_on(1, notification(3), now) && !s.goes_on(1, notification(4), now));
+        s.keep(|id| id != 1, now);
+        assert_eq!((s.notified(now).map(|n| n.id), s.more()), (Some(3), 1));
+        s.point(false, now);
+        assert_eq!(s.until(), Some(now + ms(6000)));
     }
 
     #[test]

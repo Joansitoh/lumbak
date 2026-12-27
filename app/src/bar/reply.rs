@@ -6,6 +6,7 @@ use super::start::written;
 use super::*;
 use lumbak_core::field::Field;
 use lumbak_core::toast::{Button, Extra};
+use lumbak_platform::notes::Note;
 
 /// The most that is typed in one, in bytes.
 pub const LONG: usize = 2000;
@@ -211,6 +212,23 @@ pub fn words() -> Vec<Word> {
     std::mem::take(&mut *WORDS.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
 }
 
+/// Whoever sent the notification `id`, which is being answered, may go on: then Windows has another of theirs, in place of that one or
+/// beside it, and this is the one to answer now. (Of the same app and with the same title: what is typed goes to nobody else.) If that
+/// one is just gone, it stays in the `list` with what was typed (`typed`: there is something): the next one may come a moment later.
+/// Both are from the newest, and `held` is how they were.
+pub fn goes_on(list: &mut Vec<Note>, held: &[Note], id: u32, typed: bool) -> Option<u32> {
+    let at = held.iter().position(|n| n.id == id)?;
+    let (was, there) = (&held[at], list.iter().any(|n| n.id == id));
+    let older = if there { held } else { &held[at..] };
+    let new = |n: &&Note| !older.iter().any(|o| o.id == n.id);
+    let next = list.iter().find(|n| new(n) && n.app == was.app && n.title == was.title && n.extra.reply.is_some()).map(|n| n.id);
+    if next.is_none() && !there && typed {
+        let newer = list.iter().take_while(new).count();
+        list.insert(newer, was.clone());
+    }
+    next
+}
+
 impl Bar {
     /// The box of that notification, if its card is there.
     fn answer_of(&mut self, id: u32) -> Option<&mut Answer> {
@@ -233,6 +251,21 @@ impl Bar {
     /// And whose.
     pub(super) fn answering_to(&self) -> Option<u32> {
         self.draft.as_ref().filter(|d| d.way != Way::Left).map(|d| d.id)
+    }
+
+    /// The notification whose box has the keyboard, and whether there is something typed in it.
+    pub fn typing_to(&self) -> Option<(u32, bool)> {
+        self.draft.as_ref().filter(|d| d.way == Way::Open).map(|d| (d.id, !d.field.text().trim().is_empty()))
+    }
+
+    /// What is typed is for this notification from now on, of the same sender (`goes_on`). On a card the box stays as it is, and only
+    /// what is over it changes.
+    pub fn answer_goes_on(&mut self, id: u32) {
+        let Some(draft) = &mut self.draft else { return };
+        let was = std::mem::replace(&mut draft.id, id);
+        if let Some(card) = &mut self.notice {
+            card.renamed(was, id);
+        }
     }
 
     /// Whether that key is. (Esc while it is being sent is the panel's.)
@@ -279,6 +312,8 @@ impl Bar {
     pub fn answer_left(&mut self, painter: &Painter) -> Result<()> {
         let Some(draft) = self.draft.as_mut().filter(|d| d.way == Way::Open) else { return Ok(()) };
         draft.way = Way::Left;
+        // (One that was there only for what was typed goes.)
+        crate::post(crate::WM_NOTES);
         self.start_caret(true)?;
         self.follow_draft(painter)
     }
@@ -356,6 +391,24 @@ mod tests {
         let go = || Go::App("made up".into());
         let buttons = (0..buttons).map(|n| Button { label: format!("A long enough button {n}"), go: go(), tone: Default::default() }).collect();
         Extra { buttons, reply: reply.then(|| Reply { input: "box".into(), hint: "Type".into(), go: go() }), ..Extra::default() }
+    }
+
+    #[test]
+    fn what_is_typed_goes_on_with_the_same_sender() {
+        let note = |id, title: &str| Note { id, app: "chat".into(), app_name: String::new(), title: title.into(), text: String::new(), when: std::time::UNIX_EPOCH, extra: std::sync::Arc::new(extra(0, true)) };
+        let ids = |list: &[Note]| list.iter().map(|n| n.id).collect::<Vec<_>>();
+        let held = [note(5, "Ann"), note(4, "Bob"), note(3, "Ann")];
+        // Another in its place, and beside it.
+        assert_eq!(goes_on(&mut vec![note(6, "Bob"), held[0].clone(), held[2].clone()], &held, 4, true), Some(6));
+        assert_eq!(goes_on(&mut [&[note(6, "Bob")], &held[..]].concat(), &held, 4, false), Some(6));
+        // Not somebody else's, nor one that was there before it, or already.
+        assert_eq!(goes_on(&mut [&[note(6, "Cid")], &held[..]].concat(), &held, 4, true), None);
+        assert_eq!(goes_on(&mut held.to_vec(), &held, 3, true), None);
+        // It went first: it stays while there is something typed, and the next takes its place.
+        let mut list = vec![note(6, "Cid"), held[0].clone(), held[2].clone()];
+        assert_eq!((goes_on(&mut list.clone(), &held, 4, false), goes_on(&mut list, &held, 4, true)), (None, None));
+        assert_eq!(ids(&list), [6, 5, 4, 3]);
+        assert_eq!(goes_on(&mut vec![note(7, "Bob"), held[0].clone()], &list, 4, true), Some(7));
     }
 
     #[test]

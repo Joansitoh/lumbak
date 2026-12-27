@@ -2859,7 +2859,7 @@ fn run() -> Result<()> {
                 playing.changed();
             } else if m.hwnd.is_invalid() && m.message == WM_NOTES_READ {
                 noted.came();
-                let list = NOTES.lock().unwrap().clone().unwrap_or_default();
+                let mut list = NOTES.lock().unwrap().clone().unwrap_or_default();
                 calls::notes(list.iter().map(|n| (n.id, &n.app[..])));
                 if !fake {
                     mind.quieted(notes::quieted());
@@ -2868,8 +2868,17 @@ fn run() -> Result<()> {
                 // Those that weren't there before go to the pill, the oldest first. (Before the first read
                 // nothing was: those are old.)
                 let now = Instant::now();
-                for new in mind.held.iter().flat_map(|held| list.iter().rev().filter(|n| !held.iter().any(|h| h.id == n.id))) {
-                    mind.state.note(pill::Notification { id: new.id, title: new.title.clone(), text: new.text.clone(), sender: new.app.clone(), call: new.extra.call }, now);
+                let told = |new: &notes::Note| pill::Notification { id: new.id, title: new.title.clone(), text: new.text.clone(), sender: new.app.clone(), call: new.extra.call };
+                // (But one of who is being answered, which takes the place of theirs, there and on the pill.)
+                let mut goes_on = None;
+                if let (Some(held), Some((bar, (was, typed)))) = (&mind.held, bars.iter_mut().find_map(|bar| bar.typing_to().map(|to| (bar, to))))
+                    && let Some(is) = reply::goes_on(&mut list, held, was, typed)
+                {
+                    bar.answer_goes_on(is);
+                    goes_on = list.iter().find(|n| n.id == is).filter(|new| mind.state.goes_on(was, told(new), now)).map(|n| n.id);
+                }
+                for new in mind.held.iter().flat_map(|held| list.iter().rev().filter(|n| goes_on != Some(n.id) && !held.iter().any(|h| h.id == n.id))) {
+                    mind.state.note(told(new), now);
                 }
                 list.iter().filter(|n| n.extra.call).for_each(|n| mind.state.rings(n.id, now));
                 // One put away elsewhere leaves the pill too.
