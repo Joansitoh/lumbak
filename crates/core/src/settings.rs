@@ -304,8 +304,8 @@ pub enum Widget {
 
 impl Widget {
     pub const ALL: [(Widget, &'static str); 6] = [(Widget::Load, "load"), (Widget::Ai, "ai"), (Widget::Devices, "devices"), (Widget::Talk, "talk"), (Widget::Notes, "notes"), (Widget::Lumbi, "lumbi")];
-    /// Those the user adds by themselves.
-    pub const OFFERED: [Widget; 5] = [Widget::Load, Widget::Ai, Widget::Devices, Widget::Talk, Widget::Lumbi];
+    /// Those the user adds by themselves, in the Widgets page. (Lumbi has its own.)
+    pub const OFFERED: [Widget; 4] = [Widget::Load, Widget::Ai, Widget::Devices, Widget::Talk];
 
     /// Its place on the bar.
     pub fn part(self) -> Part {

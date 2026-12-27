@@ -10,7 +10,8 @@
 //! there goes to its new place, and only the ones that come or leave are painted or fade. So the AI's providers, which the
 //! user adds, takes away and puts in another order, move by themselves.
 //!
-//! The status pill's panel has a card as these, in the Content page (`tiles`).
+//! The status pill's panel has a card as these, in the Content page (`tiles`). And Lumbi, which is more than a widget, has a page
+//! of its own made of them: its switch, how it is called and who thinks for it, always open.
 //!
 //! Another widget is another of `settings::Widget`, what it is called (`told`) and its rows (`options`).
 use super::*;
@@ -41,11 +42,18 @@ pub(super) const GAP: f32 = 8.0;
 const PASTED: f32 = 34.0;
 const DOTS: usize = 40;
 
-/// Whose a card is: a widget's, or the status pill's panel's.
+/// Whose a card is: a widget's, or the status pill's panel's; or how Lumbi is called, or who thinks for it.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(in crate::bar) enum Of {
     Widget(Widget),
     Quick,
+    Voice,
+    Mind,
+}
+
+impl Of {
+    /// It is of Lumbi's page, where nothing folds.
+    fn fixed(self) -> bool { matches!(self, Of::Widget(Widget::Lumbi) | Of::Voice | Of::Mind) }
 }
 
 /// What is being done in the page, which no setting says.
@@ -76,6 +84,12 @@ impl Doing {
         }
     }
 
+    /// Lumbi's page is the one shown.
+    pub fn lumbi(&mut self, chosen: &Settings) {
+        self.unfold(Some(Of::Mind));
+        if chosen.has(Widget::Lumbi) { crate::lumbi::models(chosen); }
+    }
+
     /// The box of that one opens, or the one that was open shuts.
     pub fn offer(&mut self, ai: Option<Ai>) {
         (self.adding, self.key, self.lost, self.leaving, self.mind) = (ai, Field::long(told_of::KEY), false, None, None);
@@ -90,7 +104,7 @@ impl Doing {
 
     /// Where what is typed goes, if anything takes it: the key's box, or else what narrows the list.
     pub fn line(&mut self, chosen: &Settings) -> Option<&mut Field> {
-        if self.unfolded == Some(Of::Widget(Widget::Lumbi)) && chosen.has(Widget::Lumbi) {
+        if self.unfolded == Some(Of::Mind) && chosen.has(Widget::Lumbi) {
             return match self.mind {
                 None => Some(&mut self.filter),
                 Some((maker, _)) if maker.page().is_some() => {
@@ -256,7 +270,7 @@ impl Card {
         arrow.place(at.w - px(18.0) - side, (title - side) / 2.0)?;
         let head = Leaf::new(painter, head, at.w, title)?;
         inside.Children()?.InsertAtTop(head.back.visual())?;
-        inside.Children()?.InsertAtTop(arrow.visual())?;
+        if !of.fixed() { inside.Children()?.InsertAtTop(arrow.visual())?; }
         let mut card = Card { of, ground, head, arrow, rows: None };
         if let Some(rows) = rows {
             card.unfold(painter, rows, at)?;
@@ -431,8 +445,9 @@ impl<'a> Plan<'a> {
             Of::Widget(Widget::Ai) => self.ai_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Devices) => self.devices_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Talk) => self.talk_parts(&mut parts, w, chosen)?,
-            Of::Widget(Widget::Lumbi) => self.lumbi_parts(&mut parts, w, chosen)?,
-            Of::Widget(Widget::Notes) => {} // (its option is with the clock's, and it has no card)
+            Of::Widget(Widget::Lumbi | Widget::Notes) => {} // (one is a page; the other's option is with the clock's, and it has no card)
+            Of::Voice => self.voice_parts(&mut parts, w, chosen)?,
+            Of::Mind => self.mind_parts(&mut parts, w, chosen)?,
             Of::Quick => self.quick_parts(&mut parts, w, chosen)?,
         }
         Ok(parts)
@@ -540,8 +555,8 @@ impl<'a> Plan<'a> {
         })
     }
 
-    /// How it can be called, besides typing; and what one may wonder at.
-    fn lumbi_parts(&self, parts: &mut Vec<Part<'a>>, w: f32, chosen: &Settings) -> Result<()> {
+    /// How Lumbi can be called, besides typing; and what one may wonder at.
+    fn voice_parts(&self, parts: &mut Vec<Part<'a>>, w: f32, chosen: &Settings) -> Result<()> {
         let (say, on) = (crate::say::<&'static str>, chosen.has(Widget::Lumbi));
         let rows = [
             (say("Microphone key", "Tecla de micrófono"), say("Click it and speak: the microphone closes when you finish.", "Haz clic y habla: el micrófono se cierra cuando acabas."),
@@ -577,8 +592,7 @@ impl<'a> Plan<'a> {
             plan.rule(w);
             plan.word(if on { Pen::Dim } else { Pen::FaintDim }, hint, plan.px(18.0), plan.px(ROW / 2.0), w - plan.px(36.0))?;
             Ok(plan.px(ROW))
-        })?;
-        self.mind_parts(parts, w, chosen)
+        })
     }
 
     /// The user's providers, how they are shown, and the ones there are to add.
@@ -848,13 +862,21 @@ impl Plan<'_> {
         Ok(y)
     }
 
+    /// Lumbi's page: whether it is on, how it is called, and who thinks for it.
+    pub(super) fn lumbi(&mut self, x: f32, mut y: f32, w: f32, chosen: &Settings) -> Result<f32> {
+        for of in [Of::Widget(Widget::Lumbi), Of::Voice, Of::Mind] {
+            y = self.card(of, x, y, w, chosen)? + self.px(14.0);
+        }
+        Ok(y - self.px(14.0))
+    }
+
     /// A card. Where it ends.
     pub(super) fn card(&mut self, of: Of, x: f32, y: f32, w: f32, chosen: &Settings) -> Result<f32> {
         let title = self.px(TITLE);
         let mut head = Plan::new(self.texts, self.scale);
         head.title(of, w, chosen)?;
         let (mut h, mut rows) = (title, None);
-        if self.doing.is_some_and(|doing| doing.unfolded == Some(of)) {
+        if matches!(of, Of::Voice | Of::Mind) || self.doing.is_some_and(|doing| doing.unfolded == Some(of)) {
             let parts = self.options(of, w, chosen)?;
             h += parts.last().map_or(0.0, |part| part.y + part.h);
             rows = Some(parts);
@@ -878,19 +900,21 @@ impl Plan<'_> {
                 (sign, name, lacks(widget, chosen, out).filter(|_| chosen.has(widget)).unwrap_or(about))
             }
             Of::Quick => tiles::told(),
+            Of::Voice => ("\u{E720}", crate::say("Voice", "Voz"), crate::say("Say it instead of typing it.", "Dilo en vez de escribirlo.")),
+            Of::Mind => ("\u{E99A}", crate::say("Artificial intelligence", "Inteligencia artificial"), crate::say("For what Lumbi can't do by itself.", "Para lo que Lumbi no sepa hacer.")),
         };
         let (pad, side, high) = (self.px(18.0), self.px(SQUARE), self.px(TITLE));
         let mid = high / 2.0;
         self.fill(Shape { x: pad, y: mid - side / 2.0, w: side, h: side, r: self.px(10.0) }, Color { A: 28, ..WHITE });
         self.word(Pen::Glyph, sign, pad + ((side - self.wide(Pen::Glyph, sign)?) / 2.0).round(), mid, f32::MAX)?;
-        let mut left = w - pad - self.px(ARROW) - self.px(12.0);
+        let mut left = w - pad - if of.fixed() { 0.0 } else { self.px(ARROW + 12.0) };
         if let Of::Widget(widget) = of {
             let mut to = chosen.clone();
             to.turn(widget);
             left = self.switch(chosen.has(widget), Some(Act::Become(to)), left, mid, true)?;
         }
         // (After the switch, which is over it: the first that holds the pointer takes the click.)
-        self.spots.push((Shape { x: 0.0, y: 0.0, w, h: high, r: self.px(16.0) }, Act::Fold(of)));
+        if !of.fixed() { self.spots.push((Shape { x: 0.0, y: 0.0, w, h: high, r: self.px(16.0) }, Act::Fold(of))); }
         let start = pad + side + self.px(14.0);
         let room = left - self.px(14.0) - start;
         self.word(Pen::Face, name, start, mid - self.px(9.0), room)?;
@@ -984,7 +1008,28 @@ mod tests {
 
     #[test]
     fn the_page_is_where_the_window_looks_for_it() {
-        assert!(entries()[Sheet::WIDGETS].tab == Tab::Widgets);
+        assert!(entries()[Sheet::WIDGETS].tab == Tab::Widgets && entries()[Sheet::LUMBI].tab == Tab::Lumbi);
+        assert!(entries()[Sheet::SYSTEM].tab == Tab::System);
+    }
+
+    /// Nothing folds there, and off only its switch takes a click.
+    #[test]
+    fn lumbi_has_a_page_of_its_own_always_open() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let texts = letters(&painter);
+        for (language, ..) in Language::ALL {
+            crate::lang::choose(language);
+            for on in [false, true] {
+                let chosen = Settings { widgets: if on { vec![Widget::Lumbi] } else { Vec::new() }, ..Settings::default() };
+                let mut plan = Plan::new(&texts, 1.0);
+                plan.page(Tab::Lumbi, &chosen, SIZE.0 - SIDE)?;
+                assert!(plan.widgets.iter().map(|card| (card.of, card.rows.is_some())).eq([(Of::Widget(Widget::Lumbi), false), (Of::Voice, true), (Of::Mind, true)]));
+                assert!(!plan.spots.iter().any(|(_, act)| matches!(act, Act::Fold(_))) && (plan.spots.len() > 1) == on);
+                for (pen, what, _, _, room) in parts(&plan).flat_map(|part| &part.words) { assert!(plan.wide(*pen, what)? <= *room, "{what}"); }
+            }
+        }
+        Ok(())
     }
 
     #[test]
@@ -1090,18 +1135,18 @@ mod tests {
     /// The AI's card, unfolded, with that being done in it: its parts' names, what can be clicked, and all its words. They
     /// all fit.
     fn card(chosen: &Settings, doing: &Doing) -> Result<(Vec<String>, Vec<Act>, Vec<String>)> {
-        card_of(Widget::Ai, chosen, doing).map(|(parts, acts, words, _)| (parts, acts, words))
+        card_of(Of::Widget(Widget::Ai), chosen, doing).map(|(parts, acts, words, _)| (parts, acts, words))
     }
 
     type Card = (Vec<String>, Vec<Act>, Vec<String>, f32);
 
     /// And any widget's, with how high it is under its head.
-    pub(super) fn card_of(widget: Widget, chosen: &Settings, doing: &Doing) -> Result<Card> {
+    pub(super) fn card_of(of: Of, chosen: &Settings, doing: &Doing) -> Result<Card> {
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         let texts = letters(&painter);
         let w = SIZE.0 - SIDE - 2.0 * EDGE;
-        let mut parts = Plan { doing: Some(doing), ..Plan::new(&texts, 1.0) }.options(Of::Widget(widget), w, chosen)?;
+        let mut parts = Plan { doing: Some(doing), ..Plan::new(&texts, 1.0) }.options(of, w, chosen)?;
         let mut end = 0.0;
         for part in &parts {
             assert_eq!(part.y, end, "{}", part.key);
@@ -1265,7 +1310,7 @@ mod tests {
     fn what_depends_on_the_disk_comes_and_goes_with_it() -> Result<()> {
         for language in [Language::Es, Language::En] {
             crate::lang::choose(language);
-            let of = |load_values: &[Load]| card_of(Widget::Load, &Settings { load_values: load_values.to_vec(), ..Settings::default() }, &doing(|_| {}));
+            let of = |load_values: &[Load]| card_of(Of::Widget(Widget::Load), &Settings { load_values: load_values.to_vec(), ..Settings::default() }, &doing(|_| {}));
             let ((with, _, _, high), (without, _, _, low)) = (of(&[Load::Disk])?, of(&[Load::Cpu])?);
             assert_eq!((with, high), (["values", "values 0", "values 1", "air", "drives", "shown"].map(String::from).into(), low + ROW));
             assert_eq!(without, ["values", "values 0", "values 1", "air", "shown"]);
@@ -1279,7 +1324,7 @@ mod tests {
         let chosen = Settings { widgets: vec![Widget::Devices], ..Settings::default() };
         for (language, ..) in Language::ALL {
             crate::lang::choose(language);
-            let (parts, acts, ..) = card_of(Widget::Devices, &chosen, &doing(|_| {}))?;
+            let (parts, acts, ..) = card_of(Of::Widget(Widget::Devices), &chosen, &doing(|_| {}))?;
             assert_eq!(parts, ["kinds", "kinds 0", "kinds 1", "air", "shown"]);
             let to: Vec<Settings> = acts.into_iter().filter_map(|act| if let Act::Become(to) = act { Some(to) } else { None }).collect();
             assert_eq!(to.len(), 5 + 4 + 1 + 3 + 1);
@@ -1288,7 +1333,7 @@ mod tests {
             assert!(!to[9].devices_numbers && to[13].devices_only_low);
             assert_eq!([10, 11, 12].map(|n| to[n].devices_low), [10, 20, 30]);
         }
-        assert!(card_of(Widget::Devices, &Settings { widgets: Vec::new(), ..chosen.clone() }, &doing(|_| {}))?.1.is_empty());
+        assert!(card_of(Of::Widget(Widget::Devices), &Settings { widgets: Vec::new(), ..chosen.clone() }, &doing(|_| {}))?.1.is_empty());
         assert!(lacks(Widget::Devices, &Settings { devices_kinds: Vec::new(), ..chosen }, |_| false).is_some());
         Ok(())
     }
@@ -1296,10 +1341,10 @@ mod tests {
     #[test]
     fn the_calls_card_has_the_time_always_or_not() -> Result<()> {
         let chosen = Settings { widgets: vec![Widget::Talk], ..Settings::default() };
-        let (parts, acts, ..) = card_of(Widget::Talk, &chosen, &doing(|_| {}))?;
+        let (parts, acts, ..) = card_of(Of::Widget(Widget::Talk), &chosen, &doing(|_| {}))?;
         assert_eq!(parts, ["shown", "hint"]);
         assert!(!chosen.talk_time && matches!(&acts[..], [Act::Become(to)] if to.talk_time));
-        assert!(card_of(Widget::Talk, &Settings { widgets: Vec::new(), ..chosen }, &doing(|_| {}))?.1.is_empty());
+        assert!(card_of(Of::Widget(Widget::Talk), &Settings { widgets: Vec::new(), ..chosen }, &doing(|_| {}))?.1.is_empty());
         Ok(())
     }
 
@@ -1307,7 +1352,7 @@ mod tests {
     #[test]
     fn the_load_can_be_told_with_charts_and_the_plans_not() -> Result<()> {
         let looks = |widget, look: fn(&Settings) -> ValueLook| -> Result<bool> {
-            let (_, acts, ..) = card_of(widget, &Settings { widgets: vec![widget], ..Settings::default() }, &doing(|_| {}))?;
+            let (_, acts, ..) = card_of(Of::Widget(widget), &Settings { widgets: vec![widget], ..Settings::default() }, &doing(|_| {}))?;
             Ok(acts.iter().any(|act| matches!(act, Act::Become(to) if look(to) == ValueLook::Charts)))
         };
         assert!(looks(Widget::Load, |s| s.load_look)? && !looks(Widget::Ai, |s| s.ai_look)?);

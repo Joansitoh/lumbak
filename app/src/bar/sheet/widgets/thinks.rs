@@ -1,4 +1,4 @@
-//! In Lumbi's card: who thinks of what it doesn't know by itself. Nobody, until the person chooses one, in a box that says
+//! In Lumbi's page: who thinks of what it doesn't know by itself. Nobody, until the person chooses one, in a box that says
 //! where what they ask goes and what it costs; and once there is one, which of its models.
 use super::*;
 use crate::thinks;
@@ -121,7 +121,7 @@ impl<'a> Plan<'a> {
             if more > 0 { self.under(parts, "more", |plan| dim(plan, &crate::say(format!("And {more} more: type to find them."), format!("Y {more} más: escribe para encontrarlos.")), 34.0))?; }
             return self.under(parts, "end", |plan| Ok(plan.px(10.0)));
         }
-        self.under(parts, "minds", |plan| plan.finder(w, say("For what it can't do by itself, an AI", "Para lo que no sepa hacer sola, una IA"), doing.filter.text(), doing.mind.is_none(), on))?;
+        self.under(parts, "minds", |plan| plan.finder(w, say("Choose an AI", "Elige una IA"), doing.filter.text(), doing.mind.is_none(), on))?;
         let kinds = [(say("With your plan, by its own program", "Con tu plan, por su propio programa"), 0), (say("With a key, paid by use", "Con una clave, se paga por uso"), 1), (say("On this PC", "En este PC"), 2)];
         for (name, kind) in kinds {
             let of: Vec<&'static Maker> = MAKERS.iter().filter(|m| (if m.program() { 0 } else if m.local() { 2 } else { 1 }) == kind && m.name().to_lowercase().contains(&filter)).collect();
@@ -190,7 +190,7 @@ mod tests {
 
     fn doing(change: impl FnOnce(&mut Doing)) -> Doing {
         let mut doing = Doing::new();
-        doing.unfold(Some(Of::Widget(Widget::Lumbi)));
+        doing.unfold(Some(Of::Mind));
         change(&mut doing);
         doing
     }
@@ -199,7 +199,7 @@ mod tests {
     /// itself when it is taken away.
     #[test]
     fn who_thinks_is_chosen_knowing_where_it_goes() -> Result<()> {
-        const OF: Widget = Widget::Lumbi;
+        const OF: Of = Of::Mind;
         for (language, ..) in Language::ALL {
             crate::lang::choose(language);
             let none = Settings { widgets: vec![Widget::Lumbi], ..Settings::default() };
@@ -228,8 +228,8 @@ mod tests {
     /// as it was.
     #[test]
     fn how_much_it_thinks_is_of_the_model() -> Result<()> {
-        const OF: Widget = Widget::Lumbi;
-        let one = Settings { widgets: vec![OF], lumbi_ai: "claude_cli".into(), lumbi_model: "opus".into(), lumbi_effort: "max".into(), ..Settings::default() };
+        const OF: Of = Of::Mind;
+        let one = Settings { widgets: vec![Widget::Lumbi], lumbi_ai: "claude_cli".into(), lumbi_model: "opus".into(), lumbi_effort: "max".into(), ..Settings::default() };
         for (language, ..) in Language::ALL {
             crate::lang::choose(language);
             let (parts, acts, ..) = card_of(OF, &one, &doing(|_| ()))?;
@@ -258,7 +258,7 @@ mod tests {
             let doing = doing(|d| d.consider(box_of));
             let monitor = RECT { left: 0, top: 0, right: 1920, bottom: 2400 };
             let window = Window::new(&engine, Some(heard), "", monitor, PANE)?;
-            let mut body = super::super::super::Body::new(&painter, &window, (Sheet::WIDGETS, None, &doing), chosen)?;
+            let mut body = super::super::super::Body::new(&painter, &window, (Sheet::LUMBI, None, &doing), chosen)?;
             for down in [560.0, 1100.0] {
                 body.roll(down)?;
                 lumbak_compose::shot_of(&window, 900)?.keep(&format!("mind-{name}-{down}")).map_err(windows::core::Error::from)?;

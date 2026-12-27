@@ -8,8 +8,9 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 ### New
 
 - New widget, Lumbi: tell your PC what to do, in English or Spanish. Type it, click the microphone and say it, or turn on “Hey Lumbi” to call it at any time. What it hears stays on your PC. Open or close an app, the volume, the music, the brightness, Wi-Fi, a timer, a search. Esc or Stop ends it at once.
-- Lumbi can also use your AI for what it doesn't know by itself: Claude, Codex, Antigravity, OpenCode and others with the plan you have, by their own program; OpenAI, Anthropic, Gemini, OpenRouter and more with a key; or Ollama and LM Studio on your PC. You choose which, and its model, in Settings › Widgets › Lumbi. It asks before anything that matters. If you let it, it can see the window in front and use it for you: touch the mouse or the keyboard and it pauses.
-- Choose how much effort Lumbi's AI puts in, beside its model, and which microphone Lumbi hears you by: Settings › Widgets › Lumbi.
+- Lumbi can also use your AI for what it doesn't know by itself: Claude, Codex, Antigravity, OpenCode and others with the plan you have, by their own program; OpenAI, Anthropic, Gemini, OpenRouter and more with a key; or Ollama and LM Studio on your PC. You choose which, and its model, in Settings › Lumbi. It asks before anything that matters. If you let it, it can see the window in front and use it for you: touch the mouse or the keyboard and it pauses.
+- Lumbi has its own page in Settings: how you call it, its microphone and its AI.
+- Choose how much effort Lumbi's AI puts in, beside its model, and which microphone Lumbi hears you by: Settings › Lumbi.
 - Turn “Hey Lumbi” on and off from Lumbi's own panel, or by right-clicking Lumbi. Off, the microphone closes at once.
 - Ask Lumbi “what can you do?” and it tells you, with examples.
 - **lumbak 2**: rebuilt from scratch. It is one file under 5 MB, uses about half the memory, starts at once, and everything in it moves smoothly.

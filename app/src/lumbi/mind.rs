@@ -58,7 +58,7 @@ pub(super) fn abilities(thinks: Option<&str>) -> String {
     let own = say("On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.", "Por mi cuenta abro aplicaciones, ajusto el volumen y pongo temporizadores: «abre Paint», «volumen 40», «temporizador 5 min».");
     let more = match thinks {
         Some(name) => say(format!("With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”."), format!("Con {name} también respondo, escribo por ti y uso tus ventanas, si me dejas verlas: «¿qué hay en mi pantalla?», «escribe un mensaje de agradecimiento».")),
-        None => say("To answer, write for you or see your screen I need an AI: choose one in Settings › Widgets › Lumbi.".into(), "Para responder, escribir por ti o ver tu pantalla necesito una IA: elígela en Ajustes › Widgets › Lumbi.".into()),
+        None => say("To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.".into(), "Para responder, escribir por ti o ver tu pantalla necesito una IA: elígela en Ajustes › Lumbi.".into()),
     };
     format!("{own} {more}")
 }
@@ -95,7 +95,7 @@ impl Lumbi {
         if !maker.program() && model.is_empty() {
             self.finish(Done::No);
             let name = maker.name();
-            self.answer = say(format!("Choose which model of {name} thinks for me, in Settings › Widgets › Lumbi."), format!("Elige qué modelo de {name} piensa por mí, en Ajustes › Widgets › Lumbi."));
+            self.answer = say(format!("Choose which model of {name} thinks for me, in Settings › Lumbi."), format!("Elige qué modelo de {name} piensa por mí, en Ajustes › Lumbi."));
             return true
         }
         let before = self.last.take_if(|_| true).filter(|l| l.2.elapsed() < RECENT);

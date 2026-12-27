@@ -79,6 +79,7 @@ enum Tab {
     Icons,
     /// What the user adds to it.
     Widgets,
+    Lumbi,
     Start,
     Switcher,
     System,
@@ -104,6 +105,7 @@ fn entries() -> [Entry; Sheet::PAGES] {
         entry(Tab::Icons, None, "\u{E8B9}", say("Icons", "Iconos"), say("Change the look of all the icons, or of a single app's.", "Cambia el aspecto de todos los iconos o el de una sola app.")),
         entry(Tab::Content, Some(say("Parts", "Partes")), "\u{E90E}", say("Taskbar", "Barra de tareas"), say("What the bar shows and how it behaves.", "Qué muestra la barra y cómo se comporta.")),
         entry(Tab::Widgets, None, "\u{E74C}", "Widgets", say("Extra information on the bar.", "Información extra en la barra.")),
+        entry(Tab::Lumbi, None, "\u{E945}", "Lumbi", say("How you call Lumbi, and the AI it uses.", "Cómo llamas a Lumbi y qué IA usa.")),
         entry(Tab::Start, None, "\u{E80A}", say("Start menu", "Menú Inicio"), say("Choose the Start menu and what it shows.", "Elige el menú Inicio y qué muestra.")),
         entry(Tab::Switcher, None, "\u{E7C4}", "Alt + Tab", say("How you switch between windows.", "Cómo cambias de una ventana a otra.")),
         entry(Tab::System, Some(""), "\u{E713}", say("System", "Sistema"), say("Startup, language and updates.", "Inicio, idioma y actualizaciones.")),
@@ -1302,6 +1304,7 @@ impl Plan<'_> {
             }
             Tab::Icons => self.icons(x, y, inner, chosen, &own_icons::there())?,
             Tab::Widgets => self.widgets(x, y, inner, chosen)?,
+            Tab::Lumbi => self.lumbi(x, y, inner, chosen)?,
             Tab::Start => {
                 let all = [
                     (StartMenu::Tile, say("Its own tile", "Su propio botón")),
@@ -1984,20 +1987,22 @@ fn front(h: HWND) {
 
 impl Sheet {
     /// How many pages there are.
-    pub const PAGES: usize = 9;
-    /// Where among them the icons' is, the bar's own, and the widgets'.
+    pub const PAGES: usize = 10;
+    /// Where among them the icons' is, the bar's own, the widgets', and Lumbi's.
     pub const ICONS: usize = 2;
     pub const CONTENT: usize = 3;
     pub const WIDGETS: usize = 4;
+    pub const LUMBI: usize = 5;
     /// And the one with the language.
-    pub const SYSTEM: usize = 7;
+    pub const SYSTEM: usize = 8;
 
     /// `open` is the window from now on: made on page `tab` in the middle of `monitor`, if it wasn't there. And
     /// it comes to the front.
     pub fn open(open: &mut Option<Sheet>, engine: &Engine, painter: &Painter, chosen: &Settings, monitor: RECT, tab: usize) -> Result<()> {
         if open.is_none() {
             let window = Window::new(engine, Some(heard), title(), monitor, PANE)?;
-            let doing = Doing::new();
+            let mut doing = Doing::new();
+            if tab == Self::LUMBI { doing.lumbi(chosen); }
             let body = Body::new(painter, &window, (tab, None, &doing), chosen)?;
             let mut sheet = Sheet { tab, held: None, pointer: None, hot: None, picked: None, faces: None, picker: None, hint: None, list: None, doing, body, gone: Vec::new(), window };
             sheet.dress(painter)?;
@@ -2124,8 +2129,9 @@ impl Sheet {
         one.map_or(Ok(()), |one| self.bring_in_sight(one))
     }
 
-    /// The Widgets page, with that one's card unfolded and in sight.
+    /// The Widgets page, with that one's card unfolded and in sight; or Lumbi's own.
     pub fn widget(&mut self, painter: &Painter, chosen: &Settings, widget: Widget) -> Result<()> {
+        if widget == Widget::Lumbi { return self.turn(painter, chosen, Self::LUMBI) }
         self.unfold(painter, chosen, Of::Widget(widget))
     }
 
@@ -2139,7 +2145,6 @@ impl Sheet {
         if of == Of::Widget(Widget::Ai) {
             crate::ai::look(chosen.ai_providers.clone(), || crate::post(crate::WM_AI)); // who is signed in may be others
         }
-        if of == Of::Widget(Widget::Lumbi) && chosen.has(Widget::Lumbi) { crate::lumbi::models(chosen); }
         let tab = if of == Of::Quick { Self::CONTENT } else { Self::WIDGETS };
         if self.tab == tab { self.tell(painter, chosen)? } else { self.turn(painter, chosen, tab)? }
         // (With the air over the page's first: in sight, a card isn't cut by the page's name.)
@@ -2177,6 +2182,9 @@ impl Sheet {
         place.map_or(Ok(()), |place| self.bring_in_sight(place))
     }
 
+    /// The page shown is one where something is typed.
+    fn typing(&self) -> bool { matches!(self.tab, Self::WIDGETS | Self::LUMBI) }
+
     /// That is typed, as the keyboard would.
     pub fn write(&mut self, painter: &Painter, chosen: &Settings, text: &str) -> Result<()> {
         text.encode_utf16().try_for_each(|unit| self.typed(painter, chosen, unit))
@@ -2186,7 +2194,7 @@ impl Sheet {
     fn typed(&mut self, painter: &Painter, chosen: &Settings, unit: u16) -> Result<()> {
         const PASTE: u16 = 0x16;
         let adding = self.doing.adding();
-        let line = self.doing.line(chosen).filter(|_| self.tab == Self::WIDGETS);
+        let line = self.doing.line(chosen);
         let changed = line.is_some_and(|line| match unit {
             // (What the user has copied isn't read in a trial. And whoever has it may take its time to say it.)
             PASTE if !TRIAL.load(Relaxed) => {
@@ -2205,7 +2213,7 @@ impl Sheet {
     /// seen.)
     pub fn pasted(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
         let came = PASTED.lock().unwrap_or_else(PoisonError::into_inner).take();
-        let Some((_, text)) = came.filter(|(adding, _)| self.tab == Self::WIDGETS && *adding == self.doing.adding()) else { return Ok(()) };
+        let Some((_, text)) = came.filter(|(adding, _)| *adding == self.doing.adding()) else { return Ok(()) };
         if self.doing.line(chosen).is_some_and(|line| line.paste(&text)) { self.tell(painter, chosen) } else { Ok(()) }
     }
 
@@ -2346,6 +2354,7 @@ impl Sheet {
             return Ok(());
         }
         let way = self.body.px(if tab > self.tab { 22.0 } else { -22.0 });
+        if tab == Self::LUMBI { self.doing.lumbi(chosen); }
         self.bring(painter, chosen, tab, way)?;
         let body = &self.body;
         body.marks[0].go(item(tab, body.scale))?;
@@ -2467,6 +2476,7 @@ impl Sheet {
                     crate::admin::press();
                 }
                 if let Some((_, Act::Become(to))) = self.body.page.leaf.spots.get(n).filter(|(_, act)| *act != Act::Become(chosen.clone())) {
+                    if self.tab == Self::LUMBI && to.has(Widget::Lumbi) && !chosen.has(Widget::Lumbi) { crate::lumbi::models(to); }
                     return Ok(Said::Chosen(to.clone(), true));
                 }
             }
@@ -2574,7 +2584,7 @@ impl Sheet {
                     self.put_away(painter, chosen)?;
                 }
             }
-            Event::Key(_, ESC) if self.tab == Self::WIDGETS && self.doing.undo() => self.tell(painter, chosen)?,
+            Event::Key(_, ESC) if self.typing() && self.doing.undo() => self.tell(painter, chosen)?,
             Event::Key(_, ESC) => return Ok(Said::Close),
             Event::Char(_, unit) => self.typed(painter, chosen, unit)?,
             Event::Key(_, key) => return self.key(painter, chosen, key),
@@ -2603,9 +2613,9 @@ impl Sheet {
         }
         let back = match key {
             // (A space among other letters is one of them.)
-            0x20 if self.tab == Self::WIDGETS && self.doing.line(chosen).is_some_and(|line| !line.text().is_empty()) => return Ok(Said::Nothing),
+            0x20 if self.doing.line(chosen).is_some_and(|line| !line.text().is_empty()) => return Ok(Said::Nothing),
             // With a box open and nothing else lit by the keys, it is what the box is for.
-            0x0D if self.tab == Self::WIDGETS && self.doing.adding().is_some() && self.hot.is_none_or(|hot| self.pointer.is_some_and(|(x, y)| self.body.at(x, y) == Some(hot))) => return match self.doing.enter() { Act::Mind(ask) => self.mind(painter, chosen, ask), _ => self.ai(painter, chosen, widgets::Ask::Add) },
+            0x0D if self.typing() && self.doing.adding().is_some() && self.hot.is_none_or(|hot| self.pointer.is_some_and(|(x, y)| self.body.at(x, y) == Some(hot))) => return match self.doing.enter() { Act::Mind(ask) => self.mind(painter, chosen, ask), _ => self.ai(painter, chosen, widgets::Ask::Add) },
             0x0D | 0x20 => return self.hot.map_or(Ok(Said::Nothing), |place| self.press(painter, chosen, place)),
             0x09 => shifted(),
             0x25 | 0x26 => true,
@@ -2672,6 +2682,8 @@ mod tests {
                 };
                 for (_, act) in &plan(&chosen)?.spots {
                     let Act::Become(to) = act else { continue };
+                    // (Off, all that is Lumbi's goes to sleep: each part through what it was, in its place.)
+                    if entry.tab == Tab::Lumbi && to.widgets != chosen.widgets { continue }
                     let mut first = plan(&chosen)?;
                     first.ink();
                     let mut leaf = Leaf::new(&painter, first, 660.0, 700.0)?;
