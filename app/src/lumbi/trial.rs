@@ -41,12 +41,12 @@ impl Lumbi {
             4 => pretends.moves = false,
             5 => pretends.dozes = true,
             7 => (pretends.dozes, pretends.moves, pretends.hearing) = (false, true, Hearing::Waiting),
-            9 => (pretends.moves, pretends.hearing) = (false, Hearing::Talking),
-            11 => {
-                pretends.hearing = Hearing::Awake;
+            9 => {
+                (pretends.moves, pretends.hearing) = (false, Hearing::Awake);
                 self.listen();
                 self.called = true;
             }
+            11 => pretends.hearing = Hearing::Talking,
             13 => {
                 pretends.hearing = Hearing::Waiting;
                 self.fresh();
@@ -94,7 +94,7 @@ mod tests {
     fn the_trial_goes_through_it_all() {
         let mut l = Lumbi::new(false, true);
         l.pretend();
-        (l.sees, l.wakes) = (true, true);
+        (l.sees, l.wake) = (true, true);
         let (mut phases, mut hearings, mut words) = (Vec::new(), Vec::new(), Vec::new());
         for second in 1..=super::TRIAL as usize {
             l.act_alive(second);
@@ -105,7 +105,7 @@ mod tests {
         phases.dedup();
         hearings.dedup();
         assert_eq!(phases, [Phase::Idle, Phase::Listening, Phase::Thinking, Phase::Acting, Phase::Asking, Phase::Done]);
-        assert_eq!(hearings, [Hearing::Off, Hearing::Waiting, Hearing::Talking, Hearing::Awake, Hearing::Waiting]);
+        assert_eq!(hearings, [Hearing::Off, Hearing::Waiting, Hearing::Awake, Hearing::Talking, Hearing::Waiting]);
         assert_eq!(words[0], "Lumbi");
         assert!(words[6].starts_with("Lumbi · ") && words[6].contains("Lumbi»") | words[6].contains("Lumbi”"), "{}", words[6]);
         assert_eq!(words[10].matches(" · ").count(), 1, "{}", words[10]);

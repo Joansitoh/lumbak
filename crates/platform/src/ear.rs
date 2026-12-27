@@ -6,9 +6,10 @@
 //! called for anything else that is dictated.
 use lumbak_core::lumbi::{Action, parse, spoken::{ENGLISH, SPANISH, Spoken}};
 use std::ptr::{null, null_mut};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::SeqCst};
 use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Media::Speech::*;
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree};
@@ -22,8 +23,10 @@ pub const ORDER: u8 = 4;
 
 /// (With no `Debug`: it has what was said.)
 pub enum Heard {
-    /// The microphone is open.
-    Open,
+    /// The microphone is open: the one chosen, or (`true`) Windows' default one because that one isn't there.
+    Open(bool),
+    /// While an order is listened for, somebody began to talk, or stopped: [`talking`] says which.
+    Talking,
     /// The wake phrase, with nothing after it.
     Wake,
     Stop,
@@ -36,7 +39,45 @@ pub enum Heard {
     Deaf,
 }
 
-struct Shared { wants: AtomicU8, changed: HANDLE }
+/// `again`: a device came or went, so the one that is heard may be another.
+struct Shared { wants: AtomicU8, again: AtomicBool, changed: HANDLE }
+
+/// The ear there is, for who tells that the devices changed; and whether somebody is talking to it.
+static NOW: Mutex<Weak<Shared>> = Mutex::new(Weak::new());
+static TALKING: AtomicBool = AtomicBool::new(false);
+
+/// Somebody is talking right now, while an order is listened for. (Told of by `tell`, at once: nobody has to ask again and again.)
+pub fn talking() -> bool { TALKING.load(SeqCst) }
+
+/// Windows has other sound devices than before, or another default. From any thread, and it waits for nothing.
+pub(crate) fn again() {
+    let Some(shared) = NOW.lock().unwrap_or_else(PoisonError::into_inner).upgrade() else { return };
+    shared.again.store(true, SeqCst);
+    _ = unsafe { SetEvent(shared.changed) };
+}
+
+/// What is heard: what the recogniser is given, which microphone it is, and whether it is there because the one chosen isn't.
+struct Sound { input: IUnknown, of: String, instead: bool }
+
+/// The microphone with that id, as Windows' audio devices have it; Windows' default one if it is none, isn't there or
+/// `default` says so. It isn't opened yet.
+fn microphone(chosen: &str, default: bool) -> Result<Sound> {
+    // (The recogniser has them by names of its own, which end in that id.)
+    let id = |token: &ISpObjectToken| unsafe {
+        let text = token.GetId().ok()?;
+        let id = text.to_string().ok();
+        CoTaskMemFree(Some(text.0.cast()));
+        id
+    };
+    let own = if chosen.is_empty() || default { None } else { tokens(SPCAT_AUDIOIN).into_iter().find(|t| id(t).is_some_and(|id| id.to_lowercase().ends_with(&chosen.to_lowercase()))) };
+    match own {
+        Some(token) => Ok(Sound { input: token.cast()?, of: chosen.into(), instead: false }),
+        None => Ok(Sound {
+            input: unsafe { CoCreateInstance(&SpMMAudioIn, None, CLSCTX_ALL)? },
+            of: crate::outputs::microphones().into_iter().find(|m| m.is_default).map_or(String::new(), |m| m.id), instead: !chosen.is_empty(),
+        }),
+    }
+}
 
 // (An event is of the whole process.)
 unsafe impl Send for Shared {}
@@ -53,15 +94,17 @@ impl Drop for Ear {
 }
 
 impl Ear {
-    /// `tell` is called on another thread as something is heard, and only has to leave word. None: no recogniser for that language.
-    pub fn new(spanish: bool, wants: u8, apps: impl FnOnce() -> Vec<String> + Send + 'static, tell: impl Fn() + Send + 'static) -> Option<Self> {
+    /// `chosen`: the microphone's id (`outputs::microphones`), or none for Windows' default one. `tell` is called on another
+    /// thread as something is heard, and only has to leave word. None: no recogniser for that language.
+    pub fn new(spanish: bool, wants: u8, chosen: String, apps: impl FnOnce() -> Vec<String> + Send + 'static, tell: impl Fn() + Send + 'static) -> Option<Self> {
         crate::status::com();
         recogniser(spanish)?;
-        Self::on(spanish, wants, apps, tell, || unsafe { CoCreateInstance::<_, IUnknown>(&SpMMAudioIn, None, CLSCTX_ALL) })
+        Self::on(spanish, wants, apps, tell, move |default| microphone(&chosen, default))
     }
 
-    fn on(spanish: bool, wants: u8, apps: impl FnOnce() -> Vec<String> + Send + 'static, tell: impl Fn() + Send + 'static, sound: impl Fn() -> Result<IUnknown> + Send + 'static) -> Option<Self> {
-        let shared = Arc::new(Shared { wants: AtomicU8::new(wants), changed: unsafe { CreateEventW(None, false, false, None) }.ok()? });
+    fn on(spanish: bool, wants: u8, apps: impl FnOnce() -> Vec<String> + Send + 'static, tell: impl Fn() + Send + 'static, sound: impl Fn(bool) -> Result<Sound> + Send + 'static) -> Option<Self> {
+        let shared = Arc::new(Shared { wants: AtomicU8::new(wants), again: AtomicBool::new(false), changed: unsafe { CreateEventW(None, false, false, None) }.ok()? });
+        *NOW.lock().unwrap_or_else(PoisonError::into_inner) = Arc::downgrade(&shared);
         let (send, words) = mpsc::channel();
         let of = shared.clone();
         std::thread::Builder::new().name("ear".into()).spawn(move || {
@@ -69,10 +112,12 @@ impl Ear {
             let apps = apps();
             while hear(&of, spanish, &apps, &sound, &say).is_err() && of.wants.load(SeqCst) != 0 {
                 say(Heard::Deaf);
-                // (Unplugged, or somebody else's: for the wake phrase it is tried again now and then.)
+                TALKING.store(false, SeqCst);
+                // (None, or somebody else's: for the wake phrase it is tried again now and then, and as soon as one comes.)
                 if of.wants.load(SeqCst) & WAKE == 0 { break }
                 unsafe { WaitForSingleObject(of.changed, 30_000) };
             }
+            TALKING.store(false, SeqCst);
         }).ok()?;
         Some(Self { shared, words })
     }
@@ -93,20 +138,26 @@ pub fn knows(spanish: bool) -> bool {
 /// The first one there is for that language, whatever its country.
 fn recogniser(spanish: bool) -> Option<ISpObjectToken> { token(SPCAT_RECOGNIZERS, spanish) }
 
+/// All that Windows' speech has of a kind.
+fn tokens(category: PCWSTR) -> Vec<ISpObjectToken> {
+    let all = || unsafe {
+        let all: ISpObjectTokenCategory = CoCreateInstance(&SpObjectTokenCategory, None, CLSCTX_ALL)?;
+        all.SetId(category, false)?;
+        let (all, mut count) = (all.EnumTokens(PCWSTR::null(), PCWSTR::null())?, 0);
+        all.GetCount(&mut count)?;
+        Ok::<_, windows::core::Error>((0..count).filter_map(|n| all.Item(n).ok()).collect())
+    };
+    all().unwrap_or_default()
+}
+
 fn token(category: PCWSTR, spanish: bool) -> Option<ISpObjectToken> {
-    unsafe {
-        let all: ISpObjectTokenCategory = CoCreateInstance(&SpObjectTokenCategory, None, CLSCTX_ALL).ok()?;
-        all.SetId(category, false).ok()?;
-        let (all, mut count) = (all.EnumTokens(PCWSTR::null(), PCWSTR::null()).ok()?, 0);
-        all.GetCount(&mut count).ok()?;
-        (0..count).filter_map(|n| all.Item(n).ok()).find(|one| {
-            let Some(text) = one.OpenKey(w!("Attributes")).ok().and_then(|k| k.GetStringValue(w!("Language")).ok()) else { return false };
-            let languages = text.to_string().unwrap_or_default();
-            CoTaskMemFree(Some(text.0.cast()));
-            // (The low ten bits are the language, and the rest its country.)
-            languages.split(';').any(|l| u16::from_str_radix(l.trim(), 16).is_ok_and(|l| l & 0x3ff == if spanish { 0x0a } else { 0x09 }))
-        })
-    }
+    tokens(category).into_iter().find(|one| unsafe {
+        let Some(text) = one.OpenKey(w!("Attributes")).ok().and_then(|k| k.GetStringValue(w!("Language")).ok()) else { return false };
+        let languages = text.to_string().unwrap_or_default();
+        CoTaskMemFree(Some(text.0.cast()));
+        // (The low ten bits are the language, and the rest its country.)
+        languages.split(';').any(|l| u16::from_str_radix(l.trim(), 16).is_ok_and(|l| l & 0x3ff == if spanish { 0x0a } else { 0x09 }))
+    })
 }
 
 /// The rules, by their number.
@@ -184,7 +235,10 @@ impl Rules<'_> {
     }
 }
 
-fn hear(shared: &Shared, spanish: bool, apps: &[String], sound: impl Fn() -> Result<IUnknown>, say: &dyn Fn(Heard)) -> Result<()> {
+/// One that ends before this wasn't any good: it isn't opened again at once.
+const GOOD: Duration = Duration::from_secs(2);
+
+fn hear(shared: &Shared, spanish: bool, apps: &[String], sound: impl Fn(bool) -> Result<Sound>, say: &dyn Fn(Heard)) -> Result<()> {
     crate::status::com();
     let none = || windows::core::Error::from(windows::Win32::Foundation::E_FAIL);
     unsafe {
@@ -195,11 +249,14 @@ fn hear(shared: &Shared, spanish: bool, apps: &[String], sound: impl Fn() -> Res
         let context = engine.CreateRecoContext()?;
         _ = context.SetAudioOptions(SPAO_NONE, null(), null());
         context.SetNotifyWin32Event()?;
-        let wanted = [SPEI_RECOGNITION, SPEI_HYPOTHESIS, SPEI_FALSE_RECOGNITION, SPEI_END_SR_STREAM].iter().fold(1u64 << 30 | 1 << 33, |all, e| all | 1 << e.0);
+        let wanted = [SPEI_RECOGNITION, SPEI_HYPOTHESIS, SPEI_FALSE_RECOGNITION, SPEI_END_SR_STREAM, SPEI_SOUND_START, SPEI_SOUND_END].iter().fold(1u64 << 30 | 1 << 33, |all, e| all | 1 << e.0);
         context.SetInterest(wanted, wanted)?;
         let grammar = context.CreateGrammar(1)?;
         Rules(&grammar).all(if spanish { &SPANISH } else { &ENGLISH }, apps)?;
-        let (mut dictation, mut open, mut on) = (false, false, 0);
+        // (Of which microphone, and since when.)
+        let (mut dictation, mut open, mut on) = (false, None::<(String, Instant)>, 0);
+        let start = |s: &Sound| { engine.SetInput(&s.input, true)?; engine.SetRecoState(SPRST_ACTIVE) };
+        let talks = |on: bool| if TALKING.swap(on, SeqCst) != on { say(Heard::Talking) };
         let events = [context.GetNotifyEventHandle(), shared.changed];
         loop {
             let wants = shared.wants.load(SeqCst);
@@ -214,16 +271,27 @@ fn hear(shared: &Shared, spanish: bool, apps: &[String], sound: impl Fn() -> Res
                 // (How long a silence, in ms, says that "para" was all of it: next to none with something to stop.)
                 _ = engine.SetPropertyNum(w!("ComplexResponseSpeed"), if wants & STOP != 0 { 160 } else { 500 });
                 if dictation { _ = grammar.SetDictationState(state(ORDER)); }
+                if wants & ORDER == 0 { talks(false); }
                 on = wants;
             }
-            if !open {
+            if shared.again.swap(false, SeqCst) && open.as_ref().is_some_and(|(of, _)| sound(false).is_ok_and(|s| s.of != *of)) {
+                // (The one chosen is back, or Windows' default is another.)
+                engine.SetRecoState(SPRST_INACTIVE)?;
+                open = None;
+            }
+            if open.is_none() {
                 // (Last: until everything is ready nothing is listened to.)
-                engine.SetInput(&sound()?, true)?;
-                engine.SetRecoState(SPRST_ACTIVE)?;
-                open = true;
-                say(Heard::Open);
+                let mut from = sound(false)?;
+                if let Err(why) = start(&from) {
+                    from = sound(true)?;
+                    if !from.instead { return Err(why) }
+                    start(&from)?;
+                }
+                open = Some((from.of, Instant::now()));
+                say(Heard::Open(from.instead));
             }
             WaitForMultipleObjects(&events, false, INFINITE);
+            let mut gone = false;
             loop {
                 let (mut event, mut got) = (SPEVENT::default(), 0);
                 if context.GetEvents(1, &mut event, &mut got).is_err() || got == 0 { break }
@@ -248,10 +316,16 @@ fn hear(shared: &Shared, spanish: bool, apps: &[String], sound: impl Fn() -> Res
                         }
                     }
                     SPEI_FALSE_RECOGNITION if wants & ORDER != 0 => say(Heard::Unclear),
-                    // (The microphone is gone.)
-                    SPEI_END_SR_STREAM => return Err(none()),
+                    SPEI_SOUND_START | SPEI_SOUND_END => talks(kind == SPEI_SOUND_START && wants & ORDER != 0),
+                    SPEI_END_SR_STREAM => gone = true,
                     _ => {}
                 }
+            }
+            if gone && open.as_ref().is_some_and(|(_, since)| since.elapsed() < GOOD) { return Err(none()) }
+            // (The microphone went: with another one, if there is.)
+            if gone {
+                _ = engine.SetRecoState(SPRST_INACTIVE);
+                open = None;
             }
         }
     }
@@ -280,7 +354,6 @@ fn read(result: &ISpRecoResult) -> Option<Phrase> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Instant;
     use windows::Win32::Media::Audio::{WAVE_FORMAT_PCM, WAVEFORMATEX};
     use windows::Win32::System::Com::{IStream, STREAM_SEEK_SET};
     use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
@@ -326,12 +399,15 @@ mod tests {
         ] {
             let begun = Instant::now();
             let apps = || ["Paint", "Spotify", "Google Chrome", "Bloc de notas", "Visual Studio Code", "Discord", "Calculadora"].map(String::from).to_vec();
-            let ear = Ear::on(true, wants, apps, || {}, move || spoken(said)).unwrap();
+            // (Once: then there is no other to go on with.)
+            let used = AtomicBool::new(false);
+            let ear = Ear::on(true, wants, apps, || {}, move |_| if used.swap(true, SeqCst) { Err(windows::core::Error::empty()) } else { Ok(Sound { input: spoken(said)?, of: String::new(), instead: false }) }).unwrap();
             let (mut all, mut open, mut most) = (Vec::new(), 0, 0.0f64);
             while let Ok(heard) = ear.words.recv() {
                 most = most.max(memory());
                 match heard {
-                    Heard::Open => open = begun.elapsed().as_millis(),
+                    Heard::Open(_) => open = begun.elapsed().as_millis(),
+                    Heard::Talking => {}
                     Heard::Wake => all.push("wake".to_string()),
                     Heard::Stop => assert!(wants & STOP != 0 && !hears.is_empty(), "{said}"),
                     Heard::Order(s) | Heard::Maybe(s) => all.push(s),

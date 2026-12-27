@@ -11,6 +11,9 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Lumbi can also use your AI for what it doesn't know by itself: Claude, Codex, Antigravity, OpenCode and others with the plan you have, by their own program; OpenAI, Anthropic, Gemini, OpenRouter and more with a key; or Ollama and LM Studio on your PC. You choose which, and its model, in Settings › Widgets › Lumbi. It asks before anything that matters. If you let it, it can see the window in front and use it for you: touch the mouse or the keyboard and it pauses.
 - Lumbi is alive on the taskbar: its eyes follow your pointer, it blinks, dozes off when nobody is there, and has a move for thinking, working, asking and finishing. A line around it shows that the microphone is open.
 - When Lumbi uses your PC you see where: its own pointer comes out of the taskbar, goes to what it is about to click or type in, and goes back when it is done.
+- Choose how much effort Lumbi's AI puts in, beside its model, and which microphone Lumbi hears you by: Settings › Widgets › Lumbi.
+- Turn “Hey Lumbi” on and off from Lumbi's own panel, or by right-clicking Lumbi. Off, the microphone closes at once.
+- Ask Lumbi “what can you do?” and it tells you, with examples.
 - **lumbak 2**: rebuilt from scratch. It is one file under 5 MB, uses about half the memory, starts at once, and everything in it moves smoothly.
 - **Looks**: Islands (floating pills), Base (one bar against the edge), and Windows 10, 8.1 and 7, each with its own Start menu, tray and panels. Glass or liquid glass.
 - **The main pill** shows what's playing with its cover, your notifications (reply from there) and the calendar. Win + N opens it, and Win + A the quick settings.
@@ -50,6 +53,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- Lumbi's box works like any other: select with the mouse or with Shift, and copy, cut and paste. Its answer has a key to copy it; Ctrl + C with nothing selected does the same.
 - When a notification shrinks into the pill, or grows out of it, its picture, title and text travel to their new place instead of vanishing and showing up again.
 - The welcome tour and the move from your old bar are far more animated. Lumbak looks at your pointer, reacts to what you choose and to a click, dozes off if you leave it alone, and jumps onto your taskbar at the end. You can skip straight to the offer to bring your settings.
 - The main pill opens up as the pinned player comes back into it, and draws in as it leaves.
@@ -74,9 +78,11 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Fixed
 
+- Lumbi no longer stops Antigravity and other AI programs just for asking to use a tool of their own: it says no, and they go on with Lumbi's. When something fails, it says what to do next.
 - The settings window no longer flashes on an HDR monitor as it closes.
 - With the pointer on a notification, only that monitor shows it big. The others tell of it in their pill, and show it again when you leave it.
 - The big player no longer flickers as it goes back into the taskbar.
+- A game that changes the resolution no longer closes the taskbar. And if anything ever does, it comes back by itself in a few seconds.
 - lumbak and its panels are always over your windows: after a full-screen game they could stay behind them.
 - The volume shows once: Windows' own icon no longer comes in among the tray's, and its sign no longer comes up over the main pill when you use the volume keys.
 - The buttons Spotify puts under its preview show their pictures, and its like is a heart.

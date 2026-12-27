@@ -11,7 +11,7 @@ use std::os::windows::{io::{AsRawHandle, FromRawHandle}, process::CommandExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, SyncSender, channel, sync_channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, channel, sync_channel};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HANDLE;
@@ -48,8 +48,8 @@ pub enum Word {
     Text(String),
     /// A tool it asks for, by its name and with what it takes, unchecked; and where what came of it goes.
     Tool(String, String, SyncSender<Outcome>),
-    /// Those it can think with: what they are asked by, and called.
-    Models(Vec<(String, String)>),
+    /// Those it can think with, and how much the one it has can, least first: what they are asked by, and called.
+    Models(Vec<(String, String)>, Vec<(String, String)>),
     Over(Result<(), Trouble>),
 }
 
@@ -93,18 +93,37 @@ impl Brain {
     /// What it left word of.
     pub fn heard(&self) -> Option<Word> { self.words.try_recv().ok() }
 
-    /// `order`: none, to know its models alone. `tell` is called from its worker whenever there is something to hear.
-    pub fn new(maker: &'static Maker, model: &str, brief: String, sees: bool, order: Option<String>, tell: fn()) -> Option<Self> {
+    /// `effort`: how much it is to think, in its own word; none, as is best for what is quick. `order`: none, to know its models
+    /// alone. `tell` is called from its worker whenever there is something to hear.
+    pub fn new(maker: &'static Maker, model: &str, effort: &str, brief: String, sees: bool, order: Option<String>, tell: fn()) -> Option<Self> {
         let halt = Arc::new(Halt::new().ok()?);
         let (send, words) = channel();
-        let (model, own) = (model.to_string(), halt.clone());
-        let say = move |word| { if send.send(word).is_ok() { tell(); } };
+        let (model, effort, own) = (model.to_string(), effort.to_string(), halt.clone());
+        let began = Arc::new(AtomicBool::new(false));
+        let begins = began.clone();
+        let say = move |word| {
+            begins.store(true, Ordering::Release);
+            if send.send(word).is_ok() { tell(); }
+        };
         std::thread::Builder::new().spawn(move || {
             let tool = asks(say.clone());
             let came = match maker.way {
-                Way::Api(..) => api(maker, &model, brief, sees, order, &own, &say, &tool, &stream::ask, || vault::key(maker.id)),
+                Way::Api(..) => api(maker, &model, &effort, brief, sees, order, &own, &say, &tool, &stream::ask, || vault::key(maker.id)),
                 Way::Program(speaks, exe, args) => match (find(exe), std::env::current_exe()) {
-                    (Some(exe), Ok(us)) => program(speaks, &exe, args, &us, &model, &brief, sees, order.as_deref(), &own, &say, tool),
+                    (Some(exe), Ok(us)) => {
+                        let run = |effort: &str| {
+                            // (One of the protocol's is told as it starts, and not by it.)
+                            let level = format!("--effort={effort}");
+                            let mut args = args.to_vec();
+                            if maker.id == "copilot" && !effort.is_empty() { args.push(&level); }
+                            program(speaks, &exe, &args, &us, &model, effort, &brief, sees, order.as_deref(), &own, &say, tool.clone())
+                        };
+                        match run(&effort) {
+                            // (Before a word of it: it may not take that much thinking, with that model.)
+                            Err(Trouble::Broken | Trouble::NoModel) if !effort.is_empty() && own.live() && !began.load(Ordering::Acquire) => run(""),
+                            came => came,
+                        }
+                    }
                     _ => Err(Trouble::NoProgram),
                 },
             };
@@ -115,7 +134,7 @@ impl Brain {
 }
 
 /// Asks for a tool and waits for what came of it: none, if it isn't wanted any more.
-fn asks(say: impl Fn(Word)) -> impl Fn(String, String) -> Option<Outcome> {
+fn asks(say: impl Fn(Word) + Clone) -> impl Fn(String, String) -> Option<Outcome> + Clone {
     move |name, args| {
         let (send, receive) = sync_channel(1);
         say(Word::Tool(name, args, send));
@@ -128,7 +147,7 @@ fn asks(say: impl Fn(Word)) -> impl Fn(String, String) -> Option<Outcome> {
 type Ask<'a> = &'a dyn Fn(&str, &[(&str, &str)], Option<&str>, &dyn Fn() -> bool, &mut dyn FnMut(&[u8]) -> bool) -> Result<(), Fail>;
 
 #[expect(clippy::too_many_arguments, reason = "one call, and what its test makes up")]
-fn api(maker: &Maker, model: &str, brief: String, sees: bool, order: Option<String>, halt: &Halt, say: &dyn Fn(Word), tool: &dyn Fn(String, String) -> Option<Outcome>, ask: Ask, key: impl Fn() -> Option<String>) -> Result<(), Trouble> {
+fn api(maker: &Maker, model: &str, effort: &str, brief: String, sees: bool, order: Option<String>, halt: &Halt, say: &dyn Fn(Word), tool: &dyn Fn(String, String) -> Option<Outcome>, ask: Ask, key: impl Fn() -> Option<String>) -> Result<(), Trouble> {
     let Way::Api(form, _) = maker.way else { return Err(Trouble::Broken) };
     let key = if maker.local() { None } else { Some(key().ok_or(Trouble::NoKey)?) };
     let bearer = key.as_ref().map(|k| format!("Bearer {k}"));
@@ -142,12 +161,14 @@ fn api(maker: &Maker, model: &str, brief: String, sees: bool, order: Option<Stri
     let Some(order) = order else {
         let mut all = Vec::new();
         ask(&wire::list(maker.way).ok_or(Trouble::Broken)?, &headers[1..], None, &live, &mut |piece| { all.extend_from_slice(piece); all.len() < 8 << 20 })?;
-        let names = wire::listed(&String::from_utf8_lossy(&all));
+        let all = String::from_utf8_lossy(&all);
+        let names = wire::listed(&all);
         if names.is_empty() { return Err(Trouble::Broken) }
-        say(Word::Models(names.into_iter().map(|n| (n.clone(), n)).collect()));
+        let levels = wire::levels(&all, model).unwrap_or_else(|| maker.levels(model).to_vec());
+        say(Word::Models(names.into_iter().map(|n| (n.clone(), n)).collect(), levels.into_iter().map(|l| (l.into(), l.into())).collect()));
         return Ok(())
     };
-    let mut talk = Talk::new(maker.way, model, brief, sees, &order).ok_or(Trouble::Broken)?;
+    let mut talk = Talk::new(maker.way, model, effort, brief, sees, &order).ok_or(Trouble::Broken)?;
     // (The task has its own limit of steps, that ends this first.)
     for _ in 0..64 {
         let (mut hearing, mut bad, mut over) = (talk.hear(), false, false);
@@ -157,7 +178,7 @@ fn api(maker: &Maker, model: &str, brief: String, sees: bool, order: Option<Stri
         });
         match came {
             // (Not all models let themselves be told how much to think.)
-            Err(Fail::Answer(400 | 422)) if talk.quick => { talk.quick = false; continue }
+            Err(Fail::Answer(400 | 422)) if !talk.effort.is_empty() => { talk.effort.clear(); continue }
             came => came?,
         }
         if bad { return Err(Trouble::Broken) }
@@ -203,7 +224,7 @@ fn start(exe: &Path, args: &[String], folder: &Path, halt: &Halt) -> Option<Chil
 }
 
 #[expect(clippy::too_many_arguments, reason = "one call, and what its test makes up")]
-fn program(speaks: Speaks, exe: &Path, own: &[&str], us: &Path, model: &str, brief: &str, sees: bool, order: Option<&str>, halt: &Arc<Halt>, say: &dyn Fn(Word), tool: impl Fn(String, String) -> Option<Outcome> + Send + 'static) -> Result<(), Trouble> {
+fn program(speaks: Speaks, exe: &Path, own: &[&str], us: &Path, model: &str, effort: &str, brief: &str, sees: bool, order: Option<&str>, halt: &Arc<Halt>, say: &dyn Fn(Word), tool: impl Fn(String, String) -> Option<Outcome> + Send + 'static) -> Result<(), Trouble> {
     // (An empty folder: what these read of the one they are in isn't anybody's.)
     let folder = std::env::temp_dir().join("lumbak-lumbi");
     std::fs::create_dir_all(&folder).map_err(|_| Trouble::Broken)?;
@@ -215,7 +236,7 @@ fn program(speaks: Speaks, exe: &Path, own: &[&str], us: &Path, model: &str, bri
     if order.is_some() && serves.is_none() { return Err(Trouble::Broken) }
     let file = folder.join("tools.json");
     if speaks == Speaks::Claude { std::fs::write(&file, guest::config(&server)).map_err(|_| Trouble::Broken)?; }
-    let launch = guest::launch(speaks, own, &server, file.to_str().ok_or(Trouble::Broken)?, model, brief, order.unwrap_or_default());
+    let launch = guest::launch(speaks, own, &server, file.to_str().ok_or(Trouble::Broken)?, model, effort, brief, order.unwrap_or_default());
     let talk = || {
         let mut child = start(exe, &launch.args, &folder, halt).ok_or(Trouble::NoProgram)?;
         let (mut to, from) = (child.stdin.take(), child.stdout.take().ok_or(Trouble::Broken)?);
@@ -224,14 +245,24 @@ fn program(speaks: Speaks, exe: &Path, own: &[&str], us: &Path, model: &str, bri
             if last { to = None; }
         };
         tell(&launch.input, launch.closes);
-        let mut guest = Guest::new(speaks, order.is_some().then_some(&server), &folder.to_string_lossy(), model, brief, order);
-        let mut from = BufReader::new(from);
-        while let Some(line) = line(&mut from) {
+        let mut guest = Guest::new(speaks, order.is_some().then_some(&server), &folder.to_string_lossy(), model, effort, brief, order);
+        // (Read apart: what it does by itself is waited for so long and no more. It ends with the program.)
+        let (send, lines) = sync_channel(64);
+        std::thread::Builder::new().spawn(move || {
+            let mut from = BufReader::new(from);
+            while let Some(line) = line(&mut from) { if send.send(line).is_err() { return } }
+        }).map_err(|_| Trouble::Broken)?;
+        loop {
+            let line = match guest.until().map(|until| lines.recv_timeout(until.saturating_duration_since(Instant::now()))) {
+                None => lines.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                Some(came) => came,
+            };
+            let line = match line { Ok(line) => line, Err(RecvTimeoutError::Timeout) => return Err(Trouble::Itself), Err(RecvTimeoutError::Disconnected) => break };
             for word in guest.heard(&line) {
                 match word {
                     guest::Word::Tell(text) => tell(&(text + "\n"), false),
                     guest::Word::Text(text) => say(Word::Text(text)),
-                    guest::Word::Models(all) => say(Word::Models(all)),
+                    guest::Word::Models(all, levels) => say(Word::Models(all, levels)),
                     guest::Word::Over(how) => return how.map_err(Trouble::from),
                 }
             }
@@ -331,7 +362,7 @@ mod tests {
         (all, move |word| to.lock().unwrap_or_else(PoisonError::into_inner).push(match word {
             Word::Text(t) => t,
             Word::Tool(name, args, out) => { _ = out.send("Done.".into()); format!("{name} {args}") }
-            Word::Models(all) => all.into_iter().map(|m| m.0).collect::<Vec<_>>().join(" "),
+            Word::Models(all, _) => all.into_iter().map(|m| m.0).collect::<Vec<_>>().join(" "),
             Word::Over(how) => format!("{how:?}"),
         }))
     }
@@ -355,11 +386,11 @@ mod tests {
         };
         let (all, say) = words();
         let halt = Halt::new().unwrap();
-        api(maker, "m", String::new(), false, Some("silencio".into()), &halt, &say, &asks(say.clone()), &ask, || Some("made-up".into())).unwrap();
+        api(maker, "m", "high", String::new(), false, Some("silencio".into()), &halt, &say, &asks(say.clone()), &ask, || Some("made-up".into())).unwrap();
         assert_eq!(*all.lock().unwrap(), [r#"order {"text":"mute"}"#, "Hecho"]);
-        assert_eq!(api(maker, "m", String::new(), false, Some("a".into()), &halt, &say, &asks(say.clone()), &ask, || None), Err(Trouble::NoKey));
+        assert_eq!(api(maker, "m", "", String::new(), false, Some("a".into()), &halt, &say, &asks(say.clone()), &ask, || None), Err(Trouble::NoKey));
         let asked = asked.into_inner().unwrap();
-        assert!(asked[0].contains("effort") && !asked[1].contains("effort") && asked[2].contains("Done."));
+        assert!(asked[0].contains(r#""reasoning_effort":"high""#) && !asked[1].contains("effort") && asked[2].contains("Done."));
     }
 
     /// A made-up program of the protocol, that is a script: it is told the order, comes for our tools by the pipe it was
@@ -372,6 +403,7 @@ $null = $in.ReadLine(); Say '{"id":0,"result":{}}'
 $new = $in.ReadLine() | ConvertFrom-Json; $name = $new.params.mcpServers[0].args[1] -replace '^\\\\\.\\pipe\\', ''
 Say '{"id":2,"result":{"sessionId":"s"}}'
 $ask = $in.ReadLine() | ConvertFrom-Json; $order = $ask.params.prompt[0].text
+if ($order -match 'itself') { Say '{"method":"session/update","params":{"update":{"sessionUpdate":"tool_call","toolCallId":"c","kind":"execute","title":"dir","status":"in_progress"}}}'; Start-Sleep 60 }
 if ($order -match 'forever') { Say '{"method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"text":"here"}}}}'; Start-Sleep 60 }
 $pipe = [IO.Pipes.NamedPipeClientStream]::new('.', $name, 'InOut'); $pipe.Connect(5000)
 $r = [IO.StreamReader]::new($pipe); $w = [IO.StreamWriter]::new($pipe); $w.AutoFlush = $true
@@ -388,8 +420,12 @@ Start-Sleep 60
         let us = std::env::current_exe().unwrap();
         let halt = Arc::new(Halt::new().unwrap());
         let (all, say) = words();
-        let came = program(Speaks::Acp, shell, &args, &us, "", "BRIEF", false, Some("mute"), &halt, &say, asks(say.clone()));
+        let came = program(Speaks::Acp, shell, &args, &us, "", "", "BRIEF", false, Some("mute"), &halt, &say, asks(say.clone()));
         assert_eq!((came, all.lock().unwrap().join("|")), (Ok(()), r#"order {"text":"mute"}|Done."#.to_string()));
+
+        // One that goes on with something of its own, and asks for no leave.
+        let halt = Arc::new(Halt::new().unwrap());
+        assert_eq!(program(Speaks::Acp, shell, &args, &us, "", "", "", false, Some("itself"), &halt, &|_| {}, |_, _| None), Err(Trouble::Itself));
 
         let halt = Arc::new(Halt::new().unwrap());
         let (all, say) = words();
@@ -401,7 +437,7 @@ Start-Sleep 60
             *at.lock().unwrap() = Some(Instant::now());
             stopper.stop();
         };
-        let came = program(Speaks::Acp, shell, &args, &us, "", "", false, Some("forever"), &halt, &stop, |_, _| None);
+        let came = program(Speaks::Acp, shell, &args, &us, "", "", "", false, Some("forever"), &halt, &stop, |_, _| None);
         let took = stopped.lock().unwrap().unwrap().elapsed();
         _ = std::fs::remove_file(&script);
         assert!(came.is_err() && *all.lock().unwrap() == ["here"] && took < Duration::from_millis(100), "{took:?}");

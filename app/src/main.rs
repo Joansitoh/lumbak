@@ -1288,7 +1288,7 @@ fn main() {
     if let Err(e) = run() {
         eprintln!("lumbak: {e}");
         give_back();
-        std::process::exit(1);
+        std::process::exit(taskbar::FELL as i32); // (the guard starts another)
     }
 }
 
@@ -1333,6 +1333,14 @@ fn rehearse() {
         }
         Err(e) => eprintln!("trial: Windows' banners can't be read: {e}"),
     }
+}
+
+/// Something failed `now`, besides what `failed` in the last minute: the ms to wait before making it all again. None:
+/// it has failed for too long.
+fn patience(failed: &mut Vec<Instant>, now: Instant) -> Option<u32> {
+    failed.retain(|t| now.duration_since(*t) < Duration::from_secs(60));
+    failed.push(now);
+    (failed.len() <= 10).then(|| 250 << (failed.len() - 1).min(4))
 }
 
 /// Windows' banners, tray and taskbar back, if we took them. Two seconds each at most: past that the guard
@@ -2052,6 +2060,10 @@ fn run() -> Result<()> {
     if take {
         _ = std::fs::create_dir_all(&data);
         // What the taskbar says has nowhere to go: to a file, the last run's. (A trial is being listened to.)
+        // The run before's stays too: if it fell, there is why.
+        if !trial {
+            _ = std::fs::rename(data.join("last.log"), data.join("before.log"));
+        }
         if let (false, Ok(log)) = (trial, std::fs::File::create(data.join("last.log"))) {
             use std::os::windows::io::IntoRawHandle;
             use windows::Win32::System::Console::{STD_ERROR_HANDLE, SetStdHandle};
@@ -2241,12 +2253,21 @@ fn run() -> Result<()> {
                 float::Room { engine: &engine, painter: &painter, sound: &sound, bars: &mut bars, icons: &mut icons, apps: &mut apps, opened: &mut opened, fake, trial }
             };
         }
+        // What failed is made anew: everything, `afresh`. The bars that went and still have their strip; and when it failed.
+        let (mut afresh, mut stale, mut failed) = (false, Vec::<isize>::new(), Vec::<Instant>::new());
+        // (To see it: the bars are made again after a while, and that many times it fails.)
+        let mut fails = after("--fake-fail").and_then(|n| n.parse().ok()).unwrap_or(0);
+        if fails > 0 {
+            settling = SetTimer(None, 0, 2000, None);
+        }
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
+            // One message. False: that was the last. (A loop of one, for its `continue`s to end it.)
+            let mut turn = || -> Result<bool> { for () in [()] {
             // (With the pointer still it comes once a second, and there is nothing in it for anybody else.)
             if lumbi.beat(&m, &mut bars)? { continue }
             lumbi.message(&m, &apps);
             if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == quit && quit != 0 {
-                break;
+                return Ok(false);
             } else if float::turn(&m, &mut mind, &mut room!())? {
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == settling && settling != 0 {
                 // The monitors are what they will be: new windows and bars for them, in place of the old.
@@ -2254,10 +2275,10 @@ fn run() -> Result<()> {
                 settling = 0;
                 pull.end(&mut bars)?;
                 switcher.close(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
-                let mut old: Vec<isize> = bars.iter().map(|b| b.screen.input().0 as isize).collect();
+                stale.extend(bars.iter().map(|b| b.screen.input().0 as isize));
                 icons.arrived();
                 // Windows may take the painting device away with a monitor.
-                let lost = painter.lost();
+                let lost = painter.lost() || afresh;
                 if lost {
                     painter.renew()?;
                 }
@@ -2265,18 +2286,24 @@ fn run() -> Result<()> {
                 // or a game changed the mode and put it back): what they show doesn't blink, they are as
                 // out of the way as they were, and nothing maximised is resized twice for their strips.
                 let kept = if lost { Vec::new() } else { std::mem::take(&mut bars) };
+                if fails > 0 {
+                    fails -= 1;
+                    drop(kept);
+                    return Err(windows::Win32::Foundation::E_FAIL.into());
+                }
                 bars = build(&engine, &painter, &sound, lift, &chosen, &mut icons, &mut apps, &pins, &clock(chosen.clock_seconds, chosen.clock_date).0, &pill::face(&mind.state, Instant::now()), mind.cover.as_ref(), kept)?;
                 ais.show(&chosen, &mut bars, &painter)?;
                 devices.came(0, &mut chosen, &mut bars, &painter)?;
                 post(WM_TALK);
                 tray_keys = signs::sign(&mut bars, &painter, &SYSTEM.lock().unwrap().0, &mut pins)?;
                 mind.speak(&painter, &mut bars, &mut icons)?; // (whether there are notifications, for a new bar's button)
-                old.retain(|h| !bars.iter().any(|b| b.screen.input().0 as isize == *h));
+                stale.retain(|h| !bars.iter().any(|b| b.screen.input().0 as isize == *h));
                 bars.iter_mut().for_each(Bar::check);
                 float::moved(lost, &mut mind, &mut room!())?;
                 if opened.is_some_and(|(of, _)| !bars.iter().any(|b| b.screen.input() == of)) {
                     opened = None;
                 }
+                let old = std::mem::take(&mut stale);
                 if take {
                     let strips = strips(&bars);
                     explorer.ask(move || {
@@ -2294,6 +2321,7 @@ fn run() -> Result<()> {
                 if let (true, Some(open)) = (lost, &mut scene) {
                     open.renew(&painter)?;
                 }
+                afresh = false;
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == hiding.0 && hiding.0 != 0 {
                 // A bar has waited to go or to come: is it still so?
                 _ = KillTimer(None, hiding.0);
@@ -3234,6 +3262,7 @@ fn run() -> Result<()> {
                                 open.widget(&painter, &chosen, widget)?;
                             }
                         }
+                        (Act::Wake, _) => lumbi.turn(),
                         (Act::Hide(widget), _) => {
                             chosen.turn(widget);
                             if let Some(Err(e)) = keep.map(|dir| chosen.save(dir)) {
@@ -4179,6 +4208,17 @@ fn run() -> Result<()> {
                     start_away(&mut bars, i, &mut opened, true)?;
                 }
             }
+            // (From its panel or its menu: the same option as in the settings, which show it.)
+            if lumbi.turned() {
+                chosen.lumbi_wake ^= true;
+                if let Some(Err(e)) = keep.map(|dir| chosen.save(dir)) {
+                    eprintln!("lumbak: the settings weren't saved: {e}");
+                }
+                bars.iter_mut().try_for_each(|bar| bar.set(&chosen))?;
+                if let Some(open) = &mut sheet {
+                    open.tell(&painter, &chosen)?;
+                }
+            }
             lumbi.show(&mut bars, &painter, &chosen)?;
             if let Some(timer) = lumbi.run(&apps) {
                 mind.state.timer = Some(timer);
@@ -4209,6 +4249,21 @@ fn run() -> Result<()> {
                     eprintln!("waves {}: told {} times, {} paints so far", if listen { "on" } else { "off" }, levels::BEATS.load(Relaxed), PAINTS.load(Relaxed));
                 }
             }
+            } Ok(true) };
+            match turn() {
+                Ok(true) => {}
+                Ok(false) => break,
+                // As a game changes the mode, Windows refuses for a while what it always does: a taskbar doesn't end for
+                // that. All is made again in a moment, and if that fails too, later each time.
+                Err(e) => {
+                    eprintln!("lumbak: {e}, in message {:#x}", m.message); // (never what came with it: it may be a key)
+                    afresh = true;
+                    if settling == 0 {
+                        let Some(wait) = patience(&mut failed, Instant::now()) else { return Err(e) };
+                        settling = SetTimer(None, 0, wait, None);
+                    }
+                }
+            }
         }
         // (Ended under the tour, it was closed too.)
         if welcome.is_some() {
@@ -4220,4 +4275,18 @@ fn run() -> Result<()> {
     talks.end(&mut pins, (!trial || has("--data")).then_some(&*data));
     give_back();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_fails_is_tried_later_each_time_and_not_for_ever() {
+        let (mut failed, now) = (Vec::new(), Instant::now());
+        let waits: Vec<_> = (0..11).map(|_| patience(&mut failed, now)).collect();
+        assert_eq!(waits[..6], [250, 500, 1000, 2000, 4000, 4000].map(Some));
+        assert_eq!(waits[10], None);
+        assert_eq!(patience(&mut failed, now + Duration::from_secs(61)), Some(250));
+    }
 }

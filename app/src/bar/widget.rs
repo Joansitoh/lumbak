@@ -241,6 +241,7 @@ pub(super) struct Row {
 pub(super) enum Has {
     Command(Box<lumbi::Entry>),
     Mascot(Box<lumbi::Mascot>),
+    Turns(Box<lumbi::rows::Turns>),
     Nothing,
     /// A value of 100: its number, and beside it a bar as full as that with words under it, as they were painted.
     Full(Digits, Surface, Option<Filled>),

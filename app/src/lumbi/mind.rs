@@ -49,7 +49,18 @@ pub(super) struct Mind {
 
 /// Its models, for the settings.
 pub fn models(chosen: &Settings) {
-    if let Some(maker) = Maker::of(&chosen.lumbi_ai) { thinks::look(maker, || crate::post(MODELS)); }
+    if let Some(maker) = Maker::of(&chosen.lumbi_ai) { thinks::look(maker, &chosen.lumbi_model, || crate::post(MODELS)); }
+    thinks::listen_for_microphones(false, || crate::post(MODELS));
+}
+
+/// What it can do, with a few things to try: with whoever thinks for it, if somebody does.
+pub(super) fn abilities(thinks: Option<&str>) -> String {
+    let own = say("On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.", "Por mi cuenta abro aplicaciones, ajusto el volumen y pongo temporizadores: «abre Paint», «volumen 40», «temporizador 5 min».");
+    let more = match thinks {
+        Some(name) => say(format!("With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”."), format!("Con {name} también respondo, escribo por ti y uso tus ventanas, si me dejas verlas: «¿qué hay en mi pantalla?», «escribe un mensaje de agradecimiento».")),
+        None => say("To answer, write for you or see your screen I need an AI: choose one in Settings › Widgets › Lumbi.".into(), "Para responder, escribir por ti o ver tu pantalla necesito una IA: elígela en Ajustes › Widgets › Lumbi.".into()),
+    };
+    format!("{own} {more}")
 }
 
 /// What it is doing, in a few words.
@@ -80,7 +91,7 @@ fn question(action: &Action) -> String {
 impl Lumbi {
     /// The AI takes that order. False: there is none.
     pub(super) fn think(&mut self, order: &str) -> bool {
-        let Some((maker, model)) = self.chosen.clone() else { return false };
+        let Some((maker, model, effort)) = self.chosen.clone() else { return false };
         if !maker.program() && model.is_empty() {
             self.finish(Done::No);
             let name = maker.name();
@@ -89,7 +100,7 @@ impl Lumbi {
         }
         let before = self.last.take_if(|_| true).filter(|l| l.2.elapsed() < RECENT);
         let text = before.map_or_else(|| order.into(), |(said, answer, _)| format!("(A moment ago I asked: {said}\nAnd you answered: {answer})\n\n{order}"));
-        let brain = if self.real { Brain::new(maker, &model, brief(true, crate::lang::spanish()), true, Some(text), || crate::post(THOUGHT)) } else { None };
+        let brain = if self.real { Brain::new(maker, &model, &effort, brief(true, crate::lang::spanish()), true, Some(text), || crate::post(THOUGHT)) } else { None };
         if self.real && brain.is_none() {
             self.lost(Trouble::Broken);
             return true
@@ -155,7 +166,7 @@ impl Lumbi {
                 self.ends(text);
             }
             Word::Over(Err(why)) => self.lost(why),
-            Word::Models(_) => {}
+            Word::Models(..) => {}
         }
     }
 
@@ -174,7 +185,7 @@ impl Lumbi {
     pub(super) fn refused(&mut self, why: &str) {
         if self.mind.as_mut().is_some_and(|m| { m.wrong += 1; m.wrong >= WRONG }) {
             self.finish(Done::No);
-            self.answer = say("What I found there wasn't what I expected, so I've stopped.", "Lo que he encontrado no era lo que esperaba, así que lo he dejado.").into();
+            self.answer = say("What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.", "Lo que he encontrado no era lo que esperaba, así que lo he dejado. Trae esa ventana al frente y vuelve a probar.").into();
             return
         }
         if let Some(reply) = self.mind.as_mut().and_then(|m| m.reply.take()) { _ = reply.send(why.into()); }
@@ -258,8 +269,8 @@ pub(super) fn played(l: &mut Lumbi, second: usize) {
 fn step_question(tool: &Tool, About { kind, name, app, holds }: &About, to: &str) -> String {
     match tool {
         Tool::Look | Tool::Controls => say(
-            format!("May I see {app}? A picture of that window, or the names in it, go to {to} during this task."),
-            format!("¿Puedo ver {app}? Una imagen de esa ventana, o los nombres que hay en ella, irán a {to} durante esta tarea."),
+            format!("May I see {app}? A picture of that window, or the names in it, go to {to} during this task. If so, press “Allow once”."),
+            format!("¿Puedo ver {app}? Una imagen de esa ventana, o los nombres que hay en ella, irán a {to} durante esta tarea. Si te parece bien, pulsa «Permitir una vez»."),
         ),
         Tool::Key(Key::Enter) if !holds.is_empty() => say(format!("Press Enter in {app}, with this written: “{holds}”?"), format!("¿Pulsar Intro en {app}, con esto escrito: «{holds}»?")),
         Tool::Key(Key::Enter) => say(format!("Press Enter in {app}?"), format!("¿Pulsar Intro en {app}?")),
@@ -397,7 +408,7 @@ mod tests {
 
     fn thinking() -> Lumbi {
         let mut l = Lumbi::new(false, false);
-        (l.enabled, l.chosen, l.owner) = (true, Some((Maker::of("claude_cli").unwrap(), String::new())), Some(HWND(1 as _)));
+        (l.enabled, l.chosen, l.owner) = (true, Some((Maker::of("claude_cli").unwrap(), String::new(), String::new())), Some(HWND(1 as _)));
         l.order("cuéntame un chiste y sube el volumen", &Apps::default());
         assert!(l.task.phase() == Phase::Thinking && l.mind.is_some());
         l
@@ -461,9 +472,25 @@ mod tests {
         let mut l = Lumbi::new(false, false);
         l.order("cuéntame un chiste", &Apps::default());
         assert!(l.task.phase() == Phase::Failed && l.mind.is_none(), "with nobody chosen nobody is asked");
-        l.chosen = Some((Maker::of("openai").unwrap(), String::new()));
+        l.chosen = Some((Maker::of("openai").unwrap(), String::new(), String::new()));
         l.order("cuéntame un chiste", &Apps::default());
         assert!(l.task.phase() == Phase::Failed && l.mind.is_none() && l.answer.contains("OpenAI"));
+    }
+
+    /// What it can do is answered at once, by itself: nobody is asked; and it says what is missing for the rest.
+    #[test]
+    fn what_it_can_do_it_tells_itself() {
+        let mut l = Lumbi::new(false, false);
+        l.order("¿qué puedes hacer?", &Apps::default());
+        assert!(l.task.phase() == Phase::Idle && l.answer.contains("Paint") && l.answer.contains("Lumbi") && l.mind.is_none());
+        l.chosen = Some((Maker::of("antigravity").unwrap(), String::new(), String::new()));
+        l.order("what can you do?", &Apps::default());
+        assert!(l.task.phase() == Phase::Idle && l.answer.contains("Antigravity") && l.mind.is_none());
+        // (While it asks something, that is an answer like any other.)
+        let mut l = thinking();
+        let came = step(&mut l, "ask", r#"{"question":"¿Cuál?"}"#);
+        l.order("ayuda", &Apps::default());
+        assert!(came.recv().unwrap().text.contains("ayuda"));
     }
 
     /// To see it needs a yes, once in the task; what it presses is asked by what it is; and before it has seen it does nothing.

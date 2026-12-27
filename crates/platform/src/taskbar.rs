@@ -31,8 +31,8 @@ use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect, MonitorFromWindow,
 };
 use windows::Win32::System::Threading::{
-    CREATE_BREAKAWAY_FROM_JOB, CreateMutexW, DETACHED_PROCESS, INFINITE, OpenProcess, PROCESS_SYNCHRONIZE, ReleaseMutex,
-    WaitForSingleObject,
+    CREATE_BREAKAWAY_FROM_JOB, CreateMutexW, DETACHED_PROCESS, GetExitCodeProcess, INFINITE, OpenProcess,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, ReleaseMutex, WaitForSingleObject,
 };
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext};
@@ -680,18 +680,13 @@ pub fn spawn_guard(state_dir: &Path) -> io::Result<()> {
 
 /// Another process of this exe, in that role (`crate::update` has one too).
 pub(crate) fn start(role: &str, pid: u32, dir: &Path) -> io::Result<Child> {
-    let exe = std::env::current_exe()?;
-    let run = |flags: u32| {
-        Command::new(&exe)
-            .arg(role)
-            .arg(pid.to_string())
-            .arg(dir)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(flags)
-            .spawn()
-    };
+    apart(Command::new(std::env::current_exe()?).arg(role).arg(pid.to_string()).arg(dir))
+}
+
+/// It outlives us, and has none of our output.
+fn apart(command: &mut Command) -> io::Result<Child> {
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut run = |flags: u32| command.creation_flags(flags).spawn();
     // Out of the job we may be in as well (a terminal's, an installer's), which would take the guard
     // down with us. Not every job allows it.
     run(DETACHED_PROCESS.0 | CREATE_BREAKAWAY_FROM_JOB.0).or_else(|_| run(DETACHED_PROCESS.0))
@@ -699,19 +694,27 @@ pub(crate) fn start(role: &str, pid: u32, dir: &Path) -> io::Result<Child> {
 
 /// Wait for process `pid` to end, for whatever reason, and put back what it left. With Explorer down
 /// at that moment, keep trying for ten minutes; after that the file stays for the next start. The same for
-/// the banners it turned off. True:
-/// nothing left to put back.
+/// the banners it turned off. A taskbar that fell is started again (`again`). True: nothing left to put back.
 pub fn guard(pid: u32, state_dir: &Path) -> bool {
     // Can't be opened: it has already ended. Held to the end, so no other process gets its id.
-    let process = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid).map(|h| Owned::new(h)) };
+    let process = unsafe { OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid).map(|h| Owned::new(h)) };
+    let (began, mut code) = (Instant::now(), 0);
     if let Ok(p) = &process {
-        unsafe { WaitForSingleObject(**p, INFINITE) };
+        unsafe {
+            WaitForSingleObject(**p, INFINITE);
+            _ = GetExitCodeProcess(**p, &mut code);
+        }
     }
+    let lived = began.elapsed();
     let until = Instant::now() + Duration::from_secs(600);
     loop {
         // (The banners don't wait for Explorer to be there.)
         let banners = crate::banners::left_by(state_dir, pid);
         if put_back(state_dir, Some(pid)) && banners {
+            // (One with a folder of its own is a trial.)
+            if state_dir == lumbak_core::store::default_dir() {
+                again(code, lived);
+            }
             return true;
         }
         if Instant::now() > until {
@@ -720,6 +723,43 @@ pub fn guard(pid: u32, state_dir: &Path) -> bool {
         // ponytail: a look a second, ten minutes at most, only with Explorer down. The event would be
         // `TaskbarCreated`, which needs a window and a message loop here.
         thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// The exit code of a lumbak that couldn't go on.
+pub const FELL: u32 = 70;
+
+/// How many times in a row it has fallen: each guard has it from the lumbak it guards.
+const FALLS: &str = "LUMBAK_FALLS";
+const MOST_FALLS: u32 = 4;
+
+/// Whether an exit code is a fall: ours, a panic's, or what Windows ends a crashed program with. Quitting is 0, and
+/// who ends a program from outside (Task Manager, a script) leaves 1 or -1: those meant it.
+fn fell(code: u32) -> bool {
+    const CTRL_C: u32 = 0xC000_013A;
+    matches!(code, FELL | 101 | 0xC000_0000..=0xCFFF_FFFF | 0xE06D_7363) && code != CTRL_C
+}
+
+/// The falls in a row with this one, or None: it isn't started again. One that lasted a minute starts the count.
+fn count(code: u32, before: u32, lived: Duration) -> Option<u32> {
+    let falls = if lived < Duration::from_secs(60) { before + 1 } else { 1 };
+    (fell(code) && falls <= MOST_FALLS).then_some(falls)
+}
+
+/// The taskbar ended with that code: if it fell, another. It is looked after until its own guard surely does.
+fn again(mut code: u32, mut lived: Duration) {
+    let mut falls = std::env::var(FALLS).ok().and_then(|n| n.parse().ok()).unwrap_or(0);
+    while let Some(n) = count(code, falls, lived) {
+        falls = n;
+        thread::sleep(Duration::from_secs(n.into())); // (what brought it down may not be over)
+        let Ok(exe) = std::env::current_exe() else { return };
+        let Ok(mut child) = apart(Command::new(exe).arg("--take").env(FALLS, n.to_string())) else { return };
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_secs(10) && matches!(child.try_wait(), Ok(None)) {
+            thread::sleep(Duration::from_millis(500));
+        }
+        let Ok(Some(ended)) = child.try_wait() else { return };
+        (code, lived) = (ended.code().unwrap_or(0) as u32, began.elapsed());
     }
 }
 
@@ -1113,6 +1153,20 @@ mod tests {
         assert!(!left_by(&of(8), 7)); // a new lumbak took over
         assert!(!left_by(&Ok(None), 7)); // put back on the way out
         assert!(left_by(&Err(ErrorKind::InvalidData.into()), 7));
+    }
+
+    #[test]
+    fn only_a_fall_is_started_again_and_not_for_ever() {
+        let (soon, late) = (Duration::from_secs(3), Duration::from_secs(3600));
+        for meant in [0, 1, u32::MAX, 0xC000_013A] {
+            assert_eq!(count(meant, 0, late), None, "{meant:#x}");
+        }
+        for fall in [FELL, 101, 0xC000_0005, 0xC000_0409] {
+            assert_eq!(count(fall, 0, soon), Some(1), "{fall:#x}");
+        }
+        assert_eq!(count(FELL, MOST_FALLS - 1, soon), Some(MOST_FALLS));
+        assert_eq!(count(FELL, MOST_FALLS, soon), None);
+        assert_eq!(count(FELL, MOST_FALLS, late), Some(1));
     }
 
     #[test]

@@ -980,7 +980,7 @@ impl Bar {
             0x28 => Some(Way::Down),
             _ => None,
         };
-        let back = key == TAB && unsafe { GetKeyState(VK_SHIFT.0.into()) } < 0;
+        let back = key == TAB && !cfg!(test) && unsafe { GetKeyState(VK_SHIFT.0.into()) } < 0;
         let on = seven.on;
         if seven.ways.is_some() {
             let (all, at) = (leaving().len(), if let Some(Spot::Way(i)) = on { Some(i) } else { None });

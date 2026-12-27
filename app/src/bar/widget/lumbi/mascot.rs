@@ -24,10 +24,10 @@ const REST: Key = key(0.0, (0.0, 0.0), 0.0, (1.0, 1.0));
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Pose {
     Rests,
-    /// Somebody talks near it: it perks up, and its line goes as a voice does.
-    Perks,
     /// It heard its name, and what is said now is for it.
     Listens,
+    /// Somebody is saying it: its line goes as a voice does.
+    Hears,
     Thinks,
     Works,
     Asks,
@@ -40,13 +40,12 @@ pub enum Pose {
 impl Pose {
     pub fn of(phase: Phase, hearing: Hearing) -> Pose {
         match (hearing, phase) {
+            (Hearing::Talking, _) => Pose::Hears,
             (Hearing::Awake, _) | (_, Phase::Listening) => Pose::Listens,
             (_, Phase::Thinking) => Pose::Thinks,
             (_, Phase::Acting) => Pose::Works,
             (_, Phase::Asking) => Pose::Asks,
             (_, Phase::Paused) => Pose::Paused,
-            // (How it ended is told once: from then on it is there for whoever talks.)
-            (Hearing::Talking, _) => Pose::Perks,
             (_, Phase::Done) => Pose::Done,
             (_, Phase::Failed) => Pose::Failed,
             (_, Phase::Stopped) => Pose::Stopped,
@@ -57,7 +56,7 @@ impl Pose {
     /// Its eyes may be on the pointer meanwhile, `since` it began: where the motion doesn't move them itself.
     fn looks(self, since: Duration) -> bool {
         match self {
-            Pose::Rests | Pose::Perks | Pose::Listens | Pose::Asks => true,
+            Pose::Rests | Pose::Hears | Pose::Listens | Pose::Asks => true,
             Pose::Thinks | Pose::Works | Pose::Paused => false,
             Pose::Done | Pose::Failed | Pose::Stopped => since > ONCE,
         }
@@ -85,7 +84,7 @@ pub fn motion(pose: Pose) -> Option<Gesture<'static>> {
             ("lids", &[REST, key(0.18, (0.0, 0.0), 0.0, (1.1, 0.3)), key(0.5, (0.0, 0.0), 0.0, (1.15, 1.35)), key(1.0, (0.0, 0.0), 0.0, (1.12, 1.22))]),
             ("line", &[REST, key(0.3, (0.0, 0.0), 0.0, (0.5, 1.0)), key(0.6, (0.0, 0.0), 0.0, (1.5, 1.0)), key(1.0, (0.0, 0.0), 0.0, (1.15, 1.0))]),
         ])),
-        Pose::Perks => Some(Gesture::made(1300, true, &[
+        Pose::Hears => Some(Gesture::made(1300, true, &[
             ("face", &[key(0.0, (0.0, -0.5), 0.0, (0.99, 1.06)), key(0.5, (0.0, -0.8), 0.0, (0.985, 1.09)), key(1.0, (0.0, -0.5), 0.0, (0.99, 1.06))]),
             ("lids", &[key(0.0, (0.0, 0.0), 0.0, (1.06, 1.12)), key(1.0, (0.0, 0.0), 0.0, (1.06, 1.12))]),
             ("line", &[key(0.0, (0.0, 0.0), 0.0, (0.8, 1.0)), key(0.15, (0.0, 0.0), 0.0, (1.6, 1.0)), key(0.3, (0.0, 0.0), 0.0, (0.9, 1.0)), key(0.48, (0.0, 0.0), 0.0, (1.45, 1.0)), key(0.62, (0.0, 0.0), 0.0, (0.6, 1.0)), key(0.8, (0.0, 0.0), 0.0, (1.3, 1.0)), key(1.0, (0.0, 0.0), 0.0, (0.8, 1.0))]),
@@ -165,7 +164,7 @@ impl Mascot {
                     Hearing::Talking => Some((1.07, 620)),
                     Hearing::Awake => Some((1.05, 1500)),
                 })?;
-                if hearing == Hearing::Awake && was != Hearing::Awake {
+                if hearing == Hearing::Awake && was != Hearing::Talking {
                     self.halo.ripple((1.0, 1.45), 700)?;
                 }
             }

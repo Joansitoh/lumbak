@@ -2137,8 +2137,38 @@ Tecla de microfone
 Click it and speak: the microphone closes when you finish.
 Clique e fale: o microfone se fecha quando você termina.
 
-Answer to “Hey Lumbi”
-Responder a “Hey Lumbi”
+Listen for “Hey Lumbi”
+Ouvir “Hey Lumbi”
+
+Stop listening for “Hey Lumbi”
+Deixar de ouvir “Hey Lumbi”
+
+Closes the microphone
+Fecha o microfone
+
+Keeps the microphone open
+Deixa o microfone aberto
+
+Send
+Enviar
+
+Speak
+Falar
+
+Stop listening
+Deixar de ouvir
+
+Windows' default
+O padrão do Windows
+
+The one Lumbi hears you by.
+Por onde o Lumbi ouve você.
+
+The one you chose isn't connected: Lumbi hears Windows' default one.
+O que você escolheu não está conectado: o Lumbi ouve pelo padrão do Windows.
+
+The microphone you chose isn't connected: I hear you by Windows' default one.
+O microfone que você escolheu não está conectado: ouço você pelo padrão do Windows.
 
 Keeps the microphone open. What it hears isn't kept and doesn't leave the PC.
 Deixa o microfone aberto. O que ele ouve não é guardado nem sai do PC.
@@ -2206,6 +2236,15 @@ Não encontro uma única janela desse app para fechar.
 I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Widgets › Lumbi.
 Isso eu não sei fazer. Experimente “volume 40” ou “open Paint”; ou escolha uma IA para o resto em Configurações › Widgets › Lumbi.
 
+On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
+Sozinho eu abro apps, ajusto o volume e inicio timers: “open Paint”, “volume 40”, “timer 5 min”.
+
+With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
+Com {name} também respondo, escrevo por você e uso as suas janelas, se você me deixar vê-las: “o que há na minha tela?”, “escreva uma mensagem de agradecimento”.
+
+To answer, write for you or see your screen I need an AI: choose one in Settings › Widgets › Lumbi.
+Para responder, escrever por você ou ver a sua tela preciso de uma IA: escolha uma em Configurações › Widgets › Lumbi.
+
 Close {name}? Anything unsaved there may be lost.
 Fechar {name}? O que não foi salvo ali pode se perder.
 
@@ -2228,6 +2267,30 @@ escolha um modelo abaixo
 
 Its model
 O modelo
+
+Effort
+Esforço
+
+Higher is slower.
+Mais é mais lento.
+
+None ← Nada
+Nada
+
+Minimal
+Mínimo
+
+Low
+Baixo
+
+High ← Alto
+Alto
+
+Very high
+Muito alto
+
+Maximum
+Máximo
 
 Asking which it has…
 Perguntando quais ele tem…
@@ -2313,44 +2376,74 @@ Vou procurar.
 For which day?
 Para que dia?
 
-That was taking too many steps, and I've stopped.
-Eram passos demais, e parei.
+That was taking too many steps, and I've stopped. Ask me for it in parts.
+Eram passos demais, e parei. Peça-me por partes.
 
-That was taking too long, and I've stopped.
-Estava demorando demais, e parei.
+That was taking too long, and I've stopped. Try again, or ask me for it in parts.
+Estava demorando demais, e parei. Tente de novo, ou peça-me por partes.
 
-{name} has no key: give it one in Settings › Widgets › Lumbi.
-{name} não tem chave: dê uma em Configurações › Widgets › Lumbi.
+Try again, or choose another AI or model in Settings › Widgets › Lumbi.
+Tente de novo, ou escolha outra IA ou outro modelo em Configurações › Widgets › Lumbi.
+
+Choose another in Settings › Widgets › Lumbi.
+Escolha outro em Configurações › Widgets › Lumbi.
+
+{name} has no key.
+{name} não tem chave.
+
+Give it one in Settings › Widgets › Lumbi.
+Dê uma em Configurações › Widgets › Lumbi.
 
 {name} doesn't accept its key, or that model isn't for it.
 {name} não aceita a chave, ou esse modelo não entra nela.
 
+Change either in Settings › Widgets › Lumbi.
+Mude uma ou outro em Configurações › Widgets › Lumbi.
+
 There is no credit left at {name}.
 Não há mais saldo em {name}.
 
-{name} doesn't have that model: choose another in Settings › Widgets › Lumbi.
-{name} não tem esse modelo: escolha outro em Configurações › Widgets › Lumbi.
+Add some on its website, or choose another AI in Settings › Widgets › Lumbi.
+Recarregue no site, ou escolha outra IA em Configurações › Widgets › Lumbi.
 
-{name} is too busy, or your limit was reached. Try later.
-{name} está sobrecarregado, ou você chegou ao seu limite. Tente mais tarde.
+{name} doesn't have that model.
+{name} não tem esse modelo.
+
+{name} is too busy, or your limit was reached.
+{name} está sobrecarregado, ou você chegou ao seu limite.
+
+Try later, or choose another AI in Settings › Widgets › Lumbi.
+Tente mais tarde, ou escolha outra IA em Configurações › Widgets › Lumbi.
 
 {name} isn't running on this PC.
 {name} não está aberto neste PC.
 
-I can't reach {name}. Is there a connection?
-Não consigo falar com {name}. Há conexão?
+Open it and try again.
+Abra-o e tente de novo.
 
-The command line of {name} isn't on this PC: install it and sign in to it once.
-A linha de comando de {name} não está neste PC: instale-a e entre na sua conta nela uma vez.
+I can't reach {name}.
+Não consigo falar com {name}.
 
-{name} isn't signed in on this PC: open it and sign in.
-{name} não está com a sua conta neste PC: abra-o e entre nela.
+Check the connection and try again.
+Verifique a conexão e tente de novo.
 
-{name} went to do something by itself, and I stopped it.
-{name} ia fazer algo por conta própria, e eu parei.
+The command line of {name} isn't on this PC.
+A linha de comando de {name} não está neste PC.
 
-{name} didn't answer as it should. Try again.
-{name} não respondeu como devia. Tente de novo.
+Install it and sign in to it once.
+Instale-a e entre na sua conta nela uma vez.
+
+{name} isn't signed in on this PC.
+{name} não está com a sua conta neste PC.
+
+Open it, sign in and try again.
+Abra-o, entre na sua conta e tente de novo.
+
+{name} went for its own tools and not mine, so I stopped it.
+{name} foi usar as próprias ferramentas e não as minhas, então parei.
+
+{name} didn't answer as it should.
+{name} não respondeu como devia.
 
 See the window in front without asking
 Ver a janela da frente sem perguntar
@@ -2361,8 +2454,8 @@ A imagem, ou os nomes nela, vão para {name}. Se não, pede a cada tarefa.
 Continue
 Continuar
 
-What I found there wasn't what I expected, so I've stopped.
-O que encontrei não era o que eu esperava, então parei.
+What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
+O que encontrei não era o que eu esperava, então parei. Traga essa janela para a frente e tente de novo.
 
 Flights
 Voos
@@ -2373,8 +2466,8 @@ Para onde?
 There are three on Friday: the first leaves at 9:15.
 Há três na sexta: o primeiro sai às 9:15.
 
-May I see {app}? A picture of that window, or the names in it, go to {to} during this task.
-Posso ver {app}? Uma imagem dessa janela, ou os nomes nela, vão para {to} durante esta tarefa.
+May I see {app}? A picture of that window, or the names in it, go to {to} during this task. If so, press “Allow once”.
+Posso ver {app}? Uma imagem dessa janela, ou os nomes nela, vão para {to} durante esta tarefa. Se concordar, aperte “Permitir uma vez”.
 
 your AI
 a sua IA

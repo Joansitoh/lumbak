@@ -15,16 +15,10 @@ pub enum Hearing {
     Off,
     /// The microphone is open, and it waits for its name, or for a "stop".
     Waiting,
-    /// Somebody is talking, and it isn't known yet if to it.
-    Talking,
-    /// It heard its name: what is said is for it.
+    /// It heard its name, or its key was pressed: what is said is for it.
     Awake,
-}
-
-/// Somebody talks now. (The ear doesn't tell yet: here goes what it says. A message has to come with each change of it, as with
-/// all it hears, for the loop to turn.)
-fn talking() -> bool {
-    false
+    /// And somebody is saying it now.
+    Talking,
 }
 
 pub(super) struct Life {
@@ -45,12 +39,12 @@ impl Lumbi {
         if let Some(pretends) = &self.pretends {
             return pretends.hearing;
         }
-        match self.task.phase() {
+        // (`Heard::Talking` turns the loop as somebody begins to talk, and as they stop.)
+        match self.task.phase() == Phase::Listening || self.hears_answer() {
             _ if !self.hears => Hearing::Off,
-            Phase::Listening => Hearing::Awake,
-            _ if self.hears_answer() => Hearing::Awake,
-            _ if talking() => Hearing::Talking,
-            _ => Hearing::Waiting,
+            true if ear::talking() => Hearing::Talking,
+            true => Hearing::Awake,
+            false => Hearing::Waiting,
         }
     }
 

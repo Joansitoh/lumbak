@@ -405,6 +405,9 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   go its thread, the recogniser and the microphone. After a click on the key it hears one order, for 12 s at most, and then only a stop for as long as
   that order is being done. With the wake phrase it stays, but not while the PC is locked or its screen off. An open microphone is always seen
   on Lumbi: a line of the accent around the mascot (below).
+  `ear::talking()` says whether somebody is speaking to it right now.
+- *By the microphone the person chose*, kept by its endpoint's id. When devices come or go (`outputs`) the ear opens again by the one that is right then: the chosen one,
+  or Windows' default if it isn't there, and it says which. The key in the panel and the item in the menu change the same option as the settings, and with it off the ear is let go.
 - *What is listened for is whole phrases* (`core::lumbi::spoken`), and `parse` knows every one of them. Dictation is on only after a call. For the wake phrase
   its two words have to be sure by themselves: an order that is clear makes up for a name nobody said, in the sum. What isn't sure is written in the
   box for a yes with Enter. A stop is taken from half a sentence. When Lumbi is called by voice its panel opens without the keyboard, and goes by itself.
@@ -414,7 +417,11 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   each is talked to. By an **API**, in one of three forms (`core::lumbi::wire`), read as it comes by WinHTTP's asynchronous way (`platform::stream`): HTTPS only, but
   for this PC; no redirect followed; the key from Windows' vault to that provider alone. By **its own program** (`core::lumbi::guest`), as its makers let others run it:
   what the Agent Client Protocol says, or the command line of the two that don't speak it. Its sign-in is never looked at, what is asked goes by its input and
-  never on a command line, and with nothing of its own allowed: what it asks leave for is refused, and one seen running or writing something is ended.
+  never on a command line, and with nothing of its own allowed: what it asks leave for is refused.
+- *What such a program does by itself ends it; what it only wants to do doesn't.* By the Agent Client Protocol a call of its own that is announced may still be waiting for a leave, which
+  is refused and its id kept. It is ended if a call goes on or ends well that wasn't refused, or that was; one that fails after our no is as it should be. If it says no more after
+  a no, it is told once to use only our tools, and the second time it is ended. A call is ours by its server and its tool where it says them, or by the whole title: never by a part of one.
+- *The effort* (`Maker::levels`, `wire::levels`) is said only if it was chosen. A task that fails before a word was heard is asked again without it.
 - *Such a program has Lumbi's tools by MCP*: it runs `lumbak.exe --lumbi-tools <pipe>`, which passes lines on to the pipe and knows nothing
   (`platform::brain::relay`). The pipe takes only who is in the task's own job object, and letting go of the `Brain` ends the job with all that is in it.
 - *A tool is one of eleven* (`core::lumbi::tools`), each with its few arguments: anything else is no step. What a model asks for goes the way of what is typed: one
@@ -433,7 +440,7 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   It is paused, and goes on only by a click. What a program sends has no device, and so neither pauses it nor counts as anybody. If they can't be heard nothing is done.
 - *The mascot says how it is* (`widget/lumbi/mascot.rs`), with a motion for each thing: thinking, working, asking, done, failed, stopped, paused. Each takes it from
   the pose it finds, so there is no cut. The line around it (`compose::Halo`) is there while the microphone is open and not else, also with Windows' animations
-  off: quiet while it waits for its name, going with whoever talks, and with a ring that goes out when it is called. `Lumbi::hearing` says which of the four
+  off: quiet while it waits for its name, brighter and with a ring that goes out when it is called, and going with who talks to it (`ear::talking`). `Lumbi::hearing` says which of the four
   it is. Resting the pointer on it says it in words. Where the pill grows into its panel the same mascot goes to the panel's head and back (`Bar::lumbi_seat`).
 - *It is alive with one timer* (`app/src/lumbi/alive.rs`; how often and what is `core::alive`): it asks where the pointer is, 8 times a second while it moves, some once a
   second while it is still, and every 1.5 s once it dozes, after 3 minutes with nothing touched. No hook and no raw input. The eyes have 25 places across and 11 up
@@ -1735,6 +1742,13 @@ the events change the one App and mark topics → the surfaces that care repaint
 
 A **guard process** (the same exe, `--guard`, outside our process tree) waits for the main one to end for any reason and
 puts the Windows taskbar back, and Windows' notification banners. v1 did this with a panic hook; a hook does not run when the process is killed.
+If it *fell* (it ended with an error, a panic or a crash: `taskbar::fell`, by the exit code), the guard starts another, up to four in a row
+that didn't last a minute. Not if it was quit or ended from outside. Why it fell is the end of `before.log`, beside `last.log`.
+
+**What fails doesn't end it.** Each message of the main loop is handled in a closure (`turn`): an error out of it is said in the log and
+everything is made again in a moment, as when the monitors change, with a new painting device. While Windows changes the mode for a game
+it refuses for a while what it always does. It fails ten times in a minute, later each time (`patience`), before it gives up and falls.
+`--fake-fail 3` plays it.
 
 **A helper** (the same exe again, `--admin-helper`, as administrator) is there only if the user turned it on: "Administrators' windows", below.
 

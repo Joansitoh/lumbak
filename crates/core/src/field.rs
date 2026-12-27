@@ -1,7 +1,8 @@
-//! A line of text being typed. The caret is always at its end, where a search is typed.
-// ponytail: no moving the caret, no selecting a part and no composing in place (an input method's text
-// arrives once it is finished). A caret position here, and its place in the drawing, when a field needs
-// to be edited in the middle.
+//! A line of text being typed, with its caret and what is selected of it. Who only types never moves the caret: it is at the
+//! end, where a search is typed.
+// ponytail: no composing in place: an input method's text arrives once it is finished.
+use std::cell::Cell;
+use std::ops::Range;
 
 /// More than anybody searches, in bytes; what comes after isn't taken.
 const LONG: usize = 100;
@@ -11,11 +12,19 @@ pub struct Field {
     text: String,
     /// The most it takes.
     most: usize,
-    /// All of it is selected: the next letter takes its place.
-    selected: bool,
+    /// Where the next letter goes, in bytes; and where what is selected begins or ends, on the other side. The next letter
+    /// takes the place of what is between the two.
+    caret: usize,
+    anchor: usize,
     /// The first half of a character beyond 16 bits, until the second arrives.
     half: Option<u16>,
+    /// How far it is rolled to the left, for who draws it: one longer than its box stays where it is while its caret is seen.
+    pub rolled: Cell<f32>,
 }
+
+/// A key that moves the caret.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Way { Left, Right, Home, End }
 
 impl Default for Field {
     fn default() -> Self {
@@ -26,7 +35,7 @@ impl Default for Field {
 impl Field {
     /// One that takes `most` bytes.
     pub fn long(most: usize) -> Self {
-        Field { text: String::new(), most, selected: false, half: None }
+        Field { text: String::new(), most, caret: 0, anchor: 0, half: None, rolled: Cell::new(0.0) }
     }
 
     /// What was copied, after what there is or in place of what is selected; what can't be typed is left out. True if
@@ -43,14 +52,95 @@ impl Field {
         &self.text
     }
 
+    /// All of it is selected.
     pub fn selected(&self) -> bool {
-        self.selected
+        !self.text.is_empty() && self.selection() == (0..self.text.len())
+    }
+
+    /// What is selected, in bytes: nothing, where the caret is.
+    pub fn selection(&self) -> Range<usize> {
+        self.caret.min(self.anchor)..self.caret.max(self.anchor)
+    }
+
+    /// What there is to copy.
+    pub fn picked(&self) -> &str {
+        &self.text[self.selection()]
+    }
+
+    pub fn caret(&self) -> usize {
+        self.caret
     }
 
     /// Empty it. False if it was.
     pub fn clear(&mut self) -> bool {
-        self.selected = false;
+        (self.caret, self.anchor) = (0, 0);
+        self.rolled.set(0.0);
         !std::mem::take(&mut self.text).is_empty()
+    }
+
+    /// What is selected goes, and is given to who asked. None: nothing was.
+    pub fn cut(&mut self) -> Option<String> {
+        let some = self.selection();
+        if some.is_empty() { return None }
+        (self.caret, self.anchor) = (some.start, some.start);
+        Some(self.text.drain(some).collect())
+    }
+
+    /// The caret goes to that byte (or the start of the letter it is in): with `keeps`, what is on the way is selected. True if
+    /// something changed.
+    pub fn point(&mut self, at: usize, keeps: bool) -> bool {
+        let before = (self.caret, self.anchor);
+        self.caret = self.text.floor_char_boundary(at);
+        if !keeps { self.anchor = self.caret; }
+        before != (self.caret, self.anchor)
+    }
+
+    /// The word that has that byte is selected, or the spaces.
+    pub fn word(&mut self, at: usize) -> bool {
+        let at = self.text.floor_char_boundary(at);
+        let Some(kind) = self.text[at..].chars().next().or_else(|| self.text.chars().next_back()).map(sort) else { return false };
+        let same = |c: &char| sort(*c) == kind;
+        let from = at - self.text[..at].chars().rev().take_while(same).map(char::len_utf8).sum::<usize>();
+        let to = at + self.text[at..].chars().take_while(same).map(char::len_utf8).sum::<usize>();
+        let before = (self.caret, self.anchor);
+        (self.anchor, self.caret) = (from, to);
+        before != (self.caret, self.anchor)
+    }
+
+    /// The caret goes that way, a letter or a word; with `keeps`, selecting. True if something changed.
+    pub fn go(&mut self, way: Way, words: bool, keeps: bool) -> bool {
+        let some = self.selection();
+        let to = match way {
+            Way::Home => 0,
+            Way::End => self.text.len(),
+            // (With something selected it goes to that end of it.)
+            Way::Left if !keeps && !words && !some.is_empty() => some.start,
+            Way::Right if !keeps && !words && !some.is_empty() => some.end,
+            Way::Left if words => self.before(),
+            Way::Right if words => self.after(),
+            Way::Left => self.text.floor_char_boundary(self.caret.saturating_sub(1)),
+            Way::Right => self.text.ceil_char_boundary((self.caret + 1).min(self.text.len())),
+        };
+        self.point(to, keeps)
+    }
+
+    /// The Delete key: what is selected, or the letter after the caret, or all up to the next word.
+    pub fn delete(&mut self, words: bool) -> bool {
+        if self.selection().is_empty() { self.go(Way::Right, words, true); }
+        self.cut().is_some()
+    }
+
+    /// Where the word before the caret starts.
+    fn before(&self) -> usize {
+        let text = self.text[..self.caret].trim_end();
+        text.rfind(char::is_whitespace).map_or(0, |i| i + text[i..].chars().next().map_or(0, char::len_utf8))
+    }
+
+    /// Where the word after the one the caret is in starts.
+    fn after(&self) -> usize {
+        let rest = &self.text[self.caret..];
+        let word = rest.trim_start_matches(|c: char| !c.is_whitespace());
+        self.text.len() - word.trim_start().len()
     }
 
     /// What `WM_CHAR` brings: a letter, or what Windows makes of Backspace, Ctrl+Backspace and Ctrl+A.
@@ -58,10 +148,11 @@ impl Field {
     pub fn typed(&mut self, unit: u16) -> bool {
         let half = self.half.take();
         match unit {
-            0x01 => !self.text.is_empty() && !std::mem::replace(&mut self.selected, true),
-            0x08 | 0x7f if self.selected => self.clear(),
-            0x08 => self.text.pop().is_some(),
-            0x7f => self.drop_word(),
+            0x01 => { let was = self.selected(); (self.anchor, self.caret) = (0, self.text.len()); !was && self.selected() }
+            0x08 | 0x7f => {
+                if self.selection().is_empty() { self.go(Way::Left, unit == 0x7f, true); }
+                self.cut().is_some()
+            }
             0xd800..=0xdbff => {
                 self.half = Some(unit);
                 false
@@ -74,24 +165,21 @@ impl Field {
     }
 
     fn put(&mut self, c: char) -> bool {
-        if self.selected {
-            self.clear();
-        }
+        let went = self.cut().is_some();
         // A space before anything would only push the text along.
         let room = self.text.len() + c.len_utf8() <= self.most && !(c == ' ' && self.text.is_empty());
         if room {
-            self.text.push(c);
+            self.text.insert(self.caret, c);
+            self.caret += c.len_utf8();
+            self.anchor = self.caret;
         }
-        room
+        room || went
     }
+}
 
-    /// The last word and the spaces after it.
-    fn drop_word(&mut self) -> bool {
-        let kept = self.text.trim_end().rfind(char::is_whitespace).map_or(0, |i| i + self.text[i..].chars().next().map_or(0, char::len_utf8));
-        let changed = kept < self.text.len();
-        self.text.truncate(kept);
-        changed
-    }
+/// What a double click takes together: letters and figures, spaces, or signs.
+fn sort(c: char) -> u8 {
+    if c.is_alphanumeric() || c == '_' { 0 } else if c.is_whitespace() { 1 } else { 2 }
 }
 
 #[cfg(test)]
@@ -172,6 +260,35 @@ mod tests {
         let mut longer = Field::long(300);
         "x".repeat(400).encode_utf16().for_each(|u| _ = longer.typed(u));
         assert_eq!(longer.text().len(), 300);
+    }
+
+    #[test]
+    fn the_caret_goes_by_letters_and_words_and_selects_on_its_way() {
+        let mut f = Field::long(300);
+        f.paste("el año que viene");
+        assert!(f.go(Way::Left, true, false) && f.caret() == "el año que ".len() && f.go(Way::Left, true, false) && f.go(Way::Left, true, false));
+        assert_eq!(f.caret(), 3);
+        // (A letter of two bytes is one.)
+        assert!(f.go(Way::Right, false, false) && f.go(Way::Right, false, true) && f.picked() == "ñ");
+        assert!(f.go(Way::Left, false, false) && f.caret() == 4 && f.picked().is_empty(), "it goes to that end of what was selected");
+        assert!(f.typed(0x78) && f.text() == "el axño que viene");
+        assert!(f.go(Way::Right, true, false) && f.caret() == "el axño ".len());
+        assert!(f.go(Way::Home, false, true) && f.picked() == "el axño " && f.typed(0x7a) && f.text() == "zque viene" && f.caret() == 1);
+        assert!(!f.go(Way::Home, false, true) || f.picked() == "z");
+        assert!(f.go(Way::End, false, false) && !f.go(Way::Right, false, false) && !f.delete(false));
+    }
+
+    #[test]
+    fn what_is_selected_is_cut_deleted_or_pasted_over() {
+        let mut f = Field::long(300);
+        f.paste("abre el bloc, ya");
+        assert!(f.word(9) && f.picked() == "bloc" && f.cut().as_deref() == Some("bloc") && f.text() == "abre el , ya" && f.cut().is_none());
+        assert!(f.paste("paint") && f.text() == "abre el paint, ya" && f.caret() == 13);
+        assert!(f.delete(false) && f.text() == "abre el paint ya" && f.go(Way::Home, false, false) && f.delete(true) && f.text() == "el paint ya");
+        assert!(f.point(3, false) && f.point(8, true) && f.picked() == "paint" && f.typed(8) && f.text() == "el  ya");
+        // (Past its end it is the last word; and in nothing there is none.)
+        assert!(f.word(99) && f.picked() == "ya" && !Field::default().word(0) && !Field::default().delete(true));
+        assert!(f.point(1, false) && f.typed(1) && f.selected() && !f.typed(1));
     }
 
     #[test]

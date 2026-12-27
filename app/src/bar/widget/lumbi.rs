@@ -10,6 +10,7 @@ use lumbak_core::lumbi::Phase;
 
 pub mod mascot;
 pub(in crate::bar) use mascot::Mascot;
+pub(in crate::bar) mod rows;
 
 const OF: Widget = Widget::Lumbi;
 /// The mascot on the bar, and how far under the middle of the row its foot is, in parts of that; and in the panel's head,
@@ -31,6 +32,8 @@ pub struct Face {
     revision: usize,
     /// Where each key of the panel is, from its first line's corner.
     keys: Vec<(Shape, Key)>,
+    /// What the key under the pointer is for.
+    hint: Option<rows::Hint>,
 }
 
 /// The box to type in: what is written, and what is painted once.
@@ -84,7 +87,7 @@ impl Bar {
             pin.put(-side / 2.0)?;
             shown.shows = true;
             shown.own = Some((side, side));
-            self.lumbi = Some(Face { pin, mascot, revision: 0, keys: Vec::new() });
+            self.lumbi = Some(Face { pin, mascot, revision: 0, keys: Vec::new(), hint: None });
             self.lay()?;
         }
         if self.opened() == Some(PANEL) && self.lumbi.as_ref().is_some_and(|f| f.revision != state.revision) {
@@ -94,7 +97,7 @@ impl Bar {
         let (seat, swing) = (self.lumbi_seat(), self.glass_of(PANEL).swing());
         self.mascots().try_for_each(|mascot| mascot.be(state.task.phase(), state.hearing()))?;
         if let Some(face) = &mut self.lumbi { face.mascot.sits(seat, swing)?; }
-        Ok(())
+        self.lumbi_hint(state)
     }
 
     /// The one on the bar, and the one in the head of a panel that is another glass.
@@ -165,11 +168,11 @@ impl Bar {
     /// How it is, for whoever rests the pointer on it.
     pub fn lumbi_says(state: &Lumbi) -> String {
         let phase = state.task.phase();
-        let waits = if state.wakes { crate::say("Listening for “Hey Lumbi”", "Esperando a «Oye Lumbi»") } else { crate::say("Listening for “stop”", "Esperando a «para»") };
+        let waits = if state.wake { crate::say("Listening for “Hey Lumbi”", "Esperando a «Oye Lumbi»") } else { crate::say("Listening for “stop”", "Esperando a «para»") };
         let hears = match state.hearing() {
             Hearing::Off => None,
-            Hearing::Waiting | Hearing::Talking => Some(waits),
-            Hearing::Awake => (phase != Phase::Listening).then(|| status(Phase::Listening)),
+            Hearing::Waiting => Some(waits),
+            Hearing::Awake | Hearing::Talking => (phase != Phase::Listening).then(|| status(Phase::Listening)),
         };
         std::iter::once("Lumbi").chain((phase != Phase::Idle).then(|| status(phase))).chain(hears).collect::<Vec<_>>().join(" · ")
     }
@@ -235,6 +238,13 @@ impl Bar {
             board.push(says);
             y += high;
         }
+        let mut keys = Vec::new();
+        if state.answered().is_some() {
+            let (row, at) = self.copy_row(painter, &mut board, state.copied.is_some())?;
+            board.push(row);
+            keys.push((Shape { y, ..at }, Key::Copy));
+            y += self.px(rows::COPY);
+        }
 
         let field = Shape { x: 0.0, y: 0.0, w, h, r: self.round(10.0) };
         let (name, ends) = if state.speaks { ("entry, or speak", 2.0 * h) } else { ("entry", h) };
@@ -242,8 +252,8 @@ impl Bar {
             Some(row) => row,
             None => {
                 let mut row = self.words(OF, name, (h, h, 0.0), |dc| fill(dc, field, Color { A: 35, ..WHITE }))?;
-                let line = Surface::new(painter, (w - ends - self.px(14.0)) as u32, h as u32)?;
-                line.place(self.px(14.0), 0.0)?;
+                let line = Surface::new(painter, (w - ends - self.px(rows::IN)) as u32, h as u32)?;
+                line.place(self.px(rows::IN), 0.0)?;
                 let caret = Plate::new(painter, Shape { x: 0.0, y: self.px(11.0), w: self.px(2.0), h: self.px(18.0), r: self.px(1.0) }, accent::LIVE)?;
                 line.visual().Children()?.InsertAtTop(caret.visual())?;
                 let arrow = Surface::new(painter, h as u32, h as u32)?;
@@ -273,9 +283,15 @@ impl Bar {
             if let Some((lit, _)) = &e.speak { lit.fade(if phase == Phase::Listening { 1.0 } else { 0.0 })?; }
         }
         board.push(entry);
-        let mut keys = vec![(Shape { y, w: w - ends, ..field }, Key::Field), (Shape { x: w - h, y, w: h, ..field }, Key::Send)];
+        keys.extend([(Shape { y, w: w - ends, ..field }, Key::Field), (Shape { x: w - h, y, w: h, ..field }, Key::Send)]);
         if state.speaks { keys.push((Shape { x: w - 2.0 * h, y, w: h, ..field }, Key::Speak)); }
-        y += h + gap;
+        y += h;
+
+        // Whether it listens for its name: always there, for the microphone to be closed from here.
+        let row = self.wake_row(painter, &mut board, state.wake)?;
+        board.push(row);
+        keys.push((Shape { y, h: self.px(rows::WAKE), ..field }, Key::Wake));
+        y += self.px(rows::WAKE) + gap;
 
         // With something going on, a stop as wide as there is room for; and beside it the yes, if it asks.
         let mut row: Vec<(Key, &str)> = Vec::new();
@@ -344,6 +360,8 @@ mod tests {
             let mut t = with(look, Edge::Bottom, 1.0)?;
             let mut state = Lumbi::new(false, true);
             t.bar.lumbi(&state, &t.painter, true)?;
+            // (The pill is still growing in the first one, with all the tests at once.)
+            t.seen("lumbi-comes")?;
             let (home, off) = (t.bar.lumbi_home(), t.seen("lumbi-deaf")?);
             state.hears = true;
             t.bar.lumbi(&state, &t.painter, true)?;
@@ -373,6 +391,8 @@ mod tests {
                 let at = t.bar.lumbi_home();
                 Ok((t.seen(name)?.at((at.mid - at.side * 0.28) as i32, (at.foot - at.side * 0.25) as i32), at))
             };
+            // The first picture may be of its arrival.
+            t.seen("lumbi-comes")?;
             let (white, home) = face(&t, "lumbi-home")?;
             assert!(white[0] > 240 && white[2] > 240, "{position:?} {white:?}");
             state.open(&mut t.bar, &t.painter)?;
@@ -392,7 +412,7 @@ mod tests {
     fn its_states_to_look_at() -> Result<()> {
         if std::env::var_os("LUMBAK_SHOTS").is_none() { return Ok(()) }
         let all = [
-            (Phase::Idle, Hearing::Off), (Phase::Idle, Hearing::Waiting), (Phase::Idle, Hearing::Talking), (Phase::Listening, Hearing::Awake), (Phase::Thinking, Hearing::Waiting), (Phase::Acting, Hearing::Waiting),
+            (Phase::Idle, Hearing::Off), (Phase::Idle, Hearing::Waiting), (Phase::Listening, Hearing::Awake), (Phase::Listening, Hearing::Talking), (Phase::Thinking, Hearing::Waiting), (Phase::Acting, Hearing::Waiting),
             (Phase::Asking, Hearing::Off), (Phase::Paused, Hearing::Off), (Phase::Done, Hearing::Off), (Phase::Failed, Hearing::Off),
         ];
         std::thread::scope(|s| {
@@ -419,6 +439,55 @@ mod tests {
             }
         });
         Ok(())
+    }
+
+    /// The caret goes where the pointer is, also in a text longer than the box; the answer can be copied only while there is one;
+    /// and a key with no words says what it is for.
+    #[test]
+    fn its_box_its_rows_and_what_its_keys_say() -> Result<()> {
+        let mut t = Seen::with(Settings { widgets: vec![OF], ..Settings::default() }, 1.0)?;
+        let mut state = Lumbi::new(false, false);
+        t.bar.lumbi(&state, &t.painter, true)?;
+        state.open(&mut t.bar, &t.painter)?;
+        t.bar.open(Some(PANEL))?;
+        let place = |bar: &Bar, key: Key| {
+            let (at, k) = (bar.panel_at(PANEL), bar.lumbi.as_ref().unwrap().keys.iter().find(|k| k.1 == key).map(|k| k.0));
+            k.map(|k| (at.x + bar.px(EDGE) + k.x, at.y + bar.px(EDGE) + k.y + k.h / 2.0, k.w))
+        };
+        assert!(place(&t.bar, Key::Copy).is_none(), "there is nothing to copy yet");
+        let (x, y, w) = place(&t.bar, Key::Field).unwrap();
+        state.field.paste("abre paint");
+        state.revision += 1;
+        t.bar.lumbi(&state, &t.painter, true)?;
+        assert_eq!((t.bar.lumbi_letter(&state.field, x), t.bar.lumbi_letter(&state.field, x + w)), (0, 10));
+        let some = t.bar.lumbi_letter(&state.field, x + t.bar.px(rows::IN) + t.bar.face.measure("abre")?.0);
+        assert_eq!(some, 4);
+        // (Longer than the box, its end shows; with the caret at the start, its start.)
+        state.field.paste(&" y otra cosa".repeat(20));
+        state.revision += 1;
+        t.bar.lumbi(&state, &t.painter, true)?;
+        assert!(state.field.rolled.get() < 0.0 && t.bar.lumbi_letter(&state.field, x) > 20);
+        state.field.point(0, false);
+        state.revision += 1;
+        t.bar.lumbi(&state, &t.painter, true)?;
+        assert_eq!((state.field.rolled.get(), t.bar.lumbi_letter(&state.field, x)), (0.0, 0));
+
+        state.answer = "Ya".into();
+        state.revision += 1;
+        t.bar.lumbi(&state, &t.painter, true)?;
+        let says = |bar: &Bar| bar.lumbi.as_ref().unwrap().hint.is_some();
+        for (key, tells) in [(Key::Copy, false), (Key::Field, false), (Key::Send, true), (Key::Speak, true), (Key::Wake, true)] {
+            let (x, y, w) = place(&t.bar, key).unwrap();
+            t.bar.pointer = Some((x + w / 2.0, y));
+            t.bar.lumbi(&state, &t.painter, true)?;
+            assert_eq!(says(&t.bar), tells, "{key:?}");
+        }
+        (state.wake, state.copied) = (true, Some(std::time::Instant::now()));
+        state.revision += 1;
+        t.bar.pointer = Some((x + w / 2.0, y));
+        t.bar.lumbi(&state, &t.painter, true)?;
+        assert!(!says(&t.bar));
+        looked_at(&t, "lumbi-rows")
     }
 
     fn played(looks: &[(Look, Edge)]) -> Result<()> {

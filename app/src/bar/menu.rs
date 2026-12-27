@@ -64,6 +64,8 @@ pub enum Act {
     /// To that widget's place in the settings; and off the bar with it.
     Configure(Widget),
     Hide(Widget),
+    /// Lumbi listens for its name, or no longer.
+    Wake,
     /// Make the bar loose to put it in another order, or be done with that.
     Arrange,
     Settings,
@@ -188,6 +190,12 @@ fn groups(of: Option<Of>, loose: bool, end: bool) -> Vec<Vec<Item>> {
     all
 }
 
+/// Of Lumbi: what turns its listening the other way.
+fn wake(on: bool) -> Item {
+    let (sign, name) = if on { ("\u{EC54}", crate::say("Stop listening for “Hey Lumbi”", "Dejar de escuchar «Oye Lumbi»")) } else { ("\u{E720}", crate::lumbi::wakes()) };
+    Item { act: Act::Wake, sign, name: name.into(), able: true }
+}
+
 /// The top left corner of a menu of that size asked for at `x`, `y`: its middle over the point, its
 /// foot there or, down on the bar, over it (`over`); and all of it on the screen, `air` from its sides.
 fn place((w, h): (f32, f32), (x, y): (f32, f32), over: f32, (wide, high): (f32, f32), air: f32) -> (f32, f32) {
@@ -289,6 +297,7 @@ impl Bar {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let mut groups = groups(about.map(|a| a.of), self.open == Some(Panel::Arrange), self.chosen.end_task);
+        if about.is_some_and(|a| matches!(a.of, Of::Widget(Widget::Lumbi))) { groups.insert(0, vec![wake(self.chosen.lumbi_wake)]); }
         // (A flat bar has one order: Windows'.)
         groups.iter_mut().filter(|_| self.flat()).for_each(|g| g.retain(|item| item.act != Act::Arrange));
         // (Without that the settings would be alone between two lines: the Task Manager is with them.)
@@ -495,6 +504,11 @@ mod tests {
         assert_eq!(bar, [vec![Act::Arrange, Act::Settings], vec![Act::Tasks], vec![Act::Quit]]);
         let groups: Vec<Vec<Act>> = groups(Some(Of::Widget(Widget::Load)), false, true).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
         assert_eq!(groups, [[Act::Configure(Widget::Load)], [Act::Hide(Widget::Load)]]);
+    }
+
+    #[test]
+    fn lumbi_is_told_to_listen_or_to_stop_by_what_it_does_now() {
+        assert!(wake(false).name == crate::lumbi::wakes() && wake(true).name != wake(false).name && [true, false].iter().all(|on| wake(*on).act == Act::Wake));
     }
 
     #[test]

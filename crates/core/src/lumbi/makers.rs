@@ -109,6 +109,34 @@ impl Maker {
     pub fn models(&self) -> &'static [&'static str] {
         if self.way == Program(Claude, "claude", &[]) { &["haiku", "sonnet", "opus", "fable"] } else { &[] }
     }
+
+    /// How much that model can be told to think, least first, as its provider's documents have it. None: it can't, or it says so
+    /// itself when it is asked for its models. (One that doesn't take it all the same is asked again without it.)
+    pub fn levels(&self, model: &str) -> &'static [&'static str] {
+        static ALL: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+        let version = |of: &str| {
+            let mut figures = model.strip_prefix(of)?.split(|c: char| !c.is_ascii_digit() && c != '.').next()?.split('.').map(|n| n.parse::<u8>().unwrap_or(0));
+            Some((figures.next()?, figures.next().unwrap_or(0)))
+        };
+        match (self.id, self.way) {
+            ("claude_cli" | "copilot", _) => &ALL,
+            ("codex_local", _) => &ALL[..4],
+            (_, Program(..)) => &[],
+            _ if model.is_empty() => &[],
+            ("anthropic", _) => &ALL,
+            ("openai", _) => match version("gpt-") {
+                _ if model.contains("chat") => &[],
+                Some((6.., _)) => &ALL,
+                Some((5, 2..)) => &ALL[..4],
+                None if !model.starts_with('o') => &[],
+                Some((..5, _)) => &[],
+                _ => &ALL[..3],
+            },
+            ("xai", _) => if version("grok-").is_some_and(|v| v >= (4, 6)) { &ALL[..4] } else { &ALL[..3] },
+            ("deepseek", _) => &["low", "high", "max"],
+            _ => &ALL[..3],
+        }
+    }
 }
 
 #[cfg(test)]
@@ -126,5 +154,13 @@ mod tests {
             }
         }
         assert!(SOON.iter().all(|id| Ai::of(id).is_some() && Maker::of(id).is_none()));
+    }
+
+    #[test]
+    fn how_much_it_thinks_is_only_offered_where_it_can_be_told() {
+        let last = |id, model| Maker::of(id).unwrap().levels(model).last().copied();
+        assert_eq!((last("claude_cli", ""), last("codex_local", ""), last("copilot", "")), (Some("max"), Some("xhigh"), Some("max")));
+        assert_eq!(["gpt-6.1-sol", "gpt-5.2", "gpt-5-mini", "o3", "gpt-4o", "gpt-4.1", "gpt-5-chat-latest", ""].map(|m| last("openai", m)), [Some("max"), Some("xhigh"), Some("high"), Some("high"), None, None, None, None]);
+        assert_eq!((last("xai", "grok-4.6"), last("xai", "grok-4"), last("deepseek", "deepseek-flash"), last("antigravity", "x"), last("ollama", "qwen")), (Some("xhigh"), Some("high"), Some("max"), None, Some("high")));
     }
 }

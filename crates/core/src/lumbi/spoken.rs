@@ -25,6 +25,7 @@ pub static SPANISH: Spoken = Spoken {
         "captura de pantalla", "haz una captura", "bloquea el ordenador", "bloquea el equipo", "muestra el escritorio", "minimiza todo",
         "temporizador de un minuto", "temporizador de # minutos", "temporizador de # segundos", "temporizador de media hora", "temporizador de una hora", "pon un temporizador de # minutos",
         "pon un temporizador de media hora", "pon un temporizador de una hora", "avísame en # minutos", "avísame en una hora",
+        "qué puedes hacer", "qué sabes hacer",
         "abre la configuración", "abre la configuración de sonido", "abre la configuración de pantalla", "abre la configuración de red", "abre la configuración de bluetooth",
     ],
     units: [
@@ -49,6 +50,7 @@ pub static ENGLISH: Spoken = Spoken {
         "play", "play music", "resume", "pause", "pause the music", "stop the music", "next", "next song", "previous", "previous song",
         "take a screenshot", "lock the pc", "lock the computer", "show the desktop", "minimize everything",
         "timer for one minute", "timer for # minutes", "timer for # seconds", "timer for half an hour", "timer for an hour", "set a timer for # minutes", "set a timer for an hour",
+        "what can you do",
         "open settings", "open sound settings", "open display settings", "open network settings", "open bluetooth settings",
     ],
     units: [
