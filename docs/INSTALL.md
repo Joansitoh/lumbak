@@ -25,6 +25,7 @@ who opens it, never as administrator, and with no network. The names (folder, fi
 | Entry in Installed apps | `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\lumbak` |
 | Starting with Windows | The task `lumbak (<user>)`, made by the copy that starts, as its option says |
 | Settings | `%LOCALAPPDATA%\lumbak` |
+| The helper for administrators' windows, only if it was turned on | `C:\Program Files\lumbak\<the user's SID>\lumbak-admin.exe`, and the task `lumbak helper (<SID>)`. Both are the administrators' to change |
 
 The old lumbak (v1) has some of these names too, and this one takes its place: installing has it uninstalled first, by its own uninstaller. How, which
 names are the same, and what becomes of its settings is in `docs/MIGRATE.md`.
@@ -53,6 +54,9 @@ mends the one there is), nor offers anything about the old lumbak. While it runs
    lumbak's `lyrics` may be).
 4. The entry, and the program and its folder if nothing else is in it.
 
+5. The helper for administrators' windows, if it is there: Windows asks for consent to take it away. If the user says no, and always with `--quiet`,
+   it stays and that is said, with its folder. It does nothing without the bar.
+
 If the old lumbak was installed again over this one, the shortcut, the task and the entry are its own, and stay.
 
 A program can't delete its own file while it runs. So the last thing it does is start a copy of itself among Windows'
@@ -62,6 +66,20 @@ copy stays: a program closes its files before Windows lets go of its own.) If an
 
 What couldn't be done is said, and the rest goes on. A folder that is a link to another place is neither written in nor
 emptied. An entry with something under it is not deleted.
+
+## The helper by hand
+
+What it is: `ARCHITECTURE.md`, "Administrators' windows". Started for these, the program must have been given an administrator's rights, or it leaves with 2
+having done nothing:
+
+| Start | What it does |
+|---|---|
+| `--admin-on <SID>` | Takes away what there is, copies itself to the place above and makes the task. What went wrong is its exit code: 10 and 11, it doesn't know where it is; 12, the file; 13 and 14, the task; 20 and 21, taking away what there was. Whatever it had done is undone |
+| `--admin-off <SID>` | Takes both away |
+| `--admin-helper <SID>` | It is the helper. Only from its place |
+
+To remove it with no lumbak: in Windows' Task Scheduler, end and delete the task `lumbak helper (…)`; and delete the folder `lumbak` in `C:\Program Files`. Nothing else is
+written anywhere.
 
 ## Never tried for real
 
