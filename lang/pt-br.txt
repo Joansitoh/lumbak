@@ -1066,6 +1066,24 @@ Adiciona os do Iniciar do Windows. Remover aqui não remove lá.
 Most used
 Mais usados
 
+Folders
+Pastas
+
+Recent files
+Arquivos recentes
+
+No recent files
+Nenhum arquivo recente
+
+just now
+agora mesmo
+
+{minutes} min ago
+há {minutes} min
+
+{hours} h ago
+há {hours} h
+
 The apps you open most from this menu.
 Os apps que você mais abre neste menu.
 

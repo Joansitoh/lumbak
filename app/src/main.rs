@@ -169,7 +169,7 @@ use lumbak_core::todo::Todo;
 use lumbak_core::toast::{Extra, Go};
 use lumbak_core::wins::Click;
 use lumbak_platform::icons::Icon;
-use lumbak_platform::{autostart, awake, banners, brightness, calls, clipboard, flyouts, fullscreen, keys, levels, media, notes, outputs, power, programs, quick as switches, radios, status, taskbar, tray, wins};
+use lumbak_platform::{autostart, awake, banners, brightness, calls, clipboard, flyouts, fullscreen, keys, levels, media, notes, outputs, power, programs, quick as switches, radios, recent, status, taskbar, tray, wins};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -1586,6 +1586,7 @@ fn start_does(bars: &mut [Bar], i: usize, start: &mut Start, opened: &mut Option
         Ask::Place(key) => programs::show_place(key),
         Ask::Account => wins::launch("ms-settings:yourinfo"),
         Ask::Open(what) => wins::launch(what),
+        Ask::File(path) => recent::open(path),
         Ask::Power(action) => {
             let action = *action;
             std::thread::spawn(move || power::run(action));
@@ -1593,7 +1594,7 @@ fn start_does(bars: &mut [Bar], i: usize, start: &mut Start, opened: &mut Option
     }
     // What starts comes to the front by itself, which Windows allows it while we are there: the window
     // that was in front is not brought back before it.
-    start_away(bars, i, opened, !matches!(ask, Ask::Start(_) | Ask::Elevate(_) | Ask::Place(_) | Ask::Account | Ask::Open(_)))
+    start_away(bars, i, opened, !matches!(ask, Ask::Start(_) | Ask::Elevate(_) | Ask::Place(_) | Ask::Account | Ask::Open(_) | Ask::File(_)))
 }
 
 /// The bar is one that Windows had: flat, and with a Start menu of its own whatever that option says.

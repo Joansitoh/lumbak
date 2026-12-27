@@ -58,13 +58,17 @@ const RT_GROUP_ICON: PCWSTR = PCWSTR(14 as _);
 
 /// The icon of `app`, `px` pixels on its longer side; smaller only when the app has nothing that big (it is never
 /// scaled up). `app` is a path (program, shortcut, .ico, picture, document, folder), `shell:AppsFolder\<id>`, a bare
-/// AppUserModelID, or a shell item's name (`::{...}`). None: the app has no icon of its own, or isn't there.
+/// AppUserModelID, a shell item's name (`::{...}`), or a kind of thing, of which nothing is looked at (`*.docx`, `*Folder`). None: the app has no icon of its own, or isn't there.
 ///
 /// Blocks (files, COM, the shell): call it on a worker thread, with COM initialised on it as an apartment
 /// (`CoInitializeEx(None, COINIT_APARTMENTTHREADED)`); the shell's objects are made for one.
 pub fn icon(app: &str, px: u32) -> Option<Icon> {
     if px == 0 {
         return None;
+    }
+    if let Some(kind) = app.strip_prefix('*') {
+        // (With none of its own, a blank page: Windows' first.)
+        return kind_location(kind).and_then(|(file, index)| file_icon(&file, index, px)).or_else(|| file_icon(r"%SystemRoot%\System32\shell32.dll", 0, px));
     }
     let id = app.strip_prefix(APPS).unwrap_or(app);
     if let Some((family, name)) = id.split_once('!').filter(|(f, _)| f.contains('_') && !f.contains(['\\', '/', ':'])) {
@@ -212,10 +216,13 @@ fn location(item: &IShellItem2) -> Option<(String, i32)> {
 
 /// Where the icon of `file`'s type is: by its extension, or by the scheme of a link.
 fn type_location(file: &str) -> Option<(String, i32)> {
-    let kind = match file.split_once("://") {
-        Some((scheme, _)) => scheme.to_string(),
-        None => format!(".{}", Path::new(file).extension()?.to_string_lossy()),
-    };
+    match file.split_once("://") {
+        Some((scheme, _)) => kind_location(scheme),
+        None => kind_location(&format!(".{}", Path::new(file).extension()?.to_string_lossy())),
+    }
+}
+
+fn kind_location(kind: &str) -> Option<(String, i32)> {
     let (mut buf, mut len) = ([0u16; 1024], 1024);
     unsafe {
         AssocQueryStringW(ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_DEFAULTICON, &HSTRING::from(kind), None, Some(PWSTR(buf.as_mut_ptr())), &mut len)

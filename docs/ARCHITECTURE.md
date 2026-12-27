@@ -1027,7 +1027,7 @@ is one arrangement for the menu's own glass and for the main pill's (`StartMenu:
 click on the clock open the pill's panel with the day as ever (`Bar::plain`). What is typed takes the blocks' place, and they come back when it is rubbed out.
 
 - *The rules* are pure: no two share a cell and none hangs in the air (`settle`); the one in the hand goes before those whose middle is under its top; each kind
-  has a least size, and what would need more than 36 rows isn't done. The settings have a line for each, `"pins 0 0 8 5"`: an unknown one is ignored.
+  has a least size, and what would need more than 42 rows isn't done. The settings have a line for each, `"pins 0 0 8 5"`: an unknown one is ignored.
 - *What a block says* is painted by who paints it elsewhere, on pieces of the block's own: the main pill's panel's (`Bar::home_block`), the widgets'
   panels' (`Bar::in_block` lends them the block's lines while they are told), the mixer's (`Bar::mix_block`), and the menu's own lists. It is made
   again only when its block has another size; the rest are neither painted nor moved. One longer than its block rolls in it, the grid too if the screen is low.
@@ -1035,6 +1035,9 @@ click on the clock open the pill's panel with the day as ever (`Bar::plain`). Wh
   (`lumbak_core::todo`, in `todo.toml`; the box is the one that answers a notification, asked for with an id of its own, `TODO`), and the small rings
   (`start_rings.rs`) of the memory, the disk and the peripherals' batteries: a `Level` each, so a new number paints two words and moves a ring.
   The ground of what is playing takes the colour of its cover.
+- *Folders and Recent files* (`start_near.rs`, `platform::recent`) are lists of the menu's own. A worker reads them each time a menu with them
+  opens; what was read before shows until then, and only what is other is painted. A server is never asked: of a file there only its path is known, and every
+  file's icon is its kind's (`*.docx`). Their names are never written nor said, and a trial has made-up ones.
 - *Every move is the compositor's*: a block is a holder that slides, its ground a `Plate` that grows on springs, and what it says fades from one size to the other.
 - *Arranging.* Each has a cross and a grip; it goes by its middle, a plate says where to. Those not there are on a shelf over the foot, with the
   ready-made arrangements and "As it comes", which empties the setting. All is kept as it is done; "Undo" goes back to how it was when the pencil
