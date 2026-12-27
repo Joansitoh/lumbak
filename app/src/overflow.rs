@@ -178,7 +178,7 @@ pub fn begin(chosen: &mut Settings, side: bool) {
     let flat = crate::is_flat(chosen);
     // (All they can tell is half of the monitor: in Windows 10's look it would only take the apps' room.)
     // (Nor the peripherals: here no device is asked.)
-    chosen.widgets = Widget::ALL.map(|w| w.0).into_iter().filter(|w| if flat { *w == Widget::Load } else { *w != Widget::Devices }).collect();
+    chosen.widgets = Widget::ALL.map(|w| w.0).into_iter().filter(|w| if flat { *w == Widget::Load } else { !matches!(w, Widget::Devices | Widget::Talk) }).collect();
     if !flat {
         chosen.load_values = Load::ALL.map(|l| l.0).to_vec();
         chosen.load_disks = LoadDisks::All;

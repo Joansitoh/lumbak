@@ -268,6 +268,8 @@ pub(super) mod tests {
             bar.plans(&painter, &plans, &[], None, 0)?;
             bar.devices(&painter, &crate::devices::made_up())?;
             let mut icons = Icons::new();
+            let call = super::super::talk::Call { app: String::new(), name: "Made up".into(), began: std::time::Instant::now(), microphone: None, sound: None };
+            bar.talk(&painter, &mut icons, Some(&call), None)?;
             let track = Track { title: "A made-up song with quite a long name".into(), artist: "Nobody".into(), app: String::new(), playing: true };
             bar.say(&Face::Media(track), &mut icons, None)?;
             Ok(Trial { bar, painter, icons, engine })
@@ -336,6 +338,7 @@ pub(super) mod tests {
     fn a_bar_at_a_side_compresses_and_scrolls_down_it() -> Result<()> {
         for position in [Edge::Left, Edge::Right] {
             let mut trial = Trial::with(Settings { position, ..Settings::default() })?;
+            trial.bar.sign(&trial.painter, Default::default(), "\u{E701}\u{E995}\u{E83F}")?;
             for many in [1, 6, 12, 18, 24, 40] {
                 trial.apps(many, 0)?;
                 trial.agrees();

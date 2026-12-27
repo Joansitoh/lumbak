@@ -36,6 +36,9 @@
 //!   --fake-devices          the same of the peripherals' widget: made-up devices whose batteries change, its panel opened and shut (some
 //!                           18 s, and it ends by itself; with `--settings 4` its page follows it; see `devices::pretend`). In any
 //!                           trial no real device is asked
+//!   --fake-talk             the same of the calls' widget: a made-up somebody calls and is answered, the call's keys are pressed, two
+//!                           more call, and its panel opens and shuts (some 15 s, and it ends by itself; see `talk::pretend`). In any
+//!                           trial no real call is looked at, and nothing is muted nor answered
 //!   --fake-switch           a trial of the window switcher, in the style the settings have (pictures, with none):
 //!                           made-up keys move it over the real windows, and none is brought (see `fake_switch::pretend`)
 //!   --fake-switch-options   the same with one of its options after another, over windows it makes itself (see
@@ -123,9 +126,11 @@ mod pull;
 mod signs;
 mod songs;
 mod switch;
+mod talk;
 mod update;
 
 use lang::say;
+use bar::talk::Key;
 use bar::{reply, About, Act, Ask, Bar, Hit, Home, Icons, Moved, Of, Old, Panel, Quick, Said, Scene, Sheet, Spot, Start, Welcome};
 use lumbak_compose::{Engine, Look, PAINTS, Painter, Result, Screen, Sound};
 use lumbak_core::edge::Edge;
@@ -226,6 +231,9 @@ const WM_LOAD: u32 = WM_APP + 11;
 const WM_AI: u32 = WM_APP + 35;
 /// Posted when the devices have been asked for their battery (see `devices`), with a trial's step or 0.
 const WM_DEVICES: u32 = WM_APP + 59;
+/// Posted when Windows says something else of the call going on (see `talk`); and by its trial, with its step.
+const WM_TALK: u32 = WM_APP + 71;
+const WM_PLAY_TALK: u32 = WM_APP + 72;
 /// What the user copied has been read, for the settings window's line (`Sheet::pasted`).
 const WM_PASTED: u32 = WM_APP + 36;
 /// Posted when the sound's outputs or the radios changed, and when a worker has read what the
@@ -943,6 +951,7 @@ fn settle(bars: &mut [Bar], waiting: &mut (usize, Option<Instant>)) -> Result<()
     let seen = bars.iter().any(|b| !b.out()) && awake::now();
     load::seen(seen);
     devices::seen(seen);
+    talk::seen(seen);
     if due != waiting.1 {
         unsafe {
             if waiting.0 != 0 {
@@ -1585,7 +1594,7 @@ fn run() -> Result<()> {
         let channel = if has("--data") { Settings::load(&data).update_channel } else { settings::Channel::default() };
         std::process::exit(!update::rehearse(std::path::Path::new(folder), channel) as i32);
     }
-    let (take, trial) = (has("--take"), has("--trial") || has("--fake-quick") || has("--fake-switch") || has("--fake-switch-options") || has("--fake-switch-docked") || has("--fake-start") || has("--fake-start-options") || has("--fake-arrange") || has("--fake-drop") || has("--fake-folders") || has("--fake-windows") || has("--fake-previews") || has("--fake-monitors") || has("--fake-tray") || has("--fake-load") || has("--fake-ai") || has("--fake-devices") || has("--fake-flat") || has("--fake-flyouts") || has("--fake-icons") || has("--fake-own") || has("--fake-overflow") || has("--fake-languages") || has("--fake-accent") || has("--fake-side") || has("--fake-welcome") || has("--fake-moved") || has("--fake-calls"));
+    let (take, trial) = (has("--take"), has("--trial") || has("--fake-quick") || has("--fake-switch") || has("--fake-switch-options") || has("--fake-switch-docked") || has("--fake-start") || has("--fake-start-options") || has("--fake-arrange") || has("--fake-drop") || has("--fake-folders") || has("--fake-windows") || has("--fake-previews") || has("--fake-monitors") || has("--fake-tray") || has("--fake-load") || has("--fake-ai") || has("--fake-devices") || has("--fake-flat") || has("--fake-flyouts") || has("--fake-icons") || has("--fake-own") || has("--fake-overflow") || has("--fake-languages") || has("--fake-accent") || has("--fake-side") || has("--fake-welcome") || has("--fake-moved") || has("--fake-calls") || has("--fake-talk"));
     if has("--fake-moved") && !has("--data") {
         eprintln!("--fake-moved needs a --data folder: that it was seen is written down");
         return Ok(());
@@ -1734,6 +1743,7 @@ fn run() -> Result<()> {
     let own_plans = !trial && !args.iter().any(|a| a.starts_with("--fake"));
     let mut ais = ai::Ais::watch(&mut chosen, own_plans, has("--fake-ai"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_AI, WPARAM(step), LPARAM(0)) });
     let mut devices = devices::Devices::watch(&mut chosen, own_plans, has("--fake-devices"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_DEVICES, WPARAM(step), LPARAM(0)) });
+    let mut talks = talk::Talks::watch(&mut chosen, &pins, own_plans, has("--fake-talk"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_TALK, WPARAM(step), LPARAM(0)) });
     let load_came = |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_LOAD, WPARAM(step), LPARAM(0)) };
     let mut loads = if too_wide { load::Loads::made_up(load_came) } else { load::Loads::watch(&mut chosen, has("--fake-load"), load_came)? };
     if let Err(e) = awake::watch(|| post(WM_AWAKE)) {
@@ -1825,7 +1835,7 @@ fn run() -> Result<()> {
             if let (true, Some(open), Some(first)) = (has("--fake-icons") && tab == Sheet::ICONS, &mut sheet, pins.pins.first()) {
                 open.pick(&painter, &chosen, first)?;
             }
-            let played = [("--fake-load", Widget::Load), ("--fake-ai", Widget::Ai), ("--fake-devices", Widget::Devices)].into_iter().find(|(flag, _)| has(flag) && tab == Sheet::WIDGETS);
+            let played = [("--fake-load", Widget::Load), ("--fake-ai", Widget::Ai), ("--fake-devices", Widget::Devices), ("--fake-talk", Widget::Talk)].into_iter().find(|(flag, _)| has(flag) && tab == Sheet::WIDGETS);
             if let (true, Some(open)) = (has("--fake-quick") && tab == Sheet::CONTENT, &mut sheet) {
                 open.quick(&painter, &chosen)?;
             }
@@ -1944,6 +1954,7 @@ fn run() -> Result<()> {
                 bars = build(&engine, &painter, &sound, lift, &chosen, &mut icons, &mut apps, &pins, &clock(chosen.clock_seconds, chosen.clock_date).0, &pill::face(&mind.state, Instant::now()), mind.cover.as_ref(), kept)?;
                 ais.show(&chosen, &mut bars, &painter)?;
                 devices.came(0, &mut chosen, &mut bars, &painter)?;
+                post(WM_TALK);
                 tray_keys = signs::sign(&mut bars, &painter, &SYSTEM.lock().unwrap().0, &mut pins)?;
                 mind.speak(&painter, &mut bars, &mut icons)?; // (whether there are notifications, for a new bar's button)
                 old.retain(|h| !bars.iter().any(|b| b.screen.input().0 as isize == *h));
@@ -2047,6 +2058,7 @@ fn run() -> Result<()> {
                         Some(on @ Hit::Tasks) if bar.tells(on) => (say("Task Manager", "Administrador de tareas").to_string(), None),
                         Some(on @ Hit::Again) if bar.tells(on) => (say("Refresh", "Actualizar").to_string(), None),
                         Some(on @ Hit::Bluetooth) if bar.tells(on) => (say("Bluetooth & devices settings", "Configuración de Bluetooth y dispositivos").to_string(), None),
+                        Some(on @ Hit::Talk(key)) if bar.tells(on) => (talks.name(key), None),
                         Some(Hit::Start) => (say("Start", "Inicio").to_string(), None),
                         _ => (String::new(), None),
                     };
@@ -2092,6 +2104,10 @@ fn run() -> Result<()> {
                 if let Some(open) = sheet.as_mut().filter(|_| others) {
                     open.tell(&painter, &chosen)?;
                 }
+            } else if m.hwnd.is_invalid() && (matches!(m.message, WM_TALK | WM_PLAY_TALK) || m.message == WM_TIMER && m.wParam.0 == talks.timer && talks.timer != 0) {
+                let (keep, step) = ((!trial || has("--data")).then_some(&*data), if m.message == WM_PLAY_TALK { m.wParam.0 } else { 0 });
+                let room = &mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons };
+                if step > 0 { talks.play(step, &chosen, room, &mut pins)? } else { talks.show(&chosen, room, &mut pins, keep)? }
             } else if m.hwnd.is_invalid() && m.message == WM_PASTED {
                 if let Some(open) = &mut sheet {
                     open.pasted(&painter, &chosen)?;
@@ -2332,6 +2348,9 @@ fn run() -> Result<()> {
                 if mind.state.notification.as_ref().is_some_and(|(n, _)| n.id != OURS && !list.iter().any(|h| h.id == n.id)) {
                     mind.state.notification = None;
                 }
+                if talks.notes(&list) {
+                    post(WM_TALK);
+                }
                 mind.held = Some(list);
                 mind.speak(&painter, &mut bars, &mut icons)?;
                 if !made_up && tuned.read {
@@ -2472,6 +2491,7 @@ fn run() -> Result<()> {
                     bar.stale(); // a notification's sender may be the one that came
                 }
                 switcher.refresh(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
+                post(WM_TALK); // (or the call's)
                 mind.speak(&painter, &mut bars, &mut icons)?;
             }
             // (What a key types comes as a message of its own, for a panel that has the keyboard.)
@@ -2637,6 +2657,7 @@ fn run() -> Result<()> {
                             loads.want(&chosen);
                             ais.want(&chosen);
                             devices.want(&chosen);
+                            talks.want(&chosen, &pins);
                             if let Some(open) = &mut sheet {
                                 if reworded { open.reword(&painter, &chosen)? } else { open.tell(&painter, &chosen)? }
                             }
@@ -2752,6 +2773,7 @@ fn run() -> Result<()> {
                             loads.want(&chosen);
                             ais.want(&chosen);
                             devices.want(&chosen);
+                            talks.want(&chosen, &pins);
                             if let Some(open) = &mut sheet {
                                 open.tell(&painter, &chosen)?;
                             }
@@ -2855,7 +2877,7 @@ fn run() -> Result<()> {
                             Some(Hit::Peek(_)) => bars[i].peeked().map(|p| (p.0, true)),
                             _ if bars[i].opened() == Some(Panel::Folder) && !matches!(hit, Some(Hit::Inside(_))) => None,
                             Some(at @ (Hit::App(_) | Hit::Inside(_))) => apps.under(&bars[i], i, at).map(|b| (at, !b.windows.is_empty() && !folders::is(&b.app))),
-                            Some(at @ (Hit::Tray(_) | Hit::Arrow | Hit::System | Hit::Clock | Hit::Start | Hit::Sign(_) | Hit::Notes | Hit::Desktop | Hit::Tasks | Hit::Again | Hit::Bluetooth)) if bars[i].tells(at) => Some((at, false)),
+                            Some(at @ (Hit::Tray(_) | Hit::Arrow | Hit::System | Hit::Clock | Hit::Start | Hit::Sign(_) | Hit::Notes | Hit::Desktop | Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(_))) if bars[i].tells(at) => Some((at, false)),
                             _ => None,
                         };
                         ask(&mut wanted, &mut waiting, shown(&bars), h, on);
@@ -3265,6 +3287,11 @@ fn run() -> Result<()> {
                             Some(Hit::System) if bars[i].opened() == Some(Panel::Quick) && !bars[i].on_row((x, y)) => continue,
                             Some(Hit::Widget(widget)) if bars[i].opened() == Some(Panel::Widget(widget)) && !bars[i].on_row((x, y)) => continue,
                             Some(Hit::Clock) if bars[i].opened() == Some(Panel::Month) && !bars[i].on_row((x, y)) => continue,
+                            // (A key of the call: an open panel stays, as it may be its own.)
+                            Some(Hit::Talk(key @ (Key::Microphone | Key::Sound | Key::Button(_)))) => {
+                                talks.click(key, &mut pins, (!trial || has("--data")).then_some(&*data)).done(&mut apps, &mind.held);
+                                continue;
+                            }
                             Some(Hit::Again) => {
                                 ais.again(&mut bars[i], &painter)?;
                                 continue;
@@ -3288,12 +3315,12 @@ fn run() -> Result<()> {
                             Some(Hit::Clock) => !(shown == Some(Panel::Home) && was.is_some_and(|(of, _)| of == h)),
                             Some(Hit::Pill) => !noted && shown != Some(Panel::Home),
                             Some(Hit::System) => shown != Some(Panel::Quick),
-                            Some(Hit::Widget(widget)) => (widget != Widget::Load || chosen.load_history) && shown != Some(Panel::Widget(widget)),
+                            Some(Hit::Widget(widget)) => (widget != Widget::Load || chosen.load_history) && (widget != Widget::Talk || talks.on()) && shown != Some(Panel::Widget(widget)),
                             _ => false,
                         };
                         let before = was.map(|(_, before)| before);
                         // (Nor before Task Manager, which comes to the front by itself: see `start_does`.)
-                        if let (Some(before), false) = (before, opens || matches!(hit, Some(Hit::Tasks | Hit::Bluetooth))) {
+                        if let (Some(before), false) = (before, opens || matches!(hit, Some(Hit::Tasks | Hit::Bluetooth | Hit::Talk(_)))) {
                             _ = SetForegroundWindow(before);
                         }
                         // A program's menu doesn't go away at a click on the bar, which takes no focus.
@@ -3381,6 +3408,7 @@ fn run() -> Result<()> {
                                     Widget::Load => bars[i].history(&painter, &loads.history)?,
                                     Widget::Ai => ais.opens(&mut bars[i], &painter)?,
                                     Widget::Devices => devices.opens(&mut bars[i], &painter)?,
+                                    Widget::Talk => talks.opens(&mut bars[i], &painter)?,
                                 }
                                 bars[i].open(Some(Panel::Widget(widget)))?;
                                 if !trial {
@@ -3393,6 +3421,8 @@ fn run() -> Result<()> {
                                 let closed = apps.on(i).get(n).filter(|app| app.windows.is_empty()).map(|app| app.app.clone());
                                 apps.begun.extend(closed);
                             }
+                            // Whose call it is: that app comes.
+                            Some(Hit::Talk(key)) => talks.click(key, &mut pins, (!trial || has("--data")).then_some(&*data)).done(&mut apps, &mind.held),
                             Some(Hit::Bluetooth) if trial => eprintln!("would open Windows' settings of the devices"),
                             Some(Hit::Bluetooth) => wins::launch("ms-settings:bluetooth"),
                             Some(Hit::Widget(_) | Hit::Tasks) if trial => eprintln!("would start Task Manager"),
@@ -3466,6 +3496,7 @@ fn run() -> Result<()> {
                             Some(Hit::Tasks) => Some(About::widget(Widget::Load)),
                             Some(Hit::Again) => Some(About::widget(Widget::Ai)),
                             Some(Hit::Bluetooth) => Some(About::widget(Widget::Devices)),
+                            Some(Hit::Talk(_)) => Some(About::widget(Widget::Talk)),
                             _ => None,
                         });
                         bars[i].menu(&engine, &painter, (x, y), over.as_ref())?;
@@ -3582,6 +3613,7 @@ fn run() -> Result<()> {
     }
     drop(cards); // (Space is everybody's before giving back the taskbar, which may take a while)
     keys::stop();
+    talks.end(&mut pins, (!trial || has("--data")).then_some(&*data));
     give_back();
     Ok(())
 }

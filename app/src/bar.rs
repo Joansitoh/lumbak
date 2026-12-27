@@ -76,7 +76,8 @@ pub use quick::{Quick, REACHES};
 pub use sheet::{Said, Sheet, edges, looks};
 pub use sheet::moved::{self, Old, Scene};
 pub use sheet::welcome::{Welcome, pretend as welcome_pretend};
-pub use widget::go;
+pub use widget::{go, talk};
+pub use reply::label;
 pub use start::{Ask, Pick, Start, asks as start_asks, keep as start_keeps, pretend as start_pretend, steps as start_steps, tell as start_tell};
 
 /// What a pill can grow into: the pill its panel, the status pill the quick settings.
@@ -244,6 +245,8 @@ pub enum Hit {
     Again,
     /// The button in the peripherals' panel: Windows' settings of Bluetooth and devices.
     Bluetooth,
+    /// Of the call going on or the one that comes in: a key, or whose it is.
+    Talk(talk::Key),
     /// In the AI's panel, the button to the next page of it, or to the one before.
     Page(bool),
     Pill,
@@ -353,6 +356,7 @@ pub struct Bar {
     clock: Glass,
     /// What the user adds to the bar, each at its place in `Widget`: its pill, and what is on it and in its panel.
     widgets: [widget::Shown; Widget::ALL.len()],
+    talk: talk::Talk,
     /// The button of the load's panel, while it is open.
     button: Option<widget::Button>,
     /// Which page the AI's panel is on, and how many it has.
@@ -472,7 +476,7 @@ impl Bar {
         let base = if is_base { Some(base::Base::new(engine, painter, &screen)?) } else { None };
         let lift = if is_flat || is_base { lift - MARGIN } else { lift };
         let shown = || widget::Shown::new(painter, scale, none()?);
-        let widgets = [shown()?, shown()?, shown()?];
+        let widgets = [shown()?, shown()?, shown()?, shown()?];
         let faces = [sized(1.0, px(high))?, sized(1.0, px(high))?];
         let (signs, glyph) = (sized(1.0, px(high))?, if is_flat { Text::named(painter, flat::ICONS, px(GLYPH), 400, WHITE)? } else { Text::glyphs(painter, px(GLYPH), WHITE)? });
         let tray = match &flat {
@@ -486,7 +490,7 @@ impl Bar {
         let (home, dates, quick) = (home::Pieces::new(painter, scale)?, home::Pieces::new(painter, scale)?, quick::Pieces::new(painter, scale, [written(px(11.0), 400, Color { A: 200, ..WHITE })?, small])?);
         let music = music::Music::new(painter, sound, scale, edge.stands())?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, gone: Vec::new() };
+        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, talk: Default::default(), button: None, page: 0, pages: 1, light, held, holds: None, flags, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, gone: Vec::new() };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -601,8 +605,8 @@ impl Bar {
         let (status_w, status_h) = if open == Some(Panel::Quick) { self.quick_size() } else { (status_w, h) };
         let clock = if open == Some(Panel::Month) { self.dates_size() } else { (self.pair(self.time.size()).0 as f32 + 2.0 * self.ends(), h) };
         // With nothing to tell yet, a widget's pill takes no place: it waits under the edge of the screen.
-        let [load, ai, devices] = Widget::ALL.map(|(widget, _)| self.widget_size(widget));
-        let sizes = [load, (pill_w, pill_h), (apps_w, h), (status_w, status_h), clock, ai, devices];
+        let [load, ai, devices, talk] = Widget::ALL.map(|(widget, _)| self.widget_size(widget));
+        let sizes = [load, (pill_w, pill_h), (apps_w, h), (status_w, status_h), clock, ai, devices, talk];
         let widths = sizes.map(|s| s.0);
         let gaps = widths.iter().filter(|w| **w > 0.0).count() as f32 - 1.0;
         let (total, air) = (widths.iter().sum::<f32>() + gaps * gap, self.air());
@@ -764,7 +768,7 @@ impl Bar {
         let was = self.fit;
         let words = self.refit()?;
         self.go_along()?;
-        let row @ [load, pill, apps, status, clock, ai, devices] = self.shapes();
+        let row @ [load, pill, apps, status, clock, ai, devices, talk] = self.shapes();
         let [line, ground] = self.edge(&row);
         let reach = |s: Shape| RECT { left: s.x as i32, top: s.y as i32, right: (s.x + s.w) as i32, bottom: (s.y + s.h) as i32 };
         let peek = self.peek.as_ref().filter(|p| !p.windows.is_empty()).map_or(pill, |p| p.at);
@@ -775,7 +779,7 @@ impl Bar {
         let whole = Shape { x: 0.0, y: 0.0, w: self.screen.size().0, h: self.screen.size().1, r: 0.0 };
         let line = if self.lent { reach(whole) } else { line };
         let flat = if self.apart() { self.flat_reach() } else { [pill; 2] };
-        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(load), reach(ai), reach(devices), reach(pill), reach(apps), reach(status), reach(clock), reach(peek), reach(menu), reach(start), reach(drawer), line, ground]);
+        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(load), reach(ai), reach(devices), reach(talk), reach(pill), reach(apps), reach(status), reach(clock), reach(peek), reach(menu), reach(start), reach(drawer), line, ground]);
         // Pressed, a pill (not a panel) gives a little around its middle, and swings back when let
         // go. What takes the pointer stays where it was. (On one bar it is the light under it that tells.)
         let risen = |i: usize, s: Shape| {
@@ -828,7 +832,8 @@ impl Bar {
             Hit::System => tray + self.signs_width() - self.system_width() / 2.0,
             Hit::Clock => half(clock),
             Hit::Widget(widget) => half(row[widget.part() as usize]),
-            Hit::Tasks | Hit::Again | Hit::Bluetooth => self.head_button().map_or(0.0, |(_, b)| half(b)),
+            Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(talk::Key::Open) => self.head_button().map_or(0.0, |(_, b)| half(b)),
+            Hit::Talk(key) => self.talk_foot(key).map_or(0.0, |at| self.pair(at).0),
             _ => half(pill),
         }
     }
@@ -957,7 +962,7 @@ impl Bar {
                 let (cell, (x, y)) = (self.tray_cell(n), self.pair((0.0, self.px(4.0))));
                 Shape { x: cell.x + x, y: cell.y + y, w: cell.w - 2.0 * x, h: cell.h - 2.0 * y, ..cell }
             }
-            Hit::Tasks | Hit::Again | Hit::Bluetooth => match self.head_button() {
+            Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(talk::Key::Open) => match self.head_button() {
                 Some((widget, _)) if self.screen.edge != Edge::Top => self.panel_at(Panel::Widget(widget)),
                 Some((_, button)) => button,
                 None => apps,
@@ -1352,6 +1357,9 @@ impl Bar {
         if let Some(hit) = self.hit_ten(x, y).or_else(|| self.hit_eight(x, y)).or_else(|| self.hit_seven(x, y)).or_else(|| self.hit_drawer(x, y)).or_else(|| self.hit_folder(x, y)) {
             return Some(hit);
         }
+        if let Some(key) = self.talk_at(x, y) {
+            return Some(Hit::Talk(key));
+        }
         if let Some((widget, _)) = self.head_button().filter(|(_, at)| within(*at)) {
             return Some(widget::button_of(widget).0);
         }
@@ -1459,6 +1467,7 @@ impl Bar {
         self.point_drawer(hit)?;
         self.point_folder(hit)?;
         self.point_button(hit)?;
+        self.point_talk(hit)?;
         self.point_page(match hit {
             Some(Hit::Page(next)) => Some(next),
             _ => None,

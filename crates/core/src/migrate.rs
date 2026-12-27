@@ -648,7 +648,7 @@ fn order(bubbles: &[String], widgets: &[Had]) -> Option<Order> {
     }
     parts.iter().position(|p| *p == Part::Apps)?;
     // What had no bubble of its own goes at the end where it is here; and the main pill, which v1 didn't have, before the apps.
-    for part in [Part::Devices, Part::Ai, Part::Load].into_iter().filter(|p| !parts.contains(p)).collect::<Vec<_>>() {
+    for part in [Part::Talk, Part::Devices, Part::Ai, Part::Load].into_iter().filter(|p| !parts.contains(p)).collect::<Vec<_>>() {
         parts.insert(0, part);
     }
     for part in [Part::Status, Part::Clock].into_iter().filter(|p| !parts.contains(p)).collect::<Vec<_>>() {
@@ -886,7 +886,7 @@ mod tests {
             clock_seconds: true,
             icon_look: IconLook { tint: Tint::Accent, strength: 40, scale: 80, ..IconLook::NONE },
             update_channel: Channel::Nightly,
-            order: [Part::Ai, Part::Status, Part::Clock, Part::Pill, Part::Apps, Part::Devices, Part::Load],
+            order: [Part::Talk, Part::Ai, Part::Status, Part::Clock, Part::Pill, Part::Apps, Part::Devices, Part::Load],
             language: Language::PtBr,
             ..Settings::default()
         };
