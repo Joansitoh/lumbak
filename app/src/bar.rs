@@ -82,6 +82,7 @@ pub use peek_controls::{Control, Player};
 pub use plans::{brand, reason, told};
 pub use quick::{Quick, REACHES};
 pub use sheet::{Said, Sheet, edges, looks};
+pub use sheet::latest::{self, Latest};
 pub use sheet::moved::{self, Old, Scene};
 pub use sheet::welcome::{Welcome, moves, pretend as welcome_pretend};
 pub(crate) use widget::lumbi::mascot;

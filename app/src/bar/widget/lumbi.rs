@@ -25,6 +25,9 @@ const MICROPHONE: &str = "\u{E720}";
 const TALL: f32 = 40.0;
 const APART: f32 = 10.0;
 const LINES: usize = 10;
+/// Between the mascot on the bar and what it says there, and how wide that is at most.
+const GAP: f32 = 4.0;
+const MOST: f32 = 220.0;
 
 pub struct Face {
     pin: Pin,
@@ -34,6 +37,8 @@ pub struct Face {
     keys: Vec<(Shape, Key)>,
     /// What the key under the pointer is for.
     hint: Option<rows::Hint>,
+    /// What the pill says beside it while something goes on with the panel shut, and how wide that is.
+    word: Option<(String, Surface, f32)>,
 }
 
 /// The box to type in: what is written, and what is painted once.
@@ -87,17 +92,61 @@ impl Bar {
             pin.put(-side / 2.0)?;
             shown.shows = true;
             shown.own = Some((side, side));
-            self.lumbi = Some(Face { pin, mascot, revision: 0, keys: Vec::new(), hint: None });
+            self.lumbi = Some(Face { pin, mascot, revision: 0, keys: Vec::new(), hint: None, word: None });
             self.lay()?;
         }
         if self.opened() == Some(PANEL) && self.lumbi.as_ref().is_some_and(|f| f.revision != state.revision) {
             self.lumbi_panel(state, painter)?;
         }
+        self.lumbi_word(state, painter)?;
         // (With its panel open it is in the head of it, unless that is another glass: the same one goes there and back.)
         let (seat, swing) = (self.lumbi_seat(), self.glass_of(PANEL).swing());
         self.mascots().try_for_each(|mascot| mascot.be(state.task.phase(), state.hearing()))?;
         if let Some(face) = &mut self.lumbi { face.mascot.sits(seat, swing)?; }
         self.lumbi_hint(state)
+    }
+
+    /// The pill says how it is while its panel is shut and something goes on, and is as wide as that takes. (At a side there
+    /// is no room for words.)
+    fn lumbi_word(&mut self, state: &Lumbi, painter: &Painter) -> Result<()> {
+        let word = if state.tucked() && !self.stands() { state.brief().or_else(|| Self::lumbi_status(state)) } else { None };
+        let (side, across, gap) = (self.px(SIDE), self.px(self.high()), self.px(GAP));
+        let Some(face) = &mut self.lumbi else { return Ok(()) };
+        if face.word.as_ref().map(|w| &*w.0) == word { return Ok(()) }
+        let old = face.word.take();
+        let mut long = side;
+        if let Some(word) = word {
+            let (w, h) = self.face.measure(word)?;
+            let w = w.min((MOST * self.screen.scale).round());
+            let there = Surface::new(painter, w as u32, h as u32)?;
+            there.paint(|dc| self.face.draw(dc, word, 0.0, 0.0, w))?;
+            long = side + gap + w;
+            // (From the pin's corner, whose middle is the glass's.)
+            there.place(side / 2.0 - long / 2.0 + side + gap, ((across - h) / 2.0).round())?;
+            face.pin.visual().Children()?.InsertAtBottom(there.visual())?;
+            there.enter_after(if old.is_some() { 60 } else { 110 }, -self.screen.scale * 6.0, 0.0)?;
+            face.word = Some((word.to_string(), there, w));
+        }
+        if let Some((_, there, _)) = old {
+            there.leave()?;
+            self.bin(there);
+        }
+        self.widgets[OF as usize].own = Some((long, long));
+        self.lay()
+    }
+
+    /// How far left of the pill's middle the mascot stands, with words beside it.
+    fn lumbi_aside(&self) -> f32 {
+        self.lumbi.as_ref().and_then(|face| face.word.as_ref()).map_or(0.0, |word| ((word.2 + self.px(GAP)) / 2.0).round())
+    }
+
+    /// How it is, in a word or two: nothing while nothing goes on.
+    fn lumbi_status(state: &Lumbi) -> Option<&'static str> {
+        match (state.task.phase(), state.hearing()) {
+            (Phase::Idle, Hearing::Awake | Hearing::Talking) => Some(status(Phase::Listening)),
+            (Phase::Idle, _) => None,
+            (phase, _) => Some(status(phase)),
+        }
     }
 
     /// The one on the bar, and the one in the head of a panel that is another glass.
@@ -126,7 +175,7 @@ impl Bar {
     fn lumbi_seat(&self) -> Foothold {
         let (side, across) = (self.px(SIDE), self.px(self.high()));
         let (w, h) = self.pair((side, across));
-        if !self.lumbi_grown() { return Foothold { mid: w / 2.0, foot: h / 2.0 + side * UNDER, side } }
+        if !self.lumbi_grown() { return Foothold { mid: w / 2.0 - self.lumbi_aside(), foot: h / 2.0 + side * UNDER, side } }
         // (That corner is where its pin is in the glass: `Pin::on`.)
         let (glass, head) = (self.panel_at(PANEL), self.lumbi_head());
         let (x, y) = match self.screen.edge {
@@ -145,7 +194,7 @@ impl Bar {
             return Foothold { mid: left + at.x + head.mid, foot: top + at.y + head.foot, ..head }
         }
         let ((x, y), side) = (self.widget_foot(OF), self.px(SIDE));
-        Foothold { mid: left + x, foot: top + y + side * UNDER, side }
+        Foothold { mid: left + x - self.lumbi_aside(), foot: top + y + side * UNDER, side }
     }
 
     /// Its head is out on the screen from `wait` ms on, or back.
@@ -404,6 +453,49 @@ mod tests {
             t.bar.lumbi(&state, &t.painter, true)?;
             assert!(t.bar.lumbi_home() == home);
         }
+        Ok(())
+    }
+
+    /// With its panel shut in the middle of something it goes on, and the bar says how it is: the pill is wider for that, and
+    /// as it was once it is over. A question opens the panel again.
+    #[test]
+    fn the_pill_says_how_it_is_while_its_panel_is_shut() -> Result<()> {
+        let chosen = Settings { widgets: vec![OF], ..Settings::default() };
+        let mut t = Seen::with(chosen.clone(), 1.0)?;
+        let mut state = Lumbi::new(false, false);
+        let mut show = |t: &mut Seen, state: &mut Lumbi| state.show(std::slice::from_mut(&mut t.bar), &t.painter, &chosen);
+        show(&mut t, &mut state)?;
+        let (home, alone) = (t.bar.lumbi_home(), t.bar.widget_size(OF).0);
+        let word = |t: &Seen| t.bar.lumbi.as_ref().unwrap().word.as_ref().map(|w| w.0.clone());
+        state.open(&mut t.bar, &t.painter)?;
+        t.bar.open(Some(PANEL))?;
+        assert!(!t.bar.tells(Hit::Widget(OF)), "its own words would be over the panel");
+        state.play(10);
+        show(&mut t, &mut state)?;
+        assert_eq!((state.task.phase(), word(&t)), (Phase::Thinking, None));
+        t.bar.open(None)?;
+        show(&mut t, &mut state)?;
+        assert_eq!((state.task.phase(), word(&t).as_deref()), (Phase::Thinking, Some(status(Phase::Thinking))));
+        assert!(t.bar.widget_size(OF).0 > alone + 20.0 && t.bar.lumbi_home().foot == home.foot);
+        looked_at(&t, "lumbi-pill-thinks")?;
+        // A click opens it on what goes on, which isn't stopped by that.
+        state.open(&mut t.bar, &t.painter)?;
+        t.bar.open(Some(PANEL))?;
+        show(&mut t, &mut state)?;
+        assert_eq!((state.task.phase(), word(&t)), (Phase::Thinking, None));
+        t.bar.open(None)?;
+        show(&mut t, &mut state)?;
+        state.play(4);
+        show(&mut t, &mut state)?;
+        assert_eq!(word(&t).as_deref(), Some(status(Phase::Listening)));
+        // What it asks is asked in the panel.
+        state.play(8);
+        show(&mut t, &mut state)?;
+        assert!(t.bar.opened() == Some(PANEL) && word(&t).is_none());
+        t.bar.open(None)?;
+        show(&mut t, &mut state)?;
+        assert!(state.task.phase() == Phase::Idle && word(&t).is_none(), "shut on a question, that is a no");
+        assert_eq!((t.bar.lumbi_home(), t.bar.widget_size(OF).0), (home, alone));
         Ok(())
     }
 

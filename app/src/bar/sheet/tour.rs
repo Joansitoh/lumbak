@@ -103,6 +103,7 @@ impl<'a> Plan<'a> {
         part.over.extend(self.over.extract_if(.., |(at, _)| here(*at)).map(|(at, tint)| (local(at), tint)));
         part.words.extend(self.words.extract_if(.., |word| inside(&area, word.2, word.3)).map(|(pen, what, x, y, room)| (pen, what, x - area.x, y - area.y, room)));
         part.moving.extend(self.moving.extract_if(.., |m| here(m.at)).map(|m| Moving { at: local(m.at), ..m }));
+        part.logos.extend(self.logos.extract_if(.., |logo| inside(&area, logo.1.0, logo.1.1)).map(|(what, (x, y), wide, seen)| (what, (x - area.x, y - area.y), wide, seen)));
         part.dots.extend(self.dots.extract_if(.., |d| here(d.at)).map(|d| Dot { at: local(d.at), ..d }));
         part
     }

@@ -146,11 +146,13 @@ submit** and must understand it well enough to explain it and change it during r
   `main` or the tag of the nightly you tested, and tick *Publish a stable release*. It's built
   again with its own version, so don't untick *Set as a pre-release* on a nightly.
 - **The next version** is worked out by CI: after `0.5.0` come the `0.5.1` nightlies. To jump to a
-  new minor or major, change the version in `Cargo.toml`.
+  new minor or major, change the version in `Cargo.toml`. Each version has its own section at the top of
+  `CHANGELOG.md`, which the *What's new* window shows once after an update, under the highlights
+  in `app/src/bar/sheet/latest.rs`: change those too.
 - **How many are kept.** The 7 newest nightlies and the 3 newest stable releases. A new one of
   each kind deletes the oldest of its own kind, never of the other.
 - **Release notes** come from [`CHANGELOG.md`](CHANGELOG.md), in English. A change people will
-  notice adds its line there, in the same commit, under today's date and *New*, *Improved* or
+  notice adds its line there, in the same commit, under the next version and *New*, *Improved* or
   *Fixed*: one sentence on what they can do now or what no longer goes wrong, not how it's done.
   Changes nobody notices (docs, refactors, tests) add none. A nightly lists the lines since the
   build before it; a stable release, all since the last stable one.

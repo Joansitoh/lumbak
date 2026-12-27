@@ -105,6 +105,8 @@
 //!                           Windows 10's look, 41; see `overflow`)
 //!   --fake-welcome          a trial of the welcome tour: it opens and goes through its steps by itself, choosing on the way (some 39 s; see
 //!                           `bar::sheet::welcome`). It needs a `--data` folder, where what it chooses is written
+//!   --fake-news             a trial of the window with what is new in this version, which comes by itself once after an update (see
+//!                           `bar::sheet::latest`)
 //!   --fake-moved            a trial of what somebody who comes from the old lumbak sees first: a made-up old bar becomes the new one, and it
 //!                           asks whether to bring the old settings; it chooses to by itself, a made-up old lumbak's are brought and the bar changes, the
 //!                           tour comes, and then the film again as from the settings. Each step on stderr with its time (see
@@ -179,7 +181,7 @@ mod update;
 
 use lang::say;
 use bar::talk::Key;
-use bar::{reply, About, Act, Ask, Bar, Hit, Home, Icons, player, Moved, Of, Old, Panel, Quick, Said, Scene, Sheet, Spot, Start, TODO, Welcome};
+use bar::{reply, About, Act, Ask, Bar, Hit, Home, Icons, Latest, player, Moved, Of, Old, Panel, Quick, Said, Scene, Sheet, Spot, Start, TODO, Welcome};
 use lumbak_compose::{Engine, Look, PAINTS, Painter, Result, Screen, Sound};
 use lumbak_core::buttons::Button;
 use lumbak_core::edge::Edge;
@@ -486,6 +488,15 @@ fn welcomed(pins: &mut State, keep: Option<&std::path::Path>) {
     if !std::mem::replace(&mut pins.welcomed, true) {
         keep_seen(pins, keep);
     }
+}
+
+/// What is new comes, and not by itself again until there is a newer version.
+fn show_news(latest: &mut Option<Latest>, engine: &Engine, painter: &Painter, on: RECT, pins: &mut State, keep: Option<&std::path::Path>) -> Result<()> {
+    if pins.news_seen != bar::latest::edition() {
+        pins.news_seen = bar::latest::edition().into();
+        keep_seen(pins, keep);
+    }
+    Latest::open(latest, engine, painter, on)
 }
 
 /// What to bring from the old lumbak was answered: it isn't asked again.
@@ -1946,6 +1957,11 @@ fn run() -> Result<()> {
     // And before it what to bring from the old lumbak, if there was one: at every start until it is answered. Only the installed one asks,
     // for the old settings are deleted with the answer.
     let asks = placed && !pins.moved;
+    // What is new, to who had another version before: to who is new here all of it is.
+    let mut news = has("--fake-news") || placed && !tour && !asks && pins.news_seen != bar::latest::edition();
+    if tour || asks {
+        pins.news_seen = bar::latest::edition().into(); // (written with their own answer)
+    }
     // What the settings file says. ponytail: only what their sheet offers is read (the glass, the
     // load's pill, the monitors, hiding); the rest of `Settings` as each thing comes to be.
     let mut chosen = Settings::load(&data);
@@ -2125,6 +2141,13 @@ fn run() -> Result<()> {
             if has("--fake-welcome") {
                 bar::welcome_pretend();
             }
+        }
+        // What is new in this version: now, or once nothing is full screen (as the clock changes its minute).
+        let mut latest = None::<Latest>;
+        let free = |bars: &[Bar]| bars.iter().all(|b| fullscreen::monitor(b.screen.rect) == lumbak_core::hide::Monitor::Free);
+        if let Some(on) = main(&bars).filter(|_| news && free(&bars)) {
+            news = false;
+            show_news(&mut latest, &engine, &painter, on, &mut pins, (!trial || has("--data")).then_some(&*data))?;
         }
         // The window that has a panel or a menu, and the one that had the keyboard before it.
         let mut opened: Option<(HWND, HWND)> = None;
@@ -2325,6 +2348,9 @@ fn run() -> Result<()> {
                 if let (true, Some(open)) = (lost, &mut scene) {
                     open.renew(&painter)?;
                 }
+                if let (true, Some(open)) = (lost, &mut latest) {
+                    open.renew(&painter)?;
+                }
                 afresh = false;
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == hiding.0 && hiding.0 != 0 {
                 // A bar has waited to go or to come: is it still so?
@@ -2348,6 +2374,7 @@ fn run() -> Result<()> {
                 bars.iter_mut().chain(mind.float.bar_mut()).for_each(Bar::tidy);
                 sheet.iter_mut().for_each(Sheet::tidy);
                 welcome.iter_mut().for_each(Welcome::tidy);
+                latest.iter_mut().for_each(Latest::tidy);
                 if !bars.iter().any(Bar::starting) {
                     start.rest();
                 }
@@ -2364,8 +2391,11 @@ fn run() -> Result<()> {
                 mind.speak(&painter, &mut bars, &mut icons)?; // the greeting follows the hour
                 // A new version takes its place when nothing would be cut short: no panel, menu nor settings open, no
                 // timer of the pill's (it is only in memory), and nothing full screen on any monitor with a bar.
-                let quiet = || opened.is_none() && sheet.is_none() && welcome.is_none() && scene.is_none() && mind.state.timer.is_none() && bars.iter().all(|b| fullscreen::monitor(b.screen.rect) == lumbak_core::hide::Monitor::Free);
-                if updater.tick(&chosen, &pins, quiet) {
+                let quiet = || opened.is_none() && sheet.is_none() && welcome.is_none() && scene.is_none() && latest.is_none() && mind.state.timer.is_none() && free(&bars);
+                if news && quiet() && let Some(on) = main(&bars) {
+                    news = false;
+                    show_news(&mut latest, &engine, &painter, on, &mut pins, (!trial || has("--data")).then_some(&*data))?;
+                } else if updater.tick(&chosen, &pins, quiet) {
                     PostQuitMessage(0);
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && cards.rests(m.wParam.0) {
@@ -2377,6 +2407,8 @@ fn run() -> Result<()> {
                 open.tick(&painter)?; // the page of what is used, while it shows
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && let Some(open) = scene.as_mut().filter(|s| s.ticks(m.wParam.0)) {
                 open.tick(&painter)?; // the next beat of the film
+            } else if m.hwnd.is_invalid() && m.message == WM_TIMER && let Some(open) = latest.as_mut().filter(|s| s.ticks(m.wParam.0)) {
+                open.tick(&painter)?; // the next of what is new
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == waiting && waiting != 0 {
                 // The pointer has stayed: what it asked for, in place of what is over any icon.
                 _ = KillTimer(None, waiting);
@@ -2990,6 +3022,28 @@ fn run() -> Result<()> {
                     }
                     continue;
                 }
+                // What is new: it is only to be seen, and a page of the settings may come in its place.
+                if let Some(open) = latest.as_mut().filter(|o| o.is(h)) {
+                    let said = open.hear(&e, &painter)?;
+                    match said {
+                        Said::Page(page) if trial => eprintln!("would open {page}"),
+                        Said::Page(page) => wins::launch(page),
+                        Said::Close | Said::Look(_) => if let Some(mut gone) = latest.take() {
+                            gone.leave();
+                            if let Some(bar) = bars.first_mut() {
+                                bar.bin(gone);
+                            }
+                        },
+                        _ => {}
+                    }
+                    if let (Said::Look(page), Some(on)) = (said, main(&bars)) {
+                        Sheet::open(&mut sheet, &engine, &painter, &chosen, on, page)?;
+                        if let Some(open) = &mut sheet {
+                            open.look(&painter, &chosen, page)?;
+                        }
+                    }
+                    continue;
+                }
                 // The settings window, and the tour: what is chosen in them is done and written down at once.
                 let touring = welcome.as_ref().is_some_and(|w| w.is(h));
                 // What the film's window had to say, when it is that one; and whether the tour comes after it.
@@ -3037,7 +3091,10 @@ fn run() -> Result<()> {
                 if let Some(said) = said {
                     match said {
                         // (The film's answer was seen to already.)
-                        Said::Nothing | Said::Scene(_) => {}
+                        Said::Nothing | Said::Scene(_) | Said::Look(_) => {}
+                        Said::Latest => if let Some(on) = main(&bars) {
+                            show_news(&mut latest, &engine, &painter, on, &mut pins, (!trial || has("--data")).then_some(&*data))?;
+                        },
                         Said::Close | Said::Settings if touring => {
                             welcomed(&mut pins, (!trial || has("--data")).then_some(&*data));
                             if let Some(mut gone) = welcome.take() {
@@ -3156,6 +3213,9 @@ fn run() -> Result<()> {
                                 if reworded { open.renew(&painter, &chosen)? } else { open.tell(&painter, &chosen)? }
                             }
                             if let (true, Some(open)) = (reworded, &mut scene) {
+                                open.renew(&painter)?;
+                            }
+                            if let (true, Some(open)) = (reworded, &mut latest) {
                                 open.renew(&painter)?;
                             }
                         }
@@ -4240,6 +4300,7 @@ fn run() -> Result<()> {
             sheet.iter_mut().for_each(Sheet::watch);
             welcome.iter_mut().try_for_each(|open| open.watch(&painter, &chosen))?;
             scene.iter_mut().try_for_each(Scene::watch)?;
+            latest.iter_mut().try_for_each(Latest::watch)?;
             // The waves move while they are there to be seen and something sounds. Asked here, as `settle`:
             // whatever changes it has nobody to tell.
             let heard = songs || !heard.is_some_and(|s| s.muted);

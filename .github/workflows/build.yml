@@ -1,6 +1,6 @@
 # Builds lumbak on every push and pull request to main that changes the program. Every such push to
-# main also publishes it as a nightly: a GitHub pre-release, v2.0.0-nightly.390. A stable release,
-# v2.0.0, is this workflow run by hand with "Publish a stable release" ticked, on main or on the tag
+# main also publishes it as a nightly: a GitHub pre-release, v2.1.0-nightly.520. A stable release,
+# v2.1.0, is this workflow run by hand with "Publish a stable release" ticked, on main or on the tag
 # of the nightly that was tested (CONTRIBUTING.md > Versions and releases).
 #
 # There is no installer: lumbak.exe puts itself in its place (docs/INSTALL.md). It is published as

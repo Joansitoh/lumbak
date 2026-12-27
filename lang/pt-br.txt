@@ -2528,3 +2528,125 @@ Usando {app}…
 
 You took over, so I've paused.
 Você assumiu o controle, então parei por ora.
+
+# ---- What is new in a version
+
+What's new in lumbak {version}
+Novidades do lumbak {version}
+
+What's new
+Novidades
+
+What this version brings, and all that has changed.
+O que esta versão traz e tudo o que mudou.
+
+See
+Ver
+
+Highlights
+Destaques
+
+All changes
+Todas as mudanças
+
+Got it
+Entendi
+
+See it in Settings
+Ver nas Configurações
+
+See it on GitHub
+Ver no GitHub
+
+New
+Novo
+
+Improved
+Melhorado
+
+Fixed
+Corrigido
+
+Meet Lumbi
+Conheça o Lumbi
+
+Tell your PC what to do, out loud or in writing: open an app, change the volume, set a timer. With your AI, it goes much further.
+Diga ao seu PC o que fazer, em voz alta ou por escrito: abrir um app, mudar o volume, pôr um timer. Com a sua IA, ele vai muito mais longe.
+
+A Start menu made by you
+Um menu Iniciar feito por você
+
+Build it with blocks: your apps, the calendar, music, a timer. Begin with a template, drag them around and make it as wide as you like.
+Monte-o com blocos: seus apps, o calendário, a música, um timer. Comece com um modelo, arraste-os e deixe-o tão largo quanto quiser.
+
+Player
+Player
+
+Your music, wherever you want it
+Sua música, onde você quiser
+
+Pin the player to the screen and follow the lyrics line by line. And give a heart to the songs you like.
+Fixe o player na tela e siga a letra verso a verso. E dê um coração às músicas de que você gosta.
+
+Notifications you answer right there
+Notificações que você responde ali mesmo
+
+They grow out of the main pill, over full-screen apps too. The ones of each app go together, and codes are copied with a click.
+Saem da pílula principal, também sobre apps em tela cheia. As de cada app ficam juntas e os códigos são copiados com um clique.
+
+Colors
+Cores
+
+The bar, in your color
+A barra, da sua cor
+
+Choose the background of the bar, its panels and its menus, and how much of what is behind shows through.
+Escolha o fundo da barra, dos painéis e dos menus, e quanto se vê do que está atrás.
+
+Alt + Tab, in depth
+Alt + Tab, em profundidade
+
+With Carousel, the window you are going to is big in front, and the rest wait behind it at its sides.
+Com o Carrossel, a janela para onde você vai fica grande na frente, e as outras esperam atrás, dos lados.
+
+“Open Spotify, turn it down and time 25 min”
+“Abra o Spotify, abaixe e marque 25 min”
+
+Spotify is open
+Spotify está aberto
+
+Volume at 30 %
+Volume em 30 %
+
+Timer: 25 minutes
+Timer: 25 minutos
+
+The morning takes its time
+A manhã vem devagar
+
+and the kettle hums along
+e a chaleira vai cantar
+
+we leave the window open
+deixo aberta a janela
+
+so the street can learn the song
+para a rua acompanhar
+
+one more time, one more time
+outra vez, outra vez
+
+Open window
+Janela aberta
+
+The Kettles
+As Chaleiras
+
+Still on for dinner tonight?
+O jantar de hoje está de pé?
+
+Of course! At nine
+Claro! Às nove
+
+Holiday photos
+Fotos das férias

@@ -47,8 +47,8 @@ update, reinstall or uninstall it instead. Read it first if you like: [`install.
 | `$env:LUMBAK_STABLE = 1` | The newest stable release instead of the newest nightly |
 | `$env:LUMBAK_YES = 1` | No questions: install or update with the defaults |
 
-Every change to `main` is published as a nightly (a *Pre-release*, like `2.0.0-nightly.390`); stable
-releases (`2.0.0`) are the tested ones.
+Every change to `main` is published as a nightly (a *Pre-release*, like `2.1.0-nightly.520`); stable
+releases (`2.1.0`) are the tested ones.
 
 </details>
 

@@ -30,6 +30,10 @@ const CAME: u32 = WM_APP + 88;
 const HEARD: u32 = WM_APP + 89;
 /// How long the panel that opened by the voice alone stays once there is nothing more to do.
 const STAYS: Duration = Duration::from_secs(6);
+/// And how long the bar says how it ended, with the panel shut.
+const ENDS: Duration = Duration::from_millis(2500);
+/// The longest answer the bar has room for, in letters: a longer one opens the panel.
+const BRIEF: usize = 40;
 /// How long after a stop the end of that sentence is waited for.
 const TAIL: Duration = Duration::from_secs(3);
 /// How long it says that something was copied.
@@ -89,6 +93,8 @@ pub struct Lumbi {
     called: bool,
     /// It opened so, and there was still something to do then.
     alone: Option<Instant>,
+    /// It goes on with its panel shut, and the bar says how it is.
+    tucked: bool,
     /// It does things on this PC. Else (a trial) it only says so.
     real: bool,
     enabled: bool,
@@ -118,7 +124,7 @@ impl Lumbi {
     pub fn new(real: bool, demo: bool) -> Self {
         if real { lumbak_platform::hands::guide(ghost::told); }
         Self {
-            task: Task::default(), field: Field::long(LONG), answer: String::new(), doing: None, revision: 0, demo, hears: false, speaks: true, wake: false, turns: false, microphone: String::new(), instead: false, copied: None, life: None, ghost: None, pretends: None, drags: false, down: None, ear: None, lacks: None, by_voice: false, tail: None, called: false, alone: None,
+            task: Task::default(), field: Field::long(LONG), answer: String::new(), doing: None, revision: 0, demo, hears: false, speaks: true, wake: false, turns: false, microphone: String::new(), instead: false, copied: None, life: None, ghost: None, pretends: None, drags: false, down: None, ear: None, lacks: None, by_voice: false, tail: None, called: false, tucked: false, alone: None,
             real, enabled: false, owner: None, ticket: None, pressed: None, action: None, said: String::new(), chosen: None, sees: false, mind: None, last: None, window: None, waiting: None, timer: 0, second: 0,
         }
     }
@@ -243,8 +249,28 @@ impl Lumbi {
         self.revision += 1;
     }
 
-    /// The panel is to open on that bar.
+    /// What the bar says beside it while its panel is shut and something goes on: how it is, or an answer of a few words.
+    pub fn brief(&self) -> Option<&str> {
+        let short = |text: &str| !text.is_empty() && text.chars().count() <= BRIEF;
+        self.tucked.then(|| Some(&*self.answer).filter(|text| short(text)).or(self.doing.as_deref()))?
+    }
+
+    /// With its panel shut it needs the person: a question, a pause to go on from, something typed to look at, or more to
+    /// read than the bar has room for.
+    fn needs_panel(&self) -> bool {
+        let phase = self.task.phase();
+        phase == Phase::Asking || self.can_go_on() || !phase.busy() && (!self.field.text().is_empty() || self.answer.chars().count() > BRIEF)
+    }
+
+    pub fn tucked(&self) -> bool { self.tucked }
+
+    /// The panel is to open on that bar. (On what goes on with it shut, if something does.)
     pub fn open(&mut self, bar: &mut Bar, painter: &Painter) -> Result<()> {
+        if std::mem::take(&mut self.tucked) {
+            (self.owner, self.alone) = (Some(bar.screen.input()), None);
+            self.revision += 1;
+            return bar.lumbi_panel(self, painter);
+        }
         self.stop();
         self.field.clear();
         self.task = Task::default();
@@ -286,22 +312,39 @@ impl Lumbi {
         if self.copied.take_if(|since| since.elapsed() > COPIED).is_some() { self.revision += 1; }
         if self.real && !lumbak_platform::awake::now() && self.task.phase().busy() { self.stop(); }
         if std::mem::take(&mut self.called) && let Some(bar) = first(bars) {
-            (self.owner, self.alone) = (Some(bar.screen.input()), Some(Instant::now()));
-            bar.lumbi_panel(self, painter)?;
-            bar.open(Some(PANEL))?;
+            // (The bar says that it hears: the panel comes when there is something for the person in it.)
+            (self.owner, self.alone, self.tucked) = (Some(bar.screen.input()), Some(Instant::now()), bar.opened() != Some(PANEL));
         }
-        if let Some(h) = self.owner && (!enabled || !bars.iter().any(|b| b.screen.input() == h && b.opened() == Some(PANEL))) {
-            self.stop();
-            self.field.clear();
-            (self.owner, self.alone, self.last) = (None, None, None);
-            self.task = Task::default();
+        if let Some(h) = self.owner {
+            let bar = bars.iter_mut().find(|b| b.screen.input() == h);
+            let shut = bar.as_ref().is_none_or(|b| b.opened() != Some(PANEL));
+            // Shut in the middle of something it goes on. (Of a question, that is a no.)
+            if shut && !self.tucked && self.task.phase().busy() && self.task.phase() != Phase::Asking {
+                self.tucked = true;
+                self.field.clear();
+                self.left();
+            }
+            let over = self.tucked && !self.task.phase().busy() && self.alone.is_some_and(|since| since.elapsed() > ENDS) && !self.needs_panel();
+            if let Some(bar) = bar.filter(|_| enabled && self.tucked && !over) {
+                if self.needs_panel() {
+                    (self.tucked, self.alone) = (false, Some(Instant::now()));
+                    self.revision += 1;
+                    bar.lumbi_panel(self, painter)?;
+                    bar.open(Some(PANEL))?;
+                }
+            } else if !enabled || shut {
+                self.stop();
+                self.field.clear();
+                (self.owner, self.alone, self.last, self.tucked) = (None, None, None, false);
+                self.task = Task::default();
+            }
         }
         // One that nobody opened by hand goes by itself, unless the pointer is on it.
         if let (Some(since), Some(bar)) = (&mut self.alone, bars.iter_mut().find(|b| Some(b.screen.input()) == self.owner)) {
             // (Long enough to read it.)
             let stays = STAYS + Duration::from_millis(50) * self.answer.chars().count() as u32;
             if self.task.phase().busy() || self.task.phase() == Phase::Paused && self.mind.is_some() || bar.lumbi_pointed() { *since = Instant::now(); }
-            else if since.elapsed() > stays {
+            else if !self.tucked && since.elapsed() > stays {
                 bar.open(None)?;
                 (self.owner, self.alone) = (None, None);
                 self.rest("");

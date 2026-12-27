@@ -3,7 +3,7 @@
 What changes for the people who use lumbak, newest first. A release's notes are the lines added here
 since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
-## 2026-12-27
+## 2.1.0
 
 ### New
 
@@ -15,11 +15,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Choose how much effort Lumbi's AI puts in, beside its model, and which microphone Lumbi hears you by: Settings › Lumbi.
 - Turn “Hey Lumbi” on and off from Lumbi's own panel, or by right-clicking Lumbi. Off, the microphone closes at once.
 - Ask Lumbi “what can you do?” and it tells you, with examples.
-- **lumbak 2**: rebuilt from scratch. It is one file under 5 MB, uses about half the memory, starts at once, and everything in it moves smoothly.
-- **Looks**: Islands (floating pills), Base (one bar against the edge), and Windows 10, 8.1 and 7, each with its own Start menu, tray and panels. Glass or liquid glass.
-- **The main pill** shows what's playing with its cover, your notifications (reply from there) and the calendar. Win + N opens it, and Win + A the quick settings.
-- **Alt + Tab**: live pictures, icons or a list. Type to find a window; Delete or its X closes it.
-- **Widgets**: system load, AI usage, and your peripherals' battery. Each value of the system widget can be on the bar, or only in the panel a click opens.
+- Each value of the system widget can be on the bar, or only in the panel a click opens.
 - Choose the background color of the taskbar, its panels and its menus, and how much shows through: Settings > Appearance.
 - Move each pill to the left, the middle or the right of the taskbar: right-click it, choose Arrange the bar, and drag them there.
 - The Start button can have any picture of your PC, and any colour: Settings > Start menu.
@@ -52,6 +48,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The notifications of one app are now together, with the newest in front. Click "+3 notifications" to see the rest, and again in the same place to fold them.
 - See at a glance that you have notifications: the icons of the last two apps and how many there are, at the end of the main pill, in their own pill or beside the time. The number turns gray once you have seen them.
 - Two more blocks for the Start menu: Folders (Desktop, Documents, Downloads and the rest) and Recent files, the last ones you opened and when. The menu's pencil adds them.
+- This window: what stands out of each version, once, after it is installed, and all that changed. Again in Settings > System > What's new.
 
 ### Improved
 
@@ -73,10 +70,9 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A click on an app with several windows always goes to the next one.
 - Pausing a timer and changing an option in Settings fade only what changes, without a blink.
 - Settings explains each option in plainer words.
-- lumbak updates itself to this version and offers to bring your settings and pins over. What you don't bring is not kept.
-- Some designs, widgets and options of the version before are not in this one yet.
 - Alt + the key above Tab is no longer taken: it is yours again.
 - Apps that don't set a badge, or not always, as Discord, have one too: how many of their notifications came since you last opened them.
+- Lumbi goes on with its panel shut, and says beside it on the taskbar what it is doing: listening, thinking, or the step it is at. Called by voice, its panel opens only if it asks something or has more to tell. Esc still stops it.
 
 ### Fixed
 
@@ -92,6 +88,22 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The lyrics fade evenly at both ends on a screen with HDR.
 - The Start menu closes with its animation instead of vanishing.
 - A second click on the same spot always closes the panel the first one opened. It could land on a button of that panel instead.
+- Lumbi's name no longer comes up over its own open panel.
+
+## 2026-12-27
+
+### New
+
+- **lumbak 2**: rebuilt from scratch. It is one file under 4 MB, uses about half the memory, starts at once, and everything in it moves smoothly.
+- **Looks**: Islands (floating pills), Base (one bar against the edge), and Windows 10, 8.1 and 7, each with its own Start menu, tray and panels. Glass or liquid glass.
+- **The main pill** shows what's playing with its cover, your notifications (reply from there) and the calendar. Win + N opens it, and Win + A the quick settings.
+- **Alt + Tab**: live pictures, icons or a list. Type to find a window; Delete or its X closes it.
+- **Widgets**: system load, AI usage, and your peripherals' battery.
+
+### Improved
+
+- lumbak updates itself to this version and offers to bring your settings and pins over. What you don't bring is not kept.
+- Some designs, widgets and options of the version before are not in this one yet.
 
 ## 2026-12-25
 

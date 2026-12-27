@@ -16,7 +16,8 @@
 //!
 //! Three pages are in files of their own: what the icons look like (`icons`, with `colour` to pick one), what is added to
 //! the bar (`widgets`) and what lumbak uses (`usage`). So is the list of the languages (`languages`). The welcome tour, a window
-//! of its own made of the same pieces, is in `welcome`; and the film for who comes from the old lumbak, in `moved`.
+//! of its own made of the same pieces, is in `welcome`; the film for who comes from the old lumbak, in `moved`; and what is new
+//! in a version, in `latest`.
 use super::*;
 use crate::admin::Stand;
 use crate::{Event, TRIAL, WM_MOUSELEAVE};
@@ -32,6 +33,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 mod colour;
 mod hint;
 mod icons;
+pub mod latest;
 pub mod moved;
 pub(super) mod languages;
 mod tiles;
@@ -154,6 +156,8 @@ enum Act {
     Tour(welcome::Ask),
     /// Something of the film for who comes from the old lumbak.
     Scene(moved::Ask),
+    /// Something of the window with what is new.
+    Latest(latest::Ask),
 }
 
 /// What a slider drives.
@@ -1068,6 +1072,12 @@ impl Plan<'_> {
                 true,
             ),
             (
+                say("What's new", "Novedades"),
+                say("What this version brings, and all that has changed.", "Lo que trae esta versión y todo lo que ha cambiado."),
+                Control::Button(say("See", "Ver"), Some(Act::Latest(latest::Ask::Open))),
+                true,
+            ),
+            (
                 say("Update channel", "Canal de actualizaciones"),
                 say("Nightly gets new things sooner, but less tested.", "Nightly recibe antes las novedades, pero menos probadas."),
                 Control::Words(&[(say("Stable", "Estable"), to(settings::Channel::Stable), !nightly), ("Nightly", to(settings::Channel::Nightly), nightly)]),
@@ -1912,6 +1922,10 @@ pub enum Said {
     Scene(moved::Ask),
     /// The settings, in place of the tour that asks.
     Settings,
+    /// That page of them, in place of the window with what is new.
+    Look(usize),
+    /// And that window.
+    Latest,
     Close,
 }
 
@@ -2015,6 +2029,11 @@ impl Sheet {
         }
         open.iter().for_each(Sheet::show);
         Ok(())
+    }
+
+    /// That page, as a click on its name.
+    pub fn look(&mut self, painter: &Painter, chosen: &Settings, tab: usize) -> Result<()> {
+        if tab == self.tab { Ok(()) } else { self.turn(painter, chosen, tab) }
     }
 
     /// To the front, with the keyboard, also when it was minimised. (A trial leaves the keyboard where it is.)
@@ -2477,6 +2496,9 @@ impl Sheet {
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Update) {
                     crate::update::press();
                 }
+                if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Latest(latest::Ask::Open)) {
+                    return Ok(Said::Latest);
+                }
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Admin) {
                     crate::admin::press();
                 }
@@ -2895,7 +2917,7 @@ mod tests {
             plan.page(entry.tab, &from, 660.0)?;
             for (_, act) in &plan.spots {
                 // (The icons, the widgets' cards and the updater's button are every look's.)
-                if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Admin | Act::Free(..) | Act::Slide(Dial::Icons(..))) {
+                if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Latest(_) | Act::Admin | Act::Free(..) | Act::Slide(Dial::Icons(..))) {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };
