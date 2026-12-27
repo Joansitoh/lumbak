@@ -233,6 +233,26 @@ mod tests {
     }
 
     #[test]
+    fn antigravitys_is_in_its_file_or_in_the_vault_and_only_one_that_lasts_is_sent() {
+        const FILE: &str = ".gemini/antigravity-cli/antigravity-oauth-token";
+        const OVER: &str = r#"{"token":{"access_token":"old","expiry":"2026-11-27T14:00:00Z"},"id_token_email":"someone@example.com"}"#;
+        const GOOD: &str = r#"{"token":{"access_token":"made-up","expiry":"2026-11-27T15:00:00Z"},"id_token_email":"someone@example.com"}"#;
+        let answers = [Ok("{}"), Ok(r#"{"groups":[{"displayName":"Gemini Models","buckets":[{"window":"5h","remainingFraction":0.6}]}]}"#)];
+        let temp = Temp::new("antigravity").with(FILE, OVER);
+        let (asked, over) = temp.ask("antigravity", NOW, &[]);
+        assert!(asked.is_empty() && over.fail == Some(Fail::Expired) && fs::read_to_string(temp.0.join(FILE)).unwrap() == OVER);
+        let temp = temp.keeping("gemini:antigravity", "antigravity", GOOD);
+        let (asked, usage) = temp.ask("antigravity", NOW, &answers);
+        assert_eq!(asked, ["https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist Bearer made-up", "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary Bearer made-up"]);
+        assert!(usage.fail.is_none() && usage.limits[0].used == 40.0 && usage.account.name == "someone@example.com");
+        // An hour later that is over too: its numbers stay, until Antigravity renews it.
+        let later = temp.ask("antigravity", NOW + 3600, &[]).1.after(Some(usage.clone())).unwrap();
+        assert!(later.fail == Some(Fail::Expired) && later.limits == usage.limits);
+        let renewed = temp.with(FILE, &GOOD.replace("15:00", "16:00")).ask("antigravity", NOW + 3600, &answers);
+        assert!(renewed.0.len() == 2 && renewed.1.fail.is_none());
+    }
+
+    #[test]
     fn the_newest_of_jetbrains_programs_tells_and_nobody_is_asked() {
         let quota = |used: u32| format!(r#"<option name="quotaInfo" value="{{&quot;current&quot;: &quot;{used}&quot;, &quot;maximum&quot;: &quot;100&quot;}}" />"#);
         let temp = Temp::new("newest").with("AppData/Roaming/JetBrains/Old/options/AIAssistantQuotaManager2.xml", &quota(1)).with("AppData/Roaming/JetBrains/Empty/a", "");

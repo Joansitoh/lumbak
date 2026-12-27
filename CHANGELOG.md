@@ -14,6 +14,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - **Widgets**: system load, AI usage, and your peripherals' battery.
 - Move each pill to the left, the middle or the right of the taskbar: right-click it, choose Arrange the bar, and drag them there.
 - A volume mixer in the quick settings: the button under the volume opens a slider for each app.
+- Antigravity in the AI usage widget: the 5-hour and weekly limits of Gemini and of Claude/GPT, with the sign-in Antigravity keeps on your PC. It lasts an hour: open Antigravity to renew it.
 - Edit the quick settings in place: the pencil lets you add, remove and drag the buttons.
 
 ### Improved

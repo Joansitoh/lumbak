@@ -416,6 +416,7 @@ fn made_up(ai: Ai, [first, second, third]: [f64; 3]) -> Usage {
     let much = |name, unit, used| Limit { long: None, name: Some(name), unit: Some(unit), ..Limit::new(MONTH, used, None) };
     let limits = match ai.source().id {
         "claude_cli" => vec![part(SESSION, None, first, 2 * 3600 + 14 * 60), part(WEEK, None, second, 3 * 86400 + 3600), part(WEEK, Some("Sonnet"), third, 3 * 86400 + 3600)],
+        "antigravity" => vec![part(SESSION, Some("Gemini"), first, 2 * 3600 + 14 * 60), part(WEEK, Some("Gemini"), second, 3 * 86400 + 3600), part(WEEK, Some("Claude/GPT"), third, 3 * 86400 + 3600)],
         "cursor" | "copilot" | "elevenlabs" => vec![part(MONTH, None, first, 12 * 86400)],
         "deepseek" | "moonshot_cn" => vec![much(("Balance", "Saldo"), Unit::Cny, first)],
         _ if !ai.source().plan => vec![much(("Balance", "Saldo"), Unit::Usd, first), much(("This month", "Este mes"), Unit::Usd, second)],
@@ -493,8 +494,8 @@ const RUN: [(Does, u64); 42] = {
         (Type("made-up-key-of-nobody-1a2b"), 1500),
         (Add("moonshot"), 1800),
         (Up("moonshot"), 1200),
-        (Offer("windsurf"), 1800), // an app that isn't signed in, and one that is
-        (Offer("grok"), 1800),
+        (Offer("grok"), 1800), // an app that isn't signed in, and one that is
+        (Offer("windsurf"), 1800),
         (Offer(""), 800),
         (Type("ai"), 1500), // the list, narrowed
         (Type("\u{8}\u{8}"), 1000),

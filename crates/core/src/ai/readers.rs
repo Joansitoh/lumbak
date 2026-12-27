@@ -341,13 +341,18 @@ pub fn gemini(files: &[Option<String>], now: i64) -> (Account, Result<Key, Fail>
 
 /// First what project the account goes by, then what is left of it.
 pub fn ask_gemini(key: &Key, net: &Net) -> Got {
-    const AT: &str = "https://cloudcode-pa.googleapis.com/v1internal:";
-    let ask = |what: &str, body: &str| net.post(&format!("{AT}{what}"), &[("Authorization", &bearer(&key.token))], body);
-    let load = ask("loadCodeAssist", r#"{"metadata":{"ideType":"IDE_UNSPECIFIED","platform":"PLATFORM_UNSPECIFIED","pluginType":"GEMINI"}}"#)?;
-    let project = At::of(&load)?.get("cloudaicompanionProject");
-    let project = project.text().or_else(|| project.get("id").text());
-    let body = project.map_or("{}".to_string(), |id| format!("{{\"project\":{}}}", quote(&id)));
-    net.read(&ask("retrieveUserQuota", &body)?, gemini_limits)
+    let ask = |url: &str, body: &str| net.post(url, &[("Authorization", &bearer(&key.token))], body);
+    let load = ask(LOAD, r#"{"metadata":{"ideType":"IDE_UNSPECIFIED","platform":"PLATFORM_UNSPECIFIED","pluginType":"GEMINI"}}"#)?;
+    net.read(&ask("https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota", &project(&load)?)?, gemini_limits)
+}
+
+/// Where Google says what project an account goes by; and from its answer, what the quota is asked with.
+const LOAD: &str = "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist";
+
+fn project(load: &str) -> Result<String, Fail> {
+    let project = At::of(load)?.get("cloudaicompanionProject");
+    let id = project.text().or_else(|| project.get("id").text());
+    Ok(id.map_or("{}".to_string(), |id| format!("{{\"project\":{}}}", quote(&id))))
 }
 
 /// One for each model: the four most used, and once those that share one.
@@ -362,6 +367,63 @@ fn gemini_limits(all: At, _now: i64) -> Got {
     limits.dedup_by(|a, b| a.model == b.model || (a.used == b.used && a.resets == b.resets));
     limits.truncate(4);
     some(limits.into_iter().map(Some))
+}
+
+// ---- Antigravity, by the sign-in of its command line or of its app. (It lasts an hour, and only they renew it.)
+
+/// The first that still goes; with none, the one that went last: the numbers there are, are of its account.
+pub fn antigravity(files: &[Option<String>], now: i64) -> (Account, Result<Key, Fail>) {
+    let read = |text: &String| {
+        // (The vault's has its user's name before it.)
+        let Ok(keys) = At::of(text.find('{').map_or("", |from| &text[from..])) else { return (None, nobody(Fail::Unexpected)) };
+        let (token, until) = (keys.get("token"), keys.at(&["token", "expiry"]).moment());
+        let account = Account { name: keys.get("id_token_email").text().unwrap_or_default(), plan: String::new() };
+        // (Two things are asked with it: one with less than a minute left is over.)
+        (until, (account, lasting(token.get("access_token").text(), until, now + 60)))
+    };
+    let best = files.iter().flatten().map(read).min_by_key(|(until, (_, key))| match key {
+        Ok(_) => (0, 0),
+        Err(Fail::Expired) => (1, -until.unwrap_or(0)),
+        Err(_) => (2, 0),
+    });
+    best.map_or_else(|| nobody(Fail::SignedOut), |(_, found)| found)
+}
+
+/// First what project the account goes by, then what is left of it. Google tells of the models that version of its program
+/// has: of an older one, not of the newest Gemini.
+pub fn ask_antigravity(key: &Key, net: &Net) -> Got {
+    let ask = |url: &str, body: &str| net.post(url, &[("Authorization", &bearer(&key.token)), ("User-Agent", "antigravity/hub/2.9.1 windows/amd64")], body);
+    let load = ask(LOAD, r#"{"metadata":{"ideType":"ANTIGRAVITY","platform":"PLATFORM_UNSPECIFIED","pluginType":"GEMINI"}}"#)?;
+    net.read(&ask("https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary", &project(&load)?)?, antigravity_limits)
+}
+
+/// The five hours and the week that each group of models shares: "Gemini Models", "Claude and GPT models".
+fn antigravity_limits(all: At, _now: i64) -> Got {
+    let mut limits = Vec::new();
+    for group in all.get("groups").items() {
+        let name = group.get("displayName").text().unwrap_or_default();
+        let name = name.trim_end_matches(" Models").trim_end_matches(" models").replace(" and ", "/");
+        let read = |of: At| {
+            // (Its zero is a window that hasn't begun.)
+            let resets = of.get("resetTime").moment().filter(|at| *at > 0);
+            let left = of.get("remainingFraction").number().or_else(|| {
+                let left = of.get("remaining");
+                left.any(&["remainingFraction", "value"]).number()
+            });
+            // Google leaves its zeros out: with an end and nothing said, nothing is left.
+            let used = 100.0 - left.or(resets.map(|_| 0.0))? * 100.0;
+            let (long, model) = match of.get("window").text().as_deref() {
+                Some("5h") => (Some(FIVE_HOURS), name.clone()),
+                Some("weekly") => (Some(WEEK), name.clone()),
+                _ => (None, [name.clone(), of.get("displayName").text().unwrap_or_default()].join(" ").trim().to_string()),
+            };
+            Some(Limit { long, model: Some(model).filter(|model| !model.is_empty()), ..Limit::new(0, used, resets) })
+        };
+        let mut of: Vec<Limit> = group.get("buckets").items().filter(|of| !of.get("disabled").says(true)).filter_map(read).collect();
+        of.sort_by_key(|limit| limit.long != Some(FIVE_HOURS));
+        limits.extend(of.into_iter().map(Some));
+    }
+    some(limits)
 }
 
 // ---- Grok, by Grok Build's sign-in
@@ -983,6 +1045,29 @@ mod tests {
         assert_eq!(kept(&[None], NOW).1.err(), Some(Fail::SignedOut));
     }
 
+    fn google(token: &str, until: &str) -> String {
+        format!(r#"{{"token":{{"access_token":"{token}","token_type":"Bearer","refresh_token":"never-used","expiry":"{until}"}},"auth_method":"consumer","id_token_email":"{token}@example.com"}}"#)
+    }
+
+    #[test]
+    fn antigravitys_sign_in_is_the_one_that_still_goes() {
+        let (over, before, good) = ("2026-11-27T14:30:30Z", "2026-11-27T09:00:00.1234567-04:00", "2026-11-27T16:00:00.1234567+01:00");
+        let of = |file: Option<String>, vault: Option<String>| {
+            let (account, key) = antigravity(&[file, vault.map(|kept| format!("antigravity {kept}"))], NOW);
+            (account.name.replace("@example.com", ""), key.map(|key| key.token))
+        };
+        let (file, vault) = (|until| Some(google("file", until)), |until| Some(google("vault", until)));
+        let goes = |who: &str| (who.to_string(), Ok(who.to_string()));
+        assert_eq!([of(file(good), vault(good)), of(file(over), vault(good)), of(file(good), vault(over)), of(None, vault(good))], [goes("file"), goes("vault"), goes("file"), goes("vault")]);
+        // Both over: the last that went, whose the numbers are.
+        let gone = |who: &str| (who.to_string(), Err(Fail::Expired));
+        assert_eq!([of(file(before), vault(over)), of(file(over), vault(before)), of(file(over), None)], [gone("vault"), gone("file"), gone("file")]);
+        // One that can't be read doesn't hide the other.
+        let broken = || Some("{\"token\":".to_string());
+        assert_eq!([of(broken(), vault(good)), of(broken(), vault(over)), of(file(good), broken())], [goes("vault"), gone("vault"), goes("file")]);
+        assert_eq!([of(broken(), None).1, of(None, Some("ñ".into())).1, of(Some("{}".into()), None).1, of(None, None).1], [Err(Fail::Unexpected), Err(Fail::Unexpected), Err(Fail::SignedOut), Err(Fail::SignedOut)]);
+    }
+
     // ---- What each is asked
 
     #[test]
@@ -1023,6 +1108,20 @@ mod tests {
         assert_eq!(said[1], r#"POST https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota | Content-Type: application/json, Authorization: Bearer made-up | {"project":"a\"b"}"#);
         // Those that share a limit are one.
         is(brief(got), &[("flash", 90.0), ("pro", 65.0)]);
+    }
+
+    #[test]
+    fn antigravity_is_asked_for_its_project_first() {
+        let quota = r#"{"groups": [{"displayName": "Gemini Models", "buckets": [{"window": "5h", "remainingFraction": 0.6}]}]}"#;
+        let (said, got) = asked("antigravity", None, &[r#"{"cloudaicompanionProject": "made-up-project"}"#, quota]);
+        let headers = "Content-Type: application/json, Authorization: Bearer made-up, User-Agent: antigravity/hub/2.9.1 windows/amd64";
+        assert_eq!(said, [
+            format!(r#"POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist | {headers} | {{"metadata":{{"ideType":"ANTIGRAVITY","platform":"PLATFORM_UNSPECIFIED","pluginType":"GEMINI"}}}}"#),
+            format!(r#"POST https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary | {headers} | {{"project":"made-up-project"}}"#),
+        ]);
+        is(brief(got), &[("Gemini", 40.0)]);
+        // With no project, it is asked without one.
+        assert!(asked("antigravity", None, &["{}", quota]).0[1].ends_with(" | {}"));
     }
 
     #[test]
@@ -1091,6 +1190,32 @@ mod tests {
             for odd in ["", "null", "[]", "1", "\"a\"", r#"{"data":[],"usage":1,"limits":{"a":[]},"error":"no"}"#, "[[[]]]"] {
                 assert!(asked(ai.source().id, None, &[odd, odd]).1.is_err() || ai.source().id.ends_with("_admin"), "{} {odd}", ai.source().id);
             }
+        }
+    }
+
+    #[test]
+    fn antigravitys_groups_have_their_hours_and_their_week() {
+        // As Google said it in December 2026.
+        let limits = antigravity_limits(At::of(r#"{"groups": [
+            {"displayName": "Gemini Models", "buckets": [{"bucketId": "gemini-weekly", "displayName": "Weekly Limit Remaining", "window": "weekly", "resetTime": "2026-12-28T11:23:13Z", "remainingFraction": 0.25}]},
+            {"displayName": "Claude and GPT models", "buckets": [
+                {"bucketId": "3p-weekly", "window": "weekly", "remainingFraction": 1},
+                {"bucketId": "3p-5h", "window": "5h", "resetTime": "2026-11-27T18:00:00Z"},
+                {"bucketId": "off", "window": "5h", "disabled": true, "remainingFraction": 1}]}]}"#).unwrap(), NOW).unwrap();
+        assert_eq!(limits.iter().map(|l| l.long).collect::<Vec<_>>(), [Some(WEEK), Some(SESSION), Some(WEEK)]);
+        is(brief(Ok(limits)), &[("Gemini", 75.0), ("Claude/GPT", 100.0), ("Claude/GPT", 0.0)]);
+    }
+
+    #[test]
+    fn antigravitys_zeros_are_left_out_or_mean_not_begun() {
+        let of = |bucket: &str| antigravity_limits(At::of(&format!(r#"{{"groups": [{{"displayName": "Gemini Models", "buckets": [{bucket}]}}]}}"#)).unwrap(), NOW);
+        let begun = of(r#"{"window": "weekly", "remainingFraction": 1, "resetTime": "1970-01-01T00:00:00Z"}"#).unwrap();
+        assert_eq!((begun[0].used, begun[0].resets), (0.0, None));
+        is(brief(of(r#"{"window": "5h", "remaining": {"case": "remainingFraction", "value": 0.62}}"#)), &[("Gemini", 38.0)]);
+        is(brief(of(r#"{"window": "monthly", "displayName": "Images", "remainingFraction": 0.5}"#)), &[("Gemini Images", 50.0)]);
+        // With neither how much nor an end, nothing is known of it.
+        for none in [r#"{"window": "5h"}"#, r#"{"window": "5h", "resetTime": "1970-01-01T00:00:00Z"}"#, r#"{"window": "5h", "remainingFraction": "much"}"#, r#"{"window": "5h", "disabled": true, "remainingFraction": 1}"#, "7", ""] {
+            assert_eq!(of(none), Err(Fail::Empty), "{none}");
         }
     }
 

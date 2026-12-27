@@ -43,7 +43,10 @@ fn title(limit: &Limit) -> String {
     if let Some((english, spanish)) = limit.name {
         return crate::say(english, spanish).to_string();
     }
+    // (Beside a long name there is room for no more than "7 d".)
+    let brief = limit.model.as_ref().is_some_and(|model| model.chars().count() > 8);
     let long = match limit.long {
+        Some(minutes @ (SESSION | WEEK)) if brief => if minutes == WEEK { "7 d" } else { "5 h" }.to_string(),
         Some(SESSION) => crate::say("5 hours", "5 horas").to_string(),
         Some(WEEK) => crate::say("Week", "Semana").to_string(),
         Some(MONTH) => crate::say("Month", "Mes").to_string(),
@@ -374,9 +377,11 @@ mod tests {
                     assert!(dim.measure(line)?.0 <= WIDE - 2.0 * EDGE - CHART, "{line}");
                 }
             }
-            for model in [None, Some("Opus"), Some("Sonnet"), Some("Haiku")] {
-                let title = title(&Limit { model: model.map(str::to_string), ..limit(0.0, None) });
-                assert!(dim.measure(&title)?.0 <= CHART - 8.0, "{title}");
+            for model in [None, Some("Opus"), Some("Sonnet"), Some("Haiku"), Some("Gemini"), Some("Claude/GPT")] {
+                for long in [SESSION, WEEK] {
+                    let title = title(&Limit { long: Some(long), model: model.map(str::to_string), ..limit(0.0, None) });
+                    assert!(dim.measure(&title)?.0 <= CHART - 8.0, "{title}");
+                }
             }
             for ai in Ai::all() {
                 for fail in [Fail::SignedOut, Fail::Expired, Fail::Rejected, Fail::Busy, Fail::Offline, Fail::Answer(503), Fail::Unexpected, Fail::Empty] {
