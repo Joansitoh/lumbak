@@ -17,6 +17,7 @@ pub mod drops;
 pub mod eyedrop;
 pub mod flyouts;
 pub mod fullscreen;
+pub mod heat;
 pub mod http;
 pub mod icons;
 pub mod install;
