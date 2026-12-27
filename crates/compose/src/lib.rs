@@ -22,6 +22,7 @@ mod puppet;
 mod rail;
 mod rise;
 mod roll;
+mod sash;
 mod screen;
 mod shot;
 mod slide;
@@ -50,6 +51,7 @@ pub use puppet::{Foothold, HEAD, Puppet};
 pub use rail::Rail;
 pub use rise::{Rise, rise};
 pub use roll::{Roll, View};
+pub use sash::Sash;
 pub use screen::Screen;
 #[doc(hidden)]
 pub use shot::{Shot, shot, shot_of, shots};

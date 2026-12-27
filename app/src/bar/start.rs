@@ -56,6 +56,7 @@ mod found;
 #[path = "start_blocks.rs"]
 mod grid;
 use grid::Grid;
+pub(super) use grid::ago;
 pub use grid::{Touch, WIDEST, widens};
 
 const COLUMNS: usize = 6;

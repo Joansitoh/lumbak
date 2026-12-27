@@ -30,6 +30,21 @@ Expandir
 Collapse
 Recolher
 
+Notification settings
+Configurações de notificações
+
+Do not disturb is on
+Não incomodar ativado
+
+Do not disturb is off
+Não incomodar desativado
+
+1 notification
+1 notificação
+
+{many} notifications
+{many} notificações
+
 Clear all notifications
 Limpar todas as notificações
 

@@ -6,7 +6,7 @@ use super::reply::{self, Answer};
 use super::song::{Along, REACH, TIMES};
 use super::*;
 use lumbak_core::quick::{Mode, Tile};
-use lumbak_compose::{Level, Piece, Rail, Ring, Stand, Swing};
+use lumbak_compose::{Level, Piece, Rail, Ring, Sash, Stand, Swing};
 use lumbak_core::blocks::Kind;
 use lumbak_core::buttons::Button;
 use lumbak_core::cover::main_colour;
@@ -17,20 +17,20 @@ use lumbak_core::pill::Track;
 use lumbak_core::played::{Played, figures};
 use lumbak_core::toast::Extra;
 use lumbak_core::todo::Thing;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 // (Of this one: it is made of the same pieces.)
 #[path = "player.rs"]
 pub mod player;
 
 const WIDE: f32 = 456.0;
-const EDGE: f32 = 22.0;
+pub(super) const EDGE: f32 = 22.0;
 /// Its head (greeting, day, time), what is playing, the timer's row, a notification, the month's
 /// name, the days' names, and a week.
 const HEAD: f32 = 84.0;
 const PLAYING: f32 = 116.0;
 const ROW: f32 = 36.0;
-const NOTE: f32 = 44.0;
+pub(super) const NOTE: f32 = 64.0;
 /// On the card of what is playing: from its edge to the cover, which is as high as all it says, and from that to the rest;
 /// the app's icon where there is no cover, and the note; the mark of where it plays. From the card's top: the middle of the
 /// line, and the buttons with the line and without it. And a button's room, and the round one's.
@@ -70,10 +70,18 @@ const PARTS: f32 = 40.0;
 const NEWS: f32 = 34.0;
 /// The same where they are what the panel is about, and that is its head; and how much there is of an app's colour on its cards,
 /// and how far along them.
-const HEADS: f32 = 44.0;
+const HEADS: f32 = 58.0;
 const TINT: (u8, f32) = (78, 0.72);
 const PART: f32 = 32.0;
-pub(super) const WORDS: f32 = 44.0;
+pub(super) const WORDS: f32 = 64.0;
+/// On its card: its app's icon, and from the edge to it; the room at its right, of when it came and of its two keys; how round it is;
+/// from its words to its parts; and the most lines its text takes.
+pub(super) const FACE: f32 = 40.0;
+pub(super) const INSET: f32 = 12.0;
+const ASIDE: f32 = 82.0;
+pub(super) const ROUND: f32 = 16.0;
+const UNDER: f32 = 10.0;
+const LINES: usize = 8;
 pub(super) const MONTH: f32 = 34.0;
 pub(super) const DAYS: f32 = 22.0;
 pub(super) const WEEK: f32 = 38.0;
@@ -92,8 +100,46 @@ const DO: f32 = 34.0;
 const DIAL: (f32, f32) = (110.0, 150.0);
 const THICK: f32 = 6.0;
 
-/// Windows' id of a notification, its app, its title and its text, what else it carries, and who sends it, by name.
-pub type Noted<'a> = (u32, &'a str, &'a str, &'a str, &'a Extra, &'a str);
+/// Windows' id of a notification, its app, its title and its text, what else it carries, who sends it, by name, and when it came.
+pub type Noted<'a> = (u32, &'a str, &'a str, &'a str, &'a Extra, &'a str, SystemTime);
+
+/// How the card of one is: what its cross does; all of it shows, or its first line; whether the key for that is there, and whether that
+/// stays at the card's foot, which is what is still in a panel that grows up; and whether the pointer is on it. In a `block` of the
+/// Start menu there is no key: all it can be asked shows, with a line of its text.
+pub(super) struct Card {
+    pub cross: Spot,
+    pub open: bool,
+    pub spare: f32,
+    pub up: bool,
+    pub near: bool,
+    pub block: bool,
+}
+
+/// What is over the notifications: in a panel that is about them, the day and how many there are; in the main pill's, that they are;
+/// and in a block, that and what clears them.
+#[derive(Clone, Copy, PartialEq)]
+enum Top<'a> {
+    Day(&'a str, usize),
+    Word,
+    Block,
+}
+
+/// How a notification is laid out with all of it seen, px: from its top to its title, how high its text is, from the top to its parts,
+/// and all of it.
+struct Laid {
+    top: f32,
+    said: f32,
+    parts: f32,
+    high: f32,
+}
+
+/// The notification whose card that is on.
+pub(super) fn card_of(spot: Spot) -> Option<u32> {
+    match spot {
+        Spot::Note(id) | Spot::Dismiss(id) | Spot::Act(id, _) | Spot::Answer(id) | Spot::Send(id) | Spot::Copy(id) | Spot::Forget(id) | Spot::Whole(id) => Some(id),
+        _ => None,
+    }
+}
 
 /// An app whose notifications have just been turned off, which can still be undone: whose they are, its key, and which place its stack had.
 #[derive(Clone, Copy)]
@@ -216,6 +262,8 @@ pub enum Spot {
     /// By the id of its newest notification, an app: all of its show, or a few; and all of them away.
     Group(u32),
     Forget(u32),
+    /// All of that notification, or its first line again.
+    Whole(u32),
     /// The app that was just turned off notifies again.
     Allow,
     /// The quick actions: all the rows of them, or one.
@@ -296,9 +344,13 @@ pub(super) enum Key {
     Pause(bool),
     Left,
     Title,
-    /// What puts them all away; and what quiets them, by whether they are.
+    /// How many they are; what puts them all away; their settings; and what quiets them, by whether they are.
+    Many(String),
     Clear,
+    Gear,
     Quiet(bool),
+    /// At the right of a notification's card, while the pointer is on it: what shows all of it, and its cross.
+    Tools(u32),
     /// With so many rows of parts: with others, another takes its place.
     Note(u32, usize),
     /// Of a stack of them (`stacks.rs`), by whose they are: the edges of those behind; what unfolds it, by what it says; and what is in
@@ -357,8 +409,22 @@ pub(super) struct Part {
     loud: Option<Loud>,
     /// The timer's ring, and how full it is.
     ring: Option<(Level, Ring)>,
+    /// On a notification's card: when it came, in words; and once all of it has been asked for, what shows more or less of it.
+    when: Option<(String, Surface)>,
+    pub whole: Option<Whole>,
+    /// What says which way it goes, on its key; as it was painted for one that is open or not, and whether it is turned from that.
+    arrow: Option<(Surface, bool, bool)>,
     pub new: bool,
     pub way: Way,
+}
+
+/// A notification's card that can be all of it: painted whole, behind what shows so much. And its text, on a line and on all it takes: one goes
+/// through the other.
+pub(super) struct Whole {
+    pub sash: Sash,
+    pub high: f32,
+    open: bool,
+    text: Option<(String, [Surface; 2])>,
 }
 
 /// How one comes or goes, if not as the rest of its kind.
@@ -395,6 +461,10 @@ pub(super) struct Pieces {
     pub piles: Vec<super::stacks::Pile>,
     pub unfolded: Vec<String>,
     pub grown: (f32, bool),
+    /// The notifications of which all shows; the room there is for more of that; and the one the pointer is on.
+    pub full: Vec<u32>,
+    pub spare: f32,
+    pub near: Option<u32>,
     /// Under the pointer, over what a click would land on; and that.
     light: Plate,
     hot: Option<Spot>,
@@ -413,7 +483,7 @@ impl Told<'_> {
     pub fn show(&mut self, key: Key, (x, y): (f32, f32), (w, h): (f32, f32), says: String, draw: &mut dyn FnMut(&Context, &mut Spots) -> Result<()>) -> Result<()> {
         let mut part = match self.old.iter().position(|p| p.key == key) {
             Some(i) => Part { x, y, new: false, way: Way::Own, ..self.old.swap_remove(i) },
-            None => Part { key, says: String::new(), piece: self.stand.piece(w as u32, h as u32)?, x, y, spots: Vec::new(), answer: None, along: None, loud: None, ring: None, new: true, way: Way::Own },
+            None => Part { key, says: String::new(), piece: self.stand.piece(w as u32, h as u32)?, x, y, spots: Vec::new(), answer: None, along: None, loud: None, ring: None, when: None, whole: None, arrow: None, new: true, way: Way::Own },
         };
         if part.new || part.says != says {
             part.spots.clear();
@@ -429,6 +499,12 @@ impl Told<'_> {
 /// What a click can land on in those, from the panel's top.
 pub(super) fn spots_of(parts: &[Part]) -> Spots {
     parts.iter().flat_map(|p| p.spots.iter().map(|(s, spot)| (Shape { x: s.x + p.x, y: s.y + p.y, ..*s }, *spot))).collect()
+}
+
+/// Those of the last time; `opening`, without the cards that were unfolded: they begin again as the rest.
+fn kept(mut old: Vec<Part>, opening: bool) -> Vec<Part> {
+    old.retain(|p| !opening || p.whole.is_none());
+    old
 }
 
 /// How far the month shown now comes from, where another was: a later one from the right, an earlier one from the left,
@@ -482,10 +558,11 @@ pub(super) fn comes(parts: &[Part], old: &[Part], high: f32, (swing, after, way)
         } else if p.new {
             p.piece.put(p.x, high - p.y)?;
             match p.key {
+                Key::Tools(_) => {} // (unseen until the pointer is on its card)
                 _ if matches!(p.way, Way::Over) => p.piece.surface.enter(0.0, -px(10.0))?,
                 // These need room: they wait until what is over them has mostly left it, and follow it.
                 Key::Card | Key::Title | Key::Note(..) => p.piece.surface.enter_after(100, 0.0, after)?,
-                Key::Clear | Key::Quiet(_) if title => p.piece.surface.enter_after(100, 0.0, after)?,
+                Key::Many(_) | Key::Clear | Key::Gear | Key::Quiet(_) if title => p.piece.surface.enter_after(100, 0.0, after)?,
                 // (And all that is on the card with it.)
                 Key::Cover(_) | Key::Song(..) | Key::Mark(_) | Key::Length(_) | Key::Along | Key::Keys(_) | Key::Sign(..) | Key::Own(..) if card => p.piece.surface.enter_after(100, 0.0, after)?,
                 Key::Cover(_) => match old.iter().find(|o| matches!(o.key, Key::Cover(_))) {
@@ -535,7 +612,7 @@ impl Pieces {
         let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, parts: Vec::new(), timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, piles: Vec::new(), unfolded: Vec::new(), grown: (0.0, false), light, hot: None })
+        Ok(Pieces { stand, parts: Vec::new(), timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, piles: Vec::new(), unfolded: Vec::new(), grown: (0.0, false), full: Vec::new(), spare: 0.0, near: None, light, hot: None })
     }
 
     /// Where the light goes for `spot` of those (`Bar::spots`): they count from the panel's top, and it from its foot.
@@ -546,6 +623,18 @@ impl Pieces {
     /// The pointer is on `spot` of those, or on none: the light goes there. (The line of what is playing and a box
     /// to write in show by themselves that they have it.)
     pub fn point(&mut self, spots: &[(Shape, Spot)], spot: Option<Spot>) -> Result<()> {
+        // (On a card, its keys come where it says when it came.)
+        let near = spot.and_then(card_of);
+        let was = std::mem::replace(&mut self.near, near);
+        if was != near {
+            for part in &self.parts {
+                match (&part.key, &part.when) {
+                    (Key::Tools(id), _) if [was, near].contains(&Some(*id)) => part.piece.surface.fade(if near == Some(*id) { 1.0 } else { 0.0 })?,
+                    (Key::Note(id, _), Some((_, when))) if [was, near].contains(&Some(*id)) => when.fade(if near == Some(*id) { 0.0 } else { 1.0 })?,
+                    _ => {}
+                }
+            }
+        }
         let spot = spot.filter(|s| !matches!(s, Spot::Seek | Spot::Answer(_) | Spot::Bring | Spot::App(_) | Spot::Verses));
         if spot == self.hot {
             return Ok(());
@@ -667,28 +756,30 @@ impl Bar {
         let (news, calendar) = (!dates || self.news_in() == News::Clock, dates && self.month_apart() && !self.joined());
         let (gap, mut piles) = (px(6.0), if news { self.piles(panel, home, MANY) } else { Vec::new() });
         let tops = news && self.tops(panel, home, !piles.is_empty());
-        let highs: Vec<f32> = piles.iter().map(|p| self.pile_high(home, p) + gap).collect();
+        let highs: Vec<f32> = piles.iter().map(|p| self.pile_high(p) + gap).collect();
         // (In a pill that has grown nothing that can be clicked is where what opened it was: `month_end`.)
         let foot = if dates && self.joined() && !piles.is_empty() { air.max(self.month_end()) } else { air };
         let bare = air + foot + if tops && piles.is_empty() { px(HEADS) } else { 0.0 };
-        let (some, month) = fits(self.tallest(), bare, &highs, px(HEADS), if calendar { tall + px(8.0) } else { 0.0 });
+        let one = self.one_whole(&piles, home, inner)?;
+        let (some, month) = fits(self.tallest(), bare + one, &highs, px(HEADS), if calendar { tall + px(8.0) } else { 0.0 });
         piles.truncate(some);
         let (month, none) = (calendar && (month || some == 0), px(64.0));
         // How high it is with every stack folded; and the room that leaves is for those that aren't.
         let after = |month: bool| if month { px(8.0) } else { -gap };
         let folded = bare + if month { tall } else { 0.0 } + if piles.is_empty() { if month { 0.0 } else { none } } else { px(HEADS) + highs[..some].iter().sum::<f32>() + after(month) };
         let grown = self.pieces(panel).grown;
-        self.give_room(panel, home, &mut piles, (wide, folded), gap);
+        self.give_room(panel, home, &mut piles, (wide, folded), gap)?;
 
-        let old = std::mem::take(&mut self.aside_of(panel).parts);
+        let opening = self.open != Some(panel);
+        let old = kept(std::mem::take(&mut self.aside_of(panel).parts), opening);
         let mut told = Told { stand: if dates { &self.dates.stand } else { &self.news.pieces.stand }, old, parts: Vec::new() };
         let mut y = air;
         if tops {
-            self.news((edge, y, inner), true, (home.quiet, piles.iter().any(|p| !p.is_off())), &mut told)?;
+            self.news((edge, y, inner), Top::Day(home.date, home.notes.len()), (home.quiet, piles.iter().any(|p| !p.is_off())), &mut told)?;
             y += px(HEADS);
         }
         if !piles.is_empty() {
-            y = self.show_piles(panel, home, &piles, icons, ((edge, y, inner), gap), &mut told)? + after(month);
+            y = self.show_piles(painter, panel, home, &piles, icons, ((edge, y, inner), gap), &mut told)? + after(month);
         } else if !month {
             let what = crate::say("No new notifications", "No hay notificaciones nuevas");
             let (w, h) = self.dim.measure(what)?;
@@ -702,7 +793,6 @@ impl Bar {
         }
         let high = y + foot;
         let Told { mut old, mut parts, .. } = told;
-        let opening = self.open != Some(panel);
         self.boxes(painter, home, &mut parts, opening)?;
 
         let spots = spots_of(&parts);
@@ -861,60 +951,96 @@ impl Bar {
         Ok(())
     }
 
-    /// What is over the notifications, in the same way: that they are; after it, where nothing moves it, the key that quiets them, if it is
-    /// known whether they are; and what puts them all away, if there are any to `clear`. `heads`: it is the head of the panel.
-    fn news(&self, (edge, y, inner): (f32, f32, f32), heads: bool, (quiet, clear): (Option<bool>, bool), told: &mut Told) -> Result<()> {
+    /// What is over the notifications, in the same way: that they are, or the day and how many; and at its right the keys, each always at the
+    /// same place: what puts them all away, if there are any to `clear`, their settings, and what quiets them, if it is known whether they are.
+    fn news(&self, (edge, y, inner): (f32, f32, f32), top: Top, (quiet, clear): (Option<bool>, bool), told: &mut Told) -> Result<()> {
         let (px, dim, scale, soft) = (|v| self.px(v), &self.dim, self.screen.scale, if self.flat() { 0.0 } else { 1.0 });
-        let (word, all) = (crate::say("Notifications", "Notificaciones"), crate::say("Clear all", "Borrar todas"));
-        let pen = if heads { &self.title } else { dim };
-        let (high, (w, h)) = (px(if heads { 32.0 } else { 26.0 }), pen.measure(word)?);
-        let top = if heads { ((high - h) / 2.0).round() } else { px(2.0) };
-        told.show(Key::Title, (edge, y), (w.ceil() + 1.0, high), String::new(), &mut |dc, _| pen.draw(dc, word, 0.0, top, f32::MAX))?;
+        let (key, step) = ((px(34.0), px(32.0)), px(38.0));
+        let room = inner - 3.0 * step - px(4.0);
+        let middle = if let Top::Day(day, many) = top {
+            let (title, (_, h), (_, dh)) = (&self.title, self.title.measure(day)?, dim.measure("0")?);
+            told.show(Key::Title, (edge, y), (room, h.ceil()), day.to_string(), &mut |dc, _| title.draw(dc, day, 0.0, 0.0, room))?;
+            let says = match many {
+                0 if quiet == Some(true) => crate::say("Do not disturb is on", "No molestar activado").to_string(),
+                0 => crate::say("Do not disturb is off", "No molestar desactivado").to_string(),
+                1 => crate::say("1 notification", "1 notificación").to_string(),
+                _ => crate::say(format!("{many} notifications"), format!("{many} notificaciones")),
+            };
+            told.show(Key::Many(says.clone()), (edge, y + h.ceil()), (room, dh.ceil()), String::new(), &mut |dc, _| dim.draw(dc, &says, 0.0, 0.0, room))?;
+            (h + dh) / 2.0
+        } else {
+            let word = crate::say("Notifications", "Notificaciones");
+            let (w, h) = dim.measure(word)?;
+            told.show(Key::Title, (edge, y), (w.ceil() + 1.0, px(26.0)), String::new(), &mut |dc, _| dim.draw(dc, word, 0.0, px(2.0), f32::MAX))?;
+            px(2.0) + h / 2.0
+        };
+        // (From the right, with their lights as far from the edge as the cards are.)
+        let at = |n: f32| (edge + inner - key.0 - step * n, y + (middle - key.1 / 2.0).round());
+        let quiet_too = f32::from(u8::from(quiet.is_some()));
         if let Some(quiet) = quiet {
-            let at = (edge + w.ceil() + px(4.0), y + top + ((h - px(32.0)) / 2.0).round());
-            told.show(Key::Quiet(quiet), at, (px(34.0), px(32.0)), String::new(), &mut |dc, spots| {
+            let accent = self.accent(false);
+            told.show(Key::Quiet(quiet), at(0.0), key, format!("{accent:?}"), &mut |dc, spots| {
+                let pen = if quiet { self.glyph.tinted(accent::ink(accent, accent::SIGNS)) } else { self.glyph.clone() };
                 if quiet {
-                    fill(dc, Shape { x: 0.0, y: 0.0, w: px(34.0), h: px(32.0), r: px(16.0) * soft }, RAISED)?;
+                    fill(dc, Shape { x: 0.0, y: 0.0, w: key.0, h: key.1, r: px(16.0) * soft }, accent)?;
                 }
-                // (Quiet, the sign of the quick settings' tile for the same thing.)
-                let (sign, pen) = if quiet { ("\u{E708}", &self.glyph) } else { ("\u{EA8F}", &self.glyph.tinted(dim.colour())) };
-                spots.push((self::sign(dc, pen, scale, 0.0, 0.0, sign)?, Spot::Tile(Tile::Quiet)));
+                spots.push((sign(dc, &pen, scale, 0.0, 0.0, "\u{E708}")?, Spot::Tile(Tile::Quiet)));
                 Ok(())
             })?;
         }
-        if !clear {
-            return Ok(());
-        }
-        let (cw, ch) = dim.measure(all)?;
-        if heads {
-            let wide = cw + px(26.0);
-            return told.show(Key::Clear, ((edge + inner - wide).round(), y), (wide.ceil(), high), String::new(), &mut |dc, spots| {
-                spots.push((chip(dc, dim, scale, soft, 0.0, 0.0, all)?, Spot::Clear));
+        if top != Top::Block {
+            told.show(Key::Gear, at(quiet_too), key, String::new(), &mut |dc, spots| {
+                spots.push((sign(dc, &self.glyph, scale, 0.0, 0.0, "\u{E713}")?, Spot::Settings));
                 Ok(())
-            });
+            })?;
         }
-        told.show(Key::Clear, (edge + inner - cw - px(8.0), y), (cw + px(16.0), high), String::new(), &mut |dc, spots| {
-            spots.push((Shape { x: 0.0, y: -px(4.0), w: cw + px(16.0), h: ch + px(12.0), r: ((ch + px(12.0)) / 2.0).round() * soft }, Spot::Clear));
-            dim.draw(dc, all, px(8.0), top, f32::MAX)
-        })
+        if clear {
+            told.show(Key::Clear, at(if top == Top::Block { 0.0 } else { quiet_too + 1.0 }), key, String::new(), &mut |dc, spots| {
+                spots.push((sign(dc, &self.glyph, scale, 0.0, 0.0, "\u{E74D}")?, Spot::Clear));
+                Ok(())
+            })?;
+        }
+        Ok(())
     }
 
-    /// How high the card of one is, with what it carries.
-    pub(super) fn note_high(&self, extra: Option<&Extra>) -> f32 {
-        self.px(NOTE) + self.px(PARTS) * extra.map_or(0, reply::rows) as f32
+    /// How that notification is with all of it seen on a card `inner` wide, its text on `lines` at most.
+    fn note_laid(&self, (_, _, _, text, extra, ..): &Noted, inner: f32, lines: usize) -> Result<Laid> {
+        let px = |v: f32| self.px(v);
+        let (th, line) = (self.face.measure("0")?.1, if text.is_empty() { 0.0 } else { self.dim.measure("0")?.1 });
+        let top = ((px(NOTE) - th - line) / 2.0).round();
+        let said = if text.is_empty() { 0.0 } else { self.dim.high(text, inner - px(WORDS + ASIDE), lines)?.max(line) };
+        let (end, rows) = (top + th + said, reply::rows(extra) as f32);
+        let parts = end + px(UNDER);
+        // (Exactly as the rest if its line is all there is: what is rounded is no more to see.)
+        let high = if rows > 0.0 { parts + px(PARTS) * rows - px(PARTS - PART) + px(INSET) } else if said > line { end + top } else { px(NOTE) };
+        Ok(Laid { top, said, parts, high })
     }
 
-    /// A notification, so high, in the same way. `cross`: what its cross does.
-    pub(super) fn note(&self, (id, app, name, text, extra, _): &Noted, cross: Spot, icons: &mut Icons, (edge, y, inner): (f32, f32, f32), high: f32, told: &mut Told) -> Result<()> {
+    /// How high the card of one is with all of it seen.
+    pub(super) fn whole_high(&self, note: &Noted, inner: f32) -> Result<f32> {
+        Ok(self.note_laid(note, inner, LINES)?.high)
+    }
+
+    /// A notification, in the same way; and how high its card is.
+    pub(super) fn note(&self, painter: &Painter, note: &Noted, card: Card, icons: &mut Icons, (edge, y, inner): (f32, f32, f32), told: &mut Told) -> Result<f32> {
+        let (id, app, name, text, extra, _, when) = *note;
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let soft = if self.flat() { 0.0 } else { 1.0 };
         let (face, dim, glyph, wide, plain) = (&self.face, &self.dim, &self.glyph, edge + inner, self.dim.tinted(WHITE));
         let rows = reply::Rows { high: px(PART), step: px(PARTS), gap: px(8.0), round: px(PART / 2.0) * soft, loose: true };
-        let sign = |dc: &Context, x: f32, y: f32, what: &str| sign(dc, glyph, scale, x, y, what);
-        let icon = icons.get(app, px(24.0) as u32);
-        told.show(Key::Note(*id, reply::rows(extra)), (0.0, y), (wide, high), format!("{name}\n{text}\n{}\n{cross:?}\n{}", icon.is_some(), reply::says(extra)), &mut |dc, spots| {
-            let row = Shape { x: edge, y: 0.0, w: inner, h: high, r: px(12.0) * soft };
+        let (laid, (_, th), (_, line)) = (self.note_laid(note, inner, if card.block { 1 } else { LINES })?, face.measure("0")?, dim.measure("0")?);
+        let (x, room, low) = (edge + px(WORDS), inner - px(WORDS + ASIDE), px(NOTE));
+        let high = if card.open { laid.high } else { low };
+        // Once it has been asked for, all of it is painted, and how much of it shows is the compositor's.
+        let key = Key::Note(id, reply::rows(extra));
+        let deep = !card.block && (card.open || told.old.iter().any(|p| p.key == key && p.whole.is_some()));
+        let (all, both) = (if deep || card.block { laid.high } else { low }, deep && laid.said > line);
+        let parts = reply::parts(id, extra, (x, laid.parts), room, &rows, &plain)?;
+        let icon = icons.get(app, px(FACE) as u32);
+        let round = px(ROUND) * soft;
+        told.show(key, (0.0, y), (wide, all), format!("{name}\n{text}\n{all} {deep} {both}\n{}\n{}", icon.is_some(), reply::says(extra)), &mut |dc, _| {
+            let row = Shape { x: edge, y: 0.0, w: inner, h: all, r: if deep { 0.0 } else { round } };
             fill(dc, row, RAISED)?;
             // (Whose it is, at a glance: its icon's colour, from its side.)
             let colour = |icon: &Icon| tint::of_icon(&icon.bgra).or(main_colour(&icon.bgra).map(|(r, g, b)| [r, g, b]));
@@ -922,23 +1048,91 @@ impl Bar {
                 let of = |a| Color { A: a, R: r, G: g, B: b };
                 lumbak_compose::washed(dc, row, &[(0.0, of(TINT.0)), (TINT.1, of(0)), (1.0, of(0))])?;
             }
-            spots.push((row, Spot::Note(*id)));
-            if let Some(icon) = icon {
-                image(dc, icon, edge + px(10.0), px(10.0), px(24.0))?;
-            } else {
+            match icon {
+                Some(icon) => image(dc, icon, edge + px(INSET), px(INSET), px(FACE))?,
                 // Whoever sent it has no picture anywhere: a bell, as Windows puts its own.
-                sign(dc, edge + px(5.0), px(6.0), "\u{EA8F}")?;
+                None => _ = sign(dc, glyph, scale, edge + px(INSET + 3.0), px(INSET + 4.0), "\u{EA8F}")?,
             }
-            let (x, room, (_, th), (_, sh)) = (edge + px(WORDS), inner - px(WORDS + 40.0), face.measure(name)?, dim.measure(text)?);
-            let top = ((px(NOTE) - th - if text.is_empty() { 0.0 } else { sh }) / 2.0).round();
-            face.draw(dc, name, x, top, room)?;
-            dim.draw(dc, text, x, top + th, room)?;
-            spots.push((sign(dc, edge + inner - px(38.0), px(6.0), "\u{E711}")?, cross));
-            let parts = reply::parts(*id, extra, (x, px(NOTE)), inner - px(WORDS + 10.0), &rows, &plain)?;
-            reply::paint(dc, extra, &parts, &plain, RAISED, None)?;
-            spots.extend(parts);
+            face.draw(dc, name, x, laid.top, room)?;
+            if !both {
+                dim.write(dc, text, (x, laid.top + th), room, 1)?;
+            }
+            if all > low { reply::paint(dc, extra, &parts, &plain, RAISED, None) } else { Ok(()) }
+        })?;
+        let Some(part) = told.parts.last_mut() else { return Ok(high) };
+        let on = part.piece.surface.visual().Children()?;
+        part.spots = vec![(Shape { x: edge, y: 0.0, w: inner, h: high, r: round }, Spot::Note(id))];
+        if card.open {
+            part.spots.extend(parts);
+        }
+        if deep {
+            let whole = match &mut part.whole {
+                Some(whole) => whole,
+                none => none.insert(Whole { sash: Sash::new(part.piece.surface.visual(), Shape { x: edge, y: 0.0, w: inner, h: low, r: round })?, high, open: false, text: None }),
+            };
+            whole.high = high;
+            if whole.text.as_ref().map(|t| &t.0[..]) != Some(text).filter(|_| both) {
+                whole.text = None;
+                if both {
+                    let of = |lines: usize, high: f32, seen: bool| -> Result<Surface> {
+                        let words = Surface::new(painter, room as u32, high.ceil() as u32)?;
+                        words.paint(|dc| dim.write(dc, text, (0.0, 0.0), room, lines))?;
+                        words.place(x, laid.top + th)?;
+                        words.visual().SetOpacity(if seen { 1.0 } else { 0.0 })?;
+                        on.InsertAtTop(words.visual())?;
+                        Ok(words)
+                    };
+                    whole.text = Some((text.into(), [of(1, line, !whole.open)?, of(LINES, laid.said, whole.open)?]));
+                }
+            }
+            if std::mem::replace(&mut whole.open, card.open) != card.open
+                && let Some((_, [short, long])) = &whole.text
+            {
+                short.fade(if card.open { 0.0 } else { 1.0 })?;
+                long.fade(if card.open { 1.0 } else { 0.0 })?;
+            }
+        }
+        // When it came; and its keys, which are there in place of that while the pointer is on it.
+        if !card.block {
+            let says = super::start::ago(when);
+            if part.when.as_ref().is_none_or(|w| w.0 != says) {
+                let (w, h) = dim.measure(&says)?;
+                let words = Surface::new(painter, w as u32, h as u32)?;
+                words.paint(|dc| dim.draw(dc, &says, 0.0, 0.0, f32::MAX))?;
+                words.place(wide - px(INSET + 2.0) - w, laid.top + ((th - h) / 2.0).round())?;
+                words.visual().SetOpacity(if card.near { 0.0 } else { 1.0 })?;
+                on.InsertAtTop(words.visual())?;
+                part.when = Some((says, words));
+            }
+        }
+        // (A card that hides nothing has only its cross, and so has one with no room for more.)
+        let more = !card.block && laid.high > low && (card.open || laid.high - low <= card.spare);
+        let (w, h) = (px(34.0), px(32.0));
+        let at = (wide - px(8.0) - 2.0 * w, y + ((low - h) / 2.0).round() + if card.up { high - low } else { 0.0 });
+        told.show(Key::Tools(id), at, (2.0 * w, h), format!("{more} {:?}", card.cross), &mut |dc, spots| {
+            if more {
+                spots.push((Shape { x: 0.0, y: 0.0, w, h, r: px(16.0) * soft }, Spot::Whole(id)));
+            }
+            spots.push((sign(dc, glyph, scale, w, 0.0, "\u{E711}")?, card.cross));
             Ok(())
-        })
+        })?;
+        let Some(tools) = told.parts.last_mut() else { return Ok(high) };
+        if tools.new && !card.near {
+            tools.piece.surface.visual().SetOpacity(0.0)?;
+        }
+        if !more {
+            tools.arrow = None;
+        } else if let Some((arrow, was, turned)) = &mut tools.arrow {
+            if std::mem::replace(turned, *was != card.open) != (*was != card.open) {
+                arrow.turn(if *turned { 180.0 } else { 0.0 })?;
+            }
+        } else {
+            let arrow = Surface::new(painter, w as u32, h as u32)?;
+            arrow.paint(|dc| sign(dc, glyph, scale, 0.0, 0.0, if card.up != card.open { "\u{E70E}" } else { "\u{E70D}" }).map(|_| ()))?;
+            tools.piece.surface.visual().Children()?.InsertAtTop(arrow.visual())?;
+            tools.arrow = Some((arrow, card.open, false));
+        }
+        Ok(high)
     }
 
     /// What moves on the line of what is playing goes on it. (Held, it stays with the pointer.) `opening`: nobody sees it yet.
@@ -1155,10 +1349,10 @@ impl Bar {
             }
             Kind::Notes if home.notes.is_empty() => nothing(&mut told, crate::say("No new notifications", "No hay notificaciones nuevas"))?,
             Kind::Notes => {
-                self.news((0.0, 0.0, wide), false, (None, true), &mut told)?;
+                self.news((0.0, 0.0, wide), Top::Block, (None, true), &mut told)?;
                 home.notes.iter().take(MANY).try_fold(px(NEWS), |y, note| {
-                    let high = self.note_high(Some(note.4));
-                    self.note(note, Spot::Dismiss(note.0), icons, (0.0, y, wide), high, &mut told).map(|_| y + high + px(4.0))
+                    let card = Card { cross: Spot::Dismiss(note.0), open: true, spare: 0.0, up: false, near: true, block: true };
+                    self.note(painter, note, card, icons, (0.0, y, wide), &mut told).map(|high| y + high + px(4.0))
                 })?
             }
             _ => 0.0,
@@ -1210,16 +1404,18 @@ impl Bar {
         let mut piles = if news == News::Pill { self.piles(Panel::Home, home, 3) } else { Vec::new() };
         let tops = (news == News::Pill || news == News::Own && home.notes.is_empty()) && self.tops(Panel::Home, home, !piles.is_empty());
         let rest = rest + if tops && piles.is_empty() { px(NEWS) } else { 0.0 };
-        let highs: Vec<f32> = piles.iter().map(|p| self.pile_high(home, p) + gap).collect();
-        let (some, month) = fits(room, rest, &highs, px(NEWS) + px(8.0), tall);
+        let highs: Vec<f32> = piles.iter().map(|p| self.pile_high(p) + gap).collect();
+        let one = self.one_whole(&piles, home, inner)?;
+        let (some, month) = fits(room, rest + one, &highs, px(NEWS) + px(8.0), tall);
         let (month, tops) = (month && !self.month_apart(), tops && (some > 0 || piles.is_empty()));
         piles.truncate(some);
         // How high it is with every stack folded; and the room that leaves is for those that aren't.
         let folded = rest + if month { tall } else { 0.0 } + if some > 0 { px(NEWS) + px(8.0) + highs[..some].iter().sum::<f32>() } else { 0.0 };
-        self.give_room(Panel::Home, home, &mut piles, (wide, folded), gap);
+        self.give_room(Panel::Home, home, &mut piles, (wide, folded), gap)?;
+        let opening = self.open != Some(Panel::Home);
         let (face, dim, title, big, glyph) = (&self.face, &self.dim, &self.title, &self.big, &self.glyph);
 
-        let mut told = Told { stand: &self.home.stand, old: std::mem::take(&mut self.home.parts), parts: Vec::new() };
+        let mut told = Told { stand: &self.home.stand, old: kept(std::mem::take(&mut self.home.parts), opening), parts: Vec::new() };
         // The head: who it greets and the day, the time across from them.
         let mut y = over;
         // (Where the volume's line and number go on their piece: the line's start and length, its middle, the number.)
@@ -1261,11 +1457,11 @@ impl Bar {
 
         // The newest notifications.
         if tops {
-            self.news((edge, y, inner), false, (home.quiet, piles.iter().any(|p| !p.is_off())), &mut told)?;
+            self.news((edge, y, inner), Top::Word, (home.quiet, piles.iter().any(|p| !p.is_off())), &mut told)?;
             y += px(NEWS);
         }
         if !piles.is_empty() {
-            y = self.show_piles(Panel::Home, home, &piles, icons, ((edge, y, inner), gap), &mut told)? + px(8.0);
+            y = self.show_piles(painter, Panel::Home, home, &piles, icons, ((edge, y, inner), gap), &mut told)? + px(8.0);
         }
 
         if month {
@@ -1276,7 +1472,6 @@ impl Bar {
         let Told { mut old, mut parts, .. } = told;
 
         // Over a card, once painted, the box to answer in. (Opening, another: what was typed in the last one went with it.)
-        let opening = self.open != Some(Panel::Home);
         self.boxes(painter, home, &mut parts, opening)?;
 
         // The volume's line goes to where it is now, softly if it was seen elsewhere.

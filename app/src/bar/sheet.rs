@@ -2134,6 +2134,7 @@ impl Sheet {
     pub const PAGES: usize = 12;
     /// Where among them the icons' is, the clock's with the tray, the widgets', and Lumbi's.
     pub const ICONS: usize = 2;
+    pub const NOTICES: usize = 4;
     pub const CLOCK: usize = 5;
     pub const WIDGETS: usize = 6;
     pub const LUMBI: usize = 9;

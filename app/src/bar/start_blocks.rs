@@ -16,6 +16,7 @@ mod rings;
 #[path = "start_near.rs"]
 mod near;
 pub use near::Known;
+pub(in crate::bar) use near::ago;
 
 use super::*;
 use crate::bar::{home, quick, widget};

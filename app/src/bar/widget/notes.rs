@@ -507,7 +507,7 @@ mod tests {
     fn hold(t: &mut Seen, many: usize, new: usize, panel: Option<Panel>) -> Result<()> {
         let apps: Vec<String> = (0..many).map(|n| Seen::app(n % 5)).collect();
         let extras: Vec<Extra> = (0..many).map(extra).collect();
-        let notes: Vec<_> = (0..many).map(|n| (n as u32 + 1, &apps[n][..], "Somebody", "This is a made-up message, long enough to be cut before its end by the cross of its card", &extras[n], &apps[n][..])).collect();
+        let notes: Vec<_> = (0..many).map(|n| (n as u32 + 1, &apps[n][..], "Somebody", "This is a made-up message, long enough to be cut before its end by the cross of its card", &extras[n], &apps[n][..], std::time::SystemTime::now())).collect();
         let from: Vec<&str> = apps.iter().map(|app| &app[..]).collect();
         t.bar.heard(&t.painter, &mut t.icons, &from, new)?;
         let home = Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &notes, quiet: None, off: None, volume: None };
@@ -599,13 +599,16 @@ mod tests {
 
             hold(&mut t, 7, 7, Some(Panel::Widget(OF)))?;
             t.bar.open(Some(Panel::Widget(OF)))?;
+            assert_eq!(has(&t, |spot| matches!(spot, Spot::Whole(1 | 2) | Spot::Group(1) | Spot::Answer(_) | Spot::Act(..))), 3, "{look:?} {edge:?}");
+            t.bar.unfold_note(1);
+            hold(&mut t, 7, 0, Some(Panel::Widget(OF)))?;
             hold(&mut t, 7, 0, Some(Panel::Widget(OF)))?;
             assert!(t.bar.news.pieces.parts.iter().all(|part| !part.new), "{look:?} {edge:?}: nothing is painted for what is there");
             let panel = t.bar.panel_at(Panel::Widget(OF));
             assert!(whole(panel) && t.bar.glass_of(Panel::Widget(OF)).to() == panel, "{look:?} {edge:?} {panel:?}");
-            assert!(has(&t, |spot| matches!(spot, Spot::Note(_))) >= 5 && has(&t, |spot| matches!(spot, Spot::Clear | Spot::Answer(1) | Spot::Send(1) | Spot::Act(2, 0))) == 4);
+            assert!(has(&t, |spot| matches!(spot, Spot::Note(_))) >= 5 && has(&t, |spot| matches!(spot, Spot::Clear | Spot::Answer(1) | Spot::Send(1) | Spot::Whole(1))) == 4);
             // (The first and the sixth are of one app: a stack, and its cross is for both.)
-            for wanted in [Spot::Clear, Spot::Forget(1), Spot::Group(1), Spot::Dismiss(3), Spot::Act(2, 0)] {
+            for wanted in [Spot::Clear, Spot::Forget(1), Spot::Dismiss(3), Spot::Whole(1)] {
                 let (x, y) = t.bar.spots.iter().find(|s| s.1 == wanted).map(|s| middle(s.0)).unwrap();
                 assert!(t.bar.beneath(panel.x + x, panel.y + y) == Some(Hit::Home(wanted)), "{look:?} {edge:?} {wanted:?}");
             }
@@ -615,7 +618,8 @@ mod tests {
             looked_at(&t, &format!("notes-panel-{look:?}-{edge:?}"))?;
             // One goes: the panel is lower, and the rest are the same cards.
             hold(&mut t, 2, 0, Some(Panel::Widget(OF)))?;
-            assert!(t.bar.panel_at(Panel::Widget(OF)).h < panel.h && t.bar.news.pieces.parts.iter().all(|part| !part.new));
+            assert!(t.bar.panel_at(Panel::Widget(OF)).h < panel.h, "{look:?} {edge:?} {} {}", t.bar.panel_at(Panel::Widget(OF)).h, panel.h);
+            assert!(t.bar.news.pieces.parts.iter().all(|part| !part.new || matches!(part.key, super::super::super::home::Key::Many(_))), "{look:?} {edge:?}");
             hold(&mut t, 0, 0, None)?;
             assert!(t.bar.opened().is_none() && !t.bar.has(Part::Notes) && t.bar.shapes() == none, "{look:?} {edge:?}");
         }

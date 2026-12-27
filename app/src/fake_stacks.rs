@@ -27,11 +27,11 @@ enum Step {
 
 const QUIET: Spot = Spot::Tile(Tile::Quiet);
 /// (By their ids: the first of the mail's stack, as others come, and the one that comes last.)
-const STEPS: [Step; 18] = [
+const STEPS: [Step; 20] = [
     Step::Go(News::Pill), Step::Go(News::Own), Step::Go(News::Clock), Step::Back, Step::Open, Step::Shut,
     Step::Click(Spot::Group(9)), Step::Click(Spot::Group(10)), Step::Click(Spot::Group(11)),
     Step::Right(Spot::Note(11)), Step::Choose(Act::Hush(11)), Step::Click(Spot::Allow), Step::Choose(Act::Clear(Spot::Forget(11))),
-    Step::Click(QUIET), Step::Click(Spot::Clear),
+    Step::Click(QUIET), Step::Click(Spot::Clear), Step::Click(Spot::Whole(9)), Step::Click(Spot::Whole(8)),
     Step::Right(Spot::Note(20)), Step::Choose(Act::Hush(20)), Step::Click(Spot::Act(OURS, 0)),
 ];
 
@@ -72,6 +72,9 @@ pub fn begin() {
             step("its panel: three stacks", 1400, Some(Step::Open));
             step("unfolded", 1600, Some(Step::Click(Spot::Group(9))));
             step("folded", 1200, Some(Step::Click(Spot::Group(9))));
+            step("the first card is all there", 1300, Some(Step::Click(Spot::Whole(9))));
+            step("and the second", 1300, Some(Step::Click(Spot::Whole(8))));
+            step("a line again, from the same place", 1200, Some(Step::Click(Spot::Whole(9))));
             step("shut", 800, Some(Step::Shut));
         }
         step("with the main pill: two icons and the number at its end", 1500, Some(Step::Go(News::Pill)));

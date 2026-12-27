@@ -1129,7 +1129,7 @@ impl Mind {
         let shown = self.month.unwrap_or((t.wYear as i32, t.wMonth as u8));
         // A notification without a title goes by its sender's name.
         let notes: Vec<bar::Noted> =
-            self.held.iter().flatten().map(|n| (n.id, &n.app[..], if n.title.is_empty() { &n.app_name[..] } else { &n.title[..] }, &n.text[..], &*n.extra, n.sender())).collect();
+            self.held.iter().flatten().map(|n| (n.id, &n.app[..], if n.title.is_empty() { &n.app_name[..] } else { &n.title[..] }, &n.text[..], &*n.extra, n.sender(), n.when)).collect();
         then(&Home {
             greeting: greeting_now(),
             date: &today(),
@@ -3968,6 +3968,11 @@ fn run() -> Result<()> {
                                         }
                                     }
                                     Spot::Group(id) => bars[i].unfold_app(id),
+                                    Spot::Whole(id) => bars[i].unfold_note(id),
+                                    Spot::Settings => {
+                                        Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, Sheet::NOTICES)?;
+                                        continue;
+                                    }
                                     Spot::Resume(yes) if pill::behind(&mind.state, now) == Face::Resume(pill::Resume::Admin) => administrators.answer(yes, &mut pins, &mut mind.state),
                                     Spot::Resume(yes) if pill::behind(&mind.state, now) == Face::Resume(pill::Resume::Update) => {
                                         mind.state.update = None;

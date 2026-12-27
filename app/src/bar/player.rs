@@ -242,6 +242,11 @@ impl Bar {
         if spot == Spot::Tile(Tile::Quiet) {
             return Some(say("Do not disturb", "No molestar"));
         }
+        match spot {
+            Spot::Clear => return Some(say("Clear all", "Borrar todas")),
+            Spot::Settings => return Some(say("Notification settings", "Ajustes de notificaciones")),
+            _ => {}
+        }
         self.player.as_ref()?;
         Some(match spot {
             Spot::Back => say("Back", "Atrás"),

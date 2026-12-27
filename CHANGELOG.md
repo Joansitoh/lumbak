@@ -48,7 +48,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The notifications can leave the main pill: for a pill of their own, there only while there are any, or for the clock (Settings > Notifications).
 - The system widget's panel, and its block in the Start menu, say how hot the graphics card and the SSDs are, in °C or in °F as your region does. It turns amber when the part itself says that it is too much. Not the processor: Windows doesn't tell it to an app without administrator rights.
 - Join the clock and the tray in one pill (Settings > Clock and tray): one click opens the quick settings with the calendar under them. The calendar folds to a line with today's date, and stays as you leave it.
-- Do not disturb from the notifications: the bell beside their title turns it on and off, the same as the quick settings' button.
+- Do not disturb from the notifications: the moon over them turns it on and off, the same as the quick settings' button.
 - Right-click a notification to turn off all the ones from that app, to open Windows' notification settings, or to clear it. Turned off by mistake? Undo is right there.
 - The notifications of one app are now together, with the newest in front. Click "+3 notifications" to see the rest, and again in the same place to fold them.
 - See at a glance that you have notifications: the icons of the last two apps and how many there are, at the end of the main pill, in their own pill or beside the time. The number turns gray once you have seen them.
@@ -70,6 +70,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Joining the clock and the tray (Settings > Clock and tray) runs the two pills together like drops of water, and separating them stretches the pill until it parts in two.
 - The song on the main pill takes one line, the artist beside the title, with simpler waves in the color of its cover.
 - Each notification has a soft tint of its app's color.
+- The notifications look like a phone's: bigger cards with the app's icon and when each one came, and over them the day, how many there are and buttons to clear them, open their settings and turn on Do not disturb. Point at one and its arrow shows all of its text, its buttons and the box to reply; the same place folds it again.
 - Liquid glass uses far less: it no longer works for what changes on the screen but isn't behind it, and its panels close without a bright frame. While a game or a video has the whole screen, it lets go of the graphics card and of its memory.
 - The icons' background takes any color, as their border does.
 - The calendar can open from the clock instead of the main pill (Settings > Clock and tray).

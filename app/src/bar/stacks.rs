@@ -109,9 +109,15 @@ impl Bar {
     }
 
     /// How high it is folded.
-    pub(super) fn pile_high(&self, home: &Home, pile: &Pile) -> f32 {
-        let first = pile.notes.first().filter(|_| !pile.off).map_or(self.note_high(None), |n| self.note_high(Some(home.notes[*n].4)));
-        first + if pile.ids.len() > 1 && !pile.off { self.px(EDGES) + self.px(HIGH) } else { 0.0 }
+    pub(super) fn pile_high(&self, pile: &Pile) -> f32 {
+        self.px(home::NOTE) + if pile.ids.len() > 1 && !pile.off { self.px(EDGES) + self.px(HIGH) } else { 0.0 }
+    }
+
+    /// The room for any one of the cards that show to be all there, or for one more of a stack: what else is in the panel leaves it, for
+    /// there to be a way to see it and answer it.
+    pub(super) fn one_whole(&self, piles: &[Pile], home: &Home, inner: f32) -> Result<f32> {
+        let another = if piles.iter().any(|p| p.ids.len() > 1) { self.px(home::NOTE + 6.0) } else { 0.0 };
+        piles.iter().filter(|p| !p.off).filter_map(|p| p.notes.first()).try_fold(another, |most: f32, n| Ok(most.max(self.whole_high(&home.notes[*n], inner)? - self.px(home::NOTE))))
     }
 
     /// How much of the height of that panel isn't counted to place it beside a bar at a side, and how far up it goes for that: what is
@@ -142,40 +148,62 @@ impl Bar {
 
     /// Those that are unfolded have the room there is, in a panel of that `size` with all of them folded and `gap` px from one card to the
     /// next. How much higher they make it.
-    pub(super) fn give_room(&mut self, panel: Panel, home: &Home, piles: &mut [Pile], size: (f32, f32), gap: f32) -> f32 {
+    pub(super) fn give_room(&mut self, panel: Panel, home: &Home, piles: &mut [Pile], size: (f32, f32), gap: f32) -> Result<f32> {
         let (up, room) = self.growth(panel, size);
-        let under: Vec<Vec<f32>> = piles.iter().map(|p| p.notes.iter().skip(1).filter(|_| !p.off).map(|n| self.note_high(Some(home.notes[*n].4)) + gap).collect()).collect();
         let opening = self.open != Some(panel);
+        // The cards that are all there: how much higher each is. One that is being answered is.
+        let mut full = std::mem::take(&mut self.pieces_mut(panel).full);
+        full.extend(self.answering_to().filter(|id| !full.contains(id)));
+        let mut grown = Vec::new();
+        for note in full.iter().filter(|_| !opening).filter_map(|id| home.notes.iter().find(|n| n.0 == *id)) {
+            grown.push((note.0, self.whole_high(note, size.0 - 2.0 * self.px(home::EDGE))? - self.px(home::NOTE)));
+        }
+        let note = self.px(home::NOTE);
         let pieces = self.pieces_mut(panel);
         let mut unfolded = std::mem::take(&mut pieces.unfolded);
         let place = |who: &String| piles.iter().position(|p| p.who == *who);
         let order: Vec<usize> = unfolded.iter().filter(|_| !opening).filter_map(place).collect();
-        let (shown, left) = stacks::shown(&under, &order, room);
+        // What of that doesn't fit, or has left no room for itself in its stack, is as the rest: from the last asked for.
+        let first = |id: u32| piles.iter().any(|p| !p.off && p.ids.first() == Some(&id));
+        let (under, shown, left, firsts) = loop {
+            let more = |id: &u32| grown.iter().find(|g| g.0 == *id).map_or(0.0, |g| g.1);
+            let firsts: f32 = grown.iter().filter(|g| first(g.0)).map(|g| g.1).sum();
+            let under: Vec<Vec<f32>> = piles.iter().map(|p| p.ids.iter().skip(1).filter(|_| !p.off).map(|id| note + more(id) + gap).collect()).collect();
+            let (shown, left) = stacks::shown(&under, &order, room - firsts);
+            let seen = |id: u32| piles.iter().zip(&shown).any(|(p, shown)| !p.off && p.ids.iter().take(shown + 1).any(|i| *i == id));
+            match grown.iter().rposition(|g| if first(g.0) { firsts > room } else { !seen(g.0) }) {
+                Some(at) => _ = grown.remove(at),
+                None => break (under, shown, left, firsts),
+            }
+        };
         unfolded.retain(|who| !opening && place(who).is_some_and(|n| shown[n] > 0));
         for (n, pile) in piles.iter_mut().enumerate() {
             pile.shown = shown[n];
             pile.open = shown[n] > 0;
             pile.fits = if pile.open { shown[n] } else { stacks::shown(&under[n..=n], &[0], left).0[0] };
         }
-        let more = under.iter().zip(&shown).flat_map(|(under, shown)| &under[..*shown]).sum();
+        let more = firsts + under.iter().zip(&shown).flat_map(|(under, shown)| &under[..*shown]).sum::<f32>();
         (pieces.unfolded, pieces.grown) = (unfolded, (more, up));
-        more
+        (pieces.full, pieces.spare) = (grown.into_iter().map(|g| g.0).collect(), left);
+        Ok(more)
     }
 
     /// The stacks, one after another from `y` down, each piece as in the rest of the panel; and where they end.
-    pub(super) fn show_piles(&self, panel: Panel, home: &Home, piles: &[Pile], icons: &mut Icons, ((edge, mut y, inner), gap): ((f32, f32, f32), f32), told: &mut Told) -> Result<f32> {
-        let up = self.pieces(panel).grown.1;
+    pub(super) fn show_piles(&self, painter: &Painter, panel: Panel, home: &Home, piles: &[Pile], icons: &mut Icons, ((edge, mut y, inner), gap): ((f32, f32, f32), f32), told: &mut Told) -> Result<f32> {
+        let pieces = self.pieces(panel);
+        let up = pieces.grown.1;
         for pile in piles {
             if pile.off {
                 self.off_card(pile, icons, (edge, y, inner), told)?;
-                y += self.note_high(None) + gap;
+                y += self.px(home::NOTE) + gap;
                 continue;
             }
             let many = pile.ids.len() > 1;
             for (n, note) in pile.notes[..=pile.shown].iter().map(|n| &home.notes[*n]).enumerate() {
-                let high = self.note_high(Some(note.4));
-                self.note(note, if pile.folded() { Spot::Forget(note.0) } else { Spot::Dismiss(note.0) }, icons, (edge, y, inner), high, told)?;
-                y += high;
+                let id = note.0;
+                let cross = if pile.folded() { Spot::Forget(id) } else { Spot::Dismiss(id) };
+                let card = home::Card { cross, open: pieces.full.contains(&id), spare: pieces.spare, up, near: pieces.near == Some(id), block: false };
+                y += self.note(painter, note, card, icons, (edge, y, inner), told)?;
                 // (The key is under the first, or under the last: where it was with the stack folded.)
                 if many && if up { n == pile.shown } else { n == 0 } {
                     self.pile_key(pile, up, (edge, y, inner), told)?;
@@ -197,7 +225,7 @@ impl Bar {
                 // (Only what sticks out: the cards let through what is behind.)
                 (0..seen).try_for_each(|n| {
                     let (aside, foot, high) = (px(IN) * (n + 1) as f32, px(STEP) * (n + 1) as f32, px(24.0));
-                    fill(dc, Shape { x: aside, y: foot - high, w: inner - 2.0 * aside, h: high, r: self.round(8.0) }, Color { A: FAINT[n], ..WHITE })
+                    fill(dc, Shape { x: aside, y: foot - high, w: inner - 2.0 * aside, h: high, r: self.round(12.0) }, Color { A: FAINT[n], ..WHITE })
                 })
             })?;
         }
@@ -225,17 +253,17 @@ impl Bar {
     /// In the place of its stack: whose notifications are off, and the way back.
     fn off_card(&self, pile: &Pile, icons: &mut Icons, (edge, y, inner): (f32, f32, f32), told: &mut Told) -> Result<()> {
         let (px, scale, soft) = (|v| self.px(v), self.screen.scale, if self.flat() { 0.0 } else { 1.0 });
-        let high = self.note_high(None);
-        let icon = icons.get(&pile.app, px(24.0) as u32);
+        let high = px(home::NOTE);
+        let icon = icons.get(&pile.app, px(home::FACE) as u32);
         told.show(Key::Off(pile.who.clone()), (0.0, y), (edge + inner, high), icon.is_some().to_string(), &mut |dc, spots| {
-            fill(dc, Shape { x: edge, y: 0.0, w: inner, h: high, r: px(12.0) * soft }, RAISED)?;
+            fill(dc, Shape { x: edge, y: 0.0, w: inner, h: high, r: px(home::ROUND) * soft }, RAISED)?;
             match icon {
-                Some(icon) => home::image(dc, icon, edge + px(10.0), px(10.0), px(24.0))?,
-                None => _ = home::sign(dc, &self.glyph, scale, edge + px(5.0), px(6.0), "\u{EA8F}")?,
+                Some(icon) => home::image(dc, icon, edge + px(home::INSET), px(home::INSET), px(home::FACE))?,
+                None => _ = home::sign(dc, &self.glyph, scale, edge + px(home::INSET + 3.0), px(home::INSET + 4.0), "\u{EA8F}")?,
             }
             let (undo, off) = (crate::say("Undo", "Deshacer"), crate::say("Notifications are off", "Notificaciones desactivadas"));
-            let x = edge + inner - px(6.0) - self.face.measure(undo)?.0 - px(26.0);
-            spots.push((home::chip(dc, &self.face, scale, soft, x.round(), px(6.0), undo)?, Spot::Allow));
+            let x = edge + inner - px(home::INSET) - self.face.measure(undo)?.0 - px(26.0);
+            spots.push((home::chip(dc, &self.face, scale, soft, x.round(), px(home::INSET + 4.0), undo)?, Spot::Allow));
             let ((_, th), (_, sh), from) = (self.face.measure(&pile.who)?, self.dim.measure(off)?, edge + px(home::WORDS));
             let (top, room) = (((high - th - sh) / 2.0).round(), x - from - px(8.0));
             self.face.draw(dc, &pile.who, from, top, room)?;
@@ -246,6 +274,7 @@ impl Bar {
     /// How each card that comes or goes does it, for `home::comes` and `home::goes`: out from behind the first of its stack, where that
     /// one was, or back there; and one that comes for a stack that is there takes its place at once.
     pub(super) fn slides(&self, piles: &[Pile], parts: &mut [Part], old: &mut [Part], high: f32, swing: Swing) -> Result<()> {
+        parts.iter().filter_map(|p| p.whole.as_ref()).try_for_each(|whole| whole.sash.go(whole.high, swing))?;
         let of = |part: &Part, ids: &[u32]| matches!(part.key, Key::Note(id, _) if ids.contains(&id));
         for pile in piles.iter().filter(|p| !p.off) {
             let Some(at) = parts.iter().position(|p| of(p, &pile.ids[..1])) else { continue };
@@ -278,9 +307,20 @@ impl Bar {
         }
     }
 
+    /// All of that notification shows, or its first line again: when its panel is next told.
+    pub fn unfold_note(&mut self, id: u32) {
+        let Some(panel) = self.stacked() else { return };
+        let full = &mut self.pieces_mut(panel).full;
+        match full.iter().position(|f| *f == id) {
+            Some(at) => _ = full.remove(at),
+            None => full.push(id),
+        }
+    }
+
     /// The notification a right click there is for, and what clears it: itself, or with the rest of its stack where that is folded.
     pub fn note_at_hand(&self, beneath: Option<Hit>) -> Option<(u32, Spot)> {
-        let Some(Hit::Home(Spot::Note(id) | Spot::Dismiss(id) | Spot::Act(id, _) | Spot::Answer(id) | Spot::Send(id) | Spot::Copy(id) | Spot::Group(id) | Spot::Forget(id))) = beneath else { return None };
+        let Some(Hit::Home(spot)) = beneath else { return None };
+        let id = if let Spot::Group(id) = spot { id } else { home::card_of(spot)? };
         if self.noticed() {
             return Some((id, Spot::Dismiss(id)));
         }
@@ -312,7 +352,7 @@ mod tests {
         let extra = |id: u32| Extra { reply: id.is_multiple_of(3).then(|| Reply { input: "box".into(), hint: "Type a reply".into(), go: Go::App("answer".into()) }), ..Extra::default() };
         let held: Vec<(u32, String, String, Extra)> = notes.iter().map(|(id, app)| (*id, Seen::app(*app), format!("Made-up app {app}"), extra(*id))).collect();
         let title = |id: u32| ["Somebody", "Nobody in particular"][id as usize % 2];
-        let all: Vec<home::Noted> = held.iter().map(|(id, app, who, extra)| (*id, &app[..], title(*id), "This is a made-up message", extra, &who[..])).collect();
+        let all: Vec<home::Noted> = held.iter().map(|(id, app, who, extra)| (*id, &app[..], title(*id), if id.is_multiple_of(3) { "This is a made-up message that has a lot more to say than what there is room for on one line, and goes on for a while" } else { "This is a made-up message" }, extra, &who[..], std::time::SystemTime::now())).collect();
         let from: Vec<&str> = all.iter().map(|n| n.1).collect();
         t.bar.heard(&t.painter, &mut t.icons, &from, 0)?;
         let whose = off.map(|(app, place)| (format!("Made-up app {app}"), Seen::app(app), place));
@@ -363,14 +403,18 @@ mod tests {
             for scale in [1.0, 1.25, 1.5] {
                 let of = format!("{look:?} {edge:?} {:?} {scale}", place.0);
                 let mut t = open(look, edge, place, scale, &notes)?;
-                assert_eq!(cards(&t), [12, 11, 7], "{of}");
+                // (On a low screen not all of them fit with the rest of the panel.)
+                let first = cards(&t);
+                assert!(first == [12, 11, 7] || scale == 1.5 && first.starts_with(&[12]), "{of} {first:?}");
                 let (key, panel) = (t.bar.home_spot(Spot::Group(12)), t.bar.panel_at(place.1));
-                assert!(key.is_some() && there(&t, Spot::Forget(12)) && there(&t, Spot::Dismiss(11)) && !there(&t, Spot::Group(11)), "{of}");
-                assert!(there(&t, Spot::Answer(12)) && there(&t, Spot::Send(12)), "{of}");
+                assert!(key.is_some() && there(&t, Spot::Forget(12)) && !there(&t, Spot::Group(11)), "{of}");
+                // (Beside a bar at a side it grows to one side of where it is: on a low screen that may be too little for any more.)
+                let low = scale == 1.5 && matches!(edge, Edge::Left | Edge::Right);
+                assert!(!there(&t, Spot::Answer(12)) && (low || there(&t, Spot::Whole(12))) && !there(&t, Spot::Whole(11)), "{of}");
                 t.bar.unfold_app(12);
                 tell(&mut t, place.1, has(&notes))?;
                 let (seen, wider) = (cards(&t), t.bar.panel_at(place.1));
-                assert!(seen.len() > 3 && seen.starts_with(&[12, 10]) && seen.ends_with(&[11, 7]), "{of} {seen:?}");
+                assert!(seen.len() > first.len() && seen.starts_with(&[12, 10]) && seen.ends_with(&first[1..]), "{of} {seen:?}");
                 assert!(wider.h > panel.h && whole(&t, place.1) && t.bar.glass_of(place.1).to() == wider, "{of} {wider:?}");
                 assert_eq!(t.bar.home_spot(Spot::Group(12)), key, "{of}");
                 assert!(there(&t, Spot::Dismiss(12)) && there(&t, Spot::Dismiss(10)) && !there(&t, Spot::Forget(12)), "{of}");
@@ -382,7 +426,7 @@ mod tests {
                 assert!(t.bar.pieces(place.1).parts.iter().all(|part| !part.new), "{of}");
                 t.bar.unfold_app(12);
                 tell(&mut t, place.1, has(&notes))?;
-                assert!(t.bar.home_spot(Spot::Group(12)) == key && t.bar.panel_at(place.1) == panel && cards(&t) == [12, 11, 7], "{of}");
+                assert!(t.bar.home_spot(Spot::Group(12)) == key && t.bar.panel_at(place.1) == panel && cards(&t) == first, "{of}");
                 if scale == 1.0 {
                     looked_at(&t, &format!("stacks-{look:?}-{edge:?}-{:?}", place.0))?;
                 }
@@ -390,9 +434,58 @@ mod tests {
                 t.bar.unfold_app(12);
                 t.bar.open(None)?;
                 tell(&mut t, place.1, has(&notes))?;
-                assert_eq!(cards(&t), [12, 11, 7], "{of}");
+                assert_eq!(cards(&t), first, "{of}");
             }
         }
+        Ok(())
+    }
+
+    /// The same rule for one card: what shows all of it is where what folds it is, whichever card it is, and nothing is made anew for it.
+    #[test]
+    fn a_card_opens_and_shuts_from_the_same_place() -> Result<()> {
+        let notes = [(12, 0), (11, 1), (9, 2), (6, 0), (3, 1)];
+        for (look, edge, place) in everywhere() {
+            for scale in [1.0, 1.5] {
+                let of = format!("{look:?} {edge:?} {:?} {scale}", place.0);
+                let mut t = open(look, edge, place, scale, &notes)?;
+                let shut = t.bar.panel_at(place.1);
+                // (Where there isn't room for two, one at a time.)
+                for id in if scale == 1.0 { [12, 9, 12, 9] } else { [12, 12, 9, 9] } {
+                    if scale > 1.0 && !there(&t, Spot::Note(id)) {
+                        continue;
+                    }
+                    let key = t.bar.home_spot(Spot::Whole(id));
+                    let was = there(&t, Spot::Answer(id));
+                    t.bar.unfold_note(id);
+                    tell(&mut t, place.1, has(&notes))?;
+                    assert!(key.is_some() && t.bar.home_spot(Spot::Whole(id)) == key && whole(&t, place.1), "{of} {id}");
+                    assert!(there(&t, Spot::Answer(id)) != was && t.bar.pieces(place.1).parts.iter().all(|part| !part.new), "{of} {id}");
+                    if scale == 1.0 && was != there(&t, Spot::Answer(12)) {
+                        looked_at(&t, &format!("whole-{look:?}-{edge:?}-{:?}-{id}", place.0))?;
+                    }
+                }
+                assert!(t.bar.panel_at(place.1) == shut, "{of}");
+                // It isn't kept.
+                t.bar.unfold_note(12);
+                tell(&mut t, place.1, has(&notes))?;
+                t.bar.open(None)?;
+                tell(&mut t, place.1, has(&notes))?;
+                assert!(!there(&t, Spot::Answer(12)), "{of}");
+            }
+        }
+        Ok(())
+    }
+
+    /// With the pointer on a card its keys are there, and when it came isn't; only on that one.
+    #[test]
+    fn a_card_has_its_keys_under_the_pointer() -> Result<()> {
+        let mut t = open(Look::Islands, Edge::Bottom, PLACES[1], 1.0, &[(3, 0), (2, 1)])?;
+        let key = t.bar.home_spot(Spot::Dismiss(3)).unwrap();
+        t.bar.point(Some((key.x + key.w / 2.0, key.y + key.h / 2.0)))?;
+        assert_eq!(t.bar.pieces(PLACES[1].1).near, Some(3));
+        looked_at(&t, "whole-near")?;
+        t.bar.point(None)?;
+        assert_eq!(t.bar.pieces(PLACES[1].1).near, None);
         Ok(())
     }
 
@@ -444,13 +537,16 @@ mod tests {
         for (look, edge, place) in everywhere() {
             let of = format!("{look:?} {edge:?} {:?}", place.0);
             let mut t = open(look, edge, place, 1.0, &[(9, 0), (8, 1), (7, 0)])?;
+            t.bar.unfold_note(9);
+            tell(&mut t, place.1, has(&[(9, 0), (8, 1), (7, 0)]))?;
             let high = t.bar.panel_at(place.1).h;
             tell(&mut t, place.1, has(&[(10, 0), (9, 0), (8, 1), (7, 0)]))?;
             assert_eq!(cards(&t), [10, 8], "{of}");
             let way = |id: u32| t.bar.pieces(place.1).parts.iter().find(|p| matches!(p.key, Key::Note(of, _) if of == id)).map(|p| (p.new, p.way));
             assert!(matches!(way(10), Some((true, Way::Over))) && matches!(way(8), Some((false, Way::Own))), "{of}");
-            assert!(t.bar.panel_at(place.1).h < high, "{of}: it can't be answered");
+            assert!(t.bar.panel_at(place.1).h < high, "{of}: this one isn't all there");
 
+            t.bar.unfold_note(9);
             tell(&mut t, place.1, has(&[(9, 0), (8, 1), (7, 0)]))?;
             t.bar.answer(&t.painter, 9)?;
             t.bar.answer_typed(&t.painter, "Hi".encode_utf16())?;
@@ -541,13 +637,15 @@ mod tests {
                 let at = t.bar.home_spot(spot).unwrap();
                 t.bar.note_at_hand(t.bar.beneath(at.x + at.w / 2.0, at.y + at.h / 2.0))
             };
-            for spot in [Spot::Note(6), Spot::Forget(6), Spot::Answer(6), Spot::Group(6)] {
+            t.bar.unfold_note(6);
+            tell(&mut t, place.1, has(&[(6, 0), (5, 1), (4, 0)]))?;
+            for spot in [Spot::Forget(6), Spot::Whole(6), Spot::Answer(6), Spot::Group(6)] {
                 assert!(on(&t, spot) == Some((6, Spot::Forget(6))), "{of} {spot:?}");
             }
             assert!(on(&t, Spot::Note(5)) == Some((5, Spot::Dismiss(5))) && on(&t, Spot::Clear).is_none(), "{of}");
             t.bar.unfold_app(6);
             tell(&mut t, place.1, has(&[(6, 0), (5, 1), (4, 0)]))?;
-            assert!(on(&t, Spot::Note(4)) == Some((4, Spot::Dismiss(4))) && on(&t, Spot::Note(6)) == Some((6, Spot::Dismiss(6))), "{of}");
+            assert!(on(&t, Spot::Note(4)) == Some((4, Spot::Dismiss(4))) && on(&t, Spot::Dismiss(6)) == Some((6, Spot::Dismiss(6))), "{of}");
         }
         Ok(())
     }

@@ -121,7 +121,7 @@ fn made_up(kind: Kind) -> Vec<Near> {
 }
 
 /// How long ago that was; its day, from a whole one on.
-fn ago(when: SystemTime) -> String {
+pub(in crate::bar) fn ago(when: SystemTime) -> String {
     let past = when.elapsed().unwrap_or_default().as_secs();
     let (minutes, hours) = (past / 60, past / 3600);
     match past {
