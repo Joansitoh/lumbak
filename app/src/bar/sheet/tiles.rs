@@ -3,7 +3,7 @@
 use super::widgets::Part;
 use super::*;
 use crate::bar::quick::told as tile;
-use lumbak_core::quick::{Section, Tile};
+use lumbak_core::quick::{Change, Section, Tile};
 
 /// Which PCs have that tile, of one that not all do; or what a press on it does.
 fn about(tile: Tile) -> &'static str {
@@ -36,7 +36,7 @@ fn about(tile: Tile) -> &'static str {
 fn section(section: Section) -> (&'static str, &'static str) {
     let say = crate::say::<(&'static str, &'static str)>;
     match section {
-        Section::Wide => say(("Wide tiles", "Sound, network, Bluetooth and power, two per row."), ("Botones anchos", "Sonido, red, Bluetooth y energía, dos por fila.")),
+        Section::Wide => say(("Wide tiles", "Each one says how it is, two per row."), ("Botones anchos", "Cada uno dice cómo está, dos por fila.")),
         Section::Sliders => say(("Sliders", "The volume and the brightness of each screen."), ("Deslizadores", "El volumen y el brillo de cada pantalla.")),
         Section::Small => say(("Small tiles", "Quick switches and shortcuts, four in a row."), ("Botones pequeños", "Interruptores y accesos rápidos, cuatro por fila.")),
         Section::Foot => say(("Bottom row", "Battery, settings, lock and power."), ("Fila de abajo", "Batería, configuración, bloquear y apagar.")),
@@ -52,6 +52,9 @@ pub(super) fn told() -> (&'static str, &'static str, &'static str) {
 /// A place up and a place down: arrows, not the chevrons that fold a card.
 const UP: &str = "\u{E74A}";
 const DOWN: &str = "\u{E74B}";
+/// Out to the wide tiles, and in to the small ones.
+const WIDER: &str = "\u{E740}";
+const SMALLER: &str = "\u{E73F}";
 /// How far in what is in a section is, under it.
 const INSIDE: f32 = 16.0;
 
@@ -82,11 +85,12 @@ impl<'a> Plan<'a> {
             }
             let (name, mine) = (section(one).0, if wide { &chosen.quick_wide } else { &chosen.quick_small });
             for (n, tile_of) in mine.iter().enumerate() {
-                self.under(parts, tile(*tile_of).1, |plan| plan.tile(*tile_of, n, w, chosen))?;
+                self.under(parts, tile(*tile_of).1, |plan| plan.tile(*tile_of, (wide, n), w, chosen))?;
             }
-            let more = Tile::ALL.iter().map(|(one, _)| *one).filter(|one| one.is_wide() == wide && !mine.contains(one));
+            // (Each is there to add once, where it was at first.)
+            let mut more = Tile::loose(shown, &chosen.quick_wide, &chosen.quick_small);
             // (Windows' own looks have no place for a widget's panel in theirs.)
-            let more: Vec<Tile> = more.filter(|one| !one.is_ours() || !chosen.look.flat()).collect();
+            more.retain(|one| one.goes_wide(shown) == wide && (!one.is_ours() || !chosen.look.flat()));
             if more.is_empty() {
                 continue;
             }
@@ -95,7 +99,7 @@ impl<'a> Plan<'a> {
                 Ok(plan.px(32.0))
             })?;
             for (n, row) in more.chunks(widgets::ACROSS).enumerate() {
-                self.under(parts, format!("{name} {n}"), |plan| plan.more(row, w, chosen))?;
+                self.under(parts, format!("{name} {n}"), |plan| plan.more(row, wide, w, chosen))?;
             }
         }
         self.under(parts, "end", |plan| Ok(plan.px(10.0)))
@@ -129,20 +133,24 @@ impl<'a> Plan<'a> {
         self.told(name, about, pad, mid, left)
     }
 
-    /// One of the user's tiles, the `n`th of its section: away with it, and a place up or down.
-    fn tile(&mut self, one: Tile, n: usize, w: f32, chosen: &Settings) -> Result<f32> {
+    /// One of the user's tiles, the `n`th of the wide ones or of the small: away with it, a place up or down, and to the other section.
+    fn tile(&mut self, one: Tile, (wide, n): (bool, usize), w: f32, chosen: &Settings) -> Result<f32> {
         let (high, pad) = (self.px(ROW), self.px(18.0 + INSIDE));
         let ((sign, name), mid) = (tile(one), high / 2.0);
         self.fill(Shape { x: pad, y: 0.0, w: w - pad - self.px(18.0), h: 1.0, r: 0.0 }, Color { A: 14, ..WHITE });
         let with = |change: &dyn Fn(&mut Vec<Tile>)| {
             let mut to = chosen.clone();
-            change(list(&mut to, one.is_wide()));
+            change(list(&mut to, wide));
             Act::Become(to)
         };
         let left = self.tool("\u{E711}", Some(with(&|all| all.retain(|t| *t != one))), w - self.px(12.0), mid)?;
-        let below = (if one.is_wide() { &chosen.quick_wide } else { &chosen.quick_small }).get(n + 1).copied();
+        let below = (if wide { &chosen.quick_wide } else { &chosen.quick_small }).get(n + 1).copied();
         let left = self.tool(DOWN, below.map(|below| with(&|all| settings::up(all, below))), left, mid)?;
         let left = self.tool(UP, (n > 0).then(|| with(&|all| settings::up(all, one))), left, mid)?;
+        let mut to = chosen.clone();
+        Change::Add(one, !wide).done(&mut to.quick_wide, &mut to.quick_small);
+        let both = [Section::Wide, Section::Small].iter().all(|section| chosen.quick_sections.contains(section));
+        let left = self.tool(if wide { SMALLER } else { WIDER }, both.then_some(Act::Become(to)), left, mid)?;
         self.word(Pen::Glyph, sign, pad, mid, f32::MAX)?;
         self.told(name, about(one), pad + self.px(34.0), mid, left)
     }
@@ -157,7 +165,7 @@ impl<'a> Plan<'a> {
     }
 
     /// Some of the tiles there are to add, side by side: a click, and it goes after the user's.
-    fn more(&mut self, row: &[Tile], w: f32, chosen: &Settings) -> Result<f32> {
+    fn more(&mut self, row: &[Tile], wide: bool, w: f32, chosen: &Settings) -> Result<f32> {
         for (n, one) in row.iter().enumerate() {
             // (Under its section, as far in as its tiles.)
             let (in_by, at, (sign, name)) = (self.px(INSIDE), self.beside(n, w), tile(*one));
@@ -168,7 +176,7 @@ impl<'a> Plan<'a> {
             let start = at.x + self.px(40.0);
             self.word(Pen::Face, name, start, at.h / 2.0, at.x + at.w - self.px(8.0) - start)?;
             let mut to = chosen.clone();
-            list(&mut to, one.is_wide()).push(*one);
+            Change::Add(*one, wide).done(&mut to.quick_wide, &mut to.quick_small);
             self.spots.push((at, Act::Become(to)));
         }
         Ok(self.px(widgets::TILE + widgets::GAP))
@@ -243,8 +251,23 @@ mod tests {
         crate::lang::choose(Language::En);
         let chosen = Settings { quick_small: vec![Tile::Dark, Tile::Night], ..Settings::default() };
         let of = |name: &str| Ok::<_, windows::core::Error>(card(&chosen)?.into_iter().find(|part| part.0 == name).map(|part| part.1.into_iter().map(|to| to.quick_small).collect::<Vec<_>>()).unwrap_or_default());
-        assert_eq!(of("Night light")?, [vec![Tile::Dark], vec![Tile::Night, Tile::Dark]]);
-        assert_eq!(of("Dark")?, [vec![Tile::Night], vec![Tile::Night, Tile::Dark]]);
+        // (And the last one, to the wide tiles.)
+        assert_eq!(of("Night light")?, [vec![Tile::Dark], vec![Tile::Night, Tile::Dark], vec![Tile::Dark]]);
+        assert_eq!(of("Dark")?, [vec![Tile::Night], vec![Tile::Night, Tile::Dark], vec![Tile::Night]]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_tile_goes_from_one_section_to_the_other_if_both_show() -> Result<()> {
+        crate::lang::choose(Language::En);
+        let last = |chosen: &Settings, name: &str| Ok::<_, windows::core::Error>(card(chosen)?.into_iter().find(|part| part.0 == name).and_then(|mut part| part.1.pop()).map(|to| (to.quick_wide, to.quick_small)));
+        let chosen = Settings { quick_wide: vec![Tile::Sound], quick_small: vec![Tile::Dark, Tile::Night], ..Settings::default() };
+        assert_eq!(last(&chosen, "Dark")?, Some((vec![Tile::Sound, Tile::Dark], vec![Tile::Night])));
+        assert_eq!(last(&chosen, "Sound")?, Some((vec![], vec![Tile::Dark, Tile::Night, Tile::Sound])));
+        // With only one of them there is nowhere to go; and what is in the other can be added to it.
+        let alone = Settings { quick_sections: vec![Section::Small, Section::Foot], ..chosen };
+        assert_eq!(last(&alone, "Dark")?, Some((vec![Tile::Sound], vec![Tile::Night, Tile::Dark])));
+        assert!(card(&alone)?.iter().flat_map(|part| &part.1).any(|to| to.quick_wide.is_empty() && to.quick_small.ends_with(&[Tile::Sound])));
         Ok(())
     }
 }

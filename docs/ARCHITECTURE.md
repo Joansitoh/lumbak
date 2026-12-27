@@ -278,10 +278,14 @@ them stays a plain list.
 `--fake-stacks` plays all of it, made up, in some 50 s.
 
 **The quick settings** are the status pill, grown the same way (`app/src/bar/quick.rs`), in up to four sections, which the user
-chooses and orders: the *wide tiles*, two in a row, each with how it is under its name and an arrow, where it has more to say or to choose, that opens its *subview* (below); the *sliders*, the volume (its glyph mutes, and a button under it goes to the volume of each app) and one for each screen whose brightness can be set; the *small tiles*, four in a
+chooses and orders: the *wide tiles*, two in a row, each with how it is under its name, if that is known, and an arrow, where it has more to say or to choose, that opens its *subview* (below); the *sliders*, the volume (its glyph mutes, and a button under it goes to the volume of each app) and one for each screen whose brightness can be set; the *small tiles*, four in a
 row; and the *foot*, always the last: the battery, lumbak's settings, locking, and leaving (sleep, restart, shut down: asked
 for twice, the power button and then which). The panel is as high as it has to be, and never higher than its room: then the
 small tiles go in pages, with dots under them and the wheel over them. One panel is open at a time.
+
+*Any tile is wide or small*, by the section it is in (`quick_wide`, `quick_small`), and in one of them at most: `Tile::WIDE` and `Tile::FIRST` are only what there is at first. Wide, one that switches says "On" or "Off", the
+mail how many are unread and the notes when they next remind of something; the rest say their name alone, for nothing is read for it. A press does the same in both, but for what switches *and* has a
+subview (Wi-Fi, Bluetooth): small, it has no room for an arrow, so a press opens the subview, which has the switch.
 
 `lumbak_core::quick` is the one table of the tiles: their names in `settings.toml`, whether a PC has each, what a press on it does,
 and where everything goes in the panel (`lay`), with tests. `app/src/quick.rs` does it, for this panel and for the tiles of Windows 10's
@@ -383,10 +387,15 @@ its key (`wins::key_of`: the program of the first process of its kind), several 
 going (`mixer::look`, at the end of each turn of the loop). Another default output is looked at anew. In a trial its apps are made up.
 
 *The edit mode* (the pencil in the foot, while there is a section of tiles) is for the user's tiles, in the panel itself: each has a cross that takes it away,
-those this PC has and the user hasn't are under them to be added at a click, and one is put elsewhere among those of its kind by dragging it: it follows the
-pointer (`Piece::hold`), and the rest go to where they would be (`core::quick::nearest`, `core::order::shift`). The sliders wait outside. "Done", Esc or the panel's going
+those this PC has and the user hasn't are under them to be added at a click, and any of them is dragged to where it is wanted, and is wide or small by that: it follows the
+pointer (`Stand::hold`), and the rest go to where they would be (`Taken::lists`, `core::quick::nearest`). A section with none has a place for one (`What::Empty`). Far from both, it goes back to where it was. While
+it moves no section is shorter than it was, or all would go from under the pointer. The sliders wait outside. "Done", Esc or the panel's going
 ends it. What it does is a `core::quick::Change`, done by `quick::edit` to the same settings as the status panel's card, which shows it if it is open; a drag is only
 written down when it is let go. One the PC lacks keeps its place in the settings. With no room those to add go in pages first; a tile isn't dragged from one page to another.
+
+*A tile changes shape* as one piece (`Form`, `Dress`, `Bar::tile_as`): wide, small and to add are the same one. Its box and its colour are plates, which take the new size on the panel's spring; its sign is the same picture,
+which only moves; its name, written in another size, goes on from where the old one was and as big (`Piece::takes`); and only the rest fades. In the hand it is held by the same point of it whatever its shape, on the
+screen and not in the panel, which may be growing.
 
 They are a stack of pieces too, on the status pill's foot, and each is painted once, when it comes. How full a slider is
 is a plate and its number is `Digits`, so dragging one, or a volume key, paints nothing; the speaker's sign beside it is
@@ -733,7 +742,7 @@ nothing chosen to show, its line says so.
 - *What is clicked* goes by its place in the page, as everywhere, so the pointer and the keys know nothing of cards.
 
 **The status panel's card** (`app/src/bar/sheet/tiles.rs`) is one of the same, the last of the Clock and tray page: its sections, each with an
-arrow that takes it up and a switch; the user's tiles of each kind, with an arrow and a cross; and those there are to add. It has no switch
+arrow that takes it up and a switch; the user's tiles in each, with arrows, one that takes it to the other section, and a cross; and those there are to add. It has no switch
 of its own.
 
 Another widget is another value of `settings::Widget`: the compiler then asks for its name

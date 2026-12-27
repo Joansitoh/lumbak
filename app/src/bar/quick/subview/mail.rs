@@ -662,7 +662,8 @@ impl Bar {
 
     /// Something shows how many are unread: that subview, or its tile.
     fn mail_counts(&self) -> bool {
-        let tile = || self.quick.view.is_none() && self.chosen.quick_sections.contains(&Section::Small) && self.chosen.quick_small.contains(&Tile::Mail);
+        let among = |of, all: &[Tile]| self.chosen.quick_sections.contains(&of) && all.contains(&Tile::Mail);
+        let tile = || self.quick.view.is_none() && (among(Section::Small, &self.chosen.quick_small) || among(Section::Wide, &self.chosen.quick_wide));
         self.open == Some(Panel::Quick) && (self.mailing() || tile())
     }
 
@@ -1349,7 +1350,7 @@ impl Bar {
             let inside = part.piece.surface.visual().Children()?;
             inside.InsertAtTop(plate.visual())?;
             inside.InsertAtTop(over.visual())?;
-            part.inside = Inside::Tile { lit: plate, on: true, words: vec![(over, String::new())], signs: [own; 2] };
+            part.inside = Inside::Button { _lit: plate, _words: over };
         }
         Ok(y + at.h)
     }

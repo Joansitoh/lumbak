@@ -81,6 +81,11 @@ impl Motion {
         self.spring.to += by;
     }
 
+    /// The damping and the period of the spring that moves it.
+    pub fn feel(&self) -> (f32, f32) {
+        (self.spring.damping, self.spring.period)
+    }
+
     pub fn value(&self, now: Instant) -> f32 {
         self.spring.at(self.elapsed(now)).0
     }

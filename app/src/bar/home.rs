@@ -984,7 +984,7 @@ impl Bar {
         let (px, dim, scale, soft) = (|v| self.px(v), &self.dim, self.screen.scale, if self.flat() { 0.0 } else { 1.0 });
         let (key, step) = ((px(34.0), px(32.0)), px(38.0));
         // (The way to the mail, for who has it in the quick settings.)
-        let mail = top != Top::Block && !self.flat() && self.chosen.quick_small.contains(&Tile::Mail);
+        let mail = top != Top::Block && !self.flat() && [&self.chosen.quick_wide, &self.chosen.quick_small].into_iter().any(|all| all.contains(&Tile::Mail));
         let post = f32::from(u8::from(mail));
         let room = inner - (3.0 + post) * step - px(4.0);
         let middle = if let Top::Day(day, many) = top {

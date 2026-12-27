@@ -188,6 +188,11 @@ pub fn went() -> bool {
     !went.is_empty()
 }
 
+/// When the next reminder is, in seconds since 1970: it is known with the notes closed too.
+pub fn reminds() -> Option<i64> {
+    state(|s| s.next())
+}
+
 /// The loop's minute. What there is to be reminded of now, if anything: its title, and what else it says.
 pub fn minute() -> Option<(String, String)> {
     state(|s| {
