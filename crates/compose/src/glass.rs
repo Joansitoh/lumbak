@@ -879,6 +879,15 @@ impl Glass {
         self.rim.Parent()?.Children()?.InsertBelow(content, &self.rim)
     }
 
+    /// Puts `ground` over its tint and under all it holds, as big as it is at each moment.
+    pub fn floor(&self, ground: &SpriteVisual) -> Result<()> {
+        if let Ok(last) = ground.Parent().and_then(|p| p.Children()) {
+            _ = last.Remove(ground);
+        }
+        ground.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
+        self.colour.Parent()?.Children()?.InsertAbove(ground, &self.colour)
+    }
+
     /// Keeps `content` (already held) standing on the glass's foot, in the middle. While the glass
     /// grows or shrinks around it, it stays where it is on the screen: uncovered, never moved. (In one that
     /// hangs, at its top; in a pill of a row that stands, at its left, in the middle of its height.)

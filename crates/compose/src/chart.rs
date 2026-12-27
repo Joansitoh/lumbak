@@ -6,10 +6,10 @@ use std::cell::Cell;
 use std::time::Duration;
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
 use windows::UI::Color;
-use windows::UI::Composition::{AnimationIterationBehavior, CompositionEllipseGeometry, CompositionPropertySet, CompositionStrokeCap, ShapeVisual, SpringScalarNaturalMotionAnimation};
+use windows::UI::Composition::{AnimationIterationBehavior, CompositionEllipseGeometry, CompositionPropertySet, CompositionStrokeCap, ShapeVisual, SpringScalarNaturalMotionAnimation, SpriteVisual};
 use windows::Win32::Graphics::Direct2D::Common::{D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN};
 use windows::Win32::Graphics::Direct2D::{D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND, D2D1_STROKE_STYLE_PROPERTIES, ID2D1PathGeometry};
-use windows::core::{Interface, Result, h};
+use windows::core::{HSTRING, Interface, Result, h};
 use windows_numerics::{Vector2, Vector3};
 
 /// How much of a whole something is, 0 to 1. One for all the rings that show it, on every monitor: it moves
@@ -30,6 +30,12 @@ impl Level {
         spring.SetDampingRatio(1.0)?;
         spring.SetPeriod(TimeSpan { Duration: 700_000 })?;
         Ok(Level { props, spring, to: Cell::new(0.0) })
+    }
+
+    /// Be at `part` now.
+    pub fn put(&self, part: f32) -> Result<()> {
+        self.to.set(part);
+        crate::rest(&self.props.Compositor()?, &self.props, h!("v"), part)
     }
 
     /// Go to `part` on a spring that doesn't swing past.
@@ -65,6 +71,19 @@ pub struct Ring {
 impl Ring {
     /// `side` px across and its line `thick`, filled in `tint` as far as `level` is; the rest in `rest`.
     pub fn new(painter: &Painter, level: &Level, side: f32, thick: f32, tint: Tint, rest: Tint) -> Result<Self> {
+        Self::of(painter, level, (side, thick), [tint, rest], 1.0)
+    }
+
+    /// The same open at its foot, as a dial: three quarters of a ring.
+    pub fn dial(painter: &Painter, level: &Level, side: f32, thick: f32, tint: Tint, rest: Tint) -> Result<Self> {
+        let ring = Self::of(painter, level, (side, thick), [tint, rest], 0.75)?;
+        ring.visual.SetCenterPoint(Vector3 { X: side / 2.0, Y: side / 2.0, Z: 0.0 })?;
+        ring.visual.SetRotationAngleInDegrees(225.0)?;
+        Ok(ring)
+    }
+
+    /// Of which there is only `all`, from its top on.
+    fn of(painter: &Painter, level: &Level, (side, thick): (f32, f32), [tint, rest]: [Tint; 2], all: f32) -> Result<Self> {
         let comp = &painter.comp;
         let visual = comp.CreateShapeVisual()?;
         visual.SetSize(Vector2 { X: side, Y: side })?;
@@ -81,8 +100,8 @@ impl Ring {
             visual.Shapes()?.Append(&shape)?;
             Ok(line)
         };
-        circle(rest)?;
-        let filled = comp.CreateExpressionAnimationWithExpression(h!("l.v"))?;
+        circle(rest)?.SetTrimEnd(all)?;
+        let filled = comp.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("l.v * {all}")))?;
         filled.SetReferenceParameter(h!("l"), &level.props)?;
         circle(tint)?.StartAnimation(h!("TrimEnd"), &filled)?;
         Ok(Ring { visual })
@@ -143,6 +162,49 @@ impl Ring {
     /// Its top left corner within what holds it.
     pub fn place(&self, x: f32, y: f32) -> Result<()> {
         self.visual.SetOffset(Vector3 { X: x.round(), Y: y.round(), Z: 0.0 })
+    }
+}
+
+/// What something painted shows of itself from its left, as far as a level is: notches that light up, a ruler's.
+pub struct Reveal {
+    visual: SpriteVisual,
+}
+
+impl Reveal {
+    pub fn new(painter: &Painter, level: &Level, painted: &crate::Surface) -> Result<Self> {
+        let (comp, (w, h)) = (&painter.comp, painted.size());
+        let visual = comp.CreateSpriteVisual()?;
+        visual.SetSize(Vector2 { X: w as f32, Y: h as f32 })?;
+        visual.Children()?.InsertAtTop(painted.visual())?;
+        let clip = comp.CreateInsetClip()?;
+        let hidden = comp.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("{w} * (1 - l.v)")))?;
+        hidden.SetReferenceParameter(h!("l"), &level.props)?;
+        clip.StartAnimation(h!("RightInset"), &hidden)?;
+        visual.SetClip(&clip)?;
+        Ok(Reveal { visual })
+    }
+
+    /// `mark` goes along with it: from `x`, `y`, as far as `long` px.
+    pub fn along(painter: &Painter, level: &Level, mark: &crate::Surface, (x, y): (f32, f32), long: f32) -> Result<()> {
+        let e = painter.comp.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector3({x} + {long} * l.v, {y}, 0)")))?;
+        e.SetReferenceParameter(h!("l"), &level.props)?;
+        mark.visual().StartAnimation(h!("Offset"), &e)
+    }
+
+    pub fn visual(&self) -> &SpriteVisual {
+        &self.visual
+    }
+
+    pub fn place(&self, x: f32, y: f32) -> Result<()> {
+        self.visual.SetOffset(Vector3 { X: x, Y: y, Z: 0.0 })
+    }
+}
+
+impl Drop for Reveal {
+    fn drop(&mut self) {
+        if let Ok(p) = self.visual.Parent() {
+            _ = p.Children().and_then(|c| c.Remove(&self.visual));
+        }
     }
 }
 
