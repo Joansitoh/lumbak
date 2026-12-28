@@ -108,7 +108,8 @@ pub struct Thumb {
     /// x, y, w, h, r in the glass: the same five numbers a glass has, on the same springs.
     props: CompositionPropertySet,
     moves: RefCell<[Motion; 5]>,
-    /// Where it is going.
+    /// The box it was given, and in it where it is going.
+    within: Cell<Shape>,
     to: Cell<Shape>,
     /// The one of the size it has, and under it the one before. That one is needed for the refresh
     /// the new one takes to have something in it.
@@ -168,7 +169,7 @@ impl Thumb {
     /// (started minimised) may give a stub or an error; a picture is never scaled up.
     pub fn new(engine: &Engine, screen: &Screen, of: isize, at: Shape) -> Result<Self> {
         let (comp, on, of) = (engine.comp.clone(), screen.showing(), HWND(of as _));
-        let at = fit(at, size(on, of)?);
+        let (within, at) = (Cell::new(at), fit(at, size(on, of)?));
         let props = comp.CreatePropertySet()?;
         for (name, v) in at.numbers() {
             props.InsertScalar(&HSTRING::from(name), v)?;
@@ -179,7 +180,7 @@ impl Thumb {
         tie(&comp, &props, &outline.cast()?, h!("CornerRadius"), "Vector2(p.r, p.r)")?;
         frame.SetClip(&comp.CreateGeometricClipWithGeometry(&outline)?)?;
         let moves = RefCell::new(at.numbers().map(|(_, v)| Motion::rest(v)));
-        let thumb = Thumb { comp, on, of, frame, props, moves, to: Cell::new(at), prints: RefCell::default() };
+        let thumb = Thumb { comp, on, of, frame, props, moves, within, to: Cell::new(at), prints: RefCell::default() };
         thumb.print((at.w, at.h))?;
         Ok(thumb)
     }
@@ -221,11 +222,30 @@ impl Thumb {
         Ok(())
     }
 
+    /// Another picture, over the one there is, now that the window has settled. Windows makes one to the scale the window has at that
+    /// moment, and keeps it: made while it comes back from being minimised, when it is still a strip, it is a corner of the window blown up.
+    pub fn again(&self) -> Result<()> {
+        let was = self.to.get();
+        self.go(self.within.get())?;
+        if (self.to.get().w, self.to.get().h) == (was.w, was.h) {
+            self.print((was.w, was.h))?;
+        }
+        // (The same picture coming in over itself isn't seen; over a wrong one it isn't a cut.)
+        let prints = self.prints.borrow();
+        let Some(new) = prints.last() else { return Ok(()) };
+        let fade = self.comp.CreateScalarKeyFrameAnimation()?;
+        fade.InsertKeyFrame(0.0, 0.0)?;
+        fade.InsertKeyFrame(1.0, 1.0)?;
+        fade.SetDuration(TimeSpan { Duration: 1_200_000 })?;
+        new.holder.StartAnimation(h!("Opacity"), &fade)
+    }
+
     /// Go to this box on the springs a glass moves with: told in the same turn as [`Glass::go`], both
     /// arrive as one, without a blink. When the pictured window changes size, say it again with
     /// the box it has: until then the picture is stretched to the proportions it had.
     // ponytail: the same few lines as `Glass::go`; one function for both when a third thing moves.
     pub fn go(&self, at: Shape) -> Result<()> {
+        self.within.set(at);
         let to = fit(at, size(self.on, self.of)?);
         let was = self.to.get();
         if (to.w, to.h) != (was.w, was.h) {

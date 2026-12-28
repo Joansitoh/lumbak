@@ -28,7 +28,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Liquid glass is clearer: what is behind it is seen bent and with its colours parted all the way to a thin line of light, where there was a flat grey band over light windows.
 - The color picker turns the pointer into a cross and shows, beside it, the pixels around enlarged and the code of the one you point at. The arrow keys move it pixel by pixel, and Esc leaves it.
 - The buttons with only an icon say what they are for when you rest on them, also in the quick settings, the mail and the Start menu.
-- Clicking an app whose preview is out leaves the preview there, instead of putting the app's name in its place.
+- Clicking an app whose preview is out leaves the preview there, instead of putting the app's name in its place, and the preview shows the whole window when it comes back from being minimized.
 - lumbak's own notifications (a timer, a reminder, a colour copied) show its logo.
 - In the list of notifications, a card opens almost at once when you point at it, and only that one. Those of one app are a small stack, with how many there are and an arrow on the card itself.
 - Codes to sign in are found in many more notifications, in English, Spanish and Portuguese, and fewer numbers that aren't one are taken for a code. A code comes before other notifications, stays for 30 seconds, and leaves once you have copied it.

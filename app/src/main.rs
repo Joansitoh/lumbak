@@ -2381,6 +2381,8 @@ fn run() -> Result<()> {
         // looked at again until there is one.)
         let none = |bars: &[Bar]| if bars.is_empty() { SetTimer(None, 0, 2000, None) } else { 0 };
         let mut settling = none(&bars);
+        // The previews that are out are pictured again when this ends.
+        let mut posing = 0;
         // The settings window, while it is open, and the page last looked at.
         let (mut sheet, mut tab) = (None::<Sheet>, if has("--fake-own") { Sheet::PAGES - 1 } else if has("--fake-languages") || admin_play { Sheet::SYSTEM } else { after("--settings").and_then(|n| n.parse().ok()).filter(|n| *n < Sheet::PAGES).unwrap_or(0) });
         // The welcome tour, while it is open; and where: on the main monitor, whose corner is the desktop's.
@@ -3295,7 +3297,16 @@ fn run() -> Result<()> {
                 if mind.own != mind.offers() {
                     mind.speak(&painter, &mut bars, &mut icons)?;
                 }
+            } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == posing && posing != 0 {
+                _ = KillTimer(None, posing);
+                posing = 0;
+                bars.iter().for_each(Bar::peek_again);
             } else if m.hwnd.is_invalid() && m.message == WM_WINS {
+                // (One may be coming back or going away, with its picture out: another once Windows' animation is over.)
+                if bars.iter().any(|bar| bar.peeked().is_some_and(|p| !p.1.is_empty())) {
+                    _ = KillTimer(None, posing);
+                    posing = SetTimer(None, 0, 350, None);
+                }
                 let front = apps.front;
                 calls::heard(); // (what they say is read again here too: a word of it that was lost blocks nothing)
                 apps.look(&pins, &chosen);

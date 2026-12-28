@@ -972,6 +972,12 @@ impl Bar {
         }
     }
 
+    /// The windows whose previews are out have settled: their pictures are made again ([`Thumb::again`]). (One Windows no longer has a
+    /// picture of keeps the one it had.)
+    pub fn peek_again(&self) {
+        self.peek.iter().flat_map(|p| &p.held.pictures).for_each(|p| _ = p.again());
+    }
+
     /// Over `on` (what the pointer rests on, and what it is called): the `windows` of an app as
     /// live pictures, each with its title, or with none the words alone. Nothing: what is there
     /// goes back where it came from. From one thing to the next, and from the name to the
