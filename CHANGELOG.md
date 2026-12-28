@@ -88,7 +88,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The notifications look like a phone's: bigger cards with the app's icon and when each one came, and over them the day, how many there are and buttons to clear them, open their settings and turn on Do not disturb. Rest the pointer on one and it opens by itself, with all of its text, its buttons and the box to reply; it folds again as you leave.
 - **Alt + Tab** is smoother with liquid glass, above all the carousel, and only the window you are on shows its X.
 - Liquid glass is much lighter: Windows alone draws it, without the graphics card's driver in lumbak. Its panels close without a bright frame.
-- Liquid glass splits the colors of what is behind along its edge, like real glass, and its edge shines where your pointer is.
+- Liquid glass glows with what is behind it: its edge splits the colors, like real glass, and lights up with them. It can also shine where you point: Settings > Colors > Light that follows the mouse.
 - The icons' background takes any color, as their border does.
 - The calendar can open from the clock instead of the main pill (Settings > Clock and tray).
 - Turn the wheel over an app whose previews are open to change its volume, as over the previews themselves. The main pill shows the level.

@@ -3624,7 +3624,7 @@ fn run() -> Result<()> {
                 }
                 match e {
                     Event::Move(h, x, y) => {
-                        bars[i].screen.light(Some((x, y)));
+                        bars[i].screen.light(chosen.pointer_light.then_some((x, y)));
                         // (In a trial the clicks are posted: Windows knows of no button down.)
                         if GetKeyState(0x01 /* the left button */) >= 0 && !trial {
                             if bars[i].drop_slider()? {

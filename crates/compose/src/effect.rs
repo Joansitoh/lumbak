@@ -42,6 +42,7 @@ fn mapped(name: &'static str, of: &HSTRING) -> Result<IGraphicsEffect> {
 }
 
 /// The same, with a map for each colour ("Red", "Map" and "Blue", for `.TransformMatrix`): the edge of a thick glass parts them.
+/// And brighter by so much light ("Glow.ExposureValue": 1 is twice as bright), of its own colour.
 /// (The picture is given three times, as "red", "what" and "blue": one with a map can be used once.)
 pub fn parted(comp: &Compositor) -> Result<CompositionEffectFactory> {
     // (Whole is only the middle one: three wholes would be darker where a clip lets only some of them through.)
@@ -54,8 +55,11 @@ pub fn parted(comp: &Compositor) -> Result<CompositionEffectFactory> {
     let id = GUID::from_u128(0x48fc9f51_f6ac_48f1_8b58_3b28ac46f76d);
     let sources = vec![one("Red", h!("red"), 0)?.cast()?, one("Map", h!("what"), 1)?.cast()?, one("Blue", h!("blue"), 2)?.cast()?];
     let all: IGraphicsEffect = Effect { name: "", moved: None, id, props: vec![mode(9)?], sources }.into();
-    let names: Vec<HSTRING> = ["Red", "Map", "Blue"].map(|name| HSTRING::from(format!("{name}.TransformMatrix"))).into();
-    comp.CreateEffectFactoryWithProperties(&all, &IIterable::from(names))
+    // CLSID_D2D1Exposure, which takes -2 to 2.
+    let id = GUID::from_u128(0xb56c8cfa_f634_41ee_bee0_ffa617106004);
+    let glow: IGraphicsEffect = Effect { name: "Glow", moved: Some(("ExposureValue", 0)), id, props: vec![number(0.0)?], sources: vec![all.cast()?] }.into();
+    let names: Vec<HSTRING> = ["Red.TransformMatrix", "Map.TransformMatrix", "Blue.TransformMatrix", "Glow.ExposureValue"].map(HSTRING::from).into();
+    comp.CreateEffectFactoryWithProperties(&glow, &IIterable::from(names))
 }
 
 /// The one property that is moved from outside.

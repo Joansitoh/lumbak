@@ -372,6 +372,8 @@ pub struct Settings {
     pub windows11_apps: Apps,
     /// Only for ours, `Look::Islands` and `Look::Base`.
     pub islands_glass: Glass,
+    /// The edge of the liquid one shines where the pointer is.
+    pub pointer_light: bool,
     pub font: Font,
     /// The colour of that glass and of all that comes out of the bar; and how much of it covers what is behind, in
     /// hundredths ([`Dye`]).
@@ -528,6 +530,7 @@ impl Default for Settings {
             resume_apps: false,
             windows11_apps: Apps::default(),
             islands_glass: Glass::default(),
+            pointer_light: false,
             font: Font::default(),
             bar_tint: Tint::Own,
             bar_tint_strength: Dye::OWN,
@@ -767,6 +770,7 @@ impl Settings {
                 Some("left") => Apps::Left,
                 _ => Apps::Centred,
             },
+            pointer_light: t.flag("pointer_light").unwrap_or(d.pointer_light),
             islands_glass: match t.text("islands_glass") {
                 Some("liquid") => Glass::Liquid,
                 _ => Glass::Blur,
@@ -941,6 +945,7 @@ impl Settings {
             ("start_with_windows", Value::Bool(self.start_with_windows)),
             ("resume_apps", Value::Bool(self.resume_apps)),
             ("windows11_apps", text(if self.windows11_apps == Apps::Left { "left" } else { "centred" })),
+            ("pointer_light", Value::Bool(self.pointer_light)),
             ("islands_glass", text(if self.islands_glass == Glass::Liquid { "liquid" } else { "blur" })),
             ("font", text(if self.font == Font::Windows { "windows" } else { "inter" })),
             ("bar_tint", Value::Text(self.bar_tint.text())),
@@ -1181,6 +1186,7 @@ mod tests {
             resume_apps: true,
             windows11_apps: Apps::Left,
             islands_glass: Glass::Liquid,
+            pointer_light: true,
             font: Font::Windows,
             bar_tint: Tint::Fixed([0x14, 0x28, 0x50]),
             bar_tint_strength: 85,

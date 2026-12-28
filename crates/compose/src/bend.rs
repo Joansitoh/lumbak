@@ -25,6 +25,8 @@ const LIGHT: f32 = 0.5;
 /// half a px.
 const PARTS: f32 = 0.18;
 const PARTED: usize = 6;
+/// How much brighter what is behind is seen at the rim, and less and less in those rings: the edge glows with its colours.
+const GLOW: f32 = 1.5;
 /// How far from the pointer the edge shines, px at 100 %, and how much.
 const GLINT: (f32, f32) = (120.0, 0.85);
 /// The surfaces grow by so many px at once: a new size is a new surface.
@@ -279,6 +281,9 @@ impl Bend {
                         None => {
                             let parted = n < PARTED;
                             let brush = if parted { &tools.parted } else { &tools.bent }.CreateBrush()?;
+                            if parted {
+                                brush.Properties()?.InsertScalar(h!("Glow.ExposureValue"), GLOW * (1.0 - n as f32 / PARTED as f32).powf(1.5))?;
+                            }
                             for (map, name, colour) in [("Map", h!("what"), ""), ("Red", h!("red"), "r"), ("Blue", h!("blue"), "b")].into_iter().take(if parted { 3 } else { 1 }) {
                                 brush.SetSourceParameter(name, &shown)?;
                                 let (u, v) = (format!("q.u{colour}{n}"), format!("q.v{colour}{n}"));
@@ -557,6 +562,18 @@ mod tests {
         Ok(())
     }
 
+    /// The rim glows with the colour behind it, and what has none stays dark.
+    #[test]
+    fn its_edge_glows_with_what_is_behind() -> Result<()> {
+        let engine = Engine::new()?;
+        let lit = |r, g, b| over(&engine, (240.0, 60.0, 30.0), false, &[([0.0, 0.0, 400.0, 400.0], Color { A: 255, R: r, G: g, B: b })]);
+        let (blue, black) = (lit(30, 60, 140)?, lit(0, 0, 0)?);
+        let (rim, middle) = (blue.at(170, 51), blue.at(170, 80));
+        assert!(rim[..3].iter().max() > middle[..3].iter().max().map(|v| v + 50).as_ref() && rim[2].abs_diff(rim[0]) > 80, "{rim:?} {middle:?}");
+        assert!(black.at(170, 51)[..3].iter().all(|v| *v < 60), "{:?}", black.at(170, 51));
+        Ok(())
+    }
+
     /// The edge shines more where the pointer is, and as ever far from it.
     #[test]
     fn its_edge_shines_by_the_pointer() -> Result<()> {
@@ -582,7 +599,7 @@ mod tests {
             let middle = dark.iter().sum::<i32>() / dark.len().max(1) as i32;
             assert!((107..113).contains(&middle), "{middle} at {y}");
         }
-        assert!((52..88).all(|y| seen.at(250, y)[1].abs_diff(seen.at(250, 70)[1]) < 4));
+        assert!((52..88).all(|y| seen.at(250, y)[1].saturating_add(4) > seen.at(250, 70)[1]));
         Ok(())
     }
 }

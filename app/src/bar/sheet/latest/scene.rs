@@ -102,10 +102,11 @@ fn painted(at: Box4, from: (f32, f32), wait: u32, draw: impl Fn(&Art) -> Result<
 pub(super) fn stands(hot: Hot, scale: f32) -> Foothold {
     let (mid, foot, side) = match hot {
         Hot::Lumbi => (210.0, 222.0, 236.0),
+        Hot::Quick => (491.0, 57.0, 74.0),
         Hot::Start => (560.0, 45.0, 62.0),
         Hot::Player => (560.0, 56.0, 74.0),
         Hot::Notices => (300.0, 84.0, 84.0),
-        Hot::Colours => (408.0, 74.0, 88.0),
+        Hot::Glass => (408.0, 219.0, 88.0),
         Hot::Carousel => (408.0, 59.0, 76.0),
     };
     Foothold { mid: mid * scale, foot: foot * scale, side: side * scale }
@@ -115,10 +116,11 @@ pub(super) fn stands(hot: Hot, scale: f32) -> Foothold {
 fn ground(hot: Hot) -> (u32, u32, (f32, f32), u32) {
     match hot {
         Hot::Lumbi => (0x0E3A4A, 0x14182E, (210.0, 170.0), 0x35D0D8),
+        Hot::Quick => (0x173A63, 0x101A30, (340.0, 165.0), 0x4F9DFF),
         Hot::Start => (0x2A2760, 0x151631, (408.0, 170.0), 0x6E7BFF),
         Hot::Player => (0x5A2048, 0x1B1230, (300.0, 165.0), 0xFF7A59),
         Hot::Notices => (0x11433A, 0x111B2C, (420.0, 160.0), 0x37D39A),
-        Hot::Colours => (0x3A2A55, 0x17182B, (408.0, 165.0), 0xF3A6FF),
+        Hot::Glass => (0x2B2D52, 0x12142A, (408.0, 165.0), 0xF3A6FF),
         Hot::Carousel => (0x1B3566, 0x11162B, (408.0, 160.0), 0x5AB0FF),
     }
 }
@@ -183,10 +185,11 @@ impl Slide {
 fn things(hot: Hot) -> Vec<Thing> {
     match hot {
         Hot::Lumbi => lumbi(),
+        Hot::Quick => quick(),
         Hot::Start => start(),
         Hot::Player => player(),
         Hot::Notices => notices(),
-        Hot::Colours => colours(),
+        Hot::Glass => glass(),
         Hot::Carousel => carousel(),
     }
 }
@@ -214,6 +217,74 @@ fn lumbi() -> Vec<Thing> {
         })
     }));
     all
+}
+
+/// The panel with its buttons; what is written in the calendar, and where it goes; a list half done; and the panel dressed in a night.
+fn quick() -> Vec<Thing> {
+    const TILES: [&str; 6] = ["\u{E701}", "\u{E702}", "\u{E70B}", "\u{E787}", "\u{E715}", "\u{E8EF}"];
+    // Its buttons and its sliders, on what is there already: a panel so wide, in that colour.
+    let keys = |art: &Art, wide: f32, on: Color, ink: Color| -> Result<()> {
+        let w = (wide - 32.0 - 16.0) / 3.0;
+        for (n, sign) in TILES.into_iter().enumerate() {
+            let (x, y, lit) = (16.0 + (w + 8.0) * (n % 3) as f32, 18.0 + 60.0 * (n / 3) as f32, matches!(n, 0 | 3));
+            art.block([x, y, w, 52.0], 14.0, if lit { on } else { pale(30) })?;
+            art.mid(&art.ink.sign, sign, x + w / 2.0, y + 26.0, if lit { ink } else { WHITE })?;
+        }
+        for (n, (sign, part)) in [("\u{E706}", 0.72), ("\u{E767}", 0.45)].into_iter().enumerate() {
+            let (y, long) = (160.0 + 34.0 * n as f32, wide - 66.0);
+            art.mid(&art.ink.sign, sign, 26.0, y, DIM)?;
+            art.block([48.0, y - 3.0, long, 6.0], 3.0, pale(44))?;
+            art.block([48.0, y - 3.0, long * part, 6.0], 3.0, on)?;
+            art.block([48.0 + long * part - 8.0, y - 8.0, 16.0, 16.0], 8.0, WHITE)?;
+        }
+        Ok(())
+    };
+    let say = crate::say::<&'static str>;
+    let list = [(say("Tent", "Tienda"), true), (say("Torch", "Linterna"), true), (say("Good boots", "Buenas botas"), false)];
+    vec![
+        painted([84.0, 56.0, 262.0, 226.0], (0.0, 30.0), 60, move |art| {
+            art.card([0.0, 0.0, 262.0, 226.0], 24.0)?;
+            keys(art, 262.0, accent::now(), accent::ink(accent::now(), accent::WORDS))
+        }),
+        painted([362.0, 56.0, 258.0, 106.0], (0.0, 24.0), 300, move |art| {
+            art.card([0.0, 0.0, 258.0, 106.0], 20.0)?;
+            art.block([14.0, 14.0, 230.0, 36.0], 12.0, pale(30))?;
+            art.left(&art.ink.bold, say("Dentist tomorrow 15:00", "Dentista mañana 15:00"), 28.0, 32.0, WHITE)
+        }),
+        painted([376.0, 114.0, 230.0, 36.0], (0.0, -30.0), 900, move |art| {
+            art.block([0.0, 6.0, 4.0, 24.0], 2.0, accent::now())?;
+            art.left(&art.ink.bold, say("Dentist", "Dentista"), 14.0, 18.0, WHITE)?;
+            art.mid(&art.ink.small, say("Tomorrow, 15:00", "Mañana, 15:00"), 176.0, 18.0, DIM)
+        }),
+        painted([362.0, 174.0, 258.0, 108.0], (0.0, 24.0), 420, move |art| {
+            art.card([0.0, 0.0, 258.0, 108.0], 20.0)?;
+            for (n, (what, done)) in list.into_iter().enumerate() {
+                let y = 24.0 + 26.0 * n as f32;
+                art.block([18.0, y - 8.0, 16.0, 16.0], 5.0, if done { accent::now() } else { pale(50) })?;
+                if done {
+                    art.mid(&art.ink.small, "✓", 26.0, y, accent::ink(accent::now(), accent::WORDS))?;
+                }
+                art.left(&art.ink.bold, what, 44.0, y, if done { DIM } else { WHITE })?;
+            }
+            art.block([18.0, 94.0, 222.0, 4.0], 2.0, pale(40))
+        }),
+        Thing::Grown { from: [380.0, 268.0, 4.0, 4.0], to: [380.0, 268.0, 148.0, 4.0], round: 2.0, tint: accent::now(), wait: 900, slow: true },
+        painted([636.0, 56.0, 98.0, 226.0], (30.0, 0.0), 560, |art| {
+            art.block([0.0, 0.0, 98.0, 226.0], 22.0, pale(60))?;
+            art.shade([1.0, 1.0, 96.0, 224.0], 21.0, 0x1B1F4B, 0x6A4C9C)?;
+            for (x, y, r) in [(20.0, 26.0, 2.0), (44.0, 16.0, 1.5), (82.0, 62.0, 2.0), (30.0, 74.0, 1.5), (54.0, 46.0, 1.5)] {
+                art.block([x - r, y - r, 2.0 * r, 2.0 * r], r, pale(210))?;
+            }
+            art.block([62.0, 18.0, 22.0, 22.0], 11.0, rgb(0xFFE3A3))?;
+            for (n, sign) in TILES.into_iter().take(4).enumerate() {
+                let (x, y) = (12.0 + 39.0 * (n % 2) as f32, 100.0 + 39.0 * (n / 2) as f32);
+                art.block([x, y, 34.0, 34.0], 17.0, if n == 0 { rgb(0xFFE3A3) } else { pale(46) })?;
+                art.mid(&art.ink.sign, sign, x + 17.0, y + 17.0, if n == 0 { rgb(0x2A2350) } else { WHITE })?;
+            }
+            art.block([14.0, 196.0, 70.0, 6.0], 3.0, pale(50))?;
+            art.block([14.0, 196.0, 44.0, 6.0], 3.0, rgb(0xFFE3A3))
+        }),
+    ]
 }
 
 /// The menu of blocks, which come to their places.
@@ -356,34 +427,36 @@ fn notices() -> Vec<Thing> {
     ]
 }
 
-/// The same bar in one colour and another.
-fn colours() -> Vec<Thing> {
-    const BARS: [(u32, u32); 3] = [(0x6D3BD1, 0xFFD166), (0xD9485F, 0xFFFFFF), (0x12876A, 0x9BF5D3)];
-    let mut all = Vec::new();
-    for (n, (tint, mark)) in BARS.into_iter().enumerate() {
-        let (y, wait) = (74.0 + 62.0 * n as f32, 120 + 190 * n as u32);
-        // (Each lets more through than the one before.)
-        all.push(Thing::Grown { from: [386.0, y, 44.0, 48.0], to: [98.0, y, 620.0, 48.0], round: 24.0, tint: Color { A: [240, 200, 150][n], ..rgb(tint) }, wait, slow: false });
-        all.push(painted([98.0, y, 620.0, 48.0], (0.0, 0.0), wait + 330, move |art| {
-            art.block([22.0, 14.0, 20.0, 20.0], 6.0, rgb(mark))?;
-            art.block([54.0, 21.0, 74.0, 6.0], 3.0, pale(210))?;
-            for i in 0..6 {
-                art.block([212.0 + 34.0 * i as f32, 12.0, 24.0, 24.0], 7.0, pale(if i == 1 { 255 } else { 150 }))?;
-            }
-            art.block([224.0 + 28.0, 40.0, 12.0, 3.0], 1.5, rgb(mark))?;
-            for (i, sign) in ["\u{E701}", "\u{E767}", "\u{E83F}"].into_iter().enumerate() {
-                art.mid(&art.ink.sign, sign, 482.0 + 26.0 * i as f32, 24.0, WHITE)?;
-            }
-            art.mid(&art.ink.small, "9:41", 580.0, 24.0, WHITE)
-        }));
-    }
-    all.push(painted([258.0, 264.0, 300.0, 40.0], (0.0, 18.0), 900, |art| {
-        art.card([0.0, 0.0, 300.0, 40.0], 20.0)?;
-        // Every colour there is, and the knob on one.
-        let all: Vec<(f32, Color)> = [0xFF4D6D, 0xFFB454, 0x37D39A, 0x4F9DFF, 0x9B7BFF, 0xFF4D6D].into_iter().enumerate().map(|(n, tint)| (n as f32 / 5.0, rgb(tint))).collect();
-        washed(art.dc, art.at([18.0, 14.0, 264.0, 12.0], 6.0), &all)?;
-        art.block([200.0, 9.0, 22.0, 22.0], 11.0, WHITE)?;
-        art.block([203.0, 12.0, 16.0, 16.0], 8.0, rgb(0x7F88FF))
+/// The bar over windows of every colour: they are seen through it, dim, and its edge glows with each.
+fn glass() -> Vec<Thing> {
+    const TINTS: [u32; 5] = [0xFF6B81, 0xFFB454, 0x37D39A, 0x4F9DFF, 0x9B7BFF];
+    const BAR: Box4 = [78.0, 218.0, 660.0, 52.0];
+    let mut all: Vec<Thing> = TINTS.into_iter().enumerate().map(|(n, tint)| {
+        let y = [104.0, 70.0, 122.0, 62.0, 96.0][n];
+        painted([98.0 + 128.0 * n as f32, y, 116.0, 286.0 - y], (0.0, 40.0), 60 + 90 * n as u32, move |art| {
+            let h = 286.0 - y;
+            art.block([0.0, 0.0, 116.0, h], 14.0, rgb(tint))?;
+            art.block([14.0, 14.0, 40.0, 6.0], 3.0, pale(220))?;
+            (0..3).try_for_each(|i| art.block([14.0, 34.0 + 14.0 * i as f32, [82.0, 64.0, 74.0][i], 5.0], 2.5, pale(110)))
+        })
+    }).collect();
+    // The colours across the bar, each under its window: so much of them, and so much white or black.
+    let across = |part: f32, with: f32| -> Vec<(f32, Color)> {
+        let mix = |v: u8| (f32::from(v) * part + 255.0 * with) as u8;
+        TINTS.into_iter().enumerate().map(|(n, tint)| ((78.0 + 128.0 * n as f32) / BAR[2], rgb(tint))).map(|(at, c)| (at, Color { A: 255, R: mix(c.R), G: mix(c.G), B: mix(c.B) })).collect()
+    };
+    let (rim, through) = (across(0.7, 0.3), across(0.36, 0.04));
+    all.push(painted(BAR, (0.0, 30.0), 620, move |art| {
+        let [_, _, w, h] = BAR;
+        washed(art.dc, art.at([0.0, 0.0, w, h], h / 2.0), &rim)?;
+        washed(art.dc, art.at([2.0, 2.0, w - 4.0, h - 4.0], h / 2.0 - 2.0), &through)?;
+        art.block([24.0, 16.0, 20.0, 20.0], 6.0, WHITE)?;
+        art.block([58.0, 23.0, 74.0, 6.0], 3.0, pale(210))?;
+        (0..6).try_for_each(|i| art.block([230.0 + 34.0 * i as f32, 14.0, 24.0, 24.0], 7.0, pale(if i == 1 { 255 } else { 150 })))?;
+        for (i, sign) in ["\u{E701}", "\u{E767}", "\u{E83F}"].into_iter().enumerate() {
+            art.mid(&art.ink.sign, sign, 518.0 + 26.0 * i as f32, 26.0, WHITE)?;
+        }
+        art.mid(&art.ink.small, "9:41", 616.0, 26.0, WHITE)
     }));
     all
 }

@@ -1221,9 +1221,15 @@ impl Plan<'_> {
                 let mut rows = vec![
                     (
                         say("Background effect", "Efecto de fondo"),
-                        say("Liquid bends what is behind its edges, like a drop.", "Líquido curva lo que hay detrás de sus bordes, como una gota."),
+                        say("Liquid bends what is behind at its edges and glows with its colors.", "Líquido curva lo que hay detrás en sus bordes y brilla con sus colores."),
                         Control::Words(&effects),
                         ours,
+                    ),
+                    (
+                        say("Light that follows the mouse", "Luz que sigue al ratón"),
+                        say("With Liquid, the edge also shines where you point.", "Con Líquido, el borde brilla también por donde pasas."),
+                        Control::Switch(chosen.pointer_light, Some(with(&|s| s.pointer_light ^= true))),
+                        ours && liquid,
                     ),
                     (
                         say("Background color", "Color de fondo"),
@@ -1257,7 +1263,7 @@ impl Plan<'_> {
                     ),
                 ];
                 if !ours {
-                    rows.drain(1..3); // (Windows' looks have their own colours)
+                    rows.drain(1..4); // (Windows' looks have their own colours)
                 }
                 self.rows(x, y, inner, &rows)?
             }
@@ -3146,7 +3152,7 @@ mod tests {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };
-                let asleep = |s: &Settings| (s.islands_glass, (s.corners, s.overflow), (s.pill_notifications, s.notices_full_screen, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock, s.clock_in_status, s.notifications), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), (s.order, s.lock_bar), s.resume_apps);
+                let asleep = |s: &Settings| ((s.islands_glass, s.pointer_light), (s.corners, s.overflow), (s.pill_notifications, s.notices_full_screen, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock, s.clock_in_status, s.notifications), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), (s.order, s.lock_bar), s.resume_apps);
                 assert!(asleep(to) == asleep(&from), "{}", entry.name);
                 // What a click would change, all together.
                 read.screens = if to.screens != from.screens { to.screens } else { read.screens };

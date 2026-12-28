@@ -29,14 +29,15 @@ const STAYS: u32 = 7000;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Hot {
     Lumbi,
+    Quick,
     Start,
+    Glass,
     Player,
     Notices,
-    Colours,
     Carousel,
 }
 
-const HOT: [Hot; 6] = [Hot::Lumbi, Hot::Start, Hot::Player, Hot::Notices, Hot::Colours, Hot::Carousel];
+const HOT: [Hot; 7] = [Hot::Lumbi, Hot::Quick, Hot::Start, Hot::Glass, Hot::Player, Hot::Notices, Hot::Carousel];
 
 /// What a button asks for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -63,9 +64,13 @@ impl Hot {
                 "", "Lumbi", say("Meet Lumbi", "Te presento a Lumbi"),
                 say("Tell your PC what to do, out loud or in writing: open an app, change the volume, set a timer. With your AI, it goes much further.", "Dile a tu PC qué hacer, de viva voz o por escrito: abrir una app, cambiar el volumen, poner un temporizador. Con tu IA llega mucho más lejos."),
             ],
+            Hot::Quick => [
+                "\u{E9E9}", say("Quick", "Rápidos"), say("Quick settings that do much more", "Unos ajustes rápidos que dan para mucho más"),
+                say("Notes, a calendar you write in as you speak, your mail, a calculator and the volume of each app, without leaving the panel. And ten themes to dress it in.", "Notas, un calendario en el que escribes como hablas, tu correo, una calculadora y el volumen de cada app, sin salir del panel. Y diez temas para vestirlo."),
+            ],
             Hot::Start => [
-                "\u{E80A}", say("Start menu", "Menú Inicio"), say("A Start menu made by you", "Un menú Inicio hecho por ti"),
-                say("Build it with blocks: your apps, the calendar, music, a timer. Begin with a template, drag them around and make it as wide as you like.", "Móntalo con bloques: tus apps, el calendario, la música, un temporizador. Empieza con una plantilla, arrástralos y hazlo tan ancho como quieras."),
+                "\u{E80A}", say("Start menu", "Menú Inicio"), say("A Start menu made by you, that finds it all", "Un menú Inicio hecho por ti, que lo encuentra todo"),
+                say("Build it with blocks: your apps, the calendar, music, a timer. And type to find apps, settings, files and folders, even by what is written inside.", "Móntalo con bloques: tus apps, el calendario, la música, un temporizador. Y escribe para encontrar apps, ajustes, archivos y carpetas, hasta por lo que llevan dentro."),
             ],
             Hot::Player => [
                 "\u{E8D6}", say("Player", "Reproductor"), say("Your music, wherever you want it", "Tu música, donde tú quieras"),
@@ -75,9 +80,9 @@ impl Hot {
                 "\u{EA8F}", say("Notifications", "Notificaciones"), say("Notifications you answer right there", "Notificaciones que respondes ahí mismo"),
                 say("They grow out of the main pill, over full-screen apps too. The ones of each app go together, and codes are copied with a click.", "Salen de la píldora principal, también sobre apps a pantalla completa. Las de cada app van juntas y los códigos se copian con un clic."),
             ],
-            Hot::Colours => [
-                "\u{E790}", say("Colors", "Colores"), say("The bar, in your color", "La barra, de tu color"),
-                say("Choose the background of the bar, its panels and its menus, and how much of what is behind shows through.", "Elige el fondo de la barra, sus paneles y sus menús, y cuánto se ve de lo que hay detrás."),
+            Hot::Glass => [
+                "\u{E790}", say("Glass", "Cristal"), say("Liquid glass, lit by what is behind", "Cristal líquido, encendido por lo que hay detrás"),
+                say("Its edges bend your windows, split their colors and glow with them, and it is much lighter on your PC. Or give the bar the color you want.", "Sus bordes curvan tus ventanas, separan sus colores y brillan con ellos, y es mucho más ligero para tu PC. O dale a la barra el color que quieras."),
             ],
             Hot::Carousel => [
                 "\u{E7C4}", "Alt + Tab", say("Alt + Tab, in depth", "Alt + Tab, en profundidad"),
@@ -93,7 +98,8 @@ impl Hot {
             Hot::Start => Tab::Start,
             Hot::Player => Tab::Content,
             Hot::Notices => Tab::Notices,
-            Hot::Colours => Tab::Look,
+            Hot::Quick => Tab::Clock,
+            Hot::Glass => Tab::Look,
             Hot::Carousel => Tab::Switcher,
         };
         entries().iter().position(|entry| entry.tab == tab).unwrap_or(0)
@@ -188,17 +194,20 @@ fn plan<'a>(n: usize, on: usize, all: bool, texts: &'a [Text; 7], scale: f32, si
             plan.spots.push((place, Act::Latest(ask)));
         }
         STRIP => {
-            let gap = plan.px(8.0);
-            let wide = ((at.w - gap * (HOT.len() - 1) as f32) / HOT.len() as f32).floor();
+            // (Each as wide as its name asks for, and all of them the whole strip.)
+            let (gap, icon, apart) = (plan.px(6.0), plan.px(18.0), plan.px(7.0));
+            let own = HOT.iter().map(|hot| Ok(icon + apart + plan.wide(Pen::Face, hot.told()[1])?)).collect::<Result<Vec<f32>>>()?;
+            let more = (at.w - gap * (HOT.len() - 1) as f32 - own.iter().sum::<f32>()) / HOT.len() as f32;
+            let mut left = 0.0f32;
             for (i, hot) in HOT.into_iter().enumerate() {
                 let [sign, name, ..] = hot.told();
-                let place = Shape { x: (wide + gap) * i as f32, y: 0.0, w: wide, h: at.h, r: at.h / 2.0 };
+                let place = Shape { x: left.round(), y: 0.0, w: (own[i] + more).floor(), h: at.h, r: at.h / 2.0 };
+                left += own[i] + more + gap;
                 plan.fill(place, RAISED);
                 if i == on {
                     plan.moving.push(Moving { at: place, opacity: 1.0, knob: false });
                 }
-                let (icon, apart) = (plan.px(18.0), plan.px(8.0));
-                let x = place.x + ((wide - icon - apart - plan.wide(Pen::Face, name)?) / 2.0).round();
+                let x = place.x + (more / 2.0).round();
                 if hot == Hot::Lumbi {
                     plan.logos.push((Emblem::Lumbi, (x, mid - icon / 2.0), icon, 1.0));
                 } else {
@@ -851,7 +860,7 @@ mod tests {
         click(&mut open, Ask::Hot(1))?;
         assert_eq!(open.on, 1);
         keep(&open, "latest-on-its-way", 110)?;
-        assert!(matches!(click(&mut open, Ask::Page(HOT[1].page()))?, Said::Look(7)));
+        assert!(matches!(click(&mut open, Ask::Page(HOT[1].page()))?, Said::Look(at) if at == HOT[1].page()));
         click(&mut open, Ask::All(true))?;
         assert!(open.all && open.body.stage.is_none());
         keep(&open, "latest-all", 700)?;
