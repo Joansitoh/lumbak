@@ -207,7 +207,7 @@ pub(super) fn hidden(c: char) -> bool {
 }
 
 /// One line that shows all it has: no control characters, none that turn the text around or that aren't seen, and an end.
-pub(super) fn clean(text: &str, most: usize) -> String {
+pub fn clean(text: &str, most: usize) -> String {
     let mut out = String::new();
     let mut letters = 0;
     for c in text.chars().filter(|c| !hidden(*c)) {

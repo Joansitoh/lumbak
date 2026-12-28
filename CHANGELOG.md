@@ -22,6 +22,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 ### Fixed
 
 - In a narrow music block of the Start menu, the times no longer run into the buttons.
+- What a page calls its video can be a whole post, with several lines (on X, for one): it is now one line in the main pill, the player and the previews.
 - With several monitors, liquid glass shows the wallpaper behind it as it is, no longer stretched.
 
 ## 2.1.1

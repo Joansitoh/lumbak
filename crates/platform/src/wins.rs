@@ -194,7 +194,8 @@ pub fn list_windows(keys: &mut HashMap<isize, String>) -> Snapshot {
 fn text(h: HWND) -> String {
     let mut buf = [0u16; 512];
     let n = unsafe { GetWindowTextW(h, &mut buf) } as usize;
-    String::from_utf16_lossy(&buf[..n])
+    // (In one line, whatever the program has put in it.)
+    lumbak_core::mail::header::clean(&String::from_utf16_lossy(&buf[..n]), 512)
 }
 
 pub(crate) fn class(h: HWND) -> String {

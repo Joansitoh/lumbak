@@ -94,9 +94,14 @@ pub fn now() -> Option<Track> {
         let s = session()?;
         let p = s.TryGetMediaPropertiesAsync()?.join()?;
         let app = app(&s.SourceAppUserModelId()?.to_string());
-        Ok(Track { title: p.Title()?.to_string(), artist: p.Artist()?.to_string(), app, ..state(&s)? })
+        Ok(Track { title: named(&p.Title()?), artist: named(&p.Artist()?), app, ..state(&s)? })
     };
     read().ok().filter(|t| !t.title.is_empty() || !t.artist.is_empty())
+}
+
+/// What a page calls what it plays may be a whole post, with its lines: here it is one, and no longer than anybody reads.
+fn named(name: &HSTRING) -> String {
+    lumbak_core::mail::header::clean(&name.to_string_lossy(), 300)
 }
 
 /// The cheap half, what changes while a track plays; its names are left empty.
@@ -522,6 +527,12 @@ mod tests {
             rate: 1.0,
             read,
         }
+    }
+
+    #[test]
+    fn a_name_is_one_line() {
+        assert_eq!(named(&"A whole post,\r\n\nof several\tlines\u{2028}and more".into()), "A whole post, of several lines and more");
+        assert_eq!(named(&"long ".repeat(1000).into()).chars().count(), 299);
     }
 
     #[test]
