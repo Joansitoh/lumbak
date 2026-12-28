@@ -305,6 +305,7 @@ notifications alike.
 | Screenshot, cast, project | Open Windows' own | `ms-screenclip:`; the other two addresses aren't documented, and are Windows 10's own | Always |
 | System, AI usage, peripherals | Their subview: the panel of that widget, also when it isn't on the bar | The widget's own lines (`Bar::in_subview`) | Only once added. Not in the looks of Windows |
 | Mail | Its subview: the last messages of the user's mailboxes. In its corner, how many are unread | `app/src/mail.rs` (see *The mailboxes*) | Only once added. Not in the looks of Windows |
+| Passwords | Its subview: what is in the user's password manager, found and copied | `Holds` of `app/src/bar/quick/subview/vault.rs` (see [PASSWORDS](PASSWORDS.md)) | Only once added. Not in the looks of Windows |
 | Calculator, notes, calendar | Their subview | Ours (below) | The same |
 
 A shortcut has a small mark in its corner: it never looks like a switch. An address is a fixed text of ours. One that switches shows it at
@@ -393,6 +394,9 @@ stays under the head while the messages roll.
   the browser: the web page of its provider, one of the fixed ones of `core::mail::PROVIDERS`, and nothing that a message says. One of another domain has no such key.
 - *The text* is asked for as the page opens (`Mail::reads`) and dropped as it shuts. Until it is here the page says so, and what fails is said there with a key to try again. It is
   only text: a link in it can't be clicked.
+
+*The passwords'* (`app/src/bar/quick/subview/vault.rs`, and `vault/page.rs`, how it is painted) are told in [PASSWORDS](PASSWORDS.md). The lines to write in, the cards, the switches and the buttons are the
+mail's too (`subview/form.rs`). Of its list only the rows in sight and a screen at each side are laid: rolling lays others when it comes near their end (`quick_rolls`).
 
 *The volume mixer* is the second half of the sound's subview, under the outputs: a row for each app that holds a session on the default output, with its icon, its
 name, its own slider and a glyph that mutes it, Windows' own sounds after them, and at its end Windows' own mixer, for what this one doesn't do (another

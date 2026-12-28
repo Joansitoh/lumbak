@@ -258,7 +258,7 @@ impl Tiles {
         // The box its icon is in the middle of.
         let holds = circle.max(sign.0);
         let pad = px(self.pad);
-        let ends = if arrow { px(self.pad + 20.0) } else { pad };
+        let ends = if arrow { px(self.pad + 18.0) } else { pad };
         // (The room of an icon of the usual size: names are one under another whatever their icons.)
         let cell = px(20.0).max(holds);
         let two = |x: f32, y: f32, room: f32| [Place { x, y, w: room, h: name.1 }, Place { x, y: y + name.1, w: room, h: state.1 }];

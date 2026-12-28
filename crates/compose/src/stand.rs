@@ -165,6 +165,12 @@ impl Piece {
     pub fn size(&self, from: f32, to: f32, swing: Swing) -> Result<()> {
         let visual = self.surface.visual();
         visual.SetCenterPoint(Vector3::default())?;
+        if from == to {
+            // (A spring with no way to go leaves one of the two as it was.)
+            [h!("Scale.X"), h!("Scale.Y")].iter().try_for_each(|name| visual.StopAnimation(name))?;
+            *self.times.borrow_mut() = Motion::rest(to);
+            return visual.SetScale(Vector3 { X: to, Y: to, Z: 1.0 });
+        }
         for name in [h!("Scale.X"), h!("Scale.Y")] {
             let mut times = Motion::rest(from);
             visual.StartAnimation(name, &swing.spring(&visual.Compositor()?, &mut times, to, 1.0)?)?;

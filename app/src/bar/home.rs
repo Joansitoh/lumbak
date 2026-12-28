@@ -250,6 +250,9 @@ pub enum Spot {
     Mode(Mode),
     /// And in the mail's, all it has.
     Mail(super::quick::Act),
+    /// And in the passwords'; and the code the pill offers.
+    Vault(super::quick::vault::Act),
+    Code,
     /// A key of the calculator.
     Calc(lumbak_core::calc::Key),
     /// Something of the notes, and of the calendar: a day of any month too.

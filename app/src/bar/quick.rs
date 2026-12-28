@@ -21,14 +21,14 @@ pub(super) mod brief;
 mod subview;
 pub use subview::notes::beam;
 
-pub use subview::{agenda::What as Planned, keys, mail::{self, Act}, themes};
+pub use subview::{agenda::What as Planned, keys, mail::{self, Act}, themes, vault};
 use super::home::{along, chip, sign};
 use super::*;
 use crate::mixer::{ICON, Playing};
 use crate::desk::Does as OnDesk;
 use crate::plan::Does as OnPlan;
 use super::start::{Pick, Touch};
-use lumbak_compose::{Level, Piece, Reveal, Stand, Swing, leave_in};
+use lumbak_compose::{Level, Piece, Reveal, Ring, Stand, Swing, leave_in};
 use lumbak_core::blocks::Kind;
 use lumbak_core::calc::Calc;
 use lumbak_core::order;
@@ -166,6 +166,8 @@ enum Key {
     Unkey,
     /// What is in the mail's.
     Mail(mail::Bit),
+    /// And in the passwords'.
+    Vault(vault::Bit),
 }
 
 impl Key {
@@ -189,7 +191,13 @@ enum Inside {
     /// The card under some rows of a subview, as high as they are.
     Card(Plate),
     /// A line to write in.
-    Line(mail::Line),
+    Line(subview::form::Line),
+    /// What an entry of a vault says: all but its user, and that, which gives its place to what was copied, or not.
+    Entry(Surface, Surface, bool),
+    /// What empties as time goes by.
+    Ring { _left: Level, _ring: Ring },
+    /// A code: whether it is the one after, and so smaller.
+    Next(bool),
     /// A switch's colour and its knob, and whether it is on.
     Switch(Plate, Plate, bool),
     /// The button at the end of a subview's head, while what it asks for is being done.
@@ -373,6 +381,7 @@ pub(super) struct Pieces {
     came: Option<Instant>,
     body: Option<subview::Body>,
     mail: mail::Desk,
+    pub(super) vault: vault::Desk,
     /// Whose keys are being chosen, and how that goes.
     desk: keys::Desk,
     /// What can be clicked in its head.
@@ -408,7 +417,7 @@ impl Pieces {
         // (The chosen one comes when it is told how things are.)
         let style = Rc::new(Style::new(painter, style::Wants::new(&Default::default(), flat, scale), (1.0, 1.0))?);
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, mail: mail::Desk::default(), desk: Default::default(), heads: Vec::new(), telling: false, calc: Calc::default(), briefs: Default::default(), editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, style, inked: None })
+        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, mail: mail::Desk::default(), vault: vault::Desk::default(), desk: Default::default(), heads: Vec::new(), telling: false, calc: Calc::default(), briefs: Default::default(), editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, style, inked: None })
     }
 
     /// A subview has just been opened, and what is in it is still to be seen: whatever is told of it now is there from the start.
@@ -432,6 +441,7 @@ impl Pieces {
         (self.held, self.view, self.page, self.shown) = (None, None, 0, 0);
         (self.editing, self.shelf, self.racked, self.taken) = (false, 0, 0, None);
         self.mail.shut();
+        self.vault.shut();
         self.point(None)
     }
 
@@ -446,7 +456,7 @@ impl Pieces {
         if let Some(body) = &self.body {
             body.near(spot)?;
         }
-        let spot = spot.filter(|s| self.held.is_none() && !matches!(s, Spot::Volume | Spot::Bright(_) | Spot::App(_) | Spot::Black | Spot::Desk(OnDesk::Text | OnDesk::Search | OnDesk::Name) | Spot::Plan(OnPlan::Write)));
+        let spot = spot.filter(|s| self.held.is_none() && !matches!(s, Spot::Volume | Spot::Bright(_) | Spot::App(_) | Spot::Black | Spot::Desk(OnDesk::Text | OnDesk::Search | OnDesk::Name) | Spot::Plan(OnPlan::Write) | Spot::Vault(vault::Act::Slot(_))));
         if spot == self.hot {
             return Ok(());
         }
@@ -546,6 +556,13 @@ struct Laying<'a> {
 impl Laying<'_> {
     /// The piece `key` at that place: the one there was, or a new one, painted now and never again.
     fn piece(&mut self, key: Key, at: Shape, draw: impl FnOnce(&Context) -> Result<()>) -> Result<&mut Part> {
+        let mut draw = Some(draw);
+        self.places(key, at, &mut |dc| draw.take().map_or(Ok(()), |draw| draw(dc)))
+    }
+
+    /// (Once in the program, as `Surface::paint`.)
+    #[inline(never)]
+    fn places(&mut self, key: Key, at: Shape, draw: &mut dyn FnMut(&Context) -> Result<()>) -> Result<&mut Part> {
         let part = match self.old.iter().position(|p| p.key == key) {
             Some(i) => Part { at, new: false, ..self.old.swap_remove(i) },
             None => {
@@ -604,6 +621,7 @@ pub(super) fn told(tile: Tile) -> (&'static str, &'static str) {
             (glyph, name)
         }),
         Tile::Mail => ("\u{E715}", say("Mail", "Correo")),
+        Tile::Vault => ("\u{E8D7}", say("Passwords", "Contraseñas")),
         Tile::Theme => ("\u{E790}", say("Theme", "Tema")),
         Tile::Keys => (KEYED, say("Shortcut", "Atajo")),
         Tile::Calc => ("\u{E8EF}", say("Calculator", "Calculadora")),
@@ -944,6 +962,9 @@ impl Bar {
         self.quick.view = self.quick.view.filter(|tile| !self.quick.editing && q.state.views(*tile));
         if self.quick.view != Some(Tile::Mail) {
             self.quick.mail.shut();
+        }
+        if self.quick.view != Some(Tile::Vault) {
+            self.quick.vault.shut();
         }
         if let Some(tile) = self.quick.view {
             return self.subview(painter, q, tile);

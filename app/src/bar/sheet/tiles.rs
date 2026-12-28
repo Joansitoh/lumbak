@@ -29,6 +29,7 @@ fn about(tile: Tile) -> &'static str {
         Tile::Devices => say("Their batteries, also without the widget.", "Sus baterías, también sin su widget."),
         Tile::Theme | Tile::Keys => "",
         Tile::Mail => say("Your last messages and how many are unread.", "Tus últimos mensajes y cuántos hay sin leer."),
+        Tile::Vault => say("Finds and copies the passwords of your Bitwarden.", "Busca y copia las contraseñas de tu Bitwarden."),
         Tile::Calc => say("A calculator in the panel, by mouse or keyboard.", "Una calculadora en el panel, con ratón o teclado."),
         Tile::Notes => say("Your notes in the panel, with checklists and reminders.", "Tus notas en el panel, con listas y recordatorios."),
         Tile::Agenda => say("What you have each day, with reminders.", "Lo que tienes cada día, con recordatorios."),

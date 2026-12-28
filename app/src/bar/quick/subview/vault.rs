@@ -1,0 +1,1120 @@
+//! The passwords' subview: the user's vaults, searched all at once; an entry with what it has; a new password; the vaults, each with
+//! how it is; and connecting one. The head and the search stay, what is under them rolls, and at the foot stays what is done with all
+//! of them. Who holds the vaults is a [`Holds`]: here they are only shown, and what the user wants of them is asked of that.
+//!
+//! **All of it is secret** (docs/PASSWORDS.md). What is typed as a password is a dot for each letter, and is handed over in a
+//! [`Secret`] and wiped. What an entry keeps is opened to be painted or copied and dropped there and then: no piece's [`Key`] has
+//! it, nor a name, only which entry it is ([`At::tag`]) and which time it was shown. At most one is shown, and not for long. A
+//! vault that locks takes its rows, its index and its pictures with it. Nothing here is printed, nor could be: [`Act`] has only
+//! places and kinds.
+mod page;
+
+pub(in crate::bar) use page::Bit;
+
+use super::form::{CORNER, HUES, IN, WARNS};
+use super::*;
+use lumbak_core::field::{Field as Line, Way};
+use lumbak_core::mail::told::{hue, letter};
+use lumbak_core::pill::Code;
+use lumbak_core::vault::find::{self, At, Group, Index};
+use lumbak_core::vault::{Ask, COPIED, Entry as Item, Fail, Field, Held, Kind as Of, Secret, Server, Stage, Step, Told as Vault, make};
+use std::cell::RefCell;
+use std::hash::RandomState;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::SystemTime;
+
+/// Who holds the user's vaults.
+pub trait Holds {
+    /// All there are, in the user's order; and with `id` 0 the one that is being connected, while it is. Open is one with `held`: one
+    /// that is being brought again, or whose master password is checked, is `Stage::Working` and still has it.
+    fn told(&self) -> Vec<Vault>;
+    /// What the user asks of that vault: 0, of the one being connected. It answers at once by what it tells (`Stage::Working`, with no
+    /// `fail` and nothing `checked`), and what comes later is said with `WM_VAULT`. `Ask::Connect` of an account there is already signs it in again.
+    fn asks(&mut self, id: u32, what: Ask);
+    /// `WM_VAULT` came: what its threads left is taken in.
+    fn came(&mut self);
+}
+
+/// Nobody does yet: nothing is connected, and connecting says that there is no connection.
+#[derive(Default)]
+pub struct Nobody(Option<Fail>);
+
+impl Holds for Nobody {
+    fn told(&self) -> Vec<Vault> {
+        self.0.map(|fail| Vault { id: 0, name: BITWARDEN.into(), stage: Stage::Nothing, fail: Some(fail), checked: false, hello: None, held: None }).into_iter().collect()
+    }
+
+    fn asks(&mut self, _: u32, what: Ask) {
+        self.0 = matches!(what, Ask::Connect { .. }).then_some(Fail::Offline);
+    }
+
+    fn came(&mut self) {}
+}
+
+/// The code that `key` gives at that moment (s since 1970), how much is left of it and how long each lasts, s.
+fn digits(key: &Secret, at: u64) -> Option<(Secret, u64, u64)> {
+    let codes = lumbak_core::vault::totp::Codes::read(key.text())?;
+    let now = codes.at(&lumbak_platform::cng::Cng, at)?;
+    Some((now.code, now.left.into(), codes.period.into()))
+}
+
+const BITWARDEN: &str = "Bitwarden";
+/// The most that is written in a line, in bytes; and in one for a password.
+const LONG: usize = 320;
+const PASSWORD: usize = 512;
+/// A shown password hides by itself.
+const SHOWN: Duration = Duration::from_secs(10);
+/// What was copied and doesn't go from the clipboard is said for so long.
+const SAID: Duration = Duration::from_secs(3);
+/// A code in its last seconds, when the one after is told too.
+const LAST: u64 = 5;
+/// For how long the pill offers the code of the password that was copied.
+const OFFERED: Duration = Duration::from_secs(60);
+/// What is gone from the page may still be fading: until then no capture has it.
+const FADES: Duration = Duration::from_millis(600);
+/// How long a new password is, to begin with.
+const LONG_ENOUGH: usize = 20;
+
+/// Which entry is which, in this run of the program and no other.
+static SEED: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+/// Something said to be copied wasn't.
+static LOST: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    /// The entries last used, the last one first, by their tags: only in memory, and it says nothing of what they are.
+    static LATELY: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Since 1970.
+fn now() -> Duration {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default()
+}
+
+/// What was asked for goes to the clipboard, off the loop. `hides`: out of Windows' history, and gone from there in 30 s though the panel is
+/// shut. In a trial, and in a test, the user's stays as it is.
+fn copies(what: Secret, hides: bool) {
+    if crate::only_said() {
+        return;
+    }
+    std::thread::spawn(move || {
+        use lumbak_platform::clipboard;
+        let copied = if hides { clipboard::copy_secret(what.text()).map(Some) } else { clipboard::copy(what.text()).map(|_| None) };
+        drop(what);
+        match copied {
+            Ok(Some(number)) => {
+                std::thread::sleep(Duration::from_secs(COPIED));
+                clipboard::forget(number);
+            }
+            Ok(None) => {}
+            Err(_) => {
+                LOST.store(true, Relaxed);
+                crate::post(crate::WM_VAULT);
+            }
+        }
+    });
+}
+
+/// In the order they are from left to right.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd)]
+enum Page {
+    /// The only vault there is, locked; or one of several.
+    Unlock(u32),
+    #[default]
+    List,
+    Item,
+    Make,
+    Vaults,
+    /// Which manager; its server, the address and the master password; its second step; and the API key.
+    Choose,
+    Connect,
+    Step,
+    Key,
+}
+
+/// A line to write in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Slot {
+    Search,
+    Server,
+    Email,
+    Master,
+    Step,
+    Id,
+    Key,
+}
+
+/// What a click in the subview does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    /// The manager is chosen; and which server it is on: .com, .eu or the user's own.
+    Manager,
+    Server(usize),
+    Slot(Slot),
+    /// On with what is written, or with the entry chosen.
+    Go,
+    /// The page where the API key is.
+    Web,
+    Hello(u32),
+    UseHello(u32, bool),
+    /// To what opens that vault.
+    Open(u32),
+    /// An entry, by its place in the list; and of the open one, what is copied, shown or opened.
+    Row(usize),
+    Copy(Field),
+    Eye(Field),
+    Site(usize),
+    /// A new password: the page, another one, one longer or shorter, and that one copied.
+    Make,
+    Another,
+    Longer(bool),
+    CopyMade,
+    Sync,
+    Lock,
+    Vaults,
+    /// That vault goes from this PC, at the second press.
+    Forget(u32),
+    /// To connect one.
+    Add,
+    Back,
+}
+
+impl Act {
+    /// What a key with only its sign is for.
+    pub fn called(self) -> Option<&'static str> {
+        let say = crate::say::<&'static str>;
+        Some(match self {
+            Act::Copy(_) => say("Copy", "Copiar"),
+            Act::Eye(_) => say("Show or hide", "Mostrar u ocultar"),
+            Act::Site(_) => say("Open the website", "Abrir el sitio web"),
+            Act::Make => say("New password", "Contraseña nueva"),
+            Act::Sync => say("Update now", "Actualizar ahora"),
+            Act::Lock => say("Lock", "Cerrar con llave"),
+            Act::Vaults => say("Your managers", "Tus gestores"),
+            Act::Longer(true) => say("Longer", "Más larga"),
+            Act::Longer(false) => say("Shorter", "Más corta"),
+            _ => return None,
+        })
+    }
+}
+
+/// What an [`Act`] leaves for the loop.
+pub enum Asked {
+    Nothing,
+    /// That page opens, and the panel stays for what is brought from it.
+    Page(String),
+    /// That one, and the panel goes.
+    Web(String),
+}
+
+/// What is written in the pages that ask for something.
+struct Form {
+    /// Which server, of the three.
+    server: usize,
+    own: Line,
+    email: Line,
+    master: Line,
+    step: Line,
+    id: Line,
+    key: Line,
+    on: Slot,
+    /// It can't even be asked.
+    fail: Option<Fail>,
+}
+
+impl Default for Form {
+    fn default() -> Self {
+        let (line, secret) = (|| Line::long(LONG), || Line::secret(PASSWORD));
+        Form { server: 0, own: line(), email: line(), master: secret(), step: secret(), id: line(), key: secret(), on: Slot::Search, fail: None }
+    }
+}
+
+/// An entry that is open.
+#[derive(Clone, Copy)]
+struct Opened {
+    at: At,
+    /// The master password was asked for once more, and was that.
+    passed: bool,
+    /// What the user wanted when it was asked for; and it is being looked at.
+    wants: Option<Act>,
+    asks: bool,
+}
+
+/// What is shown of an entry, for a while; `n`, of all that have been.
+#[derive(Clone, Copy)]
+struct Shown {
+    field: Field,
+    until: Instant,
+    n: u32,
+}
+
+/// What was copied, of which entry (none: a new password).
+#[derive(Clone, Copy)]
+struct Copied {
+    tag: Option<u64>,
+    field: Field,
+    /// It goes from the clipboard then.
+    hides: bool,
+    until: Instant,
+    n: u32,
+}
+
+/// What it showed the last time it was laid.
+#[derive(Clone, Copy, PartialEq)]
+struct Laid {
+    page: Page,
+    /// The entry that was open.
+    open: Option<u64>,
+}
+
+/// What the subview has, while it is open.
+pub(in crate::bar) struct Desk {
+    page: Page,
+    told: Vec<Vault>,
+    /// It has been told of them since it opened.
+    heard: bool,
+    index: Index,
+    query: Line,
+    found: Vec<(Group, At)>,
+    chosen: usize,
+    form: Form,
+    /// Something was written since what was asked for failed: it isn't said any more.
+    hushed: bool,
+    /// The line that shakes its head, the next time it is laid.
+    shakes: Option<Slot>,
+    open: Option<Opened>,
+    shown: Option<Shown>,
+    copied: Option<Copied>,
+    /// The vault just connected, which could be opened with Windows Hello.
+    offers: Option<u32>,
+    armed: Option<u32>,
+    /// The second step was left for the page before: the one being connected is to be forgotten.
+    leaves: bool,
+    /// A new password, while its page is open; and how long.
+    made: Option<(Secret, u32)>,
+    long: usize,
+    /// How many times something was shown, copied or made; and how many the vaults were told anew: what was painted of before is of another.
+    n: u32,
+    epoch: u64,
+    laid: Option<Laid>,
+    /// How far down the list was when an entry was opened, and how high the panel has been with it, px.
+    at: f32,
+    tall: f32,
+    /// The list goes to its top, or to where the chosen one is seen; it only rolls; and where it has been in the last moment, px.
+    tops: bool,
+    seeks: bool,
+    rolls: bool,
+    trail: Option<(page::Span, f32, Instant)>,
+    /// What the pill offers, which is of use though the page is shut: the entry whose password was copied, and its digits.
+    offer: Option<At>,
+    pub pill: Option<Secret>,
+    /// No capture has the window it is on; and until when, once there is nothing secret there.
+    veiled: bool,
+    fades: Option<Instant>,
+    /// In a test, what time it is.
+    #[cfg(test)]
+    time: Option<Duration>,
+}
+
+impl Default for Desk {
+    fn default() -> Self {
+        Desk {
+            page: Page::List,
+            told: Vec::new(),
+            heard: false,
+            index: Index::default(),
+            query: Line::long(LONG),
+            found: Vec::new(),
+            chosen: 0,
+            form: Form::default(),
+            hushed: false,
+            shakes: None,
+            open: None,
+            shown: None,
+            copied: None,
+            offers: None,
+            armed: None,
+            leaves: false,
+            made: None,
+            long: LONG_ENOUGH,
+            n: 0,
+            epoch: 0,
+            laid: None,
+            at: 0.0,
+            tall: 0.0,
+            tops: false,
+            seeks: false,
+            rolls: false,
+            trail: None,
+            offer: None,
+            pill: None,
+            veiled: false,
+            fades: None,
+            #[cfg(test)]
+            time: None,
+        }
+    }
+}
+
+impl Desk {
+    fn now(&self) -> Duration {
+        #[cfg(test)]
+        if let Some(time) = self.time {
+            return time;
+        }
+        now()
+    }
+
+    /// The subview opens: at the list, and at what is there of it once it is told.
+    pub fn opens(&mut self) {
+        if self.told.is_empty() {
+            self.page = Page::List;
+        }
+    }
+
+    /// It is gone, and all that was in it. (Not what the pill offers.)
+    pub fn shut(&mut self) {
+        if !self.heard && self.told.is_empty() && self.laid.is_none() {
+            return;
+        }
+        *self = Desk { long: self.long, epoch: self.epoch, n: self.n, offer: self.offer, pill: self.pill.take(), veiled: self.veiled, fades: self.fades, #[cfg(test)] time: self.time, ..Desk::default() };
+    }
+
+    /// The user's own: not the one that is being connected.
+    fn mine(&self) -> impl Iterator<Item = &Vault> {
+        self.told.iter().filter(|one| one.id != 0)
+    }
+
+    fn vault(&self, id: u32) -> Option<&Vault> {
+        self.told.iter().find(|one| one.id == id)
+    }
+
+    fn held(&self, id: u32) -> Option<&(dyn Held + Send + Sync)> {
+        self.vault(id)?.held.as_deref()
+    }
+
+    fn entry(&self, at: At) -> Option<&Item> {
+        self.held(at.vault)?.entries().get(at.entry)
+    }
+
+    /// Of which vault is what the page asks for.
+    fn asked(&self) -> u32 {
+        match self.page {
+            Page::Unlock(id) => id,
+            Page::Item => self.open.map_or(0, |open| open.at.vault),
+            _ => 0,
+        }
+    }
+
+    /// That one is thinking.
+    fn works(&self) -> bool {
+        self.vault(self.asked()).is_some_and(|one| one.stage == Stage::Working) && (self.page != Page::Item || self.open.is_some_and(|open| open.asks))
+    }
+
+    /// Why what the page asked for didn't go.
+    fn fails(&self) -> Option<Fail> {
+        self.form.fail.or_else(|| self.vault(self.asked()).and_then(|one| one.fail)).filter(|_| !self.hushed)
+    }
+
+    /// To the page before. False: there is none.
+    pub fn back(&mut self) -> bool {
+        let several = self.mine().count() > 1;
+        (self.shown, self.armed, self.made) = (None, None, None);
+        let to = match self.page {
+            Page::Unlock(_) if several => Page::List,
+            Page::Item | Page::Make | Page::Vaults => Page::List,
+            Page::Choose if self.mine().next().is_some() => Page::Vaults,
+            Page::Connect => Page::Choose,
+            Page::Step | Page::Key => Page::Connect,
+            Page::Unlock(_) | Page::List | Page::Choose => return false,
+        };
+        if matches!(self.page, Page::Step | Page::Key) {
+            self.leaves = true;
+            self.told.retain(|one| one.id != 0);
+        }
+        self.turn(to);
+        true
+    }
+
+    /// To that page, with nothing of the one before written in it.
+    fn turn(&mut self, to: Page) {
+        let keeps = matches!((self.page, to), (Page::Step | Page::Key, Page::Connect));
+        if to != Page::Item {
+            self.open = None;
+        }
+        self.form = Form { server: if keeps { self.form.server } else { 0 }, ..Form::default() };
+        (self.page, self.hushed) = (to, true);
+        self.place();
+    }
+
+    /// The page there can be with the vaults there are, and the line of it that has the keyboard.
+    fn place(&mut self) {
+        let coming = self.vault(0).map(|one| one.stage);
+        self.page = match (self.page, coming) {
+            (Page::Connect | Page::Step | Page::Key, Some(Stage::Needs(Step::NotHere))) => Page::Key,
+            (Page::Connect | Page::Step | Page::Key, Some(Stage::Needs(_))) => Page::Step,
+            (Page::Step | Page::Key, Some(Stage::Nothing) | None) => Page::Connect,
+            (page @ (Page::Choose | Page::Connect | Page::Step | Page::Key), _) => page,
+            _ if !self.heard => self.page,
+            _ if self.mine().next().is_none() => Page::Choose,
+            (Page::Unlock(id), _) if self.vault(id).is_none_or(|one| one.held.is_some()) => Page::List,
+            (Page::Item, _) if self.open.is_none_or(|open| self.entry(open.at).is_none()) => Page::List,
+            (page, _) => page,
+        };
+        // (With only one, and locked, there is nothing to list.)
+        if let (Page::List, [id]) = (self.page, &self.mine().filter(|_| self.heard).map(|one| one.id).collect::<Vec<_>>()[..])
+            && self.held(*id).is_none()
+        {
+            self.page = Page::Unlock(*id);
+        }
+        if self.page != Page::Item {
+            (self.open, self.shown) = (None, None);
+        }
+        let slots = self.slots();
+        if !slots.contains(&self.form.on) {
+            self.form.on = slots.first().copied().unwrap_or(Slot::Search);
+        }
+    }
+
+    /// The lines the page has, down it.
+    fn slots(&self) -> &'static [Slot] {
+        match self.page {
+            Page::List if self.over() > 0.0 => &[Slot::Search],
+            Page::Unlock(_) => &[Slot::Master],
+            Page::Item if self.barred() => &[Slot::Master],
+            Page::Connect if self.form.server == 2 => &[Slot::Server, Slot::Email, Slot::Master],
+            Page::Connect => &[Slot::Email, Slot::Master],
+            Page::Step => &[Slot::Step],
+            Page::Key => &[Slot::Id, Slot::Key],
+            _ => &[],
+        }
+    }
+
+    fn line(&self, slot: Slot) -> &Line {
+        match slot {
+            Slot::Search => &self.query,
+            Slot::Server => &self.form.own,
+            Slot::Email => &self.form.email,
+            Slot::Master => &self.form.master,
+            Slot::Step => &self.form.step,
+            Slot::Id => &self.form.id,
+            Slot::Key => &self.form.key,
+        }
+    }
+
+    /// The line that has the keyboard, if anything can be written now: what failed isn't said any more.
+    fn writes(&mut self) -> Option<&mut Line> {
+        if self.slots().is_empty() || self.works() {
+            return None;
+        }
+        (self.hushed, self.form.fail) = (true, None);
+        Some(match self.form.on {
+            Slot::Search => &mut self.query,
+            Slot::Server => &mut self.form.own,
+            Slot::Email => &mut self.form.email,
+            Slot::Master => &mut self.form.master,
+            Slot::Step => &mut self.form.step,
+            Slot::Id => &mut self.form.id,
+            Slot::Key => &mut self.form.key,
+        })
+    }
+
+    /// The open entry wants the master password first.
+    fn barred(&self) -> bool {
+        self.open.is_some_and(|open| !open.passed && self.entry(open.at).is_some_and(|entry| entry.again))
+    }
+
+    /// What is searched for is found again. (Only then does the order change: one just used goes to the top the next time, not from
+    /// under the pointer.)
+    fn search(&mut self) {
+        self.found = LATELY.with_borrow(|lately| self.index.find(self.query.text(), lately));
+        self.chosen = self.chosen.min(self.found.len().saturating_sub(1));
+    }
+
+    /// How the vaults are now.
+    pub fn hear(&mut self, mut told: Vec<Vault>) {
+        if self.leaves {
+            told.retain(|one| one.id != 0);
+        }
+        if LOST.swap(false, Relaxed) {
+            self.copied = None;
+        }
+        let was = std::mem::replace(&mut self.told, told);
+        let before = |id: u32| was.iter().find(|one| one.id == id);
+        let same = |a: &Vault, b: &Vault| a.id == b.id && match (&a.held, &b.held) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        let others = was.len() != self.told.len() || !was.iter().zip(&self.told).all(|(a, b)| same(a, b));
+        // What was asked for has come to something.
+        let (asked, connects) = (self.asked(), matches!(self.page, Page::Choose | Page::Connect | Page::Step | Page::Key));
+        let settled = |one: &&Vault| one.stage != Stage::Working && before(one.id).is_none_or(|old| old.stage == Stage::Working);
+        if let Some(fail) = self.told.iter().filter(settled).find(|one| one.id == asked).and_then(|one| one.fail) {
+            self.hushed = false;
+            self.shakes = (fail == Fail::Wrong).then_some(self.form.on);
+        }
+        if let Some(new) = self.told.iter().find(|one| self.heard && connects && one.held.is_some() && before(one.id).is_none_or(|old| old.held.is_none())) {
+            (self.page, self.offers) = (Page::List, (new.hello == Some(false)).then_some(new.id));
+        } else if connects && before(0).is_some() && self.vault(0).is_none() {
+            // (It was there already, and has signed in again.)
+            self.page = Page::List;
+        }
+        let checked = self.vault(asked).filter(|one| one.stage != Stage::Working).map(|one| one.checked);
+        let mut wanted = None;
+        if let (Some(open), Some(passed)) = (self.open.as_mut().filter(|open| open.asks), checked) {
+            (open.asks, open.passed) = (false, passed);
+            wanted = open.wants.take_if(|_| passed);
+        }
+        self.heard = true;
+        if others {
+            // (What is left of one that is locked goes here: its index, and what was found in it.)
+            let open: Vec<(u32, &[Item])> = self.told.iter().filter_map(|one| Some((one.id, one.held.as_ref()?.entries()))).collect();
+            self.index = Index::new(&open, &SEED);
+            self.epoch = self.epoch.wrapping_add(1);
+            self.search();
+            let index = &self.index;
+            self.open = self.open.and_then(|open| Some(Opened { at: index.still(open.at)?, ..open }));
+            self.copied = self.copied.filter(|copied| copied.tag.is_none_or(|tag| index.tagged(tag).is_some()));
+            self.shown = self.shown.filter(|_| self.open.is_some());
+        }
+        self.offers = self.offers.filter(|id| self.vault(*id).is_some_and(|one| one.hello == Some(false) && one.held.is_some()));
+        self.armed = self.armed.filter(|id| self.vault(*id).is_some());
+        self.place();
+        match wanted {
+            Some(Act::Copy(field)) => self.copy(field),
+            Some(Act::Eye(field)) => self.show(field),
+            _ => {}
+        }
+    }
+
+    /// What the head says.
+    pub fn title(&self) -> String {
+        let say = crate::say::<&'static str>;
+        let of = |id: u32| self.vault(id).map_or(String::new(), |one| one.name.clone());
+        match self.page {
+            Page::List | Page::Item | Page::Choose => say("Passwords", "Contraseñas").into(),
+            Page::Unlock(id) => of(id),
+            Page::Make => say("New password", "Contraseña nueva").into(),
+            Page::Vaults => say("Your managers", "Tus gestores").into(),
+            Page::Connect | Page::Step => BITWARDEN.into(),
+            Page::Key => say("API key", "Clave de API").into(),
+        }
+    }
+
+    /// How high the search is, which doesn't roll.
+    pub fn over(&self) -> f32 {
+        if self.page == Page::List && self.told.iter().any(|one| one.held.is_some()) { page::SEARCH } else { 0.0 }
+    }
+
+    /// And what stays at the foot, once there is a vault.
+    pub fn strip(&self) -> f32 {
+        let there = matches!(self.page, Page::List | Page::Unlock(_) | Page::Item | Page::Make | Page::Vaults) && self.mine().next().is_some();
+        if there { page::STRIP } else { 0.0 }
+    }
+
+    /// What is copied of the open entry; or first the master password, if it is one that asks for it.
+    fn copy(&mut self, field: Field) {
+        let Some(open) = self.open else { return };
+        if self.barred() && field != Field::User {
+            self.open = Some(Opened { wants: Some(Act::Copy(field)), ..open });
+            return;
+        }
+        self.copy_of(open.at, field);
+    }
+
+    fn copy_of(&mut self, at: At, field: Field) {
+        let Some((held, entry)) = self.held(at.vault).zip(self.entry(at)) else { return };
+        let what = match field {
+            Field::User => Some(Secret::new(entry.user.clone())).filter(|user| !user.text().is_empty()),
+            Field::Code => held.open(at.entry, field).and_then(|key| digits(&key, self.now().as_secs())).map(|code| code.0),
+            _ => held.open(at.entry, field),
+        };
+        let hides = match field {
+            Field::User => false,
+            Field::Extra(n) => entry.extras.get(n).is_none_or(|extra| extra.1),
+            _ => true,
+        };
+        let coded = field == Field::Password && entry.code;
+        let Some(what) = what else { return };
+        copies(what, hides);
+        self.said(Some(at.tag), field, hides);
+        LATELY.with_borrow_mut(|lately| {
+            lately.retain(|tag| *tag != at.tag);
+            lately.insert(0, at.tag);
+            lately.truncate(50);
+        });
+        if coded {
+            self.offer = Some(at);
+        }
+    }
+
+    fn said(&mut self, tag: Option<u64>, field: Field, hides: bool) {
+        self.n += 1;
+        self.copied = Some(Copied { tag, field, hides, until: Instant::now() + if hides { Duration::from_secs(COPIED) } else { SAID }, n: self.n });
+    }
+
+    /// That one is seen, and no other; or not any more.
+    fn show(&mut self, field: Field) {
+        if self.barred() {
+            self.open = self.open.map(|open| Opened { wants: Some(Act::Eye(field)), ..open });
+            return;
+        }
+        self.n += 1;
+        self.shown = if self.shown.is_some_and(|shown| shown.field == field) { None } else { Some(Shown { field, until: Instant::now() + SHOWN, n: self.n }) };
+    }
+
+    fn makes(&mut self) {
+        self.n += 1;
+        self.made = make::password(self.long, lumbak_platform::cng::random).map(|made| (made, self.n));
+    }
+
+    /// When something here changes by itself, if it does: a code, what is shown, what was copied.
+    fn due(&self) -> Option<Duration> {
+        let at = Instant::now();
+        let code = self.open.filter(|_| self.page == Page::Item && !self.barred()).and_then(|open| {
+            let key = self.held(open.at.vault).filter(|_| self.entry(open.at).is_some_and(|entry| entry.code))?.open(open.at.entry, Field::Code)?;
+            Some(turns(self.now(), &key))
+        });
+        let ends = [self.shown.map(|shown| shown.until), self.copied.map(|copied| copied.until)].into_iter().flatten().map(|until| until.saturating_duration_since(at));
+        ends.chain(code.flatten()).min()
+    }
+
+    /// What had its time and is over.
+    fn ends(&mut self) {
+        let at = Instant::now();
+        self.shown = self.shown.filter(|shown| shown.until > at);
+        self.copied = self.copied.filter(|copied| copied.until > at);
+    }
+
+    /// On with what is written, of the page that asks for something.
+    fn goes(&mut self, vaults: &mut dyn Holds) {
+        if self.works() {
+            return;
+        }
+        // (The first line with nothing in it is the next one to write.)
+        if let Some(empty) = self.slots().iter().find(|slot| self.line(**slot).text().trim().is_empty()) {
+            self.form.on = *empty;
+            return;
+        }
+        let taken = |line: &mut Line| {
+            let mut all = String::with_capacity(line.text().len());
+            all.push_str(line.text());
+            line.clear();
+            Secret::new(all)
+        };
+        let form = &mut self.form;
+        let (id, what) = match self.page {
+            Page::Connect => {
+                let server = match form.server {
+                    0 => Server::Com,
+                    1 => Server::Eu,
+                    _ => match server(form.own.text()) {
+                        Some(host) => Server::Own(host),
+                        None => {
+                            (form.fail, form.on, self.hushed) = (Some(Fail::Address), Slot::Server, false);
+                            return;
+                        }
+                    },
+                };
+                let email = form.email.text().trim().to_string();
+                if email.split_once('@').is_none_or(|(name, of)| name.is_empty() || of.is_empty()) {
+                    (form.fail, form.on, self.hushed) = (Some(Fail::Address), Slot::Email, false);
+                    return;
+                }
+                (0, Ask::Connect { server, email, password: taken(&mut form.master) })
+            }
+            Page::Step => (0, Ask::Step(taken(&mut form.step))),
+            Page::Key => (0, Ask::ApiKey { id: form.id.text().trim().into(), secret: taken(&mut form.key) }),
+            Page::Unlock(id) => (id, Ask::Unlock(taken(&mut form.master))),
+            Page::Item => {
+                let Some(open) = self.open.as_mut() else { return };
+                open.asks = true;
+                (open.at.vault, Ask::Check(taken(&mut form.master)))
+            }
+            _ => return,
+        };
+        (form.fail, self.hushed) = (None, false);
+        vaults.asks(id, what);
+    }
+}
+
+/// How much is left of what lasts so many seconds, all of them at the same moment.
+pub fn left(each: u64) -> Duration {
+    let (now, each) = (now(), each.max(1));
+    Duration::from_secs((now.as_secs() / each + 1) * each).saturating_sub(now)
+}
+
+/// How long until the code of that key is another, or is in its last seconds.
+fn turns(now: Duration, key: &Secret) -> Option<Duration> {
+    let (_, left, _) = digits(key, now.as_secs())?;
+    let left = if left > LAST { left - LAST } else { left };
+    Some(Duration::from_secs(now.as_secs() + left).saturating_sub(now))
+}
+
+/// The host, and the port if it has one, of the server the user wrote: only by TLS.
+fn server(text: &str) -> Option<String> {
+    let page = find::page(text)?;
+    let rest = page.strip_prefix("https://")?;
+    Some(rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())].to_string())
+}
+
+/// What was copied elsewhere, for the line it was asked for.
+static PASTED: Mutex<Option<(Slot, Secret)>> = Mutex::new(None);
+
+/// What of the passwords shows on some bar, and what the pill offers. The loop's.
+#[derive(Default)]
+pub struct Seen {
+    views: bool,
+    connects: bool,
+    /// The entry whose code is offered, and until when; and the code that shows.
+    offer: Option<(At, Instant)>,
+    code: Option<Code>,
+    timer: usize,
+}
+
+/// What there is to tell after a turn of the loop.
+#[derive(Default)]
+pub struct Due {
+    /// The bars' vaults, and the panels with them.
+    pub tell: bool,
+    /// The pill: what it offers is another code, or nothing any more.
+    pub code: Option<Option<Code>>,
+}
+
+impl Seen {
+    pub fn ticks(&self, timer: usize) -> bool {
+        self.timer != 0 && self.timer == timer
+    }
+
+    /// At the end of each turn of the loop: the vaults are told as the page opens; one that nobody waits for any more isn't connected; the
+    /// pill offers what it has to; no capture has a window with any of it; and a timer rings when something of that is due, and only then.
+    // ponytail: the key of the code that shows is opened at each turn, some microseconds. When it is due could be kept.
+    pub fn look(&mut self, bars: &mut [Bar], vaults: &mut dyn Holds) -> Due {
+        let mut due = Due::default();
+        let views = bars.iter().any(Bar::vaulting);
+        let connects = bars.iter().any(|bar| bar.vaulting() && matches!(bar.quick.vault.page, Page::Connect | Page::Step | Page::Key));
+        let leaves = bars.iter_mut().any(|bar| std::mem::take(&mut bar.quick.vault.leaves));
+        if (leaves || std::mem::replace(&mut self.connects, connects) && !connects) && vaults.told().iter().any(|one| one.id == 0) {
+            vaults.asks(0, Ask::Forget);
+        }
+        due.tell = !std::mem::replace(&mut self.views, views) && views;
+        let mut rings: Vec<Duration> = Vec::new();
+        for bar in bars.iter_mut().filter(|bar| bar.vaulting()) {
+            let desk = &mut bar.quick.vault;
+            let next = desk.due();
+            if next.is_some_and(|next| next.is_zero()) {
+                desk.ends();
+                due.tell = true;
+            }
+            rings.extend(desk.due());
+        }
+        self.offers(bars, &*vaults, &mut due, &mut rings);
+        for bar in bars.iter_mut() {
+            rings.extend(bar.vault_veils());
+        }
+        unsafe {
+            use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+            if self.timer != 0 {
+                _ = KillTimer(None, self.timer);
+            }
+            // (Rounded up: one that rings a moment early only asks again.)
+            self.timer = rings.into_iter().min().map_or(0, |next| SetTimer(None, 0, next.as_millis() as u32 + 15, None));
+        }
+        due
+    }
+
+    /// The pill offers the code of the entry whose password was just copied, for a while, as it is at each moment.
+    fn offers(&mut self, bars: &mut [Bar], vaults: &dyn Holds, due: &mut Due, rings: &mut Vec<Duration>) {
+        let at = Instant::now();
+        if let Some(new) = bars.iter_mut().find_map(|bar| bar.quick.vault.offer.take()) {
+            self.offer = Some((new, at + OFFERED));
+        }
+        if self.offer.is_none() {
+            return;
+        }
+        // (Opened to be told, and dropped. One whose vault was locked, or that is there no more, isn't offered.)
+        let told = vaults.told();
+        let moment = now();
+        let code = self.offer.filter(|(_, until)| *until > at).and_then(|(of, until)| {
+            let key = opened(&told, of, Field::Code)?;
+            let (digits, _, each) = digits(&key, moment.as_secs())?;
+            rings.push(until - at);
+            rings.extend(turns(moment, &key));
+            Some((digits, Code { step: moment.as_secs() / each.max(1), each, until }))
+        });
+        if code.is_none() {
+            self.offer = None;
+        }
+        let now = code.as_ref().map(|code| code.1);
+        // (A bar that has just been made again has no digits yet.)
+        let other = std::mem::replace(&mut self.code, now) != now;
+        if other || now.is_some() && bars.iter().any(|bar| bar.quick.vault.pill.is_none()) {
+            for bar in bars {
+                bar.quick.vault.pill = code.as_ref().map(|(digits, _)| Secret::new(grouped(digits.text())));
+            }
+            due.code = Some(now);
+        }
+    }
+
+    /// The pill's code was pressed: it is copied, and offered no more.
+    pub fn takes(&mut self, vaults: &dyn Holds) {
+        let Some((of, until)) = &mut self.offer else { return };
+        if let Some((code, ..)) = opened(&vaults.told(), *of, Field::Code).and_then(|key| digits(&key, now().as_secs())) {
+            copies(code, true);
+        }
+        *until = Instant::now();
+    }
+}
+
+/// What that entry keeps, wherever in its vault it is by now.
+fn opened(told: &[Vault], of: At, field: Field) -> Option<Secret> {
+    let held = told.iter().find(|one| one.id == of.vault)?.held.as_deref()?;
+    let (all, is) = (held.entries(), |entry: &Item| find::tag(of.vault, entry, &SEED) == of.tag);
+    let entry = if all.get(of.entry).is_some_and(is) { of.entry } else { all.iter().position(is)? };
+    held.open(entry, field)
+}
+
+/// A code as it is read: in two halves.
+fn grouped(code: &str) -> String {
+    match code.len() {
+        6 | 8 if code.is_ascii() => format!("{} {}", &code[..code.len() / 2], &code[code.len() / 2..]),
+        _ => code.into(),
+    }
+}
+
+impl Bar {
+    /// The passwords' subview is open.
+    pub fn vaulting(&self) -> bool {
+        self.viewing() && self.quick.view == Some(Tile::Vault)
+    }
+
+    /// The user went for a second step or a key: the panel waits for it, though the keyboard is elsewhere. (The master password isn't in it any more.)
+    pub fn vault_waits(&self) -> bool {
+        self.vaulting() && matches!(self.quick.vault.page, Page::Step | Page::Key)
+    }
+
+    /// How the vaults are now, to be shown the next time the panel is told how things are.
+    pub fn vaults(&mut self, vaults: &dyn Holds) {
+        if self.quick.view != Some(Tile::Vault) {
+            return;
+        }
+        let desk = &mut self.quick.vault;
+        let slot = desk.form.on;
+        desk.hear(vaults.told());
+        let mut pasted = PASTED.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, text)) = pasted.take_if(|(of, _)| *of == slot)
+            && let Some(line) = desk.writes()
+        {
+            line.paste(text.text());
+            desk.typed();
+        }
+    }
+
+    /// Something was typed. What it asks for, if it is something.
+    pub fn vault_typed(&mut self, unit: u16) -> Option<Act> {
+        let desk = &mut self.quick.vault;
+        match unit {
+            0x02 /* Ctrl+B */ => return Some(Act::Copy(Field::User)),
+            0x14 /* Ctrl+T */ => return Some(Act::Copy(Field::Code)),
+            0x08 if desk.slots().is_empty() => return Some(Act::Back),
+            _ => {}
+        }
+        if desk.writes().is_some_and(|line| line.typed(unit)) {
+            desk.typed();
+        }
+        None
+    }
+
+    /// Ctrl+V: what was copied is on its way (`WM_VAULT`). `made_up`: what the user has copied isn't read.
+    pub fn vault_paste(&self, made_up: bool) {
+        let desk = &self.quick.vault;
+        if desk.slots().is_empty() {
+            return;
+        }
+        let slot = desk.form.on;
+        std::thread::spawn(move || {
+            let text = if made_up { Some("demo".to_string()) } else { lumbak_platform::clipboard::text(PASSWORD) };
+            *PASTED.lock().unwrap_or_else(PoisonError::into_inner) = text.map(|text| (slot, Secret::new(text)));
+            crate::post(crate::WM_VAULT);
+        });
+    }
+
+    /// A key that isn't text. (`words`: with Ctrl; `keeps`: with Shift.) What it asks for, if it is something.
+    pub fn vault_key(&mut self, key: usize, words: bool, keeps: bool) -> Option<Act> {
+        let desk = &mut self.quick.vault;
+        let slots = desk.slots();
+        let way = match key {
+            0x0D /* Enter */ => return Some(if desk.page == Page::Make { Act::CopyMade } else { Act::Go }),
+            0x09 /* Tab */ if !slots.is_empty() => {
+                let now = slots.iter().position(|slot| *slot == desk.form.on).unwrap_or(0);
+                desk.form.on = slots[(now + if keeps { slots.len() - 1 } else { 1 }) % slots.len()];
+                return None;
+            }
+            0x26 | 0x28 if desk.page == Page::List => {
+                let last = desk.found.len().saturating_sub(1);
+                desk.chosen = if key == 0x28 { (desk.chosen + 1).min(last) } else { desk.chosen.saturating_sub(1) };
+                desk.seeks = true;
+                return None;
+            }
+            0x25 | 0x27 if desk.page == Page::Make => return Some(Act::Longer(key == 0x27)),
+            0x2E /* Delete */ => {
+                if desk.writes().is_some_and(|line| line.delete(words)) {
+                    desk.typed();
+                }
+                return None;
+            }
+            0x23 => Way::End,
+            0x24 => Way::Home,
+            0x25 => Way::Left,
+            0x27 => Way::Right,
+            _ => return None,
+        };
+        if slots.is_empty() {
+            return None;
+        }
+        // (Where the words of a password are is nobody's business.)
+        let words = words && !desk.line(desk.form.on).is_secret();
+        desk.writes().map(|line| line.go(way, words, keeps));
+        None
+    }
+
+    /// A click there, or a key.
+    pub fn vault_does(&mut self, act: Act, vaults: &mut dyn Holds) -> Asked {
+        let desk = &mut self.quick.vault;
+        let armed = std::mem::take(&mut desk.armed);
+        let all = |desk: &Desk| desk.mine().filter(|one| one.held.is_some()).map(|one| one.id).collect::<Vec<_>>();
+        match act {
+            Act::Manager => desk.turn(Page::Connect),
+            Act::Server(n) => {
+                (desk.form.server, desk.form.fail) = (n, None);
+                desk.form.on = if n == 2 { Slot::Server } else if desk.form.email.text().is_empty() { Slot::Email } else { Slot::Master };
+            }
+            Act::Slot(slot) => desk.form.on = slot,
+            Act::Go if desk.page == Page::List => {
+                let Some((_, at)) = desk.found.get(desk.chosen).copied() else { return Asked::Nothing };
+                if desk.entry(at).is_some_and(|entry| entry.password && !entry.again) {
+                    desk.copy_of(at, Field::Password);
+                } else {
+                    desk.opened(at);
+                    desk.copy(Field::Password);
+                }
+            }
+            Act::Go if desk.page == Page::Item && !desk.barred() => desk.copy(Field::Password),
+            Act::Go => desk.goes(vaults),
+            Act::Web => {
+                let host = match desk.form.server {
+                    0 => "vault.bitwarden.com".into(),
+                    1 => "vault.bitwarden.eu".into(),
+                    _ => match server(desk.form.own.text()) {
+                        Some(host) => host,
+                        None => return Asked::Nothing,
+                    },
+                };
+                return Asked::Page(format!("https://{host}/#/settings/security/security-keys"));
+            }
+            Act::Hello(id) => {
+                desk.hushed = false;
+                vaults.asks(id, Ask::Hello);
+            }
+            Act::UseHello(id, on) => {
+                let offered = desk.offers.take().is_some();
+                // (That it isn't wanted needs no asking: it isn't used until it is said.)
+                if on || !offered {
+                    vaults.asks(id, Ask::UseHello(on));
+                }
+            }
+            Act::Open(id) => desk.turn(Page::Unlock(id)),
+            Act::Row(n) => {
+                if let Some((_, at)) = desk.found.get(n).copied() {
+                    desk.chosen = n;
+                    desk.opened(at);
+                }
+            }
+            // (From the list, by the keyboard: of the chosen one.)
+            Act::Copy(field) if desk.page == Page::List => {
+                let Some((_, at)) = desk.found.get(desk.chosen).copied() else { return Asked::Nothing };
+                if field != Field::User && desk.entry(at).is_some_and(|entry| entry.again) {
+                    desk.opened(at);
+                    desk.copy(field);
+                } else {
+                    desk.copy_of(at, field);
+                }
+            }
+            Act::Copy(field) => desk.copy(field),
+            Act::Eye(field) => desk.show(field),
+            Act::Site(n) => {
+                let page = desk.open.and_then(|open| find::page(desk.entry(open.at)?.sites.get(n)?));
+                return page.map_or(Asked::Nothing, Asked::Web);
+            }
+            // (What opened it closes it.)
+            Act::Make if desk.page == Page::Make => _ = desk.back(),
+            Act::Make => {
+                desk.turn(Page::Make);
+                desk.makes();
+            }
+            Act::Another => desk.makes(),
+            Act::Longer(more) => {
+                let long = if more { desk.long + 1 } else { desk.long - 1 }.clamp(make::LEAST, make::MOST);
+                if std::mem::replace(&mut desk.long, long) != long {
+                    desk.makes();
+                }
+            }
+            Act::CopyMade => {
+                if let Some((made, _)) = &desk.made {
+                    copies(Secret::new(made.text().into()), true);
+                    desk.said(None, Field::Password, true);
+                }
+            }
+            Act::Sync => all(desk).into_iter().for_each(|id| vaults.asks(id, Ask::Sync)),
+            Act::Lock => all(desk).into_iter().for_each(|id| vaults.asks(id, Ask::Lock)),
+            Act::Vaults if desk.page == Page::Vaults => _ = desk.back(),
+            Act::Vaults => desk.turn(Page::Vaults),
+            Act::Forget(id) if armed == Some(id) => vaults.asks(id, Ask::Forget),
+            Act::Forget(id) => desk.armed = Some(id),
+            Act::Add => desk.turn(Page::Choose),
+            Act::Back => _ = desk.back(),
+        }
+        Asked::Nothing
+    }
+
+    /// No capture, recording nor shared screen has this bar's window while the page is open or its pill has a code; and once that has gone from
+    /// sight, they have it again. How long until then, if it is to be.
+    fn vault_veils(&mut self) -> Option<Duration> {
+        let secret = self.vaulting() || matches!(self.said, Some(Face::Code(_))) && self.quick.vault.pill.is_some();
+        let desk = &mut self.quick.vault;
+        let at = Instant::now();
+        if secret {
+            desk.fades = None;
+        } else if desk.veiled {
+            let until = *desk.fades.get_or_insert(at + FADES);
+            if until > at {
+                return Some(until - at);
+            }
+        }
+        if std::mem::replace(&mut desk.veiled, secret) != secret {
+            desk.fades = None;
+            self.screen.veil(secret);
+        }
+        None
+    }
+}
+
+impl Desk {
+    /// What is searched for is another.
+    fn typed(&mut self) {
+        if self.form.on == Slot::Search && self.page == Page::List {
+            (self.chosen, self.tops) = (0, true);
+            self.search();
+        }
+    }
+
+    /// That entry's page.
+    fn opened(&mut self, at: At) {
+        self.open = Some(Opened { at, passed: false, wants: None, asks: false });
+        self.copied = None;
+        self.turn(Page::Item);
+    }
+}
+
+#[cfg(test)]
+mod tests;

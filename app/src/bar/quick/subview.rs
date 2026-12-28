@@ -8,10 +8,12 @@
 //! land on. All else (the way in and back, the height, the rolling, what of the spots shows) is the same for all of them.
 pub mod agenda;
 mod calc;
+pub(super) mod form;
 pub mod keys;
 pub mod mail;
 pub(super) mod notes;
 pub mod themes;
+pub mod vault;
 
 use super::*;
 use crate::bar::sheet::{edge_knob, knob};
@@ -306,11 +308,17 @@ impl Bar {
         }
         (self.quick.view, self.quick.editing) = (Some(tile), false);
         self.quick.mail.opens();
+        self.quick.vault.opens();
     }
 
-    /// And the panel is back at its first view, or at the edit mode it was opened from; or the mail at the page before.
+    /// And the panel is back at its first view, or at the edit mode it was opened from; or the mail, or the passwords, at the page before.
     pub fn quick_back(&mut self) {
-        if self.quick.view != Some(Tile::Mail) || !self.quick.mail.back() {
+        let inside = match self.quick.view {
+            Some(Tile::Mail) => self.quick.mail.back(),
+            Some(Tile::Vault) => self.quick.vault.back(),
+            _ => false,
+        };
+        if !inside {
             self.quick.editing = self.quick.view == Some(Tile::Theme) || self.quick.view == Some(Tile::Keys) && self.quick.desk.edits;
             self.quick.view = None;
         }
@@ -386,7 +394,11 @@ impl Bar {
         self.tell_agenda(painter, &mut body)?;
         self.tell_themes(painter, &mut body)?;
         self.tell_keys(&mut body)?;
-        if tile == Tile::Mail { self.tell_mail(painter, &mut body, seen)? } else { self.tell_rows(painter, &mut body, items(tile, q), seen)? }
+        match tile {
+            Tile::Mail => self.tell_mail(painter, &mut body, seen)?,
+            Tile::Vault => self.tell_vault(painter, &mut body, seen)?,
+            _ => self.tell_rows(painter, &mut body, items(tile, q), seen)?,
+        }
 
         let mut laying = Laying { stand: &self.quick.stand, old: std::mem::take(&mut self.quick.parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
         let (glyph, title, soft) = (&self.glyph, &self.title, if self.flat() { 0.0 } else { 1.0 });
@@ -414,6 +426,12 @@ impl Bar {
                 self.mail_lists(painter, &mut laying)?;
                 end
             }
+            Aside::Nothing if tile == Tile::Vault => {
+                head.name = self.quick.vault.title();
+                self.vault_over(painter, &mut laying)?;
+                self.vault_foot(&mut laying, body.long)?;
+                end
+            }
             Aside::Nothing if tile == Tile::Keys => self.keys_head(&mut laying, q, end)?,
             Aside::Nothing => end,
             Aside::Button(what, spot) => {
@@ -421,29 +439,8 @@ impl Bar {
                 end - px(34.0)
             }
             Aside::Switch(on) => {
-                let (w, h) = (px(SWITCH.0), px(SWITCH.1));
-                let track = Shape { x: 0.0, y: ((high - h) / 2.0).round(), w, h, r: h / 2.0 };
-                let at = Shape { x: end - w, y: edge, w, h: high, r: 0.0 };
-                laying.spots.push((Shape { y: at.y + track.y, h, r: track.r, ..at }, Spot::Tile(tile)));
-                let part = laying.piece(Key::Switch(tile), at, |dc| fill(dc, track, Color { A: 36, ..WHITE }))?;
-                match &mut part.inside {
-                    Inside::Switch(lit, one, was) if *was != on => {
-                        lit.fade(if on { 1.0 } else { 0.0 })?;
-                        one.go(knob(track, on, scale))?;
-                        *was = on;
-                    }
-                    Inside::Switch(..) => {}
-                    inside => {
-                        let (lit, one) = (Plate::new(painter, track, self.lit(false))?, Plate::new(painter, knob(track, on, scale), WHITE)?);
-                        lit.visual().SetOpacity(if on { 1.0 } else { 0.0 })?;
-                        edge_knob(&one, scale)?;
-                        let over = part.piece.surface.visual().Children()?;
-                        over.InsertAtTop(lit.visual())?;
-                        over.InsertAtTop(one.visual())?;
-                        *inside = Inside::Switch(lit, one, on);
-                    }
-                }
-                at.x
+                self.form_switch(painter, &mut laying, (Key::Switch(tile), Spot::Tile(tile)), (end - px(SWITCH.0), edge, high), on)?;
+                end - px(SWITCH.0)
             }
         };
         let ((sw, sh), (nw, nh)) = (glyph.measure(&head.sign)?, title.measure(&head.name)?);
@@ -463,9 +460,14 @@ impl Bar {
     /// How high the panel can be; and what in it is around what a subview has under its head: its foot, and all of it.
     fn view_around(&self) -> (f32, f32, f32) {
         let px = |v: f32| self.px(v);
-        let foot = px(EDGE);
-        let most = if self.quick.view == Some(Tile::Mail) { px(mail::HIGH) } else { f32::MAX };
+        let foot = px(EDGE) + self.view_strip();
+        let most = if matches!(self.quick.view, Some(Tile::Mail | Tile::Vault)) { px(mail::HIGH) } else { f32::MAX };
         (self.quick.low.map_or(most, px).min(most).min(self.tallest()), foot, self.under_head() + foot)
+    }
+
+    /// What stays at the panel's foot whatever rolls over it: the passwords' keys.
+    fn view_strip(&self) -> f32 {
+        if self.quick.view == Some(Tile::Vault) { self.px(self.quick.vault.strip()) } else { 0.0 }
     }
 
     /// And how much there is for that.
@@ -478,12 +480,14 @@ impl Bar {
     fn subview_settle(&mut self, told: Told) -> Result<()> {
         let (room, foot, around) = self.view_around();
         let (shows, all, first) = (self.open == Some(Panel::Quick), self.tallest(), self.quick.viewed != self.quick.view);
-        let new = self.quick.unseen();
+        let (new, strip) = (self.quick.unseen(), self.view_strip());
         let Some(body) = &mut self.quick.body else { return Ok(()) };
         let (shown, high) = within(around, body.long, room);
-        if (body.shown, body.more) != (shown, foot) {
-            (body.shown, body.more) = (shown, foot);
-            body.view.cut(all - shown - foot, if shows && !first && !new { 160 } else { 0 })?;
+        // (It goes on under the panel's foot, but not under what stays there.)
+        let more = if strip > 0.0 { 0.0 } else { foot };
+        if (body.shown, body.more) != (shown, more) {
+            (body.shown, body.more) = (shown, more);
+            body.view.cut(all - shown - more, if shows && !first && !new { 160 } else { 0 })?;
         }
         let to = rolled(body.roll.to(), 0.0, body.long, shown);
         if first { body.roll.put(to)? } else { body.roll.go(to)? }
@@ -491,9 +495,13 @@ impl Bar {
         self.quick_settle(Told { spots, own: high, high, ..told })
     }
 
-    /// Where what rolls starts: under the head, and what of the mail stays with it.
+    /// Where what rolls starts: under the head, and what of the mail or of the passwords stays with it.
     fn under_head(&self) -> f32 {
-        let lists = if self.quick.view == Some(Tile::Mail) { self.quick.mail.over() } else { 0.0 };
+        let lists = match self.quick.view {
+            Some(Tile::Mail) => self.quick.mail.over(),
+            Some(Tile::Vault) => self.quick.vault.over(),
+            _ => 0.0,
+        };
         self.px(EDGE) + self.px(HEAD) + self.px(AIR) + self.px(lists)
     }
 
@@ -683,7 +691,7 @@ impl Bar {
     }
 
     /// The wheel turned there: a subview longer than its place rolls. False if there is none there.
-    pub fn quick_rolls(&mut self, (x, y): (f32, f32), notches: f32) -> Result<bool> {
+    pub fn quick_rolls(&mut self, painter: &Painter, (x, y): (f32, f32), notches: f32) -> Result<bool> {
         let at = self.panel_at(Panel::Quick);
         if !self.viewing() || x < at.x || x >= at.x + at.w || y < at.y || y >= at.y + at.h {
             return Ok(false);
@@ -691,6 +699,7 @@ impl Bar {
         let by = -notches * self.px(NOTCH);
         let Some(body) = self.quick.body.as_ref().filter(|body| body.long > body.shown) else { return Ok(false) };
         body.roll.go(rolled(body.roll.to(), by, body.long, body.shown))?;
+        self.vault_rolls(painter)?;
         self.quick.spots = self.subview_spots();
         // (Another thing is under the pointer, which hasn't moved.)
         self.quick.point(None)?;
@@ -844,15 +853,15 @@ pub(super) mod tests {
                 let panel = t.bar.panel_at(Panel::Quick);
                 let middle = (panel.x + panel.w / 2.0, panel.y + panel.h / 2.0);
                 for _ in 0..12 {
-                    assert!(t.bar.quick_rolls(middle, -1.0)?);
+                    assert!(t.bar.quick_rolls(&t.painter, middle, -1.0)?);
                 }
                 t.bar.quick_is_sound("rolled");
                 assert!(!has(&t.bar, Spot::Output(0)) && has(&t.bar, Spot::App(7)) && has(&t.bar, Spot::Go(MIXER)) && has(&t.bar, Spot::Back));
                 looked_at(&t, &format!("sub-rolled-{look:?}-{position:?}"))?;
                 // Outside it nothing rolls; and with fewer there is nothing to roll, and it is back at its top.
-                assert!(!t.bar.quick_rolls((2.0, 2.0), 1.0)?);
+                assert!(!t.bar.quick_rolls(&t.painter, (2.0, 2.0), 1.0)?);
                 tell(&mut t, 0)?;
-                assert!(!t.bar.quick_rolls(middle, -1.0)? && has(&t.bar, Spot::Output(0)));
+                assert!(!t.bar.quick_rolls(&t.painter, middle, -1.0)? && has(&t.bar, Spot::Output(0)));
             }
         }
         Ok(())

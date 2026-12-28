@@ -53,6 +53,16 @@ pub enum Resume {
     Update,
 }
 
+/// The code that goes with the password that was just copied. (Which one, and not its digits: this can be printed.)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Code {
+    /// Which it is of all there have been: another one, another code.
+    pub step: u64,
+    /// How long each lasts, s.
+    pub each: u64,
+    pub until: Instant,
+}
+
 /// What the app knows. It fills this in as things happen, then asks `face` and `next_change`.
 #[derive(Clone, Debug)]
 pub struct State {
@@ -77,6 +87,8 @@ pub struct State {
     pub admin: Option<Instant>,
     /// And whether to update.
     pub update: Option<Instant>,
+    /// And whether to copy a code.
+    pub code: Option<Code>,
     pub timer: Option<Timer>,
     pub media: Option<Track>,
     /// The options: the pill doesn't tell of notifications, or of what plays.
@@ -102,6 +114,7 @@ impl Default for State {
             resume: None,
             admin: None,
             update: None,
+            code: None,
             timer: None,
             media: None,
             hide_notifications: false,
@@ -296,6 +309,7 @@ pub enum Face {
     /// goes with it.
     Timer { kind: Kind, left: Duration, fraction: f32, paused: bool },
     Media(Track),
+    Code(Code),
     Idle(Greeting),
 }
 
@@ -322,6 +336,10 @@ pub fn behind(state: &State, now: Instant) -> Face {
     }
     if state.update.is_some_and(|until| now < until) {
         return Face::Resume(Resume::Update);
+    }
+    // (It is wanted at once: over a timer. In do not disturb it is copied from its page.)
+    if let Some(code) = state.code.filter(|code| now < code.until && !state.do_not_disturb) {
+        return Face::Code(code);
     }
     if let Some(timer) = state.timer
         && timer.state(now) != Status::Over
@@ -355,6 +373,8 @@ pub enum Identity<'a> {
     /// (And whether it is paused: it says so in words.)
     Timer(Kind, bool),
     Media(&'a str),
+    /// (Another one takes its place as another face would.)
+    Code(u64),
     Idle,
 }
 
@@ -371,6 +391,7 @@ pub fn identity(face: &Face) -> Identity<'_> {
         Face::Resume(Resume::Update) => Identity::Update,
         Face::Timer { kind, paused, .. } => Identity::Timer(*kind, *paused),
         Face::Media(track) => Identity::Media(&track.title),
+        Face::Code(code) => Identity::Code(code.step),
         Face::Idle(_) => Identity::Idle,
     }
 }
@@ -390,7 +411,7 @@ pub fn next_change(state: &State, now: Instant) -> Option<Duration> {
     });
     let both = |at| (face(state, at), behind(state, at));
     let shown = both(now);
-    let moments = [volume, notification, resume, state.admin, state.update, second].into_iter().flatten();
+    let moments = [volume, notification, resume, state.admin, state.update, state.code.map(|code| code.until), second].into_iter().flatten();
     moments.filter(|&at| at > now && both(at) != shown).min().map(|at| at - now)
 }
 
@@ -412,6 +433,20 @@ mod tests {
 
     fn track(title: &str, playing: bool) -> Track {
         Track { title: title.into(), artist: "artist".into(), app: String::new(), playing }
+    }
+
+    /// The code is offered for its time, under a notification and over what plays, and not in do not disturb.
+    #[test]
+    fn a_code_is_offered_for_a_while() {
+        let now = Instant::now();
+        let code = Code { step: 7, each: 30, until: now + ms(60_000) };
+        let mut state = State { code: Some(code), media: Some(track("a", true)), ..State::default() };
+        assert_eq!((face(&state, now), next_change(&state, now)), (Face::Code(code), Some(ms(60_000))));
+        assert!(matches!(face(&state, now + ms(60_000)), Face::Media(_)));
+        state.note(notification(1), now);
+        assert!(matches!(face(&state, now), Face::Notification(_)));
+        let quiet = State { do_not_disturb: true, ..state };
+        assert!(matches!(face(&quiet, now), Face::Media(_)));
     }
 
     /// An app's volume takes the place of the PC's and the other way round, each for its time from the last change.

@@ -7,6 +7,7 @@ pub mod argon;
 pub mod bitwarden;
 pub mod cbor;
 pub mod ciphers;
+pub mod find;
 pub mod item;
 pub mod lock;
 pub mod make;
@@ -142,6 +143,8 @@ pub struct Told {
     pub fail: Option<Fail>,
     /// An [`Ask::Check`] just went well.
     pub checked: bool,
+    /// Whether Windows Hello opens it. None: this PC has no Hello.
+    pub hello: Option<bool>,
     /// While it is open, and only then. (Let go of at once when told of another: locking waits for nobody.)
     pub held: Option<Arc<dyn Held + Send + Sync>>,
 }

@@ -208,6 +208,11 @@ impl Screen {
         }
     }
 
+    /// What it shows is in no capture, recording nor shared screen of anybody's, or in all again: there is something secret on it.
+    pub fn veil(&self, on: bool) {
+        unsafe { _ = SetWindowDisplayAffinity(self.showing, if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }) };
+    }
+
     /// The window that takes the pointer, there or not.
     pub fn listen(&self, on: bool) {
         Self::raise(self.input, on);

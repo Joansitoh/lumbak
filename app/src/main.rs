@@ -39,6 +39,9 @@
 //!                           `ai::pretend`). No sign-in is read and nobody is asked, as in any trial
 //!   --fake-mail             the same of the mailboxes: made-up ones are read, added and taken away, how many messages there are is said on
 //!                           stderr, and the first bar shows them and opens two (some 40 s). In any trial no real mailbox is read, nor its password
+//!   --fake-vault [open|locked|many]  a trial of the passwords' subview: made-up managers, none yet, one open, one locked, or two, which take
+//!                           a moment to answer all that is asked of them (what is to be written is in `fake_vault`). In any trial no real
+//!                           vault is opened, and nothing is copied
 //!   --fake-devices          the same of the peripherals' widget: made-up devices whose batteries change, its panel opened and shut (some
 //!                           18 s, and it ends by itself; with `--settings 4` its page follows it; see `devices::pretend`). In any
 //!                           trial no real device is asked
@@ -172,6 +175,7 @@ mod lumbi;
 mod thinks;
 mod lyrics;
 mod mail;
+mod fake_vault;
 mod migrate;
 mod mixer;
 mod overflow;
@@ -195,7 +199,7 @@ mod update;
 
 use lang::say;
 use bar::talk::Key;
-use bar::{mail_view, reply, About, Act, Ask, Bar, Hit, Home, Icons, Latest, player, Moved, Of, Old, Panel, Quick, Said, Scene, Sheet, Spot, Start, TODO, Welcome};
+use bar::{mail_view, vault_view, reply, About, Act, Ask, Bar, Hit, Home, Icons, Latest, player, Moved, Of, Old, Panel, Quick, Said, Scene, Sheet, Spot, Start, TODO, Welcome};
 use lumbak_compose::{Engine, Look, PAINTS, Painter, Result, Screen, Sound};
 use lumbak_core::buttons::Button;
 use lumbak_core::edge::Edge;
@@ -392,6 +396,8 @@ const WM_PLAY_MOVED: u32 = WM_APP + 60;
 const WM_NOTES_KEY: u32 = WM_APP + 61;
 /// Win+Tab: the task view comes, or goes. With more than 0, what is asked of it by its trial: 1 and the number of an `Ask`.
 const WM_VIEW: u32 = WM_APP + 99;
+/// The user's vaults have something new, or what was copied for one of the lines of their page is here.
+const WM_VAULT: u32 = WM_APP + 100;
 /// A volume key, taken for the main pill to show it: how many steps up (wParam, as a signed number), or 0 to mute.
 const WM_VOLUME_KEY: u32 = WM_APP + 84;
 /// The windows of the desktop have another order: ours must be over them. One at a time (`ORDER`).
@@ -2248,6 +2254,8 @@ fn run() -> Result<()> {
     let mut ais = ai::Ais::watch(&mut chosen, own_plans, has("--fake-ai"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_AI, WPARAM(step), LPARAM(0)) });
     let mut mails = mail::Mail::watch(&mut chosen, own_plans, has("--fake-mail"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_MAIL, WPARAM(step), LPARAM(0)) });
     let mut mail_seen = mail_view::Seen::default();
+    let mut vaults: Box<dyn vault_view::Holds> = if has("--fake-vault") { Box::new(fake_vault::Fake::begin(after("--fake-vault").map_or("", |how| how))) } else { Box::new(vault_view::Nobody::default()) };
+    let mut vault_seen = vault_view::Seen::default();
     let mut devices = devices::Devices::watch(&mut chosen, own_plans, has("--fake-devices"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_DEVICES, WPARAM(step), LPARAM(0)) });
     let mut talks = talk::Talks::watch(&mut chosen, &pins, own_plans, has("--fake-talk"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_TALK, WPARAM(step), LPARAM(0)) });
     let load_came = |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_LOAD, WPARAM(step), LPARAM(0)) };
@@ -2735,6 +2743,12 @@ fn run() -> Result<()> {
                 }
                 bars.iter_mut().for_each(|bar| bar.mail(&mails));
                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
+            } else if m.hwnd.is_invalid() && m.message == WM_VAULT {
+                vaults.came();
+                bars.iter_mut().for_each(|bar| bar.vaults(&*vaults));
+                tune(&mut bars, &painter, heard, &tuned, leaving)?;
+            } else if m.hwnd.is_invalid() && m.message == WM_TIMER && vault_seen.ticks(m.wParam.0) {
+                // (Seen to at the end of this turn.)
             } else if m.hwnd.is_invalid() && m.message == lumbi::MODELS {
                 if thinks::came() && let Some(open) = &mut sheet {
                     open.tell(&painter, &chosen)?;
@@ -3821,7 +3835,7 @@ fn run() -> Result<()> {
                             continue;
                         }
                         // A subview of the status pill's rolls, if it is longer than its place.
-                        if bars[i].notes_rolls(&painter, at, notches)? || bars[i].quick_rolls(at, notches)? {
+                        if bars[i].notes_rolls(&painter, at, notches)? || bars[i].quick_rolls(&painter, at, notches)? {
                             continue;
                         }
                         // And so does the status pill's, where its small tiles are in several.
@@ -3928,7 +3942,7 @@ fn run() -> Result<()> {
                             dismiss(&mut bars, &mut opened)?;
                         }
                         // (The panel stayed while the user was on a mail provider's page: the keyboard comes back to it.)
-                        if bars[i].mail_waits() && matches!(bars[i].hit(x, y), Some(Hit::Quick(..))) {
+                        if (bars[i].mail_waits() || bars[i].vault_waits()) && matches!(bars[i].hit(x, y), Some(Hit::Quick(..))) {
                             post(WM_KEYBOARD);
                         }
                         // (So does the keyboard from a notification's box.)
@@ -4002,6 +4016,24 @@ fn run() -> Result<()> {
                         if unit == 0x16 { bars[i].mail_paste(fake || trial) } else { bars[i].mail_typed(unit) }
                         tune(&mut bars, &painter, heard, &tuned, leaving)?;
                     }
+                    // The passwords have the keyboard while their subview is open: the search, or what is to be written.
+                    Event::Key(_, key) if !matches!(key, 0x1B | BACK) && bars[i].vaulting() => {
+                        if let Some(act) = bars[i].vault_key(key, GetKeyState(0x11 /* Ctrl */) < 0, GetKeyState(0x10 /* Shift */) < 0) {
+                            _ = bars[i].vault_does(act, &mut *vaults);
+                            bars[i].vaults(&*vaults);
+                        }
+                        tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                    }
+                    Event::Char(_, unit) if bars[i].vaulting() => {
+                        // (Ctrl+V. What the user has copied isn't read in a trial.)
+                        if unit == 0x16 {
+                            bars[i].vault_paste(fake || trial);
+                        } else if let Some(act) = bars[i].vault_typed(unit) {
+                            _ = bars[i].vault_does(act, &mut *vaults);
+                            bars[i].vaults(&*vaults);
+                        }
+                        tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                    }
                     // The calculator has what is typed: only Esc and the mouse's back button leave it. (Delete is its C.)
                     Event::Key(_, key) if bars[i].calculating() && !matches!(key, 0x1B | BACK) => {
                         if key == 0x2E {
@@ -4051,7 +4083,7 @@ fn run() -> Result<()> {
                     // (Not from under a second click on an icon in the drawer, nor its program's menu.)
                     Event::Away(_) if clicks.waits != 0 => {}
                     // (Nor while the user is on the page where the password of a mailbox is made.)
-                    Event::Away(_) if bars[i].mail_waits() => {}
+                    Event::Away(_) if bars[i].mail_waits() || bars[i].vault_waits() => {}
                     // A panel goes when the keyboard does (a click elsewhere), and at Esc, which gives
                     // the keyboard back to whoever had it.
                     Event::Away(_) | Event::Key(..) => {
@@ -4289,6 +4321,7 @@ fn run() -> Result<()> {
                                         if yes { update::press() }
                                     }
                                     Spot::Resume(yes) => again.answer(yes, &mut mind.state, &mut apps),
+                                    Spot::Code => vault_seen.takes(&*vaults),
                                     // A day of any month opens the calendar, and there it does what it says.
                                     Spot::Plan(does) => if bars[i].plan_does(does) {
                                         leaving = false;
@@ -4355,6 +4388,21 @@ fn run() -> Result<()> {
                                     mail_view::Asked::Others => mails_kept(&chosen, keep, sheet.as_mut(), &painter)?,
                                 }
                                 bars[i].mail(&mails);
+                                tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                                continue;
+                            }
+                            // The passwords: only the website of one takes the panel's place.
+                            Some(Hit::Quick(Spot::Vault(act), _)) => {
+                                match bars[i].vault_does(act, &mut *vaults) {
+                                    vault_view::Asked::Nothing => {}
+                                    vault_view::Asked::Page(page) => really(act, move || wins::launch(&page)),
+                                    vault_view::Asked::Web(page) => {
+                                        start_away(&mut bars, i, &mut opened, false)?;
+                                        really(act, move || wins::launch(&page));
+                                        continue;
+                                    }
+                                }
+                                bars[i].vaults(&*vaults);
                                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
                                 continue;
                             }
@@ -4718,6 +4766,15 @@ fn run() -> Result<()> {
             if mail_view::look(&bars, &mut mails, &mut mail_seen) {
                 bars.iter_mut().for_each(|bar| bar.mail(&mails));
                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
+            }
+            let vault = vault_seen.look(&mut bars, &mut *vaults);
+            if vault.tell {
+                bars.iter_mut().for_each(|bar| bar.vaults(&*vaults));
+                tune(&mut bars, &painter, heard, &tuned, leaving)?;
+            }
+            if let Some(code) = vault.code {
+                mind.state.code = code;
+                mind.speak(&painter, &mut bars, &mut icons)?;
             }
             let keep = (!trial || has("--data")).then_some(&*data);
             blocks::look(&mut bars, blocks::Room { painter: &painter, start: &mut start, icons: &mut icons, mind: &mind, loads: &mut loads, ais: &mut ais, devices: &mut devices, chosen: &mut chosen, keep })?;

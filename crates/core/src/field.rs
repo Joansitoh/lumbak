@@ -47,6 +47,10 @@ impl Field {
         field
     }
 
+    pub fn is_secret(&self) -> bool {
+        self.secret
+    }
+
     /// As it is to be seen: a dot for each letter, with the same caret and the same selected.
     pub fn masked(&self) -> Field {
         const DOT: &str = "•";

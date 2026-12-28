@@ -24,7 +24,12 @@ use std::path::Path;
 /// Lowercase and without accents: "Música" is found with "musica". Latin letters; the rest is only
 /// lowercased.
 pub fn fold(s: &str) -> String {
-    s.chars().flat_map(char::to_lowercase).filter_map(plain).collect()
+    folded(s).collect()
+}
+
+/// [`fold`], a letter at a time.
+pub fn folded(s: &str) -> impl Iterator<Item = char> {
+    s.chars().flat_map(char::to_lowercase).filter_map(plain)
 }
 
 /// A lowercase letter without its accent; none for an accent written on its own.

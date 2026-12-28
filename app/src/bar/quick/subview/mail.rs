@@ -8,7 +8,7 @@
 //! else's text, already cleaned by `core::mail`: its links are words, and nothing in it is opened. A page that is opened is always
 //! one of the fixed ones of `core::mail::PROVIDERS`.
 use super::*;
-use crate::bar::start::written;
+use super::form::{CORNER, HUES, IN, WARNS};
 use crate::mail::{Kept, Mail, Sees};
 use lumbak_core::field::{Field, Way};
 use lumbak_core::mail::body::Body as Says;
@@ -29,9 +29,6 @@ pub(super) const HIGH: f32 = 560.0;
 /// The lists, or what there is to do with a message, and what they and the air under them take from what rolls.
 const CHIP: f32 = 28.0;
 const LISTS: f32 = CHIP + 8.0;
-/// A card's corners, and from its side to what is in it; and from its top to its first message, under the name of its day.
-const CORNER: f32 = 18.0;
-const IN: f32 = 16.0;
 const DAY: f32 = 32.0;
 /// A message, and the least of a mailbox; the circle of who it is from, and where its words start.
 const MESSAGE: f32 = 52.0;
@@ -51,14 +48,8 @@ const BADGE: f32 = 52.0;
 const FILE: f32 = 26.0;
 /// How much of a text is painted together, in letters and in lines.
 const TOGETHER: (usize, usize) = (1500, 60);
-/// A box to write in, and a button as wide as the panel.
-const WRITES: f32 = 40.0;
-const PRESSED: f32 = 36.0;
-/// What the circles are painted in: white is read on all of them.
-const HUES: [[u8; 3]; 8] = [[128, 84, 208], [38, 104, 208], [192, 80, 40], [36, 126, 76], [178, 60, 132], [10, 124, 136], [148, 102, 16], [86, 102, 138]];
 /// What takes a mailbox away, at the second press.
 const RED: Color = Color { A: 255, R: 196, G: 43, B: 28 };
-const WARNS: &str = "\u{E7BA}";
 const BIN: &str = "\u{E74D}";
 const CLIP: &str = "\u{E723}";
 const ENVELOPE: &str = "\u{E715}";
@@ -144,17 +135,6 @@ pub enum Bit {
     Slot(Slot),
     /// A button, by what it says, and whether it is the one to press.
     Button(String, bool),
-}
-
-/// What changes in a line to write in.
-pub struct Line {
-    /// While it has the keyboard.
-    lit: Plate,
-    words: Surface,
-    caret: Plate,
-    /// What is on it, as it is seen: of a password, its dots.
-    drawn: Option<(String, usize, std::ops::Range<usize>)>,
-    open: bool,
 }
 
 /// What the mailboxes said, to be shown.
@@ -977,85 +957,20 @@ impl Bar {
         words.fade_after(THERE, 1.0)
     }
 
-    /// Where what is under the head starts, and how wide it is; and so inside a card.
-    fn mail_room(&self) -> (f32, f32) {
-        (self.px(EDGE), self.px(WIDE) - 2.0 * self.px(EDGE))
+    fn mail_card(&self, painter: &Painter, laying: &mut Laying, name: &str, down: (f32, f32)) -> Result<f32> {
+        self.form_card(painter, laying, Key::Mail(Bit::Card(name.into())), down)
     }
 
-    fn mail_inside(&self) -> (f32, f32) {
-        let (x, w) = self.mail_room();
-        (x + self.px(IN), w - 2.0 * self.px(IN))
+    fn mail_says(&self, laying: &mut Laying, at: (f32, f32, f32), text: &str, pen: &Text) -> Result<f32> {
+        self.form_says(laying, Key::Mail(Bit::Said(text.into())), at, text, pen)
     }
 
-    /// How round a corner is, square on a flat bar.
-    fn mail_round(&self, r: f32) -> f32 {
-        if self.flat() { 0.0 } else { self.px(r) }
+    fn mail_warns(&self, laying: &mut Laying, at: (f32, f32, f32), text: &str) -> Result<f32> {
+        self.form_warns(laying, Key::Mail(Bit::Said(text.into())), at, text)
     }
 
-    /// How a message's page is written where the bar has nothing of that size.
-    fn mail_pen(&self, painter: &Painter, size: f32) -> Result<Text> {
-        if self.flat() { Text::plain(painter, self.px(size), 600, WHITE) } else { Text::new(painter, self.px(size), 600, WHITE) }
-    }
-
-    /// A card, under what is on it, from `y` to `end`: once there it goes to another size on its spring. Where the next thing goes.
-    fn mail_card(&self, painter: &Painter, laying: &mut Laying, name: &str, (y, end): (f32, f32)) -> Result<f32> {
-        let (x, w) = self.mail_room();
-        let own = Shape { x: 0.0, y: 0.0, w, h: end - y, r: self.mail_round(CORNER) };
-        let under = laying.stand.visual().Children()?;
-        let part = laying.piece(Key::Mail(Bit::Card(name.into())), Shape { x, y, w: 1.0, h: 1.0, r: 0.0 }, |_| Ok(()))?;
-        if let Inside::Dots(plate) = &part.inside {
-            plate.go(own)?;
-        } else {
-            let (plate, visual) = (Plate::new(painter, own, self.raised())?, part.piece.surface.visual());
-            if y == 0.0 {
-                self.light_in(&plate)?;
-            }
-            visual.Children()?.InsertAtTop(plate.visual())?;
-            under.Remove(visual)?;
-            under.InsertAtBottom(visual)?;
-            part.inside = Inside::Dots(plate);
-        }
-        Ok(end + self.px(GAP))
-    }
-
-    /// Some words from `y` down, in as many lines as they take. Where they end.
-    fn mail_says(&self, laying: &mut Laying, (x, y, w): (f32, f32, f32), text: &str, pen: &Text) -> Result<f32> {
-        let high = pen.high(text, w, 8)?;
-        laying.piece(Key::Mail(Bit::Said(text.into())), Shape { x, y, w, h: high, r: 0.0 }, |dc| pen.write(dc, text, (0.0, 0.0), w, 8))?;
-        Ok(y + high)
-    }
-
-    /// The same of something that went wrong, with its sign.
-    fn mail_warns(&self, laying: &mut Laying, (x, y, w): (f32, f32, f32), text: &str) -> Result<f32> {
-        let (left, pen) = (self.px(26.0), self.dim.tinted(Color { A: 235, ..WHITE }));
-        let high = pen.high(text, w - left, 8)?;
-        laying.piece(Key::Mail(Bit::Said(text.into())), Shape { x, y, w, h: high.max(self.px(18.0)), r: 0.0 }, |dc| {
-            self.glyph.draw(dc, WARNS, 0.0, 0.0, f32::MAX)?;
-            pen.write(dc, text, (left, 0.0), w - left, 8)
-        })?;
-        Ok(y + high.max(self.px(18.0)))
-    }
-
-    /// A card that goes somewhere else in the subview, with its sign.
-    fn mail_goes(&self, laying: &mut Laying, y: f32, (sign, text): (&str, &str), act: Act) -> Result<f32> {
-        let (x, w) = self.mail_room();
-        let at = Shape { x, y, w, h: self.px(ROW), r: self.mail_round(CORNER) };
-        laying.spots.push((at, Spot::Mail(act)));
-        laying.piece(Key::Mail(Bit::Goes(text.into())), at, |dc| {
-            fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
-            let ((sw, sh), (_, h), (iw, ih), mark) = (self.glyph.measure(sign)?, self.face.measure(text)?, self.quick.style.mark.measure(INTO)?, &self.quick.style.mark);
-            self.glyph.draw(dc, sign, (self.px(24.0) - sw / 2.0).round(), ((at.h - sh) / 2.0).round(), f32::MAX)?;
-            self.face.draw(dc, text, self.px(42.0), ((at.h - h) / 2.0).round(), w - self.px(42.0 + 30.0))?;
-            mark.draw(dc, INTO, w - self.px(IN) - iw, ((at.h - ih) / 2.0).round(), f32::MAX)
-        })?;
-        Ok(y + at.h)
-    }
-
-    /// A letter in a circle of its own colour.
-    fn mail_circle(&self, dc: &Context, at: Shape, (letter, hue): (&str, usize), pen: &Text) -> Result<()> {
-        let ([red, green, blue], (w, h)) = (HUES[hue], pen.measure(letter)?);
-        fill(dc, at, Color { A: 255, R: red, G: green, B: blue })?;
-        pen.draw(dc, letter, at.x + ((at.w - w) / 2.0).round(), at.y + ((at.h - h) / 2.0).round(), f32::MAX)
+    fn mail_goes(&self, laying: &mut Laying, y: f32, what: (&str, &str), act: Act) -> Result<f32> {
+        self.form_goes(laying, Key::Mail(Bit::Goes(what.1.into())), y, what, Spot::Mail(act))
     }
 
     /// Where in a message's row its circle, who it is from and its subject are.
@@ -1068,7 +983,7 @@ impl Bar {
 
     /// The messages, a card for each day.
     fn mail_list(&self, painter: &Painter, laying: &mut Laying, told: &Told) -> Result<f32> {
-        let (px, (x, w), (left, inner)) = (|v: f32| self.px(v), self.mail_room(), self.mail_inside());
+        let (px, (x, w), (left, inner)) = (|v: f32| self.px(v), self.form_room(), self.form_inside());
         let mut y = 0.0;
         let failed: Vec<&Shown> = told.boxes.iter().filter(|one| one.fails).collect();
         let warns = match &failed[..] {
@@ -1098,7 +1013,7 @@ impl Bar {
             laying.piece(Key::Mail(Bit::Day(day.clone())), Shape { x: left, y: y + px(10.0), w: inner, h: px(OVER - 4.0), r: 0.0 }, |dc| self.dim.draw(dc, day, 0.0, 0.0, inner))?;
             y += px(DAY);
             for m in of_day {
-                let at = Shape { x: x + px(4.0), y, w: w - px(8.0), h: px(MESSAGE) - px(2.0), r: self.mail_round(CORNER - 4.0) };
+                let at = Shape { x: x + px(4.0), y, w: w - px(8.0), h: px(MESSAGE) - px(2.0), r: self.form_round(CORNER - 4.0) };
                 laying.spots.push((at, Spot::Mail(Act::Message(n))));
                 let [circle, from, about] = self.mail_places(at)?;
                 let time = self.dim.measure(&m.time)?;
@@ -1114,7 +1029,7 @@ impl Bar {
                     let words = Surface::new(painter, at.w as u32, at.h as u32)?;
                     words.paint(|dc| {
                         let (name, subject) = if m.unread { (self.face.clone(), self.dim.tinted(Color { A: 225, ..WHITE })) } else { (self.face.tinted(Color { A: 190, ..WHITE }), self.dim.clone()) };
-                        self.mail_circle(dc, circle, (&m.letter, m.hue), &self.face)?;
+                        self.form_circle(dc, circle, (&m.letter, m.hue), &self.face)?;
                         name.draw(dc, &m.from, from.x, from.y, from.w - time.0 - px(10.0))?;
                         subject.draw(dc, &m.subject, about.x, about.y, about.w)
                     })?;
@@ -1136,7 +1051,7 @@ impl Bar {
     /// What there is to do with the open message, over it: its mailbox on the web, and the messages at its sides.
     fn mail_keys(&self, laying: &mut Laying) -> Result<()> {
         let (px, desk) = (|v: f32| self.px(v), &self.quick.mail);
-        let (y, h, r, end) = (px(EDGE) + px(HEAD) + px(AIR), px(CHIP), self.mail_round(CHIP / 2.0), px(WIDE) - px(EDGE));
+        let (y, h, r, end) = (px(EDGE) + px(HEAD) + px(AIR), px(CHIP), self.form_round(CHIP / 2.0), px(WIDE) - px(EDGE));
         if let Some(of) = desk.open.as_ref().and_then(|open| open.m.web) {
             let (text, mark) = (web(of), &self.quick.style.mark);
             let ((w, high), (mw, mh)) = (self.face.measure(&text)?, mark.measure(AWAY)?);
@@ -1166,10 +1081,10 @@ impl Bar {
 
     /// A message: who, what about, when and to which mailbox; what it says; and what is attached.
     fn mail_message(&self, painter: &Painter, laying: &mut Laying, open: &Open) -> Result<f32> {
-        let (px, (x, w), m) = (|v: f32| self.px(v), self.mail_inside(), &open.m);
-        let (face, big, dim) = (self.mail_pen(painter, FROM)?, self.mail_pen(painter, ABOUT)?, &self.dim);
+        let (px, (x, w), m) = (|v: f32| self.px(v), self.form_inside(), &open.m);
+        let (face, big, dim) = (self.form_pen(painter, FROM)?, self.form_pen(painter, ABOUT)?, &self.dim);
         let (circle, beside) = (Shape { x: 0.0, y: 0.0, w: px(FACE), h: px(FACE), r: px(FACE) / 2.0 }, px(FACE + 12.0));
-        laying.piece(Key::Mail(Bit::Round(m.which.clone())), Shape { x, y: px(IN), ..circle }, |dc| self.mail_circle(dc, circle, (&m.letter, m.hue), &self.mail_pen(painter, 13.0 / LESS[0])?))?;
+        laying.piece(Key::Mail(Bit::Round(m.which.clone())), Shape { x, y: px(IN), ..circle }, |dc| self.form_circle(dc, circle, (&m.letter, m.hue), &self.form_pen(painter, 13.0 / LESS[0])?))?;
         // (With no name, the address is what is in its place.)
         let address = if m.address == m.from { "" } else { &m.address };
         let ((_, nh), (_, ah), room) = (face.measure("0")?, dim.measure("0")?, w - beside);
@@ -1247,7 +1162,7 @@ impl Bar {
 
     /// The mailboxes, each with how it is and what takes it away; and at the end, adding one.
     fn mail_boxes(&self, laying: &mut Laying, told: &Told) -> Result<f32> {
-        let (px, (x, w), r) = (|v: f32| self.px(v), self.mail_room(), self.mail_round(CORNER));
+        let (px, (x, w), r) = (|v: f32| self.px(v), self.form_room(), self.form_round(CORNER));
         let mut y = self.mail_left(laying)?;
         for (n, one) in told.boxes.iter().enumerate() {
             let armed = self.quick.mail.armed.as_ref() == Some(&one.address);
@@ -1261,12 +1176,12 @@ impl Bar {
             }
             laying.piece(Key::Mail(Bit::Box(one.address.clone(), says.into())), at, |dc| {
                 fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
-                self.mail_circle(dc, Shape { x: px(IN), y: ((at.h - side) / 2.0).round(), w: side, h: side, r: side / 2.0 }, (&letter(&one.address), hue(&one.address, "", HUES.len())), &self.face)?;
+                self.form_circle(dc, Shape { x: px(IN), y: ((at.h - side) / 2.0).round(), w: side, h: side, r: side / 2.0 }, (&letter(&one.address), hue(&one.address, "", HUES.len())), &self.face)?;
                 let top = ((at.h - nh - sh) / 2.0).round();
                 self.face.draw(dc, &one.address, left, top, room)?;
                 self.dim.write(dc, says, (left, top + nh), room, 4)
             })?;
-            let away = Shape { x: x + w - bin - px(8.0), y: y + ((at.h - px(32.0)) / 2.0).round(), w: bin, h: px(32.0), r: self.mail_round(16.0) };
+            let away = Shape { x: x + w - bin - px(8.0), y: y + ((at.h - px(32.0)) / 2.0).round(), w: bin, h: px(32.0), r: self.form_round(16.0) };
             laying.spots.push((away, Spot::Mail(Act::Bin(n))));
             laying.piece(Key::Mail(Bit::Bin(one.address.clone(), armed)), away, |dc| {
                 if armed {
@@ -1284,19 +1199,19 @@ impl Bar {
         if !self.quick.mail.left {
             return Ok(0.0);
         }
-        let (text, (x, w)) = (crate::say("Windows kept its password: delete it in Windows' Credential Manager.", "Windows ha conservado su contraseña: bórrala en el Administrador de credenciales de Windows."), self.mail_room());
+        let (text, (x, w)) = (crate::say("Windows kept its password: delete it in Windows' Credential Manager.", "Windows ha conservado su contraseña: bórrala en el Administrador de credenciales de Windows."), self.form_room());
         Ok(self.mail_warns(laying, (x, 0.0, w), text)? + self.px(12.0))
     }
 
     /// A mailbox is added, all of it in a card: what it is for, its address, what its provider asks for, and its password.
     fn mail_form(&self, painter: &Painter, laying: &mut Laying, form: &Form) -> Result<f32> {
-        let (px, say, (x, w)) = (|v: f32| self.px(v), crate::say::<&'static str>, self.mail_inside());
+        let (px, say, (x, w)) = (|v: f32| self.px(v), crate::say::<&'static str>, self.form_inside());
         let from = self.mail_left(laying)?;
         let (side, beside) = (px(BADGE), px(BADGE + 14.0));
         let mut y = from + px(IN);
         let (name, reads) = (say("See your last messages here", "Mira aquí tus últimos mensajes"), say("lumbak only reads, and changes nothing. The password stays in Windows, on this PC.", "lumbak solo lee, no cambia nada. La contraseña se queda en Windows, en este PC."));
         let high = self.face.high(name, w - beside, 2)? + px(2.0) + self.dim.high(reads, w - beside, 8)?;
-        let badge = Shape { x, y: y + ((high - side) / 2.0).round().max(0.0), w: side, h: side, r: self.mail_round(16.0) };
+        let badge = Shape { x, y: y + ((high - side) / 2.0).round().max(0.0), w: side, h: side, r: self.form_round(16.0) };
         laying.piece(Key::Mail(Bit::Card(ENVELOPE.into())), badge, |dc| {
             let glyph = if self.flat() { Text::plain_glyphs(painter, px(26.0), WHITE)? } else { Text::glyphs(painter, px(26.0), WHITE)? };
             let (gw, gh) = glyph.measure(ENVELOPE)?;
@@ -1344,79 +1259,18 @@ impl Bar {
         Ok(self.mail_card(painter, laying, "add", (from, y + px(IN)))? - px(GAP))
     }
 
-    /// A button so wide; `lit`, in the accent.
-    fn mail_button(&self, painter: &Painter, laying: &mut Laying, (x, y, w): (f32, f32, f32), (text, lit): (&str, bool), act: Option<Act>) -> Result<f32> {
-        let at = Shape { x, y, w, h: self.px(PRESSED), r: self.mail_round(12.0) };
-        laying.spots.extend(act.map(|act| (at, Spot::Mail(act))));
-        let pen = if lit { self.face.tinted(accent::ink(self.accent(false), accent::WORDS)) } else { self.face.clone() };
-        let own = Shape { x: 0.0, y: 0.0, ..at };
-        let words = |dc: &Context| {
-            let (tw, th) = pen.measure(text)?;
-            pen.draw(dc, text, ((w - tw.min(w)) / 2.0).round(), ((at.h - th) / 2.0).round(), w)
-        };
-        let part = laying.piece(Key::Mail(Bit::Button(text.into(), lit)), at, |dc| if lit { Ok(()) } else { fill(dc, own, RAISED).and_then(|()| words(dc)) })?;
-        if part.new && lit {
-            // (The plate follows the accent by itself, and the words go over it.)
-            let (plate, over) = (Plate::new(painter, own, self.lit(false))?, Surface::new(painter, at.w as u32, at.h as u32)?);
-            over.paint(words)?;
-            let inside = part.piece.surface.visual().Children()?;
-            inside.InsertAtTop(plate.visual())?;
-            inside.InsertAtTop(over.visual())?;
-            part.inside = Inside::Button { _lit: plate, _words: over };
-        }
-        Ok(y + at.h)
+    fn mail_button(&self, painter: &Painter, laying: &mut Laying, at: (f32, f32, f32), (text, lit): (&str, bool), act: Option<Act>) -> Result<f32> {
+        self.form_button(painter, laying, Key::Mail(Bit::Button(text.into(), lit)), at, (text, lit), act.map(Spot::Mail))
     }
 
-    /// A line to write in, with its sign, and what is written in it: of the password, a dot for each letter.
-    fn mail_line(&self, painter: &Painter, laying: &mut Laying, (x, y, w): (f32, f32, f32), form: &Form, slot: Slot) -> Result<f32> {
-        let (px, r) = (|v: f32| self.px(v), self.mail_round(12.0));
-        let (sign, hint) = match slot {
+    /// A line of the page that adds one.
+    fn mail_line(&self, painter: &Painter, laying: &mut Laying, at: (f32, f32, f32), form: &Form, slot: Slot) -> Result<f32> {
+        let looks = match slot {
             Slot::Address => (ENVELOPE, crate::say("Your e-mail address", "Tu dirección de correo")),
             Slot::Server => ("\u{E774}", crate::say("Its server, like imap.example.com", "Su servidor, como imap.ejemplo.com")),
             Slot::Password => ("\u{E72E}", crate::say("Paste the password here", "Pega aquí la contraseña")),
         };
-        let (at, left) = (Shape { x, y, w, h: px(WRITES), r }, px(40.0));
-        laying.spots.push((at, Spot::Mail(Act::Slot(slot))));
-        let part = laying.piece(Key::Mail(Bit::Slot(slot)), at, |dc| {
-            fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
-            let (gw, gh) = self.glyph.measure(sign)?;
-            self.glyph.draw(dc, sign, (px(20.0) - gw / 2.0).round(), ((at.h - gh) / 2.0).round(), f32::MAX)
-        })?;
-        if part.new {
-            let lit = Plate::new(painter, Shape { x: 0.0, y: 0.0, ..at }, Color { A: 14, ..WHITE })?.hidden()?;
-            lit.edge_of(painter, px(1.5), self.lit(false))?;
-            let words = Surface::new(painter, (w - left - px(12.0)) as u32, at.h as u32)?;
-            words.place(left, 0.0)?;
-            let caret = Plate::new(painter, Shape { x: 0.0, y: ((at.h - px(18.0)) / 2.0).round(), w: px(2.0), h: px(18.0), r: px(1.0) }, self.lit(false))?.hidden()?;
-            words.visual().Children()?.InsertAtTop(caret.visual())?;
-            let inside = part.piece.surface.visual().Children()?;
-            inside.InsertAtTop(lit.visual())?;
-            inside.InsertAtTop(words.visual())?;
-            part.inside = Inside::Line(Line { lit, words, caret, drawn: None, open: false });
-        }
-        let Inside::Line(line) = &mut part.inside else { return Ok(y + at.h) };
-        let field = form.field(slot);
-        let masked = (slot == Slot::Password).then(|| field.masked());
-        let seen = masked.as_ref().unwrap_or(field);
-        let now = (seen.text().to_string(), seen.caret(), seen.selection());
-        let other = line.drawn.as_ref() != Some(&now);
-        if other {
-            written(&line.words, &line.caret, &self.face, seen, hint, self.screen.scale)?;
-            field.rolled.set(seen.rolled.get());
-            line.drawn = Some(now);
-        }
-        let open = form.on == slot && !form.sent;
-        if open != line.open {
-            line.lit.fade(if open { 1.0 } else { 0.0 })?;
-        }
-        // (Said again, it begins again: it stays lit while one types.)
-        if open && (other || !line.open) {
-            line.caret.blink()?;
-        } else if !open && line.open {
-            line.caret.fade(0.0)?;
-        }
-        line.open = open;
-        Ok(y + at.h)
+        self.form_line(painter, laying, (Key::Mail(Bit::Slot(slot)), Spot::Mail(Act::Slot(slot))), at, looks, (form.field(slot), form.on == slot && !form.sent))
     }
 }
 
@@ -1744,7 +1598,7 @@ mod tests {
         assert_eq!(high(&desk), HIGH);
         let down = |desk: &Desk| desk.t.bar.quick.body.as_ref().unwrap().roll.to();
         let panel = desk.t.bar.panel_at(Panel::Quick);
-        assert!(desk.t.bar.quick_rolls((panel.x + 180.0, panel.y + 300.0), -4.0)?);
+        assert!(desk.t.bar.quick_rolls(&desk.t.painter, (panel.x + 180.0, panel.y + 300.0), -4.0)?);
         let was = down(&desk);
         assert!(was > 0.0);
         let n = (0..MOST).find(|n| desk.has(Act::Message(n + 2)) && !desk.has(Act::Message(0))).unwrap() + 3;
@@ -1873,7 +1727,7 @@ mod tests {
             assert!(panel.y >= 0.0 && panel.y + panel.h <= size.1 as f32 && panel.x >= 0.0 && panel.x + panel.w <= size.0 as f32, "{name}: {panel:?}");
             // (The lists stay while the messages roll.)
             let middle = (panel.x + panel.w / 2.0, panel.y + panel.h / 2.0);
-            assert!(desk.t.bar.quick_rolls(middle, -40.0)? && desk.has(Act::Which(Which::Unread)) && !desk.has(Act::Message(0)));
+            assert!(desk.t.bar.quick_rolls(&desk.t.painter, middle, -40.0)? && desk.has(Act::Which(Which::Unread)) && !desk.has(Act::Message(0)));
             desk.t.bar.quick_is_sound("rolled");
             desk.keep(&format!("{name}-rolled"))?;
             desk.does(Act::Which(Which::Unread))?;
@@ -1905,7 +1759,7 @@ mod tests {
     fn no_word_is_cut() -> Result<()> {
         let desk = islands(&TWO)?;
         let bar = &desk.t.bar;
-        let (_, wide) = bar.mail_inside();
+        let (_, wide) = bar.form_inside();
         for (language, ..) in Language::ALL {
             crate::lang::choose(language);
             let fails = [Fail::Address, Fail::Server, Fail::Microsoft, Fail::NoServer, Fail::Offline, Fail::Untrusted, Fail::Rejected, Fail::Busy, Fail::Unexpected, Fail::NotKept, Fail::Gone];
@@ -1917,7 +1771,7 @@ mod tests {
                 let name = provider.name;
                 let opens = crate::say(format!("Open the {name} page"), format!("Abrir la página de {name}"));
                 assert!(bar.face.measure(&opens)?.0 <= wide - 24.0, "{opens}");
-                assert!(bar.face.measure(&web(provider))?.0 + 32.0 + 11.0 + GAP + 2.0 * STEP + 6.0 <= bar.mail_room().1, "{}", web(provider));
+                assert!(bar.face.measure(&web(provider))?.0 + 32.0 + 11.0 + GAP + 2.0 * STEP + 6.0 <= bar.form_room().1, "{}", web(provider));
             }
             let hints = [crate::say("Your e-mail address", "Tu dirección de correo"), crate::say("Its server, like imap.example.com", "Su servidor, como imap.ejemplo.com"), crate::say("Paste the password here", "Pega aquí la contraseña")];
             for hint in hints {

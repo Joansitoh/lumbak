@@ -36,6 +36,8 @@ pub(super) struct Asked {
     /// (Kept: one that is dropped takes itself off.)
     _ring: Ring,
     shown: bool,
+    /// The code whose time it tells.
+    code: Option<u64>,
     light: Plate,
     hot: Option<bool>,
     /// Yes and No, from the face's corner.
@@ -53,7 +55,7 @@ impl Asked {
         turns.visual().Children()?.InsertAtTop(ring.visual())?;
         let light = Plate::new(painter, Shape::default(), Color { A: 30, ..WHITE })?.hidden()?;
         lights.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Asked { turns, lights, level, _ring: ring, shown: false, light, hot: None, keys: Default::default() })
+        Ok(Asked { turns, lights, level, _ring: ring, shown: false, code: None, light, hot: None, keys: Default::default() })
     }
 
     /// (`ring`: how big it is.)
@@ -151,6 +153,30 @@ impl Bar {
         })
     }
 
+    /// The code of the password that was just copied, by its ring; in a pill that stands, a half over the other. (What it says is said apart:
+    /// a face can be printed.)
+    pub(super) fn say_code(&mut self) -> Result<()> {
+        let digits = self.quick.vault.pill.as_ref().map_or("••• •••", |pill| pill.text());
+        let (high, pad) = (self.px(self.high()), self.px(PAD));
+        let middle = |w: f32| ((high - w) / 2.0).round();
+        if self.stands() {
+            let (pen, halves) = (self.pens().1, digits.split_once(' ').unwrap_or((digits, "")));
+            let (after, th) = (self.px(PAD + RING + 5.0), pen.measure("0")?.1);
+            self.faces[0].resize(high as u32, (after + 2.0 * th + pad) as u32)?;
+            return self.faces[0].paint(|dc| {
+                pen.draw(dc, halves.0, middle(pen.measure(halves.0)?.0), after, high)?;
+                pen.draw(dc, halves.1, middle(pen.measure(halves.1)?.0), after + th, high)
+            });
+        }
+        let (after, what) = (self.px(PAD + RING + GAP), crate::say("Copy the code", "Copiar el código"));
+        let ((tw, th), (ww, wh)) = (self.face.measure(digits)?, self.dim.measure(what)?);
+        self.faces[0].resize((after + tw + self.px(GAP) + ww + self.px(16.0)) as u32, high as u32)?;
+        self.faces[0].paint(|dc| {
+            self.face.draw(dc, digits, after, middle(th), f32::MAX)?;
+            self.dim.draw(dc, what, after + tw + self.px(GAP), middle(wh), f32::MAX)
+        })
+    }
+
     /// What it says ends in the keys.
     pub(super) fn asks(&self) -> bool {
         matches!(self.said, Some(Face::Resume(Resume::Offer(_) | Resume::Admin | Resume::Update)))
@@ -168,14 +194,30 @@ impl Bar {
         } else {
             self.light_key(None)?;
         }
+        let code = match &self.said {
+            Some(Face::Code(code)) if !self.unfaced() => Some(*code),
+            _ => None,
+        };
         let part = match &self.said {
+            _ if code.is_some() => 1.0,
             Some(Face::Resume(Resume::Opening(_, n, of))) if !self.unfaced() => *n as f32 / (*of).max(1) as f32,
             _ => return if std::mem::take(&mut self.asked.shown) { leave(self.asked.turns.visual()) } else { Ok(()) },
         };
         let (x, asked) = (x + self.px(PAD), &mut self.asked);
         let was = std::mem::replace(&mut asked.shown, true);
         if was { asked.turns.go(x, self.pill.swing())? } else { asked.turns.put(x)? }
-        asked.level.go(part)?;
+        // (That of a code empties by itself with it: told once for each.)
+        let step = code.map(|code| code.step);
+        let other = std::mem::replace(&mut asked.code, step) != step;
+        if (other || !was)
+            && let Some(code) = code
+        {
+            let left = crate::bar::vault_view::left(code.each);
+            asked.level.drain_from(left.as_secs_f32() / code.each.max(1) as f32, left)?;
+        }
+        if code.is_none() {
+            asked.level.go(part)?;
+        }
         if was { Ok(()) } else { arrive(asked.turns.visual()) }
     }
 
@@ -183,6 +225,9 @@ impl Bar {
     pub(super) fn resume_key(&self, x: f32, y: f32, pill: Shape) -> Option<Spot> {
         let along = |s: &Shape| self.pair((s.x, s.y)).0..self.pair((s.x + s.w, s.y + s.h)).0;
         let at = self.pair((x - pill.x, y - pill.y)).0;
+        if matches!(self.said, Some(Face::Code(_))) && !self.unfaced() {
+            return Some(Spot::Code);
+        }
         let n = self.asked.keys.iter().position(|key| along(key).contains(&at)).filter(|_| self.offers())?;
         Some(Spot::Resume(n == 0))
     }

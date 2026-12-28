@@ -1,0 +1,241 @@
+//! `--fake-vault`: two managers that aren't there, with some forty entries of invented people on invented sites, and an answer to all that is
+//! asked of them. No password manager, browser nor anything of Windows' vault is looked at. The master password is always "demo", and
+//! so is the API key; every code of a second step is 123456. What a new one asks for, or how it fails, is by the name written before
+//! the @ of its address: `step`, `mail`, `yubikey`, `device`, `nothere`, `offline`, `wait`, `changed`, `nopassword`; with any other
+//! it opens. Bringing them again goes well the first time, and then there is no connection, it is asked to wait, it has changed and
+//! it wants a new sign-in, one after another.
+use crate::bar::vault_view::Holds;
+use lumbak_core::vault::{Ask, Entry, Fail, Field, Held, Kind, Secret, Stage, Step, Told};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const MASTER: &str = "demo";
+const CODE: &str = "123456";
+/// How long everything takes to be answered.
+const TAKES: Duration = Duration::from_millis(700);
+
+/// An invented vault, open.
+pub struct Kept(Vec<Entry>);
+
+impl Held for Kept {
+    fn entries(&self) -> &[Entry] { &self.0 }
+
+    fn open(&self, entry: usize, field: Field) -> Option<Secret> {
+        let of = self.0.get(entry)?;
+        let text = match field {
+            Field::User => of.user.clone(),
+            Field::Password if !of.password => return None,
+            Field::Password => format!("Made-up-{}-{entry}", ["lantern", "copper", "harbour", "violet"][entry % 4]),
+            Field::Code if !of.code => return None,
+            Field::Code => format!("otpauth://totp/made-up?secret=MADEUPKEY{}", ["A", "B", "C", "D"][entry % 4].repeat(entry % 7 + 7)),
+            Field::Notes => "Nobody wrote this note.\n\nIt is here to see how one with some lines is shown, and one of them long enough not to fit.".into(),
+            Field::Extra(n) if of.extras.get(n)?.1 => format!("{:04}", entry * 37 + n),
+            Field::Extra(_) => "It can be seen".into(),
+        };
+        Some(Secret::new(text))
+    }
+}
+
+/// So many of them: the first forty as a person would have them.
+pub fn entries(many: usize) -> Vec<Entry> {
+    let names = ["Aurora Bank", "Bakery club", "Camping tickets", "Dentist", "Electricity", "Film nights", "Garden shop", "Harbour library", "Ice rink", "Jazz radio", "Kayak rental", "Language school", "Mountain huts", "Nursery", "Orchestra", "Parcel tracker", "Quiz league", "Recipe box", "Ski passes", "Train tickets", "University", "Vineyard", "Water company", "Xylophone forum", "Yoga studio", "Zoo membership"];
+    let people = ["vera.montes", "tomas.rey", "ines.vidal", "leo.marsh"];
+    (0..many).map(|n| {
+        let name = names[n % names.len()];
+        let site = name.to_lowercase().replace(' ', "-");
+        let plain = Entry { kind: Kind::Login, name: if n < names.len() { name.into() } else { format!("{name} {}", n / names.len() + 1) }, user: format!("{}@example.com", people[n % 4]), sites: vec![format!("https://{site}.example.com/sign-in")], password: true, code: n % 5 == 0, notes: n % 7 == 0, extras: vec![], passkey: n % 11 == 4, favourite: matches!(n, 0 | 9 | 19), again: n == 12 };
+        match n {
+            3 => Entry { extras: vec![("Patient number".into(), false), ("PIN".into(), true)], ..plain },
+            8 => Entry { user: String::new(), ..plain },
+            16 => Entry { name: "A quiz league with a name as long as nobody would ever give one".into(), user: "somebody.with.a.very.long.name@mail.example.com".into(), sites: vec!["androidapp://com.example.quiz".into(), "quiz.example.com".into()], ..plain },
+            27 => Entry { kind: Kind::Card, name: "Blue card".into(), user: String::new(), sites: vec![], password: false, code: false, extras: vec![("Holder".into(), false), ("Number".into(), true), ("Security code".into(), true)], ..plain },
+            28 => Entry { kind: Kind::Identity, name: "Vera, at home".into(), user: String::new(), sites: vec![], password: false, code: false, extras: vec![("Address".into(), false)], ..plain },
+            29 => Entry { kind: Kind::Note, name: "Wi-Fi of the cabin".into(), user: String::new(), sites: vec![], password: false, code: false, notes: true, ..plain },
+            30 => Entry { kind: Kind::Key, name: "Server at home".into(), user: String::new(), sites: vec![], password: false, code: false, extras: vec![("Public key".into(), false), ("Private key".into(), true)], ..plain },
+            31 => Entry { kind: Kind::Unread, name: "Something newer".into(), user: String::new(), sites: vec![], password: false, code: false, notes: false, ..plain },
+            _ => plain,
+        }
+    }).collect()
+}
+
+/// What comes a moment after it was asked for.
+#[derive(Clone, Copy)]
+enum Then {
+    New(Stage, Option<Fail>),
+    Connected,
+    Opens(u32, Option<Fail>),
+    Checked(u32, bool),
+    Brought(u32),
+}
+
+pub struct Fake {
+    told: Vec<Told>,
+    waits: Vec<(Instant, Then)>,
+    takes: Duration,
+    /// How many each has, how many times they were brought, and what the new one's address asks for.
+    many: usize,
+    brought: usize,
+    wants: String,
+}
+
+impl Fake {
+    /// As the flag says: `open`, `locked`, `many` (two, one of them locked), or none connected yet.
+    pub fn begin(how: &str) -> Fake {
+        eprintln!("fake vault: the master password is \"{MASTER}\", and a second step's code {CODE}");
+        let mut fake = Fake::new(how, 40);
+        fake.takes = TAKES;
+        fake
+    }
+
+    /// Everything is answered at the next [`Holds::came`].
+    pub fn new(how: &str, many: usize) -> Fake {
+        let mut fake = Fake { told: Vec::new(), waits: Vec::new(), takes: Duration::ZERO, many, brought: 0, wants: String::new() };
+        if matches!(how, "open" | "locked" | "many") {
+            fake.told.push(fake.vault(1, "Bitwarden", how != "locked"));
+        }
+        if how == "many" {
+            fake.told.push(fake.vault(2, "Office", false));
+        }
+        fake
+    }
+
+    fn vault(&self, id: u32, name: &str, open: bool) -> Told {
+        let one = Told { id, name: name.into(), stage: Stage::Locked { hello: true }, fail: None, checked: false, hello: Some(true), held: None };
+        if open { self.opened(one) } else { one }
+    }
+
+    fn opened(&self, one: Told) -> Told {
+        let as_of = lumbak_platform::ai::now() as u64;
+        let mut all = entries(self.many);
+        if one.id == 2 {
+            all.truncate(6);
+        }
+        Told { stage: Stage::Open { as_of, sign_in: false }, fail: None, held: Some(Arc::new(Kept(all))), ..one }
+    }
+
+    fn later(&mut self, then: Then) {
+        self.waits.push((Instant::now() + self.takes, then));
+        if !self.takes.is_zero() {
+            let takes = self.takes;
+            std::thread::spawn(move || {
+                std::thread::sleep(takes);
+                crate::post(crate::WM_VAULT);
+            });
+        }
+    }
+
+    /// The one being connected is so now.
+    fn coming(&mut self, stage: Stage, fail: Option<Fail>) {
+        self.told.retain(|one| one.id != 0);
+        self.told.insert(0, Told { id: 0, name: "Bitwarden".into(), stage, fail, checked: false, hello: None, held: None });
+    }
+}
+
+impl Holds for Fake {
+    fn told(&self) -> Vec<Told> { self.told.clone() }
+
+    fn asks(&mut self, id: u32, what: Ask) {
+        let right = |secret: &Secret, is: &str| if secret.text() == is { None } else { Some(Fail::Wrong) };
+        let steps = |wants: &str| Some(match wants {
+            "step" => Step::Authenticator,
+            "mail" => Step::Mail,
+            "yubikey" => Step::YubiKey,
+            "device" => Step::NewDevice,
+            "nothere" => Step::NotHere,
+            _ => return None,
+        });
+        if id == 0 {
+            let step = steps(&self.wants);
+            let then = match what {
+                Ask::Connect { email, password, .. } => {
+                    self.wants = email.split('@').next().unwrap_or_default().to_string();
+                    let fail = match &self.wants[..] {
+                        "offline" => Some(Fail::Offline),
+                        "wait" => Some(Fail::Wait),
+                        "changed" => Some(Fail::Changed),
+                        "nopassword" => Some(Fail::NoPassword),
+                        _ => right(&password, MASTER),
+                    };
+                    match (fail, steps(&self.wants)) {
+                        (Some(fail), _) => Then::New(Stage::Nothing, Some(fail)),
+                        (None, Some(step)) => Then::New(Stage::Needs(step), None),
+                        (None, None) => Then::Connected,
+                    }
+                }
+                Ask::Step(code) => match (right(&code, CODE), step) {
+                    (Some(fail), Some(step)) => Then::New(Stage::Needs(step), Some(fail)),
+                    _ => Then::Connected,
+                },
+                Ask::ApiKey { secret, .. } => right(&secret, MASTER).map_or(Then::Connected, |fail| Then::New(Stage::Needs(Step::NotHere), Some(fail))),
+                _ => {
+                    self.told.retain(|one| one.id != 0);
+                    self.waits.retain(|(_, then)| !matches!(then, Then::New(..) | Then::Connected));
+                    return;
+                }
+            };
+            self.coming(Stage::Working, None);
+            return self.later(then);
+        }
+        let Some(one) = self.told.iter_mut().find(|one| one.id == id) else { return };
+        (one.fail, one.checked) = (None, false);
+        let then = match what {
+            Ask::Lock => {
+                (one.held, one.stage) = (None, Stage::Locked { hello: one.hello == Some(true) });
+                return;
+            }
+            Ask::Forget => return self.told.retain(|one| one.id != id),
+            Ask::UseHello(on) => {
+                one.hello = Some(on);
+                return;
+            }
+            Ask::Unlock(password) => Then::Opens(id, right(&password, MASTER)),
+            Ask::Hello => Then::Opens(id, None),
+            Ask::Check(password) => Then::Checked(id, password.text() == MASTER),
+            Ask::Sync => Then::Brought(id),
+            Ask::Connect { .. } | Ask::Step(_) | Ask::ApiKey { .. } => return,
+        };
+        one.stage = Stage::Working;
+        self.later(then);
+    }
+
+    fn came(&mut self) {
+        let now = Instant::now();
+        let due: Vec<Then> = self.waits.iter().filter(|(at, _)| *at <= now).map(|(_, then)| *then).collect();
+        self.waits.retain(|(at, _)| *at > now);
+        for then in due {
+            let id = match then {
+                Then::New(stage, fail) => {
+                    self.coming(stage, fail);
+                    continue;
+                }
+                Then::Connected => {
+                    self.told.retain(|one| one.id != 0);
+                    let id = self.told.iter().map(|one| one.id).max().unwrap_or(0) + 1;
+                    let new = Told { hello: Some(false), ..self.vault(id, "Bitwarden", true) };
+                    self.told.push(new);
+                    continue;
+                }
+                Then::Opens(id, _) | Then::Checked(id, _) | Then::Brought(id) => id,
+            };
+            let Some(n) = self.told.iter().position(|one| one.id == id && one.stage == Stage::Working) else { continue };
+            let one = self.told[n].clone();
+            let open = Stage::Open { as_of: lumbak_platform::ai::now() as u64, sign_in: false };
+            self.told[n] = match then {
+                Then::Opens(_, None) => self.opened(one),
+                Then::Opens(_, fail) => Told { stage: Stage::Locked { hello: one.hello == Some(true) }, fail, ..one },
+                Then::Checked(_, right) => Told { stage: open, checked: right, fail: (!right).then_some(Fail::Wrong), ..one },
+                _ => {
+                    self.brought += 1;
+                    let yesterday = Stage::Open { as_of: lumbak_platform::ai::now() as u64 - 86_400, sign_in: self.brought.is_multiple_of(5) };
+                    match self.brought % 5 {
+                        1 => self.opened(one),
+                        2 => Told { stage: yesterday, fail: Some(Fail::Offline), ..one },
+                        3 => Told { stage: yesterday, fail: Some(Fail::Wait), ..one },
+                        4 => Told { stage: yesterday, fail: Some(Fail::Changed), ..one },
+                        _ => Told { stage: yesterday, ..one },
+                    }
+                }
+            };
+        }
+    }
+}

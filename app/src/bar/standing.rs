@@ -268,7 +268,7 @@ impl Bar {
                     pen.draw(dc, &text, centred(tw), pad + gh + self.px(5.0), wide)
                 })
             }
-            Face::Media(_) | Face::Volume(_) | Face::App(..) | Face::Resume(_) => Ok(()), // (`track` has the first, `say_loud` the next, and `say_resume` the last.)
+            Face::Media(_) | Face::Volume(_) | Face::App(..) | Face::Resume(_) | Face::Code(_) => Ok(()), // (`track` has the first, `say_loud` the next, and `resume` the last two.)
         }
     }
 

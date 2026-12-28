@@ -10,6 +10,7 @@ its own, **not affiliated with Bitwarden** nor with any other. It only reads.
 | `crates/core/src/vault.rs` | What a vault is for the rest: entries, what is asked, how it is |
 | `crates/core/src/vault/lock.rs` | When a vault locks by itself, and that a trial copy has none |
 | `crates/core/src/vault/make.rs` | New passwords |
+| `crates/core/src/vault/find.rs` | Search: every name, user and address, folded, in one text that is wiped as it goes; which entry is which across a sync (`tag`); and what of an address may be opened |
 | `crates/platform/src/clipboard.rs` | `copy_secret`: out of Windows' history and of other PCs, and cleared after 30 s |
 | `crates/platform/src/hello.rs` | A vault opened with Windows Hello |
 | `crates/platform/src/vault_file.rs` | The copy of a vault on this PC |
@@ -20,6 +21,9 @@ its own, **not affiliated with Bitwarden** nor with any other. It only reads.
 | `crates/core/src/vault/item.rs` | An open vault, from what the server sent |
 | `crates/core/src/vault/totp.rs` | Codes |
 | `crates/platform/src/cng.rs` | What Windows has of cryptography, as `ciphers.rs` asks for it |
+| `app/src/bar/quick/subview/vault.rs` | The page in the quick settings: its state, its keys, what each press does, and `Holds`, by which it is told of the vaults and asks for things |
+| `app/src/bar/quick/subview/vault/page.rs` | How it is laid and painted |
+| `app/src/fake_vault.rs` | `--fake-vault`: made-up managers |
 
 ## How the keys go
 
@@ -49,6 +53,24 @@ USER KEY --2. or 7.--> the private key --4. or 3.--> an organisation's key --> i
   [their SDK's interface](https://sdk-api-docs.bitwarden.com/bitwarden_crypto/)) and from the RFCs, with none of their code.
 - **Not known**: how the kind of a whole item is written in its CBOR. The two likely ways are read; in any other, the item is one that can't be read. And no vault made by
   Bitwarden has been opened yet: the tests' are sealed by a writer of ours.
+
+## The page
+
+*It asks and is told through one trait*, `Holds` (`told`, `asks(id, Ask)`, `came`). An `Ask` is answered later, off the loop, and word of it left with `WM_VAULT`; what `told` gives is then all that
+the page knows. Until something real takes that place it is `Nobody`: nothing is connected, and connecting says there is no connection.
+- *A vault being connected has the id 0*, until it opens under one of its own. When its page is left half way it is told `Forget`.
+- *An entry is open to the page* only as long as its vault says `held`. What the page keeps of it is which one it is, never what it says: names are painted from the vault, and a
+  secret is opened to be painted or copied, and dropped there.
+- *What is typed as a password* is in a `Field::secret`: dots, never given out, emptied as it is handed over and as the page goes. Pasting puts it in that line and no other.
+- *What is copied* goes by `copy_secret` in a thread of its own, which clears it 30 s after though the panel is shut. Only a user, or a field of one's own that isn't hidden, goes by the common way.
+- *A shown value* is the only one, and hides after 10 s.
+- *Last used* is a list of numbers in memory, which say nothing without this run's key.
+- *When a vault locks* its index, its rows and its pictures are dropped. A picture still fades out, half a second at the most, as everything else does.
+- *Captures*: the bar's window is `WDA_EXCLUDEFROMCAPTURE` while the page is open or its pill shows a code, and as before once that has faded.
+- *The keyboard*: arrows choose, Enter copies the password, Ctrl+B the user, Ctrl+T the code; what asks for the master password again asks before.
+- *The pill* offers the code of an entry whose password was just copied, for 60 s, behind calls, notifications and anything else that has it, and not in do not disturb. What the core
+  knows of it is a number of 30 seconds, not the digits (`pill::Code`).
+- *2,000 entries*: only the rows in sight and near are painted.
 
 ## The rules
 

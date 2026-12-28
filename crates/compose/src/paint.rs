@@ -378,6 +378,17 @@ impl Surface {
         self.visual.StartAnimation(h!("TransformMatrix._41"), &way)
     }
 
+    /// Shake its head, `by` px to each side and less each time, and be where it was: what was written there isn't it.
+    pub fn shake(&self, by: f32) -> Result<()> {
+        let comp = self.visual.Compositor()?;
+        let (way, ease) = (comp.CreateScalarKeyFrameAnimation()?, comp.CreateCubicBezierEasingFunction(EVEN[0], EVEN[1])?);
+        for (at, part) in [(0.15, -1.0), (0.38, 0.8), (0.6, -0.5), (0.8, 0.25), (1.0, 0.0)] {
+            way.InsertKeyFrameWithEasingFunction(at, by * part, &ease)?;
+        }
+        way.SetDuration(TimeSpan { Duration: 4_200_000 })?;
+        self.visual.StartAnimation(h!("TransformMatrix._41"), &way)
+    }
+
     /// Turn around its middle to that many degrees, slowing down all the way.
     pub fn turn(&self, degrees: f32) -> Result<()> {
         let (comp, (w, h)) = (self.visual.Compositor()?, self.size.get());
@@ -488,6 +499,13 @@ impl Surface {
 
     /// Paints all of it anew, from transparent. One surface at a time: `draw` must not paint another.
     pub fn paint(&self, draw: impl FnOnce(&Context) -> Result<()>) -> Result<()> {
+        let mut draw = Some(draw);
+        self.paints(&mut |dc| draw.take().map_or(Ok(()), |draw| draw(dc)))
+    }
+
+    /// (Once in the program and not once for each that paints, which are hundreds.)
+    #[inline(never)]
+    fn paints(&self, draw: &mut dyn FnMut(&Context) -> Result<()>) -> Result<()> {
         PAINTS.fetch_add(1, Relaxed);
         unsafe {
             let surface: ICompositionDrawingSurfaceInterop = self.surface.cast()?;

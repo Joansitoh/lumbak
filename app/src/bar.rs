@@ -82,7 +82,7 @@ pub use menu::{About, Act, Of};
 pub use notice::Notice;
 pub use peek_controls::{Control, Player};
 pub use plans::{brand, reason, told};
-pub use quick::{Quick, REACHES, keys, themes, beam as note_beam, mail as mail_view};
+pub use quick::{Quick, REACHES, keys, themes, beam as note_beam, mail as mail_view, vault as vault_view};
 pub use sheet::{Said, Sheet, edges, looks};
 pub use sheet::latest::{self, Latest};
 pub use sheet::moved::{self, Old, Scene};
@@ -1233,6 +1233,7 @@ impl Bar {
             Face::Volume(v) => self.say_loud(None, *v, icons, !same)?,
             Face::App(app, v) => self.say_loud(Some(app), *v, icons, !same)?,
             Face::Resume(what) => self.say_resume(what, icons)?,
+            Face::Code(_) => self.say_code()?,
             _ if self.stands() && !matches!(face, Face::Media(_)) => self.say_standing(face, icons)?,
             Face::Idle(greeting) => {
                 let greeting = crate::greeting(*greeting);
