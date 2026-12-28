@@ -628,6 +628,8 @@ mod tests {
                     assert!(id == 11 || there(&t, Spot::Answer(id)) || scale > 1.0, "{of} {n}");
                     // (A click that was on its way when it opened is not for a button of it.)
                     if t.bar.pieces(place.1).full == Some(id) {
+                        // (That it opened is written down; just now, however busy the PC is.)
+                        assert!(t.bar.pieces_mut(place.1).since.replace(Instant::now()).is_some(), "{of} {n}");
                         assert_eq!([Spot::Act(id, 2), Spot::Act(3, 0), Spot::Dismiss(id)].map(|spot| t.bar.aimed_at(spot)), [Spot::Note(id), Spot::Act(3, 0), Spot::Dismiss(id)]);
                         t.bar.pieces_mut(place.1).since = Instant::now().checked_sub(AIMED);
                         assert_eq!(t.bar.aimed_at(Spot::Act(id, 2)), Spot::Act(id, 2));
