@@ -5,6 +5,7 @@ use crate::fake_vault::Fake;
 use lumbak_compose::{Shot as Frame, shots};
 use lumbak_core::settings::{Language, Look, Settings};
 
+mod menus;
 mod moves;
 mod tile;
 

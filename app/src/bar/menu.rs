@@ -10,6 +10,7 @@ use lumbak_compose::{Piece, Stand, rise};
 use lumbak_core::folders;
 use lumbak_core::offers;
 use lumbak_core::settings::Widget;
+use std::borrow::Cow;
 use std::time::{Duration, Instant};
 
 /// Windows 7's, under this one for what is in a menu.
@@ -78,12 +79,28 @@ pub enum Act {
     Clear(Spot),
     Hush(u32),
     Notices,
+    /// Of an entry of the user's passwords.
+    Vault(super::vault_view::Act),
 }
 
-struct Item {
+/// Something a menu offers that is told by who asks for it.
+pub struct Offer {
+    pub act: Act,
+    pub sign: &'static str,
+    pub name: String,
+}
+
+/// (It may be of the passwords: a website, or what a field is called.)
+impl Drop for Offer {
+    fn drop(&mut self) {
+        lumbak_core::vault::wipe(&mut std::mem::take(&mut self.name).into_bytes());
+    }
+}
+
+struct Item<'a> {
     act: Act,
     sign: &'static str,
-    name: String,
+    name: Cow<'a, str>,
     /// It can be done now.
     able: bool,
 }
@@ -105,6 +122,8 @@ pub enum Of<'a> {
     Thing(offers::Thing),
     /// A notification, or its stack: which, what clears it, and whether its app can be turned off.
     Note(u32, Spot, bool),
+    /// What whoever asks for it says, in groups.
+    Offers(&'a [Vec<Offer>]),
 }
 
 impl About<'_> {
@@ -116,7 +135,7 @@ impl About<'_> {
 /// What the menu offers, in groups: the things of what it is about, or the bar's, which may be `locked`. With `end`
 /// (`Settings::end_task`), an app that has a window can be ended too.
 fn groups(of: Option<Of>, locked: bool, end: bool) -> Vec<Vec<Item>> {
-    let item = |act, sign, name: &str, able| Item { act, sign, name: name.to_string(), able };
+    let item = |act, sign, name: &str, able| Item { act, sign, name: name.to_string().into(), able };
     let Some(of) = of else {
         return vec![vec![
             // (What it does, with its padlock: closed, or open.)
@@ -138,6 +157,7 @@ fn groups(of: Option<Of>, locked: bool, end: bool) -> Vec<Vec<Item>> {
             let (sign, name) = start::told(what);
             item(Act::Thing(what), sign, name, true)
         }).collect()).collect(),
+        Of::Offers(all) => return all.iter().map(|group| group.iter().map(|one| Item { act: one.act, sign: one.sign, name: (&one.name[..]).into(), able: true }).collect()).collect(),
         // (Whose they are is over it all: Windows' words have no name in them either, as its help says them.)
         Of::Note(id, clear, able) => return vec![
             vec![item(Act::Clear(clear), "\u{E711}", if let Spot::Forget(_) = clear { crate::say("Clear all", "Borrar todas") } else { crate::say("Clear", "Borrar") }, true)],
@@ -197,7 +217,7 @@ fn groups(of: Option<Of>, locked: bool, end: bool) -> Vec<Vec<Item>> {
 }
 
 /// Of Lumbi: what turns its listening the other way.
-fn wake(on: bool) -> Item {
+fn wake(on: bool) -> Item<'static> {
     let (sign, name) = if on { ("\u{EC54}", crate::say("Stop listening for “Hey Lumbi”", "Dejar de escuchar «Oye Lumbi»")) } else { ("\u{E720}", crate::lumbi::wakes()) };
     Item { act: Act::Wake, sign, name: name.into(), able: true }
 }

@@ -1930,6 +1930,20 @@ fn start_away(bars: &mut [Bar], i: usize, opened: &mut Option<(HWND, HWND)>, bac
     Ok(())
 }
 
+/// What was pressed of the passwords on bar `i`, or chosen in the menu of one.
+fn vault_does(bars: &mut [Bar], i: usize, act: vault_view::Act, vaults: &mut dyn vault_view::Holds, opened: &mut Option<(HWND, HWND)>) -> Result<()> {
+    match bars[i].vault_does(act, vaults) {
+        vault_view::Asked::Nothing => {}
+        vault_view::Asked::Page(page) => really(act, move || wins::launch(&page)),
+        vault_view::Asked::Web(page) => {
+            start_away(bars, i, opened, false)?;
+            really(act, move || wins::launch(&page));
+        }
+    }
+    bars[i].vaults(vaults);
+    Ok(())
+}
+
 /// What the Start menu on bar `i` asked for, done; or only said, in a trial. It goes with any of it.
 fn start_does(bars: &mut [Bar], i: usize, start: &mut Start, opened: &mut Option<(HWND, HWND)>, ask: Ask, trial: bool) -> Result<()> {
     match &ask {
@@ -3794,6 +3808,10 @@ fn run() -> Result<()> {
                         (Act::Close, Some(b)) => b.windows.iter().for_each(|w| wins::close_window(w.hwnd)),
                         (Act::End, Some(b)) => wins::end_task(&b.windows.iter().map(|w| w.hwnd).collect::<Vec<_>>()),
                         (Act::Tasks, _) => wins::launch("taskmgr.exe"),
+                        (Act::Vault(act), _) => {
+                            vault_does(&mut bars, i, act, &mut *vaults, &mut opened)?;
+                            tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                        }
                         (Act::Icon, Some(b)) => {
                             Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, Sheet::ICONS)?;
                             if let Some(open) = &mut sheet {
@@ -4560,16 +4578,7 @@ fn run() -> Result<()> {
                             }
                             // The passwords: only the website of one takes the panel's place.
                             Some(Hit::Quick(Spot::Vault(act), _)) => {
-                                match bars[i].vault_does(act, &mut *vaults) {
-                                    vault_view::Asked::Nothing => {}
-                                    vault_view::Asked::Page(page) => really(act, move || wins::launch(&page)),
-                                    vault_view::Asked::Web(page) => {
-                                        start_away(&mut bars, i, &mut opened, false)?;
-                                        really(act, move || wins::launch(&page));
-                                        continue;
-                                    }
-                                }
-                                bars[i].vaults(&*vaults);
+                                vault_does(&mut bars, i, act, &mut *vaults, &mut opened)?;
                                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
                                 continue;
                             }
@@ -4853,7 +4862,10 @@ fn run() -> Result<()> {
                             Some(Hit::Talk(_)) => Some(About::widget(Widget::Talk)),
                             _ => bars[i].note_at_hand(beneath).and_then(|note| mind.menu_of(note)),
                         });
-                        bars[i].menu(&engine, &painter, (x, y), over.as_ref())?;
+                        // (An entry of the passwords has its own.)
+                        if over.is_some() || !bars[i].vault_menu(&engine, &painter, beneath, Some((x, y)))? {
+                            bars[i].menu(&engine, &painter, (x, y), over.as_ref())?;
+                        }
                         about = app.map(|(_, b)| b.clone());
                         // In a turn of its own, after the compositor has heard of the menu: taking the
                         // keyboard may wait for the program that has it, and the menu would with it.
@@ -4864,8 +4876,11 @@ fn run() -> Result<()> {
                             eprintln!("menu {:.1} ms: {:?}", started.elapsed().as_secs_f64() * 1e3, bars[i].acts());
                         }
                     }
-                    // (With the keys, only what is chosen in the Start menu has one.)
+                    // (With the keys, only what is chosen in the Start menu has one, and in the passwords.)
                     Event::Asked(_) => {
+                        if !bars[i].menu_shown() {
+                            bars[i].vault_menu(&engine, &painter, None, None)?;
+                        }
                         if bars[i].starting() && !bars[i].menu_shown()
                             && let Some(app) = bars[i].start_asks(&engine, &painter, &start, &pins, None, None)?
                         {

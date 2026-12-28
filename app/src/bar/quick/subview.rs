@@ -500,7 +500,7 @@ impl Bar {
         if matches!(self.peek, Some(Peek { on: on @ Hit::Quick(..), .. }) if self.sign_at(on).is_none()) {
             self.peek_away()?;
         }
-        Ok(())
+        self.vault_menu_ends()
     }
 
     /// Where what rolls starts: under the head, and what of the mail or of the passwords stays with it.

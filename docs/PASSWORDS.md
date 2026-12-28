@@ -23,6 +23,7 @@ its own, **not affiliated with Bitwarden** nor with any other. It only reads.
 | `crates/platform/src/cng.rs` | What Windows has of cryptography, as `ciphers.rs` asks for it |
 | `app/src/bar/quick/subview/vault.rs` | The page in the quick settings: its state, its keys, what each press does, and `Holds`, by which it is told of the vaults and asks for things |
 | `app/src/bar/quick/subview/vault/page.rs` | How it is laid and painted |
+| `app/src/bar/quick/subview/vault/menu.rs` | The menu of an entry |
 | `app/src/fake_vault.rs` | `--fake-vault`: made-up managers |
 | `crates/core/src/vault/door.rs` | All that is ever asked of a server, and what each answer means |
 | `crates/platform/src/vaults.rs` | It carries that, and nothing else |
@@ -103,6 +104,8 @@ the page knows. Until something real takes that place it is `Nobody`: nothing is
   page shut: neither how many there are nor what they are called.
 - *Between the list and an entry* its circle and its name go from one shape to the other, on the same spring both ways, and the rest fades. Turned round half way they go on from where they are and as big
   as they are (`Piece::now`, `sized`): the ones on their way back are kept until they get there (`Desk::homing`), and go at once when a vault locks.
+- *The menu of an entry* (the right button on its row or on its page, or the menu key) is the bar's own (`bar/menu.rs`), with only what that entry has. What it carries is which entry and which field,
+  never what is in it; its words are wiped as it goes, and it goes when the vault locks. An entry that asks for the master password again has only its user copied before it, and the names of its own fields aren't told.
 - *What is typed as a password* is in a `Field::secret`: dots, never given out, emptied as it is handed over and as the page goes. Pasting puts it in that line and no other.
 - *What is copied* goes by `copy_secret` in a thread of its own, which clears it 30 s after though the panel is shut. Only a user, or a field of one's own that isn't hidden, goes by the common way.
 - *A shown value* is the only one, and hides after 10 s.

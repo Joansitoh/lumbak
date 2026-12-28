@@ -7,6 +7,7 @@
 //! it, nor a name, only which entry it is ([`At::tag`]) and which time it was shown. At most one is shown, and not for long. A
 //! vault that locks takes its rows, its index and its pictures with it. Nothing here is printed, nor could be: [`Act`] has only
 //! places and kinds.
+mod menu;
 mod page;
 
 pub(in crate::bar) use page::Bit;
@@ -159,6 +160,10 @@ pub enum Act {
     Copy(Field),
     Eye(Field),
     Site(usize),
+    /// The menu's, of that entry wherever it is by now: what is copied of it, one of its websites, and its page.
+    Take(At, Field),
+    Visit(At, usize),
+    See(At),
     /// A new password: the page, another one, one longer or shorter, and that one copied.
     Make,
     Another,
@@ -1158,6 +1163,7 @@ impl Bar {
                 let page = desk.open.and_then(|open| find::page(desk.entry(open.at)?.sites.get(n)?));
                 return page.map_or(Asked::Nothing, Asked::Web);
             }
+            Act::Take(..) | Act::Visit(..) | Act::See(_) => return desk.offered(act),
             // (What opened it closes it.)
             Act::Make if desk.page == Page::Make => _ = desk.back(),
             Act::Make => {

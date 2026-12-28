@@ -17,8 +17,8 @@ pub enum Group {
     Found,
 }
 
-/// An entry among those of all the open vaults.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// An entry among those of all the open vaults. (Three numbers, that say nothing of it: they may be printed.)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct At {
     /// `Told::id`.
     pub vault: u32,
