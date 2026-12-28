@@ -265,6 +265,8 @@ thread_local! {
 
 /// (In the `windows` crate it sits with the common controls, a feature for one number.)
 const WM_MOUSELEAVE: u32 = 0x02A3;
+/// How long after the last thing left the bars what it needed is given back to Windows, ms.
+const RESTS: u32 = 6_000;
 /// `ENDSESSION_CLOSEAPP`: it is not the session that ends.
 const CLOSEAPP: isize = 1;
 /// What Explorer tells an app bar's window (`taskbar::APPBAR_MSG`'s wParam).
@@ -2440,6 +2442,8 @@ fn run() -> Result<()> {
         if fails > 0 {
             settling = SetTimer(None, 0, 2000, None);
         }
+        // (What the start itself no longer needs goes too.)
+        let mut resting = SetTimer(None, 0, RESTS, None);
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             // One message. False: that was the last. (A loop of one, for its `continue`s to end it.)
             let begun = timing.then(Instant::now);
@@ -2538,6 +2542,20 @@ fn run() -> Result<()> {
                 latest.iter_mut().for_each(Latest::tidy);
                 if !bars.iter().any(Bar::starting) {
                     start.rest();
+                }
+                resting = SetTimer(None, resting, RESTS, None);
+            } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == resting && resting != 0 {
+                // Nothing has left for a while. With something still open, it is when that leaves.
+                _ = KillTimer(None, resting);
+                resting = 0;
+                if opened.is_none() && sheet.is_none() && welcome.is_none() && scene.is_none() && latest.is_none() {
+                    let (begun, was) = (Instant::now(), timing.then(lumbak_platform::memory::heaps_have));
+                    painter.rest();
+                    let painted = begun.elapsed();
+                    lumbak_platform::memory::give_back();
+                    if let Some(was) = was {
+                        eprintln!("rest: heaps {was:.1?} MB used and given, then {:.1?}, in {:.1} and {:.1} ms", lumbak_platform::memory::heaps_have(), painted.as_secs_f64() * 1e3, (begun.elapsed() - painted).as_secs_f64() * 1e3);
+                    }
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == minute {
                 // Once a minute, on the minute (or once a second, with the seconds): the only thing that runs by itself.

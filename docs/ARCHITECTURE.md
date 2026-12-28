@@ -1935,6 +1935,10 @@ the events change the one App and mark topics → the surfaces that care repaint
 - Everything that can change has a topic (a bit). A surface repaints only if one of its topics is set.
 - Timed things (the clock's next minute) are timers on the same wait. There is no "frame".
 - Do not touch the compositor in a turn that changes nothing: every touch makes it draw a frame.
+- Six seconds after the last thing left the bars (`RESTS`, once), and after the start, what it needed goes back to Windows if nothing is
+  open: the painter's device drops what it kept at hand (`Painter::rest`) and the heaps what is free (`platform::memory`), some 3 ms.
+  Without it a menu full of icons, long closed, is still counted as ours. The heap is Windows' newer one (`app/lumbak.manifest`), which
+  keeps less for itself. Never empty the working set instead: it makes the figure of Task Manager small and the next click slow.
 
 ## Threads
 

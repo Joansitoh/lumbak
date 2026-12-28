@@ -32,6 +32,7 @@ pub mod load;
 pub mod lumbi;
 pub mod mail;
 pub mod media;
+pub mod memory;
 pub mod migrate;
 pub mod notes;
 pub mod old;

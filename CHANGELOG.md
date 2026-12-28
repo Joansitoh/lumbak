@@ -3,6 +3,12 @@
 What changes for the people who use lumbak, newest first. A release's notes are the lines added here
 since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
+## 2.1.1
+
+### Improved
+
+- lumbak uses less memory: what a panel, a menu or the settings needed goes back to Windows a few seconds after they close, instead of staying with lumbak for the rest of the day.
+
 ## 2.1.0
 
 ### New

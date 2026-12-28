@@ -2,7 +2,7 @@
 //! removing.
 //!
 //! That function is only in the sixth version of Windows' controls, which a program gets by asking for it in a manifest.
-//! Ours has none, and one would change every start for the sake of this: it is asked for here, for as long as the
+//! Ours does not ask for it, which would change every start for the sake of this: it is asked for here, for as long as the
 //! dialog is up, with the manifest that Windows' own shell32 carries. And looked up by name: were it among the
 //! program's imports, the program would not start.
 use windows::Win32::Foundation::HANDLE;
@@ -114,7 +114,7 @@ mod tests {
 
     /// Only that it is there: it is never shown.
     #[test]
-    fn windows_has_the_dialog_for_a_program_with_no_manifest() {
+    fn windows_has_the_dialog_for_a_program_that_never_asked_for_it() {
         assert!(with_new_controls(|_| Ok(())).is_ok());
     }
 }

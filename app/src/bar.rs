@@ -815,6 +815,7 @@ impl Bar {
     /// what it holds now comes in softly, while its neighbours give way. One panel at a time.
     /// (Paint it first: `head`, `quick`.)
     pub fn open(&mut self, to: Option<Panel>) -> Result<()> {
+        tidy_soon();
         self.menu_away()?;
         self.hand_back()?;
         if to.is_some() {

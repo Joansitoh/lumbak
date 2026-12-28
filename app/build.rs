@@ -24,7 +24,9 @@ fn main() {
     let of = |name: &str| std::env::var(name).unwrap_or_default();
     let version = std::env::var("LUMBAK_VERSION").unwrap_or_else(|_| of("CARGO_PKG_VERSION"));
     let mut res = std::fs::read("lumbak.res").expect("lumbak.res is in the repo");
-    res.extend(about(&version));
+    res.extend(resource(16, about(&version)));
+    println!("cargo:rerun-if-changed=lumbak.manifest");
+    res.extend(resource(24, std::fs::read("lumbak.manifest").expect("lumbak.manifest is in the repo")));
     let out = format!("{}\\lumbak.res", of("OUT_DIR"));
     std::fs::write(&out, res).expect("the build's own folder can be written");
     println!("cargo:rustc-link-arg-bins={out}");
@@ -74,13 +76,17 @@ fn about(version: &str) -> Vec<u8> {
     // English, in Unicode.
     let strings = node("StringFileInfo", true, &[], &[node("040904b0", true, &[], &says)]);
     let tongue = node("VarFileInfo", true, &[], &[node("Translation", false, &[0x09, 0x04, 0xB0, 0x04], &[])]);
-    let data = node("VS_VERSION_INFO", false, &fixed, &[strings, tongue]);
-    // Its head in a .res: the lengths, the kind (16, a version), its number (1), and the flags and language.
+    node("VS_VERSION_INFO", false, &fixed, &[strings, tongue])
+}
+
+/// One more thing in a .res, the first of its kind (16, a version; 24, a manifest): its head, with the lengths, the kind, its
+/// number, and the flags and language; and then what it is.
+fn resource(kind: u32, data: Vec<u8>) -> Vec<u8> {
     let mut out = Vec::new();
-    for n in [data.len() as u32, 32, 0x10_FFFF, 0x1_FFFF, 0, 0x0409_0030, 0, 0] {
+    for n in [data.len() as u32, 32, kind << 16 | 0xFFFF, 0x1_FFFF, 0, 0x0409_0030, 0, 0] {
         out.extend(n.to_le_bytes());
     }
     out.extend(data);
-    even(&mut out);
+    out.resize(out.len().next_multiple_of(4), 0);
     out
 }

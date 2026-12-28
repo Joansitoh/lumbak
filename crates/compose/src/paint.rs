@@ -21,7 +21,7 @@ use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
 use windows::Win32::Graphics::Direct3D11::{D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device};
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+use windows::Win32::Graphics::Dxgi::{IDXGIDevice, IDXGIDevice3};
 use windows::Win32::System::WinRT::Composition::{ICompositionDrawingSurfaceInterop, ICompositionGraphicsDeviceInterop, ICompositorInterop};
 use windows::core::{BOOL, HSTRING, Interface, Result, h, w};
 use windows_numerics::{Matrix3x2, Vector2, Vector3};
@@ -33,7 +33,7 @@ pub use windows::Win32::Graphics::Direct2D::ID2D1DeviceContext as Context;
 /// The device everything is painted on, and the fonts. One per program: each device costs memory.
 pub struct Painter {
     pub(crate) comp: Compositor,
-    d3d: RefCell<ID3D11Device>,
+    d3d: RefCell<(ID3D11Device, ID2D1Device)>,
     pub(crate) surfaces: CompositionGraphicsDevice,
     fonts: IDWriteFactory,
     look: IDWriteRenderingParams,
@@ -96,13 +96,13 @@ impl Painter {
                 DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC,
             )?;
             let inter = inter(&fonts).ok();
-            Ok(Painter { comp: engine.comp.clone(), d3d: RefCell::new(d3d), surfaces, fonts, look: look.cast()?, inter, ours: Cell::new(true), live: Default::default(), cloth: engine.cloth.clone() })
+            Ok(Painter { comp: engine.comp.clone(), d3d: RefCell::new((d3d, d2d)), surfaces, fonts, look: look.cast()?, inter, ours: Cell::new(true), live: Default::default(), cloth: engine.cloth.clone() })
         }
     }
 
     /// Whether Windows took the device away. Ask when a paint fails and when the displays change.
     pub fn lost(&self) -> bool {
-        unsafe { self.d3d.borrow().GetDeviceRemovedReason().is_err() }
+        unsafe { self.d3d.borrow().0.GetDeviceRemovedReason().is_err() }
     }
 
     /// A new device under the same surfaces. They stay where they are on screen, but what was painted
@@ -110,8 +110,19 @@ impl Painter {
     pub fn renew(&self) -> Result<()> {
         let (d3d, d2d) = device()?;
         unsafe { self.surfaces.cast::<ICompositionGraphicsDeviceInterop>()?.SetRenderingDevice(&d2d)? };
-        self.d3d.replace(d3d);
+        self.d3d.replace((d3d, d2d));
         Ok(())
+    }
+
+    /// Nothing will be painted for a while: what the device keeps at hand for the next picture goes, and is made again with it.
+    pub fn rest(&self) {
+        let (d3d, d2d) = &*self.d3d.borrow();
+        unsafe {
+            d2d.ClearResources(0);
+            if let Ok(dxgi) = d3d.cast::<IDXGIDevice3>() {
+                dxgi.Trim();
+            }
+        }
     }
 
     /// Write with our own typeface from now on, or with Windows'. Whether that is a change: the [`Text`]s there are stay as
