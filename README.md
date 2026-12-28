@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/media/banner.svg" alt="lumbak: taskbar, Start and notifications, rebuilt your way" width="100%">
+<img src="docs/media/banner.gif" alt="The lumbak mark, a white bar with two eyes, melts into a taskbar of glass pills; a message opens from one of them to be answered, and everything runs back together into the mark" width="100%">
 
 **Your taskbar, Start menu, tray and notifications, rebuilt: small, fast and yours to change.**
 
