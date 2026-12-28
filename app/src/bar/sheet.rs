@@ -1332,7 +1332,14 @@ impl Plan<'_> {
                     ),
                 ])?;
                 let top = self.part("\u{E71D}", "Apps", x, end + between, inner, false)?;
+                let pinned = crate::bar_pins::hint();
                 let end = self.rows(x, top, inner, &[
+                    (
+                        say("Apps pinned to Windows' taskbar", "Apps ancladas en la barra de Windows"),
+                        &pinned,
+                        Control::Button(say("Import", "Importar"), Some(Act::Carry(carry::Ask::Pins))),
+                        true,
+                    ),
                     (
                         say("App names", "Nombres de las apps"),
                         say("Beside each icon. Not in the Islands style.", "Al lado de cada icono. En el estilo Islas no salen."),
@@ -2240,6 +2247,7 @@ impl Sheet {
     pub fn open(open: &mut Option<Sheet>, engine: &Engine, painter: &Painter, chosen: &Settings, monitor: RECT, tab: usize) -> Result<()> {
         if open.is_none() {
             carry::fresh();
+            crate::bar_pins::fresh();
             let window = Window::new(engine, Some(heard), title(), monitor, PANE)?;
             let mut doing = Doing::new();
             if tab == Self::LUMBI { doing.lumbi(chosen); }
@@ -3318,6 +3326,10 @@ mod tests {
                         carry::tells(told, Some(""));
                         plan.page(entry.tab, &Settings { look, ..Settings::default() }, SIZE.0 - SIDE)?;
                     }
+                }
+                for told in [crate::bar_pins::Told::Brought(0), crate::bar_pins::Told::Brought(1), crate::bar_pins::Told::Brought(88), crate::bar_pins::Told::NotRead].into_iter().filter(|_| entry.tab == Tab::Content) {
+                    crate::bar_pins::tells(told);
+                    plan.page(entry.tab, &Settings { look, ..Settings::default() }, SIZE.0 - SIDE)?;
                 }
                 for (pen, what, _, _, room) in &plan.words {
                     let wide = plan.wide(*pen, what)?;

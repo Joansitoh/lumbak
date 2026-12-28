@@ -1411,6 +1411,24 @@ Importar
 Undo the import
 Desfazer a importação
 
+Apps pinned to Windows' taskbar
+Apps fixados na barra do Windows
+
+Adds the ones you don't have here yet, in the same order.
+Adiciona os que você ainda não tem aqui, na mesma ordem.
+
+You already have them all.
+Você já tem todos.
+
+1 app added.
+1 app adicionado.
+
+{n} apps added.
+{n} apps adicionados.
+
+Windows didn't say which ones they are.
+O Windows não disse quais são.
+
 Back to what you had before it.
 Volta ao que você tinha antes.
 

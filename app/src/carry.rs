@@ -15,6 +15,8 @@ pub enum Ask {
     In,
     /// What there was before the last one that came.
     Back,
+    /// What is pinned to Windows' taskbar (`bar_pins`).
+    Pins,
 }
 
 /// How the last thing asked for went.

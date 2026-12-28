@@ -155,7 +155,7 @@ fn items(data: &IDataObject) -> Result<Vec<String>> {
 }
 
 /// An app of the Apps folder by the name the bar has for it; the rest as the shell names it.
-fn named(item: String) -> String {
+pub(crate) fn named(item: String) -> String {
     let name = item.strip_prefix("shell:").unwrap_or(&item);
     match name.split_at_checked(APPS_FOLDER.len()) {
         Some((folder, id)) if folder.eq_ignore_ascii_case(APPS_FOLDER) => format!("{APPS}{id}"),

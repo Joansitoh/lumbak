@@ -224,6 +224,17 @@ pub fn pin(s: &mut State, app: &str, at: Option<usize>) {
     }
 }
 
+/// Another bar's pins, each by its key and by the program it starts: those that aren't here go last, in their order. How many.
+pub fn bring(s: &mut State, theirs: &[(String, String)]) -> usize {
+    let had = s.pins.len();
+    for (app, file) in theirs {
+        if find(&s.pins, app).is_none() && find(&s.pins, file).is_none() {
+            pin(s, app, None);
+        }
+    }
+    s.pins.len() - had
+}
+
 pub fn unpin(s: &mut State, app: &str) {
     s.pins.retain(|x| !x.eq_ignore_ascii_case(app));
     folders::leave(s, app);
@@ -302,6 +313,15 @@ mod tests {
         State::default().save(&dir).unwrap();
         crate::settings::Settings::default().save(&dir).unwrap();
         assert_eq!(asked(), (false, true));
+    }
+
+    #[test]
+    fn what_another_bar_has_is_added_and_nothing_taken() {
+        let pair = |app: &str, file: &str| (app.to_string(), file.to_string());
+        let mut s = State { pins: keys(&["b", r"C:\d.exe"]), ..State::default() };
+        assert_eq!(bring(&mut s, &[pair("a", "a"), pair("B", "b"), pair("Desk", r"c:\D.exe"), pair("c", "c"), pair("a", "a")]), 2);
+        assert_eq!(s.pins, ["b", r"C:\d.exe", "a", "c"]);
+        assert_eq!(bring(&mut s, &[pair("c", "c")]), 0);
     }
 
     #[test]

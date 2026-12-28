@@ -1,21 +1,25 @@
-//! What is pinned to Windows 11's own Start. Only read: nothing of Windows' is ever written.
+//! What is pinned to Windows 11's own Start, and to Windows' taskbar. Only read: nothing of Windows' is ever written.
 //!
 //! Its Start keeps the pins in `start2.bin`, in a form nobody documents. They are not read from there: Windows is asked for
 //! them, with the object its own `Export-StartLayout` command asks (`StartTileData.dll`, in this process: no program is
 //! started). That one has Start itself say what it has pinned, and writes the list that Microsoft does document to a file of
 //! ours. The date of `start2.bin` tells when to ask again.
+//!
+//! The taskbar's are in the registry, in an order that is nowhere else, and that nobody documents either: if they aren't as they have been
+//! since Windows 7, the shortcuts it makes for them are read, by name.
 
 use crate::programs::{self, APPS};
-use crate::wins;
+use crate::{drops, wins};
 use lumbak_core::search::Item;
-use lumbak_core::start_pins::{Pin, listed};
+use lumbak_core::start_pins::{Pin, listed, on_taskbar};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::{env, fs, process};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx};
-use windows::Win32::UI::Shell::{IShellItem, SHCreateItemFromParsingName, SIGDN_NORMALDISPLAY};
-use windows::core::{GUID, HRESULT, HSTRING, IUnknown, IUnknown_Vtbl, PCWSTR, interface};
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_BINARY, RegGetValueW};
+use windows::Win32::UI::Shell::{IShellItem, SHCreateItemFromParsingName, SHGetNameFromIDList, SIGDN_DESKTOPABSOLUTEPARSING, SIGDN_NORMALDISPLAY};
+use windows::core::{GUID, HRESULT, HSTRING, IUnknown, IUnknown_Vtbl, PCWSTR, interface, w};
 
 const START: &str = r"Packages\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\LocalState";
 /// A site pinned from Edge brings its pictures with it.
@@ -48,6 +52,47 @@ pub fn read() -> Option<Vec<(String, String)>> {
     let pins = listed(&told()?)?;
     let apps = programs::apps(HashMap::new()).ok()?;
     Some(pins.iter().filter_map(|pin| known(pin, &apps)).collect())
+}
+
+/// What is pinned to Windows' taskbar, in its order, as [`read`] gives Start's. None: Windows didn't say.
+///
+/// Blocks as that one: for a worker thread.
+pub fn of_taskbar() -> Option<Vec<(String, String)>> {
+    unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let kept = favourites();
+    let pins = match on_taskbar(&kept) {
+        Some(lists) => lists.into_iter().filter_map(item).collect(),
+        None => shortcuts()?,
+    };
+    let apps = programs::apps(HashMap::new()).ok()?;
+    Some(pins.iter().filter_map(|pin| known(pin, &apps)).collect())
+}
+
+fn favourites() -> Vec<u8> {
+    let (key, value) = (w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband"), w!("Favorites"));
+    let mut size = 0;
+    _ = unsafe { RegGetValueW(HKEY_CURRENT_USER, key, value, RRF_RT_REG_BINARY, None, None, Some(&mut size)) };
+    let mut data = vec![0u8; if u64::from(size) <= BIGGEST { size as usize } else { 0 }];
+    let read = unsafe { RegGetValueW(HKEY_CURRENT_USER, key, value, RRF_RT_REG_BINARY, None, Some(data.as_mut_ptr().cast()), Some(&mut size)) };
+    data.truncate(if read.is_ok() { size as usize } else { 0 });
+    data
+}
+
+/// The shell's name for that item: a shortcut's file, or an app of its Apps folder. (`list` is whole: see [`on_taskbar`].)
+fn item(list: &[u8]) -> Option<Pin> {
+    let name = programs::taken(unsafe { SHGetNameFromIDList(list.as_ptr().cast(), SIGDN_DESKTOPABSOLUTEPARSING) })?;
+    let name = drops::named(name);
+    Some(match name.strip_prefix(APPS) {
+        Some(id) => Pin::App(id.into()),
+        None => Pin::Link(name),
+    })
+}
+
+fn shortcuts() -> Option<Vec<Pin>> {
+    let folder = Path::new(&env::var_os("APPDATA")?).join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+    let mut all: Vec<String> = fs::read_dir(folder).ok()?.flatten().filter_map(|file| file.path().to_str().map(String::from)).collect();
+    all.sort_unstable_by_key(|file| file.to_lowercase());
+    Some(all.into_iter().map(Pin::Link).collect())
 }
 
 /// What Windows writes. The file is ours, in the user's temporary folder, and goes at once.
@@ -116,6 +161,7 @@ fn placed(path: &str, variable: impl Fn(&str) -> Option<String>) -> Option<PathB
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::UI::Shell::{ILGetSize, SHGetIDListFromObject};
 
     fn app(name: &str, key: &str, target: &str) -> Item {
         Item { name: name.into(), key: key.into(), target: target.into(), ..Item::default() }
@@ -129,6 +175,24 @@ mod tests {
         assert_eq!(key("Other (2)", Some(r"C:\Other\o.exe")).as_deref(), Some("other"));
         assert_eq!(key("Acme", None).as_deref(), Some("store"));
         assert_eq!(key("Unknown", None), None);
+    }
+
+    /// A made-up shortcut, as the shell writes it in a list of items.
+    #[test]
+    fn an_item_of_the_taskbar_is_its_shortcut() {
+        let file = env::temp_dir().join(format!("lumbak-pinned-{}.lnk", process::id()));
+        fs::write(&file, "").unwrap();
+        // (By its long name, which is the one the shell gives.)
+        let name = fs::canonicalize(&file).unwrap().to_str().unwrap().trim_start_matches(r"\\?\").to_string();
+        let list = unsafe {
+            _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let ids = SHGetIDListFromObject(&SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(&*name), None).unwrap()).unwrap();
+            std::slice::from_raw_parts(ids.cast::<u8>(), ILGetSize(Some(ids)) as usize).to_vec()
+        };
+        let kept = [&[0][..], &(list.len() as u32).to_le_bytes(), &list, &[0xFF]].concat();
+        let found: Vec<Pin> = on_taskbar(&kept).unwrap().into_iter().filter_map(item).collect();
+        fs::remove_file(&file).unwrap();
+        assert_eq!(found, [Pin::Link(name)]);
     }
 
     #[test]

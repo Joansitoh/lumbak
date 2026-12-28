@@ -925,6 +925,11 @@ many pins); nothing of the screen is looked at.
 
 `--fake-moved` plays it by itself, with a `--data` folder.
 
+*What is pinned to Windows' taskbar* (Settings > Bar and apps; `app/src/bar_pins.rs`) is only read, off the loop, and only added to the pins: by a button, and by itself
+as the tour opens for who has nothing pinned here. The order is in the registry (`Taskband\Favorites`), in a form nobody documents: the shell's own lists of items, each after its
+length (`lumbak_core::start_pins::on_taskbar`, which gives none if anything of it isn't so). Then the shortcuts Windows keeps of them are read, by name. Each is made an app's key
+as those of Start are (`platform::start_pins::known`).
+
 *A configuration in a file* (Settings > System; `crates/core/src/carry.rs`, `app/src/carry.rs`) is brought the same way. The file is the settings and what the user
 arranged of the state (its keys begin with `state_`), with the user's folder written as `%USERPROFILE%`. What belongs to an account or to one PC (`mail_`, `vault_`,
 `lumbi_`, the updates) neither goes out nor comes in: a new setting of that sort takes one of those beginnings, or a place in `stays`. A new key of the state that

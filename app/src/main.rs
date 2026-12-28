@@ -151,6 +151,7 @@ mod admin;
 mod carry;
 mod ai;
 mod bar;
+mod bar_pins;
 mod fake_switch;
 mod cards;
 mod desk;
@@ -405,6 +406,8 @@ const WM_VIEW: u32 = WM_APP + 99;
 const WM_VAULT: u32 = WM_APP + 100;
 /// A configuration was written in a file, or one has come (`carry`).
 const WM_CARRY: u32 = WM_APP + 110;
+/// Posted when what is pinned to Windows' taskbar has been read (see `bar_pins`).
+const WM_BAR_PINS: u32 = WM_APP + 111;
 /// A volume key, taken for the main pill to show it: how many steps up (wParam, as a signed number), or 0 to mute.
 const WM_VOLUME_KEY: u32 = WM_APP + 84;
 /// The windows of the desktop have another order: ours must be over them. One at a time (`ORDER`).
@@ -2397,6 +2400,10 @@ fn run() -> Result<()> {
                 bar::moved::pretend();
             }
         } else if let (true, Some(on)) = (tour, main(&bars)) {
+            // (Who is new here finds the bar with what they had pinned on Windows'.)
+            if pins.pins.is_empty() {
+                bar_pins::ask(trial);
+            }
             let started = Instant::now();
             Welcome::open(&mut welcome, &engine, &painter, &chosen, on)?;
             if has("--timing") {
@@ -3363,6 +3370,14 @@ fn run() -> Result<()> {
                 if let Some(sheet) = &mut sheet {
                     sheet.tell(&painter, &chosen)?;
                 }
+            } else if m.hwnd.is_invalid() && m.message == WM_BAR_PINS {
+                if bar_pins::come(&mut pins, (!trial || has("--data")).then_some(&*data)) {
+                    start_has(&mut bars, &painter, &mut start, &pins)?;
+                    wins_changed(); // (which puts them on the bars)
+                }
+                if let Some(open) = &mut sheet {
+                    open.tell(&painter, &chosen)?;
+                }
             } else if m.hwnd.is_invalid() && m.message == WM_CARRY {
                 // (With no window there is nobody to go by: it was asked from there.)
                 if let Some(h) = sheet.as_ref().map(Sheet::hwnd) {
@@ -3565,6 +3580,7 @@ fn run() -> Result<()> {
                                 Sheet::open(&mut sheet, &engine, &painter, &chosen, on, tab)?;
                             }
                         }
+                        Said::Carry(carry::Ask::Pins) => bar_pins::ask(trial),
                         Said::Carry(ask) => if let Some(open) = &mut sheet {
                             carry::press(ask, open.hwnd(), &chosen, &pins, trial.then(|| data.join("carried.toml")));
                             open.tell(&painter, &chosen)?;

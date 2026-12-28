@@ -32,9 +32,61 @@ pub fn listed(text: &str) -> Option<Vec<Pin>> {
     Some(pins.collect())
 }
 
+/// The item lists in what Windows keeps of its taskbar's pins (`Taskband\Favorites`, whose form nobody documents): before each, a zero and
+/// how long it is, and an 0xFF after the last. None: it isn't that, so it isn't known what else it may be.
+///
+/// Each one given is whole: its items are inside it, one after the other, up to the empty one that ends it.
+pub fn on_taskbar(kept: &[u8]) -> Option<Vec<&[u8]>> {
+    let (mut rest, mut lists) = (kept, Vec::new());
+    loop {
+        match rest {
+            [0xFF, ..] => return Some(lists),
+            [0, a, b, c, d, more @ ..] if lists.len() < MOST => {
+                let (list, after) = more.split_at_checked(u32::from_le_bytes([*a, *b, *c, *d]) as usize)?;
+                lists.push(whole(list).then_some(list)?);
+                rest = after;
+            }
+            _ => return None,
+        }
+    }
+}
+
+/// Whether that is a list of items, and only that.
+fn whole(mut list: &[u8]) -> bool {
+    loop {
+        match list {
+            [0, 0] => return true,
+            [a, b, ..] => {
+                let long = usize::from(u16::from_le_bytes([*a, *b]));
+                match list.get(long..) {
+                    Some(rest) if long > 2 => list = rest,
+                    _ => return false,
+                }
+            }
+            _ => return false,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_taskbars_are_told_apart() {
+        let kept = |lists: &[&[u8]]| lists.iter().flat_map(|l| [&[0][..], &(l.len() as u32).to_le_bytes(), l].concat()).chain([0xFF]).collect::<Vec<u8>>();
+        let (one, two): (&[u8], &[u8]) = (&[4, 0, 7, 7, 3, 0, 9, 0, 0], &[5, 0, 1, 2, 3, 0, 0]);
+        assert_eq!(on_taskbar(&kept(&[one, two])), Some(vec![one, two]));
+        assert_eq!(on_taskbar(&[0xFF]), Some(vec![]));
+        // Cut short anywhere, or with an item that says it is longer than what there is, or that never ends.
+        let all = kept(&[one, two]);
+        assert!((0..all.len()).all(|n| on_taskbar(&all[..n]).is_none()));
+        for bad in [&[9, 0, 7, 0, 0][..], &[0, 0, 0, 0], &[2, 0, 0, 0], &[1, 0, 0, 0], &[4, 0, 7, 7], &[0], &[]] {
+            assert_eq!(on_taskbar(&kept(&[bad])), None, "{bad:?}");
+        }
+        assert_eq!(on_taskbar(&[0, 0xFF, 0xFF, 0xFF, 0xFF, 1]), None);
+        assert_eq!(on_taskbar(&kept(&vec![two; MOST + 1])), None);
+    }
 
     #[test]
     fn each_kind_of_pin_is_read_and_the_rest_left_out() {
