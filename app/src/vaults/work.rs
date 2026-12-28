@@ -111,6 +111,8 @@ impl Work {
         if had.as_ref().is_some_and(|had| had.server != server || had.email.text() != email.text()) {
             return Err(Fail::Address);
         }
+        // (It is here for as long as the server takes to answer: locked meanwhile, it is gone.)
+        let password = self.turn.key(password).ok_or(OVER)?;
         let numbers = |old| self.ask(&server, &Want::Prelogin { email: email.text(), old }, |status, answer| door::prelogin(status, &answer, email.text()));
         // (A server of somebody's own may not have the new one yet. And with neither, it is something else.)
         let said = numbers(false)?.map_or_else(|| numbers(true), |said| Ok(Some(said)))?;
@@ -119,6 +121,7 @@ impl Work {
             return Err(Fail::Weaker);
         }
         let device = had.as_ref().and_then(session).map(|session| session.device).or_else(asked::new_device).ok_or(Fail::Broken)?;
+        let password = password.taken().ok_or(OVER)?;
         let master = Master::new(&Cng, kdf, salt.text(), &password)?;
         let hash = master.login_hash(&Cng, &password)?;
         let keys = self.turn.key((master, hash)).ok_or(OVER)?;

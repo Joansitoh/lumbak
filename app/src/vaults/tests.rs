@@ -741,10 +741,10 @@ fn locked_in_the_middle_of_a_second_step_or_a_sync_nothing_opens() {
 /// Rule 8, wherever the worker is: it is still waiting for the server, or for Windows Hello, and has nothing left of the vault.
 #[test]
 fn a_worker_that_waits_keeps_nothing_of_what_was_locked() {
-    // Signing in, which has made the keys; and in a sync, with the vault open.
-    for (name, at) in [("signing", 2), ("syncing", 7)] {
+    // Asking what the password goes through, with the password; signing in, which has made the keys; and in a sync, with the vault open.
+    for (name, at) in [("asking", 1), ("signing", 2), ("syncing", 7)] {
         for by_hand in [true, false] {
-            let mut one = if at == 2 { Try::new(&format!("{name}-{by_hand}")) } else { Try::opened(&format!("{name}-{by_hand}")) };
+            let mut one = if at < 7 { Try::new(&format!("{name}-{by_hand}")) } else { Try::opened(&format!("{name}-{by_hand}")) };
             let names = one.now().held.map(|held| Arc::downgrade(&held));
             let (go, wait) = channel::<()>();
             let wait = Mutex::new(wait);
@@ -752,7 +752,7 @@ fn a_worker_that_waits_keeps_nothing_of_what_was_locked() {
                 s.revision = 2;
                 s.hook = Some(Box::new(move |n, _| (n == at).then(|| held(&wait).recv_timeout(WAIT)).and(None)));
             });
-            one.vaults.ask(1, if at == 2 { connect(PASSWORD) } else { Ask::Sync }, None, Instant::now());
+            one.vaults.ask(1, if at < 7 { connect(PASSWORD) } else { Ask::Sync }, None, Instant::now());
             let end = Instant::now() + WAIT;
             while one.server.paths().len() < at {
                 assert!(Instant::now() < end);

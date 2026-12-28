@@ -126,6 +126,11 @@ impl<T> Safe<T> {
     fn with<R>(&self, does: impl FnOnce(&T) -> R) -> Option<R> {
         held(&self.0).as_ref().map(does)
     }
+
+    /// Out of it, for what takes a while: whoever locks waits for nobody.
+    fn taken(&self) -> Option<T> {
+        held(&self.0).take()
+    }
 }
 
 /// From when a vault is locked until it is locked again: all that is asked of it, and all that is open of it. Once it is over its keys are gone, also those that a
