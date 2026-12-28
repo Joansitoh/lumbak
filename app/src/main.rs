@@ -3434,7 +3434,7 @@ fn run() -> Result<()> {
                     if let Some(now) = carry::bring(&chosen, &mut pins, (!trial || has("--data")).then_some(&*data)) {
                         // As with what comes from the old lumbak: first who has a copy of something of the state, and then the settings
                         // go the way of those chosen by hand, as the window's next word.
-                        apps.reorder(&[], &pins, &now);
+                        apps.reorder(&[], &pins);
                         bar::own_icons::anew(&pins, &now, &mut icons, &mut start);
                         start_has(&mut bars, &painter, &mut start, &pins)?;
                         carried = Some(now);

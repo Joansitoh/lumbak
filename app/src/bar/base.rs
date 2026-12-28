@@ -341,11 +341,15 @@ mod tests {
         assert!(t.bar.peeked().is_none());
         t.bar.peek(&t.engine, &t.painter, Some((Hit::System, "Volume 46%")), &[])?;
         let was = t.bar.peek.as_ref().unwrap().at;
-        t.bar.reword("Volume 100%, and louder it can't be")?;
-        let now = t.bar.peek.as_ref().unwrap();
-        assert!(now.name.contains("100%") && now.at.w > was.w && (now.at.y, now.at.h) == (was.y, was.h));
-        assert!((now.at.x + now.at.w / 2.0 - was.x - was.w / 2.0).abs() <= 1.0, "it stays over the same thing");
+        let words = "Volume 100%, and louder it can't be";
+        t.bar.reword(words)?;
+        let now = t.bar.peek.as_ref().unwrap().at;
+        assert!(now.w > was.w);
         t.seen("base-reworded")?;
+        // Where they would be if they had come so.
+        t.bar.peek(&t.engine, &t.painter, Some((Hit::System, words)), &[])?;
+        let anew = t.bar.peek.as_ref().unwrap().at;
+        assert_eq!((now.x, now.y, now.w, now.h, now.r), (anew.x, anew.y, anew.w, anew.h, anew.r));
         Ok(())
     }
 

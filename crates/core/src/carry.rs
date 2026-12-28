@@ -138,7 +138,7 @@ mod tests {
             pins: list(&[r"shell:AppsFolder\Some.App_x!App", r"C:\Users\Ana\AppData\a.exe", r"C:\b.exe"]),
             start: Some(list(&["Acme.A", r"{6D809377-6AF0}\b.exe"])),
             folders: vec![Folder { id: 1, name: "Two".into(), sign: None, apps: list(&[r"C:\Users\Ana\AppData\a.exe", r"C:\b.exe"]) }],
-            start_folders: vec![Folder { id: 1, name: "Hers".into(), sign: None, apps: list(&["Acme.A", r"{6D809377-6AF0}\b.exe"]) }],
+            start_folders: vec![Folder { id: 1, name: "Three".into(), sign: None, apps: list(&["Acme.A", r"{6D809377-6AF0}\b.exe"]) }],
             icons: vec![(r"C:\b.exe".into(), r"C:\Users\Ana\b.png".into())],
             calendar_folded: true,
             welcomed: true,
