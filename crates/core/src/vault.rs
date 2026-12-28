@@ -3,8 +3,14 @@
 //!
 //! What is secret comes out one at a time, as a [`Secret`], when the user asks for it. Nothing here can be printed: neither the
 //! secrets nor whose they are ([`Entry`] has no `Debug`, and must not get one).
+pub mod argon;
+pub mod bitwarden;
+pub mod cbor;
+pub mod ciphers;
+pub mod item;
 pub mod lock;
 pub mod make;
+pub mod totp;
 
 use std::sync::Arc;
 

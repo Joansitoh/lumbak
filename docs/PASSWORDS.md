@@ -11,9 +11,44 @@ its own, **not affiliated with Bitwarden** nor with any other. It only reads.
 | `crates/core/src/vault/lock.rs` | When a vault locks by itself, and that a trial copy has none |
 | `crates/core/src/vault/make.rs` | New passwords |
 | `crates/platform/src/clipboard.rs` | `copy_secret`: out of Windows' history and of other PCs, and cleared after 30 s |
-| `crates/platform/src/cng.rs` | What Windows has of cryptography |
 | `crates/platform/src/hello.rs` | A vault opened with Windows Hello |
 | `crates/platform/src/vault_file.rs` | The copy of a vault on this PC |
+| `crates/core/src/vault/argon.rs` | Argon2id and its BLAKE2b, that Windows hasn't |
+| `crates/core/src/vault/ciphers.rs` | What is asked of the system's cryptography, and the bytes that are wiped when let go of |
+| `crates/core/src/vault/cbor.rs` | The least of CBOR and COSE |
+| `crates/core/src/vault/bitwarden.rs` | The keys, from the master password to an item's |
+| `crates/core/src/vault/item.rs` | An open vault, from what the server sent |
+| `crates/core/src/vault/totp.rs` | Codes |
+| `crates/platform/src/cng.rs` | What Windows has of cryptography, as `ciphers.rs` asks for it |
+
+## How the keys go
+
+```
+master password --PBKDF2 or Argon2id, with the salt--> master key --one more round--> login hash (all that is ever sent)
+master key --HKDF "enc", "mac"--> stretched key --2.--> USER KEY
+USER KEY --2. or 7.--> an item's own key --2. or 7.--> each of its fields
+USER KEY --7.--> an item's own key --7.--> a key for one use --> the whole item, in CBOR
+USER KEY --2. or 7.--> the private key --4. or 3.--> an organisation's key --> its items
+```
+
+| Written | Is | Opened by |
+|---|---|---|
+| `2.iv\|sealed\|mac` | AES-256-CBC with HMAC-SHA-256 over `iv` and `sealed` | A key of 64 bytes: the cipher's 32 and the MAC's 32 |
+| `7.…` | A COSE_Encrypt0 with XAES-256-GCM. Its protected header says the algorithm, the key's id and what is inside | A COSE key |
+| `4.…`, `3.…` | RSA-OAEP with SHA-1, with SHA-256 | The private key |
+| All else | `0.` has no MAC; `5.` and `6.` are old; with no number it is post-quantum, not read yet | Nobody: `Fail::Changed` |
+
+- **The key says what it opens**, never the string: one of the second format doesn't open what is written as of the first.
+- A user key of the second format comes in a `2.` too, filled up past 64 bytes: that is how it is told from one of the first.
+- A text of the second format is filled up as PKCS #7 does. An item that comes whole has `{version, content}` inside, sealed for that use and no other.
+- **While it is open**, names, users, addresses and what the fields are called are plain. Passwords, notes, codes and what is in any field stay as they came, and each is
+  opened by itself. An organisation can lend a login that isn't to be seen: its password, code and hidden fields aren't there.
+- What fails is a `Fail`, with nothing of what was read. `Wrong`: a MAC or a tag that isn't. `Changed`: a format, or KDF numbers, that aren't accepted. `Broken`: it isn't well written.
+- It is written from what Bitwarden publishes (their [security paper](https://bitwarden.com/help/bitwarden-security-white-paper/), their
+  [decision on COSE](https://contributing.bitwarden.com/architecture/adr/cose-for-cryptographic-encoding), the pages of
+  [their SDK's interface](https://sdk-api-docs.bitwarden.com/bitwarden_crypto/)) and from the RFCs, with none of their code.
+- **Not known**: how the kind of a whole item is written in its CBOR. The two likely ways are read; in any other, the item is one that can't be read. And no vault made by
+  Bitwarden has been opened yet: the tests' are sealed by a writer of ours.
 
 ## The rules
 

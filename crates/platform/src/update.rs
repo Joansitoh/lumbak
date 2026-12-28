@@ -8,6 +8,7 @@
 //! passed off as a new one. It is asked before the file is written down and again just before it is run.
 //!
 //! Everything here blocks: on a thread of its own, or in the process that swaps.
+use crate::cng::sha256;
 use crate::{http, taskbar};
 use lumbak_core::settings::Channel;
 use lumbak_core::update::{Feed, Step, Version, bytes, decide, kept, listed};
@@ -20,8 +21,8 @@ use std::time::{Duration, Instant};
 use std::{fs, io, thread};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Security::Cryptography::{
-    BCRYPT_ECCPUBLIC_BLOB, BCRYPT_ECDSA_P256_ALG_HANDLE, BCRYPT_ECDSA_PUBLIC_P256_MAGIC, BCRYPT_FLAGS, BCRYPT_KEY_HANDLE, BCRYPT_SHA256_ALG_HANDLE, BCryptHash,
-    BCryptImportKeyPair, BCryptVerifySignature,
+    BCRYPT_ECCPUBLIC_BLOB, BCRYPT_ECDSA_P256_ALG_HANDLE, BCRYPT_ECDSA_PUBLIC_P256_MAGIC, BCRYPT_FLAGS, BCRYPT_KEY_HANDLE, BCryptImportKeyPair,
+    BCryptVerifySignature,
 };
 use windows::Win32::System::Threading::{DETACHED_PROCESS, INFINITE, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SHUTTINGDOWN};
@@ -46,11 +47,6 @@ pub enum Trouble {
 
 /// An exe of ours has this in it, then its version and a `;`.
 pub const MARK: &str = "lumbak-version:";
-
-fn sha256(of: &[u8]) -> Option<[u8; 32]> {
-    let mut hash = [0; 32];
-    unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, of, &mut hash) }.is_ok().then_some(hash)
-}
 
 /// Whether who has the private half of `key` (x and y in hexadecimal, one after the other) signed this hash.
 fn signed(hash: &[u8; 32], signature: &[u8; 64], key: &str) -> bool {
