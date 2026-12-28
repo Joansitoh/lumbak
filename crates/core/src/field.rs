@@ -128,7 +128,10 @@ impl Field {
         let some = self.selection();
         if some.is_empty() { return None }
         (self.caret, self.anchor) = (some.start, some.start);
-        Some(self.text.drain(some).collect())
+        // (With all its room: it may be a password.)
+        let mut gone = String::with_capacity(some.len());
+        gone.extend(self.text.drain(some));
+        Some(gone)
     }
 
     /// The caret goes to that byte (or the start of the letter it is in): with `keeps`, what is on the way is selected. True if
@@ -260,6 +263,8 @@ mod tests {
         let seen = f.masked();
         assert_eq!((seen.text(), seen.caret(), seen.selection()), ("••••••••••", 24, 24..27));
         assert_eq!(f.picked(), "");
+        let mut other = Field::secret(100);
+        assert!(other.paste(&"ñ1".repeat(33)) && other.typed(1) && other.cut().is_some_and(|gone| gone.capacity() == 99));
         assert!(f.typed(8) && f.text() == "contrasea" && f.text.capacity() == 40);
         let (at, room) = (f.text.as_ptr(), f.text.capacity());
         assert!(f.clear() && !f.clear() && f.text.as_ptr() == at && f.text.capacity() == room);

@@ -20,7 +20,7 @@ pub fn text(most: usize) -> Option<String> {
             }
             // (It should end in a 0, but whoever put it there may not have.)
             let units = std::slice::from_raw_parts(at, (GlobalSize(held) / 2).min(most));
-            let text = String::from_utf16_lossy(units.split(|unit| *unit == 0).next().unwrap_or_default());
+            let text = read(units);
             _ = GlobalUnlock(held);
             Some(text)
         };
@@ -28,6 +28,15 @@ pub fn text(most: usize) -> Option<String> {
         _ = CloseClipboard();
         text
     }
+}
+
+/// Up to the 0 that ends it.
+fn read(units: &[u16]) -> String {
+    let units = units.split(|unit| *unit == 0).next().unwrap_or_default();
+    // (It may be a password: with room for all of it, for no piece to be left behind. No unit takes more than three bytes.)
+    let mut text = String::with_capacity(units.len() * 3);
+    text.extend(char::decode_utf16(units.iter().copied()).map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER)));
+    text
 }
 
 /// That text takes the place of whatever is in it. Another program may have it open for a moment: on a worker thread.
@@ -73,10 +82,13 @@ pub fn forget_all() {
 }
 
 fn secret(text: &str) -> Vec<(u32, Vec<u16>)> {
+    // (With its room from the start: growing would leave a copy behind.)
+    let mut units = Vec::with_capacity(text.encode_utf16().count() + 1);
+    units.extend(text.encode_utf16().chain([0]));
     // (A DWORD each: the first is there or isn't, and the other two say no.)
     let no = |name: PCWSTR| (unsafe { RegisterClipboardFormatW(name) }, vec![0, 0]);
     vec![
-        (CF_UNICODETEXT.0.into(), text.encode_utf16().chain([0]).collect()),
+        (CF_UNICODETEXT.0.into(), units),
         no(w!("ExcludeClipboardContentFromMonitorProcessing")),
         no(w!("CanIncludeInClipboardHistory")),
         no(w!("CanUploadToCloudClipboard")),
@@ -151,6 +163,11 @@ mod tests {
     fn a_secret_says_that_it_is_one() {
         let all = secret("made up");
         assert_eq!(String::from_utf16(&all[0].1).unwrap(), "made up\0");
+        // (Made with all its room: what grows leaves pieces of a password behind.)
+        let long = secret(&"ñ1".repeat(100));
+        assert_eq!((long[0].1.len(), long[0].1.capacity()), (201, 201));
+        let pasted = read(&long[0].1);
+        assert!(pasted == "ñ1".repeat(100) && pasted.capacity() == 200 * 3);
         assert!(all.len() == 4 && all[1..].iter().all(|(what, no)| *what >= 0xC000 && no == &[0, 0]), "registered, and a DWORD of 0");
     }
 
