@@ -164,6 +164,8 @@ impl Shortcuts {
                 tune(bars, painter, heard, tuned, *leaving)?;
                 quick::tell(keys::name(tile).into(), if on { crate::say("On", "Activado") } else { crate::say("Off", "Desactivado") });
             }
+            // (The passwords, free on the screen: they show where.)
+            Does::View if crate::bar::vault_view::elsewhere(tile) => {}
             // (The looks of Windows have no subviews: there it is Windows' own.)
             Does::View if is_flat(chosen) => tile.page().into_iter().for_each(|page| quick::open(tile, Does::Open(page))),
             Does::Switch(_) | Does::View => {

@@ -23,20 +23,24 @@ use windows::Win32::UI::WindowsAndMessaging::{KillTimer, MSG, SetTimer, WM_TIMER
 /// With nothing playing it has the last song this long, in ms.
 const LASTS: u32 = 30_000;
 /// How long the pointer rests on a button before it says what it is.
-const RESTS: u32 = 450;
+pub const RESTS: u32 = 450;
 /// A press that moves this much is no click, px at 100 %.
 const GRIP: f32 = 4.0;
 /// It is put back in sight this slowly (`Swing::slow`), when the bar or the monitor under it is another.
-const GLIDES: f32 = 0.055;
+pub const GLIDES: f32 = 0.055;
 /// A fade, in ms.
-const FADES: u32 = 150;
+pub const FADES: u32 = 150;
 
 /// A timer of the thread, 0 when it doesn't run.
 #[derive(Default)]
-struct Ring(usize);
+pub struct Ring(usize);
 
 impl Ring {
-    fn set(&mut self, ms: Option<u32>) {
+    pub fn runs(&self) -> bool {
+        self.0 != 0
+    }
+
+    pub fn set(&mut self, ms: Option<u32>) {
         unsafe {
             if self.0 != 0 {
                 _ = KillTimer(None, self.0);
@@ -46,7 +50,7 @@ impl Ring {
     }
 
     /// It is this one that rang: it is over.
-    fn rang(&mut self, m: &MSG) -> bool {
+    pub fn rang(&mut self, m: &MSG) -> bool {
         let rang = self.0 != 0 && m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == self.0;
         if rang {
             self.set(None);
@@ -65,11 +69,17 @@ enum Then {
 }
 
 /// The button is down on it.
-struct Hand {
+pub struct Hand {
     /// Where on the desktop, and where the player was then, in its screen.
     from: (f32, f32),
     at: Shape,
-    moved: bool,
+    pub moved: bool,
+}
+
+impl Hand {
+    pub fn new(from: (f32, f32), at: Shape) -> Hand {
+        Hand { from, at, moved: false }
+    }
 }
 
 /// The last song, for when nothing plays.
@@ -139,9 +149,7 @@ impl Float {
     /// Where it is now is where it is left.
     fn left_here(&mut self) {
         let Some(bar) = &self.bar else { return };
-        let (at, on) = (bar.at(), bar.screen.rect);
-        let area = Area { left: on.left + at.x as i32, top: on.top + at.y as i32, right: on.left + (at.x + at.w) as i32, bottom: on.top + (at.y + at.h) as i32 };
-        self.kept.at = Some(Place { area, monitor: all(bar), dpi: dpi(bar), ..Place::default() });
+        self.kept.at = Some(spot_of(bar));
     }
 
     /// Nothing of it is on its way any more.
@@ -166,6 +174,13 @@ impl Float {
     }
 }
 
+/// Where what is free on that bar is, to be found again.
+pub fn spot_of(bar: &Bar) -> Place {
+    let (at, on) = (bar.small_at(), bar.screen.rect);
+    let area = Area { left: on.left + at.x as i32, top: on.top + at.y as i32, right: on.left + (at.x + at.w) as i32, bottom: on.top + (at.y + at.h) as i32 };
+    Place { area, monitor: all(bar), dpi: dpi(bar), ..Place::default() }
+}
+
 fn all(bar: &Bar) -> Area {
     let r = bar.screen.rect;
     Area { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
@@ -176,19 +191,19 @@ fn dpi(bar: &Bar) -> u32 {
 }
 
 /// The bar of the monitor the free player is on.
-fn below(bars: &[Bar], free: &Bar) -> Option<usize> {
+pub fn below(bars: &[Bar], free: &Bar) -> Option<usize> {
     bars.iter().position(|bar| bar.screen.rect == free.screen.rect && bar.screen.scale == free.screen.scale)
 }
 
 /// `at`, all of it in what `bar`'s monitor has for it.
-fn within(bar: &Bar, at: Shape) -> Shape {
+pub fn within(bar: &Bar, at: Shape) -> Shape {
     let sea = bar.sea();
     let on = |v: f32, long: f32, from: f32, room: f32| v.round().clamp(from, (from + room - long).max(from));
     Shape { x: on(at.x, at.w, sea.x, sea.w), y: on(at.y, at.h, sea.y, sea.h), ..at }
 }
 
-/// Where the user left it, on the monitors there are: on which, and there.
-fn place(bars: &[Bar], kept: &state::Float) -> Option<(usize, Shape)> {
+/// Where the user left it, on the monitors there are: on which, and there, as big as it is on that one.
+pub fn place(bars: &[Bar], kept: &state::Float, size: impl Fn(&Bar) -> (f32, f32)) -> Option<(usize, Shape)> {
     let monitors: Vec<Monitor> = bars
         .iter()
         .map(|bar| {
@@ -203,7 +218,7 @@ fn place(bars: &[Bar], kept: &state::Float) -> Option<(usize, Shape)> {
         (on.left..on.right).contains(&middle.0) && (on.top..on.bottom).contains(&middle.1)
     })?;
     let bar = &bars[on];
-    let (w, h) = bar.player_size();
+    let (w, h) = size(bar);
     Some((on, within(bar, Shape { x: (to.left - bar.screen.rect.left) as f32, y: (to.top - bar.screen.rect.top) as f32, w, h, r: bar.round_player() })))
 }
 
@@ -254,7 +269,7 @@ fn arrived(mind: &mut Mind, room: &mut Room) -> Result<()> {
         Then::Free => {
             // The bars' panels open over it.
             room.bars.iter().for_each(|bar| bar.screen.place());
-            let there = place(room.bars, &float.kept).filter(|(on, _)| *on == i).map(|(_, at)| at);
+            let there = place(room.bars, &float.kept, Bar::player_size).filter(|(on, _)| *on == i).map(|(_, at)| at);
             let bar = &mut room.bars[i];
             free.comes_at(there.unwrap_or_else(|| bar.rests_at(bar.player_size())))?;
             float.left_here();
@@ -282,7 +297,7 @@ fn come(mind: &mut Mind, room: &mut Room) -> Result<()> {
     if mind.float.bar.is_some() || room.bars.first().is_none_or(Bar::flat) || room.bars.iter().any(Bar::playing) {
         return Ok(());
     }
-    let (i, at) = place(room.bars, &mind.float.kept).unwrap_or_else(|| {
+    let (i, at) = place(room.bars, &mind.float.kept, Bar::player_size).unwrap_or_else(|| {
         let bar = &mut room.bars[0];
         (0, bar.rests_at(bar.player_size()))
     });
@@ -351,15 +366,14 @@ fn cross(i: usize, at: Shape, mind: &mut Mind, room: &mut Room) -> Result<()> {
     mind.speak(room.painter, room.bars, room.icons)
 }
 
-/// The pointer has it, and is there, in its screen's window.
-fn dragged(x: f32, y: f32, mind: &mut Mind, room: &mut Room) -> Result<()> {
-    let float = &mut mind.float;
-    let (Some(free), Some(hand)) = (&mut float.bar, &mut float.hand) else { return Ok(()) };
+/// The pointer has what is free, and is there in its screen's window: the bar of the monitor that takes it to, whether that is another, and
+/// where on it. `size`: how big it is on each. None: it hasn't moved enough to be dragged.
+pub fn led((x, y): (f32, f32), free: &Bar, hand: &mut Hand, bars: &[Bar], size: impl Fn(&Bar) -> (f32, f32)) -> Option<(usize, bool, Shape)> {
     let on = free.screen.rect;
     let at = (on.left as f32 + x, on.top as f32 + y);
     let gone = (at.0 - hand.from.0, at.1 - hand.from.1);
     if !hand.moved && gone.0.hypot(gone.1) < GRIP * free.screen.scale {
-        return Ok(());
+        return None;
     }
     hand.moved = true;
     let there = |bar: &Bar| {
@@ -368,19 +382,27 @@ fn dragged(x: f32, y: f32, mind: &mut Mind, room: &mut Room) -> Result<()> {
     };
     let to = Shape { x: hand.at.x + gone.0, y: hand.at.y + gone.1, ..hand.at };
     // (Between two monitors, where there is none, or where a full-screen app has it, it stays on the one it is on.)
-    match room.bars.iter().position(there).filter(|i| room.bars[*i].screen.rect != on && !room.bars[*i].taken()) {
+    match bars.iter().position(there).filter(|i| bars[*i].screen.rect != on && !bars[*i].taken()) {
         Some(i) => {
             // By the same point of it.
-            let (r, (w, h)) = (room.bars[i].screen.rect, room.bars[i].player_size());
+            let (r, (w, h)) = (bars[i].screen.rect, size(&bars[i]));
             let part = ((at.0 - on.left as f32 - to.x) / to.w, (at.1 - on.top as f32 - to.y) / to.h);
-            let hung = Shape { x: at.0 - r.left as f32 - part.0 * w, y: at.1 - r.top as f32 - part.1 * h, w, h, r: room.bars[i].round_player() };
+            let hung = Shape { x: at.0 - r.left as f32 - part.0 * w, y: at.1 - r.top as f32 - part.1 * h, w, h, r: bars[i].round_player() };
             *hand = Hand { from: at, at: hung, moved: true };
-            cross(i, within(&room.bars[i], hung), mind, room)
+            Some((i, true, hung))
         }
-        None => match below(room.bars, free) {
-            Some(i) => free.float_to(within(&room.bars[i], to), None),
-            None => Ok(()),
-        },
+        None => below(bars, free).map(|i| (i, false, to)),
+    }
+}
+
+/// The pointer has it, and is there, in its screen's window.
+fn dragged(x: f32, y: f32, mind: &mut Mind, room: &mut Room) -> Result<()> {
+    let float = &mut mind.float;
+    let (Some(free), Some(hand)) = (&mut float.bar, &mut float.hand) else { return Ok(()) };
+    match led((x, y), free, hand, room.bars, Bar::player_size) {
+        Some((i, true, at)) => cross(i, within(&room.bars[i], at), mind, room),
+        Some((i, false, at)) => free.float_to(within(&room.bars[i], at), None),
+        None => Ok(()),
     }
 }
 
@@ -602,13 +624,13 @@ mod tests {
                 let area = Area { left: x, top: y, right: x + 360, bottom: y + 580 };
                 let kept = state::Float { on: true, at: Some(Place { area, monitor, dpi, ..Place::default() }) };
                 // (None: it comes over its pill, as the first time.)
-                let Some((n, at)) = place(bars, &kept) else { continue };
+                let Some((n, at)) = place(bars, &kept, Bar::player_size) else { continue };
                 assert!(n == 0 && at.x >= sea.x && at.y >= sea.y && at.x + at.w <= sea.x + sea.w && at.y + at.h <= sea.y + sea.h, "{at:?} in {sea:?}, {position:?}");
                 assert_eq!((at.w, at.h), t.bar.player_size());
             }
             let kept = |x, y| state::Float { on: true, at: Some(Place { area: Area { left: x, top: y, right: x + 360, bottom: y + 580 }, monitor: here, dpi: 96, ..Place::default() }) };
-            assert_eq!(place(bars, &kept(200, 90)).map(|(_, at)| (at.x, at.y)), Some((200.0, 90.0)), "where it was, if there is all as it was");
-            assert_eq!(place(bars, &state::Float { on: true, at: None }), None);
+            assert_eq!(place(bars, &kept(200, 90), Bar::player_size).map(|(_, at)| (at.x, at.y)), Some((200.0, 90.0)), "where it was, if there is all as it was");
+            assert_eq!(place(bars, &state::Float { on: true, at: None }, Bar::player_size), None);
         }
         Ok(())
     }

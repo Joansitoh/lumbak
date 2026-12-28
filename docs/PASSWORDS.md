@@ -111,6 +111,11 @@ the page knows. Until something real takes that place it is `Nobody`: nothing is
 - *Seen bigger* it has two columns more, or one where the screen has no room for three: what can be looked at by itself (`find::shelves`, with how many each has), the list, and the page there is. The list and the page are laid by the same
   code as in the small view and as wide, each in a `Body` that goes from one place to another with what it has (`Desk::cols`, `lays`). It stays as high as it was and its arrow where it was, for the same
   press to make it small again. A shelf is known by a number that says nothing without this run's key, as an entry's; its name is painted from the vault, and all of it goes when the vault locks, for with none open there is only the small view.
+- *Kept on the screen* (`vault/loose.rs`, and `app/pinned.rs` for the loop's side): the pin beside the arrow takes them off their bar, to a card that is dragged and stays while one works. It is the same view: what it knows, the `Desk`, moves
+  from one bar to the other and is in only one of them, so nothing of it is left on the bar, and asked for again there it only shows where it is. All that keeps it safe goes with it. Its window is out of the captures from before
+  it is seen until it has gone. It locks with the vaults, and then it stays and asks for the password there. **That it is there is no use of them**: only a press on something of it, a key or something typed puts the
+  lock off, and neither the pointer over it, nor rolling or dragging it does. Esc goes back a page and then gives the keyboard back. What is remembered is a place on the screen
+  (`vault_at`), and it doesn't come by itself when lumbak starts.
 - *The menu of an entry* (the right button on its row or on its page, or the menu key) is the bar's own (`bar/menu.rs`), with only what that entry has. What it carries is which entry and which field,
   never what is in it; its words are wiped as it goes, and it goes when the vault locks. An entry that asks for the master password again has only its user copied before it, and the names of its own fields aren't told.
 - *What is made* comes only from Windows' own generator, with the draws that would favour some characters thrown away; the test counts them. Each kind of character asked for is there, and as many digits and
@@ -125,7 +130,7 @@ the page knows. Until something real takes that place it is `Nobody`: nothing is
 - *A shown value* is the only one, and hides after 10 s.
 - *Last used* is a list of numbers in memory, which say nothing without this run's key.
 - *When a vault locks* its index, its rows and its pictures are dropped. A picture still fades out, half a second at the most, as everything else does.
-- *Captures*: the bar's window is `WDA_EXCLUDEFROMCAPTURE` while the page is open or its pill shows a code, and as before once that has faded.
+- *Captures*: the bar's window, or that of the card kept on the screen, is `WDA_EXCLUDEFROMCAPTURE` while the page is open or its pill shows a code, and as before once that has faded.
 - *The keyboard*: arrows choose, Enter copies the password, Ctrl+B the user, Ctrl+T the code; what asks for the master password again asks before.
 - *The pill* offers the code of an entry whose password was just copied, for 60 s, behind calls, notifications and anything else that has it, and not in do not disturb. What the core
   knows of it is a number of 30 seconds, not the digits (`pill::Code`).

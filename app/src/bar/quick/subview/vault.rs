@@ -7,14 +7,17 @@
 //! it, nor a name, only which entry it is ([`At::tag`]) and which time it was shown. At most one is shown, and not for long. A
 //! vault that locks takes its rows, its index and its pictures with it. Nothing here is printed, nor could be: [`Act`] has only
 //! places and kinds.
+mod loose;
 mod making;
 mod menu;
 mod page;
 mod wide;
 
+pub use loose::{called, elsewhere, pinned};
 pub use making::{Set, recipe};
 pub(in crate::bar) use page::Bit;
 pub(in crate::bar) use wide::Cols;
+pub(super) use wide::KEYS;
 
 use super::form::{CORNER, HUES, IN, WARNS};
 use super::*;
@@ -181,6 +184,9 @@ pub enum Act {
     /// It is seen bigger, or as it was; and then, only those in the list.
     Wide,
     Shelf(Only),
+    /// They leave the bar for a card of their own on the screen, or go back to it; and that card goes. All three are the loop's to do.
+    Free(bool),
+    Shut,
     /// That vault goes from this PC, at the second press.
     Forget(u32),
     /// To connect one.
@@ -202,6 +208,10 @@ impl Act {
             Act::Lock => say("Lock", "Cerrar con llave"),
             Act::Vaults => say("Your managers", "Tus gestores"),
             Act::Wide => say("Bigger or smaller", "Más grande o más pequeño"),
+            // (As the big player's.)
+            Act::Free(true) => say("Keep it on the screen", "Dejarlo en pantalla"),
+            Act::Free(false) => say("Back to the bar", "Volver a la barra"),
+            Act::Shut => say("Close", "Cerrar"),
             _ => return None,
         })
     }
@@ -517,19 +527,33 @@ impl Desk {
         self.form.fail.or_else(|| self.vault(self.asked()).and_then(|one| one.fail)).filter(|_| !self.hushed)
     }
 
-    /// To the page before. False: there is none.
-    pub fn back(&mut self) -> bool {
+    /// The page before, if there is one.
+    pub(in crate::bar::quick::subview) fn before(&self) -> bool {
+        self.goes_to().is_some()
+    }
+
+    fn goes_to(&self) -> Option<Page> {
         let several = self.mine().count() > 1;
-        (self.shown, self.armed, self.made) = (None, None, None);
-        let to = match self.page {
+        Some(match self.page {
             Page::Unlock(id) if several || self.held(id).is_some() => Page::List,
             Page::Item | Page::Make | Page::Vaults => Page::List,
             Page::Choose if self.mine().next().is_some() => Page::Vaults,
             Page::Connect => Page::Choose,
             Page::Step | Page::Key if self.signs != 0 => Page::Unlock(self.signs),
             Page::Step | Page::Key => Page::Connect,
-            Page::Unlock(_) | Page::List | Page::Choose => return false,
-        };
+            Page::Unlock(_) | Page::List | Page::Choose => return None,
+        })
+    }
+
+    /// There is something to keep on the screen: a vault of the user's, open or not.
+    pub(in crate::bar::quick::subview) fn pins(&self) -> bool {
+        self.mine().next().is_some()
+    }
+
+    /// To the page before. False: there is none.
+    pub fn back(&mut self) -> bool {
+        (self.shown, self.armed, self.made) = (None, None, None);
+        let Some(to) = self.goes_to() else { return false };
         if matches!(self.page, Page::Step | Page::Key) {
             self.leaves = Some(self.signs);
             let told = std::mem::take(&mut self.told);
@@ -941,9 +965,9 @@ impl Seen {
     /// At the end of each turn of the loop: the vaults are told as the page opens; one that nobody waits for any more isn't connected; the
     /// pill offers what it has to; no capture has a window with any of it; and a timer rings when something of that is due, and only then.
     // ponytail: the key of the code that shows is opened at each turn, some microseconds. When it is due could be kept.
-    pub fn look(&mut self, bars: &mut [Bar], vaults: &mut dyn Holds) -> Due {
+    pub fn look(&mut self, bars: &mut [&mut Bar], vaults: &mut dyn Holds) -> Due {
         let mut due = Due::default();
-        let views = bars.iter().any(Bar::vaulting);
+        let views = bars.iter().any(|bar| bar.vaulting());
         let connects = bars.iter().any(|bar| bar.vaulting() && matches!(bar.quick.vault.page, Page::Connect | Page::Step | Page::Key));
         let leaves: Vec<u32> = bars.iter_mut().filter_map(|bar| bar.quick.vault.leaves.take()).collect();
         if std::mem::replace(&mut self.connects, connects) && !connects || !leaves.is_empty() {
@@ -997,7 +1021,7 @@ impl Seen {
     }
 
     /// The pill offers the code of the entry whose password was just copied, for a while, as it is at each moment.
-    fn offers(&mut self, bars: &mut [Bar], vaults: &dyn Holds, due: &mut Due, rings: &mut Vec<Duration>) {
+    fn offers(&mut self, bars: &mut [&mut Bar], vaults: &dyn Holds, due: &mut Due, rings: &mut Vec<Duration>) {
         let at = Instant::now();
         if let Some(new) = bars.iter_mut().find_map(|bar| bar.quick.vault.offer.take()) {
             self.offer = Some((new, at + OFFERED));
@@ -1276,13 +1300,14 @@ impl Bar {
             Act::Forget(id) => desk.armed = Some(id),
             Act::Add => desk.turn(Page::Choose),
             Act::Back => _ = desk.back(),
+            Act::Free(_) | Act::Shut => {}
         }
         Asked::Nothing
     }
 
     /// No capture, recording nor shared screen has this bar's window while the page is open or its pill has a code; and once that has gone from
     /// sight, they have it again. How long until then, if it is to be.
-    fn vault_veils(&mut self) -> Option<Duration> {
+    pub(in crate::bar) fn vault_veils(&mut self) -> Option<Duration> {
         let secret = self.vaulting() || matches!(self.said, Some(Face::Code(_))) && self.quick.vault.pill.is_some();
         let desk = &mut self.quick.vault;
         let at = Instant::now();

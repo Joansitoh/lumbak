@@ -17,9 +17,9 @@ fn its_tile_says_whether_it_is_locked() -> Result<()> {
             for (how, is) in [("nothing", Locked::None), ("locked", Locked::All), ("many", Locked::No)] {
                 let mut vaults = Fake::new(how, 5);
                 t.bar.quick.vault.lock = None;
-                assert!(seen.look(std::slice::from_mut(&mut t.bar), &mut vaults).tell);
+                assert!(seen.look(&mut [&mut t.bar], &mut vaults).tell);
                 t.bar.vaults(&vaults);
-                assert!(!seen.look(std::slice::from_mut(&mut t.bar), &mut vaults).tell);
+                assert!(!seen.look(&mut [&mut t.bar], &mut vaults).tell);
                 let desk = &t.bar.quick.vault;
                 assert!(desk.lock == Some(is) && desk.told.is_empty() && desk.index.is_empty());
                 tell(&mut t, 3)?;
@@ -45,7 +45,7 @@ fn a_key_with_only_a_sign_says_what_it_is_for() -> Result<()> {
         let words = p.t.bar.said_of(Spot::Vault(act)).unwrap_or_else(|| panic!("{act:?} has only a sign"));
         assert!(p.t.bar.tells(on) && p.has(act), "{act:?}");
         p.t.bar.peek(&p.t.engine, &p.t.painter, Some((on, words)), &[])?;
-        let (key, over) = (p.t.bar.sign_at(Hit::Quick(Spot::Vault(act), 0.0)).unwrap(), p.t.bar.peek.as_ref().unwrap().at);
+        let (key, over) = (p.t.bar.quick_spot(Spot::Vault(act)).unwrap(), p.t.bar.peek.as_ref().unwrap().at);
         assert!(over.y + over.h <= key.y && (over.x..over.x + over.w).contains(&(key.x + key.w / 2.0)), "{act:?}: {over:?} over {key:?}");
         Ok(())
     };

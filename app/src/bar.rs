@@ -667,9 +667,9 @@ impl Bar {
     /// Out of the way, as many px under the edge. All of it is worked out for the bottom edge, and turned to the bar's
     /// own at the end (`lumbak_core::edge`): "wide" is along the bar, and "high" from its edge into the screen.
     fn laid(&self) -> (Row, f32) {
-        if let Some(free) = &self.afloat {
+        if self.floats() {
             let mut row = [Shape { x: 0.0, y: self.screen.deep() + self.px(8.0), w: 0.0, h: 0.0, r: 0.0 }; Part::ALL.len()];
-            row[Part::Pill as usize] = free.at;
+            row[self.free_part() as usize] = self.at();
             return (row, 0.0);
         }
         if let Some(flat) = &self.flat {

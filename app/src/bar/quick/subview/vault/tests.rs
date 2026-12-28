@@ -5,6 +5,7 @@ use crate::fake_vault::Fake;
 use lumbak_compose::{Shot as Frame, shots};
 use lumbak_core::settings::{Language, Look, Settings};
 
+mod loose;
 mod making;
 mod menus;
 mod moves;
@@ -45,7 +46,7 @@ impl Trial {
 
     /// The end of a turn of the loop.
     fn turn(&mut self) -> Result<Due> {
-        let due = self.seen.look(std::slice::from_mut(&mut self.t.bar), &mut *self.vaults);
+        let due = self.seen.look(&mut [&mut self.t.bar], &mut *self.vaults);
         if due.tell {
             self.tell()?;
         }

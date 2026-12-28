@@ -182,6 +182,7 @@ mod migrate;
 mod mixer;
 mod overflow;
 mod pad;
+mod pinned;
 mod plan;
 mod blocks;
 mod proof;
@@ -1164,8 +1165,9 @@ struct Mind {
     /// What the user wrote that there is to do, and where it is written, if anywhere.
     todo: Todo,
     todo_in: Option<PathBuf>,
-    /// The big player, while it is off its bar.
+    /// The big player, while it is off its bar; and the passwords.
     float: float::Float,
+    pinned: pinned::Pinned,
 }
 
 /// The bar whose card of a notification is being read, or answered. The others have none meanwhile: their pills tell of it in a
@@ -1182,7 +1184,12 @@ fn all_told(bars: &[Bar], notified: bool) -> bool {
 
 impl Mind {
     fn new() -> Mind {
-        Mind { state: pill::State::default(), held: None, looked: Vec::new(), quiet: Some(false), rule: Default::default(), off: None, cover: None, played: None, more: Default::default(), own: None, month: None, passing: 0, todo: Todo::default(), todo_in: None, float: Default::default() }
+        Mind { state: pill::State::default(), held: None, looked: Vec::new(), quiet: Some(false), rule: Default::default(), off: None, cover: None, played: None, more: Default::default(), own: None, month: None, passing: 0, todo: Todo::default(), todo_in: None, float: Default::default(), pinned: Default::default() }
+    }
+
+    /// The bars that are only what the user has taken off the others, for what is done to every bar.
+    fn free_mut(&mut self) -> impl Iterator<Item = &mut Bar> {
+        self.float.bar_mut().into_iter().chain(self.pinned.bar_mut())
     }
 
     /// What there is to do is another, and is written down.
@@ -1330,11 +1337,11 @@ impl Mind {
 
 /// Each bar goes out of the way or comes back, as things are now, and so does the free player; and `waiting` is the timer (0: none)
 /// for the first that has to wait for it, and when it rings. The end of each turn of the loop.
-fn settle(bars: &mut [Bar], free: Option<&mut Bar>, waiting: &mut (usize, Option<Instant>)) -> Result<()> {
+fn settle<'a>(bars: &mut [Bar], free: impl Iterator<Item = &'a mut Bar>, waiting: &mut (usize, Option<Instant>)) -> Result<()> {
     let (now, mut due) = (Instant::now(), None::<Instant>);
-    for bar in bars.iter_mut().chain(free) {
-        due = [due, bar.settle(now)?].into_iter().flatten().min();
-    }
+    let mut one = |bar: &mut Bar| bar.settle(now).map(|its| due = [due, its].into_iter().flatten().min());
+    bars.iter_mut().try_for_each(&mut one)?;
+    free.into_iter().try_for_each(one)?;
     let seen = bars.iter().any(|b| !b.out()) && awake::now();
     load::seen(seen);
     devices::seen(seen);
@@ -2271,6 +2278,7 @@ fn run() -> Result<()> {
     // (none known before the first read) and the picture of what is playing.
     let mut mind = Mind::new();
     mind.float = float::Float::new(pins.float.clone());
+    mind.pinned = pinned::Pinned::new(pins.vault.clone());
     mind.todo_in = (!trial || has("--data")).then(|| data.clone());
     mind.todo = mind.todo_in.as_deref().map(Todo::load).unwrap_or_default();
     desk::begin(mind.todo_in.clone());
@@ -2561,7 +2569,7 @@ fn run() -> Result<()> {
         let mut shut = false;
         // The timer of the bars that wait to go or to come (see `settle`).
         let mut hiding = (0, None);
-        settle(&mut bars, None, &mut hiding)?;
+        settle(&mut bars, std::iter::empty(), &mut hiding)?;
         // Whether what sounds is being listened to, for the waves; and what for, but in a trial.
         let mut listening = false;
         let (source, waves) = (if songs || previews || too_wide || pill_play { levels::Source::MadeUp } else { levels::Source::Sound }, !has("--still"));
@@ -2570,6 +2578,12 @@ fn run() -> Result<()> {
         macro_rules! room {
             () => {
                 float::Room { engine: &engine, painter: &painter, sound: &sound, bars: &mut bars, icons: &mut icons, apps: &mut apps, opened: &mut opened, fake, trial }
+            };
+        }
+        // (And the passwords, free on the screen.)
+        macro_rules! pinned_room {
+            () => {
+                pinned::Room { engine: &engine, painter: &painter, sound: &sound, bars: &mut bars, mind: &mut mind, vaults: &mut *vaults, opened: &mut opened, heard, tuned: &tuned, trial: trial || fake }
             };
         }
         // What failed is made anew: everything, `afresh`. The bars that went and still have their strip; and when it failed.
@@ -2601,7 +2615,7 @@ fn run() -> Result<()> {
             lumbi.message(&m, &apps);
             if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == quit && quit != 0 {
                 return Ok(false);
-            } else if float::turn(&m, &mut mind, &mut room!())? {
+            } else if float::turn(&m, &mut mind, &mut room!())? || pinned::turn(&m, &mut pinned_room!())? {
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == settling && settling != 0 {
                 // The monitors are what they will be: new windows and bars for them, in place of the old.
                 _ = KillTimer(None, settling);
@@ -2634,6 +2648,7 @@ fn run() -> Result<()> {
                 stale.retain(|h| !bars.iter().any(|b| b.screen.input().0 as isize == *h));
                 bars.iter_mut().for_each(Bar::check);
                 float::moved(lost, &mut mind, &mut room!())?;
+                pinned::moved(lost, &mut pinned_room!())?;
                 if opened.is_some_and(|(of, _)| !bars.iter().any(|b| b.screen.input() == of)) {
                     opened = None;
                 }
@@ -2663,14 +2678,14 @@ fn run() -> Result<()> {
                 // A bar has waited to go or to come: is it still so?
                 _ = KillTimer(None, hiding.0);
                 hiding = (0, None);
-                bars.iter_mut().chain(mind.float.bar_mut()).for_each(Bar::check);
+                bars.iter_mut().chain(mind.free_mut()).for_each(Bar::check);
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == clicks.waits && clicks.waits != 0 {
                 clicks.lapse(&mut bars, &mut opened)?;
             } else if m.hwnd.is_invalid() && m.message == WM_ORDER {
                 ORDER.store(false, Relaxed);
-                bars.iter().chain(mind.float.bar()).for_each(|b| b.screen.keep_over());
+                bars.iter().chain(mind.float.bar()).chain(mind.pinned.bar()).for_each(|b| b.screen.keep_over());
             } else if m.hwnd.is_invalid() && m.message == WM_FULL {
-                bars.iter_mut().chain(mind.float.bar_mut()).for_each(Bar::check);
+                bars.iter_mut().chain(mind.free_mut()).for_each(Bar::check);
                 // The same notice is all that tells of a window that went to another monitor.
                 if chosen.apps_by_monitor {
                     wins_changed();
@@ -2678,7 +2693,7 @@ fn run() -> Result<()> {
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == bar::TIDY.load(Relaxed) && m.wParam.0 != 0 {
                 // What left the bars has faded by now.
                 _ = KillTimer(None, bar::TIDY.swap(0, Relaxed));
-                bars.iter_mut().chain(mind.float.bar_mut()).for_each(Bar::tidy);
+                bars.iter_mut().chain(mind.free_mut()).for_each(Bar::tidy);
                 sheet.iter_mut().for_each(Sheet::tidy);
                 welcome.iter_mut().for_each(Welcome::tidy);
                 latest.iter_mut().for_each(Latest::tidy);
@@ -2734,7 +2749,7 @@ fn run() -> Result<()> {
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && cards.rests(m.wParam.0) {
                 bars.iter_mut().try_for_each(Bar::rest_controls)?;
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && turned.rests(m.wParam.0) {
-            } else if m.hwnd.is_invalid() && m.message == WM_TIMER && let Some(bar) = bars.iter_mut().chain(mind.float.bar_mut()).find(|bar| bar.ticks(m.wParam.0)) {
+            } else if m.hwnd.is_invalid() && m.message == WM_TIMER && let Some(bar) = bars.iter_mut().chain(mind.free_mut()).find(|bar| bar.ticks(m.wParam.0)) {
                 bar.tick(&painter)?; // the calendar that is open there, each second
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && let Some(open) = sheet.as_mut().filter(|s| s.ticks(m.wParam.0)) {
                 open.tick(&painter)?; // the page of what is used, while it shows
@@ -2828,6 +2843,7 @@ fn run() -> Result<()> {
                 vaults.came();
                 bars.iter_mut().for_each(|bar| bar.vaults(&*vaults));
                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                pinned::tell(&mut pinned_room!())?;
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && vault_seen.ticks(m.wParam.0) {
                 // (Seen to at the end of this turn.)
             } else if m.hwnd.is_invalid() && m.message == lumbi::MODELS {
@@ -3480,6 +3496,9 @@ fn run() -> Result<()> {
                     continue;
                 }
                 let (Event::Move(h, ..) | Event::Out(h) | Event::Press(h, ..) | Event::Click(h, ..) | Event::Middle(h, ..) | Event::Wheel(h, ..) | Event::Sideways(h, ..) | Event::Key(h, _) | Event::Char(h, _) | Event::Away(h) | Event::Lost(h) | Event::Menu(h, ..) | Event::Asked(h) | Event::Display(h) | Event::Colours(h) | Event::Areas(h) | Event::Explorer(h)) = e;
+                if pinned::hear(&e, &mut pinned_room!())? {
+                    continue;
+                }
                 // The free player. (Where the sound goes is a subview of the quick settings'.)
                 if let Some(asks) = float::hear(&e, &mut mind, &mut room!())? {
                     if let Some(i) = asks {
@@ -4576,6 +4595,10 @@ fn run() -> Result<()> {
                                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
                                 continue;
                             }
+                            Some(Hit::Quick(Spot::Vault(vault_view::Act::Free(_)), _)) => {
+                                pinned::off(i, &mut pinned_room!())?;
+                                continue;
+                            }
                             // The passwords: only the website of one takes the panel's place.
                             Some(Hit::Quick(Spot::Vault(act), _)) => {
                                 vault_does(&mut bars, i, act, &mut *vaults, &mut opened)?;
@@ -4956,10 +4979,13 @@ fn run() -> Result<()> {
                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
             }
             mails_heard(&mut mails, &chosen, &mind, &mut pins, (!trial || has("--data")).then_some(&*data));
-            let vault = vault_seen.look(&mut bars, &mut *vaults);
+            pinned::settle(&mut pinned_room!())?;
+            // (Those free on the screen are as those of a panel: what hides, locks and keeps out of the captures is the same.)
+            let vault = vault_seen.look(&mut bars.iter_mut().chain(mind.pinned.bar_mut()).collect::<Vec<_>>(), &mut *vaults);
             if vault.tell {
                 bars.iter_mut().for_each(|bar| bar.vaults(&*vaults));
                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                pinned::tell(&mut pinned_room!())?;
             }
             if let Some(recipe) = vault.recipe {
                 pins.vault_make = recipe;
@@ -5015,7 +5041,7 @@ fn run() -> Result<()> {
                 mind.state.timer = Some(timer);
                 mind.speak(&painter, &mut bars, &mut icons)?;
             }
-            settle(&mut bars, mind.float.bar_mut(), &mut hiding)?;
+            settle(&mut bars, mind.free_mut(), &mut hiding)?;
             mind.over(&bars);
             // (One that was read over a full-screen app goes with the bar, or gives its place to the next.)
             if let Some(id) = bars.iter_mut().find_map(Bar::read) {
@@ -5024,6 +5050,7 @@ fn run() -> Result<()> {
                 mind.speak(&painter, &mut bars, &mut icons)?;
             }
             mind.float.keep(&mut pins, (!trial || has("--data")).then_some(&*data));
+            mind.pinned.keep(&mut pins, (!trial || has("--data")).then_some(&*data));
             sheet.iter_mut().for_each(Sheet::watch);
             welcome.iter_mut().try_for_each(|open| open.watch(&painter, &chosen))?;
             scene.iter_mut().try_for_each(Scene::watch)?;

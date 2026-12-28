@@ -1714,8 +1714,9 @@ impl Bar {
         for (at, spot) in &self.quick.spots {
             assert!(at.x >= 0.0 && at.x + at.w <= w && at.y >= 0.0 && at.y + at.h <= h, "{when}: {spot:?} at {at:?}");
         }
-        // (A subview has its way back; and the main view none.)
-        assert_eq!(self.quick.spots.iter().any(|(_, spot)| *spot == Spot::Back), self.quick.view.is_some(), "{when}");
+        // (A subview has its way back; and the main view none. Off its bar, what puts it away is in that place.)
+        let back = |spot: &Spot| *spot == Spot::Back || self.floats() && *spot == Spot::Vault(subview::vault::Act::Shut);
+        assert_eq!(self.quick.spots.iter().filter(|(_, spot)| back(spot)).count(), usize::from(self.quick.view.is_some()), "{when}");
     }
 }
 

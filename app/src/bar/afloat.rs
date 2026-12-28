@@ -6,6 +6,8 @@
 //! It fades out where it was and comes in where it will be, as the panels do: nothing crosses the screen by itself.
 //!
 //! When it goes and when it comes, what drags it and what is remembered is the loop's (`crate::float`).
+//!
+//! The passwords can be off their bar in the same way (`Moored`; `crate::pinned`): a card as those of the panels, that the bigger view grows from.
 use super::*;
 use lumbak_compose::{Shade, Swing};
 
@@ -18,36 +20,118 @@ const APART: f32 = 44.0;
 const UNDER: f32 = 18.0;
 const COMES: f32 = 0.04;
 
-/// Of a bar that has only the big player.
+/// Of a bar that has only the big player, or the passwords.
 pub(super) struct Afloat {
-    /// Where that is, in its screen's window.
+    /// Where that is, in its screen's window. (Of the passwords, where they are when they aren't seen bigger.)
     pub(super) at: Shape,
     /// It is faded out: a full-screen app has the monitor.
     out: bool,
     /// (What its shadow is painted with.)
-    _shade: Shade,
+    _shade: Option<Shade>,
+    /// It has the passwords.
+    moored: Option<Moored>,
+}
+
+/// What a card with the passwords goes by: what there is of its monitor for it, and the options and the accent it is painted with.
+struct Moored {
+    sea: Shape,
+    of: lumbak_core::settings::Settings,
+    accent: Color,
+}
+
+/// Whatever a bar is like, one with nothing on it is laid as the plainest.
+fn plainest(chosen: &lumbak_core::settings::Settings) -> lumbak_core::settings::Settings {
+    lumbak_core::settings::Settings { look: lumbak_core::settings::Look::Islands, position: Edge::Bottom, hide_automatically: false, ..chosen.clone() }
 }
 
 impl Bar {
-    /// A bar with nothing on it, on the monitor of `on`, for the player to be at `at`. Its windows are there once it is told to
-    /// [`rise`](Bar::rise).
-    pub fn free(engine: &Engine, painter: &Painter, sound: &Sound, on: &Bar, at: Shape) -> Result<Bar> {
-        // (Whatever that bar is like, this one is laid as the plainest.)
-        let chosen = lumbak_core::settings::Settings { look: lumbak_core::settings::Look::Islands, position: Edge::Bottom, hide_automatically: false, ..on.chosen.clone() };
-        let screen = on.screen.another(engine)?;
-        let mut bar = Bar::new(engine, painter, sound, screen, on.lift, &chosen)?;
+    fn bare(engine: &Engine, painter: &Painter, sound: &Sound, on: &Bar) -> Result<Bar> {
+        let mut bar = Bar::new(engine, painter, sound, on.screen.another(engine)?, on.lift, &plainest(&on.chosen))?;
         if let Some(slide) = &bar.slide {
             slide.hide()?;
         }
+        bar.chosen = plainest(&on.chosen);
+        Ok(bar)
+    }
+
+    /// A bar with nothing on it, on the monitor of `on`, for the player to be at `at`. Its windows are there once it is told to
+    /// [`rise`](Bar::rise).
+    pub fn free(engine: &Engine, painter: &Painter, sound: &Sound, on: &Bar, at: Shape) -> Result<Bar> {
+        let mut bar = Bar::bare(engine, painter, sound, on)?;
         let tint = on.player.as_ref().map_or(player::shade(None), |player| player.shade);
         let shade = Shade::new(painter, bar.px(SHADOW.0), SHADOW.1, at.r)?;
         let glass = Glass::solid(engine, &bar.screen, at, tint, &shade)?;
         bar.home.stand.on(&glass)?;
         bar.pill = glass;
-        (bar.chosen, bar.open) = (chosen, Some(Panel::Home));
-        bar.afloat = Some(Afloat { at, out: false, _shade: shade });
+        bar.open = Some(Panel::Home);
+        bar.afloat = Some(Afloat { at, out: false, _shade: Some(shade), moored: None });
         bar.lay()?;
         Ok(bar)
+    }
+
+    /// The same, for the passwords: `at`, as big as they are when they aren't seen bigger. They are told while it is still shut, for all of it to be
+    /// there at once, and then it [opens](Bar::opens_view).
+    pub fn free_view(engine: &Engine, painter: &Painter, sound: &Sound, on: &Bar, at: Shape) -> Result<Bar> {
+        let mut bar = Bar::bare(engine, painter, sound, on)?;
+        let glass = Glass::new(engine, &bar.screen, at, TINT)?;
+        glass.look(&bar.screen, on.look)?;
+        bar.quick.stand.on(&glass)?;
+        bar.quick.stand.visual().SetOpacity(1.0)?;
+        (bar.status, bar.look) = (glass, on.look);
+        bar.afloat = Some(Afloat { at, out: false, _shade: None, moored: Some(Moored { sea: on.sea(), of: on.chosen.clone(), accent: accent::now() }) });
+        Ok(bar)
+    }
+
+    /// The card has what it had to be told: it is open, and its window is in no capture from before it is seen.
+    pub fn opens_view(&mut self) -> Result<()> {
+        self.open = Some(Panel::Quick);
+        self.vault_veils();
+        self.ground_shows(true)
+    }
+
+    /// There is that of its monitor for the card now.
+    pub fn moors(&mut self, sea: Shape) {
+        if let Some(moored) = self.afloat.as_mut().and_then(|free| free.moored.as_mut()) {
+            moored.sea = sea;
+        }
+    }
+
+    /// The same, if this is one.
+    pub(super) fn moored(&self) -> Option<Shape> {
+        Some(self.afloat.as_ref()?.moored.as_ref()?.sea)
+    }
+
+    /// The options, the accent and the glass are those of that bar from now on. True: the card is to be told again.
+    pub fn follows(&mut self, on: &Bar) -> Result<bool> {
+        if self.look != on.look {
+            self.look = on.look;
+            self.status.look(&self.screen, on.look)?;
+        }
+        let (now, round) = (accent::now(), self.round_player());
+        let Some(moored) = self.afloat.as_mut().and_then(|free| free.moored.as_mut()) else { return Ok(false) };
+        if moored.of == on.chosen && moored.accent == now {
+            return Ok(false);
+        }
+        (moored.of, moored.accent, self.chosen) = (on.chosen.clone(), now, plainest(&on.chosen));
+        if self.round_player() != round {
+            self.float_to(Shape { r: self.round_player(), ..self.at() }, Some(Swing::alone()))?;
+        }
+        Ok(true)
+    }
+
+    /// The glass that is free: the player's, or the card's.
+    fn free_glass(&self) -> &Glass {
+        if self.moored().is_some() { &self.status } else { &self.pill }
+    }
+
+    /// Which part of a bar it is.
+    pub(super) fn free_part(&self) -> Part {
+        if self.moored().is_some() { Part::Status } else { Part::Pill }
+    }
+
+    /// Where the free one is when it isn't seen bigger: what is remembered.
+    pub fn small_at(&self) -> Shape {
+        self.afloat.as_ref().map_or_else(|| self.at(), |free| free.at)
     }
 
     /// Its windows, seen from now on; not over a full-screen app.
@@ -60,32 +144,37 @@ impl Bar {
         self.lay()
     }
 
-    /// It has only the player, free on the screen.
+    /// It has only the player, or the passwords, free on the screen.
     pub fn floats(&self) -> bool {
         self.afloat.is_some()
     }
 
-    /// Where the free player is.
+    /// Where the free one is. (The passwords seen bigger grow to the left from where they are, as far as there is screen, and then to the right.)
     pub fn at(&self) -> Shape {
-        self.afloat.as_ref().map_or(self.pill.to(), |free| free.at)
+        let Some(free) = &self.afloat else { return self.pill.to() };
+        let Some(Moored { sea, .. }) = &free.moored else { return free.at };
+        let w = self.quick_size().0.max(free.at.w);
+        Shape { x: (free.at.x + free.at.w - w).clamp(sea.x, (sea.x + sea.w - w).max(sea.x)), w, ..free.at }
     }
 
-    /// The free player goes there, as `swing` says; or is there, following the pointer.
+    /// The free one goes there, as `swing` says; or is there, following the pointer.
     pub fn float_to(&mut self, at: Shape, swing: Option<Swing>) -> Result<()> {
         if let Some(free) = &mut self.afloat {
-            free.at = at;
+            free.at = if free.moored.is_some() { Shape { x: at.x + at.w - free.at.w, w: free.at.w, ..at } } else { at };
         }
         match swing {
-            Some(swing) => self.pill.go_as(at, swing)?,
-            None => self.pill.be(at)?,
+            Some(swing) => self.free_glass().go_as(at, swing)?,
+            None => self.free_glass().be(at)?,
         }
         self.reach_afloat();
         Ok(())
     }
 
     fn reach_afloat(&self) {
-        let at = self.at();
-        self.screen.reach(&[RECT { left: at.x as i32, top: at.y as i32, right: (at.x + at.w).ceil() as i32, bottom: (at.y + at.h).ceil() as i32 }]);
+        let of = |at: Shape| RECT { left: at.x as i32, top: at.y as i32, right: (at.x + at.w).ceil() as i32, bottom: (at.y + at.h).ceil() as i32 };
+        // (And the menu of an entry, wherever it has had room.)
+        let all: Vec<RECT> = [Some(self.at()), self.menu.as_ref().map(|menu| menu.at)].into_iter().flatten().map(of).collect();
+        self.screen.reach(&all);
     }
 
     /// [`Bar::lay`] of one that has only the player: it stays where it is, faded out while its monitor is somebody else's.
@@ -95,13 +184,16 @@ impl Bar {
             free.out = out;
             self.fade_player(!out)?;
         }
-        self.pill.go(self.at())?;
+        self.free_glass().go(self.at())?;
         self.reach_afloat();
         Ok(())
     }
 
-    /// What shows the player fades, all of it: it goes, or comes where nothing hides it.
+    /// What shows the free one fades, all of it: it goes, or comes where nothing hides it.
     pub fn fade_player(&self, on: bool) -> Result<()> {
+        if self.moored().is_some() {
+            return if on { self.status.appear() } else { self.status.fade(0.0) };
+        }
         if on {
             self.pill.lift(true, 1)?;
             self.pill.appear()
@@ -127,7 +219,7 @@ impl Bar {
     /// The free player shows where it is, to whoever asked for it.
     pub fn nudge(&self, still: bool) -> Result<()> {
         self.screen.place();
-        self.pill.nudge(still)
+        self.free_glass().nudge(still)
     }
 
     /// The options are these now, as far as the free player goes.
@@ -185,7 +277,7 @@ impl Bar {
     /// Nothing of it is seen from now on, in the same frame as what takes its place: to be kept until that has come.
     pub fn vanish(&self) -> Result<()> {
         self.screen.listen(false);
-        self.pill.hide()
+        self.free_glass().hide()
     }
 
     /// Where the free player rests over this bar, which it has left or goes back to, so big: over its pill.

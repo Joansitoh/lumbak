@@ -237,6 +237,9 @@ the big player while it is free, it swells once and no second one opens. With no
 the user left it free and where, never what it played, so it comes back there once something plays, also the next time lumbak starts. Its messages are `WM_APP + 77` and `78`, its timers (the end of
 a fade, the words of a button, the 30 s) ring once each, and at rest it has none but the song's seconds. `--fake-float` plays it all by itself.
 
+*The passwords can be free too* (`app/pinned.rs`, on the same: `Bar::free_view`, `float::led`, `place`): a card as a panel's, that has the keyboard when it is clicked. What is told and what is
+painted is as in the panel. `vault_at` in `state.toml` is where it was left. How it is kept safe is in [PASSWORDS](PASSWORDS.md).
+
 *It leaves and goes back* with nothing crossing the screen: it fades out where it is (150 ms, one timer), and comes in where the user left it, or over its pill, going up the last
 18 px as it does (`Bar::comes_at`); back on its bar it is that one's panel, which opens as any (`takes_in`). With Windows' animations off it only fades.
 

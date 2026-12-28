@@ -32,6 +32,8 @@ const NAME: f32 = 34.0;
 const SECTION: f32 = 30.0;
 /// The most a bar at a side takes, with the air by it.
 const SIDE: f32 = 72.0;
+/// From one key of the head to the next.
+pub(in crate::bar::quick::subview) const KEYS: f32 = 38.0;
 /// Which of the panel's `sides` each is.
 pub(super) const FIRST: usize = 0;
 pub(super) const LAST: usize = 1;
@@ -105,7 +107,10 @@ impl Bar {
     /// The most columns there is room for.
     pub(super) fn vault_fits(&self) -> Cols {
         // (A bar at a side takes some of it.)
-        let room = self.screen.size().0 / self.screen.scale - 2.0 * EDGE - if self.stands() { SIDE } else { 0.0 };
+        let room = match self.moored() {
+            Some(sea) => sea.w / self.screen.scale,
+            None => self.screen.size().0 / self.screen.scale - 2.0 * EDGE - if self.stands() { SIDE } else { 0.0 },
+        };
         [Cols::Three, Cols::Two].into_iter().find(|cols| room >= cols.wide()).unwrap_or_default()
     }
 
@@ -221,16 +226,27 @@ impl Bar {
 
     /// Where the key that makes it bigger is, from the panel's side: where it was in the small one, wherever the panel has grown to.
     pub(in crate::bar::quick::subview) fn vault_arrow(&mut self) -> f32 {
-        let (key, was, cols) = (self.px(PRESS - 6.0) + self.px(EDGE), self.quick.size, self.quick.vault.cols);
+        // (The pin is at its right.)
+        let (key, cols) = (self.px(PRESS - 6.0) + self.px(EDGE) + self.px(KEYS), self.quick.vault.cols);
         if cols == Cols::One {
             return self.px(WIDE) - key;
         }
-        let [small, big] = [WIDE, cols.wide()].map(|wide| {
-            self.quick.size = (self.px(wide), was.1);
-            self.panel_at(Panel::Quick)
-        });
-        self.quick.size = was;
+        let (small, big) = (self.vault_small(), self.vault_at(cols.wide()));
         (small.x + small.w - big.x).min(big.w) - key
+    }
+
+    /// Where the panel would be, so wide.
+    fn vault_at(&mut self, wide: f32) -> Shape {
+        let size = (self.px(wide), self.quick.size.1);
+        let was = std::mem::replace(&mut self.quick.size, size);
+        let at = self.panel_at(Panel::Quick);
+        self.quick.size = was;
+        at
+    }
+
+    /// Where the panel is when it isn't seen bigger.
+    pub(super) fn vault_small(&mut self) -> Shape {
+        self.vault_at(WIDE)
     }
 
     /// And what is in its place while nothing is chosen.

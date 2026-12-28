@@ -308,6 +308,10 @@ pub(super) fn travel(stand: &Stand, old: &[Part], parts: &[Part], of: Option<Til
 impl Bar {
     /// The subview of that tile opens, the next time the panel is told how things are.
     pub fn quick_view(&mut self, tile: Tile) {
+        // (The passwords may be free on the screen: there they are, and in no other place.)
+        if vault::elsewhere(tile) {
+            return;
+        }
         // (The calendar opens on today.)
         if tile == Tile::Agenda && self.quick.view != Some(tile) {
             crate::plan::with(|plan| plan.does(crate::plan::Does::Today));
@@ -428,7 +432,12 @@ impl Bar {
             laying.spots.push((at, spot));
             laying.piece(key, at, |dc| sign(dc, glyph, scale, 0.0, 0.0, what).map(drop)).map(drop)
         };
-        button(&mut laying, Key::Back, edge - px(8.0), "\u{E72B}", Spot::Back)?;
+        if self.floats() && !self.quick.vault.before() {
+            // (Off its bar there is nothing behind the first page: it is what puts it away.)
+            button(&mut laying, Key::Vault(vault::Bit::Press(vault::Act::Shut, false)), edge - px(8.0), "\u{E711}", Spot::Vault(vault::Act::Shut))?;
+        } else {
+            button(&mut laying, Key::Back, edge - px(8.0), "\u{E72B}", Spot::Back)?;
+        }
         let mut head = head(tile, q);
         let end = all - edge;
         let ends = match head.aside {
@@ -446,13 +455,17 @@ impl Bar {
                 head.name = self.quick.vault.title();
                 self.vault_over(painter, &mut laying)?;
                 self.vault_foot(&mut laying, body.long)?;
+                let (mut end, pin) = (end, vault::Act::Free(!self.floats()));
+                if self.quick.vault.pins() {
+                    end = arrow + px(vault::KEYS);
+                    button(&mut laying, Key::Vault(vault::Bit::Press(pin, false)), end, if self.floats() { "\u{E77A}" } else { "\u{E718}" }, Spot::Vault(pin))?;
+                }
                 if self.vault_grows() {
                     let big = self.quick.vault.cols != vault::Cols::One;
                     button(&mut laying, Key::Vault(vault::Bit::Press(vault::Act::Wide, big)), arrow, if big { "\u{E73F}" } else { "\u{E740}" }, Spot::Vault(vault::Act::Wide))?;
-                    arrow
-                } else {
-                    end
+                    end = arrow;
                 }
+                end
             }
             Aside::Nothing if tile == Tile::Keys => self.keys_head(&mut laying, q, end)?,
             Aside::Nothing => end,
@@ -527,6 +540,11 @@ impl Bar {
             self.peek_away()?;
         }
         self.vault_menu_ends()
+    }
+
+    /// Where that is in the screen's window, in the open panel.
+    pub(in crate::bar) fn quick_spot(&self, spot: Spot) -> Option<Shape> {
+        self.sign_at(Hit::Quick(spot, 0.0))
     }
 
     /// Where what rolls starts: under the head, and what of the mail or of the passwords stays with it.
