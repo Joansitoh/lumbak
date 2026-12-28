@@ -4,9 +4,6 @@
 
 **Your taskbar, Start menu, tray and notifications, rebuilt: small, fast and yours to change.**
 
-lumbak replaces Windows' taskbar, Start menu, tray and notification banners with its own, and
-every piece of them is yours to change: how it looks, what's on the bar, what Start finds.
-
 <a href="https://github.com/Joansitoh/lumbak/releases/latest"><img src="docs/media/button-download.svg" alt="Download for Windows" height="48"></a>&nbsp;&nbsp;
 <a href="https://buymeacoffee.com/joancabrera"><img src="docs/media/button-coffee.svg" alt="Buy me a coffee" height="48"></a>
 
@@ -17,7 +14,7 @@ every piece of them is yours to change: how it looks, what's on the bar, what St
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/lumbak/)
 
-[**Install**](#install) · [What's in it](#whats-in-it) · [FAQ](#faq) · [Security and privacy](#security-and-privacy) · [Build from source](#build-from-source) · [Roadmap](ROADMAP.md)
+[**Install**](#install) · [What it does](#what-it-does) · [FAQ](#faq) · [Security and privacy](#security-and-privacy) · [Build from source](#build-from-source) · [Roadmap](ROADMAP.md)
 
 </div>
 
@@ -29,8 +26,9 @@ Open **PowerShell** and paste:
 irm https://raw.githubusercontent.com/Joansitoh/lumbak/main/install.ps1 | iex
 ```
 
-That's it: lumbak installs for your user (no admin rights), starts, and opens with Windows. Run
-the same command again to update, repair or uninstall it.
+lumbak installs for your user, with no admin rights, starts, and opens with Windows. Right-click the
+bar → **Settings** to make it yours. When there is a new version it tells you, and installs it if you
+say so. The same command updates, repairs or uninstalls it.
 
 <details>
 <summary>What the command does, and its options</summary>
@@ -63,40 +61,66 @@ releases (`2.1.0`) are the tested ones.
 
 </details>
 
-Then right-click the bar → **Settings** to make it yours. When there is a new version lumbak tells you, and installs it
-if you say so.
+## What it does
 
-## What's in it
+### One pill for what matters now
 
-lumbak 2 is a rewrite from scratch: one file of 6 MB, drawn by Windows' own compositor, with
-no UI toolkit and nothing to install beside it.
+What's playing, big when you want it, with the lyrics line by line. Pin the player to the screen and it
+comes off the taskbar like a drop of water.
 
-- **Looks**: Islands (floating pills), Base (one bar against the edge), and Windows 10, 8.1 and 7,
-  each with its own Start menu, tray and panels. Your color, your accent, your corners.
-- **Liquid glass**: its edges bend the windows behind, split their colors and glow with them.
-- **The main pill**: what's playing, with its cover and waves; your notifications, with replies;
-  the calendar. Win + N opens it.
-- **Quick settings**: sound, network, Bluetooth, power, brightness and the switches you choose,
-  in the order you choose, with notes, a calendar, your mail and a calculator inside. Ten themes.
-  Win + A opens them.
-- **Alt + Tab**: live pictures, a carousel, icons or a list. Type to find a window; Delete or its X closes it.
-- **Start**: lumbak's own, which you can build with blocks, or the one of each Windows look. It finds
-  your apps, settings, files and folders.
-- **Lumbi** (alpha): tell your PC what to do, in writing or out loud. Off until you turn it on.
-- **Apps**: pins, folders, live previews with each window's volume, your own icons and colors,
-  drag something onto the bar to pin it.
+<img src="docs/media/pill.webp" alt="The player open from the taskbar's main pill, with the cover of a song, and beside it the same player with the lyrics, the line being sung in white" width="100%">
+
+Your notifications come out of it too. Answer right there, and it is a pill again. **Win + N** opens it.
+
+<img src="docs/media/notification.webp" alt="A message grown out of the main pill as a card, with a box to type a reply, beside the rest of the taskbar" width="100%">
+
+### Quick settings with room for your day
+
+Sound, network, Bluetooth, power, brightness and the switches you choose, in the order you choose.
+**Win + A** opens them, and ten themes change how they look.
+
+<img src="docs/media/themes.webp" alt="The quick settings in four of their themes: a starry night, neon in the rain, the sea and candy" width="100%">
+
+Inside there are notes, your mail, a calculator and a calendar. Write “Dentist tomorrow 15:00” and it
+goes to its day, with a reminder if you want one.
+
+<img src="docs/media/calendar.webp" alt="The calendar in the quick settings: the month, what there is tomorrow and a to-do list, with a line to write in" width="100%">
+
+### Alt + Tab, in depth
+
+A carousel, live pictures, icons or a list. Type to find a window; Delete or its X closes it.
+
+<img src="docs/media/alt-tab.webp" alt="The Alt + Tab carousel: the chosen window big in front, and the others behind it at both sides" width="100%">
+
+### The look you like
+
+Islands and Base are lumbak's own. Windows 10, 8.1 and 7 come with their own Start menu, tray and panels.
+Your color, your accent, your corners, and glass or **liquid glass**: its edges bend what is behind,
+split its colors and glow with them.
+
+<img src="docs/media/looks.webp" alt="The five looks of the taskbar, one under another: Islands, Base, Windows 10, Windows 8.1 and Windows 7" width="100%">
+
+### And the rest
+
+- **Start** finds your apps, settings, files and folders. Use lumbak's own, which you can build with
+  blocks, or the one of each Windows look.
+- **Apps**: pins, folders, live previews with each window's volume, and your own icons. Drag something
+  onto the bar to pin it.
 - **Widgets**: system load, AI usage, calls, and your peripherals' battery.
-- English and Spanish built in; [more languages](docs/LANGUAGES.md) are a text file.
+- **Lumbi** (alpha): tell your PC what to do, in writing or out loud. Off until you turn it on.
+- **Languages**: English and Spanish built in; [more of them](docs/LANGUAGES.md) are a text file.
 
 Some designs, widgets and options of lumbak 0.5 are not in this version yet.
 
 ## Light on your PC
 
+One file, drawn by Windows' own compositor, with no UI toolkit and nothing to install beside it.
+
 | The program | Private memory | Processor, nothing moving |
 | :---: | :---: | :---: |
 | 6 MB | ~30 MB | ~0 % |
 
-<sub>Measured on the maintainer's PC, one monitor. [`scripts/budget.ps1`](scripts/budget.ps1) checks these on every change.</sub>
+<sub>Measured on the maintainer's PC, one monitor. [`scripts/budget.ps1`](scripts/budget.ps1) checks that they stay low.</sub>
 
 ## FAQ
 
@@ -154,13 +178,20 @@ you return, unless you tick the box to delete them.
 
 ## Security and privacy
 
-- **No accounts, no telemetry.** lumbak connects to GitHub (updates), to your AI providers (AI
-  usage widget, with the sign-ins their apps keep on your PC, or keys kept in Windows' Credential
-  Manager), to your mail server if you add a mailbox (it only reads, and the password stays in the
-  Credential Manager), to the AI you choose for Lumbi, if you choose one, and, only while you look at a song's lyrics, to [LRCLIB](https://lrclib.net), which is sent
-  its title, artist and length. Logitech G HUB and your devices are read on your own PC, never online.
-- **Built in the open.** Every release is built from this repository by
-  [GitHub Actions](.github/workflows/build.yml), never on a personal machine.
+**No accounts, no telemetry.** This is everything lumbak connects to:
+
+| | When, and what for |
+| --- | --- |
+| **GitHub** | Updates |
+| **Your AI providers** | The AI usage widget, with the sign-ins their apps keep on your PC, or keys kept in Windows' Credential Manager |
+| **Your mail server** | If you add a mailbox. It only reads, and the password stays in the Credential Manager |
+| **The AI you choose for Lumbi** | If you choose one |
+| **[LRCLIB](https://lrclib.net)** | Only while you look at a song's lyrics. It is sent the song's title, artist and length |
+
+Logitech G HUB and your devices are read on your own PC, never online.
+
+**Built in the open.** Every release is built from this repository by
+[GitHub Actions](.github/workflows/build.yml), never on a personal machine.
 
 ### Code signing
 
@@ -194,4 +225,3 @@ How it fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). How it insta
 ## License
 
 [MIT](LICENSE) © Joansitoh and lumbak contributors. [Third-party notices](THIRD-PARTY.md).
-
