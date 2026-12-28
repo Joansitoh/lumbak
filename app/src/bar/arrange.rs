@@ -279,7 +279,8 @@ impl Bar {
         let (to_x, to_y) = self.pair((first + x.clamp(0.0, most), self.pair(self.tile_to(n)).1));
         self.tiles[n].put(to_x, to_y)?;
         if self.flat() {
-            x = x.clamp(0.0, most) + slot * before as f32;
+            // (Past the first and the last by less than half a place, or it could never be let go beside them.)
+            x = x.clamp(-0.45 * slot, most + 0.45 * slot) + slot * before as f32;
         }
         // (What comes from another program goes in no folder: over an open app it may be for that one.)
         let comes = self.shown[n].0 == COMING;

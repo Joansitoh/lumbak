@@ -475,9 +475,9 @@ impl Grid {
     }
 
     /// That list, where it is from the grid's top left corner, and how much of it shows.
-    pub(super) fn page(&self, kind: Kind) -> Option<(&Page, (f32, f32), (f32, f32))> {
+    pub(super) fn page(&self, kind: Kind) -> Option<(&Page, Shape)> {
         self.tiles.iter().find(|t| t.kind == kind).and_then(|t| match &t.inside {
-            Some(Inside { has: Has::List(page, _), off, size, .. }) => Some((page, (t.at.x + off.0, t.at.y + off.1), *size)),
+            Some(Inside { has: Has::List(page, _), off, size, .. }) => Some((page, Shape { x: t.at.x + off.0, y: t.at.y + off.1, w: size.0, h: size.1, r: 0.0 })),
             _ => None,
         })
     }
@@ -490,9 +490,9 @@ impl Grid {
 
     /// The thing at that place of that block's list, and where it is from the grid's top left corner.
     pub(super) fn thing(&self, (kind, i): (Kind, usize)) -> Option<Place> {
-        let (page, at, _) = self.page(kind)?;
+        let (page, at) = self.page(kind)?;
         let place = page.places.get(i)?;
-        Some(Place { at: Shape { x: at.0 + place.at.x, y: at.1 + place.at.y - page.roll.to(), ..place.at }, ..*place })
+        Some(Place { at: Shape { x: at.x + place.at.x, y: at.y + place.at.y - page.roll.to(), ..place.at }, ..*place })
     }
 
     /// The one chosen.

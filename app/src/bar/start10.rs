@@ -574,7 +574,7 @@ impl Bar {
             pane.roll.hold(thing.face.visual())?;
             if place.key == Key::Reading {
                 thing.face.enter_after(400, 0.0, 0.0)?; // (most times it has been read by then)
-            } else if self.from_folder(start, &pane.places, &thing)? {
+            } else if self.out_of_folder(start, &pane.places, &thing)? {
             } else if seen && was == to {
                 thing.face.enter(0.0, self.way(8.0))?;
             }

@@ -525,7 +525,9 @@ pub(super) mod tests {
         let (each, y) = (trial.bar.each(), trial.bar.ground().y + 5.0);
         let x = trial.bar.span(Hit::App(each + 2)).unwrap().x + 20.0;
         trial.bar.grasp(x, y);
-        assert_eq!(trial.bar.haul(&trial.painter, x + 49.0)?, Some((each + 2, each + 3)));
+        // (Over the middle of the next it would wait, to be a folder with it.)
+        assert_eq!(trial.bar.haul(&trial.painter, x + 48.0)?, None);
+        assert_eq!(trial.bar.haul(&trial.painter, x + 75.0)?, Some((each + 2, each + 3)));
         assert_eq!(trial.bar.haul(&trial.painter, 1900.0)?, Some((each + 2, 2 * each - 1)));
         assert_eq!(trial.bar.haul(&trial.painter, 0.0)?, Some((each + 2, each)));
         Ok(())

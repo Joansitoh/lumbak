@@ -400,7 +400,7 @@ impl Bar {
     }
 
     /// Something of the folder that has just been opened comes: an app from the small icon it was. False: it is something else.
-    pub(super) fn from_folder(&self, start: &Start, places: &[Place], thing: &Thing) -> Result<bool> {
+    pub(super) fn out_of_folder(&self, start: &Start, places: &[Place], thing: &Thing) -> Result<bool> {
         if start.folding.turned.is_none() || !matches!(thing.key, Key::In(_) | Key::Band) {
             return Ok(false);
         }
@@ -450,8 +450,8 @@ impl Bar {
         let (page, corner, size) = match (&open.grid, open.page.list) {
             (_, List::Row | List::All) => (&open.page, (open.edge, open.top), (open.room.wide, open.room.high)),
             (Some(grid), List::Blocks) if !grid.editing() => {
-                let (page, off, size) = grid.page(Kind::Pins)?;
-                (page, (open.edge + off.0, open.top - grid.roll.to() + off.1), size)
+                let (page, at) = grid.page(Kind::Pins)?;
+                (page, (open.edge + at.x, open.top - grid.roll.to() + at.y), (at.w, at.h))
             }
             _ => return None,
         };
@@ -797,6 +797,14 @@ mod tests {
             t.drag(Key::Pin(n), t.middle(Key::Pin(n + 1)), true, "over")?;
             assert_eq!(folders::inside(&t.start.pins[n].0).count(), 2, "{name}: {:?}", t.start.pins);
             t.look("two")?;
+            // Over the side of what shows it goes past the one that is there, and isn't kept waiting to be in a folder with it.
+            if matches!(name, "tile" | "10") {
+                let (row, last) = (if name == "10" { 3 } else { 6 }, t.start.pinned - 1);
+                let n = if last + 1 >= row { row - 1 } else { last };
+                let (was, to) = (t.start.pins[n - 1].0.clone(), t.middle(Key::Pin(n)));
+                t.drag(Key::Pin(n - 1), (to.0 + 400.0, to.1), false, "")?;
+                assert_eq!(t.start.pins[n].0, was, "{name}: at the side");
+            }
             assert_eq!((t.pins.pins, t.pins.folders), bar, "the bar's are as they were");
         }
         Ok(())

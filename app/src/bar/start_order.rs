@@ -74,6 +74,16 @@ fn follows(lane: &Lane, at: Shape, hand: &Hand) -> (f32, f32) {
     (x.clamp(from.0, to.0.max(from.0)), y.clamp(from.1, to.1.max(from.1)))
 }
 
+/// And the point its middle asks for a place with: it goes up to the sides of what shows, or it could never be let go past what
+/// is at one of them.
+fn asks(lane: &Lane, at: Shape, hand: &Hand) -> (f32, f32) {
+    let ((left, top), down) = (lane.from(), lane.roll.to());
+    let (x, y) = (hand.at.0 - hand.off.0 - left + at.w / 2.0, hand.at.1 - hand.off.1 - top + at.h / 2.0);
+    let from = if lane.aside { (down, 0.0) } else { (0.0, down) };
+    let within = |v: f32, from: f32, size: f32| v.clamp(from + 1.0, from + size.max(3.0) - 1.0);
+    (within(x, from.0, lane.size.0), within(y, from.1, lane.size.1))
+}
+
 impl Start {
     /// The pins that are the user's, each as a button of the bar.
     pub(super) fn buttons(&self) -> Vec<String> {
@@ -173,10 +183,10 @@ impl Bar {
     fn aimed(&self, start: &Start, hand: &Hand) -> Option<Aim> {
         let (key, lane) = (start.place_of(&hand.held)?, self.lane()?);
         let at = lane.place(key)?;
-        let (x, y) = follows(&lane, at, hand);
+        let point = asks(&lane, at, hand);
         // (Asked about itself: whether it can be in a folder at all.)
         let joins = |k: usize| if key == Key::Pin(k) { !folders::is(&hand.held) } else { folders::joins(&hand.held, &start.pins[k].0) };
-        Some(aim(lane.places, key, (x + at.w / 2.0, y + at.h / 2.0), joins))
+        Some(aim(lane.places, key, point, joins))
     }
 
     /// The menu shows its pins and its folders as they are in the hand.

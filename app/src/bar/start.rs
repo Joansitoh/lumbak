@@ -1465,7 +1465,7 @@ impl Bar {
             page.roll.hold(thing.face.visual())?;
             if place.key == Key::Reading {
                 thing.face.enter_after(400, 0.0, 0.0)?; // (most times it has been read by then)
-            } else if self.from_folder(start, &page.places, &thing)? {
+            } else if self.out_of_folder(start, &page.places, &thing)? {
             } else if seen && !rolling {
                 thing.face.enter(0.0, self.px(8.0))?;
             }
