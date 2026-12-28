@@ -535,6 +535,16 @@ fn a_password_goes_through_less_only_if_the_user_says_so() {
     is(&cheap.connect(), Stage::Nothing, Some(Fail::Changed));
     assert_eq!(cheap.server.paths().len(), 1);
 
+    // And one that says one thing before the hash is sent, and another once it has it.
+    let mut two = Try::new("two-things");
+    two.server.set(|s| s.hook = Some(Box::new(|n, _| match n {
+        1 => Some(Ok((200, r#"{"kdf":0,"kdfIterations":5000}"#.into()))),
+        2 => Some(Ok((200, r#"{"access_token":"access-token","refresh_token":"refresh-1"}"#.into()))),
+        _ => None,
+    })));
+    is(&two.connect(), Stage::Nothing, Some(Fail::Changed));
+    assert!(two.files().is_empty());
+
     let mut one = Try::opened("weaker");
     one.server.set(|s| (s.token, s.account.rounds) = (99, 5_000));
     assert!(wants_sign_in(&one.ask(Ask::Sync)));

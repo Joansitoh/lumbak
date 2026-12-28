@@ -48,7 +48,7 @@ fn it_goes_to_the_vaults_own_server_and_to_a_fixed_list_of_places() {
         let api = ["revision", "sync"].contains(&name);
         let bases = if api { ["https://api.bitwarden.com", "https://api.bitwarden.eu", "https://home.example:8443/api"] } else { ["https://identity.bitwarden.com", "https://identity.bitwarden.eu", "https://home.example:8443/identity"] };
         for (server, base) in [Server::Com, Server::Eu, Server::Own("home.example:8443".into())].iter().zip(bases) {
-            assert!(want.of(server).is_ok_and(|r| r.url() == format!("{base}{path}") && r.body().is_some() != api), "{name}");
+            assert!(want.of(server).is_ok_and(|r| r.url() == format!("{base}{path}") && r.body().is_some() != api && r.most <= 60 << 20 && r.within.as_secs() <= 120), "{name}");
         }
     });
 }

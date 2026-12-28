@@ -425,6 +425,16 @@ mod tests {
     }
 
     #[test]
+    fn there_is_a_most_of_what_is_read() {
+        let many = format!(r#"{{"profile":{{}},"ciphers":[{}7]}}"#, "7,".repeat(ITEMS + 10));
+        assert_eq!(opened(&many).map(|open| open.entries.len()).ok(), Some(ITEMS));
+        let long = [r#"{"profile":{},"ciphers":[]}"#, &" ".repeat(LONG)].concat();
+        assert!(opened(&long).is_err() && opened(long.trim_end()).is_ok());
+        let string = |long| Key::back(&[7; 64]).unwrap().text(&Nobody, &format!("2.{}", "A".repeat(long))).err();
+        assert_eq!([string(100), string(4 << 20)], [Some(Fail::Broken), Some(Fail::Changed)]);
+    }
+
+    #[test]
     fn once_locked_it_is_as_a_new_one() {
         let mut open = opened(r#"{"profile":{},"ciphers":[{"type":1}]}"#).unwrap_or_else(|_| panic!("not read"));
         open.entries[0] = Entry { name: "a made up name".into(), sites: vec!["https://example.com".into()], extras: vec![("PIN".into(), true)], ..blank() };

@@ -207,7 +207,7 @@ mod tests {
     fn only_a_web_page_is_opened() {
         assert_eq!(page("example.com/in?a=b").as_deref(), Some("https://example.com/in?a=b"));
         assert_eq!(page("HTTP://ñandú.example.com:8080").as_deref(), Some("http://ñandú.example.com:8080"));
-        for no in ["", "file:///C:/x.exe", "androidapp://com.example", "javascript:alert(1)", "C:\\x.exe", "https://a b", "https://ana@example.com", "https://x\" --run", "ms-settings:about", "https:///x", "\\\\host\\x", "x:99999"] {
+        for no in ["", "file:///C:/x.exe", "file://host/share/x.exe", "smb://host/x", "androidapp://com.example", "javascript:alert(1)", "C:\\x.exe", "https://a b", "https://ana@example.com", "https://x\" --run", "ms-settings:about", "https:///x", "\\\\host\\x", "x:99999"] {
             assert!(page(no).is_none(), "{no}");
         }
         assert_eq!(["https://www.example.com/a", "example.com"].map(host), ["example.com"; 2]);

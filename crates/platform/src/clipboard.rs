@@ -156,6 +156,7 @@ fn give(what: u32, units: &[u16]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::System::DataExchange::GetClipboardFormatNameW;
     use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
 
     /// (Not by the clipboard, which is the user's.)
@@ -169,6 +170,13 @@ mod tests {
         let pasted = read(&long[0].1);
         assert!(pasted == "ñ1".repeat(100) && pasted.capacity() == 200 * 3);
         assert!(all.len() == 4 && all[1..].iter().all(|(what, no)| *what >= 0xC000 && no == &[0, 0]), "registered, and a DWORD of 0");
+        // (By the names that Windows documents.)
+        let names = all[1..].iter().map(|(what, _)| {
+            let mut name = [0; 64];
+            let long = unsafe { GetClipboardFormatNameW(*what, &mut name) };
+            String::from_utf16_lossy(&name[..long as usize])
+        });
+        assert!(names.eq(["ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"]));
     }
 
     /// As the shell reads it, and not by the clipboard, which is the user's.
