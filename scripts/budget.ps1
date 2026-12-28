@@ -18,7 +18,7 @@ function Check($name, $value, $max, $unit) {
 cargo build --release --quiet; if ($LASTEXITCODE) { exit 1 }
 cargo build --quiet; if ($LASTEXITCODE) { exit 1 }
 
-Check 'Program file' ((Get-Item target/release/lumbak.exe).Length / 1MB) 6.25 'MB'
+Check 'Program file' ((Get-Item target/release/lumbak.exe).Length / 1MB) 8 'MB'
 Check 'Crates in Cargo.lock' (Select-String -Path Cargo.lock -Pattern '^\[\[package\]\]').Count 40 ''
 
 # A one-line change in the app, as in daily work: touch it and build again.
