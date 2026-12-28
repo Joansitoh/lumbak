@@ -21,7 +21,7 @@ pub(super) mod brief;
 mod subview;
 pub use subview::notes::beam;
 
-pub use subview::{agenda::What as Planned, mail::{self, Act}, themes};
+pub use subview::{agenda::What as Planned, keys, mail::{self, Act}, themes};
 use super::home::{along, chip, sign};
 use super::*;
 use crate::mixer::{ICON, Playing};
@@ -34,6 +34,7 @@ use lumbak_core::calc::Calc;
 use lumbak_core::order;
 use lumbak_core::panel::{self, Asked, What};
 use lumbak_core::quick::{self as rules, Change, Does, Mode, Place, Section, State, Tile};
+use lumbak_core::shortcut;
 use lumbak_core::theme::{self, Slide};
 use lumbak_platform::status::{self, Battery, Network, NetworkKind};
 use std::time::{Duration, Instant};
@@ -82,6 +83,8 @@ const AWAY: &str = "\u{E8A7}";
 /// And of what opens a subview, and of what can be added.
 const INTO: &str = "\u{E76C}";
 const PLUS: &str = "\u{E710}";
+/// And, in the edit mode, of what has keys of its own.
+const KEYED: &str = "\u{E765}";
 /// After the button goes down on a slider, how long the fill takes to get there on its spring. Only
 /// then can it be put under the pointer without a jump.
 pub const REACHES: Duration = Duration::from_millis(250);
@@ -159,6 +162,8 @@ enum Key {
     Switch(Tile),
     Aside(Tile),
     Body(Tile),
+    /// What takes a tile's keys out.
+    Unkey,
     /// What is in the mail's.
     Mail(mail::Bit),
 }
@@ -368,6 +373,8 @@ pub(super) struct Pieces {
     came: Option<Instant>,
     body: Option<subview::Body>,
     mail: mail::Desk,
+    /// Whose keys are being chosen, and how that goes.
+    desk: keys::Desk,
     /// What can be clicked in its head.
     heads: Vec<(Shape, Spot)>,
     /// A widget is telling its lines in it.
@@ -401,7 +408,7 @@ impl Pieces {
         // (The chosen one comes when it is told how things are.)
         let style = Rc::new(Style::new(painter, style::Wants::new(&Default::default(), flat, scale), (1.0, 1.0))?);
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, mail: mail::Desk::default(), heads: Vec::new(), telling: false, calc: Calc::default(), briefs: Default::default(), editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, style, inked: None })
+        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, mail: mail::Desk::default(), desk: Default::default(), heads: Vec::new(), telling: false, calc: Calc::default(), briefs: Default::default(), editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, style, inked: None })
     }
 
     /// A subview has just been opened, and what is in it is still to be seen: whatever is told of it now is there from the start.
@@ -598,6 +605,7 @@ pub(super) fn told(tile: Tile) -> (&'static str, &'static str) {
         }),
         Tile::Mail => ("\u{E715}", say("Mail", "Correo")),
         Tile::Theme => ("\u{E790}", say("Theme", "Tema")),
+        Tile::Keys => (KEYED, say("Shortcut", "Atajo")),
         Tile::Calc => ("\u{E8EF}", say("Calculator", "Calculadora")),
         Tile::Notes => ("\u{E70B}", say("Notes", "Notas")),
         Tile::Agenda => ("\u{E787}", say("Calendar", "Calendario")),
@@ -647,7 +655,7 @@ fn says(tile: Tile, q: &Quick) -> (String, String, String) {
 
 /// What the foot of the edit mode says; and a section with no tile, in it.
 fn hint() -> &'static str {
-    crate::say("Drag to move or resize", "Arrastra para mover o cambiar tamaño")
+    crate::say("Drag to move, click for a shortcut", "Arrastra para mover, clic para un atajo")
 }
 
 fn hollow(section: Section) -> &'static str {
@@ -1295,22 +1303,33 @@ impl Bar {
         let (what, name, state) = says(one, q);
         let unread = if one == Tile::Mail { self.quick.mail.count() } else { None };
         let (state, badge) = if tells { (state, None) } else { (String::new(), unread.filter(|_| added)) };
-        // (Its icon alone has no name to read.)
-        let name = if tiles.form == theme::Form::Icon { String::new() } else { name.to_string() };
+        // While the tiles are edited it says its keys: a wide one instead of how it is, and a small one instead of its name, if they fit.
+        let keys = shortcut::of(&self.chosen.quick_keys, one).filter(|_| added && self.quick.editing).map(keys::written);
+        let name = match &keys {
+            // (Its icon alone has no name to read.)
+            _ if tiles.form == theme::Form::Icon => String::new(),
+            Some(keys) if !tells && names.measure(keys)?.0 <= at.w => keys.clone(),
+            _ => name,
+        };
         let mut told = Vec::new();
-        for said in if tells { self.brief(one, q, state) } else { Vec::new() } {
+        for said in match &keys {
+            _ if !tells => Vec::new(),
+            Some(keys) => vec![keys.clone()],
+            None => self.brief(one, q, state),
+        } {
             told.push((dim.measure(&said)?, said));
         }
         let views = q.state.views(one);
         let opens = match q.state.does(one) {
             _ if !added => Some(PLUS),
+            _ if keys.is_some() && !tells => Some(KEYED),
             Does::Open(_) => Some(AWAY),
             // (There is nothing to open while the tiles are edited.)
             _ if views && !(tells && self.quick.editing) => Some(INTO),
             _ => None,
         };
         // (An icon alone says nothing but what it is.)
-        let opens = opens.filter(|_| tiles.form != theme::Form::Icon || !added);
+        let opens = opens.filter(|_| tiles.form != theme::Form::Icon || !added || keys.is_some());
 
         // Where it all goes, from its own corner.
         let ((gw, gh), (nw, nh)) = (glyph.measure(&what)?, names.measure(&name)?);
@@ -1481,8 +1500,12 @@ impl Bar {
             None => -px(subview::SLIDES),
         };
         // (What is in both, the sign and the name of its tile, goes from one to the other, if the tile is there.)
-        let of = self.quick.view.or(from);
+        let of = match self.quick.view.or(from) {
+            Some(Tile::Keys) => self.quick.desk.of,
+            of => of,
+        };
         let goes = aside != 0.0 && subview::tile(if aside > 0.0 { &old } else { &parts }, of).is_some();
+        let rides = |key: &Key| goes && subview::rides(key, of);
         if aside != 0.0 {
             self.quick.came = Some(Instant::now());
         }
@@ -1503,7 +1526,7 @@ impl Bar {
             if shows && p.new {
                 let surface = &p.piece.surface;
                 match p.key {
-                    Key::Sign(..) | Key::Title(..) if goes => {}
+                    _ if rides(&p.key) => {}
                     _ if aside != 0.0 => surface.enter_after(subview::GOES, aside, 0.0)?,
                     // These take the place of another.
                     Key::Power | Key::Cancel | Key::Sign(..) | Key::Title(..) => surface.enter(0.0, 0.0)?,
@@ -1514,7 +1537,7 @@ impl Bar {
                     // (With its tile, wherever that comes from.)
                     Key::Cross(_) => surface.enter_after(140, 0.0, 0.0)?,
                     Key::Tile(_, Form::More) | Key::Add if racked != 0.0 => surface.enter_after(40, racked, 0.0)?,
-                    Key::Lock | Key::Gear | Key::Pencil | Key::Done => surface.enter_after(70, way, 0.0)?,
+                    Key::Lock | Key::Gear | Key::Pencil | Key::Done | Key::Unkey => surface.enter_after(70, way, 0.0)?,
                     // A page comes from its side.
                     Key::Tile(_, Form::Small) if turned != 0.0 => surface.enter_after(40, turned, 0.0)?,
                     // The rest need room: they wait until what is over them has mostly left it.
@@ -1530,7 +1553,7 @@ impl Bar {
                     p.piece.go(p.at.x, p.up, swing)?;
                 }
             }
-            for p in old.iter().filter(|p| !(goes && matches!(p.key, Key::Sign(..) | Key::Title(..)))) {
+            for p in old.iter().filter(|p| !rides(&p.key)) {
                 p.piece.surface.exit(-aside, 0.0)?;
                 leave_in(p.piece.surface.visual(), subview::GOES)?;
             }
@@ -1557,7 +1580,7 @@ impl Bar {
             match p.key {
                 _ if aside != 0.0 => {}
                 Key::Power | Key::Cancel | Key::Sign(..) | Key::Title(..) => surface.leave()?,
-                Key::Way(_) | Key::Lock | Key::Gear | Key::Pencil | Key::Done => surface.exit(way, 0.0)?,
+                Key::Way(_) | Key::Lock | Key::Gear | Key::Pencil | Key::Done | Key::Unkey => surface.exit(way, 0.0)?,
                 Key::Cross(_) => surface.leave()?,
                 Key::Tile(_, Form::More) if racked != 0.0 => surface.exit(-racked, 0.0)?,
                 Key::Hint => surface.exit(-way, 0.0)?,

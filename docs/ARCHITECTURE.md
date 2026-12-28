@@ -412,6 +412,21 @@ are painted at a time), its colours and how dark it is. The arrows, the dots, th
 panel's ground is already that one's; what the subview is written with is lumbak's own over any of them, so nothing of it is made again. Back, it is the edit mode. The
 settings only lead to it.
 
+*The keys of a tile* (`quick_keys`) are given to it in a subview too (`quick/subview/keys.rs`): from the edit mode by a click on one of the user's tiles that doesn't
+drag it (`Bar::tile_pressed`), and from the first view by the right button on one (`Bar::tile_beneath`); back, it is where it was opened from. The tile's sign and name go to
+the field, and the keys show in it as they go down. The first combination that can be one is kept at once, and is taken from another tile that had it, which is said; what is
+wrong with one that can't be is said in a line. What can be one, how it is written and whose each is, is `core::shortcut`'s, pure; what the user's keyboard types with AltGr, and
+is refused for it, `platform::typing`'s. A tile that is taken out loses its own (`Settings::keys_follow`), as nobody would find them. In the edit mode a tile that has some says so: a wide one
+where it says how it is, a small one in its name's place if they fit there, and with a little keyboard in its corner.
+
+*Asking Windows for them* is `app/src/shortcuts.rs`'s: `RegisterHotKey` on the loop's thread, so nothing runs until one is pressed. Only the bar that is the taskbar asks, never a trial.
+At the end of each turn of the loop (`Shortcuts::look`) it is seen whether they are the ones that should be: other settings, and they are asked for again; while a tile's keys are
+chosen Windows has none of them, for those there are to be pressed too. One that another program has stays in the settings, is asked for again at each of those times, and the
+subview says it. While that one is open the window has every key, those of Windows' menus too (`shortcuts::choosing`), and what is pressed is written nowhere. A press does what a press on
+the tile does (`Shortcuts::act`): its subview opens on the bar of the pointer's monitor, and the same keys put it away; what switches does it with the panel shut, once how
+it is has been read, and the pill says it; and the rest opens. In the looks of Windows the tiles that are only ours have no panel, so their keys aren't asked for: they
+stay everybody's.
+
 *A tile changes shape* as one piece (`Form`, `Dress`, `Bar::tile_as`): wide, small and to add are the same one. Its box and its colour are plates, which take the new size on the panel's spring; its sign is the same picture,
 which only moves; its name, written in another size, goes on from where the old one was and as big (`Piece::takes`); and only the rest fades. In the hand it is held by the same point of it whatever its shape, on the
 screen and not in the panel, which may be growing.

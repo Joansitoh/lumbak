@@ -6,6 +6,7 @@ use lumbak_compose::Painter;
 use lumbak_core::pill::Notification;
 use lumbak_core::quick::{Change, Does, Mode, Section, State, Tile};
 use lumbak_core::settings::Settings;
+use lumbak_core::shortcut::{self, Shortcut};
 use lumbak_platform::status::{self, Battery, Network, NetworkKind};
 use lumbak_platform::{brightness, clipboard, eyedrop, notes, outputs, quick, radios, wins};
 use std::path::Path;
@@ -120,7 +121,8 @@ fn pick() {
     }
 }
 
-fn tell(title: String, text: &str) {
+/// Said in passing, on the pill.
+pub fn tell(title: String, text: &str) {
     if let Ok(mut says) = SAYS.lock() {
         *says = Some(Notification { id: crate::OURS, title, text: text.into(), sender: String::new(), call: false });
     }
@@ -137,9 +139,18 @@ pub fn picked() -> Option<Notification> {
 pub fn edit(change: &Change, chosen: &mut Settings, bars: &mut [Bar], sheet: Option<&mut Sheet>, painter: &Painter, keep: Option<&Path>) -> Result<()> {
     let was = (chosen.quick_wide.clone(), chosen.quick_small.clone());
     change.done(&mut chosen.quick_wide, &mut chosen.quick_small);
+    chosen.keys_follow();
     if was == (chosen.quick_wide.clone(), chosen.quick_small.clone()) {
         return Ok(());
     }
+    kept(chosen, bars, sheet, painter, keep)
+}
+
+/// The tile whose keys are being chosen on that bar has these from now on, or none, and that bar says whose they were.
+pub fn give(i: usize, keys: Option<Shortcut>, chosen: &mut Settings, bars: &mut [Bar], sheet: Option<&mut Sheet>, painter: &Painter, keep: Option<&Path>) -> Result<()> {
+    let Some(tile) = bars[i].keys_of() else { return Ok(()) };
+    let was = shortcut::give(&mut chosen.quick_keys, tile, keys);
+    bars[i].keys_were(was);
     kept(chosen, bars, sheet, painter, keep)
 }
 

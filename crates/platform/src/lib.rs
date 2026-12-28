@@ -54,6 +54,7 @@ pub mod talk;
 pub mod taskbar;
 pub mod toast;
 pub mod tray;
+pub mod typing;
 pub mod update;
 pub mod vault;
 mod vscdb;

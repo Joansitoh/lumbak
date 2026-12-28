@@ -10,6 +10,7 @@ use crate::mail::Mailbox;
 use crate::tint::Dye;
 use crate::order::Cuts;
 use crate::quick::{Section, Tile};
+use crate::shortcut::{self, Shortcut};
 use crate::store::{self, Table, Value};
 use std::io;
 use std::path::Path;
@@ -419,6 +420,8 @@ pub struct Settings {
     pub quick_black: u8,
     pub quick_wide: Vec<Tile>,
     pub quick_small: Vec<Tile>,
+    /// The keys the user has given to some of those tiles (`crate::shortcut`).
+    pub quick_keys: Vec<(Tile, Shortcut)>,
     /// What the load's pill tells, in this order (none: as with its widget off), and how. A click on
     /// it opens its history, or Windows' task manager.
     pub load_values: Vec<Load>,
@@ -559,6 +562,7 @@ impl Default for Settings {
             quick_sections: Section::ALL.map(|(section, _)| section).to_vec(),
             quick_wide: Tile::WIDE.to_vec(),
             quick_small: Tile::FIRST.to_vec(),
+            quick_keys: Vec::new(),
             load_values: vec![Load::Cpu, Load::Ram],
             load_panel: Vec::new(),
             load_look: ValueLook::default(),
@@ -721,6 +725,20 @@ impl Settings {
         }
     }
 
+    /// A tile the user no longer has leaves its keys: with it out of the panel nobody would find them.
+    pub fn keys_follow(&mut self) {
+        self.quick_keys = owned(std::mem::take(&mut self.quick_keys), &self.quick_wide, &self.quick_small);
+    }
+
+    /// The keys Windows is to be asked for: those of the tiles in a section that shows. (The looks of Windows have the tiles without the
+    /// sections, and no place for what only our own panel has: there those keys stay everybody's.)
+    pub fn keys_live(&self) -> Vec<(Tile, Shortcut)> {
+        let flat = self.look.flat();
+        let there = |of: Section, all: &[Tile], tile: Tile| (flat || self.quick_sections.contains(&of)) && all.contains(&tile);
+        let live = |tile: Tile| !(flat && tile.is_ours()) && (there(Section::Wide, &self.quick_wide, tile) || there(Section::Small, &self.quick_small, tile));
+        self.quick_keys.iter().copied().filter(|(tile, _)| live(*tile)).collect()
+    }
+
     /// `settings.toml` in `dir`. What is missing or wrong keeps its default, key by key.
     pub fn load(dir: &Path) -> Settings {
         Settings::from_table(&store::load(dir, FILE))
@@ -825,6 +843,7 @@ impl Settings {
             quick_accent: t.text("quick_accent").map_or(d.quick_accent, Tint::parse),
             quick_black: hundredths("quick_black", d.quick_black),
             quick_sections: t.list("quick_sections").map_or(d.quick_sections, |list| known(list, &Section::ALL)),
+            quick_keys: owned(t.list("quick_keys").map(shortcut::read).unwrap_or_default(), &quick_wide, &quick_small),
             quick_wide,
             quick_small,
             load_values: t.list("load_values").map_or(d.load_values, |list| known(list, &Load::ALL)),
@@ -985,6 +1004,7 @@ impl Settings {
             ("quick_sections", names(&self.quick_sections, &Section::ALL)),
             ("quick_wide", names(&self.quick_wide, &Tile::ALL)),
             ("quick_small", names(&self.quick_small, &Tile::ALL)),
+            ("quick_keys", Value::List(shortcut::lines(&self.quick_keys))),
             ("load_values", names(&self.load_values, &Load::ALL)),
             ("load_panel", names(&self.load_panel, &Load::ALL)),
             ("load_look", text(self.load_look.name())),
@@ -1101,6 +1121,12 @@ fn tiles([wide, small]: [Option<Vec<Tile>>; 2], first: &Settings) -> (Vec<Tile>,
     (wide, small)
 }
 
+/// Of those keys, those of the tiles the user has.
+fn owned(mut keys: Vec<(Tile, Shortcut)>, wide: &[Tile], small: &[Tile]) -> Vec<(Tile, Shortcut)> {
+    keys.retain(|(tile, _)| wide.contains(tile) || small.contains(tile));
+    keys
+}
+
 fn each_once<T: PartialEq>(all: impl Iterator<Item = T>) -> Vec<T> {
     let mut found = Vec::new();
     for what in all {
@@ -1215,6 +1241,7 @@ mod tests {
             quick_sections: vec![Section::Small, Section::Wide],
             quick_wide: vec![Tile::Sound, Tile::Night],
             quick_small: vec![Tile::Settings, Tile::Network, Tile::Saver],
+            quick_keys: vec![(Tile::Night, Shortcut { held: shortcut::CTRL | shortcut::ALT, key: 0x4D }), (Tile::Saver, Shortcut { held: 0, key: 0x78 })],
             load_values: vec![Load::Up, Load::Vram, Load::Disk, Load::Cpu, Load::Down, Load::Gpu],
             load_panel: vec![Load::Disk, Load::Gpu],
             load_look: ValueLook::Charts,
@@ -1487,6 +1514,24 @@ mod tests {
         assert_eq!(read("quick_wide = [\"notes\", \"dark\"]\nquick_small = [\"network\"]"), (vec![Tile::Notes, Tile::Dark], vec![Tile::Network]));
         assert_eq!(read("quick_wide = [\"dark\"]"), (vec![Tile::Dark], [&small[..1], &small[2..]].concat()));
         assert_eq!(read("quick_small = [\"network\"]"), (wide[1..].to_vec(), vec![Tile::Network]));
+    }
+
+    #[test]
+    fn a_tile_taken_out_takes_its_keys_and_a_hidden_one_only_rests() {
+        let text = "quick_wide = [\"mail\"]\nquick_small = [\"dark\", \"load\"]\nquick_keys = [\"mail ctrl+alt+m\", \"dark f9\", \"notes ctrl+alt+n\", \"load\", \"mail f8\", \"\"]";
+        let mut s = Settings::from_table(&store::parse(text));
+        // Garbage, a second one for the same tile and one of a tile that is not there are nothing.
+        assert_eq!(shortcut::lines(&s.quick_keys), ["mail ctrl+alt+m", "dark f9"]);
+        assert_eq!(s.keys_live(), s.quick_keys);
+        // Its section put away: they stay, and Windows is not asked for them.
+        s.quick_sections = vec![Section::Wide];
+        assert_eq!((s.keys_live().len(), s.quick_keys.len()), (1, 2));
+        // Windows' looks have no sections, and nowhere to open what only our panel has.
+        s.look = Look::Windows10;
+        assert_eq!(s.keys_live().iter().map(|(tile, _)| *tile).collect::<Vec<_>>(), [Tile::Dark]);
+        s.quick_small.retain(|tile| *tile != Tile::Dark);
+        s.keys_follow();
+        assert_eq!(shortcut::lines(&s.quick_keys), ["mail ctrl+alt+m"]);
     }
 
     #[test]

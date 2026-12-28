@@ -8,6 +8,7 @@
 //! land on. All else (the way in and back, the height, the rolling, what of the spots shows) is the same for all of them.
 pub mod agenda;
 mod calc;
+pub mod keys;
 pub mod mail;
 pub(super) mod notes;
 pub mod themes;
@@ -90,6 +91,7 @@ enum Content {
     Notes(Box<notes::Board>),
     Agenda(Box<agenda::Board>),
     Themes(Box<themes::Board>),
+    Keys(Box<keys::Board>),
 }
 
 pub(super) struct Body {
@@ -133,6 +135,10 @@ impl Body {
             let board = themes::Board::new(painter, wide)?;
             stand(&board.stand)?;
             Content::Themes(Box::new(board))
+        } else if of == Tile::Keys {
+            let board = keys::Board::new(painter, wide)?;
+            stand(&board.stand)?;
+            Content::Keys(Box::new(board))
         } else if let Some(own) = own {
             match &own {
                 Content::Notes(board) => stand(&board.stand)?,
@@ -248,6 +254,11 @@ pub(super) fn tile(parts: &[Part], of: Option<Tile>) -> Option<&Part> {
     parts.iter().find(|p| matches!(p.inside, Inside::Tile(_)) && p.key.tile() == of)
 }
 
+/// Whether that is the sign or the name of that tile, in its subview.
+pub(super) fn rides(key: &Key, of: Option<Tile>) -> bool {
+    matches!(key, Key::Sign(tile, _) | Key::Title(tile, _) if Some(*tile) == of)
+}
+
 /// The sign and the name of a subview's tile go from it to the head, or back from there: those of the head are what is seen of
 /// them meanwhile.
 // ponytail: on a light accent, dark on a tile that is on, they are white from the start.
@@ -257,7 +268,7 @@ pub(super) fn travel(stand: &Stand, old: &[Part], parts: &[Part], of: Option<Til
     let Inside::Tile(dress) = &from.inside else { return Ok(()) };
     let (words, signs) = (&dress.words[..2], dress.signs);
     let all = stand.visual().Children()?;
-    for p in head {
+    for p in head.iter().filter(|p| rides(&p.key, of)) {
         let place = match p.key {
             Key::Sign(..) => signs[0],
             Key::Title(..) => signs[1],
@@ -300,7 +311,7 @@ impl Bar {
     /// And the panel is back at its first view, or at the edit mode it was opened from; or the mail at the page before.
     pub fn quick_back(&mut self) {
         if self.quick.view != Some(Tile::Mail) || !self.quick.mail.back() {
-            self.quick.editing = self.quick.view == Some(Tile::Theme);
+            self.quick.editing = self.quick.view == Some(Tile::Theme) || self.quick.view == Some(Tile::Keys) && self.quick.desk.edits;
             self.quick.view = None;
         }
     }
@@ -374,6 +385,7 @@ impl Bar {
         self.tell_notes(painter, &mut body)?;
         self.tell_agenda(painter, &mut body)?;
         self.tell_themes(painter, &mut body)?;
+        self.tell_keys(&mut body)?;
         if tile == Tile::Mail { self.tell_mail(painter, &mut body, seen)? } else { self.tell_rows(painter, &mut body, items(tile, q), seen)? }
 
         let mut laying = Laying { stand: &self.quick.stand, old: std::mem::take(&mut self.quick.parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
@@ -402,6 +414,7 @@ impl Bar {
                 self.mail_lists(painter, &mut laying)?;
                 end
             }
+            Aside::Nothing if tile == Tile::Keys => self.keys_head(&mut laying, q, end)?,
             Aside::Nothing => end,
             Aside::Button(what, spot) => {
                 button(&mut laying, Key::Aside(tile), end + px(6.0) - px(34.0), what, spot)?;

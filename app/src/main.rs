@@ -179,6 +179,7 @@ mod own;
 mod quick;
 mod pull;
 mod resume;
+mod shortcuts;
 mod signs;
 mod silence;
 mod songs;
@@ -445,6 +446,10 @@ unsafe extern "system" fn input(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRES
         // (This one says where on the desktop, not in the window. The loop knows the difference.)
         WM_MOUSEWHEEL => note(Event::Wheel(h, at().0, at().1, (w.0 >> 16) as i16 as f32 / 120.0)),
         WM_MOUSEHWHEEL => note(Event::Sideways(h, at().0, at().1, (w.0 >> 16) as i16 as f32 / 120.0)),
+        // (While the keys of a tile are chosen, all of them: Alt and F10 are of no menu.)
+        WM_KEYDOWN | WM_SYSKEYDOWN if shortcuts::choosing() => note(Event::Key(h, w.0)),
+        WM_KEYUP | WM_SYSKEYUP if shortcuts::choosing() => note(Event::Key(h, w.0 | bar::keys::UP)),
+        WM_CHAR | WM_SYSCHAR if shortcuts::choosing() => {}
         WM_KEYDOWN => note(Event::Key(h, w.0)),
         WM_XBUTTONUP if w.0 >> 16 == XBUTTON1.into() => note(Event::Key(h, BACK)),
         WM_CHAR => note(Event::Char(h, w.0 as u16)),
@@ -2195,6 +2200,7 @@ fn run() -> Result<()> {
     _ = lyrics::KEPT.set(data.join("lyrics"));
     let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if messages_play { fake_messages::begin } else if stacks_play { fake_stacks::begin } else if has("--fake-fullscreen-notice") { fake_full::begin } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if admin_play { admin::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if has("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
+    let mut shortcuts = shortcuts::Shortcuts::new(real);
     let mut turned = turned::Turned::new(trial);
     mark("the readers and the cards");
     // What the quick settings show, whether their foot offers the ways of leaving, and their reader.
@@ -2733,6 +2739,9 @@ fn run() -> Result<()> {
                 } else {
                     tuned = TUNED.lock().unwrap().clone().unwrap_or_default();
                 }
+                if !tuning.reading {
+                    shortcuts.read();
+                }
                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
             } else if m.hwnd.is_invalid() && m.message == WM_PICKED {
                 if let Some(says) = quick::picked() {
@@ -2946,6 +2955,8 @@ fn run() -> Result<()> {
                 apps.press(i, m.wParam.0);
             } else if m.hwnd.is_invalid() && m.message == WM_HOTKEY && m.wParam.0 == cards::SPACE as usize {
                 cards.space(&mut bars, &painter)?;
+            } else if let (true, WM_HOTKEY, Some(tile)) = (m.hwnd.is_invalid(), m.message, shortcuts::tile(m.wParam.0)) {
+                shortcuts.press(tile, &mut tuning);
             } else if m.hwnd.is_invalid() && m.message == WM_HOTKEY {
                 pull.escape();
                 hand::escape(&bars);
@@ -3871,6 +3882,11 @@ fn run() -> Result<()> {
                             SetCapture(h);
                         }
                     }
+                    // The keys of a tile are being chosen: every one is for that.
+                    Event::Key(_, key) if bars[i].keys_of().is_some() => {
+                        shortcuts.key((key, i), &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?;
+                        tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                    }
                     // A notification's box to answer in, open, comes before anything else.
                     Event::Key(_, key) if bars[i].answers(key) => {
                         if let Some(id) = bars[i].answer_key(&painter, key)? {
@@ -3981,6 +3997,12 @@ fn run() -> Result<()> {
                     Event::Click(h, x, y) => {
                         bars[i].press(None)?;
                         _ = ReleaseCapture();
+                        // A tile of the user's was only pressed, in the edit mode of the status panel: its keys.
+                        if let Some(tile) = bars[i].tile_pressed() {
+                            bars[i].keys_open(tile);
+                            tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                            continue;
+                        }
                         // A tile of the status panel was in the hand, or down there: it is no click.
                         if let Some(change) = bars[i].tile_dropped() {
                             quick::edit(&change, &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?;
@@ -4279,6 +4301,7 @@ fn run() -> Result<()> {
                                     Spot::Hush(id) => mixer::hush(id),
                                     Spot::Edit(on) => bars[i].quick_edit(on),
                                     Spot::Shelf(n) => bars[i].quick_shelf(n),
+                                    Spot::Unkey => quick::give(i, None, &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?,
                                     Spot::Away(tile) => quick::edit(&Change::Away(tile), &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?,
                                     Spot::Page(n) => bars[i].quick_page(n),
                                     Spot::Turn(on) => quick::dress(Spot::Theme(bars[i].next_theme(on)), 0.0, &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?,
@@ -4474,6 +4497,14 @@ fn run() -> Result<()> {
                     }
                     // Our menu, for the app there or for the bar. (A right click on it does nothing.)
                     Event::Menu(_, x, y) if bars[i].on_menu(x, y) => {}
+                    // The right button on a tile of the status panel: its keys.
+                    Event::Menu(_, x, y) if bars[i].tile_beneath(x, y).is_some() => {
+                        dismiss(&mut bars, &mut opened)?;
+                        if let Some(tile) = bars[i].tile_beneath(x, y) {
+                            bars[i].keys_open(tile);
+                            tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                        }
+                    }
                     Event::Menu(h, x, y) => {
                         let started = Instant::now();
                         let beneath = bars[i].beneath(x, y);
@@ -4617,6 +4648,10 @@ fn run() -> Result<()> {
             }
             let keep = (!trial || has("--data")).then_some(&*data);
             blocks::look(&mut bars, blocks::Room { painter: &painter, start: &mut start, icons: &mut icons, mind: &mind, loads: &mut loads, ais: &mut ais, devices: &mut devices, chosen: &mut chosen, keep })?;
+            shortcuts.act(shortcuts::Room { bars: &mut bars, painter: &painter, mind: &mut mind, opened: &mut opened, heard, tuned: &mut tuned, tuning: &mut tuning, leaving: &mut leaving, chosen: &chosen })?;
+            if shortcuts.look(&mut bars, &chosen) {
+                tune(&mut bars, &painter, heard, &tuned, leaving)?;
+            }
             // (What a wide tile of the quick settings says under its name has changed.)
             for bar in bars.iter_mut() {
                 if bar.brief_due() {

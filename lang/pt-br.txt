@@ -1974,8 +1974,68 @@ Mixer de volume do Windows
 {many} unread
 {many} não lidas
 
-Drag to move or resize
-Arraste para mover ou redimensionar
+Drag to move, click for a shortcut
+Arraste para mover, clique para um atalho
+
+Shortcut
+Atalho
+
+Press the keys
+Pressione as teclas
+
+Works in any program. Press others to change it
+Vale em qualquer programa. Pressione outras para trocar
+
+With Ctrl, Alt or Win, or a function key
+Com Ctrl, Alt ou Win, ou uma tecla de função
+
+It needs Ctrl, Alt or Win too
+Falta Ctrl, Alt ou Win
+
+Programs use that one: add Alt or Win
+Os programas usam esse: adicione Alt ou Win
+
+Windows keeps that one for itself
+Esse o Windows guarda para si
+
+On your keyboard that types {what}
+No seu teclado isso escreve {what}
+
+Windows or another program already uses it
+O Windows ou outro programa já o usa
+
+It was for “{name}”, which has none now
+Era de “{name}”, que fica sem atalho
+
+Shift
+Shift
+
+Backspace
+Backspace
+
+Pause
+Pause
+
+Space
+Espaço
+
+Page up
+Page up
+
+Page down
+Page down
+
+End
+End
+
+Home
+Home
+
+Insert
+Insert
+
+Delete
+Delete
 
 Drag a button here to make it wide
 Arraste um botão aqui para deixá-lo largo

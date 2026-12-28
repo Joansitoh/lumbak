@@ -56,6 +56,7 @@ pub mod resume;
 pub mod route;
 pub mod search;
 pub mod settings;
+pub mod shortcut;
 pub mod sounds;
 pub mod spring;
 pub mod stacks;

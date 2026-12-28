@@ -3,6 +3,12 @@
 What changes for the people who use lumbak, newest first. A release's notes are the lines added here
 since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
+## 2.1.2
+
+### New
+
+- Any button of the quick settings can have a keyboard shortcut that works from any program, such as Ctrl+Alt+M for the mail: right-click the button, or click it while you edit the panel, and press the keys.
+
 ## 2.1.1
 
 ### Improved

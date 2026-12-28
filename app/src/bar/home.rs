@@ -266,6 +266,8 @@ pub enum Spot {
     Away(Tile),
     Add(Tile),
     Shelf(usize),
+    /// The keys of the tile they are being chosen for go.
+    Unkey,
     /// Among the themes: the one before or the next, that one, a colour for it, and how dark it is (a slider).
     Turn(bool),
     Theme(usize),
