@@ -773,7 +773,7 @@ impl Settings {
         dir.join(FILE).try_exists().unwrap_or(true)
     }
 
-    fn from_table(t: &Table) -> Settings {
+    pub(crate) fn from_table(t: &Table) -> Settings {
         let d = Settings::default();
         let hundredths = |key, was: u8| t.real(key).map_or(was, |v| (v * 100.0).round().clamp(0.0, 100.0) as u8);
         let (order, order_cuts) = ordered(t);
@@ -958,7 +958,7 @@ impl Settings {
         }
     }
 
-    fn values(&self) -> Vec<(&'static str, Value)> {
+    pub(crate) fn values(&self) -> Vec<(&'static str, Value)> {
         let text = |t: &str| Value::Text(t.into());
         let name = |names: &[(Part, &'static str)], part: Part| names.iter().find(|(p, _)| *p == part).map_or(String::new(), |(_, n)| n.to_string());
         vec![

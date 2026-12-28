@@ -4,7 +4,7 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
-use windows::Win32::UI::Shell::{FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH};
+use windows::Win32::UI::Shell::{FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_PICKFOLDERS, FileOpenDialog, FileSaveDialog, IFileDialog, SIGDN_FILESYSPATH};
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, KillTimer, SetTimer};
 use windows::core::{HSTRING, PCWSTR};
 
@@ -15,19 +15,38 @@ use windows::core::{HSTRING, PCWSTR};
 // ponytail: in our own process, where the dialog leaves some of the shell loaded. A process of its own to ask in, if
 // the budget ever shows it.
 pub fn pick(owner: isize, title: &str, kinds: Option<(&str, &str)>) -> Option<String> {
+    run(owner, title, kinds, None)
+}
+
+/// Where the user wants a file of that kind (its name, and `*.toml`) saved, called `name` if they don't say otherwise. Windows has asked
+/// already whether one that is there is to be written over. Blocks, as [`pick`].
+pub fn save(owner: isize, title: &str, kind: (&str, &str), name: &str) -> Option<String> {
+    run(owner, title, Some(kind), Some(name))
+}
+
+fn run(owner: isize, title: &str, kinds: Option<(&str, &str)>, save: Option<&str>) -> Option<String> {
     unsafe {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().ok()?;
-        let picked = ask(owner, title, kinds);
+        let picked = ask(owner, title, kinds, save);
         CoUninitialize();
         picked
     }
 }
 
-unsafe fn ask(owner: isize, title: &str, kinds: Option<(&str, &str)>) -> Option<String> {
+unsafe fn ask(owner: isize, title: &str, kinds: Option<(&str, &str)>, save: Option<&str>) -> Option<String> {
     unsafe {
-        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let dialog: IFileDialog = CoCreateInstance(if save.is_some() { &FileSaveDialog } else { &FileOpenDialog }, None, CLSCTX_INPROC_SERVER).ok()?;
         dialog.SetTitle(&HSTRING::from(title)).ok()?;
-        dialog.SetOptions(dialog.GetOptions().ok()? | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | if kinds.is_some() { FOS_FILEMUSTEXIST } else { FOS_PICKFOLDERS }).ok()?;
+        let more = match (kinds, save) {
+            (_, Some(_)) => Default::default(),
+            (Some(_), None) => FOS_FILEMUSTEXIST,
+            (None, None) => FOS_PICKFOLDERS,
+        };
+        dialog.SetOptions(dialog.GetOptions().ok()? | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | more).ok()?;
+        if let Some(name) = save {
+            dialog.SetFileName(&HSTRING::from(name)).ok()?;
+            dialog.SetDefaultExtension(&HSTRING::from(name.rsplit('.').next().unwrap_or_default())).ok()?;
+        }
         if let Some((name, which)) = kinds {
             let (name, which) = (HSTRING::from(name), HSTRING::from(which));
             dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: PCWSTR(which.as_ptr()) }]).ok()?;

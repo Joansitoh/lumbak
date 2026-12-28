@@ -15,7 +15,7 @@ pub(super) const FIND: u16 = 0x06;
 const MOST: usize = 30;
 
 /// Words people use that ours aren't, and what they mean here (as [`fold`] leaves them, in each language).
-const ALSO: [(&str, &[&str]); 18] = [
+const ALSO: [(&str, &[&str]); 20] = [
     ("transpar", &["intensidad", "intensity", "efecto", "effect"]),
     ("borros", &["desenfoque"]),
     ("nitid", &["desenfoque"]),
@@ -34,6 +34,8 @@ const ALSO: [(&str, &[&str]); 18] = [
     ("consumo", &["rendimiento", "memoria"]),
     ("buscar", &["busqueda", "buscar"]),
     ("tamano", &["tamano", "ancho"]),
+    ("respaldo", &["copia"]),
+    ("backup", &["copy of", "copia"]),
 ];
 
 /// Something of a page with a name: what is said of it, the part of the page it is in, and from where to where it is.
@@ -362,6 +364,11 @@ mod tests {
             let _body = Body::new(&painter, &window, (tab, None, &doing), &Settings::default())?;
             lumbak_compose::shot_of(&window, 700)?.keep(&format!("page-{tab}")).map_err(windows::core::Error::from)?;
         }
+        // A configuration that came, with the way back from it.
+        crate::carry::tells(crate::carry::Told::Brought, Some(""));
+        let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
+        let _body = Body::new(&painter, &window, (Sheet::SYSTEM, None, &Doing::new()), &Settings::default())?;
+        lumbak_compose::shot_of(&window, 700)?.keep("page-brought").map_err(windows::core::Error::from)?;
         // And the status panel's card open, with its themes.
         let mut doing = Doing::new();
         doing.unfold(Some(widgets::Of::Quick));

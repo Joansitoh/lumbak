@@ -15,6 +15,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Your Bitwarden in the quick settings: search it, copy a user, a password or a code, make new passwords, and open it with your master password or with Windows Hello. It only reads: lumbak never changes your vault. The Passwords button is among those you can add to the panel, and Settings says when it locks by itself.
 - Files and folders can be pinned to the taskbar: drag them there, or right-click them in the search of the Start menu. A file can be pinned to Start too.
 - How blurred what is behind the bar and its panels looks can be chosen, in Settings, under Colors.
+- Your configuration can be exported to a file and imported, on this PC or another, in Settings, under System: the options, what is pinned and the icons, never accounts or passwords. An import can be undone.
 
 ### Improved
 

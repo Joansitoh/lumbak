@@ -22,7 +22,7 @@
 //! Over the pages' names there is a box to look for any of what they have (`seek`).
 use super::*;
 use crate::admin::Stand;
-use crate::{Event, TRIAL, WM_MOUSELEAVE};
+use crate::{Event, TRIAL, WM_MOUSELEAVE, carry};
 use lumbak_compose::{Context, Roll, View, Window, flag};
 use lumbak_core::files::{self, Search};
 use lumbak_core::icon_look::{self, IconLook};
@@ -182,6 +182,8 @@ enum Act {
     Themes,
     /// Working with administrators' windows, or no more: Windows is asked, not the settings (`crate::admin`).
     Admin,
+    /// The configuration out to a file, in from one, or as it was before (`crate::carry`).
+    Carry(carry::Ask),
     /// To that one of the search's results.
     Go(usize),
     /// Something of the welcome tour.
@@ -1515,6 +1517,21 @@ impl Plan<'_> {
                     rows.push((row, crate::admin::hint(stand), Control::Admin(matches!(stand, Stand::On | Stand::Asking(true))), true));
                 }
                 let end = self.rows(x, top, inner, &rows)?;
+                let top = self.part("\u{E74E}", say("Copy of your configuration", "Copia de tu configuración"), x, end + between, inner, false)?;
+                let [out, brought] = carry::hints();
+                let mut rows = vec![
+                    (say("Export the configuration", "Exportar la configuración"), out, Control::Button(say("Export", "Exportar"), Some(Act::Carry(carry::Ask::Out))), true),
+                    (say("Import a configuration", "Importar una configuración"), brought, Control::Button(say("Import", "Importar"), Some(Act::Carry(carry::Ask::In))), true),
+                ];
+                if carry::can_go_back() {
+                    rows.push((
+                        say("Undo the import", "Deshacer la importación"),
+                        say("Back to what you had before it.", "Vuelve a lo que tenías antes."),
+                        Control::Button(say("Undo", "Deshacer"), Some(Act::Carry(carry::Ask::Back))),
+                        true,
+                    ));
+                }
+                let end = self.rows(x, top, inner, &rows)?;
                 let top = self.part("\u{E895}", say("Version and updates", "Versión y actualizaciones"), x, end + between, inner, false)?;
                 self.updates(x, top, inner, chosen)?
             }
@@ -2099,6 +2116,8 @@ pub enum Said {
     Latest,
     /// The themes of the status panel, in it.
     Themes,
+    /// The configuration is to go out to a file, or to come from one.
+    Carry(carry::Ask),
     Close,
 }
 
@@ -2199,6 +2218,7 @@ impl Sheet {
     /// it comes to the front.
     pub fn open(open: &mut Option<Sheet>, engine: &Engine, painter: &Painter, chosen: &Settings, monitor: RECT, tab: usize) -> Result<()> {
         if open.is_none() {
+            carry::fresh();
             let window = Window::new(engine, Some(heard), title(), monitor, PANE)?;
             let mut doing = Doing::new();
             if tab == Self::LUMBI { doing.lumbi(chosen); }
@@ -2228,6 +2248,10 @@ impl Sheet {
 
     pub fn is(&self, h: HWND) -> bool {
         self.window.hwnd() == h
+    }
+
+    pub fn hwnd(&self) -> HWND {
+        self.window.hwnd()
     }
 
     /// The page to come back to.
@@ -2691,6 +2715,9 @@ impl Sheet {
                     let of = *of;
                     self.fold(painter, chosen, of)?;
                     return Ok(Said::Nothing);
+                }
+                if let Some((_, Act::Carry(ask))) = self.body.page.leaf.spots.get(n) {
+                    return Ok(Said::Carry(*ask));
                 }
                 if let Some((_, Act::Ai(ask))) = self.body.page.leaf.spots.get(n) {
                     return self.ai(painter, chosen, *ask);
@@ -3177,7 +3204,7 @@ mod tests {
             plan.page(entry.tab, &from, 660.0)?;
             for (_, act) in &plan.spots {
                 // (The icons, the widgets' cards and the updater's button are every look's.)
-                if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Restart | Act::Themes | Act::Latest(_) | Act::Admin | Act::Free(..) | Act::Slide(Dial::Icons(..))) {
+                if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Restart | Act::Themes | Act::Latest(_) | Act::Admin | Act::Carry(_) | Act::Free(..) | Act::Slide(Dial::Icons(..))) {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };
@@ -3247,6 +3274,12 @@ mod tests {
                 plan.word(Pen::Face, entry.name, 0.0, 0.0, SIDE - 24.0 - 48.0)?;
                 plan.page(entry.tab, &Settings { look, ..Settings::default() }, SIZE.0 - SIDE)?;
                 plan.page(entry.tab, &Settings { look, clock_in_status: true, notifications: settings::News::Clock, ..Settings::default() }, SIZE.0 - SIDE)?;
+                for told in [carry::Told::Kept, carry::Told::NotKept, carry::Told::Brought, carry::Told::Back, carry::Told::NotRead, carry::Told::NotOurs] {
+                    if entry.tab == Tab::System {
+                        carry::tells(told, Some(""));
+                        plan.page(entry.tab, &Settings { look, ..Settings::default() }, SIZE.0 - SIDE)?;
+                    }
+                }
                 for (pen, what, _, _, room) in &plan.words {
                     let wide = plan.wide(*pen, what)?;
                     if wide > *room {

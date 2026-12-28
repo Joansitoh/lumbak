@@ -908,6 +908,11 @@ many pins); nothing of the screen is looked at.
 
 `--fake-moved` plays it by itself, with a `--data` folder.
 
+*A configuration in a file* (Settings > System; `crates/core/src/carry.rs`, `app/src/carry.rs`) is brought the same way. The file is the settings and what the user
+arranged of the state (its keys begin with `state_`), with the user's folder written as `%USERPROFILE%`. What belongs to an account or to one PC (`mail_`, `vault_`,
+`lumbi_`, the updates) neither goes out nor comes in: a new setting of that sort takes one of those beginnings, or a place in `stays`. A new key of the state that
+is the user's work goes in `arranged`. A file that comes is not trusted: paths into the network, control characters and lists without end are left out. The last import can be undone until lumbak ends.
+
 **The waves** are five bars, 2 px thick and 12 high at their strongest, that stretch from their middle: visuals with one small
 picture painted once, which their colour is poured through (`compose::Waves`): another colour is an animation, not a paint. They are five of the
 sixteen bands that are heard, from low to high. One property set for all the monitors (`compose::Sound`) holds the last four steps of

@@ -3,7 +3,7 @@ use crate::own_icons;
 use crate::folders::{self, Folder};
 use crate::icon_look::IconLook;
 use crate::resume::Place;
-use crate::store::{self, Value};
+use crate::store::{self, Table, Value};
 use crate::wins::Area;
 use std::io;
 use std::path::Path;
@@ -90,7 +90,10 @@ impl Float {
 impl State {
     /// `state.toml` in `dir`, without repeated keys.
     pub fn load(dir: &Path) -> State {
-        let t = store::load(dir, FILE);
+        State::from_table(&store::load(dir, FILE))
+    }
+
+    pub(crate) fn from_table(t: &Table) -> State {
         let list = |key| arrange(t.list(key).unwrap_or_default(), &[], &[]);
         // (Their apps are in lists of their own, all that a file from before they had names has; the rest is a line for
         // each in the same order, under a key that doesn't begin as those do, for an older lumbak to pass it over.)
@@ -104,6 +107,10 @@ impl State {
     }
 
     pub fn save(&self, dir: &Path) -> io::Result<()> {
+        store::save(dir, FILE, &self.values())
+    }
+
+    pub(crate) fn values(&self) -> Vec<(String, Value)> {
         let list = |l: &[String]| Value::List(l.to_vec());
         let names: Vec<String> = (1..=self.folders.len()).map(|n| format!("folder_{n}")).collect();
         let mut all = vec![("pins", list(&self.pins))];
@@ -111,7 +118,7 @@ impl State {
         all.extend([("windows_start", Value::List(own_icons::lines(&self.windows))), ("windows_start_off", list(&self.windows_off))]);
         all.extend(names.iter().map(String::as_str).zip(self.folders.iter().map(|f| list(&f.apps))));
         all.extend([("folders", Value::List(self.folders.iter().map(Folder::line).collect())), ("tray_shown", list(&self.tray_shown)), ("tray_hidden", list(&self.tray_hidden)), ("app_icons", Value::List(own_icons::lines(&self.icons))), ("plain_icons", list(&self.plain)), ("icon_looks", Value::List(own_icons::look_lines(&self.looks))), ("tiles_unfolded", Value::Bool(self.tiles_unfolded)), ("calendar_folded", Value::Bool(self.calendar_folded)), ("update_asked", Value::Int(self.update_asked)), ("update_tried", Value::Text(self.update_tried.clone())), ("update_told", Value::Text(self.update_told.clone())), ("news_seen", Value::Text(self.news_seen.clone())), ("welcomed", Value::Bool(self.welcomed)), ("moved", Value::Bool(self.moved)), ("admin_told", Value::Bool(self.admin_told)), ("talk_muted", list(&self.talk_muted)), ("player_free", Value::Bool(self.float.on)), ("player_at", Value::List(self.float.line()))]);
-        store::save(dir, FILE, &all)
+        all.into_iter().map(|(key, value)| (key.to_string(), value)).collect()
     }
 
     /// The tour comes by itself: to somebody who has chosen nothing yet (there is no settings file) and hasn't seen it.

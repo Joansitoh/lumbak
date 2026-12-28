@@ -30,6 +30,9 @@ pub struct Table {
 }
 
 impl Table {
+    pub(crate) fn of(values: Vec<(String, Value)>) -> Table {
+        Table { values, damaged: false }
+    }
     /// A key written twice: the last one counts.
     pub fn get(&self, key: &str) -> Option<&Value> {
         self.values.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v)
@@ -154,7 +157,7 @@ fn parse_string(s: &str) -> Option<(String, &str)> {
     }
 }
 
-pub fn write(values: &[(&str, Value)]) -> String {
+pub fn write<K: AsRef<str>>(values: &[(K, Value)]) -> String {
     let mut out = HEADER.to_string();
     for (key, value) in values {
         let value = match value {
@@ -164,7 +167,7 @@ pub fn write(values: &[(&str, Value)]) -> String {
             Value::Text(t) => quote(t),
             Value::List(l) => format!("[{}]", l.iter().map(|t| quote(t)).collect::<Vec<_>>().join(", ")),
         };
-        out += &format!("{key} = {value}\n");
+        out += &format!("{} = {value}\n", key.as_ref());
     }
     out
 }
@@ -235,7 +238,7 @@ fn read(path: &Path) -> io::Result<Table> {
 
 /// Written whole beside the real file, then renamed over it: a power cut leaves the old one or the
 /// new one. The temporary file is this process' own, since Settings is another process.
-pub fn save(dir: &Path, name: &str, values: &[(&str, Value)]) -> io::Result<()> {
+pub fn save<K: AsRef<str>>(dir: &Path, name: &str, values: &[(K, Value)]) -> io::Result<()> {
     let path = dir.join(name);
     if unread().contains(&path) {
         return Err(io::Error::other(format!("{name} couldn't be read, so it is not written over: load it again first")));
@@ -347,8 +350,8 @@ mod tests {
         assert_eq!(load(&dir, "f.toml"), Table::default());
         fs::remove_dir(&file).unwrap();
         fs::write(&file, "a = 1").unwrap();
-        assert!(save(&dir, "f.toml", &[]).is_err());
+        assert!(save::<&str>(&dir, "f.toml", &[]).is_err());
         assert_eq!(load(&dir, "f.toml").get("a"), Some(&Value::Int(1)));
-        save(&dir, "f.toml", &[]).unwrap();
+        save::<&str>(&dir, "f.toml", &[]).unwrap();
     }
 }

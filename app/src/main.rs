@@ -148,6 +148,7 @@
 
 mod accent;
 mod admin;
+mod carry;
 mod ai;
 mod bar;
 mod fake_switch;
@@ -400,6 +401,8 @@ const WM_NOTES_KEY: u32 = WM_APP + 61;
 const WM_VIEW: u32 = WM_APP + 99;
 /// The user's vaults have something new, or what was copied for one of the lines of their page is here.
 const WM_VAULT: u32 = WM_APP + 100;
+/// A configuration was written in a file, or one has come (`carry`).
+const WM_CARRY: u32 = WM_APP + 110;
 /// A volume key, taken for the main pill to show it: how many steps up (wParam, as a signed number), or 0 to mute.
 const WM_VOLUME_KEY: u32 = WM_APP + 84;
 /// The windows of the desktop have another order: ours must be over them. One at a time (`ORDER`).
@@ -2278,6 +2281,8 @@ fn run() -> Result<()> {
         eprintln!("start {:.1} ms", since_start());
     }
 
+    // The settings a file brought, until the loop makes them the ones there are.
+    let mut carried: Option<Settings> = None;
     let mut administrators = admin::Admin::new((!trial || has("--data")).then(|| data.clone()), placed, trial, admin_play);
     let explorer = Asker::new();
     let mut tray = taskbar::explorer_tray().map(|h| h.0 as isize);
@@ -3275,6 +3280,22 @@ fn run() -> Result<()> {
                 if let Some(sheet) = &mut sheet {
                     sheet.tell(&painter, &chosen)?;
                 }
+            } else if m.hwnd.is_invalid() && m.message == WM_CARRY {
+                // (With no window there is nobody to go by: it was asked from there.)
+                if let Some(h) = sheet.as_ref().map(Sheet::hwnd) {
+                    if let Some(now) = carry::bring(&chosen, &mut pins, (!trial || has("--data")).then_some(&*data)) {
+                        // As with what comes from the old lumbak: first who has a copy of something of the state, and then the settings
+                        // go the way of those chosen by hand, as the window's next word.
+                        apps.reorder(&[], &pins, &now);
+                        bar::own_icons::anew(&pins, &now, &mut icons, &mut start);
+                        start_has(&mut bars, &painter, &mut start, &pins)?;
+                        carried = Some(now);
+                        EVENTS.with_borrow_mut(|q| q.push(Event::Asked(h)));
+                    }
+                    if let Some(open) = &mut sheet {
+                        open.tell(&painter, &chosen)?;
+                    }
+                }
             } else if m.hwnd.is_invalid() && m.message == WM_PLAY_ICONS {
                 if let Some(open) = &mut sheet {
                     open.play()?;
@@ -3387,7 +3408,9 @@ fn run() -> Result<()> {
                 // The settings window, and the tour: what is chosen in them is done and written down at once.
                 let touring = welcome.as_ref().is_some_and(|w| w.is(h));
                 // What the film's window had to say, when it is that one; and whether the tour comes after it.
-                let (mut film, mut tours) = (None, false);
+                // (Or a configuration that came from a file, in the settings' place.)
+                let mut film = carried.take_if(|_| sheet.as_ref().is_some_and(|s| s.is(h))).map(|now| Said::Chosen(now, true));
+                let mut tours = false;
                 if let Some(open) = scene.as_mut().filter(|s| s.is(h)) {
                     film = Some(Said::Nothing);
                     let said = open.hear(&e, &painter)?;
@@ -3459,6 +3482,10 @@ fn run() -> Result<()> {
                                 Sheet::open(&mut sheet, &engine, &painter, &chosen, on, tab)?;
                             }
                         }
+                        Said::Carry(ask) => if let Some(open) = &mut sheet {
+                            carry::press(ask, open.hwnd(), &chosen, &pins, trial.then(|| data.join("carried.toml")));
+                            open.tell(&painter, &chosen)?;
+                        },
                         Said::Settings => {}
                         Said::Page(page) if trial => eprintln!("would open {page}"),
                         Said::Page(page) => wins::launch(page),

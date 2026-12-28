@@ -1393,6 +1393,54 @@ Nightly recebe as novidades antes, mas menos testadas.
 Stable
 Estável
 
+Copy of your configuration
+Cópia da sua configuração
+
+Export the configuration
+Exportar a configuração
+
+Export
+Exportar
+
+Import a configuration
+Importar uma configuração
+
+Import
+Importar
+
+Undo the import
+Desfazer a importação
+
+Back to what you had before it.
+Volta ao que você tinha antes.
+
+The options, pins and icons. No accounts or passwords.
+As opções, os itens fixados e os ícones. Sem contas nem senhas.
+
+It replaces what you have now. You can undo it.
+Substitui o que você tem agora. Dá para desfazer.
+
+Exported.
+Exportada.
+
+It couldn't be saved there. Try another folder.
+Não foi possível salvar ali. Tente outra pasta.
+
+Imported.
+Importada.
+
+Undone. Everything is as you had it.
+Desfeito. Está tudo como você tinha.
+
+The file couldn't be read.
+Não foi possível ler o arquivo.
+
+That file isn't a lumbak configuration.
+Esse arquivo não é uma configuração do lumbak.
+
+lumbak configuration
+Configuração do lumbak
+
 Restart lumbak
 Reiniciar o lumbak
 
