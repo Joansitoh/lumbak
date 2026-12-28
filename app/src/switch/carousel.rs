@@ -187,7 +187,7 @@ impl Carousel {
     fn make(&mut self, open: &Open, kit: &mut Kit, part: f32) -> Result<Vec<isize>> {
         let (at, wide) = (open.list.at(), self.wide());
         let mut near: Vec<(usize, &Card)> = open.list.cards().enumerate().filter(|(n, card)| n.abs_diff(at) <= NEAR && self.pages.iter().all(|p| p.window != card.window)).collect();
-        near.sort_by_key(|(n, _)| n.abs_diff(at));
+        lumbak_core::order::few(&mut near, |(n, _)| n.abs_diff(at));
         for (n, card) in &near {
             let page = self.page(open, card, (*n, *n == at), deck::reach(&wide, at, *n) * part, kit)?;
             self.pages.push(page);

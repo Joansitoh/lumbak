@@ -5,6 +5,7 @@ use super::cover::Art;
 use super::reply::{self, Answer};
 use super::song::{Along, REACH, TIMES};
 use super::*;
+use crate::plan::Does;
 use lumbak_core::quick::{Mode, Tile};
 use lumbak_compose::{Level, Piece, Rail, Ring, Sash, Stand, Swing};
 use lumbak_core::blocks::Kind;
@@ -96,7 +97,7 @@ const MANY: usize = 10;
 /// The box to write something to do in is asked for as a notification's is, by this id, which none of Windows' has.
 pub const TODO: u32 = u32::MAX;
 /// A thing to do: how high it is. A timer with its ring: the least there is room in for it, and the most it is across; its line.
-const DO: f32 = 34.0;
+pub(super) const DO: f32 = 34.0;
 const DIAL: (f32, f32) = (110.0, 150.0);
 const THICK: f32 = 6.0;
 
@@ -186,6 +187,16 @@ pub(super) struct Head {
     pub under: bool,
 }
 
+/// The month to be shown: today, which one it is, its name, and those of the days from Monday. `big`: in the calendar, with a title, six
+/// weeks always, and arrows of its own.
+pub(super) struct Days<'a> {
+    pub today: Date,
+    pub shown: (i32, u8),
+    pub name: &'a str,
+    pub days: [&'a str; 7],
+    pub big: bool,
+}
+
 /// What a click in the panel can land on.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Spot {
@@ -241,8 +252,9 @@ pub enum Spot {
     Mail(super::quick::Act),
     /// A key of the calculator.
     Calc(lumbak_core::calc::Key),
-    /// Something of the notes.
+    /// Something of the notes, and of the calendar: a day of any month too.
     Desk(crate::desk::Does),
+    Plan(crate::plan::Does),
     /// Somewhere of Windows', by its address.
     Go(&'static str),
     /// A page of the small tiles.
@@ -385,8 +397,9 @@ pub(super) enum Key {
     Line,
     Fold,
     Day,
-    /// A piece of the big player.
+    /// A piece of the big player, and one of the calendar.
     Big(player::What),
+    Plan(super::quick::Planned),
     /// On the card of a notification that has just come (`notice.rs`): who sends it, with how many more wait; and what puts
     /// it away. And what stays seen when the card closes into the pill's line, and from one of the same to the next: the sender's
     /// picture, the title, and the text (and whether that is one line).
@@ -558,7 +571,12 @@ pub(super) fn image(dc: &Context, p: &Icon, x: f32, y: f32, side: f32) -> Result
 
 /// Those there are now go to their places as `swing` says, counted from `high` px over the foot, and the new ones come in: what needs
 /// room, `after` px from there, and another month `way` px from its side.
-pub(super) fn comes(parts: &[Part], old: &[Part], high: f32, (swing, after, way): (Swing, f32, f32), px: impl Fn(f32) -> f32) -> Result<()> {
+pub(super) fn comes(parts: &[Part], old: &[Part], high: f32, how: (Swing, f32, f32), px: impl Fn(f32) -> f32) -> Result<()> {
+    come(parts, old, high, how, &px)
+}
+
+/// (Once in the program, and not once for each panel.)
+fn come(parts: &[Part], old: &[Part], high: f32, (swing, after, way): (Swing, f32, f32), px: &dyn Fn(f32) -> f32) -> Result<()> {
     let new = |key: Key| parts.iter().any(|p| p.new && p.key == key);
     let (card, title) = (new(Key::Card), new(Key::Title));
     for p in parts {
@@ -599,6 +617,11 @@ pub(super) fn comes(parts: &[Part], old: &[Part], high: f32, (swing, after, way)
 
 /// And one that is no more goes. `card`: what is playing has just come; `stays`: something is.
 pub(super) fn goes(p: &Part, card: bool, stays: bool, way: f32, px: impl Fn(f32) -> f32) -> Result<()> {
+    let up = px(10.0);
+    go(p, card, stays, way, up)
+}
+
+fn go(p: &Part, card: bool, stays: bool, way: f32, up: f32) -> Result<()> {
     if let Way::Back(ms) = p.way {
         return lumbak_compose::leave_in(p.piece.surface.visual(), ms);
     }
@@ -606,8 +629,8 @@ pub(super) fn goes(p: &Part, card: bool, stays: bool, way: f32, px: impl Fn(f32)
         // (Seen through the one that crosses it, if the card stays.)
         Key::Cover(_) if !card && stays => Ok(()),
         Key::Month(..) => month_goes(&p.piece.surface, way),
-        Key::Greets => p.piece.surface.exit(0.0, -px(10.0)),
-        Key::Loud => p.piece.surface.exit(0.0, px(10.0)),
+        Key::Greets => p.piece.surface.exit(0.0, -up),
+        Key::Loud => p.piece.surface.exit(0.0, up),
         _ => p.piece.surface.leave(),
     }
 }
@@ -717,7 +740,17 @@ impl Bar {
 
     /// The month, as wide as `inner` from `edge` and from `y` down, with weeks so high: earlier, later and the days' names, which stay; its name (a click goes back to
     /// today) and its days, which are another piece for each month.
-    pub(super) fn month(&self, home: &Home, (edge, y, inner): (f32, f32, f32), week: f32, head: Option<Head>, told: &mut Told) -> Result<()> {
+    pub(super) fn month(&self, home: &Home, at: (f32, f32, f32), week: f32, head: Option<Head>, told: &mut Told) -> Result<()> {
+        self.month_of(&Days { today: home.today, shown: home.shown, name: home.month, days: home.days, big: false }, at, week, head, told)
+    }
+
+    /// How big the box of a day is.
+    pub(super) fn day_side(&self, (cell, week): (f32, f32), big: bool) -> f32 {
+        self.px(if big { 38.0 } else { 32.0 }).min(week - self.px(2.0)).min(cell)
+    }
+
+    /// Each day is a way to the calendar, and has a dot under it if it has something, or two.
+    pub(super) fn month_of(&self, of: &Days, (edge, y, inner): (f32, f32, f32), week: f32, head: Option<Head>, told: &mut Told) -> Result<()> {
         let (scale, soft, accent) = (self.screen.scale, if self.flat() { 0.0 } else { 1.0 }, self.accent(false));
         let px = |v: f32| (v * scale).round();
         let (wide, face, dim) = (edge + inner, &self.face, &self.dim);
@@ -726,32 +759,48 @@ impl Bar {
             let (tw, th) = text.measure(s)?;
             text.draw(dc, s, x + ((cell - tw) / 2.0).round(), y + ((h - th) / 2.0).round(), f32::MAX)
         };
-        let head = head.unwrap_or(Head { name: edge, under: false });
+        let (side, name) = (self.day_side((cell, week), of.big), if of.big { &self.title } else { face });
+        let inset = |room: f32| ((room - side) / 2.0).round();
+        let head = head.unwrap_or(Head { name: if of.big { edge + inset(cell) } else { edge }, under: false });
+        let [earlier, later, back] = if of.big { [Does::Earlier, Does::Later, Does::Today].map(Spot::Plan) } else { [Spot::Earlier, Spot::Later, Spot::Today] };
         let arrows = edge + inner - px(72.0);
         // From `y`: its name and the arrows, the days' names, and the first week.
         let (top, names, first) = if head.under { (px(DAYS) + week * 6.0, 0.0, px(DAYS)) } else { (0.0, px(MONTH), px(MONTH + DAYS)) };
         told.show(Key::Frame, (0.0, y + top), (wide, px(MONTH)), String::new(), &mut |dc, spots| {
-            spots.push((sign(dc, &self.glyph, scale, arrows, -px(2.0), "\u{E76B}")?, Spot::Earlier));
-            spots.push((sign(dc, &self.glyph, scale, arrows + px(38.0), -px(2.0), "\u{E76C}")?, Spot::Later));
+            spots.push((sign(dc, &self.glyph, scale, arrows, -px(2.0), "\u{E76B}")?, earlier));
+            spots.push((sign(dc, &self.glyph, scale, arrows + px(38.0), -px(2.0), "\u{E76C}")?, later));
             Ok(())
         })?;
         told.show(Key::Names, (0.0, y + names), (wide, px(DAYS)), String::new(), &mut |dc, _| {
-            home.days.iter().enumerate().try_for_each(|(i, day)| middle(dc, dim, day, edge + cell * i as f32, 0.0, px(DAYS)))
+            of.days.iter().enumerate().try_for_each(|(i, day)| middle(dc, dim, day, edge + cell * i as f32, 0.0, px(DAYS)))
         })?;
-        let today = face.tinted(accent::ink(accent, accent::WORDS));
-        told.show(Key::Month(home.shown.0, home.shown.1, accent), (0.0, y), (wide, px(MONTH + DAYS) + week * 6.0), format!("{:?} {week}", home.today), &mut |dc, spots| {
+        let faint = |pen: &Text, a: u8| pen.tinted(Color { A: a, ..pen.colour() });
+        let (ink, light) = (accent::ink(accent, accent::WORDS), self.accent(true));
+        let (today, weekend, outside) = (face.tinted(ink), faint(face, 200), if of.big { faint(face, 100) } else { dim.clone() });
+        let (year, month) = of.shown;
+        let weeks = if of.big { month::six(year, month, First::Monday, of.today).to_vec() } else { month::grid(year, month, First::Monday, of.today) };
+        let marks = crate::plan::marks(weeks[0][0].date);
+        told.show(Key::Month(year, month, accent), (0.0, y), (wide, px(MONTH + DAYS) + week * 6.0), format!("{:?} {week} {marks:?}", of.today), &mut |dc, spots| {
             // (Its light has as much at each side of it.)
-            let (long, high, pad) = (face.measure(home.month)?.0.ceil(), px(MONTH - 4.0), px(9.0));
-            spots.push((Shape { x: head.name - pad, y: top, w: (long + 2.0 * pad).min(arrows - head.name), h: high, r: high / 2.0 * soft }, Spot::Today));
-            face.draw(dc, home.month, head.name, top + px(6.0), arrows - head.name - px(4.0))?;
-            for (row, days) in month::grid(home.shown.0, home.shown.1, First::Monday, home.today).iter().enumerate() {
+            let ((long, tall), high, pad) = (name.measure(of.name)?, px(MONTH - 4.0), px(9.0));
+            let long = long.ceil();
+            spots.push((Shape { x: head.name - pad, y: top, w: (long + 2.0 * pad).min(arrows - head.name), h: high, r: high / 2.0 * soft }, back));
+            name.draw(dc, of.name, head.name, top + if of.big { ((high - tall) / 2.0).round() } else { px(6.0) }, arrows - head.name - px(4.0))?;
+            for (row, days) in weeks.iter().enumerate() {
                 for (i, day) in days.iter().enumerate() {
                     let (x, y) = (edge + cell * i as f32, first + week * row as f32);
+                    let own = Shape { x: x + inset(cell), y: y + inset(week), w: side, h: side, r: px(11.0) * soft };
                     if day.today {
-                        let side = px(32.0).min(week - px(2.0)).min(cell);
-                        fill(dc, Shape { x: x + ((cell - side) / 2.0).round(), y: y + ((week - side) / 2.0).round(), w: side, h: side, r: px(11.0) * soft }, accent)?;
+                        fill(dc, own, accent)?;
                     }
-                    middle(dc, if day.today { &today } else if day.outside { dim } else { face }, &day.date.day.to_string(), x, y, week)?;
+                    middle(dc, if day.today { &today } else if day.outside { &outside } else if i > 4 { &weekend } else { face }, &day.date.day.to_string(), x, y, week)?;
+                    let (many, dot) = (f32::from(marks[row * 7 + i]), px(4.0));
+                    let colour = if day.today { ink } else if day.outside || day.date < of.today { Color { A: 110, ..light } } else { light };
+                    let (from, down) = (own.x + ((side - many * dot - (many - 1.0) * px(2.0)) / 2.0).round(), px(11.0).min(side / 2.0 - dot - px(2.0)).round());
+                    for n in 0..marks[row * 7 + i] {
+                        fill(dc, Shape { x: from + f32::from(n) * (dot + px(2.0)), y: y + (week / 2.0).round() + down, w: dot, h: dot, r: dot / 2.0 }, colour)?;
+                    }
+                    spots.push((own, Spot::Plan(Does::Day(day.date))));
                 }
             }
             Ok(())
@@ -1315,23 +1364,31 @@ impl Bar {
         })?;
         let mut y = high + px(8.0);
         for thing in home.todo {
-            let accent = self.accent(true);
-            told.show(Key::Do(thing.id, thing.done), (0.0, y), (wide, px(DO)), thing.text.clone(), &mut |dc, spots| {
-                spots.push((Shape { x: 0.0, y: 0.0, w: wide, h: px(DO), r: round.min(px(12.0)) }, Spot::Did(thing.id)));
-                let (mark, words) = if thing.done { (self.glyph.tinted(accent), &self.dim) } else { (self.glyph.clone(), &self.face) };
-                sign(dc, &mark, scale, 0.0, px(1.0), if thing.done { "\u{E930}" } else { "\u{EA3A}" })?;
-                let (x, room, (w, h)) = (px(36.0), wide - px(36.0 + 34.0), words.measure(&thing.text)?);
-                let y = ((px(DO) - h) / 2.0).round();
-                words.draw(dc, &thing.text, x, y, room)?;
-                if thing.done {
-                    fill(dc, Shape { x, y: y + (h * 0.55).round(), w: w.min(room), h: px(1.0), r: 0.0 }, words.colour())?;
-                }
-                spots.push((sign(dc, &self.glyph.tinted(self.dim.colour()), scale, wide - px(34.0), px(1.0), "\u{E711}")?, Spot::Undo(thing.id)));
-                Ok(())
-            })?;
+            self.to_do(thing, (0.0, y), wide, told)?;
             y += px(DO);
         }
         Ok(y)
+    }
+
+    /// One of the things there are to do, there.
+    pub(super) fn to_do(&self, thing: &Thing, at: (f32, f32), wide: f32, told: &mut Told) -> Result<()> {
+        let (px, high) = (|v: f32| self.px(v), self.px(DO));
+        told.show(Key::Do(thing.id, thing.done), at, (wide, high), thing.text.clone(), &mut |dc, spots| {
+            spots.push((Shape { x: 0.0, y: 0.0, w: wide, h: high, r: if self.flat() { 0.0 } else { px(12.0) } }, Spot::Did(thing.id)));
+            self.ticked(dc, (&thing.text, thing.done), high, wide - px(36.0 + 34.0))?;
+            spots.push((sign(dc, &self.glyph.tinted(self.dim.colour()), self.screen.scale, wide - px(34.0), px(1.0), "\u{E711}")?, Spot::Undo(thing.id)));
+            Ok(())
+        })
+    }
+
+    /// The round tick of something, and what it says in so much room: crossed out once it is done.
+    pub(super) fn ticked(&self, dc: &Context, (text, done): (&str, bool), high: f32, room: f32) -> Result<()> {
+        let (px, (mark, words)) = (|v: f32| self.px(v), if done { (self.glyph.tinted(self.accent(true)), &self.dim) } else { (self.glyph.clone(), &self.face) });
+        sign(dc, &mark, self.screen.scale, 0.0, ((high - px(32.0)) / 2.0).round(), if done { "\u{E930}" } else { "\u{EA3A}" })?;
+        let (x, (w, h)) = (px(36.0), words.measure(text)?);
+        let y = ((high - h) / 2.0).round();
+        words.draw(dc, text, x, y, room)?;
+        if done { fill(dc, Shape { x, y: y + (h * 0.55).round(), w: w.min(room), h: px(1.0), r: 0.0 }, words.colour()) } else { Ok(()) }
     }
 
     /// A block of the Start menu shows that much of `home`, on pieces of its own in `held`, painted as the panel's are: so wide, from
@@ -1740,6 +1797,15 @@ mod tests {
     /// out of the clock, whole on the screen at any edge of it, and goes back leaving all as it was.
     #[test]
     fn the_month_goes_to_the_clock() -> Result<()> {
+        // (Something on three of its days, one of them today.)
+        crate::plan::begin(None);
+        crate::plan::with(|plan| {
+            for ahead in [-3, 0, 2, 2] {
+                plan.does(Does::Day(month::date(month::days(day(12).today) + ahead)));
+                plan.field.paste("Gym");
+                plan.does(Does::Add);
+            }
+        });
         for (look, position) in [Look::Islands, Look::Base].into_iter().flat_map(|look| Edge::ALL.map(|edge| (look, edge))) {
             let told = |calendar_on_clock| -> Result<Seen> {
                 let mut t = Seen::with(Settings { look, position, calendar_on_clock, ..Settings::default() }, 1.0)?;
@@ -1764,10 +1830,13 @@ mod tests {
             let at = t.bar.panel_at(Panel::Month);
             assert!(at.x >= 0.0 && at.y >= 0.0 && at.x + at.w <= SIZE.0 as f32 && at.y + at.h <= SIZE.1 as f32 && (at.w, at.h) == t.bar.dates_size(), "{look:?} {position:?} {at:?}");
             assert!(t.bar.glass_of(Panel::Month).to() == at);
-            // The arrows answer, the rest of it is only the panel, and the clock's place on the row puts it away.
+            // The arrows answer and so does each day, the rest of it is only the panel, and the clock's place on the row puts it away.
             let later = t.bar.spots.iter().find(|s| s.1 == Spot::Later).map(|s| middle(s.0)).unwrap();
             assert!(t.bar.beneath(at.x + later.0, at.y + later.1) == Some(Hit::Home(Spot::Later)));
-            let nothing = (at.x + at.w / 2.0, at.y + at.h / 2.0);
+            let today = Spot::Plan(Does::Day(day(12).today));
+            let on = t.bar.spots.iter().find(|s| s.1 == today).map(|s| middle(s.0)).unwrap();
+            assert!(t.bar.beneath(at.x + on.0, at.y + on.1) == Some(Hit::Home(today)));
+            let nothing = (at.x + 4.0, at.y + at.h / 2.0);
             assert!(t.bar.beneath(nothing.0, nothing.1) == Some(Hit::Clock) && !t.bar.on_row(nothing), "{look:?} {position:?}");
             t.bar.point(Some((at.x + later.0, at.y + later.1)))?;
             assert!(t.bar.dates.hot == Some(Spot::Later) && t.bar.home.hot.is_none());

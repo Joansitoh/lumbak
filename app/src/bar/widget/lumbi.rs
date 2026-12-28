@@ -15,9 +15,9 @@ pub(in crate::bar) mod rows;
 const OF: Widget = Widget::Lumbi;
 /// The mascot on the bar, and how far under the middle of the row its foot is, in parts of that; and in the panel's head,
 /// with its foot from the head's top.
-const SIDE: f32 = 46.0;
+const SIDE: f32 = 52.0;
 const UNDER: f32 = 0.21;
-const HEAD: (f32, f32) = (52.0, 34.0);
+const HEAD: (f32, f32) = (58.0, 36.0);
 /// How much of its drawing its face is across: what it takes of the pill.
 const FACE: f32 = 0.78;
 /// What lights the key to speak.
@@ -254,7 +254,7 @@ impl Bar {
     /// Its panel's lines, told again: only the ones that say something else are painted.
     pub fn lumbi_panel(&mut self, state: &Lumbi, painter: &Painter) -> Result<()> {
         let phase = state.task.phase();
-        let (w, h, gap, text) = (self.inner(), self.px(TALL), self.px(APART), self.px(54.0));
+        let (w, h, gap, text) = (self.inner(), self.px(TALL), self.px(APART), self.px(60.0));
         let top = self.lumbi_clear();
         let mut board = self.begin_lines(OF);
 

@@ -206,7 +206,7 @@ impl Ais {
     /// Those are to be asked, one after another; the ones that failed the last time, after the rest.
     fn ask(&mut self, mut who: Vec<Ai>) {
         let (Some(ask), tell) = (self.ask, self.tell) else { return };
-        who.sort_by_key(|ai| self.said[ai.place()].as_ref().is_some_and(|usage| usage.fail.is_some()));
+        lumbak_core::order::few(&mut who, |ai| self.said[ai.place()].as_ref().is_some_and(|usage| usage.fail.is_some()));
         let mut line = held(&LINE);
         for ai in who {
             if line.0 != Some(ai) && !line.1.contains(&ai) {

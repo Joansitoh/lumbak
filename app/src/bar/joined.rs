@@ -131,7 +131,7 @@ impl Bar {
     pub fn meant(&self, hit: Hit) -> Hit {
         match hit {
             Hit::Clock if self.joined() => Hit::System,
-            Hit::Quick(spot @ (Spot::Earlier | Spot::Later | Spot::Today), _) => Hit::Home(spot),
+            Hit::Quick(spot @ (Spot::Earlier | Spot::Later | Spot::Today | Spot::Plan(_) | Spot::Did(_) | Spot::Undo(_)), _) => Hit::Home(spot),
             Hit::Quick(Spot::Head(widget), _) => widget::button_of(widget).0,
             _ => hit,
         }
@@ -437,7 +437,9 @@ impl Bar {
         }
         self.unfolds(&parts, &old, swing.is_none())?;
         let spots = home::spots_of(&parts);
-        self.quick.spots.retain(|(_, spot)| !spots.iter().any(|(_, own)| own == spot));
+        // (With another month its days are others.)
+        let viewing = self.viewing();
+        self.quick.spots.retain(|(_, spot)| (viewing || !matches!(spot, Spot::Plan(_))) && !spots.iter().any(|(_, own)| own == spot));
         self.quick.spots.extend(spots);
         let anew = parts.iter().any(|p| p.new);
         (self.joint.parts, self.joint.at) = (parts, (own, high));
@@ -450,7 +452,7 @@ impl Bar {
 
     /// The wheel turned over the month, which has it: what a click would do to go to the one before or the one after, one for each notch.
     pub fn month_rolls(&mut self, (x, y): (f32, f32), notches: f32) -> Option<Option<Spot>> {
-        if self.open != Some(Panel::Quick) || !self.joined() || self.joint.folded || !matches!(self.hit(x, y), Some(Hit::System | Hit::Quick(Spot::Earlier | Spot::Later | Spot::Today, _))) || y - self.panel_at(Panel::Quick).y < self.joint.at.0 {
+        if self.open != Some(Panel::Quick) || !self.joined() || self.joint.folded || !matches!(self.hit(x, y), Some(Hit::System | Hit::Quick(Spot::Earlier | Spot::Later | Spot::Today | Spot::Plan(_), _))) || y - self.panel_at(Panel::Quick).y < self.joint.at.0 {
             return None;
         }
         self.joint.rolled += notches;

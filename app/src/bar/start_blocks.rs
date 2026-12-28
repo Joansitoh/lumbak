@@ -2263,7 +2263,7 @@ mod tests {
         for end in [false, true] {
             let mut chosen = Settings { start_place: StartPlace::Middle, ..of(StartMenu::Pill, none()) };
             if end {
-                chosen.order.sort_by_key(|part| *part == Part::Pill);
+                lumbak_core::order::few(&mut chosen.order, |part| *part == Part::Pill);
             }
             let mut tried = Tried::new(chosen, 1.0, BIG)?;
             tried.seen.bar.say(&Face::Idle(pill::Greeting::Morning), &mut Icons::new(), None)?;

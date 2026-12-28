@@ -420,6 +420,7 @@ mod tests {
         }
         let (p, state) = (comp.CreatePropertySet()?, comp.CreatePropertySet()?);
         state.InsertScalar(h!("on"), 1.0)?;
+        p.InsertScalar(h!("shade"), 1.0)?;
         for (name, v) in (Shape { x: 50.0, y: 50.0, w, h, r }).numbers() {
             p.InsertScalar(&HSTRING::from(name), v)?;
         }

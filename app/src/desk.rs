@@ -95,14 +95,17 @@ pub struct About {
     pub many: usize,
     pub last: String,
     pub next: Option<(i64, String)>,
+    /// Every reminder there is, for the calendar: when, of which note, and its title.
+    pub all: Vec<(i64, u32, String)>,
 }
 
 impl About {
     fn of(notes: &Notes) -> About {
         let title = |n: &Note| n.title().trim_start_matches([page::OPEN, page::DONE]).trim().to_string();
         let written = || notes.all.iter().filter(|n| !n.blank());
-        let next = notes.all.iter().filter_map(|n| Some((n.remind?, n))).min_by_key(|(at, _)| *at);
-        About { many: written().count(), last: written().max_by_key(|n| (n.changed, n.id)).map_or_else(String::new, title), next: next.map(|(at, n)| (at, title(n))) }
+        let all: Vec<_> = notes.all.iter().filter_map(|n| Some((n.remind?, n.id, title(n)))).collect();
+        let next = all.iter().min_by_key(|(at, ..)| *at).map(|(at, _, title)| (*at, title.clone()));
+        About { many: written().count(), last: written().max_by_key(|n| (n.changed, n.id)).map_or_else(String::new, title), next, all }
     }
 }
 
@@ -211,8 +214,20 @@ pub fn went() -> bool {
     !went.is_empty()
 }
 
-/// The loop's minute. What there is to be reminded of now, if anything: its title, and what else it says.
+/// The loop's minute. What there is to be reminded of now, if anything, of the notes and of the calendar: its title, and what else it says.
 pub fn minute() -> Option<(String, String)> {
+    let mut due = notes_due();
+    due.append(&mut crate::plan::due());
+    let named = |title: String| if title.is_empty() { crate::say("Reminder", "Recordatorio").to_string() } else { title };
+    match due.len() {
+        0 => None,
+        1 => due.pop().map(|(title, line)| (named(title), line)),
+        n => Some((crate::say(format!("{n} reminders"), format!("{n} recordatorios")), due.into_iter().map(|(title, _)| named(title)).collect::<Vec<_>>().join(" · "))),
+    }
+}
+
+/// The notes whose time has come: the title and the first line of each.
+fn notes_due() -> Vec<(String, String)> {
     state(|s| {
         // What couldn't be written is tried again.
         if s.desk.as_ref().is_some_and(|desk| desk.word == Word::Failed) {
@@ -221,7 +236,7 @@ pub fn minute() -> Option<(String, String)> {
         }
         let now = now();
         if s.next().is_none_or(|at| at > now) {
-            return None;
+            return Vec::new();
         }
         let dir = &s.dir;
         let desk = s.desk.get_or_insert_with(|| Desk::new(dir.as_deref().map(Notes::load).unwrap_or_default()));
@@ -230,17 +245,13 @@ pub fn minute() -> Option<(String, String)> {
         s.next = None;
         s.save();
         s.rest();
-        let named = |title: String| if title.is_empty() { crate::say("Reminder", "Recordatorio").to_string() } else { title };
-        match due.len() {
-            0 => None,
-            1 => due.into_iter().next().map(|(title, line)| (named(title), line)),
-            n => Some((crate::say(format!("{n} reminders"), format!("{n} recordatorios")), due.into_iter().map(|(title, _)| named(title)).collect::<Vec<_>>().join(" · "))),
-        }
+        due
     })
 }
 
 /// lumbak ends, or Windows does: what isn't written is, now and here.
 pub fn end() {
+    crate::plan::end();
     // (It may come in the middle of something.)
     _ = STATE.try_with(|state| {
         let Ok(mut s) = state.try_borrow_mut() else { return };

@@ -171,6 +171,7 @@ mod migrate;
 mod mixer;
 mod overflow;
 mod pad;
+mod plan;
 mod blocks;
 mod proof;
 mod opener;
@@ -1087,6 +1088,7 @@ impl Mind {
     /// What there is to do is another, and is written down.
     fn do_this(&mut self, does: impl FnOnce(&mut Todo)) {
         does(&mut self.todo);
+        plan::with(|plan| plan.todo = self.todo.things.clone());
         if let Some(Err(e)) = self.todo_in.as_deref().map(|dir| std::fs::create_dir_all(dir).and_then(|_| self.todo.save(dir))) {
             eprintln!("lumbak: what there is to do wasn't saved: {e}");
         }
@@ -1137,6 +1139,7 @@ impl Mind {
                 Some(Panel::Start) => self.home(|home| bar.blocks_say(painter, home, icons))?,
                 Some(panel @ (Panel::Month | Panel::Widget(Widget::Notes))) => self.home(|home| bar.aside(painter, panel, home, icons))?,
                 Some(Panel::Calendar) => self.home(|home| bar.calendar(painter, home))?,
+                Some(Panel::Quick) => bar.plan_again(painter)?,
                 Some(Panel::Notes) => bar.notes(painter, self.held.as_deref().unwrap_or_default(), icons)?,
                 _ => {}
             }
@@ -2152,6 +2155,8 @@ fn run() -> Result<()> {
     mind.todo_in = (!trial || has("--data")).then(|| data.clone());
     mind.todo = mind.todo_in.as_deref().map(Todo::load).unwrap_or_default();
     desk::begin(mind.todo_in.clone());
+    plan::begin(mind.todo_in.clone());
+    plan::with(|plan| plan.todo = mind.todo.things.clone());
     if has("--fake-blocks") {
         mind.todo = Todo::default();
         blocks::THINGS.iter().for_each(|text| _ = mind.todo.add(text));
@@ -4168,6 +4173,12 @@ fn run() -> Result<()> {
                                         if yes { update::press() }
                                     }
                                     Spot::Resume(yes) => again.answer(yes, &mut mind.state, &mut apps),
+                                    // A day of any month opens the calendar, and there it does what it says.
+                                    Spot::Plan(does) => if bars[i].plan_does(does) {
+                                        leaving = false;
+                                        open_quick(&mut bars[i], &painter, &mut mind, heard, &tuned)?;
+                                        tuning.changed();
+                                    }
                                     Spot::Did(id) => mind.do_this(|todo| todo.turn(id)),
                                     Spot::Undo(id) => mind.do_this(|todo| todo.drop(id)),
                                     Spot::Clear => {

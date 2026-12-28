@@ -39,7 +39,7 @@ fn all() -> Vec<Choice> {
         Choice { language, own: tongue.own, name: tongue.name }
     };
     let mut all = Language::ALL.map(|l| choice(l.0));
-    all.sort_by_key(|c| c.own.to_lowercase());
+    lumbak_core::order::few(&mut all, |c| c.own.to_lowercase());
     std::iter::once(choice(Language::Auto)).chain(all).collect()
 }
 

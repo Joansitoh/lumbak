@@ -6,6 +6,7 @@
 //! One is a [`Tile`]'s, and is there while `Pieces::view` says so. It has a [`Head`], and a [`Body`] with one of the kinds of
 //! [`Content`]: who tells that lays it from its own top, and leaves in the body how `long` it is and the `spots` a click can
 //! land on. All else (the way in and back, the height, the rolling, what of the spots shows) is the same for all of them.
+pub mod agenda;
 mod calc;
 pub mod mail;
 pub(super) mod notes;
@@ -87,6 +88,7 @@ enum Content {
     Lines(Lines, Plate, Option<(&'static str, Box<Piece>)>),
     Calc(Box<calc::Board>),
     Notes(Box<notes::Board>),
+    Agenda(Box<agenda::Board>),
     Themes(Box<themes::Board>),
 }
 
@@ -110,7 +112,7 @@ pub(super) struct Body {
 
 impl Body {
     /// `wide` px, and never higher than `high`.
-    fn new(painter: &Painter, of: Tile, (wide, high): (f32, f32), (edge, raised): (f32, Color), scale: f32, notes: Option<Box<notes::Board>>) -> Result<Self> {
+    fn new(painter: &Painter, of: Tile, (wide, high): (f32, f32), (edge, raised): (f32, Color), scale: f32, own: Option<Content>) -> Result<Self> {
         let view = View::new(painter, wide, high)?;
         let roll = view.roll()?;
         let stand = |stand: &Stand| roll.hold(stand.visual()).and(stand.visual().SetOpacity(1.0));
@@ -131,15 +133,24 @@ impl Body {
             let board = themes::Board::new(painter, wide)?;
             stand(&board.stand)?;
             Content::Themes(Box::new(board))
-        } else if let Some(board) = notes {
-            stand(&board.stand)?;
-            Content::Notes(board)
+        } else if let Some(own) = own {
+            match &own {
+                Content::Notes(board) => stand(&board.stand)?,
+                Content::Agenda(board) => stand(&board.stand)?,
+                _ => {}
+            }
+            own
         } else {
             let rows = Stand::new(painter, wide)?;
             stand(&rows)?;
             Content::Rows(rows, Vec::new())
         };
         Ok(Body { of, wide, accent: raised, content, roll, long: 0.0, shown: 0.0, more: 0.0, spots: Vec::new(), asked: false, view })
+    }
+
+    /// The pointer is on that, or on none.
+    pub fn near(&self, spot: Option<Spot>) -> Result<()> {
+        if let Content::Agenda(board) = &self.content { board.near(spot) } else { Ok(()) }
     }
 
     pub fn parts(&self) -> &[Part] {
@@ -278,6 +289,10 @@ pub(super) fn travel(stand: &Stand, old: &[Part], parts: &[Part], of: Option<Til
 impl Bar {
     /// The subview of that tile opens, the next time the panel is told how things are.
     pub fn quick_view(&mut self, tile: Tile) {
+        // (The calendar opens on today.)
+        if tile == Tile::Agenda && self.quick.view != Some(tile) {
+            crate::plan::with(|plan| plan.does(crate::plan::Does::Today));
+        }
         (self.quick.view, self.quick.editing) = (Some(tile), false);
         self.quick.mail.opens();
     }
@@ -342,8 +357,12 @@ impl Bar {
             Some(body) if !anew => body,
             gone => {
                 gone.into_iter().for_each(|body| self.bin(body));
-                let notes = if tile == Tile::Notes { Some(self.notes_board(painter)?) } else { None };
-                let body = Body { accent, ..Body::new(painter, tile, (wide, self.tallest()), (edge, self.raised()), scale, notes)? };
+                let own = match tile {
+                    Tile::Notes => Some(Content::Notes(self.notes_board(painter)?)),
+                    Tile::Agenda => Some(Content::Agenda(self.agenda_board(painter)?)),
+                    _ => None,
+                };
+                let body = Body { accent, ..Body::new(painter, tile, (wide, self.tallest()), (edge, self.raised()), scale, own)? };
                 if let Content::Lines(_, card, _) = &body.content {
                     self.light_in(card)?;
                 }
@@ -353,6 +372,7 @@ impl Bar {
         let seen = !anew && self.open == Some(Panel::Quick);
         self.tell_calc(painter, &mut body)?;
         self.tell_notes(painter, &mut body)?;
+        self.tell_agenda(painter, &mut body)?;
         self.tell_themes(painter, &mut body)?;
         if tile == Tile::Mail { self.tell_mail(painter, &mut body, seen)? } else { self.tell_rows(painter, &mut body, items(tile, q), seen)? }
 

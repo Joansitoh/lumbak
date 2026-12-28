@@ -420,7 +420,7 @@ fn antigravity_limits(all: At, _now: i64) -> Got {
             Some(Limit { long, model: Some(model).filter(|model| !model.is_empty()), ..Limit::new(0, used, resets) })
         };
         let mut of: Vec<Limit> = group.get("buckets").items().filter(|of| !of.get("disabled").says(true)).filter_map(read).collect();
-        of.sort_by_key(|limit| limit.long != Some(FIVE_HOURS));
+        crate::order::few(&mut of, |limit| limit.long != Some(FIVE_HOURS));
         limits.extend(of.into_iter().map(Some));
     }
     some(limits)
@@ -557,7 +557,7 @@ pub fn zai(all: At, _now: i64) -> Got {
         })
     };
     let mut limits: Vec<(u8, Limit)> = all.at(&["data", "limits"]).items().filter_map(read).collect();
-    limits.sort_by_key(|l| l.0);
+    crate::order::few(&mut limits, |l| l.0);
     some(limits.into_iter().map(|l| Some(l.1)))
 }
 

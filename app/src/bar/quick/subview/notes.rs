@@ -161,24 +161,44 @@ struct Line {
 }
 
 /// A box to write in: its ground, what is written, and its caret.
-struct Written {
+pub(super) struct Written {
     ground: Plate,
     line: Surface,
     caret: Plate,
     says: Option<(String, usize, usize, bool)>,
 }
 
+impl Written {
+    /// It is seen once it is told where it goes (`Bar::lay_field`), so high.
+    pub(super) fn new(painter: &Painter, on: &Stand, high: f32, scale: f32, raised: Color) -> Result<Written> {
+        let (px, all) = (|v: f32| (v * scale).round(), on.visual().Children()?);
+        let ground = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, raised)?.hidden()?;
+        let line = Surface::new(painter, 1, high as u32)?;
+        let caret = Plate::new(painter, Shape { x: 0.0, y: ((high - px(18.0)) / 2.0).round(), w: px(2.0).max(1.0), h: px(18.0), r: px(1.0) }, WHITE)?;
+        caret.visual().SetOpacity(0.0)?;
+        all.InsertAtTop(ground.visual())?;
+        all.InsertAtTop(line.visual())?;
+        line.visual().Children()?.InsertAtTop(caret.visual())?;
+        Ok(Written { ground, line, caret, says: None })
+    }
+
+    /// Where its box is.
+    pub(super) fn at(&self) -> Shape {
+        self.ground.to()
+    }
+}
+
 /// Something with rows that rolls.
-struct Rolls {
-    view: View,
-    roll: Roll,
-    stand: Stand,
-    at: Shape,
-    long: f32,
+pub(super) struct Rolls {
+    pub view: View,
+    pub roll: Roll,
+    pub stand: Stand,
+    pub at: Shape,
+    pub long: f32,
 }
 
 impl Rolls {
-    fn new(painter: &Painter, on: &Stand, at: Shape) -> Result<Rolls> {
+    pub fn new(painter: &Painter, on: &Stand, at: Shape) -> Result<Rolls> {
         let view = View::new(painter, at.w, at.h)?;
         view.place(at.x, at.y)?;
         let (roll, stand) = (view.roll()?, Stand::new(painter, at.w)?);
@@ -189,12 +209,12 @@ impl Rolls {
     }
 
     /// Whether something there is seen, or would soon be.
-    fn near(&self, y: f32, high: f32) -> bool {
+    pub fn near(&self, y: f32, high: f32) -> bool {
         y + high > self.roll.to() - self.at.h && y < self.roll.to() + 2.0 * self.at.h
     }
 
     /// Of something there, what shows: in what this is in.
-    fn shows(&self, at: Shape, room: f32) -> Option<Shape> {
+    pub fn shows(&self, at: Shape, room: f32) -> Option<Shape> {
         let (y, h) = seen((at.y, at.h), self.roll.to(), room, false)?;
         Some(Shape { x: self.at.x + at.x, y: self.at.y + y, h, ..at })
     }
@@ -299,15 +319,7 @@ impl Board {
         };
         let ground = plate(&sides[1], paper, Color { A: 12, ..WHITE }, 1.0)?;
         let book_lit = plate(&sides[0], nowhere, raised, 0.0)?;
-        let write = |high: f32| -> Result<Written> {
-            let ground = plate(&sides[0], nowhere, raised, 0.0)?;
-            let line = Surface::new(painter, 1, high as u32)?;
-            let caret = Plate::new(painter, Shape { x: 0.0, y: ((high - px(18.0)) / 2.0).round(), w: px(2.0).max(1.0), h: px(18.0), r: px(1.0) }, WHITE)?;
-            caret.visual().SetOpacity(0.0)?;
-            sides[0].visual().Children()?.InsertAtTop(line.visual())?;
-            line.visual().Children()?.InsertAtTop(caret.visual())?;
-            Ok(Written { ground, line, caret, says: None })
-        };
+        let write = |high: f32| Written::new(painter, &sides[0], high, scale, raised);
         let (search, name) = (write(px(FIND))?, write(px(TAB))?);
         let add_lit = Plate::new(painter, nowhere, lit)?;
         sides[0].visual().Children()?.InsertAtTop(add_lit.visual())?;
@@ -420,12 +432,16 @@ impl Bar {
 
     /// How wide the panel is now, px at 100 %.
     pub(in crate::bar::quick) fn quick_wide(&self) -> f32 {
-        if self.quick.view == Some(Tile::Notes) && self.three() { WIDE_OPEN } else { WIDE }
+        match self.quick.view {
+            Some(Tile::Notes) if self.three() => WIDE_OPEN,
+            Some(Tile::Agenda) if self.halves() => agenda::OPEN,
+            _ => WIDE,
+        }
     }
 
-    /// Whether the notes have what is typed.
+    /// Whether the notes have what is typed, or the calendar.
     pub fn noting(&self) -> bool {
-        self.viewing() && self.quick.view == Some(Tile::Notes)
+        self.viewing() && matches!(self.quick.view, Some(Tile::Notes | Tile::Agenda))
     }
 
     /// The notes say how they are, if that is what is open.
@@ -542,15 +558,15 @@ impl Bar {
         }
         let shelf = if wide { 0.0 } else { y + px(TAB) + px(10.0) };
         board.places.shelf = shelf;
-        self.lay_field(&mut board.name, &desk.name, (write, px(14.0)), (naming, naming), crate::say("Its name", "Su nombre"))
+        self.lay_field(&mut board.name, &desk.name, (write, px(14.0), px(12.0)), (naming, naming), crate::say("Its name", "Su nombre"))
     }
 
-    /// A box to write in, there, its words `aside` px from its side; `seen`, and with the keyboard.
-    fn lay_field(&self, w: &mut Written, field: &Field, (at, aside): (Shape, f32), (seen, on): (bool, bool), hint: &str) -> Result<()> {
+    /// A box to write in, there, its words so far from its sides; `seen`, and with the keyboard.
+    pub(super) fn lay_field(&self, w: &mut Written, field: &Field, (at, aside, end): (Shape, f32, f32), (seen, on): (bool, bool), hint: &str) -> Result<()> {
         let was = w.ground.seen() > 0.0;
         if seen {
             if was { w.ground.go(at)? } else { w.ground.put(at)? }
-            let line = (at.w - aside - self.px(12.0)).max(1.0) as u32;
+            let line = (at.w - aside - end).max(1.0) as u32;
             if w.line.size() != (line, at.h as u32) {
                 w.line.resize(line, at.h as u32)?;
                 w.says = None;
@@ -581,7 +597,7 @@ impl Bar {
         let high = px(FIND);
         let find = Shape { x: column.x, y: top, w: column.w - high - px(8.0), h: high, r: high / 2.0 * soft };
         let add = Shape { x: column.x + column.w - high, w: high, ..find };
-        self.lay_field(&mut board.search, &desk.search, (find, px(38.0)), (true, desk.on == On::Search && shows), crate::say("Search every note", "Buscar en las notas"))?;
+        self.lay_field(&mut board.search, &desk.search, (find, px(38.0), px(12.0)), (true, desk.on == On::Search && shows), crate::say("Search every note", "Buscar en las notas"))?;
         let glass = self.glyph.tinted(PALE);
         let i = board.thing(0, What::Glass, (px(34.0), high), String::new(), old, |dc| sign(dc, &glass, self.screen.scale, 0.0, ((high - px(32.0)) / 2.0).round(), "\u{E721}").map(drop))?;
         board.goes(i, find.x + px(4.0), find.y, (0.0, 0.0))?;
@@ -926,11 +942,11 @@ impl Bar {
 }
 
 /// Whether that key is down. (Not in the tests, where nobody presses any.)
-fn held(key: i32) -> bool {
+pub(super) fn held(key: i32) -> bool {
     !cfg!(test) && unsafe { GetKeyState(key) } < 0
 }
-const SHIFT: i32 = 0x10;
-const CONTROL: i32 = 0x11;
+pub(super) const SHIFT: i32 = 0x10;
+pub(super) const CONTROL: i32 = 0x11;
 
 impl Bar {
     /// What they are laid on, in the room there is.
@@ -946,7 +962,7 @@ impl Bar {
             return Ok(());
         }
         let Some(mut body) = self.quick.body.take() else { return Ok(()) };
-        let told = self.themed(|bar| bar.tell_notes(painter, &mut body));
+        let told = self.themed(|bar| bar.tell_notes(painter, &mut body).and_then(|_| bar.tell_agenda(painter, &mut body)));
         self.quick.body = Some(body);
         told?;
         self.subview_again()
@@ -960,7 +976,7 @@ impl Bar {
     }
 
     /// That point, counted from where what is under the subview's head starts.
-    fn notes_at(&self, (x, y): (f32, f32)) -> (f32, f32) {
+    pub(super) fn notes_at(&self, (x, y): (f32, f32)) -> (f32, f32) {
         let panel = self.panel_at(Panel::Quick);
         (x - panel.x, y - panel.y - self.px(EDGE) - self.px(HEAD) - self.px(AIR))
     }
@@ -974,7 +990,7 @@ impl Bar {
 
     /// The pointer is there: over what is written it is a beam.
     pub fn notes_beam(&self, at: Option<(f32, f32)>) {
-        let on = at.and_then(|at| self.note_under(at)).is_some_and(|does| matches!(does, Does::Text | Does::Search | Does::Name));
+        let on = at.is_some_and(|at| self.on_box(at) || matches!(self.note_under(at), Some(Does::Text | Does::Search | Does::Name)));
         if BEAM.swap(on, Relaxed) != on {
             // (Now too: it may not go another step.)
             unsafe { SetCursor(LoadCursorW(None, if on { IDC_IBEAM } else { IDC_ARROW }).ok()) };
@@ -983,6 +999,9 @@ impl Bar {
 
     /// The button went down there. True if that is on what the note says: until it comes up, what is on the pointer's way is selected.
     pub fn notes_press(&mut self, painter: &Painter, x: f32, y: f32) -> Result<bool> {
+        if self.on_box((x, y)) {
+            return self.box_pressed(painter, x).map(|_| false);
+        }
         let Some(on) = self.note_under((x, y)) else { return Ok(false) };
         let ((ax, ay), scale, face) = (self.notes_at((x, y)), self.screen.scale, self.face.tinted(WHITE));
         let Some(board) = self.notes_board_of() else { return Ok(false) };
@@ -1051,7 +1070,7 @@ impl Bar {
 
     /// What is on the way back, with the arrow, Esc or the mouse's button. False: only the subview is left.
     pub fn notes_back(&mut self, painter: &Painter) -> Result<bool> {
-        if !self.noting() {
+        if !self.noting() || self.planning() {
             return Ok(false);
         }
         let narrow = self.notes_board_of().is_some_and(|board| !board.places.wide);
@@ -1065,7 +1084,7 @@ impl Bar {
     /// A key that brings no letter.
     pub fn notes_key(&mut self, painter: &Painter, key: usize) -> Result<()> {
         let (words, keeps) = (held(CONTROL), held(SHIFT));
-        self.notes_pressed(painter, key, words, keeps)
+        if self.planning() { self.plan_pressed(painter, key, words, keeps) } else { self.notes_pressed(painter, key, words, keeps) }
     }
 
     fn notes_pressed(&mut self, painter: &Painter, key: usize, words: bool, keeps: bool) -> Result<()> {
@@ -1108,6 +1127,9 @@ impl Bar {
 
     /// What `WM_CHAR` brings.
     pub fn notes_typed(&mut self, painter: &Painter, unit: u16) -> Result<()> {
+        if self.planning() {
+            return self.plan_typed(painter, unit);
+        }
         let narrow = self.notes_board_of().is_some_and(|board| !board.places.wide);
         let changed = desk::with(|desk| {
             // (Where only the list is seen, what is typed is searched.)
@@ -1160,6 +1182,9 @@ impl Bar {
 
     /// What the clipboard had, or that it has now what was copied.
     pub fn notes_said(&mut self, painter: &Painter, said: &pad::Said) -> Result<()> {
+        if self.planning() {
+            return self.plan_said(painter, said);
+        }
         desk::with(|desk| match said {
             pad::Said::Pasted(text) => {
                 match desk.on {
@@ -1180,6 +1205,9 @@ impl Bar {
             return Ok(false);
         }
         let ((ax, _), by) = (self.notes_at((x, y)), -notches * self.px(NOTCH));
+        if self.planning() {
+            return self.plan_rolls(painter, (x, y), notches);
+        }
         let Some(board) = self.notes_board_of() else { return Ok(false) };
         let reads = if board.places.wide { ax >= board.places.paper.x } else { board.reads };
         let (gone, asks) = desk::with(|desk| (desk.gone, desk.asks));

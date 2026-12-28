@@ -38,7 +38,7 @@ pub fn sort(s: &State, ids: &[&str]) -> [Vec<usize>; 2] {
     };
     [false, true].map(|away| {
         let mut group: Vec<usize> = (0..ids.len()).filter(|i| place(ids[*i]).0 == away).collect();
-        group.sort_by_key(|i| place(ids[*i]).1);
+        crate::order::few(&mut group, |i| place(ids[*i]).1);
         group
     })
 }

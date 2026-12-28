@@ -164,7 +164,7 @@ impl Table {
                 holes.push((english, said));
             }
         }
-        holes.sort_by_key(|(english, _)| std::cmp::Reverse(words(english)));
+        lumbak_core::order::few(&mut holes, |(english, _)| std::cmp::Reverse(words(english)));
         Table { lines, holes }
     }
 

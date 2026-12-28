@@ -307,7 +307,7 @@ notifications alike.
 | Screenshot, cast, project | Open Windows' own | `ms-screenclip:`; the other two addresses aren't documented, and are Windows 10's own | Always |
 | System, AI usage, peripherals | Their subview: the panel of that widget, also when it isn't on the bar | The widget's own lines (`Bar::in_subview`) | Only once added. Not in the looks of Windows |
 | Mail | Its subview: the last messages of the user's mailboxes. In its corner, how many are unread | `app/src/mail.rs` (see *The mailboxes*) | Only once added. Not in the looks of Windows |
-| Calculator, notes | Their subview | Ours (below) | The same |
+| Calculator, notes, calendar | Their subview | Ours (below) | The same |
 
 A shortcut has a small mark in its corner: it never looks like a switch. An address is a fixed text of ours. One that switches shows it at
 once and Windows is asked again after: what it says is what stays. How things are is read on a worker thread when the panel opens (the
@@ -363,6 +363,20 @@ could be before it. `app/src/desk.rs` has them while they are open, one for all 
   measured (`Rows::again`).
 - *The hand.* A press on the text has the pointer until it comes up (`notes_press`, `notes_drag`, `notes_drop`), and there the pointer is a beam (`bar::note_beam`). Esc leaves one thing at a time: the name of a notebook, the times to be reminded
   at, the note where it is alone, the search, and then the subview.
+
+*The calendar* has the month and the box to write a thing in on one side, and on the other the day that is chosen with, at its foot, what there is to do (`core::todo`, the
+Start menu's). What there is of it is `core::agenda`, in `agenda.toml`, kept and private as the notes; `app/src/plan.rs` has it in memory all the time, for the months have
+its dots, and `app/src/bar/quick/subview/agenda.rs` paints it. The keyboard and the wheel reach it by the notes' own way (`Bar::noting`).
+
+- *What a line says.* `agenda::read` takes the day and the time out of it, in the three languages at once, whichever lumbak speaks. What isn't sure stays in the text ("buy 2
+  tickets", "por la mañana", "every monday"), and what was understood shows at the end of the box before Enter. With no day it is the one chosen.
+- *Days are of the wall clock.* A thing has a date and a minute of it, not a moment: 9:00 is 9:00 wherever the PC is. One with a reminder and no time reminds at 9:00.
+- *The notes' reminders* are on their day too (`About::all` of `desk.rs`), and a click opens the note: they are read there, never copied.
+- *Reminders* go with the notes': `desk::minute` asks both, and what is due of either is one card.
+- *Every month is a way in.* `Bar::month_of` paints them all, this one bigger: each day is a `Spot::Plan`, which opens the calendar on it, with the tile added or not.
+- *Nothing moves from under the pointer.* Six weeks always, and a panel as high whatever the day, the month or what there is: what is longer rolls in its card. A thing to do that is ticked
+  stays where it was while the calendar is open.
+- *Two halves* where the screen has room for them (`Bar::halves`), 780 wide; else, and for a bar at a side, one under the other.
 
 *The mail's* (`app/src/bar/quick/subview/mail.rs`) has four pages, and back goes one at a time: the messages, all or the unread ones, each day a card; one message; the
 mailboxes, each with how it is; and adding one. The gear goes from the list to the mailboxes and back, from the same place; with no mailbox there is only the last. Which list shows
@@ -1440,7 +1454,7 @@ With `--wide` it only drags the menu's sides, and ends by itself.
 
 **The month on the clock** (`calendar_on_clock`, off to begin with; `Panel::Month`, `Bar::aside` in `home.rs`). The main pill's panel has no
 month then, and a click on the clock has it grow into one of its own, with nothing else in it: the same two pieces, painted by the same
-`Bar::month` and turned the same way, in a `home::Pieces` of the clock's. It is always as high. It is opened as the flat looks' flyouts are
+`Bar::month` (with the calendar's dots, see *The calendar*) and turned the same way, in a `home::Pieces` of the clock's. It is always as high. It is opened as the flat looks' flyouts are
 (`Bar::flyout_of`), but told first, for a pill grows to what it holds. The time stands on the row of its pill (a `Pin`), so it goes out and comes
 back where it is and not with the glass's corner.
 
