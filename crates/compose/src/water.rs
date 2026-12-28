@@ -4,18 +4,54 @@
 //!
 //! All of the way is told when it begins, and again from wherever it is after a change of mind; the compositor goes from one
 //! outline to the next. Once it is still it looks as what it stood for, which [has it all back](Water::ends).
-use crate::neck::path;
 use crate::{Glass, Look, Screen, Shape};
 use lumbak_core::melt::{Melt, Moment, Point, Rest, SOFT};
 use std::time::{Duration, Instant};
+use windows::Graphics::{IGeometrySource2D, IGeometrySource2D_Impl};
 use windows::UI::Color;
-use windows::UI::Composition::{CompositionPathGeometry, CompositionPropertySet};
-use windows::Win32::Graphics::Direct2D::{D2D1_FACTORY_TYPE_MULTI_THREADED, D2D1CreateFactory, ID2D1Factory};
-use windows::core::{Result, h};
+use windows::UI::Composition::{CompositionPath, CompositionPathGeometry, CompositionPropertySet};
+use windows::Win32::Foundation::E_NOTIMPL;
+use windows::Win32::Graphics::Direct2D::Common::{D2D1_BEZIER_SEGMENT, D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN};
+use windows::Win32::Graphics::Direct2D::{D2D1_FACTORY_TYPE_MULTI_THREADED, D2D1CreateFactory, ID2D1Factory, ID2D1Geometry};
+use windows::Win32::System::WinRT::Graphics::Direct2D::{IGeometrySource2DInterop, IGeometrySource2DInterop_Impl};
+use windows::core::{Ref, Result, h, implement};
 use windows_numerics::Vector2;
 
 /// How many outlines it is told, all of its time: what is between two of them, the compositor knows.
 const FRAMES: usize = 40;
+
+/// A shape of Direct2D's, as the compositor asks for it.
+#[implement(IGeometrySource2D, IGeometrySource2DInterop)]
+struct Outline(ID2D1Geometry);
+
+impl IGeometrySource2D_Impl for Outline_Impl {}
+
+impl IGeometrySource2DInterop_Impl for Outline_Impl {
+    fn GetGeometry(&self) -> Result<ID2D1Geometry> {
+        Ok(self.0.clone())
+    }
+
+    fn TryGetGeometryUsingFactory(&self, _: Ref<ID2D1Factory>) -> Result<ID2D1Geometry> {
+        Err(E_NOTIMPL.into())
+    }
+}
+
+/// Lines of curves through `points`, each closed or not.
+fn path(factory: &ID2D1Factory, lines: &[&[Vector2]], closed: bool) -> Result<CompositionPath> {
+    unsafe {
+        let path = factory.CreatePathGeometry()?;
+        let pen = path.Open()?;
+        for points in lines {
+            pen.BeginFigure(points[0], if closed { D2D1_FIGURE_BEGIN_FILLED } else { D2D1_FIGURE_BEGIN_HOLLOW });
+            for [a, b, c] in points[1..].as_chunks::<3>().0 {
+                pen.AddBezier(&D2D1_BEZIER_SEGMENT { point1: *a, point2: *b, point3: *c });
+            }
+            pen.EndFigure(if closed { D2D1_FIGURE_END_CLOSED } else { D2D1_FIGURE_END_OPEN });
+        }
+        pen.Close()?;
+        CompositionPath::Create(&IGeometrySource2D::from(Outline(path.into())))
+    }
+}
 
 /// A glass cut to an outline that changes as it was told, with one line around it: what several look as while they are one.
 pub(crate) struct Cut {

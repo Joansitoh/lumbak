@@ -49,7 +49,7 @@ pub fn pretend() {
             ask_of(WM_PLAYER, fake_player::OPEN);
         });
         step("a click on its card: the big player", 1400, &|| click(Spot::Player));
-        step("its pin: it leaves the bar as a drop, and its pill is one again", 1800, &|| click(Spot::Pin));
+        step("its pin: it goes, and comes free on the screen; its pill is one again", 1800, &|| click(Spot::Pin));
         step("dragged by its cover", 1000, &|| {
             for n in DOWN..=UP {
                 ask_of(WM_FAKE_FLOAT, n);

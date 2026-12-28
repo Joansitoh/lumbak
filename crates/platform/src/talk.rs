@@ -365,6 +365,11 @@ mod tests {
         assert_eq!((heard.call, &heard.owed[..], heard.done), (None, &owed[..], 0));
         let there = Arc::downgrade(&follow.shared);
         assert_eq!(follow.end(), owed);
+        // (Windows' audio service may take its time, and it is not waited for as it ends.)
+        let long = std::time::Instant::now();
+        while there.strong_count() > 0 && long.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         assert_eq!(there.strong_count(), 0, "the thread is still there");
     }
 }

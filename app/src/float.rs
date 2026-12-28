@@ -4,7 +4,6 @@
 //! It is told as the bars are, by `Mind::speak`, and no more often. With nothing playing it has the last song for a while
 //! and then goes back; the user having left it free, it comes again where it was once something plays, also after lumbak
 //! starts again. Only the user puts it back for good.
-use crate::bar::afloat::Flight;
 use crate::bar::{Bar, Hit, Icons, Spot, moves};
 use crate::{Apps, Event, Mind, WM_FAKE_FLOAT, WM_FLOAT, WM_KEYBOARD, WM_MEDIA, bar, clear, fake_float, mixer, player, post, seek, song_does, start_away};
 use lumbak_compose::{Engine, Painter, Result, Shape, Sound, Swing};
@@ -27,9 +26,8 @@ const LASTS: u32 = 30_000;
 const RESTS: u32 = 450;
 /// A press that moves this much is no click, px at 100 %.
 const GRIP: f32 = 4.0;
-/// It goes to where it was left, or over its pill, this slowly (`Swing::slow`); and is there, near enough, after so many ms.
+/// It is put back in sight this slowly (`Swing::slow`), when the bar or the monitor under it is another.
 const GLIDES: f32 = 0.055;
-const THERE: u32 = 330;
 /// A fade, in ms.
 const FADES: u32 = 150;
 
@@ -57,15 +55,13 @@ impl Ring {
     }
 }
 
-/// What comes when the way it is on is over. (Whether it stays open, back on its bar.)
+/// What comes once it has faded out.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Then {
-    /// It has left: to where the user left it the last time.
-    Rest,
-    /// It is over its pill: into it.
-    Join(bool),
-    /// It is where its panel would be; or it has faded, and comes there as any panel.
-    Land(bool, bool),
+    /// Off its bar: where the user left it the last time.
+    Free,
+    /// Back on it: as its panel, open.
+    Land,
 }
 
 /// The button is down on it.
@@ -90,7 +86,6 @@ pub struct Float {
     /// Whether the user left it free, and where: as the state file has it.
     kept: state::Float,
     way: Option<Then>,
-    flight: Option<Flight>,
     goes: Ring,
     hand: Option<Hand>,
     /// What the pointer rests on, for its words.
@@ -151,7 +146,7 @@ impl Float {
 
     /// Nothing of it is on its way any more.
     fn still(&mut self) {
-        (self.way, self.flight, self.hand, self.over) = (None, None, None, None);
+        (self.way, self.hand, self.over) = (None, None, None);
         self.goes.set(None);
         self.tip.set(None);
     }
@@ -159,7 +154,6 @@ impl Float {
     /// It goes away, faded, and what it had with it.
     fn gone(&mut self, bars: &mut [Bar]) -> Result<()> {
         self.still();
-        bars.iter_mut().try_for_each(Bar::unswell)?;
         self.ends.set(None);
         if let Some(free) = self.bar.take() {
             player::SHOWS.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -226,106 +220,57 @@ pub fn off(i: usize, mind: &mut Mind, room: &mut Room) -> Result<()> {
     start_away(room.bars, i, room.opened, true)?;
     let bar = &mut room.bars[i];
     mind.float.kept.on = true;
-    if moves() {
-        bar.emptied()?;
-        let flight = free.drips(room.painter, bar, true, 1.0)?;
-        mind.float.goes.set(Some((flight.lasts * 1000.0) as u32 + 20));
-        (mind.float.way, mind.float.flight) = (Some(Then::Rest), Some(flight));
-        mind.float.bar = Some(free);
-    } else {
-        let there = place(room.bars, &mind.float.kept).filter(|(on, _)| *on == i).map(|(_, at)| at);
-        let at = there.unwrap_or_else(|| room.bars[i].rests_at((w, h)));
-        free.float_to(at, None)?;
-        free.fade_player(true)?;
-        mind.float.bar = Some(free);
-        mind.float.left_here();
-    }
+    bar.emptied()?;
+    free.fade_player(false)?;
+    mind.float.goes.set(Some(FADES));
+    (mind.float.way, mind.float.bar) = (Some(Then::Free), Some(free));
     mind.speak(room.painter, room.bars, room.icons)
 }
 
-/// It goes back to the bar of its monitor: as that one's panel, open, if it `stays`; and else into its pill.
+/// It goes: back to the bar of its monitor, as that one's panel, if it `stays` open; and else for good.
 fn back(stays: bool, mind: &mut Mind, room: &mut Room) -> Result<()> {
     let float = &mut mind.float;
     let Some(free) = float.bar.as_mut().filter(|_| float.way.is_none()) else { return Ok(()) };
     (float.hand, float.over) = (None, None);
     float.tip.set(None);
-    let Some(i) = below(room.bars, free) else { return float.gone(room.bars) };
+    if !stays || below(room.bars, free).is_none() {
+        return float.gone(room.bars);
+    }
     if free.peeked().is_some() {
         free.peek(room.engine, room.painter, None, &[])?;
     }
-    let bar = &mut room.bars[i];
-    // (It goes by itself, and the user has something else open there: that stays.)
-    if !stays && bar.opened().is_some() {
-        return float.gone(room.bars);
-    }
-    let at = free.at();
-    if !moves() || bar.out() || bar.flat() || free.out() {
-        if !stays {
-            return float.gone(room.bars);
-        }
-        free.fade_player(false)?;
-        float.goes.set(Some(FADES));
-        float.way = Some(Then::Land(stays, false));
-        return Ok(());
-    }
-    let to = bar.rests_at((at.w, at.h));
-    let far = (to.x - at.x).hypot(to.y - at.y);
-    free.screen.place(); // (over the bar, to go into it)
-    free.float_to(to, Some(Swing::slow(GLIDES)))?;
-    float.way = Some(Then::Join(stays));
-    float.goes.set(Some(if far < 2.0 { 1 } else { THERE }));
+    free.fade_player(false)?;
+    float.goes.set(Some(FADES));
+    float.way = Some(Then::Land);
     Ok(())
 }
 
-/// Whatever is open on bar `i` shuts; on another bar it stays.
-fn shut(i: usize, room: &mut Room) -> Result<()> {
-    room.opened.take_if(|(of, _)| *of == room.bars[i].screen.input());
-    room.bars[i].open(None)
-}
-
-/// What was on its way is there.
+/// It has faded out.
 fn arrived(mind: &mut Mind, room: &mut Room) -> Result<()> {
     let float = &mut mind.float;
-    float.flight = None;
     let (Some(way), Some(free)) = (float.way.take(), float.bar.as_mut()) else { return Ok(()) };
     let Some(i) = below(room.bars, free) else { return float.gone(room.bars) };
     match way {
-        Then::Rest => {
+        Then::Free => {
             // The bars' panels open over it.
             room.bars.iter().for_each(|bar| bar.screen.place());
-            match place(room.bars, &float.kept).filter(|(on, _)| *on == i) {
-                Some((_, at)) => free.float_to(at, Some(Swing::slow(GLIDES)))?,
-                None => float.left_here(),
-            }
+            let there = place(room.bars, &float.kept).filter(|(on, _)| *on == i).map(|(_, at)| at);
+            let bar = &mut room.bars[i];
+            free.comes_at(there.unwrap_or_else(|| bar.rests_at(bar.player_size())))?;
+            float.left_here();
             mind.speak(room.painter, room.bars, room.icons) // (what is playing may have ended meanwhile)
         }
-        Then::Join(stays) => {
-            // (Whatever was opened there meanwhile gives it its place.)
-            shut(i, room)?;
-            let flight = free.drips(room.painter, &mut room.bars[i], false, 1.0)?;
-            float.goes.set(Some((flight.lasts * 1000.0) as u32));
-            (float.way, float.flight) = (Some(Then::Land(stays, true)), Some(flight));
-            Ok(())
-        }
-        Then::Land(stays, at_once) => {
+        Then::Land => {
             let Some(mut free) = float.bar.take() else { return Ok(()) };
             float.still();
             float.ends.set(None);
-            if stays {
-                clear(room.bars, i, room.opened)?;
-            } else {
-                shut(i, room)?;
-            }
-            room.bars[i].takes_in(&mut free, at_once)?;
+            clear(room.bars, i, room.opened)?;
+            room.bars[i].takes_in(&mut free)?;
             // (Its windows would go at once, and what takes its place comes with the next frame.)
             free.vanish()?;
             room.bars[i].bin(free);
-            if stays {
-                if !room.trial {
-                    post(WM_KEYBOARD);
-                }
-            } else {
-                room.bars[i].open(None)?;
+            if !room.trial {
+                post(WM_KEYBOARD);
             }
             mind.speak(room.painter, room.bars, room.icons)
         }
@@ -360,7 +305,7 @@ fn come(mind: &mut Mind, room: &mut Room) -> Result<()> {
 pub fn moved(lost: bool, mind: &mut Mind, room: &mut Room) -> Result<()> {
     let float = &mut mind.float;
     let Some(free) = &float.bar else { return Ok(()) };
-    let (there, went) = (below(room.bars, free), matches!(float.way, Some(Then::Join(_) | Then::Land(..))));
+    let (there, went) = (below(room.bars, free), float.way == Some(Then::Land));
     let sings = free.sings();
     float.still();
     let stays = there.filter(|i| !lost && !went && !room.bars[*i].flat());

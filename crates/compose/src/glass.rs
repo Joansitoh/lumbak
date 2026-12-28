@@ -266,11 +266,6 @@ impl Glass {
         Ok(glass)
     }
 
-    /// The line around our own.
-    pub fn rim() -> Color {
-        Make::cloud(Color::default()).rim.unwrap_or_default()
-    }
-
     /// The same, but it goes to its place and stops there, as [`Glass::flat`] does.
     pub fn steady(mut self) -> Self {
         self.still = true;
@@ -693,12 +688,6 @@ impl Glass {
         still.InsertKeyFrame(1.0, much)?;
         still.SetDuration(TimeSpan { Duration: 10_000 })?;
         what.StartAnimation(h!("Opacity"), &still)
-    }
-
-    /// All of it seen now, whatever was fading it.
-    pub fn stay(&self) -> Result<()> {
-        self.out.set(false);
-        self.seen(&self.body.cast()?, 1.0)
     }
 
     /// Not seen from the next frame on, nor its shadow.

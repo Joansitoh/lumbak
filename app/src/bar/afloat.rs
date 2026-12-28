@@ -3,26 +3,20 @@
 //! windows of its own, and the player's pieces go from one bar to the other as they are. So all that knows of the player
 //! (what is under the pointer, its lines and its seconds, its lyrics) is told nothing.
 //!
-//! It leaves its bar as a drop of water does (`lumbak_core::drop`), and goes back to it so. All of that is told to the
-//! compositor once, as it begins. The water is of the player's own colour, which is what its foot is painted on, so that
-//! there is no seam at that end; at the other it clears away in the bar's glass, whatever that is made of.
+//! It fades out where it was and comes in where it will be, as the panels do: nothing crosses the screen by itself.
 //!
 //! When it goes and when it comes, what drags it and what is remembered is the loop's (`crate::float`).
 use super::*;
-use lumbak_compose::{Neck, Shade, Stain, Swing, stay};
-use lumbak_core::drop::{APART, Drop};
+use lumbak_compose::{Shade, Swing};
 
 /// From the edges of its screen, at least.
 pub const AIR: f32 = 8.0;
 /// Its shadow: how far, and how dark.
 const SHADOW: (f32, f32) = (26.0, 0.42);
-/// Off a bar that goes from side to side, how much of it the water takes.
-const BAR: f32 = 230.0;
-/// The bar's side of it springs back, but for its face, which the water is on: by how much, and how (its damping and its
-/// period). And when it was as long as what leaves it, how it goes back to what it is.
-const GIVES: f32 = 5.0;
-const WOBBLES: (f32, f32) = (0.3, 0.075);
-const DRAWS_IN: (f32, f32) = (0.62, 0.07);
+/// How far over its bar it comes the first time; and how far under its place it begins to come, and how slowly.
+const APART: f32 = 44.0;
+const UNDER: f32 = 18.0;
+const COMES: f32 = 0.04;
 
 /// Of a bar that has only the big player.
 pub(super) struct Afloat {
@@ -32,22 +26,6 @@ pub(super) struct Afloat {
     out: bool,
     /// (What its shadow is painted with.)
     _shade: Shade,
-}
-
-/// The water, while it is on its way. Drop it once it has lasted what it does, in seconds.
-pub struct Flight {
-    _neck: Neck,
-    _stains: [Stain; 2],
-    pub lasts: f32,
-}
-
-/// Where a bar's side of the water is, laid as for the bottom edge.
-struct Mouth {
-    /// How deep its face is; and the middle of what the water comes out of, how long that is, and how round.
-    deep: f32,
-    middle: f32,
-    long: f32,
-    round: f32,
 }
 
 impl Bar {
@@ -132,6 +110,20 @@ impl Bar {
         }
     }
 
+    /// The free player, out of sight, comes in at `at`: it fades in as it goes up the last bit.
+    pub fn comes_at(&mut self, at: Shape) -> Result<()> {
+        if self.out() {
+            return self.float_to(at, None);
+        }
+        if lumbak_compose::moves() {
+            self.float_to(Shape { y: at.y + self.px(UNDER), ..at }, None)?;
+            self.float_to(at, Some(Swing::slow(COMES)))?;
+        } else {
+            self.float_to(at, None)?;
+        }
+        self.fade_player(true)
+    }
+
     /// The free player shows where it is, to whoever asked for it.
     pub fn nudge(&self, still: bool) -> Result<()> {
         self.screen.place();
@@ -190,36 +182,19 @@ impl Bar {
         !self.stands() && !self.apart()
     }
 
-    /// The free player isn't coming back after all: its pill is as long as what it says.
-    pub fn unswell(&mut self) -> Result<()> {
-        if self.swell.take().is_none() {
-            return Ok(());
-        }
-        self.lay()
-    }
-
     /// Nothing of it is seen from now on, in the same frame as what takes its place: to be kept until that has come.
     pub fn vanish(&self) -> Result<()> {
         self.screen.listen(false);
         self.pill.hide()
     }
 
-    fn face(&self) -> Mouth {
-        let row = self.shapes();
-        if self.apart() {
-            let ((from, long), ground) = (self.run(row[self.part_of(Panel::Home) as usize]), self.screen.lay(self.ground()));
-            return Mouth { deep: ground.y, middle: from + long / 2.0, long: self.px(BAR), round: 0.0 };
-        }
-        let at = self.screen.lay(row[1]);
-        Mouth { deep: at.y, middle: at.x + at.w / 2.0, long: at.w, round: at.r }
-    }
-
     /// Where the free player rests over this bar, which it has left or goes back to, so big: over its pill.
     pub fn rests_at(&mut self, size: (f32, f32)) -> Shape {
-        let (at, face) = (self.home_from(size), self.face());
+        let at = self.home_from(size);
         let laid = self.screen.lay(at);
-        let apart = self.px(APART).min(face.deep - laid.h - self.px(AIR)).max(self.px(12.0));
-        self.screen.turn(Shape { y: face.deep - apart - laid.h, ..laid })
+        let deep = self.screen.lay(if self.apart() { self.ground() } else { self.shapes()[1] }).y;
+        let apart = self.px(APART).min(deep - laid.h - self.px(AIR)).max(self.px(12.0));
+        self.screen.turn(Shape { y: deep - apart - laid.h, ..laid })
     }
 
     /// How big the player is on this monitor, free or not.
@@ -233,66 +208,13 @@ impl Bar {
         self.screen.turn(Shape { x: air, y: air, w: self.screen.long() - 2.0 * air, h: deep - bar.max(air) - air, r: 0.0 })
     }
 
-    /// The free player leaves `bar` (closed now, and its panel where this is), or, not `out`, goes back into it from over it:
-    /// it goes, the water between the two does what water does, and the bar's side gives. `slow` times slower than it is.
-    pub fn drips(&mut self, painter: &Painter, bar: &mut Bar, out: bool, slow: f32) -> Result<Flight> {
-        let (from, scale) = (self.at(), bar.screen.scale);
-        // (Its pill opens up for it, and those beside it give way, as they will for the panel it is about to be.)
-        if !out && bar.is_row() {
-            bar.swell = Some(from.w);
-            bar.lay()?;
-        }
-        let face = bar.face();
-        let to = if out { bar.rests_at((from.w, from.h)) } else { bar.home_from((from.w, from.h)) };
-        let gap = |at: Shape| {
-            let laid = bar.screen.lay(at);
-            face.deep - laid.y - laid.h
-        };
-        let drop = Drop::new(out, (gap(from), gap(to)), (face.long, face.round), scale, slow);
-        self.float_to(to, Some(Swing::like(drop.swing()).after(drop.waits())))?;
-        self.pill.lift(out, (300.0 * slow) as u32)?;
-        let tint = self.player.as_ref().map_or(player::shade(None), |player| player.shade);
-        // (Near a corner of the screen the player isn't over the middle of its pill: the water stays under its foot.)
-        let (foot, half) = (bar.run(to), face.long / 2.0);
-        let middle = face.middle.max(foot.0 + half.min(foot.1 / 2.0)).min(foot.0 + foot.1 - half.min(foot.1 / 2.0));
-        let place = |(along, off): (f32, f32)| {
-            let at = bar.screen.turn(Shape { x: middle + along, y: face.deep - off, w: 0.0, h: 0.0, r: 0.0 });
-            (at.x, at.y)
-        };
-        let neck = Neck::new(painter, &self.screen, &drop, place, &self.pill, tint, Glass::rim())?;
-
-        // It melts into both: into the bar's glass, and into the player, whose edge there may be its cover's.
-        let glass = bar.base.as_ref().map_or(&bar.pill, |base| &base.ground);
-        let seen: &[(f32, f32)] = if out { &[(0.0, 0.0), (0.08, 1.0), (0.5, 1.0), (0.9, 0.0), (1.0, 0.0)] } else { &[(0.0, 0.0), (0.2, 1.0), (0.5, 1.0), (0.95, 0.0), (1.0, 0.0)] };
-        let stain = |glass: &Glass, to: Shape, off: f32, wide: f32| {
-            let (at, size) = (place((0.0, off)), bar.pair((1.6 * wide, 0.95 * bar.px(bar.high()))));
-            Stain::new(painter, glass, (at.0 - to.x, at.1 - to.y), size, tint, seen, drop.lasts())
-        };
-        let stains = [stain(glass, glass.to(), 0.0, drop.wide()[0])?, stain(&self.pill, to, gap(to), drop.wide()[1])?];
-        // The bar's gives a little as it goes.
-        if out && !bar.apart() {
-            let (at, by) = (bar.screen.lay(bar.shapes()[1]), bar.px(GIVES));
-            let (whole, (damping, period)) = if bar.is_row() { (bar.screen.lay(from), DRAWS_IN) } else { (at, WOBBLES) };
-            bar.pill.be(bar.screen.turn(Shape { x: whole.x + by, w: whole.w - 2.0 * by, h: at.h - by, ..at }))?;
-            bar.pill.go_as(bar.shapes()[1], Swing::like((damping, period * slow)))?;
-        }
-        Ok(Flight { _neck: neck, _stains: stains, lasts: drop.lasts() })
-    }
-
-    /// The player that is where this bar's panel would be is that panel now, `at_once`: nothing is seen to change. Or it
-    /// comes there as any panel, from wherever it was.
-    pub fn takes_in(&mut self, free: &mut Bar, at_once: bool) -> Result<()> {
+    /// The free player, out of sight, is this bar's panel again, which opens as any does.
+    pub fn takes_in(&mut self, free: &mut Bar) -> Result<()> {
         self.take_player(free)?;
         self.open(Some(Panel::Home))?;
         let glass = self.glass_of(Panel::Home);
         // (On one bar that is another than when the player left: the panel's own pieces wait in it.)
-        self.player.iter().try_for_each(|player| player.aside.stand.on(glass))?;
-        if at_once {
-            glass.be(self.panel_at(Panel::Home))?;
-            glass.stay()?;
-            stay(self.home.stand.visual())?;
-        }
-        Ok(())
+        self.player.iter().try_for_each(|player| player.aside.stand.on(glass))
     }
 
     /// What this bar's panel left as the player went off with it isn't seen to go: on one bar that is a glass of its own.
@@ -314,7 +236,6 @@ mod tests {
     use super::super::seen::Seen;
     use super::*;
     use crate::fake_player::{FIRST, lyrics, picture, playing};
-    use lumbak_compose::{Shot, shots};
     use lumbak_core::played::Played;
     use lumbak_core::settings::{Glass as Stuff, Look as Kind, Settings};
     use std::time::{Duration, Instant};
@@ -352,15 +273,16 @@ mod tests {
     }
 
     /// What the loop does as its pin is pressed.
-    fn off(t: &mut Seen, slow: f32) -> Result<(Bar, Flight)> {
+    fn off(t: &mut Seen) -> Result<Bar> {
         let sound = Sound::new(&t.painter)?;
         let mut free = Bar::free(&t.engine, &t.painter, &sound, &t.bar, t.bar.big_at())?;
         free.take_player(&mut t.bar)?;
         t.bar.open(None)?;
         t.bar.emptied()?;
-        let flight = free.drips(&t.painter, &mut t.bar, true, slow)?;
+        let at = t.bar.rests_at(t.bar.player_size());
+        free.comes_at(at)?;
         told(&mut free, &t.painter, None)?;
-        Ok((free, flight))
+        Ok(free)
     }
 
     fn has(bar: &Bar, spot: Spot) -> bool {
@@ -384,11 +306,10 @@ mod tests {
             let mut t = opened(look, edge, 1.0)?;
             let docked = t.bar.big_at();
             assert!(has(&t.bar, Spot::Pin) && has(&t.bar, Spot::Back) && !has(&t.bar, Spot::Shut));
-            let (mut free, flight) = off(&mut t, 1.0)?;
+            let mut free = off(&mut t)?;
             assert!(!t.bar.playing() && t.bar.opened().is_none() && free.playing() && free.floats(), "{look:?} {edge:?}");
             // (Its two buttons are others.)
             assert_eq!(free.home.parts.iter().filter(|p| p.new).count(), 2, "{look:?} {edge:?}");
-            drop(flight);
             // Its pill is a pill, with the panel it always had.
             t.bar.open(Some(Panel::Home))?;
             told(&mut t.bar, &t.painter, None)?;
@@ -418,15 +339,7 @@ mod tests {
             assert!(has(&free, Spot::Verses) && has(&free, Spot::Back) && !has(&free, Spot::Shut) && has(&free, Spot::Pin));
             free.sing(false);
 
-            // (In a row of pills, the one it goes into is as long as it meanwhile, where the panel will be; and not if it is left.)
-            let (narrow, row) = (t.bar.shapes(), t.bar.is_row());
-            let _flight = free.drips(&t.painter, &mut t.bar, false, 1.0)?;
-            assert_eq!(free.at(), docked, "{look:?} {edge:?}");
-            let along = |at: Shape| (at.x, at.w);
-            assert!(!row || along(t.bar.shapes()[1]) == along(docked) && along(narrow[1]) != along(docked), "{look:?} {edge:?}");
-            t.bar.unswell()?;
-            assert!(t.bar.shapes() == narrow, "{look:?} {edge:?}");
-            t.bar.takes_in(&mut free, true)?;
+            t.bar.takes_in(&mut free)?;
             told(&mut t.bar, &t.painter, None)?;
             assert!(!free.playing() && t.bar.playing() && t.bar.big_at() == docked && t.bar.glass_of(Panel::Home).to() == docked, "{look:?} {edge:?}");
             assert!(has(&t.bar, Spot::Pin) && has(&t.bar, Spot::Back) && !has(&t.bar, Spot::Shut));
@@ -434,49 +347,6 @@ mod tests {
             told(&mut t.bar, &t.painter, None)?;
             assert!(!t.bar.playing() && has(&t.bar, Spot::Player) && !has(&t.bar, Spot::Pin));
             in_its_glass(&t.bar)?;
-        }
-        Ok(())
-    }
-
-    /// Some of each, side by side, each around `at`.
-    fn strip(name: &str, all: &[Shot], (x, y, w, h): (i32, i32, i32, i32)) -> Result<()> {
-        let many = all.len() as i32;
-        let px = (0..h).flat_map(|row| all.iter().flat_map(move |shot| (0..w).map(move |n| if n == w - 1 { [255; 4] } else { shot.at((x + n).clamp(0, shot.w - 1), (y + row).clamp(0, shot.h - 1)) }))).collect();
-        Shot { w: w * many, h, px }.keep(name).map_err(Into::into)
-    }
-
-    /// Out of each kind of bar at each edge and back: pictures of its way, for somebody to look at.
-    #[test]
-    fn it_leaves_as_a_drop_and_goes_back_as_one() -> Result<()> {
-        if std::env::var_os("LUMBAK_SHOTS").is_none() {
-            return Ok(());
-        }
-        const SLOW: f32 = 5.0;
-        let only = std::env::var("LUMBAK_ONLY").unwrap_or_default();
-        for (look, edge) in [Kind::Islands, Kind::Base].into_iter().flat_map(|look| Edge::ALL.map(|edge| (look, edge))) {
-            if !format!("{look:?}-{edge:?}").contains(&only) {
-                continue;
-            }
-            let mut t = opened(look, edge, 1.0)?;
-            let docked = t.bar.big_at();
-            let settled = shots(&t.painter, &[&t.bar.screen], &[500])?;
-            let (mut free, flight) = off(&mut t, SLOW)?;
-            let face = t.bar.face();
-            let on = t.bar.screen.turn(Shape { x: face.middle, y: face.deep, w: 0.0, h: 0.0, r: 0.0 });
-            let part = if edge.stands() { (on.x as i32 - 150, on.y as i32 - 150, 300, 300) } else { (on.x as i32 - 200, on.y as i32 - 130, 400, 200) };
-            let times = [0.02, 0.06, 0.1, 0.15, 0.2, 0.25, 0.29, 0.31, 0.34, 0.4, 0.48, 0.6].map(|s| (s * SLOW * 1000.0) as u64);
-            let seen = shots(&t.painter, &[&t.bar.screen, &free.screen], &times)?;
-            let name = format!("{look:?}-{edge:?}").to_lowercase();
-            strip(&format!("{name}-out-a"), &[&settled[..], &seen[..6]].concat(), part)?;
-            strip(&format!("{name}-out-b"), &seen[6..], part)?;
-            seen[11].keep(&format!("{name}-free"))?;
-            drop(flight);
-            let _flight = free.drips(&t.painter, &mut t.bar, false, SLOW)?;
-            assert_eq!(free.at(), docked);
-            let times = [0.03, 0.07, 0.1, 0.13, 0.16, 0.19, 0.22, 0.26, 0.3, 0.36, 0.42, 0.49].map(|s| (s * SLOW * 1000.0) as u64);
-            let seen = shots(&t.painter, &[&t.bar.screen, &free.screen], &times)?;
-            strip(&format!("{name}-back-a"), &seen[..6], part)?;
-            strip(&format!("{name}-back-b"), &seen[6..], part)?;
         }
         Ok(())
     }
