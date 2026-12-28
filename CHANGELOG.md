@@ -28,6 +28,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The buttons with only an icon say what they are for when you rest on them, also in the quick settings, the mail and the Start menu.
 - Clicking an app whose preview is out leaves the preview there, instead of putting the app's name in its place.
 - lumbak's own notifications (a timer, a reminder, a colour copied) show its logo.
+- In the list of notifications, a card opens almost at once when you point at it, and only that one. Those of one app are a small stack, with how many there are and an arrow on the card itself.
 - A code copied from a notification stays out of Windows' clipboard history and of your other PCs, and is cleared from the clipboard after 30 seconds.
 
 ### Fixed
@@ -35,6 +36,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - In a narrow music block of the Start menu, the times no longer run into the buttons.
 - What a page calls its video can be a whole post, with several lines (on X, for one): it is now one line in the main pill, the player and the previews.
 - With liquid glass, menus, panels and notifications keep their edge and their shadow as they close, instead of losing them at once.
+- Moving the mouse fast over the notifications no longer leaves several open, nor makes them jump.
 - With several monitors, liquid glass shows the wallpaper behind it as it is, no longer stretched.
 
 ## 2.1.1

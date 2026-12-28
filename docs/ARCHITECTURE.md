@@ -249,20 +249,22 @@ there are is decided in `lumbak_core::toast`, with tests.
 **The notifications of one app** go together in the panels of Islands and Base, under the newest (`app/src/bar/stacks.rs`; which go together, who is
 on top and how many fit is `lumbak_core::stacks`, pure, with tests, and Windows 10's panel groups its own with it too). The Start menu's block of
 them stays a plain list.
-- *Folded*, a stack is its newest card, whole, with the edges of two at most behind it and a key that says how many more there are. Its cross clears
-  them all. One that comes takes the first's place there, unless that one is being answered.
-- *What unfolds it folds it, from the same place* (`Pieces::grown`). A panel that stands on the bar has its foot still, so the key is at the foot of
-  the stack and the cards come out over it; in one that hangs it is under the first card, and the rest come out under it. Beside a bar at a side the
-  panel stays where it was folded and grows to the side with more room (`Bar::stretched`). The key is as wide in both ways.
-- *One card* is an icon, the title, a line of the text and when it came. While the pointer is on it, its cross is there instead of the time; and once it has
-  stayed a moment (`stacks::Wait`), all of the card shows: its whole text, its buttons, the box to answer in. The others fold, and all of them once the pointer
-  is out of the panel; one that is being answered stays. The card is still under the pointer whatever opens or folds: one between it and what is still of the
-  panel, that would take it from there as it folds, waits for another time (`only`). What comes under a pointer that hasn't moved opens nothing. All of the
-  card is painted the first time it opens, and from then on how much shows is the compositor's (`compose::Sash`), on the panel's own spring, with the light
-  under the pointer on the same one. Not kept once the panel shuts.
-  There is always room left for one card, unless the bar is at a side of a low screen: there it stays a line.
+- *Folded*, a stack is its newest card, whole, with the edges of two at most peeking out under it and, on the card by the time, a small key: how many more
+  there are, and an arrow. Its cross clears them all. One that comes takes the first's place there, unless that one is being answered.
+- *What unfolds it folds it, from the same place* (`Pieces::grown`, `Pile::keyed`). A panel that stands on the bar has its foot still, so the cards come out
+  over the first, and the key is on the last of them, which is where the first was; in one that hangs it stays on the first card, and the rest come out under it.
+  Beside a bar at a side the panel stays where it was folded and grows to the side with more room (`Bar::stretched`). The key is as wide in both ways.
+- *One card* is an icon, the title, a line of the text and when it came. While the pointer is on it, its cross is there instead of the time; and once it is
+  still there (`stacks::Wait`: 50 ms, which begin again while the pointer goes on by more than 8 px, up to 160 ms in all), all of the card shows: its whole
+  text, its buttons, the box to answer in. One is open at most, the one under the pointer: opening it folds the other in the same change, and out of the list
+  it folds too; one that is being answered stays. A pointer that goes fast over them opens none, and what was on its way turns round from where it is.
+- *The card stays under the pointer.* When the one that folds is between it and the end of the panel that is still, the panel keeps some of that room free at that end
+  (`core::stacks::slack`, `Pieces::slack`), no more than it takes, until the pointer leaves the list. What comes under a pointer that hasn't moved opens nothing, and
+  a click on a button that has only just come under it is one on its card (`Bar::aimed_at`). All of the card is painted the first time it opens, and
+  from then on how much shows is the compositor's (`compose::Sash`), on the panel's own spring, with the light under the pointer on the same one. Not kept once the
+  panel shuts. There is always room left for one card, unless the bar is at a side of a low screen: there it stays a line.
 - *Room*: stacks are counted folded, as many as fit up to ten; one that is unfolded has what is left, the one unfolded first before the others, and
-  nothing else gives way. What doesn't fit is told in the key ("See fewer · 5 more"). With no room for even one more, the key only says how many there are.
+  nothing else gives way, nor does how many show depend on which card is open. What doesn't fit is told in the key ("+5" by the arrow). With no room for even one more, it only says how many there are.
   Which are unfolded is forgotten as the panel shuts.
 - *The key by the word* turns do-not-disturb on and off: the same state as the quick settings' tile (`Mind::quieted`, `Mind::turn_quiet`), wherever it was
   changed. While it is on, that line is there with no notifications too, for it is where it is turned off; once off, until the panel shuts.

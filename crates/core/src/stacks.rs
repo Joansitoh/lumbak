@@ -1,6 +1,12 @@
 //! The notifications of our own looks, one app's together: which go in a stack, which of them is on top, and how many more an
 //! unfolded one shows. Only decides: `app/src/bar/stacks.rs` paints and moves them. Windows 10's list groups them by [`of`] too.
 
+use std::time::Duration;
+
+/// How far the pointer may go up or down on a card and be still, px at 100 %; and how long it can be on one card without being still.
+pub const STILL: f32 = 8.0;
+const LONGEST: Duration = Duration::from_millis(160);
+
 /// The places of those with the same sender together, in the order they come: the newest first, and the stacks by their newest.
 pub fn of<T: PartialEq>(senders: &[T]) -> Vec<Vec<usize>> {
     let mut stacks: Vec<Vec<usize>> = Vec::new();
@@ -37,6 +43,18 @@ pub fn shown(under: &[Vec<f32>], unfolded: &[usize], mut room: f32) -> (Vec<usiz
     (shown, room)
 }
 
+/// Whether the pointer goes on resting on a card, `moved` times [`STILL`] from where that began and so long since it came to it: one on its
+/// way to another opens none of those between, and one that is slow opens what it is on.
+pub fn rests(moved: f32, since: Duration) -> bool {
+    moved.abs() <= 1.0 || since >= LONGEST
+}
+
+/// How much to keep free at the end of the list that is still for a card that is to be `more` px higher to stay under the pointer, which
+/// is `reach` px from its other end: with `gone` px less between the card and that end, all of it goes that way.
+pub fn slack(gone: f32, reach: f32, more: f32) -> f32 {
+    (gone - reach.max(0.0) - more).max(0.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -61,6 +79,19 @@ mod tests {
             stack
         };
         assert_eq!([with(Some(5)), with(Some(0)), with(Some(3)), with(None)], [vec![5, 0, 2], vec![0, 2, 5], vec![0, 2, 5], vec![0, 2, 5]]);
+    }
+
+    #[test]
+    fn the_pointer_rests_once_it_is_still_or_slow() {
+        let ms = Duration::from_millis;
+        assert!(rests(0.0, ms(0)) && rests(-1.0, ms(20)) && !rests(1.1, ms(20)) && !rests(-9.0, ms(159)) && rests(-9.0, ms(160)));
+    }
+
+    /// A card 64 high, the pointer 20 from its top, the end that is still at its foot.
+    #[test]
+    fn only_what_would_take_it_from_the_pointer_is_kept_free() {
+        assert_eq!([slack(0.0, 20.0, 0.0), slack(100.0, 20.0, 100.0), slack(100.0, 20.0, 80.0)], [0.0; 3]);
+        assert_eq!((slack(100.0, 20.0, 30.0), slack(100.0, 0.0, 0.0), slack(100.0, -3.0, 0.0), slack(100.0, f32::INFINITY, 0.0)), (50.0, 100.0, 100.0, 0.0));
     }
 
     #[test]

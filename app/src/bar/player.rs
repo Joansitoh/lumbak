@@ -249,6 +249,9 @@ impl Bar {
             Spot::Settings => return Some(say("Notification settings", "Ajustes de notificaciones")),
             _ => {}
         }
+        if let Spot::Group(id) = spot {
+            return self.pile_says(id);
+        }
         self.player.as_ref()?;
         Some(match spot {
             Spot::Back => say("Back", "Atrás"),

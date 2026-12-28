@@ -3,6 +3,7 @@
 use crate::glass::{Shape, Swing};
 use lumbak_core::spring::Motion;
 use std::cell::RefCell;
+use std::time::Instant;
 use windows::UI::Composition::{CompositionRoundedRectangleGeometry, SpriteVisual};
 use windows::core::{Result, h};
 use windows_numerics::Vector2;
@@ -23,6 +24,11 @@ impl Sash {
         outline.SetCornerRadius(Vector2 { X: at.r, Y: at.r })?;
         card.SetClip(&comp.CreateGeometricClipWithGeometry(&outline)?)?;
         Ok(Sash { outline, wide: at.w, high: RefCell::new((at.h, Motion::rest(at.h))) })
+    }
+
+    /// How high it is now, on its way or not.
+    pub fn is_high(&self) -> f32 {
+        self.high.borrow().1.value(Instant::now())
     }
 
     /// So high, as `swing` says: what is under the card makes room on the same one.

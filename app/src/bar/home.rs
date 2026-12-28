@@ -106,13 +106,14 @@ pub type Noted<'a> = (u32, &'a str, &'a str, &'a str, &'a Extra, &'a str, System
 
 /// How the card of one is: what its cross does; all of it shows, or its first line; whether the cross stays at the card's foot, which is what
 /// is still in a panel that grows up; and whether the pointer is on it. In a `block` of the Start menu all it can be asked shows, with a line
-/// of its text.
+/// of its text. And whether the key of its stack is on it, under when it came.
 pub(super) struct Card {
     pub cross: Spot,
     pub open: bool,
     pub up: bool,
     pub near: bool,
     pub block: bool,
+    pub keyed: bool,
 }
 
 /// What is over the notifications: in a panel that is about them, the day and how many there are; in the main pill's, that they are;
@@ -380,10 +381,10 @@ pub(super) enum Key {
     Tools(u32),
     /// With so many rows of parts: with others, another takes its place.
     Note(u32, usize),
-    /// Of a stack of them (`stacks.rs`), by whose they are: the edges of those behind; what unfolds it, by what it says; and what is in
+    /// Of a stack of them (`stacks.rs`), by whose they are: the edges of those behind; what unfolds it, by what it says and whether it is; and what is in
     /// its place once its app is turned off.
     Behind(String),
-    More(String, String),
+    More(String, String, bool),
     Off(String),
     /// In blocks of the Start menu, of the timer: its ring; and what starts one.
     Dial(Color),
@@ -487,13 +488,17 @@ pub(super) struct Pieces {
     pub piles: Vec<super::stacks::Pile>,
     pub unfolded: Vec<String>,
     pub grown: (f32, bool),
-    /// The notifications of which all shows, and the one the pointer is on. The one it rested on last, what is waited for (`stacks::Wait`), and
-    /// the one that is to open, with how far it can move and still be under the pointer.
-    pub full: Vec<u32>,
+    /// The notification of which all shows, and how much of the panel is kept free for what is under the pointer to stay there. The one the
+    /// pointer is on, the one it rested on last, and what is waited for (`stacks::Wait`). And the one that is to open, or none, with how far
+    /// from the pointer its end is that moves.
+    pub full: Option<u32>,
+    pub slack: f32,
     pub near: Option<u32>,
     pub rested: Option<u32>,
     pub wait: Option<super::stacks::Wait>,
-    pub asked: Option<(u32, f32)>,
+    pub asked: Option<(Option<u32>, f32)>,
+    /// When it opened.
+    pub since: Option<Instant>,
     /// Under the pointer, over what a click would land on; and that.
     light: Plate,
     hot: Option<Spot>,
@@ -651,7 +656,7 @@ impl Pieces {
         let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, parts: Vec::new(), timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, piles: Vec::new(), unfolded: Vec::new(), grown: (0.0, false), full: Vec::new(), near: None, rested: None, wait: None, asked: None, light, hot: None })
+        Ok(Pieces { stand, parts: Vec::new(), timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, piles: Vec::new(), unfolded: Vec::new(), grown: (0.0, false), full: None, slack: 0.0, near: None, rested: None, wait: None, asked: None, since: None, light, hot: None })
     }
 
     /// Where the light goes for `spot` of those (`Bar::spots`): they count from the panel's top, and it from its foot.
@@ -663,7 +668,8 @@ impl Pieces {
     /// to write in show by themselves that they have it.)
     pub fn point(&mut self, spots: &[(Shape, Spot)], spot: Option<Spot>) -> Result<()> {
         // (On a card, its keys come where it says when it came.)
-        let near = spot.and_then(card_of);
+        // (The key of a stack is on one of its cards.)
+        let near = spot.and_then(|spot| if let Spot::Group(id) = spot { self.piles.iter().find_map(|p| p.key_on(id, self.grown.1)) } else { card_of(spot) });
         let was = std::mem::replace(&mut self.near, near);
         if was != near {
             for part in &self.parts {
@@ -909,10 +915,14 @@ impl Bar {
             self.aside_of(panel).parts = parts;
             return turned;
         }
-        if was != high || moved {
+        // (With the glass as it was, its last swing is one of long ago: what is moved by that would begin again from where it was then.)
+        let swing = if was != high || moved {
             self.lay()?;
-        }
-        let (swing, way) = (self.glass_of(panel).swing(), super::joined::turns(&old, &parts, home.shown, px(40.0)));
+            self.glass_of(panel).swing()
+        } else {
+            Swing::alone()
+        };
+        let (swing, way) = (swing, super::joined::turns(&old, &parts, home.shown, px(40.0)));
         self.slides(&piles, &mut parts, &mut old, high, swing)?;
         let after = self.edgeward(if high > was { px(10.0) } else { -px(10.0) });
         let spots = std::mem::take(&mut self.spots);
@@ -1221,7 +1231,7 @@ impl Bar {
             }
         }
         let (w, h) = (px(34.0), px(32.0));
-        let at = (wide - px(8.0) - w, y + ((low - h) / 2.0).round() + if card.up { high - low } else { 0.0 });
+        let at = (wide - px(8.0) - w, y + if card.keyed { px(3.0) } else { ((low - h) / 2.0).round() } + if card.up { high - low } else { 0.0 });
         told.show(Key::Tools(id), at, (w, h), format!("{:?}", card.cross), &mut |dc, spots| {
             spots.push((sign(dc, glyph, scale, 0.0, 0.0, "\u{E711}")?, card.cross));
             Ok(())
@@ -1457,7 +1467,7 @@ impl Bar {
             Kind::Notes => {
                 self.news((0.0, 0.0, wide), Top::Block, (None, true), &mut told)?;
                 home.notes.iter().take(MANY).try_fold(px(NEWS), |y, note| {
-                    let card = Card { cross: Spot::Dismiss(note.0), open: true, up: false, near: true, block: true };
+                    let card = Card { cross: Spot::Dismiss(note.0), open: true, up: false, near: true, block: true, keyed: false };
                     self.note(painter, note, card, icons, (0.0, y, wide), &mut told).map(|high| y + high + px(4.0))
                 })?
             }

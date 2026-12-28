@@ -2407,8 +2407,8 @@ Copiar
 Copied
 Copiado
 
-notification
-notificação
+See all
+Ver todas
 
 See fewer
 Ver menos

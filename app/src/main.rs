@@ -4277,7 +4277,7 @@ fn run() -> Result<()> {
                                 continue;
                             }
                             Some(Hit::Home(spot)) => {
-                                let now = Instant::now();
+                                let (spot, now) = (bars[i].aimed_at(spot), Instant::now());
                                 match spot {
                                     // The music opens the big player (a flat bar has none, nor has the Start menu: there its app comes, below).
                                     // (Free on the screen it is there already, and shows where.)

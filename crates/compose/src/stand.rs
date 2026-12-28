@@ -193,6 +193,11 @@ impl Piece {
         self.up.borrow().0
     }
 
+    /// Where its top is now, on its way or not.
+    pub fn is_up(&self) -> f32 {
+        self.up.borrow().1.value(Instant::now())
+    }
+
     /// How far from the stand's left it is, or is going to be.
     pub fn goes_across(&self) -> f32 {
         self.x.borrow().0
