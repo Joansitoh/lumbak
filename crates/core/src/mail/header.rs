@@ -279,7 +279,7 @@ fn sender(raw: &[u8], decode: Decode) -> (String, String) {
 }
 
 /// `Mon, 21 Dec 2026 09:55:06 -0600`, also as it was written of old, in seconds since 1970.
-fn date(text: &str) -> Option<i64> {
+pub(super) fn date(text: &str) -> Option<i64> {
     const MONTHS: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
     let mut parts = text.split('(').next()?.split([' ', '\t', ',']).filter(|p| !p.is_empty()).peekable();
     parts.next_if(|p| p.starts_with(|c: char| c.is_ascii_alphabetic())); // the day of the week

@@ -419,6 +419,8 @@ pub struct Settings {
     pub pill_notifications: bool,
     /// They show over a full-screen app too, each on its card alone.
     pub notices_full_screen: bool,
+    /// A new message in one of the mailboxes is a notification of lumbak's own.
+    pub mail_notices: bool,
     pub pill_media: bool,
     pub pill_waves: bool,
     /// Who sings it is written under the song's name.
@@ -570,6 +572,7 @@ impl Default for Settings {
             overflow: Overflow::default(),
             pill_notifications: true,
             notices_full_screen: true,
+            mail_notices: true,
             pill_media: true,
             pill_waves: true,
             pill_artist: true,
@@ -856,6 +859,7 @@ impl Settings {
             },
             pill_notifications: t.flag("pill_notifications").unwrap_or(d.pill_notifications),
             notices_full_screen: t.flag("notices_full_screen").unwrap_or(d.notices_full_screen),
+            mail_notices: t.flag("mail_notices").unwrap_or(d.mail_notices),
             pill_media: t.flag("pill_media").unwrap_or(d.pill_media),
             pill_waves: t.flag("pill_waves").unwrap_or(d.pill_waves),
             pill_artist: t.flag("pill_artist").unwrap_or(d.pill_artist),
@@ -1018,6 +1022,7 @@ impl Settings {
             ("overflow", text(if self.overflow == Overflow::Scroll { "scroll" } else { "compress" })),
             ("pill_notifications", Value::Bool(self.pill_notifications)),
             ("notices_full_screen", Value::Bool(self.notices_full_screen)),
+            ("mail_notices", Value::Bool(self.mail_notices)),
             ("pill_media", Value::Bool(self.pill_media)),
             ("pill_waves", Value::Bool(self.pill_waves)),
             ("pill_artist", Value::Bool(self.pill_artist)),
@@ -1267,6 +1272,7 @@ mod tests {
             overflow: Overflow::Scroll,
             pill_notifications: false,
             notices_full_screen: false,
+            mail_notices: false,
             pill_media: false,
             pill_waves: false,
             pill_artist: false,

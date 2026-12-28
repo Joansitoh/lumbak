@@ -3,12 +3,14 @@
 //!
 //! To read it the mailbox is opened with EXAMINE, in which nothing can be changed, and the headers are read with BODY.PEEK, which marks
 //! nothing as read. Only [`change`] opens it to write, for what the user does to one message. Of a list only `From`, `Subject`, `Date` and the flags are asked for ([`read`]); and of the one message that the
-//! user opens, its beginning ([`open`]).
+//! user opens, its beginning ([`open`]). Hearing of the ones that come as they come is [`ear`]'s.
 use super::body::{self, Body, CAP};
 use super::header::{self, Decode};
 use super::{Change, Fail, Inbox, Message, wipe};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+
+pub mod ear;
 
 /// The server's end of the line.
 pub trait Wire {
@@ -145,10 +147,12 @@ struct Talk<'a> {
     asked: u32,
     /// How long a piece can be.
     piece: usize,
+    /// It was said by the way that there are more messages.
+    grew: bool,
 }
 
 impl<'a> Talk<'a> {
-    fn new(wire: &'a mut dyn Wire) -> Self { Talk { wire, came: Vec::new(), all: 0, asked: 0, piece: PIECE } }
+    fn new(wire: &'a mut dyn Wire) -> Self { Talk { wire, came: Vec::new(), all: 0, asked: 0, piece: PIECE, grew: false } }
 
     /// The next thing the server says, whole.
     fn next(&mut self) -> Result<Vec<u8>, Fail> {
@@ -202,6 +206,7 @@ impl<'a> Talk<'a> {
                 if word(rest).0.eq_ignore_ascii_case(b"BYE") {
                     return Err(Fail::Busy);
                 }
+                self.grew |= exist(rest).is_some();
                 each(rest);
             } else if start == tag.as_bytes() {
                 let (end, why) = word(rest);
@@ -466,10 +471,28 @@ fn is(token: &Token, word: &[u8]) -> bool { matches!(token, Token::Word(w) if w.
 /// `12 FETCH (UID 5 FLAGS (\Seen) BODY[…] {60}…)`: the message's number, whether it is unread, and its header. None: it is
 /// something else, or it says less (a server may tell of flags that nobody asked about).
 fn fetched(line: &[u8]) -> Option<(u32, bool, Cow<'_, [u8]>)> {
+    let said = said(line)?;
+    Some((said.id?, said.unread?, said.raw?))
+}
+
+/// What a FETCH says of a message, of all that may be asked for.
+#[derive(Default)]
+struct Said<'a> {
+    id: Option<u32>,
+    unread: Option<bool>,
+    /// When its server had it, in seconds since 1970.
+    at: Option<i64>,
+    /// Its header or some of it, or all of it; and its text alone.
+    raw: Option<Cow<'a, [u8]>>,
+    text: Option<Cow<'a, [u8]>>,
+}
+
+fn said(line: &[u8]) -> Option<Said<'_>> {
     let mut tokens = Tokens(line);
     tokens.nth(1).filter(|t| is(t, b"FETCH"))?;
     tokens.next().filter(|t| *t == Token::Open)?;
-    let (mut id, mut unread, mut raw) = (None, None, None);
+    let mut all = Said::default();
+    let starts = |key: &[u8], with: &[u8]| key.get(..with.len()).is_some_and(|k| k.eq_ignore_ascii_case(with));
     while let Token::Word(key) = tokens.next()? {
         match tokens.next()? {
             Token::Open => {
@@ -482,15 +505,18 @@ fn fetched(line: &[u8]) -> Option<(u32, bool, Cow<'_, [u8]>)> {
                     }
                 }
                 if key.eq_ignore_ascii_case(b"FLAGS") {
-                    unread = Some(!seen);
+                    all.unread = Some(!seen);
                 }
             }
-            Token::Word(n) if key.eq_ignore_ascii_case(b"UID") => id = number(n),
-            Token::Text(text) if key.get(..5).is_some_and(|k| k.eq_ignore_ascii_case(b"BODY[")) => raw = Some(text),
+            Token::Word(n) if key.eq_ignore_ascii_case(b"UID") => all.id = number(n),
+            // (`17-Jul-2026 02:44:25 -0700`: as in a header, but for its lines.)
+            Token::Text(at) if key.eq_ignore_ascii_case(b"INTERNALDATE") => all.at = header::date(&String::from_utf8_lossy(&at).replacen('-', " ", 2)),
+            Token::Text(text) if starts(key, b"BODY[TEXT]") => all.text = Some(text),
+            Token::Text(text) if starts(key, b"BODY[") => all.raw = Some(text),
             _ => {}
         }
     }
-    Some((id?, unread?, raw?))
+    Some(all)
 }
 
 #[cfg(test)]
@@ -502,15 +528,15 @@ mod tests {
 
     /// A server that says what it has after each thing it is sent (the first, before any), some bytes at a time; and what it
     /// was sent.
-    struct Script {
+    pub(super) struct Script {
         says: Vec<Vec<u8>>,
-        ready: Vec<u8>,
+        pub(super) ready: Vec<u8>,
         by: usize,
-        sent: Vec<String>,
+        pub(super) sent: Vec<String>,
     }
 
     impl Script {
-        fn new(says: &[&str], by: usize) -> Script {
+        pub(super) fn new(says: &[&str], by: usize) -> Script {
             let mut says: Vec<Vec<u8>> = says.iter().map(|s| s.as_bytes().to_vec()).collect();
             Script { ready: says.remove(0), says, by, sent: Vec::new() }
         }
@@ -817,7 +843,7 @@ mod tests {
                 seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                 noise.extend_from_slice(PIECES[(seed >> 16) as usize % PIECES.len()]);
             }
-            _ = (whole(&noise, PIECE), numbering(&noise), fetched(&noise), unseen(&noise), exist(&noise), later(&noise));
+            _ = (whole(&noise, PIECE), numbering(&noise), said(&noise).is_some(), unseen(&noise), exist(&noise), later(&noise));
             _ = fetched(&[b"1 FETCH (", &noise[..]].concat());
             _ = [&b"From: "[..], b"Subject: ", b"Date: "].map(|name| header::read(&[name, &noise].concat(), &latin));
         }

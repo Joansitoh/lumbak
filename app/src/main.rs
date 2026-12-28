@@ -38,7 +38,7 @@
 //!   --fake-ai               the same of the AI widget: made-up plans of many providers (some 57 s; with `--settings 4` its page follows it; see
 //!                           `ai::pretend`). No sign-in is read and nobody is asked, as in any trial
 //!   --fake-mail             the same of the mailboxes: made-up ones are read, added and taken away, how many messages there are is said on
-//!                           stderr, and the first bar shows them and opens two (some 40 s). In any trial no real mailbox is read, nor its password
+//!                           stderr, the first bar shows them and opens two, and new ones tell of themselves (some 60 s). In any trial no real mailbox is read, nor its password
 //!   --fake-vault [open|locked|many]  a trial of the passwords' subview: made-up managers, none yet, one open, one locked, or two, which take
 //!                           a moment to answer all that is asked of them (what is to be written is in `fake_vault`). In any trial no real
 //!                           vault is opened, and nothing is copied
@@ -310,6 +310,8 @@ const WM_LOAD: u32 = WM_APP + 11;
 const WM_AI: u32 = WM_APP + 35;
 /// Posted when a mailbox has been read or tried (see `mail`), with a trial's step or 0.
 const WM_MAIL: u32 = WM_APP + 95;
+/// Posted when there are other notifications of new mail (see `mail::Mail::has_news`).
+const WM_MAIL_NEWS: u32 = WM_APP + 101;
 /// Posted when the devices have been asked for their battery (see `devices`), with a trial's step or 0.
 const WM_DEVICES: u32 = WM_APP + 59;
 /// Posted when Windows says something else of the call going on (see `talk`); and by its trial, with its step.
@@ -935,6 +937,44 @@ fn mails_kept(chosen: &Settings, keep: Option<&std::path::Path>, sheet: Option<&
     sheet.map_or(Ok(()), |open| open.tell(painter, chosen))
 }
 
+/// The message that notification is of is opened in the quick settings' mail; or the list, by the one that stands for several.
+fn mail_opens(bars: &mut [Bar], i: usize, painter: &Painter, opened: &mut Option<(HWND, HWND)>, (mails, id): (&mut mail::Mail, u32), (mind, heard, tuned): (&mut Mind, Option<status::Sound>, &Tuned)) -> Result<()> {
+    let told = mails.told(id).map(|(of, message)| (of.clone(), message.clone()));
+    // (The looks of Windows have no such panel: there it is the mailbox on the web, of a provider that is known.)
+    if bars[i].flat() {
+        mail::put_away(&[id]);
+        if let Some(provider) = told.as_ref().and_then(|(of, _)| of.provider()) {
+            if TRIAL.load(Relaxed) { eprintln!("would open a mailbox on the web") } else { wins::launch(provider.web) }
+        }
+        return Ok(());
+    }
+    clear(bars, i, opened)?;
+    bars[i].quick_view(lumbak_core::quick::Tile::Mail);
+    if let Some((of, message)) = &told {
+        bars[i].mail_reads(of, message);
+    }
+    open_quick(&mut bars[i], painter, mind, heard, tuned)?;
+    if !TRIAL.load(Relaxed) {
+        post(WM_KEYBOARD);
+    }
+    Ok(())
+}
+
+/// The mailboxes are listened to as the options say; up to where each was told is written down, and there is word of other notifications.
+/// The end of each turn of the loop.
+fn mails_heard(mails: &mut mail::Mail, chosen: &Settings, mind: &Mind, pins: &mut State, keep: Option<&std::path::Path>) {
+    mails.listens(chosen.mail_notices, false, mind.mail_off());
+    if let Some(marks) = mails.marks().filter(|marks| *marks != pins.mail_marks) {
+        pins.mail_marks = marks;
+        if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| pins.save(dir))) {
+            eprintln!("lumbak: up to where the mail was told wasn't written down: {e}");
+        }
+    }
+    if mails.has_news() {
+        post(WM_MAIL_NEWS);
+    }
+}
+
 /// The key the mouse's back button is told as: a keyboard's own.
 const BACK: usize = 0xA6;
 
@@ -1237,7 +1277,7 @@ impl Mind {
     fn notice(&self, now: Instant) -> Option<bar::Notice<'_>> {
         let note = self.state.notified(now)?;
         let held = self.held.iter().flatten().find(|n| n.id == note.id);
-        Some(bar::Notice { note, name: held.map_or("lumbak", |n| &n.app_name), extra: held.map(|n| &*n.extra).or_else(|| self.off_extra(note)), more: self.state.more(), until: self.state.until() })
+        Some(bar::Notice { note, name: held.map_or(if mail::is(note.id) { say("Mail", "Correo") } else { "lumbak" }, |n| &n.app_name), extra: held.map(|n| &*n.extra).or_else(|| self.off_extra(note)), more: self.state.more(), until: self.state.until() })
     }
 
     /// What the pill's panel shows now.
@@ -2264,6 +2304,9 @@ fn run() -> Result<()> {
     let own_plans = !trial && !args.iter().any(|a| a.starts_with("--fake"));
     let mut ais = ai::Ais::watch(&mut chosen, own_plans, has("--fake-ai"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_AI, WPARAM(step), LPARAM(0)) });
     let mut mails = mail::Mail::watch(&mut chosen, own_plans, has("--fake-mail"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_MAIL, WPARAM(step), LPARAM(0)) });
+    if own_plans {
+        mails.remembers(&pins.mail_marks);
+    }
     let mut mail_seen = mail_view::Seen::default();
     let mut vaults: Box<dyn vault_view::Holds> = if has("--fake-vault") { Box::new(fake_vault::Fake::begin(after("--fake-vault").map_or("", |how| how))) } else { Box::new(vaults::Vaults::watch(Real::of(&args), &data, chosen.vault_lock, || post(WM_VAULT))) };
     let mut vault_seen = vault_view::Seen::default();
@@ -3092,9 +3135,16 @@ fn run() -> Result<()> {
                 noted.changed();
             } else if m.hwnd.is_invalid() && m.message == WM_MEDIA {
                 playing.changed();
-            } else if m.hwnd.is_invalid() && m.message == WM_NOTES_READ {
-                noted.came();
+            } else if m.hwnd.is_invalid() && (m.message == WM_NOTES_READ || m.message == WM_MAIL_NEWS && mind.held.is_some()) {
+                if m.message == WM_NOTES_READ {
+                    noted.came();
+                }
                 let mut list = NOTES.lock().unwrap().clone().unwrap_or_default();
+                // (Those of new mail are ours, among the others by when they came.)
+                if mails.notes().next().is_some() {
+                    list.extend(mails.notes().cloned());
+                    list.sort_by_key(|n| std::cmp::Reverse(n.when));
+                }
                 calls::notes(list.iter().map(|n| (n.id, &n.app[..])));
                 if !fake {
                     mind.quieted(notes::quieted());
@@ -3112,12 +3162,22 @@ fn run() -> Result<()> {
                     bar.answer_goes_on(is);
                     goes_on = list.iter().find(|n| n.id == is).filter(|new| mind.state.goes_on(was, told(new), now)).map(|n| n.id);
                 }
-                for new in mind.held.iter().flat_map(|held| list.iter().rev().filter(|n| goes_on != Some(n.id) && !held.iter().any(|h| h.id == n.id))) {
+                let new: Vec<&notes::Note> = mind.held.iter().flat_map(|held| list.iter().rev().filter(|n| goes_on != Some(n.id) && !held.iter().any(|h| h.id == n.id))).collect();
+                for new in new.iter().filter(|n| !mail::is(n.id)) {
                     mind.state.note(told(new), now);
+                }
+                // (Of new mail one card at most, for all that is told there and what has just come.)
+                let mut new: Vec<u32> = new.iter().map(|n| n.id).filter(|id| mail::is(*id)).collect();
+                if !new.is_empty() {
+                    new.extend(list.iter().map(|n| n.id).filter(|id| mail::is(*id) && !new.contains(id) && mind.state.tells(*id)).collect::<Vec<_>>());
+                    if let Some(one) = mails.on_pill(&new) {
+                        mind.state.keep(|id| !mail::is(id) || id == one.id, now);
+                        mind.state.note(one, now);
+                    }
                 }
                 list.iter().filter(|n| n.extra.call).for_each(|n| mind.state.rings(n.id, now));
                 // One put away elsewhere leaves the pill too.
-                mind.state.keep(|id| id == OURS || list.iter().any(|n| n.id == id), now);
+                mind.state.keep(|id| id == OURS || list.iter().any(|n| n.id == id || id == mail::MANY && mail::is(n.id)), now);
                 if talks.notes(&list) {
                     post(WM_TALK);
                 }
@@ -3157,6 +3217,8 @@ fn run() -> Result<()> {
                     }
                     // While the volume's slider is held the pointer says how loud: what was read is a moment old.
                     let held = bars.iter().any(|b| b.holds(Spot::Volume));
+                    let through = quick::AROUND.lock().unwrap_or_else(PoisonError::into_inner).0.clone();
+                    mails.moved(through.internet.then_some(through.name));
                     heard = match (heard, now) {
                         (Some(shown), Some(s)) if held => Some(status::Sound { volume: shown.volume, ..s }),
                         _ => now,
@@ -3663,7 +3725,13 @@ fn run() -> Result<()> {
                         // A window of its own: open already, it comes to the front.
                         // Of a notification.
                         (Act::Clear(spot), _) => silence::clear(spot, &mind.held, (fake, trial)),
-                        (Act::Hush(id), _) => mind.hush(id, bars[i].noticed(), (fake, trial)),
+                        (Act::Hush(id), _) => {
+                            mind.hush(id, bars[i].noticed(), (fake, trial));
+                            if mail::is(id) {
+                                chosen.mail_notices = false;
+                                mails_kept(&chosen, keep, sheet.as_mut(), &painter)?;
+                            }
+                        }
                         (Act::Notices, _) if trial => eprintln!("would do: {act:?}"),
                         (Act::Notices, _) => wins::launch("ms-settings:notifications"),
                         (Act::Settings, _) => Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, tab)?,
@@ -4316,8 +4384,15 @@ fn run() -> Result<()> {
                                     // What it shows is made up, or this is a trial: Windows must not hear of it.
                                     // From its card, or from its menu.
                                     Spot::Dismiss(_) | Spot::Forget(_) => silence::clear(spot, &mind.held, (fake, trial)),
-                                    Spot::Allow | Spot::Act(OURS, _) => mind.unhush(),
+                                    Spot::Allow | Spot::Act(OURS, _) => {
+                                        if mind.mail_off() {
+                                            chosen.mail_notices = true;
+                                            mails_kept(&chosen, keep, sheet.as_mut(), &painter)?;
+                                        }
+                                        mind.unhush();
+                                    }
                                     Spot::Tile(lumbak_core::quick::Tile::Quiet) => mind.turn_quiet(&mut tuned),
+                                    Spot::Clear if mail::clear(&mind.held) => {}
                                     Spot::Clear | Spot::Manage if fake || trial => {
                                         eprintln!("would do: {spot:?}");
                                         if fake {
@@ -4336,6 +4411,12 @@ fn run() -> Result<()> {
                                     }
                                     Spot::End => mind.state.timer = None,
                                     // (If its program comes forward, the panel goes as the keyboard does.)
+                                    Spot::Note(id) if mail::is(id) => {
+                                        mail_opens(&mut bars, i, &painter, &mut opened, (&mut mails, id), (&mut mind, heard, &tuned))?;
+                                        leaving = false;
+                                        tuning.changed();
+                                    }
+                                    Spot::Act(id, n) if mail::is(id) => mails.pressed(id, n),
                                     Spot::Note(id) => press(&mind.held, id, notes::Part::Body, fake),
                                     Spot::Act(id, n) => press(&mind.held, id, notes::Part::Button(n), fake),
                                     Spot::Answer(id) => {
@@ -4577,7 +4658,13 @@ fn run() -> Result<()> {
                             Some(Hit::Pill) if noted && shown != Some(Panel::Home) => {
                                 let now = Instant::now();
                                 if let Some(seen) = mind.state.notified(now).map(|n| n.id) {
-                                    press(&mind.held, seen, notes::Part::Body, fake);
+                                    if mail::is(seen) {
+                                        mail_opens(&mut bars, i, &painter, &mut opened, (&mut mails, seen), (&mut mind, heard, &tuned))?;
+                                        leaving = false;
+                                        tuning.changed();
+                                    } else {
+                                        press(&mind.held, seen, notes::Part::Body, fake);
+                                    }
                                     mind.state.away(seen, now);
                                 }
                                 mind.speak(&painter, &mut bars, &mut icons)?;
@@ -4816,6 +4903,7 @@ fn run() -> Result<()> {
                 bars.iter_mut().for_each(|bar| bar.mail(&mails));
                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
             }
+            mails_heard(&mut mails, &chosen, &mind, &mut pins, (!trial || has("--data")).then_some(&*data));
             let vault = vault_seen.look(&mut bars, &mut *vaults);
             if vault.tell {
                 bars.iter_mut().for_each(|bar| bar.vaults(&*vaults));

@@ -1382,7 +1382,7 @@ impl Plan<'_> {
                 if ours { end } else { self.note(say("This look doesn't show the music on the bar.", "Este estilo no muestra la música en la barra."), x, end, inner)? }
             }
             Tab::Notices => {
-                let end = self.rows(x, y, inner, &[
+                let mut rows = vec![
                     (
                         say("Show new ones", "Mostrar las nuevas"),
                         say("They come out of the bar for a few seconds.", "Salen de la barra unos segundos."),
@@ -1401,7 +1401,17 @@ impl Plan<'_> {
                         Control::Switch(chosen.notices_full_screen, Some(with(&|s| s.notices_full_screen ^= true))),
                         ours && chosen.pill_notifications,
                     ),
-                ])?;
+                ];
+                // (With no mailbox there is nothing to tell.)
+                if !chosen.mail_boxes.is_empty() {
+                    rows.push((
+                        say("New mail", "Correo nuevo"),
+                        say("From your mailboxes. Each stays in the list until you read it.", "De tus buzones. Cada uno queda en la lista hasta que lo leas."),
+                        Control::Switch(chosen.mail_notices, Some(with(&|s| s.mail_notices ^= true))),
+                        true,
+                    ));
+                }
+                let end = self.rows(x, y, inner, &rows)?;
                 let end = self.rows(x, end + self.px(14.0), inner, &[
                     (
                         say("Where they are", "Dónde están"),

@@ -5,9 +5,11 @@
 //! so none to fall back to. Windows' own sockets look at the certificate and its name, and with anything wrong in it there is
 //! no connection. What fails is said by its kind, with nothing of what was read.
 //!
-//! Everything here blocks, for [`WITHIN`] at most: on a thread of its own.
+//! Everything here blocks, for [`WITHIN`] at most: on a thread of its own. But for [`Live`], a line that is left open to hear of what
+//! comes: while it is quiet nobody waits on it, it is Windows that tells ([`Live::waits`]).
 use crate::vault;
 use lumbak_core::mail::body::Body;
+use lumbak_core::mail::imap::ear::{self, Ear, Mark, News, Wants};
 use lumbak_core::mail::imap::{self, Wire};
 use lumbak_core::mail::{Change, Fail, Inbox, Mailbox, PORT, Secret};
 use std::sync::mpsc::{Receiver, channel};
@@ -62,12 +64,72 @@ pub fn change(of: &Mailbox, password: &Secret, which: (Option<u32>, u32), what: 
     imap::change(&mut line, &of.users(), password.text(), which, what)
 }
 
+/// What was asked of whoever listens.
+#[derive(Clone)]
+pub struct Asks {
+    /// Up to where it was told. None: never.
+    pub known: Option<Mark>,
+    pub codes: bool,
+    /// Those told that are still to be seen.
+    pub told: Vec<u32>,
+}
+
+impl Asks {
+    fn wants(&self) -> Wants<'_> { Wants { now: crate::ai::now(), decode: &text, codes: self.codes, told: &self.told } }
+}
+
+/// A mailbox that says by itself when something comes to it.
+pub struct Live {
+    line: Line,
+    ear: Ear,
+}
+
+/// Listen to it: what has come since it was last told, up to where that is, and the line; none, if its server doesn't tell by itself.
+pub fn listen(of: &Mailbox, password: &Secret, asks: &Asks) -> Result<(Option<Live>, Mark, News), Fail> {
+    let mut line = Line::to(of.server().ok_or(Fail::NoServer)?, WITHIN)?;
+    let (ear, news) = ear::begin(&mut line, &of.users(), password.text(), asks.known, &asks.wants())?;
+    let (idles, mark) = (ear.idles, ear.mark);
+    Ok((idles.then_some(Live { line, ear }), mark, news))
+}
+
+impl Live {
+    /// Something has come of it ([`Live::has_come`]), or it is to be renewed. On a thread, as the rest.
+    pub fn turn(&mut self, asks: &Asks, renew: bool) -> Result<(Mark, News), Fail> {
+        self.line.end = Instant::now() + WITHIN;
+        let news = self.ear.turn(&mut self.line, &asks.wants(), renew)?;
+        Ok((self.ear.mark, news.unwrap_or_default()))
+    }
+
+    /// From now on nobody is at it: `tell` is called, from one of Windows' own threads, when something comes or the line ends.
+    /// Returns at once. False: it can't be waited for.
+    pub fn waits(&mut self, tell: impl FnOnce() + Send + 'static) -> bool {
+        let (says, told) = channel();
+        let asked = || self.line.reads.LoadAsync(PART)?.when(move |done| {
+            _ = says.send(done);
+            tell();
+        });
+        self.line.coming = asked().is_ok().then_some(told);
+        self.line.coming.is_some()
+    }
+
+    /// Whether what it waited for is there. (Who tells may be late: it may have been seen to already.)
+    pub fn has_come(&mut self) -> bool {
+        if self.line.came.is_none() {
+            self.line.came = self.line.coming.as_ref().and_then(|told| told.try_recv().ok());
+        }
+        self.line.came.is_some()
+    }
+}
+
 /// The line to a server, closed when dropped.
 struct Line {
     socket: StreamSocket,
     reads: DataReader,
     writes: DataWriter,
     end: Instant,
+    /// What was asked for already, while nobody was at it (Windows takes one at a time); and what came of it.
+    coming: Option<Receiver<Got<u32>>>,
+    came: Option<Got<u32>>,
 }
 
 /// Wait for what Windows was asked: `asked` is given where to tell it. None: it took too long.
@@ -98,7 +160,7 @@ impl Line {
             let (reads, writes) = (DataReader::CreateDataReader(&socket.InputStream()?)?, DataWriter::CreateDataWriter(&socket.OutputStream()?)?);
             // (What there is, without waiting for all the room to be full.)
             reads.SetInputStreamOptions(InputStreamOptions::Partial)?;
-            Ok((Line { socket, reads, writes, end }, HostName::CreateHostName(&HSTRING::from(server))?))
+            Ok((Line { socket, reads, writes, end, coming: None, came: None }, HostName::CreateHostName(&HSTRING::from(server))?))
         };
         let (line, host) = made().map_err(|_| Fail::Offline)?;
         // With nothing told to be ignored, a certificate that isn't good is no connection.
@@ -106,6 +168,9 @@ impl Line {
         connects.ok_or(Fail::Offline)?.map_err(|e| failed(&e))?;
         if line.is_safe().unwrap_or(false) { Ok(line) } else { Err(Fail::Untrusted) }
     }
+
+    /// How long an answer may still take.
+    fn left(&self) -> Duration { EACH.min(self.end.saturating_duration_since(Instant::now())) }
 
     /// Asked again of what came of it, before anything is said there: no complaint about the certificate, and none of the old
     /// ways, which Windows' `Tls12` lets in too.
@@ -132,7 +197,11 @@ impl Wire for Line {
     }
 
     fn receive(&mut self, into: &mut Vec<u8>) -> Result<(), Fail> {
-        let came = wait(self.end, |tell| self.reads.LoadAsync(PART)?.when(tell));
+        let came = match (self.came.take(), self.coming.take()) {
+            (Some(came), _) => Some(came),
+            (None, Some(coming)) => coming.recv_timeout(self.left()).ok(),
+            (None, None) => wait(self.end, |tell| self.reads.LoadAsync(PART)?.when(tell)),
+        };
         let Some(Ok(many @ 1..=PART)) = came else { return Err(Fail::Offline) };
         let mut part = vec![0; many as usize];
         self.reads.ReadBytes(&mut part).map_err(|_| Fail::Offline)?;

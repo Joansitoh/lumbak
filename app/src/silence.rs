@@ -15,6 +15,8 @@ pub struct Off {
     app: String,
     /// Its id in Windows' settings, and what its switch said (none, in a trial: nothing was written).
     was: Option<(String, Option<u32>)>,
+    /// It is lumbak's own of new mail, whose switch is one of its settings.
+    mail: bool,
     /// The place of its stack.
     place: usize,
     /// What the card that says it offers.
@@ -45,7 +47,7 @@ impl Mind {
     /// What the menu of notification `id` is about: whose it is, and whether its app can be turned off.
     pub fn menu_of(&self, (id, clear): (u32, Spot)) -> Option<About<'_>> {
         let note = self.held.iter().flatten().find(|n| n.id == id)?;
-        Some(About { on: Hit::Home(Spot::Note(id)), name: note.sender(), of: Of::Note(id, clear, lumbak_core::banners::one_key(note.id_of_app())) })
+        Some(About { on: Hit::Home(Spot::Note(id)), name: note.sender(), of: Of::Note(id, clear, mail::is(id) || lumbak_core::banners::one_key(note.id_of_app())) })
     }
 
     pub fn off(&self) -> Option<bar::Off<'_>> {
@@ -62,7 +64,9 @@ impl Mind {
         self.end_off(pretend);
         let Some(note) = self.held.iter().flatten().find(|n| n.id == id) else { return };
         let (of, who, app) = (note.id_of_app().to_string(), note.sender().to_string(), note.app.clone());
-        let was = if pretend.0 || pretend.1 {
+        let was = if mail::is(id) {
+            None
+        } else if pretend.0 || pretend.1 {
             eprintln!("would turn off the notifications of an app");
             None
         } else {
@@ -81,14 +85,18 @@ impl Mind {
             self.state.note(pill::Notification { id: OURS, title, text: who.clone(), sender: app.clone(), call: false }, now);
         }
         let undo = lumbak_core::toast::Button { label: say("Undo", "Deshacer").into(), go: Go::Dismiss, tone: Tone::Plain };
-        self.off = Some(Off { who, app, was, place, extra: Extra { buttons: vec![undo], ..Extra::default() } });
+        self.off = Some(Off { who, app, was, mail: mail::is(id), place, extra: Extra { buttons: vec![undo], ..Extra::default() } });
     }
+
+    /// New mail was turned off, and that can still be undone.
+    pub fn mail_off(&self) -> bool { self.off.as_ref().is_some_and(|off| off.mail) }
 
     /// It notifies again, and what it had is there.
     pub fn unhush(&mut self) {
         let Some(off) = self.off.take() else { return };
         self.state.away(OURS, Instant::now());
         match off.was {
+            None if off.mail => {} // (that switch is the loop's)
             None => eprintln!("would turn on the notifications of an app"),
             Some((id, was)) => {
                 if let Err(e) = banners::unhush(&id, was) {
@@ -116,6 +124,13 @@ impl Mind {
 
 /// What the cross of a notification or of a stack does. `fake`: what there is is made up; and in a trial Windows hears of nothing.
 pub fn clear(spot: Spot, held: &Option<Vec<notes::Note>>, (fake, trial): (bool, bool)) {
+    // (Those of new mail are ours, made up or not.)
+    let mut away = bar::flyout::put_away(spot, held.as_deref().unwrap_or_default());
+    mail::put_away(&away);
+    away.retain(|id| !mail::is(*id));
+    if away.is_empty() {
+        return;
+    }
     if fake || trial {
         eprintln!("would do: {spot:?}");
         if fake {
@@ -123,7 +138,6 @@ pub fn clear(spot: Spot, held: &Option<Vec<notes::Note>>, (fake, trial): (bool, 
         }
         return;
     }
-    let away = bar::flyout::put_away(spot, held.as_deref().unwrap_or_default());
     std::thread::spawn(move || {
         away.into_iter().for_each(notes::dismiss);
         // (The list follows when Windows has let go of them.)

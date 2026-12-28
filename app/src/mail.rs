@@ -3,17 +3,23 @@
 //! is old, when the user asks, and every five minutes, on the clock's own minute, but only while something shows how many are
 //! unread. Else, and with no mailbox, there is nothing here: no thread, no connection, no timer.
 //!
+//! New ones tell of themselves too, by lines that are left open to their servers: that is [`news`]'s.
+//!
 //! What a message says is asked for only when the user opens it, one at a time ([`Mail::reads`]), and is kept while it is open and no longer.
 //! What the user does to one ([`Mail::change`]) is seen at once and told to its server after, one at a time; if that fails the mailbox is read again.
 //!
 //! **What is read is the user's mail**, so a run that is tried (`--trial`, any `--fake-…`) never does: its people are made up,
 //! and no password is looked at or kept. Nothing here says an address, a name, a subject or a text on stderr.
 use lumbak_core::mail::body::{self, Body};
+use lumbak_core::mail::imap::ear::{Mark, News};
 use lumbak_core::mail::{Change, Fail, Inbox, Mailbox, Message, Secret, Which, together};
 use lumbak_core::settings::Settings;
 use lumbak_platform::{awake, mail as asked};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
+
+mod news;
+pub use news::{MANY, clear, is, put_away, subject_of};
 
 /// From one reading to the next by itself.
 const EVERY: Duration = Duration::from_secs(5 * 60);
@@ -35,6 +41,7 @@ struct Source {
     read: fn(&Mailbox, &Secret) -> Result<Inbox, Fail>,
     open: fn(&Mailbox, &Secret, Numbered) -> Result<Body, Fail>,
     change: fn(&Mailbox, &Secret, Numbered, Change) -> Result<(), Fail>,
+    listen: fn(&Mailbox, &Secret, &asked::Asks) -> Result<(Option<asked::Live>, Mark, News), Fail>,
 }
 
 /// Which message: the numbering it is of, and its number.
@@ -42,7 +49,7 @@ type Numbered = (Option<u32>, u32);
 /// A message's text as it comes, with the turn it was asked for in.
 type Came = (u32, Result<Body, Fail>);
 
-const REAL: Source = Source { key: asked::key, keep: asked::keep, forget: asked::forget, find: asked::find, read: asked::read, open: asked::open, change: asked::change };
+const REAL: Source = Source { key: asked::key, keep: asked::keep, forget: asked::forget, find: asked::find, read: asked::read, open: asked::open, change: asked::change, listen: asked::listen };
 const MADE_UP: Source = Source {
     key: |_| Some(Secret::new(String::new())),
     keep: |_, _| true,
@@ -60,6 +67,8 @@ const MADE_UP: Source = Source {
         std::thread::sleep(PLAYED);
         Ok(())
     },
+    // (What comes is told by the trial itself.)
+    listen: |_, _, asks| Ok((None, asks.known.unwrap_or(Mark { valid: 1, last: 0 }), News::default())),
 };
 
 /// A mailbox of the user's.
@@ -73,6 +82,7 @@ pub struct Kept {
     pub busy: bool,
     id: u32,
     when: Option<Instant>,
+    ear: news::Ear,
 }
 
 impl Kept {
@@ -140,6 +150,7 @@ pub struct Mail {
     /// Something shows how many are unread, so they are read by themselves.
     shown: bool,
     last_id: u32,
+    news: news::Listens,
     source: Source,
     answers: (Sender<Answer>, Receiver<Answer>),
     /// Note for the loop to call `came`, with the step of the trial or 0.
@@ -175,10 +186,10 @@ impl Mail {
             chosen.mail_boxes = ["vera@example.com", "vera.montes@example.org"].iter().filter_map(|address| Mailbox::of(address, "imap.example.com").ok()).collect();
             std::thread::spawn(move || pretend(tell));
         }
-        let mut mail = Mail { kept: Vec::new(), changes: Vec::new(), changing: false, changed: channel(), refused: None, adding: None, opened: None, opening: false, texts: channel(), shown: false, last_id: 0, source: if real { REAL } else { MADE_UP }, answers: channel(), tell };
+        let mut mail = Mail { kept: Vec::new(), changes: Vec::new(), changing: false, changed: channel(), refused: None, adding: None, opened: None, opening: false, texts: channel(), shown: false, last_id: 0, news: Default::default(), source: if real { REAL } else { MADE_UP }, answers: channel(), tell };
         for of in &chosen.mail_boxes {
             let id = mail.id();
-            mail.kept.push(Kept { of: of.clone(), inbox: None, fail: None, busy: false, id, when: None });
+            mail.kept.push(Kept { of: of.clone(), inbox: None, fail: None, busy: false, id, when: None, ear: Default::default() });
         }
         mail
     }
@@ -208,9 +219,13 @@ impl Mail {
     /// The user does that to a message.
     pub fn change(&mut self, address: &str, id: u32, what: Change) {
         self.refused = None;
-        let Some((of, inbox)) = self.kept.iter_mut().find(|k| k.of.is(address)).and_then(|k| Some((&k.of, k.inbox.as_mut()?))) else { return };
-        inbox.change(id, what);
-        self.changes.push(Changed { address: of.address().into(), which: (inbox.valid, id), what, done: None });
+        let valid = self.numbering(address);
+        let Some(kept) = self.kept.iter_mut().find(|k| k.of.is(address)) else { return };
+        kept.inbox.iter_mut().for_each(|inbox| inbox.change(id, what));
+        self.changes.push(Changed { address: kept.of.address().into(), which: (valid, id), what, done: None });
+        if what != Change::Seen(false) {
+            self.untell(address, id);
+        }
         self.tell_change();
     }
 
@@ -258,7 +273,8 @@ impl Mail {
             return;
         };
         if self.opened.as_ref().is_none_or(|o| (&*o.address, o.which.1) != (address, id)) {
-            let valid = self.kept.iter().find(|k| k.of.is(address)).and_then(|k| k.inbox.as_ref()?.valid);
+            let valid = self.numbering(address);
+            self.untell(address, id);
             self.opened = Some(Opened { address: address.into(), which: (valid, id), turn: self.id(), came: None });
             self.open();
         }
@@ -319,6 +335,7 @@ impl Mail {
         if self.shown && !self.kept.is_empty() && awake::now() {
             self.ask(|k| k.is_old(EVERY - SLACK));
         }
+        self.minute();
     }
 
     /// Try that mailbox, and keep it if its server takes the password (`came` says so; meanwhile `adding` tells how it goes).
@@ -342,6 +359,7 @@ impl Mail {
     pub fn remove(&mut self, address: &str, chosen: &mut Settings) -> bool {
         let gone = self.kept.iter().find(|k| k.of.is(address)).is_none_or(|k| (self.source.forget)(&k.of));
         self.kept.retain(|k| !k.of.is(address));
+        self.forgets(address);
         chosen.mail_boxes.retain(|of| !of.is(address));
         gone
     }
@@ -372,6 +390,7 @@ impl Mail {
         while let Ok(went) = self.changed.1.try_recv() {
             self.told_change(went);
         }
+        self.hears();
         if let Some((does, _)) = step.checked_sub(1).and_then(|n| RUN.get(n)) {
             others |= self.play(does, chosen);
             let failed = self.boxes().iter().filter(|k| k.fail.is_some()).count();
@@ -385,7 +404,8 @@ impl Mail {
     /// (Of one that was taken away or given up meanwhile there is nobody to tell.)
     fn take(&mut self, Answer { job, came }: Answer, chosen: &mut Settings) -> bool {
         let Some(password) = job.given else {
-            if let Some(kept) = self.kept.iter_mut().find(|k| k.id == job.id) {
+            if let Some(at) = self.kept.iter().position(|k| k.id == job.id) {
+                let kept = &mut self.kept[at];
                 kept.busy = false;
                 kept.fail = came.as_ref().err().copied();
                 if let Ok(mut inbox) = came {
@@ -394,6 +414,7 @@ impl Mail {
                     self.changes.retain(|c| !kept.of.is(&c.address) || c.done.is_none() || c.done > begun);
                     self.changes.iter().filter(|c| kept.of.is(&c.address) && c.which.0 == valid).for_each(|c| inbox.change(c.which.1, c.what));
                     kept.inbox = Some(inbox);
+                    self.untell_read(at);
                 }
             }
             return false;
@@ -408,11 +429,16 @@ impl Mail {
             }
         };
         self.adding = None;
-        let new = Kept { of: job.of, inbox: Some(inbox), fail: None, busy: false, id: job.id, when: Some(Instant::now()) };
+        let mut new = Kept { of: job.of, inbox: Some(inbox), fail: None, busy: false, id: job.id, when: Some(Instant::now()), ear: Default::default() };
         match self.kept.iter_mut().find(|k| k.of.is(new.of.address())) {
-            Some(was) => *was = new,
+            Some(was) => {
+                new.ear.mark = was.ear.mark;
+                *was = new;
+            }
             None => self.kept.push(new),
         }
+        // (And from now on what comes to it is told.)
+        self.attend();
         chosen.mail_boxes = self.kept.iter().map(|k| k.of.clone()).collect();
         true
     }
@@ -431,6 +457,8 @@ impl Mail {
             }
             Does::Cancel => self.cancel(),
             Does::Remove(address) => return self.remove(address, chosen),
+            Does::Comes(address, many) => self.pretend_new(address, many),
+            Does::Read(address) => self.pretend_read(address),
         }
         false
     }
@@ -445,6 +473,9 @@ enum Does {
     Add(&'static str, &'static str),
     Cancel,
     Remove(&'static str),
+    /// So many new ones come to that mailbox; and the last of them is read somewhere else.
+    Comes(&'static str, usize),
+    Read(&'static str),
     Sees(Sees),
 }
 
@@ -467,8 +498,8 @@ pub fn sees(step: usize) -> Option<Sees> {
 /// The password that no made-up server takes.
 const WRONG: &str = "wrong";
 
-/// The trial: what is done, and ms to the next. (40 s in all.)
-const RUN: [(Does, u64); 17] = {
+/// The trial: what is done, and ms to the next. (58 s in all.)
+const RUN: [(Does, u64); 20] = {
     use Does::*;
     [
         (Open, 3000), // the two there are come, one after another
@@ -479,6 +510,9 @@ const RUN: [(Does, u64); 17] = {
         (Add("offline@example.net", "p"), 2000),
         (Cancel, 1000),
         (Nothing, 5000),
+        (Comes("vera@example.com", 1), 8000), // it tells of itself on the pill, and stays in the list
+        (Comes("vera.montes@example.org", 3), 8000), // three at once: one card
+        (Read("vera.montes@example.org"), 2000),
         (Again, 4000), // one more has come to each
         (Sees(self::Sees::Opens), 3000),
         (Sees(self::Sees::Message), 3000),
@@ -552,14 +586,14 @@ mod tests {
     use super::*;
 
     /// Made up, and at once; a password is only good if it is "good", and the vault has that one for all.
-    const QUICK: Source = Source {
+    pub(super) const QUICK: Source = Source {
         key: |_| Some(Secret::new("good".into())),
         read: |of, password| made_up(of, if password.text() == "good" { "" } else { WRONG }, 1_797_868_500),
         open: |_, _, (_, id)| made_up_text(id),
         ..MADE_UP
     };
 
-    fn chosen(addresses: &[&str]) -> Settings {
+    pub(super) fn chosen(addresses: &[&str]) -> Settings {
         Settings { mail_boxes: addresses.iter().map(|a| Mailbox::of(a, "imap.example.com").unwrap()).collect(), ..Settings::default() }
     }
 
@@ -804,11 +838,11 @@ mod tests {
     fn a_run_that_is_tried_reads_nobodys_mail() {
         let mail = Mail::watch(&mut chosen(&["a@example.com"]), false, false, |_| {});
         // (By their addresses: these aren't functions of the platform's.)
-        assert!(!std::ptr::fn_addr_eq(mail.source.read, REAL.read) && !std::ptr::fn_addr_eq(mail.source.key, REAL.key) && !std::ptr::fn_addr_eq(mail.source.open, REAL.open) && !std::ptr::fn_addr_eq(mail.source.change, REAL.change));
+        assert!(!std::ptr::fn_addr_eq(mail.source.read, REAL.read) && !std::ptr::fn_addr_eq(mail.source.key, REAL.key) && !std::ptr::fn_addr_eq(mail.source.open, REAL.open) && !std::ptr::fn_addr_eq(mail.source.change, REAL.change) && !std::ptr::fn_addr_eq(mail.source.listen, REAL.listen));
     }
 
     #[test]
     fn the_trial_ends_when_it_says() {
-        assert_eq!(RUN.iter().map(|step| step.1).sum::<u64>() / 1000, 40);
+        assert_eq!(RUN.iter().map(|step| step.1).sum::<u64>() / 1000, 58);
     }
 }

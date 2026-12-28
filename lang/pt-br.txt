@@ -2410,6 +2410,24 @@ Copiado
 See all
 Ver todas
 
+{} new messages
+{} mensagens novas
+
+Mark as read
+Marcar como lida
+
+Archive
+Arquivar
+
+Delete ← Eliminar
+Excluir
+
+New mail
+E-mail novo
+
+From your mailboxes. Each stays in the list until you read it.
+Das suas caixas de correio. Cada um fica na lista até você ler.
+
 See fewer
 Ver menos
 

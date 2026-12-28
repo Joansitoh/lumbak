@@ -631,6 +631,18 @@ server and what its answers mean (`imap`), what a message's header says (`header
 - *When it reads*: when the view opens and what is known is older than a minute, when the user asks, and every five minutes on the clock's own minute only
   while something shows how many are unread (`Mail::show`). One thread reads them one after another, leaves word of each (`WM_MAIL`) and ends with the
   last. With no mailbox there is nothing: no thread, no connection, no timer. A password that wasn't taken is tried again only when the user asks.
+- *New mail tells of itself* (`core::mail::imap::ear`, `platform::mail::Live`, `app/src/mail/news.rs`; the option is `mail_notices`). Where the server has IDLE (RFC 2177) a line stays open to
+  it, one for each mailbox, and **nobody waits on it**: what comes is asked of Windows ahead (`LoadAsync`), which calls back from its own pool and leaves word (`WM_MAIL`). Only then
+  does a thread begin: it says DONE, asks for what came after the last one told and which of those told are still unread, goes back to IDLE, and ends. So at rest there is a socket for each mailbox, and no
+  thread nor timer of ours. All that is timed hangs from the clock's own minute (`Mail::tick`): a line is renewed every 10 min (servers may hang up at 30, and some routers forget it before); one that
+  was lost is tried again at once, and then after 1, 2, 4, 8 and 15 min, and only while somebody is there to see it; all at once after the PC slept (two minutes more than 90 s apart) or with
+  another network. A server with no IDLE is asked every 3 min. A password that wasn't taken isn't tried again. With no mailbox, or with the option off, there is nothing.
+- *What was there before is never told, nor one twice*: up to where each mailbox was told is a `Mark`, its UIDVALIDITY and a UID, kept in the state (`mail_told`) in the order of the settings,
+  and nothing else of it is. The first reading only sets it; with another numbering it begins anew. What came while lumbak was shut is told as it starts, if it is still unread.
+- *A notification of ours* is among those of Windows from the moment both are read (`WM_MAIL_NEWS`), with ids Windows never uses (`mail::is`), and goes through the same: do not disturb, full screen, the
+  list, its stack. A click opens the message in the quick settings' mail (its page on the web in the looks of Windows, which have no such panel); its buttons mark it as read, archive it or move it to the bin
+  (`Mail::change`, as in the view). It stays until it is put away, or read or gone anywhere: opened here, or somewhere else, which the server says on the same line. Several at once are one card on the pill
+  ("3 new messages"), that opens the list. "Turn off all notifications" in its menu is the option itself, with its Undo.
 - *What it reads*: of the inbox, the last 30 messages and the last 30 unread, and how many are unread. Only `From`, `Subject`, `Date` and the flags, by
   EXAMINE and BODY.PEEK: reading marks, moves and deletes nothing. The date is the sender's to write: one from the future, or none, goes by
   the message that came before it.
@@ -654,7 +666,7 @@ server and what its answers mean (`imap`), what a message's header says (`header
   (`lumbak:mail:<address>`), kept only once its server took it. A `Mailbox` prints as "Mailbox", a `Secret` can't be printed, and what fails is said by its
   kind (`core::mail::Fail`).
 - *Outlook.com, Hotmail and Microsoft 365 can't be added*: they only take a sign-in on Microsoft's page, for which lumbak would have to be registered there.
-- `--fake-mail` plays all of it with made-up people in some 40 s, a message opened in the subview among it, and says on stderr only how many. No trial reads a real mailbox nor looks at a password.
+- `--fake-mail` plays all of it with made-up people in some 60 s, a message opened in the subview and new ones that tell of themselves among it, and says on stderr only how many. No trial reads a real mailbox nor looks at a password.
 
 **The passwords.** (The engine. Its page is a subview of the quick settings.) `core::vault` has the keys, the items, what is asked of a server and when one locks; `platform` carries it, and has the copy and
 Windows Hello; `app/src/vaults.rs` holds the vaults. It is asked with `ask`, `used` and `choose`, and says how they are with `told`, after each `came` (`WM_VAULT`, or its timer). The page has it as a `Holds`, in which the one being connected is 0.

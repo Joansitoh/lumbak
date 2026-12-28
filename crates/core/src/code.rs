@@ -85,6 +85,9 @@ pub fn of(title: &str, text: &str) -> Option<String> {
     best.map(|(_, digits)| digits)
 }
 
+/// The same of an e-mail, by its subject and what it says.
+pub fn in_mail(subject: &str, text: &str) -> Option<String> { of(subject, text) }
+
 fn words(all: &[char]) -> Vec<Word> {
     let mut words = Vec::new();
     let mut at = 0;

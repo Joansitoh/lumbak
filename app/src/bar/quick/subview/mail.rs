@@ -186,6 +186,17 @@ struct Message {
     unread: bool,
 }
 
+impl Message {
+    fn of(of: &Mailbox, m: &lumbak_core::mail::Message, today: Date) -> Message {
+        let at = m.at.map(crate::lang::local);
+        let (day, time) = at.map_or_else(|| (crate::say("No date", "Sin fecha").into(), String::new()), |at| (called(&at, today), crate::lang::time(Some(&at), false)));
+        let subject = crate::mail::subject_of(m);
+        let (which, when) = (format!("{}\n{}\n", of.address(), m.id), at.as_ref().map_or_else(String::new, whole));
+        let key = [&*which, &m.from, &subject, &time, if m.unread { "1" } else { "" }].join("\n");
+        Message { key, which, to: of.address().into(), id: m.id, web: of.provider(), address: m.address.clone(), when, letter: letter(&m.from), hue: hue(&m.address, &m.from, HUES.len()), from: m.from.clone(), subject, day, time, unread: m.unread }
+    }
+}
+
 /// The message that is open.
 struct Open {
     m: Message,
@@ -464,14 +475,7 @@ impl Desk {
         let today = date(&crate::lang::local(now));
         let shown = |kept: &Kept| Shown { address: kept.of.address().into(), says: state(kept, now), fails: kept.fail.is_some(), refused: kept.fail == Some(Fail::Rejected), read: kept.inbox.is_some() };
         let more = if self.which() == Which::Unread { (mails.unread() as usize).saturating_sub(list.len().min(MOST)) } else { 0 };
-        let messages = list.into_iter().take(MOST).map(|(of, m)| {
-            let at = m.at.map(crate::lang::local);
-            let (day, time) = at.map_or_else(|| (crate::say("No date", "Sin fecha").into(), String::new()), |at| (called(&at, today), crate::lang::time(Some(&at), false)));
-            let subject = if m.subject.is_empty() { crate::say("(No subject)", "(Sin asunto)").into() } else { m.subject.clone() };
-            let (which, when) = (format!("{}\n{}\n", of.address(), m.id), at.as_ref().map_or_else(String::new, whole));
-            let key = [&*which, &m.from, &subject, &time, if m.unread { "1" } else { "" }].join("\n");
-            Message { key, which, to: of.address().into(), id: m.id, web: of.provider(), address: m.address.clone(), when, letter: letter(&m.from), hue: hue(&m.address, &m.from, HUES.len()), from: m.from.clone(), subject, day, time, unread: m.unread }
-        });
+        let messages = list.into_iter().take(MOST).map(|(of, m)| Message::of(of, m, today));
         Told { messages: messages.collect(), more, refused: mails.refused(), busy: mails.boxes().iter().any(|kept| kept.busy), boxes: mails.boxes().iter().map(shown).collect() }
     }
 
@@ -654,6 +658,13 @@ pub fn look(bars: &[Bar], mails: &mut Mail, seen: &mut Seen) -> bool {
 }
 
 impl Bar {
+    /// That message is opened in the mail's subview, which is open or about to be.
+    pub fn mail_reads(&mut self, of: &Mailbox, m: &lumbak_core::mail::Message) {
+        let today = date(&crate::lang::local(lumbak_platform::ai::now()));
+        let desk = &mut self.quick.mail;
+        (desk.form, desk.open, desk.page) = (None, Some(Open { m: Message::of(of, m, today), came: None, from: 0.0 }), Page::Message);
+    }
+
     /// The mail's subview is open.
     fn mailing(&self) -> bool {
         self.viewing() && self.quick.view == Some(Tile::Mail)
