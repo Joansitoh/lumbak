@@ -1235,7 +1235,7 @@ impl Plan<'_> {
                         say("Blur", "Desenfoque"),
                         say("How blurred what is behind looks.", "Lo borroso que se ve lo que hay detrás."),
                         Control::Slider(Dial::Blur, chosen.bar_blur),
-                        ours && chosen.bar_tint_strength < 100,
+                        ours,
                     ),
                     (
                         say("Light that follows the mouse", "Luz que sigue al ratón"),

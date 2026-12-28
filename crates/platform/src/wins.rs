@@ -448,8 +448,8 @@ pub fn name(app: &str, window: Option<isize>) -> String {
     let item = |key: &str| unsafe { SHCreateItemFromParsingName::<_, _, IShellItem2>(&HSTRING::from(key), None).ok() };
     let shown = || said(unsafe { item(app)?.GetDisplayName(SIGDN_NORMALDISPLAY) }.ok()?);
     let of_file = |exe: &str| said(unsafe { item(exe)?.GetString(&PKEY_FileDescription) }.ok()?);
-    // (A shortcut is called as the user sees it, whatever its program says of itself.)
-    let listed = app.starts_with("shell:") || app.starts_with("::{") || app.to_ascii_lowercase().ends_with(".lnk");
+    // (A shortcut, a document or a folder is called as the user sees it, whatever its program says of itself.)
+    let listed = app.starts_with("shell:") || app.starts_with("::{") || Path::new(app).is_absolute() && !app.to_ascii_lowercase().ends_with(".exe");
     let name = if listed { shown() } else { of_file(app) }.or_else(|| of_file(&exe_path(HWND(window? as _))?));
     // (With no window to ask there may be a better answer later.)
     let sure = name.is_some() || window.is_some();

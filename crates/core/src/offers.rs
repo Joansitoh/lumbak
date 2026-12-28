@@ -140,9 +140,8 @@ pub fn groups(thing: Thing) -> Vec<Vec<Do>> {
     [
         some(&[(true, Do::Open), (can.elevate, Do::Elevate), (file && !can.elevate && thing.with, Do::With), (can.place, Do::Place)]),
         some(&[
-            // (Of the files only programs are pinned, as in Windows; and a folder has no window of its own to be on the bar for.)
-            (app || can.elevate || folder && can.place, if thing.on_start { Do::UnpinStart } else { Do::PinStart }),
-            (app || can.elevate, if thing.on_bar { Do::UnpinBar } else { Do::PinBar }),
+            (app || can.elevate || can.place, if thing.on_start { Do::UnpinStart } else { Do::PinStart }),
+            (app || can.elevate || can.place, if thing.on_bar { Do::UnpinBar } else { Do::PinBar }),
             (app && thing.used, Do::Unlist),
         ]),
         some(&[((file || folder) && can.place, Do::Copy), ((file || folder) && can.place, Do::CopyPath)]),
@@ -156,7 +155,9 @@ pub fn groups(thing: Thing) -> Vec<Vec<Do>> {
 /// As many of them as there is room for, in the same order: what is asked for the least is left to the menu of a right click.
 pub fn first(thing: Thing, most: usize) -> Vec<Do> {
     let mut all = groups(thing).concat();
-    for least in [Do::Details, Do::Copy, Do::With, Do::Unlist, Do::Uninstall, Do::Empty, Do::PinStart, Do::UnpinStart] {
+    // (A document or a folder is seldom pinned: its other things come first.)
+    let pins: &[Do] = if thing.sort != Sort::App && !thing.can.elevate { &[Do::PinStart, Do::UnpinStart, Do::PinBar, Do::UnpinBar] } else { &[] };
+    for least in [Do::Details].iter().chain(pins).copied().chain([Do::Copy, Do::With, Do::Unlist, Do::Uninstall, Do::Empty, Do::PinStart, Do::UnpinStart]) {
         if all.len() > most {
             all.retain(|what| *what != least);
         }
@@ -192,11 +193,11 @@ mod tests {
     #[test]
     fn each_file_offers_what_can_be_done_with_it() {
         let of = |path: &str, folder| groups(Thing::of_file(path, folder));
-        let kept = vec![Do::Copy, Do::CopyPath];
-        assert_eq!(of(r"D:\Work\Notes.txt", false), [vec![Do::Open, Do::With, Do::Place], kept.clone(), vec![Do::Details]]);
-        assert_eq!(of(r"D:\Work\Setup.EXE", false), [vec![Do::Open, Do::Elevate, Do::Place], vec![Do::PinStart, Do::PinBar], kept.clone(), vec![Do::Details]]);
+        let (pins, kept) = (vec![Do::PinStart, Do::PinBar], vec![Do::Copy, Do::CopyPath]);
+        assert_eq!(of(r"D:\Work\Notes.txt", false), [vec![Do::Open, Do::With, Do::Place], pins.clone(), kept.clone(), vec![Do::Details]]);
+        assert_eq!(of(r"D:\Work\Setup.EXE", false), [vec![Do::Open, Do::Elevate, Do::Place], pins.clone(), kept.clone(), vec![Do::Details]]);
         assert_eq!(of(r"D:\Work\A game.url", false)[0], [Do::Open, Do::Place]);
-        assert_eq!(of(r"D:\Work\Tools.exe", true), [vec![Do::Open, Do::Place], vec![Do::PinStart], kept, vec![Do::Details]]);
+        assert_eq!(of(r"D:\Work\Tools.exe", true), [vec![Do::Open, Do::Place], pins, kept, vec![Do::Details]]);
         // A drive, and a place of the shell's own.
         for path in [r"D:\", "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"] {
             assert_eq!(of(path, true), [[Do::Open], [Do::Details]]);

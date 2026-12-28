@@ -181,6 +181,11 @@ fn groups(of: Option<Of>, locked: bool, end: bool) -> Vec<Vec<Item>> {
     } else if many == 1 {
         all.push(vec![item(Act::Close, "\u{E711}", crate::say("Close window", "Cerrar ventana"), true)]);
     }
+    // A document or a folder that is pinned: where it is.
+    if std::path::Path::new(&b.app).is_absolute() && !b.app.to_ascii_lowercase().ends_with(".exe") {
+        let (sign, name) = start::told(offers::Do::Place);
+        all[0].insert(2, item(Act::Thing(offers::Do::Place), sign, name, true));
+    }
     if offers::is_bin(&b.app) {
         let (sign, name) = start::told(offers::Do::Empty);
         all.push(vec![item(Act::Thing(offers::Do::Empty), sign, name, true)]);
@@ -549,6 +554,13 @@ mod tests {
     fn a_task_can_be_ended_only_with_a_window_and_if_the_user_wants_it() {
         let ends = |windows: &[bool], end| groups(Some(Of::App(&button("a.exe", windows), false)), false, end).into_iter().flatten().filter(|i| i.act == Act::End).count();
         assert_eq!([ends(&[], true), ends(&[false], true), ends(&[false, true], true), ends(&[false], false)], [0, 1, 1, 0]);
+    }
+
+    #[test]
+    fn what_is_no_program_says_where_it_is() {
+        for (app, yes) in [(r"C:\Made up\Notes.txt", true), (r"C:\Made up", true), (r"C:\Made up\a.EXE", false), (r"shell:AppsFolder\MSEdge", false), ("proc:a.txt", false)] {
+            assert_eq!(acts(Some((&button(app, &[]), true))).contains(&Act::Thing(offers::Do::Place)), yes, "{app}");
+        }
     }
 
     #[test]

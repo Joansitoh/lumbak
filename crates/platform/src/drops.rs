@@ -163,7 +163,7 @@ fn named(item: String) -> String {
     }
 }
 
-/// Whether that can be pinned, by its name alone (the pointer waits for the answer): a program, a shortcut, or an app of
+/// Whether that can be pinned, by its name alone (the pointer waits for the answer): anything with a path, or an app of
 /// Start's. (What is in a name comes from another program: one with a line break is no path, and would be two apps in a
 /// folder's key.)
 fn pinnable(thing: &str) -> bool {
@@ -173,8 +173,7 @@ fn pinnable(thing: &str) -> bool {
     if let Some(id) = thing.strip_prefix(APPS) {
         return !id.is_empty() && !programs::hidden("", id);
     }
-    let path = Path::new(thing);
-    path.is_absolute() && path.extension().is_some_and(|kind| ["exe", "lnk"].iter().any(|k| kind.eq_ignore_ascii_case(k)))
+    Path::new(thing).is_absolute()
 }
 
 /// What the bar keeps for each of `things`, once each and in their order; none for one that isn't there. One of the apps in
@@ -200,17 +199,19 @@ fn known_as(key: String, known: &[String]) -> String {
 }
 
 /// A shortcut is the app it says it is, or the program it goes to: so its pin and its windows are one. If it does more than
-/// that (it passes arguments, or goes elsewhere), it is itself.
+/// that (it passes arguments, or goes elsewhere), it is itself; and so is a document or a folder.
 // ponytail: then the pin goes with the user's own file, and is dead without it. A copy in our folder if that is missed.
 fn key(thing: &str) -> Option<String> {
     if let Some(id) = thing.strip_prefix(APPS) {
         return wins::in_apps_folder(thing).then(|| programs::key(id, &wins::entry_target(thing).unwrap_or_default()));
     }
-    if !Path::new(thing).is_file() {
-        return None;
+    let (path, program) = (Path::new(thing), thing.to_ascii_lowercase().ends_with(".exe"));
+    if !path.is_file() {
+        // (A folder with a program's name is taken for one by all that reads a pin.)
+        return (path.is_dir() && !program && !thing.to_ascii_lowercase().ends_with(".lnk")).then(|| thing.to_string());
     }
     if !thing.to_ascii_lowercase().ends_with(".lnk") {
-        return Some(canonical_app(thing));
+        return Some(if program { canonical_app(thing) } else { thing.to_string() });
     }
     let link = wins::link(thing)?;
     if let Some(app) = link.id.map(|id| format!("{APPS}{id}")).filter(|app| wins::in_apps_folder(app)) {
@@ -324,21 +325,24 @@ mod tests {
     }
 
     #[test]
-    fn a_document_or_one_among_programs_is_not_to_be_let_go() {
+    fn a_document_is_pinned_as_a_program_is_and_a_whole_folder_of_them_is_not() {
         unsafe { OleInitialize(None) }.unwrap();
         let (dir, files) = made("document", &["tool.exe", "notes.txt"]);
         for some in [&files[1..], &files[..]] {
-            assert_eq!(play(&dragged(some), ALL), (vec![Drag::Over { x: 5, y: 5, pins: false }, Drag::Leave], DROPEFFECT_NONE));
+            assert!(matches!(&play(&dragged(some), ALL).0[..], [Drag::Over { pins: true, .. }, Drag::Drop { things, .. }] if things == some));
         }
+        let many: Vec<String> = (0..=MOST).map(|n| format!("{}{n}.txt", files[1])).collect();
+        many.iter().for_each(|file| fs::write(file, "").unwrap());
+        assert_eq!(play(&dragged(&many), ALL), (vec![Drag::Over { x: 5, y: 5, pins: false }, Drag::Leave], DROPEFFECT_NONE));
         _ = fs::remove_dir_all(dir);
     }
 
     #[test]
-    fn by_its_name_only_a_program_a_shortcut_or_an_app_is_pinned() {
-        for yes in [r"C:\Tools\a.exe", r"C:\Tools\A.EXE", r"D:\b c.lnk", r"\\server\tools\a.exe", r"shell:AppsFolder\MSEdge", r"shell:AppsFolder\Some.App_x!App"] {
+    fn by_its_name_only_what_has_a_path_or_an_app_is_pinned() {
+        for yes in [r"C:\Tools\a.exe", r"C:\Tools\A.EXE", r"D:\b c.lnk", r"\\server\tools\a.exe", r"C:\Tools", r"C:\a.txt", r"C:\a.exe.png", r"shell:AppsFolder\MSEdge", r"shell:AppsFolder\Some.App_x!App"] {
             assert!(pinnable(yes), "{yes}");
         }
-        for no in ["", "a.exe", r"C:\Tools", r"C:\a.txt", r"C:\a.exe.png", "C:\\a.exe\nC:\\b.exe", "folder:1\nC:\\a.exe", "proc:a.exe", "https://example.com/a.exe", r"shell:AppsFolder\", r"shell:AppsFolder\{x}\readme.txt", "::{645FF040-5081-101B-9F08-00AA002F954E}"] {
+        for no in ["", "a.exe", r"Tools\a.txt", "C:\\a.exe\nC:\\b.exe", "folder:1\nC:\\a.exe", "proc:a.exe", "https://example.com/a.exe", r"shell:AppsFolder\", r"shell:AppsFolder\{x}\readme.txt", "::{645FF040-5081-101B-9F08-00AA002F954E}"] {
             assert!(!pinnable(no), "{no}");
         }
     }
@@ -358,6 +362,10 @@ mod tests {
         let more = shortcut(&dir.join("Tool at work.lnk"), &files[0], "--work");
         let elsewhere = shortcut(&dir.join("Notes.lnk"), &files[1], "");
         assert_eq!(keys(&[plain, files[0].clone(), more.clone(), elsewhere.clone()], &[]), [files[0].clone(), more, elsewhere]);
+        // A document and a folder are themselves, called as Explorer has them.
+        let folder = dir.to_string_lossy().into_owned();
+        assert_eq!(keys(&[files[1].clone(), folder.clone()], &[]), [files[1].clone(), folder.clone()]);
+        assert!(wins::name(&files[1], None).starts_with("notes") && wins::name(&folder, None) == dir.file_name().unwrap().to_string_lossy());
         _ = fs::remove_dir_all(dir);
     }
 

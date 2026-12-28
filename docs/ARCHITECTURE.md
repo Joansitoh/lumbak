@@ -1093,7 +1093,7 @@ has no longer way to go than a narrow one, and nothing trembles at a border. `--
 
 **What is dropped on the bar** from another program is pinned where it is let go, on every look and at every edge
 (`platform::drops`, the OLE side; `app/src/drops.rs`, the loop's; `state::land`, where the pins go; all with tests): a program,
-a shortcut or an app dragged from Start, up to 16 at once if all of them are such. Anything else gets Windows' "no drop" pointer.
+a shortcut, a document, a folder or an app dragged from Start, up to 16 at once. Anything else (text, a picture of a page) gets Windows' "no drop" pointer.
 
 - *Making room* is the arranging above: an empty place (`state::COMING`) is among the apps while the drag is over the bar,
   and it is what is in the hand. The drag goes, and so does the place. One that was pinned already moves; one in a folder comes out of it.

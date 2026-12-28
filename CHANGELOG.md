@@ -13,6 +13,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A task view of lumbak's own for Win+Tab: every window flies from where it is to its place, each on its monitor, and back when you choose one. Type to find a window, close it with its X or the middle button, and see all your desktops in small at the bottom, to go to one, close it or make another. If you prefer Windows' own, change it in the settings, under Alt + Tab.
 - An open message can be marked as read or unread, archived or moved to the bin without leaving the mail.
 - Your Bitwarden in the quick settings: search it, copy a user, a password or a code, make new passwords, and open it with your master password or with Windows Hello. It only reads: lumbak never changes your vault. The Passwords button is among those you can add to the panel, and Settings says when it locks by itself.
+- Files and folders can be pinned to the taskbar: drag them there, or right-click them in the search of the Start menu. A file can be pinned to Start too.
 - How blurred what is behind the bar and its panels looks can be chosen, in Settings, under Colors.
 
 ### Improved
