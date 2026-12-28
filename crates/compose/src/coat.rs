@@ -168,6 +168,11 @@ impl Shade {
         Ok(Shade { brush, reach, down, _corners: corners })
     }
 
+    /// Its picture, to be cut anew by whoever shows it at another scale; and how much of that is a corner.
+    pub(crate) fn ink(&self) -> Result<(CompositionBrush, f32)> {
+        Ok((self.brush.Source()?, self.brush.LeftInset()?))
+    }
+
     /// One for a sheet with those numbers, as much seen as `body` is, and as "lift" says of all it can be.
     pub(crate) fn under(&self, comp: &Compositor, p: &CompositionPropertySet, body: &ContainerVisual) -> Result<SpriteVisual> {
         let visual = comp.CreateSpriteVisual()?;

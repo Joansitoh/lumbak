@@ -188,19 +188,39 @@ struct Seat {
 /// What is typed, with the caret after it.
 struct Field {
     said: String,
+    /// How wide and how high it is; and what it says with nothing typed: such a one is there before anything is, on something of its own.
+    size: (f32, f32),
+    hint: &'static str,
     caret: Plate,
     line: Surface,
 }
 
 impl Field {
     /// With its corner at `x`, `top` of what will hold it, and nothing written yet.
-    fn new((x, top): (f32, f32), caret: Tint, kit: &Kit) -> Result<Field> {
-        let (w, h) = (kit.px(FIELD.0), kit.px(FIELD.1));
+    fn new((x, top): (f32, f32), (w, h): (f32, f32), hint: &'static str, caret: Tint, kit: &Kit) -> Result<Field> {
         let line = Surface::new(kit.painter, w as u32, h as u32)?;
         let caret = Plate::new(kit.painter, Shape { x: 0.0, y: ((h - kit.px(16.0)) / 2.0).round(), w: kit.px(2.0), h: kit.px(16.0), r: kit.px(1.0) }, caret)?;
         line.visual().Children()?.InsertAtTop(caret.visual())?;
         line.place(x, top)?;
-        Ok(Field { said: String::new(), caret, line })
+        let field = Field { said: String::new(), size: (w, h), hint, caret, line };
+        if !hint.is_empty() {
+            field.caret.visual().SetOpacity(0.0)?;
+            field.paint("", 0.0, kit)?;
+        }
+        Ok(field)
+    }
+
+    fn paint(&self, typed: &str, r: f32, kit: &Kit) -> Result<()> {
+        let ((w, h), left, letters) = (self.size, kit.px(LETTERS), if typed.is_empty() { kit.bar.dim.clone() } else { kit.bar.dim.tinted(WHITE) });
+        let (what, glyph) = (if typed.is_empty() { self.hint } else { typed }, kit.bar.glyph.tinted(Color { A: 150, ..WHITE }));
+        let ((_, high), (gw, gh)) = (letters.measure(what)?, glyph.measure("\u{E721}")?);
+        self.line.paint(|dc| {
+            if self.hint.is_empty() {
+                fill(dc, Shape { x: 0.0, y: 0.0, w, h, r }, RAISED)?;
+            }
+            glyph.draw(dc, "\u{E721}", ((left - gw) / 2.0).round(), ((h - gh) / 2.0).round(), f32::MAX)?;
+            letters.draw(dc, what, left, ((h - high) / 2.0).round(), w - left - kit.px(14.0))
+        })
     }
 
     /// It says `typed`; its corners are `r` px round.
@@ -208,17 +228,14 @@ impl Field {
         if self.said == typed {
             return Ok(());
         }
-        let (w, h) = (kit.px(FIELD.0), kit.px(FIELD.1));
-        let (left, sign, letters) = (kit.px(LETTERS), Color { A: 150, ..WHITE }, kit.bar.dim.tinted(WHITE));
-        let (room, (wide, high), glyph) = (w - left - kit.px(14.0), letters.measure(typed)?, kit.bar.glyph.tinted(sign));
-        let (gw, gh) = glyph.measure("\u{E721}")?;
-        self.line.paint(|dc| {
-            fill(dc, Shape { x: 0.0, y: 0.0, w, h, r }, RAISED)?;
-            glyph.draw(dc, "\u{E721}", ((left - gw) / 2.0).round(), ((h - gh) / 2.0).round(), f32::MAX)?;
-            letters.draw(dc, typed, left, ((h - high) / 2.0).round(), room)
-        })?;
-        self.caret.put(Shape { x: left + wide.min(room) + kit.px(1.0), ..self.caret.to() })?;
-        self.caret.blink()?;
+        self.paint(typed, r, kit)?;
+        let (left, wide) = (kit.px(LETTERS), kit.bar.dim.measure(typed)?.0);
+        self.caret.put(Shape { x: left + wide.min(self.size.0 - left - kit.px(14.0)) + kit.px(1.0), ..self.caret.to() })?;
+        if typed.is_empty() {
+            self.caret.fade(0.0)?;
+        } else {
+            self.caret.blink()?;
+        }
         self.said = typed.to_string();
         Ok(())
     }
@@ -487,7 +504,7 @@ impl Open {
                 kit.bar.bin(gone);
             }
         } else if held.field.is_none() {
-            let field = Field::new(((held.wide - kit.px(FIELD.0)) / 2.0, top), self.accent(kit, 255), kit)?;
+            let field = Field::new(((held.wide - kit.px(FIELD.0)) / 2.0, top), (kit.px(FIELD.0), kit.px(FIELD.1)), "", self.accent(kit, 255), kit)?;
             held.page.surface.visual().Children()?.InsertAtTop(field.line.visual())?;
             if seen {
                 field.line.enter(0.0, -kit.px(8.0))?;

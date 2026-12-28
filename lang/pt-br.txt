@@ -1212,8 +1212,20 @@ Propriedades
 New desktop
 Nova área de trabalho
 
+Desktop
+Área de trabalho
+
 No open windows
 Nenhuma janela aberta
+
+What you open on this desktop will be here.
+O que você abrir nesta área de trabalho ficará aqui.
+
+Type to find a window
+Digite para encontrar uma janela
+
+Titles and apps are looked through.
+A busca é feita nos títulos e nos aplicativos.
 
 # ---- Settings: Alt + Tab
 
@@ -1223,8 +1235,8 @@ Visão de tarefas
 With Win + Tab
 Com Win + Tab
 
-All your windows at once, each on its monitor.
-Todas as janelas de uma vez, cada uma no seu monitor.
+All your windows at once, and your desktops.
+Todas as suas janelas de uma vez, e suas áreas de trabalho.
 
 lumbak's
 A do lumbak

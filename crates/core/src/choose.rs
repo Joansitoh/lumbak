@@ -140,6 +140,13 @@ impl List {
         true
     }
 
+    /// Those as well, after the others. The one chosen stays.
+    pub fn add(&mut self, cards: impl IntoIterator<Item = Card>) {
+        let was = self.chosen().map(|c| c.window);
+        self.all.extend(cards);
+        self.filter(was);
+    }
+
     /// Only the first `n` fit. (What is typed may still find the others.)
     pub fn cut(&mut self, n: usize) {
         self.shown.truncate(n);
@@ -166,6 +173,17 @@ mod tests {
 
     fn chosen(list: &List) -> Option<isize> {
         list.chosen().map(|c| c.window)
+    }
+
+    #[test]
+    fn one_that_comes_later_is_found_too_and_the_chosen_stays() {
+        let mut list = open(Ask::Next, false);
+        let was = chosen(&list);
+        list.add(cards(&[(9, "Web", "Another trip")]));
+        assert_eq!((shown(&list), chosen(&list)), (vec![1, 2, 3, 4, 9], was));
+        list.write(Some('n'));
+        list.add(cards(&[(10, "Zip", "")]));
+        assert!(shown(&list).contains(&9) && !shown(&list).contains(&10), "only what is searched");
     }
 
     #[test]

@@ -1,17 +1,18 @@
 //! What flies: something that is somewhere on the screen and goes elsewhere on springs, growing or shrinking on its way, as a
 //! window's live picture goes from where the window is to its place in the task view. Four springs on the visual itself, in the
 //! compositor; and nothing in it is cut anew on the way: its corners are cut in its own px, and shrink with it.
+use crate::coat::Shade;
 use crate::glass::Swing;
 use crate::thumbs::{Print, size, wall};
 use crate::{Engine, Painter, Screen, Shape};
 use lumbak_core::spring::Motion;
 use std::cell::{Cell, RefCell};
 use windows::Foundation::TimeSpan;
-use windows::UI::Composition::{Compositor, ContainerVisual, Visual};
+use windows::UI::Composition::{CompositionObject, Compositor, ContainerVisual, Visual};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::DwmUpdateThumbnailProperties;
 use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
-use windows::core::{Interface, Result, h, w};
+use windows::core::{HSTRING, Interface, Result, h, w};
 use windows_numerics::{Vector2, Vector3};
 
 pub struct Flight {
@@ -74,6 +75,31 @@ impl Flight {
         Ok(())
     }
 
+    /// With that shadow under it, which comes in `ms`. It is as wide on the screen however big this is on its way: one visual, that
+    /// follows by expressions and is still when this is.
+    pub fn shade(&self, shade: &Shade, ms: i64) -> Result<()> {
+        let (source, corner) = shade.ink()?;
+        let brush = self.comp.CreateNineGridBrush()?;
+        brush.SetSource(&source)?;
+        brush.SetIsCenterHollow(true)?;
+        brush.SetInsets(corner)?;
+        let under = self.comp.CreateSpriteVisual()?;
+        under.SetBrush(&brush)?;
+        let follow = |what: &CompositionObject, property: &HSTRING, to: String| -> Result<()> {
+            let e = self.comp.CreateExpressionAnimationWithExpression(&HSTRING::from(to))?;
+            e.SetReferenceParameter(h!("v"), &self.visual)?;
+            what.StartAnimation(property, &e)
+        };
+        let (reach, down, (w, h)) = (shade.reach, shade.down, self.size);
+        follow(&under.cast()?, h!("Offset"), format!("Vector3(-{reach} / v.Scale.X, ({down} - {reach}) / v.Scale.Y, 0)"))?;
+        follow(&under.cast()?, h!("Size"), format!("Vector2({w} + {0} / v.Scale.X, {h} + {0} / v.Scale.Y)", 2.0 * reach))?;
+        for (sides, axis) in [([h!("LeftInsetScale"), h!("RightInsetScale")], "X"), ([h!("TopInsetScale"), h!("BottomInsetScale")], "Y")] {
+            sides.into_iter().try_for_each(|side| follow(&brush.cast()?, side, format!("1 / v.Scale.{axis}")))?;
+        }
+        show(&self.comp, &under.cast()?, Some(0.0), 1.0, 0, ms)?;
+        self.visual.Children()?.InsertAtBottom(&under)
+    }
+
     /// With a picture of the window made for `px`, over the one it has: Windows makes a small one smooth, while a big one that
     /// our visual makes small has jagged text. Its corners are `r` round there; and it comes in `ms`.
     pub fn print(&self, px: (f32, f32), r: f32, ms: i64) -> Result<()> {
@@ -124,7 +150,7 @@ impl Flight {
     }
 }
 
-fn show(comp: &Compositor, what: &Visual, from: Option<f32>, opacity: f32, wait: i64, ms: i64) -> Result<()> {
+pub(crate) fn show(comp: &Compositor, what: &Visual, from: Option<f32>, opacity: f32, wait: i64, ms: i64) -> Result<()> {
     let fade = comp.CreateScalarKeyFrameAnimation()?;
     if let Some(from) = from {
         fade.InsertKeyFrame(0.0, from)?;
@@ -194,6 +220,32 @@ mod tests {
         flight.go(away, Swing::like((0.92, 0.055)))?;
         let shot = shots(&painter, &[&screen], &[900])?.remove(0);
         assert!(lit(&shot, 303, 203) && !lit(&shot, 60, 60));
+        Ok(())
+    }
+
+    /// Its shadow is as wide on the screen whatever its size there, at each moment.
+    #[test]
+    fn its_shadow_is_as_wide_however_small_it_is() -> Result<()> {
+        let engine = Engine::new()?;
+        let (painter, screen) = (Painter::new(&engine)?, Screen::unseen(&engine, 400, 300, 1.0)?);
+        let whole = Shape { x: 0.0, y: 0.0, w: 400.0, h: 300.0, r: 0.0 };
+        let wall = Surface::new(&painter, 400, 300)?;
+        wall.paint(|dc| fill(dc, whole, Color { A: 255, R: 255, G: 255, B: 255 }))?;
+        screen.under(wall.visual())?;
+        let box_ = Surface::new(&painter, 300, 200)?;
+        box_.paint(|dc| fill(dc, Shape { w: 300.0, h: 200.0, ..whole }, Color { A: 255, R: 0, G: 0, B: 255 }))?;
+        let holder = Surface::new(&painter, 300, 200)?;
+        holder.visual().Children()?.InsertAtTop(box_.visual())?;
+        let flight = Flight::carry(&painter, holder.visual(), Shape { x: 50.0, y: 50.0, w: 300.0, h: 200.0, r: 0.0 })?;
+        flight.shade(&Shade::new(&painter, 12.0, 0.5, 4.0)?, 1)?;
+        screen.over(flight.visual())?;
+        // How dark it is so many px out of its right side, half way down.
+        let around = |shot: &crate::Shot, right: i32| [2, 6, 20].map(|out| shot.at(right + out, 150)[1]);
+        let big = around(&shots(&painter, &[&screen], &[200])?.remove(0), 350);
+        assert!(big[0] < 200 && big[1] > big[0] && big[2] == 255, "{big:?}");
+        flight.go(Shape { x: 100.0, y: 100.0, w: 150.0, h: 100.0, r: 0.0 }, Swing::like((0.92, 0.055)))?;
+        let small = around(&shots(&painter, &[&screen], &[900])?.remove(0), 250);
+        assert!(big.iter().zip(small).all(|(a, b)| a.abs_diff(b) < 14), "{big:?} and {small:?}");
         Ok(())
     }
 

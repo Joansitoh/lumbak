@@ -62,7 +62,7 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Alt+Tab: size (`alt_tab_size`) | Medium · Small · Large | Bigger pictures, or a smaller panel |
 | Alt+Tab: behind it (`alt_tab_behind`) | Nothing (`none`) · Dim the screen (`dim`) | What was being done still there to be seen, or only the panel |
 | Alt+Tab: docked to the bar (`alt_tab_docked`) | Off · On | In the middle of the screen, where one looks, or out of the bar as its other islands. Any of ours |
-| Win+Tab: the task view (`win_tab`) | Windows' own (`windows`) · lumbak's (`lumbak`) | Windows' is the one they know, with its desktops' pictures; ours is faster and has only the windows. The owner asked for it |
+| Win+Tab: the task view (`win_tab`) | lumbak's (`lumbak`) · Windows' own (`windows`) | Ours finds a window by typing, moves one's own to and fro and closes any desktop; Windows' is the one they know, and moves a window to another desktop. The owner asked for it, and for ours to be the first |
 | Start menu | From its tile · In the main pill · Windows' own | A menu apart, one panel for everything, or the one they know |
 | Start: its mark (`start_icon`, `start_image`) | Rounded panes · Windows' panes · Dots · lumbak's · Circle · any picture of the user's | It is the first thing on the bar. Only with its tile. The owner asked for it |
 | Start: the mark's colour (`start_tint`) | White · the accent · the ready ones · any | A picture of several colours keeps its own. Only with its tile. The owner asked for it |

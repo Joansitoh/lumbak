@@ -6,15 +6,51 @@
 use super::*;
 use fake_windows::{pause, window};
 use lumbak_core::switch::Ask;
-use lumbak_platform::desks::Desks;
+use lumbak_platform::desks::{Desk, Desks, Key};
+use std::cell::RefCell;
+use switch::view::Door;
 
 /// Each window's size, in parts of a monitor's hundred, and whether it is minimised.
 const WINDOWS: [(i32, i32, bool); 12] =
     [(70, 74, false), (38, 80, false), (60, 50, false), (30, 34, false), (80, 82, false), (44, 60, true), (26, 70, false), (66, 40, false), (50, 62, false), (34, 34, true), (58, 72, false), (40, 44, false)];
 
-/// The desktops there are said to be.
-pub fn desks() -> Desks {
-    Desks { names: vec![Some("Work".into()), None], now: 0 }
+thread_local! {
+    /// The desktops there are said to be: of the thread that shows them, which is the one that types too.
+    static DESKS: RefCell<Desks> = RefCell::new(made(&[Some("Work"), None], 0));
+}
+
+/// In place of Windows: its keys do to those what Windows' own would to the real ones.
+pub const DOOR: Door = Door { desks: || DESKS.with_borrow(Desks::clone), look: |_, _, _| None, press, windows: || wins::list_windows(&mut HashMap::new()).windows };
+
+/// So many, with those names.
+pub fn made(names: &[Option<&str>], now: usize) -> Desks {
+    Desks { all: names.iter().enumerate().map(|(n, name)| Desk { id: [n as u8 + 1; 16], name: name.map(Into::into), wall: None }).collect(), now }
+}
+
+fn press(key: Key) {
+    eprintln!("would type: {key:?}");
+    DESKS.with_borrow_mut(|desks| {
+        let last = desks.all.len() - 1;
+        match key {
+            Key::Go(by) => desks.now = desks.now.saturating_add_signed(by as isize).min(last),
+            Key::New => {
+                let id = [desks.all.iter().map(|desk| desk.id[0]).max().unwrap_or(0) + 1; 16];
+                desks.all.push(Desk { id, ..Desk::default() });
+                desks.now = last + 1;
+            }
+            Key::Close if last > 0 => {
+                desks.all.remove(desks.now);
+                desks.now = desks.now.saturating_sub(1);
+            }
+            Key::Close => {}
+        }
+    });
+}
+
+/// For a test: these are the ones there are.
+#[cfg(test)]
+pub fn put(desks: Desks) {
+    DESKS.set(desks);
 }
 
 /// Over the bars' monitors, each with the window that takes its pointer.

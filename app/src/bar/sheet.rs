@@ -1470,8 +1470,8 @@ impl Plan<'_> {
                 let one = |name, to| (name, Some(with(&|s| s.win_tab = to)), chosen.win_tab == to);
                 self.rows(x, top, inner, &[(
                     say("With Win + Tab", "Con Win + Tab"),
-                    say("All your windows at once, each on its monitor.", "Todas tus ventanas a la vez, cada una en su monitor."),
-                    Control::Words(&[one(say("Windows'", "La de Windows"), WinTab::Windows), one(say("lumbak's", "La de lumbak"), WinTab::Lumbak)]),
+                    say("All your windows at once, and your desktops.", "Todas tus ventanas a la vez, y tus escritorios."),
+                    Control::Words(&[one(say("lumbak's", "La de lumbak"), WinTab::Lumbak), one(say("Windows'", "La de Windows"), WinTab::Windows)]),
                     true,
                 )])?
             }
@@ -3265,7 +3265,7 @@ mod tests {
         // (And the task view's two, whoever's Alt+Tab is.)
         let made = clicks(&Settings::default())?;
         assert_eq!(made.len(), 5 + 2, "only the kinds");
-        assert_eq!([made[5].win_tab, made[6].win_tab], [WinTab::Windows, WinTab::Lumbak]);
+        assert_eq!([made[5].win_tab, made[6].win_tab], [WinTab::Lumbak, WinTab::Windows]);
         let ours = Settings { alt_tab: AltTab::Icons, ..Settings::default() };
         let own = |s: &Settings| (s.alt_tab_keys, s.alt_tab_search, s.alt_tab_minimized, s.alt_tab_here, s.alt_tab_apps, s.alt_tab_size, s.alt_tab_behind, s.alt_tab_docked);
         let made = clicks(&ours)?;

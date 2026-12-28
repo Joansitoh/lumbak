@@ -1286,11 +1286,12 @@ one press is lost; nothing stays stuck. `--fake-switch` plays a made-up run of k
 (`app/src/fake_switch.rs`): it moves over the real windows and only says which one it would bring.
 `--fake-switch-options` shows the options one after another over eight windows it makes itself, under all the others.
 
-**The task view** (`app/src/switch/view.rs`) is what Win+Tab brings up with `win_tab = "lumbak"`; Windows' own is the default. Every
-window at once, each on its own monitor (those with a bar), in rows of pictures as high as each other. It stays with the keys let go: Win+Tab
+**The task view** (`app/src/switch/view.rs`) is what Win+Tab brings up, unless `win_tab = "windows"` leaves Windows its own. Every
+window at once, each on its own monitor (those with a bar), in rows of pictures as high as each other over the desktop's own wallpaper, a little darker. It stays with the keys let go: Win+Tab
 again, Esc or a click on nothing puts it away. Arrows (also from a monitor to the next), Tab, Enter, Space, letters for the
 search, Delete or Ctrl+W to close; the pointer marks, a click goes, the middle button closes. It shares the switcher's list
-(`core::choose`), icons, X and field, and is in no glass: over a whole monitor one would cost far too much.
+(`core::choose`), icons and field. A window that opens or closes meanwhile comes into it or leaves, and the rest make room. On the pointer's monitor there are two glasses more, of the look the bar's have:
+what is typed, on top, and the desktops, at the foot. Both are there from the start, so nothing that moves has to make room for them. The rest of it is in no glass: over a whole monitor one would cost far too much.
 
 - *What stays travels.* A window's live picture starts right over the window and goes to its cell on four springs of its own
   visual (`compose::Flight`: left, top, and how big across and down), and home again before the window chosen is brought. Its first
@@ -1298,21 +1299,27 @@ search, Delete or Ctrl+W to close; the pointer marks, a click goes, the middle b
   letters are smooth. Those are made one at a time, 12 ms apart (`Open::finer`): Windows takes some ms for each, and all at once they cost the way its frames. At rest the first
   is hidden and not let go, for the way back needs it at once (`Flight::whole`). Each picture's corners are cut by a rectangle that never changes: it is in the
   picture's own px and shrinks with it, for a clip that changes at each frame is what DWM pays most for. One with no picture (minimised,
-  or before Windows 11) is its icon on a plate, which fades in in its place.
-- *What hides the windows* is a live picture of the desktop's own window (`compose::Wall`: Progman, as in the liquid glass's scene) with a dark plate over it, and
-  under both an opaque floor, for where Windows gives no such picture. The part of the desktop is told, this monitor's (`thumbs::wall`): with none told, Windows gives the first monitor's made
+  or before Windows 11) is its icon on a plate, which fades in in its place, no wider than an icon needs. Under each picture there is one shadow, as wide on the screen whatever its size (`Flight::shade`).
+  Its name counts from the middle of the cell's foot and goes on the same springs: it is under its picture all the way. So do the mark and the X when the places are others.
+- *What hides the windows* is a live picture of the desktop's own window (`compose::Wall`: Progman, as in the liquid glass's scene) with a plate over it dark enough for the windows to stand out, and
+  under both an opaque floor, for where Windows gives no such picture. Names are on something dark of their own, to be read over a white wallpaper too. The part of the desktop is told, this monitor's (`thumbs::wall`): with none told, Windows gives the first monitor's made
   as wide as all of them. The bar's liquid glass sees no window meanwhile, only the desktop (`Screen::hides`). The real windows are never touched: they are under it all along. Dialogs, which have no place in it, fade where they are.
-- *In turns.* The turn it opens in only makes the pictures and sends them; 70 ms later come the titles, the icons and the strip, and 480 ms after that what
-  isn't needed any more goes and no timer is left. Our own part of the opening is some 5 ms with 12 windows. Closed there is nothing of it. A window is 5 visuals at rest with its picture (two of them Windows'
-  own needs), 4 with its icon.
-- *Where they go* is `core::task_view::lay`: the highest rows with which all fit, none bigger than its window, then as even as they go.
+- *In turns.* The turn it opens in only makes the pictures and sends them; 100 ms later come the titles, the icons and what is searched, then the desktops, their wallpapers, the finer pictures and the windows in small, one thing each 12 ms; and 480 ms after the last what
+  isn't needed any more goes and no timer is left. Our own part of the opening is some 5 ms with 12 windows. Closed there is nothing of it. A window is 4 visuals of ours, and two of Windows' own for its picture.
+- *The desktops* (`switch/view/strip.rs`) are at the foot of what the bar leaves, whatever edge it is at, as in Windows 11, and only on the pointer's monitor: a desktop is of all of them at once. They are there with one only too, and with a card
+  that makes another. A card is the monitor in small (`compose::Mini`): the wallpaper, a live picture of the desktop's window or, of a desktop with one of its own, that file read small; and on it live pictures of the
+  windows in their places, the first eight of each desktop. Those of the other desktops have one too, for a window that Windows cloaks "is still composed" (`DWMWA_CLOAK`); where there were none their
+  apps' icons are under them. Which window is of which desktop is asked of `IVirtualDesktopManager::GetWindowDesktopId` for those cloaked, on a thread of its own that ends with that (`desks::look`).
+- *Where they go* is `core::task_view::lay`: the highest rows with which all fit, none bigger than its window, then as even as they go. Where that leaves them tiny (many, on a small monitor) the names give way first: the cells are narrower and nearer.
 - *The key* is one more of `core::keys`, taken only while the option is ours: its repeats are swallowed, and Win let go after it opens no Start. It is asked for as a hot key
   too, which Windows may refuse. Then over an administrator's window it is Windows' own that comes, also with the helper: an older one refuses what it
   doesn't know, and with it all the keys.
 - *The keyboard* is its own while it is open, as the Start menu's is: the input window of the pointer's monitor has it, so there is no release to
   miss. Losing it (the lock screen, a UAC prompt, another program) puts it away. 340 ms after it goes, if nobody took it, it goes back to who had it.
-- *Virtual desktops* (`platform::desks`): their order, names and which is in use are read from the registry, bounded and checked, and never written.
-  To go to one, make one or close the one in use, Windows' own keys are typed (Win+Ctrl and an arrow, D or F4), only from a click. With one desktop there is only "New desktop".
+- *Virtual desktops* (`platform::desks`): their order, names, wallpapers and which is in use are read from the registry, bounded and checked, and never written.
+  To go to one, make one or close one, Windows' own keys are typed (Win+Ctrl and an arrow, D or F4), only from a click. That key closes only the one in use: to close another it is gone to, closed, and
+  one goes back (`core::task_view::next`), each key typed once the registry says that the last one did its part, and 1.5 s at the most. All that under the view, which stays; a new one is seen come and then gone to.
+  A window can't be taken to another desktop from here: `MoveWindowToDesktop` only takes the windows of the program that asks. Nor is a desktop renamed or moved: there is no documented door to either.
 - `--fake-task-view` plays it over windows it makes itself, and `--timing` says how long it took to open and how many pictures, never whose.
 
 **The Start menu** is a glass that grows out of its tile and goes back into it (`app/src/bar/start.rs`). On top, the

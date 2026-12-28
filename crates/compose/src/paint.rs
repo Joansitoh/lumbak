@@ -5,7 +5,7 @@
 //! The device is WARP, Windows' software rasteriser: a hardware one loads the card's driver into the
 //! process (tens of MB, a dozen threads) to draw pictures this small and this rare.
 use crate::cloth::Cloth;
-use crate::{Engine, Shape, tint};
+use crate::{Engine, Shape, Swing, tint};
 use lumbak_core::svg::{self, Step};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -215,11 +215,17 @@ impl Surface {
 
     /// Slide to `x`, `y` within what holds it, on a spring of the compositor's that doesn't swing past.
     pub fn slide(&self, x: f32, y: f32) -> Result<()> {
+        self.slide_as(x, y, Swing::like((0.92, 0.038)))
+    }
+
+    /// The same as `swing` says: that of what it goes with.
+    pub fn slide_as(&self, x: f32, y: f32, swing: Swing) -> Result<()> {
+        let (damping, period) = swing.feel();
         for (part, to) in [(h!("Offset.X"), x), (h!("Offset.Y"), y)] {
             let spring = self.visual.Compositor()?.CreateSpringScalarAnimation()?;
             spring.SetFinalValue(&PropertyValue::CreateSingle(to.round())?.cast::<IReference<f32>>()?)?;
-            spring.SetDampingRatio(0.92)?;
-            spring.SetPeriod(TimeSpan { Duration: 380_000 })?;
+            spring.SetDampingRatio(damping)?;
+            spring.SetPeriod(TimeSpan { Duration: (period * 1e7).round() as i64 })?;
             self.visual.StartAnimation(part, &spring)?;
         }
         Ok(())

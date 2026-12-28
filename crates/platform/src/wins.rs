@@ -63,15 +63,23 @@ pub struct Snapshot {
 
 /// Same rules the real taskbar uses to decide a window gets a button.
 pub fn is_app_window(h: HWND) -> bool {
-    // An owned window (dialogs, tool palettes) has no button of its own... unless it asks for one
-    // with WS_EX_APPWINDOW: Delphi apps (MobaXterm) own their main form by a hidden TApplication
-    // window and mark the form like that, and the real taskbar lists it.
-    let owned = || unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) as u32 & WS_EX_APPWINDOW.0 == 0 && GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid()) };
-    shown(h) && !owned()
+    shown(h) && !owned(h)
+}
+
+/// An owned window (dialogs, tool palettes) has no button of its own... unless it asks for one
+/// with WS_EX_APPWINDOW: Delphi apps (MobaXterm) own their main form by a hidden TApplication
+/// window and mark the form like that, and the real taskbar lists it.
+fn owned(h: HWND) -> bool {
+    unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) as u32 & WS_EX_APPWINDOW.0 == 0 && GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid()) }
 }
 
 /// A window of some app is on the screen, whether it has a button of its own or not (a dialog).
 pub(crate) fn shown(h: HWND) -> bool {
+    visible(h) && !cloaked(h) // suspended Store apps and windows on other virtual desktops
+}
+
+/// The same, whether Windows keeps it off the screen or not.
+fn visible(h: HWND) -> bool {
     unsafe {
         if !IsWindowVisible(h).as_bool() {
             return false;
@@ -81,10 +89,7 @@ pub(crate) fn shown(h: HWND) -> bool {
             return false;
         }
         // Never list the bar itself (our no-activate windows); Settings does get a button.
-        if ex & WS_EX_NOACTIVATE.0 != 0 && pid_of(h) == GetCurrentProcessId() {
-            return false;
-        }
-        !cloaked(h) // suspended Store apps and windows on other virtual desktops
+        ex & WS_EX_NOACTIVATE.0 == 0 || pid_of(h) != GetCurrentProcessId()
     }
 }
 
@@ -582,6 +587,20 @@ pub fn start_in_front() -> bool {
 fn is_start_host(h: HWND) -> bool {
     let exe = exe_path(h).unwrap_or_default().to_ascii_lowercase();
     ["\\startmenuexperiencehost.exe", "\\searchhost.exe", "\\searchapp.exe", "\\searchui.exe"].iter().any(|s| exe.ends_with(*s))
+}
+
+/// Those that would have a button if Windows didn't keep them off the screen, from the front, without the minimised: most are of another
+/// desktop, and some of a Store app that sleeps.
+pub(crate) fn elsewhere() -> Vec<HWND> {
+    unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
+        if visible(h) && !owned(h) && cloaked(h) && !unsafe { IsIconic(h) }.as_bool() {
+            unsafe { (*(out.0 as *mut Vec<HWND>)).push(h) };
+        }
+        true.into()
+    }
+    let mut all: Vec<HWND> = Vec::new();
+    unsafe { _ = EnumWindows(Some(each), LPARAM(&raw mut all as isize)) };
+    all
 }
 
 /// The dialogs and the like that are on the screen: of some app, with no button of their own.

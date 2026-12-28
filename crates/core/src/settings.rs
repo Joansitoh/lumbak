@@ -76,9 +76,9 @@ pub enum AltTab {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WinTab {
     /// Windows' own.
-    #[default]
     Windows,
-    /// Ours: every window at once, each on its monitor.
+    /// Ours: every window at once, each on its monitor, and the desktops.
+    #[default]
     Lumbak,
 }
 
@@ -839,7 +839,7 @@ impl Settings {
                 _ => AltTabSize::Medium,
             },
             alt_tab_docked: t.flag("alt_tab_docked").unwrap_or(d.alt_tab_docked),
-            win_tab: if t.text("win_tab") == Some("lumbak") { WinTab::Lumbak } else { WinTab::Windows },
+            win_tab: if t.text("win_tab") == Some("windows") { WinTab::Windows } else { WinTab::Lumbak },
             alt_tab_behind: match t.text("alt_tab_behind") {
                 Some("dim") => AltTabBehind::Dim,
                 _ => AltTabBehind::Nothing,
@@ -1215,6 +1215,15 @@ mod tests {
         assert_eq!((of(&own), of(&ready(Style::Work))), (own.clone(), Menu::default()));
     }
 
+    /// Whoever chose Windows' task view keeps it; whoever never chose has ours.
+    #[test]
+    fn the_task_view_is_ours_until_windows_is_chosen() {
+        let of = |text: &str| Settings::from_table(&store::parse(text)).win_tab;
+        assert_eq!([of(""), of("alt_tab = \"windows\""), of("win_tab = \"lumbak\""), of("win_tab = \"windows\"")], [WinTab::Lumbak, WinTab::Lumbak, WinTab::Lumbak, WinTab::Windows]);
+        let chose = Settings { win_tab: WinTab::Windows, ..Settings::default() };
+        assert_eq!(of(&store::write(&chose.values())), WinTab::Windows);
+    }
+
     #[test]
     fn saved_and_loaded() {
         let dir = store::default_dir().join("settings");
@@ -1246,7 +1255,7 @@ mod tests {
             alt_tab_size: AltTabSize::Small,
             alt_tab_behind: AltTabBehind::Dim,
             alt_tab_docked: true,
-            win_tab: WinTab::Lumbak,
+            win_tab: WinTab::Windows,
             corners: 6,
             accent: Accent::Fixed([224, 100, 164]),
             overflow: Overflow::Scroll,
