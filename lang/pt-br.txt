@@ -3077,8 +3077,8 @@ Mensagem
 To {}
 Para {}
 
-Open {name} in the browser
-Abrir {name} no navegador
+Its server wouldn't do that. Do it in the mailbox's own page.
+O servidor não quis fazer isso. Faça na página do seu e-mail.
 
 Attachments
 Anexos

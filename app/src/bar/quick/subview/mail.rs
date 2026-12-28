@@ -1,4 +1,5 @@
-//! The mail's subview: the last messages of all the user's mailboxes, by day; one of them, with what it says; the mailboxes, each
+//! The mail's subview: the last messages of all the user's mailboxes, by day; one of them, with what it says and what can be done
+//! with it (read or not, archived, to the bin); the mailboxes, each
 //! with how it is; and adding one. Four pages of the same subview, in cards: a click on a message goes to it, the gear from the list
 //! to the mailboxes and back, and with no mailbox there is only the last. The panel stays as high as the list has been. What is read,
 //! when, and what is kept is `crate::mail`'s: here it is only shown, from a copy that lasts while it is seen.
@@ -13,7 +14,7 @@ use crate::mail::{Kept, Mail, Sees};
 use lumbak_core::field::{Field, Way};
 use lumbak_core::mail::body::Body as Says;
 use lumbak_core::mail::told::{Day, day, hue, letter};
-use lumbak_core::mail::{Fail, Mailbox, Provider, Secret, Which};
+use lumbak_core::mail::{Change, Fail, Mailbox, Provider, Secret, Which};
 use lumbak_core::month::Date;
 use std::sync::{Mutex, PoisonError};
 use windows::Win32::Foundation::SYSTEMTIME;
@@ -53,6 +54,8 @@ const RED: Color = Color { A: 255, R: 196, G: 43, B: 28 };
 const BIN: &str = "\u{E74D}";
 const CLIP: &str = "\u{E723}";
 const ENVELOPE: &str = "\u{E715}";
+const OPENED: &str = "\u{E8C3}";
+const BOX: &str = "\u{E7B8}";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Page {
@@ -79,6 +82,8 @@ pub enum Act {
     Message(usize),
     Step(bool),
     Retry,
+    /// That is done to the open message.
+    Change(Change),
     /// Its mailbox on the web.
     Web,
     Again,
@@ -126,6 +131,8 @@ pub enum Bit {
     File(String),
     Web(String),
     Step(bool),
+    /// What a press does to it: its sign.
+    Does(&'static str),
     Said(String),
     /// A row that goes somewhere, by what it says.
     Goes(String),
@@ -144,6 +151,8 @@ struct Told {
     /// How many more are unread than there is room to show.
     more: usize,
     busy: bool,
+    /// What was last done to a message couldn't be.
+    refused: Option<Fail>,
 }
 
 struct Shown {
@@ -423,7 +432,19 @@ impl Desk {
         if !viewed {
             return;
         }
-        self.told = Some(self.tell(mails));
+        let had = self.told.replace(self.tell(mails));
+        // (Read, the open one stays in the list of those that aren't, for its neighbours to be a click away.)
+        if let (Some(open), Some(told)) = (&mut self.open, &mut self.told) {
+            match told.messages.iter().find(|m| m.which == open.m.which) {
+                Some(m) => open.m.unread = m.unread,
+                None if open.m.unread != mails.list(Which::Unread).iter().any(|(of, m)| m.id == open.m.id && of.is(&open.m.to)) => open.m.unread ^= true,
+                None => {}
+            }
+            let at = had.as_ref().and_then(|had| had.messages.iter().position(|m| m.which == open.m.which));
+            if let Some(at) = at.filter(|_| told.messages.iter().all(|m| m.which != open.m.which)) {
+                told.messages.insert(at.min(told.messages.len()), open.m.clone());
+            }
+        }
         if let Some(open) = self.open.as_mut().filter(|open| open.came.is_none()) {
             open.came = mails.text(&open.m.to, open.m.id).cloned();
         }
@@ -451,7 +472,7 @@ impl Desk {
             let key = [&*which, &m.from, &subject, &time, if m.unread { "1" } else { "" }].join("\n");
             Message { key, which, to: of.address().into(), id: m.id, web: of.provider(), address: m.address.clone(), when, letter: letter(&m.from), hue: hue(&m.address, &m.from, HUES.len()), from: m.from.clone(), subject, day, time, unread: m.unread }
         });
-        Told { messages: messages.collect(), more, busy: mails.boxes().iter().any(|kept| kept.busy), boxes: mails.boxes().iter().map(shown).collect() }
+        Told { messages: messages.collect(), more, refused: mails.refused(), busy: mails.boxes().iter().any(|kept| kept.busy), boxes: mails.boxes().iter().map(shown).collect() }
     }
 
     /// The address of that mailbox, of those shown.
@@ -483,12 +504,6 @@ fn called(at: &SYSTEMTIME, today: Date) -> String {
 pub(super) fn begun(text: &str) -> String {
     let mut letters = text.chars();
     letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default()
-}
-
-/// What opens its mailbox on the web.
-fn web(of: &Provider) -> String {
-    let name = of.name;
-    crate::say(format!("Open {name} in the browser"), format!("Abrir {name} en el navegador"))
 }
 
 /// The whole date of a message.
@@ -733,6 +748,14 @@ impl Bar {
                 if let Some(open) = &mut desk.open {
                     open.came = None;
                     mails.reads_again();
+                }
+            }
+            Act::Change(what) => {
+                let Some(open) = &desk.open else { return Asked::Nothing };
+                mails.change(&open.m.to, open.m.id, what);
+                // (Gone from here, there is nothing more to see of it.)
+                if !matches!(what, Change::Seen(_)) {
+                    desk.back();
                 }
             }
             Act::Web => return desk.open.as_ref().and_then(|open| open.m.web).map_or(Asked::Nothing, |of| Asked::Web(of.web)),
@@ -994,6 +1017,13 @@ impl Bar {
         if let Some(text) = &warns {
             y = self.mail_goes(laying, y, (WARNS, text), Act::Boxes)? + px(GAP);
         }
+        if let Some(fail) = told.refused {
+            let text = match fail {
+                Fail::Unexpected => crate::say("Its server wouldn't do that. Do it in the mailbox's own page.", "Su servidor no ha querido hacerlo. Hazlo desde la página de tu correo."),
+                fail => why(fail),
+            };
+            y = self.mail_warns(laying, (left, y, inner), text)? + px(GAP);
+        }
         if told.messages.is_empty() {
             let text = if told.busy && !told.boxes.iter().all(|one| one.read) {
                 crate::say("Reading…", "Leyendo…")
@@ -1048,14 +1078,30 @@ impl Bar {
         Ok(y)
     }
 
-    /// What there is to do with the open message, over it: its mailbox on the web, and the messages at its sides.
+    /// What there is to do with the open message, over it: read or not, kept or thrown away; its mailbox on the web, and the messages at its sides.
     fn mail_keys(&self, laying: &mut Laying) -> Result<()> {
         let (px, desk) = (|v: f32| self.px(v), &self.quick.mail);
         let (y, h, r, end) = (px(EDGE) + px(HEAD) + px(AIR), px(CHIP), self.form_round(CHIP / 2.0), px(WIDE) - px(EDGE));
-        if let Some(of) = desk.open.as_ref().and_then(|open| open.m.web) {
-            let (text, mark) = (web(of), &self.quick.style.mark);
+        let key = |laying: &mut Laying, x: f32, bit: Bit, sign: &str, act: Act| -> Result<()> {
+            let at = Shape { x, y, w: px(STEP), h, r };
+            laying.spots.push((at, Spot::Mail(act)));
+            laying.piece(Key::Mail(bit), at, |dc| {
+                let (w, high) = self.quick.style.mark.measure(sign)?;
+                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+                self.quick.style.mark.tinted(WHITE).draw(dc, sign, ((at.w - w) / 2.0).round(), ((h - high) / 2.0).round(), f32::MAX)
+            })?;
+            Ok(())
+        };
+        let Some(open) = &desk.open else { return Ok(()) };
+        let seen = if open.m.unread { (OPENED, Change::Seen(true)) } else { (ENVELOPE, Change::Seen(false)) };
+        for (n, (sign, what)) in [seen, (BOX, Change::Archive), (BIN, Change::Bin)].into_iter().enumerate() {
+            key(laying, px(EDGE + n as f32 * (STEP + 6.0)), Bit::Does(sign), sign, Act::Change(what))?;
+        }
+        if let Some(of) = open.m.web {
+            let (text, mark) = (of.name.to_string(), &self.quick.style.mark);
             let ((w, high), (mw, mh)) = (self.face.measure(&text)?, mark.measure(AWAY)?);
-            let at = Shape { x: px(EDGE), y, w: w + mw + px(32.0), h, r };
+            let w = w + mw + px(32.0);
+            let at = Shape { x: end - px(2.0 * STEP + 12.0) - w, y, w, h, r };
             laying.spots.push((at, Spot::Mail(Act::Web)));
             laying.piece(Key::Mail(Bit::Web(text.clone())), at, |dc| {
                 fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
@@ -1068,13 +1114,7 @@ impl Bar {
             if desk.beside(next).is_none() {
                 continue;
             }
-            let at = Shape { x, y, w: px(STEP), h, r };
-            laying.spots.push((at, Spot::Mail(Act::Step(next))));
-            laying.piece(Key::Mail(Bit::Step(next)), at, |dc| {
-                let (w, high) = self.quick.style.mark.measure(sign)?;
-                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
-                self.quick.style.mark.tinted(WHITE).draw(dc, sign, ((at.w - w) / 2.0).round(), ((h - high) / 2.0).round(), f32::MAX)
-            })?;
+            key(laying, x, Bit::Step(next), sign, Act::Step(next))?;
         }
         Ok(())
     }
@@ -1540,6 +1580,32 @@ mod tests {
         Ok(())
     }
 
+    /// Read and unread it stays open, with the others at its sides; archived or in the bin it is gone, and the list is there.
+    #[test]
+    fn what_is_done_to_a_message_shows_at_once() -> Result<()> {
+        let mut desk = islands(&["vera@gmail.com"])?;
+        desk.wait()?;
+        desk.does(Act::Which(Which::Unread))?;
+        desk.does(Act::Message(0))?;
+        desk.read()?;
+        let (which, unread) = (desk.open().m.which.clone(), desk.mails.unread());
+        let place = at(&desk.t.bar, Spot::Mail(Act::Change(Change::Seen(true))));
+        assert!(place.is_some() && desk.has(Act::Change(Change::Archive)) && desk.has(Act::Change(Change::Bin)));
+        desk.does(Act::Change(Change::Seen(true)))?;
+        assert!(desk.page() == Page::Message && desk.open().m.which == which && !desk.open().m.unread && desk.has(Act::Step(true)));
+        assert!(at(&desk.t.bar, Spot::Mail(Act::Change(Change::Seen(false)))) == place && desk.mails.unread() < unread, "the same place undoes it");
+        desk.keep("message-seen")?;
+        desk.does(Act::Change(Change::Seen(false)))?;
+        assert!(desk.open().m.unread && desk.mails.unread() == unread);
+        for what in [Change::Archive, Change::Bin] {
+            let which = desk.open().m.which.clone();
+            desk.does(Act::Change(what))?;
+            assert!(desk.page() == Page::List && desk.t.bar.quick.mail.told.as_ref().is_some_and(|told| told.messages.iter().all(|m| m.which != which)));
+            desk.does(Act::Message(0))?;
+        }
+        Ok(())
+    }
+
     /// What it says is there while it is open, and nowhere once it is shut.
     #[test]
     fn what_a_message_says_goes_as_it_shuts() -> Result<()> {
@@ -1771,7 +1837,7 @@ mod tests {
                 let name = provider.name;
                 let opens = crate::say(format!("Open the {name} page"), format!("Abrir la página de {name}"));
                 assert!(bar.face.measure(&opens)?.0 <= wide - 24.0, "{opens}");
-                assert!(bar.face.measure(&web(provider))?.0 + 32.0 + 11.0 + GAP + 2.0 * STEP + 6.0 <= bar.form_room().1, "{}", web(provider));
+                assert!(bar.face.measure(name)?.0 + 32.0 + 11.0 + GAP + 5.0 * STEP + 24.0 <= bar.form_room().1, "{name}");
             }
             let hints = [crate::say("Your e-mail address", "Tu dirección de correo"), crate::say("Its server, like imap.example.com", "Su servidor, como imap.ejemplo.com"), crate::say("Paste the password here", "Pega aquí la contraseña")];
             for hint in hints {

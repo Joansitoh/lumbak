@@ -196,7 +196,7 @@ you return, unless you tick the box to delete them.
 | --- | --- |
 | **GitHub** | Updates |
 | **Your AI providers** | The AI usage widget, with the sign-ins their apps keep on your PC, or keys kept in Windows' Credential Manager |
-| **Your mail server** | If you add a mailbox. It only reads, and the password stays in the Credential Manager |
+| **Your mail server** | If you add a mailbox. It reads, and marks, archives or bins only the message you say; and the password stays in the Credential Manager |
 | **The AI you choose for Lumbi** | If you choose one |
 | **[LRCLIB](https://lrclib.net)** | Only while you look at a song's lyrics. It is sent the song's title, artist and length |
 

@@ -1,5 +1,5 @@
 //! The user's mailboxes, read: the connection and the password. What is asked and what the answers mean is
-//! `lumbak_core::mail`'s, which asks for nothing that could change a mailbox, and for what a message says only of the one the user opens.
+//! `lumbak_core::mail`'s: nothing changes a mailbox but what the user does to a message, and what one says is asked for only as they open it.
 //!
 //! **The password goes to its server and nowhere else**, inside TLS from the first byte (port 993): there is no other way in,
 //! so none to fall back to. Windows' own sockets look at the certificate and its name, and with anything wrong in it there is
@@ -9,7 +9,7 @@
 use crate::vault;
 use lumbak_core::mail::body::Body;
 use lumbak_core::mail::imap::{self, Wire};
-use lumbak_core::mail::{Fail, Inbox, Mailbox, PORT, Secret};
+use lumbak_core::mail::{Change, Fail, Inbox, Mailbox, PORT, Secret};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 use windows::Networking::HostName;
@@ -54,6 +54,12 @@ pub fn read(of: &Mailbox, password: &Secret) -> Result<Inbox, Fail> {
 pub fn open(of: &Mailbox, password: &Secret, which: (Option<u32>, u32)) -> Result<Body, Fail> {
     let mut line = Line::to(of.server().ok_or(Fail::NoServer)?, WITHIN)?;
     imap::open(&mut line, &of.users(), password.text(), which, &text)
+}
+
+/// The user does that to one of its messages.
+pub fn change(of: &Mailbox, password: &Secret, which: (Option<u32>, u32), what: Change) -> Result<(), Fail> {
+    let mut line = Line::to(of.server().ok_or(Fail::NoServer)?, WITHIN)?;
+    imap::change(&mut line, &of.users(), password.text(), which, what)
 }
 
 /// The line to a server, closed when dropped.

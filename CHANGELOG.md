@@ -11,9 +11,12 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The pinned apps of the Start menu can be put in order by dragging them.
 - Eleven more templates for the Start menu, and each brings its own width: from a narrow column to one as wide as the screen lets it.
 - A task view of lumbak's own for Win+Tab: every window flies from where it is to its place, each on its monitor, and back when you choose one. Type to find a window, close it with its X or the middle button, and go to another desktop from the top. Turn it on in the settings, under Alt + Tab.
+- An open message can be marked as read or unread, archived or moved to the bin without leaving the mail.
 
 ### Improved
 
+- What is longer than its panel in the quick settings (the mail, the sound, the passwords) fades softly at the edge, instead of being cut.
+- E-mails whose lines were cut by whoever sent them are shown in whole paragraphs.
 - Editing the Start menu looks like editing the quick settings: the blocks to add are boxes with their icon, and the templates turn one by one and show on the menu at once.
 - With liquid glass, notifications, panels and Alt + Tab open and close smoothly on fast monitors.
 - lumbak's own notifications (a timer, a reminder, a colour copied) show its logo.

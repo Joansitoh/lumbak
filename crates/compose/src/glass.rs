@@ -226,7 +226,7 @@ pub(crate) fn through(comp: &Compositor, what: &CompositionObject, tints: &[(f32
 }
 
 /// All that is in one goes to the other, in its order and over what is there.
-fn move_all(from: &VisualCollection, to: &VisualCollection) -> Result<()> {
+pub(crate) fn move_all(from: &VisualCollection, to: &VisualCollection) -> Result<()> {
     let all: Vec<Visual> = from.into_iter().collect();
     all.iter().try_for_each(|visual| {
         from.Remove(visual)?;

@@ -1,12 +1,12 @@
 //! What is asked of a mail server, and what its answers mean: IMAP (RFC 3501), the little of it that reading the last
 //! messages takes. The server's end is a [`Wire`], so that all of this is tried without a network.
 //!
-//! The mailbox is opened with EXAMINE, in which nothing can be changed, and the headers are read with BODY.PEEK, which marks
-//! nothing as read. Of a list only `From`, `Subject`, `Date` and the flags are asked for ([`read`]); and of the one message that the
+//! To read it the mailbox is opened with EXAMINE, in which nothing can be changed, and the headers are read with BODY.PEEK, which marks
+//! nothing as read. Only [`change`] opens it to write, for what the user does to one message. Of a list only `From`, `Subject`, `Date` and the flags are asked for ([`read`]); and of the one message that the
 //! user opens, its beginning ([`open`]).
 use super::body::{self, Body, CAP};
 use super::header::{self, Decode};
-use super::{Fail, Inbox, Message, wipe};
+use super::{Change, Fail, Inbox, Message, wipe};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
@@ -45,7 +45,7 @@ pub fn read(wire: &mut dyn Wire, users: &[&str], password: &str, now: i64, decod
     let mut unread = None;
     talk.done("STATUS INBOX (UNSEEN)", &mut |line| unread = unseen(line).or(unread))?;
     let unread = unread.ok_or(Fail::Unexpected)?;
-    let (many, valid) = talk.examine()?;
+    let (many, valid) = talk.enter("EXAMINE")?;
     // Those to be read, by the server's number, and whether each is there only because it is unread.
     let mut wanted = BTreeMap::new();
     let from = |last: u32| many.saturating_sub(last - 1).max(1);
@@ -80,7 +80,7 @@ pub fn open(wire: &mut dyn Wire, users: &[&str], password: &str, (valid, id): (O
     let mut talk = Talk::new(wire);
     talk.greeted()?;
     talk.sign_in(users, password)?;
-    if talk.examine()?.1 != valid {
+    if talk.enter("EXAMINE")?.1 != valid {
         return Err(Fail::Gone);
     }
     let mut came = None;
@@ -92,6 +92,27 @@ pub fn open(wire: &mut dyn Wire, users: &[&str], password: &str, (valid, id): (O
     })?;
     talk.leave();
     came.ok_or(Fail::Gone)
+}
+
+/// The user does that to the message with that number in the numbering `valid`. It is marked, or goes to another folder: nothing here deletes.
+// ponytail: a server that can't MOVE (RFC 6851, all the big ones do) refuses, and it is said. By COPY and a mark, if anybody has one.
+pub fn change(wire: &mut dyn Wire, users: &[&str], password: &str, (valid, id): (Option<u32>, u32), what: Change) -> Result<(), Fail> {
+    let mut talk = Talk::new(wire);
+    talk.greeted()?;
+    talk.sign_in(users, password)?;
+    let does = match what {
+        Change::Seen(seen) => format!("UID STORE {id} {}FLAGS.SILENT (\\Seen)", if seen { '+' } else { '-' }),
+        Change::Bin => format!("UID MOVE {id} {}", talk.folder(&["\\Trash"], &["trash", "deleted messages", "deleted items", "deleted", "bin", "papelera"])?),
+        // (Where one mailbox has them all, that is where one is when it is nowhere else.)
+        Change::Archive => format!("UID MOVE {id} {}", talk.folder(&["\\Archive", "\\All"], &["archive", "archives", "archivo"])?),
+    };
+    // (With no numbering, or another, that number may be another message's.)
+    if valid.is_none() || talk.enter("SELECT")?.1 != valid {
+        return Err(Fail::Gone);
+    }
+    talk.done(&does, &mut |_| {})?;
+    talk.leave();
+    Ok(())
 }
 
 /// The date is the sender's to write, and one from the future would stay above all others. One that can't be goes by the
@@ -218,14 +239,31 @@ impl<'a> Talk<'a> {
         Err(Fail::Rejected)
     }
 
-    /// The inbox, opened only to be read: how many messages it has, and which their numbering is.
-    fn examine(&mut self) -> Result<(u32, Option<u32>), Fail> {
+    /// The inbox, opened only to be read (`EXAMINE`) or not (`SELECT`): how many messages it has, and which their numbering is.
+    fn enter(&mut self, by: &str) -> Result<(u32, Option<u32>), Fail> {
         let (mut many, mut valid) = (0, None);
-        self.done("EXAMINE INBOX", &mut |line| {
+        self.done(&format!("{by} INBOX"), &mut |line| {
             many = exist(line).unwrap_or(many);
             valid = numbering(line).or(valid);
         })?;
         Ok((many, valid))
+    }
+
+    /// The folder that the server says is for that, the first there is; or the one that is called so. As it goes in a command.
+    fn folder(&mut self, marks: &[&str], names: &[&str]) -> Result<String, Fail> {
+        // (The lower, the better.)
+        let mut best: Option<(usize, String)> = None;
+        self.done("LIST \"\" \"*\"", &mut |line| {
+            let Some((has, name)) = listed(line) else { return };
+            let last = name.rsplit(['/', '.', '\\']).next().unwrap_or_default().to_ascii_lowercase();
+            let marked = marks.iter().position(|mark| has.iter().any(|h| h.eq_ignore_ascii_case(mark)));
+            let rank = marked.or_else(|| Some(marks.len() + names.iter().position(|one| *one == last)?));
+            if let Some(rank) = rank && best.as_ref().is_none_or(|(had, _)| rank < *had) {
+                best = Some((rank, name));
+            }
+        })?;
+        let (_, name) = best.ok_or(Fail::Unexpected)?;
+        Ok(format!("\"{}\"", name.replace('\\', "\\\\").replace('"', "\\\"")))
     }
 
     /// (It would close by itself; nobody waits for its goodbye.)
@@ -394,6 +432,25 @@ impl<'a> Iterator for Tokens<'a> {
         self.0 = rest;
         Some(token)
     }
+}
+
+/// `LIST (\HasNoChildren \Trash) "/" "[Gmail]/Trash"`: what is said of a folder, and its name. None: it is something else, it can't be gone into, or
+/// its name can't be said back in a line.
+fn listed(line: &[u8]) -> Option<(Vec<String>, String)> {
+    let mut tokens = Tokens(line);
+    tokens.next().filter(|t| is(t, b"LIST"))?;
+    tokens.next().filter(|t| *t == Token::Open)?;
+    let mut has = Vec::new();
+    while let Token::Word(mark) = tokens.next()? {
+        has.push(String::from_utf8_lossy(mark).into_owned());
+    }
+    let name = match tokens.nth(1)? {
+        Token::Text(name) => name.into_owned(),
+        Token::Word(name) => name.to_vec(),
+        _ => return None,
+    };
+    let goes = !name.is_empty() && name.len() <= LONG && name.iter().all(|b| matches!(b, b' '..=b'~')) && !has.iter().any(|h| h.eq_ignore_ascii_case("\\Noselect") || h.eq_ignore_ascii_case("\\NonExistent"));
+    Some((has, String::from_utf8(name).ok()?)).filter(|_| goes)
 }
 
 /// `STATUS INBOX (UNSEEN 4)`.
@@ -650,6 +707,48 @@ mod tests {
         let (body, sent) = opened(&opening("UIDVALIDITY 7"), Some(7));
         assert_eq!(body.unwrap().text, "Hello, (Vera) \"{3}");
         assert_eq!(sent, ["a1 LOGIN \"ana\" \"p\"\r\n", "a2 EXAMINE INBOX\r\n", "a3 UID FETCH 30 (FLAGS BODY.PEEK[]<0.262144>)\r\n", "z LOGOUT\r\n"]);
+    }
+
+    fn changed(says: &[&str], valid: Option<u32>, what: Change) -> (Result<(), Fail>, Vec<String>) {
+        let mut script = Script::new(says, 9);
+        (change(&mut script, &["ana"], "p", (valid, 30), what), script.sent)
+    }
+
+    #[test]
+    fn a_message_is_marked_and_nothing_else_is_touched() {
+        let says = ["* OK\r\n", "a1 OK\r\n", "* OK [UIDVALIDITY 7] ok\r\na2 OK\r\n", "a3 OK\r\n"];
+        for (seen, sign) in [(true, '+'), (false, '-')] {
+            let (went, sent) = changed(&says, Some(7), Change::Seen(seen));
+            assert_eq!((went, &sent[1..]), (Ok(()), &["a2 SELECT INBOX\r\n".into(), format!("a3 UID STORE 30 {sign}FLAGS.SILENT (\\Seen)\r\n"), "z LOGOUT\r\n".into()][..]));
+        }
+    }
+
+    #[test]
+    fn a_message_goes_to_the_folder_the_server_says_or_to_the_one_called_so() {
+        let goes = |folders: &str, what| {
+            let list = format!("{folders}a2 OK\r\n");
+            let says = ["* OK\r\n", "a1 OK\r\n", &list, "* OK [UIDVALIDITY 7] ok\r\na3 OK\r\n", "* 3 EXPUNGE\r\na4 OK\r\n"];
+            let (went, sent) = changed(&says, Some(7), what);
+            went.map(|()| sent[3].trim_end().to_string())
+        };
+        let gmail = "* LIST (\\HasNoChildren) \"/\" \"Trash\"\r\n* LIST (\\Noselect) \"/\" \"[Gmail]\"\r\n* LIST (\\All) \"/\" \"[Gmail]/All Mail\"\r\n* LIST (\\Trash) \"/\" [Gmail]/Bin\r\n";
+        assert_eq!(goes(gmail, Change::Bin).unwrap(), "a4 UID MOVE 30 \"[Gmail]/Bin\"");
+        assert_eq!(goes(gmail, Change::Archive).unwrap(), "a4 UID MOVE 30 \"[Gmail]/All Mail\"");
+        assert_eq!(goes("* LIST () \".\" INBOX.Papelera\r\n* LIST () NIL {8}\r\nArchives\r\n", Change::Bin).unwrap(), "a4 UID MOVE 30 \"INBOX.Papelera\"");
+        assert_eq!(goes("* LIST (\\Trash) \"/\" \"a \\\"b\\\\\"\r\n", Change::Bin).unwrap(), "a4 UID MOVE 30 \"a \\\"b\\\\\"");
+        // With none, or one whose name would be another command, it goes nowhere.
+        for folders in ["", "* LIST () \"/\" Sent\r\n", "* LIST (\\Trash) \"/\" {10}\r\nx\r\na9 EVIL\r\n", "* LIST (\\Trash \\Noselect) \"/\" Trash\r\n"] {
+            assert_eq!(goes(folders, Change::Bin), Err(Fail::Unexpected), "{folders}");
+        }
+    }
+
+    #[test]
+    fn with_another_numbering_no_message_is_changed() {
+        let says = ["* OK\r\n", "a1 OK\r\n", "* OK [UIDVALIDITY 8] ok\r\na2 OK\r\n", "a3 OK\r\n"];
+        for valid in [Some(7), None] {
+            let (went, sent) = changed(&says, valid, Change::Seen(true));
+            assert!(went == Err(Fail::Gone) && !sent.iter().any(|s| s.contains("STORE")));
+        }
     }
 
     #[test]

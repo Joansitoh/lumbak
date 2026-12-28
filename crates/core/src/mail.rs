@@ -241,6 +241,35 @@ pub enum Which {
     Unread,
 }
 
+/// What the user does to a message. (There is nothing else that changes a mailbox, and nothing that deletes for good.)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Change {
+    /// Read, or not.
+    Seen(bool),
+    /// To the folder where it waits to be deleted, or to the one where it is kept.
+    Bin,
+    Archive,
+}
+
+impl Inbox {
+    /// As it is once that is done to one of its messages.
+    pub fn change(&mut self, id: u32, what: Change) {
+        let Some(at) = self.messages.iter().position(|m| m.id == id) else { return };
+        let was = self.messages[at].unread;
+        let is = match what {
+            Change::Seen(seen) => {
+                self.messages[at].unread = !seen;
+                !seen
+            }
+            Change::Bin | Change::Archive => {
+                self.messages.remove(at);
+                false
+            }
+        };
+        self.unread = self.unread.saturating_add(is.into()).saturating_sub(was.into());
+    }
+}
+
 /// The messages of all those mailboxes in one list, the last first; and whose each is.
 pub fn together<'a>(boxes: impl IntoIterator<Item = (&'a Mailbox, &'a Inbox)>, which: Which) -> Vec<(&'a Mailbox, &'a Message)> {
     let goes = |m: &Message| if which == Which::Unread { m.unread } else { !m.older };
@@ -331,6 +360,15 @@ mod tests {
 
     fn ids(boxes: &[(Mailbox, Inbox)], which: Which) -> Vec<u32> {
         together(boxes.iter().map(|(of, inbox)| (of, inbox)), which).iter().map(|m| m.1.id).collect()
+    }
+
+    #[test]
+    fn what_is_done_to_a_message_counts() {
+        let mut inbox = Inbox { messages: vec![one(1, None, true, false), one(2, None, false, false)], unread: 9, valid: None };
+        for (id, what, unread, many) in [(1, Change::Seen(true), 8, 2), (1, Change::Seen(true), 8, 2), (2, Change::Seen(false), 9, 2), (2, Change::Bin, 8, 1), (7, Change::Bin, 8, 1), (1, Change::Archive, 8, 0)] {
+            inbox.change(id, what);
+            assert_eq!((inbox.unread, inbox.messages.len()), (unread, many), "{what:?}");
+        }
     }
 
     #[test]

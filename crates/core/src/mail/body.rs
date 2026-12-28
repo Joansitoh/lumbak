@@ -220,16 +220,23 @@ fn told(page: u32, bytes: &[u8], whole: bool, decode: Decode) -> String {
 /// The lines that whoever sent it cut to some 76 letters, in one again: here they are cut to another width. (`flows`: those that go on
 /// say so, with a space at their end.)
 fn unwrapped(text: &str, flows: bool) -> String {
-    /// Nobody cuts them to less than the first, nor to more than the second; and one shorter than the last wasn't cut.
+    /// Hardly anybody cuts them to less than the first, nor to more than the second; and one shorter than the last wasn't cut.
     const CUT: (usize, usize, usize) = (72, 80, 40);
+    // Or to another width, which is told by its lines: three at least that the next word would have made longer than any is.
+    let long = |line: &str| line.trim_end().chars().count();
+    let word = |line: &str| line.split(' ').next().unwrap_or_default().chars().count();
+    let widest = text.lines().filter(|line| line.trim().contains(' ')).map(long).filter(|n| *n <= 120).max().unwrap_or(0);
+    let is_full = |(line, next): &(&str, &str)| !next.is_empty() && long(line) <= widest && long(line) + 1 + word(next) > widest;
+    let other = widest > 50 && !(CUT.0..=CUT.1).contains(&widest) && text.lines().zip(text.lines().skip(1)).filter(is_full).count() >= 3;
+    let (least, most) = if other { (widest, widest) } else { (CUT.0, CUT.1) };
     let mut out = String::with_capacity(text.len());
     let mut lines = text.lines().peekable();
     while let Some(line) = lines.next() {
         out += line;
         let Some(next) = lines.peek() else { break };
-        let (long, word) = (line.chars().count(), next.split(' ').next().unwrap_or_default().chars().count());
+        let (long, word) = (line.chars().count(), word(next));
         // The next word had no room there, so it was that line's.
-        let full = long > CUT.2 && long <= CUT.1 && long + 1 + word > CUT.0;
+        let full = long > CUT.2 && long <= most && long + 1 + word > least;
         let another = next.is_empty() || next.starts_with([' ', '\t', '>', '-', '*', '•', '|', '#', '_', '=', '+']) || line.starts_with('>');
         if !another && (full || flows && line.ends_with(' ') && line != "-- ") {
             if !line.ends_with(' ') {
@@ -461,6 +468,25 @@ mod tests {
         let long = "This is a line that whoever sent it has cut because it was too long for\nthem, and it goes on here.\nThis is another.\n\n- one\n- two";
         assert_eq!(unwrapped(long, false), "This is a line that whoever sent it has cut because it was too long for them, and it goes on here.\nThis is another.\n\n- one\n- two");
         assert_eq!(unwrapped("It flows \non.\n-- \nVera", true), "It flows on.\n-- \nVera");
+        // To any other width too, if enough of them say so; and a few short lines are as they were written.
+        let words = "one two three four five six seven eight nine ten eleven twelve thirteen ".repeat(6);
+        for width in [60, 76, 98] {
+            let (mut cut, mut at) = (String::new(), 0);
+            for word in words.split_whitespace() {
+                if at > 0 && at + 1 + word.len() > width {
+                    cut += "\n";
+                    at = 0;
+                } else if at > 0 {
+                    cut += " ";
+                    at += 1;
+                }
+                cut += word;
+                at += word.len();
+            }
+            assert_eq!(unwrapped(&format!("{cut}\n\nBye"), false), format!("{}\n\nBye", words.trim()), "{width}");
+        }
+        let verse = "A line that somebody ended where they wanted to end it\nand another\nand one more that is about as long as the first one is";
+        assert_eq!(unwrapped(verse, false), verse);
     }
 
     #[test]

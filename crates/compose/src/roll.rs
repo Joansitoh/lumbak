@@ -1,10 +1,12 @@
 //! A list longer than its place: a window that cuts what is out of it, and the strips that roll behind it.
 //! Windows moves a strip; nothing is painted for it.
-use crate::Painter;
-use std::cell::Cell;
+use crate::glass::move_all;
+use crate::{Painter, Shape, Surface, effect, fill};
+use std::cell::{Cell, RefCell};
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
 use crate::rise::slowly;
-use windows::UI::Composition::{Compositor, InsetClip, SpriteVisual, Visual};
+use windows::UI::Color;
+use windows::UI::Composition::{CompositionGraphicsDevice, CompositionPropertySet, CompositionStretch, Compositor, InsetClip, LayerVisual, SpriteVisual, Visual};
 use windows::core::{HSTRING, Interface, Param, Result, h};
 use windows_numerics::{Vector2, Vector3};
 
@@ -14,6 +16,17 @@ pub struct View {
     visual: SpriteVisual,
     clip: InsetClip,
     size: Vector2,
+    surfaces: CompositionGraphicsDevice,
+    fade: RefCell<Option<Fade>>,
+}
+
+/// What a view has once something in it goes on past one of its ends: all of it in a layer, seen as far as two masks let it.
+struct Fade {
+    layer: LayerVisual,
+    /// "m": how far its strip can roll. "s": how much of it shows.
+    props: CompositionPropertySet,
+    told: Cell<(f32, f32)>,
+    _mask: Surface,
 }
 
 impl View {
@@ -24,7 +37,7 @@ impl View {
         visual.SetSize(size)?;
         let clip = comp.CreateInsetClip()?;
         visual.SetClip(&clip)?;
-        Ok(View { comp, visual, clip, size })
+        Ok(View { comp, visual, clip, size, surfaces: painter.surfaces.clone(), fade: RefCell::new(None) })
     }
 
     pub fn visual(&self) -> &SpriteVisual {
@@ -49,8 +62,74 @@ impl View {
     pub fn roll(&self) -> Result<Roll> {
         let visual = self.comp.CreateSpriteVisual()?;
         visual.SetSize(self.size)?;
-        self.visual.Children()?.InsertAtTop(&visual)?;
+        match &*self.fade.borrow() {
+            Some(fade) => fade.layer.Children()?.InsertAtTop(&visual)?,
+            None => self.visual.Children()?.InsertAtTop(&visual)?,
+        }
         Ok(Roll { visual, to: Cell::new(0.0), aside: false })
+    }
+
+    /// `roll`, its only strip, is `long` px and `shown` of them show: past an end where there is more of it, it fades in the last
+    /// `soft` px. How much is how far it has rolled, up to all of it, so the fade comes and goes with the strip and nothing of ours
+    /// runs for it. It costs nothing until something is longer than its place.
+    pub fn fades(&self, roll: &Roll, long: f32, shown: f32, soft: f32) -> Result<()> {
+        let most = (long - shown).max(0.0);
+        if most == 0.0 && self.fade.borrow().is_none() {
+            return Ok(());
+        }
+        let mut fade = self.fade.borrow_mut();
+        let fade = match &mut *fade {
+            Some(fade) => fade,
+            none => none.insert(self.faded(roll, soft)?),
+        };
+        if fade.told.replace((most, shown)) != (most, shown) {
+            fade.props.StartAnimation(h!("m"), &slowly(&self.comp, most, 160)?)?;
+        }
+        Ok(())
+    }
+
+    fn faded(&self, roll: &Roll, soft: f32) -> Result<Fade> {
+        /// The mask is painted this wide, and stretched to be wider than anything.
+        const WIDE: (f32, f32) = (8.0, 1000.0);
+        let (layer, props) = (self.comp.CreateLayerVisual()?, self.comp.CreatePropertySet()?);
+        props.InsertScalar(h!("m"), 0.0)?;
+        // Clear to solid, solid for all the view, and to clear again.
+        let solid = self.size.Y.ceil();
+        let all = solid + 2.0 * soft;
+        let mask = Surface::of(&self.comp, &self.surfaces, WIDE.0 as u32, all as u32)?;
+        mask.paint(|dc| {
+            let row = |y: f32, h: f32, a: f32| fill(dc, Shape { x: 0.0, y, w: WIDE.0, h, r: 0.0 }, Color { A: (a * 255.0).round() as u8, R: 255, G: 255, B: 255 });
+            row(soft, solid, 1.0)?;
+            (0..soft as u32).try_for_each(|i| {
+                let t = (i as f32 + 0.5) / soft;
+                let a = t * t * (3.0 - 2.0 * t); // no corner where it starts nor where it ends
+                row(i as f32, 1.0, a)?;
+                row(all - 1.0 - i as f32, 1.0, a)
+            })
+        })?;
+        let masked = effect::any_masked(&self.comp)?;
+        // (Each is solid over all the view where the other is at work.)
+        let head = format!("Clamp(-r.Offset.Y, 0, {soft}) - {soft}");
+        let foot = format!("{} - c.BottomInset + {soft} - Clamp(p.m + r.Offset.Y, 0, {soft}) - {all}", self.size.Y);
+        for (name, at) in [(h!("left"), head), (h!("right"), foot)] {
+            let ink = self.comp.CreateSurfaceBrushWithSurface(&mask.surface)?;
+            ink.SetStretch(CompositionStretch::None)?;
+            ink.SetHorizontalAlignmentRatio(0.0)?;
+            ink.SetVerticalAlignmentRatio(0.0)?;
+            ink.SetScale(Vector2 { X: WIDE.1, Y: 1.0 })?;
+            let e = self.comp.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector2({}, {at})", -WIDE.0 * WIDE.1 / 2.0)))?;
+            e.SetReferenceParameter(h!("r"), &roll.visual)?;
+            e.SetReferenceParameter(h!("c"), &self.clip)?;
+            e.SetReferenceParameter(h!("p"), &props)?;
+            ink.StartAnimation(h!("Offset"), &e)?;
+            masked.SetSourceParameter(name, &ink)?;
+        }
+        layer.SetSize(self.size)?;
+        layer.SetEffect(&masked)?;
+        let held = self.visual.Children()?;
+        move_all(&held, &layer.Children()?)?;
+        held.InsertAtTop(&layer)?;
+        Ok(Fade { layer, props, told: Cell::new((0.0, 0.0)), _mask: mask })
     }
 
     /// One that rolls sideways: all that is said of how far down it is, is how far to the right.
@@ -142,6 +221,31 @@ fn remove(visual: &SpriteVisual) {
 mod tests {
     use super::*;
     use crate::{Engine, Plate, Shape, Surface, arrive, leave};
+
+    /// A white strip twice as long as its view: solid at its top, soft at the foot; half way, soft at both; at its end, only at
+    /// the top; and with nothing more to show, at neither.
+    #[test]
+    fn what_goes_on_past_an_end_fades_there() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let root = painter.comp.CreateContainerVisual()?;
+        root.SetSize(Vector2 { X: 60.0, Y: 200.0 })?;
+        let view = View::new(&painter, 60.0, 200.0)?;
+        root.Children()?.InsertAtTop(view.visual())?;
+        let roll = view.roll()?;
+        let white = Plate::new(&painter, Shape { x: 0.0, y: 0.0, w: 60.0, h: 300.0, r: 0.0 }, Color { A: 255, R: 255, G: 255, B: 255 })?;
+        roll.hold(white.visual())?;
+        view.cut(50.0, 0)?;
+        for (down, long, (top, foot)) in [(0.0, 300.0, (true, false)), (70.0, 300.0, (false, false)), (150.0, 300.0, (false, true)), (0.0, 150.0, (true, true))] {
+            view.fades(&roll, long, 150.0, 20.0)?;
+            roll.put(down)?;
+            let shot = crate::shot::seen(&root, 60, 200, 400)?;
+            let a = |y: i32| shot.at(30, y)[3];
+            assert_eq!((a(1) > 250, a(148) > 250), (top, foot), "{down} of {long}: {} {}", a(1), a(148));
+            assert!(a(75) > 250 && a(24) > 250 && a(125) > 250 && a(152) == 0, "{down} of {long}");
+        }
+        Ok(())
+    }
 
     /// Nothing here is on any screen: only that Windows takes all that is asked of it.
     #[test]

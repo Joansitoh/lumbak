@@ -4,11 +4,12 @@
 //! unread. Else, and with no mailbox, there is nothing here: no thread, no connection, no timer.
 //!
 //! What a message says is asked for only when the user opens it, one at a time ([`Mail::reads`]), and is kept while it is open and no longer.
+//! What the user does to one ([`Mail::change`]) is seen at once and told to its server after, one at a time; if that fails the mailbox is read again.
 //!
 //! **What is read is the user's mail**, so a run that is tried (`--trial`, any `--fake-…`) never does: its people are made up,
 //! and no password is looked at or kept. Nothing here says an address, a name, a subject or a text on stderr.
 use lumbak_core::mail::body::{self, Body};
-use lumbak_core::mail::{Fail, Inbox, Mailbox, Message, Secret, Which, together};
+use lumbak_core::mail::{Change, Fail, Inbox, Mailbox, Message, Secret, Which, together};
 use lumbak_core::settings::Settings;
 use lumbak_platform::{awake, mail as asked};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -33,6 +34,7 @@ struct Source {
     find: fn(&Mailbox) -> Result<Mailbox, Fail>,
     read: fn(&Mailbox, &Secret) -> Result<Inbox, Fail>,
     open: fn(&Mailbox, &Secret, Numbered) -> Result<Body, Fail>,
+    change: fn(&Mailbox, &Secret, Numbered, Change) -> Result<(), Fail>,
 }
 
 /// Which message: the numbering it is of, and its number.
@@ -40,7 +42,7 @@ type Numbered = (Option<u32>, u32);
 /// A message's text as it comes, with the turn it was asked for in.
 type Came = (u32, Result<Body, Fail>);
 
-const REAL: Source = Source { key: asked::key, keep: asked::keep, forget: asked::forget, find: asked::find, read: asked::read, open: asked::open };
+const REAL: Source = Source { key: asked::key, keep: asked::keep, forget: asked::forget, find: asked::find, read: asked::read, open: asked::open, change: asked::change };
 const MADE_UP: Source = Source {
     key: |_| Some(Secret::new(String::new())),
     keep: |_, _| true,
@@ -53,6 +55,10 @@ const MADE_UP: Source = Source {
     open: |_, _, (_, id)| {
         std::thread::sleep(PLAYED);
         made_up_text(id)
+    },
+    change: |_, _, _, _| {
+        std::thread::sleep(PLAYED);
+        Ok(())
     },
 };
 
@@ -109,8 +115,23 @@ struct Opened {
     came: Option<Result<Body, Fail>>,
 }
 
+/// What the user did to a message.
+struct Changed {
+    address: String,
+    which: Numbered,
+    what: Change,
+    /// When its server did it. None: it hasn't yet.
+    done: Option<Instant>,
+}
+
 pub struct Mail {
     kept: Vec<Kept>,
+    /// Those that a reading may not know of yet; the first that isn't done is being told, if any is.
+    changes: Vec<Changed>,
+    changing: bool,
+    changed: (Sender<Result<(), Fail>>, Receiver<Result<(), Fail>>),
+    /// The last one couldn't be done.
+    refused: Option<Fail>,
     adding: Option<Adding>,
     opened: Option<Opened>,
     /// One is being asked for, though it may be another than the one that is open by now.
@@ -154,7 +175,7 @@ impl Mail {
             chosen.mail_boxes = ["vera@example.com", "vera.montes@example.org"].iter().filter_map(|address| Mailbox::of(address, "imap.example.com").ok()).collect();
             std::thread::spawn(move || pretend(tell));
         }
-        let mut mail = Mail { kept: Vec::new(), adding: None, opened: None, opening: false, texts: channel(), shown: false, last_id: 0, source: if real { REAL } else { MADE_UP }, answers: channel(), tell };
+        let mut mail = Mail { kept: Vec::new(), changes: Vec::new(), changing: false, changed: channel(), refused: None, adding: None, opened: None, opening: false, texts: channel(), shown: false, last_id: 0, source: if real { REAL } else { MADE_UP }, answers: channel(), tell };
         for of in &chosen.mail_boxes {
             let id = mail.id();
             mail.kept.push(Kept { of: of.clone(), inbox: None, fail: None, busy: false, id, when: None });
@@ -182,6 +203,52 @@ impl Mail {
             let (source, answers, tell) = (self.source, self.answers.0.clone(), self.tell);
             std::thread::spawn(move || work(jobs, source, &answers, tell));
         }
+    }
+
+    /// The user does that to a message.
+    pub fn change(&mut self, address: &str, id: u32, what: Change) {
+        self.refused = None;
+        let Some((of, inbox)) = self.kept.iter_mut().find(|k| k.of.is(address)).and_then(|k| Some((&k.of, k.inbox.as_mut()?))) else { return };
+        inbox.change(id, what);
+        self.changes.push(Changed { address: of.address().into(), which: (inbox.valid, id), what, done: None });
+        self.tell_change();
+    }
+
+    /// Why what was last done to a message couldn't be. None: it could.
+    pub fn refused(&self) -> Option<Fail> { self.refused }
+
+    /// (One at a time, in the order they were done: read and then not isn't the same as the other way round.)
+    fn tell_change(&mut self) {
+        let (kept, mut next) = (&self.kept, None);
+        if !self.changing {
+            // (Of a mailbox that was taken away there is nobody to tell.)
+            self.changes.retain(|c| kept.iter().any(|k| k.of.is(&c.address)));
+            next = self.changes.iter().find(|c| c.done.is_none());
+        }
+        let Some((c, k)) = next.and_then(|c| Some((c, kept.iter().find(|k| k.of.is(&c.address))?))) else { return };
+        let (of, which, what, source, says, tell) = (k.of.clone(), c.which, c.what, self.source, self.changed.0.clone(), self.tell);
+        self.changing = true;
+        std::thread::spawn(move || {
+            let came = (source.key)(&of).ok_or(Fail::Rejected).and_then(|password| (source.change)(&of, &password, which, what));
+            _ = says.send(came);
+            tell(0);
+        });
+    }
+
+    fn told_change(&mut self, came: Result<(), Fail>) {
+        self.changing = false;
+        if let Some(at) = self.changes.iter().position(|c| c.done.is_none()) {
+            // (One that isn't there any more is as good as gone.)
+            match came {
+                Err(fail) if fail != Fail::Gone || matches!(self.changes[at].what, Change::Seen(_)) => {
+                    let of = self.changes.remove(at).address;
+                    self.refused = Some(fail);
+                    self.ask(|k| k.of.is(&of));
+                }
+                _ => self.changes[at].done = Some(Instant::now()),
+            }
+        }
+        self.tell_change();
     }
 
     /// The message the user has open, by its mailbox and its number, or none: what it says is asked for, and what another said is gone.
@@ -302,6 +369,9 @@ impl Mail {
         while let Ok(text) = self.texts.1.try_recv() {
             self.heard(text);
         }
+        while let Ok(went) = self.changed.1.try_recv() {
+            self.told_change(went);
+        }
         if let Some((does, _)) = step.checked_sub(1).and_then(|n| RUN.get(n)) {
             others |= self.play(does, chosen);
             let failed = self.boxes().iter().filter(|k| k.fail.is_some()).count();
@@ -318,7 +388,13 @@ impl Mail {
             if let Some(kept) = self.kept.iter_mut().find(|k| k.id == job.id) {
                 kept.busy = false;
                 kept.fail = came.as_ref().err().copied();
-                kept.inbox = came.ok().or(kept.inbox.take());
+                if let Ok(mut inbox) = came {
+                    // (What was done since it was asked for, it may not say.)
+                    let (begun, valid) = (kept.when, inbox.valid);
+                    self.changes.retain(|c| !kept.of.is(&c.address) || c.done.is_none() || c.done > begun);
+                    self.changes.iter().filter(|c| kept.of.is(&c.address) && c.which.0 == valid).for_each(|c| inbox.change(c.which.1, c.what));
+                    kept.inbox = Some(inbox);
+                }
             }
             return false;
         };
@@ -668,6 +744,54 @@ mod tests {
         assert!(matches!(mail.text("nobody@example.com", 1), Some(Err(Fail::Gone))) && !mail.opening);
     }
 
+    /// The next change, told.
+    fn tells(mail: &mut Mail) {
+        let went = mail.changed.1.recv_timeout(Duration::from_secs(20)).unwrap();
+        mail.told_change(went);
+    }
+
+    #[test]
+    fn what_is_done_to_a_message_is_seen_at_once_and_a_reading_that_was_on_its_way_does_not_undo_it() {
+        let mut chosen = chosen(&["a@example.com"]);
+        let mut mail = mail(&mut chosen, Source { change: |_, _, _, _| Ok(()), ..QUICK });
+        mail.opens();
+        hear(&mut mail, &mut chosen);
+        let (gone, read) = { let all = mail.list(Which::Unread); (all[0].1.id, all[1].1.id) };
+        let (many, unread) = (mail.list(Which::All).len(), mail.unread());
+        let is = |mail: &Mail| (mail.list(Which::All).len(), mail.unread());
+        // It is being read as they are done.
+        aged(&mut mail, EVERY);
+        mail.opens();
+        mail.change("a@example.com", gone, Change::Bin);
+        mail.change("a@example.com", read, Change::Seen(true));
+        assert!(is(&mail) == (many - 1, unread - 2) && mail.changing);
+        hear(&mut mail, &mut chosen);
+        assert_eq!(is(&mail), (many - 1, unread - 2));
+        tells(&mut mail);
+        tells(&mut mail);
+        assert!(!mail.changing && mail.refused().is_none() && mail.changes.iter().all(|c| c.done.is_some()));
+        // And what is read after that is believed.
+        aged(&mut mail, Duration::ZERO);
+        mail.kept[0].when = None;
+        mail.opens();
+        hear(&mut mail, &mut chosen);
+        assert!(mail.changes.is_empty());
+    }
+
+    #[test]
+    fn what_can_not_be_done_is_said_and_the_mailbox_is_read_again() {
+        let mut chosen = chosen(&["a@example.com"]);
+        let mut mail = mail(&mut chosen, Source { change: |_, _, _, _| Err(Fail::Offline), ..QUICK });
+        mail.opens();
+        hear(&mut mail, &mut chosen);
+        let (many, id) = (mail.list(Which::All).len(), mail.list(Which::All)[0].1.id);
+        mail.change("a@example.com", id, Change::Archive);
+        tells(&mut mail);
+        assert!(mail.refused() == Some(Fail::Offline) && busy(&mail) == 1);
+        hear(&mut mail, &mut chosen);
+        assert_eq!(mail.list(Which::All).len(), many);
+    }
+
     #[test]
     fn outlooks_are_refused_before_anything_is_asked() {
         let mut chosen = chosen(&[]);
@@ -680,7 +804,7 @@ mod tests {
     fn a_run_that_is_tried_reads_nobodys_mail() {
         let mail = Mail::watch(&mut chosen(&["a@example.com"]), false, false, |_| {});
         // (By their addresses: these aren't functions of the platform's.)
-        assert!(!std::ptr::fn_addr_eq(mail.source.read, REAL.read) && !std::ptr::fn_addr_eq(mail.source.key, REAL.key) && !std::ptr::fn_addr_eq(mail.source.open, REAL.open));
+        assert!(!std::ptr::fn_addr_eq(mail.source.read, REAL.read) && !std::ptr::fn_addr_eq(mail.source.key, REAL.key) && !std::ptr::fn_addr_eq(mail.source.open, REAL.open) && !std::ptr::fn_addr_eq(mail.source.change, REAL.change));
     }
 
     #[test]

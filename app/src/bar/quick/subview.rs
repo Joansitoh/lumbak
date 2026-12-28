@@ -45,6 +45,8 @@ const SWITCH: (f32, f32) = (44.0, 24.0);
 const OVER: f32 = 24.0;
 /// How far a notch of the wheel goes.
 const NOTCH: f32 = 68.0;
+/// How softly what rolls ends where there is more of it.
+const SOFT: f32 = 28.0;
 /// How much is seen of a row that isn't the one, among those to choose from.
 const QUIET: f32 = 0.66;
 /// How far down its first card the accent's light goes, and how strong it is at the top.
@@ -480,7 +482,7 @@ impl Bar {
     fn subview_settle(&mut self, told: Told) -> Result<()> {
         let (room, foot, around) = self.view_around();
         let (shows, all, first) = (self.open == Some(Panel::Quick), self.tallest(), self.quick.viewed != self.quick.view);
-        let (new, strip) = (self.quick.unseen(), self.view_strip());
+        let (new, strip, soft) = (self.quick.unseen(), self.view_strip(), self.px(SOFT));
         let Some(body) = &mut self.quick.body else { return Ok(()) };
         let (shown, high) = within(around, body.long, room);
         // (It goes on under the panel's foot, but not under what stays there.)
@@ -491,6 +493,7 @@ impl Bar {
         }
         let to = rolled(body.roll.to(), 0.0, body.long, shown);
         if first { body.roll.put(to)? } else { body.roll.go(to)? }
+        body.view.fades(&body.roll, body.long, shown, soft)?;
         let spots = self.subview_spots();
         self.quick_settle(Told { spots, own: high, high, ..told })
     }

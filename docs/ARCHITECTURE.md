@@ -379,7 +379,7 @@ its dots, and `app/src/bar/quick/subview/agenda.rs` paints it. The keyboard and 
 
 *The mail's* (`app/src/bar/quick/subview/mail.rs`) has four pages, and back goes one at a time: the messages, all or the unread ones, each day a card; one message; the
 mailboxes, each with how it is; and adding one. The gear goes from the list to the mailboxes and back, from the same place; with no mailbox there is only the last. Which list shows
-stays under the head while the messages roll.
+stays under the head while the messages roll. Like the rest of the subviews, what rolls fades at an end past which there is more (`View::fades`).
 - *It is no higher than* `HIGH` (560 at 100 %, less on a low screen: `view_around`), and the rest rolls. A page keeps the height the subview had, so nothing jumps from one to the
   other; only with no mailbox is it as high as its form.
 - *It shows a copy* that `Bar::mail` makes of what the engine has, only while the subview is open: after each word of the engine's (`WM_MAIL`), a click or a key, and then the panel is
@@ -390,8 +390,8 @@ stays under the head while the messages roll.
   loses the keyboard, and a click in it takes it back. Of another domain the server is asked for only once it wasn't found.
 - *The password* is in a `Field::secret`: seen as dots, never given out, and cleared once handed over, or as the subview goes. What was copied comes in a `Secret`, for that line and no other.
 - *A click on a message* opens it in there: who, the subject whole, when, the mailbox it came to, its text and the names of what it brings. Its circle, who wrote and the subject are the
-  row's own, which travel and scale to the page and back (`mail_travels`); the rest fades. In the place of the lists are the messages at its sides and a key that opens the mailbox in
-  the browser: the web page of its provider, one of the fixed ones of `core::mail::PROVIDERS`, and nothing that a message says. One of another domain has no such key.
+  row's own, which travel and scale to the page and back (`mail_travels`); the rest fades. In the place of the lists is what can be done with it (read or not, archived, to the
+  bin: `Mail::change`), the messages at its sides, and a key that opens the mailbox in the browser: the web page of its provider, one of the fixed ones of `core::mail::PROVIDERS`, and nothing that a message says. One of another domain has no such key.
 - *The text* is asked for as the page opens (`Mail::reads`) and dropped as it shuts. Until it is here the page says so, and what fails is said there with a key to try again. It is
   only text: a link in it can't be clicked.
 
@@ -630,8 +630,11 @@ server and what its answers mean (`imap`), what a message's header says (`header
   while something shows how many are unread (`Mail::show`). One thread reads them one after another, leaves word of each (`WM_MAIL`) and ends with the
   last. With no mailbox there is nothing: no thread, no connection, no timer. A password that wasn't taken is tried again only when the user asks.
 - *What it reads*: of the inbox, the last 30 messages and the last 30 unread, and how many are unread. Only `From`, `Subject`, `Date` and the flags, by
-  EXAMINE and BODY.PEEK: nothing is marked, moved or deleted. The date is the sender's to write: one from the future, or none, goes by
+  EXAMINE and BODY.PEEK: reading marks, moves and deletes nothing. The date is the sender's to write: one from the future, or none, goes by
   the message that came before it.
+- *What is done to a message* (`Mail::change`: read, unread, to the archive, to the bin) is done only by the user's click, to that one message by its number, and if the server
+  still counts them the same way. It shows at once and its server is told after, one thing at a time; if it won't, the mailbox is read again and the list says so. To the archive and to
+  the bin it is *moved* (MOVE, to the folder that the server itself marks as such): nothing is ever deleted for good, and a server that can't move is told nothing.
 - *A message's text* is asked for only when the user opens it, one at a time and on its own thread, by its number (`UID FETCH … BODY.PEEK[]<0.262144>`) and only if
   the server still counts its messages the same way (UIDVALIDITY); else it is said to be gone. It stays unread there. Only its first 256 KB come, and 20,000 letters of them are shown,
   with a line that says there is more. It is kept in memory while it is open, and no longer.
