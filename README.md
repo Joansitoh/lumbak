@@ -63,6 +63,13 @@ releases (`2.1.0`) are the tested ones.
 
 ## What it does
 
+### A taskbar you arrange
+
+Give your icons one color, or each its own. Drop one app on another to make a folder, drag the apps and
+the pills to where you want them, and pull a window out of its preview. Calls are there too, to answer and mute.
+
+<img src="docs/media/taskbar.webp" alt="Moving: the taskbar's icons turn to one color and then each to its own, an app is dropped on another and becomes a folder, icons and the clock are dragged to new places, a window is pulled out of its preview, and a call is answered" width="100%">
+
 ### One pill for what matters now
 
 What's playing, big when you want it, with the lyrics line by line. Pin the player to the screen and it
@@ -77,20 +84,27 @@ Your notifications come out of it too. Answer right there, and it is a pill agai
 ### Quick settings with room for your day
 
 Sound, network, Bluetooth, power, brightness and the switches you choose, in the order you choose.
-**Win + A** opens them, and ten themes change how they look.
+**Win + A** opens them; the pencil adds, removes and moves the buttons, and ten themes change how they look.
 
-<img src="docs/media/themes.webp" alt="The quick settings in four of their themes: a starry night, neon in the rain, the sea and candy" width="100%">
+<img src="docs/media/quick-settings.webp" alt="Moving: the quick settings being edited, with a calculator, notes and a calendar added, and then their themes, one after another" width="100%">
 
 Inside there are notes, your mail, a calculator and a calendar. Write “Dentist tomorrow 15:00” and it
 goes to its day, with a reminder if you want one.
 
 <img src="docs/media/calendar.webp" alt="The calendar in the quick settings: the month, what there is tomorrow and a to-do list, with a line to write in" width="100%">
 
-### Alt + Tab, in depth
+### A Start menu you build
+
+It finds your apps, settings, files and folders as you type. Build it with blocks: your pins, music, the
+calendar, a to-do list and more. Or use the one of each Windows look.
+
+<img src="docs/media/start.webp" alt="Moving: a search in the Start menu, with what can be done with the result beside it, and then the menu being built, with the player dragged to the top and a to-do list added" width="100%">
+
+### Four kinds of Alt + Tab
 
 A carousel, live pictures, icons or a list. Type to find a window; Delete or its X closes it.
 
-<img src="docs/media/alt-tab.webp" alt="The Alt + Tab carousel: the chosen window big in front, and the others behind it at both sides" width="100%">
+<img src="docs/media/alt-tab.webp" alt="Moving: the four kinds of Alt + Tab, a carousel in depth, rows of windows, icons and a list, and a window found by typing its name" width="100%">
 
 ### The look you like
 
@@ -102,10 +116,8 @@ split its colors and glow with them.
 
 ### And the rest
 
-- **Start** finds your apps, settings, files and folders. Use lumbak's own, which you can build with
-  blocks, or the one of each Windows look.
-- **Apps**: pins, folders, live previews with each window's volume, and your own icons. Drag something
-  onto the bar to pin it.
+- **Apps**: live previews with each window's volume, and your own icons. Drag something onto the bar to
+  pin it.
 - **Widgets**: system load, AI usage, calls, and your peripherals' battery.
 - **Lumbi** (alpha): tell your PC what to do, in writing or out loud. Off until you turn it on.
 - **Languages**: English and Spanish built in; [more of them](docs/LANGUAGES.md) are a text file.
