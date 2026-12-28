@@ -2416,9 +2416,6 @@ Ver todas
 Mark read
 Lida
 
-Archive
-Arquivar
-
 Delete ← Eliminar
 Excluir
 
