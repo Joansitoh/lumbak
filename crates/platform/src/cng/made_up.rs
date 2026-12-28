@@ -344,6 +344,22 @@ fn the_login_hash_is_one_more_round() {
     assert!(master.login_hash(&Cng, &password()).is_ok_and(|hash| hash.text() == base64(&by_hand) && hash.text().len() == 44));
 }
 
+/// What somebody else wrote down of a real account, with its password: the hash it signed in with, and two of its strings. (Rubywarden's
+/// [notes on the protocol](https://github.com/jcs/rubywarden/blob/master/API.md). Its key came in a `0.`, which isn't read here: opened by hand.)
+#[test]
+fn what_others_wrote_down_of_the_first_format_opens() {
+    let password = Secret::new("p4ssw0rd".into());
+    let master = Master::new(&Cng, Kdf::new(0, 5_000, 0, 0).unwrap(), "nobody@example.com", &password).unwrap_or_else(|f| panic!("{f:?}"));
+    assert!(master.login_hash(&Cng, &password).is_ok_and(|hash| hash.text() == "r5CFRR+n9NQI8a525FY+0BPR0HGOjVJX0cR1KEMnIOo="));
+    let key = Key::back(&hex("bacd13652afe9a53bf25b5456e3bdb5dab448c7143d505316a86294cb3575ea8621ed9bf44cb90f5b344d4177a1e7c258e2043bb98cf44ef1182fd7df7cc5e35")).unwrap();
+    for (sealed, plain) in [
+        ("2.6DmdNKlm3a+9k/5DFg+pTg==|7q1Arwz/ZfKEx+fksV3yo0HMQdypHJvyiix6hzgF3gY=|7lSXqjfq5rD3/3ofNZVpgv1ags696B2XXJryiGjDZvk=", "https://example.com/login"),
+        ("2.NLkXMHtgR8u9azASR4XPOQ==|6/9QPcnoeQJDKBZTjcBAjVYJ7U/ArTch0hUSHZns6v8=|p55cl9FQK/Hef+7yzM7Cfe0w07q5hZI9tTbxupZepyM=", "A secret note here..."),
+    ] {
+        assert!(key.text(&Cng, sealed).is_ok_and(|text| text.text() == plain));
+    }
+}
+
 /// Windows', counting how many times something is opened.
 struct Counted;
 static OPENED: AtomicUsize = AtomicUsize::new(0);

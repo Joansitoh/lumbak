@@ -382,6 +382,24 @@ mod tests {
         assert_eq!(out[..], hex("0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659"));
     }
 
+    /// The RFC's is of 32 KiB, too little for a stretch to be longer than the 128 numbers that are made at once. These are OpenSSL's, of the sizes
+    /// that a vault has. (And one whose memory isn't a whole number of stretches.)
+    #[test]
+    fn argon2id_is_the_one_of_openssl() {
+        const SALT: &[u8] = b"0123456789abcdef";
+        let of = |password: &str, salt: &[u8], [memory, rounds, lanes]: [u32; 3], is: &str| {
+            let is = hex(is);
+            let mut out = vec![0; is.len()];
+            assert!(argon2id(&mut out, password.as_bytes(), salt, Cost { memory, rounds, lanes }));
+            assert_eq!(out, is, "{memory} {rounds} {lanes}");
+        };
+        of("made up", SALT, [4096, 2, 1], "3c3487207eed99d58b13d9b21e888ae6608235444178abab23254b2ca6d2af1b");
+        of("made up", SALT, [16_384, 2, 4], "fc769ccdb5a2ad6d8193a20504c4120d68b0853d98331ea3be07f481dd4259b4");
+        of("contraseña ñ 密码", &SALT.repeat(2), [5003, 3, 3], "5e76070efdec051ceb99366f1ecaeaa5a5343f6664d970ccf5a2a6eed6d2e873");
+        of("made up", SALT, [8192, 5, 2], "fa021cf0ffa6a5d7535e72540405a27a273c57d83608ab444982bbe5db51a0cfcf15670564ec603943a5019dccd1c0a99297de0ddb1025d40f121560b1143fee");
+        of(&"long".repeat(100), SALT, [2048, 1, 16], "649edf7f1e55ba01d98161f18b1dc942472716be79996f1f5bf6510758de684d383e5ec028fcbaf501a6f6b005c28ca8aaaab8abe3d071e006d9c1319ba7432b30e33b435520739075e27a4b362f13d2");
+    }
+
     #[test]
     fn numbers_that_can_not_be_are_no_hash() {
         for (memory, rounds, lanes) in [(0, 1, 1), (7, 1, 1), (64, 0, 1), (64, 1, 0), (64, 1, 65), (31, 1, 4), (u32::MAX, 1, 0)] {
