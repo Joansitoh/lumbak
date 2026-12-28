@@ -19,6 +19,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 mod news;
+#[cfg(test)]
+pub use news::keys;
 pub use news::{MANY, clear, is, put_away, subject_of};
 
 /// From one reading to the next by itself.
@@ -41,7 +43,7 @@ struct Source {
     read: fn(&Mailbox, &Secret) -> Result<Inbox, Fail>,
     open: fn(&Mailbox, &Secret, Numbered) -> Result<Body, Fail>,
     change: fn(&Mailbox, &Secret, Numbered, Change) -> Result<(), Fail>,
-    listen: fn(&Mailbox, &Secret, &asked::Asks) -> Result<(Option<asked::Live>, Mark, News), Fail>,
+    listen: fn(&Mailbox, &Secret, &asked::Asks) -> news::Came,
 }
 
 /// Which message: the numbering it is of, and its number.
@@ -457,7 +459,8 @@ impl Mail {
             }
             Does::Cancel => self.cancel(),
             Does::Remove(address) => return self.remove(address, chosen),
-            Does::Comes(address, many) => self.pretend_new(address, many),
+            Does::Comes(address, many) => self.pretend_new(address, many, None),
+            Does::Code(address) => self.pretend_new(address, 1, Some("482913")),
             Does::Read(address) => self.pretend_read(address),
         }
         false
@@ -475,6 +478,8 @@ enum Does {
     Remove(&'static str),
     /// So many new ones come to that mailbox; and the last of them is read somewhere else.
     Comes(&'static str, usize),
+    /// One with a code comes.
+    Code(&'static str),
     Read(&'static str),
     Sees(Sees),
 }
@@ -498,8 +503,8 @@ pub fn sees(step: usize) -> Option<Sees> {
 /// The password that no made-up server takes.
 const WRONG: &str = "wrong";
 
-/// The trial: what is done, and ms to the next. (58 s in all.)
-const RUN: [(Does, u64); 20] = {
+/// The trial: what is done, and ms to the next. (66 s in all.)
+const RUN: [(Does, u64); 21] = {
     use Does::*;
     [
         (Open, 3000), // the two there are come, one after another
@@ -513,6 +518,7 @@ const RUN: [(Does, u64); 20] = {
         (Comes("vera@example.com", 1), 8000), // it tells of itself on the pill, and stays in the list
         (Comes("vera.montes@example.org", 3), 8000), // three at once: one card
         (Read("vera.montes@example.org"), 2000),
+        (Code("vera@example.com"), 8000), // on its plates, to be copied, over the others
         (Again, 4000), // one more has come to each
         (Sees(self::Sees::Opens), 3000),
         (Sees(self::Sees::Message), 3000),
@@ -843,6 +849,6 @@ mod tests {
 
     #[test]
     fn the_trial_ends_when_it_says() {
-        assert_eq!(RUN.iter().map(|step| step.1).sum::<u64>() / 1000, 58);
+        assert_eq!(RUN.iter().map(|step| step.1).sum::<u64>() / 1000, 66);
     }
 }

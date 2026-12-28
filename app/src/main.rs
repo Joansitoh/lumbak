@@ -963,7 +963,7 @@ fn mail_opens(bars: &mut [Bar], i: usize, painter: &Painter, opened: &mut Option
 /// The mailboxes are listened to as the options say; up to where each was told is written down, and there is word of other notifications.
 /// The end of each turn of the loop.
 fn mails_heard(mails: &mut mail::Mail, chosen: &Settings, mind: &Mind, pins: &mut State, keep: Option<&std::path::Path>) {
-    mails.listens(chosen.mail_notices, false, mind.mail_off());
+    mails.listens(chosen.mail_notices, chosen.code_notices && chosen.pill_notifications, mind.mail_off());
     if let Some(marks) = mails.marks().filter(|marks| *marks != pins.mail_marks) {
         pins.mail_marks = marks;
         if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| pins.save(dir))) {
@@ -1127,7 +1127,7 @@ const OURS: u32 = u32::MAX;
 
 /// What lumbak itself says on the pill, under its own icon: the one its file has.
 fn ours(title: String, text: String) -> pill::Notification {
-    pill::Notification { id: OURS, title, text, sender: ourselves().into(), call: false }
+    pill::Notification { id: OURS, title, text, sender: ourselves().into(), call: false, code: None }
 }
 
 fn ourselves() -> &'static str {
@@ -3153,7 +3153,9 @@ fn run() -> Result<()> {
                 // Those that weren't there before go to the pill, the oldest first. (Before the first read
                 // nothing was: those are old.)
                 let now = Instant::now();
-                let told = |new: &notes::Note| pill::Notification { id: new.id, title: new.title.clone(), text: new.text.clone(), sender: new.app.clone(), call: new.extra.call };
+                // (Of a call no number is a code.)
+                let code = |new: &notes::Note| lumbak_core::code::of(&new.title, &new.text).filter(|_| chosen.code_notices && !new.extra.call);
+                let told = |new: &notes::Note| pill::Notification { id: new.id, title: new.title.clone(), text: new.text.clone(), sender: new.app.clone(), call: new.extra.call, code: code(new) };
                 // (But one of who is being answered, which takes the place of theirs, there and on the pill.)
                 let mut goes_on = None;
                 if let (Some(held), Some((bar, (was, typed)))) = (&mind.held, bars.iter_mut().find_map(|bar| bar.typing_to().map(|to| (bar, to))))
@@ -3166,14 +3168,21 @@ fn run() -> Result<()> {
                 for new in new.iter().filter(|n| !mail::is(n.id)) {
                     mind.state.note(told(new), now);
                 }
-                // (Of new mail one card at most, for all that is told there and what has just come.)
+                // (Of new mail one card at most, for all that is told there and what has just come; but each code has its own.)
+                let codes = mails.codes();
                 let mut new: Vec<u32> = new.iter().map(|n| n.id).filter(|id| mail::is(*id)).collect();
+                let codes: Vec<_> = codes.into_iter().filter(|code| new.contains(&code.id)).collect();
+                new.retain(|id| !codes.iter().any(|code| code.id == *id));
                 if !new.is_empty() {
-                    new.extend(list.iter().map(|n| n.id).filter(|id| mail::is(*id) && !new.contains(id) && mind.state.tells(*id)).collect::<Vec<_>>());
+                    new.extend(list.iter().map(|n| n.id).filter(|id| mail::is(*id) && !new.contains(id) && mind.state.tells(*id) && !mind.state.brings_code(*id)).collect::<Vec<_>>());
                     if let Some(one) = mails.on_pill(&new) {
-                        mind.state.keep(|id| !mail::is(id) || id == one.id, now);
+                        let coded: Vec<u32> = list.iter().map(|n| n.id).filter(|id| mind.state.brings_code(*id)).collect();
+                        mind.state.keep(|id| !mail::is(id) || id == one.id || coded.contains(&id), now);
                         mind.state.note(one, now);
                     }
+                }
+                for code in codes {
+                    mind.state.note(code, now);
                 }
                 list.iter().filter(|n| n.extra.call).for_each(|n| mind.state.rings(n.id, now));
                 // One put away elsewhere leaves the pill too.
@@ -3275,6 +3284,7 @@ fn run() -> Result<()> {
                 mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_COPIED {
                 bars.iter_mut().for_each(|bar| bar.copied(m.lParam.0 as u32));
+                mind.state.copied(m.lParam.0 as u32, Instant::now());
                 mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_CALLS {
                 calls::heard();

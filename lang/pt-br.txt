@@ -2413,14 +2413,23 @@ Ver todas
 {} new messages
 {} mensagens novas
 
-Mark as read
-Marcar como lida
+Mark read
+Lida
 
 Archive
 Arquivar
 
 Delete ← Eliminar
 Excluir
+
+Show sign-in codes big
+Mostrar os códigos de acesso em tamanho grande
+
+With a button to copy them.
+Com um botão para copiá-los.
+
+With a button to copy them. The text of new mail is read only to look for one.
+Com um botão para copiá-los. O texto do e-mail novo é lido só para procurar um.
 
 New mail
 E-mail novo

@@ -931,7 +931,7 @@ mod tests {
         assert!(t.bar.newest_at(&Seen::app(0)).is_none());
         hold(&mut t, 2, 2, None)?;
         assert!(t.bar.newest_at(&Seen::app(0)).is_some() && t.bar.newest_at(&Seen::app(1)).is_none());
-        let note = lumbak_core::pill::Notification { id: 1, title: "Somebody".into(), text: "Something they say".into(), sender: Seen::app(0), call: false };
+        let note = lumbak_core::pill::Notification { id: 1, title: "Somebody".into(), text: "Something they say".into(), sender: Seen::app(0), call: false, code: None };
         let notice = Notice { note: &note, name: "Made-up mail", extra: None, more: 0, until: None };
         t.bar.notice(&t.painter, Some(&notice), &mut t.icons)?;
         assert!(t.bar.news.out);

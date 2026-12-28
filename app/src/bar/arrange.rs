@@ -535,7 +535,7 @@ mod tests {
             t.bar.menu(&t.engine, &t.painter, end_of(&t.bar, Part::Clock), None)?;
             assert!(!takes(&mut t)?, "{look:?}: a menu");
             t.bar.menu_away()?;
-            let note = Notification { id: 1, title: "Somebody".into(), text: "Something".into(), sender: Seen::app(1), call: false };
+            let note = Notification { id: 1, title: "Somebody".into(), text: "Something".into(), sender: Seen::app(1), call: false, code: None };
             t.bar.notice(&t.painter, Some(&notice::Notice { note: &note, name: "Made-up mail", extra: None, more: 0, until: None }), &mut t.icons)?;
             assert!(t.bar.noticed() && !takes(&mut t)?, "{look:?}: a card");
             t.bar.notice(&t.painter, None, &mut t.icons)?;

@@ -72,7 +72,7 @@ fn mark_line(mark: &Option<Mark>) -> String {
     mark.map_or(String::new(), |mark| format!("{} {}", mark.valid, mark.last))
 }
 
-fn mark_from(line: &String) -> Option<Mark> {
+fn mark_from(line: &str) -> Option<Mark> {
     let (valid, last) = line.split_once(' ')?;
     Some(Mark { valid: valid.parse().ok()?, last: last.parse().ok()? })
 }
@@ -115,7 +115,7 @@ impl State {
         let folders = t.lists("folder_").enumerate().map(|(n, apps)| Folder::from_line(about.get(n).map_or("", |line| line), apps.to_vec())).collect();
         let start = t.list("start_pins").map(|pins| arrange(pins, &[], &[]));
         let windows = own_icons::from_lines(t.list("windows_start").unwrap_or_default());
-        let mut s = State { pins: list("pins"), start, windows, windows_off: list("windows_start_off"), folders, tray_shown: list("tray_shown"), tray_hidden: list("tray_hidden"), icons: own_icons::from_lines(t.list("app_icons").unwrap_or_default()), plain: list("plain_icons"), looks: own_icons::looks(t.list("icon_looks").unwrap_or_default()), tiles_unfolded: t.flag("tiles_unfolded").unwrap_or(false), calendar_folded: t.flag("calendar_folded").unwrap_or(false), update_asked: t.int("update_asked").unwrap_or(0), update_tried: t.text("update_tried").unwrap_or_default().to_string(), update_told: t.text("update_told").unwrap_or_default().to_string(), news_seen: t.text("news_seen").unwrap_or_default().to_string(), welcomed: t.flag("welcomed").unwrap_or(false), moved: t.flag("moved").unwrap_or(false), admin_told: t.flag("admin_told").unwrap_or(false), talk_muted: list("talk_muted"), float: Float::from_line(t.flag("player_free").unwrap_or(false), t.list("player_at").unwrap_or_default()), mail_marks: t.list("mail_told").unwrap_or_default().iter().map(mark_from).collect() };
+        let mut s = State { pins: list("pins"), start, windows, windows_off: list("windows_start_off"), folders, tray_shown: list("tray_shown"), tray_hidden: list("tray_hidden"), icons: own_icons::from_lines(t.list("app_icons").unwrap_or_default()), plain: list("plain_icons"), looks: own_icons::looks(t.list("icon_looks").unwrap_or_default()), tiles_unfolded: t.flag("tiles_unfolded").unwrap_or(false), calendar_folded: t.flag("calendar_folded").unwrap_or(false), update_asked: t.int("update_asked").unwrap_or(0), update_tried: t.text("update_tried").unwrap_or_default().to_string(), update_told: t.text("update_told").unwrap_or_default().to_string(), news_seen: t.text("news_seen").unwrap_or_default().to_string(), welcomed: t.flag("welcomed").unwrap_or(false), moved: t.flag("moved").unwrap_or(false), admin_told: t.flag("admin_told").unwrap_or(false), talk_muted: list("talk_muted"), float: Float::from_line(t.flag("player_free").unwrap_or(false), t.list("player_at").unwrap_or_default()), mail_marks: t.list("mail_told").unwrap_or_default().iter().map(|line| mark_from(line)).collect() };
         folders::tidy(&mut s);
         s
     }

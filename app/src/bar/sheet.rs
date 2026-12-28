@@ -1401,6 +1401,17 @@ impl Plan<'_> {
                         Control::Switch(chosen.notices_full_screen, Some(with(&|s| s.notices_full_screen ^= true))),
                         ours && chosen.pill_notifications,
                     ),
+                    (
+                        say("Show sign-in codes big", "Mostrar en grande los códigos de acceso"),
+                        // (Without a mailbox no text is read.)
+                        if chosen.mail_boxes.is_empty() || !chosen.mail_notices {
+                            say("With a button to copy them.", "Con un botón para copiarlos.")
+                        } else {
+                            say("With a button to copy them. The text of new mail is read only to look for one.", "Con un botón para copiarlos. Del correo nuevo se lee el texto solo para buscar uno.")
+                        },
+                        Control::Switch(chosen.code_notices, Some(with(&|s| s.code_notices ^= true))),
+                        ours && chosen.pill_notifications,
+                    ),
                 ];
                 // (With no mailbox there is nothing to tell.)
                 if !chosen.mail_boxes.is_empty() {
@@ -3153,6 +3164,24 @@ mod tests {
         Ok(())
     }
 
+    fn a_mailbox() -> Vec<lumbak_core::mail::Mailbox> { lumbak_core::mail::Mailbox::of("ana@example.com", "").into_iter().collect() }
+
+    /// The notifications' page, to look at (`LUMBAK_SHOTS`): with a mailbox there is more of it.
+    #[test]
+    fn the_notifications_page_can_be_seen() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let page = entries().iter().position(|e| e.tab == Tab::Notices).unwrap();
+        for (language, ..) in Language::ALL {
+            crate::lang::choose(language);
+            let doing = Doing::new();
+            let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
+            let _body = Body::new(&painter, &window, (page, None, &doing), &Settings { mail_boxes: a_mailbox(), ..Settings::default() })?;
+            lumbak_compose::shot_of(&window, 700)?.keep(&format!("notices-page-{language:?}")).map_err(windows::core::Error::from)?;
+        }
+        Ok(())
+    }
+
     /// Windows' pins go with the pins: without those there is nothing to choose, but in Windows' looks, which always have them.
     #[test]
     fn windows_pins_can_be_chosen_where_there_are_pins() -> Result<()> {
@@ -3283,7 +3312,7 @@ mod tests {
                 plan.word(Pen::Dim, entry.about, 0.0, 0.0, SIZE.0 - SIDE - CORNER - 2.0 * TOP.0 - 2.0 * EDGE)?;
                 plan.word(Pen::Face, entry.name, 0.0, 0.0, SIDE - 24.0 - 48.0)?;
                 plan.page(entry.tab, &Settings { look, ..Settings::default() }, SIZE.0 - SIDE)?;
-                plan.page(entry.tab, &Settings { look, clock_in_status: true, notifications: settings::News::Clock, ..Settings::default() }, SIZE.0 - SIDE)?;
+                plan.page(entry.tab, &Settings { look, clock_in_status: true, notifications: settings::News::Clock, mail_boxes: a_mailbox(), ..Settings::default() }, SIZE.0 - SIDE)?;
                 for told in [carry::Told::Kept, carry::Told::NotKept, carry::Told::Brought, carry::Told::Back, carry::Told::NotRead, carry::Told::NotOurs] {
                     if entry.tab == Tab::System {
                         carry::tells(told, Some(""));

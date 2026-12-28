@@ -82,7 +82,7 @@ impl Mind {
         self.state.keep(|id| !gone.contains(&id), now);
         if card {
             let title = say("Notifications are off", "Notificaciones desactivadas").into();
-            self.state.note(pill::Notification { id: OURS, title, text: who.clone(), sender: app.clone(), call: false }, now);
+            self.state.note(pill::Notification { id: OURS, title, text: who.clone(), sender: app.clone(), call: false, code: None }, now);
         }
         let undo = lumbak_core::toast::Button { label: say("Undo", "Deshacer").into(), go: Go::Dismiss, tone: Tone::Plain };
         self.off = Some(Off { who, app, was, mail: mail::is(id), place, extra: Extra { buttons: vec![undo], ..Extra::default() } });

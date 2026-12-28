@@ -9,6 +9,9 @@ use std::time::{Duration, Instant};
 const VOLUME: Duration = Duration::from_millis(1500);
 /// How many notifications wait at most: of more, the oldest are only in the panel.
 const WAITING: usize = 5;
+/// How long one with a code shows, for there is something to do with it; and once it has been copied.
+const TO_COPY: Duration = Duration::from_secs(30);
+const COPIED: Duration = Duration::from_secs(3);
 /// The same notification again this soon is the same one.
 const REPEAT: Duration = Duration::from_secs(4);
 
@@ -29,6 +32,8 @@ pub struct Notification {
     pub sender: String,
     /// Somebody is calling: it goes before the others, and stays until it is answered or gone.
     pub call: bool,
+    /// The code to sign in with that it brings: it goes before those that only tell something, and stays long enough to be used.
+    pub code: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,6 +82,8 @@ pub struct State {
     pub notification_time: Duration,
     /// The pointer is on it, or it is being answered: it stays.
     held: bool,
+    /// Its code has been copied: it goes soon.
+    copied: bool,
     /// An answer to it is being written: not even a call takes its place.
     pub answering: bool,
     /// Windows is in do not disturb.
@@ -109,6 +116,7 @@ impl Default for State {
             waiting: VecDeque::new(),
             notification_time: Duration::from_secs(6),
             held: false,
+            copied: false,
             answering: false,
             do_not_disturb: false,
             resume: None,
@@ -149,10 +157,12 @@ impl State {
         self.turn(now);
         // (While they stay off the pill only the newest has its time: they don't come one after another when that ends.)
         // (And the same one again, as our own are, is in the place of the last.)
-        self.waiting.retain(|n| n.id != new.id);
-        if self.shown.as_ref().is_none_or(|(n, _)| n.id == new.id) || self.silent(now) {
+        // (Asked for again, the code before is good for nothing.)
+        let old = |n: &Notification| n.id == new.id || new.code.is_some() && n.code.is_some() && n.sender == new.sender && n.title == new.title;
+        self.waiting.retain(|n| !old(n));
+        if self.shown.as_ref().is_none_or(|(n, _)| old(n)) || self.silent(now) {
             self.show(new, now);
-        } else if !new.call {
+        } else if !new.call && new.code.is_none() {
             if self.waiting.len() == WAITING {
                 self.waiting.pop_front();
             }
@@ -163,14 +173,15 @@ impl State {
         true
     }
 
-    /// A call takes the place of the one that shows, which waits for it; or, while that is being answered, comes next.
-    fn first(&mut self, call: Notification, now: Instant) {
-        match self.shown.take_if(|_| !self.answering) {
+    /// A call takes the place of the one that shows, which waits for it; or, while that is being answered, comes next. And one with a
+    /// code, but not the place of a call, nor of one with the pointer on it.
+    fn first(&mut self, new: Notification, now: Instant) {
+        match self.shown.take_if(|(n, _)| !self.answering && (new.call || !n.call && !self.held)) {
             Some((before, _)) => {
                 self.waiting.push_front(before);
-                self.show(call, now);
+                self.show(new, now);
             }
-            None => self.waiting.push_front(call),
+            None => self.waiting.push_front(new),
         }
     }
 
@@ -181,6 +192,7 @@ impl State {
         self.recent.push((new.title.clone(), new.text.clone(), now));
         self.waiting.retain(|n| n.id != new.id);
         *shown = new;
+        self.copied = false;
         true
     }
 
@@ -199,8 +211,28 @@ impl State {
     }
 
     fn show(&mut self, new: Notification, now: Instant) {
-        let until = (!new.call).then(|| now + self.notification_time);
+        self.copied = false;
+        let until = (!new.call).then(|| now + self.lasts(&new));
         self.shown = Some((new, until));
+    }
+
+    /// How long that one shows, from when it comes or the pointer leaves it.
+    fn lasts(&self, n: &Notification) -> Duration {
+        match n.code {
+            Some(_) if self.copied => COPIED,
+            Some(_) => TO_COPY.max(self.notification_time),
+            None => self.notification_time,
+        }
+    }
+
+    /// The code of that one is in the clipboard.
+    pub fn copied(&mut self, id: u32, now: Instant) {
+        if let Some((n, Some(until))) = &mut self.shown
+            && n.id == id
+            && n.code.is_some()
+        {
+            (self.copied, *until) = (true, now + COPIED);
+        }
     }
 
     fn next(&mut self, now: Instant) {
@@ -244,6 +276,11 @@ impl State {
         self.shown.iter().map(|shown| &shown.0).chain(&self.waiting).any(|n| n.id == id)
     }
 
+    /// The same, and it brings a code.
+    pub fn brings_code(&self, id: u32) -> bool {
+        self.shown.iter().map(|shown| &shown.0).chain(&self.waiting).any(|n| n.id == id && n.code.is_some())
+    }
+
     /// How many wait for it.
     pub fn more(&self) -> usize {
         self.waiting.len()
@@ -259,8 +296,9 @@ impl State {
         if over == std::mem::replace(&mut self.held, over) {
             return false;
         }
-        if let (false, Some((_, Some(until)))) = (over, &mut self.shown) {
-            *until = now + self.notification_time;
+        if let (false, Some((n, Some(_)))) = (over, &self.shown) {
+            let until = now + self.lasts(n);
+            self.shown.as_mut().unwrap().1 = Some(until);
         }
         true
     }
@@ -428,7 +466,7 @@ mod tests {
     }
 
     fn notification(id: u32) -> Notification {
-        Notification { id, title: format!("title {id}"), text: "text".into(), sender: "Mail".into(), call: false }
+        Notification { id, title: format!("title {id}"), text: "text".into(), sender: "Mail".into(), call: false, code: None }
     }
 
     fn track(title: &str, playing: bool) -> Track {
@@ -622,6 +660,39 @@ mod tests {
         assert_eq!(shown, [1, 36, 37, 38, 39, 40]);
     }
 
+    #[test]
+    fn one_with_a_code_goes_before_the_rest_and_stays_to_be_used() {
+        let now = Instant::now();
+        let code = |id| Notification { code: Some("482913".into()), ..notification(id) };
+        let mut s = State::default();
+        (1..=2).for_each(|id| assert!(s.note(notification(id), now)));
+        s.note(code(3), now + ms(1000));
+        assert_eq!((s.notified(now + ms(1000)).unwrap().id, s.more(), s.until()), (3, 2, Some(now + ms(1000) + TO_COPY)));
+        assert!(s.brings_code(3) && !s.brings_code(1));
+        // Copied, it goes when the pointer has, or soon.
+        s.point(true, now + ms(5000));
+        s.copied(2, now + ms(6000));
+        assert!(!s.copied);
+        s.copied(3, now + ms(6000));
+        s.point(false, now + ms(7000));
+        assert_eq!(s.until(), Some(now + ms(7000) + COPIED));
+        s.turn(now + ms(10_000));
+        assert_eq!((s.notified(now + ms(10_000)).unwrap().id, s.until()), (1, Some(now + ms(16_000))));
+        // Another for the same is the one that is good; and none takes the place of a call or of what the pointer is on.
+        let again = |id| Notification { title: "The bank".into(), ..code(id) };
+        s.note(again(4), now + ms(11_000));
+        s.note(again(5), now + ms(16_000));
+        assert!(s.tells(5) && !s.tells(4) && s.more() == 2);
+        s.note(Notification { call: true, ..notification(6) }, now + ms(17_000));
+        s.note(code(7), now + ms(18_000));
+        assert_eq!(s.notified(now + ms(18_000)).unwrap().id, 6);
+        s.away(6, now + ms(19_000));
+        assert_eq!(s.notified(now + ms(19_000)).unwrap().id, 7);
+        s.point(true, now + ms(20_000));
+        s.note(again(8), now + ms(21_000));
+        assert!(s.notified(now + ms(21_000)).unwrap().id == 7 && s.tells(8) && !s.tells(5));
+    }
+
     /// It goes before the rest, for as long as it rings; but not over what is being written.
     #[test]
     fn a_call_goes_first_and_stays() {
@@ -793,7 +864,7 @@ mod options {
 
     fn busy(now: Instant) -> State {
         let mut s = State { media: Some(Track { title: "song".into(), artist: String::new(), app: String::new(), playing: true }), ..State::default() };
-        s.note(Notification { id: 1, title: "hi".into(), text: String::new(), sender: String::new(), call: false }, now);
+        s.note(Notification { id: 1, title: "hi".into(), text: String::new(), sender: String::new(), call: false, code: None }, now);
         s
     }
 

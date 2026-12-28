@@ -74,7 +74,9 @@ pub(super) struct Ear {
 }
 
 /// What came of listening to one, and the line if it goes on.
-type Came = Result<(Option<Live>, Mark, News), Fail>;
+pub(super) type Came = Result<(Option<Live>, Mark, News), Fail>;
+/// Which mailbox, and that.
+type Heard = (u32, Came);
 
 /// A message that was told of.
 struct Told {
@@ -82,6 +84,8 @@ struct Told {
     valid: u32,
     message: Message,
     note: Note,
+    /// The code it brings, until the pill has it.
+    code: Option<String>,
 }
 
 impl Told {
@@ -91,7 +95,7 @@ impl Told {
 pub(super) struct Listens {
     on: bool,
     codes: bool,
-    heard: (Sender<(u32, Came)>, Receiver<(u32, Came)>),
+    heard: (Sender<Heard>, Receiver<Heard>),
     /// The last first.
     told: Vec<Told>,
     last: u32,
@@ -228,17 +232,17 @@ impl Mail {
             }
         }
         self.drop_told(|t| t.address == address && news.gone.contains(&t.message.id));
-        for New { message, .. } in news.new {
+        for New { message, code } in news.new {
             self.news.last = self.news.last % (IDS - 1) + 1;
             let mut text = subject_of(&message);
             if several {
                 text = format!("{text} · {address}");
             }
             let button = |label: &str| Button { label: label.into(), go: Go::App(String::new()), tone: Tone::Plain };
-            let buttons = DOES.iter().map(|does| button(called(*does))).collect();
+            let buttons = keys().into_iter().map(button).collect();
             let when = SystemTime::UNIX_EPOCH + Duration::from_secs(message.at.unwrap_or(0).max(0) as u64);
             let note = Note { id: MANY + self.news.last, app: crate::ourselves().into(), app_name: say("Mail", "Correo").into(), title: message.from.clone(), text, when, extra: Extra { buttons, ..Extra::default() }.into() };
-            self.news.told.insert(0, Told { address: address.into(), valid, message, note });
+            self.news.told.insert(0, Told { address: address.into(), valid, message, note, code });
             self.news.news = true;
         }
         self.news.told.truncate(MOST);
@@ -286,14 +290,17 @@ impl Mail {
     /// What the pill says of `new` ones that have come together, or as others still show there: one says itself, and several are told as one.
     pub fn on_pill(&self, new: &[u32]) -> Option<Notification> {
         let new: Vec<&Told> = self.news.told.iter().filter(|t| new.contains(&t.note.id)).collect();
-        let notification = |id, title, text| Notification { id, title, text, sender: crate::ourselves().into(), call: false };
         if let [one] = new[..] {
-            return Some(notification(one.note.id, one.note.title.clone(), one.note.text.clone()));
+            return Some(notification(&one.note, None));
         }
         let mut who: Vec<&str> = Vec::new();
         new.iter().for_each(|t| if !who.contains(&&*t.message.from) { who.push(&t.message.from) });
-        (!new.is_empty()).then(|| notification(MANY, say(format!("{} new messages", new.len()), format!("{} mensajes nuevos", new.len())), who.join(", ")))
+        let (title, text) = (say(format!("{} new messages", new.len()), format!("{} mensajes nuevos", new.len())), who.join(", "));
+        (!new.is_empty()).then(|| Notification { id: MANY, title, text, sender: crate::ourselves().into(), call: false, code: None })
     }
+
+    /// What the pill says of those that bring a code, the oldest first: once, and nothing of the codes is left here.
+    pub fn codes(&mut self) -> Vec<Notification> { self.news.told.iter_mut().rev().filter_map(|t| Some(notification(&t.note, Some(t.code.take()?)))).collect() }
 
     /// Whether the notifications are others since it was last asked.
     pub fn has_news(&mut self) -> bool { std::mem::take(&mut self.news.news) }
@@ -302,12 +309,14 @@ impl Mail {
     pub fn marks(&mut self) -> Option<Vec<Option<Mark>>> { std::mem::take(&mut self.news.marks).then(|| self.kept.iter().map(|k| k.ear.mark).collect()) }
 
     /// The trial: so many made-up ones come to that mailbox, or the last that did is read somewhere else.
-    pub(super) fn pretend_new(&mut self, address: &str, many: usize) {
+    pub(super) fn pretend_new(&mut self, address: &str, many: usize, code: Option<&str>) {
         const PEOPLE: [(&str, &str); 3] = [("Noa Prieto", "¿Comemos el viernes?"), ("Banco Alameda", "Tu extracto está listo"), ("Bruno Salas", "Re: fotos del sábado")];
         let (now, first) = (lumbak_platform::ai::now(), self.news.last + 900);
-        let new = (0..many).map(|n| (first + n as u32, PEOPLE[n % PEOPLE.len()]));
-        let new = new.map(|(id, (from, subject))| New { message: Message { id, from: from.into(), address: "hola@example.com".into(), subject: subject.into(), at: Some(now), unread: true, older: false }, code: None });
-        self.tells(address, 1, News { new: new.collect(), gone: Vec::new() });
+        let who = |n: usize| if code.is_some() { ("Banco Alameda", "Tu código para entrar") } else { PEOPLE[n % PEOPLE.len()] };
+        let new = (0..many).map(|n| (first + n as u32, who(n)));
+        let new = new.map(|(id, (from, subject))| New { message: Message { id, from: from.into(), address: "hola@example.com".into(), subject: subject.into(), at: Some(now), unread: true, older: false }, code: code.map(String::from).filter(|_| self.news.codes) });
+        let new = new.collect();
+        self.tells(address, 1, News { new, gone: Vec::new() });
     }
 
     pub(super) fn pretend_read(&mut self, address: &str) {
@@ -322,16 +331,15 @@ impl Mail {
     }
 }
 
+fn notification(note: &Note, code: Option<String>) -> Notification {
+    Notification { id: note.id, title: note.title.clone(), text: note.text.clone(), sender: note.app.clone(), call: false, code }
+}
+
 /// What the buttons of one do, in their order.
 const DOES: [Change; 3] = [Change::Seen(true), Change::Archive, Change::Bin];
 
-fn called(does: Change) -> &'static str {
-    match does {
-        Change::Archive => say("Archive", "Archivar"),
-        Change::Bin => say("Delete", "Eliminar"),
-        Change::Seen(_) => say("Mark as read", "Marcar como leído"),
-    }
-}
+/// And what they say: a word each, for the three share a row of a card.
+pub fn keys() -> [&'static str; 3] { [say("Mark read", "Leído"), say("Archive", "Archivar"), say("Delete", "Eliminar")] }
 
 /// What a message is about, for whoever shows it.
 pub fn subject_of(m: &Message) -> String { if m.subject.is_empty() { say("(No subject)", "(Sin asunto)").into() } else { m.subject.clone() } }
@@ -468,6 +476,17 @@ mod tests {
         let all = mail.on_pill(&new).unwrap();
         assert_eq!((all.id, &*all.title, &*all.text), (MANY, "3 new messages", "Ana, Bruno"));
         assert!(mail.on_pill(&[]).is_none());
+    }
+
+    #[test]
+    fn a_code_goes_to_the_pill_and_is_not_kept() {
+        let mut mail = mail(&["a@example.com"], QUICK);
+        let mut some = news(&[(8, "Ana"), (9, "Banco Alameda")], &[]);
+        some.new[1].code = Some("482913".into());
+        mail.tells("a@example.com", 1, some);
+        let all = mail.codes();
+        assert!(all.len() == 1 && all[0].id == mail.news.told[0].note.id && all[0].code.as_deref() == Some("482913") && all[0].title == "Banco Alameda");
+        assert!(mail.codes().is_empty() && mail.news.told.iter().all(|t| t.code.is_none()));
     }
 
     #[test]

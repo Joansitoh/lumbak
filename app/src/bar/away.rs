@@ -300,7 +300,7 @@ mod tests {
     }
 
     fn comes(t: &mut Seen, id: u32, call: bool) -> Result<()> {
-        let note = Notification { id, title: "Somebody".into(), text: "Something they say, on a made-up card".into(), sender: Seen::app(2), call };
+        let note = Notification { id, title: "Somebody".into(), text: "Something they say, on a made-up card".into(), sender: Seen::app(2), call, code: None };
         let extra = Extra { buttons: vec![Button { label: "Open it".into(), go: Go::App("made up".into()), tone: Tone::Plain }], ..Extra::default() };
         t.bar.notice(&t.painter, Some(&Notice { note: &note, name: "Made-up mail", extra: Some(&extra), more: 0, until: None }), &mut t.icons)
     }

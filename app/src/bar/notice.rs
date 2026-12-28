@@ -10,7 +10,6 @@ use super::home::{self, Key, Pieces, RAISED, Told};
 use super::reply::{self, Answer};
 use super::*;
 use lumbak_compose::{Level, Ring, leave_in, stay};
-use lumbak_core::code;
 use lumbak_core::pill::Notification;
 use lumbak_core::toast::{Extra, Tone};
 use std::time::Instant;
@@ -238,7 +237,7 @@ impl Bar {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         // (Of a call no number is a code.)
-        let code = if n.note.call { None } else { code::of(&n.note.title, &n.note.text) };
+        let code = n.note.code.clone().filter(|_| !n.note.call);
         let icon = icons.get(&n.note.sender, px(if code.is_some() { SMALL } else { SENDER }) as u32);
         let said = (n.note.clone(), n.more, n.extra.cloned().unwrap_or_default(), icon.is_some());
         let opening = self.notice.is_none();
@@ -626,7 +625,7 @@ mod tests {
     }
 
     fn note(id: u32, title: &str, text: &str) -> Notification {
-        Notification { id, title: title.into(), text: text.into(), sender: Seen::app(id as usize % 4), call: false }
+        Notification { id, title: title.into(), text: text.into(), sender: Seen::app(id as usize % 4), call: false, code: lumbak_core::code::of(title, text) }
     }
 
     fn carries(buttons: &[(&str, Tone)], reply: bool) -> Extra {
@@ -671,6 +670,25 @@ mod tests {
                 assert!(t.bar.shapes() == shut && !t.bar.on_notice() && t.bar.told(false), "{look:?} {edge:?}");
                 assert!(t.bar.beneath(at.x + at.w / 2.0, at.y + at.h / 2.0) != Some(Hit::Home(Spot::Note(1))));
             }
+        }
+        Ok(())
+    }
+
+    /// One of new mail: what can be done to the message is on its card, whole, in every language.
+    #[test]
+    fn new_mail_has_its_keys_at_hand() -> Result<()> {
+        for (language, name, _) in lumbak_core::settings::Language::ALL {
+            crate::lang::choose(language);
+            let labels = crate::mail::keys();
+            let mut t = seen(Look::Islands, Edge::Bottom, 1.5)?;
+            let extra = carries(&labels.map(|label| (label, Tone::Plain)), false);
+            comes(&mut t, &note(1, "Somebody", "Lunch on Friday? · name@example.com"), Some(&extra), 0)?;
+            let (at, spots) = (t.bar.notice_at().unwrap(), &t.bar.notice.as_ref().unwrap().spots);
+            for n in 0..3 {
+                let (key, _) = spots.iter().find(|s| s.1 == Spot::Act(1, n)).unwrap();
+                assert!(key.x + key.w <= at.w && key.y + key.h <= at.h && t.bar.dim.measure(labels[n])?.0 + t.bar.px(16.0) <= key.w, "{name} {n}");
+            }
+            looked_at(&t, &format!("mail-{name}"))?;
         }
         Ok(())
     }

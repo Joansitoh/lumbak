@@ -348,7 +348,7 @@ mod tests {
         let mut t = Seen::with(Settings::default(), 1.0)?;
         t.bar.say(&offer(2), &mut t.icons, None)?;
         assert!(t.bar.offers());
-        let note = Notification { id: 1, title: "Hi".into(), text: String::new(), sender: String::new(), call: false };
+        let note = Notification { id: 1, title: "Hi".into(), text: String::new(), sender: String::new(), call: false, code: None };
         let notice = notice::Notice { note: &note, name: "Mail", extra: None, more: 0, until: None };
         t.bar.notice(&t.painter, Some(&notice), &mut t.icons)?;
         assert!(!t.bar.offers());

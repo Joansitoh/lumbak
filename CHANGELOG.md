@@ -13,6 +13,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A task view of lumbak's own for Win+Tab: every window flies from where it is to its place, each on its monitor, and back when you choose one. Type to find a window, close it with its X or the middle button, and see all your desktops in small at the bottom, to go to one, close it or make another. If you prefer Windows' own, change it in the settings, under Alt + Tab.
 - An open message can be marked as read or unread, archived or moved to the bin without leaving the mail.
 - New mail tells of itself: a message that comes to one of your mailboxes is a notification with who it is from and what about, and stays in the list until you read it or put it away. Click it to open the message; mark it as read, archive it or delete it from its buttons. You can turn it off in Settings › Notifications.
+- The code to sign in that comes in an e-mail is shown big on the bar as soon as it arrives, with a button to copy it. lumbak reads the text of that new message only to look for the code, and keeps nothing of it. You can turn it off in Settings › Notifications.
 - Your Bitwarden in the quick settings: search it, copy a user, a password or a code, make new passwords, and open it with your master password or with Windows Hello. It only reads: lumbak never changes your vault. The Passwords button is among those you can add to the panel, and Settings says when it locks by itself.
 - Files and folders can be pinned to the taskbar: drag them there, or right-click them in the search of the Start menu. A file can be pinned to Start too.
 - How blurred what is behind the bar and its panels looks can be chosen, in Settings, under Colors.
@@ -30,6 +31,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Clicking an app whose preview is out leaves the preview there, instead of putting the app's name in its place.
 - lumbak's own notifications (a timer, a reminder, a colour copied) show its logo.
 - In the list of notifications, a card opens almost at once when you point at it, and only that one. Those of one app are a small stack, with how many there are and an arrow on the card itself.
+- Codes to sign in are found in many more notifications, in English, Spanish and Portuguese, and fewer numbers that aren't one are taken for a code. A code comes before other notifications, stays for 30 seconds, and leaves once you have copied it.
 - A code copied from a notification stays out of Windows' clipboard history and of your other PCs, and is cleared from the clipboard after 30 seconds.
 
 ### Fixed

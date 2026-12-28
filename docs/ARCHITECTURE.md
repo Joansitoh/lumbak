@@ -134,10 +134,11 @@ the screen it grows beside the bar, as the panels do. What goes on meanwhile is 
   without closing. One put away anywhere else leaves it too.
 - A call (`scenario="incomingCall"` in the toast) goes before the rest and stays until it is answered or gone. Its buttons are green and red only
   if the toast says which is which (`hint-buttonStyle`, or Windows' own "dismiss"): never by their words, which are in any language.
-- One that brings a code to sign in with (`core::code`, pure, with tests: 4 to 8 digits, also "123 456" and "G-123456", by a word for a code
-  and with nothing that makes a price, a date, an hour, a telephone or an order of them; in doubt, none) shows it in big digits, each on
+- One that brings a code to sign in with (`core::code`, pure, with tests: 4 to 8 digits, also "123 456", "4 8 2 9 1 3" and "G-123456", or five of Steam's signs, by a word for a code
+  and with nothing that makes a price, a date, an hour, a telephone or an order of them; in doubt, none; the option is `code_notices`) shows it in big digits, each on
   its plate, with who sends it and a key that copies it. The key says "Copied" and the plates fill with green when it is in
-  the clipboard, not before. Its own buttons are left for the panel. Of a call no number is a code.
+  the clipboard, not before. Its own buttons are left for the panel. Of a call no number is a code. It goes before the others, which wait (but not over a call, nor
+  over one with the pointer on it), stays 30 s, and goes 3 s after it is copied. Another code of the same sender takes its place: the first is good for nothing.
 - None comes in do-not-disturb or in a focus session. A bar that hides by itself comes in for it.
 - Over a full-screen app its card comes alone ("Out of the way", below), unless `notices_full_screen` is off: then none does.
 - A right click on it opens the menu of that notification, and it waits while that is open ("The notifications of one app", below).
@@ -643,6 +644,8 @@ server and what its answers mean (`imap`), what a message's header says (`header
   list, its stack. A click opens the message in the quick settings' mail (its page on the web in the looks of Windows, which have no such panel); its buttons mark it as read, archive it or move it to the bin
   (`Mail::change`, as in the view). It stays until it is put away, or read or gone anywhere: opened here, or somewhere else, which the server says on the same line. Several at once are one card on the pill
   ("3 new messages"), that opens the list. "Turn off all notifications" in its menu is the option itself, with its Undo.
+- *The code in a new message* (`ear::code_of`; only with `code_notices`, and only of one the server got in the last 5 min) is looked for in its subject and, with none there, in the first 32 KB of its text, asked for
+  with BODY.PEEK by the thread that heard of it. The text is dropped as soon as it has been looked at; the code goes to the pill's card (`Mail::codes`) and is gone with it. Each has a card of its own, apart from the one for several.
 - *What it reads*: of the inbox, the last 30 messages and the last 30 unread, and how many are unread. Only `From`, `Subject`, `Date` and the flags, by
   EXAMINE and BODY.PEEK: reading marks, moves and deletes nothing. The date is the sender's to write: one from the future, or none, goes by
   the message that came before it.
