@@ -6,12 +6,13 @@
 //! moved by the compositor to where the pointer is, and the others slide to make room: a drag paints nothing.
 //! What a press and its moves mean is all in [`Bar::tray_down`], [`Bar::tray_move`] and [`Bar::tray_up`]; where
 //! an icon lands is decided by `lumbak_core::drawer`. Closed, the drawer is nothing: no surface and no timer.
+//!
+//! The pencil at its head (in Windows 7's, the link at its foot) has it hold all the icons, in two groups, and a click on one
+//! takes it to the other ([`Bar::sort_icons`]). What was there stays where it is: the group that comes does so on the side
+//! away from the bar, and the pencil is a check in its own place.
 use super::*;
-use lumbak_compose::Pin;
+use lumbak_compose::{Piece, Pin, Stand, Swing};
 use lumbak_core::drawer::{self, COLUMNS, Place};
-
-/// The way from Windows 7's to lumbak's settings: what the quick settings' own button does.
-const CUSTOMIZE: Hit = Hit::Quick(Spot::Settings, 0.0);
 
 /// What an icon takes of the drawer, and around them.
 const BOX: f32 = 36.0;
@@ -22,6 +23,11 @@ const FLAT_EDGE: f32 = 4.0;
 /// Windows 7's has three to a row on a white sheet, that far from its edge.
 const COLUMNS_7: usize = 3;
 const AROUND_7: f32 = 6.0;
+/// The line with the title or a group's name over its icons, as high as the quick settings' buttons; and Windows 7's.
+const HEAD: f32 = 32.0;
+const HEAD_7: f32 = 22.0;
+/// The pencil's button, as theirs.
+const BUTTON: (f32, f32) = (34.0, 32.0);
 /// Its corners run along with those of the light under an icon.
 const ROUND: f32 = 12.0;
 /// The plate under an icon in the hand: a white one has to be seen over a white window.
@@ -49,8 +55,102 @@ pub struct Sign {
 /// An icon as painted, and where it is going within what holds it.
 struct Cell {
     sign: Sign,
-    surface: Surface,
+    body: Body,
     at: (f32, f32),
+}
+
+/// What it is painted on: loose on the pill, or standing in the drawer, where a place is up (less than 0) from the foot.
+enum Body {
+    Loose(Surface),
+    Stood(Piece),
+}
+
+impl Body {
+    fn surface(&self) -> &Surface {
+        match self {
+            Body::Loose(surface) => surface,
+            Body::Stood(piece) => &piece.surface,
+        }
+    }
+
+    fn place(&self, (x, y): (f32, f32)) -> Result<()> {
+        match self {
+            Body::Loose(surface) => surface.place(x, y),
+            Body::Stood(piece) => piece.put(x, -y),
+        }
+    }
+
+    /// (One that stands goes as its glass does.)
+    fn slide(&self, (x, y): (f32, f32), swing: Swing) -> Result<()> {
+        match self {
+            Body::Loose(surface) => surface.slide(x, y),
+            Body::Stood(piece) => piece.go(x, -y, swing),
+        }
+    }
+}
+
+/// What is written in the drawer.
+#[derive(Clone, Copy, PartialEq)]
+enum Word {
+    Title,
+    /// The name of the group kept away, or of the other; and that there is nothing in it.
+    Name(bool),
+    Nothing(bool),
+    /// What it is for, while an icon is dragged to one with none.
+    Drop,
+    Pencil,
+    Check,
+    /// Windows 7's link, and what it is in the mode.
+    Customize,
+    Done,
+}
+
+impl Word {
+    fn says(self) -> &'static str {
+        match self {
+            Word::Title => crate::say("Hidden icons", "Iconos ocultos"),
+            Word::Name(true) => crate::say("Hidden", "Ocultos"),
+            Word::Name(false) => crate::say("On the bar", "En la barra"),
+            Word::Nothing(_) => crate::say("No icons", "Ningún icono"),
+            Word::Drop => crate::say("Drop it here to hide it", "Suéltalo aquí para ocultarlo"),
+            Word::Pencil => "\u{E70F}",
+            Word::Check => "\u{E73E}",
+            Word::Customize => crate::say("Customize…", "Personalizar…"),
+            Word::Done => crate::say("Done", "Listo"),
+        }
+    }
+}
+
+/// Where all of the drawer goes, px from its top left corner.
+#[derive(Default)]
+struct Plan {
+    size: (f32, f32),
+    edge: f32,
+    side: f32,
+    columns: usize,
+    /// The top of the icons on the bar, which are there only in the mode, and of those kept away.
+    tops: [Option<f32>; 2],
+    /// Where the lower group begins.
+    parts: f32,
+    /// What starts the mode and ends it.
+    button: Shape,
+    words: Vec<(Word, Shape)>,
+}
+
+impl Plan {
+    /// Cell `n` of a group, if that is there.
+    fn cell(&self, away: bool, n: usize) -> Option<Shape> {
+        let (column, row) = ((n % self.columns) as f32, (n / self.columns) as f32);
+        Some(Shape { x: self.edge + self.side * column, y: self.tops[away as usize]? + self.side * row, w: self.side, h: self.side, r: 0.0 })
+    }
+
+    /// Whose that height is: the group kept away or the other.
+    fn away_at(&self, y: f32) -> bool {
+        match self.tops {
+            [Some(shown), Some(hidden)] => (y >= self.parts) == (hidden > shown),
+            _ => true,
+        }
+    }
 }
 
 /// What the button went down on, until it comes up.
@@ -59,6 +159,8 @@ struct Held {
     start: (f32, f32),
     /// From the icon's middle to the pointer: it is held by where it was taken.
     grab: (f32, f32),
+    /// The pointer is on the drawer, not on the bar.
+    inside: bool,
     hold: Hold,
 }
 
@@ -101,8 +203,8 @@ pub(super) struct Tray {
     right: Pin,
     drawer: Option<Drawer>,
     held: Option<Held>,
-    /// One let go, on its way to its place there.
-    landing: Option<(String, Surface)>,
+    /// One let go, on its way to its place there: in the drawer (true), if it has one in it, or on the bar.
+    landing: Option<(String, Surface, bool)>,
 }
 
 /// The drawer while it is open.
@@ -112,15 +214,27 @@ struct Drawer {
     middle: f32,
     /// A drag opened it, not a click.
     by_drag: bool,
-    /// The icon the light is under.
-    lit: Option<usize>,
+    /// The light is on.
+    lit: bool,
     light: Plate,
     cells: Vec<Cell>,
-    /// With no icon in it: what it is for.
-    hint: Option<Surface>,
-    /// In Windows 7's band: the way to the settings, the line under it while the pointer is there, and where it is.
-    link: Option<(Surface, Plate, Shape)>,
+    words: Vec<(Word, Piece)>,
+    plan: Plan,
+    /// The mode in which a click takes an icon to the other group. While it lasts the rows of those kept away are never less
+    /// (`held`), and at a side of the screen its foot stays there: nothing goes from under the pointer.
+    sorts: bool,
+    held: usize,
+    foot: Option<f32>,
+    /// The line under Windows 7's link while the pointer is there.
+    line: Option<Plate>,
+    /// What it all stands on.
+    stand: Stand,
     glass: Glass,
+}
+
+/// How many rows so many icons take: with none, the one that says so.
+fn drawer_rows(icons: usize, columns: usize) -> usize {
+    icons.max(1).div_ceil(columns)
 }
 
 impl Tray {
@@ -206,7 +320,7 @@ impl Tray {
         let Some(held) = &mut self.held else { return false };
         match std::mem::replace(&mut held.hold, Hold::Spent) {
             Hold::Drag { hand, .. } => {
-                self.landing = Some((held.key.clone(), hand));
+                self.landing = Some((held.key.clone(), hand, held.inside));
                 true
             }
             _ => false,
@@ -217,9 +331,9 @@ impl Tray {
 /// How long what is let go is on its way to its place, in ms.
 const LANDS: u32 = 120;
 
-/// `cells` become those of `signs` that have a slot: the ones there slide to theirs, one that comes fades in,
-/// one that goes fades out (they are given back), and only one whose picture is another is painted.
-fn sync(painter: &Painter, landing: Option<&str>, cells: &mut Vec<Cell>, signs: &[Sign], (size, small): ((f32, f32), f32), slot: impl Fn(usize) -> Option<(f32, f32)>, hold: impl Fn(&Surface) -> Result<()>) -> Result<Vec<Surface>> {
+/// `cells` become those of `signs` that have a slot: the ones there slide to theirs, one that comes is made (`new`) and fades
+/// in, one that goes fades out (they are given back), and only one whose picture is another is painted.
+fn sync(landing: Option<&str>, cells: &mut Vec<Cell>, signs: &[Sign], (size, small): ((f32, f32), f32), swing: Swing, slot: impl Fn(usize) -> Option<(f32, f32)>, new: impl Fn(u32, u32) -> Result<Body>) -> Result<Vec<Body>> {
     let mut before = std::mem::take(cells);
     let paint = |surface: &Surface, p: &Icon| {
         let (w, h) = ((p.w as f32).min(small), (p.h as f32).min(small));
@@ -228,29 +342,28 @@ fn sync(painter: &Painter, landing: Option<&str>, cells: &mut Vec<Cell>, signs: 
     for (i, sign) in signs.iter().enumerate() {
         let Some(at) = slot(i) else { continue };
         let there = before.iter().position(|c| c.sign.key == sign.key).map(|n| before.swap_remove(n));
-        let surface = match there {
+        let body = match there {
             Some(cell) => {
                 if cell.at != at {
-                    cell.surface.slide(at.0, at.1)?;
+                    cell.body.slide(at, swing)?;
                 }
                 if !Arc::ptr_eq(&cell.sign.icon, &sign.icon) {
-                    paint(&cell.surface, &sign.icon)?;
+                    paint(cell.body.surface(), &sign.icon)?;
                 }
-                cell.surface
+                cell.body
             }
             None => {
-                let surface = Surface::new(painter, size.0 as u32, size.1 as u32)?;
-                paint(&surface, &sign.icon)?;
-                surface.place(at.0, at.1)?;
-                hold(&surface)?;
+                let body = new(size.0 as u32, size.1 as u32)?;
+                paint(body.surface(), &sign.icon)?;
+                body.place(at)?;
                 // One let go comes once what was in the hand is over its place, so it is never seen twice.
-                if landing == Some(&*sign.key) { surface.enter_after(LANDS, 0.0, 0.0)? } else { surface.enter(0.0, 0.0)? }
-                surface
+                if landing == Some(&*sign.key) { body.surface().enter_after(LANDS, 0.0, 0.0)? } else { body.surface().enter(0.0, 0.0)? }
+                body
             }
         };
-        cells.push(Cell { sign: sign.clone(), surface, at });
+        cells.push(Cell { sign: sign.clone(), body, at });
     }
-    before.into_iter().map(|cell| cell.surface.leave().map(|()| cell.surface)).collect()
+    before.into_iter().map(|cell| cell.body.surface().leave().map(|()| cell.body)).collect()
 }
 
 impl Bar {
@@ -295,8 +408,8 @@ impl Bar {
             }
         }
         self.seat(painter)?;
-        if let Some((key, hand)) = self.tray.landing.take() {
-            if let Some((x, y)) = self.tray.find(&key).and_then(|p| self.tray_middle(p)) {
+        if let Some((key, hand, inside)) = self.tray.landing.take() {
+            if let Some((x, y)) = self.tray.find(&key).and_then(|p| self.drawer_middle(p).filter(|_| inside).or_else(|| self.tray_middle(p))) {
                 let half = hand.size().0 as f32 / 2.0;
                 hand.slide(x - half, y - half)?;
                 hand.fade_after(2 * LANDS, 0.0)?; // with the icon under it, whole again
@@ -310,12 +423,13 @@ impl Bar {
 
     /// Every icon to its place: on the pill, whose width follows, and in the drawer, whose size does.
     fn seat(&mut self, painter: &Painter) -> Result<()> {
-        let (cell, h, small, edge, side) = (self.px(self.cell()), self.px(self.high()), self.px(SMALL), self.edge_of(), self.side_of());
-        let out = !self.tray.signs[1].is_empty() || self.tray.dragging();
+        let (cell, h, small) = (self.px(self.cell()), self.px(self.high()), self.px(SMALL));
+        // (With none kept away too: the drawer is where that is chosen.)
+        let out = self.tray.signs.iter().any(|group| !group.is_empty()) || self.tray.dragging();
         if out != std::mem::replace(&mut self.tray.out, out) {
             self.tray.arrow.fade(if out { 1.0 } else { 0.0 })?;
         }
-        let landing = self.tray.landing.as_ref().map(|(key, _)| &**key);
+        let landing = self.tray.landing.as_ref().map(|(key, ..)| &**key);
         let (taken, hole) = self.tray.gap(false);
         // (After the arrow. At a side they may be two abreast.)
         let (screen, abreast) = (self.screen.edge, self.abreast());
@@ -325,75 +439,218 @@ impl Bar {
             screen.pair((cell * (n / abreast) as f32, across * (n % abreast) as f32))
         });
         let left = self.tray.left.visual().Children()?;
-        let mut gone = sync(painter, landing, &mut self.tray.cells, &self.tray.signs[0], (screen.pair((cell, across)), small), slot, |s| left.InsertAtTop(s.visual()))?;
-
-        let ((taken, hole), others, dragging) = (self.tray.gap(true), self.tray.others(true), self.tray.dragging());
-        // With nobody else in it, it says what it is for until the icon is let go.
-        let empty = others == 0 && dragging;
-        let says = crate::say("Drop it here to hide it", "Suéltalo aquí para ocultarlo");
-        let (tw, th) = if empty { self.dim.measure(says)? } else { (0.0, 0.0) };
-        let cells = self.tray.room(true).max(1);
-        let (columns, band, aero) = (self.columns(), self.band(), self.aero());
-        let (w, high) = if empty { (tw + if aero { 2.0 * edge + self.px(24.0) } else { self.px(32.0) }, side + 2.0 * edge + band) } else { (side * cells.min(columns) as f32 + 2.0 * edge, side * cells.div_ceil(columns) as f32 + 2.0 * edge + band) };
-        // (Always as wide as a whole row, in 7.)
-        let w = if aero { w.max(side * columns as f32 + 2.0 * edge) } else { w };
-        let round = if self.flat() { self.curve(Kind::Drawer) } else { edge + self.px(ROUND) };
-        let middle = self.tray.drawer.as_ref().map_or(0.0, |d| d.middle);
-        let at = Shape { r: round, ..self.on_foot(self.floor(), middle, (w, high), self.px(AIR)) };
-        let little = self.flat().then(|| self.way(flat::UP_LITTLE));
-        if let Some(d) = &mut self.tray.drawer {
-            let new = d.at.w == 0.0;
-            d.at = at;
-            // (A flat one comes up a little over the arrow, not out of it. Before it is told to go anywhere: a spring
-            // stopped in the turn it began leaves the glass where that began.)
-            if let Some(up) = little.filter(|_| new) {
-                d.glass.put(flat::low(&self.screen, d.at, up))?;
-            }
-            d.glass.go(d.at)?;
-            // (They hang from the glass's top left corner: as it grows they ride with it.)
-            let slot = |i| drawer::slot(i, taken, hole).map(|n| (edge + side * (n % columns) as f32, edge + side * (n / columns) as f32));
-            if let Some((words, _, at)) = &mut d.link {
-                let (lw, lh) = (words.size().0 as f32, words.size().1 as f32);
-                *at = Shape { x: ((w - lw) / 2.0).round(), y: high - self.screen.scale * flyout::INSIDE - ((band + lh) / 2.0).round(), w: lw, h: lh, r: 0.0 };
-                if new { words.place(at.x, at.y)? } else { words.slide(at.x, at.y)? }
-            }
-            gone.extend(sync(painter, landing, &mut d.cells, &self.tray.signs[1], ((side, side), small), slot, |s| d.glass.hold(s.visual()))?);
-            match (&d.hint, empty) {
-                (None, true) => {
-                    let hint = Surface::new(painter, tw as u32, th as u32)?;
-                    let pen = if aero { &self.dim.tinted(flyout::GREY) } else { &self.dim };
-                    hint.paint(|dc| pen.draw(dc, says, 0.0, 0.0, f32::MAX))?;
-                    hint.place((w - tw) / 2.0, (high - band - th) / 2.0)?;
-                    d.glass.hold(hint.visual())?;
-                    hint.enter(0.0, 0.0)?;
-                    d.hint = Some(hint);
-                }
-                (Some(hint), false) => {
-                    hint.leave()?;
-                    gone.extend(d.hint.take());
-                }
-                _ => {}
-            }
+        let loose = |w, h| {
+            let surface = Surface::new(painter, w, h)?;
+            left.InsertAtTop(surface.visual())?;
+            Ok(Body::Loose(surface))
+        };
+        let mut gone = sync(landing, &mut self.tray.cells, &self.tray.signs[0], (screen.pair((cell, across)), small), Swing::alone(), slot, loose)?;
+        if let Some(mut drawer) = self.tray.drawer.take() {
+            let left = self.seat_drawer(painter, &mut drawer);
+            self.tray.drawer = Some(drawer);
+            gone.extend(left?);
         }
-        gone.into_iter().for_each(|s| self.bin(s));
-        self.shine_drawer(hole.filter(|_| !empty))?;
+        gone.into_iter().for_each(|body| self.bin(body));
+        let lit = match &self.tray.held {
+            // (Where the one in the hand would land, but on a word.)
+            Some(Held { hold: Hold::Drag { to, .. }, inside: true, .. }) => self.tray.drawer.as_ref().filter(|d| d.sorts || self.tray.others(true) > 0).and_then(|d| d.plan.cell(to.away, to.at)),
+            Some(Held { hold: Hold::Drag { .. }, .. }) => None,
+            // (Something else may have come under the pointer.)
+            _ => self.lights(self.pointer.and_then(|(x, y)| self.hit_drawer(x, y))),
+        };
+        self.shine_drawer(lit)?;
         self.lay()
     }
 
-    /// The light goes under that cell of the drawer, or out: the icon the pointer is on, or where the one in
-    /// the hand would land.
-    fn shine_drawer(&mut self, lit: Option<usize>) -> Result<()> {
-        let (side, edge, r, columns) = (self.side_of(), self.edge_of(), if self.aero() { self.px(3.0) } else { self.round(ROUND) }, self.columns());
-        let Some(d) = self.tray.drawer.as_mut().filter(|d| d.lit != lit) else { return Ok(()) };
-        if let Some(n) = lit {
-            let at = Shape { x: edge + side * (n % columns) as f32, y: edge + side * (n / columns) as f32, w: side, h: side, r };
-            if d.lit.is_some() { d.light.go(at)? } else { d.light.put(at)? } // (it was out: it appears there)
+    /// With what that is written.
+    fn drawer_pen(&self, painter: &Painter, word: Word) -> Result<Text> {
+        Ok(match word {
+            Word::Title => self.face.clone(),
+            Word::Pencil | Word::Check => self.glyph.clone(),
+            Word::Customize | Word::Done => Text::plain(painter, self.px(12.0), 400, flyout::LINK)?,
+            _ if self.aero() => self.dim.tinted(flyout::GREY),
+            _ => self.dim.clone(),
+        })
+    }
+
+    /// Where all of the drawer goes, with at least `held` rows of those kept away.
+    fn plan_drawer(&self, painter: &Painter, sorts: bool, held: usize) -> Result<Plan> {
+        let (aero, edge, side, columns, band) = (self.aero(), self.edge_of(), self.side_of(), self.columns(), self.band());
+        let (inset, line) = (((side - self.px(SMALL)) / 2.0).round(), self.px(if aero { HEAD_7 } else { HEAD }));
+        let (bw, bh) = (self.px(BUTTON.0), self.px(BUTTON.1));
+        let size = |word: Word| self.drawer_pen(painter, word)?.measure(word.says()).map(|(w, h)| (w.ceil(), h.ceil()));
+        // What says there is nothing in a group.
+        let empty = |away: bool| match (sorts, self.tray.dragging()) {
+            (true, _) => (self.tray.room(away) == 0).then_some(Word::Nothing(away)),
+            (false, true) => (self.tray.others(true) == 0).then_some(Word::Drop),
+            (false, false) => self.tray.signs[1].is_empty().then_some(Word::Nothing(true)),
+        };
+        let (title, links) = (size(Word::Title)?.0, if aero { [size(Word::Customize)?, size(Word::Done)?] } else { Default::default() });
+        // (As wide in the mode as out of it: its button is at the right.)
+        let mut w = (side * columns as f32).max(if aero { links[0].0.max(links[1].0) } else { inset + title + bw });
+        let order = match (sorts, self.screen.edge) {
+            (false, _) => &[true][..],
+            (true, Edge::Top) => &[true, false],
+            (true, _) => &[false, true],
+        };
+        for word in order.iter().filter_map(|away| empty(*away)) {
+            w = w.max(2.0 * inset + size(word)?.0);
         }
-        if lit.is_some() != d.lit.is_some() {
+        let w = w + 2.0 * edge;
+        let mut plan = Plan { edge, side, columns, ..Plan::default() };
+        let mut y = edge;
+        // (In the middle of what is so high.)
+        let word = |plan: &mut Plan, word: Word, x: f32, y: f32, high: f32| -> Result<()> {
+            let (w, h) = size(word)?;
+            plan.words.push((word, Shape { x, y: y + ((high - h) / 2.0).round(), w, h, r: 0.0 }));
+            Ok(())
+        };
+        for away in order.iter().copied() {
+            plan.parts = y;
+            if sorts || !aero {
+                word(&mut plan, if sorts { Word::Name(away) } else { Word::Title }, edge + inset, y, line)?;
+                if away && !aero {
+                    plan.button = Shape { x: w - edge - bw, y, w: bw, h: bh, r: self.round(BUTTON.1 / 2.0) };
+                    let (sign, at) = (if sorts { Word::Check } else { Word::Pencil }, plan.button);
+                    word(&mut plan, sign, at.x + ((bw - size(sign)?.0) / 2.0).round(), y, bh)?;
+                }
+                y += line;
+            }
+            plan.tops[away as usize] = Some(y);
+            if let Some(says) = empty(away) {
+                word(&mut plan, says, edge + inset, y, side)?;
+            }
+            y += side * drawer_rows(self.tray.room(away), columns).max(if away { held } else { 1 }) as f32;
+        }
+        plan.size = (w, y + edge + band);
+        if aero {
+            // (It answers as wide as the wider of the two, so that a click where one was is on the other.)
+            let (lw, lh) = (links[0].0.max(links[1].0), links[0].1);
+            let (says, own) = if sorts { (Word::Done, links[1].0) } else { (Word::Customize, links[0].0) };
+            let top = plan.size.1 - self.px(flyout::INSIDE) - band;
+            word(&mut plan, says, ((w - own) / 2.0).round(), top, band)?;
+            plan.button = Shape { x: ((w - lw) / 2.0).round(), y: top + ((band - lh) / 2.0).round(), w: lw, h: lh, r: 0.0 };
+        }
+        Ok(plan)
+    }
+
+    /// The drawer as big as what it holds, and all of that to its place, in one swing. What leaves is given back.
+    fn seat_drawer(&self, painter: &Painter, d: &mut Drawer) -> Result<Vec<Body>> {
+        let new = d.at.w == 0.0;
+        d.held = if d.sorts { d.held.max(drawer_rows(self.tray.room(true), self.columns())) } else { 0 };
+        d.plan = self.plan_drawer(painter, d.sorts, d.held)?;
+        let (wide, high) = d.plan.size;
+        let r = if self.flat() { self.curve(Kind::Drawer) } else { self.edge_of() + self.px(ROUND) };
+        d.at = Shape { r, ..self.on_foot(self.floor(), d.middle, d.plan.size, self.px(AIR)) };
+        if let Some(foot) = d.foot {
+            d.at.y = (foot - high).max(self.px(AIR));
+        }
+        // (A flat one comes up a little over the arrow, not out of it. Before it is told to go anywhere: a spring
+        // stopped in the turn it began leaves the glass where that began.)
+        if new && self.flat() {
+            d.glass.put(self.low(d.at, flat::UP_LITTLE))?;
+        }
+        d.glass.go(d.at)?;
+        let swing = d.glass.swing();
+        let along = (!new).then_some(swing);
+        d.stand.widen(wide, along)?;
+        d.stand.tall(high, along)?;
+
+        let shown = if d.sorts { self.tray.signs[0].len() } else { 0 };
+        let signs: Vec<Sign> = self.tray.signs[0][..shown].iter().chain(&self.tray.signs[1]).cloned().collect();
+        let slot = |i: usize| {
+            let (away, i) = if i < shown { (false, i) } else { (true, i - shown) };
+            let (taken, hole) = self.tray.gap(away);
+            d.plan.cell(away, drawer::slot(i, taken, hole)?).map(|at| (at.x, at.y - high))
+        };
+        let landing = self.tray.landing.as_ref().map(|(key, ..)| &**key);
+        let mut gone = sync(landing, &mut d.cells, &signs, ((d.plan.side, d.plan.side), self.px(SMALL)), swing, slot, |w, h| d.stand.piece(w, h).map(Body::Stood))?;
+
+        let (mut before, under) = (std::mem::take(&mut d.words), d.stand.visual().Children()?);
+        for (word, at) in &d.plan.words {
+            let up = high - at.y;
+            let piece = match before.iter().position(|(of, _)| of == word).map(|n| before.swap_remove(n).1) {
+                Some(piece) => {
+                    piece.go(at.x, up, swing)?;
+                    piece
+                }
+                None => {
+                    let (piece, pen) = (d.stand.piece(at.w as u32, at.h as u32)?, self.drawer_pen(painter, *word)?);
+                    piece.surface.paint(|dc| pen.draw(dc, word.says(), 0.0, 0.0, f32::MAX))?;
+                    piece.put(at.x, up)?;
+                    // (Under the icons, which go across it. And once what was there has gone.)
+                    under.Remove(piece.surface.visual())?;
+                    under.InsertAbove(piece.surface.visual(), d.light.visual())?;
+                    piece.surface.enter_after(if new { 0 } else { 60 }, 0.0, 0.0)?;
+                    piece
+                }
+            };
+            d.words.push((*word, piece));
+        }
+        for (_, piece) in before {
+            piece.surface.leave()?;
+            gone.push(Body::Stood(piece));
+        }
+        Ok(gone)
+    }
+
+    /// Where the drawer's light goes for that, within it.
+    fn lights(&self, hit: Option<Hit>) -> Option<Shape> {
+        let d = self.tray.drawer.as_ref()?;
+        match hit? {
+            // (Windows 7's link has a line of its own.)
+            Hit::Choose(_) => (!self.aero()).then_some(d.plan.button),
+            Hit::Tray(n) | Hit::Choice(n) => {
+                let place = self.place_of(n);
+                d.plan.cell(place.away, place.at)
+            }
+            _ => None,
+        }
+    }
+
+    /// The light goes there, or out.
+    fn shine_drawer(&mut self, lit: Option<Shape>) -> Result<()> {
+        let round = if self.aero() { self.px(3.0) } else { self.round(ROUND) };
+        let Some(d) = self.tray.drawer.as_mut() else { return Ok(()) };
+        if let Some(at) = lit {
+            // (Counted from the foot, as all there. It is as round as what it is under.)
+            let at = Shape { y: at.y - d.plan.size.1, r: if at == d.plan.button { at.r } else { round }, ..at };
+            // (It was out: it appears there.)
+            if !d.lit { d.light.put(at)? } else if d.light.to() != at { d.light.go(at)? }
+        }
+        if lit.is_some() != std::mem::replace(&mut d.lit, lit.is_some()) {
             d.light.fade(if lit.is_some() { 1.0 } else { 0.0 })?;
         }
-        d.lit = lit;
         Ok(())
+    }
+
+    /// The drawer holds all the icons, in two groups, and a click takes one to the other; or it is as it was.
+    pub fn sort_icons(&mut self, painter: &Painter, on: bool) -> Result<()> {
+        if self.sorting() == on {
+            return Ok(());
+        }
+        if self.tray.let_go() {
+            crate::tray_changed(); // (as in `drawer_away`)
+        }
+        let stands = self.stands();
+        let Some(d) = &mut self.tray.drawer else { return Ok(()) };
+        (d.sorts, d.by_drag) = (on, false);
+        d.foot = (on && stands).then_some(d.at.y + d.at.h);
+        if let Some(line) = &d.line {
+            line.show(0.0, 100)?;
+        }
+        self.seat(painter)
+    }
+
+    pub fn sorting(&self) -> bool {
+        self.tray.drawer.as_ref().is_some_and(|d| d.sorts)
+    }
+
+    /// Icon `n` in the other group, last there: what a click makes of it in that mode.
+    pub fn to_the_other(&self, n: usize) -> Option<Stowed> {
+        let place = self.place_of(n);
+        let sign = self.tray.signs[place.away as usize].get(place.at)?;
+        Some(Stowed { key: sign.key.clone(), away: !place.away, before: None })
     }
 
     /// The pointer is on that.
@@ -401,18 +658,14 @@ impl Bar {
         if self.tray.dragging() {
             return Ok(());
         }
-        let first = self.tray.signs[0].len();
-        if let Some(Drawer { link: Some((_, line, at)), .. }) = &self.tray.drawer {
-            let on = hit == Some(CUSTOMIZE);
-            if on {
-                line.put(flyout::underline(*at))?;
+        if let Some(Drawer { line: Some(line), plan, .. }) = &self.tray.drawer {
+            let on = matches!(hit, Some(Hit::Choose(_)));
+            if let Some((_, at)) = plan.words.last().filter(|_| on) {
+                line.put(flyout::underline(Shape { y: at.y - plan.size.1, ..*at }))?;
             }
             line.show(if on { 1.0 } else { 0.0 }, 100)?;
         }
-        self.shine_drawer(match hit {
-            Some(Hit::Tray(n)) => n.checked_sub(first),
-            _ => None,
-        })
+        self.shine_drawer(self.lights(hit))
     }
 
     /// The drawer grows out of its arrow, in place of any panel. By a drag, it is there for that one icon.
@@ -422,22 +675,21 @@ impl Bar {
         let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: self.round(ROUND) }, LIGHT)?;
         let light = if self.aero() { light.coated(&flyout::HOT)? } else { light };
         light.visual().SetOpacity(0.0)?;
-        let link = self.aero().then(|| -> Result<_> {
-            let words = flyout::words(painter, &Text::plain(painter, self.px(12.0), 400, flyout::LINK)?, crate::say("Customize…", "Personalizar…"))?;
-            let nowhere = Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 };
-            Ok((words, Plate::new(painter, nowhere, flyout::LINK)?.hidden()?, nowhere))
-        });
-        let link = link.transpose()?;
+        let nowhere = Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 };
+        let line = self.aero().then(|| Plate::new(painter, nowhere, flyout::LINK)?.hidden()).transpose()?;
         let glass = self.pane(engine, from, PANE, Kind::Drawer)?;
         glass.appear()?;
-        glass.hold(light.visual())?;
-        if let Some((words, line, _)) = &link {
-            glass.hold(words.visual())?;
-            glass.hold(line.visual())?;
+        let stand = Stand::new(painter, 1.0)?;
+        stand.on(&glass)?;
+        stand.visual().SetOpacity(1.0)?;
+        let under = stand.visual().Children()?;
+        under.InsertAtTop(light.visual())?;
+        if let Some(line) = &line {
+            under.InsertAtTop(line.visual())?;
         }
         self.tray.arrow.turn(180.0)?;
         let (start, long) = self.run(from);
-        self.tray.drawer = Some(Drawer { at: Shape { w: 0.0, ..from }, middle: start + long / 2.0, by_drag: self.tray.dragging(), lit: None, light, cells: Vec::new(), hint: None, link, glass });
+        self.tray.drawer = Some(Drawer { at: Shape { w: 0.0, ..from }, middle: start + long / 2.0, by_drag: self.tray.dragging(), lit: false, light, cells: Vec::new(), words: Vec::new(), plan: Plan::default(), sorts: false, held: 0, foot: None, line, stand, glass });
         self.seat(painter)?;
         // Under the hand: what is dragged was there before it.
         if let Some(Held { hold: Hold::Drag { hand, .. }, .. }) = &self.tray.held {
@@ -454,9 +706,7 @@ impl Bar {
             crate::tray_changed(); // it lands in a turn of its own, when the lists are read again
         }
         self.tray.arrow.turn(0.0)?;
-        for cell in &drawer.cells {
-            cell.surface.leave()?;
-        }
+        lumbak_compose::leave(drawer.stand.visual())?;
         drawer.glass.go(if self.flat() { self.low(drawer.at, flat::UP_LITTLE) } else { self.arrow_box() })?;
         drawer.glass.fade(0.0)?;
         self.bin(drawer);
@@ -467,7 +717,7 @@ impl Bar {
     /// that stayed on the bar. One that was put in it is seen there.
     pub fn drawer_done(&mut self, key: &str) -> bool {
         let (empty, on_bar) = (self.tray.signs[1].is_empty(), self.tray.find(key).is_none_or(|p| !p.away));
-        self.tray.drawer.as_mut().is_some_and(|d| empty || (std::mem::take(&mut d.by_drag) && on_bar))
+        self.tray.drawer.as_mut().is_some_and(|d| !d.sorts && (empty || (std::mem::take(&mut d.by_drag) && on_bar)))
     }
 
     /// Whether that icon is one of the drawer's, which is open.
@@ -479,14 +729,14 @@ impl Bar {
     /// words, but for what is in the drawer and the big player's buttons.
     pub fn tells(&self, on: Hit) -> bool {
         match self.open {
-            _ if matches!(on, Hit::Quick(..) | Hit::Found(_)) => self.sign_says(on).is_some(),
+            _ if matches!(on, Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_)) => self.sign_says(on).is_some(),
             None => true,
             Some(Panel::Home | Panel::Month | Panel::Widget(Widget::Notes)) if matches!(on, Hit::Home(Spot::Tile(lumbak_core::quick::Tile::Quiet | lumbak_core::quick::Tile::Mail) | Spot::Clear | Spot::Settings)) => true,
             Some(_) if matches!(on, Hit::Home(spot @ Spot::Group(_)) if self.said_of(spot).is_some()) => true,
             // (Not what the panel grew out of, which is all of it where there is nothing else.)
             Some(Panel::Widget(widget)) => on != Hit::Widget(widget) && on == widget::button_of(widget).0,
             Some(Panel::Home) => matches!(on, Hit::Home(spot) if spot == Spot::Own || self.said_of(spot).is_some()),
-            Some(Panel::Drawer) => matches!(on, Hit::Tray(n) if self.in_drawer(n)),
+            Some(Panel::Drawer) => matches!(on, Hit::Choice(_)) || matches!(on, Hit::Tray(n) if self.in_drawer(n)),
             _ => false,
         }
     }
@@ -539,12 +789,30 @@ impl Bar {
     /// The middle of an icon's place in the screen's window. In the drawer, only while that is open.
     fn tray_middle(&self, place: Place) -> Option<(f32, f32)> {
         let n = drawer::slot(place.at, self.tray.gap(place.away).0, self.tray.gap(place.away).1)?;
-        if place.away {
-            let (d, side) = (self.tray.at()?, self.side_of());
-            let (column, row) = (n % self.columns(), n / self.columns());
-            return Some((d.x + self.edge_of() + side * (column as f32 + 0.5), d.y + self.edge_of() + side * (row as f32 + 0.5)));
-        }
-        Some(self.on_tray(self.tray.out as usize + n))
+        if place.away { self.drawer_middle(place) } else { Some(self.on_tray(self.tray.out as usize + n)) }
+    }
+
+    /// The same in the drawer, if its group is there.
+    fn drawer_middle(&self, place: Place) -> Option<(f32, f32)> {
+        let (taken, hole) = self.tray.gap(place.away);
+        let (d, n) = (self.tray.drawer.as_ref()?, drawer::slot(place.at, taken, hole)?);
+        d.plan.cell(place.away, n).map(|at| (d.at.x + at.x + at.w / 2.0, d.at.y + at.y + at.h / 2.0))
+    }
+
+    /// The pencil or an icon in the drawer, within the screen's window.
+    pub(super) fn drawer_box(&self, on: Hit) -> Option<Shape> {
+        let d = self.tray.drawer.as_ref()?;
+        let cell = |n| {
+            let place = self.place_of(n);
+            d.plan.cell(place.away, place.at)
+        };
+        let at = match on {
+            Hit::Choose(_) => d.plan.button,
+            Hit::Choice(n) => cell(n)?,
+            Hit::Tray(n) if self.in_drawer(n) => cell(n)?,
+            _ => return None,
+        };
+        Some(Shape { x: d.at.x + at.x, y: d.at.y + at.y, ..at })
     }
 
     /// Icon `n` of all of them: those on the bar and then those kept away.
@@ -570,16 +838,16 @@ impl Bar {
 
     /// What of the drawer is at that point: an icon, or nothing in particular.
     pub(super) fn hit_drawer(&self, x: f32, y: f32) -> Option<Hit> {
-        let d = self.tray.at().filter(|d| x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h)?;
-        let (side, edge, columns) = (self.side_of(), self.edge_of(), self.columns());
-        let link = self.tray.drawer.as_ref().and_then(|d| d.link.as_ref()).map(|link| link.2);
-        if link.is_some_and(|at| x >= d.x + at.x && x < d.x + at.x + at.w && y >= d.y + at.y && y < d.y + at.y + at.h) {
-            return Some(CUSTOMIZE);
+        let within = |at: Shape, x: f32, y: f32| x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h;
+        let d = self.tray.drawer.as_ref().filter(|d| within(d.at, x, y))?;
+        let (x, y) = (x - d.at.x, y - d.at.y);
+        if within(d.plan.button, x, y) {
+            return Some(Hit::Choose(!d.sorts));
         }
-        let (column, row) = (((x - d.x - edge) / side).floor(), ((y - d.y - edge) / side).floor());
-        let n = row * columns as f32 + column;
-        let on = column >= 0.0 && column < columns as f32 && row >= 0.0 && n < self.tray.signs[1].len() as f32;
-        Some(if on { Hit::Tray(self.tray.signs[0].len() + n as usize) } else { Hit::Drawer })
+        let first = self.tray.signs[0].len();
+        let on = |away: bool| (0..self.tray.signs[away as usize].len()).find(|n| d.plan.cell(away, *n).is_some_and(|at| within(at, x, y))).map(|n| if away { first + n } else { n });
+        let icon = on(false).or_else(|| on(true));
+        Some(icon.map_or(Hit::Drawer, |n| if d.sorts { Hit::Choice(n) } else { Hit::Tray(n) }))
     }
 
     /// What of the tray is that far into the status pill, along the bar and across it. None: it is past the icons.
@@ -596,10 +864,15 @@ impl Bar {
     /// drag: then the pointer has to be ours until the button comes up.
     pub fn tray_down(&mut self, x: f32, y: f32) -> bool {
         self.tray.held = None;
-        let Some(Hit::Tray(n)) = self.hit(x, y) else { return false };
+        let (n, inside) = match self.hit(x, y) {
+            Some(Hit::Tray(n)) => (n, self.in_drawer(n)),
+            Some(Hit::Choice(n)) => (n, true),
+            _ => return false,
+        };
         let place = self.place_of(n);
-        let (Some(sign), Some((mx, my))) = (self.tray.signs[place.away as usize].get(place.at), self.tray_middle(place)) else { return false };
-        self.tray.held = Some(Held { key: sign.key.clone(), start: (x, y), grab: (x - mx, y - my), hold: Hold::Down });
+        let middle = if inside { self.drawer_middle(place) } else { self.tray_middle(place) };
+        let (Some(sign), Some((mx, my))) = (self.tray.signs[place.away as usize].get(place.at), middle) else { return false };
+        self.tray.held = Some(Held { key: sign.key.clone(), start: (x, y), grab: (x - mx, y - my), inside, hold: Hold::Down });
         true
     }
 
@@ -635,11 +908,12 @@ impl Bar {
             }
             Hold::Drag { from, to, hand } => {
                 hand.place(hx, hy)?;
-                let (from, was) = (*from, *to);
-                let now = self.tray_over(x, y).unwrap_or(from);
+                let was = (*to, held.inside);
+                let now = self.tray_over(x, y).unwrap_or((*from, from.away));
+                self.pointer = Some((x, y));
                 if now != was {
-                    if let Some(Held { hold: Hold::Drag { to, .. }, .. }) = &mut self.tray.held {
-                        *to = now;
+                    if let Some(Held { hold: Hold::Drag { to, .. }, inside, .. }) = &mut self.tray.held {
+                        (*to, *inside) = now;
                     }
                     self.seat(painter)?;
                 }
@@ -659,7 +933,7 @@ impl Bar {
             Hold::Drag { from, to, hand } => (from, to, hand),
         };
         let before = self.tray.signs[to.away as usize].iter().filter(|s| s.key != held.key).nth(to.at).map(|s| s.key.clone());
-        self.tray.landing = Some((held.key.clone(), hand));
+        self.tray.landing = Some((held.key.clone(), hand, held.inside));
         let dropped = (to != from).then(|| Stowed { key: held.key.clone(), away: to.away, before });
         Some((held.key, dropped))
     }
@@ -672,18 +946,20 @@ impl Bar {
         self.tray.held = None;
     }
 
-    /// Where the icon in the hand would land with the pointer there: on the pill or in the drawer.
-    fn tray_over(&self, x: f32, y: f32) -> Option<Place> {
+    /// Where the icon in the hand would land with the pointer there, on the pill or in the drawer; and whether it is over that.
+    fn tray_over(&self, x: f32, y: f32) -> Option<(Place, bool)> {
         let (near, status) = (self.px(NEAR), self.shapes()[3]);
         let ((from, long), (along, deep)) = (self.run(status), self.screen.point((x, y)));
         if deep >= self.screen.lay(status).y - near && along >= from && along < from + long {
             // (The first cell is the arrow's.)
             let n = self.tray_slot(along - from - self.before_tray(), self.pair((x - status.x, y - status.y)).1);
-            return Some(Place { away: false, at: n.max(1).min(self.tray.others(false) + 1) - 1 });
+            return Some((Place { away: false, at: n.max(1).min(self.tray.others(false) + 1) - 1 }, false));
         }
-        let d = self.tray.at().filter(|d| x >= d.x - near && x < d.x + d.w + near && y >= d.y - near && y < d.y + d.h + near)?;
-        let edge = self.edge_of();
-        Some(Place { away: true, at: drawer::landing(x - d.x - edge, y - d.y - edge, self.side_of(), self.columns(), self.tray.others(true)) })
+        let d = self.tray.drawer.as_ref().filter(|Drawer { at, .. }| x >= at.x - near && x < at.x + at.w + near && y >= at.y - near && y < at.y + at.h + near)?;
+        let (x, y) = (x - d.at.x, y - d.at.y);
+        let away = d.plan.away_at(y);
+        let at = drawer::landing(x - d.plan.edge, y - d.plan.tops[away as usize]?, d.plan.side, d.plan.columns, self.tray.others(away));
+        Some((Place { away, at }, true))
     }
 
     /// Where the arrow, each icon that can be seen, the system's signs and the drawer are: for trials.
@@ -691,9 +967,173 @@ impl Bar {
         let middle = |s: Shape| (s.x + s.w / 2.0, s.y + s.h / 2.0);
         let mut all = vec![("arrow".to_string(), middle(self.arrow_box()))];
         all.extend(self.tray.at().map(|d| ("drawer".to_string(), middle(d))));
+        all.extend(self.drawer_box(Hit::Choose(true)).map(|at| ("pencil".to_string(), middle(at))));
         for (away, signs) in [false, true].into_iter().zip(&self.tray.signs) {
             all.extend(signs.iter().enumerate().filter_map(|(at, s)| Some((s.key.clone(), self.tray_middle(Place { away, at })?))));
         }
         all
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::seen::Seen;
+    use super::*;
+    use lumbak_core::settings::{Look, Settings};
+
+    const LOOKS: [Look; 6] = [Look::Islands, Look::Base, Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7];
+    const EDGES: [Edge; 4] = [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right];
+
+    fn icons(range: std::ops::Range<usize>, scale: f32) -> Vec<Sign> {
+        let side = (16.0 * scale).round() as u32;
+        let of = |n: usize| [[235, 235, 235], [90, 200, 120], [60, 130, 240], [250, 150, 90], [110, 80, 230]][n % 5];
+        range.map(|n| Sign { key: format!("icon {n}"), icon: Arc::new(Icon { w: side, h: side, bgra: (0..side * side).flat_map(|_| { let [b, g, r] = of(n); [b, g, r, 255] }).collect() }) }).collect()
+    }
+
+    /// A bar with so many icons on it and so many kept away, and its drawer open.
+    fn open(look: Look, edge: Edge, scale: f32, shown: usize, hidden: usize) -> Result<Seen> {
+        let mut t = Seen::with(Settings { look, position: edge, ..Settings::default() }, scale)?;
+        t.bar.sign(&t.painter, [icons(0..shown, scale), icons(shown..shown + hidden, scale)], "\u{E839}\u{E767}")?;
+        t.bar.drawer(&t.engine, &t.painter)?;
+        Ok(t)
+    }
+
+    /// What the loop does with it, without its files.
+    fn give(t: &mut Seen, there: &Stowed) -> Result<()> {
+        let mut all = t.bar.tray.signs.clone();
+        let one = all.iter_mut().find_map(|group| group.iter().position(|s| s.key == there.key).map(|n| group.remove(n))).unwrap();
+        let group = &mut all[there.away as usize];
+        let at = there.before.as_ref().and_then(|b| group.iter().position(|s| s.key == *b)).unwrap_or(group.len());
+        group.insert(at, one);
+        let system = t.bar.system.clone();
+        t.bar.sign(&t.painter, all, &system)
+    }
+
+    fn middle(at: Shape) -> (f32, f32) {
+        (at.x + at.w / 2.0, at.y + at.h / 2.0)
+    }
+
+    #[test]
+    fn the_check_is_where_the_pencil_was_and_the_hidden_icons_stay() -> Result<()> {
+        for (look, edge, scale) in LOOKS.into_iter().flat_map(|l| EDGES.map(|e| (l, e))).flat_map(|(l, e)| [1.0, 1.5].map(|s| (l, e, s))) {
+            let mut t = open(look, edge, scale, 5, 6)?;
+            let what = format!("{look:?} {edge:?} {scale}");
+            let (pencil, icon) = (t.bar.drawer_box(Hit::Choose(true)).unwrap(), t.bar.drawer_box(Hit::Tray(6)).unwrap());
+            let at = middle(pencil);
+            assert!(t.bar.hit(at.0, at.1) == Some(Hit::Choose(true)), "{what}");
+            t.bar.sort_icons(&t.painter, true)?;
+            let all = t.bar.tray.at().unwrap();
+            assert!(all.x >= 0.0 && all.y >= 0.0 && all.y + all.h <= t.bar.screen.size().1, "{what}: {all:?}");
+            // (Windows 7's link is at the foot, which goes down as a sheet at the top grows.)
+            if (look, edge) != (Look::Windows7, Edge::Top) {
+                assert!(t.bar.hit(at.0, at.1) == Some(Hit::Choose(false)), "{what}");
+                assert_eq!(middle(t.bar.drawer_box(Hit::Choice(6)).unwrap()), middle(icon), "{what}");
+            }
+            for n in 0..11 {
+                let at = middle(t.bar.drawer_box(Hit::Choice(n)).unwrap());
+                assert!(t.bar.hit(at.0, at.1) == Some(Hit::Choice(n)), "{what}: {n}");
+            }
+            t.bar.sort_icons(&t.painter, false)?;
+            assert_eq!(middle(t.bar.drawer_box(Hit::Choose(true)).unwrap()), at, "{what}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_click_takes_an_icon_to_the_other_group_and_back() -> Result<()> {
+        let mut t = open(Look::Islands, Edge::Bottom, 1.0, 2, 5)?;
+        t.bar.sort_icons(&t.painter, true)?;
+        let (check, first) = (t.bar.drawer_box(Hit::Choose(false)).unwrap(), t.bar.drawer_box(Hit::Choice(2)).unwrap());
+        let visual = |t: &Seen, key: &str| t.bar.tray.drawer.as_ref().unwrap().cells.iter().find(|c| c.sign.key == key).unwrap().body.surface().visual().clone();
+        let was = visual(&t, "icon 2");
+        let there = t.bar.to_the_other(2).unwrap();
+        assert!((&*there.key, there.away) == ("icon 2", false));
+        give(&mut t, &there)?;
+        assert!(t.bar.tray.find("icon 2") == Some(Place { away: false, at: 2 }) && t.bar.tray.wide() == 4);
+        assert!(visual(&t, "icon 2") == was, "it travels: it is the same one");
+        // One row less of them now, and none went from under the pointer: the next one is where that was.
+        assert_eq!((middle(t.bar.drawer_box(Hit::Choose(false)).unwrap()), t.bar.drawer_box(Hit::Choice(3)).unwrap()), (middle(check), first));
+        let back = t.bar.to_the_other(2).unwrap();
+        give(&mut t, &back)?;
+        assert!(t.bar.tray.find("icon 2") == Some(Place { away: true, at: 4 }));
+        Ok(())
+    }
+
+    #[test]
+    fn with_none_hidden_the_arrow_is_the_way_to_the_mode() -> Result<()> {
+        let mut t = open(Look::Islands, Edge::Bottom, 1.0, 2, 0)?;
+        assert!(t.bar.tray.out && t.bar.tray.wide() == 3);
+        let words = |t: &Seen| t.bar.tray.drawer.as_ref().unwrap().words.iter().map(|w| w.0).collect::<Vec<_>>();
+        assert!(words(&t).contains(&Word::Nothing(true)));
+        t.bar.sort_icons(&t.painter, true)?;
+        for _ in 0..2 {
+            let there = t.bar.to_the_other(0).unwrap();
+            give(&mut t, &there)?;
+        }
+        let now = words(&t);
+        assert!(now.contains(&Word::Name(false)) && now.contains(&Word::Nothing(false)) && !now.contains(&Word::Nothing(true)));
+        t.bar.sign(&t.painter, Default::default(), "")?;
+        assert!(!t.bar.tray.out, "no icon at all");
+        Ok(())
+    }
+
+    #[test]
+    fn an_icon_is_dragged_from_group_to_group() -> Result<()> {
+        for edge in EDGES {
+            let mut t = open(Look::Islands, edge, 1.0, 3, 3)?;
+            t.bar.sort_icons(&t.painter, true)?;
+            let drag = |t: &mut Seen, from: usize, to: usize| -> Result<Option<Stowed>> {
+                let at = middle(t.bar.drawer_box(Hit::Choice(from)).unwrap());
+                assert!(t.bar.tray_down(at.0, at.1));
+                assert!(t.bar.tray_move(&t.painter, at.0 + 10.0, at.1)? == Moved::Taken);
+                let to = middle(t.bar.drawer_box(Hit::Choice(to)).unwrap());
+                t.bar.tray_move(&t.painter, to.0, to.1)?;
+                Ok(t.bar.tray_up().unwrap().1)
+            };
+            let there = drag(&mut t, 4, 1)?.unwrap();
+            assert!((&*there.key, there.away, there.before.as_deref()) == ("icon 4", false, Some("icon 1")), "{edge:?}");
+            give(&mut t, &there)?;
+            let there = drag(&mut t, 0, 4)?.unwrap();
+            assert!((&*there.key, there.away, there.before.as_deref()) == ("icon 0", true, Some("icon 3")), "{edge:?}");
+            give(&mut t, &there)?;
+            assert!(!t.bar.drawer_done("icon 0") && t.bar.sorting());
+        }
+        Ok(())
+    }
+
+    /// For somebody to look at (`LUMBAK_SHOTS`): as it opens, in the mode, an icon on its way, and with none hidden.
+    #[test]
+    fn it_is_seen() -> Result<()> {
+        if std::env::var_os("LUMBAK_SHOTS").is_none() {
+            return Ok(());
+        }
+        for (look, edge, scale) in LOOKS.into_iter().flat_map(|l| [(l, Edge::Bottom, 1.0), (l, Edge::Bottom, 1.5), (l, Edge::Top, 1.0), (l, Edge::Left, 1.0)]) {
+            let mut t = open(look, edge, scale, 3, 6)?;
+            let name = |what: &str| format!("drawer-{look:?}-{edge:?}-{}-{what}", scale * 100.0);
+            let shot = |t: &Seen, what: &str, ms| lumbak_compose::shot(&t.bar.screen, ms)?.keep(&name(what)).map_err(windows::core::Error::from);
+            t.bar.point(Some(middle(t.bar.drawer_box(Hit::Choose(true)).unwrap())))?;
+            shot(&t, "1-rest", 500)?;
+            t.bar.sort_icons(&t.painter, true)?;
+            if edge == Edge::Bottom {
+                shot(&t, "2-comes", 60)?;
+            }
+            t.bar.point(Some(middle(t.bar.drawer_box(Hit::Choice(4)).unwrap())))?;
+            shot(&t, "3-mode", 500)?;
+            if edge != Edge::Bottom {
+                continue;
+            }
+            let there = t.bar.to_the_other(4).unwrap();
+            give(&mut t, &there)?;
+            shot(&t, "4-goes", 60)?;
+            shot(&t, "5-gone", 500)?;
+            while !t.bar.tray.signs[1].is_empty() {
+                let there = t.bar.to_the_other(t.bar.tray.signs[0].len()).unwrap();
+                give(&mut t, &there)?;
+            }
+            shot(&t, "6-none", 500)?;
+            t.bar.sort_icons(&t.painter, false)?;
+            shot(&t, "7-rest-none", 500)?;
+        }
+        Ok(())
     }
 }

@@ -285,6 +285,10 @@ pub enum Hit {
     /// The arrow of the drawer; and the drawer where there is no icon.
     Arrow,
     Drawer,
+    /// What has the drawer hold all the icons for a click to take one to the other group (true), or ends that; and an icon in it
+    /// meanwhile, counted as the tray's.
+    Choose(bool),
+    Choice(usize),
     /// The network, the sound and the battery: one button, as in Windows.
     System,
     /// On a flat bar each of the three by itself, and Windows' notifications and the desktop.
@@ -974,7 +978,8 @@ impl Bar {
             Hit::Talk(key) => self.talk_foot(key).map_or(0.0, |at| self.pair(at).0),
             Hit::Home(Spot::Own) => self.own_place().map_or(0.0, half),
             Hit::Home(spot) => half(self.home_spot(spot).unwrap_or(pill)),
-            Hit::Quick(..) | Hit::Found(_) => half(self.sign_at(on).unwrap_or(pill)),
+            Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_) => half(self.sign_at(on).unwrap_or(pill)),
+            Hit::Choice(_) => half(self.drawer_box(on).unwrap_or(status)),
             _ => half(pill),
         }
     }
@@ -1105,10 +1110,10 @@ impl Bar {
         match on {
             // (What is in the drawer has the words over it, there; and a panel's button, over its panel, or under the
             // button itself where the panel hangs: over it there is only the edge of the screen.)
-            Hit::Tray(n) if self.in_drawer(n) => {
-                let (cell, (x, y)) = (self.tray_cell(n), self.pair((0.0, self.px(4.0))));
+            Hit::Tray(_) | Hit::Choice(_) => self.drawer_box(on).map_or(apps, |cell| {
+                let (x, y) = self.pair((0.0, self.px(4.0)));
                 Shape { x: cell.x + x, y: cell.y + y, w: cell.w - 2.0 * x, h: cell.h - 2.0 * y, ..cell }
-            }
+            }),
             Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(talk::Key::Open) => match self.head_button() {
                 Some((widget, _)) if self.screen.edge != Edge::Top => self.panel_at(Panel::Widget(widget)),
                 Some((_, button)) => button,
@@ -1117,7 +1122,7 @@ impl Bar {
             Hit::Inside(_) => self.folder_at().unwrap_or(apps),
             Hit::Home(Spot::Own) => self.own_place().unwrap_or(apps),
             Hit::Home(spot) => self.home_spot(spot).unwrap_or(apps),
-            Hit::Quick(..) | Hit::Found(_) => self.sign_at(on).unwrap_or(apps),
+            Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_) => self.sign_at(on).unwrap_or(apps),
             _ => apps,
         }
     }

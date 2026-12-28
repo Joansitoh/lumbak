@@ -53,7 +53,7 @@ Their order is the user's (below); this one is what it starts as. Its edge is th
 | The pill | One thing at a time, the most pressing, and at its end the notifications there are (below) | Grows into its panel | Wheel: volume. A notification that comes makes it grow into a card (below) |
 | Start | Windows' mark, first in the apps' island (none with Start in the pill) | The Start menu grows out of it (below), or goes back; or Windows' own opens | The Windows key, while we are the taskbar. Lit as under the pointer while its menu is open |
 | Apps | Pins, and the open apps, the new ones last; a dot for each window up to three, a line for the one in front. A badge with how much waits to be read, how far something is, and a light while one asks for the user (below). Dragged to another place, or together into a folder (below) | Starts, brings, goes to its next window, or minimises; a folder opens | Right click: the app's own menu (below). Resting on one: its name, then live pictures of its windows; resting on a picture: that window whole; a picture dragged out: that window goes there. Win+number. Wheel: how loud the app is, on the pill |
-| Status | An arrow while some of the tray's icons are kept away, the icons that show (while we are the taskbar), network, sound, battery | The arrow: the drawer (below). An icon: passed to its program. The rest: grows into the quick settings (below) | Wheel: volume. Icons are dragged in and out of the drawer |
+| Status | An arrow while the tray has any icon, the icons that show (while we are the taskbar), network, sound, battery | The arrow: the drawer (below). An icon: passed to its program. The rest: grows into the quick settings (below) | Wheel: volume. Icons are dragged in and out of the drawer |
 | Clock | The time. At the end of the status pill, if the user joins them (below) | The pill's panel; or grows into the month, if that is its (below). Joined, the quick settings with the month under them; and from the notifications by the time, if they are there, those alone | Joined, wheel: volume, or turns the month over it |
 
 **A row wider than its monitor** (`app/src/bar/fit.rs`; the option is `overflow`). To *compress*, its parts give up room in
@@ -459,9 +459,20 @@ order of both groups, is kept in `state.toml` (`tray_shown`, `tray_hidden`), and
 An icon pressed and moved 6 px is taken: a copy of it on a plate goes with the pointer, the others make room where it
 would land, and the drawer opens by itself. Painted: that copy, once; a move paints nothing. Let go anywhere else, or with
 Esc, it goes back to where it was. The drawer closes when it is left empty, and when it only came for an icon that stayed on
-the bar. Closed, it has no surface and no timer. A press and its moves are in one place, `tray_down`, `tray_move` and
+the bar (never in the mode below). Closed, it has no surface and no timer. A press and its moves are in one place, `tray_down`, `tray_move` and
 `tray_up`. It stays on the monitor it was taken on. `--fake-tray` plays all of it with made-up icons: clicks are said, not
 sent, and nothing is written.
+
+At its head are its title and a pencil, as the quick settings'; Windows 7's has its "Customize…" link do the same. It starts the mode
+(`Bar::sort_icons`, `Hit::Choose`) in which the drawer holds all the icons, in two named groups, and a click on one (`Hit::Choice`)
+takes it to the other, last there: `signs::moved`, as if it had been dragged. No program hears of a click then, not even from an icon
+on the bar. `Plan` says where all goes, from numbers alone. All of it stands on a `Stand` and goes on the glass's own swing, so
+that what was there doesn't move as the mode starts: the group of the bar comes on the side away from the bar, the head becomes the
+name of the group kept away, and the check is where the pencil was. For as long as the mode lasts the rows kept away
+are never less, or the head would come down under the pointer. (With Windows 7's bar at the top the link does move: it is at
+the foot, and the sheet grows down.) The arrow is there while the tray has any icon, also with none kept away: it is the only way to
+the mode.
+
 **What the widgets share** is one file, `app/src/bar/widget.rs`. The pill: some values (`Value`), each its mark, painted once, and its number
 (`Digits`) in the room of the widest it can say, with a ring if asked. The panel: lines one under another (`Row`), known by a key, so that
 told again (`begin_lines`, `end_lines`) the new ones come in, the rest go to their places with the glass and what is no more leaves, as far
@@ -1676,7 +1687,7 @@ Its panels are white sheets in a frame of glass (`skin::FRAME`: the page is a pa
 they came out of. `flyout/frame7.rs` has what they share: the links at the foot, what lights up under the pointer, and the pictures,
 drawn from simple shapes. `flyout/volume7.rs` is the volume: its outputs come in a wider sheet that takes the place of the narrow one, with the
 slider where it was. `flyout/rows7.rs` is the network and the battery, two signs that open nothing in the other looks. The clock is
-`flyout/calendar.rs` on its page `SEVEN`; the hidden icons are `drawer.rs` with three to a row and a link. The flag's is the
+`flyout/calendar.rs` on its page `SEVEN`; the hidden icons are `drawer.rs` with three to a row and a link that starts its mode. The flag's is the
 one list of `flyout/notes.rs`, which each of the three looks has on a `Page` of its own (sizes and inks); `flyout/notes7.rs` is what 7 has over
 it and under it, by the trait `Below`. That panel is as high as what it holds, while it is open too: every part of a coated `Rise` is tied to
 its numbers, so `Rise::tall` animates one of them, and what is at its foot (`Rise::stick`) goes along.

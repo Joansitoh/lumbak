@@ -367,7 +367,7 @@ mod tests {
         Ok(())
     }
 
-    /// The icons kept away are three to a row on the same sheet, and under them the way to where that is chosen.
+    /// The icons kept away are three to a row on the same sheet, and under them the way to choose them.
     #[test]
     fn the_hidden_icons_have_a_sheet_with_a_link() -> Result<()> {
         let mut trial = Seen::new(Look::Windows7, false, 1.0)?;
@@ -380,7 +380,7 @@ mod tests {
         let seen = trial.seen("fly-hidden-icon")?;
         assert_eq!(seen.at((at.x + 100.0) as i32, (at.y + 20.0) as i32), [255; 4]);
         let link = (at.x + at.w / 2.0, at.y + at.h - INSIDE - BAND / 2.0);
-        assert!(trial.bar.hit(link.0, link.1) == Some(Hit::Quick(Spot::Settings, 0.0)));
+        assert!(trial.bar.hit(link.0, link.1) == Some(Hit::Choose(true)));
         trial.bar.point(Some(link))?;
         trial.seen("fly-hidden-link")?;
         Ok(())

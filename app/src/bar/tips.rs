@@ -1,5 +1,5 @@
-//! What a button with only its sign is for, in words, and where it is: in the quick settings with their subviews, and at the
-//! foot of our Start menu. (The big player's and the notifications' are `Bar::said_of`'s.)
+//! What a button with only its sign is for, in words, and where it is: in the quick settings with their subviews, at the
+//! head of the tray's drawer, and at the foot of our Start menu. (The big player's and the notifications' are `Bar::said_of`'s.)
 use super::home::Spot;
 use super::quick::mail::Act;
 use super::start::Pick;
@@ -48,6 +48,8 @@ impl Bar {
                 Spot::Plan(Plan::Drop(_)) => say("Delete", "Eliminar"),
                 _ => return None,
             },
+            // (Windows 7's is a link, which says so itself.)
+            Hit::Choose(on) if !self.aero() => if on { say("Choose which are hidden", "Elegir cuáles se ocultan") } else { say("Done", "Listo") },
             Hit::Found(Some(pick)) => match pick {
                 Pick::All if self.start.as_ref()?.all_show() => say("Back", "Atrás"),
                 Pick::All => say("All apps", "Todas las aplicaciones"),
@@ -77,6 +79,7 @@ impl Bar {
                 let panel = self.panel_at(Panel::Quick);
                 (self.quick.spots.iter().find(|(_, of)| *of == spot)?.0, (panel.x, panel.y))
             }
+            Hit::Choose(_) => return self.drawer_box(on),
             Hit::Found(Some(pick)) => {
                 let glass = self.start_at()?;
                 (self.start.as_ref()?.door(pick)?, (glass.x, glass.y + glass.h))

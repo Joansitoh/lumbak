@@ -2773,7 +2773,7 @@ fn run() -> Result<()> {
                             Some(app) => (folders::called(app), Some(app).filter(|app| !folders::is(&app.app))),
                             None => (String::new(), None),
                         },
-                        Some(Hit::Tray(n)) => (tray_keys.get(n).map(|t| t.tip.clone()).unwrap_or_default(), None),
+                        Some(Hit::Tray(n) | Hit::Choice(n)) => (tray_keys.get(n).map(|t| t.tip.clone()).unwrap_or_default(), None),
                         Some(Hit::Arrow) => (say("Hidden icons", "Iconos ocultos").to_string(), None),
                         Some(Hit::System) => (SYSTEM.lock().unwrap().2.clone(), None),
                         // (Each sign has its words, in the same order.)
@@ -2784,7 +2784,7 @@ fn run() -> Result<()> {
                         Some(on @ Hit::Widget(Widget::Lumbi)) if bar.tells(on) => (Bar::lumbi_says(&lumbi), None),
                         // (Its panel may have gone meanwhile.)
                         Some(on @ (Hit::Tasks | Hit::Again | Hit::Bluetooth)) if bar.tells(on) => (Bar::panel_button_says(on).unwrap_or_default().to_string(), None),
-                        Some(on @ (Hit::Quick(..) | Hit::Found(_))) => (bar.sign_says(on).unwrap_or_default().to_string(), None),
+                        Some(on @ (Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_))) => (bar.sign_says(on).unwrap_or_default().to_string(), None),
                         Some(on @ Hit::Talk(key)) if bar.tells(on) => (talks.name(key), None),
                         Some(on @ Hit::Home(Spot::Own)) if bar.tells(on) => (mind.own.as_ref().map(|own| own.1.tip.clone()).unwrap_or_default(), None),
                         Some(on @ Hit::Home(spot)) if bar.tells(on) => (bar.said_of(spot).unwrap_or_default().to_string(), None),
@@ -3970,7 +3970,7 @@ fn run() -> Result<()> {
                             Some(Hit::Peek(_)) => bars[i].peeked().map(|p| (p.0, true)),
                             _ if bars[i].opened() == Some(Panel::Folder) && !matches!(hit, Some(Hit::Inside(_))) => None,
                             Some(at @ (Hit::App(_) | Hit::Inside(_))) => apps.under(&bars[i], i, at).map(|b| (at, !b.windows.is_empty() && !folders::is(&b.app))),
-                            Some(at @ (Hit::Tray(_) | Hit::Arrow | Hit::System | Hit::Clock | Hit::Start | Hit::Sign(_) | Hit::Notes | Hit::Desktop | Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(_) | Hit::Home(_) | Hit::Widget(Widget::Lumbi))) if bars[i].tells(at) => Some((at, false)),
+                            Some(at @ (Hit::Tray(_) | Hit::Choice(_) | Hit::Choose(_) | Hit::Arrow | Hit::System | Hit::Clock | Hit::Start | Hit::Sign(_) | Hit::Notes | Hit::Desktop | Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(_) | Hit::Home(_) | Hit::Widget(Widget::Lumbi))) if bars[i].tells(at) => Some((at, false)),
                             _ => None,
                         };
                         ask(&mut wanted, &mut waiting, shown(&bars), h, on);
@@ -4245,6 +4245,8 @@ fn run() -> Result<()> {
                         bars[i].quick_back();
                         tune(&mut bars, &painter, heard, &tuned, leaving)?;
                     }
+                    // And the one of the tray's drawer.
+                    Event::Key(_, 0x1B) if bars[i].sorting() => bars[i].sort_icons(&painter, false)?,
                     // Esc ends the edit mode of the status panel's tiles, and the next one the panel.
                     Event::Key(_, 0x1B) if bars[i].editing() => {
                         bars[i].quick_edit(false);
@@ -4374,6 +4376,23 @@ fn run() -> Result<()> {
                                     post(WM_KEYBOARD);
                                 }
                                 clicks.dismiss();
+                                continue;
+                            }
+                            Some(Hit::Choose(on)) => {
+                                clicks.stop();
+                                bars[i].sort_icons(&painter, on)?;
+                                if !trial {
+                                    post(WM_KEYBOARD); // (a program clicked in it may have it)
+                                }
+                                clicks.dismiss();
+                                continue;
+                            }
+                            // (While that is chosen, on the bar too: no program hears of it.)
+                            Some(Hit::Tray(n) | Hit::Choice(n)) if bars[i].sorting() => {
+                                if let Some(there) = bars[i].to_the_other(n) {
+                                    signs::moved(&mut pins, &tray_keys, &there, &data);
+                                    tray_keys = signs::sign(&mut bars, &painter, &SYSTEM.lock().unwrap().0, &mut pins)?;
+                                }
                                 continue;
                             }
                             Some(Hit::Tray(n)) if bars[i].in_drawer(n) => {
@@ -4810,7 +4829,7 @@ fn run() -> Result<()> {
                             Some(Hit::Start) => flyouts::start(),
                             Some(Hit::Desktop) if trial => eprintln!("would open: the desktop"),
                             Some(Hit::Desktop) => flyouts::desktop(),
-                            Some(Hit::Lumbi(_) | Hit::Notes | Hit::Sign(_) | Hit::Peek(_) | Hit::Home(_) | Hit::Again | Hit::Page(_) | Hit::Found(_) | Hit::Arrow | Hit::Drawer | Hit::Inside(_) | Hit::Head | Hit::Folder | Hit::Flyout) => {}
+                            Some(Hit::Lumbi(_) | Hit::Notes | Hit::Sign(_) | Hit::Peek(_) | Hit::Home(_) | Hit::Again | Hit::Page(_) | Hit::Found(_) | Hit::Arrow | Hit::Drawer | Hit::Choose(_) | Hit::Choice(_) | Hit::Inside(_) | Hit::Head | Hit::Folder | Hit::Flyout) => {}
                             // Windows 10's arrows, to another row of apps.
                             Some(Hit::Turn(next)) => {
                                 bars[i].travel(if next { 1.0 } else { -1.0 })?;
@@ -4837,7 +4856,7 @@ fn run() -> Result<()> {
                         let app = match beneath {
                             Some(on @ (Hit::App(_) | Hit::Inside(_))) => apps.under(&bars[i], i, on).map(|b| (on, b)),
                             // The program's own menu.
-                            Some(Hit::Tray(n)) => {
+                            Some(Hit::Tray(n)) if !bars[i].sorting() => {
                                 dismiss(&mut bars, &mut opened)?;
                                 clicks.click(&bars[i], &tray_keys, n, true, trial);
                                 continue;
@@ -4851,7 +4870,7 @@ fn run() -> Result<()> {
                                 continue;
                             }
                             // The drawer has none, nor an open folder between its apps.
-                            Some(Hit::Drawer | Hit::Folder | Hit::Head | Hit::Flyout) => {
+                            Some(Hit::Drawer | Hit::Choose(_) | Hit::Choice(_) | Hit::Tray(_) | Hit::Folder | Hit::Head | Hit::Flyout) => {
                                 dismiss(&mut bars, &mut opened)?;
                                 continue;
                             }

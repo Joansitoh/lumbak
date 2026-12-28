@@ -98,7 +98,8 @@ impl Clicks {
         self.waits = unsafe { SetTimer(None, 0, ms, None) };
     }
 
-    fn stop(&mut self) {
+    /// The drawer stays, whatever was clicked in it.
+    pub fn stop(&mut self) {
         if self.waits != 0 {
             _ = unsafe { KillTimer(None, std::mem::take(&mut self.waits)) };
         }
@@ -209,7 +210,7 @@ enum Step {
 }
 
 /// A made-up run of the tray (each step is said on stderr, a drag with how much was painted from its first px to its
-/// last): the drawer opened, an icon in it pointed at and clicked once, twice and with the other button; one dragged
+/// last): the drawer opened, one of its icons taken to the bar and back by a click in its mode, an icon in it pointed at and clicked once, twice and with the other button; one dragged
 /// to the bar and another within it; one dragged from the bar with the drawer closed, which opens by itself; one let go
 /// nowhere; one dropped by Esc; and all but one put on the bar, and that one too.
 pub fn pretend(bar: HWND) {
@@ -218,6 +219,10 @@ pub fn pretend(bar: HWND) {
         use Step::*;
         let steps = [
             (Click("arrow"), 1100),
+            (Click("pencil"), 1100),
+            (Click("icon 7"), 1100),
+            (Click("icon 7"), 1100),
+            (Click("pencil"), 1100),
             (Point("icon 5"), 1200),
             // (The light under the icon has to end under the last one, though it was sent and stopped in one frame.)
             (Rush(&["icon 6", "away", "icon 4", "icon 7", "away", "icon 6"]), 1200),

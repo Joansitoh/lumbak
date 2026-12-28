@@ -168,6 +168,18 @@ Bateria
 Hidden icons
 Ícones ocultos
 
+Choose which are hidden
+Escolher quais ficam ocultos
+
+Hidden
+Ocultos
+
+On the bar
+Na barra
+
+No icons
+Nenhum ícone
+
 Show desktop
 Mostrar área de trabalho
 
