@@ -275,7 +275,7 @@ impl Bar {
             Some(_) => 0.0,
             None if desk.tops => 0.0,
             // (A body of its own, just made: where the list was in the one it takes the place of.)
-            None if desk.laid.is_none() => desk.at,
+            None if desk.laid.is_none() => if lists { desk.at } else { 0.0 },
             None => from,
         };
         // Where it has been in the last moment, and is on its way from.

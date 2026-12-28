@@ -123,6 +123,10 @@ impl Bar {
             let list = if to == Cols::Three { self.quick.vault.at } else { self.quick.body.as_ref().map_or(0.0, |body| body.roll.to()) };
             self.quick.vault.swaps();
             self.quick.vault.at = list;
+            if to == Cols::Three {
+                // (The list's is a new one, that nothing was laid in.)
+                (self.quick.vault.laid, self.quick.vault.trail) = (None, None);
+            }
             std::mem::swap(&mut self.quick.body, &mut self.quick.sides[LAST]);
         }
         let accent = self.accent(false);
