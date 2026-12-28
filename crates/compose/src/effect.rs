@@ -9,9 +9,9 @@ use windows::core::{GUID, HSTRING, Interface, PCWSTR, Result, h, implement};
 use windows_collections::IIterable;
 
 /// What is behind the window, blurred (`blur`: standard deviation in px) and made more vivid
-/// (`sat`: 1 leaves it as it is).
+/// (`sat`: 1 leaves it as it is). "Blur.BlurAmount" can be moved from outside.
 pub fn behind(comp: &Compositor, blur: f32, sat: f32) -> Result<CompositionBrush> {
-    let brush = comp.CreateEffectFactory(&vivid(blur, sat)?)?.CreateBrush()?;
+    let brush = comp.CreateEffectFactoryWithProperties(&vivid(blur, sat)?, &moved("Blur.BlurAmount"))?.CreateBrush()?;
     brush.SetSourceParameter(h!("what"), &comp.CreateBackdropBrush()?)?;
     brush.cast()
 }
@@ -88,7 +88,7 @@ fn matrix(what: IGraphicsEffectSource, all: &[f32], alpha: u32) -> Result<IGraph
 
 /// The same, seen only as far as two masks let it: what is clear in either is clear. Their brushes are "left" and "right".
 pub fn behind_masked(comp: &Compositor, blur: f32, sat: f32) -> Result<CompositionEffectBrush> {
-    let brush = comp.CreateEffectFactory(&within(vivid(blur, sat)?.cast()?, vec![named(h!("left"))?, named(h!("right"))?])?)?.CreateBrush()?;
+    let brush = comp.CreateEffectFactoryWithProperties(&within(vivid(blur, sat)?.cast()?, vec![named(h!("left"))?, named(h!("right"))?])?, &moved("Blur.BlurAmount"))?.CreateBrush()?;
     brush.SetSourceParameter(h!("what"), &comp.CreateBackdropBrush()?)?;
     Ok(brush)
 }

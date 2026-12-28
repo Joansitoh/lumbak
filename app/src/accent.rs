@@ -103,6 +103,7 @@ pub fn follow(chosen: rules::Accent, last: bool) -> [Color; 3] {
 pub fn tell(painter: &Painter, chosen: &Settings, last: bool) -> Result<()> {
     let shades = follow(chosen.accent, last);
     painter.recolour(shades)?;
+    painter.blur(chosen.bar_blur)?;
     painter.dye(chosen.dye([shades[0].R, shades[0].G, shades[0].B]))
 }
 

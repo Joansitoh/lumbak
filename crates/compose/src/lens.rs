@@ -116,6 +116,11 @@ pub fn dye(to: Dye) {
     });
 }
 
+/// What is behind all of it is so many times more blurred than it is by itself.
+pub fn blur(to: f32) {
+    each(|lens| _ = crate::cloth::fade(&lens.comp, &lens.state, to));
+}
+
 /// These are the windows there are, for the glass on that one.
 pub fn look(showing: isize, windows: &[Seen]) {
     each(|lens| {
@@ -134,6 +139,7 @@ impl Lens {
         source.SetSize(Vector2 { X: (monitor.right - monitor.left) as f32, Y: (monitor.bottom - monitor.top) as f32 })?;
         source.SetClip(&comp.CreateInsetClip()?)?;
         [h!("on"), h!("lit"), h!("lx"), h!("ly")].into_iter().try_for_each(|name| state.InsertScalar(name, 0.0))?;
+        state.InsertScalar(h!("blur"), cloth.liquid())?;
         rest.SetInterval(TimeSpan { Duration: REST * 10_000 })?;
         rest.SetIsRepeating(false)?;
         let of = showing.0 as isize;
@@ -782,6 +788,32 @@ pub(crate) mod tests {
         assert!(screen.lens(&engine.cloth)?.scene.borrow().is_none());
         glasses[1].put(Shape { x: 320.0, ..PANEL })?;
         painter.dye(Dye::default())?;
+        assert!(apart(&before, &shot(&screen, 900)?, PILL).0 <= 2);
+        Ok(())
+    }
+
+    /// More or less blurred is what is behind, as the user has it, in the glass there is and in that made later; and it is as it was again.
+    #[test]
+    fn liquid_glass_is_as_blurred_as_it_is_told() -> Result<()> {
+        let engine = Engine::new()?;
+        let (painter, screen) = (Painter::new(&engine)?, wall(&engine, Edge::Bottom, 1.0)?);
+        let pill = Glass::new(&engine, &screen, PILL, TINT)?;
+        liquid(&engine, &screen, &pill)?;
+        let before = shot(&screen, 700)?;
+        before.keep("liquid-blur-50")?;
+        // How much it changes from each px to the next, along the middle of the pill.
+        let sharp = |seen: &Shot| (60..260).map(|x| u32::from(seen.at(x, 384)[1].abs_diff(seen.at(x + 1, 384)[1]))).max().unwrap_or_default();
+        let mut all = Vec::new();
+        for chosen in [0, 100] {
+            painter.blur(chosen)?;
+            let panel = Glass::new(&engine, &screen, Shape { x: 320.0, ..PANEL }, PANE)?;
+            liquid(&engine, &screen, &panel)?;
+            let seen = shot(&screen, 900)?;
+            seen.keep(&format!("liquid-blur-{chosen}"))?;
+            all.push(sharp(&seen));
+        }
+        assert!(all[0] > sharp(&before) && sharp(&before) > all[1], "{all:?} {}", sharp(&before));
+        painter.blur(Dye::OWN)?;
         assert!(apart(&before, &shot(&screen, 900)?, PILL).0 <= 2);
         Ok(())
     }

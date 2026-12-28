@@ -80,6 +80,13 @@ impl Dye {
     }
 }
 
+/// How much more blurred what is behind our glass is than it is by itself, with that chosen (0 to 100; [`Dye::OWN`]: as it is): in the blurred look, down to
+/// nothing, and twice as much; and in the liquid one, which blurs much less, half and four times. (With less than that, what is bent at its edge is seen twice.)
+pub fn blurs(chosen: u8) -> [f32; 2] {
+    let part = f32::from(chosen.min(100)) / f32::from(Dye::OWN);
+    if part <= 1.0 { [part * part, 0.5 + 0.5 * part] } else { [part, 3.0 * part - 2.0] }
+}
+
 /// The dark shade of it that all of a screen can be.
 pub fn deep(of: Rgb) -> Rgb {
     readable(mix(of, [0; 3], 0.55))
@@ -128,6 +135,13 @@ mod tests {
 
     /// The bar's own tint and a panel's (`TINT` and `PANE` in the app).
     const OURS: [[u8; 4]; 2] = [[22, 26, 34, 120], [18, 20, 28, 176]];
+
+    #[test]
+    fn the_blur_goes_from_less_to_more_through_what_each_look_has() {
+        let all = [0, 25, 50, 75, 100].map(blurs);
+        assert_eq!((all[0], all[2], all[4]), ([0.0, 0.5], [1.0; 2], [2.0, 4.0]));
+        assert!(all.windows(2).all(|two| two[0][0] < two[1][0] && two[0][1] < two[1][1]));
+    }
 
     #[test]
     fn undyed_everything_is_as_it_was() {

@@ -958,6 +958,8 @@ the user's. It is three numbers of the process, ours and a flat bar's two, and a
 - *One brush for each tint*, shared by all the glasses that have it (`Glass::new`), as with the accent. While the slider or the picker moves, those two or three brushes
   are told and the compositor takes them there in 160 ms: no glass is gone through, made or painted. A glass of that kind is so never told a tint of its own (`Glass::tint`).
   The liquid look has the same tint over its bend, so the same brushes.
+- *How blurred what is behind is* (`bar_blur`; `core::tint::blurs`) goes the same way: one number, which the blur of every glass counts with (`Cloth::blurs`), and
+  the lens of every monitor for the liquid look. It is told, and the compositor does the rest.
 - *Solid glass has nothing to blur*: its blur has no size while the dye covers all, nor has the bend, and in the liquid look the pictures of the windows go.
   (The gain on the graphics card is reasoned, not measured.)
 - *White is read on it*: a colour is darkened until white has 7 to 1 on it, which leaves some 4 for the fainter words. There is no light bar.

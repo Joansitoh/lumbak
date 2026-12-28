@@ -391,6 +391,8 @@ pub struct Settings {
     /// hundredths ([`Dye`]).
     pub bar_tint: Tint,
     pub bar_tint_strength: u8,
+    /// How blurred what is behind it is, in hundredths ([`crate::tint::blurs`]).
+    pub bar_blur: u8,
     /// Those that are on, each once.
     pub widgets: Vec<Widget>,
     pub alt_tab: AltTab,
@@ -551,6 +553,7 @@ impl Default for Settings {
             font: Font::default(),
             bar_tint: Tint::Own,
             bar_tint_strength: Dye::OWN,
+            bar_blur: Dye::OWN,
             widgets: vec![Widget::Load],
             alt_tab: AltTab::default(),
             alt_tab_keys: true,
@@ -815,6 +818,7 @@ impl Settings {
             },
             bar_tint: t.text("bar_tint").map_or(d.bar_tint, Tint::parse),
             bar_tint_strength: hundredths("bar_tint_strength", d.bar_tint_strength),
+            bar_blur: hundredths("bar_blur", d.bar_blur),
             widgets: match t.list("widgets") {
                 Some(list) => known(list, &Widget::ALL),
                 // (A file of before there were widgets: the load had a switch of its own.)
@@ -987,6 +991,7 @@ impl Settings {
             ("font", text(if self.font == Font::Windows { "windows" } else { "inter" })),
             ("bar_tint", Value::Text(self.bar_tint.text())),
             ("bar_tint_strength", Value::Real(self.bar_tint_strength as f64 / 100.0)),
+            ("bar_blur", Value::Real(self.bar_blur as f64 / 100.0)),
             ("widgets", names(&self.widgets, &Widget::ALL)),
             ("alt_tab", text(match self.alt_tab {
                 AltTab::Windows => "windows",
@@ -1245,6 +1250,7 @@ mod tests {
             font: Font::Windows,
             bar_tint: Tint::Fixed([0x14, 0x28, 0x50]),
             bar_tint_strength: 85,
+            bar_blur: 20,
             widgets: Vec::new(),
             alt_tab: AltTab::List,
             alt_tab_keys: false,

@@ -2,12 +2,12 @@
 //! Glasses of the same tint share one brush, as what is of the accent does (tint.rs): the dye changes, those few brushes are told
 //! and every glass on every monitor follows, with nobody going through them. The liquid look's lens is told too, for what is behind it.
 use crate::{Painter, lens};
-use lumbak_core::tint::Dye;
+use lumbak_core::tint::{Dye, blurs};
 use std::cell::{Cell, OnceCell, RefCell};
 use windows::Foundation::TimeSpan;
 use windows::UI::Color;
-use windows::UI::Composition::{CompositionColorBrush, CompositionGraphicsDevice, CompositionPropertySet, Compositor, Visual};
-use windows::core::{Interface, Result, h};
+use windows::UI::Composition::{CompositionColorBrush, CompositionGraphicsDevice, CompositionObject, CompositionPropertySet, Compositor, Visual};
+use windows::core::{HSTRING, Interface, Result, h};
 
 /// How long it takes to be of another dye, as anything of another accent (`glass::recolour`).
 pub(crate) const FADE: i64 = 160;
@@ -15,9 +15,11 @@ pub(crate) const FADE: i64 = 160;
 pub(crate) struct Cloth {
     pub comp: Compositor,
     dye: Cell<Dye>,
+    /// That, in the blurred look and in the liquid one.
+    blur: Cell<[f32; 2]>,
     /// One for each tint a glass has of its own: made when first asked for, and kept. There are two or three.
     brushes: RefCell<Vec<(Color, CompositionColorBrush)>>,
-    /// "through": 1, or 0 while nothing is seen through any of it.
+    /// "through": 1, or 0 while nothing is seen through any of it. "blur": how much more blurred it is than each glass is by itself.
     props: CompositionPropertySet,
     /// What it is painted on, once there is a [`Painter`]: the liquid look's edge and shadow are.
     pub surfaces: OnceCell<CompositionGraphicsDevice>,
@@ -32,8 +34,8 @@ fn dyed(dye: Dye, own: Color) -> Color {
 impl Cloth {
     pub fn new(comp: &Compositor) -> Result<Self> {
         let props = comp.CreatePropertySet()?;
-        props.InsertScalar(h!("through"), 1.0)?;
-        Ok(Cloth { comp: comp.clone(), dye: Cell::default(), brushes: RefCell::default(), props, surfaces: OnceCell::new() })
+        [h!("through"), h!("blur")].into_iter().try_for_each(|name| props.InsertScalar(name, 1.0))?;
+        Ok(Cloth { comp: comp.clone(), dye: Cell::default(), blur: Cell::new([1.0; 2]), brushes: RefCell::default(), props, surfaces: OnceCell::new() })
     }
 
     pub fn dye(&self) -> Dye {
@@ -56,6 +58,26 @@ impl Cloth {
         let e = self.comp.CreateExpressionAnimationWithExpression(h!("Vector3(cloth.through, cloth.through, 1)"))?;
         e.SetReferenceParameter(h!("cloth"), &self.props)?;
         behind.StartAnimation(h!("Scale"), &e)
+    }
+
+    /// And `brush`, that blur, which is of so many px by itself, is of as many as the user chose.
+    pub fn blurs(&self, brush: &CompositionObject, own: f32) -> Result<()> {
+        let e = self.comp.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("{own} * cloth.blur")))?;
+        e.SetReferenceParameter(h!("cloth"), &self.props)?;
+        brush.StartAnimation(h!("Blur.BlurAmount"), &e)
+    }
+
+    /// The same, for what is behind the liquid look.
+    pub fn liquid(&self) -> f32 {
+        self.blur.get()[1]
+    }
+
+    fn blur(&self, to: [f32; 2]) -> Result<()> {
+        if self.blur.replace(to) == to {
+            return Ok(());
+        }
+        lens::blur(to[1]);
+        fade(&self.comp, &self.props, to[0])
     }
 
     fn set(&self, to: Dye) -> Result<()> {
@@ -82,7 +104,20 @@ impl Cloth {
     }
 }
 
+/// "blur" of those goes there, as long as another dye takes.
+pub(crate) fn fade(comp: &Compositor, props: &CompositionPropertySet, to: f32) -> Result<()> {
+    let goes = comp.CreateScalarKeyFrameAnimation()?;
+    goes.InsertKeyFrame(1.0, to)?;
+    goes.SetDuration(TimeSpan { Duration: FADE * 10_000 })?;
+    props.StartAnimation(h!("blur"), &goes)
+}
+
 impl Painter {
+    /// What is behind all of our glass is that blurred from now on, 0 to 100 (`lumbak_core::tint::blurs`).
+    pub fn blur(&self, chosen: u8) -> Result<()> {
+        self.cloth.blur(blurs(chosen))
+    }
+
     /// All of our glass is of that dye from now on: what there is goes to it, and what is made later has it.
     pub fn dye(&self, to: Dye) -> Result<()> {
         self.cloth.set(to)
@@ -150,6 +185,14 @@ mod tests {
         painter.dye(Dye::default())?;
         assert!(apart(&before, &shot(&ours, 700)?) <= 1);
         assert_eq!(engine.cloth.brushes.borrow().len(), 2);
+
+        // Less blurred, what is behind is seen as it is: its two colours end where they do. And as it was, it is again.
+        let step = |shot: &Shot| shot.at(48, 75)[2].abs_diff(shot.at(52, 75)[2]);
+        painter.blur(0)?;
+        let sharp = shot(&ours, 700)?;
+        assert!(step(&sharp) > 2 * step(&undyed).max(1), "{} {}", step(&sharp), step(&undyed));
+        painter.blur(Dye::OWN)?;
+        assert!(apart(&before, &shot(&ours, 700)?) <= 1);
         Ok(())
     }
 }

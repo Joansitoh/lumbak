@@ -15,8 +15,10 @@ pub(super) const FIND: u16 = 0x06;
 const MOST: usize = 30;
 
 /// Words people use that ours aren't, and what they mean here (as [`fold`] leaves them, in each language).
-const ALSO: [(&str, &[&str]); 16] = [
+const ALSO: [(&str, &[&str]); 18] = [
     ("transpar", &["intensidad", "intensity", "efecto", "effect"]),
+    ("borros", &["desenfoque"]),
+    ("nitid", &["desenfoque"]),
     ("opaci", &["intensidad", "intensity"]),
     ("sesion", &["recuperar"]),
     ("session", &["bring back"]),

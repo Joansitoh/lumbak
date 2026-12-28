@@ -138,7 +138,7 @@ pub(crate) struct Of<'a> {
     pub p: &'a CompositionPropertySet,
     pub slide: Option<&'a CompositionPropertySet>,
     pub water: Option<&'a (Option<CompositionPropertySet>, CompositionPathGeometry)>,
-    /// "on": how much of the bend has come over the blur. "lit", "lx", "ly": whether the pointer is there, and where in the monitor.
+    /// "on": how much of the bend has come over the blur. "blur": how much more blurred than by itself. "lit", "lx", "ly": whether the pointer is there, and where in the monitor.
     pub state: &'a CompositionPropertySet,
     /// Its row goes up and down.
     pub stands: bool,
@@ -244,7 +244,7 @@ impl Bend {
         let soft = comp.CreateSpriteVisual()?;
         let frost = tools.soft.CreateBrush()?;
         frost.SetSourceParameter(h!("what"), &sharp)?;
-        tie(&frost.cast()?, "Blur.BlurAmount", &format!("{} + {} * Round(q.big * 4) / 4", BLUR.0 * s, (BLUR.1 - BLUR.0) * s))?;
+        tie(&frost.cast()?, "Blur.BlurAmount", &format!("l.blur * ({} + {} * Round(q.big * 4) / 4)", BLUR.0 * s, (BLUR.1 - BLUR.0) * s))?;
         soft.SetBrush(&frost)?;
         let (blurred, shown) = surface(comp, &soft.cast()?)?;
         blurred.SetSourceOffset(Vector2 { X: near, Y: near })?;
@@ -500,7 +500,7 @@ mod tests {
             source.Children()?.InsertAtTop(&part)?;
         }
         let (p, state) = (comp.CreatePropertySet()?, comp.CreatePropertySet()?);
-        [(h!("on"), 1.0), (h!("lit"), 0.0), (h!("lx"), 0.0), (h!("ly"), 0.0)].into_iter().try_for_each(|(name, v)| state.InsertScalar(name, v))?;
+        [(h!("on"), 1.0), (h!("blur"), 1.0), (h!("lit"), 0.0), (h!("lx"), 0.0), (h!("ly"), 0.0)].into_iter().try_for_each(|(name, v)| state.InsertScalar(name, v))?;
         p.InsertScalar(h!("own"), 1.0)?;
         for (name, v) in (Shape { x: 50.0, y: 50.0, w, h, r }).numbers() {
             p.InsertScalar(&HSTRING::from(name), v)?;

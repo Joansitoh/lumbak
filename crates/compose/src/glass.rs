@@ -347,8 +347,9 @@ impl Glass {
         // (Under a tint that lets nothing through there is nothing to blur.)
         let blur = make.tint.is_some_and(|tint| tint.A < 255 && make.blur > 0.0).then_some((make.blur * scale, make.vivid));
         if let Some((blur, vivid)) = blur {
-            behind.SetBrush(&effect::behind(&comp, blur, vivid)?)?;
-            make.cloth.map_or(Ok(()), |cloth| cloth.over(&behind.cast()?))?;
+            let brush = effect::behind(&comp, blur, vivid)?;
+            behind.SetBrush(&brush)?;
+            make.cloth.map_or(Ok(()), |cloth| cloth.over(&behind.cast()?).and_then(|()| cloth.blurs(&brush.cast()?, blur)))?;
         }
         behind.SetRelativeSizeAdjustment(whole)?;
         behind.SetSize(Vector2 { X: 2.0 * pad, Y: 2.0 * pad })?;
@@ -443,7 +444,9 @@ impl Glass {
             all.Remove(&layer)?;
             move_all(&layer.Children()?, &all)?;
             if let Some((blur, vivid)) = self.blur {
-                self.behind.SetBrush(&effect::behind(&self.comp, blur, vivid)?)?;
+                let brush = effect::behind(&self.comp, blur, vivid)?;
+                self.cloth.as_ref().map_or(Ok(()), |cloth| cloth.blurs(&brush.cast()?, blur))?;
+                self.behind.SetBrush(&brush)?;
             }
         } else {
             let (layer, masked) = (self.comp.CreateLayerVisual()?, effect::any_masked(&self.comp)?);
@@ -456,6 +459,7 @@ impl Glass {
             all.InsertAtTop(&layer)?;
             if let Some((blur, vivid)) = self.blur {
                 let masked = effect::behind_masked(&self.comp, blur, vivid)?;
+                self.cloth.as_ref().map_or(Ok(()), |cloth| cloth.blurs(&masked.cast()?, blur))?;
                 slide.veil(&masked, &self.props, self.behind.Offset()?.X)?;
                 self.behind.SetBrush(&masked)?;
             }

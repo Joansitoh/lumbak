@@ -198,6 +198,8 @@ enum Dial {
     Corners,
     /// How much of the bar's colour covers what is behind.
     Ground,
+    /// How blurred what is behind is.
+    Blur,
     /// How many columns the Start menu of blocks has.
     Wide,
     /// Of the icons' look, or of the one an app has of its own.
@@ -209,7 +211,7 @@ impl Dial {
     fn range(self) -> (u8, u8, u8) {
         match self {
             Dial::Corners => (0, 20, 1),
-            Dial::Ground => (0, 100, 5),
+            Dial::Ground | Dial::Blur => (0, 100, 5),
             Dial::Wide => (lumbak_core::blocks::LEAST as u8, super::start::WIDEST.load(Relaxed), 1),
             Dial::Icons(_, part) => part.range(),
         }
@@ -225,6 +227,7 @@ impl Dial {
         match self {
             Dial::Corners => chosen.corners,
             Dial::Ground => chosen.bar_tint_strength,
+            Dial::Blur => chosen.bar_blur,
             // (It may have been made on a wider monitor.)
             Dial::Wide => (chosen.start_blocks.columns as u8).min(self.range().1),
             Dial::Icons(_, part) => part.of(chosen.icon_look),
@@ -240,6 +243,7 @@ impl Dial {
         match self {
             Dial::Corners => to.corners = value,
             Dial::Ground => to.bar_tint_strength = value,
+            Dial::Blur => to.bar_blur = value,
             Dial::Wide => to.start_blocks.columns = value.into(),
             Dial::Icons(_, part) => *part.at(&mut to.icon_look) = value,
         }
@@ -1228,6 +1232,12 @@ impl Plan<'_> {
                         ours,
                     ),
                     (
+                        say("Blur", "Desenfoque"),
+                        say("How blurred what is behind looks.", "Lo borroso que se ve lo que hay detrás."),
+                        Control::Slider(Dial::Blur, chosen.bar_blur),
+                        ours && chosen.bar_tint_strength < 100,
+                    ),
+                    (
                         say("Light that follows the mouse", "Luz que sigue al ratón"),
                         say("With Liquid, the edge also shines where you point.", "Con Líquido, el borde brilla también por donde pasas."),
                         Control::Switch(chosen.pointer_light, Some(with(&|s| s.pointer_light ^= true))),
@@ -1265,7 +1275,7 @@ impl Plan<'_> {
                     ),
                 ];
                 if !ours {
-                    rows.drain(1..4); // (Windows' looks have their own colours)
+                    rows.drain(1..5); // (Windows' looks have their own colours)
                 }
                 self.rows(x, y, inner, &rows)?
             }

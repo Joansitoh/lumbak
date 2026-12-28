@@ -52,6 +52,7 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Status panel: color (`quick_accent`) | the theme's own (nothing written) · the accent (`accent`) · a colour | What is on in it |
 | Status panel: darkness (`quick_black`) | 0 to 1; 0 to begin with | How much blacker it is than its theme |
 | Background: intensity (`bar_tint_strength`) | 0 to 1; 0.5 to begin with, as each thing is by itself. At 0 it covers three quarters of that, at 1 all | What is behind is nice to see, or it is in the way |
+| Background: blur (`bar_blur`) | 0 to 1; 0.5 to begin with, as each effect is by itself. In the blurred look, from none to twice that; in the liquid one, which blurs much less, from half to four times. Asleep where nothing shows through | What is behind is nice to see, or it distracts from what is written. The owner asked for it |
 | App names | Off · On | Windows 11's most contested change: icons alone, or a button with its title. Not shown in Islands |
 | Alt+Tab | Windows' own · Pictures · Carousel · Icons · List | Habit, and how many windows one has: a picture tells two documents apart, the carousel (`carousel`) shows a few of them big and goes by one at a time, an icon is found faster, a list fits the most. The next nine are ours' own, asleep while it is Windows' own; place and order are settled |
 | Alt+Tab: show the keys (`alt_tab_keys`) | On · Off | A line along its foot that says what each key does: a help until one knows them. The owner asked for it, as for the next eight |
