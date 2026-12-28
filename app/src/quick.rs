@@ -109,15 +109,14 @@ pub fn open(tile: Tile, does: Does) {
 /// The user takes a colour of the screen, and its code is in the clipboard.
 fn pick() {
     let took = eyedrop::pick(|colour| {
-        let Some([r, g, b]) = colour else { return };
-        let code = format!("#{r:02X}{g:02X}{b:02X}");
+        let Some(code) = colour.map(eyedrop::code) else { return };
         match clipboard::copy(&code) {
             Ok(()) => tell(code, say("Copied: paste it anywhere.", "Copiado: pégalo donde quieras.")),
             Err(_) => tell(code, say("Windows didn't let it be copied.", "Windows no ha dejado copiarlo.")),
         }
     });
     if took {
-        tell(say("Click on a colour", "Haz clic en un color").into(), say("The right button leaves it.", "El botón derecho lo deja."));
+        tell(say("Click on a colour", "Haz clic en un color").into(), say("Esc or the right button leaves it.", "Esc o el botón derecho lo dejan."));
     }
 }
 
