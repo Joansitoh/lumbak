@@ -4,7 +4,6 @@
 //!
 //! A file that comes in is somebody else's word. What it says is read as `settings.toml` is, wrong lines and all, and a path
 //! into the network is left out of it: only looking for its icon would tell another computer who the user is.
-use crate::folders;
 use crate::settings::{Settings, Widget};
 use crate::state::State;
 use crate::store::{self, Table, Value};
@@ -29,7 +28,7 @@ fn stays(key: &str) -> bool {
 /// Whether that part of the state is what the user arranged, and not what lumbak remembers of this PC.
 fn arranged(key: &str) -> bool {
     const THOSE: [&str; 11] = ["pins", "start_pins", "windows_start_off", "tray_shown", "tray_hidden", "tray_gone", "app_icons", "plain_icons", "icon_looks", "tiles_unfolded", "calendar_folded"];
-    key.starts_with("folder") || THOSE.contains(&key)
+    key.starts_with("folder") || key.starts_with("start_folder") || THOSE.contains(&key)
 }
 
 /// The file. `home` is the user's folder.
@@ -70,7 +69,9 @@ pub fn read(text: &str, chosen: &Settings, state: &State, home: &str) -> Option<
     state.pins.retain(|app| near(app));
     state.start.iter_mut().for_each(|pins| pins.retain(|app| near(app)));
     state.icons.retain(|(_, file)| on_a_drive(file));
-    folders::tidy(&mut state);
+    // (Those of a folder too: one that isn't pinned would be, by it.)
+    state.folders.iter_mut().chain(&mut state.start_folders).for_each(|folder| folder.apps.retain(|app| near(app)));
+    state.tidy();
     Some((settings, state))
 }
 
@@ -137,6 +138,7 @@ mod tests {
             pins: list(&[r"shell:AppsFolder\Some.App_x!App", r"C:\Users\Ana\AppData\a.exe", r"C:\b.exe"]),
             start: Some(list(&["Acme.A", r"{6D809377-6AF0}\b.exe"])),
             folders: vec![Folder { id: 1, name: "Two".into(), sign: None, apps: list(&[r"C:\Users\Ana\AppData\a.exe", r"C:\b.exe"]) }],
+            start_folders: vec![Folder { id: 1, name: "Hers".into(), sign: None, apps: list(&["Acme.A", r"{6D809377-6AF0}\b.exe"]) }],
             icons: vec![(r"C:\b.exe".into(), r"C:\Users\Ana\b.png".into())],
             calendar_folded: true,
             welcomed: true,
@@ -157,7 +159,7 @@ mod tests {
         assert_eq!((now.look, now.start_pins, now.bar_blur, &now.start_image[..]), (Look::Windows10, false, 20, r"D:\Homes\Bo\a.png"));
         assert_eq!((&now.lumbi_model[..], now.start_with_windows), ("theirs", true));
         assert_eq!(arranged.pins[1], r"D:\Homes\Bo\AppData\a.exe");
-        assert_eq!((arranged.folders[0].apps.len(), arranged.icons[0].1.as_str()), (2, r"D:\Homes\Bo\b.png"));
+        assert_eq!((arranged.folders[0].apps.len(), arranged.start_folders[0].apps.len(), arranged.icons[0].1.as_str()), (2, 2, r"D:\Homes\Bo\b.png"));
         assert_eq!((&arranged.update_tried[..], arranged.welcomed, arranged.calendar_folded), ("1.0.0", false, true));
     }
 
@@ -194,10 +196,11 @@ mod tests {
         for path in away {
             assert!(!near(path) && !on_a_drive(path), "{path}");
             let quoted = store::quote(path);
-            let text = format!("lumbak_configuration = 1\nstart_image = {quoted}\nicon_pack = {quoted}\nsearch_folders = [{quoted}]\nstate_pins = [{quoted}, \"C:\\\\b.exe\"]\nstate_start_pins = [{quoted}]\nstate_app_icons = [{}]", store::quote(&format!(r"C:\b.exe|{path}")));
+            let text = format!("lumbak_configuration = 1\nstart_image = {quoted}\nicon_pack = {quoted}\nsearch_folders = [{quoted}]\nstate_pins = [{quoted}, \"C:\\\\b.exe\"]\nstate_start_pins = [{quoted}]\nstate_folder_1 = [{quoted}, \"C:\\\\b.exe\"]\nstate_start_folder_1 = [{quoted}, \"C:\\\\c.exe\"]\nstate_app_icons = [{}]", store::quote(&format!(r"C:\b.exe|{path}")));
             let (now, state) = read(&text, &Settings::default(), &State::default(), ANA).unwrap();
             assert!(now.start_image.is_empty() && now.icon_pack.is_empty() && now.search.folders.is_empty(), "{path}");
-            assert_eq!((state.pins, state.start, state.icons), (list(&[r"C:\b.exe"]), Some(Vec::new()), Vec::new()), "{path}");
+            assert_eq!((state.pins, state.start, state.icons), (list(&[r"C:\b.exe"]), Some(list(&[r"C:\c.exe"])), Vec::new()), "{path}");
+            assert!(state.folders.is_empty() && state.start_folders.is_empty(), "{path}");
         }
         assert!([r"C:\a.exe", r"d:\", r"shell:appsfolder\A!B", "MSEdge", r"{6D809377-6AF0}\b.exe"].iter().all(|app| near(app)));
     }

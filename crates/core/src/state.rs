@@ -22,6 +22,8 @@ pub struct State {
     pub pins: Vec<String>,
     /// The Start menu's own, once the user has changed them there; none: they are the bar's.
     pub start: Option<Vec<String>>,
+    /// And its own folders, which go with those: while they are the bar's, so are the folders ([`State::start_folders`]).
+    pub start_folders: Vec<Folder>,
     /// Those of Windows' own Start as last read, in its order, which follow them (`crate::start_pins`): each app's key, and
     /// the program it starts, which the bar may know it by; or the key again. None while the option is off.
     pub windows: Vec<(String, String)>,
@@ -117,13 +119,29 @@ impl State {
         let list = |key| arrange(t.list(key).unwrap_or_default(), &[], &[]);
         // (Their apps are in lists of their own, all that a file from before they had names has; the rest is a line for
         // each in the same order, under a key that doesn't begin as those do, for an older lumbak to pass it over.)
-        let about = t.list("folders").unwrap_or_default();
-        let folders = t.lists("folder_").enumerate().map(|(n, apps)| Folder::from_line(about.get(n).map_or("", |line| line), apps.to_vec())).collect();
+        let folders = |each: &str, all| {
+            let about = t.list(all).unwrap_or_default();
+            t.lists(each).enumerate().map(|(n, apps)| Folder::from_line(about.get(n).map_or("", |line| line), apps.to_vec())).collect()
+        };
         let start = t.list("start_pins").map(|pins| arrange(pins, &[], &[]));
+        let start_folders = folders("start_folder_", "start_folders");
+        let folders = folders("folder_", "folders");
         let windows = own_icons::from_lines(t.list("windows_start").unwrap_or_default());
-        let mut s = State { pins: list("pins"), start, windows, windows_off: list("windows_start_off"), folders, tray_shown: list("tray_shown"), tray_hidden: list("tray_hidden"), tray_gone: list("tray_gone"), icons: own_icons::from_lines(t.list("app_icons").unwrap_or_default()), plain: list("plain_icons"), looks: own_icons::looks(t.list("icon_looks").unwrap_or_default()), tiles_unfolded: t.flag("tiles_unfolded").unwrap_or(false), calendar_folded: t.flag("calendar_folded").unwrap_or(false), update_asked: t.int("update_asked").unwrap_or(0), update_tried: t.text("update_tried").unwrap_or_default().to_string(), update_told: t.text("update_told").unwrap_or_default().to_string(), news_seen: t.text("news_seen").unwrap_or_default().to_string(), welcomed: t.flag("welcomed").unwrap_or(false), moved: t.flag("moved").unwrap_or(false), admin_told: t.flag("admin_told").unwrap_or(false), talk_muted: list("talk_muted"), vault_make: t.text("vault_make").unwrap_or_default().to_string(), float: Float::from_line(t.flag("player_free").unwrap_or(false), t.list("player_at").unwrap_or_default()), vault: Float::from_line(false, t.list("vault_at").unwrap_or_default()), mail_marks: t.list("mail_told").unwrap_or_default().iter().map(|line| mark_from(line)).collect() };
-        folders::tidy(&mut s);
+        let mut s = State { pins: list("pins"), start, start_folders, windows, windows_off: list("windows_start_off"), folders, tray_shown: list("tray_shown"), tray_hidden: list("tray_hidden"), tray_gone: list("tray_gone"), icons: own_icons::from_lines(t.list("app_icons").unwrap_or_default()), plain: list("plain_icons"), looks: own_icons::looks(t.list("icon_looks").unwrap_or_default()), tiles_unfolded: t.flag("tiles_unfolded").unwrap_or(false), calendar_folded: t.flag("calendar_folded").unwrap_or(false), update_asked: t.int("update_asked").unwrap_or(0), update_tried: t.text("update_tried").unwrap_or_default().to_string(), update_told: t.text("update_told").unwrap_or_default().to_string(), news_seen: t.text("news_seen").unwrap_or_default().to_string(), welcomed: t.flag("welcomed").unwrap_or(false), moved: t.flag("moved").unwrap_or(false), admin_told: t.flag("admin_told").unwrap_or(false), talk_muted: list("talk_muted"), vault_make: t.text("vault_make").unwrap_or_default().to_string(), float: Float::from_line(t.flag("player_free").unwrap_or(false), t.list("player_at").unwrap_or_default()), vault: Float::from_line(false, t.list("vault_at").unwrap_or_default()), mail_marks: t.list("mail_told").unwrap_or_default().iter().map(|line| mark_from(line)).collect() };
+        s.tidy();
         s
+    }
+
+    /// The folders in order ([`folders::tidy`]), the bar's and the Start menu's own.
+    pub(crate) fn tidy(&mut self) {
+        folders::tidy(self);
+        if let Some(pins) = &mut self.start {
+            let mut own = State { pins: std::mem::take(pins), folders: std::mem::take(&mut self.start_folders), ..State::default() };
+            folders::tidy(&mut own);
+            (*pins, self.start_folders) = (own.pins, own.folders);
+        } else {
+            self.start_folders.clear();
+        }
     }
 
     pub fn save(&self, dir: &Path) -> io::Result<()> {
@@ -133,8 +151,13 @@ impl State {
     pub(crate) fn values(&self) -> Vec<(String, Value)> {
         let list = |l: &[String]| Value::List(l.to_vec());
         let names: Vec<String> = (1..=self.folders.len()).map(|n| format!("folder_{n}")).collect();
+        let on_start: Vec<String> = (1..=self.start_folders.len()).map(|n| format!("start_folder_{n}")).collect();
         let mut all = vec![("pins", list(&self.pins))];
         all.extend(self.start.iter().map(|pins| ("start_pins", list(pins))));
+        if !on_start.is_empty() {
+            all.extend(on_start.iter().map(String::as_str).zip(self.start_folders.iter().map(|f| list(&f.apps))));
+            all.push(("start_folders", Value::List(self.start_folders.iter().map(Folder::line).collect())));
+        }
         all.extend([("windows_start", Value::List(own_icons::lines(&self.windows))), ("windows_start_off", list(&self.windows_off))]);
         all.extend(names.iter().map(String::as_str).zip(self.folders.iter().map(|f| list(&f.apps))));
         all.extend([("folders", Value::List(self.folders.iter().map(Folder::line).collect())), ("tray_shown", list(&self.tray_shown)), ("tray_hidden", list(&self.tray_hidden)), ("tray_gone", list(&self.tray_gone)), ("app_icons", Value::List(own_icons::lines(&self.icons))), ("plain_icons", list(&self.plain)), ("icon_looks", Value::List(own_icons::look_lines(&self.looks))), ("tiles_unfolded", Value::Bool(self.tiles_unfolded)), ("calendar_folded", Value::Bool(self.calendar_folded)), ("update_asked", Value::Int(self.update_asked)), ("update_tried", Value::Text(self.update_tried.clone())), ("update_told", Value::Text(self.update_told.clone())), ("news_seen", Value::Text(self.news_seen.clone())), ("welcomed", Value::Bool(self.welcomed)), ("moved", Value::Bool(self.moved)), ("admin_told", Value::Bool(self.admin_told)), ("talk_muted", list(&self.talk_muted)), ("vault_make", Value::Text(self.vault_make.clone())), ("player_free", Value::Bool(self.float.on)), ("player_at", Value::List(self.float.line())), ("vault_at", Value::List(self.vault.line())), ("mail_told", Value::List(self.mail_marks.iter().map(mark_line).collect()))]);
@@ -153,6 +176,16 @@ impl State {
         arrange(own, &theirs.map(|(app, _)| app.clone()).collect::<Vec<_>>(), &[])
     }
 
+    /// Those that go together there.
+    pub fn start_folders(&self) -> &[Folder] {
+        if self.start.is_some() { &self.start_folders } else { &self.folders }
+    }
+
+    /// What the Start menu shows of them: each folder in the place of the first of its apps.
+    pub fn start_buttons(&self) -> Vec<String> {
+        folders::fold(&self.start_pins(), self.start_folders())
+    }
+
     fn ours_on_start(&self) -> &[String] {
         self.start.as_deref().unwrap_or(&self.pins)
     }
@@ -167,6 +200,9 @@ impl State {
 
     /// The Start menu's own list, to change it: from now on it doesn't follow the bar's.
     pub fn own_start(&mut self) -> &mut Vec<String> {
+        if self.start.is_none() {
+            self.start_folders.clone_from(&self.folders);
+        }
         self.start.get_or_insert_with(|| self.pins.clone())
     }
 }
@@ -195,27 +231,35 @@ pub fn pin_to_start(s: &mut State, app: &str, on: bool) {
     }
     if let Some(at) = own {
         s.own_start().remove(at);
+        s.start_folders.iter_mut().for_each(|f| f.apps.retain(|x| !x.eq_ignore_ascii_case(app)));
+        s.start_folders.retain(|f| f.apps.len() > 1);
     }
     let theirs = s.windows.iter().filter(|(pin, file)| pin.eq_ignore_ascii_case(app) || file.eq_ignore_ascii_case(app)).map(|(pin, _)| pin.clone());
     s.windows_off = arrange(&s.windows_off, &theirs.collect::<Vec<_>>(), &[]);
 }
 
-/// The Start menu's pins go in that order, which is all of them. From here they are its own, but for those of Windows' that are where
-/// they would be anyway: they still go with Windows'.
-pub fn order_start(s: &mut State, order: &[String]) {
-    let was = s.start_pins();
-    let order = arrange(order, &was, &[]);
-    if order == was {
-        return;
+/// What the Start menu has pinned is changed by the rules of the bar's (`crate::folders`), as if it were a bar with those pins and
+/// those folders. If anything was changed they are its own from here, but for the pins of Windows' that are where they would be
+/// anyway, and in no folder: they still go with Windows'.
+pub fn on_start<R>(s: &mut State, change: impl FnOnce(&mut State) -> R) -> R {
+    let was = State { pins: s.start_pins(), folders: s.start_folders().to_vec(), ..State::default() };
+    let mut now = was.clone();
+    let out = change(&mut now);
+    let order = arrange(&now.pins, &was.pins, &[]);
+    if order == was.pins && now.folders == was.folders {
+        return out;
     }
-    let own = s.start.clone();
-    for n in 0..=order.len() {
+    let had = s.start.clone();
+    let least = order.iter().rposition(|app| now.folders.iter().any(|f| find(&f.apps, app).is_some())).map_or(0, |last| last + 1);
+    for n in least..=order.len() {
         s.start = Some(order[..n].to_vec());
         if s.start_pins() == order {
-            return;
+            s.start_folders = now.folders;
+            return out;
         }
     }
-    s.start = own;
+    s.start = had;
+    out
 }
 
 /// Pin `app` at that place among the pins, or last. One already pinned moves there, or stays.
@@ -484,6 +528,10 @@ mod tests {
         assert_eq!(with_windows().start_pins(), [r"C:\a.exe", "b", "x", "y"]);
     }
 
+    fn order_start(s: &mut State, order: &[String]) {
+        on_start(s, |own| own.pins = order.to_vec());
+    }
+
     /// The bar's stay as they are, and those of Windows' that are last as they were still are Windows'.
     #[test]
     fn put_in_order_they_are_starts_own_but_for_those_that_would_be_there_anyway() {
@@ -530,6 +578,59 @@ mod tests {
         assert!(!is_on_start(&s, "x"));
         assert!(s.windows_has(Vec::new()) && s.windows_has(had));
         assert!(is_on_start(&s, "x"));
+    }
+
+    fn named(folders: &[Folder]) -> Vec<String> {
+        folders.iter().map(|f| format!("{}:{}", f.name, f.apps.concat())).collect()
+    }
+
+    /// Its folders are the bar's until something is changed in either place from Start; and from then on each has its own.
+    #[test]
+    fn starts_folders_are_the_bars_until_they_are_changed_there() {
+        let mut s = State { pins: keys(&["a", "b", "c", "d"]), folders: vec![Folder { id: 4, name: "Bar".into(), apps: keys(&["b", "c"]), ..Folder::default() }], ..State::default() };
+        assert_eq!(s.start_buttons(), ["a", "folder:4\nb\nc", "d"]);
+        on_start(&mut s, |own| folders::rename(own, "folder:4", "Start"));
+        assert_eq!((named(&s.folders), named(&s.start_folders)), (keys(&["Bar:bc"]), keys(&["Start:bc"])));
+        let bar = s.start_buttons();
+        on_start(&mut s, |own| folders::put(own, "d", "a", &bar));
+        assert_eq!((s.start_pins().concat(), s.pins.concat()), ("adbc".to_string(), "abcd".to_string()));
+        folders::undo(&mut s, "folder:4");
+        assert_eq!((named(&s.folders), named(&s.start_folders)), (vec![], keys(&["Start:bc", ":ad"])));
+        // Taken off Start, it is out of its folder; and one alone is none.
+        pin_to_start(&mut s, "B", false);
+        assert_eq!((named(&s.start_folders), s.start_pins().concat()), (keys(&[":ad"]), "adc".to_string()));
+    }
+
+    /// One of Windows' own Start, in a folder, is lumbak's from then on: gone there, the folder is whole.
+    #[test]
+    fn one_of_windows_put_in_a_folder_is_starts_own() {
+        let mut s = with_windows();
+        let bar = s.start_buttons();
+        on_start(&mut s, |own| folders::put(own, "x", "b", &bar));
+        assert_eq!((&s.start, s.start_pins()), (&Some(keys(&[r"C:\a.exe", "b", "x"])), keys(&[r"C:\a.exe", "b", "x", "y"])));
+        s.windows_has(Vec::new());
+        assert_eq!(s.start_buttons(), [r"C:\a.exe", "folder:1\nb\nx"]);
+        // Undone, nothing moves.
+        on_start(&mut s, |own| folders::undo(own, "folder:1"));
+        assert_eq!((s.start_folders().len(), s.start_buttons().len()), (0, 3));
+    }
+
+    #[test]
+    fn starts_folders_are_saved_apart_and_an_odd_one_takes_only_itself() {
+        let dir = store::default_dir().join("state-start-folders");
+        _ = std::fs::remove_dir_all(&dir);
+        let of = |id, name: &str, apps: &[&str]| Folder { id, name: name.into(), apps: keys(apps), ..Folder::default() };
+        let s = State { pins: keys(&["a", "b", "c"]), folders: vec![of(1, "Bar", &["a", "b"])], start: Some(keys(&["c", "b", "x"])), start_folders: vec![of(1, "Start", &["b", "x"])], ..State::default() };
+        s.save(&dir).unwrap();
+        assert_eq!(State::load(&dir), s);
+        assert_eq!(store::load(&dir, FILE).lists("folder_").count(), 1, "an older lumbak finds the bar's alone");
+        let odd = "pins = [\"a\", \"b\"]\nstart_pins = [\"c\", \"d\"]\nstart_folder_1 = [\"c\"]\nstart_folder_2 = [\"d\", \"e\"]\nstart_folders = [\"x\", \"|zz|Two\"]\n";
+        std::fs::write(dir.join(FILE), odd).unwrap();
+        let s = State::load(&dir);
+        assert_eq!((named(&s.start_folders), s.start_pins().concat(), s.folders.len()), (keys(&["Two:de"]), "cde".to_string(), 0));
+        // (With no pins of its own they mean nothing.)
+        std::fs::write(dir.join(FILE), odd.replace("start_pins", "other")).unwrap();
+        assert_eq!((State::load(&dir).start_folders.len(), State::load(&dir).start_buttons().concat()), (0, "ab".to_string()));
     }
 
     #[test]

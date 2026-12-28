@@ -462,6 +462,7 @@ pub struct Bar {
     risen: stem::Risen,
     /// What the button went down on, if it can be dragged; and the pills' marks while one of them is.
     hand: Option<arrange::Hand>,
+    starts: start::Held,
     grips: Vec<arrange::Grip>,
     /// What the row's parts give up for it to fit (`bar/fit.rs`).
     fit: fit::Given,
@@ -546,7 +547,7 @@ impl Bar {
         let loud = loud::Loud::new(painter, &face, scale, px(high), edge, accent::LIVE)?;
         let asked = resume::Asked::new(painter, scale, px(high))?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), risen: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, talk: Default::default(), lumbi: None, news, joint: joined::Joint::new(painter)?, gone: Vec::new(), guest: None };
+        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), risen: Default::default(), hand: None, starts: Default::default(), grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, talk: Default::default(), lumbi: None, news, joint: joined::Joint::new(painter)?, gone: Vec::new(), guest: None };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -1521,6 +1522,9 @@ impl Bar {
         }
         let row @ [_, pill, apps, status, clock, ..] = self.shapes();
         let within = |s: Shape| x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
+        if self.on_name(x, y) {
+            return Some(Hit::Head);
+        }
         if let (Some(start), Some(at)) = (&self.start, self.start_at().filter(|at| within(*at))) {
             if start.grid().is_some() {
                 return Some(match start.over(at, x, y) {

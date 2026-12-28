@@ -1154,7 +1154,7 @@ a shortcut, a document, a folder or an app dragged from Start, up to 16 at once.
 
 **Folders** keep pinned apps together in one place among the apps (`app/src/bar/folders.rs`; the loop's side,
 `app/src/folders.rs`; what decides, `lumbak_core::folders`, with tests). `pins` in `state.toml` is still every pin, in order, and
-`folder_1`, `folder_2`... say which go together: the Start menu sees plain pins. A folder
+`folder_1`, `folder_2`... say which go together. The Start menu has them too, and in time its own (below). A folder
 stands where the first of its apps would, and has two at least: left with one, it is that app again. They are the same in every
 look: another one is another way to paint them.
 
@@ -1516,7 +1516,20 @@ read waits for them, but not one as administrator. No trial and no test gets the
 another like it goes with the pointer from then on (`Bar::hold_start`); on the flat bar what any panel came out of is lit already (`Flat::out`), and Start's panes keep
 the accent too.
 
-`--fake-start` runs the kind chosen through all of this with this PC's real apps: it takes no keyboard, starts nothing and writes nothing but the pins, in a `--data` folder.
+**Folders among its pins** (`app/src/bar/start_folder.rs`; `start_order.rs` for the hand), in lumbak's own menus, among Windows 10's tiles and among Windows 8.1's.
+- *Whose they are*: the bar's, as the pins, until something is changed there; from then on its own, `start_folder_1`, `start_folder_2`... and `start_folders` in
+  `state.toml`, written as the bar's are. The rules are the bar's too: `state::on_start` runs them on what Start has as if it were a bar.
+- *Open*, its apps are in the same list, on a band under its row that has the name (`spread`); in Windows 8.1's, which goes sideways, in the columns after its own
+  (`spread_aside`), and the name stays on the tile. The rest makes room. The strip rolls only if none of them would be seen: what opened it stays under the
+  pointer to close it. Esc closes it before anything else. One is open at a time, and none when the menu opens. In the pill the apps are where the
+  panel says its things, which come back when it closes: the glass stays as high as it was (`start_covers`).
+- *It is one thing in two shapes*: each app's icon goes from its small place on the face to its own, and back (`Surface::fly`); names and tiles only fade.
+- *By the hand*: the middle of a pin over another's waits, and held there 380 ms they are a folder; past it, they change places. Over the band it is in the
+  open folder, at that place, and out of it a pin again. The menu is told the pins as they are in the hand, and they are kept when it lets go.
+- *Its name* is written in place, from its menu (Rename, Undo folder). It always shows the small icons: the picture or sign the bar's may have isn't there.
+- Windows 7's list has none: each app of a folder has its row, in its place.
+
+`--fake-start` runs the kind chosen through all of this with this PC's real apps, a folder made, opened and closed too: it takes no keyboard, starts nothing and writes nothing but the pins, in a `--data` folder.
 `--fake-start-options` changes each of its options after another in that same menu, with made-up apps as the most used.
 
 **The Start menu in blocks** (`app/src/bar/start_blocks.rs`; where each goes, `lumbak_core::blocks`, with tests; what the loop does of it, `app/src/blocks.rs`).
@@ -1556,7 +1569,7 @@ click on the clock open the pill's panel with the day as ever (`Bar::plain`). Wh
   pointer says at once (`Glass::follow`, `Stand::widen`), and all the rest is springs: the blocks go to their places as another column fits, and let go
   the glass closes in on whole columns. Only a list that has another width is painted.
 - *The pinned ones* are put in order with the mouse, out of the edit mode too (`start_order.rs`): the one in the hand goes with the pointer and the others make
-  room on springs. Those that would be there anyway, as Windows' own pins, keep following Windows unless they were moved (`state::order_start`). Not in Windows' looks.
+  room on springs. Those that would be there anyway, as Windows' own pins, keep following Windows unless they were moved or put in a folder (`state::on_start`). Windows 10's tiles and Windows 8.1's too; not Windows 7's list.
 - *Rows side by side.* The apps, the files and what is found go in more than one column where a row would be longer than some 800 px (`Room::abreast`).
 - *It costs nothing closed.* The blocks go with the menu. While one is on a screen the reader of its widget runs as if the bar had it
   (`blocks::look`, at the end of each turn of the loop) and the sounds are watched as for the quick settings' mixer; not a moment more.

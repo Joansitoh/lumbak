@@ -349,9 +349,9 @@ impl Bar {
         Ok(())
     }
 
-    /// The open folder's name is being written.
+    /// The open folder's name is being written, on the bar or in the Start menu.
     pub fn naming(&self) -> bool {
-        self.folding.open.as_ref().is_some_and(|open| open.head.field.is_some())
+        self.folding.open.as_ref().is_some_and(|open| open.head.field.is_some()) || self.naming_start()
     }
 
     /// It is from now on, with all there was selected.
@@ -366,6 +366,9 @@ impl Bar {
 
     /// Something was typed in it, or pasted.
     pub fn name_typed(&mut self, units: impl Iterator<Item = u16>) -> Result<()> {
+        if self.naming_start() {
+            return self.start_name_typed(units);
+        }
         let Some(open) = &mut self.folding.open else { return Ok(()) };
         let Some(field) = &mut open.head.field else { return Ok(()) };
         let mut other = false;

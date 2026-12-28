@@ -39,15 +39,21 @@ pub fn with_sign(px: u32, plate: Option<f32>, glyph: Picture) -> Vec<u8> {
     face
 }
 
+/// Where the small icon of the `n`th app is on a face of `px`, and how big.
+pub fn place(px: u32, n: usize) -> (f32, f32, f32) {
+    let part = |share: f32| (px as f32 * share).round().max(1.0);
+    let (mini, step) = (part(MINI), part(MINI) + part(APART));
+    let edge = ((px as f32 - mini - step) / 2.0).round();
+    (edge + step * (n % 2) as f32, edge + step * (n / 2) as f32, mini)
+}
+
 /// The face with the icons of its first apps, each read for a place of `place` px: one that is bigger glows, and hangs
 /// out of its place as much here. (`None`: it isn't here, or the app has none.)
 pub fn with_apps(px: u32, plate: Option<f32>, place: u32, icons: &[Option<Picture>]) -> Vec<u8> {
     let mut face = ground(px, plate);
-    let part = |share: f32| (px as f32 * share).round().max(1.0);
-    let (mini, step) = (part(MINI), part(MINI) + part(APART));
-    let edge = ((px as f32 - mini - step) / 2.0).round();
     for (n, icon) in icons.iter().take(FACE).enumerate() {
-        let at = (edge + step * (n % 2) as f32, edge + step * (n / 2) as f32);
+        let (x, y, mini) = self::place(px, n);
+        let at = (x, y);
         match icon {
             // (One smaller than its place was all there was: it fills this one, that is smaller still.)
             Some(icon) => {

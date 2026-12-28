@@ -8,7 +8,7 @@
 //! for what it finds.
 //!
 //! Nothing here moves by itself but the pane as it widens: all fades, where it is.
-use super::super::item::{follow, settle};
+
 use super::*;
 use lumbak_compose::{Coat, DOWN, shaded};
 use std::collections::BTreeMap;
@@ -663,7 +663,7 @@ impl Bar {
         let was = seven.list.roll.to();
         self.seven_all(start, seven)?;
         let list = &mut seven.list;
-        settle(&list.places, &mut list.things)?.into_iter().for_each(|thing| self.bin(thing));
+        self.start_settle(&list.places, &mut list.things)?.into_iter().for_each(|thing| self.bin(thing));
         let folder = list.places[at].at;
         let last = list.places[at + 1..].iter().take_while(|p| p.at.x > folder.x).last().map_or(folder, |p| p.at);
         let down = shows(last, list.roll.to(), &list.room, false);
@@ -678,7 +678,7 @@ impl Bar {
         let made = |w: f32| -> Result<Thing> {
             let face = Surface::new(painter, w.min(at.w).max(1.0) as u32, at.h as u32)?;
             face.place(at.x, at.y)?;
-            Ok(Thing { key: place.key, at, icon: None, face, ground: None })
+            Ok(Thing::new(place.key, at, face))
         };
         let words = |pen: &Text, what: &str, x: f32| -> Result<Thing> {
             let (w, h) = pen.measure(what)?;
@@ -748,11 +748,10 @@ impl Bar {
     pub(in crate::bar::start) fn seven_pinned(&mut self, painter: &Painter, start: &mut Start, pins: &[String]) -> Result<()> {
         let Some(mut seven) = self.seven.take() else { return Ok(()) };
         self.seven_choose(&mut seven, None, false)?;
-        let had = start.pins.clone();
         start.gather(pins, &self.chosen, COLUMNS);
-        follow(&mut seven.home.things, &had, start);
+        start.follow(&mut seven.home.things)?;
         self.seven_home(start, &mut seven)?;
-        settle(&seven.home.places, &mut seven.home.things)?.into_iter().for_each(|thing| self.bin(thing));
+        self.start_settle(&seven.home.places, &mut seven.home.things)?.into_iter().for_each(|thing| self.bin(thing));
         let to = seven.home.roll.to();
         self.supply(painter, start, &mut seven.home, &seven.pens, to, true)?;
         self.seven = Some(seven);
@@ -887,7 +886,7 @@ impl Bar {
         let ids: Vec<(usize, Group)> = start.results(seven.field.text(), most).into_iter().map(|i| (i, group(start.entry(i)))).collect();
         let searched = begun.elapsed();
         found.set(grouped(&found.room, &ids, start.knows()))?;
-        settle(&found.places, &mut found.things)?.into_iter().for_each(|thing| self.bin(thing));
+        self.start_settle(&found.places, &mut found.things)?.into_iter().for_each(|thing| self.bin(thing));
         let painted = self.supply(painter, start, found, &seven.pens, 0.0, was)?;
         let best = found.first().map(Spot::App);
         // (Another may be in the place that was lit.)

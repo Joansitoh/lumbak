@@ -242,6 +242,28 @@ pub fn over(at: f32, n: usize, count: usize, joins: impl Fn(usize) -> bool) -> O
     }
 }
 
+/// The same among rows of them, as in the Start menu: the middle of the one in the hand, the `n`th, is so `far` from that of the
+/// `k`th, in places, and `way` goes from the place of the first to that of the other. That one stays while the hand comes to it
+/// from there, whatever row that is, and gives way once it is beside or behind.
+pub fn over_one(n: usize, k: usize, far: (f32, f32), way: (f32, f32)) -> Over {
+    let past = (far.0 * way.0 + far.1 * way.1) / way.0.hypot(way.1).max(f32::EPSILON);
+    match () {
+        _ if far.0.abs().max(far.1.abs()) < MIDDLE => Over::On(k),
+        _ if past > -MIDDLE => Over::Place(k),
+        _ => Over::Place(n),
+    }
+}
+
+/// `app` goes to place `to` among the apps of its folder.
+pub fn shift(s: &mut State, app: &str, to: usize) {
+    let Some(apps) = s.folders.iter_mut().map(|f| &mut f.apps).find(|f| find(f, app).is_some()) else { return };
+    if let Some(from) = find(apps, app) {
+        let app = apps.remove(from);
+        apps.insert(to.min(apps.len()), app);
+    }
+    tidy(s);
+}
+
 // ---- An open one
 
 /// Columns and rows for `n` apps: about as many of both, in a row up to three.
@@ -306,6 +328,24 @@ mod tests {
         take_out(&mut s, "c");
         assert!(is_dressed(&s) && s.folders[1].apps == ["d", "e"]);
         assert_eq!(s.folders[0], folder(1, &["a", "b"]));
+    }
+
+    /// In rows: over its middle it waits, wherever it comes from; and it gives way once it is behind.
+    #[test]
+    fn among_rows_one_gives_way_once_it_has_been_passed() {
+        assert_eq!([(0.2, 0.0), (-0.2, 0.2), (-0.4, 0.0), (0.4, 0.0), (0.1, 0.4)].map(|far| over_one(1, 2, far, (1.0, 0.0))), [Over::On(2), Over::On(2), Over::Place(1), Over::Place(2), Over::Place(2)]);
+        assert_eq!([-0.4, 0.4].map(|x| over_one(3, 2, (x, 0.0), (-1.0, 0.0))), [Over::Place(2), Over::Place(3)]);
+        // The first of the next row, for the last of this one: it comes from its other side.
+        assert_eq!([(0.45, -0.3), (0.1, 0.0), (-0.4, 0.2)].map(|far| over_one(2, 3, far, (-2.0, 1.0))), [Over::Place(2), Over::On(3), Over::Place(3)]);
+    }
+
+    #[test]
+    fn an_app_is_put_in_order_inside_its_folder() {
+        let mut s = state(&["x", "a", "b", "c"], &[&["a", "b", "c"]]);
+        shift(&mut s, "a", 2);
+        assert_eq!((s.pins.concat(), s.folders[0].apps.concat()), ("xbca".to_string(), "bca".to_string()));
+        shift(&mut s, "x", 0);
+        assert_eq!(s.pins.concat(), "xbca");
     }
 
     #[test]

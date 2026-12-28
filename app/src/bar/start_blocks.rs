@@ -474,17 +474,9 @@ impl Grid {
         })
     }
 
-    /// That list, and where it is from the grid's top left corner.
-    fn page(&self, kind: Kind) -> Option<(&Page, (f32, f32))> {
+    /// That list, where it is from the grid's top left corner, and how much of it shows.
+    pub(super) fn page(&self, kind: Kind) -> Option<(&Page, (f32, f32), (f32, f32))> {
         self.tiles.iter().find(|t| t.kind == kind).and_then(|t| match &t.inside {
-            Some(Inside { has: Has::List(page, _), off, .. }) => Some((page, (t.at.x + off.0, t.at.y + off.1))),
-            _ => None,
-        })
-    }
-
-    /// The same, to change it, and how much of it shows.
-    pub(super) fn list(&mut self, kind: Kind) -> Option<(&mut Page, (f32, f32), (f32, f32))> {
-        self.tiles.iter_mut().find(|t| t.kind == kind).and_then(|t| match &mut t.inside {
             Some(Inside { has: Has::List(page, _), off, size, .. }) => Some((page, (t.at.x + off.0, t.at.y + off.1), *size)),
             _ => None,
         })
@@ -498,7 +490,7 @@ impl Grid {
 
     /// The thing at that place of that block's list, and where it is from the grid's top left corner.
     pub(super) fn thing(&self, (kind, i): (Kind, usize)) -> Option<Place> {
-        let (page, at) = self.page(kind)?;
+        let (page, at, _) = self.page(kind)?;
         let place = page.places.get(i)?;
         Some(Place { at: Shape { x: at.0 + place.at.x, y: at.1 + place.at.y - page.roll.to(), ..place.at }, ..*place })
     }
@@ -508,7 +500,7 @@ impl Grid {
         self.thing(self.chosen?)
     }
 
-    fn pick(&mut self, to: Option<(Kind, usize)>) -> Result<()> {
+    pub(super) fn pick(&mut self, to: Option<(Kind, usize)>) -> Result<()> {
         self.chosen = to;
         self.pages().try_for_each(|(kind, page, ..)| {
             let to = to.filter(|t| t.0 == kind).map(|t| t.1);
@@ -984,10 +976,9 @@ impl Bar {
         }
         if grid.tiles.iter().any(|t| lacks(grid, t) && matches!(t.kind, Kind::Used | Kind::Pins)) {
             // (How many of the most used there are goes with the block's size, and whether the pins are among them.)
-            let (had, pins) = (start.pins.clone(), start.pins[..start.pinned].iter().map(|p| p.0.clone()).collect::<Vec<_>>());
             let (chosen, most) = self.gathered(Some(&grid.laid));
-            let anew = start.gather(&pins, &chosen, most);
-            grid.pages().for_each(|(_, page, ..)| item::follow(&mut page.things, &had, start));
+            let anew = start.gather(&start.buttons(), &chosen, most);
+            grid.pages().try_for_each(|(_, page, ..)| start.follow(&mut page.things))?;
             if anew {
                 self.fill_grid(painter, start, grid, false)?;
             }
@@ -1062,10 +1053,11 @@ impl Bar {
         for (kind, page, room, long) in grid.pages() {
             (page.places, page.long) = listed(kind, room, start);
             *long = page.long;
-            let old = if anew { std::mem::take(&mut page.things).into_iter().map(|t| t.face.leave().map(|_| t)).collect::<Result<Vec<_>>>()? } else { item::settle(&page.places, &mut page.things)? };
+            let old = if anew { std::mem::take(&mut page.things).into_iter().map(|t| t.face.leave().map(|_| t)).collect::<Result<Vec<_>>>()? } else { self.start_settle(&page.places, &mut page.things)? };
             gone.extend(old);
             let was = page.roll.to();
-            page.roll.go(was.min((page.long - room.high).max(0.0)))?;
+            let to = start.reveal(&page.places, was, room.high, false).unwrap_or(was);
+            page.roll.go(to.min((page.long - room.high).max(0.0)))?;
             self.stock_in(painter, start, page, room.high, was, true)?;
         }
         gone.into_iter().for_each(|thing| self.bin(thing));
@@ -1075,7 +1067,7 @@ impl Bar {
     /// The menu is made again on the glass it is in, one through the other: with those blocks, or as it comes.
     pub(super) fn regrid(&mut self, painter: &Painter, start: &mut Start, blocks: Option<Laid>) -> Result<()> {
         let Some(mut old) = self.start.take() else { return Ok(()) };
-        let (pill, pins) = (old.glass.is_none(), start.pins[..start.pinned].iter().map(|p| p.0.clone()).collect::<Vec<_>>());
+        let pill = old.glass.is_none();
         let (glass, near) = (old.glass.take(), old.near.take());
         old.stand.visual().SetIsHitTestVisible(false)?;
         leave(old.stand.visual())?;
@@ -1088,7 +1080,7 @@ impl Bar {
             self.untold = blocks.is_none();
         }
         let (chosen, most) = self.gathered(blocks.as_deref());
-        start.gather(&pins, &chosen, most);
+        start.gather(&start.buttons(), &chosen, most);
         if pill && blocks.is_none() {
             self.make_room(start);
         }
@@ -1916,7 +1908,7 @@ fn reveal(grid: &Grid, at: Option<Shape>, high: f32) -> Result<()> {
 fn listed(kind: Kind, room: &Room, start: &Start) -> (Vec<Place>, f32) {
     let ([pins, used], none) = (start.ahead(), || 0..0);
     let (words, (places, long)) = match kind {
-        Kind::Pins => (Key::Pinned, room.home([pins, none()], 0)),
+        Kind::Pins => (Key::Pinned, room.unfolded(start, room.home([pins, none()], 0))),
         Kind::Used => (Key::Used, room.home([none(), used], 0)),
         Kind::Places | Kind::Files => return near::listed(kind, room, &start.near),
         _ => (if start.stamp.is_some() { Key::All } else { Key::Reading }, room.home([none(), none()], start.index.apps().len())),
@@ -2422,11 +2414,12 @@ mod tests {
             let first = if blocks.is_empty() { if kind == StartMenu::Pill { 0 } else { 1 } } else { 1 };
             let pick = |n: usize| if blocks.is_empty() { Pick::Thing(first + n) } else { Pick::Grid(Touch::Thing(Kind::Pins, first + n)) };
             let place = |tried: &mut Tried, n| tried.seen.bar.start_place(Some(pick(n))).map(|(_, at)| (at.x + at.w / 2.0, at.y + at.h / 2.0)).unwrap();
-            let apps = |tried: &Tried| tried.start.pins[..tried.start.pinned].iter().map(|p| p.0.clone()).collect::<Vec<_>>();
-            let (was, from, to) = (apps(&tried), place(&mut tried, 0), place(&mut tried, 2));
+            let apps = |tried: &Tried| tried.start.buttons();
+            let (was, from, mut to) = (apps(&tried), place(&mut tried, 0), place(&mut tried, 2));
+            to.0 += (to.0 - place(&mut tried, 1).0) * 0.4; // (past its middle, where it would wait to be a folder)
             assert!(tried.seen.bar.take_pin(from.0, from.1));
             assert!(tried.seen.bar.drag_pin(&tried.seen.painter, &mut tried.start, (from.0 + 2.0, from.1))?);
-            assert!(tried.seen.bar.drop_pin(&tried.start)?.is_none(), "that is a click");
+            assert!(tried.seen.bar.drop_pin(&tried.seen.painter, &mut tried.start)?.is_none(), "that is a click");
             assert!(tried.seen.bar.take_pin(from.0, from.1));
             for n in 1..=10 {
                 let at = |a: f32, b: f32| a + (b - a) * n as f32 / 10.0;
@@ -2437,7 +2430,7 @@ mod tests {
                 }
             }
             let is = [&was[1..3], &was[..1], &was[3..]].concat();
-            assert_eq!(tried.seen.bar.drop_pin(&tried.start)?, Some(is.clone()), "{kind:?}");
+            assert_eq!(tried.seen.bar.drop_pin(&tried.seen.painter, &mut tried.start)?.map(|own| own.pins), Some(is.clone()), "{kind:?}");
             assert!(apps(&tried) == is && !tried.seen.bar.drag_pin(&tried.seen.painter, &mut tried.start, from)?);
         }
         Ok(())

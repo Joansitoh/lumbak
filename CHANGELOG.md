@@ -24,6 +24,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Files and folders can be pinned to the taskbar: drag them there, or right-click them in the search of the Start menu. A file can be pinned to Start too.
 - How blurred what is behind the bar and its panels looks can be chosen, in Settings, under Colors.
 - Your configuration can be exported to a file and imported, on this PC or another, in Settings, under System: the options, what is pinned and the icons, never accounts or passwords. An import can be undone.
+- Folders of apps in the Start menu, in lumbak's own and in the Windows 10 and 8.1 ones: hold a pinned app over another for a moment. The folder opens in place, and its name and its apps are changed there too.
 - Folders of apps in the Windows 10, 8.1 and 7 looks too: drop an app on another on the taskbar, and open, rename and undo the folder there as in lumbak's own looks.
 
 ### Improved

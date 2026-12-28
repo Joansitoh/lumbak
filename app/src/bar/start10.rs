@@ -142,6 +142,11 @@ fn tiled(room: &Room, top: f32, step: f32, pins: usize) -> (Vec<Place>, f32) {
     (places, first + step * pins.div_ceil(room.columns) as f32 + top)
 }
 
+/// The same, with the apps of the open folder.
+fn tiles_of(room: &Room, start: &Start, px: impl Fn(f32) -> f32) -> (Vec<Place>, f32) {
+    folder::spread(tiled(room, px(TOP), px(STEP), start.pins.len()), start.unfolded(), room.columns, (px(STEP), px(STEP)), px)
+}
+
 /// What an arrow goes to in the other column: the nearest to that height of its strip, the first of its line.
 fn level(places: &[Place], y: f32) -> Option<usize> {
     let far = |at: Shape| ((at.y + at.h / 2.0 - y).abs() as i32, at.x as i32);
@@ -331,6 +336,13 @@ impl Ten {
         !self.field.text().is_empty()
     }
 
+    /// Where its tiles are, if they show. (start_folder.rs)
+    pub(super) fn lane(&self) -> Option<folder::Lane<'_>> {
+        let tiles = &self.tiles;
+        let corner = (self.at.x + tiles.x, self.at.y + tiles.y);
+        (!self.searching() && self.ways.is_none()).then_some(folder::Lane { places: &tiles.places, things: &tiles.things, roll: &tiles.roll, corner, size: (tiles.room.wide, tiles.room.high), aside: false })
+    }
+
     fn door(&self, i: usize) -> Shape {
         Shape { x: 0.0, y: self.at.h - self.side * (DOORS.len() - i) as f32, w: self.side, h: self.side, r: 0.0 }
     }
@@ -443,7 +455,7 @@ impl Bar {
 
         let mut ten = Ten { at, side, user: start.user.clone(), field: Field::default(), hurry: false, near: None, on: None, keyed: false, pens, list, tiles, found, doors, _rail: rail, _strip: strip, line, caret, ways: None, tip: None, over, home, hunt, body };
         if !start.pins.is_empty() {
-            ten.tiles.set(tiled(&ten.tiles.room, px(TOP), px(STEP), start.pins.len()))?;
+            ten.tiles.set(tiles_of(&ten.tiles.room, start, px))?;
             self.supply(painter, start, &mut ten.tiles, &ten.pens, 0.0, false)?;
         }
         self.ten_list(painter, start, &mut ten)?;
@@ -497,10 +509,10 @@ impl Bar {
     pub(super) fn ten_pinned(&mut self, painter: &Painter, start: &mut Start, pins: &[String]) -> Result<()> {
         let Some(mut ten) = self.ten.take() else { return Ok(()) };
         self.ten_choose(&mut ten, None, false)?;
-        let (had, lent) = (start.pins.clone(), start.lent);
+        let lent = start.lent;
         start.gather(pins, &self.chosen, COLUMNS);
-        let (often, tiles) = (if self.chosen.start_used { start.often(OFTEN) } else { Vec::new() }, tiled(&ten.tiles.room, self.px(TOP), self.px(STEP), start.pins.len()));
-        super::item::follow(&mut ten.tiles.things, &had, start);
+        let (often, tiles) = (if self.chosen.start_used { start.often(OFTEN) } else { Vec::new() }, tiles_of(&ten.tiles.room, start, |v| self.px(v)));
+        start.follow(&mut ten.tiles.things)?;
         // (Their heading may say another thing.)
         ten.tiles.things.iter_mut().filter(|t| t.key == Key::Pinned && lent != start.lent).for_each(|t| t.key = Key::Nothing);
         ten.tiles.set(tiles)?;
@@ -509,12 +521,23 @@ impl Bar {
             ten.list.set(list)?;
         }
         for pane in [&mut ten.tiles, &mut ten.list].into_iter().filter(|pane| pane.room.wide > 0.0) {
-            super::item::settle(&pane.places, &mut pane.things)?.into_iter().for_each(|thing| self.bin(thing));
-            let to = pane.roll.to();
-            self.supply(painter, start, pane, &ten.pens, to, true)?;
+            self.start_settle(&pane.places, &mut pane.things)?.into_iter().for_each(|thing| self.bin(thing));
+            let mut was = pane.roll.to();
+            if let Some(to) = start.reveal(&pane.places, was, pane.room.high, false) {
+                was = pane.go(to.min(pane.end()))?;
+            }
+            self.supply(painter, start, pane, &ten.pens, was, true)?;
         }
         self.ten = Some(ten);
         Ok(())
+    }
+
+    /// The light goes under that tile. (start_folder.rs)
+    pub(super) fn ten_lights(&mut self, tile: usize) -> Result<()> {
+        let Some(mut ten) = self.ten.take() else { return Ok(()) };
+        let lit = self.ten_choose(&mut ten, Some(Spot::Tile(tile)), false);
+        self.ten = Some(ten);
+        lit
     }
 
     /// What is in that place, or in the one that is lit, and its box on the screen. (start_item.rs)
@@ -551,6 +574,7 @@ impl Bar {
             pane.roll.hold(thing.face.visual())?;
             if place.key == Key::Reading {
                 thing.face.enter_after(400, 0.0, 0.0)?; // (most times it has been read by then)
+            } else if self.from_folder(start, &pane.places, &thing)? {
             } else if seen && was == to {
                 thing.face.enter(0.0, self.way(8.0))?;
             }
@@ -570,7 +594,7 @@ impl Bar {
         let made = |w: f32, h: f32| -> Result<Thing> {
             let face = Surface::new(painter, w.min(at.w) as u32, h as u32)?;
             face.place(at.x, at.y)?;
-            Ok(Thing { key: place.key, at, icon: None, face, ground: None })
+            Ok(Thing::new(place.key, at, face))
         };
         // One line of words, in the middle of a row's height.
         let words = |pen: &Text, what: &str, x: f32| -> Result<Thing> {
@@ -596,14 +620,20 @@ impl Bar {
                 })?;
                 Ok(thing)
             }
-            Key::Pin(i) => {
-                let (thing, name, inset) = (made(at.w, at.h)?, &start.pins[i].1, self.px(AIR));
+            Key::Band => self.folder_band(painter, start, place),
+            Key::Pin(_) | Key::In(_) => {
+                let (thing, inset) = (made(at.w, at.h)?, self.px(AIR));
+                let name = start.pin(place.key).map_or("", |p| &p.1);
                 let high = pens.name.measure(name)?.1;
                 thing.face.paint(|dc| {
                     fill(dc, Shape { x: 0.0, y: 0.0, ..at }, FACE)?;
                     pens.name.draw(dc, name, inset, at.h - high - self.px(6.0), at.w - 2.0 * inset)
                 })?;
-                Ok(thing)
+                if let Key::Pin(_) = place.key {
+                    return Ok(thing);
+                }
+                thing.face.place(0.0, 0.0)?;
+                self.kept(painter, place, thing.face, Color { A: 0, ..WHITE })
             }
             // (Its heading stands on the tiles' left edge.)
             Key::Pinned => words(&pens.name, if start.lent { crate::say("Suggested", "Sugeridas") } else { crate::say("Pinned", "Ancladas") }, 0.0),
@@ -618,14 +648,14 @@ impl Bar {
         if self.aero() {
             return self.seven_dress(painter, start, thing, late);
         }
-        if thing.icon.is_some() {
+        if thing.icon.is_some() || self.dress_folder(painter, start, thing, late)? {
             return Ok(());
         }
         self.dress(painter, start, thing, late)?;
         let Some(icon) = &thing.icon else { return Ok(()) };
         let (w, h) = (icon.size().0 as f32, icon.size().1 as f32);
         match thing.key {
-            Key::Pin(_) => icon.place((thing.at.w - w) / 2.0, (thing.at.h - h) / 2.0),
+            Key::Pin(_) | Key::In(_) => icon.place((thing.at.w - w) / 2.0, (thing.at.h - h) / 2.0),
             _ => icon.place(self.px(PAD), (thing.at.h - h) / 2.0),
         }
     }
@@ -990,7 +1020,7 @@ impl Bar {
     fn ten_do(&mut self, painter: &Painter, start: &Start, ten: &mut Ten, spot: Spot, keyed: bool) -> Result<Option<Ask>> {
         Ok(match spot {
             Spot::App(i) | Spot::Tile(i) => ten.pane(spot).and_then(|(pane, _)| match pane.places.get(i)?.key {
-                Key::Pin(i) => Some(Ask::Start(start.pins[i].0.clone())),
+                key @ (Key::Pin(_) | Key::In(_)) => start.starts(key),
                 Key::Thing(i) | Key::Often(i) => Some(start.opens(i)),
                 _ => None,
             }),

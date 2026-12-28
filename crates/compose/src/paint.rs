@@ -155,6 +155,8 @@ pub struct Surface {
     visual: SpriteVisual,
     size: Cell<(u32, u32)>,
     leans: Cell<f32>,
+    /// Where it was put, if nothing has moved it since.
+    held: Cell<Option<(f32, f32)>>,
 }
 
 impl Surface {
@@ -174,7 +176,7 @@ impl Surface {
         let visual = comp.CreateSpriteVisual()?;
         visual.SetBrush(&brush)?;
         visual.SetSize(Vector2 { X: w as f32, Y: h as f32 })?;
-        Ok(Surface { surface, visual, size: Cell::new((w, h)), leans: Cell::new(0.0) })
+        Ok(Surface { surface, visual, size: Cell::new((w, h)), leans: Cell::new(0.0), held: Cell::new(None) })
     }
 
     pub fn visual(&self) -> &SpriteVisual {
@@ -188,14 +190,24 @@ impl Surface {
 
     /// Its top left corner within what holds it. Whole px: between two, everything in it blurs.
     pub fn place(&self, x: f32, y: f32) -> Result<()> {
+        self.held.set(None);
         self.visual.SetOffset(Vector3 { X: x.round(), Y: y.round(), Z: 0.0 })
     }
 
     /// Be at `x`, `y` now, whatever was taking it somewhere: for what follows the pointer.
     pub fn put(&self, x: f32, y: f32) -> Result<()> {
-        self.visual.StopAnimation(h!("Offset.X"))?;
-        self.visual.StopAnimation(h!("Offset.Y"))?;
-        self.place(x, y)
+        // (By an animation of a moment: a place that is only set, over one that was moving it, may be skipped by the compositor, which
+        // doesn't say where that left it.)
+        let (x, y) = (x.round(), y.round());
+        for (part, to) in [(h!("Offset.X"), x), (h!("Offset.Y"), y)] {
+            let there = self.visual.Compositor()?.CreateScalarKeyFrameAnimation()?;
+            there.InsertKeyFrame(0.0, to)?;
+            there.InsertKeyFrame(1.0, to)?;
+            there.SetDuration(TimeSpan { Duration: 10_000 })?;
+            self.visual.StartAnimation(part, &there)?;
+        }
+        self.held.set(Some((x, y)));
+        Ok(())
     }
 
     /// Nothing of what it holds is seen past its sides.
@@ -221,8 +233,12 @@ impl Surface {
 
     /// The same as `swing` says: that of what it goes with.
     pub fn slide_as(&self, x: f32, y: f32, swing: Swing) -> Result<()> {
-        let (damping, period) = swing.feel();
-        for (part, to) in [(h!("Offset.X"), x), (h!("Offset.Y"), y)] {
+        let ((damping, period), held) = (swing.feel(), self.held.take());
+        for (part, to, from) in [(h!("Offset.X"), x, held.map(|h| h.0)), (h!("Offset.Y"), y, held.map(|h| h.1))] {
+            // (A spring that has no way to go would leave it where the compositor saw it last.)
+            if from == Some(to.round()) {
+                continue;
+            }
             let spring = self.visual.Compositor()?.CreateSpringScalarAnimation()?;
             spring.SetFinalValue(&PropertyValue::CreateSingle(to.round())?.cast::<IReference<f32>>()?)?;
             spring.SetDampingRatio(damping)?;
@@ -318,6 +334,25 @@ impl Surface {
         fade.InsertKeyFrame(1.0, 0.0)?;
         fade.SetDuration(time)?;
         self.visual.StartAnimation(h!("Opacity"), &fade)
+    }
+
+    /// Go in 240 ms from one place to another, each with how big it is there, of its own size: what is in two things, small in one of
+    /// them, is seen to go from the one to the other. (`from`, none: from where it is.)
+    pub fn fly(&self, from: Option<(f32, f32, f32)>, (x, y, scale): (f32, f32, f32)) -> Result<()> {
+        self.held.set(None);
+        self.visual.SetCenterPoint(Vector3::default())?;
+        let comp = self.visual.Compositor()?;
+        let ease = comp.CreateCubicBezierEasingFunction(EVEN[0], EVEN[1])?;
+        for (part, was, to) in [(h!("Offset.X"), from.map(|f| f.0), x.round()), (h!("Offset.Y"), from.map(|f| f.1), y.round()), (h!("Scale.X"), from.map(|f| f.2), scale), (h!("Scale.Y"), from.map(|f| f.2), scale)] {
+            let way = comp.CreateScalarKeyFrameAnimation()?;
+            if let Some(was) = was {
+                way.InsertKeyFrame(0.0, was)?;
+            }
+            way.InsertKeyFrameWithEasingFunction(1.0, to, &ease)?;
+            way.SetDuration(TimeSpan { Duration: 2_400_000 })?;
+            self.visual.StartAnimation(part, &way)?;
+        }
+        Ok(())
     }
 
     fn travel(&self, from: Option<(f32, f32)>, to: (f32, f32), wait: i64, ticks: i64, ease: [Vector2; 2]) -> Result<()> {
@@ -479,7 +514,7 @@ impl Surface {
         let visual = self.visual.Compositor()?.CreateSpriteVisual()?;
         visual.SetBrush(&self.visual.Brush()?)?;
         visual.SetSize(self.visual.Size()?)?;
-        Ok(Surface { surface: self.surface.clone(), visual, size: self.size.clone(), leans: Cell::new(0.0) })
+        Ok(Surface { surface: self.surface.clone(), visual, size: self.size.clone(), leans: Cell::new(0.0), held: Cell::new(None) })
     }
 
     /// Be as big as what holds it from now on, whatever its own size: its picture covers it, cut from the middle, and nothing is painted.
@@ -1041,6 +1076,33 @@ pub fn logo(dc: &Context, path: &str, (x, y): (f32, f32), wide: f32, tint: Color
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Taken out of a slide, put where it goes, and let go there: it is there, not where the slide had it.
+    #[test]
+    fn what_is_let_go_where_it_goes_is_there() -> Result<()> {
+        let engine = crate::Engine::new()?;
+        let (painter, screen) = (Painter::new(&engine)?, crate::Screen::unseen(&engine, 200, 40, 1.0)?);
+        let one = Surface::new(&painter, 10, 40)?;
+        one.paint(|dc| fill(dc, Shape { x: 0.0, y: 0.0, w: 10.0, h: 40.0, r: 0.0 }, Color { A: 255, R: 255, G: 255, B: 255 }))?;
+        one.place(0.0, 0.0)?;
+        screen.over(one.visual())?;
+        let seen = |ms| crate::shot(&screen, ms).map(|shot| (0..200).find(|x| shot.at(*x, 20)[0] > 200));
+        assert_eq!(seen(100)?, Some(0));
+        one.slide(100.0, 0.0)?;
+        seen(60)?;
+        for x in [70.0, 85.0, 100.0] {
+            one.put(x, 0.0)?;
+        }
+        assert_eq!(seen(200)?, Some(100), "in the hand");
+        one.slide(20.0, 0.0)?;
+        seen(60)?;
+        one.put(20.0, 0.0)?;
+        one.slide(20.0, 0.0)?;
+        assert_eq!(seen(200)?, Some(20));
+        one.slide(100.0, 0.0)?;
+        assert_eq!(seen(700)?, Some(100));
+        Ok(())
+    }
 
     #[test]
     fn a_logo_is_filled_but_where_it_is_inside_twice() -> Result<()> {

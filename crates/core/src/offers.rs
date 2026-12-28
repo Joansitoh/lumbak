@@ -90,6 +90,9 @@ pub enum Do {
     CopyPath,
     /// What Windows says of it.
     Details,
+    /// Of a folder of apps: write its name; and it is no more, its apps are where it was.
+    Rename,
+    Undo,
 }
 
 /// What a thing is.
@@ -101,6 +104,8 @@ pub enum Sort {
     Page,
     File,
     Folder,
+    /// Apps kept together among Start's pins (`crate::folders`).
+    Kept,
 }
 
 impl Sort {
@@ -134,6 +139,9 @@ impl Thing {
 // ponytail: a page of the settings isn't pinned: a pin is an app for all that shows it (its icon, its name before the
 // apps are read, the bar). When somebody misses it, `Start::gather` and `Bar::dress` have to know of pages.
 pub fn groups(thing: Thing) -> Vec<Vec<Do>> {
+    if thing.sort == Sort::Kept {
+        return vec![vec![Do::Rename], vec![Do::Undo]];
+    }
     let some = |all: &[(bool, Do)]| all.iter().filter(|d| d.0).map(|d| d.1).collect::<Vec<Do>>();
     let (app, can) = (thing.sort == Sort::App, thing.can);
     let (file, folder) = (thing.sort == Sort::File, thing.sort == Sort::Folder);
@@ -202,6 +210,11 @@ mod tests {
         for path in [r"D:\", "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"] {
             assert_eq!(of(path, true), [[Do::Open], [Do::Details]]);
         }
+    }
+
+    #[test]
+    fn a_folder_of_apps_is_renamed_or_undone() {
+        assert_eq!(groups(Thing { sort: Sort::Kept, on_start: true, ..Thing::default() }), [[Do::Rename], [Do::Undo]]);
     }
 
     #[test]

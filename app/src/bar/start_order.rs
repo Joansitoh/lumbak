@@ -1,109 +1,210 @@
-//! The Start menu's pins are put in order with the mouse: the one that is dragged goes with the pointer over the rest, which make
-//! room as it goes, and where it is let go is its place. Lumbak's own menus alone: Windows' looks have theirs.
+//! The Start menu's pins are put in order with the mouse, and together: the one that is dragged goes with the pointer over the
+//! rest, which make room as it goes, and where it is let go is its place. Held for a moment over the middle of another, the two
+//! are a folder; over the apps of an open one, it is one of them, and out of there it is a pin again. The rules are the bar's
+//! (`lumbak_core::folders`). Windows 7's list has no order of its own hand.
 // ponytail: at the end of a list that is longer than what shows it doesn't roll by itself: the wheel does. A timer if that is missed.
+use super::folder::Lane;
 use super::*;
-use lumbak_core::blocks::Kind;
+use lumbak_core::folders::{self, HOLD, Over};
 use lumbak_core::order;
+use lumbak_core::state::State;
 
-/// A pin with the button down on it.
+/// Over what a pin that is held there goes in with.
+const RING: Color = Color { A: 60, ..WHITE };
+
+/// A pin with the button down on it, or an app of the open folder.
 pub(super) struct Hand {
-    /// Its place among the pins, as they are now.
-    pin: usize,
-    /// Where the button went down, and from the pin's corner to there.
+    /// What it was when the button went down; and, once it moves, the app or the folder it is.
+    was: Key,
+    held: String,
+    /// Where the button went down, from the pin's corner to there, and where the pointer is.
     from: (f32, f32),
     off: (f32, f32),
+    at: (f32, f32),
     /// It has gone far enough not to be a click.
     moves: bool,
+    /// The menu's pins and folders, as they are now.
+    own: State,
+    /// Over the middle of which it waits, since when, and the light on that.
+    onto: Option<(String, Instant, Plate)>,
 }
 
-/// The place among those of the one whose middle is at that point: that of the pin that is there, or its own.
-fn lands(places: &[Place], pin: usize, (x, y): (f32, f32)) -> usize {
-    let there = |p: &&Place| x >= p.at.x && x < p.at.x + p.at.w && y >= p.at.y && y < p.at.y + p.at.h;
+/// What one that is dragged asks for.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Aim {
+    Stay,
+    /// That place among the pins, or among the apps of the folder it is in.
+    To(usize),
+    /// It waits over that one.
+    On(usize),
+    /// Into the open folder, or out of it.
+    Into(usize),
+    Out,
+}
+
+/// What `held` asks for, with its middle at that point; it `joins` some of the pins.
+fn aim(places: &[Place], held: Key, (x, y): (f32, f32), joins: impl Fn(usize) -> bool) -> Aim {
+    let within = |p: &&Place| x >= p.at.x && x < p.at.x + p.at.w && y >= p.at.y && y < p.at.y + p.at.h;
+    // (The most used go after the pins, and are none.)
     let pins = places.iter().take_while(|p| p.key != Key::Used);
-    pins.filter(there).find_map(|p| if let Key::Pin(i) = p.key { Some(i) } else { None }).unwrap_or(pin)
+    let under = pins.filter(within).fold(None, |under, p| if matches!(p.key, Key::In(_) | Key::Pin(_)) { Some(p) } else { under.or(Some(p).filter(|p| p.key == Key::Band)) });
+    match (held, under.map(|p| (p.key, p.at))) {
+        (Key::In(n), Some((Key::In(k), _))) if k != n => Aim::To(k),
+        (Key::In(_), Some((Key::Pin(_), _)) | None) => Aim::Out,
+        (Key::Pin(n), Some((key @ (Key::In(_) | Key::Band), _))) if joins(n) => Aim::Into(if let Key::In(k) = key { k } else { usize::MAX }),
+        (Key::Pin(n), Some((Key::Pin(k), at))) if k != n && joins(k) => {
+            let far = ((x - at.x - at.w / 2.0) / at.w, (y - at.y - at.h / 2.0) / at.h);
+            let way = places.iter().find(|p| p.key == held).map_or((0.0, 0.0), |p| (at.x - p.at.x, at.y - p.at.y));
+            match folders::over_one(n, k, far, way) {
+                Over::On(k) => Aim::On(k),
+                Over::Place(to) if to != n => Aim::To(to),
+                _ => Aim::Stay,
+            }
+        }
+        (Key::Pin(n), Some((Key::Pin(k), _))) if k != n => Aim::To(k),
+        _ => Aim::Stay,
+    }
 }
 
-impl Open {
-    /// The list the pins are in, where that is in the glass, and how much of it shows; if they show.
-    fn pinned(&mut self) -> Option<(&mut Page, (f32, f32), (f32, f32))> {
-        let (edge, top, size) = (self.edge, self.top, (self.room.wide, self.room.high));
-        if self.page.list != List::Blocks {
-            return matches!(self.page.list, List::Row | List::All).then_some((&mut self.page, (edge, top), size));
-        }
-        let grid = self.grid.as_mut().filter(|grid| !grid.editing())?;
-        let at = (edge, top - grid.roll.to());
-        grid.list(Kind::Pins).map(|(page, off, size)| (page, (at.0 + off.0, at.1 + off.1), size))
+/// Where the one in the hand is on the strip, for the pointer to have it where it took it; as far as what shows goes.
+fn follows(lane: &Lane, at: Shape, hand: &Hand) -> (f32, f32) {
+    let ((left, top), down) = (lane.from(), lane.roll.to());
+    let (x, y) = (hand.at.0 - hand.off.0 - left, hand.at.1 - hand.off.1 - top);
+    let (from, to) = if lane.aside { ((down, 0.0), (down + lane.size.0 - at.w, lane.size.1 - at.h)) } else { ((0.0, down), (lane.size.0 - at.w, down + lane.size.1 - at.h)) };
+    (x.clamp(from.0, to.0.max(from.0)), y.clamp(from.1, to.1.max(from.1)))
+}
+
+impl Start {
+    /// The pins that are the user's, each as a button of the bar.
+    pub(super) fn buttons(&self) -> Vec<String> {
+        self.pins[..self.pinned].iter().map(|p| p.0.clone()).collect()
+    }
+
+    /// Where that one is now: one of them, or of the open folder's.
+    fn place_of(&self, held: &str) -> Option<Key> {
+        let there = |p: &(String, String)| p.0.eq_ignore_ascii_case(held);
+        self.folding.inside.iter().position(there).map(Key::In).or_else(|| self.pins[..self.pinned].iter().position(there).map(Key::Pin))
     }
 }
 
 impl Bar {
     /// The button went down there. If that is a pin of the Start menu, it may be about to be dragged. Whether it is.
     pub fn take_pin(&mut self, x: f32, y: f32) -> bool {
-        let Some(Hit::Found(Some(pick @ (Pick::Thing(_) | Pick::Grid(Touch::Thing(Kind::Pins, _)))))) = self.hit(x, y) else { return false };
-        let Some((Key::Pin(pin), at)) = self.start_place(Some(pick)) else { return false };
-        let Some(open) = &mut self.start else { return false };
-        // (One of the most used is no pin.)
-        if matches!(pick, Pick::Thing(i) if open.page.places[..i].iter().any(|p| p.key == Key::Used)) {
+        let Some(Hit::Found(pick @ Some(_))) = self.hit(x, y) else { return false };
+        let Some((was @ (Key::Pin(_) | Key::In(_)), at)) = self.start_place(pick) else { return false };
+        if self.lane().is_none() {
             return false;
         }
-        open.hand = Some(Hand { pin, from: (x, y), off: (x - at.x, y - at.y), moves: false });
+        self.starts.hand = Some(Hand { was, held: String::new(), from: (x, y), off: (x - at.x, y - at.y), at: (x, y), moves: false, own: State::default(), onto: None });
         true
     }
 
     /// The pointer is there, with a pin in the hand: it goes along, and the others make room. Whether there is one.
     pub fn drag_pin(&mut self, painter: &Painter, start: &mut Start, (x, y): (f32, f32)) -> Result<bool> {
-        let (Some(glass), far) = (self.start_at(), self.px(order::TRAVEL)) else { return Ok(false) };
-        let Some(open) = &mut self.start else { return Ok(false) };
-        let Some(mut hand) = open.hand.take() else { return Ok(false) };
+        let far = self.px(order::TRAVEL);
+        let Some(mut hand) = self.starts.hand.take() else { return Ok(false) };
+        hand.at = (x, y);
         if !hand.moves && (x - hand.from.0).hypot(y - hand.from.1) < far {
-            open.hand = Some(hand);
+            self.starts.hand = Some(hand);
             return Ok(true);
         }
-        // (With the list gone, by a key, there is nothing to drag.)
-        let Some((page, corner, size)) = open.pinned() else { return Ok(false) };
-        let (left, top) = (glass.x + corner.0, glass.y + corner.1);
-        let Some(at) = page.places.iter().find(|p| p.key == Key::Pin(hand.pin)).map(|p| p.at) else { return Ok(false) };
-        let down = page.roll.to();
-        // (It stays where it can be seen.)
-        let to = ((x - hand.off.0 - left).clamp(0.0, (size.0 - at.w).max(0.0)), (y - hand.off.1 - top).clamp(0.0, (size.1 - at.h).max(0.0)) + down);
-        let place = lands(&page.places, hand.pin, (to.0 + at.w / 2.0, to.1 + at.h / 2.0));
         if !std::mem::replace(&mut hand.moves, true) {
-            page.choose(None)?;
-            if let Some(grid) = &mut open.grid {
-                grid.unlit()?;
+            // (One of the most used is no pin, nor one that is lent.)
+            let Some((held, _)) = start.pin(hand.was).filter(|_| !matches!(hand.was, Key::Pin(i) if i >= start.pinned)) else { return Ok(false) };
+            hand.held = held.clone();
+            hand.own = State { pins: folders::unfold(&start.buttons()), folders: start.folding.all.clone(), ..State::default() };
+            self.start_unlit()?;
+            if start.shut(&hand.held) {
+                self.start_pinned(painter, start, &start.buttons())?;
             }
         }
-        let was = std::mem::replace(&mut hand.pin, place);
-        let pin = hand.pin;
-        open.hand = Some(hand);
-        if was != pin {
-            let mut pins: Vec<String> = start.pins[..start.pinned].iter().map(|p| p.0.clone()).collect();
-            order::shift(&mut pins, was, pin);
-            self.start_shows(painter, start, &pins)?;
+        // (With the list gone, by a key, there is nothing to drag.)
+        let Some(aim) = self.aimed(start, &hand) else { return Ok(false) };
+        let buttons = start.buttons();
+        let onto = if let Aim::On(k) = aim { Some(&buttons[k]) } else { None };
+        if hand.onto.as_ref().map(|o| &o.0) != onto {
+            if let Some(old) = hand.onto.take() {
+                old.2.fade(0.0)?;
+                self.bin(old);
+            }
+            if let (Some(onto), Some(lane), Aim::On(k)) = (onto, self.lane(), aim)
+                && let Some(at) = lane.place(Key::Pin(k))
+            {
+                let ring = Plate::new(painter, at, RING)?.hidden()?;
+                lane.roll.hold(ring.visual())?;
+                ring.fade_after(HOLD.as_millis() as u32, 1.0)?;
+                hand.onto = Some((onto.clone(), Instant::now(), ring));
+            }
         }
-        if let Some((page, ..)) = self.start.as_mut().and_then(Open::pinned)
-            && let Some(thing) = page.things.iter().find(|t| t.key == Key::Pin(pin))
+        let own = &mut hand.own;
+        match (aim, start.place_of(&hand.held)) {
+            (Aim::To(to), Some(Key::Pin(n))) => {
+                let mut buttons = buttons;
+                order::shift(&mut buttons, n, to);
+                own.pins = folders::unfold(&buttons);
+            }
+            (Aim::To(to), _) => folders::shift(own, &hand.held, to),
+            (Aim::Into(to), _) => {
+                if let Some(folder) = start.folding.at.map(|at| &buttons[at]) {
+                    folders::put(own, &hand.held, folder, &buttons);
+                    folders::shift(own, &hand.held, to);
+                }
+            }
+            (Aim::Out, _) => folders::take_out(own, &hand.held),
+            _ => {}
+        }
+        if !matches!(aim, Aim::Stay | Aim::On(_)) {
+            self.start_ordered(painter, start, &hand.own)?;
+        }
+        if let (Some(key), Some(lane)) = (start.place_of(&hand.held), self.lane())
+            && let Some(thing) = lane.things.iter().find(|t| t.key == key)
         {
-            let all = page.roll.visual().Children()?;
+            let all = lane.roll.visual().Children()?;
             all.Remove(thing.face.visual())?;
             all.InsertAtTop(thing.face.visual())?;
-            thing.face.put(to.0, to.1)?;
+            let (x, y) = follows(&lane, thing.at, &hand);
+            thing.face.put(x, y)?;
         }
+        self.starts.hand = Some(hand);
         Ok(true)
     }
 
-    /// The button came up: the pin in the hand goes to its place. The order there is then, if one was dragged: else it was a click.
-    pub fn drop_pin(&mut self, start: &Start) -> Result<Option<Vec<String>>> {
-        let Some(open) = &mut self.start else { return Ok(None) };
-        let Some(hand) = open.hand.take().filter(|hand| hand.moves) else { return Ok(None) };
-        if let Some((page, ..)) = open.pinned()
-            && let Some(thing) = page.things.iter().find(|t| t.key == Key::Pin(hand.pin))
+    /// What the one in the hand asks for where it is; none if it isn't there any more.
+    fn aimed(&self, start: &Start, hand: &Hand) -> Option<Aim> {
+        let (key, lane) = (start.place_of(&hand.held)?, self.lane()?);
+        let at = lane.place(key)?;
+        let (x, y) = follows(&lane, at, hand);
+        // (Asked about itself: whether it can be in a folder at all.)
+        let joins = |k: usize| if key == Key::Pin(k) { !folders::is(&hand.held) } else { folders::joins(&hand.held, &start.pins[k].0) };
+        Some(aim(lane.places, key, (x + at.w / 2.0, y + at.h / 2.0), joins))
+    }
+
+    /// The menu shows its pins and its folders as they are in the hand.
+    fn start_ordered(&mut self, painter: &Painter, start: &mut Start, own: &State) -> Result<()> {
+        start.folding.all.clone_from(&own.folders);
+        self.start_pinned(painter, start, &own.start_buttons())
+    }
+
+    /// The button came up: the pin in the hand goes to its place, or into what it was held over. The pins and the folders there are
+    /// then, if one was dragged: else it was a click.
+    pub fn drop_pin(&mut self, painter: &Painter, start: &mut Start) -> Result<Option<State>> {
+        let Some(mut hand) = self.starts.hand.take().filter(|hand| hand.moves) else { return Ok(None) };
+        if let Some(onto) = hand.onto.take() {
+            onto.2.fade(0.0)?;
+            if onto.1.elapsed() >= HOLD {
+                folders::put(&mut hand.own, &hand.held, &onto.0, &start.buttons());
+                self.start_ordered(painter, start, &hand.own)?;
+            }
+            self.bin(onto);
+        }
+        if let (Some(key), Some(lane)) = (start.place_of(&hand.held), self.lane())
+            && let Some(thing) = lane.things.iter().find(|t| t.key == key)
         {
             thing.face.slide(thing.at.x, thing.at.y)?;
         }
-        let near = open.near.take();
-        self.point_start(near)?;
-        Ok(Some(start.pins[..start.pinned].iter().map(|p| p.0.clone()).collect()))
+        self.point_start(None)?;
+        self.point_start(Some(hand.at))?;
+        Ok(Some(hand.own))
     }
 }
 
@@ -112,9 +213,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_pin_lands_where_its_middle_is_and_only_among_the_pins() {
+    fn a_pin_goes_where_its_middle_is_and_waits_over_another() {
         let at = |x, y| Shape { x, y, w: 80.0, h: 80.0, r: 0.0 };
-        let places = [(Key::Pinned, at(0.0, -100.0)), (Key::Pin(0), at(0.0, 0.0)), (Key::Pin(1), at(80.0, 0.0)), (Key::Used, at(0.0, 200.0)), (Key::Pin(2), at(0.0, 80.0))].map(|(key, at)| Place { key, at });
-        assert_eq!([(40.0, 40.0), (81.0, 40.0), (40.0, 100.0), (40.0, -60.0), (300.0, 40.0)].map(|to| lands(&places, 0, to)), [0, 1, 0, 0, 0]);
+        let mut places = vec![(Key::Pinned, at(0.0, -100.0)), (Key::Pin(0), at(0.0, 0.0)), (Key::Pin(1), at(80.0, 0.0)), (Key::Used, at(0.0, 200.0)), (Key::Pin(2), at(0.0, 80.0))].into_iter().map(|(key, at)| Place { key, at }).collect::<Vec<_>>();
+        let to = |places: &[Place], held, to| aim(places, held, to, |_| true);
+        assert_eq!([(40.0, 40.0), (81.0, 40.0), (120.0, 40.0), (150.0, 40.0), (40.0, 100.0), (40.0, -60.0), (300.0, 40.0)].map(|p| to(&places, Key::Pin(0), p)), [Aim::Stay, Aim::Stay, Aim::On(1), Aim::To(1), Aim::Stay, Aim::Stay, Aim::Stay]);
+        // One that goes with none changes places at once.
+        assert_eq!(aim(&places, Key::Pin(0), (81.0, 40.0), |_| false), Aim::To(1));
+        // With a folder open under them: into it, about it, and out of it.
+        places.splice(3..3, [Place { key: Key::Band, at: Shape { w: 240.0, h: 120.0, ..at(0.0, 80.0) } }, Place { key: Key::In(0), at: at(0.0, 110.0) }, Place { key: Key::In(1), at: at(80.0, 110.0) }]);
+        assert_eq!([(120.0, 150.0), (200.0, 150.0)].map(|p| to(&places, Key::Pin(0), p)), [Aim::Into(1), Aim::Into(usize::MAX)]);
+        assert_eq!([(120.0, 150.0), (200.0, 150.0), (40.0, 40.0), (40.0, 400.0)].map(|p| to(&places, Key::In(0), p)), [Aim::To(1), Aim::Stay, Aim::Out, Aim::Out]);
     }
 }

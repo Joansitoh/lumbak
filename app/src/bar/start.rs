@@ -24,6 +24,7 @@ use lumbak_core::blocks::{self, Laid};
 use lumbak_core::buttons;
 use lumbak_core::calls::Picture;
 use lumbak_core::field::Field;
+use lumbak_core::folders;
 use lumbak_core::icon_look::Tint as Tinted;
 use lumbak_core::offers;
 use lumbak_core::search::{Entry, Index, PAGE, Started};
@@ -58,6 +59,10 @@ mod side;
 /// Its pins are put in order by hand.
 #[path = "start_order.rs"]
 mod pins;
+/// And in folders.
+#[path = "start_folder.rs"]
+mod folder;
+pub(super) use folder::Held;
 /// In blocks, as the user arranged it.
 #[path = "start_blocks.rs"]
 mod grid;
@@ -192,6 +197,7 @@ pub struct Start {
     pinned: usize,
     /// The bar's pins ([`Start::on_bar`]).
     on_bar: Vec<String>,
+    folding: folder::Folding,
     /// Windows 10's tiles are not pins: with none, the usual apps are lent to them.
     pub(super) lent: bool,
     /// The user's folders and last files, for the blocks that have them.
@@ -210,7 +216,7 @@ pub struct Start {
 impl Start {
     pub fn new(data: PathBuf, tell: [fn(); 2], timing: bool) -> Self {
         let started = Started::load(&data);
-        Start { index: Index::default(), stamp: None, windows: None, reading: false, started, data, user: String::new(), pins: Vec::new(), pinned: 0, on_bar: Vec::new(), lent: false, near: Default::default(), shows: true, icons: Icons::new(), big: 0, hunt: Default::default(), tell, timing }
+        Start { index: Index::default(), stamp: None, windows: None, reading: false, started, data, user: String::new(), pins: Vec::new(), pinned: 0, on_bar: Vec::new(), folding: Default::default(), lent: false, near: Default::default(), shows: true, icons: Icons::new(), big: 0, hunt: Default::default(), tell, timing }
     }
 
     /// For tests: one that knows no app, and never looks for those of the PC.
@@ -270,24 +276,35 @@ impl Start {
     }
 
     /// What stands before all the apps: the pins, and the most used that are not among those that show, a line
-    /// of them. Whether a place has another app than it had.
+    /// of them. Whether a place has another app than it had. (The pins are as the bar's buttons: each folder is one.)
     fn gather(&mut self, pins: &[String], chosen: &Settings, line: usize) -> bool {
         self.shows = chosen.start_pins;
+        // (Windows 7's list is a plain one: each app of a folder has its row.)
+        let plain = if chosen.look == lumbak_core::settings::Look::Windows7 { folders::unfold(pins) } else { Vec::new() };
+        let pins = if plain.is_empty() { pins } else { &plain };
         let known = |key: &str| self.index.find(key);
-        let named = |key: &str| (key.to_string(), known(key).map_or_else(|| wins::name(key, None), |i| self.index.entries()[i].name.to_string()));
-        let mut now: Vec<(String, String)> = pins.iter().map(|key| named(key)).collect();
         // Windows 10's has the pins alone, and with none the usual apps; its most used are in its list (`often`).
         self.lent = chosen.look.flat() && pins.is_empty();
+        let named = |key: &str| self.named(key);
+        let mut now: Vec<(String, String)> = pins.iter().map(|key| named(key)).collect();
         if self.lent {
             now = USUAL.into_iter().filter(|key| self.stamp.is_none() || known(key).is_some()).map(named).collect();
         } else if chosen.start_used && !chosen.look.flat() {
             // One that is no longer there is left out, once that can be told.
-            let wanted = |key: &str| !(self.shows && pins.iter().any(|p| p.eq_ignore_ascii_case(key))) && (self.stamp.is_none() || known(key).is_some());
+            let wanted = |key: &str| !(self.shows && pins.iter().flat_map(|p| folders::inside(p)).any(|p| p.eq_ignore_ascii_case(key))) && (self.stamp.is_none() || known(key).is_some());
             now.extend(self.started.often(line, wanted).into_iter().map(named));
         }
         self.pinned = pins.len();
         let was = std::mem::replace(&mut self.pins, now);
-        was.iter().zip(&self.pins).any(|(a, b)| a.0 != b.0)
+        self.unfold(was);
+        let [pins, inside] = &self.folding.was;
+        pins.iter().zip(&self.pins).chain(inside.iter().zip(&self.folding.inside)).any(|(a, b)| a.0 != b.0 || folders::is(&a.0) && a.1 != b.1)
+    }
+
+    /// That app, or that folder, and what it is called.
+    fn named(&self, key: &str) -> (String, String) {
+        let name = if folders::is(key) { self.folder_name(key) } else { self.index.find(key).map_or_else(|| wins::name(key, None), |i| self.index.entries()[i].name.to_string()) };
+        (key.to_string(), name)
     }
 
     /// The apps started most from the menu, by their place in the index: Windows 10's list has them before all.
@@ -342,9 +359,10 @@ impl Start {
     /// The menu is closed: of the icons, those of the pins stay for the next time.
     pub fn rest(&mut self) {
         self.call_off();
+        self.fold();
         self.icons.arrived();
         let (pins, big) = (&self.pins, self.big);
-        self.icons.have.retain(|(app, px, _), _| *px != big && pins.iter().any(|p| p.0 == *app));
+        self.icons.have.retain(|(app, px, _), _| *px != big && pins.iter().any(|p| folders::inside(&p.0).any(|p| p == app)));
     }
 
     /// The user's own icons changed (`own_icons`): of that app, or of any.
@@ -402,6 +420,11 @@ enum Key {
     Block(blocks::Kind),
     Near(blocks::Kind, usize),
     NoFiles,
+    /// An app of the open folder, by its place in it; and what they are all on, with its name.
+    In(usize),
+    Band,
+    /// None that shows: an app that has gone into the folder at that place, to be so many in it.
+    Kept(usize, usize),
 }
 
 /// A place of the list, in px from the strip's top left corner.
@@ -413,7 +436,7 @@ struct Place {
 
 impl Place {
     fn can_be_chosen(&self) -> bool {
-        matches!(self.key, Key::Pin(_) | Key::Thing(_) | Key::Often(_) | Key::Folder(_) | Key::Near(..))
+        matches!(self.key, Key::Pin(_) | Key::In(_) | Key::Thing(_) | Key::Often(_) | Key::Folder(_) | Key::Near(..))
     }
 }
 
@@ -475,6 +498,12 @@ impl Room {
             y = self.grid(&mut places, used, y + self.label);
         }
         (places, y)
+    }
+
+    /// Those of a list, with the apps of the open folder among them.
+    fn unfolded(&self, start: &Start, (places, long): (Vec<Place>, f32)) -> (Vec<Place>, f32) {
+        let scale = self.row / ROW;
+        folder::spread((places, long), start.unfolded(), self.columns, self.cell, |v| (v * scale).round())
     }
 
     /// With nothing typed: the pins, the most used, and under them the apps. And how long the strip is.
@@ -568,8 +597,10 @@ struct Thing {
     /// Its icon (on its face), or none yet: it comes in when it has been read.
     icon: Option<Surface>,
     face: Surface,
-    /// What its icon is on, and takes its colour, in Windows 8.1's.
+    /// What its icon is on, and takes its colour, in Windows 8.1's; and in all, what an app of a folder has apart from its icon.
     ground: Option<start81::Ground>,
+    /// It is a folder, and has the face of an open one.
+    open: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -637,6 +668,8 @@ pub(super) struct Open {
     hurry: bool,
     /// All the apps were asked for, in the pill's panel. (The other one always has them.)
     all: bool,
+    /// In the pill, how high it is while an open folder has its apps where the panel says its things.
+    covers: Option<f32>,
     /// Whether the foot offers the ways of leaving.
     leaving: bool,
     /// Where the pointer was last, to know a move from a list that changed under it.
@@ -656,8 +689,6 @@ pub(super) struct Open {
     rest: Option<side::Rest>,
     /// The user's blocks, if they have arranged them.
     grid: Option<Grid>,
-    /// The pin the button is down on.
-    hand: Option<pins::Hand>,
     glow: Plate,
     caret: Plate,
     line: Piece,
@@ -701,9 +732,9 @@ impl Open {
         if self.glass.is_some() { Panel::Start } else { Panel::Home }
     }
 
-    /// How high the pill is with a list in the place of what its panel says; none while that shows.
+    /// How high the pill is with a list, or an open folder's apps, in the place of what its panel says; none while that shows.
     pub fn instead(&self) -> Option<f32> {
-        (self.page.list != List::Row || self.grid.is_some()).then_some(self.at.h)
+        if self.page.list != List::Row || self.grid.is_some() { Some(self.at.h) } else { self.covers }
     }
 
     /// What the list has to say.
@@ -720,9 +751,9 @@ impl Open {
     /// And what goes in it: its places, and how long it is.
     fn places(&self, start: &mut Start) -> (Vec<Place>, f32) {
         match self.list() {
-            List::Row => self.room.row(start.ahead()),
+            List::Row => self.room.unfolded(start, self.room.row(start.ahead())),
             List::Blocks => (Vec::new(), 0.0),
-            List::All => self.room.home(start.ahead(), start.index.apps().len()),
+            List::All => self.room.unfolded(start, self.room.home(start.ahead(), start.index.apps().len())),
             List::Found => {
                 // (That there is nothing is said across all of it.)
                 let room = self.room.beside().map_or(self.room, |both| both.0);
@@ -998,8 +1029,7 @@ impl Bar {
         {
             self.regrid(painter, start, self.blocks())?;
         }
-        let pins: Vec<String> = start.pins[..start.pinned].iter().map(|p| p.0.clone()).collect();
-        self.start_shows(painter, start, &pins)
+        self.start_shows(painter, start, &start.buttons())
     }
 
     /// The menu shows what there is to show now, with these pins.
@@ -1007,12 +1037,11 @@ impl Bar {
         let kind = if self.start_in_pill() { Panel::Home } else { Panel::Start };
         // (Another kind of menu than the one there: that one is on its way out, or never read these.)
         let Some(mut open) = self.start.take_if(|open| open.panel() == kind) else { return Ok(()) };
-        let had = start.pins.clone();
         let (chosen, most) = self.gathered(open.grid.as_ref().map(|grid| &grid.laid[..]));
         let anew = start.gather(pins, &chosen, most);
-        item::follow(&mut open.page.things, &had, start);
+        start.follow(&mut open.page.things)?;
         if let Some(mut grid) = open.grid.take() {
-            grid.pages().for_each(|(_, page, ..)| item::follow(&mut page.things, &had, start));
+            grid.pages().try_for_each(|(_, page, ..)| start.follow(&mut page.things))?;
             self.fill_grid(painter, start, &mut grid, false)?;
             open.grid = Some(grid);
             let list = open.page.list;
@@ -1043,14 +1072,16 @@ impl Bar {
                 open.page.choose(Some(i))?;
             }
             let was = open.page.roll.to();
-            open.page.roll.go(was.min((open.page.long - open.room.high).max(0.0)))?;
+            let to = start.reveal(&open.page.places, was, open.room.high, false).unwrap_or(was);
+            open.page.roll.go(to.min((open.page.long - open.room.high).max(0.0)))?;
             self.stock(painter, start, &mut open, was, true)?;
         }
         if open.side.is_some() {
             self.tell_side(painter, start, &mut open)?; // (what it offers may be other)
         }
         self.start = Some(open);
-        self.lay()
+        self.lay()?;
+        self.start_covers(start)
     }
 
     /// The line over the foot is there if the foot is.
@@ -1120,7 +1151,7 @@ impl Bar {
     /// comes back, and the glass takes the height of what shows.
     fn put_back(&mut self, mut open: Open, was: List) -> Result<()> {
         open.follow(side::TYPED);
-        let (own, is, blocks) = (open.glass.is_some(), open.page.list, open.grid.is_some());
+        let (own, is, blocks, covered) = (open.glass.is_some(), open.page.list, open.grid.is_some(), open.covers.is_some());
         self.start = Some(open);
         if blocks && was != is {
             self.lay()?;
@@ -1130,6 +1161,7 @@ impl Bar {
             return Ok(());
         }
         match (was, is) {
+            _ if covered => {}
             (List::Row, _) => leave(self.home.stand.visual())?,
             (_, List::Row) => arrive(self.home.stand.visual())?,
             _ => {}
@@ -1141,6 +1173,7 @@ impl Bar {
     /// The menu grows out of its tile, in place of any panel; or comes in the pill's, which is open.
     pub fn start(&mut self, engine: &Engine, painter: &Painter, start: &mut Start, pins: &[String]) -> Result<()> {
         let begun = Instant::now();
+        self.starts = Held::default();
         let own = !self.start_in_pill();
         if own {
             self.open(Some(Panel::Start))?;
@@ -1223,8 +1256,8 @@ impl Bar {
         let page = page(painter, &view, if blocks.is_some() { List::Blocks } else if own { List::All } else { List::Row }, &room)?;
         let grid = blocks.map(|laid| self.grid(painter, &view, laid)).transpose()?;
         let mut open = Open {
-            at, room, edge, top, field: Field::default(), hurry: false, all: false, leaving: false, near: None, hot: None, keyed: false, doors: Vec::new(),
-            writing: Text::new(painter, px(15.0), 400, WHITE)?, full, page, side: None, rest: None, grid, hand: None, glow, caret, line, foot: None, who: None, rule: None, view, ground, sign: looks, plate, stand, glass,
+            at, room, edge, top, field: Field::default(), hurry: false, all: false, covers: None, leaving: false, near: None, hot: None, keyed: false, doors: Vec::new(),
+            writing: Text::new(painter, px(15.0), 400, WHITE)?, full, page, side: None, rest: None, grid, glow, caret, line, foot: None, who: None, rule: None, view, ground, sign: looks, plate, stand, glass,
         };
         self.write(&open)?;
         self.rule(painter, &mut open)?;
@@ -1387,7 +1420,7 @@ impl Bar {
             // The same list with other things in it: those that stay go to their place.
             let page = &mut open.page;
             (page.places, page.long) = (places, long);
-            item::settle(&page.places, &mut page.things)?.into_iter().for_each(|thing| self.bin(thing));
+            self.start_settle(&page.places, &mut page.things)?.into_iter().for_each(|thing| self.bin(thing));
         }
         if list != List::Found {
             self.shut_side(open)?;
@@ -1432,6 +1465,7 @@ impl Bar {
             page.roll.hold(thing.face.visual())?;
             if place.key == Key::Reading {
                 thing.face.enter_after(400, 0.0, 0.0)?; // (most times it has been read by then)
+            } else if self.from_folder(start, &page.places, &thing)? {
             } else if seen && !rolling {
                 thing.face.enter(0.0, self.px(8.0))?;
             }
@@ -1448,7 +1482,7 @@ impl Bar {
         let made = |wide: f32| -> Result<Thing> {
             let face = Surface::new(painter, wide.min(at.w) as u32, at.h as u32)?;
             face.place(at.x, at.y)?;
-            Ok(Thing { key: place.key, at, icon: None, face, ground: None })
+            Ok(Thing::new(place.key, at, face))
         };
         let middle = |th: f32| ((at.h - th) / 2.0).round();
         let words = |what: &str| -> Result<Thing> {
@@ -1491,7 +1525,13 @@ impl Bar {
             Key::All => words(crate::say("All apps", "Todas las aplicaciones")),
             Key::Nothing => alone(crate::say("Nothing with that name", "No hay nada con ese nombre")),
             Key::Reading => alone(start.waiting()),
-            Key::Letter(_) | Key::Often(_) | Key::Folder(_) => words(""),
+            Key::Letter(_) | Key::Often(_) | Key::Folder(_) | Key::Kept(..) => words(""),
+            Key::Band => self.folder_band(painter, start, place),
+            Key::In(i) => {
+                let says = tile(&start.folding.inside[i].1)?.face;
+                says.place(0.0, 0.0)?;
+                self.kept(painter, place, says, Color { A: 0, ..WHITE })
+            }
             Key::Block(kind) => words(grid::named(kind)),
             Key::NoFiles => words(crate::say("No recent files", "No hay archivos recientes")),
             Key::Pin(i) => tile(&start.pins[i].1),
@@ -1506,8 +1546,11 @@ impl Bar {
     /// Its icon goes on it, if it has been read: a setting's is its sign, and an app with none has its
     /// initial. `late`: it was already looked at, so it comes in.
     fn dress(&self, painter: &Painter, start: &mut Start, thing: &mut Thing, late: bool) -> Result<()> {
+        if self.dress_folder(painter, start, thing, late)? {
+            return Ok(());
+        }
         let (side, x, y) = match thing.key {
-            Key::Pin(_) | Key::Near(..) if thing.at.h > self.px(ROW) => (self.px(TILE), ((thing.at.w - self.px(TILE)) / 2.0).round(), self.px(12.0)),
+            Key::Pin(_) | Key::In(_) | Key::Near(..) if thing.at.h > self.px(ROW) => (self.px(TILE), ((thing.at.w - self.px(TILE)) / 2.0).round(), self.px(12.0)),
             _ => (self.px(ICON), self.px(PAD), ((thing.at.h - self.px(ICON)) / 2.0).round()),
         };
         if thing.icon.is_some() {
@@ -1526,7 +1569,10 @@ impl Bar {
     /// The icon of what is in that place, so big, painted; none if it has none or hasn't been read.
     fn icon_of(&self, painter: &Painter, start: &mut Start, key: Key, side: f32) -> Result<Option<Surface>> {
         let (app, name, sign) = match key {
-            Key::Pin(i) => (start.pins[i].0.clone(), start.pins[i].1.clone(), None),
+            Key::Pin(_) | Key::In(_) => {
+                let Some((app, name)) = start.pin(key).cloned() else { return Ok(None) };
+                (app, name, None)
+            }
             Key::Thing(i) | Key::Often(i) => {
                 let e = start.entry(i);
                 (found::pictured(e), e.name.to_string(), e.page().then_some(e.sign.unwrap_or('\u{E713}')))
@@ -1662,6 +1708,9 @@ impl Bar {
     /// between), Enter does what is chosen, and the arrows and their like choose. Tab goes through the foot's buttons,
     /// where the arrows to the sides do too.
     pub fn start_key(&mut self, painter: &Painter, start: &mut Start, key: usize) -> Result<Option<Ask>> {
+        if let Some(folder) = self.start_shuts(start).filter(|_| key == 0x1B) {
+            return Ok(Some(folder));
+        }
         if self.ten.is_some() {
             return self.ten_key(painter, start, key);
         }
@@ -1975,7 +2024,7 @@ fn chosen(open: &Open, start: &Start) -> Option<Ask> {
         None => open.page.places[open.page.chosen?].key,
     };
     match key {
-        Key::Pin(i) => Some(Ask::Start(start.pins[i].0.clone())),
+        Key::Pin(_) | Key::In(_) => start.starts(key),
         Key::Thing(i) => Some(start.opens(i)),
         Key::Near(kind, i) => Some(Ask::File(start.near.of(kind).get(i)?.path.clone())),
         _ => None,

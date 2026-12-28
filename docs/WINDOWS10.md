@@ -318,7 +318,10 @@ along and the bar its width.
 **Folders of apps** (ours: Windows 10's bar had none) are the ones of the other looks: a button with the small icons of its apps, the line
 under it as any app's, and a square dark box on the bar with the apps in it, each with its own line.
 
-**Not to build**: search box, Task View, small icons, tile sizes and folders, live tiles, network
+In the Start menu they are as Windows 10's own: a tile with the small icons of its apps, made by holding one tile over another; a click
+drops them under its row, with the name over them, and the rest goes down. A tile is dragged to another place too.
+
+**Not to build**: search box, Task View, small icons, tile sizes, live tiles, network
 flyout, desktop peek, touch spacing.
 
 How it stays within [the budgets](ARCHITECTURE.md):

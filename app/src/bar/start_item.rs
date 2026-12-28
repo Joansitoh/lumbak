@@ -10,7 +10,7 @@ use lumbak_core::offers::{self, Do, Sort};
 use lumbak_core::search::Kind;
 use lumbak_core::state::{self, State};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CHAR, WM_KEYDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP};
+use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CHAR, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP};
 
 const ENTER: usize = 0x0D;
 const DOWN: usize = 0x28;
@@ -47,6 +47,8 @@ pub(in crate::bar) fn told(what: Do) -> (&'static str, &'static str) {
         Do::Copy => ("\u{E8C8}", crate::say("Copy", "Copiar")),
         Do::CopyPath => ("\u{E71B}", crate::say("Copy as path", "Copiar como ruta de acceso")),
         Do::Details => ("\u{E946}", crate::say("Properties", "Propiedades")),
+        Do::Rename => ("\u{E8AC}", crate::say("Rename", "Cambiar nombre")),
+        Do::Undo => ("\u{E7A7}", crate::say("Undo folder", "Deshacer carpeta")),
     }
 }
 
@@ -60,6 +62,7 @@ pub fn asks(what: Do, key: &str) -> Option<Ask> {
         };
     }
     match what {
+        Do::Open if folders::is(key) => None,
         Do::Open => Some(Ask::Start(key.to_string())),
         Do::Elevate => Some(Ask::Elevate(key.to_string())),
         Do::Place => Some(Ask::Place(key.to_string())),
@@ -87,43 +90,8 @@ pub fn keep(what: Do, key: &str, pins: &mut State) {
             pins.own_start();
             state::unpin(pins, key);
         }
+        Do::Undo => state::on_start(pins, |own| folders::undo(own, key)),
         _ => {}
-    }
-}
-
-/// The things that stay go to their new places; the rest is the answer, on its way out.
-pub(super) fn settle(places: &[Place], things: &mut Vec<Thing>) -> Result<Vec<Thing>> {
-    let mut gone = Vec::new();
-    for mut thing in std::mem::take(things) {
-        match places.iter().find(|p| p.key == thing.key) {
-            Some(p) => {
-                if p.at != thing.at {
-                    thing.face.slide(p.at.x, p.at.y)?;
-                    thing.at = p.at;
-                }
-                things.push(thing);
-            }
-            None => {
-                thing.face.leave()?;
-                gone.push(thing);
-            }
-        }
-    }
-    Ok(gone)
-}
-
-/// A pin is known by its place, and the places are others: where the app that was in `i` is now among those that show.
-fn moved(i: usize, had: &[(String, String)], start: &Start) -> Option<usize> {
-    let app = &had.get(i)?.0;
-    start.ahead().into_iter().flatten().find(|n| start.pins[*n].0.eq_ignore_ascii_case(app))
-}
-
-/// Each pin that was painted is called by its new place; one that has none is called as nothing is, and leaves.
-pub(super) fn follow(things: &mut [Thing], had: &[(String, String)], start: &Start) {
-    for thing in things {
-        if let Key::Pin(i) = thing.key {
-            thing.key = Key::Pin(moved(i, had, start).unwrap_or(usize::MAX));
-        }
     }
 }
 
@@ -137,12 +105,14 @@ impl Start {
     pub(super) fn thing_of(&self, is: Key) -> Option<(String, String, offers::Thing)> {
         let of_file = |path: &str, name: &str, folder| (path.to_string(), name.to_string(), offers::Thing::of_file(path, folder));
         let (key, name, thing) = match is {
-            Key::Pin(i) => {
-                let (key, name) = self.pins.get(i)?;
-                if programs::is_folder(key) {
+            Key::Pin(_) | Key::In(_) => {
+                let (key, name) = self.pin(is)?;
+                if folders::is(key) {
+                    (key.clone(), name.clone(), offers::Thing { sort: Sort::Kept, ..Default::default() })
+                } else if programs::is_folder(key) {
                     of_file(key, name, true)
                 } else {
-                    (key.clone(), name.clone(), offers::Thing { can: self.can(key), used: i >= self.pinned && !self.lent, ..Default::default() })
+                    (key.clone(), name.clone(), offers::Thing { can: self.can(key), used: matches!(is, Key::Pin(i) if i >= self.pinned) && !self.lent, ..Default::default() })
                 }
             }
             Key::Thing(i) | Key::Often(i) => {
@@ -160,7 +130,7 @@ impl Start {
             }
             _ => return None,
         };
-        let on_start = self.pins[..self.pinned].iter().any(|pin| pin.0.eq_ignore_ascii_case(&key));
+        let on_start = self.pins[..self.pinned].iter().flat_map(|pin| folders::inside(&pin.0)).any(|pin| pin.eq_ignore_ascii_case(&key));
         let thing = offers::Thing { on_start, on_bar: self.on_bar.iter().any(|pin| pin.eq_ignore_ascii_case(&key)), ..thing };
         let key = if matches!(thing.sort, Sort::File | Sort::Folder) { format!("{FILE}{key}") } else { key };
         Some((key, name, thing))
@@ -277,14 +247,15 @@ impl Bar {
     /// comes, comes, and the rest makes room. (In the pill, the panel is told after this: `head`.)
     pub fn start_pinned(&mut self, painter: &Painter, start: &mut Start, pins: &[String]) -> Result<()> {
         if self.ten.is_some() {
-            self.ten_pinned(painter, start, pins)
+            self.ten_pinned(painter, start, pins)?;
         } else if self.eight.is_some() {
-            self.eight_pinned(painter, start, pins)
+            self.eight_pinned(painter, start, pins)?;
         } else if self.seven.is_some() {
-            self.seven_pinned(painter, start, pins)
+            self.seven_pinned(painter, start, pins)?;
         } else {
-            self.start_shows(painter, start, pins)
+            self.start_shows(painter, start, pins)?;
         }
+        self.start_turned(painter, start)
     }
 
     /// The tile's light stays on it while its menu is open, whatever the pointer does, and goes out as the menu goes. It
@@ -323,6 +294,8 @@ impl Bar {
 /// shows, and what the menu over it offers.
 struct Seen {
     door: (f32, f32),
+    /// The first pins, by their place.
+    pins: Vec<(f32, f32)>,
     pin: Option<(f32, f32)>,
     app: Option<(f32, f32)>,
     acts: Vec<(Act, Shape)>,
@@ -335,6 +308,7 @@ pub fn tell(bar: &mut Bar) {
     let middle = |s: Shape| (s.x + s.w / 2.0, s.y + s.h / 2.0);
     let door = middle(if bar.start_in_pill() { bar.shapes()[1] } else { bar.start_tile() });
     let (mut pin, mut app) = (None, None);
+    let pins = bar.lane().map_or(Vec::new(), |lane| (0..3).filter_map(|i| lane.place(Key::Pin(i))).map(|at| (lane.from().0 + at.x + at.w / 2.0, lane.from().1 + at.y + at.h / 2.0)).collect());
     let picks = (0..40).map(Pick::Thing).chain((0..40).map(|i| Pick::Ten(start10::Spot::Tile(i)))).chain((0..40).map(|i| Pick::Ten(start10::Spot::App(i))))
         .chain((0..40).flat_map(|i| [start81::Spot::Tile(i), start81::Spot::Found(i)].map(Pick::Eight)))
         .chain((0..40).map(|i| Pick::Seven(start10::start7::Spot::App(i))));
@@ -351,11 +325,11 @@ pub fn tell(bar: &mut Bar) {
             _ => {}
         }
     }
-    let seen = Seen { door, pin, app, acts: bar.acts() };
+    let seen = Seen { door, pins, pin, app, acts: bar.acts() };
     *SEEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(seen);
 }
 
-/// The first part of `--fake-start`: with the menu open, a right click on a pin, on an app of the list and on something
+/// The first part of `--fake-start`: with the menu open, two pins made a folder, which opens, closes and is undone; a right click on a pin, on an app of the list and on something
 /// found, each with its menu seen for a second; an entry of the first chosen, the last asked for as administrator; and
 /// the menu opened again, for the rest. All by messages to the bar's own window, and each step said with its time.
 /// `ask` has the loop call [`tell`], and `raise` is that Enter: which keys are down can't be posted, and only a trial
@@ -387,6 +361,30 @@ pub fn pretend(bar: HWND, [ask, raise]: [fn(); 2]) {
     };
     step("the Start menu is open, and its button lit");
     wait(2200);
+    if let (Some(from), Some(to)) = (look(|s| s.pins.first().copied()), look(|s| s.pins.get(1).copied())) {
+        step("the first pin is held over the second: they are a folder");
+        post(WM_LBUTTONDOWN, 0, from);
+        for n in 1..=20 {
+            wait(20);
+            let on = |a: f32, b: f32| a + (b - a) * n as f32 / 20.0;
+            post(WM_MOUSEMOVE, 0, (on(from.0, to.0), on(from.1, to.1)));
+        }
+        wait(700);
+        post(WM_LBUTTONUP, 0, to);
+        wait(900);
+        for what in ["a click opens it", "and another closes it, from the same spot"] {
+            step(what);
+            post(WM_LBUTTONUP, 0, from);
+            wait(1300);
+        }
+        if right("a right click on it", Some(from)) && let Some(at) = look(|s| s.acts.iter().find(|a| a.0 == Act::Thing(Do::Undo)).map(|a| (a.1.x + a.1.w / 2.0, a.1.y + a.1.h / 2.0))) {
+            step("Undo folder: its apps are pins again");
+            post(WM_MOUSEMOVE, 0, at);
+            wait(350);
+            post(WM_LBUTTONUP, 0, at);
+            wait(1000);
+        }
+    }
     right("a right click on a pin", look(|s| s.pin));
     // (`look` also tells what the menu over it offers.)
     let entry = look(|s| s.acts.iter().find(|a| a.0 == Act::Thing(Do::UnpinStart)).map(|a| (a.1.x + a.1.w / 2.0, a.1.y + a.1.h / 2.0)));
@@ -427,8 +425,9 @@ mod tests {
 
     #[test]
     fn what_reaches_the_pc_is_asked_and_the_rest_is_only_kept() {
-        let all = [Do::Open, Do::Elevate, Do::Place, Do::PinStart, Do::UnpinStart, Do::PinBar, Do::UnpinBar, Do::Unlist, Do::Uninstall, Do::Empty];
+        let all = [Do::Open, Do::Elevate, Do::Place, Do::PinStart, Do::UnpinStart, Do::PinBar, Do::UnpinBar, Do::Unlist, Do::Uninstall, Do::Empty, Do::Rename, Do::Undo];
         let asked: Vec<Ask> = all.into_iter().filter_map(|what| asks(what, "a.exe")).collect();
+        assert!(all.iter().filter(|what| matches!(what, Do::Open | Do::Rename | Do::Undo)).all(|what| asks(*what, "folder:1\na\nb").is_none()), "a folder is lumbak's own");
         assert_eq!(asked, [Ask::Start("a.exe".into()), Ask::Elevate("a.exe".into()), Ask::Place("a.exe".into()), Ask::Open("ms-settings:appsfeatures"), Ask::Empty]);
     }
 
@@ -471,12 +470,6 @@ mod tests {
         start
     }
 
-    #[test]
-    fn a_pin_is_followed_to_its_new_place() {
-        let had = start(&["a", "b", "c"]).pins;
-        let now = start(&["b", "c", "d"]);
-        assert_eq!([0, 1, 2].map(|i| moved(i, &had, &now)), [None, Some(0), Some(1)]);
-    }
 
     #[test]
     fn only_starting_what_can_be_elevated_is_asked_as_administrator() {

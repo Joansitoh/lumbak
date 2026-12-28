@@ -576,13 +576,17 @@ fn moved(pins: &mut State, keep: Option<&std::path::Path>) {
 fn start_has(bars: &mut [Bar], painter: &Painter, start: &mut Start, pins: &State) -> Result<bool> {
     let Some(bar) = bars.iter_mut().find(|b| b.starting()) else { return Ok(false) };
     start.on_bar(pins);
-    bar.start_pinned(painter, start, &pins.start_pins())?;
+    bar.start_pinned(painter, start, &pins.start_buttons())?;
     Ok(bar.start_in_pill())
 }
 
 /// Something of the Start menu is pinned, unpinned or taken off a list, and that is kept (in a trial, only in a folder of its
 /// own); and the menu shows it. As [`start_has`], whether that is in the main pill.
 fn start_keep(bars: &mut [Bar], painter: &Painter, start: &mut Start, (pins, keep): (&mut State, Option<&std::path::Path>), what: Do, key: &str, trial: bool) -> Result<bool> {
+    if let Do::Open | Do::Rename = what {
+        start.turn(key, what == Do::Rename); // (a folder of its pins)
+        return start_has(bars, painter, start, pins);
+    }
     if what == Do::Unlist {
         start.unlist(key, keep.is_some());
     } else {
@@ -598,11 +602,12 @@ fn start_keep(bars: &mut [Bar], painter: &Painter, start: &mut Start, (pins, kee
     start_has(bars, painter, start, pins)
 }
 
-/// The button came up on bar `i`. If a pin of its Start menu was dragged, that is their order, and it is kept as [`start_keep`] does.
-/// Whether one was: then this was no click.
-fn start_ordered(bar: &mut Bar, start: &Start, pins: &mut State, keep: Option<&std::path::Path>) -> Result<bool> {
-    let Some(order) = bar.drop_pin(start)? else { return Ok(false) };
-    lumbak_core::state::order_start(pins, &order);
+/// The button came up on bar `i`. If a pin of its Start menu was dragged, they are kept in that order, and in those folders, as
+/// [`start_keep`] does. Whether one was: then this was no click.
+fn start_ordered(bar: &mut Bar, painter: &Painter, start: &mut Start, pins: &mut State, keep: Option<&std::path::Path>) -> Result<bool> {
+    let Some(own) = bar.drop_pin(painter, start)? else { return Ok(false) };
+    lumbak_core::state::on_start(pins, |now| (now.pins, now.folders) = (own.pins, own.folders));
+    start.on_bar(pins);
     keep_seen(pins, keep);
     Ok(true)
 }
@@ -1823,10 +1828,11 @@ fn take_keys(wants: Wants) {
 /// The pill grows into its panel, and the Start menu comes in it if they are one thing.
 fn home(bar: &mut Bar, engine: &Engine, painter: &Painter, start: &mut Start, pins: &State, mind: &mut Mind, icons: &mut Icons) -> Result<()> {
     mind.month = None;
-    bar.start_room(start, &pins.start_pins());
+    start.on_bar(pins);
+    bar.start_room(start, &pins.start_buttons());
     mind.home(|home| bar.head(painter, home, icons))?;
     bar.open(Some(Panel::Home))?;
-    if bar.start_in_pill() { bar.start(engine, painter, start, &pins.start_pins()) } else { Ok(()) }
+    if bar.start_in_pill() { bar.start(engine, painter, start, &pins.start_buttons()) } else { Ok(()) }
 }
 
 /// The button came up on bar `i`. If it held the line of what is playing, that goes on from there: it shows so before its
@@ -1906,7 +1912,7 @@ fn seek(there: Played, mind: &mut Mind, fake: bool, trial: bool) {
 /// The Start menu opens on that bar, of the kind the user chose, once `start_asked` says so.
 fn start_menu(bar: &mut Bar, engine: &Engine, painter: &Painter, start: &mut Start, pins: &State, mind: &mut Mind, icons: &mut Icons) -> Result<()> {
     start.on_bar(pins);
-    if bar.start_in_pill() { home(bar, engine, painter, start, pins, mind, icons) } else { bar.start(engine, painter, start, &pins.start_pins()) }
+    if bar.start_in_pill() { home(bar, engine, painter, start, pins, mind, icons) } else { bar.start(engine, painter, start, &pins.start_buttons()) }
 }
 
 /// The Start menu was asked for on bar `i`: whatever is out on any goes, for it to open (true); or, open there
@@ -3921,7 +3927,7 @@ fn run() -> Result<()> {
                     Event::Away(_) | Event::Menu(..) => true,
                     _ => false,
                 } {
-                    folders::named(&mut bars[i], &painter, &mut pins, keep, true)?;
+                    folders::named(&mut bars[i], &painter, &mut start, &mut pins, keep, true)?;
                 }
                 // What is dragged along the bar has the pointer before the rest.
                 let order = (chosen.order, chosen.order_cuts);
@@ -3941,7 +3947,7 @@ fn run() -> Result<()> {
                             if bars[i].drop_slider()? {
                                 tune(&mut bars, &painter, heard, &tuned, leaving)?; // (a tile goes back)
                             }
-                            start_ordered(&mut bars[i], &start, &mut pins, keep)?;
+                            start_ordered(&mut bars[i], &painter, &mut start, &mut pins, keep)?;
                             bars[i].tray_lost();
                         } else if bars[i].drag_pin(&painter, &mut start, (x, y))? {
                             continue;
@@ -4192,7 +4198,7 @@ fn run() -> Result<()> {
                     // The open folder's name, while it is written.
                     Event::Key(_, key) if bars[i].naming() => {
                         if let 0x0D | 0x1B /* Enter, Esc */ = key {
-                            folders::named(&mut bars[i], &painter, &mut pins, keep, key == 0x0D)?;
+                            folders::named(&mut bars[i], &painter, &mut start, &mut pins, keep, key == 0x0D)?;
                         }
                     }
                     Event::Char(_, unit) if bars[i].naming() => match unit {
@@ -4321,7 +4327,7 @@ fn run() -> Result<()> {
                             let is = f32::from(chosen.quick_black) / 100.0;
                             quick::dress(Spot::Black, is, &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?;
                         }
-                        if start_ordered(&mut bars[i], &start, &mut pins, keep)? {
+                        if start_ordered(&mut bars[i], &painter, &mut start, &mut pins, keep)? {
                             continue;
                         }
                         // A slider was held: the button coming up is no click.

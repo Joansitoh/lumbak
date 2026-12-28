@@ -169,6 +169,7 @@ impl Start {
     /// The bar has these pins now, for what is beside what is found to say which it can have.
     pub fn on_bar(&mut self, pins: &lumbak_core::state::State) {
         self.on_bar = pins.pins.clone();
+        self.folding.all = pins.start_folders().to_vec();
     }
 }
 

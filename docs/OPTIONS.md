@@ -184,7 +184,7 @@ Windows' own words, positive switches, no hint that repeats its label.
 
 What is put in order by hand has no place in the settings: the order of the bar and of the pins, the tray's icons and
 their drawer, the folders; and in the Start menu, by a right click, its own pins (`start_pins` in `state.toml`: the bar's until one
-is changed there), those of Windows' own Start taken off it (`windows_start_off`; pinned there anew, they show again) and the apps that are not to be among the most used (`unlisted` in `started.toml`). To have one back in that list,
+is changed there) and their folders (`start_folder_N` and `start_folders`, as the bar's `folder_N` and `folders`), those of Windows' own Start taken off it (`windows_start_off`; pinned there anew, they show again) and the apps that are not to be among the most used (`unlisted` in `started.toml`). To have one back in that list,
 its line is taken out of the file: there is no button for it yet.
 The Start menu's blocks (`start_blocks` in `settings.toml`: empty, it is as it comes) are arranged in the menu itself, with the pencil in its foot, as the quick
 settings are: which there are, where, how big, the twenty templates (each brings its own width), and the way back to how it comes. How wide the menu is, in columns (`wide 18` in the same list), is there too, by

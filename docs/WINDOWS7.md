@@ -216,6 +216,7 @@ notifications that come by themselves are Windows' own.
 
 Folders of apps (ours: Windows 7 had none) are the ones of the other looks: on the bar, a button with the frames of its windows and the light of its
 icons' colour; open, a white box in a frame of glass, as the volume's, with the name in blue over a line and a frame around the apps that are open.
+In the Start menu, whose list of pins had none either, there are none: each app of a folder has its own row, in the folder's place.
 
 To see it: `--trial --data <folder> --fake-flat` with `look = "windows7"` in the folder's settings, and `--fake-flyouts`, all of it or
 `volume`, `network`, `power`, `calendar` or `notes` alone; `--fake-start` for the Start menu; the pictures, with `LUMBAK_SHOTS=<folder>` and `cargo test -p lumbak -- aero frame7 start7 menu7`.

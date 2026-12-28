@@ -4,7 +4,7 @@ use super::*;
 use bar::Pulled;
 use hand::Room;
 use lumbak_compose::Shape;
-use lumbak_core::folders;
+use lumbak_core::{folders, state};
 use std::path::Path;
 use switch::Room as Tools;
 
@@ -25,13 +25,20 @@ pub fn rename(room: &mut Tools, i: usize, folder: &str, apps: &Apps, opened: &mu
 }
 
 /// It has been written: `kept`, or it is as it was. It is saved in `keep` (none: nowhere).
-pub fn named(bar: &mut Bar, painter: &Painter, pins: &mut State, keep: Option<&Path>, kept: bool) -> Result<()> {
-    let Some((folder, name)) = bar.name_done(painter, kept)? else { return Ok(()) };
-    if folders::rename(pins, &folder, &name) {
+/// (One of the Start menu's, `start` is told.)
+pub fn named(bar: &mut Bar, painter: &Painter, start: &mut bar::Start, pins: &mut State, keep: Option<&Path>, kept: bool) -> Result<()> {
+    let on_start = bar.naming_start();
+    let said = if on_start { bar.start_named(start, kept)? } else { bar.name_done(painter, kept)? };
+    let Some((folder, name)) = said else { return Ok(()) };
+    if if on_start { state::on_start(pins, |own| folders::rename(own, &folder, &name)) } else { folders::rename(pins, &folder, &name) } {
         bar::own_icons::renamed(pins);
         if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| pins.save(dir))) {
             eprintln!("lumbak: the folder's name wasn't saved: {e}");
         }
+    }
+    if on_start {
+        start.on_bar(pins);
+        bar.start_pinned(painter, start, &pins.start_buttons())?;
     }
     Ok(())
 }
