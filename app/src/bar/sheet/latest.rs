@@ -7,7 +7,7 @@
 use super::tour::{self, Frame, Lookout, Mood};
 use super::welcome::{Held, turn};
 use super::*;
-use lumbak_compose::{Foothold, Halo, Puppet, moves};
+use lumbak_compose::{Foothold, Puppet, moves};
 use scene::{Ink, Slide};
 
 mod scene;
@@ -116,17 +116,24 @@ fn title() -> String {
     crate::say(format!("What's new in lumbak {version}"), format!("Novedades de lumbak {version}"))
 }
 
-/// The changes of that section, under each of its headings. (What is bold there is only said.)
+/// Whether who saw what is new in `version` has seen this too: what is told is the same in 2.1.0 and in 2.1.4.
+pub fn seen(version: &str) -> bool {
+    let of = |version: &str| version.rsplit_once('.').map(|v| v.0.to_string());
+    of(version).is_some_and(|it| of(edition()) == Some(it))
+}
+
+/// The changes of that version, and of those before it with the same two first numbers, under each heading. (What is bold
+/// there is only said.)
 fn changes() -> Vec<(&'static str, Vec<String>)> {
-    let mut all: Vec<(&str, Vec<String>)> = Vec::new();
-    for line in NOTES.lines().skip_while(|line| !line.starts_with("## ")).skip(1).take_while(|line| !line.starts_with("## ")) {
+    let (mut all, mut on) = (["New", "Improved", "Fixed"].map(|name| (name, Vec::new())), None);
+    for line in NOTES.lines() {
         if let Some(name) = line.strip_prefix("### ") {
-            all.push((name.trim(), Vec::new()));
-        } else if let (Some(what), Some((_, some))) = (line.strip_prefix("- "), all.last_mut()) {
-            some.push(what.trim().replace("**", ""));
+            on = all.iter().position(|(one, _)| *one == name.trim());
+        } else if let (Some(what), Some(on)) = (line.strip_prefix("- "), on) {
+            all[on].1.push(what.trim().replace("**", ""));
         }
     }
-    all
+    all.into_iter().filter(|(_, some)| !some.is_empty()).collect()
 }
 
 /// What there is to click, by its number in `Body::leaves`. The names are the last: they are only on the first page.
@@ -235,7 +242,6 @@ struct Stage {
     slide: Slide,
     words: Surface,
     puppet: Option<Puppet>,
-    halo: Option<Halo>,
 }
 
 impl Stage {
@@ -247,22 +253,12 @@ impl Stage {
         let at = scene::stands(HOT[on], scale);
         // (Painted for the biggest it is.)
         let puppet = tour::character(painter, scene::stands(Hot::Lumbi, scale).side, at, moves())?;
-        let halo = puppet.halo(painter, 3.0 * scale, accent::LIVE)?;
         let inside = back.visual().Children()?;
         for visual in [slide.ground.visual(), slide.back.visual(), words.visual()] {
             inside.InsertAtTop(visual)?;
         }
         inside.InsertAtTop(puppet.visual())?;
-        let stage = Stage { back, slide, words, puppet: Some(puppet), halo: Some(halo) };
-        stage.hears(HOT[on])?;
-        Ok(stage)
-    }
-
-    /// The line around it, as when it listens: only while it is about itself.
-    fn hears(&self, on: Hot) -> Result<()> {
-        let Some(halo) = &self.halo else { return Ok(()) };
-        halo.show(if on == Hot::Lumbi { 1.0 } else { 0.0 })?;
-        if moves() { halo.swell((on == Hot::Lumbi).then_some((1.05, 1500))) } else { Ok(()) }
+        Ok(Stage { back, slide, words, puppet: Some(puppet) })
     }
 
     fn words(painter: &Painter, on: usize, scale: f32, ink: &Ink) -> Result<Surface> {
@@ -294,15 +290,13 @@ impl Stage {
             }
         }
         let (old, said) = (std::mem::replace(&mut self.slide, slide), std::mem::replace(&mut self.words, words));
-        self.hears(HOT[to])?;
         let at = scene::stands(HOT[to], scale);
         if !moves() {
             // (Still, it is another one there.)
             let puppet = tour::character(painter, scene::stands(Hot::Lumbi, scale).side, at, false)?;
-            self.halo = Some(puppet.halo(painter, 3.0 * scale, accent::LIVE)?);
             inside.InsertAtTop(puppet.visual())?;
             self.puppet = Some(puppet);
-            return self.hears(HOT[to]).map(|_| Vec::new());
+            return Ok(Vec::new());
         }
         // (The new ground comes through the old one, which is there until it has.)
         self.slide.ground.visual().SetOpacity(0.0)?;
@@ -794,7 +788,9 @@ mod tests {
     fn the_newest_changes_are_this_versions() {
         assert_eq!(edition(), env!("CARGO_PKG_VERSION"), "the top section of CHANGELOG.md is not of the version in Cargo.toml");
         let all = changes();
-        assert!(!all.is_empty() && all.iter().all(|(name, some)| ["New", "Improved", "Fixed"].contains(name) && !some.is_empty()));
+        assert!(!all.is_empty());
+        assert!(NOTES.lines().filter_map(|line| line.strip_prefix("### ")).all(|name| ["New", "Improved", "Fixed"].contains(&name)));
+        assert!(seen(edition()) && !seen("") && !seen("1.9.0"));
         assert!(all.iter().flat_map(|c| &c.1).all(|what| !what.contains("**") && !what.starts_with('-')));
     }
 

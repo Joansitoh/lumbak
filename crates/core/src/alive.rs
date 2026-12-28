@@ -22,8 +22,8 @@ pub struct Beat {
 }
 
 /// The pointer moves, it is still, and nobody is there.
-const MOVING: u32 = 125;
-const STILL: u32 = 900;
+const MOVING: u32 = 60;
+const STILL: u32 = 250;
 const DOZING: u32 = 1500;
 /// How long the pointer is asked for that often once it has stopped, and until the eyes leave it, ms.
 const TAIL: u64 = 600;
@@ -108,7 +108,7 @@ mod tests {
         assert_eq!(gaze((900.0, -500.0)), gaze((903.0, -498.0)));
     }
 
-    /// Asked often only while it moves; and still, no more than some once a second.
+    /// Asked often only while it moves; and still, some four times a second: the eyes have to be on it as it sets off.
     #[test]
     fn a_still_pointer_is_hardly_asked_for() {
         let mut alive = Alive::new(0);
@@ -119,7 +119,7 @@ mod tests {
             now += u64::from(alive.beat(now, (2, 1), 2, true).next);
             asked += 1;
         }
-        assert!(asked < 75, "{asked} in a minute");
+        assert!(asked < 260, "{asked} in a minute");
         assert!(alive.beat(now, (3, 1), 3, true).looks);
     }
 

@@ -44,20 +44,25 @@ pub(super) fn character(painter: &Painter, side: f32, at: Foothold, moves: bool)
     Puppet::new(painter, side, Color { A: 255, ..PANE }, at, life.as_ref().map(|(idle, sleep)| (idle, sleep)))
 }
 
-/// The pointer while it is out of the window: Windows says nothing of it, so it is asked for some 20 times a second, and
-/// the eyes glide from one answer to the next. Only while a tour is open, seen, and the pointer is somewhere else.
+/// The pointer while it is out of the window: Windows says nothing of it, so it is asked for some 60 times a second while it
+/// moves, and ten while it doesn't. Only while a tour is open, seen, and the pointer is somewhere else.
 #[derive(Default)]
 pub(super) struct Lookout {
     timer: usize,
     last: POINT,
+    /// How many times it was where it had been.
+    still: u32,
 }
 
 impl Lookout {
+    /// So many times still, it is asked for less often.
+    const ENOUGH: u32 = 40;
+
     /// The timer only turns the loop once: whoever has the tour asks [`Lookout::sees`] there. (A trial has a pointer of its own.)
     pub fn keep(&mut self, on: bool) {
         let on = on && !cfg!(test) && !TRIAL.load(Relaxed);
         if on && self.timer == 0 {
-            self.timer = unsafe { SetTimer(None, 0, 50, None) };
+            (self.timer, self.still) = (unsafe { SetTimer(None, 0, 15, None) }, 0);
         } else if !on && self.timer != 0 {
             unsafe { _ = KillTimer(None, std::mem::take(&mut self.timer)) };
         }
@@ -66,7 +71,16 @@ impl Lookout {
     /// Where it has moved to, in px of `window`.
     pub fn sees(&mut self, window: &Window) -> Option<(f32, f32)> {
         let mut at = POINT::default();
-        if self.timer == 0 || unsafe { GetCursorPos(&mut at) }.is_err() || std::mem::replace(&mut self.last, at) == at {
+        if self.timer == 0 || unsafe { GetCursorPos(&mut at) }.is_err() {
+            return None;
+        }
+        let moved = std::mem::replace(&mut self.last, at) != at;
+        // (The same timer, another wait.)
+        if moved && self.still >= Self::ENOUGH || !moved && self.still + 1 == Self::ENOUGH {
+            self.timer = unsafe { SetTimer(None, self.timer, if moved { 15 } else { 100 }, None) };
+        }
+        self.still = if moved { 0 } else { (self.still + 1).min(Self::ENOUGH) };
+        if !moved {
             return None;
         }
         let corner = window.at();

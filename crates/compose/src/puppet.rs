@@ -5,6 +5,7 @@ use crate::{Halo, Painter, Plate, Shape, Surface, Swing, Tint};
 use lumbak_core::gesture::{Gesture, Key};
 use lumbak_core::spring::Spring;
 use std::cell::{Cell, RefCell};
+use std::time::{Duration, Instant};
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
 use windows::UI::Color;
 use windows::UI::Composition::{AnimationDelayBehavior, AnimationIterationBehavior, CompositionEasingFunction, CompositionStrokeCap, Compositor, ContainerVisual, KeyFrameAnimation};
@@ -19,6 +20,9 @@ pub struct Puppet {
     /// Where it looks, and in Z how much it does. How opaque this is (nothing shows it) is how awake it is.
     aim: ContainerVisual,
     last: Cell<Option<(f32, f32)>>,
+    /// Since when, as far as the compositor was told; and until when the eyes are on their way to something far from the last.
+    since: Cell<Option<Instant>>,
+    goes: Cell<Option<Instant>>,
     /// It dozes off when it is left alone, by itself. Else whoever has it says when ([`Puppet::tended`]).
     alone: bool,
     /// Where its eyes were told to be, then, and what goes on for ever in what it plays.
@@ -55,7 +59,10 @@ impl Puppet {
     pub const HOP: u32 = 460;
     /// How long it is left alone before it dozes off, ms; and a pointer still, before it looks elsewhere.
     pub const DOZE: u32 = 10_000;
-    const BORED: u32 = 2600;
+    const BORED: u32 = 3000;
+    /// How long how much it looks is left as it was told; and how long its eyes take to something else.
+    const HELD: Duration = Duration::from_millis(500);
+    const TURN: Duration = Duration::from_millis(180);
     /// From its leap to where it lands, and until it is out of sight.
     pub const LANDS: u32 = 540;
     pub const LEAP: u32 = 900;
@@ -86,7 +93,7 @@ impl Puppet {
         let k = at.side / side;
         bearer.SetOffset(Vector3 { X: at.mid, Y: at.foot, Z: 0.0 })?;
         bearer.SetScale(Vector3 { X: k, Y: k, Z: 1.0 })?;
-        let puppet = Puppet { bearer, side, figure, aim, last: Cell::new(None), alone, gaze: Cell::default(), loops: RefCell::default() };
+        let puppet = Puppet { bearer, side, figure, aim, last: Cell::new(None), since: Cell::new(None), goes: Cell::new(None), alone, gaze: Cell::default(), loops: RefCell::default() };
         puppet.stir()?;
         Ok(puppet)
     }
@@ -110,16 +117,43 @@ impl Puppet {
 
     /// The eyes lead the line. The compositor knows where the character is, even in mid-air. (One that stays where it is
     /// is looked at for a while, and then it goes back to its own things.)
+    ///
+    /// A pointer that moves is where it is, with no animation of ours: one begun again at each of its moves never gets past its
+    /// first frame, and the eyes would wait for it to stop.
     pub fn watch(&self, point: Option<(f32, f32)>) -> Result<()> {
+        let now = Instant::now();
+        if point.is_some() && self.goes.get().is_some_and(|until| now < until) {
+            return Ok(());
+        }
         let was = self.last.replace(point);
         if was == point {
             return Ok(());
         }
         let comp = self.bearer.Compositor()?;
-        let way = comp.CreateVector3KeyFrameAnimation()?;
-        let (x, y) = point.or(was).unwrap_or_default();
         let ease = comp.CreateCubicBezierEasingFunction(Vector2 { X: 0.12, Y: 0.7 }, Vector2 { X: 0.25, Y: 1.0 })?;
-        let key = |ms: u32, z| way.InsertKeyFrameWithEasingFunction(ms as f32 / (Self::BORED + 500) as f32, Vector3 { X: x, Y: y, Z: z }, &ease);
+        if let Some((x, y)) = point {
+            let to = Vector3 { X: x, Y: y, Z: 0.0 };
+            // (Something else to look at, and not a pointer on its way.)
+            let far = was.is_some_and(|(a, b)| (x - a).abs().max(y - b).abs() > self.side) && self.since.get().is_none_or(|at| now - at > Self::HELD);
+            if self.goes.replace(far.then(|| now + Self::TURN)).is_some() {
+                self.aim.StopAnimation(h!("CenterPoint"))?;
+            }
+            if far {
+                let way = comp.CreateVector3KeyFrameAnimation()?;
+                way.InsertKeyFrameWithEasingFunction(1.0, to, &ease)?;
+                way.SetDuration(TimeSpan { Duration: Self::TURN.as_nanos() as i64 / 100 })?;
+                self.aim.StartAnimation(h!("CenterPoint"), &way)?;
+            } else {
+                self.aim.SetCenterPoint(to)?;
+            }
+        }
+        // How much it looks: told again now and then while the pointer moves, for the same reason.
+        if point.is_some() && self.since.get().is_some_and(|at| now - at < Self::HELD) {
+            return Ok(());
+        }
+        self.since.set(point.map(|_| now));
+        let way = comp.CreateScalarKeyFrameAnimation()?;
+        let key = |ms: u32, z| way.InsertKeyFrameWithEasingFunction(ms as f32 / (Self::BORED + 500) as f32, z, &ease);
         if point.is_some() {
             key(160, 1.0)?;
             key(Self::BORED, 1.0)?;
@@ -129,7 +163,7 @@ impl Puppet {
         }
         key(Self::BORED + 500, 0.0)?;
         way.SetDuration(TimeSpan { Duration: i64::from(Self::BORED + 500) * 10_000 })?;
-        self.aim.StartAnimation(h!("Offset"), &way)
+        self.aim.StartAnimation(h!("Offset.Z"), &way)
     }
 
     /// The eyes of a [tended](Puppet::tended) one go there and stay, whatever it stands on does: -1 to 1 of their way, to the
@@ -142,7 +176,7 @@ impl Puppet {
             let spring = self.bearer.Compositor()?.CreateSpringScalarAnimation()?;
             spring.SetFinalValue(&PropertyValue::CreateSingle(goes[n])?.cast::<IReference<f32>>()?)?;
             spring.SetDampingRatio(0.95)?;
-            spring.SetPeriod(TimeSpan { Duration: 450_000 })?;
+            spring.SetPeriod(TimeSpan { Duration: 600_000 })?;
             self.aim.StartAnimation(name, &spring)?;
         }
         Ok(())
@@ -163,15 +197,6 @@ impl Puppet {
         way.SetDelayTime(TimeSpan { Duration: i64::from(wait) * 10_000 })?;
         way.SetDuration(TimeSpan { Duration: 10_000 })?;
         self.figure.parts.iter().filter(|(name, _)| *name == "face").try_for_each(|(_, face)| face.StartAnimation(h!("Opacity"), &way))
-    }
-
-    /// A line around all of it, of its shape and that thick, which goes with it. Not to be seen until it is told.
-    pub fn halo(&self, painter: &Painter, px: f32, tint: Tint) -> Result<Halo> {
-        let (k, air) = (self.side / 32.0, 2.4);
-        let (w, h) = ((24.0 + 2.0 * air) * k + 2.0 * px, (FOOT - 10.0 + 2.0 * air) * k + 2.0 * px);
-        let halo = Halo::new(painter, (16.0 * k, (FOOT + 10.0) / 2.0 * k), (w, h, (2.7 + air) * k + px), px, tint)?;
-        self.figure.stage.visual().Children()?.InsertAtBottom(halo.visual())?;
-        Ok(halo)
     }
 
     /// A light at the corner of its face, that many px across, which goes with it. Not to be seen until it is told.
@@ -422,8 +447,8 @@ impl Figure {
                     // (A tended one is told the place itself.)
                     "eyes" if !alone => "Lerp(rest.Offset, Vector3(aim.Offset.X*5-4, aim.Offset.Y*1.7, 0)*k, aim.Offset.Z)",
                     "line" if !alone => "Lerp(rest.Offset, Vector3(aim.Offset.X*4-4, 0, 0)*k, aim.Offset.Z)",
-                    "eyes" => "Lerp(rest.Offset, Vector3(Clamp((aim.Offset.X-body.Offset.X)*0.035,-3,5)-4, Clamp((aim.Offset.Y-body.Offset.Y+8*k*body.Scale.Y)*0.018,-1.7,1.7), 0)*k, aim.Offset.Z)",
-                    "line" => "Lerp(rest.Offset, Vector3(Clamp((aim.Offset.X-body.Offset.X)*0.021,-4,4)-4,0,0)*k, aim.Offset.Z)",
+                    "eyes" => "Lerp(rest.Offset, Vector3(Clamp((aim.CenterPoint.X-body.Offset.X)*0.035,-3,5)-4, Clamp((aim.CenterPoint.Y-body.Offset.Y+8*k*body.Scale.Y)*0.018,-1.7,1.7), 0)*k, aim.Offset.Z)",
+                    "line" => "Lerp(rest.Offset, Vector3(Clamp((aim.CenterPoint.X-body.Offset.X)*0.021,-4,4)-4,0,0)*k, aim.Offset.Z)",
                     _ => "rest.Offset",
                 };
                 // Asleep it breathes deeper, and neither blinks nor looks around.
@@ -571,6 +596,15 @@ mod tests {
         let left = eyes(10.0, "eyes-left")?;
         let right = eyes(390.0, "eyes-right")?;
         assert!(left < 195 && right > 220, "{left} {right}");
+        // On its way, a move every few ms, they are with it and not where it began.
+        eyes(10.0, "eyes-left-again")?;
+        for x in (10..=390).step_by(10) {
+            puppet.watch(Some((x as f32, 92.0)))?;
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let going = seen(&all, 400, 180, 1)?;
+        let dark = (138..262).filter(|x| going.at(*x, 92)[2] < 64).collect::<Vec<_>>();
+        assert!(dark.iter().sum::<i32>() / dark.len() as i32 > 220, "they waited for it to stop: {dark:?}");
         // Its foot ends where it is taken, from the middle of a hop too: the line is there, and nothing where it was.
         puppet.hop(&[Foothold { mid: 90.0, ..at }], 0)?;
         seen(&all, 400, 180, 150)?;
@@ -597,8 +631,8 @@ mod tests {
         assert_eq!(lumbak_core::svg::path(HEAD).unwrap().iter().filter(|step| matches!(step, lumbak_core::svg::Step::Close)).count(), 4);
     }
 
-    /// A tended one looks where it is told, plays what goes on for ever from the pose it is in, and dozes when it is told. The
-    /// line around it is there only if it is asked for; and its head can go, but not what it stands on.
+    /// A tended one looks where it is told, plays what goes on for ever from the pose it is in, and dozes when it is told. Its
+    /// head can go, but not what it stands on.
     #[test]
     fn a_tended_one_does_as_it_is_told() -> Result<()> {
         let engine = Engine::new()?;
@@ -609,7 +643,6 @@ mod tests {
         let (sleep, loading) = (lumbak_core::gesture::read(include_str!("../../../assets/brand/transparent/sleep.svg")).unwrap(), lumbak_core::gesture::read(include_str!("../../../assets/brand/transparent/loading.svg")).unwrap());
         let puppet = Puppet::tended(&painter, at.side, Color { A: 255, R: 0, G: 0, B: 0 }, at, &sleep)?;
         all.Children()?.InsertAtTop(puppet.visual())?;
-        let halo = puppet.halo(&painter, 6.0, Color { A: 255, R: 255, G: 0, B: 0 }.into())?;
         let shot = |name: &str, ms| -> Result<crate::Shot> {
             let frame = seen(&all, 400, 180, ms)?;
             frame.keep(name).map_err(windows::core::Error::from)?;
@@ -619,13 +652,10 @@ mod tests {
             let dark = (138..262).filter(|x| frame.at(*x, 92)[2] < 64).collect::<Vec<_>>();
             dark.iter().sum::<i32>() / dark.len().max(1) as i32
         };
-        let red = |frame: &crate::Shot| frame.px.iter().filter(|px| px[2] > 180 && px[1] < 60).count();
         let ahead = shot("tended-ahead", 400)?;
         puppet.look(Some((-1.0, 0.0)))?;
-        halo.show(1.0)?;
         let left = shot("tended-left", 500)?;
         assert!(eyes(&ahead) > 215 && eyes(&left) < 185, "{} {}", eyes(&ahead), eyes(&left));
-        assert!(red(&ahead) == 0 && red(&left) > 1500, "{}", red(&left));
         // (Loading starts at the far left: from ahead, it isn't there at once.)
         puppet.look(None)?;
         shot("tended-back", 500)?;

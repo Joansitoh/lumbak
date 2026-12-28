@@ -520,7 +520,7 @@ fn welcomed(pins: &mut State, keep: Option<&std::path::Path>) {
 
 /// What is new comes, and not by itself again until there is a newer version.
 fn show_news(latest: &mut Option<Latest>, engine: &Engine, painter: &Painter, on: RECT, pins: &mut State, keep: Option<&std::path::Path>) -> Result<()> {
-    if pins.news_seen != bar::latest::edition() {
+    if !bar::latest::seen(&pins.news_seen) {
         pins.news_seen = bar::latest::edition().into();
         keep_seen(pins, keep);
     }
@@ -2104,7 +2104,7 @@ fn run() -> Result<()> {
     }
     let old = if has("--fake-moved") { Some((Old::default(), bar::moved::made_up())) } else if placed && !pins.moved { found(&chosen) } else { None };
     // What is new, to who had another version before: to who is new here, or comes from the old lumbak, all of it is.
-    let mut news = has("--fake-news") || placed && !tour && old.is_none() && pins.news_seen != bar::latest::edition();
+    let mut news = has("--fake-news") || placed && !tour && old.is_none() && !bar::latest::seen(&pins.news_seen);
     if tour || old.is_some() {
         pins.news_seen = bar::latest::edition().into(); // (written with their own answer)
     }
@@ -2706,6 +2706,7 @@ fn run() -> Result<()> {
                 if listening {
                     sound.play(&steps, levels::STEP)?;
                 }
+                continue; // (fifteen times a second, and nothing in it for anybody else)
             } else if m.hwnd.is_invalid() && m.message == WM_SOUNDS {
                 cards.came(&mut bars, &painter)?;
                 if let Some((app, volume)) = turned.came() {
