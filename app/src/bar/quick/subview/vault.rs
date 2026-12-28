@@ -7,9 +7,11 @@
 //! it, nor a name, only which entry it is ([`At::tag`]) and which time it was shown. At most one is shown, and not for long. A
 //! vault that locks takes its rows, its index and its pictures with it. Nothing here is printed, nor could be: [`Act`] has only
 //! places and kinds.
+mod making;
 mod menu;
 mod page;
 
+pub use making::{Set, recipe};
 pub(in crate::bar) use page::Bit;
 
 use super::form::{CORNER, HUES, IN, WARNS};
@@ -20,8 +22,9 @@ use lumbak_core::pill::Code;
 use lumbak_core::vault::lock::After;
 use lumbak_core::vault::find::{self, At, Group, Index};
 use lumbak_core::vault::{Ask, COPIED, Entry as Item, Fail, Field, Held, Kind as Of, Secret, Server, Stage, Step, Told as Vault, make};
+use lumbak_core::vault::make::{Recipe, What};
 use lumbak_platform::hello::Click;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::hash::RandomState;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{LazyLock, Mutex, PoisonError};
@@ -69,8 +72,6 @@ const LAST: u64 = 5;
 const OFFERED: Duration = Duration::from_secs(60);
 /// What is gone from the page may still be fading: until then no capture has it.
 const FADES: Duration = Duration::from_millis(600);
-/// How long a new password is, to begin with.
-const LONG_ENOUGH: usize = 20;
 
 /// Which entry is which, in this run of the program and no other.
 static SEED: LazyLock<RandomState> = LazyLock::new(RandomState::new);
@@ -138,6 +139,9 @@ pub enum Slot {
     Step,
     Id,
     Key,
+    /// The user's own address, and their domain, that a name for an account is made of.
+    Address,
+    Domain,
 }
 
 /// What a click in the subview does.
@@ -164,10 +168,10 @@ pub enum Act {
     Take(At, Field),
     Visit(At, usize),
     See(At),
-    /// A new password: the page, another one, one longer or shorter, and that one copied.
+    /// Something new: the page, another one, how it is made, and that one copied.
     Make,
     Another,
-    Longer(bool),
+    Set(Set),
     CopyMade,
     Sync,
     Lock,
@@ -187,12 +191,12 @@ impl Act {
             Act::Copy(_) => say("Copy", "Copiar"),
             Act::Eye(_) => say("Show or hide", "Mostrar u ocultar"),
             Act::Site(_) => say("Open the website", "Abrir el sitio web"),
-            Act::Make => say("New password", "Contraseña nueva"),
+            Act::Make => say("Make a password", "Crear una contraseña"),
+            Act::Set(set) => return set.called(),
             Act::Sync => say("Update now", "Actualizar ahora"),
             Act::Lock => say("Lock", "Cerrar con llave"),
             Act::Vaults => say("Your managers", "Tus gestores"),
-            Act::Longer(true) => say("Longer", "Más larga"),
-            Act::Longer(false) => say("Shorter", "Más corta"),
+
             _ => return None,
         })
     }
@@ -336,9 +340,11 @@ pub(in crate::bar) struct Desk {
     weaker: Option<u32>,
     /// The second step was left for the page before: that one goes no further.
     leaves: Option<u32>,
-    /// A new password, while its page is open; and how long.
+    /// What was made, while its page is open; what of the user's it is made of, never written down; and how high it has been, px.
     made: Option<(Secret, u32)>,
-    long: usize,
+    address: Line,
+    domain: Line,
+    room: Cell<f32>,
     /// How many times something was shown, copied or made; and how many the vaults were told anew: what was painted of before is of another.
     n: u32,
     epoch: u64,
@@ -389,7 +395,9 @@ impl Default for Desk {
             weaker: None,
             leaves: None,
             made: None,
-            long: LONG_ENOUGH,
+            address: Line::long(LONG),
+            domain: Line::long(LONG),
+            room: Cell::new(0.0),
             n: 0,
             epoch: 0,
             laid: None,
@@ -432,7 +440,7 @@ impl Desk {
         if !self.heard && self.told.is_empty() && self.laid.is_none() {
             return;
         }
-        *self = Desk { long: self.long, epoch: self.epoch, n: self.n, offer: self.offer, pill: self.pill.take(), homing: std::mem::take(&mut self.homing), lock: self.lock, veiled: self.veiled, fades: self.fades, #[cfg(test)] time: self.time, ..Desk::default() };
+        *self = Desk { epoch: self.epoch, n: self.n, offer: self.offer, pill: self.pill.take(), homing: std::mem::take(&mut self.homing), lock: self.lock, veiled: self.veiled, fades: self.fades, #[cfg(test)] time: self.time, ..Desk::default() };
     }
 
     /// What was going back to its row has got there.
@@ -573,6 +581,11 @@ impl Desk {
             Page::Connect => &[Slot::Email, Slot::Master],
             Page::Step => &[Slot::Step],
             Page::Key => &[Slot::Id, Slot::Key],
+            Page::Make => match self.makes_of() {
+                Some(Slot::Address) => &[Slot::Address],
+                Some(_) => &[Slot::Domain],
+                None => &[],
+            },
             _ => &[],
         }
     }
@@ -586,6 +599,8 @@ impl Desk {
             Slot::Step => &self.form.step,
             Slot::Id => &self.form.id,
             Slot::Key => &self.form.key,
+            Slot::Address => &self.address,
+            Slot::Domain => &self.domain,
         }
     }
 
@@ -603,6 +618,8 @@ impl Desk {
             Slot::Step => &mut self.form.step,
             Slot::Id => &mut self.form.id,
             Slot::Key => &mut self.form.key,
+            Slot::Address => &mut self.address,
+            Slot::Domain => &mut self.domain,
         })
     }
 
@@ -685,7 +702,7 @@ impl Desk {
         match self.page {
             Page::List | Page::Item | Page::Choose => say("Passwords", "Contraseñas").into(),
             Page::Unlock(id) => of(id),
-            Page::Make => say("New password", "Contraseña nueva").into(),
+            Page::Make => say("Make a new one", "Crear una nueva").into(),
             Page::Vaults => say("Your managers", "Tus gestores").into(),
             Page::Connect | Page::Step => BITWARDEN.into(),
             Page::Key => say("API key", "Clave de API").into(),
@@ -754,10 +771,6 @@ impl Desk {
         self.shown = if self.shown.is_some_and(|shown| shown.field == field) { None } else { Some(Shown { field, until: Instant::now() + SHOWN, n: self.n }) };
     }
 
-    fn makes(&mut self) {
-        self.n += 1;
-        self.made = make::password(self.long, lumbak_platform::cng::random).map(|made| (made, self.n));
-    }
 
     /// When something here changes by itself, if it does: a code, what is shown, what was copied.
     fn due(&self) -> Option<Duration> {
@@ -862,6 +875,8 @@ pub struct Seen {
     offer: Option<(At, Instant)>,
     code: Option<Code>,
     timer: usize,
+    /// How a new password is made, as it was last remembered.
+    recipe: Recipe,
 }
 
 /// What there is to tell after a turn of the loop.
@@ -871,9 +886,18 @@ pub struct Due {
     pub tell: bool,
     /// The pill: what it offers is another code, or nothing any more.
     pub code: Option<Option<Code>>,
+    /// How a new password is made, to be remembered: another way than before, once its page is left.
+    pub recipe: Option<String>,
 }
 
 impl Seen {
+    /// `recipe`: how the last one was made, as it was remembered.
+    pub fn new(recipe: &str) -> Seen {
+        let recipe = Recipe::read(recipe);
+        making::remember(recipe);
+        Seen { recipe, ..Seen::default() }
+    }
+
     pub fn ticks(&self, timer: usize) -> bool {
         self.timer != 0 && self.timer == timer
     }
@@ -898,6 +922,9 @@ impl Seen {
                 }
                 due.tell = views;
             }
+        }
+        if !bars.iter().any(|bar| bar.quick.vault.page == Page::Make) && std::mem::replace(&mut self.recipe, recipe()) != recipe() {
+            due.recipe = Some(recipe().line());
         }
         if !views {
             *PASTED.lock().unwrap_or_else(PoisonError::into_inner) = None;
@@ -1068,7 +1095,14 @@ impl Bar {
                 desk.seeks = true;
                 return None;
             }
-            0x25 | 0x27 if desk.page == Page::Make => return Some(Act::Longer(key == 0x27)),
+            0x25 | 0x27 if desk.page == Page::Make && slots.is_empty() => {
+                let count = match recipe().what {
+                    What::Password => making::Count::Long,
+                    What::Phrase => making::Count::Words,
+                    What::Name => return None,
+                };
+                return Some(Act::Set(Set::More(count, key == 0x27)));
+            }
             0x2E /* Delete */ => {
                 if desk.writes().is_some_and(|line| line.delete(words)) {
                     desk.typed();
@@ -1171,16 +1205,13 @@ impl Bar {
                 desk.makes();
             }
             Act::Another => desk.makes(),
-            Act::Longer(more) => {
-                let long = if more { desk.long + 1 } else { desk.long - 1 }.clamp(make::LEAST, make::MOST);
-                if std::mem::replace(&mut desk.long, long) != long {
-                    desk.makes();
-                }
-            }
+            Act::Set(set) => desk.sets(set),
             Act::CopyMade => {
                 if let Some((made, _)) = &desk.made {
-                    copies(Secret::new(made.text().into()), true);
-                    desk.said(None, Field::Password, true);
+                    // (A name for an account isn't a secret.)
+                    let hides = recipe().what != What::Name;
+                    copies(Secret::new(made.text().into()), hides);
+                    desk.said(None, if hides { Field::Password } else { Field::User }, hides);
                 }
             }
             Act::Sync => all(desk).into_iter().for_each(|id| vaults.asks(id, Ask::Sync, None)),
@@ -1223,6 +1254,9 @@ impl Desk {
         if self.form.on == Slot::Search && self.page == Page::List {
             (self.chosen, self.tops) = (0, true);
             self.search();
+        }
+        if self.page == Page::Make {
+            self.makes();
         }
     }
 

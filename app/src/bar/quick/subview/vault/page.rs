@@ -23,7 +23,7 @@ const COMES: u32 = 120;
 /// What an entry has: each with its name over it; the code; and a key at their end.
 const FIELD: f32 = 50.0;
 const CODED: f32 = 62.0;
-const PRESS: f32 = 34.0;
+pub(super) const PRESS: f32 = 34.0;
 /// A code, and the one after beside it, of that; and what empties.
 const DIGITS: f32 = 26.0;
 const AFTER: f32 = 0.6;
@@ -74,23 +74,26 @@ pub enum Bit {
     Goes(String),
     Button(String, bool),
     Slot(Slot),
-    /// Behind the server chosen, and each of the three.
-    Server,
-    Servers(usize),
-    /// The new password, by which one it is, and how long.
+    /// Behind the one chosen of some, by which these are; and each of them.
+    Among(u8),
+    One(u8, usize),
+    /// What was made, by which one it is, and what it is worth; how many of something; how long, along a line; and a choice of how it is made.
     Made(u32),
-    Long(usize),
+    Worth(make::Strength),
+    Many(making::Count, u8),
+    Track,
+    Turn(Set),
     /// A manager, and how it is.
     Vault(u32, String),
     Switch(u32),
     When(String),
 }
 
-fn key(bit: Bit) -> Key {
+pub(super) fn key(bit: Bit) -> Key {
     Key::Vault(bit)
 }
 
-fn said(text: &str) -> Key {
+pub(super) fn said(text: &str) -> Key {
     key(Bit::Said(text.into()))
 }
 
@@ -105,6 +108,8 @@ pub(super) fn hint(slot: Slot) -> (&'static str, &'static str) {
         Slot::Step => ("\u{E8D7}", say("The code", "El código")),
         Slot::Id => ("\u{E77B}", "client_id"),
         Slot::Key => (LOCK, "client_secret"),
+        Slot::Address => ("\u{E715}", say("Your e-mail address", "Tu dirección de correo")),
+        Slot::Domain => ("\u{E774}", say("Your domain, like example.com", "Tu dominio, como ejemplo.com")),
     }
 }
 
@@ -558,7 +563,7 @@ impl Bar {
     }
 
     /// How long what was copied stays there, from when it was. (Nothing for what isn't taken away.)
-    fn vault_rest(&self, painter: &Painter, laying: &mut Laying, copied: Copied, (x, y, side): (f32, f32, f32)) -> Result<()> {
+    pub(super) fn vault_rest(&self, painter: &Painter, laying: &mut Laying, copied: Copied, (x, y, side): (f32, f32, f32)) -> Result<()> {
         if !copied.hides {
             return Ok(());
         }
@@ -601,7 +606,7 @@ impl Bar {
     }
 
     /// A line to write in.
-    fn vault_line(&self, painter: &Painter, laying: &mut Laying, at: (f32, f32, f32), slot: Slot) -> Result<f32> {
+    pub(super) fn vault_line(&self, painter: &Painter, laying: &mut Laying, at: (f32, f32, f32), slot: Slot) -> Result<f32> {
         let desk = &self.quick.vault;
         self.form_line(painter, laying, (key(Bit::Slot(slot)), Spot::Vault(Act::Slot(slot))), at, hint(slot), (desk.line(slot), desk.form.on == slot && !desk.works()))
     }
@@ -664,29 +669,11 @@ impl Bar {
         Ok(self.form_card(painter, laying, key(Bit::Card(0)), (0.0, y + px(IN)))? - px(GAP))
     }
 
-    /// Which server it is on, and what glides behind the one that is.
-    fn vault_servers(&self, painter: &Painter, laying: &mut Laying, (x, y, w): (f32, f32, f32)) -> Result<f32> {
-        let (names, high) = (["bitwarden.com", "bitwarden.eu", crate::say("My server", "Mi servidor")], self.px(32.0));
-        let wide = (w / 3.0).floor();
-        let place = |n: usize| Shape { x: wide * n as f32, y: 0.0, w: wide, h: high, r: self.form_round(12.0) };
-        let part = laying.piece(key(Bit::Server), Shape { x, y, w, h: high, r: 0.0 }, |dc| fill(dc, Shape { x: 0.0, y: 0.0, w, h: high, r: self.form_round(12.0) }, RAISED))?;
-        if let Inside::Dots(plate) = &part.inside {
-            plate.go(place(self.quick.vault.form.server))?;
-        } else {
-            let plate = Plate::new(painter, place(self.quick.vault.form.server), Color { A: 46, ..WHITE })?;
-            part.piece.surface.visual().Children()?.InsertAtTop(plate.visual())?;
-            part.inside = Inside::Dots(plate);
-        }
-        let pen = self.dim.tinted(WHITE);
-        for (n, name) in names.into_iter().enumerate() {
-            let at = Shape { x: x + wide * n as f32, y, ..place(0) };
-            laying.spots.push((at, Spot::Vault(Act::Server(n))));
-            laying.piece(key(Bit::Servers(n)), at, |dc| {
-                let (tw, th) = pen.measure(name)?;
-                pen.draw(dc, name, ((wide - tw.min(wide)) / 2.0).round(), ((high - th) / 2.0).round(), wide)
-            })?;
-        }
-        Ok(y + high)
+    /// Which server it is on.
+    fn vault_servers(&self, painter: &Painter, laying: &mut Laying, at: (f32, f32, f32)) -> Result<f32> {
+        let names = ["bitwarden.com", "bitwarden.eu", crate::say("My server", "Mi servidor")];
+        let all: Vec<(&str, Act, bool)> = names.into_iter().enumerate().map(|(n, name)| (name, Act::Server(n), self.quick.vault.form.server == n)).collect();
+        self.vault_among(painter, laying, 0, at, &all)
     }
 
     /// One that is locked: nothing of what it has, but how it is opened.
@@ -812,7 +799,7 @@ impl Bar {
     }
 
     /// A key with only its sign, in the middle of something so `high`.
-    fn vault_press(&self, laying: &mut Laying, (x, y, high): (f32, f32, f32), act: Act, sign: &str, on: bool) -> Result<()> {
+    pub(super) fn vault_press(&self, laying: &mut Laying, (x, y, high): (f32, f32, f32), act: Act, sign: &str, on: bool) -> Result<()> {
         let at = Shape { x, y: y + ((high - self.px(PRESS)) / 2.0).round(), w: self.px(PRESS), h: self.px(PRESS), r: self.form_round(PRESS / 2.0) };
         laying.spots.push((at, Spot::Vault(act)));
         let pen = if sign == AWAY || sign == PLUS { self.quick.style.mark.tinted(WHITE) } else { self.glyph.clone() };
@@ -904,40 +891,6 @@ impl Bar {
         let tint = if late { LATE.into() } else { self.lit(false) };
         self.vault_dial(painter, laying, key(Bit::Dial(step, late)), (x, top + ((high - side) / 2.0).round(), side), (left.as_secs_f32() / each as f32, left), tint)?;
         Ok(y + px(CODED) + px(4.0))
-    }
-
-    /// A new password: how long, what it is, another one, and what copies it.
-    fn vault_make(&self, painter: &Painter, laying: &mut Laying) -> Result<f32> {
-        let (px, say, desk, (x, w)) = (|v: f32| self.px(v), crate::say::<&'static str>, &self.quick.vault, self.form_inside());
-        let (mut y, high) = (px(8.0), px(40.0));
-        let label = say("Characters", "Caracteres");
-        let lh = self.face.measure(label)?.1;
-        self.form_says(laying, said(label), (x, y + ((high - lh) / 2.0).round(), w / 2.0), label, &self.face)?;
-        // (Each in its place, whatever the number: they are pressed many times.)
-        let end = x + w - px(PRESS - 8.0);
-        self.vault_press(laying, (end, y, high), Act::Longer(true), PLUS, false)?;
-        self.vault_press(laying, (end - px(PRESS + 34.0), y, high), Act::Longer(false), "\u{E738}", false)?;
-        let (long, wide) = (desk.long.to_string(), px(34.0));
-        let (nw, nh) = self.face.measure(&long)?;
-        laying.piece(key(Bit::Long(desk.long)), Shape { x: end - wide, y: y + ((high - nh) / 2.0).round(), w: wide, h: nh, r: 0.0 }, |dc| self.face.draw(dc, &long, ((wide - nw) / 2.0).round(), 0.0, f32::MAX))?;
-        y += high + px(4.0);
-        if let Some((made, n)) = &desk.made {
-            let pen = self.form_pen(painter, 17.0)?;
-            let high = pen.high(made.text(), w, 6)?;
-            laying.piece(key(Bit::Made(*n)), Shape { x, y, w, h: high, r: 0.0 }, |dc| pen.write(dc, made.text(), (0.0, 0.0), w, 6))?;
-            y += high + px(14.0);
-        }
-        let half = ((w - px(GAP)) / 2.0).round();
-        let copied = desk.copied.filter(|copied| copied.tag.is_none());
-        let words = [say("Another one", "Otra"), if copied.is_some() { say("Copied", "Copiada") } else { say("Copy", "Copiar") }];
-        self.form_button(painter, laying, key(Bit::Button(words[0].into(), false)), (x, y, half), (words[0], false), Some(Spot::Vault(Act::Another)))?;
-        let (left, lit) = (x + half + px(GAP), copied.is_none());
-        let end = self.form_button(painter, laying, key(Bit::Button(words[1].into(), lit)), (left, y, half), (words[1], lit), Some(Spot::Vault(Act::CopyMade)))?;
-        if let Some(copied) = copied {
-            let side = px(DIAL - 4.0);
-            self.vault_rest(painter, laying, copied, (left + half - side - px(12.0), y + ((end - y - side) / 2.0).round(), side))?;
-        }
-        Ok(self.form_card(painter, laying, key(Bit::Card(0)), (0.0, end + px(IN)))? - px(GAP))
     }
 
     /// Every vault, with how it is, whether Windows Hello opens it, and what takes it from this PC; and at the end, another one.

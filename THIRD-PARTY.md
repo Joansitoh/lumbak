@@ -3,6 +3,11 @@
 The typeface lumbak writes with is [Inter](https://github.com/rsms/inter), Copyright 2020 The Inter Project Authors, under the
 SIL Open Font License 1.1 ([its text](assets/inter/OFL.txt)). It goes inside the program, whole and as it is published.
 
+The words of the phrases and usernames it makes up (`assets/words/eff-long.txt`) are the
+[EFF's long wordlist](https://www.eff.org/dice), Copyright Electronic Frontier Foundation, under the
+[Creative Commons Attribution 3.0 United States licence](https://creativecommons.org/licenses/by/3.0/us/). They are the same 7,776 words in the same
+order; what was changed is how they are written: without the dice numbers, and each with only what differs from the one before.
+
 The providers' logos in the AI usage widget (`crates/core/src/ai/logos.rs`) are, most of them, from
 [lobe-icons](https://github.com/lobehub/lobe-icons), Copyright (c) 2023 LobeHub, under the MIT
 License. The logos are trademarks of their owners.

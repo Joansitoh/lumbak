@@ -1636,7 +1636,7 @@ impl Bar {
             }
             // (And in the Start menu's edition, a block.)
             Some(Hit::Found(Some(Pick::Grid(touch @ (Touch::Hold(_) | Touch::Corner(_) | Touch::Side(_)))))) => return Ok(self.take_block(touch, (x, y))?.then_some((Spot::Ground, 0.0))),
-            Some(Hit::Quick(spot @ (Spot::Volume | Spot::Bright(_) | Spot::App(_) | Spot::Black), _)) => {
+            Some(Hit::Quick(spot @ (Spot::Volume | Spot::Bright(_) | Spot::App(_) | Spot::Black | Spot::Vault(subview::vault::Act::Set(subview::vault::Set::Long))), _)) => {
                 // (Windows 10's flyouts have the same ones, in another place.)
                 let panel = self.panel_at(Panel::Quick);
                 let own = || self.quick.spots.iter().find(|(_, s)| *s == spot).map(|(at, _)| Shape { x: panel.x + at.x, ..*at });
@@ -1680,6 +1680,9 @@ impl Bar {
         self.slide_player(part, there)?;
         if let Some(slider) = self.quick.slider(held.spot) {
             slider.show(part, there)?;
+        }
+        if matches!(held.spot, Spot::Vault(_)) {
+            self.quick.vault.slides(part);
         }
         Ok(Some((held.spot, part)))
     }

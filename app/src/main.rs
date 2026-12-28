@@ -2326,7 +2326,7 @@ fn run() -> Result<()> {
     }
     let mut mail_seen = mail_view::Seen::default();
     let mut vaults: Box<dyn vault_view::Holds> = if has("--fake-vault") { Box::new(fake_vault::Fake::begin(after("--fake-vault").map_or("", |how| how))) } else { Box::new(vaults::Vaults::watch(Real::of(&args), &data, chosen.vault_lock, || post(WM_VAULT))) };
-    let mut vault_seen = vault_view::Seen::default();
+    let mut vault_seen = vault_view::Seen::new(&pins.vault_make);
     let mut devices = devices::Devices::watch(&mut chosen, own_plans, has("--fake-devices"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_DEVICES, WPARAM(step), LPARAM(0)) });
     let mut talks = talk::Talks::watch(&mut chosen, &pins, own_plans, has("--fake-talk"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_TALK, WPARAM(step), LPARAM(0)) });
     let load_came = |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_LOAD, WPARAM(step), LPARAM(0)) };
@@ -4960,6 +4960,10 @@ fn run() -> Result<()> {
             if vault.tell {
                 bars.iter_mut().for_each(|bar| bar.vaults(&*vaults));
                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
+            }
+            if let Some(recipe) = vault.recipe {
+                pins.vault_make = recipe;
+                keep_seen(&pins, (!trial || has("--data")).then_some(&*data));
             }
             if let Some(code) = vault.code {
                 mind.state.code = code;

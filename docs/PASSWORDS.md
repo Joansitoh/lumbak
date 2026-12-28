@@ -9,7 +9,7 @@ its own, **not affiliated with Bitwarden** nor with any other. It only reads.
 |---|---|
 | `crates/core/src/vault.rs` | What a vault is for the rest: entries, what is asked, how it is |
 | `crates/core/src/vault/lock.rs` | When a vault locks by itself, and that a trial copy has none |
-| `crates/core/src/vault/make.rs` | New passwords |
+| `crates/core/src/vault/make.rs` | New passwords, phrases of words and usernames: how one is made (`Recipe`), and how strong that is |
 | `crates/core/src/vault/find.rs` | Search: every name, user and address, folded, in one text that is wiped as it goes; which entry is which across a sync (`tag`); and what of an address may be opened |
 | `crates/platform/src/clipboard.rs` | `copy_secret`: out of Windows' history and of other PCs, and cleared after 30 s |
 | `crates/platform/src/hello.rs` | A vault opened with Windows Hello |
@@ -23,6 +23,7 @@ its own, **not affiliated with Bitwarden** nor with any other. It only reads.
 | `crates/platform/src/cng.rs` | What Windows has of cryptography, as `ciphers.rs` asks for it |
 | `app/src/bar/quick/subview/vault.rs` | The page in the quick settings: its state, its keys, what each press does, and `Holds`, by which it is told of the vaults and asks for things |
 | `app/src/bar/quick/subview/vault/page.rs` | How it is laid and painted |
+| `app/src/bar/quick/subview/vault/making.rs` | The page that makes something new |
 | `app/src/bar/quick/subview/vault/menu.rs` | The menu of an entry |
 | `app/src/fake_vault.rs` | `--fake-vault`: made-up managers |
 | `crates/core/src/vault/door.rs` | All that is ever asked of a server, and what each answer means |
@@ -106,6 +107,13 @@ the page knows. Until something real takes that place it is `Nobody`: nothing is
   as they are (`Piece::now`, `sized`): the ones on their way back are kept until they get there (`Desk::homing`), and go at once when a vault locks.
 - *The menu of an entry* (the right button on its row or on its page, or the menu key) is the bar's own (`bar/menu.rs`), with only what that entry has. What it carries is which entry and which field,
   never what is in it; its words are wiped as it goes, and it goes when the vault locks. An entry that asks for the master password again has only its user copied before it, and the names of its own fields aren't told.
+- *What is made* comes only from Windows' own generator, with the draws that would favour some characters thrown away; the test counts them. Each kind of character asked for is there, and as many digits and
+  symbols as were asked for, in places that are chosen at random too. With nothing random from Windows there is nothing made. A phrase is of the EFF's long list, 7,776 words, which are front-coded in the
+  program (33 KB).
+- *How strong it is* is worked out from how it is made and not from how it looks: how many ways there are of making one, in bits, with what is known of it (that there is a symbol, that the words are of that
+  list) taken off. Under 50 it is weak, under 70 fair, under 100 strong. A username isn't told as strong: it isn't a secret.
+- *The choices are remembered* in `state.toml` (`vault_make`) once the page is left, as numbers and names of kinds. What was made is never written, and neither are the address or the domain that usernames are
+  made of: they are forgotten as the page goes.
 - *What is typed as a password* is in a `Field::secret`: dots, never given out, emptied as it is handed over and as the page goes. Pasting puts it in that line and no other.
 - *What is copied* goes by `copy_secret` in a thread of its own, which clears it 30 s after though the panel is shut. Only a user, or a field of one's own that isn't hidden, goes by the common way.
 - *A shown value* is the only one, and hides after 10 s.
