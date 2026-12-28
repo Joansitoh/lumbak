@@ -349,9 +349,12 @@ impl Bar {
     }
 }
 
+/// Letters, and where each goes.
+type Spread = Vec<(char, f32, f32)>;
+
 /// Where each letter goes, in lines of `w`, and how high they are together. `words`: a word isn't parted, if it fits in a line.
 // ponytail: a letter at a time, some microseconds each, for each has its colour. What is made has 200 at the most.
-fn spread(pen: &Text, text: &str, w: f32, words: bool) -> Result<(Vec<(char, f32, f32)>, f32)> {
+fn spread(pen: &Text, text: &str, w: f32, words: bool) -> Result<(Spread, f32)> {
     let (one, space) = (pen.measure("0")?.1, pen.measure("n")?.0 / 2.0);
     let mut letters = Vec::with_capacity(text.len());
     let (mut x, mut y) = (0.0, 0.0);

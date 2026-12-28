@@ -281,14 +281,12 @@ fn one_of<'a>(all: &'a [u8], random: &mut dyn FnMut(&mut [u8]) -> bool) -> Optio
 /// The word with that number goes after what `made` has. (It is told along the list, so that all take as long as each other.)
 fn word(n: u32, capital: bool, made: &mut Vec<u8>) {
     let (mut now, mut found) = (Wiped(Vec::with_capacity(32)), Wiped(Vec::with_capacity(32)));
-    let mut at = 0;
-    for rest in LIST.as_bytes().chunk_by(|_, next| !next.is_ascii_digit()) {
+    for (rest, at) in LIST.as_bytes().chunk_by(|_, next| !next.is_ascii_digit()).zip(0..) {
         now.0.truncate((rest[0] - b'0').into());
         now.0.extend_from_slice(&rest[1..]);
         if at == n {
             found.0.extend_from_slice(&now.0);
         }
-        at += 1;
     }
     if capital && let Some(first) = found.0.first_mut() {
         first.make_ascii_uppercase();
