@@ -94,7 +94,7 @@ USER KEY --2. or 7.--> the private key --4. or 3.--> an organisation's key --> i
 
 ## The page
 
-*It asks and is told through one trait*, `Holds` (`told`, `asks(id, Ask)`, `came`). An `Ask` is answered later, off the loop, and word of it left with `WM_VAULT`; what `told` gives is then all that
+*It asks and is told through one trait*, `Holds` (`told`, `asks(id, Ask, click)`, `came`, `used`). An `Ask` is answered later, off the loop, and word of it left with `WM_VAULT`; what `told` gives is then all that
 the page knows. Until something real takes that place it is `Nobody`: nothing is connected, and connecting says there is no connection.
 - *A vault being connected has the id 0*, until it opens under one of its own. When its page is left half way it is told `Forget`.
 - *An entry is open to the page* only as long as its vault says `held`. What the page keeps of it is which one it is, never what it says: names are painted from the vault, and a
