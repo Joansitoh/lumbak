@@ -63,24 +63,29 @@ releases (`2.1.0`) are the tested ones.
 
 </details>
 
-Then right-click the bar → **Settings** to make it yours. lumbak updates itself.
+Then right-click the bar → **Settings** to make it yours. When there is a new version lumbak tells you, and installs it
+if you say so.
 
 ## What's in it
 
-lumbak 2 is a rewrite from scratch: one file under 6 MB, drawn by Windows' own compositor, with
+lumbak 2 is a rewrite from scratch: one file of 6 MB, drawn by Windows' own compositor, with
 no UI toolkit and nothing to install beside it.
 
 - **Looks**: Islands (floating pills), Base (one bar against the edge), and Windows 10, 8.1 and 7,
-  each with its own Start menu, tray and panels. Glass or liquid glass, your accent, your corners.
+  each with its own Start menu, tray and panels. Your color, your accent, your corners.
+- **Liquid glass**: its edges bend the windows behind, split their colors and glow with them.
 - **The main pill**: what's playing, with its cover and waves; your notifications, with replies;
   the calendar. Win + N opens it.
 - **Quick settings**: sound, network, Bluetooth, power, brightness and the switches you choose,
-  in the order you choose. Win + A opens them.
-- **Alt + Tab**: live pictures, icons or a list. Type to find a window; Delete or its X closes it.
-- **Start**: lumbak's own, or the one of each Windows look, with your pins, folders and search.
+  in the order you choose, with notes, a calendar, your mail and a calculator inside. Ten themes.
+  Win + A opens them.
+- **Alt + Tab**: live pictures, a carousel, icons or a list. Type to find a window; Delete or its X closes it.
+- **Start**: lumbak's own, which you can build with blocks, or the one of each Windows look. It finds
+  your apps, settings, files and folders.
+- **Lumbi** (alpha): tell your PC what to do, in writing or out loud. Off until you turn it on.
 - **Apps**: pins, folders, live previews with each window's volume, your own icons and colors,
   drag something onto the bar to pin it.
-- **Widgets**: system load, AI usage, and your peripherals' battery.
+- **Widgets**: system load, AI usage, calls, and your peripherals' battery.
 - English and Spanish built in; [more languages](docs/LANGUAGES.md) are a text file.
 
 Some designs, widgets and options of lumbak 0.5 are not in this version yet.
@@ -89,7 +94,7 @@ Some designs, widgets and options of lumbak 0.5 are not in this version yet.
 
 | The program | Private memory | Processor, nothing moving |
 | :---: | :---: | :---: |
-| 3.8 MB | ~14 MB | ~0 % |
+| 6 MB | ~30 MB | ~0 % |
 
 <sub>Measured on the maintainer's PC, one monitor. [`scripts/budget.ps1`](scripts/budget.ps1) checks these on every change.</sub>
 
@@ -151,7 +156,8 @@ you return, unless you tick the box to delete them.
 
 - **No accounts, no telemetry.** lumbak connects to GitHub (updates), to your AI providers (AI
   usage widget, with the sign-ins their apps keep on your PC, or keys kept in Windows' Credential
-  Manager) and, only while you look at a song's lyrics, to [LRCLIB](https://lrclib.net), which is sent
+  Manager), to your mail server if you add a mailbox (it only reads, and the password stays in the
+  Credential Manager), to the AI you choose for Lumbi, if you choose one, and, only while you look at a song's lyrics, to [LRCLIB](https://lrclib.net), which is sent
   its title, artist and length. Logitech G HUB and your devices are read on your own PC, never online.
 - **Built in the open.** Every release is built from this repository by
   [GitHub Actions](.github/workflows/build.yml), never on a personal machine.
