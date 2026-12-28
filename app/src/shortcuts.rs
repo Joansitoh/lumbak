@@ -30,6 +30,11 @@ pub fn choosing() -> bool {
     CHOOSING.get()
 }
 
+/// Told at each turn whether they are being chosen, also that it is over. True: it begins now.
+fn choose(on: bool) -> bool {
+    !CHOOSING.replace(on) && on
+}
+
 fn number(tile: Tile) -> i32 {
     (FIRST + Tile::ALL.iter().position(|(one, _)| *one == tile).unwrap_or(0)) as i32
 }
@@ -86,7 +91,7 @@ impl Shortcuts {
     /// and then all are asked for again, as those another program had may be free by now. True if a panel has something else to say.
     pub fn look(&mut self, bars: &mut [Bar], chosen: &Settings) -> bool {
         let of = bars.iter().find_map(Bar::keys_of);
-        let began = of.is_some() && !CHOOSING.replace(of.is_some());
+        let began = choose(of.is_some());
         let wanted = if of.is_some() { Vec::new() } else { chosen.keys_live() };
         if !self.asked.iter().map(|(tile, keys, _)| (*tile, *keys)).eq(wanted.iter().copied()) {
             for (tile, ..) in self.asked.drain(..).filter(|(.., given)| *given) {
@@ -192,6 +197,13 @@ impl Shortcuts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Else all that is typed in a bar's window would be taken for good.
+    #[test]
+    fn once_they_are_chosen_what_is_typed_is_text_again() {
+        assert_eq!([true, true, false, false, true].map(|on| (choose(on), choosing())), [(true, true), (false, true), (false, false), (false, false), (true, true)]);
+        choose(false);
+    }
 
     #[test]
     fn each_tile_has_a_number_of_its_own_and_no_other_is_one() {
