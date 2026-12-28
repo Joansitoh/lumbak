@@ -217,9 +217,10 @@ struct Vault {
     /// Windows is asking the user, for Hello to open it from now on.
     prompts: bool,
     fail: Option<Fail>,
-    /// The master password is being looked at once more, and was that one.
+    /// The master password is being looked at once more, and was that one; and how many times it has been asked for: only the last one counts.
     checks: bool,
     checked: bool,
+    check: u32,
 }
 
 impl Vault {
@@ -264,7 +265,7 @@ enum Said {
     Over,
     /// The user has another key since: what is open is of before.
     Another,
-    Checked(Result<(), Fail>),
+    Checked(u32, Result<(), Fail>),
     UsesHello(Result<bool, Fail>),
     Forgotten(bool),
 }
@@ -310,7 +311,7 @@ impl Vaults {
     }
 
     fn new_one(&self, id: u32, busy: Busy) -> Vault {
-        Vault { id, new: false, lock: Lock::new(self.after), turn: Turn::new(self.watch), busy, pending: None, open: None, copied: false, hello: false, prompts: false, fail: None, checks: false, checked: false }
+        Vault { id, new: false, lock: Lock::new(self.after), turn: Turn::new(self.watch), busy, pending: None, open: None, copied: false, hello: false, prompts: false, fail: None, checks: false, checked: false, check: 0 }
     }
 
     /// The first number that nothing has, neither here nor on the disk.
@@ -437,7 +438,9 @@ impl Vaults {
             }
             (Ask::Check(password), Some(_)) => {
                 vault.checks = true;
-                self.start(at, |work| work.check(password));
+                vault.check = vault.check.wrapping_add(1);
+                let which = vault.check;
+                self.start(at, move |work| Said::Checked(which, work.check(password)));
             }
             (Ask::UseHello(yes), Some((opened, _))) if yes != vault.hello && !vault.prompts => {
                 let known = vault.open.as_ref().is_some_and(|open| open.known);
@@ -614,13 +617,15 @@ impl Vaults {
                 vault.shut();
                 vault.hello = false;
             }
-            Said::Checked(Ok(())) => {
+            // (Of an entry that was left for another, whose own is being looked at.)
+            Said::Checked(which, _) if which != vault.check => return false,
+            Said::Checked(_, Ok(())) => {
                 (vault.checks, vault.checked) = (false, true);
                 if let Some(open) = &mut vault.open {
                     open.known = true;
                 }
             }
-            Said::Checked(Err(fail)) => (vault.checks, vault.fail) = (false, Some(fail)),
+            Said::Checked(_, Err(fail)) => (vault.checks, vault.fail) = (false, Some(fail)),
             Said::UsesHello(Err(fail)) => (vault.prompts, vault.fail) = (false, Some(fail)),
         }
         true

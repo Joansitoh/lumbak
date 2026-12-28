@@ -956,6 +956,28 @@ fn the_password_is_asked_once_more() {
     assert!(!told.checked && told.fail == Some(Fail::Wrong) && is_open(&told));
 }
 
+/// One entry's was still being looked at when another's was given: only the last one counts, whichever ends first.
+#[test]
+fn of_two_checks_the_last_one_counts() {
+    let mut one = Try::opened("checks");
+    for _ in 0..5 {
+        let alone = held(&one.vaults.watch.disk);
+        for password in [PASSWORD, "another"] {
+            one.vaults.ask(1, Ask::Check(secret(password)), None, Instant::now());
+        }
+        drop(alone);
+        let end = Instant::now() + WAIT;
+        while one.vaults.all[0].checks {
+            assert!(Instant::now() < end);
+            one.vaults.came(Instant::now());
+            assert!(!one.now().checked);
+        }
+        assert!(!one.now().checked && one.now().fail == Some(Fail::Wrong));
+        one.settles();
+        assert!(!one.now().checked);
+    }
+}
+
 #[test]
 fn two_at_once() {
     let mut one = Try::opened("two");

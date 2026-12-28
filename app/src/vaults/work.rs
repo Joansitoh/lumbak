@@ -239,9 +239,9 @@ impl Work {
     }
 
     /// The master password once more.
-    pub fn check(&self, password: Secret) -> Said {
-        let Ok(Some(kept)) = self.copy() else { return Said::Checked(Err(Fail::Broken)) };
-        Said::Checked(lock_of(&kept.sync).and_then(|lock| lock.open(&Cng, &password)).map(|_| ()))
+    pub fn check(&self, password: Secret) -> Result<(), Fail> {
+        let kept = self.copy()?.ok_or(Fail::Broken)?;
+        lock_of(&kept.sync).and_then(|lock| lock.open(&Cng, &password)).map(|_| ())
     }
 
     pub fn use_hello(&self, opened: &Weak<Opened>, click: Click) -> Said {
