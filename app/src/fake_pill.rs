@@ -107,6 +107,32 @@ pub fn begin() {
     });
 }
 
+/// `--fake-note-pace`: a notification comes and goes, four times, and when each of those was (`pace`, as `fake_switch` says it), to
+/// be set beside the frames the screen had.
+pub fn pace() {
+    std::thread::spawn(|| {
+        hold(&[]);
+        // (What the program does as it starts is not of this.)
+        std::thread::sleep(Duration::from_secs(4));
+        let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |t| t.as_secs_f64() * 1e3 % 1e8);
+        for n in 1..=4 {
+            let one = note(n, "notepad", "Made-up mail", "Nobody in particular", "This is a made-up message, long enough to need a second line and to be cut at the end of it, for there are never three", Extra::default());
+            // (Under our own sign, as what lumbak itself says.)
+            let one = notes::Note { app: crate::ourselves().into(), ..one };
+            let step = |what: &str, all: &[notes::Note]| {
+                let at = now();
+                hold(all);
+                std::thread::sleep(Duration::from_millis(650));
+                eprintln!("pace {what} {at:.1} {:.1}", now());
+                std::thread::sleep(Duration::from_millis(250));
+            };
+            step("open", &[one]);
+            step("away", &[]);
+        }
+        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
+    });
+}
+
 /// The loop's part of a step.
 pub fn play(n: usize, bar: &mut Bar, painter: &Painter, mind: &mut Mind) -> Result<()> {
     let now = Instant::now();

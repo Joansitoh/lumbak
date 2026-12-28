@@ -124,6 +124,13 @@ impl Bar {
         !self.flat() && self.open.is_none() && self.held_part().is_none() && (!self.taken() || self.chosen.notices_full_screen)
     }
 
+    /// Have the icon of that sender before anything of it comes: a card that is there would change it under one's eyes.
+    pub fn know(&self, sender: &str, icons: &mut Icons) {
+        for side in [SENDER, FACE.0] {
+            icons.get(sender, self.px(side) as u32);
+        }
+    }
+
     /// Its card is there.
     pub fn noticed(&self) -> bool {
         self.notice.is_some()

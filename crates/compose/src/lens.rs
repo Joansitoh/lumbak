@@ -24,8 +24,8 @@ use windows_numerics::Vector2;
 pub const REACH: f32 = 24.0;
 /// How long the bend takes to come over the blur: a picture of a window is empty for a frame.
 const COMES: i64 = 160;
-/// After something moves, how long until it is seen whether it has stopped.
-const REST: i64 = 300;
+/// While something moves, how often it is seen whether it has stopped.
+const REST: i64 = 120;
 
 pub struct Lens {
     showing: HWND,
@@ -61,7 +61,8 @@ pub struct Pane {
 
 impl Pane {
     fn moving(&self, now: Instant) -> bool {
-        let going = |m: &Motion, end: f32| (m.value(now) - end).abs() > 0.1 || m.velocity(now).abs() > 5.0;
+        // (So near that nobody sees the rest: its edge comes back then.)
+        let going = |m: &Motion, end: f32| (m.value(now) - end).abs() > 0.4 || m.velocity(now).abs() > 15.0;
         self.moves.iter().zip(self.to.numbers()).any(|(m, (_, end))| going(m, end)) || self.slid.is_some_and(|(m, end)| going(&m, end))
     }
 
@@ -82,14 +83,14 @@ impl Pane {
         let (to, slid) = (self.to.numbers(), self.slid.map_or(0.0, |(_, end)| end));
         let to = ends(&|i| to[i].1, slid);
         if !moving {
-            return self.bend.fit(to, false);
+            return self.bend.fit(to, to, self.to.r, false);
         }
         let is = ends(&|i| self.moves[i].value(now), self.slid.map_or(0.0, |(m, _)| m.value(now)));
         let past = |i: usize, low: bool| {
             let more = 0.04 * (is[i] - to[i]).abs();
             if low { is[i].min(to[i]) - more } else { is[i].max(to[i]) + more }
         };
-        self.bend.fit([past(0, true), past(1, true), past(2, false), past(3, false)], true)
+        self.bend.fit([past(0, true), past(1, true), past(2, false), past(3, false)], to, self.to.r, true)
     }
 }
 

@@ -3346,3 +3346,60 @@ Carga, volume, disco e periféricos
 
 AI usage, load and files
 Uso de IA, carga e arquivos
+
+Compact
+Compacto
+
+Column
+Coluna
+
+Launcher
+Lançador
+
+Planner
+Agenda
+
+Study
+Estudo
+
+Games
+Jogos
+
+Dashboard
+Tudo à vista
+
+Panorama
+Panorâmico
+
+Your apps and nothing else
+Seus apps e nada mais
+
+Small: apps, the day and the week
+Pequeno: apps, o dia e a semana
+
+Narrow, with all the apps in a list
+Estreito, com todos os apps em lista
+
+All the apps, side by side
+Todos os apps, lado a lado
+
+Recent files and your folders
+Arquivos recentes e suas pastas
+
+The month, to do and notifications
+O mês, tarefas e notificações
+
+A timer, to do and your files
+Timer, tarefas e seus arquivos
+
+The song and how loud each app is
+A música e o volume de cada app
+
+Load, volume and peripherals
+Carga, volume e periféricos
+
+Wide, with a bit of everything
+Largo, com um pouco de tudo
+
+Low and very wide
+Baixo e muito largo

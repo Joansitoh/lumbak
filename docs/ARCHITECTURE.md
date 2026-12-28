@@ -1436,7 +1436,7 @@ click on the clock open the pill's panel with the day as ever (`Bar::plain`). Wh
   keeps its own arrangement (`"columns 18"` before its blocks); in any other the last one flows (`Laid::flow`): with more columns each stays or rises
   into the new ones, and a list that ended at the edge goes on up to it; with fewer, what no longer fits goes down to the first place that has room. So
   narrower and back is as it was. A monitor with less room shows what fits, and what is kept doesn't change.
-- *The templates* (`blocks::Style`), each with its blocks in small, are a carousel (`bar/carousel.rs`, the quick settings' themes' too) that takes the shelf's place with a button in the foot
+- *The templates* (`blocks::Style`), each as wide as it was made for (`Style::columns`, 7 to 23) and with its blocks in small, are a carousel (`bar/carousel.rs`, the quick settings' themes' too) that takes the shelf's place with a button in the foot
   while the blocks are arranged: the one in the middle is the menu's at once, and "Undo" is of all the turns together. What the
   user made by hand is kept apart (`start_own`, `Settings::arrange`), to come back to as "Mine".
 - *What a block says* is painted by who paints it elsewhere, on pieces of the block's own: the main pill's panel's (`Bar::home_block`), the widgets'
@@ -1869,8 +1869,12 @@ brush. What it takes is a live picture of each window behind, as `Thumb`'s, and 
 - The tint is the blur look's own, dyed as it is. The blur and its line are there under the bend, not shown: the bend comes over them in 160 ms
   once there are pictures, and they stay for good where Windows makes none or refuses an effect.
 - *A glass that is still is a picture of itself* (`bend::Kept`): what the liquid look costs is not px but how many visuals the compositor goes
-  through at each frame that anything changes, on one thread of its processor time. So its rings, its light and its shadow are each a visual surface, drawn again only when something in it changes, and
-  they are themselves again as it moves. What a visual surface is of has no parent, so its edges and clips go in steps until its `BorderMode` is said to be soft. The switcher's going from one window to the next then loses no more frames in liquid than in glass.
+  through at each frame that anything changes, on one thread of its processor time. So its rings and its light are each a visual surface, drawn again only when something in it changes.
+  What a visual surface is of has no parent, so its edges and clips go in steps until its `BorderMode` is said to be soft.
+- *And on its way it has none of that* (`Bend::picture`): the pictures are of the glass as it was last still. As it leaves they fade where it was, in 110 ms, and what is behind, blurred, is
+  all there is to draw; as it stops, 120 ms later at most (`lens::REST`), those of the new one come in 220 ms. With the rings told anew at each frame a notification that opened took 13 ms a frame, one in three of
+  those a 240 Hz monitor asks for; so it takes 4.3, as in the glass look (medians, on this PC). Two pills that run together, whose outline is another at each frame, keep their rings on the way.
+- *The shadow* is always a picture of a small one's (`bend::Shade`): its four corners as they are and its four sides made longer, so it goes with the glass at no cost.
 - *Nothing is kept while nobody sees it*: with a full-screen app, with the bar away or with a solid dye the pictures of the windows go and nobody
   listens to them. They come back with the glass.
 
@@ -1879,7 +1883,7 @@ fewer frames (95 % of them under 5.7 ms and not 7.7), but the desktop's graphics
 is in no public effect.
 
 A property set that nobody holds stops: what the expressions count with is kept in `Bend`. And a nine-grid brush of a visual surface ignores its
-corners (hence the lines of the shadow).
+corners (hence the eight pieces of the shadow).
 
 **What is seen**, for each px of a glass, in this order:
 

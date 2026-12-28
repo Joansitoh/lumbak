@@ -4,7 +4,7 @@
 use crate::cloth::Cloth;
 use crate::coat::{Coat, Shade, Sheet, pour};
 use crate::bend::{Bend, Of};
-use crate::lens::{Lens, Pane, REACH, shade};
+use crate::lens::{Lens, Pane, REACH};
 use crate::{Engine, Painter, Screen, Slide, effect};
 use lumbak_core::edge::Edge;
 use lumbak_core::spring::Motion;
@@ -467,16 +467,17 @@ impl Glass {
     fn veil_shade(&self) -> Result<()> {
         let (liquid, Some(slide)) = (self.liquid.borrow(), self.slide.get()) else { return Ok(()) };
         let Some((_, bend)) = &*liquid else { return Ok(()) };
-        let (all, ink) = (bend.shade.live.Children()?, shade(&self.comp, &self.props, self.scale)?);
+        let (ink, all) = (&bend.ink.0, bend.ink.1.Children()?);
+        ink.Parent()?.Children()?.Remove(ink)?;
         all.RemoveAll()?;
         if self.veil.borrow().is_none() {
-            return all.InsertAtTop(&ink);
+            return all.InsertAtTop(ink);
         }
         let (layer, masked) = (self.comp.CreateLayerVisual()?, effect::any_masked(&self.comp)?);
         layer.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
         slide.veil(&masked, &self.props, -(REACH * self.scale).round())?;
         layer.SetEffect(&masked)?;
-        layer.Children()?.InsertAtTop(&ink)?;
+        layer.Children()?.InsertAtTop(ink)?;
         all.InsertAtTop(&layer)
     }
 
@@ -664,7 +665,7 @@ impl Glass {
                     parts.iter().try_for_each(|part| self.seen(part, 0.0))?;
                 } else {
                     self.seen(&parts[2], 1.0)?;
-                    self.behind_lens(lens)?;
+                    self.behind_lens(lens, bend)?;
                 }
             }
             None => parts.iter().try_for_each(|part| self.seen(part, own))?,
@@ -760,14 +761,14 @@ impl Glass {
         });
         let Ok((bend, lens)) = bent else { return Ok(()) }; // (Windows won't: it is the blur)
         if let Some(cloth) = &self.cloth {
-            cloth.over(&bend.glass.visual.cast()?)?;
+            cloth.over(&bend.glass.cast()?)?;
         }
         let parts = self.colour.Parent()?.Children()?;
-        parts.InsertBelow(&bend.glass.visual, &self.colour)?;
-        parts.InsertAbove(&bend.light.visual, &self.colour)?;
+        parts.InsertBelow(&bend.glass, &self.colour)?;
+        parts.InsertAbove(&bend.light, &self.colour)?;
         // (The shadow is under all of them.)
-        self.body.Parent()?.Children()?.InsertAtBottom(&bend.shade.visual)?;
-        self.behind_lens(&lens)?;
+        self.body.Parent()?.Children()?.InsertAtBottom(&bend.shade)?;
+        self.behind_lens(&lens, &bend)?;
         self.liquid.replace(Some((lens, bend.into())));
         self.veil_shade()?;
         self.tell_lens();
@@ -779,12 +780,13 @@ impl Glass {
         if self.lent.get() { self.lend(true) } else { Ok(()) }
     }
 
-    /// The line of the blur look goes as the bend comes, and the blur itself once that has come: under what is half there.
-    fn behind_lens(&self, lens: &Lens) -> Result<()> {
+    /// The line of the blur look goes as the bend comes, and is there while its edge isn't; and the blur itself goes once that has come: under what is half there.
+    fn behind_lens(&self, lens: &Lens, bend: &Bend) -> Result<()> {
         let [behind, rim, _] = self.parts()?;
-        for (part, seen) in [(behind, h!("l.on < 1 ? 1 : 0")), (rim, h!("1 - l.on"))] {
+        for (part, seen) in [(behind, h!("l.on < 1 ? 1 : 0")), (rim, h!("1 - l.on * q.seen"))] {
             let e = self.comp.CreateExpressionAnimationWithExpression(seen)?;
             e.SetReferenceParameter(h!("l"), &lens.state)?;
+            e.SetReferenceParameter(h!("q"), &bend.numbers)?;
             part.StartAnimation(h!("Opacity"), &e)?;
         }
         Ok(())
@@ -811,7 +813,7 @@ impl Glass {
     fn leave_lens(&self) {
         if let Some((lens, bend)) = self.liquid.take() {
             lens.forget(&bend);
-            for part in [&bend.glass, &bend.light, &bend.shade].map(|kept| kept.visual.cast::<Visual>()).into_iter().flatten() {
+            for part in [&bend.glass, &bend.light, &bend.shade].map(|part| part.cast::<Visual>()).into_iter().flatten() {
                 _ = part.Parent().and_then(|p| p.Children()).and_then(|c| c.Remove(&part));
             }
         }

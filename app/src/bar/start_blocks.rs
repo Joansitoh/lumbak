@@ -352,14 +352,28 @@ fn styled(style: Option<Style>) -> &'static str {
         Some(Style::Leisure) => say("Leisure", "Ocio"),
         Some(Style::Control) => say("My PC", "Mi PC"),
         Some(Style::Development) => say("Development", "Desarrollo"),
+        Some(Style::Minimal) => say("Minimal", "Mínimo"),
+        Some(Style::Compact) => say("Compact", "Compacto"),
+        Some(Style::Column) => say("Column", "Columna"),
+        Some(Style::Launcher) => say("Launcher", "Lanzador"),
+        Some(Style::Files) => say("Files", "Archivos"),
+        Some(Style::Planner) => say("Planner", "Agenda"),
+        Some(Style::Study) => say("Study", "Estudio"),
+        Some(Style::Music) => say("Music", "Música"),
+        Some(Style::Games) => say("Games", "Juegos"),
+        Some(Style::Dashboard) => say("Dashboard", "Todo a la vista"),
+        Some(Style::Panorama) => say("Panorama", "Panorámico"),
     }
 }
 
-/// Those blocks in small: `wide` px across and as high as they need, up to `high`. How high they are.
+/// Those blocks in small: `wide` px across, or less if the menu is narrower than as it comes, and as high as they need, up to `high`. How
+/// high they are.
 fn map(laid: &Laid, (wide, high): (f32, f32), scale: f32) -> (Vec<Shape>, f32) {
     let air = scale.round();
     let rows = blocks::rows(laid).max(1) as f32;
-    let (column, row) = ((wide + air) / laid.columns as f32, (3.0 * scale).min((high + air) / rows));
+    // (In a wider one all is smaller: it is seen that it is low and long.)
+    let of = laid.columns as f32 / blocks::COLUMNS as f32;
+    let (column, row) = ((wide * of.min(1.0) + air) / laid.columns as f32, (3.0 * scale / of.max(1.0)).min((high + air) / rows));
     // (Each side on a whole px, for the air between them to be the same everywhere.)
     let edge = |n: i32, one: f32| (n as f32 * one).round();
     let one = |b: &Block| Shape { x: edge(b.x, column), y: edge(b.y, row), w: (edge(b.x + b.w, column) - edge(b.x, column) - air).max(1.0), h: edge(b.y + b.h, row) - edge(b.y, row) - air, r: 1.5 * scale };
@@ -1470,10 +1484,10 @@ impl Bar {
                 self.lay_menu(open)?;
             }
             Touch::Mine => self.try_blocks(painter, start, Some(self.chosen.start_own.clone()).filter(|own| !own.is_empty()))?,
-            // (A ready-made one flows to the columns there are; as it comes, it has its own.)
+            // (How wide the menu is, is part of each.)
             Touch::Style(style) => {
                 let edit = self.start.as_ref().and_then(|open| open.grid.as_ref()?.edit.as_ref());
-                let new = edit.map(|edit| style.map_or_else(|| edit.first.clone(), |style| Menu::of(style.laid(), edit.menu.columns)));
+                let new = edit.map(|edit| style.map_or_else(|| edit.first.clone(), Style::menu));
                 self.try_blocks(painter, start, new)?;
             }
         }
@@ -2365,9 +2379,9 @@ mod tests {
             let middle = |tried: &Tried| tried.grid().and_then(|grid| grid.edit.as_ref()).map(|edit| edit.all[edit.at]).unwrap();
             assert_eq!(middle(&tried), Touch::Mine);
             tried.click(Touch::Turn(false))?;
-            assert_eq!(middle(&tried), Touch::Style(Some(Style::Development)), "it has no end");
+            assert_eq!(middle(&tried), Touch::Style(Some(Style::Panorama)), "it has no end");
             let over = tried.at(Touch::Turn(true));
-            for (notches, is) in [(-0.5, Touch::Style(Some(Style::Development))), (-0.5, Touch::Mine), (-1.0, Touch::Style(None)), (-1.0, Touch::Style(Some(Style::Balanced)))] {
+            for (notches, is) in [(-0.5, Touch::Style(Some(Style::Panorama))), (-0.5, Touch::Mine), (-1.0, Touch::Style(None)), (-1.0, Touch::Style(Some(Style::Balanced)))] {
                 tried.seen.bar.start_wheel(&tried.seen.painter, &mut tried.start, over, notches)?;
                 tried.turn()?;
                 assert_eq!(middle(&tried), is);
@@ -2637,10 +2651,14 @@ mod tests {
                 assert_eq!((columns(&tried), tried.grid().unwrap().laid.len()), (left, blocks), "{kind:?}");
             }
             assert_eq!(tried.grid().unwrap().laid, Style::Work.laid());
-            // A ready-made one takes the width there is, and is still that one; as it comes it has its own.
-            by(&mut tried, 4)?;
+            // A ready-made one is as wide as it was made for, and wider is still that one; and so is as it comes.
             tried.click(Touch::Templates(true))?;
+            tried.click(Touch::Style(Some(Style::Panorama)))?;
+            assert_eq!((columns(&tried), tried.chosen.start_blocks.ready()), (23, Some(Style::Panorama)));
+            tried.click(Touch::Style(Some(Style::Compact)))?;
+            assert_eq!(columns(&tried), 8);
             tried.click(Touch::Style(Some(Style::Leisure)))?;
+            by(&mut tried, 4)?;
             assert_eq!((columns(&tried), tried.chosen.start_blocks.ready()), (16, Some(Style::Leisure)));
             tried.click(Touch::Style(None))?;
             assert!(columns(&tried) == 12 && tried.chosen.start_blocks.is_empty());
@@ -2738,9 +2756,11 @@ mod tests {
     /// For somebody to look at (`LUMBAK_SHOTS`), and that each opens.
     #[test]
     fn what_they_look_like() -> Result<()> {
-        for (kind, name) in BOTH.into_iter().zip(["tile", "pill"]) {
-            for style in Style::ALL {
-                let mut tried = Tried::new(of(kind, style.laid()), 1.0, BIG)?;
+        let all = std::env::var_os("LUMBAK_SHOTS").is_some();
+        for (look, (kind, name)) in BOTH.into_iter().zip(["tile", "pill"]).enumerate() {
+            // (With nobody to look, each in one of the two.)
+            for style in Style::ALL.into_iter().enumerate().filter(|(n, _)| all || n % 2 == look).map(|(_, style)| style) {
+                let mut tried = Tried::new(Settings { start_blocks: style.menu(), ..of(kind, style.laid()) }, 1.0, (2200, 1100))?;
                 tried.open()?;
                 crate::bar::seen::looked_at(&tried.seen, &format!("blocks-{name}-{style:?}"))?;
                 if style == Style::Leisure {

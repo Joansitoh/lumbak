@@ -124,7 +124,7 @@ fn pick() {
 /// Said in passing, on the pill.
 pub fn tell(title: String, text: &str) {
     if let Ok(mut says) = SAYS.lock() {
-        *says = Some(Notification { id: crate::OURS, title, text: text.into(), sender: String::new(), call: false });
+        *says = Some(crate::ours(title, text.into()));
     }
     post(WM_PICKED);
 }

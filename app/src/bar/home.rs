@@ -39,8 +39,8 @@ const COVER: f32 = 92.0;
 const AIR: f32 = (PLAYING - COVER) / 2.0;
 const BESIDE: f32 = 16.0;
 const APP: f32 = 48.0;
-/// The least there is room for the cover in.
-const COVERS: f32 = 270.0;
+/// The least there is room for the cover in, with the buttons between the two times beside it.
+const COVERS: f32 = 326.0;
 const LINE: f32 = 60.0;
 const KEYS: (f32, f32) = (71.0, 60.0);
 const KEY: f32 = 34.0;

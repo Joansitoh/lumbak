@@ -191,7 +191,7 @@ impl Icons {
     }
 
     fn ask(&mut self, app: &str, px: u32, dressed: bool) -> Option<&Icon> {
-        // (A notification of our own has no sender; and the place of what is being dragged in is empty.)
+        // (What has no sender; and the place of what is being dragged in is empty.)
         if app.is_empty() || app == COMING {
             return None;
         }

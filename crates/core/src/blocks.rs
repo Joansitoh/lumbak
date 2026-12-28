@@ -6,7 +6,7 @@
 //! is never changed by a look at it in more or in fewer: that is worked out of it ([`Laid::flow`]), and kept once a hand is put to it.
 use std::ops::Deref;
 
-/// How many columns it has to begin with, and the ready-made arrangements are for.
+/// How many columns it has to begin with.
 pub const COLUMNS: i32 = 12;
 /// The fewest: under that the foot has no room for its words. And the most that are read, whatever a monitor holds.
 pub const LEAST: i32 = 7;
@@ -305,31 +305,86 @@ pub enum Way {
 pub enum Style {
     Balanced,
     Essential,
+    Minimal,
+    Compact,
+    /// Narrow and high: a list.
+    Column,
     Classic,
+    /// All the apps, and little else.
+    Launcher,
+    Files,
     /// What there is today.
     Day,
+    Planner,
     Work,
+    Study,
     /// One thing at a time.
     Focus,
     Leisure,
+    Music,
+    Games,
     /// How the PC is.
     Control,
     Development,
+    /// Some of everything.
+    Dashboard,
+    /// Low, and as wide as a monitor lets it.
+    Panorama,
 }
 
 impl Style {
-    pub const ALL: [Style; 9] = [Style::Balanced, Style::Essential, Style::Classic, Style::Day, Style::Work, Style::Focus, Style::Leisure, Style::Control, Style::Development];
+    #[rustfmt::skip]
+    pub const ALL: [Style; 20] = [
+        Style::Balanced, Style::Essential, Style::Minimal, Style::Compact, Style::Column, Style::Classic, Style::Launcher, Style::Files,
+        Style::Day, Style::Planner, Style::Work, Style::Study, Style::Focus, Style::Leisure, Style::Music,
+        Style::Games, Style::Control, Style::Development, Style::Dashboard, Style::Panorama,
+    ];
+
+    /// How many columns it is for: how wide the menu is, is part of it.
+    pub fn columns(self) -> i32 {
+        match self {
+            Style::Minimal | Style::Column => LEAST,
+            Style::Compact => 8,
+            Style::Music => 10,
+            Style::Files | Style::Study => 14,
+            Style::Launcher | Style::Games => 16,
+            Style::Planner => 17,
+            Style::Dashboard => 18,
+            Style::Panorama => 23,
+            _ => COLUMNS,
+        }
+    }
 
     pub fn laid(self) -> Laid {
         let mut blocks = self.blocks();
         settle(&mut blocks, None);
-        Laid { columns: COLUMNS, blocks }
+        Laid { columns: self.columns(), blocks }
+    }
+
+    /// The menu that is that, and as wide.
+    pub fn menu(self) -> Menu {
+        Menu::of(self.laid(), self.columns())
     }
 
     fn blocks(self) -> Vec<Block> {
         use Kind::*;
         let b = Block::new;
         match self {
+            Style::Minimal => vec![b(Pins, 0, 0, 7, 5)],
+            Style::Compact => vec![b(Pins, 0, 0, 8, 5), b(Date, 0, 5, 3, 2), b(Week, 3, 5, 5, 2)],
+            Style::Column => vec![b(Date, 0, 0, 7, 2), b(Used, 0, 2, 7, 3), b(Apps, 0, 5, 7, 8)],
+            Style::Launcher => vec![b(Used, 0, 0, 16, 3), b(Apps, 0, 3, 16, 8)],
+            Style::Files => vec![b(Files, 0, 0, 8, 8), b(Places, 8, 0, 6, 5), b(Used, 8, 5, 6, 3), b(Pins, 0, 8, 14, 3)],
+            Style::Planner => vec![b(Calendar, 0, 0, 6, 7), b(Todo, 6, 0, 5, 7), b(Notes, 11, 0, 6, 7), b(Pins, 0, 7, 11, 3), b(Date, 11, 7, 6, 3)],
+            Style::Study => vec![b(Timer, 0, 0, 5, 4), b(Todo, 5, 0, 9, 4), b(Files, 0, 4, 8, 5), b(Places, 8, 4, 6, 5), b(Date, 0, 9, 5, 2), b(Week, 5, 9, 9, 2)],
+            Style::Music => vec![b(Playing, 0, 0, 10, 4), b(Mixer, 0, 4, 5, 5), b(Pins, 5, 4, 5, 5)],
+            Style::Games => vec![b(Pins, 0, 0, 10, 5), b(Load, 10, 0, 6, 5), b(Mixer, 0, 5, 5, 5), b(Playing, 5, 5, 6, 5), b(Devices, 11, 5, 5, 5)],
+            Style::Dashboard => vec![
+                b(Date, 0, 0, 5, 2), b(Week, 5, 0, 8, 2), b(Timer, 13, 0, 5, 2),
+                b(Pins, 0, 2, 7, 5), b(Calendar, 7, 2, 6, 6), b(Todo, 13, 2, 5, 4),
+                b(Notes, 13, 6, 5, 5), b(Files, 0, 7, 7, 4), b(Playing, 7, 8, 6, 3),
+            ],
+            Style::Panorama => vec![b(Pins, 0, 0, 8, 6), b(Calendar, 8, 0, 5, 6), b(Todo, 13, 0, 4, 6), b(Playing, 17, 0, 6, 4), b(Date, 17, 4, 6, 2)],
             Style::Balanced => vec![b(Pins, 0, 0, 8, 5), b(Calendar, 8, 0, 4, 6), b(Playing, 0, 5, 8, 3), b(Date, 8, 6, 4, 2)],
             Style::Essential => vec![b(Pins, 0, 0, 12, 5), b(Date, 0, 5, 5, 2), b(Week, 5, 5, 7, 2)],
             Style::Classic => vec![b(Apps, 0, 0, 4, 9), b(Pins, 4, 0, 8, 5), b(Files, 4, 5, 5, 4), b(Places, 9, 5, 3, 4)],
@@ -530,7 +585,7 @@ mod tests {
     /// As it is written: no hole that settling would close.
     #[test]
     fn the_ready_made_ones_are_whole_and_no_two_are_alike() {
-        let made = Style::ALL.map(|style| Laid { columns: COLUMNS, blocks: style.blocks() });
+        let made = Style::ALL.map(|style| Laid { columns: style.columns(), blocks: style.blocks() });
         let all: Vec<Laid> = made.into_iter().chain([first(true, 1, false), first(true, 2, true), first(false, 0, false), first(false, 2, true), first(false, 9, false)]).collect();
         for (n, blocks) in all.iter().enumerate() {
             let mut settled = blocks.clone();
@@ -542,7 +597,7 @@ mod tests {
             assert!(!all[..n].contains(blocks), "{n}");
             // (Not one cell empty, in those made by hand.)
             if n < Style::ALL.len() {
-                assert_eq!(blocks.iter().map(|b| b.w * b.h).sum::<i32>(), COLUMNS * rows(blocks), "{n}");
+                assert_eq!(blocks.iter().map(|b| b.w * b.h).sum::<i32>(), blocks.columns * rows(blocks), "{n}");
             }
         }
         assert_eq!(at(&first(false, 2, false), Pins), (0, 0, 12, 5));
@@ -551,11 +606,12 @@ mod tests {
     #[test]
     fn they_are_written_and_read_the_same() {
         for style in Style::ALL {
-            let mut menu = Menu::of(style.laid(), COLUMNS);
-            assert_eq!((Menu::read(&menu.lines()), menu.lines(), menu.ready()), (menu.clone(), lines(&style.laid()), Some(style)));
-            menu.columns = 18;
+            let mut menu = style.menu();
             assert_eq!((Menu::read(&menu.lines()), menu.ready()), (menu.clone(), Some(style)));
-            menu.arrange(without(&menu.at(18), Pins).unwrap());
+            assert!(style.columns() != COLUMNS || menu.lines() == lines(&style.laid()));
+            menu.columns = 19;
+            assert_eq!((Menu::read(&menu.lines()), menu.ready()), (menu.clone(), Some(style)));
+            menu.arrange(with(&menu.at(19), Space).or_else(|| without(&menu.at(19), Pins)).unwrap());
             assert_eq!((Menu::read(&menu.lines()), menu.ready()), (menu.clone(), None));
         }
         assert_eq!(Menu::read(&[]), Menu::default());

@@ -121,9 +121,10 @@ impl Bar {
         let px = |v: f32| self.px(v);
         let middle = |of: f32, in_: f32| ((in_ - of) / 2.0).round();
         let ((w, h), high, first) = ((px(sizes.picture.0), px(sizes.picture.1)), px(sizes.high), one.stage.is_none());
-        let (dot, apart) = (px(5.0), px(APART));
+        // (Closer, if there are many and it is narrow.)
+        let (dot, apart) = (px(5.0), px(APART).min(((wide - px(20.0)) / all.len() as f32).floor()));
         let from = middle(apart * all.len() as f32, wide);
-        let lit_at = |n: usize| Shape { x: from + apart * n as f32 + middle(3.0 * dot, apart), y: px(sizes.dots) + middle(dot, apart), w: 3.0 * dot, h: dot, r: dot / 2.0 };
+        let lit_at = |n: usize| Shape { x: from + apart * n as f32 + middle((3.0 * dot).min(apart), apart), y: px(sizes.dots) + middle(dot, apart), w: (3.0 * dot).min(apart), h: dot, r: dot / 2.0 };
         let arrow = |right: bool| Shape { x: if right { wide - px(SIDE + ARROW) } else { px(SIDE) }, y: px(sizes.top) + middle(px(ARROW), h), w: px(ARROW), h: px(ARROW), r: px(ARROW) / 2.0 };
         let ground = Shape { x: 0.0, y: 0.0, w: wide, h: high, r: self.round(18.0) };
 

@@ -23,6 +23,17 @@ pub(super) fn styled_about(style: Option<Style>, mine: bool) -> &'static str {
         Some(Style::Leisure) => say("Music and volume", "Música y volumen"),
         Some(Style::Control) => say("Load, volume, disk and peripherals", "Carga, volumen, disco y periféricos"),
         Some(Style::Development) => say("AI usage, load and files", "Uso de IA, carga y archivos"),
+        Some(Style::Minimal) => say("Your apps and nothing else", "Tus aplicaciones y nada más"),
+        Some(Style::Compact) => say("Small: apps, the day and the week", "Pequeño: aplicaciones, el día y la semana"),
+        Some(Style::Column) => say("Narrow, with all the apps in a list", "Estrecho, con todas las aplicaciones en lista"),
+        Some(Style::Launcher) => say("All the apps, side by side", "Todas las aplicaciones, unas junto a otras"),
+        Some(Style::Files) => say("Recent files and your folders", "Archivos recientes y tus carpetas"),
+        Some(Style::Planner) => say("The month, to do and notifications", "El mes, tareas y notificaciones"),
+        Some(Style::Study) => say("A timer, to do and your files", "Temporizador, tareas y tus archivos"),
+        Some(Style::Music) => say("The song and how loud each app is", "La canción y el volumen de cada aplicación"),
+        Some(Style::Games) => say("Load, volume and peripherals", "Carga, volumen y periféricos"),
+        Some(Style::Dashboard) => say("Wide, with a bit of everything", "Ancho, con un poco de todo"),
+        Some(Style::Panorama) => say("Low and very wide", "Bajo y muy ancho"),
     }
 }
 
@@ -34,5 +45,7 @@ pub(super) fn plan(dc: &Context, laid: &Laid, at: Shape, scale: f32) -> Result<(
     let (x, y) = (14.0 * scale, 12.0 * scale);
     let (all, high) = map(laid, (at.w - 2.0 * x, at.h - 2.0 * y), 2.6 * scale);
     let down = ((at.h - high) / 2.0).round();
-    all.into_iter().try_for_each(|s| fill(dc, Shape { x: x.round() + s.x, y: down + s.y, ..s }, Color { A: 104, ..WHITE }))
+    let wide = all.iter().map(|s| s.x + s.w).fold(0.0, f32::max);
+    let x = ((at.w - wide) / 2.0).round();
+    all.into_iter().try_for_each(|s| fill(dc, Shape { x: x + s.x, y: down + s.y, ..s }, Color { A: 104, ..WHITE }))
 }

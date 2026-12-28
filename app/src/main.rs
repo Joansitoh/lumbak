@@ -54,6 +54,7 @@
 //!                           `fake_switch::options`)
 //!   --fake-switch-docked    the same with it docked to the bar, in each of its kinds (some 21 s)
 //!   --fake-switch-pace      the same in the style the settings have, to be measured (some 9 s)
+//!   --fake-note-pace        a made-up notification comes and goes, to be measured (some 12 s)
 //!   --fake-switch-carousel  the same as the carousel: on and back, Tab held down over many windows, typing, out of the bar (some 15 s)
 //!   --fake-tray             a trial of the tray's icons and their drawer: made-up ones, dragged in and out by themselves.
 //!                           A click on one is only said, and nothing is written down (see `signs::pretend`)
@@ -1054,6 +1055,16 @@ unsafe extern "system" {
 /// The id of a notification of our own on the pill: Windows counts its own up from 1.
 const OURS: u32 = u32::MAX;
 
+/// What lumbak itself says on the pill, under its own icon: the one its file has.
+fn ours(title: String, text: String) -> pill::Notification {
+    pill::Notification { id: OURS, title, text, sender: ourselves().into(), call: false }
+}
+
+fn ourselves() -> &'static str {
+    static US: OnceLock<String> = OnceLock::new();
+    US.get_or_init(|| std::env::current_exe().map(|exe| exe.to_string_lossy().into_owned()).unwrap_or_default())
+}
+
 /// What the pill and its panel go by.
 struct Mind {
     state: pill::State,
@@ -1117,7 +1128,7 @@ impl Mind {
         // A timer that ran out says so, once.
         if let Some(over) = self.state.timer.take_if(|t| t.state(now) == Status::Over) {
             let title = if over.kind() == Kind::Focus { say("Focus is over", "Fin de la concentración") } else { say("Time is up", "Se acabó el tiempo") };
-            self.state.note(pill::Notification { id: OURS, title: title.into(), text: String::new(), sender: String::new(), call: false }, now);
+            self.state.note(ours(title.into(), String::new()), now);
             unsafe { MessageBeep(0x40 /* MB_ICONASTERISK */) };
         }
         self.state.hour = unsafe { GetLocalTime() }.wHour as u8;
@@ -1135,6 +1146,7 @@ impl Mind {
         let from: Vec<&str> = self.held.iter().flatten().map(|n| &n.app[..]).collect();
         let reader = reader(bars);
         for (i, bar) in bars.iter_mut().enumerate() {
+            bar.know(ourselves(), icons);
             bar.noted(painter, new > 0)?;
             bar.heard(painter, icons, &from, new)?;
             // (On a card of its own a notification covers nothing the pill says. And a card that goes is told what it goes into.)
@@ -2192,7 +2204,7 @@ fn run() -> Result<()> {
     let (songs, previews, player_plays) = (has("--fake-songs"), has("--fake-previews"), has("--fake-player") || has("--fake-float"));
     let flyouts_play = has("--fake-flyouts");
     let (messages_play, stacks_play) = (has("--fake-messages"), has("--fake-stacks"));
-    let (pill_play, resume_play) = (has("--fake-pill") || messages_play || stacks_play || has("--fake-fullscreen-notice"), has("--fake-resume"));
+    let (pill_play, resume_play) = (has("--fake-pill") || has("--fake-note-pace") || messages_play || stacks_play || has("--fake-fullscreen-notice"), has("--fake-resume"));
     let admin_play = has("--fake-admin");
     let fake = has("--fake-notes") || songs || flyouts_play || player_plays || pill_play || resume_play || admin_play;
     let accents_play = has("--fake-accent");
@@ -2207,7 +2219,7 @@ fn run() -> Result<()> {
     resume::saw(&apps.all);
     again.begin();
     _ = lyrics::KEPT.set(data.join("lyrics"));
-    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if messages_play { fake_messages::begin } else if stacks_play { fake_stacks::begin } else if has("--fake-fullscreen-notice") { fake_full::begin } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if admin_play { admin::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if has("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
+    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if messages_play { fake_messages::begin } else if stacks_play { fake_stacks::begin } else if has("--fake-fullscreen-notice") { fake_full::begin } else if has("--fake-note-pace") { fake_pill::pace } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if admin_play { admin::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if has("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
     let mut shortcuts = shortcuts::Shortcuts::new(real);
     let mut turned = turned::Turned::new(trial);
@@ -2586,7 +2598,7 @@ fn run() -> Result<()> {
                 }
                 // A note has something to remind of.
                 if let Some((title, text)) = desk::minute() {
-                    mind.state.note(pill::Notification { id: OURS, title, text, sender: String::new(), call: false }, Instant::now());
+                    mind.state.note(ours(title, text), Instant::now());
                     MessageBeep(0x40 /* MB_ICONASTERISK */);
                 }
                 mind.speak(&painter, &mut bars, &mut icons)?; // the greeting follows the hour
