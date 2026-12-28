@@ -72,8 +72,8 @@ the pills to where you want them, and pull a window out of its preview. Calls ar
 
 ### One pill for what matters now
 
-What's playing, big when you want it, with the lyrics line by line. Pin the player to the screen and it
-comes off the taskbar like a drop of water.
+What's playing, big when you want it, with the lyrics line by line. Pin the player to the screen and
+it stays wherever you put it.
 
 <img src="docs/media/pill.webp" alt="The player open from the taskbar's main pill, with the cover of a song, and beside it the same player with the lyrics, the line being sung in white" width="100%">
 
