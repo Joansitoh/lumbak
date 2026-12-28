@@ -79,7 +79,7 @@ impl Stem {
             let [pill, panel] = if n == many { to } else { glasses.map(|glass| glass.at(now + STEP * n)) }.map(|at| body(screen, at));
             let all = Body { from: pill.from.min(panel.from), to: pill.to.max(panel.to), top: pill.top.min(panel.top), foot: pill.foot, round: panel.round.max(pill.round) };
             let whole = |all: &Body| screen.turn(Shape { x: all.from, y: all.top, w: all.to - all.from, h: all.foot - all.top, r: all.round });
-            most = Some(most.map_or(all, |most| Body { from: most.from.min(all.from), to: most.to.max(all.to), top: most.top.min(all.top), foot: most.foot.max(all.foot), ..all }));
+            most = Some(most.map_or(all, |most| Body { from: most.from.min(all.from), to: most.to.max(all.to), top: most.top.min(all.top), foot: most.foot.max(all.foot), round: most.round.max(all.round) }));
             let (part, at) = (n as f32 / many as f32, whole(&all));
             boxes.push((part, at));
             frames.push((part, (pill, panel, at)));

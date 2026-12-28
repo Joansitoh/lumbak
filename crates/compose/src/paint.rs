@@ -96,6 +96,7 @@ impl Painter {
                 DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC,
             )?;
             let inter = inter(&fonts).ok();
+            _ = engine.cloth.surfaces.set(surfaces.clone());
             Ok(Painter { comp: engine.comp.clone(), d3d: RefCell::new((d3d, d2d)), surfaces, fonts, look: look.cast()?, inter, ours: Cell::new(true), live: Default::default(), cloth: engine.cloth.clone() })
         }
     }

@@ -102,7 +102,8 @@ fn main() -> Result<()> {
     let (middle, foot) = ((screen.rect.right - screen.rect.left) as f32 / 2.0, (screen.rect.bottom - screen.rect.top) as f32 - px(up));
     let at = |x: f32, w: f32, h: f32, r: f32| Shape { x: (middle + px(x)).round(), y: foot - px(h), w: px(w), h: px(h), r: px(r) };
 
-    let painter = has("--text").then(|| Painter::new(&engine)).transpose()?;
+    // (The liquid look's edge is painted, too.)
+    let painter = Painter::new(&engine)?;
     let (mut glasses, mut written) = (Vec::new(), Vec::new());
     for (look, side) in [(Look::Glass, -620.0), (Look::Liquid, 40.0)] {
         if after("--only").is_some_and(|o| (o == "liquid") != (look == Look::Liquid)) {
@@ -112,11 +113,11 @@ fn main() -> Result<()> {
             let small = at(side + x, w, 40.0, 20.0);
             let glass = Glass::new(&engine, &screen, small, Color { A: 120, R: 22, G: 26, B: 34 })?;
             glass.look(&screen, look)?;
-            if let Some(painter) = &painter {
-                let page = Surface::new(painter, px(w) as u32, px(420.0) as u32)?;
+            if has("--text") {
+                let page = Surface::new(&painter, px(w) as u32, px(420.0) as u32)?;
                 page.paint(|dc| {
                     for (i, (size, weight, a)) in [(13.0, 600, 255), (13.0, 400, 255), (12.0, 400, 190)].into_iter().cycle().take(13).enumerate() {
-                        let text = Text::new(painter, px(size), weight, Color { A: a, R: 255, G: 255, B: 255 })?;
+                        let text = Text::new(&painter, px(size), weight, Color { A: a, R: 255, G: 255, B: 255 })?;
                         text.draw(dc, "21:08  Settings, sound and network", px(18.0), px(11.0 + 31.0 * i as f32), px(w - 36.0))?;
                     }
                     Ok(())

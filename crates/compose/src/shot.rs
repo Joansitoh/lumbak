@@ -4,14 +4,14 @@ use windows::Foundation::TypedEventHandler;
 use windows::Graphics::Capture::{Direct3D11CaptureFramePool, GraphicsCaptureItem};
 use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
-use windows::UI::Composition::Visual;
+use windows::UI::Composition::{CompositionBorderMode, Visual};
 use windows::Win32::Foundation::{E_FAIL, HMODULE};
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::IDXGIDevice;
 use windows::Win32::System::WinRT::Direct3D11::{CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess};
 use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
-use windows::core::{Interface, Param, Result};
+use windows::core::{Interface, Result};
 use windows_numerics::Vector2;
 
 /// Rows from the top, each px blue, green, red and how much of it there is.
@@ -70,7 +70,15 @@ pub fn shots(painter: &crate::Painter, screens: &[&Screen], times: &[u64]) -> Re
         sprite.SetBrush(&comp.CreateSurfaceBrushWithSurface(&live)?)?;
         all.Children()?.InsertAtTop(&sprite)?;
     }
-    strip(&all, w, h, times)
+    strip(&all, w, h, times, |_| Ok(()))
+}
+
+/// That screen at each of `times`, ms from now; and after the picture of each, `then` with which it was.
+#[cfg(test)]
+pub(crate) fn film(screen: &Screen, times: &[u64], then: impl FnMut(usize) -> Result<()>) -> Result<Vec<Shot>> {
+    let (w, h) = (screen.rect.right - screen.rect.left, screen.rect.bottom - screen.rect.top);
+    screen.root().SetSize(Vector2 { X: w as f32, Y: h as f32 })?;
+    strip(screen.root(), w, h, times, then)
 }
 
 /// All there is in that window, which need not be on screen, `ms` from now. (What is behind it is black.)
@@ -84,12 +92,12 @@ pub fn shot_of(window: &crate::Window, ms: u64) -> Result<Shot> {
 }
 
 /// `visual`, `w` x `h` px, `ms` from now. (It must have a size.)
-pub(crate) fn seen(visual: impl Param<Visual>, w: i32, h: i32, ms: u64) -> Result<Shot> {
-    strip(visual, w, h, &[ms])?.pop().ok_or_else(|| E_FAIL.into())
+pub(crate) fn seen(visual: &impl Interface, w: i32, h: i32, ms: u64) -> Result<Shot> {
+    strip(visual, w, h, &[ms], |_| Ok(()))?.pop().ok_or_else(|| E_FAIL.into())
 }
 
-/// The same at each of `times`, one after the other.
-fn strip(visual: impl Param<Visual>, w: i32, h: i32, times: &[u64]) -> Result<Vec<Shot>> {
+/// The same at each of `times`, one after the other, with something to do after each.
+fn strip(visual: &impl Interface, w: i32, h: i32, times: &[u64], mut then: impl FnMut(usize) -> Result<()>) -> Result<Vec<Shot>> {
     unsafe {
         let (mut device, mut ctx) = (None, None);
         D3D11CreateDevice(None, D3D_DRIVER_TYPE_WARP, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut ctx))?;
@@ -97,7 +105,10 @@ fn strip(visual: impl Param<Visual>, w: i32, h: i32, times: &[u64]) -> Result<Ve
         let winrt: windows::Graphics::DirectX::Direct3D11::IDirect3DDevice = CreateDirect3D11DeviceFromDXGIDevice(&device.cast::<IDXGIDevice>()?)?.cast()?;
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&winrt, DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, SizeInt32 { Width: w, Height: h })?;
         pool.FrameArrived(&TypedEventHandler::new(|_, _| Ok(())))?;
-        let session = pool.CreateCaptureSession(&GraphicsCaptureItem::CreateFromVisual(visual)?)?;
+        // (On a window every curve is smooth; with none over it, only if it is said to be.)
+        let visual: Visual = visual.cast()?;
+        visual.SetBorderMode(CompositionBorderMode::Soft)?;
+        let session = pool.CreateCaptureSession(&GraphicsCaptureItem::CreateFromVisual(&visual)?)?;
         session.StartCapture()?;
         let (mut from, mut last, mut m) = (std::time::Instant::now(), None, MSG::default());
         // (One that comes is a change. Whoever waits this long wants all of them over, and with the PC busy the last may come
@@ -107,7 +118,8 @@ fn strip(visual: impl Param<Visual>, w: i32, h: i32, times: &[u64]) -> Result<Ve
         let late = |from: std::time::Instant, came: std::time::Instant| ms >= 600 && from.elapsed().as_millis() < ms as u128 + 2500 && came.elapsed().as_millis() < 300;
         let mut shots = Vec::new();
         for (n, &ms) in times.iter().enumerate() {
-            while from.elapsed().as_millis() < ms as u128 || last.is_none() && from.elapsed().as_secs() < 5 || n + 1 == times.len() && late(from, came) {
+            // (Once at least: what was told is only the compositor's when its messages have been seen to.)
+            loop {
                 while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
                     DispatchMessageW(&m);
                 }
@@ -118,7 +130,10 @@ fn strip(visual: impl Param<Visual>, w: i32, h: i32, times: &[u64]) -> Result<Ve
                         from = std::time::Instant::now();
                     }
                 }
-                std::thread::sleep(std::time::Duration::from_millis(5));
+                if !(from.elapsed().as_millis() < ms as u128 || last.is_none() && from.elapsed().as_secs() < 5 || n + 1 == times.len() && late(from, came)) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(if times.len() > 1 { 1 } else { 5 }));
             }
             let t: ID3D11Texture2D = last.as_ref().ok_or(E_FAIL)?.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()?;
             let mut d = D3D11_TEXTURE2D_DESC::default();
@@ -134,6 +149,7 @@ fn strip(visual: impl Param<Visual>, w: i32, h: i32, times: &[u64]) -> Result<Ve
             let px = (0..h as usize).flat_map(|y| bytes[y * map.RowPitch as usize..][..w as usize * 4].as_chunks::<4>().0).copied().collect();
             ctx.Unmap(&copy, 0);
             shots.push(Shot { w, h, px });
+            then(n)?;
         }
         session.Close()?;
         pool.Close()?;

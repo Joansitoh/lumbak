@@ -3,22 +3,24 @@
 //! and every glass on every monitor follows, with nobody going through them. The liquid look's lens is told too, for what is behind it.
 use crate::{Painter, lens};
 use lumbak_core::tint::Dye;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use windows::Foundation::TimeSpan;
 use windows::UI::Color;
-use windows::UI::Composition::{CompositionColorBrush, CompositionPropertySet, Compositor, Visual};
+use windows::UI::Composition::{CompositionColorBrush, CompositionGraphicsDevice, CompositionPropertySet, Compositor, Visual};
 use windows::core::{Interface, Result, h};
 
 /// How long it takes to be of another dye, as anything of another accent (`glass::recolour`).
 pub(crate) const FADE: i64 = 160;
 
 pub(crate) struct Cloth {
-    comp: Compositor,
+    pub comp: Compositor,
     dye: Cell<Dye>,
     /// One for each tint a glass has of its own: made when first asked for, and kept. There are two or three.
     brushes: RefCell<Vec<(Color, CompositionColorBrush)>>,
     /// "through": 1, or 0 while nothing is seen through any of it.
     props: CompositionPropertySet,
+    /// What it is painted on, once there is a [`Painter`]: the liquid look's edge and shadow are.
+    pub surfaces: OnceCell<CompositionGraphicsDevice>,
 }
 
 /// That tint, dyed.
@@ -31,7 +33,7 @@ impl Cloth {
     pub fn new(comp: &Compositor) -> Result<Self> {
         let props = comp.CreatePropertySet()?;
         props.InsertScalar(h!("through"), 1.0)?;
-        Ok(Cloth { comp: comp.clone(), dye: Cell::default(), brushes: RefCell::default(), props })
+        Ok(Cloth { comp: comp.clone(), dye: Cell::default(), brushes: RefCell::default(), props, surfaces: OnceCell::new() })
     }
 
     pub fn dye(&self) -> Dye {

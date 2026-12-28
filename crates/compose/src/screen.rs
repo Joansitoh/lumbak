@@ -4,12 +4,12 @@
 //!
 //! Neither is ever resized: a pill grows into a panel inside them, in one commit.
 use crate::{Engine, Shape};
+use crate::cloth::Cloth;
 use crate::lens::Lens;
 use lumbak_core::edge::Edge;
-use lumbak_core::tint::Dye;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
-use windows::UI::Composition::{Compositor, ContainerVisual, Visual};
+use windows::UI::Composition::{ContainerVisual, Visual};
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::Win32::Foundation::{COLORREF, HANDLE, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, EnumDisplayMonitors, RGN_OR, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, SetWindowRgn};
@@ -77,6 +77,14 @@ impl Screen {
             }
             Self::made(engine, RECT { left: FAR, top: FAR, right: FAR + wide, bottom: FAR + high }, scale)
         }
+    }
+
+    /// For measuring: a small one that is there, on the main monitor. Only the window that shows is seen.
+    #[cfg(test)]
+    pub(crate) fn small(engine: &Engine, at: RECT) -> Result<Self> {
+        let screen = Self::unseen(engine, at.right - at.left, at.bottom - at.top, 1.0)?;
+        unsafe { SetWindowPos(screen.showing, Some(HWND_TOPMOST), at.left, at.top, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)? };
+        Ok(screen)
     }
 
     /// Another pair on this one's monitor, over it and out of sight until told to [show](Screen::show).
@@ -176,11 +184,11 @@ impl Screen {
     }
 
     /// The lens of this monitor, made with its first liquid glass.
-    pub(crate) fn lens(&self, comp: &Compositor, dye: Dye) -> Result<Rc<Lens>> {
+    pub(crate) fn lens(&self, cloth: &Cloth) -> Result<Rc<Lens>> {
         if let Some(l) = self.lens.borrow().upgrade() {
             return Ok(l);
         }
-        let l = Lens::new(comp, self.showing, self.rect, self.scale, self.edge, dye)?;
+        let l = Lens::new(cloth, self.showing, self.rect, self.scale, self.edge)?;
         self.lens.replace(Rc::downgrade(&l));
         Ok(l)
     }

@@ -20,6 +20,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - E-mails whose lines were cut by whoever sent them are shown in whole paragraphs.
 - Editing the Start menu looks like editing the quick settings: the blocks to add are boxes with their icon, and the templates turn one by one and show on the menu at once.
 - With liquid glass, notifications, panels and Alt + Tab open and close smoothly on fast monitors.
+- Liquid glass is clearer: what is behind it is seen bent and with its colours parted all the way to a thin line of light, where there was a flat grey band over light windows.
 - lumbak's own notifications (a timer, a reminder, a colour copied) show its logo.
 - A code copied from a notification stays out of Windows' clipboard history and of your other PCs, and is cleared from the clipboard after 30 seconds.
 
@@ -27,6 +28,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 - In a narrow music block of the Start menu, the times no longer run into the buttons.
 - What a page calls its video can be a whole post, with several lines (on X, for one): it is now one line in the main pill, the player and the previews.
+- With liquid glass, menus, panels and notifications keep their edge and their shadow as they close, instead of losing them at once.
 - With several monitors, liquid glass shows the wallpaper behind it as it is, no longer stretched.
 
 ## 2.1.1

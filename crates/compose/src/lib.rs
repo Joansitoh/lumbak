@@ -39,6 +39,8 @@ mod water;
 mod waves;
 mod window;
 mod words;
+#[cfg(test)]
+mod pace;
 
 pub use chart::{Level, Reveal, Ring, arc, line};
 pub use coat::{ACROSS, Coat, DOWN, Glow, Page, Ramp, Shade, Sheet};

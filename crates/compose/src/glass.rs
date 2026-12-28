@@ -8,7 +8,6 @@ use crate::lens::{Lens, Pane, REACH};
 use crate::{Engine, Painter, Screen, Slide, effect};
 use lumbak_core::edge::Edge;
 use lumbak_core::spring::Motion;
-use lumbak_core::tint::Dye;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -236,6 +235,8 @@ pub(crate) fn move_all(from: &VisualCollection, to: &VisualCollection) -> Result
 
 /// The blur's standard deviation, px at 100 %.
 const BLUR: f32 = 30.0;
+/// The longest a glass takes to go ([`Glass::sink`]), and a little more.
+const GONE: Duration = Duration::from_millis(300);
 
 impl Glass {
     /// One of our own: on `screen`, at `at`, with `tint` over what is behind, or what the dye there is makes of it
@@ -320,8 +321,8 @@ impl Glass {
         for (name, v) in at.numbers() {
             props.InsertScalar(&HSTRING::from(name), v)?;
         }
-        // (How much there is of the liquid look's shadow.)
-        props.InsertScalar(h!("shade"), 1.0)?;
+        // (How much there is of the liquid look's shadow; and how much is seen of all it is made of.)
+        ["shade", "own"].iter().try_for_each(|name| props.InsertScalar(&HSTRING::from(*name), 1.0))?;
         let tie = |what: &CompositionObject, property: &HSTRING, to: &HSTRING| -> Result<()> {
             let e = comp.CreateExpressionAnimationWithExpression(to)?;
             e.SetReferenceParameter(h!("p"), &props)?;
@@ -467,7 +468,7 @@ impl Glass {
     fn veil_shade(&self) -> Result<()> {
         let (liquid, Some(slide)) = (self.liquid.borrow(), self.slide.get()) else { return Ok(()) };
         let Some((_, bend)) = &*liquid else { return Ok(()) };
-        let (ink, all) = (&bend.ink.0, bend.ink.1.Children()?);
+        let (ink, all) = (&bend.ink, bend.shade.Children()?);
         ink.Parent()?.Children()?.Remove(ink)?;
         all.RemoveAll()?;
         if self.veil.borrow().is_none() {
@@ -604,23 +605,20 @@ impl Glass {
     /// Fade all of it to `opacity` (0 to 1), a short one: before it is dropped, so that it doesn't
     /// just go.
     pub fn fade(&self, opacity: f32) -> Result<()> {
-        // On its way out it is the blur's: many rings one over the other don't fade as one, and there is a shadow.
         self.out.set(opacity == 0.0);
-        if opacity == 0.0 {
-            self.unlens()?;
-        }
         let fade = self.comp.CreateScalarKeyFrameAnimation()?;
         fade.InsertKeyFrame(1.0, opacity)?;
         fade.SetDuration(TimeSpan { Duration: 1_400_000 })?;
-        self.body.StartAnimation(h!("Opacity"), &fade)
+        self.body.StartAnimation(h!("Opacity"), &fade)?;
+        self.tell_lens();
+        Ok(())
     }
 
     /// Go back into `to`, seen all the way, and fade as it gets there: for a big one, that in the time of a small one would
     /// be gone in a cut. Keep it half a second.
     pub fn sink(&self, to: Shape) -> Result<()> {
-        self.go(to)?;
         self.out.set(true);
-        self.unlens()?;
+        self.go(to)?;
         let fade = self.comp.CreateScalarKeyFrameAnimation()?;
         fade.InsertKeyFrame(0.35, 1.0)?;
         fade.InsertKeyFrame(1.0, 0.0)?;
@@ -637,39 +635,30 @@ impl Glass {
     /// Only what it holds is seen of it, over another glass that has come under it; or all of it again (say its [`look`](Self::look) after).
     /// In a moment, or, `at_once`, where nobody would see it change.
     pub fn shed(&self, on: bool, at_once: bool) -> Result<()> {
-        // (As one that is out, it is of the blur's parts.)
         self.out.set(on);
-        self.unlens()?;
-        self.parts()?.iter().try_for_each(|part| {
-            let fade = self.comp.CreateScalarKeyFrameAnimation()?;
-            fade.InsertKeyFrame(1.0, if on { 0.0 } else { 1.0 })?;
-            fade.SetDuration(TimeSpan { Duration: if at_once { 10_000 } else { 2_200_000 } })?;
-            if at_once {
-                fade.InsertKeyFrame(0.0, if on { 0.0 } else { 1.0 })?;
-            }
-            part.StartAnimation(h!("Opacity"), &fade)
-        })
+        self.shown()?;
+        let fade = self.comp.CreateScalarKeyFrameAnimation()?;
+        fade.InsertKeyFrame(1.0, if on { 0.0 } else { 1.0 })?;
+        fade.SetDuration(TimeSpan { Duration: if at_once { 10_000 } else { 2_200_000 } })?;
+        if at_once {
+            fade.InsertKeyFrame(0.0, if on { 0.0 } else { 1.0 })?;
+        }
+        self.props.StartAnimation(h!("own"), &fade)?;
+        self.tell_lens();
+        Ok(())
     }
 
     /// What it is made of is another's to show for now, or its own again, with nothing to be seen of the change: it goes on
     /// holding what it holds, and with its shadow.
     pub(crate) fn lend(&self, on: bool) -> Result<()> {
         self.lent.set(on);
-        let parts = self.parts()?;
-        let own = if on { 0.0 } else { 1.0 };
-        match &*self.liquid.borrow() {
-            Some((lens, bend)) => {
-                bend.show(!on)?;
-                if on {
-                    lens.forget(bend);
-                    parts.iter().try_for_each(|part| self.seen(part, 0.0))?;
-                } else {
-                    self.seen(&parts[2], 1.0)?;
-                    self.behind_lens(lens, bend)?;
-                }
+        if let Some((lens, bend)) = &*self.liquid.borrow() {
+            bend.show(!on)?;
+            if on {
+                lens.forget(bend);
             }
-            None => parts.iter().try_for_each(|part| self.seen(part, own))?,
         }
+        self.shown()?;
         self.tell_lens();
         Ok(())
     }
@@ -682,18 +671,10 @@ impl Glass {
         self.props.StartAnimation(h!("shade"), &goes)
     }
 
-    /// So much of `what` is seen from now on, whatever was fading it.
-    fn seen(&self, what: &CompositionObject, much: f32) -> Result<()> {
-        let still = self.comp.CreateScalarKeyFrameAnimation()?;
-        still.InsertKeyFrame(0.0, much)?;
-        still.InsertKeyFrame(1.0, much)?;
-        still.SetDuration(TimeSpan { Duration: 10_000 })?;
-        what.StartAnimation(h!("Opacity"), &still)
-    }
-
     /// Not seen from the next frame on, nor its shadow.
     pub fn hide(&self) -> Result<()> {
         self.body.SetIsVisible(false)?;
+        self.liquid.borrow().as_ref().map_or(Ok(()), |(_, bend)| bend.shade.SetIsVisible(false))?;
         self.shade.as_ref().map_or(Ok(()), |shade| shade.SetIsVisible(false))
     }
 
@@ -739,7 +720,8 @@ impl Glass {
             return;
         }
         if let Some((lens, bend)) = &*self.liquid.borrow() {
-            lens.lay(Pane { bend: bend.clone(), moves: *self.moves.borrow(), to: self.to.get(), slid: self.slide.get().map(|s| s.moving()) });
+            let gone = self.out.get().then(|| Instant::now() + GONE);
+            lens.lay(Pane { bend: bend.clone(), moves: *self.moves.borrow(), to: self.to.get(), slid: self.slide.get().map(|s| s.moving()), gone });
         }
     }
 
@@ -754,22 +736,20 @@ impl Glass {
             self.unlens()?;
             return self.still_lent();
         }
-        let lens = screen.lens(&self.comp, self.cloth.as_ref().map_or(Dye::default(), |cloth| cloth.dye()));
-        let bent = lens.and_then(|lens| {
+        let Some(cloth) = &self.cloth else { return Ok(()) };
+        let bent = screen.lens(cloth).and_then(|lens| {
             let of = Of { p: &self.props, slide: self.slide.get().map(|s| s.props()), water: self.water.get(), state: &lens.state, stands: self.edge.stands(), scale: screen.scale };
             Ok((Bend::new(&self.comp, &lens.tools, &lens.source.cast()?, &of)?, lens))
         });
         let Ok((bend, lens)) = bent else { return Ok(()) }; // (Windows won't: it is the blur)
-        if let Some(cloth) = &self.cloth {
-            cloth.over(&bend.glass.cast()?)?;
-        }
+        cloth.over(&bend.glass.cast()?)?;
         let parts = self.colour.Parent()?.Children()?;
         parts.InsertBelow(&bend.glass, &self.colour)?;
         parts.InsertAbove(&bend.light, &self.colour)?;
         // (The shadow is under all of them.)
         self.body.Parent()?.Children()?.InsertAtBottom(&bend.shade)?;
-        self.behind_lens(&lens, &bend)?;
         self.liquid.replace(Some((lens, bend.into())));
+        self.shown()?;
         self.veil_shade()?;
         self.tell_lens();
         self.still_lent()
@@ -780,21 +760,23 @@ impl Glass {
         if self.lent.get() { self.lend(true) } else { Ok(()) }
     }
 
-    /// The line of the blur look goes as the bend comes, and is there while its edge isn't; and the blur itself goes once that has come: under what is half there.
-    fn behind_lens(&self, lens: &Lens, bend: &Bend) -> Result<()> {
-        let [behind, rim, _] = self.parts()?;
-        for (part, seen) in [(behind, h!("l.on < 1 ? 1 : 0")), (rim, h!("1 - l.on * q.seen"))] {
-            let e = self.comp.CreateExpressionAnimationWithExpression(seen)?;
-            e.SetReferenceParameter(h!("l"), &lens.state)?;
-            e.SetReferenceParameter(h!("q"), &bend.numbers)?;
-            part.StartAnimation(h!("Opacity"), &e)?;
-        }
-        Ok(())
-    }
-
-    /// What the blur look is made of. The tint is the liquid one's too.
-    fn parts(&self) -> Result<[CompositionObject; 3]> {
-        Ok([self.behind.cast()?, self.rim.cast()?, self.colour.cast()?])
+    /// How much is seen of what it is made of: what there is of it ("own"), or nothing while it is [lent](Glass::lend). In the liquid look the line of the
+    /// blur goes as the bend comes, and the blur itself once that has come: under what is half there. And its shadow, which is
+    /// out of its body, fades as that does, and is as little as the glass: a panel that comes out of its pill begins as nothing.
+    fn shown(&self) -> Result<()> {
+        let (liquid, own) = (self.liquid.borrow(), if self.lent.get() { "0" } else { "p.own" });
+        let [blur, line] = if liquid.is_some() { ["l.on < 1 ? 1 : 0", "1 - l.on"] } else { ["1"; 2] };
+        let tie = |what: &Visual, seen: &str| -> Result<()> {
+            let e = self.comp.CreateExpressionAnimationWithExpression(&HSTRING::from(seen))?;
+            e.SetReferenceParameter(h!("p"), &self.props)?;
+            e.SetReferenceParameter(h!("b"), &self.body)?;
+            liquid.as_ref().map_or(Ok(()), |(lens, _)| e.SetReferenceParameter(h!("l"), &lens.state))?;
+            what.StartAnimation(h!("Opacity"), &e)
+        };
+        tie(&self.behind.cast()?, &format!("{own} * ({blur})"))?;
+        tie(&self.rim.cast()?, &format!("{own} * ({line})"))?;
+        tie(&self.colour.cast()?, own)?;
+        liquid.as_ref().map_or(Ok(()), |(_, bend)| tie(&bend.shade.cast()?, &format!("p.own * p.shade * l.on * b.Opacity * Min(Min(p.w, p.h) / {}, 1)", REACH * self.scale)))
     }
 
     /// Out of the liquid look, if it is in it: the lens forgets it, and its own parts show again.
@@ -803,11 +785,7 @@ impl Glass {
             return Ok(());
         }
         self.leave_lens();
-        for part in self.parts()? {
-            part.StopAnimation(h!("Opacity"))?;
-            part.cast::<Visual>()?.SetOpacity(1.0)?;
-        }
-        Ok(())
+        self.shown()
     }
 
     fn leave_lens(&self) {

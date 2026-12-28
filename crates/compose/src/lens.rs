@@ -5,7 +5,7 @@
 use crate::Shape;
 use crate::behind::{Scene, Seen, listen};
 use crate::bend::{Bend, NEAR, Tools};
-use crate::coat::tie;
+use crate::cloth::Cloth;
 use lumbak_core::edge::Edge;
 use lumbak_core::spring::Motion;
 use lumbak_core::tint::Dye;
@@ -14,10 +14,9 @@ use std::rc::{Rc, Weak};
 use std::time::Instant;
 use windows::Foundation::{TimeSpan, TypedEventHandler};
 use windows::System::{DispatcherQueue, DispatcherQueueTimer};
-use windows::UI::Color;
-use windows::UI::Composition::{CompositionPropertySet, Compositor, ContainerVisual, ShapeVisual};
-use windows::Win32::Foundation::{HWND, RECT};
-use windows::core::{Interface, Result, h};
+use windows::UI::Composition::{CompositionPropertySet, Compositor, ContainerVisual};
+use windows::Win32::Foundation::{E_FAIL, HWND, RECT};
+use windows::core::{Result, h};
 use windows_numerics::Vector2;
 
 /// How far a shadow reaches out of its glass, px at 100 %.
@@ -60,13 +59,14 @@ pub struct Pane {
     pub moves: [Motion; 5],
     pub to: Shape,
     pub slid: Option<(Motion, f32)>,
+    /// If it is on its way out: when nothing is seen of it any more.
+    pub gone: Option<Instant>,
 }
 
 impl Pane {
     fn moving(&self, now: Instant) -> bool {
-        // (So near that nobody sees the rest: its edge comes back then.)
         let going = |m: &Motion, end: f32| (m.value(now) - end).abs() > 0.4 || m.velocity(now).abs() > 15.0;
-        self.moves.iter().zip(self.to.numbers()).any(|(m, (_, end))| going(m, end)) || self.slid.is_some_and(|(m, end)| going(&m, end))
+        self.gone.is_some() || self.moves.iter().zip(self.to.numbers()).any(|(m, (_, end))| going(m, end)) || self.slid.is_some_and(|(m, end)| going(&m, end))
     }
 
     /// The part of the screens seen through it, once it is still.
@@ -77,7 +77,7 @@ impl Pane {
     }
 
     /// What is behind, from where it is now to where it will stop, and what a spring may go past that.
-    fn fit(&self, now: Instant, moving: bool, stands: bool) -> Result<()> {
+    fn fit(&self, tools: &Tools, now: Instant, moving: bool, stands: bool) -> Result<()> {
         let ends = |of: &dyn Fn(usize) -> f32, slid: f32| {
             let (back, up) = if stands { (0.0, slid) } else { (slid, 0.0) };
             let (x, y) = (of(0) - back, of(1) - up);
@@ -86,14 +86,14 @@ impl Pane {
         let (to, slid) = (self.to.numbers(), self.slid.map_or(0.0, |(_, end)| end));
         let to = ends(&|i| to[i].1, slid);
         if !moving {
-            return self.bend.fit(to, to, self.to.r, false);
+            return self.bend.fit(tools, to, to, self.to.r, false);
         }
         let is = ends(&|i| self.moves[i].value(now), self.slid.map_or(0.0, |(m, _)| m.value(now)));
         let past = |i: usize, low: bool| {
             let more = 0.04 * (is[i] - to[i]).abs();
             if low { is[i].min(to[i]) - more } else { is[i].max(to[i]) + more }
         };
-        self.bend.fit([past(0, true), past(1, true), past(2, false), past(3, false)], to, self.to.r, true)
+        self.bend.fit(tools, [past(0, true), past(1, true), past(2, false), past(3, false)], to, self.to.r, true)
     }
 }
 
@@ -126,8 +126,9 @@ pub fn look(showing: isize, windows: &[Seen]) {
 }
 
 impl Lens {
-    pub fn new(comp: &Compositor, showing: HWND, monitor: RECT, scale: f32, edge: Edge, dye: Dye) -> Result<Rc<Self>> {
-        let queue = DispatcherQueue::GetForCurrentThread()?;
+    pub fn new(cloth: &Cloth, showing: HWND, monitor: RECT, scale: f32, edge: Edge) -> Result<Rc<Self>> {
+        let (comp, queue) = (&cloth.comp, DispatcherQueue::GetForCurrentThread()?);
+        let tools = Tools::new(comp, cloth.surfaces.get().ok_or(E_FAIL)?, scale, edge.stands())?;
         let (source, state, rest) = (comp.CreateContainerVisual()?, comp.CreatePropertySet()?, queue.CreateTimer()?);
         // (Cut to the monitor: the blur would have the next one's in it.)
         source.SetSize(Vector2 { X: (monitor.right - monitor.left) as f32, Y: (monitor.bottom - monitor.top) as f32 })?;
@@ -140,7 +141,7 @@ impl Lens {
             each(|lens| if lens.showing.0 as isize == of { lens.step() });
             Ok(())
         }))?;
-        let lens = Rc::new(Lens { showing, comp: comp.clone(), queue, monitor, edge, scale, tools: Tools::new(comp)?, source, scene: RefCell::default(), panes: RefCell::default(), state, on: Cell::new(false), lit: Cell::default(), ours: Cell::new(true), solid: Cell::new(dye.is_solid()), rest, told: RefCell::default(), hidden: Cell::new(false) });
+        let lens = Rc::new(Lens { showing, comp: comp.clone(), queue, monitor, edge, scale, tools, source, scene: RefCell::default(), panes: RefCell::default(), state, on: Cell::new(false), lit: Cell::default(), ours: Cell::new(true), solid: Cell::new(cloth.dye().is_solid()), rest, told: RefCell::default(), hidden: Cell::new(false) });
         ALL.with_borrow_mut(|all| {
             all.retain(|one| one.strong_count() > 0);
             all.push(Rc::downgrade(&lens));
@@ -161,7 +162,6 @@ impl Lens {
 
     pub fn forget(&self, bend: &Rc<Bend>) {
         self.panes.borrow_mut().retain(|p| !Rc::ptr_eq(&p.bend, bend));
-        _ = bend.free();
         self.step();
     }
 
@@ -175,12 +175,13 @@ impl Lens {
     /// under one (the rest would have the glass drawn again for all it paints).
     fn step(&self) {
         let (now, near, all) = (Instant::now(), NEAR * self.scale, self.monitor);
-        let panes = self.panes.borrow();
+        let mut panes = self.panes.borrow_mut();
+        panes.retain(|pane| pane.gone.is_none_or(|then| now < then));
         let mut moving = false;
         for pane in &*panes {
             let goes = pane.moving(now);
             moving |= goes;
-            _ = pane.fit(now, goes, self.edge.stands());
+            _ = pane.fit(&self.tools, now, goes, self.edge.stands());
         }
         if moving {
             _ = self.rest.Start();
@@ -249,6 +250,16 @@ impl Lens {
         if at.is_some() != was.is_some() { go(h!("lit"), if at.is_some() { 1.0 } else { 0.0 }) } else { Ok(()) }
     }
 
+    /// For measuring: that is all there is behind, and nobody asks what windows there are.
+    #[cfg(test)]
+    pub(crate) fn only(&self, what: &ContainerVisual) -> Result<()> {
+        self.solid.set(true);
+        self.step();
+        self.source.Children()?.InsertAtTop(what)?;
+        self.turn(true);
+        Ok(())
+    }
+
     /// The bend comes over the blur; or it is gone at once, seen by nobody.
     pub(crate) fn turn(&self, on: bool) {
         if self.on.replace(on) == on {
@@ -277,32 +288,12 @@ pub(crate) fn meet(a: &RECT, b: &RECT) -> bool {
     a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 }
 
-/// The shadow of a glass with those numbers, on something as big as that and as far as it reaches: lines around it, each wider than the
-/// one before and very faint. (What of them is in the glass, it covers.)
-pub fn shade(comp: &Compositor, p: &CompositionPropertySet, scale: f32) -> Result<ShapeVisual> {
-    const LINES: usize = 12;
-    let (all, outline, reach) = (comp.CreateShapeVisual()?, comp.CreateRoundedRectangleGeometry()?, (REACH * scale).round());
-    all.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
-    outline.SetOffset(Vector2 { X: reach, Y: reach })?;
-    tie(comp, p, &outline.cast()?, h!("Size"), "Vector2(p.w, p.h)")?;
-    tie(comp, p, &outline.cast()?, h!("CornerRadius"), "Vector2(1, 1) * Min(p.r, Min(p.w, p.h) / 2)")?;
-    // How dark it is there, from the glass (0) to its end (1): less and less, as the square.
-    let dark = |at: f32| 0.15 * (1.0 - at).max(0.0).powi(2);
-    for n in 0..LINES {
-        let [here, next] = [0.5, 1.5].map(|half| dark((n as f32 + half) / LINES as f32));
-        let line = comp.CreateSpriteShapeWithGeometry(&outline)?;
-        line.SetStrokeBrush(&comp.CreateColorBrushWithColor(Color { A: ((here - next) * 255.0).round().max(1.0) as u8, R: 0, G: 0, B: 0 })?)?;
-        line.SetStrokeThickness(2.0 * reach * (n + 1) as f32 / LINES as f32)?;
-        all.Shapes()?.Append(&line)?;
-    }
-    Ok(all)
-}
-
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    use crate::{Engine, Glass, Look, Screen, Shot, Slide, Stem, Water, shot};
+    use crate::{Engine, Glass, Look, Painter, Screen, Shot, Slide, Stem, Swing, Water, shot};
     use lumbak_core::melt::Rest;
+    use windows::UI::Color;
     use windows_numerics::Vector3;
 
     const TINT: Color = Color { A: 120, R: 22, G: 26, B: 34 };
@@ -310,7 +301,7 @@ mod tests {
     const SIZE: (i32, i32) = (640, 420);
 
     /// Stripes both ways, made up: a window placed off the desktop has no picture.
-    fn stripes(comp: &Compositor) -> Result<ContainerVisual> {
+    pub(crate) fn stripes(comp: &Compositor) -> Result<ContainerVisual> {
         let all = comp.CreateContainerVisual()?;
         let part = |at: [i32; 4], [r, g, b]: [u8; 3]| -> Result<()> {
             let v = comp.CreateSpriteVisual()?;
@@ -322,11 +313,21 @@ mod tests {
         let tints = [[230, 90, 60], [240, 240, 240], [60, 180, 80], [30, 35, 40], [60, 150, 230], [240, 200, 40]];
         (0..16).try_for_each(|n| part([n * 40, 0, 40, SIZE.1], tints[n as usize % 6]))?;
         (0..14).try_for_each(|n| part([0, n * 30, SIZE.0, 6], [20; 3]))?;
+        all.SetComment(h!("wall"))?;
         Ok(all)
+    }
+
+    /// The shadow of a glass goes under all there is on its screen. For it to be seen the wall goes under that again.
+    fn wall_down(screen: &Screen) -> Result<()> {
+        let all = screen.root().Children()?;
+        let Some(wall) = (&all).into_iter().find(|one| one.Comment().is_ok_and(|name| name == *h!("wall"))) else { return Ok(()) };
+        all.Remove(&wall)?;
+        all.InsertAtBottom(&wall)
     }
 
     /// A monitor that isn't there with stripes on it, and the same behind its liquid glass once there is some.
     fn wall(engine: &Engine, edge: Edge, scale: f32) -> Result<Screen> {
+        _ = Painter::new(engine)?;
         let mut screen = Screen::unseen(engine, SIZE.0, SIZE.1, scale)?;
         screen.edge = edge;
         screen.under(&stripes(&engine.comp)?)?;
@@ -336,7 +337,8 @@ mod tests {
     /// Liquid, and seen to be.
     fn liquid(engine: &Engine, screen: &Screen, glass: &Glass) -> Result<()> {
         glass.look(screen, Look::Liquid)?;
-        let lens = screen.lens(&engine.comp, Dye::default())?;
+        wall_down(screen)?;
+        let lens = screen.lens(&engine.cloth)?;
         if lens.source.Children()?.Count()? == 0 {
             lens.source.Children()?.InsertAtTop(&stripes(&engine.comp)?)?;
         }
@@ -358,7 +360,7 @@ mod tests {
     /// that far.
     fn goes(edge: Edge, scale: f32, slid: f32) -> Result<()> {
         let engine = Engine::new()?;
-        let painter = crate::Painter::new(&engine)?;
+        let painter = Painter::new(&engine)?;
         let pill = if edge.stands() { Shape { x: 10.0, y: 80.0, w: 44.0, h: 260.0, r: 20.0 } } else { PILL };
         let seen = |from: Shape, to: Shape| -> Result<Shot> {
             let screen = wall(&engine, edge, scale)?;
@@ -371,8 +373,7 @@ mod tests {
             }
             liquid(&engine, &screen, &glass)?;
             glass.go(to)?;
-            // (Its edge comes back once it has stopped, which on a busy PC is seen late.)
-            shot(&screen, 1500)
+            shot(&screen, 900)
         };
         for (from, to, name) in [(pill, PANEL, "panel"), (PANEL, pill, "pill")] {
             let (moved, made) = (seen(from, to)?, seen(to, to)?);
@@ -413,24 +414,237 @@ mod tests {
         goes(Edge::Left, 1.0, 70.0)
     }
 
+    const LOW: Shape = Shape { x: 180.0, y: 370.0, w: 240.0, h: 40.0, r: 20.0 };
+    const HIGH: Shape = Shape { x: 110.0, y: 60.0, w: 380.0, h: 350.0, r: 26.0 };
+
+    /// A glass on its way, wherever it is going, is px for px the one that is still there: told to go and held where it is, for it to be seen. So its rim,
+    /// its light, what it bends and its shadow are its shape's alone, at any point of its way: as it leaves, half way, told to go back, and there.
+    fn looks_the_same(edge: Edge, scale: f32) -> Result<()> {
+        let engine = Engine::new()?;
+        let (low, high) = if edge.stands() {
+            (Shape { x: 20.0, y: 90.0, w: LOW.h * scale, h: LOW.w, r: LOW.r * scale }, Shape { x: 20.0, y: 40.0, w: 380.0, h: 340.0, r: HIGH.r * scale })
+        } else {
+            (Shape { y: LOW.y + LOW.h * (1.0 - scale), h: LOW.h * scale, r: LOW.r * scale, ..LOW }, Shape { r: HIGH.r * scale, ..HIGH })
+        };
+        let part = |much: f32| {
+            let [x, y, w, h, r] = std::array::from_fn(|i| low.numbers()[i].1 + (high.numbers()[i].1 - low.numbers()[i].1) * much);
+            Shape { x: x.round(), y: y.round(), w: w.round(), h: h.round(), r }
+        };
+        let aside = |at: Shape| if edge.stands() { Shape { y: at.y - 40.0, ..at } } else { Shape { x: at.x + 90.0, ..at } };
+        let screen = wall(&engine, edge, scale)?;
+        let glass = Glass::new(&engine, &screen, low, TINT)?;
+        liquid(&engine, &screen, &glass)?;
+        for (much, name) in [(0.0, "pill"), (0.12, "leaves"), (0.5, "half"), (1.0, "panel")] {
+            let at = part(much);
+            glass.be(at)?;
+            let still = shot(&screen, 700)?;
+            still.keep(&format!("way-{edge:?}-{name}-still"))?;
+            for (n, to) in [aside(at), high, low].into_iter().filter(|to| *to != at).enumerate() {
+                glass.go_as(to, Swing::alone().after(5.0))?;
+                let goes = shot(&screen, 400)?;
+                goes.keep(&format!("way-{edge:?}-{name}-{n}"))?;
+                let (most, all) = apart(&still, &goes, Shape { x: 0.0, y: 0.0, w: SIZE.0 as f32, h: SIZE.1 as f32, r: 0.0 });
+                // (What is behind is blurred with more around it: a hair apart in all of it.)
+                assert!(most <= 8 && all < 0.4, "{edge:?} at {scale}, {name}, on its way to {to:?}: {most} {all}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_glass_on_its_way_looks_as_one_that_is_there() -> Result<()> {
+        looks_the_same(Edge::Bottom, 1.0)
+    }
+
+    #[test]
+    fn a_glass_on_its_way_looks_as_one_that_is_there_at_a_side_of_a_monitor_at_150() -> Result<()> {
+        looks_the_same(Edge::Left, 1.5)
+    }
+
+    /// As the springs take it, from there to there and, if it is told so 80 ms later, somewhere else: at each moment of its way the rim is as bright and
+    /// what is behind as bent as in the one that was still, or in the one that will be.
+    fn never_dips(name: &str, from: Shape, to: Shape, then: Option<Shape>) -> Result<Vec<Shot>> {
+        let engine = Engine::new()?;
+        _ = Painter::new(&engine)?;
+        // At the left one colour; at the right white, that ends 12 px over the foot of the glass, and black.
+        let ground = || -> Result<ContainerVisual> {
+            let all = engine.comp.CreateContainerVisual()?;
+            for ([x, y, w, h], [r, g, b]) in [([0.0, 0.0, 300.0, 420.0], [30, 60, 140]), ([300.0, 0.0, 340.0, 420.0], [0; 3]), ([300.0, 0.0, 340.0, 398.0], [255; 3])] {
+                let v = engine.comp.CreateSpriteVisual()?;
+                v.SetOffset(Vector3 { X: x, Y: y, Z: 0.0 })?;
+                v.SetSize(Vector2 { X: w, Y: h })?;
+                v.SetBrush(&engine.comp.CreateColorBrushWithColor(Color { A: 255, R: r, G: g, B: b })?)?;
+                all.Children()?.InsertAtTop(&v)?;
+            }
+            all.SetComment(h!("wall"))?;
+            Ok(all)
+        };
+        let times: Vec<u64> = std::iter::once(700).chain((1..=30).map(|n| 700 + n * 16)).chain([1900]).collect();
+        let screen = Screen::unseen(&engine, SIZE.0, SIZE.1, 1.0)?;
+        screen.under(&ground()?)?;
+        let glass = Glass::new(&engine, &screen, from, TINT)?;
+        glass.look(&screen, Look::Liquid)?;
+        wall_down(&screen)?;
+        screen.lens(&engine.cloth)?.only(&ground()?)?;
+        let film = crate::shot::film(&screen, &times, |n| match (n, then) {
+            (0, _) => glass.go(to),
+            (5, Some(then)) => glass.go(then),
+            _ => Ok(()),
+        })?;
+        for (n, one) in film.iter().enumerate() {
+            one.keep(&format!("film-{name}-{n:02}"))?;
+        }
+        // How much light there is in the last px of the glass over its foot, in each half: the rim's own, and what is bent into it.
+        let rim = |shot: &Shot, x: i32| (404..410).flat_map(|y| shot.at(x, y)).map(f32::from).sum::<f32>();
+        let ends = [&film[0], &film[film.len() - 1]];
+        for (n, one) in film.iter().enumerate() {
+            for x in [270, 340] {
+                let least = ends.map(|end| rim(end, x)).into_iter().fold(f32::MAX, f32::min);
+                assert!(rim(one, x) > 0.93 * least, "{name}, {} ms, at {x}: {} and not {least}", times[n], rim(one, x));
+            }
+        }
+        Ok(film)
+    }
+
+    const BESIDE: Shape = Shape { x: LOW.x + 50.0, ..LOW };
+
+    /// And one that only slides is the same all the way.
+    #[test]
+    fn the_rim_never_dips_as_it_slides() -> Result<()> {
+        let film = never_dips("slides", LOW, BESIDE, None)?;
+        // (Two columns that are always under it.)
+        let most = |one: &Shot| [270.0, 340.0].map(|x| apart(one, &film[0], Shape { x, y: 360.0, w: 1.0, h: 60.0, r: 0.0 }).0);
+        assert!(film.iter().flat_map(most).all(|most| most <= 3), "{:?}", film.iter().map(most).collect::<Vec<_>>());
+        Ok(())
+    }
+
+    #[test]
+    fn the_rim_never_dips_as_it_grows() -> Result<()> {
+        never_dips("grows", LOW, HIGH, None).map(drop)
+    }
+
+    #[test]
+    fn the_rim_never_dips_as_it_shrinks() -> Result<()> {
+        never_dips("shrinks", HIGH, LOW, None).map(drop)
+    }
+
+    #[test]
+    fn the_rim_never_dips_as_it_turns_back() -> Result<()> {
+        never_dips("turns", LOW, HIGH, Some(LOW)).map(drop)
+    }
+
+    #[test]
+    fn the_rim_never_dips_told_to_grow_as_it_slides() -> Result<()> {
+        never_dips("again", LOW, BESIDE, Some(HIGH)).map(drop)
+    }
+
+    /// In a row too long for its screen, veiled, it is as it was; and it stays so as the row slides.
+    #[test]
+    fn it_is_the_same_veiled_and_as_its_row_slides() -> Result<()> {
+        let engine = Engine::new()?;
+        let (painter, screen) = (Painter::new(&engine)?, wall(&engine, Edge::Bottom, 1.0)?);
+        let slide = Rc::new(Slide::new(&painter, &screen)?);
+        let glass = Glass::new(&engine, &screen, PILL, TINT)?;
+        glass.ride(&slide)?;
+        slide.go(0.0, 300.0)?;
+        liquid(&engine, &screen, &glass)?;
+        let before = shot(&screen, 700)?;
+        glass.veil(true)?;
+        let times: Vec<u64> = (0..=20).map(|n| 700 + n * 16).chain([1700]).collect();
+        let film = crate::shot::film(&screen, &times, |n| if n == 0 { slide.go(60.0, 300.0) } else { Ok(()) })?;
+        film.iter().enumerate().try_for_each(|(n, one)| one.keep(&format!("veil-{n:02}")))?;
+        // (Its round ends are smoothed once more: a hair in the very outline.)
+        let all = apart(&before, &film[0], Shape { x: 0.0, y: 340.0, w: 330.0, h: 80.0, r: 0.0 }).1;
+        assert!(all < 0.15, "{all}");
+        // (A piece of it that is always under it, with the rim and the shadow over and under that.)
+        for (one, ms) in film.iter().zip(&times) {
+            let most = apart(&before, one, Shape { x: 90.0, y: 350.0, w: 100.0, h: 70.0, r: 0.0 }).0;
+            assert!(most <= 3, "{ms} ms: {most}");
+        }
+        Ok(())
+    }
+
+    /// Each of its corners is the mirror of the others, whatever hair of a px a spring stopped at: Windows leaves some in steps if one of the pieces the edge is
+    /// painted in ends right where the curve begins, or is next to nothing.
+    #[test]
+    fn its_corners_are_alike() -> Result<()> {
+        let engine = Engine::new()?;
+        _ = Painter::new(&engine)?;
+        let ground = || -> Result<ContainerVisual> {
+            let (all, v) = (engine.comp.CreateContainerVisual()?, engine.comp.CreateSpriteVisual()?);
+            v.SetSize(Vector2 { X: SIZE.0 as f32, Y: SIZE.1 as f32 })?;
+            v.SetBrush(&engine.comp.CreateColorBrushWithColor(Color { A: 255, R: 90, G: 110, B: 130 })?)?;
+            all.Children()?.InsertAtTop(&v)?;
+            Ok(all)
+        };
+        for (edge, at) in [(Edge::Bottom, LOW), (Edge::Bottom, PANEL), (Edge::Left, Shape { x: 60.0, y: 60.0, w: 40.0, h: 260.0, r: 20.0 })] {
+            for by in [0.0, 3e-5, -3e-5] {
+                let mut screen = Screen::unseen(&engine, SIZE.0, SIZE.1, 1.0)?;
+                screen.edge = edge;
+                screen.under(&ground()?)?;
+                let glass = Glass::new(&engine, &screen, Shape { x: at.x + by, y: at.y - by, w: at.w - 2.0 * by, h: at.h + by, r: at.r }, TINT)?;
+                glass.look(&screen, Look::Liquid)?;
+                glass.shadow(false, 1)?;
+                let lens = screen.lens(&engine.cloth)?;
+                lens.only(&ground()?)?;
+                // (The light comes from one side.)
+                lens.panes.borrow().iter().try_for_each(|pane| pane.bend.light.SetIsVisible(false))?;
+                let seen = shot(&screen, 400)?;
+                let ([l, t], [w, h]) = ([at.x as i32, at.y as i32], [at.w as i32, at.h as i32]);
+                for (x, y) in (0..20).flat_map(|y| (0..20).map(move |x| (x, y))) {
+                    let all = [seen.at(l + x, t + y), seen.at(l + w - 1 - x, t + y), seen.at(l + x, t + h - 1 - y), seen.at(l + w - 1 - x, t + h - 1 - y)];
+                    assert!(all.iter().flat_map(|one| one.iter().zip(all[0])).all(|(a, b)| a.abs_diff(b) <= 8), "{edge:?} {at:?} {by}, {x}, {y} in: {all:?}");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// One that leaves goes as one from the first frame on: what it bends, its rim and its shadow, none of them before the others.
+    #[test]
+    fn it_leaves_with_its_edge() -> Result<()> {
+        let engine = Engine::new()?;
+        for name in ["fades", "sheds"] {
+            let goes = |glass: &Glass| if name == "fades" { glass.fade(0.0) } else { glass.shed(true, false) };
+            let screen = wall(&engine, Edge::Bottom, 1.0)?;
+            let nothing = shot(&screen, 300)?;
+            let glass = Glass::new(&engine, &screen, HIGH, TINT)?;
+            liquid(&engine, &screen, &glass)?;
+            let times = [700, 716, 732, 748, 764, 780, 796, 1300];
+            let film = crate::shot::film(&screen, &times, |n| if n == 0 { goes(&glass) } else { Ok(()) })?;
+            for (n, one) in film.iter().enumerate() {
+                one.keep(&format!("leaves-{name}-{n}"))?;
+                // How much of the way to nothing each has gone.
+                let line = |y: f32, h: f32| Shape { x: HIGH.x + 40.0, y, w: HIGH.w - 80.0, h, r: 0.0 };
+                let gone = [line(200.0, 60.0), line(HIGH.y, 3.0), line(HIGH.y + HIGH.h + 1.0, 6.0)].map(|at| apart(one, &film[0], at).1 / apart(&nothing, &film[0], at).1);
+                let apart = gone.into_iter().fold(0.0, f32::max) - gone.into_iter().fold(1.0, f32::min);
+                assert!(apart < 0.2, "{name}, {} ms: middle, rim and shadow {gone:?}", times[n] - 700);
+            }
+            assert!(apart(&nothing, &film[film.len() - 1], HIGH).0 <= 3, "{name}");
+        }
+        Ok(())
+    }
+
     /// Where Windows makes no pictures of windows the liquid look is the blur, px for px; and so is it while nobody sees it.
     #[test]
     fn with_nothing_to_bend_it_is_the_blur() -> Result<()> {
         let ours = Engine::new()?;
-        let refused = Engine { _queue: ours._queue.clone(), cloth: crate::cloth::Cloth::new(&Compositor::new()?)?.into(), comp: Compositor::new()? };
+        let comp = Compositor::new()?;
+        let refused = Engine { _queue: ours._queue.clone(), cloth: crate::cloth::Cloth::new(&comp)?.into(), comp };
         for (engine, hidden) in [(&refused, false), (&ours, true)] {
             let of = |look: Look| -> Result<Shot> {
                 let screen = wall(engine, Edge::Bottom, 1.0)?;
-                let glass = Glass::flat(engine, &screen, PILL, TINT, None)?;
+                let glass = Glass::new(engine, &screen, PILL, TINT)?;
                 glass.look(&screen, look)?;
                 if hidden {
-                    screen.lens(&engine.comp, Dye::default())?.show(false);
+                    screen.lens(&engine.cloth)?.show(false);
                 }
                 shot(&screen, 500)
             };
             let inside = Shape { x: PILL.x + 4.0, y: PILL.y + 4.0, w: PILL.w - 8.0, h: PILL.h - 8.0, r: 0.0 };
             let (most, _) = apart(&of(Look::Glass)?, &of(Look::Liquid)?, inside);
-            assert!(most <= 1, "hidden {hidden}: {most}");
+            // (With other pictures being made Windows' own blur isn't the same each time.)
+            assert!(most <= 3, "hidden {hidden}: {most}");
         }
         Ok(())
     }
@@ -439,6 +653,7 @@ mod tests {
     #[test]
     fn there_is_a_shadow_around_it() -> Result<()> {
         let engine = Engine::new()?;
+        _ = Painter::new(&engine)?;
         let screen = Screen::unseen(&engine, SIZE.0, SIZE.1, 1.0)?;
         let glass = Glass::new(&engine, &screen, PANEL, PANE)?;
         liquid(&engine, &screen, &glass)?;
@@ -456,7 +671,7 @@ mod tests {
         let screen = wall(&engine, Edge::Bottom, 1.0)?;
         let glass = Glass::new(&engine, &screen, PILL, TINT)?;
         glass.look(&screen, Look::Liquid)?;
-        let lens = screen.lens(&engine.comp, Dye::default())?;
+        let lens = screen.lens(&engine.cloth)?;
         let kept = || lens.scene.borrow().is_some();
         assert!(kept());
         glass.put(Shape { y: SIZE.1 as f32 + 30.0, ..PILL })?;
@@ -524,7 +739,6 @@ mod tests {
             assert!(Stem::joins(&screen, pill, panel));
             let mut stem = Stem::new(&screen, [&small, &big], TINT, Look::Liquid)?;
             let starts = shot(&screen, 700)?;
-            starts.keep(&format!("stem-{edge:?}-starts"))?;
             big.go(panel)?;
             stem.follow(&screen, [&small, &big])?;
             shot(&screen, 70)?.keep(&format!("stem-{edge:?}-goes"))?;
@@ -538,12 +752,15 @@ mod tests {
             drop(big);
             let ends = shot(&screen, 700)?;
             let inside = screen.turn(Shape { x: long / 2.0 - 72.0, y: deep - 48.0, w: 144.0, h: 36.0, r: 0.0 });
-            for (name, seen, most) in [("starts", &starts, 12), ("back", &back, 12), ("ends", &ends, 2)] {
-                assert!(apart(&before, seen, inside).0 <= most && apart(&before, seen, pill).1 < 0.6, "{edge:?} {name}: {:?}", apart(&before, seen, pill));
+            before.keep(&format!("stem-{edge:?}-before"))?;
+            // (While the two are joined it has no shadow, which is seen around its corners.)
+            for (name, seen, most, all) in [("starts", &starts, 12, 1.5), ("back", &back, 12, 1.5), ("ends", &ends, 2, 0.1)] {
+                seen.keep(&format!("stem-{edge:?}-{name}"))?;
+                assert!(apart(&before, seen, inside).0 <= most && apart(&before, seen, pill).1 < all, "{edge:?} {name}: {:?}", apart(&before, seen, pill));
             }
-            // (Where the two meet, that is not the wall; beside it, it is.)
+            // (Where the two meet, that is not the wall; beside it, it is, in the shadow of the panel.)
             let at = |along: f32| screen.turn(Shape { x: long / 2.0 + along, y: deep - 53.0, w: 1.0, h: 1.0, r: 0.0 });
-            assert!(apart(&before, &out, at(0.0)).0 > 20 && apart(&before, &out, at(130.0)).0 <= 24, "{edge:?}");
+            assert!(apart(&before, &out, at(0.0)).0 > 20 && apart(&before, &out, at(130.0)).0 <= 40, "{edge:?}");
         }
         Ok(())
     }
@@ -552,7 +769,7 @@ mod tests {
     #[test]
     fn solid_liquid_glass_shows_nothing_of_what_is_behind() -> Result<()> {
         let engine = Engine::new()?;
-        let (painter, screen) = (crate::Painter::new(&engine)?, wall(&engine, Edge::Bottom, 1.0)?);
+        let (painter, screen) = (Painter::new(&engine)?, wall(&engine, Edge::Bottom, 1.0)?);
         let glasses = [Glass::new(&engine, &screen, PILL, TINT)?, Glass::new(&engine, &screen, Shape { x: 320.0, ..PANEL }, PANE)?];
         glasses.iter().try_for_each(|glass| liquid(&engine, &screen, glass))?;
         let before = shot(&screen, 700)?;
@@ -562,7 +779,7 @@ mod tests {
         assert!((60..260).all(|x| solid.at(x, 392)[..3].iter().zip([40, 22, 88]).all(|(a, b)| a.abs_diff(b) <= 4)), "{:?}", solid.at(100, 392));
         // Nor are the pictures of the windows made again for one that moves.
         glasses[1].go(Shape { x: 300.0, ..PANEL })?;
-        assert!(screen.lens(&engine.comp, Dye::default())?.scene.borrow().is_none());
+        assert!(screen.lens(&engine.cloth)?.scene.borrow().is_none());
         glasses[1].put(Shape { x: 320.0, ..PANEL })?;
         painter.dye(Dye::default())?;
         assert!(apart(&before, &shot(&screen, 900)?, PILL).0 <= 2);

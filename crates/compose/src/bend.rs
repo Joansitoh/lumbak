@@ -1,56 +1,134 @@
-//! The liquid look of one glass, by the compositor alone: what is behind it (behind.rs), blurred, seen through rings one inside
-//! the other that each shrink it a bit differently, and light on its edge.
+//! The liquid look of one glass, by the compositor alone: what is behind it (behind.rs), blurred, bent at its edge, and light on it.
 //!
 //! What is behind is drawn and blurred again each time it, its place or its size is another, which on a panel takes longer than a frame.
-//! So it is a still piece of the monitor, as big as all the way the glass is going to take, and the glass goes over it: only the rings,
-//! which are told where they are, are drawn at each frame. And once more for each brush with a place of its own: so there is one brush
-//! that all the rings share, and the map of each is told inside its effect.
-//! Everything is tied by expressions to the numbers of the glass, as the rest of it is: nothing of ours runs while it moves.
+//! So it is a still piece of the monitor, as big as all the way the glass is going to take, and the glass goes over it: only its edge,
+//! which is told where it is, is drawn at each frame. And it is drawn once more for each brush with a place of its own: so there is one brush
+//! that all of the edge shares, and where each part of it looks is told inside its effect.
 //!
-//! The rings are a hundred visuals, which the compositor goes through on one thread, and with them told anew at each frame it made one in
-//! three of those a monitor at 240 Hz asks for. So they, the light and the shadow are pictures of the glass as it was last still ([`Bend::fit`]):
-//! as it leaves, its edge fades where it was, over what is behind, blurred, which is all there is to draw on the way; and
-//! as it stops the edge of the new one comes.
+//! What is bent is a blurred picture, and half of it over the same a bit further is, blurred, the one half way: so it is seen at three levels, each
+//! coming in softly over the one before as steep as the edge is there, and that does what it takes a hundred rings to do with hard ends. An effect has all three,
+//! and a glass three of those: its two ends and what is between them. That is why all of it can be told anew at each frame: everything is
+//! tied by expressions to the numbers of the glass, as the rest of it is, and it looks the same still and on its way.
 use crate::effect;
-use std::cell::Cell;
-use windows::Foundation::TimeSpan;
+use crate::lens::REACH;
+use crate::paint::{Surface, picture};
+use std::cell::{Cell, RefCell};
 use windows::UI::Color;
 use windows::UI::Composition::*;
+use windows::Win32::Foundation::E_FAIL;
 use windows::core::{HSTRING, Interface, Result, h};
-use windows_numerics::Vector2;
+use windows_numerics::{Vector2, Vector3};
 
-/// From the rim to where the glass is flat. Fewer are seen as steps in a thin line that goes under a pill.
-const RINGS: usize = 14;
-/// The blur's deviation on a pill and on a panel, px at 100 %.
-const BLUR: (f32, f32) = (3.2, 9.6);
+/// The levels from the middle to the rim: how much of all the way in each looks. No two are much further apart than what is behind is blurred, or it
+/// would be seen twice.
+const LEVELS: [f32; 3] = [0.3, 0.6, RIM * (1.0 + PARTS)];
+/// How much of all the way in the rim looks.
+const RIM: f32 = 0.735;
+/// All the way in, on a pill, and how much more on a panel, px at 100 %.
+const BEND: (f32, f32) = (20.0, 12.0);
+/// The edge glows with the colours behind it: from where it looks how much of all the way in, and how much brighter at the rim (1: twice as bright). That is
+/// about what is taken from it for what is written on the middle (effect.rs, `frost`) and a little more: with much more, what is bent there is burnt to a white band.
+const GLOW: (f32, f32) = (0.3, 0.6);
+/// The blur's deviation on a pill and on a panel, px at 100 %: enough to read what is over it, and no more, or there is nothing to see bent.
+const BLUR: (f32, f32) = (2.4, 6.0);
 /// How far out of the glass what is behind still colours it, px at 100 %: little, as the rim looks in.
 pub(crate) const NEAR: f32 = 6.0;
 /// How much of the light on the edge there is.
-const LIGHT: f32 = 0.5;
-/// How much less far in red is seen at the edge, and how much further blue; and in how many rings from the rim: further in it is less than
-/// half a px.
-const PARTS: f32 = 0.18;
-const PARTED: usize = 6;
-/// How much brighter what is behind is seen at the rim, and less and less in those rings: the edge glows with its colours.
-const GLOW: f32 = 1.5;
+const LIGHT: f32 = 0.9;
+/// How much less far in red is seen at the edge, and how much further blue.
+const PARTS: f32 = 0.26;
 /// How far from the pointer the edge shines, px at 100 %, and how much.
 const GLINT: (f32, f32) = (120.0, 0.85);
 /// The surfaces grow by so many px at once: a new size is a new surface.
 const STEP: f32 = 64.0;
-/// How long its edge takes to go as it leaves, and to come as it stops, ms.
-const GOES: i64 = 110;
-const COMES: i64 = 220;
+/// How big the corner of the edge is on a pill, and how much bigger on a panel, px at 100 %: as big as the glass's own if that is bigger. How big it is
+/// painted, px, and how much of it is not flat.
+const WIDE: (f32, f32) = (18.0, 8.0);
+const CORNER: f32 = 32.0;
+const BAND: f32 = 0.9;
+/// How much of what is painted goes out of the glass: only the glass cuts it there, and smooths it once.
+const OUT: f32 = 2.0;
+/// In how many steps the painted edge's corners go from square to round.
+const ROUND: f32 = 16.0;
+/// How round the shadow's corners are, px at 100 %. (It is hollow from there in: the corners of a glass rounder than some three times that would show the hole.)
+const SOFT: f32 = 20.0;
+
+/// How far in it looks there, of all the way: the edge is a quarter of a circle, steep at the rim (0) and flat where it meets the middle (1).
+fn steep(at: f32) -> f32 {
+    let t = (1.0 - at).clamp(0.0, 1.0);
+    1.0 - (1.0 - t * t).sqrt()
+}
+
+/// How far that px of a box of `side` px, with corners of `round`, is from its outline: into it, or less than nothing.
+fn inside(x: f32, y: f32, side: f32, round: f32) -> f32 {
+    let (x, y) = (x.min(side - x), y.min(side - y));
+    if x < round && y < round { round - (round - x).hypot(round - y) } else { x.min(y) }
+}
 
 /// What all the glasses of a monitor are bent with.
 pub(crate) struct Tools {
-    pub soft: CompositionEffectFactory,
-    pub bent: CompositionEffectFactory,
-    pub parted: CompositionEffectFactory,
+    comp: Compositor,
+    surfaces: CompositionGraphicsDevice,
+    soft: CompositionEffectFactory,
+    bent: CompositionEffectFactory,
+    /// The edges there have been, by how round their corners are: of an end of a glass, and of what is between the two.
+    edges: RefCell<Vec<(u8, [Surface; 2])>>,
+    stands: bool,
+    shade: CompositionNineGridBrush,
+    _shade: Surface,
+}
+
+/// Black, `w` x `h` px, with as much of it at each as `much` says (0 to 1).
+fn ink(comp: &Compositor, surfaces: &CompositionGraphicsDevice, (w, h): (f32, f32), much: impl Fn(f32, f32) -> f32) -> Result<Surface> {
+    let (across, down) = (w as u32, h as u32);
+    let of = |n: u32| (much((n % across) as f32 + 0.5, (n / across) as f32 + 0.5).clamp(0.0, 1.0) * 255.0).round() as u8;
+    let (all, px) = (Surface::of(comp, surfaces, across, down)?, (0..across * down).flat_map(|n| [0, 0, 0, of(n)]).collect::<Vec<u8>>());
+    all.paint(|dc| picture(dc, &px, (across, down), (0.0, 0.0), (w, h)))?;
+    Ok(all)
+}
+
+/// All of `of`, as big as what shows it.
+fn fill(comp: &Compositor, of: &Surface) -> Result<CompositionSurfaceBrush> {
+    let ink = comp.CreateSurfaceBrushWithSurface(&of.surface)?;
+    ink.SetStretch(CompositionStretch::Fill)?;
+    Ok(ink)
 }
 
 impl Tools {
-    pub fn new(comp: &Compositor) -> Result<Self> {
-        Ok(Tools { soft: effect::frost(comp)?, bent: effect::bent(comp)?, parted: effect::parted(comp)? })
+    /// For a monitor with its bar at a side of it (`stands`), or not.
+    pub fn new(comp: &Compositor, surfaces: &CompositionGraphicsDevice, scale: f32, stands: bool) -> Result<Self> {
+        // From each level to the next, a colour that is seen less far in later than one that is seen further.
+        let from = |start: f32, end: f32, colour: f32| [RIM * colour, -start].map(|v| v / (end - start));
+        let turn = |n: usize| [1.0 - PARTS, 1.0, 1.0 + PARTS].map(|colour| from(LEVELS[n], LEVELS[n + 1], colour));
+        let bent = effect::edge(comp, [turn(0), turn(1)], (from(GLOW.0, RIM, 1.0), GLOW.1), from(0.0, LEVELS[0], 1.0))?;
+        // Darkest at the glass and less and less, as the square, to where it ends.
+        let (reach, round) = ((REACH * scale).round(), (SOFT * scale).round());
+        let side = 2.0 * (reach + round) + 2.0;
+        let dark = ink(comp, surfaces, (side, side), |x, y| {
+            let out = (1.0 - inside(x, y, side, reach + round) / reach).clamp(0.0, 1.0);
+            0.15 * (1.0 - out) * (1.0 - out)
+        })?;
+        let shade = comp.CreateNineGridBrush()?;
+        shade.SetInsets(reach + round)?;
+        shade.SetSource(&fill(comp, &dark)?)?;
+        shade.SetIsCenterHollow(true)?;
+        Ok(Tools { comp: comp.clone(), surfaces: surfaces.clone(), soft: effect::frost(comp)?, bent, edges: RefCell::default(), stands, shade, _shade: dark })
+    }
+
+    /// How steep the edge is at each px of those two, with corners that round, of [`ROUND`]: painted when first asked for.
+    fn edge(&self, round: u8) -> Result<[CompositionSurfaceBrush; 2]> {
+        let mut edges = self.edges.borrow_mut();
+        if !edges.iter().any(|(of, _)| *of == round) {
+            let (corner, own) = (OUT + CORNER, CORNER * f32::from(round) / ROUND);
+            let part = |from: f32, long: f32| {
+                let at = |along: f32, off: f32| steep(inside(from + along - OUT, off - OUT, 2.0 * CORNER + 2.0, own) / (CORNER * BAND)) / RIM;
+                let deep = 2.0 * corner + 2.0;
+                if self.stands { ink(&self.comp, &self.surfaces, (deep, long), |x, y| at(y, x)) } else { ink(&self.comp, &self.surfaces, (long, deep), at) }
+            };
+            edges.push((round, [part(0.0, corner + 2.0)?, part(corner, 2.0)?]));
+        }
+        let (_, [end, between]) = edges.iter().find(|(of, _)| *of == round).ok_or(E_FAIL)?;
+        Ok([fill(&self.comp, end)?, fill(&self.comp, between)?])
     }
 }
 
@@ -67,159 +145,48 @@ pub(crate) struct Of<'a> {
     pub scale: f32,
 }
 
-/// Many visuals, or lines that take long to draw, over a glass and `more` px around it. The compositor goes through each of them at every
-/// frame that anything on the monitor changes: so there is one picture of them in their place, which it draws again
-/// only if something in it changes.
-pub(crate) struct Kept {
-    pub visual: ContainerVisual,
-    pub live: ContainerVisual,
-    of: CompositionVisualSurface,
-    picture: SpriteVisual,
-    more: f32,
-    is: Cell<bool>,
-    /// Two pills that run together have another outline at each frame, and no picture: on their way what it is of is there itself.
-    lives: bool,
-}
-
-impl Kept {
-    /// Of nothing yet: it goes into `live`. `p` are the numbers of the glass it is of.
-    fn new(comp: &Compositor, p: &CompositionPropertySet, more: f32, lives: bool) -> Result<Self> {
-        let (visual, live, picture) = (comp.CreateContainerVisual()?, comp.CreateContainerVisual()?, comp.CreateSpriteVisual()?);
-        // (What a surface is of has nobody over it to be as smooth as: without this every curve in it goes in steps.)
-        live.SetBorderMode(CompositionBorderMode::Soft)?;
-        // (By itself, for it is also what a surface is of.)
-        crate::coat::tie(comp, p, &live.cast()?, h!("Size"), &format!("Vector2(p.w + {more}, p.h + {more})"))?;
-        if lives { visual.Children()?.InsertAtTop(&live)? } else { visual.Children()?.InsertAtTop(&picture)? }
-        let (of, brush) = surface(comp, &live.cast()?)?;
-        picture.SetBrush(&brush)?;
-        Ok(Kept { visual, live, of, picture, more, is: Cell::new(false), lives })
-    }
-
-    /// Still, and that big; or on its way.
-    fn keep(&self, still: Option<(f32, f32)>) -> Result<()> {
-        if let Some((w, h)) = still {
-            let size = Vector2 { X: (w + self.more).ceil(), Y: (h + self.more).ceil() };
-            self.of.SetSourceSize(size)?;
-            self.picture.SetSize(size)?;
-        }
-        if self.is.replace(still.is_some()) == still.is_some() || !self.lives {
-            return Ok(());
-        }
-        let all = self.visual.Children()?;
-        all.RemoveAll()?;
-        if still.is_some() { all.InsertAtTop(&self.picture) } else { all.InsertAtTop(&self.live) }
-    }
-}
-
-/// The shadow of a glass with any sides, by a picture of a small one's: its corners as they are, and what is between them made longer.
-/// (Windows' own brush for that stretches all of it when it is of a living picture.)
-struct Shade {
-    /// The small one's numbers.
-    small: CompositionPropertySet,
-    /// Each with where it is, across and down: the first end, between them or the other end.
-    parts: Vec<(SpriteVisual, CompositionVisualSurface, [usize; 2])>,
-    reach: f32,
-    round: Cell<f32>,
-}
-
-impl Shade {
-    /// In that, which is as big as the shadow.
-    fn on(comp: &Compositor, over: &ContainerVisual, scale: f32, reach: f32) -> Result<Self> {
-        let small = comp.CreatePropertySet()?;
-        ["w", "h", "r"].iter().try_for_each(|name| small.InsertScalar(&HSTRING::from(*name), 0.0))?;
-        let all = comp.CreateContainerVisual()?;
-        all.SetBorderMode(CompositionBorderMode::Soft)?;
-        crate::coat::tie(comp, &small, &all.cast()?, h!("Size"), &format!("Vector2(p.w + {0}, p.h + {0})", 2.0 * reach))?;
-        all.Children()?.InsertAtTop(&crate::lens::shade(comp, &small, scale)?)?;
-        // (The glass covers its middle.)
-        let parts = (0..9).filter(|n| *n != 4).map(|n| {
-            let (part, (of, brush), at) = (comp.CreateSpriteVisual()?, surface(comp, &all.cast()?)?, [n % 3, n / 3]);
-            brush.SetStretch(CompositionStretch::Fill)?;
-            part.SetBrush(&brush)?;
-            let [x, y] = at.map(|at| if at == 1 { 1.0 } else { 0.0 });
-            part.SetRelativeSizeAdjustment(Vector2 { X: x, Y: y })?;
-            let [x, y] = at.map(|at| if at == 2 { 1.0 } else { 0.0 });
-            part.SetRelativeOffsetAdjustment(windows_numerics::Vector3 { X: x, Y: y, Z: 0.0 })?;
-            over.Children()?.InsertAtTop(&part)?;
-            Ok((part, of, at))
-        });
-        let parts = parts.collect::<Result<_>>()?;
-        Ok(Shade { small, parts, reach, round: Cell::new(-1.0) })
-    }
-
-    /// Of one with corners that round. (On its way, the smaller of the two: in what is lower than its corners there would be no room for them.)
-    fn fit(&self, round: f32, moves: bool) -> Result<()> {
-        let was = self.round.get();
-        let round = if moves && was >= 0.0 { round.floor().min(was) } else { round.floor() };
-        if self.round.replace(round) == round {
-            return Ok(());
-        }
-        let (side, corner) = (2.0 * round + 2.0, self.reach + round);
-        [(h!("w"), side), (h!("h"), side), (h!("r"), round)].into_iter().try_for_each(|(name, v)| self.small.InsertScalar(name, v))?;
-        for (part, of, at) in &self.parts {
-            // (Where it starts, how long it is; and of the small one from where, and how much.)
-            let [(x, w, from_x, long_x), (y, h, from_y, long_y)] = at.map(|at| match at {
-                0 => (0.0, corner, 0.0, corner),
-                1 => (corner, -2.0 * corner, corner, 2.0),
-                _ => (-corner, corner, corner + 2.0, corner),
-            });
-            part.SetOffset(windows_numerics::Vector3 { X: x, Y: y, Z: 0.0 })?;
-            part.SetSize(Vector2 { X: w, Y: h })?;
-            of.SetSourceOffset(Vector2 { X: from_x, Y: from_y })?;
-            of.SetSourceSize(Vector2 { X: long_x, Y: long_y })?;
-        }
-        Ok(())
-    }
-}
-
 pub(crate) struct Bend {
-    /// The rings, under the tint; the light, over it; and the shadow, under all and as far around as it reaches.
+    /// What is behind, bent, under the tint; the light, over it; and the shadow, under all and as far around as it reaches.
     pub glass: ContainerVisual,
     pub light: ContainerVisual,
     pub shade: ContainerVisual,
-    /// What the shadow itself is, and what it is put in.
-    pub ink: (Visual, ContainerVisual),
-    kept: Vec<Kept>,
-    shadow: Option<Shade>,
-    /// The numbers of the glass as it was last still, that the pictures are of; none of two that run together.
-    last: Option<CompositionPropertySet>,
-    /// And whether it is still, and how big; none before the first time.
-    still: Cell<Option<(bool, f32, f32)>>,
+    /// What the shadow itself is.
+    pub ink: SpriteVisual,
+    /// How steep the edge is, for each part of each pill it is (which of [`Tools::edge`]), and how round the corners of that are.
+    edges: Vec<(usize, CompositionNineGridBrush)>,
+    round: Cell<Option<u8>>,
     behind: CompositionVisualSurface,
     soft: SpriteVisual,
     blurred: CompositionVisualSurface,
+    flat: SpriteVisual,
     near: f32,
-    /// What the expressions count with; and among it ("rx", "ry") where in the monitor what is behind starts, and ("seen") how much of the edge
-    /// is there.
-    pub numbers: CompositionPropertySet,
+    scale: f32,
+    /// What the expressions count with; and among it ("rx", "ry") where in the monitor what is behind starts, and ("k") how much bigger than what is
+    /// round of it the corner of the edge is.
+    numbers: CompositionPropertySet,
     /// The piece of the monitor there is behind: its left, its top, its right and its foot.
     has: Cell<[f32; 4]>,
 }
 
-/// The piece of the monitor to have behind for a glass that takes `at` (left, top, right, foot), with `had` there already: on its way
-/// (`moves`), no less than there is, for the one it is going over not to change under it.
+/// The piece of the monitor to have behind for a glass that takes `at` (left, top, right, foot), with `had` there already. On its way (`moves`) it is no
+/// less than there is, for what is behind not to change under it; and still, what there is stays too, unless it is much more than it takes. (Always on
+/// the same steps: a blur that starts at another px, or is of another size, is a hair another blur.)
 fn piece(at: [f32; 4], had: [f32; 4], moves: bool) -> [f32; 4] {
-    let [l, t, r, b] = at;
-    if !moves {
-        let (l, t) = (l.floor(), t.floor());
-        let long = |v: f32| (v / STEP).ceil().max(1.0) * STEP;
-        return [l, t, l + long(r - l), t + long(b - t)];
-    }
-    let holds = had[0] <= l && had[1] <= t && had[2] >= r && had[3] >= b;
-    let out = [(l / STEP).floor() * STEP, (t / STEP).floor() * STEP, (r / STEP).ceil() * STEP, (b / STEP).ceil() * STEP];
-    match had {
-        _ if holds => had,
-        [x, _, right, _] if x == right => out,
-        _ => [out[0].min(had[0]), out[1].min(had[1]), out[2].max(had[2]), out[3].max(had[3])],
-    }
+    let step = |i: usize| if i < 2 { (at[i] / STEP).floor() * STEP } else { (at[i] / STEP).ceil() * STEP };
+    let own: [f32; 4] = std::array::from_fn(step);
+    let all = std::array::from_fn(|i| if i < 2 { own[i].min(had[i]) } else { own[i].max(had[i]) });
+    let area = |[l, t, r, b]: [f32; 4]| (r - l) * (b - t);
+    if area(had) > 0.0 && (moves || all == had && area(had) <= 2.0 * area(own)) { all } else { own }
 }
 
-/// Of ring `n`: where it starts, from the rim (0) to where the glass is flat (1), and how much of all the way in it looks. The
-/// edge is a quarter of a circle: flat where it meets the middle, steep at the rim.
-fn ring(n: usize) -> (f32, f32) {
-    let at = n as f32 / RINGS as f32;
-    let t = 1.0 - (at + 0.5 / RINGS as f32);
-    (at, if n == RINGS { 0.0 } else { 1.0 - (1.0 - t * t).sqrt() })
+/// How round, of [`ROUND`], the corners of the edge are on a glass so big; or `was`, if that is near enough: on its way from one to the other
+/// (a pill that grows into its panel) nothing of it changes in a cut.
+fn part(w: f32, h: f32, round: f32, scale: f32, was: Option<u8>) -> u8 {
+    let half = w.min(h) / 2.0;
+    let big = ((2.0 * half - 48.0 * scale) / (192.0 * scale)).clamp(0.0, 1.0);
+    let corner = round.max((WIDE.0 + WIDE.1 * big * big * (3.0 - 2.0 * big)) * scale).min(half);
+    let own = ROUND * round.min(half) / corner.max(1.0);
+    was.filter(|was| *was > 0 && own > 0.0 && (own - f32::from(*was)).abs() <= 2.0).unwrap_or(own.round() as u8)
 }
 
 fn surface(comp: &Compositor, of: &Visual) -> Result<(CompositionVisualSurface, CompositionSurfaceBrush)> {
@@ -236,47 +203,34 @@ impl Bend {
     /// Of `source`, px for px the monitor, through the glass with those numbers.
     pub fn new(comp: &Compositor, tools: &Tools, source: &Visual, of: &Of) -> Result<Self> {
         let q = comp.CreatePropertySet()?;
-        ["rx", "ry"].iter().try_for_each(|name| q.InsertScalar(&HSTRING::from(*name), 0.0))?;
-        q.InsertScalar(h!("seen"), if of.water.is_some() { 1.0 } else { 0.0 })?;
-        let stood = if of.water.is_some() { None } else { Some(comp.CreatePropertySet()?) };
-        if let Some(last) = &stood {
-            // ("rides": what fades goes with the glass, that only goes elsewhere; or stays where it was.)
-            ["x", "y", "w", "h", "r", "rides"].iter().try_for_each(|name| last.InsertScalar(&HSTRING::from(*name), 0.0))?;
-        }
-        let glass = stood.as_ref().unwrap_or(of.p);
+        ["rx", "ry", "k"].iter().try_for_each(|name| q.InsertScalar(&HSTRING::from(*name), 0.0))?;
         let ends = of.water.and_then(|(ends, _)| ends.as_ref());
-        let tied = |p: &CompositionPropertySet, what: &CompositionObject, property: &str, to: &str| -> Result<()> {
+        let tie = |what: &CompositionObject, property: &str, to: &str| -> Result<()> {
             let e = comp.CreateExpressionAnimationWithExpression(&HSTRING::from(to))?;
-            for (name, set) in [("p", Some(p)), ("k", stood.as_ref()), ("q", Some(&q)), ("s", of.slide), ("w", ends), ("l", Some(of.state))] {
+            for (name, set) in [("p", Some(of.p)), ("q", Some(&q)), ("s", of.slide), ("w", ends), ("l", Some(of.state))] {
                 set.map_or(Ok(()), |set| e.SetReferenceParameter(&HSTRING::from(name), set))?;
             }
             what.StartAnimation(&HSTRING::from(property), &e)
         };
-        // To the glass the pictures are of; and to the one there is at each moment.
-        let tie = |what: &CompositionObject, property: &str, to: &str| tied(glass, what, property, to);
-        let follow = |what: &CompositionObject, property: &str, to: &str| tied(of.p, what, property, to);
         let number = |name: &str, to: &str| -> Result<()> {
             q.InsertScalar(&HSTRING::from(name), 0.0)?;
             tie(&q.cast()?, name, to)
         };
         // Told along the row and across it.
-        let two = |along: &str, across: &str| if of.stands { format!("Vector2({across}, {along})") } else { format!("Vector2({along}, {across})") };
+        let two = |along: &str, across: &str| if of.stands { format!("{across}, {along}") } else { format!("{along}, {across}") };
         let (long, high) = if of.stands { ("p.h", "p.w") } else { ("p.w", "p.h") };
 
-        // How big it is, 0 a pill and 1 a panel: a big one is thicker, so it bends and blurs more. How wide its edge is and how far
-        // in the rim looks. And how long each end is: rounder than the glass, so that a square corner doesn't fold the picture.
+        // How big it is, 0 a pill and 1 a panel: a big one is thicker, so it bends and blurs more. How big the corner of its edge is, for its round part to be as
+        // round as the glass, and how far in the rim looks. And how long each end is: rounder than the glass, so that a square corner doesn't fold the picture.
+        // (The corner is a hair more than the glass's, and an end a px more than that: Windows doesn't smooth all of what cuts a picture in pieces where one of
+        // them ends right where the curve begins, or is next to nothing. It is now one end of the glass and now the other.)
         let (s, least) = (of.scale, "Min(p.w, p.h)");
         let part = format!("Clamp(({least} - {}) / {}, 0, 1)", 48.0 * s, 192.0 * s);
-        let big = format!("{part} * {part} * (3 - 2 * {part})");
-        number("big", &big)?;
-        q.InsertScalar(h!("now"), 0.0)?;
-        follow(&q.cast()?, "now", &big)?;
-        number("band", &format!("Min(0.4 * {least}, {} + {} * q.big)", 16.0 * s, 10.0 * s))?;
-        number("bend", &format!("Min(0.55 * {least}, {} + {} * q.big)", 22.0 * s, 22.0 * s))?;
+        number("big", &format!("{part} * {part} * (3 - 2 * {part})"))?;
+        number("corner", &format!("Min(Max(p.r * q.k + 0.05, {} + {} * q.big), {least} / 2)", WIDE.0 * s, WIDE.1 * s))?;
+        number("bend", &format!("Min(0.55 * {least}, {} + {} * q.big)", BEND.0 * s, BEND.1 * s))?;
         number("round", &format!("Min(p.r, {least} / 2)"))?;
-        number("end", &format!("Floor(Min(Max(q.round * 1.5, 0.36 * {least}), {least} / 2))"))?;
-
-        number("rim", "Ceil(Max(q.round, q.band)) + 1")?;
+        number("end", &format!("Min(Max(q.corner, Max(q.round * 1.5, 0.36 * {least})), {least} / 2) + 1"))?;
 
         // What is behind and as far around as the blur reaches, blurred; and of that, only as far as the glass goes. (How much, in
         // steps too small to be seen: each is all of it again.)
@@ -287,181 +241,115 @@ impl Bend {
             Some(_) => ("p.x - s.s", "p.y"),
             None => ("p.x", "p.y"),
         };
-        // (Where it was still is said in px of the monitor, whatever row it is in.)
-        let (here, (x, y)) = ((x, y), if stood.is_some() { ("p.x", "p.y") } else { (x, y) });
-        let (off_along, off_across) = if of.stands { (format!("(q.ry - ({y}))"), format!("(q.rx - ({x}))")) } else { (format!("(q.rx - ({x}))"), format!("(q.ry - ({y}))")) };
         let soft = comp.CreateSpriteVisual()?;
         let frost = tools.soft.CreateBrush()?;
         frost.SetSourceParameter(h!("what"), &sharp)?;
-        tie(&frost.cast()?, "Blur.BlurAmount", &format!("{} + {} * Round(q.now * 4) / 4", BLUR.0 * s, (BLUR.1 - BLUR.0) * s))?;
+        tie(&frost.cast()?, "Blur.BlurAmount", &format!("{} + {} * Round(q.big * 4) / 4", BLUR.0 * s, (BLUR.1 - BLUR.0) * s))?;
         soft.SetBrush(&frost)?;
         let (blurred, shown) = surface(comp, &soft.cast()?)?;
         blurred.SetSourceOffset(Vector2 { X: near, Y: near })?;
 
-        // Two pills that run together are two of these, each as far as where they meet; any other glass is one, all of it.
+        // First, all over it, as it is seen where the glass is flat.
         let whole = Vector2 { X: 1.0, Y: 1.0 };
-        let rings = Kept::new(comp, glass, 0.0, stood.is_none())?;
-        let seen = comp.CreateContainerVisual()?;
-        tie(&seen.cast()?, "Opacity", "l.on")?;
-        follow(&seen.cast()?, "Size", "Vector2(p.w, p.h)")?;
-        // White is held a little lower on a panel.
-        let dimmed = |on: &ContainerVisual, big: &str| -> Result<()> {
-            let dim = comp.CreateSpriteVisual()?;
-            dim.SetRelativeSizeAdjustment(whole)?;
-            dim.SetBrush(&comp.CreateColorBrushWithColor(Color { A: 255, R: 18, G: 18, B: 18 })?)?;
-            tie(&dim.cast()?, "Opacity", &format!("0.114 * {big}"))?;
-            on.Children()?.InsertAtTop(&dim)
-        };
-        if stood.is_some() {
-            // What there is on the way, and under the picture: as it is seen where the glass is flat, all over it.
-            let flat = comp.CreateSpriteVisual()?;
-            flat.SetRelativeSizeAdjustment(whole)?;
-            let brush = tools.bent.CreateBrush()?;
-            brush.SetSourceParameter(h!("what"), &shown)?;
-            follow(&brush.cast()?, "Map.TransformMatrix", &format!("Matrix3x2(1, 0, 0, 1, q.rx - ({}), q.ry - ({}))", here.0, here.1))?;
-            flat.SetBrush(&brush)?;
-            seen.Children()?.InsertAtTop(&flat)?;
-            dimmed(&seen, "q.now")?;
-            follow(&rings.picture.cast()?, "Offset", &format!("Vector3((1 - k.rides) * (k.x - ({})), (1 - k.rides) * (k.y - ({})), 0)", here.0, here.1))?;
-            tie(&rings.picture.cast()?, "Opacity", "q.seen")?;
-        }
-        seen.Children()?.InsertAtTop(&rings.visual)?;
-        let glass = &rings.live;
-        let pills: &[[&str; 4]] = if ends.is_some() { &[["w.a", "w.b", "0", "w.mid"], ["w.c", "w.d", "w.mid", long]] } else { &[["0", long, "0", long]] };
-        let (first, last) = if of.stands { ("TopInset", "BottomInset") } else { ("LeftInset", "RightInset") };
-        let (top, foot) = if of.stands { ("LeftInset", "RightInset") } else { ("TopInset", "BottomInset") };
-        let cut = |on: &Visual, from: &str, to: &str, lines: Option<(&str, &str)>| -> Result<()> {
-            let clip = comp.CreateInsetClip()?;
-            tie(&clip.cast()?, first, from)?;
-            tie(&clip.cast()?, last, &format!("{long} - ({to})"))?;
-            if let Some((from, to)) = lines {
-                tie(&clip.cast()?, top, from)?;
-                tie(&clip.cast()?, foot, &format!("{high} - ({to})"))?;
+        let glass = comp.CreateContainerVisual()?;
+        tie(&glass.cast()?, "Opacity", "p.own * l.on")?;
+        tie(&glass.cast()?, "Size", "Vector2(p.w, p.h)")?;
+        let flat = comp.CreateSpriteVisual()?;
+        tie(&flat.cast()?, "Offset", &format!("Vector3(q.rx - ({x}), q.ry - ({y}), 0)"))?;
+        flat.SetBrush(&shown)?;
+        glass.Children()?.InsertAtTop(&flat)?;
+
+        // How much bigger a px gets at each level going out from the middle of an end, along; and from the middle, across. (Told of where it is seen
+        // most.)
+        for (n, looks) in LEVELS.iter().enumerate() {
+            let at = BAND * (1.0 - (1.0 - (1.0 - looks) * (1.0 - looks)).sqrt());
+            for (name, half) in [("u", "q.end"), ("v", &format!("{high} / 2"))] {
+                number(&format!("{name}{n}"), &format!("1 / Max(1 - {looks} * q.bend / Max({half} - {at} * q.corner, 1), 0.05)"))?;
             }
+        }
+        // Two pills that run together are two of these, each as far as where they meet; any other glass is one, all of it.
+        let pills: &[[&str; 4]] = if ends.is_some() { &[["w.a", "w.b", "0", "w.mid"], ["w.c", "w.d", "w.mid", long]] } else { &[["0", long, "0", long]] };
+        let (first, last) = if of.stands { ("Top", "Bottom") } else { ("Left", "Right") };
+        let cut = |on: &Visual, from: &str, to: &str| -> Result<()> {
+            let clip = comp.CreateInsetClipWithInsets(-REACH, -REACH, -REACH, -REACH)?;
+            tie(&clip.cast()?, &format!("{first}Inset"), from)?;
+            tie(&clip.cast()?, &format!("{last}Inset"), to)?;
             on.SetClip(&clip)
         };
-        for n in 0..=RINGS {
-            // How much bigger a px gets going out from the middle of an end, along; and from the middle, across.
-            let (at, looks) = ring(n);
-            for (name, half) in [("u", "q.end"), ("v", &format!("{high} / 2"))] {
-                for (colour, more) in [("", 0.0), ("r", -PARTS), ("b", PARTS)].into_iter().take(if n < PARTED { 3 } else { 1 }) {
-                    number(&format!("{name}{colour}{n}"), &format!("1 / Max(1 - {} * q.bend / Max({half} - {at} * q.band, 1), 0.05)", looks * (1.0 + more)))?;
-                }
-            }
-        }
+        let mut edges = Vec::new();
         for [from, to, starts, ends] in pills {
-            // Its two ends are bent all around and what is between them only across: a line that goes under it stays straight.
-            let (one, other) = (format!("({from} + q.end)"), format!("({to} - q.end)"));
-            // And only along the edge, which is all that shows of them: they are one over the other, and all over a panel that would be
-            // so many times its size at each frame. The part of an end by the rim goes from top to foot, and the rest in its first lines
-            // and its last ones, as what is between the ends.
-            let (rim, flat, last) = (format!("({from} + q.rim)"), format!("({to} - q.rim)"), format!("({high} - q.rim)"));
-            let (first, last) = (Some(("0", "q.rim")), Some((last.as_str(), high)));
-            let (one, other) = (&one, &other);
-            let sides: [(Option<&String>, &str, &str, _); 8] = [
-                (Some(one), starts, &rim, None),
-                (Some(one), &rim, one, first),
-                (Some(one), &rim, one, last),
-                (None, one, other, first),
-                (None, one, other, last),
-                (Some(other), other, &flat, first),
-                (Some(other), other, &flat, last),
-                (Some(other), &flat, ends, None),
-            ];
-            let mut columns = Vec::new();
-            for (around, starts, ends, lines) in sides {
-                let column = comp.CreateContainerVisual()?;
-                column.SetRelativeSizeAdjustment(whole)?;
-                cut(&column.cast()?, starts, ends, lines)?;
-                glass.Children()?.InsertAtTop(&column)?;
-                columns.push((around, column));
-            }
-            // (Where it is flat what is behind is seen as it is: that is one, over all.)
-            let middle = comp.CreateContainerVisual()?;
-            middle.SetRelativeSizeAdjustment(whole)?;
+            let pill = comp.CreateContainerVisual()?;
+            tie(&pill.cast()?, "Offset", &format!("Vector3({}, 0)", two(from, "0")))?;
             if pills.len() > 1 {
-                cut(&middle.cast()?, starts, ends, None)?;
+                tie(&pill.cast()?, "Size", &format!("Vector2({})", two(&format!("{to} - {from}"), high)))?;
+                cut(&pill.cast()?, &format!("{starts} - {from}"), &format!("{to} - {ends}"))?;
             }
-            glass.Children()?.InsertAtTop(&middle)?;
-            let middle = [(None, middle)];
-            for n in 0..=RINGS {
-                let outline = comp.CreateRoundedRectangleGeometry()?;
-                let inside = format!("{} * q.band", ring(n).0);
-                tie(&outline.cast()?, "Offset", &two(&format!("{from} + {inside}"), &inside))?;
-                tie(&outline.cast()?, "Size", &two(&format!("Max({to} - {from} - 2 * {inside}, 0)"), &format!("Max({high} - 2 * {inside}, 0)")))?;
-                tie(&outline.cast()?, "CornerRadius", &format!("Vector2(1, 1) * Max(q.round - {inside}, 0)"))?;
-                // (The first is all of the glass, which is cut already.)
-                let clip = (n > 0).then(|| comp.CreateGeometricClipWithGeometry(&outline)).transpose()?;
-                // (One for each of the three maps there are, whatever strips show it.)
-                let mut brushes: Vec<(Option<&String>, CompositionEffectBrush)> = Vec::new();
-                for (around, column) in if n == RINGS { &middle[..] } else { &columns } {
-                    let made = brushes.iter().find(|(of, _)| of == around).map(|(_, brush)| brush.clone());
-                    let brush = match made {
-                        Some(brush) => brush,
-                        None => {
-                            let parted = n < PARTED;
-                            let brush = if parted { &tools.parted } else { &tools.bent }.CreateBrush()?;
-                            if parted {
-                                brush.Properties()?.InsertScalar(h!("Glow.ExposureValue"), GLOW * (1.0 - n as f32 / PARTED as f32).powf(1.5))?;
-                            }
-                            for (map, name, colour) in [("Map", h!("what"), ""), ("Red", h!("red"), "r"), ("Blue", h!("blue"), "b")].into_iter().take(if parted { 3 } else { 1 }) {
-                                brush.SetSourceParameter(name, &shown)?;
-                                let (u, v) = (format!("q.u{colour}{n}"), format!("q.v{colour}{n}"));
-                                let (u, by) = around.map_or(("1".into(), off_along.clone()), |mid| (u.clone(), format!("{mid} * (1 - {u}) + {u} * {off_along}")));
-                                let off = format!("{high} / 2 * (1 - {v}) + {v} * {off_across}");
-                                tie(&brush.cast()?, &format!("{map}.TransformMatrix"), &if of.stands { format!("Matrix3x2({v}, 0, 0, {u}, {off}, {by})") } else { format!("Matrix3x2({u}, 0, 0, {v}, {by}, {off})") })?;
-                            }
-                            brushes.push((*around, brush.clone()));
-                            brush
-                        }
-                    };
-                    let sprite = comp.CreateSpriteVisual()?;
-                    sprite.SetRelativeSizeAdjustment(whole)?;
-                    sprite.SetBrush(&brush)?;
-                    if let Some(clip) = &clip {
-                        sprite.SetClip(clip)?;
-                    }
-                    column.Children()?.InsertAtTop(&sprite)?;
+            glass.Children()?.InsertAtTop(&pill)?;
+            // Its two ends shrink around their own middle and what is between them only across: a line that goes under it stays straight. (That goes
+            // under them to the next whole px of the monitor: where each had some of one there would be a line between two.) The last end is the first in a mirror.
+            let (long, along) = (format!("({to} - {from})"), format!("({} + {from})", if of.stands { y } else { x }));
+            let (at, off) = if of.stands { (format!("(q.ry - ({y}) - {from})"), format!("(q.rx - ({x}))")) } else { (format!("(q.rx - ({x}) - {from})"), format!("(q.ry - ({y}))")) };
+            let (out, starts) = (format!("q.corner * {}", OUT / CORNER), format!("(Floor({along} + q.end) - {along})"));
+            let end = format!("q.end + {out}");
+            // (Which of the pictures of the edge each has, how it is turned, where it starts, how long it is, and how far from its start what is behind does.)
+            let parts = [
+                (1, 1.0, starts.clone(), format!("Max(Ceil({along} + {long} - q.end) - {along} - {starts}, 0)"), format!("{at} - {starts}")),
+                (0, 1.0, format!("-{out}"), end.clone(), at.clone()),
+                (0, -1.0, format!("{long} + {out}"), end, format!("({long} - {at})")),
+            ];
+            for (n, side, starts, size, way) in parts {
+                let (edge, brush, part) = (comp.CreateNineGridBrush()?, tools.bent.CreateBrush()?, comp.CreateSpriteVisual()?);
+                // (Only an end has corners.)
+                let (own, first) = (OUT + CORNER, if n == 0 { OUT + CORNER } else { 0.0 });
+                let sides = if of.stands { [own, first, own, 0.0] } else { [first, own, 0.0, own] };
+                edge.SetInsetsWithValues(sides[0], sides[1], sides[2], sides[3])?;
+                for (name, _) in ["Left", "Top", "Right", "Bottom"].iter().zip(sides).filter(|(_, px)| *px > 0.0) {
+                    tie(&edge.cast()?, &format!("{name}InsetScale"), &format!("q.corner / {CORNER}"))?;
                 }
+                brush.SetSourceParameter(h!("edge"), &edge)?;
+                for (level, map) in effect::MAPS.iter().enumerate() {
+                    brush.SetSourceParameter(&HSTRING::from(*map), &shown)?;
+                    let (u, v) = (format!("q.u{level}"), format!("q.v{level}"));
+                    let at = if n == 0 { format!("{out} + q.end * (1 - {u}) + {u} * {way}") } else { way.clone() };
+                    let (u, off) = (if n == 0 { format!("{side} * {u}") } else { "1".into() }, format!("{out} + {high} / 2 * (1 - {v}) + {v} * {off}"));
+                    let [a, d] = if of.stands { [v, u] } else { [u, v] };
+                    tie(&brush.cast()?, &format!("{map}.TransformMatrix"), &format!("Matrix3x2({a}, 0, 0, {d}, {})", two(&at, &off)))?;
+                }
+                part.SetBrush(&brush)?;
+                part.SetScale(if of.stands { Vector3 { X: 1.0, Y: side, Z: 1.0 } } else { Vector3 { X: side, Y: 1.0, Z: 1.0 } })?;
+                tie(&part.cast()?, "Offset", &format!("Vector3({}, 0)", two(&starts, &format!("-{out}"))))?;
+                tie(&part.cast()?, "Size", &format!("Vector2({})", two(&size, &format!("{high} + 2 * {out}"))))?;
+                pill.Children()?.InsertAtTop(&part)?;
+                edges.push((n, edge));
             }
         }
-        dimmed(glass, "q.big")?;
+        // White is held a little lower on a panel.
+        let dim = comp.CreateSpriteVisual()?;
+        dim.SetRelativeSizeAdjustment(whole)?;
+        dim.SetBrush(&comp.CreateColorBrushWithColor(Color { A: 255, R: 18, G: 18, B: 18 })?)?;
+        tie(&dim.cast()?, "Opacity", "0.114 * q.big")?;
+        glass.Children()?.InsertAtTop(&dim)?;
 
-        let light = Kept::new(comp, stood.as_ref().unwrap_or(of.p), 0.0, stood.is_none())?;
-        let shine = &light.live;
+        let light = comp.CreateContainerVisual()?;
+        tie(&light.cast()?, "Size", "Vector2(p.w, p.h)")?;
+        tie(&light.cast()?, "Opacity", "p.own * l.on * (1 - 0.2 * q.big)")?;
         for [from, to, starts, ends] in pills {
             let one = shine_on(comp, &tie, of, (from, to), (x, y))?;
             if pills.len() > 1 {
-                cut(&one.cast()?, starts, ends, None)?;
+                cut(&one.cast()?, starts, &format!("{long} - {ends}"))?;
             }
-            shine.Children()?.InsertAtTop(&one)?;
-        }
-        tie(&light.visual.cast()?, "Opacity", &format!("l.on * q.seen * (1 - 0.2 * q.big)"))?;
-        if stood.is_some() {
-            follow(&light.picture.cast()?, "Offset", &format!("Vector3((1 - k.rides) * (k.x - ({})), (1 - k.rides) * (k.y - ({})), 0)", here.0, here.1))?;
+            light.Children()?.InsertAtTop(&one)?;
         }
         // The shadow, a little lower than the glass.
-        let reach = (crate::lens::REACH * s).round();
-        let mut kept = vec![rings];
-        let (shade, ink, shadow) = if stood.is_some() {
-            let (all, on) = (comp.CreateContainerVisual()?, comp.CreateContainerVisual()?);
-            follow(&all.cast()?, "Size", &format!("Vector2(p.w + {0}, p.h + {0})", 2.0 * reach))?;
-            on.SetRelativeSizeAdjustment(whole)?;
-            all.Children()?.InsertAtTop(&on)?;
-            (all.clone(), (on.cast()?, all), Some(Shade::on(comp, &on, s, reach)?))
-        } else {
-            let shade = Kept::new(comp, of.p, 2.0 * reach, true)?;
-            let ink = crate::lens::shade(comp, of.p, s)?;
-            shade.live.Children()?.InsertAtTop(&ink)?;
-            let all = (shade.visual.clone(), (ink.cast()?, shade.live.clone()), None);
-            kept.push(shade);
-            all
-        };
-        follow(&shade.cast()?, "Offset", &format!("Vector3(p.x - {reach}, p.y - {reach} + {}, 0)", (4.0 * s).round()))?;
-        follow(&shade.cast()?, "Opacity", "l.on * p.shade")?;
-        let shines = light.visual.clone();
-        kept.push(light);
-        Ok(Bend { glass: seen, light: shines, shade, ink, kept, shadow, last: stood, still: Cell::default(), behind, soft, blurred, near, numbers: q, has: Cell::default() })
+        let reach = (REACH * s).round();
+        let (shade, ink) = (comp.CreateContainerVisual()?, comp.CreateSpriteVisual()?);
+        ink.SetRelativeSizeAdjustment(whole)?;
+        ink.SetBrush(&tools.shade)?;
+        shade.Children()?.InsertAtTop(&ink)?;
+        tie(&shade.cast()?, "Size", &format!("Vector2(p.w + {0}, p.h + {0})", 2.0 * reach))?;
+        tie(&shade.cast()?, "Offset", &format!("Vector3(p.x - {reach}, p.y - {reach} + {}, 0)", (4.0 * s).round()))?;
+
+        Ok(Bend { glass, light, shade, ink, edges, round: Cell::default(), behind, soft, blurred, flat, near, scale: s, numbers: q, has: Cell::default() })
     }
 
     pub fn show(&self, on: bool) -> Result<()> {
@@ -469,45 +357,15 @@ impl Bend {
         self.light.SetIsVisible(on)
     }
 
-    /// Nobody tells it any more where it goes.
-    pub fn free(&self) -> Result<()> {
-        self.kept.iter().try_for_each(|kept| kept.keep(None))
-    }
-
-    /// The pictures are of a glass there, with corners that round, from when it stops; until then they are of the last one, and fade.
-    fn picture(&self, [l, t, r, b]: [f32; 4], round: f32, moves: bool) -> Result<()> {
-        let Some(last) = &self.last else { return Ok(()) };
-        let (was, (w, h)) = (self.still.get(), (r - l, b - t));
-        let seen = |to: f32, ms: i64| -> Result<()> {
-            let way = self.numbers.Compositor()?.CreateScalarKeyFrameAnimation()?;
-            way.InsertKeyFrame(1.0, to)?;
-            way.SetDuration(TimeSpan { Duration: ms * 10_000 })?;
-            self.numbers.StartAnimation(h!("seen"), &way)
-        };
-        if moves {
-            let Some((true, had_w, had_h)) = was else { return Ok(()) };
-            self.still.set(Some((false, had_w, had_h)));
-            let rides = (w - had_w).abs() < 1.0 && (h - had_h).abs() < 1.0;
-            last.InsertScalar(h!("rides"), if rides { 1.0 } else { 0.0 })?;
-            return seen(0.0, GOES);
-        }
-        [(h!("x"), l), (h!("y"), t), (h!("w"), w), (h!("h"), h), (h!("r"), round), (h!("rides"), 0.0)].into_iter().try_for_each(|(name, v)| last.InsertScalar(name, v))?;
-        self.still.set(Some((true, w, h)));
-        match was {
-            Some((true, ..)) => Ok(()),
-            Some(_) => seen(1.0, COMES),
-            None => self.numbers.InsertScalar(h!("seen"), 1.0),
-        }
-    }
-
     /// It goes to `to` (its left, top, right and foot, px of the monitor), with corners that `round`, or is there: have behind `at`, all that it
     /// takes on the way.
-    pub fn fit(&self, at: [f32; 4], to: [f32; 4], round: f32, moves: bool) -> Result<()> {
-        let round = round.min((to[2] - to[0]).min(to[3] - to[1]) / 2.0).max(0.0);
-        self.picture(to, round, moves)?;
-        self.shadow.as_ref().map_or(Ok(()), |shade| shade.fit(round, moves))?;
-        let still = (!moves).then_some((at[2] - at[0], at[3] - at[1]));
-        self.kept.iter().try_for_each(|kept| kept.keep(still))?;
+    pub fn fit(&self, tools: &Tools, at: [f32; 4], to: [f32; 4], round: f32, moves: bool) -> Result<()> {
+        let part = part(to[2] - to[0], to[3] - to[1], round, self.scale, self.round.get());
+        if self.round.replace(Some(part)) != Some(part) {
+            let edge = tools.edge(part)?;
+            self.edges.iter().try_for_each(|(n, grid)| grid.SetSource(&edge[*n]))?;
+            self.numbers.InsertScalar(h!("k"), if part > 0 { ROUND / f32::from(part) } else { 0.0 })?;
+        }
         let was = self.has.get();
         let has @ [l, t, r, b] = piece(at, was, moves);
         if has == was {
@@ -520,6 +378,7 @@ impl Bend {
         let (own, all) = (Vector2 { X: r - l, Y: b - t }, Vector2 { X: r - l + 2.0 * self.near, Y: b - t + 2.0 * self.near });
         self.behind.SetSourceSize(all)?;
         self.soft.SetSize(all)?;
+        self.flat.SetSize(own)?;
         self.blurred.SetSourceSize(own)
     }
 }
@@ -583,26 +442,44 @@ fn shine_on(comp: &Compositor, tie: &impl Fn(&CompositionObject, &str, &str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Engine, Screen, Shape, Shot, shot};
+    use crate::{Engine, Painter, Screen, Shape, Shot, shot};
     use windows_numerics::Vector3;
 
-    /// The nearer the rim, the further in it looks; and where the glass is flat, straight.
+    /// Each level looks further in than the one under it, and by little more than what is behind is blurred: half of one over the other is seen as what is
+    /// half way, and not as two.
     #[test]
-    fn each_ring_looks_further_in_than_the_one_inside_it() {
-        let all: Vec<_> = (0..=RINGS).map(ring).collect();
-        assert!(all.is_sorted_by(|a, b| a.0 < b.0 && a.1 > b.1), "{all:?}");
-        assert!(all[0].0 == 0.0 && all[0].1 > 0.7 && all[RINGS] == (1.0, 0.0));
+    fn no_level_is_far_from_the_next() {
+        let looks: Vec<f32> = std::iter::once(0.0).chain(LEVELS).collect();
+        for (bend, blur) in [(BEND.0, BLUR.0), (BEND.0 + BEND.1, BLUR.1)] {
+            assert!(looks.windows(2).all(|two| two[0] < two[1] && (two[1] - two[0]) * bend < 2.8 * blur), "{looks:?}");
+        }
     }
 
-    /// On its way a glass has all of it behind from the start, and nothing changes as long as it stays in that; still, no more than its own.
+    /// The edge is as round as the glass, whatever it is told of: it comes to where the glass is flat at the same px all around.
+    #[test]
+    fn the_edge_goes_around_the_corner() {
+        assert!(steep(0.0) == 1.0 && steep(1.0) == 0.0 && steep(0.3) > steep(0.5));
+        for round in [0.0f32, 12.0, 30.0] {
+            // (Px in from the outline, half way around the corner.)
+            let there = round + (5.0 - round) * 0.5f32.sqrt();
+            assert!((inside(40.0, 5.0, 80.0, round) - 5.0).abs() < 1e-3 && (round == 0.0 || (inside(there, there, 80.0, round) - 5.0).abs() < 1e-3), "{round}");
+        }
+    }
+
+    /// On its way a glass has all of it behind from the start, and nothing changes as long as it stays in that; nor when it stops there. But a small one has
+    /// no more than twice what it takes.
     #[test]
     fn what_is_behind_holds_still_while_the_glass_goes() {
         let pill = piece([900.0, 1030.0, 1000.0, 1070.0], [0.0; 4], false);
-        assert_eq!(pill, [900.0, 1030.0, 1028.0, 1094.0]);
-        let grows = piece([600.0, 300.0, 1300.0, 1070.0], pill, true);
-        assert_eq!(grows, [576.0, 256.0, 1344.0, 1094.0]);
+        assert_eq!(pill, [896.0, 1024.0, 1024.0, 1088.0]);
+        let slides = piece([880.0, 1030.0, 1000.0, 1070.0], pill, true);
+        assert_eq!(slides, [832.0, 1024.0, 1024.0, 1088.0]);
+        assert_eq!(piece([900.0, 1030.0, 1000.0, 1070.0], slides, false), slides);
+        let grows = piece([600.0, 300.0, 1300.0, 1070.0], slides, true);
+        assert_eq!(grows, [576.0, 256.0, 1344.0, 1088.0]);
         assert_eq!(piece([700.0, 400.0, 1200.0, 1070.0], grows, true), grows);
-        assert_eq!(piece([700.0, 400.0, 1200.0, 1070.0], grows, false), [700.0, 400.0, 1212.0, 1104.0]);
+        assert_eq!(piece([600.0, 300.0, 1300.0, 1070.0], grows, false), grows);
+        assert_eq!(piece([900.0, 1030.0, 1000.0, 1070.0], grows, false), pill);
     }
 
     /// A glass at 50, 50 over those boxes, on a monitor that isn't there.
@@ -624,13 +501,15 @@ mod tests {
         }
         let (p, state) = (comp.CreatePropertySet()?, comp.CreatePropertySet()?);
         [(h!("on"), 1.0), (h!("lit"), 0.0), (h!("lx"), 0.0), (h!("ly"), 0.0)].into_iter().try_for_each(|(name, v)| state.InsertScalar(name, v))?;
-        p.InsertScalar(h!("shade"), 1.0)?;
+        p.InsertScalar(h!("own"), 1.0)?;
         for (name, v) in (Shape { x: 50.0, y: 50.0, w, h, r }).numbers() {
             p.InsertScalar(&HSTRING::from(name), v)?;
         }
-        let bend = Bend::new(comp, &Tools::new(comp)?, &source.cast()?, &Of { p: &p, slide: None, water: None, state: &state, stands, scale: 1.0 })?;
+        let painter = Painter::new(engine)?;
+        let tools = Tools::new(comp, &painter.surfaces, 1.0, stands)?;
+        let bend = Bend::new(comp, &tools, &source.cast()?, &Of { p: &p, slide: None, water: None, state: &state, stands, scale: 1.0 })?;
         let all = [50.0, 50.0, 50.0 + w, 50.0 + h];
-        bend.fit(all, all, r, false)?;
+        bend.fit(&tools, all, all, r, false)?;
         if let Some((x, y)) = pointer {
             [(h!("lit"), 1.0), (h!("lx"), x), (h!("ly"), y)].into_iter().try_for_each(|(name, v)| state.InsertScalar(name, v))?;
         }
@@ -640,75 +519,6 @@ mod tests {
         body.Children()?.InsertAtTop(if pointer.is_some() { &bend.light } else { &bend.glass })?;
         screen.over(&body)?;
         shot(&screen, 200)
-    }
-
-    /// It is seen by pictures, and they are as what they are of: the light, the rings and the shadow are as smooth in them.
-    #[test]
-    fn its_picture_is_as_it_is() -> Result<()> {
-        let engine = Engine::new()?;
-        let comp = &engine.comp;
-        for (w, h, r, scale) in [(200.0, 40.0, 20.0, 1.0), (240.0, 260.0, 26.0, 1.0), (250.0, 60.0, 30.0, 1.5)] {
-            let screen = Screen::unseen(&engine, 400, 400, scale)?;
-            let source = comp.CreateContainerVisual()?;
-            source.SetSize(Vector2 { X: 400.0, Y: 400.0 })?;
-            for n in 0..20 {
-                let part = comp.CreateSpriteVisual()?;
-                part.SetSize(Vector2 { X: 20.0, Y: 400.0 })?;
-                part.SetOffset(Vector3 { X: n as f32 * 20.0, Y: 0.0, Z: 0.0 })?;
-                part.SetBrush(&comp.CreateColorBrushWithColor([Color { A: 255, R: 30, G: 20, B: 60 }, Color { A: 255, R: 90, G: 150, B: 220 }, Color { A: 255, R: 230, G: 220, B: 200 }][n % 3])?)?;
-                source.Children()?.InsertAtTop(&part)?;
-            }
-            let (p, state) = (comp.CreatePropertySet()?, comp.CreatePropertySet()?);
-            [(h!("on"), 1.0), (h!("lit"), 0.0), (h!("lx"), 0.0), (h!("ly"), 0.0)].into_iter().try_for_each(|(name, v)| state.InsertScalar(name, v))?;
-            p.InsertScalar(h!("shade"), 1.0)?;
-            for (name, v) in (Shape { x: 50.0, y: 50.0, w, h, r }).numbers() {
-                p.InsertScalar(&HSTRING::from(name), v)?;
-            }
-            let bend = Bend::new(comp, &Tools::new(comp)?, &source.cast()?, &Of { p: &p, slide: None, water: None, state: &state, stands: false, scale })?;
-            let (rings, light) = (&bend.kept[0], &bend.kept[1]);
-            // (The shadow is a small one's with its middle made longer.)
-            let shadow = comp.CreateContainerVisual()?;
-            let reach = (crate::lens::REACH * scale).round();
-            shadow.SetOffset(Vector3 { X: 50.0 - reach, Y: 50.0 - reach + (4.0 * scale).round(), Z: 0.0 })?;
-            shadow.SetSize(Vector2 { X: w + 2.0 * reach, Y: h + 2.0 * reach })?;
-            shadow.Children()?.InsertAtTop(&crate::lens::shade(comp, &p, scale)?)?;
-            for (what, picture, it) in [("rings", rings.picture.cast::<Visual>()?, &rings.live), ("light", light.picture.cast()?, &light.live), ("shade", bend.shade.cast()?, &shadow)] {
-                let body = comp.CreateContainerVisual()?;
-                body.SetSize(Vector2 { X: 400.0, Y: 400.0 })?;
-                let ground = comp.CreateSpriteVisual()?;
-                ground.SetSize(Vector2 { X: 400.0, Y: 400.0 })?;
-                let dark = if what == "shade" { 255 } else { 0 };
-                ground.SetBrush(&comp.CreateColorBrushWithColor(Color { A: 255, R: dark, G: dark, B: dark })?)?;
-                body.Children()?.InsertAtTop(&ground)?;
-                let at = comp.CreateContainerVisual()?;
-                at.SetSize(Vector2 { X: w, Y: h })?;
-                if what != "shade" {
-                    at.SetOffset(Vector3 { X: 50.0, Y: 50.0, Z: 0.0 })?;
-                }
-                _ = picture.Parent().and_then(|p| p.Children()).and_then(|all| all.Remove(&picture));
-                at.Children()?.InsertAtTop(&picture)?;
-                body.Children()?.InsertAtTop(&at)?;
-                screen.over(&body)?;
-                let all = [50.0, 50.0, 50.0 + w, 50.0 + h];
-                bend.fit(all, all, r, false)?;
-                let still = shot(&screen, 200)?;
-                at.Children()?.RemoveAll()?;
-                at.Children()?.InsertAtTop(it)?;
-                let goes = shot(&screen, 200)?;
-                still.keep(&format!("kept-{what}-{w}-still")).and(goes.keep(&format!("kept-{what}-{w}-goes"))).map_err(windows::core::Error::from)?;
-                // (Of the shadow, only what the glass doesn't cover.)
-                let covered = |x: f32, y: f32| what == "shade" && x > 50.0 + r * 0.3 && x < 50.0 + w - r * 0.3 && y > 50.0 + r * 0.3 && y < 50.0 + h - r * 0.3;
-                let all = (0..400 * 400).map(|n| (n % 400, n / 400)).filter(|&(x, y)| !covered(x as f32 + 0.5, y as f32 + 0.5));
-                let most = all.flat_map(|(x, y)| (0..4).map(move |c| (x, y, c))).map(|(x, y, c)| still.at(x, y)[c].abs_diff(goes.at(x, y)[c])).max();
-                assert!(most <= Some(3), "{what} {w} x {h}: {most:?}");
-                if what == "light" {
-                    // (Out of the curve at its top left, from the light to nothing: in steps there is no px in between.)
-                    let faint = (50..50 + r as i32).flat_map(|y| (50..50 + r as i32).map(move |x| (x, y))).filter(|&(x, y)| (1..32).contains(&still.at(x, y)[1])).count();
-                    assert!(faint as f32 > r / 2.0, "{w} x {h}: its curve goes in steps, {faint} px");
-                }
-            }
-        }
-        Ok(())
     }
 
     /// Black all around and white 12 px in from the edge: at the rim, where black is behind, there is white; at each side and at
