@@ -60,6 +60,7 @@ const DOT: f32 = 6.0;
 /// What answers for the arrow of a wide tile with a subview, at its end.
 const OPENS: f32 = 36.0;
 /// What its arrow leaves free at its end: what it says goes under what answers for the arrow, not under the arrow.
+#[cfg(test)]
 const ENDS: f32 = 31.0;
 /// What stands out a little from the glass.
 const RAISED: Color = Color { A: 17, ..WHITE };

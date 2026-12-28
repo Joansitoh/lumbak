@@ -491,7 +491,7 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   leaves the PC, none is kept (`SPAO_NONE`), and it learns nothing of who speaks (`AdaptationOn`). There is an ear only while something is listened for: with it
   go its thread, the recogniser and the microphone. After a click on the key it hears one order, for 12 s at most, and then only a stop for as long as
   that order is being done. With the wake phrase it stays, but not while the PC is locked or its screen off. An open microphone is always seen
-  on Lumbi: a line of the accent around the mascot (below).
+  on Lumbi: a red light at the corner of its face (below).
   `ear::talking()` says whether somebody is speaking to it right now.
 - *By the microphone the person chose*, kept by its endpoint's id. When devices come or go (`outputs`) the ear opens again by the one that is right then: the chosen one,
   or Windows' default if it isn't there, and it says which. The key in the panel and the item in the menu change the same option as the settings, and with it off the ear is let go.
@@ -526,7 +526,7 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
 - *The person's hands win*: while it uses the window, raw input is heard (no hook), and the first thing that comes of a real device revokes the ticket from that very thread.
   It is paused, and goes on only by a click. What a program sends has no device, and so neither pauses it nor counts as anybody. If they can't be heard nothing is done.
 - *The mascot says how it is* (`widget/lumbi/mascot.rs`), with a motion for each thing: thinking, working, asking, done, failed, stopped, paused. Each takes it from
-  the pose it finds, so there is no cut. The line around it (`compose::Halo`) is there while the microphone is open and not else, also with Windows' animations
+  the pose it finds, so there is no cut. The red light at its corner (`Puppet::lamp`) is there while the microphone is open and not else, also with Windows' animations
   off: quiet while it waits for its name, brighter and with a ring that goes out when it is called, and going with who talks to it (`ear::talking`). `Lumbi::hearing` says which of the four
   it is. Resting the pointer on it says it in words. Where the pill grows into its panel the same mascot goes to the panel's head and back (`Bar::lumbi_seat`).
 - *It is alive with one timer* (`app/src/lumbi/alive.rs`; how often and what is `core::alive`): it asks where the pointer is, 8 times a second while it moves, some once a
@@ -1179,7 +1179,7 @@ added) are read when it opens. Which windows there are to choose, and the one ch
 Each window is a piece of its own (`Seat`): a corner that shows nothing, with the icon and title on it and, with the pictures,
 the live one. When others are the windows that show, those left out fade, the rest go to their new cells on springs, and
 the glass closes in around the same middle; one is painted again only if its cell has another size. All of it hangs from the
-glass's top and moves on its swing; the line of keys stands on its foot. The panel is always an even number of px wide, so
+glass's top and moves on its swing. A window's X is only seen on the one chosen, which the pointer chooses too; the line of keys stands on its foot. The panel is always an even number of px wide, so
 that what is in the middle rests on whole px whatever width it came with.
 
 **The carousel** (`alt_tab = "carousel"`, `app/src/switch/carousel.rs`) is the same switcher with its windows stacked in depth and no
@@ -1200,7 +1200,8 @@ with its icon and name, and its dots (past twelve windows, "3 / 24" in `Digits`)
   window is bigger than it is. What Windows has no picture of is its icon on a plate of its proportions.
 - *The pointer* over a window chooses nothing, for they would go by under it. A click goes to the one under it.
 - What is typed and the keys are the switcher's own, on a stage that shows nothing, with a glass of their own behind each. Gone to, it
-  goes a little into where that window is; docked, it comes out of the bar and goes back into it whole.
+  goes a little into where that window is; docked, it comes out of the bar and goes back into it whole. Those small glasses are the blur's
+  also where the bar is liquid: each lens is a hundred visuals more to go through at every frame, and here every frame counts.
 
 `--fake-switch-carousel` plays it, in some 15 s.
 
@@ -1833,6 +1834,9 @@ brush. What it takes is a live picture of each window behind, as `Thumb`'s, and 
 - *Two pills that run together* are two of those bends in one glass, cut where they meet (`Water::pills`).
 - The tint is the blur look's own, dyed as it is. The blur and its line are there under the bend, not shown: the bend comes over them in 160 ms
   once there are pictures, and they stay for good where Windows makes none or refuses an effect.
+- *A glass that is still is a picture of itself* (`bend::Kept`): what the liquid look costs is not px but how many visuals the compositor goes
+  through at each frame that anything changes, on one thread of its processor time. So its rings, its light and its shadow are each a visual surface, drawn again only when something in it changes, and
+  they are themselves again as it moves. The switcher's going from one window to the next then loses no more frames in liquid than in glass.
 - *Nothing is kept while nobody sees it*: with a full-screen app, with the bar away or with a solid dye the pictures of the windows go and nobody
   listens to them. They come back with the glass.
 

@@ -129,7 +129,8 @@ pub fn plan(open: &Open, bar: &Bar) -> Plan {
 fn pane(at: Shape, kit: &Kit) -> Result<Glass> {
     let mut glass = Glass::new(kit.engine, &kit.bar.screen, small(at), PANE)?;
     glass.edge = lumbak_core::edge::Edge::Bottom;
-    glass.look(&kit.bar.screen, kit.bar.look)?;
+    // (These few small ones stay with the blur whatever the bar's look: each lens is a hundred parts the compositor goes through at
+    // every frame, and here the pictures move at every one.)
     glass.appear()?;
     glass.go(at)?;
     Ok(glass)

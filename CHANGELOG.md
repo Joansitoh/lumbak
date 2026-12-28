@@ -15,7 +15,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Add your own folders to the search, or a whole drive: lumbak keeps a list of what is in them, always up to date and out of memory. Choose there too which folders are never searched, whether hidden files are found, and whether Windows' index is used: Settings > Start menu > Search.
 - New widget, Lumbi (alpha: it can get things wrong, above all by voice): tell your PC what to do, in English or Spanish. Type it, click the microphone and say it, or turn on “Hey Lumbi” to call it at any time. What it hears stays on your PC. Open or close an app, the volume, the music, the brightness, Wi-Fi, a timer, a search. Esc or Stop ends it at once.
 - Lumbi can also use your AI for what it doesn't know by itself: Claude, Codex, Antigravity, OpenCode and others with the plan you have, by their own program; OpenAI, Anthropic, Gemini, OpenRouter and more with a key; or Ollama and LM Studio on your PC. You choose which, and its model, in Settings › Lumbi. It asks before anything that matters. If you let it, it can see the window in front and use it for you: touch the mouse or the keyboard and it pauses.
-- Lumbi is alive on the taskbar: its eyes follow your pointer, it blinks, dozes off when nobody is there, and has a move for thinking, working, asking and finishing. A line around it shows that the microphone is open.
+- Lumbi is alive on the taskbar: its eyes follow your pointer, it blinks, dozes off when nobody is there, and has a move for thinking, working, asking and finishing. A red light on it shows that the microphone is open.
 - When Lumbi uses your PC you see where: its own pointer comes out of the taskbar, goes to what it is about to click or type in, and goes back when it is done.
 - Lumbi has its own page in Settings: how you call it, its microphone and its AI.
 - Choose how much effort Lumbi's AI puts in, beside its model, and which microphone Lumbi hears you by: Settings › Lumbi.
@@ -84,6 +84,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The song on the main pill takes one line, the artist beside the title, with simpler waves in the color of its cover.
 - Each notification has a soft tint of its app's color.
 - The notifications look like a phone's: bigger cards with the app's icon and when each one came, and over them the day, how many there are and buttons to clear them, open their settings and turn on Do not disturb. Rest the pointer on one and it opens by itself, with all of its text, its buttons and the box to reply; it folds again as you leave.
+- **Alt + Tab** is smoother with liquid glass, above all the carousel, and only the window you are on shows its X.
 - Liquid glass is much lighter: Windows alone draws it, without the graphics card's driver in lumbak. Its panels close without a bright frame.
 - The icons' background takes any color, as their border does.
 - The calendar can open from the clock instead of the main pill (Settings > Clock and tray).

@@ -49,10 +49,51 @@ pub(crate) struct Of<'a> {
     pub scale: f32,
 }
 
+/// Many visuals, or lines that take long to draw, over a glass and `more` px around it. The compositor goes through each of them at every
+/// frame that anything on the monitor changes: so while the glass is still there is one picture of them in their place, which it draws again
+/// only if something in it changes. On its way they are there themselves: a picture of another size is another surface.
+pub(crate) struct Kept {
+    pub visual: ContainerVisual,
+    pub live: ContainerVisual,
+    of: CompositionVisualSurface,
+    picture: SpriteVisual,
+    more: f32,
+    is: Cell<bool>,
+}
+
+impl Kept {
+    /// Of nothing yet: it goes into `live`. `p` are the glass's numbers.
+    fn new(comp: &Compositor, p: &CompositionPropertySet, more: f32) -> Result<Self> {
+        let (visual, live, picture) = (comp.CreateContainerVisual()?, comp.CreateContainerVisual()?, comp.CreateSpriteVisual()?);
+        // (By itself, for it is also what a surface is of.)
+        crate::coat::tie(comp, p, &live.cast()?, h!("Size"), &format!("Vector2(p.w + {more}, p.h + {more})"))?;
+        visual.Children()?.InsertAtTop(&live)?;
+        let (of, brush) = surface(comp, &live.cast()?)?;
+        picture.SetBrush(&brush)?;
+        Ok(Kept { visual, live, of, picture, more, is: Cell::new(false) })
+    }
+
+    /// Still, and that big; or on its way.
+    fn keep(&self, still: Option<(f32, f32)>) -> Result<()> {
+        if let Some((w, h)) = still {
+            let size = Vector2 { X: (w + self.more).ceil(), Y: (h + self.more).ceil() };
+            self.of.SetSourceSize(size)?;
+            self.picture.SetSize(size)?;
+        }
+        if self.is.replace(still.is_some()) == still.is_some() {
+            return Ok(());
+        }
+        let all = self.visual.Children()?;
+        all.RemoveAll()?;
+        if still.is_some() { all.InsertAtTop(&self.picture) } else { all.InsertAtTop(&self.live) }
+    }
+}
+
 pub(crate) struct Bend {
-    /// The rings, under the tint; and the light, over it.
-    pub glass: ContainerVisual,
-    pub light: ContainerVisual,
+    /// The rings, under the tint; the light, over it; and the shadow, under all and as far around as it reaches.
+    pub glass: Kept,
+    pub light: Kept,
+    pub shade: Kept,
     behind: CompositionVisualSurface,
     soft: SpriteVisual,
     blurred: CompositionVisualSurface,
@@ -152,9 +193,9 @@ impl Bend {
 
         // Two pills that run together are two of these, each as far as where they meet; any other glass is one, all of it.
         let whole = Vector2 { X: 1.0, Y: 1.0 };
-        let glass = comp.CreateContainerVisual()?;
-        glass.SetRelativeSizeAdjustment(whole)?;
-        tie(&glass.cast()?, "Opacity", "l.on")?;
+        let rings = Kept::new(comp, of.p, 0.0)?;
+        tie(&rings.visual.cast()?, "Opacity", "l.on")?;
+        let glass = &rings.live;
         let pills: &[[&str; 4]] = if ends.is_some() { &[["w.a", "w.b", "0", "w.mid"], ["w.c", "w.d", "w.mid", long]] } else { &[["0", long, "0", long]] };
         let (first, last) = if of.stands { ("TopInset", "BottomInset") } else { ("LeftInset", "RightInset") };
         let (top, foot) = if of.stands { ("LeftInset", "RightInset") } else { ("TopInset", "BottomInset") };
@@ -251,7 +292,8 @@ impl Bend {
         tie(&dim.cast()?, "Opacity", "0.114 * q.big")?;
         glass.Children()?.InsertAtTop(&dim)?;
 
-        let shine = comp.CreateContainerVisual()?;
+        let light = Kept::new(comp, of.p, 0.0)?;
+        let shine = &light.live;
         for [from, to, starts, ends] in pills {
             let one = shine_on(comp, &tie, of, (from, to))?;
             if pills.len() > 1 {
@@ -259,18 +301,30 @@ impl Bend {
             }
             shine.Children()?.InsertAtTop(&one)?;
         }
-        shine.SetRelativeSizeAdjustment(whole)?;
-        tie(&shine.cast()?, "Opacity", &format!("l.on * {LIGHT} * (1 - 0.2 * q.big)"))?;
-        Ok(Bend { glass, light: shine, behind, soft, blurred, near, numbers: q, has: Default::default() })
+        tie(&light.visual.cast()?, "Opacity", &format!("l.on * {LIGHT} * (1 - 0.2 * q.big)"))?;
+        // The shadow, a little lower than the glass.
+        let reach = (crate::lens::REACH * s).round();
+        let shade = Kept::new(comp, of.p, 2.0 * reach)?;
+        shade.live.Children()?.InsertAtTop(&crate::lens::shade(comp, of.p, s)?)?;
+        tie(&shade.visual.cast()?, "Offset", &format!("Vector3(p.x - {reach}, p.y - {reach} + {}, 0)", (4.0 * s).round()))?;
+        tie(&shade.visual.cast()?, "Opacity", "l.on * p.shade")?;
+        Ok(Bend { glass: rings, light, shade, behind, soft, blurred, near, numbers: q, has: Default::default() })
     }
 
     pub fn show(&self, on: bool) -> Result<()> {
-        self.glass.SetIsVisible(on)?;
-        self.light.SetIsVisible(on)
+        self.glass.visual.SetIsVisible(on)?;
+        self.light.visual.SetIsVisible(on)
+    }
+
+    /// Nobody tells it any more where it goes.
+    pub fn free(&self) -> Result<()> {
+        [&self.glass, &self.light, &self.shade].into_iter().try_for_each(|kept| kept.keep(None))
     }
 
     /// Have what is behind all that the glass takes: from its left and its top to its right and its foot, px of the monitor.
     pub fn fit(&self, at: [f32; 4], moves: bool) -> Result<()> {
+        let still = (!moves).then_some((at[2] - at[0], at[3] - at[1]));
+        [&self.glass, &self.light, &self.shade].into_iter().try_for_each(|kept| kept.keep(still))?;
         let was = self.has.get();
         let has @ [l, t, r, b] = piece(at, was, moves);
         if has == was {
@@ -374,7 +428,7 @@ mod tests {
         let body = comp.CreateContainerVisual()?;
         body.SetSize(Vector2 { X: w, Y: h })?;
         body.SetOffset(Vector3 { X: 50.0, Y: 50.0, Z: 0.0 })?;
-        body.Children()?.InsertAtTop(&bend.glass)?;
+        body.Children()?.InsertAtTop(&bend.glass.visual)?;
         screen.over(&body)?;
         shot(&screen, 200)
     }

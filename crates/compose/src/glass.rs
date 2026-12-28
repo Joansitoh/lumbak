@@ -44,8 +44,8 @@ pub enum Look {
     Liquid,
 }
 
-/// What the liquid look adds: the monitor's lens, the glass's own bend, and the shadow under.
-type Liquid = (Rc<Lens>, Rc<Bend>, ContainerVisual);
+/// What the liquid look adds: the monitor's lens, the glass's own bend, with the shadow under it.
+type Liquid = (Rc<Lens>, Rc<Bend>);
 
 pub struct Glass {
     comp: Compositor,
@@ -471,8 +471,8 @@ impl Glass {
     /// The liquid look's shadow, which is outside of the glass, as the glass is.
     fn veil_shade(&self) -> Result<()> {
         let (liquid, Some(slide)) = (self.liquid.borrow(), self.slide.get()) else { return Ok(()) };
-        let Some((_, _, on)) = &*liquid else { return Ok(()) };
-        let (all, ink) = (on.Children()?, shade(&self.comp, &self.props, self.scale)?);
+        let Some((_, bend)) = &*liquid else { return Ok(()) };
+        let (all, ink) = (bend.shade.live.Children()?, shade(&self.comp, &self.props, self.scale)?);
         all.RemoveAll()?;
         if self.veil.borrow().is_none() {
             return all.InsertAtTop(&ink);
@@ -662,7 +662,7 @@ impl Glass {
         let parts = self.parts()?;
         let own = if on { 0.0 } else { 1.0 };
         match &*self.liquid.borrow() {
-            Some((lens, bend, _)) => {
+            Some((lens, bend)) => {
                 bend.show(!on)?;
                 if on {
                     lens.forget(bend);
@@ -748,7 +748,7 @@ impl Glass {
         if self.lent.get() {
             return;
         }
-        if let Some((lens, bend, _)) = &*self.liquid.borrow() {
+        if let Some((lens, bend)) = &*self.liquid.borrow() {
             lens.lay(Pane { bend: bend.clone(), moves: *self.moves.borrow(), to: self.to.get(), slid: self.slide.get().map(|s| s.moving()) });
         }
     }
@@ -771,28 +771,15 @@ impl Glass {
         });
         let Ok((bend, lens)) = bent else { return Ok(()) }; // (Windows won't: it is the blur)
         if let Some(cloth) = &self.cloth {
-            cloth.over(&bend.glass.cast()?)?;
+            cloth.over(&bend.glass.visual.cast()?)?;
         }
         let parts = self.colour.Parent()?.Children()?;
-        parts.InsertBelow(&bend.glass, &self.colour)?;
-        parts.InsertAbove(&bend.light, &self.colour)?;
-        let tie = |what: &ContainerVisual, property: &HSTRING, to: &HSTRING| -> Result<()> {
-            let e = self.comp.CreateExpressionAnimationWithExpression(to)?;
-            e.SetReferenceParameter(h!("p"), &self.props)?;
-            what.StartAnimation(property, &e)
-        };
-        // The shadow, a little lower than the glass and under all of them.
-        let (on, reach) = (self.comp.CreateContainerVisual()?, (REACH * screen.scale).round());
-        on.Children()?.InsertAtTop(&shade(&self.comp, &self.props, screen.scale)?)?;
-        tie(&on, h!("Offset"), &HSTRING::from(format!("Vector3(p.x - {reach}, p.y - {reach} + {}, 0)", (4.0 * screen.scale).round())))?;
-        tie(&on, h!("Size"), &HSTRING::from(format!("Vector2(p.w + {0}, p.h + {0})", 2.0 * reach)))?;
-        self.body.Parent()?.Children()?.InsertAtBottom(&on)?;
+        parts.InsertBelow(&bend.glass.visual, &self.colour)?;
+        parts.InsertAbove(&bend.light.visual, &self.colour)?;
+        // (The shadow is under all of them.)
+        self.body.Parent()?.Children()?.InsertAtBottom(&bend.shade.visual)?;
         self.behind_lens(&lens)?;
-        let e = self.comp.CreateExpressionAnimationWithExpression(h!("l.on * p.shade"))?;
-        e.SetReferenceParameter(h!("l"), &lens.state)?;
-        e.SetReferenceParameter(h!("p"), &self.props)?;
-        on.StartAnimation(h!("Opacity"), &e)?;
-        self.liquid.replace(Some((lens, bend.into(), on)));
+        self.liquid.replace(Some((lens, bend.into())));
         self.veil_shade()?;
         self.tell_lens();
         self.still_lent()
@@ -833,9 +820,9 @@ impl Glass {
     }
 
     fn leave_lens(&self) {
-        if let Some((lens, bend, shade)) = self.liquid.take() {
+        if let Some((lens, bend)) = self.liquid.take() {
             lens.forget(&bend);
-            for part in [bend.glass.cast(), bend.light.cast(), shade.cast::<Visual>()].into_iter().flatten() {
+            for part in [&bend.glass, &bend.light, &bend.shade].map(|kept| kept.visual.cast::<Visual>()).into_iter().flatten() {
                 _ = part.Parent().and_then(|p| p.Children()).and_then(|c| c.Remove(&part));
             }
         }

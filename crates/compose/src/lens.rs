@@ -155,6 +155,7 @@ impl Lens {
 
     pub fn forget(&self, bend: &Rc<Bend>) {
         self.panes.borrow_mut().retain(|p| !Rc::ptr_eq(&p.bend, bend));
+        _ = bend.free();
         self.step();
     }
 

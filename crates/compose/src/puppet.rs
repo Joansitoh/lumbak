@@ -174,6 +174,14 @@ impl Puppet {
         Ok(halo)
     }
 
+    /// A light at the corner of its face, that many px across, which goes with it. Not to be seen until it is told.
+    pub fn lamp(&self, painter: &Painter, px: f32, tint: Tint) -> Result<Halo> {
+        let k = self.side / 32.0;
+        let lamp = Halo::new(painter, (27.0 * k, 11.0 * k), (px, px, px / 2.0), px / 2.0, tint)?;
+        self.figure.stage.visual().Children()?.InsertAtTop(lamp.visual())?;
+        Ok(lamp)
+    }
+
     /// An edge of that many px around its face and its line, each of its own shape, so that it is seen over anything: not to be
     /// seen until each is faded in.
     pub fn rim(&self, painter: &Painter, px: f32, tint: Color) -> Result<Vec<Plate>> {

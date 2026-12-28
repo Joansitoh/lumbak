@@ -3,7 +3,8 @@
 //!
 //! `--fake-switch` goes over the real windows, as the settings have it ([`pretend`]); `--fake-switch-options` over
 //! windows it makes itself, with one option after another, `--fake-switch-docked` docked to the bar and
-//! `--fake-switch-carousel` as the carousel ([`options`]).
+//! `--fake-switch-carousel` as the carousel ([`options`]). `--fake-switch-pace` is to be measured: the look the settings have, opened, gone
+//! along step by step and with Tab held down, and when each of those was (`pace`).
 use crate::fake_windows::pause;
 use lumbak_core::choose::List;
 use lumbak_core::keys::Event;
@@ -163,6 +164,7 @@ pub enum Run {
     Options,
     Docked,
     Carousel,
+    Pace,
 }
 
 /// The run. `chosen` are the settings it starts from: their kind of switcher is the one the first steps have. `monitors`
@@ -205,6 +207,10 @@ pub fn options(chosen: Settings, monitors: Vec<RECT>, run: Run, asked: fn(Ask)) 
         pause(1500);
         if run == Run::Carousel {
             carousel(&windows, &with);
+            return over();
+        }
+        if run == Run::Pace {
+            pace(&with);
             return over();
         }
         if run == Run::Docked {
@@ -290,6 +296,35 @@ pub fn options(chosen: Settings, monitors: Vec<RECT>, run: Run, asked: fn(Ask)) 
 
 /// Alt goes down for a step called that, with the settings changed so.
 type With<'a> = dyn Fn(&str, &dyn Fn(&mut Settings)) -> Hand + 'a;
+
+/// Twice, in some 11 s: it opens, goes on five times, with Tab held down, and is let go. When each was goes to stderr, ms of the clock on the wall, to be
+/// put beside when each frame was shown.
+fn pace(with: &With) {
+    // (What the program does as it starts is not of this.)
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |t| t.as_secs_f64() * 1e3 % 1e8);
+    let told = |what: &str, from: f64| eprintln!("pace {what} {from:.1} {:.1}", now());
+    for _ in 0..2 {
+        let mut hand = with("to be measured", &|_| {});
+        let at = now();
+        hand.tap(TAB, 560);
+        told("open", at);
+        for _ in 0..5 {
+            let at = now();
+            hand.tap(TAB, 290);
+            told("step", at);
+        }
+        let at = now();
+        for _ in 0..25 {
+            hand.key(TAB, false, 33);
+        }
+        hand.key(TAB, true, 380);
+        told("held", at);
+        let at = now();
+        hand.key(LALT, true, 320);
+        told("away", at);
+    }
+}
 
 /// The carousel, in some 15 s: forwards, backwards and round the end, Tab held down, what is typed, over a darker screen with
 /// more windows than there are dots, and out of the bar.

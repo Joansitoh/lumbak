@@ -175,6 +175,8 @@ struct Seat {
     cell: Cell,
     title: String,
     words: Surface,
+    /// Its X, which closes it at a click (`point`): seen on the one chosen, which is the one under the pointer.
+    close: Surface,
     face: Option<Face>,
     /// It shows nothing: it is the corner the others count from, and what goes from one cell to another.
     corner: Surface,
@@ -281,14 +283,12 @@ impl Open {
             _ => (asked, kit.px(switch::INSET), ((kit.px(switch::NAME) - asked) / 2.0).round()),
         };
         let (gap, edge, label) = (kit.px(10.0), kit.px(switch::EDGE), kit.bar.dim.tinted(WHITE));
-        // Its X, which closes it at a click (`point`).
-        let ((bx, by, box_side), cross) = (close_box(style, c, kit.px(1.0)), &kit.bar.glyph);
+        // (The name ends where the X would be, chosen or not.)
+        let (bx, ..) = close_box(style, c, kit.px(1.0));
         let letter = if style == AltTab::Icons { &kit.bar.big } else { &kit.bar.letter };
         let icon = kit.icons.get(&card.app, asked as u32);
         words.paint(|dc| {
             emblem(dc, icon, &card.app, (x, y), side, letter)?;
-            let (cw, ch) = cross.measure("\u{E711}")?;
-            cross.draw(dc, "\u{E711}", bx + ((box_side - cw) / 2.0).round(), by + ((box_side - ch) / 2.0).round(), box_side.max(cw))?;
             if style == AltTab::Icons {
                 return Ok(());
             }
@@ -308,12 +308,19 @@ impl Open {
         let words = Surface::new(kit.painter, w, h)?;
         self.paint(&words, card, &title, cell, kit)?;
         corner.visual().Children()?.InsertAtTop(words.visual())?;
+        let ((x, y, side), glyph) = (close_box(self.how.style, cell, kit.px(1.0)), &kit.bar.glyph);
+        let close = Surface::new(kit.painter, side as u32, side as u32)?;
+        let (gw, gh) = glyph.measure("\u{E711}")?;
+        close.paint(|dc| glyph.draw(dc, "\u{E711}", ((side - gw) / 2.0).round(), ((side - gh) / 2.0).round(), side.max(gw)))?;
+        close.place(x, y)?;
+        close.visual().SetOpacity(0.0)?;
         let face = match self.how.style {
             AltTab::Pictures => Some(kit.face(card, self.frame(cell, kit))?.into(&corner)?),
             _ => None,
         };
+        corner.visual().Children()?.InsertAtTop(close.visual())?;
         corner.place(cell.x, cell.y)?;
-        Ok(Seat { window: card.window, cell, title, words, face, corner })
+        Ok(Seat { window: card.window, cell, title, words, close, face, corner })
     }
 
     /// It goes to another cell; one of another size it is painted for, and comes through what it was.
@@ -327,8 +334,10 @@ impl Open {
             let (w, h) = self.band(to, kit);
             let words = Surface::new(kit.painter, w, h)?;
             self.paint(&words, card, &title, to, kit)?;
-            seat.corner.visual().Children()?.InsertAtTop(words.visual())?;
+            seat.corner.visual().Children()?.InsertBelow(words.visual(), seat.close.visual())?;
             words.cross(&seat.words, CROSS)?;
+            let (x, y, _) = close_box(self.how.style, to, kit.px(1.0));
+            seat.close.place(x, y)?;
             kit.bar.bin(std::mem::replace(&mut seat.words, words));
             seat.title = title;
         }
@@ -387,6 +396,9 @@ impl Open {
     /// The one chosen is marked, and there is what it has alone: its name under the icons, or its picture beside the
     /// list.
     fn mark(&self, held: &mut Held, lay: &Lay, seen: bool, kit: &mut Kit) -> Result<()> {
+        for (n, seat) in held.seats.iter().enumerate() {
+            seat.close.fade(if n == self.list.at() { 1.0 } else { 0.0 })?;
+        }
         match lay.cells.get(self.list.at()) {
             Some(cell) => {
                 held.mark.go(shape(held.on_page(*cell, lay), self.round(ROUND, kit)))?;
@@ -909,7 +921,7 @@ impl Switcher {
         let card = |v: &View, x: f32, y: f32| if let Some(carousel) = &v.carousel { carousel.hit(at, x, y) } else { v.lay.cells.iter().position(|c| x >= v.at.x + c.x && x < v.at.x + c.x + c.w && y >= v.at.y + c.y && y < v.at.y + c.y + c.h) };
         let on_cross = |v: &View, n: usize, x: f32, y: f32| match &v.carousel {
             Some(carousel) => n == at && carousel.on_cross(n, x, y, scale),
-            None => v.lay.cells.get(n).is_some_and(|c| {
+            None => n == at && v.lay.cells.get(n).is_some_and(|c| {
                 let ((bx, by, side), cx, cy) = (close_box(style, *c, scale), x - v.at.x - c.x, y - v.at.y - c.y);
                 cx >= bx && cx < bx + side && cy >= by && cy < by + side
             }),

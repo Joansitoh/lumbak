@@ -1,4 +1,4 @@
-//! The mascot as Lumbi has it, on the bar and in the head of its panel: what it plays as a task goes, the line around it while
+//! The mascot as Lumbi has it, on the bar and in the head of its panel: what it plays as a task goes, the red light on it while
 //! the microphone is open, and where its eyes are. One to another with no cut: each motion takes it from the pose it finds.
 use super::*;
 use crate::lumbi::Hearing;
@@ -10,8 +10,10 @@ use std::time::{Duration, Instant};
 
 pub const EYES: Color = Color { A: 255, R: 31, G: 35, B: 43 };
 pub const SLEEP: &str = include_str!("../../../../../assets/brand/transparent/sleep.svg");
-/// How much of the line is seen while nobody talks: enough to know at a glance that the microphone is open.
-const WAITS: f32 = 0.8;
+/// How much of the light is seen while nobody talks: enough to know at a glance that the microphone is open.
+const WAITS: f32 = 0.85;
+/// How big that is, in parts of the drawing.
+const LAMP: f32 = 0.19;
 /// How long what it plays once has the eyes, before they go back to the pointer.
 const ONCE: Duration = Duration::from_millis(1250);
 
@@ -121,8 +123,8 @@ fn trick(which: Trick) -> Gesture<'static> {
 
 pub struct Mascot {
     puppet: Puppet,
-    /// There while the microphone is open.
-    halo: Halo,
+    /// A red light, there while the microphone is open.
+    lamp: Halo,
     hearing: Hearing,
     pose: (Pose, Instant),
     /// Where it stands, in what holds it.
@@ -136,8 +138,8 @@ impl Mascot {
     pub fn new(painter: &Painter, side: f32, scale: f32, seat: Foothold, phase: Phase, hearing: Hearing) -> Result<Self> {
         let sleep = gesture::read(SLEEP).expect("our own drawing");
         let puppet = Puppet::tended(painter, side, EYES, seat, &sleep)?;
-        let halo = puppet.halo(painter, 1.75 * scale, accent::LIVE)?;
-        let mut it = Self { puppet, halo, hearing: Hearing::Off, pose: (Pose::Rests, Instant::now()), seat, gaze: None, asleep: false };
+        let lamp = puppet.lamp(painter, (LAMP * side).max(6.0 * scale), super::OPEN.into())?;
+        let mut it = Self { puppet, lamp, hearing: Hearing::Off, pose: (Pose::Rests, Instant::now()), seat, gaze: None, asleep: false };
         it.be(phase, hearing)?;
         Ok(it)
     }
@@ -149,23 +151,23 @@ impl Mascot {
     /// As Lumbi is now. Nothing is told to the compositor but what is another than before.
     pub fn be(&mut self, phase: Phase, hearing: Hearing) -> Result<()> {
         let pose = Pose::of(phase, hearing);
-        // (With Windows' animations off nothing moves by itself: the line comes and goes, brighter when it is for us.)
+        // (With Windows' animations off nothing moves by itself: the light comes and goes, brighter when it is for us.)
         let moves = moves();
         if self.hearing != hearing {
             let was = std::mem::replace(&mut self.hearing, hearing);
-            self.halo.show(match hearing {
+            self.lamp.show(match hearing {
                 Hearing::Off => 0.0,
                 Hearing::Waiting => WAITS,
                 Hearing::Talking | Hearing::Awake => 1.0,
             })?;
             if moves {
-                self.halo.swell(match hearing {
+                self.lamp.swell(match hearing {
                     Hearing::Off | Hearing::Waiting => None,
-                    Hearing::Talking => Some((1.07, 620)),
-                    Hearing::Awake => Some((1.05, 1500)),
+                    Hearing::Talking => Some((1.3, 620)),
+                    Hearing::Awake => Some((1.18, 1500)),
                 })?;
                 if hearing == Hearing::Awake && was != Hearing::Talking {
-                    self.halo.ripple((1.0, 1.45), 700)?;
+                    self.lamp.ripple((1.0, 2.8), 700)?;
                 }
             }
         }

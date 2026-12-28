@@ -15,9 +15,11 @@ pub(in crate::bar) mod rows;
 const OF: Widget = Widget::Lumbi;
 /// The mascot on the bar, and how far under the middle of the row its foot is, in parts of that; and in the panel's head,
 /// with its foot from the head's top.
-const SIDE: f32 = 32.0;
+const SIDE: f32 = 46.0;
 const UNDER: f32 = 0.21;
-const HEAD: (f32, f32) = (40.0, 30.0);
+const HEAD: (f32, f32) = (52.0, 34.0);
+/// How much of its drawing its face is across: what it takes of the pill.
+const FACE: f32 = 0.78;
 /// What lights the key to speak.
 const OPEN: Color = Color { A: 255, R: 224, G: 60, B: 60 };
 const MICROPHONE: &str = "\u{E720}";
@@ -102,7 +104,7 @@ impl Bar {
             pin.on(&shown.glass, across)?;
             pin.put(-side / 2.0)?;
             shown.shows = true;
-            shown.own = Some((side, side));
+            shown.own = Some(((side * FACE).round(), (side * FACE).round()));
             self.lumbi = Some(Face { pin, mascot, revision: 0, keys: Vec::new(), hint: None, word: None });
             self.lay()?;
         }
@@ -122,18 +124,19 @@ impl Bar {
     fn lumbi_word(&mut self, state: &Lumbi, painter: &Painter) -> Result<()> {
         let word = if state.tucked() && !self.stands() { state.brief().or_else(|| Self::lumbi_status(state)) } else { None };
         let (side, across, gap) = (self.px(SIDE), self.px(self.high()), self.px(GAP));
+        let own = (side * FACE).round();
         let Some(face) = &mut self.lumbi else { return Ok(()) };
         if face.word.as_ref().map(|w| &*w.0) == word { return Ok(()) }
         let old = face.word.take();
-        let mut long = side;
+        let mut long = own;
         if let Some(word) = word {
             let (w, h) = self.face.measure(word)?;
             let w = w.min((MOST * self.screen.scale).round());
             let there = Surface::new(painter, w as u32, h as u32)?;
             there.paint(|dc| self.face.draw(dc, word, 0.0, 0.0, w))?;
-            long = side + gap + w;
+            long = own + gap + w;
             // (From the pin's corner, whose middle is the glass's.)
-            there.place(side / 2.0 - long / 2.0 + side + gap, ((across - h) / 2.0).round())?;
+            there.place(((side - long) / 2.0).round() + own + gap, ((across - h) / 2.0).round())?;
             face.pin.visual().Children()?.InsertAtBottom(there.visual())?;
             there.enter_after(if old.is_some() { 60 } else { 110 }, -self.screen.scale * 6.0, 0.0)?;
             face.word = Some((word.to_string(), there, w));
@@ -251,7 +254,7 @@ impl Bar {
     /// Its panel's lines, told again: only the ones that say something else are painted.
     pub fn lumbi_panel(&mut self, state: &Lumbi, painter: &Painter) -> Result<()> {
         let phase = state.task.phase();
-        let (w, h, gap, text) = (self.inner(), self.px(TALL), self.px(APART), self.px(48.0));
+        let (w, h, gap, text) = (self.inner(), self.px(TALL), self.px(APART), self.px(54.0));
         let top = self.lumbi_clear();
         let mut board = self.begin_lines(OF);
 
@@ -428,7 +431,7 @@ mod tests {
             state.hears = true;
             t.bar.lumbi(&state, &t.painter, true)?;
             let on = t.seen("lumbi-hears")?;
-            assert!(differ(&off, &on, home) > 60, "{look:?} {}", differ(&off, &on, home));
+            assert!(differ(&off, &on, home) > 40, "{look:?} {}", differ(&off, &on, home));
             state.hears = false;
             t.bar.lumbi(&state, &t.painter, true)?;
             assert_eq!(differ(&off, &t.seen("lumbi-deaf-again")?, home), 0);
