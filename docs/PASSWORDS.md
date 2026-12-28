@@ -120,7 +120,7 @@ the page knows. Until something real takes that place it is `Nobody`: nothing is
 5. Of what goes by a shared key, no MAC or a wrong one: nothing is decrypted. *Core: every byte of a message is changed in turn.*
 6. Whatever a server or a file says has a ceiling: size, depth, items, KDF rounds and memory. *Core, with cut and changed bytes, as the mail's.*
 7. KDF numbers below the floor (PBKDF2 5,000; Argon2 16 MiB, 2 rounds) are refused, so a false server can't ask for a cheap hash. For a known account, numbers that
-   got worse are asked about. *Core.*
+   got worse are asked about, when it is signed in to again from its vault. Connecting it once more makes another vault, which knows no numbers to compare with. *Core.*
 8. Locking leaves no key, name or address in memory. *Core: the state after locking equals a new one.*
 9. It locks on Windows' lock, on sleep and after its time. *Core, with a made-up clock.*
 10. What is copied goes with the three formats, and is cleared only if it is still ours. *Platform.*
@@ -150,6 +150,8 @@ Windows locks). There is no "never". What was being opened when Windows locked d
 
 The keys go in the very call in which Windows tells of it (`vaults::hears`), before the PC sleeps, also those of a vault that was being opened.
 Only a request that was already on its way keeps what it sends (the hash, the code, what signs in) until it is answered or its time is up: 20 seconds, or 120 for the vault.
+And what is being worked out goes when it is done, which is a second or so: the master password while its hash is made, and the keys and the names of a vault while it is read. None of it opens anything by then.
+What Windows itself keeps of the keys pressed and of what is painted isn't wiped by anybody, nor is the email.
 The names go when lumbak's loop next turns, right after: whoever shows them may be in the middle of it. If the PC were asleep before that, they would be in memory until it wakes, and with hibernation in its file.
 While a vault is open its keys are asked to stay out of the page file (`VirtualLock`). The names aren't.
 
