@@ -62,8 +62,8 @@ fn device() -> Result<(ID3D11Device, ID2D1Device)> {
 /// look as big and take about the same room.
 const ALIKE: f32 = 0.92;
 
-/// Inter, out of the program itself: nothing is installed, nor written anywhere. The file is the whole of it but for the names
-/// of its glyphs, which only tools read.
+/// Inter, out of the program itself: nothing is installed, nor written anywhere. The file has all that can be
+/// written with it, without its private signs, its other shapes of a letter and the names of its glyphs, which only tools read.
 fn inter(fonts: &IDWriteFactory) -> Result<IDWriteFontCollection> {
     static FILE: &[u8] = include_bytes!("../../../assets/inter/Inter.ttf");
     unsafe {

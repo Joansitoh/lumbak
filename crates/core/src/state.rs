@@ -173,6 +173,24 @@ pub fn pin_to_start(s: &mut State, app: &str, on: bool) {
     s.windows_off = arrange(&s.windows_off, &theirs.collect::<Vec<_>>(), &[]);
 }
 
+/// The Start menu's pins go in that order, which is all of them. From here they are its own, but for those of Windows' that are where
+/// they would be anyway: they still go with Windows'.
+pub fn order_start(s: &mut State, order: &[String]) {
+    let was = s.start_pins();
+    let order = arrange(order, &was, &[]);
+    if order == was {
+        return;
+    }
+    let own = s.start.clone();
+    for n in 0..=order.len() {
+        s.start = Some(order[..n].to_vec());
+        if s.start_pins() == order {
+            return;
+        }
+    }
+    s.start = own;
+}
+
 /// Pin `app` at that place among the pins, or last. One already pinned moves there, or stays.
 pub fn pin(s: &mut State, app: &str, at: Option<usize>) {
     match (find(&s.pins, app), at) {
@@ -416,6 +434,19 @@ mod tests {
     #[test]
     fn windows_pins_follow_starts_own_each_app_once() {
         assert_eq!(with_windows().start_pins(), [r"C:\a.exe", "b", "x", "y"]);
+    }
+
+    /// The bar's stay as they are, and those of Windows' that are last as they were still are Windows'.
+    #[test]
+    fn put_in_order_they_are_starts_own_but_for_those_that_would_be_there_anyway() {
+        let mut s = with_windows();
+        order_start(&mut s, &keys(&[r"C:\a.exe", "b", "x", "y"]));
+        assert_eq!(s.start, None, "nothing was moved");
+        order_start(&mut s, &keys(&["b", r"C:\a.exe", "x", "y"]));
+        assert_eq!((s.start_pins(), &s.start, s.pins.len()), (keys(&["b", r"C:\a.exe", "x", "y"]), &Some(keys(&["b", r"C:\a.exe"])), 2));
+        order_start(&mut s, &keys(&["y", "b"]));
+        assert_eq!(s.start_pins(), ["y", "b", r"C:\a.exe", "x"], "one that wasn't said stays");
+        assert_eq!(s.start, Some(keys(&["y", "b", r"C:\a.exe"])));
     }
 
     #[test]

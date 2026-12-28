@@ -8,17 +8,21 @@
 //! what it is told from go with the menu: closed, nothing of this is left.
 //!
 //! The pencil in the menu's foot lets the blocks be arranged there: each goes where it is dragged, on steps of the grid, while the
-//! rest make room; its corner makes it larger, its cross takes it out, and those there are to add are on a shelf over the foot,
-//! with a few ready-made arrangements. A side of the menu makes it wider, by whole columns: the blocks are as big as they were,
+//! rest make room; its corner makes it larger, its cross takes it out, and those there are to add are over the foot,
+//! as the tiles of the quick settings are in theirs; or, when they are asked for, the ready-made arrangements, a picture of each in a
+//! row that turns (carousel.rs). A side of the menu makes it wider, by whole columns: the blocks are as big as they were,
 //! and flow. What is done is kept at once, and can be undone until it is done with.
 #[path = "start_rings.rs"]
 mod rings;
 #[path = "start_near.rs"]
 mod near;
+#[path = "start_pictures.rs"]
+mod pictures;
 pub use near::Known;
 pub(in crate::bar) use near::ago;
 
 use super::*;
+use crate::bar::carousel::{Carousel, On, Sizes, Told};
 use crate::bar::{home, quick, widget};
 use crate::mixer::Playing;
 use lumbak_core::blocks::{self, Block, Kind, Laid, Menu, Style};
@@ -39,14 +43,17 @@ const IN: f32 = 6.0;
 /// The grip where blocks are round, px at 100 %: a band 3 thick with round ends, `IN` from the block's edge all along its corner
 /// (whose middle is at 2, 2: `CROSS` less `CORNER`).
 const ROUNDS: &str = "M14 2A12 12 0 0 1 2 14A1.5 1.5 0 0 1 2 11A9 9 0 0 0 11 2A1.5 1.5 0 0 1 14 2Z";
-/// A word on the shelf: how high it is, and from one to the next; and the small map before the name of an arrangement.
-const CHIP: f32 = 30.0;
-const MAP: (f32, f32) = (24.0, 18.0);
-const NEXT: f32 = 6.0;
-/// From the shelf's top to its title, how high that is with the air under it, and what is left before the line of the foot.
+/// The card with the arrangements; and the air over the shelf and under it.
+const SHELF: Sizes = Sizes { high: 184.0, picture: pictures::PICTURE, step: 162.0, top: 12.0, name: 114.0, said: 138.0, dots: 162.0 };
 const OVER: f32 = 4.0;
+const REST: f32 = 10.0;
+/// What is said over the blocks there are to add; the least one of those is wide, its box, all of it with its name under that, and from
+/// one to the next.
 const TITLE: f32 = 24.0;
-const REST: f32 = 6.0;
+const CELL_WIDE: f32 = 104.0;
+const BOX: f32 = 44.0;
+const NAMED: f32 = 66.0;
+const NEXT: f32 = 8.0;
 /// What a side of the menu is taken by, in the middle of its margin; and with the pointer on it.
 const GRIP: (f32, f32) = (4.0, 40.0);
 const TAKEN: (f32, f32) = (6.0, 56.0);
@@ -92,9 +99,10 @@ fn aside(on: bool) {
 pub enum Touch {
     /// Something to start, by its place in that block's list.
     Thing(Kind, usize),
-    /// The blocks are to be arranged, or have been; or are to be as they were before.
+    /// The blocks are to be arranged, or have been (`Back`: by the arrow over them); or are to be as they were before.
     Edit,
     Done,
+    Back,
     Undo,
     /// One of them, to drag; its corner; its cross; one there is to add; and a ready-made arrangement (none: as it comes).
     Hold(Kind),
@@ -108,6 +116,9 @@ pub enum Touch {
     Mine,
     /// The shelf has those arrangements, or the blocks there are to add.
     Templates(bool),
+    /// The next one of the shelf comes to its middle, or the one before; or that one of it. An arrangement is tried by that alone.
+    Turn(bool),
+    Look(usize),
 }
 
 /// What a block says.
@@ -206,15 +217,6 @@ impl Grip {
     }
 }
 
-/// A word of the shelf; with nothing it is for, its title.
-struct Chip {
-    what: Option<Touch>,
-    text: &'static str,
-    /// It is the arrangement there is.
-    lit: bool,
-    piece: Piece,
-}
-
 /// While the blocks are arranged.
 struct Edit {
     /// As the menu was at each step, up to now; as it is; and as it comes.
@@ -230,7 +232,20 @@ struct Edit {
     side: Option<Side>,
     /// Of the left side and of the right.
     grips: [Grip; 2],
-    chips: Vec<Chip>,
+    /// Over the blocks, in the place of the field: the way back, and what this is.
+    head: Piece,
+    /// The blocks there are to add, with what is said over them: each with its sign and its name, on its box.
+    title: Option<Piece>,
+    cells: Vec<(Kind, Piece, Plate)>,
+    /// Or the arrangements: which there are, and the one in the middle; and what they were painted with besides.
+    shows: Carousel,
+    all: Vec<Touch>,
+    at: usize,
+    painted: Option<Menu>,
+    /// So much of a notch of the wheel has been turned over it.
+    turned: f32,
+    /// The last step was to try an arrangement: another one takes its place, so that it is undone in one.
+    tried: bool,
     /// How they are arranged, in the foot, and in which lines that is.
     hint: Option<(Vec<String>, Piece)>,
     /// How much of the menu the shelf takes.
@@ -296,6 +311,30 @@ pub(super) fn named(kind: Kind) -> &'static str {
         Kind::Load => say("System load", "Carga del sistema"),
         Kind::Ai => say("AI usage", "Uso de IA"),
         Kind::Devices => say("Peripherals", "Periféricos"),
+    }
+}
+
+/// Its sign, and what it is called with little room.
+fn told(kind: Kind) -> (&'static str, &'static str) {
+    let say = crate::say::<&'static str>;
+    match kind {
+        Kind::Pins => ("\u{E718}", named(kind)),
+        Kind::Apps => ("\u{E71D}", say("Apps", "Aplicaciones")),
+        Kind::Used => ("\u{E734}", named(kind)),
+        Kind::Places => ("\u{E8B7}", named(kind)),
+        Kind::Files => ("\u{E8A5}", say("Files", "Archivos")),
+        Kind::Date => ("\u{E823}", say("Clock", "Reloj")),
+        Kind::Calendar => ("\u{E787}", named(kind)),
+        Kind::Playing => ("\u{E8D6}", named(kind)),
+        Kind::Week => ("\u{E8BF}", named(kind)),
+        Kind::Todo => ("\u{E9D5}", named(kind)),
+        Kind::Space => ("\u{EDA2}", say("Memory, disk", "Memoria, disco")),
+        Kind::Timer => ("\u{E916}", named(kind)),
+        Kind::Notes => ("\u{EA8F}", named(kind)),
+        Kind::Mixer => ("\u{E9E9}", say("Volume", "Volumen")),
+        Kind::Load => ("\u{E9D9}", say("System", "Sistema")),
+        Kind::Ai => ("\u{E99A}", named(kind)),
+        Kind::Devices => ("\u{E962}", named(kind)),
     }
 }
 
@@ -421,6 +460,20 @@ impl Grid {
             Some(Inside { has: Has::List(page, _), off, .. }) => Some((page, (t.at.x + off.0, t.at.y + off.1))),
             _ => None,
         })
+    }
+
+    /// The same, to change it, and how much of it shows.
+    pub(super) fn list(&mut self, kind: Kind) -> Option<(&mut Page, (f32, f32), (f32, f32))> {
+        self.tiles.iter_mut().find(|t| t.kind == kind).and_then(|t| match &mut t.inside {
+            Some(Inside { has: Has::List(page, _), off, size, .. }) => Some((page, (t.at.x + off.0, t.at.y + off.1), *size)),
+            _ => None,
+        })
+    }
+
+    /// Nothing in them is chosen, nor lit.
+    pub(super) fn unlit(&mut self) -> Result<()> {
+        self.pick(None)?;
+        self.shine(None)
     }
 
     /// The thing at that place of that block's list, and where it is from the grid's top left corner.
@@ -579,10 +632,20 @@ impl Open {
         self.grid.as_ref().is_some_and(|grid| grid.held().is_some())
     }
 
-    /// The grips are at the sides of the glass, which is so big now.
+    /// The field is there to be written in; or what the edition has in its place is.
+    fn search(&self, on: bool) -> Result<()> {
+        let seen = if on { 1.0 } else { 0.0 };
+        self.ground.fade(seen)?;
+        self.sign.fade(seen)?;
+        self.line.surface.fade(seen)
+    }
+
+    /// The grips are at the sides of the glass, which is so big now; and what is over the blocks at its top.
     pub(super) fn grips(&mut self, (w, h): (f32, f32), swing: Swing) -> Result<()> {
         let (held, x, y) = (self.held(), self.edge / 2.0, self.top + (self.room.high / 2.0).round() - h);
         let Some(Grid { edit: Some(edit), scale, .. }) = &self.grid else { return Ok(()) };
+        edit.head.go(self.edge, h - self.edge, swing)?;
+        self.doors.iter_mut().filter(|d| d.1 == Pick::Grid(Touch::Back)).for_each(|d| d.0.y = self.edge - h);
         for (grip, (side, x)) in edit.grips.iter().zip([(0.0, x), (w, -x)]) {
             if held { grip.piece.hold(side, 0.0)? } else { grip.piece.go(side, 0.0, swing)? }
             grip.plate.go_as(grip.around((x, y), *scale), swing)?;
@@ -609,7 +672,9 @@ impl Open {
     pub fn over(&self, at: Shape, x: f32, y: f32) -> Option<Hit> {
         let Some(grid) = self.grid() else { return self.pick(at, x, y).map(|pick| Hit::Found(Some(pick))) };
         let within = |s: &Shape| within(*s, x - at.x, y - at.y - at.h);
-        if let Some((_, pick)) = self.doors.iter().find(|(s, _)| within(s)) {
+        // (The name under a block to add is part of it, though the light is only on its box.)
+        let named = |s: &Shape, pick: &Pick| if matches!(pick, Pick::Grid(Touch::Add(_))) { Shape { h: s.h + (NAMED - BOX) * grid.scale, ..*s } } else { *s };
+        if let Some((_, pick)) = self.doors.iter().find(|(s, pick)| within(&named(s, pick))) {
             return Some(Hit::Found(Some(*pick)));
         }
         let (left, top) = self.corner(at);
@@ -1032,7 +1097,11 @@ impl Bar {
             edit.ring.fade(0.0)?;
             edit.ghost.fade(0.0)?;
             edit.grips.iter().try_for_each(|grip| grip.plate.show(0.0, 160))?;
-            edit.chips.iter().try_for_each(|chip| chip.piece.surface.exit(0.0, self.px(8.0)))?;
+            for piece in edit.shows.card().into_iter().chain(&edit.title).chain(edit.cells.iter().map(|one| &one.1)) {
+                piece.surface.exit(0.0, self.px(8.0))?;
+            }
+            edit.head.surface.exit(-self.px(12.0), 0.0)?;
+            open.search(true)?;
             edit.hint.iter().try_for_each(|(_, piece)| piece.surface.leave())?;
             aside(false);
             open.doors.retain(|d| !on_shelf(d.1));
@@ -1085,12 +1154,25 @@ impl Bar {
                 grip.piece.put(side, 0.0)?;
                 grip.plate.put(grip.around((x, open.top + (open.room.high / 2.0).round() - open.at.h), grid.scale))?;
             }
-            grid.edit = Some(Edit { steps: vec![menu.clone()], menu, first, focus: None, ring, ghost, hand: None, side: None, grips, chips: Vec::new(), hint: None, shelf: 0.0, templates: false });
+            open.search(false)?;
+            let head = open.stand.piece(self.px(260.0) as u32, self.px(FIELD) as u32)?;
+            head.surface.paint(|dc| {
+                let (mut x, high) = (0.0, self.px(FIELD));
+                for (pen, what, wide) in [(&self.glyph, "\u{E72B}", self.px(FIELD)), (&self.glyph, "\u{E70F}", self.px(34.0)), (&self.title, crate::say("Edit the menu", "Editar el menú"), f32::MAX)] {
+                    let (w, h) = pen.measure(what)?;
+                    pen.draw(dc, what, x + if wide < f32::MAX { ((wide - w) / 2.0).round() } else { self.px(4.0) }, ((high - h) / 2.0).round(), f32::MAX)?;
+                    x += wide;
+                }
+                Ok(())
+            })?;
+            head.put(open.edge, open.at.h - open.edge)?;
+            head.surface.enter_after(60, -self.px(12.0), 0.0)?;
+            grid.edit = Some(Edit { steps: vec![menu.clone()], menu, first, focus: None, ring, ghost, hand: None, side: None, grips, head, title: None, cells: Vec::new(), shows: Carousel::default(), all: Vec::new(), at: 0, painted: None, turned: 0.0, tried: false, hint: None, shelf: 0.0, templates: false });
             open.grid = Some(grid);
         }
         self.sign_foot(&mut open, start)?;
         self.doors(&mut open)?;
-        self.shelve(&mut open)?;
+        self.shelve(Some(painter), &mut open)?;
         self.reframe(&mut open, List::Blocks)?;
         self.lay_menu(open)
     }
@@ -1101,91 +1183,139 @@ impl Bar {
         Menu::of(blocks::first(self.start_in_pill(), lines, self.chosen.start_used), blocks::COLUMNS)
     }
 
-    /// The shelf has the blocks there are to add, or the ready-made arrangements, under their name: those that stay go to their
-    /// place. With nothing to add there is no shelf.
-    fn shelve(&mut self, open: &mut Open) -> Result<()> {
-        let (px, edge) = (|v: f32| self.px(v), open.edge);
+    /// The shelf has the blocks there are to add, those that stay each in its place; or the ready-made arrangements, with the one there
+    /// is in the middle. With nothing to add there is no shelf. (`painter`: for what wasn't there.)
+    // ponytail: on a screen 600 px high, with a narrow menu and hardly a block in it, the shelf doesn't fit. In pages if that is met.
+    fn shelve(&mut self, painter: Option<&Painter>, open: &mut Open) -> Result<()> {
+        let (edge, scale) = (open.edge, self.screen.scale);
         let Some(grid) = &mut open.grid else { return Ok(()) };
-        let wide = self.wide(grid.laid.columns);
+        let (wide, held) = (self.wide(grid.laid.columns), grid.held().is_some());
         let Some(mut edit) = grid.edit.take() else { return Ok(()) };
-        let word = self.dim.tinted(WHITE);
-        let own = &self.chosen.start_own;
-        let ready = |style: Option<Style>| (Some(Touch::Style(style)), styled(style), Some(style.map_or_else(|| edit.first.at(blocks::COLUMNS), Style::laid)));
-        let mine = (!own.is_empty()).then(|| (Some(Touch::Mine), crate::say("Mine", "El mío"), Some(own.at(own.columns))));
-        let mut on_it: Vec<_> = if edit.templates {
-            mine.into_iter().chain([None].into_iter().chain(Style::ALL.map(Some)).map(ready)).collect()
-        } else {
-            Kind::ALL.iter().map(|k| k.0).filter(|kind| !grid.has(*kind)).map(|kind| (Some(Touch::Add(kind)), named(kind), None)).collect()
-        };
-        if !on_it.is_empty() {
-            on_it.insert(0, (None, if edit.templates { crate::say("Templates", "Plantillas") } else { crate::say("Add blocks", "Añadir bloques") }, None));
-        }
-        // (Which one there is, as the settings would say it.)
-        let there = match edit.menu.ready() {
-            _ if edit.menu == edit.first => Touch::Style(None),
-            None => Touch::Mine,
-            style => Touch::Style(style),
-        };
-        let (high, line, mut laid) = (px(CHIP), px(CHIP + NEXT), Vec::new());
-        let (mut x, mut y) = (0.0, px(OVER + TITLE));
-        for (what, text, map) in on_it {
-            if what.is_none() {
-                let (w, h) = self.dim.measure(text)?;
-                laid.push((what, text, (0.0, None), Shape { x: 0.0, y: px(OVER), w: w.ceil().min(wide), h: h.ceil(), r: 0.0 }));
-                continue;
-            }
-            let sign = if map.is_some() { px(MAP.0 + 8.0) } else { px(18.0) };
-            let w = (word.measure(text)?.0 + sign + 2.0 * px(PAD)).ceil();
-            if x > 0.0 && x + w > wide {
-                (x, y) = (0.0, y + line);
-            }
-            laid.push((what, text, (sign, map), Shape { x, y, w: w.min(wide), h: high, r: self.round(CHIP / 2.0) }));
-            x += w + px(NEXT);
-        }
-        edit.shelf = if laid.is_empty() { 0.0 } else { y + line + px(REST) };
+        let mut gone: Vec<Box<dyn std::any::Any>> = Vec::new();
         let swing = open.glass.as_ref().unwrap_or(self.glass_of(Panel::Home)).swing();
-        let (foot, mut old) = (self.px(FOOT) + edit.shelf, std::mem::take(&mut edit.chips));
+        let place = |piece: &Piece, x: f32, up: f32| if held { piece.hold(x, up) } else { piece.go(x, up, swing) };
         open.doors.retain(|d| !on_shelf(d.1));
-        let mut doors = Vec::new();
-        for (what, text, (sign, of), at) in laid {
-            let lit = what == Some(there);
-            let (x, up) = (edge + at.x, foot - at.y);
-            if let Some(what) = what {
-                doors.push((Shape { x, y: -up, ..at }, Pick::Grid(what)));
+        // (They come before the foot's, for Tab as for the eye.)
+        let mut doors = vec![(Shape { x: edge, y: edge - open.at.h, w: self.px(FIELD), h: self.px(FIELD), r: open.room.round }, Pick::Grid(Touch::Back))];
+
+        // The blocks: as many across as there is room for.
+        let adds: Vec<Kind> = if edit.templates { Vec::new() } else { Kind::ALL.iter().map(|k| k.0).filter(|kind| !grid.has(*kind)).collect() };
+        let (gap, high, least) = (self.px(NEXT), self.px(NAMED + NEXT), self.px(CELL_WIDE));
+        let across = ((wide + gap) / (least + gap)).floor().max(1.0);
+        let cell = (wide + gap) / across - gap;
+        edit.shelf = match adds.len() {
+            _ if edit.templates => self.px(OVER + REST) + self.px(SHELF.high),
+            0 => 0.0,
+            many => self.px(OVER + TITLE) + high * (many as f32 / across).ceil() - gap + self.px(REST),
+        };
+        let top = self.px(FOOT) + edit.shelf - self.px(OVER);
+        if let Some(title) = edit.title.take_if(|_| adds.is_empty()) {
+            title.surface.leave()?;
+            gone.push(Box::new(title));
+        }
+        match &edit.title {
+            Some(title) => place(title, edge, top)?,
+            None if !adds.is_empty() => {
+                let (what, title) = (crate::say("Add", "Añadir"), open.stand.piece(least as u32, self.px(TITLE) as u32)?);
+                title.surface.paint(|dc| self.dim.draw(dc, what, 0.0, 0.0, least))?;
+                title.put(edge, top)?;
+                title.surface.enter_after(140, 0.0, self.px(8.0))?;
+                edit.title = Some(title);
             }
-            if let Some(i) = old.iter().position(|chip| (chip.what, chip.text, chip.lit) == (what, text, lit) && what != Some(Touch::Mine)) {
-                let chip = old.swap_remove(i);
-                chip.piece.go(x, up, swing)?;
-                edit.chips.push(chip);
+            None => {}
+        }
+        let (mut old, mut pen) = (std::mem::take(&mut edit.cells), None);
+        for (n, kind) in adds.into_iter().enumerate() {
+            let (column, row) = ((n as f32 % across), (n as f32 / across).floor());
+            let (left, up) = ((column * (cell + gap)).round(), top - self.px(TITLE) - row * high);
+            let at = Shape { x: edge + left, y: -up, w: (column * (cell + gap) + cell).round() - left, h: self.px(BOX), r: self.round(14.0) };
+            let aside = ((at.w - least) / 2.0).round();
+            let under = Shape { x: -aside, y: 0.0, ..at };
+            doors.push((at, Pick::Grid(Touch::Add(kind))));
+            if let Some(i) = old.iter().position(|one| one.0 == kind) {
+                let one = old.swap_remove(i);
+                place(&one.1, at.x + aside, up)?;
+                if held { one.2.put(under)? } else if one.2.to() != under { one.2.go_as(under, swing)? }
+                edit.cells.push(one);
                 continue;
             }
-            let piece = open.stand.piece(at.w as u32, at.h as u32)?;
+            let Some(painter) = painter else { continue };
+            let sign = match &pen {
+                Some(sign) => sign,
+                None => pen.insert(Text::glyphs(painter, self.px(20.0), Color { A: 225, ..WHITE })?),
+            };
+            let (piece, (glyph, name)) = (open.stand.piece(least as u32, self.px(NAMED) as u32)?, told(kind));
             piece.surface.paint(|dc| {
-                let text_of = if what.is_some() { &word } else { &self.dim };
-                let high = text_of.measure(text)?.1;
-                if what.is_some() {
-                    fill(dc, Shape { x: 0.0, y: 0.0, ..at }, if lit { Color { A: 130, ..crate::accent::now() } } else { RAISED })?;
-                }
-                if let Some(of) = &of {
-                    let (all, high) = map(of, (px(MAP.0), px(MAP.1)), self.screen.scale);
-                    let down = ((at.h - high) / 2.0).round();
-                    all.into_iter().try_for_each(|s| fill(dc, Shape { x: px(PAD) + s.x, y: down + s.y, ..s }, Color { A: 120, ..WHITE }))?;
-                } else if sign > 0.0 {
-                    let mark = word.measure("+")?;
-                    word.draw(dc, "+", px(PAD), ((at.h - mark.1) / 2.0).round(), f32::MAX)?;
-                }
-                text_of.draw(dc, text, if what.is_some() { px(PAD) + sign } else { 0.0 }, ((at.h - high) / 2.0).round(), at.w)
+                let ((gw, gh), (nw, _), high) = (sign.measure(glyph)?, self.dim.measure(name)?, self.px(BOX));
+                sign.draw(dc, glyph, ((least - gw) / 2.0).round(), ((high - gh) / 2.0).round(), f32::MAX)?;
+                let plus = self.quick.cross().tinted(Color { A: 150, ..WHITE });
+                plus.draw(dc, "\u{E710}", least - self.px(18.0), self.px(8.0), f32::MAX)?;
+                self.dim.draw(dc, name, ((least - nw) / 2.0).round().max(0.0), high + self.px(4.0), least)
             })?;
-            piece.put(x, up)?;
-            piece.surface.enter_after(90, 0.0, px(8.0))?;
-            edit.chips.push(Chip { what, text, lit, piece });
+            let ground = Plate::new(painter, under, RAISED)?;
+            piece.surface.visual().Children()?.InsertAtBottom(ground.visual())?;
+            piece.put(at.x + aside, up)?;
+            piece.surface.enter_after(140, 0.0, self.px(8.0))?;
+            edit.cells.push((kind, piece, ground));
         }
-        // (They come before the foot's, for Tab as for the eye.)
+        for one in old {
+            one.1.surface.leave()?;
+            gone.push(Box::new(one));
+        }
+
+        // The arrangements.
+        if edit.templates {
+            let own = &self.chosen.start_own;
+            // (Which one there is, as the settings would say it.)
+            let there = match edit.menu.ready() {
+                _ if edit.menu == edit.first => Touch::Style(None),
+                None => Touch::Mine,
+                style => Touch::Style(style),
+            };
+            let mine = (!own.is_empty()).then_some(Touch::Mine);
+            edit.all = mine.into_iter().chain([None].into_iter().chain(Style::ALL.map(Some)).map(Touch::Style)).collect();
+            edit.at = edit.all.iter().position(|one| *one == there).unwrap_or(0);
+            let (first, painted) = (edit.shows.card().is_none(), Some(own.clone()));
+            let key = |touch: Touch| if let Touch::Style(style) = touch { style.map_or(0, |style| 1 + style as usize) } else { usize::MAX };
+            let keys: Vec<usize> = edit.all.iter().map(|one| key(*one)).collect();
+            let drawn = |dc: &Context, of: usize, at: Shape| match edit.all.iter().find(|one| key(**one) == of) {
+                Some(Touch::Mine) => pictures::plan(dc, &own.at(own.columns), at, scale),
+                Some(Touch::Style(Some(style))) => pictures::plan(dc, &style.laid(), at, scale),
+                _ => pictures::plan(dc, &edit.first.at(blocks::COLUMNS), at, scale),
+            };
+            let words = match edit.all[edit.at] {
+                Touch::Style(style) => [styled(style), pictures::styled_about(style, false)],
+                _ => [crate::say("Mine", "El mío"), pictures::styled_about(None, true)],
+            };
+            let told = Told { sizes: &SHELF, wide, swing: (!held).then_some(swing), all: &keys, now: edit.at, words, anew: !first && edit.painted != painted, paint: &drawn };
+            let spots = self.tell_carousel(painter, &open.stand, &mut edit.shows, &told, &mut gone)?;
+            edit.painted = painted;
+            if let Some(card) = edit.shows.card() {
+                if first {
+                    card.put(edge, top)?;
+                    card.surface.enter_after(140, 0.0, self.px(8.0))?;
+                } else {
+                    place(card, edge, top)?;
+                }
+            }
+            doors.extend(spots.into_iter().filter_map(|(at, on)| {
+                let touch = match on {
+                    On::Turn(right) => Touch::Turn(right),
+                    On::Picture(n) if n == edit.at => return None,
+                    On::Picture(n) | On::Dot(n) => Touch::Look(n),
+                };
+                Some((Shape { x: edge + at.x, y: at.y - top, ..at }, Pick::Grid(touch)))
+            }));
+        } else if let Some(card) = edit.shows.card() {
+            card.surface.exit(0.0, self.px(8.0))?;
+            gone.push(Box::new(std::mem::take(&mut edit.shows)));
+            edit.all.clear();
+        }
+        // (The light goes over what has just come.)
+        let all = open.stand.visual().Children()?;
+        all.Remove(open.glow.visual())?;
+        all.InsertAtTop(open.glow.visual())?;
         open.doors.splice(0..0, doors);
-        for chip in old {
-            chip.piece.surface.leave()?;
-            self.bin(chip);
-        }
         // How they are arranged is said beside the foot's words, in one line or in two; or not at all, if it would be cut.
         let say = crate::say::<&'static str>;
         let parts = [say("Drag a block to move it", "Arrastra un bloque para moverlo"), say("or its corner to resize it", "o su esquina para cambiar su tamaño")];
@@ -1200,7 +1330,7 @@ impl Bar {
         if edit.hint.as_ref().map_or(!lines.is_empty(), |hint| hint.0 != lines) {
             if let Some((_, old)) = edit.hint.take() {
                 old.surface.leave()?;
-                self.bin(old);
+                gone.push(Box::new(old));
             }
             if !lines.is_empty() {
                 let sizes = lines.iter().map(|line| self.dim.measure(line)).collect::<Result<Vec<_>>>()?;
@@ -1213,6 +1343,9 @@ impl Bar {
             }
         }
         grid.edit = Some(edit);
+        if !gone.is_empty() {
+            self.bin(gone);
+        }
         // (The light may be on one that is elsewhere now.)
         open.glow(None, false)
     }
@@ -1241,7 +1374,7 @@ impl Bar {
             }
         }
         self.keep_blocks(&mut open);
-        self.shelve(&mut open)?;
+        self.shelve(Some(painter), &mut open)?;
         self.reframe(&mut open, List::Blocks)?;
         self.furnish(painter, start, &mut open)?;
         let near = open.near.take();
@@ -1256,6 +1389,7 @@ impl Bar {
         if grid.laid != edit.menu.at(grid.laid.columns) {
             edit.menu.arrange(grid.laid.clone());
         }
+        edit.tried = false;
         if edit.steps.last() != Some(&edit.menu) {
             edit.steps.push(edit.menu.clone());
         }
@@ -1269,6 +1403,24 @@ impl Bar {
     /// The arrangement the user has just made, if there is one that nobody has written down.
     pub fn arranged(&mut self) -> Option<Menu> {
         std::mem::take(&mut self.kept).then(|| self.chosen.start_blocks.clone())
+    }
+
+    fn edit(&mut self) -> Option<&mut Edit> {
+        self.start.as_mut()?.grid.as_mut()?.edit.as_mut()
+    }
+
+    /// The menu is that arrangement, to see how it looks: the last one that was tried so is as if it had not been.
+    fn try_blocks(&mut self, painter: &Painter, start: &mut Start, new: Option<Menu>) -> Result<()> {
+        let Some(edit) = self.edit() else { return Ok(()) };
+        if edit.tried && edit.steps.len() > 1 {
+            edit.steps.pop();
+        }
+        let had = edit.steps.len();
+        self.arrange_blocks(painter, start, new)?;
+        if let Some(edit) = self.edit() {
+            edit.tried = edit.steps.len() > had;
+        }
+        Ok(())
     }
 
     /// A click on something of the blocks.
@@ -1286,7 +1438,7 @@ impl Bar {
                 open.grid.as_mut().map_or(Ok(()), |grid| grid.pick(Some((kind, i))))?;
                 return Ok(chosen(open, start));
             }
-            Touch::Edit | Touch::Done => self.blocks_edit(painter, start, touch == Touch::Edit)?,
+            Touch::Edit | Touch::Done | Touch::Back => self.blocks_edit(painter, start, touch == Touch::Edit)?,
             Touch::Hold(_) | Touch::Corner(_) | Touch::Side(_) => {} // (held, not clicked)
             Touch::Undo => {
                 let was = self.start.as_mut().and_then(|open| open.grid.as_mut()?.edit.as_mut()).and_then(|edit| {
@@ -1296,6 +1448,16 @@ impl Bar {
                 self.arrange_blocks(painter, start, was)?;
             }
             Touch::Out(kind) => self.arrange_blocks(painter, start, so(self, &|laid| blocks::without(laid, kind)))?,
+            Touch::Turn(_) | Touch::Look(_) => {
+                let Some(edit) = self.edit().filter(|edit| !edit.all.is_empty()) else { return Ok(None) };
+                let many = edit.all.len();
+                let to = match touch {
+                    Touch::Look(n) => n.min(many - 1),
+                    _ => (edit.at + if touch == Touch::Turn(true) { 1 } else { many - 1 }) % many,
+                };
+                let to = edit.all[to];
+                return self.grid_pick(painter, start, to);
+            }
             Touch::Add(kind) => self.arrange_blocks(painter, start, so(self, &|laid| blocks::with(laid, kind)))?,
             Touch::Templates(on) => {
                 let Some(mut open) = self.start.take() else { return Ok(None) };
@@ -1303,16 +1465,16 @@ impl Bar {
                     edit.templates = on;
                 }
                 self.doors(&mut open)?;
-                self.shelve(&mut open)?;
+                self.shelve(Some(painter), &mut open)?;
                 self.reframe(&mut open, List::Blocks)?;
                 self.lay_menu(open)?;
             }
-            Touch::Mine => self.arrange_blocks(painter, start, Some(self.chosen.start_own.clone()).filter(|own| !own.is_empty()))?,
+            Touch::Mine => self.try_blocks(painter, start, Some(self.chosen.start_own.clone()).filter(|own| !own.is_empty()))?,
             // (A ready-made one flows to the columns there are; as it comes, it has its own.)
             Touch::Style(style) => {
                 let edit = self.start.as_ref().and_then(|open| open.grid.as_ref()?.edit.as_ref());
                 let new = edit.map(|edit| style.map_or_else(|| edit.first.clone(), |style| Menu::of(style.laid(), edit.menu.columns)));
-                self.arrange_blocks(painter, start, new)?;
+                self.try_blocks(painter, start, new)?;
             }
         }
         Ok(None)
@@ -1401,6 +1563,16 @@ impl Bar {
     /// The wheel, over the blocks: the one under it rolls if it is longer than it shows; or else all of them, if they are.
     pub(super) fn grid_wheel(&mut self, painter: &Painter, start: &mut Start, at: (f32, f32), notches: f32) -> Result<()> {
         let Some(glass) = self.start_at() else { return Ok(()) };
+        // (Over the arrangements, they turn: a whole notch at a time.)
+        let shelf = self.start.as_ref().map_or(f32::MAX, |open| glass.y + open.top + open.room.high);
+        if let Some(edit) = self.edit().filter(|edit| edit.templates && at.1 >= shelf) {
+            edit.turned += notches;
+            if edit.turned.abs() < 1.0 {
+                return Ok(());
+            }
+            let on = std::mem::take(&mut edit.turned) < 0.0;
+            return self.grid_pick(painter, start, Touch::Turn(on)).map(|_| ());
+        }
         let Some(mut open) = self.start.take() else { return Ok(()) };
         let by = (notches * 3.0 * open.room.row).round();
         let ((left, top), high) = (open.corner(glass), open.room.high);
@@ -1471,7 +1643,7 @@ impl Bar {
                 edit.menu.columns = columns;
                 grid.laid = edit.menu.at(columns);
                 grid.settle(None)?;
-                self.shelve(&mut open)?;
+                self.shelve(None, &mut open)?;
             }
         }
         self.reframe(&mut open, List::Blocks)?;
@@ -1651,6 +1823,9 @@ impl Bar {
         let (Some(glass), Some(open)) = (self.start_at(), &self.start) else { return Vec::new() };
         let middle = |s: Shape| (s.x + s.w / 2.0, s.y + s.h / 2.0);
         let mut all: Vec<(Touch, (f32, f32))> = open.doors.iter().filter_map(|(at, pick)| if let Pick::Grid(touch) = pick { Some((*touch, middle(Shape { x: glass.x + at.x, y: glass.y + glass.h + at.y, ..*at }))) } else { None }).collect();
+        // (What the shelf has, where a click brings it to its middle.)
+        let offered: Vec<_> = open.grid.iter().filter_map(|grid| grid.edit.as_ref()).flat_map(|edit| edit.all.iter().enumerate()).filter_map(|(n, one)| all.iter().find(|t| t.0 == Touch::Look(n)).map(|t| (*one, t.1))).collect();
+        all.extend(offered);
         if let Some(grid) = open.grid() {
             let y = glass.y + open.top + open.room.high / 2.0;
             for (n, x) in [glass.x + open.edge / 2.0, glass.x + glass.w - open.edge / 2.0].into_iter().enumerate() {
@@ -1702,9 +1877,9 @@ pub struct Due {
     pub lines: bool,
 }
 
-/// The words of the shelf, among the menu's buttons.
+/// Those of the shelf and the way back over the blocks, among the menu's buttons.
 pub(super) fn on_shelf(pick: Pick) -> bool {
-    matches!(pick, Pick::Grid(Touch::Add(_) | Touch::Style(_) | Touch::Mine))
+    matches!(pick, Pick::Grid(Touch::Add(_) | Touch::Turn(_) | Touch::Look(_) | Touch::Back))
 }
 
 /// The grid rolls as little as it must for all of `at` to show.
@@ -1810,6 +1985,10 @@ mod tests {
 
         fn click(&mut self, touch: Touch) -> Result<()> {
             let (x, y) = self.at(touch);
+            // (An arrangement is tried by bringing it to the middle.)
+            if let Some(Hit::Found(Some(Pick::Grid(look @ Touch::Look(_))))) = self.seen.bar.beneath(x, y).filter(|_| !matches!(touch, Touch::Look(_))) {
+                return self.click(look);
+            }
             assert!(self.seen.bar.beneath(x, y) == Some(Hit::Found(Some(Pick::Grid(touch)))), "{touch:?} at {x} {y}");
             self.seen.bar.point(Some((x, y)))?;
             self.seen.bar.start_pick(&self.seen.painter, &mut self.start, Pick::Grid(touch))?;
@@ -1850,7 +2029,8 @@ mod tests {
             assert!(at.x >= 0.0 && at.y >= 0.0 && at.x + at.w <= w && at.y + at.h <= h, "{at:?} on {w} x {h}");
             for (n, (one, pick)) in open.doors.iter().enumerate() {
                 assert!(one.x >= 0.0 && one.x + one.w <= at.w && one.y >= -at.h && one.y + one.h <= 0.0, "{pick:?} {one:?} in {at:?}");
-                for (other, what) in &open.doors[n + 1..] {
+                // (The arrows of the shelf are over its pictures.)
+                for (other, what) in open.doors[n + 1..].iter().filter(|_| !matches!(pick, Pick::Grid(Touch::Turn(_)))) {
                     assert!(one.x + one.w <= other.x || other.x + other.w <= one.x || one.y + one.h <= other.y || other.y + other.h <= one.y, "{pick:?} {what:?}");
                 }
             }
@@ -2171,6 +2351,85 @@ mod tests {
         Ok(())
     }
 
+    /// The arrangements turn by their arrows, by the wheel over them and by their dots; going through them is undone in one step; and
+    /// the way back is over the blocks.
+    #[test]
+    fn the_arrangements_turn_and_are_undone_in_one() -> Result<()> {
+        for kind in BOTH {
+            let mut tried = Tried::new(of(kind, Style::Balanced.laid()), 1.0, BIG)?;
+            tried.open()?;
+            tried.click(Touch::Edit)?;
+            tried.click(Touch::Add(Kind::Notes))?;
+            let own = tried.grid().unwrap().laid.clone();
+            tried.click(Touch::Templates(true))?;
+            let middle = |tried: &Tried| tried.grid().and_then(|grid| grid.edit.as_ref()).map(|edit| edit.all[edit.at]).unwrap();
+            assert_eq!(middle(&tried), Touch::Mine);
+            tried.click(Touch::Turn(false))?;
+            assert_eq!(middle(&tried), Touch::Style(Some(Style::Development)), "it has no end");
+            let over = tried.at(Touch::Turn(true));
+            for (notches, is) in [(-0.5, Touch::Style(Some(Style::Development))), (-0.5, Touch::Mine), (-1.0, Touch::Style(None)), (-1.0, Touch::Style(Some(Style::Balanced)))] {
+                tried.seen.bar.start_wheel(&tried.seen.painter, &mut tried.start, over, notches)?;
+                tried.turn()?;
+                assert_eq!(middle(&tried), is);
+            }
+            assert_eq!(tried.grid().unwrap().laid, Style::Balanced.laid());
+            tried.click(Touch::Undo)?;
+            assert!(tried.grid().unwrap().laid == own && middle(&tried) == Touch::Mine);
+            tried.click(Touch::Back)?;
+            assert!(!tried.grid().unwrap().editing());
+        }
+        Ok(())
+    }
+
+    /// Dragged, a pin goes with the pointer and the others make room: nothing starts, and that is the order; not dragged, it starts.
+    #[test]
+    fn a_pin_is_dragged_to_another_place() -> Result<()> {
+        for (kind, blocks) in BOTH.into_iter().flat_map(|kind| [none(), Style::Balanced.laid()].map(|blocks| (kind, blocks))) {
+            let mut tried = Tried::new(of(kind, blocks.clone()), 1.0, BIG)?;
+            tried.open()?;
+            let first = if blocks.is_empty() { if kind == StartMenu::Pill { 0 } else { 1 } } else { 1 };
+            let pick = |n: usize| if blocks.is_empty() { Pick::Thing(first + n) } else { Pick::Grid(Touch::Thing(Kind::Pins, first + n)) };
+            let place = |tried: &mut Tried, n| tried.seen.bar.start_place(Some(pick(n))).map(|(_, at)| (at.x + at.w / 2.0, at.y + at.h / 2.0)).unwrap();
+            let apps = |tried: &Tried| tried.start.pins[..tried.start.pinned].iter().map(|p| p.0.clone()).collect::<Vec<_>>();
+            let (was, from, to) = (apps(&tried), place(&mut tried, 0), place(&mut tried, 2));
+            assert!(tried.seen.bar.take_pin(from.0, from.1));
+            assert!(tried.seen.bar.drag_pin(&tried.seen.painter, &mut tried.start, (from.0 + 2.0, from.1))?);
+            assert!(tried.seen.bar.drop_pin(&tried.start)?.is_none(), "that is a click");
+            assert!(tried.seen.bar.take_pin(from.0, from.1));
+            for n in 1..=10 {
+                let at = |a: f32, b: f32| a + (b - a) * n as f32 / 10.0;
+                assert!(tried.seen.bar.drag_pin(&tried.seen.painter, &mut tried.start, (at(from.0, to.0), at(from.1, to.1)))?);
+                tried.turn()?;
+                if n == 7 {
+                    crate::bar::seen::looked_at(&tried.seen, &format!("pins-{kind:?}-{}", blocks.len()))?;
+                }
+            }
+            let is = [&was[1..3], &was[..1], &was[3..]].concat();
+            assert_eq!(tried.seen.bar.drop_pin(&tried.start)?, Some(is.clone()), "{kind:?}");
+            assert!(apps(&tried) == is && !tried.seen.bar.drag_pin(&tried.seen.painter, &mut tried.start, from)?);
+        }
+        Ok(())
+    }
+
+    /// For somebody to look at (`LUMBAK_SHOTS`): the edition as it comes, as its shelf turns, and as one of it is added.
+    #[test]
+    fn how_the_shelf_moves() -> Result<()> {
+        if std::env::var_os("LUMBAK_SHOTS").is_none() {
+            return Ok(());
+        }
+        let mut tried = Tried::new(of(StartMenu::Tile, Style::Balanced.laid()), 1.0, BIG)?;
+        tried.open()?;
+        crate::bar::seen::looked_at(&tried.seen, "shelf-0")?;
+        for (name, touch) in [("a-edit", Touch::Edit), ("b-add", Touch::Add(Kind::Used)), ("c-templates", Touch::Templates(true)), ("d-turn", Touch::Turn(true)), ("e-back", Touch::Back)] {
+            tried.click(touch)?;
+            let times = [40, 90, 160, 260];
+            let seen = lumbak_compose::shots(&tried.seen.painter, &[&tried.seen.bar.screen], &times)?;
+            seen.iter().zip(times).try_for_each(|(shot, ms)| shot.keep(&format!("shelf-{name}-{ms:03}")))?;
+            crate::bar::seen::looked_at(&tried.seen, &format!("shelf-{name}-end"))?;
+        }
+        Ok(())
+    }
+
     fn columns(tried: &Tried) -> i32 {
         tried.grid().unwrap().laid.columns
     }
@@ -2416,30 +2675,30 @@ mod tests {
         tried.open()?;
         tried.click(Touch::Edit)?;
         let views = |tried: &Tried| tried.grid().unwrap().tiles.iter().map(|t| (t.kind, t.inside.as_ref().unwrap().view.visual().clone())).collect::<Vec<_>>();
-        let words = |tried: &Tried| tried.grid().unwrap().edit.as_ref().unwrap().chips.iter().map(|c| (c.text, c.piece.surface.visual().clone())).collect::<Vec<_>>();
-        let was = (views(&tried), words(&tried));
+        let cells = |tried: &Tried| tried.grid().unwrap().edit.as_ref().unwrap().cells.iter().map(|c| (c.0, c.1.surface.visual().clone())).collect::<Vec<_>>();
+        let was = (views(&tried), cells(&tried));
         tried.drag(Touch::Side(true), (200.0, 0.0))?;
         assert!(columns(&tried) > 12 && views(&tried) == was.0);
-        assert!(words(&tried).iter().all(|word| was.1.contains(word)));
+        assert!(cells(&tried) == was.1);
         Ok(())
     }
 
-    /// What adds blocks has a name of its own, and with nothing left to add it isn't there; the hint is apart, by the foot's words.
+    /// With nothing left to add there is no shelf; the hint is apart, by the foot's words.
     #[test]
-    fn the_shelf_is_a_group_with_its_name_and_goes_when_it_is_empty() -> Result<()> {
+    fn the_shelf_goes_when_it_is_empty() -> Result<()> {
         for kind in BOTH {
             let mut tried = Tried::new(of(kind, Style::Work.laid()), 1.0, (1920, 1400))?;
             tried.open()?;
             tried.click(Touch::Edit)?;
             let edit = |tried: &Tried, of: &dyn Fn(&Edit) -> f32| of(tried.grid().unwrap().edit.as_ref().unwrap());
-            assert!(edit(&tried, &|e| if e.chips[0].what.is_none() { e.shelf } else { 0.0 }) > 0.0);
+            assert!(edit(&tried, &|e| if e.title.is_some() { e.shelf } else { 0.0 }) > 0.0);
             assert_eq!(edit(&tried, &|e| e.hint.as_ref().map_or(0.0, |h| h.0.len() as f32)), 1.0);
             for (kind, _) in Kind::ALL {
                 if !tried.seen.bar.has_block(kind) {
                     tried.click(Touch::Add(kind))?;
                 }
             }
-            assert_eq!(edit(&tried, &|e| e.shelf + e.chips.len() as f32), 0.0);
+            assert_eq!(edit(&tried, &|e| e.shelf + e.cells.len() as f32), 0.0);
             tried.seen.bar.widen_by(&tried.seen.painter, &mut tried.start, -99)?;
             tried.turn()?;
             // The hint never reaches the foot's words.

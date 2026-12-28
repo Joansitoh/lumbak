@@ -2043,9 +2043,6 @@ Arraste um botão aqui para deixá-lo largo
 Drag a button here to make it small
 Arraste um botão aqui para deixá-lo pequeno
 
-Add blocks
-Adicionar blocos
-
 Drag a block to move it
 Arraste um bloco para movê-lo
 
@@ -3304,3 +3301,48 @@ Lanterna
 
 Good boots
 Boas botas
+
+Edit the menu
+Editar o menu
+
+Apps
+Apps
+
+Files
+Arquivos
+
+Memory, disk
+Memória, disco
+
+As you left it
+Como você deixou
+
+lumbak's own menu
+O menu do lumbak
+
+Apps, calendar and music
+Apps, calendário e música
+
+Your apps and the day
+Seus apps e o dia
+
+All apps, files and folders
+Todos os apps, arquivos e pastas
+
+Calendar, to do and notifications
+Calendário, tarefas e notificações
+
+To do, files and folders
+Tarefas, arquivos e pastas
+
+A timer, to do and music
+Timer, tarefas e música
+
+Music and volume
+Música e volume
+
+Load, volume, disk and peripherals
+Carga, volume, disco e periféricos
+
+AI usage, load and files
+Uso de IA, carga e arquivos

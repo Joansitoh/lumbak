@@ -3,24 +3,13 @@
 //!
 //! What it is written with stays lumbak's own, whatever the theme: nothing but the ground, the pictures and the names changes.
 use super::*;
+use crate::bar::carousel::{Carousel, On, Sizes, Told};
 use crate::bar::quick::style::picture;
 use lumbak_core::icon_look::{Rgb, Tint as Hue};
 use lumbak_core::settings::Settings;
 
-/// The card with the pictures; one of them, and from it to the next; its top, and those of its name, of what is said of it and of the dots.
-const STAGE: f32 = 326.0;
-const PICTURE: (f32, f32) = (170.0, 226.0);
-const STEP: f32 = 186.0;
-const TOP: f32 = 14.0;
-const NAME: f32 = 249.0;
-const SAID: f32 = 273.0;
-const DOTS: f32 = 297.0;
-/// From a dot to the next; and an arrow's circle, and how far it is from the card's side.
-const APART: f32 = 15.0;
-const ARROW: f32 = 34.0;
-const SIDE: f32 = 9.0;
-/// How much is seen of those at the sides.
-const FAINT: f32 = 0.36;
+/// The card with the pictures.
+const STAGE: Sizes = Sizes { high: 326.0, picture: (170.0, 226.0), step: 186.0, top: 14.0, name: 249.0, said: 273.0, dots: 297.0 };
 /// The card of the colours: its row, a swatch, the ring of the one chosen, and where the darkness starts.
 const HUES: f32 = 52.0;
 const HUE: f32 = 22.0;
@@ -34,23 +23,11 @@ const COLOURS: [Rgb; 6] = [[108, 184, 255], [95, 214, 168], [255, 196, 92], [255
 /// What a picture is painted with besides its theme.
 type Paint = (Hue, u8, Rgb);
 
-struct Slot {
-    /// Its place in the row, which has no end; and the theme in it.
-    at: i32,
-    theme: usize,
-    piece: Piece,
-    paint: Paint,
-}
-
 pub(super) struct Board {
     pub stand: Stand,
     pub parts: Vec<Part>,
-    /// The card, what holds the pictures in it, what is over them, and the dot that is lit.
-    stage: Option<(Piece, Piece, Piece, Plate)>,
-    row: Vec<Slot>,
-    now: i32,
-    /// The name, and which theme it is of, in what language.
-    said: Option<(Piece, String)>,
+    row: Carousel,
+    paint: Option<Paint>,
     /// The card of the colours, the swatches as they are painted, and the ring.
     hues: Option<(Piece, Piece, Vec<Hue>, Rgb, Plate)>,
 }
@@ -65,15 +42,9 @@ fn hues(is: Hue) -> Vec<Hue> {
     all
 }
 
-/// From one of so many to another the short way round.
-fn short(from: usize, to: usize, many: usize) -> i32 {
-    let (many, by) = (many as i32, to as i32 - from as i32);
-    (by + many / 2).rem_euclid(many) - many / 2
-}
-
 impl Board {
     pub fn new(painter: &Painter, wide: f32) -> Result<Self> {
-        Ok(Board { stand: Stand::new(painter, wide)?, parts: Vec::new(), stage: None, row: Vec::new(), now: 0, said: None, hues: None })
+        Ok(Board { stand: Stand::new(painter, wide)?, parts: Vec::new(), row: Carousel::default(), paint: None, hues: None })
     }
 }
 
@@ -102,110 +73,27 @@ impl Bar {
         let (chosen, mut gone): (&Settings, Vec<Box<dyn std::any::Any>>) = (&self.chosen, Vec::new());
         let paint = (chosen.quick_accent, chosen.quick_black, accent::rgb());
         let middle = |of: f32, in_: f32| ((in_ - of) / 2.0).round();
-        let mut spots = Vec::new();
 
-        // The card: the dots are on it, and nothing in it goes past its sides.
-        let (w, h, high) = (px(PICTURE.0), px(PICTURE.1), px(STAGE));
-        let (dot, apart) = (px(5.0), px(APART));
-        let from = middle(apart * all.len() as f32, inner);
-        let dot_at = |n: usize, w: f32| Shape { x: from + apart * n as f32 + middle(w, apart), y: px(DOTS) + middle(dot, apart), w, h: dot, r: dot / 2.0 };
-        let arrow = |right: bool| Shape { x: if right { inner - px(SIDE + ARROW) } else { px(SIDE) }, y: px(TOP) + middle(px(ARROW), h), w: px(ARROW), h: px(ARROW), r: px(ARROW) / 2.0 };
-        let first = board.stage.is_none();
-        if first {
-            let card = board.stand.piece(inner as u32, high as u32)?;
+        // The pictures.
+        let first = board.row.card().is_none();
+        let all_of: Vec<usize> = (0..all.len()).collect();
+        let drawn = |dc: &Context, theme: usize, at: Shape| {
+            let line = px(1.0);
+            fill(dc, Shape { r: 26.0 * at.w / WIDE, ..at }, Color { A: 46, ..WHITE })?;
+            let within = Shape { x: line, y: line, w: at.w - 2.0 * line, h: at.h - 2.0 * line, r: 0.0 };
+            picture(&all[theme], (paint.0, paint.1), paint.2, within).into_iter().try_for_each(|(at, tint)| fill(dc, at, tint))
+        };
+        let told = Told { sizes: &STAGE, wide: inner, swing: None, all: &all_of, now, words: [&all[now].name[spanish as usize], &all[now].about[spanish as usize]], anew: board.paint.is_some_and(|was| was != paint), paint: &drawn };
+        let on = self.tell_carousel(Some(painter), &board.stand, &mut board.row, &told, &mut gone)?;
+        board.paint = Some(paint);
+        if let Some(card) = board.row.card().filter(|_| first) {
             card.put(edge, 0.0)?;
-            card.surface.paint(|dc| {
-                fill(dc, Shape { x: 0.0, y: 0.0, w: inner, h: high, r: px(ROUND) }, RAISED)?;
-                (0..all.len()).try_for_each(|n| fill(dc, dot_at(n, dot), Color { A: 70, ..WHITE }))
-            })?;
-            card.surface.cut()?;
-            let (holds, over) = (board.stand.within(&card, 1, 1)?, board.stand.within(&card, inner as u32, high as u32)?);
-            over.surface.paint(|dc| {
-                [(false, "\u{E76B}"), (true, INTO)].into_iter().try_for_each(|(right, what)| {
-                    let (at, (gw, gh)) = (arrow(right), self.glyph.measure(what)?);
-                    fill(dc, at, Color { A: 225, R: 46, G: 48, B: 56 })?;
-                    self.glyph.draw(dc, what, at.x + middle(gw, at.w), at.y + middle(gh, at.h), f32::MAX)
-                })
-            })?;
-            let lit = Plate::new(painter, dot_at(now, 3.0 * dot), WHITE)?;
-            card.surface.visual().Children()?.InsertAtTop(lit.visual())?;
-            board.stage = Some((card, holds, over, lit));
         }
-        let Some((_, holds, _, lit)) = &board.stage else { return Ok(()) };
-        lit.go(dot_at(now, 3.0 * dot))?;
-
-        // The pictures: the row goes to the one there is now, and those that come had been waiting further on.
-        let was = board.row.iter().find(|slot| slot.at == board.now).map_or(now, |slot| slot.theme);
-        let (before, by) = (board.now, short(was, now, all.len()));
-        // (One far away is no further than what is seen lets it come: the ones between are not painted for it.)
-        board.now += by.clamp(-3, 3);
-        let place = |at: i32, now: i32| middle(w, inner) + px(STEP) * (at - now) as f32;
-        for slot in std::mem::take(&mut board.row) {
-            slot.piece.go(place(slot.at, board.now), -px(TOP), Swing::alone())?;
-            if (slot.at - board.now).abs() > 1 {
-                slot.piece.surface.fade(0.0)?;
-                gone.push(Box::new(slot.piece));
-            } else {
-                slot.piece.surface.fade(if slot.at == board.now { 1.0 } else { FAINT })?;
-                board.row.push(slot);
-            }
-        }
-        for beside in [-1, 1, 0] {
-            let at = board.now + beside;
-            let theme = (now as i32 + beside).rem_euclid(all.len() as i32) as usize;
-            let drawn = |piece: &Piece| {
-                piece.surface.paint(|dc| {
-                    let line = px(1.0);
-                    fill(dc, Shape { x: 0.0, y: 0.0, w, h, r: 26.0 * w / WIDE }, Color { A: 46, ..WHITE })?;
-                    let within = Shape { x: line, y: line, w: w - 2.0 * line, h: h - 2.0 * line, r: 0.0 };
-                    picture(&all[theme], (paint.0, paint.1), paint.2, within).into_iter().try_for_each(|(at, tint)| fill(dc, at, tint))
-                })
-            };
-            match board.row.iter_mut().find(|slot| slot.at == at) {
-                Some(slot) if slot.paint == paint => {}
-                Some(slot) => {
-                    drawn(&slot.piece)?;
-                    slot.paint = paint;
-                }
-                None => {
-                    let piece = board.stand.within(holds, w as u32, h as u32)?;
-                    drawn(&piece)?;
-                    piece.put(place(at, if first { board.now } else { before }), -px(TOP))?;
-                    piece.go(place(at, board.now), -px(TOP), Swing::alone())?;
-                    let seen = if beside == 0 { 1.0 } else { FAINT };
-                    if first { piece.surface.visual().SetOpacity(seen)? } else {
-                        piece.surface.visual().SetOpacity(0.0)?;
-                        piece.surface.fade(seen)?;
-                    }
-                    board.row.push(Slot { at, theme, piece, paint });
-                }
-            }
-        }
-        // Its name, and what is said of it, come from the side the pictures do.
-        let (name, about) = (&all[now].name[spanish as usize], &all[now].about[spanish as usize]);
-        if board.said.as_ref().is_none_or(|(_, was)| was != name) {
-            let aside = px(18.0) * by.signum() as f32;
-            let piece = board.stand.piece(inner as u32, px(DOTS - NAME) as u32)?;
-            piece.surface.paint(|dc| {
-                for (pen, what, y) in [(&self.title, name, 0.0), (&self.dim, about, px(SAID - NAME))] {
-                    let room = inner - px(20.0);
-                    let long = pen.measure(what)?.0.min(room);
-                    pen.draw(dc, what, middle(long, inner), y, room)?;
-                }
-                Ok(())
-            })?;
-            piece.put(edge, -px(NAME))?;
-            if !first {
-                piece.surface.enter_after(60, aside, 0.0)?;
-            }
-            if let Some((old, _)) = board.said.replace((piece, name.clone())) {
-                old.surface.exit(-aside, 0.0)?;
-                gone.push(Box::new(old));
-            }
-        }
-        spots.extend([false, true].map(|right| (Shape { x: arrow(right).x + edge, ..arrow(right) }, Spot::Turn(right))));
-        spots.extend((0..all.len()).map(|n| (Shape { x: edge + from + apart * n as f32, y: px(DOTS), w: apart, h: apart, r: apart / 2.0 }, Spot::Theme(n))));
-        let mut y = high + px(GAP);
+        let mut spots: Vec<(Shape, Spot)> = on.into_iter().filter(|(_, on)| *on != On::Picture(now)).map(|(at, on)| (Shape { x: at.x + edge, ..at }, match on {
+            On::Turn(right) => Spot::Turn(right),
+            On::Picture(n) | On::Dot(n) => Spot::Theme(n),
+        })).collect();
+        let mut y = px(STAGE.high) + px(GAP);
 
         // The colours, on the card that the darkness is on too.
         let (offered, own) = (hues(chosen.quick_accent), all[now].accent.unwrap_or(paint.2));
@@ -279,11 +167,6 @@ mod tests {
     use crate::bar::seen::looked_at;
     use lumbak_core::settings::Look;
 
-    #[test]
-    fn the_short_way_round() {
-        assert_eq!([(0, 1), (0, 14), (14, 0), (3, 3), (0, 7), (2, 12)].map(|(from, to)| short(from, to, 15)), [1, -1, 1, 0, 7, -5]);
-    }
-
     /// From the edit mode to the themes, through them all, and back: each is seen where it is chosen, and nothing else is painted again.
     #[test]
     fn every_theme_is_chosen_in_the_panel() -> Result<()> {
@@ -305,7 +188,7 @@ mod tests {
             t.bar.set(&chosen)?;
             tell(&mut t, 3)?;
             let Some(Content::Themes(board)) = t.bar.quick.body.as_ref().map(|body| &body.content) else { panic!("{n}") };
-            assert_eq!((board.row.len(), board.now, t.bar.theme_now()), (3, n as i32 + 1, (n + 1) % many));
+            assert_eq!((board.row.painted(), t.bar.theme_now()), (3, (n + 1) % many));
             assert!(t.bar.quick.parts.iter().all(|p| !p.new), "{n}");
             t.bar.quick_is_sound(chosen.quick_theme);
             if n % 5 == 3 {

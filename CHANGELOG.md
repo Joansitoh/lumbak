@@ -8,6 +8,11 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 ### New
 
 - Any button of the quick settings can have a keyboard shortcut that works from any program, such as Ctrl+Alt+M for the mail: right-click the button, or click it while you edit the panel, and press the keys.
+- The pinned apps of the Start menu can be put in order by dragging them.
+
+### Improved
+
+- Editing the Start menu looks like editing the quick settings: the blocks to add are boxes with their icon, and the templates turn one by one and show on the menu at once.
 
 ## 2.1.1
 

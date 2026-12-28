@@ -33,6 +33,7 @@ mod arrange;
 mod away;
 mod base;
 mod calls;
+mod carousel;
 mod cover;
 mod devices;
 mod dock;

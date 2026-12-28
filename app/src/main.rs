@@ -565,9 +565,18 @@ fn start_keep(bars: &mut [Bar], painter: &Painter, start: &mut Start, (pins, kee
     start_has(bars, painter, start, pins)
 }
 
+/// The button came up on bar `i`. If a pin of its Start menu was dragged, that is their order, and it is kept as [`start_keep`] does.
+/// Whether one was: then this was no click.
+fn start_ordered(bar: &mut Bar, start: &Start, pins: &mut State, keep: Option<&std::path::Path>) -> Result<bool> {
+    let Some(order) = bar.drop_pin(start)? else { return Ok(false) };
+    lumbak_core::state::order_start(pins, &order);
+    keep_seen(pins, keep);
+    Ok(true)
+}
+
 fn keep_seen(pins: &State, keep: Option<&std::path::Path>) {
     if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| pins.save(dir))) {
-        eprintln!("lumbak: what was seen wasn't saved: {e}");
+        eprintln!("lumbak: what was seen or done wasn't saved: {e}");
     }
 }
 
@@ -3660,7 +3669,10 @@ fn run() -> Result<()> {
                             if bars[i].drop_slider()? {
                                 tune(&mut bars, &painter, heard, &tuned, leaving)?; // (a tile goes back)
                             }
+                            start_ordered(&mut bars[i], &start, &mut pins, keep)?;
                             bars[i].tray_lost();
+                        } else if bars[i].drag_pin(&painter, &mut start, (x, y))? {
+                            continue;
                         } else if let Some((spot, part)) = bars[i].drag(x, y)? {
                             // A slider held follows the pointer wherever it goes.
                             slide(spot, part, &mut heard, &mut tuned);
@@ -3878,7 +3890,7 @@ fn run() -> Result<()> {
                                 quick::dress(spot, part, &mut chosen, &mut bars, sheet.as_mut(), &painter, None)?;
                             }
                             tune(&mut bars, &painter, heard, &tuned, leaving)?;
-                        } else if bars[i].notes_press(&painter, x, y)? {
+                        } else if bars[i].take_pin(x, y) || bars[i].notes_press(&painter, x, y)? {
                             SetCapture(h);
                         }
                     }
@@ -4013,6 +4025,9 @@ fn run() -> Result<()> {
                         if bars[i].holds(Spot::Black) {
                             let is = f32::from(chosen.quick_black) / 100.0;
                             quick::dress(Spot::Black, is, &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?;
+                        }
+                        if start_ordered(&mut bars[i], &start, &mut pins, keep)? {
+                            continue;
                         }
                         // A slider was held: the button coming up is no click.
                         if let_go(&mut bars, i, &painter, &mut mind, &mut icons, fake, trial)? {

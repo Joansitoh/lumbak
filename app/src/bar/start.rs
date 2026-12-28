@@ -55,6 +55,9 @@ mod found;
 /// The one chosen of what is found, told beside the list.
 #[path = "start_side.rs"]
 mod side;
+/// Its pins are put in order by hand.
+#[path = "start_order.rs"]
+mod pins;
 /// In blocks, as the user arranged it.
 #[path = "start_blocks.rs"]
 mod grid;
@@ -651,6 +654,8 @@ pub(super) struct Open {
     rest: Option<side::Rest>,
     /// The user's blocks, if they have arranged them.
     grid: Option<Grid>,
+    /// The pin the button is down on.
+    hand: Option<pins::Hand>,
     glow: Plate,
     caret: Plate,
     line: Piece,
@@ -661,7 +666,9 @@ pub(super) struct Open {
     view: View,
     /// What the field is on.
     ground: Plate,
-    /// Its sign, which holds the view and that: they stay at the top.
+    /// Its sign.
+    sign: Surface,
+    /// Holds those and the view: they stay at the top.
     plate: Piece,
     stand: Stand,
     /// None: it is in the pill's.
@@ -1172,7 +1179,7 @@ impl Bar {
 
         let stand = Stand::new(painter, at.w)?;
         stand.tall(high, None)?;
-        // What never changes: the field's sign, and what is under it.
+        // The field's sign, and what is under it.
         let plate = stand.piece(px(NAME) as u32, px(FIELD) as u32)?;
         plate.put(edge, up)?;
         let ground = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: room.wide, h: px(FIELD), r: room.round }, RAISED)?;
@@ -1181,7 +1188,9 @@ impl Bar {
         view.cut(full - room.high, 0)?;
         view.place(0.0, top - edge)?;
         plate.surface.visual().Children()?.InsertAtTop(view.visual())?;
-        plate.surface.paint(|dc| {
+        let looks = Surface::new(painter, px(NAME) as u32, px(FIELD) as u32)?;
+        plate.surface.visual().Children()?.InsertAtTop(looks.visual())?;
+        looks.paint(|dc| {
             let sign = self.glyph.tinted(Color { A: 168, ..WHITE });
             let (gw, gh) = sign.measure("\u{E721}")?;
             sign.draw(dc, "\u{E721}", px(PAD) + ((px(ICON) - gw) / 2.0).round(), ((px(FIELD) - gh) / 2.0).round(), f32::MAX)
@@ -1199,7 +1208,7 @@ impl Bar {
         let grid = blocks.map(|laid| self.grid(painter, &view, laid)).transpose()?;
         let mut open = Open {
             at, room, edge, top, field: Field::default(), hurry: false, all: false, leaving: false, near: None, hot: None, keyed: false, doors: Vec::new(),
-            writing: Text::new(painter, px(15.0), 400, WHITE)?, full, page, side: None, rest: None, grid, glow, caret, line, foot: None, who: None, rule: None, view, ground, plate, stand, glass,
+            writing: Text::new(painter, px(15.0), 400, WHITE)?, full, page, side: None, rest: None, grid, hand: None, glow, caret, line, foot: None, who: None, rule: None, view, ground, sign: looks, plate, stand, glass,
         };
         self.write(&open)?;
         self.rule(painter, &mut open)?;
@@ -1664,14 +1673,16 @@ impl Bar {
                 return Ok(ask);
             }
             let back = key == 0x25 || key == 0x09 && !cfg!(test) && unsafe { GetKeyState(VK_SHIFT.0.into()) } < 0;
-            let at = open.doors.iter().position(|d| open.keyed && Some(d.1) == open.hot);
-            let to = tab(at, open.doors.len(), back);
+            // (The shelf's dots are for the pointer: its arrows go to each of them.)
+            let doors: Vec<Pick> = open.doors.iter().map(|d| d.1).filter(|pick| !matches!(pick, Pick::Grid(Touch::Look(_)))).collect();
+            let at = doors.iter().position(|pick| open.keyed && Some(*pick) == open.hot);
+            let to = tab(at, doors.len(), back);
             // (An arrow stays at the ends; Tab goes on to the list.)
             if to.is_some() || key == 0x09 {
                 // One light at a time: it says what Enter is for.
                 let best = open.page.places.iter().position(Place::can_be_chosen).filter(|_| to.is_none() && was == List::Found);
                 open.page.choose(best)?;
-                open.glow(to.map(|i| open.doors[i].1), true)?;
+                open.glow(to.map(|i| doors[i]), true)?;
                 open.follow(side::TYPED);
             }
             self.start = Some(open);

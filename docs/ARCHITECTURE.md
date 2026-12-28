@@ -1436,7 +1436,8 @@ click on the clock open the pill's panel with the day as ever (`Bar::plain`). Wh
   keeps its own arrangement (`"columns 18"` before its blocks); in any other the last one flows (`Laid::flow`): with more columns each stays or rises
   into the new ones, and a list that ended at the edge goes on up to it; with fewer, what no longer fits goes down to the first place that has room. So
   narrower and back is as it was. A monitor with less room shows what fits, and what is kept doesn't change.
-- *The templates* (`blocks::Style`), each with its blocks in small, take the shelf's place with a button in the foot while the blocks are arranged. What the
+- *The templates* (`blocks::Style`), each with its blocks in small, are a carousel (`bar/carousel.rs`, the quick settings' themes' too) that takes the shelf's place with a button in the foot
+  while the blocks are arranged: the one in the middle is the menu's at once, and "Undo" is of all the turns together. What the
   user made by hand is kept apart (`start_own`, `Settings::arrange`), to come back to as "Mine".
 - *What a block says* is painted by who paints it elsewhere, on pieces of the block's own: the main pill's panel's (`Bar::home_block`), the widgets'
   panels' (`Bar::in_block` lends them the block's lines while they are told), the mixer's (`Bar::mix_block`), and the menu's own lists. It is made
@@ -1449,14 +1450,17 @@ click on the clock open the pill's panel with the day as ever (`Bar::plain`). Wh
   opens; what was read before shows until then, and only what is other is painted. A server is never asked: of a file there only its path is known, and every
   file's icon is its kind's (`*.docx`). Their names are never written nor said, and a trial has made-up ones.
 - *Every move is the compositor's*: a block is a holder that slides, its ground a `Plate` that grows on springs, and what it says fades from one size to the other.
-- *Arranging.* Each has a cross and a grip; it goes by its middle, a plate says where to. Those not there are on a shelf over the foot, under
-  its name ("Add blocks"), which isn't there with nothing left to add; its place is also the ready-made arrangements', with "As it comes", which empties the setting. How it is done
+- *Arranging.* Each has a cross and a grip; it goes by its middle, a plate says where to. The field gives its place to a head that says what is
+  being done and goes back. Those not there are boxes under "Add", over the foot, as the quick settings' tiles are; with nothing left to add they aren't there, and
+  their place is also the ready-made arrangements', with "As it comes", which empties the setting. How it is done
   is said in the foot, where the user's name was, if it fits. All is kept as it is done; "Undo" goes back to how it was when the pencil
   was used, "Done" or Esc ends it and leaves the menu open. By the keyboard: the arrows go from one to another, with Ctrl they move it, with Shift they size it, with both to the sides they make the menu
   narrower or wider, Del takes it out.
 - *Its sides.* Those that go out as it widens where it is (`Bar::sides`) have a grip while it is arranged. In the hand (`Bar::drag_side`), the glass is as wide as the
   pointer says at once (`Glass::follow`, `Stand::widen`), and all the rest is springs: the blocks go to their places as another column fits, and let go
   the glass closes in on whole columns. Only a list that has another width is painted.
+- *The pinned ones* are put in order with the mouse, out of the edit mode too (`start_order.rs`): the one in the hand goes with the pointer and the others make
+  room on springs. Those that would be there anyway, as Windows' own pins, keep following Windows unless they were moved (`state::order_start`). Not in Windows' looks.
 - *Rows side by side.* The apps, the files and what is found go in more than one column where a row would be longer than some 800 px (`Room::abreast`).
 - *It costs nothing closed.* The blocks go with the menu. While one is on a screen the reader of its widget runs as if the bar had it
   (`blocks::look`, at the end of each turn of the loop) and the sounds are watched as for the quick settings' mixer; not a moment more.
@@ -2003,7 +2007,7 @@ table with the reason. Measured on the release build, on the owner's PC (240 Hz,
 
 | | Budget | v1 today | A bar built this way | Checked |
 |---|---|---|---|---|
-| Program file | ≤ 6 MB, 0.9 of them the typeface | 45 MB | 3.3 MB | now |
+| Program file | ≤ 6 MB, 0.7 of them the typeface | 45 MB | 3.3 MB | now |
 | Crates in `Cargo.lock` | ≤ 40 | 538 | 44 | now |
 | Build after a one-line change (dev) | ≤ 10 s | 4-14 min (25 s live) | "seconds" | now |
 | Clean build (dev) | ≤ 90 s | — | — | by hand |
