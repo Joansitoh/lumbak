@@ -118,7 +118,7 @@ One file, drawn by Windows' own compositor, with no UI toolkit and nothing to in
 
 | The program | Private memory | Processor, nothing moving |
 | :---: | :---: | :---: |
-| 6 MB | ~30 MB | ~0 % |
+| 6 MB | ~14 MB | ~0 % |
 
 <sub>Measured on the maintainer's PC, one monitor. [`scripts/budget.ps1`](scripts/budget.ps1) checks that they stay low.</sub>
 

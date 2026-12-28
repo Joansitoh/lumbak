@@ -1990,8 +1990,8 @@ table with the reason. Measured on the release build, on the owner's PC (240 Hz,
 | Crates in `Cargo.lock` | ≤ 40 | 538 | 44 | now |
 | Build after a one-line change (dev) | ≤ 10 s | 4-14 min (25 s live) | "seconds" | now |
 | Clean build (dev) | ≤ 90 s | — | — | by hand |
-| Memory, private, one monitor | ≤ 30 MB | — | 25 MB | with the first window |
-| Memory, private, three monitors | ≤ 45 MB | ~141 MB working set | 37 MB | with the first window |
+| Memory, private, one monitor | ≤ 20 MB (14 measured) | — | 25 MB | with the first window |
+| Memory, private, three monitors | ≤ 35 MB (26 measured, in daily use) | ~141 MB working set | 37 MB | with the first window |
 | Start to bar on screen | ≤ 200 ms | not measured | not measured | with the first window |
 | Processor at rest, 60 s, whole process | ≤ 2 Mcycles/s (0.05 % of a core) | ~19 Mcycles/s (0.5 %) | — | with the first window |
 | Processor per panel opened or closed | ≤ 50 Mcycles | 370-1470 Mcycles (Alt+Tab) | — | with the first panel |

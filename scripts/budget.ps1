@@ -38,7 +38,7 @@ Start-Sleep 5   # the glass has arrived, and the load's pill
 # quietest of five stretches of two seconds, each long enough to hold whatever the bar does by itself.
 $rest = 1..5 | ForEach-Object { $before = [Cycles]::Of($p.Handle); Start-Sleep 2; ([Cycles]::Of($p.Handle) - $before) / 2 / 1e6 } | Measure-Object -Minimum
 $p.Refresh()
-Check 'Memory, private, all monitors' ($p.PrivateMemorySize64 / 1MB) 45 'MB'
+Check 'Memory, private, all monitors' ($p.PrivateMemorySize64 / 1MB) 35 'MB'
 Check 'Processor at rest (Mcycles/s)' $rest.Minimum 2 ''
 # Ours start in our own file. The rest are Windows' pool: it makes and ends them as it sees fit (COM,
 # sound and network notices), so they only have a ceiling that a leak would pass.
