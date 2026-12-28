@@ -32,7 +32,7 @@ pub trait Holds {
     /// that is being brought again, or whose master password is checked, is `Stage::Working` and still has it.
     fn told(&self) -> Vec<Vault>;
     /// What the user asks of that vault: 0, of the one being connected. It answers at once by what it tells (`Stage::Working`, with no
-    /// `fail` and nothing `checked`), and what comes later is said with `WM_VAULT`. `Ask::Connect` of an account there is already signs it in again.
+    /// `fail` and nothing `checked`), and what comes later is said with `WM_VAULT`. `Ask::Connect` of an account there is already fails (`Fail::Here`).
     /// (`click`: of the user's, there and then, for what Windows Hello is asked for.)
     fn asks(&mut self, id: u32, what: Ask, click: Option<Click>);
     /// `WM_VAULT` came: what its threads left is taken in.

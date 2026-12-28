@@ -2,7 +2,7 @@
 //! looked at.
 use std::ffi::c_void;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed};
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::{DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, POWERBROADCAST_SETTING, PowerSettingRegisterNotification};
@@ -15,6 +15,9 @@ use windows::core::{GUID, Result, w};
 static LOCKED: AtomicBool = AtomicBool::new(false);
 static DARK: AtomicBool = AtomicBool::new(false);
 static CHANGED: OnceLock<fn()> = OnceLock::new();
+/// The window that hears of the lock, and whether Windows said that it will tell it.
+static WINDOW: AtomicIsize = AtomicIsize::new(0);
+static HEARS: AtomicBool = AtomicBool::new(false);
 
 /// Somebody can be looking. True until [`watch`] hears otherwise.
 pub fn now() -> bool {
@@ -24,6 +27,16 @@ pub fn now() -> bool {
 /// Windows is locked, whatever the screen does.
 pub fn locked() -> bool {
     LOCKED.load(Relaxed)
+}
+
+/// Windows tells of its lock. While it doesn't (as it starts it may not be ready to) it is asked again here, so [`locked`] can be
+/// trusted from a yes on.
+pub fn hears_locks() -> bool {
+    HEARS.load(Relaxed) || {
+        let window = WINDOW.load(Relaxed);
+        let hears = window != 0 && unsafe { WTSRegisterSessionNotification(HWND(window as _), NOTIFY_FOR_THIS_SESSION) }.is_ok();
+        HEARS.fetch_or(hears, Relaxed) || hears
+    }
 }
 
 /// Call `changed` when [`now`] may say another thing. It may run on a thread of Windows' and must only post a
@@ -73,8 +86,9 @@ fn watch_lock() -> Result<()> {
         let (module, class) = (GetModuleHandleW(None)?, w!("lumbak2-awake"));
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(hears), hInstance: module.into(), lpszClassName: class, ..Default::default() });
         let h = CreateWindowExW(Default::default(), class, None, Default::default(), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(module.into()), None)?;
-        WTSRegisterSessionNotification(h, NOTIFY_FOR_THIS_SESSION)
+        WINDOW.store(h.0 as isize, Relaxed);
     }
+    if hears_locks() { Ok(()) } else { Err(windows::core::Error::from_thread()) }
 }
 
 #[cfg(test)]
@@ -88,7 +102,9 @@ mod tests {
     fn a_locked_session_is_not_looked_at() {
         static TOLD: AtomicU32 = AtomicU32::new(0);
         _ = CHANGED.set(|| _ = TOLD.fetch_add(1, Relaxed));
+        assert!(!hears_locks(), "with no window nobody is told");
         watch_lock().unwrap();
+        assert!(hears_locks());
         let h = unsafe { windows::Win32::UI::WindowsAndMessaging::FindWindowExW(Some(HWND_MESSAGE), None, w!("lumbak2-awake"), None) }.unwrap();
         let tell = |what: u32| unsafe { _ = SendMessageW(h, WM_WTSSESSION_CHANGE, Some(WPARAM(what as usize)), Some(LPARAM(0))) };
         assert!(now());

@@ -35,6 +35,8 @@ trait Outside: Send + Sync {
     fn unname(&self, vault: u32) -> bool;
     /// This PC has a Windows Hello.
     fn able(&self) -> bool;
+    /// Windows tells when it is locked. Until it does nothing is opened: it would stay so with Windows locked.
+    fn hears(&self) -> bool;
 }
 
 impl Outside for Real {
@@ -52,6 +54,9 @@ impl Outside for Real {
     }
     fn able(&self) -> bool {
         hello::able(self)
+    }
+    fn hears(&self) -> bool {
+        awake::hears_locks()
     }
 }
 
@@ -324,9 +329,11 @@ impl Vaults {
     fn start(&self, at: usize, job: impl FnOnce(&Work) -> Said + Send + 'static) {
         let Some((real, outside)) = &self.outside else { return };
         let (id, turn) = (self.all[at].id, self.all[at].turn.clone());
-        let work = Work { outside: outside.clone(), turn: turn.clone(), dir: real.folder(&self.data, id), id };
+        let (outside, dir) = (outside.clone(), real.folder(&self.data, id));
         let (answers, tell, able) = (self.answers.0.clone(), self.tell, self.able.clone());
         std::thread::spawn(move || {
+            // (Asked before anything else: a lock from here on is heard.)
+            let work = Work { hears: outside.hears(), outside, turn: turn.clone(), dir, id };
             able.get_or_init(|| work.outside.able());
             _ = answers.send((id, turn, job(&work)));
             tell();

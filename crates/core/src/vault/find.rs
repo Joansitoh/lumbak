@@ -137,6 +137,7 @@ pub fn host(site: &str) -> &str {
 }
 
 /// The address as it may be handed to Windows to be opened: only a web page's. One written without `https://` is taken to be so.
+/// (Without it and with no dot it isn't a page's: it may be anything, and asking for it would tell it to whoever finds names.)
 /// (An entry can have `file:`, `androidapp:` or a program's own, and Windows would run whatever that is.)
 pub fn page(site: &str) -> Option<String> {
     let site = site.trim();
@@ -144,7 +145,7 @@ pub fn page(site: &str) -> Option<String> {
     let scheme = ["https", "http"].into_iter().find(|s| scheme.eq_ignore_ascii_case(s))?;
     let host = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
     let (name, port) = host.split_once(':').unwrap_or((host, "0"));
-    let fine = name.contains(|c: char| c.is_alphanumeric()) && name.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '-')) && port.parse::<u16>().is_ok();
+    let fine = (site.contains("://") || name.contains('.')) && name.contains(|c: char| c.is_alphanumeric()) && name.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '-')) && port.parse::<u16>().is_ok();
     // (With no quote, space nor bar that a browser could take for the end of it.)
     let plain = |c: char| !c.is_control() && !c.is_whitespace() && !matches!(c, '"' | '\'' | '\\' | '<' | '>' | '|' | '^' | '`');
     (fine && rest.chars().all(plain)).then(|| format!("{scheme}://{rest}"))
@@ -207,9 +208,10 @@ mod tests {
     fn only_a_web_page_is_opened() {
         assert_eq!(page("example.com/in?a=b").as_deref(), Some("https://example.com/in?a=b"));
         assert_eq!(page("HTTP://ñandú.example.com:8080").as_deref(), Some("http://ñandú.example.com:8080"));
-        for no in ["", "file:///C:/x.exe", "file://host/share/x.exe", "smb://host/x", "androidapp://com.example", "javascript:alert(1)", "C:\\x.exe", "https://a b", "https://ana@example.com", "https://x\" --run", "ms-settings:about", "https:///x", "\\\\host\\x", "x:99999"] {
+        for no in ["", "file:///C:/x.exe", "file://host/share/x.exe", "smb://host/x", "androidapp://com.example", "javascript:alert(1)", "C:\\x.exe", "https://a b", "https://ana@example.com", "https://x\" --run", "ms-settings:about", "https:///x", "\\\\host\\x", "x:99999", "hunter2"] {
             assert!(page(no).is_none(), "{no}");
         }
+        assert_eq!(page("http://nas:5000").as_deref(), Some("http://nas:5000"));
         assert_eq!(["https://www.example.com/a", "example.com"].map(host), ["example.com"; 2]);
     }
 

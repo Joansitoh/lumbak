@@ -85,6 +85,8 @@ struct State {
     keys: Vec<(u32, u8)>,
     refuses: Option<Refused>,
     prompt: Option<Box<dyn Fn() + Send + Sync>>,
+    /// Windows doesn't tell of its lock.
+    deaf: bool,
 }
 
 struct Made(Mutex<State>);
@@ -95,7 +97,7 @@ fn body_has(body: &str, name: &str) -> Option<String> {
 
 impl Made {
     fn new() -> Arc<Made> {
-        let state = State { account: Account::new(), ways: "", new_device: false, token: 1, revision: 1_000, asked: Vec::new(), hook: None, keys: Vec::new(), refuses: None, prompt: None };
+        let state = State { account: Account::new(), ways: "", new_device: false, token: 1, revision: 1_000, asked: Vec::new(), hook: None, keys: Vec::new(), refuses: None, prompt: None, deaf: false };
         Arc::new(Made(Mutex::new(state)))
     }
     fn set(&self, change: impl FnOnce(&mut State)) {
@@ -192,6 +194,10 @@ impl Outside for Made {
 
     fn able(&self) -> bool {
         true
+    }
+
+    fn hears(&self) -> bool {
+        !held(&self.0).deaf
     }
 }
 
@@ -556,6 +562,15 @@ fn a_password_goes_through_less_only_if_the_user_says_so() {
     let told = one.ask(Ask::Weaker(secret(PASSWORD)));
     assert!(is_open(&told) && !wants_sign_in(&told) && told.fail.is_none());
     assert_eq!(one.copy().unwrap().kdf, [0, 5_000, 0, 0]);
+
+    // As many times, with another salt.
+    let mut salt = Try::opened("salt");
+    salt.server.set(|s| s.token = 99);
+    assert!(wants_sign_in(&salt.ask(Ask::Sync)));
+    salt.forgets_requests();
+    salt.server.set(|s| s.hook = Some(Box::new(|n, _| (n == 1).then(|| Ok((200, r#"{"kdf":0,"kdfIterations":6000,"salt":"another"}"#.into()))))));
+    assert_eq!(salt.ask(Ask::Unlock(secret(PASSWORD))).fail, Some(Fail::Weaker));
+    assert_eq!(salt.server.paths().len(), 1, "nothing of the password was sent");
 }
 
 #[test]
@@ -1001,7 +1016,8 @@ fn two_at_once() {
         assert!(Instant::now() < end);
         std::thread::sleep(Duration::from_millis(1));
     }
-    one.vaults.ask(77, connect(PASSWORD), None, Instant::now());
+    let other = Ask::Connect { server: Server::Eu, email: EMAIL.into(), password: secret(PASSWORD) };
+    one.vaults.ask(77, other, None, Instant::now());
     while !one.vaults.told().get(1).is_some_and(is_open) {
         assert!(Instant::now() < end);
         one.vaults.came(Instant::now());
@@ -1018,6 +1034,37 @@ fn two_at_once() {
     one.vaults.watch.hears(Sign::WindowsLocked);
     one.settles();
     assert!(one.vaults.told().iter().all(|t| t.stage == LOCKED && t.held.is_none()));
+}
+
+/// It would have no numbers to compare with (rule 7).
+#[test]
+fn an_account_that_is_here_is_not_connected_again() {
+    let mut one = Try::opened("twice");
+    one.forgets_requests();
+    one.ask_of(77, connect(PASSWORD));
+    let told = one.vaults.told();
+    assert!(is_open(&told[0]) && told[1].fail == Some(Fail::Here));
+    assert!(one.server.paths().is_empty(), "nobody is asked anything");
+    one.ask_of(1, Ask::Forget);
+    assert!(is_open(&one.connect()), "forgotten, it can be");
+}
+
+/// Rule 9: while Windows doesn't say when it locks, nothing opens in any way; and once it does, all do.
+#[test]
+fn nothing_opens_that_would_not_be_locked() {
+    let mut one = Try::new("deaf");
+    one.server.set(|s| s.deaf = true);
+    is(&one.connect(), Stage::Nothing, Some(Fail::Unheard));
+    assert!(one.server.paths().is_empty() && one.files().is_empty());
+    one.server.set(|s| s.deaf = false);
+    assert!(is_open(&one.connect()));
+    one.ask(Ask::UseHello(true));
+    one.ask(Ask::Lock);
+    one.server.set(|s| s.deaf = true);
+    is(&one.ask(Ask::Unlock(secret(PASSWORD))), Stage::Locked { hello: true }, Some(Fail::Unheard));
+    is(&one.ask(Ask::Hello), Stage::Locked { hello: true }, Some(Fail::Unheard));
+    one.server.set(|s| s.deaf = false);
+    assert!(is_open(&one.ask(Ask::Hello)));
 }
 
 #[test]

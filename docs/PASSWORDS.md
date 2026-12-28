@@ -120,9 +120,10 @@ the page knows. Until something real takes that place it is `Nobody`: nothing is
 5. Of what goes by a shared key, no MAC or a wrong one: nothing is decrypted. *Core: every byte of a message is changed in turn.*
 6. Whatever a server or a file says has a ceiling: size, depth, items, KDF rounds and memory. *Core, with cut and changed bytes, as the mail's.*
 7. KDF numbers below the floor (PBKDF2 5,000; Argon2 16 MiB, 2 rounds) are refused, so a false server can't ask for a cheap hash. For a known account, numbers that
-   got worse are asked about, when it is signed in to again from its vault. Connecting it once more makes another vault, which knows no numbers to compare with. *Core.*
+   got worse, or another salt, are asked about. An account that is here can't be connected again: that would make another vault, with nothing to compare with. One connected for the
+   first time, or after it was forgotten, has only the server's certificate to go by. *Core.*
 8. Locking leaves no key, name or address in memory. *Core: the state after locking equals a new one.*
-9. It locks on Windows' lock, on sleep and after its time. *Core, with a made-up clock.*
+9. It locks on Windows' lock, on sleep and after its time. While Windows doesn't tell of its lock, nothing opens. *Core, with a made-up clock.*
 10. What is copied goes with the three formats, and is cleared only if it is still ours. *Platform.*
 11. Hello's key can't be opened without the signature. *Platform, with a made-up signer.*
 12. The master password is never kept. A password shown hides by itself. *Core.*

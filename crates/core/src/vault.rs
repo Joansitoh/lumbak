@@ -165,8 +165,8 @@ pub enum Fail {
     Wait,
     /// The server says what this lumbak doesn't understand.
     Changed,
-    /// The server wants the password to go through less than it did for this account, which would make it easier to break. **Nothing of it was sent.**
-    /// To be asked: "Bitwarden now protects your password less than before. Did you change that yourself?" With a yes, [`Ask::Weaker`]; else nothing.
+    /// The server wants the password to go through less than it did for this account, or with another salt, which could make it easier to break.
+    /// **Nothing of it was sent.** To be asked whether the user changed that. With a yes, [`Ask::Weaker`]; else nothing.
     Weaker,
     /// An account with no master password.
     NoPassword,
@@ -175,4 +175,8 @@ pub enum Fail {
     Hello,
     /// What is on the disk doesn't open.
     Broken,
+    /// That account has a vault here already.
+    Here,
+    /// Windows doesn't tell when it is locked, so nothing is opened.
+    Unheard,
 }

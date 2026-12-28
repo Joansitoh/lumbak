@@ -120,9 +120,11 @@ pub(super) fn why(fail: Fail, page: Page, server: bool) -> &'static str {
         Fail::Changed => say("Bitwarden has changed something. Look for an update of lumbak.", "Bitwarden ha cambiado algo. Busca una actualización de lumbak."),
         Fail::NoPassword => say("This account has no master password, and without it lumbak can't open the vault.", "Esta cuenta no tiene contraseña maestra, y sin ella lumbak no puede abrir la bóveda."),
         Fail::Hello if matches!(page, Page::List | Page::Vaults) => say("Windows Hello wasn't turned on. You can try again.", "Windows Hello no se ha activado. Puedes volver a probar."),
-        Fail::Weaker => say("Bitwarden now protects your password less than before. If you changed that yourself, write it again to go on. If not, don't.", "Bitwarden protege ahora tu contraseña menos que antes. Si lo has cambiado tú, escríbela otra vez para seguir. Si no, no lo hagas."),
+        Fail::Weaker => say("Bitwarden no longer protects your password as it did. If you changed your account's security yourself, write it again to go on. If not, don't.", "Bitwarden ya no protege tu contraseña como antes. Si has cambiado tú la seguridad de tu cuenta, escríbela otra vez para seguir. Si no, no lo hagas."),
         Fail::Hello => say("Windows Hello didn't open it. Write your master password.", "Windows Hello no la ha abierto. Escribe tu contraseña maestra."),
         Fail::Broken => say("What is kept on this PC doesn't open. Forget it and connect it again.", "Lo guardado en este PC no se abre. Olvídala y vuelve a conectarla."),
+        Fail::Here => say("That account is here already. Go back and open it.", "Esa cuenta ya está aquí. Vuelve atrás y ábrela."),
+        Fail::Unheard => say("Windows doesn't tell lumbak yet when it locks, so nothing is opened. Try again in a moment.", "Windows aún no avisa a lumbak cuando se bloquea, así que no se abre nada. Prueba otra vez en un momento."),
     }
 }
 

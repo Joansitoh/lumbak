@@ -10,7 +10,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Any button of the quick settings can have a keyboard shortcut that works from any program, such as Ctrl+Alt+M for the mail: right-click the button, or click it while you edit the panel, and press the keys.
 - The pinned apps of the Start menu can be put in order by dragging them.
 - Eleven more templates for the Start menu, and each brings its own width: from a narrow column to one as wide as the screen lets it.
-- A task view of lumbak's own for Win+Tab: every window flies from where it is to its place, each on its monitor, and back when you choose one. Type to find a window, close it with its X or the middle button, and go to another desktop from the top. Turn it on in the settings, under Alt + Tab.
+- A task view of lumbak's own for Win+Tab: every window flies from where it is to its place, each on its monitor, and back when you choose one. Type to find a window, close it with its X or the middle button, and see all your desktops in small at the bottom, to go to one, close it or make another. If you prefer Windows' own, change it in the settings, under Alt + Tab.
 - An open message can be marked as read or unread, archived or moved to the bin without leaving the mail.
 - Your Bitwarden in the quick settings: search it, copy a user, a password or a code, make new passwords, and open it with your master password or with Windows Hello. It only reads: lumbak never changes your vault. The Passwords button is among those you can add to the panel, and Settings says when it locks by itself.
 

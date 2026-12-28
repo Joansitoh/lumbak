@@ -30,6 +30,8 @@ pub(super) struct Work {
     pub turn: Arc<Turn>,
     pub dir: PathBuf,
     pub id: u32,
+    /// Windows told of its lock already when this began.
+    pub hears: bool,
 }
 
 /// What is said of what was locked meanwhile. (Nobody hears it.)
@@ -77,8 +79,13 @@ impl Work {
         vault_file::write(&self.dir, &kept).map_err(|_| Fail::Broken)
     }
 
-    /// The vault, open, unless it was locked meanwhile.
+    fn heard(&self) -> Result<(), Fail> {
+        if self.hears { Ok(()) } else { Err(Fail::Unheard) }
+    }
+
+    /// The vault, open, unless it was locked meanwhile, or nobody would say that it is to be.
     fn open(&self, sync: &Secret, key: Key) -> Result<Arc<Opened>, Fail> {
+        self.heard()?;
         self.turn.has(Opened::new(&Cng, sync.text(), key)?).ok_or(OVER)
     }
 
@@ -103,13 +110,26 @@ impl Work {
         }
     }
 
+    /// Another vault of here is of that account.
+    fn twice(&self, server: &Server, email: &Secret) -> bool {
+        let _alone = held(&self.turn.watch.disk);
+        let all = self.dir.parent().and_then(|all| std::fs::read_dir(all).ok()).into_iter().flatten().flatten().map(|one| one.path());
+        let others = all.filter(|dir| *dir != self.dir && dir.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.parse::<u32>().is_ok()));
+        others.filter_map(|dir| vault_file::read(&dir).ok().flatten()).any(|kept| kept.server == *server && kept.email.text() == email.text())
+    }
+
     /// Up to where the password isn't needed any more.
     fn begin(&self, server: Server, email: &Secret, password: Secret, weaker: bool) -> Result<Pending, Fail> {
+        self.heard()?;
         let email = door::address(email.text())?;
         // (One that doesn't open was set aside.)
         let had = self.copy().unwrap_or(None);
         if had.as_ref().is_some_and(|had| had.server != server || had.email.text() != email.text()) {
             return Err(Fail::Address);
+        }
+        // (A new one would have no numbers to compare the server's with.)
+        if had.is_none() && self.twice(&server, &email) {
+            return Err(Fail::Here);
         }
         // (It is here for as long as the server takes to answer: locked meanwhile, it is gone.)
         let password = self.turn.key(password).ok_or(OVER)?;
@@ -117,7 +137,8 @@ impl Work {
         // (A server of somebody's own may not have the new one yet. And with neither, it is something else.)
         let said = numbers(false)?.map_or_else(|| numbers(true), |said| Ok(Some(said)))?;
         let (kdf, salt) = said.ok_or(if matches!(server, Server::Own(_)) { Fail::Address } else { Fail::Changed })?;
-        if !weaker && had.as_ref().is_some_and(|had| Kdf::of(had.kdf).is_ok_and(|had| kdf.worse(had))) {
+        let otherwise = |had: &Kept| Kdf::of(had.kdf).is_ok_and(|had| kdf.worse(had)) || lock_of(&had.sync).is_ok_and(|had| *had.salt != *salt.text());
+        if !weaker && had.as_ref().is_some_and(otherwise) {
             return Err(Fail::Weaker);
         }
         let device = had.as_ref().and_then(session).map(|session| session.device).or_else(asked::new_device).ok_or(Fail::Broken)?;
@@ -216,6 +237,9 @@ impl Work {
 
     /// Windows asks the user. The key isn't used here: whether it may be is said by who holds the vault.
     pub fn hello(&self, click: Click) -> Said {
+        if let Err(fail) = self.heard() {
+            return Said::No(fail);
+        }
         let Ok(Some(kept)) = self.copy() else { return Said::No(Fail::Broken) };
         match kept.hello.as_ref().map_or(Err(Refused::Gone), |sealed| self.outside.unseal(self.id, sealed, click)) {
             Ok(key) => self.turn.key(key).map_or(Said::No(OVER), Said::Key),

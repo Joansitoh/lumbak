@@ -478,7 +478,7 @@ fn no_word_is_cut() -> Result<()> {
     let (_, wide) = bar.form_inside();
     for (language, ..) in Language::ALL {
         crate::lang::choose(language);
-        for fail in [Fail::Offline, Fail::Wrong, Fail::Wait, Fail::Changed, Fail::NoPassword, Fail::Hello, Fail::Broken, Fail::Address] {
+        for fail in [Fail::Offline, Fail::Wrong, Fail::Wait, Fail::Changed, Fail::NoPassword, Fail::Hello, Fail::Broken, Fail::Address, Fail::Here, Fail::Unheard] {
             for page in [Page::Connect, Page::Step, Page::Item, Page::List] {
                 let text = page::why(fail, page, false);
                 assert!(bar.dim.high(text, wide - 24.0, 9)? <= bar.dim.high("0", wide, 1)? * 4.0 + 1.0, "{text}");
@@ -578,6 +578,10 @@ fn with_the_real_holder_it_connects_locks_and_signs_in_again() -> Result<()> {
     p.does(Act::Add)?;
     p.does(Act::Manager)?;
     fills(&mut p, &[WHO.0, WHO.1])?;
+    assert!(p.page() == Page::Connect && p.fails() == Some(Fail::Here) && p.desk().form.master.text().is_empty());
+    // (Of the other server, with the address written still there.)
+    p.does(Act::Server(1))?;
+    fills(&mut p, &[WHO.1])?;
     assert!(p.page() == Page::Step && p.vaults.told().len() == 2);
     p.does(Act::Back)?;
     assert!(p.page() == Page::Connect && p.vaults.told().len() == 1);
