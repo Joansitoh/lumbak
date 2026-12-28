@@ -647,9 +647,6 @@ Ilhas
 Background effect
 Efeito de fundo
 
-Liquid bends what is behind its edges, like a drop.
-Líquido curva o que está atrás das suas bordas, como uma gota.
-
 Blurred
 Desfocado
 
@@ -2741,12 +2738,6 @@ Conheça o Lumbi
 Tell your PC what to do, out loud or in writing: open an app, change the volume, set a timer. With your AI, it goes much further.
 Diga ao seu PC o que fazer, em voz alta ou por escrito: abrir um app, mudar o volume, pôr um timer. Com a sua IA, ele vai muito mais longe.
 
-A Start menu made by you
-Um menu Iniciar feito por você
-
-Build it with blocks: your apps, the calendar, music, a timer. Begin with a template, drag them around and make it as wide as you like.
-Monte-o com blocos: seus apps, o calendário, a música, um timer. Comece com um modelo, arraste-os e deixe-o tão largo quanto quiser.
-
 Player
 Player
 
@@ -2764,12 +2755,6 @@ Saem da pílula principal, também sobre apps em tela cheia. As de cada app fica
 
 Colors
 Cores
-
-The bar, in your color
-A barra, da sua cor
-
-Choose the background of the bar, its panels and its menus, and how much of what is behind shows through.
-Escolha o fundo da barra, dos painéis e dos menus, e quanto se vê do que está atrás.
 
 Alt + Tab, in depth
 Alt + Tab, em profundidade
@@ -3211,3 +3196,51 @@ Envie ao celular e a PCs próximos
 
 To nearby PCs
 PCs próximos
+
+Liquid bends what is behind at its edges and glows with its colors.
+Líquido curva nas bordas o que está atrás e brilha com suas cores.
+
+Light that follows the mouse
+Luz que segue o mouse
+
+With Liquid, the edge also shines where you point.
+Com Líquido, a borda também brilha por onde você passa.
+
+Quick
+Rápidas
+
+Quick settings that do much more
+Configurações rápidas que fazem muito mais
+
+Notes, a calendar you write in as you speak, your mail, a calculator and the volume of each app, without leaving the panel. And ten themes to dress it in.
+Notas, um calendário em que você escreve como fala, seu e-mail, uma calculadora e o volume de cada app, sem sair do painel. E dez temas para vesti-lo.
+
+A Start menu made by you, that finds it all
+Um menu Iniciar feito por você, que encontra tudo
+
+Build it with blocks: your apps, the calendar, music, a timer. And type to find apps, settings, files and folders, even by what is written inside.
+Monte-o com blocos: seus apps, o calendário, a música, um timer. E digite para encontrar apps, configurações, arquivos e pastas, até pelo que têm dentro.
+
+Glass
+Vidro
+
+Liquid glass, lit by what is behind
+Vidro líquido, aceso pelo que está atrás
+
+Its edges bend your windows, split their colors and glow with them, and it is much lighter on your PC. Or give the bar the color you want.
+Suas bordas curvam as janelas, separam as cores delas e brilham com elas, e pesa muito menos no seu PC. Ou dê à barra a cor que quiser.
+
+Dentist
+Dentista
+
+Tomorrow, 15:00
+Amanhã, 15:00
+
+Tent
+Barraca
+
+Torch
+Lanterna
+
+Good boots
+Boas botas

@@ -721,6 +721,18 @@ mod tests {
         a.px.iter().zip(&b.px).filter(|(a, b)| a.iter().zip(b.iter()).any(|(a, b)| a.abs_diff(*b) > 24)).count()
     }
 
+    /// It ends as in `want`. (On a PC with few hands a picture may be of its way there: then it is looked at again.)
+    fn ends_as(t: &Seen, name: &str, want: &lumbak_compose::Shot) -> Result<()> {
+        let mut off = 0;
+        for _ in 0..4 {
+            off = apart(&t.seen(name)?, want);
+            if off < 60 {
+                return Ok(());
+            }
+        }
+        panic!("{name}: {off} px aren't as they were")
+    }
+
     /// From one panel of the joined pill to the other, and with either option switched while one is open, what is seen in the end is what
     /// would be there without that: nothing stays over it, nor out of sight.
     #[test]
@@ -737,9 +749,9 @@ mod tests {
         let quick = t.seen("joined-ends-quick")?;
         assert!(apart(&notes, &quick) > 10_000 && apart(&shut, &notes) > 10_000);
         t.bar.open(Some(Panel::Month))?;
-        assert!(apart(&t.seen("joined-ends-notes-again")?, &notes) < 60);
+        ends_as(&t, "joined-ends-notes-again", &notes)?;
         t.bar.open(None)?;
-        assert!(apart(&t.seen("joined-ends-shut-again")?, &shut) < 60);
+        ends_as(&t, "joined-ends-shut-again", &shut)?;
         // Taken apart with each open, and joined with them open.
         for panel in [Panel::Month, Panel::Quick] {
             t.bar.open(Some(panel))?;
@@ -751,7 +763,7 @@ mod tests {
             t.bar.set(&joined)?;
             assert!(t.bar.glass_of(panel).to() == t.bar.panel_at(panel));
             t.bar.open(None)?;
-            assert!(apart(&t.seen(&format!("joined-ends-back-{}", panel == Panel::Quick))?, &shut) < 60);
+            ends_as(&t, &format!("joined-ends-back-{}", panel == Panel::Quick), &shut)?;
         }
         // Elsewhere from now on, their panel here has nothing more to show.
         t.bar.open(Some(Panel::Month))?;

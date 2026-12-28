@@ -1840,12 +1840,12 @@ brush. What it takes is a live picture of each window behind, as `Thumb`'s, and 
   pill stays straight. For a bar at a side, turned. They are only drawn in the strips along the edge where they show, not one over the other
   all over a panel.
 - *The edge parts the colours*: in the six rings by the rim red is seen 18 % less far in and blue 18 % further, by three maps in one effect
-  (`effect::parted`), added. No more visuals and no more surfaces, so the switcher's steps take what they took.
+  (`effect::parted`), added; and the same effect shows them brighter, nearly three times at the rim and less and less inwards: the edge glows with the colours behind. No more visuals and no more surfaces, so the switcher's steps take what they took.
 - *It goes with its glass by expressions*: the numbers of the glass say where the surface looks, how wide the edge is, the map of each ring and its cut.
   So the bend is never late, and nothing of ours runs while a glass moves. What is told once more, when it has stopped, is how much room it needs
   and which windows are behind it (`lens.rs`).
 - *The light and the shadow*: the line on the edge is a drawing of the line, in a faint white. (What is behind made brighter took a surface and
-  an effect as big as the glass at each frame, and looks the same.) The edge near the pointer
+  an effect as big as the glass at each frame, and looks the same.) If it is chosen, the edge near the pointer
   shines more (`Screen::light`): a round gradient on the same line, whose middle is where the pointer is, by an expression; with no pointer over us it is still. The shadow is
   twelve faint lines around the glass, each wider than the one before.
 - *Two pills that run together* are two of those bends in one glass, cut where they meet (`Water::pills`).
