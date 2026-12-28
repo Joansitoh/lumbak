@@ -1,5 +1,6 @@
 //! The card of the status pill's panel, in the page of the clock and the tray: its sections, and the tiles in them. It is a card as the
 //! widgets' are, and its parts move by themselves the same way: one that goes up a place, one that leaves, one added.
+use lumbak_core::vault::lock::After;
 use super::widgets::Part;
 use super::*;
 use crate::bar::quick::told as tile;
@@ -108,6 +109,21 @@ impl<'a> Plan<'a> {
             for (n, row) in more.chunks(widgets::ACROSS).enumerate() {
                 self.under(parts, format!("{name} {n}"), |plan| plan.more(row, wide, w, chosen))?;
             }
+        }
+        if chosen.quick_wide.contains(&Tile::Vault) || chosen.quick_small.contains(&Tile::Vault) {
+            let say = crate::say::<&'static str>;
+            let words = After::ALL.map(|after| {
+                let name = match after {
+                    After::Minutes5 => "5 min",
+                    After::Minutes15 => "15 min",
+                    After::Hour => "1 h",
+                    After::Hours4 => "4 h",
+                    After::Windows => say("With Windows", "Con Windows"),
+                };
+                (name, Some(Settings { vault_lock: after, ..chosen.clone() }), after == chosen.vault_lock)
+            });
+            let row = (say("Lock the passwords", "Cerrar las contraseñas"), say("After this long unused. If Windows locks, always.", "Tras ese tiempo sin usarlas. Si se bloquea Windows, siempre."), Control::Words(&words), true);
+            self.under(parts, "vault lock", |plan| plan.lines(0.0, 0.0, w, &[row], true))?;
         }
         self.under(parts, "end", |plan| Ok(plan.px(10.0)))
     }

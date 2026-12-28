@@ -38,6 +38,19 @@ impl Kdf {
         }
     }
 
+    /// Back from [`Kdf::numbers`], and looked at again.
+    pub fn of([kind, rounds, memory, lanes]: [u32; 4]) -> Result<Kdf, Fail> {
+        Kdf::new(kind, rounds, memory, lanes)
+    }
+
+    /// As they are kept: which one, rounds, memory and lanes.
+    pub fn numbers(self) -> [u32; 4] {
+        match self.0 {
+            Of::Pbkdf2 { rounds } => [0, rounds, 0, 0],
+            Of::Argon { rounds, memory, lanes } => [1, rounds, memory, lanes],
+        }
+    }
+
     /// As the server says it: before signing in (`kdf`, `kdfIterations`…) or in a sync (`kdfType`, `iterations`…).
     pub fn read(json: Json) -> Result<Kdf, Fail> {
         let number = |names: [&str; 2]| names.iter().find_map(|name| json.get(name)?.number()).filter(|n| n.fract() == 0.0 && (0.0..1e9).contains(n)).map(|n| n as u32);
@@ -165,6 +178,11 @@ impl Key {
     /// As it can be kept, sealed by something else: with Windows Hello.
     pub fn out(&self) -> Raw {
         Raw::new([self.id.as_ref().map_or(&[][..], |id| id), &self.raw].concat())
+    }
+
+    /// Kept out of the page file, if the system will.
+    pub(super) fn stays(&self, with: &dyn Ciphers) {
+        with.stays(&self.raw);
     }
 
     /// Back from [`Key::out`]. It is always a user's.
@@ -299,7 +317,7 @@ mod tests {
             assert_eq!(Kdf::new(kind, rounds, memory, lanes), Err(Fail::Changed), "{kind} {rounds} {memory} {lanes}");
         }
         for (kind, rounds, memory, lanes) in [(0, 5_000, 0, 0), (0, 600_000, 0, 0), (0, 2_000_000, 0, 0), (1, 2, 16, 1), (1, 6, 32, 4), (1, 10, 1024, 16)] {
-            assert!(Kdf::new(kind, rounds, memory, lanes).is_ok(), "{kind} {rounds} {memory} {lanes}");
+            assert_eq!(Kdf::new(kind, rounds, memory, lanes).map(Kdf::numbers), Ok([kind, rounds, memory, lanes]));
         }
     }
 

@@ -10,6 +10,7 @@
 //!
 //! What this protects from, and what not, is in `docs/PASSWORDS.md`.
 use crate::{cng, status};
+use lumbak_core::vault::ciphers::Raw;
 use lumbak_core::vault::lock::Real;
 use lumbak_core::vault::wipe;
 use std::ffi::c_void;
@@ -20,32 +21,6 @@ use windows::Storage::Streams::{Buffer, IBuffer};
 use windows::Win32::System::WinRT::IBufferByteAccess;
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetForegroundWindow, SetForegroundWindow};
 use windows::core::{HRESULT, HSTRING, IUnknown, IUnknown_Vtbl, Interface, PCWSTR, Result as Said, factory, interface, w};
-
-/// A key or a signature: cleared from memory once done with, and with no way to be printed.
-pub struct Key(Vec<u8>);
-
-impl Key {
-    pub fn new(bytes: Vec<u8>) -> Key {
-        Key(bytes)
-    }
-    pub fn bytes(&self) -> &[u8] {
-        &self.0
-    }
-    /// Empty, and that much fits in it without moving. (Moved, it would leave behind what it had.)
-    pub(crate) fn with_room(long: usize) -> Key {
-        Key(Vec::with_capacity(long))
-    }
-    pub(crate) fn push(&mut self, more: &[u8]) {
-        debug_assert!(self.0.len() + more.len() <= self.0.capacity());
-        self.0.extend_from_slice(more);
-    }
-}
-
-impl Drop for Key {
-    fn drop(&mut self) {
-        wipe(&mut self.0);
-    }
-}
 
 /// Why it didn't open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,11 +64,12 @@ pub fn able(_: &Real) -> bool {
 }
 
 /// A new key of Hello's for that vault, in place of the one it had, and the vault's own `key` sealed with it: what is given is to be kept with the
-/// vault's copy, and says nothing by itself. The vault has to have been opened with its master password.
+/// vault's copy, and says nothing by itself. The vault has to have been opened with its master password. (`key` gives it, and is asked again once Windows has
+/// answered: nobody has it meanwhile, and if the vault was locked there is none.)
 ///
 /// **Only right after a click of the user's**: Windows asks for them, and may do it twice (to make it, and to use it). Blocks until they
 /// answer: on a worker thread, never the loop's.
-pub fn start(_: &Real, vault: u32, key: &[u8], click: Click) -> Result<Vec<u8>, Refused> {
+pub fn start(_: &Real, vault: u32, key: &dyn Fn() -> Option<Raw>, click: Click) -> Result<Vec<u8>, Refused> {
     let window = click.window(Instant::now())?;
     let hello = made(&name(vault), window)?;
     seal(vault, key, |asked| signed(&hello, asked, window))
@@ -103,7 +79,7 @@ pub fn start(_: &Real, vault: u32, key: &[u8], click: Click) -> Result<Vec<u8>, 
 ///
 /// **Only right after a click of the user's**: Windows asks for them. Blocks until they answer: on a worker thread, never the loop's. By then
 /// Windows may have been locked: ask `vault::lock::Lock::opened` before anything is opened with it.
-pub fn open(_: &Real, vault: u32, sealed: &[u8], click: Click) -> Result<Key, Refused> {
+pub fn open(_: &Real, vault: u32, sealed: &[u8], click: Click) -> Result<Raw, Refused> {
     let window = click.window(Instant::now())?;
     unseal(vault, sealed, |asked| {
         status::com();
@@ -137,17 +113,19 @@ const LONGEST: usize = 1024;
 const SHORTEST: usize = 64;
 
 /// `sign`: Hello's, or a made-up one in the tests.
-fn seal(vault: u32, key: &[u8], sign: impl FnOnce(&[u8]) -> Result<Key, Refused>) -> Result<Vec<u8>, Refused> {
+fn seal(vault: u32, key: &dyn Fn() -> Option<Raw>, sign: impl FnOnce(&[u8]) -> Result<Raw, Refused>) -> Result<Vec<u8>, Refused> {
     let mut asked = [0; ASKED];
-    if key.is_empty() || key.len() > LONGEST || !cng::random(&mut asked) {
+    let fits = |key: &Raw| !key.is_empty() && key.len() <= LONGEST;
+    // (Looked at first, so that the user isn't asked for nothing.)
+    if !key().is_some_and(|key| fits(&key)) || !cng::random(&mut asked) {
         return Err(Refused::Unable);
     }
     let by = made_of(&sign(&asked)?, &asked).ok_or(Refused::Unable)?;
-    let sealed = ours::seal(&by, &vault.to_le_bytes(), key).ok_or(Refused::Unable)?;
+    let sealed = ours::seal(&by, &vault.to_le_bytes(), &key().filter(fits).ok_or(Refused::Unable)?).ok_or(Refused::Unable)?;
     Ok([&asked[..], &sealed].concat())
 }
 
-fn unseal(vault: u32, sealed: &[u8], sign: impl FnOnce(&[u8]) -> Result<Key, Refused>) -> Result<Key, Refused> {
+fn unseal(vault: u32, sealed: &[u8], sign: impl FnOnce(&[u8]) -> Result<Raw, Refused>) -> Result<Raw, Refused> {
     // (Looked at first, so that the user isn't asked for nothing.)
     if sealed.len() <= ASKED + TAG || sealed.len() > ASKED + TAG + LONGEST {
         return Err(Refused::Gone);
@@ -158,44 +136,33 @@ fn unseal(vault: u32, sealed: &[u8], sign: impl FnOnce(&[u8]) -> Result<Key, Ref
 }
 
 /// The key that seals, out of a signature.
-fn made_of(signature: &Key, asked: &[u8]) -> Option<Key> {
-    if signature.bytes().len() < SHORTEST { None } else { ours::hkdf(asked, signature.bytes(), b"lumbak vault hello 1") }
+fn made_of(signature: &Raw, asked: &[u8]) -> Option<Raw> {
+    if signature.len() < SHORTEST { None } else { cng::expand(&cng::extract(asked, signature)?, b"lumbak vault hello 1", 32) }
 }
 
-/// **The least there is of cryptography here, to be changed for `cng`'s when it has it**: HKDF-SHA256 of 32 bytes, and AES-256-GCM.
+/// AES-256-GCM both ways. (`cng` only opens: nothing else here seals.)
 mod ours {
-    use super::{Key, TAG};
-    use lumbak_core::vault::wipe;
+    use super::{Raw, TAG};
     use windows::Win32::Security::Cryptography::{
-        BCRYPT_AES_GCM_ALG_HANDLE, BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO, BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_VERSION, BCRYPT_FLAGS, BCRYPT_HMAC_SHA256_ALG_HANDLE,
-        BCRYPT_KEY_HANDLE, BCryptDecrypt, BCryptDestroyKey, BCryptEncrypt, BCryptGenerateSymmetricKey, BCryptHash,
+        BCRYPT_AES_GCM_ALG_HANDLE, BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO, BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_VERSION, BCRYPT_FLAGS, BCRYPT_KEY_HANDLE, BCryptDecrypt,
+        BCryptDestroyKey, BCryptEncrypt, BCryptGenerateSymmetricKey,
     };
 
-    fn hmac(key: &[u8], text: &[u8]) -> Option<Key> {
-        let mut out = Key(vec![0; 32]);
-        unsafe { BCryptHash(BCRYPT_HMAC_SHA256_ALG_HANDLE, Some(key), text, &mut out.0) }.is_ok().then_some(out)
-    }
-
-    /// (RFC 5869. 32 bytes are the first turn of it, so there are no others.)
-    pub fn hkdf(salt: &[u8], from: &[u8], info: &[u8]) -> Option<Key> {
-        hmac(hmac(salt, from)?.bytes(), &[info, &[1]].concat())
-    }
-
     /// What was sealed, and its tag. `with` isn't in it, and it doesn't open without the same.
-    pub fn seal(key: &Key, with: &[u8], text: &[u8]) -> Option<Vec<u8>> {
+    pub fn seal(key: &[u8], with: &[u8], text: &[u8]) -> Option<Vec<u8>> {
         let (mut out, mut tag) = (vec![0; text.len()], [0; TAG]);
         gcm(key, with, text, &mut out, &mut tag, true)?;
         out.extend(tag);
         Some(out)
     }
 
-    pub fn open(key: &Key, with: &[u8], sealed: &[u8]) -> Option<Key> {
+    pub fn open(key: &[u8], with: &[u8], sealed: &[u8]) -> Option<Raw> {
         let (text, tag) = sealed.split_last_chunk::<TAG>()?;
-        let mut out = Key(vec![0; text.len()]);
-        gcm(key, with, text, &mut out.0, &mut tag.clone(), false).map(|()| out)
+        let mut out = Raw::new(vec![0; text.len()]);
+        gcm(key, with, text, out.whole(), &mut tag.clone(), false).map(|()| out)
     }
 
-    fn gcm(key: &Key, with: &[u8], text: &[u8], out: &mut [u8], tag: &mut [u8; TAG], sealing: bool) -> Option<()> {
+    fn gcm(key: &[u8], with: &[u8], text: &[u8], out: &mut [u8], tag: &mut [u8; TAG], sealing: bool) -> Option<()> {
         // It may be always the same because no key seals twice: each is made of 32 random bytes of its own.
         let mut nonce = [0u8; 12];
         let how = BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO {
@@ -213,7 +180,7 @@ mod ours {
         let (how, mut long, mut made) = (Some((&raw const how).cast()), 0, BCRYPT_KEY_HANDLE::default());
         let whole = out.len();
         let done = unsafe {
-            BCryptGenerateSymmetricKey(BCRYPT_AES_GCM_ALG_HANDLE, &mut made, None, key.bytes(), 0).ok().ok()?;
+            BCryptGenerateSymmetricKey(BCRYPT_AES_GCM_ALG_HANDLE, &mut made, None, key, 0).ok().ok()?;
             let done = if sealing {
                 BCryptEncrypt(made, Some(text), how, None, Some(&mut *out), &mut long, BCRYPT_FLAGS(0))
             } else {
@@ -225,7 +192,7 @@ mod ours {
         if done.is_ok() && long as usize == whole {
             return Some(());
         }
-        wipe(out);
+        lumbak_core::vault::wipe(out);
         None
     }
 }
@@ -278,7 +245,7 @@ fn made(name: &HSTRING, window: isize) -> Result<KeyCredential, Refused> {
 }
 
 /// Windows asks the user, and those bytes are signed.
-fn signed(by: &KeyCredential, bytes: &[u8], window: isize) -> Result<Key, Refused> {
+fn signed(by: &KeyCredential, bytes: &[u8], window: isize) -> Result<Raw, Refused> {
     let ask = || {
         let data = Buffer::Create(bytes.len() as u32)?;
         data.SetLength(bytes.len() as u32)?;
@@ -297,15 +264,15 @@ fn signed(by: &KeyCredential, bytes: &[u8], window: isize) -> Result<Key, Refuse
 }
 
 /// What is in it, that is left clear.
-fn taken(from: &IBuffer) -> Said<Key> {
+fn taken(from: &IBuffer) -> Said<Raw> {
     let long = from.Length()? as usize;
     unsafe {
         let at = from.cast::<IBufferByteAccess>()?.Buffer()?;
         if at.is_null() || long == 0 {
-            return Ok(Key(Vec::new()));
+            return Ok(Raw::default());
         }
         let bytes = std::slice::from_raw_parts_mut(at, long);
-        let key = Key(bytes.to_vec());
+        let key = Raw::new(bytes.to_vec());
         wipe(bytes);
         Ok(key)
     }
@@ -352,70 +319,73 @@ mod tests {
     }
 
     /// As Hello does: the same bytes, the same signature. Another `key` is another PIN, PC or user.
-    fn signer(key: u8) -> impl Fn(&[u8]) -> Result<Key, Refused> {
-        move |asked| Ok(Key((0..8).flat_map(|n| ours::hkdf(&[key; 32], asked, &[n]).unwrap().bytes().to_vec()).collect()))
+    fn signer(key: u8) -> impl Fn(&[u8]) -> Result<Raw, Refused> {
+        move |asked| Ok(Raw::new((0..8).flat_map(|n| cng::expand(&cng::extract(&[key; 32], asked).unwrap(), &[n], 32).unwrap().to_vec()).collect()))
     }
 
-    fn vaults_own() -> Vec<u8> {
-        (0..64).collect()
-    }
-
-    #[test]
-    fn hkdf_is_the_standards() {
-        // RFC 5869, A.1: the first 32 bytes.
-        let made = ours::hkdf(&hex("000102030405060708090a0b0c"), &[0x0b; 22], &hex("f0f1f2f3f4f5f6f7f8f9")).unwrap();
-        assert!(made.bytes() == hex("3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf"));
+    fn vaults_own() -> Raw {
+        Raw::new((0..64).collect())
     }
 
     #[test]
     fn gcm_is_the_standards() {
         // NIST's GCM, test case 14: a key, a nonce and a text of zeros.
-        let sealed = ours::seal(&Key(vec![0; 32]), &[], &[0; 16]).unwrap();
+        let sealed = ours::seal(&Raw::new(vec![0; 32]), &[], &[0; 16]).unwrap();
         assert!(sealed == hex("cea7403d4d606b6e074ec5d3baf39d18d0d1c8a799996bf0265b98b5d48ab919"));
     }
 
     #[test]
+    fn locked_while_windows_asked_nothing_is_sealed() {
+        let there = std::cell::Cell::new(true);
+        let sealed = seal(VAULT, &|| there.get().then(vaults_own), |asked| {
+            there.set(false);
+            signer(1)(asked)
+        });
+        assert!(sealed.is_err_and(|why| why == Refused::Unable));
+    }
+
+    #[test]
     fn what_was_sealed_opens_with_the_same_signature() {
-        let sealed = seal(VAULT, &vaults_own(), signer(1)).unwrap();
-        assert!(unseal(VAULT, &sealed, signer(1)).is_ok_and(|key| key.bytes() == vaults_own()));
+        let sealed = seal(VAULT, &|| Some(vaults_own()), signer(1)).unwrap();
+        assert!(unseal(VAULT, &sealed, signer(1)).is_ok_and(|key| key[..] == vaults_own()[..]));
     }
 
     #[test]
     fn it_is_never_sealed_twice_the_same() {
-        assert!(seal(VAULT, &vaults_own(), signer(1)).unwrap() != seal(VAULT, &vaults_own(), signer(1)).unwrap());
+        assert!(seal(VAULT, &|| Some(vaults_own()), signer(1)).unwrap() != seal(VAULT, &|| Some(vaults_own()), signer(1)).unwrap());
     }
 
     /// Rule 11: with all that is on the disk, and without the signature.
     #[test]
     fn it_does_not_open_without_the_signature() {
-        let sealed = seal(VAULT, &vaults_own(), signer(1)).unwrap();
+        let sealed = seal(VAULT, &|| Some(vaults_own()), signer(1)).unwrap();
         assert!(!sealed.windows(8).any(|some| vaults_own().windows(8).any(|key| key == some)));
         assert!(unseal(VAULT, &sealed, signer(2)).is_err_and(|why| why == Refused::Gone), "another key of Hello's");
         for not_one in [Vec::new(), vec![0; SHORTEST - 1]] {
-            assert!(unseal(VAULT, &sealed, |_| Ok(Key(not_one))).is_err_and(|why| why == Refused::Unable));
+            assert!(unseal(VAULT, &sealed, |_| Ok(Raw::new(not_one))).is_err_and(|why| why == Refused::Unable));
         }
         for guess in [vec![0; 256], sealed.clone(), sealed[..ASKED].repeat(8)] {
-            assert!(unseal(VAULT, &sealed, |_| Ok(Key(guess))).is_err_and(|why| why == Refused::Gone));
+            assert!(unseal(VAULT, &sealed, |_| Ok(Raw::new(guess))).is_err_and(|why| why == Refused::Gone));
         }
     }
 
     #[test]
     fn nothing_is_sealed_with_what_is_no_signature() {
-        assert!(seal(VAULT, &vaults_own(), |_| Ok(Key(Vec::new()))).is_err_and(|why| why == Refused::Unable));
+        assert!(seal(VAULT, &|| Some(vaults_own()), |_| Ok(Raw::new(Vec::new()))).is_err_and(|why| why == Refused::Unable));
     }
 
     #[test]
     fn who_closes_it_gets_nothing() {
-        let sealed = seal(VAULT, &vaults_own(), signer(1)).unwrap();
+        let sealed = seal(VAULT, &|| Some(vaults_own()), signer(1)).unwrap();
         for why in [Refused::Closed, Refused::Gone, Refused::Unable] {
             assert!(unseal(VAULT, &sealed, |_| Err(why)).is_err_and(|said| said == why));
-            assert!(seal(VAULT, &vaults_own(), |_| Err(why)).is_err_and(|said| said == why));
+            assert!(seal(VAULT, &|| Some(vaults_own()), |_| Err(why)).is_err_and(|said| said == why));
         }
     }
 
     #[test]
     fn no_byte_of_it_can_be_changed_nor_missing() {
-        let sealed = seal(VAULT, &vaults_own(), signer(1)).unwrap();
+        let sealed = seal(VAULT, &|| Some(vaults_own()), signer(1)).unwrap();
         for at in 0..sealed.len() {
             let mut other = sealed.clone();
             other[at] ^= 1;
@@ -426,7 +396,7 @@ mod tests {
 
     #[test]
     fn one_vaults_does_not_open_as_another() {
-        let sealed = seal(VAULT, &vaults_own(), signer(1)).unwrap();
+        let sealed = seal(VAULT, &|| Some(vaults_own()), signer(1)).unwrap();
         assert!(unseal(VAULT + 1, &sealed, signer(1)).is_err_and(|why| why == Refused::Gone));
     }
 
@@ -435,7 +405,7 @@ mod tests {
         for sealed in [vec![0; ASKED + TAG], vec![0; ASKED + TAG + LONGEST + 1]] {
             assert!(unseal(VAULT, &sealed, |_| panic!("asked")).is_err());
         }
-        assert!(seal(VAULT, &[0; LONGEST + 1], |_| panic!("asked")).is_err());
+        assert!(seal(VAULT, &|| Some(Raw::new(vec![0; LONGEST + 1])), |_| panic!("asked")).is_err() && seal(VAULT, &|| None, |_| panic!("asked")).is_err());
     }
 
     #[test]
@@ -463,7 +433,7 @@ mod tests {
         let buffer: IBuffer = buffer.cast().unwrap();
         let bytes = || unsafe { std::slice::from_raw_parts_mut(buffer.cast::<IBufferByteAccess>().unwrap().Buffer().unwrap(), 64) };
         bytes().fill(7);
-        assert!(taken(&buffer).unwrap().bytes() == [7; 64] && bytes() == [0; 64]);
+        assert!(taken(&buffer).unwrap()[..] == [7; 64] && bytes() == [0; 64]);
     }
 
     /// Rule 4. (With `Debug` or `Display` there would be two that fit, and this wouldn't compile.)
@@ -477,7 +447,7 @@ mod tests {
         impl<T> Dumb<()> for T {}
         impl<T: std::fmt::Debug> Dumb<Debugs> for T {}
         impl<T: std::fmt::Display> Dumb<Displays> for T {}
-        <Key as Dumb<_>>::is();
+        <Raw as Dumb<_>>::is();
         <Click as Dumb<_>>::is();
         <lumbak_core::vault::Secret as Dumb<_>>::is();
         <crate::vault_file::Kept as Dumb<_>>::is();

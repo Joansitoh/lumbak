@@ -119,6 +119,8 @@ pub(super) fn why(fail: Fail, page: Page, server: bool) -> &'static str {
         Fail::Changed if matches!(page, Page::List) => say("Bitwarden has changed something. Your copy still opens; look for an update of lumbak.", "Bitwarden ha cambiado algo. Tu copia sigue abriéndose; busca una actualización de lumbak."),
         Fail::Changed => say("Bitwarden has changed something. Look for an update of lumbak.", "Bitwarden ha cambiado algo. Busca una actualización de lumbak."),
         Fail::NoPassword => say("This account has no master password, and without it lumbak can't open the vault.", "Esta cuenta no tiene contraseña maestra, y sin ella lumbak no puede abrir la bóveda."),
+        Fail::Hello if matches!(page, Page::List | Page::Vaults) => say("Windows Hello wasn't turned on. You can try again.", "Windows Hello no se ha activado. Puedes volver a probar."),
+        Fail::Weaker => say("Bitwarden now protects your password less than before. If you changed that yourself, write it again to go on. If not, don't.", "Bitwarden protege ahora tu contraseña menos que antes. Si lo has cambiado tú, escríbela otra vez para seguir. Si no, no lo hagas."),
         Fail::Hello => say("Windows Hello didn't open it. Write your master password.", "Windows Hello no la ha abierto. Escribe tu contraseña maestra."),
         Fail::Broken => say("What is kept on this PC doesn't open. Forget it and connect it again.", "Lo guardado en este PC no se abre. Olvídala y vuelve a conectarla."),
     }
@@ -399,9 +401,9 @@ impl Bar {
             }
             if let Stage::Open { sign_in: true, .. } = one.stage {
                 let text = crate::say(format!("Sign in to {name} again"), format!("Inicia sesión otra vez en {name}"));
-                y = self.form_goes(laying, key(Bit::Goes(text.clone())), y, (WARNS, &text), Spot::Vault(Act::Manager))? + px(GAP);
+                y = self.form_goes(laying, key(Bit::Goes(text.clone())), y, (WARNS, &text), Spot::Vault(Act::Open(one.id)))? + px(GAP);
             }
-            if let Some(fail @ (Fail::Wait | Fail::Changed | Fail::Broken)) = one.fail {
+            if let Some(fail @ (Fail::Wait | Fail::Changed | Fail::Broken | Fail::Hello)) = one.fail {
                 let end = self.form_warns(laying, said(why(fail, desk.page, false)), (x, y + px(12.0), w), why(fail, desk.page, false))?;
                 y = self.form_card(painter, laying, key(Bit::Card(one.id)), (y, end + px(12.0)))?;
             }
@@ -585,7 +587,7 @@ impl Bar {
         for slot in slots {
             y = self.vault_line(painter, laying, (x, y, w), *slot)? + px(10.0);
         }
-        if let Some(fail) = desk.fails() {
+        if let Some(fail) = desk.fails().filter(|fail| *fail != Fail::Weaker || desk.weaker.is_none()) {
             let text = why(fail, desk.page, desk.form.on == Slot::Server);
             y = self.form_warns(laying, said(text), (x, y + px(2.0), w), text)? + px(12.0);
         }
@@ -613,7 +615,7 @@ impl Bar {
         if desk.page == Page::Connect {
             y = self.vault_servers(painter, laying, (x, y, w))? + px(12.0);
         }
-        let text = match (desk.page, desk.vault(0).map(|one| one.stage)) {
+        let text = match (desk.page, desk.vault(desk.signs).map(|one| one.stage)) {
             (Page::Key, _) => say("lumbak can't do your second step. Use your API key: it is on Bitwarden's page, in Settings, Security, Keys.", "lumbak no puede hacer tu segundo paso. Usa tu clave de API: está en la página de Bitwarden, en Ajustes, Seguridad, Claves."),
             (Page::Step, Some(Stage::Needs(Step::Mail))) => say("We've asked Bitwarden to mail you a code.", "Hemos pedido a Bitwarden que te mande un código por correo."),
             (Page::Step, Some(Stage::Needs(Step::NewDevice))) => say("Bitwarden doesn't know this PC yet and has mailed you a code.", "Bitwarden aún no conoce este PC y te ha mandado un código por correo."),
@@ -665,7 +667,17 @@ impl Bar {
     /// One that is locked: nothing of what it has, but how it is opened.
     fn vault_unlock(&self, painter: &Painter, laying: &mut Laying, id: u32) -> Result<f32> {
         let (px, say, desk, (x, w)) = (|v: f32| self.px(v), crate::say::<&'static str>, &self.quick.vault, self.form_inside());
-        let mut y = self.vault_asks(painter, laying, px(IN), &[Slot::Master], (say("Open", "Abrir"), say("Opening…", "Abriendo…")))?;
+        let (mut y, mut words) = (px(IN), (say("Open", "Abrir"), say("Opening…", "Abriendo…")));
+        if desk.again {
+            words = (say("Sign in", "Iniciar sesión"), say("Signing in…", "Iniciando sesión…"));
+        }
+        // (It is on the page for as long as going on means a yes.)
+        if desk.weaker == Some(id) {
+            let text = why(Fail::Weaker, desk.page, false);
+            y = self.form_warns(laying, said(text), (x, y, w), text)? + px(12.0);
+            words.0 = say("Yes, it was me", "Sí, he sido yo");
+        }
+        y = self.vault_asks(painter, laying, y, &[Slot::Master], words)?;
         // (It keeps its place while the vault is opened: nothing goes from under the pointer.)
         if desk.vault(id).is_some_and(|one| one.stage == Stage::Locked { hello: true } || one.stage == Stage::Working && one.hello == Some(true)) {
             let ready = !desk.works();
@@ -929,6 +941,10 @@ impl Bar {
                 laying.piece(key(Bit::Label(one.id.into(), Field::Password, false)), Shape { x, y: y + ((high - th) / 2.0).round(), w: w - px(SWITCH.0 + 8.0), h: th, r: 0.0 }, |dc| self.face.draw(dc, text, 0.0, 0.0, f32::MAX))?;
                 self.form_switch(painter, laying, (key(Bit::Switch(one.id)), Spot::Vault(Act::UseHello(one.id, !on))), (x + w - px(SWITCH.0), y, high), on)?;
                 y += high + px(8.0);
+            }
+            if one.fail == Some(Fail::Hello) {
+                let text = why(Fail::Hello, desk.page, false);
+                y = self.form_warns(laying, said(text), (x, y, w), text)? + px(10.0);
             }
             let armed = desk.armed == Some(one.id);
             let text = if armed { say("Press again to forget it", "Pulsa otra vez para olvidarla") } else { say("Forget it on this PC", "Olvidarla en este PC") };

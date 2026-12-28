@@ -428,7 +428,7 @@ fn the_code_is_seen_on_a_pill_that_lies_and_on_one_that_stands() {
 
 #[test]
 fn without_a_manager_it_says_so_and_there_is_no_connection() -> Result<()> {
-    let mut p = Trial::new(Look::Islands, Edge::Bottom, TALL, Box::new(Nobody::default()), "")?;
+    let mut p = Trial::new(Look::Islands, Edge::Bottom, TALL, Box::new(crate::vaults::Vaults::watch(None, std::path::Path::new("nowhere"), Default::default(), || {})), "")?;
     assert_eq!(p.page(), Page::Choose);
     p.does(Act::Manager)?;
     p.types("vera@example.com")?;
@@ -511,5 +511,113 @@ fn its_tile_opens_it() -> Result<()> {
     looked_at(&t, "vault-tile")?;
     crate::lang::choose(Language::En);
     assert!(has(&t.bar, Spot::View(Tile::Vault)) || has(&t.bar, Spot::Tile(Tile::Vault)));
+    Ok(())
+}
+
+/// With those who really hold them, a made-up server and nothing of this PC's: connected with its code, locked by Windows, opened again; and when the server
+/// ends the session and wants less of the password, signed in again from its own page, once the user says that it was them.
+#[test]
+fn with_the_real_holder_it_connects_locks_and_signs_in_again() -> Result<()> {
+    use crate::vaults::tests::{Played, WHO};
+    let holder = std::rc::Rc::new(RefCell::new(Played::new("page")));
+    struct Shared(std::rc::Rc<RefCell<Played>>);
+    impl Holds for Shared {
+        fn told(&self) -> Vec<Vault> { self.0.borrow().told() }
+        fn asks(&mut self, id: u32, what: Ask, click: Option<Click>) { self.0.borrow_mut().asks(id, what, click) }
+        fn came(&mut self) { self.0.borrow_mut().came() }
+        fn used(&mut self) { self.0.borrow_mut().used() }
+    }
+    let mut p = Trial::new(Look::Islands, Edge::Bottom, TALL, Box::new(Shared(holder.clone())), "")?;
+    let fills = |p: &mut Trial, all: &[&str]| -> Result<()> {
+        for (n, text) in all.iter().enumerate() {
+            if n > 0 {
+                p.key(0x09)?;
+            }
+            p.types(text)?;
+        }
+        p.does(Act::Go)?;
+        assert!(p.desk().works());
+        p.comes()
+    };
+    assert_eq!(p.page(), Page::Choose);
+    p.does(Act::Manager)?;
+    fills(&mut p, &[WHO.0, "another"])?;
+    assert!(p.page() == Page::Connect && p.fails() == Some(Fail::Wrong));
+    fills(&mut p, &[WHO.1])?;
+    assert!(p.page() == Page::Step && p.fails().is_none());
+    fills(&mut p, &["000000"])?;
+    assert!(p.page() == Page::Step && p.fails() == Some(Fail::Wrong));
+    fills(&mut p, &[WHO.2])?;
+    assert!(p.page() == Page::List && p.has(Act::Row(0)) && p.has(Act::UseHello(1, true)));
+    p.does(Act::UseHello(1, true))?;
+    p.comes()?;
+    assert_eq!(p.vaults.told()[0].hello, Some(true));
+    // Windows locks: nothing of it is left on the page, and Hello opens it.
+    holder.borrow().locks();
+    p.comes()?;
+    assert!(p.page() == Page::Unlock(1) && p.desk().index.is_empty() && !p.has(Act::Row(0)));
+    p.does(Act::Hello(1))?;
+    p.comes()?;
+    assert!(p.page() == Page::List && p.has(Act::Row(0)));
+    // The session ended elsewhere, and its numbers are worse.
+    holder.borrow().ends_sessions();
+    holder.borrow().wants_less();
+    p.does(Act::Sync)?;
+    assert!(p.vaults.told()[0].stage == Stage::Working && p.has(Act::Row(0)));
+    p.comes()?;
+    p.does(Act::Open(1))?;
+    assert!(p.page() == Page::Unlock(1) && p.vaults.told()[0].held.is_some());
+    fills(&mut p, &[WHO.1])?;
+    assert!(p.page() == Page::Unlock(1) && p.desk().weaker == Some(1));
+    fills(&mut p, &[WHO.1])?;
+    assert!(p.page() == Page::Step && p.desk().signs == 1 && p.vaults.told().len() == 1);
+    fills(&mut p, &[WHO.2])?;
+    assert!(p.page() == Page::List && p.has(Act::Row(0)) && p.desk().weaker.is_none() && !p.has(Act::Open(1)));
+    // Half way of another one, and of this one again: neither is left waiting.
+    p.does(Act::Vaults)?;
+    p.does(Act::Add)?;
+    p.does(Act::Manager)?;
+    fills(&mut p, &[WHO.0, WHO.1])?;
+    assert!(p.page() == Page::Step && p.vaults.told().len() == 2);
+    p.does(Act::Back)?;
+    assert!(p.page() == Page::Connect && p.vaults.told().len() == 1);
+    p.does(Act::Back)?;
+    p.does(Act::Back)?;
+    p.does(Act::Back)?;
+    holder.borrow().ends_sessions();
+    p.does(Act::Sync)?;
+    p.comes()?;
+    p.does(Act::Open(1))?;
+    fills(&mut p, &[WHO.1])?;
+    assert!(p.page() == Page::Step && p.desk().signs == 1);
+    p.does(Act::Back)?;
+    assert!(p.page() == Page::Unlock(1) && matches!(p.vaults.told()[0].stage, Stage::Locked { .. }));
+    // And forgotten, there is none.
+    fills(&mut p, &[WHO.1])?;
+    p.does(Act::Vaults)?;
+    p.does(Act::Forget(1))?;
+    p.does(Act::Forget(1))?;
+    p.comes()?;
+    assert!(p.vaults.told().is_empty() && p.page() == Page::Choose);
+    Ok(())
+}
+
+/// That the password goes through less is told on the page, and going on says that it was the user.
+#[test]
+fn it_is_asked_who_made_it_weaker() -> Result<()> {
+    let mut p = Trial::new(Look::Islands, Edge::Bottom, TALL, Box::new(Fake::new("locked", 40)), "islands")?;
+    p.types("weaker")?;
+    p.does(Act::Go)?;
+    p.comes()?;
+    assert!(p.page() == Page::Unlock(1) && p.desk().weaker == Some(1));
+    p.types("demo")?;
+    p.keep("40-weaker")?;
+    // (Leaving it is a no.)
+    p.desk().turn(Page::Unlock(1));
+    p.desk().weaker = None;
+    p.types("demo")?;
+    p.does(Act::Go)?;
+    p.comes()?;
+    assert!(p.page() == Page::List && p.desk().weaker.is_none());
     Ok(())
 }

@@ -9,6 +9,7 @@ use windows::Win32::Security::Cryptography::{
     BCRYPT_SHA256_ALG_HANDLE, BCRYPT_SHA256_ALGORITHM, BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptDecrypt, BCryptDeriveKeyPBKDF2, BCryptEncrypt, BCryptGenRandom,
     BCryptGenerateSymmetricKey, BCryptHash, BCryptImportKeyPair, CNG_RSA_PRIVATE_KEY_BLOB, CRYPT_PRIVATE_KEY_INFO, CryptDecodeObjectEx, PKCS_PRIVATE_KEY_INFO, X509_ASN_ENCODING,
 };
+use windows::Win32::System::Memory::VirtualLock;
 use windows::core::{Owned, PCSTR};
 
 /// Fills it with what nobody can guess. Whether it could.
@@ -138,6 +139,12 @@ impl Ciphers for Cng {
     fn xaes(&self, key: &[u8], nonce: &[u8], aad: &[u8], sealed: &[u8]) -> Option<Raw> {
         let (_, last) = nonce.split_at_checked(12)?;
         self.gcm(&extended(key, nonce)?, last, aad, sealed)
+    }
+
+    // ponytail: the page stays so for as long as lumbak runs, since other keys may be in it. There are some fifty for a program, and memory that is given back is
+    // used again; past them Windows says no and the key is as any other memory is. One page of our own for all of them, if that is ever seen.
+    fn stays(&self, bytes: &[u8]) {
+        _ = unsafe { VirtualLock(bytes.as_ptr().cast(), bytes.len()) };
     }
 
     fn oaep(&self, hash: Hash, private: &[u8], sealed: &[u8]) -> Option<Raw> {

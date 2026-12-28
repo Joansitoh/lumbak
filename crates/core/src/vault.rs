@@ -7,6 +7,7 @@ pub mod argon;
 pub mod bitwarden;
 pub mod cbor;
 pub mod ciphers;
+pub mod door;
 pub mod find;
 pub mod item;
 pub mod lock;
@@ -92,10 +93,13 @@ pub enum Ask {
     Step(Secret),
     /// In place of a step lumbak can't do: the account's own API key.
     ApiKey { id: String, secret: Secret },
+    /// With the master password. Of one that is open and has to sign in again ([`Stage::Open`]'s `sign_in`), it signs in with it.
     Unlock(Secret),
-    /// Windows Hello, right after a click of the user's and never by itself.
+    /// After [`Fail::Weaker`], and only once the user said that it was them: the master password again, that signs in this time.
+    Weaker(Secret),
+    /// Windows Hello, right after a click of the user's and never by itself: a `hello::Click` goes with it.
     Hello,
-    /// Open it with Windows Hello from now on, or no more.
+    /// Open it with Windows Hello from now on (with a `hello::Click` too), or no more.
     UseHello(bool),
     /// The master password once more, for an entry that wants it ([`Entry::again`]).
     Check(Secret),
@@ -161,6 +165,9 @@ pub enum Fail {
     Wait,
     /// The server says what this lumbak doesn't understand.
     Changed,
+    /// The server wants the password to go through less than it did for this account, which would make it easier to break. **Nothing of it was sent.**
+    /// To be asked: "Bitwarden now protects your password less than before. Did you change that yourself?" With a yes, [`Ask::Weaker`]; else nothing.
+    Weaker,
     /// An account with no master password.
     NoPassword,
     /// The user closed Windows Hello, or this PC has none. With [`Stage::Locked`] saying that there is no Hello any more, its key is gone or

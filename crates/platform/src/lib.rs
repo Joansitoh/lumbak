@@ -61,5 +61,6 @@ pub mod typing;
 pub mod update;
 pub mod vault;
 pub mod vault_file;
+pub mod vaults;
 mod vscdb;
 pub mod wins;

@@ -19,6 +19,22 @@ impl Raw {
         self.0.extend_from_slice(more);
     }
 
+    /// More of them, with no room made for them before: what it moves from is wiped.
+    pub fn grow(&mut self, more: &[u8]) {
+        let long = self.0.len() + more.len();
+        if long > self.0.capacity() {
+            let mut other = Vec::with_capacity(long.max(self.0.capacity() * 2));
+            other.extend_from_slice(&self.0);
+            wipe(&mut std::mem::replace(&mut self.0, other));
+        }
+        self.0.extend_from_slice(more);
+    }
+
+    /// All of them, to be written over.
+    pub fn whole(&mut self) -> &mut [u8] {
+        &mut self.0
+    }
+
     /// Only the first `long` are left.
     pub fn cut(&mut self, long: usize) {
         if let Some(rest) = self.0.get_mut(long..) {
@@ -36,6 +52,11 @@ impl Raw {
                 None
             }
         }
+    }
+
+    /// The same bytes as any others, that nobody wipes: for what turned out to be no secret.
+    pub fn bare(mut self) -> Vec<u8> {
+        std::mem::take(&mut self.0)
     }
 
     fn clear(&mut self) {
@@ -81,6 +102,8 @@ pub trait Ciphers: Sync {
     fn xaes(&self, key: &[u8], nonce: &[u8], aad: &[u8], sealed: &[u8]) -> Option<Raw>;
     /// RSA-OAEP, with a private key in PKCS #8.
     fn oaep(&self, hash: Hash, private: &[u8], sealed: &[u8]) -> Option<Raw>;
+    /// Those bytes aren't to be written in the page file, if the system will have it so.
+    fn stays(&self, _: &[u8]) {}
 }
 
 /// Whether they are the same, in as long whatever they have. (How long they are is no secret.)
@@ -100,6 +123,13 @@ mod tests {
         // (The memory is still ours: it was emptied, not given back.)
         assert!(raw.0.capacity() >= long && raw.0.as_ptr() == at);
         assert_eq!(unsafe { std::slice::from_raw_parts(at, long) }, vec![0; long]);
+    }
+
+    #[test]
+    fn what_grows_is_all_there() {
+        let (mut raw, all) = (Raw::default(), (0..=255).collect::<Vec<u8>>());
+        all.chunks(7).for_each(|part| raw.grow(part));
+        assert!(raw[..] == all[..]);
     }
 
     #[test]

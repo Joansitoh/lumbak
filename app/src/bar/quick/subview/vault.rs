@@ -16,8 +16,10 @@ use super::*;
 use lumbak_core::field::{Field as Line, Way};
 use lumbak_core::mail::told::{hue, letter};
 use lumbak_core::pill::Code;
+use lumbak_core::vault::lock::After;
 use lumbak_core::vault::find::{self, At, Group, Index};
 use lumbak_core::vault::{Ask, COPIED, Entry as Item, Fail, Field, Held, Kind as Of, Secret, Server, Stage, Step, Told as Vault, make};
+use lumbak_platform::hello::Click;
 use std::cell::RefCell;
 use std::hash::RandomState;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -31,25 +33,18 @@ pub trait Holds {
     fn told(&self) -> Vec<Vault>;
     /// What the user asks of that vault: 0, of the one being connected. It answers at once by what it tells (`Stage::Working`, with no
     /// `fail` and nothing `checked`), and what comes later is said with `WM_VAULT`. `Ask::Connect` of an account there is already signs it in again.
-    fn asks(&mut self, id: u32, what: Ask);
+    /// (`click`: of the user's, there and then, for what Windows Hello is asked for.)
+    fn asks(&mut self, id: u32, what: Ask, click: Option<Click>);
     /// `WM_VAULT` came: what its threads left is taken in.
     fn came(&mut self);
-}
-
-/// Nobody does yet: nothing is connected, and connecting says that there is no connection.
-#[derive(Default)]
-pub struct Nobody(Option<Fail>);
-
-impl Holds for Nobody {
-    fn told(&self) -> Vec<Vault> {
-        self.0.map(|fail| Vault { id: 0, name: BITWARDEN.into(), stage: Stage::Nothing, fail: Some(fail), checked: false, hello: None, held: None }).into_iter().collect()
+    /// The user does something in the page, or opens it: what is open stays so for as long again.
+    fn used(&mut self) {}
+    /// They lock by themselves after so long.
+    fn choose(&mut self, _after: After) {}
+    /// That timer is one of theirs, and it is as if `WM_VAULT` came.
+    fn rings(&mut self, _timer: usize) -> bool {
+        false
     }
-
-    fn asks(&mut self, _: u32, what: Ask) {
-        self.0 = matches!(what, Ask::Connect { .. }).then_some(Fail::Offline);
-    }
-
-    fn came(&mut self) {}
 }
 
 /// The code that `key` gives at that moment (s since 1970), how much is left of it and how long each lasts, s.
@@ -288,8 +283,13 @@ pub(in crate::bar) struct Desk {
     /// The vault just connected, which could be opened with Windows Hello.
     offers: Option<u32>,
     armed: Option<u32>,
-    /// The second step was left for the page before: the one being connected is to be forgotten.
-    leaves: bool,
+    /// Whose second step is asked for: 0, the one being connected; or one there is, that signs in again.
+    signs: u32,
+    /// The page to unlock one is for that, though it is open; and that one would now protect the password less: the user has to say that it was them.
+    again: bool,
+    weaker: Option<u32>,
+    /// The second step was left for the page before: that one goes no further.
+    leaves: Option<u32>,
     /// A new password, while its page is open; and how long.
     made: Option<(Secret, u32)>,
     long: usize,
@@ -334,7 +334,10 @@ impl Default for Desk {
             copied: None,
             offers: None,
             armed: None,
-            leaves: false,
+            signs: 0,
+            again: false,
+            weaker: None,
+            leaves: None,
             made: None,
             long: LONG_ENOUGH,
             n: 0,
@@ -402,6 +405,7 @@ impl Desk {
         match self.page {
             Page::Unlock(id) => id,
             Page::Item => self.open.map_or(0, |open| open.at.vault),
+            Page::Step | Page::Key => self.signs,
             _ => 0,
         }
     }
@@ -421,19 +425,32 @@ impl Desk {
         let several = self.mine().count() > 1;
         (self.shown, self.armed, self.made) = (None, None, None);
         let to = match self.page {
-            Page::Unlock(_) if several => Page::List,
+            Page::Unlock(id) if several || self.held(id).is_some() => Page::List,
             Page::Item | Page::Make | Page::Vaults => Page::List,
             Page::Choose if self.mine().next().is_some() => Page::Vaults,
             Page::Connect => Page::Choose,
+            Page::Step | Page::Key if self.signs != 0 => Page::Unlock(self.signs),
             Page::Step | Page::Key => Page::Connect,
             Page::Unlock(_) | Page::List | Page::Choose => return false,
         };
         if matches!(self.page, Page::Step | Page::Key) {
-            self.leaves = true;
-            self.told.retain(|one| one.id != 0);
+            self.leaves = Some(self.signs);
+            let told = std::mem::take(&mut self.told);
+            self.told = self.left(told);
         }
         self.turn(to);
         true
+    }
+
+    /// Without what was left half way, that whoever holds them hasn't been told of yet.
+    fn left(&self, mut told: Vec<Vault>) -> Vec<Vault> {
+        if let Some(id) = self.leaves {
+            told.retain(|one| one.id != id || id != 0);
+            for one in told.iter_mut().filter(|one| one.id == id) {
+                (one.stage, one.held) = (Stage::Locked { hello: one.hello == Some(true) }, None);
+            }
+        }
+        told
     }
 
     /// To that page, with nothing of the one before written in it.
@@ -449,7 +466,14 @@ impl Desk {
 
     /// The page there can be with the vaults there are, and the line of it that has the keyboard.
     fn place(&mut self) {
-        let coming = self.vault(0).map(|one| one.stage);
+        let stage = |id: u32| self.vault(id).map(|one| one.stage);
+        // (One there is may have to sign in again, with its second step.)
+        match self.page {
+            Page::Unlock(id) if matches!(stage(id), Some(Stage::Needs(_))) => (self.signs, self.page) = (id, Page::Step),
+            Page::Step | Page::Key if self.signs != 0 && !matches!(stage(self.signs), Some(Stage::Needs(_) | Stage::Working)) => self.page = Page::Unlock(self.signs),
+            _ => {}
+        }
+        let coming = self.vault(self.signs).map(|one| one.stage);
         self.page = match (self.page, coming) {
             (Page::Connect | Page::Step | Page::Key, Some(Stage::Needs(Step::NotHere))) => Page::Key,
             (Page::Connect | Page::Step | Page::Key, Some(Stage::Needs(_))) => Page::Step,
@@ -457,7 +481,7 @@ impl Desk {
             (page @ (Page::Choose | Page::Connect | Page::Step | Page::Key), _) => page,
             _ if !self.heard => self.page,
             _ if self.mine().next().is_none() => Page::Choose,
-            (Page::Unlock(id), _) if self.vault(id).is_none_or(|one| one.held.is_some()) => Page::List,
+            (Page::Unlock(id), _) if self.vault(id).is_none_or(|one| matches!(one.stage, Stage::Open { .. }) && !self.again) => Page::List,
             (Page::Item, _) if self.open.is_none_or(|open| self.entry(open.at).is_none()) => Page::List,
             (page, _) => page,
         };
@@ -469,6 +493,12 @@ impl Desk {
         }
         if self.page != Page::Item {
             (self.open, self.shown) = (None, None);
+        }
+        if !matches!(self.page, Page::Step | Page::Key) {
+            self.signs = 0;
+            if !matches!(self.page, Page::Unlock(_)) {
+                (self.again, self.weaker) = (false, None);
+            }
         }
         let slots = self.slots();
         if !slots.contains(&self.form.on) {
@@ -532,10 +562,8 @@ impl Desk {
     }
 
     /// How the vaults are now.
-    pub fn hear(&mut self, mut told: Vec<Vault>) {
-        if self.leaves {
-            told.retain(|one| one.id != 0);
-        }
+    pub fn hear(&mut self, told: Vec<Vault>) {
+        let told = self.left(told);
         if LOST.swap(false, Relaxed) {
             self.copied = None;
         }
@@ -552,6 +580,11 @@ impl Desk {
         if let Some(fail) = self.told.iter().filter(settled).find(|one| one.id == asked).and_then(|one| one.fail) {
             self.hushed = false;
             self.shakes = (fail == Fail::Wrong).then_some(self.form.on);
+            if fail == Fail::Weaker {
+                self.weaker = Some(asked);
+            }
+        } else if self.told.iter().filter(settled).any(|one| one.id == asked && one.held.is_some()) {
+            self.again = false;
         }
         if let Some(new) = self.told.iter().find(|one| self.heard && connects && one.held.is_some() && before(one.id).is_none_or(|old| old.held.is_none())) {
             (self.page, self.offers) = (Page::List, (new.hello == Some(false)).then_some(new.id));
@@ -723,8 +756,9 @@ impl Desk {
                 }
                 (0, Ask::Connect { server, email, password: taken(&mut form.master) })
             }
-            Page::Step => (0, Ask::Step(taken(&mut form.step))),
-            Page::Key => (0, Ask::ApiKey { id: form.id.text().trim().into(), secret: taken(&mut form.key) }),
+            Page::Step => (self.signs, Ask::Step(taken(&mut form.step))),
+            Page::Key => (self.signs, Ask::ApiKey { id: form.id.text().trim().into(), secret: taken(&mut form.key) }),
+            Page::Unlock(id) if self.weaker == Some(id) => (id, Ask::Weaker(taken(&mut form.master))),
             Page::Unlock(id) => (id, Ask::Unlock(taken(&mut form.master))),
             Page::Item => {
                 let Some(open) = self.open.as_mut() else { return };
@@ -734,7 +768,7 @@ impl Desk {
             _ => return,
         };
         (form.fail, self.hushed) = (None, false);
-        vaults.asks(id, what);
+        vaults.asks(id, what, None);
     }
 }
 
@@ -793,11 +827,22 @@ impl Seen {
         let mut due = Due::default();
         let views = bars.iter().any(Bar::vaulting);
         let connects = bars.iter().any(|bar| bar.vaulting() && matches!(bar.quick.vault.page, Page::Connect | Page::Step | Page::Key));
-        let leaves = bars.iter_mut().any(|bar| std::mem::take(&mut bar.quick.vault.leaves));
-        if (leaves || std::mem::replace(&mut self.connects, connects) && !connects) && vaults.told().iter().any(|one| one.id == 0) {
-            vaults.asks(0, Ask::Forget);
+        let leaves = bars.iter_mut().filter_map(|bar| bar.quick.vault.leaves.take()).count() > 0;
+        if std::mem::replace(&mut self.connects, connects) && !connects || leaves {
+            for one in vaults.told() {
+                match one.stage {
+                    _ if one.id == 0 => vaults.asks(0, Ask::Forget, None),
+                    // (One there is stays, locked.)
+                    Stage::Needs(_) => vaults.asks(one.id, Ask::Lock, None),
+                    _ => continue,
+                }
+                due.tell = views;
+            }
         }
-        due.tell = !std::mem::replace(&mut self.views, views) && views;
+        if !std::mem::replace(&mut self.views, views) && views {
+            vaults.used();
+            due.tell = true;
+        }
         let mut rings: Vec<Duration> = Vec::new();
         for bar in bars.iter_mut().filter(|bar| bar.vaulting()) {
             let desk = &mut bar.quick.vault;
@@ -980,6 +1025,8 @@ impl Bar {
 
     /// A click there, or a key.
     pub fn vault_does(&mut self, act: Act, vaults: &mut dyn Holds) -> Asked {
+        vaults.used();
+        let click = Click::now(self.screen.input().0 as isize);
         let desk = &mut self.quick.vault;
         let armed = std::mem::take(&mut desk.armed);
         let all = |desk: &Desk| desk.mine().filter(|one| one.held.is_some()).map(|one| one.id).collect::<Vec<_>>();
@@ -1014,16 +1061,19 @@ impl Bar {
             }
             Act::Hello(id) => {
                 desk.hushed = false;
-                vaults.asks(id, Ask::Hello);
+                vaults.asks(id, Ask::Hello, Some(click));
             }
             Act::UseHello(id, on) => {
                 let offered = desk.offers.take().is_some();
                 // (That it isn't wanted needs no asking: it isn't used until it is said.)
                 if on || !offered {
-                    vaults.asks(id, Ask::UseHello(on));
+                    vaults.asks(id, Ask::UseHello(on), Some(click));
                 }
             }
-            Act::Open(id) => desk.turn(Page::Unlock(id)),
+            Act::Open(id) => {
+                desk.again = desk.held(id).is_some();
+                desk.turn(Page::Unlock(id));
+            }
             Act::Row(n) => {
                 if let Some((_, at)) = desk.found.get(n).copied() {
                     desk.chosen = n;
@@ -1065,11 +1115,11 @@ impl Bar {
                     desk.said(None, Field::Password, true);
                 }
             }
-            Act::Sync => all(desk).into_iter().for_each(|id| vaults.asks(id, Ask::Sync)),
-            Act::Lock => all(desk).into_iter().for_each(|id| vaults.asks(id, Ask::Lock)),
+            Act::Sync => all(desk).into_iter().for_each(|id| vaults.asks(id, Ask::Sync, None)),
+            Act::Lock => all(desk).into_iter().for_each(|id| vaults.asks(id, Ask::Lock, None)),
             Act::Vaults if desk.page == Page::Vaults => _ = desk.back(),
             Act::Vaults => desk.turn(Page::Vaults),
-            Act::Forget(id) if armed == Some(id) => vaults.asks(id, Ask::Forget),
+            Act::Forget(id) if armed == Some(id) => vaults.asks(id, Ask::Forget, None),
             Act::Forget(id) => desk.armed = Some(id),
             Act::Add => desk.turn(Page::Choose),
             Act::Back => _ = desk.back(),

@@ -196,6 +196,7 @@ mod switch;
 mod talk;
 mod turned;
 mod update;
+mod vaults;
 
 use lang::say;
 use bar::talk::Key;
@@ -216,6 +217,7 @@ use lumbak_core::switch::Takes;
 use lumbak_core::timer::{self, Kind, Status, Timer};
 use lumbak_core::todo::Todo;
 use lumbak_core::toast::{Extra, Go};
+use lumbak_core::vault::lock::{Real, Sign};
 use lumbak_core::wins::Click;
 use lumbak_platform::icons::Icon;
 use lumbak_platform::{autostart, awake, banners, brightness, buttons, calls, clipboard, flyouts, fullscreen, keys, levels, media, notes, outputs, power, programs, quick as switches, radios, recent, status, taskbar, tray, wins};
@@ -482,6 +484,11 @@ unsafe extern "system" fn input(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRES
         // (It names what changed. Not one of ours: whatever it points at is only there while this runs.)
         WM_SETTINGCHANGE if l.0 != 0 && unsafe { windows::core::PCWSTR(l.0 as _).to_string() }.is_ok_and(|what| what == "ImmersiveColorSet") => note(Event::Colours(h)),
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+        // (Now, and not in the loop's turn: the PC may be asleep before that.)
+        WM_POWERBROADCAST if w.0 as u32 == PBT_APMSUSPEND => {
+            vaults::hears(Sign::Sleep);
+            return LRESULT(1);
+        }
         taskbar::APPBAR_MSG if w.0 == ABN_FULLSCREENAPP => post(WM_FULL),
         taskbar::APPBAR_MSG if w.0 == ABN_POSCHANGED => note(Event::Areas(h)),
         // An installer has whoever uses its files closed, and nobody starts us again: we stay, and hear no more of it.
@@ -493,6 +500,7 @@ unsafe extern "system" fn input(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRES
         // Windows is shutting down and this is the last we hear: there is no loop to go back to.
         // Past 5 s it tells the user that we don't let it shut down.
         WM_ENDSESSION if w.0 != 0 => {
+            vaults::hears(Sign::SessionEnds);
             resume::ending(l, true);
             desk::end();
             if let Some(dir) = TAKEN.get() {
@@ -2254,13 +2262,16 @@ fn run() -> Result<()> {
     let mut ais = ai::Ais::watch(&mut chosen, own_plans, has("--fake-ai"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_AI, WPARAM(step), LPARAM(0)) });
     let mut mails = mail::Mail::watch(&mut chosen, own_plans, has("--fake-mail"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_MAIL, WPARAM(step), LPARAM(0)) });
     let mut mail_seen = mail_view::Seen::default();
-    let mut vaults: Box<dyn vault_view::Holds> = if has("--fake-vault") { Box::new(fake_vault::Fake::begin(after("--fake-vault").map_or("", |how| how))) } else { Box::new(vault_view::Nobody::default()) };
+    let mut vaults: Box<dyn vault_view::Holds> = if has("--fake-vault") { Box::new(fake_vault::Fake::begin(after("--fake-vault").map_or("", |how| how))) } else { Box::new(vaults::Vaults::watch(Real::of(&args), &data, chosen.vault_lock, || post(WM_VAULT))) };
     let mut vault_seen = vault_view::Seen::default();
     let mut devices = devices::Devices::watch(&mut chosen, own_plans, has("--fake-devices"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_DEVICES, WPARAM(step), LPARAM(0)) });
     let mut talks = talk::Talks::watch(&mut chosen, &pins, own_plans, has("--fake-talk"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_TALK, WPARAM(step), LPARAM(0)) });
     let load_came = |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_LOAD, WPARAM(step), LPARAM(0)) };
     let mut loads = if too_wide || blocks_play { load::Loads::made_up(load_came) } else { load::Loads::watch(&mut chosen, has("--fake-load"), load_came)? };
-    if let Err(e) = awake::watch(|| post(WM_AWAKE)) {
+    if let Err(e) = awake::watch(|| {
+        vaults::windows();
+        post(WM_AWAKE)
+    }) {
         eprintln!("lumbak: the waves won't stop with the screen off or locked: {e}");
     }
     if has("--timing") {
@@ -2743,7 +2754,7 @@ fn run() -> Result<()> {
                 }
                 bars.iter_mut().for_each(|bar| bar.mail(&mails));
                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
-            } else if m.hwnd.is_invalid() && m.message == WM_VAULT {
+            } else if m.hwnd.is_invalid() && (m.message == WM_VAULT || m.message == WM_TIMER && vaults.rings(m.wParam.0)) {
                 vaults.came();
                 bars.iter_mut().for_each(|bar| bar.vaults(&*vaults));
                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
@@ -3490,6 +3501,9 @@ fn run() -> Result<()> {
                                 pins.windows.clear();
                                 start.windows_forgotten();
                             }
+                            if was.vault_lock != chosen.vault_lock {
+                                vaults.choose(chosen.vault_lock);
+                            }
                             if was.update_channel != chosen.update_channel {
                                 updater.turned(&chosen, &pins);
                             }
@@ -4018,6 +4032,7 @@ fn run() -> Result<()> {
                     }
                     // The passwords have the keyboard while their subview is open: the search, or what is to be written.
                     Event::Key(_, key) if !matches!(key, 0x1B | BACK) && bars[i].vaulting() => {
+                        vaults.used();
                         if let Some(act) = bars[i].vault_key(key, GetKeyState(0x11 /* Ctrl */) < 0, GetKeyState(0x10 /* Shift */) < 0) {
                             _ = bars[i].vault_does(act, &mut *vaults);
                             bars[i].vaults(&*vaults);
@@ -4025,6 +4040,7 @@ fn run() -> Result<()> {
                         tune(&mut bars, &painter, heard, &tuned, leaving)?;
                     }
                     Event::Char(_, unit) if bars[i].vaulting() => {
+                        vaults.used();
                         // (Ctrl+V. What the user has copied isn't read in a trial.)
                         if unit == 0x16 {
                             bars[i].vault_paste(fake || trial);
@@ -4879,6 +4895,8 @@ fn run() -> Result<()> {
         }
     }
     desk::end();
+    vaults::hears(Sign::ProgramEnds);
+    drop(vaults);
     drop(cards); // (Space is everybody's before giving back the taskbar, which may take a while)
     keys::stop();
     talks.end(&mut pins, (!trial || has("--data")).then_some(&*data));

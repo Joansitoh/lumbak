@@ -24,6 +24,44 @@ its own, **not affiliated with Bitwarden** nor with any other. It only reads.
 | `app/src/bar/quick/subview/vault.rs` | The page in the quick settings: its state, its keys, what each press does, and `Holds`, by which it is told of the vaults and asks for things |
 | `app/src/bar/quick/subview/vault/page.rs` | How it is laid and painted |
 | `app/src/fake_vault.rs` | `--fake-vault`: made-up managers |
+| `crates/core/src/vault/door.rs` | All that is ever asked of a server, and what each answer means |
+| `crates/platform/src/vaults.rs` | It carries that, and nothing else |
+| `app/src/vaults.rs` | Who holds the vaults: how each is, what is asked of it, and locking. What takes a while is in `vaults/work.rs` |
+
+## What is sent, and to where
+
+Only to the server the user chose: `identity.bitwarden.com` and `api.bitwarden.com`, the same two with `.eu`, or `/identity` and `/api` of a server of their
+own, which is a host and a port and nothing else. Always over HTTPS with the certificate checked; no redirect is followed. These are all the requests there are:
+
+| When | Where | What goes |
+|---|---|---|
+| Signing in, first | `POST /accounts/prelogin/password` (404: `/accounts/prelogin`) | The email. It answers what the password has to go through |
+| Signing in | `POST /connect/token` | The email, **a hash of the master password and never the password**, this PC's number, "lumbak" as its name |
+| The second step | The same | The same, and the code |
+| With an API key | The same | The key, this PC's number and "lumbak" |
+| Before each sync | The same | What was given the last time to go on being signed in, or the API key |
+| Each sync | `GET /accounts/revision-date` | What signs in. It answers when the vault last changed |
+| Only if it changed | `GET /sync` | What signs in. It answers the vault, sealed |
+
+- All of them say `User-Agent: lumbak` and also `cli`, with a version of Bitwarden's: the server answers only programs it knows, in versions that aren't old. They are
+  at the top of `door.rs`. When they get too old nobody signs in (`Fail::Changed`), and what is on the PC goes on opening.
+- **When**: as the user connects; as a vault opens or is used, if its copy is older than ten minutes; and when they ask for it. Never by itself at rest.
+- None of these changes anything in the vault. Bitwarden's list of devices has one more, "lumbak". "Forget" doesn't take it out of there: that would be to write.
+- The second steps that are only a code are here: an authenticator, a YubiKey, and a mail **when it is the account's only way**, for the server sends it by itself only then.
+  With any other the account's own API key does in its place. It replaces the signing in, and not the master password.
+- This PC's number is made at random once for each vault, and kept in its copy. It says nothing of the PC.
+
+## What each thing ends in
+
+| | |
+|---|---|
+| A wrong password with the vault on this PC | It is known here, and nothing is sent. Only if the session had ended is it tried with the server too: it may be a new one |
+| The session ended | `sign_in`: the copy goes on opening, and the password signs in again |
+| The password was changed elsewhere | The old one opens the copy until the new one signs in |
+| The account's keys were changed | It locks with the next sync, and opens with the new password. Windows Hello has to be asked for again |
+| The server wants the password to go through less than before | `Fail::Weaker`, with nothing of it sent. Only `Ask::Weaker` goes on |
+| A sync that isn't understood | The copy there was stays |
+| It locks while something is being asked | Nothing more is asked, nothing is written, and what comes is dropped |
 
 ## How the keys go
 
@@ -107,8 +145,13 @@ are, the organisations' names) and what signs in to the server. The names, passw
 
 ## When it locks
 
-When Windows locks, when the PC sleeps, when the session or lumbak ends, and after an hour without use (or 5 minutes, 15 minutes, 4 hours, or only when Windows
-locks). There is no "never". What was being opened when Windows locked doesn't open. At rest there is no timer, and with a vault open there is one.
+When Windows locks, when the PC sleeps, when the session or lumbak ends, and after an hour without use (`vault_lock`: or 5 minutes, 15 minutes, 4 hours, or only when
+Windows locks). There is no "never". What was being opened when Windows locked doesn't open. At rest there is no timer, and with a vault open there is one.
+
+The keys go in the very call in which Windows tells of it (`vaults::hears`), before the PC sleeps, also those of a vault that was being opened.
+Only a request that was already on its way keeps what it sends (the hash, the code, what signs in) until it is answered or its time is up: 20 seconds, or 120 for the vault.
+The names go when lumbak's loop next turns, right after: whoever shows them may be in the middle of it. If the PC were asleep before that, they would be in memory until it wakes, and with hibernation in its file.
+While a vault is open its keys are asked to stay out of the page file (`VirtualLock`). The names aren't.
 
 ## Windows Hello
 

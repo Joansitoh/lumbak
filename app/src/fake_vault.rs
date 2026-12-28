@@ -6,6 +6,7 @@
 //! it wants a new sign-in, one after another.
 use crate::bar::vault_view::Holds;
 use lumbak_core::vault::{Ask, Entry, Fail, Field, Held, Kind, Secret, Stage, Step, Told};
+use lumbak_platform::hello::Click;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -134,7 +135,7 @@ impl Fake {
 impl Holds for Fake {
     fn told(&self) -> Vec<Told> { self.told.clone() }
 
-    fn asks(&mut self, id: u32, what: Ask) {
+    fn asks(&mut self, id: u32, what: Ask, _: Option<Click>) {
         let right = |secret: &Secret, is: &str| if secret.text() == is { None } else { Some(Fail::Wrong) };
         let steps = |wants: &str| Some(match wants {
             "step" => Step::Authenticator,
@@ -188,7 +189,9 @@ impl Holds for Fake {
                 one.hello = Some(on);
                 return;
             }
-            Ask::Unlock(password) => Then::Opens(id, right(&password, MASTER)),
+            // (With "weaker" it wants the password to go through less, and to be told that it was the user.)
+            Ask::Unlock(password) if password.text() == "weaker" => Then::Opens(id, Some(Fail::Weaker)),
+            Ask::Unlock(password) | Ask::Weaker(password) => Then::Opens(id, right(&password, MASTER)),
             Ask::Hello => Then::Opens(id, None),
             Ask::Check(password) => Then::Checked(id, password.text() == MASTER),
             Ask::Sync => Then::Brought(id),
@@ -222,6 +225,8 @@ impl Holds for Fake {
             let open = Stage::Open { as_of: lumbak_platform::ai::now() as u64, sign_in: false };
             self.told[n] = match then {
                 Then::Opens(_, None) => self.opened(one),
+                // (It was open, and wanted a new sign-in.)
+                Then::Opens(_, fail) if one.held.is_some() => Told { stage: Stage::Open { as_of: lumbak_platform::ai::now() as u64, sign_in: true }, fail, ..one },
                 Then::Opens(_, fail) => Told { stage: Stage::Locked { hello: one.hello == Some(true) }, fail, ..one },
                 Then::Checked(_, right) => Told { stage: open, checked: right, fail: (!right).then_some(Fail::Wrong), ..one },
                 _ => {

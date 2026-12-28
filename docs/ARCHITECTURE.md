@@ -654,6 +654,11 @@ server and what its answers mean (`imap`), what a message's header says (`header
 - *Outlook.com, Hotmail and Microsoft 365 can't be added*: they only take a sign-in on Microsoft's page, for which lumbak would have to be registered there.
 - `--fake-mail` plays all of it with made-up people in some 40 s, a message opened in the subview among it, and says on stderr only how many. No trial reads a real mailbox nor looks at a password.
 
+**The passwords.** (The engine: nothing shows it yet.) `core::vault` has the keys, the items, what is asked of a server and when one locks; `platform` carries it, and has the copy and
+Windows Hello; `app/src/vaults.rs` holds the vaults. It is asked with `ask`, `used` and `choose`, and says how they are with `told`, after each `came` (`WM_VAULT`, or its timer). The page has it as a `Holds`, in which the one being connected is 0.
+Each thing asked has a thread that ends with it: at rest there is none, nor a timer with every vault locked. What locks them is told to `vaults::hears` from the window's procedure itself.
+What is sent, to where, and the rules it keeps are in `docs/PASSWORDS.md`.
+
 **The peripherals' pill.** `platform::devices` finds what is connected and asks each its battery in the ways v1 found, one after another: Windows' own
 word for what is by Bluetooth, the standard reports, and a file for each maker's own (`devices/brands`). `app/src/devices.rs` says when,
 `core::devices` which go on the pill and in what order, and `app/src/bar/devices.rs` shows them.

@@ -3,8 +3,8 @@
 //! What the server answered is kept as it came: its secrets are encrypted already, by the account's own keys. But not how many there are, nor
 //! the email, nor what signs in to the server, so it is all sealed again, whole, with Windows' key for this user (DPAPI). Any program of the same
 //! user can undo that second one: it is for a disk that is stolen and a folder that is copied, and the first is what keeps the secrets.
-use crate::hello::Key;
 use lumbak_core::store;
+use lumbak_core::vault::ciphers::Raw;
 use lumbak_core::vault::{Fail, Secret, Server, wipe};
 use std::io::{self, ErrorKind, Read};
 use std::path::Path;
@@ -33,6 +33,11 @@ pub struct Kept {
     pub session: Option<Secret>,
     /// What `hello::start` gave.
     pub hello: Option<Vec<u8>>,
+}
+
+/// Whether there is one in that folder, opens or not.
+pub fn there(dir: &Path) -> bool {
+    dir.join(FILE).exists()
 }
 
 /// The copy in that folder. None: there is none. [`Fail::Broken`]: it doesn't open, and was set aside if it could be read at all.
@@ -110,17 +115,17 @@ fn sealed(kept: &Kept) -> Option<Vec<u8>> {
         kept.hello.as_deref().unwrap_or_default(),
     ];
     // (Made as long as it will be: growing, it would leave pieces of itself behind.)
-    let mut plain = Key::with_room(parts.iter().map(|part| 4 + part.len()).sum());
+    let mut plain = Raw::new(Vec::with_capacity(parts.iter().map(|part| 4 + part.len()).sum()));
     for part in parts {
-        plain.push(&u32::try_from(part.len()).ok()?.to_le_bytes());
-        plain.push(part);
+        plain.add(&u32::try_from(part.len()).ok()?.to_le_bytes());
+        plain.add(part);
     }
-    Some([HEAD, windows_seals(plain.bytes())?.bytes()].concat())
+    Some([HEAD, &windows_seals(&plain)?[..]].concat())
 }
 
 fn opened(file: &[u8]) -> Option<Kept> {
     let plain = windows_opens(file.strip_prefix(HEAD).filter(|_| file.len() <= MOST)?)?;
-    let mut rest = plain.bytes();
+    let mut rest = &plain[..];
     let mut part = || {
         let (long, after) = rest.split_first_chunk::<4>()?;
         let (part, after) = after.split_at_checked(u32::from_le_bytes(*long) as usize)?;
@@ -146,14 +151,14 @@ fn opened(file: &[u8]) -> Option<Kept> {
 
 // ---- Windows' key for this user
 
-fn windows_seals(plain: &[u8]) -> Option<Key> {
+fn windows_seals(plain: &[u8]) -> Option<Raw> {
     let mut out = CRYPT_INTEGER_BLOB::default();
     // (What it is called would be written in clear: it has no name.)
     unsafe { CryptProtectData(&blob(plain)?, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) }.ok()?;
     Some(taken(out))
 }
 
-fn windows_opens(sealed: &[u8]) -> Option<Key> {
+fn windows_opens(sealed: &[u8]) -> Option<Raw> {
     let mut out = CRYPT_INTEGER_BLOB::default();
     unsafe { CryptUnprotectData(&blob(sealed)?, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) }.ok()?;
     Some(taken(out))
@@ -165,13 +170,13 @@ fn blob(of: &[u8]) -> Option<CRYPT_INTEGER_BLOB> {
 }
 
 /// What Windows gave, that is left clear and given back.
-fn taken(out: CRYPT_INTEGER_BLOB) -> Key {
+fn taken(out: CRYPT_INTEGER_BLOB) -> Raw {
     if out.pbData.is_null() {
-        return Key::new(Vec::new());
+        return Raw::default();
     }
     unsafe {
         let bytes = slice::from_raw_parts_mut(out.pbData, out.cbData as usize);
-        let key = Key::new(bytes.to_vec());
+        let key = Raw::new(bytes.to_vec());
         wipe(bytes);
         LocalFree(Some(HLOCAL(ptr::from_mut(bytes).cast())));
         key
@@ -330,13 +335,13 @@ mod tests {
     /// Sealed as it should, by a program of the same user, and with something else inside.
     #[test]
     fn what_is_inside_is_not_believed() {
-        let file = |plain: &[u8]| [HEAD, windows_seals(plain).unwrap().bytes()].concat();
+        let file = |plain: &[u8]| [HEAD, &windows_seals(plain).unwrap()[..]].concat();
         let good = windows_opens(&sealed(&made_up()).unwrap()[HEAD.len()..]).unwrap();
-        assert!(opened(&file(good.bytes())).is_some());
-        for at in 0..good.bytes().len() {
-            assert!(opened(&file(&good.bytes()[..at])).is_none(), "cut at {at}");
+        assert!(opened(&file(&good)).is_some());
+        for at in 0..good.len() {
+            assert!(opened(&file(&good[..at])).is_none(), "cut at {at}");
         }
-        assert!(opened(&file(&[good.bytes(), &[0]].concat())).is_none(), "something more at the end");
+        assert!(opened(&file(&[&good[..], &[0]].concat())).is_none(), "something more at the end");
         assert!(opened(&file(&[0xFF; 64])).is_none(), "a part longer than there is");
     }
 

@@ -7,6 +7,7 @@ use super::cbor::{self, Cbor};
 use super::ciphers::{Ciphers, Raw};
 use super::{Entry, Fail, Field, Held, Kind, Secret, wipe};
 use crate::json::Json;
+use std::sync::{PoisonError, RwLock};
 
 /// What a server may send, at most.
 const LONG: usize = 64 << 20;
@@ -27,8 +28,8 @@ const IDENTITY: Parts = &[
 /// A vault that is open.
 pub struct Opened {
     with: &'static dyn Ciphers,
-    /// The user's, and then each organisation's.
-    keys: Vec<Key>,
+    /// The user's, and then each organisation's. None is left once it is [shut](Opened::shut).
+    keys: RwLock<Vec<Key>>,
     entries: Vec<Entry>,
     kept: Vec<Kept>,
 }
@@ -62,18 +63,19 @@ impl Opened {
         let yes = |json: Json, name: &str| json.get(name).and_then(Json::flag) == Some(true);
         let premium = yes(profile, "premium") || yes(profile, "premiumFromOrganization");
 
-        let wrapped = profile.at(&["accountKeys", "publicKeyEncryptionKeyPair", "wrappedPrivateKey"]).and_then(Json::text).or_else(|| profile.get("privateKey")?.text());
-        let private = wrapped.and_then(|w| user.private(with, &w).ok());
-        let mut opened = Opened { with, keys: vec![user], entries: Vec::new(), kept: Vec::new() };
+        let private = private(profile).and_then(|w| user.private(with, &w).ok());
+        let mut keys = vec![user];
+        let mut opened = Opened { with, keys: RwLock::default(), entries: Vec::new(), kept: Vec::new() };
         // Whose each organisation's items are, and whether it has codes.
         let mut theirs = Vec::new();
         for one in profile.get("organizations").into_iter().flat_map(Json::items).take(1000) {
             let key = one.get("key").and_then(Json::text).zip(private.as_ref()).and_then(|(sealed, private)| Key::shared(with, private, &sealed).ok());
             if let (Some(id), Some(key)) = (one.get("id").and_then(Json::text), key) {
-                theirs.push((id, opened.keys.len(), yes(one, "useTotp")));
-                opened.keys.push(key);
+                theirs.push((id, keys.len(), yes(one, "useTotp")));
+                keys.push(key);
             }
         }
+        keys.iter().for_each(|key| key.stays(with));
         for item in items.items().filter(|item| item.get("deletedDate").is_none_or(Json::is_null)).take(ITEMS) {
             let owner = match item.get("organizationId").filter(|id| !id.is_null()) {
                 None => Some((0, premium)),
@@ -82,7 +84,7 @@ impl Opened {
             let mut entry = blank();
             entry.favourite = yes(item, "favorite");
             entry.again = item.get("reprompt").and_then(Json::number).is_some_and(|n| n != 0.0);
-            let kept = owner.and_then(|(owner, codes)| opened.item(item, owner, codes, &mut entry));
+            let kept = owner.and_then(|(owner, codes)| opened.item(item, &keys, owner, codes, &mut entry));
             if kept.is_none() {
                 // (Its name stays if it did open: it says which one it is.)
                 let name = std::mem::take(&mut entry.name);
@@ -92,14 +94,31 @@ impl Opened {
             opened.entries.push(entry);
             opened.kept.push(kept.unwrap_or_default());
         }
+        opened.keys = RwLock::new(keys);
         Ok(opened)
     }
 
-    fn item(&self, item: Json, owner: usize, codes: bool, entry: &mut Entry) -> Option<Kept> {
+    /// Whether that is still the user's key, in what the server sends now. [`Fail::Wrong`]: they have another.
+    pub fn fits(with: &dyn Ciphers, sync: &str, user: &Key) -> Result<(), Fail> {
+        let private = Json::of(sync).and_then(|sync| private(sync.get("profile")?)).ok_or(Fail::Changed)?;
+        user.private(with, &private).map(|_| ())
+    }
+
+    /// The user's key, to be sealed by something else or to read a newer sync. None: it is shut.
+    pub fn key(&self) -> Option<Raw> {
+        self.keys.read().unwrap_or_else(PoisonError::into_inner).first().map(Key::out)
+    }
+
+    /// Its keys are gone, whoever else has it: nothing more of it opens. (Its names go when the last one lets go of it.)
+    pub fn shut(&self) {
+        self.keys.write().unwrap_or_else(PoisonError::into_inner).clear();
+    }
+
+    fn item(&self, item: Json, keys: &[Key], owner: usize, codes: bool, entry: &mut Entry) -> Option<Kept> {
         let text = |json: Json, name: &str| json.get(name).filter(|v| !v.is_null()).map(|v| v.text().ok_or(()));
         let mut kept = Kept { owner, own: text(item, "key").transpose().ok()?, seen: item.get("viewPassword").and_then(Json::flag) != Some(false), how: How::Not };
         let kind = kind(item.get("type")?.number()?);
-        let own = self.own(&kept);
+        let own = self.own(keys, &kept);
         let whole = text(item, "data").and_then(Result::ok);
         let Some(whole) = whole.as_deref().and_then(Json::of).filter(|data| data.get("format_version").is_some()) else {
             // (One with no name comes in some other way, that isn't read here.)
@@ -122,8 +141,8 @@ impl Opened {
     }
 
     /// What opens what is in it.
-    fn own(&self, kept: &Kept) -> Option<Own<'_>> {
-        let owner = self.keys.get(kept.owner)?;
+    fn own<'a>(&self, keys: &'a [Key], kept: &Kept) -> Option<Own<'a>> {
+        let owner = keys.get(kept.owner)?;
         match &kept.own {
             Some(own) => owner.key(self.with, own).ok().map(Own::Its),
             None => Some(Own::Owners(owner)),
@@ -131,7 +150,7 @@ impl Opened {
     }
 
     fn clear(&mut self) {
-        self.keys.clear();
+        self.shut();
         self.kept.clear();
         self.entries.iter_mut().for_each(forget);
         self.entries.clear();
@@ -172,7 +191,8 @@ impl Held for Opened {
             Field::Notes => entry.notes,
             Field::Extra(at) => at < entry.extras.len(),
         };
-        let key = self.own(kept).filter(|_| there)?;
+        let keys = self.keys.read().unwrap_or_else(PoisonError::into_inner);
+        let key = self.own(&keys, kept).filter(|_| there)?;
         match &kept.how {
             How::Not => None,
             How::Apart(all) => key.as_ref().text(self.with, all.iter().find(|(f, _)| *f == field)?.1.text()).ok(),
@@ -186,6 +206,11 @@ impl Held for Opened {
             }
         }
     }
+}
+
+/// The user's private key as the server has it, sealed.
+fn private(profile: Json) -> Option<String> {
+    profile.at(&["accountKeys", "publicKeyEncryptionKeyPair", "wrappedPrivateKey"]).and_then(Json::text).or_else(|| profile.get("privateKey")?.text())
 }
 
 fn blank() -> Entry {
@@ -404,7 +429,7 @@ mod tests {
         let mut open = opened(r#"{"profile":{},"ciphers":[{"type":1}]}"#).unwrap_or_else(|_| panic!("not read"));
         open.entries[0] = Entry { name: "a made up name".into(), sites: vec!["https://example.com".into()], extras: vec![("PIN".into(), true)], ..blank() };
         open.clear();
-        assert!(open.keys.is_empty() && open.kept.is_empty() && open.entries.is_empty());
+        assert!(open.key().is_none() && open.kept.is_empty() && open.entries.is_empty());
     }
 
     #[test]

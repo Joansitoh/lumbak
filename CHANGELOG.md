@@ -12,6 +12,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Eleven more templates for the Start menu, and each brings its own width: from a narrow column to one as wide as the screen lets it.
 - A task view of lumbak's own for Win+Tab: every window flies from where it is to its place, each on its monitor, and back when you choose one. Type to find a window, close it with its X or the middle button, and go to another desktop from the top. Turn it on in the settings, under Alt + Tab.
 - An open message can be marked as read or unread, archived or moved to the bin without leaving the mail.
+- Your Bitwarden in the quick settings: search it, copy a user, a password or a code, make new passwords, and open it with your master password or with Windows Hello. It only reads: lumbak never changes your vault. The Passwords button is among those you can add to the panel, and Settings says when it locks by itself.
 
 ### Improved
 

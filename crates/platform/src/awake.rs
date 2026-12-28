@@ -21,6 +21,11 @@ pub fn now() -> bool {
     !LOCKED.load(Relaxed) && !DARK.load(Relaxed)
 }
 
+/// Windows is locked, whatever the screen does.
+pub fn locked() -> bool {
+    LOCKED.load(Relaxed)
+}
+
 /// Call `changed` when [`now`] may say another thing. It may run on a thread of Windows' and must only post a
 /// message. Call this on a thread that has a message loop for as long as the program lives: Windows tells of
 /// the lock through a window, which is made here and never shows. An error: one of the two isn't told, and

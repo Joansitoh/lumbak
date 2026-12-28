@@ -35,6 +35,17 @@ pub enum After {
 impl After {
     pub const ALL: [After; 5] = [After::Minutes5, After::Minutes15, After::Hour, After::Hours4, After::Windows];
 
+    /// As the settings have it.
+    pub fn name(self) -> &'static str {
+        match self {
+            After::Minutes5 => "5m",
+            After::Minutes15 => "15m",
+            After::Hour => "1h",
+            After::Hours4 => "4h",
+            After::Windows => "windows",
+        }
+    }
+
     pub fn long(self) -> Option<Duration> {
         let minutes = match self {
             After::Minutes5 => 5,

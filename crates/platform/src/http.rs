@@ -1,7 +1,9 @@
-//! One question to a server, over HTTPS, and all of its answer. For the updater and for the AI widget.
+//! One question to a server, over HTTPS, and all of its answer. For the updater, the AI widget and the vaults of passwords.
 //!
 //! WinHTTP and not `Windows.Web.Http`: it can simply be waited for, on a thread with no COM; it says itself how redirects
 //! go and gives the bytes as they come, to stop at the ceiling. Everything here blocks: on a thread of its own.
+use lumbak_core::vault::ciphers::Raw;
+use lumbak_core::vault::wipe_units;
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
 use windows::Win32::Networking::WinHttp::{
@@ -40,10 +42,23 @@ pub(crate) fn address(url: &str) -> Option<(&str, u16, &str)> {
 /// The header that WinHTTP writes itself, from what it was opened with.
 const AGENT: &str = "User-Agent";
 
-/// The headers as they are sent. None: one has in it what would end it and begin another.
+/// The headers as they are sent. None: one has in it what would end it and begin another. (One may be a key: it is made with room for all of it,
+/// for no piece to be left behind.)
 pub(crate) fn lines(headers: &[(&str, &str)]) -> Option<String> {
     let plain = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_graphic() || b == b' ');
-    headers.iter().all(|(name, value)| plain(name) && plain(value)).then(|| headers.iter().filter(|(name, _)| *name != AGENT).map(|(name, value)| format!("{name}: {value}\r\n")).collect())
+    headers.iter().all(|(name, value)| plain(name) && plain(value)).then(|| {
+        let sent: Vec<&str> = headers.iter().filter(|(name, _)| *name != AGENT).flat_map(|(name, value)| [*name, ": ", *value, "\r\n"]).collect();
+        sent.concat()
+    })
+}
+
+/// Text as Windows has it, cleared once done with.
+struct Units(Vec<u16>);
+
+impl Drop for Units {
+    fn drop(&mut self) {
+        wipe_units(&mut self.0);
+    }
 }
 
 /// WinHTTP's handles, closed when dropped.
@@ -70,11 +85,25 @@ pub fn get(url: &str, headers: &[(&str, &str)], most: usize, within: Duration) -
 
 /// The same, with something to say: a `body` makes it a POST, which goes nowhere else either.
 pub fn ask(url: &str, headers: &[(&str, &str)], body: Option<&str>, most: usize, within: Duration) -> Result<Vec<u8>, Fail> {
+    match said(url, headers, body, most, within)? {
+        (200, answer) => Ok(answer.bare()),
+        (status, _) => Err(Fail::Answer(status)),
+    }
+}
+
+/// What a server says with something else than 200 is short.
+const REFUSAL: usize = 64 << 10;
+
+/// The same, with whatever the server says: its status and its answer, which for some is in the body of a 400. **All that is ours of it is wiped**: what is sent and
+/// what comes. (What Windows keeps of it while it goes is Windows'.)
+pub fn said(url: &str, headers: &[(&str, &str)], body: Option<&str>, most: usize, within: Duration) -> Result<(u32, Raw), Fail> {
     let (host, port, path) = address(url).ok_or(Fail::Wrong)?;
     // (Some servers only answer a program of their own.)
     let agent = headers.iter().find(|(name, _)| *name == AGENT).map_or("lumbak", |h| h.1);
-    let headers: Vec<u16> = lines(headers).ok_or(Fail::Wrong)?.encode_utf16().collect();
-    let stays = !headers.is_empty() || body.is_some();
+    let lines = Raw::new(lines(headers).ok_or(Fail::Wrong)?.into_bytes());
+    // (Plain letters, one unit each: it doesn't grow either.)
+    let headers = Units(lines.iter().map(|b| u16::from(*b)).collect());
+    let stays = !headers.0.is_empty() || body.is_some();
     let lost = |_| Fail::Unreachable;
     let end = Instant::now() + within;
     unsafe {
@@ -87,26 +116,24 @@ pub fn ask(url: &str, headers: &[(&str, &str)], body: Option<&str>, most: usize,
         set(WINHTTP_OPTION_REDIRECT_POLICY, if stays { WINHTTP_OPTION_REDIRECT_POLICY_NEVER } else { WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP })?;
         set(WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION)?;
         let long = body.map_or(0, str::len) as u32;
-        WinHttpSendRequest(request.0, Some(&headers[..]).filter(|h| !h.is_empty()), body.map(|b| b.as_ptr().cast()), long, long, 0).map_err(lost)?;
+        WinHttpSendRequest(request.0, Some(&headers.0[..]).filter(|h| !h.is_empty()), body.map(|b| b.as_ptr().cast()), long, long, 0).map_err(lost)?;
         WinHttpReceiveResponse(request.0, std::ptr::null_mut()).map_err(lost)?;
         let (mut status, mut size) = (0u32, 4u32);
         let what = WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER;
         WinHttpQueryHeaders(request.0, what, PCWSTR::null(), Some((&raw mut status).cast()), &mut size, std::ptr::null_mut()).map_err(lost)?;
-        if status != 200 {
-            return Err(Fail::Answer(status));
-        }
+        let most = if status == 200 { most } else { most.min(REFUSAL) };
         // (One cut short needs no word of its own: whoever asked looks at what came.)
-        let (mut all, mut part) = (Vec::new(), vec![0u8; 64 << 10]);
+        let (mut all, mut part) = (Raw::default(), Raw::new(vec![0u8; 64 << 10]));
         loop {
             let mut read = 0;
-            WinHttpReadData(request.0, part.as_mut_ptr().cast(), part.len() as u32, &mut read).map_err(lost)?;
+            WinHttpReadData(request.0, part.whole().as_mut_ptr().cast(), part.len() as u32, &mut read).map_err(lost)?;
             if read == 0 {
-                return Ok(all);
+                return Ok((status, all));
             }
-            all.extend_from_slice(&part[..read as usize]);
-            if all.len() > most {
+            if all.len() + read as usize > most {
                 return Err(Fail::TooBig);
             }
+            all.grow(&part[..read as usize]);
             if Instant::now() > end {
                 return Err(Fail::Unreachable);
             }
