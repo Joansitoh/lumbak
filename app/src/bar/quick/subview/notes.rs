@@ -435,6 +435,7 @@ impl Bar {
         match self.quick.view {
             Some(Tile::Notes) if self.three() => WIDE_OPEN,
             Some(Tile::Agenda) if self.halves() => agenda::OPEN,
+            Some(Tile::Vault) => self.quick.vault.cols.wide(),
             _ => WIDE,
         }
     }

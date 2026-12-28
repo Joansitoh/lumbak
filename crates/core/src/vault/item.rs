@@ -5,14 +5,18 @@
 use super::bitwarden::Key;
 use super::cbor::{self, Cbor};
 use super::ciphers::{Ciphers, Raw};
-use super::{Entry, Fail, Field, Held, Kind, Secret, wipe};
+use super::{Entry, Fail, Field, Held, Kind, Place, Secret, Sort, wipe};
 use crate::json::Json;
+use std::collections::HashMap;
 use std::sync::{PoisonError, RwLock};
 
 /// What a server may send, at most.
 const LONG: usize = 64 << 20;
 const ITEMS: usize = 50_000;
 const EXTRAS: usize = 500;
+/// How many folders, and collections of all the organisations; and how many of these one item may be in.
+const PLACES: usize = 5_000;
+const WITHIN: usize = 50;
 
 /// How the parts of what isn't a login are called in the format, how they are shown, and whether they are hidden.
 type Parts = &'static [(&'static str, &'static str, bool)];
@@ -31,6 +35,7 @@ pub struct Opened {
     /// The user's, and then each organisation's. None is left once it is [shut](Opened::shut).
     keys: RwLock<Vec<Key>>,
     entries: Vec<Entry>,
+    places: Vec<Place>,
     kept: Vec<Kept>,
 }
 
@@ -65,21 +70,49 @@ impl Opened {
 
         let private = private(profile).and_then(|w| user.private(with, &w).ok());
         let mut keys = vec![user];
-        let mut opened = Opened { with, keys: RwLock::default(), entries: Vec::new(), kept: Vec::new() };
-        // Whose each organisation's items are, and whether it has codes.
+        let mut opened = Opened { with, keys: RwLock::default(), entries: Vec::new(), places: Vec::new(), kept: Vec::new() };
+        // Which of the places has that number of the server's. (One whose name doesn't open isn't there: what is in it is, all the same.)
+        let mut known: HashMap<(Sort, String), usize> = HashMap::new();
+        let mut place = |places: &mut Vec<Place>, sort, json: Json, name: Option<Secret>, of| {
+            if let Some((id, name)) = json.get("id").and_then(Json::text).zip(name.filter(|name| !name.text().is_empty())) {
+                known.insert((sort, id), places.len());
+                places.push(Place { sort, name: name.text().to_owned(), of });
+            }
+        };
+        // Whose each organisation's items are, and whether it has codes; and which place it is.
         let mut theirs = Vec::new();
         for one in profile.get("organizations").into_iter().flat_map(Json::items).take(1000) {
             let key = one.get("key").and_then(Json::text).zip(private.as_ref()).and_then(|(sealed, private)| Key::shared(with, private, &sealed).ok());
             if let (Some(id), Some(key)) = (one.get("id").and_then(Json::text), key) {
-                theirs.push((id, keys.len(), yes(one, "useTotp")));
+                let at = opened.places.len();
+                // (Its name isn't sealed.)
+                place(&mut opened.places, Sort::Organisation, one, one.get("name").and_then(Json::text).map(Secret::new), None);
+                theirs.push((id, keys.len(), yes(one, "useTotp"), (opened.places.len() > at).then_some(at)));
                 keys.push(key);
             }
         }
+        let list = |name: &str| sync.get(name).into_iter().flat_map(Json::items).take(PLACES);
+        let named = |json: Json, key: &Key| key.text(with, &json.get("name")?.text()?).ok();
+        for one in list("folders") {
+            place(&mut opened.places, Sort::Folder, one, named(one, &keys[0]), None);
+        }
+        for one in list("collections") {
+            let of = one.get("organizationId").and_then(Json::text).and_then(|id| theirs.iter().find(|(of, ..)| *of == id));
+            if let Some((_, key, _, at)) = of {
+                place(&mut opened.places, Sort::Collection, one, named(one, &keys[*key]), *at);
+            }
+        }
+        let within = |item: Json| -> Vec<usize> {
+            let one = |sort, id: Option<Json>| known.get(&(sort, id?.text()?)).copied();
+            let shared = item.get("collectionIds").into_iter().flat_map(Json::items).take(WITHIN);
+            let all = [one(Sort::Folder, item.get("folderId")), one(Sort::Organisation, item.get("organizationId"))];
+            all.into_iter().flatten().chain(shared.filter_map(|id| one(Sort::Collection, Some(id)))).collect()
+        };
         keys.iter().for_each(|key| key.stays(with));
         for item in items.items().filter(|item| item.get("deletedDate").is_none_or(Json::is_null)).take(ITEMS) {
             let owner = match item.get("organizationId").filter(|id| !id.is_null()) {
                 None => Some((0, premium)),
-                Some(id) => id.text().and_then(|id| theirs.iter().find(|(of, ..)| *of == id)).map(|(_, at, codes)| (*at, premium || *codes)),
+                Some(id) => id.text().and_then(|id| theirs.iter().find(|(of, ..)| *of == id)).map(|(_, at, codes, _)| (*at, premium || *codes)),
             };
             let mut entry = blank();
             entry.favourite = yes(item, "favorite");
@@ -91,6 +124,7 @@ impl Opened {
                 forget(&mut entry);
                 entry = Entry { name, kind: Kind::Unread, ..blank() };
             }
+            entry.places = within(item);
             opened.entries.push(entry);
             opened.kept.push(kept.unwrap_or_default());
         }
@@ -154,6 +188,7 @@ impl Opened {
         self.kept.clear();
         self.entries.iter_mut().for_each(forget);
         self.entries.clear();
+        self.places.drain(..).for_each(|place| wipe(&mut place.name.into_bytes()));
     }
 }
 
@@ -180,6 +215,10 @@ impl Drop for Opened {
 impl Held for Opened {
     fn entries(&self) -> &[Entry] {
         &self.entries
+    }
+
+    fn places(&self) -> &[Place] {
+        &self.places
     }
 
     fn open(&self, entry: usize, field: Field) -> Option<Secret> {
@@ -214,7 +253,7 @@ fn private(profile: Json) -> Option<String> {
 }
 
 fn blank() -> Entry {
-    Entry { kind: Kind::Unread, name: String::new(), user: String::new(), sites: Vec::new(), password: false, code: false, notes: false, extras: Vec::new(), passkey: false, favourite: false, again: false }
+    Entry { kind: Kind::Unread, name: String::new(), user: String::new(), sites: Vec::new(), password: false, code: false, notes: false, extras: Vec::new(), passkey: false, favourite: false, again: false, places: Vec::new() }
 }
 
 fn forget(entry: &mut Entry) {

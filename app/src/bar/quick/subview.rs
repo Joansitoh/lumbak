@@ -22,6 +22,7 @@ use lumbak_compose::{Roll, View};
 use lumbak_core::quick::{NETWORK, NETWORKS};
 use lumbak_core::settings::Widget;
 use lumbak_core::subview::{rolled, seen, within};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 /// How far to a side one goes, and from where the other comes.
 pub(super) const SLIDES: f32 = 28.0;
@@ -99,6 +100,8 @@ enum Content {
 }
 
 pub(super) struct Body {
+    /// Which one it is, of all there have been.
+    n: u32,
     of: Tile,
     wide: f32,
     /// Of the light in its cards.
@@ -155,7 +158,8 @@ impl Body {
             stand(&rows)?;
             Content::Rows(rows, Vec::new())
         };
-        Ok(Body { of, wide, accent: raised, content, roll, long: 0.0, shown: 0.0, more: 0.0, spots: Vec::new(), asked: false, view })
+        static MADE: AtomicU32 = AtomicU32::new(0);
+        Ok(Body { n: MADE.fetch_add(1, Relaxed), of, wide, accent: raised, content, roll, long: 0.0, shown: 0.0, more: 0.0, spots: Vec::new(), asked: false, view })
     }
 
     /// The pointer is on that, or on none.
@@ -370,7 +374,13 @@ impl Bar {
     fn subview_as(&mut self, painter: &Painter, q: &Quick, tile: Tile) -> Result<()> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
-        let (edge, wide, high, top) = (px(EDGE), px(self.quick_wide()), px(HEAD), self.under_head());
+        if tile == Tile::Vault {
+            self.vault_columns(painter)?;
+        }
+        let arrow = if tile == Tile::Vault { self.vault_arrow() } else { 0.0 };
+        let (edge, all, high, top) = (px(EDGE), px(self.quick_wide()), px(HEAD), self.under_head());
+        // (Each column of the passwords is as wide as when there is one.)
+        let wide = if tile == Tile::Vault { px(WIDE) } else { all };
         // (What is chosen in the themes' own changes the accent under the pointer: that one tells it itself. The notes have no light in a card.)
         let accent = self.accent(false);
         let anew = self.quick.body.as_ref().is_none_or(|body| (body.of, body.wide) != (tile, wide) || body.accent != accent && !matches!(tile, Tile::Theme | Tile::Notes));
@@ -398,15 +408,19 @@ impl Bar {
         self.tell_keys(&mut body)?;
         match tile {
             Tile::Mail => self.tell_mail(painter, &mut body, seen)?,
-            Tile::Vault => self.tell_vault(painter, &mut body, seen)?,
+            Tile::Vault => self.tell_vaults(painter, &mut body, seen)?,
             _ => self.tell_rows(painter, &mut body, items(tile, q), seen)?,
         }
 
         let mut laying = Laying { stand: &self.quick.stand, old: std::mem::take(&mut self.quick.parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
         let (glyph, title, soft) = (&self.glyph, &self.title, if self.flat() { 0.0 } else { 1.0 });
-        let part = laying.piece(Key::Body(tile), Shape { x: 0.0, y: top, w: 1.0, h: 1.0, r: 0.0 }, |_| Ok(()))?;
-        if anew {
-            part.piece.surface.visual().Children()?.InsertAtTop(body.view.visual())?;
+        if tile == Tile::Vault {
+            self.vault_hosts(&mut laying, &body)?;
+        } else {
+            let part = laying.piece(Key::Body(tile), Shape { x: 0.0, y: top, w: 1.0, h: 1.0, r: 0.0 }, |_| Ok(()))?;
+            if anew {
+                part.piece.surface.visual().Children()?.InsertAtTop(body.view.visual())?;
+            }
         }
         // A button of the head, as those of the panel's foot.
         let button = |laying: &mut Laying, key: Key, x: f32, what: &str, spot: Spot| -> Result<()> {
@@ -416,7 +430,7 @@ impl Bar {
         };
         button(&mut laying, Key::Back, edge - px(8.0), "\u{E72B}", Spot::Back)?;
         let mut head = head(tile, q);
-        let end = wide - edge;
+        let end = all - edge;
         let ends = match head.aside {
             Aside::Nothing if tile == Tile::Mail => {
                 head.name = self.quick.mail.title().into();
@@ -432,7 +446,13 @@ impl Bar {
                 head.name = self.quick.vault.title();
                 self.vault_over(painter, &mut laying)?;
                 self.vault_foot(&mut laying, body.long)?;
-                end
+                if self.vault_grows() {
+                    let big = self.quick.vault.cols != vault::Cols::One;
+                    button(&mut laying, Key::Vault(vault::Bit::Press(vault::Act::Wide, big)), arrow, if big { "\u{E73F}" } else { "\u{E740}" }, Spot::Vault(vault::Act::Wide))?;
+                    arrow
+                } else {
+                    end
+                }
             }
             Aside::Nothing if tile == Tile::Keys => self.keys_head(&mut laying, q, end)?,
             Aside::Nothing => end,
@@ -463,7 +483,12 @@ impl Bar {
     fn view_around(&self) -> (f32, f32, f32) {
         let px = |v: f32| self.px(v);
         let foot = px(EDGE) + self.view_strip();
-        let most = if matches!(self.quick.view, Some(Tile::Mail | Tile::Vault)) { px(mail::HIGH) } else { f32::MAX };
+        let most = match self.quick.view {
+            // (Seen bigger, it is as high as it was.)
+            Some(Tile::Vault) if self.quick.vault.cols != vault::Cols::One => self.quick.vault.high.min(px(mail::HIGH)),
+            Some(Tile::Mail | Tile::Vault) => px(mail::HIGH),
+            _ => f32::MAX,
+        };
         (self.quick.low.map_or(most, px).min(most).min(self.tallest()), foot, self.under_head() + foot)
     }
 
@@ -494,6 +519,7 @@ impl Bar {
         let to = rolled(body.roll.to(), 0.0, body.long, shown);
         if first { body.roll.put(to)? } else { body.roll.go(to)? }
         body.view.fades(&body.roll, body.long, shown, soft)?;
+        self.vault_settle(high)?;
         let spots = self.subview_spots();
         self.quick_settle(Told { spots, own: high, high, ..told })?;
         // (A key that is there no more isn't told of.)
@@ -515,12 +541,17 @@ impl Bar {
 
     /// What can be clicked of the subview: its head, and what shows under it.
     fn subview_spots(&self) -> Vec<(Shape, Spot)> {
-        let (mut spots, top) = (self.quick.heads.clone(), self.under_head());
-        if let Some(body) = &self.quick.body {
+        let mut spots = self.quick.heads.clone();
+        let mut of = |(x, top): (f32, f32), body: &Body| {
             spots.extend(body.spots.iter().filter_map(|(at, spot)| {
                 let (y, h) = seen((at.y, at.h), body.roll.to(), body.shown + body.more, matches!(spot, Spot::App(_) | Spot::Black))?;
-                Some((Shape { y: top + y, h, ..*at }, *spot))
+                Some((Shape { x: x + at.x, y: top + y, h, ..*at }, *spot))
             }));
+        };
+        match &self.quick.body {
+            Some(body) if body.of == Tile::Vault => self.vault_bodies(Some(body)).for_each(|(at, body)| of(at, body)),
+            Some(body) => of((0.0, self.under_head()), body),
+            None => {}
         }
         spots
     }
@@ -705,9 +736,12 @@ impl Bar {
             return Ok(false);
         }
         let by = -notches * self.px(NOTCH);
-        let Some(body) = self.quick.body.as_ref().filter(|body| body.long > body.shown) else { return Ok(false) };
+        let body = if self.vaulting() { self.vault_column(x - at.x) } else { self.quick.body.as_ref() };
+        let Some(body) = body.filter(|body| body.long > body.shown) else { return Ok(false) };
         body.roll.go(rolled(body.roll.to(), by, body.long, body.shown))?;
-        self.vault_rolls(painter)?;
+        if self.quick.body.as_ref().is_some_and(|main| main.n == body.n) {
+            self.vault_rolls(painter)?;
+        }
         self.quick.spots = self.subview_spots();
         // (Another thing is under the pointer, which hasn't moved.)
         self.quick.point(None)?;

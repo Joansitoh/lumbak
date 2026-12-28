@@ -25,6 +25,7 @@ its own, **not affiliated with Bitwarden** nor with any other. It only reads.
 | `app/src/bar/quick/subview/vault/page.rs` | How it is laid and painted |
 | `app/src/bar/quick/subview/vault/making.rs` | The page that makes something new |
 | `app/src/bar/quick/subview/vault/menu.rs` | The menu of an entry |
+| `app/src/bar/quick/subview/vault/wide.rs` | The page seen bigger: its columns, and what is in the first |
 | `app/src/fake_vault.rs` | `--fake-vault`: made-up managers |
 | `crates/core/src/vault/door.rs` | All that is ever asked of a server, and what each answer means |
 | `crates/platform/src/vaults.rs` | It carries that, and nothing else |
@@ -85,7 +86,9 @@ USER KEY --2. or 7.--> the private key --4. or 3.--> an organisation's key --> i
 - **The key says what it opens**, never the string: one of the second format doesn't open what is written as of the first.
 - A user key of the second format comes in a `2.` too, filled up past 64 bytes: that is how it is told from one of the first.
 - A text of the second format is filled up as PKCS #7 does. An item that comes whole has `{version, content}` inside, sealed for that use and no other.
-- **While it is open**, names, users, addresses and what the fields are called are plain. Passwords, notes, codes and what is in any field stay as they came, and each is
+- A folder's name is sealed by the user key and a collection's by its organisation's. They are opened as the items' names are, 5,000 of each at the most and 50 for an item, and one that doesn't open isn't there. An
+  organisation's name comes in clear.
+- **While it is open**, names, users, addresses, what the fields are called and the names of the folders and collections are plain. Passwords, notes, codes and what is in any field stay as they came, and each is
   opened by itself. An organisation can lend a login that isn't to be seen: its password, code and hidden fields aren't there.
 - What fails is a `Fail`, with nothing of what was read. `Wrong`: a MAC or a tag that isn't. `Changed`: a format, or KDF numbers, that aren't accepted. `Broken`: it isn't well written.
 - It is written from what Bitwarden publishes (their [security paper](https://bitwarden.com/help/bitwarden-security-white-paper/), their
@@ -105,6 +108,9 @@ the page knows. Until something real takes that place it is `Nobody`: nothing is
   page shut: neither how many there are nor what they are called.
 - *Between the list and an entry* its circle and its name go from one shape to the other, on the same spring both ways, and the rest fades. Turned round half way they go on from where they are and as big
   as they are (`Piece::now`, `sized`): the ones on their way back are kept until they get there (`Desk::homing`), and go at once when a vault locks.
+- *Seen bigger* it has two columns more, or one where the screen has no room for three: what can be looked at by itself (`find::shelves`, with how many each has), the list, and the page there is. The list and the page are laid by the same
+  code as in the small view and as wide, each in a `Body` that goes from one place to another with what it has (`Desk::cols`, `lays`). It stays as high as it was and its arrow where it was, for the same
+  press to make it small again. A shelf is known by a number that says nothing without this run's key, as an entry's; its name is painted from the vault, and all of it goes when the vault locks, for with none open there is only the small view.
 - *The menu of an entry* (the right button on its row or on its page, or the menu key) is the bar's own (`bar/menu.rs`), with only what that entry has. What it carries is which entry and which field,
   never what is in it; its words are wiped as it goes, and it goes when the vault locks. An entry that asks for the master password again has only its user copied before it, and the names of its own fields aren't told.
 - *What is made* comes only from Windows' own generator, with the draws that would favour some characters thrown away; the test counts them. Each kind of character asked for is there, and as many digits and

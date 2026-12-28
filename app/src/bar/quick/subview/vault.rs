@@ -10,9 +10,11 @@
 mod making;
 mod menu;
 mod page;
+mod wide;
 
 pub use making::{Set, recipe};
 pub(in crate::bar) use page::Bit;
+pub(in crate::bar) use wide::Cols;
 
 use super::form::{CORNER, HUES, IN, WARNS};
 use super::*;
@@ -20,7 +22,7 @@ use lumbak_core::field::{Field as Line, Way};
 use lumbak_core::mail::told::{hue, letter};
 use lumbak_core::pill::Code;
 use lumbak_core::vault::lock::After;
-use lumbak_core::vault::find::{self, At, Group, Index};
+use lumbak_core::vault::find::{self, At, Group, Index, Only, Shelf};
 use lumbak_core::vault::{Ask, COPIED, Entry as Item, Fail, Field, Held, Kind as Of, Secret, Server, Stage, Step, Told as Vault, make};
 use lumbak_core::vault::make::{Recipe, What};
 use lumbak_platform::hello::Click;
@@ -176,6 +178,9 @@ pub enum Act {
     Sync,
     Lock,
     Vaults,
+    /// It is seen bigger, or as it was; and then, only those in the list.
+    Wide,
+    Shelf(Only),
     /// That vault goes from this PC, at the second press.
     Forget(u32),
     /// To connect one.
@@ -196,7 +201,7 @@ impl Act {
             Act::Sync => say("Update now", "Actualizar ahora"),
             Act::Lock => say("Lock", "Cerrar con llave"),
             Act::Vaults => say("Your managers", "Tus gestores"),
-
+            Act::Wide => say("Bigger or smaller", "Más grande o más pequeño"),
             _ => return None,
         })
     }
@@ -269,6 +274,15 @@ struct Laid {
     page: Page,
     /// The entry that was open.
     open: Option<u64>,
+}
+
+/// What is known of a column from one time to the next: as `Desk`'s own of the same names, which are those of the one being laid.
+#[derive(Default)]
+struct Strip {
+    laid: Option<Laid>,
+    at: f32,
+    trail: Option<(page::Span, f32, Instant)>,
+    homing: Vec<Part>,
 }
 
 /// How the user's vaults are, all of them: nothing of what they are called or have.
@@ -359,6 +373,16 @@ pub(in crate::bar) struct Desk {
     trail: Option<(page::Span, f32, Instant)>,
     /// The circle and the name of the entry that was left, on their way to its row; gone a moment after (`Bar::tidy`).
     homing: Vec<Part>,
+    /// The user wants it bigger; how high it was then, px; the columns there are; whether the one of the page is being laid, and what is known
+    /// of the one that isn't.
+    wide: bool,
+    pub(in crate::bar::quick::subview) high: f32,
+    pub(in crate::bar::quick::subview) cols: Cols,
+    side: bool,
+    other: Strip,
+    /// What the list has; and all it could.
+    only: Only,
+    shelves: Vec<Shelf>,
     /// How they all are, for the tile, which says it with the page shut too: none, before anybody has told.
     pub(in crate::bar::quick) lock: Option<Locked>,
     /// What the pill offers, which is of use though the page is shut: the entry whose password was copied, and its digits.
@@ -408,6 +432,13 @@ impl Default for Desk {
             rolls: false,
             trail: None,
             homing: Vec::new(),
+            wide: false,
+            high: 0.0,
+            cols: Cols::One,
+            side: false,
+            other: Strip::default(),
+            only: Only::All,
+            shelves: Vec::new(),
             lock: None,
             offer: None,
             pill: None,
@@ -446,6 +477,7 @@ impl Desk {
     /// What was going back to its row has got there.
     pub fn tidies(&mut self) {
         self.homing.clear();
+        self.other.homing.clear();
     }
 
     /// The user's own: not the one that is being connected.
@@ -631,7 +663,7 @@ impl Desk {
     /// What is searched for is found again. (Only then does the order change: one just used goes to the top the next time, not from
     /// under the pointer.)
     fn search(&mut self) {
-        self.found = LATELY.with_borrow(|lately| self.index.find(self.query.text(), lately));
+        self.found = LATELY.with_borrow(|lately| self.index.find(self.query.text(), lately, self.only));
         self.chosen = self.chosen.min(self.found.len().saturating_sub(1));
     }
 
@@ -675,10 +707,14 @@ impl Desk {
         self.heard = true;
         if others {
             // (What is left of one that is locked goes here: its index, and what was found in it.)
-            let open: Vec<(u32, &[Item])> = self.told.iter().filter_map(|one| Some((one.id, one.held.as_ref()?.entries()))).collect();
+            let open: Vec<find::Open> = self.told.iter().filter_map(|one| one.held.as_ref().map(|held| (one.id, held.entries(), held.places()))).collect();
             self.index = Index::new(&open, &SEED);
+            self.shelves = find::shelves(&open, &self.index, &SEED);
+            if !self.shelves.iter().any(|shelf| shelf.only == self.only) {
+                self.only = Only::All;
+            }
             self.epoch = self.epoch.wrapping_add(1);
-            self.homing.clear();
+            self.tidies();
             self.search();
             let index = &self.index;
             self.open = self.open.and_then(|open| Some(Opened { at: index.still(open.at)?, ..open }));
@@ -711,12 +747,12 @@ impl Desk {
 
     /// How high the search is, which doesn't roll.
     pub fn over(&self) -> f32 {
-        if self.page == Page::List && self.told.iter().any(|one| one.held.is_some()) { page::SEARCH } else { 0.0 }
+        if self.lays() == Page::List && !self.side && self.told.iter().any(|one| one.held.is_some()) { page::SEARCH } else { 0.0 }
     }
 
     /// And what stays at the foot, once there is a vault.
     pub fn strip(&self) -> f32 {
-        let there = matches!(self.page, Page::List | Page::Unlock(_) | Page::Item | Page::Make | Page::Vaults) && self.mine().next().is_some();
+        let there = self.cols != Cols::One || matches!(self.page, Page::List | Page::Unlock(_) | Page::Item | Page::Make | Page::Vaults) && self.mine().next().is_some();
         if there { page::STRIP } else { 0.0 }
     }
 
@@ -1058,6 +1094,9 @@ impl Bar {
             0x08 if desk.slots().is_empty() => return Some(Act::Back),
             _ => {}
         }
+        if unit >= 0x20 && desk.reads() {
+            desk.turn(Page::List);
+        }
         if desk.writes().is_some_and(|line| line.typed(unit)) {
             desk.typed();
         }
@@ -1081,6 +1120,9 @@ impl Bar {
     /// A key that isn't text. (`words`: with Ctrl; `keeps`: with Shift.) What it asks for, if it is something.
     pub fn vault_key(&mut self, key: usize, words: bool, keeps: bool) -> Option<Act> {
         let desk = &mut self.quick.vault;
+        if matches!(key, 0x26 | 0x28) && desk.reads() {
+            desk.turn(Page::List);
+        }
         let slots = desk.slots();
         let way = match key {
             0x0D /* Enter */ => return Some(if desk.page == Page::Make { Act::CopyMade } else { Act::Go }),
@@ -1127,7 +1169,7 @@ impl Bar {
     /// A click there, or a key.
     pub fn vault_does(&mut self, act: Act, vaults: &mut dyn Holds) -> Asked {
         vaults.used();
-        let click = Click::now(self.screen.input().0 as isize);
+        let (click, high) = (Click::now(self.screen.input().0 as isize), self.quick.size.1);
         let desk = &mut self.quick.vault;
         let armed = std::mem::take(&mut desk.armed);
         let all = |desk: &Desk| desk.mine().filter(|one| one.held.is_some()).map(|one| one.id).collect::<Vec<_>>();
@@ -1137,7 +1179,19 @@ impl Bar {
                 (desk.form.server, desk.form.fail) = (n, None);
                 desk.form.on = if n == 2 { Slot::Server } else if desk.form.email.text().is_empty() { Slot::Email } else { Slot::Master };
             }
-            Act::Slot(slot) => desk.form.on = slot,
+            Act::Slot(slot) => {
+                if slot == Slot::Search && desk.page != Page::List {
+                    desk.turn(Page::List);
+                }
+                desk.form.on = slot;
+            }
+            Act::Wide => {
+                desk.wide = desk.cols == Cols::One;
+                if desk.wide {
+                    (desk.high, desk.tall) = (high, desk.tall.max(high));
+                }
+            }
+            Act::Shelf(only) => desk.looks_at(only),
             Act::Go if desk.page == Page::List => {
                 let Some((_, at)) = desk.found.get(desk.chosen).copied() else { return Asked::Nothing };
                 if desk.entry(at).is_some_and(|entry| entry.password && !entry.again) {

@@ -7,7 +7,8 @@
 use crate::bar::vault_view::Holds;
 use lumbak_core::vault::{Ask, Entry, Fail, Field, Held, Kind, Secret, Stage, Step, Told};
 use lumbak_platform::hello::Click;
-use std::sync::Arc;
+use lumbak_core::vault::{Place, Sort};
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 const MASTER: &str = "demo";
@@ -18,8 +19,29 @@ const TAKES: Duration = Duration::from_millis(700);
 /// An invented vault, open.
 pub struct Kept(pub Vec<Entry>);
 
+/// Where they are kept: the last folder has none.
+static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
+    let place = |sort, name: &str, of| Place { sort, name: name.into(), of };
+    [
+        ("At home", Sort::Folder, None), ("Free time", Sort::Folder, None), ("Something with a name that doesn't fit", Sort::Folder, None), ("Old things", Sort::Folder, None),
+        ("Harbour club", Sort::Organisation, None), ("Boats", Sort::Collection, Some(4)), ("Treasury", Sort::Collection, Some(4)),
+    ].map(|(name, sort, of)| place(sort, name, of)).into()
+});
+
+/// Which of those each is in.
+fn within(n: usize) -> Vec<usize> {
+    match n {
+        _ if n % 13 == 7 => vec![4, 5],
+        _ if n % 13 == 10 => vec![4, 5, 6],
+        _ if n % 4 == 3 => vec![],
+        _ => vec![n % 4],
+    }
+}
+
 impl Held for Kept {
     fn entries(&self) -> &[Entry] { &self.0 }
+
+    fn places(&self) -> &[Place] { &PLACES }
 
     fn open(&self, entry: usize, field: Field) -> Option<Secret> {
         let of = self.0.get(entry)?;
@@ -44,7 +66,7 @@ pub fn entries(many: usize) -> Vec<Entry> {
     (0..many).map(|n| {
         let name = names[n % names.len()];
         let site = name.to_lowercase().replace(' ', "-");
-        let plain = Entry { kind: Kind::Login, name: if n < names.len() { name.into() } else { format!("{name} {}", n / names.len() + 1) }, user: format!("{}@example.com", people[n % 4]), sites: vec![format!("https://{site}.example.com/sign-in")], password: true, code: n % 5 == 0, notes: n % 7 == 0, extras: vec![], passkey: n % 11 == 4, favourite: matches!(n, 0 | 9 | 19), again: n == 12 };
+        let plain = Entry { kind: Kind::Login, name: if n < names.len() { name.into() } else { format!("{name} {}", n / names.len() + 1) }, user: format!("{}@example.com", people[n % 4]), sites: vec![format!("https://{site}.example.com/sign-in")], password: true, code: n % 5 == 0, notes: n % 7 == 0, extras: vec![], passkey: n % 11 == 4, favourite: matches!(n, 0 | 9 | 19), again: n == 12, places: within(n) };
         match n {
             3 => Entry { extras: vec![("Patient number".into(), false), ("PIN".into(), true)], ..plain },
             8 => Entry { user: String::new(), ..plain },

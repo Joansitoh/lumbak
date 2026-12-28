@@ -9,6 +9,7 @@ mod making;
 mod menus;
 mod moves;
 mod tile;
+mod wide;
 
 /// A bar with the passwords open, as the loop has it, and made-up managers.
 struct Trial {

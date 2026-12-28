@@ -27,7 +27,7 @@ pub fn wipe_units(units: &mut [u16]) {
 /// How long a password or a code that was copied stays in the clipboard, s.
 pub const COPIED: u64 = 30;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Login,
     Card,
@@ -68,11 +68,29 @@ pub struct Entry {
     pub favourite: bool,
     /// The user wants the master password asked again for this one.
     pub again: bool,
+    /// Where it is kept: which of [`Held::places`].
+    pub places: Vec<usize>,
+}
+
+/// Where entries are kept, as the user (or who runs an organisation) ordered them.
+pub struct Place {
+    pub sort: Sort,
+    pub name: String,
+    /// A collection's organisation: which of the places.
+    pub of: Option<usize>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Sort {
+    Folder,
+    Organisation,
+    Collection,
 }
 
 /// A vault that is open. Dropped, no key and no name of it is left in memory.
 pub trait Held {
     fn entries(&self) -> &[Entry];
+    fn places(&self) -> &[Place];
     /// None: it isn't there, or doesn't open.
     fn open(&self, entry: usize, field: Field) -> Option<Secret>;
 }

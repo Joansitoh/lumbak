@@ -380,6 +380,8 @@ pub(super) struct Pieces {
     /// When what shows took the place of another.
     came: Option<Instant>,
     body: Option<subview::Body>,
+    /// The other columns of the passwords, while they are seen bigger.
+    sides: [Option<subview::Body>; 2],
     mail: mail::Desk,
     pub(super) vault: vault::Desk,
     /// Whose keys are being chosen, and how that goes.
@@ -417,7 +419,7 @@ impl Pieces {
         // (The chosen one comes when it is told how things are.)
         let style = Rc::new(Style::new(painter, style::Wants::new(&Default::default(), flat, scale), (1.0, 1.0))?);
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, mail: mail::Desk::default(), vault: vault::Desk::default(), desk: Default::default(), heads: Vec::new(), telling: false, calc: Calc::default(), briefs: Default::default(), editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, style, inked: None })
+        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, sides: [None, None], mail: mail::Desk::default(), vault: vault::Desk::default(), desk: Default::default(), heads: Vec::new(), telling: false, calc: Calc::default(), briefs: Default::default(), editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, style, inked: None })
     }
 
     /// A subview has just been opened, and what is in it is still to be seen: whatever is told of it now is there from the start.
@@ -1239,9 +1241,7 @@ impl Bar {
         if editing {
             (self.quick.mine, self.quick.cells) = (mine, laid.places);
         }
-        if let Some(body) = self.quick.body.take() {
-            self.bin(body);
-        }
+        self.body_away();
         self.quick_settle(Told { old, parts, signs, spots, own: laid.high, high: laid.high + month, turned, racked, busy: q.leaving || editing })
     }
 
@@ -1271,10 +1271,14 @@ impl Bar {
             p.piece.surface.leave()?;
             self.bin(p);
         }
-        if let Some(body) = self.quick.body.take() {
-            self.bin(body);
-        }
+        self.body_away();
         Ok(())
+    }
+
+    /// What a subview had goes, once it has gone from sight.
+    fn body_away(&mut self) {
+        let all = [self.quick.body.take(), self.quick.sides[0].take(), self.quick.sides[1].take()];
+        all.into_iter().flatten().for_each(|body| self.bin(body));
     }
 
     fn ground_comes(&self, ms: u32) -> Result<()> {

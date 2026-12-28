@@ -54,6 +54,9 @@ pub enum Bit {
     /// An entry of the list, and whether it says whose it is; and in place of its user, what of it was copied.
     Row(u64, bool),
     Copied(u32),
+    /// One of the columns, by its body; and one of the shelves, with how many there are on it.
+    Column(u32),
+    Shelf(Only, usize),
     /// Of the open one: its circle, its name; what each thing it has is called, whether it was just copied, and what it is, by which
     /// time it is shown; its code, by which one it is; and its notes.
     Round(u64),
@@ -198,7 +201,7 @@ impl Bar {
             return Ok(());
         }
         let (x, w) = self.form_room();
-        self.vault_line(painter, laying, (x, self.px(EDGE) + self.px(HEAD) + self.px(AIR), w), Slot::Search).map(drop)
+        self.vault_line(painter, laying, (x + self.vault_list_at(), self.px(EDGE) + self.px(HEAD) + self.px(AIR), w), Slot::Search).map(drop)
     }
 
     /// What stays at the foot of the panel, which is as high as something so `long` needs: when it was last brought, and what is done with all
@@ -209,7 +212,7 @@ impl Bar {
             return Ok(());
         }
         let (room, _, around) = self.view_around();
-        let ((x, w), high) = (self.form_room(), self.px(FOOT));
+        let (x, w, high) = (self.px(EDGE), self.px(self.quick_wide()) - 2.0 * self.px(EDGE), self.px(FOOT));
         let y = within(around, long, room).1 - self.px(EDGE) - high;
         let open: Vec<&Vault> = desk.mine().filter(|one| one.held.is_some()).collect();
         let brings = open.iter().any(|one| one.stage == Stage::Working) && !desk.open.is_some_and(|open| open.asks);
@@ -261,14 +264,18 @@ impl Bar {
         }
         let mut laying = Laying { stand, old: std::mem::take(parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
         let desk = &self.quick.vault;
-        let (now, rolls, room, around) = (Laid { page: desk.page, open: desk.open.map(|open| open.at.tag) }, desk.rolls, self.view_room(), self.view_around().2);
+        let page = desk.lays();
+        let open = desk.open.filter(|_| page != Page::List).map(|open| open.at.tag);
+        let (now, rolls, room, around) = (Laid { page, open }, desk.rolls, self.view_room(), self.view_around().2);
         let paged = desk.laid.filter(|was| *was != now);
         let from = body.roll.to();
-        let lists = now.page == Page::List;
+        let lists = now.page == Page::List && !desk.side;
         let begins = match paged {
             Some(_) if lists => desk.at,
             Some(_) => 0.0,
             None if desk.tops => 0.0,
+            // (A body of its own, just made: where the list was in the one it takes the place of.)
+            None if desk.laid.is_none() => desk.at,
             None => from,
         };
         // Where it has been in the last moment, and is on its way from.
@@ -278,6 +285,7 @@ impl Bar {
             _ => Span { from: from.min(begins), to: from.max(begins) },
         };
         let (long, to) = match now.page {
+            Page::List if !lists => (self.vault_hint(&mut laying, room)?, begins),
             Page::List => self.vault_list(painter, &mut laying, trail, begins, room)?,
             Page::Item => (self.vault_item(painter, &mut laying)?, begins),
             Page::Make => (self.vault_make(painter, &mut laying)?, begins),
@@ -309,11 +317,13 @@ impl Bar {
         if paged.is_some() {
             body.roll.put(to)?;
             self.quick.point(None)?;
+        } else if desk.laid.is_none() {
+            body.roll.put(to)?;
         } else if !rolls {
             body.roll.go(to)?;
         }
         let side = |was: Laid| if was.page.partial_cmp(&now.page) == Some(std::cmp::Ordering::Less) { 1.0 } else { -1.0 };
-        let aside = paged.filter(|_| shows).map_or(0.0, |was| side(was) * self.px(SLIDES));
+        let aside = paged.filter(|was| shows && was.page != now.page).map_or(0.0, |was| side(was) * self.px(SLIDES));
         let Laying { old, parts: there, signs, spots, .. } = laying;
         for (n, p) in there.iter().enumerate() {
             // (Rolled, all is where it was, but for a card cut to what is near.)
@@ -340,10 +350,11 @@ impl Bar {
             leave_in(p.piece.surface.visual(), 1)?;
             self.bin(p);
         }
-        if let Some(slot) = self.quick.vault.shakes.take()
+        if let Some(slot) = self.quick.vault.shakes
             && let Some(p) = there.iter().find(|p| p.key == key(Bit::Slot(slot)))
         {
             p.piece.surface.shake(self.px(9.0))?;
+            self.quick.vault.shakes = None;
         }
         (*parts, body.spots, body.long) = (there, spots, long);
         let desk = &mut self.quick.vault;
@@ -432,7 +443,8 @@ impl Bar {
                 y = self.form_goes(laying, key(Bit::Goes(text.clone())), y, (WARNS, &text), Spot::Vault(Act::Open(one.id)))? + px(GAP);
             }
             if let Some(fail @ (Fail::Wait | Fail::Changed | Fail::Broken | Fail::Hello)) = one.fail {
-                let end = self.form_warns(laying, said(why(fail, desk.page, false)), (x, y + px(12.0), w), why(fail, desk.page, false))?;
+                let text = why(fail, Page::List, false);
+                let end = self.form_warns(laying, said(text), (x, y + px(12.0), w), text)?;
                 y = self.form_card(painter, laying, key(Bit::Card(one.id)), (y, end + px(12.0)))?;
             }
         }
@@ -456,6 +468,7 @@ impl Bar {
             let text = match desk.index.is_empty() {
                 _ if desk.over() == 0.0 => return Ok((y - px(GAP), begins)),
                 true => crate::say("There is nothing in it.", "No hay nada en ella."),
+                false if desk.query.text().trim().is_empty() => crate::say("There is nothing here.", "Aquí no hay nada."),
                 false => crate::say("Nothing is found.", "No se encuentra nada."),
             };
             let end = self.form_says(laying, said(text), (left, y + px(IN), inner), text, &self.dim)? + px(IN);

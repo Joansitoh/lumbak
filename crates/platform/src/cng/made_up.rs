@@ -183,9 +183,9 @@ static FIRST: LazyLock<Made> = LazyLock::new(|| {
         format!(r#"{{"type":1,"name":"{name}","login":{{}}}}"#)
     };
     let items = [
-        login(&mine, r#""viewPassword":true,"deletedDate":null,"#),
+        login(&mine, r#""viewPassword":true,"deletedDate":null,"folderId":"work","organizationId":null,"collectionIds":[],"#),
         login(&by(own), &format!(r#""key":"{}","#, old(&user, &own))),
-        login(&by(org), r#""organizationId":"rich","#),
+        login(&by(org), r#""organizationId":"rich","folderId":"changed","collectionIds":["printers","theirs","none"],"#),
         login(&by(poor), r#""organizationId":"poor","#),
         login(&by(org), r#""organizationId":"rich","viewPassword":false,"#),
         login(&by(org), r#""organizationId":"nobody's","#),
@@ -197,9 +197,14 @@ static FIRST: LazyLock<Made> = LazyLock::new(|| {
         format!(r#"{{"type":99,"name":"{}"}}"#, mine("From the future")),
         changed,
     ];
-    let orgs = format!(r#"{{"id":"rich","key":"{}","useTotp":true}},{{"id":"poor","key":"{}","useTotp":false}},{{"id":"none","key":null}}"#, shared(&org), shared(&poor));
+    let orgs = format!(r#"{{"id":"rich","name":"The office","key":"{}","useTotp":true}},{{"id":"poor","key":"{}","useTotp":false}},{{"id":"none","key":null}}"#, shared(&org), shared(&poor));
     let sync = sync(r#"{"kdfType":0,"iterations":5000,"memory":null,"parallelism":null}"#, &wrapped, &old(&user, &hex(SHA1_KEY)), false, &orgs, &items);
-    Made { sync, key: user.to_vec(), wrapped }
+    let places = format!(
+        r#""folders":[{{"id":"work","name":"{}"}},{{"id":"changed","name":"{}"}},{{"id":"empty","name":null}}],
+        "collections":[{{"id":"printers","organizationId":"rich","name":"{}"}},{{"id":"theirs","organizationId":"nobody's","name":"{}"}},{{"id":"mine","organizationId":"rich","name":"{}"}}],"ciphers""#,
+        mine("Work"), mine("Changed").replace('=', "A"), by(org)("Printers"), by(org)("Theirs"), mine("With the user's key")
+    );
+    Made { sync: sync.replacen(r#""ciphers""#, &places, 1), key: user.to_vec(), wrapped }
 });
 
 fn whole_login(plain: Vec<u8>, own: &New) -> String {
@@ -297,6 +302,17 @@ fn a_vault_of_the_first_format_opens() {
     assert!(says(&opened, 6, Field::Extra(0), "4111111111111111") && says(&opened, 6, Field::Extra(3), "123") && says(&opened, 7, Field::Notes, "what it says"));
     assert!(says(&opened, 8, Field::Extra(0), "not one") && says(&opened, 8, Field::Extra(2), "SHA256:x") && opened.entries()[9].user == "sam" && says(&opened, 9, Field::Extra(1), "000"));
     assert!(opened.entries()[10].name == "From the future" && opened.entries()[11].name.is_empty());
+}
+
+/// A folder with the user's key, a collection with its organisation's; and what doesn't open, or is of nobody, isn't there.
+#[test]
+fn the_places_of_a_vault_open_with_whose_they_are() {
+    use lumbak_core::vault::Sort;
+    let opened = Opened::new(&Cng, &FIRST.sync, Key::back(&FIRST.key).unwrap()).unwrap_or_else(|f| panic!("{f:?}"));
+    let told: Vec<(Sort, &str, Option<usize>)> = opened.places().iter().map(|place| (place.sort, &place.name[..], place.of)).collect();
+    assert_eq!(told, [(Sort::Organisation, "The office", None), (Sort::Folder, "Work", None), (Sort::Collection, "Printers", Some(0))]);
+    let within = |at: usize| &opened.entries()[at].places[..];
+    assert_eq!([within(0), within(1), within(2), within(3), within(4)], [&[1][..], &[], &[0, 2], &[], &[0]]);
 }
 
 #[test]

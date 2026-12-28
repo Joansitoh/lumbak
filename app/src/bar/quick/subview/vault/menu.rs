@@ -16,13 +16,13 @@ impl Bar {
         }
         let desk = &mut self.quick.vault;
         let row = match (desk.page, beneath) {
-            (Page::List, Some(Hit::Quick(Spot::Vault(Act::Row(n)), _))) => Some(n),
+            (_, Some(Hit::Quick(Spot::Vault(Act::Row(n)), _))) => Some(n),
             (Page::List, None) if point.is_none() => Some(desk.chosen),
             _ => None,
         };
         let at = match (row, desk.open) {
             (Some(row), _) => desk.found.get(row).map(|found| found.1),
-            (None, Some(open)) if desk.page == Page::Item && (point.is_none() || matches!(beneath, Some(Hit::Quick(..) | Hit::System))) => Some(open.at),
+            (None, Some(open)) if desk.page == Page::Item && (point.is_none() || matches!(beneath, Some(Hit::Quick(..) | Hit::System)) && !matches!(beneath, Some(Hit::Quick(Spot::Vault(Act::Shelf(_)), _)))) => Some(open.at),
             _ => None,
         };
         let Some((at, (name, offers))) = at.and_then(|at| Some((at, desk.offers(at)?))) else { return Ok(false) };
