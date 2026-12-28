@@ -734,9 +734,18 @@ mod tests {
     }
 
     /// From one panel of the joined pill to the other, and with either option switched while one is open, what is seen in the end is what
-    /// would be there without that: nothing stays over it, nor out of sight.
+    /// would be there without that: nothing stays over it, nor out of sight. With Windows' animations, and without them.
     #[test]
     fn whatever_was_open_the_joined_pill_ends_the_same() -> Result<()> {
+        for still in [false, true] {
+            lumbak_compose::STILL.set(still);
+            the_joined_pill_ends_the_same()?;
+        }
+        lumbak_compose::STILL.set(false);
+        Ok(())
+    }
+
+    fn the_joined_pill_ends_the_same() -> Result<()> {
         let joined = Settings { notifications: News::Clock, clock_in_status: true, ..Settings::default() };
         let mut t = scaled(joined.clone(), 1.0)?;
         t.bar.days(&day(12))?;

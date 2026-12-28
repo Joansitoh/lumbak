@@ -906,6 +906,8 @@ impl Bar {
             Shape { x: s.x + give.0, y: s.y + give.1, w: s.w - 2.0 * give.0, h: s.h - 2.0 * give.1, r: s.r - self.pair(give).1 }
         };
         self.glasses().into_iter().zip(row).enumerate().try_for_each(|(i, (glass, place))| match self.rides(i, place) {
+            // (Not by a spring that is over at once: one so short had the compositor draw nothing of the bar any more.)
+            _ if self.joint.cuts => glass.be(self.lifted(i, place).unwrap_or(place)),
             // (As one with the pill it is in, or beside.)
             Some((place, swing)) => glass.go_as(place, swing),
             None => glass.go(self.lifted(i, place).unwrap_or_else(|| risen(i, place))),

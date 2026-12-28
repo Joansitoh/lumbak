@@ -108,6 +108,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The taskbar no longer disappears for good: it is not closed by programs that close everything to free memory, nor by installers, it starts again if it ever stops answering, and it goes on trying if it fails.
 - The tray icons no longer go missing when lumbak restarts after a failure, nor when Windows is slow to start.
 - Joining the clock and the tray no longer takes the taskbar down on PCs that can't show its effect.
+- With Windows' animations turned off, joining or parting the clock and the tray no longer leaves the taskbar, or that pill, empty.
 - With a Start menu of blocks in the main pill, the buttons of the notifications, the calendar and the player light up under the pointer again.
 - The light under the calendar's month is as long as its name.
 - What you are writing in a notification is no longer lost when the same person sends another message: the message changes, and your answer stays.

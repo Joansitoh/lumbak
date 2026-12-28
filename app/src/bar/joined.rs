@@ -34,8 +34,6 @@ const BEFORE: f32 = 14.0;
 const AFTER: f32 = 9.0;
 const END: f32 = 10.0;
 const EDGE: f32 = 18.0;
-/// A spring that is there at once, for what goes in a cut.
-const CUT: (f32, f32) = (1.0, 0.001);
 /// How long the shadows of the two take to be one, or two; and what the line between them waits for the water, in ms.
 const SHADES: u32 = 200;
 const PARTED: f32 = 160.0;
@@ -74,7 +72,7 @@ pub struct Joint {
     water: Option<Water>,
     slow: f32,
     /// The row goes to its places in a cut.
-    cuts: bool,
+    pub(super) cuts: bool,
     /// The clock's own panel has the month too (`Bar::aside`).
     pub(super) aside: bool,
 }
@@ -163,9 +161,6 @@ impl Bar {
     /// Where the glass of the part in place `n` goes, and how, if it is not by itself: in another, which may be in the hand, or
     /// an end of the water between two.
     pub(super) fn rides(&self, n: usize, place: Shape) -> Option<(Shape, Swing)> {
-        if self.joint.cuts {
-            return Some((self.lifted(n, place).unwrap_or(place), Swing::like(CUT)));
-        }
         let water = self.joint.water.as_ref().map(|water| Swing::like(water.swing(self.joined())));
         if n == Part::Status as usize && self.pressed != Some(n) && self.lifted(n, place).is_none() {
             return water.map(|swing| (place, swing));
