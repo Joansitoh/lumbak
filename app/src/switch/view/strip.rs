@@ -371,8 +371,8 @@ impl Strip {
     }
 
     /// It goes, or is back from where it was going.
-    pub fn show(&self, on: bool, kit: &Kit) -> Result<()> {
-        show(&self.glass, on, kit)
+    pub fn show(&self, on: bool) -> Result<()> {
+        self.glass.fade(on as u8 as f32)
     }
 
     #[cfg(test)]
