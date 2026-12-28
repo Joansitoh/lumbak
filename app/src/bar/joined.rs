@@ -723,7 +723,7 @@ pub(super) mod tests {
                     }).ok());
                     let mut t = made.unwrap_or_else(|| panic!("{what}"));
                     // (Some have nothing in the tray, nor any sign: what was taken out of Windows.)
-                    if pick(2, 2) == 0 { ok!(t.bar.sign(&t.painter, [Vec::new(), Vec::new()], ["", "\u{E767}"][pick(2, 4)])); }
+                    if pick(2, 2) == 0 { ok!(t.bar.sign(&t.painter, Default::default(), ["", "\u{E767}"][pick(2, 4)])); }
                     if pick(4, 1) != 0 { ok!(t.bar.say(&Face::Idle(pill::Greeting::Morning), &mut t.icons, None)); }
                     if pick(2, 5) == 1 { ok!(t.bar.look(lumbak_compose::Look::Liquid)); }
                     for on in [true, false, true, true, false, true] {

@@ -309,6 +309,8 @@ struct Peek {
     on: Hit,
     /// None of them: the name alone.
     windows: Vec<isize>,
+    /// What it says, with no windows.
+    name: String,
     at: Shape,
     /// The card the pointer is on.
     hot: Option<usize>,
@@ -1091,7 +1093,24 @@ impl Bar {
         words.iter().try_for_each(|w| w.enter(way.0, way.1))?;
         let cards = self.new_cards(painter, &glass, windows.len())?;
         glass.go(at)?;
-        self.peek = Some(Peek { on, windows: windows.iter().map(|w| w.0).collect(), at, hot: None, turned: None, held: Held { light, words, pictures, cards }, glass });
+        self.peek = Some(Peek { on, windows: windows.iter().map(|w| w.0).collect(), name: name.to_string(), at, hot: None, turned: None, held: Held { light, words, pictures, cards }, glass });
+        self.lay()
+    }
+
+    /// The words that are up say this now, where they are: what they are of has changed under the pointer (the volume, by the wheel).
+    pub fn reword(&mut self, name: &str) -> Result<()> {
+        let Some(mut peek) = self.peek.take_if(|p| p.windows.is_empty() && p.name != name) else { return Ok(()) };
+        let face = self.flat.as_ref().map_or_else(|| self.face.clone(), |f| f.word.tinted(self.ink(Kind::Name)));
+        let (wide, high) = face.measure(name)?;
+        let size = (wide.min(self.px(280.0)) + self.px(22.0), peek.at.h, peek.at.r);
+        if let Some(word) = peek.held.words.first_mut() {
+            word.resize(size.0 as u32, size.1 as u32)?;
+            word.paint(|dc| face.draw(dc, name, self.px(11.0), ((size.1 - high) / 2.0).round(), size.0 - self.px(22.0)))?;
+        }
+        peek.name = name.to_string();
+        peek.at = self.peek_at(peek.on, size);
+        peek.glass.go(peek.at)?;
+        self.peek = Some(peek);
         self.lay()
     }
 

@@ -333,6 +333,22 @@ mod tests {
         Ok(())
     }
 
+    /// The wheel over the volume: the words that are up follow it, on the same glass.
+    #[test]
+    fn the_words_that_are_up_say_what_is_so_now() -> Result<()> {
+        let mut t = seen(Edge::Bottom, 1.0)?;
+        t.bar.reword("nothing is up")?;
+        assert!(t.bar.peeked().is_none());
+        t.bar.peek(&t.engine, &t.painter, Some((Hit::System, "Volume 46%")), &[])?;
+        let was = t.bar.peek.as_ref().unwrap().at;
+        t.bar.reword("Volume 100%, and louder it can't be")?;
+        let now = t.bar.peek.as_ref().unwrap();
+        assert!(now.name.contains("100%") && now.at.w > was.w && (now.at.y, now.at.h) == (was.y, was.h));
+        assert!((now.at.x + now.at.w / 2.0 - was.x - was.w / 2.0).abs() <= 1.0, "it stays over the same thing");
+        t.seen("base-reworded")?;
+        Ok(())
+    }
+
     /// For somebody to look at (`LUMBAK_SHOTS`): a song, what is lit, the names, a menu and the panels.
     #[test]
     fn what_comes_out_of_it() -> Result<()> {

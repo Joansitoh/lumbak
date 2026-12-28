@@ -384,7 +384,7 @@ mod tests {
         for (edge, look) in SIDES.into_iter().flat_map(|e| [(e, Look::Islands), (e, Look::Windows10)]) {
             let mut t = trial(edge, look)?;
             let sign = |n: u8| Sign { key: format!("icon {n}"), icon: std::sync::Arc::new(Icon { w: 16, h: 16, bgra: vec![255; 1024] }) };
-            t.bar.sign(&t.painter, [vec![sign(0)], (1..6).map(sign).collect()], "\u{E701}\u{E995}\u{E83F}")?;
+            t.bar.sign(&t.painter, [vec![sign(0)], (1..6).map(sign).collect(), Vec::new()], "\u{E701}\u{E995}\u{E83F}")?;
             let bar = t.bar.shapes()[2];
             let beside = |at: Shape| if edge == Edge::Left { at.x >= bar.x + bar.w } else { at.x + at.w <= bar.x };
             let off = |t: &Trial, at: Shape, what: &str| assert!(at.w > 1.0 && t.seen(at) && beside(at), "{edge:?} {look:?} {what}: {at:?}");

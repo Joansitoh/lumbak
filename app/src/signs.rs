@@ -46,9 +46,9 @@ pub fn sign(bars: &mut [Bar], painter: &Painter, system: &str, state: &mut State
 pub fn moved(state: &mut State, known: &[Known], dropped: &Stowed, data: &std::path::Path) {
     let id = |key: &str| known.iter().find(|k| k.key == key).map(|k| &k.id[..]);
     let Some(one) = id(&dropped.key) else { return };
-    drawer::put(state, one, dropped.away, dropped.before.as_deref().and_then(id));
+    drawer::put(state, one, dropped.group, dropped.before.as_deref().and_then(id));
     if faked() {
-        return eprintln!("  kept: on the bar {:?}, away {:?}", state.tray_shown, state.tray_hidden);
+        return eprintln!("  kept: on the bar {:?}, in the drawer {:?}, hidden {:?}", state.tray_shown, state.tray_hidden, state.tray_gone);
     }
     _ = std::fs::create_dir_all(data);
     if let Err(e) = state.save(data) {
@@ -210,7 +210,7 @@ enum Step {
 }
 
 /// A made-up run of the tray (each step is said on stderr, a drag with how much was painted from its first px to its
-/// last): the drawer opened, one of its icons taken to the bar and back by a click in its mode, an icon in it pointed at and clicked once, twice and with the other button; one dragged
+/// last): the drawer opened, one of its icons hidden and brought back by a click in its mode, an icon in it pointed at and clicked once, twice and with the other button; one dragged
 /// to the bar and another within it; one dragged from the bar with the drawer closed, which opens by itself; one let go
 /// nowhere; one dropped by Esc; and all but one put on the bar, and that one too.
 pub fn pretend(bar: HWND) {

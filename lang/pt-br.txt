@@ -3,8 +3,8 @@
 
 # ---- The bar, its panels and its menus
 
-Drop it here to hide it
-Solte aqui para ocultar
+Drop it here to keep it
+Solte aqui para guardar
 
 Focus assist
 Assistente de foco
@@ -165,8 +165,8 @@ Volume
 Battery
 Bateria
 
-Hidden icons
-Ícones ocultos
+More icons
+Mais ícones
 
 Choose which are hidden
 Escolher quais ficam ocultos
@@ -174,8 +174,8 @@ Escolher quais ficam ocultos
 Hidden
 Ocultos
 
-On the bar
-Na barra
+Visible
+Visíveis
 
 No icons
 Nenhum ícone

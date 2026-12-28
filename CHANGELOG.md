@@ -20,7 +20,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The passwords make what you need: a password as long as you like and of what you choose, a phrase of words, or a username, with how strong it is and each kind of character in its colour. What you chose is there the next time.
 - Your Bitwarden in the quick settings: search it, copy a user, a password or a code, make new passwords, and open it with your master password or with Windows Hello. It only reads: lumbak never changes your vault. The Passwords button is among those you can add to the panel, and Settings says when it locks by itself.
 - The apps you have pinned to Windows' taskbar come to lumbak's, in the same order: by themselves the first time you open lumbak, or with the button in Settings › Bar and apps. Nothing of what you have pinned here is lost.
-- The hidden icons have a pencil at the top of their panel: press it and click an icon to show it on the bar or to hide it. The arrow is there also when none is hidden.
+- The icons of the notification area can be hidden for good: press the pencil at the top of the arrow's panel and click those you don't want to see. They are gone from there and from the bar, until you bring them back the same way.
 - Files and folders can be pinned to the taskbar: drag them there, or right-click them in the search of the Start menu. A file can be pinned to Start too.
 - How blurred what is behind the bar and its panels looks can be chosen, in Settings, under Colors.
 - Your configuration can be exported to a file and imported, on this PC or another, in Settings, under System: the options, what is pinned and the icons, never accounts or passwords. An import can be undone.
@@ -43,6 +43,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Fixed
 
+- The words over the volume on the bar follow the wheel as you turn it, instead of staying at the level it had.
 - In a narrow music block of the Start menu, the times no longer run into the buttons.
 - What a page calls its video can be a whole post, with several lines (on X, for one): it is now one line in the main pill, the player and the previews.
 - In the passwords, going back from an entry takes it to its row in the list without a jump at the end.

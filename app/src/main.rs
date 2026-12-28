@@ -736,6 +736,18 @@ fn read_media() {
     });
 }
 
+/// What the system's signs say, or one of them. None: it is something else.
+fn system_says(on: Hit) -> Option<String> {
+    let system = SYSTEM.lock().unwrap();
+    match on {
+        Hit::System => Some(system.2.clone()),
+        // (Each has its words, in the same order.)
+        Hit::Sign(n) => Some(system.2.split(BETWEEN).nth(n).unwrap_or_default().to_string()),
+        _ => None,
+    }
+    .filter(|words| !words.is_empty())
+}
+
 /// The network, the sound and the battery.
 fn read_status() {
     std::thread::spawn(|| {
@@ -2774,10 +2786,8 @@ fn run() -> Result<()> {
                             None => (String::new(), None),
                         },
                         Some(Hit::Tray(n) | Hit::Choice(n)) => (tray_keys.get(n).map(|t| t.tip.clone()).unwrap_or_default(), None),
-                        Some(Hit::Arrow) => (say("Hidden icons", "Iconos ocultos").to_string(), None),
-                        Some(Hit::System) => (SYSTEM.lock().unwrap().2.clone(), None),
-                        // (Each sign has its words, in the same order.)
-                        Some(Hit::Sign(n)) => (SYSTEM.lock().unwrap().2.split(BETWEEN).nth(n).unwrap_or_default().to_string(), None),
+                        Some(Hit::Arrow) => (say("More icons", "Más iconos").to_string(), None),
+                        Some(on @ (Hit::System | Hit::Sign(_))) => (system_says(on).unwrap_or_default(), None),
                         Some(Hit::Notes) => (say("Notifications", "Notificaciones").to_string(), None),
                         Some(Hit::Desktop) => (say("Show desktop", "Mostrar escritorio").to_string(), None),
                         Some(Hit::Clock) => (today(), None),
@@ -3273,6 +3283,12 @@ fn run() -> Result<()> {
                     };
                     mind.speak(&painter, &mut bars, &mut icons)?;
                     tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                    // (The words over the signs, if they are up: the wheel moves the volume under them.)
+                    for bar in &mut bars {
+                        if let Some(words) = bar.peeked().and_then(|p| system_says(p.0)) {
+                            bar.reword(&words)?;
+                        }
+                    }
                 }
                 tray_keys = signs::sign(&mut bars, &painter, &SYSTEM.lock().unwrap().0, &mut pins)?;
             } else if m.hwnd.is_invalid() && m.message == WM_FAKE_PILL {

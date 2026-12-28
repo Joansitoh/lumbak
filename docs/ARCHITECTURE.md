@@ -450,11 +450,11 @@ chosen; one light glides over what the pointer is on. A subview, a page, a scree
 pieces do: another order paints nothing. With them open the pill doesn't say the volume:
 they show it. `--fake-quick` runs them through all of it with made-up things, and nothing done in them reaches Windows.
 
-**The drawer** holds the tray's icons that are kept away (`app/src/bar/drawer.rs`): a glass that grows out of the arrow and
-goes back into it, with the icons in rows of four. An icon does there all it does on the bar. Which icons show, and the
-order of both groups, is kept in `state.toml` (`tray_shown`, `tray_hidden`), and what each move makes of them is decided in
+**The drawer** holds the tray's icons that aren't on the bar (`app/src/bar/drawer.rs`): a glass that grows out of the arrow and
+goes back into it, with the icons in rows of four. An icon does there all it does on the bar. Which icons show, which
+are in the drawer and which are hidden, seen nowhere, each in its order, is kept in `state.toml` (`tray_shown`, `tray_hidden`, `tray_gone`), and what each move makes of them is decided in
 `lumbak_core::drawer`, with tests. An icon never seen before shows on the bar only if Windows was told to show it there
-(`IsPromoted` in its own list, Windows 11 only), else it is kept away; one its program hides shows nowhere.
+(`IsPromoted` in its own list, Windows 11 only), else it goes to the drawer; one its program hides shows nowhere.
 
 An icon pressed and moved 6 px is taken: a copy of it on a plate goes with the pointer, the others make room where it
 would land, and the drawer opens by itself. Painted: that copy, once; a move paints nothing. Let go anywhere else, or with
@@ -464,13 +464,13 @@ the bar (never in the mode below). Closed, it has no surface and no timer. A pre
 sent, and nothing is written.
 
 At its head are its title and a pencil, as the quick settings'; Windows 7's has its "Customize…" link do the same. It starts the mode
-(`Bar::sort_icons`, `Hit::Choose`) in which the drawer holds all the icons, in two named groups, and a click on one (`Hit::Choice`)
-takes it to the other, last there: `signs::moved`, as if it had been dragged. No program hears of a click then, not even from an icon
+(`Bar::sort_icons`, `Hit::Choose`) in which the drawer has the hidden icons too, in two named groups, and a click on one (`Hit::Choice`)
+hides it or brings it back, last there; one on the bar is hidden by a click too: `signs::moved`, as if it had been dragged. No program hears of a click then, not even from an icon
 on the bar. `Plan` says where all goes, from numbers alone. All of it stands on a `Stand` and goes on the glass's own swing, so
-that what was there doesn't move as the mode starts: the group of the bar comes on the side away from the bar, the head becomes the
-name of the group kept away, and the check is where the pencil was. For as long as the mode lasts the rows kept away
+that what was there doesn't move as the mode starts: the hidden ones come on the side away from the bar, the head becomes the
+name of the group that is seen, and the check is where the pencil was. For as long as the mode lasts the rows of that group
 are never less, or the head would come down under the pointer. (With Windows 7's bar at the top the link does move: it is at
-the foot, and the sheet grows down.) The arrow is there while the tray has any icon, also with none kept away: it is the only way to
+the foot, and the sheet grows down.) The arrow is there while the tray has any icon, also with all of them hidden: it is the only way to
 the mode.
 
 **What the widgets share** is one file, `app/src/bar/widget.rs`. The pill: some values (`Value`), each its mark, painted once, and its number

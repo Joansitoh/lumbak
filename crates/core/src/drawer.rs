@@ -1,15 +1,29 @@
-//! The tray's icons: which show on the bar and which are kept away in its drawer, the order of both, and
-//! where one that is dragged lands. The two lists are the user's ([`State::tray_shown`] and
-//! [`State::tray_hidden`]): they name icons that aren't there now too, which come back to their place.
+//! The tray's icons: which show on the bar, which are in its drawer and which are hidden, seen nowhere; the order of each, and
+//! where one that is dragged lands. The three lists are the user's ([`State::tray_shown`], [`State::tray_hidden`] and
+//! [`State::tray_gone`]): they name icons that aren't there now too, which come back to their place.
 use crate::state::State;
 
 /// How many icons to a row of the drawer.
 pub const COLUMNS: usize = 4;
 
-/// A place for an icon: in the drawer or on the bar, and how many of the others go before it.
+/// Where an icon is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Bar,
+    /// Behind the arrow.
+    Drawer,
+    /// Neither there nor on the bar: only seen where that is chosen.
+    Hidden,
+}
+
+impl Group {
+    pub const ALL: [Group; 3] = [Group::Bar, Group::Drawer, Group::Hidden];
+}
+
+/// A place for an icon: in which group, and how many of the others go before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Place {
-    pub away: bool,
+    pub group: Group,
     pub at: usize,
 }
 
@@ -17,38 +31,50 @@ fn find(list: &[String], id: &str) -> Option<usize> {
     list.iter().position(|x| x.eq_ignore_ascii_case(id))
 }
 
+/// (`tray_hidden` is from when there were two: those in the drawer.)
+fn list(s: &State, group: Group) -> &[String] {
+    match group {
+        Group::Bar => &s.tray_shown,
+        Group::Drawer => &s.tray_hidden,
+        Group::Hidden => &s.tray_gone,
+    }
+}
+
+/// Where that one is among them. (In two lists, it is in the one that shows it less.)
+fn place(s: &State, id: &str) -> Option<Place> {
+    Group::ALL.into_iter().rev().find_map(|group| Some(Place { group, at: find(list(s, group), id)? }))
+}
+
 pub fn knows(s: &State, id: &str) -> bool {
-    find(&s.tray_shown, id).or_else(|| find(&s.tray_hidden, id)).is_some()
+    place(s, id).is_some()
 }
 
 /// An icon never seen before goes last on the bar if Windows shows it on its own taskbar (`promoted`: the
 /// user asked for that there), and last in the drawer if not: what Windows does with a new one, and v1 did.
 pub fn meet(s: &mut State, id: &str, promoted: bool) {
     if !knows(s, id) {
-        put(s, id, !promoted, None);
+        put(s, id, if promoted { Group::Bar } else { Group::Drawer }, None);
     }
 }
 
-/// Which of `ids` show on the bar and which are in the drawer, each in its order. Those that share an id
+/// Which of `ids` are in each group, in its order. Those that share an id
 /// (two windows of one program) stay together, as they came; one never met is in the drawer, last.
-pub fn sort(s: &State, ids: &[&str]) -> [Vec<usize>; 2] {
-    let place = |id: &str| match (find(&s.tray_hidden, id), find(&s.tray_shown, id)) {
-        (None, Some(n)) => (false, n),
-        (n, _) => (true, n.unwrap_or(usize::MAX)),
-    };
-    [false, true].map(|away| {
-        let mut group: Vec<usize> = (0..ids.len()).filter(|i| place(ids[*i]).0 == away).collect();
-        crate::order::few(&mut group, |i| place(ids[*i]).1);
-        group
+pub fn sort(s: &State, ids: &[&str]) -> [Vec<usize>; 3] {
+    let place = |id: &str| place(s, id).unwrap_or(Place { group: Group::Drawer, at: usize::MAX });
+    Group::ALL.map(|group| {
+        let mut all: Vec<usize> = (0..ids.len()).filter(|i| place(ids[*i]).group == group).collect();
+        crate::order::few(&mut all, |i| place(ids[*i]).at);
+        all
     })
 }
 
-/// The user put `id` in the drawer (`away`) or on the bar, before that other one or last.
-pub fn put(s: &mut State, id: &str, away: bool, before: Option<&str>) {
-    for list in [&mut s.tray_shown, &mut s.tray_hidden] {
+/// The user put `id` in that group, before that other one or last.
+pub fn put(s: &mut State, id: &str, group: Group, before: Option<&str>) {
+    let all = [&mut s.tray_shown, &mut s.tray_hidden, &mut s.tray_gone].map(|list| {
         list.retain(|x| !x.eq_ignore_ascii_case(id));
-    }
-    let list = if away { &mut s.tray_hidden } else { &mut s.tray_shown };
+        list
+    });
+    let list = all.into_iter().nth(group as usize).expect("a list for each group");
     let at = before.and_then(|b| find(list, b)).unwrap_or(list.len());
     list.insert(at, id.to_string());
 }
@@ -103,37 +129,51 @@ mod tests {
     #[test]
     fn each_group_goes_in_the_users_order() {
         let s = state(&["a", "gone", "b"], &["d", "c"]);
-        assert_eq!(sort(&s, &["c", "b", "new", "a", "d"]), [vec![3, 1], vec![4, 0, 2]]);
+        assert_eq!(sort(&s, &["c", "b", "new", "a", "d"]), [vec![3, 1], vec![4, 0, 2], vec![]]);
     }
 
     #[test]
     fn icons_that_share_an_id_stay_together_as_they_came() {
-        assert_eq!(sort(&state(&["a", "b"], &[]), &["b", "a", "b"]), [vec![1, 0, 2], vec![]]);
+        assert_eq!(sort(&state(&["a", "b"], &[]), &["b", "a", "b"]), [vec![1, 0, 2], vec![], vec![]]);
     }
 
     #[test]
-    fn one_in_both_lists_is_kept_away() {
-        assert_eq!(sort(&state(&["a"], &["A"]), &["a"]), [vec![], vec![0]]);
+    fn one_in_two_lists_is_in_the_one_that_shows_it_less() {
+        assert_eq!(sort(&state(&["a"], &["A"]), &["a"]), [vec![], vec![0], vec![]]);
+        let s = State { tray_gone: vec!["a".into()], ..state(&["b"], &["A"]) };
+        assert_eq!(sort(&s, &["a", "b"]), [vec![1], vec![], vec![0]]);
+    }
+
+    /// It stays so when its program starts again, whatever Windows does with it; and it comes back to the drawer.
+    #[test]
+    fn a_hidden_one_is_nowhere_until_it_is_brought_back() {
+        let mut s = state(&["a"], &["b", "c"]);
+        put(&mut s, "B", Group::Hidden, None);
+        assert_eq!(s, State { tray_gone: vec!["B".into()], ..state(&["a"], &["c"]) });
+        meet(&mut s, "b", true);
+        assert_eq!(sort(&s, &["a", "b", "c"]), [vec![0], vec![2], vec![1]]);
+        put(&mut s, "b", Group::Drawer, None);
+        assert_eq!(s, state(&["a"], &["c", "b"]));
     }
 
     #[test]
     fn put_away_before_another() {
         let mut s = state(&["a", "b"], &["c", "d"]);
-        put(&mut s, "a", true, Some("D"));
+        put(&mut s, "a", Group::Drawer, Some("D"));
         assert_eq!(s, state(&["b"], &["c", "a", "d"]));
     }
 
     #[test]
     fn put_on_the_bar_past_the_last() {
         let mut s = state(&["a", "b"], &["c"]);
-        put(&mut s, "c", false, None);
+        put(&mut s, "c", Group::Bar, None);
         assert_eq!(s, state(&["a", "b", "c"], &[]));
     }
 
     #[test]
     fn moved_within_the_bar_past_one_that_is_not_there_now() {
         let mut s = state(&["a", "gone", "b"], &[]);
-        put(&mut s, "b", false, Some("a"));
+        put(&mut s, "b", Group::Bar, Some("a"));
         assert_eq!(s, state(&["b", "a", "gone"], &[]));
     }
 

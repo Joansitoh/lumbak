@@ -28,7 +28,7 @@ fn stays(key: &str) -> bool {
 
 /// Whether that part of the state is what the user arranged, and not what lumbak remembers of this PC.
 fn arranged(key: &str) -> bool {
-    const THOSE: [&str; 10] = ["pins", "start_pins", "windows_start_off", "tray_shown", "tray_hidden", "app_icons", "plain_icons", "icon_looks", "tiles_unfolded", "calendar_folded"];
+    const THOSE: [&str; 11] = ["pins", "start_pins", "windows_start_off", "tray_shown", "tray_hidden", "tray_gone", "app_icons", "plain_icons", "icon_looks", "tiles_unfolded", "calendar_folded"];
     key.starts_with("folder") || THOSE.contains(&key)
 }
 
