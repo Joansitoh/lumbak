@@ -10,6 +10,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - lumbak uses less memory: what a panel, a menu or the settings needed goes back to Windows a few seconds after they close, instead of staying with lumbak for the rest of the day.
 - Lumbi's eyes follow your pointer as it moves, on the taskbar and in what is new, instead of waiting for it to stop.
 - Pinning the big player to the screen, and putting it back, is a quick fade like that of any panel, with no drop and no trip across the screen.
+- Task Manager shows lumbak as one program, with its guard (what brings Windows' taskbar back if lumbak fails) inside it, instead of as two.
 
 ## 2.1.0
 

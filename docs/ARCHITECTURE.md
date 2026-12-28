@@ -1956,8 +1956,10 @@ the events change the one App and mark topics → the surfaces that care repaint
 | Hands, and who watches the person's | Only in a task of an AI's that is about a window: another program may take its time to say what is in it, and a stop doesn't wait for it |
 | Workers, on demand | Icons, files, how hot the disks are, network, media, the AI programs' providers, the lyrics while they show: slow work answers with a message and ends |
 
-A **guard process** (the same exe, `--guard`, outside our process tree) waits for the main one to end for any reason and
+A **guard process** (the same exe, `--guard`, our child, so that Task Manager shows one program with another inside) waits for the main one to end for any reason and
 puts the Windows taskbar back, and Windows' notification banners. v1 did this with a panic hook; a hook does not run when the process is killed.
+Whoever ends the whole program in Task Manager ends both: Windows' taskbar is then left hiding itself (it comes at the edge, or with the Windows key), until
+lumbak is opened again and closed.
 If it *fell* (it ended with an error, a panic or a crash: `taskbar::fell`, by the exit code), the guard starts another, up to four in a row
 that didn't last a minute. Not if it was quit or ended from outside. Why it fell is the end of `before.log`, beside `last.log`.
 

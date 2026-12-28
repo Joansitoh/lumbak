@@ -2044,7 +2044,7 @@ fn run() -> Result<()> {
         std::process::exit(!migrate::main(after("--from").map(PathBuf::from), &data, has("--over"), trial) as i32);
     }
     unsafe { _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
-    // First of all, for whatever may fail from here on: the guard starts another. (Aside: it is two processes.)
+    // First of all, for whatever may fail from here on: the guard starts another. (Aside: starting a process takes a while.)
     let guard = take.then(|| {
         let dir = data.clone();
         std::thread::spawn(move || taskbar::spawn_guard(&dir))

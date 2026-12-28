@@ -629,33 +629,26 @@ pub fn within(most: Duration, f: impl FnOnce() + Send + 'static) -> bool {
 // The guard: another process of the same exe that outlives us
 // ---------------------------------------------------------------------------------------------
 
-/// Starts the guard and ends at once: the guard's parent is gone, so "End process tree" on lumbak
-/// doesn't find it.
-const LAUNCH: &str = "--guard-launch";
-/// The guard itself.
 const GUARD: &str = "--guard";
 
 #[derive(Debug, PartialEq)]
 struct GuardArgs {
-    launch: bool,
     pid: u32,
     dir: PathBuf,
 }
 
 /// The arguments after the exe's name. `Ok(None)`: not a guard's. `Err`: meant to be, and wrong.
 fn parse_guard(args: &[OsString]) -> Result<Option<GuardArgs>, &'static str> {
-    let launch = match args.first() {
-        Some(a) if a == LAUNCH => true,
-        Some(a) if a == GUARD => false,
-        _ => return Ok(None),
-    };
+    if args.first().is_none_or(|a| a != GUARD) {
+        return Ok(None);
+    }
     let [_, pid, dir] = args else { return Err("expected a process id and a folder") };
     let pid = pid.to_str().and_then(|p| p.parse().ok()).filter(|&p| p != 0).ok_or("not a process id")?;
     let dir = PathBuf::from(dir);
     if !dir.is_absolute() {
         return Err("the folder must be absolute");
     }
-    Ok(Some(GuardArgs { launch, pid, dir }))
+    Ok(Some(GuardArgs { pid, dir }))
 }
 
 /// The first line of `main`, before anything else: if this process was started to be the guard, do
@@ -664,18 +657,16 @@ pub fn guard_main() -> Option<i32> {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let done = match parse_guard(&args) {
         Ok(None) => return None,
-        Ok(Some(g)) if g.launch => start(GUARD, g.pid, &g.dir).is_ok(),
         Ok(Some(g)) => guard(g.pid, &g.dir),
         Err(_) => false,
     };
     Some(if done { 0 } else { 1 })
 }
 
-/// Before `hide`: a guard for this process. Back once it's running (two process starts).
+/// Before `hide`: a guard for this process. It is our child, so that Task Manager shows the two as one program: ended there, both
+/// go, and Windows' taskbar is left hiding itself: it comes at the edge or with the Windows key. If only we end, it is still there to put it back.
 pub fn spawn_guard(state_dir: &Path) -> io::Result<()> {
-    let dir = std::path::absolute(state_dir)?;
-    let launched = start(LAUNCH, std::process::id(), &dir)?.wait()?;
-    launched.success().then_some(()).ok_or_else(|| io::Error::other("the guard didn't start"))
+    start(GUARD, std::process::id(), &std::path::absolute(state_dir)?).map(drop)
 }
 
 /// Another process of this exe, in that role (`crate::update` has one too).
@@ -1190,9 +1181,7 @@ mod tests {
     fn guard_arguments() {
         let parse = |a: &[&str]| parse_guard(&a.iter().map(OsString::from).collect::<Vec<_>>());
         let dir = r"C:\Some one\lumbak";
-        let args = |launch| Ok(Some(GuardArgs { launch, pid: 42, dir: dir.into() }));
-        assert_eq!(parse(&[GUARD, "42", dir]), args(false));
-        assert_eq!(parse(&[LAUNCH, "42", dir]), args(true));
+        assert_eq!(parse(&[GUARD, "42", dir]), Ok(Some(GuardArgs { pid: 42, dir: dir.into() })));
         assert_eq!(parse(&[]), Ok(None));
         assert_eq!(parse(&["--restore"]), Ok(None));
         for bad in [&[GUARD][..], &[GUARD, "42"], &[GUARD, "x", dir], &[GUARD, "0", dir], &[GUARD, "42", "here"], &[GUARD, "42", dir, "more"]] {
