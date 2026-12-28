@@ -827,17 +827,22 @@ impl Seen {
         let mut due = Due::default();
         let views = bars.iter().any(Bar::vaulting);
         let connects = bars.iter().any(|bar| bar.vaulting() && matches!(bar.quick.vault.page, Page::Connect | Page::Step | Page::Key));
-        let leaves = bars.iter_mut().filter_map(|bar| bar.quick.vault.leaves.take()).count() > 0;
-        if std::mem::replace(&mut self.connects, connects) && !connects || leaves {
+        let leaves: Vec<u32> = bars.iter_mut().filter_map(|bar| bar.quick.vault.leaves.take()).collect();
+        if std::mem::replace(&mut self.connects, connects) && !connects || !leaves.is_empty() {
             for one in vaults.told() {
                 match one.stage {
                     _ if one.id == 0 => vaults.asks(0, Ask::Forget, None),
                     // (One there is stays, locked.)
                     Stage::Needs(_) => vaults.asks(one.id, Ask::Lock, None),
+                    // (Its code is on its way already.)
+                    Stage::Working if leaves.contains(&one.id) => vaults.asks(one.id, Ask::Lock, None),
                     _ => continue,
                 }
                 due.tell = views;
             }
+        }
+        if !views {
+            *PASTED.lock().unwrap_or_else(PoisonError::into_inner) = None;
         }
         if !std::mem::replace(&mut self.views, views) && views {
             vaults.used();
@@ -947,7 +952,8 @@ impl Bar {
         let slot = desk.form.on;
         desk.hear(vaults.told());
         let mut pasted = PASTED.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((_, text)) = pasted.take_if(|(of, _)| *of == slot)
+        // (For another line it came too late, and isn't kept.)
+        if let Some((_, text)) = pasted.take().filter(|(of, _)| *of == slot)
             && let Some(line) = desk.writes()
         {
             line.paste(text.text());

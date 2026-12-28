@@ -602,6 +602,50 @@ fn with_the_real_holder_it_connects_locks_and_signs_in_again() -> Result<()> {
     Ok(())
 }
 
+/// Its code was already on its way when the user went back: it goes no further all the same.
+#[test]
+fn a_second_step_that_is_left_opens_nothing() -> Result<()> {
+    use crate::vaults::tests::{Played, WHO};
+    let mut played = Played::new("left");
+    let ask = Ask::Connect { server: Server::Com, email: WHO.0.into(), password: Secret::new(WHO.1.into()) };
+    played.asks(0, ask, None);
+    played.came();
+    played.asks(0, Ask::Step(Secret::new(WHO.2.into())), None);
+    played.came();
+    played.ends_sessions();
+    played.asks(1, Ask::Sync, None);
+    played.came();
+    let mut p = Trial::new(Look::Islands, Edge::Bottom, TALL, Box::new(played), "")?;
+    p.does(Act::Open(1))?;
+    p.types(WHO.1)?;
+    p.does(Act::Go)?;
+    p.comes()?;
+    assert!(p.page() == Page::Step && p.desk().signs == 1);
+    p.types(WHO.2)?;
+    p.does(Act::Go)?;
+    p.does(Act::Back)?;
+    p.comes()?;
+    assert!(p.page() == Page::Unlock(1) && matches!(p.vaults.told()[0].stage, Stage::Locked { .. }));
+    Ok(())
+}
+
+/// What was pasted for a line that is there no more, or once the page is shut, isn't kept for another.
+#[test]
+fn what_was_pasted_too_late_is_dropped() -> Result<()> {
+    let mut p = fake("locked")?;
+    let pastes = |slot| *PASTED.lock().unwrap() = Some((slot, Secret::new("a made up password".into())));
+    let none = || PASTED.lock().unwrap().is_none();
+    pastes(Slot::Step);
+    p.tell()?;
+    assert!(none() && p.desk().form.master.text().is_empty());
+    p.t.bar.quick_back();
+    tell(&mut p.t, 3)?;
+    pastes(Slot::Master);
+    p.turn()?;
+    assert!(none());
+    Ok(())
+}
+
 /// That the password goes through less is told on the page, and going on says that it was the user.
 #[test]
 fn it_is_asked_who_made_it_weaker() -> Result<()> {
