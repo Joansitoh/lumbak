@@ -252,6 +252,8 @@ mod tests {
         // (Of an app that isn't there: no window of the user's is looked for.)
         let mut discord = Discord::new(r"C:\Made up\not there\Discord.exe", to).unwrap();
         assert!(windows(&discord.app).is_empty() && !discord.turn(What::Sound, true));
+        // (The second Discord has to answer may not be enough with every test at once, and here nobody looks again as `find` does.)
+        unsafe { discord.uia.SetConnectionTimeout(30_000).and_then(|()| discord.uia.SetTransactionTimeout(30_000)) }.unwrap();
         discord.held = discord.keys_in(HWND(top as _));
         let key = &discord.held.as_ref().expect("they are found").keys[0];
         unsafe { discord.uia.AddPropertyChangedEventHandlerNativeArray(key, TreeScope_Element, None, &discord.word, &[UIA_ToggleToggleStatePropertyId]) }.expect("Windows takes the handler");
