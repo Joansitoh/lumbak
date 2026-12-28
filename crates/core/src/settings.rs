@@ -71,6 +71,16 @@ pub enum AltTab {
     List,
 }
 
+/// What comes up with Win+Tab.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WinTab {
+    /// Windows' own.
+    #[default]
+    Windows,
+    /// Ours: every window at once, each on its monitor.
+    Lumbak,
+}
+
 /// How big the windows are in ours, while there is room.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AltTabSize {
@@ -396,6 +406,7 @@ pub struct Settings {
     pub alt_tab_behind: AltTabBehind,
     /// It comes out of the bar, as an island, in place of in the middle of the monitor.
     pub alt_tab_docked: bool,
+    pub win_tab: WinTab,
     /// The pills' corners, px at 100 %: 0 is square, 20 a whole pill.
     pub corners: u8,
     /// The colour of what is on or chosen.
@@ -547,6 +558,7 @@ impl Default for Settings {
             alt_tab_size: AltTabSize::default(),
             alt_tab_behind: AltTabBehind::default(),
             alt_tab_docked: false,
+            win_tab: WinTab::default(),
             corners: 20,
             accent: Accent::Own,
             overflow: Overflow::default(),
@@ -823,6 +835,7 @@ impl Settings {
                 _ => AltTabSize::Medium,
             },
             alt_tab_docked: t.flag("alt_tab_docked").unwrap_or(d.alt_tab_docked),
+            win_tab: if t.text("win_tab") == Some("lumbak") { WinTab::Lumbak } else { WinTab::Windows },
             alt_tab_behind: match t.text("alt_tab_behind") {
                 Some("dim") => AltTabBehind::Dim,
                 _ => AltTabBehind::Nothing,
@@ -989,6 +1002,7 @@ impl Settings {
             })),
             ("alt_tab_behind", text(if self.alt_tab_behind == AltTabBehind::Dim { "dim" } else { "none" })),
             ("alt_tab_docked", Value::Bool(self.alt_tab_docked)),
+            ("win_tab", text(if self.win_tab == WinTab::Lumbak { "lumbak" } else { "windows" })),
             ("corners", Value::Int(self.corners as i64)),
             ("accent", Value::Text(self.accent.text())),
             ("overflow", text(if self.overflow == Overflow::Scroll { "scroll" } else { "compress" })),
@@ -1226,6 +1240,7 @@ mod tests {
             alt_tab_size: AltTabSize::Small,
             alt_tab_behind: AltTabBehind::Dim,
             alt_tab_docked: true,
+            win_tab: WinTab::Lumbak,
             corners: 6,
             accent: Accent::Fixed([224, 100, 164]),
             overflow: Overflow::Scroll,

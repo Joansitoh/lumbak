@@ -583,6 +583,19 @@ fn is_start_host(h: HWND) -> bool {
     ["\\startmenuexperiencehost.exe", "\\searchhost.exe", "\\searchapp.exe", "\\searchui.exe"].iter().any(|s| exe.ends_with(*s))
 }
 
+/// The dialogs and the like that are on the screen: of some app, with no button of their own.
+pub fn loose() -> Vec<isize> {
+    unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
+        if shown(h) && !is_app_window(h) && !unsafe { IsIconic(h) }.as_bool() {
+            unsafe { (*(out.0 as *mut Vec<isize>)).push(h.0 as isize) };
+        }
+        true.into()
+    }
+    let mut all: Vec<isize> = Vec::new();
+    unsafe { _ = EnumWindows(Some(each), LPARAM(&raw mut all as isize)) };
+    all
+}
+
 /// Minimize a window, without waiting for it: it may hang.
 pub fn minimize(hwnd: isize) {
     told(hwnd, |h| unsafe { ShowWindowAsync(h, SW_MINIMIZE).ok() }, SC_MINIMIZE, Do::Minimize);

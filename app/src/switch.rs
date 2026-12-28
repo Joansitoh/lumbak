@@ -11,7 +11,10 @@
 //! One of its looks is of another make, windows stacked in depth with no panel around them: `carousel`.
 //!
 //! Put away, nothing of it is left but the order the windows were used in.
+//!
+//! The task view (Win+Tab) is another thing, but made of the same ones: `view`.
 mod carousel;
+pub mod view;
 
 use crate::accent;
 use crate::bar::{Bar, Icons, WHITE};
@@ -187,6 +190,48 @@ struct Field {
     said: String,
     caret: Plate,
     line: Surface,
+}
+
+impl Field {
+    /// With its corner at `x`, `top` of what will hold it, and nothing written yet.
+    fn new((x, top): (f32, f32), caret: Tint, kit: &Kit) -> Result<Field> {
+        let (w, h) = (kit.px(FIELD.0), kit.px(FIELD.1));
+        let line = Surface::new(kit.painter, w as u32, h as u32)?;
+        let caret = Plate::new(kit.painter, Shape { x: 0.0, y: ((h - kit.px(16.0)) / 2.0).round(), w: kit.px(2.0), h: kit.px(16.0), r: kit.px(1.0) }, caret)?;
+        line.visual().Children()?.InsertAtTop(caret.visual())?;
+        line.place(x, top)?;
+        Ok(Field { said: String::new(), caret, line })
+    }
+
+    /// It says `typed`; its corners are `r` px round.
+    fn write(&mut self, typed: &str, r: f32, kit: &Kit) -> Result<()> {
+        if self.said == typed {
+            return Ok(());
+        }
+        let (w, h) = (kit.px(FIELD.0), kit.px(FIELD.1));
+        let (left, sign, letters) = (kit.px(LETTERS), Color { A: 150, ..WHITE }, kit.bar.dim.tinted(WHITE));
+        let (room, (wide, high), glyph) = (w - left - kit.px(14.0), letters.measure(typed)?, kit.bar.glyph.tinted(sign));
+        let (gw, gh) = glyph.measure("\u{E721}")?;
+        self.line.paint(|dc| {
+            fill(dc, Shape { x: 0.0, y: 0.0, w, h, r }, RAISED)?;
+            glyph.draw(dc, "\u{E721}", ((left - gw) / 2.0).round(), ((h - gh) / 2.0).round(), f32::MAX)?;
+            letters.draw(dc, typed, left, ((h - high) / 2.0).round(), room)
+        })?;
+        self.caret.put(Shape { x: left + wide.min(room) + kit.px(1.0), ..self.caret.to() })?;
+        self.caret.blink()?;
+        self.said = typed.to_string();
+        Ok(())
+    }
+}
+
+/// Something said in the middle of `wide` px, its top at `top`.
+fn told(what: &str, wide: f32, top: f32, kit: &Kit) -> Result<Surface> {
+    let label = &kit.bar.dim;
+    let (w, h) = label.measure(what)?;
+    let line = Surface::new(kit.painter, w as u32, h as u32)?;
+    line.paint(|dc| label.draw(dc, what, 0.0, 0.0, f32::MAX))?;
+    line.place((wide - w) / 2.0, top - h / 2.0)?;
+    Ok(line)
 }
 
 /// A window's live picture or, where Windows has none, its icon; or a name.
@@ -435,45 +480,27 @@ impl Open {
     /// What is typed, over the windows; and that none is called so.
     fn find(&self, held: &mut Held, seen: bool, kit: &mut Kit) -> Result<()> {
         let typed = self.list.typed();
-        let ((w, h), top) = ((kit.px(FIELD.0), kit.px(FIELD.1)), kit.px(switch::EDGE));
+        let top = kit.px(switch::EDGE);
         if typed.is_empty() {
             if let Some(gone) = held.field.take() {
                 gone.line.exit(0.0, -kit.px(8.0))?;
                 kit.bar.bin(gone);
             }
         } else if held.field.is_none() {
-            let line = Surface::new(kit.painter, w as u32, h as u32)?;
-            let caret = Plate::new(kit.painter, Shape { x: 0.0, y: ((h - kit.px(16.0)) / 2.0).round(), w: kit.px(2.0), h: kit.px(16.0), r: kit.px(1.0) }, self.accent(kit, 255))?;
-            line.visual().Children()?.InsertAtTop(caret.visual())?;
-            line.place((held.wide - w) / 2.0, top)?;
-            held.page.surface.visual().Children()?.InsertAtTop(line.visual())?;
+            let field = Field::new(((held.wide - kit.px(FIELD.0)) / 2.0, top), self.accent(kit, 255), kit)?;
+            held.page.surface.visual().Children()?.InsertAtTop(field.line.visual())?;
             if seen {
-                line.enter(0.0, -kit.px(8.0))?;
+                field.line.enter(0.0, -kit.px(8.0))?;
             }
-            held.field = Some(Field { said: String::new(), caret, line });
+            held.field = Some(field);
         }
-        if let Some(field) = held.field.as_mut().filter(|f| f.said != typed) {
-            let (left, sign, letters) = (kit.px(LETTERS), Color { A: 150, ..WHITE }, kit.bar.dim.tinted(WHITE));
-            let (room, (wide, high), glyph) = (w - left - kit.px(14.0), letters.measure(typed)?, kit.bar.glyph.tinted(sign));
-            let (gw, gh) = glyph.measure("\u{E721}")?;
-            let r = self.round(FIELD.1 / 2.0, kit);
-            field.line.paint(|dc| {
-                fill(dc, Shape { x: 0.0, y: 0.0, w, h, r }, RAISED)?;
-                glyph.draw(dc, "\u{E721}", ((left - gw) / 2.0).round(), ((h - gh) / 2.0).round(), f32::MAX)?;
-                letters.draw(dc, typed, left, ((h - high) / 2.0).round(), room)
-            })?;
-            field.caret.put(Shape { x: left + wide.min(room) + kit.px(1.0), ..field.caret.to() })?;
-            field.caret.blink()?;
-            field.said = typed.to_string();
+        if let Some(field) = held.field.as_mut().filter(|_| !typed.is_empty()) {
+            field.write(typed, self.round(FIELD.1 / 2.0, kit), kit)?;
         }
         // (The carousel says it where the name goes.)
         let nobody = self.list.cards().len() == 0 && self.how.style != AltTab::Carousel;
         if nobody && held.none.is_none() {
-            let (what, label) = (crate::say("No window has that name", "Ninguna ventana se llama así"), &kit.bar.dim);
-            let (w, h) = label.measure(what)?;
-            let none = Surface::new(kit.painter, w as u32, h as u32)?;
-            none.paint(|dc| label.draw(dc, what, 0.0, 0.0, f32::MAX))?;
-            none.place((held.wide - w) / 2.0, top + kit.px(switch::FIND) + (kit.px(switch::NONE) - h) / 2.0)?;
+            let none = told(crate::say("No window has that name", "Ninguna ventana se llama así"), held.wide, top + kit.px(switch::FIND) + kit.px(switch::NONE) / 2.0, kit)?;
             held.page.surface.visual().Children()?.InsertAtTop(none.visual())?;
             none.enter(0.0, 0.0)?;
             held.none = Some(none);

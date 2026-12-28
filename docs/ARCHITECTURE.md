@@ -1274,6 +1274,35 @@ one press is lost; nothing stays stuck. `--fake-switch` plays a made-up run of k
 (`app/src/fake_switch.rs`): it moves over the real windows and only says which one it would bring.
 `--fake-switch-options` shows the options one after another over eight windows it makes itself, under all the others.
 
+**The task view** (`app/src/switch/view.rs`) is what Win+Tab brings up with `win_tab = "lumbak"`; Windows' own is the default. Every
+window at once, each on its own monitor (those with a bar), in rows of pictures as high as each other. It stays with the keys let go: Win+Tab
+again, Esc or a click on nothing puts it away. Arrows (also from a monitor to the next), Tab, Enter, Space, letters for the
+search, Delete or Ctrl+W to close; the pointer marks, a click goes, the middle button closes. It shares the switcher's list
+(`core::choose`), icons, X and field, and is in no glass: over a whole monitor one would cost far too much.
+
+- *What stays travels.* A window's live picture starts right over the window and goes to its cell on four springs of its own
+  visual (`compose::Flight`: left, top, and how big across and down), and home again before the window chosen is brought. Its first
+  picture is as big as the window and is made small by the visual; once on its way another comes over it, made by Windows for the size it will have, whose
+  letters are smooth. Those are made one at a time, 12 ms apart (`Open::finer`): Windows takes some ms for each, and all at once they cost the way its frames. At rest the first
+  is hidden and not let go, for the way back needs it at once (`Flight::whole`). Each picture's corners are cut by a rectangle that never changes: it is in the
+  picture's own px and shrinks with it, for a clip that changes at each frame is what DWM pays most for. One with no picture (minimised,
+  or before Windows 11) is its icon on a plate, which fades in in its place.
+- *What hides the windows* is a live picture of the desktop's own window (`compose::Wall`: Progman, as in the liquid glass's scene) with a dark plate over it, and
+  under both an opaque floor, for where Windows gives no such picture. The part of the desktop is told, this monitor's (`thumbs::wall`): with none told, Windows gives the first monitor's made
+  as wide as all of them. The bar's liquid glass sees no window meanwhile, only the desktop (`Screen::hides`). The real windows are never touched: they are under it all along. Dialogs, which have no place in it, fade where they are.
+- *In turns.* The turn it opens in only makes the pictures and sends them; 70 ms later come the titles, the icons and the strip, and 480 ms after that what
+  isn't needed any more goes and no timer is left. Our own part of the opening is some 5 ms with 12 windows. Closed there is nothing of it. A window is 5 visuals at rest with its picture (two of them Windows'
+  own needs), 4 with its icon.
+- *Where they go* is `core::task_view::lay`: the highest rows with which all fit, none bigger than its window, then as even as they go.
+- *The key* is one more of `core::keys`, taken only while the option is ours: its repeats are swallowed, and Win let go after it opens no Start. It is asked for as a hot key
+  too, which Windows may refuse. Then over an administrator's window it is Windows' own that comes, also with the helper: an older one refuses what it
+  doesn't know, and with it all the keys.
+- *The keyboard* is its own while it is open, as the Start menu's is: the input window of the pointer's monitor has it, so there is no release to
+  miss. Losing it (the lock screen, a UAC prompt, another program) puts it away. 340 ms after it goes, if nobody took it, it goes back to who had it.
+- *Virtual desktops* (`platform::desks`): their order, names and which is in use are read from the registry, bounded and checked, and never written.
+  To go to one, make one or close the one in use, Windows' own keys are typed (Win+Ctrl and an arrow, D or F4), only from a click. With one desktop there is only "New desktop".
+- `--fake-task-view` plays it over windows it makes itself, and `--timing` says how long it took to open and how many pictures, never whose.
+
 **The Start menu** is a glass that grows out of its tile and goes back into it (`app/src/bar/start.rs`). On top, the
 field; in the middle, with nothing typed, the pinned apps and under them all the apps by name, in one list that rolls;
 with something typed, the eight best; at the foot the user's name (a click opens their page in Windows' settings), locking, and leaving (asked for twice,

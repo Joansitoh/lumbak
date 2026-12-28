@@ -62,6 +62,7 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Alt+Tab: size (`alt_tab_size`) | Medium · Small · Large | Bigger pictures, or a smaller panel |
 | Alt+Tab: behind it (`alt_tab_behind`) | Nothing (`none`) · Dim the screen (`dim`) | What was being done still there to be seen, or only the panel |
 | Alt+Tab: docked to the bar (`alt_tab_docked`) | Off · On | In the middle of the screen, where one looks, or out of the bar as its other islands. Any of ours |
+| Win+Tab: the task view (`win_tab`) | Windows' own (`windows`) · lumbak's (`lumbak`) | Windows' is the one they know, with its desktops' pictures; ours is faster and has only the windows. The owner asked for it |
 | Start menu | From its tile · In the main pill · Windows' own | A menu apart, one panel for everything, or the one they know |
 | Start: its mark (`start_icon`, `start_image`) | Rounded panes · Windows' panes · Dots · lumbak's · Circle · any picture of the user's | It is the first thing on the bar. Only with its tile. The owner asked for it |
 | Start: the mark's colour (`start_tint`) | White · the accent · the ready ones · any | A picture of several colours keeps its own. Only with its tile. The owner asked for it |
@@ -124,7 +125,7 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Language (`language`) | Automatic (`auto`) · English (`en`) · Español (`es`) · Português (Brasil) (`pt-br`), from a list with their flags | A Windows in one language and a taste for another. Automatic is Windows' own, or the nearest to it, and English for one we don't speak. The dates go with it. The owner asked for it |
 | Update channel (`update_channel`) | Stable · Nightly | Each version as it is made, or only those that are done. The owner asked for it |
 
-Past the ceiling of ten: the owner asked for each monitor's own windows, what a bar that doesn't fit does, the accent, the bar's colour, those of Alt+Tab's and of Start's own, the windows' marks and clicks, the load's, the AI widget's, the status panel's, the icons' pack and look, the language and the updates' channel.
+Past the ceiling of ten: the owner asked for each monitor's own windows, what a bar that doesn't fit does, the accent, the bar's colour, those of Alt+Tab's and of Start's own, Win+Tab's, the windows' marks and clicks, the load's, the AI widget's, the status panel's, the icons' pack and look, the language and the updates' channel.
 
 ## Per look
 

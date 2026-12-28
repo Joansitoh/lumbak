@@ -325,16 +325,33 @@ pub fn icon(style: AltTab, size: AltTabSize) -> f32 {
     }
 }
 
-/// Rows of boxes `widths` wide, none past `room`: the first of each, the one after its last, and its width.
-fn rows(widths: &[f32], room: f32) -> Vec<(usize, usize, f32)> {
-    let mut out: Vec<(usize, usize, f32)> = Vec::new();
+/// A row of boxes: the first, the one after its last, and its width.
+pub(crate) type Row = (usize, usize, f32);
+
+/// Rows of boxes `widths` wide with `gap` between them, none past `room`.
+pub(crate) fn rows(widths: &[f32], room: f32, gap: f32) -> Vec<Row> {
+    let mut out: Vec<Row> = Vec::new();
     for (i, &w) in widths.iter().enumerate() {
         match out.last_mut() {
-            Some(row) if row.2 + GAP + w <= room => (row.1, row.2) = (i + 1, row.2 + GAP + w),
+            Some(row) if row.2 + gap + w <= room => (row.1, row.2) = (i + 1, row.2 + gap + w),
             _ => out.push((i, i + 1, w)),
         }
     }
     out
+}
+
+/// The same number of rows as even as they go, not a full one over a lone cell.
+pub(crate) fn even(widths: &[f32], room: f32, gap: f32) -> Vec<Row> {
+    let (mut lines, mut narrower) = (rows(widths, room, gap), room);
+    while lines.len() > 1 && narrower > NARROW {
+        narrower -= 8.0;
+        let next = rows(widths, narrower, gap);
+        if next.len() > lines.len() {
+            break;
+        }
+        lines = next;
+    }
+    lines
 }
 
 /// The panel for windows of these proportions (width over height), the last used first, at most `room` in
@@ -373,28 +390,19 @@ fn grid(how: How, proportions: &[f32], room: (f32, f32), narrow: f32) -> Lay {
         false => ((proportion * size).clamp(size * 0.6, size * 2.2).max(NARROW - 2.0 * INSET).min(room.0 - 2.0 * INSET) + 2.0 * INSET, size + NAME + INSET),
     };
     let mut size = sizes[how.size as usize];
-    let (mut widths, tall, mut lines) = loop {
-        let widths: Vec<f32> = proportions.iter().map(|&p| cell(size, p).0).collect();
+    let (widths, tall, count) = loop {
+        let mut widths: Vec<f32> = proportions.iter().map(|&p| cell(size, p).0).collect();
         let tall = cell(size, 1.0).1;
-        let mut lines = rows(&widths, room.0);
+        let mut lines = rows(&widths, room.0, GAP);
         let fit = (((high + GAP) / (tall + GAP)).floor() as usize).max(1);
         if lines.len() <= fit || size <= least {
             lines.truncate(fit);
-            break (widths, tall, lines);
+            widths.truncate(lines.last().map_or(0, |row| row.1));
+            break (widths, tall, lines.len());
         }
         size = (size * 0.94).max(least);
     };
-    widths.truncate(lines.last().map_or(0, |row| row.1));
-    // The same number of rows as even as they go, not a full one over a lone cell.
-    let (count, mut narrower) = (lines.len(), room.0);
-    while count > 1 && narrower > NARROW {
-        narrower -= 8.0;
-        let next = rows(&widths, narrower);
-        if next.len() > count {
-            break;
-        }
-        lines = next;
-    }
+    let lines = even(&widths, room.0, GAP);
     let wide = lines.iter().map(|row| row.2).fold(narrow, f32::max);
     let mut cells = Vec::with_capacity(widths.len());
     for (k, &(from, to, w)) in lines.iter().enumerate() {

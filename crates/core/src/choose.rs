@@ -91,6 +91,11 @@ impl List {
         self.shown.get(self.at).map(|&n| &self.all[n])
     }
 
+    /// Any there is, whether it shows or not.
+    pub fn card(&self, window: isize) -> Option<&Card> {
+        self.all.iter().find(|c| c.window == window)
+    }
+
     /// What is written of it: its title or, where it stands for others of its app, the app and how many.
     pub fn title(&self, card: &Card) -> String {
         let many = if self.apps { self.all.iter().filter(|c| same(&c.app, &card.app)).count() } else { 1 };

@@ -27,7 +27,7 @@ use lumbak_compose::{Context, Roll, View, Window, flag};
 use lumbak_core::files::{self, Search};
 use lumbak_core::icon_look::{self, IconLook};
 use lumbak_core::own_icons as own;
-use lumbak_core::settings::{self, AltTab, AltTabBehind, AltTabSize, Language, Settings, StartIcon, StartMenu, StartPlace, Widget};
+use lumbak_core::settings::{self, AltTab, AltTabBehind, AltTabSize, Language, Settings, StartIcon, StartMenu, StartPlace, Widget, WinTab};
 use lumbak_platform::{clipboard, keys};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, GetKeyState, ReleaseCapture, SetCapture, VK_SHIFT};
@@ -1463,7 +1463,15 @@ impl Plan<'_> {
                 ];
                 let all = all.map(|(style, name)| (style, name, with(&|s| s.alt_tab = style), style == chosen.alt_tab));
                 let end = self.cards((x, y, inner), &all, Plan::switcher, true)?;
-                self.switcher_rows((x, end + self.px(14.0), inner), chosen)?
+                let end = self.switcher_rows((x, end + self.px(14.0), inner), chosen)?;
+                let top = self.part("\u{E7C4}", say("Task view", "Vista de tareas"), x, end + self.px(22.0), inner, false)?;
+                let one = |name, to| (name, Some(with(&|s| s.win_tab = to)), chosen.win_tab == to);
+                self.rows(x, top, inner, &[(
+                    say("With Win + Tab", "Con Win + Tab"),
+                    say("All your windows at once, each on its monitor.", "Todas tus ventanas a la vez, cada una en su monitor."),
+                    Control::Words(&[one(say("Windows'", "La de Windows"), WinTab::Windows), one(say("lumbak's", "La de lumbak"), WinTab::Lumbak)]),
+                    true,
+                )])?
             }
             Tab::System => {
                 let top = self.part("\u{E7E8}", say("When the PC starts", "Al encender el PC"), x, y, inner, false)?;
@@ -3243,11 +3251,14 @@ mod tests {
             plan.page(Tab::Switcher, chosen, 660.0)?;
             Ok(plan.spots.into_iter().filter_map(|(_, act)| if let Act::Become(to) = act { Some(to) } else { None }).collect())
         };
-        assert_eq!(clicks(&Settings::default())?.len(), 5, "only the kinds");
+        // (And the task view's two, whoever's Alt+Tab is.)
+        let made = clicks(&Settings::default())?;
+        assert_eq!(made.len(), 5 + 2, "only the kinds");
+        assert_eq!([made[5].win_tab, made[6].win_tab], [WinTab::Windows, WinTab::Lumbak]);
         let ours = Settings { alt_tab: AltTab::Icons, ..Settings::default() };
         let own = |s: &Settings| (s.alt_tab_keys, s.alt_tab_search, s.alt_tab_minimized, s.alt_tab_here, s.alt_tab_apps, s.alt_tab_size, s.alt_tab_behind, s.alt_tab_docked);
         let made = clicks(&ours)?;
-        assert_eq!(made.len(), 5 + 7 + 3);
+        assert_eq!(made.len(), 5 + 7 + 3 + 2);
         // Seven switches and the two other sizes: nine ways of being another, each once.
         let others: Vec<_> = made[5..].iter().map(own).filter(|o| *o != own(&ours)).collect();
         assert!(others.len() == 9 && others.iter().enumerate().all(|(n, o)| !others[..n].contains(o)));

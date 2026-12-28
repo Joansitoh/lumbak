@@ -45,6 +45,7 @@ pub enum Answer {
 impl Ask {
     pub fn bytes(self) -> [u8; REQUEST] {
         let (what, of) = match self {
+            // (Not Win+Tab: a helper that is there from before refuses a number it doesn't know, and with it all the keys.)
             Ask::Keys(w, volume) => (1u32, [w.start, w.numbers, w.notes, w.quick, volume].iter().enumerate().map(|(n, on)| (*on as i64) << n).sum()),
             Ask::Act(Do::Minimize, window) => (2, window as i64),
             Ask::Act(Do::Close, window) => (3, window as i64),
@@ -66,7 +67,7 @@ impl Ask {
         }
         let act = |what| isize::try_from(of).ok().filter(|w| *w != 0).map(|w| Ask::Act(what, w)).ok_or(Answer::No);
         match u32::from_le_bytes([e, f, g, h]) {
-            1 if (0..32).contains(&of) => Ok(Ask::Keys(Wants { start: of & 1 != 0, numbers: of & 2 != 0, notes: of & 4 != 0, quick: of & 8 != 0 }, of & 16 != 0)),
+            1 if (0..32).contains(&of) => Ok(Ask::Keys(Wants { start: of & 1 != 0, numbers: of & 2 != 0, notes: of & 4 != 0, quick: of & 8 != 0, view: false }, of & 16 != 0)),
             2 => act(Do::Minimize),
             3 => act(Do::Close),
             4 => act(Do::Bring),
@@ -101,6 +102,7 @@ pub fn told(action: Action) -> usize {
         Action::Quick => 3,
         Action::Volume(steps) => (5 + steps.signum()) as usize,
         Action::Button(n) => 10 + n,
+        Action::View => 7,
     }
 }
 
@@ -110,6 +112,7 @@ pub fn heard(told: usize) -> Option<Action> {
         2 => Some(Action::Notes),
         3 => Some(Action::Quick),
         4..=6 => Some(Action::Volume(told as i8 - 5)),
+        7 => Some(Action::View),
         10..=19 => Some(Action::Button(told - 10)),
         _ => None,
     }
@@ -247,7 +250,7 @@ mod tests {
 
     #[test]
     fn what_is_asked_is_what_is_read() {
-        let keys = Wants { start: true, numbers: false, notes: true, quick: true };
+        let keys = Wants { start: true, numbers: false, notes: true, quick: true, view: false };
         for ask in [Ask::Keys(keys, false), Ask::Keys(Wants::default(), true), Ask::Act(Do::Minimize, 0x1234), Ask::Act(Do::Close, isize::MAX), Ask::Act(Do::Bring, 1)] {
             assert_eq!(Ask::read(&ask.bytes()), Ok(ask));
         }
@@ -300,10 +303,10 @@ mod tests {
 
     #[test]
     fn each_action_goes_and_comes() {
-        for action in (0..10).map(Action::Button).chain([Action::Start, Action::Notes, Action::Quick, Action::Volume(-1), Action::Volume(0), Action::Volume(1)]) {
+        for action in (0..10).map(Action::Button).chain([Action::Start, Action::Notes, Action::Quick, Action::View, Action::Volume(-1), Action::Volume(0), Action::Volume(1)]) {
             assert_eq!(heard(told(action)), Some(action));
         }
-        assert!([0, 7, 9, 20, usize::MAX].iter().all(|n| heard(*n).is_none()));
+        assert!([0, 8, 9, 20, usize::MAX].iter().all(|n| heard(*n).is_none()));
     }
 
     #[test]

@@ -68,6 +68,7 @@ pub mod subview;
 pub mod svg;
 pub mod switch;
 pub mod talk;
+pub mod task_view;
 pub mod theme;
 pub mod tiles;
 pub mod timer;

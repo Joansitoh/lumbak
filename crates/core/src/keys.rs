@@ -1,6 +1,7 @@
 //! The keys a taskbar owns: the Windows key alone (Start) and Win+1 to Win+0 (the bar's first ten
 //! buttons), and those of the volume while the bar shows it. What to do with each key, decided from its press or release and from what Windows has
 //! down; the hook that asks is `lumbak_platform::keys`.
+//! Win+Tab is one more of them when the user wants our own task view.
 //!
 //! **A release goes where its press went.** Windows sees every Win press, so that Win+E and the rest
 //! stay its own, and so it must see every Win release: when that would open its Start, the release is
@@ -9,6 +10,8 @@
 //!
 //! **Some events never come**: the lock screen, a UAC prompt and an administrator's window keep
 //! them. So what is remembered here is compared with what Windows has at every key.
+
+use crate::switch::TAB;
 
 /// Which keys are the bar's. The others are Windows', as always.
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
@@ -21,6 +24,8 @@ pub struct Wants {
     pub notes: bool,
     /// Win+A: the quick settings.
     pub quick: bool,
+    /// Win+Tab: the task view.
+    pub view: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,6 +38,8 @@ pub enum Action {
     Notes,
     /// The quick settings were asked for (Win+A).
     Quick,
+    /// The task view was asked for (Win+Tab), or for it to go.
+    View,
     /// So many steps up, or down; 0 is mute.
     Volume(i8),
 }
@@ -91,7 +98,7 @@ pub struct Keys {
     win: [bool; 2],
     hold: Hold,
     /// The numbers we swallowed and are still down, with the time of their last press or repeat.
-    taken: [Option<u32>; 12],
+    taken: [Option<u32>; 13],
     /// The keys of the volume are ours now; and those of them whose press was.
     volume: bool,
     turning: [bool; 3],
@@ -100,6 +107,11 @@ pub struct Keys {
 impl Keys {
     pub fn new(wants: Wants) -> Self {
         Keys { wants, ..Default::default() }
+    }
+
+    /// Which keys are the bar's.
+    pub fn wants(&self) -> Wants {
+        self.wants
     }
 
     /// The keys of the volume are ours from now on, or Windows'. (Mute, down and up: it shows a sign of its own for them.)
@@ -162,6 +174,7 @@ impl Keys {
         if let Some(n) = number(e.vk).or(match e.vk {
             N => Some(NOTES),
             A => Some(QUICK),
+            TAB => Some(VIEW),
             _ => None,
         }) {
             let last = self.taken[n].take();
@@ -176,11 +189,13 @@ impl Keys {
                 let wanted = match n {
                     NOTES => self.wants.notes,
                     QUICK => self.wants.quick,
+                    VIEW => self.wants.view,
                     _ => self.wants.numbers,
                 };
                 let action = match n {
                     NOTES => Action::Notes,
                     QUICK => Action::Quick,
+                    VIEW => Action::View,
                     _ => Action::Button(n),
                 };
                 if repeat || (wanted && held && !MODIFIERS.iter().any(|&vk| down(vk))) {
@@ -225,6 +240,8 @@ const NOTES: usize = 10;
 /// And the same for the quick settings.
 const A: u32 = 0x41;
 const QUICK: usize = 11;
+/// And for the task view.
+const VIEW: usize = 12;
 
 /// The keys of the volume, and what each does.
 const VOLUME: [(u32, i8); 3] = [(0xAD, 0), (0xAE, -1), (0xAF, 1)];
@@ -247,8 +264,8 @@ mod tests {
     const CTRL: u32 = 0xA2;
     const ONE: u32 = 0x31;
     const E: u32 = 0x45;
-    const ALL: [u32; 7] = [LWIN, RWIN, CTRL, ONE, E, N, A];
-    const BOTH: Wants = Wants { start: true, numbers: true, notes: false, quick: false };
+    const ALL: [u32; 8] = [LWIN, RWIN, CTRL, ONE, E, N, A, TAB];
+    const BOTH: Wants = Wants { start: true, numbers: true, notes: false, quick: false, view: false };
 
     /// The hook comes in with Win down: its release is hidden from Windows, and it is no tap. The next one is.
     #[test]
@@ -327,7 +344,7 @@ mod tests {
                     self.hidden |= bit(vk);
                 }
             }
-            assert!(!v.swallow || v.send.is_some() || vk == ONE || vk == N || vk == A, "only numbers, N and A are swallowed whole");
+            assert!(!v.swallow || v.send.is_some() || [ONE, N, A, TAB].contains(&vk), "only numbers, N, A and Tab are swallowed whole");
             assert!(v.send.is_none() || (v.swallow && up), "keys are typed only in place of a release");
             if v.send.is_none() {
                 assert_eq!(v.swallow, self.hidden & bit(vk) != 0, "it goes where its press went");
@@ -377,28 +394,29 @@ mod tests {
     /// Every sequence of six things that can happen to five keys.
     #[test]
     fn whatever_is_typed_no_key_is_left_down() {
-        fn go(w: World, left: u32) {
+        fn go(w: World, keys: &[u32], left: u32) {
             if left == 0 {
                 return;
             }
-            for vk in ALL {
+            for &vk in keys {
                 let mut next = w;
                 next.event(vk, w.pressed & bit(vk) != 0);
-                go(next, left - 1);
+                go(next, keys, left - 1);
                 let mut next = w;
                 next.missed(vk);
-                go(next, left - 1);
+                go(next, keys, left - 1);
                 if w.pressed & bit(vk) != 0 {
                     let mut next = w;
                     next.event(vk, false);
-                    go(next, left - 1);
+                    go(next, keys, left - 1);
                 }
             }
             let mut next = w;
             next.lock();
-            go(next, left - 1);
+            go(next, keys, left - 1);
         }
-        go(World::new(BOTH), 6);
+        go(World::new(BOTH), &ALL[..7], 6);
+        go(World::new(Wants { view: true, ..BOTH }), &[LWIN, CTRL, E, TAB], 6);
     }
 
     /// Held, it goes on turning; a press goes whole to whoever had it, and with Win it is no tap.
@@ -492,6 +510,16 @@ mod tests {
         assert_eq!(play(Wants { notes: true, ..BOTH }, &a), []);
         assert_eq!(play(Wants { quick: true, ..BOTH }, &a), [Quick]);
         assert_eq!(play(Wants { quick: true, ..BOTH }, &n), []);
+        // Win+Tab: once however long it is held, whichever is let go first; and Start never comes of it.
+        let view = Wants { view: true, ..BOTH };
+        assert_eq!(play(BOTH, &[Down(LWIN), Down(TAB), Up(TAB), Up(LWIN)]), []);
+        assert_eq!(play(view, &[Down(LWIN), Down(TAB), Down(TAB), Down(TAB), Up(TAB), Up(LWIN)]), [View]);
+        assert_eq!(play(view, &[Down(LWIN), Down(TAB), Up(LWIN), Down(TAB), Up(TAB), Down(LWIN), Up(LWIN)]), [View, Start]);
+        assert_eq!(play(view, &[Down(LWIN), Down(TAB), Up(TAB), Down(TAB), Up(TAB), Up(LWIN)]), [View, View]);
+        assert_eq!(play(Wants { start: false, ..view }, &[Down(LWIN), Down(TAB), Up(TAB), Up(LWIN)]), [View]);
+        assert_eq!(play(view, &[Down(TAB), Up(TAB), Down(LWIN), Down(CTRL), Down(TAB), Up(TAB), Up(CTRL), Up(LWIN)]), [], "alone, and with Ctrl, it is not ours");
+        assert_eq!(play(view, &[Down(LWIN), Down(TAB), Lock, Down(TAB), Up(TAB), Down(LWIN), Down(TAB)]), [View, View], "let go on the lock screen");
+        assert_eq!(play(view, &[Missed(LWIN), Missed(TAB), Missed(TAB), Up(LWIN)]), [], "over an administrator's window it is Windows'");
         assert_eq!(play(Wants { start: false, ..BOTH }, &tap), []);
         assert_eq!(play(Wants { start: false, ..BOTH }, &one), [Button(0)]);
         assert_eq!(play(Wants { numbers: false, ..BOTH }, &tap), [Start]);

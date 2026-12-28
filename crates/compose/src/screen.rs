@@ -185,6 +185,13 @@ impl Screen {
         Ok(l)
     }
 
+    /// Something of ours is over all the windows of the monitor, and under the glass: it is not to show them.
+    pub fn hides(&self, on: bool) {
+        if let Some(l) = self.lens.borrow().upgrade() {
+            l.hide(on);
+        }
+    }
+
     /// The pointer is there, or on nothing of ours: for the edges of liquid glass.
     pub fn light(&self, at: Option<(f32, f32)>) {
         if let Some(l) = self.lens.borrow().upgrade() {

@@ -57,7 +57,7 @@ pub enum News {
 static ON: AtomicBool = AtomicBool::new(false);
 static TELL: OnceLock<fn(News)> = OnceLock::new();
 /// The keys the bar wants for itself.
-static WANTS: Mutex<Wants> = Mutex::new(Wants { start: false, numbers: false, notes: false, quick: false });
+static WANTS: Mutex<Wants> = Mutex::new(Wants { start: false, numbers: false, notes: false, quick: false, view: false });
 
 fn tell(news: News) {
     if let Some(tell) = TELL.get() {

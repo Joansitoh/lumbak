@@ -23,7 +23,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
-    MAPVK_VK_TO_CHAR, MOD_ALT, MOD_SHIFT, MapVirtualKeyExW, RegisterHotKey, SendInput, SetFocus, UnregisterHotKey, VIRTUAL_KEY, VK_LWIN, VK_RWIN,
+    MAPVK_VK_TO_CHAR, MOD_ALT, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, MapVirtualKeyExW, RegisterHotKey, SendInput, SetFocus, UnregisterHotKey, VIRTUAL_KEY, VK_DOWN, VK_LEFT, VK_LWIN, VK_RWIN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetMessageW, GetShellWindow, GetWindowThreadProcessId, HHOOK,
@@ -182,14 +182,15 @@ pub(crate) fn down(vk: u32) -> bool {
 
 /// Types `keys` (key, released), all at once: nothing else that is typed comes between them. Whether Windows took
 /// them all.
-pub(crate) fn send<const N: usize>(keys: [(u32, bool); N]) -> bool {
-    let inputs = keys.map(|(vk, up)| input(VIRTUAL_KEY(vk as u16), up));
+pub(crate) fn send(keys: impl AsRef<[(u32, bool)]>) -> bool {
+    let inputs: Vec<INPUT> = keys.as_ref().iter().map(|&(vk, up)| input(VIRTUAL_KEY(vk as u16), up)).collect();
     unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) == inputs.len() as u32 }
 }
 
 fn input(vk: VIRTUAL_KEY, up: bool) -> INPUT {
     let mut flags = if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) };
-    if vk == VK_LWIN || vk == VK_RWIN {
+    // (And the arrows, or they would be those of the number pad.)
+    if vk == VK_LWIN || vk == VK_RWIN || (VK_LEFT.0..=VK_DOWN.0).contains(&vk.0) {
         flags |= KEYEVENTF_EXTENDEDKEY;
     }
     let ki = KEYBDINPUT { wVk: vk, dwFlags: flags, dwExtraInfo: SENT, ..Default::default() };
@@ -290,20 +291,22 @@ fn act(switch: Switch, a: Answer) {
 
 // ---- The keys the hook isn't called for: an administrator's window has the keyboard, or Windows took the hook away
 
-/// Each hot key by its number: what it asks for. They are Alt and Tab, with Shift for backwards.
+/// Each hot key by its number: what it asks for. They are Alt and Tab, with Shift for backwards. After them comes Win+Tab.
 const HOT: [Ask; 2] = [Ask::Next, Ask::Back];
+const VIEW: usize = HOT.len();
 
 /// The same keys, asked of Windows (`RegisterHotKey`): it looks for them itself, after the hooks and before its own
 /// switcher, whoever has the keyboard. So one comes only when the hook didn't take that press, and never both.
 /// They are the thread's that asks for them: each is the key that Windows has given it there, if any.
 #[derive(Default)]
-struct HotKeys([Option<u32>; 2]);
+struct HotKeys([Option<u32>; VIEW + 1]);
 
 impl HotKeys {
     /// They become those the options want now. `say`: tell of one that another program has.
     fn follow(&mut self, say: bool) {
-        let wanted = takes().on.then_some(TAB);
         for (n, has) in self.0.iter_mut().enumerate() {
+            let on = if n == VIEW { STATE.get().is_some_and(|(keys, _)| keys.wants().view) } else { takes().on };
+            let wanted = on.then_some(TAB);
             if *has == wanted {
                 continue;
             }
@@ -313,10 +316,11 @@ impl HotKeys {
                 }
                 let Some(vk) = wanted else { continue };
                 // (Held down it comes again and again, as it does through the hook.)
-                let with = if n % 2 == 0 { MOD_ALT } else { MOD_ALT | MOD_SHIFT };
+                let with = [MOD_ALT, MOD_ALT | MOD_SHIFT, MOD_WIN | MOD_NOREPEAT][n];
                 match RegisterHotKey(None, n as i32, with, vk) {
                     Ok(()) => *has = Some(vk),
-                    Err(e) if say => eprintln!("lumbak: {:?} by hot key is another program's: {e}", HOT[n]),
+                    // (Windows may well keep Win+Tab for itself.)
+                    Err(e) if say => eprintln!("lumbak: {} by hot key is another program's: {e}", ["Alt+Tab", "Shift+Alt+Tab", "Win+Tab"][n]),
                     Err(_) => {}
                 }
             }
@@ -325,6 +329,9 @@ impl HotKeys {
 }
 
 fn hot_key(m: &MSG) {
+    if let Some((_, on_action)) = STATE.get().filter(|_| m.wParam.0 == VIEW) {
+        return on_action(Action::View);
+    }
     let Some(&ask) = HOT.get(m.wParam.0) else { return };
     let mut switch = SWITCH.get();
     switch.open &= OPEN.load(SeqCst);

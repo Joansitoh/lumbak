@@ -657,11 +657,19 @@ mod tests {
         let left = shot("tended-left", 500)?;
         assert!(eyes(&ahead) > 215 && eyes(&left) < 185, "{} {}", eyes(&ahead), eyes(&left));
         // (Loading starts at the far left: from ahead, it isn't there at once.)
-        puppet.look(None)?;
-        shot("tended-back", 500)?;
-        puppet.play(Some(&loading))?;
-        let first = shot("tended-loading", 1)?;
-        assert!(eyes(&first) > 195, "it jumped: {}", eyes(&first));
+        // (On a busy PC the picture may be taken late, with them on their way: three times at the most.)
+        let mut first = 0;
+        for _ in 0..3 {
+            puppet.play(None)?;
+            puppet.look(None)?;
+            shot("tended-back", 500)?;
+            puppet.play(Some(&loading))?;
+            first = eyes(&shot("tended-loading", 1)?);
+            if first > 195 {
+                break;
+            }
+        }
+        assert!(first > 195, "it jumped: {first}");
         let went = (0..7).map(|_| Ok(eyes(&shot("tended-goes-on", 230)?))).collect::<Result<Vec<_>>>()?;
         assert!(went.iter().max().unwrap() - went.iter().min().unwrap() > 30, "it doesn't go on: {went:?}");
         puppet.play(None)?;

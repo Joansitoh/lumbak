@@ -4,7 +4,7 @@
 //! From v1's `platform/backdrop.rs`, where it was debugged. (Windows' own picture of several windows
 //! at once, dwmapi's 163, goes blank for a frame each time one moves.)
 use crate::lens::{self, meet};
-use crate::thumbs::{Print, how};
+use crate::thumbs::{Print, how, wall};
 use std::cell::RefCell;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -121,8 +121,9 @@ impl Scene {
                 _ = kids.InsertAtTop(&s.print.holder);
             }
         }
-        if let Some(d) = self.desktop.as_mut().filter(|d| moved || new || d.at != screens) {
-            d.place(screens, 255, &monitor, &now.0);
+        if let Some(d) = self.desktop.as_mut().filter(|_| moved || new) {
+            d.place(monitor, 255, &monitor, &now.0);
+            unsafe { _ = DwmUpdateThumbnailProperties(d.print.id, &wall(&monitor)) };
         }
         self.seen = now;
     }

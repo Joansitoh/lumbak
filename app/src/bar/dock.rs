@@ -34,6 +34,13 @@ impl Bar {
         self.pane(engine, self.dock_from(at), tint, Kind::Board)
     }
 
+    /// What the bar leaves of its monitor, px: all of it while it is out of the way.
+    pub fn leaves(&self) -> Shape {
+        let deep = self.screen.deep();
+        let h = if self.out() { deep } else { self.screen.lay(self.ground()).y.clamp(0.0, deep) };
+        self.screen.turn(Shape { x: 0.0, y: 0.0, w: self.screen.long(), h, r: 0.0 })
+    }
+
     /// Whatever is out of this bar goes back, for the switcher to come.
     pub fn make_way(&mut self, engine: &Engine, painter: &Painter) -> Result<()> {
         if self.peek.is_some() {

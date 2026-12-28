@@ -56,6 +56,9 @@
 //!   --fake-switch-pace      the same in the style the settings have, to be measured (some 9 s)
 //!   --fake-note-pace        a made-up notification comes and goes, to be measured (some 12 s)
 //!   --fake-switch-carousel  the same as the carousel: on and back, Tab held down over many windows, typing, out of the bar (some 15 s)
+//!   --fake-task-view        a trial of our task view, whatever `win_tab` says: over twelve windows it makes itself it opens, moves, searches, has
+//!                           one close, turns round halfway and chooses one, and when each was is said (some 15 s, and it ends by itself; see
+//!                           `fake_task_view`). No real key is pressed, and no other window is shown nor touched
 //!   --fake-tray             a trial of the tray's icons and their drawer: made-up ones, dragged in and out by themselves.
 //!                           A click on one is only said, and nothing is written down (see `signs::pretend`)
 //!   --fake-start            a trial of the Start menu: it opens by itself, looks through this PC's real apps and has
@@ -157,6 +160,7 @@ mod fake_messages;
 mod fake_player;
 mod fake_pill;
 mod fake_stacks;
+mod fake_task_view;
 mod fake_windows;
 mod float;
 mod folders;
@@ -235,6 +239,8 @@ enum Event {
     /// The left button went down there.
     Press(HWND, f32, f32),
     Click(HWND, f32, f32),
+    /// The same of the middle one.
+    Middle(HWND, f32, f32),
     /// The wheel turned with the pointer there: notches, up is more.
     Wheel(HWND, f32, f32, f32),
     /// The other wheel, the one that goes sideways (or two fingers on a touchpad): more is to the right.
@@ -384,6 +390,8 @@ const WM_PLAY_WELCOME: u32 = WM_APP + 54;
 const WM_PLAY_MOVED: u32 = WM_APP + 60;
 /// Win+N: the pill's panel, where the notifications are, comes or goes. With 1, Win+A: the quick settings.
 const WM_NOTES_KEY: u32 = WM_APP + 61;
+/// Win+Tab: the task view comes, or goes. With more than 0, what is asked of it by its trial: 1 and the number of an `Ask`.
+const WM_VIEW: u32 = WM_APP + 99;
 /// A volume key, taken for the main pill to show it: how many steps up (wParam, as a signed number), or 0 to mute.
 const WM_VOLUME_KEY: u32 = WM_APP + 84;
 /// The windows of the desktop have another order: ours must be over them. One at a time (`ORDER`).
@@ -441,6 +449,7 @@ unsafe extern "system" fn input(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRES
         WM_MOUSELEAVE => note(Event::Out(h)),
         WM_LBUTTONDOWN => note(Event::Press(h, at().0, at().1)),
         WM_LBUTTONUP => note(Event::Click(h, at().0, at().1)),
+        WM_MBUTTONUP => note(Event::Middle(h, at().0, at().1)),
         WM_RBUTTONUP => note(Event::Menu(h, at().0, at().1)),
         // (With a place it would be a right click's, which is told already.)
         WM_CONTEXTMENU if l.0 as i32 == -1 => note(Event::Asked(h)),
@@ -1362,6 +1371,7 @@ fn key_pressed(action: Action) {
         Action::Start => post(WM_START),
         Action::Volume(steps) => unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_VOLUME_KEY, WPARAM(steps as isize as usize), LPARAM(0)) },
         Action::Notes => post(WM_NOTES_KEY),
+        Action::View => post(WM_VIEW),
         Action::Quick => unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_NOTES_KEY, WPARAM(1), LPARAM(0)) },
     }
 }
@@ -1705,7 +1715,7 @@ fn dismiss(bars: &mut [Bar], opened: &mut Option<(HWND, HWND)>) -> Result<()> {
 
 /// The keys the bar wants for itself, with these options.
 fn wants(chosen: &Settings) -> Wants {
-    Wants { start: own_start(chosen) && (chosen.start_key || is_flat(chosen)), numbers: true, notes: true, quick: true }
+    Wants { start: own_start(chosen) && (chosen.start_key || is_flat(chosen)), numbers: true, notes: true, quick: true, view: chosen.win_tab == settings::WinTab::Lumbak }
 }
 
 /// Whether Start is ours, whatever opens it.
@@ -2159,6 +2169,7 @@ fn run() -> Result<()> {
     }
     let mut updater = update::Updater::new(placed, &data, &pins);
     let mut switcher = switch::Switcher::new(trial, has("--timing"));
+    let mut view = switch::view::TaskView::new(trial, has("--timing"));
     let mut pull = pull::Pull::new(trial, has("--timing"));
     mark("settings, state, icons of the user's, updater, switcher");
 
@@ -2387,6 +2398,9 @@ fn run() -> Result<()> {
         if let Some(run) = fake_run {
             fake_switch::options(chosen.clone(), bars.iter().map(|b| b.screen.rect).collect(), run, switch_asked);
         }
+        if has("--fake-task-view") && trial && !bars.is_empty() {
+            fake_task_view::begin(bars.iter().map(|b| (b.screen.input().0 as isize, b.screen.rect)).collect());
+        }
         if let (true, Some(bar)) = (has("--fake-windows"), bars.first()) {
             fake_windows::play(bar.screen.input());
         }
@@ -2484,6 +2498,10 @@ fn run() -> Result<()> {
             }
             // (With the pointer still it comes once a second, and there is nothing in it for anybody else.)
             if lumbi.beat(&m, &mut bars)? { continue }
+            // (What another key of the bar's opens takes the task view's place, and the keyboard is back where it was.)
+            if view.shows() && m.hwnd.is_invalid() && matches!(m.message, WM_START | WM_KEY | WM_NOTES_KEY | WM_SWITCH) {
+                view.close(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
+            }
             lumbi.message(&m, &apps);
             if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == quit && quit != 0 {
                 return Ok(false);
@@ -2494,6 +2512,7 @@ fn run() -> Result<()> {
                 settling = 0;
                 pull.end(&mut bars)?;
                 switcher.close(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
+                view.cut(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
                 stale.extend(bars.iter().map(|b| b.screen.input().0 as isize));
                 icons.arrived();
                 // Windows may take the painting device away with a monitor.
@@ -2575,7 +2594,7 @@ fn run() -> Result<()> {
                 // Nothing has left for a while. With something still open, it is when that leaves.
                 _ = KillTimer(None, resting);
                 resting = 0;
-                if opened.is_none() && sheet.is_none() && welcome.is_none() && scene.is_none() && latest.is_none() {
+                if opened.is_none() && !view.shows() && sheet.is_none() && welcome.is_none() && scene.is_none() && latest.is_none() {
                     let (begun, was) = (Instant::now(), timing.then(lumbak_platform::memory::heaps_have));
                     painter.rest();
                     let painted = begun.elapsed();
@@ -2995,6 +3014,25 @@ fn run() -> Result<()> {
                     bars.iter_mut().try_for_each(|bar| bar.set(&chosen))?;
                     wins_changed();
                 }
+            } else if m.hwnd.is_invalid() && m.message == WM_VIEW {
+                if let Some(asked) = m.wParam.0.checked_sub(1).and_then(lumbak_core::switch::Ask::of) {
+                    view.ask(asked, &mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
+                    continue;
+                }
+                if !view.shows() {
+                    // Whatever is out of the bars goes back, and the keyboard to who had it, who will have it again after this.
+                    switcher.close(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
+                    dismiss(&mut bars, &mut opened)?;
+                    bars.iter().for_each(|bar| ask(&mut wanted, &mut waiting, None, bar.screen.input(), None));
+                    rest(&mut bars, &engine, &painter, &mut gazed, &mut gazing, None)?;
+                    if let Some(i) = opened.and_then(|(of, _)| bars.iter().position(|b| b.screen.input() == of)) {
+                        start_away(&mut bars, i, &mut opened, true)?;
+                    }
+                }
+                let now = || wins::list_windows(&mut apps.keys).windows;
+                view.turn(now, &mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
+            } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == view.timer && view.timer != 0 {
+                view.tick(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
             } else if m.hwnd.is_invalid() && m.message == WM_SWITCH {
                 if let Some(ask) = lumbak_core::switch::Ask::of(m.wParam.0) {
                     let now = || wins::list_windows(&mut apps.keys).windows;
@@ -3163,6 +3201,7 @@ fn run() -> Result<()> {
                 }
                 pull.look(&mut bars, &apps.all)?;
                 switcher.heard(&apps.all, &mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
+                view.heard(&apps.all, &mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
                 switcher.prepare(&chosen, &apps.all, &bars, &mut icons);
                 for (i, bar) in bars.iter_mut().enumerate() {
                     bar.check();
@@ -3257,6 +3296,7 @@ fn run() -> Result<()> {
                     bar.stale(); // a notification's sender may be the one that came
                 }
                 switcher.refresh(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
+                view.refresh(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
                 post(WM_TALK); // (or the call's)
                 mind.speak(&painter, &mut bars, &mut icons)?;
             }
@@ -3268,11 +3308,11 @@ fn run() -> Result<()> {
             _ = TranslateMessage(&m);
             DispatchMessageW(&m);
             for e in EVENTS.take() {
-                // The window switcher, while it shows, has the pointer on its monitor.
-                if switcher.point(&e, &mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })? {
+                // The window switcher, while it shows, has the pointer on its monitor; and the task view on all of them.
+                if view.point(&e, &mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })? || switcher.point(&e, &mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })? {
                     continue;
                 }
-                let (Event::Move(h, ..) | Event::Out(h) | Event::Press(h, ..) | Event::Click(h, ..) | Event::Wheel(h, ..) | Event::Sideways(h, ..) | Event::Key(h, _) | Event::Char(h, _) | Event::Away(h) | Event::Lost(h) | Event::Menu(h, ..) | Event::Asked(h) | Event::Display(h) | Event::Colours(h) | Event::Areas(h) | Event::Explorer(h)) = e;
+                let (Event::Move(h, ..) | Event::Out(h) | Event::Press(h, ..) | Event::Click(h, ..) | Event::Middle(h, ..) | Event::Wheel(h, ..) | Event::Sideways(h, ..) | Event::Key(h, _) | Event::Char(h, _) | Event::Away(h) | Event::Lost(h) | Event::Menu(h, ..) | Event::Asked(h) | Event::Display(h) | Event::Colours(h) | Event::Areas(h) | Event::Explorer(h)) = e;
                 // The free player. (Where the sound goes is a subview of the quick settings'.)
                 if let Some(asks) = float::hear(&e, &mut mind, &mut room!())? {
                     if let Some(i) = asks {
@@ -4615,7 +4655,7 @@ fn run() -> Result<()> {
                         }
                         settling = SetTimer(None, 0, 250, None);
                     }
-                    Event::Display(_) | Event::Lost(_) => {}
+                    Event::Display(_) | Event::Lost(_) | Event::Middle(..) => {}
                     Event::Colours(_) if i == 0 => {
                         let was = accent::all();
                         accent::tell(&painter, &chosen, true)?;

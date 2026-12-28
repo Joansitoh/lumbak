@@ -19,6 +19,7 @@ use windows::UI::Composition::{CompositionObject, CompositionPropertySet, Compos
 use windows::Win32::Foundation::{E_FAIL, E_NOTIMPL, HWND, RECT};
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN};
 use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, PCSTR, Result, factory, h, w};
 
 /// dwmapi's number 147: (our window, the pictured one, 2, how, the DirectComposition device, the
@@ -86,6 +87,17 @@ pub(crate) fn how((w, h): (i32, i32), opacity: u8) -> DWM_THUMBNAIL_PROPERTIES {
     }
 }
 
+/// What the desktop's window shows on that monitor: its wallpaper and its icons, as big as it is.
+///
+/// The part is told although its window is one over all the monitors: with none, Windows gives that of the first monitor, made as wide as
+/// all of them together.
+pub(crate) fn wall(monitor: &RECT) -> DWM_THUMBNAIL_PROPERTIES {
+    let [x, y] = [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN].map(|n| unsafe { GetSystemMetrics(n) });
+    let part = RECT { left: monitor.left - x, top: monitor.top - y, right: monitor.right - x, bottom: monitor.bottom - y };
+    let how = how((monitor.right - monitor.left, monitor.bottom - monitor.top), 255);
+    DWM_THUMBNAIL_PROPERTIES { dwFlags: how.dwFlags | DWM_TNP_RECTSOURCE, rcSource: part, ..how }
+}
+
 /// A live picture of a window. It goes away when dropped.
 pub struct Thumb {
     comp: Compositor,
@@ -137,7 +149,7 @@ impl Drop for Print {
 }
 
 /// How big the picture of a window is by itself.
-fn size(on: HWND, of: HWND) -> Result<(f32, f32)> {
+pub(crate) fn size(on: HWND, of: HWND) -> Result<(f32, f32)> {
     let s = unsafe {
         let id = DwmRegisterThumbnail(on, of)?; // shows nothing until it is told where
         let s = DwmQueryThumbnailSourceSize(id);

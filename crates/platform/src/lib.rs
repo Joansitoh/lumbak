@@ -13,6 +13,7 @@ pub mod buttons;
 pub mod calls;
 pub mod clipboard;
 pub mod colours;
+pub mod desks;
 pub mod devices;
 pub mod dialog;
 mod discord;

@@ -1207,7 +1207,27 @@ Copiar como caminho
 Properties
 Propriedades
 
+# ---- The task view
+
+New desktop
+Nova área de trabalho
+
+No open windows
+Nenhuma janela aberta
+
 # ---- Settings: Alt + Tab
+
+Task view
+Visão de tarefas
+
+With Win + Tab
+Com Win + Tab
+
+All your windows at once, each on its monitor.
+Todas as janelas de uma vez, cada uma no seu monitor.
+
+lumbak's
+A do lumbak
 
 Carousel
 Carrossel

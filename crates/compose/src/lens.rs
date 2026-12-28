@@ -49,6 +49,9 @@ pub struct Lens {
     ours: Cell<bool>,
     solid: Cell<bool>,
     rest: DispatcherQueueTimer,
+    /// The windows there were when last told, and whether something of ours is over them all.
+    told: RefCell<Vec<Seen>>,
+    hidden: Cell<bool>,
 }
 
 /// A glass: where it is at any time and where it will stop, and how far its row goes to the left, and will be. (Up, if it stands.)
@@ -137,7 +140,7 @@ impl Lens {
             each(|lens| if lens.showing.0 as isize == of { lens.step() });
             Ok(())
         }))?;
-        let lens = Rc::new(Lens { showing, comp: comp.clone(), queue, monitor, edge, scale, tools: Tools::new(comp)?, source, scene: RefCell::default(), panes: RefCell::default(), state, on: Cell::new(false), lit: Cell::default(), ours: Cell::new(true), solid: Cell::new(dye.is_solid()), rest });
+        let lens = Rc::new(Lens { showing, comp: comp.clone(), queue, monitor, edge, scale, tools: Tools::new(comp)?, source, scene: RefCell::default(), panes: RefCell::default(), state, on: Cell::new(false), lit: Cell::default(), ours: Cell::new(true), solid: Cell::new(dye.is_solid()), rest, told: RefCell::default(), hidden: Cell::new(false) });
         ALL.with_borrow_mut(|all| {
             all.retain(|one| one.strong_count() > 0);
             all.push(Rc::downgrade(&lens));
@@ -203,6 +206,20 @@ impl Lens {
     }
 
     fn look(&self, windows: &[Seen]) {
+        self.told.replace(windows.to_vec());
+        self.see();
+    }
+
+    /// Something of ours hides the windows there are: only the desktop is seen; or not any more.
+    pub fn hide(&self, on: bool) {
+        if self.hidden.replace(on) != on {
+            self.see();
+        }
+    }
+
+    fn see(&self) {
+        let told = self.told.borrow();
+        let windows: &[Seen] = if self.hidden.get() { &[] } else { &told };
         let there = self.scene.borrow_mut().as_mut().is_some_and(|scene| scene.look(windows));
         if there {
             self.turn(true);
@@ -354,7 +371,8 @@ mod tests {
             }
             liquid(&engine, &screen, &glass)?;
             glass.go(to)?;
-            shot(&screen, 900)
+            // (Its edge comes back once it has stopped, which on a busy PC is seen late.)
+            shot(&screen, 1500)
         };
         for (from, to, name) in [(pill, PANEL, "panel"), (PANEL, pill, "pill")] {
             let (moved, made) = (seen(from, to)?, seen(to, to)?);

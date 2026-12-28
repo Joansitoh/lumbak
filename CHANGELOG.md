@@ -10,6 +10,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Any button of the quick settings can have a keyboard shortcut that works from any program, such as Ctrl+Alt+M for the mail: right-click the button, or click it while you edit the panel, and press the keys.
 - The pinned apps of the Start menu can be put in order by dragging them.
 - Eleven more templates for the Start menu, and each brings its own width: from a narrow column to one as wide as the screen lets it.
+- A task view of lumbak's own for Win+Tab: every window flies from where it is to its place, each on its monitor, and back when you choose one. Type to find a window, close it with its X or the middle button, and go to another desktop from the top. Turn it on in the settings, under Alt + Tab.
 
 ### Improved
 
@@ -20,6 +21,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 ### Fixed
 
 - In a narrow music block of the Start menu, the times no longer run into the buttons.
+- With several monitors, liquid glass shows the wallpaper behind it as it is, no longer stretched.
 
 ## 2.1.1
 
