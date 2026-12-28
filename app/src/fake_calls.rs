@@ -9,7 +9,7 @@ use lumbak_core::folders::Folder;
 
 /// The window in front, while it plays: they are the made-up apps' places, from 1.
 static FRONT: Mutex<Option<isize>> = Mutex::new(None);
-/// Some of Windows' own, for their icons: nothing of them runs. The last two are in a folder, where there are folders.
+/// Some of Windows' own, for their icons: nothing of them runs. The last two are in a folder.
 const APPS: [&str; 8] = ["notepad", "mspaint", "charmap", "mstsc", "taskmgr", "perfmon", "cleanmgr", "msinfo32"];
 
 fn app(n: usize) -> String {
@@ -17,15 +17,13 @@ fn app(n: usize) -> String {
 }
 
 /// The apps are the made-up ones while it plays.
-pub fn fill(apps: &mut Apps, flat: bool) {
+pub fn fill(apps: &mut Apps) {
     let Some(front) = *FRONT.lock().unwrap_or_else(PoisonError::into_inner) else { return };
     let window = |n: usize| wins::Win { hwnd: n as isize + 1, title: format!("Made-up window {}", n + 1), app: app(n), minimized: false };
     let mut all: Vec<wins::Button> = (0..APPS.len()).map(|n| wins::Button { app: app(n), windows: vec![window(n)], recent: n as isize + 1 }).collect();
     let folder = Folder { id: 1, name: String::new(), sign: None, apps: vec![app(6), app(7)] };
-    if !flat {
-        all.truncate(6);
-        all.push(wins::Button { app: folder.key(), windows: vec![window(6), window(7)], recent: 7 });
-    }
+    all.truncate(6);
+    all.push(wins::Button { app: folder.key(), windows: vec![window(6), window(7)], recent: 7 });
     bar::own_icons::seat(&all, &[folder]);
     (apps.list, apps.front) = (all, front);
     apps.each.clear();

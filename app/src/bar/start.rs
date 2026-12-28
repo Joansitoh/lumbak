@@ -1948,7 +1948,7 @@ pub(super) fn written(line: &Surface, caret: &Plate, pen: &Text, field: &Field, 
     field.rolled.set(x);
     line.paint(|dc| {
         if text.is_empty() {
-            return pen.tinted(Color { A: 140, ..WHITE }).draw(dc, hint, 0.0, y, wide);
+            return pen.tinted(Color { A: 140, ..pen.colour() }).draw(dc, hint, 0.0, y, wide);
         }
         if !some.is_empty() {
             let left = (x + from).max(0.0);

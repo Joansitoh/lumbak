@@ -1154,8 +1154,9 @@ a shortcut, a document, a folder or an app dragged from Start, up to 16 at once.
 
 **Folders** keep pinned apps together in one place among the apps (`app/src/bar/folders.rs`; the loop's side,
 `app/src/folders.rs`; what decides, `lumbak_core::folders`, with tests). `pins` in `state.toml` is still every pin, in order, and
-`folder_1`, `folder_2`... say which go together: the Start menu and Windows 10's look, which has no folders, see plain pins. A folder
-stands where the first of its apps would, and has two at least: left with one, it is that app again.
+`folder_1`, `folder_2`... say which go together: the Start menu sees plain pins. A folder
+stands where the first of its apps would, and has two at least: left with one, it is that app again. They are the same in every
+look: another one is another way to paint them.
 
 - *What it is remembered by* is a number of its own, which nothing that happens to it changes: `folders` in `state.toml` has a line
   `number|sign|name` for each `folder_N`, in their order, and what its icon has is kept under `folder:<number>` where an app's is
@@ -1183,6 +1184,10 @@ stands where the first of its apps would, and has two at least: left with one, i
   only crosses on its way to them doesn't take them (180 ms). A click on a picture goes to the window and closes the folder.
 - *An app dragged out of it* is a copy on a plate, painted once. When it comes to the apps' pill the glass goes and the app is on the bar,
   in the hand as any other; let go elsewhere it goes back. "Undo folder", in the folder's menu, leaves all its apps there.
+- *In the Windows looks* it is one of the look's boxes: its colours, its corners, on the bar as its other panels (in Windows 7, white in a
+  frame of glass, the name in blue over a line). It has a mark for each of its windows, as an app has there, and so do its apps in it: a line, or a
+  frame. The button is lit while it is open, and closes it. The plate its icons are on is as round as the look (`folder_face::round`), and is
+  put together again when the look changes. In the hand an app has no plate, and it is out of the folder over any of the bar.
 
 When the apps change, a tile whose app stays is kept and goes to its new place on springs; one that goes into a folder shrinks into it.
 `--fake-folders` plays all of it with made-up pins and windows it makes itself, in some 42 s, and starts nothing.

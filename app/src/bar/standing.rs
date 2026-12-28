@@ -405,17 +405,15 @@ mod tests {
             t.bar.drawer(&t.engine, &t.painter)?;
             off(&t, t.bar.tray.at().unwrap(), "the drawer");
             t.bar.open(None)?;
-            if look == Look::Islands {
-                let buttons = [Button { app: "folder:C:\\Made up\\0.exe\nC:\\Made up\\1.exe".into(), windows: Vec::new(), recent: 0 }];
-                t.bar.show(&t.painter, &mut t.icons, &buttons, 0)?;
-                t.bar.folder_open(&t.engine, &t.painter, &mut t.icons, 0, &buttons)?;
-                let folder = t.bar.folder_at().unwrap();
-                off(&t, folder, "a folder");
-                t.bar.peek(&t.engine, &t.painter, Some((Hit::Inside(1), "An app")), &[(1, "A window"), (2, "Another")])?;
-                let at = t.bar.peek.as_ref().unwrap().at;
-                off(&t, at, "the previews of an app of a folder");
-                assert!(if edge == Edge::Left { at.x >= folder.x + folder.w } else { at.x + at.w <= folder.x }, "{at:?} {folder:?}");
-            }
+            let buttons = [Button { app: "folder:C:\\Made up\\0.exe\nC:\\Made up\\1.exe".into(), windows: Vec::new(), recent: 0 }];
+            t.bar.show(&t.painter, &mut t.icons, &buttons, 0)?;
+            t.bar.folder_open(&t.engine, &t.painter, &mut t.icons, 0, &buttons)?;
+            let folder = t.bar.folder_at().unwrap();
+            off(&t, folder, "a folder");
+            t.bar.peek(&t.engine, &t.painter, Some((Hit::Inside(1), "An app")), &[(1, "A window"), (2, "Another")])?;
+            let at = t.bar.peek.as_ref().unwrap().at;
+            off(&t, at, "the previews of an app of a folder");
+            assert!(if edge == Edge::Left { at.x >= folder.x + folder.w } else { at.x + at.w <= folder.x }, "{at:?} {folder:?}");
         }
         Ok(())
     }

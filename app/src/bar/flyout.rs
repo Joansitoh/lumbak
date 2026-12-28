@@ -22,7 +22,7 @@ mod volume7;
 mod volume81;
 mod white;
 
-pub(super) use frame7::{BAND, BANDS, CHOSEN, GREY, HOT, INSIDE, LINK, light, underline};
+pub(super) use frame7::{BAND, BANDS, BLACK, CHOSEN, GREY, HOT, INSIDE, LINK, ROUND, light, underline};
 
 /// All the rows of quick actions show under the notifications, not only the first. The loop has it from the state file,
 /// and changes it there with a click on [`Spot::Fold`].

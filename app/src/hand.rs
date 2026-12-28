@@ -34,7 +34,7 @@ impl Room<'_> {
 
     /// The pins or the folders are others: every bar shows them so. (Windows isn't asked for its windows again.)
     pub fn refold(&mut self) -> Result<()> {
-        self.apps.refold(self.pins, self.chosen);
+        self.apps.refold(self.pins);
         self.show()
     }
 

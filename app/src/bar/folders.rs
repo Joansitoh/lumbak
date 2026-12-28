@@ -7,6 +7,11 @@
 //!
 //! Everything is painted when it comes, once, and the name as it is typed; the rest is the compositor's. Closed, a folder
 //! is its face and nothing else.
+//!
+//! On a flat bar it stands over its place as the drawer does over its arrow, made as each Windows made that: Windows 10's and
+//! 8.1's a sheet of the bar's colour, Windows 7's a jump list, with its name in blue. What says there that an app is open is
+//! what says it on that bar.
+use super::skin::Under;
 use super::start::{SELECT_ALL, written};
 use super::*;
 use lumbak_core::calls::Badge;
@@ -36,8 +41,9 @@ const UNNAMED: Color = Color { A: 140, ..WHITE };
 const POINTED: f32 = 0.5;
 /// How long the name takes to be another, ms.
 const TURN: u32 = 160;
-/// Around them all.
+/// Around them all; and in Windows 7's, whose sheet is inside a frame.
 const EDGE: f32 = 8.0;
+const EDGE_7: f32 = 11.0;
 const ROUND: f32 = 14.0;
 /// Between it and the sides of the screen.
 const AIR: f32 = 8.0;
@@ -47,6 +53,12 @@ const LIGHT: Color = Color { A: 30, ..WHITE };
 /// What shows under an app that another is held over: how wide and how high, and its colour.
 const RING: (f32, f32) = (38.0, 32.0);
 const RINGED: Color = Color { A: 70, ..WHITE };
+/// On a flat bar, an open app's mark in a folder: Windows 10's line, from the ends of its box; the plate behind its icon in the others,
+/// so much bigger, whose lines and colour in Windows 7's are of what is chosen there; and of one that asks for the user there.
+const LINE_AIR: f32 = 6.0;
+const PLATED: f32 = 5.0;
+const CHOSEN_7: [Color; 2] = [Color { A: 255, R: 0xD3, G: 0xE5, B: 0xFC }, Color { A: 255, R: 0x7D, G: 0xA2, B: 0xCE }];
+const ASKING_7: Color = Color { A: 255, R: 0xFB, G: 0xD0, B: 0x82 };
 /// The plate under an app in the hand, how far the pointer goes before it is there, and how near the bar it is on it.
 const HAND: f32 = 46.0;
 const HELD: Color = Color { A: 214, R: 34, G: 38, B: 48 };
@@ -59,6 +71,8 @@ const BACK: u32 = 240;
 #[derive(Default)]
 pub(super) struct Folding {
     open: Option<Open>,
+    /// The last that was opened, by its key.
+    last: String,
     /// Under the app that the one in the hand is held over.
     ring: Option<Plate>,
     held: Option<Held>,
@@ -75,6 +89,8 @@ struct Cell {
     waits: bool,
     /// What it says on its button, at its icon's corner (`calls.rs`).
     badge: Option<(Badge, Surface)>,
+    /// On a flat bar, its icon for the band over its windows' pictures.
+    small: Option<Icon>,
 }
 
 /// The head of an open one.
@@ -104,6 +120,8 @@ struct Open {
     lit: Option<usize>,
     light: Plate,
     cells: Vec<Cell>,
+    /// In Windows 7's, under its name.
+    _rule: Option<Plate>,
     glass: Glass,
 }
 
@@ -171,26 +189,36 @@ impl Bar {
     pub fn folder_open(&mut self, engine: &Engine, painter: &Painter, icons: &mut Icons, n: usize, apps: &[Button]) -> Result<()> {
         self.folder_away()?;
         self.bring(n);
-        self.open(Some(Panel::Folder))?;
         let Some(folder) = self.shown.get(n).map(|s| s.0.clone()) else { return Ok(()) };
+        self.folding.last.clone_from(&folder);
+        self.open(Some(Panel::Folder))?;
         let held: Vec<&str> = folders::inside(&folder).collect();
         // ponytail: no roll. Past some sixty apps it is higher than the screen.
         let (columns, rows) = folders::grid(held.len());
-        let ((cw, ch), edge, from) = ((self.px(BOX.0), self.px(BOX.1)), self.px(EDGE), self.folder_box(n));
+        let ((cw, ch), edge) = ((self.px(BOX.0), self.px(BOX.1)), self.folder_edge());
         let head = self.px(HEAD);
         let (w, h) = (cw * columns as f32 + 2.0 * edge, head + ch * rows as f32 + 2.0 * edge);
         // (Where the tray's drawer stands, over its arrow.)
-        let (start, long) = self.run(from);
-        let at = Shape { r: edge + self.px(ROUND), ..self.on_foot(self.floor(), start + long / 2.0, (w, h), self.px(AIR)) };
+        let (r, air) = if self.flat() { (self.curve(Kind::Drawer), self.above()) } else { (edge + self.px(ROUND), self.px(AIR)) };
+        let at = Shape { r, ..self.on_foot(self.floor(), self.middle(Hit::App(n)), (w, h), air) };
+        // (A flat one comes up a little over its place, not out of it.)
+        let from = if self.flat() { self.low(at, flat::UP_LITTLE) } else { self.folder_box(n) };
 
-        let glass = self.pane(engine, from, PANE, Kind::Board)?;
+        let glass = match &self.flat {
+            Some(f) if self.aero() => f.dye().jump(&f.ground, &self.screen, from)?,
+            _ => self.pane(engine, from, PANE, Kind::Drawer)?,
+        };
         glass.appear()?;
-        let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: cw, h: ch, r: self.round(ROUND) }, LIGHT)?;
+        let light = self.folder_light(painter, Shape { x: 0.0, y: 0.0, w: cw, h: ch, r: 0.0 })?;
         light.visual().SetOpacity(0.0)?;
         glass.hold(light.visual())?;
         // (It all hangs from the glass's top left corner: as it grows it rides with it.)
-        let lit = Plate::new(painter, Shape { x: edge, y: edge, w: w - 2.0 * edge, h: head, r: self.round(ROUND) }, LIGHT)?.hidden()?;
+        let lit = self.folder_light(painter, Shape { x: edge, y: edge, w: w - 2.0 * edge, h: head - self.px(2.0), r: 0.0 })?.hidden()?;
         glass.hold(lit.visual())?;
+        let rule = self.aero().then(|| Plate::new(painter, Shape { x: edge, y: edge + head - 1.0, w: w - 2.0 * edge, h: 1.0, r: 0.0 }, menu::menu7::RULE)).transpose()?;
+        if let Some(rule) = &rule {
+            glass.hold(rule.visual())?;
+        }
         let (line, caret) = self.head_line(painter, &glass, w - 2.0 * edge)?;
         let head_of = Head { lit, line, caret, name: own_icons::name_of(&folder), field: None, pointed: false };
         self.head_says(&head_of)?;
@@ -198,22 +226,85 @@ impl Bar {
         let mut cells = Vec::new();
         for (i, app) in held.into_iter().enumerate() {
             let (x, y) = (edge + cw * (i % columns) as f32, edge + head + ch * (i / columns) as f32);
+            // (Over the light, and under the icon.)
+            let mark = self.cell_mark(painter, (x, y))?;
+            glass.hold(mark.visual())?;
             let face = Surface::new(painter, cw as u32, ch as u32)?;
             face.place(x, y)?;
             glass.hold(face.visual())?;
-            let dot = (self.px(DOT.0), self.px(DOT.1));
-            let mark = Plate::new(painter, Shape { x: x + ((cw - dot.0) / 2.0).round(), y: y + self.px(DOT.2), w: dot.0, h: dot.1, r: dot.1 / 2.0 }, WHITE)?.hidden()?;
-            glass.hold(mark.visual())?;
-            let mut cell = Cell { app: app.to_string(), name: wins::name(app, None), face, mark, asks: Default::default(), waits: true, badge: None };
+            let mut cell = Cell { app: app.to_string(), name: wins::name(app, None), face, mark, asks: Default::default(), waits: true, badge: None, small: None };
             self.paint_cell(icons, &mut cell)?;
             cell.face.enter(0.0, self.px(6.0))?;
             cells.push(cell);
         }
         glass.go(at)?;
-        self.folding.open = Some(Open { folder, head: head_of, at, from, lit: None, light, cells, glass });
+        self.folding.open = Some(Open { folder, head: head_of, at, from, lit: None, light, cells, _rule: rule, glass });
         self.folder_marks(apps)?;
         self.folder_badges(painter, apps)?;
         self.lay()
+    }
+
+    /// What is around all of it.
+    fn folder_edge(&self) -> f32 {
+        self.px(if self.aero() { EDGE_7 } else { EDGE })
+    }
+
+    /// How round the light under one of its apps is.
+    fn folder_round(&self) -> f32 {
+        if self.aero() { self.px(flyout::ROUND) } else { self.round(ROUND) }
+    }
+
+    /// The light under what the pointer is on in it.
+    fn folder_light(&self, painter: &Painter, at: Shape) -> Result<Plate> {
+        let light = Plate::new(painter, Shape { r: self.folder_round(), ..at }, LIGHT)?;
+        if self.aero() { light.coated(&flyout::HOT) } else { Ok(light) }
+    }
+
+    /// What says that the app whose box has that corner is open, out of sight: a dot under its name; or as that bar's own.
+    fn cell_mark(&self, painter: &Painter, (x, y): (f32, f32)) -> Result<Plate> {
+        let (cw, ch) = (self.px(BOX.0), self.px(BOX.1));
+        let at = match self.skin().map(|s| s.under) {
+            None => {
+                let dot = (self.px(DOT.0), self.px(DOT.1));
+                Shape { x: x + ((cw - dot.0) / 2.0).round(), y: y + self.px(DOT.2), w: dot.0, h: dot.1, r: dot.1 / 2.0 }
+            }
+            Some(Under::Line) => {
+                let (air, tall) = (self.px(LINE_AIR), self.px(lumbak_core::flat::TALL));
+                Shape { x: x + air, y: y + ch - tall, w: cw - 2.0 * air, h: tall, r: 0.0 }
+            }
+            Some(_) => {
+                let (icon, out, side) = (self.folder_icon(), self.px(PLATED), self.px(PICTURE + 2.0 * PLATED));
+                Shape { x: x + icon.0 - out, y: y + icon.1 - out, w: side, h: side, r: self.folder_round() }
+            }
+        };
+        let mark = Plate::new(painter, at, self.cell_colour(false))?.hidden()?;
+        match self.skin().map(|s| s.under) {
+            Some(Under::Sheets) => mark.edge(self.px(1.0), marks81::OPEN[0])?,
+            Some(Under::Frames) => mark.edge(self.px(1.0), CHOSEN_7[1])?,
+            _ => {}
+        }
+        Ok(mark)
+    }
+
+    /// Its colour, by whether one of the app's windows asks for the user.
+    fn cell_colour(&self, asks: bool) -> Color {
+        match self.skin().map(|s| s.under) {
+            None => marks::colour(asks),
+            Some(Under::Frames) => if asks { ASKING_7 } else { CHOSEN_7[0] },
+            Some(_) if asks => calls::ORANGE,
+            Some(Under::Line) => self.accent(true),
+            Some(Under::Sheets) => marks81::OPEN[1],
+        }
+    }
+
+    /// The button on the bar of the one that is open, or on its way to be.
+    pub(super) fn folder_hit(&self) -> Option<Hit> {
+        self.shown.iter().position(|s| s.0 == self.folding.last).map(Hit::App)
+    }
+
+    /// The small icon of app `n` of it, on a flat bar.
+    pub(super) fn folder_small(&self, n: usize) -> Option<&Icon> {
+        self.folding.open.as_ref()?.cells.get(n)?.small.as_ref()
     }
 
     // ---- Its name
@@ -222,7 +313,7 @@ impl Bar {
     fn head_line(&self, painter: &Painter, glass: &Glass, wide: f32) -> Result<(Surface, Plate)> {
         let (head, pad, size) = (self.px(HEAD), self.px(PAD), (self.px(CARET.0), self.px(CARET.1)));
         let line = Surface::new(painter, (wide - 2.0 * pad) as u32, head as u32)?;
-        line.place(self.px(EDGE) + pad, self.px(EDGE))?;
+        line.place(self.folder_edge() + pad, self.folder_edge())?;
         glass.hold(line.visual())?;
         let caret = Plate::new(painter, Shape { x: 0.0, y: ((head - size.1) / 2.0).round(), w: size.0, h: size.1, r: self.px(1.0) }, self.lit(false))?;
         caret.visual().SetOpacity(0.0)?;
@@ -232,12 +323,14 @@ impl Bar {
 
     /// The name there is on the head's line, or as far as it is written; with none, what it is.
     fn head_says(&self, head: &Head) -> Result<()> {
-        let (hint, pen) = (crate::say("Folder", "Carpeta"), self.dim.tinted(NAMED));
+        // (On Windows 7's, as the name over a jump list.)
+        let (named, unnamed) = if self.aero() { (menu::menu7::BLUE, flyout::GREY) } else { (NAMED, UNNAMED) };
+        let (hint, pen) = (crate::say("Folder", "Carpeta"), self.dim.tinted(named));
         if let Some(field) = &head.field {
             written(&head.line, &head.caret, &pen, field, hint, self.screen.scale)?;
             return head.caret.blink();
         }
-        let (what, pen) = if head.name.is_empty() { (hint, pen.tinted(UNNAMED)) } else { (&head.name[..], pen) };
+        let (what, pen) = if head.name.is_empty() { (hint, pen.tinted(unnamed)) } else { (&head.name[..], pen) };
         let ((_, th), (w, h)) = (pen.measure(what)?, head.line.size());
         head.line.paint(|dc| pen.draw(dc, what, 0.0, ((h as f32 - th) / 2.0).round(), w as f32))
     }
@@ -245,7 +338,7 @@ impl Bar {
     /// It is another kind of line from now on, a field or a name: that one comes through the one there was.
     fn head_turns(&mut self, painter: &Painter) -> Result<()> {
         let Some(mut open) = self.folding.open.take() else { return Ok(()) };
-        let new = self.head_line(painter, &open.glass, open.at.w - 2.0 * self.px(EDGE))?;
+        let new = self.head_line(painter, &open.glass, open.at.w - 2.0 * self.folder_edge())?;
         let old = (std::mem::replace(&mut open.head.line, new.0), std::mem::replace(&mut open.head.caret, new.1));
         self.head_says(&open.head)?;
         old.1.fade(0.0)?;
@@ -302,13 +395,21 @@ impl Bar {
     fn paint_cell(&self, icons: &mut Icons, cell: &mut Cell) -> Result<()> {
         let (wide, side) = (self.px(BOX.0), self.px(PICTURE));
         let icon = icons.dressed(&cell.app, side as u32).map(|p| Icon { w: p.w, h: p.h, bgra: p.bgra.clone() });
-        cell.waits = icon.is_none() && icons.waits(&cell.app, side as u32, true);
+        let there = icon.is_some() || !icons.waits(&cell.app, side as u32, true);
+        cell.waits = !there;
+        if self.flat() {
+            let small = self.px(SMALL) as u32;
+            cell.small = icons.copy(&cell.app, small);
+            cell.waits |= icons.waits(&cell.app, small, false);
+        }
         let (tw, room) = (self.dim.measure(&cell.name)?.0, wide - self.px(12.0));
+        let black = self.aero().then(|| self.dim.tinted(flyout::BLACK));
+        let pen = black.as_ref().unwrap_or(&self.dim);
         cell.face.paint(|dc| {
-            if !cell.waits {
+            if there {
                 self.app_icon(dc, icon.as_ref(), &cell.app, (((wide - side) / 2.0).round(), self.px(PICTURE_TOP)), side)?;
             }
-            self.dim.draw(dc, &cell.name, ((wide - tw.min(room)) / 2.0).round(), self.px(NAME_TOP), room)
+            pen.draw(dc, &cell.name, ((wide - tw.min(room)) / 2.0).round(), self.px(NAME_TOP), room)
         })
     }
 
@@ -328,9 +429,9 @@ impl Bar {
             let windows = apps.iter().find(|b| wins::same_key(&b.app, &cell.app)).map_or(&[][..], |b| &b.windows);
             let asks = windows.iter().any(|w| asking.contains(&w.hwnd));
             if cell.asks.replace(asks) != asks {
-                cell.mark.tint(marks::colour(asks))?;
+                cell.mark.tint(self.cell_colour(asks))?;
             }
-            cell.mark.show(if asks { 1.0 } else if windows.is_empty() { 0.0 } else { 0.6 }, 160)?;
+            cell.mark.show(if windows.is_empty() { 0.0 } else if asks || self.flat() { 1.0 } else { 0.6 }, 160)?;
         }
         Ok(())
     }
@@ -373,7 +474,11 @@ impl Bar {
             hand.leave()?;
             self.bin(hand);
         }
-        let to = self.shown.iter().position(|s| s.0 == open.folder).map_or(open.from, |n| self.folder_box(n));
+        let to = match self.shown.iter().position(|s| s.0 == open.folder) {
+            _ if self.flat() => self.low(open.at, flat::UP_LITTLE),
+            Some(n) => self.folder_box(n),
+            None => open.from,
+        };
         open.cells.iter().try_for_each(|cell| cell.face.leave().and_then(|()| cell.mark.show(0.0, 80)))?;
         open.head.line.leave()?;
         open.glass.go(to)?;
@@ -401,7 +506,8 @@ impl Bar {
     pub(super) fn folder_cell(&self, n: usize) -> Option<Shape> {
         let open = self.folding.open.as_ref()?;
         let (columns, (w, h)) = (folders::grid(open.cells.len()).0, (self.px(BOX.0), self.px(BOX.1)));
-        Some(Shape { x: open.at.x + self.px(EDGE) + w * (n % columns) as f32, y: open.at.y + self.px(EDGE) + self.px(HEAD) + h * (n / columns) as f32, w, h, r: self.round(ROUND) })
+        let edge = self.folder_edge();
+        Some(Shape { x: open.at.x + edge + w * (n % columns) as f32, y: open.at.y + edge + self.px(HEAD) + h * (n / columns) as f32, w, h, r: self.folder_round() })
     }
 
     /// The middle of its icon.
@@ -412,7 +518,7 @@ impl Bar {
     /// What of the open folder is at that point: an app, or nothing in particular.
     pub(super) fn hit_folder(&self, x: f32, y: f32) -> Option<Hit> {
         let open = self.folding.open.as_ref()?;
-        let (at, edge, head) = (open.at, self.px(EDGE), self.px(HEAD));
+        let (at, edge, head) = (open.at, self.folder_edge(), self.px(HEAD));
         if x < at.x || x >= at.x + at.w || y < at.y || y >= at.y + at.h {
             return None;
         }
@@ -464,7 +570,8 @@ impl Bar {
     /// The pointer moved. The app is taken once it has gone some way, and goes along at once: a copy of it on a plate.
     pub fn folder_move(&mut self, painter: &Painter, icons: &mut Icons, x: f32, y: f32) -> Result<Pulled> {
         let (half, near) = (self.px(HAND) / 2.0, self.px(NEAR));
-        let apps = self.shapes()[Part::Apps as usize];
+        // (A flat bar is one from end to end.)
+        let apps = if self.flat() { self.ground() } else { self.shapes()[Part::Apps as usize] };
         let Some(held) = &self.folding.held else { return Ok(Pulled::Not) };
         let (cell, to) = (held.cell, (x - held.grab.0 - half, y - held.grab.1 - half));
         match &held.hold {
@@ -475,7 +582,10 @@ impl Bar {
                 let (hand, side) = (Surface::new(painter, 2 * half as u32, 2 * half as u32)?, self.px(PICTURE));
                 let corner = (half - side / 2.0).round();
                 hand.paint(|dc| {
-                    fill(dc, Shape { x: 0.0, y: 0.0, w: 2.0 * half, h: 2.0 * half, r: self.round(ROUND) }, HELD)?;
+                    // (Windows' own bars drag the icon alone.)
+                    if !self.flat() {
+                        fill(dc, Shape { x: 0.0, y: 0.0, w: 2.0 * half, h: 2.0 * half, r: self.round(ROUND) }, HELD)?;
+                    }
                     self.app_icon(dc, icons.dressed(app, side as u32), app, (corner, corner), side)
                 })?;
                 hand.place(to.0, to.1)?;
@@ -536,6 +646,17 @@ impl Bar {
     /// waits, so there is no timer.
     pub(super) fn ring(&mut self, painter: &Painter, k: usize) -> Result<()> {
         self.ring_off()?;
+        if let Some(f) = &self.flat {
+            // All of its button, as whatever is lit there; among the marks, for its row may be another than the first.
+            let ((x, y), (w, h)) = (self.tile_to(k), self.pair((self.px(self.button()), self.px(self.high()))));
+            let ring = Plate::new(painter, Shape { x, y, w, h, r: if self.aero() { self.px(flyout::ROUND) } else { 0.0 } }, RINGED)?;
+            let ring = if self.aero() { ring.coated(&aero::HOT)? } else { ring };
+            ring.visual().SetOpacity(0.0)?;
+            f.rows.hold_mark(&ring)?;
+            ring.fade_after(HOLD.as_millis() as u32, 1.0)?;
+            self.folding.ring = Some(ring);
+            return Ok(());
+        }
         let (w, h) = (self.px(RING.0), self.px(RING.1));
         let x = self.tile_at(k) + ((self.px(self.slot()) - w) / 2.0).round();
         let at = self.stood(Shape { x, y: ((self.px(self.high()) - h) / 2.0).round(), w, h, r: self.round(12.0) });
@@ -577,7 +698,90 @@ pub(super) fn aside(at: Shape, over: Shape, cell: Shape, gap: f32, (width, high)
 
 #[cfg(test)]
 mod tests {
+    use super::seen::{Seen, looked_at};
     use super::*;
+    use lumbak_core::folders::Folder;
+    use lumbak_core::settings::{Look, Settings};
+    use lumbak_platform::wins::Win;
+
+    /// A bar of that look with a pin, the folder of three apps in its second place (one of them open, and one of its windows
+    /// in front), and an app that is open; and every app by itself.
+    fn folded(look: Look, hangs: bool, scale: f32) -> Result<(Seen, Vec<Button>)> {
+        let mut t = Seen::new(look, hangs, scale)?;
+        own_icons::follow(&Settings { look, ..Settings::default() }, true, &mut Icons::new());
+        let folder = Folder { id: 7, name: "Made up".into(), sign: None, apps: [1, 2, 3].map(Seen::app).into() };
+        let button = |app: String, windows: &[(usize, isize)]| Button { app, recent: 0, windows: windows.iter().map(|(n, hwnd)| Win { hwnd: *hwnd, title: String::new(), app: Seen::app(*n), minimized: false }).collect() };
+        let all: Vec<Button> = [&[][..], &[(1, 11), (1, 12)], &[(2, 13)], &[], &[(4, 14)]].into_iter().enumerate().map(|(n, w)| button(Seen::app(n), w)).collect();
+        own_icons::seat(&all, std::slice::from_ref(&folder));
+        let bar = [all[0].clone(), button(folder.key(), &[(1, 11), (1, 12), (2, 13)]), all[4].clone()];
+        t.bar.show(&t.painter, &mut t.icons, &bar, 13)?;
+        Ok((t, all))
+    }
+
+    const FLAT: [(Look, &str); 3] = [(Look::Windows10, "10"), (Look::Windows81, "81"), (Look::Windows7, "7")];
+
+    #[test]
+    fn on_a_flat_bar_it_stands_over_its_place_and_its_apps_answer() -> Result<()> {
+        for ((look, name), (scale, hangs)) in FLAT.into_iter().flat_map(|look| [(1.0, false), (1.5, true)].map(|how| (look, how))) {
+            let (mut t, all) = folded(look, hangs, scale)?;
+            looked_at(&t, &format!("folder-{name}-{hangs}-shut"))?;
+            t.bar.folder_open(&t.engine, &t.painter, &mut t.icons, 1, &all)?;
+            let (Some(at), ground) = (t.bar.folder_at(), t.bar.ground()) else { panic!("it did not open") };
+            assert!(if hangs { at.y >= ground.y + ground.h } else { at.y + at.h <= ground.y }, "{name}: {at:?}");
+            // (Its button is lit, and is where a second click closes it.)
+            assert!(t.bar.flat.as_ref().is_some_and(|f| f.from == Some(Hit::App(1))));
+            let middle = (t.bar.middle(Hit::App(1)), ground.y + ground.h / 2.0);
+            assert!(t.bar.hit(middle.0, middle.1) == Some(Hit::App(1)));
+            for n in 0..3 {
+                let (x, y) = t.bar.folder_picture(n).unwrap();
+                assert!(t.bar.hit(x, y) == Some(Hit::Inside(n)), "{name} {n}");
+            }
+            let on = t.bar.folder_picture(2).unwrap();
+            t.bar.point(Some(on))?;
+            looked_at(&t, &format!("folder-{name}-{hangs}-open"))?;
+            t.bar.name_folder(&t.painter)?;
+            t.bar.peek(&t.engine, &t.painter, Some((Hit::Inside(0), "An app")), &[(11, "A window"), (12, "Another")])?;
+            looked_at(&t, &format!("folder-{name}-{hangs}-named"))?;
+            t.bar.open(None)?;
+            assert!(t.bar.folder_at().is_none());
+        }
+        Ok(())
+    }
+
+    /// Held over another, an app goes in with it; beside it, it only has another place. And one is dragged out of a folder.
+    #[test]
+    fn on_a_flat_bar_apps_go_in_and_come_out() -> Result<()> {
+        for (look, name) in FLAT {
+            let (mut t, all) = folded(look, false, 1.0)?;
+            let (from, to, y) = (t.bar.middle(Hit::App(2)), t.bar.middle(Hit::App(1)), t.bar.ground().y + 20.0);
+            t.bar.grasp(from, y);
+            t.bar.haul(&t.painter, from - 12.0)?;
+            t.bar.haul(&t.painter, to)?;
+            std::thread::sleep(HOLD);
+            looked_at(&t, &format!("folder-{name}-over"))?;
+            let into = t.bar.let_go()?;
+            assert!(matches!(into, Some(arrange::Dropped::Into(app, onto)) if app == Seen::app(4) && folders::is(&onto)), "{name}");
+
+            t.bar.folder_open(&t.engine, &t.painter, &mut t.icons, 1, &all)?;
+            let (x, up) = t.bar.folder_picture(0).unwrap();
+            assert!(t.bar.folder_down(x, up));
+            assert!(matches!(t.bar.folder_move(&t.painter, &mut t.icons, x + 30.0, up)?, Pulled::Goes));
+            looked_at(&t, &format!("folder-{name}-out"))?;
+            // (Over any of the bar, far from the apps too.)
+            assert!(matches!(t.bar.folder_move(&t.painter, &mut t.icons, 600.0, y)?, Pulled::Out(app) if app == Seen::app(1)), "{name}");
+        }
+        Ok(())
+    }
+
+    /// It is marked as an app with as many windows is there; on ours, with one mark.
+    #[test]
+    fn its_windows_are_told_as_the_look_tells_an_apps() -> Result<()> {
+        for (look, count) in [(Look::Islands, 1), (Look::Windows10, 3), (Look::Windows81, 3), (Look::Windows7, 3)] {
+            let (t, _) = folded(look, false, 1.0)?;
+            assert_eq!((t.bar.shown[1].1.count, t.bar.shown[1].1.front.is_some()), (count, true), "{look:?}");
+        }
+        Ok(())
+    }
 
     const SCREEN: (f32, f32) = (1000.0, 600.0);
 

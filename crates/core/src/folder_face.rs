@@ -3,29 +3,37 @@
 //! pictures here are premultiplied BGRA, in rows from the top.
 use crate::folders::FACE;
 use crate::icon_look::covered;
+use crate::settings::Look;
 
 /// A picture: how wide and how high it is, and its pixels.
 pub type Picture<'a> = (u32, u32, &'a [u8]);
 
-/// Of the face's side: a small icon, what is between two, the plate's corners, those of what stands for an icon that
-/// isn't there, and the sign.
+/// Of the face's side: a small icon, what is between two, the plate's corners in our own looks, and the sign.
 const MINI: f32 = 9.0 / 24.0;
 const APART: f32 = 2.0 / 24.0;
-const ROUND: f32 = 7.0 / 24.0;
-const ROUND_MINI: f32 = 3.0 / 24.0;
+pub const ROUND: f32 = 7.0 / 24.0;
 const SIGN: f32 = 14.0 / 24.0;
 /// How much is seen of the plate, and of a place with no icon, of 255.
 const PLATE: f32 = 40.0;
 const EMPTY: f32 = 60.0;
+
+/// The plate's corners on a bar of that look: as its buttons'.
+pub fn round(look: Look) -> f32 {
+    match look {
+        Look::Windows10 | Look::Windows81 => 0.0,
+        Look::Windows7 => 2.0 / 24.0,
+        _ => ROUND,
+    }
+}
 
 /// How big the sign is on a face of `px`.
 pub fn sign(px: u32) -> u32 {
     ((px as f32 * SIGN).round() as u32).max(1)
 }
 
-/// The face with that sign, read at that size. (Unless `plated`, there is no plate: the look has its own.)
-pub fn with_sign(px: u32, plated: bool, glyph: Picture) -> Vec<u8> {
-    let mut face = ground(px, plated);
+/// The face with that sign, read at that size, on a plate so round. (None, there is no plate: the look has its own.)
+pub fn with_sign(px: u32, plate: Option<f32>, glyph: Picture) -> Vec<u8> {
+    let mut face = ground(px, plate);
     let middle = |long: u32| ((px as f32 - long as f32) / 2.0).round();
     put(&mut face, px, glyph, (middle(glyph.0), middle(glyph.1)), (glyph.0 as f32, glyph.1 as f32));
     face
@@ -33,8 +41,8 @@ pub fn with_sign(px: u32, plated: bool, glyph: Picture) -> Vec<u8> {
 
 /// The face with the icons of its first apps, each read for a place of `place` px: one that is bigger glows, and hangs
 /// out of its place as much here. (`None`: it isn't here, or the app has none.)
-pub fn with_apps(px: u32, plated: bool, place: u32, icons: &[Option<Picture>]) -> Vec<u8> {
-    let mut face = ground(px, plated);
+pub fn with_apps(px: u32, plate: Option<f32>, place: u32, icons: &[Option<Picture>]) -> Vec<u8> {
+    let mut face = ground(px, plate);
     let part = |share: f32| (px as f32 * share).round().max(1.0);
     let (mini, step) = (part(MINI), part(MINI) + part(APART));
     let edge = ((px as f32 - mini - step) / 2.0).round();
@@ -47,17 +55,17 @@ pub fn with_apps(px: u32, plated: bool, place: u32, icons: &[Option<Picture>]) -
                 let (w, h) = (icon.0 as f32 * k, icon.1 as f32 * k);
                 put(&mut face, px, *icon, (at.0 + (mini - w) / 2.0, at.1 + (mini - h) / 2.0), (w, h));
             }
-            None => box_of(&mut face, px, (at.0 + mini / 2.0, at.1 + mini / 2.0), mini, part(ROUND_MINI), EMPTY),
+            None => box_of(&mut face, px, (at.0 + mini / 2.0, at.1 + mini / 2.0), mini, mini * plate.unwrap_or(ROUND), EMPTY),
         }
     }
     face
 }
 
-fn ground(px: u32, plated: bool) -> Vec<u8> {
+fn ground(px: u32, plate: Option<f32>) -> Vec<u8> {
     let mut face = vec![0; (px * px * 4) as usize];
-    if plated {
+    if let Some(round) = plate {
         let side = px as f32;
-        box_of(&mut face, px, (side / 2.0, side / 2.0), side, side * ROUND, PLATE);
+        box_of(&mut face, px, (side / 2.0, side / 2.0), side, side * round, PLATE);
     }
     face
 }
@@ -123,7 +131,7 @@ mod tests {
     #[test]
     fn the_icons_are_in_their_places_and_the_plate_around_them() {
         let icon = red(22);
-        let face = with_apps(24, true, 22, &[Some((22, 22, &icon)), None, Some((22, 22, &icon))]);
+        let face = with_apps(24, Some(ROUND), 22, &[Some((22, 22, &icon)), None, Some((22, 22, &icon))]);
         assert_eq!(face.len(), 24 * 24 * 4);
         // The first, the third under it; where the second would be, a faint box; the fourth's place, the plate; the corner, nothing.
         assert_eq!([at(&face, 24, 2, 2), at(&face, 24, 10, 10), at(&face, 24, 6, 17)], [RED; 3]);
@@ -132,10 +140,17 @@ mod tests {
     }
 
     #[test]
+    fn its_corners_are_those_of_the_look_the_bar_has() {
+        let corner = |look| at(&with_apps(24, Some(round(look)), 22, &[]), 24, 0, 0)[3];
+        assert_eq!([Look::Islands, Look::Base, Look::Windows10, Look::Windows81].map(corner), [0, 0, PLATE as u8, PLATE as u8]);
+        assert!((1..PLATE as u8).contains(&corner(Look::Windows7)));
+    }
+
+    #[test]
     fn a_small_icon_fills_its_place_and_one_that_glows_hangs_out_of_it() {
         let (small, big) = (red(16), red(32));
         let seen = |icon: &[u8], side| {
-            let face = with_apps(24, false, 22, &[Some((side, side, icon))]);
+            let face = with_apps(24, None, 22, &[Some((side, side, icon))]);
             face.as_chunks::<4>().0.iter().map(|p| p[3] as f32 / 255.0).sum::<f32>().sqrt()
         };
         assert!((seen(&small, 16) - 9.0).abs() < 0.2, "{}", seen(&small, 16));
@@ -145,7 +160,7 @@ mod tests {
     #[test]
     fn a_sign_is_in_the_middle() {
         let side = sign(24);
-        let face = with_sign(24, false, (side, side, &red(side)));
+        let face = with_sign(24, None, (side, side, &red(side)));
         let edge = (24 - side) / 2;
         assert_eq!([at(&face, 24, edge, edge), at(&face, 24, 23 - edge, 23 - edge)], [RED; 2]);
         assert_eq!([at(&face, 24, edge - 1, 12), at(&face, 24, 24 - edge, 12)], [[0; 4]; 2]);
@@ -154,8 +169,8 @@ mod tests {
     #[test]
     fn whatever_its_size_it_is_whole_and_what_is_no_picture_is_nothing() {
         for px in [1, 2, 7, 22, 45, 96] {
-            assert_eq!(with_apps(px, true, 22, &[Some((3, 3, &[0; 5])), None, None, None, None]).len(), (px * px * 4) as usize);
-            assert_eq!(with_sign(px, true, (0, 0, &[])).len(), (px * px * 4) as usize);
+            assert_eq!(with_apps(px, Some(ROUND), 22, &[Some((3, 3, &[0; 5])), None, None, None, None]).len(), (px * px * 4) as usize);
+            assert_eq!(with_sign(px, Some(ROUND), (0, 0, &[])).len(), (px * px * 4) as usize);
         }
     }
 }

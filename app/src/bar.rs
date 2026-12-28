@@ -186,6 +186,11 @@ impl Icons {
         self.ask(app, px, false)
     }
 
+    /// The same, to be kept.
+    fn copy(&mut self, app: &str, px: u32) -> Option<Icon> {
+        self.get(app, px).map(|p| Icon { w: p.w, h: p.h, bgra: p.bgra.clone() })
+    }
+
     /// And with the look the user gave the bar's: only for the bar's own apps and folders.
     pub fn dressed(&mut self, app: &str, px: u32) -> Option<&Icon> {
         if folding::is(app) { self.folder(app, px) } else { self.ask(app, px, true) }
@@ -1035,6 +1040,7 @@ impl Bar {
                 // (Windows 10 has the app's icon before each.)
                 let icon = match (&self.flat, on) {
                     (Some(f), Hit::App(n)) => f.icons.get(n).and_then(Option::as_ref),
+                    (Some(_), Hit::Inside(n)) => self.folder_small(n),
                     _ => None,
                 };
                 let mut before = self.px(10.0);
@@ -1372,7 +1378,9 @@ impl Bar {
         let asking = lumbak_platform::calls::asking();
         let marks = |b: &Button| {
             let windows: Vec<isize> = b.windows.iter().map(|w| w.hwnd).collect();
-            let marks = if folding::is(&b.app) { folding::mark(&windows, front) } else { lumbak_core::wins::marks(&windows, front, self.flat() || self.chosen.window_marks) };
+            // (A flat look has its own way for several windows, a folder's too; ours has one mark under a folder.)
+            let each = self.flat() || self.chosen.window_marks && !folding::is(&b.app);
+            let marks = lumbak_core::wins::marks(&windows, front, each);
             Marks { asks: asking.iter().any(|w| windows.contains(w)), ..marks }
         };
         let now: Vec<(String, Marks)> = apps.iter().map(|b| (b.app.clone(), marks(b))).collect();
@@ -1396,7 +1404,12 @@ impl Bar {
         let seen = before.iter().any(|b| !b.1.is_empty());
         if let Some(f) = &mut self.flat {
             let small = (SMALL * self.screen.scale).round() as u32;
-            f.icons = now.iter().map(|(app, _)| icons.get(app, small).map(|p| Icon { w: p.w, h: p.h, bgra: p.bgra.clone() })).collect();
+            // (A folder has no pictures over it but those of the apps in it.)
+            f.icons = now.iter().map(|(app, _)| if folding::is(app) { None } else { icons.copy(app, small) }).collect();
+            if f.aero.is_some() {
+                let hue = |app: &str, icons: &mut Icons| icons.dressed(app, icon as u32).map_or(lumbak_core::aero::PALE, |p| lumbak_core::aero::dominant(&p.bgra));
+                f.hues = now.iter().map(|(app, _)| hue(app, icons)).collect();
+            }
         }
         let (mut tiles, mut gone) = (Vec::new(), Vec::new());
         for (i, (app, _)) in now.iter().enumerate() {
@@ -1436,7 +1449,7 @@ impl Bar {
         for (_, app, tile) in before.into_iter().filter(|b| !b.1.is_empty()) {
             match now.iter().position(|(key, _)| folding::is(key) && folding::kin(key, &app)) {
                 Some(n) if !folding::is(&app) => {
-                    let (x, y) = self.pair((self.tile_at(n), 0.0));
+                    let (x, y) = self.tile_to(n);
                     tile.sink(x, y)?
                 }
                 Some(_) => {} // (the same folder: its new face is fading in over it)

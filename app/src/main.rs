@@ -1628,7 +1628,7 @@ impl Apps {
         let now = wins::list_windows(&mut self.keys);
         self.fronted(now.active);
         self.stack = if chosen.apps_by_monitor { now.windows.iter().map(|w| w.hwnd).collect() } else { Vec::new() };
-        self.place(wins::buttons(now.windows, &order), &order, pins, is_flat(chosen));
+        self.place(wins::buttons(now.windows, &order), &order, pins);
     }
 
     /// That window is in front. What opens on a bar takes the keyboard only to know when to go: the app in front keeps its
@@ -1641,18 +1641,17 @@ impl Apps {
     }
 
     /// The pins are others, or their folders: the same windows, as they say now.
-    fn refold(&mut self, pins: &State, chosen: &Settings) {
-        self.reorder(&folding::unfold(self.list.iter().map(|b| &b.app)), pins, chosen);
+    fn refold(&mut self, pins: &State) {
+        self.reorder(&folding::unfold(self.list.iter().map(|b| &b.app)), pins);
     }
 
     /// The same, and they had this order before.
-    fn reorder(&mut self, order: &[String], pins: &State, chosen: &Settings) {
+    fn reorder(&mut self, order: &[String], pins: &State) {
         let open = std::mem::take(&mut self.all).into_iter().filter(|b| !b.windows.is_empty()).collect();
-        self.place(open, order, pins, is_flat(chosen));
+        self.place(open, order, pins);
     }
 
-    /// (A flat bar has no folders: their apps are pins there.)
-    fn place(&mut self, mut open: Vec<wins::Button>, order: &[String], pins: &State, flat: bool) {
+    fn place(&mut self, mut open: Vec<wins::Button>, order: &[String], pins: &State) {
         folders::lend(&mut open);
         if self.coming {
             open.push(wins::Button { app: state::COMING.into(), windows: Vec::new(), recent: 0 });
@@ -1674,10 +1673,10 @@ impl Apps {
                 first => wins::Button { windows: first.into_iter().chain(apps).flat_map(|b| b.windows.iter().cloned()).collect(), app, recent: 0 },
             }
         };
-        self.list = folding::fold(&names, if flat { &[] } else { &pins.folders }).into_iter().map(of).collect();
+        self.list = folding::fold(&names, &pins.folders).into_iter().map(of).collect();
         self.share(pins);
         overflow::fill(self);
-        fake_calls::fill(self, flat);
+        fake_calls::fill(self);
     }
 
     /// Each bar has what is on its monitor, if that is the option and there is more than one. (Windows is asked for the
@@ -2027,7 +2026,7 @@ fn build(engine: &Engine, painter: &Painter, sound: &Sound, lift: f32, chosen: &
     apps.bars = screens.iter().map(|s| s.input().0 as isize).collect();
     BAR.store(0, Relaxed);
     if std::mem::take(&mut apps.coming) {
-        apps.refold(pins, chosen); // (the bar that something was over may go: it will be heard of again)
+        apps.refold(pins); // (the bar that something was over may go: it will be heard of again)
     }
     apps.share(pins);
     for (i, mut screen) in screens.into_iter().enumerate() {
@@ -2559,7 +2558,6 @@ fn run() -> Result<()> {
             bar::own_icons::pretend(pins.pins.clone());
         }
         match bars.first() {
-            Some(bar) if has("--fake-folders") && bar.flat() => eprintln!("a flat bar has no folders: there is nothing to play"),
             Some(bar) if has("--fake-folders") => folders::pretend(bar.screen.input()),
             _ => {}
         }
@@ -3580,7 +3578,7 @@ fn run() -> Result<()> {
                             // What has a copy of something of the state: the icons, the apps' order (with nothing of the one they had, as at
                             // the start), and the Start menu while it is open. The bars show it, their folders and the tray's icons once the
                             // windows are looked at again, which the settings ask for: they go the way of those chosen by hand.
-                            apps.reorder(&[], &pins, &now);
+                            apps.reorder(&[], &pins);
                             bar::own_icons::anew(&pins, &now, &mut icons, &mut start);
                             start_has(&mut bars, &painter, &mut start, &pins)?;
                             film = Some(Said::Chosen(now, true));

@@ -214,5 +214,8 @@ screen in a trial; the menus and the folders of "All Programs" only in pictures 
 Still Windows 10's, in the 7's look: the load's and the plans' panels are dark glass, with the content of Windows 10's. The
 notifications that come by themselves are Windows' own.
 
+Folders of apps (ours: Windows 7 had none) are the ones of the other looks: on the bar, a button with the frames of its windows and the light of its
+icons' colour; open, a white box in a frame of glass, as the volume's, with the name in blue over a line and a frame around the apps that are open.
+
 To see it: `--trial --data <folder> --fake-flat` with `look = "windows7"` in the folder's settings, and `--fake-flyouts`, all of it or
 `volume`, `network`, `power`, `calendar` or `notes` alone; `--fake-start` for the Start menu; the pictures, with `LUMBAK_SHOTS=<folder>` and `cargo test -p lumbak -- aero frame7 start7 menu7`.

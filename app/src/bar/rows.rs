@@ -227,10 +227,10 @@ impl Bar {
         Ok(())
     }
 
-    /// So many notches down the rows (up, less than none), one a notch. False if there is one row alone, or the user is at a menu
-    /// or has something in the hand.
+    /// So many notches down the rows (up, less than none), one a notch. False if there is one row alone, or the user is at a menu,
+    /// has something in the hand, or a folder open over its place in this one.
     pub(super) fn turn_rows(&mut self, notches: f32) -> Result<bool> {
-        let busy = self.carrying() || self.tray.dragging() || self.menu.is_some();
+        let busy = self.carrying() || self.tray.dragging() || self.menu.is_some() || self.folded().is_some();
         let Some(f) = self.flat.as_mut().filter(|f| !busy && f.rows.apps > f.rows.each) else { return Ok(false) };
         let rows = &mut f.rows;
         // (A wheel of small steps adds them up; the other way, it begins again.)

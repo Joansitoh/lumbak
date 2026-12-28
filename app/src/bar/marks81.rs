@@ -8,7 +8,7 @@ use lumbak_core::flat as places;
 const DARK: Color = Color { A: 84, R: 0, G: 0, B: 0 };
 const BACK: f32 = 0.6;
 /// The inner line and what is within; and what there is over that in front.
-const OPEN: [Color; 2] = [Color { A: 110, ..WHITE }, Color { A: 46, ..WHITE }];
+pub(super) const OPEN: [Color; 2] = [Color { A: 110, ..WHITE }, Color { A: 46, ..WHITE }];
 const FRONT: [Color; 2] = [Color { A: 200, ..WHITE }, Color { A: 84, ..WHITE }];
 /// The sheet behind.
 const BEHIND: Color = Color { A: 46, ..WHITE };

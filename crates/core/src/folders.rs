@@ -1,12 +1,12 @@
 //! Folders on the bar: pinned apps kept together in one place among the apps. The pins are still all of them,
-//! in order (so Start, a look without folders and an older lumbak see plain pins); a folder ([`State::folders`]) says
-//! which go together, and stands where the first of its apps would.
+//! in order (so an older lumbak sees plain pins); a folder ([`State::folders`]) says which go together, and stands where
+//! the first of its apps would.
 //!
 //! On the bar a folder is a button like the others, with a key that says which one it is and what it holds: when that
 //! changes it is another key, and only then is its face painted again. Which one it is ([`own`]) never changes: by that
 //! its name, its sign, its picture and its look are kept (`crate::own_icons`), whatever comes in or goes out of it.
 use crate::state::{self, State, find};
-use crate::wins::{self, Marks};
+
 use std::time::Duration;
 
 /// How long an app is held over another before it goes in with it when let go. (v1's.)
@@ -118,10 +118,6 @@ pub fn joins(app: &str, onto: &str) -> bool {
     !is(app) && starts(app) && starts(onto) && !kin(app, onto)
 }
 
-/// The mark under a folder: one for all the windows of its apps, the one in front's if that is among them.
-pub fn mark(windows: &[isize], front: isize) -> Marks {
-    wins::marks(windows, front, false)
-}
 
 // ---- What the user does with them
 
@@ -462,10 +458,6 @@ mod tests {
         assert!(![(&*folder, "c"), ("proc:x.exe", "c"), ("c", "hwnd:7"), ("a", &*folder)].into_iter().any(|(app, onto)| joins(app, onto)));
     }
 
-    #[test]
-    fn one_mark_for_all_the_windows_inside() {
-        assert_eq!([mark(&[], 1), mark(&[1, 2, 3], 9), mark(&[1, 2, 3], 3)].map(|m| (m.count, m.front)), [(0, None), (1, None), (1, Some(0))]);
-    }
 
     #[test]
     fn one_in_the_hand_is_over_another_near_its_middle_and_past_it_beyond() {

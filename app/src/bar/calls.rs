@@ -41,7 +41,7 @@ const QUICK: i64 = 160;
 /// On a flat bar: how far it is, over the button from its left (going on, paused, failed; Windows 7's are of glass, `aero.rs`), and the button
 /// of one that asks.
 const FILLS: [Color; 3] = [Color { A: 150, R: 6, G: 176, B: 37 }, Color { A: 160, R: 240, G: 196, B: 0 }, Color { A: 170, R: 232, G: 17, B: 35 }];
-const ORANGE: Color = Color { A: 255, R: 0xF7, G: 0x63, B: 0x0C };
+pub(super) const ORANGE: Color = Color { A: 255, R: 0xF7, G: 0x63, B: 0x0C };
 /// How much of it stays, over the dark of Windows 10's look, on the plate of 8.1's and in the frame of 7's (as `skin::Under` has them).
 const STAYS_FLAT: [f32; 3] = [0.7, 0.88, 0.95];
 /// And its badge, at the icon's bottom right: how big one is, a dot, and how far out of the icon's corner it goes in Windows 10's look, whose

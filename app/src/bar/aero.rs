@@ -7,7 +7,7 @@
 use super::flat::Flat;
 use super::*;
 use lumbak_compose::{ACROSS, Coat, DOWN, Glow, ball, logo, shaded};
-use lumbak_core::aero::{FRAMES, dominant, frames};
+use lumbak_core::aero::{FRAMES, frames};
 use lumbak_core::flat::Row as Places;
 
 const fn ink(a: u8, rgb: u32) -> Color {
@@ -200,6 +200,7 @@ impl Flat {
         match on {
             Hit::Tray(_) | Hit::Arrow | Hit::Sign(_) | Hit::Notes => Shape { x: at.x + ((at.w - px(BOX.0)) / 2.0).round(), y: px(BOX.1), w: px(BOX.0), h: px(BOX.0), r: px(ROUND) },
             Hit::Turn(_) => at,
+            Hit::App(_) => Shape { r: px(ROUND), ..at },
             _ => Shape { y: px(4.0), h: at.h - 2.0 * px(4.0), r: px(ROUND), ..at },
         }
     }
@@ -236,7 +237,7 @@ impl Bar {
                 a.glows[a.turn].show(0.0, LIT)?;
             }
             if let Some((at, n)) = spot {
-                let hue = f.icons.get(n).and_then(Option::as_ref).map_or(lumbak_core::aero::PALE, |icon| dominant(&icon.bgra));
+                let hue = f.hues.get(n).copied().unwrap_or(lumbak_core::aero::PALE);
                 a.turn = (a.turn + 1) % a.glows.len();
                 a.lit = true;
                 let light = &a.glows[a.turn];

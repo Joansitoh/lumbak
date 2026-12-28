@@ -197,7 +197,7 @@ impl Drops {
         }
         let order = state::land(room.pins, apps, &folding::unfold(room.apps.list.iter().map(|b| &b.app)));
         room.apps.coming = false;
-        room.apps.reorder(&order, room.pins, room.chosen);
+        room.apps.reorder(&order, room.pins);
         room.show()?;
         room.save_pins();
         wins_changed(); // (one may have come out of a folder that is open: see `folders::check`)
@@ -210,7 +210,7 @@ fn make_room(room: &mut Room, i: usize, (x, y): (f32, f32)) -> Result<()> {
     if !room.apps.coming {
         let (near, last) = (room.bars[i].place_at((x, y)), room.bars[i].last_in_sight());
         room.apps.coming = true;
-        room.apps.refold(room.pins, room.chosen);
+        room.apps.refold(room.pins);
         // It comes last, and goes at once to where it is; on a flat bar with more rows of apps, in the one that shows.
         let from = room.apps.on(i).iter().position(|b| b.app == COMING).unwrap_or(0);
         let to = [Some(from), near, last].into_iter().flatten().min().unwrap_or(from);

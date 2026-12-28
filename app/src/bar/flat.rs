@@ -88,6 +88,8 @@ pub(super) struct Flat {
     pub clock: f32,
     /// Each app's icon for the band over its windows' pictures.
     pub icons: Vec<Option<Icon>>,
+    /// The colour each is lit in, as it is on the bar: Windows 7's.
+    pub hues: Vec<lumbak_core::aero::Rgb>,
     /// Windows 10's own panels, the one that is open (`flyout.rs`).
     pub flyout: Option<flyout::Flyout>,
     /// The main monitor's: the others have no tray, signs nor notifications button.
@@ -212,7 +214,7 @@ impl Flat {
         if let Some(aero) = &aero {
             aero.lights().try_for_each(|light| rows.hold_light(light))?;
         }
-        Ok(Flat { skin, ground, shade, aero, rows, colours, washes, turn: 0, lit: (None, false), out, from: None, start, _lines: lines, noted: Cell::new(row.notes.x), notes, some: false, glyph, arrow, word, says: Default::default(), clock: 0.0, icons: Vec::new(), flyout: None, main })
+        Ok(Flat { skin, ground, shade, aero, rows, colours, washes, turn: 0, lit: (None, false), out, from: None, start, _lines: lines, noted: Cell::new(row.notes.x), notes, some: false, glyph, arrow, word, says: Default::default(), clock: 0.0, icons: Vec::new(), hues: Vec::new(), flyout: None, main })
     }
 
     /// Start's mark has the accent: the pointer is on it, or its menu is open.
@@ -566,7 +568,7 @@ impl Bar {
             Panel::Network => self.network_sign(),
             Panel::Power => self.power_sign(),
             Panel::Notes => Some(Hit::Notes),
-            Panel::Folder => None, // (it has no folders)
+            Panel::Folder => self.folder_hit(),
         });
         let at = from.and_then(|on| self.on_ground(on));
         if let Some(f) = &mut self.flat {
@@ -632,7 +634,9 @@ impl Bar {
         if f.noted.replace(x) != x {
             self.glide(&f.notes, x, 0.0)?;
         }
-        if let Some(at) = f.from.and_then(|on| self.on_ground(on)) {
+        // (The apps may be others while a folder is open: it is where it is now.)
+        let from = if self.open == Some(Panel::Folder) { self.folder_hit() } else { f.from };
+        if let Some(at) = from.and_then(|on| self.on_ground(on)) {
             f.out.go(at)?;
         }
         Ok(())

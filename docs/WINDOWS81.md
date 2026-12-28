@@ -195,6 +195,7 @@ A third flat look is one more entry in each table, and files for what is only it
 | The pane with six tiles, and the notifications in it (section 3) | built. Its measures but the width are G. The band says "Notifications" and has "Clear all"; what a tile has over it is a white box with a thin line of the accent, as the volume's |
 | Start (section 4) | built: the tiles, the apps by name, the search, the user's and the power's ways, the right click and run as administrator. Not there: other sizes of tiles, groups and their names, dragging a tile, apps by date or use |
 | The windows' previews (section 2) | built. Their items and what is on a card (player, volume) are every look's |
+| Folders of apps on the bar (ours: 8.1 had none) | built: a button with the plates of its windows; open, a flat box of the bar's colour, with a plate around the apps that are open |
 | The toast | not built: Windows' own banners do it, as in Windows 10's look |
 | The charms, a list of networks of our own | left out for now |
 

@@ -315,6 +315,9 @@ the volume, the calendar and the Action Center from the bottom one, all beside t
 Not as there: Windows' buttons are lower than a square at a side and its bar can be dragged wider; here they keep their 48
 along and the bar its width.
 
+**Folders of apps** (ours: Windows 10's bar had none) are the ones of the other looks: a button with the small icons of its apps, the line
+under it as any app's, and a square dark box on the bar with the apps in it, each with its own line.
+
 **Not to build**: search box, Task View, small icons, tile sizes and folders, live tiles, network
 flyout, desktop peek, touch spacing.
 

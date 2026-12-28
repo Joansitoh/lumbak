@@ -33,11 +33,11 @@ const GAP: f32 = 7.0;
 /// How round the light is.
 const ROUND: f32 = 3.0;
 
-const BLUE: Color = ink(0x003399);
+pub(in crate::bar) const BLUE: Color = ink(0x003399);
 /// The signs, as in the Start menu's icons without a picture.
 const SIGNED: Color = ink(0x3A5A80);
 const FAINT: Color = ink(0xA0A0A0);
-const RULE: Color = ink(0xAABBDE);
+pub(in crate::bar) const RULE: Color = ink(0xAABBDE);
 /// The band, and the line over it; and in a plain one the two of a line.
 const BAND: [Color; 2] = [ink(0xF1F5FB), ink(0xCCD9EA)];
 const LINES: [Color; 2] = [ink(0xE2E3E3), WHITE];

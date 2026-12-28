@@ -281,9 +281,9 @@ impl Bar {
         if self.flat() {
             x = x.clamp(0.0, most) + slot * before as f32;
         }
-        // (A flat bar has no folders. What comes from another program goes in none: over an open app it may be for that one.)
+        // (What comes from another program goes in no folder: over an open app it may be for that one.)
         let comes = self.shown[n].0 == COMING;
-        let over = folders::over(x / slot, n, self.tiles.len(), |k| if comes { self.has_windows(k) } else { !self.flat() && folders::joins(&self.shown[n].0, &self.shown[k].0) });
+        let over = folders::over(x / slot, n, self.tiles.len(), |k| if comes { self.has_windows(k) } else { folders::joins(&self.shown[n].0, &self.shown[k].0) });
         let on = if let Over::On(k) = over { Some(self.shown[k].0.clone()) } else { None };
         let Some(hand) = self.hand.as_mut() else { return Ok(None) };
         if hand.onto.as_ref().map(|o| &o.0) != on.as_ref() {

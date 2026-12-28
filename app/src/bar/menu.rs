@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 /// Windows 7's, under this one for what is in a menu.
 #[path = "menu7.rs"]
-mod menu7;
+pub(super) mod menu7;
 
 /// How narrow and how wide it can be.
 const WIDE: (f32, f32) = (208.0, 340.0);

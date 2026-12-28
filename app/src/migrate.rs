@@ -300,7 +300,7 @@ pub mod tests {
         let window = |app: &str, hwnd| Win { hwnd, title: String::new(), app: app.into(), minimized: false };
         let open = |app: &str, hwnd| Button { app: app.into(), windows: vec![window(app, hwnd)], recent: hwnd };
         let mut apps = crate::Apps { all: vec![open("only open", 9001), open("pinned", 9002)], ..Default::default() };
-        apps.reorder(&[], &State { pins: vec!["first".into(), "pinned".into()], ..State::default() }, &Settings::default());
+        apps.reorder(&[], &State { pins: vec!["first".into(), "pinned".into()], ..State::default() });
         assert_eq!(apps.list.iter().map(|b| &b.app[..]).collect::<Vec<_>>(), ["first", "pinned", "only open"]);
     }
 }

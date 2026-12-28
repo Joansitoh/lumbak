@@ -73,6 +73,8 @@ struct Known {
     /// What is in the folder, once an icon has asked.
     pack: Option<Arc<Pack>>,
     look: IconLook,
+    /// How round a folder's plate is: as the bar's look has things.
+    round: f32,
     /// The accent they were read with.
     accent: Rgb,
     /// The bar's icons were read with another look: a slider is still held.
@@ -154,6 +156,7 @@ static KNOWN: Mutex<Known> = Mutex::new(Known {
     folder: String::new(),
     pack: None,
     look: IconLook::NONE,
+    round: folder_face::ROUND,
     accent: lumbak_core::accent::OWN,
     due: false,
     turn: 0,
@@ -185,6 +188,7 @@ pub(super) fn turn() -> u32 {
 fn know(pins: &State, chosen: &Settings, pictures: bool) {
     let known = &mut *KNOWN.lock().unwrap();
     known.accent = accent::rgb();
+    known.round = folder_face::round(chosen.look);
     if pictures {
         (known.pack, known.own.gone) = (None, Vec::new());
         known.raw.iter_mut().for_each(HashMap::clear);
@@ -232,6 +236,12 @@ pub fn renamed(pins: &State) {
 /// look reads its own again.
 pub fn follow(chosen: &Settings, last: bool, icons: &mut Icons) -> bool {
     let mut known = KNOWN.lock().unwrap();
+    // (A folder's sign is read with its plate.)
+    let round = folder_face::round(chosen.look);
+    if std::mem::replace(&mut known.round, round) != round {
+        known.turn += 1;
+        known.due = true;
+    }
     if known.look != chosen.icon_look {
         known.look = chosen.icon_look;
         known.turn += 1;
@@ -315,15 +325,15 @@ pub(super) fn keep(on: bool) {
 /// The icon of `app` for a place of `px`: the user's, or its own; `dressed` in the look the bar's have, or in the app's.
 /// It is no bigger than its place, unless it glows (`IconLook::whole`). None for a folder with no picture of its own.
 pub(super) fn read(app: &str, px: u32, dressed: bool) -> Option<Icon> {
-    let (look, sign) = {
+    let (look, sign, round) = {
         let known = KNOWN.lock().unwrap();
-        (if dressed { own::look(known.look, &known.own.plain, &known.own.looks, app) } else { IconLook::NONE }, known.own.sign(app))
+        (if dressed { own::look(known.look, &known.own.plain, &known.own.looks, app) } else { IconLook::NONE }, known.own.sign(app), known.round)
     };
     let icon = match sign {
         Some(sign) => {
             let side = face_side(&look, px);
             let glyph = lumbak_platform::icons::sign(sign, folder_face::sign(side))?;
-            Arc::new(Icon { w: side, h: side, bgra: folder_face::with_sign(side, look.plate == Tint::Own, (glyph.w, glyph.h, &glyph.bgra)) })
+            Arc::new(Icon { w: side, h: side, bgra: folder_face::with_sign(side, (look.plate == Tint::Own).then_some(round), (glyph.w, glyph.h, &glyph.bgra)) })
         }
         None => raw(app, look.side(px))?,
     };
@@ -389,9 +399,10 @@ impl Icons {
     /// app's; or its first apps' icons, as the bar has them, put together here. Those that aren't here yet are faint boxes.
     pub(super) fn folder(&mut self, folder: &str, px: u32) -> Option<&Icon> {
         let id = folding::own(folder);
-        let (carries, look) = {
-            let own = &KNOWN.lock().unwrap_or_else(PoisonError::into_inner).own;
-            (own.carries(id), if own::is_plain(&own.plain, id) { own::own_look(&own.looks, id) } else { IconLook::NONE })
+        let (carries, look, round) = {
+            let known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+            let own = &known.own;
+            (own.carries(id), if own::is_plain(&own.plain, id) { own::own_look(&own.looks, id) } else { IconLook::NONE }, known.round)
         };
         if carries {
             return self.ask(id, px, true);
@@ -402,7 +413,7 @@ impl Icons {
         }
         let side = face_side(&look, px);
         let icons: Vec<Option<folder_face::Picture>> = apps.iter().map(|key| self.have.get(key)?.as_ref().map(|p| (p.w, p.h, &p.bgra[..]))).collect();
-        let face = Icon { w: side, h: side, bgra: folder_face::with_apps(side, look.plate == Tint::Own, px, &icons) };
+        let face = Icon { w: side, h: side, bgra: folder_face::with_apps(side, (look.plate == Tint::Own).then_some(round), px, &icons) };
         // (Kept under what it is, as the picture it may be given: then that one comes through it.)
         self.have.entry((id.to_string(), px, true)).insert_entry(Some(dress(&look, px, Arc::new(face)))).into_mut().as_ref()
     }
