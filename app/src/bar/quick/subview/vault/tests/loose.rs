@@ -130,6 +130,41 @@ fn being_there_is_no_use_and_a_lock_leaves_nothing() -> Result<()> {
     Ok(())
 }
 
+/// A password just made, or one half typed, is no longer there once they are locked: nor when it was Windows, with each one locked already.
+#[test]
+fn a_lock_takes_what_was_made_and_typed() -> Result<()> {
+    let clean = |p: &mut Trial| {
+        let desk = p.desk();
+        desk.made.is_none() && desk.page != Page::Make && [&desk.query, &desk.address, &desk.domain, &desk.form.master, &desk.form.key].iter().all(|line| line.text().is_empty())
+    };
+    let mut p = Trial::new(Look::Islands, Edge::Bottom, ROOMY, Box::new(Fake::new("open", 40)), "made-lock")?;
+    p.types("a")?;
+    p.does(Act::Make)?;
+    let mut docked = off(&mut p)?;
+    assert!(p.desk().made.is_some() && !clean(&mut p));
+    p.vaults.asks(1, Ask::Lock, None);
+    p.vaults.came();
+    p.t.bar.vaults(&*p.vaults);
+    turns(&mut p, &mut docked)?;
+    p.tell()?;
+    assert!(clean(&mut p) && matches!(p.page(), Page::Unlock(_)));
+    p.keep("locked")?;
+    p.types("half a pass")?;
+    assert!(!clean(&mut p));
+    p.t.bar.quick.vault.locks += 1;
+    p.t.bar.vaults(&*p.vaults);
+    p.tell()?;
+    assert!(clean(&mut p) && matches!(p.page(), Page::Unlock(_)));
+    // Left by another way than back, it is gone too.
+    p.types("demo")?;
+    p.does(Act::Go)?;
+    p.comes()?;
+    p.does(Act::Make)?;
+    p.does(Act::Vaults)?;
+    assert!(p.desk().made.is_none());
+    Ok(())
+}
+
 /// The window they are on is in no capture for as long as they are there; and that of the bar they left is in all again once it has nothing.
 #[test]
 fn no_capture_has_them() -> Result<()> {

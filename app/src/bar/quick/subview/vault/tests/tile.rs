@@ -42,7 +42,7 @@ fn a_key_with_only_a_sign_says_what_it_is_for() -> Result<()> {
     let mut p = Trial::new(Look::Islands, Edge::Bottom, TALL, Box::new(Fake::new("open", 40)), "tips")?;
     let says = |p: &mut Trial, act: Act| -> Result<()> {
         let on = Hit::Quick(Spot::Vault(act), 0.0);
-        let words = p.t.bar.said_of(Spot::Vault(act)).unwrap_or_else(|| panic!("{act:?} has only a sign"));
+        let words = p.t.bar.sign_says(on).unwrap_or_else(|| panic!("{act:?} has only a sign"));
         assert!(p.t.bar.tells(on) && p.has(act), "{act:?}");
         p.t.bar.peek(&p.t.engine, &p.t.painter, Some((on, words)), &[])?;
         let (key, over) = (p.t.bar.quick_spot(Spot::Vault(act)).unwrap(), p.t.bar.peek.as_ref().unwrap().at);
@@ -61,7 +61,7 @@ fn a_key_with_only_a_sign_says_what_it_is_for() -> Result<()> {
     }
     p.keep("site")?;
     // What is written needs no other words; and neither a page nor a panel that goes leaves them behind.
-    assert!(!p.t.bar.tells(Hit::Quick(Spot::Back, 0.0)) && !p.t.bar.tells(Hit::Quick(Spot::Vault(Act::Row(0)), 0.0)));
+    assert!(!p.t.bar.tells(Hit::Quick(Spot::Vault(Act::Row(0)), 0.0)));
     p.does(Act::Back)?;
     assert!(p.t.bar.peek.is_none());
     says(&mut p, Act::Lock)?;

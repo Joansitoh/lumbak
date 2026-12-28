@@ -39,10 +39,12 @@ impl Bar {
         self.menu(engine, painter, point.unwrap_or_default(), Some(&about)).map(|()| true)
     }
 
-    /// The menu was of an entry that is there no more: its vault was locked.
+    /// The menu was of an entry that is there no more, its vault locked; or that may not be as it was.
     pub(in crate::bar::quick::subview) fn vault_menu_ends(&mut self) -> Result<()> {
+        // (Or the vaults were brought again: a field or a website is told by its place, which may be another's now.)
+        let moved = std::mem::take(&mut self.quick.vault.moved);
         let index = &self.quick.vault.index;
-        let gone = |act: &menu::Act| matches!(act, menu::Act::Vault(Act::See(at) | Act::Take(at, _) | Act::Visit(at, _)) if index.still(*at).is_none());
+        let gone = |act: &menu::Act| matches!(act, menu::Act::Vault(Act::See(at) | Act::Take(at, _) | Act::Visit(at, _)) if moved || index.still(*at).is_none());
         if self.acts().iter().any(|(act, _)| gone(act)) { self.menu_away() } else { Ok(()) }
     }
 }
@@ -52,7 +54,9 @@ impl Desk {
     fn offers(&self, at: At) -> Option<(Secret, Vec<Vec<Offer>>)> {
         let entry = self.entry(at)?;
         let say = crate::say::<&'static str>;
-        let offer = |act: Act, sign, name: &str| Offer { act: menu::Act::Vault(act), sign, name: name.into() };
+        let offer = |act: Act, sign, name: String| Offer { act: menu::Act::Vault(act), sign, name };
+        // (Written once, in the language there is, and where it stays: it is wiped with the offer.)
+        let with = |before: &str, name: &str, after: &str| [before, name, after].concat();
         let open = self.open.filter(|open| self.page == Page::Item && open.at == at);
         // (What it has of its own says something of it: only once it is known that it is the user.)
         let told = !entry.again || open.is_some_and(|open| open.passed);
@@ -63,25 +67,24 @@ impl Desk {
             (entry.code, Field::Code, "\u{E916}", say("Copy code", "Copiar código")),
         ] {
             if there {
-                keeps.push(offer(Act::Take(at, field), sign, name));
+                keeps.push(offer(Act::Take(at, field), sign, name.into()));
             }
         }
         if told {
             for (n, (name, _)) in entry.extras.iter().enumerate().take(FIELDS) {
-                let name = crate::say(format!("Copy “{name}”"), format!("Copiar «{name}»"));
-                keeps.push(offer(Act::Take(at, Field::Extra(n)), "\u{E8C8}", &name));
+                keeps.push(offer(Act::Take(at, Field::Extra(n)), "\u{E8C8}", with(say("Copy “", "Copiar «"), name, say("”", "»"))));
             }
             if entry.notes {
-                keeps.push(offer(Act::Take(at, Field::Notes), "\u{E70B}", say("Copy notes", "Copiar notas")));
+                keeps.push(offer(Act::Take(at, Field::Notes), "\u{E70B}", say("Copy notes", "Copiar notas").into()));
             }
         }
         let pages: Vec<(usize, &str)> = entry.sites.iter().enumerate().filter(|(_, site)| find::page(site).is_some()).map(|(n, site)| (n, find::host(site))).take(SITES).collect();
         let mut opens: Vec<Offer> = pages.iter().map(|(n, host)| {
-            let name = if pages.len() == 1 { say("Open the website", "Abrir el sitio web").into() } else { crate::say(format!("Open {host}"), format!("Abrir {host}")) };
-            offer(Act::Visit(at, *n), AWAY, &name)
+            let name = if pages.len() == 1 { say("Open the website", "Abrir el sitio web").into() } else { with(say("Open ", "Abrir "), host, "") };
+            offer(Act::Visit(at, *n), AWAY, name)
         }).collect();
         if open.is_none() {
-            opens.push(offer(Act::See(at), "\u{E946}", say("Show details", "Ver detalles")));
+            opens.push(offer(Act::See(at), "\u{E946}", say("Show details", "Ver detalles").into()));
         }
         let all: Vec<Vec<Offer>> = [keeps, opens].into_iter().filter(|group| !group.is_empty()).collect();
         (!all.is_empty()).then(|| (Secret::new(entry.name.clone()), all))

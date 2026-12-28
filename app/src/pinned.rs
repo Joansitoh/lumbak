@@ -185,7 +185,16 @@ fn landed(room: &mut Room) -> Result<()> {
 
 /// It is made again on bar `i`, where it is seen at `at`: on another monitor, or because all that was painted is lost, or is to be written otherwise.
 fn again(i: usize, at: Shape, room: &mut Room) -> Result<()> {
-    let Some(mut was) = room.mind.pinned.bar.take() else { return Ok(()) };
+    let Some(was) = room.mind.pinned.bar.take() else { return Ok(()) };
+    let done = remade(was, i, at, room);
+    if room.mind.pinned.bar.is_none() {
+        // (There is no card any more: they open on the bar.)
+        vault_view::pinned(false);
+    }
+    done
+}
+
+fn remade(mut was: Bar, i: usize, at: Shape, room: &mut Room) -> Result<()> {
     let (bar, had) = (&room.bars[i], unsafe { GetForegroundWindow() } == was.screen.input());
     let (w, h) = bar.card_size();
     let small = within(bar, Shape { x: at.x + at.w - w, y: at.y, w, h, r: bar.round_player() });

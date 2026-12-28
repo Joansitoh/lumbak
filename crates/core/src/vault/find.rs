@@ -8,6 +8,9 @@ use crate::search::folded;
 
 /// How many of those last used are told first.
 const LATELY: usize = 5;
+/// How many folders, organisations and collections are offered: each is painted, whatever is in view.
+// ponytail: the first ones by name; what is in the others is in the list and is found. Paint only those in view if somebody misses one.
+const SHELVES: usize = 200;
 
 /// Which list a row is in. With something searched for there is only one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -118,6 +121,7 @@ pub fn shelves(vaults: &[Open], index: &Index, seed: &RandomState) -> Vec<Shelf>
         Some(Shelf { only, at: Some((vault, at)), many: many(only) })
     })).collect();
     all.dedup_by_key(|shelf| shelf.only);
+    all.truncate(SHELVES);
     all
 }
 
@@ -127,8 +131,10 @@ impl Index {
         // (With room for all of it from the start: a text that grows leaves its old copies behind. No letter grows by more than a half.)
         let long: usize = all().map(|(_, _, e, _)| e.name.len() + e.user.len() + 1 + e.sites.iter().map(|s| s.len() + 1).sum::<usize>()).sum();
         let mut text = String::with_capacity(long + long / 2);
+        // (Each place's own number once, and not for every entry that is in it.)
+        let known: HashMap<u32, Vec<Option<u64>>> = vaults.iter().map(|(vault, _, places)| (*vault, (0..places.len()).map(|at| place(*vault, places, at, seed)).collect())).collect();
         let mut rows: Vec<Row> = all()
-            .map(|(vault, entry, e, there)| {
+            .map(|(vault, entry, e, _)| {
                 let from = text.len();
                 text.extend(folded(&e.name));
                 let name = from..text.len();
@@ -136,7 +142,7 @@ impl Index {
                     text.extend(folded(part));
                     text.push('\n');
                 }
-                let mut places: Vec<u64> = e.places.iter().filter_map(|at| place(vault, there, *at, seed)).collect();
+                let mut places: Vec<u64> = e.places.iter().filter_map(|at| *known.get(&vault)?.get(*at)?).collect();
                 places.sort_unstable();
                 places.dedup();
                 Row { at: At { vault, entry, tag: tag(vault, e, seed) }, rest: name.end..text.len(), name, favourite: e.favourite, kind: e.kind, places }
@@ -302,6 +308,19 @@ mod tests {
         assert!(index.find("b", &[], shelves[5].only).is_empty());
         // Another vault's of the same name is another.
         assert!(Index::new(&[(2, &all, &places)], &seed).find("", &[], shelves[5].only).is_empty());
+    }
+
+    /// A server may send thousands: so many aren't painted, and what is in the rest is in the list all the same.
+    #[test]
+    fn there_are_no_more_shelves_than_can_be_painted() {
+        let places: Vec<Place> = (0..5_000).map(|n| Place { sort: Sort::Folder, name: format!("{n:05}"), of: None }).collect();
+        let mut one = entry("a", "", "");
+        one.places = vec![4_999];
+        let (open, seed): (&[Open], _) = (&[(1, &[one], &places)], RandomState::new());
+        let index = Index::new(open, &seed);
+        let shelves = shelves(open, &index, &seed);
+        assert_eq!(shelves.len(), SHELVES);
+        assert!(shelves[0].only == Only::All && index.find("a", &[], Only::All).len() == 1);
     }
 
     #[test]

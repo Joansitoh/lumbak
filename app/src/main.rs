@@ -2841,7 +2841,7 @@ fn run() -> Result<()> {
                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
             } else if m.hwnd.is_invalid() && (m.message == WM_VAULT || m.message == WM_TIMER && vaults.rings(m.wParam.0)) {
                 vaults.came();
-                bars.iter_mut().for_each(|bar| bar.vaults(&*vaults));
+                bars.iter_mut().chain(mind.pinned.bar_mut()).for_each(|bar| bar.vaults(&*vaults));
                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
                 pinned::tell(&mut pinned_room!())?;
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && vault_seen.ticks(m.wParam.0) {
@@ -4983,7 +4983,7 @@ fn run() -> Result<()> {
             // (Those free on the screen are as those of a panel: what hides, locks and keeps out of the captures is the same.)
             let vault = vault_seen.look(&mut bars.iter_mut().chain(mind.pinned.bar_mut()).collect::<Vec<_>>(), &mut *vaults);
             if vault.tell {
-                bars.iter_mut().for_each(|bar| bar.vaults(&*vaults));
+                bars.iter_mut().chain(mind.pinned.bar_mut()).for_each(|bar| bar.vaults(&*vaults));
                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
                 pinned::tell(&mut pinned_room!())?;
             }

@@ -31,7 +31,7 @@ use lumbak_core::vault::make::{Recipe, What};
 use lumbak_platform::hello::Click;
 use std::cell::{Cell, RefCell};
 use std::hash::RandomState;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::SystemTime;
 
@@ -80,6 +80,8 @@ const FADES: Duration = Duration::from_millis(600);
 
 /// Which entry is which, in this run of the program and no other.
 static SEED: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+/// How many times something locked them all: Windows' lock, a sleep. (With each one locked already, nothing told of them changes.)
+pub static LOCKS: AtomicUsize = AtomicUsize::new(0);
 /// Something said to be copied wasn't.
 static LOST: AtomicBool = AtomicBool::new(false);
 
@@ -372,6 +374,9 @@ pub(in crate::bar) struct Desk {
     /// How many times something was shown, copied or made; and how many the vaults were told anew: what was painted of before is of another.
     n: u32,
     epoch: u64,
+    /// [`LOCKS`], when they were last told; and the vaults are others since a menu came up.
+    locks: usize,
+    moved: bool,
     laid: Option<Laid>,
     /// How far down the list was when an entry was opened, and how high the panel has been with it, px.
     at: f32,
@@ -434,6 +439,8 @@ impl Default for Desk {
             room: Cell::new(0.0),
             n: 0,
             epoch: 0,
+            locks: LOCKS.load(Relaxed),
+            moved: false,
             laid: None,
             at: 0.0,
             tall: 0.0,
@@ -580,6 +587,9 @@ impl Desk {
         if to != Page::Item {
             self.open = None;
         }
+        if to != Page::Make {
+            self.made = None;
+        }
         self.form = Form { server: if keeps { self.form.server } else { 0 }, ..Form::default() };
         (self.page, self.hushed) = (to, true);
         self.place();
@@ -703,6 +713,11 @@ impl Desk {
             (Some(a), Some(b)) => Arc::ptr_eq(a, b),
             (a, b) => a.is_none() && b.is_none(),
         };
+        // (What was typed or made goes with the first that is locked: it may be on the screen, and nobody at the PC.)
+        let locks = LOCKS.load(Relaxed);
+        if std::mem::replace(&mut self.locks, locks) != locks || was.iter().any(|old| old.held.is_some() && self.held(old.id).is_none()) {
+            self.empties();
+        }
         let others = was.len() != self.told.len() || !was.iter().zip(&self.told).all(|(a, b)| same(a, b));
         // What was asked for has come to something.
         let (asked, connects) = (self.asked(), matches!(self.page, Page::Choose | Page::Connect | Page::Step | Page::Key));
@@ -737,7 +752,7 @@ impl Desk {
             if !self.shelves.iter().any(|shelf| shelf.only == self.only) {
                 self.only = Only::All;
             }
-            self.epoch = self.epoch.wrapping_add(1);
+            (self.epoch, self.moved) = (self.epoch.wrapping_add(1), true);
             self.tidies();
             self.search();
             let index = &self.index;
@@ -753,6 +768,17 @@ impl Desk {
             Some(Act::Eye(field)) => self.show(field),
             _ => {}
         }
+    }
+
+    /// Nothing the user typed is left, nor what was made for them.
+    fn empties(&mut self) {
+        self.form = Form { server: self.form.server, ..Form::default() };
+        (self.query, self.address, self.domain) = (Line::long(LONG), Line::long(LONG), Line::long(LONG));
+        (self.made, self.chosen) = (None, 0);
+        if self.page == Page::Make {
+            self.page = Page::List;
+        }
+        self.search();
     }
 
     /// What the head says.
@@ -1303,6 +1329,14 @@ impl Bar {
             Act::Free(_) | Act::Shut => {}
         }
         Asked::Nothing
+    }
+
+    /// It is about to be seen: from now on no capture has the window.
+    pub(in crate::bar) fn vault_comes(&mut self) {
+        if self.quick.view == Some(Tile::Vault) && !std::mem::replace(&mut self.quick.vault.veiled, true) {
+            self.quick.vault.fades = None;
+            self.screen.veil(true);
+        }
     }
 
     /// No capture, recording nor shared screen has this bar's window while the page is open or its pill has a code; and once that has gone from

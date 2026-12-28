@@ -822,6 +822,9 @@ impl Bar {
         if to.is_some() {
             self.notice_away()?;
         }
+        if to == Some(Panel::Quick) {
+            self.vault_comes();
+        }
         if self.open != to {
             if matches!(self.peek, Some(Peek { on: Hit::Quick(..), .. })) {
                 self.peek_away()?;

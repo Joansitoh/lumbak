@@ -94,6 +94,9 @@ impl Watch {
 /// nobody, so a window's procedure may call it. (The names go right after, when the loop is told: whoever shows them may be in the middle of it.)
 pub fn hears(sign: Sign) {
     WATCH.hears(sign);
+    if sign != Sign::WindowsUnlocked {
+        crate::bar::vault_view::LOCKS.fetch_add(1, SeqCst);
+    }
     crate::post(crate::WM_VAULT);
 }
 
