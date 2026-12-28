@@ -9,7 +9,7 @@ lumbak-core.workspace = true
 # after asking the user for their location.
 windows = { workspace = true, features = [
   "ApplicationModel", "Data_Xml_Dom", "Devices_Bluetooth", "Devices_Enumeration", "Devices_Power", "Devices_Radios", "Foundation", "Gaming_Input", "Media_Control",
-  "Networking_Connectivity", "Networking_Sockets", "Storage_Streams", "System", "System_Power", "UI_Notifications", "UI_Notifications_Management",
+  "Networking_Connectivity", "Networking_Sockets", "Security_Credentials", "Storage_Streams", "System", "System_Power", "UI_Notifications", "UI_Notifications_Management",
   "Wdk_Graphics_Direct3D", "Wdk_System_SystemInformation", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Display",
   "Win32_Devices_FunctionDiscovery", "Win32_Devices_HumanInterfaceDevice", "Win32_Devices_Properties", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi",
   "Win32_Graphics_Imaging", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Media_Speech",
@@ -20,7 +20,7 @@ windows = { workspace = true, features = [
   "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ProcessSnapshotting", "Win32_System_Diagnostics_ToolHelp", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_Ioctl", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Ole",
   "Win32_System_Performance", "Win32_System_Pipes", "Win32_System_Power", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_RemoteDesktop",
   "Win32_System_Search", "Win32_System_Shutdown", "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_System_TaskScheduler", "Win32_System_Threading",
-  "Win32_System_Variant", "Win32_System_WindowsProgramming", "Win32_System_Wmi", "Win32_UI_Accessibility", "Win32_UI_Controls",
+  "Win32_System_Variant", "Win32_System_WinRT", "Win32_System_WindowsProgramming", "Win32_System_Wmi", "Win32_UI_Accessibility", "Win32_UI_Controls",
   "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_XboxController", "Win32_UI_Notifications", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem",
   "Win32_UI_WindowsAndMessaging",
 ] }

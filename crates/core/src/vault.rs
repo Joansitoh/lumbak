@@ -3,6 +3,7 @@
 //!
 //! What is secret comes out one at a time, as a [`Secret`], when the user asks for it. Nothing here can be printed: neither the
 //! secrets nor whose they are ([`Entry`] has no `Debug`, and must not get one).
+pub mod lock;
 pub mod make;
 
 use std::sync::Arc;
@@ -153,7 +154,8 @@ pub enum Fail {
     Changed,
     /// An account with no master password.
     NoPassword,
-    /// The user closed Windows Hello, or this PC has none.
+    /// The user closed Windows Hello, or this PC has none. With [`Stage::Locked`] saying that there is no Hello any more, its key is gone or
+    /// changed: the master password is asked for.
     Hello,
     /// What is on the disk doesn't open.
     Broken,

@@ -240,13 +240,18 @@ pub fn save(dir: &Path, name: &str, values: &[(&str, Value)]) -> io::Result<()> 
     if unread().contains(&path) {
         return Err(io::Error::other(format!("{name} couldn't be read, so it is not written over: load it again first")));
     }
-    fs::create_dir_all(dir)?;
+    replace(&path, write(values).as_bytes())
+}
+
+/// The same with any file, whatever is in it. Its folder is made if there is none.
+pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    path.parent().map_or(Ok(()), fs::create_dir_all)?;
     let tmp = path.with_added_extension(format!("{}.tmp", process::id()));
     let written = fs::File::create(&tmp).and_then(|mut f| {
-        f.write_all(write(values).as_bytes())?;
+        f.write_all(bytes)?;
         f.sync_all() // on the disk before the rename is
     });
-    written.and_then(|()| fs::rename(&tmp, &path)).inspect_err(|_| _ = fs::remove_file(&tmp))
+    written.and_then(|()| fs::rename(&tmp, path)).inspect_err(|_| _ = fs::remove_file(&tmp))
 }
 
 #[cfg(test)]
