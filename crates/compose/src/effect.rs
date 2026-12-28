@@ -30,11 +30,32 @@ pub fn frost(comp: &Compositor) -> Result<CompositionEffectFactory> {
 /// A picture ("what") through a map of its px to those of who shows it ("Map.TransformMatrix"). (Told inside the effect, a surface
 /// is drawn once for all that show it; with a brush each of its own, once for each.)
 pub fn bent(comp: &Compositor) -> Result<CompositionEffectFactory> {
+    comp.CreateEffectFactoryWithProperties(&mapped("Map", h!("what"))?, &moved("Map.TransformMatrix"))
+}
+
+/// A picture called `of` through the map of that name.
+fn mapped(name: &'static str, of: &HSTRING) -> Result<IGraphicsEffect> {
     // CLSID_D2D12DAffineTransform: interpolation (linear), border (hard), matrix, sharpness.
     let id = GUID::from_u128(0x6aa97485_6354_4cfc_908c_e4a74f62c96c);
     let matrix = PropertyValue::CreateSingleArray(&[1.0, 0.0, 0.0, 1.0, 0.0, 0.0])?.cast()?;
-    let map: IGraphicsEffect = Effect { name: "Map", moved: Some(("TransformMatrix", 2)), id, props: vec![mode(1)?, mode(1)?, matrix, number(0.0)?], sources: vec![named(h!("what"))?] }.into();
-    comp.CreateEffectFactoryWithProperties(&map, &moved("Map.TransformMatrix"))
+    Ok(Effect { name, moved: Some(("TransformMatrix", 2)), id, props: vec![mode(1)?, mode(1)?, matrix, number(0.0)?], sources: vec![named(of)?] }.into())
+}
+
+/// The same, with a map for each colour ("Red", "Map" and "Blue", for `.TransformMatrix`): the edge of a thick glass parts them.
+/// (The picture is given three times, as "red", "what" and "blue": one with a map can be used once.)
+pub fn parted(comp: &Compositor) -> Result<CompositionEffectFactory> {
+    // (Whole is only the middle one: three wholes would be darker where a clip lets only some of them through.)
+    let one = |name, of, own: usize| {
+        let mut only = [0.0; 20];
+        (only[own * 5], only[19]) = (1.0, if own == 1 { 1.0 } else { 0.0 });
+        matrix(mapped(name, of)?.cast()?, &only, 2)
+    };
+    // CLSID_D2D1Composite, D2D1_COMPOSITE_MODE_PLUS.
+    let id = GUID::from_u128(0x48fc9f51_f6ac_48f1_8b58_3b28ac46f76d);
+    let sources = vec![one("Red", h!("red"), 0)?.cast()?, one("Map", h!("what"), 1)?.cast()?, one("Blue", h!("blue"), 2)?.cast()?];
+    let all: IGraphicsEffect = Effect { name: "", moved: None, id, props: vec![mode(9)?], sources }.into();
+    let names: Vec<HSTRING> = ["Red", "Map", "Blue"].map(|name| HSTRING::from(format!("{name}.TransformMatrix"))).into();
+    comp.CreateEffectFactoryWithProperties(&all, &IIterable::from(names))
 }
 
 /// The one property that is moved from outside.
@@ -44,10 +65,15 @@ fn moved(name: &str) -> IIterable<HSTRING> {
 
 /// Each colour as so much of red, green, blue and of all there can be; and whole, however much there was.
 fn coloured(what: IGraphicsEffectSource, [r, g, b, one]: [[f32; 3]; 4]) -> Result<IGraphicsEffect> {
-    // CLSID_D2D1ColorMatrix: matrix, alpha (premultiplied), clamped.
+    let all = [r, g, b, [0.0; 3], one].iter().zip([0.0, 0.0, 0.0, 0.0, 1.0]).flat_map(|(row, whole)| [row[0], row[1], row[2], whole]).collect::<Vec<f32>>();
+    matrix(what, &all, 1)
+}
+
+/// `alpha`: 1 for colours that have it in them already, 2 for ones that don't.
+fn matrix(what: IGraphicsEffectSource, all: &[f32], alpha: u32) -> Result<IGraphicsEffect> {
+    // CLSID_D2D1ColorMatrix: matrix, alpha, clamped.
     let id = GUID::from_u128(0x921f03d6_641c_47df_852d_b4bb6153ae11);
-    let matrix = [r, g, b, [0.0; 3], one].iter().zip([0.0, 0.0, 0.0, 0.0, 1.0]).flat_map(|(row, whole)| [row[0], row[1], row[2], whole]).collect::<Vec<f32>>();
-    Ok(Effect { name: "", moved: None, id, props: vec![PropertyValue::CreateSingleArray(&matrix)?.cast()?, mode(1)?, PropertyValue::CreateBoolean(true)?.cast()?], sources: vec![what] }.into())
+    Ok(Effect { name: "", moved: None, id, props: vec![PropertyValue::CreateSingleArray(all)?.cast()?, mode(alpha)?, PropertyValue::CreateBoolean(true)?.cast()?], sources: vec![what] }.into())
 }
 
 /// The same, seen only as far as two masks let it: what is clear in either is clear. Their brushes are "left" and "right".

@@ -21,6 +21,12 @@ const BLUR: (f32, f32) = (3.2, 9.6);
 pub(crate) const NEAR: f32 = 6.0;
 /// How much of the light on the edge there is.
 const LIGHT: f32 = 0.5;
+/// How much less far in red is seen at the edge, and how much further blue; and in how many rings from the rim: further in it is less than
+/// half a px.
+const PARTS: f32 = 0.18;
+const PARTED: usize = 6;
+/// How far from the pointer the edge shines, px at 100 %, and how much.
+const GLINT: (f32, f32) = (120.0, 0.85);
 /// The surfaces grow by so many px at once: a new size is a new surface.
 const STEP: f32 = 64.0;
 
@@ -28,11 +34,12 @@ const STEP: f32 = 64.0;
 pub(crate) struct Tools {
     pub soft: CompositionEffectFactory,
     pub bent: CompositionEffectFactory,
+    pub parted: CompositionEffectFactory,
 }
 
 impl Tools {
     pub fn new(comp: &Compositor) -> Result<Self> {
-        Ok(Tools { soft: effect::frost(comp)?, bent: effect::bent(comp)? })
+        Ok(Tools { soft: effect::frost(comp)?, bent: effect::bent(comp)?, parted: effect::parted(comp)? })
     }
 }
 
@@ -42,7 +49,7 @@ pub(crate) struct Of<'a> {
     pub p: &'a CompositionPropertySet,
     pub slide: Option<&'a CompositionPropertySet>,
     pub water: Option<&'a (Option<CompositionPropertySet>, CompositionPathGeometry)>,
-    /// "on": how much of the bend has come over the blur.
+    /// "on": how much of the bend has come over the blur. "lit", "lx", "ly": whether the pointer is there, and where in the monitor.
     pub state: &'a CompositionPropertySet,
     /// Its row goes up and down.
     pub stands: bool,
@@ -215,7 +222,9 @@ impl Bend {
             // How much bigger a px gets going out from the middle of an end, along; and from the middle, across.
             let (at, looks) = ring(n);
             for (name, half) in [("u", "q.end"), ("v", &format!("{high} / 2"))] {
-                number(&format!("{name}{n}"), &format!("1 / Max(1 - {looks} * q.bend / Max({half} - {at} * q.band, 1), 0.05)"))?;
+                for (colour, more) in [("", 0.0), ("r", -PARTS), ("b", PARTS)].into_iter().take(if n < PARTED { 3 } else { 1 }) {
+                    number(&format!("{name}{colour}{n}"), &format!("1 / Max(1 - {} * q.bend / Max({half} - {at} * q.band, 1), 0.05)", looks * (1.0 + more)))?;
+                }
             }
         }
         for [from, to, starts, ends] in pills {
@@ -268,11 +277,15 @@ impl Bend {
                     let brush = match made {
                         Some(brush) => brush,
                         None => {
-                            let brush = tools.bent.CreateBrush()?;
-                            brush.SetSourceParameter(h!("what"), &shown)?;
-                            let (u, by) = around.map_or(("1".into(), off_along.clone()), |mid| (format!("q.u{n}"), format!("{mid} * (1 - q.u{n}) + q.u{n} * {off_along}")));
-                            let (v, off) = (format!("q.v{n}"), format!("{high} / 2 * (1 - q.v{n}) + q.v{n} * {off_across}"));
-                            tie(&brush.cast()?, "Map.TransformMatrix", &if of.stands { format!("Matrix3x2({v}, 0, 0, {u}, {off}, {by})") } else { format!("Matrix3x2({u}, 0, 0, {v}, {by}, {off})") })?;
+                            let parted = n < PARTED;
+                            let brush = if parted { &tools.parted } else { &tools.bent }.CreateBrush()?;
+                            for (map, name, colour) in [("Map", h!("what"), ""), ("Red", h!("red"), "r"), ("Blue", h!("blue"), "b")].into_iter().take(if parted { 3 } else { 1 }) {
+                                brush.SetSourceParameter(name, &shown)?;
+                                let (u, v) = (format!("q.u{colour}{n}"), format!("q.v{colour}{n}"));
+                                let (u, by) = around.map_or(("1".into(), off_along.clone()), |mid| (u.clone(), format!("{mid} * (1 - {u}) + {u} * {off_along}")));
+                                let off = format!("{high} / 2 * (1 - {v}) + {v} * {off_across}");
+                                tie(&brush.cast()?, &format!("{map}.TransformMatrix"), &if of.stands { format!("Matrix3x2({v}, 0, 0, {u}, {off}, {by})") } else { format!("Matrix3x2({u}, 0, 0, {v}, {by}, {off})") })?;
+                            }
                             brushes.push((*around, brush.clone()));
                             brush
                         }
@@ -297,13 +310,13 @@ impl Bend {
         let light = Kept::new(comp, of.p, 0.0)?;
         let shine = &light.live;
         for [from, to, starts, ends] in pills {
-            let one = shine_on(comp, &tie, of, (from, to))?;
+            let one = shine_on(comp, &tie, of, (from, to), (x, y))?;
             if pills.len() > 1 {
                 cut(&one.cast()?, starts, ends, None)?;
             }
             shine.Children()?.InsertAtTop(&one)?;
         }
-        tie(&light.visual.cast()?, "Opacity", &format!("l.on * {LIGHT} * (1 - 0.2 * q.big)"))?;
+        tie(&light.visual.cast()?, "Opacity", &format!("l.on * (1 - 0.2 * q.big)"))?;
         // The shadow, a little lower than the glass.
         let reach = (crate::lens::REACH * s).round();
         let shade = Kept::new(comp, of.p, 2.0 * reach)?;
@@ -349,7 +362,7 @@ fn white(much: f32) -> Color {
 }
 
 /// The light comes from the top left, and out at the bottom right: a thin line, brightest there and faint at the other two corners.
-fn shine_on(comp: &Compositor, tie: &impl Fn(&CompositionObject, &str, &str) -> Result<()>, of: &Of, (from, to): (&str, &str)) -> Result<ShapeVisual> {
+fn shine_on(comp: &Compositor, tie: &impl Fn(&CompositionObject, &str, &str) -> Result<()>, of: &Of, (from, to): (&str, &str), place: (&str, &str)) -> Result<ShapeVisual> {
     let (x, y, w, h) = if of.stands { ("0", from, "p.w".into(), format!("({to} - {from})")) } else { (from, "0", format!("({to} - {from})"), "p.h".into()) };
     let light = comp.CreateShapeVisual()?;
     tie(&light.cast()?, "Size", "Vector2(p.w, p.h)")?;
@@ -371,7 +384,7 @@ fn shine_on(comp: &Compositor, tie: &impl Fn(&CompositionObject, &str, &str) -> 
         tie(&brush.cast()?, "StartPoint", &format!("Vector2({start}, {y})"))?;
         tie(&brush.cast()?, "EndPoint", &format!("Vector2({start} + {way} * ({w} + {h}) / 4, {y} + ({w} + {h}) / 4)"))?;
         for (at, much) in [0.414, 0.49, 0.707].into_iter().zip(much) {
-            let stop = comp.CreateColorGradientStopWithOffsetAndColor(0.0, white(much))?;
+            let stop = comp.CreateColorGradientStopWithOffsetAndColor(0.0, white(LIGHT * much))?;
             tie(&stop.cast()?, "Offset", &format!("{} * q.round / ({w} + {h})", 8f32.sqrt() * at))?;
             brush.ColorStops()?.Append(&stop)?;
         }
@@ -380,6 +393,22 @@ fn shine_on(comp: &Compositor, tie: &impl Fn(&CompositionObject, &str, &str) -> 
         shape.SetStrokeThickness(2.9 * of.scale - less)?;
         light.Shapes()?.Append(&shape)?;
     }
+    // And where the pointer is near, more: it goes along the edge with it.
+    let near = comp.CreateRadialGradientBrush()?;
+    near.SetMappingMode(CompositionMappingMode::Absolute)?;
+    near.SetEllipseRadius(Vector2 { X: GLINT.0 * of.scale, Y: GLINT.0 * of.scale })?;
+    tie(&near.cast()?, "EllipseCenter", &format!("Vector2(l.lx - ({}), l.ly - ({}))", place.0, place.1))?;
+    for (at, much) in [(0.0, 1.0), (0.35, 0.62), (0.7, 0.16), (1.0, 0.0)] {
+        near.ColorStops()?.Append(&comp.CreateColorGradientStopWithOffsetAndColor(at, white(GLINT.1 * much))?)?;
+    }
+    let shape = comp.CreateSpriteShapeWithGeometry(&outline)?;
+    shape.SetStrokeBrush(&near)?;
+    shape.SetStrokeThickness(2.9 * of.scale - less)?;
+    let glint = comp.CreateShapeVisual()?;
+    glint.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
+    glint.Shapes()?.Append(&shape)?;
+    tie(&glint.cast()?, "Opacity", "l.lit")?;
+    light.Children()?.InsertAtTop(&glint)?;
     Ok(light)
 }
 
@@ -409,7 +438,12 @@ mod tests {
     }
 
     /// A glass at 50, 50 over those boxes, on a monitor that isn't there.
-    fn over(engine: &Engine, (w, h, r): (f32, f32, f32), stands: bool, boxes: &[([f32; 4], Color)]) -> Result<Shot> {
+    fn over(engine: &Engine, size: (f32, f32, f32), stands: bool, boxes: &[([f32; 4], Color)]) -> Result<Shot> {
+        part(engine, size, stands, boxes, None)
+    }
+
+    /// The same; or only the light on it, with the pointer there.
+    fn part(engine: &Engine, (w, h, r): (f32, f32, f32), stands: bool, boxes: &[([f32; 4], Color)], pointer: Option<(f32, f32)>) -> Result<Shot> {
         let (comp, screen) = (&engine.comp, Screen::unseen(engine, 400, 400, 1.0)?);
         let source = comp.CreateContainerVisual()?;
         source.SetSize(Vector2 { X: 400.0, Y: 400.0 })?;
@@ -421,17 +455,20 @@ mod tests {
             source.Children()?.InsertAtTop(&part)?;
         }
         let (p, state) = (comp.CreatePropertySet()?, comp.CreatePropertySet()?);
-        state.InsertScalar(h!("on"), 1.0)?;
+        [(h!("on"), 1.0), (h!("lit"), 0.0), (h!("lx"), 0.0), (h!("ly"), 0.0)].into_iter().try_for_each(|(name, v)| state.InsertScalar(name, v))?;
         p.InsertScalar(h!("shade"), 1.0)?;
         for (name, v) in (Shape { x: 50.0, y: 50.0, w, h, r }).numbers() {
             p.InsertScalar(&HSTRING::from(name), v)?;
         }
         let bend = Bend::new(comp, &Tools::new(comp)?, &source.cast()?, &Of { p: &p, slide: None, water: None, state: &state, stands, scale: 1.0 })?;
         bend.fit([50.0, 50.0, 50.0 + w, 50.0 + h], false)?;
+        if let Some((x, y)) = pointer {
+            [(h!("lit"), 1.0), (h!("lx"), x), (h!("ly"), y)].into_iter().try_for_each(|(name, v)| state.InsertScalar(name, v))?;
+        }
         let body = comp.CreateContainerVisual()?;
         body.SetSize(Vector2 { X: w, Y: h })?;
         body.SetOffset(Vector3 { X: 50.0, Y: 50.0, Z: 0.0 })?;
-        body.Children()?.InsertAtTop(&bend.glass.visual)?;
+        body.Children()?.InsertAtTop(if pointer.is_some() { &bend.light.visual } else { &bend.glass.visual })?;
         screen.over(&body)?;
         shot(&screen, 200)
     }
@@ -453,7 +490,7 @@ mod tests {
                 source.Children()?.InsertAtTop(&part)?;
             }
             let (p, state) = (comp.CreatePropertySet()?, comp.CreatePropertySet()?);
-            state.InsertScalar(h!("on"), 1.0)?;
+            [(h!("on"), 1.0), (h!("lit"), 0.0), (h!("lx"), 0.0), (h!("ly"), 0.0)].into_iter().try_for_each(|(name, v)| state.InsertScalar(name, v))?;
             p.InsertScalar(h!("shade"), 1.0)?;
             for (name, v) in (Shape { x: 50.0, y: 50.0, w, h, r }).numbers() {
                 p.InsertScalar(&HSTRING::from(name), v)?;
@@ -505,6 +542,30 @@ mod tests {
                 assert!(seen.at((50.0 + x) as i32, (50.0 + y) as i32)[1] > 100, "{w} x {h} at {x}, {y}: {:?}", seen.at((50.0 + x) as i32, (50.0 + y) as i32));
             }
         }
+        Ok(())
+    }
+
+    /// Where it goes from white to black near the edge there is a line of colour, and none in the middle of the glass.
+    #[test]
+    fn its_edge_parts_the_colours() -> Result<()> {
+        let engine = Engine::new()?;
+        let ink = |v: u8| Color { A: 255, R: v, G: v, B: v };
+        let seen = over(&engine, (240.0, 260.0, 26.0), false, &[([0.0, 0.0, 400.0, 400.0], ink(0)), ([82.0, 0.0, 90.0, 400.0], ink(255))])?;
+        let apart = |x: std::ops::Range<i32>| x.map(|x| seen.at(x, 180)).map(|px| px[0].abs_diff(px[2])).max().unwrap_or(0);
+        assert!(apart(51..66) > 12, "{}", apart(51..66));
+        assert!(apart(80..280) < 4, "{}", apart(80..280));
+        Ok(())
+    }
+
+    /// The edge shines more where the pointer is, and as ever far from it.
+    #[test]
+    fn its_edge_shines_by_the_pointer() -> Result<()> {
+        let engine = Engine::new()?;
+        let light = |at| part(&engine, (300.0, 60.0, 30.0), false, &[], Some(at));
+        let (left, right) = (light((120.0, 60.0))?, light((330.0, 60.0))?);
+        let top = |shot: &Shot, x: i32| u32::from(shot.at(x, 50)[3].max(shot.at(x, 50)[1]));
+        assert!(top(&left, 120) > top(&right, 120) + 25, "{} {}", top(&left, 120), top(&right, 120));
+        assert!(top(&right, 300) > top(&left, 300) + 25, "{} {}", top(&right, 300), top(&left, 300));
         Ok(())
     }
 

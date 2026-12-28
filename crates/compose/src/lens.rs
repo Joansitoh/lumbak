@@ -40,9 +40,11 @@ pub struct Lens {
     /// While something is seen through one of the glasses.
     scene: RefCell<Option<Scene>>,
     panes: RefCell<Vec<Pane>>,
-    /// "on": 1 once there is something behind, 0 before and if it fails.
+    /// "on": 1 once there is something behind, 0 before and if it fails. And the pointer the edges shine by: see `Of::state`.
     pub state: CompositionPropertySet,
     on: Cell<bool>,
+    /// Where the pointer was last said to be.
+    lit: Cell<Option<(f32, f32)>>,
     /// The monitor is ours, and not a full-screen app's; and all of the glass lets nothing through.
     ours: Cell<bool>,
     solid: Cell<bool>,
@@ -126,7 +128,7 @@ impl Lens {
         // (Cut to the monitor: the blur would have the next one's in it.)
         source.SetSize(Vector2 { X: (monitor.right - monitor.left) as f32, Y: (monitor.bottom - monitor.top) as f32 })?;
         source.SetClip(&comp.CreateInsetClip()?)?;
-        state.InsertScalar(h!("on"), 0.0)?;
+        [h!("on"), h!("lit"), h!("lx"), h!("ly")].into_iter().try_for_each(|name| state.InsertScalar(name, 0.0))?;
         rest.SetInterval(TimeSpan { Duration: REST * 10_000 })?;
         rest.SetIsRepeating(false)?;
         let of = showing.0 as isize;
@@ -134,7 +136,7 @@ impl Lens {
             each(|lens| if lens.showing.0 as isize == of { lens.step() });
             Ok(())
         }))?;
-        let lens = Rc::new(Lens { showing, comp: comp.clone(), queue, monitor, edge, scale, tools: Tools::new(comp)?, source, scene: RefCell::default(), panes: RefCell::default(), state, on: Cell::new(false), ours: Cell::new(true), solid: Cell::new(dye.is_solid()), rest });
+        let lens = Rc::new(Lens { showing, comp: comp.clone(), queue, monitor, edge, scale, tools: Tools::new(comp)?, source, scene: RefCell::default(), panes: RefCell::default(), state, on: Cell::new(false), lit: Cell::default(), ours: Cell::new(true), solid: Cell::new(dye.is_solid()), rest });
         ALL.with_borrow_mut(|all| {
             all.retain(|one| one.strong_count() > 0);
             all.push(Rc::downgrade(&lens));
@@ -204,6 +206,29 @@ impl Lens {
         if there {
             self.turn(true);
         }
+    }
+
+    /// The pointer is there, px of the monitor, or on nothing of ours: the edges near it shine. (A few px are nothing to follow.)
+    pub fn light(&self, at: Option<(f32, f32)>) -> Result<()> {
+        const GOES: i64 = 140;
+        let was = self.lit.get();
+        if at.is_none() && was.is_none() || at.zip(was).is_some_and(|(at, was)| (at.0 - was.0).hypot(at.1 - was.1) < 3.0 * self.scale) {
+            return Ok(());
+        }
+        self.lit.set(at);
+        let go = |name, to: f32| -> Result<()> {
+            let way = self.comp.CreateScalarKeyFrameAnimation()?;
+            way.InsertKeyFrame(1.0, to)?;
+            way.SetDuration(TimeSpan { Duration: GOES * 10_000 })?;
+            self.state.StartAnimation(name, &way)
+        };
+        if let Some((x, y)) = at {
+            // (It comes where the pointer is, and only then goes with it.)
+            for (name, to) in [(h!("lx"), x), (h!("ly"), y)] {
+                if was.is_some() { go(name, to)? } else { crate::rest(&self.comp, &self.state, name, to)? }
+            }
+        }
+        if at.is_some() != was.is_some() { go(h!("lit"), if at.is_some() { 1.0 } else { 0.0 }) } else { Ok(()) }
     }
 
     /// The bend comes over the blur; or it is gone at once, seen by nobody.

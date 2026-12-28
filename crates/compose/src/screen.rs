@@ -185,6 +185,13 @@ impl Screen {
         Ok(l)
     }
 
+    /// The pointer is there, or on nothing of ours: for the edges of liquid glass.
+    pub fn light(&self, at: Option<(f32, f32)>) {
+        if let Some(l) = self.lens.borrow().upgrade() {
+            _ = l.light(at);
+        }
+    }
+
     /// The window that shows, there or not. Without it Windows can hand the screen straight to a
     /// full-screen app.
     pub fn show(&self, on: bool) {

@@ -3624,6 +3624,7 @@ fn run() -> Result<()> {
                 }
                 match e {
                     Event::Move(h, x, y) => {
+                        bars[i].screen.light(Some((x, y)));
                         // (In a trial the clicks are posted: Windows knows of no button down.)
                         if GetKeyState(0x01 /* the left button */) >= 0 && !trial {
                             if bars[i].drop_slider()? {
@@ -3683,6 +3684,7 @@ fn run() -> Result<()> {
                     // (Moves posted by a trial have no pointer behind them: Windows says at once that it left.)
                     Event::Out(_) if trial => {}
                     Event::Out(h) => {
+                        bars[i].screen.light(None);
                         if GetKeyState(0x01) >= 0 {
                             bars[i].tray_lost(); // the button came up where we do not hear of it
                         }

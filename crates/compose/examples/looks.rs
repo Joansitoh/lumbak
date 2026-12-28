@@ -11,6 +11,8 @@
 //! `--backdrop`: instead, a window of stripes and text to put behind (start it first), which `--moves`
 //! or not. It never takes the keyboard.
 //! `--still`: nothing grows, to measure at rest. `--flip`: each second every glass changes its look.
+//! `--light <x>,<y>`: as if the pointer were there, from the middle and up from their foot.
+//! `--sweeps`: as if it went over them from side to side.
 //! `--text`: with something written on each, to see if it can be read.
 use lumbak_compose::{Engine, Glass, Look, Painter, Result, Screen, Shape, Surface, Text};
 use windows::UI::Color;
@@ -126,15 +128,25 @@ fn main() -> Result<()> {
         }
     }
 
+    // (As if the pointer were there: from the middle, and up from the foot of the glasses.)
+    if let Some((x, y)) = after("--light").and_then(|s| s.split_once(',')).and_then(|(x, y)| Some((x.parse::<f32>().ok()?, y.parse::<f32>().ok()?))) {
+        screen.light(Some((middle + px(x), foot - px(y))));
+    }
+
     unsafe {
         let step = SetTimer(None, 0, if has("--flip") { 1000 } else { 2000 }, None);
         let quit = SetTimer(None, 0, (quit_after * 1000.0) as u32, None);
-        let mut steps = 0;
+        let sweep = if has("--sweeps") { SetTimer(None, 0, 10, None) } else { usize::MAX };
+        let (mut steps, mut swept) = (0, 0.0f32);
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             let timer = if m.message == WM_TIMER && m.hwnd.is_invalid() { m.wParam.0 } else { 0 };
             if timer == quit {
                 break;
+            }
+            if timer == sweep {
+                swept += 0.03;
+                screen.light(Some((middle + px(330.0 + 290.0 * swept.sin()), foot - px(20.0))));
             }
             if timer == step {
                 steps += 1;

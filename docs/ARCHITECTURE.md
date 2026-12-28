@@ -1839,11 +1839,14 @@ brush. What it takes is a live picture of each window behind, as `Thumb`'s, and 
 - *Each ring is three maps*: its two ends shrink around their own middle, and what is between them only across, so a line that goes under a
   pill stays straight. For a bar at a side, turned. They are only drawn in the strips along the edge where they show, not one over the other
   all over a panel.
+- *The edge parts the colours*: in the six rings by the rim red is seen 18 % less far in and blue 18 % further, by three maps in one effect
+  (`effect::parted`), added. No more visuals and no more surfaces, so the switcher's steps take what they took.
 - *It goes with its glass by expressions*: the numbers of the glass say where the surface looks, how wide the edge is, the map of each ring and its cut.
   So the bend is never late, and nothing of ours runs while a glass moves. What is told once more, when it has stopped, is how much room it needs
   and which windows are behind it (`lens.rs`).
 - *The light and the shadow*: the line on the edge is a drawing of the line, in a faint white. (What is behind made brighter took a surface and
-  an effect as big as the glass at each frame, and looks the same.) The shadow is
+  an effect as big as the glass at each frame, and looks the same.) The edge near the pointer
+  shines more (`Screen::light`): a round gradient on the same line, whose middle is where the pointer is, by an expression; with no pointer over us it is still. The shadow is
   twelve faint lines around the glass, each wider than the one before.
 - *Two pills that run together* are two of those bends in one glass, cut where they meet (`Water::pills`).
 - The tint is the blur look's own, dyed as it is. The blur and its line are there under the bend, not shown: the bend comes over them in 160 ms
@@ -1853,6 +1856,10 @@ brush. What it takes is a live picture of each window behind, as `Thumb`'s, and 
   they are themselves again as it moves. What a visual surface is of has no parent, so its edges and clips go in steps until its `BorderMode` is said to be soft. The switcher's going from one window to the next then loses no more frames in liquid than in glass.
 - *Nothing is kept while nobody sees it*: with a full-screen app, with the bar away or with a solid dye the pictures of the windows go and nobody
   listens to them. They come back with the glass.
+
+A lens of one mesh (`Windows.UI.Composition.Scenes`, its texture a visual surface and its map bent at the edge) was tried in place of the rings: three moving glasses lost
+fewer frames (95 % of them under 5.7 ms and not 7.7), but the desktop's graphics were at 70 % and not 36, it lights the picture (black comes out grey), and Windows' own displacement map
+is in no public effect.
 
 A property set that nobody holds stops: what the expressions count with is kept in `Bend`. And a nine-grid brush of a visual surface ignores its
 corners (hence the lines of the shadow).
