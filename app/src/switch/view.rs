@@ -256,14 +256,23 @@ fn small_window(mini: &Mini, window: isize, at: Shape, kit: &Kit) -> Result<Opti
 }
 
 /// A glass of lumbak's that comes to be at `at`.
-// ponytail: always the blur, also with the bar's liquid: with a dozen windows flying behind two more liquid ones the way lost half its frames. The bar's
-// own look again once that costs less.
 fn pane(at: Shape, kit: &Kit) -> Result<Glass> {
     let mut glass = Glass::new(kit.engine, &kit.bar.screen, small(at), PANE)?;
     glass.edge = Edge::Bottom;
+    glass.look(&kit.bar.screen, kit.bar.look)?;
     glass.appear()?;
     glass.go(at)?;
     Ok(glass)
+}
+
+/// Such a one goes, or comes back from where it was going.
+fn show(glass: &Glass, on: bool, kit: &Kit) -> Result<()> {
+    if on {
+        glass.fade(1.0)?;
+        glass.look(&kit.bar.screen, kit.bar.look)
+    } else {
+        glass.fade(0.0)
+    }
 }
 
 /// An X in a dark circle, `side` px across; not seen yet.
@@ -311,7 +320,7 @@ impl TaskView {
                 (open.phase, open.fine) = (Phase::Dressed, false);
                 open.lend(true, room)?;
                 open.behind(true)?;
-                open.besides(true)?;
+                open.besides(true, room)?;
                 open.settled(room)?;
             }
             None => {
@@ -1153,7 +1162,7 @@ impl Open {
         self.unlock(room)?;
         (self.phase, self.gone) = (Phase::Going, true);
         self.windows.iter_mut().try_for_each(|w| w.fade(0.0).map(|_| w.place = None))?;
-        self.bare()?;
+        self.bare(room)?;
         self.tables.iter().try_for_each(|t| t.behind(CLEAR, 0.0))?;
         // (Nobody gets the keyboard back: a window of this desktop would bring us back to it.)
         if let Some((_, before)) = &mut self.keyboard {
@@ -1257,18 +1266,19 @@ impl Open {
     }
 
     /// What there is besides the windows goes, or is back.
-    fn besides(&self, on: bool) -> Result<()> {
-        self.strip.as_ref().map_or(Ok(()), |strip| strip.show(on))?;
-        [self.search.as_ref().map(|s| &s.glass), self.none.as_ref().map(|n| &n.glass)].into_iter().flatten().try_for_each(|glass| glass.fade(on as u8 as f32))
+    fn besides(&self, on: bool, room: &mut Room) -> Result<()> {
+        let Some(kit) = room.on(self.tables[self.main].on) else { return Ok(()) };
+        self.strip.as_ref().map_or(Ok(()), |strip| strip.show(on, &kit))?;
+        [self.search.as_ref().map(|s| &s.glass), self.none.as_ref().map(|n| &n.glass)].into_iter().flatten().try_for_each(|glass| show(glass, on, &kit))
     }
 
     /// Nothing but the pictures is left.
-    fn bare(&self) -> Result<()> {
+    fn bare(&mut self, room: &mut Room) -> Result<()> {
         for table in &self.tables {
             table.mark.show(0.0, 90)?;
             table.cross.fade(0.0)?;
         }
-        self.besides(false)?;
+        self.besides(false, room)?;
         self.windows.iter().filter_map(|w| w.label.as_ref()).try_for_each(|label| label.way.show(None, 0.0, 100))
     }
 
@@ -1276,7 +1286,7 @@ impl Open {
     fn leave(&mut self, to: Option<isize>, room: &mut Room) -> Result<()> {
         (self.phase, self.errand, self.lands) = (Phase::Going, None, false);
         self.unlock(room)?;
-        self.bare()?;
+        self.bare(room)?;
         for w in &mut self.windows {
             let was = w.place.take();
             let Some(face) = &w.face else {

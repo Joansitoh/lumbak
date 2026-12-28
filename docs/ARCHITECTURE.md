@@ -1290,7 +1290,7 @@ one press is lost; nothing stays stuck. `--fake-switch` plays a made-up run of k
 window at once, each on its own monitor (those with a bar), in rows of pictures as high as each other over the desktop's own wallpaper, a little darker. It stays with the keys let go: Win+Tab
 again, Esc or a click on nothing puts it away. Arrows (also from a monitor to the next), Tab, Enter, Space, letters for the
 search, Delete or Ctrl+W to close; the pointer marks, a click goes, the middle button closes. It shares the switcher's list
-(`core::choose`), icons and field. A window that opens or closes meanwhile comes into it or leaves, and the rest make room. On the pointer's monitor there are two glasses more, always of the blur (liquid ones there cost the way its frames):
+(`core::choose`), icons and field. A window that opens or closes meanwhile comes into it or leaves, and the rest make room. On the pointer's monitor there are two glasses more, of the look the bar's have:
 what is typed, on top, and the desktops, at the foot. Both are there from the start, so nothing that moves has to make room for them. The rest of it is in no glass: over a whole monitor one would cost far too much.
 
 - *What stays travels.* A window's live picture starts right over the window and goes to its cell on four springs of its own
