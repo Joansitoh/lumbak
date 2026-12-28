@@ -1850,7 +1850,7 @@ brush. What it takes is a live picture of each window behind, as `Thumb`'s, and 
   once there are pictures, and they stay for good where Windows makes none or refuses an effect.
 - *A glass that is still is a picture of itself* (`bend::Kept`): what the liquid look costs is not px but how many visuals the compositor goes
   through at each frame that anything changes, on one thread of its processor time. So its rings, its light and its shadow are each a visual surface, drawn again only when something in it changes, and
-  they are themselves again as it moves. The switcher's going from one window to the next then loses no more frames in liquid than in glass.
+  they are themselves again as it moves. What a visual surface is of has no parent, so its edges and clips go in steps until its `BorderMode` is said to be soft. The switcher's going from one window to the next then loses no more frames in liquid than in glass.
 - *Nothing is kept while nobody sees it*: with a full-screen app, with the bar away or with a solid dye the pictures of the windows go and nobody
   listens to them. They come back with the glass.
 

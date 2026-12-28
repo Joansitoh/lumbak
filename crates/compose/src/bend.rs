@@ -65,6 +65,8 @@ impl Kept {
     /// Of nothing yet: it goes into `live`. `p` are the glass's numbers.
     fn new(comp: &Compositor, p: &CompositionPropertySet, more: f32) -> Result<Self> {
         let (visual, live, picture) = (comp.CreateContainerVisual()?, comp.CreateContainerVisual()?, comp.CreateSpriteVisual()?);
+        // (What a surface is of has nobody over it to be as smooth as: without this every curve in it goes in steps.)
+        live.SetBorderMode(CompositionBorderMode::Soft)?;
         // (By itself, for it is also what a surface is of.)
         crate::coat::tie(comp, p, &live.cast()?, h!("Size"), &format!("Vector2(p.w + {more}, p.h + {more})"))?;
         visual.Children()?.InsertAtTop(&live)?;
@@ -432,6 +434,62 @@ mod tests {
         body.Children()?.InsertAtTop(&bend.glass.visual)?;
         screen.over(&body)?;
         shot(&screen, 200)
+    }
+
+    /// Still, it is one picture of what there is on its way, and nobody sees the change: the light, the rings and the shadow are as smooth in it.
+    #[test]
+    fn its_picture_is_as_it_is() -> Result<()> {
+        let engine = Engine::new()?;
+        let comp = &engine.comp;
+        for (w, h, r, scale) in [(200.0, 40.0, 20.0, 1.0), (240.0, 260.0, 26.0, 1.0), (250.0, 60.0, 30.0, 1.5)] {
+            let screen = Screen::unseen(&engine, 400, 400, scale)?;
+            let source = comp.CreateContainerVisual()?;
+            source.SetSize(Vector2 { X: 400.0, Y: 400.0 })?;
+            for n in 0..20 {
+                let part = comp.CreateSpriteVisual()?;
+                part.SetSize(Vector2 { X: 20.0, Y: 400.0 })?;
+                part.SetOffset(Vector3 { X: n as f32 * 20.0, Y: 0.0, Z: 0.0 })?;
+                part.SetBrush(&comp.CreateColorBrushWithColor([Color { A: 255, R: 30, G: 20, B: 60 }, Color { A: 255, R: 90, G: 150, B: 220 }, Color { A: 255, R: 230, G: 220, B: 200 }][n % 3])?)?;
+                source.Children()?.InsertAtTop(&part)?;
+            }
+            let (p, state) = (comp.CreatePropertySet()?, comp.CreatePropertySet()?);
+            state.InsertScalar(h!("on"), 1.0)?;
+            p.InsertScalar(h!("shade"), 1.0)?;
+            for (name, v) in (Shape { x: 50.0, y: 50.0, w, h, r }).numbers() {
+                p.InsertScalar(&HSTRING::from(name), v)?;
+            }
+            let bend = Bend::new(comp, &Tools::new(comp)?, &source.cast()?, &Of { p: &p, slide: None, water: None, state: &state, stands: false, scale })?;
+            for (what, kept) in [("rings", &bend.glass), ("light", &bend.light), ("shade", &bend.shade)] {
+                let body = comp.CreateContainerVisual()?;
+                body.SetSize(Vector2 { X: 400.0, Y: 400.0 })?;
+                let ground = comp.CreateSpriteVisual()?;
+                ground.SetSize(Vector2 { X: 400.0, Y: 400.0 })?;
+                let dark = if what == "shade" { 255 } else { 0 };
+                ground.SetBrush(&comp.CreateColorBrushWithColor(Color { A: 255, R: dark, G: dark, B: dark })?)?;
+                body.Children()?.InsertAtTop(&ground)?;
+                let at = comp.CreateContainerVisual()?;
+                at.SetSize(Vector2 { X: w, Y: h })?;
+                if what != "shade" {
+                    at.SetOffset(Vector3 { X: 50.0, Y: 50.0, Z: 0.0 })?;
+                }
+                at.Children()?.InsertAtTop(&kept.visual)?;
+                body.Children()?.InsertAtTop(&at)?;
+                screen.over(&body)?;
+                bend.fit([50.0, 50.0, 50.0 + w, 50.0 + h], false)?;
+                let still = shot(&screen, 200)?;
+                bend.free()?;
+                let goes = shot(&screen, 200)?;
+                still.keep(&format!("kept-{what}-{w}-still")).and(goes.keep(&format!("kept-{what}-{w}-goes"))).map_err(windows::core::Error::from)?;
+                let most = still.px.iter().zip(&goes.px).flat_map(|(a, b)| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b))).max();
+                assert!(most <= Some(2), "{what} {w} x {h}: {most:?}");
+                if what == "light" {
+                    // (Out of the curve at its top left, from the light to nothing: in steps there is no px in between.)
+                    let faint = (50..50 + r as i32).flat_map(|y| (50..50 + r as i32).map(move |x| (x, y))).filter(|&(x, y)| (1..32).contains(&still.at(x, y)[1])).count();
+                    assert!(faint as f32 > r / 2.0, "{w} x {h}: its curve goes in steps, {faint} px");
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Black all around and white 12 px in from the edge: at the rim, where black is behind, there is white; at each side and at
