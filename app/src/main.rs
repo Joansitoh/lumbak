@@ -4869,8 +4869,10 @@ fn run() -> Result<()> {
                                 }
                                 continue;
                             }
+                            // (While what is hidden is chosen: the left one does it, and this one nothing.)
+                            Some(Hit::Tray(_) | Hit::Choice(_)) => continue,
                             // The drawer has none, nor an open folder between its apps.
-                            Some(Hit::Drawer | Hit::Choose(_) | Hit::Choice(_) | Hit::Tray(_) | Hit::Folder | Hit::Head | Hit::Flyout) => {
+                            Some(Hit::Drawer | Hit::Choose(_) | Hit::Folder | Hit::Head | Hit::Flyout) => {
                                 dismiss(&mut bars, &mut opened)?;
                                 continue;
                             }
