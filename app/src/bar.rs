@@ -69,6 +69,7 @@ mod standing;
 mod start;
 mod starting;
 mod stem;
+mod tips;
 mod widget;
 mod zones;
 #[cfg(test)]
@@ -966,6 +967,7 @@ impl Bar {
             Hit::Talk(key) => self.talk_foot(key).map_or(0.0, |at| self.pair(at).0),
             Hit::Home(Spot::Own) => self.own_place().map_or(0.0, half),
             Hit::Home(spot) => half(self.home_spot(spot).unwrap_or(pill)),
+            Hit::Quick(..) | Hit::Found(_) => half(self.sign_at(on).unwrap_or(pill)),
             _ => half(pill),
         }
     }
@@ -1102,6 +1104,7 @@ impl Bar {
             Hit::Inside(_) => self.folder_at().unwrap_or(apps),
             Hit::Home(Spot::Own) => self.own_place().unwrap_or(apps),
             Hit::Home(spot) => self.home_spot(spot).unwrap_or(apps),
+            Hit::Quick(..) | Hit::Found(_) => self.sign_at(on).unwrap_or(apps),
             _ => apps,
         }
     }

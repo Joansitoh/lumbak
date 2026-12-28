@@ -3435,3 +3435,30 @@ Largo, com um pouco de tudo
 
 Low and very wide
 Baixo e muito largo
+
+Blur
+Desfoque
+
+How blurred what is behind looks.
+O quanto se vê desfocado o que está atrás.
+
+Esc or the right button leaves it.
+Esc ou o botão direito cancelam.
+
+Edit quick settings
+Editar as configurações rápidas
+
+Next message
+Próxima mensagem
+
+Previous message
+Mensagem anterior
+
+Mark as read
+Marcar como lida
+
+Mark as unread
+Marcar como não lida
+
+Archive
+Arquivar

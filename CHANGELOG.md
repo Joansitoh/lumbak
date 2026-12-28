@@ -13,6 +13,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A task view of lumbak's own for Win+Tab: every window flies from where it is to its place, each on its monitor, and back when you choose one. Type to find a window, close it with its X or the middle button, and see all your desktops in small at the bottom, to go to one, close it or make another. If you prefer Windows' own, change it in the settings, under Alt + Tab.
 - An open message can be marked as read or unread, archived or moved to the bin without leaving the mail.
 - Your Bitwarden in the quick settings: search it, copy a user, a password or a code, make new passwords, and open it with your master password or with Windows Hello. It only reads: lumbak never changes your vault. The Passwords button is among those you can add to the panel, and Settings says when it locks by itself.
+- How blurred what is behind the bar and its panels looks can be chosen, in Settings, under Colors.
 
 ### Improved
 
@@ -21,6 +22,9 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Editing the Start menu looks like editing the quick settings: the blocks to add are boxes with their icon, and the templates turn one by one and show on the menu at once.
 - With liquid glass, notifications, panels and Alt + Tab open and close smoothly on fast monitors.
 - Liquid glass is clearer: what is behind it is seen bent and with its colours parted all the way to a thin line of light, where there was a flat grey band over light windows.
+- The color picker turns the pointer into a cross and shows, beside it, the pixels around enlarged and the code of the one you point at. The arrow keys move it pixel by pixel, and Esc leaves it.
+- The buttons with only an icon say what they are for when you rest on them, also in the quick settings, the mail and the Start menu.
+- Clicking an app whose preview is out leaves the preview there, instead of putting the app's name in its place.
 - lumbak's own notifications (a timer, a reminder, a colour copied) show its logo.
 - A code copied from a notification stays out of Windows' clipboard history and of your other PCs, and is cleared from the clipboard after 30 seconds.
 

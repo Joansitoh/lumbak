@@ -2697,9 +2697,8 @@ fn run() -> Result<()> {
                         Some(Hit::Clock) => (today(), None),
                         Some(on @ Hit::Widget(Widget::Lumbi)) if bar.tells(on) => (Bar::lumbi_says(&lumbi), None),
                         // (Its panel may have gone meanwhile.)
-                        Some(on @ Hit::Tasks) if bar.tells(on) => (say("Task Manager", "Administrador de tareas").to_string(), None),
-                        Some(on @ Hit::Again) if bar.tells(on) => (say("Refresh", "Actualizar").to_string(), None),
-                        Some(on @ Hit::Bluetooth) if bar.tells(on) => (say("Bluetooth & devices settings", "Configuración de Bluetooth y dispositivos").to_string(), None),
+                        Some(on @ (Hit::Tasks | Hit::Again | Hit::Bluetooth)) if bar.tells(on) => (Bar::panel_button_says(on).unwrap_or_default().to_string(), None),
+                        Some(on @ (Hit::Quick(..) | Hit::Found(_))) => (bar.sign_says(on).unwrap_or_default().to_string(), None),
                         Some(on @ Hit::Talk(key)) if bar.tells(on) => (talks.name(key), None),
                         Some(on @ Hit::Home(Spot::Own)) if bar.tells(on) => (mind.own.as_ref().map(|own| own.1.tip.clone()).unwrap_or_default(), None),
                         Some(Hit::Home(spot)) => (bar.said_of(spot).unwrap_or_default().to_string(), None),
@@ -3248,7 +3247,11 @@ fn run() -> Result<()> {
                             if !left.is_empty() && now.is_some_and(|now| now.len() == left.len()) {
                                 bar.close_in(&left)?;
                             } else {
-                                bar.peek(&engine, &painter, None, &[])?;
+                                // (One more opened: they are out for all there are.)
+                                let app = apps.under(bar, i, at).filter(|app| !windows.is_empty() && !app.windows.is_empty() && !folders::is(&app.app)).cloned();
+                                let all: Vec<(isize, &str)> = app.iter().flat_map(|app| &app.windows).map(|w| (w.hwnd, &w.title[..])).collect();
+                                let name = app.as_ref().map(folders::called);
+                                bar.peek(&engine, &painter, name.as_ref().map(|name| (at, &name[..])), &all)?;
                             }
                             gone = true;
                         }
@@ -3791,7 +3794,8 @@ fn run() -> Result<()> {
                         // On the rest (no panel out): what it is, in words.
                         let hit = bars[i].hit(x, y);
                         devices::near(hit == Some(Hit::Widget(Widget::Devices)));
-                        let on = match hit {
+                        let on = match hit.map(Bar::tip_of) {
+                            Some(at @ (Hit::Quick(..) | Hit::Found(_))) => bars[i].tells(at).then_some((at, false)),
                             // (The Start menu is where they would be; or an open folder, whose own apps have them.)
                             _ if bars[i].opened() == Some(Panel::Start) => None,
                             Some(Hit::Peek(_)) => bars[i].peeked().map(|p| (p.0, true)),
@@ -4173,9 +4177,11 @@ fn run() -> Result<()> {
                                 eprintln!("would go to a window");
                             }
                         }
-                        ask(&mut wanted, &mut waiting, None, h, None);
+                        // (But one on the very icon whose windows are out: the pointer is still there, and so are they.)
+                        let stays = bars[i].peeked().filter(|(on, windows)| hit == Some(*on) && !windows.is_empty()).map(|(on, _)| (on, true));
+                        ask(&mut wanted, &mut waiting, stays.and_then(|_| shown(&bars)), h, stays);
                         rest(&mut bars, &engine, &painter, &mut gazed, &mut gazing, None)?;
-                        if bars[i].peeked().is_some() {
+                        if stays.is_none() && bars[i].peeked().is_some() {
                             bars[i].peek(&engine, &painter, None, &[])?;
                         }
                         // In the open panel: a button does its thing, and the rest of it nothing.

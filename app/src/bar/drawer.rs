@@ -479,6 +479,7 @@ impl Bar {
     /// words, but for what is in the drawer and the big player's buttons.
     pub fn tells(&self, on: Hit) -> bool {
         match self.open {
+            _ if matches!(on, Hit::Quick(..) | Hit::Found(_)) => self.sign_says(on).is_some(),
             None => true,
             Some(Panel::Home | Panel::Month | Panel::Widget(Widget::Notes)) if matches!(on, Hit::Home(Spot::Tile(lumbak_core::quick::Tile::Quiet | lumbak_core::quick::Tile::Mail) | Spot::Clear | Spot::Settings)) => true,
             // (Not what the panel grew out of, which is all of it where there is nothing else.)

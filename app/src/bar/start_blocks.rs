@@ -2073,7 +2073,8 @@ mod tests {
         }
     }
 
-    /// Each button of the foot is lit under the pointer, in a menu with blocks and in one without.
+    /// Each button of the foot is lit under the pointer, in a menu with blocks and in one without; and says over it what it is for, but for the
+    /// name of the user.
     #[test]
     fn the_buttons_of_the_foot_are_lit() -> Result<()> {
         for (n, laid) in [Laid { blocks: Vec::new(), ..Style::Work.laid() }, Style::Work.laid()].into_iter().enumerate() {
@@ -2085,6 +2086,13 @@ mod tests {
             for (i, (at, pick)) in doors.into_iter().enumerate() {
                 tried.seen.bar.point(Some((glass.x + at.x + at.w / 2.0, glass.y + glass.h + at.y + at.h / 2.0)))?;
                 assert!(tried.seen.bar.start.as_ref().unwrap().hot == Some(pick), "{n} {i}");
+                let (on, seen) = (Hit::Found(Some(pick)), &mut tried.seen);
+                assert_eq!(seen.bar.tells(on), pick != Pick::Account, "{n} {i}");
+                if let Some(says) = seen.bar.sign_says(on) {
+                    seen.bar.peek(&seen.engine, &seen.painter, Some((on, says)), &[])?;
+                    let tip = seen.bar.peek.as_ref().unwrap().at;
+                    assert!(tip.y + tip.h <= glass.y + glass.h + at.y && tip.x < glass.x + at.x + at.w && tip.x + tip.w > glass.x + at.x, "{n} {i}");
+                }
                 if i == 1 {
                     crate::bar::seen::looked_at(&tried.seen, &format!("foot-lit-{n}"))?;
                 }

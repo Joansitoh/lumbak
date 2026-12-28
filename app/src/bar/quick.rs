@@ -2038,6 +2038,24 @@ pub(super) mod tests {
         looked_at(&t, "brief-widgets")
     }
 
+    /// The buttons with only their sign say what they are for, over the button; and what has its name on it says nothing more.
+    #[test]
+    fn a_button_with_only_a_sign_says_what_it_is_for() -> Result<()> {
+        let mut t = open(Settings::default(), 1.5, (1000, 1300))?;
+        tell(&mut t, 3)?;
+        for spot in [Spot::Edit(true), Spot::Settings, Spot::Lock, Spot::Leaving] {
+            let on = Hit::Quick(spot, 0.0);
+            let (says, button) = (t.bar.sign_says(on).unwrap(), t.bar.sign_at(on).unwrap());
+            assert!(t.bar.tells(on) && t.bar.hit(button.x + 5.0, button.y + 5.0).map(Bar::tip_of) == Some(on));
+            t.bar.peek(&t.engine, &t.painter, Some((on, says)), &[])?;
+            let at = t.bar.peek.as_ref().unwrap().at;
+            assert!(at.y + at.h <= button.y && at.x < button.x + button.w && at.x + at.w > button.x, "{spot:?}");
+        }
+        looked_at(&t, "tip-of-a-button")?;
+        assert!([Hit::Quick(Spot::Tile(Tile::Network), 0.0), Hit::Quick(Spot::Volume, 0.0), Hit::Quick(Spot::Leave(1), 0.0)].iter().all(|on| !t.bar.tells(*on)));
+        Ok(())
+    }
+
     #[test]
     fn with_neither_kind_of_tile_there_is_no_pencil() -> Result<()> {
         told(&Settings { quick_sections: vec![Section::Sliders, Section::Foot], ..Settings::default() }, |bar, tell| {

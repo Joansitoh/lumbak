@@ -682,6 +682,20 @@ impl Open {
         self.glass.as_ref().map_or(Ok(()), |glass| glass.look(screen, look))
     }
 
+    /// Where that button of the foot is, down from the glass's foot; whether all the apps show; and whether the foot has the ways
+    /// of leaving.
+    pub fn door(&self, pick: Pick) -> Option<Shape> {
+        self.doors.iter().find(|d| d.1 == pick).map(|d| d.0)
+    }
+
+    pub fn all_show(&self) -> bool {
+        self.all
+    }
+
+    pub fn leaving(&self) -> bool {
+        self.leaving
+    }
+
     /// What it is part of.
     pub fn panel(&self) -> Panel {
         if self.glass.is_some() { Panel::Start } else { Panel::Home }
