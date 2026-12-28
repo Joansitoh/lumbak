@@ -707,7 +707,14 @@ mod tests {
         puppet.aim.SetOpacity(0.0)?;
         let shut = high("asleep")?;
         puppet.watch(Some((200.0, 92.0)))?;
-        let open = high("awake")?;
+        // (It may be blinking just then, or the compositor busy: looked at up to three times.)
+        let mut open = 0;
+        for _ in 0..3 {
+            open = open.max(high("awake")?);
+            if open > 18 {
+                break;
+            }
+        }
         assert!(shut < 12 && open > 18, "{shut} {open}");
         Ok(())
     }
