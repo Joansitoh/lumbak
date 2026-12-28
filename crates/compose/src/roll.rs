@@ -2,7 +2,9 @@
 //! Windows moves a strip; nothing is painted for it.
 use crate::glass::move_all;
 use crate::{Painter, Shape, Surface, effect, fill};
+use lumbak_core::spring::Motion;
 use std::cell::{Cell, RefCell};
+use std::time::Instant;
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
 use crate::rise::slowly;
 use windows::UI::Color;
@@ -83,7 +85,7 @@ impl View {
             Some(fade) => fade.layer.Children()?.InsertAtTop(&visual)?,
             None => self.visual.Children()?.InsertAtTop(&visual)?,
         }
-        Ok(Roll { visual, to: Cell::new(0.0), aside: false })
+        Ok(Roll { visual, to: Cell::new(0.0), way_to: Cell::new(Motion::rest(0.0)), aside: false })
     }
 
     /// `roll`, the strip that is there now, is `long` px and `shown` of them show: past an end where there is more of it, it fades in the last
@@ -169,6 +171,8 @@ impl Drop for View {
 pub struct Roll {
     visual: SpriteVisual,
     to: Cell<f32>,
+    /// The model of the spring that takes it there.
+    way_to: Cell<Motion>,
     aside: bool,
 }
 
@@ -187,10 +191,16 @@ impl Roll {
         self.to.get()
     }
 
+    /// How far down it is by now, on its way or not. (Not while it [glides](Roll::glide).)
+    pub fn now(&self) -> f32 {
+        self.way_to.get().value(Instant::now())
+    }
+
     /// Have `down` px of it over the view's top at once: a strip that comes in the place of another, or another thing
     /// on the same one.
     pub fn put(&self, down: f32) -> Result<()> {
         self.to.set(down);
+        self.way_to.set(Motion::rest(down));
         let (x, y) = if self.aside { (-down, 0.0) } else { (0.0, -down) };
         self.visual.SetOffset(Vector3 { X: x, Y: y, Z: 0.0 })?;
         // (And over the spring that was taking it elsewhere, as `crate::rest` does.)
@@ -206,6 +216,9 @@ impl Roll {
         if self.to.replace(down) == down {
             return Ok(());
         }
+        let mut motion = self.way_to.get();
+        motion.go(Instant::now(), down, 1.0, 0.045);
+        self.way_to.set(motion);
         let spring = self.visual.Compositor()?.CreateSpringScalarAnimation()?;
         spring.SetFinalValue(&PropertyValue::CreateSingle(-down)?.cast::<IReference<f32>>()?)?;
         spring.SetDampingRatio(1.0)?;
@@ -220,6 +233,7 @@ impl Roll {
     /// The same in `ms`, slowing down all the way, as what is [cut](View::cut) does.
     pub fn glide(&self, down: f32, ms: i64) -> Result<()> {
         self.to.set(down);
+        self.way_to.set(Motion::rest(down));
         self.visual.StartAnimation(self.way(), &slowly(&self.visual.Compositor()?, -down, ms)?)
     }
 }

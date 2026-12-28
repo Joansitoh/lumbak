@@ -244,7 +244,6 @@ impl Bar {
         }
         match spot {
             Spot::Tile(Tile::Mail) => return Some(say("Mail", "Correo")),
-            Spot::Vault(act) => return act.called(),
             Spot::Clear => return Some(say("Clear all", "Borrar todas")),
             Spot::Settings => return Some(say("Notification settings", "Ajustes de notificaciones")),
             _ => {}

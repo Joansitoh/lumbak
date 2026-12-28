@@ -2758,7 +2758,7 @@ fn run() -> Result<()> {
                         Some(on @ (Hit::Quick(..) | Hit::Found(_))) => (bar.sign_says(on).unwrap_or_default().to_string(), None),
                         Some(on @ Hit::Talk(key)) if bar.tells(on) => (talks.name(key), None),
                         Some(on @ Hit::Home(Spot::Own)) if bar.tells(on) => (mind.own.as_ref().map(|own| own.1.tip.clone()).unwrap_or_default(), None),
-                        Some(Hit::Home(spot)) => (bar.said_of(spot).unwrap_or_default().to_string(), None),
+                        Some(on @ Hit::Home(spot)) if bar.tells(on) => (bar.said_of(spot).unwrap_or_default().to_string(), None),
                         Some(Hit::Start) => (say("Start", "Inicio").to_string(), None),
                         _ => (String::new(), None),
                     };

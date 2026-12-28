@@ -188,6 +188,30 @@ impl Piece {
         self.size(times * old.times.borrow().value(now), 1.0, swing)
     }
 
+    /// How big it is now, of its own size, wherever the spring has it.
+    pub fn sized(&self) -> f32 {
+        self.times.borrow().value(Instant::now())
+    }
+
+    /// Where it is now, wherever the springs have it: from the stand's left, and its top over the foot.
+    pub fn now(&self) -> (f32, f32) {
+        let now = Instant::now();
+        (self.x.borrow().1.value(now), self.up.borrow().1.value(now))
+    }
+
+    /// What holds it is somewhere else at once, and it `by` px further up in it: on the screen it goes on as it was, still or on its way.
+    pub fn shift(&self, by: f32) -> Result<()> {
+        let ((x, across), (to, motion)) = (*self.x.borrow(), &mut *self.up.borrow_mut());
+        *to += by;
+        if !motion.moving(Instant::now()) && !across.moving(Instant::now()) {
+            *motion = Motion::rest(*to);
+            return self.surface.put(x, -*to);
+        }
+        motion.shift(by);
+        let visual = self.surface.visual();
+        visual.StartAnimation(h!("Offset.Y"), &Swing::like(motion.feel()).spring(&visual.Compositor()?, motion, *to, -1.0)?)
+    }
+
     /// How far over the foot its top is, or is going to be.
     pub fn goes_up(&self) -> f32 {
         self.up.borrow().0

@@ -1340,6 +1340,11 @@ impl Bar {
         } {
             told.push((dim.measure(&said)?, said));
         }
+        // Whether the passwords are open: a padlock, before the words that say so, or in the corner its arrow isn't in.
+        let lock = if one == Tile::Vault && added && keys.is_none() { self.quick.vault.lock.and_then(subview::vault::Locked::sign) } else { None };
+        let (lw, lh) = lock.map_or(Ok((0.0, 0.0)), |of| mark.measure(of))?;
+        let beside = if tells && lock.is_some() && !told.is_empty() { (lw + px(5.0)).round() } else { 0.0 };
+        told.iter_mut().for_each(|(size, _)| size.0 += beside);
         let views = q.state.views(one);
         let opens = match q.state.does(one) {
             _ if !added => Some(PLUS),
@@ -1370,8 +1375,12 @@ impl Bar {
         let named = if name.is_empty() { Place { h: nh, ..face.sign } } else { face.name };
         let signs = [put(face.sign, 0.0), put(named, 0.0)];
         let rest = |dc: &Context| -> Result<()> {
-            dim.draw(dc, &state, face.state.x, face.state.y, face.state.w)?;
+            dim.draw(dc, &state, face.state.x + beside, face.state.y, face.state.w - beside)?;
             let mid = style::arrow_at(style, tiles, Shape { x: 0.0, y: 0.0, ..at });
+            if let Some(of) = lock {
+                let (x, y) = if beside > 0.0 { (face.state.x, face.state.y + (told.1 - lh) / 2.0) } else { (at.w - mid.0 - lw / 2.0, mid.1 - lh / 2.0) };
+                mark.tinted(dim.colour()).draw(dc, of, x.round(), y.round(), f32::MAX)?;
+            }
             match (&badge, opens) {
                 (Some(many), _) => self.mail_badge(dc, many, (at.w - px(5.0), px(5.0))),
                 (_, Some(of)) => {
@@ -1384,7 +1393,7 @@ impl Bar {
         };
         let inks = [&glyph, &names, &dim].map(|pen| { let c = pen.colour(); u32::from_be_bytes([c.A, c.R, c.G, c.B]) });
         let room = if tells { face.name.w } else { 0.0 };
-        let said = [format!("{what}{}", inks[0]), format!("{name}{}{tells}{room}", inks[1]), format!("{:?}{state}{badge:?}{opens:?}{}{}{}", tiles.form, inks[2], if tells { at.w } else { 0.0 }, at.h)];
+        let said = [format!("{what}{}", inks[0]), format!("{name}{}{tells}{room}", inks[1]), format!("{:?}{state}{lock:?}{badge:?}{opens:?}{}{}{}", tiles.form, inks[2], if tells { at.w } else { 0.0 }, at.h)];
 
         // (It is the one there was in another shape, if it was in one.)
         let key = |form| Key::Tile(one, form);

@@ -8,6 +8,7 @@ pub(super) fn says(bar: &Bar, tile: Tile) -> Vec<String> {
         Tile::Mail => mail(!bar.chosen.mail_boxes.is_empty(), bar.quick.mail.count(), bar.quick.mail.newest()),
         Tile::Notes => notes(crate::desk::about()),
         Tile::Agenda => agenda(crate::plan::next().map(|(day, item)| (day, item.minute, item.text))),
+        Tile::Vault => bar.quick.vault.lock.map(|lock| lock.says().into()).into_iter().collect(),
         Tile::Calc => calc(&bar.quick.calc, &crate::lang::numbers()),
         // (The PC's name, of 15 letters at most, which Windows gave lumbak as it began.)
         Tile::Settings => std::env::var("COMPUTERNAME").into_iter().collect(),

@@ -609,6 +609,7 @@ impl Bar {
     /// Drop what has gone. The loop calls it when `TIDY` fires.
     pub fn tidy(&mut self) {
         self.gone.clear();
+        self.quick.vault.tidies();
         self.still();
         self.tidy_risen();
         self.unveil();
@@ -822,6 +823,9 @@ impl Bar {
             self.notice_away()?;
         }
         if self.open != to {
+            if matches!(self.peek, Some(Peek { on: Hit::Quick(..), .. })) {
+                self.peek_away()?;
+            }
             self.draft = None;
             if let Some(panel) = to {
                 self.comes_from(panel)?;

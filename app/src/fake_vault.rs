@@ -16,7 +16,7 @@ const CODE: &str = "123456";
 const TAKES: Duration = Duration::from_millis(700);
 
 /// An invented vault, open.
-pub struct Kept(Vec<Entry>);
+pub struct Kept(pub Vec<Entry>);
 
 impl Held for Kept {
     fn entries(&self) -> &[Entry] { &self.0 }

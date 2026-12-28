@@ -495,7 +495,12 @@ impl Bar {
         if first { body.roll.put(to)? } else { body.roll.go(to)? }
         body.view.fades(&body.roll, body.long, shown, soft)?;
         let spots = self.subview_spots();
-        self.quick_settle(Told { spots, own: high, high, ..told })
+        self.quick_settle(Told { spots, own: high, high, ..told })?;
+        // (A key that is there no more isn't told of.)
+        if matches!(self.peek, Some(Peek { on: on @ Hit::Quick(..), .. }) if self.sign_at(on).is_none()) {
+            self.peek_away()?;
+        }
+        Ok(())
     }
 
     /// Where what rolls starts: under the head, and what of the mail or of the passwords stays with it.

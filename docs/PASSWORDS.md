@@ -99,6 +99,10 @@ the page knows. Until something real takes that place it is `Nobody`: nothing is
 - *A vault being connected has the id 0*, until it opens under one of its own. When its page is left half way it is told `Forget`.
 - *An entry is open to the page* only as long as its vault says `held`. What the page keeps of it is which one it is, never what it says: names are painted from the vault, and a
   secret is opened to be painted or copied, and dropped there.
+- *The tile* has a padlock (`Locked`): closed while each vault wants the master password or Hello, open with one that is open, and none with no vault. It is all that is known of the vaults with the
+  page shut: neither how many there are nor what they are called.
+- *Between the list and an entry* its circle and its name go from one shape to the other, on the same spring both ways, and the rest fades. Turned round half way they go on from where they are and as big
+  as they are (`Piece::now`, `sized`): the ones on their way back are kept until they get there (`Desk::homing`), and go at once when a vault locks.
 - *What is typed as a password* is in a `Field::secret`: dots, never given out, emptied as it is handed over and as the page goes. Pasting puts it in that line and no other.
 - *What is copied* goes by `copy_secret` in a thread of its own, which clears it 30 s after though the panel is shut. Only a user, or a field of one's own that isn't hidden, goes by the common way.
 - *A shown value* is the only one, and hides after 10 s.

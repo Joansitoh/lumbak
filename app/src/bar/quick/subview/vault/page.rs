@@ -17,6 +17,9 @@ const WORDS: f32 = 56.0;
 const FACE: f32 = 40.0;
 const TITLE: f32 = 15.0;
 const LESS: [f32; 2] = [CIRCLE / FACE, 13.0 / TITLE];
+/// When a row's own begin to come under what went back to it, a hair from its place by then, and how long they take, ms (`Surface::fade`).
+const LANDS: u32 = THERE + 70;
+const COMES: u32 = 120;
 /// What an entry has: each with its name over it; the code; and a key at their end.
 const FIELD: f32 = 50.0;
 const CODED: f32 = 62.0;
@@ -290,12 +293,15 @@ impl Bar {
             Some(was) if lists && was.page == Page::Item => row(&laying.parts, was.open),
             _ => None,
         };
-        let (at, shift) = (if paged.is_some_and(|was| was.page == Page::List) { from } else { desk.at }, if paged.is_some() { to - from } else { 0.0 });
-        if paged.is_some() {
-            // (What was there stays where it is seen, though the strip under it is at another place.)
-            for p in laying.old.iter().chain(laying.parts.iter().filter(|p| !p.new)) {
-                p.piece.hold(p.piece.goes_across(), p.piece.goes_up() - shift)?;
+        // (The strip may still be rolling: what is seen is where it is by now.)
+        let (at, shift) = (if paged.is_some_and(|was| was.page == Page::List) { from } else { desk.at }, if paged.is_some() { to - body.roll.now() } else { 0.0 });
+        if paged.is_some() && shift != 0.0 {
+            // (What was there stays where it is seen, or goes on its way, though the strip under it is at another place.)
+            for p in laying.old.iter().chain(laying.parts.iter().filter(|p| !p.new)).chain(&desk.homing) {
+                p.piece.shift(-shift)?;
             }
+        }
+        if paged.is_some() {
             body.roll.put(to)?;
             self.quick.point(None)?;
         } else if !rolls {
@@ -319,9 +325,15 @@ impl Bar {
                 _ => p.piece.surface.enter_after(40, 0.0, 0.0)?,
             }
         }
+        // (Those of another entry that were on their way to its row are let go of.)
+        let homing = if paged.is_some() { std::mem::take(&mut self.quick.vault.homing) } else { Vec::new() };
         if let Some(n) = travels.filter(|_| shows) {
             let (row, page, y) = if into { (&old[n], &there, old[n].at.y + shift) } else { (&there[n], &old, there[n].at.y) };
-            self.vault_travels(stand, (row, y), page, into)?;
+            self.vault_travels(stand, (row, y), (page, &homing), into)?;
+        }
+        for p in homing {
+            leave_in(p.piece.surface.visual(), 1)?;
+            self.bin(p);
         }
         if let Some(slot) = self.quick.vault.shakes.take()
             && let Some(p) = there.iter().find(|p| p.key == key(Bit::Slot(slot)))
@@ -341,6 +353,11 @@ impl Bar {
                     leave_in(p.piece.surface.visual(), GOES)?;
                 } else if travels.is_none() || paged.is_none() {
                     p.piece.surface.leave()?;
+                } else if !into {
+                    // (On its way to its row: the entry opened again meanwhile takes it back from wherever it is. Kept as long as `bin` keeps things.)
+                    tidy_soon();
+                    self.quick.vault.homing.push(p);
+                    continue;
                 }
                 self.bin(p);
             }
@@ -350,8 +367,8 @@ impl Bar {
     }
 
     /// The circle and the name of an entry go from its row, whose top is at `y`, to its page; or back from there, and then the row's own take
-    /// their place.
-    fn vault_travels(&self, stand: &Stand, (row, y): (&Part, f32), page: &[Part], into: bool) -> Result<()> {
+    /// their place. Turned round half way they go on from where they are: `homing` are those that were still going back.
+    fn vault_travels(&self, stand: &Stand, (row, y): (&Part, f32), (page, homing): (&[Part], &[Part]), into: bool) -> Result<()> {
         let (places, swing) = (self.vault_places(row.at)?, Swing::alone());
         let all = stand.visual().Children()?;
         for p in page {
@@ -365,21 +382,25 @@ impl Bar {
             all.Remove(p.piece.surface.visual())?;
             all.InsertAtTop(p.piece.surface.visual())?;
             if into {
-                p.piece.put(x, up)?;
-                p.piece.size(less, 1.0, swing)?;
+                match homing.iter().find(|was| was.key == p.key) {
+                    Some(was) => p.piece.takes(&was.piece, 1.0, swing)?,
+                    None => p.piece.put(x, up).and_then(|()| p.piece.size(less, 1.0, swing))?,
+                }
                 p.piece.go(p.at.x, -p.at.y, swing)?;
             } else {
-                p.piece.size(1.0, less, swing)?;
+                p.piece.size(p.piece.sized(), less, swing)?;
                 p.piece.go(x, up, swing)?;
-                p.piece.surface.fade_after(THERE, 0.0)?;
+                // (Once the row's own is there under it: with both half seen at once it would blink.)
+                p.piece.surface.fade_after(LANDS + COMES, 0.0)?;
             }
         }
         let Inside::Entry(words, ..) = &row.inside else { return Ok(()) };
         if into {
-            return words.visual().SetOpacity(0.0);
+            // (By a fade of nothing: over the one that brought them, a value that is set may be lost.)
+            return leave_in(words.visual(), 1);
         }
         words.visual().SetOpacity(0.0)?;
-        words.fade_after(THERE, 1.0)
+        words.fade_after(LANDS, 1.0)
     }
 
     /// Where in an entry's row its circle, its name and its user are.
@@ -503,6 +524,8 @@ impl Bar {
         let [circle, name, user] = self.vault_places(shape)?;
         let copied = self.quick.vault.copied.filter(|copied| copied.tag == Some(at.tag));
         let part = laying.piece(key(Bit::Row(at.tag, many)), Shape { w: 1.0, h: 1.0, ..shape }, |_| Ok(()))?;
+        // (Nothing is painted on the piece itself, but where its words are goes by how big the row is.)
+        part.at = shape;
         if part.new {
             let words = Surface::new(painter, shape.w as u32, shape.h as u32)?;
             words.paint(|dc| {

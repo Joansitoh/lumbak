@@ -2,7 +2,11 @@ use super::super::tests::{has, open, tell};
 use super::*;
 use crate::bar::seen::{Seen as Shot, looked_at};
 use crate::fake_vault::Fake;
+use lumbak_compose::{Shot as Frame, shots};
 use lumbak_core::settings::{Language, Look, Settings};
+
+mod moves;
+mod tile;
 
 /// A bar with the passwords open, as the loop has it, and made-up managers.
 struct Trial {

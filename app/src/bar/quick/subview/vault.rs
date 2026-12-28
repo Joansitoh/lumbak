@@ -262,6 +262,47 @@ struct Laid {
     open: Option<u64>,
 }
 
+/// How the user's vaults are, all of them: nothing of what they are called or have.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::bar) enum Locked {
+    /// There are none.
+    None,
+    /// Each wants the master password, or Windows Hello.
+    All,
+    /// At least one is open.
+    No,
+}
+
+impl Locked {
+    fn of(told: &[Vault]) -> Locked {
+        if told.iter().any(|one| one.held.is_some()) {
+            Locked::No
+        } else if told.iter().any(|one| one.id != 0 && (one.stage != Stage::Nothing || one.fail.is_some())) {
+            Locked::All
+        } else {
+            Locked::None
+        }
+    }
+
+    /// The padlock the tile has.
+    pub(in crate::bar::quick) fn sign(self) -> Option<&'static str> {
+        match self {
+            Locked::None => None,
+            Locked::All => Some("\u{E72E}"),
+            Locked::No => Some("\u{E785}"),
+        }
+    }
+
+    /// And what it says, if it is wide.
+    pub(in crate::bar::quick) fn says(self) -> &'static str {
+        match self {
+            Locked::None => crate::say("Connect", "Conectar"),
+            Locked::All => crate::say("Locked", "Cerradas"),
+            Locked::No => crate::say("Open", "Abiertas"),
+        }
+    }
+}
+
 /// What the subview has, while it is open.
 pub(in crate::bar) struct Desk {
     page: Page,
@@ -305,6 +346,10 @@ pub(in crate::bar) struct Desk {
     seeks: bool,
     rolls: bool,
     trail: Option<(page::Span, f32, Instant)>,
+    /// The circle and the name of the entry that was left, on their way to its row; gone a moment after (`Bar::tidy`).
+    homing: Vec<Part>,
+    /// How they all are, for the tile, which says it with the page shut too: none, before anybody has told.
+    pub(in crate::bar::quick) lock: Option<Locked>,
     /// What the pill offers, which is of use though the page is shut: the entry whose password was copied, and its digits.
     offer: Option<At>,
     pub pill: Option<Secret>,
@@ -349,6 +394,8 @@ impl Default for Desk {
             seeks: false,
             rolls: false,
             trail: None,
+            homing: Vec::new(),
+            lock: None,
             offer: None,
             pill: None,
             veiled: false,
@@ -380,7 +427,12 @@ impl Desk {
         if !self.heard && self.told.is_empty() && self.laid.is_none() {
             return;
         }
-        *self = Desk { long: self.long, epoch: self.epoch, n: self.n, offer: self.offer, pill: self.pill.take(), veiled: self.veiled, fades: self.fades, #[cfg(test)] time: self.time, ..Desk::default() };
+        *self = Desk { long: self.long, epoch: self.epoch, n: self.n, offer: self.offer, pill: self.pill.take(), homing: std::mem::take(&mut self.homing), lock: self.lock, veiled: self.veiled, fades: self.fades, #[cfg(test)] time: self.time, ..Desk::default() };
+    }
+
+    /// What was going back to its row has got there.
+    pub fn tidies(&mut self) {
+        self.homing.clear();
     }
 
     /// The user's own: not the one that is being connected.
@@ -604,6 +656,7 @@ impl Desk {
             let open: Vec<(u32, &[Item])> = self.told.iter().filter_map(|one| Some((one.id, one.held.as_ref()?.entries()))).collect();
             self.index = Index::new(&open, &SEED);
             self.epoch = self.epoch.wrapping_add(1);
+            self.homing.clear();
             self.search();
             let index = &self.index;
             self.open = self.open.and_then(|open| Some(Opened { at: index.still(open.at)?, ..open }));
@@ -848,6 +901,8 @@ impl Seen {
             vaults.used();
             due.tell = true;
         }
+        // (A bar just made, whose tile doesn't know yet.)
+        due.tell |= bars.iter().any(|bar| bar.quick.vault.lock.is_none());
         let mut rings: Vec<Duration> = Vec::new();
         for bar in bars.iter_mut().filter(|bar| bar.vaulting()) {
             let desk = &mut bar.quick.vault;
@@ -945,12 +1000,13 @@ impl Bar {
 
     /// How the vaults are now, to be shown the next time the panel is told how things are.
     pub fn vaults(&mut self, vaults: &dyn Holds) {
+        let (told, desk) = (vaults.told(), &mut self.quick.vault);
+        desk.lock = Some(Locked::of(&told));
         if self.quick.view != Some(Tile::Vault) {
             return;
         }
-        let desk = &mut self.quick.vault;
         let slot = desk.form.on;
-        desk.hear(vaults.told());
+        desk.hear(told);
         let mut pasted = PASTED.lock().unwrap_or_else(PoisonError::into_inner);
         // (For another line it came too late, and isn't kept.)
         if let Some((_, text)) = pasted.take().filter(|(of, _)| *of == slot)
