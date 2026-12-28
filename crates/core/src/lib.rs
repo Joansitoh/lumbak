@@ -77,5 +77,6 @@ pub mod toast;
 pub mod todo;
 pub mod update;
 pub mod usual;
+pub mod vault;
 pub mod waves;
 pub mod wins;

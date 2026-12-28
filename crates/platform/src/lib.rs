@@ -12,6 +12,7 @@ pub mod brightness;
 pub mod buttons;
 pub mod calls;
 pub mod clipboard;
+pub mod cng;
 pub mod colours;
 pub mod desks;
 pub mod devices;

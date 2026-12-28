@@ -17,6 +17,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Editing the Start menu looks like editing the quick settings: the blocks to add are boxes with their icon, and the templates turn one by one and show on the menu at once.
 - With liquid glass, notifications, panels and Alt + Tab open and close smoothly on fast monitors.
 - lumbak's own notifications (a timer, a reminder, a colour copied) show its logo.
+- A code copied from a notification stays out of Windows' clipboard history and of your other PCs, and is cleared from the clipboard after 30 seconds.
 
 ### Fixed
 

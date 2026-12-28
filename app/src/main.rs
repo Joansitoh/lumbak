@@ -851,13 +851,17 @@ fn pretend_away(spot: Spot) {
 /// The code of notification `id` goes to the clipboard, and its card says so once it is there. In a trial the user's stays
 /// as it is.
 fn copy(id: u32, code: String, pretend: bool) {
+    let told = move || unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_COPIED, WPARAM(0), LPARAM(id as isize)) };
     std::thread::spawn(move || {
         if pretend {
             eprintln!("would copy a code");
-        } else if lumbak_platform::clipboard::copy(&code).is_err() {
-            return;
+            return told();
         }
-        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_COPIED, WPARAM(0), LPARAM(id as isize)) };
+        // (It says who the user is for a while: out of Windows' history, and gone as soon as it is of no use.)
+        let Ok(number) = lumbak_platform::clipboard::copy_secret(&code) else { return };
+        told();
+        std::thread::sleep(Duration::from_secs(lumbak_core::vault::COPIED));
+        lumbak_platform::clipboard::forget(number);
     });
 }
 
@@ -1474,6 +1478,8 @@ fn patience(failed: &mut Vec<Instant>, now: Instant) -> Option<u32> {
 /// Windows' banners, tray and taskbar back, if we took them. Two seconds each at most: past that the guard
 /// puts the banners and the taskbar back.
 fn give_back() {
+    // (Nor does a password of ours stay in the clipboard.)
+    taskbar::within(Duration::from_secs(1), lumbak_platform::clipboard::forget_all);
     if let Some(dir) = TAKEN.get() {
         taskbar::within(Duration::from_secs(2), || _ = banners::restore(dir));
         taskbar::within(Duration::from_secs(2), || tray::stop(dir));
