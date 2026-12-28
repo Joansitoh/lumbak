@@ -136,6 +136,7 @@ impl List {
         // (The one chosen in the middle, if there are more than fit.)
         let middle = row(on, w, scale).y - ((h - px(HIGH)) / 2.0).round();
         list.roll.put(middle.clamp(0.0, list.most))?;
+        list.view.fades(&list.roll, whole, h, px(18.0))?;
         list.thumb.put(list.bar())?;
         list.light()?;
         // (From the side the button is on.)

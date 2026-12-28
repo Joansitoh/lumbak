@@ -156,7 +156,13 @@ impl Inside {
     fn takes(&mut self, long: f32) -> Result<()> {
         self.long = long;
         let most = (long - self.size.1).max(0.0);
-        if self.roll().to() > most { self.roll().go(most) } else { Ok(()) }
+        if self.roll().to() > most { self.roll().go(most)? }
+        self.fades()
+    }
+
+    fn fades(&self) -> Result<()> {
+        // (No more than a line of it.)
+        self.view.fades(self.roll(), self.long, self.size.1, (self.size.1 / 6.0).min(22.0).round())
     }
 }
 
@@ -872,6 +878,9 @@ impl Bar {
             grid.roll.go(most)?;
         }
         open.room = frame.room;
+        if list == List::Blocks {
+            open.view.fades(&grid.roll, grid.high(), frame.room.high, self.px(super::start::SOFT))?;
+        }
         let line = (frame.room.wide - self.px(NAME) - self.px(PAD)) as u32;
         if held.is_none() && open.line.surface.size().0 != line {
             open.line.surface.resize(line, self.px(FIELD) as u32)?;
@@ -1033,6 +1042,7 @@ impl Bar {
             let tile = &mut grid.tiles[i];
             tile.frame.visual().Children()?.InsertAbove(view.visual(), tile.ground.visual())?;
             let new = Inside { has, off, size, long, told, view };
+            new.fades()?;
             if let Some(old) = tile.inside.replace(new) {
                 leave(old.view.visual())?;
                 self.bin(old);
@@ -1059,7 +1069,7 @@ impl Bar {
             self.stock_in(painter, start, page, room.high, was, true)?;
         }
         gone.into_iter().for_each(|thing| self.bin(thing));
-        Ok(())
+        grid.tiles.iter().filter_map(|tile| tile.inside.as_ref()).try_for_each(Inside::fades)
     }
 
     /// The menu is made again on the glass it is in, one through the other: with those blocks, or as it comes.

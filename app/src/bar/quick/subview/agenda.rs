@@ -270,6 +270,7 @@ impl Bar {
         }
         let to = rolled(to, 0.0, board.list.long, room);
         if was { board.list.roll.go(to)? } else { board.list.roll.put(to)? }
+        board.list.view.fades(&board.list.roll, board.list.long, room, px(super::SOFT))?;
         for (n, item) in items.iter().enumerate() {
             let at = Shape { x: 0.0, y: px(ROW) * n as f32, w: inside, h: px(ROW), r: px((self.rounded() - LIP).max(0.0)) * soft };
             if board.list.near(at.y, at.h) {

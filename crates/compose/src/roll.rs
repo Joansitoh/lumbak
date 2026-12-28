@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
 use crate::rise::slowly;
 use windows::UI::Color;
-use windows::UI::Composition::{CompositionGraphicsDevice, CompositionPropertySet, CompositionStretch, Compositor, InsetClip, LayerVisual, SpriteVisual, Visual};
+use windows::UI::Composition::{CompositionGraphicsDevice, CompositionPropertySet, CompositionStretch, CompositionSurfaceBrush, Compositor, InsetClip, LayerVisual, SpriteVisual, Visual};
 use windows::core::{HSTRING, Interface, Param, Result, h};
 use windows_numerics::{Vector2, Vector3};
 
@@ -26,7 +26,24 @@ struct Fade {
     /// "m": how far its strip can roll. "s": how much of it shows.
     props: CompositionPropertySet,
     told: Cell<(f32, f32)>,
+    /// Where each mask is laid, and the strip that they follow.
+    inks: [(CompositionSurfaceBrush, String); 2],
+    of: SpriteVisual,
     _mask: Surface,
+}
+
+impl Fade {
+    fn follow(&mut self, view: &View, roll: &Roll) -> Result<()> {
+        self.of = roll.visual.clone();
+        for (ink, at) in &self.inks {
+            let e = view.comp.CreateExpressionAnimationWithExpression(&HSTRING::from(at))?;
+            e.SetReferenceParameter(h!("r"), &self.of)?;
+            e.SetReferenceParameter(h!("c"), &view.clip)?;
+            e.SetReferenceParameter(h!("p"), &self.props)?;
+            ink.StartAnimation(h!("Offset"), &e)?;
+        }
+        Ok(())
+    }
 }
 
 impl View {
@@ -69,7 +86,7 @@ impl View {
         Ok(Roll { visual, to: Cell::new(0.0), aside: false })
     }
 
-    /// `roll`, its only strip, is `long` px and `shown` of them show: past an end where there is more of it, it fades in the last
+    /// `roll`, the strip that is there now, is `long` px and `shown` of them show: past an end where there is more of it, it fades in the last
     /// `soft` px. How much is how far it has rolled, up to all of it, so the fade comes and goes with the strip and nothing of ours
     /// runs for it. It costs nothing until something is longer than its place.
     pub fn fades(&self, roll: &Roll, long: f32, shown: f32, soft: f32) -> Result<()> {
@@ -82,6 +99,9 @@ impl View {
             Some(fade) => fade,
             none => none.insert(self.faded(roll, soft)?),
         };
+        if fade.of != roll.visual {
+            fade.follow(self, roll)?;
+        }
         if fade.told.replace((most, shown)) != (most, shown) {
             fade.props.StartAnimation(h!("m"), &slowly(&self.comp, most, 160)?)?;
         }
@@ -111,25 +131,24 @@ impl View {
         // (Each is solid over all the view where the other is at work.)
         let head = format!("Clamp(-r.Offset.Y, 0, {soft}) - {soft}");
         let foot = format!("{} - c.BottomInset + {soft} - Clamp(p.m + r.Offset.Y, 0, {soft}) - {all}", self.size.Y);
-        for (name, at) in [(h!("left"), head), (h!("right"), foot)] {
+        let ink = |name: &HSTRING, at: String| -> Result<(CompositionSurfaceBrush, String)> {
             let ink = self.comp.CreateSurfaceBrushWithSurface(&mask.surface)?;
             ink.SetStretch(CompositionStretch::None)?;
             ink.SetHorizontalAlignmentRatio(0.0)?;
             ink.SetVerticalAlignmentRatio(0.0)?;
             ink.SetScale(Vector2 { X: WIDE.1, Y: 1.0 })?;
-            let e = self.comp.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector2({}, {at})", -WIDE.0 * WIDE.1 / 2.0)))?;
-            e.SetReferenceParameter(h!("r"), &roll.visual)?;
-            e.SetReferenceParameter(h!("c"), &self.clip)?;
-            e.SetReferenceParameter(h!("p"), &props)?;
-            ink.StartAnimation(h!("Offset"), &e)?;
             masked.SetSourceParameter(name, &ink)?;
-        }
+            Ok((ink, format!("Vector2({}, {at})", -WIDE.0 * WIDE.1 / 2.0)))
+        };
+        let inks = [ink(h!("left"), head)?, ink(h!("right"), foot)?];
         layer.SetSize(self.size)?;
         layer.SetEffect(&masked)?;
         let held = self.visual.Children()?;
         move_all(&held, &layer.Children()?)?;
         held.InsertAtTop(&layer)?;
-        Ok(Fade { layer, props, told: Cell::new((0.0, 0.0)), _mask: mask })
+        let mut fade = Fade { layer, props, told: Cell::new((0.0, 0.0)), inks, of: roll.visual.clone(), _mask: mask };
+        fade.follow(self, roll)?;
+        Ok(fade)
     }
 
     /// One that rolls sideways: all that is said of how far down it is, is how far to the right.
@@ -244,6 +263,15 @@ mod tests {
             assert_eq!((a(1) > 250, a(148) > 250), (top, foot), "{down} of {long}: {} {}", a(1), a(148));
             assert!(a(75) > 250 && a(24) > 250 && a(125) > 250 && a(152) == 0, "{down} of {long}");
         }
+        // Another strip in its place: it goes by that one.
+        let next = view.roll()?;
+        let white = Plate::new(&painter, Shape { x: 0.0, y: 0.0, w: 60.0, h: 300.0, r: 0.0 }, Color { A: 255, R: 255, G: 255, B: 255 })?;
+        next.hold(white.visual())?;
+        roll.put(150.0)?;
+        view.fades(&next, 300.0, 150.0, 20.0)?;
+        drop(roll);
+        let shot = crate::shot::seen(&root, 60, 200, 400)?;
+        assert!(shot.at(30, 1)[3] > 250 && shot.at(30, 148)[3] < 60);
         Ok(())
     }
 

@@ -633,6 +633,7 @@ impl Bar {
             to = rolled(to.min(y).max(y + px(NOTE) - room), 0.0, board.list.long, room);
         }
         if board.told { board.list.roll.go(to)? } else { board.list.roll.put(to)? }
+        board.list.view.fades(&board.list.roll, board.list.long, room, px(super::SOFT))?;
         if let Some(n) = open {
             let at = Shape { x: 0.0, y: n as f32 * step, w: inside, h: px(NOTE), r: px(14.0) * soft };
             if board.told && board.note_lit.seen() > 0.0 { board.note_lit.go(at)? } else { board.note_lit.put(at)? }

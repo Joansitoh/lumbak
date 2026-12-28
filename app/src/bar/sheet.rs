@@ -61,6 +61,8 @@ const EDGE: f32 = 28.0;
 const ROW: f32 = 62.0;
 /// The page's name and what it is about: they stay while what is under them rolls.
 const HEAD: f32 = 90.0;
+/// How softly a page ends where there is more of it.
+const SOFT: f32 = 28.0;
 /// A look's card: how high its picture is, and the card.
 const CARD: (f32, f32) = (84.0, 128.0);
 /// One of the two buttons at the top right corner, and from them to the window's edges.
@@ -1936,6 +1938,7 @@ impl Body {
         let lights = [Light::new(painter, &side_there)?, Light::new(painter, &tops)?];
         let page = Page::new(painter, window, &view, &texts, (scale, size), (tab, picked, doing), chosen)?;
         let body = Body { scale, size, texts, marks, lights, thumb, page, view, _tops: tops, names, side: side_there, seek };
+        body.fades()?;
         body.show_thumb()?;
         Ok(body)
     }
@@ -2002,6 +2005,12 @@ impl Body {
     }
 
     /// Roll to have `down` px of the page over its place's top, as far as there is page.
+    /// What goes on past the window's foot, or under its head, fades there.
+    fn fades(&self) -> Result<()> {
+        let shown = self.size.1 - self.px(HEAD);
+        self.view.fades(&self.page.roll, self.page.most + shown, shown, self.px(SOFT))
+    }
+
     fn roll(&mut self, down: f32) -> Result<()> {
         self.page.roll.go(down.clamp(0.0, self.page.most).round())?;
         self.show_thumb()
@@ -2527,6 +2536,7 @@ impl Sheet {
         if std::mem::replace(&mut body.page.most, end - high) != end - high {
             body.roll(body.page.roll.to())?;
         }
+        body.fades()?;
         // (Under a pointer that rests there may be another thing now, or none.)
         if let (true, Some((x, y))) = (pointed, self.pointer) {
             self.hot = body.at(x, y);
@@ -2578,6 +2588,7 @@ impl Sheet {
             part.enter(0.0, way)?;
         }
         let old = std::mem::replace(&mut body.page, new);
+        body.fades()?;
         for part in [&old.head, &old.leaf.back] {
             part.exit(0.0, -way)?;
         }

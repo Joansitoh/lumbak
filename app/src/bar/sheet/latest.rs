@@ -329,7 +329,7 @@ struct Line {
 struct List {
     /// What comes and goes with it all.
     back: Surface,
-    _view: View,
+    view: View,
     roll: Roll,
     lines: Vec<Line>,
     /// How far down it is.
@@ -366,9 +366,10 @@ impl List {
         }
         let thumb = Plate::new(painter, Shape::default(), Color { A: 70, ..WHITE })?;
         back.visual().Children()?.InsertAtTop(thumb.visual())?;
-        let mut list = List { back, _view: view, roll, lines, thumb, size, high: y + px(8.0), scale };
+        let mut list = List { back, view, roll, lines, thumb, size, high: y + px(8.0), scale };
         list.show(painter, ink)?;
         list.thumb.put(list.thumb_at())?;
+        list.view.fades(&list.roll, list.high, list.size.1, px(28.0))?;
         Ok(list)
     }
 

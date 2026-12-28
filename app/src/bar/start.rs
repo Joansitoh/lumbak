@@ -86,6 +86,8 @@ const AIR: f32 = 8.0;
 /// From a row's side to its icon, and to its name; the field's glass and its text are on the same lines.
 const PAD: f32 = 12.0;
 const NAME: f32 = 48.0;
+/// How softly the lists end where there is more of them.
+pub(super) const SOFT: f32 = 28.0;
 /// How long the user's name may be in the foot, by how wide the menu is: it never reaches the ways of leaving.
 const SIGNED: (f32, f32) = (84.0, 180.0);
 const LEAVING: f32 = 356.0;
@@ -1393,6 +1395,9 @@ impl Bar {
     /// from there isn't. How many were painted. `seen`: they come in, for they appear in a list that is
     /// being looked at.
     fn stock(&mut self, painter: &Painter, start: &mut Start, open: &mut Open, was: f32, seen: bool) -> Result<usize> {
+        if open.grid.is_none() || open.page.list != List::Blocks {
+            open.view.fades(&open.page.roll, open.page.long, open.room.high, self.px(SOFT))?;
+        }
         self.stock_in(painter, start, &mut open.page, open.room.high, was, seen)
     }
 
