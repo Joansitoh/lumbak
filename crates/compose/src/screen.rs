@@ -7,7 +7,7 @@ use crate::{Engine, Shape};
 use crate::cloth::Cloth;
 use crate::lens::Lens;
 use lumbak_core::edge::Edge;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use windows::UI::Composition::{ContainerVisual, Visual};
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
@@ -45,6 +45,8 @@ pub struct Screen {
     pub edge: Edge,
     /// What the monitor is known by: whoever makes the bars says it.
     pub id: String,
+    /// The common window that stayed over ours though they were raised (0: none): in one of the layers Windows keeps for itself.
+    beyond: Cell<isize>,
 }
 
 impl Screen {
@@ -127,7 +129,7 @@ impl Screen {
             let root = engine.comp.CreateContainerVisual()?;
             let target = engine.comp.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(showing, false)?;
             target.SetRoot(&root)?;
-            let screen = Screen { showing, input, _target: target, root, lens: RefCell::default(), rect, scale, edge: Edge::Bottom, id: String::new() };
+            let screen = Screen { showing, input, _target: target, root, lens: RefCell::default(), rect, scale, edge: Edge::Bottom, id: String::new(), beyond: Cell::default() };
             screen.reach(&[]);
             Ok(screen)
         }
@@ -237,16 +239,24 @@ impl Screen {
     /// Over everything again, if a common window got above: Windows puts what is always on top behind a full-screen app,
     /// and leaves it there when that one goes.
     pub fn keep_over(&self) {
-        let sunk = |h: HWND| unsafe {
+        self.beyond.set(0);
+        self.still_over();
+    }
+
+    /// The same, for each time the windows change their order. Raising ours changes it too: with one over them that they
+    /// can't pass, that would go round for ever, so that one is tried once.
+    pub fn still_over(&self) {
+        let over = |h: HWND| unsafe {
+            if !IsWindowVisible(h).as_bool() {
+                return 0;
+            }
             let above = std::iter::successors(GetWindow(h, GW_HWNDPREV).ok(), |&h| GetWindow(h, GW_HWNDPREV).ok());
             // (They change as they are read. No desktop has that many.)
-            let common = |h: HWND| IsWindowVisible(h).as_bool() && GetWindowLongPtrW(h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0;
-            IsWindowVisible(h).as_bool() && above.take(2000).any(common)
+            let common = |h: &HWND| IsWindowVisible(*h).as_bool() && GetWindowLongPtrW(*h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0;
+            above.take(2000).find(common).map_or(0, |h| h.0 as isize)
         };
         for h in [self.showing, self.input] {
-            if sunk(h) {
-                Self::raise(h, true);
-            }
+            climb(&self.beyond, || over(h), || Self::raise(h, true));
         }
     }
 
@@ -292,3 +302,44 @@ impl Drop for Screen {
     }
 }
 
+
+/// Raise what has a common window `over` it (0: none), unless that one is known to be `beyond` it: it was raised, and it stayed.
+fn climb(beyond: &Cell<isize>, over: impl Fn() -> isize, raise: impl FnOnce()) {
+    let one = over();
+    if one != 0 && one != beyond.get() {
+        raise();
+        if over() == one {
+            beyond.set(one);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How many times ours is raised in ten changes of order, with one over it that it passes or not.
+    fn raised(passes: bool) -> usize {
+        let (beyond, over, times) = (Cell::default(), Cell::new(7), Cell::new(0));
+        for _ in 0..10 {
+            climb(&beyond, || over.get(), || {
+                times.set(times.get() + 1);
+                if passes { over.set(0) }
+            });
+        }
+        times.get()
+    }
+
+    #[test]
+    fn what_it_cannot_pass_is_tried_once() {
+        assert_eq!((raised(true), raised(false)), (1, 1));
+    }
+
+    #[test]
+    fn another_one_over_it_is_tried_too() {
+        let (beyond, over, times) = (Cell::new(7), Cell::new(8), Cell::new(0));
+        climb(&beyond, || over.get(), || { times.set(1); over.set(7) });
+        climb(&beyond, || over.get(), || times.set(2));
+        assert_eq!(times.get(), 1);
+    }
+}

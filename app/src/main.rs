@@ -2766,9 +2766,10 @@ fn run() -> Result<()> {
                 clicks.lapse(&mut bars, &mut opened)?;
             } else if m.hwnd.is_invalid() && m.message == WM_ORDER {
                 ORDER.store(false, Relaxed);
-                bars.iter().chain(mind.float.bar()).chain(mind.pinned.bar()).for_each(|b| b.screen.keep_over());
+                bars.iter().chain(mind.float.bar()).chain(mind.pinned.bar()).for_each(|b| b.screen.still_over());
             } else if m.hwnd.is_invalid() && m.message == WM_FULL {
                 bars.iter_mut().chain(mind.free_mut()).for_each(Bar::check);
+                bars.iter().chain(mind.float.bar()).chain(mind.pinned.bar()).for_each(|b| b.screen.keep_over());
                 // The same notice is all that tells of a window that went to another monitor.
                 if chosen.apps_by_monitor {
                     wins_changed();
