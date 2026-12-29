@@ -2,7 +2,10 @@
 # and it starts again. Its version is the one the next nightly would have, so that later ones still come by themselves.
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
-$env:LUMBAK_VERSION = "$([regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([\d.]+)"').Groups[1].Value)-nightly.$(git rev-list --count HEAD)"
+# (As CI works it out: of a version that is out already, the next one.)
+$version = [version][regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([\d.]+)"').Groups[1].Value
+if (git tag --list "v$version") { $version = [version]::new($version.Major, $version.Minor, $version.Build + 1) }
+$env:LUMBAK_VERSION = "$version-nightly.$(git rev-list --count HEAD)"
 cargo build --release -p lumbak; if ($LASTEXITCODE) { exit 1 }
 # (A copy: whoever builds meanwhile needs the file.)
 $setup = Join-Path $env:TEMP 'lumbak-live-setup.exe'
