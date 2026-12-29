@@ -8,6 +8,11 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 ### Improved
 
 - The small screens of the settings and of the welcome keep still, each with a soft light of your accent colour in another place.
+- In the Windows looks, turn the wheel with an app in your hand to take it to another row of the taskbar.
+
+### Fixed
+
+- An app that came from the pins of Windows' taskbar opens on its own icon, not on another at the end.
 
 ## 2.3.0
 

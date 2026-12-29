@@ -1652,7 +1652,8 @@ struct Apps {
 impl Apps {
     fn look(&mut self, pins: &State, chosen: &Settings) {
         let order = folding::unfold(self.list.iter().map(|b| &b.app));
-        let now = wins::list_windows(&mut self.keys);
+        let mut now = wins::list_windows(&mut self.keys);
+        wins::join_pins(&mut now.windows, &pins.pins, wins_changed);
         self.fronted(now.active);
         self.stack = if chosen.apps_by_monitor { now.windows.iter().map(|w| w.hwnd).collect() } else { Vec::new() };
         self.place(wins::buttons(now.windows, &order), &order, pins);
@@ -4165,6 +4166,10 @@ fn run() -> Result<()> {
                                 bars[i].peek(&engine, &painter, None, &[])?;
                             }
                             bars[i].point(Some(at))?;
+                            // (An app in the hand goes into the row that came.)
+                            if bars[i].carrying() {
+                                hand::point(&Event::Move(h, at.0, at.1), i, &mut hand::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons, apps: &mut apps, pins: &mut pins, chosen: &mut chosen, data: keep, trial })?;
+                            }
                             continue;
                         }
                         if side {

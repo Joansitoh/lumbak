@@ -861,6 +861,11 @@ impl Glass {
         self.rim.Parent()?.Children()?.InsertBelow(content, &self.rim)
     }
 
+    /// Whether `content` is in it by itself, not in something it holds.
+    pub fn holds(&self, content: &SpriteVisual) -> bool {
+        content.Parent().is_ok_and(|it| self.rim.Parent().is_ok_and(|own| it == own))
+    }
+
     /// Puts `ground` over its tint and under all it holds, as big as it is at each moment.
     pub fn floor(&self, ground: &SpriteVisual) -> Result<()> {
         if let Ok(last) = ground.Parent().and_then(|p| p.Children()) {

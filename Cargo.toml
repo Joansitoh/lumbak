@@ -38,6 +38,14 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+# The same program made in seconds, for trying a change on this PC (`scripts/live.ps1 -Quick`): bigger, and never what ships.
+[profile.quick]
+inherits = "release"
+opt-level = 1
+lto = "off"
+codegen-units = 256
+incremental = true
+
 # (It listens while one speaks: as fast as it goes.)
 [profile.release.package.tinyasr]
 opt-level = 3

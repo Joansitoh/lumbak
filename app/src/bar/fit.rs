@@ -538,6 +538,24 @@ pub(super) mod tests {
         Ok(())
     }
 
+    /// The wheel takes it to another row, and only to the places of that one.
+    #[test]
+    fn an_app_dragged_on_a_flat_bar_goes_to_the_row_that_comes() -> Result<()> {
+        let mut trial = Trial::of(Look::Windows10, Overflow::Compress)?;
+        trial.apps(50, 0)?;
+        let (each, y) = (trial.bar.each(), trial.bar.ground().y + 5.0);
+        let x = trial.bar.span(Hit::App(2)).unwrap().x + 20.0;
+        trial.bar.grasp(x, y);
+        trial.bar.haul(&trial.painter, x + 30.0)?;
+        assert!(trial.bar.travel(1.0)?);
+        assert_eq!(trial.bar.haul(&trial.painter, 0.0)?, Some((2, each)));
+        assert_eq!(trial.bar.haul(&trial.painter, 1900.0)?, Some((2, 2 * each - 1)));
+        assert!(trial.bar.travel(-1.0)?);
+        assert_eq!(trial.bar.haul(&trial.painter, 1900.0)?, Some((2, each - 1)));
+        assert!(matches!(trial.bar.let_go()?, Some(Dropped::App)));
+        Ok(())
+    }
+
     #[test]
     fn all_is_found_where_it_is_along_the_row() -> Result<()> {
         [Look::Islands, Look::Base].into_iter().try_for_each(found)

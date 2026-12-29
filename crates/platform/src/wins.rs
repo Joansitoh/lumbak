@@ -7,12 +7,13 @@ use lumbak_core::sounds::Process;
 use lumbak_core::wins::{Area, Monitor, dropped};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Mutex, PoisonError};
 use std::{path::Path, thread, time::Duration};
-use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, HWND, LPARAM, POINT, RECT, SetLastError, WIN32_ERROR, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, HWND, LPARAM, POINT, PROPERTYKEY, RECT, SetLastError, WIN32_ERROR, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{DISPLAY_DEVICEW, EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MONITORINFOEXW, MonitorFromPoint, MonitorFromRect, MonitorFromWindow};
-use windows::Win32::Storage::EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_AppUserModel_RelaunchCommand, PKEY_FileDescription, PKEY_Link_TargetParsingPath};
+use windows::Win32::Storage::EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_AppUserModel_RelaunchCommand, PKEY_FileDescription, PKEY_Link_Arguments, PKEY_Link_TargetParsingPath};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, STGM_READ,
 };
@@ -194,6 +195,48 @@ pub fn list_windows(keys: &mut HashMap<isize, String>) -> Snapshot {
     });
     keys.retain(|k, _| snap.windows.iter().any(|w| w.hwnd == *k));
     snap
+}
+
+/// Each pin that goes by another name than its program's file, and that file: None if it isn't only that (it passes arguments).
+type Programs = HashMap<String, Option<String>>;
+
+/// A window that says no name of its own goes by its program's file, and its pin may go by its shortcut, as those of Windows' taskbar do:
+/// it takes the pin's name, and they are one button. The shell is asked for each pin once, on another thread, and then `learned` is
+/// called, for the list to be read again: it must only leave word.
+pub fn join_pins(windows: &mut [Win], pins: &[String], learned: fn()) {
+    static KNOWN: Mutex<Option<Programs>> = Mutex::new(None);
+    static ASKING: AtomicBool = AtomicBool::new(false);
+    let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    let known = known.get_or_insert_default();
+    let named = |pin: &str| pin.starts_with(APPS) && !pin.contains('!') || pin.to_ascii_lowercase().ends_with(".lnk");
+    let new: Vec<String> = pins.iter().filter(|pin| named(pin) && !known.contains_key(*pin)).cloned().collect();
+    for w in windows.iter_mut() {
+        if let Some(pin) = pin_of(&w.app, pins, known) {
+            w.app = pin.clone();
+        }
+    }
+    if !new.is_empty() && !ASKING.swap(true, Relaxed) {
+        thread::spawn(move || {
+            let ask = |pin: String| {
+                let plain = !pin.starts_with(APPS) || entry_says(&pin, &PKEY_Link_Arguments).is_none();
+                let program = if plain { program_of(&pin) } else { None };
+                (pin, program)
+            };
+            let asked: Programs = new.into_iter().map(ask).collect();
+            KNOWN.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().extend(asked);
+            ASKING.store(false, Relaxed);
+            learned();
+        });
+    }
+}
+
+/// The pin of that program file, if it is none by its own name.
+fn pin_of<'a>(app: &str, pins: &'a [String], known: &Programs) -> Option<&'a String> {
+    if !Path::new(app).is_absolute() || pins.iter().any(|pin| same_key(pin, app)) {
+        return None;
+    }
+    let file = app.to_ascii_lowercase();
+    pins.iter().find(|pin| known.get(*pin).and_then(Option::as_ref).is_some_and(|program| same_program(program, &file)))
 }
 
 fn text(h: HWND) -> String {
@@ -419,10 +462,14 @@ pub(crate) fn in_apps_folder(key: &str) -> bool {
 
 /// The file an Apps-folder entry starts (none for Store apps).
 pub(crate) fn entry_target(key: &str) -> Option<String> {
+    entry_says(key, &PKEY_Link_TargetParsingPath)
+}
+
+fn entry_says(key: &str, what: &PROPERTYKEY) -> Option<String> {
     com();
     unsafe {
         let item: IShellItem2 = SHCreateItemFromParsingName(&HSTRING::from(key), None).ok()?;
-        let p = item.GetString(&PKEY_Link_TargetParsingPath).ok()?;
+        let p = item.GetString(what).ok()?;
         let s = p.to_string().ok();
         CoTaskMemFree(Some(p.0 as _));
         s.filter(|s| !s.is_empty())
@@ -1034,6 +1081,18 @@ mod tests {
         assert!(!same_program("pkg:acme.notes_abc123xyz", r"c:\u\acme\notes.exe"));
         // A document names no program.
         assert_eq!(program_of(r"C:\u\notes.txt"), None);
+    }
+
+    #[test]
+    fn a_window_is_its_pins_by_the_program_they_start() {
+        let [entry, own, profile] = [r"shell:AppsFolder\Acme.Notes", r"C:\u\own.exe", r"C:\u\profile.lnk"].map(String::from);
+        let known: Programs = [(entry.clone(), Some(r"c:\u\acme\notes.exe".into())), (profile.clone(), None)].into();
+        let pins = [own, profile, entry.clone()];
+        let of = |app| pin_of(app, &pins, &known);
+        assert_eq!(of(r"C:\U\Acme\Notes.exe"), Some(&entry));
+        for other in [r"C:\u\own.exe", r"C:\u\other.exe", r"shell:AppsFolder\Acme.Other", "proc:notes.exe"] {
+            assert_eq!(of(other), None, "{other}");
+        }
     }
 
     #[test]

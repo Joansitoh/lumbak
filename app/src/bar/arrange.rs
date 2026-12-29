@@ -43,7 +43,7 @@ pub(super) struct Hand {
     off: f32,
     /// It has gone far enough: this is a drag, not a click.
     moves: bool,
-    /// The thing's left now, in px of the screen's window.
+    /// The thing's left now, in px of the screen's window (an app's, of its pill or its bar).
     x: f32,
     /// The app that the one in the hand is held over, and since when.
     onto: Option<(String, Instant)>,
@@ -328,22 +328,30 @@ impl Bar {
         };
         if starts {
             self.lay()?;
-            let visual = self.tiles[n].visual();
-            visual.Parent()?.Children()?.Remove(visual)?;
-            self.hold_tile(visual)?; // over the others
+        }
+        // Over the others; on a flat bar, out of the rows, which turn under it.
+        let visual = self.tiles[n].visual();
+        let under = visual.Parent()?;
+        if starts || self.flat.as_ref().is_some_and(|f| !f.ground.holds(visual)) {
+            under.Children()?.Remove(visual)?;
+            if let Some(f) = &self.flat { f.ground.hold(visual)? } else { self.hold_tile(visual)? }
         }
         let (first, slot) = (self.tile_at(0), self.step());
         let mut x = left - self.run(self.shapes()[Part::Apps as usize]).0 - first;
-        // The places it can go to: on a flat bar, those of the row it is in.
-        // ponytail: it can't be taken to another row; the wheel, or a rest on an arrow, could turn them under it.
-        let before = n - n % self.each();
+        // The places it can go to: on a flat bar, those of the row in sight, which the wheel changes.
+        // ponytail: a rest on an arrow doesn't turn them; a timer while it is held there would.
         // (Of those that can be moved.)
         let all = match &self.flat {
             Some(f) if f.skin.titled() => f.rows.apps().1,
             _ => self.tiles.len(),
         };
+        let before = match &self.flat {
+            Some(f) if f.rows.sight * self.each() < all => f.rows.sight * self.each(),
+            _ => n - n % self.each(),
+        };
         let most = slot * ((all - before).min(self.each()) - 1) as f32;
-        let (to_x, to_y) = self.pair((first + x.clamp(0.0, most), self.pair(self.tile_to(n)).1));
+        let along = first + x.clamp(0.0, most);
+        let (to_x, to_y) = self.pair((along, 0.0));
         self.tiles[n].put(to_x, to_y)?;
         if self.flat() {
             // (Past the first and the last by less than half a place, or it could never be let go beside them.)
@@ -354,12 +362,15 @@ impl Bar {
         let over = folders::over(x / slot, n, all, |k| if comes { self.has_windows(k) } else { folders::joins(&self.shown[n].0, &self.shown[k].0) });
         let on = if let Over::On(k) = over { Some(self.shown[k].0.clone()) } else { None };
         let Some(hand) = self.hand.as_mut() else { return Ok(None) };
+        hand.x = along;
         if hand.onto.as_ref().map(|o| &o.0) != on.as_ref() {
             hand.onto = on.map(|app| (app, Instant::now()));
             if let Over::On(k) = over && !comes { self.ring(painter, k)? } else { self.ring_off()? }
         }
+        // (From another row it comes into this one, not to the end of the one before nor the start of the next.)
+        let here = |to: usize| to.clamp(before, (before + self.each().min(all - before)) - 1);
         Ok(match over {
-            Over::Place(to) if to != n => Some((n, to)),
+            Over::Place(to) if here(to) != n => Some((n, here(to))),
             // (A fast hand got there without passing the others: the place is beside that app.)
             Over::On(k) if comes && n.abs_diff(k) > 1 => Some((n, if n > k { k + 1 } else { k - 1 })),
             _ => None,
@@ -442,6 +453,7 @@ impl Bar {
             Held::App(app) if app != COMING && let Some((onto, _)) = onto => Dropped::Into(app, onto),
             Held::App(_) => {
                 if let Some(n) = place {
+                    self.into_row(n, hand.x)?;
                     let (x, y) = self.tile_to(n);
                     self.tiles[n].slide(x, y)?;
                 }
@@ -460,6 +472,16 @@ impl Bar {
             }
             Held::Nothing => Dropped::Nothing,
         }))
+    }
+
+    /// The app's tile that was over the rows of a flat bar, so far along it, goes back to them, where it is seen.
+    fn into_row(&self, n: usize, along: f32) -> Result<()> {
+        let visual = self.tiles[n].visual();
+        let Some(f) = self.flat.as_ref().filter(|f| f.ground.holds(visual)) else { return Ok(()) };
+        visual.Parent()?.Children()?.Remove(visual)?;
+        self.hold_tile(visual)?;
+        let (x, y) = self.pair((along, f.rows.sight as f32 * self.px(self.high())));
+        self.tiles[n].put(x, y)
     }
 
     /// The bar is about to show the apps in `now`. If they are those it shows in another order, each
