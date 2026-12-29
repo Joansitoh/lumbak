@@ -421,7 +421,7 @@ mod tests {
         let track = pill::Track { title: track.title, artist: track.artist, app: track.app, playing: true };
         let today = lumbak_core::month::Date { year: 2026, month: 12, day: 27 };
         let played = Played::new(Duration::from_secs(72), Instant::now(), Duration::from_secs(214), 1.0, true);
-        let home = Home { greeting: "Hello", date: "Today", time: "12:34", today, shown: (2026, 12), month: "December 2026", days: ["M"; 7], track: Some(&track), cover: None, own: None, played, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None };
+        let home = Home { among: None, greeting: "Hello", date: "Today", time: "12:34", today, shown: (2026, 12), month: "December 2026", days: ["M"; 7], track: Some(&track), cover: None, own: None, played, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None };
         let mut icons = Icons::new();
         match now {
             Some(now) => {

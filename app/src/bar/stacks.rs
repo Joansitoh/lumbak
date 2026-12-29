@@ -546,7 +546,7 @@ mod tests {
         t.bar.heard(&t.painter, &mut t.icons, &from, 0)?;
         let whose = off.map(|(app, place)| (format!("Made-up app {app}"), Seen::app(app), place));
         let off = whose.as_ref().map(|(who, app, place)| home::Off { who, app, place: *place });
-        let home = Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 27 }, shown: (2026, 12), month: "December 2026", days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &all, quiet: Some(quiet), off, volume: None };
+        let home = Home { among: None, greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 27 }, shown: (2026, 12), month: "December 2026", days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &all, quiet: Some(quiet), off, volume: None };
         if panel == Panel::Home { t.bar.head(&t.painter, &home, &mut t.icons) } else { t.bar.aside(&t.painter, panel, &home, &mut t.icons) }
     }
 

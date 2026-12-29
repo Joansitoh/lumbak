@@ -1,5 +1,5 @@
-//! `--fake-player`: the big player by itself, with made-up songs. It opens from the pill's panel, goes through what it can
-//! show, and all is as before: the clicks are posted to it, and no player, no sound and no server is asked anything.
+//! `--fake-player`: three made-up sources on the card of what is playing, which goes from one to another; and then the big player, with
+//! made-up songs. It opens from the pill's panel, goes through what it can show, and all is as before: the clicks are posted to it, and no player, no sound and no server is asked anything.
 use crate::lyrics::Said;
 use crate::songs::{ask_of, play};
 use crate::{Icon, WM_PLAYER, media};
@@ -14,10 +14,12 @@ pub const OPEN: usize = 0;
 pub const SHUT: usize = 1;
 /// (And from here on, what is clicked.)
 pub const CLICKS: usize = 2;
-pub const SPOTS: [crate::Spot; 6] = [crate::Spot::Player, crate::Spot::Shuffle, crate::Spot::Repeat, crate::Spot::Back, crate::Spot::Lyrics, crate::Spot::Verses];
+pub const SPOTS: [crate::Spot; 9] = [crate::Spot::Player, crate::Spot::Shuffle, crate::Spot::Repeat, crate::Spot::Back, crate::Spot::Lyrics, crate::Spot::Verses, crate::Spot::Source(0), crate::Spot::Source(1), crate::Spot::Source(2)];
 /// (The line in the hand, at so many hundredths; and let go.)
 pub const HOLD: usize = 100;
 pub const DROP: usize = 201;
+/// (And its card in the hand, from here so many hundredths of its width, with 100 in its place: less is to the right.)
+pub const CARD: usize = 300;
 
 /// The first of the made-up apps of the mixer (`mixer::made_up`), so that it has a volume.
 const APP: &str = r"shell:AppsFolder\MSEdge";
@@ -74,6 +76,33 @@ pub fn pretend() {
         let song = |title: &str, at: u64, on: bool, cover: &Option<Arc<Icon>>| play(Some(playing(title, at, on)), cover.clone());
         let click = |n: usize| ask(CLICKS + n);
         let (dusk, sea) = (picture([236.0, 120.0, 60.0], [90.0, 30.0, 60.0]), picture([40.0, 130.0, 190.0], [10.0, 50.0, 90.0]));
+        // Of apps every PC has. Nobody's covers: a dark one, a light one, and none.
+        let of = |app: &str, title: &str, at: u64, on: bool, cover: &Option<Arc<Icon>>| (media::Track { app: app.into(), ..playing(title, at, on) }, cover.clone());
+        let pale = picture([250.0, 240.0, 205.0], [245.0, 200.0, 180.0]);
+        let three = || vec![of(APP, FIRST, 72, true, &dusk), of(r"C:\Windows\explorer.exe", "A light one", 20, true, &pale), of(r"C:\Windows\System32\notepad.exe", BARE, 30, false, &None)];
+        step("three that have something to play, and the panel opens", 1400, &|| {
+            crate::sources::made_up(three(), 0);
+            ask(OPEN);
+        });
+        step("a click on the next one's dot", 1000, &|| click(7));
+        step("and on the last one's", 1000, &|| click(8));
+        step("back to the first, two away", 1000, &|| click(6));
+        step("the card in the hand, and let go halfway: the next", 1000, &|| {
+            for by in (0..=50).step_by(4) {
+                ask(CARD + 100 + by);
+                std::thread::sleep(Duration::from_millis(16));
+            }
+            ask(DROP);
+        });
+        step("not far enough: back to its place", 1000, &|| {
+            for by in (0..=20).step_by(4) {
+                ask(CARD + 100 + by);
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            std::thread::sleep(Duration::from_millis(120));
+            ask(DROP);
+        });
+        step("which shuts", 700, &|| ask(SHUT));
         step("a song, and the panel opens", 1200, &|| {
             song(FIRST, 72, true, &dusk);
             ask(OPEN);

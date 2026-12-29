@@ -7,9 +7,10 @@ use crate::{Painter, Shape, Tint};
 use std::cell::Cell;
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
 use windows::UI::Color;
-use windows::UI::Composition::{AnimationIterationBehavior, CompositionColorBrush, CompositionGradientBrush, CompositionMappingMode, CompositionObject, CompositionPropertySet, CompositionSpriteShape, Compositor, ShapeVisual};
+use windows::UI::Composition::{AnimationIterationBehavior, CompositionColorBrush, CompositionGradientBrush, CompositionMappingMode, CompositionObject, CompositionPropertySet, CompositionSpriteShape, Compositor, ShapeVisual, SpriteVisual};
 use windows::Win32::UI::WindowsAndMessaging::GetCaretBlinkTime;
 use windows::core::{HSTRING, Interface, Result, h};
+use windows_numerics::Vector2;
 
 pub struct Plate {
     comp: Compositor,
@@ -78,6 +79,16 @@ impl Plate {
 
     pub fn visual(&self) -> &ShapeVisual {
         &self.visual
+    }
+
+    /// A box that is as this one, wherever it goes and however big: what is put in it is cut to its shape.
+    pub fn within(&self) -> Result<SpriteVisual> {
+        let inside = self.comp.CreateSpriteVisual()?;
+        inside.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
+        let outline = self.visual.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.Geometry()?;
+        inside.SetClip(&self.comp.CreateGeometricClipWithGeometry(&outline)?)?;
+        self.visual.Children()?.InsertAtTop(&inside)?;
+        Ok(inside)
     }
 
     /// Where it is going.

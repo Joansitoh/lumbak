@@ -7,6 +7,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### New
 
+- When several apps have something to play, the player shows a dot for each: turn the wheel over it, drag it sideways or click a dot to go to another, and its buttons are that one's. Its card takes the light of the cover.
 - Lumbi does whole jobs on your PC: it opens an app on the monitor you say, finds what you asked for in it, writes and, before it sends anything, shows you the whole text and who it is for. It uses the mouse and the keyboard where you can see it, and stops the moment you click or press a key in another window. Moving the mouse doesn't stop it.
 - You can follow each step in Lumbi's panel, with its plan first, and add something or change your mind while it works. With the panel shut, the bar says which step it is on.
 - Keep Lumbi out of your way: minimize its panel, or click anywhere else, and it goes on from the bar. It never opens by itself: the bar says when it needs you or has answered.

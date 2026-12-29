@@ -57,6 +57,11 @@ impl Along {
         left.show(&text)
     }
 
+    /// It comes into sight: the time is what it is by now.
+    pub fn wakes(&self) -> Result<()> {
+        self.tells(self.played.at(Instant::now()))
+    }
+
     /// The track is there now. The knob goes, softly or at once; in the hand it stays with it.
     pub fn follow(&mut self, played: Played, soft: bool) -> Result<()> {
         self.played = played;
@@ -118,7 +123,7 @@ impl Drop for home::Pieces {
 
 impl Bar {
     /// The pieces what is playing is told on: the pill's panel's, or those of its block in the Start menu.
-    fn songs(&mut self) -> &mut home::Pieces {
+    pub(super) fn songs(&mut self) -> &mut home::Pieces {
         match self.start.as_mut().and_then(|open| open.songs()) {
             Some(pieces) => pieces,
             None => &mut self.home,

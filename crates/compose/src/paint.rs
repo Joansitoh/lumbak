@@ -218,6 +218,13 @@ impl Surface {
         self.visual.SetClip(&self.visual.Compositor()?.CreateInsetClip()?)
     }
 
+    /// Nothing of what it holds is seen left of `left` nor right of `right`, however high or low that is.
+    pub fn cut_to(&self, left: f32, right: f32) -> Result<()> {
+        const FAR: f32 = 100_000.0;
+        let clip = self.visual.Compositor()?.CreateInsetClipWithInsets(left, -FAR, self.size.get().0 as f32 - right, -FAR)?;
+        self.visual.SetClip(&clip)
+    }
+
     /// Slide to `x` within what holds it, on a spring of the compositor's.
     // ponytail: `place` while this still runs may be skipped by the compositor (others found:
     // it does not know where an animation left a value). A 1 ms animation instead, if it shows.

@@ -210,6 +210,18 @@ the second changes, while the panel is open and the track goes on; the panel shu
 After "next" goes a button of the player's own, its like, if it puts one under its preview (below) and `core::buttons::PLAYERS` says that it is the one
 beside its three: that table has Spotify alone, by the button's place, as nothing a program says tells which is the like. It has the player's picture and
 words, and another picture comes through the one before. With none nothing is kept for it, and where the length needs the room (an hour or more) it isn't there.
+Its ground has the light of the cover (`bar/sources.rs`, `Glow`): the main colour from the cover's side, fading across, and the next one of its colours past it
+(`core::cover::main_colours`), each made as dark as white words need (`core::tint::ground`). They are two `Veil`s that change colour, painted once.
+
+**Several with something to play** (`core::sources`, `platform::media`, `app/src/sources.rs`, `bar/sources.rs`). All of Windows' media sessions are followed, each under a number that
+is its own while it is there; one with neither title nor artist is none. Which one shows is a rule: the one the user went to by hand (with the wheel, a dot, a drag, or
+a button of its card), until it ends, or another begins to play with it paused; else the one that began to play last; with none playing, the last that did. The pill, the
+panel, the big player and the previews all show that one, and what is pressed or sought goes to its session by number, never to whichever is current by then. The
+keyboard's media keys are Windows' own. Of those that don't show only their names and whether they play are heard, not their timeline; the loop is told by
+`WM_MEDIA` as ever, and one thread looks and ends. While the card is seen the one before and the one after are read whole, with their covers; unseen, both are dropped.
+On the card all that is of one source stands on a face, and the faces side by side on a strip which one spring moves, or the hand, under a cut at the card's sides:
+going to a neighbour paints nothing. The dots and the ground stay; the ground's light crosses. A drag goes on past a third of the card, or thrown (`sources::lands`). With one source
+there is one face and no dots.
 
 **The big player** (`bar/player.rs`): a click on that card grows it into the panel's place, on the same glass: the cover from side to side, melting
 into a dark shade of its own colour (`core::tint`) on which all the rest stands: the names, the line with the time gone and the time left, the buttons,
@@ -1682,7 +1694,7 @@ click on the clock open the pill's panel with the day as ever (`Bar::plain`). Wh
 - *Of their own* there are the week in a line, the timer's ring (with room for it; lower, it is the panel's row), what there is to do
   (`lumbak_core::todo`, in `todo.toml`; the box is the one that answers a notification, asked for with an id of its own, `TODO`), and the small rings
   (`start_rings.rs`) of the memory, the disk and the peripherals' batteries: a `Level` each, so a new number paints two words and moves a ring.
-  The ground of what is playing takes the colour of its cover.
+  The ground of what is playing has the light of its cover, as the panel's card, and goes from one source to another as that does.
 - *Folders and Recent files* (`start_near.rs`, `platform::recent`) are lists of the menu's own. A worker reads them each time a menu with them
   opens; what was read before shows until then, and only what is other is painted. A server is never asked: of a file there only its path is known, and every
   file's icon is its kind's (`*.docx`). Their names are never written nor said, and a trial has made-up ones.

@@ -38,7 +38,7 @@ fn list(t: &mut Seen, notes: &[Note]) -> Result<()> {
     let all: Vec<home::Noted> = notes.iter().map(|n| (n.id, &n.app[..], &n.title[..], &n.text[..], &*n.extra, n.sender(), n.when)).collect();
     let from: Vec<&str> = notes.iter().map(|n| &n.app[..]).collect();
     t.bar.heard(&t.painter, &mut t.icons, &from, notes.len())?;
-    let home = Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 29 }, shown: (2026, 12), month: "December 2026", days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &all, quiet: Some(false), off: None, volume: None };
+    let home = Home { among: None, greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 29 }, shown: (2026, 12), month: "December 2026", days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &all, quiet: Some(false), off: None, volume: None };
     t.bar.aside(&t.painter, Panel::Widget(Widget::Notes), &home, &mut t.icons)
 }
 

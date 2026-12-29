@@ -24,10 +24,11 @@ pub(in crate::bar) use near::ago;
 
 use super::*;
 use crate::bar::carousel::{Carousel, On, Sizes, Told};
+use crate::bar::cover::Art;
+use crate::bar::sources::Glow;
 use crate::bar::{home, quick, widget};
 use crate::mixer::Playing;
 use lumbak_core::blocks::{self, Block, Kind, Laid, Menu, Style};
-use lumbak_core::cover::{main_colour, plate};
 use lumbak_core::settings::Widget;
 use std::sync::atomic::{AtomicBool, AtomicU8};
 use windows::Win32::UI::WindowsAndMessaging::{IDC_ARROW, IDC_SIZEWE, LoadCursorW, SetCursor};
@@ -180,8 +181,8 @@ struct Tile {
     /// Its cross and its grip, while the blocks are arranged.
     marks: Option<[Surface; 2]>,
     ground: Plate,
-    /// The picture its ground has the colour of: that of what is playing.
-    cover: Option<Arc<Icon>>,
+    /// The light of the cover of what is playing, on that one's ground.
+    glow: Option<Glow>,
     /// Holds all of it, and shows nothing itself.
     frame: Surface,
 }
@@ -934,7 +935,7 @@ impl Bar {
         if seen {
             frame.enter_after(60, 0.0, self.px(10.0))?;
         }
-        let mut tile = Tile { kind: block.kind, at, inside: None, marks: None, ground, cover: None, frame };
+        let mut tile = Tile { kind: block.kind, at, inside: None, marks: None, ground, glow: None, frame };
         if grid.edit.is_some() {
             self.mark_tile(painter, grid, &mut tile)?;
         }
@@ -1886,13 +1887,13 @@ impl Bar {
             let Some(inside) = &mut tile.inside else { continue };
             let Has::Home(_, pieces, spots) = &mut inside.has else { continue };
             if tile.kind == Kind::Playing {
-                // (The same picture is read once: it is looked at once too.)
-                let cover = home.cover.filter(|_| home.track.is_some()).cloned();
-                if tile.cover.as_ref().map(Arc::as_ptr) != cover.as_ref().map(Arc::as_ptr) {
-                    let main = cover.as_ref().and_then(|c| main_colour(&c.bgra)).map(plate);
-                    tile.ground.tint(main.map_or(RAISED, |(r, g, b)| Color { A: 170, R: r, G: g, B: b }))?;
-                    tile.cover = cover;
-                }
+                let glow = match &mut tile.glow {
+                    Some(glow) => glow,
+                    none => none.insert(Glow::on(painter, &tile.ground)?),
+                };
+                let (app, side) = (home.track.map_or("", |track| &track.app), self.px(home::APP) as u32);
+                let icon = if home.cover.is_none() && home.track.is_some() { icons.get(app, side) } else { None };
+                glow.takes(Art::of(app, home.cover.filter(|_| home.track.is_some()), icon.is_some()), icon)?;
             }
             match self.home_block(tile.kind, inside.size, pieces, painter, home, icons) {
                 Ok((long, new)) => {
@@ -2887,6 +2888,33 @@ mod tests {
                     crate::bar::seen::looked_at(&tried.seen, &format!("{name}-found"))?;
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// The block of what is playing goes from one source to another as the panel's card does, in a wide block and in a narrow one.
+    #[test]
+    fn what_plays_goes_across_its_block() -> Result<()> {
+        use crate::bar::{Among, sources::tests};
+        for (scale, wide) in [(1.0, 7), (1.5, 7), (1.0, 4)] {
+            let mut tried = Tried::new(of(StartMenu::Tile, laid(vec![Block { kind: Kind::Playing, x: 0, y: 0, w: wide, h: 3 }, Block { kind: Kind::Pins, x: 0, y: 3, w: 12, h: 4 }])), scale, if scale > 1.0 { (2200, 1500) } else { BIG })?;
+            let songs = tests::all();
+            tried.mind.sources.among = Among { ids: vec![1, 2, 3, 4], at: 0, sides: [None, Some(songs[1].clone())] };
+            tried.open()?;
+            for (at, song) in songs.iter().enumerate() {
+                let side = |n: Option<usize>| n.and_then(|n| songs.get(n)).cloned();
+                tried.mind.sources.among = Among { ids: vec![1, 2, 3, 4], at, sides: [side(at.checked_sub(1)), side(Some(at + 1))] };
+                (tried.mind.state.media, tried.mind.cover, tried.mind.played) = (Some(song.track.clone()), song.cover.clone(), song.played);
+                tried.mind.home(|home| tried.seen.bar.blocks_say(&tried.seen.painter, home, &mut tried.seen.icons))?;
+                assert!(tried.seen.bar.songs().parts.iter().any(|p| p.key == home::Key::Song(song.track.title.clone(), song.track.artist.clone())));
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                crate::bar::seen::looked_at(&tried.seen, &format!("block-{}-{wide}-{at}", scale * 100.0))?;
+                let dot = tried.seen.bar.block_spot(Spot::Source(at)).expect("its dot");
+                assert!(tried.seen.bar.hit(dot.x + dot.w / 2.0, dot.y + dot.h / 2.0) == Some(Hit::Home(Spot::Source(at))));
+                assert!(tried.seen.bar.has_card() && tried.seen.bar.on_card((dot.x + dot.w / 2.0, dot.y + dot.h / 2.0)));
+            }
+            tried.seen.bar.card_hold(0.45)?;
+            crate::bar::seen::looked_at(&tried.seen, &format!("block-{}-{wide}-halfway", scale * 100.0))?;
         }
         Ok(())
     }

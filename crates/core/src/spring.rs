@@ -98,6 +98,13 @@ impl Motion {
         Motion { spring, since: Instant::now() }
     }
 
+    /// At `value`, let go of there at that speed.
+    pub fn thrown(value: f32, velocity: f32) -> Self {
+        let mut motion = Motion::rest(value);
+        motion.spring.velocity = velocity;
+        motion
+    }
+
     /// Head for `to` from wherever it is at `now`, keeping its speed. The compositor's spring has to
     /// start with the `from` and `velocity` of the one returned.
     pub fn go(&mut self, now: Instant, to: f32, damping: f32, period: f32) -> Spring {

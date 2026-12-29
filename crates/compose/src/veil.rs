@@ -21,12 +21,22 @@ impl Veil {
     /// `at` its place within what will hold it, and from its top to its foot how much there is of `tint`: (where, how much),
     /// both 0 to 1.
     pub fn new(painter: &Painter, at: Shape, tint: Color, much: &[(f32, f32)]) -> Result<Self> {
+        Self::laid(painter, at, tint, much, (1, 256))
+    }
+
+    /// The same from its left to its right.
+    pub fn across(painter: &Painter, at: Shape, tint: Color, much: &[(f32, f32)]) -> Result<Self> {
+        Self::laid(painter, at, tint, much, (256, 1))
+    }
+
+    fn laid(painter: &Painter, at: Shape, tint: Color, much: &[(f32, f32)], (w, h): (u32, u32)) -> Result<Self> {
         let (comp, visual) = (&painter.comp, painter.comp.CreateSpriteVisual()?);
         // (As many steps as there are of a colour: it is stretched to whatever size it has.)
-        let through = Surface::new(painter, 1, 256)?;
+        let through = Surface::new(painter, w, h)?;
         let white = |much: f32| Color { A: (255.0 * much).round() as u8, R: 255, G: 255, B: 255 };
         let much: Vec<_> = much.iter().map(|(place, much)| (*place, white(*much))).collect();
-        through.paint(|dc| paint::shaded(dc, Shape { x: 0.0, y: 0.0, w: 1.0, h: 256.0, r: 0.0 }, &much))?;
+        let all = Shape { x: 0.0, y: 0.0, w: w as f32, h: h as f32, r: 0.0 };
+        through.paint(|dc| if w > h { paint::washed(dc, all, &much) } else { paint::shaded(dc, all, &much) })?;
         let mask = comp.CreateSurfaceBrushWithSurface(&through.surface)?;
         mask.SetStretch(CompositionStretch::Fill)?;
         let (colour, poured) = (comp.CreateColorBrushWithColor(tint)?, comp.CreateMaskBrush()?);
@@ -46,6 +56,12 @@ impl Veil {
     pub fn place(&self, at: Shape) -> Result<()> {
         self.visual.SetSize(Vector2 { X: at.w, Y: at.h })?;
         self.visual.SetOffset(Vector3 { X: at.x, Y: at.y, Z: 0.0 })
+    }
+
+    /// Be as big as what holds it, whatever size that takes.
+    pub fn fills(&self) -> Result<()> {
+        self.visual.SetSize(Vector2::default())?;
+        self.visual.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })
     }
 
     /// It goes to another colour, as soon as a [`Plate`](crate::Plate) told at the same time does.
