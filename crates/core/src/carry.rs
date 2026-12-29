@@ -22,7 +22,7 @@ const MANY: usize = 500;
 
 /// Whether that setting is this PC's own, or of an account: it isn't written, and one that comes is not looked at.
 fn stays(key: &str) -> bool {
-    ["mail_", "vault_", "lumbi_"].iter().any(|start| key.starts_with(start)) || ["start_with_windows", "update_channel"].contains(&key)
+    ["mail_", "vault_", "lumbi_"].iter().any(|start| key.starts_with(start)) || ["start_with_windows", "update_channel", "notices_on"].contains(&key)
 }
 
 /// Whether that part of the state is what the user arranged, and not what lumbak remembers of this PC.

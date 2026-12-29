@@ -38,7 +38,7 @@ use Part::*;
 const WHITE: Ink = 0xFFFFFF;
 
 /// By the language they stand for, as the settings' file writes it.
-const FLAGS: [(&str, &[Part]); 18] = [
+const FLAGS: [(&str, &[Part]); 20] = [
     // The Union Jack, for the country the language is from, and because it can still be told at this size: thirteen
     // stripes and fifty stars are a grey blot in fifteen px.
     ("en", &[
@@ -67,6 +67,7 @@ const FLAGS: [(&str, &[Part]); 18] = [
     ("it", &[All(WHITE), Box(0.0, 0.0, 7.0, 15.0, 0x008C45), Box(14.0, 0.0, 7.0, 15.0, 0xCD212A)]),
     ("nl", &[All(WHITE), Box(0.0, 0.0, 21.0, 5.0, 0xAE1C28), Box(0.0, 10.0, 21.0, 5.0, 0x21468B)]),
     ("pl", &[All(WHITE), Box(0.0, 7.5, 21.0, 7.5, 0xDC143C)]),
+    ("cs", &[All(WHITE), Box(0.0, 7.5, 21.0, 7.5, 0xD7141A), Shape(&[(0.0, 0.0), (10.5, 7.5), (0.0, 15.0)], 0x11457E)]),
     ("ru", &[All(WHITE), Box(0.0, 5.0, 21.0, 5.0, 0x0039A6), Box(0.0, 10.0, 21.0, 5.0, 0xD52B1E)]),
     ("uk", &[All(0x0057B7), Box(0.0, 7.5, 21.0, 7.5, 0xFFD700)]),
     ("tr", &[All(0xE30A17), Disc(7.5, 7.5, 3.9, WHITE), Disc(8.6, 7.5, 3.1, 0xE30A17), Star(13.2, 7.5, 2.1, -90.0, WHITE)]),
@@ -83,7 +84,8 @@ const FLAGS: [(&str, &[Part]); 18] = [
         Line((3.0, 10.3), (4.9, 13.1), 2.0, 0x2B2B2B),
         Line((16.1, 13.1), (18.0, 10.3), 2.0, 0x2B2B2B),
     ]),
-    ("zh", &[All(0xEE1C25), Star(4.6, 5.0, 3.2, 0.0, 0xFFFF00), Disc(9.3, 2.0, 0.8, 0xFFFF00), Disc(11.1, 4.0, 0.8, 0xFFFF00), Disc(11.1, 6.6, 0.8, 0xFFFF00), Disc(9.3, 8.6, 0.8, 0xFFFF00)]),
+    ("zh-tw", &[All(0xFE0000), Box(0.0, 0.0, 10.5, 7.5, 0x000095), Star(5.25, 3.75, 2.9, 0.0, WHITE), Star(5.25, 3.75, 2.9, 36.0, WHITE), Disc(5.25, 3.75, 1.7, 0x000095), Disc(5.25, 3.75, 1.4, WHITE)]),
+    ("zh-cn", &[All(0xEE1C25), Star(4.6, 5.0, 3.2, 0.0, 0xFFFF00), Disc(9.3, 2.0, 0.8, 0xFFFF00), Disc(11.1, 4.0, 0.8, 0xFFFF00), Disc(11.1, 6.6, 0.8, 0xFFFF00), Disc(9.3, 8.6, 0.8, 0xFFFF00)]),
     // The Emirates', for the four colours many of its countries share. (Saudi Arabia's is a sacred text: not to be made a
     // blot.)
     ("ar", &[All(WHITE), Box(0.0, 0.0, 21.0, 5.0, 0x00843D), Box(0.0, 10.0, 21.0, 5.0, 0x000000), Box(0.0, 0.0, 6.0, 15.0, 0xFF0000)]),

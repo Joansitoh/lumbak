@@ -1,0 +1,5153 @@
+# Simplified Chinese. Translated by an AI: to be reviewed by somebody who speaks it.
+# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
+
+# ---- The bar, its panels and its menus
+
+Drop it here to keep it
+拖到这里保存
+
+Focus assist
+专注
+
+All settings
+所有设置
+
+Network
+网络
+
+Connect
+连接
+
+Project
+投影
+
+Screen snip
+截图
+
+Expand
+展开
+
+Collapse
+收起
+
+Notification settings
+通知设置
+
+Do not disturb is on
+勿扰模式已开启
+
+Do not disturb is off
+勿扰模式已关闭
+
+{many} notifications
+{many} 条通知
+
+Clear all notifications
+清除所有通知
+
+Manage notifications
+管理通知
+
+No new notifications
+没有新通知
+
+Focus 25 min
+专注 25 分钟
+
+Notifications
+通知
+
+Clear all
+全部清除
+
+↓ Down
+↓ 下载
+
+↑ Up
+↑ 上传
+
+Last 5 minutes
+最近 5 分钟
+
+System load
+系统负载
+
+{free} free of {total}
+剩余 {free}，共 {total}
+
+High
+最高
+
+Done
+完成
+
+Lock the taskbar
+锁定任务栏
+
+Settings
+设置
+
+Quit lumbak
+退出 lumbak
+
+Configure…
+配置…
+
+Hide
+隐藏
+
+Rename
+重命名
+
+Customize…
+自定义…
+
+Undo folder
+撤销文件夹
+
+Folder
+文件夹
+
+Unpin from the bar
+从任务栏取消固定
+
+Pin to the bar
+固定到任务栏
+
+Open
+打开
+
+New window
+新窗口
+
+Customize icon…
+自定义图标…
+
+Close all {many} windows
+关闭全部 {many} 个窗口
+
+Minimize all
+全部最小化
+
+Close window
+关闭窗口
+
+End task
+结束任务
+
+Icon
+图标
+
+Pictures and programs
+图片和程序
+
+Folder with the icons
+图标所在文件夹
+
+Paused
+已暂停
+
+Focus
+专注
+
+Timer
+计时器
+
+No network
+无网络
+
+Muted
+已静音
+
+Volume
+音量
+
+Battery
+电池
+
+More icons
+更多图标
+
+Choose which are hidden
+选择要隐藏的图标
+
+Hidden
+隐藏的
+
+Visible
+可见的
+
+No icons
+没有图标
+
+Drag here to hide
+拖到这里隐藏
+
+Drag here to show
+拖到这里显示
+
+Show desktop
+显示桌面
+
+Task Manager
+任务管理器
+
+Start
+开始
+
+Focus is over
+专注结束
+
+Time is up
+时间到了
+
+Not sent
+未发送
+
+Dismiss
+关闭
+
+Refresh
+刷新
+
+# ---- What is left of the AI plans
+
+5 hours
+5 小时
+
+Week
+周
+
+Month
+月
+
+Day
+天
+
+days
+天
+
+Limit
+限额
+
+in
+在
+
+Resets
+重置
+
+Not used yet
+尚未使用
+
+Limit reached
+已达上限
+
+Runs out
+即将用完
+
+Sign-in expired: open {app} to renew it
+登录已过期：打开 {app}
+
+Not signed in
+未登录
+
+Update {app} to see its limits
+更新 {app} 以查看限额
+
+Sign in again in {app}
+请在 {app} 中重新登录
+
+{name} asks to wait a few minutes
+{name} 请求稍等几分钟
+
+No connection with {name}
+无法连接 {name}
+
+{name} answered with error {code}
+{name} 返回错误 {code}
+
+Could not read {name}'s limits
+无法读取 {name} 的限额
+
+This account has no limits to show
+此账户没有可显示的限额
+
+There is no key for it
+没有密钥
+
+{name} turned the key down
+{name} 拒绝了密钥
+
+Left
+剩余
+
+Left ← Lo que queda
+剩余
+
+Used
+已用
+
+AI usage
+AI 用量
+
+# (The names of the limits and the amounts: crates/core/src/ai/readers.rs.)
+
+Balance
+余额
+
+This month
+本月
+
+Credits
+积分
+
+Plan
+套餐
+
+Auto
+自动
+
+API
+API
+
+Premium
+高级版
+
+Chat
+聊天
+
+Completions
+补全
+
+Messages
+消息
+
+Flow
+Flow
+
+Edits
+编辑
+
+Web tools
+网页工具
+
+Agent
+智能体
+
+Orbs
+Orbs
+
+Searches
+搜索
+
+Spent
+已花费
+
+Energy
+能量
+
+Key limit
+密钥限额
+
+Included
+包含
+
+Characters
+字符
+
+DIEM
+DIEM
+
+Points
+点数
+
+# ---- Dates
+
+Good morning
+早上好
+
+Good afternoon
+下午好
+
+Good evening
+晚上好
+
+{day}, {month} {n}
+{month}{n}日 {day}
+
+Sunday
+星期日
+
+Monday
+星期一
+
+Tuesday
+星期二
+
+Wednesday
+星期三
+
+Thursday
+星期四
+
+Friday
+星期五
+
+Saturday
+星期六
+
+January
+1月
+
+January ← Enero
+1月
+
+February
+2月
+
+February ← Febrero
+2月
+
+March
+3月
+
+March ← Marzo
+3月
+
+April
+4月
+
+April ← Abril
+4月
+
+May
+5月
+
+May ← may
+5月
+
+June
+6月
+
+June ← Junio
+6月
+
+July
+7月
+
+July ← Julio
+7月
+
+August
+8月
+
+August ← Agosto
+8月
+
+September
+9月
+
+September ← Septiembre
+9月
+
+October
+10月
+
+October ← Octubre
+10月
+
+November
+11月
+
+November ← Noviembre
+11月
+
+December
+12月
+
+December ← Diciembre
+12月
+
+Jan
+1月
+
+Feb
+2月
+
+Mar
+3月
+
+Apr
+4月
+
+Jun
+6月
+
+Jul
+7月
+
+Aug
+8月
+
+Sep
+9月
+
+Oct
+10月
+
+Nov
+11月
+
+Dec
+12月
+
+# (The letters of the days, from Monday: the second T is Thursday's and the second S Sunday's.)
+
+M
+一
+
+T
+二
+
+T ← J
+四
+
+W
+三
+
+F
+五
+
+S
+六
+
+S ← D
+日
+
+# ---- Start and Alt + Tab
+
+Search apps, files and settings
+搜索应用、文件和设置
+
+Apps, files and settings
+应用、文件和设置
+
+Searching
+正在搜索
+
+App
+应用
+
+File
+文件
+
+Setting
+设置
+
+Pinned
+已固定
+
+All apps
+所有应用
+
+Nothing with that name
+没有该名称的项目
+
+Reading your apps
+正在读取你的应用
+
+Account
+账户
+
+Documents
+文档
+
+Pictures
+图片
+
+Pictures ← Imágenes
+图片
+
+Power
+电源
+
+Change account settings
+更改账户设置
+
+Lock
+锁定
+
+Sign out
+注销
+
+Suggested
+推荐
+
+Sleep
+睡眠
+
+Restart
+重启
+
+Shut down
+关机
+
+No window has that name
+没有该名称的窗口
+
+Move
+移动
+
+Enter
+Enter
+
+Go to it
+切换到该窗口
+
+Letters
+字母
+
+Find
+查找
+
+Cancel
+取消
+
+# ---- Settings: the pages
+
+lumbak settings
+lumbak 设置
+
+Personalization
+个性化
+
+Style
+样式
+
+How the bar, its menus and its panels look.
+任务栏、菜单和面板的外观。
+
+Taskbar
+任务栏
+
+Icons
+图标
+
+Change the look of all the icons, or of a single app's.
+更改所有图标或单个应用图标的外观。
+
+Extra information on the bar.
+任务栏上的额外信息。
+
+Start menu
+开始菜单
+
+Choose the Start menu and what it shows.
+选择开始菜单及其显示内容。
+
+How you switch between windows.
+如何在窗口之间切换。
+
+System
+系统
+
+Updates, startup and language.
+更新、启动和语言。
+
+Performance
+性能
+
+How much memory and processor lumbak uses.
+lumbak 占用多少内存和处理器。
+
+Soon
+即将推出
+
+# ---- Settings: Style and Appearance
+
+Islands
+岛屿
+
+Background effect
+背景效果
+
+Blurred
+模糊
+
+Liquid
+液态
+
+Background color
+背景颜色
+
+Also in the panels and menus.
+面板和菜单中也生效。
+
+Intensity
+强度
+
+At 100 %, nothing shows through.
+100% 时完全不透明。
+
+Corners
+圆角
+
+How rounded the bar and its panels are.
+任务栏和面板的圆角大小。
+
+Accent color
+强调色
+
+For switches and what is selected.
+用于开关和选中项。
+
+When there are too many apps
+应用太多时
+
+Shrink the bar, or move along it with the wheel.
+缩小任务栏，或用滚轮沿它移动。
+
+Scroll
+滚动
+
+Bottom
+底部
+
+Left side
+左侧
+
+Right side
+右侧
+
+Top
+顶部
+
+Monitors
+显示器
+
+The ones that show the bar.
+显示任务栏的显示器。
+
+All
+全部
+
+All ← Todas
+全部
+
+Main only
+仅主显示器
+
+Separate apps by monitor
+按显示器分开应用
+
+Each bar shows only the apps open on its monitor.
+每个任务栏只显示其所在显示器上打开的应用。
+
+Hide automatically
+自动隐藏
+
+Move the mouse to the edge of the screen to show it.
+将鼠标移到屏幕边缘即可显示。
+
+# ---- Settings: Taskbar
+
+Main pill
+主胶囊
+
+Only their card. Point at it and the taskbar comes too.
+只显示它的卡片。指向它时任务栏也会出现。
+
+Hide Windows' own banners
+隐藏 Windows 自带的横幅
+
+New notifications show only on the pill.
+新通知只显示在胶囊上。
+
+What is playing
+正在播放
+
+The song you are listening to, with its cover.
+正在播放的歌曲及其封面。
+
+Waves
+波纹
+
+An animation beside the song that follows the sound.
+歌曲旁跟随声音的动画。
+
+Artist
+艺术家
+
+Beside the song's name.
+显示在歌名旁。
+
+A mark for each window
+每个窗口一个标记
+
+Shows how many windows each app has open, up to three.
+显示每个应用打开了多少个窗口，最多三个。
+
+Drag windows out of the previews
+从缩略图拖出窗口
+
+Drop the picture anywhere to move its window there.
+把缩略图拖到任意位置，即可把窗口移到那里。
+
+End task on right click
+右键结束任务
+
+Force closes the app: whatever you haven't saved is lost.
+强制关闭应用：未保存的内容会丢失。
+
+App names
+应用名称
+
+Beside each icon. Not in the Islands style.
+显示在每个图标旁。岛屿样式下不显示。
+
+Clock
+时钟
+
+Join the clock and the tray
+合并时钟和托盘
+
+One click opens the status panel.
+单击即可打开状态面板。
+
+{} more
+还有 {} 个
+
+Seconds
+秒
+
+Date
+日期
+
+The day and month, before the time.
+显示在时间前面的日和月。
+
+Calendar
+日历
+
+# ---- Settings: Icons
+
+All icons
+所有图标
+
+One app or folder
+一个应用或文件夹
+
+None.
+无
+
+One.
+一个
+
+Customised apps and folders
+已自定义的应用和文件夹
+
+A file, instead of its apps' icons.
+用一个文件代替其应用图标。
+
+Symbol
+符号
+
+In place of its apps' icons.
+代替其应用的图标。
+
+Put all back
+全部还原
+
+There are no apps on the bar.
+任务栏上没有应用。
+
+A folder with a picture for each app, named like it.
+文件夹中每个应用一张同名图片。
+
+Choose…
+选择…
+
+Take away
+移除
+
+Icon pack
+图标包
+
+Color
+颜色
+
+Tints the icons with one color.
+用一种颜色给图标着色。
+
+Strength
+强度
+
+How much the color shows.
+颜色的明显程度。
+
+Background
+背景
+
+A shape behind the icon.
+图标后面的形状。
+
+How rounded the background is.
+背景的圆角程度。
+
+Border
+边框
+
+A line around the background.
+背景周围的线条。
+
+Border width
+边框粗细
+
+Outer glow
+外发光
+
+The border shines like a neon light.
+边框像霓虹灯一样发光。
+
+Size
+大小
+
+The app's own, or the icon pack's.
+应用自带的，或图标包的。
+
+The one you chose is gone, or can't be read.
+所选的已不存在，或无法读取。
+
+Picture
+图片
+
+Its own
+自带的
+
+Its own look
+自带外观
+
+Changes only this icon, with the options below.
+仅更改此图标，使用下面的选项。
+
+# ---- Settings: Widgets
+
+Processor, memory, graphics, disk and network, on a pill.
+处理器、内存、显卡、磁盘和网络，显示在胶囊上。
+
+How much you have used of your AI plans.
+你已用掉多少 AI 套餐额度。
+
+Nothing to show: turn on one of its values.
+无可显示内容：请打开其中一个值。
+
+Nothing to show: connect an AI.
+无可显示内容：请连接一个 AI。
+
+Nothing to show: none of them is signed in.
+无可显示内容：它们都未登录。
+
+Processor
+处理器
+
+Memory
+内存
+
+Disk
+磁盘
+
+Windows'
+Windows 的
+
+Drives
+驱动器
+
+A click opens the history
+单击打开历史记录
+
+If off, it opens Task Manager.
+关闭时，单击会打开任务管理器。
+
+Signed in
+已登录
+
+Looking for its sign-in…
+正在查找其登录信息…
+
+With its key
+使用其密钥
+
+Key ending in
+密钥末尾为
+
+The sign-in is that of its plugin for JetBrains or Vim: VS Code hides its own.
+登录信息来自其 JetBrains 或 Vim 插件：VS Code 会隐藏自己的。
+
+It takes an Admin key: the others can't see what is spent.
+需要管理员密钥：其他人无法看到消费情况。
+
+It takes a management key, not one for the models.
+需要管理密钥，而非模型密钥。
+
+There is no other provider with that name.
+没有同名的其他提供商。
+
+Plans and apps
+套餐和应用
+
+Remove
+移除
+
+On the pill
+在胶囊上
+
+On the pill, up to 4
+在胶囊上，最多 4 个
+
+The others, only in the panel
+其他的仅在面板中显示
+
+Accounts
+账户
+
+Manage
+管理
+
+None yet.
+暂无。
+
+{names} and {more} more
+{names} 等 {more} 个
+
+Its key is deleted from this PC too.
+其密钥也会从这台电脑删除。
+
+Its key is deleted from this PC, and Lumbi uses it.
+其密钥将从这台电脑删除，Lumbi 也在使用它。
+
+Move up
+上移
+
+AI accounts
+AI 账户
+
+Connect them once: the widget, the quick settings and Lumbi use them.
+连接一次即可：小组件、快速设置和 Lumbi 都会使用。
+
+Connected
+已连接
+
+In the order they are shown.
+按显示顺序排列。
+
+None yet: choose the first one below.
+暂无：请在下方选择第一个。
+
+Connect an AI
+连接 AI
+
+Connect another
+再连接一个
+
+By its app's sign-in or with a key.
+通过应用登录或使用密钥。
+
+Where they are seen
+显示位置
+
+The quick settings and Lumbi can use them without the widget.
+快速设置和 Lumbi 无需小组件也能使用它们。
+
+On the bar
+在任务栏上
+
+The AI usage widget. Its look is chosen in Widgets.
+AI 用量小组件。外观在“小组件”中选择。
+
+The AI usage widget. It comes out once an AI is connected.
+AI 用量小组件。连接 AI 后会出现。
+
+Type to filter
+输入以筛选
+
+It goes by the sign-in of {app} on this PC
+使用此电脑上 {app} 的登录信息
+
+Paste your {name} key
+粘贴你的 {name} 密钥
+
+Another {name} account: paste its key
+另一个 {name} 账户：粘贴其密钥
+
+Name (optional), such as Work
+名称（可选），如“工作”
+
+Its session on this PC is closed.
+其在此电脑上的登录已关闭。
+
+The one on this PC: {own}
+此电脑上的：{own}
+
+Claude's app
+Claude 应用
+
+What it last wrote down on this PC, with no reset times.
+此电脑上最后记录的内容，不含重置时间。
+
+Another account
+另一个账户
+
+Another {name} account
+另一个 {name} 账户
+
+Sign in with Google
+使用 Google 登录
+
+Opening Google's page…
+正在打开 Google 页面…
+
+Sign in in your browser, and paste here the code it gives you.
+在浏览器中登录，然后把得到的代码粘贴到这里。
+
+Checking the code…
+正在检查代码…
+
+That code isn't that page's. Try again.
+此代码不属于该页面。请重试。
+
+Google asks for your password on its own page: lumbak never sees it.
+密码由 Google 在其页面上索取：lumbak 从不查看。
+
+It needs Antigravity's official command line.
+需要 Antigravity 官方命令行。
+
+Get it
+安装
+
+Sign in
+登录
+
+You sign in to it in your browser.
+在浏览器中登录。
+
+Finish in your browser. This updates by itself.
+在浏览器中完成。此处会自动更新。
+
+Nobody signed in. Try again.
+没有人登录。请重试。
+
+{app} couldn't start the sign-in. Try again.
+{app} 无法开始登录。请重试。
+
+Five minutes went by with nobody signed in. Try again.
+五分钟内无人登录。请重试。
+
+Claude Code is needed for it.
+需要 Claude Code。
+
+Get Claude Code
+安装 Claude Code
+
+Update Claude Code to use it.
+更新 Claude Code 以使用它。
+
+Update Claude Code to use it (you have {v})
+更新 Claude Code 以使用（当前为 {v}）
+
+Claude Code is asked: lumbak never sees your password or sign-in.
+向 Claude Code 发出请求：lumbak 从不查看你的密码或登录信息。
+
+Windows keeps it in its Credential Manager. Only its end is shown again.
+Windows 将其保存在凭据管理器中。仅再次显示末尾部分。
+
+Windows didn't keep it: try again.
+Windows 未能保存：请重试。
+
+That doesn't look like a key.
+这看起来不像密钥。
+
+Add it with that one, or paste another.
+用这个添加，或粘贴另一个。
+
+Add
+添加
+
+Get a key
+获取密钥
+
+Shows
+显示
+
+How much of each limit is used, or is left.
+每项限额已用或剩余多少。
+
+Pace mark
+进度标记
+
+Marks how much you should have used by now. Amber: you will run out.
+标记此时应已用掉的量。琥珀色：额度将用尽。
+
+Numbers
+数字
+
+Rings
+圆环
+
+Shown as
+显示为
+
+The number, or a ring that fills up.
+数字，或逐渐填满的圆环。
+
+# ---- Settings: Start menu
+
+Its own tile
+独立按钮
+
+Windows' own
+Windows 自带的
+
+This look always opens its own Start menu.
+此样式始终打开自己的开始菜单。
+
+The last one is any picture of yours.
+最后一个可以是你的任意图片。
+
+Icon color
+图标颜色
+
+A picture of several colors keeps its own.
+多色图片保留其原色。
+
+Rounded panes
+圆角窗格
+
+Dots
+圆点
+
+Circle
+圆形
+
+Choose a picture…
+选择图片…
+
+Take off the bar
+从任务栏移除
+
+Show on the bar
+显示在任务栏上
+
+The only one on the bar
+任务栏上唯一的一个
+
+Empty Recycle Bin
+清空回收站
+
+Where it opens
+打开位置
+
+In the middle it always opens in the same place.
+居中时始终在同一位置打开。
+
+Where you click
+点击位置
+
+In the middle
+居中
+
+Open with the Windows key
+用 Windows 键打开
+
+If off, the key opens Windows' Start.
+关闭时，此键打开 Windows 的开始菜单。
+
+Pinned apps
+已固定的应用
+
+Shows the apps pinned to the bar first.
+优先显示固定在任务栏上的应用。
+
+Windows' pinned apps
+Windows 已固定的应用
+
+Adds those of Windows' Start. Removing them here keeps them there.
+添加 Windows 开始菜单中的应用。在此移除不会影响那里。
+
+Most used
+最常用
+
+Folders
+文件夹
+
+Recent files
+最近的文件
+
+No recent files
+没有最近的文件
+
+just now
+刚刚
+
+{minutes} min ago
+{minutes} 分钟前
+
+{hours} h ago
+{hours} 小时前
+
+The apps you open most from this menu.
+你从此菜单中最常打开的应用。
+
+Greeting, day and time
+问候语、日期和时间
+
+Only if Start opens from the main pill.
+仅当开始菜单从主胶囊打开时。
+
+Your name
+你的名字
+
+Click it to open your Windows account.
+单击即可打开你的 Windows 账户。
+
+Lock and power
+锁定和电源
+
+The buttons at the bottom of the menu.
+菜单底部的按钮。
+
+Folders to search
+要搜索的文件夹
+
+Any folder or drive. lumbak finds what is in them by itself.
+任意文件夹或驱动器。lumbak 会自动查找其中的内容。
+
+Add…
+添加…
+
+Leave out
+不搜索
+
+Those of the system and of programs are never searched.
+系统和程序的文件夹从不搜索。
+
+Hidden files
+隐藏文件
+
+Also finds those in the folders you add.
+同时查找你添加的文件夹中的隐藏文件。
+
+Windows' index
+Windows 索引
+
+What Windows already has listed, such as your documents.
+Windows 已编入索引的内容，如你的文档。
+
+Type > first to search for text inside the files.
+先输入 > 再搜索文件内的文本。
+
+Folder or drive to search
+要搜索的文件夹或驱动器
+
+Folder to leave out of the search
+搜索时排除的文件夹
+
+Open with…
+打开方式…
+
+Copy as path
+复制为路径
+
+Properties
+属性
+
+# ---- The task view
+
+New desktop
+新建桌面
+
+Desktop
+桌面
+
+No open windows
+没有打开的窗口
+
+What you open on this desktop will be here.
+你在此桌面上打开的内容会显示在这里。
+
+Type to find a window
+输入以查找窗口
+
+Titles and apps are looked through.
+将搜索标题和应用。
+
+# ---- Settings: Alt + Tab
+
+Task view
+任务视图
+
+With Win + Tab
+使用 Win + Tab
+
+All your windows at once, and your desktops.
+同时显示所有窗口和桌面。
+
+lumbak's
+lumbak 的
+
+Carousel
+轮播
+
+List
+列表
+
+Show the keys
+显示按键
+
+A line at the bottom says what each key does.
+底部一行说明每个按键的作用。
+
+With many windows open, they get smaller to fit.
+打开很多窗口时，它们会缩小以便容纳。
+
+Small
+小
+
+Medium
+中
+
+Large
+大
+
+Open from the bar
+从任务栏打开
+
+It comes out of the bar, not in the middle of the screen.
+从任务栏弹出，而不是在屏幕中央。
+
+Dim the screen
+变暗屏幕
+
+While you choose a window.
+选择窗口时。
+
+Shrink
+缩小
+
+Include minimised windows
+包括最小化的窗口
+
+Only this monitor's windows
+仅此显示器的窗口
+
+Shows those on the monitor the mouse is on.
+显示鼠标所在显示器上的窗口。
+
+Group by app
+按应用分组
+
+Each app shows once and takes you to its last window you used.
+每个应用只显示一次，并定位到你最后使用的窗口。
+
+Type to search
+输入以搜索
+
+Holding Alt, type the name of a window or an app.
+按住 Alt 输入窗口或应用的名称。
+
+# ---- Settings: System
+
+Start with Windows
+随 Windows 启动
+
+lumbak opens when you sign in.
+登录时打开 lumbak。
+
+Control administrator windows too
+同时控制管理员窗口
+
+The Windows key works over them too. Windows asks you once.
+Windows 键同样适用于它们。Windows 会询问你一次。
+
+It no longer answers. Turn it on again.
+已无响应。请重新开启。
+
+It couldn't be turned on.
+无法开启。
+
+lumbak can't control administrator windows
+lumbak 无法控制管理员窗口
+
+The bar can't minimize, open or close them, and the Windows key opens Windows' Start over them. If you turn it on, Windows asks you once.
+任务栏无法最小化、打开或关闭它们，Windows 键会在它们上方打开 Windows 开始菜单。开启后，Windows 会询问你一次。
+
+Allow it
+允许
+
+Don't ask again
+不再询问
+
+Pick up where you left off?
+从上次的位置继续？
+
+Yes
+是
+
+No
+否
+
+Opening {name}
+正在打开 {name}
+
+· {n} of {of}
+· 第 {n}/{of} 个
+
+Language
+语言
+
+For lumbak's texts and dates.
+用于 lumbak 的文本和日期。
+
+Automatic
+自动
+
+As Windows
+与 Windows 相同
+
+English
+英语
+
+Spanish
+西班牙语
+
+Portuguese (Brazil)
+葡萄牙语（巴西）
+
+If off, drag any part of the bar to move it.
+关闭时，拖动任务栏的任意部分即可移动它。
+
+Order of the bar
+任务栏顺序
+
+Puts each part of the bar back in its first place.
+将任务栏的每个部分恢复到原来的位置。
+
+Put back
+恢复
+
+A taskbar for Windows.
+Windows 的任务栏。
+
+Update channel
+更新通道
+
+Nightly gets new things sooner, but less tested.
+Nightly 更早获得新功能，但测试较少。
+
+Stable
+稳定版
+
+Copy of your configuration
+配置副本
+
+Export the configuration
+导出配置
+
+Export
+导出
+
+Import a configuration
+导入配置
+
+Import
+导入
+
+Undo the import
+撤销导入
+
+Apps pinned to Windows' taskbar
+固定在 Windows 任务栏上的应用
+
+Adds the ones you don't have here yet, in the same order.
+按相同顺序添加此处尚未有的应用。
+
+You already have them all.
+已全部添加。
+
+1 app added.
+已添加 1 个应用。
+
+{n} apps added.
+已添加 {n} 个应用。
+
+Windows didn't say which ones they are.
+Windows 未说明是哪些应用。
+
+Back to what you had before it.
+恢复到之前的状态。
+
+The options, pins and icons. No accounts or passwords.
+选项、固定项和图标。不含账户或密码。
+
+It replaces what you have now. You can undo it.
+将替换当前设置。可以撤销。
+
+Exported.
+已导出。
+
+It couldn't be saved there. Try another folder.
+无法保存到该位置。请尝试其他文件夹。
+
+Imported.
+已导入。
+
+Undone. Everything is as you had it.
+已撤销。一切已恢复原样。
+
+The file couldn't be read.
+无法读取文件。
+
+That file isn't a lumbak configuration.
+该文件不是 lumbak 配置。
+
+lumbak configuration
+lumbak 配置
+
+Restart lumbak
+重新启动 lumbak
+
+If something looks wrong. The taskbar is back in a moment.
+如果显示有异常。任务栏稍后会恢复。
+
+There is a new version of lumbak
+lumbak 有新版本
+
+Later
+稍后
+
+The taskbar is back in a moment. You can also do it later, in Settings > System.
+任务栏稍后会恢复。你也可以稍后在“设置 > 系统”中进行。
+
+Updates
+更新
+
+Check for updates
+检查更新
+
+No updates published yet
+尚未发布更新
+
+Not checked yet
+尚未检查
+
+Checking for updates…
+正在检查更新…
+
+Downloading {version}…
+正在下载 {version}…
+
+You choose when to install it.
+由你选择安装时间。
+
+You have version {VERSION}.
+当前版本：{VERSION}。
+
+lumbak is up to date
+lumbak 已是最新版本
+
+Last checked:
+上次检查：
+
+today, {time}
+今天 {time}
+
+lumbak {version} is ready
+lumbak {version} 已准备就绪
+
+A new nightly is ready
+新的 Nightly 版本已就绪
+
+The bar is back in a moment.
+任务栏稍后会恢复。
+
+Update to {version}
+更新到 {version}
+
+Update lumbak to {version}
+将 lumbak 更新到 {version}
+
+Updating to {version}…
+正在更新到 {version}…
+
+{version} did not run here
+{version} 在此无法运行
+
+You still have the one that worked.
+仍保留可正常运行的版本。
+
+No answer. Is there Internet?
+无响应。是否已联网？
+
+The server says {status}.
+服务器返回：{status}。
+
+The answer makes no sense.
+服务器响应无法识别。
+
+The file is not the published one.
+该文件不是已发布的版本。
+
+The file can't be saved.
+无法保存该文件。
+
+The update could not be downloaded
+无法下载更新
+
+Could not check for updates
+无法检查更新
+
+# ---- Settings: Performance
+
+Average since it started
+启动后平均值
+
+One point a minute
+每分钟一个数据点
+
+Last 3 hours
+最近 3 小时
+
+Running for
+已运行
+
+Without the time the PC slept.
+不含电脑睡眠的时间。
+
+Processor time used
+已用处理器时间
+
+Since lumbak started.
+自 lumbak 启动以来。
+
+Most memory
+最高内存
+
+The most it has used at any moment.
+其任一时刻的最高用量。
+
+Threads
+线程
+
+lumbak's own and those Windows adds.
+lumbak 的线程以及 Windows 添加的线程。
+
+With this window open it uses a little more: the window is lumbak's too.
+打开此窗口时会多占用一些：该窗口也属于 lumbak。
+
+# ---- Added at the merges of 26/12 (the Start menu's right click, the system widget's card)
+
+Values
+数值
+
+Also on the bar
+也显示在任务栏上
+
+The number alone, with a ring, or with a chart.
+仅数字、带圆环的数字，或带图表的数字。
+
+Charts
+图表
+
+Run as administrator
+以管理员身份运行
+
+Open file location
+打开文件位置
+
+Pin to Start
+固定到“开始”
+
+Unpin from Start
+从“开始”取消固定
+
+Pin to taskbar
+固定到任务栏
+
+Unpin from taskbar
+从任务栏取消固定
+
+Don't show in this list
+不在此列表中显示
+
+Uninstall
+卸载
+
+In the Start menu too
+同时在开始菜单中
+
+Uses these icons in the Start menu as well.
+开始菜单中同样使用这些图标。
+
+# ---- Windows 7's and Windows 8.1's panels
+
+Change PC settings
+更改电脑设置
+
+Offline
+离线
+
+Unavailable
+不可用
+
+Brightness
+亮度
+
+Do not disturb
+勿扰模式
+
+Keyboard
+键盘
+
+Wireless connections
+无线连接
+
+Select a power plan:
+选择电源计划：
+
+Open Network and Sharing Center
+打开网络和共享中心
+
+Adjust screen brightness
+调整屏幕亮度
+
+More power options
+更多电源选项
+
+Not connected
+未连接
+
+Sign in for Lumbi first
+请先为 Lumbi 登录
+
+There are no networks connected
+没有已连接的网络
+
+Internet access
+互联网访问
+
+No Internet access
+无互联网访问
+
+Plugged in, charging
+已接通电源，正在充电
+
+Plugged in, not charging
+已接通电源，未充电
+
+On battery
+使用电池
+
+available
+可用
+
+Currently connected to:
+当前已连接：
+
+Mixer
+混音器
+
+Play sound through:
+声音输出到：
+
+notifications
+通知
+
+Personal folder
+个人文件夹
+
+Music
+音乐
+
+Computer
+计算机
+
+Control Panel
+控制面板
+
+Devices and Printers
+设备和打印机
+
+Default Programs
+默认程序
+
+Help and Support
+帮助和支持
+
+Log off
+注销
+
+All Programs
+所有程序
+
+Back
+返回
+
+Search programs and settings
+搜索程序和设置
+
+Programs
+程序
+
+No items match your search.
+没有与搜索匹配的项目。
+
+# ---- Installing and removing it (dialogs of Windows' own)
+
+Install lumbak?
+安装 lumbak？
+
+It takes the place of Windows' taskbar. To remove it: Windows' settings, Installed apps.
+将取代 Windows 任务栏。要移除：Windows 设置中的“已安装的应用”。
+
+Install
+安装
+
+Close
+关闭
+
+Update lumbak?
+更新 lumbak？
+
+Update
+更新
+
+Version {there} is installed. This one is {mine}.
+已安装版本 {there}。此为 {mine}。
+
+Another version is installed. This one is {mine}.
+已安装其他版本。此为 {mine}。
+
+Go back to an older version?
+要恢复到旧版本吗？
+
+Version {there} is installed. This one is {mine}, which is older.
+已安装版本 {there}。此为较旧的 {mine}。
+
+Go back
+恢复
+
+Install lumbak again?
+重新安装 lumbak？
+
+Version {mine} is already installed.
+版本 {mine} 已安装。
+
+lumbak is already installed
+lumbak 已安装
+
+lumbak was not installed
+lumbak 未安装
+
+lumbak is installed, but not all of it
+lumbak 已安装，但未完全安装
+
+Remove lumbak?
+移除 lumbak？
+
+Windows' taskbar comes back.
+Windows 任务栏将恢复。
+
+Delete its settings too
+同时删除其设置
+
+lumbak was not removed
+lumbak 未被移除
+
+lumbak is removed, but not all of it
+lumbak 已移除，但未完全移除
+
+The part that works with administrator windows. To remove it, delete this folder: {at}
+用于控制管理员窗口的部分。要移除它，请删除此文件夹：{at}
+
+It is only for you: open it again without “Run as administrator”.
+仅供你使用：请不以“以管理员身份运行”再次打开。
+
+Another copy of lumbak is running. Quit it and try again.
+另一个 lumbak 正在运行。请退出后重试。
+
+The old lumbak is running. Quit it and try again.
+旧版 lumbak 正在运行。请退出后重试。
+
+The old lumbak has to go first, and it would close this one, which is called the same. Rename this file and open it again.
+须先移除旧版 lumbak，否则会关闭此同名程序。请重命名此文件后再打开。
+
+The old lumbak is uninstalled, and this one, {mine}, takes its place. What to do with its settings is asked afterwards.
+旧版 lumbak 将被卸载，{mine} 将取代它。之后会询问如何处理其设置。
+
+The old lumbak did not go. Try again in a moment.
+旧版 lumbak 未能移除。请稍后重试。
+
+It did not run on this PC. The old one is already gone, and Windows' taskbar is back.
+在此电脑上无法运行。旧版已移除，Windows 任务栏已恢复。
+
+The old lumbak's files are still there: its uninstaller wasn't found.
+旧版 lumbak 的文件仍在：找不到其卸载程序。
+
+This folder is a link to another place: {at}
+此文件夹是指向其他位置的链接：{at}
+
+It can't be written: {at}. {e}
+无法写入：{at}。{e}
+
+The lumbak that is running did not end. Try again in a moment.
+正在运行的 lumbak 未能结束。请稍后重试。
+
+Windows' taskbar did not come back. Try again in a moment.
+Windows 任务栏未能恢复。请稍后重试。
+
+It did not run on this PC.
+在此电脑上无法运行。
+
+It did not run on this PC. The version there was is back.
+在此电脑上无法运行。原有版本已恢复。
+
+Peripherals
+外围设备
+
+The battery of your mouse, keyboard, headphones and controller.
+鼠标、键盘、耳机和手柄的电量。
+
+Nothing to show: turn on one of its kinds.
+无可显示内容：请开启其中一种类型。
+
+Nothing to show: no device was found.
+无可显示内容：未找到设备。
+
+It doesn't say its battery
+未报告电量
+
+Charging
+充电中
+
+Low battery
+电量低
+
+Approximate
+估计
+
+Devices
+设备
+
+Mouse
+鼠标
+
+Headphones
+耳机
+
+Controller
+手柄
+
+Others
+其他
+
+The ones with the least battery come first.
+电量最少的排在最前。
+
+Battery percentage
+电量百分比
+
+If off, only each device's icon shows.
+关闭时，仅显示每个设备的图标。
+
+Below this it shows in red.
+低于此值时显示为红色。
+
+Only when one is low
+仅当有设备电量低时
+
+Hides the pill while all of them have enough.
+所有设备电量充足时隐藏胶囊。
+
+Bluetooth & devices settings
+蓝牙和设备设置
+
+# ---- The welcome tour
+
+Welcome to lumbak
+欢迎使用 lumbak
+
+Hi, I'm lumbak
+你好，我是 lumbak
+
+Your new taskbar. A few quick choices and it is yours.
+这是你的新任务栏。几个简单选择即可完成设置。
+
+Your bar
+你的任务栏
+
+Pick a style. The bar changes as you do.
+选择一种样式。任务栏会即时变化。
+
+Your color
+你的颜色
+
+Any other color is in Settings, under Appearance.
+其他颜色可在“设置”的“外观”中更改。
+
+On whatever is on or chosen.
+作用于开启或选中的项目。
+
+Good to know
+需要了解
+
+Three things, and you know your way around.
+三件事，你就能上手了。
+
+Everything opens from the bar
+一切都从任务栏打开
+
+Click the sound, the clock or the notifications for their panels.
+点击声音、时钟或通知即可打开对应面板。
+
+The main pill
+主胶囊
+
+It tells what is going on: a song, a notification. Click it for more.
+显示当前状态：歌曲、通知等。点击查看更多。
+
+Right click for the options
+右键查看选项
+
+On the bar, its settings. On an app, what you can do with it.
+在任务栏上为其设置；在应用上为可执行的操作。
+
+Your apps, in your order
+按你的顺序排列应用
+
+Drag them along the bar. A right click pins one there.
+沿任务栏拖动它们。右键可将应用固定在此处。
+
+Put it in your order
+按你的顺序排列
+
+Drag the apps, and any other part of the bar too.
+拖动应用，也可拖动任务栏的其他部分。
+
+All set
+设置完成
+
+Everything here can be changed later, in Settings.
+这里的一切之后都可以在“设置”中更改。
+
+Skip
+跳过
+
+Start ← Empezar
+开始
+
+Next
+下一步
+
+Open settings
+打开设置
+
+This style has a glass of its own: that is all there is to choose.
+此样式有自己的玻璃效果，无需再选。
+
+# ---- For who comes from the old lumbak
+
+The new lumbak
+新版 lumbak
+
+This is the new lumbak
+这是新版 lumbak
+
+Bring your old settings along? If not, they are deleted.
+要保留旧版设置吗？否则将删除。
+
+Bring my settings
+保留我的设置
+
+Start fresh
+重新开始
+
+Your old bar opened up, and became this one.
+你原来的任务栏已展开，变成了现在这个。
+
+and {many} more
+以及另外 {many} 项
+
+1 pinned app
+1 个已固定的应用
+
+{many} pinned apps
+{many} 个已固定的应用
+
+1 folder
+1 个文件夹
+
+{many} folders
+{many} 个文件夹
+
+The bar: {place}, {style}
+任务栏：{place}，{style}
+
+1 app pinned to Start
+1 个应用固定到“开始”
+
+{many} apps pinned to Start
+{many} 个应用固定到“开始”
+
+The tray's icons, in their places
+系统托盘图标及其位置
+
+The look of the icons
+图标的外观
+
+In the main pill's panel, or by clicking the clock.
+在主胶囊的面板中，或点击时钟。
+
+On their own
+单独显示
+
+With the clock
+与时钟一起
+
+Turns Wi-Fi on and off, and lists the networks.
+开启或关闭 Wi-Fi，并列出网络。
+
+Turns Bluetooth on and off, and lists your devices.
+开启或关闭蓝牙，并列出你的设备。
+
+Choose where sound plays: speakers, headphones…
+选择声音输出位置：扬声器、耳机…
+
+Choose between saving power and full speed.
+在省电模式和最佳性能之间选择。
+
+Silences notifications.
+让通知静音。
+
+Switches between the light and the dark theme.
+在浅色和深色主题之间切换。
+
+Keeps the PC and the screen from sleeping.
+防止电脑和屏幕进入睡眠。
+
+Copies the color of any point of the screen.
+复制屏幕上任意位置的颜色。
+
+Takes a picture of the part of the screen you choose.
+截取你所选的屏幕区域。
+
+Each one says how it is, two per row.
+每个都显示其状态，每行两个。
+
+The volume and the brightness of each screen.
+音量以及每个屏幕的亮度。
+
+Battery, settings, lock and power.
+电池、设置、锁定和电源。
+
+Choose what the network, sound and battery panel shows.
+选择网络、声音和电池面板显示的内容。
+
+Bottom row
+底部一行
+
+System sounds
+系统声音
+
+No app is playing sound
+没有应用正在播放声音
+
+Windows' volume mixer
+Windows 音量合成器
+
+{many} unread
+{many} 条未读
+
+Drag to move, click for a shortcut
+拖动以移动，单击设置快捷键
+
+Shortcut
+快捷键
+
+Press the keys
+按下按键
+
+Works in any program. Press others to change it
+可在任何程序中使用。按其他按键即可更改
+
+With Ctrl, Alt or Win, or a function key
+需要 Ctrl、Alt 或 Win，或功能键
+
+It needs Ctrl, Alt or Win too
+还需要 Ctrl、Alt 或 Win
+
+Programs use that one: add Alt or Win
+程序常用此组合：添加 Alt 或 Win
+
+Windows keeps that one for itself
+此组合由 Windows 保留
+
+On your keyboard that types {what}
+在你的键盘上会输入 {what}
+
+Windows or another program already uses it
+Windows 或其他程序已在使用
+
+It was for “{name}”, which has none now
+之前用于“{name}”，该项现已无快捷键
+
+Shift
+Shift
+
+Backspace
+Backspace
+
+Pause
+Pause
+
+Space
+空格
+
+Page up
+Page Up
+
+Page down
+Page Down
+
+End
+End
+
+Home
+Home
+
+Insert
+Insert
+
+Delete
+Delete
+
+Drag a button here to make it wide
+将按钮拖到这里即可加宽
+
+Drag a button here to make it small
+将按钮拖到这里即可缩小
+
+Drag a block to move it
+拖动模块即可移动
+
+or its corner to resize it
+或拖动其角落以调整大小
+
+In columns. Or press its pencil and drag its side.
+按列排列。或点击其铅笔图标，然后拖动边缘。
+
+Opens its Windows settings.
+打开其 Windows 设置。
+
+Middle
+中间
+
+Volume of each app
+各应用的音量
+
+Output
+输出
+
+Reading…
+正在读取…
+
+How busy the PC is, also without its widget.
+电脑的繁忙程度，即使没有小组件也可显示。
+
+What you have used, also without its widget.
+你的用量，即使没有小组件也可显示。
+
+Their batteries, also without the widget.
+其电池电量，即使没有小组件也可显示。
+
+Your notes in the panel, with checklists and reminders.
+面板中的笔记，包含清单和提醒。
+
+What you have each day, with reminders.
+每天的日程，包含提醒。
+
+Dentist tomorrow 15:00
+明天 15:00 看牙医
+
+Nothing this day
+这天没有安排
+
+Nothing today
+今天没有安排
+
+1 thing
+1 项
+
+{n} things
+{n} 项
+
+All done
+全部完成
+
+{left} left
+还剩 {left}
+
+Notes
+笔记
+
+New note
+新建笔记
+
+New notebook
+新建笔记本
+
+Its name
+其名称
+
+Search every note
+搜索所有笔记
+
+Nothing found
+未找到结果
+
+Title
+标题
+
+Checklist
+清单
+
+Remind me
+提醒我
+
+In 1 hour
+1 小时后
+
+This evening
+今晚
+
+Tomorrow
+明天
+
+Yesterday
+昨天
+
+Now
+现在
+
+Saving…
+正在保存…
+
+Saved
+已保存
+
+Not saved
+未保存
+
+Note deleted
+笔记已删除
+
+Reminder
+提醒
+
+{n} reminders
+{n} 条提醒
+
+A calculator in the panel, by mouse or keyboard.
+面板中的计算器，可用鼠标或键盘操作。
+
+Calculator
+计算器
+
+Can't divide by zero
+不能除以零
+
+Too big
+数值过大
+
+# ---- The Start menu's blocks
+
+Undo
+撤销
+
+Nothing is playing
+没有正在播放的内容
+
+Date and time
+日期和时间
+
+Templates
+模板
+
+Mine
+我的
+
+My day
+我的一天
+
+My PC
+此电脑
+
+Development
+开发
+
+Everything is in the menu
+全部都在菜单中
+
+As it comes
+按原样
+
+Balanced
+均衡
+
+Essential
+精简
+
+Classic
+经典
+
+Work
+工作
+
+Leisure
+休闲
+
+Something to do
+待办事项
+
+To do
+待办
+
+Memory and disk
+内存和磁盘
+
+Free
+可用
+
+No peripherals
+没有外围设备
+
+# ---- The calls' widget
+
+Calls
+通话
+
+Only there during a call: mute yourself or answer from the bar.
+仅在通话期间显示：可静音或从任务栏接听。
+
+Always show the time
+始终显示时间
+
+If off, it shows with the pointer on the pill.
+关闭时，将指针移到胶囊上才显示。
+
+Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
+Discord 会显示已静音。Windows 会静音其他应用，但其图标不变。
+
+Microphone
+麦克风
+
+Sound
+声音
+
+Mute microphone
+麦克风静音
+
+Unmute microphone
+取消麦克风静音
+
+Mute sound
+声音静音
+
+Unmute sound
+取消声音静音
+
+# ---- The big player
+
+Looking for the lyrics…
+正在查找歌词…
+
+The lyrics can't be looked up right now
+目前无法查找歌词
+
+This song has no words
+此歌曲没有歌词
+
+There are no lyrics for this song
+没有此歌曲的歌词
+
+Previous
+上一首
+
+Play or pause
+播放或暂停
+
+Mute
+静音
+
+Shuffle
+随机播放
+
+Lyrics
+歌词
+
+Sound output
+声音输出
+
+Repeat
+重复
+
+Keep it on the screen
+保留在屏幕上
+
+Back to the bar
+返回任务栏
+
+The song's title, artist and length are sent to lrclib.net to find its lyrics
+歌曲的标题、艺术家和时长会发送到 lrclib.net 以查找歌词
+
+# ---- The main pill's cards
+
+{many} more
+还有 {many} 个
+
+Copy
+复制
+
+Copied
+已复制
+
+See all
+查看全部
+
+{} new messages
+有 {} 条新消息
+
+Mark read
+标为已读
+
+Delete ← Eliminar
+删除
+
+Show sign-in codes big
+大字显示验证码
+
+With a button to copy them.
+带复制按钮。
+
+With a button to copy them. The text of new mail is read only to look for one.
+带复制按钮。新邮件的文本仅用于查找验证码。
+
+New mail
+新邮件
+
+From your mailboxes. Each stays in the list until you read it.
+来自你的邮箱。每条会一直保留在列表中，直到你阅读。
+
+See fewer
+收起
+
+Notifications are off
+通知已关闭
+
+Turn off all notifications
+关闭所有通知
+
+Go to notification settings
+前往通知设置
+
+Clear
+清除
+
+# ---- Lumbi
+
+Listening for “Hey Lumbi”
+正在聆听 “Hey Lumbi”
+
+Listening for “stop”
+正在聆听 “stop”
+
+Lumbi · Demo
+Lumbi · 演示
+
+Tell your PC what to do: “volume 40”, “open Paint”.
+告诉电脑要做什么：“volume 40”、“open Paint”。
+
+Say “stop” to end what it is doing, and “goodbye” to end the conversation.
+说 “stop” 可停止当前操作，说 “goodbye” 可结束对话。
+
+Microphone key
+麦克风键
+
+Click it and talk: the conversation stays open until you end it.
+点击后说话：对话会一直保持，直到你结束。
+
+Listen for “Hey Lumbi”
+聆听 “Hey Lumbi”
+
+Stop listening for “Hey Lumbi”
+停止聆听 “Hey Lumbi”
+
+Closes the microphone
+关闭麦克风
+
+Keeps the microphone open
+保持麦克风开启
+
+Send
+发送
+
+Talk with Lumbi
+与 Lumbi 对话
+
+Stop listening
+停止聆听
+
+Windows' default
+Windows 默认
+
+The one Lumbi hears you by.
+Lumbi 用它听你。
+
+The one you chose isn't connected: Lumbi hears Windows' default one.
+所选麦克风未连接：Lumbi 将使用 Windows 默认麦克风。
+
+The microphone you chose isn't connected: I hear you by Windows' default one.
+所选麦克风未连接：我将使用 Windows 默认麦克风听你。
+
+Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
+保持麦克风开启：在你叫它之前，不会有任何内容离开这台电脑。占用约 10 MB。
+
+Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
+此电脑上的 Windows 无法识别英语。请在 Windows 设置 › 时间和语言 › 语言 中添加其语音识别。
+
+I can't hear you: there is no microphone, or Windows doesn't let apps use it.
+我听不到你：没有麦克风，或 Windows 不允许应用使用它。
+
+I didn't hear anything.
+我没有听到任何声音。
+
+I didn't get that. Say it again.
+我没听懂。请再说一遍。
+
+Did you say this? Press Enter if so.
+你是说这个吗？是的话请按 Enter。
+
+Ready
+就绪
+
+Thinking…
+思考中…
+
+Listening…
+聆听中…
+
+Working…
+处理中…
+
+Waiting for your answer
+等待你的回答
+
+Stopped
+已停止
+
+Couldn't finish
+未能完成
+
+Try “volume 40”, “open Paint” or “timer 5 min”.
+试试 “volume 40”、“open Paint” 或 “timer 5 min”。
+
+Type an order
+输入指令
+
+Stop
+停止
+
+Allow once
+仅允许一次
+
+Enter to do it · Esc to close
+按 Enter 执行 · 按 Esc 关闭
+
+I couldn't do that.
+我做不到。
+
+I can't find that app.
+找不到该应用。
+
+I can't find one window of that app to close.
+找不到该应用中可关闭的窗口。
+
+I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
+我不会做这个。试试 “volume 40” 或 “open Paint”；或在“设置 › Lumbi”中为其余功能选择一个 AI。
+
+On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
+我自己能打开应用、调节音量、设置计时器：“open Paint”、“volume 40”、“timer 5 min”。
+
+With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
+使用 {name} 时，我还能回答问题、替你写东西，并在你允许我查看时使用你的窗口：“what's on my screen?”、“write a thank-you message”。
+
+To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
+要回答、替你写或查看屏幕，我需要一个 AI：请在“设置 › Lumbi”中选择。
+
+Close {name}? Anything unsaved there may be lost.
+关闭 {name}？其中未保存的内容可能会丢失。
+
+# (A conversation by voice.)
+
+How it hears you
+收听方式
+
+You talk with {name} itself: what you say goes to it, and it charges your key.
+你直接与 {name} 对话：你说的内容会发送给它，并从你的密钥中扣费。
+
+{name} has no key: Lumbi can't hear you by it.
+{name} 没有密钥：Lumbi 无法通过它听你。
+
+{name} writes down what you say: it goes there, and it charges your key.
+{name} 会记录你所说的内容：内容会发送到那里，并从你的密钥中扣费。
+
+Download
+下载
+
+This PC writes down what you say: it is free, and your voice doesn't leave it.
+此电脑记录你所说的内容：免费，你的声音不会离开此电脑。
+
+Only short orders until you download this, once: {MB} MB, free.
+下载前仅支持简短指令。只需下载一次：{MB} MB，免费。
+
+Downloading… {part} %
+正在下载… {part} %
+
+It didn't arrive whole. Check the connection and try again.
+下载不完整。请检查网络连接后重试。
+
+It uses 70 MB of memory and a little processor, only while you talk.
+仅在你说话时占用约 70 MB 内存和少量处理器。
+
+What writes down what you say didn't start. Try again.
+用于记录语音的程序未能启动。请重试。
+
+On its free plan, Google may use what you say to improve its products.
+在其免费套餐中，Google 可能会使用你所说的内容改进其产品。
+
+Read its answers aloud
+朗读其回答
+
+In a conversation by voice, with one of Windows' voices.
+语音对话时，使用 Windows 的一种语音。
+
+End the conversation
+结束对话
+
+Turn the microphone on
+开启麦克风
+
+Listening for you
+正在聆听你
+
+Microphone off
+麦克风已关闭
+
+Talking…
+正在说话…
+
+Say it, or type it
+说出或输入
+
+End ← Terminar
+结束
+
+Unmute
+取消静音
+
+Allow
+允许
+
+Until next time.
+下次再见。
+
+Done.
+完成。
+
+I can't hear you any more.
+我听不到你了。
+
+Nobody has said anything for a while, so I've closed the microphone.
+一段时间没有人说话，所以我已关闭麦克风。
+
+I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
+这种方式下我只能理解简短指令，例如 “volume 40” 或 “open Paint”。要自由交谈，请在“设置 › Lumbi”中查看“收听方式”。
+
+To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
+要听到你，我需要把你说的内容发送给 {name}，这可能会从你的密钥中扣费。仅在对话开启期间发送，我不保存任何内容。可以吗？
+
+On its free plan, Google may use it to improve its products.
+在其免费套餐中，Google 可能会使用它改进其产品。
+
+# (Who thinks for it.)
+
+It runs on this PC: nothing you ask leaves it.
+在此电脑上运行：你的任何请求都不会离开此电脑。
+
+What you ask goes to {name} by its own program, and uses up your plan.
+你的请求通过 {name} 自己的程序发送，并消耗你的套餐额度。
+
+What you ask goes to {name}, which charges it to your key.
+你的请求会发送到 {name}，并从你的密钥中扣费。
+
+the model it is set to
+已设置的模型
+
+choose a model below
+请在下方选择模型
+
+Its model
+其模型
+
+Effort
+思考强度
+
+Higher is slower.
+越高越慢。
+
+None ← Nada
+无
+
+Minimal
+最低
+
+Low
+低
+
+High ← Alto
+高
+
+Very high
+很高
+
+Maximum
+最高
+
+Asking which it has…
+正在询问其可用项…
+
+Use “{typed}”
+使用 “{typed}”
+
+The one it is set to
+已设置的那个
+
+And {more} more: type to find them.
+另外还有 {more} 个：输入以查找。
+
+Choose an AI
+选择 AI
+
+For what Lumbi can't do by itself.
+用于 Lumbi 自己无法完成的操作。
+
+An early version: it can get things wrong, above all by voice.
+早期版本：可能出错，尤其是语音方面。
+
+Alpha
+Alpha
+
+Voice
+语音
+
+Talk with Lumbi, and cut in when you like.
+与 Lumbi 交谈，并可随时打断。
+
+Artificial intelligence
+人工智能
+
+With your plan, by its own program
+通过其自带程序，使用你的套餐
+
+With a key, paid by use
+使用密钥，按用量付费
+
+Looking which are connected…
+正在查看哪些已连接…
+
+Lumbi needs its own sign-in to {name}, once.
+Lumbi 需要一次性登录 {name}。
+
+Begin it in Settings › Lumbi.
+请在“设置 › Lumbi”中开始。
+
+The one your PC already has is only looked at, to tell you its limits.
+电脑上已有的仅用于查看，以告知你其限额。
+
+{name} for Lumbi
+供 Lumbi 使用的 {name}
+
+the one on this PC
+此电脑上的那个
+
+Open now
+立即打开
+
+Go to {to}
+前往 {to}
+
+On this PC
+在此电脑上
+
+Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
+若它擅自执行操作，Lumbi 会将其停止。所说的内容可能会保留在其自身的历史记录中。
+
+There is a key already: use that one, or paste another.
+已有密钥：请使用它，或粘贴另一个。
+
+Paste an ordinary key. Windows keeps it in its Credential Manager.
+粘贴普通密钥。Windows 会将其保存在凭据管理器中。
+
+{name} thinks for Lumbi
+{name} 为 Lumbi 思考
+
+Use it
+使用此项
+
+Type your answer
+输入你的回答
+
+Search the web for “{words}”? Google will see it.
+要在网上搜索 “{words}” 吗？Google 会看到它。
+
+Lock this PC?
+锁定此电脑？
+
+Turn {what} on?
+开启{what}？
+
+Turn {what} off?
+关闭{what}？
+
+Choose which model of {name} thinks for me, in Settings › Lumbi.
+请在“设置 › Lumbi”中选择由 {name} 的哪个模型为我思考。
+
+I'll look it up for you.
+我来帮你查。
+
+For which day?
+哪一天？
+
+That was taking too many steps, and I've stopped. Ask me for it in parts.
+步骤太多，我已停止。请分步骤告诉我。
+
+That was taking too long, and I've stopped. Try again, or ask me for it in parts.
+耗时过长，我已停止。请重试，或分步骤告诉我。
+
+Try again, or choose another AI or model in Settings › Lumbi.
+请重试，或在“设置 › Lumbi”中选择其他 AI 或模型。
+
+Choose another in Settings › Lumbi.
+请在“设置 › Lumbi”中选择另一个。
+
+{name} has no key.
+{name} 没有密钥。
+
+Give it one in Settings › Lumbi.
+请在“设置 › Lumbi”中为其添加。
+
+{name} doesn't accept its key, or that model isn't for it.
+{name} 不接受其密钥，或该模型不适用于它。
+
+Change either in Settings › Lumbi.
+请在“设置 › Lumbi”中更改其中之一。
+
+There is no credit left at {name}.
+{name} 中已无余额。
+
+Add some on its website, or choose another AI in Settings › Lumbi.
+请在其网站充值，或在“设置 › Lumbi”中选择其他 AI。
+
+{name} doesn't have that model.
+{name} 没有该模型。
+
+{name} is too busy, or your limit was reached.
+{name} 繁忙，或你已达到限额。
+
+Try later, or choose another AI in Settings › Lumbi.
+请稍后再试，或在“设置 › Lumbi”中选择其他 AI。
+
+{name} isn't running on this PC.
+{name} 未在此电脑上运行。
+
+Open it and try again.
+请打开它后重试。
+
+I can't reach {name}.
+我无法连接到 {name}。
+
+Check the connection and try again.
+请检查网络连接后重试。
+
+The command line of {name} isn't on this PC.
+此电脑上没有 {name} 的命令行工具。
+
+Install it and sign in to it once.
+请安装并登录一次。
+
+{name} isn't signed in on this PC.
+{name} 在此电脑上未登录。
+
+Open it, sign in and try again.
+请打开它，登录后重试。
+
+{name} went for its own tools and not mine, so I stopped it.
+{name} 使用了它自己的工具而非我的，因此我已停止它。
+
+{name} didn't answer as it should.
+{name} 未按预期回应。
+
+Continue
+继续
+
+What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
+我找到的内容与预期不符，因此已停止。请将该窗口置于前台后重试。
+
+Flights
+航班
+
+Where to?
+去哪里？
+
+There are three on Friday: the first leaves at 9:15.
+周五有三班：第一班 9:15 出发。
+
+your AI
+你的 AI
+
+Press Enter in {app}, with this written: “{holds}”?
+在 {app} 中按 Enter，并写入：“{holds}”？
+
+Press Enter in {app}?
+在 {app} 中按 Enter？
+
+Press a key on “{name}” in {app}?
+在 {app} 中按下“{name}”上的一个键？
+
+Type this in {app}: “{text}”?
+在 {app} 中输入：“{text}”？
+
+Click there in {app}? I can't tell what it does.
+在 {app} 中点击那里？我不确定它的作用。
+
+Press “{name}” in {app}?
+在 {app} 中按下“{name}”？
+
+Their picture, or the names in them, go to {name}. Off, it asks in each task.
+它们的图像或名称会发送给 {name}。关闭时，每项任务都会询问。
+
+See your windows without asking
+无需询问即可查看你的窗口
+
+Let it work without asking at each step
+允许其无需逐步询问
+
+It always asks before sending, buying, deleting, installing or signing in.
+发送、购买、删除、安装或登录前，始终会先询问。
+
+1 step
+1 个步骤
+
+{many} steps
+{many} 个步骤
+
+New chat
+新建对话
+
+Chats
+对话
+
+Esc to stop
+按 Esc 停止
+
+Delete?
+删除？
+
+Delete chat
+删除对话
+
+Wait until Lumbi finishes
+请等待 Lumbi 完成
+
+There are no chats yet
+还没有对话
+
+Delete all chats
+删除所有对话
+
+Press again to delete them all
+再按一次即可全部删除
+
+Your chats are kept on this PC. You can delete them from Lumbi's panel.
+你的对话保存在此电脑上。可在 Lumbi 面板中删除。
+
+{before} steps before
+之前 {before} 个步骤
+
+Add to it, or change it
+补充或更改
+
+I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
+我一直在重复同样的操作，因此已停止。请告诉我另一种做法。
+
+you said something else
+你说了别的
+
+You add: “{words}”
+你补充：“{words}”
+
+you took over
+你接管了
+
+there is none
+没有
+
+the window
+该窗口
+
+Waiting a moment
+稍等片刻
+
+Asking you
+正在询问你
+
+Seeing which windows are open
+查看已打开的窗口
+
+Opening {name} on monitor {n}
+正在显示器 {n} 上打开 {name}
+
+Bringing {app} to the front
+将 {app} 置于前台
+
+Taking {app} to monitor {n}
+将 {app} 移到显示器 {n}
+
+Putting {app} on the left half
+将 {app} 放到左半边
+
+Putting {app} on the right half
+将 {app} 放到右半边
+
+Putting {app} on the top half
+将 {app} 放到上半部分
+
+Putting {app} on the bottom half
+将 {app} 放到下半部分
+
+Maximizing {app}
+最大化 {app}
+
+Restoring {app}
+还原 {app}
+
+Minimizing {app}
+最小化 {app}
+
+{place}, monitor {n}
+{place}，显示器 {n}
+
+Looking at {app}
+正在查看 {app}
+
+Looking for “{words}”
+正在查找“{words}”
+
+Waiting for “{words}”
+正在等待“{words}”
+
+Clicking in {app}
+正在 {app} 中点击
+
+Opening the menu of “{what}”
+正在打开“{what}”的菜单
+
+Pointing at “{what}”
+正在指向“{what}”
+
+Going to “{what}”
+正在前往“{what}”
+
+Pressing “{what}” in {app}
+正在 {app} 中按下“{what}”
+
+Dragging “{name}” to “{to}”
+正在将“{name}”拖到“{to}”
+
+Dragging in {app}
+正在 {app} 中拖动
+
+Writing “{text}”
+正在输入“{text}”
+
+Pressing Enter
+正在按 Enter
+
+Pressing a key
+正在按键
+
+Opening the search in {app}
+正在打开 {app} 中的搜索
+
+Selecting it all
+全选
+
+Copying it
+正在复制
+
+Cutting it
+正在剪切
+
+Pasting it
+正在粘贴
+
+Undoing it
+正在撤销
+
+Going to the address bar
+正在前往地址栏
+
+Opening a tab
+正在打开标签页
+
+Changing tabs
+正在切换标签页
+
+Going back
+正在返回
+
+Going forward
+正在前进
+
+Changing the zoom
+正在更改缩放
+
+Scrolling in {app}
+正在 {app} 中滚动
+
+Sending it to {to}
+正在发送给 {to}
+
+Going to {name}
+正在前往 {name}
+
+Closing {name}
+正在关闭 {name}
+
+Searching the web for “{words}”
+正在网上搜索“{words}”
+
+Setting the volume
+正在调节音量
+
+Setting the brightness
+正在调节亮度
+
+Muting the sound
+正在静音
+
+Unmuting the sound
+正在取消静音
+
+Turning Do not disturb on
+正在开启勿扰模式
+
+Turning Do not disturb off
+正在关闭勿扰模式
+
+Turning {what} on
+正在开启{what}
+
+Turning {what} off
+正在关闭{what}
+
+Playing
+正在播放
+
+Pausing
+正在暂停
+
+Changing songs
+正在切换歌曲
+
+Taking a screenshot
+正在截图
+
+Locking the PC
+正在锁定电脑
+
+Showing the desktop
+正在显示桌面
+
+Starting a timer
+正在启动计时器
+
+Opening Windows' settings
+正在打开 Windows 设置
+
+it didn't come
+没有出现
+
+not found
+未找到
+
+it couldn't be done
+无法完成
+
+May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
+可以查看 {app} 吗？该窗口的图像或其中的名称会在本次任务中发送给 {mind}。如果同意，请点击“仅允许一次”。
+
+Send this to {to} in {app}: “{holds}”?
+在 {app} 中将此内容发送给 {to}：“{holds}”？
+
+Press “{name}” in {app}, with this written: “{holds}”?
+在 {app} 中按下“{name}”，并写入：“{holds}”？
+
+Use a shortcut in {app}?
+在 {app} 中使用快捷键？
+
+Turn the wheel over “{name}” in {app}? It may change what it is set to.
+在 {app} 中对“{name}”滚动滚轮？这可能会改变其设置。
+
+Drag “{name}” to “{to}” in {app}?
+在 {app} 中将“{name}”拖到“{to}”？
+
+Drag that in {app}? It says it is for this: {what}.
+在 {app} 中拖动它？它标明用途为：{what}。
+
+Click there in {app}? It says it is this: {what}.
+在 {app} 中点击那里？它标明为：{what}。
+
+I'll be there in 5 minutes
+我 5 分钟后到
+
+Message @Ana
+给 @Ana 发消息
+
+Friends
+朋友
+
+open Discord on monitor 2, find Ana and tell her: {message}
+open Discord on monitor 2, find Ana and tell her: {message}
+
+Open Discord
+打开 Discord
+
+Take it to monitor 2
+移到显示器 2
+
+Find Ana
+找到 Ana
+
+Write the message
+撰写消息
+
+Discord is on monitor 2, and I've told Ana.
+Discord 已在显示器 2 上，我已告诉 Ana。
+
+You took over, so I've paused.
+你已接管，我已暂停。
+
+# ---- What is new in a version
+
+What's new in lumbak {version}
+lumbak {version} 的新功能
+
+What's new
+新功能
+
+What this version brings, and all that has changed.
+此版本的新增内容及所有变更。
+
+See
+查看
+
+Highlights
+亮点
+
+All changes
+所有更改
+
+Got it
+知道了
+
+See it in Settings
+在设置中查看
+
+See it on GitHub
+在 GitHub 上查看
+
+Passwords
+密码
+
+Your Bitwarden, in the quick settings
+快速设置中的 Bitwarden
+
+Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
+查找并复制用户名、密码或代码，并生成高强度新密码。通过 Windows Hello 打开，并可作为卡片保留在屏幕上。
+
+All your windows at a glance, with Win + Tab
+使用 Win + Tab 一览所有窗口
+
+Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
+每个窗口都飞到其位置。输入以查找所需窗口，或切换到其他桌面：所有窗口都以小尺寸显示在底部。
+
+New mail tells you who and what
+新邮件会告诉你发件人和内容
+
+Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
+可直接在通知中阅读、归档或删除。若邮件包含登录验证码，会在任务栏上大字显示，并附带复制按钮。
+
+Eleven new templates for the Start menu
+开始菜单新增十一个模板
+
+From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
+从窄栏到与屏幕同宽。拖动应用可排序，将一个应用叠放到另一个上即可创建文件夹。
+
+What is left of each of your AI plans
+你每个 AI 套餐的剩余额度
+
+Connect the AIs you use on a page of their own, with more than one account of each if you have them.
+在独立页面中连接你使用的 AI，每个可添加多个账户。
+
+Yours from the first minute
+从第一分钟起即属于你
+
+The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
+固定在 Windows 任务栏上的应用会按相同顺序带过来。也可固定文件和文件夹，并通过文件将配置带到另一台电脑。
+
+Bookshop
+书店
+
+Town library
+城市图书馆
+
+Master password
+主密码
+
+Open with Windows Hello
+使用 Windows Hello 打开
+
+Search
+搜索
+
+Password copied
+密码已复制
+
+Password
+密码
+
+Code
+代码
+
+lumbak is not affiliated with Bitwarden.
+lumbak 与 Bitwarden 无关联。
+
+Trip to Lisbon
+里斯本之旅
+
+Meeting notes
+会议记录
+
+Budget
+预算
+
+Desktop {number}
+桌面 {number}
+
+2 new messages
+2 条新邮件
+
+Lunch on Friday?
+周五吃午饭？
+
+Your sign-in code
+你的登录验证码
+
+Travel
+旅行
+
+Photos
+照片
+
+Personal
+个人
+
+72% left
+剩余 72%
+
+31% left
+剩余 31%
+
+88% left
+剩余 88%
+
+Camera
+相机
+
+Maps
+地图
+
+New
+新
+
+Improved
+改进
+
+Fixed
+已修复
+
+Colors
+颜色
+
+The last option you changed made lumbak fail, so it has been undone
+你最后更改的选项导致 lumbak 出错，已撤销
+
+Everything else is as you had it.
+其余设置保持不变。
+
+lumbak kept failing and has started with its basic options
+lumbak 持续出错，已使用基本选项启动
+
+Yours are still saved: they come back the next time it starts, unless you change something in Settings.
+你的设置仍然保存着：下次启动时会恢复，除非你在“设置”中更改了它。
+
+OK
+确定
+
+# ---- The settings' pages and their search
+
+The background, the accent, the corners and the font.
+背景、强调色、圆角和字体。
+
+Bar and apps
+任务栏和应用
+
+Where it is, when it shows and what is on it.
+位置、显示时机及其内容。
+
+How new ones come, and where they stay.
+新项目的出现方式及其停留位置。
+
+Clock and tray
+时钟和系统托盘
+
+The time, the calendar and the status panel.
+时间、日历和状态面板。
+
+Menus and assistant
+菜单和助手
+
+Results
+结果
+
+Enter opens the first one, Esc goes back.
+Enter 打开第一项，Esc 返回。
+
+Search settings
+搜索设置
+
+Nothing by that name
+没有该名称的设置
+
+Try another word.
+请尝试其他关键词。
+
+Position
+位置
+
+Screens
+屏幕
+
+Tray
+托盘
+
+This look doesn't show the music on the bar.
+此样式不在任务栏上显示音乐。
+
+Show new ones
+显示新通知
+
+They come out of the bar for a few seconds.
+它们会从任务栏弹出几秒钟。
+
+Over full-screen apps too
+也在全屏应用上方显示
+
+With this look, new ones come as Windows' own banners.
+使用此样式时，新通知以 Windows 自带横幅形式显示。
+
+Where they are
+保留位置
+
+When the PC starts
+电脑启动时
+
+Bring back the apps you had open
+恢复之前打开的应用
+
+It asks you first. Only which apps and where they were is saved.
+会先询问。仅保存应用及其位置。
+
+General
+常规
+
+Version and updates
+版本和更新
+
+Win+N opens them there too.
+Win+N 也可在此打开。
+
+# ---- The mail, in the quick settings
+
+Your last messages and how many are unread.
+你最近的消息及未读数量。
+
+Mail
+邮件
+
+Mailboxes
+邮箱
+
+Add a mailbox
+添加邮箱
+
+No date
+无日期
+
+(No subject)
+（无主题）
+
+Today
+今天
+
+Password refused. Click here to paste a new one.
+密码被拒绝。点击此处粘贴新密码。
+
+Last read at {time}
+上次阅读：{time}
+
+Not read yet
+尚未阅读
+
+That isn't a whole address. Write it like name@example.com.
+地址不完整。请按 name@example.com 的格式填写。
+
+That isn't the name of a server. Write it like imap.example.com.
+这不是服务器名称。请按 imap.example.com 的格式填写。
+
+Outlook, Hotmail and Microsoft 365 can't be added yet: they only let in programs registered with Microsoft.
+暂时无法添加 Outlook、Hotmail 和 Microsoft 365：它们只允许向 Microsoft 注册的程序登录。
+
+Microsoft wants you to sign in again. Click here.
+Microsoft 要求你重新登录。点击此处。
+
+The sign-in with Microsoft is over. Sign in again.
+Microsoft 登录已结束。请重新登录。
+
+Microsoft gave no permission. If you didn't say no, your organization may have to approve lumbak first.
+Microsoft 未授予权限。若你并未拒绝，可能需要先由你的组织批准 lumbak。
+
+The mailbox didn't open. Check that IMAP is on in it, and that you signed in with this same address.
+邮箱未能打开。请检查是否已开启 IMAP，并确认你使用的是同一地址登录。
+
+You sign in on Microsoft's page, in your browser. First turn on IMAP in Outlook on the web: Settings > Mail > Forwarding and IMAP.
+请在浏览器中的 Microsoft 页面登录。请先在网页版 Outlook 中开启 IMAP：设置 > 邮件 > 转发和 IMAP。
+
+You sign in on Microsoft's page, in your browser. Your organization may have to approve lumbak first.
+请在浏览器中的 Microsoft 页面登录。可能需要先由你的组织批准 lumbak。
+
+Sign in with Microsoft
+使用 Microsoft 登录
+
+Waiting for Microsoft…
+正在等待 Microsoft…
+
+Done. You can close this page and go back to lumbak.
+完成。你可以关闭此页面，返回 lumbak。
+
+Microsoft didn't let lumbak in. Close this page and go back to lumbak to see why.
+Microsoft 未允许 lumbak 登录。关闭此页面，返回 lumbak 查看原因。
+
+lumbak didn't find its server. Write it here: your provider's help has it, as IMAP.
+lumbak 未找到其服务器。请在此填写：你的邮件服务商帮助页面中有，格式为 IMAP。
+
+Its server doesn't answer. Check your connection and try again.
+其服务器无响应。请检查连接后重试。
+
+The server couldn't prove who it is, so your password wasn't sent. Check its name, or try on another network.
+服务器无法证明其身份，因此未发送你的密码。请检查其名称，或换个网络再试。
+
+The address or the password was refused. Paste it again, or make a new one.
+地址或密码被拒绝。请重新粘贴，或创建新密码。
+
+Its server is busy. Try again in a few minutes.
+服务器繁忙。请几分钟后再试。
+
+Its server answered something lumbak doesn't understand. Try again later.
+服务器返回了 lumbak 无法识别的内容。请稍后再试。
+
+Windows didn't keep what opens the mailbox. Try again.
+Windows 未保存打开邮箱所需的信息。请重试。
+
+Unread
+未读
+
+{} can't be read
+无法读取 {}
+
+{} mailboxes can't be read
+无法读取 {} 个邮箱
+
+You have read them all.
+你已全部读完。
+
+There are no messages.
+没有邮件。
+
+And {more} more unread, on its page
+另有 {more} 封未读，请在其页面查看
+
+Press again to take it away, and its password with it.
+再按一次即可移除，并一并删除其密码。
+
+Windows kept its password: delete it in Windows' Credential Manager.
+Windows 保存了其密码：请在 Windows 凭据管理器中删除。
+
+See your last messages here
+在此查看你的最近邮件
+
+lumbak only reads, and changes nothing. The password stays in Windows, on this PC.
+lumbak 只读取，不做任何更改。密码保存在此电脑的 Windows 中。
+
+Message
+邮件
+
+To {}
+收件人：{}
+
+Its server wouldn't do that. Do it in the mailbox's own page.
+其服务器不允许此操作。请在邮箱自己的页面中操作。
+
+Attachments
+附件
+
+No name
+无名称
+
+Try again
+重试
+
+The message is too long to tell all it has.
+邮件太长，无法显示全部内容。
+
+There is no text in this message that can be shown here.
+此邮件中没有可在此显示的文本。
+
+The message goes on, but no more of it is shown here.
+邮件还有后续内容，但此处不再显示。
+
+This message isn't in the mailbox any more.
+此邮件已不在邮箱中。
+
+{name} asks for a password made only for lumbak. Create it on its page and paste it here.
+{name} 要求使用专为 lumbak 设置的密码。请在其页面创建并粘贴到此处。
+
+It is your usual {name} password. First let other programs read your mail: its page says how.
+这是你平时的 {name} 密码。请先允许其他程序读取你的邮件：其页面有说明。
+
+Open the page again
+再次打开页面
+
+Open the {name} page
+打开 {name} 页面
+
+lumbak will look for its server.
+lumbak 将查找其服务器。
+
+Connecting…
+正在连接…
+
+Your e-mail address
+你的电子邮件地址
+
+Its server, like imap.example.com
+其服务器，如 imap.example.com
+
+Paste the password here
+在此粘贴密码
+
+Font
+字体
+
+Of the bar, its panels and these settings. Segoe UI is Windows' own.
+用于任务栏、其面板和这些设置。Segoe UI 是 Windows 自带字体。
+
+Theme
+主题
+
+Darkness
+深浅
+
+What it shows
+显示内容
+
+The first is the theme's own.
+第一个为主题自带的。
+
+Unlock the taskbar
+解锁任务栏
+
+Choose
+选择
+
+Weak signal
+信号弱
+
+Good signal
+信号良好
+
+Excellent signal
+信号极佳
+
+No Internet
+无互联网
+
+Nothing connected
+未连接任何设备
+
+{first}, {second} and {more} more
+{first}, {second} 等 {more} 个
+
+charging
+充电中
+
+plugged in
+已接通电源
+
+Nothing new
+没有新内容
+
+1 note
+1 条笔记
+
+{many} notes
+{many} 条笔记
+
+# ---- What a wide tile says under its name: switches and Windows' pages
+
+On · only alarms and priority
+已开启 · 仅闹钟和优先通知
+
+Off · all notifications show
+已关闭 · 显示所有通知
+
+Hides notification pop-ups
+隐藏通知弹窗
+
+Fewer alerts
+减少提醒
+
+On · Windows and apps in dark
+已开启 · Windows 和应用使用深色
+
+Off · Windows and apps in light
+已关闭 · Windows 和应用使用浅色
+
+Dark colours for Windows and apps
+Windows 和应用的深色配色
+
+Dark colours
+深色配色
+
+On · the screen stays on
+已开启 · 屏幕保持开启
+
+Off · sleeps as usual
+已关闭 · 正常休眠
+
+Warmer colours, easier at night
+暖色调，夜间更舒适
+
+Warm colours
+暖色调
+
+Makes the battery last longer
+延长电池续航
+
+Uses less
+更省电
+
+{n}% battery · saves power
+{n}% 电量 · 省电中
+
+Turns Wi-Fi and Bluetooth off
+关闭 Wi-Fi 和蓝牙
+
+Radios off
+关闭无线
+
+Shares your Internet over Wi-Fi
+通过 Wi-Fi 共享你的网络
+
+For sharing
+共享
+
+Part of the screen · Win+Shift+S
+屏幕的一部分 · Win+Shift+S
+
+Click a colour, copy its code
+点击颜色，复制其代码
+
+Copies code
+复制代码
+
+Your screen on a TV · Win+K
+将屏幕投到电视 · Win+K
+
+Duplicate or extend · Win+P
+复制或扩展 · Win+P
+
+Text size, contrast, zoom · Win+U
+文字大小、对比度、缩放 · Win+U
+
+Text, zoom
+文字和缩放
+
+Live captions · Win+Ctrl+L
+实时字幕 · Win+Ctrl+L
+
+Send to your phone and nearby PCs
+发送到手机和附近的电脑
+
+To nearby PCs
+附近的电脑
+
+Liquid bends what is behind at its edges and glows with its colors.
+液态效果会使其边缘处的背景弯曲，并以颜色发光。
+
+Light that follows the mouse
+跟随鼠标的光效
+
+With Liquid, the edge also shines where you point.
+使用液态样式时，边缘也会在你指向的位置发光。
+
+Edit the menu
+编辑菜单
+
+Apps
+应用
+
+Files
+文件
+
+Memory, disk
+内存、磁盘
+
+As you left it
+保持原样
+
+lumbak's own menu
+lumbak 自带菜单
+
+Apps, calendar and music
+应用、日历和音乐
+
+Your apps and the day
+你的应用和今天
+
+All apps, files and folders
+所有应用、文件和文件夹
+
+Calendar, to do and notifications
+日历、待办和通知
+
+To do, files and folders
+待办、文件和文件夹
+
+A timer, to do and music
+计时器、待办和音乐
+
+Music and volume
+音乐和音量
+
+Load, volume, disk and peripherals
+负载、音量、磁盘和外围设备
+
+AI usage, load and files
+AI 用量、负载和文件
+
+Compact
+紧凑
+
+Column
+列
+
+Launcher
+启动器
+
+Planner
+日程
+
+Study
+学习
+
+Games
+游戏
+
+Dashboard
+仪表盘
+
+Panorama
+全景
+
+Your apps and nothing else
+只有你的应用
+
+Small: apps, the day and the week
+小型：应用、今天和本周
+
+Narrow, with all the apps in a list
+窄版，所有应用以列表呈现
+
+All the apps, side by side
+所有应用并排显示
+
+Recent files and your folders
+最近的文件和你的文件夹
+
+The month, to do and notifications
+本月、待办和通知
+
+A timer, to do and your files
+计时器、待办和你的文件
+
+The song and how loud each app is
+歌曲和各应用的音量
+
+Load, volume and peripherals
+负载、音量和外围设备
+
+Wide, with a bit of everything
+宽版，内容较全
+
+Low and very wide
+低矮且很宽
+
+Blur
+模糊
+
+How blurred what is behind looks.
+背景的模糊程度。
+
+Esc or the right button leaves it.
+按 Esc 或点击鼠标右键即可退出。
+
+Edit quick settings
+编辑快速设置
+
+Next message
+下一封邮件
+
+Previous message
+上一封邮件
+
+Mark as read
+标记为已读
+
+Mark as unread
+标记为未读
+
+Archive
+归档
+
+# ---- What came later
+
+1 notification
+1 条通知
+
+On
+开
+
+Off
+关
+
+No providers
+没有提供商
+
+None found
+未找到
+
+The master password isn't kept: it is only asked for to open your vault.
+不会保存主密码：仅在打开密码库时询问。
+
+If at work you open Bitwarden with your company's account, like Microsoft's (SSO).
+若你在工作中用公司账户（如 Microsoft 单点登录，SSO）打开 Bitwarden。
+
+Sign in with your company
+使用公司账户登录
+
+Bitwarden wants you to sign in again. Until then your passwords go on opening here, as they were.
+Bitwarden 要求你重新登录。在此之前，你的密码仍可像以前一样在此打开。
+
+Signing in…
+正在登录…
+
+Your company let you in. Your vault is being brought.
+公司已允许登录。正在加载你的密码库。
+
+Go on in your browser
+请在浏览器中继续
+
+Sign in there with your company's account. When you finish, this goes on by itself. If you close it, it waits for you.
+请在那里用公司账户登录。完成后，此处会自动继续。若关闭页面，此处会等待你。
+
+Opening…
+正在打开…
+
+Yes, it was me
+是的，是我
+
+Your company let you in. Now your master password, which opens the vault. It isn't kept or sent.
+公司已允许登录。现在请输入用于打开密码库的主密码。不会保存或发送。
+
+This is longer than Bitwarden takes.
+超出了 Bitwarden 允许的长度。
+
+It needs a name.
+需要名称。
+
+That's more than can be kept in one. Take some away.
+超出一条记录可保存的数量。请删除一些。
+
+No codes come out of this. Paste the key, or the address that starts with otpauth://
+无法从此生成验证码。请粘贴密钥，或以 otpauth:// 开头的地址。
+
+Write the month as a number, from 1 to 12.
+请用 1 到 12 之间的数字填写月份。
+
+Leave without saving? What you changed will be lost.
+不保存就离开？所做的更改将丢失。
+
+Leave without saving? What you wrote will be lost.
+不保存就离开？输入的内容将丢失。
+
+This was changed somewhere else too, so nothing was saved yet. Both changes are together here: look at them and save.
+此项也在别处被更改，因此尚未保存任何内容。两处更改都在此显示：请查看后保存。
+
+This was changed somewhere else too, so nothing was saved yet. Under each field is what Bitwarden has now. Save to keep yours.
+此项也在别处被更改，因此尚未保存任何内容。每个字段下方显示的是 Bitwarden 中当前的内容。保存即可保留你的更改。
+
+This isn't in your vault any more. You can save what you wrote as a new one.
+此项已不在你的密码库中。你可以将输入的内容另存为新项目。
+
+This one asks for the master password again.
+此项再次要求输入主密码。
+
+Bitwarden doesn't answer, so nothing was saved. What you wrote stays here: try again.
+Bitwarden 无响应，因此未保存任何内容。输入的内容保留在此处：请重试。
+
+Bitwarden asks to wait a minute, and nothing was saved. What you wrote stays here.
+Bitwarden 要求等待一分钟，因此未保存任何内容。输入的内容保留在此处。
+
+Your vault is about to lock, and what isn't saved goes with it.
+密码库即将锁定，未保存的内容将一并丢失。
+
+Don't save
+不保存
+
+Keep writing
+继续编辑
+
+Save as new
+另存为新项
+
+Save
+保存
+
+Use that one
+使用此项
+
+The websites changed in Bitwarden too
+Bitwarden 中的网站也已更改
+
+These changed in Bitwarden too
+Bitwarden 中这些项也已更改
+
+In Bitwarden it's now another one
+Bitwarden 中现在是另一个
+
+In Bitwarden it's now empty
+Bitwarden 中现在为空
+
+In Bitwarden now: 
+Bitwarden 中现为：
+
+One made for you
+为你生成的一个
+
+Name
+名称
+
+Its key, or an otpauth:// address
+其密钥，或 otpauth:// 地址
+
+Website
+网站
+
+Add a website
+添加网站
+
+What it is called
+名称
+
+What it says
+内容
+
+Add a field
+添加字段
+
+Text
+文本
+
+Yes or no
+是或否
+
+No folder
+无文件夹
+
+Favourite
+收藏
+
+Ask for the master password again
+再次要求输入主密码
+
+Field
+字段
+
+Longer
+更长
+
+Shorter
+更短
+
+One more
+多一个
+
+One less
+少一个
+
+Passphrase
+短语
+
+Username
+用户名
+
+Write your address, and each site gets one of its own that still reaches you.
+填写你的地址，每个网站都会获得一个仍能收到邮件的专属地址。
+
+Write a domain of yours that takes the mail of any name.
+填写你的域名，可接收任意名称的邮件。
+
+Windows gives nothing random now. Try again.
+Windows 现在无法生成随机数据。请重试。
+
+Another one
+换一个
+
+Digits, at least
+至少包含数字
+
+Symbols, at least
+至少包含符号
+
+Leave out 0 O 1 l I
+排除 0 O 1 l I
+
+Words
+单词
+
+Capitals
+大写字母
+
+A digit in it
+包含数字
+
+A word
+一个单词
+
+Your e-mail
+你的邮箱
+
+Your domain
+你的域名
+
+Digits after it
+后面加数字
+
+Weak: make it longer
+较弱：请加长
+
+Fair: longer is better
+一般：越长越好
+
+Strong
+强
+
+Very strong
+非常强
+
+Cut
+剪切
+
+Paste
+粘贴
+
+Select all
+全选
+
+Show
+显示
+
+Make a password…
+生成密码…
+
+Remove this website
+删除此网站
+
+Remove this field
+删除此字段
+
+Copy user
+复制用户名
+
+Copy password
+复制密码
+
+Copy code
+复制代码
+
+Copy “
+复制“
+
+”
+”
+
+Copy notes
+复制备注
+
+Take out of the bin
+移出回收站
+
+Edit
+编辑
+
+Take out of favourites
+取消收藏
+
+Add to favourites
+添加到收藏
+
+Move to a folder…
+移到文件夹…
+
+Move to the bin
+移到回收站
+
+Open the website
+打开网站
+
+Open 
+打开
+
+Show details
+查看详情
+
+In the bin
+在回收站中
+
+Back from the bin
+已移出回收站
+
+Moved
+已移动
+
+In your favourites
+已加入收藏
+
+Not a favourite any more
+已取消收藏
+
+Folder made
+文件夹已创建
+
+Folder renamed
+文件夹已重命名
+
+Login
+登录
+
+Card
+卡片
+
+Identity
+身份
+
+Note
+备注
+
+Create
+创建
+
+New folder
+新建文件夹
+
+Its passkey stays as it is. Only your browser can use it.
+其通行密钥保持不变。仅你的浏览器可以使用。
+
+It has a file, which stays as it is. Open it in Bitwarden.
+其中有一个文件，保持不变。请在 Bitwarden 中打开。
+
+It has {n} files, which stay as they are. Open them in Bitwarden.
+其中有 {n} 个文件，保持不变。请在 Bitwarden 中打开。
+
+Some of its fields can only be changed in Bitwarden. They stay as they are.
+其部分字段只能在 Bitwarden 中更改，保持不变。
+
+Bin ({many})
+回收站（{many}）
+
+It is in the bin. To delete it for good, or to empty the bin, go to Bitwarden's app or website.
+已在回收站中。要永久删除或清空回收站，请前往 Bitwarden 应用或网站。
+
+SSH keys are made and changed in Bitwarden's app or website.
+SSH 密钥请在 Bitwarden 应用或网站中创建和更改。
+
+Bitwarden keeps this one in a newer way. It can be changed in its app or website.
+Bitwarden 以更新的方式保存此项。可在其应用或网站中更改。
+
+Your organisation lets you see it, but not change it.
+你所在的组织允许你查看，但不允许更改。
+
+It has something lumbak doesn't know how to keep, so it isn't changed here. Use Bitwarden's app or website.
+其中有 lumbak 无法保存的内容，因此不能在此更改。请使用 Bitwarden 应用或网站。
+
+Take it out of the bin
+移出回收站
+
+Search by name, user or website
+按名称、用户名或网站搜索
+
+Your server, like vault.example.com
+你的服务器，如 vault.example.com
+
+The code
+代码
+
+Your domain, like example.com
+你的域名，如 example.com
+
+The address or the master password isn't that one.
+地址或主密码不正确。
+
+That's not it
+不是这个
+
+That isn't the name of a server. Write it like vault.example.com.
+这不是服务器名称。请按 vault.example.com 的格式填写。
+
+Bitwarden doesn't answer. Check your connection and try again.
+Bitwarden 无响应。请检查连接后重试。
+
+Bitwarden asks to wait a minute.
+Bitwarden 要求等待一分钟。
+
+Bitwarden has changed something. Your copy still opens; look for an update of lumbak.
+Bitwarden 已有更改。你的副本仍可打开；请查找 lumbak 的更新。
+
+Bitwarden has changed something. Look for an update of lumbak.
+Bitwarden 已有更改。请查找 lumbak 的更新。
+
+This account has no master password, and without it lumbak can't open the vault. If you can set one on Bitwarden's page, do it and try again.
+此账户没有主密码，没有主密码 lumbak 无法打开密码库。如果你能在 Bitwarden 页面设置主密码，请设置后重试。
+
+This account has no master password: it opens on the devices your company trusts, and lumbak can't open those yet.
+此账户没有主密码：它在你公司信任的设备上打开，而 lumbak 暂时无法打开这类账户。
+
+This account has no master password: your company keeps its key (Key Connector), and lumbak can't open those yet.
+此账户没有主密码：其密钥由你的公司保管（Key Connector），lumbak 暂时无法打开这类账户。
+
+This account isn't signed in to with a password, but through your company.
+此账户不使用密码登录，而是通过公司登录。
+
+On your company's page you signed in with another account. Try again with this one.
+在公司页面中你使用了另一个账户登录。请用此账户重试。
+
+Your company's page didn't let lumbak in. Try again, or ask whoever runs your Bitwarden.
+公司页面未允许 lumbak 登录。请重试，或询问管理你的 Bitwarden 的人。
+
+Too long went by, and it isn't waited for any more. Start again.
+等待时间过长，已不再等待。请重新开始。
+
+Other programs have what the browser comes back by (ports 8065 to 8070). Close one of them and try again.
+其他程序占用了浏览器回传所用的端口（8065 到 8070）。请关闭其中一个程序后重试。
+
+Windows Hello wasn't turned on. You can try again.
+Windows Hello 未开启。你可以再试一次。
+
+Bitwarden no longer protects your password as it did. If you changed your account's security yourself, write it again to go on. If not, don't.
+Bitwarden 不再像以前那样保护你的密码。如果是你自己更改了账户的安全设置，请重新输入以继续。如果不是，请不要输入。
+
+Windows Hello didn't open it. Write your master password.
+Windows Hello 未能打开。请输入你的主密码。
+
+What is kept on this PC doesn't open. Forget it and connect it again.
+此电脑上保存的内容无法打开。请删除后重新连接。
+
+That account is here already. Go back and open it.
+此账户已存在。请返回并打开它。
+
+Windows doesn't tell lumbak yet when it locks, so nothing is opened. Try again in a moment.
+Windows 尚未通知 lumbak 锁定状态，因此未打开任何内容。请稍后重试。
+
+This was changed somewhere else, so nothing was saved. Look at it as it is now.
+此项在别处已更改，因此未保存任何内容。请查看当前内容。
+
+This can't be edited here. Nothing was changed.
+此项无法在此编辑。未做任何更改。
+
+Bitwarden doesn't take it like this. Nothing was saved.
+Bitwarden 不接受这种格式。未保存任何内容。
+
+This isn't in your vault any more.
+此项已不在你的密码库中。
+
+Bitwarden didn't answer, and it may be saved or not. Save it again when there is a connection.
+Bitwarden 无响应，可能已保存也可能未保存。请在网络连接正常时再次保存。
+
+Bitwarden wants you to sign in again first.
+Bitwarden 要求你先重新登录。
+
+Write your master password first.
+请先输入你的主密码。
+
+today
+今天
+
+yesterday
+昨天
+
+As it was {day}, {time}
+{day} {time} 的版本
+
+Updated {day}, {time}
+更新于 {day}，{time}
+
+Cardholder
+持卡人
+
+User
+用户
+
+Code key
+验证码密钥
+
+Number
+卡号
+
+Expiry month
+到期月份
+
+Expiry year
+到期年份
+
+Security code
+安全码
+
+Brand
+品牌
+
+First name
+名字
+
+Middle name
+中间名
+
+Last name
+姓氏
+
+Company
+公司
+
+E-mail
+邮箱
+
+Phone
+电话
+
+Address
+地址
+
+Address 2
+地址 2
+
+Address 3
+地址 3
+
+City
+城市
+
+State
+省/州
+
+Postal code
+邮政编码
+
+Country
+国家/地区
+
+Social security number
+社会安全号码
+
+Passport number
+护照号码
+
+Licence number
+驾照号码
+
+Private key
+私钥
+
+Public key
+公钥
+
+Fingerprint
+指纹
+
+User copied
+用户名已复制
+
+Code copied
+代码已复制
+
+Updating…
+正在更新…
+
+{name} is locked
+{name} 已锁定
+
+Sign in to {name} again
+请重新登录 {name}
+
+Open it with Windows Hello next time?
+下次使用 Windows Hello 打开？
+
+Not now
+暂不
+
+There is nothing in it.
+其中没有内容。
+
+There is nothing here.
+这里没有内容。
+
+Nothing is found.
+未找到任何内容。
+
+New “{query}”
+新建“{query}”
+
+Used lately
+最近使用
+
+Favourites
+收藏
+
+Can't be read here
+此处无法读取
+
+Find and copy your passwords here
+在此查找并复制你的密码
+
+Your vault only changes when you press Save.
+只有点击“保存”后，密码库才会更改。
+
+lumbak can't do your second step. Use your API key: it is on Bitwarden's page, in Settings, Security, Keys.
+lumbak 无法完成二步验证。请使用 API 密钥：在 Bitwarden 页面的“设置 > 安全 > 密钥”中。
+
+We've asked Bitwarden to mail you a code.
+已请求 Bitwarden 将验证码发送到你的邮箱。
+
+Bitwarden doesn't know this PC yet and has mailed you a code.
+Bitwarden 尚不认识此电脑，已向你的邮箱发送验证码。
+
+Touch your YubiKey.
+请触碰你的 YubiKey。
+
+Write the code of your authenticator app.
+请输入身份验证器应用中的验证码。
+
+Open Bitwarden's page
+打开 Bitwarden 页面
+
+Looking…
+正在查找…
+
+My server
+我的服务器
+
+SSH key
+SSH 密钥
+
+It has a passkey, which only your browser can use.
+其包含通行密钥，仅你的浏览器可以使用。
+
+It has files, which you can open in Bitwarden.
+其包含文件，可在 Bitwarden 中打开。
+
+Locked
+已锁定
+
+Press again to forget it
+再按一次即可忘记
+
+Forget it on this PC
+在此电脑上忘记
+
+Connect another one
+连接另一个
+
+Logins
+登录项
+
+Cards
+卡片
+
+Identities
+身份
+
+Keys
+密钥
+
+Bin
+回收站
+
+Choose an entry to see it here.
+选择一个项目即可在此查看。
+
+Organisations
+组织
+
+Show or hide
+显示或隐藏
+
+Make a password
+生成密码
+
+New entry
+新建项目
+
+Update now
+立即更新
+
+Your managers
+你的管理者
+
+Bigger or smaller
+放大或缩小
+
+Half done
+完成一半
+
+New card
+新建卡片
+
+New identity
+新建身份
+
+New login
+新建登录项
+
+Move to a folder
+移到文件夹
+
+Make a new one
+新建一个
+
+API key
+API 密钥
+
+Available networks
+可用网络
+
+Network settings
+网络设置
+
+Bluetooth settings
+蓝牙设置
+
+Sound settings
+声音设置
+
+Power settings
+电源设置
+
+Quiet
+勿扰
+
+Dark
+深色
+
+Keep awake
+保持唤醒
+
+Night light
+夜间模式
+
+Saver
+省电
+
+Airplane
+飞行模式
+
+Hotspot
+热点
+
+Screenshot
+截图
+
+Pick colour
+取色器
+
+Cast
+投影
+
+Accessibility
+辅助功能
+
+Captions
+字幕
+
+Sharing
+共享
+
+Efficiency
+效率模式
+
+devices
+设备
+
+Volume mixer
+音量合成器
+
+99+ unread
+99+ 未读
+
+Copy the code
+复制代码
+
+{is}. Also in the panel, with its pencil.
+{is}。也可在面板中用铅笔图标编辑。
+
+Opens Windows' own panel.
+打开 Windows 自带的面板。
+
+Opens its Windows settings. Only with a battery.
+打开其 Windows 设置。仅在有电池时显示。
+
+Opens its Windows settings. Only with Wi-Fi or Bluetooth.
+打开其 Windows 设置。仅在有 Wi-Fi 或蓝牙时显示。
+
+Opens its Windows settings. Only with Wi-Fi.
+打开其 Windows 设置。仅在有 Wi-Fi 时显示。
+
+Opens Windows' settings.
+打开 Windows 设置。
+
+Finds and copies the passwords of your Bitwarden.
+查找并复制 Bitwarden 中的密码。
+
+Wide tiles
+宽按钮
+
+Sliders
+滑块
+
+Small tiles
+小按钮
+
+Quick switches and shortcuts, four in a row.
+快速开关和快捷方式，每行四个。
+
+Status panel
+状态面板
+
+With Windows
+跟随 Windows
+
+Lock the passwords
+锁定密码
+
+After this long unused. If Windows locks, always.
+闲置达到此时长后。若 Windows 锁定，则始终锁定。
+
+What the bar is made of.
+任务栏的组成。
+
+The bar is there when you sign in.
+登录时任务栏即会出现。
+
+Width
+宽度
+
+Shape and font
+形状和字体
+
+Let Windows' Start and search rest
+让 Windows 的开始菜单和搜索保持休眠
+
+You use lumbak's: theirs give back the memory they hold.
+你使用 lumbak 的：它们会释放所占用的内存。
+
+Windows
+Windows
+
+Recent Items
+最近的项目
+
+Connect To
+连接到
+
+Start Search
+开始搜索
+
+by name
+按名称
+
+Downloads
+下载
+
+Videos
+视频
+
+This PC
+此电脑
+
+Goes on from the bar
+从任务栏继续
+
+improve
+改进
+
+What time
+What time
+
+What time does the first train leave?
+What time does the first train leave?
+
+The first one leaves at 7:15,
+第一班 7:15 发车，
+
+ and there is another at 8.
+ 另一班在 8 点。
+
+Turn the volume down and close Paint
+Turn the volume down and close Paint
+
+Yes, go ahead
+Yes, go ahead
+
+Done: it is closed.
+完成：已关闭。
+
+Goodbye
+Goodbye
+
+look for flights to Rome
+look for flights to Rome
+
+timer 5 min
+timer 5 min
+
+what can you do?
+what can you do?
+
+next song
+next song
+
+close Paint
+close Paint
+
+Switch between windows
+在窗口之间切换
+
+Copied: paste it anywhere.
+已复制：可粘贴到任意位置。
+
+Windows didn't let it be copied.
+Windows 不允许复制。
+
+Click on a colour
+点击一种颜色
+
+Del
+Del
+
+None
+无
+
+Your company didn't let lumbak in. Close this page and go back to lumbak.
+公司未允许 lumbak 登录。关闭此页面并返回 lumbak。
+
+May ← Mayo
+5月
+
+Catalan
+加泰罗尼亚语
+
+French
+法语
+
+German
+德语
+
+Italian
+意大利语
+
+Dutch
+荷兰语
+
+Polish
+波兰语
+
+Czech
+捷克语
+
+Russian
+俄语
+
+Ukrainian
+乌克兰语
+
+Turkish
+土耳其语
+
+Japanese
+日语
+
+Korean
+韩语
+
+Chinese (Simplified)
+中文（简体）
+
+Chinese (Traditional)
+中文（繁体）

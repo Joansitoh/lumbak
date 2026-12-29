@@ -86,7 +86,7 @@ impl Art<'_> {
     fn left(&self, pen: &Text, what: &str, x: f32, y: f32, tint: Color) -> Result<()> {
         let (_w, h) = pen.measure(what)?;
         #[cfg(test)]
-        assert!(x >= 0.0 && x * self.k + _w <= self.wide + 1.0, "{what} is cut: {} of {}", x + _w / self.k, self.wide / self.k);
+        assert!(crate::lang::fits(what, _w / self.k, (_w / self.k + 2.0 * x.min(0.0)).min((self.wide + 1.0) / self.k - x).max(1.0)), "{what} is cut: {} of {}", x + _w / self.k, self.wide / self.k);
         pen.tinted(tint).draw(self.dc, what, (x * self.k).round(), (y * self.k - h / 2.0).round(), f32::MAX)
     }
 
@@ -368,7 +368,7 @@ fn passwords() -> Vec<Thing> {
     ];
     all.extend(rows.into_iter().enumerate().map(|(n, (tint, name))| {
         painted(on([16.0, 98.0 + 46.0 * n as f32, 280.0, 46.0]), (0.0, 16.0), OPENS + 240 + 70 * n as u32, move |art| {
-            art.round(&art.ink.bold, &name[..1], (29.0, 23.0, 30.0), tint)?;
+            art.round(&art.ink.bold, name.get(..name.chars().next().map_or(0, char::len_utf8)).unwrap_or_default(), (29.0, 23.0, 30.0), tint)?;
             art.left(&art.ink.bold, name, 56.0, 14.0, WHITE)?;
             if n > 0 { art.left(&art.ink.fine, ["", "janedoe", "jane@example.com"][n], 56.0, 32.0, DIM) } else { Ok(()) }
         }).into()

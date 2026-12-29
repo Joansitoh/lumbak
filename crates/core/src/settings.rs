@@ -264,12 +264,44 @@ pub enum Language {
     En,
     Es,
     PtBr,
+    Ca,
+    Fr,
+    De,
+    It,
+    Nl,
+    Pl,
+    Cs,
+    Ru,
+    Uk,
+    Tr,
+    Ja,
+    Ko,
+    ZhCn,
+    ZhTw,
 }
 
 impl Language {
     /// Those lumbak speaks: how each is written in the file, and its number in Windows (a `LANGID`). English and Spanish
     /// go first, which are written at each text; the rest have a table (`app/src/lang.rs`).
-    pub const ALL: [(Language, &'static str, u16); 3] = [(Language::En, "en", 0x0409), (Language::Es, "es", 0x0C0A), (Language::PtBr, "pt-br", 0x0416)];
+    pub const ALL: [(Language, &'static str, u16); 17] = [
+        (Language::En, "en", 0x0409),
+        (Language::Es, "es", 0x0C0A),
+        (Language::PtBr, "pt-br", 0x0416),
+        (Language::Ca, "ca", 0x0403),
+        (Language::Fr, "fr", 0x040C),
+        (Language::De, "de", 0x0407),
+        (Language::It, "it", 0x0410),
+        (Language::Nl, "nl", 0x0413),
+        (Language::Pl, "pl", 0x0415),
+        (Language::Cs, "cs", 0x0405),
+        (Language::Ru, "ru", 0x0419),
+        (Language::Uk, "uk", 0x0422),
+        (Language::Tr, "tr", 0x041F),
+        (Language::Ja, "ja", 0x0411),
+        (Language::Ko, "ko", 0x0412),
+        (Language::ZhCn, "zh-cn", 0x0804),
+        (Language::ZhTw, "zh-tw", 0x0404),
+    ];
 
     /// How it is written in the file.
     pub fn code(self) -> &'static str {
@@ -282,6 +314,8 @@ impl Language {
         if self != Language::Auto {
             return self;
         }
+        // (Hong Kong and Macau write as Taiwan does, and all of Chinese is one language by its number.)
+        let windows = if matches!(windows, 0x0C04 | 0x1404) { 0x0404 } else { windows };
         let find = |like: &dyn Fn(u16) -> bool| Language::ALL.iter().find(|l| like(l.2)).map(|l| l.0);
         find(&|l| l == windows).or_else(|| find(&|l| primary(l) == primary(windows))).unwrap_or(Language::En)
     }
@@ -422,6 +456,8 @@ pub struct Settings {
     pub pill_notifications: bool,
     /// They show over a full-screen app too, each on its card alone.
     pub notices_full_screen: bool,
+    /// The one monitor they come out on, as `platform::wins::places` calls it; empty, all that have a bar.
+    pub notices_on: String,
     /// A new message in one of the mailboxes is a notification of lumbak's own.
     pub mail_notices: bool,
     /// The code to sign in with that a notification brings is shown big, to be copied; and the text of a message that has just come is looked at for one.
@@ -587,6 +623,7 @@ impl Default for Settings {
             overflow: Overflow::default(),
             pill_notifications: true,
             notices_full_screen: true,
+            notices_on: String::new(),
             mail_notices: true,
             code_notices: true,
             pill_media: true,
@@ -907,6 +944,7 @@ impl Settings {
             },
             pill_notifications: t.flag("pill_notifications").unwrap_or(d.pill_notifications),
             notices_full_screen: t.flag("notices_full_screen").unwrap_or(d.notices_full_screen),
+            notices_on: t.text("notices_on").unwrap_or_default().chars().filter(char::is_ascii_alphanumeric).take(16).collect(),
             mail_notices: t.flag("mail_notices").unwrap_or(d.mail_notices),
             code_notices: t.flag("code_notices").unwrap_or(d.code_notices),
             pill_media: t.flag("pill_media").unwrap_or(d.pill_media),
@@ -1079,6 +1117,7 @@ impl Settings {
             ("overflow", text(if self.overflow == Overflow::Scroll { "scroll" } else { "compress" })),
             ("pill_notifications", Value::Bool(self.pill_notifications)),
             ("notices_full_screen", Value::Bool(self.notices_full_screen)),
+            ("notices_on", text(&self.notices_on)),
             ("mail_notices", Value::Bool(self.mail_notices)),
             ("code_notices", Value::Bool(self.code_notices)),
             ("pill_media", Value::Bool(self.pill_media)),
@@ -1355,6 +1394,7 @@ mod tests {
             overflow: Overflow::Scroll,
             pill_notifications: false,
             notices_full_screen: false,
+            notices_on: "3f9a01c2".into(),
             mail_notices: false,
             code_notices: false,
             pill_media: false,
@@ -1490,9 +1530,9 @@ mod tests {
 
     #[test]
     fn the_language_is_the_nearest_to_windows_until_one_is_chosen() {
-        let (spain, mexico, britain, france, brazil, portugal) = (0x0C0A, 0x080A, 0x0809, 0x040C, 0x0416, 0x0816);
-        let nearest = [spain, mexico, britain, france, brazil, portugal].map(|w| Language::Auto.spoken(w));
-        assert_eq!(nearest, [Language::Es, Language::Es, Language::En, Language::En, Language::PtBr, Language::PtBr]);
+        let (spain, mexico, britain, greece, belgium, portugal, singapore, hong_kong) = (0x0C0A, 0x080A, 0x0809, 0x0408, 0x080C, 0x0816, 0x1004, 0x0C04);
+        let nearest = [spain, mexico, britain, greece, belgium, portugal, singapore, hong_kong].map(|w| Language::Auto.spoken(w));
+        assert_eq!(nearest, [Language::Es, Language::Es, Language::En, Language::En, Language::Fr, Language::PtBr, Language::ZhCn, Language::ZhTw]);
         for (chosen, ..) in Language::ALL {
             assert_eq!([spain, britain].map(|w| chosen.spoken(w)), [chosen; 2]);
         }
@@ -1705,7 +1745,7 @@ mod tests {
 
     #[test]
     fn a_wrong_value_takes_only_its_own_default() {
-        let t = store::parse("look = \"windows95\"\nposition = \"middle\"\nhide_automatically = \"yes\"\nscreens = 2\nlanguage = \"fr\"\naccent = \"#12345\"\napp_names = true\nicon_size = 48\nstart_with_windows = fal");
+        let t = store::parse("look = \"windows95\"\nposition = \"middle\"\nhide_automatically = \"yes\"\nscreens = 2\nlanguage = \"xx\"\naccent = \"#12345\"\napp_names = true\nicon_size = 48\nstart_with_windows = fal");
         assert_eq!(Settings::from_table(&t), Settings { app_names: true, ..Default::default() });
     }
 }

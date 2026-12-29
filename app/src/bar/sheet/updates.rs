@@ -300,7 +300,7 @@ mod tests {
     fn no_news_is_cut() -> Result<()> {
         let painter = Painter::new(&Engine::new()?)?;
         let (texts, title) = (pens(&painter, 1.0, 19.0)?, Text::new(&painter, TITLE, 600, WHITE)?);
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             for told in crate::update::all_told() {
                 let key = texts[Pen::Face as usize].measure(&told.button)?.0.ceil() + 2.0 * AIR;
@@ -308,7 +308,7 @@ mod tests {
                 let room = SIZE.0 - SIDE - 2.0 * EDGE - PAD - key - notes - 14.0 - (PAD + CIRCLE + 14.0);
                 for (pen, what) in [(&title, &told.title), (&texts[Pen::Dim as usize], &told.line)] {
                     let wide = pen.measure(what)?.0;
-                    assert!(wide <= room, "{wide} px in {room}: {what}");
+                    assert!(crate::lang::fits(what, wide, room), "{wide} px in {room}: {what}");
                 }
             }
         }
@@ -359,7 +359,7 @@ mod tests {
         let painter = Painter::new(&engine)?;
         let page = entries().iter().position(|e| e.tab == Tab::System).unwrap();
         let yellow = Settings { accent: lumbak_core::accent::Accent::Fixed([255, 230, 0]), ..Settings::default() };
-        let looks = Language::ALL.map(|l| (l.0, "own", Settings::default())).into_iter().chain([(Language::En, "light", yellow)]);
+        let looks = crate::lang::measured().into_iter().map(|l| (l.0, "own", Settings::default())).chain([(Language::En, "light", yellow)]);
         for (language, look, chosen) in looks {
             crate::lang::choose(language);
             accent::tell(&painter, &chosen, true)?;

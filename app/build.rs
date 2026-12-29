@@ -1,7 +1,11 @@
 //! The file's icon: `lumbak.res` is `lumbak.rc` compiled once with Windows' own `rc.exe` and kept in
 //! the repo, so that a build needs no resource compiler and no crate for it. The linker takes it as it is.
 //! `scripts/icon.ps1` draws the mark into `lumbak.ico` and compiles it again.
+#[path = "../crates/compose/pack.rs"]
+mod pack;
+
 fn main() {
+    tongues();
     // Which commit this build is of and when that was made, for the settings to say: whoever tries each build
     // has to know which one is running.
     let git = |args: &[&str]| {
@@ -33,6 +37,37 @@ fn main() {
     let out = format!("{}\\lumbak.res", of("OUT_DIR"));
     std::fs::write(&out, res).expect("the build's own folder can be written");
     println!("cargo:rustc-link-arg-bins={out}");
+}
+
+/// The languages' tables (`lang/`), packed: all their English lines, and each one's own in the same order, with an empty one where it
+/// has none or says it as English does. (Those that share a file with the English would have it seventeen times.)
+fn tongues() {
+    println!("cargo:rerun-if-changed=../lang");
+    let out = std::env::var("OUT_DIR").unwrap_or_default();
+    let mut files: Vec<_> = std::fs::read_dir("../lang").expect("lang/ is in the repo").flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "txt")).collect();
+    files.sort();
+    let mut english = Vec::<String>::new();
+    let mut places = std::collections::HashMap::<String, usize>::new();
+    let mut index = String::new();
+    for path in files {
+        let file = std::fs::read_to_string(&path).expect("a table is UTF-8");
+        let lines: Vec<&str> = file.lines().filter(|line| !line.is_empty() && !line.starts_with('#')).collect();
+        let mut ours = vec![""; english.len()];
+        for pair in lines.chunks_exact(2) {
+            let at = *places.entry(pair[0].into()).or_insert_with(|| {
+                english.push(pair[0].into());
+                english.len() - 1
+            });
+            ours.resize(english.len().max(ours.len()), "");
+            ours[at] = if pair[0] == pair[1] { "" } else { pair[1] };
+        }
+        let code = path.file_stem().unwrap_or_default().to_string_lossy();
+        std::fs::write(format!("{out}/{code}.lzms"), pack::pack(ours.join("\n").as_bytes())).expect("the build's own folder can be written");
+        index += &format!("(\"{code}\", include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{code}.lzms\"))), ");
+    }
+    std::fs::write(format!("{out}/english.lzms"), pack::pack(english.join("\n").as_bytes())).expect("the build's own folder can be written");
+    let index = format!("const OURS: &[(&str, &[u8])] = &[{index}];\nconst KEYS: &[u8] = include_bytes!(concat!(env!(\"OUT_DIR\"), \"/english.lzms\"));\n");
+    std::fs::write(format!("{out}/tongues.rs"), index).expect("the build's own folder can be written");
 }
 
 /// What Windows shows of the file in its Properties and in Task Manager: whose it is, what it is and its version.

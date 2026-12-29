@@ -1,0 +1,5153 @@
+# Japanese. Translated by an AI: to be reviewed by somebody who speaks it.
+# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
+
+# ---- The bar, its panels and its menus
+
+Drop it here to keep it
+ここにドロップして保存
+
+Focus assist
+集中モード
+
+All settings
+すべての設定
+
+Network
+ネットワーク
+
+Connect
+接続
+
+Project
+プロジェクト
+
+Screen snip
+画面の切り取り
+
+Expand
+展開
+
+Collapse
+折りたたむ
+
+Notification settings
+通知の設定
+
+Do not disturb is on
+通知オフ：オン
+
+Do not disturb is off
+通知オフ：オフ
+
+{many} notifications
+{many}件の通知
+
+Clear all notifications
+すべての通知を消去
+
+Manage notifications
+通知の管理
+
+No new notifications
+新しい通知はありません
+
+Focus 25 min
+集中 25分
+
+Notifications
+通知
+
+Clear all
+すべて消去
+
+↓ Down
+↓ 受信
+
+↑ Up
+↑ 送信
+
+Last 5 minutes
+過去5分
+
+System load
+システムの負荷
+
+{free} free of {total}
+{free}空き / 全{total}
+
+High
+最大
+
+Done
+完了
+
+Lock the taskbar
+タスクバーをロック
+
+Settings
+設定
+
+Quit lumbak
+lumbakを終了
+
+Configure…
+構成…
+
+Hide
+非表示
+
+Rename
+名前の変更
+
+Customize…
+カスタマイズ…
+
+Undo folder
+フォルダーを元に戻す
+
+Folder
+フォルダー
+
+Unpin from the bar
+バーからピン留めを外す
+
+Pin to the bar
+バーにピン留め
+
+Open
+開く
+
+New window
+新しいウィンドウ
+
+Customize icon…
+アイコンをカスタマイズ…
+
+Close all {many} windows
+{many}個のウィンドウをすべて閉じる
+
+Minimize all
+すべて最小化
+
+Close window
+ウィンドウを閉じる
+
+End task
+タスクの終了
+
+Icon
+アイコン
+
+Pictures and programs
+画像とプログラム
+
+Folder with the icons
+アイコンのあるフォルダー
+
+Paused
+一時停止
+
+Focus
+集中
+
+Timer
+タイマー
+
+No network
+ネットワークなし
+
+Muted
+ミュート
+
+Volume
+音量
+
+Battery
+バッテリー
+
+More icons
+その他のアイコン
+
+Choose which are hidden
+非表示にするアイコンを選ぶ
+
+Hidden
+非表示
+
+Visible
+表示
+
+No icons
+アイコンなし
+
+Drag here to hide
+ここにドラッグして非表示
+
+Drag here to show
+ここにドラッグして表示
+
+Show desktop
+デスクトップを表示
+
+Task Manager
+タスク マネージャー
+
+Start
+スタート
+
+Focus is over
+集中の終了
+
+Time is up
+時間になりました
+
+Not sent
+送信されていません
+
+Dismiss
+閉じる
+
+Refresh
+更新
+
+# ---- What is left of the AI plans
+
+5 hours
+5時間
+
+Week
+週
+
+Month
+月
+
+Day
+日
+
+days
+日
+
+Limit
+上限
+
+in
+あと
+
+Resets
+リセット
+
+Not used yet
+まだ使用していません
+
+Limit reached
+上限に達しました
+
+Runs out
+使い切り
+
+Sign-in expired: open {app} to renew it
+サインインの期限切れ：{app}を開いて更新してください
+
+Not signed in
+サインインしていません
+
+Update {app} to see its limits
+上限を表示するには{app}を更新してください
+
+Sign in again in {app}
+{app}で再度サインインしてください
+
+{name} asks to wait a few minutes
+{name}が数分待つよう求めています
+
+No connection with {name}
+{name}に接続できません
+
+{name} answered with error {code}
+{name}がエラー{code}を返しました
+
+Could not read {name}'s limits
+{name}の上限を読み取れませんでした
+
+This account has no limits to show
+このアカウントには表示する上限がありません
+
+There is no key for it
+キーがありません
+
+{name} turned the key down
+{name}がキーを受け付けませんでした
+
+Left
+残り
+
+Left ← Lo que queda
+残り
+
+Used
+使用済み
+
+AI usage
+AIの使用状況
+
+# (The names of the limits and the amounts: crates/core/src/ai/readers.rs.)
+
+Balance
+残高
+
+This month
+今月
+
+Credits
+クレジット
+
+Plan
+プラン
+
+Auto
+自動
+
+API
+API
+
+Premium
+Premium
+
+Chat
+チャット
+
+Completions
+補完
+
+Messages
+メッセージ
+
+Flow
+Flow
+
+Edits
+編集
+
+Web tools
+Web ツール
+
+Agent
+エージェント
+
+Orbs
+Orbs
+
+Searches
+検索
+
+Spent
+使用額
+
+Energy
+エネルギー
+
+Key limit
+キーの上限
+
+Included
+含まれる
+
+Characters
+文字数
+
+DIEM
+DIEM
+
+Points
+ポイント
+
+# ---- Dates
+
+Good morning
+おはようございます
+
+Good afternoon
+こんにちは
+
+Good evening
+こんばんは
+
+{day}, {month} {n}
+{month}{n}日 {day}
+
+Sunday
+日曜日
+
+Monday
+月曜日
+
+Tuesday
+火曜日
+
+Wednesday
+水曜日
+
+Thursday
+木曜日
+
+Friday
+金曜日
+
+Saturday
+土曜日
+
+January
+1月
+
+January ← Enero
+1月
+
+February
+2月
+
+February ← Febrero
+2月
+
+March
+3月
+
+March ← Marzo
+3月
+
+April
+4月
+
+April ← Abril
+4月
+
+May
+5月
+
+May ← may
+5月
+
+June
+6月
+
+June ← Junio
+6月
+
+July
+7月
+
+July ← Julio
+7月
+
+August
+8月
+
+August ← Agosto
+8月
+
+September
+9月
+
+September ← Septiembre
+9月
+
+October
+10月
+
+October ← Octubre
+10月
+
+November
+11月
+
+November ← Noviembre
+11月
+
+December
+12月
+
+December ← Diciembre
+12月
+
+Jan
+1月
+
+Feb
+2月
+
+Mar
+3月
+
+Apr
+4月
+
+Jun
+6月
+
+Jul
+7月
+
+Aug
+8月
+
+Sep
+9月
+
+Oct
+10月
+
+Nov
+11月
+
+Dec
+12月
+
+# (The letters of the days, from Monday: the second T is Thursday's and the second S Sunday's.)
+
+M
+月
+
+T
+火
+
+T ← J
+木
+
+W
+水
+
+F
+金
+
+S
+土
+
+S ← D
+日
+
+# ---- Start and Alt + Tab
+
+Search apps, files and settings
+アプリ、ファイル、設定を検索
+
+Apps, files and settings
+アプリ、ファイル、設定
+
+Searching
+検索中
+
+App
+アプリ
+
+File
+ファイル
+
+Setting
+設定
+
+Pinned
+ピン留め済み
+
+All apps
+すべてのアプリ
+
+Nothing with that name
+その名前のものはありません
+
+Reading your apps
+アプリを読み込んでいます
+
+Account
+アカウント
+
+Documents
+ドキュメント
+
+Pictures
+ピクチャ
+
+Pictures ← Imágenes
+ピクチャ
+
+Power
+電源
+
+Change account settings
+アカウントの設定を変更
+
+Lock
+ロック
+
+Sign out
+サインアウト
+
+Suggested
+おすすめ
+
+Sleep
+スリープ
+
+Restart
+再起動
+
+Shut down
+シャットダウン
+
+No window has that name
+その名前のウィンドウはありません
+
+Move
+移動
+
+Enter
+Enter
+
+Go to it
+切り替え
+
+Letters
+文字
+
+Find
+検索
+
+Cancel
+キャンセル
+
+# ---- Settings: the pages
+
+lumbak settings
+lumbakの設定
+
+Personalization
+個人用設定
+
+Style
+スタイル
+
+How the bar, its menus and its panels look.
+バー、メニュー、パネルの見た目です。
+
+Taskbar
+タスクバー
+
+Icons
+アイコン
+
+Change the look of all the icons, or of a single app's.
+すべてのアイコン、または1つのアプリのアイコンの見た目を変更します。
+
+Extra information on the bar.
+バーの追加情報です。
+
+Start menu
+スタート メニュー
+
+Choose the Start menu and what it shows.
+スタート メニューと表示内容を選びます。
+
+How you switch between windows.
+ウィンドウの切り替え方法です。
+
+System
+システム
+
+Updates, startup and language.
+更新、起動、言語です。
+
+Performance
+パフォーマンス
+
+How much memory and processor lumbak uses.
+lumbakが使うメモリとプロセッサーの量です。
+
+Soon
+近日公開
+
+# ---- Settings: Style and Appearance
+
+Islands
+アイランド
+
+Background effect
+背景の効果
+
+Blurred
+ぼかし
+
+Liquid
+リキッド
+
+Background color
+背景色
+
+Also in the panels and menus.
+パネルやメニューにも適用されます。
+
+Intensity
+強さ
+
+At 100 %, nothing shows through.
+100%では背後が見えません。
+
+Corners
+角
+
+How rounded the bar and its panels are.
+バーとパネルの角の丸みです。
+
+Accent color
+アクセント カラー
+
+For switches and what is selected.
+スイッチと選択中の項目に使われます。
+
+When there are too many apps
+アプリが多すぎるとき
+
+Shrink the bar, or move along it with the wheel.
+バーを縮小するか、ホイールで移動します。
+
+Scroll
+スクロール
+
+Bottom
+下
+
+Left side
+左
+
+Right side
+右
+
+Top
+上
+
+Monitors
+モニター
+
+The ones that show the bar.
+バーを表示するモニターです。
+
+All
+すべて
+
+All ← Todas
+すべて
+
+Main only
+メインのみ
+
+Separate apps by monitor
+モニターごとにアプリを分ける
+
+Each bar shows only the apps open on its monitor.
+各バーには、そのモニターで開いているアプリだけが表示されます。
+
+Hide automatically
+自動的に非表示
+
+Move the mouse to the edge of the screen to show it.
+マウスを画面の端に移動すると表示されます。
+
+# ---- Settings: Taskbar
+
+Main pill
+メインのピル
+
+Only their card. Point at it and the taskbar comes too.
+カードのみ。ポイントするとタスクバーも表示されます。
+
+Hide Windows' own banners
+Windowsのバナーを非表示
+
+New notifications show only on the pill.
+新しい通知はピルにのみ表示されます。
+
+What is playing
+再生中
+
+The song you are listening to, with its cover.
+再生中の曲とジャケットを表示します。
+
+Waves
+波
+
+An animation beside the song that follows the sound.
+曲の横に、音に合わせて動くアニメーションを表示します。
+
+Artist
+アーティスト
+
+Beside the song's name.
+曲名の横に表示します。
+
+A mark for each window
+ウィンドウごとのマーク
+
+Shows how many windows each app has open, up to three.
+各アプリで開いているウィンドウの数を3つまで表示します。
+
+Drag windows out of the previews
+プレビューからウィンドウをドラッグ
+
+Drop the picture anywhere to move its window there.
+サムネイルをドロップすると、そのウィンドウが移動します。
+
+End task on right click
+右クリックでタスクの終了
+
+Force closes the app: whatever you haven't saved is lost.
+アプリを強制終了します。保存していない内容は失われます。
+
+App names
+アプリ名
+
+Beside each icon. Not in the Islands style.
+各アイコンの横に表示します。アイランド スタイルでは表示されません。
+
+Clock
+時計
+
+Join the clock and the tray
+時計とトレイをまとめる
+
+One click opens the status panel.
+1回クリックで状態パネルを開きます。
+
+{} more
+他{}件
+
+Seconds
+秒
+
+Date
+日付
+
+The day and month, before the time.
+時刻の前に日と月を表示します。
+
+Calendar
+カレンダー
+
+# ---- Settings: Icons
+
+All icons
+すべてのアイコン
+
+One app or folder
+1つのアプリまたはフォルダー
+
+None.
+なし。
+
+One.
+1つ。
+
+Customised apps and folders
+カスタマイズしたアプリとフォルダー
+
+A file, instead of its apps' icons.
+アプリのアイコンの代わりに、ファイルを使います。
+
+Symbol
+記号
+
+In place of its apps' icons.
+アプリのアイコンの代わりに使います。
+
+Put all back
+すべて元に戻す
+
+There are no apps on the bar.
+バーにアプリはありません。
+
+A folder with a picture for each app, named like it.
+アプリごとに画像を入れた、同じ名前のフォルダーです。
+
+Choose…
+選択…
+
+Take away
+削除
+
+Icon pack
+アイコン パック
+
+Color
+色
+
+Tints the icons with one color.
+アイコンを1色で着色します。
+
+Strength
+強さ
+
+How much the color shows.
+色の見え方の強さです。
+
+Background
+背景
+
+A shape behind the icon.
+アイコンの背後の形です。
+
+How rounded the background is.
+背景の丸みです。
+
+Border
+枠線
+
+A line around the background.
+背景の周囲の線です。
+
+Border width
+枠線の太さ
+
+Outer glow
+外側の光
+
+The border shines like a neon light.
+枠線がネオンのように光ります。
+
+Size
+サイズ
+
+The app's own, or the icon pack's.
+アプリ自身のもの、またはアイコン パックのものです。
+
+The one you chose is gone, or can't be read.
+選んだものが見つからないか、読み取れません。
+
+Picture
+画像
+
+Its own
+独自
+
+Its own look
+独自の見た目
+
+Changes only this icon, with the options below.
+このアイコンだけを、下のオプションで変更します。
+
+# ---- Settings: Widgets
+
+Processor, memory, graphics, disk and network, on a pill.
+プロセッサー、メモリ、グラフィック、ディスク、ネットワークをピルに表示します。
+
+How much you have used of your AI plans.
+AIプランの使用量です。
+
+Nothing to show: turn on one of its values.
+表示するものがありません：いずれかの値をオンにしてください。
+
+Nothing to show: connect an AI.
+表示するものがありません：AIを接続してください。
+
+Nothing to show: none of them is signed in.
+表示するものがありません：どれもサインインしていません。
+
+Processor
+プロセッサー
+
+Memory
+メモリ
+
+Disk
+ディスク
+
+Windows'
+Windowsのもの
+
+Drives
+ドライブ
+
+A click opens the history
+クリックで履歴を開きます
+
+If off, it opens Task Manager.
+オフの場合は、タスク マネージャーを開きます。
+
+Signed in
+サインイン済み
+
+Looking for its sign-in…
+サインインを確認しています…
+
+With its key
+キーあり
+
+Key ending in
+末尾が次のキー
+
+The sign-in is that of its plugin for JetBrains or Vim: VS Code hides its own.
+サインインは JetBrains または Vim 用プラグインのものです。VS Code は独自のものを非表示にします。
+
+It takes an Admin key: the others can't see what is spent.
+管理者キーが必要です。他のユーザーは使用量を確認できません。
+
+It takes a management key, not one for the models.
+モデル用ではなく、管理キーが必要です。
+
+There is no other provider with that name.
+その名前のプロバイダーはほかにありません。
+
+Plans and apps
+プランとアプリ
+
+Remove
+削除
+
+On the pill
+ピルに表示
+
+On the pill, up to 4
+ピルに表示（最大4）
+
+The others, only in the panel
+その他はパネルにのみ表示
+
+Accounts
+アカウント
+
+Manage
+管理
+
+None yet.
+まだありません。
+
+{names} and {more} more
+{names}ほか{more}件
+
+Its key is deleted from this PC too.
+そのキーもこのPCから削除されます。
+
+Its key is deleted from this PC, and Lumbi uses it.
+そのキーはこのPCから削除されます。Lumbiが使っています。
+
+Move up
+上へ移動
+
+AI accounts
+AI アカウント
+
+Connect them once: the widget, the quick settings and Lumbi use them.
+一度接続すれば、ウィジェット、クイック設定、Lumbiで使えます。
+
+Connected
+接続済み
+
+In the order they are shown.
+表示される順番です。
+
+None yet: choose the first one below.
+まだありません：下の最初の項目を選んでください。
+
+Connect an AI
+AIを接続
+
+Connect another
+追加で接続
+
+By its app's sign-in or with a key.
+アプリのサインインまたはキーで接続します。
+
+Where they are seen
+表示先
+
+The quick settings and Lumbi can use them without the widget.
+ウィジェットがなくても、クイック設定とLumbiで使えます。
+
+On the bar
+バーに表示
+
+The AI usage widget. Its look is chosen in Widgets.
+AI使用量のウィジェットです。見た目はウィジェットで選びます。
+
+The AI usage widget. It comes out once an AI is connected.
+AI使用量のウィジェットです。AIを接続すると表示されます。
+
+Type to filter
+入力して絞り込み
+
+It goes by the sign-in of {app} on this PC
+このPCの{app}のサインインを使います。
+
+Paste your {name} key
+{name}のキーを貼り付け
+
+Another {name} account: paste its key
+別の{name}アカウント：キーを貼り付け
+
+Name (optional), such as Work
+名前（省略可）例：仕事
+
+Its session on this PC is closed.
+このPCでのサインインは終了しています。
+
+The one on this PC: {own}
+このPCのもの：{own}
+
+Claude's app
+Claudeアプリ
+
+What it last wrote down on this PC, with no reset times.
+このPCで最後に記録された内容です。リセット時刻はありません。
+
+Another account
+別のアカウント
+
+Another {name} account
+別の{name}アカウント
+
+Sign in with Google
+Googleでサインイン
+
+Opening Google's page…
+Googleのページを開いています…
+
+Sign in in your browser, and paste here the code it gives you.
+ブラウザーでサインインし、表示されたコードをここに貼り付けてください。
+
+Checking the code…
+コードを確認しています…
+
+That code isn't that page's. Try again.
+そのコードは、このページのものではありません。もう一度お試しください。
+
+Google asks for your password on its own page: lumbak never sees it.
+パスワードはGoogleのページで入力します。lumbakには見えません。
+
+It needs Antigravity's official command line.
+Antigravityの公式コマンド ラインが必要です。
+
+Get it
+インストール
+
+Sign in
+サインイン
+
+You sign in to it in your browser.
+ブラウザーでサインインします。
+
+Finish in your browser. This updates by itself.
+ブラウザーで完了してください。ここでは自動的に更新されます。
+
+Nobody signed in. Try again.
+サインインされていません。もう一度お試しください。
+
+{app} couldn't start the sign-in. Try again.
+{app}でサインインを開始できませんでした。もう一度お試しください。
+
+Five minutes went by with nobody signed in. Try again.
+5分間サインインがありませんでした。もう一度お試しください。
+
+Claude Code is needed for it.
+Claude Codeが必要です。
+
+Get Claude Code
+Claude Codeをインストール
+
+Update Claude Code to use it.
+使うにはClaude Codeを更新してください。
+
+Update Claude Code to use it (you have {v})
+使うにはClaude Codeを更新してください（現在 {v}）
+
+Claude Code is asked: lumbak never sees your password or sign-in.
+Claude Codeに確認します。lumbakがパスワードやサインイン情報を見ることはありません。
+
+Windows keeps it in its Credential Manager. Only its end is shown again.
+Windowsの資格情報マネージャーに保存されます。末尾のみ再表示されます。
+
+Windows didn't keep it: try again.
+Windowsに保存できませんでした。もう一度お試しください。
+
+That doesn't look like a key.
+キーではないようです。
+
+Add it with that one, or paste another.
+そのキーで追加するか、別のキーを貼り付けてください。
+
+Add
+追加
+
+Get a key
+キーを作成
+
+Shows
+表示
+
+How much of each limit is used, or is left.
+各上限の使用量、または残量です。
+
+Pace mark
+ペース マーク
+
+Marks how much you should have used by now. Amber: you will run out.
+今頃までの使用量の目安を示します。アンバー：使い切る見込みです。
+
+Numbers
+数値
+
+Rings
+リング
+
+Shown as
+表示形式
+
+The number, or a ring that fills up.
+数値、または満ちていくリングです。
+
+# ---- Settings: Start menu
+
+Its own tile
+独自のタイル
+
+Windows' own
+Windowsのもの
+
+This look always opens its own Start menu.
+このスタイルは常に独自のスタート メニューを開きます。
+
+The last one is any picture of yours.
+最後のものは、お好みの画像です。
+
+Icon color
+アイコンの色
+
+A picture of several colors keeps its own.
+複数の色の画像は、元の色を保ちます。
+
+Rounded panes
+角丸のパネル
+
+Dots
+ドット
+
+Circle
+円
+
+Choose a picture…
+画像を選択…
+
+Take off the bar
+バーから外す
+
+Show on the bar
+バーに表示
+
+The only one on the bar
+バーの唯一の項目
+
+Empty Recycle Bin
+ごみ箱を空にする
+
+Where it opens
+開く場所
+
+In the middle it always opens in the same place.
+中央では常に同じ場所に開きます。
+
+Where you click
+クリックした場所
+
+In the middle
+中央
+
+Open with the Windows key
+Windowsキーで開く
+
+If off, the key opens Windows' Start.
+オフの場合は、キーでWindowsのスタートを開きます。
+
+Pinned apps
+ピン留めしたアプリ
+
+Shows the apps pinned to the bar first.
+バーにピン留めしたアプリを先に表示します。
+
+Windows' pinned apps
+Windowsのピン留めアプリ
+
+Adds those of Windows' Start. Removing them here keeps them there.
+Windowsのスタートのものを追加します。ここで削除しても、そこには残ります。
+
+Most used
+よく使う項目
+
+Folders
+フォルダー
+
+Recent files
+最近使ったファイル
+
+No recent files
+最近使ったファイルはありません
+
+just now
+たった今
+
+{minutes} min ago
+{minutes}分前
+
+{hours} h ago
+{hours}時間前
+
+The apps you open most from this menu.
+このメニューからよく開くアプリです。
+
+Greeting, day and time
+あいさつ、日付、時刻
+
+Only if Start opens from the main pill.
+スタートをメインのピルから開く場合のみ。
+
+Your name
+名前
+
+Click it to open your Windows account.
+クリックするとWindowsのアカウントを開きます。
+
+Lock and power
+ロックと電源
+
+The buttons at the bottom of the menu.
+メニュー下部のボタンです。
+
+Folders to search
+検索するフォルダー
+
+Any folder or drive. lumbak finds what is in them by itself.
+任意のフォルダーまたはドライブ。lumbakが中身を自動で検索します。
+
+Add…
+追加…
+
+Leave out
+検索しない
+
+Those of the system and of programs are never searched.
+システムとプログラムのものは検索されません。
+
+Hidden files
+隠しファイル
+
+Also finds those in the folders you add.
+追加したフォルダーの中のものも検索します。
+
+Windows' index
+Windowsのインデックス
+
+What Windows already has listed, such as your documents.
+ドキュメントなど、Windowsが既に登録しているものです。
+
+Type > first to search for text inside the files.
+ファイル内のテキストを検索するには、最初に > と入力してください。
+
+Folder or drive to search
+検索するフォルダーまたはドライブ
+
+Folder to leave out of the search
+検索しないフォルダー
+
+Open with…
+アプリを選んで開く…
+
+Copy as path
+パスとしてコピー
+
+Properties
+プロパティ
+
+# ---- The task view
+
+New desktop
+新しいデスクトップ
+
+Desktop
+デスクトップ
+
+No open windows
+開いているウィンドウはありません
+
+What you open on this desktop will be here.
+このデスクトップで開いたものがここに表示されます。
+
+Type to find a window
+入力してウィンドウを検索
+
+Titles and apps are looked through.
+タイトルとアプリを検索します。
+
+# ---- Settings: Alt + Tab
+
+Task view
+タスク ビュー
+
+With Win + Tab
+Win + Tab で
+
+All your windows at once, and your desktops.
+すべてのウィンドウとデスクトップを一度に表示します。
+
+lumbak's
+lumbakのもの
+
+Carousel
+カルーセル
+
+List
+一覧
+
+Show the keys
+キーを表示
+
+A line at the bottom says what each key does.
+下部の行に各キーの役割を表示します。
+
+With many windows open, they get smaller to fit.
+ウィンドウが多い場合は、収まるように小さくなります。
+
+Small
+小
+
+Medium
+中
+
+Large
+大
+
+Open from the bar
+バーから開く
+
+It comes out of the bar, not in the middle of the screen.
+画面中央ではなく、バーから表示されます。
+
+Dim the screen
+画面を暗くする
+
+While you choose a window.
+ウィンドウを選択している間。
+
+Shrink
+縮小
+
+Include minimised windows
+最小化したウィンドウを含める
+
+Only this monitor's windows
+このモニターのウィンドウのみ
+
+Shows those on the monitor the mouse is on.
+マウスがあるモニターのウィンドウを表示します。
+
+Group by app
+アプリごとにまとめる
+
+Each app shows once and takes you to its last window you used.
+各アプリは1つだけ表示され、最後に使ったウィンドウに移動します。
+
+Type to search
+入力して検索
+
+Holding Alt, type the name of a window or an app.
+Altキーを押しながら、ウィンドウまたはアプリの名前を入力します。
+
+# ---- Settings: System
+
+Start with Windows
+Windowsと同時に起動
+
+lumbak opens when you sign in.
+サインイン時にlumbakが起動します。
+
+Control administrator windows too
+管理者のウィンドウも操作する
+
+The Windows key works over them too. Windows asks you once.
+Windowsキーでも操作できます。Windowsから1回確認されます。
+
+It no longer answers. Turn it on again.
+応答しなくなりました。もう一度オンにしてください。
+
+It couldn't be turned on.
+オンにできませんでした。
+
+lumbak can't control administrator windows
+lumbakは管理者のウィンドウを操作できません
+
+The bar can't minimize, open or close them, and the Windows key opens Windows' Start over them. If you turn it on, Windows asks you once.
+バーでは最小化、表示、閉じる操作ができません。Windowsキーを押すと、前面にWindowsのスタートが開きます。オンにすると、Windowsから1回確認されます。
+
+Allow it
+許可
+
+Don't ask again
+今後表示しない
+
+Pick up where you left off?
+前回の続きから再開しますか？
+
+Yes
+はい
+
+No
+いいえ
+
+Opening {name}
+{name}を開いています
+
+· {n} of {of}
+· {n}/{of}
+
+Language
+言語
+
+For lumbak's texts and dates.
+lumbakの文字と日付の表示に使われます。
+
+Automatic
+自動
+
+As Windows
+Windowsに合わせる
+
+English
+英語
+
+Spanish
+スペイン語
+
+Portuguese (Brazil)
+ポルトガル語 (ブラジル)
+
+If off, drag any part of the bar to move it.
+オフの場合は、バーの任意の部分をドラッグして移動します。
+
+Order of the bar
+バーの順番
+
+Puts each part of the bar back in its first place.
+バーの各部分を初期の位置に戻します。
+
+Put back
+元に戻す
+
+A taskbar for Windows.
+Windows用のタスクバーです。
+
+Update channel
+更新チャネル
+
+Nightly gets new things sooner, but less tested.
+Nightlyは新機能が早く届きますが、テストは少なめです。
+
+Stable
+安定版
+
+Copy of your configuration
+設定のコピー
+
+Export the configuration
+設定をエクスポート
+
+Export
+エクスポート
+
+Import a configuration
+設定をインポート
+
+Import
+インポート
+
+Undo the import
+インポートを取り消す
+
+Apps pinned to Windows' taskbar
+Windowsのタスクバーにピン留めしたアプリ
+
+Adds the ones you don't have here yet, in the same order.
+まだここにないものを、同じ順番で追加します。
+
+You already have them all.
+すべて追加済みです。
+
+1 app added.
+1個のアプリを追加しました。
+
+{n} apps added.
+{n}個のアプリを追加しました。
+
+Windows didn't say which ones they are.
+Windowsから、どのアプリかは通知されませんでした。
+
+Back to what you had before it.
+インポート前の状態に戻します。
+
+The options, pins and icons. No accounts or passwords.
+オプション、ピン留め、アイコンです。アカウントやパスワードは含まれません。
+
+It replaces what you have now. You can undo it.
+現在の設定を置き換えます。元に戻せます。
+
+Exported.
+エクスポートしました。
+
+It couldn't be saved there. Try another folder.
+そこには保存できませんでした。別のフォルダーをお試しください。
+
+Imported.
+インポートしました。
+
+Undone. Everything is as you had it.
+元に戻しました。すべて元の状態です。
+
+The file couldn't be read.
+ファイルを読み取れませんでした。
+
+That file isn't a lumbak configuration.
+そのファイルはlumbakの設定ではありません。
+
+lumbak configuration
+lumbakの設定
+
+Restart lumbak
+lumbakを再起動
+
+If something looks wrong. The taskbar is back in a moment.
+表示がおかしい場合に。タスクバーはすぐに戻ります。
+
+There is a new version of lumbak
+lumbakの新しいバージョンがあります
+
+Later
+あとで
+
+The taskbar is back in a moment. You can also do it later, in Settings > System.
+タスクバーはすぐに戻ります。あとで、設定 > システムからも実行できます。
+
+Updates
+更新
+
+Check for updates
+更新を確認
+
+No updates published yet
+まだ更新はありません
+
+Not checked yet
+まだ確認していません
+
+Checking for updates…
+更新を確認しています…
+
+Downloading {version}…
+{version}をダウンロードしています…
+
+You choose when to install it.
+インストールする時期は選べます。
+
+You have version {VERSION}.
+現在のバージョンは{VERSION}です。
+
+lumbak is up to date
+lumbakは最新です
+
+Last checked:
+前回の確認：
+
+today, {time}
+今日 {time}
+
+lumbak {version} is ready
+lumbak {version}の準備ができました
+
+A new nightly is ready
+新しいNightlyの準備ができました
+
+The bar is back in a moment.
+バーはすぐに戻ります。
+
+Update to {version}
+{version}に更新
+
+Update lumbak to {version}
+lumbakを{version}に更新
+
+Updating to {version}…
+{version}に更新しています…
+
+{version} did not run here
+{version}はここでは動作しませんでした
+
+You still have the one that worked.
+動作していた版のままです。
+
+No answer. Is there Internet?
+応答がありません。インターネットに接続されていますか？
+
+The server says {status}.
+サーバーの応答：{status}
+
+The answer makes no sense.
+応答の内容が正しくありません。
+
+The file is not the published one.
+ファイルが公開されたものと一致しません。
+
+The file can't be saved.
+ファイルを保存できません。
+
+The update could not be downloaded
+更新をダウンロードできませんでした
+
+Could not check for updates
+更新を確認できませんでした
+
+# ---- Settings: Performance
+
+Average since it started
+起動してからの平均
+
+One point a minute
+1分ごとに1点
+
+Last 3 hours
+過去3時間
+
+Running for
+実行時間
+
+Without the time the PC slept.
+PCがスリープしていた時間を除きます。
+
+Processor time used
+使用したプロセッサー時間
+
+Since lumbak started.
+lumbakの起動からの時間です。
+
+Most memory
+最大メモリ
+
+The most it has used at any moment.
+使用したメモリの最大値です。
+
+Threads
+スレッド
+
+lumbak's own and those Windows adds.
+lumbakのものと、Windowsが追加するもの。
+
+With this window open it uses a little more: the window is lumbak's too.
+このウィンドウを開いていると、少し多く使用します。ウィンドウもlumbakのものです。
+
+# ---- Added at the merges of 26/12 (the Start menu's right click, the system widget's card)
+
+Values
+値
+
+Also on the bar
+バーにも表示
+
+The number alone, with a ring, or with a chart.
+数値のみ、リング付き、またはグラフ付きで表示します。
+
+Charts
+グラフ
+
+Run as administrator
+管理者として実行
+
+Open file location
+ファイルの場所を開く
+
+Pin to Start
+スタートにピン留め
+
+Unpin from Start
+スタートからピン留めを外す
+
+Pin to taskbar
+タスクバーにピン留め
+
+Unpin from taskbar
+タスクバーからピン留めを外す
+
+Don't show in this list
+この一覧に表示しない
+
+Uninstall
+アンインストール
+
+In the Start menu too
+スタート メニューにも
+
+Uses these icons in the Start menu as well.
+スタート メニューでも同じアイコンを使います。
+
+# ---- Windows 7's and Windows 8.1's panels
+
+Change PC settings
+PCの設定を変更
+
+Offline
+オフライン
+
+Unavailable
+利用できません
+
+Brightness
+明るさ
+
+Do not disturb
+通知オフ
+
+Keyboard
+キーボード
+
+Wireless connections
+ワイヤレス接続
+
+Select a power plan:
+電源プランを選択：
+
+Open Network and Sharing Center
+ネットワークと共有センターを開く
+
+Adjust screen brightness
+画面の明るさを調整
+
+More power options
+その他の電源オプション
+
+Not connected
+未接続
+
+Sign in for Lumbi first
+Lumbiのサインインが必要です
+
+There are no networks connected
+接続中のネットワークはありません
+
+Internet access
+インターネット アクセス
+
+No Internet access
+インターネットにアクセスできません
+
+Plugged in, charging
+接続済み、充電中
+
+Plugged in, not charging
+接続済み、充電していません
+
+On battery
+バッテリー使用中
+
+available
+利用可能
+
+Currently connected to:
+現在の接続先：
+
+Mixer
+ミキサー
+
+Play sound through:
+サウンドの出力先：
+
+notifications
+通知
+
+Personal folder
+個人用フォルダー
+
+Music
+ミュージック
+
+Computer
+コンピューター
+
+Control Panel
+コントロール パネル
+
+Devices and Printers
+デバイスとプリンター
+
+Default Programs
+既定のプログラム
+
+Help and Support
+ヘルプとサポート
+
+Log off
+ログオフ
+
+All Programs
+すべてのプログラム
+
+Back
+戻る
+
+Search programs and settings
+プログラムと設定を検索
+
+Programs
+プログラム
+
+No items match your search.
+検索に一致する項目はありません。
+
+# ---- Installing and removing it (dialogs of Windows' own)
+
+Install lumbak?
+lumbakをインストールしますか？
+
+It takes the place of Windows' taskbar. To remove it: Windows' settings, Installed apps.
+Windowsのタスクバーの代わりになります。削除するには、Windowsの設定、インストールされているアプリから行ってください。
+
+Install
+インストール
+
+Close
+閉じる
+
+Update lumbak?
+lumbakを更新しますか？
+
+Update
+更新
+
+Version {there} is installed. This one is {mine}.
+バージョン{there}がインストールされています。こちらは{mine}です。
+
+Another version is installed. This one is {mine}.
+別のバージョンがインストールされています。こちらは{mine}です。
+
+Go back to an older version?
+古いバージョンに戻しますか？
+
+Version {there} is installed. This one is {mine}, which is older.
+バージョン{there}がインストールされています。こちらは{mine}で、より古いバージョンです。
+
+Go back
+戻す
+
+Install lumbak again?
+lumbakを再インストールしますか？
+
+Version {mine} is already installed.
+バージョン{mine}はインストール済みです。
+
+lumbak is already installed
+lumbakはインストール済みです
+
+lumbak was not installed
+lumbakはインストールされませんでした
+
+lumbak is installed, but not all of it
+lumbakはインストールされましたが、一部のみです
+
+Remove lumbak?
+lumbakを削除しますか？
+
+Windows' taskbar comes back.
+Windowsのタスクバーが戻ります。
+
+Delete its settings too
+設定も削除
+
+lumbak was not removed
+lumbakは削除されませんでした
+
+lumbak is removed, but not all of it
+lumbakは削除されましたが、一部のみです
+
+The part that works with administrator windows. To remove it, delete this folder: {at}
+管理者のウィンドウを操作する部分です。削除するには、このフォルダーを削除してください：{at}
+
+It is only for you: open it again without “Run as administrator”.
+これはあなた専用です。「管理者として実行」を使わずに、もう一度開いてください。
+
+Another copy of lumbak is running. Quit it and try again.
+別のlumbakが実行中です。終了してから、もう一度お試しください。
+
+The old lumbak is running. Quit it and try again.
+古いlumbakが実行中です。終了してから、もう一度お試しください。
+
+The old lumbak has to go first, and it would close this one, which is called the same. Rename this file and open it again.
+先に古いlumbakを終了する必要がありますが、同じ名前のこのlumbakも閉じられてしまいます。このファイルの名前を変更して、もう一度開いてください。
+
+The old lumbak is uninstalled, and this one, {mine}, takes its place. What to do with its settings is asked afterwards.
+古いlumbakはアンインストールされ、{mine}がそれに代わります。その設定をどうするかは、後で確認します。
+
+The old lumbak did not go. Try again in a moment.
+古いlumbakを終了できませんでした。少し待ってから、もう一度お試しください。
+
+It did not run on this PC. The old one is already gone, and Windows' taskbar is back.
+このPCでは動作しませんでした。古いバージョンはすでになく、Windowsのタスクバーが戻っています。
+
+The old lumbak's files are still there: its uninstaller wasn't found.
+古いlumbakのファイルが残っています。アンインストーラーが見つかりませんでした。
+
+This folder is a link to another place: {at}
+このフォルダーは別の場所へのリンクです：{at}
+
+It can't be written: {at}. {e}
+書き込めません：{at}。{e}
+
+The lumbak that is running did not end. Try again in a moment.
+実行中のlumbakを終了できませんでした。少し待ってから、もう一度お試しください。
+
+Windows' taskbar did not come back. Try again in a moment.
+Windowsのタスクバーが戻りませんでした。少し待ってから、もう一度お試しください。
+
+It did not run on this PC.
+このPCでは動作しませんでした。
+
+It did not run on this PC. The version there was is back.
+このPCでは動作しませんでした。元のバージョンが戻りました。
+
+Peripherals
+周辺機器
+
+The battery of your mouse, keyboard, headphones and controller.
+マウス、キーボード、ヘッドフォン、コントローラーのバッテリーです。
+
+Nothing to show: turn on one of its kinds.
+表示するものがありません：いずれかの種類をオンにしてください。
+
+Nothing to show: no device was found.
+表示するものがありません：デバイスが見つかりませんでした。
+
+It doesn't say its battery
+バッテリー残量を通知しません
+
+Charging
+充電中
+
+Low battery
+バッテリー残量わずか
+
+Approximate
+おおよそ
+
+Devices
+デバイス
+
+Mouse
+マウス
+
+Headphones
+ヘッドフォン
+
+Controller
+コントローラー
+
+Others
+その他
+
+The ones with the least battery come first.
+バッテリー残量の少ないものから表示します。
+
+Battery percentage
+バッテリーの割合
+
+If off, only each device's icon shows.
+オフの場合は、各デバイスのアイコンのみ表示されます。
+
+Below this it shows in red.
+これを下回ると赤で表示されます。
+
+Only when one is low
+残量が少ないものがある場合のみ
+
+Hides the pill while all of them have enough.
+すべて十分な残量があるとき、ピルを非表示にします。
+
+Bluetooth & devices settings
+Bluetoothとデバイスの設定
+
+# ---- The welcome tour
+
+Welcome to lumbak
+lumbakへようこそ
+
+Hi, I'm lumbak
+こんにちは、lumbakです
+
+Your new taskbar. A few quick choices and it is yours.
+新しいタスクバーです。いくつか選ぶだけで、すぐに使えます。
+
+Your bar
+あなたのバー
+
+Pick a style. The bar changes as you do.
+スタイルを選んでください。選ぶとバーがすぐに変わります。
+
+Your color
+お好みの色
+
+Any other color is in Settings, under Appearance.
+ほかの色は、設定の「個人用設定」にあります。
+
+On whatever is on or chosen.
+オンになっているものや、選択したものに適用されます。
+
+Good to know
+知っておくと便利
+
+Three things, and you know your way around.
+3つだけ覚えれば、すぐに使えます。
+
+Everything opens from the bar
+すべてバーから開けます
+
+Click the sound, the clock or the notifications for their panels.
+サウンド、時計、通知をクリックすると、それぞれのパネルが開きます。
+
+The main pill
+メインのピル
+
+It tells what is going on: a song, a notification. Click it for more.
+再生中の曲や通知など、今の状況を表示します。クリックすると詳細を確認できます。
+
+Right click for the options
+右クリックでオプション
+
+On the bar, its settings. On an app, what you can do with it.
+バーでは設定、アプリでは操作を表示します。
+
+Your apps, in your order
+アプリを好きな順に
+
+Drag them along the bar. A right click pins one there.
+バーに沿ってドラッグします。右クリックでピン留めできます。
+
+Put it in your order
+好きな順に並べる
+
+Drag the apps, and any other part of the bar too.
+アプリや、バーのほかの部分もドラッグできます。
+
+All set
+準備完了
+
+Everything here can be changed later, in Settings.
+ここで選んだものは、あとで設定から変更できます。
+
+Skip
+スキップ
+
+Start ← Empezar
+開始
+
+Next
+次へ
+
+Open settings
+設定を開く
+
+This style has a glass of its own: that is all there is to choose.
+このスタイルには専用のガラス効果があるため、選ぶものはこれだけです。
+
+# ---- For who comes from the old lumbak
+
+The new lumbak
+新しいlumbak
+
+This is the new lumbak
+これが新しいlumbakです
+
+Bring your old settings along? If not, they are deleted.
+以前の設定を引き継ぎますか？ 引き継がない場合は削除されます。
+
+Bring my settings
+設定を引き継ぐ
+
+Start fresh
+新規に始める
+
+Your old bar opened up, and became this one.
+以前のバーが開き、このバーになりました。
+
+and {many} more
+ほか{many}件
+
+1 pinned app
+ピン留めアプリ1件
+
+{many} pinned apps
+ピン留めアプリ{many}件
+
+1 folder
+フォルダー1件
+
+{many} folders
+フォルダー{many}件
+
+The bar: {place}, {style}
+バー：{place}、{style}
+
+1 app pinned to Start
+スタートにピン留めしたアプリ1件
+
+{many} apps pinned to Start
+スタートにピン留めしたアプリ{many}件
+
+The tray's icons, in their places
+トレイのアイコン（配置はそのまま）
+
+The look of the icons
+アイコンの見た目
+
+In the main pill's panel, or by clicking the clock.
+メインのピルのパネル、または時計をクリックして表示します。
+
+On their own
+単独
+
+With the clock
+時計と一緒
+
+Turns Wi-Fi on and off, and lists the networks.
+Wi-Fiのオンとオフを切り替え、ネットワークを一覧表示します。
+
+Turns Bluetooth on and off, and lists your devices.
+Bluetoothのオンとオフを切り替え、デバイスを一覧表示します。
+
+Choose where sound plays: speakers, headphones…
+サウンドの出力先を選びます：スピーカー、ヘッドフォンなど…
+
+Choose between saving power and full speed.
+省電力と最大パフォーマンスを選びます。
+
+Silences notifications.
+通知をオフにします。
+
+Switches between the light and the dark theme.
+ライトとダークのテーマを切り替えます。
+
+Keeps the PC and the screen from sleeping.
+PCと画面がスリープしないようにします。
+
+Copies the color of any point of the screen.
+画面上の任意の色をコピーします。
+
+Takes a picture of the part of the screen you choose.
+選んだ範囲の画面を撮影します。
+
+Each one says how it is, two per row.
+各項目の状態を、1行に2つずつ表示します。
+
+The volume and the brightness of each screen.
+音量と、各画面の明るさです。
+
+Battery, settings, lock and power.
+バッテリー、設定、ロック、電源です。
+
+Choose what the network, sound and battery panel shows.
+ネットワーク、サウンド、バッテリーのパネルに表示する内容を選びます。
+
+Bottom row
+下段
+
+System sounds
+システム サウンド
+
+No app is playing sound
+サウンドを再生中のアプリはありません
+
+Windows' volume mixer
+Windowsのボリューム ミキサー
+
+{many} unread
+未読{many}件
+
+Drag to move, click for a shortcut
+ドラッグして移動、クリックでショートカット
+
+Shortcut
+ショートカット
+
+Press the keys
+キーを押してください
+
+Works in any program. Press others to change it
+すべてのプログラムで有効です。ほかのキーを押して変更します。
+
+With Ctrl, Alt or Win, or a function key
+Ctrl、Alt、Win、またはファンクション キーと併用
+
+It needs Ctrl, Alt or Win too
+Ctrl、Alt、Winのいずれかも必要です
+
+Programs use that one: add Alt or Win
+このキーはプログラムが使用中です：AltまたはWinを追加してください
+
+Windows keeps that one for itself
+このキーはWindowsが予約しています
+
+On your keyboard that types {what}
+お使いのキーボードでは{what}が入力されます
+
+Windows or another program already uses it
+Windowsまたは別のプログラムがすでに使用しています
+
+It was for “{name}”, which has none now
+「{name}」に割り当てられていましたが、今は割り当てがありません
+
+Shift
+Shift
+
+Backspace
+Backspace
+
+Pause
+Pause
+
+Space
+スペース
+
+Page up
+Page Up
+
+Page down
+Page Down
+
+End
+End
+
+Home
+Home
+
+Insert
+Insert
+
+Delete
+Delete
+
+Drag a button here to make it wide
+ここにボタンをドラッグすると幅広になります
+
+Drag a button here to make it small
+ここにボタンをドラッグすると小さくなります
+
+Drag a block to move it
+ブロックをドラッグして移動
+
+or its corner to resize it
+またはその角をドラッグしてサイズを変更
+
+In columns. Or press its pencil and drag its side.
+列に配置します。または鉛筆アイコンを押して端をドラッグします。
+
+Opens its Windows settings.
+そのWindowsの設定を開きます。
+
+Middle
+中央
+
+Volume of each app
+各アプリの音量
+
+Output
+出力
+
+Reading…
+読み込み中…
+
+How busy the PC is, also without its widget.
+ウィジェットがなくても、PCの負荷を確認できます。
+
+What you have used, also without its widget.
+ウィジェットがなくても、使用量を確認できます。
+
+Their batteries, also without the widget.
+ウィジェットがなくても、バッテリーを確認できます。
+
+Your notes in the panel, with checklists and reminders.
+パネルでメモを確認できます。チェックリストやリマインダーも使えます。
+
+What you have each day, with reminders.
+毎日の予定を、リマインダーとともに表示します。
+
+Dentist tomorrow 15:00
+明日 15:00 歯医者
+
+Nothing this day
+この日の予定はありません
+
+Nothing today
+今日の予定はありません
+
+1 thing
+1件
+
+{n} things
+{n}件
+
+All done
+すべて完了
+
+{left} left
+残り{left}件
+
+Notes
+メモ
+
+New note
+新しいメモ
+
+New notebook
+新しいノートブック
+
+Its name
+名前
+
+Search every note
+すべてのメモを検索
+
+Nothing found
+見つかりません
+
+Title
+タイトル
+
+Checklist
+チェックリスト
+
+Remind me
+リマインド
+
+In 1 hour
+1時間後
+
+This evening
+今夜
+
+Tomorrow
+明日
+
+Yesterday
+昨日
+
+Now
+今
+
+Saving…
+保存中…
+
+Saved
+保存しました
+
+Not saved
+未保存
+
+Note deleted
+メモを削除しました
+
+Reminder
+リマインダー
+
+{n} reminders
+リマインダー{n}件
+
+A calculator in the panel, by mouse or keyboard.
+パネルの電卓を、マウスまたはキーボードで操作します。
+
+Calculator
+電卓
+
+Can't divide by zero
+0で割ることはできません
+
+Too big
+大きすぎます
+
+# ---- The Start menu's blocks
+
+Undo
+元に戻す
+
+Nothing is playing
+再生中のものはありません
+
+Date and time
+日付と時刻
+
+Templates
+テンプレート
+
+Mine
+マイ
+
+My day
+マイ デイ
+
+My PC
+マイ PC
+
+Development
+開発
+
+Everything is in the menu
+すべてメニューにあります
+
+As it comes
+順番どおり
+
+Balanced
+バランス
+
+Essential
+基本
+
+Classic
+クラシック
+
+Work
+仕事
+
+Leisure
+レジャー
+
+Something to do
+やること
+
+To do
+タスク
+
+Memory and disk
+メモリとディスク
+
+Free
+空き
+
+No peripherals
+周辺機器はありません
+
+# ---- The calls' widget
+
+Calls
+通話
+
+Only there during a call: mute yourself or answer from the bar.
+通話中のみ表示されます。バーからミュートしたり応答したりできます。
+
+Always show the time
+常に時間を表示
+
+If off, it shows with the pointer on the pill.
+オフの場合は、ポインターをピルに合わせると表示されます。
+
+Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
+Discordはミュート状態を表示します。ほかのアプリはWindowsがミュートし、アイコンは変わりません。
+
+Microphone
+マイク
+
+Sound
+サウンド
+
+Mute microphone
+マイクをミュート
+
+Unmute microphone
+マイクのミュートを解除
+
+Mute sound
+サウンドをミュート
+
+Unmute sound
+サウンドのミュートを解除
+
+# ---- The big player
+
+Looking for the lyrics…
+歌詞を検索しています…
+
+The lyrics can't be looked up right now
+今は歌詞を検索できません
+
+This song has no words
+この曲には歌詞がありません
+
+There are no lyrics for this song
+この曲の歌詞はありません
+
+Previous
+前へ
+
+Play or pause
+再生/一時停止
+
+Mute
+ミュート
+
+Shuffle
+シャッフル
+
+Lyrics
+歌詞
+
+Sound output
+サウンドの出力
+
+Repeat
+リピート
+
+Keep it on the screen
+画面に残す
+
+Back to the bar
+バーに戻す
+
+The song's title, artist and length are sent to lrclib.net to find its lyrics
+歌詞を探すため、曲名、アーティスト、長さをlrclib.netに送信します。
+
+# ---- The main pill's cards
+
+{many} more
+他{many}件
+
+Copy
+コピー
+
+Copied
+コピーしました
+
+See all
+すべて表示
+
+{} new messages
+新しいメッセージ{}件
+
+Mark read
+既読
+
+Delete ← Eliminar
+削除
+
+Show sign-in codes big
+サインインコードを大きく表示
+
+With a button to copy them.
+コピーボタン付きで表示します。
+
+With a button to copy them. The text of new mail is read only to look for one.
+コピーボタン付きで表示します。新着メールは、コードを探すためだけに本文を読み取ります。
+
+New mail
+新着メール
+
+From your mailboxes. Each stays in the list until you read it.
+メールボックスから表示します。既読にするまで一覧に残ります。
+
+See fewer
+減らす
+
+Notifications are off
+通知はオフです
+
+Turn off all notifications
+すべての通知をオフ
+
+Go to notification settings
+通知の設定へ
+
+Clear
+消去
+
+# ---- Lumbi
+
+Listening for “Hey Lumbi”
+「Hey Lumbi」を待機中
+
+Listening for “stop”
+「stop」を待機中
+
+Lumbi · Demo
+Lumbi · デモ
+
+Tell your PC what to do: “volume 40”, “open Paint”.
+PCへの指示：「volume 40」「open Paint」
+
+Say “stop” to end what it is doing, and “goodbye” to end the conversation.
+「stop」で実行中の処理を止め、「goodbye」で会話を終了します。
+
+Microphone key
+マイクのキー
+
+Click it and talk: the conversation stays open until you end it.
+クリックして話します。会話は終了するまで開いたままです。
+
+Listen for “Hey Lumbi”
+「Hey Lumbi」を聞き取る
+
+Stop listening for “Hey Lumbi”
+「Hey Lumbi」の聞き取りを停止
+
+Closes the microphone
+マイクを閉じる
+
+Keeps the microphone open
+マイクを開いたままにする
+
+Send
+送信
+
+Talk with Lumbi
+Lumbiと話す
+
+Stop listening
+聞き取りを停止
+
+Windows' default
+Windowsの既定
+
+The one Lumbi hears you by.
+Lumbiが聞き取るマイクです。
+
+The one you chose isn't connected: Lumbi hears Windows' default one.
+選んだマイクが接続されていないため、Lumbiは Windowsの既定のマイクを使います。
+
+The microphone you chose isn't connected: I hear you by Windows' default one.
+選んだマイクが接続されていないため、Windowsの既定のマイクで聞き取ります。
+
+Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
+マイクを開いたままにします。呼び出すまでPCの外には何も送られません。約10 MB使用します。
+
+Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
+このPCのWindowsは英語を聞き取れません。Windowsの設定 › 時刻と言語 › 言語 で音声認識を追加してください。
+
+I can't hear you: there is no microphone, or Windows doesn't let apps use it.
+聞き取れません：マイクがないか、Windowsがアプリのマイク使用を許可していません。
+
+I didn't hear anything.
+何も聞き取れませんでした。
+
+I didn't get that. Say it again.
+聞き取れませんでした。もう一度言ってください。
+
+Did you say this? Press Enter if so.
+これを言いましたか？ そうであれば Enter を押してください。
+
+Ready
+準備完了
+
+Thinking…
+考え中…
+
+Listening…
+聞き取り中…
+
+Working…
+作業中…
+
+Waiting for your answer
+回答を待っています
+
+Stopped
+停止しました
+
+Couldn't finish
+完了できませんでした
+
+Try “volume 40”, “open Paint” or “timer 5 min”.
+「volume 40」「open Paint」「timer 5 min」を試してください。
+
+Type an order
+指示を入力
+
+Stop
+停止
+
+Allow once
+1回だけ許可
+
+Enter to do it · Esc to close
+Enterで実行 · Escで閉じる
+
+I couldn't do that.
+実行できませんでした。
+
+I can't find that app.
+そのアプリが見つかりません。
+
+I can't find one window of that app to close.
+そのアプリで閉じられるウィンドウが見つかりません。
+
+I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
+その指示はわかりません。「volume 40」や「open Paint」を試すか、設定 › Lumbiでそのほかの指示に使うAIを選んでください。
+
+On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
+単独でアプリを開く、音量を調整する、タイマーを始めることができます：「open Paint」「volume 40」「timer 5 min」
+
+With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
+{name}を使うと、回答、文章作成、ウィンドウの操作もできます（画面を見せていただける場合）：「what's on my screen?」「write a thank-you message」
+
+To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
+回答、文章作成、画面の確認にはAIが必要です。設定 › Lumbiで選んでください。
+
+Close {name}? Anything unsaved there may be lost.
+{name}を閉じますか？ 保存していない内容は失われる可能性があります。
+
+# (A conversation by voice.)
+
+How it hears you
+聞き取り方法
+
+You talk with {name} itself: what you say goes to it, and it charges your key.
+{name}と直接話します。話した内容は{name}に送られ、キーに課金されます。
+
+{name} has no key: Lumbi can't hear you by it.
+{name}にはキーがないため、Lumbiはこれで聞き取れません。
+
+{name} writes down what you say: it goes there, and it charges your key.
+{name}が話した内容を書き起こします。内容は{name}に送られ、キーに課金されます。
+
+Download
+ダウンロード
+
+This PC writes down what you say: it is free, and your voice doesn't leave it.
+このPCが話した内容を書き起こします。無料で、音声がPCの外に出ることはありません。
+
+Only short orders until you download this, once: {MB} MB, free.
+ダウンロードするまでは短い指示のみ使えます（1回のみ）：{MB} MB、無料。
+
+Downloading… {part} %
+ダウンロード中… {part}%
+
+It didn't arrive whole. Check the connection and try again.
+完全にダウンロードできませんでした。接続を確認して、もう一度お試しください。
+
+It uses 70 MB of memory and a little processor, only while you talk.
+話している間だけ、約70 MBのメモリとわずかなプロセッサーを使用します。
+
+What writes down what you say didn't start. Try again.
+書き起こしを開始できませんでした。もう一度お試しください。
+
+On its free plan, Google may use what you say to improve its products.
+無料プランでは、Googleが製品改善のために話した内容を使用する場合があります。
+
+Read its answers aloud
+回答を読み上げる
+
+In a conversation by voice, with one of Windows' voices.
+音声での会話時に、Windowsの音声で読み上げます。
+
+End the conversation
+会話を終了
+
+Turn the microphone on
+マイクをオンにする
+
+Listening for you
+聞き取り中
+
+Microphone off
+マイクオフ
+
+Talking…
+話しています…
+
+Say it, or type it
+話すか、入力してください
+
+End ← Terminar
+終了
+
+Unmute
+ミュート解除
+
+Allow
+許可
+
+Until next time.
+また今度。
+
+Done.
+完了しました。
+
+I can't hear you any more.
+もう聞き取れません。
+
+Nobody has said anything for a while, so I've closed the microphone.
+しばらく話し声がなかったため、マイクを閉じました。
+
+I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
+この方法では、「volume 40」「open Paint」のような短い指示しか理解できません。自由に話すには、設定 › Lumbiの「聞き取り方法」をご覧ください。
+
+To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
+聞き取るため、話した内容を{name}に送ります。その分はキーに課金される場合があります。会話が開いている間のみで、内容は保存しません。よろしいですか？
+
+On its free plan, Google may use it to improve its products.
+無料プランでは、Googleが製品改善のために使用する場合があります。
+
+# (Who thinks for it.)
+
+It runs on this PC: nothing you ask leaves it.
+このPCで動作します。依頼した内容がPCの外に出ることはありません。
+
+What you ask goes to {name} by its own program, and uses up your plan.
+依頼した内容は{name}の専用プログラムに送られ、プランの使用量を消費します。
+
+What you ask goes to {name}, which charges it to your key.
+依頼した内容は{name}に送られ、キーに課金されます。
+
+the model it is set to
+設定されているモデル
+
+choose a model below
+下のモデルを選んでください
+
+Its model
+モデル
+
+Effort
+思考の強さ
+
+Higher is slower.
+高いほど遅くなります。
+
+None ← Nada
+なし
+
+Minimal
+最小
+
+Low
+低
+
+High ← Alto
+高
+
+Very high
+非常に高
+
+Maximum
+最大
+
+Asking which it has…
+対応しているものを確認しています…
+
+Use “{typed}”
+「{typed}」を使う
+
+The one it is set to
+設定されているもの
+
+And {more} more: type to find them.
+ほか{more}件：入力して探してください。
+
+Choose an AI
+AIを選ぶ
+
+For what Lumbi can't do by itself.
+Lumbiだけでは対応できないことに使います。
+
+An early version: it can get things wrong, above all by voice.
+初期バージョンのため、誤りがあるかもしれません。特に音声で誤ることがあります。
+
+Alpha
+アルファ
+
+Voice
+音声
+
+Talk with Lumbi, and cut in when you like.
+Lumbiと話し、好きなときに割り込めます。
+
+Artificial intelligence
+人工知能
+
+With your plan, by its own program
+プランを使い、専用プログラム経由で
+
+With a key, paid by use
+キーを使い、利用分を支払い
+
+Looking which are connected…
+接続されているものを確認しています…
+
+Lumbi needs its own sign-in to {name}, once.
+Lumbiには{name}の専用サインインが1回必要です。
+
+Begin it in Settings › Lumbi.
+設定 › Lumbiで開始してください。
+
+The one your PC already has is only looked at, to tell you its limits.
+このPCにあるものは、上限を表示するためだけに確認します。
+
+{name} for Lumbi
+Lumbi用の{name}
+
+the one on this PC
+このPCのもの
+
+Open now
+今すぐ開く
+
+Go to {to}
+{to}へ移動
+
+On this PC
+このPC
+
+Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
+Lumbiが独自に何かを実行しようとした場合は停止します。話した内容は、そのAIの履歴に残る場合があります。
+
+There is a key already: use that one, or paste another.
+キーはすでにあります。そのキーを使うか、別のキーを貼り付けてください。
+
+Paste an ordinary key. Windows keeps it in its Credential Manager.
+通常のキーを貼り付けてください。Windowsの資格情報マネージャーに保存されます。
+
+{name} thinks for Lumbi
+{name}がLumbiの思考を担当
+
+Use it
+使う
+
+Type your answer
+回答を入力
+
+Search the web for “{words}”? Google will see it.
+「{words}」をWeb検索しますか？ Googleに送信されます。
+
+Lock this PC?
+このPCをロックしますか？
+
+Turn {what} on?
+{what}をオンにしますか？
+
+Turn {what} off?
+{what}をオフにしますか？
+
+Choose which model of {name} thinks for me, in Settings › Lumbi.
+設定 › Lumbiで、{name}のどのモデルに考えてもらうかを選んでください。
+
+I'll look it up for you.
+調べてみます。
+
+For which day?
+何日ですか？
+
+That was taking too many steps, and I've stopped. Ask me for it in parts.
+手順が多すぎたため停止しました。分けて依頼してください。
+
+That was taking too long, and I've stopped. Try again, or ask me for it in parts.
+時間がかかりすぎたため停止しました。もう一度お試しいただくか、分けて依頼してください。
+
+Try again, or choose another AI or model in Settings › Lumbi.
+もう一度お試しいただくか、設定 › Lumbiで別のAIまたはモデルを選んでください。
+
+Choose another in Settings › Lumbi.
+設定 › Lumbiで別のものを選んでください。
+
+{name} has no key.
+{name}にキーがありません。
+
+Give it one in Settings › Lumbi.
+設定 › Lumbiでキーを設定してください。
+
+{name} doesn't accept its key, or that model isn't for it.
+{name}がキーを受け付けない、またはそのモデルは対象外です。
+
+Change either in Settings › Lumbi.
+設定 › Lumbiでどちらかを変更してください。
+
+There is no credit left at {name}.
+{name}のクレジットがありません。
+
+Add some on its website, or choose another AI in Settings › Lumbi.
+公式サイトでチャージするか、設定 › Lumbiで別のAIを選んでください。
+
+{name} doesn't have that model.
+{name}にそのモデルはありません。
+
+{name} is too busy, or your limit was reached.
+{name}が混雑しているか、上限に達しました。
+
+Try later, or choose another AI in Settings › Lumbi.
+後でもう一度お試しいただくか、設定 › Lumbiで別のAIを選んでください。
+
+{name} isn't running on this PC.
+{name}はこのPCで実行されていません。
+
+Open it and try again.
+開いてから、もう一度お試しください。
+
+I can't reach {name}.
+{name}に接続できません。
+
+Check the connection and try again.
+接続を確認して、もう一度お試しください。
+
+The command line of {name} isn't on this PC.
+{name}のコマンド ラインがこのPCにありません。
+
+Install it and sign in to it once.
+インストールして、1回サインインしてください。
+
+{name} isn't signed in on this PC.
+{name}はこのPCでサインインしていません。
+
+Open it, sign in and try again.
+開いてサインインし、もう一度お試しください。
+
+{name} went for its own tools and not mine, so I stopped it.
+{name}が私のツールではなく独自のツールを使おうとしたため、停止しました。
+
+{name} didn't answer as it should.
+{name}が正しく応答しませんでした。
+
+Continue
+続行
+
+What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
+見つかったものが想定と違ったため、停止しました。そのウィンドウを前面に出して、もう一度お試しください。
+
+Flights
+フライト
+
+Where to?
+行き先は？
+
+There are three on Friday: the first leaves at 9:15.
+金曜日は3件：1件目は9:15発です。
+
+your AI
+お使いのAI
+
+Press Enter in {app}, with this written: “{holds}”?
+{app}で、次の内容が入力された状態でEnterを押しますか？「{holds}」
+
+Press Enter in {app}?
+{app}でEnterを押しますか？
+
+Press a key on “{name}” in {app}?
+{app}の「{name}」でキーを押しますか？
+
+Type this in {app}: “{text}”?
+{app}に次の内容を入力しますか？「{text}」
+
+Click there in {app}? I can't tell what it does.
+{app}のそこをクリックしますか？ 何をするものかわかりません。
+
+Press “{name}” in {app}?
+{app}で「{name}」を押しますか？
+
+Their picture, or the names in them, go to {name}. Off, it asks in each task.
+その画像や名前は{name}に送られます。オフの場合は、タスクごとに確認します。
+
+See your windows without asking
+確認せずにウィンドウを表示
+
+Let it work without asking at each step
+各手順で確認せずに実行
+
+It always asks before sending, buying, deleting, installing or signing in.
+送信、購入、削除、インストール、サインインの前には、必ず確認します。
+
+1 step
+1手順
+
+{many} steps
+{many}手順
+
+New chat
+新しいチャット
+
+Chats
+チャット
+
+Esc to stop
+Escで停止
+
+Delete?
+削除しますか？
+
+Delete chat
+チャットを削除
+
+Wait until Lumbi finishes
+Lumbiの完了を待ってください
+
+There are no chats yet
+まだチャットがありません
+
+Delete all chats
+すべてのチャットを削除
+
+Press again to delete them all
+もう一度押すと、すべて削除されます
+
+Your chats are kept on this PC. You can delete them from Lumbi's panel.
+チャットはこのPCに保存されます。Lumbiのパネルから削除できます。
+
+{before} steps before
+前の{before}手順
+
+Add to it, or change it
+追加または変更
+
+I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
+同じことを繰り返していたため停止しました。別の方法を教えてください。
+
+you said something else
+別の指示がありました
+
+You add: “{words}”
+追加内容：「{words}」
+
+you took over
+操作を引き継がれました
+
+there is none
+ありません
+
+the window
+そのウィンドウ
+
+Waiting a moment
+少し待機しています
+
+Asking you
+確認しています
+
+Seeing which windows are open
+開いているウィンドウを確認しています
+
+Opening {name} on monitor {n}
+{name}をモニター{n}で開いています
+
+Bringing {app} to the front
+{app}を前面に表示しています
+
+Taking {app} to monitor {n}
+{app}をモニター{n}へ移動しています
+
+Putting {app} on the left half
+{app}を左半分に配置しています
+
+Putting {app} on the right half
+{app}を右半分に配置しています
+
+Putting {app} on the top half
+{app}を上半分に配置しています
+
+Putting {app} on the bottom half
+{app}を下半分に配置しています
+
+Maximizing {app}
+{app}を最大化しています
+
+Restoring {app}
+{app}を元に戻しています
+
+Minimizing {app}
+{app}を最小化しています
+
+{place}, monitor {n}
+{place}、モニター{n}
+
+Looking at {app}
+{app}を確認しています
+
+Looking for “{words}”
+「{words}」を検索しています
+
+Waiting for “{words}”
+「{words}」を待機しています
+
+Clicking in {app}
+{app}でクリックしています
+
+Opening the menu of “{what}”
+「{what}」のメニューを開いています
+
+Pointing at “{what}”
+「{what}」を指しています
+
+Going to “{what}”
+「{what}」へ移動しています
+
+Pressing “{what}” in {app}
+{app}で「{what}」を押しています
+
+Dragging “{name}” to “{to}”
+「{name}」を「{to}」へドラッグしています
+
+Dragging in {app}
+{app}でドラッグしています
+
+Writing “{text}”
+「{text}」を入力しています
+
+Pressing Enter
+Enterを押しています
+
+Pressing a key
+キーを押しています
+
+Opening the search in {app}
+{app}で検索を開いています
+
+Selecting it all
+すべて選択しています
+
+Copying it
+コピーしています
+
+Cutting it
+切り取っています
+
+Pasting it
+貼り付けています
+
+Undoing it
+元に戻しています
+
+Going to the address bar
+アドレスバーへ移動しています
+
+Opening a tab
+タブを開いています
+
+Changing tabs
+タブを切り替えています
+
+Going back
+戻っています
+
+Going forward
+進んでいます
+
+Changing the zoom
+ズームを変更しています
+
+Scrolling in {app}
+{app}をスクロールしています
+
+Sending it to {to}
+{to}に送信しています
+
+Going to {name}
+{name}へ移動しています
+
+Closing {name}
+{name}を閉じています
+
+Searching the web for “{words}”
+「{words}」をWeb検索しています
+
+Setting the volume
+音量を設定しています
+
+Setting the brightness
+明るさを設定しています
+
+Muting the sound
+サウンドをミュートしています
+
+Unmuting the sound
+サウンドのミュートを解除しています
+
+Turning Do not disturb on
+通知オフをオンにしています
+
+Turning Do not disturb off
+通知オフをオフにしています
+
+Turning {what} on
+{what}をオンにしています
+
+Turning {what} off
+{what}をオフにしています
+
+Playing
+再生しています
+
+Pausing
+一時停止しています
+
+Changing songs
+曲を切り替えています
+
+Taking a screenshot
+スクリーンショットを撮っています
+
+Locking the PC
+PCをロックしています
+
+Showing the desktop
+デスクトップを表示しています
+
+Starting a timer
+タイマーを開始しています
+
+Opening Windows' settings
+Windowsの設定を開いています
+
+it didn't come
+表示されませんでした
+
+not found
+見つかりません
+
+it couldn't be done
+実行できませんでした
+
+May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
+{app}を見てもよろしいですか？ このタスク中、そのウィンドウの画像や内部の名前が{mind}に送られます。よければ「1回だけ許可」を押してください。
+
+Send this to {to} in {app}: “{holds}”?
+{app}で{to}に次の内容を送信しますか？「{holds}」
+
+Press “{name}” in {app}, with this written: “{holds}”?
+{app}で「{name}」を押しますか？ 入力内容：「{holds}」
+
+Use a shortcut in {app}?
+{app}でショートカットを使用しますか？
+
+Turn the wheel over “{name}” in {app}? It may change what it is set to.
+{app}の「{name}」でホイールを回しますか？ 設定内容が変わる可能性があります。
+
+Drag “{name}” to “{to}” in {app}?
+{app}で「{name}」を「{to}」へドラッグしますか？
+
+Drag that in {app}? It says it is for this: {what}.
+{app}でそれをドラッグしますか？ 用途：{what}
+
+Click there in {app}? It says it is this: {what}.
+{app}でそこをクリックしますか？ 用途：{what}
+
+I'll be there in 5 minutes
+5分で着きます
+
+Message @Ana
+@Anaへメッセージ
+
+Friends
+友達
+
+open Discord on monitor 2, find Ana and tell her: {message}
+モニター2でDiscordを開き、Anaを探して次を伝える：{message}
+
+Open Discord
+Discordを開く
+
+Take it to monitor 2
+モニター2へ移動
+
+Find Ana
+Anaを探す
+
+Write the message
+メッセージを書く
+
+Discord is on monitor 2, and I've told Ana.
+Discordはモニター2にあり、Anaに伝えました。
+
+You took over, so I've paused.
+操作を引き継がれたため、一時停止しました。
+
+# ---- What is new in a version
+
+What's new in lumbak {version}
+lumbak {version}の新機能
+
+What's new
+新機能
+
+What this version brings, and all that has changed.
+このバージョンの新機能と、変更点のすべてです。
+
+See
+表示
+
+Highlights
+ハイライト
+
+All changes
+すべての変更
+
+Got it
+了解
+
+See it in Settings
+設定で表示
+
+See it on GitHub
+GitHubで表示
+
+Passwords
+パスワード
+
+Your Bitwarden, in the quick settings
+クイック設定にあるBitwarden
+
+Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
+ユーザー名、パスワード、コードを検索してコピーできます。強力な新しいパスワードも作成できます。Windows Helloで開き、カードとして画面に残すこともできます。
+
+All your windows at a glance, with Win + Tab
+Win + Tab で、すべてのウィンドウを一目で
+
+Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
+各ウィンドウが定位置へ移動します。入力して目的のものを探すか、別のデスクトップへ移動できます。すべて下部に小さく表示されます。
+
+New mail tells you who and what
+新着メールに差出人と内容が表示されます
+
+Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
+通知から、既読、アーカイブ、削除ができます。サインイン用のコードがあれば、バーに大きく表示され、コピーボタンも付きます。
+
+Eleven new templates for the Start menu
+スタート メニュー用の新しいテンプレート11種
+
+From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
+細い列から画面幅いっぱいまで選べます。アプリをドラッグして並べ替え、重ねるとフォルダーを作成できます。
+
+What is left of each of your AI plans
+各AIプランの残量
+
+Connect the AIs you use on a page of their own, with more than one account of each if you have them.
+使っているAIを専用ページで接続できます。アカウントが複数あれば、それぞれ接続できます。
+
+Yours from the first minute
+最初の1分から使えます
+
+The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
+Windowsのタスクバーにピン留めしたアプリが、同じ順番で引き継がれます。ファイルやフォルダーもピン留めでき、設定はファイルにして別のPCへ持ち運べます。
+
+Bookshop
+書店
+
+Town library
+町の図書館
+
+Master password
+マスター パスワード
+
+Open with Windows Hello
+Windows Helloで開く
+
+Search
+検索
+
+Password copied
+パスワードをコピーしました
+
+Password
+パスワード
+
+Code
+コード
+
+lumbak is not affiliated with Bitwarden.
+lumbakはBitwardenとは提携していません。
+
+Trip to Lisbon
+リスボン旅行
+
+Meeting notes
+会議のメモ
+
+Budget
+予算
+
+Desktop {number}
+デスクトップ {number}
+
+2 new messages
+新着メール2件
+
+Lunch on Friday?
+金曜日のランチ？
+
+Your sign-in code
+サインインコード
+
+Travel
+旅行
+
+Photos
+写真
+
+Personal
+個人
+
+72% left
+残り72%
+
+31% left
+残り31%
+
+88% left
+残り88%
+
+Camera
+カメラ
+
+Maps
+マップ
+
+New
+新規
+
+Improved
+改善
+
+Fixed
+修正
+
+Colors
+色
+
+The last option you changed made lumbak fail, so it has been undone
+最後に変更した設定でlumbakが失敗したため、元に戻されました
+
+Everything else is as you had it.
+それ以外はすべて元の状態です。
+
+lumbak kept failing and has started with its basic options
+lumbakが繰り返し失敗したため、基本設定で起動しました
+
+Yours are still saved: they come back the next time it starts, unless you change something in Settings.
+設定は保存されたままです。設定で変更しない限り、次回起動時に戻ります。
+
+OK
+OK
+
+# ---- The settings' pages and their search
+
+The background, the accent, the corners and the font.
+背景、アクセント、角、フォント。
+
+Bar and apps
+バーとアプリ
+
+Where it is, when it shows and what is on it.
+表示場所、表示のタイミング、表示内容です。
+
+How new ones come, and where they stay.
+新しい通知の出方と、残る場所です。
+
+Clock and tray
+時計とトレイ
+
+The time, the calendar and the status panel.
+時刻、カレンダー、状態パネルです。
+
+Menus and assistant
+メニューとアシスタント
+
+Results
+結果
+
+Enter opens the first one, Esc goes back.
+Enterで最初の項目を開き、Escで戻ります。
+
+Search settings
+設定を検索
+
+Nothing by that name
+その名前の項目はありません
+
+Try another word.
+別の語句をお試しください。
+
+Position
+位置
+
+Screens
+画面
+
+Tray
+トレイ
+
+This look doesn't show the music on the bar.
+このスタイルでは、バーに音楽を表示しません。
+
+Show new ones
+新しい通知を表示
+
+They come out of the bar for a few seconds.
+数秒間、バーから表示されます。
+
+Over full-screen apps too
+全画面のアプリの上にも表示
+
+With this look, new ones come as Windows' own banners.
+このスタイルでは、新しい通知はWindowsの通知バナーとして表示されます。
+
+Where they are
+保存場所
+
+When the PC starts
+PC起動時
+
+Bring back the apps you had open
+開いていたアプリを復元
+
+It asks you first. Only which apps and where they were is saved.
+最初に確認します。保存されるのは、アプリの種類と位置だけです。
+
+General
+全般
+
+Version and updates
+バージョンと更新
+
+Win+N opens them there too.
+Win+Nでも開けます。
+
+# ---- The mail, in the quick settings
+
+Your last messages and how many are unread.
+最新のメッセージと未読の件数です。
+
+Mail
+メール
+
+Mailboxes
+メールボックス
+
+Add a mailbox
+メールボックスを追加
+
+No date
+日付なし
+
+(No subject)
+(件名なし)
+
+Today
+今日
+
+Password refused. Click here to paste a new one.
+パスワードが拒否されました。ここをクリックして新しいパスワードを貼り付けてください。
+
+Last read at {time}
+最終閲覧：{time}
+
+Not read yet
+まだ読んでいません
+
+That isn't a whole address. Write it like name@example.com.
+アドレスが完全ではありません。name@example.com の形式で入力してください。
+
+That isn't the name of a server. Write it like imap.example.com.
+サーバー名ではありません。imap.example.com の形式で入力してください。
+
+Outlook, Hotmail and Microsoft 365 can't be added yet: they only let in programs registered with Microsoft.
+Outlook、Hotmail、Microsoft 365はまだ追加できません。Microsoftに登録されたプログラムのみ接続を許可しています。
+
+Microsoft wants you to sign in again. Click here.
+Microsoftが再度サインインを求めています。ここをクリックしてください。
+
+The sign-in with Microsoft is over. Sign in again.
+Microsoftでのサインインが終了しました。もう一度サインインしてください。
+
+Microsoft gave no permission. If you didn't say no, your organization may have to approve lumbak first.
+Microsoftが許可を与えませんでした。拒否していない場合は、組織で先にlumbakの承認が必要かもしれません。
+
+The mailbox didn't open. Check that IMAP is on in it, and that you signed in with this same address.
+メールボックスを開けませんでした。IMAPが有効か、またこの同じアドレスでサインインしたかを確認してください。
+
+You sign in on Microsoft's page, in your browser. First turn on IMAP in Outlook on the web: Settings > Mail > Forwarding and IMAP.
+ブラウザーでMicrosoftのページにサインインします。先に、Outlook on the webでIMAPを有効にしてください：設定 > メール > 転送と IMAP
+
+You sign in on Microsoft's page, in your browser. Your organization may have to approve lumbak first.
+ブラウザーでMicrosoftのページにサインインします。組織で先にlumbakの承認が必要な場合があります。
+
+Sign in with Microsoft
+Microsoftでサインイン
+
+Waiting for Microsoft…
+Microsoftの応答を待っています…
+
+Done. You can close this page and go back to lumbak.
+完了しました。このページを閉じて、lumbakに戻ってください。
+
+Microsoft didn't let lumbak in. Close this page and go back to lumbak to see why.
+Microsoftがlumbakの接続を許可しませんでした。このページを閉じてlumbakに戻り、理由をご確認ください。
+
+lumbak didn't find its server. Write it here: your provider's help has it, as IMAP.
+lumbakがサーバーを見つけられませんでした。ここに入力してください。プロバイダーのヘルプにIMAPとして記載されています。
+
+Its server doesn't answer. Check your connection and try again.
+サーバーが応答しません。接続を確認して、もう一度お試しください。
+
+The server couldn't prove who it is, so your password wasn't sent. Check its name, or try on another network.
+サーバーが本人性を証明できなかったため、パスワードは送信されませんでした。サーバー名を確認するか、別のネットワークでお試しください。
+
+The address or the password was refused. Paste it again, or make a new one.
+アドレスまたはパスワードが拒否されました。貼り付け直すか、新しく作成してください。
+
+Its server is busy. Try again in a few minutes.
+サーバーが混雑しています。数分後にもう一度お試しください。
+
+Its server answered something lumbak doesn't understand. Try again later.
+サーバーの応答をlumbakが理解できません。後でもう一度お試しください。
+
+Windows didn't keep what opens the mailbox. Try again.
+メールボックスを開くための情報をWindowsに保存できませんでした。もう一度お試しください。
+
+Unread
+未読
+
+{} can't be read
+{}を読み取れません
+
+{} mailboxes can't be read
+{}件のメールボックスを読み取れません
+
+You have read them all.
+すべて読み終えました。
+
+There are no messages.
+メッセージはありません。
+
+And {more} more unread, on its page
+ほか{more}件の未読があります。そのページで確認してください
+
+Press again to take it away, and its password with it.
+もう一度押すと、削除され、そのパスワードも消えます。
+
+Windows kept its password: delete it in Windows' Credential Manager.
+Windowsがパスワードを保存しています。Windowsの資格情報マネージャーで削除してください。
+
+See your last messages here
+最新のメッセージをここで確認
+
+lumbak only reads, and changes nothing. The password stays in Windows, on this PC.
+lumbakは読み取りのみで、何も変更しません。パスワードはこのPCのWindows内に保存されます。
+
+Message
+メッセージ
+
+To {}
+宛先：{}
+
+Its server wouldn't do that. Do it in the mailbox's own page.
+サーバーがこの操作を許可しませんでした。メールボックスのページで行ってください。
+
+Attachments
+添付ファイル
+
+No name
+名前なし
+
+Try again
+再試行
+
+The message is too long to tell all it has.
+メッセージが長すぎるため、すべてを表示できません。
+
+There is no text in this message that can be shown here.
+このメッセージには、ここで表示できるテキストがありません。
+
+The message goes on, but no more of it is shown here.
+メッセージは続きますが、ここではこれ以上表示されません。
+
+This message isn't in the mailbox any more.
+このメッセージはもうメールボックスにありません。
+
+{name} asks for a password made only for lumbak. Create it on its page and paste it here.
+{name}がlumbak専用のパスワードを求めています。そのページで作成して、ここに貼り付けてください。
+
+It is your usual {name} password. First let other programs read your mail: its page says how.
+いつもの{name}のパスワードです。先に、ほかのプログラムからのメール読み取りを許可してください。方法はそのページに記載されています。
+
+Open the page again
+ページをもう一度開く
+
+Open the {name} page
+{name}のページを開く
+
+lumbak will look for its server.
+lumbakがサーバーを探します。
+
+Connecting…
+接続中…
+
+Your e-mail address
+メールアドレス
+
+Its server, like imap.example.com
+サーバー（例：imap.example.com）
+
+Paste the password here
+ここにパスワードを貼り付け
+
+Font
+フォント
+
+Of the bar, its panels and these settings. Segoe UI is Windows' own.
+バー、パネル、これらの設定のフォントです。Segoe UIはWindowsの標準フォントです。
+
+Theme
+テーマ
+
+Darkness
+暗さ
+
+What it shows
+表示内容
+
+The first is the theme's own.
+最初のものはテーマ独自のものです。
+
+Unlock the taskbar
+タスクバーのロックを解除
+
+Choose
+選択
+
+Weak signal
+電波弱
+
+Good signal
+電波良好
+
+Excellent signal
+電波非常に良好
+
+No Internet
+インターネットなし
+
+Nothing connected
+接続なし
+
+{first}, {second} and {more} more
+{first}, {second}ほか{more}件
+
+charging
+充電中
+
+plugged in
+接続済み
+
+Nothing new
+新しいものはありません
+
+1 note
+メモ1件
+
+{many} notes
+メモ{many}件
+
+# ---- What a wide tile says under its name: switches and Windows' pages
+
+On · only alarms and priority
+オン · アラームと優先のみ
+
+Off · all notifications show
+オフ · すべての通知を表示
+
+Hides notification pop-ups
+通知のポップアップを非表示
+
+Fewer alerts
+通知を減らす
+
+On · Windows and apps in dark
+オン · Windowsとアプリがダーク
+
+Off · Windows and apps in light
+オフ · Windowsとアプリがライト
+
+Dark colours for Windows and apps
+Windowsとアプリにダークの色を使用
+
+Dark colours
+ダーク
+
+On · the screen stays on
+オン · 画面はオフになりません
+
+Off · sleeps as usual
+オフ · 通常どおりスリープ
+
+Warmer colours, easier at night
+暖かい色で夜も見やすく
+
+Warm colours
+暖色
+
+Makes the battery last longer
+バッテリーを長持ちさせます
+
+Uses less
+消費を抑える
+
+{n}% battery · saves power
+バッテリー{n}% · 省電力
+
+Turns Wi-Fi and Bluetooth off
+Wi-FiとBluetoothをオフにします
+
+Radios off
+無線オフ
+
+Shares your Internet over Wi-Fi
+Wi-Fi経由でインターネットを共有します
+
+For sharing
+共有
+
+Part of the screen · Win+Shift+S
+画面の一部 · Win+Shift+S
+
+Click a colour, copy its code
+色をクリックしてコードをコピー
+
+Copies code
+コードをコピー
+
+Your screen on a TV · Win+K
+テレビに画面を表示 · Win+K
+
+Duplicate or extend · Win+P
+複製または拡張 · Win+P
+
+Text size, contrast, zoom · Win+U
+文字サイズ、コントラスト、拡大 · Win+U
+
+Text, zoom
+文字、拡大
+
+Live captions · Win+Ctrl+L
+ライブ キャプション · Win+Ctrl+L
+
+Send to your phone and nearby PCs
+スマホと近くのPCに送信
+
+To nearby PCs
+近くのPC
+
+Liquid bends what is behind at its edges and glows with its colors.
+リキッドは、背後の映像を端で屈折させ、その色で光らせます。
+
+Light that follows the mouse
+マウスに追従する光
+
+With Liquid, the edge also shines where you point.
+リキッドでは、ポイントした場所の端も光ります。
+
+Edit the menu
+メニューを編集
+
+Apps
+アプリ
+
+Files
+ファイル
+
+Memory, disk
+メモリ、ディスク
+
+As you left it
+前回のまま
+
+lumbak's own menu
+lumbakのメニュー
+
+Apps, calendar and music
+アプリ、カレンダー、音楽
+
+Your apps and the day
+アプリと今日の予定
+
+All apps, files and folders
+すべてのアプリ、ファイル、フォルダー
+
+Calendar, to do and notifications
+カレンダー、タスク、通知
+
+To do, files and folders
+タスク、ファイル、フォルダー
+
+A timer, to do and music
+タイマー、タスク、音楽
+
+Music and volume
+音楽と音量
+
+Load, volume, disk and peripherals
+負荷、音量、ディスク、周辺機器
+
+AI usage, load and files
+AI使用量、負荷、ファイル
+
+Compact
+コンパクト
+
+Column
+列
+
+Launcher
+ランチャー
+
+Planner
+予定表
+
+Study
+学習
+
+Games
+ゲーム
+
+Dashboard
+ダッシュボード
+
+Panorama
+パノラマ
+
+Your apps and nothing else
+アプリだけ
+
+Small: apps, the day and the week
+小：アプリ、今日、今週
+
+Narrow, with all the apps in a list
+細め、すべてのアプリを一覧表示
+
+All the apps, side by side
+すべてのアプリを並べて表示
+
+Recent files and your folders
+最近のファイルとフォルダー
+
+The month, to do and notifications
+今月、タスク、通知
+
+A timer, to do and your files
+タイマー、タスク、ファイル
+
+The song and how loud each app is
+曲と各アプリの音量
+
+Load, volume and peripherals
+負荷、音量、周辺機器
+
+Wide, with a bit of everything
+広め、いろいろ少しずつ
+
+Low and very wide
+低めで非常に広い
+
+Blur
+ぼかし
+
+How blurred what is behind looks.
+背後の映像のぼかし具合です。
+
+Esc or the right button leaves it.
+Escまたは右クリックで終了します。
+
+Edit quick settings
+クイック設定を編集
+
+Next message
+次のメッセージ
+
+Previous message
+前のメッセージ
+
+Mark as read
+既読にする
+
+Mark as unread
+未読にする
+
+Archive
+アーカイブ
+
+# ---- What came later
+
+1 notification
+通知1件
+
+On
+オン
+
+Off
+オフ
+
+No providers
+プロバイダーがありません
+
+None found
+見つかりません
+
+The master password isn't kept: it is only asked for to open your vault.
+マスターパスワードは保存されません。保管庫を開くときにのみ入力を求めます。
+
+If at work you open Bitwarden with your company's account, like Microsoft's (SSO).
+職場で、Microsoftのような会社アカウントを使ってBitwardenを開く場合（SSO）。
+
+Sign in with your company
+会社アカウントでサインイン
+
+Bitwarden wants you to sign in again. Until then your passwords go on opening here, as they were.
+Bitwardenが再度サインインを求めています。それまでは、パスワードはこれまでどおりここで開けます。
+
+Signing in…
+サインイン中…
+
+Your company let you in. Your vault is being brought.
+会社のサインインが完了しました。保管庫を読み込んでいます。
+
+Go on in your browser
+ブラウザーで続行
+
+Sign in there with your company's account. When you finish, this goes on by itself. If you close it, it waits for you.
+ブラウザーで会社アカウントを使ってサインインしてください。完了すると、自動的に続行します。閉じても、ここで待機しています。
+
+Opening…
+開いています…
+
+Yes, it was me
+はい、私です
+
+Your company let you in. Now your master password, which opens the vault. It isn't kept or sent.
+会社のサインインが完了しました。次に、保管庫を開くマスターパスワードを入力してください。保存も送信もされません。
+
+This is longer than Bitwarden takes.
+Bitwardenで扱える長さを超えています。
+
+It needs a name.
+名前が必要です。
+
+That's more than can be kept in one. Take some away.
+1つに保存できる数を超えています。いくつか削除してください。
+
+No codes come out of this. Paste the key, or the address that starts with otpauth://
+これからはコードを生成できません。キー、または otpauth:// で始まるアドレスを貼り付けてください。
+
+Write the month as a number, from 1 to 12.
+月は1～12の数字で入力してください。
+
+Leave without saving? What you changed will be lost.
+保存せずに終了しますか？ 変更内容は失われます。
+
+Leave without saving? What you wrote will be lost.
+保存せずに終了しますか？ 入力内容は失われます。
+
+This was changed somewhere else too, so nothing was saved yet. Both changes are together here: look at them and save.
+ほかの場所でも変更されたため、まだ何も保存されていません。両方の変更がここにまとめられています。確認して保存してください。
+
+This was changed somewhere else too, so nothing was saved yet. Under each field is what Bitwarden has now. Save to keep yours.
+ほかの場所でも変更されたため、まだ何も保存されていません。各項目の下に、Bitwardenの現在の内容を表示しています。保存すると、入力した内容が残ります。
+
+This isn't in your vault any more. You can save what you wrote as a new one.
+この項目は保管庫にもうありません。入力内容を新しい項目として保存できます。
+
+This one asks for the master password again.
+この項目は再びマスターパスワードを求めています。
+
+Bitwarden doesn't answer, so nothing was saved. What you wrote stays here: try again.
+Bitwardenが応答しないため、何も保存されていません。入力内容はここに残っています。もう一度お試しください。
+
+Bitwarden asks to wait a minute, and nothing was saved. What you wrote stays here.
+Bitwardenが1分待つよう求めているため、何も保存されていません。入力内容はここに残っています。
+
+Your vault is about to lock, and what isn't saved goes with it.
+保管庫がまもなくロックされます。保存していない内容は失われます。
+
+Don't save
+保存しない
+
+Keep writing
+入力を続ける
+
+Save as new
+新規として保存
+
+Save
+保存
+
+Use that one
+そちらを使う
+
+The websites changed in Bitwarden too
+Bitwardenでも Webサイトが変更されました
+
+These changed in Bitwarden too
+Bitwardenでもこれらが変更されました
+
+In Bitwarden it's now another one
+Bitwardenでは別のものになっています
+
+In Bitwarden it's now empty
+Bitwardenでは空になっています
+
+In Bitwarden now: 
+現在のBitwarden：
+
+One made for you
+自動作成されたもの
+
+Name
+名前
+
+Its key, or an otpauth:// address
+キー、または otpauth:// アドレス
+
+Website
+Webサイト
+
+Add a website
+Webサイトを追加
+
+What it is called
+名前
+
+What it says
+内容
+
+Add a field
+フィールドを追加
+
+Text
+テキスト
+
+Yes or no
+はい / いいえ
+
+No folder
+フォルダーなし
+
+Favourite
+お気に入り
+
+Ask for the master password again
+マスターパスワードを再度求める
+
+Field
+フィールド
+
+Longer
+長く
+
+Shorter
+短く
+
+One more
+1文字追加
+
+One less
+1文字減らす
+
+Passphrase
+パスフレーズ
+
+Username
+ユーザー名
+
+Write your address, and each site gets one of its own that still reaches you.
+アドレスを入力すると、サイトごとに専用のアドレスが作られ、届いたメールを受け取れます。
+
+Write a domain of yours that takes the mail of any name.
+任意の名前のメールを受け取れる、自分のドメインを入力してください。
+
+Windows gives nothing random now. Try again.
+現在、Windowsからランダムな値を取得できません。もう一度お試しください。
+
+Another one
+別のもの
+
+Digits, at least
+数字を最低限
+
+Symbols, at least
+記号を最低限
+
+Leave out 0 O 1 l I
+0 O 1 l I を除外
+
+Words
+単語
+
+Capitals
+大文字
+
+A digit in it
+数字を含む
+
+A word
+単語
+
+Your e-mail
+メールアドレス
+
+Your domain
+自分のドメイン
+
+Digits after it
+後ろに数字
+
+Weak: make it longer
+弱い：もっと長くしてください
+
+Fair: longer is better
+普通：長いほど良いです
+
+Strong
+強い
+
+Very strong
+非常に強い
+
+Cut
+切り取り
+
+Paste
+貼り付け
+
+Select all
+すべて選択
+
+Show
+表示
+
+Make a password…
+パスワードを作成…
+
+Remove this website
+このWebサイトを削除
+
+Remove this field
+このフィールドを削除
+
+Copy user
+ユーザー名をコピー
+
+Copy password
+パスワードをコピー
+
+Copy code
+コードをコピー
+
+Copy “
+「をコピー
+
+”
+」
+
+Copy notes
+メモをコピー
+
+Take out of the bin
+ごみ箱から戻す
+
+Edit
+編集
+
+Take out of favourites
+お気に入りから外す
+
+Add to favourites
+お気に入りに追加
+
+Move to a folder…
+フォルダーに移動…
+
+Move to the bin
+ごみ箱に移動
+
+Open the website
+Webサイトを開く
+
+Open 
+開く
+
+Show details
+詳細を表示
+
+In the bin
+ごみ箱内
+
+Back from the bin
+ごみ箱から戻しました
+
+Moved
+移動しました
+
+In your favourites
+お気に入りに追加しました
+
+Not a favourite any more
+お気に入りから外しました
+
+Folder made
+フォルダーを作成しました
+
+Folder renamed
+フォルダー名を変更しました
+
+Login
+ログイン
+
+Card
+カード
+
+Identity
+ID
+
+Note
+メモ
+
+Create
+作成
+
+New folder
+新しいフォルダー
+
+Its passkey stays as it is. Only your browser can use it.
+パスキーはそのまま残ります。使えるのはブラウザーだけです。
+
+It has a file, which stays as it is. Open it in Bitwarden.
+ファイルが1つあり、そのまま残ります。Bitwardenで開いてください。
+
+It has {n} files, which stay as they are. Open them in Bitwarden.
+ファイルが{n}件あり、そのまま残ります。Bitwardenで開いてください。
+
+Some of its fields can only be changed in Bitwarden. They stay as they are.
+一部のフィールドはBitwardenでのみ変更できます。そのまま残ります。
+
+Bin ({many})
+ごみ箱（{many}）
+
+It is in the bin. To delete it for good, or to empty the bin, go to Bitwarden's app or website.
+ごみ箱にあります。完全に削除する場合や、ごみ箱を空にする場合は、BitwardenのアプリまたはWebサイトを開いてください。
+
+SSH keys are made and changed in Bitwarden's app or website.
+SSH キーは Bitwarden のアプリまたは Webサイトで作成・変更します。
+
+Bitwarden keeps this one in a newer way. It can be changed in its app or website.
+Bitwardenでは、これを新しい形式で保存しています。変更はアプリまたはWebサイトで行えます。
+
+Your organisation lets you see it, but not change it.
+組織では閲覧のみ許可されており、変更はできません。
+
+It has something lumbak doesn't know how to keep, so it isn't changed here. Use Bitwarden's app or website.
+lumbakが保持できない内容が含まれているため、ここでは変更されません。BitwardenのアプリまたはWebサイトを使ってください。
+
+Take it out of the bin
+ごみ箱から戻す
+
+Search by name, user or website
+名前、ユーザー名、Webサイトで検索
+
+Your server, like vault.example.com
+サーバー（例：vault.example.com）
+
+The code
+コード
+
+Your domain, like example.com
+ドメイン（例：example.com）
+
+The address or the master password isn't that one.
+アドレスまたはマスターパスワードが違います。
+
+That's not it
+違います
+
+That isn't the name of a server. Write it like vault.example.com.
+サーバー名ではありません。vault.example.com の形式で入力してください。
+
+Bitwarden doesn't answer. Check your connection and try again.
+Bitwardenが応答しません。接続を確認して、もう一度お試しください。
+
+Bitwarden asks to wait a minute.
+Bitwardenが1分待つよう求めています。
+
+Bitwarden has changed something. Your copy still opens; look for an update of lumbak.
+Bitwardenの仕様が変わりました。現在のコピーはまだ開けます。lumbakの更新を確認してください。
+
+Bitwarden has changed something. Look for an update of lumbak.
+Bitwardenの仕様が変わりました。lumbakの更新を確認してください。
+
+This account has no master password, and without it lumbak can't open the vault. If you can set one on Bitwarden's page, do it and try again.
+このアカウントにはマスターパスワードがありません。ないと、lumbakは保管庫を開けません。Bitwardenのページで設定できる場合は、設定してからもう一度お試しください。
+
+This account has no master password: it opens on the devices your company trusts, and lumbak can't open those yet.
+このアカウントにはマスターパスワードがありません。会社が信頼する端末で開きます。lumbakはまだそれらを開けません。
+
+This account has no master password: your company keeps its key (Key Connector), and lumbak can't open those yet.
+このアカウントにはマスターパスワードがありません。キーは会社が（Key Connector で）管理しています。lumbakはまだそれらを開けません。
+
+This account isn't signed in to with a password, but through your company.
+このアカウントはパスワードではなく、会社経由でサインインします。
+
+On your company's page you signed in with another account. Try again with this one.
+会社のページで別のアカウントでサインインしています。このアカウントでもう一度お試しください。
+
+Your company's page didn't let lumbak in. Try again, or ask whoever runs your Bitwarden.
+会社のページがlumbakの接続を許可しませんでした。もう一度お試しいただくか、Bitwardenの管理者にお問い合わせください。
+
+Too long went by, and it isn't waited for any more. Start again.
+時間が経ちすぎたため、待機を終了しました。最初からやり直してください。
+
+Other programs have what the browser comes back by (ports 8065 to 8070). Close one of them and try again.
+別のプログラムがブラウザーからの戻り先（ポート 8065～8070）を使用しています。いずれかを閉じてから、もう一度お試しください。
+
+Windows Hello wasn't turned on. You can try again.
+Windows Helloがオンになっていませんでした。もう一度お試しいただけます。
+
+Bitwarden no longer protects your password as it did. If you changed your account's security yourself, write it again to go on. If not, don't.
+Bitwardenでは、パスワードの保護方法が以前と変わりました。ご自身でアカウントのセキュリティを変更した場合は、続行するために入力し直してください。そうでなければ、入力しないでください。
+
+Windows Hello didn't open it. Write your master password.
+Windows Helloで開けませんでした。マスターパスワードを入力してください。
+
+What is kept on this PC doesn't open. Forget it and connect it again.
+このPCに保存されたものは開けません。削除してから、もう一度接続してください。
+
+That account is here already. Go back and open it.
+このアカウントはすでにあります。戻って開いてください。
+
+Windows doesn't tell lumbak yet when it locks, so nothing is opened. Try again in a moment.
+Windowsは、ロック時にlumbakへ通知しないため、何も開かれません。少し待ってからもう一度お試しください。
+
+This was changed somewhere else, so nothing was saved. Look at it as it is now.
+ほかの場所で変更されたため、何も保存されていません。現在の内容を確認してください。
+
+This can't be edited here. Nothing was changed.
+ここでは編集できません。何も変更されていません。
+
+Bitwarden doesn't take it like this. Nothing was saved.
+Bitwardenではこの形式を受け付けません。何も保存されていません。
+
+This isn't in your vault any more.
+この項目は保管庫にもうありません。
+
+Bitwarden didn't answer, and it may be saved or not. Save it again when there is a connection.
+Bitwardenが応答しませんでした。保存されているかもしれません。接続できたら、もう一度保存してください。
+
+Bitwarden wants you to sign in again first.
+先にBitwardenで再度サインインしてください。
+
+Write your master password first.
+先にマスターパスワードを入力してください。
+
+today
+今日
+
+yesterday
+昨日
+
+As it was {day}, {time}
+{day} {time}時点の状態
+
+Updated {day}, {time}
+更新：{day} {time}
+
+Cardholder
+カード名義人
+
+User
+ユーザー
+
+Code key
+コードのキー
+
+Number
+番号
+
+Expiry month
+有効期限（月）
+
+Expiry year
+有効期限（年）
+
+Security code
+セキュリティ コード
+
+Brand
+ブランド
+
+First name
+名
+
+Middle name
+ミドル ネーム
+
+Last name
+姓
+
+Company
+会社
+
+E-mail
+メール
+
+Phone
+電話
+
+Address
+住所
+
+Address 2
+住所 2
+
+Address 3
+住所 3
+
+City
+市区町村
+
+State
+都道府県
+
+Postal code
+郵便番号
+
+Country
+国
+
+Social security number
+社会保障番号
+
+Passport number
+パスポート番号
+
+Licence number
+免許証番号
+
+Private key
+秘密キー
+
+Public key
+公開キー
+
+Fingerprint
+指紋
+
+User copied
+ユーザー名をコピーしました
+
+Code copied
+コードをコピーしました
+
+Updating…
+更新中…
+
+{name} is locked
+{name}はロックされています
+
+Sign in to {name} again
+{name}に再度サインインしてください
+
+Open it with Windows Hello next time?
+次回からWindows Helloで開きますか？
+
+Not now
+今はしない
+
+There is nothing in it.
+中身がありません。
+
+There is nothing here.
+ここには何もありません。
+
+Nothing is found.
+見つかりません。
+
+New “{query}”
+「{query}」を作成
+
+Used lately
+最近使用
+
+Favourites
+お気に入り
+
+Can't be read here
+ここでは読み取れません
+
+Find and copy your passwords here
+ここでパスワードを検索してコピー
+
+Your vault only changes when you press Save.
+保管庫は「保存」を押したときにのみ変更されます。
+
+lumbak can't do your second step. Use your API key: it is on Bitwarden's page, in Settings, Security, Keys.
+lumbakでは2段階認証を行えません。APIキーを使ってください。Bitwardenのページの「設定 > セキュリティ > キー」にあります。
+
+We've asked Bitwarden to mail you a code.
+Bitwardenにコードのメール送信を依頼しました。
+
+Bitwarden doesn't know this PC yet and has mailed you a code.
+このPCはまだBitwardenに登録されていないため、コードをメールで送信しました。
+
+Touch your YubiKey.
+YubiKeyをタッチしてください。
+
+Write the code of your authenticator app.
+認証アプリのコードを入力してください。
+
+Open Bitwarden's page
+Bitwardenのページを開く
+
+Looking…
+確認中…
+
+My server
+自分のサーバー
+
+SSH key
+SSH キー
+
+It has a passkey, which only your browser can use.
+パスキーがあり、使えるのはブラウザーだけです。
+
+It has files, which you can open in Bitwarden.
+ファイルがあり、Bitwardenで開けます。
+
+Locked
+ロック中
+
+Press again to forget it
+もう一度押すと削除されます
+
+Forget it on this PC
+このPCから削除
+
+Connect another one
+別のものを接続
+
+Logins
+ログイン
+
+Cards
+カード
+
+Identities
+ID
+
+Keys
+キー
+
+Bin
+ごみ箱
+
+Choose an entry to see it here.
+項目を選ぶと、ここに表示されます。
+
+Organisations
+組織
+
+Show or hide
+表示/非表示
+
+Make a password
+パスワードを作成
+
+New entry
+新しい項目
+
+Update now
+今すぐ更新
+
+Your managers
+管理者
+
+Bigger or smaller
+サイズ変更
+
+Half done
+途中
+
+New card
+新しいカード
+
+New identity
+新しい ID
+
+New login
+新しいログイン
+
+Move to a folder
+フォルダーに移動
+
+Make a new one
+新しく作成
+
+API key
+APIキー
+
+Available networks
+利用可能なネットワーク
+
+Network settings
+ネットワークの設定
+
+Bluetooth settings
+Bluetoothの設定
+
+Sound settings
+サウンドの設定
+
+Power settings
+電源の設定
+
+Quiet
+通知オフ
+
+Dark
+ダーク
+
+Keep awake
+スリープ防止
+
+Night light
+ナイト ライト
+
+Saver
+省電力
+
+Airplane
+機内モード
+
+Hotspot
+モバイル ホットスポット
+
+Screenshot
+スクリーンショット
+
+Pick colour
+色の選択
+
+Cast
+キャスト
+
+Accessibility
+アクセシビリティ
+
+Captions
+ライブ キャプション
+
+Sharing
+共有
+
+Efficiency
+効率
+
+devices
+デバイス
+
+Volume mixer
+ボリューム ミキサー
+
+99+ unread
+未読99+件
+
+Copy the code
+コードをコピー
+
+{is}. Also in the panel, with its pencil.
+{is}。パネルでも、鉛筆アイコンで設定できます。
+
+Opens Windows' own panel.
+Windowsのパネルを開きます。
+
+Opens its Windows settings. Only with a battery.
+Windowsの設定を開きます。バッテリーがある場合のみ。
+
+Opens its Windows settings. Only with Wi-Fi or Bluetooth.
+Windowsの設定を開きます。Wi-FiまたはBluetoothがある場合のみ。
+
+Opens its Windows settings. Only with Wi-Fi.
+Windowsの設定を開きます。Wi-Fiがある場合のみ。
+
+Opens Windows' settings.
+Windowsの設定を開きます。
+
+Finds and copies the passwords of your Bitwarden.
+Bitwardenのパスワードを検索してコピーします。
+
+Wide tiles
+幅広タイル
+
+Sliders
+スライダー
+
+Small tiles
+小さいタイル
+
+Quick switches and shortcuts, four in a row.
+クイック スイッチとショートカットを、1行に4つ表示します。
+
+Status panel
+状態パネル
+
+With Windows
+Windowsと同時
+
+Lock the passwords
+パスワードをロック
+
+After this long unused. If Windows locks, always.
+この時間使わないと。Windowsがロックされたら、常に。
+
+What the bar is made of.
+バーの構成要素です。
+
+The bar is there when you sign in.
+サインイン時にバーが表示されます。
+
+Width
+幅
+
+Shape and font
+形状とフォント
+
+Let Windows' Start and search rest
+Windowsのスタートと検索を停止
+
+You use lumbak's: theirs give back the memory they hold.
+lumbakのものを使うため、Windowsのものが保持しているメモリを解放します。
+
+Windows
+Windows
+
+Recent Items
+最近使った項目
+
+Connect To
+接続先
+
+Start Search
+検索を開始
+
+by name
+名前順
+
+Downloads
+ダウンロード
+
+Videos
+ビデオ
+
+This PC
+このPC
+
+Goes on from the bar
+バーから続行
+
+improve
+改善
+
+What time
+What time
+
+What time does the first train leave?
+What time does the first train leave?
+
+The first one leaves at 7:15,
+1本目は7:15発で、
+
+ and there is another at 8.
+ 8時にもう1本あります。
+
+Turn the volume down and close Paint
+Turn the volume down and close Paint
+
+Yes, go ahead
+Yes, go ahead
+
+Done: it is closed.
+完了：閉じました。
+
+Goodbye
+Goodbye
+
+look for flights to Rome
+look for flights to Rome
+
+timer 5 min
+timer 5 min
+
+what can you do?
+what can you do?
+
+next song
+next song
+
+close Paint
+close Paint
+
+Switch between windows
+ウィンドウを切り替え
+
+Copied: paste it anywhere.
+コピーしました：好きな場所に貼り付けてください。
+
+Windows didn't let it be copied.
+Windowsがコピーを許可しませんでした。
+
+Click on a colour
+色をクリック
+
+Del
+Del
+
+None
+なし
+
+Your company didn't let lumbak in. Close this page and go back to lumbak.
+会社のサインインがlumbakを許可しませんでした。このページを閉じて、lumbakに戻ってください。
+
+May ← Mayo
+5月
+
+Catalan
+カタロニア語
+
+French
+フランス語
+
+German
+ドイツ語
+
+Italian
+イタリア語
+
+Dutch
+オランダ語
+
+Polish
+ポーランド語
+
+Czech
+チェコ語
+
+Russian
+ロシア語
+
+Ukrainian
+ウクライナ語
+
+Turkish
+トルコ語
+
+Japanese
+日本語
+
+Korean
+韓国語
+
+Chinese (Simplified)
+中国語 (簡体字)
+
+Chinese (Traditional)
+中国語 (繁体字)

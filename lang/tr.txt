@@ -1,0 +1,5153 @@
+# Turkish. Translated by an AI: to be reviewed by somebody who speaks it.
+# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
+
+# ---- The bar, its panels and its menus
+
+Drop it here to keep it
+Saklamak için buraya bırakın
+
+Focus assist
+Odak yardımı
+
+All settings
+Tüm ayarlar
+
+Network
+Ağ
+
+Connect
+Bağlan
+
+Project
+Yansıt
+
+Screen snip
+Ekran alıntısı
+
+Expand
+Genişlet
+
+Collapse
+Daralt
+
+Notification settings
+Bildirim ayarları
+
+Do not disturb is on
+Rahatsız Etmeyin açık
+
+Do not disturb is off
+Rahatsız Etmeyin kapalı
+
+{many} notifications
+{many} bildirim
+
+Clear all notifications
+Tüm bildirimleri temizle
+
+Manage notifications
+Bildirimleri yönet
+
+No new notifications
+Yeni bildirim yok
+
+Focus 25 min
+Odak 25 dk
+
+Notifications
+Bildirimler
+
+Clear all
+Tümünü temizle
+
+↓ Down
+↓ İndirme
+
+↑ Up
+↑ Yükleme
+
+Last 5 minutes
+Son 5 dakika
+
+System load
+Sistem yükü
+
+{free} free of {total}
+{total} içinde {free} boş
+
+High
+Yüksek
+
+Done
+Bitti
+
+Lock the taskbar
+Görev çubuğunu kilitle
+
+Settings
+Ayarlar
+
+Quit lumbak
+lumbak'ı kapat
+
+Configure…
+Yapılandır…
+
+Hide
+Gizle
+
+Rename
+Yeniden adlandır
+
+Customize…
+Özelleştir…
+
+Undo folder
+Klasörü geri al
+
+Folder
+Klasör
+
+Unpin from the bar
+Çubuktan kaldır
+
+Pin to the bar
+Çubuğa sabitle
+
+Open
+Aç
+
+New window
+Yeni pencere
+
+Customize icon…
+Simgeyi özelleştir…
+
+Close all {many} windows
+{many} pencerenin tümünü kapat
+
+Minimize all
+Tümünü küçült
+
+Close window
+Pencereyi kapat
+
+End task
+Görevi sonlandır
+
+Icon
+Simge
+
+Pictures and programs
+Resimler ve programlar
+
+Folder with the icons
+Simgelerin klasörü
+
+Paused
+Duraklatıldı
+
+Focus
+Odak
+
+Timer
+Zamanlayıcı
+
+No network
+Ağ yok
+
+Muted
+Sessiz
+
+Volume
+Ses
+
+Battery
+Pil
+
+More icons
+Diğer simgeler
+
+Choose which are hidden
+Gizlenenleri seçin
+
+Hidden
+Gizli
+
+Visible
+Görünür
+
+No icons
+Simge yok
+
+Drag here to hide
+Gizlemek için buraya sürükleyin
+
+Drag here to show
+Göstermek için buraya sürükleyin
+
+Show desktop
+Masaüstünü göster
+
+Task Manager
+Görev Yöneticisi
+
+Start
+Başlat
+
+Focus is over
+Odak bitti
+
+Time is up
+Süre doldu
+
+Not sent
+Gönderilmedi
+
+Dismiss
+Yoksay
+
+Refresh
+Yenile
+
+# ---- What is left of the AI plans
+
+5 hours
+5 saat
+
+Week
+Hafta
+
+Month
+Ay
+
+Day
+Gün
+
+days
+gün
+
+Limit
+Sınır
+
+in
+içinde
+
+Resets
+Sıfırlanır
+
+Not used yet
+Henüz kullanılmadı
+
+Limit reached
+Sınıra ulaşıldı
+
+Runs out
+Tükenecek
+
+Sign-in expired: open {app} to renew it
+Oturum süresi doldu: yenilemek için {app} açın
+
+Not signed in
+Oturum açılmadı
+
+Update {app} to see its limits
+Sınırları görmek için {app} güncelleyin
+
+Sign in again in {app}
+{app} içinde yeniden oturum açın
+
+{name} asks to wait a few minutes
+{name} birkaç dakika bekleyin diyor
+
+No connection with {name}
+{name} ile bağlantı yok
+
+{name} answered with error {code}
+{name} {code} hatasıyla yanıt verdi
+
+Could not read {name}'s limits
+{name} sınırları okunamadı
+
+This account has no limits to show
+Bu hesapta gösterilecek sınır yok
+
+There is no key for it
+Bunun anahtarı yok
+
+{name} turned the key down
+{name} anahtarı kabul etmedi
+
+Left
+Kalan
+
+Left ← Lo que queda
+Kalan
+
+Used
+Kullanılan
+
+AI usage
+YZ kullanımı
+
+# (The names of the limits and the amounts: crates/core/src/ai/readers.rs.)
+
+Balance
+Bakiye
+
+This month
+Bu ay
+
+Credits
+Krediler
+
+Plan
+Plan
+
+Auto
+Otomatik
+
+API
+API
+
+Premium
+Premium
+
+Chat
+Sohbet
+
+Completions
+Tamamlamalar
+
+Messages
+Mesajlar
+
+Flow
+Flow
+
+Edits
+Düzenlemeler
+
+Web tools
+Web araçları
+
+Agent
+Ajan
+
+Orbs
+Orbs
+
+Searches
+Aramalar
+
+Spent
+Harcanan
+
+Energy
+Enerji
+
+Key limit
+Anahtar sınırı
+
+Included
+Dahil
+
+Characters
+Karakterler
+
+DIEM
+DIEM
+
+Points
+Puan
+
+# ---- Dates
+
+Good morning
+Günaydın
+
+Good afternoon
+İyi öğleler
+
+Good evening
+İyi akşamlar
+
+{day}, {month} {n}
+{day}, {n} {month}
+
+Sunday
+Pazar
+
+Monday
+Pazartesi
+
+Tuesday
+Salı
+
+Wednesday
+Çarşamba
+
+Thursday
+Perşembe
+
+Friday
+Cuma
+
+Saturday
+Cumartesi
+
+January
+Ocak
+
+January ← Enero
+Ocak
+
+February
+Şubat
+
+February ← Febrero
+Şubat
+
+March
+Mart
+
+March ← Marzo
+Mart
+
+April
+Nisan
+
+April ← Abril
+Nisan
+
+May
+Mayıs
+
+May ← may
+May
+
+June
+Haziran
+
+June ← Junio
+Haziran
+
+July
+Temmuz
+
+July ← Julio
+Temmuz
+
+August
+Ağustos
+
+August ← Agosto
+Ağustos
+
+September
+Eylül
+
+September ← Septiembre
+Eylül
+
+October
+Ekim
+
+October ← Octubre
+Ekim
+
+November
+Kasım
+
+November ← Noviembre
+Kasım
+
+December
+Aralık
+
+December ← Diciembre
+Aralık
+
+Jan
+Oca
+
+Feb
+Şub
+
+Mar
+Mar
+
+Apr
+Nis
+
+Jun
+Haz
+
+Jul
+Tem
+
+Aug
+Ağu
+
+Sep
+Eyl
+
+Oct
+Eki
+
+Nov
+Kas
+
+Dec
+Ara
+
+# (The letters of the days, from Monday: the second T is Thursday's and the second S Sunday's.)
+
+M
+Pt
+
+T
+Sa
+
+T ← J
+Pe
+
+W
+Ça
+
+F
+Cu
+
+S
+Ct
+
+S ← D
+Pz
+
+# ---- Start and Alt + Tab
+
+Search apps, files and settings
+Uygulamaları, dosyaları ve ayarları arayın
+
+Apps, files and settings
+Uygulamalar, dosyalar ve ayarlar
+
+Searching
+Aranıyor
+
+App
+Uygulama
+
+File
+Dosya
+
+Setting
+Ayar
+
+Pinned
+Sabitlenenler
+
+All apps
+Tüm uygulamalar
+
+Nothing with that name
+Bu adda bir şey yok
+
+Reading your apps
+Uygulamalarınız okunuyor
+
+Account
+Hesap
+
+Documents
+Belgeler
+
+Pictures
+Resimler
+
+Pictures ← Imágenes
+Resimler
+
+Power
+Güç
+
+Change account settings
+Hesap ayarlarını değiştirin
+
+Lock
+Kilitle
+
+Sign out
+Oturumu kapat
+
+Suggested
+Önerilenler
+
+Sleep
+Uyku
+
+Restart
+Yeniden başlat
+
+Shut down
+Kapat
+
+No window has that name
+Bu adda pencere yok
+
+Move
+Taşı
+
+Enter
+Enter
+
+Go to it
+Ona git
+
+Letters
+Harfler
+
+Find
+Bul
+
+Cancel
+İptal
+
+# ---- Settings: the pages
+
+lumbak settings
+lumbak ayarları
+
+Personalization
+Kişiselleştirme
+
+Style
+Stil
+
+How the bar, its menus and its panels look.
+Çubuğun, menülerinin ve panellerinin görünümü.
+
+Taskbar
+Görev çubuğu
+
+Icons
+Simgeler
+
+Change the look of all the icons, or of a single app's.
+Tüm simgelerin ya da tek bir uygulamanın görünümünü değiştirin.
+
+Extra information on the bar.
+Çubukta ek bilgi.
+
+Start menu
+Başlat menüsü
+
+Choose the Start menu and what it shows.
+Başlat menüsünü ve neler göstereceğini seçin.
+
+How you switch between windows.
+Pencereler arasında nasıl geçiş yaparsınız.
+
+System
+Sistem
+
+Updates, startup and language.
+Güncelleştirmeler, başlangıç ve dil.
+
+Performance
+Performans
+
+How much memory and processor lumbak uses.
+lumbak ne kadar bellek ve işlemci kullanır.
+
+Soon
+Yakında
+
+# ---- Settings: Style and Appearance
+
+Islands
+Adalar
+
+Background effect
+Arka plan efekti
+
+Blurred
+Bulanık
+
+Liquid
+Sıvı
+
+Background color
+Arka plan rengi
+
+Also in the panels and menus.
+Panellerde ve menülerde de.
+
+Intensity
+Yoğunluk
+
+At 100 %, nothing shows through.
+%100'de arkası görünmez.
+
+Corners
+Köşeler
+
+How rounded the bar and its panels are.
+Çubuğun ve panellerinin köşeleri ne kadar yuvarlak.
+
+Accent color
+Vurgu rengi
+
+For switches and what is selected.
+Düğmeler ve seçili öğeler için.
+
+When there are too many apps
+Uygulama çok olduğunda
+
+Shrink the bar, or move along it with the wheel.
+Çubuğu küçültün ya da tekerlekle ilerleyin.
+
+Scroll
+Kaydır
+
+Bottom
+Alt
+
+Left side
+Sol
+
+Right side
+Sağ
+
+Top
+Üst
+
+Monitors
+Monitörler
+
+The ones that show the bar.
+Çubuğun göründüğü monitörler.
+
+All
+Tümü
+
+All ← Todas
+Tümü
+
+Main only
+Yalnızca ana
+
+Separate apps by monitor
+Uygulamaları monitöre göre ayır
+
+Each bar shows only the apps open on its monitor.
+Her çubuk yalnızca kendi monitöründe açık uygulamaları gösterir.
+
+Hide automatically
+Otomatik olarak gizle
+
+Move the mouse to the edge of the screen to show it.
+Görünmesi için fareyi ekranın kenarına götürün.
+
+# ---- Settings: Taskbar
+
+Main pill
+Ana hap
+
+Only their card. Point at it and the taskbar comes too.
+Yalnızca kendi kartı. Üzerine gelin, çubuk da gelir.
+
+Hide Windows' own banners
+Windows'un kendi bildirimlerini gizle
+
+New notifications show only on the pill.
+Yeni bildirimler yalnızca hapta görünür.
+
+What is playing
+Çalan
+
+The song you are listening to, with its cover.
+Dinlediğiniz şarkı, kapak resmiyle birlikte.
+
+Waves
+Dalgalar
+
+An animation beside the song that follows the sound.
+Şarkının yanında, sesi izleyen bir animasyon.
+
+Artist
+Sanatçı
+
+Beside the song's name.
+Şarkının adının yanında.
+
+A mark for each window
+Her pencere için bir işaret
+
+Shows how many windows each app has open, up to three.
+Her uygulamanın kaç açık pencere olduğunu gösterir, üçe kadar.
+
+Drag windows out of the previews
+Pencereleri önizlemelerden sürükleyin
+
+Drop the picture anywhere to move its window there.
+Resmi istediğiniz yere bırakın, pencere oraya taşınsın.
+
+End task on right click
+Sağ tıklamada görevi sonlandır
+
+Force closes the app: whatever you haven't saved is lost.
+Uygulamayı zorla kapatır: kaydetmediğiniz her şey kaybolur.
+
+App names
+Uygulama adları
+
+Beside each icon. Not in the Islands style.
+Her simgenin yanında. Adalar stilinde görünmez.
+
+Clock
+Saat
+
+Join the clock and the tray
+Saati ve tepsiyi birleştir
+
+One click opens the status panel.
+Tek tıklamayla durum paneli açılır.
+
+{} more
+{} daha
+
+Seconds
+Saniyeler
+
+Date
+Tarih
+
+The day and month, before the time.
+Gün ve ay, saatten önce.
+
+Calendar
+Takvim
+
+# ---- Settings: Icons
+
+All icons
+Tüm simgeler
+
+One app or folder
+Bir uygulama ya da klasör
+
+None.
+Hiçbiri.
+
+One.
+Bir tane.
+
+Customised apps and folders
+Özelleştirilmiş uygulamalar ve klasörler
+
+A file, instead of its apps' icons.
+Uygulamalarının simgeleri yerine bir dosya.
+
+Symbol
+Sembol
+
+In place of its apps' icons.
+Uygulamalarının simgeleri yerine.
+
+Put all back
+Tümünü geri koy
+
+There are no apps on the bar.
+Çubukta uygulama yok.
+
+A folder with a picture for each app, named like it.
+Her uygulama için aynı adla bir resim içeren klasör.
+
+Choose…
+Seçin…
+
+Take away
+Kaldır
+
+Icon pack
+Simge paketi
+
+Color
+Renk
+
+Tints the icons with one color.
+Simgeleri tek bir renge boyar.
+
+Strength
+Yoğunluk
+
+How much the color shows.
+Rengin ne kadar göründüğü.
+
+Background
+Arka plan
+
+A shape behind the icon.
+Simgenin arkasında bir şekil.
+
+How rounded the background is.
+Arka planın ne kadar yuvarlak olduğu.
+
+Border
+Kenarlık
+
+A line around the background.
+Arka planın etrafında bir çizgi.
+
+Border width
+Kenarlık kalınlığı
+
+Outer glow
+Dış parıltı
+
+The border shines like a neon light.
+Kenarlık neon ışık gibi parlar.
+
+Size
+Boyut
+
+The app's own, or the icon pack's.
+Uygulamanınki ya da simge paketinin.
+
+The one you chose is gone, or can't be read.
+Seçtiğiniz artık yok ya da okunamıyor.
+
+Picture
+Resim
+
+Its own
+Kendisininki
+
+Its own look
+Kendi görünümü
+
+Changes only this icon, with the options below.
+Yalnızca bu simgeyi, aşağıdaki seçeneklerle değiştirir.
+
+# ---- Settings: Widgets
+
+Processor, memory, graphics, disk and network, on a pill.
+İşlemci, bellek, grafik, disk ve ağ, bir hapta.
+
+How much you have used of your AI plans.
+YZ planlarınızdan ne kadar kullandığınız.
+
+Nothing to show: turn on one of its values.
+Gösterilecek bir şey yok: değerlerinden birini açın.
+
+Nothing to show: connect an AI.
+Gösterilecek bir şey yok: bir YZ bağlayın.
+
+Nothing to show: none of them is signed in.
+Gösterilecek bir şey yok: hiçbirinde oturum açık değil.
+
+Processor
+İşlemci
+
+Memory
+Bellek
+
+Disk
+Disk
+
+Windows'
+Windows'unki
+
+Drives
+Sürücüler
+
+A click opens the history
+Bir tıklamayla geçmiş açılır.
+
+If off, it opens Task Manager.
+Kapalıysa Görev Yöneticisi açılır.
+
+Signed in
+Oturum açık
+
+Looking for its sign-in…
+Oturum bilgisi aranıyor…
+
+With its key
+Anahtarıyla
+
+Key ending in
+Sonu şu olan anahtar
+
+The sign-in is that of its plugin for JetBrains or Vim: VS Code hides its own.
+Oturum, JetBrains ya da Vim eklentisinin oturumudur: VS Code kendisininkini gizler.
+
+It takes an Admin key: the others can't see what is spent.
+Yönetici anahtarı gerekir: diğerleri ne harcandığını göremez.
+
+It takes a management key, not one for the models.
+Yönetim anahtarı gerekir, modeller için olan değil.
+
+There is no other provider with that name.
+Bu adda başka bir sağlayıcı yok.
+
+Plans and apps
+Planlar ve uygulamalar
+
+Remove
+Kaldır
+
+On the pill
+Hapta
+
+On the pill, up to 4
+Hapta, en fazla 4
+
+The others, only in the panel
+Diğerleri yalnızca panelde
+
+Accounts
+Hesaplar
+
+Manage
+Yönet
+
+None yet.
+Henüz yok.
+
+{names} and {more} more
+{names} ve {more} daha
+
+Its key is deleted from this PC too.
+Anahtarı bu bilgisayardan da silinir.
+
+Its key is deleted from this PC, and Lumbi uses it.
+Anahtarı bu bilgisayardan silinir; Lumbi onu kullanır.
+
+Move up
+Yukarı taşı
+
+AI accounts
+YZ hesapları
+
+Connect them once: the widget, the quick settings and Lumbi use them.
+Bir kez bağlayın: pencere öğesi, hızlı ayarlar ve Lumbi bunları kullanır.
+
+Connected
+Bağlı
+
+In the order they are shown.
+Gösterildikleri sırayla.
+
+None yet: choose the first one below.
+Henüz yok: aşağıdan ilkini seçin.
+
+Connect an AI
+Bir YZ bağlayın
+
+Connect another
+Başka birini bağlayın
+
+By its app's sign-in or with a key.
+Uygulamasının oturumuyla ya da bir anahtarla.
+
+Where they are seen
+Nerelerde görünür
+
+The quick settings and Lumbi can use them without the widget.
+Hızlı ayarlar ve Lumbi, bunları pencere öğesi olmadan da kullanabilir.
+
+On the bar
+Çubukta
+
+The AI usage widget. Its look is chosen in Widgets.
+YZ kullanımı pencere öğesi. Görünümü Pencere öğelerinde seçilir.
+
+The AI usage widget. It comes out once an AI is connected.
+YZ kullanımı pencere öğesi. Bir YZ bağlanır bağlanmaz görünür.
+
+Type to filter
+Süzmek için yazın
+
+It goes by the sign-in of {app} on this PC
+Bu bilgisayardaki {app} oturumunu kullanır
+
+Paste your {name} key
+{name} anahtarınızı yapıştırın
+
+Another {name} account: paste its key
+Başka bir {name} hesabı: anahtarını yapıştırın
+
+Name (optional), such as Work
+Ad (isteğe bağlı), örneğin İş
+
+Its session on this PC is closed.
+Bu bilgisayardaki oturumu kapatıldı.
+
+The one on this PC: {own}
+Bu bilgisayardakini: {own}
+
+Claude's app
+Claude uygulaması
+
+What it last wrote down on this PC, with no reset times.
+Bu bilgisayarda en son kaydettiği, sıfırlanma saatleri olmadan.
+
+Another account
+Başka bir hesap
+
+Another {name} account
+Başka bir {name} hesabı
+
+Sign in with Google
+Google ile oturum aç
+
+Opening Google's page…
+Google sayfası açılıyor…
+
+Sign in in your browser, and paste here the code it gives you.
+Tarayıcınızda oturum açın ve verdiği kodu buraya yapıştırın.
+
+Checking the code…
+Kod denetleniyor…
+
+That code isn't that page's. Try again.
+Bu kod o sayfaya ait değil. Yeniden deneyin.
+
+Google asks for your password on its own page: lumbak never sees it.
+Parolanızı Google kendi sayfasında sorar: lumbak hiçbir zaman görmez.
+
+It needs Antigravity's official command line.
+Antigravity'nin resmî komut satırı gerekir.
+
+Get it
+Yükle
+
+Sign in
+Oturum aç
+
+You sign in to it in your browser.
+Tarayıcınızda oturum açarsınız.
+
+Finish in your browser. This updates by itself.
+Tarayıcınızda tamamlayın. Burada kendiliğinden güncellenir.
+
+Nobody signed in. Try again.
+Kimse oturum açmadı. Yeniden deneyin.
+
+{app} couldn't start the sign-in. Try again.
+{app} oturum açmayı başlatamadı. Yeniden deneyin.
+
+Five minutes went by with nobody signed in. Try again.
+Beş dakika geçti, kimse oturum açmadı. Yeniden deneyin.
+
+Claude Code is needed for it.
+Bunun için Claude Code gerekli.
+
+Get Claude Code
+Claude Code'u yükle
+
+Update Claude Code to use it.
+Kullanmak için Claude Code'u güncelleyin.
+
+Update Claude Code to use it (you have {v})
+Kullanmak için Claude Code'u güncelleyin (sizde {v} var)
+
+Claude Code is asked: lumbak never sees your password or sign-in.
+Claude Code'a sorulur: lumbak parolanızı ya da oturumunuzu asla görmez.
+
+Windows keeps it in its Credential Manager. Only its end is shown again.
+Windows bunu Kimlik Bilgileri Yöneticisinde saklar. Yalnızca sonu yeniden gösterilir.
+
+Windows didn't keep it: try again.
+Windows bunu saklayamadı: yeniden deneyin.
+
+That doesn't look like a key.
+Bu bir anahtara benzemiyor.
+
+Add it with that one, or paste another.
+Bunu o anahtarla ekleyin ya da başka birini yapıştırın.
+
+Add
+Ekle
+
+Get a key
+Anahtar al
+
+Shows
+Gösterir
+
+How much of each limit is used, or is left.
+Her sınırın ne kadarının kullanıldığı ya da kaldığı.
+
+Pace mark
+Tempo işareti
+
+Marks how much you should have used by now. Amber: you will run out.
+Şu ana kadar ne kadar kullanmış olmanız gerektiğini gösterir. Kehribar: tükeneceksiniz.
+
+Numbers
+Sayılar
+
+Rings
+Halkalar
+
+Shown as
+Gösterim
+
+The number, or a ring that fills up.
+Sayı ya da dolan bir halka.
+
+# ---- Settings: Start menu
+
+Its own tile
+Kendi karosu
+
+Windows' own
+Windows'unki
+
+This look always opens its own Start menu.
+Bu görünüm her zaman kendi Başlat menüsünü açar.
+
+The last one is any picture of yours.
+Sonuncusu, sizin herhangi bir resminiz.
+
+Icon color
+Simge rengi
+
+A picture of several colors keeps its own.
+Birden çok renkli bir resim kendi renklerini korur.
+
+Rounded panes
+Yuvarlak paneller
+
+Dots
+Noktalar
+
+Circle
+Daire
+
+Choose a picture…
+Resim seçin…
+
+Take off the bar
+Çubuktan kaldır
+
+Show on the bar
+Çubukta göster
+
+The only one on the bar
+Çubukta yalnız bu var
+
+Empty Recycle Bin
+Geri Dönüşüm Kutusunu boşalt
+
+Where it opens
+Nerede açılır
+
+In the middle it always opens in the same place.
+Ortada her zaman aynı yerde açılır.
+
+Where you click
+Tıkladığınız yerde
+
+In the middle
+Ortada
+
+Open with the Windows key
+Windows tuşuyla aç
+
+If off, the key opens Windows' Start.
+Kapalıysa tuş Windows'un Başlat menüsünü açar.
+
+Pinned apps
+Sabitlenmiş uygulamalar
+
+Shows the apps pinned to the bar first.
+Önce çubuğa sabitlenmiş uygulamaları gösterir.
+
+Windows' pinned apps
+Windows'ta sabitlenmiş uygulamalar
+
+Adds those of Windows' Start. Removing them here keeps them there.
+Windows Başlat'ındakileri ekler. Burada kaldırmak, oradakileri kaldırmaz.
+
+Most used
+En çok kullanılan
+
+Folders
+Klasörler
+
+Recent files
+Son dosyalar
+
+No recent files
+Son dosya yok
+
+just now
+az önce
+
+{minutes} min ago
+{minutes} dk önce
+
+{hours} h ago
+{hours} sa önce
+
+The apps you open most from this menu.
+Bu menüden en çok açtığınız uygulamalar.
+
+Greeting, day and time
+Selamlama, gün ve saat
+
+Only if Start opens from the main pill.
+Yalnızca Başlat ana hapdan açılıyorsa.
+
+Your name
+Adınız
+
+Click it to open your Windows account.
+Windows hesabınızı açmak için tıklayın.
+
+Lock and power
+Kilit ve güç
+
+The buttons at the bottom of the menu.
+Menünün altındaki düğmeler.
+
+Folders to search
+Aranacak klasörler
+
+Any folder or drive. lumbak finds what is in them by itself.
+Herhangi bir klasör ya da sürücü. lumbak içindekileri kendisi bulur.
+
+Add…
+Ekle…
+
+Leave out
+Dışarıda bırak
+
+Those of the system and of programs are never searched.
+Sistem ve programlara ait olanlarda hiçbir zaman arama yapılmaz.
+
+Hidden files
+Gizli dosyalar
+
+Also finds those in the folders you add.
+Eklediğiniz klasörlerdekileri de bulur.
+
+Windows' index
+Windows dizini
+
+What Windows already has listed, such as your documents.
+Windows'un zaten dizine eklediği şeyler, örneğin belgeleriniz.
+
+Type > first to search for text inside the files.
+Dosya içeriklerinde metin aramak için başına > yazın.
+
+Folder or drive to search
+Arama yapılacak klasör ya da sürücü
+
+Folder to leave out of the search
+Aramanın dışında bırakılacak klasör
+
+Open with…
+Birlikte aç…
+
+Copy as path
+Yol olarak kopyala
+
+Properties
+Özellikler
+
+# ---- The task view
+
+New desktop
+Yeni masaüstü
+
+Desktop
+Masaüstü
+
+No open windows
+Açık pencere yok
+
+What you open on this desktop will be here.
+Bu masaüstünde açtıklarınız burada olacak.
+
+Type to find a window
+Pencere bulmak için yazın
+
+Titles and apps are looked through.
+Başlıklarda ve uygulamalarda aranır.
+
+# ---- Settings: Alt + Tab
+
+Task view
+Görev görünümü
+
+With Win + Tab
+Win + Tab ile
+
+All your windows at once, and your desktops.
+Tüm pencereleriniz ve masaüstleriniz bir arada.
+
+lumbak's
+lumbak'ınki
+
+Carousel
+Karusel
+
+List
+Liste
+
+Show the keys
+Tuşları göster
+
+A line at the bottom says what each key does.
+Alttaki bir satır, her tuşun ne işe yaradığını söyler.
+
+With many windows open, they get smaller to fit.
+Çok pencere açıkken sığmaları için küçülürler.
+
+Small
+Küçük
+
+Medium
+Orta
+
+Large
+Büyük
+
+Open from the bar
+Çubuktan aç
+
+It comes out of the bar, not in the middle of the screen.
+Çubuktan çıkar, ekranın ortasında değil.
+
+Dim the screen
+Ekranı karart
+
+While you choose a window.
+Bir pencere seçerken.
+
+Shrink
+Küçült
+
+Include minimised windows
+Simge durumuna küçültülmüş pencereleri dahil et
+
+Only this monitor's windows
+Yalnızca bu monitörün pencereleri
+
+Shows those on the monitor the mouse is on.
+Farenin bulunduğu monitördekileri gösterir.
+
+Group by app
+Uygulamaya göre grupla
+
+Each app shows once and takes you to its last window you used.
+Her uygulama bir kez gösterilir ve en son kullandığınız pencereye götürür.
+
+Type to search
+Aramak için yazın
+
+Holding Alt, type the name of a window or an app.
+Alt tuşunu basılı tutarak bir pencerenin ya da uygulamanın adını yazın.
+
+# ---- Settings: System
+
+Start with Windows
+Windows ile başlat
+
+lumbak opens when you sign in.
+Oturum açtığınızda lumbak açılır.
+
+Control administrator windows too
+Yönetici pencerelerini de denetle
+
+The Windows key works over them too. Windows asks you once.
+Windows tuşu bunların üzerinde de çalışır. Windows bir kez sorar.
+
+It no longer answers. Turn it on again.
+Artık yanıt vermiyor. Yeniden açın.
+
+It couldn't be turned on.
+Açılamadı.
+
+lumbak can't control administrator windows
+lumbak yönetici pencerelerini denetleyemez
+
+The bar can't minimize, open or close them, and the Windows key opens Windows' Start over them. If you turn it on, Windows asks you once.
+Çubuk bunları küçültemez, açamaz ya da kapatamaz; Windows tuşu bunların üzerinde Windows'un Başlat menüsünü açar. Açarsanız Windows bir kez sorar.
+
+Allow it
+İzin ver
+
+Don't ask again
+Bir daha sorma
+
+Pick up where you left off?
+Kaldığınız yerden devam edilsin mi?
+
+Yes
+Evet
+
+No
+Hayır
+
+Opening {name}
+{name} açılıyor
+
+· {n} of {of}
+· {n} / {of}
+
+Language
+Dil
+
+For lumbak's texts and dates.
+lumbak'ın metinleri ve tarihleri için.
+
+Automatic
+Otomatik
+
+As Windows
+Windows gibi
+
+English
+İngilizce
+
+Spanish
+İspanyolca
+
+Portuguese (Brazil)
+Portekizce (Brezilya)
+
+If off, drag any part of the bar to move it.
+Kapalıysa taşımak için çubuğun herhangi bir yerini sürükleyin.
+
+Order of the bar
+Çubuğun sırası
+
+Puts each part of the bar back in its first place.
+Çubuğun her parçasını ilk yerine geri koyar.
+
+Put back
+Geri koy
+
+A taskbar for Windows.
+Windows için bir görev çubuğu.
+
+Update channel
+Güncelleştirme kanalı
+
+Nightly gets new things sooner, but less tested.
+Nightly yeni şeyleri daha erken alır, ama daha az sınanmış.
+
+Stable
+Kararlı
+
+Copy of your configuration
+Yapılandırmanızın kopyası
+
+Export the configuration
+Yapılandırmayı dışa aktar
+
+Export
+Dışa aktar
+
+Import a configuration
+Bir yapılandırmayı içe aktar
+
+Import
+İçe aktar
+
+Undo the import
+İçe aktarmayı geri al
+
+Apps pinned to Windows' taskbar
+Windows görev çubuğuna sabitlenmiş uygulamalar
+
+Adds the ones you don't have here yet, in the same order.
+Burada henüz olmayanları aynı sırayla ekler.
+
+You already have them all.
+Hepsi zaten sizde.
+
+1 app added.
+1 uygulama eklendi.
+
+{n} apps added.
+{n} uygulama eklendi.
+
+Windows didn't say which ones they are.
+Windows hangilerinin olduğunu söylemedi.
+
+Back to what you had before it.
+Önceki haline dönün.
+
+The options, pins and icons. No accounts or passwords.
+Seçenekler, sabitlemeler ve simgeler. Hesap ya da parola yok.
+
+It replaces what you have now. You can undo it.
+Şu anki ayarlarınızın yerine geçer. Geri alabilirsiniz.
+
+Exported.
+Dışa aktarıldı.
+
+It couldn't be saved there. Try another folder.
+Orada kaydedilemedi. Başka bir klasör deneyin.
+
+Imported.
+İçe aktarıldı.
+
+Undone. Everything is as you had it.
+Geri alındı. Her şey eskisi gibi.
+
+The file couldn't be read.
+Dosya okunamadı.
+
+That file isn't a lumbak configuration.
+Bu dosya bir lumbak yapılandırması değil.
+
+lumbak configuration
+lumbak yapılandırması
+
+Restart lumbak
+lumbak'ı yeniden başlat
+
+If something looks wrong. The taskbar is back in a moment.
+Bir şey yanlış görünürse. Çubuk birazdan geri gelir.
+
+There is a new version of lumbak
+lumbak'ın yeni bir sürümü var
+
+Later
+Daha sonra
+
+The taskbar is back in a moment. You can also do it later, in Settings > System.
+Çubuk birazdan geri gelir. Bunu daha sonra da Ayarlar > Sistem'den yapabilirsiniz.
+
+Updates
+Güncelleştirmeler
+
+Check for updates
+Güncelleştirmeleri denetle
+
+No updates published yet
+Henüz yayımlanmış güncelleştirme yok
+
+Not checked yet
+Henüz denetlenmedi
+
+Checking for updates…
+Güncelleştirmeler denetleniyor…
+
+Downloading {version}…
+{version} indiriliyor…
+
+You choose when to install it.
+Ne zaman yükleneceğini siz seçersiniz.
+
+You have version {VERSION}.
+Sürümünüz {VERSION}.
+
+lumbak is up to date
+lumbak güncel
+
+Last checked:
+Son denetleme:
+
+today, {time}
+bugün, {time}
+
+lumbak {version} is ready
+lumbak {version} hazır
+
+A new nightly is ready
+Yeni bir nightly hazır
+
+The bar is back in a moment.
+Çubuk birazdan geri gelir.
+
+Update to {version}
+{version} sürümüne güncelle
+
+Update lumbak to {version}
+lumbak'ı {version} sürümüne güncelle
+
+Updating to {version}…
+{version} sürümüne güncelleniyor…
+
+{version} did not run here
+{version} burada çalışmadı
+
+You still have the one that worked.
+Hâlâ çalışan sürümü kullanıyorsunuz.
+
+No answer. Is there Internet?
+Yanıt yok. İnternet var mı?
+
+The server says {status}.
+Sunucu {status} diyor.
+
+The answer makes no sense.
+Yanıt anlaşılmıyor.
+
+The file is not the published one.
+Dosya yayımlanan dosya değil.
+
+The file can't be saved.
+Dosya kaydedilemiyor.
+
+The update could not be downloaded
+Güncelleştirme indirilemedi
+
+Could not check for updates
+Güncelleştirmeler denetlenemedi
+
+# ---- Settings: Performance
+
+Average since it started
+Başladığından beri ortalama
+
+One point a minute
+Dakikada bir nokta
+
+Last 3 hours
+Son 3 saat
+
+Running for
+Çalışma süresi
+
+Without the time the PC slept.
+Bilgisayarın uyuduğu süre hariç.
+
+Processor time used
+Kullanılan işlemci süresi
+
+Since lumbak started.
+lumbak başladığından beri.
+
+Most memory
+En çok bellek
+
+The most it has used at any moment.
+Herhangi bir anda kullandığı en yüksek değer.
+
+Threads
+İş parçacıkları
+
+lumbak's own and those Windows adds.
+lumbak'ınkiler ve Windows'un eklediği olanlar.
+
+With this window open it uses a little more: the window is lumbak's too.
+Bu pencere açıkken biraz daha fazla kullanır: pencere de lumbak'ınkidir.
+
+# ---- Added at the merges of 26/12 (the Start menu's right click, the system widget's card)
+
+Values
+Değerler
+
+Also on the bar
+Çubukta da
+
+The number alone, with a ring, or with a chart.
+Yalnızca sayı, halkayla ya da grafikle.
+
+Charts
+Grafikler
+
+Run as administrator
+Yönetici olarak çalıştır
+
+Open file location
+Dosya konumunu aç
+
+Pin to Start
+Başlat'a sabitle
+
+Unpin from Start
+Başlat'tan kaldır
+
+Pin to taskbar
+Görev çubuğuna sabitle
+
+Unpin from taskbar
+Görev çubuğundan kaldır
+
+Don't show in this list
+Bu listede gösterme
+
+Uninstall
+Kaldır
+
+In the Start menu too
+Başlat menüsünde de
+
+Uses these icons in the Start menu as well.
+Başlat menüsünde de bu simgeleri kullanır.
+
+# ---- Windows 7's and Windows 8.1's panels
+
+Change PC settings
+Bilgisayar ayarlarını değiştir
+
+Offline
+Çevrimdışı
+
+Unavailable
+Kullanılamıyor
+
+Brightness
+Parlaklık
+
+Do not disturb
+Rahatsız Etmeyin
+
+Keyboard
+Klavye
+
+Wireless connections
+Kablosuz bağlantılar
+
+Select a power plan:
+Bir güç planı seçin:
+
+Open Network and Sharing Center
+Ağ ve Paylaşım Merkezi'ni aç
+
+Adjust screen brightness
+Ekran parlaklığını ayarla
+
+More power options
+Diğer güç seçenekleri
+
+Not connected
+Bağlı değil
+
+Sign in for Lumbi first
+Önce Lumbi için oturum açın
+
+There are no networks connected
+Bağlı ağ yok
+
+Internet access
+İnternet erişimi
+
+No Internet access
+İnternet erişimi yok
+
+Plugged in, charging
+Takılı, şarj oluyor
+
+Plugged in, not charging
+Takılı, şarj olmuyor
+
+On battery
+Pilde
+
+available
+kullanılabilir
+
+Currently connected to:
+Şu anda bağlı olduğu:
+
+Mixer
+Karıştırıcı
+
+Play sound through:
+Sesi şuradan çal:
+
+notifications
+bildirim
+
+Personal folder
+Kişisel klasör
+
+Music
+Müzik
+
+Computer
+Bilgisayar
+
+Control Panel
+Denetim Masası
+
+Devices and Printers
+Aygıtlar ve yazıcılar
+
+Default Programs
+Varsayılan programlar
+
+Help and Support
+Yardım ve destek
+
+Log off
+Oturumu kapat
+
+All Programs
+Tüm programlar
+
+Back
+Geri
+
+Search programs and settings
+Programları ve ayarları ara
+
+Programs
+Programlar
+
+No items match your search.
+Aramanızla eşleşen öğe yok.
+
+# ---- Installing and removing it (dialogs of Windows' own)
+
+Install lumbak?
+lumbak yüklensin mi?
+
+It takes the place of Windows' taskbar. To remove it: Windows' settings, Installed apps.
+Windows'un görev çubuğunun yerini alır. Kaldırmak için: Windows ayarları, Yüklü uygulamalar.
+
+Install
+Yükle
+
+Close
+Kapat
+
+Update lumbak?
+lumbak güncellensin mi?
+
+Update
+Güncelleştir
+
+Version {there} is installed. This one is {mine}.
+{there} sürümü yüklü. Bu {mine} sürümü.
+
+Another version is installed. This one is {mine}.
+Başka bir sürüm yüklü. Bu {mine} sürümü.
+
+Go back to an older version?
+Eski bir sürüme dönülsün mü?
+
+Version {there} is installed. This one is {mine}, which is older.
+{there} sürümü yüklü. Bu {mine} sürümü ise daha eski.
+
+Go back
+Geri dön
+
+Install lumbak again?
+lumbak yeniden yüklensin mi?
+
+Version {mine} is already installed.
+{mine} sürümü zaten yüklü.
+
+lumbak is already installed
+lumbak zaten yüklü
+
+lumbak was not installed
+lumbak yüklenmedi
+
+lumbak is installed, but not all of it
+lumbak yüklendi, ama tamamı değil
+
+Remove lumbak?
+lumbak kaldırılsın mı?
+
+Windows' taskbar comes back.
+Windows'un görev çubuğu geri gelir.
+
+Delete its settings too
+Ayarlarını da sil
+
+lumbak was not removed
+lumbak kaldırılmadı
+
+lumbak is removed, but not all of it
+lumbak kaldırıldı, ama tamamı değil
+
+The part that works with administrator windows. To remove it, delete this folder: {at}
+Yönetici pencereleriyle çalışan parça. Kaldırmak için bu klasörü silin: {at}
+
+It is only for you: open it again without “Run as administrator”.
+Yalnızca sizin içindir: “Yönetici olarak çalıştır” olmadan yeniden açın.
+
+Another copy of lumbak is running. Quit it and try again.
+lumbak'ın başka bir kopyası çalışıyor. Kapatıp yeniden deneyin.
+
+The old lumbak is running. Quit it and try again.
+Eski lumbak çalışıyor. Kapatıp yeniden deneyin.
+
+The old lumbak has to go first, and it would close this one, which is called the same. Rename this file and open it again.
+Önce eski lumbak gitmeli; aynı adı taşıdığı için bu kopyayı da kapatır. Bu dosyanın adını değiştirin ve yeniden açın.
+
+The old lumbak is uninstalled, and this one, {mine}, takes its place. What to do with its settings is asked afterwards.
+Eski lumbak kaldırılır ve bu, {mine}, onun yerini alır. Ayarlarıyla ne yapılacağı sonra sorulur.
+
+The old lumbak did not go. Try again in a moment.
+Eski lumbak gitmedi. Birazdan yeniden deneyin.
+
+It did not run on this PC. The old one is already gone, and Windows' taskbar is back.
+Bu bilgisayarda çalışmadı. Eski sürüm zaten gitti ve Windows'un görev çubuğu geri geldi.
+
+The old lumbak's files are still there: its uninstaller wasn't found.
+Eski lumbak'ın dosyaları hâlâ orada: kaldırıcısı bulunamadı.
+
+This folder is a link to another place: {at}
+Bu klasör başka bir yere bağlantı: {at}
+
+It can't be written: {at}. {e}
+Yazılamıyor: {at}. {e}
+
+The lumbak that is running did not end. Try again in a moment.
+Çalışan lumbak kapanmadı. Birazdan yeniden deneyin.
+
+Windows' taskbar did not come back. Try again in a moment.
+Windows'un görev çubuğu geri gelmedi. Birazdan yeniden deneyin.
+
+It did not run on this PC.
+Bu bilgisayarda çalışmadı.
+
+It did not run on this PC. The version there was is back.
+Bu bilgisayarda çalışmadı. Oradaki sürüm geri geldi.
+
+Peripherals
+Çevre birimleri
+
+The battery of your mouse, keyboard, headphones and controller.
+Fare, klavye, kulaklık ve oyun denetleyicinizin pili.
+
+Nothing to show: turn on one of its kinds.
+Gösterilecek bir şey yok: türlerinden birini açın.
+
+Nothing to show: no device was found.
+Gösterilecek bir şey yok: hiçbir aygıt bulunamadı.
+
+It doesn't say its battery
+Pil durumunu bildirmiyor
+
+Charging
+Şarj oluyor
+
+Low battery
+Pil az
+
+Approximate
+Yaklaşık
+
+Devices
+Aygıtlar
+
+Mouse
+Fare
+
+Headphones
+Kulaklık
+
+Controller
+Denetleyici
+
+Others
+Diğerleri
+
+The ones with the least battery come first.
+Pili en az olanlar önce gelir.
+
+Battery percentage
+Pil yüzdesi
+
+If off, only each device's icon shows.
+Kapalıysa yalnızca her aygıtın simgesi görünür.
+
+Below this it shows in red.
+Bunun altında kırmızı görünür.
+
+Only when one is low
+Yalnızca biri azsa
+
+Hides the pill while all of them have enough.
+Hepsinde yeterli pil varken hapı gizler.
+
+Bluetooth & devices settings
+Bluetooth ve aygıtlar ayarları
+
+# ---- The welcome tour
+
+Welcome to lumbak
+lumbak'a hoş geldiniz
+
+Hi, I'm lumbak
+Merhaba, ben lumbak
+
+Your new taskbar. A few quick choices and it is yours.
+Yeni görev çubuğunuz. Birkaç hızlı seçimle sizin olur.
+
+Your bar
+Çubuğunuz
+
+Pick a style. The bar changes as you do.
+Bir stil seçin. Çubuk siz seçtikçe değişir.
+
+Your color
+Renginiz
+
+Any other color is in Settings, under Appearance.
+Diğer renkler Ayarlar'da, Görünüm altında.
+
+On whatever is on or chosen.
+Açık ya da seçili olan her şeyde.
+
+Good to know
+Bilmeniz iyi olur
+
+Three things, and you know your way around.
+Üç şey; sonra her yeri tanıyacaksınız.
+
+Everything opens from the bar
+Her şey çubuktan açılır
+
+Click the sound, the clock or the notifications for their panels.
+Panelleri için ses, saat ya da bildirimlere tıklayın.
+
+The main pill
+Ana hap
+
+It tells what is going on: a song, a notification. Click it for more.
+Neler olduğunu söyler: bir şarkı, bir bildirim. Daha fazlası için tıklayın.
+
+Right click for the options
+Seçenekler için sağ tıklayın
+
+On the bar, its settings. On an app, what you can do with it.
+Çubukta, ayarları. Bir uygulamada, onunla neler yapabileceğiniz.
+
+Your apps, in your order
+Uygulamalarınız, kendi sıranızla
+
+Drag them along the bar. A right click pins one there.
+Çubuk boyunca sürükleyin. Sağ tıklamayla orada sabitlenir.
+
+Put it in your order
+Kendi sıranıza koyun
+
+Drag the apps, and any other part of the bar too.
+Uygulamaları ve çubuğun diğer her parçasını sürükleyin.
+
+All set
+Hazır
+
+Everything here can be changed later, in Settings.
+Buradaki her şey daha sonra Ayarlar'dan değiştirilebilir.
+
+Skip
+Atla
+
+Start ← Empezar
+Başla
+
+Next
+İleri
+
+Open settings
+Ayarları aç
+
+This style has a glass of its own: that is all there is to choose.
+Bu stilin kendi camı var: seçilecek başka bir şey yok.
+
+# ---- For who comes from the old lumbak
+
+The new lumbak
+Yeni lumbak
+
+This is the new lumbak
+Bu yeni lumbak
+
+Bring your old settings along? If not, they are deleted.
+Eski ayarlarınızı getirelim mi? Getirmezseniz silinirler.
+
+Bring my settings
+Ayarlarımı getir
+
+Start fresh
+Sıfırdan başla
+
+Your old bar opened up, and became this one.
+Eski çubuğunuz açıldı ve bu oldu.
+
+and {many} more
+ve {many} daha
+
+1 pinned app
+1 sabitlenmiş uygulama
+
+{many} pinned apps
+{many} sabitlenmiş uygulama
+
+1 folder
+1 klasör
+
+{many} folders
+{many} klasör
+
+The bar: {place}, {style}
+Çubuk: {place}, {style}
+
+1 app pinned to Start
+Başlat'a sabitlenmiş 1 uygulama
+
+{many} apps pinned to Start
+Başlat'a sabitlenmiş {many} uygulama
+
+The tray's icons, in their places
+Tepsinin simgeleri, yerlerinde
+
+The look of the icons
+Simgelerin görünümü
+
+In the main pill's panel, or by clicking the clock.
+Ana hapın panelinde ya da saate tıklayarak.
+
+On their own
+Ayrı
+
+With the clock
+Saatle birlikte
+
+Turns Wi-Fi on and off, and lists the networks.
+Wi-Fi'yi açar ve kapatır, ağları listeler.
+
+Turns Bluetooth on and off, and lists your devices.
+Bluetooth'u açar ve kapatır, aygıtlarınızı listeler.
+
+Choose where sound plays: speakers, headphones…
+Sesin nereden çalacağını seçin: hoparlörler, kulaklıklar…
+
+Choose between saving power and full speed.
+Enerji tasarrufu ve tam hız arasında seçin.
+
+Silences notifications.
+Bildirimleri sessize alır.
+
+Switches between the light and the dark theme.
+Açık ve koyu tema arasında geçiş yapar.
+
+Keeps the PC and the screen from sleeping.
+Bilgisayarın ve ekranın uyumasını önler.
+
+Copies the color of any point of the screen.
+Ekranın herhangi bir noktasının rengini kopyalar.
+
+Takes a picture of the part of the screen you choose.
+Seçtiğiniz ekran parçasının resmini alır.
+
+Each one says how it is, two per row.
+Her biri durumunu gösterir, satır başına ikişer.
+
+The volume and the brightness of each screen.
+Her ekranın ses ve parlaklığı.
+
+Battery, settings, lock and power.
+Pil, ayarlar, kilit ve güç.
+
+Choose what the network, sound and battery panel shows.
+Ağ, ses ve pil panelinin neyi göstereceğini seçin.
+
+Bottom row
+Alt satır
+
+System sounds
+Sistem sesleri
+
+No app is playing sound
+Ses çalan uygulama yok
+
+Windows' volume mixer
+Windows ses karıştırıcısı
+
+{many} unread
+{many} okunmamış
+
+Drag to move, click for a shortcut
+Taşımak için sürükleyin, kısayol için tıklayın
+
+Shortcut
+Kısayol
+
+Press the keys
+Tuşlara basın
+
+Works in any program. Press others to change it
+Her programda çalışır. Değiştirmek için başka tuşlara basın
+
+With Ctrl, Alt or Win, or a function key
+Ctrl, Alt veya Win ile ya da bir işlev tuşuyla
+
+It needs Ctrl, Alt or Win too
+Ctrl, Alt veya Win de gerekir
+
+Programs use that one: add Alt or Win
+Bunu programlar kullanır: Alt ya da Win ekleyin
+
+Windows keeps that one for itself
+Bunu Windows kendisi için saklar
+
+On your keyboard that types {what}
+Klavyenizde bu {what} yazar
+
+Windows or another program already uses it
+Windows ya da başka bir program bunu zaten kullanıyor
+
+It was for “{name}”, which has none now
+“{name}” içindi, şimdi kısayolu kalmadı
+
+Shift
+Shift
+
+Backspace
+Backspace
+
+Pause
+Pause
+
+Space
+Boşluk
+
+Page up
+Page Up
+
+Page down
+Page Down
+
+End
+End
+
+Home
+Home
+
+Insert
+Insert
+
+Delete
+Delete
+
+Drag a button here to make it wide
+Geniş yapmak için bir düğmeyi buraya sürükleyin
+
+Drag a button here to make it small
+Küçük yapmak için bir düğmeyi buraya sürükleyin
+
+Drag a block to move it
+Taşımak için bir bloğu sürükleyin
+
+or its corner to resize it
+ya da boyutunu değiştirmek için köşesini
+
+In columns. Or press its pencil and drag its side.
+Sütunlar halinde. Ya da kalemine basın ve kenarını sürükleyin.
+
+Opens its Windows settings.
+Windows ayarlarını açar.
+
+Middle
+Orta
+
+Volume of each app
+Her uygulamanın sesi
+
+Output
+Çıkış
+
+Reading…
+Okunuyor…
+
+How busy the PC is, also without its widget.
+Bilgisayarın ne kadar meşgul olduğu, pencere öğesi olmadan da.
+
+What you have used, also without its widget.
+Ne kadar kullandığınız, pencere öğesi olmadan da.
+
+Their batteries, also without the widget.
+Pilleri, pencere öğesi olmadan da.
+
+Your notes in the panel, with checklists and reminders.
+Panelde notlarınız, denetim listeleri ve hatırlatıcılarla.
+
+What you have each day, with reminders.
+Her gün ne var, hatırlatıcılarla.
+
+Dentist tomorrow 15:00
+Yarın 15:00 dişçi
+
+Nothing this day
+Bu gün hiçbir şey yok
+
+Nothing today
+Bugün hiçbir şey yok
+
+1 thing
+1 şey
+
+{n} things
+{n} şey
+
+All done
+Hepsi bitti
+
+{left} left
+{left} kaldı
+
+Notes
+Notlar
+
+New note
+Yeni not
+
+New notebook
+Yeni defter
+
+Its name
+Adı
+
+Search every note
+Tüm notlarda ara
+
+Nothing found
+Hiçbir şey bulunamadı
+
+Title
+Başlık
+
+Checklist
+Denetim listesi
+
+Remind me
+Bana hatırlat
+
+In 1 hour
+1 saat içinde
+
+This evening
+Bu akşam
+
+Tomorrow
+Yarın
+
+Yesterday
+Dün
+
+Now
+Şimdi
+
+Saving…
+Kaydediliyor…
+
+Saved
+Kaydedildi
+
+Not saved
+Kaydedilmedi
+
+Note deleted
+Not silindi
+
+Reminder
+Hatırlatıcı
+
+{n} reminders
+{n} hatırlatıcı
+
+A calculator in the panel, by mouse or keyboard.
+Panelde bir hesap makinesi, fare ya da klavyeyle.
+
+Calculator
+Hesap makinesi
+
+Can't divide by zero
+Sıfıra bölünemez
+
+Too big
+Çok büyük
+
+# ---- The Start menu's blocks
+
+Undo
+Geri al
+
+Nothing is playing
+Hiçbir şey çalmıyor
+
+Date and time
+Tarih ve saat
+
+Templates
+Şablonlar
+
+Mine
+Benimkiler
+
+My day
+Günüm
+
+My PC
+Bilgisayarım
+
+Development
+Geliştirme
+
+Everything is in the menu
+Her şey menüde
+
+As it comes
+Geldiği gibi
+
+Balanced
+Dengeli
+
+Essential
+Temel
+
+Classic
+Klasik
+
+Work
+İş
+
+Leisure
+Boş zaman
+
+Something to do
+Yapılacak bir şey
+
+To do
+Yapılacaklar
+
+Memory and disk
+Bellek ve disk
+
+Free
+Boş
+
+No peripherals
+Çevre birimi yok
+
+# ---- The calls' widget
+
+Calls
+Aramalar
+
+Only there during a call: mute yourself or answer from the bar.
+Yalnızca arama sırasında: sesinizi kapatın ya da çubuktan yanıtlayın.
+
+Always show the time
+Saati her zaman göster
+
+If off, it shows with the pointer on the pill.
+Kapalıysa imleç hapın üzerindeyken görünür.
+
+Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
+Discord sessize alındığını gösterir. Diğerlerini Windows sessize alır ve simgeleri değişmez.
+
+Microphone
+Mikrofon
+
+Sound
+Ses
+
+Mute microphone
+Mikrofonu sessize al
+
+Unmute microphone
+Mikrofonun sesini aç
+
+Mute sound
+Sesi kapat
+
+Unmute sound
+Sesi aç
+
+# ---- The big player
+
+Looking for the lyrics…
+Şarkı sözleri aranıyor…
+
+The lyrics can't be looked up right now
+Şarkı sözleri şu an aranamıyor
+
+This song has no words
+Bu şarkının sözü yok
+
+There are no lyrics for this song
+Bu şarkı için söz yok
+
+Previous
+Önceki
+
+Play or pause
+Oynat ya da duraklat
+
+Mute
+Sessiz
+
+Shuffle
+Karıştır
+
+Lyrics
+Şarkı sözleri
+
+Sound output
+Ses çıkışı
+
+Repeat
+Tekrarla
+
+Keep it on the screen
+Ekranda tut
+
+Back to the bar
+Çubuğa dön
+
+The song's title, artist and length are sent to lrclib.net to find its lyrics
+Şarkının adı, sanatçısı ve süresi şarkı sözlerini bulmak için lrclib.net'e gönderilir
+
+# ---- The main pill's cards
+
+{many} more
+{many} daha
+
+Copy
+Kopyala
+
+Copied
+Kopyalandı
+
+See all
+Tümünü gör
+
+{} new messages
+{} yeni mesaj
+
+Mark read
+Okundu
+
+Delete ← Eliminar
+Sil
+
+Show sign-in codes big
+Oturum açma kodlarını büyük göster
+
+With a button to copy them.
+Kopyalamak için bir düğmeyle.
+
+With a button to copy them. The text of new mail is read only to look for one.
+Kopyalamak için bir düğmeyle. Yeni postanın metni yalnızca bir kod aramak için okunur.
+
+New mail
+Yeni posta
+
+From your mailboxes. Each stays in the list until you read it.
+Posta kutularınızdan. Her biri okuyana kadar listede kalır.
+
+See fewer
+Daha azını gör
+
+Notifications are off
+Bildirimler kapalı
+
+Turn off all notifications
+Tüm bildirimleri kapat
+
+Go to notification settings
+Bildirim ayarlarına git
+
+Clear
+Temizle
+
+# ---- Lumbi
+
+Listening for “Hey Lumbi”
+“Hey Lumbi” dinleniyor
+
+Listening for “stop”
+“stop” dinleniyor
+
+Lumbi · Demo
+Lumbi · Demo
+
+Tell your PC what to do: “volume 40”, “open Paint”.
+Bilgisayarınıza ne yapacağını söyleyin: “volume 40”, “open Paint”.
+
+Say “stop” to end what it is doing, and “goodbye” to end the conversation.
+Yaptığını bitirmek için “stop”, konuşmayı bitirmek için “goodbye” deyin.
+
+Microphone key
+Mikrofon tuşu
+
+Click it and talk: the conversation stays open until you end it.
+Tıklayın ve konuşun: siz bitirene kadar konuşma açık kalır.
+
+Listen for “Hey Lumbi”
+“Hey Lumbi” dinle
+
+Stop listening for “Hey Lumbi”
+“Hey Lumbi” dinlemeyi bırak
+
+Closes the microphone
+Mikrofonu kapatır
+
+Keeps the microphone open
+Mikrofonu açık tutar
+
+Send
+Gönder
+
+Talk with Lumbi
+Lumbi ile konuş
+
+Stop listening
+Dinlemeyi bırak
+
+Windows' default
+Windows'unki
+
+The one Lumbi hears you by.
+Lumbi'nin sizi duyduğu.
+
+The one you chose isn't connected: Lumbi hears Windows' default one.
+Seçtiğiniz bağlı değil: Lumbi, Windows'un varsayılanını dinler.
+
+The microphone you chose isn't connected: I hear you by Windows' default one.
+Seçtiğiniz mikrofon bağlı değil: sizi Windows'un varsayılan mikrofonuyla duyuyorum.
+
+Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
+Mikrofonu açık tutar: siz çağırana dek PC'den bir şey çıkmaz. Yaklaşık 10 MB.
+
+Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
+Windows bu bilgisayarda İngilizceyi duyamaz. Windows Ayarları › Saat ve dil › Dil bölümünden konuşma tanımayı ekleyin.
+
+I can't hear you: there is no microphone, or Windows doesn't let apps use it.
+Sizi duyamıyorum: mikrofon yok ya da Windows uygulamaların kullanmasına izin vermiyor.
+
+I didn't hear anything.
+Hiçbir şey duymadım.
+
+I didn't get that. Say it again.
+Anlamadım. Bir daha söyleyin.
+
+Did you say this? Press Enter if so.
+Bunu mu söylediniz? Öyleyse Enter'a basın.
+
+Ready
+Hazır
+
+Thinking…
+Düşünüyor…
+
+Listening…
+Dinliyor…
+
+Working…
+Çalışıyor…
+
+Waiting for your answer
+Yanıtınızı bekliyor
+
+Stopped
+Durduruldu
+
+Couldn't finish
+Bitirilemedi
+
+Try “volume 40”, “open Paint” or “timer 5 min”.
+Deneyin: “volume 40”, “open Paint” ya da “timer 5 min”.
+
+Type an order
+Bir komut yazın
+
+Stop
+Durdur
+
+Allow once
+Bir kez izin ver
+
+Enter to do it · Esc to close
+Yapmak için Enter · Kapatmak için Esc
+
+I couldn't do that.
+Bunu yapamadım.
+
+I can't find that app.
+Bu uygulamayı bulamıyorum.
+
+I can't find one window of that app to close.
+Kapatılacak tek bir pencere bulamıyorum o uygulamanın.
+
+I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
+Bunu bilmiyorum. “volume 40” ya da “open Paint” deneyin; ya da geri kalanı için Ayarlar › Lumbi'den bir YZ seçin.
+
+On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
+Kendi başıma uygulama açarım, ses ayarlarım ve zamanlayıcı başlatırım: “open Paint”, “volume 40”, “timer 5 min”.
+
+With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
+{name} ile ayrıca yanıt veririm, sizin yerinize yazarım ve pencerelerinizi kullanırım, eğer görmeme izin verirseniz: “what's on my screen?”, “write a thank-you message”.
+
+To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
+Yanıt vermek, sizin yerinize yazmak ya da ekranınızı görmek için bir YZ gerekir: Ayarlar › Lumbi'den seçin.
+
+Close {name}? Anything unsaved there may be lost.
+{name} kapatılsın mı? Orada kaydedilmemiş her şey kaybolabilir.
+
+# (A conversation by voice.)
+
+How it hears you
+Sizi nasıl duyar
+
+You talk with {name} itself: what you say goes to it, and it charges your key.
+Doğrudan {name} ile konuşursunuz: söylediğiniz oraya gider ve anahtarınızdan ücretlendirilir.
+
+{name} has no key: Lumbi can't hear you by it.
+{name} anahtarı yok: Lumbi bununla sizi duyamaz.
+
+{name} writes down what you say: it goes there, and it charges your key.
+{name} söylediklerinizi yazar: oraya gider ve anahtarınızdan ücretlendirilir.
+
+Download
+İndir
+
+This PC writes down what you say: it is free, and your voice doesn't leave it.
+Bu bilgisayar söylediklerinizi yazar: ücretsizdir ve sesiniz bilgisayardan çıkmaz.
+
+Only short orders until you download this, once: {MB} MB, free.
+Bunu bir kez indirene kadar yalnızca kısa komutlar: {MB} MB, ücretsiz.
+
+Downloading… {part} %
+İndiriliyor… {part} %
+
+It didn't arrive whole. Check the connection and try again.
+Tam olarak gelmedi. Bağlantıyı denetleyin ve yeniden deneyin.
+
+It uses 70 MB of memory and a little processor, only while you talk.
+Yalnızca konuştuğunuz sürece 70 MB bellek ve biraz işlemci kullanır.
+
+What writes down what you say didn't start. Try again.
+Söylediklerinizi yazan şey başlamadı. Yeniden deneyin.
+
+On its free plan, Google may use what you say to improve its products.
+Ücretsiz planında Google, ürünlerini geliştirmek için söylediklerinizi kullanabilir.
+
+Read its answers aloud
+Yanıtlarını sesli oku
+
+In a conversation by voice, with one of Windows' voices.
+Sesle yapılan bir konuşmada, Windows seslerinden biriyle.
+
+End the conversation
+Konuşmayı bitir
+
+Turn the microphone on
+Mikrofonu aç
+
+Listening for you
+Sizi dinliyor
+
+Microphone off
+Mikrofon kapalı
+
+Talking…
+Konuşuyor…
+
+Say it, or type it
+Söyleyin ya da yazın
+
+End ← Terminar
+Bitir
+
+Unmute
+Sesi aç
+
+Allow
+İzin ver
+
+Until next time.
+Bir dahaki sefere görüşmek üzere.
+
+Done.
+Tamam.
+
+I can't hear you any more.
+Artık sizi duyamıyorum.
+
+Nobody has said anything for a while, so I've closed the microphone.
+Bir süredir kimse bir şey söylemedi, bu yüzden mikrofonu kapattım.
+
+I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
+Bu şekilde yalnızca kısa komutları anlarım, “volume 40” ya da “open Paint” gibi. Serbestçe konuşmak için Ayarlar › Lumbi'de “Sizi nasıl duyar” bölümüne bakın.
+
+To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
+Sizi duymak için söylediklerinizi {name} hizmetine gönderirim; bunun için anahtarınız ücretlendirilebilir. Yalnızca konuşma açıkken ve hiçbirini saklamam. Uygun mu?
+
+On its free plan, Google may use it to improve its products.
+Ücretsiz planında Google, ürünlerini geliştirmek için bunu kullanabilir.
+
+# (Who thinks for it.)
+
+It runs on this PC: nothing you ask leaves it.
+Bu bilgisayarda çalışır: istediğiniz hiçbir şey dışarı çıkmaz.
+
+What you ask goes to {name} by its own program, and uses up your plan.
+İstediğiniz şey, {name} kendi programıyla gider ve planınızdan harcanır.
+
+What you ask goes to {name}, which charges it to your key.
+İstediğiniz şey {name} hizmetine gider ve anahtarınızdan ücretlendirilir.
+
+the model it is set to
+ayarlı olduğu model
+
+choose a model below
+aşağıdan bir model seçin
+
+Its model
+Modeli
+
+Effort
+Çaba
+
+Higher is slower.
+Yüksek = yavaş.
+
+None ← Nada
+Yok
+
+Minimal
+En az
+
+Low
+Düşük
+
+High ← Alto
+Yüksek
+
+Very high
+Çok yüksek
+
+Maximum
+En yüksek
+
+Asking which it has…
+Hangilerinin olduğu soruluyor…
+
+Use “{typed}”
+“{typed}” kullan
+
+The one it is set to
+Ayarlı olan
+
+And {more} more: type to find them.
+Ve {more} daha: bulmak için yazın.
+
+Choose an AI
+Bir YZ seçin
+
+For what Lumbi can't do by itself.
+Lumbi'nin kendi başına yapamadıkları için.
+
+An early version: it can get things wrong, above all by voice.
+Erken bir sürüm: özellikle sesle yanlışlar yapabilir.
+
+Alpha
+Alfa
+
+Voice
+Ses
+
+Talk with Lumbi, and cut in when you like.
+Lumbi ile konuşun, istediğiniz zaman sözünü kesin.
+
+Artificial intelligence
+Yapay zeka
+
+With your plan, by its own program
+Planınızla, kendi programıyla
+
+With a key, paid by use
+Anahtarla, kullanıma göre ödenir
+
+Looking which are connected…
+Hangilerinin bağlı olduğu aranıyor…
+
+Lumbi needs its own sign-in to {name}, once.
+Lumbi bir kez {name} için kendi oturumunu ister.
+
+Begin it in Settings › Lumbi.
+Ayarlar › Lumbi'de başlatın.
+
+The one your PC already has is only looked at, to tell you its limits.
+Bilgisayarınızda zaten olan yalnızca sınırlarını size söylemek için bakılır.
+
+{name} for Lumbi
+Lumbi için {name}
+
+the one on this PC
+bu bilgisayardaki
+
+Open now
+Şimdi açık
+
+Go to {to}
+{to} konumuna git
+
+On this PC
+Bu bilgisayarda
+
+Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
+Kendi başına bir şey yapmaya kalkarsa Lumbi'yi durdurur. Söylenenler kendi geçmişinde kalabilir.
+
+There is a key already: use that one, or paste another.
+Zaten bir anahtar var: onu kullanın ya da başka birini yapıştırın.
+
+Paste an ordinary key. Windows keeps it in its Credential Manager.
+Sıradan bir anahtar yapıştırın. Windows bunu Kimlik Bilgileri Yöneticisinde saklar.
+
+{name} thinks for Lumbi
+{name} Lumbi için düşünür
+
+Use it
+Kullan
+
+Type your answer
+Yanıtınızı yazın
+
+Search the web for “{words}”? Google will see it.
+“{words}” için web'de arama yapılsın mı? Google bunu görecek.
+
+Lock this PC?
+Bu bilgisayar kilitlensin mi?
+
+Turn {what} on?
+{what} açılsın mı?
+
+Turn {what} off?
+{what} kapatılsın mı?
+
+Choose which model of {name} thinks for me, in Settings › Lumbi.
+Ayarlar › Lumbi'de {name} modellerinden hangisinin benim yerime düşüneceğini seçin.
+
+I'll look it up for you.
+Sizin için bakacağım.
+
+For which day?
+Hangi gün için?
+
+That was taking too many steps, and I've stopped. Ask me for it in parts.
+Çok fazla adım sürüyordu, durdum. Bunu parça parça isteyin.
+
+That was taking too long, and I've stopped. Try again, or ask me for it in parts.
+Çok uzun sürüyordu, durdum. Yeniden deneyin ya da parça parça isteyin.
+
+Try again, or choose another AI or model in Settings › Lumbi.
+Yeniden deneyin ya da Ayarlar › Lumbi'de başka bir YZ ya da model seçin.
+
+Choose another in Settings › Lumbi.
+Ayarlar › Lumbi'de başka birini seçin.
+
+{name} has no key.
+{name} anahtarı yok.
+
+Give it one in Settings › Lumbi.
+Ayarlar › Lumbi'den bir tane verin.
+
+{name} doesn't accept its key, or that model isn't for it.
+{name} anahtarını kabul etmiyor ya da o model onunla kullanılamaz.
+
+Change either in Settings › Lumbi.
+Ayarlar › Lumbi'de birini değiştirin.
+
+There is no credit left at {name}.
+{name} üzerinde kalan kredi yok.
+
+Add some on its website, or choose another AI in Settings › Lumbi.
+Web sitesinden ekleyin ya da Ayarlar › Lumbi'de başka bir YZ seçin.
+
+{name} doesn't have that model.
+{name} bu modele sahip değil.
+
+{name} is too busy, or your limit was reached.
+{name} çok meşgul ya da sınırınıza ulaşıldı.
+
+Try later, or choose another AI in Settings › Lumbi.
+Daha sonra deneyin ya da Ayarlar › Lumbi'de başka bir YZ seçin.
+
+{name} isn't running on this PC.
+{name} bu bilgisayarda açık değil.
+
+Open it and try again.
+Açın ve yeniden deneyin.
+
+I can't reach {name}.
+{name} ile bağlantı kuramıyorum.
+
+Check the connection and try again.
+Bağlantıyı kontrol edip yeniden deneyin.
+
+The command line of {name} isn't on this PC.
+{name} komut satırı bu bilgisayarda yok.
+
+Install it and sign in to it once.
+Yükleyin ve bir kez oturum açın.
+
+{name} isn't signed in on this PC.
+{name} bu bilgisayarda oturum açmamış.
+
+Open it, sign in and try again.
+Açın, oturum açın ve yeniden deneyin.
+
+{name} went for its own tools and not mine, so I stopped it.
+{name} kendi araçlarına yöneldi, benimkilere değil, bu yüzden durdurdum.
+
+{name} didn't answer as it should.
+{name} beklendiği gibi yanıt vermedi.
+
+Continue
+Devam et
+
+What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
+Orada bulduğum şey beklediğim gibi değildi, bu yüzden durdum. O pencereyi öne getirin ve yeniden deneyin.
+
+Flights
+Uçuşlar
+
+Where to?
+Nereye?
+
+There are three on Friday: the first leaves at 9:15.
+Cuma günü üç tane var: ilki 9:15'te kalkıyor.
+
+your AI
+YZ'niz
+
+Press Enter in {app}, with this written: “{holds}”?
+{app} içinde şu yazılıyken Enter'a basılsın mı: “{holds}”?
+
+Press Enter in {app}?
+{app} içinde Enter'a basılsın mı?
+
+Press a key on “{name}” in {app}?
+{app} içinde “{name}” tuşuna basılsın mı?
+
+Type this in {app}: “{text}”?
+{app} içine “{text}” yazılsın mı?
+
+Click there in {app}? I can't tell what it does.
+{app} içinde oraya tıklansın mı? Ne yaptığını söyleyemem.
+
+Press “{name}” in {app}?
+{app} içinde “{name}” basılsın mı?
+
+Their picture, or the names in them, go to {name}. Off, it asks in each task.
+Resimleri ya da içindeki adlar {name} hizmetine gider. Kapalıysa her görevde sorar.
+
+See your windows without asking
+Pencerelerinizi sormadan görün
+
+Let it work without asking at each step
+Her adımda sormadan çalışmasına izin verin
+
+It always asks before sending, buying, deleting, installing or signing in.
+Göndermeden, almadan, silmeden, yüklemeden ya da oturum açmadan önce hep sorar.
+
+1 step
+1 adım
+
+{many} steps
+{many} adım
+
+New chat
+Yeni sohbet
+
+Chats
+Sohbetler
+
+Esc to stop
+Durdurmak için Esc
+
+Delete?
+Silinsin mi?
+
+Delete chat
+Sohbeti sil
+
+Wait until Lumbi finishes
+Lumbi bitene kadar bekleyin
+
+There are no chats yet
+Henüz sohbet yok
+
+Delete all chats
+Tüm sohbetleri sil
+
+Press again to delete them all
+Hepsini silmek için yeniden basın
+
+Your chats are kept on this PC. You can delete them from Lumbi's panel.
+Sohbetleriniz bu bilgisayarda saklanır. Lumbi'nin panelinden silebilirsiniz.
+
+{before} steps before
+Önceki {before} adım
+
+Add to it, or change it
+Ekleyin ya da değiştirin
+
+I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
+Aynı şeyi tekrar tekrar yapıyordum, bu yüzden durdum. Bana başka bir yol söyleyin.
+
+you said something else
+başka bir şey söylediniz
+
+You add: “{words}”
+Eklediğiniz: “{words}”
+
+you took over
+kontrolü siz aldınız
+
+there is none
+yok
+
+the window
+pencere
+
+Waiting a moment
+Bir an bekliyorum
+
+Asking you
+Size soruyorum
+
+Seeing which windows are open
+Hangi pencerelerin açık olduğuna bakıyorum
+
+Opening {name} on monitor {n}
+{name} monitör {n} üzerinde açılıyor
+
+Bringing {app} to the front
+{app} öne getiriliyor
+
+Taking {app} to monitor {n}
+{app} monitör {n} üzerine taşınıyor
+
+Putting {app} on the left half
+{app} sol yarıya yerleştiriliyor
+
+Putting {app} on the right half
+{app} sağ yarıya yerleştiriliyor
+
+Putting {app} on the top half
+{app} üst yarıya yerleştiriliyor
+
+Putting {app} on the bottom half
+{app} alt yarıya yerleştiriliyor
+
+Maximizing {app}
+{app} büyütülüyor
+
+Restoring {app}
+{app} geri yükleniyor
+
+Minimizing {app}
+{app} küçültülüyor
+
+{place}, monitor {n}
+{place}, monitör {n}
+
+Looking at {app}
+{app} inceleniyor
+
+Looking for “{words}”
+“{words}” aranıyor
+
+Waiting for “{words}”
+“{words}” bekleniyor
+
+Clicking in {app}
+{app} içinde tıklanıyor
+
+Opening the menu of “{what}”
+“{what}” menüsü açılıyor
+
+Pointing at “{what}”
+“{what}” gösteriliyor
+
+Going to “{what}”
+“{what}” konumuna gidiliyor
+
+Pressing “{what}” in {app}
+{app} içinde “{what}” tuşuna basılıyor
+
+Dragging “{name}” to “{to}”
+“{name}” “{to}” konumuna sürükleniyor
+
+Dragging in {app}
+{app} içinde sürükleniyor
+
+Writing “{text}”
+“{text}” yazılıyor
+
+Pressing Enter
+Enter'a basılıyor
+
+Pressing a key
+Bir tuşa basılıyor
+
+Opening the search in {app}
+{app} içinde arama açılıyor
+
+Selecting it all
+Hepsi seçiliyor
+
+Copying it
+Kopyalanıyor
+
+Cutting it
+Kesiliyor
+
+Pasting it
+Yapıştırılıyor
+
+Undoing it
+Geri alınıyor
+
+Going to the address bar
+Adres çubuğuna gidiliyor
+
+Opening a tab
+Sekme açılıyor
+
+Changing tabs
+Sekme değiştiriliyor
+
+Going back
+Geri gidiliyor
+
+Going forward
+İleri gidiliyor
+
+Changing the zoom
+Yakınlaştırma değiştiriliyor
+
+Scrolling in {app}
+{app} içinde kaydırılıyor
+
+Sending it to {to}
+{to} kişisine gönderiliyor
+
+Going to {name}
+{name} konumuna gidiliyor
+
+Closing {name}
+{name} kapatılıyor
+
+Searching the web for “{words}”
+“{words}” web'de aranıyor
+
+Setting the volume
+Ses ayarlanıyor
+
+Setting the brightness
+Parlaklık ayarlanıyor
+
+Muting the sound
+Ses kapatılıyor
+
+Unmuting the sound
+Ses açılıyor
+
+Turning Do not disturb on
+Rahatsız Etmeyin açılıyor
+
+Turning Do not disturb off
+Rahatsız Etmeyin kapatılıyor
+
+Turning {what} on
+{what} açılıyor
+
+Turning {what} off
+{what} kapatılıyor
+
+Playing
+Oynatılıyor
+
+Pausing
+Duraklatılıyor
+
+Changing songs
+Şarkı değiştiriliyor
+
+Taking a screenshot
+Ekran görüntüsü alınıyor
+
+Locking the PC
+Bilgisayar kilitleniyor
+
+Showing the desktop
+Masaüstü gösteriliyor
+
+Starting a timer
+Zamanlayıcı başlatılıyor
+
+Opening Windows' settings
+Windows ayarları açılıyor
+
+it didn't come
+gelmedi
+
+not found
+bulunamadı
+
+it couldn't be done
+yapılamadı
+
+May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
+{app} görmeme izin verir misiniz? Bu pencerenin bir resmi ya da içindeki adlar, bu görev sırasında {mind} hizmetine gider. Uygunsa “Bir kez izin ver” düğmesine basın.
+
+Send this to {to} in {app}: “{holds}”?
+{app} içinde {to} kişisine “{holds}” gönderilsin mi?
+
+Press “{name}” in {app}, with this written: “{holds}”?
+{app} içinde şu yazılıyken “{name}” tuşuna basılsın mı: “{holds}”?
+
+Use a shortcut in {app}?
+{app} içinde bir kısayol kullanılsın mı?
+
+Turn the wheel over “{name}” in {app}? It may change what it is set to.
+{app} içinde “{name}” üzerinde tekerlek çevrilsin mi? Ayarlı olanı değiştirebilir.
+
+Drag “{name}” to “{to}” in {app}?
+{app} içinde “{name}” “{to}” konumuna sürüklensin mi?
+
+Drag that in {app}? It says it is for this: {what}.
+{app} içinde bunu sürükleyelim mi? Bunun için olduğunu söylüyor: {what}.
+
+Click there in {app}? It says it is this: {what}.
+{app} içinde oraya tıklansın mı? Bunun olduğunu söylüyor: {what}.
+
+I'll be there in 5 minutes
+5 dakikaya orada olacağım
+
+Message @Ana
+@Ana'ya mesaj
+
+Friends
+Arkadaşlar
+
+open Discord on monitor 2, find Ana and tell her: {message}
+open Discord on monitor 2, find Ana and tell her: {message}
+
+Open Discord
+Discord'u aç
+
+Take it to monitor 2
+Monitör 2'ye taşı
+
+Find Ana
+Ana'yı bul
+
+Write the message
+Mesajı yaz
+
+Discord is on monitor 2, and I've told Ana.
+Discord monitör 2'de ve Ana'ya söyledim.
+
+You took over, so I've paused.
+Kontrolü siz aldınız, bu yüzden duraklattım.
+
+# ---- What is new in a version
+
+What's new in lumbak {version}
+lumbak {version} sürümündeki yenilikler
+
+What's new
+Yenilikler
+
+What this version brings, and all that has changed.
+Bu sürümün getirdikleri ve değişen her şey.
+
+See
+Gör
+
+Highlights
+Öne çıkanlar
+
+All changes
+Tüm değişiklikler
+
+Got it
+Anladım
+
+See it in Settings
+Ayarlar'da görün
+
+See it on GitHub
+GitHub'da görün
+
+Passwords
+Parolalar
+
+Your Bitwarden, in the quick settings
+Bitwarden'ınız, hızlı ayarlarda
+
+Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
+Bir kullanıcıyı, bir parolayı ya da bir kodu bulun ve kopyalayın; güçlü yeni parolalar oluşturun. Windows Hello ile açılır ve kart olarak ekranda kalabilir.
+
+All your windows at a glance, with Win + Tab
+Win + Tab ile tüm pencereleriniz bir bakışta
+
+Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
+Her biri yerine uçar. Aradığınızı bulmak için yazın ya da başka bir masaüstüne geçin: hepsi altta, küçük boyutta.
+
+New mail tells you who and what
+Yeni posta kimden ve ne hakkında olduğunu söyler
+
+Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
+Bildiriminden okuyun, arşivleyin ya da silin. Oturum açmak için bir kod getirirse, çubukta büyük görünür; kopyalamak için bir düğmesi vardır.
+
+Eleven new templates for the Start menu
+Başlat menüsü için on bir yeni şablon
+
+From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
+Dar bir sütundan ekran genişliğinde bir hâle kadar. Uygulamalarınızı sıraya koymak için sürükleyin; birini diğerinin üstünde tutarak klasör oluşturun.
+
+What is left of each of your AI plans
+YZ planlarınızın her birinde kalan
+
+Connect the AIs you use on a page of their own, with more than one account of each if you have them.
+Kullandığınız YZ'leri kendi sayfasında bağlayın; sahipseniz her birinden birden fazla hesapla.
+
+Yours from the first minute
+İlk dakikadan itibaren sizin
+
+The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
+Windows görev çubuğuna sabitlenmiş uygulamalar aynı sırayla gelir. Dosya ve klasörleri de sabitleyin; yapılandırmanızı bir dosyayla başka bir bilgisayara taşıyın.
+
+Bookshop
+Kitapçı
+
+Town library
+Şehir kütüphanesi
+
+Master password
+Ana parola
+
+Open with Windows Hello
+Windows Hello ile aç
+
+Search
+Ara
+
+Password copied
+Parola kopyalandı
+
+Password
+Parola
+
+Code
+Kod
+
+lumbak is not affiliated with Bitwarden.
+lumbak, Bitwarden ile bağlantılı değildir.
+
+Trip to Lisbon
+Lizbon gezisi
+
+Meeting notes
+Toplantı notları
+
+Budget
+Bütçe
+
+Desktop {number}
+Masaüstü {number}
+
+2 new messages
+2 yeni mesaj
+
+Lunch on Friday?
+Cuma öğle yemeği?
+
+Your sign-in code
+Oturum açma kodunuz
+
+Travel
+Seyahat
+
+Photos
+Fotoğraflar
+
+Personal
+Kişisel
+
+72% left
+%72 kaldı
+
+31% left
+%31 kaldı
+
+88% left
+%88 kaldı
+
+Camera
+Kamera
+
+Maps
+Haritalar
+
+New
+Yeni
+
+Improved
+İyileştirildi
+
+Fixed
+Düzeltildi
+
+Colors
+Renkler
+
+The last option you changed made lumbak fail, so it has been undone
+Son değiştirdiğiniz seçenek lumbak'ın hata vermesine neden oldu, bu yüzden geri alındı
+
+Everything else is as you had it.
+Diğer her şey eskisi gibi.
+
+lumbak kept failing and has started with its basic options
+lumbak sürekli hata verdi ve temel seçeneklerle başladı
+
+Yours are still saved: they come back the next time it starts, unless you change something in Settings.
+Sizinkiler hâlâ kayıtlı: lumbak bir dahaki açılışta geri gelir; Ayarlar'da bir şey değiştirmediğiniz sürece.
+
+OK
+Tamam
+
+# ---- The settings' pages and their search
+
+The background, the accent, the corners and the font.
+Arka plan, vurgu, köşeler ve yazı tipi.
+
+Bar and apps
+Çubuk ve uygulamalar
+
+Where it is, when it shows and what is on it.
+Nerede olduğu, ne zaman göründüğü ve üzerinde ne olduğu.
+
+How new ones come, and where they stay.
+Yenilerinin nasıl geldiği ve nerede kaldığı.
+
+Clock and tray
+Saat ve tepsi
+
+The time, the calendar and the status panel.
+Saat, takvim ve durum paneli.
+
+Menus and assistant
+Menüler ve asistan
+
+Results
+Sonuçlar
+
+Enter opens the first one, Esc goes back.
+Enter ilkini açar, Esc geri döner.
+
+Search settings
+Ayar ara
+
+Nothing by that name
+Bu adda hiçbir şey yok
+
+Try another word.
+Başka bir kelime deneyin.
+
+Position
+Konum
+
+Screens
+Ekranlar
+
+Tray
+Tepsi
+
+This look doesn't show the music on the bar.
+Bu görünüm müziği çubukta göstermez.
+
+Show new ones
+Yenileri göster
+
+They come out of the bar for a few seconds.
+Birkaç saniyeliğine çubuktan çıkarlar.
+
+Over full-screen apps too
+Tam ekran uygulamaların üzerinde de
+
+With this look, new ones come as Windows' own banners.
+Bu görünümle yeniler Windows'un kendi bildirimleri olarak gelir.
+
+Where they are
+Nerede
+
+When the PC starts
+Bilgisayar açıldığında
+
+Bring back the apps you had open
+Açık olan uygulamalarınızı geri getirin
+
+It asks you first. Only which apps and where they were is saved.
+Önce sizi sorar. Yalnızca hangi uygulamaların ve nerede olduklarının kaydı tutulur.
+
+General
+Genel
+
+Version and updates
+Sürüm ve güncelleştirmeler
+
+Win+N opens them there too.
+Win+N ile de oraya açılır.
+
+# ---- The mail, in the quick settings
+
+Your last messages and how many are unread.
+Son mesajlarınız ve kaç tanesinin okunmadığı.
+
+Mail
+Posta
+
+Mailboxes
+Posta kutuları
+
+Add a mailbox
+Posta kutusu ekle
+
+No date
+Tarih yok
+
+(No subject)
+(Konu yok)
+
+Today
+Bugün
+
+Password refused. Click here to paste a new one.
+Parola reddedildi. Yenisini yapıştırmak için buraya tıklayın.
+
+Last read at {time}
+Son okuma: {time}
+
+Not read yet
+Henüz okunmadı
+
+That isn't a whole address. Write it like name@example.com.
+Bu tam bir adres değil. name@example.com biçiminde yazın.
+
+That isn't the name of a server. Write it like imap.example.com.
+Bu bir sunucu adı değil. imap.example.com biçiminde yazın.
+
+Outlook, Hotmail and Microsoft 365 can't be added yet: they only let in programs registered with Microsoft.
+Outlook, Hotmail ve Microsoft 365 henüz eklenemiyor: yalnızca Microsoft'a kayıtlı programlara izin veriyorlar.
+
+Microsoft wants you to sign in again. Click here.
+Microsoft yeniden oturum açmanızı istiyor. Buraya tıklayın.
+
+The sign-in with Microsoft is over. Sign in again.
+Microsoft ile oturum açma sona erdi. Yeniden oturum açın.
+
+Microsoft gave no permission. If you didn't say no, your organization may have to approve lumbak first.
+Microsoft izin vermedi. Siz reddetmediyseniz, kuruluşunuzun önce lumbak'ı onaylaması gerekebilir.
+
+The mailbox didn't open. Check that IMAP is on in it, and that you signed in with this same address.
+Posta kutusu açılmadı. IMAP'ın açık olduğunu ve bu adresle oturum açtığınızı denetleyin.
+
+You sign in on Microsoft's page, in your browser. First turn on IMAP in Outlook on the web: Settings > Mail > Forwarding and IMAP.
+Tarayıcınızda Microsoft'un sayfasında oturum açın. Önce web'deki Outlook'ta IMAP'ı açın: Ayarlar > Posta > İletme ve IMAP.
+
+You sign in on Microsoft's page, in your browser. Your organization may have to approve lumbak first.
+Tarayıcınızda Microsoft'un sayfasında oturum açın. Kuruluşunuzun önce lumbak'ı onaylaması gerekebilir.
+
+Sign in with Microsoft
+Microsoft ile oturum aç
+
+Waiting for Microsoft…
+Microsoft bekleniyor…
+
+Done. You can close this page and go back to lumbak.
+Tamamlandı. Bu sayfayı kapatıp lumbak'a dönebilirsiniz.
+
+Microsoft didn't let lumbak in. Close this page and go back to lumbak to see why.
+Microsoft lumbak'ı içeri almadı. Nedenini görmek için bu sayfayı kapatıp lumbak'a dönün.
+
+lumbak didn't find its server. Write it here: your provider's help has it, as IMAP.
+lumbak sunucusunu bulamadı. Buraya yazın: bu bilgi sağlayıcınızın yardımında IMAP olarak yer alır.
+
+Its server doesn't answer. Check your connection and try again.
+Sunucusu yanıt vermiyor. Bağlantınızı kontrol edip yeniden deneyin.
+
+The server couldn't prove who it is, so your password wasn't sent. Check its name, or try on another network.
+Sunucu kim olduğunu kanıtlayamadı, bu yüzden parolanız gönderilmedi. Adını kontrol edin ya da başka bir ağda deneyin.
+
+The address or the password was refused. Paste it again, or make a new one.
+Adres ya da parola reddedildi. Yeniden yapıştırın ya da yenisini oluşturun.
+
+Its server is busy. Try again in a few minutes.
+Sunucusu meşgul. Birkaç dakika içinde yeniden deneyin.
+
+Its server answered something lumbak doesn't understand. Try again later.
+Sunucusu lumbak'ın anlamadığı bir yanıt verdi. Daha sonra yeniden deneyin.
+
+Windows didn't keep what opens the mailbox. Try again.
+Windows posta kutusunu açan şeyi saklayamadı. Yeniden deneyin.
+
+Unread
+Okunmamış
+
+{} can't be read
+{} okunamıyor
+
+{} mailboxes can't be read
+{} posta kutusu okunamıyor
+
+You have read them all.
+Hepsini okudunuz.
+
+There are no messages.
+Mesaj yok.
+
+And {more} more unread, on its page
+Sayfasında {more} okunmamış daha
+
+Press again to take it away, and its password with it.
+Kaldırmak için yeniden basın; parolası da onunla birlikte gider.
+
+Windows kept its password: delete it in Windows' Credential Manager.
+Windows parolasını sakladı: Windows Kimlik Bilgileri Yöneticisinden silin.
+
+See your last messages here
+Son mesajlarınızı burada görün
+
+lumbak only reads, and changes nothing. The password stays in Windows, on this PC.
+lumbak yalnızca okur, hiçbir şeyi değiştirmez. Parola Windows'ta, bu bilgisayarda kalır.
+
+Message
+Mesaj
+
+To {}
+Kime: {}
+
+Its server wouldn't do that. Do it in the mailbox's own page.
+Sunucusu bunu yapmak istemedi. Posta kutunuzun kendi sayfasından yapın.
+
+Attachments
+Ekler
+
+No name
+Adsız
+
+Try again
+Yeniden dene
+
+The message is too long to tell all it has.
+İleti, sahip olduğu her şeyi söylemek için çok uzun.
+
+There is no text in this message that can be shown here.
+Bu iletide burada gösterilebilecek metin yok.
+
+The message goes on, but no more of it is shown here.
+İleti devam ediyor, ama burada daha fazlası gösterilmiyor.
+
+This message isn't in the mailbox any more.
+Bu ileti artık posta kutusunda yok.
+
+{name} asks for a password made only for lumbak. Create it on its page and paste it here.
+{name} yalnızca lumbak için yapılmış bir parola istiyor. Sayfasında oluşturun ve buraya yapıştırın.
+
+It is your usual {name} password. First let other programs read your mail: its page says how.
+Bu, her zamanki {name} parolanız. Önce diğer programların postanızı okumasına izin verin: sayfası nasıl yapılacağını söyler.
+
+Open the page again
+Sayfayı yeniden aç
+
+Open the {name} page
+{name} sayfasını aç
+
+lumbak will look for its server.
+lumbak sunucusunu arayacak.
+
+Connecting…
+Bağlanıyor…
+
+Your e-mail address
+E-posta adresiniz
+
+Its server, like imap.example.com
+Sunucusu, örneğin imap.example.com
+
+Paste the password here
+Parolayı buraya yapıştırın
+
+Font
+Yazı tipi
+
+Of the bar, its panels and these settings. Segoe UI is Windows' own.
+Çubuğun, panellerinin ve bu ayarların. Segoe UI, Windows'unkidir.
+
+Theme
+Tema
+
+Darkness
+Koyuluk
+
+What it shows
+Neyi gösterir
+
+The first is the theme's own.
+İlki temanın kendisine ait.
+
+Unlock the taskbar
+Görev çubuğunun kilidini aç
+
+Choose
+Seç
+
+Weak signal
+Zayıf sinyal
+
+Good signal
+İyi sinyal
+
+Excellent signal
+Mükemmel sinyal
+
+No Internet
+İnternet yok
+
+Nothing connected
+Hiçbir şey bağlı değil
+
+{first}, {second} and {more} more
+{first}, {second} ve {more} daha
+
+charging
+şarj oluyor
+
+plugged in
+takılı
+
+Nothing new
+Yeni bir şey yok
+
+1 note
+1 not
+
+{many} notes
+{many} not
+
+# ---- What a wide tile says under its name: switches and Windows' pages
+
+On · only alarms and priority
+Açık · yalnızca alarmlar ve öncelikli
+
+Off · all notifications show
+Kapalı · tüm bildirimler görünür
+
+Hides notification pop-ups
+Bildirim açılır pencerelerini gizler
+
+Fewer alerts
+Daha az uyarı
+
+On · Windows and apps in dark
+Açık · Windows ve uygulamalar koyu
+
+Off · Windows and apps in light
+Kapalı · Windows ve uygulamalar açık
+
+Dark colours for Windows and apps
+Windows ve uygulamalar için koyu renkler
+
+Dark colours
+Koyu renkler
+
+On · the screen stays on
+Açık · ekran açık kalır
+
+Off · sleeps as usual
+Kapalı · her zamanki gibi uyur
+
+Warmer colours, easier at night
+Daha sıcak renkler, gece daha rahat
+
+Warm colours
+Sıcak renkler
+
+Makes the battery last longer
+Pilin daha uzun gitmesini sağlar
+
+Uses less
+Daha az kullanır
+
+{n}% battery · saves power
+{n}% pil · enerji tasarrufu
+
+Turns Wi-Fi and Bluetooth off
+Wi-Fi ve Bluetooth'u kapatır
+
+Radios off
+Radyolar kapalı
+
+Shares your Internet over Wi-Fi
+İnternetinizi Wi-Fi üzerinden paylaşır
+
+For sharing
+Paylaşım için
+
+Part of the screen · Win+Shift+S
+Ekranın bir parçası · Win+Shift+S
+
+Click a colour, copy its code
+Bir renge tıklayın, kodunu kopyalayın
+
+Copies code
+Kod kopyalar
+
+Your screen on a TV · Win+K
+Ekranınız bir TV'de · Win+K
+
+Duplicate or extend · Win+P
+Çoğalt ya da genişlet · Win+P
+
+Text size, contrast, zoom · Win+U
+Metin boyutu, kontrast, yakınlaştırma · Win+U
+
+Text, zoom
+Metin, yakınlaştırma
+
+Live captions · Win+Ctrl+L
+Canlı altyazılar · Win+Ctrl+L
+
+Send to your phone and nearby PCs
+Telefonunuza ve yakındaki bilgisayarlara gönderin
+
+To nearby PCs
+Yakındaki bilgisayarlara
+
+Liquid bends what is behind at its edges and glows with its colors.
+Sıvı, arkasındakini kenarlarında büker ve renkleriyle parlar.
+
+Light that follows the mouse
+Fareyi izleyen ışık
+
+With Liquid, the edge also shines where you point.
+Sıvı ile kenar, işaret ettiğiniz yerde de parlar.
+
+Edit the menu
+Menüyü düzenle
+
+Apps
+Uygulamalar
+
+Files
+Dosyalar
+
+Memory, disk
+Bellek, disk
+
+As you left it
+Bıraktığınız gibi
+
+lumbak's own menu
+lumbak'ın kendi menüsü
+
+Apps, calendar and music
+Uygulamalar, takvim ve müzik
+
+Your apps and the day
+Uygulamalarınız ve gün
+
+All apps, files and folders
+Tüm uygulamalar, dosyalar ve klasörler
+
+Calendar, to do and notifications
+Takvim, yapılacaklar ve bildirimler
+
+To do, files and folders
+Yapılacaklar, dosyalar ve klasörler
+
+A timer, to do and music
+Zamanlayıcı, yapılacaklar ve müzik
+
+Music and volume
+Müzik ve ses
+
+Load, volume, disk and peripherals
+Yük, ses, disk ve çevre birimleri
+
+AI usage, load and files
+YZ kullanımı, yük ve dosyalar
+
+Compact
+Kompakt
+
+Column
+Sütun
+
+Launcher
+Başlatıcı
+
+Planner
+Planlayıcı
+
+Study
+Çalışma
+
+Games
+Oyunlar
+
+Dashboard
+Gösterge paneli
+
+Panorama
+Panorama
+
+Your apps and nothing else
+Uygulamalarınız ve başka bir şey yok
+
+Small: apps, the day and the week
+Küçük: uygulamalar, gün ve hafta
+
+Narrow, with all the apps in a list
+Dar, tüm uygulamalar bir listede
+
+All the apps, side by side
+Tüm uygulamalar yan yana
+
+Recent files and your folders
+Son dosyalar ve klasörleriniz
+
+The month, to do and notifications
+Ay, yapılacaklar ve bildirimler
+
+A timer, to do and your files
+Zamanlayıcı, yapılacaklar ve dosyalarınız
+
+The song and how loud each app is
+Şarkı ve her uygulamanın ses seviyesi
+
+Load, volume and peripherals
+Yük, ses ve çevre birimleri
+
+Wide, with a bit of everything
+Geniş, her şeyden biraz
+
+Low and very wide
+Alçak ve çok geniş
+
+Blur
+Bulanıklık
+
+How blurred what is behind looks.
+Arkasındakinin ne kadar bulanık göründüğü.
+
+Esc or the right button leaves it.
+Esc ya da sağ düğme çıkarır.
+
+Edit quick settings
+Hızlı ayarları düzenle
+
+Next message
+Sonraki mesaj
+
+Previous message
+Önceki mesaj
+
+Mark as read
+Okundu olarak işaretle
+
+Mark as unread
+Okunmadı olarak işaretle
+
+Archive
+Arşivle
+
+# ---- What came later
+
+1 notification
+1 bildirim
+
+On
+Açık
+
+Off
+Kapalı
+
+No providers
+Sağlayıcı yok
+
+None found
+Bulunamadı
+
+The master password isn't kept: it is only asked for to open your vault.
+Ana parola saklanmaz: yalnızca kasanızı açmak için sorulur.
+
+If at work you open Bitwarden with your company's account, like Microsoft's (SSO).
+İşte Bitwarden'ı şirket hesabınızla açıyorsanız, Microsoft'unki gibi (SSO).
+
+Sign in with your company
+Şirketinizle giriş yapın
+
+Bitwarden wants you to sign in again. Until then your passwords go on opening here, as they were.
+Bitwarden yeniden oturum açmanızı istiyor. O zamana kadar parolalarınız buradaki gibi açılmaya devam eder.
+
+Signing in…
+Oturum açılıyor…
+
+Your company let you in. Your vault is being brought.
+Şirketiniz sizi içeri aldı. Kasanız getiriliyor.
+
+Go on in your browser
+Tarayıcınızda devam edin
+
+Sign in there with your company's account. When you finish, this goes on by itself. If you close it, it waits for you.
+Orada şirket hesabınızla oturum açın. Bitirdiğinizde bu kendiliğinden devam eder. Kapatırsanız sizi bekler.
+
+Opening…
+Açılıyor…
+
+Yes, it was me
+Evet, bendim
+
+Your company let you in. Now your master password, which opens the vault. It isn't kept or sent.
+Şirketiniz sizi içeri aldı. Şimdi kasayı açan ana parolanız. Saklanmaz ya da gönderilmez.
+
+This is longer than Bitwarden takes.
+Bu, Bitwarden'ın kabul ettiğinden uzun.
+
+It needs a name.
+Bir ad gerekli.
+
+That's more than can be kept in one. Take some away.
+Bu, tek birinde tutulabilecekten fazla. Bazılarını çıkarın.
+
+No codes come out of this. Paste the key, or the address that starts with otpauth://
+Bundan kod çıkmaz. Anahtarı ya da otpauth:// ile başlayan adresi yapıştırın.
+
+Write the month as a number, from 1 to 12.
+Ayı 1 ile 12 arasında bir sayıyla yazın.
+
+Leave without saving? What you changed will be lost.
+Kaydetmeden çıkılsın mı? Değiştirdikleriniz kaybolur.
+
+Leave without saving? What you wrote will be lost.
+Kaydetmeden çıkılsın mı? Yazdıklarınız kaybolur.
+
+This was changed somewhere else too, so nothing was saved yet. Both changes are together here: look at them and save.
+Bu başka bir yerde de değiştirildi, bu yüzden henüz hiçbir şey kaydedilmedi. İki değişiklik burada birlikte: bakın ve kaydedin.
+
+This was changed somewhere else too, so nothing was saved yet. Under each field is what Bitwarden has now. Save to keep yours.
+Bu başka bir yerde de değiştirildi, bu yüzden henüz hiçbir şey kaydedilmedi. Her alanın altında Bitwarden'da şu an ne olduğu var. Sizinkini tutmak için kaydedin.
+
+This isn't in your vault any more. You can save what you wrote as a new one.
+Bu artık kasanızda yok. Yazdığınızı yeni bir öğe olarak kaydedebilirsiniz.
+
+This one asks for the master password again.
+Bu, ana parolayı yeniden istiyor.
+
+Bitwarden doesn't answer, so nothing was saved. What you wrote stays here: try again.
+Bitwarden yanıt vermiyor, bu yüzden hiçbir şey kaydedilmedi. Yazdıklarınız burada kalır: yeniden deneyin.
+
+Bitwarden asks to wait a minute, and nothing was saved. What you wrote stays here.
+Bitwarden bir dakika beklemenizi istiyor, hiçbir şey kaydedilmedi. Yazdıklarınız burada kalır.
+
+Your vault is about to lock, and what isn't saved goes with it.
+Kasanız kilitlenmek üzere ve kaydedilmemiş olan onunla gider.
+
+Don't save
+Kaydetme
+
+Keep writing
+Yazmaya devam et
+
+Save as new
+Yeni olarak kaydet
+
+Save
+Kaydet
+
+Use that one
+Bunu kullan
+
+The websites changed in Bitwarden too
+Web siteleri de Bitwarden'da değişti
+
+These changed in Bitwarden too
+Bunlar da Bitwarden'da değişti
+
+In Bitwarden it's now another one
+Bitwarden'da şimdi başka bir tane
+
+In Bitwarden it's now empty
+Bitwarden'da şimdi boş
+
+In Bitwarden now: 
+Bitwarden'da şu an:
+
+One made for you
+Sizin için oluşturulan
+
+Name
+Ad
+
+Its key, or an otpauth:// address
+Anahtarı ya da bir otpauth:// adresi
+
+Website
+Web sitesi
+
+Add a website
+Web sitesi ekle
+
+What it is called
+Adı
+
+What it says
+İçeriği
+
+Add a field
+Alan ekle
+
+Text
+Metin
+
+Yes or no
+Evet ya da hayır
+
+No folder
+Klasör yok
+
+Favourite
+Favori
+
+Ask for the master password again
+Ana parolayı yeniden sor
+
+Field
+Alan
+
+Longer
+Daha uzun
+
+Shorter
+Daha kısa
+
+One more
+Bir tane daha
+
+One less
+Bir tane eksik
+
+Passphrase
+Parola cümlesi
+
+Username
+Kullanıcı adı
+
+Write your address, and each site gets one of its own that still reaches you.
+Adresinizi yazın; her site, size hâlâ ulaşan kendi adresini alır.
+
+Write a domain of yours that takes the mail of any name.
+Herhangi bir adın postasını alan kendi alan adınızı yazın.
+
+Windows gives nothing random now. Try again.
+Windows şu an rastgele hiçbir şey vermiyor. Yeniden deneyin.
+
+Another one
+Başka bir tane
+
+Digits, at least
+En az rakam
+
+Symbols, at least
+En az sembol
+
+Leave out 0 O 1 l I
+0 O 1 l I harflerini kullanma
+
+Words
+Kelime
+
+Capitals
+Büyük harf
+
+A digit in it
+İçinde bir rakam
+
+A word
+Bir kelime
+
+Your e-mail
+E-postanız
+
+Your domain
+Alan adınız
+
+Digits after it
+Sonuna rakamlar
+
+Weak: make it longer
+Zayıf: daha uzun yapın
+
+Fair: longer is better
+Orta: uzun olan daha iyi
+
+Strong
+Güçlü
+
+Very strong
+Çok güçlü
+
+Cut
+Kes
+
+Paste
+Yapıştır
+
+Select all
+Tümünü seç
+
+Show
+Göster
+
+Make a password…
+Parola oluştur…
+
+Remove this website
+Bu web sitesini kaldır
+
+Remove this field
+Bu alanı kaldır
+
+Copy user
+Kullanıcıyı kopyala
+
+Copy password
+Parolayı kopyala
+
+Copy code
+Kodu kopyala
+
+Copy “
+“
+
+”
+” kopyala
+
+Copy notes
+Notları kopyala
+
+Take out of the bin
+Çöp kutusundan çıkar
+
+Edit
+Düzenle
+
+Take out of favourites
+Favorilerden çıkar
+
+Add to favourites
+Favorilere ekle
+
+Move to a folder…
+Klasöre taşı…
+
+Move to the bin
+Çöp kutusuna taşı
+
+Open the website
+Web sitesini aç
+
+Open 
+Aç
+
+Show details
+Ayrıntıları göster
+
+In the bin
+Çöp kutusunda
+
+Back from the bin
+Çöp kutusundan geri alındı
+
+Moved
+Taşındı
+
+In your favourites
+Favorilerinizde
+
+Not a favourite any more
+Artık favori değil
+
+Folder made
+Klasör oluşturuldu
+
+Folder renamed
+Klasörün adı değiştirildi
+
+Login
+Giriş
+
+Card
+Kart
+
+Identity
+Kimlik
+
+Note
+Not
+
+Create
+Oluştur
+
+New folder
+Yeni klasör
+
+Its passkey stays as it is. Only your browser can use it.
+Geçiş anahtarı olduğu gibi kalır. Yalnızca tarayıcınız kullanabilir.
+
+It has a file, which stays as it is. Open it in Bitwarden.
+Bir dosyası var, olduğu gibi kalır. Bitwarden'da açın.
+
+It has {n} files, which stay as they are. Open them in Bitwarden.
+{n} dosyası var, olduğu gibi kalır. Bitwarden'da açın.
+
+Some of its fields can only be changed in Bitwarden. They stay as they are.
+Bazı alanları yalnızca Bitwarden'da değiştirilebilir. Olduğu gibi kalırlar.
+
+Bin ({many})
+Çöp kutusu ({many})
+
+It is in the bin. To delete it for good, or to empty the bin, go to Bitwarden's app or website.
+Çöp kutusunda. Kalıcı olarak silmek ya da çöp kutusunu boşaltmak için Bitwarden'ın uygulamasına ya da web sitesine gidin.
+
+SSH keys are made and changed in Bitwarden's app or website.
+SSH anahtarları Bitwarden'ın uygulamasında ya da web sitesinde oluşturulur ve değiştirilir.
+
+Bitwarden keeps this one in a newer way. It can be changed in its app or website.
+Bitwarden bunu daha yeni bir yolla saklar. Uygulamasında ya da web sitesinde değiştirilebilir.
+
+Your organisation lets you see it, but not change it.
+Kuruluşunuz bunu görmenize izin verir, ama değiştirmenize izin vermez.
+
+It has something lumbak doesn't know how to keep, so it isn't changed here. Use Bitwarden's app or website.
+lumbak'ın nasıl saklayacağını bilmediği bir şeyi var, bu yüzden burada değiştirilmez. Bitwarden'ın uygulamasını ya da web sitesini kullanın.
+
+Take it out of the bin
+Çöp kutusundan çıkar
+
+Search by name, user or website
+Ad, kullanıcı ya da site ara
+
+Your server, like vault.example.com
+Sunucunuz, örneğin vault.example.com
+
+The code
+Kod
+
+Your domain, like example.com
+Alan adınız, örneğin example.com
+
+The address or the master password isn't that one.
+Adres ya da ana parola o değil.
+
+That's not it
+Bu değil
+
+That isn't the name of a server. Write it like vault.example.com.
+Bu bir sunucu adı değil. vault.example.com biçiminde yazın.
+
+Bitwarden doesn't answer. Check your connection and try again.
+Bitwarden yanıt vermiyor. Bağlantınızı kontrol edip yeniden deneyin.
+
+Bitwarden asks to wait a minute.
+Bitwarden bir dakika beklemenizi istiyor.
+
+Bitwarden has changed something. Your copy still opens; look for an update of lumbak.
+Bitwarden bir şeyi değiştirdi. Kopyanız hâlâ açılıyor; lumbak güncellemesine bakın.
+
+Bitwarden has changed something. Look for an update of lumbak.
+Bitwarden bir şeyi değiştirdi. lumbak güncellemesine bakın.
+
+This account has no master password, and without it lumbak can't open the vault. If you can set one on Bitwarden's page, do it and try again.
+Bu hesapta ana parola yok ve onsuz lumbak kasayı açamaz. Bitwarden'ın sayfasında bir tane belirleyebiliyorsanız, yapın ve yeniden deneyin.
+
+This account has no master password: it opens on the devices your company trusts, and lumbak can't open those yet.
+Bu hesapta ana parola yok: şirketinizin güvendiği aygıtlarda açılır ve lumbak bunları henüz açamaz.
+
+This account has no master password: your company keeps its key (Key Connector), and lumbak can't open those yet.
+Bu hesapta ana parola yok: anahtarını şirketiniz tutar (Key Connector), lumbak bunları henüz açamaz.
+
+This account isn't signed in to with a password, but through your company.
+Bu hesapta parolayla değil, şirketiniz üzerinden oturum açılır.
+
+On your company's page you signed in with another account. Try again with this one.
+Şirketinizin sayfasında başka bir hesapla oturum açtınız. Bunu kullanarak yeniden deneyin.
+
+Your company's page didn't let lumbak in. Try again, or ask whoever runs your Bitwarden.
+Şirketinizin sayfası lumbak'ı içeri almadı. Yeniden deneyin ya da Bitwarden'ınızı yöneten kişiye sorun.
+
+Too long went by, and it isn't waited for any more. Start again.
+Çok uzun zaman geçti, artık beklenmiyor. Baştan başlayın.
+
+Other programs have what the browser comes back by (ports 8065 to 8070). Close one of them and try again.
+Tarayıcının döndüğü bağlantı noktalarını (8065 ile 8070) başka programlar kullanıyor. Birini kapatıp yeniden deneyin.
+
+Windows Hello wasn't turned on. You can try again.
+Windows Hello açılmadı. Yeniden deneyebilirsiniz.
+
+Bitwarden no longer protects your password as it did. If you changed your account's security yourself, write it again to go on. If not, don't.
+Bitwarden parolanızı eskisi gibi korumuyor. Hesabınızın güvenliğini kendiniz değiştirdiyseniz, devam etmek için yeniden yazın. Değiştirmediyseniz yapmayın.
+
+Windows Hello didn't open it. Write your master password.
+Windows Hello açmadı. Ana parolanızı yazın.
+
+What is kept on this PC doesn't open. Forget it and connect it again.
+Bu bilgisayarda saklananlar açılmıyor. Unutun ve yeniden bağlayın.
+
+That account is here already. Go back and open it.
+Bu hesap zaten burada. Geri dönüp açın.
+
+Windows doesn't tell lumbak yet when it locks, so nothing is opened. Try again in a moment.
+Windows kilitlendiğinde lumbak'a henüz bilgi vermiyor, bu yüzden hiçbir şey açılmıyor. Birazdan yeniden deneyin.
+
+This was changed somewhere else, so nothing was saved. Look at it as it is now.
+Bu başka bir yerde değiştirildi, bu yüzden hiçbir şey kaydedilmedi. Şu an olduğu gibi bakın.
+
+This can't be edited here. Nothing was changed.
+Bu burada düzenlenemez. Hiçbir şey değiştirilmedi.
+
+Bitwarden doesn't take it like this. Nothing was saved.
+Bitwarden bunu böyle kabul etmiyor. Hiçbir şey kaydedilmedi.
+
+This isn't in your vault any more.
+Bu artık kasanızda yok.
+
+Bitwarden didn't answer, and it may be saved or not. Save it again when there is a connection.
+Bitwarden yanıt vermedi ve kaydedilmiş ya da kaydedilmemiş olabilir. Bağlantı olduğunda yeniden kaydedin.
+
+Bitwarden wants you to sign in again first.
+Bitwarden önce yeniden oturum açmanızı istiyor.
+
+Write your master password first.
+Önce ana parolanızı yazın.
+
+today
+bugün
+
+yesterday
+dün
+
+As it was {day}, {time}
+{day}, {time} itibarıyla böyleydi
+
+Updated {day}, {time}
+Güncellendi: {day}, {time}
+
+Cardholder
+Kart sahibi
+
+User
+Kullanıcı
+
+Code key
+Kod anahtarı
+
+Number
+Numara
+
+Expiry month
+Son kullanma ayı
+
+Expiry year
+Son kullanma yılı
+
+Security code
+Güvenlik kodu
+
+Brand
+Marka
+
+First name
+Ad
+
+Middle name
+İkinci ad
+
+Last name
+Soyad
+
+Company
+Şirket
+
+E-mail
+E-posta
+
+Phone
+Telefon
+
+Address
+Adres
+
+Address 2
+Adres 2
+
+Address 3
+Adres 3
+
+City
+Şehir
+
+State
+Eyalet
+
+Postal code
+Posta kodu
+
+Country
+Ülke
+
+Social security number
+Sosyal güvenlik numarası
+
+Passport number
+Pasaport numarası
+
+Licence number
+Ehliyet numarası
+
+Private key
+Özel anahtar
+
+Public key
+Genel anahtar
+
+Fingerprint
+Parmak izi
+
+User copied
+Kullanıcı kopyalandı
+
+Code copied
+Kod kopyalandı
+
+Updating…
+Güncelleniyor…
+
+{name} is locked
+{name} kilitli
+
+Sign in to {name} again
+{name} için yeniden oturum aç
+
+Open it with Windows Hello next time?
+Bir dahaki sefere Windows Hello ile açılsın mı?
+
+Not now
+Şimdi değil
+
+There is nothing in it.
+İçinde hiçbir şey yok.
+
+There is nothing here.
+Burada hiçbir şey yok.
+
+Nothing is found.
+Hiçbir şey bulunamadı.
+
+New “{query}”
+“{query}” oluştur
+
+Used lately
+Son zamanlarda kullanılan
+
+Favourites
+Favoriler
+
+Can't be read here
+Burada okunamaz
+
+Find and copy your passwords here
+Parolalarınızı burada bulun ve kopyalayın
+
+Your vault only changes when you press Save.
+Kasanız yalnızca Kaydet'e bastığınızda değişir.
+
+lumbak can't do your second step. Use your API key: it is on Bitwarden's page, in Settings, Security, Keys.
+lumbak ikinci adımınızı yapamaz. API anahtarınızı kullanın: Bitwarden'ın sayfasında, Ayarlar, Güvenlik, Anahtarlar bölümünde.
+
+We've asked Bitwarden to mail you a code.
+Bitwarden'dan size e-posta ile bir kod göndermesini istedik.
+
+Bitwarden doesn't know this PC yet and has mailed you a code.
+Bitwarden bu bilgisayarı henüz tanımıyor ve size e-posta ile bir kod gönderdi.
+
+Touch your YubiKey.
+YubiKey'inize dokunun.
+
+Write the code of your authenticator app.
+Kimlik doğrulama uygulamanızın kodunu yazın.
+
+Open Bitwarden's page
+Bitwarden sayfasını aç
+
+Looking…
+Bakılıyor…
+
+My server
+Sunucum
+
+SSH key
+SSH anahtarı
+
+It has a passkey, which only your browser can use.
+Yalnızca tarayıcınızın kullanabildiği bir geçiş anahtarı var.
+
+It has files, which you can open in Bitwarden.
+Bitwarden'da açabileceğiniz dosyaları var.
+
+Locked
+Kilitli
+
+Press again to forget it
+Unutmak için yeniden basın
+
+Forget it on this PC
+Bu bilgisayardan unut
+
+Connect another one
+Bir tane daha bağlayın
+
+Logins
+Girişler
+
+Cards
+Kartlar
+
+Identities
+Kimlikler
+
+Keys
+Anahtarlar
+
+Bin
+Çöp kutusu
+
+Choose an entry to see it here.
+Burada görmek için bir öğe seçin.
+
+Organisations
+Kuruluşlar
+
+Show or hide
+Göster ya da gizle
+
+Make a password
+Parola oluştur
+
+New entry
+Yeni öğe
+
+Update now
+Şimdi güncelle
+
+Your managers
+Yöneticileriniz
+
+Bigger or smaller
+Daha büyük ya da daha küçük
+
+Half done
+Yarım
+
+New card
+Yeni kart
+
+New identity
+Yeni kimlik
+
+New login
+Yeni giriş
+
+Move to a folder
+Klasöre taşı
+
+Make a new one
+Yeni bir tane oluşturun
+
+API key
+API anahtarı
+
+Available networks
+Kullanılabilir ağlar
+
+Network settings
+Ağ ayarları
+
+Bluetooth settings
+Bluetooth ayarları
+
+Sound settings
+Ses ayarları
+
+Power settings
+Güç ayarları
+
+Quiet
+Rahatsız Etmeyin
+
+Dark
+Koyu
+
+Keep awake
+Uyanık tut
+
+Night light
+Gece ışığı
+
+Saver
+Tasarruf
+
+Airplane
+Uçak modu
+
+Hotspot
+Mobil etkin nokta
+
+Screenshot
+Ekran görüntüsü
+
+Pick colour
+Renk seç
+
+Cast
+Yansıt
+
+Accessibility
+Erişilebilirlik
+
+Captions
+Altyazılar
+
+Sharing
+Paylaşım
+
+Efficiency
+Verimlilik
+
+devices
+aygıtlar
+
+Volume mixer
+Ses karıştırıcısı
+
+99+ unread
+99+ okunmamış
+
+Copy the code
+Kodu kopyala
+
+{is}. Also in the panel, with its pencil.
+{is}. Panelde de, kalemiyle.
+
+Opens Windows' own panel.
+Windows'un kendi panelini açar.
+
+Opens its Windows settings. Only with a battery.
+Windows ayarlarını açar. Yalnızca pille.
+
+Opens its Windows settings. Only with Wi-Fi or Bluetooth.
+Windows ayarlarını açar. Yalnızca Wi-Fi ya da Bluetooth ile.
+
+Opens its Windows settings. Only with Wi-Fi.
+Windows ayarlarını açar. Yalnızca Wi-Fi ile.
+
+Opens Windows' settings.
+Windows ayarlarını açar.
+
+Finds and copies the passwords of your Bitwarden.
+Bitwarden'ınızdaki parolaları bulur ve kopyalar.
+
+Wide tiles
+Geniş karolar
+
+Sliders
+Kaydırıcılar
+
+Small tiles
+Küçük karolar
+
+Quick switches and shortcuts, four in a row.
+Hızlı geçişler ve kısayollar, satır başına dört.
+
+Status panel
+Durum paneli
+
+With Windows
+Windows ile
+
+Lock the passwords
+Parolaları kilitle
+
+After this long unused. If Windows locks, always.
+Bu süre kullanılmadıktan sonra. Windows kilitlenirse her zaman.
+
+What the bar is made of.
+Çubuğun neyden yapıldığı.
+
+The bar is there when you sign in.
+Oturum açtığınızda çubuk oradadır.
+
+Width
+Genişlik
+
+Shape and font
+Şekil ve yazı tipi
+
+Let Windows' Start and search rest
+Windows'un Başlat'ını ve aramasını dinlendir
+
+You use lumbak's: theirs give back the memory they hold.
+lumbak'ınkileri kullanırsınız: onlar tuttukları belleği geri verir.
+
+Windows
+Windows
+
+Recent Items
+Son öğeler
+
+Connect To
+Bağlan
+
+Start Search
+Aramayı başlat
+
+by name
+ada göre
+
+Downloads
+İndirilenler
+
+Videos
+Videolar
+
+This PC
+Bu bilgisayar
+
+Goes on from the bar
+Çubuktan devam eder
+
+improve
+geliştir
+
+What time
+What time
+
+What time does the first train leave?
+What time does the first train leave?
+
+The first one leaves at 7:15,
+İlki 7:15'te kalkıyor,
+
+ and there is another at 8.
+ ve 8'de bir tane daha var.
+
+Turn the volume down and close Paint
+Turn the volume down and close Paint
+
+Yes, go ahead
+Yes, go ahead
+
+Done: it is closed.
+Tamam: kapatıldı.
+
+Goodbye
+Goodbye
+
+look for flights to Rome
+look for flights to Rome
+
+timer 5 min
+timer 5 min
+
+what can you do?
+what can you do?
+
+next song
+next song
+
+close Paint
+close Paint
+
+Switch between windows
+Pencereler arasında geçiş
+
+Copied: paste it anywhere.
+Kopyalandı: istediğiniz yere yapıştırın.
+
+Windows didn't let it be copied.
+Windows kopyalanmasına izin vermedi.
+
+Click on a colour
+Bir renge tıklayın
+
+Del
+Del
+
+None
+Yok
+
+Your company didn't let lumbak in. Close this page and go back to lumbak.
+Şirketiniz lumbak'ı içeri almadı. Bu sayfayı kapatın ve lumbak'a dönün.
+
+May ← Mayo
+Mayıs
+
+Catalan
+Katalanca
+
+French
+Fransızca
+
+German
+Almanca
+
+Italian
+İtalyanca
+
+Dutch
+Felemenkçe
+
+Polish
+Lehçe
+
+Czech
+Çekçe
+
+Russian
+Rusça
+
+Ukrainian
+Ukraynaca
+
+Turkish
+Türkçe
+
+Japanese
+Japonca
+
+Korean
+Korece
+
+Chinese (Simplified)
+Çince (Basitleştirilmiş)
+
+Chinese (Traditional)
+Çince (Geleneksel)

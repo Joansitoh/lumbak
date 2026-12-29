@@ -2022,27 +2022,28 @@ mod tests {
         let desk = islands(&TWO)?;
         let bar = &desk.t.bar;
         let (_, wide) = bar.form_inside();
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let fails = [Fail::Address, Fail::Server, Fail::Microsoft, Fail::SignIn, Fail::Denied, Fail::Shut, Fail::NoServer, Fail::Offline, Fail::Untrusted, Fail::Rejected, Fail::Busy, Fail::Unexpected, Fail::NotKept, Fail::Gone];
             for fail in fails {
                 // (As in the narrowest place, under a mailbox's address.)
-                assert!(bar.dim.high(why(fail), wide - 72.0, 9)? <= bar.dim.high("0", wide, 1)? * 4.0 + 1.0, "{}", why(fail));
+                assert!(crate::lang::fits(why(fail), bar.dim.high(why(fail), wide - 72.0, 9)?, bar.dim.high("0", wide, 1)? * 4.0 + 1.0), "{}", why(fail));
             }
             for provider in &PROVIDERS {
                 let name = provider.name;
                 let opens = crate::say(format!("Open the {name} page"), format!("Abrir la página de {name}"));
-                assert!(bar.face.measure(&opens)?.0 <= wide - 24.0, "{opens}");
+                assert!(crate::lang::fits(&opens, bar.face.measure(&opens)?.0, wide - 24.0), "{opens}");
                 assert!(bar.face.measure(name)?.0 + 32.0 + 11.0 + GAP + 5.0 * STEP + 24.0 <= bar.form_room().1, "{name}");
             }
             let hints = [crate::say("Your e-mail address", "Tu dirección de correo"), crate::say("Its server, like imap.example.com", "Su servidor, como imap.ejemplo.com"), crate::say("Paste the password here", "Pega aquí la contraseña")];
             for button in [crate::say("Sign in with Microsoft", "Iniciar sesión con Microsoft"), crate::say("Waiting for Microsoft…", "Esperando a Microsoft…")] {
-                assert!(bar.face.measure(button)?.0 <= wide - 24.0, "{button}");
+                assert!(crate::lang::fits(button, bar.face.measure(button)?.0, wide - 24.0), "{button}");
             }
             for hint in hints {
-                assert!(bar.face.measure(hint)?.0 <= wide - 52.0, "{hint}");
+                assert!(crate::lang::fits(hint, bar.face.measure(hint)?.0, wide - 52.0), "{hint}");
             }
-            assert!(bar.title.measure(crate::say("Add a mailbox", "Añadir un buzón"))?.0 + SIGN + 30.0 + 2.0 * NEAR + 38.0 <= wide);
+            let title = crate::say("Add a mailbox", "Añadir un buzón");
+            assert!(crate::lang::fits(title, bar.title.measure(title)?.0 + SIGN + 30.0 + 2.0 * NEAR + 38.0, wide), "{title}");
         }
         crate::lang::choose(Language::En);
         Ok(())

@@ -1146,7 +1146,7 @@ mod tests {
         let painter = painter(&engine)?;
         let texts = pens(&painter, 1.0, 24.0)?;
         let many = |n: usize| Some(made_up().into_iter().cycle().take(n).collect::<Vec<_>>());
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             // (And what may be found of a real one, all of it, a few lines at a time.)
             let found = crate::migrate::tests::all_lines();
@@ -1156,7 +1156,7 @@ mod tests {
                 let mut words = Vec::<Shape>::new();
                 for (pen, what, x, y, room) in &plan.words {
                     let (wide, high) = texts[*pen as usize].measure(what)?;
-                    assert!(wide <= *room && *x >= 0.0 && x + wide <= at.w && *y >= 0.0 && y + high <= at.h, "{language:?}: {what}");
+                    assert!(crate::lang::fits(what, wide, room.min(at.w - x)) && *x >= 0.0 && *y >= 0.0 && y + high <= at.h, "{language:?}: {what}");
                     let word = Shape { x: *x, y: *y, w: wide, h: high, r: 0.0 };
                     assert!(words.iter().all(|b| word.x + word.w <= b.x || b.x + b.w <= word.x || word.y + word.h <= b.y || b.y + b.h <= word.y), "{language:?}: {what} is over another");
                     words.push(word);

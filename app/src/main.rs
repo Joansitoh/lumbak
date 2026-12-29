@@ -1202,7 +1202,13 @@ struct Mind {
 /// The bar whose card of a notification is being read, or answered. The others have none meanwhile: their pills tell of it in a
 /// line, and all have it again when it is left.
 fn reader(bars: &[Bar]) -> Option<usize> {
-    bars.iter().position(Bar::on_notice)
+    bars.iter().position(Bar::on_notice).or_else(|| teller(bars))
+}
+
+/// The only bar that tells of what is new, if the user chose one monitor for that: the main one's while that one isn't there.
+fn teller(bars: &[Bar]) -> Option<usize> {
+    let on = &bars.first()?.chosen().notices_on;
+    (!on.is_empty()).then(|| bars.iter().position(|bar| bar.screen.id == *on).unwrap_or(0))
 }
 
 /// Every bar tells of the notification as it has to.
@@ -1253,8 +1259,10 @@ impl Mind {
         }
         let new = held().filter(|id| !self.looked.contains(id)).count();
         let from: Vec<&str> = self.held.iter().flatten().map(|n| &n.app[..]).collect();
-        let reader = reader(bars);
+        let (reader, teller) = (reader(bars), teller(bars));
         for (i, bar) in bars.iter_mut().enumerate() {
+            // (Where nothing is told its pill doesn't say it either.)
+            let face = if teller.is_none_or(|on| on == i) { &face } else { &behind };
             bar.know(ourselves(), icons);
             mail::senders(bar.chosen()).for_each(|sender| bar.know(sender, icons));
             bar.noted(painter, new > 0)?;
@@ -1262,10 +1270,10 @@ impl Mind {
             // (On a card of its own a notification covers nothing the pill says. And a card that goes is told what it goes into.)
             let notice = self.notice(now).filter(|_| reader.is_none_or(|on| on == i));
             if notice.is_none() {
-                bar.say(&face, icons, self.cover.as_ref())?;
+                bar.say(face, icons, self.cover.as_ref())?;
             }
             bar.notice(painter, notice.as_ref(), icons)?;
-            bar.say(if bar.noticed() { &behind } else { &face }, icons, self.cover.as_ref())?;
+            bar.say(if bar.noticed() { &behind } else { face }, icons, self.cover.as_ref())?;
             if bar.playing() {
                 bar.hear(self.more(bar.sings()));
             }
@@ -2063,11 +2071,14 @@ fn build(engine: &Engine, painter: &Painter, sound: &Sound, lift: f32, chosen: &
     if std::mem::take(&mut apps.coming) {
         apps.refold(pins); // (the bar that something was over may go: it will be heard of again)
     }
+    let places = wins::places();
     for (i, mut screen) in screens.into_iter().enumerate() {
         screen.edge = chosen.edge();
+        screen.id = places.iter().find(|p| (p.at.left, p.at.top) == (screen.rect.left, screen.rect.top)).map(|p| p.id.clone()).unwrap_or_default();
         if let Some(n) = kept.iter().position(|b| b.screen.rect == screen.rect && b.screen.scale == screen.scale && b.suits(chosen)) {
             let mut bar = kept.swap_remove(n);
             bar.screen.place();
+            bar.screen.id = std::mem::take(&mut screen.id);
             apps.bars[i] = bar.screen.input().0 as isize; // (the new windows go)
             apps.share(pins);
             bar.show(painter, icons, apps.on(i), apps.front)?;
@@ -4672,6 +4683,10 @@ fn run() -> Result<()> {
                                     Spot::Group(id) => bars[i].unfold_app(id),
                                     Spot::Settings => {
                                         Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, Sheet::NOTICES)?;
+                                        // (The window may be there, on another page.)
+                                        if let Some(open) = &mut sheet {
+                                            open.look(&painter, &chosen, Sheet::NOTICES)?;
+                                        }
                                         continue;
                                     }
                                     Spot::Resume(yes) if pill::behind(&mind.state, now) == Face::Resume(pill::Resume::Admin) => administrators.answer(yes, &mut pins, &mut mind.state),

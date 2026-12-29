@@ -1,0 +1,5153 @@
+# Catalan. Translated by an AI: to be reviewed by somebody who speaks it.
+# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
+
+# ---- The bar, its panels and its menus
+
+Drop it here to keep it
+Deixa-ho aquí per desar-ho
+
+Focus assist
+Assistent de concentració
+
+All settings
+Tota la configuració
+
+Network
+Xarxa
+
+Connect
+Connecta
+
+Project
+Projecta
+
+Screen snip
+Retall de pantalla
+
+Expand
+Expandeix
+
+Collapse
+Replega
+
+Notification settings
+Configuració de notificacions
+
+Do not disturb is on
+No molestis activat
+
+Do not disturb is off
+No molestis desactivat
+
+{many} notifications
+{many} notificacions
+
+Clear all notifications
+Suprimeix totes les notificacions
+
+Manage notifications
+Gestiona les notificacions
+
+No new notifications
+No hi ha notificacions noves
+
+Focus 25 min
+Concentració 25 min
+
+Notifications
+Notificacions
+
+Clear all
+Suprimeix-ho tot
+
+↓ Down
+↓ Baixada
+
+↑ Up
+↑ Pujada
+
+Last 5 minutes
+Últims 5 minuts
+
+System load
+Càrrega del sistema
+
+{free} free of {total}
+{free} lliures de {total}
+
+High
+Màx.
+
+Done
+Fet
+
+Lock the taskbar
+Bloqueja la barra de tasques
+
+Settings
+Configuració
+
+Quit lumbak
+Surt de lumbak
+
+Configure…
+Configura…
+
+Hide
+Oculta
+
+Rename
+Canvia el nom
+
+Customize…
+Personalitza…
+
+Undo folder
+Desfés la carpeta
+
+Folder
+Carpeta
+
+Unpin from the bar
+Desancora de la barra
+
+Pin to the bar
+Ancora a la barra
+
+Open
+Obre
+
+New window
+Finestra nova
+
+Customize icon…
+Personalitza la icona…
+
+Close all {many} windows
+Tanca les {many} finestres
+
+Minimize all
+Minimitza-les totes
+
+Close window
+Tanca la finestra
+
+End task
+Finalitza la tasca
+
+Icon
+Icona
+
+Pictures and programs
+Imatges i programes
+
+Folder with the icons
+Carpeta amb les icones
+
+Paused
+En pausa
+
+Focus
+Concentració
+
+Timer
+Temporitzador
+
+No network
+Sense xarxa
+
+Muted
+Silenciat
+
+Volume
+Volum
+
+Battery
+Bateria
+
+More icons
+Més icones
+
+Choose which are hidden
+Tria quines s’amaguen
+
+Hidden
+Amagades
+
+Visible
+Visibles
+
+No icons
+Cap icona
+
+Drag here to hide
+Arrossega aquí per amagar
+
+Drag here to show
+Arrossega aquí per mostrar
+
+Show desktop
+Mostra l’escriptori
+
+Task Manager
+Gestor de tasques
+
+Start
+Inici
+
+Focus is over
+Ha acabat la concentració
+
+Time is up
+S’ha acabat el temps
+
+Not sent
+No s’ha enviat
+
+Dismiss
+Descarta
+
+Refresh
+Actualitza
+
+# ---- What is left of the AI plans
+
+5 hours
+5 hores
+
+Week
+Setmana
+
+Month
+Mes
+
+Day
+Dia
+
+days
+dies
+
+Limit
+Límit
+
+in
+en
+
+Resets
+Es reinicia
+
+Not used yet
+Encara no s’ha usat
+
+Limit reached
+Límit assolit
+
+Runs out
+S’esgota
+
+Sign-in expired: open {app} to renew it
+Sessió caducada: obre {app}
+
+Not signed in
+Sense sessió iniciada
+
+Update {app} to see its limits
+Actualitza {app} per veure’n els límits
+
+Sign in again in {app}
+Torna a iniciar la sessió a {app}
+
+{name} asks to wait a few minutes
+{name} demana esperar uns minuts
+
+No connection with {name}
+Sense connexió amb {name}
+
+{name} answered with error {code}
+{name} ha respost amb l’error {code}
+
+Could not read {name}'s limits
+No s’han pogut llegir els límits de {name}
+
+This account has no limits to show
+Aquest compte no té límits per mostrar
+
+There is no key for it
+No té clau
+
+{name} turned the key down
+{name} no accepta la clau
+
+Left
+Queda
+
+Left ← Lo que queda
+El que queda
+
+Used
+Usat
+
+AI usage
+Ús de la IA
+
+# (The names of the limits and the amounts: crates/core/src/ai/readers.rs.)
+
+Balance
+Saldo
+
+This month
+Aquest mes
+
+Credits
+Crèdits
+
+Plan
+Pla
+
+Auto
+Auto
+
+API
+API
+
+Premium
+Premium
+
+Chat
+Xat
+
+Completions
+Autocompletat
+
+Messages
+Missatges
+
+Flow
+Flow
+
+Edits
+Edicions
+
+Web tools
+Webs
+
+Agent
+Agent
+
+Orbs
+Orbs
+
+Searches
+Cerques
+
+Spent
+Gastat
+
+Energy
+Energia
+
+Key limit
+Límit de la clau
+
+Included
+Inclòs
+
+Characters
+Caràcters
+
+DIEM
+DIEM
+
+Points
+Punts
+
+# ---- Dates
+
+Good morning
+Bon dia
+
+Good afternoon
+Bona tarda
+
+Good evening
+Bona nit
+
+{day}, {month} {n}
+{day}, {n} {month}
+
+Sunday
+Diumenge
+
+Monday
+Dilluns
+
+Tuesday
+Dimarts
+
+Wednesday
+Dimecres
+
+Thursday
+Dijous
+
+Friday
+Divendres
+
+Saturday
+Dissabte
+
+January
+de gener
+
+January ← Enero
+Gener
+
+February
+de febrer
+
+February ← Febrero
+Febrer
+
+March
+de març
+
+March ← Marzo
+Març
+
+April
+d’abril
+
+April ← Abril
+Abril
+
+May
+de maig
+
+May ← may
+maig
+
+June
+de juny
+
+June ← Junio
+Juny
+
+July
+de juliol
+
+July ← Julio
+Juliol
+
+August
+d’agost
+
+August ← Agosto
+Agost
+
+September
+de setembre
+
+September ← Septiembre
+Setembre
+
+October
+d’octubre
+
+October ← Octubre
+Octubre
+
+November
+de novembre
+
+November ← Noviembre
+Novembre
+
+December
+de desembre
+
+December ← Diciembre
+Desembre
+
+Jan
+gen.
+
+Feb
+febr.
+
+Mar
+març
+
+Apr
+abr.
+
+Jun
+juny
+
+Jul
+jul.
+
+Aug
+ag.
+
+Sep
+set.
+
+Oct
+oct.
+
+Nov
+nov.
+
+Dec
+des.
+
+# (The letters of the days, from Monday: the second T is Thursday's and the second S Sunday's.)
+
+M
+dl
+
+T
+dt
+
+T ← J
+dj
+
+W
+dc
+
+F
+dv
+
+S
+ds
+
+S ← D
+dg
+
+# ---- Start and Alt + Tab
+
+Search apps, files and settings
+Cerca aplicacions, fitxers i configuració
+
+Apps, files and settings
+Aplicacions, fitxers i configuració
+
+Searching
+Cercant
+
+App
+Aplicació
+
+File
+Fitxer
+
+Setting
+Configuració
+
+Pinned
+Ancorades
+
+All apps
+Totes les aplicacions
+
+Nothing with that name
+No hi ha res amb aquest nom
+
+Reading your apps
+Llegint les teves aplicacions
+
+Account
+Compte
+
+Documents
+Documents
+
+Pictures
+Miniatures
+
+Pictures ← Imágenes
+Imatges
+
+Power
+Energia
+
+Change account settings
+Canvia la configuració del compte
+
+Lock
+Bloqueja
+
+Sign out
+Tanca la sessió
+
+Suggested
+Suggerides
+
+Sleep
+Suspèn
+
+Restart
+Reinicia
+
+Shut down
+Apaga
+
+No window has that name
+Cap finestra té aquest nom
+
+Move
+Mou-te
+
+Enter
+Intro
+
+Go to it
+Ves-hi
+
+Letters
+Lletres
+
+Find
+Cerca
+
+Cancel
+Cancel·la
+
+# ---- Settings: the pages
+
+lumbak settings
+Configuració de lumbak
+
+Personalization
+Personalització
+
+Style
+Estil
+
+How the bar, its menus and its panels look.
+Com es veuen la barra, els seus menús i els seus panells.
+
+Taskbar
+Barra de tasques
+
+Icons
+Icones
+
+Change the look of all the icons, or of a single app's.
+Canvia l’aspecte de totes les icones o el d’una sola aplicació.
+
+Extra information on the bar.
+Informació extra a la barra.
+
+Start menu
+Menú Inici
+
+Choose the Start menu and what it shows.
+Tria el menú Inici i què mostra.
+
+How you switch between windows.
+Com canvies d’una finestra a una altra.
+
+System
+Sistema
+
+Updates, startup and language.
+Actualitzacions, inici i idioma.
+
+Performance
+Rendiment
+
+How much memory and processor lumbak uses.
+Quanta memòria i processador fa servir lumbak.
+
+Soon
+Aviat
+
+# ---- Settings: Style and Appearance
+
+Islands
+Illes
+
+Background effect
+Efecte de fons
+
+Blurred
+Difuminat
+
+Liquid
+Líquid
+
+Background color
+Color de fons
+
+Also in the panels and menus.
+També als panells i menús.
+
+Intensity
+Intensitat
+
+At 100 %, nothing shows through.
+Al 100 % no es veu el que hi ha darrere.
+
+Corners
+Cantons
+
+How rounded the bar and its panels are.
+Com d’arrodonits són la barra i els seus panells.
+
+Accent color
+Color d’accent
+
+For switches and what is selected.
+Per als interruptors i el que està seleccionat.
+
+When there are too many apps
+Si hi ha massa aplicacions
+
+Shrink the bar, or move along it with the wheel.
+Redueix la barra, o mou-te per ella amb la roda.
+
+Scroll
+Desplaça
+
+Bottom
+A baix
+
+Left side
+Costat esquerre
+
+Right side
+Costat dret
+
+Top
+A dalt
+
+Monitors
+Monitors
+
+The ones that show the bar.
+Els que mostren la barra.
+
+All
+Tots
+
+All ← Todas
+Totes
+
+Main only
+Només el principal
+
+Separate apps by monitor
+Separa les aplicacions per monitor
+
+Each bar shows only the apps open on its monitor.
+Cada barra mostra només les aplicacions obertes al seu monitor.
+
+Hide automatically
+Amaga automàticament
+
+Move the mouse to the edge of the screen to show it.
+Mou el ratolí a la vora de la pantalla perquè aparegui.
+
+# ---- Settings: Taskbar
+
+Main pill
+Pastilla principal
+
+Only their card. Point at it and the taskbar comes too.
+Només la seva targeta. Posa el ratolí a sobre i surt també la barra.
+
+Hide Windows' own banners
+Amaga els avisos de Windows
+
+New notifications show only on the pill.
+Les notificacions noves surten només a la pastilla.
+
+What is playing
+Què sona
+
+The song you are listening to, with its cover.
+La cançó que escoltes, amb la seva portada.
+
+Waves
+Ones
+
+An animation beside the song that follows the sound.
+Una animació al costat de la cançó que segueix el so.
+
+Artist
+Artista
+
+Beside the song's name.
+Al costat del nom de la cançó.
+
+A mark for each window
+Una marca per finestra
+
+Shows how many windows each app has open, up to three.
+Indica quantes finestres té obertes cada aplicació, fins a tres.
+
+Drag windows out of the previews
+Arrossega finestres des de les miniatures
+
+Drop the picture anywhere to move its window there.
+Deixa la imatge on vulguis per portar-hi la finestra.
+
+End task on right click
+Finalitza la tasca amb clic dret
+
+Force closes the app: whatever you haven't saved is lost.
+Força el tancament de l’aplicació: es perd el que no hagis desat.
+
+App names
+Noms de les aplicacions
+
+Beside each icon. Not in the Islands style.
+Al costat de cada icona. A l’estil Illes no surten.
+
+Clock
+Rellotge
+
+Join the clock and the tray
+Uneix el rellotge i la safata
+
+One click opens the status panel.
+Un clic obre el panell d’estat.
+
+{} more
+{} més
+
+Seconds
+Segons
+
+Date
+Data
+
+The day and month, before the time.
+El dia i el mes, abans de l’hora.
+
+Calendar
+Calendari
+
+# ---- Settings: Icons
+
+All icons
+Totes les icones
+
+One app or folder
+Una aplicació o carpeta
+
+None.
+Cap.
+
+One.
+Una.
+
+Customised apps and folders
+Aplicacions i carpetes personalitzades
+
+A file, instead of its apps' icons.
+Un fitxer, en lloc de les icones de les seves aplicacions.
+
+Symbol
+Símbol
+
+In place of its apps' icons.
+En lloc de les icones de les apps.
+
+Put all back
+Torna-les totes
+
+There are no apps on the bar.
+No hi ha aplicacions a la barra.
+
+A folder with a picture for each app, named like it.
+Una carpeta amb una imatge per aplicació, amb el mateix nom.
+
+Choose…
+Tria…
+
+Take away
+Treu
+
+Icon pack
+Paquet d’icones
+
+Color
+Color
+
+Tints the icons with one color.
+Tenyeix les icones d’un sol color.
+
+Strength
+Força
+
+How much the color shows.
+Quant es nota el color.
+
+Background
+Fons
+
+A shape behind the icon.
+Una forma darrere la icona.
+
+How rounded the background is.
+Com d’arrodonit és el fons.
+
+Border
+Vora
+
+A line around the background.
+Una línia al voltant del fons.
+
+Border width
+Gruix de la vora
+
+Outer glow
+Brillantor exterior
+
+The border shines like a neon light.
+La vora brilla com un neó.
+
+Size
+Mida
+
+The app's own, or the icon pack's.
+La de l’aplicació, o la del paquet d’icones.
+
+The one you chose is gone, or can't be read.
+La que has triat ja no hi és o no es pot llegir.
+
+Picture
+Imatge
+
+Its own
+La seva
+
+Its own look
+Aspecte propi
+
+Changes only this icon, with the options below.
+Canvia només aquesta icona, amb les opcions de sota.
+
+# ---- Settings: Widgets
+
+Processor, memory, graphics, disk and network, on a pill.
+Processador, memòria, gràfics, disc i xarxa, en una pastilla.
+
+How much you have used of your AI plans.
+Quant has gastat dels teus plans d’IA.
+
+Nothing to show: turn on one of its values.
+Res per mostrar: activa algun dels seus valors.
+
+Nothing to show: connect an AI.
+Res per mostrar: connecta una IA.
+
+Nothing to show: none of them is signed in.
+Res per mostrar: cap no té sessió iniciada.
+
+Processor
+Processador
+
+Memory
+Memòria
+
+Disk
+Disc
+
+Windows'
+La de Windows
+
+Drives
+Unitats
+
+A click opens the history
+Un clic obre l’historial
+
+If off, it opens Task Manager.
+Si ho desactives, obre el Gestor de tasques.
+
+Signed in
+Amb sessió
+
+Looking for its sign-in…
+Cercant la seva sessió…
+
+With its key
+Amb la seva clau
+
+Key ending in
+Clau que acaba en
+
+The sign-in is that of its plugin for JetBrains or Vim: VS Code hides its own.
+La sessió és la de la seva extensió per a JetBrains o Vim: VS Code amaga la seva.
+
+It takes an Admin key: the others can't see what is spent.
+Cal una clau d’administrador: les altres no veuen la despesa.
+
+It takes a management key, not one for the models.
+Cal una clau de gestió, no una per als models.
+
+There is no other provider with that name.
+No hi ha cap altre proveïdor amb aquest nom.
+
+Plans and apps
+Plans i aplicacions
+
+Remove
+Treu
+
+On the pill
+A la pastilla
+
+On the pill, up to 4
+A la pastilla, fins a 4
+
+The others, only in the panel
+Les altres, només al panell
+
+Accounts
+Comptes
+
+Manage
+Gestiona
+
+None yet.
+Encara no n’hi ha cap.
+
+{names} and {more} more
+{names} i {more} més
+
+Its key is deleted from this PC too.
+La seva clau també s’esborra d’aquest PC.
+
+Its key is deleted from this PC, and Lumbi uses it.
+La seva clau s’esborra d’aquest PC, i Lumbi l’usa.
+
+Move up
+Puja
+
+AI accounts
+Comptes d’IA
+
+Connect them once: the widget, the quick settings and Lumbi use them.
+Connecta-les una vegada: les fan servir el giny, la configuració ràpida i Lumbi.
+
+Connected
+Connectats
+
+In the order they are shown.
+En l’ordre en què surten.
+
+None yet: choose the first one below.
+Encara no n’hi ha cap: tria la primera de més avall.
+
+Connect an AI
+Connecta una IA
+
+Connect another
+Connecta’n una altra
+
+By its app's sign-in or with a key.
+Amb la sessió de la seva aplicació o amb una clau.
+
+Where they are seen
+On es veuen
+
+The quick settings and Lumbi can use them without the widget.
+La configuració ràpida i Lumbi poden fer-les servir sense el giny.
+
+On the bar
+A la barra
+
+The AI usage widget. Its look is chosen in Widgets.
+El giny d’ús de la IA. El seu aspecte es tria a Ginys.
+
+The AI usage widget. It comes out once an AI is connected.
+El giny d’ús de la IA. Surt en quant hi hagi una IA connectada.
+
+Type to filter
+Escriu per filtrar
+
+It goes by the sign-in of {app} on this PC
+Usa la sessió de {app} en aquest PC
+
+Paste your {name} key
+Enganxa la teva clau de {name}
+
+Another {name} account: paste its key
+Un altre compte de {name}: enganxa’n la clau
+
+Name (optional), such as Work
+Nom (opcional), per exemple Feina
+
+Its session on this PC is closed.
+Se’n tanca la sessió en aquest PC.
+
+The one on this PC: {own}
+La d’aquest PC: {own}
+
+Claude's app
+L’aplicació de Claude
+
+What it last wrote down on this PC, with no reset times.
+L’últim que va apuntar en aquest PC, sense l’hora de reinici.
+
+Another account
+Un altre compte
+
+Another {name} account
+Un altre compte de {name}
+
+Sign in with Google
+Inicia la sessió amb Google
+
+Opening Google's page…
+S’obre la pàgina de Google…
+
+Sign in in your browser, and paste here the code it gives you.
+Inicia la sessió al navegador i enganxa aquí el codi que et doni.
+
+Checking the code…
+Comprovant el codi…
+
+That code isn't that page's. Try again.
+Aquest codi no és el d’aquesta pàgina. Torna-ho a provar.
+
+Google asks for your password on its own page: lumbak never sees it.
+Google et demana la contrasenya a la seva pàgina: lumbak mai la veu.
+
+It needs Antigravity's official command line.
+Cal la línia d’ordres oficial d’Antigravity.
+
+Get it
+Instal·la-la
+
+Sign in
+Inicia la sessió
+
+You sign in to it in your browser.
+Hi inicies la sessió al navegador.
+
+Finish in your browser. This updates by itself.
+Acaba-ho al navegador. Aquí s’actualitza sol.
+
+Nobody signed in. Try again.
+Ningú no ha iniciat la sessió. Torna-ho a provar.
+
+{app} couldn't start the sign-in. Try again.
+{app} no ha pogut començar la sessió. Torna-hi.
+
+Five minutes went by with nobody signed in. Try again.
+Han passat cinc minuts sense iniciar sessió. Torna-hi.
+
+Claude Code is needed for it.
+Cal Claude Code.
+
+Get Claude Code
+Instal·la Claude Code
+
+Update Claude Code to use it.
+Actualitza Claude Code per fer-la servir.
+
+Update Claude Code to use it (you have {v})
+Actualitza Claude Code per fer-la servir (tens la {v})
+
+Claude Code is asked: lumbak never sees your password or sign-in.
+Ho fa Claude Code: lumbak no veu mai la teva contrasenya ni la sessió.
+
+Windows keeps it in its Credential Manager. Only its end is shown again.
+Windows la guarda al seu Gestor de credencials. Només es torna a veure’n el final.
+
+Windows didn't keep it: try again.
+Windows no l’ha pogut guardar: torna-ho a provar.
+
+That doesn't look like a key.
+Això no sembla una clau.
+
+Add it with that one, or paste another.
+Afegeix-la amb aquesta, o enganxa’n una altra.
+
+Add
+Afegeix
+
+Get a key
+Crea una clau
+
+Shows
+Mostra
+
+How much of each limit is used, or is left.
+Quant s’ha usat de cada límit, o quant en queda.
+
+Pace mark
+Marca de ritme
+
+Marks how much you should have used by now. Amber: you will run out.
+Marca quant hauries d’haver gastat ja. En ambre, no et hi arribarà.
+
+Numbers
+Números
+
+Rings
+Anells
+
+Shown as
+Es mostren com
+
+The number, or a ring that fills up.
+El número, o un anell que s’omple.
+
+# ---- Settings: Start menu
+
+Its own tile
+El seu propi botó
+
+Windows' own
+El de Windows
+
+This look always opens its own Start menu.
+Aquest estil obre sempre el seu propi menú Inici.
+
+The last one is any picture of yours.
+L’últim és qualsevol imatge teva.
+
+Icon color
+Color de la icona
+
+A picture of several colors keeps its own.
+Una imatge de diversos colors conserva els seus.
+
+Rounded panes
+Finestres arrodonides
+
+Dots
+Punts
+
+Circle
+Cercle
+
+Choose a picture…
+Tria una imatge…
+
+Take off the bar
+Treu de la barra
+
+Show on the bar
+Mostra a la barra
+
+The only one on the bar
+L’única que hi ha a la barra
+
+Empty Recycle Bin
+Buida la paperera de reciclatge
+
+Where it opens
+On s’obre
+
+In the middle it always opens in the same place.
+Al centre s’obre sempre al mateix lloc.
+
+Where you click
+On fas clic
+
+In the middle
+Al centre
+
+Open with the Windows key
+Obre amb la tecla Windows
+
+If off, the key opens Windows' Start.
+Si ho desactives, la tecla obre l’Inici de Windows.
+
+Pinned apps
+Aplicacions ancorades
+
+Shows the apps pinned to the bar first.
+Mostra primer les aplicacions que tens ancorades a la barra.
+
+Windows' pinned apps
+Aplicacions ancorades a Windows
+
+Adds those of Windows' Start. Removing them here keeps them there.
+Afegeix les de l’Inici de Windows. Treure-les aquí no les treu d’allà.
+
+Most used
+Més usades
+
+Folders
+Carpetes
+
+Recent files
+Fitxers recents
+
+No recent files
+No hi ha fitxers recents
+
+just now
+ara mateix
+
+{minutes} min ago
+fa {minutes} min
+
+{hours} h ago
+fa {hours} h
+
+The apps you open most from this menu.
+Les aplicacions que més obres des d’aquest menú.
+
+Greeting, day and time
+Salutació, dia i hora
+
+Only if Start opens from the main pill.
+Només si l’Inici s’obre des de la pastilla principal.
+
+Your name
+El teu nom
+
+Click it to open your Windows account.
+En fer clic s’obre el teu compte de Windows.
+
+Lock and power
+Bloqueja i apaga
+
+The buttons at the bottom of the menu.
+Els botons de la part de baix del menú.
+
+Folders to search
+Carpetes on cercar
+
+Any folder or drive. lumbak finds what is in them by itself.
+Qualsevol carpeta o unitat. lumbak troba per si sol el que hi ha dins.
+
+Add…
+Afegeix…
+
+Leave out
+No cercar a
+
+Those of the system and of programs are never searched.
+Mai no es busca a les del sistema ni a les dels programes.
+
+Hidden files
+Fitxers ocults
+
+Also finds those in the folders you add.
+Troba també els que hi ha a les carpetes que afegeixes.
+
+Windows' index
+Índex de Windows
+
+What Windows already has listed, such as your documents.
+El que Windows ja té indexat, com els teus documents.
+
+Type > first to search for text inside the files.
+Escriu > al davant per cercar text dins dels fitxers.
+
+Folder or drive to search
+Carpeta o unitat on cercar
+
+Folder to leave out of the search
+Carpeta que no es cerca
+
+Open with…
+Obre amb…
+
+Copy as path
+Copia com a ruta d’accés
+
+Properties
+Propietats
+
+# ---- The task view
+
+New desktop
+Escriptori nou
+
+Desktop
+Escriptori
+
+No open windows
+No hi ha finestres obertes
+
+What you open on this desktop will be here.
+Aquí hi haurà el que obris en aquest escriptori.
+
+Type to find a window
+Escriu per trobar una finestra
+
+Titles and apps are looked through.
+Es busca als títols i a les aplicacions.
+
+# ---- Settings: Alt + Tab
+
+Task view
+Vista de tasques
+
+With Win + Tab
+Amb Win + Tab
+
+All your windows at once, and your desktops.
+Totes les finestres alhora, i els teus escriptoris.
+
+lumbak's
+La de lumbak
+
+Carousel
+Carrusel
+
+List
+Llista
+
+Show the keys
+Mostra les tecles
+
+A line at the bottom says what each key does.
+Una línia a baix recorda per a què serveix cada tecla.
+
+With many windows open, they get smaller to fit.
+Amb moltes finestres obertes, es fan més petites per cabre-hi.
+
+Small
+Petit
+
+Medium
+Mitjà
+
+Large
+Gran
+
+Open from the bar
+Obre des de la barra
+
+It comes out of the bar, not in the middle of the screen.
+Surt de la barra, i no al centre de la pantalla.
+
+Dim the screen
+Enfosqueix la pantalla
+
+While you choose a window.
+Mentre tries una finestra.
+
+Shrink
+Redueix
+
+Include minimised windows
+Inclou les finestres minimitzades
+
+Only this monitor's windows
+Només les finestres d’aquest monitor
+
+Shows those on the monitor the mouse is on.
+Mostra les del monitor on tens el ratolí.
+
+Group by app
+Agrupa per aplicació
+
+Each app shows once and takes you to its last window you used.
+Cada aplicació surt una vegada i t’hi porta a la seva última finestra usada.
+
+Type to search
+Escriu per cercar
+
+Holding Alt, type the name of a window or an app.
+Amb Alt premut, escriu el nom d’una finestra o aplicació.
+
+# ---- Settings: System
+
+Start with Windows
+Inicia amb Windows
+
+lumbak opens when you sign in.
+lumbak s’obre en iniciar la sessió.
+
+Control administrator windows too
+Controla també les finestres d’administrador
+
+The Windows key works over them too. Windows asks you once.
+La tecla Windows també hi funciona. Windows et demana permís una vegada.
+
+It no longer answers. Turn it on again.
+Ha deixat de respondre. Torna a activar-lo.
+
+It couldn't be turned on.
+No s’ha pogut activar.
+
+lumbak can't control administrator windows
+lumbak no pot controlar finestres d’administrador
+
+The bar can't minimize, open or close them, and the Windows key opens Windows' Start over them. If you turn it on, Windows asks you once.
+La barra no les pot minimitzar, obrir ni tancar, i la tecla Windows hi obre l’Inici de Windows. Si l’activis, Windows et demana permís una vegada.
+
+Allow it
+Permet-ho
+
+Don't ask again
+No tornis a preguntar
+
+Pick up where you left off?
+Vols seguir on ho vas deixar?
+
+Yes
+Sí
+
+No
+No
+
+Opening {name}
+S’obre {name}
+
+· {n} of {of}
+· {n} de {of}
+
+Language
+Idioma
+
+For lumbak's texts and dates.
+El dels textos i les dates de lumbak.
+
+Automatic
+Automàtic
+
+As Windows
+Com Windows
+
+English
+Anglès
+
+Spanish
+Espanyol
+
+Portuguese (Brazil)
+Portuguès (Brasil)
+
+If off, drag any part of the bar to move it.
+Si ho desactives, arrossega qualsevol part de la barra per moure-la.
+
+Order of the bar
+Ordre de la barra
+
+Puts each part of the bar back in its first place.
+Torna cada part de la barra al seu lloc inicial.
+
+Put back
+Restableix
+
+A taskbar for Windows.
+Una barra de tasques per a Windows.
+
+Update channel
+Canal d’actualitzacions
+
+Nightly gets new things sooner, but less tested.
+Nightly rep les novetats abans, però menys provades.
+
+Stable
+Estable
+
+Copy of your configuration
+Còpia de la teva configuració
+
+Export the configuration
+Exporta la configuració
+
+Export
+Exporta
+
+Import a configuration
+Importa una configuració
+
+Import
+Importa
+
+Undo the import
+Desfés la importació
+
+Apps pinned to Windows' taskbar
+Aplicacions ancorades a la barra de tasques de Windows
+
+Adds the ones you don't have here yet, in the same order.
+Afegeix les que encara no tens aquí, en el mateix ordre.
+
+You already have them all.
+Ja les tens totes.
+
+1 app added.
+1 aplicació afegida.
+
+{n} apps added.
+{n} aplicacions afegides.
+
+Windows didn't say which ones they are.
+Windows no ha dit quines són.
+
+Back to what you had before it.
+Torna a com estava abans.
+
+The options, pins and icons. No accounts or passwords.
+Les opcions, les ancores i les icones. Sense comptes ni contrasenyes.
+
+It replaces what you have now. You can undo it.
+Substitueix el que tens ara. Es pot desfer.
+
+Exported.
+Exportada.
+
+It couldn't be saved there. Try another folder.
+No s’ha pogut desar allà. Prova en una altra carpeta.
+
+Imported.
+Importada.
+
+Undone. Everything is as you had it.
+Desfet. Tot és com ho tenies.
+
+The file couldn't be read.
+No s’ha pogut llegir el fitxer.
+
+That file isn't a lumbak configuration.
+Aquest fitxer no és una configuració de lumbak.
+
+lumbak configuration
+Configuració de lumbak
+
+Restart lumbak
+Reinicia lumbak
+
+If something looks wrong. The taskbar is back in a moment.
+Si alguna cosa es veu malament. La barra torna en un moment.
+
+There is a new version of lumbak
+Hi ha una versió nova de lumbak
+
+Later
+Més tard
+
+The taskbar is back in a moment. You can also do it later, in Settings > System.
+La barra torna en un moment. També ho pots fer més tard, a Configuració > Sistema.
+
+Updates
+Actualitzacions
+
+Check for updates
+Cerca actualitzacions
+
+No updates published yet
+Encara no n’hi ha cap de publicada
+
+Not checked yet
+Encara no s’ha cercat
+
+Checking for updates…
+Cercant actualitzacions…
+
+Downloading {version}…
+Descarregant la {version}…
+
+You choose when to install it.
+Tu decideixes quan instal·lar-la.
+
+You have version {VERSION}.
+Tens la versió {VERSION}.
+
+lumbak is up to date
+lumbak està al dia
+
+Last checked:
+Última comprovació:
+
+today, {time}
+avui, {time}
+
+lumbak {version} is ready
+lumbak {version} està a punt
+
+A new nightly is ready
+Hi ha una nightly nova a punt
+
+The bar is back in a moment.
+La barra torna en un moment.
+
+Update to {version}
+Actualitza a {version}
+
+Update lumbak to {version}
+Actualitza lumbak a {version}
+
+Updating to {version}…
+S’actualitza a {version}…
+
+{version} did not run here
+La {version} no ha funcionat aquí
+
+You still have the one that worked.
+Segueixes amb la que funcionava.
+
+No answer. Is there Internet?
+Sense resposta. Hi ha Internet?
+
+The server says {status}.
+El servidor diu {status}.
+
+The answer makes no sense.
+La resposta no s’entén.
+
+The file is not the published one.
+El fitxer no és el publicat.
+
+The file can't be saved.
+No es pot desar el fitxer.
+
+The update could not be downloaded
+No s’ha pogut descarregar l’actualització
+
+Could not check for updates
+No s’ha pogut cercar actualitzacions
+
+# ---- Settings: Performance
+
+Average since it started
+Mitjana des que es va iniciar
+
+One point a minute
+Un punt per minut
+
+Last 3 hours
+Últimes 3 hores
+
+Running for
+En marxa des de fa
+
+Without the time the PC slept.
+Sense el temps que el PC ha estat suspès.
+
+Processor time used
+Temps de processador usat
+
+Since lumbak started.
+Des que s’ha iniciat lumbak.
+
+Most memory
+Màxim de memòria
+
+The most it has used at any moment.
+El màxim que ha usat en algun moment.
+
+Threads
+Fils
+
+lumbak's own and those Windows adds.
+Els de lumbak i els que hi afegeix Windows.
+
+With this window open it uses a little more: the window is lumbak's too.
+Amb aquesta finestra oberta consumeix una mica més: la finestra també és de lumbak.
+
+# ---- Added at the merges of 26/12 (the Start menu's right click, the system widget's card)
+
+Values
+Valors
+
+Also on the bar
+També a la barra
+
+The number alone, with a ring, or with a chart.
+El número sol, amb un anell o amb un gràfic.
+
+Charts
+Gràfics
+
+Run as administrator
+Executa com a administrador
+
+Open file location
+Obre la ubicació del fitxer
+
+Pin to Start
+Ancora a Inici
+
+Unpin from Start
+Desancora d’Inici
+
+Pin to taskbar
+Ancora a la barra de tasques
+
+Unpin from taskbar
+Desancora de la barra de tasques
+
+Don't show in this list
+No la mostris en aquesta llista
+
+Uninstall
+Desinstal·la
+
+In the Start menu too
+També al menú Inici
+
+Uses these icons in the Start menu as well.
+Fa servir aquestes mateixes icones també al menú Inici.
+
+# ---- Windows 7's and Windows 8.1's panels
+
+Change PC settings
+Canvia la configuració del PC
+
+Offline
+Sense connexió
+
+Unavailable
+No disponible
+
+Brightness
+Brillantor
+
+Do not disturb
+No molestis
+
+Keyboard
+Teclat
+
+Wireless connections
+Connexions sense fil
+
+Select a power plan:
+Selecciona un pla d’energia:
+
+Open Network and Sharing Center
+Obre el Centre de xarxes i recursos compartits
+
+Adjust screen brightness
+Ajusta la brillantor de la pantalla
+
+More power options
+Més opcions d’energia
+
+Not connected
+Sense connexió
+
+Sign in for Lumbi first
+Cal iniciar la sessió per a Lumbi primer
+
+There are no networks connected
+No hi ha cap xarxa connectada
+
+Internet access
+Accés a Internet
+
+No Internet access
+Sense accés a Internet
+
+Plugged in, charging
+Connectat, carregant
+
+Plugged in, not charging
+Connectat, sense carregar
+
+On battery
+Amb bateria
+
+available
+disponible
+
+Currently connected to:
+Connectat actualment a:
+
+Mixer
+Mesclador
+
+Play sound through:
+Reprodueix el so a:
+
+notifications
+notificacions
+
+Personal folder
+Carpeta personal
+
+Music
+Música
+
+Computer
+Equip
+
+Control Panel
+Tauler de control
+
+Devices and Printers
+Dispositius i impressores
+
+Default Programs
+Programes predeterminats
+
+Help and Support
+Ajuda i suport tècnic
+
+Log off
+Tanca la sessió
+
+All Programs
+Tots els programes
+
+Back
+Enrere
+
+Search programs and settings
+Cerca programes i configuració
+
+Programs
+Programes
+
+No items match your search.
+Cap element no coincideix amb la cerca.
+
+# ---- Installing and removing it (dialogs of Windows' own)
+
+Install lumbak?
+Vols instal·lar lumbak?
+
+It takes the place of Windows' taskbar. To remove it: Windows' settings, Installed apps.
+Ocupa el lloc de la barra de tasques de Windows. Per treure-la: Configuració de Windows, Aplicacions instal·lades.
+
+Install
+Instal·la
+
+Close
+Tanca
+
+Update lumbak?
+Vols actualitzar lumbak?
+
+Update
+Actualitza
+
+Version {there} is installed. This one is {mine}.
+Està instal·lada la versió {there}. Aquesta és la {mine}.
+
+Another version is installed. This one is {mine}.
+Hi ha una altra versió instal·lada. Aquesta és la {mine}.
+
+Go back to an older version?
+Vols tornar a una versió anterior?
+
+Version {there} is installed. This one is {mine}, which is older.
+Està instal·lada la versió {there}. Aquesta és la {mine}, que és anterior.
+
+Go back
+Torna
+
+Install lumbak again?
+Vols tornar a instal·lar lumbak?
+
+Version {mine} is already installed.
+La versió {mine} ja està instal·lada.
+
+lumbak is already installed
+lumbak ja està instal·lat
+
+lumbak was not installed
+lumbak no s’ha instal·lat
+
+lumbak is installed, but not all of it
+lumbak està instal·lat, però no del tot
+
+Remove lumbak?
+Vols treure lumbak?
+
+Windows' taskbar comes back.
+Torna la barra de tasques de Windows.
+
+Delete its settings too
+Esborra també la seva configuració
+
+lumbak was not removed
+lumbak no s’ha tret
+
+lumbak is removed, but not all of it
+lumbak s’ha tret, però no del tot
+
+The part that works with administrator windows. To remove it, delete this folder: {at}
+La part que controla les finestres d’administrador. Per treure-la, esborra aquesta carpeta: {at}
+
+It is only for you: open it again without “Run as administrator”.
+És només per a tu: obre’l de nou sense «Executa com a administrador».
+
+Another copy of lumbak is running. Quit it and try again.
+Hi ha una altra còpia de lumbak en marxa. Tanca-la i torna-ho a provar.
+
+The old lumbak is running. Quit it and try again.
+El lumbak d’abans és en marxa. Tanca’l i torna-ho a provar.
+
+The old lumbak has to go first, and it would close this one, which is called the same. Rename this file and open it again.
+El lumbak d’abans ha de marxar primer, i tancaria aquest, que es diu igual. Canvia el nom d’aquest fitxer i obre’l de nou.
+
+The old lumbak is uninstalled, and this one, {mine}, takes its place. What to do with its settings is asked afterwards.
+El lumbak d’abans es desinstal·la, i aquest, el {mine}, n’ocupa el lloc. Què fer amb la seva configuració es pregunta després.
+
+The old lumbak did not go. Try again in a moment.
+El lumbak d’abans no s’ha anat. Torna-ho a provar en un moment.
+
+It did not run on this PC. The old one is already gone, and Windows' taskbar is back.
+No ha funcionat en aquest PC. El d’abans ja no hi és, i ha tornat la barra de tasques de Windows.
+
+The old lumbak's files are still there: its uninstaller wasn't found.
+Els fitxers del lumbak d’abans hi són encara: no s’ha trobat el seu desinstal·lador.
+
+This folder is a link to another place: {at}
+Aquesta carpeta és un enllaç a un altre lloc: {at}
+
+It can't be written: {at}. {e}
+No s’hi pot escriure: {at}. {e}
+
+The lumbak that is running did not end. Try again in a moment.
+El lumbak que és en marxa no s’ha tancat. Torna-ho a provar en un moment.
+
+Windows' taskbar did not come back. Try again in a moment.
+La barra de tasques de Windows no ha tornat. Torna-ho a provar en un moment.
+
+It did not run on this PC.
+No ha funcionat en aquest PC.
+
+It did not run on this PC. The version there was is back.
+No ha funcionat en aquest PC. Ha tornat la versió que hi havia.
+
+Peripherals
+Perifèrics
+
+The battery of your mouse, keyboard, headphones and controller.
+La bateria del teu ratolí, teclat, auriculars i comandament.
+
+Nothing to show: turn on one of its kinds.
+Res per mostrar: activa algun dels seus tipus.
+
+Nothing to show: no device was found.
+Res per mostrar: no s’ha trobat cap dispositiu.
+
+It doesn't say its battery
+No indica la seva bateria
+
+Charging
+Carregant
+
+Low battery
+Bateria baixa
+
+Approximate
+Aproximat
+
+Devices
+Dispositius
+
+Mouse
+Ratolí
+
+Headphones
+Auriculars
+
+Controller
+Comandament
+
+Others
+Altres
+
+The ones with the least battery come first.
+Primer surten els que tenen menys bateria.
+
+Battery percentage
+Percentatge de bateria
+
+If off, only each device's icon shows.
+Si ho desactives, només surt la icona de cadascun.
+
+Below this it shows in red.
+Per sota d’això surt en vermell.
+
+Only when one is low
+Només quan alguna està baixa
+
+Hides the pill while all of them have enough.
+Amaga la pastilla mentre tots en tinguin prou.
+
+Bluetooth & devices settings
+Configuració de Bluetooth i dispositius
+
+# ---- The welcome tour
+
+Welcome to lumbak
+Benvingut a lumbak
+
+Hi, I'm lumbak
+Hola, sóc lumbak
+
+Your new taskbar. A few quick choices and it is yours.
+La teva nova barra de tasques. Tries un parell de coses i ja és teva.
+
+Your bar
+La teva barra
+
+Pick a style. The bar changes as you do.
+Tria un estil. La barra canvia al moment.
+
+Your color
+El teu color
+
+Any other color is in Settings, under Appearance.
+Qualsevol altre color és a Configuració, a Aparença.
+
+On whatever is on or chosen.
+A tot el que està encès o triat.
+
+Good to know
+Convé saber-ho
+
+Three things, and you know your way around.
+Tres coses i ja t’hi mous.
+
+Everything opens from the bar
+Tot s’obre des de la barra
+
+Click the sound, the clock or the notifications for their panels.
+Fes clic al so, al rellotge o a les notificacions i surt el seu panell.
+
+The main pill
+La pastilla principal
+
+It tells what is going on: a song, a notification. Click it for more.
+Explica què passa: una cançó, una notificació. Fes clic per veure’n més.
+
+Right click for the options
+Clic dret per a les opcions
+
+On the bar, its settings. On an app, what you can do with it.
+A la barra, la seva configuració. En una aplicació, què pots fer amb ella.
+
+Your apps, in your order
+Les teves aplicacions, en el teu ordre
+
+Drag them along the bar. A right click pins one there.
+Arrossega-les per la barra. Amb clic dret s’hi ancoren.
+
+Put it in your order
+Posa-la en el teu ordre
+
+Drag the apps, and any other part of the bar too.
+Arrossega les aplicacions, i també qualsevol altra part de la barra.
+
+All set
+Tot a punt
+
+Everything here can be changed later, in Settings.
+Tot això es pot canviar més tard, a Configuració.
+
+Skip
+Omet
+
+Start ← Empezar
+Comença
+
+Next
+Següent
+
+Open settings
+Obre la configuració
+
+This style has a glass of its own: that is all there is to choose.
+Aquest estil té un vidre propi: no hi ha res més a triar.
+
+# ---- For who comes from the old lumbak
+
+The new lumbak
+El nou lumbak
+
+This is the new lumbak
+Aquest és el nou lumbak
+
+Bring your old settings along? If not, they are deleted.
+Portem la teva configuració d’abans? Si no, s’esborra.
+
+Bring my settings
+Porta la meva configuració
+
+Start fresh
+Comença de zero
+
+Your old bar opened up, and became this one.
+La teva barra d’abans s’ha obert i ara és aquesta.
+
+and {many} more
+i {many} més
+
+1 pinned app
+1 aplicació ancorada
+
+{many} pinned apps
+{many} aplicacions ancorades
+
+1 folder
+1 carpeta
+
+{many} folders
+{many} carpetes
+
+The bar: {place}, {style}
+La barra: {place}, {style}
+
+1 app pinned to Start
+1 aplicació ancorada a Inici
+
+{many} apps pinned to Start
+{many} aplicacions ancorades a Inici
+
+The tray's icons, in their places
+Les icones de la safata, als seus llocs
+
+The look of the icons
+L’aspecte de les icones
+
+In the main pill's panel, or by clicking the clock.
+Al panell de la pastilla principal o en fer clic al rellotge.
+
+On their own
+Per separat
+
+With the clock
+Amb el rellotge
+
+Turns Wi-Fi on and off, and lists the networks.
+Activa i desactiva el Wi-Fi, i mostra les xarxes.
+
+Turns Bluetooth on and off, and lists your devices.
+Activa i desactiva el Bluetooth, i mostra els teus dispositius.
+
+Choose where sound plays: speakers, headphones…
+Tria per on sona: altaveus, auriculars…
+
+Choose between saving power and full speed.
+Tria entre estalviar energia o el màxim rendiment.
+
+Silences notifications.
+Silencia les notificacions.
+
+Switches between the light and the dark theme.
+Canvia entre el tema clar i el fosc.
+
+Keeps the PC and the screen from sleeping.
+Evita que el PC i la pantalla es posin en repòs.
+
+Copies the color of any point of the screen.
+Copia el color de qualsevol punt de la pantalla.
+
+Takes a picture of the part of the screen you choose.
+Fa una captura de la part de la pantalla que triïs.
+
+Each one says how it is, two per row.
+Cadascun diu com està, dos per fila.
+
+The volume and the brightness of each screen.
+El volum i la brillantor de cada pantalla.
+
+Battery, settings, lock and power.
+Bateria, configuració, bloqueig i apagat.
+
+Choose what the network, sound and battery panel shows.
+Tria què mostra el panell de xarxa, so i bateria.
+
+Bottom row
+Fila inferior
+
+System sounds
+Sons del sistema
+
+No app is playing sound
+Cap aplicació no està sonant
+
+Windows' volume mixer
+Mesclador de volum de Windows
+
+{many} unread
+{many} sense llegir
+
+Drag to move, click for a shortcut
+Arrossega per moure, clic per a un accés directe
+
+Shortcut
+Accés directe
+
+Press the keys
+Prem les tecles
+
+Works in any program. Press others to change it
+Funciona en qualsevol programa. Prem-ne d’altres per canviar-lo
+
+With Ctrl, Alt or Win, or a function key
+Amb Ctrl, Alt o Win, o una tecla de funció
+
+It needs Ctrl, Alt or Win too
+Li falta Ctrl, Alt o Win
+
+Programs use that one: add Alt or Win
+Els programes fan servir aquest: afegeix Alt o Win
+
+Windows keeps that one for itself
+Aquest se’l queda Windows
+
+On your keyboard that types {what}
+Al teu teclat això escriu {what}
+
+Windows or another program already uses it
+Windows o un altre programa ja l’usa
+
+It was for “{name}”, which has none now
+Era de «{name}», que es queda sense accés directe
+
+Shift
+Maj
+
+Backspace
+Retrocés
+
+Pause
+Pausa
+
+Space
+Espai
+
+Page up
+Re Pàg
+
+Page down
+Av Pàg
+
+End
+Fi
+
+Home
+Inici
+
+Insert
+Insert
+
+Delete
+Supr
+
+Drag a button here to make it wide
+Arrossega aquí un botó per fer-lo ample
+
+Drag a button here to make it small
+Arrossega aquí un botó per fer-lo petit
+
+Drag a block to move it
+Arrossega un bloc per moure’l
+
+or its corner to resize it
+o la seva cantonada per canviar-ne la mida
+
+In columns. Or press its pencil and drag its side.
+En columnes. O prem el seu llapis i arrossega la vora.
+
+Opens its Windows settings.
+Obre la seva configuració de Windows.
+
+Middle
+Al centre
+
+Volume of each app
+Volum de cada aplicació
+
+Output
+Sortida
+
+Reading…
+Llegint…
+
+How busy the PC is, also without its widget.
+Quant d’ocupat està el PC, també sense el seu giny.
+
+What you have used, also without its widget.
+Quant has gastat, també sense el seu giny.
+
+Their batteries, also without the widget.
+Les seves bateries, també sense el giny.
+
+Your notes in the panel, with checklists and reminders.
+Les teves notes al panell, amb llistes i recordatoris.
+
+What you have each day, with reminders.
+El que tens cada dia, amb recordatoris.
+
+Dentist tomorrow 15:00
+Dentista demà 15:00
+
+Nothing this day
+Res aquest dia
+
+Nothing today
+Res per avui
+
+1 thing
+1 cosa
+
+{n} things
+{n} coses
+
+All done
+Tot fet
+
+{left} left
+Falten {left}
+
+Notes
+Notes
+
+New note
+Nota nova
+
+New notebook
+Nou quadern
+
+Its name
+El seu nom
+
+Search every note
+Cerca en totes les notes
+
+Nothing found
+No hi ha resultats
+
+Title
+Títol
+
+Checklist
+Llista
+
+Remind me
+Recorda’m
+
+In 1 hour
+En 1 hora
+
+This evening
+Aquesta nit
+
+Tomorrow
+Demà
+
+Yesterday
+Ahir
+
+Now
+Ara
+
+Saving…
+Desant…
+
+Saved
+Desat
+
+Not saved
+Sense desar
+
+Note deleted
+Nota suprimida
+
+Reminder
+Recordatori
+
+{n} reminders
+{n} recordatoris
+
+A calculator in the panel, by mouse or keyboard.
+Una calculadora al panell, amb ratolí o teclat.
+
+Calculator
+Calculadora
+
+Can't divide by zero
+No es pot dividir entre zero
+
+Too big
+Massa gran
+
+# ---- The Start menu's blocks
+
+Undo
+Desfés
+
+Nothing is playing
+No sona res
+
+Date and time
+Data i hora
+
+Templates
+Plantilles
+
+Mine
+El meu
+
+My day
+El meu dia
+
+My PC
+El meu PC
+
+Development
+Desenvolupament
+
+Everything is in the menu
+Ja ho tens tot al menú
+
+As it comes
+Tal com ve
+
+Balanced
+Equilibrat
+
+Essential
+Essencial
+
+Classic
+Clàssic
+
+Work
+Feina
+
+Leisure
+Lleure
+
+Something to do
+Alguna cosa per fer
+
+To do
+Tasques
+
+Memory and disk
+Memòria i disc
+
+Free
+Lliures
+
+No peripherals
+No hi ha perifèrics
+
+# ---- The calls' widget
+
+Calls
+Trucades
+
+Only there during a call: mute yourself or answer from the bar.
+Només surt durant una trucada: silencia’t o contesta des de la barra.
+
+Always show the time
+Mostra sempre l’hora
+
+If off, it shows with the pointer on the pill.
+Si ho desactives, surt en posar el punter a la pastilla.
+
+Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
+Discord mostra que està silenciat. A les altres les silencia Windows, i la seva icona no canvia.
+
+Microphone
+Micròfon
+
+Sound
+So
+
+Mute microphone
+Silencia el micròfon
+
+Unmute microphone
+Activa el micròfon
+
+Mute sound
+Silencia el so
+
+Unmute sound
+Activa el so
+
+# ---- The big player
+
+Looking for the lyrics…
+Cercant la lletra…
+
+The lyrics can't be looked up right now
+Ara no es pot cercar la lletra
+
+This song has no words
+Aquesta cançó no té lletra
+
+There are no lyrics for this song
+No hi ha lletra per a aquesta cançó
+
+Previous
+Anterior
+
+Play or pause
+Reprodueix o pausa
+
+Mute
+Silencia
+
+Shuffle
+Aleatori
+
+Lyrics
+Lletra
+
+Sound output
+Sortida de so
+
+Repeat
+Repeteix
+
+Keep it on the screen
+Deixa-ho a la pantalla
+
+Back to the bar
+Torna a la barra
+
+The song's title, artist and length are sent to lrclib.net to find its lyrics
+El títol, l’artista i la durada de la cançó s’envien a lrclib.net per buscar-ne la lletra
+
+# ---- The main pill's cards
+
+{many} more
+{many} més
+
+Copy
+Copia
+
+Copied
+Copiat
+
+See all
+Mostra-les totes
+
+{} new messages
+{} missatges nous
+
+Mark read
+Llegit
+
+Delete ← Eliminar
+Suprimeix
+
+Show sign-in codes big
+Mostra en gran els codis d’accés
+
+With a button to copy them.
+Amb un botó per copiar-los.
+
+With a button to copy them. The text of new mail is read only to look for one.
+Amb un botó per copiar-los. Del correu nou només es llegeix el text per buscar-ne un.
+
+New mail
+Correu nou
+
+From your mailboxes. Each stays in the list until you read it.
+De les teves bústies. Cadascun queda a la llista fins que el llegeixis.
+
+See fewer
+Mostra’n menys
+
+Notifications are off
+Les notificacions estan desactivades
+
+Turn off all notifications
+Desactiva totes les notificacions
+
+Go to notification settings
+Vés a la configuració de notificacions
+
+Clear
+Esborra
+
+# ---- Lumbi
+
+Listening for “Hey Lumbi”
+Escoltant «Hey Lumbi»
+
+Listening for “stop”
+Escoltant «stop»
+
+Lumbi · Demo
+Lumbi · Prova
+
+Tell your PC what to do: “volume 40”, “open Paint”.
+Digues al PC què ha de fer: “volume 40”, “open Paint”.
+
+Say “stop” to end what it is doing, and “goodbye” to end the conversation.
+Di «stop» per aturar el que estigui fent, i «goodbye» per acabar la conversa.
+
+Microphone key
+Tecla del micròfon
+
+Click it and talk: the conversation stays open until you end it.
+Fes-hi clic i parla: la conversa segueix oberta fins que la termines.
+
+Listen for “Hey Lumbi”
+Escolta «Hey Lumbi»
+
+Stop listening for “Hey Lumbi”
+Deixa d’escoltar «Hey Lumbi»
+
+Closes the microphone
+Tanca el micròfon
+
+Keeps the microphone open
+Deixa el micròfon obert
+
+Send
+Envia
+
+Talk with Lumbi
+Parla amb Lumbi
+
+Stop listening
+Deixa d’escoltar
+
+Windows' default
+Predeterminat
+
+The one Lumbi hears you by.
+Amb el qual t’escolta Lumbi.
+
+The one you chose isn't connected: Lumbi hears Windows' default one.
+El que has triat no està connectat: Lumbi t’escolta amb el predeterminat de Windows.
+
+The microphone you chose isn't connected: I hear you by Windows' default one.
+El micròfon que has triat no està connectat: t’escolto amb el predeterminat de Windows.
+
+Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
+Deixa el micròfon obert: fins que el crides, no surt res del PC. Gasta uns 10 MB.
+
+Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
+Windows no sap entendre l’anglès en aquest PC. Afegeix-hi el seu reconeixement de veu a Configuració de Windows › Hora i idioma › Idioma.
+
+I can't hear you: there is no microphone, or Windows doesn't let apps use it.
+No t’escolto: no hi ha micròfon, o Windows no deixa que les aplicacions el facin servir.
+
+I didn't hear anything.
+No he sentit res.
+
+I didn't get that. Say it again.
+No t’he entès. Torna-ho a dir.
+
+Did you say this? Press Enter if so.
+Has dit això? Prem Intro si és així.
+
+Ready
+Llest
+
+Thinking…
+Pensant…
+
+Listening…
+Escoltant…
+
+Working…
+Treballant-hi…
+
+Waiting for your answer
+Esperant la teva resposta
+
+Stopped
+Aturat
+
+Couldn't finish
+No ha sortit bé
+
+Try “volume 40”, “open Paint” or “timer 5 min”.
+Prova «volume 40», «open Paint» o «timer 5 min».
+
+Type an order
+Escriu una ordre
+
+Stop
+Para
+
+Allow once
+Permet una vegada
+
+Enter to do it · Esc to close
+Intro per fer-ho · Esc per tancar
+
+I couldn't do that.
+No he pogut fer-ho.
+
+I can't find that app.
+No trobo aquesta aplicació.
+
+I can't find one window of that app to close.
+No trobo una única finestra d’aquesta aplicació per tancar.
+
+I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
+Això no ho sé fer. Prova «volume 40» o «open Paint»; o tria una IA per a la resta a Configuració › Lumbi.
+
+On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
+Pel meu compte obro aplicacions, ajusto el volum i poso temporitzadors: «open Paint», «volume 40», «timer 5 min».
+
+With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
+Amb {name} també respon, escric per tu i faig servir les teves finestres, si em deixes veure-les: «what's on my screen?», «write a thank-you message».
+
+To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
+Per respondre, escriure per tu o veure la teva pantalla necessito una IA: tria-la a Configuració › Lumbi.
+
+Close {name}? Anything unsaved there may be lost.
+Tanco {name}? Pot perdre’s el que no hagis desat allà.
+
+# (A conversation by voice.)
+
+How it hears you
+Com t’escolta
+
+You talk with {name} itself: what you say goes to it, and it charges your key.
+Parles directament amb {name}: el que dius hi va, i es cobra de la teva clau.
+
+{name} has no key: Lumbi can't hear you by it.
+{name} no té clau: Lumbi no pot escoltar-te així.
+
+{name} writes down what you say: it goes there, and it charges your key.
+{name} escriu el que dius: hi va, i es cobra de la teva clau.
+
+Download
+Descarrega
+
+This PC writes down what you say: it is free, and your voice doesn't leave it.
+Aquest PC escriu el que dius: és gratuït, i la teva veu no en surt.
+
+Only short orders until you download this, once: {MB} MB, free.
+Només ordres curtes fins que descarregues això, una vegada: {MB} MB, gratuït.
+
+Downloading… {part} %
+Descarregant… {part} %
+
+It didn't arrive whole. Check the connection and try again.
+No ha arribat sencer. Mira la connexió i torna-ho a provar.
+
+It uses 70 MB of memory and a little processor, only while you talk.
+Gasta uns 70 MB de memòria i una mica de processador, només mentre parles.
+
+What writes down what you say didn't start. Try again.
+No ha arrencat el que escriu el que dius. Torna-ho a provar.
+
+On its free plan, Google may use what you say to improve its products.
+En el seu pla gratuït, Google pot usar el que diguis per millorar els seus productes.
+
+Read its answers aloud
+Llegeix les seves respostes en veu alta
+
+In a conversation by voice, with one of Windows' voices.
+En una conversa per veu, amb una de les veus de Windows.
+
+End the conversation
+Acaba la conversa
+
+Turn the microphone on
+Activa el micròfon
+
+Listening for you
+T’escolta
+
+Microphone off
+Micròfon apagat
+
+Talking…
+Parlant…
+
+Say it, or type it
+Digues-ho, o escriu-ho
+
+End ← Terminar
+Acaba
+
+Unmute
+Reactiva
+
+Allow
+Permet
+
+Until next time.
+Fins a la propera.
+
+Done.
+Fet.
+
+I can't hear you any more.
+Ja no t’escolto.
+
+Nobody has said anything for a while, so I've closed the microphone.
+Fa estona que ningú no diu res, així que he tancat el micròfon.
+
+I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
+Així només entenc ordres curtes, com «volume 40» o «open Paint». Per parlar amb llibertat, mira «Com t’escolta» a Configuració › Lumbi.
+
+To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
+Per escoltar-te, envio el que diguis a {name}, que pot cobrar-ho de la teva clau. Només mentre la conversa és oberta, i no en guardo res. Et sembla bé?
+
+On its free plan, Google may use it to improve its products.
+En el seu pla gratuït, Google pot usar-ho per millorar els seus productes.
+
+# (Who thinks for it.)
+
+It runs on this PC: nothing you ask leaves it.
+Funciona en aquest PC: res del que demanes en surt.
+
+What you ask goes to {name} by its own program, and uses up your plan.
+El que demanes va a {name} pel seu propi programa, i gasta del teu pla.
+
+What you ask goes to {name}, which charges it to your key.
+El que demanes va a {name}, que ho cobra a la teva clau.
+
+the model it is set to
+el model que tingui posat
+
+choose a model below
+tria un model a sota
+
+Its model
+El seu model
+
+Effort
+Esforç
+
+Higher is slower.
+Més alt, més lent.
+
+None ← Nada
+Cap
+
+Minimal
+Mínim
+
+Low
+Baix
+
+High ← Alto
+Alt
+
+Very high
+Molt alt
+
+Maximum
+Màxim
+
+Asking which it has…
+Preguntant quins té…
+
+Use “{typed}”
+Usa «{typed}»
+
+The one it is set to
+El que tingui posat
+
+And {more} more: type to find them.
+I {more} més: escriu per trobar-los.
+
+Choose an AI
+Tria una IA
+
+For what Lumbi can't do by itself.
+Per a allò que Lumbi no sàpiga fer per si sol.
+
+An early version: it can get things wrong, above all by voice.
+Una versió inicial: pot equivocar-se, sobretot per veu.
+
+Alpha
+Alfa
+
+Voice
+Veu
+
+Talk with Lumbi, and cut in when you like.
+Parla amb Lumbi, i interromp-lo quan vulguis.
+
+Artificial intelligence
+Intel·ligència artificial
+
+With your plan, by its own program
+Amb el teu pla, pel seu propi programa
+
+With a key, paid by use
+Amb una clau, es paga per ús
+
+Looking which are connected…
+Mirant quines estan connectades…
+
+Lumbi needs its own sign-in to {name}, once.
+Lumbi necessita la seva pròpia sessió de {name}, una sola vegada.
+
+Begin it in Settings › Lumbi.
+Inicia-la a Configuració › Lumbi.
+
+The one your PC already has is only looked at, to tell you its limits.
+La que ja té el teu PC només es mira, per dir-te’n els límits.
+
+{name} for Lumbi
+{name} per a Lumbi
+
+the one on this PC
+la d’aquest PC
+
+Open now
+Obert ara
+
+Go to {to}
+Vés a {to}
+
+On this PC
+En aquest PC
+
+Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
+Lumbi l’atura si vol fer res pel seu compte. El que es digui pot quedar al seu historial.
+
+There is a key already: use that one, or paste another.
+Ja hi ha una clau: fes servir aquesta, o enganxa’n una altra.
+
+Paste an ordinary key. Windows keeps it in its Credential Manager.
+Enganxa una clau normal. La guarda Windows al seu Gestor de credencials.
+
+{name} thinks for Lumbi
+{name} pensa per a Lumbi
+
+Use it
+Usa-la
+
+Type your answer
+Escriu la teva resposta
+
+Search the web for “{words}”? Google will see it.
+Vols cercar «{words}» a la web? Google ho veurà.
+
+Lock this PC?
+Vols bloquejar aquest PC?
+
+Turn {what} on?
+Vols encendre el {what}?
+
+Turn {what} off?
+Vols apagar el {what}?
+
+Choose which model of {name} thinks for me, in Settings › Lumbi.
+Tria quin model de {name} pensa per mi, a Configuració › Lumbi.
+
+I'll look it up for you.
+Ho cercaré per tu.
+
+For which day?
+Per a quin dia?
+
+That was taking too many steps, and I've stopped. Ask me for it in parts.
+Eren massa passos i ho he deixat. Demana-m’ho per parts.
+
+That was taking too long, and I've stopped. Try again, or ask me for it in parts.
+Trigava massa i ho he deixat. Torna a provar, o demana-m’ho per parts.
+
+Try again, or choose another AI or model in Settings › Lumbi.
+Torna-ho a provar, o tria una altra IA o un altre model a Configuració › Lumbi.
+
+Choose another in Settings › Lumbi.
+Tria’n un altre a Configuració › Lumbi.
+
+{name} has no key.
+{name} no té clau.
+
+Give it one in Settings › Lumbi.
+Dona-li’n una a Configuració › Lumbi.
+
+{name} doesn't accept its key, or that model isn't for it.
+{name} no accepta la seva clau, o aquell model no hi entra.
+
+Change either in Settings › Lumbi.
+Canvia-ne una d’elles a Configuració › Lumbi.
+
+There is no credit left at {name}.
+No queda saldo a {name}.
+
+Add some on its website, or choose another AI in Settings › Lumbi.
+Recarrega’n a la seva web, o tria una altra IA a Configuració › Lumbi.
+
+{name} doesn't have that model.
+{name} no té aquell model.
+
+{name} is too busy, or your limit was reached.
+{name} està saturat, o has arribat al teu límit.
+
+Try later, or choose another AI in Settings › Lumbi.
+Prova-ho més tard, o tria una altra IA a Configuració › Lumbi.
+
+{name} isn't running on this PC.
+{name} no està obert en aquest PC.
+
+Open it and try again.
+Obre’l i torna a provar.
+
+I can't reach {name}.
+No puc arribar a {name}.
+
+Check the connection and try again.
+Mira si hi ha connexió i torna a provar.
+
+The command line of {name} isn't on this PC.
+La línia d’ordres de {name} no és en aquest PC.
+
+Install it and sign in to it once.
+Instal·la-la i inicia-hi la sessió una vegada.
+
+{name} isn't signed in on this PC.
+{name} no té la sessió iniciada en aquest PC.
+
+Open it, sign in and try again.
+Obre’l, inicia la sessió i torna a provar.
+
+{name} went for its own tools and not mine, so I stopped it.
+{name} ha tirat de les seves pròpies eines i no de les meves, així que l’he aturat.
+
+{name} didn't answer as it should.
+{name} no ha respost com havia de fer.
+
+Continue
+Continua
+
+What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
+El que he trobat no era el que esperava, així que ho he deixat. Porta aquesta finestra al davant i torna a provar.
+
+Flights
+Vols
+
+Where to?
+Cap a on?
+
+There are three on Friday: the first leaves at 9:15.
+El divendres n’hi ha tres: el primer surt a les 9:15.
+
+your AI
+la teva IA
+
+Press Enter in {app}, with this written: “{holds}”?
+Prems Intro a {app}, amb això escrit: «{holds}»?
+
+Press Enter in {app}?
+Prems Intro a {app}?
+
+Press a key on “{name}” in {app}?
+Prems una tecla a «{name}» de {app}?
+
+Type this in {app}: “{text}”?
+Escrius això a {app}: «{text}»?
+
+Click there in {app}? I can't tell what it does.
+Hi faig clic a {app}? No sé què fa.
+
+Press “{name}” in {app}?
+Prems «{name}» a {app}?
+
+Their picture, or the names in them, go to {name}. Off, it asks in each task.
+La seva imatge, o els seus noms, van a {name}. Si no, ho demana cada cop.
+
+See your windows without asking
+Veure les teves finestres sense preguntar
+
+Let it work without asking at each step
+Deixar que treballi sense preguntar a cada pas
+
+It always asks before sending, buying, deleting, installing or signing in.
+Sempre pregunta abans d’enviar, comprar, esborrar, instal·lar o iniciar la sessió.
+
+1 step
+1 pas
+
+{many} steps
+{many} passos
+
+New chat
+Xat nou
+
+Chats
+Xats
+
+Esc to stop
+Esc per aturar
+
+Delete?
+Suprimir?
+
+Delete chat
+Suprimeix el xat
+
+Wait until Lumbi finishes
+Espera que Lumbi acabi
+
+There are no chats yet
+Encara no hi ha cap xat
+
+Delete all chats
+Suprimeix tots els xats
+
+Press again to delete them all
+Torna a prémer per suprimir-los tots
+
+Your chats are kept on this PC. You can delete them from Lumbi's panel.
+Els teus xats es guarden en aquest PC. Els pots suprimir des del panell de Lumbi.
+
+{before} steps before
+{before} passos abans
+
+Add to it, or change it
+Afegeix-hi alguna cosa, o canvia-la
+
+I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
+Feia el mateix una i altra vegada, així que ho he deixat. Digues-me una altra manera de fer-ho.
+
+you said something else
+has dit una altra cosa
+
+You add: “{words}”
+Afegeixes: «{words}»
+
+you took over
+has pres el control
+
+there is none
+no n’hi ha cap
+
+the window
+la finestra
+
+Waiting a moment
+Espero un moment
+
+Asking you
+Et pregunto
+
+Seeing which windows are open
+Miro quines finestres hi ha obertes
+
+Opening {name} on monitor {n}
+Obro {name} al monitor {n}
+
+Bringing {app} to the front
+Porto {app} al davant
+
+Taking {app} to monitor {n}
+Porto {app} al monitor {n}
+
+Putting {app} on the left half
+Poso {app} a la meitat esquerra
+
+Putting {app} on the right half
+Poso {app} a la meitat dreta
+
+Putting {app} on the top half
+Poso {app} a la meitat de dalt
+
+Putting {app} on the bottom half
+Poso {app} a la meitat de baix
+
+Maximizing {app}
+Maximitzo {app}
+
+Restoring {app}
+Restauro {app}
+
+Minimizing {app}
+Minimitzo {app}
+
+{place}, monitor {n}
+{place}, monitor {n}
+
+Looking at {app}
+Miro {app}
+
+Looking for “{words}”
+Busco «{words}»
+
+Waiting for “{words}”
+Espero «{words}»
+
+Clicking in {app}
+Faig clic a {app}
+
+Opening the menu of “{what}”
+Obro el menú de «{what}»
+
+Pointing at “{what}”
+Assenyalo «{what}»
+
+Going to “{what}”
+Vaig a «{what}»
+
+Pressing “{what}” in {app}
+Premo «{what}» a {app}
+
+Dragging “{name}” to “{to}”
+Arrossego «{name}» a «{to}»
+
+Dragging in {app}
+Arrossego a {app}
+
+Writing “{text}”
+Escric «{text}»
+
+Pressing Enter
+Premo Intro
+
+Pressing a key
+Premo una tecla
+
+Opening the search in {app}
+Obro el cercador de {app}
+
+Selecting it all
+Ho selecciono tot
+
+Copying it
+Ho copio
+
+Cutting it
+Ho retallo
+
+Pasting it
+Ho enganxo
+
+Undoing it
+Ho desfaig
+
+Going to the address bar
+Vaig a la barra d’adreces
+
+Opening a tab
+Obro una pestanya
+
+Changing tabs
+Canvio de pestanya
+
+Going back
+Torno enrere
+
+Going forward
+Avanço
+
+Changing the zoom
+Canvio el zoom
+
+Scrolling in {app}
+Em moc per {app}
+
+Sending it to {to}
+Ho envio a {to}
+
+Going to {name}
+Vaig a {name}
+
+Closing {name}
+Tanco {name}
+
+Searching the web for “{words}”
+Busco «{words}» a la web
+
+Setting the volume
+Ajusto el volum
+
+Setting the brightness
+Ajusto la brillantor
+
+Muting the sound
+Silencio el so
+
+Unmuting the sound
+Torno a posar el so
+
+Turning Do not disturb on
+Activo No molestis
+
+Turning Do not disturb off
+Desactivo No molestis
+
+Turning {what} on
+Encenc el {what}
+
+Turning {what} off
+Apago el {what}
+
+Playing
+Reprodueixo
+
+Pausing
+Pauso
+
+Changing songs
+Canvio de cançó
+
+Taking a screenshot
+Faig una captura
+
+Locking the PC
+Bloquejo el PC
+
+Showing the desktop
+Mostro l’escriptori
+
+Starting a timer
+Poso un temporitzador
+
+Opening Windows' settings
+Obro la configuració de Windows
+
+it didn't come
+no ha aparegut
+
+not found
+no hi és
+
+it couldn't be done
+no s’ha pogut fer
+
+May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
+Puc veure {app}? Una imatge d’aquesta finestra, o els noms que hi ha, aniran a {mind} durant aquesta tasca. Si t’hi està bé, prem «Permet una vegada».
+
+Send this to {to} in {app}: “{holds}”?
+Envio això a {to} a {app}: «{holds}»?
+
+Press “{name}” in {app}, with this written: “{holds}”?
+Prems «{name}» a {app}, amb això escrit: «{holds}»?
+
+Use a shortcut in {app}?
+Vols usar un accés directe a {app}?
+
+Turn the wheel over “{name}” in {app}? It may change what it is set to.
+Vols girar la roda sobre «{name}» a {app}? Pot canviar el que tingui posat.
+
+Drag “{name}” to “{to}” in {app}?
+Vols arrossegar «{name}» a «{to}» a {app}?
+
+Drag that in {app}? It says it is for this: {what}.
+Vols arrossegar això a {app}? Diu que és per a això: {what}.
+
+Click there in {app}? It says it is this: {what}.
+Vols fer clic aquí a {app}? Diu que és això: {what}.
+
+I'll be there in 5 minutes
+Arribo d’aquí a 5 minuts
+
+Message @Ana
+Missatge a @Ana
+
+Friends
+Amics
+
+open Discord on monitor 2, find Ana and tell her: {message}
+obre Discord al monitor 2, busca l’Ana i digues-li: {message}
+
+Open Discord
+Obre Discord
+
+Take it to monitor 2
+Porta’l al monitor 2
+
+Find Ana
+Busca l’Ana
+
+Write the message
+Escriu el missatge
+
+Discord is on monitor 2, and I've told Ana.
+Discord és al monitor 2, i ja li he dit a l’Ana.
+
+You took over, so I've paused.
+Has pres el control, així que m’he aturat.
+
+# ---- What is new in a version
+
+What's new in lumbak {version}
+Novetats de lumbak {version}
+
+What's new
+Novetats
+
+What this version brings, and all that has changed.
+Què porta aquesta versió i tot el que ha canviat.
+
+See
+Mira
+
+Highlights
+Destacat
+
+All changes
+Tots els canvis
+
+Got it
+Entesos
+
+See it in Settings
+Mira-ho a Configuració
+
+See it on GitHub
+Mira-ho a GitHub
+
+Passwords
+Contrasenyes
+
+Your Bitwarden, in the quick settings
+El teu Bitwarden, a la configuració ràpida
+
+Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
+Cerca i copia un usuari, una contrasenya o un codi, i crea contrasenyes noves i segures. S’obre amb Windows Hello i pot quedar a la pantalla com una targeta.
+
+All your windows at a glance, with Win + Tab
+Totes les finestres d’un cop d’ull, amb Win + Tab
+
+Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
+Cada una vola al seu lloc. Escriu per trobar la que vols, o passa a un altre escriptori: els tens tots a baix, petits.
+
+New mail tells you who and what
+El correu nou et diu de qui és i de què va
+
+Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
+Llegeix-lo, arxiva’l o esborra’l des de la seva notificació. I si porta un codi per iniciar la sessió, el veus en gran a la barra, amb un botó per copiar-lo.
+
+Eleven new templates for the Start menu
+Onze plantilles noves per al menú Inici
+
+From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
+Des d’una columna estreta fins a una tan ampla com la pantalla. Arrossega les teves aplicacions per ordenar-les, i mantén-ne una sobre una altra per fer una carpeta.
+
+What is left of each of your AI plans
+Què et queda de cada pla d’IA
+
+Connect the AIs you use on a page of their own, with more than one account of each if you have them.
+Connecta les IA que fas servir a la seva pròpia pàgina, amb més d’un compte de cada una si en tens.
+
+Yours from the first minute
+Teva des del primer minut
+
+The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
+Les aplicacions ancorades a la barra de Windows vénen amb tu, en el mateix ordre. Ancora també fitxers i carpetes, i porta la teva configuració a un altre PC en un fitxer.
+
+Bookshop
+Llibreria
+
+Town library
+Biblioteca
+
+Master password
+Contrasenya mestra
+
+Open with Windows Hello
+Obre amb Windows Hello
+
+Search
+Cerca
+
+Password copied
+Contrasenya copiada
+
+Password
+Contrasenya
+
+Code
+Codi
+
+lumbak is not affiliated with Bitwarden.
+lumbak no està afiliat a Bitwarden.
+
+Trip to Lisbon
+Viatge a Lisboa
+
+Meeting notes
+Notes de la reunió
+
+Budget
+Pressupost
+
+Desktop {number}
+Escriptori {number}
+
+2 new messages
+2 correus nous
+
+Lunch on Friday?
+Dinem el divendres?
+
+Your sign-in code
+El teu codi d’accés
+
+Travel
+Viatges
+
+Photos
+Fotos
+
+Personal
+Personal
+
+72% left
+Queda el 72 %
+
+31% left
+Queda el 31 %
+
+88% left
+Queda el 88 %
+
+Camera
+Càmera
+
+Maps
+Mapes
+
+New
+Nova
+
+Improved
+Millorat
+
+Fixed
+Corregit
+
+Colors
+Colors
+
+The last option you changed made lumbak fail, so it has been undone
+L’última opció que has canviat feia fallar lumbak, i s’ha desfet
+
+Everything else is as you had it.
+La resta és com la tenies.
+
+lumbak kept failing and has started with its basic options
+lumbak fallava una i altra vegada i ha arrencat amb les opcions bàsiques
+
+Yours are still saved: they come back the next time it starts, unless you change something in Settings.
+Les teves segueixen desades: tornen la pròxima vegada que s’arrenqui, tret que canviïs alguna cosa a Configuració.
+
+OK
+D’acord
+
+# ---- The settings' pages and their search
+
+The background, the accent, the corners and the font.
+El fons, l’accent, els cantons i el tipus de lletra.
+
+Bar and apps
+Barra i aplicacions
+
+Where it is, when it shows and what is on it.
+On és, quan es mostra i què porta.
+
+How new ones come, and where they stay.
+Com arriben les noves i on es queden.
+
+Clock and tray
+Rellotge i safata
+
+The time, the calendar and the status panel.
+L’hora, el calendari i el panell d’estat.
+
+Menus and assistant
+Menús i assistent
+
+Results
+Resultats
+
+Enter opens the first one, Esc goes back.
+Intro obre el primer, Esc torna enrere.
+
+Search settings
+Cerca una configuració
+
+Nothing by that name
+No hi ha res amb aquest nom
+
+Try another word.
+Prova amb una altra paraula.
+
+Position
+Posició
+
+Screens
+Pantalles
+
+Tray
+Safata
+
+This look doesn't show the music on the bar.
+Aquest estil no mostra la música a la barra.
+
+Show new ones
+Mostra les noves
+
+They come out of the bar for a few seconds.
+Surten de la barra durant uns segons.
+
+Over full-screen apps too
+També sobre aplicacions a pantalla completa
+
+With this look, new ones come as Windows' own banners.
+Amb aquest estil, les noves surten com a avisos de Windows.
+
+Where they are
+On són
+
+When the PC starts
+En encendre el PC
+
+Bring back the apps you had open
+Recupera les aplicacions que tenies obertes
+
+It asks you first. Only which apps and where they were is saved.
+Abans pregunta. Només es guarda quines aplicacions eren i on eren.
+
+General
+General
+
+Version and updates
+Versió i actualitzacions
+
+Win+N opens them there too.
+Win+N les obre també allà.
+
+# ---- The mail, in the quick settings
+
+Your last messages and how many are unread.
+Els teus últims missatges i quants n’hi ha sense llegir.
+
+Mail
+Correu
+
+Mailboxes
+Bústies
+
+Add a mailbox
+Afegeix un correu
+
+No date
+Sense data
+
+(No subject)
+(Sense assumpte)
+
+Today
+Avui
+
+Password refused. Click here to paste a new one.
+Contrasenya rebutjada. Fes clic aquí per enganxar-ne una de nova.
+
+Last read at {time}
+Última lectura: {time}
+
+Not read yet
+Encara no llegit
+
+That isn't a whole address. Write it like name@example.com.
+Aquesta adreça no està completa. Escriu-la com nom@exemple.com.
+
+That isn't the name of a server. Write it like imap.example.com.
+Això no és el nom d’un servidor. Escriu-lo com imap.exemple.com.
+
+Outlook, Hotmail and Microsoft 365 can't be added yet: they only let in programs registered with Microsoft.
+Outlook, Hotmail i Microsoft 365 encara no es poden afegir: només admeten programes registrats a Microsoft.
+
+Microsoft wants you to sign in again. Click here.
+Microsoft demana que tornis a iniciar la sessió. Fes clic aquí.
+
+The sign-in with Microsoft is over. Sign in again.
+L’inici de sessió amb Microsoft s’ha acabat. Torna a iniciar la sessió.
+
+Microsoft gave no permission. If you didn't say no, your organization may have to approve lumbak first.
+Microsoft no ha donat permís. Si no l’has rebutjat tu, potser la teva organització ha d’aprovar lumbak abans.
+
+The mailbox didn't open. Check that IMAP is on in it, and that you signed in with this same address.
+La bústia no s’ha obert. Comprova que tingui IMAP activat i que has iniciat la sessió amb aquesta mateixa adreça.
+
+You sign in on Microsoft's page, in your browser. First turn on IMAP in Outlook on the web: Settings > Mail > Forwarding and IMAP.
+Inicies la sessió a la pàgina de Microsoft, al navegador. Abans activa IMAP a Outlook a la web: Configuració > Correu > Reenviament i IMAP.
+
+You sign in on Microsoft's page, in your browser. Your organization may have to approve lumbak first.
+Inicies la sessió a la pàgina de Microsoft, al navegador. Potser la teva organització ha d’aprovar lumbak abans.
+
+Sign in with Microsoft
+Inicia la sessió amb Microsoft
+
+Waiting for Microsoft…
+Esperant Microsoft…
+
+Done. You can close this page and go back to lumbak.
+Fet. Pots tancar aquesta pàgina i tornar a lumbak.
+
+Microsoft didn't let lumbak in. Close this page and go back to lumbak to see why.
+Microsoft no ha deixat entrar lumbak. Tanca aquesta pàgina i torna a lumbak per veure’n el motiu.
+
+lumbak didn't find its server. Write it here: your provider's help has it, as IMAP.
+lumbak no ha trobat el seu servidor. Escriu-lo aquí: és a l’ajuda del teu proveïdor, com IMAP.
+
+Its server doesn't answer. Check your connection and try again.
+El seu servidor no respon. Revisa la connexió i torna-ho a provar.
+
+The server couldn't prove who it is, so your password wasn't sent. Check its name, or try on another network.
+El servidor no ha pogut demostrar qui és, i no s’ha enviat la teva contrasenya. Revisa’n el nom, o prova en una altra xarxa.
+
+The address or the password was refused. Paste it again, or make a new one.
+L’adreça o la contrasenya han estat rebutjades. Enganxa-les una altra vegada, o crea-n’una de nova.
+
+Its server is busy. Try again in a few minutes.
+El seu servidor està ocupat. Prova-ho d’aquí a uns minuts.
+
+Its server answered something lumbak doesn't understand. Try again later.
+El seu servidor ha respost alguna cosa que lumbak no entén. Prova-ho més tard.
+
+Windows didn't keep what opens the mailbox. Try again.
+Windows no ha guardat el que obre la bústia. Torna a provar.
+
+Unread
+Sense llegir
+
+{} can't be read
+No es pot llegir {}
+
+{} mailboxes can't be read
+No es poden llegir {} bústies
+
+You have read them all.
+Els has llegit tots.
+
+There are no messages.
+No hi ha missatges.
+
+And {more} more unread, on its page
+I {more} més sense llegir, a la seva pàgina
+
+Press again to take it away, and its password with it.
+Prem un altre cop per treure-la, i la seva contrasenya amb ella.
+
+Windows kept its password: delete it in Windows' Credential Manager.
+Windows ha conservat la seva contrasenya: esborra-la al Gestor de credencials de Windows.
+
+See your last messages here
+Mira aquí els teus últims missatges
+
+lumbak only reads, and changes nothing. The password stays in Windows, on this PC.
+lumbak només llegeix, i no canvia res. La contrasenya es queda a Windows, en aquest PC.
+
+Message
+Missatge
+
+To {}
+Per a {}
+
+Its server wouldn't do that. Do it in the mailbox's own page.
+El seu servidor no ha volgut fer-ho. Fes-ho des de la pàgina del teu correu.
+
+Attachments
+Adjunts
+
+No name
+Sense nom
+
+Try again
+Torna a provar
+
+The message is too long to tell all it has.
+El missatge és massa llarg per dir tots els que té.
+
+There is no text in this message that can be shown here.
+Aquest missatge no té text que es pugui mostrar aquí.
+
+The message goes on, but no more of it is shown here.
+El missatge continua, però aquí no se’n mostra més.
+
+This message isn't in the mailbox any more.
+Aquest missatge ja no és a la bústia.
+
+{name} asks for a password made only for lumbak. Create it on its page and paste it here.
+{name} demana una contrasenya feta només per a lumbak. Crea-la a la seva pàgina i enganxa-la aquí.
+
+It is your usual {name} password. First let other programs read your mail: its page says how.
+És la teva contrasenya de sempre de {name}. Abans permet que altres programes llegeixin el teu correu: la seva pàgina diu com.
+
+Open the page again
+Torna a obrir la pàgina
+
+Open the {name} page
+Obre la pàgina de {name}
+
+lumbak will look for its server.
+lumbak buscarà el seu servidor.
+
+Connecting…
+Connectant…
+
+Your e-mail address
+La teva adreça de correu
+
+Its server, like imap.example.com
+El seu servidor, com imap.exemple.com
+
+Paste the password here
+Enganxa aquí la contrasenya
+
+Font
+Lletra
+
+Of the bar, its panels and these settings. Segoe UI is Windows' own.
+De la barra, els panells i aquests ajustos. Segoe UI és la de Windows.
+
+Theme
+Tema
+
+Darkness
+Foscor
+
+What it shows
+Què mostra
+
+The first is the theme's own.
+El primer és el del mateix tema.
+
+Unlock the taskbar
+Desbloqueja la barra de tasques
+
+Choose
+Tria
+
+Weak signal
+Senyal feble
+
+Good signal
+Bon senyal
+
+Excellent signal
+Senyal excel·lent
+
+No Internet
+Sense Internet
+
+Nothing connected
+Res connectat
+
+{first}, {second} and {more} more
+{first}, {second} i {more} més
+
+charging
+carregant
+
+plugged in
+endollat
+
+Nothing new
+Res de nou
+
+1 note
+1 nota
+
+{many} notes
+{many} notes
+
+# ---- What a wide tile says under its name: switches and Windows' pages
+
+On · only alarms and priority
+Activat · només alarmes i prioritat
+
+Off · all notifications show
+Desactivat · arriben tots els avisos
+
+Hides notification pop-ups
+Amaga els avisos emergents
+
+Fewer alerts
+Menys avisos
+
+On · Windows and apps in dark
+Activat · Windows i aplicacions en fosc
+
+Off · Windows and apps in light
+Desactivat · Windows i aplicacions en clar
+
+Dark colours for Windows and apps
+Colors foscos a Windows i aplicacions
+
+Dark colours
+Tons foscos
+
+On · the screen stays on
+Activat · la pantalla no s’apaga
+
+Off · sleeps as usual
+Desactivat · repòs com sempre
+
+Warmer colours, easier at night
+Colors més càlids, més còmode de nit
+
+Warm colours
+Tons càlids
+
+Makes the battery last longer
+Fa que la bateria duri més
+
+Uses less
+Gasta menys
+
+{n}% battery · saves power
+{n}% de bateria · estalvia energia
+
+Turns Wi-Fi and Bluetooth off
+Apaga el Wi-Fi i el Bluetooth
+
+Radios off
+Sense ràdios
+
+Shares your Internet over Wi-Fi
+Comparteix la teva Internet per Wi-Fi
+
+For sharing
+Per compartir
+
+Part of the screen · Win+Shift+S
+Part de la pantalla · Win+Shift+S
+
+Click a colour, copy its code
+Fes clic en un color i copia’n el codi
+
+Copies code
+Copia el codi
+
+Your screen on a TV · Win+K
+La teva pantalla a la tele · Win+K
+
+Duplicate or extend · Win+P
+Duplica o amplia · Win+P
+
+Text size, contrast, zoom · Win+U
+Mida del text, contrast, zoom · Win+U
+
+Text, zoom
+Text i zoom
+
+Live captions · Win+Ctrl+L
+Subtítols en directe · Win+Ctrl+L
+
+Send to your phone and nearby PCs
+Envia al mòbil i a PC propers
+
+To nearby PCs
+A PC propers
+
+Liquid bends what is behind at its edges and glows with its colors.
+Líquid corba el que hi ha darrere a les vores i brilla amb els seus colors.
+
+Light that follows the mouse
+Llum que segueix el ratolí
+
+With Liquid, the edge also shines where you point.
+Amb Líquid, la vora també brilla on hi passes el ratolí.
+
+Edit the menu
+Edita el menú
+
+Apps
+Aplicacions
+
+Files
+Fitxers
+
+Memory, disk
+Memòria, disc
+
+As you left it
+Com l’has deixat
+
+lumbak's own menu
+El menú de lumbak
+
+Apps, calendar and music
+Aplicacions, calendari i música
+
+Your apps and the day
+Les teves aplicacions i el dia
+
+All apps, files and folders
+Totes les aplicacions, fitxers i carpetes
+
+Calendar, to do and notifications
+Calendari, tasques i notificacions
+
+To do, files and folders
+Tasques, fitxers i carpetes
+
+A timer, to do and music
+Un temporitzador, tasques i música
+
+Music and volume
+Música i volum
+
+Load, volume, disk and peripherals
+Càrrega, volum, disc i perifèrics
+
+AI usage, load and files
+Ús d’IA, càrrega i fitxers
+
+Compact
+Compacte
+
+Column
+Columna
+
+Launcher
+Llançador
+
+Planner
+Agenda
+
+Study
+Estudi
+
+Games
+Jocs
+
+Dashboard
+Tauler
+
+Panorama
+Panoràmic
+
+Your apps and nothing else
+Les teves aplicacions i res més
+
+Small: apps, the day and the week
+Petit: aplicacions, el dia i la setmana
+
+Narrow, with all the apps in a list
+Estret, amb totes les aplicacions en llista
+
+All the apps, side by side
+Totes les aplicacions, una al costat de l’altra
+
+Recent files and your folders
+Fitxers recents i les teves carpetes
+
+The month, to do and notifications
+El mes, tasques i notificacions
+
+A timer, to do and your files
+Un temporitzador, tasques i els teus fitxers
+
+The song and how loud each app is
+La cançó i el volum de cada aplicació
+
+Load, volume and peripherals
+Càrrega, volum i perifèrics
+
+Wide, with a bit of everything
+Ample, amb una mica de tot
+
+Low and very wide
+Baix i molt ample
+
+Blur
+Desenfocament
+
+How blurred what is behind looks.
+Com de difuminat es veu el que hi ha darrere.
+
+Esc or the right button leaves it.
+Esc o el botó dret en surten.
+
+Edit quick settings
+Edita la configuració ràpida
+
+Next message
+Missatge següent
+
+Previous message
+Missatge anterior
+
+Mark as read
+Marca com a llegit
+
+Mark as unread
+Marca com a no llegit
+
+Archive
+Arxiva
+
+# ---- What came later
+
+1 notification
+1 notificació
+
+On
+Activat
+
+Off
+Desactivat
+
+No providers
+Cap proveïdor
+
+None found
+No n’hi ha cap
+
+The master password isn't kept: it is only asked for to open your vault.
+La contrasenya mestra no es guarda: només es demana per obrir la teva caixa forta.
+
+If at work you open Bitwarden with your company's account, like Microsoft's (SSO).
+Si a la feina obres Bitwarden amb el compte de la teva empresa, com el de Microsoft (SSO).
+
+Sign in with your company
+Inicia la sessió amb la teva empresa
+
+Bitwarden wants you to sign in again. Until then your passwords go on opening here, as they were.
+Bitwarden demana que tornis a iniciar la sessió. Mentrestant, les contrasenyes continuen obrint-se aquí, com estaven.
+
+Signing in…
+Iniciant la sessió…
+
+Your company let you in. Your vault is being brought.
+La teva empresa t’ha deixat entrar. S’està portant la teva caixa forta.
+
+Go on in your browser
+Continua al navegador
+
+Sign in there with your company's account. When you finish, this goes on by itself. If you close it, it waits for you.
+Inicia-hi la sessió amb el compte de la teva empresa. Quan acabis, això continua sol. Si el tanques, t’espera.
+
+Opening…
+Obrint…
+
+Yes, it was me
+Sí, he sigut jo
+
+Your company let you in. Now your master password, which opens the vault. It isn't kept or sent.
+La teva empresa t’ha deixat entrar. Ara la teva contrasenya mestra, que obre la caixa forta. No es guarda ni s’envia.
+
+This is longer than Bitwarden takes.
+Això és més llarg del que admet Bitwarden.
+
+It needs a name.
+Falta un nom.
+
+That's more than can be kept in one. Take some away.
+Són més dels que caben en un. Treu-ne algun.
+
+No codes come out of this. Paste the key, or the address that starts with otpauth://
+D’això no surten codis. Enganxa la clau, o l’adreça que comença per otpauth://
+
+Write the month as a number, from 1 to 12.
+Escriu el mes amb un número, del 1 al 12.
+
+Leave without saving? What you changed will be lost.
+Sortir sense desar? Es perdrà el que has canviat.
+
+Leave without saving? What you wrote will be lost.
+Sortir sense desar? Es perdrà el que has escrit.
+
+This was changed somewhere else too, so nothing was saved yet. Both changes are together here: look at them and save.
+Això també s’ha canviat en un altre lloc, així que encara no s’ha desat res. Aquí hi són junts els dos canvis: mira’ls i desa.
+
+This was changed somewhere else too, so nothing was saved yet. Under each field is what Bitwarden has now. Save to keep yours.
+Això també s’ha canviat en un altre lloc, així que encara no s’ha desat res. Sota de cada camp hi ha el que hi ha ara a Bitwarden. Desa per quedar-te amb el teu.
+
+This isn't in your vault any more. You can save what you wrote as a new one.
+Això ja no és a la teva caixa forta. Pots desar el que has escrit com una entrada nova.
+
+This one asks for the master password again.
+Aquesta demana una altra vegada la contrasenya mestra.
+
+Bitwarden doesn't answer, so nothing was saved. What you wrote stays here: try again.
+Bitwarden no respon, així que no s’ha desat res. El que has escrit continua aquí: torna a provar.
+
+Bitwarden asks to wait a minute, and nothing was saved. What you wrote stays here.
+Bitwarden demana esperar un minut, i no s’ha desat res. El que has escrit continua aquí.
+
+Your vault is about to lock, and what isn't saved goes with it.
+La teva caixa forta està a punt de bloquejar-se, i el que no estigui desat s’hi perdrà.
+
+Don't save
+No desis
+
+Keep writing
+Segueix escrivint
+
+Save as new
+Desa com a nou
+
+Save
+Desa
+
+Use that one
+Usa aquest
+
+The websites changed in Bitwarden too
+Als llocs web també els han canviat a Bitwarden
+
+These changed in Bitwarden too
+Aquests també han canviat a Bitwarden
+
+In Bitwarden it's now another one
+A Bitwarden ara n’hi ha un altre
+
+In Bitwarden it's now empty
+A Bitwarden ara està buit
+
+In Bitwarden now: 
+Ara a Bitwarden:
+
+One made for you
+Una feta per a tu
+
+Name
+Nom
+
+Its key, or an otpauth:// address
+La seva clau, o una adreça otpauth://
+
+Website
+Lloc web
+
+Add a website
+Afegeix un lloc web
+
+What it is called
+Com es diu
+
+What it says
+Què diu
+
+Add a field
+Afegeix un camp
+
+Text
+Text
+
+Yes or no
+Sí o no
+
+No folder
+Sense carpeta
+
+Favourite
+Preferit
+
+Ask for the master password again
+Torna a demanar la contrasenya mestra
+
+Field
+Camp
+
+Longer
+Més llarga
+
+Shorter
+Més curta
+
+One more
+Un més
+
+One less
+Un menys
+
+Passphrase
+Frase
+
+Username
+Usuari
+
+Write your address, and each site gets one of its own that still reaches you.
+Escriu la teva adreça, i cada lloc tindrà una de pròpia que encara et arribi.
+
+Write a domain of yours that takes the mail of any name.
+Escriu un domini teu que rebi el correu de qualsevol nom.
+
+Windows gives nothing random now. Try again.
+Windows ara no dona res a l’atzar. Torna a provar.
+
+Another one
+Una altra
+
+Digits, at least
+Números, com a mínim
+
+Symbols, at least
+Símbols, com a mínim
+
+Leave out 0 O 1 l I
+Sense 0 O 1 l I
+
+Words
+Paraules
+
+Capitals
+Majúscules
+
+A digit in it
+Un número
+
+A word
+Una paraula
+
+Your e-mail
+El teu correu
+
+Your domain
+El teu domini
+
+Digits after it
+Números darrere
+
+Weak: make it longer
+Feble: fes-la més llarga
+
+Fair: longer is better
+Acceptable: millor més llarga
+
+Strong
+Forta
+
+Very strong
+Molt forta
+
+Cut
+Retalla
+
+Paste
+Enganxa
+
+Select all
+Selecciona-ho tot
+
+Show
+Mostra
+
+Make a password…
+Crea una contrasenya…
+
+Remove this website
+Suprimeix aquest lloc web
+
+Remove this field
+Suprimeix aquest camp
+
+Copy user
+Copia l’usuari
+
+Copy password
+Copia la contrasenya
+
+Copy code
+Copia el codi
+
+Copy “
+Copia «
+
+”
+»
+
+Copy notes
+Copia les notes
+
+Take out of the bin
+Treu de la paperera
+
+Edit
+Edita
+
+Take out of favourites
+Treu de preferits
+
+Add to favourites
+Afegeix a preferits
+
+Move to a folder…
+Mou a una carpeta…
+
+Move to the bin
+Mou a la paperera
+
+Open the website
+Obre el lloc web
+
+Open 
+Obre
+
+Show details
+Mostra els detalls
+
+In the bin
+A la paperera
+
+Back from the bin
+Fora de la paperera
+
+Moved
+Mogut
+
+In your favourites
+A preferits
+
+Not a favourite any more
+Ja no és preferit
+
+Folder made
+Carpeta creada
+
+Folder renamed
+Carpeta reanomenada
+
+Login
+Inici de sessió
+
+Card
+Targeta
+
+Identity
+Identitat
+
+Note
+Nota
+
+Create
+Crea
+
+New folder
+Carpeta nova
+
+Its passkey stays as it is. Only your browser can use it.
+La seva clau d’accés es queda com està. Només la pot usar el teu navegador.
+
+It has a file, which stays as it is. Open it in Bitwarden.
+Té un fitxer, que es queda com està. Obre’l a Bitwarden.
+
+It has {n} files, which stay as they are. Open them in Bitwarden.
+Té {n} fitxers, que es queden com estan. Obre’ls a Bitwarden.
+
+Some of its fields can only be changed in Bitwarden. They stay as they are.
+Alguns dels seus camps només es poden canviar a Bitwarden. Es queden com estan.
+
+Bin ({many})
+Paperera ({many})
+
+It is in the bin. To delete it for good, or to empty the bin, go to Bitwarden's app or website.
+Està a la paperera. Per esborrar-la del tot, o per buidar la paperera, ves a l’app o a la web de Bitwarden.
+
+SSH keys are made and changed in Bitwarden's app or website.
+Les claus SSH es creen i es canvien a l’app o a la web de Bitwarden.
+
+Bitwarden keeps this one in a newer way. It can be changed in its app or website.
+Bitwarden guarda aquesta d’una manera més nova. Es pot canviar a la seva app o a la seva web.
+
+Your organisation lets you see it, but not change it.
+La teva organització et deixa veure-la, però no canviar-la.
+
+It has something lumbak doesn't know how to keep, so it isn't changed here. Use Bitwarden's app or website.
+Té alguna cosa que lumbak no sap conservar, així que aquí no es canvia. Fes servir l’app o la web de Bitwarden.
+
+Take it out of the bin
+Treure-la de la paperera
+
+Search by name, user or website
+Cerca per nom, usuari o web
+
+Your server, like vault.example.com
+El teu servidor, com vault.exemple.com
+
+The code
+El codi
+
+Your domain, like example.com
+El teu domini, com exemple.com
+
+The address or the master password isn't that one.
+L’adreça o la contrasenya mestra no és aquesta.
+
+That's not it
+No és aquest
+
+That isn't the name of a server. Write it like vault.example.com.
+Això no és el nom d’un servidor. Escriu-lo com vault.exemple.com.
+
+Bitwarden doesn't answer. Check your connection and try again.
+Bitwarden no respon. Revisa la connexió i torna a provar.
+
+Bitwarden asks to wait a minute.
+Bitwarden demana esperar un minut.
+
+Bitwarden has changed something. Your copy still opens; look for an update of lumbak.
+Bitwarden ha canviat alguna cosa. La teva còpia continua obrint-se; busca una actualització de lumbak.
+
+Bitwarden has changed something. Look for an update of lumbak.
+Bitwarden ha canviat alguna cosa. Busca una actualització de lumbak.
+
+This account has no master password, and without it lumbak can't open the vault. If you can set one on Bitwarden's page, do it and try again.
+Aquest compte no té contrasenya mestra, i sense ella lumbak no pot obrir la caixa forta. Si la pots posar a la pàgina de Bitwarden, fes-ho i torna a provar.
+
+This account has no master password: it opens on the devices your company trusts, and lumbak can't open those yet.
+Aquest compte no té contrasenya mestra: s’obre als dispositius en què confia la teva empresa, i lumbak encara no pot obrir-los.
+
+This account has no master password: your company keeps its key (Key Connector), and lumbak can't open those yet.
+Aquest compte no té contrasenya mestra: la seva clau la guarda la teva empresa (Key Connector), i lumbak encara no pot obrir-les.
+
+This account isn't signed in to with a password, but through your company.
+En aquest compte no s’entra amb contrasenya, sinó amb la teva empresa.
+
+On your company's page you signed in with another account. Try again with this one.
+A la pàgina de la teva empresa has entrat amb un altre compte. Prova-ho de nou amb aquest.
+
+Your company's page didn't let lumbak in. Try again, or ask whoever runs your Bitwarden.
+La pàgina de la teva empresa no ha deixat entrar lumbak. Torna a provar, o pregunta a qui gestiona el vostre Bitwarden.
+
+Too long went by, and it isn't waited for any more. Start again.
+Ha passat massa temps i ja no s’espera. Torna a començar.
+
+Other programs have what the browser comes back by (ports 8065 to 8070). Close one of them and try again.
+Altres programes ocupen el lloc per on torna el navegador (ports 8065 a 8070). Tanca’n un i torna a provar.
+
+Windows Hello wasn't turned on. You can try again.
+No s’ha activat Windows Hello. Pots tornar a provar.
+
+Bitwarden no longer protects your password as it did. If you changed your account's security yourself, write it again to go on. If not, don't.
+Bitwarden ja no protegeix la teva contrasenya com abans. Si has canviat tu la seguretat del teu compte, escriu-la de nou per seguir. Si no, no ho facis.
+
+Windows Hello didn't open it. Write your master password.
+Windows Hello no l’ha obert. Escriu la teva contrasenya mestra.
+
+What is kept on this PC doesn't open. Forget it and connect it again.
+Allò que es guarda en aquest PC no s’obre. Oblida’l i torna a connectar-lo.
+
+That account is here already. Go back and open it.
+Aquest compte ja és aquí. Torna enrere i obre’l.
+
+Windows doesn't tell lumbak yet when it locks, so nothing is opened. Try again in a moment.
+Windows encara no avisa lumbak quan es bloqueja, així que no s’obre res. Prova-ho de nou d’aquí a un moment.
+
+This was changed somewhere else, so nothing was saved. Look at it as it is now.
+Això s’ha canviat en un altre lloc, així que no s’ha desat res. Mira-ho com està ara.
+
+This can't be edited here. Nothing was changed.
+Això no es pot editar aquí. No s’ha canviat res.
+
+Bitwarden doesn't take it like this. Nothing was saved.
+Bitwarden no ho accepta així. No s’ha desat res.
+
+This isn't in your vault any more.
+Això ja no és a la teva caixa forta.
+
+Bitwarden didn't answer, and it may be saved or not. Save it again when there is a connection.
+Bitwarden no ha respost, i pot ser que s’hagi desat o no. Desa-ho de nou quan hi hagi connexió.
+
+Bitwarden wants you to sign in again first.
+Bitwarden demana que abans tornis a iniciar la sessió.
+
+Write your master password first.
+Escriu abans la teva contrasenya mestra.
+
+today
+avui
+
+yesterday
+ahir
+
+As it was {day}, {time}
+Com estava {day}, {time}
+
+Updated {day}, {time}
+Actualitzada {day}, {time}
+
+Cardholder
+Titular
+
+User
+Usuari
+
+Code key
+Clau dels codis
+
+Number
+Número
+
+Expiry month
+Mes de caducitat
+
+Expiry year
+Any de caducitat
+
+Security code
+Codi de seguretat
+
+Brand
+Marca
+
+First name
+Nom
+
+Middle name
+Segon nom
+
+Last name
+Cognoms
+
+Company
+Empresa
+
+E-mail
+Correu
+
+Phone
+Telèfon
+
+Address
+Adreça
+
+Address 2
+Adreça 2
+
+Address 3
+Adreça 3
+
+City
+Ciutat
+
+State
+Província
+
+Postal code
+Codi postal
+
+Country
+País
+
+Social security number
+Número de la Seguretat Social
+
+Passport number
+Número de passaport
+
+Licence number
+Número de carnet
+
+Private key
+Clau privada
+
+Public key
+Clau pública
+
+Fingerprint
+Empremta
+
+User copied
+Usuari copiat
+
+Code copied
+Codi copiat
+
+Updating…
+Actualitzant…
+
+{name} is locked
+{name} està bloquejat
+
+Sign in to {name} again
+Torna a iniciar la sessió a {name}
+
+Open it with Windows Hello next time?
+Vols obrir-la amb Windows Hello la pròxima vegada?
+
+Not now
+Ara no
+
+There is nothing in it.
+No hi ha res.
+
+There is nothing here.
+Aquí no hi ha res.
+
+Nothing is found.
+No es troba res.
+
+New “{query}”
+Crea «{query}»
+
+Used lately
+Usats fa poc
+
+Favourites
+Preferits
+
+Can't be read here
+No es pot llegir aquí
+
+Find and copy your passwords here
+Busca i copia aquí les teves contrasenyes
+
+Your vault only changes when you press Save.
+La teva caixa forta només canvia quan prems Desa.
+
+lumbak can't do your second step. Use your API key: it is on Bitwarden's page, in Settings, Security, Keys.
+lumbak no pot fer el teu segon pas. Fes servir la teva clau d’API: és a la pàgina de Bitwarden, a Configuració, Seguretat, Claus.
+
+We've asked Bitwarden to mail you a code.
+Hem demanat a Bitwarden que t’enviï un codi per correu.
+
+Bitwarden doesn't know this PC yet and has mailed you a code.
+Bitwarden encara no coneix aquest PC i t’ha enviat un codi per correu.
+
+Touch your YubiKey.
+Toca la teva YubiKey.
+
+Write the code of your authenticator app.
+Escriu el codi de la teva app d’autenticació.
+
+Open Bitwarden's page
+Obre la pàgina de Bitwarden
+
+Looking…
+Mirant…
+
+My server
+El meu servidor
+
+SSH key
+Clau SSH
+
+It has a passkey, which only your browser can use.
+Té una clau d’accés, que només pot usar el teu navegador.
+
+It has files, which you can open in Bitwarden.
+Té fitxers, que pots obrir a Bitwarden.
+
+Locked
+Bloquejada
+
+Press again to forget it
+Prem un altre cop per oblidar-la
+
+Forget it on this PC
+Oblida-la en aquest PC
+
+Connect another one
+Connecta’n un altre
+
+Logins
+Comptes
+
+Cards
+Targetes
+
+Identities
+Identitats
+
+Keys
+Claus
+
+Bin
+Paperera
+
+Choose an entry to see it here.
+Tria una entrada per veure-la aquí.
+
+Organisations
+Organitzacions
+
+Show or hide
+Mostra o amaga
+
+Make a password
+Crea una contrasenya
+
+New entry
+Entrada nova
+
+Update now
+Actualitza ara
+
+Your managers
+Els teus gestors
+
+Bigger or smaller
+Més gran o més petit
+
+Half done
+A mitges
+
+New card
+Targeta nova
+
+New identity
+Identitat nova
+
+New login
+Compte nou
+
+Move to a folder
+Mou a una carpeta
+
+Make a new one
+Crea’n una de nova
+
+API key
+Clau d’API
+
+Available networks
+Xarxes disponibles
+
+Network settings
+Configuració de xarxa
+
+Bluetooth settings
+Configuració de Bluetooth
+
+Sound settings
+Configuració de so
+
+Power settings
+Configuració d’energia
+
+Quiet
+No molestis
+
+Dark
+Fosc
+
+Keep awake
+Sense repòs
+
+Night light
+Llum nocturna
+
+Saver
+Estalvi
+
+Airplane
+Avió
+
+Hotspot
+Punt d’accés
+
+Screenshot
+Captura
+
+Pick colour
+Color
+
+Cast
+Transmetre
+
+Accessibility
+Accessibilitat
+
+Captions
+Subtítols
+
+Sharing
+Compartir
+
+Efficiency
+Eficiència
+
+devices
+dispositius
+
+Volume mixer
+Mesclador de volum
+
+99+ unread
+99+ sense llegir
+
+Copy the code
+Copia el codi
+
+{is}. Also in the panel, with its pencil.
+{is}. També al propi panel, amb el llapis.
+
+Opens Windows' own panel.
+Obre el panell de Windows.
+
+Opens its Windows settings. Only with a battery.
+Obre la seva configuració de Windows. Només amb bateria.
+
+Opens its Windows settings. Only with Wi-Fi or Bluetooth.
+Obre la seva configuració de Windows. Només amb Wi-Fi o Bluetooth.
+
+Opens its Windows settings. Only with Wi-Fi.
+Obre la seva configuració de Windows. Només amb Wi-Fi.
+
+Opens Windows' settings.
+Obre la configuració de Windows.
+
+Finds and copies the passwords of your Bitwarden.
+Busca i copia les contrasenyes del teu Bitwarden.
+
+Wide tiles
+Botons amples
+
+Sliders
+Lliscadors
+
+Small tiles
+Botons petits
+
+Quick switches and shortcuts, four in a row.
+Interruptors i accessos directes, quatre per fila.
+
+Status panel
+Panell d’estat
+
+With Windows
+Amb Windows
+
+Lock the passwords
+Bloqueja les contrasenyes
+
+After this long unused. If Windows locks, always.
+Després d’aquest temps sense usar-les. Si es bloqueja Windows, sempre.
+
+What the bar is made of.
+De què està feta la barra.
+
+The bar is there when you sign in.
+La barra hi és en iniciar la sessió.
+
+Width
+Amplada
+
+Shape and font
+Forma i tipus de lletra
+
+Let Windows' Start and search rest
+Deixa en repòs l’Inici i la cerca de Windows
+
+You use lumbak's: theirs give back the memory they hold.
+Uses els de lumbak: els seus retornen la memòria que guarden.
+
+Windows
+Windows
+
+Recent Items
+Elements recents
+
+Connect To
+Connecta a
+
+Start Search
+Inicia la cerca
+
+by name
+per nom
+
+Downloads
+Baixades
+
+Videos
+Vídeos
+
+This PC
+Aquest equip
+
+Goes on from the bar
+Continua des de la barra
+
+improve
+millorar
+
+What time
+What time
+
+What time does the first train leave?
+What time does the first train leave?
+
+The first one leaves at 7:15,
+El primer surt a les 7:15,
+
+ and there is another at 8.
+ i n’hi ha un altre a les 8.
+
+Turn the volume down and close Paint
+Turn the volume down and close Paint
+
+Yes, go ahead
+Yes, go ahead
+
+Done: it is closed.
+Fet: ja està tancat.
+
+Goodbye
+Goodbye
+
+look for flights to Rome
+look for flights to Rome
+
+timer 5 min
+timer 5 min
+
+what can you do?
+what can you do?
+
+next song
+next song
+
+close Paint
+close Paint
+
+Switch between windows
+Canvia de finestra
+
+Copied: paste it anywhere.
+Copiat: enganxa-ho on vulguis.
+
+Windows didn't let it be copied.
+Windows no ha deixat copiar-ho.
+
+Click on a colour
+Fes clic en un color
+
+Del
+Supr
+
+None
+Cap
+
+Your company didn't let lumbak in. Close this page and go back to lumbak.
+La teva empresa no ha deixat entrar lumbak. Tanca aquesta pàgina i torna a lumbak.
+
+May ← Mayo
+Maig
+
+Catalan
+Català
+
+French
+Francès
+
+German
+Alemany
+
+Italian
+Italià
+
+Dutch
+Neerlandès
+
+Polish
+Polonès
+
+Czech
+Txec
+
+Russian
+Rus
+
+Ukrainian
+Ucraïnès
+
+Turkish
+Turc
+
+Japanese
+Japonès
+
+Korean
+Coreà
+
+Chinese (Simplified)
+Xinès (simplificat)
+
+Chinese (Traditional)
+Xinès (tradicional)

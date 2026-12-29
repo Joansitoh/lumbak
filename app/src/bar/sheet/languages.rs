@@ -12,7 +12,7 @@ use crate::lang::tongue;
 use lumbak_compose::FLAG;
 use std::sync::Mutex;
 
-const WIDE: f32 = 320.0;
+const WIDE: f32 = 380.0;
 const HIGH: f32 = 38.0;
 /// Around the rows, and within one to what it says.
 const PAD: f32 = 6.0;
@@ -412,7 +412,7 @@ mod tests {
     fn windows_own_is_first_and_the_rest_go_by_their_names() {
         crate::lang::choose(Language::En);
         let names: Vec<_> = all().iter().map(|c| c.own).collect();
-        assert_eq!(names[..4], ["Automatic", "English", "Español", "Português (Brasil)"]);
+        assert_eq!(names[..5], ["Automatic", "Català", "Deutsch", "English", "Español"]);
         assert_eq!(names.len(), Language::ALL.len() + 1);
     }
 
@@ -422,13 +422,13 @@ mod tests {
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         let texts = letters(&painter);
-        for (spoken, ..) in Language::ALL {
+        for (spoken, ..) in crate::lang::measured() {
             crate::lang::choose(spoken);
             let mut plan = Plan::new(&texts, 1.0);
             plan.languages(&all(), spoken, WIDE - 2.0 * PAD)?;
             assert_eq!((plan.flags.len(), plan.moving.len()), (Language::ALL.len() + 1, 1));
             for (pen, what, _, _, room) in &plan.words {
-                assert!(plan.wide(*pen, what)? <= *room, "{what}");
+                assert!(crate::lang::fits(what, plan.wide(*pen, what)?, *room), "{what}");
             }
         }
         Ok(())
@@ -436,7 +436,8 @@ mod tests {
 
     #[test]
     fn a_short_list_is_whole_and_starts_on_the_one_chosen() -> Result<()> {
-        with(all(), Language::Es, |list| {
+        let few = all().into_iter().filter(|c| [Language::Auto, Language::En, Language::Es].contains(&c.language)).collect();
+        with(few, Language::Es, |list| {
             assert_eq!((list.most, list.bar().h, list.all[list.on].language), (0.0, 0.0, Language::Es));
             assert!(list.at.y >= 202.0 && list.at.y + list.at.h <= SIZE.1 && list.at.x + list.at.w <= SIZE.0);
             // (Up from the first is the last, and down from there the first.)

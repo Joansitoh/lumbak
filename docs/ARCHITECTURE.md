@@ -969,8 +969,10 @@ too (0.05 % over 2 s with 16 processors, 0.2 % in the first half second); the av
 **The language** (`app/src/lang.rs`; the option is `language`, Windows' own unless one is chosen: the nearest there is to it, or
 English). Every text is written where it is used, in English and in Spanish: `say("English", "Español")`. For those two it is
 one read of a number set at the start and when the option changes, and a branch. Any other language is a table by the English line, a
-file in `lang/` that goes inside the program (17 KB for Portuguese): it is read into a map of pointers into that same file when the
-language is first chosen, and kept until the program ends (some 30 KB; one for each language chosen, no more). A text is then one
+file in `lang/` that goes packed inside the program: the build (`tongues` in `app/build.rs`) puts the English lines of all together once
+(16 KB) and each language's own by themselves (some 17 KB), with Windows' own LZMS (`cabinet.dll`), so there is no crate for it. It is
+unpacked and read into a map when the language is first chosen, and kept until the program ends (some 200 KB; one for each language
+chosen, no more). Our typeface goes packed the same way (725 KB in 351, 8 ms once at the start). A text is then one
 look in the map, with nothing allocated, and what isn't there is said in English.
 
 - *The Spanish tells which*, where one English word is two things ("All", of the monitors or of the drives; the T of Tuesday

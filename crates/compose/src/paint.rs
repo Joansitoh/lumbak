@@ -10,6 +10,7 @@ use lumbak_core::mail::marks::Layer;
 use lumbak_core::svg::{self, Step};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use windows::Foundation::{IReference, PropertyValue, Size, TimeSpan};
 use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
@@ -68,13 +69,15 @@ const ALIKE: f32 = 0.92;
 /// Inter, out of the program itself: nothing is installed, nor written anywhere. The file has all that can be
 /// written with it, without its private signs, its other shapes of a letter and the names of its glyphs, which only tools read.
 fn inter(fonts: &IDWriteFactory) -> Result<IDWriteFontCollection> {
-    static FILE: &[u8] = include_bytes!("../../../assets/inter/Inter.ttf");
+    // (Unpacked once, in some 8 ms, and kept: DirectWrite reads it where it is.)
+    static FILE: OnceLock<Vec<u8>> = OnceLock::new();
+    let file = FILE.get_or_init(|| crate::unpack(include_bytes!(concat!(env!("OUT_DIR"), "/inter.lzms"))).unwrap_or_default());
     unsafe {
         let fonts: IDWriteFactory5 = fonts.cast()?;
         let loader = fonts.CreateInMemoryFontFileLoader()?;
         fonts.RegisterFontFileLoader(&loader)?;
         // (With somebody who owns it, it is read where it is: without, all of it is copied.)
-        let file = loader.CreateInMemoryFontFileReference(&fonts, FILE.as_ptr().cast(), FILE.len() as u32, &fonts)?;
+        let file = loader.CreateInMemoryFontFileReference(&fonts, file.as_ptr().cast(), file.len() as u32, &fonts)?;
         let set = fonts.CreateFontSetBuilder()?;
         set.AddFontFile(&file)?;
         fonts.CreateFontCollectionFromFontSet(&set.CreateFontSet()?)?.cast()

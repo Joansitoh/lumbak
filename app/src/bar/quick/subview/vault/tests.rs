@@ -492,17 +492,17 @@ fn no_word_is_cut() -> Result<()> {
     let p = fake("open")?;
     let bar = &p.t.bar;
     let (_, wide) = bar.form_inside();
-    for (language, ..) in Language::ALL {
+    for (language, ..) in crate::lang::measured() {
         crate::lang::choose(language);
         for fail in [Fail::Offline, Fail::Wrong, Fail::Wait, Fail::Changed, Fail::NoPassword, Fail::Hello, Fail::Broken, Fail::Address, Fail::Here, Fail::Unheard, Fail::Conflict, Fail::Fixed, Fail::Refused, Fail::Gone, Fail::Unsure, Fail::SignIn, Fail::Again, Fail::Devices, Fail::Connector, Fail::Company, Fail::Other, Fail::Denied, Fail::Late, Fail::Ports] {
             for page in [Page::Connect, Page::Enter, Page::Step, Page::Item, Page::List] {
                 let text = page::why(fail, page, false);
-                assert!(bar.dim.high(text, wide - 24.0, 9)? <= bar.dim.high("0", wide, 1)? * 5.0 + 1.0, "{text}");
+                assert!(crate::lang::fits(text, bar.dim.high(text, wide - 24.0, 9)?, bar.dim.high("0", wide, 1)? * 5.0 + 1.0), "{text}");
             }
         }
         for slot in [Slot::Search, Slot::Server, Slot::Email, Slot::Master, Slot::Step, Slot::Id, Slot::Key] {
             let hint = page::hint(slot).1;
-            assert!(bar.face.measure(hint)?.0 <= wide - 52.0, "{hint}");
+            assert!(crate::lang::fits(hint, bar.face.measure(hint)?.0, wide - 52.0), "{hint}");
         }
     }
     crate::lang::choose(Language::En);

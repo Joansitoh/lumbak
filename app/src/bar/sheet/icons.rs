@@ -764,14 +764,14 @@ mod tests {
 
     #[test]
     fn whatever_is_chosen_its_texts_fit_and_nothing_is_over_another() -> Result<()> {
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             for (own, picked) in [(Own::default(), None), (some(), None), (some(), Some(0)), (some(), Some(1)), (some(), Some(2)), (some(), Some(3)), (some(), Some(40)), (some(), Some(99))] {
                 for look in [IconLook::NONE, FULL] {
                     laid(&own, picked.map(app).as_deref(), &with(look), |plan, end| {
                         let news = plan.news.iter().flat_map(|(_, news)| &news.words);
                         for (pen, what, _, _, room) in plan.words.iter().chain(news).chain(parts(plan).flat_map(|part| &part.words)) {
-                            assert!(plan.wide(*pen, what)? <= *room, "{what}");
+                            assert!(crate::lang::fits(what, plan.wide(*pen, what)?, *room), "{what}");
                         }
                         let mut cards: Vec<_> = plan.fills.iter().filter(|(s, _)| s.r == 16.0).map(|(s, _)| *s).chain(plan.cards.iter().map(|card| card.at)).chain(plan.news.iter().map(|news| news.0)).collect();
                         cards.sort_by(|a, b| a.y.total_cmp(&b.y));
@@ -808,7 +808,7 @@ mod tests {
     fn a_folder_is_one_more_with_a_row_of_signs() -> Result<()> {
         let (own, keys) = folded();
         let signs = |act: &Act| matches!(act, Act::Icons(Ask::Do(Change::Sign(..))));
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             for (n, key) in keys.iter().enumerate() {
                 laid(&own, Some(key), &Settings::default(), |plan, _| {
@@ -817,7 +817,7 @@ mod tests {
                     // (The first has a dot, for its sign.)
                     assert_eq!(places.boards[1].dots.len(), 6);
                     for (pen, what, _, _, room) in parts(plan).flat_map(|part| &part.words) {
-                        assert!(plan.wide(*pen, what)? <= *room, "{what}");
+                        assert!(crate::lang::fits(what, plan.wide(*pen, what)?, *room), "{what}");
                     }
                     // The plate of the row is the last of its card, on the one it has.
                     let lit = plan.cards[1].head.moving.last().unwrap();

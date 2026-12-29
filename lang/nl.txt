@@ -1,0 +1,5153 @@
+# Dutch. Translated by an AI: to be reviewed by somebody who speaks it.
+# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
+
+# ---- The bar, its panels and its menus
+
+Drop it here to keep it
+Hier loslaten om te bewaren
+
+Focus assist
+Focusassistent
+
+All settings
+Alle instellingen
+
+Network
+Netwerk
+
+Connect
+Verbinden
+
+Project
+Projecteren
+
+Screen snip
+Schermknipsel
+
+Expand
+Uitklappen
+
+Collapse
+Inklappen
+
+Notification settings
+Meldingsinstellingen
+
+Do not disturb is on
+Niet storen aan
+
+Do not disturb is off
+Niet storen uit
+
+{many} notifications
+{many} meldingen
+
+Clear all notifications
+Alle meldingen wissen
+
+Manage notifications
+Meldingen beheren
+
+No new notifications
+Geen nieuwe meldingen
+
+Focus 25 min
+Focus 25 min
+
+Notifications
+Meldingen
+
+Clear all
+Alles wissen
+
+↓ Down
+↓ Omlaag
+
+↑ Up
+↑ Omhoog
+
+Last 5 minutes
+Laatste 5 minuten
+
+System load
+Systeembelasting
+
+{free} free of {total}
+{free} vrij van {total}
+
+High
+Max.
+
+Done
+Klaar
+
+Lock the taskbar
+Taakbalk vergrendelen
+
+Settings
+Instellingen
+
+Quit lumbak
+lumbak afsluiten
+
+Configure…
+Configureren…
+
+Hide
+Verbergen
+
+Rename
+Hernoemen
+
+Customize…
+Aanpassen…
+
+Undo folder
+Map ongedaan maken
+
+Folder
+Map
+
+Unpin from the bar
+Van de balk losmaken
+
+Pin to the bar
+Vastzetten op de balk
+
+Open
+Openen
+
+New window
+Nieuw venster
+
+Customize icon…
+Pictogram aanpassen…
+
+Close all {many} windows
+Alle {many} vensters sluiten
+
+Minimize all
+Alles minimaliseren
+
+Close window
+Venster sluiten
+
+End task
+Taak beëindigen
+
+Icon
+Pictogram
+
+Pictures and programs
+Afbeeldingen en programma's
+
+Folder with the icons
+Map met de pictogrammen
+
+Paused
+Gepauzeerd
+
+Focus
+Focus
+
+Timer
+Timer
+
+No network
+Geen netwerk
+
+Muted
+Gedempt
+
+Volume
+Volume
+
+Battery
+Batterij
+
+More icons
+Meer pictogrammen
+
+Choose which are hidden
+Kies welke verborgen zijn
+
+Hidden
+Verborgen
+
+Visible
+Zichtbaar
+
+No icons
+Geen pictogrammen
+
+Drag here to hide
+Hier slepen om te verbergen
+
+Drag here to show
+Hier slepen om te tonen
+
+Show desktop
+Bureaublad tonen
+
+Task Manager
+Taakbeheer
+
+Start
+Start
+
+Focus is over
+Focus is voorbij
+
+Time is up
+De tijd is op
+
+Not sent
+Niet verzonden
+
+Dismiss
+Negeren
+
+Refresh
+Vernieuwen
+
+# ---- What is left of the AI plans
+
+5 hours
+5 uur
+
+Week
+Week
+
+Month
+Maand
+
+Day
+Dag
+
+days
+dagen
+
+Limit
+Limiet
+
+in
+over
+
+Resets
+Reset
+
+Not used yet
+Nog niet gebruikt
+
+Limit reached
+Limiet bereikt
+
+Runs out
+Raakt op
+
+Sign-in expired: open {app} to renew it
+Aanmelding verlopen: open {app} om te vernieuwen
+
+Not signed in
+Niet aangemeld
+
+Update {app} to see its limits
+Werk {app} bij om de limieten te zien
+
+Sign in again in {app}
+Meld je opnieuw aan bij {app}
+
+{name} asks to wait a few minutes
+{name} vraagt om een paar minuten te wachten
+
+No connection with {name}
+Geen verbinding met {name}
+
+{name} answered with error {code}
+{name} antwoordde met fout {code}
+
+Could not read {name}'s limits
+Kan de limieten van {name} niet lezen
+
+This account has no limits to show
+Dit account heeft geen limieten om te tonen
+
+There is no key for it
+Er is geen sleutel voor
+
+{name} turned the key down
+{name} weigert de sleutel
+
+Left
+Over
+
+Left ← Lo que queda
+Resterend
+
+Used
+Gebruikt
+
+AI usage
+AI-gebruik
+
+# (The names of the limits and the amounts: crates/core/src/ai/readers.rs.)
+
+Balance
+Saldo
+
+This month
+Deze maand
+
+Credits
+Credits
+
+Plan
+Plan
+
+Auto
+Auto
+
+API
+API
+
+Premium
+Premium
+
+Chat
+Chat
+
+Completions
+Aanvullingen
+
+Messages
+Berichten
+
+Flow
+Flow
+
+Edits
+Bewerkingen
+
+Web tools
+Webtools
+
+Agent
+Agent
+
+Orbs
+Orbs
+
+Searches
+Zoekopdrachten
+
+Spent
+Besteed
+
+Energy
+Energie
+
+Key limit
+Sleutellimiet
+
+Included
+Inbegrepen
+
+Characters
+Tekens
+
+DIEM
+DIEM
+
+Points
+Punten
+
+# ---- Dates
+
+Good morning
+Goedemorgen
+
+Good afternoon
+Goedemiddag
+
+Good evening
+Goedenavond
+
+{day}, {month} {n}
+{day}, {n} {month}
+
+Sunday
+Zondag
+
+Monday
+Maandag
+
+Tuesday
+Dinsdag
+
+Wednesday
+Woensdag
+
+Thursday
+Donderdag
+
+Friday
+Vrijdag
+
+Saturday
+Zaterdag
+
+January
+januari
+
+January ← Enero
+Januari
+
+February
+februari
+
+February ← Febrero
+Februari
+
+March
+maart
+
+March ← Marzo
+Maart
+
+April
+april
+
+April ← Abril
+April
+
+May
+mei
+
+May ← may
+mei
+
+June
+juni
+
+June ← Junio
+Juni
+
+July
+juli
+
+July ← Julio
+Juli
+
+August
+augustus
+
+August ← Agosto
+Augustus
+
+September
+september
+
+September ← Septiembre
+September
+
+October
+oktober
+
+October ← Octubre
+Oktober
+
+November
+november
+
+November ← Noviembre
+November
+
+December
+december
+
+December ← Diciembre
+December
+
+Jan
+jan
+
+Feb
+feb
+
+Mar
+mrt
+
+Apr
+apr
+
+Jun
+jun
+
+Jul
+jul
+
+Aug
+aug
+
+Sep
+sep
+
+Oct
+okt
+
+Nov
+nov
+
+Dec
+dec
+
+# (The letters of the days, from Monday: the second T is Thursday's and the second S Sunday's.)
+
+M
+ma
+
+T
+di
+
+T ← J
+do
+
+W
+wo
+
+F
+vr
+
+S
+za
+
+S ← D
+zo
+
+# ---- Start and Alt + Tab
+
+Search apps, files and settings
+Apps, bestanden en instellingen zoeken
+
+Apps, files and settings
+Apps, bestanden en instellingen
+
+Searching
+Zoeken…
+
+App
+App
+
+File
+Bestand
+
+Setting
+Instelling
+
+Pinned
+Vastgezet
+
+All apps
+Alle apps
+
+Nothing with that name
+Niets met die naam
+
+Reading your apps
+Je apps worden gelezen
+
+Account
+Account
+
+Documents
+Documenten
+
+Pictures
+Miniaturen
+
+Pictures ← Imágenes
+Afbeeldingen
+
+Power
+Aan/uit
+
+Change account settings
+Accountinstellingen wijzigen
+
+Lock
+Vergrendelen
+
+Sign out
+Afmelden
+
+Suggested
+Voorgesteld
+
+Sleep
+Slaapstand
+
+Restart
+Opnieuw opstarten
+
+Shut down
+Afsluiten
+
+No window has that name
+Geen venster met die naam
+
+Move
+Verplaatsen
+
+Enter
+Enter
+
+Go to it
+Ga ernaartoe
+
+Letters
+Letters
+
+Find
+Zoeken
+
+Cancel
+Annuleren
+
+# ---- Settings: the pages
+
+lumbak settings
+lumbak-instellingen
+
+Personalization
+Personalisatie
+
+Style
+Stijl
+
+How the bar, its menus and its panels look.
+Hoe de balk, de menu's en de panelen eruitzien.
+
+Taskbar
+Taakbalk
+
+Icons
+Pictogrammen
+
+Change the look of all the icons, or of a single app's.
+Wijzig het uiterlijk van alle pictogrammen of van één app.
+
+Extra information on the bar.
+Extra informatie op de balk.
+
+Start menu
+Startmenu
+
+Choose the Start menu and what it shows.
+Kies het startmenu en wat het toont.
+
+How you switch between windows.
+Hoe je tussen vensters wisselt.
+
+System
+Systeem
+
+Updates, startup and language.
+Updates, opstarten en taal.
+
+Performance
+Prestaties
+
+How much memory and processor lumbak uses.
+Hoeveel geheugen en processor lumbak gebruikt.
+
+Soon
+Binnenkort
+
+# ---- Settings: Style and Appearance
+
+Islands
+Eilanden
+
+Background effect
+Achtergrondeffect
+
+Blurred
+Vervaagd
+
+Liquid
+Vloeibaar
+
+Background color
+Achtergrondkleur
+
+Also in the panels and menus.
+Ook in de panelen en menu's.
+
+Intensity
+Intensiteit
+
+At 100 %, nothing shows through.
+Bij 100 % schijnt niets door.
+
+Corners
+Hoeken
+
+How rounded the bar and its panels are.
+Hoe rond de balk en de panelen zijn.
+
+Accent color
+Accentkleur
+
+For switches and what is selected.
+Voor schakelaars en wat geselecteerd is.
+
+When there are too many apps
+Als er te veel apps zijn
+
+Shrink the bar, or move along it with the wheel.
+Verklein de balk, of scrol er langs met het wiel.
+
+Scroll
+Scrollen
+
+Bottom
+Onderaan
+
+Left side
+Links
+
+Right side
+Rechts
+
+Top
+Bovenaan
+
+Monitors
+Schermen
+
+The ones that show the bar.
+Op welke de balk verschijnt.
+
+All
+Alle
+
+All ← Todas
+Alle
+
+Main only
+Alleen het hoofdscherm
+
+Separate apps by monitor
+Apps per scherm splitsen
+
+Each bar shows only the apps open on its monitor.
+Elke balk toont alleen de apps die open staan op zijn scherm.
+
+Hide automatically
+Automatisch verbergen
+
+Move the mouse to the edge of the screen to show it.
+Beweeg de muis naar de rand van het scherm om hem te tonen.
+
+# ---- Settings: Taskbar
+
+Main pill
+Hoofdpil
+
+Only their card. Point at it and the taskbar comes too.
+Alleen de eigen kaart. Wijs erop en de balk komt er ook.
+
+Hide Windows' own banners
+Windows-banners verbergen
+
+New notifications show only on the pill.
+Nieuwe meldingen verschijnen alleen op de pil.
+
+What is playing
+Wat er speelt
+
+The song you are listening to, with its cover.
+Het nummer dat je beluistert, met de hoes.
+
+Waves
+Golven
+
+An animation beside the song that follows the sound.
+Een animatie naast het nummer die het geluid volgt.
+
+Artist
+Artiest
+
+Beside the song's name.
+Naast de naam van het nummer.
+
+A mark for each window
+Een markering per venster
+
+Shows how many windows each app has open, up to three.
+Toont hoeveel vensters elke app open heeft, tot drie.
+
+Drag windows out of the previews
+Vensters uit de miniaturen slepen
+
+Drop the picture anywhere to move its window there.
+Laat de miniatuur overal los om het venster daarheen te brengen.
+
+End task on right click
+Taak beëindigen met rechtermuisklik
+
+Force closes the app: whatever you haven't saved is lost.
+Sluit de app geforceerd: wat je niet hebt opgeslagen gaat verloren.
+
+App names
+Appnamen
+
+Beside each icon. Not in the Islands style.
+Naast elk pictogram. In de stijl Eilanden verschijnen ze niet.
+
+Clock
+Klok
+
+Join the clock and the tray
+Klok en systeemvak samenvoegen
+
+One click opens the status panel.
+Eén klik opent het statuspaneel.
+
+{} more
+{} meer
+
+Seconds
+Seconden
+
+Date
+Datum
+
+The day and month, before the time.
+De dag en maand, vóór de tijd.
+
+Calendar
+Agenda
+
+# ---- Settings: Icons
+
+All icons
+Alle pictogrammen
+
+One app or folder
+Eén app of map
+
+None.
+Geen
+
+One.
+Eén
+
+Customised apps and folders
+Aangepaste apps en mappen
+
+A file, instead of its apps' icons.
+Een bestand, in plaats van de pictogrammen van de apps.
+
+Symbol
+Symbool
+
+In place of its apps' icons.
+In plaats van de app-pictogrammen.
+
+Put all back
+Alles terugzetten
+
+There are no apps on the bar.
+Er staan geen apps op de balk.
+
+A folder with a picture for each app, named like it.
+Een map met per app een afbeelding, met dezelfde naam.
+
+Choose…
+Kiezen…
+
+Take away
+Verwijderen
+
+Icon pack
+Pictogrampakket
+
+Color
+Kleur
+
+Tints the icons with one color.
+Kleurt de pictogrammen in één kleur.
+
+Strength
+Sterkte
+
+How much the color shows.
+Hoe sterk de kleur zichtbaar is.
+
+Background
+Achtergrond
+
+A shape behind the icon.
+Een vorm achter het pictogram.
+
+How rounded the background is.
+Hoe rond de achtergrond is.
+
+Border
+Rand
+
+A line around the background.
+Een lijn rond de achtergrond.
+
+Border width
+Breedte van de rand
+
+Outer glow
+Buitengloed
+
+The border shines like a neon light.
+De rand straalt als neonlicht.
+
+Size
+Grootte
+
+The app's own, or the icon pack's.
+Die van de app, of die van het pictogrampakket.
+
+The one you chose is gone, or can't be read.
+Die je koos is weg, of kan niet gelezen worden.
+
+Picture
+Afbeelding
+
+Its own
+Eigen
+
+Its own look
+Eigen uiterlijk
+
+Changes only this icon, with the options below.
+Wijzigt alleen dit pictogram, met de opties hieronder.
+
+# ---- Settings: Widgets
+
+Processor, memory, graphics, disk and network, on a pill.
+Processor, geheugen, grafische kaart, schijf en netwerk, op één pil.
+
+How much you have used of your AI plans.
+Hoeveel je van je AI-abonnementen hebt gebruikt.
+
+Nothing to show: turn on one of its values.
+Niets te tonen: zet een van de waarden aan.
+
+Nothing to show: connect an AI.
+Niets te tonen: verbind een AI.
+
+Nothing to show: none of them is signed in.
+Niets te tonen: geen van hen is aangemeld.
+
+Processor
+Processor
+
+Memory
+Geheugen
+
+Disk
+Schijf
+
+Windows'
+Die van Windows
+
+Drives
+Stations
+
+A click opens the history
+Een klik opent de geschiedenis
+
+If off, it opens Task Manager.
+Staat het uit, dan opent het Taakbeheer.
+
+Signed in
+Aangemeld
+
+Looking for its sign-in…
+Zoeken naar de aanmelding…
+
+With its key
+Met zijn sleutel
+
+Key ending in
+Sleutel die eindigt op
+
+The sign-in is that of its plugin for JetBrains or Vim: VS Code hides its own.
+De aanmelding is die van de plug-in voor JetBrains of Vim: VS Code verbergt de eigen.
+
+It takes an Admin key: the others can't see what is spent.
+Er is een beheerderssleutel nodig: de anderen zien niet wat er besteed wordt.
+
+It takes a management key, not one for the models.
+Er is een beheersleutel nodig, geen sleutel voor de modellen.
+
+There is no other provider with that name.
+Er is geen andere provider met die naam.
+
+Plans and apps
+Abonnementen en apps
+
+Remove
+Verwijderen
+
+On the pill
+Op de pil
+
+On the pill, up to 4
+Op de pil, tot 4
+
+The others, only in the panel
+De andere, alleen in het paneel
+
+Accounts
+Accounts
+
+Manage
+Beheren
+
+None yet.
+Nog geen
+
+{names} and {more} more
+{names} en nog {more}
+
+Its key is deleted from this PC too.
+De sleutel wordt ook van deze pc verwijderd.
+
+Its key is deleted from this PC, and Lumbi uses it.
+De sleutel wordt gewist, en Lumbi gebruikt hem.
+
+Move up
+Omhoog
+
+AI accounts
+AI-accounts
+
+Connect them once: the widget, the quick settings and Lumbi use them.
+Verbind ze één keer: de widget, de snelle instellingen en Lumbi gebruiken ze.
+
+Connected
+Verbonden
+
+In the order they are shown.
+In de volgorde waarin ze worden getoond.
+
+None yet: choose the first one below.
+Nog geen: kies hieronder de eerste.
+
+Connect an AI
+Een AI verbinden
+
+Connect another
+Nog een verbinden
+
+By its app's sign-in or with a key.
+Met de aanmelding van de app of met een sleutel.
+
+Where they are seen
+Waar ze zichtbaar zijn
+
+The quick settings and Lumbi can use them without the widget.
+De snelle instellingen en Lumbi kunnen ze gebruiken zonder de widget.
+
+On the bar
+Op de balk
+
+The AI usage widget. Its look is chosen in Widgets.
+De widget voor AI-gebruik. De stijl kies je bij Widgets.
+
+The AI usage widget. It comes out once an AI is connected.
+De widget voor AI-gebruik. Verschijnt zodra er een AI is verbonden.
+
+Type to filter
+Typ om te filteren
+
+It goes by the sign-in of {app} on this PC
+Het gebruikt de aanmelding van {app} op deze pc
+
+Paste your {name} key
+Plak je {name}-sleutel
+
+Another {name} account: paste its key
+Een ander {name}-account: plak de sleutel
+
+Name (optional), such as Work
+Naam (optioneel), bijvoorbeeld Werk
+
+Its session on this PC is closed.
+De sessie op deze pc is afgesloten.
+
+The one on this PC: {own}
+Die op deze pc: {own}
+
+Claude's app
+De app van Claude
+
+What it last wrote down on this PC, with no reset times.
+Wat het laatst op deze pc is genoteerd, zonder resettijden
+
+Another account
+Een ander account
+
+Another {name} account
+Een ander {name}-account
+
+Sign in with Google
+Aanmelden met Google
+
+Opening Google's page…
+Pagina van Google openen…
+
+Sign in in your browser, and paste here the code it gives you.
+Meld je aan in je browser en plak hier de code die je krijgt.
+
+Checking the code…
+Code controleren…
+
+That code isn't that page's. Try again.
+Die code hoort niet bij die pagina. Probeer het opnieuw.
+
+Google asks for your password on its own page: lumbak never sees it.
+Google vraagt je wachtwoord op de eigen pagina: lumbak ziet het nooit.
+
+It needs Antigravity's official command line.
+Het heeft de officiële opdrachtregel van Antigravity nodig.
+
+Get it
+Installeren
+
+Sign in
+Aanmelden
+
+You sign in to it in your browser.
+Je meldt je aan in je browser.
+
+Finish in your browser. This updates by itself.
+Rond af in je browser. Dit wordt vanzelf bijgewerkt.
+
+Nobody signed in. Try again.
+Niemand heeft zich aangemeld. Probeer het opnieuw.
+
+{app} couldn't start the sign-in. Try again.
+{app} kon de aanmelding niet starten. Probeer het opnieuw.
+
+Five minutes went by with nobody signed in. Try again.
+Vijf minuten zonder aanmelding. Probeer het opnieuw.
+
+Claude Code is needed for it.
+Hiervoor is Claude Code nodig.
+
+Get Claude Code
+Claude Code installeren
+
+Update Claude Code to use it.
+Werk Claude Code bij om het te gebruiken.
+
+Update Claude Code to use it (you have {v})
+Werk Claude Code bij om het te gebruiken (je hebt {v})
+
+Claude Code is asked: lumbak never sees your password or sign-in.
+Claude Code wordt gevraagd: lumbak ziet nooit je wachtwoord of aanmelding.
+
+Windows keeps it in its Credential Manager. Only its end is shown again.
+Windows bewaart hem in Referentiebeheer. Alleen het einde wordt opnieuw getoond.
+
+Windows didn't keep it: try again.
+Windows heeft hem niet bewaard: probeer het opnieuw.
+
+That doesn't look like a key.
+Dat lijkt geen sleutel.
+
+Add it with that one, or paste another.
+Voeg hem toe met die, of plak een andere.
+
+Add
+Toevoegen
+
+Get a key
+Een sleutel maken
+
+Shows
+Toont
+
+How much of each limit is used, or is left.
+Hoeveel van elke limiet is gebruikt of over.
+
+Pace mark
+Tempomarkering
+
+Marks how much you should have used by now. Amber: you will run out.
+Markeert hoeveel je nu al gebruikt zou moeten hebben. Oranje: het raakt op.
+
+Numbers
+Getallen
+
+Rings
+Ringen
+
+Shown as
+Getoond als
+
+The number, or a ring that fills up.
+Het getal, of een ring die zich vult.
+
+# ---- Settings: Start menu
+
+Its own tile
+Eigen tegel
+
+Windows' own
+Die van Windows
+
+This look always opens its own Start menu.
+Deze stijl opent altijd zijn eigen startmenu.
+
+The last one is any picture of yours.
+De laatste is elke afbeelding van jou.
+
+Icon color
+Pictogramkleur
+
+A picture of several colors keeps its own.
+Een afbeelding houdt haar eigen kleuren.
+
+Rounded panes
+Afgeronde vlakken
+
+Dots
+Stippen
+
+Circle
+Cirkel
+
+Choose a picture…
+Afbeelding kiezen…
+
+Take off the bar
+Van de balk halen
+
+Show on the bar
+Tonen op de balk
+
+The only one on the bar
+De enige op de balk
+
+Empty Recycle Bin
+Prullenbak leegmaken
+
+Where it opens
+Waar het opent
+
+In the middle it always opens in the same place.
+In het midden opent het altijd op dezelfde plek.
+
+Where you click
+Waar je klikt
+
+In the middle
+In het midden
+
+Open with the Windows key
+Openen met de Windows-toets
+
+If off, the key opens Windows' Start.
+Staat het uit, dan opent de toets het Startmenu van Windows.
+
+Pinned apps
+Vastgezette apps
+
+Shows the apps pinned to the bar first.
+Toont eerst de apps die je op de balk hebt vastgezet.
+
+Windows' pinned apps
+Vastgezette apps van Windows
+
+Adds those of Windows' Start. Removing them here keeps them there.
+Voegt die van het Startmenu van Windows toe. Ze hier verwijderen houdt ze daar.
+
+Most used
+Meest gebruikt
+
+Folders
+Mappen
+
+Recent files
+Recente bestanden
+
+No recent files
+Geen recente bestanden
+
+just now
+zojuist
+
+{minutes} min ago
+{minutes} min geleden
+
+{hours} h ago
+{hours} u geleden
+
+The apps you open most from this menu.
+De apps die je het meest vanuit dit menu opent.
+
+Greeting, day and time
+Begroeting, dag en tijd
+
+Only if Start opens from the main pill.
+Alleen als het Startmenu opent vanaf de hoofdpil.
+
+Your name
+Je naam
+
+Click it to open your Windows account.
+Klik erop om je Windows-account te openen.
+
+Lock and power
+Vergrendelen en aan/uit
+
+The buttons at the bottom of the menu.
+De knoppen onderaan het menu.
+
+Folders to search
+Mappen om te doorzoeken
+
+Any folder or drive. lumbak finds what is in them by itself.
+Elke map of schijf. lumbak vindt zelf wat erin staat.
+
+Add…
+Toevoegen…
+
+Leave out
+Uitsluiten
+
+Those of the system and of programs are never searched.
+Die van het systeem en van programma's worden nooit doorzocht.
+
+Hidden files
+Verborgen bestanden
+
+Also finds those in the folders you add.
+Vindt ook die in de mappen die je toevoegt.
+
+Windows' index
+Index van Windows
+
+What Windows already has listed, such as your documents.
+Wat Windows al heeft geïndexeerd, zoals je documenten.
+
+Type > first to search for text inside the files.
+Typ eerst > om naar tekst in de bestanden te zoeken.
+
+Folder or drive to search
+Map of schijf om te doorzoeken
+
+Folder to leave out of the search
+Map om uit te sluiten van de zoekopdracht
+
+Open with…
+Openen met…
+
+Copy as path
+Kopiëren als pad
+
+Properties
+Eigenschappen
+
+# ---- The task view
+
+New desktop
+Nieuw bureaublad
+
+Desktop
+Bureaublad
+
+No open windows
+Geen open vensters
+
+What you open on this desktop will be here.
+Wat je op dit bureaublad opent, komt hier te staan.
+
+Type to find a window
+Typ om een venster te zoeken
+
+Titles and apps are looked through.
+Er wordt gezocht in titels en apps.
+
+# ---- Settings: Alt + Tab
+
+Task view
+Taakweergave
+
+With Win + Tab
+Met Win + Tab
+
+All your windows at once, and your desktops.
+Al je vensters tegelijk, en je bureaubladen.
+
+lumbak's
+Die van lumbak
+
+Carousel
+Carrousel
+
+List
+Lijst
+
+Show the keys
+Toetsen tonen
+
+A line at the bottom says what each key does.
+Een regel onderaan zegt waarvoor elke toets dient.
+
+With many windows open, they get smaller to fit.
+Bij veel open vensters worden ze kleiner om te passen.
+
+Small
+Klein
+
+Medium
+Middel
+
+Large
+Groot
+
+Open from the bar
+Openen vanaf de balk
+
+It comes out of the bar, not in the middle of the screen.
+Het komt uit de balk, niet in het midden van het scherm.
+
+Dim the screen
+Scherm verduisteren
+
+While you choose a window.
+Terwijl je een venster kiest.
+
+Shrink
+Verkleinen
+
+Include minimised windows
+Geminimaliseerde vensters meenemen
+
+Only this monitor's windows
+Alleen de vensters van dit scherm
+
+Shows those on the monitor the mouse is on.
+Toont die op het scherm waar de muis staat.
+
+Group by app
+Groeperen per app
+
+Each app shows once and takes you to its last window you used.
+Elke app verschijnt één keer en brengt je naar het laatst gebruikte venster.
+
+Type to search
+Typ om te zoeken
+
+Holding Alt, type the name of a window or an app.
+Typ met Alt ingedrukt de naam van een venster of app.
+
+# ---- Settings: System
+
+Start with Windows
+Starten met Windows
+
+lumbak opens when you sign in.
+lumbak opent bij het aanmelden.
+
+Control administrator windows too
+Ook beheerdersvensters besturen
+
+The Windows key works over them too. Windows asks you once.
+De Windows-toets werkt ook erop. Windows vraagt één keer om toestemming.
+
+It no longer answers. Turn it on again.
+Het reageert niet meer. Zet het opnieuw aan.
+
+It couldn't be turned on.
+Het kon niet worden ingeschakeld.
+
+lumbak can't control administrator windows
+lumbak kan beheerdersvensters niet besturen
+
+The bar can't minimize, open or close them, and the Windows key opens Windows' Start over them. If you turn it on, Windows asks you once.
+De balk kan ze niet minimaliseren, openen of sluiten, en de Windows-toets opent het Startmenu van Windows erboven. Als je het aanzet, vraagt Windows één keer om toestemming.
+
+Allow it
+Toestaan
+
+Don't ask again
+Niet opnieuw vragen
+
+Pick up where you left off?
+Verdergaan waar je gebleven was?
+
+Yes
+Ja
+
+No
+Nee
+
+Opening {name}
+{name} openen
+
+· {n} of {of}
+· {n} van {of}
+
+Language
+Taal
+
+For lumbak's texts and dates.
+Voor de teksten en datums van lumbak.
+
+Automatic
+Automatisch
+
+As Windows
+Zoals Windows
+
+English
+Engels
+
+Spanish
+Spaans
+
+Portuguese (Brazil)
+Portugees (Brazilië)
+
+If off, drag any part of the bar to move it.
+Staat het uit, dan sleep je een deel van de balk om hem te verplaatsen.
+
+Order of the bar
+Volgorde van de balk
+
+Puts each part of the bar back in its first place.
+Zet elk deel van de balk terug op zijn oorspronkelijke plek.
+
+Put back
+Herstellen
+
+A taskbar for Windows.
+Een taakbalk voor Windows.
+
+Update channel
+Updatekanaal
+
+Nightly gets new things sooner, but less tested.
+Nightly krijgt nieuwe dingen eerder, maar minder getest.
+
+Stable
+Stabiel
+
+Copy of your configuration
+Kopie van je configuratie
+
+Export the configuration
+Configuratie exporteren
+
+Export
+Exporteren
+
+Import a configuration
+Configuratie importeren
+
+Import
+Importeren
+
+Undo the import
+Import ongedaan maken
+
+Apps pinned to Windows' taskbar
+Apps vastgezet op de taakbalk van Windows
+
+Adds the ones you don't have here yet, in the same order.
+Voegt de apps toe die je hier nog niet hebt, in dezelfde volgorde.
+
+You already have them all.
+Je hebt ze al allemaal.
+
+1 app added.
+1 app toegevoegd.
+
+{n} apps added.
+{n} apps toegevoegd.
+
+Windows didn't say which ones they are.
+Windows heeft niet gezegd welke het zijn.
+
+Back to what you had before it.
+Terug naar wat je hiervoor had.
+
+The options, pins and icons. No accounts or passwords.
+De opties, vastgezette items en pictogrammen. Geen accounts of wachtwoorden.
+
+It replaces what you have now. You can undo it.
+Het vervangt wat je nu hebt. Je kunt het ongedaan maken.
+
+Exported.
+Geëxporteerd.
+
+It couldn't be saved there. Try another folder.
+Het kon daar niet worden opgeslagen. Probeer een andere map.
+
+Imported.
+Geïmporteerd.
+
+Undone. Everything is as you had it.
+Ongedaan gemaakt. Alles staat weer zoals het was.
+
+The file couldn't be read.
+Het bestand kon niet worden gelezen.
+
+That file isn't a lumbak configuration.
+Dat bestand is geen lumbak-configuratie.
+
+lumbak configuration
+lumbak-configuratie
+
+Restart lumbak
+lumbak opnieuw starten
+
+If something looks wrong. The taskbar is back in a moment.
+Als er iets mis lijkt. De balk is zo weer terug.
+
+There is a new version of lumbak
+Er is een nieuwe versie van lumbak
+
+Later
+Later
+
+The taskbar is back in a moment. You can also do it later, in Settings > System.
+De balk is zo weer terug. Je kunt het ook later doen, bij Instellingen > Systeem.
+
+Updates
+Updates
+
+Check for updates
+Controleren op updates
+
+No updates published yet
+Nog geen updates gepubliceerd
+
+Not checked yet
+Nog niet gecontroleerd
+
+Checking for updates…
+Controleren op updates…
+
+Downloading {version}…
+{version} downloaden…
+
+You choose when to install it.
+Je kiest zelf wanneer je hem installeert.
+
+You have version {VERSION}.
+Je hebt versie {VERSION}.
+
+lumbak is up to date
+lumbak is actueel
+
+Last checked:
+Laatst gecontroleerd:
+
+today, {time}
+vandaag, {time}
+
+lumbak {version} is ready
+lumbak {version} is klaar
+
+A new nightly is ready
+Er is een nieuwe nightly
+
+The bar is back in a moment.
+De balk is zo weer terug.
+
+Update to {version}
+Bijwerken naar {version}
+
+Update lumbak to {version}
+lumbak bijwerken naar {version}
+
+Updating to {version}…
+Bijwerken naar {version}…
+
+{version} did not run here
+{version} werkte hier niet
+
+You still have the one that worked.
+Je hebt nog de versie die werkte.
+
+No answer. Is there Internet?
+Geen antwoord. Is er internet?
+
+The server says {status}.
+De server meldt {status}.
+
+The answer makes no sense.
+Het antwoord is onbegrijpelijk.
+
+The file is not the published one.
+Het bestand is niet het gepubliceerde.
+
+The file can't be saved.
+Het bestand kan niet worden opgeslagen.
+
+The update could not be downloaded
+De update kon niet worden gedownload
+
+Could not check for updates
+Kon niet controleren op updates
+
+# ---- Settings: Performance
+
+Average since it started
+Gemiddelde sinds de start
+
+One point a minute
+Eén punt per minuut
+
+Last 3 hours
+Laatste 3 uur
+
+Running for
+Draait al
+
+Without the time the PC slept.
+Zonder de tijd dat de pc in de slaapstand stond.
+
+Processor time used
+Gebruikte processortijd
+
+Since lumbak started.
+Sinds lumbak is gestart.
+
+Most memory
+Meeste geheugen
+
+The most it has used at any moment.
+Het meeste dat het ooit heeft gebruikt.
+
+Threads
+Threads
+
+lumbak's own and those Windows adds.
+Die van lumbak en die die Windows toevoegt.
+
+With this window open it uses a little more: the window is lumbak's too.
+Met dit venster open gebruikt het iets meer: het venster hoort ook bij lumbak.
+
+# ---- Added at the merges of 26/12 (the Start menu's right click, the system widget's card)
+
+Values
+Waarden
+
+Also on the bar
+Ook op de balk
+
+The number alone, with a ring, or with a chart.
+Het getal alleen, met een ring, of met een grafiek.
+
+Charts
+Grafieken
+
+Run as administrator
+Als administrator uitvoeren
+
+Open file location
+Bestandslocatie openen
+
+Pin to Start
+Vastmaken aan Start
+
+Unpin from Start
+Losmaken van Start
+
+Pin to taskbar
+Vastmaken aan taakbalk
+
+Unpin from taskbar
+Losmaken van taakbalk
+
+Don't show in this list
+Niet tonen in deze lijst
+
+Uninstall
+Verwijderen
+
+In the Start menu too
+Ook in het startmenu
+
+Uses these icons in the Start menu as well.
+Gebruikt deze pictogrammen ook in het startmenu.
+
+# ---- Windows 7's and Windows 8.1's panels
+
+Change PC settings
+PC-instellingen wijzigen
+
+Offline
+Offline
+
+Unavailable
+Niet beschikbaar
+
+Brightness
+Helderheid
+
+Do not disturb
+Niet storen
+
+Keyboard
+Toetsenbord
+
+Wireless connections
+Draadloze verbindingen
+
+Select a power plan:
+Kies een energieplan:
+
+Open Network and Sharing Center
+Netwerkcentrum openen
+
+Adjust screen brightness
+Schermhelderheid aanpassen
+
+More power options
+Meer energieopties
+
+Not connected
+Niet verbonden
+
+Sign in for Lumbi first
+Meld je eerst aan voor Lumbi
+
+There are no networks connected
+Er zijn geen netwerken verbonden
+
+Internet access
+Internettoegang
+
+No Internet access
+Geen internettoegang
+
+Plugged in, charging
+Aangesloten, aan het laden
+
+Plugged in, not charging
+Aangesloten, niet aan het laden
+
+On battery
+Op batterij
+
+available
+beschikbaar
+
+Currently connected to:
+Momenteel verbonden met:
+
+Mixer
+Volumemixer
+
+Play sound through:
+Geluid afspelen via:
+
+notifications
+meldingen
+
+Personal folder
+Persoonlijke map
+
+Music
+Muziek
+
+Computer
+Deze pc
+
+Control Panel
+Configuratiescherm
+
+Devices and Printers
+Apparaten en printers
+
+Default Programs
+Standaardprogramma's
+
+Help and Support
+Help en ondersteuning
+
+Log off
+Afmelden
+
+All Programs
+Alle programma's
+
+Back
+Terug
+
+Search programs and settings
+Programma's en instellingen zoeken
+
+Programs
+Programma's
+
+No items match your search.
+Geen items gevonden voor je zoekopdracht.
+
+# ---- Installing and removing it (dialogs of Windows' own)
+
+Install lumbak?
+lumbak installeren?
+
+It takes the place of Windows' taskbar. To remove it: Windows' settings, Installed apps.
+Het neemt de plaats in van de taakbalk van Windows. Om het te verwijderen: Instellingen van Windows, Geïnstalleerde apps.
+
+Install
+Installeren
+
+Close
+Sluiten
+
+Update lumbak?
+lumbak bijwerken?
+
+Update
+Bijwerken
+
+Version {there} is installed. This one is {mine}.
+Versie {there} is geïnstalleerd. Deze is {mine}.
+
+Another version is installed. This one is {mine}.
+Er is een andere versie geïnstalleerd. Deze is {mine}.
+
+Go back to an older version?
+Terug naar een oudere versie?
+
+Version {there} is installed. This one is {mine}, which is older.
+Versie {there} is geïnstalleerd. Deze is {mine}, die ouder is.
+
+Go back
+Terugzetten
+
+Install lumbak again?
+lumbak opnieuw installeren?
+
+Version {mine} is already installed.
+Versie {mine} is al geïnstalleerd.
+
+lumbak is already installed
+lumbak is al geïnstalleerd
+
+lumbak was not installed
+lumbak is niet geïnstalleerd
+
+lumbak is installed, but not all of it
+lumbak is geïnstalleerd, maar niet helemaal
+
+Remove lumbak?
+lumbak verwijderen?
+
+Windows' taskbar comes back.
+De taakbalk van Windows komt terug.
+
+Delete its settings too
+Ook de instellingen wissen
+
+lumbak was not removed
+lumbak is niet verwijderd
+
+lumbak is removed, but not all of it
+lumbak is verwijderd, maar niet helemaal
+
+The part that works with administrator windows. To remove it, delete this folder: {at}
+Het onderdeel dat met beheerdersvensters werkt. Om het te verwijderen, wis deze map: {at}
+
+It is only for you: open it again without “Run as administrator”.
+Het is alleen voor jou: open het opnieuw zonder „Als administrator uitvoeren”.
+
+Another copy of lumbak is running. Quit it and try again.
+Er draait een andere kopie van lumbak. Sluit die af en probeer het opnieuw.
+
+The old lumbak is running. Quit it and try again.
+De oude lumbak draait. Sluit die af en probeer het opnieuw.
+
+The old lumbak has to go first, and it would close this one, which is called the same. Rename this file and open it again.
+De oude lumbak moet eerst weg, en die zou deze sluiten, want die heet hetzelfde. Hernoem dit bestand en open het opnieuw.
+
+The old lumbak is uninstalled, and this one, {mine}, takes its place. What to do with its settings is asked afterwards.
+De oude lumbak wordt verwijderd en deze, {mine}, neemt zijn plaats in. Wat er met de instellingen moet gebeuren, wordt daarna gevraagd.
+
+The old lumbak did not go. Try again in a moment.
+De oude lumbak is niet weggegaan. Probeer het zo opnieuw.
+
+It did not run on this PC. The old one is already gone, and Windows' taskbar is back.
+Het werkte niet op deze pc. De oude is al weg en de taakbalk van Windows is terug.
+
+The old lumbak's files are still there: its uninstaller wasn't found.
+De bestanden van de oude lumbak staan er nog: de verwijderaar is niet gevonden.
+
+This folder is a link to another place: {at}
+Deze map is een koppeling naar een andere plek: {at}
+
+It can't be written: {at}. {e}
+Er kan niet naar worden geschreven: {at}. {e}
+
+The lumbak that is running did not end. Try again in a moment.
+De draaiende lumbak is niet gestopt. Probeer het zo opnieuw.
+
+Windows' taskbar did not come back. Try again in a moment.
+De taakbalk van Windows is niet teruggekomen. Probeer het zo opnieuw.
+
+It did not run on this PC.
+Het werkte niet op deze pc.
+
+It did not run on this PC. The version there was is back.
+Het werkte niet op deze pc. De vorige versie is terug.
+
+Peripherals
+Randapparatuur
+
+The battery of your mouse, keyboard, headphones and controller.
+De batterij van je muis, toetsenbord, koptelefoon en controller.
+
+Nothing to show: turn on one of its kinds.
+Niets te tonen: zet een van de soorten aan.
+
+Nothing to show: no device was found.
+Niets te tonen: er is geen apparaat gevonden.
+
+It doesn't say its battery
+Geen batterijniveau bekend
+
+Charging
+Opladen
+
+Low battery
+Lage batterij
+
+Approximate
+Geschat
+
+Devices
+Apparaten
+
+Mouse
+Muis
+
+Headphones
+Koptelefoon
+
+Controller
+Controller
+
+Others
+Overige
+
+The ones with the least battery come first.
+Die met de minste batterij staan eerst.
+
+Battery percentage
+Batterijpercentage
+
+If off, only each device's icon shows.
+Staat het uit, dan staat alleen het pictogram van elk apparaat.
+
+Below this it shows in red.
+Lager dan dit wordt het rood getoond.
+
+Only when one is low
+Alleen als er één laag is
+
+Hides the pill while all of them have enough.
+Verbergt de pil zolang ze allemaal genoeg hebben.
+
+Bluetooth & devices settings
+Instellingen voor Bluetooth en apparaten
+
+# ---- The welcome tour
+
+Welcome to lumbak
+Welkom bij lumbak
+
+Hi, I'm lumbak
+Hoi, ik ben lumbak
+
+Your new taskbar. A few quick choices and it is yours.
+Je nieuwe taakbalk. Een paar snelle keuzes en hij is van jou.
+
+Your bar
+Je balk
+
+Pick a style. The bar changes as you do.
+Kies een stijl. De balk verandert meteen mee.
+
+Your color
+Je kleur
+
+Any other color is in Settings, under Appearance.
+Elke andere kleur staat in Instellingen, onder Personalisatie.
+
+On whatever is on or chosen.
+Op alles wat aanstaat of gekozen is.
+
+Good to know
+Goed om te weten
+
+Three things, and you know your way around.
+Drie dingen, en je weet je weg.
+
+Everything opens from the bar
+Alles opent vanaf de balk
+
+Click the sound, the clock or the notifications for their panels.
+Klik op het geluid, de klok of de meldingen en het paneel verschijnt.
+
+The main pill
+De hoofdpil
+
+It tells what is going on: a song, a notification. Click it for more.
+Hij laat zien wat er speelt: een nummer, een melding. Klik erop voor meer.
+
+Right click for the options
+Rechtermuisklik voor de opties
+
+On the bar, its settings. On an app, what you can do with it.
+Op de balk: de instellingen. Op een app: wat je ermee kunt doen.
+
+Your apps, in your order
+Je apps, in jouw volgorde
+
+Drag them along the bar. A right click pins one there.
+Sleep ze langs de balk. Met rechtermuisklik zet je er één vast.
+
+Put it in your order
+Zet het in jouw volgorde
+
+Drag the apps, and any other part of the bar too.
+Sleep de apps, en ook elk ander deel van de balk.
+
+All set
+Alles klaar
+
+Everything here can be changed later, in Settings.
+Alles hier kun je later nog wijzigen in Instellingen.
+
+Skip
+Overslaan
+
+Start ← Empezar
+Start
+
+Next
+Volgende
+
+Open settings
+Instellingen openen
+
+This style has a glass of its own: that is all there is to choose.
+Deze stijl heeft een eigen glaseffect: meer is er niet te kiezen.
+
+# ---- For who comes from the old lumbak
+
+The new lumbak
+De nieuwe lumbak
+
+This is the new lumbak
+Dit is de nieuwe lumbak
+
+Bring your old settings along? If not, they are deleted.
+Je oude instellingen meenemen? Zo niet, dan worden ze gewist.
+
+Bring my settings
+Mijn instellingen meenemen
+
+Start fresh
+Opnieuw beginnen
+
+Your old bar opened up, and became this one.
+Je oude balk is opengegaan en is deze geworden.
+
+and {many} more
+en nog {many}
+
+1 pinned app
+1 vastgezette app
+
+{many} pinned apps
+{many} vastgezette apps
+
+1 folder
+1 map
+
+{many} folders
+{many} mappen
+
+The bar: {place}, {style}
+De balk: {place}, {style}
+
+1 app pinned to Start
+1 app vastgezet aan Start
+
+{many} apps pinned to Start
+{many} apps vastgezet aan Start
+
+The tray's icons, in their places
+De pictogrammen van het systeemvak, op hun plek
+
+The look of the icons
+De stijl van de pictogrammen
+
+In the main pill's panel, or by clicking the clock.
+In het paneel van de hoofdpil, of door op de klok te klikken.
+
+On their own
+Apart
+
+With the clock
+Bij de klok
+
+Turns Wi-Fi on and off, and lists the networks.
+Zet wifi aan en uit en toont de netwerken.
+
+Turns Bluetooth on and off, and lists your devices.
+Zet Bluetooth aan en uit en toont je apparaten.
+
+Choose where sound plays: speakers, headphones…
+Kies waar het geluid klinkt: speakers, koptelefoon…
+
+Choose between saving power and full speed.
+Kies tussen energie besparen en volle snelheid.
+
+Silences notifications.
+Zet meldingen stil.
+
+Switches between the light and the dark theme.
+Wisselt tussen het lichte en het donkere thema.
+
+Keeps the PC and the screen from sleeping.
+Houdt de pc en het scherm wakker.
+
+Copies the color of any point of the screen.
+Kopieert de kleur van elk punt van het scherm.
+
+Takes a picture of the part of the screen you choose.
+Maakt een schermafbeelding van het deel dat je kiest.
+
+Each one says how it is, two per row.
+Elk zegt hoe het is, twee per rij.
+
+The volume and the brightness of each screen.
+Het volume en de helderheid van elk scherm.
+
+Battery, settings, lock and power.
+Batterij, instellingen, vergrendelen en aan/uit.
+
+Choose what the network, sound and battery panel shows.
+Kies wat het paneel voor netwerk, geluid en batterij toont.
+
+Bottom row
+Onderste rij
+
+System sounds
+Systeemgeluiden
+
+No app is playing sound
+Geen app speelt geluid af
+
+Windows' volume mixer
+Volumemixer van Windows
+
+{many} unread
+{many} ongelezen
+
+Drag to move, click for a shortcut
+Slepen om te verplaatsen, klik voor een sneltoets
+
+Shortcut
+Sneltoets
+
+Press the keys
+Druk de toetsen in
+
+Works in any program. Press others to change it
+Werkt in elk programma. Druk andere toetsen in om het te wijzigen.
+
+With Ctrl, Alt or Win, or a function key
+Met Ctrl, Alt of Win, of een functietoets
+
+It needs Ctrl, Alt or Win too
+Het heeft ook Ctrl, Alt of Win nodig.
+
+Programs use that one: add Alt or Win
+Programma's gebruiken die: voeg Alt of Win toe
+
+Windows keeps that one for itself
+Die houdt Windows voor zichzelf
+
+On your keyboard that types {what}
+Op je toetsenbord typt dat {what}
+
+Windows or another program already uses it
+Windows of een ander programma gebruikt hem al
+
+It was for “{name}”, which has none now
+Het was voor „{name}”, die nu geen sneltoets heeft
+
+Shift
+Shift
+
+Backspace
+Backspace
+
+Pause
+Pauze
+
+Space
+Spatie
+
+Page up
+Pg Omhoog
+
+Page down
+Pg Omlaag
+
+End
+End
+
+Home
+Home
+
+Insert
+Invoegen
+
+Delete
+Delete
+
+Drag a button here to make it wide
+Sleep hier een knop om hem breed te maken.
+
+Drag a button here to make it small
+Sleep hier een knop om hem klein te maken.
+
+Drag a block to move it
+Sleep een blok om het te verplaatsen.
+
+or its corner to resize it
+of aan de hoek om de grootte te wijzigen.
+
+In columns. Or press its pencil and drag its side.
+In kolommen. Of klik op het potlood en sleep de zijkant.
+
+Opens its Windows settings.
+Opent de Windows-instellingen ervan.
+
+Middle
+Midden
+
+Volume of each app
+Volume per app
+
+Output
+Uitvoer
+
+Reading…
+Lezen…
+
+How busy the PC is, also without its widget.
+Hoe druk de pc is, ook zonder zijn widget.
+
+What you have used, also without its widget.
+Wat je hebt gebruikt, ook zonder zijn widget.
+
+Their batteries, also without the widget.
+Hun batterijen, ook zonder de widget.
+
+Your notes in the panel, with checklists and reminders.
+Je notities in het paneel, met checklists en herinneringen.
+
+What you have each day, with reminders.
+Wat je elke dag hebt, met herinneringen.
+
+Dentist tomorrow 15:00
+Tandarts morgen 15:00
+
+Nothing this day
+Niets op deze dag
+
+Nothing today
+Niets vandaag
+
+1 thing
+1 ding
+
+{n} things
+{n} dingen
+
+All done
+Alles gedaan
+
+{left} left
+Nog {left}
+
+Notes
+Notities
+
+New note
+Nieuwe notitie
+
+New notebook
+Nieuw notitieboek
+
+Its name
+De naam
+
+Search every note
+Alle notities doorzoeken
+
+Nothing found
+Niets gevonden
+
+Title
+Titel
+
+Checklist
+Checklist
+
+Remind me
+Herinneren
+
+In 1 hour
+Over 1 uur
+
+This evening
+Vanavond
+
+Tomorrow
+Morgen
+
+Yesterday
+Gisteren
+
+Now
+Nu
+
+Saving…
+Opslaan…
+
+Saved
+Opgeslagen
+
+Not saved
+Niet opgeslagen
+
+Note deleted
+Notitie verwijderd
+
+Reminder
+Herinnering
+
+{n} reminders
+{n} herinneringen
+
+A calculator in the panel, by mouse or keyboard.
+Een rekenmachine in het paneel, met muis of toetsenbord.
+
+Calculator
+Rekenmachine
+
+Can't divide by zero
+Delen door nul kan niet
+
+Too big
+Te groot
+
+# ---- The Start menu's blocks
+
+Undo
+Ongedaan maken
+
+Nothing is playing
+Er speelt niets
+
+Date and time
+Datum en tijd
+
+Templates
+Sjablonen
+
+Mine
+Mijn
+
+My day
+Mijn dag
+
+My PC
+Mijn pc
+
+Development
+Ontwikkeling
+
+Everything is in the menu
+Alles staat in het menu
+
+As it comes
+Zoals het komt
+
+Balanced
+Gebalanceerd
+
+Essential
+Essentieel
+
+Classic
+Klassiek
+
+Work
+Werk
+
+Leisure
+Vrije tijd
+
+Something to do
+Iets te doen
+
+To do
+Te doen
+
+Memory and disk
+Geheugen en schijf
+
+Free
+Vrij
+
+No peripherals
+Geen randapparatuur
+
+# ---- The calls' widget
+
+Calls
+Gesprekken
+
+Only there during a call: mute yourself or answer from the bar.
+Alleen tijdens een gesprek: zet jezelf op stil of neem op vanaf de balk.
+
+Always show the time
+Altijd de tijd tonen
+
+If off, it shows with the pointer on the pill.
+Staat het uit, dan verschijnt hij als de aanwijzer op de pil staat.
+
+Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
+Discord toont dat het gedempt is. Windows dempt de rest, en hun pictogram verandert niet.
+
+Microphone
+Microfoon
+
+Sound
+Geluid
+
+Mute microphone
+Microfoon dempen
+
+Unmute microphone
+Microfoon dempen opheffen
+
+Mute sound
+Geluid dempen
+
+Unmute sound
+Geluid dempen opheffen
+
+# ---- The big player
+
+Looking for the lyrics…
+Tekst zoeken…
+
+The lyrics can't be looked up right now
+De tekst kan nu niet worden opgezocht
+
+This song has no words
+Dit nummer heeft geen tekst
+
+There are no lyrics for this song
+Er is geen tekst voor dit nummer
+
+Previous
+Vorige
+
+Play or pause
+Afspelen of pauzeren
+
+Mute
+Dempen
+
+Shuffle
+Willekeurig
+
+Lyrics
+Songtekst
+
+Sound output
+Geluidsuitvoer
+
+Repeat
+Herhalen
+
+Keep it on the screen
+Op het scherm houden
+
+Back to the bar
+Terug naar de balk
+
+The song's title, artist and length are sent to lrclib.net to find its lyrics
+De titel, artiest en lengte van het nummer worden naar lrclib.net gestuurd om de tekst te zoeken.
+
+# ---- The main pill's cards
+
+{many} more
+{many} meer
+
+Copy
+Kopiëren
+
+Copied
+Gekopieerd
+
+See all
+Alles bekijken
+
+{} new messages
+{} nieuwe berichten
+
+Mark read
+Gelezen
+
+Delete ← Eliminar
+Verwijderen
+
+Show sign-in codes big
+Aanmeldcodes groot tonen
+
+With a button to copy them.
+Met een knop om ze te kopiëren.
+
+With a button to copy them. The text of new mail is read only to look for one.
+Met een kopieerknop. Nieuwe e-mail wordt alleen gelezen om er een te zoeken.
+
+New mail
+Nieuwe e-mail
+
+From your mailboxes. Each stays in the list until you read it.
+Uit je mailboxen. Elk blijft in de lijst tot je het leest.
+
+See fewer
+Minder tonen
+
+Notifications are off
+Meldingen staan uit
+
+Turn off all notifications
+Alle meldingen uitzetten
+
+Go to notification settings
+Naar meldingsinstellingen
+
+Clear
+Wissen
+
+# ---- Lumbi
+
+Listening for “Hey Lumbi”
+Luisteren naar „Hey Lumbi”
+
+Listening for “stop”
+Luisteren naar „stop”
+
+Lumbi · Demo
+Lumbi · Proef
+
+Tell your PC what to do: “volume 40”, “open Paint”.
+Zeg tegen je pc wat het moet doen: „volume 40”, „open Paint”.
+
+Say “stop” to end what it is doing, and “goodbye” to end the conversation.
+Zeg „stop” om te stoppen wat het doet, en „goodbye” om het gesprek te beëindigen.
+
+Microphone key
+Microfoontoets
+
+Click it and talk: the conversation stays open until you end it.
+Klik erop en praat: het gesprek blijft open tot je het beëindigt.
+
+Listen for “Hey Lumbi”
+Luisteren naar „Hey Lumbi”
+
+Stop listening for “Hey Lumbi”
+Stoppen met luisteren naar „Hey Lumbi”
+
+Closes the microphone
+Sluit de microfoon
+
+Keeps the microphone open
+Houdt de microfoon open
+
+Send
+Verzenden
+
+Talk with Lumbi
+Praten met Lumbi
+
+Stop listening
+Stoppen met luisteren
+
+Windows' default
+Die van Windows
+
+The one Lumbi hears you by.
+Die waarmee Lumbi je hoort.
+
+The one you chose isn't connected: Lumbi hears Windows' default one.
+Die je koos is niet verbonden: Lumbi hoort je via de standaard van Windows.
+
+The microphone you chose isn't connected: I hear you by Windows' default one.
+De microfoon die je koos is niet verbonden: ik hoor je via de standaard van Windows.
+
+Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
+Houdt de microfoon open: niets verlaat de pc tot je roept. Zo'n 10 MB.
+
+Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
+Windows kan geen Engels verstaan op deze pc. Voeg de spraakherkenning ervan toe in Instellingen van Windows › Tijd en taal › Taal.
+
+I can't hear you: there is no microphone, or Windows doesn't let apps use it.
+Ik hoor je niet: er is geen microfoon, of Windows laat apps hem niet gebruiken.
+
+I didn't hear anything.
+Ik heb niets gehoord.
+
+I didn't get that. Say it again.
+Ik begrijp het niet. Zeg het nog eens.
+
+Did you say this? Press Enter if so.
+Heb je dit gezegd? Druk op Enter als dat zo is.
+
+Ready
+Klaar
+
+Thinking…
+Denken…
+
+Listening…
+Luisteren…
+
+Working…
+Bezig…
+
+Waiting for your answer
+Wacht op je antwoord
+
+Stopped
+Gestopt
+
+Couldn't finish
+Niet afgerond
+
+Try “volume 40”, “open Paint” or “timer 5 min”.
+Probeer „volume 40”, „open Paint” of „timer 5 min”.
+
+Type an order
+Typ een opdracht
+
+Stop
+Stoppen
+
+Allow once
+Eén keer toestaan
+
+Enter to do it · Esc to close
+Enter om het te doen · Esc om te sluiten
+
+I couldn't do that.
+Dat kon ik niet doen.
+
+I can't find that app.
+Ik kan die app niet vinden.
+
+I can't find one window of that app to close.
+Ik kan geen enkel venster van die app vinden om te sluiten.
+
+I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
+Dat weet ik niet. Probeer „volume 40” of „open Paint”; of kies een AI voor de rest in Instellingen › Lumbi.
+
+On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
+Zelf open ik apps, stel ik het volume in en start ik timers: „open Paint”, „volume 40”, „timer 5 min”.
+
+With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
+Met {name} antwoord ik ook, schrijf ik voor je en gebruik ik je vensters, als je me ze laat zien: „wat staat er op mijn scherm?”, „schrijf een bedankbericht”.
+
+To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
+Om te antwoorden, voor je te schrijven of je scherm te zien heb ik een AI nodig: kies er een in Instellingen › Lumbi.
+
+Close {name}? Anything unsaved there may be lost.
+{name} sluiten? Wat daar niet is opgeslagen, kan verloren gaan.
+
+# (A conversation by voice.)
+
+How it hears you
+Hoe Lumbi je hoort
+
+You talk with {name} itself: what you say goes to it, and it charges your key.
+Je praat rechtstreeks met {name}: wat je zegt gaat daarheen en wordt afgerekend op je sleutel.
+
+{name} has no key: Lumbi can't hear you by it.
+{name} heeft geen sleutel: Lumbi kan je er niet mee horen.
+
+{name} writes down what you say: it goes there, and it charges your key.
+{name} schrijft op wat je zegt: het gaat daarheen en wordt afgerekend op je sleutel.
+
+Download
+Downloaden
+
+This PC writes down what you say: it is free, and your voice doesn't leave it.
+Deze pc schrijft op wat je zegt: het is gratis, en je stem verlaat de pc niet.
+
+Only short orders until you download this, once: {MB} MB, free.
+Alleen korte opdrachten tot je dit één keer downloadt: {MB} MB, gratis.
+
+Downloading… {part} %
+Downloaden… {part} %
+
+It didn't arrive whole. Check the connection and try again.
+Niet helemaal aangekomen. Controleer de verbinding en probeer opnieuw.
+
+It uses 70 MB of memory and a little processor, only while you talk.
+Het gebruikt 70 MB geheugen en een beetje processor, alleen terwijl je praat.
+
+What writes down what you say didn't start. Try again.
+Het deel dat opschrijft wat je zegt, is niet gestart. Probeer het opnieuw.
+
+On its free plan, Google may use what you say to improve its products.
+In het gratis abonnement mag Google wat je zegt gebruiken om zijn producten te verbeteren.
+
+Read its answers aloud
+Antwoorden hardop voorlezen
+
+In a conversation by voice, with one of Windows' voices.
+In een spraakgesprek, met een van de stemmen van Windows.
+
+End the conversation
+Het gesprek beëindigen
+
+Turn the microphone on
+Microfoon aanzetten
+
+Listening for you
+Luistert naar je
+
+Microphone off
+Microfoon uit
+
+Talking…
+Praten…
+
+Say it, or type it
+Zeg het, of typ het
+
+End ← Terminar
+Beëindigen
+
+Unmute
+Dempen opheffen
+
+Allow
+Toestaan
+
+Until next time.
+Tot de volgende keer.
+
+Done.
+Klaar.
+
+I can't hear you any more.
+Ik hoor je niet meer.
+
+Nobody has said anything for a while, so I've closed the microphone.
+Al een tijd zegt niemand iets, dus heb ik de microfoon gesloten.
+
+I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
+Zo begrijp ik alleen korte opdrachten, zoals „volume 40” of „open Paint”. Om vrij te praten, zie „Hoe Lumbi je hoort” in Instellingen › Lumbi.
+
+To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
+Om je te horen stuur ik wat je zegt naar {name}, wat het van je sleutel kan afrekenen. Alleen zolang het gesprek open is, en ik bewaar er niets van. Is dat goed?
+
+On its free plan, Google may use it to improve its products.
+In het gratis abonnement mag Google het gebruiken om zijn producten te verbeteren.
+
+# (Who thinks for it.)
+
+It runs on this PC: nothing you ask leaves it.
+Het draait op deze pc: niets van wat je vraagt verlaat hem.
+
+What you ask goes to {name} by its own program, and uses up your plan.
+Je vragen gaan via het eigen programma naar {name}, op je abonnement.
+
+What you ask goes to {name}, which charges it to your key.
+Wat je vraagt gaat naar {name}, dat het op je sleutel afrekent.
+
+the model it is set to
+het model dat is ingesteld
+
+choose a model below
+kies hieronder een model
+
+Its model
+Model
+
+Effort
+Inspanning
+
+Higher is slower.
+Hoger is trager.
+
+None ← Nada
+Geen
+
+Minimal
+Minimaal
+
+Low
+Laag
+
+High ← Alto
+Hoog
+
+Very high
+Zeer hoog
+
+Maximum
+Maximaal
+
+Asking which it has…
+Vragen welke het heeft…
+
+Use “{typed}”
+Gebruik „{typed}”
+
+The one it is set to
+Die ingesteld is
+
+And {more} more: type to find them.
+En nog {more}: typ om ze te vinden.
+
+Choose an AI
+Kies een AI
+
+For what Lumbi can't do by itself.
+Voor wat Lumbi zelf niet kan.
+
+An early version: it can get things wrong, above all by voice.
+Een vroege versie: er kunnen fouten zitten, vooral bij spraak.
+
+Alpha
+Alpha
+
+Voice
+Spraak
+
+Talk with Lumbi, and cut in when you like.
+Praat met Lumbi, en onderbreek wanneer je wilt.
+
+Artificial intelligence
+Kunstmatige intelligentie
+
+With your plan, by its own program
+Met je abonnement, via het eigen programma
+
+With a key, paid by use
+Met een sleutel, betaald per gebruik
+
+Looking which are connected…
+Kijken welke verbonden zijn…
+
+Lumbi needs its own sign-in to {name}, once.
+Lumbi heeft eenmalig een eigen aanmelding bij {name} nodig.
+
+Begin it in Settings › Lumbi.
+Begin ermee in Instellingen › Lumbi.
+
+The one your PC already has is only looked at, to tell you its limits.
+Die die je pc al heeft, wordt alleen bekeken om je de limieten te tonen.
+
+{name} for Lumbi
+{name} voor Lumbi
+
+the one on this PC
+die op deze pc
+
+Open now
+Nu openen
+
+Go to {to}
+Naar {to}
+
+On this PC
+Op deze pc
+
+Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
+Lumbi stopt het als het zelf iets wil doen. Wat je zegt kan in zijn geschiedenis blijven.
+
+There is a key already: use that one, or paste another.
+Er is al een sleutel: gebruik die, of plak een andere.
+
+Paste an ordinary key. Windows keeps it in its Credential Manager.
+Plak een gewone sleutel. Windows bewaart hem in Referentiebeheer.
+
+{name} thinks for Lumbi
+{name} denkt voor Lumbi
+
+Use it
+Gebruiken
+
+Type your answer
+Typ je antwoord
+
+Search the web for “{words}”? Google will see it.
+„{words}” op internet zoeken? Google ziet het.
+
+Lock this PC?
+Deze pc vergrendelen?
+
+Turn {what} on?
+{what} aanzetten?
+
+Turn {what} off?
+{what} uitzetten?
+
+Choose which model of {name} thinks for me, in Settings › Lumbi.
+Kies welk model van {name} voor mij denkt, in Instellingen › Lumbi.
+
+I'll look it up for you.
+Ik zoek het voor je op.
+
+For which day?
+Voor welke dag?
+
+That was taking too many steps, and I've stopped. Ask me for it in parts.
+Het kostte te veel stappen, dus ben ik gestopt. Vraag het me in delen.
+
+That was taking too long, and I've stopped. Try again, or ask me for it in parts.
+Het duurde te lang, dus ben ik gestopt. Probeer het opnieuw, of vraag het me in delen.
+
+Try again, or choose another AI or model in Settings › Lumbi.
+Probeer het opnieuw, of kies een andere AI of ander model in Instellingen › Lumbi.
+
+Choose another in Settings › Lumbi.
+Kies een andere in Instellingen › Lumbi.
+
+{name} has no key.
+{name} heeft geen sleutel.
+
+Give it one in Settings › Lumbi.
+Geef er een in Instellingen › Lumbi.
+
+{name} doesn't accept its key, or that model isn't for it.
+{name} accepteert de sleutel niet, of dat model hoort daar niet bij.
+
+Change either in Settings › Lumbi.
+Wijzig een van beide in Instellingen › Lumbi.
+
+There is no credit left at {name}.
+Er is geen saldo meer bij {name}.
+
+Add some on its website, or choose another AI in Settings › Lumbi.
+Laad het op via de website, of kies een andere AI in Instellingen › Lumbi.
+
+{name} doesn't have that model.
+{name} heeft dat model niet.
+
+{name} is too busy, or your limit was reached.
+{name} is overbelast, of je limiet is bereikt.
+
+Try later, or choose another AI in Settings › Lumbi.
+Probeer het later, of kies een andere AI in Instellingen › Lumbi.
+
+{name} isn't running on this PC.
+{name} draait niet op deze pc.
+
+Open it and try again.
+Open het en probeer het opnieuw.
+
+I can't reach {name}.
+Ik kan {name} niet bereiken.
+
+Check the connection and try again.
+Controleer de verbinding en probeer het opnieuw.
+
+The command line of {name} isn't on this PC.
+De opdrachtregel van {name} staat niet op deze pc.
+
+Install it and sign in to it once.
+Installeer hem en meld je er eenmaal aan.
+
+{name} isn't signed in on this PC.
+{name} is op deze pc niet aangemeld.
+
+Open it, sign in and try again.
+Open het, meld je aan en probeer het opnieuw.
+
+{name} went for its own tools and not mine, so I stopped it.
+{name} heeft zijn eigen hulpmiddelen gebruikt en niet de mijne, dus heb ik het gestopt.
+
+{name} didn't answer as it should.
+{name} heeft niet zoals het hoort geantwoord.
+
+Continue
+Doorgaan
+
+What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
+Wat ik daar vond was niet wat ik verwachtte, dus ik ben gestopt. Breng dat venster naar voren en probeer het opnieuw.
+
+Flights
+Vluchten
+
+Where to?
+Waarheen?
+
+There are three on Friday: the first leaves at 9:15.
+Er zijn er drie op vrijdag: de eerste vertrekt om 9:15.
+
+your AI
+je AI
+
+Press Enter in {app}, with this written: “{holds}”?
+Enter indrukken in {app}, met dit erin geschreven: „{holds}”?
+
+Press Enter in {app}?
+Enter indrukken in {app}?
+
+Press a key on “{name}” in {app}?
+Een toets indrukken op „{name}” in {app}?
+
+Type this in {app}: “{text}”?
+Dit typen in {app}: „{text}”?
+
+Click there in {app}? I can't tell what it does.
+Daar klikken in {app}? Ik weet niet wat het doet.
+
+Press “{name}” in {app}?
+„{name}” indrukken in {app}?
+
+Their picture, or the names in them, go to {name}. Off, it asks in each task.
+Hun beeld, of de namen, gaan naar {name}. Uit: het vraagt elke keer.
+
+See your windows without asking
+Je vensters zien zonder te vragen
+
+Let it work without asking at each step
+Laten werken zonder bij elke stap te vragen
+
+It always asks before sending, buying, deleting, installing or signing in.
+Er wordt altijd gevraagd vóór het verzenden, kopen, verwijderen, installeren of aanmelden.
+
+1 step
+1 stap
+
+{many} steps
+{many} stappen
+
+New chat
+Nieuwe chat
+
+Chats
+Chats
+
+Esc to stop
+Esc om te stoppen
+
+Delete?
+Verwijderen?
+
+Delete chat
+Chat verwijderen
+
+Wait until Lumbi finishes
+Wacht tot Lumbi klaar is
+
+There are no chats yet
+Er zijn nog geen chats
+
+Delete all chats
+Alle chats verwijderen
+
+Press again to delete them all
+Druk nog eens om ze allemaal te verwijderen
+
+Your chats are kept on this PC. You can delete them from Lumbi's panel.
+Je chats worden op deze pc bewaard. Je kunt ze verwijderen vanuit het paneel van Lumbi.
+
+{before} steps before
+{before} stappen eerder
+
+Add to it, or change it
+Voeg iets toe, of wijzig het
+
+I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
+Ik deed steeds hetzelfde, dus ben ik gestopt. Vertel me een andere manier om het te doen.
+
+you said something else
+je zei iets anders
+
+You add: “{words}”
+Je voegt toe: „{words}”
+
+you took over
+je hebt het overgenomen
+
+there is none
+er is er geen
+
+the window
+het venster
+
+Waiting a moment
+Even wachten
+
+Asking you
+Ik vraag het je
+
+Seeing which windows are open
+Kijken welke vensters open zijn
+
+Opening {name} on monitor {n}
+{name} openen op monitor {n}
+
+Bringing {app} to the front
+{app} naar voren halen
+
+Taking {app} to monitor {n}
+{app} naar monitor {n} brengen
+
+Putting {app} on the left half
+{app} op de linkerhelft zetten
+
+Putting {app} on the right half
+{app} op de rechterhelft zetten
+
+Putting {app} on the top half
+{app} op de bovenhelft zetten
+
+Putting {app} on the bottom half
+{app} op de onderhelft zetten
+
+Maximizing {app}
+{app} maximaliseren
+
+Restoring {app}
+{app} herstellen
+
+Minimizing {app}
+{app} minimaliseren
+
+{place}, monitor {n}
+{place}, monitor {n}
+
+Looking at {app}
+{app} bekijken
+
+Looking for “{words}”
+Zoeken naar „{words}”
+
+Waiting for “{words}”
+Wachten op „{words}”
+
+Clicking in {app}
+Klikken in {app}
+
+Opening the menu of “{what}”
+Het menu van „{what}” openen
+
+Pointing at “{what}”
+Wijzen naar „{what}”
+
+Going to “{what}”
+Naar „{what}” gaan
+
+Pressing “{what}” in {app}
+„{what}” indrukken in {app}
+
+Dragging “{name}” to “{to}”
+„{name}” naar „{to}” slepen
+
+Dragging in {app}
+Slepen in {app}
+
+Writing “{text}”
+„{text}” schrijven
+
+Pressing Enter
+Enter indrukken
+
+Pressing a key
+Een toets indrukken
+
+Opening the search in {app}
+Het zoeken in {app} openen
+
+Selecting it all
+Alles selecteren
+
+Copying it
+Kopiëren
+
+Cutting it
+Knippen
+
+Pasting it
+Plakken
+
+Undoing it
+Ongedaan maken
+
+Going to the address bar
+Naar de adresbalk gaan
+
+Opening a tab
+Een tabblad openen
+
+Changing tabs
+Van tabblad wisselen
+
+Going back
+Teruggaan
+
+Going forward
+Vooruitgaan
+
+Changing the zoom
+Het zoomniveau wijzigen
+
+Scrolling in {app}
+Scrollen in {app}
+
+Sending it to {to}
+Het naar {to} sturen
+
+Going to {name}
+Naar {name} gaan
+
+Closing {name}
+{name} sluiten
+
+Searching the web for “{words}”
+Op internet zoeken naar „{words}”
+
+Setting the volume
+Het volume instellen
+
+Setting the brightness
+De helderheid instellen
+
+Muting the sound
+Het geluid dempen
+
+Unmuting the sound
+Het geluid weer aanzetten
+
+Turning Do not disturb on
+Niet storen aanzetten
+
+Turning Do not disturb off
+Niet storen uitzetten
+
+Turning {what} on
+{what} aanzetten
+
+Turning {what} off
+{what} uitzetten
+
+Playing
+Afspelen
+
+Pausing
+Pauzeren
+
+Changing songs
+Van nummer wisselen
+
+Taking a screenshot
+Een schermafbeelding maken
+
+Locking the PC
+De pc vergrendelen
+
+Showing the desktop
+Het bureaublad tonen
+
+Starting a timer
+Een timer starten
+
+Opening Windows' settings
+De instellingen van Windows openen
+
+it didn't come
+het is niet verschenen
+
+not found
+niet gevonden
+
+it couldn't be done
+het kon niet worden gedaan
+
+May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
+Mag ik {app} zien? Een beeld van dat venster, of de namen erin, gaan tijdens deze taak naar {mind}. Zo ja, druk op „Eén keer toestaan”.
+
+Send this to {to} in {app}: “{holds}”?
+Dit naar {to} sturen in {app}: „{holds}”?
+
+Press “{name}” in {app}, with this written: “{holds}”?
+„{name}” indrukken in {app}, met dit erin geschreven: „{holds}”?
+
+Use a shortcut in {app}?
+Een sneltoets gebruiken in {app}?
+
+Turn the wheel over “{name}” in {app}? It may change what it is set to.
+Het wiel draaien op „{name}” in {app}? Dat kan de instelling veranderen.
+
+Drag “{name}” to “{to}” in {app}?
+„{name}” naar „{to}” slepen in {app}?
+
+Drag that in {app}? It says it is for this: {what}.
+Dat slepen in {app}? Er staat dat het hiervoor is: {what}.
+
+Click there in {app}? It says it is this: {what}.
+Daar klikken in {app}? Er staat dat het dit is: {what}.
+
+I'll be there in 5 minutes
+Ik ben er over 5 minuten
+
+Message @Ana
+Bericht aan @Ana
+
+Friends
+Vrienden
+
+open Discord on monitor 2, find Ana and tell her: {message}
+open Discord op monitor 2, zoek Ana en laat weten: {message}
+
+Open Discord
+Discord openen
+
+Take it to monitor 2
+Naar monitor 2 brengen
+
+Find Ana
+Ana zoeken
+
+Write the message
+Het bericht schrijven
+
+Discord is on monitor 2, and I've told Ana.
+Discord staat op monitor 2, en Ana heb ik het al gezegd.
+
+You took over, so I've paused.
+Je hebt het overgenomen, dus ik ben gepauzeerd.
+
+# ---- What is new in a version
+
+What's new in lumbak {version}
+Wat is er nieuw in lumbak {version}
+
+What's new
+Wat is er nieuw
+
+What this version brings, and all that has changed.
+Wat deze versie brengt, en alles wat er is veranderd.
+
+See
+Bekijken
+
+Highlights
+Hoogtepunten
+
+All changes
+Alle wijzigingen
+
+Got it
+Begrepen
+
+See it in Settings
+Bekijken in Instellingen
+
+See it on GitHub
+Bekijken op GitHub
+
+Passwords
+Wachtwoorden
+
+Your Bitwarden, in the quick settings
+Je Bitwarden, in de snelle instellingen
+
+Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
+Zoek en kopieer een gebruikersnaam, wachtwoord of code, en maak nieuwe sterke wachtwoorden. Het opent met Windows Hello en kan als kaart op het scherm blijven staan.
+
+All your windows at a glance, with Win + Tab
+Al je vensters in één oogopslag, met Win + Tab
+
+Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
+Elk venster vliegt naar zijn plek. Typ om het gewenste te vinden, of ga naar een ander bureaublad: ze staan allemaal onderaan, klein.
+
+New mail tells you who and what
+Nieuwe e-mail laat zien van wie en waarover
+
+Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
+Lees, archiveer of verwijder hem vanuit de melding. En als er een aanmeldcode in zit, zie je die groot op de balk, met een knop om hem te kopiëren.
+
+Eleven new templates for the Start menu
+Elf nieuwe sjablonen voor het startmenu
+
+From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
+Van een smalle kolom tot een zo breed als het scherm. Sleep je apps om ze te ordenen, en houd er één boven een andere vast om een map te maken.
+
+What is left of each of your AI plans
+Wat er nog over is van elk van je AI-abonnementen
+
+Connect the AIs you use on a page of their own, with more than one account of each if you have them.
+Verbind de AI's die je gebruikt op een eigen pagina, met meerdere accounts per AI als je die hebt.
+
+Yours from the first minute
+Van jou vanaf de eerste minuut
+
+The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
+De apps die op de taakbalk van Windows zijn vastgezet komen mee, in dezelfde volgorde. Zet ook bestanden en mappen vast, en neem je configuratie in een bestand mee naar een andere pc.
+
+Bookshop
+Boekhandel
+
+Town library
+Stadsbibliotheek
+
+Master password
+Hoofdwachtwoord
+
+Open with Windows Hello
+Openen met Windows Hello
+
+Search
+Zoeken
+
+Password copied
+Wachtwoord gekopieerd
+
+Password
+Wachtwoord
+
+Code
+Code
+
+lumbak is not affiliated with Bitwarden.
+lumbak is niet gelieerd aan Bitwarden.
+
+Trip to Lisbon
+Reis naar Lissabon
+
+Meeting notes
+Vergadernotities
+
+Budget
+Budget
+
+Desktop {number}
+Bureaublad {number}
+
+2 new messages
+2 nieuwe berichten
+
+Lunch on Friday?
+Lunch op vrijdag?
+
+Your sign-in code
+Je aanmeldcode
+
+Travel
+Reizen
+
+Photos
+Foto's
+
+Personal
+Persoonlijk
+
+72% left
+72 % over
+
+31% left
+31 % over
+
+88% left
+88 % over
+
+Camera
+Camera
+
+Maps
+Kaarten
+
+New
+Nieuw
+
+Improved
+Verbeterd
+
+Fixed
+Opgelost
+
+Colors
+Kleuren
+
+The last option you changed made lumbak fail, so it has been undone
+De laatste optie die je wijzigde zorgde dat lumbak vastliep, dus die is ongedaan gemaakt.
+
+Everything else is as you had it.
+Al het andere staat zoals het was.
+
+lumbak kept failing and has started with its basic options
+lumbak bleef vastlopen en is gestart met de basisopties
+
+Yours are still saved: they come back the next time it starts, unless you change something in Settings.
+Je eigen instellingen zijn nog bewaard: ze komen terug de volgende keer dat lumbak start, tenzij je iets wijzigt in Instellingen.
+
+OK
+OK
+
+# ---- The settings' pages and their search
+
+The background, the accent, the corners and the font.
+De achtergrond, de accentkleur, de hoeken en het lettertype.
+
+Bar and apps
+Balk en apps
+
+Where it is, when it shows and what is on it.
+Waar het staat, wanneer het verschijnt en wat erop staat.
+
+How new ones come, and where they stay.
+Hoe nieuwe meldingen binnenkomen en waar ze blijven.
+
+Clock and tray
+Klok en systeemvak
+
+The time, the calendar and the status panel.
+De tijd, de agenda en het statuspaneel.
+
+Menus and assistant
+Menu's en assistent
+
+Results
+Resultaten
+
+Enter opens the first one, Esc goes back.
+Enter opent de eerste, Esc gaat terug.
+
+Search settings
+Instellingen zoeken
+
+Nothing by that name
+Niets met die naam
+
+Try another word.
+Probeer een ander woord.
+
+Position
+Positie
+
+Screens
+Schermen
+
+Tray
+Systeemvak
+
+This look doesn't show the music on the bar.
+Deze stijl toont de muziek niet op de balk.
+
+Show new ones
+Nieuwe tonen
+
+They come out of the bar for a few seconds.
+Ze komen een paar seconden uit de balk.
+
+Over full-screen apps too
+Ook over apps op volledig scherm
+
+With this look, new ones come as Windows' own banners.
+Met deze stijl verschijnen nieuwe meldingen als Windows-banners.
+
+Where they are
+Waar ze staan
+
+When the PC starts
+Bij het opstarten van de pc
+
+Bring back the apps you had open
+Apps die open stonden terugzetten
+
+It asks you first. Only which apps and where they were is saved.
+Eerst wordt gevraagd. Alleen welke apps het waren en waar ze stonden, wordt bewaard.
+
+General
+Algemeen
+
+Version and updates
+Versie en updates
+
+Win+N opens them there too.
+Win+N opent ze ook daar.
+
+# ---- The mail, in the quick settings
+
+Your last messages and how many are unread.
+Je laatste berichten en hoeveel er ongelezen zijn.
+
+Mail
+E-mail
+
+Mailboxes
+Mailboxen
+
+Add a mailbox
+Mailbox toevoegen
+
+No date
+Geen datum
+
+(No subject)
+(Geen onderwerp)
+
+Today
+Vandaag
+
+Password refused. Click here to paste a new one.
+Wachtwoord geweigerd. Klik hier om een nieuw te plakken.
+
+Last read at {time}
+Laatst gelezen om {time}
+
+Not read yet
+Nog niet gelezen
+
+That isn't a whole address. Write it like name@example.com.
+Dat is geen volledig adres. Schrijf het als naam@voorbeeld.com.
+
+That isn't the name of a server. Write it like imap.example.com.
+Dat is geen servernaam. Schrijf het als imap.voorbeeld.com.
+
+Outlook, Hotmail and Microsoft 365 can't be added yet: they only let in programs registered with Microsoft.
+Outlook, Hotmail en Microsoft 365 kunnen nog niet worden toegevoegd: ze laten alleen programma's toe die bij Microsoft zijn geregistreerd.
+
+Microsoft wants you to sign in again. Click here.
+Microsoft vraagt je opnieuw aan te melden. Klik hier.
+
+The sign-in with Microsoft is over. Sign in again.
+De aanmelding bij Microsoft is verlopen. Meld je opnieuw aan.
+
+Microsoft gave no permission. If you didn't say no, your organization may have to approve lumbak first.
+Microsoft heeft geen toestemming gegeven. Als jij geen nee hebt gezegd, moet je organisatie lumbak misschien eerst goedkeuren.
+
+The mailbox didn't open. Check that IMAP is on in it, and that you signed in with this same address.
+De mailbox is niet geopend. Controleer of IMAP erin aanstaat, en of je je met dit zelfde adres hebt aangemeld.
+
+You sign in on Microsoft's page, in your browser. First turn on IMAP in Outlook on the web: Settings > Mail > Forwarding and IMAP.
+Je meldt je aan op de pagina van Microsoft, in je browser. Zet eerst IMAP aan in Outlook op het web: Instellingen > E-mail > Doorsturen en IMAP.
+
+You sign in on Microsoft's page, in your browser. Your organization may have to approve lumbak first.
+Je meldt je aan op de pagina van Microsoft, in je browser. Je organisatie moet lumbak misschien eerst goedkeuren.
+
+Sign in with Microsoft
+Aanmelden met Microsoft
+
+Waiting for Microsoft…
+Wachten op Microsoft…
+
+Done. You can close this page and go back to lumbak.
+Klaar. Je kunt deze pagina sluiten en teruggaan naar lumbak.
+
+Microsoft didn't let lumbak in. Close this page and go back to lumbak to see why.
+Microsoft heeft lumbak niet doorgelaten. Sluit deze pagina en ga terug naar lumbak om te zien waarom.
+
+lumbak didn't find its server. Write it here: your provider's help has it, as IMAP.
+lumbak heeft de servernaam niet gevonden. Schrijf hem hier: de hulp van je provider heeft hem, als IMAP.
+
+Its server doesn't answer. Check your connection and try again.
+De server reageert niet. Controleer je verbinding en probeer het opnieuw.
+
+The server couldn't prove who it is, so your password wasn't sent. Check its name, or try on another network.
+De server kon niet bewijzen wie hij is, dus je wachtwoord is niet verstuurd. Controleer de naam, of probeer een ander netwerk.
+
+The address or the password was refused. Paste it again, or make a new one.
+Het adres of het wachtwoord is geweigerd. Plak het opnieuw, of maak een nieuw.
+
+Its server is busy. Try again in a few minutes.
+De server is bezet. Probeer het over een paar minuten opnieuw.
+
+Its server answered something lumbak doesn't understand. Try again later.
+De server antwoordde iets wat lumbak niet begrijpt. Probeer het later opnieuw.
+
+Windows didn't keep what opens the mailbox. Try again.
+Windows heeft niet bewaard wat de mailbox opent. Probeer het opnieuw.
+
+Unread
+Ongelezen
+
+{} can't be read
+{} kan niet worden gelezen
+
+{} mailboxes can't be read
+{} mailboxen kunnen niet worden gelezen
+
+You have read them all.
+Je hebt ze allemaal gelezen.
+
+There are no messages.
+Er zijn geen berichten.
+
+And {more} more unread, on its page
+En nog {more} ongelezen, op de pagina
+
+Press again to take it away, and its password with it.
+Druk nog eens om hem te verwijderen, met zijn wachtwoord erbij.
+
+Windows kept its password: delete it in Windows' Credential Manager.
+Windows heeft zijn wachtwoord bewaard: verwijder het in Referentiebeheer van Windows.
+
+See your last messages here
+Bekijk hier je laatste berichten
+
+lumbak only reads, and changes nothing. The password stays in Windows, on this PC.
+lumbak leest alleen en verandert niets. Het wachtwoord blijft in Windows, op deze pc.
+
+Message
+Bericht
+
+To {}
+Aan {}
+
+Its server wouldn't do that. Do it in the mailbox's own page.
+De server wilde dat niet. Doe het op de eigen pagina van je mailbox.
+
+Attachments
+Bijlagen
+
+No name
+Geen naam
+
+Try again
+Opnieuw proberen
+
+The message is too long to tell all it has.
+Het bericht is te lang om alles te tonen wat erin zit.
+
+There is no text in this message that can be shown here.
+Er is geen tekst in dit bericht die hier kan worden getoond.
+
+The message goes on, but no more of it is shown here.
+Het bericht gaat verder, maar hier wordt er niet meer van getoond.
+
+This message isn't in the mailbox any more.
+Dit bericht staat niet meer in de mailbox.
+
+{name} asks for a password made only for lumbak. Create it on its page and paste it here.
+{name} vraagt om een wachtwoord dat alleen voor lumbak is gemaakt. Maak het op de pagina en plak het hier.
+
+It is your usual {name} password. First let other programs read your mail: its page says how.
+Het is je gewone {name}-wachtwoord. Sta eerst andere programma's toe om je e-mail te lezen: op de pagina staat hoe.
+
+Open the page again
+Pagina opnieuw openen
+
+Open the {name} page
+De pagina van {name} openen
+
+lumbak will look for its server.
+lumbak zoekt de server.
+
+Connecting…
+Verbinden…
+
+Your e-mail address
+Je e-mailadres
+
+Its server, like imap.example.com
+De server, zoals imap.voorbeeld.com
+
+Paste the password here
+Plak hier het wachtwoord
+
+Font
+Lettertype
+
+Of the bar, its panels and these settings. Segoe UI is Windows' own.
+Van balk, panelen en deze instellingen. Segoe UI is van Windows.
+
+Theme
+Thema
+
+Darkness
+Donkerte
+
+What it shows
+Wat het toont
+
+The first is the theme's own.
+De eerste is van het thema zelf.
+
+Unlock the taskbar
+Taakbalk ontgrendelen
+
+Choose
+Kiezen
+
+Weak signal
+Zwak signaal
+
+Good signal
+Goed signaal
+
+Excellent signal
+Uitstekend signaal
+
+No Internet
+Geen internet
+
+Nothing connected
+Niets verbonden
+
+{first}, {second} and {more} more
+{first}, {second} en nog {more}
+
+charging
+aan het laden
+
+plugged in
+aangesloten
+
+Nothing new
+Niets nieuws
+
+1 note
+1 notitie
+
+{many} notes
+{many} notities
+
+# ---- What a wide tile says under its name: switches and Windows' pages
+
+On · only alarms and priority
+Aan · alleen alarmen en prioriteit
+
+Off · all notifications show
+Uit · alle meldingen verschijnen
+
+Hides notification pop-ups
+Verbergt meldingspop-ups
+
+Fewer alerts
+Minder meldingen
+
+On · Windows and apps in dark
+Aan · Windows en apps donker
+
+Off · Windows and apps in light
+Uit · Windows en apps licht
+
+Dark colours for Windows and apps
+Donkere kleuren voor Windows en apps
+
+Dark colours
+Donkere kleuren
+
+On · the screen stays on
+Aan · het scherm blijft aan
+
+Off · sleeps as usual
+Uit · gaat normaal in de slaapstand
+
+Warmer colours, easier at night
+Warmere kleuren, prettiger 's nachts
+
+Warm colours
+Warme kleuren
+
+Makes the battery last longer
+Laat de batterij langer meegaan
+
+Uses less
+Gebruikt minder
+
+{n}% battery · saves power
+{n} % batterij · bespaart energie
+
+Turns Wi-Fi and Bluetooth off
+Zet wifi en Bluetooth uit
+
+Radios off
+Radio's uit
+
+Shares your Internet over Wi-Fi
+Deelt je internet via wifi
+
+For sharing
+Delen
+
+Part of the screen · Win+Shift+S
+Deel van het scherm · Win+Shift+S
+
+Click a colour, copy its code
+Klik op een kleur, kopieer de code
+
+Copies code
+Kopieert code
+
+Your screen on a TV · Win+K
+Je scherm op een tv · Win+K
+
+Duplicate or extend · Win+P
+Dupliceren of uitbreiden · Win+P
+
+Text size, contrast, zoom · Win+U
+Tekstgrootte, contrast, zoom · Win+U
+
+Text, zoom
+Tekst, zoom
+
+Live captions · Win+Ctrl+L
+Live-ondertiteling · Win+Ctrl+L
+
+Send to your phone and nearby PCs
+Naar je telefoon en pc's in de buurt sturen
+
+To nearby PCs
+Naar pc's in de buurt
+
+Liquid bends what is behind at its edges and glows with its colors.
+Vloeibaar buigt aan de randen wat erachter ligt en gloeit mee.
+
+Light that follows the mouse
+Licht dat de muis volgt
+
+With Liquid, the edge also shines where you point.
+Bij Vloeibaar straalt de rand ook waar je wijst.
+
+Edit the menu
+Het menu bewerken
+
+Apps
+Apps
+
+Files
+Bestanden
+
+Memory, disk
+Geheugen, schijf
+
+As you left it
+Zoals je het achterliet
+
+lumbak's own menu
+Het menu van lumbak
+
+Apps, calendar and music
+Apps, agenda en muziek
+
+Your apps and the day
+Je apps en de dag
+
+All apps, files and folders
+Alle apps, bestanden en mappen
+
+Calendar, to do and notifications
+Agenda, te doen en meldingen
+
+To do, files and folders
+Te doen, bestanden en mappen
+
+A timer, to do and music
+Een timer, te doen en muziek
+
+Music and volume
+Muziek en volume
+
+Load, volume, disk and peripherals
+Belasting, volume, schijf en randapparatuur
+
+AI usage, load and files
+AI-gebruik, belasting en bestanden
+
+Compact
+Compact
+
+Column
+Kolom
+
+Launcher
+Launcher
+
+Planner
+Planner
+
+Study
+Studie
+
+Games
+Games
+
+Dashboard
+Dashboard
+
+Panorama
+Panorama
+
+Your apps and nothing else
+Je apps en niets anders
+
+Small: apps, the day and the week
+Klein: apps, de dag en de week
+
+Narrow, with all the apps in a list
+Smal, met alle apps in een lijst
+
+All the apps, side by side
+Alle apps, naast elkaar
+
+Recent files and your folders
+Recente bestanden en je mappen
+
+The month, to do and notifications
+De maand, te doen en meldingen
+
+A timer, to do and your files
+Een timer, te doen en je bestanden
+
+The song and how loud each app is
+Het nummer en hoe luid elke app is
+
+Load, volume and peripherals
+Belasting, volume en randapparatuur
+
+Wide, with a bit of everything
+Breed, met een beetje van alles
+
+Low and very wide
+Laag en zeer breed
+
+Blur
+Vervagen
+
+How blurred what is behind looks.
+Hoe vervaagd wat erachter ligt eruitziet.
+
+Esc or the right button leaves it.
+Esc of de rechtermuisknop sluit het.
+
+Edit quick settings
+Snelle instellingen bewerken
+
+Next message
+Volgend bericht
+
+Previous message
+Vorig bericht
+
+Mark as read
+Als gelezen markeren
+
+Mark as unread
+Als ongelezen markeren
+
+Archive
+Archiveren
+
+# ---- What came later
+
+1 notification
+1 melding
+
+On
+Aan
+
+Off
+Uit
+
+No providers
+Geen providers
+
+None found
+Geen gevonden
+
+The master password isn't kept: it is only asked for to open your vault.
+Het hoofdwachtwoord wordt niet bewaard: het wordt alleen gevraagd om je kluis te openen.
+
+If at work you open Bitwarden with your company's account, like Microsoft's (SSO).
+Als je op het werk Bitwarden opent met het account van je bedrijf, zoals dat van Microsoft (SSO).
+
+Sign in with your company
+Aanmelden met je bedrijf
+
+Bitwarden wants you to sign in again. Until then your passwords go on opening here, as they were.
+Bitwarden vraagt je opnieuw aan te melden. Tot die tijd worden je wachtwoorden hier gewoon geopend zoals ze waren.
+
+Signing in…
+Aanmelden…
+
+Your company let you in. Your vault is being brought.
+Je bedrijf heeft je toegelaten. Je kluis wordt opgehaald.
+
+Go on in your browser
+Ga verder in je browser
+
+Sign in there with your company's account. When you finish, this goes on by itself. If you close it, it waits for you.
+Meld je daar aan met het account van je bedrijf. Als je klaar bent, gaat dit vanzelf verder. Als je het sluit, wacht het op je.
+
+Opening…
+Openen…
+
+Yes, it was me
+Ja, dat was ik
+
+Your company let you in. Now your master password, which opens the vault. It isn't kept or sent.
+Je bedrijf heeft je toegelaten. Voer nu je hoofdwachtwoord in, waarmee de kluis opent. Het wordt niet bewaard of verstuurd.
+
+This is longer than Bitwarden takes.
+Dit is langer dan Bitwarden toestaat.
+
+It needs a name.
+Er is een naam nodig.
+
+That's more than can be kept in one. Take some away.
+Dat zijn er meer dan in één kunnen. Haal er een paar weg.
+
+No codes come out of this. Paste the key, or the address that starts with otpauth://
+Hier komen geen codes uit. Plak de sleutel, of het adres dat begint met otpauth://
+
+Write the month as a number, from 1 to 12.
+Schrijf de maand als getal, van 1 tot 12.
+
+Leave without saving? What you changed will be lost.
+Zonder opslaan verlaten? Wat je hebt gewijzigd gaat verloren.
+
+Leave without saving? What you wrote will be lost.
+Zonder opslaan verlaten? Wat je hebt geschreven gaat verloren.
+
+This was changed somewhere else too, so nothing was saved yet. Both changes are together here: look at them and save.
+Dit is ook ergens anders gewijzigd, dus er is nog niets opgeslagen. Beide wijzigingen staan hier samen: bekijk ze en sla op.
+
+This was changed somewhere else too, so nothing was saved yet. Under each field is what Bitwarden has now. Save to keep yours.
+Dit is ook ergens anders gewijzigd, dus er is nog niets opgeslagen. Onder elk veld staat wat Bitwarden nu heeft. Sla op om de jouwe te houden.
+
+This isn't in your vault any more. You can save what you wrote as a new one.
+Dit staat niet meer in je kluis. Je kunt wat je hebt geschreven opslaan als nieuw item.
+
+This one asks for the master password again.
+Deze vraagt opnieuw om het hoofdwachtwoord.
+
+Bitwarden doesn't answer, so nothing was saved. What you wrote stays here: try again.
+Bitwarden reageert niet, dus er is niets opgeslagen. Wat je hebt geschreven blijft hier staan: probeer het opnieuw.
+
+Bitwarden asks to wait a minute, and nothing was saved. What you wrote stays here.
+Bitwarden vraagt om een minuut te wachten, en er is niets opgeslagen. Wat je hebt geschreven blijft hier staan.
+
+Your vault is about to lock, and what isn't saved goes with it.
+Je kluis gaat zo op slot, en wat niet is opgeslagen gaat mee.
+
+Don't save
+Niet opslaan
+
+Keep writing
+Verder schrijven
+
+Save as new
+Opslaan als nieuw
+
+Save
+Opslaan
+
+Use that one
+Die gebruiken
+
+The websites changed in Bitwarden too
+De websites zijn ook in Bitwarden gewijzigd
+
+These changed in Bitwarden too
+Deze zijn ook in Bitwarden gewijzigd
+
+In Bitwarden it's now another one
+In Bitwarden is het nu een ander
+
+In Bitwarden it's now empty
+In Bitwarden is het nu leeg
+
+In Bitwarden now: 
+In Bitwarden nu:
+
+One made for you
+Een voor jou gemaakt
+
+Name
+Naam
+
+Its key, or an otpauth:// address
+De sleutel, of een otpauth://-adres
+
+Website
+Website
+
+Add a website
+Een website toevoegen
+
+What it is called
+Hoe het heet
+
+What it says
+Wat erin staat
+
+Add a field
+Een veld toevoegen
+
+Text
+Tekst
+
+Yes or no
+Ja of nee
+
+No folder
+Geen map
+
+Favourite
+Favoriet
+
+Ask for the master password again
+Opnieuw om het hoofdwachtwoord vragen
+
+Field
+Veld
+
+Longer
+Langer
+
+Shorter
+Korter
+
+One more
+Eén meer
+
+One less
+Eén minder
+
+Passphrase
+Wachtzin
+
+Username
+Gebruikersnaam
+
+Write your address, and each site gets one of its own that still reaches you.
+Schrijf je adres, dan krijgt elke site een eigen adres dat je nog steeds bereikt.
+
+Write a domain of yours that takes the mail of any name.
+Schrijf een eigen domein dat de e-mail van elke naam ontvangt.
+
+Windows gives nothing random now. Try again.
+Windows geeft nu niets willekeurigs. Probeer het opnieuw.
+
+Another one
+Nog een
+
+Digits, at least
+Cijfers, minstens
+
+Symbols, at least
+Symbolen, minstens
+
+Leave out 0 O 1 l I
+Zonder 0 O 1 l I
+
+Words
+Woorden
+
+Capitals
+Hoofdletters
+
+A digit in it
+Een cijfer erin
+
+A word
+Een woord
+
+Your e-mail
+Je e-mail
+
+Your domain
+Je domein
+
+Digits after it
+Cijfers erachter
+
+Weak: make it longer
+Zwak: maak hem langer
+
+Fair: longer is better
+Redelijk: langer is beter
+
+Strong
+Sterk
+
+Very strong
+Zeer sterk
+
+Cut
+Knippen
+
+Paste
+Plakken
+
+Select all
+Alles selecteren
+
+Show
+Tonen
+
+Make a password…
+Een wachtwoord maken…
+
+Remove this website
+Deze website verwijderen
+
+Remove this field
+Dit veld verwijderen
+
+Copy user
+Gebruiker kopiëren
+
+Copy password
+Wachtwoord kopiëren
+
+Copy code
+Code kopiëren
+
+Copy “
+Kopiëren „
+
+”
+”
+
+Copy notes
+Notities kopiëren
+
+Take out of the bin
+Uit de prullenbak halen
+
+Edit
+Bewerken
+
+Take out of favourites
+Uit favorieten verwijderen
+
+Add to favourites
+Aan favorieten toevoegen
+
+Move to a folder…
+Naar een map verplaatsen…
+
+Move to the bin
+Naar de prullenbak verplaatsen
+
+Open the website
+De website openen
+
+Open 
+Openen
+
+Show details
+Details tonen
+
+In the bin
+In de prullenbak
+
+Back from the bin
+Teruggezet uit de prullenbak
+
+Moved
+Verplaatst
+
+In your favourites
+In je favorieten
+
+Not a favourite any more
+Geen favoriet meer
+
+Folder made
+Map gemaakt
+
+Folder renamed
+Map hernoemd
+
+Login
+Login
+
+Card
+Kaart
+
+Identity
+Identiteit
+
+Note
+Notitie
+
+Create
+Maken
+
+New folder
+Nieuwe map
+
+Its passkey stays as it is. Only your browser can use it.
+Zijn passkey blijft zoals hij is. Alleen je browser kan hem gebruiken.
+
+It has a file, which stays as it is. Open it in Bitwarden.
+Het heeft een bestand, dat blijft zoals het is. Open het in Bitwarden.
+
+It has {n} files, which stay as they are. Open them in Bitwarden.
+Het heeft {n} bestanden, die blijven zoals ze zijn. Open ze in Bitwarden.
+
+Some of its fields can only be changed in Bitwarden. They stay as they are.
+Sommige velden kunnen alleen in Bitwarden worden gewijzigd. Ze blijven zoals ze zijn.
+
+Bin ({many})
+Prullenbak ({many})
+
+It is in the bin. To delete it for good, or to empty the bin, go to Bitwarden's app or website.
+Het staat in de prullenbak. Om het definitief te verwijderen, of de prullenbak te legen, ga naar de app of website van Bitwarden.
+
+SSH keys are made and changed in Bitwarden's app or website.
+SSH-sleutels worden gemaakt en gewijzigd in de app of website van Bitwarden.
+
+Bitwarden keeps this one in a newer way. It can be changed in its app or website.
+Bitwarden bewaart deze op een nieuwere manier. Hij kan worden gewijzigd in de app of website.
+
+Your organisation lets you see it, but not change it.
+Je organisatie laat je het zien, maar niet wijzigen.
+
+It has something lumbak doesn't know how to keep, so it isn't changed here. Use Bitwarden's app or website.
+Het heeft iets wat lumbak niet kan bewaren, dus het wordt hier niet gewijzigd. Gebruik de app of website van Bitwarden.
+
+Take it out of the bin
+Uit de prullenbak halen
+
+Search by name, user or website
+Zoeken op naam, gebruiker of website
+
+Your server, like vault.example.com
+Je server, zoals vault.voorbeeld.com
+
+The code
+De code
+
+Your domain, like example.com
+Je domein, zoals voorbeeld.com
+
+The address or the master password isn't that one.
+Het adres of het hoofdwachtwoord klopt niet.
+
+That's not it
+Dat is het niet
+
+That isn't the name of a server. Write it like vault.example.com.
+Dat is geen servernaam. Schrijf hem als vault.voorbeeld.com.
+
+Bitwarden doesn't answer. Check your connection and try again.
+Bitwarden reageert niet. Controleer je verbinding en probeer het opnieuw.
+
+Bitwarden asks to wait a minute.
+Bitwarden vraagt om een minuut te wachten.
+
+Bitwarden has changed something. Your copy still opens; look for an update of lumbak.
+Bitwarden heeft iets gewijzigd. Je kopie opent nog; zoek naar een update van lumbak.
+
+Bitwarden has changed something. Look for an update of lumbak.
+Bitwarden heeft iets gewijzigd. Zoek naar een update van lumbak.
+
+This account has no master password, and without it lumbak can't open the vault. If you can set one on Bitwarden's page, do it and try again.
+Dit account heeft geen hoofdwachtwoord, en zonder dat kan lumbak de kluis niet openen. Als je er op de pagina van Bitwarden een kunt instellen, doe dat en probeer het opnieuw.
+
+This account has no master password: it opens on the devices your company trusts, and lumbak can't open those yet.
+Dit account heeft geen hoofdwachtwoord: het opent op de apparaten die je bedrijf vertrouwt, en lumbak kan die nog niet openen.
+
+This account has no master password: your company keeps its key (Key Connector), and lumbak can't open those yet.
+Dit account heeft geen hoofdwachtwoord: je bedrijf bewaart de sleutel (Key Connector), en lumbak kan die nog niet openen.
+
+This account isn't signed in to with a password, but through your company.
+Bij dit account meld je je niet aan met een wachtwoord, maar via je bedrijf.
+
+On your company's page you signed in with another account. Try again with this one.
+Op de pagina van je bedrijf heb je je met een ander account aangemeld. Probeer het opnieuw met dit account.
+
+Your company's page didn't let lumbak in. Try again, or ask whoever runs your Bitwarden.
+De pagina van je bedrijf heeft lumbak niet toegelaten. Probeer het opnieuw, of vraag wie jullie Bitwarden beheert.
+
+Too long went by, and it isn't waited for any more. Start again.
+Er is te lang verstreken en er wordt niet meer gewacht. Begin opnieuw.
+
+Other programs have what the browser comes back by (ports 8065 to 8070). Close one of them and try again.
+Andere programma's gebruiken de poorten waarlangs de browser terugkomt (poorten 8065 tot 8070). Sluit er een en probeer het opnieuw.
+
+Windows Hello wasn't turned on. You can try again.
+Windows Hello is niet ingeschakeld. Je kunt het opnieuw proberen.
+
+Bitwarden no longer protects your password as it did. If you changed your account's security yourself, write it again to go on. If not, don't.
+Bitwarden beschermt je wachtwoord niet meer zoals voorheen. Als je zelf de beveiliging van je account hebt gewijzigd, schrijf het dan opnieuw om verder te gaan. Zo niet, doe dat dan niet.
+
+Windows Hello didn't open it. Write your master password.
+Windows Hello heeft hem niet geopend. Schrijf je hoofdwachtwoord.
+
+What is kept on this PC doesn't open. Forget it and connect it again.
+Wat op deze pc is bewaard, opent niet. Vergeet het en verbind het opnieuw.
+
+That account is here already. Go back and open it.
+Dat account staat hier al. Ga terug en open het.
+
+Windows doesn't tell lumbak yet when it locks, so nothing is opened. Try again in a moment.
+Windows meldt aan lumbak nog niet wanneer het vergrendelt, dus er wordt niets geopend. Probeer het zo opnieuw.
+
+This was changed somewhere else, so nothing was saved. Look at it as it is now.
+Dit is ergens anders gewijzigd, dus er is niets opgeslagen. Bekijk het zoals het nu is.
+
+This can't be edited here. Nothing was changed.
+Dit kan hier niet worden bewerkt. Er is niets gewijzigd.
+
+Bitwarden doesn't take it like this. Nothing was saved.
+Bitwarden accepteert het zo niet. Er is niets opgeslagen.
+
+This isn't in your vault any more.
+Dit staat niet meer in je kluis.
+
+Bitwarden didn't answer, and it may be saved or not. Save it again when there is a connection.
+Bitwarden heeft niet geantwoord, en het is misschien wel of niet opgeslagen. Sla het opnieuw op als er verbinding is.
+
+Bitwarden wants you to sign in again first.
+Bitwarden vraagt je eerst opnieuw aan te melden.
+
+Write your master password first.
+Schrijf eerst je hoofdwachtwoord.
+
+today
+vandaag
+
+yesterday
+gisteren
+
+As it was {day}, {time}
+Zoals het was op {day}, {time}
+
+Updated {day}, {time}
+Bijgewerkt {day}, {time}
+
+Cardholder
+Kaarthouder
+
+User
+Gebruiker
+
+Code key
+Sleutel voor codes
+
+Number
+Nummer
+
+Expiry month
+Vervalmaand
+
+Expiry year
+Vervaljaar
+
+Security code
+Beveiligingscode
+
+Brand
+Merk
+
+First name
+Voornaam
+
+Middle name
+Tweede naam
+
+Last name
+Achternaam
+
+Company
+Bedrijf
+
+E-mail
+E-mail
+
+Phone
+Telefoon
+
+Address
+Adres
+
+Address 2
+Adres 2
+
+Address 3
+Adres 3
+
+City
+Plaats
+
+State
+Provincie
+
+Postal code
+Postcode
+
+Country
+Land
+
+Social security number
+Sociaal zekerheidsnummer
+
+Passport number
+Paspoortnummer
+
+Licence number
+Rijbewijsnummer
+
+Private key
+Privésleutel
+
+Public key
+Publieke sleutel
+
+Fingerprint
+Vingerafdruk
+
+User copied
+Gebruiker gekopieerd
+
+Code copied
+Code gekopieerd
+
+Updating…
+Bijwerken…
+
+{name} is locked
+{name} is vergrendeld
+
+Sign in to {name} again
+Meld je opnieuw aan bij {name}
+
+Open it with Windows Hello next time?
+Volgende keer openen met Windows Hello?
+
+Not now
+Nu niet
+
+There is nothing in it.
+Er zit niets in.
+
+There is nothing here.
+Hier is niets.
+
+Nothing is found.
+Niets gevonden.
+
+New “{query}”
+Nieuw „{query}”
+
+Used lately
+Recent gebruikt
+
+Favourites
+Favorieten
+
+Can't be read here
+Hier niet te lezen
+
+Find and copy your passwords here
+Zoek en kopieer hier je wachtwoorden
+
+Your vault only changes when you press Save.
+Je kluis verandert pas als je op Opslaan drukt.
+
+lumbak can't do your second step. Use your API key: it is on Bitwarden's page, in Settings, Security, Keys.
+lumbak kan je tweede stap niet zetten. Gebruik je API-sleutel: die staat op de pagina van Bitwarden, bij Instellingen, Beveiliging, Sleutels.
+
+We've asked Bitwarden to mail you a code.
+We hebben Bitwarden gevraagd je een code per e-mail te sturen.
+
+Bitwarden doesn't know this PC yet and has mailed you a code.
+Bitwarden kent deze pc nog niet en heeft je een code per e-mail gestuurd.
+
+Touch your YubiKey.
+Raak je YubiKey aan.
+
+Write the code of your authenticator app.
+Schrijf de code van je authenticator-app.
+
+Open Bitwarden's page
+De pagina van Bitwarden openen
+
+Looking…
+Zoeken…
+
+My server
+Mijn server
+
+SSH key
+SSH-sleutel
+
+It has a passkey, which only your browser can use.
+Het heeft een passkey, die alleen je browser kan gebruiken.
+
+It has files, which you can open in Bitwarden.
+Het heeft bestanden, die je in Bitwarden kunt openen.
+
+Locked
+Vergrendeld
+
+Press again to forget it
+Druk nog eens om hem te vergeten
+
+Forget it on this PC
+Hem op deze pc vergeten
+
+Connect another one
+Nog een verbinden
+
+Logins
+Logins
+
+Cards
+Kaarten
+
+Identities
+Identiteiten
+
+Keys
+Sleutels
+
+Bin
+Prullenbak
+
+Choose an entry to see it here.
+Kies een item om het hier te zien.
+
+Organisations
+Organisaties
+
+Show or hide
+Tonen of verbergen
+
+Make a password
+Een wachtwoord maken
+
+New entry
+Nieuw item
+
+Update now
+Nu bijwerken
+
+Your managers
+Je wachtwoordbeheerders
+
+Bigger or smaller
+Groter of kleiner
+
+Half done
+Half af
+
+New card
+Nieuwe kaart
+
+New identity
+Nieuwe identiteit
+
+New login
+Nieuw login
+
+Move to a folder
+Naar een map verplaatsen
+
+Make a new one
+Een nieuwe maken
+
+API key
+API-sleutel
+
+Available networks
+Beschikbare netwerken
+
+Network settings
+Netwerkinstellingen
+
+Bluetooth settings
+Bluetooth-instellingen
+
+Sound settings
+Geluidsinstellingen
+
+Power settings
+Energie-instellingen
+
+Quiet
+Stil
+
+Dark
+Donker
+
+Keep awake
+Wakker houden
+
+Night light
+Nachtlicht
+
+Saver
+Zuinig
+
+Airplane
+Vliegtuigmodus
+
+Hotspot
+Mobiele hotspot
+
+Screenshot
+Schermopname
+
+Pick colour
+Kleur kiezen
+
+Cast
+Projecteren
+
+Accessibility
+Toegankelijkheid
+
+Captions
+Ondertiteling
+
+Sharing
+Delen
+
+Efficiency
+Efficiëntie
+
+devices
+apparaten
+
+Volume mixer
+Volumemixer
+
+99+ unread
+99+ ongelezen
+
+Copy the code
+De code kopiëren
+
+{is}. Also in the panel, with its pencil.
+{is}. Ook in het paneel zelf, met het potlood.
+
+Opens Windows' own panel.
+Opent het paneel van Windows.
+
+Opens its Windows settings. Only with a battery.
+Opent de Windows-instellingen ervan. Alleen met batterij.
+
+Opens its Windows settings. Only with Wi-Fi or Bluetooth.
+Opent de Windows-instellingen ervan. Alleen met wifi of Bluetooth.
+
+Opens its Windows settings. Only with Wi-Fi.
+Opent de Windows-instellingen ervan. Alleen met wifi.
+
+Opens Windows' settings.
+Opent de instellingen van Windows.
+
+Finds and copies the passwords of your Bitwarden.
+Zoekt en kopieert de wachtwoorden van je Bitwarden.
+
+Wide tiles
+Brede tegels
+
+Sliders
+Schuifregelaars
+
+Small tiles
+Kleine tegels
+
+Quick switches and shortcuts, four in a row.
+Snelle schakelaars en snelkoppelingen, vier per rij.
+
+Status panel
+Statuspaneel
+
+With Windows
+Met Windows
+
+Lock the passwords
+Wachtwoorden vergrendelen
+
+After this long unused. If Windows locks, always.
+Na zoveel tijd zonder gebruik. Als Windows vergrendelt, altijd.
+
+What the bar is made of.
+Waar de balk uit bestaat.
+
+The bar is there when you sign in.
+De balk is er bij het aanmelden.
+
+Width
+Breedte
+
+Shape and font
+Vorm en lettertype
+
+Let Windows' Start and search rest
+Het startmenu en het zoeken van Windows met rust laten
+
+You use lumbak's: theirs give back the memory they hold.
+Je gebruikt die van lumbak: die van Windows geven hun geheugen terug.
+
+Windows
+Windows
+
+Recent Items
+Recente items
+
+Connect To
+Verbinden met
+
+Start Search
+Zoeken starten
+
+by name
+op naam
+
+Downloads
+Downloads
+
+Videos
+Video's
+
+This PC
+Deze pc
+
+Goes on from the bar
+Gaat verder vanaf de balk
+
+improve
+verbeteren
+
+What time
+Hoe laat
+
+What time does the first train leave?
+Hoe laat vertrekt de eerste trein?
+
+The first one leaves at 7:15,
+De eerste vertrekt om 7:15,
+
+ and there is another at 8.
+ en er is nog een om 8 uur.
+
+Turn the volume down and close Paint
+Turn the volume down and close Paint
+
+Yes, go ahead
+Ja, ga door
+
+Done: it is closed.
+Klaar: het is gesloten.
+
+Goodbye
+Goodbye
+
+look for flights to Rome
+look for flights to Rome
+
+timer 5 min
+timer 5 min
+
+what can you do?
+what can you do?
+
+next song
+next song
+
+close Paint
+close Paint
+
+Switch between windows
+Wisselen tussen vensters
+
+Copied: paste it anywhere.
+Gekopieerd: plak het waar je wilt.
+
+Windows didn't let it be copied.
+Windows liet het niet kopiëren.
+
+Click on a colour
+Klik op een kleur
+
+Del
+Delete
+
+None
+Geen
+
+Your company didn't let lumbak in. Close this page and go back to lumbak.
+Je bedrijf heeft lumbak niet toegelaten. Sluit deze pagina en ga terug naar lumbak.
+
+May ← Mayo
+Mei
+
+Catalan
+Catalaans
+
+French
+Frans
+
+German
+Duits
+
+Italian
+Italiaans
+
+Dutch
+Nederlands
+
+Polish
+Pools
+
+Czech
+Tsjechisch
+
+Russian
+Russisch
+
+Ukrainian
+Oekraïens
+
+Turkish
+Turks
+
+Japanese
+Japans
+
+Korean
+Koreaans
+
+Chinese (Simplified)
+Chinees (vereenvoudigd)
+
+Chinese (Traditional)
+Chinees (traditioneel)

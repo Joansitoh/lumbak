@@ -677,7 +677,7 @@ mod tests {
     /// One of new mail: what can be done to the message is on its card, whole, in every language.
     #[test]
     fn new_mail_has_its_keys_at_hand() -> Result<()> {
-        for (language, name, _) in lumbak_core::settings::Language::ALL {
+        for (language, name, _) in crate::lang::measured() {
             crate::lang::choose(language);
             let labels = crate::mail::keys();
             let mut t = seen(Look::Islands, Edge::Bottom, 1.5)?;
@@ -686,7 +686,7 @@ mod tests {
             let (at, spots) = (t.bar.notice_at().unwrap(), &t.bar.notice.as_ref().unwrap().spots);
             for n in 0..3 {
                 let (key, _) = spots.iter().find(|s| s.1 == Spot::Act(1, n)).unwrap();
-                assert!(key.x + key.w <= at.w && key.y + key.h <= at.h && t.bar.dim.measure(labels[n])?.0 + t.bar.px(16.0) <= key.w, "{name} {n}");
+                assert!(key.x + key.w <= at.w && key.y + key.h <= at.h && crate::lang::fits(labels[n], t.bar.dim.measure(labels[n])?.0 + t.bar.px(16.0), key.w), "{name} {n}");
             }
             looked_at(&t, &format!("mail-{name}"))?;
         }

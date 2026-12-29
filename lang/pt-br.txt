@@ -1,5 +1,5 @@
-# Português (Brasil). Made by a machine: to be reviewed by somebody who speaks it.
-# A line in English and, under it, the same in Portuguese. How it goes: docs/LANGUAGES.md.
+# Brazilian Portuguese. Translated by an AI: to be reviewed by somebody who speaks it.
+# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
 
 # ---- The bar, its panels and its menus
 
@@ -983,7 +983,6 @@ Chave que termina em
 The sign-in is that of its plugin for JetBrains or Vim: VS Code hides its own.
 A sessão é a do seu plugin para JetBrains ou Vim: o VS Code esconde a dele.
 
-
 It takes an Admin key: the others can't see what is spent.
 É preciso uma chave de administrador: as outras não veem o gasto.
 
@@ -1781,8 +1780,10 @@ Não mostrar nesta lista
 
 Uninstall
 Desinstalar
+
 In the Start menu too
 Também no menu Iniciar
+
 Uses these icons in the Start menu as well.
 Usa estes mesmos ícones no menu Iniciar.
 
@@ -4167,3 +4168,986 @@ Marcar como não lida
 
 Archive
 Arquivar
+
+# ---- What came later
+
+1 notification
+1 notificação
+
+On
+Ativado
+
+Off
+Desativado
+
+No providers
+Nenhum provedor
+
+None found
+Nenhum
+
+The master password isn't kept: it is only asked for to open your vault.
+A senha mestra não fica guardada: ela só é pedida para abrir seu cofre.
+
+If at work you open Bitwarden with your company's account, like Microsoft's (SSO).
+Se no trabalho você abre o Bitwarden com a conta da sua empresa, como a da Microsoft (SSO).
+
+Sign in with your company
+Entrar com sua empresa
+
+Bitwarden wants you to sign in again. Until then your passwords go on opening here, as they were.
+O Bitwarden pede que você entre de novo. Até lá, suas senhas continuam abrindo aqui, como antes.
+
+Signing in…
+Entrando…
+
+Your company let you in. Your vault is being brought.
+Sua empresa deixou você entrar. Seu cofre está sendo carregado.
+
+Go on in your browser
+Continue no seu navegador
+
+Sign in there with your company's account. When you finish, this goes on by itself. If you close it, it waits for you.
+Entre lá com a conta da sua empresa. Quando terminar, isto continua sozinho. Se você fechar, ele espera por você.
+
+Opening…
+Abrindo…
+
+Yes, it was me
+Sim, fui eu
+
+Your company let you in. Now your master password, which opens the vault. It isn't kept or sent.
+Sua empresa deixou você entrar. Agora, sua senha mestra, que abre o cofre. Ela não é guardada nem enviada.
+
+This is longer than Bitwarden takes.
+Isto é maior do que o Bitwarden aceita.
+
+It needs a name.
+Falta um nome.
+
+That's more than can be kept in one. Take some away.
+Há mais do que cabe em um só. Tire alguns.
+
+No codes come out of this. Paste the key, or the address that starts with otpauth://
+Daqui não saem códigos. Cole a chave, ou o endereço que começa com otpauth://
+
+Write the month as a number, from 1 to 12.
+Escreva o mês com um número, de 1 a 12.
+
+Leave without saving? What you changed will be lost.
+Sair sem salvar? O que você mudou será perdido.
+
+Leave without saving? What you wrote will be lost.
+Sair sem salvar? O que você escreveu será perdido.
+
+This was changed somewhere else too, so nothing was saved yet. Both changes are together here: look at them and save.
+Isto também foi alterado em outro lugar, então ainda não foi salvo nada. As duas alterações estão juntas aqui: veja e salve.
+
+This was changed somewhere else too, so nothing was saved yet. Under each field is what Bitwarden has now. Save to keep yours.
+Isto também foi alterado em outro lugar, então ainda não foi salvo nada. Embaixo de cada campo está o que o Bitwarden tem agora. Salve para manter o seu.
+
+This isn't in your vault any more. You can save what you wrote as a new one.
+Isto não está mais no seu cofre. Você pode salvar o que escreveu como uma nova entrada.
+
+This one asks for the master password again.
+Este pede a senha mestra de novo.
+
+Bitwarden doesn't answer, so nothing was saved. What you wrote stays here: try again.
+O Bitwarden não responde, então nada foi salvo. O que você escreveu continua aqui: tente de novo.
+
+Bitwarden asks to wait a minute, and nothing was saved. What you wrote stays here.
+O Bitwarden pede para esperar um minuto, e nada foi salvo. O que você escreveu continua aqui.
+
+Your vault is about to lock, and what isn't saved goes with it.
+Seu cofre está para bloquear, e o que não estiver salvo vai junto.
+
+Don't save
+Não salvar
+
+Keep writing
+Continuar escrevendo
+
+Save as new
+Salvar como nova
+
+Save
+Salvar
+
+Use that one
+Usar esse
+
+The websites changed in Bitwarden too
+Os sites também mudaram no Bitwarden
+
+These changed in Bitwarden too
+Estes também mudaram no Bitwarden
+
+In Bitwarden it's now another one
+No Bitwarden agora é outra
+
+In Bitwarden it's now empty
+No Bitwarden agora está vazio
+
+In Bitwarden now: 
+No Bitwarden agora:
+
+One made for you
+Uma feita para você
+
+Name
+Nome
+
+Its key, or an otpauth:// address
+Sua chave, ou um endereço otpauth://
+
+Website
+Site
+
+Add a website
+Adicionar um site
+
+What it is called
+Como se chama
+
+What it says
+O que diz
+
+Add a field
+Adicionar um campo
+
+Text
+Texto
+
+Yes or no
+Sim ou não
+
+No folder
+Sem pasta
+
+Favourite
+Favorito
+
+Ask for the master password again
+Pedir a senha mestra de novo
+
+Field
+Campo
+
+Longer
+Mais longa
+
+Shorter
+Mais curta
+
+One more
+Mais um
+
+One less
+Menos um
+
+Passphrase
+Frase-senha
+
+Username
+Usuário
+
+Write your address, and each site gets one of its own that still reaches you.
+Escreva seu endereço, e cada site ganha um próprio que ainda chega até você.
+
+Write a domain of yours that takes the mail of any name.
+Escreva um domínio seu que receba o e-mail de qualquer nome.
+
+Windows gives nothing random now. Try again.
+O Windows não gera nada aleatório agora. Tente de novo.
+
+Another one
+Outra
+
+Digits, at least
+Números, no mínimo
+
+Symbols, at least
+Símbolos, no mínimo
+
+Leave out 0 O 1 l I
+Sem 0 O 1 l I
+
+Words
+Palavras
+
+Capitals
+Maiúsculas
+
+A digit in it
+Com um número
+
+A word
+Uma palavra
+
+Your e-mail
+Seu e-mail
+
+Your domain
+Seu domínio
+
+Digits after it
+Com números depois
+
+Weak: make it longer
+Fraca: deixe mais longa
+
+Fair: longer is better
+Razoável: quanto mais longa, melhor
+
+Strong
+Forte
+
+Very strong
+Muito forte
+
+Cut
+Recortar
+
+Paste
+Colar
+
+Select all
+Selecionar tudo
+
+Show
+Mostrar
+
+Make a password…
+Criar uma senha…
+
+Remove this website
+Remover este site
+
+Remove this field
+Remover este campo
+
+Copy user
+Copiar usuário
+
+Copy password
+Copiar senha
+
+Copy code
+Copiar código
+
+Copy “
+Copiar “
+
+”
+”
+
+Copy notes
+Copiar notas
+
+Take out of the bin
+Tirar da lixeira
+
+Edit
+Editar
+
+Take out of favourites
+Tirar dos favoritos
+
+Add to favourites
+Adicionar aos favoritos
+
+Move to a folder…
+Mover para uma pasta…
+
+Move to the bin
+Mover para a lixeira
+
+Open the website
+Abrir o site
+
+Open 
+Abrir
+
+Show details
+Ver detalhes
+
+In the bin
+Na lixeira
+
+Back from the bin
+Fora da lixeira
+
+Moved
+Movido
+
+In your favourites
+Nos seus favoritos
+
+Not a favourite any more
+Não está mais nos favoritos
+
+Folder made
+Pasta criada
+
+Folder renamed
+Pasta renomeada
+
+Login
+Login
+
+Card
+Cartão
+
+Identity
+Identidade
+
+Note
+Nota
+
+Create
+Criar
+
+New folder
+Nova pasta
+
+Its passkey stays as it is. Only your browser can use it.
+A chave de acesso dela fica como está. Só o seu navegador pode usá-la.
+
+It has a file, which stays as it is. Open it in Bitwarden.
+Tem um arquivo, que fica como está. Abra-o no Bitwarden.
+
+It has {n} files, which stay as they are. Open them in Bitwarden.
+Tem {n} arquivos, que ficam como estão. Abra-os no Bitwarden.
+
+Some of its fields can only be changed in Bitwarden. They stay as they are.
+Alguns dos campos dele só podem ser alterados no Bitwarden. Eles ficam como estão.
+
+Bin ({many})
+Lixeira ({many})
+
+It is in the bin. To delete it for good, or to empty the bin, go to Bitwarden's app or website.
+Está na lixeira. Para excluir de vez, ou esvaziar a lixeira, vá ao app ou ao site do Bitwarden.
+
+SSH keys are made and changed in Bitwarden's app or website.
+As chaves SSH são criadas e alteradas no app ou no site do Bitwarden.
+
+Bitwarden keeps this one in a newer way. It can be changed in its app or website.
+O Bitwarden guarda este de um jeito mais novo. Pode ser alterado no app ou no site dele.
+
+Your organisation lets you see it, but not change it.
+Sua organização deixa você ver, mas não alterar.
+
+It has something lumbak doesn't know how to keep, so it isn't changed here. Use Bitwarden's app or website.
+Tem algo que o lumbak não sabe guardar, então não é alterado aqui. Use o app ou o site do Bitwarden.
+
+Take it out of the bin
+Tirar da lixeira
+
+Search by name, user or website
+Busque por nome, usuário ou site
+
+Your server, like vault.example.com
+Seu servidor, como vault.exemplo.com
+
+The code
+O código
+
+Your domain, like example.com
+Seu domínio, como exemplo.com
+
+The address or the master password isn't that one.
+O endereço ou a senha mestra não são esses.
+
+That's not it
+Não é esse
+
+That isn't the name of a server. Write it like vault.example.com.
+Isso não é o nome de um servidor. Escreva como vault.exemplo.com.
+
+Bitwarden doesn't answer. Check your connection and try again.
+O Bitwarden não responde. Verifique sua conexão e tente de novo.
+
+Bitwarden asks to wait a minute.
+O Bitwarden pede para esperar um minuto.
+
+Bitwarden has changed something. Your copy still opens; look for an update of lumbak.
+O Bitwarden mudou algo. Sua cópia ainda abre; procure uma atualização do lumbak.
+
+Bitwarden has changed something. Look for an update of lumbak.
+O Bitwarden mudou algo. Procure uma atualização do lumbak.
+
+This account has no master password, and without it lumbak can't open the vault. If you can set one on Bitwarden's page, do it and try again.
+Esta conta não tem senha mestra, e sem ela o lumbak não pode abrir o cofre. Se você puder criar uma na página do Bitwarden, faça isso e tente de novo.
+
+This account has no master password: it opens on the devices your company trusts, and lumbak can't open those yet.
+Esta conta não tem senha mestra: ela abre nos dispositivos em que sua empresa confia, e o lumbak ainda não consegue abrir esses.
+
+This account has no master password: your company keeps its key (Key Connector), and lumbak can't open those yet.
+Esta conta não tem senha mestra: a chave dela fica com sua empresa (Key Connector), e o lumbak ainda não consegue abrir essas.
+
+This account isn't signed in to with a password, but through your company.
+Nesta conta não se entra com senha, mas pela sua empresa.
+
+On your company's page you signed in with another account. Try again with this one.
+Na página da sua empresa você entrou com outra conta. Tente de novo com esta.
+
+Your company's page didn't let lumbak in. Try again, or ask whoever runs your Bitwarden.
+A página da sua empresa não deixou o lumbak entrar. Tente de novo ou pergunte a quem cuida do seu Bitwarden.
+
+Too long went by, and it isn't waited for any more. Start again.
+Passou tempo demais, e já não se espera. Comece de novo.
+
+Other programs have what the browser comes back by (ports 8065 to 8070). Close one of them and try again.
+Outros programas estão usando a porta por onde o navegador volta (portas 8065 a 8070). Feche um deles e tente de novo.
+
+Windows Hello wasn't turned on. You can try again.
+O Windows Hello não foi ativado. Você pode tentar de novo.
+
+Bitwarden no longer protects your password as it did. If you changed your account's security yourself, write it again to go on. If not, don't.
+O Bitwarden já não protege sua senha como antes. Se você mudou a segurança da conta por conta própria, escreva-a de novo para continuar. Se não, não faça isso.
+
+Windows Hello didn't open it. Write your master password.
+O Windows Hello não a abriu. Escreva sua senha mestra.
+
+What is kept on this PC doesn't open. Forget it and connect it again.
+O que está guardado neste PC não abre. Esqueça-a e conecte de novo.
+
+That account is here already. Go back and open it.
+Essa conta já está aqui. Volte e abra-a.
+
+Windows doesn't tell lumbak yet when it locks, so nothing is opened. Try again in a moment.
+O Windows ainda não avisa o lumbak quando bloqueia, então nada é aberto. Tente de novo em instantes.
+
+This was changed somewhere else, so nothing was saved. Look at it as it is now.
+Isto foi alterado em outro lugar, então nada foi salvo. Veja como está agora.
+
+This can't be edited here. Nothing was changed.
+Isto não pode ser editado aqui. Nada foi alterado.
+
+Bitwarden doesn't take it like this. Nothing was saved.
+O Bitwarden não aceita assim. Nada foi salvo.
+
+This isn't in your vault any more.
+Isto não está mais no seu cofre.
+
+Bitwarden didn't answer, and it may be saved or not. Save it again when there is a connection.
+O Bitwarden não respondeu, e pode ser que tenha sido salvo ou não. Salve de novo quando houver conexão.
+
+Bitwarden wants you to sign in again first.
+O Bitwarden pede que antes você entre de novo.
+
+Write your master password first.
+Escreva antes sua senha mestra.
+
+today
+hoje
+
+yesterday
+ontem
+
+As it was {day}, {time}
+Como estava {day}, {time}
+
+Updated {day}, {time}
+Atualizada {day}, {time}
+
+Cardholder
+Titular
+
+User
+Usuário
+
+Code key
+Chave dos códigos
+
+Number
+Número
+
+Expiry month
+Mês de validade
+
+Expiry year
+Ano de validade
+
+Security code
+Código de segurança
+
+Brand
+Bandeira
+
+First name
+Nome
+
+Middle name
+Nome do meio
+
+Last name
+Sobrenome
+
+Company
+Empresa
+
+E-mail
+E-mail
+
+Phone
+Telefone
+
+Address
+Endereço
+
+Address 2
+Endereço 2
+
+Address 3
+Endereço 3
+
+City
+Cidade
+
+State
+Estado
+
+Postal code
+CEP
+
+Country
+País
+
+Social security number
+Número do seguro social
+
+Passport number
+Número do passaporte
+
+Licence number
+Número da CNH
+
+Private key
+Chave privada
+
+Public key
+Chave pública
+
+Fingerprint
+Impressão digital
+
+User copied
+Usuário copiado
+
+Code copied
+Código copiado
+
+Updating…
+Atualizando…
+
+{name} is locked
+{name} está bloqueado
+
+Sign in to {name} again
+Entre de novo no {name}
+
+Open it with Windows Hello next time?
+Abrir com o Windows Hello da próxima vez?
+
+Not now
+Agora não
+
+There is nothing in it.
+Não há nada nela.
+
+There is nothing here.
+Não há nada aqui.
+
+Nothing is found.
+Nada foi encontrado.
+
+New “{query}”
+Nova “{query}”
+
+Used lately
+Usados recentemente
+
+Favourites
+Favoritos
+
+Can't be read here
+Não pode ser lido aqui
+
+Find and copy your passwords here
+Busque e copie aqui suas senhas
+
+Your vault only changes when you press Save.
+Seu cofre só muda quando você clica em Salvar.
+
+lumbak can't do your second step. Use your API key: it is on Bitwarden's page, in Settings, Security, Keys.
+O lumbak não consegue fazer seu segundo passo. Use sua chave de API: ela está na página do Bitwarden, em Configurações, Segurança, Chaves.
+
+We've asked Bitwarden to mail you a code.
+Pedimos ao Bitwarden que envie um código para o seu e-mail.
+
+Bitwarden doesn't know this PC yet and has mailed you a code.
+O Bitwarden ainda não conhece este PC e enviou um código para o seu e-mail.
+
+Touch your YubiKey.
+Toque na sua YubiKey.
+
+Write the code of your authenticator app.
+Escreva o código do seu app autenticador.
+
+Open Bitwarden's page
+Abrir a página do Bitwarden
+
+Looking…
+Procurando…
+
+My server
+Meu servidor
+
+SSH key
+Chave SSH
+
+It has a passkey, which only your browser can use.
+Tem uma chave de acesso, que só o seu navegador pode usar.
+
+It has files, which you can open in Bitwarden.
+Tem arquivos, que você pode abrir no Bitwarden.
+
+Locked
+Bloqueada
+
+Press again to forget it
+Clique de novo para esquecer
+
+Forget it on this PC
+Esquecer neste PC
+
+Connect another one
+Conectar outro
+
+Logins
+Logins
+
+Cards
+Cartões
+
+Identities
+Identidades
+
+Keys
+Chaves
+
+Bin
+Lixeira
+
+Choose an entry to see it here.
+Escolha uma entrada para vê-la aqui.
+
+Organisations
+Organizações
+
+Show or hide
+Mostrar ou ocultar
+
+Make a password
+Criar uma senha
+
+New entry
+Nova entrada
+
+Update now
+Atualizar agora
+
+Your managers
+Seus gerenciadores
+
+Bigger or smaller
+Maior ou menor
+
+Half done
+Pela metade
+
+New card
+Novo cartão
+
+New identity
+Nova identidade
+
+New login
+Novo login
+
+Move to a folder
+Mover para uma pasta
+
+Make a new one
+Criar um novo
+
+API key
+Chave de API
+
+Available networks
+Redes disponíveis
+
+Network settings
+Configurações de rede
+
+Bluetooth settings
+Configurações de Bluetooth
+
+Sound settings
+Configurações de som
+
+Power settings
+Configurações de energia
+
+Quiet
+Não incomodar
+
+Dark
+Escuro
+
+Keep awake
+Manter ativo
+
+Night light
+Luz noturna
+
+Saver
+Economia
+
+Airplane
+Avião
+
+Hotspot
+Ponto de acesso
+
+Screenshot
+Captura
+
+Pick colour
+Escolher cor
+
+Cast
+Transmitir
+
+Accessibility
+Acessibilidade
+
+Captions
+Legendas
+
+Sharing
+Compartilhar
+
+Efficiency
+Eficiência
+
+devices
+dispositivos
+
+Volume mixer
+Mixer de volume
+
+99+ unread
+99+ não lidas
+
+Copy the code
+Copiar o código
+
+{is}. Also in the panel, with its pencil.
+{is}. Também no próprio painel, com o lápis.
+
+Opens Windows' own panel.
+Abre o painel do Windows.
+
+Opens its Windows settings. Only with a battery.
+Abre a configuração do Windows dele. Só com bateria.
+
+Opens its Windows settings. Only with Wi-Fi or Bluetooth.
+Abre a configuração do Windows dele. Só com Wi-Fi ou Bluetooth.
+
+Opens its Windows settings. Only with Wi-Fi.
+Abre a configuração do Windows dele. Só com Wi-Fi.
+
+Opens Windows' settings.
+Abre as configurações do Windows.
+
+Finds and copies the passwords of your Bitwarden.
+Busca e copia as senhas do seu Bitwarden.
+
+Wide tiles
+Botões largos
+
+Sliders
+Controles deslizantes
+
+Small tiles
+Botões pequenos
+
+Quick switches and shortcuts, four in a row.
+Alternadores e atalhos, quatro por linha.
+
+Status panel
+Painel de status
+
+With Windows
+Com o Windows
+
+Lock the passwords
+Bloquear as senhas
+
+After this long unused. If Windows locks, always.
+Depois de todo esse tempo sem uso. Se o Windows bloquear, sempre.
+
+What the bar is made of.
+Do que é feita a barra.
+
+The bar is there when you sign in.
+A barra está lá ao entrar.
+
+Width
+Largura
+
+Shape and font
+Forma e fonte
+
+Let Windows' Start and search rest
+Deixar o Iniciar e a pesquisa do Windows em repouso
+
+You use lumbak's: theirs give back the memory they hold.
+Você usa os do lumbak: os deles devolvem a memória que guardam.
+
+Windows
+Windows
+
+Recent Items
+Itens recentes
+
+Connect To
+Conectar a
+
+Start Search
+Iniciar pesquisa
+
+by name
+por nome
+
+Downloads
+Downloads
+
+Videos
+Vídeos
+
+This PC
+Este PC
+
+Goes on from the bar
+Continua a partir da barra
+
+improve
+melhorar
+
+What time
+Que horas
+
+What time does the first train leave?
+A que horas sai o primeiro trem?
+
+The first one leaves at 7:15,
+O primeiro sai às 7:15,
+
+ and there is another at 8.
+ e tem outro às 8.
+
+Turn the volume down and close Paint
+Abaixe o volume e feche o Paint
+
+Yes, go ahead
+Sim, pode ir
+
+Done: it is closed.
+Feito: já está fechado.
+
+Goodbye
+Goodbye
+
+look for flights to Rome
+look for flights to Rome
+
+timer 5 min
+timer 5 min
+
+what can you do?
+what can you do?
+
+next song
+next song
+
+close Paint
+close Paint
+
+Switch between windows
+Alternar entre janelas
+
+Copied: paste it anywhere.
+Copiado: cole onde quiser.
+
+Windows didn't let it be copied.
+O Windows não deixou copiar isso.
+
+Click on a colour
+Clique em uma cor
+
+Del
+Del
+
+None
+Nada
+
+Your company didn't let lumbak in. Close this page and go back to lumbak.
+Sua empresa não deixou o lumbak entrar. Feche esta página e volte ao lumbak.
+
+May ← Mayo
+Maio
+
+Catalan
+Catalão
+
+French
+Francês
+
+German
+Alemão
+
+Italian
+Italiano
+
+Dutch
+Holandês
+
+Polish
+Polonês
+
+Czech
+Tcheco
+
+Russian
+Russo
+
+Ukrainian
+Ucraniano
+
+Turkish
+Turco
+
+Japanese
+Japonês
+
+Korean
+Coreano
+
+Chinese (Simplified)
+Chinês (simplificado)
+
+Chinese (Traditional)
+Chinês (tradicional)

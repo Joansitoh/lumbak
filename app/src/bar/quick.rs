@@ -1875,7 +1875,7 @@ pub(super) mod tests {
     fn the_row_of_a_new_version_can_be_seen() -> Result<()> {
         use crate::update::{Said, says};
         use lumbak_core::accent::Accent;
-        for (language, ..) in lumbak_core::settings::Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             for theme in theme::all() {
                 for light in [false, true] {
@@ -1890,7 +1890,7 @@ pub(super) mod tests {
                         let (row, key) = (crate::update::row().unwrap(), t.bar.quick.spots.iter().find(|(_, spot)| *spot == Spot::Update));
                         let face = &t.bar.quick.style.name;
                         let room = WIDE - 2.0 * EDGE - 14.0 - 8.0 - key.map_or(0.0, |(at, _)| at.w + 7.0);
-                        assert!(face.measure(&row.0)?.0 <= room, "{}: {} in {room}", theme.id, row.0);
+                        assert!(crate::lang::fits(&row.0, face.measure(&row.0)?.0, room), "{}: {} in {room}", theme.id, row.0);
                         // (Each theme once; and of ours, all.)
                         if theme.id == theme::own().id || matches!((said, light, language), (Said::Ready, false, lumbak_core::settings::Language::En)) {
                             looked_at(&t, &format!("offer-{language:?}-{}-{light}-{said:?}", theme.id))?;

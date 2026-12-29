@@ -163,7 +163,7 @@ impl Plan<'_> {
                 for (n, (name, about)) in lessons(chosen.look.flat()).into_iter().enumerate() {
                     let at = Shape { x, y: top + n as f32 * (high + gap), w: inner, h: high, r: self.px(14.0) };
                     self.fill(at, RAISED);
-                    self.lesson(n, chosen.look, Shape { x: at.x + pad, y: at.y + pad, w: pic.0, h: pic.1, r: 0.0 });
+                    self.desk(chosen.look, 1.0, Shape { x: at.x + pad, y: at.y + pad, w: pic.0, h: pic.1, r: 0.0 }, |plan, at| plan.lesson(n, chosen.look, at));
                     let (from, mid) = (at.x + pad + pic.0 + self.px(18.0), at.y + high / 2.0);
                     let room = at.x + at.w - pad - from;
                     self.word(Pen::Face, name, from, mid - self.px(10.0), room)?;
@@ -228,7 +228,6 @@ impl Plan<'_> {
         let s = self.scale;
         let px = |v: f32| (v * s).round();
         let mut block = |x: f32, y: f32, w: f32, h: f32, r: f32, tint: Color| self.fills.push((Shape { x: at.x + x, y: at.y + y, w, h, r }, tint));
-        block(0.0, 0.0, at.w, at.h, px(5.0), Color { A: 255, R: 44, G: 54, B: 84 });
         let (mid, w, h) = ((at.w / 2.0).round(), px(136.0), px(30.0));
         let (x, y) = (mid - w / 2.0, ((at.h - h) / 2.0).round());
         let stripes = [(-84.0, 14.0), (-52.0, 8.0), (-26.0, 18.0), (12.0, 10.0), (40.0, 16.0), (76.0, 8.0)];
@@ -1189,7 +1188,7 @@ mod tests {
             let size = (SIZE.0 * scale, SIZE.1 * scale);
             let texts = pens(&painter, scale, 24.0)?;
             let cross = Body::at(2, scale, size);
-            for (language, ..) in Language::ALL {
+            for (language, ..) in crate::lang::measured() {
                 crate::lang::choose(language);
                 for look in LOOKS {
                     let chosen = Settings { look, ..Settings::default() };
@@ -1198,8 +1197,9 @@ mod tests {
                         let areas = Body::areas(STEP, step, &plan, Body::at(STEP, scale, size));
                         for (pen, word, x, y, room) in &plan.words {
                             let (w, h) = texts[*pen as usize].measure(word)?;
-                            assert!(w <= *room && *y > 153.0 * scale, "{scale} {look:?} {language:?} {word}");
-                            assert!(areas.iter().any(|a| inside(a, *x, *y) && x + w <= a.x + a.w && y + h <= a.y + a.h), "{scale} {look:?} {language:?} {word} outside its piece");
+                            assert!(crate::lang::fits(word, w, *room) && *y > 153.0 * scale, "{scale} {look:?} {language:?} {word}");
+                            let room = areas.iter().filter(|a| inside(a, *x, *y) && y + h <= a.y + a.h).map(|a| a.x + a.w - x).fold(0.0, f32::max);
+                            assert!(room > 0.0 && crate::lang::fits(word, w, room), "{scale} {look:?} {language:?} {word} outside its piece");
                         }
                         assert!(plan.spots.iter().all(|(at, _)| at.y > 153.0 * scale));
                         for to in plan.spots.iter().filter_map(|(_, act)| if let Act::Become(to) = act { Some(to) } else { None }).chain([&chosen]) {
@@ -1225,7 +1225,7 @@ mod tests {
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         let texts = pens(&painter, 1.0, 24.0)?;
-        for ((language, ..), look, step) in Language::ALL.into_iter().flat_map(|l| LOOKS.into_iter().flat_map(move |look| Step::ALL.map(|step| (l, look, step)))) {
+        for ((language, ..), look, step) in crate::lang::measured().into_iter().flat_map(|l| LOOKS.into_iter().flat_map(move |look| Step::ALL.map(|step| (l, look, step)))) {
             crate::lang::choose(language);
             let chosen = Settings { look, ..Settings::default() };
             for n in 0..PARTS {
@@ -1233,7 +1233,7 @@ mod tests {
                 let mut words = Vec::new();
                 for (pen, what, x, y, room) in &plan.words {
                     let (wide, high) = texts[*pen as usize].measure(what)?;
-                    assert!(wide <= *room && *x >= 0.0 && x + wide <= at.w && *y >= 0.0 && y + high <= at.h, "{step:?} {look:?}: {what}");
+                    assert!(crate::lang::fits(what, wide, room.min(at.w - x)) && *x >= 0.0 && *y >= 0.0 && y + high <= at.h, "{step:?} {look:?}: {what}");
                     words.push(Shape { x: *x, y: *y, w: wide, h: high, r: 0.0 });
                 }
                 let apart = |a: &Shape, b: &Shape| a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;

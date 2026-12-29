@@ -261,7 +261,7 @@ mod tests {
     fn who_thinks_is_chosen_knowing_where_it_goes() -> Result<()> {
         const OF: Of = Of::Mind;
         let _alone = connected();
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let none = all();
             assert!(none.lumbi_ai.is_empty());
@@ -315,7 +315,7 @@ mod tests {
         // Of Antigravity only an account of lumbak's counts: its program isn't run for its own.
         let (ids, connected) = who(&own)?;
         assert!(connected == 7 && ids[connected] == "antigravity");
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let acts = |chosen: &Settings, id| card_of(Of::Mind, chosen, &doing(|d| d.consider(Some(id)))).map(|card| card.1);
             let lacks = acts(&own, "antigravity")?;
@@ -333,7 +333,7 @@ mod tests {
     #[test]
     fn who_was_chosen_says_that_it_is_out() -> Result<()> {
         let _alone = connected();
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let gone = Settings { ai_providers: Vec::new(), lumbi_ai: "antigravity".into(), ..all() };
             let (parts, acts, words, _) = card_of(Of::Mind, &gone, &doing(|_| ()))?;
@@ -373,7 +373,7 @@ mod tests {
         const OF: Of = Of::Mind;
         let _alone = connected();
         let one = Settings { lumbi_ai: "claude_cli".into(), lumbi_model: "opus".into(), lumbi_effort: "max".into(), ..all() };
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let (parts, acts, ..) = card_of(OF, &one, &doing(|_| ()))?;
             assert!(parts.contains(&"effort".to_string()));

@@ -1027,7 +1027,7 @@ pub(super) mod tests {
         crate::lang::choose(lumbak_core::settings::Language::En);
         // With no AI, or none signed in, there is a button too, to the settings' page.
         let _alone = crate::ai::alone();
-        for (language, ..) in lumbak_core::settings::Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let mut t = open(Settings { ai_providers: Vec::new(), ..chosen(Look::Islands, Edge::Bottom) }, 1.0, (1000, 700))?;
             t.bar.quick_view(Tile::Ai);

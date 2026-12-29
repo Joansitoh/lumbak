@@ -28,6 +28,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The Windows Vista look: a low bar of black glass, the round Start button standing out of it, a button with its title for each window, the small icons beside Start, and Vista's Start menu, clock, previews and Alt + Tab. Choose it in Settings, under Style.
 - Windows' own Start and search can rest while you use lumbak's: they give back the memory they hold, some 200 MB. Turn it on in Settings › Performance.
 - Sign in to Antigravity from lumbak, in your browser, with several accounts if you like, each with its name: it needs Antigravity's official command line. The account Antigravity has on this PC isn't touched, and can still be added.
+- lumbak speaks fourteen more languages: Catalan, French, German, Italian, Dutch, Polish, Czech, Russian, Ukrainian, Turkish, Japanese, Korean and Chinese, simplified and traditional. They are a first translation: tell us what sounds wrong. Lumbi still hears and answers orders in English and Spanish.
+- With several monitors, choose the one where new notifications come out, in Settings › Notifications.
 
 ### Improved
 
@@ -43,9 +45,11 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Gemini's command line is no longer among the AIs you can add: Google has moved its personal accounts to Antigravity. Gemini with a key is still there.
 - Right-click an e-mail in the quick settings to open it, mark it as read or unread, archive it, delete it or go to its mailbox.
 - Answer a notification with no click, in the notifications or the calendar: point at it, write, and press Enter. If you go to another one, it opens too, and what you had written in the first is still there.
+- The small screens of the styles, in Settings and in the welcome, have a desktop that moves.
 
 ### Fixed
 
+- The settings button of the notifications opens the page of the notifications, and not only the settings.
 - Turning Lumbi on in its settings no longer leaves the page looking for your AIs until you leave it and come back.
 - In Lumbi's panel, what you point at lights up; and in the list of chats, a mark and its words say which one is open.
 - With a proxy in Windows whose list of exceptions had an address such as ::1, nothing of lumbak could reach the network: updates, the weather, the AIs. It goes out again.

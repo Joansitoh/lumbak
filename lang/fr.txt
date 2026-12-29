@@ -1,0 +1,5153 @@
+# French. Translated by an AI: to be reviewed by somebody who speaks it.
+# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
+
+# ---- The bar, its panels and its menus
+
+Drop it here to keep it
+Déposez-le ici pour le garder
+
+Focus assist
+Aide à la concentration
+
+All settings
+Tous les paramètres
+
+Network
+Réseau
+
+Connect
+Connecter
+
+Project
+Projeter
+
+Screen snip
+Capture d’écran
+
+Expand
+Développer
+
+Collapse
+Réduire
+
+Notification settings
+Paramètres des notifications
+
+Do not disturb is on
+Ne pas déranger activé
+
+Do not disturb is off
+Ne pas déranger désactivé
+
+{many} notifications
+{many} notifications
+
+Clear all notifications
+Effacer toutes les notifications
+
+Manage notifications
+Gérer les notifications
+
+No new notifications
+Aucune nouvelle notification
+
+Focus 25 min
+Concentration 25 min
+
+Notifications
+Notifications
+
+Clear all
+Tout effacer
+
+↓ Down
+↓ Réception
+
+↑ Up
+↑ Envoi
+
+Last 5 minutes
+5 dernières minutes
+
+System load
+Charge du système
+
+{free} free of {total}
+{free} libres sur {total}
+
+High
+Max.
+
+Done
+Terminé
+
+Lock the taskbar
+Verrouiller la barre des tâches
+
+Settings
+Paramètres
+
+Quit lumbak
+Quitter lumbak
+
+Configure…
+Configurer…
+
+Hide
+Masquer
+
+Rename
+Renommer
+
+Customize…
+Personnaliser…
+
+Undo folder
+Annuler le dossier
+
+Folder
+Dossier
+
+Unpin from the bar
+Détacher de la barre
+
+Pin to the bar
+Épingler à la barre
+
+Open
+Ouvrir
+
+New window
+Nouvelle fenêtre
+
+Customize icon…
+Personnaliser l’icône…
+
+Close all {many} windows
+Fermer les {many} fenêtres
+
+Minimize all
+Tout réduire
+
+Close window
+Fermer la fenêtre
+
+End task
+Fin de tâche
+
+Icon
+Icône
+
+Pictures and programs
+Images et programmes
+
+Folder with the icons
+Dossier des icônes
+
+Paused
+En pause
+
+Focus
+Concentration
+
+Timer
+Minuteur
+
+No network
+Pas de réseau
+
+Muted
+Muet
+
+Volume
+Volume
+
+Battery
+Batterie
+
+More icons
+Plus d’icônes
+
+Choose which are hidden
+Choisir les icônes masquées
+
+Hidden
+Masquées
+
+Visible
+Visibles
+
+No icons
+Aucune icône
+
+Drag here to hide
+Glissez ici pour masquer
+
+Drag here to show
+Glissez ici pour afficher
+
+Show desktop
+Afficher le bureau
+
+Task Manager
+Gestionnaire des tâches
+
+Start
+Démarrer
+
+Focus is over
+Fin de la concentration
+
+Time is up
+Temps écoulé
+
+Not sent
+Non envoyé
+
+Dismiss
+Ignorer
+
+Refresh
+Actualiser
+
+# ---- What is left of the AI plans
+
+5 hours
+5 heures
+
+Week
+Semaine
+
+Month
+Mois
+
+Day
+Jour
+
+days
+jours
+
+Limit
+Limite
+
+in
+dans
+
+Resets
+Se réinitialise
+
+Not used yet
+Pas encore utilisé
+
+Limit reached
+Limite atteinte
+
+Runs out
+Épuisé
+
+Sign-in expired: open {app} to renew it
+Session expirée : ouvrez {app} pour la renouveler
+
+Not signed in
+Non connecté
+
+Update {app} to see its limits
+Mettez à jour {app} pour voir ses limites
+
+Sign in again in {app}
+Reconnectez-vous dans {app}
+
+{name} asks to wait a few minutes
+{name} demande d’attendre quelques minutes
+
+No connection with {name}
+Pas de connexion avec {name}
+
+{name} answered with error {code}
+{name} a répondu avec l’erreur {code}
+
+Could not read {name}'s limits
+Impossible de lire les limites de {name}
+
+This account has no limits to show
+Ce compte n’a pas de limites à afficher
+
+There is no key for it
+Aucune clé pour cela
+
+{name} turned the key down
+{name} a refusé la clé
+
+Left
+Reste
+
+Left ← Lo que queda
+Restant
+
+Used
+Utilisé
+
+AI usage
+Utilisation de l’IA
+
+# (The names of the limits and the amounts: crates/core/src/ai/readers.rs.)
+
+Balance
+Solde
+
+This month
+Ce mois-ci
+
+Credits
+Crédits
+
+Plan
+Forfait
+
+Auto
+Auto
+
+API
+API
+
+Premium
+Premium
+
+Chat
+Chat
+
+Completions
+Complétions
+
+Messages
+Messages
+
+Flow
+Flow
+
+Edits
+Modifications
+
+Web tools
+Outils web
+
+Agent
+Agent
+
+Orbs
+Orbs
+
+Searches
+Recherches
+
+Spent
+Dépensé
+
+Energy
+Énergie
+
+Key limit
+Limite de la clé
+
+Included
+Inclus
+
+Characters
+Caractères
+
+DIEM
+DIEM
+
+Points
+Points
+
+# ---- Dates
+
+Good morning
+Bonjour
+
+Good afternoon
+Bon après-midi
+
+Good evening
+Bonsoir
+
+{day}, {month} {n}
+{day} {n} {month}
+
+Sunday
+Dimanche
+
+Monday
+Lundi
+
+Tuesday
+Mardi
+
+Wednesday
+Mercredi
+
+Thursday
+Jeudi
+
+Friday
+Vendredi
+
+Saturday
+Samedi
+
+January
+janvier
+
+January ← Enero
+Janvier
+
+February
+février
+
+February ← Febrero
+Février
+
+March
+mars
+
+March ← Marzo
+Mars
+
+April
+avril
+
+April ← Abril
+Avril
+
+May
+mai
+
+May ← may
+mai
+
+June
+juin
+
+June ← Junio
+Juin
+
+July
+juillet
+
+July ← Julio
+Juillet
+
+August
+août
+
+August ← Agosto
+Août
+
+September
+septembre
+
+September ← Septiembre
+Septembre
+
+October
+octobre
+
+October ← Octubre
+Octobre
+
+November
+novembre
+
+November ← Noviembre
+Novembre
+
+December
+décembre
+
+December ← Diciembre
+Décembre
+
+Jan
+janv.
+
+Feb
+févr.
+
+Mar
+mars
+
+Apr
+avr.
+
+Jun
+juin
+
+Jul
+juil.
+
+Aug
+août
+
+Sep
+sept.
+
+Oct
+oct.
+
+Nov
+nov.
+
+Dec
+déc.
+
+# (The letters of the days, from Monday: the second T is Thursday's and the second S Sunday's.)
+
+M
+L
+
+T
+M
+
+T ← J
+J
+
+W
+M
+
+F
+V
+
+S
+S
+
+S ← D
+D
+
+# ---- Start and Alt + Tab
+
+Search apps, files and settings
+Rechercher des applications, fichiers et paramètres
+
+Apps, files and settings
+Applications, fichiers et paramètres
+
+Searching
+Recherche en cours
+
+App
+Application
+
+File
+Fichier
+
+Setting
+Paramètre
+
+Pinned
+Épinglées
+
+All apps
+Toutes les applications
+
+Nothing with that name
+Rien avec ce nom
+
+Reading your apps
+Lecture de vos applications
+
+Account
+Compte
+
+Documents
+Documents
+
+Pictures
+Miniatures
+
+Pictures ← Imágenes
+Images
+
+Power
+Alimentation
+
+Change account settings
+Modifier les paramètres du compte
+
+Lock
+Verrouiller
+
+Sign out
+Se déconnecter
+
+Suggested
+Suggérées
+
+Sleep
+Veille
+
+Restart
+Redémarrer
+
+Shut down
+Arrêter
+
+No window has that name
+Aucune fenêtre ne porte ce nom
+
+Move
+Déplacer
+
+Enter
+Entrée
+
+Go to it
+Y aller
+
+Letters
+Lettres
+
+Find
+Rechercher
+
+Cancel
+Annuler
+
+# ---- Settings: the pages
+
+lumbak settings
+Paramètres de lumbak
+
+Personalization
+Personnalisation
+
+Style
+Style
+
+How the bar, its menus and its panels look.
+L’apparence de la barre, de ses menus et de ses panneaux.
+
+Taskbar
+Barre des tâches
+
+Icons
+Icônes
+
+Change the look of all the icons, or of a single app's.
+Modifiez l’aspect de toutes les icônes ou d’une seule application.
+
+Extra information on the bar.
+Informations supplémentaires sur la barre.
+
+Start menu
+Menu Démarrer
+
+Choose the Start menu and what it shows.
+Choisissez le menu Démarrer et ce qu’il affiche.
+
+How you switch between windows.
+Comment passer d’une fenêtre à l’autre.
+
+System
+Système
+
+Updates, startup and language.
+Mises à jour, démarrage et langue.
+
+Performance
+Performances
+
+How much memory and processor lumbak uses.
+Mémoire et processeur utilisés par lumbak.
+
+Soon
+Bientôt
+
+# ---- Settings: Style and Appearance
+
+Islands
+Îlots
+
+Background effect
+Effet d’arrière-plan
+
+Blurred
+Flou
+
+Liquid
+Liquide
+
+Background color
+Couleur d’arrière-plan
+
+Also in the panels and menus.
+Aussi dans les panneaux et menus.
+
+Intensity
+Intensité
+
+At 100 %, nothing shows through.
+À 100 %, rien ne transparaît.
+
+Corners
+Coins
+
+How rounded the bar and its panels are.
+Arrondi de la barre et de ses panneaux.
+
+Accent color
+Couleur d’accent
+
+For switches and what is selected.
+Pour les boutons et ce qui est sélectionné.
+
+When there are too many apps
+Si les applications sont trop nombreuses
+
+Shrink the bar, or move along it with the wheel.
+Réduire la barre, ou la faire défiler avec la molette.
+
+Scroll
+Défilement
+
+Bottom
+Bas
+
+Left side
+Gauche
+
+Right side
+Droite
+
+Top
+Haut
+
+Monitors
+Écrans
+
+The ones that show the bar.
+Ceux qui affichent la barre.
+
+All
+Tous
+
+All ← Todas
+Toutes
+
+Main only
+Principal seulement
+
+Separate apps by monitor
+Séparer les applications par écran
+
+Each bar shows only the apps open on its monitor.
+Chaque barre n’affiche que les applications ouvertes sur son écran.
+
+Hide automatically
+Masquer automatiquement
+
+Move the mouse to the edge of the screen to show it.
+Placez la souris au bord de l’écran pour l’afficher.
+
+# ---- Settings: Taskbar
+
+Main pill
+Pastille principale
+
+Only their card. Point at it and the taskbar comes too.
+Seulement leur carte. Pointez-la et la barre apparaît aussi.
+
+Hide Windows' own banners
+Masquer les bannières de Windows
+
+New notifications show only on the pill.
+Les nouvelles notifications s’affichent seulement sur la pastille.
+
+What is playing
+En cours de lecture
+
+The song you are listening to, with its cover.
+Le morceau que vous écoutez, avec sa pochette.
+
+Waves
+Ondes
+
+An animation beside the song that follows the sound.
+Une animation à côté du morceau qui suit le son.
+
+Artist
+Artiste
+
+Beside the song's name.
+À côté du nom du morceau.
+
+A mark for each window
+Un repère par fenêtre
+
+Shows how many windows each app has open, up to three.
+Indique le nombre de fenêtres ouvertes par application, jusqu’à trois.
+
+Drag windows out of the previews
+Faire glisser des fenêtres depuis les aperçus
+
+Drop the picture anywhere to move its window there.
+Déposez l’aperçu n’importe où pour y déplacer sa fenêtre.
+
+End task on right click
+Fin de tâche par clic droit
+
+Force closes the app: whatever you haven't saved is lost.
+Ferme l’application de force : ce que vous n’avez pas enregistré est perdu.
+
+App names
+Noms des applications
+
+Beside each icon. Not in the Islands style.
+À côté de chaque icône. Pas dans le style Îlots.
+
+Clock
+Horloge
+
+Join the clock and the tray
+Réunir l’horloge et la zone de notification
+
+One click opens the status panel.
+Un clic ouvre le panneau d’état.
+
+{} more
+{} de plus
+
+Seconds
+Secondes
+
+Date
+Date
+
+The day and month, before the time.
+Le jour et le mois, avant l’heure.
+
+Calendar
+Calendrier
+
+# ---- Settings: Icons
+
+All icons
+Toutes les icônes
+
+One app or folder
+Une application ou un dossier
+
+None.
+Aucune.
+
+One.
+Une.
+
+Customised apps and folders
+Applications et dossiers personnalisés
+
+A file, instead of its apps' icons.
+Un fichier, à la place des icônes de ses applications.
+
+Symbol
+Symbole
+
+In place of its apps' icons.
+À la place des icônes des applis.
+
+Put all back
+Tout rétablir
+
+There are no apps on the bar.
+Aucune application dans la barre.
+
+A folder with a picture for each app, named like it.
+Un dossier avec une image par application, portant son nom.
+
+Choose…
+Choisir…
+
+Take away
+Retirer
+
+Icon pack
+Pack d’icônes
+
+Color
+Couleur
+
+Tints the icons with one color.
+Teinte les icônes d’une seule couleur.
+
+Strength
+Force
+
+How much the color shows.
+Intensité de la couleur.
+
+Background
+Arrière-plan
+
+A shape behind the icon.
+Une forme derrière l’icône.
+
+How rounded the background is.
+Arrondi de l’arrière-plan.
+
+Border
+Bordure
+
+A line around the background.
+Une ligne autour de l’arrière-plan.
+
+Border width
+Épaisseur de la bordure
+
+Outer glow
+Halo extérieur
+
+The border shines like a neon light.
+La bordure brille comme un néon.
+
+Size
+Taille
+
+The app's own, or the icon pack's.
+Celle de l’application, ou celle du pack d’icônes.
+
+The one you chose is gone, or can't be read.
+Celle choisie n’existe plus ou ne peut pas être lue.
+
+Picture
+Image
+
+Its own
+La sienne
+
+Its own look
+Apparence propre
+
+Changes only this icon, with the options below.
+Ne modifie que cette icône, avec les options ci-dessous.
+
+# ---- Settings: Widgets
+
+Processor, memory, graphics, disk and network, on a pill.
+Processeur, mémoire, carte graphique, disque et réseau, dans une pastille.
+
+How much you have used of your AI plans.
+Votre utilisation de vos forfaits d’IA.
+
+Nothing to show: turn on one of its values.
+Rien à afficher : activez l’une de ses valeurs.
+
+Nothing to show: connect an AI.
+Rien à afficher : connectez une IA.
+
+Nothing to show: none of them is signed in.
+Rien à afficher : aucune n’est connectée.
+
+Processor
+Processeur
+
+Memory
+Mémoire
+
+Disk
+Disque
+
+Windows'
+Celle de Windows
+
+Drives
+Lecteurs
+
+A click opens the history
+Un clic ouvre l’historique
+
+If off, it opens Task Manager.
+Si désactivé, ouvre le Gestionnaire des tâches.
+
+Signed in
+Connecté
+
+Looking for its sign-in…
+Recherche de sa connexion…
+
+With its key
+Avec sa clé
+
+Key ending in
+Clé se terminant par
+
+The sign-in is that of its plugin for JetBrains or Vim: VS Code hides its own.
+La connexion est celle de son module pour JetBrains ou Vim : VS Code masque la sienne.
+
+It takes an Admin key: the others can't see what is spent.
+Une clé d’administrateur est requise : les autres ne voient pas les dépenses.
+
+It takes a management key, not one for the models.
+Une clé de gestion est requise, pas une clé pour les modèles.
+
+There is no other provider with that name.
+Aucun autre fournisseur ne porte ce nom.
+
+Plans and apps
+Forfaits et applications
+
+Remove
+Supprimer
+
+On the pill
+Dans la pastille
+
+On the pill, up to 4
+Dans la pastille, jusqu’à 4
+
+The others, only in the panel
+Les autres, seulement dans le panneau
+
+Accounts
+Comptes
+
+Manage
+Gérer
+
+None yet.
+Aucun pour l’instant.
+
+{names} and {more} more
+{names} et {more} de plus
+
+Its key is deleted from this PC too.
+Sa clé est aussi supprimée de ce PC.
+
+Its key is deleted from this PC, and Lumbi uses it.
+Sa clé est supprimée de ce PC, et Lumbi l’utilise.
+
+Move up
+Monter
+
+AI accounts
+Comptes d’IA
+
+Connect them once: the widget, the quick settings and Lumbi use them.
+Connectez-les une fois : le widget, les paramètres rapides et Lumbi les utilisent.
+
+Connected
+Connectés
+
+In the order they are shown.
+Dans l’ordre d’affichage.
+
+None yet: choose the first one below.
+Aucun pour l’instant : choisissez le premier ci-dessous.
+
+Connect an AI
+Connecter une IA
+
+Connect another
+Connecter une autre
+
+By its app's sign-in or with a key.
+Avec la connexion de son application ou avec une clé.
+
+Where they are seen
+Où elles s’affichent
+
+The quick settings and Lumbi can use them without the widget.
+Les paramètres rapides et Lumbi peuvent les utiliser sans le widget.
+
+On the bar
+Dans la barre
+
+The AI usage widget. Its look is chosen in Widgets.
+Le widget d’utilisation de l’IA. Son aspect se choisit dans Widgets.
+
+The AI usage widget. It comes out once an AI is connected.
+Le widget d’utilisation de l’IA. Il apparaît dès qu’une IA est connectée.
+
+Type to filter
+Saisissez pour filtrer
+
+It goes by the sign-in of {app} on this PC
+Utilise la connexion de {app} sur ce PC
+
+Paste your {name} key
+Collez votre clé {name}
+
+Another {name} account: paste its key
+Autre compte {name} : collez sa clé
+
+Name (optional), such as Work
+Nom (facultatif), par exemple Travail
+
+Its session on this PC is closed.
+Sa session est fermée sur ce PC.
+
+The one on this PC: {own}
+Celle de ce PC : {own}
+
+Claude's app
+L’application de Claude
+
+What it last wrote down on this PC, with no reset times.
+Dernières valeurs relevées sur ce PC, sans heure de réinitialisation.
+
+Another account
+Autre compte
+
+Another {name} account
+Autre compte {name}
+
+Sign in with Google
+Se connecter avec Google
+
+Opening Google's page…
+Ouverture de la page de Google…
+
+Sign in in your browser, and paste here the code it gives you.
+Connectez-vous dans le navigateur, puis collez ici le code affiché.
+
+Checking the code…
+Vérification du code…
+
+That code isn't that page's. Try again.
+Ce code ne correspond pas à cette page. Réessayez.
+
+Google asks for your password on its own page: lumbak never sees it.
+C’est Google qui demande le mot de passe sur sa page : lumbak ne le voit jamais.
+
+It needs Antigravity's official command line.
+Il faut la ligne de commande officielle d’Antigravity.
+
+Get it
+Installer
+
+Sign in
+Se connecter
+
+You sign in to it in your browser.
+Vous vous connectez dans le navigateur.
+
+Finish in your browser. This updates by itself.
+Terminez dans le navigateur. Ici, la mise à jour est automatique.
+
+Nobody signed in. Try again.
+Personne ne s’est connecté. Réessayez.
+
+{app} couldn't start the sign-in. Try again.
+{app} n’a pas pu démarrer la connexion. Réessayez.
+
+Five minutes went by with nobody signed in. Try again.
+Cinq minutes sans connexion. Réessayez.
+
+Claude Code is needed for it.
+Claude Code est nécessaire.
+
+Get Claude Code
+Installer Claude Code
+
+Update Claude Code to use it.
+Mettez à jour Claude Code pour l’utiliser.
+
+Update Claude Code to use it (you have {v})
+Mettez à jour Claude Code pour l’utiliser (vous avez la version {v}).
+
+Claude Code is asked: lumbak never sees your password or sign-in.
+Claude Code s’en charge : lumbak ne voit jamais votre mot de passe.
+
+Windows keeps it in its Credential Manager. Only its end is shown again.
+Windows la garde dans son Gestionnaire d’identifiants. Seule sa fin est de nouveau affichée.
+
+Windows didn't keep it: try again.
+Windows ne l’a pas gardée : réessayez.
+
+That doesn't look like a key.
+Cela ne ressemble pas à une clé.
+
+Add it with that one, or paste another.
+Ajoutez-la avec celle-là, ou collez-en une autre.
+
+Add
+Ajouter
+
+Get a key
+Créer une clé
+
+Shows
+Affichage
+
+How much of each limit is used, or is left.
+Utilisation de chaque limite, ou ce qui reste.
+
+Pace mark
+Repère de rythme
+
+Marks how much you should have used by now. Amber: you will run out.
+Marque la consommation attendue à cette heure. En ambre : vous allez manquer.
+
+Numbers
+Nombres
+
+Rings
+Anneaux
+
+Shown as
+Affichés comme
+
+The number, or a ring that fills up.
+Le nombre, ou un anneau qui se remplit.
+
+# ---- Settings: Start menu
+
+Its own tile
+Son propre bouton
+
+Windows' own
+Celui de Windows
+
+This look always opens its own Start menu.
+Ce style ouvre toujours son propre menu Démarrer.
+
+The last one is any picture of yours.
+Le dernier est une image de votre choix.
+
+Icon color
+Couleur de l’icône
+
+A picture of several colors keeps its own.
+Une image à plusieurs couleurs garde les siennes.
+
+Rounded panes
+Fenêtres arrondies
+
+Dots
+Points
+
+Circle
+Cercle
+
+Choose a picture…
+Choisir une image…
+
+Take off the bar
+Retirer de la barre
+
+Show on the bar
+Afficher dans la barre
+
+The only one on the bar
+Le seul de la barre
+
+Empty Recycle Bin
+Vider la corbeille
+
+Where it opens
+Où il s’ouvre
+
+In the middle it always opens in the same place.
+Au centre, il s’ouvre toujours au même endroit.
+
+Where you click
+Où vous cliquez
+
+In the middle
+Au centre
+
+Open with the Windows key
+Ouvrir avec la touche Windows
+
+If off, the key opens Windows' Start.
+Si désactivé, la touche ouvre le Démarrer de Windows.
+
+Pinned apps
+Applications épinglées
+
+Shows the apps pinned to the bar first.
+Affiche d’abord les applications épinglées à la barre.
+
+Windows' pinned apps
+Applications épinglées dans Windows
+
+Adds those of Windows' Start. Removing them here keeps them there.
+Ajoute celles du Démarrer de Windows. Les retirer ici ne les retire pas là-bas.
+
+Most used
+Les plus utilisées
+
+Folders
+Dossiers
+
+Recent files
+Fichiers récents
+
+No recent files
+Aucun fichier récent
+
+just now
+à l’instant
+
+{minutes} min ago
+il y a {minutes} min
+
+{hours} h ago
+il y a {hours} h
+
+The apps you open most from this menu.
+Les applications que vous ouvrez le plus depuis ce menu.
+
+Greeting, day and time
+Salutation, jour et heure
+
+Only if Start opens from the main pill.
+Seulement si Démarrer s’ouvre depuis la pastille principale.
+
+Your name
+Votre nom
+
+Click it to open your Windows account.
+Un clic ouvre votre compte Windows.
+
+Lock and power
+Verrouiller et alimentation
+
+The buttons at the bottom of the menu.
+Les boutons en bas du menu.
+
+Folders to search
+Dossiers où chercher
+
+Any folder or drive. lumbak finds what is in them by itself.
+N’importe quel dossier ou lecteur. lumbak trouve seul ce qui s’y trouve.
+
+Add…
+Ajouter…
+
+Leave out
+Exclure
+
+Those of the system and of programs are never searched.
+Ceux du système et des programmes ne sont jamais recherchés.
+
+Hidden files
+Fichiers cachés
+
+Also finds those in the folders you add.
+Trouve aussi ceux des dossiers que vous ajoutez.
+
+Windows' index
+Index de Windows
+
+What Windows already has listed, such as your documents.
+Ce que Windows a déjà indexé, comme vos documents.
+
+Type > first to search for text inside the files.
+Tapez > en premier pour chercher du texte dans les fichiers.
+
+Folder or drive to search
+Dossier ou lecteur où chercher
+
+Folder to leave out of the search
+Dossier à exclure de la recherche
+
+Open with…
+Ouvrir avec…
+
+Copy as path
+Copier comme chemin d’accès
+
+Properties
+Propriétés
+
+# ---- The task view
+
+New desktop
+Nouveau bureau
+
+Desktop
+Bureau
+
+No open windows
+Aucune fenêtre ouverte
+
+What you open on this desktop will be here.
+Ce que vous ouvrez sur ce bureau apparaîtra ici.
+
+Type to find a window
+Tapez pour rechercher une fenêtre
+
+Titles and apps are looked through.
+On cherche dans les titres et les applications.
+
+# ---- Settings: Alt + Tab
+
+Task view
+Affichage des tâches
+
+With Win + Tab
+Avec Win + Tab
+
+All your windows at once, and your desktops.
+Toutes vos fenêtres à la fois, et vos bureaux.
+
+lumbak's
+Celle de lumbak
+
+Carousel
+Carrousel
+
+List
+Liste
+
+Show the keys
+Afficher les touches
+
+A line at the bottom says what each key does.
+Une ligne en bas rappelle à quoi sert chaque touche.
+
+With many windows open, they get smaller to fit.
+Avec beaucoup de fenêtres, elles rétrécissent pour tenir.
+
+Small
+Petit
+
+Medium
+Moyen
+
+Large
+Grand
+
+Open from the bar
+Ouvrir depuis la barre
+
+It comes out of the bar, not in the middle of the screen.
+Il sort de la barre, et non du centre de l’écran.
+
+Dim the screen
+Assombrir l’écran
+
+While you choose a window.
+Pendant que vous choisissez une fenêtre.
+
+Shrink
+Réduire
+
+Include minimised windows
+Inclure les fenêtres réduites
+
+Only this monitor's windows
+Seulement les fenêtres de cet écran
+
+Shows those on the monitor the mouse is on.
+Affiche celles de l’écran où se trouve la souris.
+
+Group by app
+Regrouper par application
+
+Each app shows once and takes you to its last window you used.
+Chaque application apparaît une fois et vous mène à sa dernière fenêtre utilisée.
+
+Type to search
+Saisissez pour rechercher
+
+Holding Alt, type the name of a window or an app.
+Maintenez Alt, puis tapez le nom d’une fenêtre ou d’une application.
+
+# ---- Settings: System
+
+Start with Windows
+Lancer avec Windows
+
+lumbak opens when you sign in.
+lumbak s’ouvre à l’ouverture de session.
+
+Control administrator windows too
+Contrôler aussi les fenêtres d’administrateur
+
+The Windows key works over them too. Windows asks you once.
+La touche Windows fonctionne aussi sur elles. Windows vous demande une fois.
+
+It no longer answers. Turn it on again.
+Elle ne répond plus. Réactivez-la.
+
+It couldn't be turned on.
+Impossible de l’activer.
+
+lumbak can't control administrator windows
+lumbak ne peut pas contrôler les fenêtres d’administrateur
+
+The bar can't minimize, open or close them, and the Windows key opens Windows' Start over them. If you turn it on, Windows asks you once.
+La barre ne peut ni les réduire, ni les ouvrir, ni les fermer, et la touche Windows ouvre sur elles le Démarrer de Windows. Si vous l’activez, Windows vous demande une fois.
+
+Allow it
+Autoriser
+
+Don't ask again
+Ne plus demander
+
+Pick up where you left off?
+Reprendre là où vous en étiez ?
+
+Yes
+Oui
+
+No
+Non
+
+Opening {name}
+Ouverture de {name}
+
+· {n} of {of}
+· {n} sur {of}
+
+Language
+Langue
+
+For lumbak's texts and dates.
+Celle des textes et des dates de lumbak.
+
+Automatic
+Auto
+
+As Windows
+Comme Windows
+
+English
+Anglais
+
+Spanish
+Espagnol
+
+Portuguese (Brazil)
+Portugais (Brésil)
+
+If off, drag any part of the bar to move it.
+Si désactivé, faites glisser n’importe quelle partie de la barre pour la déplacer.
+
+Order of the bar
+Ordre de la barre
+
+Puts each part of the bar back in its first place.
+Remet chaque partie de la barre à sa place d’origine.
+
+Put back
+Rétablir
+
+A taskbar for Windows.
+Une barre des tâches pour Windows.
+
+Update channel
+Canal de mises à jour
+
+Nightly gets new things sooner, but less tested.
+Nightly reçoit les nouveautés plus tôt, mais moins testées.
+
+Stable
+Stable
+
+Copy of your configuration
+Copie de votre configuration
+
+Export the configuration
+Exporter la configuration
+
+Export
+Exporter
+
+Import a configuration
+Importer une configuration
+
+Import
+Importer
+
+Undo the import
+Annuler l’importation
+
+Apps pinned to Windows' taskbar
+Applications épinglées à la barre des tâches de Windows
+
+Adds the ones you don't have here yet, in the same order.
+Ajoute celles qui manquent ici, dans le même ordre.
+
+You already have them all.
+Vous les avez déjà toutes.
+
+1 app added.
+1 application ajoutée.
+
+{n} apps added.
+{n} applications ajoutées.
+
+Windows didn't say which ones they are.
+Windows n’a pas indiqué lesquelles.
+
+Back to what you had before it.
+Retour à l’état précédent.
+
+The options, pins and icons. No accounts or passwords.
+Les options, les épingles et les icônes. Ni comptes ni mots de passe.
+
+It replaces what you have now. You can undo it.
+Cela remplace votre configuration actuelle. Vous pouvez l’annuler.
+
+Exported.
+Exportée.
+
+It couldn't be saved there. Try another folder.
+Impossible d’enregistrer ici. Essayez un autre dossier.
+
+Imported.
+Importée.
+
+Undone. Everything is as you had it.
+Annulé. Tout est comme avant.
+
+The file couldn't be read.
+Le fichier n’a pas pu être lu.
+
+That file isn't a lumbak configuration.
+Ce fichier n’est pas une configuration de lumbak.
+
+lumbak configuration
+Configuration de lumbak
+
+Restart lumbak
+Redémarrer lumbak
+
+If something looks wrong. The taskbar is back in a moment.
+En cas de problème. La barre revient dans un instant.
+
+There is a new version of lumbak
+Une nouvelle version de lumbak est disponible
+
+Later
+Plus tard
+
+The taskbar is back in a moment. You can also do it later, in Settings > System.
+La barre revient dans un instant. Vous pouvez aussi le faire plus tard, dans Paramètres > Système.
+
+Updates
+Mises à jour
+
+Check for updates
+Rechercher des mises à jour
+
+No updates published yet
+Aucune mise à jour publiée pour l’instant
+
+Not checked yet
+Pas encore vérifié
+
+Checking for updates…
+Recherche de mises à jour…
+
+Downloading {version}…
+{version} arrive…
+
+You choose when to install it.
+Vous choisissez quand l’installer.
+
+You have version {VERSION}.
+Vous avez la version {VERSION}.
+
+lumbak is up to date
+lumbak est à jour
+
+Last checked:
+Dernière vérification :
+
+today, {time}
+aujourd’hui, {time}
+
+lumbak {version} is ready
+lumbak {version} est prêt
+
+A new nightly is ready
+Une nouvelle nightly est prête
+
+The bar is back in a moment.
+La barre revient dans un instant.
+
+Update to {version}
+Mettre à jour vers {version}
+
+Update lumbak to {version}
+Mettre lumbak à jour vers {version}
+
+Updating to {version}…
+Mise à jour vers {version}…
+
+{version} did not run here
+{version} n’a pas fonctionné ici
+
+You still have the one that worked.
+Vous gardez celle qui fonctionnait.
+
+No answer. Is there Internet?
+Pas de réponse. Vérifiez Internet.
+
+The server says {status}.
+Le serveur répond {status}.
+
+The answer makes no sense.
+La réponse est incompréhensible.
+
+The file is not the published one.
+Ce fichier n’est pas celui publié.
+
+The file can't be saved.
+Le fichier ne peut pas être enregistré.
+
+The update could not be downloaded
+La mise à jour n’a pas pu être téléchargée
+
+Could not check for updates
+Impossible de rechercher les mises à jour
+
+# ---- Settings: Performance
+
+Average since it started
+Moyenne depuis le démarrage
+
+One point a minute
+Un point par minute
+
+Last 3 hours
+3 dernières heures
+
+Running for
+En marche depuis
+
+Without the time the PC slept.
+Sans le temps de veille du PC.
+
+Processor time used
+Temps processeur utilisé
+
+Since lumbak started.
+Depuis le démarrage de lumbak.
+
+Most memory
+Mémoire maximale
+
+The most it has used at any moment.
+Le maximum utilisé à un moment donné.
+
+Threads
+Threads
+
+lumbak's own and those Windows adds.
+Ceux de lumbak et ceux ajoutés par Windows.
+
+With this window open it uses a little more: the window is lumbak's too.
+Avec cette fenêtre ouverte, il consomme un peu plus : elle aussi est à lumbak.
+
+# ---- Added at the merges of 26/12 (the Start menu's right click, the system widget's card)
+
+Values
+Valeurs
+
+Also on the bar
+Également dans la barre
+
+The number alone, with a ring, or with a chart.
+Le nombre seul, avec un anneau ou un graphique.
+
+Charts
+Graphiques
+
+Run as administrator
+Exécuter en tant qu’administrateur
+
+Open file location
+Ouvrir l’emplacement du fichier
+
+Pin to Start
+Épingler au menu Démarrer
+
+Unpin from Start
+Retirer du menu Démarrer
+
+Pin to taskbar
+Épingler à la barre des tâches
+
+Unpin from taskbar
+Retirer de la barre des tâches
+
+Don't show in this list
+Ne pas afficher dans cette liste
+
+Uninstall
+Désinstaller
+
+In the Start menu too
+Aussi dans le menu Démarrer
+
+Uses these icons in the Start menu as well.
+Utilise ces mêmes icônes dans le menu Démarrer.
+
+# ---- Windows 7's and Windows 8.1's panels
+
+Change PC settings
+Modifier les paramètres du PC
+
+Offline
+Hors connexion
+
+Unavailable
+Indisponible
+
+Brightness
+Luminosité
+
+Do not disturb
+Ne pas déranger
+
+Keyboard
+Clavier
+
+Wireless connections
+Connexions sans fil
+
+Select a power plan:
+Sélectionnez un mode d’alimentation :
+
+Open Network and Sharing Center
+Ouvrir le Centre Réseau et partage
+
+Adjust screen brightness
+Régler la luminosité de l’écran
+
+More power options
+Autres options d’alimentation
+
+Not connected
+Non connecté
+
+Sign in for Lumbi first
+Connectez-vous d’abord à Lumbi
+
+There are no networks connected
+Aucun réseau connecté
+
+Internet access
+Accès Internet
+
+No Internet access
+Pas d’accès Internet
+
+Plugged in, charging
+Branché, en charge
+
+Plugged in, not charging
+Branché, pas en charge
+
+On battery
+Sur batterie
+
+available
+disponible
+
+Currently connected to:
+Actuellement connecté à :
+
+Mixer
+Mixeur
+
+Play sound through:
+Lire le son via :
+
+notifications
+notifications
+
+Personal folder
+Dossier personnel
+
+Music
+Musique
+
+Computer
+Ordinateur
+
+Control Panel
+Panneau de configuration
+
+Devices and Printers
+Périphériques et imprimantes
+
+Default Programs
+Programmes par défaut
+
+Help and Support
+Aide et support technique
+
+Log off
+Se déconnecter
+
+All Programs
+Tous les programmes
+
+Back
+Retour
+
+Search programs and settings
+Rechercher programmes et paramètres
+
+Programs
+Programmes
+
+No items match your search.
+Aucun élément ne correspond à votre recherche.
+
+# ---- Installing and removing it (dialogs of Windows' own)
+
+Install lumbak?
+Installer lumbak ?
+
+It takes the place of Windows' taskbar. To remove it: Windows' settings, Installed apps.
+Il remplace la barre des tâches de Windows. Pour le retirer : Paramètres Windows, Applications installées.
+
+Install
+Installer
+
+Close
+Fermer
+
+Update lumbak?
+Mettre lumbak à jour ?
+
+Update
+Mettre à jour
+
+Version {there} is installed. This one is {mine}.
+La version {there} est installée. Celle-ci est {mine}.
+
+Another version is installed. This one is {mine}.
+Une autre version est installée. Celle-ci est {mine}.
+
+Go back to an older version?
+Revenir à une version antérieure ?
+
+Version {there} is installed. This one is {mine}, which is older.
+La version {there} est installée. Celle-ci est {mine}, plus ancienne.
+
+Go back
+Revenir
+
+Install lumbak again?
+Réinstaller lumbak ?
+
+Version {mine} is already installed.
+La version {mine} est déjà installée.
+
+lumbak is already installed
+lumbak est déjà installé
+
+lumbak was not installed
+lumbak n’a pas été installé
+
+lumbak is installed, but not all of it
+lumbak est installé, mais pas entièrement
+
+Remove lumbak?
+Désinstaller lumbak ?
+
+Windows' taskbar comes back.
+La barre des tâches de Windows revient.
+
+Delete its settings too
+Supprimer aussi ses paramètres
+
+lumbak was not removed
+lumbak n’a pas été désinstallé
+
+lumbak is removed, but not all of it
+lumbak est désinstallé, mais pas entièrement
+
+The part that works with administrator windows. To remove it, delete this folder: {at}
+La partie qui agit sur les fenêtres d’administrateur. Pour la retirer, supprimez ce dossier : {at}
+
+It is only for you: open it again without “Run as administrator”.
+Elle ne concerne que vous : rouvrez-le sans « Exécuter en tant qu’administrateur ».
+
+Another copy of lumbak is running. Quit it and try again.
+Une autre copie de lumbak est en cours. Quittez-la et réessayez.
+
+The old lumbak is running. Quit it and try again.
+L’ancien lumbak est en cours. Quittez-le et réessayez.
+
+The old lumbak has to go first, and it would close this one, which is called the same. Rename this file and open it again.
+L’ancien lumbak doit partir d’abord, et il fermerait celui-ci, qui porte le même nom. Renommez ce fichier et rouvrez-le.
+
+The old lumbak is uninstalled, and this one, {mine}, takes its place. What to do with its settings is asked afterwards.
+L’ancien lumbak est désinstallé, et celui-ci, {mine}, prend sa place. Ce qu’il faut faire de ses paramètres vous sera demandé ensuite.
+
+The old lumbak did not go. Try again in a moment.
+L’ancien lumbak n’est pas parti. Réessayez dans un instant.
+
+It did not run on this PC. The old one is already gone, and Windows' taskbar is back.
+Ça n’a pas fonctionné sur ce PC. L’ancien a déjà disparu, et la barre des tâches de Windows est revenue.
+
+The old lumbak's files are still there: its uninstaller wasn't found.
+Les fichiers de l’ancien lumbak sont toujours là : son désinstalleur est introuvable.
+
+This folder is a link to another place: {at}
+Ce dossier est un lien vers un autre emplacement : {at}
+
+It can't be written: {at}. {e}
+Impossible d’écrire dans : {at}. {e}
+
+The lumbak that is running did not end. Try again in a moment.
+Le lumbak en cours ne s’est pas fermé. Réessayez dans un instant.
+
+Windows' taskbar did not come back. Try again in a moment.
+La barre des tâches de Windows n’est pas revenue. Réessayez dans un instant.
+
+It did not run on this PC.
+Ça n’a pas fonctionné sur ce PC.
+
+It did not run on this PC. The version there was is back.
+Ça n’a pas fonctionné sur ce PC. La version précédente est revenue.
+
+Peripherals
+Périphériques
+
+The battery of your mouse, keyboard, headphones and controller.
+La batterie de votre souris, clavier, casque et manette.
+
+Nothing to show: turn on one of its kinds.
+Rien à afficher : activez l’un de ses types.
+
+Nothing to show: no device was found.
+Rien à afficher : aucun appareil trouvé.
+
+It doesn't say its battery
+Pas d’indication de batterie
+
+Charging
+En charge
+
+Low battery
+Batterie faible
+
+Approximate
+Approximatif
+
+Devices
+Appareils
+
+Mouse
+Souris
+
+Headphones
+Casque
+
+Controller
+Manette
+
+Others
+Autres
+
+The ones with the least battery come first.
+Ceux qui ont le moins de batterie apparaissent en premier.
+
+Battery percentage
+Pourcentage de batterie
+
+If off, only each device's icon shows.
+Si désactivé, seule l’icône de chaque appareil s’affiche.
+
+Below this it shows in red.
+En dessous, il s’affiche en rouge.
+
+Only when one is low
+Seulement si un appareil est faible
+
+Hides the pill while all of them have enough.
+Masque la pastille tant que tous ont assez.
+
+Bluetooth & devices settings
+Paramètres Bluetooth et appareils
+
+# ---- The welcome tour
+
+Welcome to lumbak
+Bienvenue dans lumbak
+
+Hi, I'm lumbak
+Bonjour, je suis lumbak
+
+Your new taskbar. A few quick choices and it is yours.
+Votre nouvelle barre des tâches. Quelques choix rapides et elle est à vous.
+
+Your bar
+Votre barre
+
+Pick a style. The bar changes as you do.
+Choisissez un style. La barre change tout de suite.
+
+Your color
+Votre couleur
+
+Any other color is in Settings, under Appearance.
+Les autres couleurs sont dans Paramètres, sous Personnalisation.
+
+On whatever is on or chosen.
+Sur tout ce qui est activé ou choisi.
+
+Good to know
+Bon à savoir
+
+Three things, and you know your way around.
+Trois choses, et vous saurez vous débrouiller.
+
+Everything opens from the bar
+Tout s’ouvre depuis la barre
+
+Click the sound, the clock or the notifications for their panels.
+Cliquez sur le son, l’horloge ou les notifications pour ouvrir leurs panneaux.
+
+The main pill
+La pastille principale
+
+It tells what is going on: a song, a notification. Click it for more.
+Elle dit ce qui se passe : un morceau, une notification. Cliquez dessus.
+
+Right click for the options
+Clic droit pour les options
+
+On the bar, its settings. On an app, what you can do with it.
+Sur la barre, ses paramètres. Sur une application, ses actions.
+
+Your apps, in your order
+Vos applications, dans votre ordre
+
+Drag them along the bar. A right click pins one there.
+Faites-les glisser le long de la barre. Un clic droit y épingle une application.
+
+Put it in your order
+Rangez-la à votre façon
+
+Drag the apps, and any other part of the bar too.
+Faites glisser les applications, et toute autre partie de la barre.
+
+All set
+Tout est prêt
+
+Everything here can be changed later, in Settings.
+Tout cela peut être modifié plus tard, dans Paramètres.
+
+Skip
+Passer
+
+Start ← Empezar
+Démarrer
+
+Next
+Suivant
+
+Open settings
+Ouvrir les paramètres
+
+This style has a glass of its own: that is all there is to choose.
+Ce style a son propre effet de verre : il n’y a rien d’autre à choisir.
+
+# ---- For who comes from the old lumbak
+
+The new lumbak
+Le nouveau lumbak
+
+This is the new lumbak
+Voici le nouveau lumbak
+
+Bring your old settings along? If not, they are deleted.
+Importer vos anciens paramètres ? Sinon, ils seront supprimés.
+
+Bring my settings
+Importer mes paramètres
+
+Start fresh
+Repartir de zéro
+
+Your old bar opened up, and became this one.
+Votre ancienne barre s’est ouverte et est devenue celle-ci.
+
+and {many} more
+et {many} de plus
+
+1 pinned app
+1 application épinglée
+
+{many} pinned apps
+{many} applications épinglées
+
+1 folder
+1 dossier
+
+{many} folders
+{many} dossiers
+
+The bar: {place}, {style}
+Barre : {place}, {style}
+
+1 app pinned to Start
+1 application épinglée au menu Démarrer
+
+{many} apps pinned to Start
+{many} applications épinglées au menu Démarrer
+
+The tray's icons, in their places
+Les icônes de la zone de notification, à leur place
+
+The look of the icons
+L’aspect des icônes
+
+In the main pill's panel, or by clicking the clock.
+Dans la pastille principale, ou en cliquant sur l’heure.
+
+On their own
+Séparément
+
+With the clock
+Avec l’horloge
+
+Turns Wi-Fi on and off, and lists the networks.
+Active ou désactive le Wi-Fi et affiche les réseaux.
+
+Turns Bluetooth on and off, and lists your devices.
+Active ou désactive le Bluetooth et affiche vos appareils.
+
+Choose where sound plays: speakers, headphones…
+Choisissez où le son sort : haut-parleurs, casque…
+
+Choose between saving power and full speed.
+Choisissez entre économie d’énergie et performances maximales.
+
+Silences notifications.
+Met les notifications en silence.
+
+Switches between the light and the dark theme.
+Bascule entre le thème clair et le thème sombre.
+
+Keeps the PC and the screen from sleeping.
+Empêche la mise en veille du PC et de l’écran.
+
+Copies the color of any point of the screen.
+Copie la couleur de n’importe quel point de l’écran.
+
+Takes a picture of the part of the screen you choose.
+Capture la partie de l’écran que vous choisissez.
+
+Each one says how it is, two per row.
+Chacune indique son état, deux par ligne.
+
+The volume and the brightness of each screen.
+Le volume et la luminosité de chaque écran.
+
+Battery, settings, lock and power.
+Batterie, paramètres, verrouillage et alimentation.
+
+Choose what the network, sound and battery panel shows.
+Choisissez ce qu’affiche le panneau réseau, son et batterie.
+
+Bottom row
+Rangée du bas
+
+System sounds
+Sons système
+
+No app is playing sound
+Aucune application ne joue de son
+
+Windows' volume mixer
+Mixeur de volume de Windows
+
+{many} unread
+{many} non lus
+
+Drag to move, click for a shortcut
+Faites glisser pour déplacer, cliquez pour un raccourci
+
+Shortcut
+Raccourci
+
+Press the keys
+Appuyez sur les touches
+
+Works in any program. Press others to change it
+Fonctionne dans tous les programmes. Appuyez sur d’autres touches pour le changer.
+
+With Ctrl, Alt or Win, or a function key
+Avec Ctrl, Alt ou Win, ou une touche de fonction
+
+It needs Ctrl, Alt or Win too
+Il lui faut aussi Ctrl, Alt ou Win
+
+Programs use that one: add Alt or Win
+Les programmes l’utilisent : ajoutez Alt ou Win
+
+Windows keeps that one for itself
+Windows réserve celle-ci
+
+On your keyboard that types {what}
+Sur votre clavier, cela tape {what}
+
+Windows or another program already uses it
+Windows ou un autre programme l’utilise déjà
+
+It was for “{name}”, which has none now
+Il était à « {name} », qui n’a plus de raccourci.
+
+Shift
+Maj
+
+Backspace
+Retour arrière
+
+Pause
+Pause
+
+Space
+Espace
+
+Page up
+Page préc.
+
+Page down
+Page suiv.
+
+End
+Fin
+
+Home
+Début
+
+Insert
+Inser
+
+Delete
+Suppr
+
+Drag a button here to make it wide
+Glissez ici un bouton pour l’élargir
+
+Drag a button here to make it small
+Glissez ici un bouton pour le réduire
+
+Drag a block to move it
+Glissez un bloc pour le déplacer
+
+or its corner to resize it
+ou son coin pour le redimensionner
+
+In columns. Or press its pencil and drag its side.
+En colonnes. Ou cliquez sur son crayon et faites glisser le côté.
+
+Opens its Windows settings.
+Ouvre ses paramètres Windows.
+
+Middle
+Centre
+
+Volume of each app
+Volume de chaque application
+
+Output
+Sortie
+
+Reading…
+Lecture…
+
+How busy the PC is, also without its widget.
+Charge du PC, aussi sans son widget.
+
+What you have used, also without its widget.
+Votre consommation, aussi sans son widget.
+
+Their batteries, also without the widget.
+Leurs batteries, aussi sans le widget.
+
+Your notes in the panel, with checklists and reminders.
+Vos notes dans le panneau, avec listes et rappels.
+
+What you have each day, with reminders.
+Vos activités du jour, avec rappels.
+
+Dentist tomorrow 15:00
+Dentiste demain 15:00
+
+Nothing this day
+Rien ce jour-là
+
+Nothing today
+Rien aujourd’hui
+
+1 thing
+1 chose
+
+{n} things
+{n} choses
+
+All done
+Tout est fait
+
+{left} left
+{left} restantes
+
+Notes
+Notes
+
+New note
+Nouvelle note
+
+New notebook
+Nouveau bloc-notes
+
+Its name
+Son nom
+
+Search every note
+Rechercher dans toutes les notes
+
+Nothing found
+Aucun résultat
+
+Title
+Titre
+
+Checklist
+Liste
+
+Remind me
+Me rappeler
+
+In 1 hour
+Dans 1 heure
+
+This evening
+Ce soir
+
+Tomorrow
+Demain
+
+Yesterday
+Hier
+
+Now
+Maintenant
+
+Saving…
+Enregistrement…
+
+Saved
+Enregistré
+
+Not saved
+Non enregistré
+
+Note deleted
+Note supprimée
+
+Reminder
+Rappel
+
+{n} reminders
+{n} rappels
+
+A calculator in the panel, by mouse or keyboard.
+Une calculatrice dans le panneau, à la souris ou au clavier.
+
+Calculator
+Calculatrice
+
+Can't divide by zero
+Division par zéro impossible
+
+Too big
+Trop grand
+
+# ---- The Start menu's blocks
+
+Undo
+Annuler
+
+Nothing is playing
+Aucune lecture en cours
+
+Date and time
+Date et heure
+
+Templates
+Modèles
+
+Mine
+Le mien
+
+My day
+Ma journée
+
+My PC
+Mon PC
+
+Development
+Développement
+
+Everything is in the menu
+Tout est dans le menu
+
+As it comes
+Tel quel
+
+Balanced
+Équilibré
+
+Essential
+Essentiel
+
+Classic
+Classique
+
+Work
+Travail
+
+Leisure
+Loisirs
+
+Something to do
+Quoi faire
+
+To do
+Tâches
+
+Memory and disk
+Mémoire et disque
+
+Free
+Libres
+
+No peripherals
+Aucun périphérique
+
+# ---- The calls' widget
+
+Calls
+Appels
+
+Only there during a call: mute yourself or answer from the bar.
+Là seulement pendant un appel : coupez le micro ou répondez.
+
+Always show the time
+Toujours afficher le temps
+
+If off, it shows with the pointer on the pill.
+Si désactivé, il s’affiche quand le pointeur est sur la pastille.
+
+Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
+Discord indique qu’il est silencieux. Les autres sont mises en sourdine par Windows, et leur icône ne change pas.
+
+Microphone
+Microphone
+
+Sound
+Son
+
+Mute microphone
+Couper le micro
+
+Unmute microphone
+Réactiver le micro
+
+Mute sound
+Couper le son
+
+Unmute sound
+Réactiver le son
+
+# ---- The big player
+
+Looking for the lyrics…
+Recherche des paroles…
+
+The lyrics can't be looked up right now
+Impossible de chercher les paroles pour le moment
+
+This song has no words
+Ce morceau n’a pas de paroles
+
+There are no lyrics for this song
+Aucune parole pour ce morceau
+
+Previous
+Précédent
+
+Play or pause
+Lecture ou pause
+
+Mute
+Muet
+
+Shuffle
+Aléatoire
+
+Lyrics
+Paroles
+
+Sound output
+Sortie audio
+
+Repeat
+Répéter
+
+Keep it on the screen
+Le garder à l’écran
+
+Back to the bar
+Retour à la barre
+
+The song's title, artist and length are sent to lrclib.net to find its lyrics
+Le titre, l’artiste et la durée du morceau sont envoyés à lrclib.net pour trouver ses paroles
+
+# ---- The main pill's cards
+
+{many} more
+{many} de plus
+
+Copy
+Copier
+
+Copied
+Copié
+
+See all
+Tout voir
+
+{} new messages
+{} nouveaux messages
+
+Mark read
+Lu
+
+Delete ← Eliminar
+Supprimer
+
+Show sign-in codes big
+Afficher les codes de connexion en grand
+
+With a button to copy them.
+Avec un bouton pour les copier.
+
+With a button to copy them. The text of new mail is read only to look for one.
+Avec un bouton pour les copier. Les nouveaux e-mails ne sont lus que pour ça.
+
+New mail
+Nouveaux e-mails
+
+From your mailboxes. Each stays in the list until you read it.
+De vos boîtes e-mail. Chacun reste dans la liste jusqu’à ce que vous le lisiez.
+
+See fewer
+Voir moins
+
+Notifications are off
+Notifications désactivées
+
+Turn off all notifications
+Désactiver toutes les notifications
+
+Go to notification settings
+Aller aux paramètres des notifications
+
+Clear
+Effacer
+
+# ---- Lumbi
+
+Listening for “Hey Lumbi”
+À l’écoute de « Hey Lumbi »
+
+Listening for “stop”
+À l’écoute de « stop »
+
+Lumbi · Demo
+Lumbi · Démo
+
+Tell your PC what to do: “volume 40”, “open Paint”.
+Dites à votre PC quoi faire : « volume 40 », « open Paint ».
+
+Say “stop” to end what it is doing, and “goodbye” to end the conversation.
+Dites « stop » pour arrêter ce qu’il fait, et « goodbye » pour terminer la conversation.
+
+Microphone key
+Touche du microphone
+
+Click it and talk: the conversation stays open until you end it.
+Cliquez et parlez : la conversation reste ouverte jusqu’à ce que vous la terminiez.
+
+Listen for “Hey Lumbi”
+Écouter « Hey Lumbi »
+
+Stop listening for “Hey Lumbi”
+Arrêter d’écouter « Hey Lumbi »
+
+Closes the microphone
+Ferme le microphone
+
+Keeps the microphone open
+Garde le microphone ouvert
+
+Send
+Envoyer
+
+Talk with Lumbi
+Parler avec Lumbi
+
+Stop listening
+Arrêter l’écoute
+
+Windows' default
+Par défaut de Windows
+
+The one Lumbi hears you by.
+Celui par lequel Lumbi vous entend.
+
+The one you chose isn't connected: Lumbi hears Windows' default one.
+Celui choisi n’est pas connecté : Lumbi vous entend par celui de Windows.
+
+The microphone you chose isn't connected: I hear you by Windows' default one.
+Le microphone choisi n’est pas connecté : je vous entends par celui par défaut de Windows.
+
+Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
+Garde le micro ouvert : rien ne quitte le PC avant votre appel. Environ 10 Mo.
+
+Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
+Windows ne peut pas entendre l’anglais sur ce PC. Ajoutez sa reconnaissance vocale dans Paramètres Windows › Heure et langue › Langue.
+
+I can't hear you: there is no microphone, or Windows doesn't let apps use it.
+Je ne vous entends pas : il n’y a pas de microphone, ou Windows ne laisse pas les applications l’utiliser.
+
+I didn't hear anything.
+Je n’ai rien entendu.
+
+I didn't get that. Say it again.
+Je n’ai pas compris. Redites-le.
+
+Did you say this? Press Enter if so.
+Vous avez dit ceci ? Appuyez sur Entrée si c’est le cas.
+
+Ready
+Prêt
+
+Thinking…
+Réflexion…
+
+Listening…
+Écoute…
+
+Working…
+En cours…
+
+Waiting for your answer
+En attente de votre réponse
+
+Stopped
+Arrêté
+
+Couldn't finish
+Pas abouti
+
+Try “volume 40”, “open Paint” or “timer 5 min”.
+Essayez « volume 40 », « open Paint » ou « timer 5 min ».
+
+Type an order
+Saisissez une commande
+
+Stop
+Arrêter
+
+Allow once
+Autoriser une fois
+
+Enter to do it · Esc to close
+Entrée pour valider · Échap pour fermer
+
+I couldn't do that.
+Je n’ai pas pu le faire.
+
+I can't find that app.
+Je ne trouve pas cette application.
+
+I can't find one window of that app to close.
+Je ne trouve aucune fenêtre de cette application à fermer.
+
+I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
+Je ne sais pas faire cela. Essayez « volume 40 » ou « open Paint » ; ou choisissez une IA pour le reste dans Paramètres › Lumbi.
+
+On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
+Seul, j’ouvre des applications, je règle le volume et je lance des minuteurs : « open Paint », « volume 40 », « timer 5 min ».
+
+With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
+Avec {name}, je réponds aussi, j’écris pour vous et j’utilise vos fenêtres, si vous me laissez les voir : « que vois-je à l’écran ? », « écrire un message de remerciement ».
+
+To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
+Pour répondre, écrire pour vous ou voir votre écran, il me faut une IA : choisissez-en une dans Paramètres › Lumbi.
+
+Close {name}? Anything unsaved there may be lost.
+Fermer {name} ? Ce qui n’est pas enregistré peut être perdu.
+
+# (A conversation by voice.)
+
+How it hears you
+Comment il vous entend
+
+You talk with {name} itself: what you say goes to it, and it charges your key.
+Vous parlez directement avec {name} : ce que vous dites lui est envoyé, et il facture votre clé.
+
+{name} has no key: Lumbi can't hear you by it.
+{name} n’a pas de clé : Lumbi ne peut pas vous entendre par ce biais.
+
+{name} writes down what you say: it goes there, and it charges your key.
+{name} transcrit ce que vous dites : cela part là-bas, et il facture votre clé.
+
+Download
+Télécharger
+
+This PC writes down what you say: it is free, and your voice doesn't leave it.
+Ce PC transcrit ce que vous dites : c’est gratuit, et votre voix ne quitte pas l’appareil.
+
+Only short orders until you download this, once: {MB} MB, free.
+Ordres courts seulement avant ce téléchargement unique : {MB} Mo, gratuit.
+
+Downloading… {part} %
+Téléchargement… {part} %
+
+It didn't arrive whole. Check the connection and try again.
+Il n’est pas arrivé entier. Vérifiez la connexion et réessayez.
+
+It uses 70 MB of memory and a little processor, only while you talk.
+Il utilise environ 70 Mo de mémoire et un peu de processeur, seulement pendant que vous parlez.
+
+What writes down what you say didn't start. Try again.
+Ce qui transcrit ce que vous dites n’a pas démarré. Réessayez.
+
+On its free plan, Google may use what you say to improve its products.
+Avec son offre gratuite, Google peut utiliser ce que vous dites pour améliorer ses produits.
+
+Read its answers aloud
+Lire ses réponses à voix haute
+
+In a conversation by voice, with one of Windows' voices.
+En conversation vocale, avec une des voix de Windows.
+
+End the conversation
+Terminer la conversation
+
+Turn the microphone on
+Activer le microphone
+
+Listening for you
+À votre écoute
+
+Microphone off
+Microphone coupé
+
+Talking…
+Parle…
+
+Say it, or type it
+Dites-le ou saisissez-le
+
+End ← Terminar
+Terminer
+
+Unmute
+Réactiver
+
+Allow
+Autoriser
+
+Until next time.
+À bientôt.
+
+Done.
+Fait.
+
+I can't hear you any more.
+Je ne vous entends plus.
+
+Nobody has said anything for a while, so I've closed the microphone.
+Personne ne parle depuis un moment, j’ai donc fermé le microphone.
+
+I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
+Ainsi, je ne comprends que de courtes commandes, comme « volume 40 » ou « open Paint ». Pour parler librement, voir « Comment il vous entend » dans Paramètres › Lumbi.
+
+To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
+Pour vous entendre, j’envoie ce que vous dites à {name}, qui peut facturer votre clé pour cela. Uniquement pendant que la conversation est ouverte, et je n’en garde rien. Cela vous convient-il ?
+
+On its free plan, Google may use it to improve its products.
+Avec son offre gratuite, Google peut l’utiliser pour améliorer ses produits.
+
+# (Who thinks for it.)
+
+It runs on this PC: nothing you ask leaves it.
+Il tourne sur ce PC : rien de ce que vous demandez n’en sort.
+
+What you ask goes to {name} by its own program, and uses up your plan.
+Vos demandes vont à {name} par son programme, sur votre forfait.
+
+What you ask goes to {name}, which charges it to your key.
+Ce que vous demandez part vers {name}, qui le facture à votre clé.
+
+the model it is set to
+le modèle réglé
+
+choose a model below
+choisissez un modèle ci-dessous
+
+Its model
+Son modèle
+
+Effort
+Effort
+
+Higher is slower.
+Plus haut, plus lent.
+
+None ← Nada
+Aucun
+
+Minimal
+Minimal
+
+Low
+Faible
+
+High ← Alto
+Élevé
+
+Very high
+Très élevé
+
+Maximum
+Maximum
+
+Asking which it has…
+Demande lesquels il a…
+
+Use “{typed}”
+Utiliser « {typed} »
+
+The one it is set to
+Celui qu’il a réglé
+
+And {more} more: type to find them.
+Et {more} de plus : saisissez pour les trouver.
+
+Choose an AI
+Choisir une IA
+
+For what Lumbi can't do by itself.
+Pour ce que Lumbi ne sait pas faire seul.
+
+An early version: it can get things wrong, above all by voice.
+Une version très précoce : elle peut se tromper, surtout à la voix.
+
+Alpha
+Alpha
+
+Voice
+Voix
+
+Talk with Lumbi, and cut in when you like.
+Parlez avec Lumbi, et interrompez-le quand vous voulez.
+
+Artificial intelligence
+Intelligence artificielle
+
+With your plan, by its own program
+Avec votre forfait, par son propre programme
+
+With a key, paid by use
+Avec une clé, payée à l’usage
+
+Looking which are connected…
+Recherche de celles qui sont connectées…
+
+Lumbi needs its own sign-in to {name}, once.
+Lumbi a besoin de sa propre connexion à {name}, une seule fois.
+
+Begin it in Settings › Lumbi.
+Lancez-la dans Paramètres › Lumbi.
+
+The one your PC already has is only looked at, to tell you its limits.
+Celle que votre PC a déjà est seulement consultée, pour vous indiquer ses limites.
+
+{name} for Lumbi
+{name} pour Lumbi
+
+the one on this PC
+celle de ce PC
+
+Open now
+Ouvrir maintenant
+
+Go to {to}
+Aller à {to}
+
+On this PC
+Sur ce PC
+
+Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
+Lumbi l’arrête s’il veut agir seul. Ce qui est dit peut rester dans son historique.
+
+There is a key already: use that one, or paste another.
+Une clé existe déjà : utilisez-la, ou collez-en une autre.
+
+Paste an ordinary key. Windows keeps it in its Credential Manager.
+Collez une clé ordinaire. Windows la garde dans son Gestionnaire d’identifiants.
+
+{name} thinks for Lumbi
+{name} réfléchit pour Lumbi
+
+Use it
+L’utiliser
+
+Type your answer
+Saisissez votre réponse
+
+Search the web for “{words}”? Google will see it.
+Chercher « {words} » sur le web ? Google le verra.
+
+Lock this PC?
+Verrouiller ce PC ?
+
+Turn {what} on?
+Activer {what} ?
+
+Turn {what} off?
+Désactiver {what} ?
+
+Choose which model of {name} thinks for me, in Settings › Lumbi.
+Choisissez le modèle de {name} qui réfléchit pour moi, dans Paramètres › Lumbi.
+
+I'll look it up for you.
+Je vais le chercher pour vous.
+
+For which day?
+Pour quel jour ?
+
+That was taking too many steps, and I've stopped. Ask me for it in parts.
+Cela demandait trop d’étapes, je l’ai arrêté. Demandez-le-moi par parties.
+
+That was taking too long, and I've stopped. Try again, or ask me for it in parts.
+Cela prenait trop de temps, je l’ai arrêté. Réessayez, ou demandez-le-moi par parties.
+
+Try again, or choose another AI or model in Settings › Lumbi.
+Réessayez, ou choisissez une autre IA ou un autre modèle dans Paramètres › Lumbi.
+
+Choose another in Settings › Lumbi.
+Choisissez-en un autre dans Paramètres › Lumbi.
+
+{name} has no key.
+{name} n’a pas de clé.
+
+Give it one in Settings › Lumbi.
+Donnez-lui-en une dans Paramètres › Lumbi.
+
+{name} doesn't accept its key, or that model isn't for it.
+{name} n’accepte pas sa clé, ou ce modèle n’est pas le sien.
+
+Change either in Settings › Lumbi.
+Changez l’un ou l’autre dans Paramètres › Lumbi.
+
+There is no credit left at {name}.
+Il ne reste plus de crédit chez {name}.
+
+Add some on its website, or choose another AI in Settings › Lumbi.
+Rechargez sur son site, ou choisissez une autre IA dans Paramètres › Lumbi.
+
+{name} doesn't have that model.
+{name} n’a pas ce modèle.
+
+{name} is too busy, or your limit was reached.
+{name} est saturé, ou votre limite est atteinte.
+
+Try later, or choose another AI in Settings › Lumbi.
+Réessayez plus tard, ou choisissez une autre IA dans Paramètres › Lumbi.
+
+{name} isn't running on this PC.
+{name} n’est pas ouvert sur ce PC.
+
+Open it and try again.
+Ouvrez-le et réessayez.
+
+I can't reach {name}.
+Je n’arrive pas à joindre {name}.
+
+Check the connection and try again.
+Vérifiez la connexion et réessayez.
+
+The command line of {name} isn't on this PC.
+La ligne de commande de {name} n’est pas sur ce PC.
+
+Install it and sign in to it once.
+Installez-la et connectez-vous-y une fois.
+
+{name} isn't signed in on this PC.
+{name} n’est pas connecté sur ce PC.
+
+Open it, sign in and try again.
+Ouvrez-le, connectez-vous et réessayez.
+
+{name} went for its own tools and not mine, so I stopped it.
+{name} a utilisé ses propres outils et non les miens, je l’ai donc arrêté.
+
+{name} didn't answer as it should.
+{name} n’a pas répondu comme il fallait.
+
+Continue
+Continuer
+
+What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
+Ce que j’ai trouvé n’était pas ce que j’attendais, je me suis arrêté. Amenez cette fenêtre au premier plan et réessayez.
+
+Flights
+Vols
+
+Where to?
+Où allez-vous ?
+
+There are three on Friday: the first leaves at 9:15.
+Il y en a trois vendredi : le premier part à 9 h 15.
+
+your AI
+votre IA
+
+Press Enter in {app}, with this written: “{holds}”?
+Appuyer sur Entrée dans {app}, avec ceci écrit : « {holds} » ?
+
+Press Enter in {app}?
+Appuyer sur Entrée dans {app} ?
+
+Press a key on “{name}” in {app}?
+Appuyer sur une touche de « {name} » dans {app} ?
+
+Type this in {app}: “{text}”?
+Saisir ceci dans {app} : « {text} » ?
+
+Click there in {app}? I can't tell what it does.
+Cliquer là dans {app} ? Je ne sais pas ce que cela fait.
+
+Press “{name}” in {app}?
+Appuyer sur « {name} » dans {app} ?
+
+Their picture, or the names in them, go to {name}. Off, it asks in each task.
+Leur image, ou leurs noms, vont à {name}. Sinon, il demande chaque fois.
+
+See your windows without asking
+Voir vos fenêtres sans demander
+
+Let it work without asking at each step
+Le laisser agir sans demander à chaque étape
+
+It always asks before sending, buying, deleting, installing or signing in.
+Il demande toujours avant d’envoyer, d’acheter, de supprimer, d’installer ou de se connecter.
+
+1 step
+1 étape
+
+{many} steps
+{many} étapes
+
+New chat
+Nouveau chat
+
+Chats
+Chats
+
+Esc to stop
+Échap pour arrêter
+
+Delete?
+Supprimer ?
+
+Delete chat
+Supprimer le chat
+
+Wait until Lumbi finishes
+Attendez que Lumbi ait fini
+
+There are no chats yet
+Aucun chat pour l’instant
+
+Delete all chats
+Supprimer tous les chats
+
+Press again to delete them all
+Appuyez encore pour tous les supprimer
+
+Your chats are kept on this PC. You can delete them from Lumbi's panel.
+Vos chats sont gardés sur ce PC. Vous pouvez les supprimer depuis le panneau de Lumbi.
+
+{before} steps before
+{before} étapes avant
+
+Add to it, or change it
+Ajoutez quelque chose, ou modifiez-le
+
+I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
+Je faisais la même chose en boucle, je me suis arrêté. Dites-moi une autre façon de faire.
+
+you said something else
+vous avez dit autre chose
+
+You add: “{words}”
+Vous ajoutez : « {words} »
+
+you took over
+vous avez repris la main
+
+there is none
+il n’y en a pas
+
+the window
+la fenêtre
+
+Waiting a moment
+J’attends un instant
+
+Asking you
+Je vous demande
+
+Seeing which windows are open
+Je regarde quelles fenêtres sont ouvertes
+
+Opening {name} on monitor {n}
+J’ouvre {name} sur l’écran {n}
+
+Bringing {app} to the front
+J’amène {app} au premier plan
+
+Taking {app} to monitor {n}
+J’envoie {app} sur l’écran {n}
+
+Putting {app} on the left half
+Je place {app} dans la moitié gauche
+
+Putting {app} on the right half
+Je place {app} dans la moitié droite
+
+Putting {app} on the top half
+Je place {app} dans la moitié haute
+
+Putting {app} on the bottom half
+Je place {app} dans la moitié basse
+
+Maximizing {app}
+J’agrandis {app}
+
+Restoring {app}
+Je restaure {app}
+
+Minimizing {app}
+Je réduis {app}
+
+{place}, monitor {n}
+{place}, écran {n}
+
+Looking at {app}
+Je regarde {app}
+
+Looking for “{words}”
+Je cherche « {words} »
+
+Waiting for “{words}”
+J’attends « {words} »
+
+Clicking in {app}
+Je clique dans {app}
+
+Opening the menu of “{what}”
+J’ouvre le menu de « {what} »
+
+Pointing at “{what}”
+Je montre « {what} »
+
+Going to “{what}”
+Je vais à « {what} »
+
+Pressing “{what}” in {app}
+J’appuie sur « {what} » dans {app}
+
+Dragging “{name}” to “{to}”
+Je fais glisser « {name} » vers « {to} »
+
+Dragging in {app}
+Je fais glisser dans {app}
+
+Writing “{text}”
+J’écris « {text} »
+
+Pressing Enter
+J’appuie sur Entrée
+
+Pressing a key
+J’appuie sur une touche
+
+Opening the search in {app}
+J’ouvre la recherche de {app}
+
+Selecting it all
+Je sélectionne tout
+
+Copying it
+Je copie
+
+Cutting it
+Je coupe
+
+Pasting it
+Je colle
+
+Undoing it
+J’annule
+
+Going to the address bar
+Je vais à la barre d’adresse
+
+Opening a tab
+J’ouvre un onglet
+
+Changing tabs
+Je change d’onglet
+
+Going back
+Je reviens en arrière
+
+Going forward
+J’avance
+
+Changing the zoom
+Je change le zoom
+
+Scrolling in {app}
+Je fais défiler {app}
+
+Sending it to {to}
+Je l’envoie à {to}
+
+Going to {name}
+Je vais à {name}
+
+Closing {name}
+Je ferme {name}
+
+Searching the web for “{words}”
+Je cherche « {words} » sur le web
+
+Setting the volume
+Je règle le volume
+
+Setting the brightness
+Je règle la luminosité
+
+Muting the sound
+Je coupe le son
+
+Unmuting the sound
+Je rétablis le son
+
+Turning Do not disturb on
+J’active Ne pas déranger
+
+Turning Do not disturb off
+Je désactive Ne pas déranger
+
+Turning {what} on
+J’active {what}
+
+Turning {what} off
+Je désactive {what}
+
+Playing
+Je lance la lecture
+
+Pausing
+Je mets en pause
+
+Changing songs
+Je change de morceau
+
+Taking a screenshot
+Je fais une capture d’écran
+
+Locking the PC
+Je verrouille le PC
+
+Showing the desktop
+J’affiche le bureau
+
+Starting a timer
+Je lance un minuteur
+
+Opening Windows' settings
+J’ouvre les paramètres de Windows
+
+it didn't come
+il n’est pas apparu
+
+not found
+introuvable
+
+it couldn't be done
+il n’a pas pu être fait
+
+May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
+Puis-je voir {app} ? Une image de cette fenêtre, ou les noms qui s’y trouvent, iront à {mind} pendant cette tâche. Si oui, appuyez sur « Autoriser une fois ».
+
+Send this to {to} in {app}: “{holds}”?
+Envoyer ceci à {to} dans {app} : « {holds} » ?
+
+Press “{name}” in {app}, with this written: “{holds}”?
+Appuyer sur « {name} » dans {app}, avec ceci écrit : « {holds} » ?
+
+Use a shortcut in {app}?
+Utiliser un raccourci dans {app} ?
+
+Turn the wheel over “{name}” in {app}? It may change what it is set to.
+Faire tourner la molette sur « {name} » dans {app} ? Cela peut changer son réglage.
+
+Drag “{name}” to “{to}” in {app}?
+Faire glisser « {name} » vers « {to} » dans {app} ?
+
+Drag that in {app}? It says it is for this: {what}.
+Faire glisser cela dans {app} ? Il indique que c’est pour : {what}.
+
+Click there in {app}? It says it is this: {what}.
+Cliquer là dans {app} ? Il indique que c’est : {what}.
+
+I'll be there in 5 minutes
+J’arrive dans 5 minutes
+
+Message @Ana
+Écrire à @Ana
+
+Friends
+Amis
+
+open Discord on monitor 2, find Ana and tell her: {message}
+Ouvrir Discord sur l’écran 2, trouver Ana et lui dire : {message}
+
+Open Discord
+Ouvrir Discord
+
+Take it to monitor 2
+Le mettre sur l’écran 2
+
+Find Ana
+Trouver Ana
+
+Write the message
+Écrire le message
+
+Discord is on monitor 2, and I've told Ana.
+Discord est sur l’écran 2, et Ana a été prévenue.
+
+You took over, so I've paused.
+Vous avez repris la main, je me suis arrêté.
+
+# ---- What is new in a version
+
+What's new in lumbak {version}
+Nouveautés de lumbak {version}
+
+What's new
+Nouveautés
+
+What this version brings, and all that has changed.
+Ce qu’apporte cette version, et tout ce qui a changé.
+
+See
+Voir
+
+Highlights
+En bref
+
+All changes
+Tous les changements
+
+Got it
+Compris
+
+See it in Settings
+Voir dans Paramètres
+
+See it on GitHub
+Voir sur GitHub
+
+Passwords
+Mots de passe
+
+Your Bitwarden, in the quick settings
+Votre Bitwarden, dans les paramètres rapides
+
+Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
+Trouvez et copiez un identifiant, un mot de passe ou un code, et créez de nouveaux mots de passe sûrs. Il s’ouvre avec Windows Hello et peut rester à l’écran sous forme de carte.
+
+All your windows at a glance, with Win + Tab
+Toutes vos fenêtres d’un coup d’œil, avec Win + Tab
+
+Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
+Chacune vole à sa place. Saisissez pour trouver celle que vous voulez, ou passez à un autre bureau : ils sont tous en bas, en petit.
+
+New mail tells you who and what
+Le nouveau e-mail vous dit de qui il vient et de quoi il parle
+
+Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
+Lisez-le, archivez-le ou supprimez-le depuis sa notification. Et s’il contient un code de connexion, vous le voyez en grand sur la barre, avec un bouton pour le copier.
+
+Eleven new templates for the Start menu
+Onze nouveaux modèles pour le menu Démarrer
+
+From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
+D’une colonne étroite à une aussi large que l’écran. Faites glisser vos applications pour les ranger, et posez-en une sur une autre pour créer un dossier.
+
+What is left of each of your AI plans
+Ce qu’il vous reste de chaque forfait d’IA
+
+Connect the AIs you use on a page of their own, with more than one account of each if you have them.
+Connectez les IA que vous utilisez sur une page à part, avec plusieurs comptes pour chacune si vous en avez.
+
+Yours from the first minute
+Vos réglages dès la première minute
+
+The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
+Les applications épinglées à la barre des tâches de Windows vous suivent, dans le même ordre. Épinglez aussi des fichiers et des dossiers, et emportez votre configuration sur un autre PC dans un fichier.
+
+Bookshop
+Librairie
+
+Town library
+Bibliothèque
+
+Master password
+Mot de passe maître
+
+Open with Windows Hello
+Ouvrir avec Windows Hello
+
+Search
+Rechercher
+
+Password copied
+Mot de passe copié
+
+Password
+Mot de passe
+
+Code
+Code
+
+lumbak is not affiliated with Bitwarden.
+lumbak n’est pas affilié à Bitwarden.
+
+Trip to Lisbon
+Voyage à Lisbonne
+
+Meeting notes
+Notes de réunion
+
+Budget
+Budget
+
+Desktop {number}
+Bureau {number}
+
+2 new messages
+2 nouveaux e-mails
+
+Lunch on Friday?
+Déjeuner vendredi ?
+
+Your sign-in code
+Votre code de connexion
+
+Travel
+Voyages
+
+Photos
+Photos
+
+Personal
+Perso
+
+72% left
+Reste 72 %
+
+31% left
+Reste 31 %
+
+88% left
+Reste 88 %
+
+Camera
+Appareil photo
+
+Maps
+Plans
+
+New
+Nouveau
+
+Improved
+Amélioré
+
+Fixed
+Corrigé
+
+Colors
+Couleurs
+
+The last option you changed made lumbak fail, so it has been undone
+La dernière option modifiée faisait échouer lumbak, elle a donc été annulée.
+
+Everything else is as you had it.
+Le reste est comme avant.
+
+lumbak kept failing and has started with its basic options
+lumbak échouait sans cesse et a démarré avec ses options de base.
+
+Yours are still saved: they come back the next time it starts, unless you change something in Settings.
+Les vôtres sont toujours enregistrées : elles reviennent au prochain démarrage, sauf si vous modifiez quelque chose dans Paramètres.
+
+OK
+OK
+
+# ---- The settings' pages and their search
+
+The background, the accent, the corners and the font.
+Le fond, l’accent, les coins et la police.
+
+Bar and apps
+Barre et applications
+
+Where it is, when it shows and what is on it.
+Où il se trouve, quand il s’affiche et ce qu’il contient.
+
+How new ones come, and where they stay.
+Comment arrivent les nouvelles, et où elles restent.
+
+Clock and tray
+Horloge et icônes
+
+The time, the calendar and the status panel.
+L’heure, le calendrier et le panneau d’état.
+
+Menus and assistant
+Menus et assistant
+
+Results
+Résultats
+
+Enter opens the first one, Esc goes back.
+Entrée ouvre le premier, Échap revient en arrière.
+
+Search settings
+Rechercher un paramètre
+
+Nothing by that name
+Rien avec ce nom
+
+Try another word.
+Essayez un autre mot.
+
+Position
+Position
+
+Screens
+Écrans
+
+Tray
+Zone de notification
+
+This look doesn't show the music on the bar.
+Ce style n’affiche pas la musique sur la barre.
+
+Show new ones
+Afficher les nouvelles
+
+They come out of the bar for a few seconds.
+Elles sortent de la barre quelques secondes.
+
+Over full-screen apps too
+Aussi au-dessus des applications en plein écran
+
+With this look, new ones come as Windows' own banners.
+Avec ce style, les nouvelles arrivent sous forme de bannières Windows.
+
+Where they are
+Où elles se trouvent
+
+When the PC starts
+Au démarrage du PC
+
+Bring back the apps you had open
+Rétablir les applications ouvertes
+
+It asks you first. Only which apps and where they were is saved.
+Demande d’abord. Seules les applications et leur place sont enregistrées.
+
+General
+Général
+
+Version and updates
+Version et mises à jour
+
+Win+N opens them there too.
+Win+N les ouvre aussi là.
+
+# ---- The mail, in the quick settings
+
+Your last messages and how many are unread.
+Vos derniers messages, et combien sont non lus.
+
+Mail
+E-mail
+
+Mailboxes
+Boîtes e-mail
+
+Add a mailbox
+Ajouter une boîte
+
+No date
+Sans date
+
+(No subject)
+(Sans objet)
+
+Today
+Aujourd’hui
+
+Password refused. Click here to paste a new one.
+Mot de passe refusé. Cliquez ici pour en coller un nouveau.
+
+Last read at {time}
+Dernière lecture : {time}
+
+Not read yet
+Pas encore lu
+
+That isn't a whole address. Write it like name@example.com.
+Cette adresse est incomplète. Saisissez-la comme nom@example.com.
+
+That isn't the name of a server. Write it like imap.example.com.
+Ce n’est pas le nom d’un serveur. Saisissez-le comme imap.example.com.
+
+Outlook, Hotmail and Microsoft 365 can't be added yet: they only let in programs registered with Microsoft.
+Outlook, Hotmail et Microsoft 365 ne peuvent pas encore être ajoutés : ils n’acceptent que les programmes enregistrés auprès de Microsoft.
+
+Microsoft wants you to sign in again. Click here.
+Microsoft demande de vous reconnecter. Cliquez ici.
+
+The sign-in with Microsoft is over. Sign in again.
+La connexion avec Microsoft a expiré. Reconnectez-vous.
+
+Microsoft gave no permission. If you didn't say no, your organization may have to approve lumbak first.
+Microsoft n’a pas donné l’autorisation. Si vous n’avez pas refusé, votre organisation doit peut-être d’abord approuver lumbak.
+
+The mailbox didn't open. Check that IMAP is on in it, and that you signed in with this same address.
+La boîte n’a pas pu s’ouvrir. Vérifiez que IMAP y est activé, et que vous vous êtes connecté avec cette même adresse.
+
+You sign in on Microsoft's page, in your browser. First turn on IMAP in Outlook on the web: Settings > Mail > Forwarding and IMAP.
+Vous vous connectez sur la page de Microsoft, dans votre navigateur. Activez d’abord IMAP dans Outlook sur le web : Paramètres > Courrier > Transfert et IMAP.
+
+You sign in on Microsoft's page, in your browser. Your organization may have to approve lumbak first.
+Vous vous connectez sur la page de Microsoft, dans votre navigateur. Votre organisation doit peut-être d’abord approuver lumbak.
+
+Sign in with Microsoft
+Se connecter avec Microsoft
+
+Waiting for Microsoft…
+En attente de Microsoft…
+
+Done. You can close this page and go back to lumbak.
+Terminé. Vous pouvez fermer cette page et revenir à lumbak.
+
+Microsoft didn't let lumbak in. Close this page and go back to lumbak to see why.
+Microsoft n’a pas laissé entrer lumbak. Fermez cette page et revenez à lumbak pour voir pourquoi.
+
+lumbak didn't find its server. Write it here: your provider's help has it, as IMAP.
+lumbak n’a pas trouvé son serveur. Saisissez-le ici : l’aide de votre fournisseur l’indique, au format IMAP.
+
+Its server doesn't answer. Check your connection and try again.
+Son serveur ne répond pas. Vérifiez votre connexion et réessayez.
+
+The server couldn't prove who it is, so your password wasn't sent. Check its name, or try on another network.
+Le serveur n’a pas pu prouver son identité, donc votre mot de passe n’a pas été envoyé. Vérifiez son nom, ou essayez sur un autre réseau.
+
+The address or the password was refused. Paste it again, or make a new one.
+L’adresse ou le mot de passe a été refusé. Collez-le à nouveau, ou créez-en un autre.
+
+Its server is busy. Try again in a few minutes.
+Son serveur est occupé. Réessayez dans quelques minutes.
+
+Its server answered something lumbak doesn't understand. Try again later.
+Son serveur a répondu quelque chose que lumbak ne comprend pas. Réessayez plus tard.
+
+Windows didn't keep what opens the mailbox. Try again.
+Windows n’a pas conservé ce qui ouvre la boîte. Réessayez.
+
+Unread
+Non lus
+
+{} can't be read
+{} ne peut pas être lu
+
+{} mailboxes can't be read
+{} boîtes ne peuvent pas être lues
+
+You have read them all.
+Vous les avez tous lus.
+
+There are no messages.
+Aucun message.
+
+And {more} more unread, on its page
+Et {more} autres non lus, sur sa page
+
+Press again to take it away, and its password with it.
+Appuyez encore pour la retirer, avec son mot de passe.
+
+Windows kept its password: delete it in Windows' Credential Manager.
+Windows a gardé son mot de passe : supprimez-le dans le Gestionnaire d’identifiants de Windows.
+
+See your last messages here
+Voyez ici vos derniers messages
+
+lumbak only reads, and changes nothing. The password stays in Windows, on this PC.
+lumbak ne fait que lire, et ne modifie rien. Le mot de passe reste dans Windows, sur ce PC.
+
+Message
+Message
+
+To {}
+À {}
+
+Its server wouldn't do that. Do it in the mailbox's own page.
+Son serveur n’a pas voulu le faire. Faites-le depuis la page de votre boîte.
+
+Attachments
+Pièces jointes
+
+No name
+Sans nom
+
+Try again
+Réessayer
+
+The message is too long to tell all it has.
+Le message est trop long pour tout afficher.
+
+There is no text in this message that can be shown here.
+Ce message ne contient aucun texte pouvant être affiché ici.
+
+The message goes on, but no more of it is shown here.
+Le message se poursuit, mais la suite n’est pas affichée ici.
+
+This message isn't in the mailbox any more.
+Ce message n’est plus dans la boîte.
+
+{name} asks for a password made only for lumbak. Create it on its page and paste it here.
+{name} demande un mot de passe créé uniquement pour lumbak. Créez-le sur sa page et collez-le ici.
+
+It is your usual {name} password. First let other programs read your mail: its page says how.
+C’est votre mot de passe habituel de {name}. Autorisez d’abord d’autres programmes à lire votre courrier : sa page indique comment faire.
+
+Open the page again
+Rouvrir la page
+
+Open the {name} page
+Ouvrir la page de {name}
+
+lumbak will look for its server.
+lumbak va chercher son serveur.
+
+Connecting…
+Connexion…
+
+Your e-mail address
+Votre adresse e-mail
+
+Its server, like imap.example.com
+Son serveur, comme imap.example.com
+
+Paste the password here
+Collez le mot de passe ici
+
+Font
+Police
+
+Of the bar, its panels and these settings. Segoe UI is Windows' own.
+De la barre, des panneaux et des paramètres. Segoe UI est à Windows.
+
+Theme
+Thème
+
+Darkness
+Obscurité
+
+What it shows
+Ce qu’il affiche
+
+The first is the theme's own.
+Le premier est celui du thème.
+
+Unlock the taskbar
+Déverrouiller la barre des tâches
+
+Choose
+Choisir
+
+Weak signal
+Signal faible
+
+Good signal
+Bon signal
+
+Excellent signal
+Signal excellent
+
+No Internet
+Pas d’Internet
+
+Nothing connected
+Rien de connecté
+
+{first}, {second} and {more} more
+{first}, {second} et {more} de plus
+
+charging
+en charge
+
+plugged in
+branché
+
+Nothing new
+Rien de nouveau
+
+1 note
+1 note
+
+{many} notes
+{many} notes
+
+# ---- What a wide tile says under its name: switches and Windows' pages
+
+On · only alarms and priority
+Activé · alarmes et priorité seulement
+
+Off · all notifications show
+Désactivé · toutes les notifications s’affichent
+
+Hides notification pop-ups
+Masque les bulles de notification
+
+Fewer alerts
+Moins d’alertes
+
+On · Windows and apps in dark
+Activé · Windows et applications en sombre
+
+Off · Windows and apps in light
+Désactivé · Windows et applications en clair
+
+Dark colours for Windows and apps
+Couleurs sombres pour Windows et les applications
+
+Dark colours
+Couleurs sombres
+
+On · the screen stays on
+Activé · l’écran reste allumé
+
+Off · sleeps as usual
+Désactivé · veille normale
+
+Warmer colours, easier at night
+Couleurs plus chaudes, plus agréables la nuit
+
+Warm colours
+Couleurs chaudes
+
+Makes the battery last longer
+Prolonge l’autonomie de la batterie
+
+Uses less
+Économise
+
+{n}% battery · saves power
+{n}% batterie · économie d’énergie
+
+Turns Wi-Fi and Bluetooth off
+Désactive le Wi-Fi et le Bluetooth
+
+Radios off
+Radios coupées
+
+Shares your Internet over Wi-Fi
+Partage votre Internet par Wi-Fi
+
+For sharing
+Partage
+
+Part of the screen · Win+Shift+S
+Une partie de l’écran · Win+Maj+S
+
+Click a colour, copy its code
+Cliquez une couleur, copiez son code
+
+Copies code
+Copie le code
+
+Your screen on a TV · Win+K
+Votre écran sur une télé · Win+K
+
+Duplicate or extend · Win+P
+Dupliquer ou étendre · Win+P
+
+Text size, contrast, zoom · Win+U
+Taille du texte, contraste, zoom · Win+U
+
+Text, zoom
+Texte, zoom
+
+Live captions · Win+Ctrl+L
+Sous-titres en direct · Win+Ctrl+L
+
+Send to your phone and nearby PCs
+Envoyer au téléphone et aux PC proches
+
+To nearby PCs
+PC proches
+
+Liquid bends what is behind at its edges and glows with its colors.
+Liquide courbe ce qui se trouve derrière ses bords et brille de ses couleurs.
+
+Light that follows the mouse
+Lumière qui suit la souris
+
+With Liquid, the edge also shines where you point.
+Avec Liquide, le bord brille aussi là où vous pointez.
+
+Edit the menu
+Modifier le menu
+
+Apps
+Applications
+
+Files
+Fichiers
+
+Memory, disk
+Mémoire, disque
+
+As you left it
+Comme vous l’avez laissé
+
+lumbak's own menu
+Le menu de lumbak
+
+Apps, calendar and music
+Applications, calendrier et musique
+
+Your apps and the day
+Vos applications et la journée
+
+All apps, files and folders
+Toutes les applications, fichiers et dossiers
+
+Calendar, to do and notifications
+Calendrier, tâches et notifications
+
+To do, files and folders
+Tâches, fichiers et dossiers
+
+A timer, to do and music
+Minuteur, tâches et musique
+
+Music and volume
+Musique et volume
+
+Load, volume, disk and peripherals
+Charge, volume, disque et périphériques
+
+AI usage, load and files
+Utilisation de l’IA, charge et fichiers
+
+Compact
+Compact
+
+Column
+Colonne
+
+Launcher
+Lanceur
+
+Planner
+Planificateur
+
+Study
+Étude
+
+Games
+Jeux
+
+Dashboard
+Tableau de bord
+
+Panorama
+Panorama
+
+Your apps and nothing else
+Vos applications, et rien d’autre
+
+Small: apps, the day and the week
+Petit : applications, la journée et la semaine
+
+Narrow, with all the apps in a list
+Étroit, avec toutes les applications en liste
+
+All the apps, side by side
+Toutes les applications, côte à côte
+
+Recent files and your folders
+Fichiers récents et vos dossiers
+
+The month, to do and notifications
+Le mois, les tâches et les notifications
+
+A timer, to do and your files
+Minuteur, tâches et vos fichiers
+
+The song and how loud each app is
+Le morceau et le volume de chaque application
+
+Load, volume and peripherals
+Charge, volume et périphériques
+
+Wide, with a bit of everything
+Large, avec un peu de tout
+
+Low and very wide
+Bas et très large
+
+Blur
+Flou
+
+How blurred what is behind looks.
+Le degré de flou de ce qui se trouve derrière.
+
+Esc or the right button leaves it.
+Échap ou le bouton droit le ferme.
+
+Edit quick settings
+Modifier les paramètres rapides
+
+Next message
+Message suivant
+
+Previous message
+Message précédent
+
+Mark as read
+Marquer comme lu
+
+Mark as unread
+Marquer comme non lu
+
+Archive
+Archiver
+
+# ---- What came later
+
+1 notification
+1 notification
+
+On
+Activé
+
+Off
+Désactivé
+
+No providers
+Aucune IA
+
+None found
+Aucun
+
+The master password isn't kept: it is only asked for to open your vault.
+Le mot de passe principal n’est pas conservé : il n’est demandé que pour ouvrir votre coffre.
+
+If at work you open Bitwarden with your company's account, like Microsoft's (SSO).
+Si au travail vous ouvrez Bitwarden avec le compte de votre entreprise, comme celui de Microsoft (SSO).
+
+Sign in with your company
+Se connecter avec votre entreprise
+
+Bitwarden wants you to sign in again. Until then your passwords go on opening here, as they were.
+Bitwarden demande de vous reconnecter. D’ici là, vos mots de passe continuent de s’ouvrir ici comme avant.
+
+Signing in…
+Connexion…
+
+Your company let you in. Your vault is being brought.
+Votre entreprise vous a laissé entrer. Votre coffre est en cours de récupération.
+
+Go on in your browser
+Continuez dans votre navigateur
+
+Sign in there with your company's account. When you finish, this goes on by itself. If you close it, it waits for you.
+Connectez-vous là-bas avec le compte de votre entreprise. Une fois terminé, la suite se fait seule. Si vous la fermez, elle vous attend.
+
+Opening…
+Ouverture…
+
+Yes, it was me
+Oui, c’était moi
+
+Your company let you in. Now your master password, which opens the vault. It isn't kept or sent.
+Votre entreprise vous a laissé entrer. Saisissez maintenant votre mot de passe principal, celui qui ouvre le coffre. Il n’est ni conservé ni envoyé.
+
+This is longer than Bitwarden takes.
+C’est plus long que ce que Bitwarden accepte.
+
+It needs a name.
+Il faut un nom.
+
+That's more than can be kept in one. Take some away.
+Il y en a plus que ce qui peut tenir dans un seul. Retirez-en.
+
+No codes come out of this. Paste the key, or the address that starts with otpauth://
+Aucun code n’en sort. Collez la clé, ou l’adresse qui commence par otpauth://
+
+Write the month as a number, from 1 to 12.
+Saisissez le mois en chiffre, de 1 à 12.
+
+Leave without saving? What you changed will be lost.
+Quitter sans enregistrer ? Vos modifications seront perdues.
+
+Leave without saving? What you wrote will be lost.
+Quitter sans enregistrer ? Ce que vous avez saisi sera perdu.
+
+This was changed somewhere else too, so nothing was saved yet. Both changes are together here: look at them and save.
+Ceci a aussi été modifié ailleurs, donc rien n’est encore enregistré. Les deux modifications sont réunies ici : regardez-les et enregistrez.
+
+This was changed somewhere else too, so nothing was saved yet. Under each field is what Bitwarden has now. Save to keep yours.
+Ceci a aussi été modifié ailleurs, donc rien n’est encore enregistré. Sous chaque champ, la valeur actuelle de Bitwarden. Enregistrez pour garder la vôtre.
+
+This isn't in your vault any more. You can save what you wrote as a new one.
+Ceci n’est plus dans votre coffre. Vous pouvez enregistrer ce que vous avez saisi comme nouvel élément.
+
+This one asks for the master password again.
+Celui-ci demande à nouveau le mot de passe principal.
+
+Bitwarden doesn't answer, so nothing was saved. What you wrote stays here: try again.
+Bitwarden ne répond pas, donc rien n’a été enregistré. Ce que vous avez saisi reste ici : réessayez.
+
+Bitwarden asks to wait a minute, and nothing was saved. What you wrote stays here.
+Bitwarden demande d’attendre une minute, et rien n’a été enregistré. Ce que vous avez saisi reste ici.
+
+Your vault is about to lock, and what isn't saved goes with it.
+Votre coffre va se verrouiller, et ce qui n’est pas enregistré sera perdu avec lui.
+
+Don't save
+Ne pas enregistrer
+
+Keep writing
+Continuer la saisie
+
+Save as new
+Enregistrer comme nouveau
+
+Save
+Enregistrer
+
+Use that one
+Utiliser celui-ci
+
+The websites changed in Bitwarden too
+Les sites ont aussi changé dans Bitwarden
+
+These changed in Bitwarden too
+Ceux-ci ont aussi changé dans Bitwarden
+
+In Bitwarden it's now another one
+Dans Bitwarden, c’est maintenant un autre
+
+In Bitwarden it's now empty
+Dans Bitwarden, c’est maintenant vide
+
+In Bitwarden now: 
+Dans Bitwarden maintenant :
+
+One made for you
+Un créé pour vous
+
+Name
+Nom
+
+Its key, or an otpauth:// address
+Sa clé, ou une adresse otpauth://
+
+Website
+Site web
+
+Add a website
+Ajouter un site web
+
+What it is called
+Son nom
+
+What it says
+Contenu
+
+Add a field
+Ajouter un champ
+
+Text
+Texte
+
+Yes or no
+Oui ou non
+
+No folder
+Aucun dossier
+
+Favourite
+Favori
+
+Ask for the master password again
+Redemander le mot de passe principal
+
+Field
+Champ
+
+Longer
+Plus long
+
+Shorter
+Plus court
+
+One more
+Un de plus
+
+One less
+Un de moins
+
+Passphrase
+Phrase de passe
+
+Username
+Nom d’utilisateur
+
+Write your address, and each site gets one of its own that still reaches you.
+Saisissez votre adresse : chaque site aura la sienne, qui vous parviendra toujours.
+
+Write a domain of yours that takes the mail of any name.
+Saisissez un domaine à vous qui reçoit le courrier de n’importe quel nom.
+
+Windows gives nothing random now. Try again.
+Windows ne fournit plus rien d’aléatoire. Réessayez.
+
+Another one
+Un autre
+
+Digits, at least
+Chiffres, au moins
+
+Symbols, at least
+Symboles, au moins
+
+Leave out 0 O 1 l I
+Sans 0 O 1 l I
+
+Words
+Mots
+
+Capitals
+Majuscules
+
+A digit in it
+Un chiffre dedans
+
+A word
+Un mot
+
+Your e-mail
+Votre e-mail
+
+Your domain
+Votre domaine
+
+Digits after it
+Chiffres après
+
+Weak: make it longer
+Faible : allongez-le
+
+Fair: longer is better
+Correct : plus long, c’est mieux
+
+Strong
+Fort
+
+Very strong
+Très fort
+
+Cut
+Couper
+
+Paste
+Coller
+
+Select all
+Tout sélectionner
+
+Show
+Afficher
+
+Make a password…
+Créer un mot de passe…
+
+Remove this website
+Retirer ce site web
+
+Remove this field
+Retirer ce champ
+
+Copy user
+Copier le nom d’utilisateur
+
+Copy password
+Copier le mot de passe
+
+Copy code
+Copier le code
+
+Copy “
+Copier «
+
+”
+»
+
+Copy notes
+Copier les notes
+
+Take out of the bin
+Sortir de la corbeille
+
+Edit
+Modifier
+
+Take out of favourites
+Retirer des favoris
+
+Add to favourites
+Ajouter aux favoris
+
+Move to a folder…
+Déplacer vers un dossier…
+
+Move to the bin
+Mettre à la corbeille
+
+Open the website
+Ouvrir le site web
+
+Open 
+Ouvrir
+
+Show details
+Voir les détails
+
+In the bin
+Dans la corbeille
+
+Back from the bin
+Sorti de la corbeille
+
+Moved
+Déplacé
+
+In your favourites
+Dans vos favoris
+
+Not a favourite any more
+Ce n’est plus un favori
+
+Folder made
+Dossier créé
+
+Folder renamed
+Dossier renommé
+
+Login
+Identifiant
+
+Card
+Carte
+
+Identity
+Identité
+
+Note
+Note
+
+Create
+Créer
+
+New folder
+Nouveau dossier
+
+Its passkey stays as it is. Only your browser can use it.
+Sa clé d’accès reste telle quelle. Seul votre navigateur peut l’utiliser.
+
+It has a file, which stays as it is. Open it in Bitwarden.
+Il contient un fichier, qui reste tel quel. Ouvrez-le dans Bitwarden.
+
+It has {n} files, which stay as they are. Open them in Bitwarden.
+Il contient {n} fichiers, qui restent tels quels. Ouvrez-les dans Bitwarden.
+
+Some of its fields can only be changed in Bitwarden. They stay as they are.
+Certains de ses champs ne peuvent être modifiés que dans Bitwarden. Ils restent tels quels.
+
+Bin ({many})
+Corbeille ({many})
+
+It is in the bin. To delete it for good, or to empty the bin, go to Bitwarden's app or website.
+Il est dans la corbeille. Pour le supprimer définitivement, ou vider la corbeille, rendez-vous dans l’app ou sur le site de Bitwarden.
+
+SSH keys are made and changed in Bitwarden's app or website.
+Les clés SSH se créent et se modifient dans l’app ou sur le site de Bitwarden.
+
+Bitwarden keeps this one in a newer way. It can be changed in its app or website.
+Bitwarden conserve celui-ci d’une façon plus récente. Il peut être modifié dans son app ou sur son site.
+
+Your organisation lets you see it, but not change it.
+Votre organisation vous permet de le voir, mais pas de le modifier.
+
+It has something lumbak doesn't know how to keep, so it isn't changed here. Use Bitwarden's app or website.
+Il contient quelque chose que lumbak ne sait pas conserver, donc il n’est pas modifié ici. Utilisez l’app ou le site de Bitwarden.
+
+Take it out of the bin
+Le sortir de la corbeille
+
+Search by name, user or website
+Chercher un nom ou un site web
+
+Your server, like vault.example.com
+Votre serveur : vault.example.com
+
+The code
+Le code
+
+Your domain, like example.com
+Votre domaine, comme example.com
+
+The address or the master password isn't that one.
+L’adresse ou le mot de passe principal ne correspond pas.
+
+That's not it
+Ce n’est pas celui-là
+
+That isn't the name of a server. Write it like vault.example.com.
+Ce n’est pas le nom d’un serveur. Saisissez-le comme vault.example.com.
+
+Bitwarden doesn't answer. Check your connection and try again.
+Bitwarden ne répond pas. Vérifiez votre connexion et réessayez.
+
+Bitwarden asks to wait a minute.
+Bitwarden demande d’attendre une minute.
+
+Bitwarden has changed something. Your copy still opens; look for an update of lumbak.
+Bitwarden a changé quelque chose. Votre copie s’ouvre encore ; cherchez une mise à jour de lumbak.
+
+Bitwarden has changed something. Look for an update of lumbak.
+Bitwarden a changé quelque chose. Cherchez une mise à jour de lumbak.
+
+This account has no master password, and without it lumbak can't open the vault. If you can set one on Bitwarden's page, do it and try again.
+Ce compte n’a pas de mot de passe principal, et sans lui lumbak ne peut pas ouvrir le coffre. Si vous pouvez en définir un sur la page de Bitwarden, faites-le et réessayez.
+
+This account has no master password: it opens on the devices your company trusts, and lumbak can't open those yet.
+Ce compte n’a pas de mot de passe principal : il s’ouvre sur les appareils approuvés par votre entreprise, et lumbak ne peut pas encore les ouvrir.
+
+This account has no master password: your company keeps its key (Key Connector), and lumbak can't open those yet.
+Ce compte n’a pas de mot de passe principal : votre entreprise conserve sa clé (Key Connector), et lumbak ne peut pas encore les ouvrir.
+
+This account isn't signed in to with a password, but through your company.
+On ne se connecte pas à ce compte avec un mot de passe, mais par votre entreprise.
+
+On your company's page you signed in with another account. Try again with this one.
+Sur la page de votre entreprise, vous vous êtes connecté avec un autre compte. Réessayez avec celui-ci.
+
+Your company's page didn't let lumbak in. Try again, or ask whoever runs your Bitwarden.
+La page de votre entreprise n’a pas laissé entrer lumbak. Réessayez, ou demandez à la personne qui gère votre Bitwarden.
+
+Too long went by, and it isn't waited for any more. Start again.
+Trop de temps s’est écoulé, on n’attend plus. Recommencez.
+
+Other programs have what the browser comes back by (ports 8065 to 8070). Close one of them and try again.
+D’autres programmes occupent les ports par lesquels revient le navigateur (ports 8065 à 8070). Fermez-en un et réessayez.
+
+Windows Hello wasn't turned on. You can try again.
+Windows Hello n’a pas été activé. Vous pouvez réessayer.
+
+Bitwarden no longer protects your password as it did. If you changed your account's security yourself, write it again to go on. If not, don't.
+Bitwarden ne protège plus votre mot de passe comme avant. Si vous avez vous-même modifié la sécurité de votre compte, saisissez-le à nouveau pour continuer. Sinon, ne le faites pas.
+
+Windows Hello didn't open it. Write your master password.
+Windows Hello ne l’a pas ouvert. Saisissez votre mot de passe principal.
+
+What is kept on this PC doesn't open. Forget it and connect it again.
+Ce qui est conservé sur ce PC ne s’ouvre pas. Oubliez-le et reconnectez-le.
+
+That account is here already. Go back and open it.
+Ce compte est déjà là. Revenez en arrière et ouvrez-le.
+
+Windows doesn't tell lumbak yet when it locks, so nothing is opened. Try again in a moment.
+Windows n’indique pas encore à lumbak quand il se verrouille, donc rien n’est ouvert. Réessayez dans un instant.
+
+This was changed somewhere else, so nothing was saved. Look at it as it is now.
+Ceci a été modifié ailleurs, donc rien n’a été enregistré. Regardez-le tel qu’il est maintenant.
+
+This can't be edited here. Nothing was changed.
+Ceci ne peut pas être modifié ici. Rien n’a été changé.
+
+Bitwarden doesn't take it like this. Nothing was saved.
+Bitwarden ne l’accepte pas ainsi. Rien n’a été enregistré.
+
+This isn't in your vault any more.
+Ceci n’est plus dans votre coffre.
+
+Bitwarden didn't answer, and it may be saved or not. Save it again when there is a connection.
+Bitwarden n’a pas répondu, et cela a peut-être été enregistré ou non. Enregistrez à nouveau lorsque la connexion sera rétablie.
+
+Bitwarden wants you to sign in again first.
+Bitwarden demande d’abord de vous reconnecter.
+
+Write your master password first.
+Saisissez d’abord votre mot de passe principal.
+
+today
+aujourd’hui
+
+yesterday
+hier
+
+As it was {day}, {time}
+Tel qu’il était {day}, {time}
+
+Updated {day}, {time}
+Mis à jour {day}, {time}
+
+Cardholder
+Titulaire
+
+User
+Utilisateur
+
+Code key
+Clé des codes
+
+Number
+Numéro
+
+Expiry month
+Mois d’expiration
+
+Expiry year
+Année d’expiration
+
+Security code
+Code de sécurité
+
+Brand
+Marque
+
+First name
+Prénom
+
+Middle name
+Deuxième prénom
+
+Last name
+Nom
+
+Company
+Entreprise
+
+E-mail
+E-mail
+
+Phone
+Téléphone
+
+Address
+Adresse
+
+Address 2
+Adresse 2
+
+Address 3
+Adresse 3
+
+City
+Ville
+
+State
+Région
+
+Postal code
+Code postal
+
+Country
+Pays
+
+Social security number
+Numéro de sécurité sociale
+
+Passport number
+Numéro de passeport
+
+Licence number
+Numéro de permis
+
+Private key
+Clé privée
+
+Public key
+Clé publique
+
+Fingerprint
+Empreinte
+
+User copied
+Utilisateur copié
+
+Code copied
+Code copié
+
+Updating…
+Mise à jour…
+
+{name} is locked
+{name} est verrouillé
+
+Sign in to {name} again
+Reconnectez-vous à {name}
+
+Open it with Windows Hello next time?
+L’ouvrir avec Windows Hello la prochaine fois ?
+
+Not now
+Pas maintenant
+
+There is nothing in it.
+Il n’y a rien dedans.
+
+There is nothing here.
+Il n’y a rien ici.
+
+Nothing is found.
+Aucun résultat.
+
+New “{query}”
+Créer « {query} »
+
+Used lately
+Utilisés récemment
+
+Favourites
+Favoris
+
+Can't be read here
+Illisible ici
+
+Find and copy your passwords here
+Trouvez et copiez vos mots de passe ici
+
+Your vault only changes when you press Save.
+Votre coffre ne change qu’après avoir cliqué sur Enregistrer.
+
+lumbak can't do your second step. Use your API key: it is on Bitwarden's page, in Settings, Security, Keys.
+lumbak ne peut pas faire votre deuxième étape. Utilisez votre clé d’API : elle se trouve sur la page de Bitwarden, dans Paramètres, Sécurité, Clés.
+
+We've asked Bitwarden to mail you a code.
+Nous avons demandé à Bitwarden de vous envoyer un code par e-mail.
+
+Bitwarden doesn't know this PC yet and has mailed you a code.
+Bitwarden ne connaît pas encore ce PC et vous a envoyé un code par e-mail.
+
+Touch your YubiKey.
+Touchez votre YubiKey.
+
+Write the code of your authenticator app.
+Saisissez le code de votre application d’authentification.
+
+Open Bitwarden's page
+Ouvrir la page de Bitwarden
+
+Looking…
+Recherche…
+
+My server
+Mon serveur
+
+SSH key
+Clé SSH
+
+It has a passkey, which only your browser can use.
+Il contient une clé d’accès, que seul votre navigateur peut utiliser.
+
+It has files, which you can open in Bitwarden.
+Il contient des fichiers, que vous pouvez ouvrir dans Bitwarden.
+
+Locked
+Verrouillé
+
+Press again to forget it
+Appuyez encore pour l’oublier
+
+Forget it on this PC
+L’oublier sur ce PC
+
+Connect another one
+Connecter un autre
+
+Logins
+Identifiants
+
+Cards
+Cartes
+
+Identities
+Identités
+
+Keys
+Clés
+
+Bin
+Corbeille
+
+Choose an entry to see it here.
+Choisissez un élément pour le voir ici.
+
+Organisations
+Organisations
+
+Show or hide
+Afficher ou masquer
+
+Make a password
+Créer un mot de passe
+
+New entry
+Nouvel élément
+
+Update now
+Mettre à jour maintenant
+
+Your managers
+Vos gestionnaires
+
+Bigger or smaller
+Plus grand ou plus petit
+
+Half done
+À moitié fait
+
+New card
+Nouvelle carte
+
+New identity
+Nouvelle identité
+
+New login
+Nouvel identifiant
+
+Move to a folder
+Déplacer vers un dossier
+
+Make a new one
+En créer un nouveau
+
+API key
+Clé d’API
+
+Available networks
+Réseaux disponibles
+
+Network settings
+Paramètres réseau
+
+Bluetooth settings
+Paramètres Bluetooth
+
+Sound settings
+Paramètres son
+
+Power settings
+Paramètres d’alimentation
+
+Quiet
+Ne pas déranger
+
+Dark
+Sombre
+
+Keep awake
+Rester éveillé
+
+Night light
+Éclairage nocturne
+
+Saver
+Économiseur
+
+Airplane
+Mode avion
+
+Hotspot
+Point d’accès
+
+Screenshot
+Capture d’écran
+
+Pick colour
+Couleur
+
+Cast
+Projeter
+
+Accessibility
+Accessibilité
+
+Captions
+Sous-titres
+
+Sharing
+Partage
+
+Efficiency
+Économie d’énergie
+
+devices
+appareils
+
+Volume mixer
+Mixeur de volume
+
+99+ unread
+99+ non lus
+
+Copy the code
+Copier le code
+
+{is}. Also in the panel, with its pencil.
+{is}. Aussi dans le panneau, avec son crayon.
+
+Opens Windows' own panel.
+Ouvre le panneau de Windows.
+
+Opens its Windows settings. Only with a battery.
+Ouvre ses paramètres Windows. Seulement avec batterie.
+
+Opens its Windows settings. Only with Wi-Fi or Bluetooth.
+Ouvre ses paramètres Windows. Seulement avec Wi-Fi ou Bluetooth.
+
+Opens its Windows settings. Only with Wi-Fi.
+Ouvre ses paramètres Windows. Seulement avec Wi-Fi.
+
+Opens Windows' settings.
+Ouvre les paramètres de Windows.
+
+Finds and copies the passwords of your Bitwarden.
+Trouve et copie les mots de passe de votre Bitwarden.
+
+Wide tiles
+Boutons larges
+
+Sliders
+Curseurs
+
+Small tiles
+Petits boutons
+
+Quick switches and shortcuts, four in a row.
+Interrupteurs et raccourcis, quatre par ligne.
+
+Status panel
+Panneau d’état
+
+With Windows
+Avec Windows
+
+Lock the passwords
+Verrouiller les mots de passe
+
+After this long unused. If Windows locks, always.
+Après ce délai d’inactivité. Si Windows se verrouille, toujours.
+
+What the bar is made of.
+De quoi est faite la barre.
+
+The bar is there when you sign in.
+La barre est là dès la connexion.
+
+Width
+Largeur
+
+Shape and font
+Forme et police
+
+Let Windows' Start and search rest
+Laisser en repos le Démarrer et la recherche de Windows
+
+You use lumbak's: theirs give back the memory they hold.
+Vous utilisez ceux de lumbak : les leurs libèrent la mémoire qu’ils retiennent.
+
+Windows
+Windows
+
+Recent Items
+Éléments récents
+
+Connect To
+Se connecter à
+
+Start Search
+Lancer la recherche
+
+by name
+par nom
+
+Downloads
+Téléchargements
+
+Videos
+Vidéos
+
+This PC
+Ce PC
+
+Goes on from the bar
+Continue depuis la barre
+
+improve
+améliorer
+
+What time
+À quelle heure
+
+What time does the first train leave?
+À quelle heure part le premier train ?
+
+The first one leaves at 7:15,
+Le premier part à 7 h 15,
+
+ and there is another at 8.
+ et il y en a un autre à 8 h.
+
+Turn the volume down and close Paint
+Baisser le volume et fermer Paint
+
+Yes, go ahead
+Oui, allez-y
+
+Done: it is closed.
+Fait : c’est fermé.
+
+Goodbye
+Goodbye
+
+look for flights to Rome
+chercher des vols pour Rome
+
+timer 5 min
+timer 5 min
+
+what can you do?
+que savez-vous faire ?
+
+next song
+morceau suivant
+
+close Paint
+fermer Paint
+
+Switch between windows
+Passer d’une fenêtre à l’autre
+
+Copied: paste it anywhere.
+Copié : collez-le où vous voulez.
+
+Windows didn't let it be copied.
+Windows n’a pas permis de le copier.
+
+Click on a colour
+Cliquez sur une couleur
+
+Del
+Suppr
+
+None
+Aucun
+
+Your company didn't let lumbak in. Close this page and go back to lumbak.
+Votre entreprise n’a pas laissé entrer lumbak. Fermez cette page et revenez à lumbak.
+
+May ← Mayo
+Mai
+
+Catalan
+Catalan
+
+French
+Français
+
+German
+Allemand
+
+Italian
+Italien
+
+Dutch
+Néerlandais
+
+Polish
+Polonais
+
+Czech
+Tchèque
+
+Russian
+Russe
+
+Ukrainian
+Ukrainien
+
+Turkish
+Turc
+
+Japanese
+Japonais
+
+Korean
+Coréen
+
+Chinese (Simplified)
+Chinois (simplifié)
+
+Chinese (Traditional)
+Chinois (traditionnel)

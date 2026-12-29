@@ -99,7 +99,7 @@ mod tests {
     /// while it is this PC. (Each line fits: `card_of`.)
     #[test]
     fn who_hears_is_chosen_knowing_where_it_goes() -> Result<()> {
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let by = |hears: &str, thinks: &str| Settings { widgets: vec![Widget::Lumbi], lumbi_hears: hears.into(), lumbi_ai: thinks.into(), ..Settings::default() };
             // (Of the made-up keys there are, OpenAI's and Venice's.)
@@ -122,7 +122,7 @@ mod tests {
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         let (texts, w) = (letters(&painter), SIZE.0 - SIDE - 2.0 * EDGE);
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let chosen = Settings { widgets: vec![Widget::Lumbi], lumbi_hears: HERE.into(), ..Settings::default() };
             for (here, act, warns) in [
@@ -134,7 +134,7 @@ mod tests {
                 let plan = &parts[0].plan;
                 assert!(plan.spots.iter().any(|spot| spot.1 == act), "{here:?}");
                 assert!(plan.words.iter().any(|word| word.1 == "\u{E7BA}") == warns, "{here:?}");
-                for (pen, what, x, _, room) in &plan.words { assert!(plan.wide(*pen, what)? <= *room && x + plan.wide(*pen, what)? <= w, "{what}"); }
+                for (pen, what, x, _, room) in &plan.words { assert!(crate::lang::fits(what, plan.wide(*pen, what)?, room.min(w - x)), "{what}"); }
             }
         }
         Ok(())

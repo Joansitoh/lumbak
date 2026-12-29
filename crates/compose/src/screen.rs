@@ -43,6 +43,8 @@ pub struct Screen {
     /// The edge what is on it comes from: said before anything is made on it. Boxes are laid out as for the bottom and
     /// [turned](Screen::turn) (`lumbak_core::edge`); what they hold is not.
     pub edge: Edge,
+    /// What the monitor is known by: whoever makes the bars says it.
+    pub id: String,
 }
 
 impl Screen {
@@ -125,7 +127,7 @@ impl Screen {
             let root = engine.comp.CreateContainerVisual()?;
             let target = engine.comp.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(showing, false)?;
             target.SetRoot(&root)?;
-            let screen = Screen { showing, input, _target: target, root, lens: RefCell::default(), rect, scale, edge: Edge::Bottom };
+            let screen = Screen { showing, input, _target: target, root, lens: RefCell::default(), rect, scale, edge: Edge::Bottom, id: String::new() };
             screen.reach(&[]);
             Ok(screen)
         }

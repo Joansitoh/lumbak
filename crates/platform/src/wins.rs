@@ -11,7 +11,7 @@ use std::sync::{Mutex, PoisonError};
 use std::{path::Path, thread, time::Duration};
 use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, HWND, LPARAM, POINT, RECT, SetLastError, WIN32_ERROR, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
-use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, MonitorFromRect, MonitorFromWindow};
+use windows::Win32::Graphics::Gdi::{DISPLAY_DEVICEW, EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MONITORINFOEXW, MonitorFromPoint, MonitorFromRect, MonitorFromWindow};
 use windows::Win32::Storage::EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_AppUserModel_RelaunchCommand, PKEY_FileDescription, PKEY_Link_TargetParsingPath};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, STGM_READ,
@@ -37,7 +37,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WINDOWPLACEMENT, WINEVENT_OUTOFCONTEXT, WM_CLOSE, WM_SYSCOMMAND, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     WPF_ASYNCWINDOWPLACEMENT, WS_THICKFRAME,
 };
-use windows::core::{BOOL, HSTRING, Interface, PWSTR, Result, w};
+use windows::core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR, Result, w};
 
 /// An open window.
 #[derive(Clone, Debug, PartialEq)]
@@ -650,6 +650,45 @@ pub(crate) fn monitors() -> Vec<Monitor> {
     let mut all = Vec::new();
     unsafe { _ = EnumDisplayMonitors(None, None, Some(each), LPARAM(&raw mut all as isize)) };
     all
+}
+
+/// A monitor, for the user to choose one: what it is known by, which stays while it is plugged where it is; the number Windows gives
+/// it; and where it stands.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Place {
+    pub id: String,
+    pub number: u32,
+    pub at: Area,
+}
+
+/// The monitors there are, by where they stand. Asks each its name: a millisecond or two.
+pub fn places() -> Vec<Place> {
+    unsafe extern "system" fn each(m: HMONITOR, _: HDC, _: *mut RECT, to: LPARAM) -> BOOL {
+        unsafe { (*(to.0 as *mut Vec<HMONITOR>)).push(m) };
+        true.into()
+    }
+    let mut all = Vec::new();
+    unsafe { _ = EnumDisplayMonitors(None, None, Some(each), LPARAM(&raw mut all as isize)) };
+    let mut all: Vec<Place> = all.into_iter().filter_map(place_of).collect();
+    lumbak_core::order::few(&mut all, |p| (p.at.left, p.at.top));
+    all
+}
+
+fn place_of(m: HMONITOR) -> Option<Place> {
+    const INTERFACE: u32 = 1; // (EDD_GET_DEVICE_INTERFACE_NAME)
+    let mut info = MONITORINFOEXW::default();
+    info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+    let mut device = DISPLAY_DEVICEW { cb: size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
+    unsafe {
+        GetMonitorInfoW(m, (&raw mut info).cast()).ok().ok()?;
+        _ = EnumDisplayDevicesW(PCWSTR(info.szDevice.as_ptr()), 0, &mut device, INTERFACE);
+    }
+    let long = |text: &[u16]| text.iter().position(|c| *c == 0).unwrap_or(text.len());
+    // (Its make and its number are nobody's business: only a sum of them is kept. One that says nothing goes by its place.)
+    let name = if device.DeviceID[0] == 0 { &info.szDevice[..] } else { &device.DeviceID[..] };
+    let sum = name[..long(name)].iter().fold(0x811C_9DC5u32, |sum, c| (sum ^ u32::from(*c)).wrapping_mul(0x0100_0193));
+    let number = String::from_utf16_lossy(&info.szDevice[..long(&info.szDevice)]).chars().filter(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0);
+    Some(Place { id: format!("{sum:08x}"), number, at: area(info.monitorInfo.rcMonitor) })
 }
 
 pub(crate) fn monitor_of(m: HMONITOR) -> Option<Monitor> {

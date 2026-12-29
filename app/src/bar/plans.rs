@@ -377,7 +377,7 @@ mod tests {
 
     /// In every language, one after the other.
     fn in_each(check: impl Fn(Language) -> Result<()>) -> Result<()> {
-        Language::ALL.into_iter().try_for_each(|(language, ..)| {
+        crate::lang::measured().into_iter().try_for_each(|(language, ..)| {
             crate::lang::choose(language);
             check(language)
         })
@@ -392,7 +392,7 @@ mod tests {
                 let tallest = words(&Limit { long: Some(60 * 24 * 31), ..limit(99.0, Some(left)) }, NOW);
                 assert!(dim.measure(&tallest)?.1 + 14.0 <= LIMIT[1], "{tallest}");
                 for line in words(&Limit { long: Some(60 * 24 * 31), ..limit(99.0, Some(left)) }, NOW).lines() {
-                    assert!(dim.measure(line)?.0 <= WIDE - 2.0 * EDGE - CHART, "{line}");
+                    assert!(crate::lang::fits(line, dim.measure(line)?.0, WIDE - 2.0 * EDGE - CHART), "{line}");
                 }
             }
             for model in [None, Some("Opus"), Some("Sonnet"), Some("Haiku"), Some("Gemini"), Some("Claude/GPT")] {

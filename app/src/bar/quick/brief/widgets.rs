@@ -55,7 +55,7 @@ mod tests {
     fn the_richest_comes_first_and_the_shortest_fits_half_a_row() {
         let device = |name: &str, kind, battery| Device { name: name.into(), kind, battery, ..Default::default() };
         let found = [device("A made-up headset", Kind::Audio, Some(100)), device("A made-up mouse", Kind::Mouse, Some(100)), device("mute", Kind::Keyboard, None)];
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let full = || "100%".to_string();
             let lines = [
@@ -67,7 +67,7 @@ mod tests {
             ];
             for says in lines {
                 let long: Vec<usize> = says.iter().map(|one| one.chars().count()).collect();
-                assert!(long.iter().min() <= Some(&15) && long.iter().max() == long.first(), "{says:?}");
+                assert!(crate::lang::fits(says.last().unwrap(), *long.iter().min().unwrap() as f32, 15.0) && long.iter().max() == long.first(), "{says:?}");
             }
         }
         crate::lang::choose(Language::En);

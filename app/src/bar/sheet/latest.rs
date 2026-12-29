@@ -785,14 +785,14 @@ mod tests {
     #[test]
     fn no_text_is_cut() -> Result<()> {
         let painter = Painter::new(&Engine::new()?)?;
-        for (scale, (language, ..)) in [1.0, 1.25, 1.5].into_iter().flat_map(|scale| Language::ALL.map(|l| (scale, l))) {
+        for (scale, (language, ..)) in [1.0, 1.25, 1.5].into_iter().flat_map(|scale| crate::lang::measured().into_iter().map(move |l| (scale, l))) {
             crate::lang::choose(language);
             let (texts, ink, size) = (pens(&painter, scale, 24.0)?, Ink::new(&painter, scale)?, (SIZE.0 * scale, SIZE.1 * scale));
             for (n, on, all) in (0..=STRIP).flat_map(|n| (0..HOT.len()).flat_map(move |on| [(n, on, false), (n, on, true)])) {
                 let (plan, at) = (plan(n, on, all, &texts, scale, size)?, part_at(n, scale, size));
                 for (pen, what, x, y, room) in &plan.words {
                     let (w, h) = texts[*pen as usize].measure(what)?;
-                    assert!(w <= *room && *x >= 0.0 && x + w <= at.w && *y >= 0.0 && y + h <= at.h, "{language:?}: {what}");
+                    assert!(crate::lang::fits(what, w, room.min(at.w - x)) && *x >= 0.0 && *y >= 0.0 && y + h <= at.h, "{language:?}: {what}");
                 }
                 for (spot, _) in &plan.spots {
                     let inside: f32 = plan.words.iter().filter(|w| super::inside(spot, w.2, w.3)).map(|w| w.2 + texts[w.0 as usize].measure(&w.1).unwrap().0).fold(0.0, f32::max);
@@ -801,8 +801,8 @@ mod tests {
             }
             for hot in HOT {
                 let [_, _, title, line] = hot.told();
-                assert!(ink.big.measure(title)?.0 <= STAGE.1 * scale);
-                assert!(ink.line.high(line, (LINE * scale).round(), 3)? <= ink.line.high(line, (LINE * scale).round(), 2)?, "{language:?}: {line}");
+                assert!(crate::lang::fits(title, ink.big.measure(title)?.0, STAGE.1 * scale), "{language:?}: {title}");
+                assert!(crate::lang::fits(line, ink.line.high(line, (LINE * scale).round(), 3)?, ink.line.high(line, (LINE * scale).round(), 2)?), "{language:?}: {line}");
             }
         }
         Ok(())
@@ -813,7 +813,7 @@ mod tests {
     fn no_scene_cuts_its_words() -> Result<()> {
         let painter = Painter::new(&Engine::new()?)?;
         lumbak_compose::STILL.set(true);
-        for (scale, (language, ..)) in [1.0, 1.5].into_iter().flat_map(|scale| Language::ALL.map(|l| (scale, l))) {
+        for (scale, (language, ..)) in [1.0, 1.5].into_iter().flat_map(|scale| crate::lang::measured().into_iter().map(move |l| (scale, l))) {
             crate::lang::choose(language);
             let ink = Ink::new(&painter, scale)?;
             for hot in HOT {

@@ -1,0 +1,5153 @@
+# Czech. Translated by an AI: to be reviewed by somebody who speaks it.
+# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
+
+# ---- The bar, its panels and its menus
+
+Drop it here to keep it
+Pusťte sem pro uložení
+
+Focus assist
+Soustředění
+
+All settings
+Všechna nastavení
+
+Network
+Síť
+
+Connect
+Připojit
+
+Project
+Promítat
+
+Screen snip
+Výstřižek
+
+Expand
+Rozbalit
+
+Collapse
+Sbalit
+
+Notification settings
+Nastavení oznámení
+
+Do not disturb is on
+Nerušit je zapnuto
+
+Do not disturb is off
+Nerušit je vypnuto
+
+{many} notifications
+{many} oznámení
+
+Clear all notifications
+Vymazat všechna oznámení
+
+Manage notifications
+Spravovat oznámení
+
+No new notifications
+Žádná nová oznámení
+
+Focus 25 min
+Soustředění 25 min
+
+Notifications
+Oznámení
+
+Clear all
+Vymazat vše
+
+↓ Down
+↓ Stahování
+
+↑ Up
+↑ Odesílání
+
+Last 5 minutes
+Posledních 5 minut
+
+System load
+Zatížení systému
+
+{free} free of {total}
+{free} volných z {total}
+
+High
+Max.
+
+Done
+Hotovo
+
+Lock the taskbar
+Zamknout hlavní panel
+
+Settings
+Nastavení
+
+Quit lumbak
+Ukončit lumbak
+
+Configure…
+Nastavit…
+
+Hide
+Skrýt
+
+Rename
+Přejmenovat
+
+Customize…
+Přizpůsobit…
+
+Undo folder
+Vrátit složku
+
+Folder
+Složka
+
+Unpin from the bar
+Odepnout z hlavního panelu
+
+Pin to the bar
+Připnout na hlavní panel
+
+Open
+Otevřít
+
+New window
+Nové okno
+
+Customize icon…
+Přizpůsobit ikonu…
+
+Close all {many} windows
+Zavřít všech {many} oken
+
+Minimize all
+Minimalizovat vše
+
+Close window
+Zavřít okno
+
+End task
+Ukončit úlohu
+
+Icon
+Ikona
+
+Pictures and programs
+Obrázky a programy
+
+Folder with the icons
+Složka s ikonami
+
+Paused
+Pozastaveno
+
+Focus
+Soustředění
+
+Timer
+Časovač
+
+No network
+Bez sítě
+
+Muted
+Ztlumeno
+
+Volume
+Hlasitost
+
+Battery
+Baterie
+
+More icons
+Další ikony
+
+Choose which are hidden
+Vyberte, které se skryjí
+
+Hidden
+Skryté
+
+Visible
+Viditelné
+
+No icons
+Žádné ikony
+
+Drag here to hide
+Přetáhněte sem pro skrytí
+
+Drag here to show
+Přetáhněte sem pro zobrazení
+
+Show desktop
+Zobrazit plochu
+
+Task Manager
+Správce úloh
+
+Start
+Start
+
+Focus is over
+Soustředění skončilo
+
+Time is up
+Čas vypršel
+
+Not sent
+Neodesláno
+
+Dismiss
+Zavřít
+
+Refresh
+Obnovit
+
+# ---- What is left of the AI plans
+
+5 hours
+5 hodin
+
+Week
+Týden
+
+Month
+Měsíc
+
+Day
+Den
+
+days
+dní
+
+Limit
+Limit
+
+in
+za
+
+Resets
+Obnoví se
+
+Not used yet
+Zatím nepoužito
+
+Limit reached
+Limit vyčerpán
+
+Runs out
+Vyčerpá se
+
+Sign-in expired: open {app} to renew it
+Přihlášení vypršelo: otevřete {app}
+
+Not signed in
+Nepřihlášeno
+
+Update {app} to see its limits
+Aktualizujte {app} pro zobrazení limitů
+
+Sign in again in {app}
+Znovu se přihlaste v {app}
+
+{name} asks to wait a few minutes
+{name} žádá o několik minut čekání
+
+No connection with {name}
+Bez spojení s {name}
+
+{name} answered with error {code}
+{name} odpověděl chybou {code}
+
+Could not read {name}'s limits
+Nepodařilo se načíst limity: {name}
+
+This account has no limits to show
+Tento účet nemá žádné limity
+
+There is no key for it
+Nemá klíč
+
+{name} turned the key down
+{name} klíč odmítl
+
+Left
+Zbývá
+
+Left ← Lo que queda
+Zbývá
+
+Used
+Použito
+
+AI usage
+Využití AI
+
+# (The names of the limits and the amounts: crates/core/src/ai/readers.rs.)
+
+Balance
+Zůstatek
+
+This month
+Tento měsíc
+
+Credits
+Kredity
+
+Plan
+Tarif
+
+Auto
+Auto
+
+API
+API
+
+Premium
+Premium
+
+Chat
+Chat
+
+Completions
+Doplňování
+
+Messages
+Zprávy
+
+Flow
+Flow
+
+Edits
+Úpravy
+
+Web tools
+Web
+
+Agent
+Agent
+
+Orbs
+Orby
+
+Searches
+Hledání
+
+Spent
+Utraceno
+
+Energy
+Energie
+
+Key limit
+Limit klíče
+
+Included
+V ceně
+
+Characters
+Znaky
+
+DIEM
+DIEM
+
+Points
+Body
+
+# ---- Dates
+
+Good morning
+Dobré ráno
+
+Good afternoon
+Dobré odpoledne
+
+Good evening
+Dobrý večer
+
+{day}, {month} {n}
+{day}, {n}. {month}
+
+Sunday
+Neděle
+
+Monday
+Pondělí
+
+Tuesday
+Úterý
+
+Wednesday
+Středa
+
+Thursday
+Čtvrtek
+
+Friday
+Pátek
+
+Saturday
+Sobota
+
+January
+ledna
+
+January ← Enero
+Leden
+
+February
+února
+
+February ← Febrero
+Únor
+
+March
+března
+
+March ← Marzo
+Březen
+
+April
+dubna
+
+April ← Abril
+Duben
+
+May
+května
+
+May ← may
+kvě
+
+June
+června
+
+June ← Junio
+Červen
+
+July
+července
+
+July ← Julio
+Červenec
+
+August
+srpna
+
+August ← Agosto
+Srpen
+
+September
+září
+
+September ← Septiembre
+Září
+
+October
+října
+
+October ← Octubre
+Říjen
+
+November
+listopadu
+
+November ← Noviembre
+Listopad
+
+December
+prosince
+
+December ← Diciembre
+Prosinec
+
+Jan
+led
+
+Feb
+úno
+
+Mar
+bře
+
+Apr
+dub
+
+Jun
+čvn
+
+Jul
+čvc
+
+Aug
+srp
+
+Sep
+zář
+
+Oct
+říj
+
+Nov
+lis
+
+Dec
+pro
+
+# (The letters of the days, from Monday: the second T is Thursday's and the second S Sunday's.)
+
+M
+Po
+
+T
+Út
+
+T ← J
+Čt
+
+W
+St
+
+F
+Pá
+
+S
+So
+
+S ← D
+Ne
+
+# ---- Start and Alt + Tab
+
+Search apps, files and settings
+Hledat aplikace, soubory a nastavení
+
+Apps, files and settings
+Aplikace, soubory a nastavení
+
+Searching
+Hledání
+
+App
+Aplikace
+
+File
+Soubor
+
+Setting
+Nastavení
+
+Pinned
+Připnuté
+
+All apps
+Všechny aplikace
+
+Nothing with that name
+Nic s tímto názvem
+
+Reading your apps
+Načítají se vaše aplikace
+
+Account
+Účet
+
+Documents
+Dokumenty
+
+Pictures
+Obrázky
+
+Pictures ← Imágenes
+Obrázky
+
+Power
+Napájení
+
+Change account settings
+Změnit nastavení účtu
+
+Lock
+Zamknout
+
+Sign out
+Odhlásit se
+
+Suggested
+Navrhované
+
+Sleep
+Spánek
+
+Restart
+Restartovat
+
+Shut down
+Vypnout
+
+No window has that name
+Žádné okno nemá tento název
+
+Move
+Přesunout
+
+Enter
+Enter
+
+Go to it
+Přejít
+
+Letters
+Písmena
+
+Find
+Najít
+
+Cancel
+Zrušit
+
+# ---- Settings: the pages
+
+lumbak settings
+Nastavení lumbak
+
+Personalization
+Přizpůsobení
+
+Style
+Styl
+
+How the bar, its menus and its panels look.
+Vzhled hlavního panelu, jeho nabídek a panelů.
+
+Taskbar
+Hlavní panel
+
+Icons
+Ikony
+
+Change the look of all the icons, or of a single app's.
+Změňte vzhled všech ikon nebo jedné aplikace.
+
+Extra information on the bar.
+Další údaje na hlavním panelu.
+
+Start menu
+Nabídka Start
+
+Choose the Start menu and what it shows.
+Vyberte nabídku Start a co zobrazuje.
+
+How you switch between windows.
+Jak přepínáte mezi okny.
+
+System
+Systém
+
+Updates, startup and language.
+Aktualizace, spuštění a jazyk.
+
+Performance
+Výkon
+
+How much memory and processor lumbak uses.
+Kolik paměti a procesoru využívá lumbak.
+
+Soon
+Brzy
+
+# ---- Settings: Style and Appearance
+
+Islands
+Ostrovy
+
+Background effect
+Efekt pozadí
+
+Blurred
+Rozmazané
+
+Liquid
+Tekuté
+
+Background color
+Barva pozadí
+
+Also in the panels and menus.
+Také v panelech a nabídkách.
+
+Intensity
+Intenzita
+
+At 100 %, nothing shows through.
+Při 100 % nic neprosvítá.
+
+Corners
+Rohy
+
+How rounded the bar and its panels are.
+Jak zaoblené jsou hlavní panel a panely.
+
+Accent color
+Barva zvýraznění
+
+For switches and what is selected.
+Pro přepínače a výběr.
+
+When there are too many apps
+Když je aplikací moc
+
+Shrink the bar, or move along it with the wheel.
+Zmenšit panel, nebo se po něm posouvat kolečkem.
+
+Scroll
+Posouvat
+
+Bottom
+Dole
+
+Left side
+Vlevo
+
+Right side
+Vpravo
+
+Top
+Nahoře
+
+Monitors
+Monitory
+
+The ones that show the bar.
+Na kterých se panel zobrazí.
+
+All
+Vše
+
+All ← Todas
+Vše
+
+Main only
+Jen hlavní
+
+Separate apps by monitor
+Oddělit aplikace podle monitoru
+
+Each bar shows only the apps open on its monitor.
+Každý panel ukazuje jen aplikace otevřené na jeho monitoru.
+
+Hide automatically
+Skrývat automaticky
+
+Move the mouse to the edge of the screen to show it.
+Pro zobrazení přejeďte myší k okraji obrazovky.
+
+# ---- Settings: Taskbar
+
+Main pill
+Hlavní pilulka
+
+Only their card. Point at it and the taskbar comes too.
+Jen jejich karta. Ukažte na ni a objeví se i hlavní panel.
+
+Hide Windows' own banners
+Skrýt upozornění Windows
+
+New notifications show only on the pill.
+Nová oznámení se zobrazí jen na pilulce.
+
+What is playing
+Co hraje
+
+The song you are listening to, with its cover.
+Právě poslouchaná skladba s obalem.
+
+Waves
+Vlnky
+
+An animation beside the song that follows the sound.
+Animace u skladby, která reaguje na zvuk.
+
+Artist
+Interpret
+
+Beside the song's name.
+Vedle názvu skladby.
+
+A mark for each window
+Značka pro každé okno
+
+Shows how many windows each app has open, up to three.
+Ukazuje, kolik oken má aplikace otevřeno, až tři.
+
+Drag windows out of the previews
+Přetahovat okna z náhledů
+
+Drop the picture anywhere to move its window there.
+Pusťte náhled kamkoli; jeho okno se tam přesune.
+
+End task on right click
+Ukončit úlohu pravým kliknutím
+
+Force closes the app: whatever you haven't saved is lost.
+Vynutí zavření aplikace: neuložená data se ztratí.
+
+App names
+Názvy aplikací
+
+Beside each icon. Not in the Islands style.
+Vedle každé ikony. Ve stylu Ostrovy se nezobrazují.
+
+Clock
+Hodiny
+
+Join the clock and the tray
+Spojit hodiny a oznamovací oblast
+
+One click opens the status panel.
+Jedním kliknutím otevřete panel stavu.
+
+{} more
+{} dalších
+
+Seconds
+Sekundy
+
+Date
+Datum
+
+The day and month, before the time.
+Den a měsíc před časem.
+
+Calendar
+Kalendář
+
+# ---- Settings: Icons
+
+All icons
+Všechny ikony
+
+One app or folder
+Jedna aplikace nebo složka
+
+None.
+Žádná.
+
+One.
+Jedna.
+
+Customised apps and folders
+Přizpůsobené aplikace a složky
+
+A file, instead of its apps' icons.
+Soubor místo ikon aplikací.
+
+Symbol
+Symbol
+
+In place of its apps' icons.
+Místo ikon svých aplikací.
+
+Put all back
+Vrátit všechny
+
+There are no apps on the bar.
+Na panelu nejsou žádné aplikace.
+
+A folder with a picture for each app, named like it.
+Složka s obrázkem pro každou aplikaci, pojmenovaná stejně.
+
+Choose…
+Vybrat…
+
+Take away
+Odebrat
+
+Icon pack
+Balíček ikon
+
+Color
+Barva
+
+Tints the icons with one color.
+Obarví ikony jednou barvou.
+
+Strength
+Síla
+
+How much the color shows.
+Jak moc je vidět barva.
+
+Background
+Pozadí
+
+A shape behind the icon.
+Tvar za ikonou.
+
+How rounded the background is.
+Jak zaoblené je pozadí.
+
+Border
+Okraj
+
+A line around the background.
+Čára kolem pozadí.
+
+Border width
+Tloušťka okraje
+
+Outer glow
+Vnější záře
+
+The border shines like a neon light.
+Okraj svítí jako neon.
+
+Size
+Velikost
+
+The app's own, or the icon pack's.
+Vlastní z aplikace, nebo z balíčku.
+
+The one you chose is gone, or can't be read.
+Vybraná ikona zmizela nebo ji nelze přečíst.
+
+Picture
+Obrázek
+
+Its own
+Vlastní
+
+Its own look
+Vlastní vzhled
+
+Changes only this icon, with the options below.
+Mění jen tuto ikonu, s možnostmi níže.
+
+# ---- Settings: Widgets
+
+Processor, memory, graphics, disk and network, on a pill.
+Procesor, paměť, grafika, disk a síť v pilulce.
+
+How much you have used of your AI plans.
+Kolik jste vyčerpali z tarifů AI.
+
+Nothing to show: turn on one of its values.
+Nic k zobrazení: zapněte některou její hodnotu.
+
+Nothing to show: connect an AI.
+Nic k zobrazení: připojte AI.
+
+Nothing to show: none of them is signed in.
+Nic k zobrazení: žádná není přihlášena.
+
+Processor
+Procesor
+
+Memory
+Paměť
+
+Disk
+Disk
+
+Windows'
+Windows
+
+Drives
+Jednotky
+
+A click opens the history
+Jedním kliknutím otevřete historii
+
+If off, it opens Task Manager.
+Je-li vypnuto, otevře Správce úloh.
+
+Signed in
+Přihlášeno
+
+Looking for its sign-in…
+Hledá se přihlášení…
+
+With its key
+S klíčem
+
+Key ending in
+Klíč končí na
+
+The sign-in is that of its plugin for JetBrains or Vim: VS Code hides its own.
+Přihlášení je z pluginu pro JetBrains nebo Vim: VS Code své skrývá.
+
+It takes an Admin key: the others can't see what is spent.
+Potřebuje klíč správce: ostatní nevidí, co se utratilo.
+
+It takes a management key, not one for the models.
+Potřebuje klíč pro správu, ne klíč pro modely.
+
+There is no other provider with that name.
+Jiný poskytovatel s tímto názvem neexistuje.
+
+Plans and apps
+Tarify a aplikace
+
+Remove
+Odebrat
+
+On the pill
+V pilulce
+
+On the pill, up to 4
+V pilulce, až 4
+
+The others, only in the panel
+Ostatní jen v panelu
+
+Accounts
+Účty
+
+Manage
+Spravovat
+
+None yet.
+Zatím žádné.
+
+{names} and {more} more
+{names} a {more} dalších
+
+Its key is deleted from this PC too.
+Jeho klíč se smaže i z tohoto PC.
+
+Its key is deleted from this PC, and Lumbi uses it.
+Jeho klíč se smaže z tohoto PC a Lumbi ho používá.
+
+Move up
+Posunout nahoru
+
+AI accounts
+Účty AI
+
+Connect them once: the widget, the quick settings and Lumbi use them.
+Připojte je jednou: použijí je widget, rychlá nastavení i Lumbi.
+
+Connected
+Připojeno
+
+In the order they are shown.
+V pořadí, v jakém se zobrazují.
+
+None yet: choose the first one below.
+Zatím žádná: vyberte první níže.
+
+Connect an AI
+Připojit AI
+
+Connect another
+Připojit další
+
+By its app's sign-in or with a key.
+Přihlášením v aplikaci nebo klíčem.
+
+Where they are seen
+Kde se zobrazují
+
+The quick settings and Lumbi can use them without the widget.
+Rychlá nastavení a Lumbi je mohou použít i bez widgetu.
+
+On the bar
+Na hlavním panelu
+
+The AI usage widget. Its look is chosen in Widgets.
+Widget využití AI. Jeho vzhled se volí v Widgetech.
+
+The AI usage widget. It comes out once an AI is connected.
+Widget využití AI. Objeví se, jakmile připojíte AI.
+
+Type to filter
+Napište pro filtrování
+
+It goes by the sign-in of {app} on this PC
+Používá přihlášení {app} v tomto PC
+
+Paste your {name} key
+Vložte svůj klíč {name}
+
+Another {name} account: paste its key
+Další účet {name}: vložte jeho klíč
+
+Name (optional), such as Work
+Název (nepovinný), např. Práce
+
+Its session on this PC is closed.
+Jeho přihlášení v tomto PC skončilo.
+
+The one on this PC: {own}
+Ten v tomto PC: {own}
+
+Claude's app
+Aplikace Claude
+
+What it last wrote down on this PC, with no reset times.
+Co naposledy zapsal v tomto PC, bez časů obnovení.
+
+Another account
+Jiný účet
+
+Another {name} account
+Jiný účet {name}
+
+Sign in with Google
+Přihlásit se přes Google
+
+Opening Google's page…
+Otevírá se stránka Google…
+
+Sign in in your browser, and paste here the code it gives you.
+Přihlaste se v prohlížeči a sem vložte kód, který vám dá.
+
+Checking the code…
+Kontroluje se kód…
+
+That code isn't that page's. Try again.
+Tento kód nepatří k této stránce. Zkuste to znovu.
+
+Google asks for your password on its own page: lumbak never sees it.
+Heslo vás žádá Google na své stránce: lumbak ho nikdy nevidí.
+
+It needs Antigravity's official command line.
+Potřebuje oficiální příkazový řádek Antigravity.
+
+Get it
+Nainstalovat
+
+Sign in
+Přihlásit se
+
+You sign in to it in your browser.
+Přihlásíte se v prohlížeči.
+
+Finish in your browser. This updates by itself.
+Dokončete v prohlížeči. Zde se to aktualizuje samo.
+
+Nobody signed in. Try again.
+Nikdo se nepřihlásil. Zkuste to znovu.
+
+{app} couldn't start the sign-in. Try again.
+Přihlášení v {app} se nepodařilo spustit. Zkuste to znovu.
+
+Five minutes went by with nobody signed in. Try again.
+Pět minut bez přihlášení. Zkuste to znovu.
+
+Claude Code is needed for it.
+Potřebujete Claude Code.
+
+Get Claude Code
+Nainstalovat Claude Code
+
+Update Claude Code to use it.
+Aktualizujte Claude Code pro použití.
+
+Update Claude Code to use it (you have {v})
+Aktualizujte Claude Code pro použití (máte {v})
+
+Claude Code is asked: lumbak never sees your password or sign-in.
+Ptá se Claude Code: lumbak nikdy nevidí vaše heslo ani přihlášení.
+
+Windows keeps it in its Credential Manager. Only its end is shown again.
+Windows ho uchovává ve Správci pověření. Znovu se zobrazuje jen konec.
+
+Windows didn't keep it: try again.
+Uložení se nepodařilo: zkuste to znovu.
+
+That doesn't look like a key.
+Tohle nevypadá jako klíč.
+
+Add it with that one, or paste another.
+Přidejte s tímto, nebo vložte jiný.
+
+Add
+Přidat
+
+Get a key
+Vytvořit klíč
+
+Shows
+Zobrazí
+
+How much of each limit is used, or is left.
+Kolik z každého limitu je použito, nebo zbývá.
+
+Pace mark
+Značka tempa
+
+Marks how much you should have used by now. Amber: you will run out.
+Ukazuje, kolik jste už měli utratit. Jantarově: nevystačíte.
+
+Numbers
+Čísla
+
+Rings
+Kroužky
+
+Shown as
+Zobrazit jako
+
+The number, or a ring that fills up.
+Číslo, nebo kroužek, který se plní.
+
+# ---- Settings: Start menu
+
+Its own tile
+Vlastní dlaždice
+
+Windows' own
+Vlastní Windows
+
+This look always opens its own Start menu.
+Tento vzhled vždy otevře vlastní nabídku Start.
+
+The last one is any picture of yours.
+Poslední je libovolný váš obrázek.
+
+Icon color
+Barva ikony
+
+A picture of several colors keeps its own.
+Obrázek s více barvami si zachová své.
+
+Rounded panes
+Zaoblené panely
+
+Dots
+Tečky
+
+Circle
+Kruh
+
+Choose a picture…
+Vybrat obrázek…
+
+Take off the bar
+Odebrat z hlavního panelu
+
+Show on the bar
+Zobrazit na hlavním panelu
+
+The only one on the bar
+Jediný na hlavním panelu
+
+Empty Recycle Bin
+Vyprázdnit Koš
+
+Where it opens
+Kde se otevře
+
+In the middle it always opens in the same place.
+Uprostřed se vždy otevře na stejném místě.
+
+Where you click
+Kde kliknete
+
+In the middle
+Uprostřed
+
+Open with the Windows key
+Otevřít klávesou Windows
+
+If off, the key opens Windows' Start.
+Je-li vypnuto, otevře klávesa Start systému Windows.
+
+Pinned apps
+Připnuté aplikace
+
+Shows the apps pinned to the bar first.
+Nejdřív ukáže aplikace připnuté na hlavním panelu.
+
+Windows' pinned apps
+Připnuté aplikace Windows
+
+Adds those of Windows' Start. Removing them here keeps them there.
+Přidá ty z Windows Start. Odebrání zde je tam nechá.
+
+Most used
+Nejpoužívanější
+
+Folders
+Složky
+
+Recent files
+Poslední soubory
+
+No recent files
+Žádné poslední soubory
+
+just now
+právě teď
+
+{minutes} min ago
+před {minutes} min
+
+{hours} h ago
+před {hours} h
+
+The apps you open most from this menu.
+Aplikace, které z této nabídky otevíráte nejčastěji.
+
+Greeting, day and time
+Pozdrav, den a čas
+
+Only if Start opens from the main pill.
+Jen pokud se Start otevírá z hlavní pilulky.
+
+Your name
+Vaše jméno
+
+Click it to open your Windows account.
+Kliknutím otevřete svůj účet Windows.
+
+Lock and power
+Zamknutí a napájení
+
+The buttons at the bottom of the menu.
+Tlačítka dole v nabídce.
+
+Folders to search
+Složky k prohledání
+
+Any folder or drive. lumbak finds what is in them by itself.
+Libovolná složka nebo jednotka. lumbak si najde, co v nich je.
+
+Add…
+Přidat…
+
+Leave out
+Vynechat
+
+Those of the system and of programs are never searched.
+Složky systému a programů se nikdy neprohledávají.
+
+Hidden files
+Skryté soubory
+
+Also finds those in the folders you add.
+Najde i ty ve složkách, které přidáte.
+
+Windows' index
+Index Windows
+
+What Windows already has listed, such as your documents.
+Co už má Windows zaindexované, třeba vaše dokumenty.
+
+Type > first to search for text inside the files.
+Napište nejdřív >, pro hledání textu uvnitř souborů.
+
+Folder or drive to search
+Složka nebo jednotka k prohledání
+
+Folder to leave out of the search
+Složka vynechaná z hledání
+
+Open with…
+Otevřít pomocí…
+
+Copy as path
+Kopírovat jako cestu
+
+Properties
+Vlastnosti
+
+# ---- The task view
+
+New desktop
+Nová plocha
+
+Desktop
+Plocha
+
+No open windows
+Žádná otevřená okna
+
+What you open on this desktop will be here.
+Co otevřete na této ploše, bude tady.
+
+Type to find a window
+Napište pro hledání okna
+
+Titles and apps are looked through.
+Prohledají se názvy a aplikace.
+
+# ---- Settings: Alt + Tab
+
+Task view
+Zobrazení úloh
+
+With Win + Tab
+Klávesou Win + Tab
+
+All your windows at once, and your desktops.
+Všechna okna najednou a vaše plochy.
+
+lumbak's
+Vlastní lumbak
+
+Carousel
+Kolotoč
+
+List
+Seznam
+
+Show the keys
+Zobrazit klávesy
+
+A line at the bottom says what each key does.
+Řádek dole říká, k čemu každá klávesa slouží.
+
+With many windows open, they get smaller to fit.
+Při mnoha oknech se zmenší, aby se vešla.
+
+Small
+Malé
+
+Medium
+Střední
+
+Large
+Velké
+
+Open from the bar
+Otevřít z hlavního panelu
+
+It comes out of the bar, not in the middle of the screen.
+Vyjede z hlavního panelu, ne doprostřed obrazovky.
+
+Dim the screen
+Ztmavit obrazovku
+
+While you choose a window.
+Dokud vyberete okno.
+
+Shrink
+Zmenšit
+
+Include minimised windows
+Zahrnout minimalizovaná okna
+
+Only this monitor's windows
+Jen okna na tomto monitoru
+
+Shows those on the monitor the mouse is on.
+Ukáže ta na monitoru, kde je myš.
+
+Group by app
+Seskupit podle aplikace
+
+Each app shows once and takes you to its last window you used.
+Každá aplikace se ukáže jednou a přenese vás do posledního okna, které jste použili.
+
+Type to search
+Pište pro hledání
+
+Holding Alt, type the name of a window or an app.
+Držte Alt a napište název okna nebo aplikace.
+
+# ---- Settings: System
+
+Start with Windows
+Spouštět se systémem Windows
+
+lumbak opens when you sign in.
+lumbak se spustí po přihlášení.
+
+Control administrator windows too
+Ovládat i okna správce
+
+The Windows key works over them too. Windows asks you once.
+Klávesa Windows funguje i nad nimi. Windows se zeptá jednou.
+
+It no longer answers. Turn it on again.
+Už neodpovídá. Zapněte to znovu.
+
+It couldn't be turned on.
+Nepodařilo se zapnout.
+
+lumbak can't control administrator windows
+lumbak neumí ovládat okna správce
+
+The bar can't minimize, open or close them, and the Windows key opens Windows' Start over them. If you turn it on, Windows asks you once.
+Panel je nemůže minimalizovat, otevřít ani zavřít a klávesa Windows nad nimi otevře Start systému Windows. Když to zapnete, Windows se zeptá jednou.
+
+Allow it
+Povolit
+
+Don't ask again
+Už se neptat
+
+Pick up where you left off?
+Pokračovat tam, kde jste skončili?
+
+Yes
+Ano
+
+No
+Ne
+
+Opening {name}
+Otevírá se {name}
+
+· {n} of {of}
+· {n} z {of}
+
+Language
+Jazyk
+
+For lumbak's texts and dates.
+Pro texty a data v lumbak.
+
+Automatic
+Auto
+
+As Windows
+Jako Windows
+
+English
+Angličtina
+
+Spanish
+Španělština
+
+Portuguese (Brazil)
+Portugalština (Brazílie)
+
+If off, drag any part of the bar to move it.
+Je-li vypnuto, přetáhněte panel za jakoukoli část.
+
+Order of the bar
+Pořadí panelu
+
+Puts each part of the bar back in its first place.
+Vrátí každou část panelu na původní místo.
+
+Put back
+Obnovit
+
+A taskbar for Windows.
+Hlavní panel pro Windows.
+
+Update channel
+Kanál aktualizací
+
+Nightly gets new things sooner, but less tested.
+Nightly dostane novinky dřív, ale méně otestované.
+
+Stable
+Stabilní
+
+Copy of your configuration
+Kopie vašeho nastavení
+
+Export the configuration
+Exportovat nastavení
+
+Export
+Exportovat
+
+Import a configuration
+Importovat nastavení
+
+Import
+Importovat
+
+Undo the import
+Vrátit import
+
+Apps pinned to Windows' taskbar
+Aplikace připnuté na hlavním panelu Windows
+
+Adds the ones you don't have here yet, in the same order.
+Přidá ty, které tu ještě nemáte, ve stejném pořadí.
+
+You already have them all.
+Už je máte všechny.
+
+1 app added.
+Přidána 1 aplikace.
+
+{n} apps added.
+Přidáno aplikací: {n}.
+
+Windows didn't say which ones they are.
+Nepodařilo se zjistit, které to jsou.
+
+Back to what you had before it.
+Zpět k tomu, co jste měli předtím.
+
+The options, pins and icons. No accounts or passwords.
+Volby, připnutí a ikony. Bez účtů a hesel.
+
+It replaces what you have now. You can undo it.
+Nahradí to, co máte teď. Lze to vrátit.
+
+Exported.
+Exportováno.
+
+It couldn't be saved there. Try another folder.
+Nepodařilo se tam uložit. Zkuste jinou složku.
+
+Imported.
+Importováno.
+
+Undone. Everything is as you had it.
+Vráceno. Vše je jako dřív.
+
+The file couldn't be read.
+Soubor se nepodařilo načíst.
+
+That file isn't a lumbak configuration.
+Tento soubor není nastavení lumbak.
+
+lumbak configuration
+Nastavení lumbak
+
+Restart lumbak
+Restartovat lumbak
+
+If something looks wrong. The taskbar is back in a moment.
+Když něco vypadá špatně. Hlavní panel se za chvíli vrátí.
+
+There is a new version of lumbak
+Je k dispozici nová verze lumbak
+
+Later
+Později
+
+The taskbar is back in a moment. You can also do it later, in Settings > System.
+Hlavní panel se za chvíli vrátí. Můžete to udělat i později v Nastavení > Systém.
+
+Updates
+Aktualizace
+
+Check for updates
+Vyhledat aktualizace
+
+No updates published yet
+Zatím nejsou zveřejněny žádné aktualizace
+
+Not checked yet
+Zatím nevyhledáno
+
+Checking for updates…
+Vyhledávají se aktualizace…
+
+Downloading {version}…
+Stahuje se {version}…
+
+You choose when to install it.
+Vyberete, kdy se nainstaluje.
+
+You have version {VERSION}.
+Máte verzi {VERSION}.
+
+lumbak is up to date
+lumbak je aktuální
+
+Last checked:
+Naposledy vyhledáno:
+
+today, {time}
+dnes, {time}
+
+lumbak {version} is ready
+{version} je připravena
+
+A new nightly is ready
+Nová nightly verze je připravena
+
+The bar is back in a moment.
+Hlavní panel se za chvíli vrátí.
+
+Update to {version}
+Aktualizovat na {version}
+
+Update lumbak to {version}
+Aktualizovat lumbak na {version}
+
+Updating to {version}…
+Aktualizace na {version}…
+
+{version} did not run here
+Verze {version} tu nefungovala
+
+You still have the one that worked.
+Stále máte tu, která fungovala.
+
+No answer. Is there Internet?
+Žádná odpověď. Je připojení k internetu?
+
+The server says {status}.
+Server hlásí {status}.
+
+The answer makes no sense.
+Odpověď nedává smysl.
+
+The file is not the published one.
+Soubor není zveřejněný.
+
+The file can't be saved.
+Soubor nelze uložit.
+
+The update could not be downloaded
+Aktualizaci se nepodařilo stáhnout
+
+Could not check for updates
+Aktualizace se nepodařilo vyhledat
+
+# ---- Settings: Performance
+
+Average since it started
+Průměr od spuštění
+
+One point a minute
+Jeden bod za minutu
+
+Last 3 hours
+Posledních 3 hodin
+
+Running for
+Běží
+
+Without the time the PC slept.
+Bez doby, kdy PC spal.
+
+Processor time used
+Využitý čas procesoru
+
+Since lumbak started.
+Od spuštění lumbak.
+
+Most memory
+Největší paměť
+
+The most it has used at any moment.
+Nejvyšší využitá hodnota.
+
+Threads
+Vlákna
+
+lumbak's own and those Windows adds.
+Vlákna lumbak a ta, která přidá Windows.
+
+With this window open it uses a little more: the window is lumbak's too.
+S tímto oknem otevřeným spotřebuje o něco víc: i okno je z lumbak.
+
+# ---- Added at the merges of 26/12 (the Start menu's right click, the system widget's card)
+
+Values
+Hodnoty
+
+Also on the bar
+Také na hlavním panelu
+
+The number alone, with a ring, or with a chart.
+Číslo samo, s kroužkem nebo s grafem.
+
+Charts
+Grafy
+
+Run as administrator
+Spustit jako správce
+
+Open file location
+Otevřít umístění souboru
+
+Pin to Start
+Připnout na Start
+
+Unpin from Start
+Odepnout ze Startu
+
+Pin to taskbar
+Připnout na hlavní panel
+
+Unpin from taskbar
+Odepnout z hlavního panelu
+
+Don't show in this list
+Nezobrazovat v tomto seznamu
+
+Uninstall
+Odinstalovat
+
+In the Start menu too
+Také v nabídce Start
+
+Uses these icons in the Start menu as well.
+Používá tytéž ikony i v nabídce Start.
+
+# ---- Windows 7's and Windows 8.1's panels
+
+Change PC settings
+Změnit nastavení PC
+
+Offline
+Offline
+
+Unavailable
+Nedostupné
+
+Brightness
+Jas
+
+Do not disturb
+Nerušit
+
+Keyboard
+Klávesnice
+
+Wireless connections
+Bezdrátová připojení
+
+Select a power plan:
+Vyberte plán napájení:
+
+Open Network and Sharing Center
+Otevřít Centrum sítí a sdílení
+
+Adjust screen brightness
+Upravit jas obrazovky
+
+More power options
+Další možnosti napájení
+
+Not connected
+Nepřipojeno
+
+Sign in for Lumbi first
+Nejdřív se přihlaste pro Lumbi
+
+There are no networks connected
+Nejsou připojeny žádné sítě
+
+Internet access
+Přístup k internetu
+
+No Internet access
+Bez přístupu k internetu
+
+Plugged in, charging
+Připojeno, nabíjí se
+
+Plugged in, not charging
+Připojeno, nenabíjí se
+
+On battery
+Na baterii
+
+available
+k dispozici
+
+Currently connected to:
+Právě připojeno k:
+
+Mixer
+Mixér
+
+Play sound through:
+Přehrávat zvuk přes:
+
+notifications
+oznámení
+
+Personal folder
+Osobní složka
+
+Music
+Hudba
+
+Computer
+Počítač
+
+Control Panel
+Ovládací panely
+
+Devices and Printers
+Zařízení a tiskárny
+
+Default Programs
+Výchozí programy
+
+Help and Support
+Nápověda a podpora
+
+Log off
+Odhlásit se
+
+All Programs
+Všechny programy
+
+Back
+Zpět
+
+Search programs and settings
+Hledat programy a nastavení
+
+Programs
+Programy
+
+No items match your search.
+Nic nevyhovuje hledání.
+
+# ---- Installing and removing it (dialogs of Windows' own)
+
+Install lumbak?
+Nainstalovat lumbak?
+
+It takes the place of Windows' taskbar. To remove it: Windows' settings, Installed apps.
+Nahradí hlavní panel Windows. Odebrat: Nastavení Windows, Nainstalované aplikace.
+
+Install
+Nainstalovat
+
+Close
+Zavřít
+
+Update lumbak?
+Aktualizovat lumbak?
+
+Update
+Aktualizovat
+
+Version {there} is installed. This one is {mine}.
+Je nainstalována verze {there}. Tato je {mine}.
+
+Another version is installed. This one is {mine}.
+Je nainstalována jiná verze. Tato je {mine}.
+
+Go back to an older version?
+Vrátit na starší verzi?
+
+Version {there} is installed. This one is {mine}, which is older.
+Je nainstalována verze {there}. Tato je {mine}, a je starší.
+
+Go back
+Vrátit
+
+Install lumbak again?
+Nainstalovat lumbak znovu?
+
+Version {mine} is already installed.
+Verze {mine} je už nainstalována.
+
+lumbak is already installed
+lumbak je už nainstalovaný
+
+lumbak was not installed
+lumbak nebyl nainstalován
+
+lumbak is installed, but not all of it
+lumbak je nainstalovaný, ale ne celý
+
+Remove lumbak?
+Odebrat lumbak?
+
+Windows' taskbar comes back.
+Vrátí se hlavní panel Windows.
+
+Delete its settings too
+Smazat také jeho nastavení
+
+lumbak was not removed
+lumbak nebyl odebrán
+
+lumbak is removed, but not all of it
+lumbak byl odebrán, ale ne celý
+
+The part that works with administrator windows. To remove it, delete this folder: {at}
+Část, která ovládá okna správce. Pro odebrání smažte tuto složku: {at}
+
+It is only for you: open it again without “Run as administrator”.
+Je jen pro vás: otevřete ho znovu bez „Spustit jako správce“.
+
+Another copy of lumbak is running. Quit it and try again.
+Běží jiná kopie lumbak. Ukončete ji a zkuste to znovu.
+
+The old lumbak is running. Quit it and try again.
+Běží starý lumbak. Ukončete ho a zkuste to znovu.
+
+The old lumbak has to go first, and it would close this one, which is called the same. Rename this file and open it again.
+Starý lumbak musí nejdřív pryč a zavřel by tento, který se jmenuje stejně. Přejmenujte tento soubor a otevřete ho znovu.
+
+The old lumbak is uninstalled, and this one, {mine}, takes its place. What to do with its settings is asked afterwards.
+Starý lumbak se odinstaluje a na jeho místo nastoupí tento, {mine}. Co s jeho nastavením, se zeptáme potom.
+
+The old lumbak did not go. Try again in a moment.
+Starý lumbak se neodstranil. Zkuste to za chvíli znovu.
+
+It did not run on this PC. The old one is already gone, and Windows' taskbar is back.
+Na tomto PC to nefungovalo. Starý už není a hlavní panel Windows je zpět.
+
+The old lumbak's files are still there: its uninstaller wasn't found.
+Soubory starého lumbak tu pořád jsou: nenašel se jeho odinstalátor.
+
+This folder is a link to another place: {at}
+Tato složka je odkaz na jiné místo: {at}
+
+It can't be written: {at}. {e}
+Nelze zapsat: {at}. {e}
+
+The lumbak that is running did not end. Try again in a moment.
+Běžící lumbak se neukončil. Zkuste to za chvíli znovu.
+
+Windows' taskbar did not come back. Try again in a moment.
+Hlavní panel Windows se nevrátil. Zkuste to za chvíli znovu.
+
+It did not run on this PC.
+Na tomto PC to nefungovalo.
+
+It did not run on this PC. The version there was is back.
+Na tomto PC to nefungovalo. Vrátila se verze, která tu byla.
+
+Peripherals
+Periferie
+
+The battery of your mouse, keyboard, headphones and controller.
+Baterie vaší myši, klávesnice, sluchátek a ovladače.
+
+Nothing to show: turn on one of its kinds.
+Nic k zobrazení: zapněte některý typ.
+
+Nothing to show: no device was found.
+Nic k zobrazení: nebylo nalezeno žádné zařízení.
+
+It doesn't say its battery
+Neudává baterii
+
+Charging
+Nabíjí se
+
+Low battery
+Málo baterie
+
+Approximate
+Přibližně
+
+Devices
+Zařízení
+
+Mouse
+Myš
+
+Headphones
+Sluchátka
+
+Controller
+Ovladač
+
+Others
+Ostatní
+
+The ones with the least battery come first.
+Nejdřív ta s nejmenší baterií.
+
+Battery percentage
+Procento baterie
+
+If off, only each device's icon shows.
+Je-li vypnuto, ukáže se jen ikona každého zařízení.
+
+Below this it shows in red.
+Pod touto hodnotou se zobrazí červeně.
+
+Only when one is low
+Jen když je některé málo
+
+Hides the pill while all of them have enough.
+Skryje pilulku, dokud mají všechna dost.
+
+Bluetooth & devices settings
+Nastavení Bluetooth a zařízení
+
+# ---- The welcome tour
+
+Welcome to lumbak
+Vítejte v lumbak
+
+Hi, I'm lumbak
+Ahoj, jsem lumbak
+
+Your new taskbar. A few quick choices and it is yours.
+Váš nový hlavní panel. Pár rychlých voleb a je váš.
+
+Your bar
+Váš hlavní panel
+
+Pick a style. The bar changes as you do.
+Vyberte styl. Panel se mění s vaší volbou.
+
+Your color
+Vaše barva
+
+Any other color is in Settings, under Appearance.
+Jiné barvy jsou v Nastavení v části Vzhled.
+
+On whatever is on or chosen.
+U všeho, co je zapnuté nebo vybrané.
+
+Good to know
+Dobré vědět
+
+Three things, and you know your way around.
+Tři věci a orientujete se.
+
+Everything opens from the bar
+Vše se otevírá z hlavního panelu
+
+Click the sound, the clock or the notifications for their panels.
+Klikněte na zvuk, hodiny nebo oznámení a otevře se jejich panel.
+
+The main pill
+Hlavní pilulka
+
+It tells what is going on: a song, a notification. Click it for more.
+Ukazuje, co se děje: skladbu, oznámení. Klikněte pro víc.
+
+Right click for the options
+Pravým klikem zobrazíte možnosti
+
+On the bar, its settings. On an app, what you can do with it.
+Na hlavním panelu jeho nastavení. U aplikace, co s ní lze dělat.
+
+Your apps, in your order
+Vaše aplikace, v pořadí, jaké chcete
+
+Drag them along the bar. A right click pins one there.
+Přetáhněte je po panelu. Pravým klikem je tam připnete.
+
+Put it in your order
+Dejte to do svého pořadí
+
+Drag the apps, and any other part of the bar too.
+Přetahujte aplikace i jakoukoli jinou část panelu.
+
+All set
+Hotovo
+
+Everything here can be changed later, in Settings.
+Vše tady můžete později změnit v Nastavení.
+
+Skip
+Přeskočit
+
+Start ← Empezar
+Začít
+
+Next
+Další
+
+Open settings
+Otevřít nastavení
+
+This style has a glass of its own: that is all there is to choose.
+Tento styl má vlastní sklo: víc volit nelze.
+
+# ---- For who comes from the old lumbak
+
+The new lumbak
+Nový lumbak
+
+This is the new lumbak
+Tohle je nový lumbak
+
+Bring your old settings along? If not, they are deleted.
+Přenést vaše staré nastavení? Když ne, smaže se.
+
+Bring my settings
+Přenést nastavení
+
+Start fresh
+Začít od nuly
+
+Your old bar opened up, and became this one.
+Váš starý panel se rozevřel a stal se tímto.
+
+and {many} more
+a {many} dalších
+
+1 pinned app
+1 připnutá aplikace
+
+{many} pinned apps
+{many} připnutých aplikací
+
+1 folder
+1 složka
+
+{many} folders
+{many} složek
+
+The bar: {place}, {style}
+Panel: {place}, {style}
+
+1 app pinned to Start
+1 aplikace připnutá do Startu
+
+{many} apps pinned to Start
+{many} aplikací připnutých do Startu
+
+The tray's icons, in their places
+Ikony oznamovací oblasti na svých místech
+
+The look of the icons
+Vzhled ikon
+
+In the main pill's panel, or by clicking the clock.
+V panelu hlavní pilulky, nebo klikem na hodiny.
+
+On their own
+Samostatně
+
+With the clock
+S hodinami
+
+Turns Wi-Fi on and off, and lists the networks.
+Zapíná a vypíná Wi-Fi a vypisuje sítě.
+
+Turns Bluetooth on and off, and lists your devices.
+Zapíná a vypíná Bluetooth a vypisuje vaše zařízení.
+
+Choose where sound plays: speakers, headphones…
+Vyberte, kde zvuk hraje: reproduktory, sluchátka…
+
+Choose between saving power and full speed.
+Vyberte mezi úsporou a plným výkonem.
+
+Silences notifications.
+Ztlumí oznámení.
+
+Switches between the light and the dark theme.
+Přepíná světlý a tmavý motiv.
+
+Keeps the PC and the screen from sleeping.
+Nedovolí PC a obrazovce usnout.
+
+Copies the color of any point of the screen.
+Zkopíruje barvu libovolného bodu obrazovky.
+
+Takes a picture of the part of the screen you choose.
+Pořídí snímek vybrané části obrazovky.
+
+Each one says how it is, two per row.
+Každá ukazuje svůj stav, dvě v řádku.
+
+The volume and the brightness of each screen.
+Hlasitost a jas každé obrazovky.
+
+Battery, settings, lock and power.
+Baterie, nastavení, zamknutí a napájení.
+
+Choose what the network, sound and battery panel shows.
+Vyberte, co ukazuje panel sítě, zvuku a baterie.
+
+Bottom row
+Spodní řada
+
+System sounds
+Systémové zvuky
+
+No app is playing sound
+Žádná aplikace nepřehrává zvuk
+
+Windows' volume mixer
+Mixér hlasitosti Windows
+
+{many} unread
+{many} nepřečtených
+
+Drag to move, click for a shortcut
+Přetažením přesunete, klik pro zkratku.
+
+Shortcut
+Zkratka
+
+Press the keys
+Stiskněte klávesy
+
+Works in any program. Press others to change it
+Platí ve všech programech. Stiskněte jiné a změňte ji.
+
+With Ctrl, Alt or Win, or a function key
+S Ctrl, Alt nebo Win, nebo funkční klávesou
+
+It needs Ctrl, Alt or Win too
+Chybí Ctrl, Alt nebo Win
+
+Programs use that one: add Alt or Win
+Tuhle používají programy: přidejte Alt nebo Win
+
+Windows keeps that one for itself
+Tuhle si nechává Windows
+
+On your keyboard that types {what}
+Na vaší klávesnici to napíše {what}
+
+Windows or another program already uses it
+Windows nebo jiný program ji už používá
+
+It was for “{name}”, which has none now
+Patřila „{name}“, teď bez ní.
+
+Shift
+Shift
+
+Backspace
+Backspace
+
+Pause
+Pause
+
+Space
+Mezerník
+
+Page up
+Page Up
+
+Page down
+Page Down
+
+End
+End
+
+Home
+Home
+
+Insert
+Insert
+
+Delete
+Delete
+
+Drag a button here to make it wide
+Přetáhněte sem tlačítko, aby bylo široké.
+
+Drag a button here to make it small
+Přetáhněte sem tlačítko, aby bylo malé.
+
+Drag a block to move it
+Přetažením bloku ho přesunete
+
+or its corner to resize it
+nebo jeho rohem změníte velikost
+
+In columns. Or press its pencil and drag its side.
+Ve sloupcích. Nebo stiskněte jeho tužku a přetáhněte okraj.
+
+Opens its Windows settings.
+Otevře jeho nastavení Windows.
+
+Middle
+Střed
+
+Volume of each app
+Hlasitost každé aplikace
+
+Output
+Výstup
+
+Reading…
+Načítání…
+
+How busy the PC is, also without its widget.
+Jak je PC vytížené, i bez jeho widgetu.
+
+What you have used, also without its widget.
+Co jste utratili, i bez jeho widgetu.
+
+Their batteries, also without the widget.
+Jejich baterie, i bez widgetu.
+
+Your notes in the panel, with checklists and reminders.
+Vaše poznámky v panelu, se seznamy a připomínkami.
+
+What you have each day, with reminders.
+Co máte každý den, s připomínkami.
+
+Dentist tomorrow 15:00
+Zubař zítra 15:00
+
+Nothing this day
+Tento den nic
+
+Nothing today
+Dnes nic
+
+1 thing
+1 věc
+
+{n} things
+{n} věcí
+
+All done
+Vše hotovo
+
+{left} left
+Zbývá {left}
+
+Notes
+Poznámky
+
+New note
+Nová poznámka
+
+New notebook
+Nový sešit
+
+Its name
+Jeho název
+
+Search every note
+Hledat ve všech poznámkách
+
+Nothing found
+Nic nenalezeno
+
+Title
+Nadpis
+
+Checklist
+Seznam úkolů
+
+Remind me
+Připomenout
+
+In 1 hour
+Za 1 hodinu
+
+This evening
+Dnes večer
+
+Tomorrow
+Zítra
+
+Yesterday
+Včera
+
+Now
+Teď
+
+Saving…
+Ukládání…
+
+Saved
+Uloženo
+
+Not saved
+Neuloženo
+
+Note deleted
+Poznámka smazána
+
+Reminder
+Připomínka
+
+{n} reminders
+{n} připomínek
+
+A calculator in the panel, by mouse or keyboard.
+Kalkulačka v panelu, myší nebo klávesnicí.
+
+Calculator
+Kalkulačka
+
+Can't divide by zero
+Nelze dělit nulou
+
+Too big
+Příliš velké
+
+# ---- The Start menu's blocks
+
+Undo
+Zpět
+
+Nothing is playing
+Nic nehraje
+
+Date and time
+Datum a čas
+
+Templates
+Šablony
+
+Mine
+Moje
+
+My day
+Můj den
+
+My PC
+Můj PC
+
+Development
+Vývoj
+
+Everything is in the menu
+Vše je v nabídce
+
+As it comes
+Jak přijde
+
+Balanced
+Vyvážené
+
+Essential
+Základní
+
+Classic
+Klasické
+
+Work
+Práce
+
+Leisure
+Volný čas
+
+Something to do
+Něco k vyřízení
+
+To do
+Úkoly
+
+Memory and disk
+Paměť a disk
+
+Free
+Volné
+
+No peripherals
+Žádné periferie
+
+# ---- The calls' widget
+
+Calls
+Hovory
+
+Only there during a call: mute yourself or answer from the bar.
+Objeví se jen při hovoru: ztlumte se nebo přijměte z panelu.
+
+Always show the time
+Vždy zobrazit čas
+
+If off, it shows with the pointer on the pill.
+Je-li vypnuto, zobrazí se po najetí na pilulku.
+
+Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
+Discord ukazuje, že je ztlumen. Windows ztlumí ostatní a jejich ikona se nezmění.
+
+Microphone
+Mikrofon
+
+Sound
+Zvuk
+
+Mute microphone
+Ztlumit mikrofon
+
+Unmute microphone
+Zapnout mikrofon
+
+Mute sound
+Ztlumit zvuk
+
+Unmute sound
+Zapnout zvuk
+
+# ---- The big player
+
+Looking for the lyrics…
+Hledání textu…
+
+The lyrics can't be looked up right now
+Text teď nelze najít
+
+This song has no words
+Tato skladba nemá text
+
+There are no lyrics for this song
+Pro tuto skladbu není text
+
+Previous
+Předchozí
+
+Play or pause
+Přehrát nebo pozastavit
+
+Mute
+Ztlumit
+
+Shuffle
+Náhodně
+
+Lyrics
+Text
+
+Sound output
+Výstup zvuku
+
+Repeat
+Opakovat
+
+Keep it on the screen
+Nechat na obrazovce
+
+Back to the bar
+Zpět na hlavní panel
+
+The song's title, artist and length are sent to lrclib.net to find its lyrics
+Název, interpret a délka skladby se posílají na lrclib.net, aby se našel její text.
+
+# ---- The main pill's cards
+
+{many} more
+{many} dalších
+
+Copy
+Kopírovat
+
+Copied
+Zkopírováno
+
+See all
+Zobrazit vše
+
+{} new messages
+{} nových zpráv
+
+Mark read
+Přečteno
+
+Delete ← Eliminar
+Odstranit
+
+Show sign-in codes big
+Přihlašovací kódy ve velkém
+
+With a button to copy them.
+S tlačítkem pro kopírování.
+
+With a button to copy them. The text of new mail is read only to look for one.
+S tlačítkem pro kopírování. Text nové pošty se čte jen kvůli hledání kódu.
+
+New mail
+Nová pošta
+
+From your mailboxes. Each stays in the list until you read it.
+Z vašich schránek. Každá zůstane v seznamu, dokud ji nepřečtete.
+
+See fewer
+Zobrazit méně
+
+Notifications are off
+Oznámení jsou vypnutá
+
+Turn off all notifications
+Vypnout všechna oznámení
+
+Go to notification settings
+Přejít na nastavení oznámení
+
+Clear
+Vymazat
+
+# ---- Lumbi
+
+Listening for “Hey Lumbi”
+Čeká se na „Hey Lumbi“
+
+Listening for “stop”
+Čeká se na „stop“
+
+Lumbi · Demo
+Lumbi · Ukázka
+
+Tell your PC what to do: “volume 40”, “open Paint”.
+Řekněte PC, co má dělat: „volume 40“, „open Paint“.
+
+Say “stop” to end what it is doing, and “goodbye” to end the conversation.
+Řekněte „stop“, aby přestal dělat, co dělá, a „goodbye“, aby konverzace skončila.
+
+Microphone key
+Klávesa mikrofonu
+
+Click it and talk: the conversation stays open until you end it.
+Klikněte a mluvte: konverzace zůstane otevřená, dokud ji neukončíte.
+
+Listen for “Hey Lumbi”
+Poslouchat „Hey Lumbi“
+
+Stop listening for “Hey Lumbi”
+Přestat poslouchat „Hey Lumbi“
+
+Closes the microphone
+Zavře mikrofon
+
+Keeps the microphone open
+Nechá mikrofon otevřený
+
+Send
+Odeslat
+
+Talk with Lumbi
+Mluvit s Lumbi
+
+Stop listening
+Přestat poslouchat
+
+Windows' default
+Výchozí Windows
+
+The one Lumbi hears you by.
+Ten, přes který vás Lumbi slyší.
+
+The one you chose isn't connected: Lumbi hears Windows' default one.
+Ten, který jste vybrali, není připojen: Lumbi slyší přes výchozí mikrofon Windows.
+
+The microphone you chose isn't connected: I hear you by Windows' default one.
+Vybraný mikrofon není připojen: slyším vás přes výchozí mikrofon Windows.
+
+Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
+Nechá mikrofon otevřený: dokud nezavoláte, nic z PC neodejde. Spotřebuje asi 10 MB.
+
+Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
+Windows na tomto PC neumí slyšet angličtinu. Přidejte její rozpoznávání řeči v Nastavení Windows › Čas a jazyk › Jazyk.
+
+I can't hear you: there is no microphone, or Windows doesn't let apps use it.
+Neslyším vás: není mikrofon, nebo Windows nedovolí aplikacím ho používat.
+
+I didn't hear anything.
+Nic nebylo slyšet.
+
+I didn't get that. Say it again.
+Nerozumím. Řekněte to znovu.
+
+Did you say this? Press Enter if so.
+Řekli jste toto? Pokud ano, stiskněte Enter.
+
+Ready
+Připraveno
+
+Thinking…
+Přemýšlí…
+
+Listening…
+Poslouchá…
+
+Working…
+Pracuje…
+
+Waiting for your answer
+Čeká na vaši odpověď
+
+Stopped
+Zastaveno
+
+Couldn't finish
+Nepodařilo se dokončit
+
+Try “volume 40”, “open Paint” or “timer 5 min”.
+Zkuste „volume 40“, „open Paint“ nebo „timer 5 min“.
+
+Type an order
+Napište příkaz
+
+Stop
+Zastavit
+
+Allow once
+Povolit jednou
+
+Enter to do it · Esc to close
+Enter pro provedení · Esc pro zavření
+
+I couldn't do that.
+Tohle se nepodařilo.
+
+I can't find that app.
+Tu aplikaci nenacházím.
+
+I can't find one window of that app to close.
+Nenacházím žádné okno té aplikace k zavření.
+
+I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
+Tohle neumím. Zkuste „volume 40“ nebo „open Paint“; nebo pro zbytek vyberte AI v Nastavení › Lumbi.
+
+On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
+Umím sám otevírat aplikace, nastavit hlasitost a spustit časovače: „open Paint“, „volume 40“, „timer 5 min“.
+
+With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
+S {name} umím také odpovídat, psát za vás a používat vaše okna, pokud je mi dovolíte vidět: „what's on my screen?“, „write a thank-you message“.
+
+To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
+K odpovědím, psaní za vás a pohledu na obrazovku potřebuji AI: vyberte ji v Nastavení › Lumbi.
+
+Close {name}? Anything unsaved there may be lost.
+Zavřít {name}? Neuložená data se tam mohou ztratit.
+
+# (A conversation by voice.)
+
+How it hears you
+Jak vás slyší
+
+You talk with {name} itself: what you say goes to it, and it charges your key.
+Mluvíte přímo s {name}: co řeknete, jde k němu a účtuje se to z vašeho klíče.
+
+{name} has no key: Lumbi can't hear you by it.
+{name} nemá klíč: přes něj vás Lumbi neslyší.
+
+{name} writes down what you say: it goes there, and it charges your key.
+{name} zapisuje, co řeknete: jde tam a účtuje se z vašeho klíče.
+
+Download
+Stáhnout
+
+This PC writes down what you say: it is free, and your voice doesn't leave it.
+Co řeknete, zapisuje tento PC: je to zdarma a váš hlas z něj neodchází.
+
+Only short orders until you download this, once: {MB} MB, free.
+Dokud to nestáhnete, jen krátké příkazy. Jednorázově, {MB} MB, zdarma.
+
+Downloading… {part} %
+Stahování… {part} %
+
+It didn't arrive whole. Check the connection and try again.
+Nedorazilo celé. Zkontrolujte připojení a zkuste to znovu.
+
+It uses 70 MB of memory and a little processor, only while you talk.
+Spotřebuje 70 MB paměti a trochu procesoru, jen když mluvíte.
+
+What writes down what you say didn't start. Try again.
+Zapisovač řeči se nespustil. Zkuste to znovu.
+
+On its free plan, Google may use what you say to improve its products.
+V bezplatném plánu může Google použít, co řeknete, ke zlepšení svých produktů.
+
+Read its answers aloud
+Číst odpovědi nahlas
+
+In a conversation by voice, with one of Windows' voices.
+V hlasové konverzaci, jedním z hlasů Windows.
+
+End the conversation
+Ukončit konverzaci
+
+Turn the microphone on
+Zapnout mikrofon
+
+Listening for you
+Poslouchá vás
+
+Microphone off
+Mikrofon vypnutý
+
+Talking…
+Mluví…
+
+Say it, or type it
+Řekněte to, nebo napište
+
+End ← Terminar
+Ukončit
+
+Unmute
+Zapnout
+
+Allow
+Povolit
+
+Until next time.
+Na shledanou.
+
+Done.
+Hotovo.
+
+I can't hear you any more.
+Už vás neslyším.
+
+Nobody has said anything for a while, so I've closed the microphone.
+Chvíli nikdo nemluvil, mikrofon je proto zavřený.
+
+I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
+Takhle rozumím jen krátkým příkazům, jako „volume 40“ nebo „open Paint“. Pro volné mluvení se podívejte na „Jak vás slyší“ v Nastavení › Lumbi.
+
+To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
+Pro poslech posílám, co řeknete, do {name}, který to může účtovat z vašeho klíče. Jen dokud je konverzace otevřená a nic si nenechávám. Souhlasíte?
+
+On its free plan, Google may use it to improve its products.
+V bezplatném plánu to může Google použít ke zlepšování svých produktů.
+
+# (Who thinks for it.)
+
+It runs on this PC: nothing you ask leaves it.
+Běží na tomto PC: nic, co požádáte, z něj neodchází.
+
+What you ask goes to {name} by its own program, and uses up your plan.
+Co požádáte, jde do {name} přes jeho vlastní program a spotřebuje váš tarif.
+
+What you ask goes to {name}, which charges it to your key.
+Co požádáte, jde do {name}, který to účtuje z vašeho klíče.
+
+the model it is set to
+model, který je nastavený
+
+choose a model below
+vyberte model níže
+
+Its model
+Jeho model
+
+Effort
+Úsilí
+
+Higher is slower.
+Vyšší je pomalejší.
+
+None ← Nada
+Žádné
+
+Minimal
+Minimální
+
+Low
+Nízké
+
+High ← Alto
+Vysoké
+
+Very high
+Velmi vysoké
+
+Maximum
+Maximální
+
+Asking which it has…
+Zjišťují se dostupné…
+
+Use “{typed}”
+Použít „{typed}“
+
+The one it is set to
+Ten nastavený
+
+And {more} more: type to find them.
+A ještě {more}: napište pro hledání.
+
+Choose an AI
+Vyberte AI
+
+For what Lumbi can't do by itself.
+Pro to, co Lumbi sám neumí.
+
+An early version: it can get things wrong, above all by voice.
+Raná verze: může se splést, hlavně hlasem.
+
+Alpha
+Alfa
+
+Voice
+Hlas
+
+Talk with Lumbi, and cut in when you like.
+Mluvte s Lumbi a skočte mu do řeči, kdykoli chcete.
+
+Artificial intelligence
+Umělá inteligence
+
+With your plan, by its own program
+Přes váš tarif, jeho vlastním programem
+
+With a key, paid by use
+S klíčem, platí se podle použití
+
+Looking which are connected…
+Zjišťuje se, které jsou připojené…
+
+Lumbi needs its own sign-in to {name}, once.
+Lumbi potřebuje jednou vlastní přihlášení do {name}.
+
+Begin it in Settings › Lumbi.
+Začněte v Nastavení › Lumbi.
+
+The one your PC already has is only looked at, to tell you its limits.
+Ta, kterou už má váš PC, se jen prohlíží, aby se zjistily její limity.
+
+{name} for Lumbi
+{name} pro Lumbi
+
+the one on this PC
+ten na tomto PC
+
+Open now
+Otevřít teď
+
+Go to {to}
+Přejít na {to}
+
+On this PC
+Na tomto PC
+
+Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
+Lumbi to zastaví, pokud se pokusí něco udělat sám. Co se řekne, může zůstat v jeho historii.
+
+There is a key already: use that one, or paste another.
+Klíč už je: použijte ho, nebo vložte jiný.
+
+Paste an ordinary key. Windows keeps it in its Credential Manager.
+Vložte běžný klíč. Windows ho uchovává ve Správci pověření.
+
+{name} thinks for Lumbi
+{name} přemýšlí za Lumbi
+
+Use it
+Použít
+
+Type your answer
+Napište odpověď
+
+Search the web for “{words}”? Google will see it.
+Hledat na webu „{words}“? Google to uvidí.
+
+Lock this PC?
+Zamknout tento PC?
+
+Turn {what} on?
+Zapnout {what}?
+
+Turn {what} off?
+Vypnout {what}?
+
+Choose which model of {name} thinks for me, in Settings › Lumbi.
+Vyberte, který model {name} za mě přemýšlí, v Nastavení › Lumbi.
+
+I'll look it up for you.
+Vyhledám to pro vás.
+
+For which day?
+Pro který den?
+
+That was taking too many steps, and I've stopped. Ask me for it in parts.
+Bylo toho moc kroků, tak to zastavuji. Požádejte o to po částech.
+
+That was taking too long, and I've stopped. Try again, or ask me for it in parts.
+Trvalo to moc dlouho, tak to zastavuji. Zkuste to znovu, nebo požádejte po částech.
+
+Try again, or choose another AI or model in Settings › Lumbi.
+Zkuste to znovu, nebo vyberte jinou AI nebo model v Nastavení › Lumbi.
+
+Choose another in Settings › Lumbi.
+Vyberte jinou v Nastavení › Lumbi.
+
+{name} has no key.
+{name} nemá klíč.
+
+Give it one in Settings › Lumbi.
+Zadejte ho v Nastavení › Lumbi.
+
+{name} doesn't accept its key, or that model isn't for it.
+{name} neakceptuje svůj klíč, nebo pro něj ten model není.
+
+Change either in Settings › Lumbi.
+Změňte kterékoli z nich v Nastavení › Lumbi.
+
+There is no credit left at {name}.
+U {name} už nezbývá žádný kredit.
+
+Add some on its website, or choose another AI in Settings › Lumbi.
+Dobijte na jeho webu, nebo vyberte jinou AI v Nastavení › Lumbi.
+
+{name} doesn't have that model.
+{name} tento model nemá.
+
+{name} is too busy, or your limit was reached.
+{name} je přetížený, nebo jste dosáhli limitu.
+
+Try later, or choose another AI in Settings › Lumbi.
+Zkuste to později, nebo vyberte jinou AI v Nastavení › Lumbi.
+
+{name} isn't running on this PC.
+{name} na tomto PC neběží.
+
+Open it and try again.
+Otevřete ho a zkuste to znovu.
+
+I can't reach {name}.
+Nemohu se dostat k {name}.
+
+Check the connection and try again.
+Zkontrolujte připojení a zkuste to znovu.
+
+The command line of {name} isn't on this PC.
+Příkazový řádek {name} na tomto PC není.
+
+Install it and sign in to it once.
+Nainstalujte ho a jednou se přihlaste.
+
+{name} isn't signed in on this PC.
+Na tomto PC není přihlášení k {name}.
+
+Open it, sign in and try again.
+Otevřete ho, přihlaste se a zkuste to znovu.
+
+{name} went for its own tools and not mine, so I stopped it.
+{name} použil vlastní nástroje, ne moje, takže se to zastavilo.
+
+{name} didn't answer as it should.
+{name} neodpověděl, jak měl.
+
+Continue
+Pokračovat
+
+What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
+Nalezený obsah neodpovídal očekávání, zastaveno. Přeneste to okno do popředí a zkuste to znovu.
+
+Flights
+Lety
+
+Where to?
+Kam?
+
+There are three on Friday: the first leaves at 9:15.
+V pátek jsou tři: první odjíždí v 9:15.
+
+your AI
+vaše AI
+
+Press Enter in {app}, with this written: “{holds}”?
+Stisknout Enter v {app} s tímto napsaným: „{holds}“?
+
+Press Enter in {app}?
+Stisknout Enter v {app}?
+
+Press a key on “{name}” in {app}?
+Stisknout klávesu na „{name}“ v {app}?
+
+Type this in {app}: “{text}”?
+Napsat do {app}: „{text}“?
+
+Click there in {app}? I can't tell what it does.
+Kliknout tam v {app}? Nevím, co to dělá.
+
+Press “{name}” in {app}?
+Stisknout „{name}“ v {app}?
+
+Their picture, or the names in them, go to {name}. Off, it asks in each task.
+Jejich obraz nebo názvy jdou do {name}. Když je vypnuto, ptá se pokaždé.
+
+See your windows without asking
+Vidět vaše okna bez dotazu
+
+Let it work without asking at each step
+Nechat pracovat bez dotazu u každého kroku
+
+It always asks before sending, buying, deleting, installing or signing in.
+Před odesláním, nákupem, smazáním, instalací nebo přihlášením se vždy ptá.
+
+1 step
+1 krok
+
+{many} steps
+{many} kroků
+
+New chat
+Nový chat
+
+Chats
+Chaty
+
+Esc to stop
+Esc pro zastavení
+
+Delete?
+Smazat?
+
+Delete chat
+Smazat chat
+
+Wait until Lumbi finishes
+Počkejte, až Lumbi skončí
+
+There are no chats yet
+Zatím tu nejsou žádné chaty
+
+Delete all chats
+Smazat všechny chaty
+
+Press again to delete them all
+Stiskněte znovu pro smazání všech
+
+Your chats are kept on this PC. You can delete them from Lumbi's panel.
+Vaše chaty se uchovávají v tomto PC. Smazat je můžete v panelu Lumbi.
+
+{before} steps before
+{before} kroků předtím
+
+Add to it, or change it
+Přidejte k tomu, nebo to změňte
+
+I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
+Pořád se opakovalo totéž, zastaveno. Řekněte jiný způsob, jak to udělat.
+
+you said something else
+jste řekli něco jiného
+
+You add: “{words}”
+Přidáte: „{words}“
+
+you took over
+převzali jste řízení
+
+there is none
+žádná tam není
+
+the window
+okno
+
+Waiting a moment
+Chvilku počkám
+
+Asking you
+Ptám se vás
+
+Seeing which windows are open
+Zjišťuji, která okna jsou otevřená
+
+Opening {name} on monitor {n}
+Otevírám {name} na monitoru {n}
+
+Bringing {app} to the front
+Přenáším {app} do popředí
+
+Taking {app} to monitor {n}
+Přesouvám {app} na monitor {n}
+
+Putting {app} on the left half
+Dávám {app} na levou polovinu
+
+Putting {app} on the right half
+Dávám {app} na pravou polovinu
+
+Putting {app} on the top half
+Dávám {app} na horní polovinu
+
+Putting {app} on the bottom half
+Dávám {app} na dolní polovinu
+
+Maximizing {app}
+Maximalizuji {app}
+
+Restoring {app}
+Obnovuji {app}
+
+Minimizing {app}
+Minimalizuji {app}
+
+{place}, monitor {n}
+{place}, monitor {n}
+
+Looking at {app}
+Dívám se na {app}
+
+Looking for “{words}”
+Hledám „{words}“
+
+Waiting for “{words}”
+Čekám na „{words}“
+
+Clicking in {app}
+Klikám v {app}
+
+Opening the menu of “{what}”
+Otevírám nabídku „{what}“
+
+Pointing at “{what}”
+Ukazuji na „{what}“
+
+Going to “{what}”
+Jdu na „{what}“
+
+Pressing “{what}” in {app}
+Stiskám „{what}“ v {app}
+
+Dragging “{name}” to “{to}”
+Přetahuji „{name}“ na „{to}“
+
+Dragging in {app}
+Přetahuji v {app}
+
+Writing “{text}”
+Píšu „{text}“
+
+Pressing Enter
+Stiskám Enter
+
+Pressing a key
+Stiskám klávesu
+
+Opening the search in {app}
+Otevírám hledání v {app}
+
+Selecting it all
+Označuji vše
+
+Copying it
+Kopíruji to
+
+Cutting it
+Vyjímám to
+
+Pasting it
+Vkládám to
+
+Undoing it
+Vracím to
+
+Going to the address bar
+Jdu na adresní řádek
+
+Opening a tab
+Otevírám kartu
+
+Changing tabs
+Přepínám karty
+
+Going back
+Jdu zpět
+
+Going forward
+Jdu vpřed
+
+Changing the zoom
+Měním přiblížení
+
+Scrolling in {app}
+Posouvám se v {app}
+
+Sending it to {to}
+Posílám to {to}
+
+Going to {name}
+Jdu na {name}
+
+Closing {name}
+Zavírám {name}
+
+Searching the web for “{words}”
+Hledám „{words}“ na webu
+
+Setting the volume
+Nastavuji hlasitost
+
+Setting the brightness
+Nastavuji jas
+
+Muting the sound
+Ztlumuji zvuk
+
+Unmuting the sound
+Vracím zvuk
+
+Turning Do not disturb on
+Zapínám Nerušit
+
+Turning Do not disturb off
+Vypínám Nerušit
+
+Turning {what} on
+Zapínám {what}
+
+Turning {what} off
+Vypínám {what}
+
+Playing
+Přehrávám
+
+Pausing
+Pozastavuji
+
+Changing songs
+Měním skladbu
+
+Taking a screenshot
+Pořizuji snímek obrazovky
+
+Locking the PC
+Zamykám PC
+
+Showing the desktop
+Zobrazuji plochu
+
+Starting a timer
+Spouštím časovač
+
+Opening Windows' settings
+Otevírám nastavení Windows
+
+it didn't come
+neobjevilo se to
+
+not found
+nenalezeno
+
+it couldn't be done
+nepodařilo se to
+
+May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
+Můžu vidět {app}? Obraz toho okna, nebo názvy v něm, půjdou do {mind} během tohoto úkolu. Pokud souhlasíte, stiskněte „Povolit jednou“.
+
+Send this to {to} in {app}: “{holds}”?
+Odeslat toto {to} v {app}: „{holds}“?
+
+Press “{name}” in {app}, with this written: “{holds}”?
+Stisknout „{name}“ v {app} s tímto napsaným: „{holds}“?
+
+Use a shortcut in {app}?
+Použít zkratku v {app}?
+
+Turn the wheel over “{name}” in {app}? It may change what it is set to.
+Otočit kolečkem nad „{name}“ v {app}? Může to změnit, co je nastaveno.
+
+Drag “{name}” to “{to}” in {app}?
+Přetáhnout „{name}“ na „{to}“ v {app}?
+
+Drag that in {app}? It says it is for this: {what}.
+Přetáhnout to v {app}? Říká se, že je to pro: {what}.
+
+Click there in {app}? It says it is this: {what}.
+Kliknout tam v {app}? Říká se, že je to: {what}.
+
+I'll be there in 5 minutes
+Budu tam za 5 minut
+
+Message @Ana
+Zpráva pro @Ana
+
+Friends
+Přátelé
+
+open Discord on monitor 2, find Ana and tell her: {message}
+open Discord on monitor 2, find Ana and tell her: {message}
+
+Open Discord
+Otevřít Discord
+
+Take it to monitor 2
+Přenést na monitor 2
+
+Find Ana
+Najít Anu
+
+Write the message
+Napsat zprávu
+
+Discord is on monitor 2, and I've told Ana.
+Discord je na monitoru 2 a Aně je to už řečeno.
+
+You took over, so I've paused.
+Převzali jste řízení, takže se pozastavuji.
+
+# ---- What is new in a version
+
+What's new in lumbak {version}
+Co je nového v lumbak {version}
+
+What's new
+Co je nového
+
+What this version brings, and all that has changed.
+Co tato verze přináší a co se všechno změnilo.
+
+See
+Zobrazit
+
+Highlights
+Hlavní body
+
+All changes
+Všechny změny
+
+Got it
+Rozumím
+
+See it in Settings
+Zobrazit v Nastavení
+
+See it on GitHub
+Zobrazit na GitHubu
+
+Passwords
+Hesla
+
+Your Bitwarden, in the quick settings
+Váš Bitwarden v rychlých nastaveních
+
+Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
+Najděte a zkopírujte uživatele, heslo nebo kód a vytvořte nová silná hesla. Otevírá se pomocí Windows Hello a může zůstat na obrazovce jako karta.
+
+All your windows at a glance, with Win + Tab
+Všechna okna na první pohled, s Win + Tab
+
+Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
+Každé okno doletí na své místo. Napište pro hledání toho, které chcete, nebo přejděte na jinou plochu: všechna jsou dole, v malém.
+
+New mail tells you who and what
+Nová pošta vám řekne, od koho a o čem je
+
+Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
+Přečtěte, archivujte nebo smažte přímo z oznámení. A pokud přinese kód k přihlášení, uvidíte ho ve velkém na hlavním panelu, s tlačítkem pro kopírování.
+
+Eleven new templates for the Start menu
+Jedenáct nových šablon pro nabídku Start
+
+From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
+Od úzkého sloupce po širokou jako obrazovka. Přetahujte aplikace do pořadí a držte jednu nad druhou pro vytvoření složky.
+
+What is left of each of your AI plans
+Kolik vám zbývá z každého tarifu AI
+
+Connect the AIs you use on a page of their own, with more than one account of each if you have them.
+Připojte AI, které používáte, na vlastní stránce, s více účty u každé, pokud je máte.
+
+Yours from the first minute
+Vaše od první minuty
+
+The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
+Aplikace připnuté na hlavním panelu Windows se přenesou ve stejném pořadí. Připínejte i soubory a složky a přeneste své nastavení do jiného PC v souboru.
+
+Bookshop
+Knihkupectví
+
+Town library
+Městská knihovna
+
+Master password
+Hlavní heslo
+
+Open with Windows Hello
+Otevřít pomocí Windows Hello
+
+Search
+Hledat
+
+Password copied
+Heslo zkopírováno
+
+Password
+Heslo
+
+Code
+Kód
+
+lumbak is not affiliated with Bitwarden.
+lumbak není přidružen k Bitwardenu.
+
+Trip to Lisbon
+Výlet do Lisabonu
+
+Meeting notes
+Poznámky ze schůzky
+
+Budget
+Rozpočet
+
+Desktop {number}
+Plocha {number}
+
+2 new messages
+2 nové zprávy
+
+Lunch on Friday?
+Oběd v pátek?
+
+Your sign-in code
+Váš přihlašovací kód
+
+Travel
+Cestování
+
+Photos
+Fotky
+
+Personal
+Osobní
+
+72% left
+Zbývá 72 %
+
+31% left
+Zbývá 31 %
+
+88% left
+Zbývá 88 %
+
+Camera
+Fotoaparát
+
+Maps
+Mapy
+
+New
+Nové
+
+Improved
+Vylepšeno
+
+Fixed
+Opraveno
+
+Colors
+Barvy
+
+The last option you changed made lumbak fail, so it has been undone
+Poslední změněná volba způsobila pád lumbak, a tak byla vrácena.
+
+Everything else is as you had it.
+Vše ostatní je jako dřív.
+
+lumbak kept failing and has started with its basic options
+lumbak opakovaně padal a spustil se se základními volbami.
+
+Yours are still saved: they come back the next time it starts, unless you change something in Settings.
+Vaše nastavení zůstávají uložena: vrátí se při příštím spuštění, pokud v Nastavení nic nezměníte.
+
+OK
+OK
+
+# ---- The settings' pages and their search
+
+The background, the accent, the corners and the font.
+Pozadí, zvýraznění, rohy a písmo.
+
+Bar and apps
+Panel a aplikace
+
+Where it is, when it shows and what is on it.
+Kde je, kdy se zobrazuje a co na něm je.
+
+How new ones come, and where they stay.
+Jak přicházejí nová, a kde zůstávají.
+
+Clock and tray
+Hodiny a ikony
+
+The time, the calendar and the status panel.
+Čas, kalendář a panel stavu.
+
+Menus and assistant
+Nabídky a asistent
+
+Results
+Výsledky
+
+Enter opens the first one, Esc goes back.
+Enter otevře první, Esc se vrátí zpět.
+
+Search settings
+Hledat nastavení
+
+Nothing by that name
+Nic s tímto názvem
+
+Try another word.
+Zkuste jiné slovo.
+
+Position
+Pozice
+
+Screens
+Obrazovky
+
+Tray
+Oznamovací oblast
+
+This look doesn't show the music on the bar.
+Tento styl na hlavním panelu hudbu neukazuje.
+
+Show new ones
+Zobrazit nová
+
+They come out of the bar for a few seconds.
+Na pár vteřin vyjedou z hlavního panelu.
+
+Over full-screen apps too
+I nad aplikacemi na celou obrazovku
+
+With this look, new ones come as Windows' own banners.
+U tohoto stylu přicházejí nová jako upozornění Windows.
+
+Where they are
+Kde jsou
+
+When the PC starts
+Po spuštění PC
+
+Bring back the apps you had open
+Obnovit aplikace, které jste měli otevřené
+
+It asks you first. Only which apps and where they were is saved.
+Nejdřív se zeptá. Ukládá se jen to, které aplikace byly a kde.
+
+General
+Obecné
+
+Version and updates
+Verze a aktualizace
+
+Win+N opens them there too.
+Win+N je otevře také tam.
+
+# ---- The mail, in the quick settings
+
+Your last messages and how many are unread.
+Vaše poslední zprávy a kolik jich není přečteno.
+
+Mail
+Pošta
+
+Mailboxes
+Schránky
+
+Add a mailbox
+Přidat schránku
+
+No date
+Bez data
+
+(No subject)
+(Bez předmětu)
+
+Today
+Dnes
+
+Password refused. Click here to paste a new one.
+Heslo odmítnuto. Klikněte sem a vložte nové.
+
+Last read at {time}
+Naposledy čteno: {time}
+
+Not read yet
+Ještě nepřečteno
+
+That isn't a whole address. Write it like name@example.com.
+Tohle není celá adresa. Napište ji jako name@example.com.
+
+That isn't the name of a server. Write it like imap.example.com.
+Tohle není název serveru. Napište ho jako imap.example.com.
+
+Outlook, Hotmail and Microsoft 365 can't be added yet: they only let in programs registered with Microsoft.
+Outlook, Hotmail a Microsoft 365 zatím přidat nelze: vpouštějí jen programy registrované u Microsoftu.
+
+Microsoft wants you to sign in again. Click here.
+Microsoft chce, abyste se znovu přihlásili. Klikněte sem.
+
+The sign-in with Microsoft is over. Sign in again.
+Přihlášení přes Microsoft skončilo. Přihlaste se znovu.
+
+Microsoft gave no permission. If you didn't say no, your organization may have to approve lumbak first.
+Microsoft neudělil oprávnění. Pokud jste ho sami neodmítli, může nejdřív schválit lumbak vaše organizace.
+
+The mailbox didn't open. Check that IMAP is on in it, and that you signed in with this same address.
+Schránka se neotevřela. Zkontrolujte, že je v ní zapnutý IMAP a že jste se přihlásili touto stejnou adresou.
+
+You sign in on Microsoft's page, in your browser. First turn on IMAP in Outlook on the web: Settings > Mail > Forwarding and IMAP.
+Přihlásíte se na stránce Microsoftu v prohlížeči. Nejdřív zapněte IMAP v Outlooku na webu: Nastavení > Pošta > Přeposílání a IMAP.
+
+You sign in on Microsoft's page, in your browser. Your organization may have to approve lumbak first.
+Přihlásíte se na stránce Microsoftu v prohlížeči. Vaše organizace může nejdřív muset schválit lumbak.
+
+Sign in with Microsoft
+Přihlásit se přes Microsoft
+
+Waiting for Microsoft…
+Čeká se na Microsoft…
+
+Done. You can close this page and go back to lumbak.
+Hotovo. Tuto stránku můžete zavřít a vrátit se do lumbak.
+
+Microsoft didn't let lumbak in. Close this page and go back to lumbak to see why.
+Microsoft lumbak nepustil. Zavřete tuto stránku a vraťte se do lumbak, kde uvidíte proč.
+
+lumbak didn't find its server. Write it here: your provider's help has it, as IMAP.
+lumbak nenašel svůj server. Napište ho sem: najdete ho v nápovědě poskytovatele jako IMAP.
+
+Its server doesn't answer. Check your connection and try again.
+Jeho server neodpovídá. Zkontrolujte připojení a zkuste to znovu.
+
+The server couldn't prove who it is, so your password wasn't sent. Check its name, or try on another network.
+Server se nedokázal prokázat, takže vaše heslo nebylo odesláno. Zkontrolujte jeho název, nebo zkuste jinou síť.
+
+The address or the password was refused. Paste it again, or make a new one.
+Adresa nebo heslo byly odmítnuty. Vložte je znovu, nebo vytvořte nové.
+
+Its server is busy. Try again in a few minutes.
+Jeho server je zaneprázdněný. Zkuste to za pár minut.
+
+Its server answered something lumbak doesn't understand. Try again later.
+Jeho server odpověděl něčím, čemu lumbak nerozumí. Zkuste to později.
+
+Windows didn't keep what opens the mailbox. Try again.
+Nepodařilo se uložit přístup ke schránce. Zkuste to znovu.
+
+Unread
+Nepřečtené
+
+{} can't be read
+{} se nepodařilo načíst
+
+{} mailboxes can't be read
+{} schránek se nepodařilo načíst
+
+You have read them all.
+Přečetli jste všechny.
+
+There are no messages.
+Žádné zprávy.
+
+And {more} more unread, on its page
+A {more} dalších nepřečtených na jeho stránce
+
+Press again to take it away, and its password with it.
+Stiskněte znovu pro odebrání včetně jeho hesla.
+
+Windows kept its password: delete it in Windows' Credential Manager.
+Windows si ponechal jeho heslo: smažte ho ve Správci pověření Windows.
+
+See your last messages here
+Tady vidíte poslední zprávy
+
+lumbak only reads, and changes nothing. The password stays in Windows, on this PC.
+lumbak jen čte a nic nemění. Heslo zůstává ve Windows, na tomto PC.
+
+Message
+Zpráva
+
+To {}
+Komu: {}
+
+Its server wouldn't do that. Do it in the mailbox's own page.
+Jeho server to neudělal. Udělejte to na stránce své schránky.
+
+Attachments
+Přílohy
+
+No name
+Bez jména
+
+Try again
+Zkusit znovu
+
+The message is too long to tell all it has.
+Zpráva je příliš dlouhá na zobrazení všeho, co obsahuje.
+
+There is no text in this message that can be shown here.
+Tato zpráva neobsahuje text, který by se tu dal zobrazit.
+
+The message goes on, but no more of it is shown here.
+Zpráva pokračuje, ale tady se víc nezobrazuje.
+
+This message isn't in the mailbox any more.
+Tato zpráva už ve schránce není.
+
+{name} asks for a password made only for lumbak. Create it on its page and paste it here.
+{name} žádá heslo vytvořené jen pro lumbak. Vytvořte ho na jeho stránce a vložte sem.
+
+It is your usual {name} password. First let other programs read your mail: its page says how.
+Je to vaše běžné heslo k {name}. Nejdřív povolte čtení pošty jiným programům: na jeho stránce je návod.
+
+Open the page again
+Otevřít stránku znovu
+
+Open the {name} page
+Otevřít stránku {name}
+
+lumbak will look for its server.
+lumbak vyhledá jeho server.
+
+Connecting…
+Připojování…
+
+Your e-mail address
+Vaše e-mailová adresa
+
+Its server, like imap.example.com
+Jeho server, např. imap.example.com
+
+Paste the password here
+Vložte sem heslo
+
+Font
+Písmo
+
+Of the bar, its panels and these settings. Segoe UI is Windows' own.
+Lišty, jejích panelů a tohoto nastavení. Segoe UI je písmo Windows.
+
+Theme
+Motiv
+
+Darkness
+Tmavost
+
+What it shows
+Co ukazuje
+
+The first is the theme's own.
+První je vlastní motivu.
+
+Unlock the taskbar
+Odemknout hlavní panel
+
+Choose
+Vybrat
+
+Weak signal
+Slabý signál
+
+Good signal
+Dobrý signál
+
+Excellent signal
+Výborný signál
+
+No Internet
+Bez internetu
+
+Nothing connected
+Nic není připojeno
+
+{first}, {second} and {more} more
+{first}, {second} a {more} dalších
+
+charging
+nabíjí se
+
+plugged in
+připojeno
+
+Nothing new
+Nic nového
+
+1 note
+1 poznámka
+
+{many} notes
+{many} poznámek
+
+# ---- What a wide tile says under its name: switches and Windows' pages
+
+On · only alarms and priority
+Zapnuto · jen budíky a priorita
+
+Off · all notifications show
+Vypnuto · zobrazují se všechna oznámení
+
+Hides notification pop-ups
+Skryje vyskakovací oznámení
+
+Fewer alerts
+Méně upozornění
+
+On · Windows and apps in dark
+Zapnuto · Windows a aplikace tmavě
+
+Off · Windows and apps in light
+Vypnuto · Windows a aplikace světle
+
+Dark colours for Windows and apps
+Tmavé barvy pro Windows a aplikace
+
+Dark colours
+Tmavé barvy
+
+On · the screen stays on
+Zapnuto · obrazovka zůstává zapnutá
+
+Off · sleeps as usual
+Vypnuto · uspává se jako obvykle
+
+Warmer colours, easier at night
+Teplejší barvy, lépe v noci
+
+Warm colours
+Teplé barvy
+
+Makes the battery last longer
+Baterie vydrží déle
+
+Uses less
+Šetří
+
+{n}% battery · saves power
+{n} % baterie · šetří
+
+Turns Wi-Fi and Bluetooth off
+Vypne Wi-Fi a Bluetooth
+
+Radios off
+Radia vypnutá
+
+Shares your Internet over Wi-Fi
+Sdílí váš internet přes Wi-Fi
+
+For sharing
+Sdílení
+
+Part of the screen · Win+Shift+S
+Část obrazovky · Win+Shift+S
+
+Click a colour, copy its code
+Klikněte na barvu a zkopírujte kód
+
+Copies code
+Kopíruje kód
+
+Your screen on a TV · Win+K
+Vaše obrazovka v TV · Win+K
+
+Duplicate or extend · Win+P
+Duplikovat nebo rozšířit · Win+P
+
+Text size, contrast, zoom · Win+U
+Velikost textu, kontrast, zoom · Win+U
+
+Text, zoom
+Text a zoom
+
+Live captions · Win+Ctrl+L
+Živé titulky · Win+Ctrl+L
+
+Send to your phone and nearby PCs
+Odeslat do telefonu a na okolní PC
+
+To nearby PCs
+Na okolní PC
+
+Liquid bends what is behind at its edges and glows with its colors.
+Tekuté zakřivuje, co je za ním, na okrajích a září svými barvami.
+
+Light that follows the mouse
+Světlo, které sleduje myš
+
+With Liquid, the edge also shines where you point.
+S tekutým stylem svítí okraj i tam, kam ukážete.
+
+Edit the menu
+Upravit nabídku
+
+Apps
+Aplikace
+
+Files
+Soubory
+
+Memory, disk
+Paměť, disk
+
+As you left it
+Tak, jak jste ji nechali
+
+lumbak's own menu
+Nabídka lumbak
+
+Apps, calendar and music
+Aplikace, kalendář a hudba
+
+Your apps and the day
+Vaše aplikace a den
+
+All apps, files and folders
+Všechny aplikace, soubory a složky
+
+Calendar, to do and notifications
+Kalendář, úkoly a oznámení
+
+To do, files and folders
+Úkoly, soubory a složky
+
+A timer, to do and music
+Časovač, úkoly a hudba
+
+Music and volume
+Hudba a hlasitost
+
+Load, volume, disk and peripherals
+Zatížení, hlasitost, disk a periferie
+
+AI usage, load and files
+Využití AI, zatížení a soubory
+
+Compact
+Kompaktní
+
+Column
+Sloupec
+
+Launcher
+Spouštěč
+
+Planner
+Plánovač
+
+Study
+Učení
+
+Games
+Hry
+
+Dashboard
+Přehled
+
+Panorama
+Panorama
+
+Your apps and nothing else
+Vaše aplikace a nic víc
+
+Small: apps, the day and the week
+Malý: aplikace, den a týden
+
+Narrow, with all the apps in a list
+Úzké, se všemi aplikacemi v seznamu
+
+All the apps, side by side
+Všechny aplikace vedle sebe
+
+Recent files and your folders
+Poslední soubory a vaše složky
+
+The month, to do and notifications
+Měsíc, úkoly a oznámení
+
+A timer, to do and your files
+Časovač, úkoly a vaše soubory
+
+The song and how loud each app is
+Skladba a hlasitost každé aplikace
+
+Load, volume and peripherals
+Zatížení, hlasitost a periferie
+
+Wide, with a bit of everything
+Široké, s trochou všeho
+
+Low and very wide
+Nízké a velmi široké
+
+Blur
+Rozostření
+
+How blurred what is behind looks.
+Jak moc je rozmazané to, co je za ním.
+
+Esc or the right button leaves it.
+Esc nebo pravé tlačítko to zavře.
+
+Edit quick settings
+Upravit rychlá nastavení
+
+Next message
+Další zpráva
+
+Previous message
+Předchozí zpráva
+
+Mark as read
+Označit jako přečtené
+
+Mark as unread
+Označit jako nepřečtené
+
+Archive
+Archivovat
+
+# ---- What came later
+
+1 notification
+1 oznámení
+
+On
+Zapnuto
+
+Off
+Vypnuto
+
+No providers
+Žádná AI
+
+None found
+Nic nenalezeno
+
+The master password isn't kept: it is only asked for to open your vault.
+Hlavní heslo se neukládá: žádá se jen k otevření vašeho trezoru.
+
+If at work you open Bitwarden with your company's account, like Microsoft's (SSO).
+Pokud v práci otevíráte Bitwarden účtem své firmy, například Microsoftu (SSO).
+
+Sign in with your company
+Přihlásit se přes firmu
+
+Bitwarden wants you to sign in again. Until then your passwords go on opening here, as they were.
+Bitwarden žádá, abyste se znovu přihlásili. Dokud to neuděláte, vaše hesla se tu dál otevírají tak, jak byla.
+
+Signing in…
+Přihlašování…
+
+Your company let you in. Your vault is being brought.
+Vaše firma vás pustila dál. Načítá se váš trezor.
+
+Go on in your browser
+Pokračujte v prohlížeči
+
+Sign in there with your company's account. When you finish, this goes on by itself. If you close it, it waits for you.
+Přihlaste se tam účtem své firmy. Až skončíte, pokračuje to samo. Pokud to zavřete, počká na vás.
+
+Opening…
+Otevírání…
+
+Yes, it was me
+Ano, to jsem já
+
+Your company let you in. Now your master password, which opens the vault. It isn't kept or sent.
+Vaše firma vás pustila dál. Teď zadejte hlavní heslo, které otevírá trezor. Neukládá se ani neodesílá.
+
+This is longer than Bitwarden takes.
+Je to delší, než Bitwarden připouští.
+
+It needs a name.
+Chybí název.
+
+That's more than can be kept in one. Take some away.
+Je toho víc, než se vejde do jedné. Některé odeberte.
+
+No codes come out of this. Paste the key, or the address that starts with otpauth://
+Z toho se kódy nevytvářejí. Vložte klíč, nebo adresu začínající na otpauth://
+
+Write the month as a number, from 1 to 12.
+Měsíc napište číslem od 1 do 12.
+
+Leave without saving? What you changed will be lost.
+Odejít bez uložení? Změny se ztratí.
+
+Leave without saving? What you wrote will be lost.
+Odejít bez uložení? Co jste napsali, se ztratí.
+
+This was changed somewhere else too, so nothing was saved yet. Both changes are together here: look at them and save.
+Toto se změnilo i jinde, takže zatím nic uloženo nebylo. Obě změny jsou tu spolu: prohlédněte si je a uložte.
+
+This was changed somewhere else too, so nothing was saved yet. Under each field is what Bitwarden has now. Save to keep yours.
+Toto se změnilo i jinde, takže zatím nic uloženo nebylo. Pod každým polem je to, co je teď v Bitwardenu. Uložením si ponecháte své.
+
+This isn't in your vault any more. You can save what you wrote as a new one.
+Toto už v trezoru není. Napsané můžete uložit jako novou položku.
+
+This one asks for the master password again.
+Tato vyžaduje znovu hlavní heslo.
+
+Bitwarden doesn't answer, so nothing was saved. What you wrote stays here: try again.
+Bitwarden neodpovídá, takže nic uloženo nebylo. Co jste napsali, zůstává tady: zkuste to znovu.
+
+Bitwarden asks to wait a minute, and nothing was saved. What you wrote stays here.
+Bitwarden žádá počkat minutu a nic uloženo nebylo. Co jste napsali, zůstává tady.
+
+Your vault is about to lock, and what isn't saved goes with it.
+Trezor se za chvíli zamkne a neuložené se s ním ztratí.
+
+Don't save
+Neukládat
+
+Keep writing
+Pokračovat v psaní
+
+Save as new
+Uložit jako novou
+
+Save
+Uložit
+
+Use that one
+Použít tuto
+
+The websites changed in Bitwarden too
+Weby se změnily i v Bitwardenu
+
+These changed in Bitwarden too
+I tyto se změnily v Bitwardenu
+
+In Bitwarden it's now another one
+V Bitwardenu je teď jiná
+
+In Bitwarden it's now empty
+V Bitwardenu je teď prázdné
+
+In Bitwarden now: 
+Teď v Bitwardenu:
+
+One made for you
+Jedna vytvořená pro vás
+
+Name
+Název
+
+Its key, or an otpauth:// address
+Jeho klíč, nebo adresa otpauth://
+
+Website
+Web
+
+Add a website
+Přidat web
+
+What it is called
+Jak se to jmenuje
+
+What it says
+Co to říká
+
+Add a field
+Přidat pole
+
+Text
+Text
+
+Yes or no
+Ano nebo ne
+
+No folder
+Bez složky
+
+Favourite
+Oblíbené
+
+Ask for the master password again
+Znovu se ptát na hlavní heslo
+
+Field
+Pole
+
+Longer
+Delší
+
+Shorter
+Kratší
+
+One more
+Jeden navíc
+
+One less
+Jeden méně
+
+Passphrase
+Heslová fráze
+
+Username
+Uživatel
+
+Write your address, and each site gets one of its own that still reaches you.
+Napište svou adresu a každý web dostane vlastní, která k vám pořád dojde.
+
+Write a domain of yours that takes the mail of any name.
+Napište svou doménu, která přijímá poštu na libovolné jméno.
+
+Windows gives nothing random now. Try again.
+Teď se nic náhodného nevygenerovalo. Zkuste to znovu.
+
+Another one
+Jiná
+
+Digits, at least
+Číslic, alespoň
+
+Symbols, at least
+Symbolů, alespoň
+
+Leave out 0 O 1 l I
+Bez 0 O 1 l I
+
+Words
+Slova
+
+Capitals
+Velká písmena
+
+A digit in it
+S číslicí
+
+A word
+Slovo
+
+Your e-mail
+Váš e-mail
+
+Your domain
+Vaše doména
+
+Digits after it
+Číslice za ním
+
+Weak: make it longer
+Slabé: udělejte ji delší
+
+Fair: longer is better
+Průměrné: delší je lepší
+
+Strong
+Silné
+
+Very strong
+Velmi silné
+
+Cut
+Vyjmout
+
+Paste
+Vložit
+
+Select all
+Vybrat vše
+
+Show
+Zobrazit
+
+Make a password…
+Vytvořit heslo…
+
+Remove this website
+Odebrat tento web
+
+Remove this field
+Odebrat toto pole
+
+Copy user
+Kopírovat uživatele
+
+Copy password
+Kopírovat heslo
+
+Copy code
+Kopírovat kód
+
+Copy “
+Kopírovat „
+
+”
+“
+
+Copy notes
+Kopírovat poznámky
+
+Take out of the bin
+Vyjmout z koše
+
+Edit
+Upravit
+
+Take out of favourites
+Odebrat z oblíbených
+
+Add to favourites
+Přidat do oblíbených
+
+Move to a folder…
+Přesunout do složky…
+
+Move to the bin
+Přesunout do koše
+
+Open the website
+Otevřít web
+
+Open 
+Otevřít
+
+Show details
+Zobrazit podrobnosti
+
+In the bin
+V koši
+
+Back from the bin
+Zpět z koše
+
+Moved
+Přesunuto
+
+In your favourites
+V oblíbených
+
+Not a favourite any more
+Už není v oblíbených
+
+Folder made
+Složka vytvořena
+
+Folder renamed
+Složka přejmenována
+
+Login
+Přihlášení
+
+Card
+Karta
+
+Identity
+Identita
+
+Note
+Poznámka
+
+Create
+Vytvořit
+
+New folder
+Nová složka
+
+Its passkey stays as it is. Only your browser can use it.
+Jeho přístupový klíč zůstává, jak je. Použít ho může jen váš prohlížeč.
+
+It has a file, which stays as it is. Open it in Bitwarden.
+Má jeden soubor, který zůstává, jak je. Otevřete ho v Bitwardenu.
+
+It has {n} files, which stay as they are. Open them in Bitwarden.
+Má {n} souborů, které zůstávají, jak jsou. Otevřete je v Bitwardenu.
+
+Some of its fields can only be changed in Bitwarden. They stay as they are.
+Některá jeho pole lze měnit jen v Bitwardenu. Zůstávají, jak jsou.
+
+Bin ({many})
+Koš ({many})
+
+It is in the bin. To delete it for good, or to empty the bin, go to Bitwarden's app or website.
+Je v koši. Chcete-li ji smazat natrvalo nebo koš vyprázdnit, přejděte do aplikace nebo na web Bitwarden.
+
+SSH keys are made and changed in Bitwarden's app or website.
+Klíče SSH se vytvářejí a mění v aplikaci nebo na webu Bitwarden.
+
+Bitwarden keeps this one in a newer way. It can be changed in its app or website.
+Bitwarden tohle uchovává novějším způsobem. Lze to měnit v jeho aplikaci nebo na webu.
+
+Your organisation lets you see it, but not change it.
+Vaše organizace vám umožňuje to vidět, ale ne měnit.
+
+It has something lumbak doesn't know how to keep, so it isn't changed here. Use Bitwarden's app or website.
+Má něco, co lumbak neumí uchovat, takže se zde nemění. Použijte aplikaci nebo web Bitwarden.
+
+Take it out of the bin
+Vyjmout z koše
+
+Search by name, user or website
+Hledat podle názvu, uživatele nebo webu
+
+Your server, like vault.example.com
+Váš server, např. vault.example.com
+
+The code
+Kód
+
+Your domain, like example.com
+Vaše doména, např. example.com
+
+The address or the master password isn't that one.
+Adresa nebo hlavní heslo nejsou ty správné.
+
+That's not it
+Není to ono
+
+That isn't the name of a server. Write it like vault.example.com.
+Tohle není název serveru. Napište ho jako vault.example.com.
+
+Bitwarden doesn't answer. Check your connection and try again.
+Bitwarden neodpovídá. Zkontrolujte připojení a zkuste to znovu.
+
+Bitwarden asks to wait a minute.
+Bitwarden žádá počkat minutu.
+
+Bitwarden has changed something. Your copy still opens; look for an update of lumbak.
+Bitwarden něco změnil. Vaše kopie se pořád otevře; hledejte aktualizaci lumbak.
+
+Bitwarden has changed something. Look for an update of lumbak.
+Bitwarden něco změnil. Hledejte aktualizaci lumbak.
+
+This account has no master password, and without it lumbak can't open the vault. If you can set one on Bitwarden's page, do it and try again.
+Tento účet nemá hlavní heslo, a bez něj lumbak neotevře trezor. Pokud ho můžete nastavit na stránce Bitwarden, udělejte to a zkuste to znovu.
+
+This account has no master password: it opens on the devices your company trusts, and lumbak can't open those yet.
+Tento účet nemá hlavní heslo: otevírá se na zařízeních, kterým vaše firma důvěřuje, a lumbak je zatím neotevře.
+
+This account has no master password: your company keeps its key (Key Connector), and lumbak can't open those yet.
+Tento účet nemá hlavní heslo: klíč uchovává vaše firma (Key Connector) a lumbak ho zatím neotevře.
+
+This account isn't signed in to with a password, but through your company.
+K tomuto účtu se nepřihlašuje heslem, ale přes vaši firmu.
+
+On your company's page you signed in with another account. Try again with this one.
+Na stránce vaší firmy jste se přihlásili jiným účtem. Zkuste to znovu s tímto.
+
+Your company's page didn't let lumbak in. Try again, or ask whoever runs your Bitwarden.
+Stránka vaší firmy lumbak nepustila. Zkuste to znovu, nebo se zeptejte správce vašeho Bitwardenu.
+
+Too long went by, and it isn't waited for any more. Start again.
+Uplynulo příliš dlouho a už se nečeká. Začněte znovu.
+
+Other programs have what the browser comes back by (ports 8065 to 8070). Close one of them and try again.
+Jiné programy obsazují porty, přes které se vrací prohlížeč (porty 8065 až 8070). Zavřete některý z nich a zkuste to znovu.
+
+Windows Hello wasn't turned on. You can try again.
+Windows Hello nebylo zapnuto. Můžete to zkusit znovu.
+
+Bitwarden no longer protects your password as it did. If you changed your account's security yourself, write it again to go on. If not, don't.
+Bitwarden už vaše heslo nechrání jako dřív. Pokud jste zabezpečení účtu změnili sami, napište ho znovu, abyste mohli pokračovat. Pokud ne, nedělejte to.
+
+Windows Hello didn't open it. Write your master password.
+Windows Hello to neotevřelo. Napište hlavní heslo.
+
+What is kept on this PC doesn't open. Forget it and connect it again.
+Uložené na tomto PC se neotevře. Zapomeňte to a připojte znovu.
+
+That account is here already. Go back and open it.
+Tento účet tu už je. Vraťte se a otevřete ho.
+
+Windows doesn't tell lumbak yet when it locks, so nothing is opened. Try again in a moment.
+Windows lumbak zatím neoznamuje, kdy se zamyká, takže se nic neotevře. Zkuste to za chvíli znovu.
+
+This was changed somewhere else, so nothing was saved. Look at it as it is now.
+Toto se změnilo jinde, takže nic uloženo nebylo. Podívejte se na to, jak je teď.
+
+This can't be edited here. Nothing was changed.
+Toto tady nejde upravit. Nic se nezměnilo.
+
+Bitwarden doesn't take it like this. Nothing was saved.
+Bitwarden to takto nepřijme. Nic uloženo nebylo.
+
+This isn't in your vault any more.
+Toto už v trezoru není.
+
+Bitwarden didn't answer, and it may be saved or not. Save it again when there is a connection.
+Bitwarden neodpověděl, a možná se to uložilo, možná ne. Uložte znovu, až bude připojení.
+
+Bitwarden wants you to sign in again first.
+Bitwarden nejdřív chce, abyste se znovu přihlásili.
+
+Write your master password first.
+Nejdřív napište hlavní heslo.
+
+today
+dnes
+
+yesterday
+včera
+
+As it was {day}, {time}
+Jak bylo {day}, {time}
+
+Updated {day}, {time}
+Aktualizováno {day}, {time}
+
+Cardholder
+Držitel karty
+
+User
+Uživatel
+
+Code key
+Klíč kódů
+
+Number
+Číslo
+
+Expiry month
+Měsíc platnosti
+
+Expiry year
+Rok platnosti
+
+Security code
+Bezpečnostní kód
+
+Brand
+Značka
+
+First name
+Křestní jméno
+
+Middle name
+Druhé jméno
+
+Last name
+Příjmení
+
+Company
+Firma
+
+E-mail
+E-mail
+
+Phone
+Telefon
+
+Address
+Adresa
+
+Address 2
+Adresa 2
+
+Address 3
+Adresa 3
+
+City
+Město
+
+State
+Kraj
+
+Postal code
+PSČ
+
+Country
+Země
+
+Social security number
+Číslo sociálního pojištění
+
+Passport number
+Číslo pasu
+
+Licence number
+Číslo řidičského průkazu
+
+Private key
+Soukromý klíč
+
+Public key
+Veřejný klíč
+
+Fingerprint
+Otisk
+
+User copied
+Uživatel zkopírován
+
+Code copied
+Kód zkopírován
+
+Updating…
+Aktualizace…
+
+{name} is locked
+{name}: zamčeno
+
+Sign in to {name} again
+Znovu se přihlaste do {name}
+
+Open it with Windows Hello next time?
+Příště ho otevírat pomocí Windows Hello?
+
+Not now
+Teď ne
+
+There is nothing in it.
+Nic v něm není.
+
+There is nothing here.
+Tady nic není.
+
+Nothing is found.
+Nic nenalezeno.
+
+New “{query}”
+Vytvořit „{query}“
+
+Used lately
+Nedávno použité
+
+Favourites
+Oblíbené
+
+Can't be read here
+Tady se nedá načíst
+
+Find and copy your passwords here
+Najděte a zkopírujte tu svá hesla
+
+Your vault only changes when you press Save.
+Váš trezor se mění jen po stisknutí Uložit.
+
+lumbak can't do your second step. Use your API key: it is on Bitwarden's page, in Settings, Security, Keys.
+lumbak nezvládne váš druhý krok. Použijte svůj klíč API: je na stránce Bitwardenu v Nastavení, Zabezpečení, Klíče.
+
+We've asked Bitwarden to mail you a code.
+Požádali jsme Bitwarden, aby vám poslal kód e-mailem.
+
+Bitwarden doesn't know this PC yet and has mailed you a code.
+Bitwarden tento PC zatím nezná a poslal vám kód e-mailem.
+
+Touch your YubiKey.
+Dotkněte se svého YubiKey.
+
+Write the code of your authenticator app.
+Napište kód ze své aplikace pro ověření.
+
+Open Bitwarden's page
+Otevřít stránku Bitwardenu
+
+Looking…
+Hledám…
+
+My server
+Můj server
+
+SSH key
+Klíč SSH
+
+It has a passkey, which only your browser can use.
+Má přístupový klíč, který může použít jen váš prohlížeč.
+
+It has files, which you can open in Bitwarden.
+Má soubory, které můžete otevřít v Bitwardenu.
+
+Locked
+Zamčeno
+
+Press again to forget it
+Stiskněte znovu pro zapomenutí
+
+Forget it on this PC
+Zapomenout na tomto PC
+
+Connect another one
+Připojit další
+
+Logins
+Přihlášení
+
+Cards
+Karty
+
+Identities
+Identity
+
+Keys
+Klíče
+
+Bin
+Koš
+
+Choose an entry to see it here.
+Vyberte položku, aby se zobrazila tady.
+
+Organisations
+Organizace
+
+Show or hide
+Zobrazit nebo skrýt
+
+Make a password
+Vytvořit heslo
+
+New entry
+Nová položka
+
+Update now
+Aktualizovat teď
+
+Your managers
+Vaši správci
+
+Bigger or smaller
+Větší nebo menší
+
+Half done
+Napůl
+
+New card
+Nová karta
+
+New identity
+Nová identita
+
+New login
+Nové přihlášení
+
+Move to a folder
+Přesunout do složky
+
+Make a new one
+Vytvořit novou
+
+API key
+Klíč API
+
+Available networks
+Dostupné sítě
+
+Network settings
+Nastavení sítě
+
+Bluetooth settings
+Nastavení Bluetooth
+
+Sound settings
+Nastavení zvuku
+
+Power settings
+Nastavení napájení
+
+Quiet
+Nerušit
+
+Dark
+Tmavý režim
+
+Keep awake
+Nevypínat
+
+Night light
+Noční světlo
+
+Saver
+Úspora
+
+Airplane
+Letadlo
+
+Hotspot
+Mobilní hotspot
+
+Screenshot
+Snímek
+
+Pick colour
+Výběr barvy
+
+Cast
+Promítat
+
+Accessibility
+Usnadnění
+
+Captions
+Titulky
+
+Sharing
+Sdílení
+
+Efficiency
+Úspornost
+
+devices
+zařízení
+
+Volume mixer
+Mixér hlasitosti
+
+99+ unread
+99+ nepřečtených
+
+Copy the code
+Zkopírovat kód
+
+{is}. Also in the panel, with its pencil.
+{is}. Také v samotném panelu, s tužkou.
+
+Opens Windows' own panel.
+Otevře panel Windows.
+
+Opens its Windows settings. Only with a battery.
+Otevře jeho nastavení Windows. Jen s baterií.
+
+Opens its Windows settings. Only with Wi-Fi or Bluetooth.
+Otevře jeho nastavení Windows. Jen s Wi-Fi nebo Bluetooth.
+
+Opens its Windows settings. Only with Wi-Fi.
+Otevře jeho nastavení Windows. Jen s Wi-Fi.
+
+Opens Windows' settings.
+Otevře nastavení Windows.
+
+Finds and copies the passwords of your Bitwarden.
+Najde a zkopíruje hesla z vašeho Bitwardenu.
+
+Wide tiles
+Široké dlaždice
+
+Sliders
+Posuvníky
+
+Small tiles
+Malé dlaždice
+
+Quick switches and shortcuts, four in a row.
+Rychlé přepínače a zkratky, čtyři v řádku.
+
+Status panel
+Panel stavu
+
+With Windows
+S Windows
+
+Lock the passwords
+Zamknout hesla
+
+After this long unused. If Windows locks, always.
+Po tomto čase nečinnosti. Když se zamkne Windows, vždy.
+
+What the bar is made of.
+Z čeho se hlavní panel skládá.
+
+The bar is there when you sign in.
+Hlavní panel je tu při přihlášení.
+
+Width
+Šířka
+
+Shape and font
+Tvar a písmo
+
+Let Windows' Start and search rest
+Nechat Start a hledání Windows v klidu
+
+You use lumbak's: theirs give back the memory they hold.
+Používáte lumbak: Windows vracejí paměť, kterou drží.
+
+Windows
+Windows
+
+Recent Items
+Poslední položky
+
+Connect To
+Připojit k
+
+Start Search
+Spustit hledání
+
+by name
+podle názvu
+
+Downloads
+Stažené soubory
+
+Videos
+Videa
+
+This PC
+Tento počítač
+
+Goes on from the bar
+Pokračuje z hlavního panelu
+
+improve
+zlepšit
+
+What time
+What time
+
+What time does the first train leave?
+What time does the first train leave?
+
+The first one leaves at 7:15,
+První odjíždí v 7:15,
+
+ and there is another at 8.
+ a další je v 8.
+
+Turn the volume down and close Paint
+Turn the volume down and close Paint
+
+Yes, go ahead
+Yes, go ahead
+
+Done: it is closed.
+Hotovo: zavřeno.
+
+Goodbye
+Goodbye
+
+look for flights to Rome
+look for flights to Rome
+
+timer 5 min
+timer 5 min
+
+what can you do?
+what can you do?
+
+next song
+next song
+
+close Paint
+close Paint
+
+Switch between windows
+Přepínat mezi okny
+
+Copied: paste it anywhere.
+Zkopírováno: vložte kamkoli.
+
+Windows didn't let it be copied.
+Kopírování nebylo povoleno.
+
+Click on a colour
+Klikněte na barvu
+
+Del
+Del
+
+None
+Žádné
+
+Your company didn't let lumbak in. Close this page and go back to lumbak.
+Vaše firma lumbak nepustila. Zavřete tuto stránku a vraťte se do lumbak.
+
+May ← Mayo
+Květen
+
+Catalan
+Katalánština
+
+French
+Francouzština
+
+German
+Němčina
+
+Italian
+Italština
+
+Dutch
+Nizozemština
+
+Polish
+Polština
+
+Czech
+Čeština
+
+Russian
+Ruština
+
+Ukrainian
+Ukrajinština
+
+Turkish
+Turečtina
+
+Japanese
+Japonština
+
+Korean
+Korejština
+
+Chinese (Simplified)
+Čínština (zjednodušená)
+
+Chinese (Traditional)
+Čínština (tradiční)

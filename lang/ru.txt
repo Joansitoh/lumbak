@@ -1,0 +1,5153 @@
+# Russian. Translated by an AI: to be reviewed by somebody who speaks it.
+# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
+
+# ---- The bar, its panels and its menus
+
+Drop it here to keep it
+Перетащите сюда, чтобы сохранить
+
+Focus assist
+Фокусировка внимания
+
+All settings
+Все параметры
+
+Network
+Сеть
+
+Connect
+Подключить
+
+Project
+Проецировать
+
+Screen snip
+Фрагмент экрана
+
+Expand
+Развернуть
+
+Collapse
+Свернуть
+
+Notification settings
+Параметры уведомлений
+
+Do not disturb is on
+«Не беспокоить» включено
+
+Do not disturb is off
+«Не беспокоить» выключено
+
+{many} notifications
+{many} уведомлений
+
+Clear all notifications
+Очистить все уведомления
+
+Manage notifications
+Управление уведомлениями
+
+No new notifications
+Новых уведомлений нет
+
+Focus 25 min
+Фокусировка 25 мин
+
+Notifications
+Уведомления
+
+Clear all
+Очистить все
+
+↓ Down
+↓ Загрузка
+
+↑ Up
+↑ Отправка
+
+Last 5 minutes
+Последние 5 минут
+
+System load
+Нагрузка системы
+
+{free} free of {total}
+{free} свободно из {total}
+
+High
+Макс.
+
+Done
+Готово
+
+Lock the taskbar
+Закрепить панель задач
+
+Settings
+Параметры
+
+Quit lumbak
+Выйти из lumbak
+
+Configure…
+Настроить…
+
+Hide
+Скрыть
+
+Rename
+Переименовать
+
+Customize…
+Персонализировать…
+
+Undo folder
+Отменить папку
+
+Folder
+Папка
+
+Unpin from the bar
+Открепить от панели
+
+Pin to the bar
+Закрепить на панели
+
+Open
+Открыть
+
+New window
+Новое окно
+
+Customize icon…
+Персонализировать значок…
+
+Close all {many} windows
+Закрыть все окна ({many})
+
+Minimize all
+Свернуть все
+
+Close window
+Закрыть окно
+
+End task
+Снять задачу
+
+Icon
+Значок
+
+Pictures and programs
+Изображения и программы
+
+Folder with the icons
+Папка со значками
+
+Paused
+Приостановлено
+
+Focus
+Фокусировка
+
+Timer
+Таймер
+
+No network
+Нет сети
+
+Muted
+Звук выключен
+
+Volume
+Громкость
+
+Battery
+Батарея
+
+More icons
+Другие значки
+
+Choose which are hidden
+Выберите, какие скрыть
+
+Hidden
+Скрытые
+
+Visible
+Видимые
+
+No icons
+Нет значков
+
+Drag here to hide
+Перетащите сюда, чтобы скрыть
+
+Drag here to show
+Перетащите сюда, чтобы показать
+
+Show desktop
+Показать рабочий стол
+
+Task Manager
+Диспетчер задач
+
+Start
+Пуск
+
+Focus is over
+Фокусировка завершена
+
+Time is up
+Время вышло
+
+Not sent
+Не отправлено
+
+Dismiss
+Отклонить
+
+Refresh
+Обновить
+
+# ---- What is left of the AI plans
+
+5 hours
+5 часов
+
+Week
+Неделя
+
+Month
+Месяц
+
+Day
+День
+
+days
+дн.
+
+Limit
+Лимит
+
+in
+через
+
+Resets
+Сбросится
+
+Not used yet
+Ещё не использовано
+
+Limit reached
+Лимит исчерпан
+
+Runs out
+Закончится
+
+Sign-in expired: open {app} to renew it
+Вход истёк: откройте {app}
+
+Not signed in
+Вход не выполнен
+
+Update {app} to see its limits
+Обновите {app}, чтобы увидеть лимиты
+
+Sign in again in {app}
+Войдите снова в {app}
+
+{name} asks to wait a few minutes
+{name} просит подождать несколько минут
+
+No connection with {name}
+Нет связи с {name}
+
+{name} answered with error {code}
+{name} ответил ошибкой {code}
+
+Could not read {name}'s limits
+Не удалось прочитать лимиты {name}
+
+This account has no limits to show
+У этой учётной записи нет лимитов
+
+There is no key for it
+Нет ключа
+
+{name} turned the key down
+{name} не принимает ключ
+
+Left
+Осталось
+
+Left ← Lo que queda
+Остаток
+
+Used
+Использовано
+
+AI usage
+Использование ИИ
+
+# (The names of the limits and the amounts: crates/core/src/ai/readers.rs.)
+
+Balance
+Баланс
+
+This month
+В этом месяце
+
+Credits
+Кредиты
+
+Plan
+Тариф
+
+Auto
+Авто
+
+API
+API
+
+Premium
+Premium
+
+Chat
+Чат
+
+Completions
+Дополнения
+
+Messages
+Сообщения
+
+Flow
+Flow
+
+Edits
+Правки
+
+Web tools
+Веб-инструменты
+
+Agent
+Агент
+
+Orbs
+Orbs
+
+Searches
+Запросы
+
+Spent
+Потрачено
+
+Energy
+Энергия
+
+Key limit
+Лимит ключа
+
+Included
+Включено
+
+Characters
+Символы
+
+DIEM
+DIEM
+
+Points
+Баллы
+
+# ---- Dates
+
+Good morning
+Доброе утро
+
+Good afternoon
+Добрый день
+
+Good evening
+Добрый вечер
+
+{day}, {month} {n}
+{day}, {n} {month}
+
+Sunday
+Воскресенье
+
+Monday
+Понедельник
+
+Tuesday
+Вторник
+
+Wednesday
+Среда
+
+Thursday
+Четверг
+
+Friday
+Пятница
+
+Saturday
+Суббота
+
+January
+января
+
+January ← Enero
+Январь
+
+February
+февраля
+
+February ← Febrero
+Февраль
+
+March
+марта
+
+March ← Marzo
+Март
+
+April
+апреля
+
+April ← Abril
+Апрель
+
+May
+мая
+
+May ← may
+май
+
+June
+июня
+
+June ← Junio
+Июнь
+
+July
+июля
+
+July ← Julio
+Июль
+
+August
+августа
+
+August ← Agosto
+Август
+
+September
+сентября
+
+September ← Septiembre
+Сентябрь
+
+October
+октября
+
+October ← Octubre
+Октябрь
+
+November
+ноября
+
+November ← Noviembre
+Ноябрь
+
+December
+декабря
+
+December ← Diciembre
+Декабрь
+
+Jan
+янв.
+
+Feb
+февр.
+
+Mar
+март
+
+Apr
+апр.
+
+Jun
+июнь
+
+Jul
+июль
+
+Aug
+авг.
+
+Sep
+сент.
+
+Oct
+окт.
+
+Nov
+нояб.
+
+Dec
+дек.
+
+# (The letters of the days, from Monday: the second T is Thursday's and the second S Sunday's.)
+
+M
+Пн
+
+T
+Вт
+
+T ← J
+Чт
+
+W
+Ср
+
+F
+Пт
+
+S
+Сб
+
+S ← D
+Вс
+
+# ---- Start and Alt + Tab
+
+Search apps, files and settings
+Поиск приложений, файлов и параметров
+
+Apps, files and settings
+Приложения, файлы и параметры
+
+Searching
+Поиск…
+
+App
+Приложение
+
+File
+Файл
+
+Setting
+Параметр
+
+Pinned
+Закреплённые
+
+All apps
+Все приложения
+
+Nothing with that name
+Ничего с таким именем нет
+
+Reading your apps
+Читаем ваши приложения
+
+Account
+Учётная запись
+
+Documents
+Документы
+
+Pictures
+Изображения
+
+Pictures ← Imágenes
+Изображения
+
+Power
+Питание
+
+Change account settings
+Изменить параметры учётной записи
+
+Lock
+Блокировать
+
+Sign out
+Выйти
+
+Suggested
+Предложенные
+
+Sleep
+Сон
+
+Restart
+Перезагрузить
+
+Shut down
+Выключить
+
+No window has that name
+Нет окна с таким названием
+
+Move
+Переместить
+
+Enter
+Enter
+
+Go to it
+Перейти
+
+Letters
+Буквы
+
+Find
+Найти
+
+Cancel
+Отмена
+
+# ---- Settings: the pages
+
+lumbak settings
+Параметры lumbak
+
+Personalization
+Персонализация
+
+Style
+Стиль
+
+How the bar, its menus and its panels look.
+Вид панели, её меню и панелей.
+
+Taskbar
+Панель задач
+
+Icons
+Значки
+
+Change the look of all the icons, or of a single app's.
+Изменить вид всех значков или одного приложения.
+
+Extra information on the bar.
+Доп. сведения на панели.
+
+Start menu
+Меню «Пуск»
+
+Choose the Start menu and what it shows.
+Меню «Пуск» и что в нём выводится.
+
+How you switch between windows.
+Как переключаться между окнами.
+
+System
+Система
+
+Updates, startup and language.
+Обновления, запуск и язык.
+
+Performance
+Производительность
+
+How much memory and processor lumbak uses.
+Сколько памяти и процессора использует lumbak.
+
+Soon
+Скоро
+
+# ---- Settings: Style and Appearance
+
+Islands
+Острова
+
+Background effect
+Эффект фона
+
+Blurred
+Размытие
+
+Liquid
+Жидкое стекло
+
+Background color
+Цвет фона
+
+Also in the panels and menus.
+Также в панелях и меню.
+
+Intensity
+Интенсивность
+
+At 100 %, nothing shows through.
+При 100 % ничего не просвечивает.
+
+Corners
+Углы
+
+How rounded the bar and its panels are.
+Насколько скруглены панель и её панели.
+
+Accent color
+Акцентный цвет
+
+For switches and what is selected.
+Для переключателей и выбранного.
+
+When there are too many apps
+Если приложений слишком много
+
+Shrink the bar, or move along it with the wheel.
+Уменьшить панель или прокручивать её колёсиком.
+
+Scroll
+Прокрутка
+
+Bottom
+Снизу
+
+Left side
+Слева
+
+Right side
+Справа
+
+Top
+Сверху
+
+Monitors
+Мониторы
+
+The ones that show the bar.
+На каких мониторах показывать панель.
+
+All
+Все
+
+All ← Todas
+Все
+
+Main only
+Только основной
+
+Separate apps by monitor
+Разделять приложения по мониторам
+
+Each bar shows only the apps open on its monitor.
+Каждая панель показывает только приложения своего монитора.
+
+Hide automatically
+Скрывать автоматически
+
+Move the mouse to the edge of the screen to show it.
+Наведите мышь на край экрана, чтобы она появилась.
+
+# ---- Settings: Taskbar
+
+Main pill
+Основная капсула
+
+Only their card. Point at it and the taskbar comes too.
+Только их карточка. Наведите на неё, и появится панель.
+
+Hide Windows' own banners
+Скрыть баннеры Windows
+
+New notifications show only on the pill.
+Новые уведомления показываются только в капсуле.
+
+What is playing
+Что сейчас играет
+
+The song you are listening to, with its cover.
+Песня, которую вы слушаете, с обложкой.
+
+Waves
+Волны
+
+An animation beside the song that follows the sound.
+Анимация рядом с песней, которая следует за звуком.
+
+Artist
+Исполнитель
+
+Beside the song's name.
+Рядом с названием песни.
+
+A mark for each window
+Метка для каждого окна
+
+Shows how many windows each app has open, up to three.
+Показывает, сколько окон открыто у приложения, до трёх.
+
+Drag windows out of the previews
+Перетаскивание окон из миниатюр
+
+Drop the picture anywhere to move its window there.
+Бросьте миниатюру куда угодно, чтобы переместить туда окно.
+
+End task on right click
+Снять задачу правой кнопкой
+
+Force closes the app: whatever you haven't saved is lost.
+Принудительно закрывает приложение: несохранённое будет потеряно.
+
+App names
+Названия приложений
+
+Beside each icon. Not in the Islands style.
+Рядом с каждым значком. В стиле «Острова» их нет.
+
+Clock
+Часы
+
+Join the clock and the tray
+Объединить часы и трей
+
+One click opens the status panel.
+Один клик открывает панель состояния.
+
+{} more
+ещё {}
+
+Seconds
+Секунды
+
+Date
+Дата
+
+The day and month, before the time.
+День и месяц перед временем.
+
+Calendar
+Календарь
+
+# ---- Settings: Icons
+
+All icons
+Все значки
+
+One app or folder
+Одно приложение или папка
+
+None.
+Нет.
+
+One.
+Один.
+
+Customised apps and folders
+Персонализированные приложения и папки
+
+A file, instead of its apps' icons.
+Файл вместо значков его приложений.
+
+Symbol
+Символ
+
+In place of its apps' icons.
+Вместо значков его приложений.
+
+Put all back
+Вернуть все
+
+There are no apps on the bar.
+На панели нет приложений.
+
+A folder with a picture for each app, named like it.
+Папка с картинкой для каждого приложения, с его названием.
+
+Choose…
+Выбрать…
+
+Take away
+Убрать
+
+Icon pack
+Набор значков
+
+Color
+Цвет
+
+Tints the icons with one color.
+Окрашивает значки в один цвет.
+
+Strength
+Сила
+
+How much the color shows.
+Насколько заметен цвет.
+
+Background
+Фон
+
+A shape behind the icon.
+Форма за значком.
+
+How rounded the background is.
+Насколько скруглён фон.
+
+Border
+Рамка
+
+A line around the background.
+Линия вокруг фона.
+
+Border width
+Толщина рамки
+
+Outer glow
+Внешнее свечение
+
+The border shines like a neon light.
+Рамка светится, как неон.
+
+Size
+Размер
+
+The app's own, or the icon pack's.
+Значок приложения или набора значков.
+
+The one you chose is gone, or can't be read.
+Выбранного значка больше нет или его нельзя прочитать.
+
+Picture
+Картинка
+
+Its own
+Свой
+
+Its own look
+Свой вид
+
+Changes only this icon, with the options below.
+Меняет только этот значок, с параметрами ниже.
+
+# ---- Settings: Widgets
+
+Processor, memory, graphics, disk and network, on a pill.
+Процессор, память, видео, диск и сеть в капсуле.
+
+How much you have used of your AI plans.
+Сколько вы потратили по своим тарифам ИИ.
+
+Nothing to show: turn on one of its values.
+Нечего показать: включите одно из значений.
+
+Nothing to show: connect an AI.
+Нечего показать: подключите ИИ.
+
+Nothing to show: none of them is signed in.
+Нечего показать: вход не выполнен ни в одном.
+
+Processor
+Процессор
+
+Memory
+Память
+
+Disk
+Диск
+
+Windows'
+Из Windows
+
+Drives
+Диски
+
+A click opens the history
+Клик открывает историю
+
+If off, it opens Task Manager.
+Если выключено, открывает Диспетчер задач.
+
+Signed in
+Вход выполнен
+
+Looking for its sign-in…
+Ищем его вход…
+
+With its key
+С ключом
+
+Key ending in
+Ключ, заканчивается на
+
+The sign-in is that of its plugin for JetBrains or Vim: VS Code hides its own.
+Вход — от его плагина для JetBrains или Vim: VS Code скрывает свой.
+
+It takes an Admin key: the others can't see what is spent.
+Нужен ключ администратора: остальные не видят расходы.
+
+It takes a management key, not one for the models.
+Нужен ключ управления, а не ключ для моделей.
+
+There is no other provider with that name.
+Нет другого поставщика с таким названием.
+
+Plans and apps
+Тарифы и приложения
+
+Remove
+Удалить
+
+On the pill
+В капсуле
+
+On the pill, up to 4
+В капсуле, до 4
+
+The others, only in the panel
+Остальные — только в панели
+
+Accounts
+Учётные записи
+
+Manage
+Управлять
+
+None yet.
+Пока нет.
+
+{names} and {more} more
+{names} и ещё {more}
+
+Its key is deleted from this PC too.
+Его ключ тоже удаляется с этого ПК.
+
+Its key is deleted from this PC, and Lumbi uses it.
+Его ключ удаляется с этого ПК, и Lumbi его использует.
+
+Move up
+Выше
+
+AI accounts
+Учётные записи ИИ
+
+Connect them once: the widget, the quick settings and Lumbi use them.
+Подключите их один раз: ими пользуются виджет, быстрые настройки и Lumbi.
+
+Connected
+Подключены
+
+In the order they are shown.
+В порядке отображения.
+
+None yet: choose the first one below.
+Пока нет: выберите первую ниже.
+
+Connect an AI
+Подключить ИИ
+
+Connect another
+Подключить ещё
+
+By its app's sign-in or with a key.
+Через вход в приложение или ключом.
+
+Where they are seen
+Где они видны
+
+The quick settings and Lumbi can use them without the widget.
+Быстрые настройки и Lumbi могут использовать их без виджета.
+
+On the bar
+На панели
+
+The AI usage widget. Its look is chosen in Widgets.
+Виджет использования ИИ. Его вид выбирается в «Виджетах».
+
+The AI usage widget. It comes out once an AI is connected.
+Виджет использования ИИ. Появляется, когда подключён ИИ.
+
+Type to filter
+Введите для фильтра
+
+It goes by the sign-in of {app} on this PC
+Работает по входу в {app} на этом ПК
+
+Paste your {name} key
+Вставьте ключ {name}
+
+Another {name} account: paste its key
+Другая учётная запись {name}: вставьте её ключ
+
+Name (optional), such as Work
+Название (необязательно), например «Работа»
+
+Its session on this PC is closed.
+Его вход на этом ПК завершён.
+
+The one on this PC: {own}
+Тот, что на этом ПК: {own}
+
+Claude's app
+Приложение Claude
+
+What it last wrote down on this PC, with no reset times.
+Последние данные с этого ПК, без времени сброса.
+
+Another account
+Другая учётная запись
+
+Another {name} account
+Другая учётная запись {name}
+
+Sign in with Google
+Войти через Google
+
+Opening Google's page…
+Открываем страницу Google…
+
+Sign in in your browser, and paste here the code it gives you.
+Войдите в браузере и вставьте сюда выданный код.
+
+Checking the code…
+Проверяем код…
+
+That code isn't that page's. Try again.
+Этот код не от той страницы. Попробуйте ещё раз.
+
+Google asks for your password on its own page: lumbak never sees it.
+Google запрашивает пароль на своей странице: lumbak его не видит.
+
+It needs Antigravity's official command line.
+Нужна официальная командная строка Antigravity.
+
+Get it
+Установить
+
+Sign in
+Войти
+
+You sign in to it in your browser.
+Вход выполняется в браузере.
+
+Finish in your browser. This updates by itself.
+Завершите в браузере. Здесь обновится само.
+
+Nobody signed in. Try again.
+Никто не вошёл. Попробуйте ещё раз.
+
+{app} couldn't start the sign-in. Try again.
+{app} не смог начать вход. Попробуйте ещё раз.
+
+Five minutes went by with nobody signed in. Try again.
+Пять минут никто не входил. Попробуйте ещё раз.
+
+Claude Code is needed for it.
+Нужен Claude Code.
+
+Get Claude Code
+Установить Claude Code
+
+Update Claude Code to use it.
+Обновите Claude Code, чтобы его использовать.
+
+Update Claude Code to use it (you have {v})
+Обновите Claude Code, чтобы его использовать (у вас {v})
+
+Claude Code is asked: lumbak never sees your password or sign-in.
+Запрос идёт к Claude Code: lumbak не видит ваш пароль и вход.
+
+Windows keeps it in its Credential Manager. Only its end is shown again.
+Windows хранит его в Диспетчере учётных данных. Здесь показывается только конец.
+
+Windows didn't keep it: try again.
+Windows не сохранил его: попробуйте снова.
+
+That doesn't look like a key.
+Это не похоже на ключ.
+
+Add it with that one, or paste another.
+Добавьте с ним или вставьте другой.
+
+Add
+Добавить
+
+Get a key
+Создать ключ
+
+Shows
+Показывать
+
+How much of each limit is used, or is left.
+Сколько лимита использовано или осталось.
+
+Pace mark
+Отметка темпа
+
+Marks how much you should have used by now. Amber: you will run out.
+Показывает, сколько уже стоило потратить. Янтарная — не хватит.
+
+Numbers
+Числа
+
+Rings
+Кольца
+
+Shown as
+Показывать как
+
+The number, or a ring that fills up.
+Число или заполняющееся кольцо.
+
+# ---- Settings: Start menu
+
+Its own tile
+Свой значок
+
+Windows' own
+Значок Windows
+
+This look always opens its own Start menu.
+Этот вид всегда открывает своё меню «Пуск».
+
+The last one is any picture of yours.
+Последний — любая ваша картинка.
+
+Icon color
+Цвет значка
+
+A picture of several colors keeps its own.
+Цветная картинка сохраняет свои цвета.
+
+Rounded panes
+Скруглённые панели
+
+Dots
+Точки
+
+Circle
+Круг
+
+Choose a picture…
+Выбрать картинку…
+
+Take off the bar
+Убрать с панели
+
+Show on the bar
+Показать на панели
+
+The only one on the bar
+Единственный на панели
+
+Empty Recycle Bin
+Очистить корзину
+
+Where it opens
+Где открывается
+
+In the middle it always opens in the same place.
+По центру всегда открывается в одном месте.
+
+Where you click
+Где нажали
+
+In the middle
+По центру
+
+Open with the Windows key
+Открывать клавишей Windows
+
+If off, the key opens Windows' Start.
+Если выключено, клавиша открывает «Пуск» Windows.
+
+Pinned apps
+Закреплённые приложения
+
+Shows the apps pinned to the bar first.
+Сначала показывает приложения, закреплённые на панели.
+
+Windows' pinned apps
+Закреплённые в Windows
+
+Adds those of Windows' Start. Removing them here keeps them there.
+Добавляет закреплённые в «Пуске» Windows. Удаление здесь их там не трогает.
+
+Most used
+Чаще всего
+
+Folders
+Папки
+
+Recent files
+Последние файлы
+
+No recent files
+Нет последних файлов
+
+just now
+только что
+
+{minutes} min ago
+{minutes} мин назад
+
+{hours} h ago
+{hours} ч назад
+
+The apps you open most from this menu.
+Приложения, которые вы чаще всего открываете из этого меню.
+
+Greeting, day and time
+Приветствие, день и время
+
+Only if Start opens from the main pill.
+Только если «Пуск» открывается из основной капсулы.
+
+Your name
+Ваше имя
+
+Click it to open your Windows account.
+Нажмите, чтобы открыть учётную запись Windows.
+
+Lock and power
+Блокировка и питание
+
+The buttons at the bottom of the menu.
+Кнопки внизу меню.
+
+Folders to search
+Папки для поиска
+
+Any folder or drive. lumbak finds what is in them by itself.
+Любая папка или диск. lumbak сам находит всё, что в них есть.
+
+Add…
+Добавить…
+
+Leave out
+Не искать в
+
+Those of the system and of programs are never searched.
+Системные папки и папки программ никогда не ищутся.
+
+Hidden files
+Скрытые файлы
+
+Also finds those in the folders you add.
+Ищет также в добавленных вами папках.
+
+Windows' index
+Индекс Windows
+
+What Windows already has listed, such as your documents.
+Всё, что Windows уже проиндексировал, например ваши документы.
+
+Type > first to search for text inside the files.
+Начните с «>», чтобы искать текст внутри файлов.
+
+Folder or drive to search
+Папка или диск для поиска
+
+Folder to leave out of the search
+Папка, которую не искать
+
+Open with…
+Открыть с помощью…
+
+Copy as path
+Копировать как путь
+
+Properties
+Свойства
+
+# ---- The task view
+
+New desktop
+Новый рабочий стол
+
+Desktop
+Рабочий стол
+
+No open windows
+Нет открытых окон
+
+What you open on this desktop will be here.
+Здесь появится то, что вы откроете на этом рабочем столе.
+
+Type to find a window
+Введите, чтобы найти окно
+
+Titles and apps are looked through.
+Поиск по названиям и приложениям.
+
+# ---- Settings: Alt + Tab
+
+Task view
+Представление задач
+
+With Win + Tab
+По Win + Tab
+
+All your windows at once, and your desktops.
+Все окна сразу и ваши рабочие столы.
+
+lumbak's
+Вид lumbak
+
+Carousel
+Карусель
+
+List
+Список
+
+Show the keys
+Показывать клавиши
+
+A line at the bottom says what each key does.
+Внизу строка с назначением каждой клавиши.
+
+With many windows open, they get smaller to fit.
+Если окон много, они уменьшаются.
+
+Small
+Маленький
+
+Medium
+Средний
+
+Large
+Большой
+
+Open from the bar
+Открывать с панели
+
+It comes out of the bar, not in the middle of the screen.
+Появляется из панели, а не из центра экрана.
+
+Dim the screen
+Затемнять экран
+
+While you choose a window.
+Пока выбираете окно.
+
+Shrink
+Уменьшать
+
+Include minimised windows
+Включать свёрнутые окна
+
+Only this monitor's windows
+Только окна этого монитора
+
+Shows those on the monitor the mouse is on.
+Показывает окна на мониторе, где находится мышь.
+
+Group by app
+Группировать по приложению
+
+Each app shows once and takes you to its last window you used.
+Каждое приложение один раз: открывается его последнее окно.
+
+Type to search
+Введите для поиска
+
+Holding Alt, type the name of a window or an app.
+Удерживая Alt, введите название окна или приложения.
+
+# ---- Settings: System
+
+Start with Windows
+Запускать с Windows
+
+lumbak opens when you sign in.
+lumbak открывается при входе.
+
+Control administrator windows too
+Управлять также окнами администратора
+
+The Windows key works over them too. Windows asks you once.
+Клавиша Windows работает и над ними. Windows спросит один раз.
+
+It no longer answers. Turn it on again.
+Больше не отвечает. Включите снова.
+
+It couldn't be turned on.
+Не удалось включить.
+
+lumbak can't control administrator windows
+lumbak не может управлять окнами администратора
+
+The bar can't minimize, open or close them, and the Windows key opens Windows' Start over them. If you turn it on, Windows asks you once.
+Панель не может свернуть, открыть или закрыть их, а клавиша Windows открывает «Пуск» поверх них. Если включить, Windows спросит один раз.
+
+Allow it
+Разрешить
+
+Don't ask again
+Больше не спрашивать
+
+Pick up where you left off?
+Продолжить с того места?
+
+Yes
+Да
+
+No
+Нет
+
+Opening {name}
+Открываем {name}
+
+· {n} of {of}
+· {n} из {of}
+
+Language
+Язык
+
+For lumbak's texts and dates.
+Для текстов и дат в lumbak.
+
+Automatic
+Авто
+
+As Windows
+Как в Windows
+
+English
+Английский
+
+Spanish
+Испанский
+
+Portuguese (Brazil)
+Португальский (Бразилия)
+
+If off, drag any part of the bar to move it.
+Если выключено, перетащите любую часть панели, чтобы её переместить.
+
+Order of the bar
+Порядок на панели
+
+Puts each part of the bar back in its first place.
+Возвращает каждую часть панели на исходное место.
+
+Put back
+Вернуть
+
+A taskbar for Windows.
+Панель задач для Windows.
+
+Update channel
+Канал обновлений
+
+Nightly gets new things sooner, but less tested.
+Nightly получает новое раньше, но меньше проверено.
+
+Stable
+Стабильный
+
+Copy of your configuration
+Копия ваших параметров
+
+Export the configuration
+Экспорт параметров
+
+Export
+Экспорт
+
+Import a configuration
+Импорт параметров
+
+Import
+Импорт
+
+Undo the import
+Отменить импорт
+
+Apps pinned to Windows' taskbar
+Приложения, закреплённые на панели задач Windows
+
+Adds the ones you don't have here yet, in the same order.
+Добавляет те, которых здесь ещё нет, в том же порядке.
+
+You already have them all.
+Все уже есть.
+
+1 app added.
+Добавлено приложение: 1.
+
+{n} apps added.
+Добавлено приложений: {n}.
+
+Windows didn't say which ones they are.
+Windows не сказал, какие это.
+
+Back to what you had before it.
+Вернуть то, что было до этого.
+
+The options, pins and icons. No accounts or passwords.
+Параметры, закрепления и значки. Без учётных записей и паролей.
+
+It replaces what you have now. You can undo it.
+Заменит текущие параметры. Это можно отменить.
+
+Exported.
+Экспортировано.
+
+It couldn't be saved there. Try another folder.
+Здесь не удалось сохранить. Попробуйте другую папку.
+
+Imported.
+Импортировано.
+
+Undone. Everything is as you had it.
+Отменено. Всё как было.
+
+The file couldn't be read.
+Не удалось прочитать файл.
+
+That file isn't a lumbak configuration.
+Это не файл параметров lumbak.
+
+lumbak configuration
+Параметры lumbak
+
+Restart lumbak
+Перезапустить lumbak
+
+If something looks wrong. The taskbar is back in a moment.
+Если что-то не так. Панель вернётся через мгновение.
+
+There is a new version of lumbak
+Вышла новая версия lumbak
+
+Later
+Позже
+
+The taskbar is back in a moment. You can also do it later, in Settings > System.
+Панель вернётся через мгновение. Это можно сделать и позже: Параметры > Система.
+
+Updates
+Обновления
+
+Check for updates
+Проверить обновления
+
+No updates published yet
+Обновлений пока нет
+
+Not checked yet
+Ещё не проверялось
+
+Checking for updates…
+Проверяем обновления…
+
+Downloading {version}…
+Загружаем {version}…
+
+You choose when to install it.
+Вы сами выбираете, когда установить.
+
+You have version {VERSION}.
+У вас версия {VERSION}.
+
+lumbak is up to date
+Установлена последняя версия
+
+Last checked:
+Последняя проверка:
+
+today, {time}
+сегодня, {time}
+
+lumbak {version} is ready
+{version} готова
+
+A new nightly is ready
+Новая nightly-сборка готова
+
+The bar is back in a moment.
+Панель вернётся через мгновение.
+
+Update to {version}
+Обновить до {version}
+
+Update lumbak to {version}
+Обновить lumbak до {version}
+
+Updating to {version}…
+Обновляем до {version}…
+
+{version} did not run here
+{version} здесь не заработала
+
+You still have the one that worked.
+У вас всё ещё работающая версия.
+
+No answer. Is there Internet?
+Нет ответа. Есть ли интернет?
+
+The server says {status}.
+Сервер ответил: {status}.
+
+The answer makes no sense.
+Ответ непонятен.
+
+The file is not the published one.
+Файл не тот, что опубликован.
+
+The file can't be saved.
+Файл не удалось сохранить.
+
+The update could not be downloaded
+Не удалось загрузить обновление
+
+Could not check for updates
+Не удалось проверить обновления
+
+# ---- Settings: Performance
+
+Average since it started
+Среднее с момента запуска
+
+One point a minute
+Одна точка в минуту
+
+Last 3 hours
+Последние 3 часа
+
+Running for
+Работает уже
+
+Without the time the PC slept.
+Без времени сна ПК.
+
+Processor time used
+Использовано времени процессора
+
+Since lumbak started.
+С момента запуска lumbak.
+
+Most memory
+Пик памяти
+
+The most it has used at any moment.
+Наибольший объём, который занимало в какой-либо момент.
+
+Threads
+Потоки
+
+lumbak's own and those Windows adds.
+Собственные потоки lumbak и добавленные Windows.
+
+With this window open it uses a little more: the window is lumbak's too.
+При открытом этом окне расходует чуть больше: окно тоже принадлежит lumbak.
+
+# ---- Added at the merges of 26/12 (the Start menu's right click, the system widget's card)
+
+Values
+Значения
+
+Also on the bar
+Также на панели
+
+The number alone, with a ring, or with a chart.
+Только число, с кольцом или с графиком.
+
+Charts
+Графики
+
+Run as administrator
+Запуск от имени администратора
+
+Open file location
+Открыть расположение файла
+
+Pin to Start
+Закрепить на «Пуске»
+
+Unpin from Start
+Открепить от «Пуска»
+
+Pin to taskbar
+Закрепить на панели задач
+
+Unpin from taskbar
+Открепить от панели задач
+
+Don't show in this list
+Не показывать в списке
+
+Uninstall
+Удалить
+
+In the Start menu too
+Также в меню «Пуск»
+
+Uses these icons in the Start menu as well.
+Использует эти же значки в меню «Пуск».
+
+# ---- Windows 7's and Windows 8.1's panels
+
+Change PC settings
+Изменить параметры ПК
+
+Offline
+Не в сети
+
+Unavailable
+Недоступно
+
+Brightness
+Яркость
+
+Do not disturb
+Не беспокоить
+
+Keyboard
+Клавиатура
+
+Wireless connections
+Беспроводные подключения
+
+Select a power plan:
+Выберите схему питания:
+
+Open Network and Sharing Center
+Открыть Центр управления сетями и общим доступом
+
+Adjust screen brightness
+Настроить яркость экрана
+
+More power options
+Другие параметры питания
+
+Not connected
+Не подключено
+
+Sign in for Lumbi first
+Сначала войдите для Lumbi
+
+There are no networks connected
+Нет подключённых сетей
+
+Internet access
+Доступ в Интернет
+
+No Internet access
+Нет доступа в Интернет
+
+Plugged in, charging
+Подключено, заряжается
+
+Plugged in, not charging
+Подключено, не заряжается
+
+On battery
+От батареи
+
+available
+доступно
+
+Currently connected to:
+Сейчас подключено к:
+
+Mixer
+Микшер
+
+Play sound through:
+Воспроизводить звук через:
+
+notifications
+уведомления
+
+Personal folder
+Личная папка
+
+Music
+Музыка
+
+Computer
+Компьютер
+
+Control Panel
+Панель управления
+
+Devices and Printers
+Устройства и принтеры
+
+Default Programs
+Программы по умолчанию
+
+Help and Support
+Справка и поддержка
+
+Log off
+Выйти
+
+All Programs
+Все программы
+
+Back
+Назад
+
+Search programs and settings
+Поиск программ и параметров
+
+Programs
+Программы
+
+No items match your search.
+Ничего не найдено.
+
+# ---- Installing and removing it (dialogs of Windows' own)
+
+Install lumbak?
+Установить lumbak?
+
+It takes the place of Windows' taskbar. To remove it: Windows' settings, Installed apps.
+Заменяет панель задач Windows. Чтобы удалить: «Параметры» Windows, «Установленные приложения».
+
+Install
+Установить
+
+Close
+Закрыть
+
+Update lumbak?
+Обновить lumbak?
+
+Update
+Обновить
+
+Version {there} is installed. This one is {mine}.
+Установлена версия {there}. Эта — {mine}.
+
+Another version is installed. This one is {mine}.
+Установлена другая версия. Эта — {mine}.
+
+Go back to an older version?
+Вернуться к более старой версии?
+
+Version {there} is installed. This one is {mine}, which is older.
+Установлена версия {there}. Эта — {mine}, более старая.
+
+Go back
+Откатить
+
+Install lumbak again?
+Переустановить lumbak?
+
+Version {mine} is already installed.
+Версия {mine} уже установлена.
+
+lumbak is already installed
+lumbak уже установлен
+
+lumbak was not installed
+lumbak не установлен
+
+lumbak is installed, but not all of it
+lumbak установлен, но не полностью
+
+Remove lumbak?
+Удалить lumbak?
+
+Windows' taskbar comes back.
+Панель задач Windows вернётся.
+
+Delete its settings too
+Удалить также его параметры
+
+lumbak was not removed
+lumbak не удалён
+
+lumbak is removed, but not all of it
+lumbak удалён, но не полностью
+
+The part that works with administrator windows. To remove it, delete this folder: {at}
+Часть, которая работает с окнами администратора. Чтобы удалить её, удалите папку: {at}
+
+It is only for you: open it again without “Run as administrator”.
+Это только для вас: откройте снова без «Запуска от имени администратора».
+
+Another copy of lumbak is running. Quit it and try again.
+Уже запущена другая копия lumbak. Закройте её и попробуйте снова.
+
+The old lumbak is running. Quit it and try again.
+Запущен старый lumbak. Закройте его и попробуйте снова.
+
+The old lumbak has to go first, and it would close this one, which is called the same. Rename this file and open it again.
+Сначала нужно убрать старый lumbak, а он закрыл бы этот, у которого то же имя. Переименуйте этот файл и откройте снова.
+
+The old lumbak is uninstalled, and this one, {mine}, takes its place. What to do with its settings is asked afterwards.
+Старый lumbak удаляется, а этот, {mine}, занимает его место. Что делать с его параметрами, спросим потом.
+
+The old lumbak did not go. Try again in a moment.
+Старый lumbak не удалился. Попробуйте через минуту.
+
+It did not run on this PC. The old one is already gone, and Windows' taskbar is back.
+Не запустилось на этом ПК. Старого уже нет, и панель задач Windows вернулась.
+
+The old lumbak's files are still there: its uninstaller wasn't found.
+Файлы старого lumbak остались: его деинсталлятор не найден.
+
+This folder is a link to another place: {at}
+Эта папка — ссылка на другое место: {at}
+
+It can't be written: {at}. {e}
+Не удаётся записать: {at}. {e}
+
+The lumbak that is running did not end. Try again in a moment.
+Запущенный lumbak не закрылся. Попробуйте через минуту.
+
+Windows' taskbar did not come back. Try again in a moment.
+Панель задач Windows не вернулась. Попробуйте через минуту.
+
+It did not run on this PC.
+Не запустилось на этом ПК.
+
+It did not run on this PC. The version there was is back.
+Не запустилось на этом ПК. Вернулась прежняя версия.
+
+Peripherals
+Периферия
+
+The battery of your mouse, keyboard, headphones and controller.
+Батарея мыши, клавиатуры, наушников и геймпада.
+
+Nothing to show: turn on one of its kinds.
+Нечего показать: включите один из типов.
+
+Nothing to show: no device was found.
+Нечего показать: устройств не найдено.
+
+It doesn't say its battery
+Не сообщает заряд батареи
+
+Charging
+Заряжается
+
+Low battery
+Мало заряда
+
+Approximate
+Примерно
+
+Devices
+Устройства
+
+Mouse
+Мышь
+
+Headphones
+Наушники
+
+Controller
+Геймпад
+
+Others
+Другие
+
+The ones with the least battery come first.
+Сначала те, у кого меньше заряда.
+
+Battery percentage
+Процент заряда
+
+If off, only each device's icon shows.
+Если выключено, показывается только значок каждого устройства.
+
+Below this it shows in red.
+Ниже этого показывается красным.
+
+Only when one is low
+Только если какой-то разряжен
+
+Hides the pill while all of them have enough.
+Скрывает капсулу, пока у всех достаточно заряда.
+
+Bluetooth & devices settings
+Параметры Bluetooth и устройств
+
+# ---- The welcome tour
+
+Welcome to lumbak
+Добро пожаловать в lumbak
+
+Hi, I'm lumbak
+Привет, я lumbak
+
+Your new taskbar. A few quick choices and it is yours.
+Ваша новая панель задач. Несколько быстрых выборов — и она ваша.
+
+Your bar
+Ваша панель
+
+Pick a style. The bar changes as you do.
+Выберите стиль. Панель меняется сразу.
+
+Your color
+Ваш цвет
+
+Any other color is in Settings, under Appearance.
+Другой цвет — в Параметрах, в разделе «Персонализация».
+
+On whatever is on or chosen.
+Для всего, что включено или выбрано.
+
+Good to know
+Полезно знать
+
+Three things, and you know your way around.
+Три вещи — и вы во всём разберётесь.
+
+Everything opens from the bar
+Всё открывается с панели
+
+Click the sound, the clock or the notifications for their panels.
+Нажмите на звук, часы или уведомления — откроется их панель.
+
+The main pill
+Основная капсула
+
+It tells what is going on: a song, a notification. Click it for more.
+Показывает, что происходит: песню, уведомление. Нажмите на неё.
+
+Right click for the options
+Правый клик — для параметров
+
+On the bar, its settings. On an app, what you can do with it.
+На панели — её параметры. На приложении — что с ним можно делать.
+
+Your apps, in your order
+Ваши приложения в нужном порядке
+
+Drag them along the bar. A right click pins one there.
+Перетаскивайте их по панели. Правый клик закрепляет на ней.
+
+Put it in your order
+Расставьте по-своему
+
+Drag the apps, and any other part of the bar too.
+Перетаскивайте приложения и любые другие части панели.
+
+All set
+Всё готово
+
+Everything here can be changed later, in Settings.
+Всё это можно изменить позже в Параметрах.
+
+Skip
+Пропустить
+
+Start ← Empezar
+Начать
+
+Next
+Далее
+
+Open settings
+Открыть параметры
+
+This style has a glass of its own: that is all there is to choose.
+У этого стиля своё стекло, так что выбирать больше нечего.
+
+# ---- For who comes from the old lumbak
+
+The new lumbak
+Новый lumbak
+
+This is the new lumbak
+Это новый lumbak
+
+Bring your old settings along? If not, they are deleted.
+Перенести ваши прежние параметры? Если нет, они будут удалены.
+
+Bring my settings
+Перенести параметры
+
+Start fresh
+Начать заново
+
+Your old bar opened up, and became this one.
+Ваша прежняя панель раскрылась и стала этой.
+
+and {many} more
+и ещё {many}
+
+1 pinned app
+1 закреплённое приложение
+
+{many} pinned apps
+Закреплённых приложений: {many}
+
+1 folder
+1 папка
+
+{many} folders
+Папок: {many}
+
+The bar: {place}, {style}
+Панель: {place}, {style}
+
+1 app pinned to Start
+1 приложение закреплено в «Пуске»
+
+{many} apps pinned to Start
+Приложений в «Пуске»: {many}
+
+The tray's icons, in their places
+Значки трея на своих местах
+
+The look of the icons
+Вид значков
+
+In the main pill's panel, or by clicking the clock.
+На панели основной капсулы или по нажатию на часы.
+
+On their own
+Отдельно
+
+With the clock
+С часами
+
+Turns Wi-Fi on and off, and lists the networks.
+Включает и выключает Wi-Fi, показывает сети.
+
+Turns Bluetooth on and off, and lists your devices.
+Включает и выключает Bluetooth, показывает ваши устройства.
+
+Choose where sound plays: speakers, headphones…
+Выберите, где звучит: динамики, наушники…
+
+Choose between saving power and full speed.
+Выберите: экономия энергии или полная скорость.
+
+Silences notifications.
+Отключает уведомления.
+
+Switches between the light and the dark theme.
+Переключает светлую и тёмную тему.
+
+Keeps the PC and the screen from sleeping.
+Не даёт ПК и экрану уснуть.
+
+Copies the color of any point of the screen.
+Копирует цвет любой точки экрана.
+
+Takes a picture of the part of the screen you choose.
+Снимает часть экрана, которую вы выберете.
+
+Each one says how it is, two per row.
+Каждая показывает своё состояние, по две в ряд.
+
+The volume and the brightness of each screen.
+Громкость и яркость каждого экрана.
+
+Battery, settings, lock and power.
+Батарея, параметры, блокировка и питание.
+
+Choose what the network, sound and battery panel shows.
+Выберите, что показывает панель сети, звука и батареи.
+
+Bottom row
+Нижний ряд
+
+System sounds
+Системные звуки
+
+No app is playing sound
+Ни одно приложение не воспроизводит звук
+
+Windows' volume mixer
+Микшер громкости Windows
+
+{many} unread
+Непрочитанных: {many}
+
+Drag to move, click for a shortcut
+Перетащите, чтобы переместить; нажмите для сочетания
+
+Shortcut
+Сочетание
+
+Press the keys
+Нажмите клавиши
+
+Works in any program. Press others to change it
+Работает во всех программах. Нажмите другие, чтобы изменить
+
+With Ctrl, Alt or Win, or a function key
+С Ctrl, Alt или Win, либо с функциональной клавишей
+
+It needs Ctrl, Alt or Win too
+Нужна также Ctrl, Alt или Win
+
+Programs use that one: add Alt or Win
+Этим сочетанием пользуются программы: добавьте Alt или Win
+
+Windows keeps that one for itself
+Это сочетание занято Windows
+
+On your keyboard that types {what}
+На вашей клавиатуре это вводит {what}
+
+Windows or another program already uses it
+Его уже использует Windows или другая программа
+
+It was for “{name}”, which has none now
+Раньше было у «{name}», у которого теперь нет сочетания
+
+Shift
+Shift
+
+Backspace
+Backspace
+
+Pause
+Pause
+
+Space
+Пробел
+
+Page up
+Page Up
+
+Page down
+Page Down
+
+End
+End
+
+Home
+Home
+
+Insert
+Insert
+
+Delete
+Delete
+
+Drag a button here to make it wide
+Перетащите сюда кнопку, чтобы сделать её широкой
+
+Drag a button here to make it small
+Перетащите сюда кнопку, чтобы сделать её маленькой
+
+Drag a block to move it
+Перетащите блок, чтобы переместить
+
+or its corner to resize it
+или его угол, чтобы изменить размер
+
+In columns. Or press its pencil and drag its side.
+По колонкам. Или нажмите его карандаш и перетащите край.
+
+Opens its Windows settings.
+Открывает его параметры Windows.
+
+Middle
+Середина
+
+Volume of each app
+Громкость каждого приложения
+
+Output
+Вывод
+
+Reading…
+Читаем…
+
+How busy the PC is, also without its widget.
+Загрузка ПК, в том числе без виджета.
+
+What you have used, also without its widget.
+Сколько потрачено, в том числе без виджета.
+
+Their batteries, also without the widget.
+Их батареи, в том числе без виджета.
+
+Your notes in the panel, with checklists and reminders.
+Ваши заметки на панели, со списками и напоминаниями.
+
+What you have each day, with reminders.
+Ваши дела на каждый день, с напоминаниями.
+
+Dentist tomorrow 15:00
+Стоматолог завтра, 15:00
+
+Nothing this day
+В этот день ничего нет
+
+Nothing today
+Сегодня ничего нет
+
+1 thing
+1 дело
+
+{n} things
+Дел: {n}
+
+All done
+Всё сделано
+
+{left} left
+Осталось: {left}
+
+Notes
+Заметки
+
+New note
+Новая заметка
+
+New notebook
+Новый блокнот
+
+Its name
+Его название
+
+Search every note
+Поиск по всем заметкам
+
+Nothing found
+Не найдено
+
+Title
+Заголовок
+
+Checklist
+Список дел
+
+Remind me
+Напомнить
+
+In 1 hour
+Через 1 час
+
+This evening
+Сегодня вечером
+
+Tomorrow
+Завтра
+
+Yesterday
+Вчера
+
+Now
+Сейчас
+
+Saving…
+Сохраняем…
+
+Saved
+Сохранено
+
+Not saved
+Не сохранено
+
+Note deleted
+Заметка удалена
+
+Reminder
+Напоминание
+
+{n} reminders
+Напоминаний: {n}
+
+A calculator in the panel, by mouse or keyboard.
+Калькулятор на панели, мышью или с клавиатуры.
+
+Calculator
+Калькулятор
+
+Can't divide by zero
+Нельзя делить на ноль
+
+Too big
+Слишком большое
+
+# ---- The Start menu's blocks
+
+Undo
+Отменить
+
+Nothing is playing
+Ничего не играет
+
+Date and time
+Дата и время
+
+Templates
+Шаблоны
+
+Mine
+Мои
+
+My day
+Мой день
+
+My PC
+Мой ПК
+
+Development
+Разработка
+
+Everything is in the menu
+Всё уже в меню
+
+As it comes
+Как есть
+
+Balanced
+Сбалансированный
+
+Essential
+Основной
+
+Classic
+Классический
+
+Work
+Работа
+
+Leisure
+Досуг
+
+Something to do
+Что-нибудь сделать
+
+To do
+Дела
+
+Memory and disk
+Память и диск
+
+Free
+Свободно
+
+No peripherals
+Нет периферии
+
+# ---- The calls' widget
+
+Calls
+Звонки
+
+Only there during a call: mute yourself or answer from the bar.
+Только во время звонка: отключите звук или ответьте с панели.
+
+Always show the time
+Всегда показывать время
+
+If off, it shows with the pointer on the pill.
+Если выключено, появляется при наведении на капсулу.
+
+Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
+Discord показывает, что звук выключен. Остальных отключает Windows, и их значок не меняется.
+
+Microphone
+Микрофон
+
+Sound
+Звук
+
+Mute microphone
+Выключить микрофон
+
+Unmute microphone
+Включить микрофон
+
+Mute sound
+Выключить звук
+
+Unmute sound
+Включить звук
+
+# ---- The big player
+
+Looking for the lyrics…
+Ищем текст песни…
+
+The lyrics can't be looked up right now
+Сейчас текст песни не найти
+
+This song has no words
+У этой песни нет текста
+
+There are no lyrics for this song
+Текста для этой песни нет
+
+Previous
+Предыдущая
+
+Play or pause
+Воспроизвести или пауза
+
+Mute
+Выключить звук
+
+Shuffle
+Перемешать
+
+Lyrics
+Текст песни
+
+Sound output
+Вывод звука
+
+Repeat
+Повтор
+
+Keep it on the screen
+Оставить на экране
+
+Back to the bar
+Вернуться на панель
+
+The song's title, artist and length are sent to lrclib.net to find its lyrics
+Название, исполнитель и длительность песни отправляются на lrclib.net, чтобы найти текст.
+
+# ---- The main pill's cards
+
+{many} more
+ещё {many}
+
+Copy
+Копировать
+
+Copied
+Скопировано
+
+See all
+Показать все
+
+{} new messages
+Новых сообщений: {}
+
+Mark read
+Прочитано
+
+Delete ← Eliminar
+Удалить
+
+Show sign-in codes big
+Показывать коды входа крупно
+
+With a button to copy them.
+С кнопкой, чтобы их скопировать.
+
+With a button to copy them. The text of new mail is read only to look for one.
+С кнопкой копирования. Новые письма читаются только ради кода.
+
+New mail
+Новые письма
+
+From your mailboxes. Each stays in the list until you read it.
+Из ваших почтовых ящиков. Каждое остаётся в списке, пока вы его не прочитаете.
+
+See fewer
+Показать меньше
+
+Notifications are off
+Уведомления выключены
+
+Turn off all notifications
+Выключить все уведомления
+
+Go to notification settings
+Перейти к параметрам уведомлений
+
+Clear
+Очистить
+
+# ---- Lumbi
+
+Listening for “Hey Lumbi”
+Ждём «Hey Lumbi»
+
+Listening for “stop”
+Ждём «stop»
+
+Lumbi · Demo
+Lumbi · Демо
+
+Tell your PC what to do: “volume 40”, “open Paint”.
+Скажите ПК, что делать: «volume 40», «open Paint».
+
+Say “stop” to end what it is doing, and “goodbye” to end the conversation.
+Скажите «stop», чтобы остановить действие, и «goodbye», чтобы завершить разговор.
+
+Microphone key
+Клавиша микрофона
+
+Click it and talk: the conversation stays open until you end it.
+Нажмите и говорите: разговор остаётся открытым, пока вы его не завершите.
+
+Listen for “Hey Lumbi”
+Слушать «Hey Lumbi»
+
+Stop listening for “Hey Lumbi”
+Перестать слушать «Hey Lumbi»
+
+Closes the microphone
+Закрыть микрофон
+
+Keeps the microphone open
+Оставить микрофон открытым
+
+Send
+Отправить
+
+Talk with Lumbi
+Говорить с Lumbi
+
+Stop listening
+Перестать слушать
+
+Windows' default
+По умолчанию
+
+The one Lumbi hears you by.
+Тот, по которому Lumbi вас слышит.
+
+The one you chose isn't connected: Lumbi hears Windows' default one.
+Выбранный не подключён: Lumbi слушает микрофон по умолчанию в Windows.
+
+The microphone you chose isn't connected: I hear you by Windows' default one.
+Выбранный микрофон не подключён: я слышу вас через микрофон по умолчанию в Windows.
+
+Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
+Микрофон открыт: пока вы не позовёте, ничего не уходит с ПК. Около 10 МБ.
+
+Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
+Windows не понимает английский на этом ПК. Добавьте его распознавание речи в «Параметры» Windows › Время и язык › Язык.
+
+I can't hear you: there is no microphone, or Windows doesn't let apps use it.
+Я не слышу вас: нет микрофона или Windows не даёт приложениям его использовать.
+
+I didn't hear anything.
+Ничего не слышно.
+
+I didn't get that. Say it again.
+Не получилось разобрать. Скажите ещё раз.
+
+Did you say this? Press Enter if so.
+Вы это сказали? Нажмите Enter, если да.
+
+Ready
+Готово
+
+Thinking…
+Думаю…
+
+Listening…
+Слушаю…
+
+Working…
+Выполняется…
+
+Waiting for your answer
+Ждём вашего ответа
+
+Stopped
+Остановлено
+
+Couldn't finish
+Не удалось завершить
+
+Try “volume 40”, “open Paint” or “timer 5 min”.
+Попробуйте «volume 40», «open Paint» или «timer 5 min».
+
+Type an order
+Введите команду
+
+Stop
+Остановить
+
+Allow once
+Разрешить один раз
+
+Enter to do it · Esc to close
+Enter, чтобы выполнить · Esc, чтобы закрыть
+
+I couldn't do that.
+Не получилось.
+
+I can't find that app.
+Не нахожу это приложение.
+
+I can't find one window of that app to close.
+Не нахожу окно этого приложения, которое можно закрыть.
+
+I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
+Этого не умею. Попробуйте «volume 40» или «open Paint»; или выберите ИИ для остального в «Параметры» › Lumbi.
+
+On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
+Своими силами открываю приложения, меняю громкость и запускаю таймеры: «open Paint», «volume 40», «timer 5 min».
+
+With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
+С {name} я также отвечаю, пишу за вас и работаю с вашими окнами, если разрешите их видеть: «что на моём экране?», «напиши благодарственное сообщение».
+
+To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
+Чтобы отвечать, писать за вас или видеть экран, нужен ИИ: выберите его в «Параметры» › Lumbi.
+
+Close {name}? Anything unsaved there may be lost.
+Закрыть {name}? Несохранённое там может пропасть.
+
+# (A conversation by voice.)
+
+How it hears you
+Как Lumbi вас слышит
+
+You talk with {name} itself: what you say goes to it, and it charges your key.
+Вы говорите напрямую с {name}: сказанное уходит туда и списывается с вашего ключа.
+
+{name} has no key: Lumbi can't hear you by it.
+У {name} нет ключа: Lumbi через него вас не услышит.
+
+{name} writes down what you say: it goes there, and it charges your key.
+{name} записывает сказанное: оно уходит туда и списывается с вашего ключа.
+
+Download
+Скачать
+
+This PC writes down what you say: it is free, and your voice doesn't leave it.
+Этот ПК записывает сказанное: это бесплатно, и ваш голос не покидает его.
+
+Only short orders until you download this, once: {MB} MB, free.
+Только короткие команды, пока вы один раз не скачаете: {MB} МБ, бесплатно.
+
+Downloading… {part} %
+Скачиваем… {part} %
+
+It didn't arrive whole. Check the connection and try again.
+Загрузилось не полностью. Проверьте подключение и попробуйте снова.
+
+It uses 70 MB of memory and a little processor, only while you talk.
+Занимает около 70 МБ памяти и немного процессора, только пока вы говорите.
+
+What writes down what you say didn't start. Try again.
+Распознавание речи не запустилось. Попробуйте снова.
+
+On its free plan, Google may use what you say to improve its products.
+На бесплатном тарифе Google может использовать сказанное для улучшения своих продуктов.
+
+Read its answers aloud
+Читать ответы вслух
+
+In a conversation by voice, with one of Windows' voices.
+В разговоре голосом, одним из голосов Windows.
+
+End the conversation
+Завершить разговор
+
+Turn the microphone on
+Включить микрофон
+
+Listening for you
+Слушаю вас
+
+Microphone off
+Микрофон выключен
+
+Talking…
+Говорю…
+
+Say it, or type it
+Скажите или напечатайте
+
+End ← Terminar
+Завершить
+
+Unmute
+Включить
+
+Allow
+Разрешить
+
+Until next time.
+До встречи.
+
+Done.
+Готово.
+
+I can't hear you any more.
+Вас больше не слышно.
+
+Nobody has said anything for a while, so I've closed the microphone.
+Давно никто ничего не говорил, поэтому микрофон закрыт.
+
+I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
+Так я понимаю только короткие команды, например «volume 40» или «open Paint». Чтобы говорить свободно, см. «Как Lumbi вас слышит» в «Параметры» › Lumbi.
+
+To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
+Чтобы слышать вас, я отправляю сказанное в {name}, что может списаться с вашего ключа. Только пока разговор открыт, и ничего не сохраняю. Вас устраивает?
+
+On its free plan, Google may use it to improve its products.
+На бесплатном тарифе Google может использовать это для улучшения своих продуктов.
+
+# (Who thinks for it.)
+
+It runs on this PC: nothing you ask leaves it.
+Работает на этом ПК: ничего из того, что вы спрашиваете, не уходит с него.
+
+What you ask goes to {name} by its own program, and uses up your plan.
+Ваш запрос идёт в {name} через его программу и расходует ваш тариф.
+
+What you ask goes to {name}, which charges it to your key.
+Ваш запрос идёт в {name} и списывается с вашего ключа.
+
+the model it is set to
+модель, которая выбрана
+
+choose a model below
+выберите модель ниже
+
+Its model
+Модель
+
+Effort
+Усилие
+
+Higher is slower.
+Выше — медленнее.
+
+None ← Nada
+Нет
+
+Minimal
+Минимум
+
+Low
+Низкий
+
+High ← Alto
+Высокий
+
+Very high
+Очень высокий
+
+Maximum
+Максимум
+
+Asking which it has…
+Узнаём, какие есть…
+
+Use “{typed}”
+Использовать «{typed}»
+
+The one it is set to
+Выбранная
+
+And {more} more: type to find them.
+И ещё {more}: введите, чтобы найти.
+
+Choose an AI
+Выберите ИИ
+
+For what Lumbi can't do by itself.
+Для того, что Lumbi сам не умеет.
+
+An early version: it can get things wrong, above all by voice.
+Ранняя версия: может ошибаться, особенно в голосе.
+
+Alpha
+Альфа
+
+Voice
+Голос
+
+Talk with Lumbi, and cut in when you like.
+Говорите с Lumbi и перебивайте, когда захотите.
+
+Artificial intelligence
+Искусственный интеллект
+
+With your plan, by its own program
+По вашему тарифу, через его программу
+
+With a key, paid by use
+С ключом, оплата за использование
+
+Looking which are connected…
+Смотрим, какие подключены…
+
+Lumbi needs its own sign-in to {name}, once.
+Lumbi нужен собственный вход в {name}, один раз.
+
+Begin it in Settings › Lumbi.
+Начните в «Параметры» › Lumbi.
+
+The one your PC already has is only looked at, to tell you its limits.
+Тот, что уже есть на ПК, только просматривается — чтобы показать лимиты.
+
+{name} for Lumbi
+{name} для Lumbi
+
+the one on this PC
+тот, что на этом ПК
+
+Open now
+Открыть сейчас
+
+Go to {to}
+Перейти к {to}
+
+On this PC
+На этом ПК
+
+Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
+Lumbi остановит его, если он начнёт действовать сам. Речь может остаться в истории.
+
+There is a key already: use that one, or paste another.
+Ключ уже есть: используйте его или вставьте другой.
+
+Paste an ordinary key. Windows keeps it in its Credential Manager.
+Вставьте обычный ключ. Windows хранит его в Диспетчере учётных данных.
+
+{name} thinks for Lumbi
+{name} думает за Lumbi
+
+Use it
+Использовать
+
+Type your answer
+Введите ответ
+
+Search the web for “{words}”? Google will see it.
+Искать в сети «{words}»? Google это увидит.
+
+Lock this PC?
+Заблокировать этот ПК?
+
+Turn {what} on?
+Включить {what}?
+
+Turn {what} off?
+Выключить {what}?
+
+Choose which model of {name} thinks for me, in Settings › Lumbi.
+Выберите, какая модель {name} думает за меня, в «Параметры» › Lumbi.
+
+I'll look it up for you.
+Сейчас найду.
+
+For which day?
+На какой день?
+
+That was taking too many steps, and I've stopped. Ask me for it in parts.
+Шагов слишком много, поэтому остановлено. Попросите по частям.
+
+That was taking too long, and I've stopped. Try again, or ask me for it in parts.
+Это заняло слишком много времени, поэтому остановлено. Попробуйте снова или попросите по частям.
+
+Try again, or choose another AI or model in Settings › Lumbi.
+Попробуйте снова или выберите другой ИИ или модель в «Параметры» › Lumbi.
+
+Choose another in Settings › Lumbi.
+Выберите другой в «Параметры» › Lumbi.
+
+{name} has no key.
+У {name} нет ключа.
+
+Give it one in Settings › Lumbi.
+Добавьте его в «Параметры» › Lumbi.
+
+{name} doesn't accept its key, or that model isn't for it.
+{name} не принимает ключ, или эта модель ему не подходит.
+
+Change either in Settings › Lumbi.
+Измените что-то одно в «Параметры» › Lumbi.
+
+There is no credit left at {name}.
+В {name} не осталось средств.
+
+Add some on its website, or choose another AI in Settings › Lumbi.
+Пополните на его сайте или выберите другой ИИ в «Параметры» › Lumbi.
+
+{name} doesn't have that model.
+У {name} нет этой модели.
+
+{name} is too busy, or your limit was reached.
+{name} перегружен или вы достигли лимита.
+
+Try later, or choose another AI in Settings › Lumbi.
+Попробуйте позже или выберите другой ИИ в «Параметры» › Lumbi.
+
+{name} isn't running on this PC.
+{name} не запущен на этом ПК.
+
+Open it and try again.
+Откройте и попробуйте снова.
+
+I can't reach {name}.
+Нет связи с {name}.
+
+Check the connection and try again.
+Проверьте подключение и попробуйте снова.
+
+The command line of {name} isn't on this PC.
+Командной строки {name} на этом ПК нет.
+
+Install it and sign in to it once.
+Установите и войдите в неё один раз.
+
+{name} isn't signed in on this PC.
+На этом ПК вход в {name} не выполнен.
+
+Open it, sign in and try again.
+Откройте, войдите и попробуйте снова.
+
+{name} went for its own tools and not mine, so I stopped it.
+{name} использовал свои инструменты, а не мои, поэтому остановлено.
+
+{name} didn't answer as it should.
+{name} ответил не так, как нужно.
+
+Continue
+Продолжить
+
+What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
+Найденное не совпало с ожидаемым, поэтому остановлено. Выведите то окно на передний план и попробуйте снова.
+
+Flights
+Рейсы
+
+Where to?
+Куда?
+
+There are three on Friday: the first leaves at 9:15.
+В пятницу их три: первый отправляется в 9:15.
+
+your AI
+ваш ИИ
+
+Press Enter in {app}, with this written: “{holds}”?
+Нажать Enter в {app}, с таким текстом: «{holds}»?
+
+Press Enter in {app}?
+Нажать Enter в {app}?
+
+Press a key on “{name}” in {app}?
+Нажать клавишу на «{name}» в {app}?
+
+Type this in {app}: “{text}”?
+Ввести в {app}: «{text}»?
+
+Click there in {app}? I can't tell what it does.
+Нажать там в {app}? Не понимаю, что это делает.
+
+Press “{name}” in {app}?
+Нажать «{name}» в {app}?
+
+Their picture, or the names in them, go to {name}. Off, it asks in each task.
+Их картинка или названия уходят в {name}. Иначе спрашивает каждый раз.
+
+See your windows without asking
+Видеть ваши окна без вопроса
+
+Let it work without asking at each step
+Работать без вопросов на каждом шаге
+
+It always asks before sending, buying, deleting, installing or signing in.
+Всегда спрашивает перед отправкой, покупкой, удалением, установкой или входом.
+
+1 step
+1 шаг
+
+{many} steps
+Шагов: {many}
+
+New chat
+Новый чат
+
+Chats
+Чаты
+
+Esc to stop
+Esc, чтобы остановить
+
+Delete?
+Удалить?
+
+Delete chat
+Удалить чат
+
+Wait until Lumbi finishes
+Дождитесь, пока Lumbi закончит
+
+There are no chats yet
+Чатов пока нет
+
+Delete all chats
+Удалить все чаты
+
+Press again to delete them all
+Нажмите ещё раз, чтобы удалить все
+
+Your chats are kept on this PC. You can delete them from Lumbi's panel.
+Ваши чаты хранятся на этом ПК. Их можно удалить на панели Lumbi.
+
+{before} steps before
+Шагов до этого: {before}
+
+Add to it, or change it
+Добавьте или измените
+
+I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
+Повторялось одно и то же, поэтому остановлено. Скажите другой способ.
+
+you said something else
+вы сказали другое
+
+You add: “{words}”
+Вы добавляете: «{words}»
+
+you took over
+вы взяли управление
+
+there is none
+такого нет
+
+the window
+окно
+
+Waiting a moment
+Жду немного
+
+Asking you
+Спрашиваю вас
+
+Seeing which windows are open
+Смотрю, какие окна открыты
+
+Opening {name} on monitor {n}
+Открываю {name} на мониторе {n}
+
+Bringing {app} to the front
+Вывожу {app} на передний план
+
+Taking {app} to monitor {n}
+Перевожу {app} на монитор {n}
+
+Putting {app} on the left half
+Ставлю {app} на левую половину
+
+Putting {app} on the right half
+Ставлю {app} на правую половину
+
+Putting {app} on the top half
+Ставлю {app} на верхнюю половину
+
+Putting {app} on the bottom half
+Ставлю {app} на нижнюю половину
+
+Maximizing {app}
+Развёртываю {app}
+
+Restoring {app}
+Восстанавливаю {app}
+
+Minimizing {app}
+Сворачиваю {app}
+
+{place}, monitor {n}
+{place}, монитор {n}
+
+Looking at {app}
+Смотрю {app}
+
+Looking for “{words}”
+Ищу «{words}»
+
+Waiting for “{words}”
+Жду «{words}»
+
+Clicking in {app}
+Нажимаю в {app}
+
+Opening the menu of “{what}”
+Открываю меню «{what}»
+
+Pointing at “{what}”
+Указываю на «{what}»
+
+Going to “{what}”
+Перехожу к «{what}»
+
+Pressing “{what}” in {app}
+Нажимаю «{what}» в {app}
+
+Dragging “{name}” to “{to}”
+Перетаскиваю «{name}» в «{to}»
+
+Dragging in {app}
+Перетаскиваю в {app}
+
+Writing “{text}”
+Пишу «{text}»
+
+Pressing Enter
+Нажимаю Enter
+
+Pressing a key
+Нажимаю клавишу
+
+Opening the search in {app}
+Открываю поиск в {app}
+
+Selecting it all
+Выделяю всё
+
+Copying it
+Копирую
+
+Cutting it
+Вырезаю
+
+Pasting it
+Вставляю
+
+Undoing it
+Отменяю
+
+Going to the address bar
+Перехожу в адресную строку
+
+Opening a tab
+Открываю вкладку
+
+Changing tabs
+Переключаю вкладку
+
+Going back
+Возвращаюсь назад
+
+Going forward
+Иду вперёд
+
+Changing the zoom
+Меняю масштаб
+
+Scrolling in {app}
+Прокручиваю в {app}
+
+Sending it to {to}
+Отправляю {to}
+
+Going to {name}
+Перехожу к {name}
+
+Closing {name}
+Закрываю {name}
+
+Searching the web for “{words}”
+Ищу в сети «{words}»
+
+Setting the volume
+Меняю громкость
+
+Setting the brightness
+Меняю яркость
+
+Muting the sound
+Выключаю звук
+
+Unmuting the sound
+Включаю звук
+
+Turning Do not disturb on
+Включаю «Не беспокоить»
+
+Turning Do not disturb off
+Выключаю «Не беспокоить»
+
+Turning {what} on
+Включаю {what}
+
+Turning {what} off
+Выключаю {what}
+
+Playing
+Воспроизвожу
+
+Pausing
+Ставлю на паузу
+
+Changing songs
+Переключаю песню
+
+Taking a screenshot
+Делаю снимок экрана
+
+Locking the PC
+Блокирую ПК
+
+Showing the desktop
+Показываю рабочий стол
+
+Starting a timer
+Запускаю таймер
+
+Opening Windows' settings
+Открываю параметры Windows
+
+it didn't come
+не появилось
+
+not found
+не найдено
+
+it couldn't be done
+не получилось
+
+May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
+Можно посмотреть {app}? Картинка этого окна или имена в нём уйдут в {mind} на время задачи. Если да, нажмите «Разрешить один раз».
+
+Send this to {to} in {app}: “{holds}”?
+Отправить это {to} в {app}: «{holds}»?
+
+Press “{name}” in {app}, with this written: “{holds}”?
+Нажать «{name}» в {app}, с таким текстом: «{holds}»?
+
+Use a shortcut in {app}?
+Использовать сочетание в {app}?
+
+Turn the wheel over “{name}” in {app}? It may change what it is set to.
+Крутить колёсико над «{name}» в {app}? Это может изменить его значение.
+
+Drag “{name}” to “{to}” in {app}?
+Перетащить «{name}» в «{to}» в {app}?
+
+Drag that in {app}? It says it is for this: {what}.
+Перетащить это в {app}? Там сказано, что это для: {what}.
+
+Click there in {app}? It says it is this: {what}.
+Нажать там в {app}? Там сказано, что это: {what}.
+
+I'll be there in 5 minutes
+Буду через 5 минут
+
+Message @Ana
+Сообщение @Ana
+
+Friends
+Друзья
+
+open Discord on monitor 2, find Ana and tell her: {message}
+откройте Discord на мониторе 2, найдите Ana и передайте: {message}
+
+Open Discord
+Открыть Discord
+
+Take it to monitor 2
+Перенести на монитор 2
+
+Find Ana
+Найти Ana
+
+Write the message
+Написать сообщение
+
+Discord is on monitor 2, and I've told Ana.
+Discord на мониторе 2, сообщение для Ana передано.
+
+You took over, so I've paused.
+Вы взяли управление, поэтому остановлено.
+
+# ---- What is new in a version
+
+What's new in lumbak {version}
+Что нового в lumbak {version}
+
+What's new
+Что нового
+
+What this version brings, and all that has changed.
+Что принесла эта версия и что изменилось.
+
+See
+Смотреть
+
+Highlights
+Главное
+
+All changes
+Все изменения
+
+Got it
+Понятно
+
+See it in Settings
+Посмотреть в параметрах
+
+See it on GitHub
+Смотреть на GitHub
+
+Passwords
+Пароли
+
+Your Bitwarden, in the quick settings
+Ваш Bitwarden в быстрых настройках
+
+Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
+Находит и копирует логин, пароль или код, создаёт надёжные новые пароли. Открывается через Windows Hello и может оставаться на экране карточкой.
+
+All your windows at a glance, with Win + Tab
+Все окна сразу, по Win + Tab
+
+Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
+Каждое окно вылетает на своё место. Введите, чтобы найти нужное, или перейдите на другой рабочий стол: все внизу, в уменьшенном виде.
+
+New mail tells you who and what
+Новое письмо сообщает, от кого и о чём
+
+Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
+Читайте, архивируйте или удаляйте его прямо из уведомления. Если в нём код для входа, он виден крупно на панели с кнопкой «Копировать».
+
+Eleven new templates for the Start menu
+Одиннадцать новых шаблонов для меню «Пуск»
+
+From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
+От узкой колонки до такой же широкой, как экран. Перетаскивайте приложения, чтобы расставить по порядку, и наведите одно на другое, чтобы создать папку.
+
+What is left of each of your AI plans
+Сколько осталось по каждому вашему тарифу ИИ
+
+Connect the AIs you use on a page of their own, with more than one account of each if you have them.
+Подключайте используемые ИИ на отдельной странице, с несколькими учётными записями каждого, если они есть.
+
+Yours from the first minute
+Ваше с первой минуты
+
+The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
+Приложения, закреплённые на панели задач Windows, переносятся в том же порядке. Можно закреплять и файлы с папками, а параметры перенести на другой ПК одним файлом.
+
+Bookshop
+Книжный магазин
+
+Town library
+Городская библиотека
+
+Master password
+Главный пароль
+
+Open with Windows Hello
+Открывать через Windows Hello
+
+Search
+Поиск
+
+Password copied
+Пароль скопирован
+
+Password
+Пароль
+
+Code
+Код
+
+lumbak is not affiliated with Bitwarden.
+lumbak не связан с Bitwarden.
+
+Trip to Lisbon
+Поездка в Лиссабон
+
+Meeting notes
+Заметки со встречи
+
+Budget
+Бюджет
+
+Desktop {number}
+Рабочий стол {number}
+
+2 new messages
+Новых сообщений: 2
+
+Lunch on Friday?
+Обед в пятницу?
+
+Your sign-in code
+Ваш код входа
+
+Travel
+Путешествия
+
+Photos
+Фото
+
+Personal
+Личное
+
+72% left
+Осталось 72 %
+
+31% left
+Осталось 31 %
+
+88% left
+Осталось 88 %
+
+Camera
+Камера
+
+Maps
+Карты
+
+New
+Новое
+
+Improved
+Улучшено
+
+Fixed
+Исправлено
+
+Colors
+Цвета
+
+The last option you changed made lumbak fail, so it has been undone
+Последний изменённый параметр приводил к сбоям lumbak, поэтому он отменён
+
+Everything else is as you had it.
+Всё остальное как было.
+
+lumbak kept failing and has started with its basic options
+lumbak постоянно падал и запустился с базовыми параметрами
+
+Yours are still saved: they come back the next time it starts, unless you change something in Settings.
+Ваши параметры сохранены: они вернутся при следующем запуске, если вы не измените их в Параметрах.
+
+OK
+ОК
+
+# ---- The settings' pages and their search
+
+The background, the accent, the corners and the font.
+Фон, акцент, углы и шрифт.
+
+Bar and apps
+Панель и приложения
+
+Where it is, when it shows and what is on it.
+Где он, когда появляется и что на нём.
+
+How new ones come, and where they stay.
+Как приходят новые и где остаются.
+
+Clock and tray
+Часы и трей
+
+The time, the calendar and the status panel.
+Время, календарь и панель состояния.
+
+Menus and assistant
+Меню и помощник
+
+Results
+Результаты
+
+Enter opens the first one, Esc goes back.
+Enter откроет первый, Esc вернёт назад.
+
+Search settings
+Поиск параметров
+
+Nothing by that name
+Ничего с таким названием нет
+
+Try another word.
+Попробуйте другое слово.
+
+Position
+Положение
+
+Screens
+Экраны
+
+Tray
+Трей
+
+This look doesn't show the music on the bar.
+Этот вид не показывает музыку на панели.
+
+Show new ones
+Показывать новые
+
+They come out of the bar for a few seconds.
+Появляются из панели на несколько секунд.
+
+Over full-screen apps too
+Также поверх приложений в полноэкранном режиме
+
+With this look, new ones come as Windows' own banners.
+С этим видом новые приходят как баннеры Windows.
+
+Where they are
+Где они
+
+When the PC starts
+При запуске ПК
+
+Bring back the apps you had open
+Восстанавливать приложения, которые были открыты
+
+It asks you first. Only which apps and where they were is saved.
+Сначала спросит. Сохраняется только, какие приложения были и где.
+
+General
+Общие
+
+Version and updates
+Версия и обновления
+
+Win+N opens them there too.
+Win+N открывает их и там.
+
+# ---- The mail, in the quick settings
+
+Your last messages and how many are unread.
+Ваши последние сообщения и сколько непрочитанных.
+
+Mail
+Почта
+
+Mailboxes
+Почтовые ящики
+
+Add a mailbox
+Добавить ящик
+
+No date
+Без даты
+
+(No subject)
+(Без темы)
+
+Today
+Сегодня
+
+Password refused. Click here to paste a new one.
+Пароль отклонён. Нажмите здесь, чтобы вставить новый.
+
+Last read at {time}
+Последнее чтение: {time}
+
+Not read yet
+Ещё не читалось
+
+That isn't a whole address. Write it like name@example.com.
+Адрес неполный. Напишите его как name@example.com.
+
+That isn't the name of a server. Write it like imap.example.com.
+Это не имя сервера. Напишите его как imap.example.com.
+
+Outlook, Hotmail and Microsoft 365 can't be added yet: they only let in programs registered with Microsoft.
+Outlook, Hotmail и Microsoft 365 пока нельзя добавить: они пускают только программы, зарегистрированные в Microsoft.
+
+Microsoft wants you to sign in again. Click here.
+Microsoft просит войти снова. Нажмите здесь.
+
+The sign-in with Microsoft is over. Sign in again.
+Вход через Microsoft завершился. Войдите снова.
+
+Microsoft gave no permission. If you didn't say no, your organization may have to approve lumbak first.
+Microsoft не дал разрешения. Если вы не отказывали, организации, возможно, нужно сначала одобрить lumbak.
+
+The mailbox didn't open. Check that IMAP is on in it, and that you signed in with this same address.
+Ящик не открылся. Проверьте, что в нём включён IMAP и что вы вошли с этим же адресом.
+
+You sign in on Microsoft's page, in your browser. First turn on IMAP in Outlook on the web: Settings > Mail > Forwarding and IMAP.
+Вход выполняется на странице Microsoft в браузере. Сначала включите IMAP в Outlook на сайте: Параметры > Почта > Пересылка и IMAP.
+
+You sign in on Microsoft's page, in your browser. Your organization may have to approve lumbak first.
+Вход выполняется на странице Microsoft в браузере. Организации, возможно, нужно сначала одобрить lumbak.
+
+Sign in with Microsoft
+Войти через Microsoft
+
+Waiting for Microsoft…
+Ждём Microsoft…
+
+Done. You can close this page and go back to lumbak.
+Готово. Эту страницу можно закрыть и вернуться в lumbak.
+
+Microsoft didn't let lumbak in. Close this page and go back to lumbak to see why.
+Microsoft не пустил lumbak. Закройте страницу и вернитесь в lumbak, чтобы узнать причину.
+
+lumbak didn't find its server. Write it here: your provider's help has it, as IMAP.
+lumbak не нашёл свой сервер. Введите его здесь: в справке вашего провайдера он указан как IMAP.
+
+Its server doesn't answer. Check your connection and try again.
+Сервер не отвечает. Проверьте подключение и попробуйте снова.
+
+The server couldn't prove who it is, so your password wasn't sent. Check its name, or try on another network.
+Сервер не смог подтвердить, что он настоящий, поэтому пароль не отправлен. Проверьте его имя или попробуйте в другой сети.
+
+The address or the password was refused. Paste it again, or make a new one.
+Адрес или пароль отклонены. Вставьте снова или создайте новый.
+
+Its server is busy. Try again in a few minutes.
+Сервер занят. Попробуйте через несколько минут.
+
+Its server answered something lumbak doesn't understand. Try again later.
+Сервер ответил так, что lumbak не понимает ответ. Попробуйте позже.
+
+Windows didn't keep what opens the mailbox. Try again.
+Windows не сохранил то, что открывает ящик. Попробуйте снова.
+
+Unread
+Непрочитанные
+
+{} can't be read
+Не удалось прочитать: {}
+
+{} mailboxes can't be read
+Не удалось прочитать ящиков: {}
+
+You have read them all.
+Всё прочитано.
+
+There are no messages.
+Сообщений нет.
+
+And {more} more unread, on its page
+И ещё {more} непрочитанных, на его странице
+
+Press again to take it away, and its password with it.
+Нажмите ещё раз, чтобы убрать его вместе с паролем.
+
+Windows kept its password: delete it in Windows' Credential Manager.
+Windows сохранил его пароль: удалите его в Диспетчере учётных данных Windows.
+
+See your last messages here
+Здесь видны ваши последние сообщения
+
+lumbak only reads, and changes nothing. The password stays in Windows, on this PC.
+lumbak только читает и ничего не меняет. Пароль остаётся в Windows, на этом ПК.
+
+Message
+Сообщение
+
+To {}
+Кому: {}
+
+Its server wouldn't do that. Do it in the mailbox's own page.
+Сервер не стал этого делать. Сделайте это на странице вашей почты.
+
+Attachments
+Вложения
+
+No name
+Без имени
+
+Try again
+Повторить
+
+The message is too long to tell all it has.
+Сообщение слишком длинное, чтобы показать всё, что в нём есть.
+
+There is no text in this message that can be shown here.
+В этом сообщении нет текста, который можно показать здесь.
+
+The message goes on, but no more of it is shown here.
+Сообщение продолжается, но дальше здесь не показывается.
+
+This message isn't in the mailbox any more.
+Этого сообщения больше нет в ящике.
+
+{name} asks for a password made only for lumbak. Create it on its page and paste it here.
+{name} просит пароль, созданный только для lumbak. Создайте его на странице сервиса и вставьте сюда.
+
+It is your usual {name} password. First let other programs read your mail: its page says how.
+Это ваш обычный пароль {name}. Сначала разрешите другим программам читать почту: на его странице написано, как.
+
+Open the page again
+Открыть страницу снова
+
+Open the {name} page
+Открыть страницу {name}
+
+lumbak will look for its server.
+lumbak найдёт его сервер.
+
+Connecting…
+Подключаемся…
+
+Your e-mail address
+Ваш адрес почты
+
+Its server, like imap.example.com
+Сервер, например imap.example.com
+
+Paste the password here
+Вставьте пароль сюда
+
+Font
+Шрифт
+
+Of the bar, its panels and these settings. Segoe UI is Windows' own.
+Для панели, окон и параметров. Segoe UI — шрифт Windows.
+
+Theme
+Тема
+
+Darkness
+Затемнение
+
+What it shows
+Что показывает
+
+The first is the theme's own.
+Первая — собственная у темы.
+
+Unlock the taskbar
+Разблокировать панель задач
+
+Choose
+Выбрать
+
+Weak signal
+Слабый сигнал
+
+Good signal
+Хороший сигнал
+
+Excellent signal
+Отличный сигнал
+
+No Internet
+Нет Интернета
+
+Nothing connected
+Ничего не подключено
+
+{first}, {second} and {more} more
+{first}, {second} и ещё {more}
+
+charging
+заряжается
+
+plugged in
+подключено
+
+Nothing new
+Ничего нового
+
+1 note
+1 заметка
+
+{many} notes
+Заметок: {many}
+
+# ---- What a wide tile says under its name: switches and Windows' pages
+
+On · only alarms and priority
+Вкл · только будильники и приоритетные
+
+Off · all notifications show
+Выкл · показываются все уведомления
+
+Hides notification pop-ups
+Скрывает всплывающие уведомления
+
+Fewer alerts
+Меньше оповещений
+
+On · Windows and apps in dark
+Вкл · Windows и приложения в тёмном
+
+Off · Windows and apps in light
+Выкл · Windows и приложения в светлом
+
+Dark colours for Windows and apps
+Тёмные цвета для Windows и приложений
+
+Dark colours
+Тёмные цвета
+
+On · the screen stays on
+Вкл · экран не выключается
+
+Off · sleeps as usual
+Выкл · уходит в сон как обычно
+
+Warmer colours, easier at night
+Тёплые цвета, удобнее ночью
+
+Warm colours
+Теплее
+
+Makes the battery last longer
+Продлевает работу батареи
+
+Uses less
+Экономит
+
+{n}% battery · saves power
+{n} % батареи · экономит
+
+Turns Wi-Fi and Bluetooth off
+Выключает Wi-Fi и Bluetooth
+
+Radios off
+Беспроводные выкл.
+
+Shares your Internet over Wi-Fi
+Раздаёт Интернет по Wi-Fi
+
+For sharing
+Раздача
+
+Part of the screen · Win+Shift+S
+Часть экрана · Win+Shift+S
+
+Click a colour, copy its code
+Нажмите цвет, скопируйте код
+
+Copies code
+Копирует код
+
+Your screen on a TV · Win+K
+Экран на телевизоре · Win+K
+
+Duplicate or extend · Win+P
+Дублировать или расширить · Win+P
+
+Text size, contrast, zoom · Win+U
+Размер текста, контраст, масштаб · Win+U
+
+Text, zoom
+Текст и масштаб
+
+Live captions · Win+Ctrl+L
+Субтитры в реальном времени · Win+Ctrl+L
+
+Send to your phone and nearby PCs
+Отправлять на телефон и ПК рядом
+
+To nearby PCs
+На ПК рядом
+
+Liquid bends what is behind at its edges and glows with its colors.
+Жидкое искажает фон по краям и светится.
+
+Light that follows the mouse
+Свет, который следует за мышью
+
+With Liquid, the edge also shines where you point.
+С «Жидким стеклом» край светится и там, куда вы наводите.
+
+Edit the menu
+Изменить меню
+
+Apps
+Приложения
+
+Files
+Файлы
+
+Memory, disk
+Память, диск
+
+As you left it
+Как вы оставили
+
+lumbak's own menu
+Собственное меню lumbak
+
+Apps, calendar and music
+Приложения, календарь и музыка
+
+Your apps and the day
+Ваши приложения и день
+
+All apps, files and folders
+Все приложения, файлы и папки
+
+Calendar, to do and notifications
+Календарь, дела и уведомления
+
+To do, files and folders
+Дела, файлы и папки
+
+A timer, to do and music
+Таймер, дела и музыка
+
+Music and volume
+Музыка и громкость
+
+Load, volume, disk and peripherals
+Нагрузка, громкость, диск и периферия
+
+AI usage, load and files
+Использование ИИ, нагрузка и файлы
+
+Compact
+Компактное
+
+Column
+Колонка
+
+Launcher
+Запуск
+
+Planner
+Планировщик
+
+Study
+Учёба
+
+Games
+Игры
+
+Dashboard
+Обзор
+
+Panorama
+Панорама
+
+Your apps and nothing else
+Только ваши приложения
+
+Small: apps, the day and the week
+Маленькое: приложения, день и неделя
+
+Narrow, with all the apps in a list
+Узкое, все приложения списком
+
+All the apps, side by side
+Все приложения рядом
+
+Recent files and your folders
+Недавние файлы и ваши папки
+
+The month, to do and notifications
+Месяц, дела и уведомления
+
+A timer, to do and your files
+Таймер, дела и ваши файлы
+
+The song and how loud each app is
+Песня и громкость каждого приложения
+
+Load, volume and peripherals
+Нагрузка, громкость и периферия
+
+Wide, with a bit of everything
+Широкое, понемногу всего
+
+Low and very wide
+Низкое и очень широкое
+
+Blur
+Размытие
+
+How blurred what is behind looks.
+Насколько размыто то, что за ним.
+
+Esc or the right button leaves it.
+Esc или правая кнопка закрывают его.
+
+Edit quick settings
+Изменить быстрые настройки
+
+Next message
+Следующее сообщение
+
+Previous message
+Предыдущее сообщение
+
+Mark as read
+Отметить прочитанным
+
+Mark as unread
+Отметить непрочитанным
+
+Archive
+В архив
+
+# ---- What came later
+
+1 notification
+1 уведомление
+
+On
+Вкл.
+
+Off
+Выкл.
+
+No providers
+Нет поставщиков
+
+None found
+Ничего не найдено
+
+The master password isn't kept: it is only asked for to open your vault.
+Главный пароль не сохраняется: его спрашивают только для открытия хранилища.
+
+If at work you open Bitwarden with your company's account, like Microsoft's (SSO).
+Если на работе вы открываете Bitwarden через учётную запись компании, например Microsoft (SSO).
+
+Sign in with your company
+Войти через компанию
+
+Bitwarden wants you to sign in again. Until then your passwords go on opening here, as they were.
+Bitwarden просит войти снова. До тех пор пароли здесь открываются, как прежде.
+
+Signing in…
+Входим…
+
+Your company let you in. Your vault is being brought.
+Компания впустила вас. Хранилище загружается.
+
+Go on in your browser
+Продолжите в браузере
+
+Sign in there with your company's account. When you finish, this goes on by itself. If you close it, it waits for you.
+Войдите там через учётную запись компании. Когда закончите, здесь всё продолжится само. Если закроете, оно подождёт вас.
+
+Opening…
+Открываем…
+
+Yes, it was me
+Да, это сделано мной
+
+Your company let you in. Now your master password, which opens the vault. It isn't kept or sent.
+Компания впустила вас. Теперь главный пароль, который открывает хранилище. Он не сохраняется и не отправляется.
+
+This is longer than Bitwarden takes.
+Это длиннее, чем допускает Bitwarden.
+
+It needs a name.
+Нужно название.
+
+That's more than can be kept in one. Take some away.
+Этого больше, чем помещается в одну запись. Уберите часть.
+
+No codes come out of this. Paste the key, or the address that starts with otpauth://
+Из этого коды не получаются. Вставьте ключ или адрес, который начинается с otpauth://
+
+Write the month as a number, from 1 to 12.
+Напишите месяц числом от 1 до 12.
+
+Leave without saving? What you changed will be lost.
+Выйти без сохранения? Изменения будут потеряны.
+
+Leave without saving? What you wrote will be lost.
+Выйти без сохранения? Написанное будет потеряно.
+
+This was changed somewhere else too, so nothing was saved yet. Both changes are together here: look at them and save.
+Это изменили и в другом месте, поэтому ещё ничего не сохранено. Оба варианта здесь вместе: посмотрите и сохраните.
+
+This was changed somewhere else too, so nothing was saved yet. Under each field is what Bitwarden has now. Save to keep yours.
+Это изменили и в другом месте, поэтому ещё ничего не сохранено. Под каждым полем — то, что сейчас в Bitwarden. Сохраните, чтобы оставить ваше.
+
+This isn't in your vault any more. You can save what you wrote as a new one.
+Этого больше нет в хранилище. Можно сохранить написанное как новую запись.
+
+This one asks for the master password again.
+Эта запись снова запрашивает главный пароль.
+
+Bitwarden doesn't answer, so nothing was saved. What you wrote stays here: try again.
+Bitwarden не отвечает, поэтому ничего не сохранено. Написанное остаётся здесь: попробуйте снова.
+
+Bitwarden asks to wait a minute, and nothing was saved. What you wrote stays here.
+Bitwarden просит подождать минуту, и ничего не сохранено. Написанное остаётся здесь.
+
+Your vault is about to lock, and what isn't saved goes with it.
+Хранилище вот-вот заблокируется, и несохранённое пропадёт.
+
+Don't save
+Не сохранять
+
+Keep writing
+Продолжить
+
+Save as new
+Сохранить как новую
+
+Save
+Сохранить
+
+Use that one
+Использовать это
+
+The websites changed in Bitwarden too
+В Bitwarden тоже изменились сайты
+
+These changed in Bitwarden too
+В Bitwarden тоже изменились они
+
+In Bitwarden it's now another one
+В Bitwarden теперь другое
+
+In Bitwarden it's now empty
+В Bitwarden теперь пусто
+
+In Bitwarden now: 
+Сейчас в Bitwarden:
+
+One made for you
+Сгенерированное для вас
+
+Name
+Название
+
+Its key, or an otpauth:// address
+Ключ или адрес otpauth://
+
+Website
+Сайт
+
+Add a website
+Добавить сайт
+
+What it is called
+Название
+
+What it says
+Значение
+
+Add a field
+Добавить поле
+
+Text
+Текст
+
+Yes or no
+Да или нет
+
+No folder
+Без папки
+
+Favourite
+Избранное
+
+Ask for the master password again
+Запрашивать главный пароль снова
+
+Field
+Поле
+
+Longer
+Длиннее
+
+Shorter
+Короче
+
+One more
+Ещё один
+
+One less
+Один меньше
+
+Passphrase
+Фраза
+
+Username
+Логин
+
+Write your address, and each site gets one of its own that still reaches you.
+Введите адрес: каждый сайт получит свой, и письма всё равно будут приходить вам.
+
+Write a domain of yours that takes the mail of any name.
+Введите свой домен, который принимает почту с любым именем.
+
+Windows gives nothing random now. Try again.
+Windows сейчас не даёт случайных значений. Попробуйте снова.
+
+Another one
+Другой
+
+Digits, at least
+Цифры, не меньше
+
+Symbols, at least
+Символы, не меньше
+
+Leave out 0 O 1 l I
+Без 0 O 1 l I
+
+Words
+Слова
+
+Capitals
+Заглавные
+
+A digit in it
+С цифрой
+
+A word
+Слово
+
+Your e-mail
+Ваша почта
+
+Your domain
+Ваш домен
+
+Digits after it
+Цифры после
+
+Weak: make it longer
+Слабый: сделайте длиннее
+
+Fair: longer is better
+Средний: чем длиннее, тем лучше
+
+Strong
+Сильный
+
+Very strong
+Очень сильный
+
+Cut
+Вырезать
+
+Paste
+Вставить
+
+Select all
+Выделить всё
+
+Show
+Показать
+
+Make a password…
+Создать пароль…
+
+Remove this website
+Удалить этот сайт
+
+Remove this field
+Удалить это поле
+
+Copy user
+Копировать логин
+
+Copy password
+Копировать пароль
+
+Copy code
+Копировать код
+
+Copy “
+Копировать «
+
+”
+»
+
+Copy notes
+Копировать заметки
+
+Take out of the bin
+Вынуть из корзины
+
+Edit
+Изменить
+
+Take out of favourites
+Убрать из избранного
+
+Add to favourites
+Добавить в избранное
+
+Move to a folder…
+Переместить в папку…
+
+Move to the bin
+Переместить в корзину
+
+Open the website
+Открыть сайт
+
+Open 
+Открыть
+
+Show details
+Подробнее
+
+In the bin
+В корзине
+
+Back from the bin
+Возвращено из корзины
+
+Moved
+Перемещено
+
+In your favourites
+В избранном
+
+Not a favourite any more
+Больше не в избранном
+
+Folder made
+Папка создана
+
+Folder renamed
+Папка переименована
+
+Login
+Логин
+
+Card
+Карта
+
+Identity
+Личные данные
+
+Note
+Заметка
+
+Create
+Создать
+
+New folder
+Новая папка
+
+Its passkey stays as it is. Only your browser can use it.
+Его ключ доступа остаётся как есть. Использовать его может только ваш браузер.
+
+It has a file, which stays as it is. Open it in Bitwarden.
+Есть файл, он остаётся как есть. Откройте его в Bitwarden.
+
+It has {n} files, which stay as they are. Open them in Bitwarden.
+Файлов: {n}, они остаются как есть. Откройте их в Bitwarden.
+
+Some of its fields can only be changed in Bitwarden. They stay as they are.
+Некоторые его поля можно изменить только в Bitwarden. Они остаются как есть.
+
+Bin ({many})
+Корзина ({many})
+
+It is in the bin. To delete it for good, or to empty the bin, go to Bitwarden's app or website.
+Он в корзине. Чтобы удалить его окончательно или очистить корзину, зайдите в приложение или на сайт Bitwarden.
+
+SSH keys are made and changed in Bitwarden's app or website.
+SSH-ключи создаются и меняются в приложении или на сайте Bitwarden.
+
+Bitwarden keeps this one in a newer way. It can be changed in its app or website.
+Bitwarden хранит это по-новому. Изменить можно в его приложении или на сайте.
+
+Your organisation lets you see it, but not change it.
+Ваша организация позволяет его видеть, но не менять.
+
+It has something lumbak doesn't know how to keep, so it isn't changed here. Use Bitwarden's app or website.
+Здесь есть то, что lumbak не умеет сохранять, поэтому тут не меняется. Используйте приложение или сайт Bitwarden.
+
+Take it out of the bin
+Вынуть из корзины
+
+Search by name, user or website
+Поиск по названию, логину или сайту
+
+Your server, like vault.example.com
+Сервер, как vault.example.com
+
+The code
+Код
+
+Your domain, like example.com
+Ваш домен, например example.com
+
+The address or the master password isn't that one.
+Адрес или главный пароль не тот.
+
+That's not it
+Не тот
+
+That isn't the name of a server. Write it like vault.example.com.
+Это не имя сервера. Напишите его как vault.example.com.
+
+Bitwarden doesn't answer. Check your connection and try again.
+Bitwarden не отвечает. Проверьте подключение и попробуйте снова.
+
+Bitwarden asks to wait a minute.
+Bitwarden просит подождать минуту.
+
+Bitwarden has changed something. Your copy still opens; look for an update of lumbak.
+Bitwarden что-то изменил. Ваша копия пока открывается; ищите обновление lumbak.
+
+Bitwarden has changed something. Look for an update of lumbak.
+Bitwarden что-то изменил. Ищите обновление lumbak.
+
+This account has no master password, and without it lumbak can't open the vault. If you can set one on Bitwarden's page, do it and try again.
+У этой учётной записи нет главного пароля, а без него lumbak не может открыть хранилище. Если можете задать его на странице Bitwarden, сделайте это и попробуйте снова.
+
+This account has no master password: it opens on the devices your company trusts, and lumbak can't open those yet.
+У этой учётной записи нет главного пароля: она открывается на устройствах, которым доверяет компания, и lumbak пока не может открыть такие.
+
+This account has no master password: your company keeps its key (Key Connector), and lumbak can't open those yet.
+У этой учётной записи нет главного пароля: ключ хранит ваша компания (Key Connector), и lumbak пока не может открыть такие.
+
+This account isn't signed in to with a password, but through your company.
+В эту учётную запись входят не по паролю, а через компанию.
+
+On your company's page you signed in with another account. Try again with this one.
+На странице компании вы вошли с другой учётной записью. Попробуйте снова с этой.
+
+Your company's page didn't let lumbak in. Try again, or ask whoever runs your Bitwarden.
+Страница компании не пустила lumbak. Попробуйте снова или спросите того, кто администрирует ваш Bitwarden.
+
+Too long went by, and it isn't waited for any more. Start again.
+Прошло слишком много времени, и ожидание закончилось. Начните снова.
+
+Other programs have what the browser comes back by (ports 8065 to 8070). Close one of them and try again.
+Другие программы заняли порты, по которым возвращается браузер (с 8065 по 8070). Закройте одну из них и попробуйте снова.
+
+Windows Hello wasn't turned on. You can try again.
+Windows Hello не включён. Можно попробовать снова.
+
+Bitwarden no longer protects your password as it did. If you changed your account's security yourself, write it again to go on. If not, don't.
+Bitwarden больше не защищает ваш пароль, как раньше. Если вы сами меняли безопасность учётной записи, введите его снова, чтобы продолжить. Если нет, не делайте этого.
+
+Windows Hello didn't open it. Write your master password.
+Windows Hello не открыл его. Введите главный пароль.
+
+What is kept on this PC doesn't open. Forget it and connect it again.
+Сохранённое на этом ПК не открывается. Забудьте и подключите заново.
+
+That account is here already. Go back and open it.
+Эта учётная запись уже здесь. Вернитесь и откройте её.
+
+Windows doesn't tell lumbak yet when it locks, so nothing is opened. Try again in a moment.
+Windows пока не сообщает lumbak, когда блокируется, поэтому ничего не открывается. Попробуйте через минуту.
+
+This was changed somewhere else, so nothing was saved. Look at it as it is now.
+Это изменили в другом месте, поэтому ничего не сохранено. Посмотрите, как оно сейчас.
+
+This can't be edited here. Nothing was changed.
+Это здесь нельзя изменить. Ничего не изменено.
+
+Bitwarden doesn't take it like this. Nothing was saved.
+Bitwarden так не принимает. Ничего не сохранено.
+
+This isn't in your vault any more.
+Этого больше нет в хранилище.
+
+Bitwarden didn't answer, and it may be saved or not. Save it again when there is a connection.
+Bitwarden не ответил, и может быть, сохранено, а может, нет. Сохраните снова, когда появится связь.
+
+Bitwarden wants you to sign in again first.
+Сначала Bitwarden просит войти снова.
+
+Write your master password first.
+Сначала введите главный пароль.
+
+today
+сегодня
+
+yesterday
+вчера
+
+As it was {day}, {time}
+Как было {day}, {time}
+
+Updated {day}, {time}
+Изменено {day}, {time}
+
+Cardholder
+Владелец карты
+
+User
+Пользователь
+
+Code key
+Ключ кодов
+
+Number
+Номер
+
+Expiry month
+Месяц окончания
+
+Expiry year
+Год окончания
+
+Security code
+Код безопасности
+
+Brand
+Марка
+
+First name
+Имя
+
+Middle name
+Отчество
+
+Last name
+Фамилия
+
+Company
+Компания
+
+E-mail
+Почта
+
+Phone
+Телефон
+
+Address
+Адрес
+
+Address 2
+Адрес 2
+
+Address 3
+Адрес 3
+
+City
+Город
+
+State
+Регион
+
+Postal code
+Почтовый индекс
+
+Country
+Страна
+
+Social security number
+Номер социального страхования
+
+Passport number
+Номер паспорта
+
+Licence number
+Номер водительского удостоверения
+
+Private key
+Закрытый ключ
+
+Public key
+Открытый ключ
+
+Fingerprint
+Отпечаток
+
+User copied
+Логин скопирован
+
+Code copied
+Код скопирован
+
+Updating…
+Обновляем…
+
+{name} is locked
+{name} заблокирован
+
+Sign in to {name} again
+Войдите в {name} снова
+
+Open it with Windows Hello next time?
+Открывать его через Windows Hello в следующий раз?
+
+Not now
+Не сейчас
+
+There is nothing in it.
+Внутри ничего нет.
+
+There is nothing here.
+Здесь ничего нет.
+
+Nothing is found.
+Ничего не найдено.
+
+New “{query}”
+Создать «{query}»
+
+Used lately
+Недавние
+
+Favourites
+Избранное
+
+Can't be read here
+Здесь не читается
+
+Find and copy your passwords here
+Найдите и скопируйте здесь свои пароли
+
+Your vault only changes when you press Save.
+Хранилище меняется только после нажатия «Сохранить».
+
+lumbak can't do your second step. Use your API key: it is on Bitwarden's page, in Settings, Security, Keys.
+lumbak не может выполнить второй шаг. Используйте ключ API: он на странице Bitwarden в «Параметры», «Безопасность», «Ключи».
+
+We've asked Bitwarden to mail you a code.
+Мы попросили Bitwarden отправить вам код на почту.
+
+Bitwarden doesn't know this PC yet and has mailed you a code.
+Bitwarden ещё не знает этот ПК и отправил вам код на почту.
+
+Touch your YubiKey.
+Прикоснитесь к YubiKey.
+
+Write the code of your authenticator app.
+Введите код из приложения-аутентификатора.
+
+Open Bitwarden's page
+Открыть страницу Bitwarden
+
+Looking…
+Ищем…
+
+My server
+Мой сервер
+
+SSH key
+SSH-ключ
+
+It has a passkey, which only your browser can use.
+Есть ключ доступа, который может использовать только ваш браузер.
+
+It has files, which you can open in Bitwarden.
+Есть файлы, их можно открыть в Bitwarden.
+
+Locked
+Заблокировано
+
+Press again to forget it
+Нажмите ещё раз, чтобы забыть
+
+Forget it on this PC
+Забыть на этом ПК
+
+Connect another one
+Подключить другой
+
+Logins
+Логины
+
+Cards
+Карты
+
+Identities
+Личные данные
+
+Keys
+Ключи
+
+Bin
+Корзина
+
+Choose an entry to see it here.
+Выберите запись, чтобы увидеть её здесь.
+
+Organisations
+Организации
+
+Show or hide
+Показать или скрыть
+
+Make a password
+Создать пароль
+
+New entry
+Новая запись
+
+Update now
+Обновить сейчас
+
+Your managers
+Ваши администраторы
+
+Bigger or smaller
+Крупнее или мельче
+
+Half done
+Наполовину
+
+New card
+Новая карта
+
+New identity
+Новые личные данные
+
+New login
+Новый логин
+
+Move to a folder
+Переместить в папку
+
+Make a new one
+Создать новый
+
+API key
+Ключ API
+
+Available networks
+Доступные сети
+
+Network settings
+Параметры сети
+
+Bluetooth settings
+Параметры Bluetooth
+
+Sound settings
+Параметры звука
+
+Power settings
+Параметры питания
+
+Quiet
+Тихо
+
+Dark
+Тёмная
+
+Keep awake
+Не засыпать
+
+Night light
+Ночной свет
+
+Saver
+Экономия
+
+Airplane
+В самолёте
+
+Hotspot
+Точка доступа
+
+Screenshot
+Снимок
+
+Pick colour
+Выбор цвета
+
+Cast
+Трансляция
+
+Accessibility
+Специальные возможности
+
+Captions
+Субтитры
+
+Sharing
+Общий доступ
+
+Efficiency
+Эффективность
+
+devices
+устройства
+
+Volume mixer
+Микшер громкости
+
+99+ unread
+99+ непрочитанных
+
+Copy the code
+Копировать код
+
+{is}. Also in the panel, with its pencil.
+{is}. Также в панели, с карандашом.
+
+Opens Windows' own panel.
+Открывает панель Windows.
+
+Opens its Windows settings. Only with a battery.
+Открывает его параметры Windows. Только с батареей.
+
+Opens its Windows settings. Only with Wi-Fi or Bluetooth.
+Открывает его параметры Windows. Только с Wi-Fi или Bluetooth.
+
+Opens its Windows settings. Only with Wi-Fi.
+Открывает его параметры Windows. Только с Wi-Fi.
+
+Opens Windows' settings.
+Открывает параметры Windows.
+
+Finds and copies the passwords of your Bitwarden.
+Находит и копирует пароли из вашего Bitwarden.
+
+Wide tiles
+Широкие кнопки
+
+Sliders
+Ползунки
+
+Small tiles
+Маленькие кнопки
+
+Quick switches and shortcuts, four in a row.
+Переключатели и ярлыки, по четыре в ряд.
+
+Status panel
+Панель состояния
+
+With Windows
+С Windows
+
+Lock the passwords
+Блокировать пароли
+
+After this long unused. If Windows locks, always.
+После такого времени без использования. Если Windows блокируется, то всегда.
+
+What the bar is made of.
+Из чего состоит панель.
+
+The bar is there when you sign in.
+Панель появляется при входе.
+
+Width
+Ширина
+
+Shape and font
+Форма и шрифт
+
+Let Windows' Start and search rest
+Оставить в покое «Пуск» и поиск Windows
+
+You use lumbak's: theirs give back the memory they hold.
+Используйте lumbak: тогда Windows вернёт занятую им память.
+
+Windows
+Windows
+
+Recent Items
+Недавние элементы
+
+Connect To
+Подключить к
+
+Start Search
+Начать поиск
+
+by name
+по имени
+
+Downloads
+Загрузки
+
+Videos
+Видео
+
+This PC
+Этот компьютер
+
+Goes on from the bar
+Продолжается с панели
+
+improve
+улучшить
+
+What time
+Во сколько
+
+What time does the first train leave?
+Во сколько отходит первый поезд?
+
+The first one leaves at 7:15,
+Первый отходит в 7:15,
+
+ and there is another at 8.
+ и есть ещё один в 8.
+
+Turn the volume down and close Paint
+Убавьте громкость и закройте Paint
+
+Yes, go ahead
+Да, давайте
+
+Done: it is closed.
+Готово: закрыто.
+
+Goodbye
+goodbye
+
+look for flights to Rome
+найдите рейсы в Рим
+
+timer 5 min
+timer 5 min
+
+what can you do?
+что вы умеете?
+
+next song
+next song
+
+close Paint
+close Paint
+
+Switch between windows
+Переключение между окнами
+
+Copied: paste it anywhere.
+Скопировано: вставьте куда угодно.
+
+Windows didn't let it be copied.
+Windows не дал это скопировать.
+
+Click on a colour
+Нажмите на цвет
+
+Del
+Del
+
+None
+Нет
+
+Your company didn't let lumbak in. Close this page and go back to lumbak.
+Компания не пустила lumbak. Закройте страницу и вернитесь в lumbak.
+
+May ← Mayo
+Май
+
+Catalan
+Каталанский
+
+French
+Французский
+
+German
+Немецкий
+
+Italian
+Итальянский
+
+Dutch
+Нидерландский
+
+Polish
+Польский
+
+Czech
+Чешский
+
+Russian
+Русский
+
+Ukrainian
+Украинский
+
+Turkish
+Турецкий
+
+Japanese
+Японский
+
+Korean
+Корейский
+
+Chinese (Simplified)
+Китайский (упрощённый)
+
+Chinese (Traditional)
+Китайский (традиционный)

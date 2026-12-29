@@ -1,0 +1,5153 @@
+# Ukrainian. Translated by an AI: to be reviewed by somebody who speaks it.
+# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
+
+# ---- The bar, its panels and its menus
+
+Drop it here to keep it
+Відпустіть тут, щоб зберегти
+
+Focus assist
+Фокусування уваги
+
+All settings
+Усі параметри
+
+Network
+Мережа
+
+Connect
+Підключити
+
+Project
+Проєктувати
+
+Screen snip
+Фрагмент екрана
+
+Expand
+Розгорнути
+
+Collapse
+Згорнути
+
+Notification settings
+Параметри сповіщень
+
+Do not disturb is on
+Не турбувати увімкнено
+
+Do not disturb is off
+Не турбувати вимкнено
+
+{many} notifications
+{many} сповіщень
+
+Clear all notifications
+Очистити всі сповіщення
+
+Manage notifications
+Керувати сповіщеннями
+
+No new notifications
+Немає нових сповіщень
+
+Focus 25 min
+Фокус 25 хв
+
+Notifications
+Сповіщення
+
+Clear all
+Очистити все
+
+↓ Down
+↓ Вниз
+
+↑ Up
+↑ Вгору
+
+Last 5 minutes
+Останні 5 хвилин
+
+System load
+Навантаження системи
+
+{free} free of {total}
+{free} вільно з {total}
+
+High
+Макс.
+
+Done
+Готово
+
+Lock the taskbar
+Заблокувати панель завдань
+
+Settings
+Параметри
+
+Quit lumbak
+Вийти з lumbak
+
+Configure…
+Налаштувати…
+
+Hide
+Приховати
+
+Rename
+Перейменувати
+
+Customize…
+Персоналізувати…
+
+Undo folder
+Скасувати папку
+
+Folder
+Папка
+
+Unpin from the bar
+Відкріпити від панелі
+
+Pin to the bar
+Закріпити на панелі
+
+Open
+Відкрити
+
+New window
+Нове вікно
+
+Customize icon…
+Персоналізувати піктограму…
+
+Close all {many} windows
+Закрити всі {many} вікон
+
+Minimize all
+Згорнути всі
+
+Close window
+Закрити вікно
+
+End task
+Завершити завдання
+
+Icon
+Піктограма
+
+Pictures and programs
+Зображення та програми
+
+Folder with the icons
+Папка з піктограмами
+
+Paused
+Призупинено
+
+Focus
+Фокус
+
+Timer
+Таймер
+
+No network
+Немає мережі
+
+Muted
+Вимкнено звук
+
+Volume
+Гучність
+
+Battery
+Батарея
+
+More icons
+Більше піктограм
+
+Choose which are hidden
+Вибрати, які приховати
+
+Hidden
+Приховані
+
+Visible
+Видимі
+
+No icons
+Немає піктограм
+
+Drag here to hide
+Перетягніть сюди, щоб приховати
+
+Drag here to show
+Перетягніть сюди, щоб показати
+
+Show desktop
+Показати робочий стіл
+
+Task Manager
+Диспетчер завдань
+
+Start
+Пуск
+
+Focus is over
+Фокусування завершено
+
+Time is up
+Час вийшов
+
+Not sent
+Не надіслано
+
+Dismiss
+Відхилити
+
+Refresh
+Оновити
+
+# ---- What is left of the AI plans
+
+5 hours
+5 годин
+
+Week
+Тиждень
+
+Month
+Місяць
+
+Day
+День
+
+days
+днів
+
+Limit
+Ліміт
+
+in
+через
+
+Resets
+Скидається
+
+Not used yet
+Ще не використано
+
+Limit reached
+Ліміт досягнуто
+
+Runs out
+Закінчується
+
+Sign-in expired: open {app} to renew it
+Вхід минув: відкрийте {app}, щоб поновити
+
+Not signed in
+Не ввійшли
+
+Update {app} to see its limits
+Оновіть {app}, щоб бачити ліміти
+
+Sign in again in {app}
+Знову увійдіть у {app}
+
+{name} asks to wait a few minutes
+{name} просить почекати кілька хвилин
+
+No connection with {name}
+Немає зв’язку з {name}
+
+{name} answered with error {code}
+{name} відповів помилкою {code}
+
+Could not read {name}'s limits
+Не вдалося прочитати ліміти {name}
+
+This account has no limits to show
+Цей обліковий запис не має лімітів
+
+There is no key for it
+Немає ключа
+
+{name} turned the key down
+{name} не прийняв ключ
+
+Left
+Залишилось
+
+Left ← Lo que queda
+Що залишилось
+
+Used
+Використано
+
+AI usage
+Використання ШІ
+
+# (The names of the limits and the amounts: crates/core/src/ai/readers.rs.)
+
+Balance
+Баланс
+
+This month
+Цього місяця
+
+Credits
+Кредити
+
+Plan
+План
+
+Auto
+Авто
+
+API
+API
+
+Premium
+Premium
+
+Chat
+Чат
+
+Completions
+Доповнення
+
+Messages
+Повідомлення
+
+Flow
+Flow
+
+Edits
+Редагування
+
+Web tools
+Веб-інструменти
+
+Agent
+Агент
+
+Orbs
+Orbs
+
+Searches
+Пошуки
+
+Spent
+Витрачено
+
+Energy
+Енергія
+
+Key limit
+Ліміт ключа
+
+Included
+Включено
+
+Characters
+Символи
+
+DIEM
+DIEM
+
+Points
+Бали
+
+# ---- Dates
+
+Good morning
+Доброго ранку
+
+Good afternoon
+Добрий день
+
+Good evening
+Добрий вечір
+
+{day}, {month} {n}
+{day}, {n} {month}
+
+Sunday
+Неділя
+
+Monday
+Понеділок
+
+Tuesday
+Вівторок
+
+Wednesday
+Середа
+
+Thursday
+Четвер
+
+Friday
+Пʼятниця
+
+Saturday
+Субота
+
+January
+січня
+
+January ← Enero
+Січень
+
+February
+лютого
+
+February ← Febrero
+Лютий
+
+March
+березня
+
+March ← Marzo
+Березень
+
+April
+квітня
+
+April ← Abril
+Квітень
+
+May
+травня
+
+May ← may
+тра
+
+June
+червня
+
+June ← Junio
+Червень
+
+July
+липня
+
+July ← Julio
+Липень
+
+August
+серпня
+
+August ← Agosto
+Серпень
+
+September
+вересня
+
+September ← Septiembre
+Вересень
+
+October
+жовтня
+
+October ← Octubre
+Жовтень
+
+November
+листопада
+
+November ← Noviembre
+Листопад
+
+December
+грудня
+
+December ← Diciembre
+Грудень
+
+Jan
+січ
+
+Feb
+лют
+
+Mar
+бер
+
+Apr
+кві
+
+Jun
+чер
+
+Jul
+лип
+
+Aug
+сер
+
+Sep
+вер
+
+Oct
+жов
+
+Nov
+лис
+
+Dec
+гру
+
+# (The letters of the days, from Monday: the second T is Thursday's and the second S Sunday's.)
+
+M
+Пн
+
+T
+Вт
+
+T ← J
+Чт
+
+W
+Ср
+
+F
+Пт
+
+S
+Сб
+
+S ← D
+Нд
+
+# ---- Start and Alt + Tab
+
+Search apps, files and settings
+Шукайте програми, файли та параметри
+
+Apps, files and settings
+Програми, файли та параметри
+
+Searching
+Пошук…
+
+App
+Програма
+
+File
+Файл
+
+Setting
+Параметр
+
+Pinned
+Закріплені
+
+All apps
+Усі програми
+
+Nothing with that name
+Нічого з такою назвою немає
+
+Reading your apps
+Читаємо ваші програми
+
+Account
+Обліковий запис
+
+Documents
+Документи
+
+Pictures
+Зображення
+
+Pictures ← Imágenes
+Зображення
+
+Power
+Живлення
+
+Change account settings
+Змінити параметри облікового запису
+
+Lock
+Заблокувати
+
+Sign out
+Вийти
+
+Suggested
+Пропоновані
+
+Sleep
+Сон
+
+Restart
+Перезавантажити
+
+Shut down
+Завершити роботу
+
+No window has that name
+Жодне вікно не має такої назви
+
+Move
+Перемістити
+
+Enter
+Enter
+
+Go to it
+Перейти
+
+Letters
+Літери
+
+Find
+Знайти
+
+Cancel
+Скасувати
+
+# ---- Settings: the pages
+
+lumbak settings
+Параметри lumbak
+
+Personalization
+Персоналізація
+
+Style
+Стиль
+
+How the bar, its menus and its panels look.
+Вигляд панелі, її меню і панелей.
+
+Taskbar
+Панель завдань
+
+Icons
+Піктограми
+
+Change the look of all the icons, or of a single app's.
+Змініть вигляд усіх піктограм або однієї програми.
+
+Extra information on the bar.
+Додаткова інформація на панелі.
+
+Start menu
+Меню «Пуск»
+
+Choose the Start menu and what it shows.
+Виберіть меню «Пуск» і що в ньому показувати.
+
+How you switch between windows.
+Як перемикатися між вікнами.
+
+System
+Система
+
+Updates, startup and language.
+Оновлення, запуск і мова.
+
+Performance
+Продуктивність
+
+How much memory and processor lumbak uses.
+Скільки пам’яті та процесора використовує lumbak.
+
+Soon
+Незабаром
+
+# ---- Settings: Style and Appearance
+
+Islands
+Острови
+
+Background effect
+Ефект фону
+
+Blurred
+Розмиття
+
+Liquid
+Рідкий
+
+Background color
+Колір фону
+
+Also in the panels and menus.
+Також у панелях і меню.
+
+Intensity
+Інтенсивність
+
+At 100 %, nothing shows through.
+При 100 % крізь нього нічого не видно.
+
+Corners
+Кути
+
+How rounded the bar and its panels are.
+Наскільки округлі панель і її панелі.
+
+Accent color
+Колір акценту
+
+For switches and what is selected.
+Для перемикачів і вибраного.
+
+When there are too many apps
+Коли програм забагато
+
+Shrink the bar, or move along it with the wheel.
+Стисніть панель або прокручуйте її колесом.
+
+Scroll
+Прокрутка
+
+Bottom
+Знизу
+
+Left side
+Ліворуч
+
+Right side
+Праворуч
+
+Top
+Зверху
+
+Monitors
+Монітори
+
+The ones that show the bar.
+На яких показувати панель.
+
+All
+Усі
+
+All ← Todas
+Усі
+
+Main only
+Лише основний
+
+Separate apps by monitor
+Розділяти програми за монітором
+
+Each bar shows only the apps open on its monitor.
+Кожна панель показує лише програми на своєму моніторі.
+
+Hide automatically
+Приховувати автоматично
+
+Move the mouse to the edge of the screen to show it.
+Наведіть мишу на край екрана, щоб її показати.
+
+# ---- Settings: Taskbar
+
+Main pill
+Основна капсула
+
+Only their card. Point at it and the taskbar comes too.
+Лише її картка. Наведіть на неї, і з’явиться й панель.
+
+Hide Windows' own banners
+Приховувати банери Windows
+
+New notifications show only on the pill.
+Нові сповіщення показуються лише в капсулі.
+
+What is playing
+Що грає
+
+The song you are listening to, with its cover.
+Пісня, яку ви слухаєте, з обкладинкою.
+
+Waves
+Хвилі
+
+An animation beside the song that follows the sound.
+Анімація поруч із піснею, що рухається в такт звуку.
+
+Artist
+Виконавець
+
+Beside the song's name.
+Поруч із назвою пісні.
+
+A mark for each window
+Позначка для кожного вікна
+
+Shows how many windows each app has open, up to three.
+Показує, скільки вікон відкрито в кожній програмі, до трьох.
+
+Drag windows out of the previews
+Перетягувати вікна з мініатюр
+
+Drop the picture anywhere to move its window there.
+Відпустіть мініатюру будь-де, щоб перенести туди вікно.
+
+End task on right click
+Завершувати завдання правим клацанням
+
+Force closes the app: whatever you haven't saved is lost.
+Примусово закриває програму: незбережене втрачається.
+
+App names
+Назви програм
+
+Beside each icon. Not in the Islands style.
+Поруч із кожною піктограмою. У стилі «Острови» їх немає.
+
+Clock
+Годинник
+
+Join the clock and the tray
+Об’єднати годинник і область сповіщень
+
+One click opens the status panel.
+Одне клацання відкриває панель стану.
+
+{} more
+ще {}
+
+Seconds
+Секунди
+
+Date
+Дата
+
+The day and month, before the time.
+День і місяць перед часом.
+
+Calendar
+Календар
+
+# ---- Settings: Icons
+
+All icons
+Усі піктограми
+
+One app or folder
+Одна програма або папка
+
+None.
+Жодної.
+
+One.
+Одна.
+
+Customised apps and folders
+Персоналізовані програми та папки
+
+A file, instead of its apps' icons.
+Файл замість піктограм його програм.
+
+Symbol
+Символ
+
+In place of its apps' icons.
+Замість піктограм його програм.
+
+Put all back
+Повернути все
+
+There are no apps on the bar.
+На панелі немає програм.
+
+A folder with a picture for each app, named like it.
+Папка з картинкою для кожної програми, названою як вона.
+
+Choose…
+Вибрати…
+
+Take away
+Прибрати
+
+Icon pack
+Набір піктограм
+
+Color
+Колір
+
+Tints the icons with one color.
+Забарвлює піктограми в один колір.
+
+Strength
+Сила
+
+How much the color shows.
+Наскільки помітний колір.
+
+Background
+Фон
+
+A shape behind the icon.
+Фігура за піктограмою.
+
+How rounded the background is.
+Наскільки округлий фон.
+
+Border
+Рамка
+
+A line around the background.
+Лінія навколо фону.
+
+Border width
+Товщина рамки
+
+Outer glow
+Зовнішнє сяйво
+
+The border shines like a neon light.
+Рамка світиться, як неонове світло.
+
+Size
+Розмір
+
+The app's own, or the icon pack's.
+Власна програми або з набору піктограм.
+
+The one you chose is gone, or can't be read.
+Обраної немає або її не можна прочитати.
+
+Picture
+Зображення
+
+Its own
+Власна
+
+Its own look
+Власний вигляд
+
+Changes only this icon, with the options below.
+Змінює лише цю піктограму, з параметрами нижче.
+
+# ---- Settings: Widgets
+
+Processor, memory, graphics, disk and network, on a pill.
+Процесор, пам’ять, графіка, диск і мережа, в капсулі.
+
+How much you have used of your AI plans.
+Скільки ви використали з планів ШІ.
+
+Nothing to show: turn on one of its values.
+Нема чого показати: увімкніть одне з його значень.
+
+Nothing to show: connect an AI.
+Нема чого показати: підключіть ШІ.
+
+Nothing to show: none of them is signed in.
+Нема чого показати: жоден не ввійшов.
+
+Processor
+Процесор
+
+Memory
+Пам’ять
+
+Disk
+Диск
+
+Windows'
+Windows
+
+Drives
+Диски
+
+A click opens the history
+Клацання відкриває журнал
+
+If off, it opens Task Manager.
+Якщо вимкнено, відкривається Диспетчер завдань.
+
+Signed in
+Виконано вхід
+
+Looking for its sign-in…
+Шукаємо його вхід…
+
+With its key
+З його ключем
+
+Key ending in
+Ключ закінчується на
+
+The sign-in is that of its plugin for JetBrains or Vim: VS Code hides its own.
+Вхід — це вхід його плагіна для JetBrains або Vim: VS Code приховує свій.
+
+It takes an Admin key: the others can't see what is spent.
+Потрібен ключ адміністратора: інші не бачать витрат.
+
+It takes a management key, not one for the models.
+Потрібен ключ керування, а не ключ для моделей.
+
+There is no other provider with that name.
+Немає іншого постачальника з такою назвою.
+
+Plans and apps
+Плани та програми
+
+Remove
+Видалити
+
+On the pill
+У капсулі
+
+On the pill, up to 4
+У капсулі, до 4
+
+The others, only in the panel
+Решта лише в панелі
+
+Accounts
+Облікові записи
+
+Manage
+Керувати
+
+None yet.
+Ще немає жодного.
+
+{names} and {more} more
+{names} і ще {more}
+
+Its key is deleted from this PC too.
+Його ключ також видаляється з цього ПК.
+
+Its key is deleted from this PC, and Lumbi uses it.
+Ключ видаляється, а Lumbi ним користується.
+
+Move up
+Підняти
+
+AI accounts
+Облікові записи ШІ
+
+Connect them once: the widget, the quick settings and Lumbi use them.
+Підключіть їх один раз: ними користуються віджет, швидкі налаштування і Lumbi.
+
+Connected
+Підключено
+
+In the order they are shown.
+У порядку відображення.
+
+None yet: choose the first one below.
+Ще немає: виберіть перший нижче.
+
+Connect an AI
+Підключити ШІ
+
+Connect another
+Підключити інший
+
+By its app's sign-in or with a key.
+За сесією його програми або з ключем.
+
+Where they are seen
+Де їх видно
+
+The quick settings and Lumbi can use them without the widget.
+Швидкі налаштування і Lumbi можуть користуватися ними без віджета.
+
+On the bar
+На панелі
+
+The AI usage widget. Its look is chosen in Widgets.
+Віджет використання ШІ. Його вигляд вибирається у віджетах.
+
+The AI usage widget. It comes out once an AI is connected.
+Віджет використання ШІ. З’являється, щойно підключено ШІ.
+
+Type to filter
+Вводьте для фільтрації
+
+It goes by the sign-in of {app} on this PC
+Використовує вхід {app} на цьому ПК
+
+Paste your {name} key
+Вставте свій ключ {name}
+
+Another {name} account: paste its key
+Інший обліковий запис {name}: вставте його ключ
+
+Name (optional), such as Work
+Назва (необов’язково), наприклад Робота
+
+Its session on this PC is closed.
+Вхід у нього на цьому ПК завершено.
+
+The one on this PC: {own}
+Той, що на цьому ПК: {own}
+
+Claude's app
+Програма Claude
+
+What it last wrote down on this PC, with no reset times.
+Останнє, що записано на цьому ПК, без часу скидання.
+
+Another account
+Інший обліковий запис
+
+Another {name} account
+Інший обліковий запис {name}
+
+Sign in with Google
+Увійти через Google
+
+Opening Google's page…
+Відкриваємо сторінку Google…
+
+Sign in in your browser, and paste here the code it gives you.
+Увійдіть у браузері та вставте тут отриманий код.
+
+Checking the code…
+Перевіряємо код…
+
+That code isn't that page's. Try again.
+Цей код не з тієї сторінки. Спробуйте ще раз.
+
+Google asks for your password on its own page: lumbak never sees it.
+Пароль вимагає Google на її сторінці: lumbak його ніколи не бачить.
+
+It needs Antigravity's official command line.
+Потрібен офіційний командний рядок Antigravity.
+
+Get it
+Встановити
+
+Sign in
+Увійти
+
+You sign in to it in your browser.
+Ви входите в нього у браузері.
+
+Finish in your browser. This updates by itself.
+Завершіть у браузері. Тут оновиться саме.
+
+Nobody signed in. Try again.
+Ніхто не ввійшов. Спробуйте ще раз.
+
+{app} couldn't start the sign-in. Try again.
+{app} не зміг почати вхід. Спробуйте ще раз.
+
+Five minutes went by with nobody signed in. Try again.
+Минуло п’ять хвилин без входу. Спробуйте ще раз.
+
+Claude Code is needed for it.
+Для цього потрібен Claude Code.
+
+Get Claude Code
+Встановити Claude Code
+
+Update Claude Code to use it.
+Оновіть Claude Code, щоб користуватися ним.
+
+Update Claude Code to use it (you have {v})
+Оновіть Claude Code, щоб користуватися ним (у вас {v})
+
+Claude Code is asked: lumbak never sees your password or sign-in.
+Claude Code запитують: lumbak ніколи не бачить ваш пароль чи вхід.
+
+Windows keeps it in its Credential Manager. Only its end is shown again.
+Windows зберігає його в Диспетчері облікових даних. Знову показується лише кінець.
+
+Windows didn't keep it: try again.
+Windows його не зберіг: спробуйте ще раз.
+
+That doesn't look like a key.
+Це не схоже на ключ.
+
+Add it with that one, or paste another.
+Додайте з ним або вставте інший.
+
+Add
+Додати
+
+Get a key
+Створити ключ
+
+Shows
+Показує
+
+How much of each limit is used, or is left.
+Скільки ліміту використано або лишилось.
+
+Pace mark
+Позначка темпу
+
+Marks how much you should have used by now. Amber: you will run out.
+Показує, скільки ви мали б уже витратити. Бурштиновий: не вистачить.
+
+Numbers
+Числа
+
+Rings
+Кільця
+
+Shown as
+Показувати як
+
+The number, or a ring that fills up.
+Число або кільце, що заповнюється.
+
+# ---- Settings: Start menu
+
+Its own tile
+Власна кнопка
+
+Windows' own
+Windows
+
+This look always opens its own Start menu.
+Цей вигляд завжди відкриває власне меню «Пуск».
+
+The last one is any picture of yours.
+Останній — будь-яке ваше зображення.
+
+Icon color
+Колір піктограми
+
+A picture of several colors keeps its own.
+Зображення з кількома кольорами зберігає їх.
+
+Rounded panes
+Заокруглені вікна
+
+Dots
+Крапки
+
+Circle
+Коло
+
+Choose a picture…
+Вибрати зображення…
+
+Take off the bar
+Прибрати з панелі
+
+Show on the bar
+Показувати на панелі
+
+The only one on the bar
+Єдиний на панелі
+
+Empty Recycle Bin
+Очистити кошик
+
+Where it opens
+Де відкривається
+
+In the middle it always opens in the same place.
+По центру завжди відкривається в одному місці.
+
+Where you click
+Де клацнули
+
+In the middle
+По центру
+
+Open with the Windows key
+Відкривати клавішею Windows
+
+If off, the key opens Windows' Start.
+Якщо вимкнено, клавіша відкриває «Пуск» Windows.
+
+Pinned apps
+Закріплені програми
+
+Shows the apps pinned to the bar first.
+Спершу показує програми, закріплені на панелі.
+
+Windows' pinned apps
+Закріплені в Windows
+
+Adds those of Windows' Start. Removing them here keeps them there.
+Додає ті, що в «Пуску» Windows. Прибирання тут їх там не прибирає.
+
+Most used
+Найчастіше
+
+Folders
+Папки
+
+Recent files
+Нещодавні файли
+
+No recent files
+Немає нещодавніх файлів
+
+just now
+щойно
+
+{minutes} min ago
+{minutes} хв тому
+
+{hours} h ago
+{hours} год тому
+
+The apps you open most from this menu.
+Програми, які ви найчастіше відкриваєте з цього меню.
+
+Greeting, day and time
+Привітання, день і час
+
+Only if Start opens from the main pill.
+Лише якщо «Пуск» відкривається з основної капсули.
+
+Your name
+Ваше ім’я
+
+Click it to open your Windows account.
+Натисніть, щоб відкрити обліковий запис Windows.
+
+Lock and power
+Блокування та живлення
+
+The buttons at the bottom of the menu.
+Кнопки внизу меню.
+
+Folders to search
+Папки для пошуку
+
+Any folder or drive. lumbak finds what is in them by itself.
+Будь-яку папку або диск. lumbak сам знаходить, що в них є.
+
+Add…
+Додати…
+
+Leave out
+Виключити
+
+Those of the system and of programs are never searched.
+Системні й програмні папки ніколи не шукаються.
+
+Hidden files
+Приховані файли
+
+Also finds those in the folders you add.
+Знаходить і ті, що є в доданих вами папках.
+
+Windows' index
+Індекс Windows
+
+What Windows already has listed, such as your documents.
+Те, що Windows уже проіндексував, наприклад ваші документи.
+
+Type > first to search for text inside the files.
+Введіть > спершу, щоб шукати текст у файлах.
+
+Folder or drive to search
+Папка або диск для пошуку
+
+Folder to leave out of the search
+Папка, яку не шукати
+
+Open with…
+Відкрити за допомогою…
+
+Copy as path
+Копіювати як шлях
+
+Properties
+Властивості
+
+# ---- The task view
+
+New desktop
+Новий робочий стіл
+
+Desktop
+Робочий стіл
+
+No open windows
+Немає відкритих вікон
+
+What you open on this desktop will be here.
+Тут з’явиться те, що ви відкриєте на цьому робочому столі.
+
+Type to find a window
+Вводьте, щоб знайти вікно
+
+Titles and apps are looked through.
+Шукається в назвах і програмах.
+
+# ---- Settings: Alt + Tab
+
+Task view
+Перегляд завдань
+
+With Win + Tab
+Win + Tab
+
+All your windows at once, and your desktops.
+Усі вікна разом і ваші робочі столи.
+
+lumbak's
+Вигляд lumbak
+
+Carousel
+Карусель
+
+List
+Список
+
+Show the keys
+Показувати клавіші
+
+A line at the bottom says what each key does.
+Рядок унизу пояснює, для чого кожна клавіша.
+
+With many windows open, they get smaller to fit.
+Коли вікон багато, вони зменшуються.
+
+Small
+Малий
+
+Medium
+Середній
+
+Large
+Великий
+
+Open from the bar
+Відкривати з панелі
+
+It comes out of the bar, not in the middle of the screen.
+Виходить із панелі, а не посеред екрана.
+
+Dim the screen
+Затемнювати екран
+
+While you choose a window.
+Поки ви вибираєте вікно.
+
+Shrink
+Зменшувати
+
+Include minimised windows
+Включати згорнуті вікна
+
+Only this monitor's windows
+Лише вікна цього монітора
+
+Shows those on the monitor the mouse is on.
+Показує ті, що на моніторі, де миша.
+
+Group by app
+Групувати за програмою
+
+Each app shows once and takes you to its last window you used.
+Кожна програма показується один раз і веде до її останнього використаного вікна.
+
+Type to search
+Вводьте, щоб шукати
+
+Holding Alt, type the name of a window or an app.
+Тримаючи Alt, введіть назву вікна або програми.
+
+# ---- Settings: System
+
+Start with Windows
+Запускати з Windows
+
+lumbak opens when you sign in.
+lumbak відкривається під час входу.
+
+Control administrator windows too
+Керувати також вікнами адміністратора
+
+The Windows key works over them too. Windows asks you once.
+Клавіша Windows діє і над ними. Windows запитає дозвіл один раз.
+
+It no longer answers. Turn it on again.
+Перестало відповідати. Увімкніть знову.
+
+It couldn't be turned on.
+Не вдалося увімкнути.
+
+lumbak can't control administrator windows
+lumbak не може керувати вікнами адміністратора
+
+The bar can't minimize, open or close them, and the Windows key opens Windows' Start over them. If you turn it on, Windows asks you once.
+Панель не може їх згорнути, відкрити чи закрити, а клавіша Windows відкриває над ними «Пуск» Windows. Якщо ви це увімкнете, Windows запитає дозвіл один раз.
+
+Allow it
+Дозволити
+
+Don't ask again
+Більше не запитувати
+
+Pick up where you left off?
+Продовжити з місця, де зупинилися?
+
+Yes
+Так
+
+No
+Ні
+
+Opening {name}
+Відкриваємо {name}
+
+· {n} of {of}
+· {n} з {of}
+
+Language
+Мова
+
+For lumbak's texts and dates.
+Для текстів і дат lumbak.
+
+Automatic
+Авто
+
+As Windows
+Як у Windows
+
+English
+Англійська
+
+Spanish
+Іспанська
+
+Portuguese (Brazil)
+Португальська (Бразилія)
+
+If off, drag any part of the bar to move it.
+Вимкнувши, перетягуйте будь-яку частину панелі, щоб її перемістити.
+
+Order of the bar
+Порядок панелі
+
+Puts each part of the bar back in its first place.
+Повертає кожну частину панелі на її початкове місце.
+
+Put back
+Повернути
+
+A taskbar for Windows.
+Панель завдань для Windows.
+
+Update channel
+Канал оновлень
+
+Nightly gets new things sooner, but less tested.
+Nightly отримує новинки раніше, але вони менш перевірені.
+
+Stable
+Стабільний
+
+Copy of your configuration
+Копія вашої конфігурації
+
+Export the configuration
+Експортувати конфігурацію
+
+Export
+Експорт
+
+Import a configuration
+Імпортувати конфігурацію
+
+Import
+Імпорт
+
+Undo the import
+Скасувати імпорт
+
+Apps pinned to Windows' taskbar
+Програми, закріплені на панелі Windows
+
+Adds the ones you don't have here yet, in the same order.
+Додає ті, яких тут ще немає, у тому самому порядку.
+
+You already have them all.
+Вони вже всі є.
+
+1 app added.
+Додано 1 програму.
+
+{n} apps added.
+Додано програм: {n}.
+
+Windows didn't say which ones they are.
+Windows не сказав, які це.
+
+Back to what you had before it.
+Повернутися до того, що було до цього.
+
+The options, pins and icons. No accounts or passwords.
+Параметри, закріплені елементи та піктограми. Без облікових записів і паролів.
+
+It replaces what you have now. You can undo it.
+Замінює те, що є зараз. Можна скасувати.
+
+Exported.
+Експортовано.
+
+It couldn't be saved there. Try another folder.
+Не вдалося зберегти там. Спробуйте іншу папку.
+
+Imported.
+Імпортовано.
+
+Undone. Everything is as you had it.
+Скасовано. Усе як було.
+
+The file couldn't be read.
+Не вдалося прочитати файл.
+
+That file isn't a lumbak configuration.
+Цей файл — не конфігурація lumbak.
+
+lumbak configuration
+Конфігурація lumbak
+
+Restart lumbak
+Перезапустити lumbak
+
+If something looks wrong. The taskbar is back in a moment.
+Якщо щось виглядає не так. Панель повернеться за мить.
+
+There is a new version of lumbak
+Є нова версія lumbak
+
+Later
+Пізніше
+
+The taskbar is back in a moment. You can also do it later, in Settings > System.
+Панель повернеться за мить. Можна й пізніше: у Параметри > Система.
+
+Updates
+Оновлення
+
+Check for updates
+Перевірити оновлення
+
+No updates published yet
+Оновлень ще не опубліковано
+
+Not checked yet
+Ще не перевірялося
+
+Checking for updates…
+Перевірка оновлень…
+
+Downloading {version}…
+Завантаження {version}…
+
+You choose when to install it.
+Встановлення — за вашим вибором.
+
+You have version {VERSION}.
+У вас версія {VERSION}.
+
+lumbak is up to date
+lumbak актуальний
+
+Last checked:
+Остання перевірка:
+
+today, {time}
+сьогодні, {time}
+
+lumbak {version} is ready
+lumbak {version} готовий
+
+A new nightly is ready
+Нова nightly-збірка готова
+
+The bar is back in a moment.
+Панель повернеться за мить.
+
+Update to {version}
+Оновити до {version}
+
+Update lumbak to {version}
+Оновити lumbak до {version}
+
+Updating to {version}…
+Оновлення до {version}…
+
+{version} did not run here
+{version} тут не запрацювала
+
+You still have the one that worked.
+Ви лишаєтеся на попередній, яка працювала.
+
+No answer. Is there Internet?
+Немає відповіді. Чи є інтернет?
+
+The server says {status}.
+Сервер повідомляє: {status}.
+
+The answer makes no sense.
+Відповідь незрозуміла.
+
+The file is not the published one.
+Файл не той, що опубліковано.
+
+The file can't be saved.
+Файл не можна зберегти.
+
+The update could not be downloaded
+Не вдалося завантажити оновлення
+
+Could not check for updates
+Не вдалося перевірити оновлення
+
+# ---- Settings: Performance
+
+Average since it started
+Середнє з моменту запуску
+
+One point a minute
+Одна точка за хвилину
+
+Last 3 hours
+Останні 3 години
+
+Running for
+Працює вже
+
+Without the time the PC slept.
+Без часу, коли ПК спав.
+
+Processor time used
+Використано часу процесора
+
+Since lumbak started.
+Від запуску lumbak.
+
+Most memory
+Найбільше пам’яті
+
+The most it has used at any moment.
+Найбільше, що використовувалося в якийсь момент.
+
+Threads
+Потоки
+
+lumbak's own and those Windows adds.
+Власні lumbak і ті, що додає Windows.
+
+With this window open it uses a little more: the window is lumbak's too.
+Поки відкрито це вікно, витрачається трохи більше: воно теж lumbak.
+
+# ---- Added at the merges of 26/12 (the Start menu's right click, the system widget's card)
+
+Values
+Значення
+
+Also on the bar
+Також на панелі
+
+The number alone, with a ring, or with a chart.
+Лише число, з кільцем або з графіком.
+
+Charts
+Графіки
+
+Run as administrator
+Запустити від імені адміністратора
+
+Open file location
+Відкрити розташування файлу
+
+Pin to Start
+Закріпити в «Пуску»
+
+Unpin from Start
+Відкріпити від «Пуску»
+
+Pin to taskbar
+Закріпити на панелі завдань
+
+Unpin from taskbar
+Відкріпити від панелі завдань
+
+Don't show in this list
+Не показувати в цьому списку
+
+Uninstall
+Видалити
+
+In the Start menu too
+Також у меню «Пуск»
+
+Uses these icons in the Start menu as well.
+Використовувати ці піктограми й у меню «Пуск».
+
+# ---- Windows 7's and Windows 8.1's panels
+
+Change PC settings
+Змінити параметри ПК
+
+Offline
+Немає з’єднання
+
+Unavailable
+Недоступно
+
+Brightness
+Яскравість
+
+Do not disturb
+Не турбувати
+
+Keyboard
+Клавіатура
+
+Wireless connections
+Бездротові підключення
+
+Select a power plan:
+Виберіть план живлення:
+
+Open Network and Sharing Center
+Відкрити Центр мережі та спільного доступу
+
+Adjust screen brightness
+Регулювати яскравість екрана
+
+More power options
+Інші параметри живлення
+
+Not connected
+Не підключено
+
+Sign in for Lumbi first
+Спершу увійдіть для Lumbi
+
+There are no networks connected
+Жодної мережі не підключено
+
+Internet access
+Доступ до Інтернету
+
+No Internet access
+Немає доступу до Інтернету
+
+Plugged in, charging
+Підключено, заряджається
+
+Plugged in, not charging
+Підключено, не заряджається
+
+On battery
+Від батареї
+
+available
+доступно
+
+Currently connected to:
+Зараз підключено до:
+
+Mixer
+Мікшер
+
+Play sound through:
+Відтворювати звук через:
+
+notifications
+сповіщення
+
+Personal folder
+Особиста папка
+
+Music
+Музика
+
+Computer
+Комп’ютер
+
+Control Panel
+Панель керування
+
+Devices and Printers
+Пристрої та принтери
+
+Default Programs
+Програми за замовчуванням
+
+Help and Support
+Довідка та підтримка
+
+Log off
+Вийти
+
+All Programs
+Усі програми
+
+Back
+Назад
+
+Search programs and settings
+Шукати програми та параметри
+
+Programs
+Програми
+
+No items match your search.
+Нічого не відповідає пошуку.
+
+# ---- Installing and removing it (dialogs of Windows' own)
+
+Install lumbak?
+Установити lumbak?
+
+It takes the place of Windows' taskbar. To remove it: Windows' settings, Installed apps.
+Він займає місце панелі завдань Windows. Щоб його прибрати: Параметри Windows, Встановлені програми.
+
+Install
+Установити
+
+Close
+Закрити
+
+Update lumbak?
+Оновити lumbak?
+
+Update
+Оновити
+
+Version {there} is installed. This one is {mine}.
+Встановлено версію {there}. Ця — {mine}.
+
+Another version is installed. This one is {mine}.
+Встановлено іншу версію. Ця — {mine}.
+
+Go back to an older version?
+Повернутися до старішої версії?
+
+Version {there} is installed. This one is {mine}, which is older.
+Встановлено версію {there}. Ця — {mine}, і вона старіша.
+
+Go back
+Повернутися
+
+Install lumbak again?
+Установити lumbak знову?
+
+Version {mine} is already installed.
+Версія {mine} вже встановлена.
+
+lumbak is already installed
+lumbak уже встановлено
+
+lumbak was not installed
+lumbak не встановлено
+
+lumbak is installed, but not all of it
+lumbak встановлено, але не повністю
+
+Remove lumbak?
+Видалити lumbak?
+
+Windows' taskbar comes back.
+Повернеться панель завдань Windows.
+
+Delete its settings too
+Видалити також його параметри
+
+lumbak was not removed
+lumbak не видалено
+
+lumbak is removed, but not all of it
+lumbak видалено, але не повністю
+
+The part that works with administrator windows. To remove it, delete this folder: {at}
+Частина, що керує вікнами адміністратора. Щоб її видалити, видаліть цю папку: {at}
+
+It is only for you: open it again without “Run as administrator”.
+Це лише для вас: відкрийте знову без «Запустити від імені адміністратора».
+
+Another copy of lumbak is running. Quit it and try again.
+Запущено іншу копію lumbak. Закрийте її і спробуйте знову.
+
+The old lumbak is running. Quit it and try again.
+Запущено старий lumbak. Закрийте його і спробуйте знову.
+
+The old lumbak has to go first, and it would close this one, which is called the same. Rename this file and open it again.
+Спершу має піти старий lumbak, а він закрив би цей, бо має таку саму назву. Перейменуйте цей файл і відкрийте знову.
+
+The old lumbak is uninstalled, and this one, {mine}, takes its place. What to do with its settings is asked afterwards.
+Старий lumbak видаляється, а цей, {mine}, займає його місце. Що зробити з його параметрами, запитаємо потім.
+
+The old lumbak did not go. Try again in a moment.
+Старий lumbak не пішов. Спробуйте ще раз за мить.
+
+It did not run on this PC. The old one is already gone, and Windows' taskbar is back.
+Він не запрацював на цьому ПК. Старого вже немає, і повернулася панель завдань Windows.
+
+The old lumbak's files are still there: its uninstaller wasn't found.
+Файли старого lumbak усе ще тут: його деінсталятор не знайдено.
+
+This folder is a link to another place: {at}
+Ця папка — посилання на інше місце: {at}
+
+It can't be written: {at}. {e}
+Не можна записати: {at}. {e}
+
+The lumbak that is running did not end. Try again in a moment.
+Запущений lumbak не закрився. Спробуйте ще раз за мить.
+
+Windows' taskbar did not come back. Try again in a moment.
+Панель завдань Windows не повернулася. Спробуйте ще раз за мить.
+
+It did not run on this PC.
+Не запрацював на цьому ПК.
+
+It did not run on this PC. The version there was is back.
+Не запрацював на цьому ПК. Повернулася попередня версія.
+
+Peripherals
+Периферія
+
+The battery of your mouse, keyboard, headphones and controller.
+Батарея вашої миші, клавіатури, навушників і контролера.
+
+Nothing to show: turn on one of its kinds.
+Нема чого показати: увімкніть один з її типів.
+
+Nothing to show: no device was found.
+Нема чого показати: пристроїв не знайдено.
+
+It doesn't say its battery
+Не повідомляє про батарею
+
+Charging
+Заряджається
+
+Low battery
+Низький заряд
+
+Approximate
+Приблизно
+
+Devices
+Пристрої
+
+Mouse
+Миша
+
+Headphones
+Навушники
+
+Controller
+Геймпад
+
+Others
+Інші
+
+The ones with the least battery come first.
+Спершу показуються ті, у кого менше батареї.
+
+Battery percentage
+Відсоток батареї
+
+If off, only each device's icon shows.
+Вимкнувши, показується лише піктограма кожного.
+
+Below this it shows in red.
+Нижче цього показується червоним.
+
+Only when one is low
+Лише коли один низький
+
+Hides the pill while all of them have enough.
+Ховає капсулу, поки всі мають достатньо.
+
+Bluetooth & devices settings
+Параметри Bluetooth і пристроїв
+
+# ---- The welcome tour
+
+Welcome to lumbak
+Ласкаво просимо до lumbak
+
+Hi, I'm lumbak
+Привіт, я lumbak
+
+Your new taskbar. A few quick choices and it is yours.
+Ваша нова панель завдань. Оберіть пару речей — і вона ваша.
+
+Your bar
+Ваша панель
+
+Pick a style. The bar changes as you do.
+Оберіть стиль. Панель змінюється разом із вами.
+
+Your color
+Ваш колір
+
+Any other color is in Settings, under Appearance.
+Інший колір є в Параметрах, у розділі Оформлення.
+
+On whatever is on or chosen.
+На все, що увімкнено або вибрано.
+
+Good to know
+Варто знати
+
+Three things, and you know your way around.
+Три речі — і ви вже знаєте, що до чого.
+
+Everything opens from the bar
+Усе відкривається з панелі
+
+Click the sound, the clock or the notifications for their panels.
+Клацніть звук, годинник або сповіщення — і з’явиться їхня панель.
+
+The main pill
+Основна капсула
+
+It tells what is going on: a song, a notification. Click it for more.
+Показує, що відбувається: пісню, сповіщення. Клацніть на неї.
+
+Right click for the options
+Правий клік для параметрів
+
+On the bar, its settings. On an app, what you can do with it.
+На панелі — її параметри. На програмі — що можна з нею зробити.
+
+Your apps, in your order
+Ваші програми, у вашому порядку
+
+Drag them along the bar. A right click pins one there.
+Перетягуйте їх по панелі. Правий клік закріплює там.
+
+Put it in your order
+Поставте в свій порядок
+
+Drag the apps, and any other part of the bar too.
+Перетягуйте програми й будь-яку іншу частину панелі.
+
+All set
+Усе готово
+
+Everything here can be changed later, in Settings.
+Усе це можна змінити пізніше в Параметрах.
+
+Skip
+Пропустити
+
+Start ← Empezar
+Почати
+
+Next
+Далі
+
+Open settings
+Відкрити параметри
+
+This style has a glass of its own: that is all there is to choose.
+Цей стиль має власне скло: нічого більше вибирати.
+
+# ---- For who comes from the old lumbak
+
+The new lumbak
+Новий lumbak
+
+This is the new lumbak
+Це новий lumbak
+
+Bring your old settings along? If not, they are deleted.
+Перенести ваші старі параметри? Якщо ні, їх буде видалено.
+
+Bring my settings
+Перенести мої параметри
+
+Start fresh
+Почати з нуля
+
+Your old bar opened up, and became this one.
+Ваша стара панель відкрилася і стала цією.
+
+and {many} more
+і ще {many}
+
+1 pinned app
+1 закріплена програма
+
+{many} pinned apps
+Закріплених програм: {many}
+
+1 folder
+1 папка
+
+{many} folders
+Папок: {many}
+
+The bar: {place}, {style}
+Панель: {place}, {style}
+
+1 app pinned to Start
+1 програма, закріплена в «Пуску»
+
+{many} apps pinned to Start
+Програм, закріплених у «Пуску»: {many}
+
+The tray's icons, in their places
+Піктограми області сповіщень, на своїх місцях
+
+The look of the icons
+Вигляд піктограм
+
+In the main pill's panel, or by clicking the clock.
+На панелі основної капсули або клацнувши годинник.
+
+On their own
+Окремо
+
+With the clock
+З годинником
+
+Turns Wi-Fi on and off, and lists the networks.
+Вмикає й вимикає Wi-Fi та показує мережі.
+
+Turns Bluetooth on and off, and lists your devices.
+Вмикає й вимикає Bluetooth і показує ваші пристрої.
+
+Choose where sound plays: speakers, headphones…
+Оберіть, куди йде звук: колонки, навушники…
+
+Choose between saving power and full speed.
+Оберіть між економією енергії та повною швидкістю.
+
+Silences notifications.
+Вимикає сповіщення.
+
+Switches between the light and the dark theme.
+Перемикає між світлою і темною темою.
+
+Keeps the PC and the screen from sleeping.
+Не дає ПК і екрану засинати.
+
+Copies the color of any point of the screen.
+Копіює колір будь-якої точки екрана.
+
+Takes a picture of the part of the screen you choose.
+Робить знімок обраної частини екрана.
+
+Each one says how it is, two per row.
+Кожна показує свій стан, по дві в рядку.
+
+The volume and the brightness of each screen.
+Гучність і яскравість кожного екрана.
+
+Battery, settings, lock and power.
+Батарея, параметри, блокування та живлення.
+
+Choose what the network, sound and battery panel shows.
+Оберіть, що показує панель мережі, звуку й батареї.
+
+Bottom row
+Нижній ряд
+
+System sounds
+Системні звуки
+
+No app is playing sound
+Жодна програма не відтворює звук
+
+Windows' volume mixer
+Мікшер гучності Windows
+
+{many} unread
+Непрочитаних: {many}
+
+Drag to move, click for a shortcut
+Перетягніть, щоб перемістити, клацніть для комбінації
+
+Shortcut
+Комбінація клавіш
+
+Press the keys
+Натисніть клавіші
+
+Works in any program. Press others to change it
+Працює в будь-якій програмі. Натисніть інші, щоб змінити.
+
+With Ctrl, Alt or Win, or a function key
+З Ctrl, Alt або Win, або з функціональною клавішею
+
+It needs Ctrl, Alt or Win too
+Потрібно також Ctrl, Alt або Win
+
+Programs use that one: add Alt or Win
+Її використовують програми: додайте Alt або Win
+
+Windows keeps that one for itself
+Цю Windows залишає собі
+
+On your keyboard that types {what}
+На вашій клавіатурі це друкує {what}
+
+Windows or another program already uses it
+Її вже використовує Windows або інша програма
+
+It was for “{name}”, which has none now
+Вона належала «{name}», який тепер без комбінації
+
+Shift
+Shift
+
+Backspace
+Backspace
+
+Pause
+Pause
+
+Space
+Пробіл
+
+Page up
+Page Up
+
+Page down
+Page Down
+
+End
+End
+
+Home
+Home
+
+Insert
+Insert
+
+Delete
+Delete
+
+Drag a button here to make it wide
+Перетягніть сюди кнопку, щоб зробити її широкою
+
+Drag a button here to make it small
+Перетягніть сюди кнопку, щоб зробити її маленькою
+
+Drag a block to move it
+Перетягніть блок, щоб перемістити
+
+or its corner to resize it
+або його кут, щоб змінити розмір
+
+In columns. Or press its pencil and drag its side.
+У стовпцях. Або натисніть його олівець і перетягніть край.
+
+Opens its Windows settings.
+Відкриває його параметри Windows.
+
+Middle
+По центру
+
+Volume of each app
+Гучність кожної програми
+
+Output
+Вихід
+
+Reading…
+Читаємо…
+
+How busy the PC is, also without its widget.
+Наскільки зайнятий ПК, також без його віджета.
+
+What you have used, also without its widget.
+Що ви використали, також без віджета.
+
+Their batteries, also without the widget.
+Їхні батареї, також без віджета.
+
+Your notes in the panel, with checklists and reminders.
+Ваші нотатки на панелі, зі списками та нагадуваннями.
+
+What you have each day, with reminders.
+Що у вас є щодня, з нагадуваннями.
+
+Dentist tomorrow 15:00
+Стоматолог завтра о 15:00
+
+Nothing this day
+На цей день нічого немає
+
+Nothing today
+На сьогодні нічого немає
+
+1 thing
+1 справа
+
+{n} things
+Справ: {n}
+
+All done
+Усе зроблено
+
+{left} left
+Залишилось: {left}
+
+Notes
+Нотатки
+
+New note
+Нова нотатка
+
+New notebook
+Новий блокнот
+
+Its name
+Його назва
+
+Search every note
+Шукати в усіх нотатках
+
+Nothing found
+Не знайдено
+
+Title
+Назва
+
+Checklist
+Список
+
+Remind me
+Нагадати
+
+In 1 hour
+Через 1 годину
+
+This evening
+Сьогодні ввечері
+
+Tomorrow
+Завтра
+
+Yesterday
+Вчора
+
+Now
+Зараз
+
+Saving…
+Зберігаємо…
+
+Saved
+Збережено
+
+Not saved
+Не збережено
+
+Note deleted
+Нотатку видалено
+
+Reminder
+Нагадування
+
+{n} reminders
+Нагадувань: {n}
+
+A calculator in the panel, by mouse or keyboard.
+Калькулятор на панелі, мишею або з клавіатури.
+
+Calculator
+Калькулятор
+
+Can't divide by zero
+Не можна ділити на нуль
+
+Too big
+Завелике
+
+# ---- The Start menu's blocks
+
+Undo
+Скасувати
+
+Nothing is playing
+Нічого не грає
+
+Date and time
+Дата і час
+
+Templates
+Шаблони
+
+Mine
+Мій
+
+My day
+Мій день
+
+My PC
+Мій ПК
+
+Development
+Розробка
+
+Everything is in the menu
+Все вже в меню
+
+As it comes
+Як є
+
+Balanced
+Збалансований
+
+Essential
+Основні
+
+Classic
+Класичний
+
+Work
+Робота
+
+Leisure
+Дозвілля
+
+Something to do
+Щось зробити
+
+To do
+Завдання
+
+Memory and disk
+Пам’ять і диск
+
+Free
+Вільно
+
+No peripherals
+Немає периферії
+
+# ---- The calls' widget
+
+Calls
+Виклики
+
+Only there during a call: mute yourself or answer from the bar.
+Лише під час дзвінка: вимкніть мікрофон або відповідайте.
+
+Always show the time
+Завжди показувати час
+
+If off, it shows with the pointer on the pill.
+Вимкнувши, показується, коли вказівник на капсулі.
+
+Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
+Discord показує, що він вимкнений. Інших вимикає Windows, і їхня піктограма не змінюється.
+
+Microphone
+Мікрофон
+
+Sound
+Звук
+
+Mute microphone
+Вимкнути мікрофон
+
+Unmute microphone
+Увімкнути мікрофон
+
+Mute sound
+Вимкнути звук
+
+Unmute sound
+Увімкнути звук
+
+# ---- The big player
+
+Looking for the lyrics…
+Шукаємо текст пісні…
+
+The lyrics can't be looked up right now
+Зараз не вдається знайти текст пісні
+
+This song has no words
+У цієї пісні немає слів
+
+There are no lyrics for this song
+Для цієї пісні немає тексту
+
+Previous
+Попередня
+
+Play or pause
+Відтворити або призупинити
+
+Mute
+Вимкнути звук
+
+Shuffle
+Випадково
+
+Lyrics
+Текст
+
+Sound output
+Вихід звуку
+
+Repeat
+Повтор
+
+Keep it on the screen
+Залишити на екрані
+
+Back to the bar
+Повернути на панель
+
+The song's title, artist and length are sent to lrclib.net to find its lyrics
+Назва пісні, виконавець і тривалість надсилаються на lrclib.net, щоб знайти її текст
+
+# ---- The main pill's cards
+
+{many} more
+ще {many}
+
+Copy
+Копіювати
+
+Copied
+Скопійовано
+
+See all
+Показати всі
+
+{} new messages
+{} нових повідомлень
+
+Mark read
+Прочитано
+
+Delete ← Eliminar
+Видалити
+
+Show sign-in codes big
+Показувати коди входу великими
+
+With a button to copy them.
+З кнопкою, щоб їх скопіювати.
+
+With a button to copy them. The text of new mail is read only to look for one.
+З кнопкою, щоб їх скопіювати. Текст нової пошти читається лише для пошуку коду.
+
+New mail
+Нова пошта
+
+From your mailboxes. Each stays in the list until you read it.
+З ваших скриньок. Кожен лист лишається в списку, доки не прочитаєте.
+
+See fewer
+Показати менше
+
+Notifications are off
+Сповіщення вимкнено
+
+Turn off all notifications
+Вимкнути всі сповіщення
+
+Go to notification settings
+Перейти до параметрів сповіщень
+
+Clear
+Очистити
+
+# ---- Lumbi
+
+Listening for “Hey Lumbi”
+Чекаємо на «Hey Lumbi»
+
+Listening for “stop”
+Чекаємо на «stop»
+
+Lumbi · Demo
+Lumbi · Демо
+
+Tell your PC what to do: “volume 40”, “open Paint”.
+Скажіть ПК, що робити: «volume 40», «open Paint».
+
+Say “stop” to end what it is doing, and “goodbye” to end the conversation.
+Скажіть «stop», щоб зупинити те, що робить, і «goodbye», щоб завершити розмову.
+
+Microphone key
+Клавіша мікрофона
+
+Click it and talk: the conversation stays open until you end it.
+Клацніть і говоріть: розмова триває, доки ви її не завершите.
+
+Listen for “Hey Lumbi”
+Слухати «Hey Lumbi»
+
+Stop listening for “Hey Lumbi”
+Перестати слухати «Hey Lumbi»
+
+Closes the microphone
+Вимикає мікрофон
+
+Keeps the microphone open
+Тримає мікрофон увімкненим
+
+Send
+Надіслати
+
+Talk with Lumbi
+Говорити з Lumbi
+
+Stop listening
+Перестати слухати
+
+Windows' default
+Типовий
+
+The one Lumbi hears you by.
+Той, за яким вас чує Lumbi.
+
+The one you chose isn't connected: Lumbi hears Windows' default one.
+Обраний вами не підключено: Lumbi слухає через типовий пристрій Windows.
+
+The microphone you chose isn't connected: I hear you by Windows' default one.
+Обраний мікрофон не підключено: вас чую через типовий мікрофон Windows.
+
+Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
+Мікрофон увімкнено: поки не покличете, з ПК нічого не йде. Близько 10 МБ.
+
+Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
+Windows не вміє розпізнавати англійську на цьому ПК. Додайте її розпізнавання мовлення в Параметри Windows › Час і мова › Мова.
+
+I can't hear you: there is no microphone, or Windows doesn't let apps use it.
+Я вас не чую: немає мікрофона, або Windows не дозволяє програмам його використовувати.
+
+I didn't hear anything.
+Нічого не почув.
+
+I didn't get that. Say it again.
+Не зрозумів. Скажіть ще раз.
+
+Did you say this? Press Enter if so.
+Ви це сказали? Натисніть Enter, якщо так.
+
+Ready
+Готово
+
+Thinking…
+Думаю…
+
+Listening…
+Слухаю…
+
+Working…
+Працюю…
+
+Waiting for your answer
+Чекаю на вашу відповідь
+
+Stopped
+Зупинено
+
+Couldn't finish
+Не вдалося завершити
+
+Try “volume 40”, “open Paint” or “timer 5 min”.
+Спробуйте «volume 40», «open Paint» або «timer 5 min».
+
+Type an order
+Введіть команду
+
+Stop
+Зупинити
+
+Allow once
+Дозволити один раз
+
+Enter to do it · Esc to close
+Enter — виконати · Esc — закрити
+
+I couldn't do that.
+Я не зміг цього зробити.
+
+I can't find that app.
+Не можу знайти цю програму.
+
+I can't find one window of that app to close.
+Не можу знайти єдине вікно цієї програми для закриття.
+
+I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
+Цього я не вмію. Спробуйте «volume 40» або «open Paint»; або оберіть ШІ для решти в Параметрах › Lumbi.
+
+On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
+Самостійно я відкриваю програми, встановлюю гучність і запускаю таймери: «open Paint», «volume 40», «timer 5 min».
+
+With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
+З {name} я також відповідаю, пишу за вас і користуюся вашими вікнами, якщо дозволите їх бачити: «what's on my screen?», «write a thank-you message».
+
+To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
+Щоб відповідати, писати за вас або бачити ваш екран, потрібен ШІ: оберіть його в Параметрах › Lumbi.
+
+Close {name}? Anything unsaved there may be lost.
+Закрити {name}? Незбережене там може бути втрачено.
+
+# (A conversation by voice.)
+
+How it hears you
+Як він вас чує
+
+You talk with {name} itself: what you say goes to it, and it charges your key.
+Ви говорите з {name} напряму: сказане йде туди, і це списується з вашого ключа.
+
+{name} has no key: Lumbi can't hear you by it.
+У {name} немає ключа: через нього Lumbi не може вас чути.
+
+{name} writes down what you say: it goes there, and it charges your key.
+{name} записує сказане: воно йде туди, і це списується з вашого ключа.
+
+Download
+Завантажити
+
+This PC writes down what you say: it is free, and your voice doesn't leave it.
+Цей ПК записує сказане: це безкоштовно, і ваш голос не виходить із нього.
+
+Only short orders until you download this, once: {MB} MB, free.
+Лише короткі команди, доки не завантажите це: {MB} МБ, безкоштовно.
+
+Downloading… {part} %
+Завантаження… {part} %
+
+It didn't arrive whole. Check the connection and try again.
+Файл не прийшов повністю. Перевірте з’єднання і спробуйте знову.
+
+It uses 70 MB of memory and a little processor, only while you talk.
+Займає близько 70 МБ пам’яті та трохи процесора, лише поки ви говорите.
+
+What writes down what you say didn't start. Try again.
+Те, що записує сказане, не запустилося. Спробуйте ще раз.
+
+On its free plan, Google may use what you say to improve its products.
+У безкоштовному плані Google може використовувати сказане для покращення своїх продуктів.
+
+Read its answers aloud
+Читати їхні відповіді вголос
+
+In a conversation by voice, with one of Windows' voices.
+У розмові голосом, одним із голосів Windows.
+
+End the conversation
+Завершити розмову
+
+Turn the microphone on
+Увімкнути мікрофон
+
+Listening for you
+Вас чую
+
+Microphone off
+Мікрофон вимкнено
+
+Talking…
+Говорю…
+
+Say it, or type it
+Скажіть або напишіть
+
+End ← Terminar
+Завершити
+
+Unmute
+Увімкнути знову
+
+Allow
+Дозволити
+
+Until next time.
+До наступного разу.
+
+Done.
+Готово.
+
+I can't hear you any more.
+Я вас більше не чую.
+
+Nobody has said anything for a while, so I've closed the microphone.
+Давно ніхто нічого не казав, тож я вимкнув мікрофон.
+
+I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
+Так я розумію лише короткі команди, як «volume 40» або «open Paint». Щоб говорити вільно, див. «Як він вас чує» в Параметрах › Lumbi.
+
+To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
+Щоб вас чути, я надсилаю сказане до {name}, що може списати це з вашого ключа. Лише поки розмова відкрита, і я нічого не зберігаю. Вас це влаштовує?
+
+On its free plan, Google may use it to improve its products.
+У безкоштовному плані Google може використовувати це для покращення своїх продуктів.
+
+# (Who thinks for it.)
+
+It runs on this PC: nothing you ask leaves it.
+Працює на цьому ПК: нічого з того, що ви просите, не виходить із нього.
+
+What you ask goes to {name} by its own program, and uses up your plan.
+Ваш запит іде до {name} його власною програмою і витрачає ваш план.
+
+What you ask goes to {name}, which charges it to your key.
+Ваш запит іде до {name}, який списує це з вашого ключа.
+
+the model it is set to
+модель, яку він має встановлену
+
+choose a model below
+оберіть модель нижче
+
+Its model
+Його модель
+
+Effort
+Зусилля
+
+Higher is slower.
+Вище — повільніше.
+
+None ← Nada
+Немає
+
+Minimal
+Мінімум
+
+Low
+Низький
+
+High ← Alto
+Високий
+
+Very high
+Дуже високий
+
+Maximum
+Максимальне
+
+Asking which it has…
+Питаємо, які є…
+
+Use “{typed}”
+Використати «{typed}»
+
+The one it is set to
+Установлене
+
+And {more} more: type to find them.
+І ще {more}: вводьте, щоб знайти їх.
+
+Choose an AI
+Оберіть ШІ
+
+For what Lumbi can't do by itself.
+Для того, з чим Lumbi сам не впорається.
+
+An early version: it can get things wrong, above all by voice.
+Ранній варіант: може помилятися, особливо з голосом.
+
+Alpha
+Альфа
+
+Voice
+Голос
+
+Talk with Lumbi, and cut in when you like.
+Розмовляйте з Lumbi, і перебивайте, коли захочете.
+
+Artificial intelligence
+Штучний інтелект
+
+With your plan, by its own program
+З вашим планом, його власною програмою
+
+With a key, paid by use
+З ключем, оплата за використання
+
+Looking which are connected…
+Дивимося, які підключено…
+
+Lumbi needs its own sign-in to {name}, once.
+Lumbi потрібен власний вхід до {name}, один раз.
+
+Begin it in Settings › Lumbi.
+Почніть його в Параметрах › Lumbi.
+
+The one your PC already has is only looked at, to tell you its limits.
+Той, що вже є на вашому ПК, лише переглядається, щоб показати його ліміти.
+
+{name} for Lumbi
+{name} для Lumbi
+
+the one on this PC
+той, що на цьому ПК
+
+Open now
+Відкрито зараз
+
+Go to {to}
+Перейти до {to}
+
+On this PC
+На цьому ПК
+
+Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
+Lumbi зупинить його, якщо він діятиме сам. Сказане може лишитися в історії.
+
+There is a key already: use that one, or paste another.
+Ключ уже є: використайте його або вставте інший.
+
+Paste an ordinary key. Windows keeps it in its Credential Manager.
+Вставте звичайний ключ. Windows зберігає його в Диспетчері облікових даних.
+
+{name} thinks for Lumbi
+{name} думає за Lumbi
+
+Use it
+Використати
+
+Type your answer
+Напишіть відповідь
+
+Search the web for “{words}”? Google will see it.
+Шукати «{words}» у вебі? Google це побачить.
+
+Lock this PC?
+Заблокувати цей ПК?
+
+Turn {what} on?
+Увімкнути {what}?
+
+Turn {what} off?
+Вимкнути {what}?
+
+Choose which model of {name} thinks for me, in Settings › Lumbi.
+Оберіть, яка модель {name} думатиме за мене, у Параметрах › Lumbi.
+
+I'll look it up for you.
+Пошукаю для вас.
+
+For which day?
+На який день?
+
+That was taking too many steps, and I've stopped. Ask me for it in parts.
+Було забагато кроків, і я зупинився. Попросіть по частинах.
+
+That was taking too long, and I've stopped. Try again, or ask me for it in parts.
+Це тривало надто довго, і я зупинився. Спробуйте ще раз або попросіть по частинах.
+
+Try again, or choose another AI or model in Settings › Lumbi.
+Спробуйте ще раз або оберіть іншу ШІ чи модель у Параметрах › Lumbi.
+
+Choose another in Settings › Lumbi.
+Оберіть інший у Параметрах › Lumbi.
+
+{name} has no key.
+У {name} немає ключа.
+
+Give it one in Settings › Lumbi.
+Додайте його в Параметрах › Lumbi.
+
+{name} doesn't accept its key, or that model isn't for it.
+{name} не приймає свій ключ, або ця модель до нього не підходить.
+
+Change either in Settings › Lumbi.
+Змініть одне або інше в Параметрах › Lumbi.
+
+There is no credit left at {name}.
+На {name} не лишилося кредитів.
+
+Add some on its website, or choose another AI in Settings › Lumbi.
+Поповніть на його сайті або оберіть інший ШІ в Параметрах › Lumbi.
+
+{name} doesn't have that model.
+У {name} немає цієї моделі.
+
+{name} is too busy, or your limit was reached.
+{name} перевантажено, або ви досягли свого ліміту.
+
+Try later, or choose another AI in Settings › Lumbi.
+Спробуйте пізніше або оберіть інший ШІ в Параметрах › Lumbi.
+
+{name} isn't running on this PC.
+{name} не запущено на цьому ПК.
+
+Open it and try again.
+Відкрийте його і спробуйте знову.
+
+I can't reach {name}.
+Не можу достукатися до {name}.
+
+Check the connection and try again.
+Перевірте з’єднання і спробуйте знову.
+
+The command line of {name} isn't on this PC.
+Командного рядка {name} немає на цьому ПК.
+
+Install it and sign in to it once.
+Установіть його і ввійдіть один раз.
+
+{name} isn't signed in on this PC.
+У {name} на цьому ПК не виконано вхід.
+
+Open it, sign in and try again.
+Відкрийте його, увійдіть і спробуйте знову.
+
+{name} went for its own tools and not mine, so I stopped it.
+{name} використав власні інструменти, а не мої, тож я його зупинив.
+
+{name} didn't answer as it should.
+{name} відповів не так, як мав би.
+
+Continue
+Продовжити
+
+What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
+Знайдене там не було тим, чого я чекав, тож я зупинився. Виведіть те вікно на передній план і спробуйте знову.
+
+Flights
+Рейси
+
+Where to?
+Куди?
+
+There are three on Friday: the first leaves at 9:15.
+У п’ятницю є три: перший відправляється о 9:15.
+
+your AI
+ваш ШІ
+
+Press Enter in {app}, with this written: “{holds}”?
+Натиснути Enter у {app} з таким написаним: «{holds}»?
+
+Press Enter in {app}?
+Натиснути Enter у {app}?
+
+Press a key on “{name}” in {app}?
+Натиснути клавішу «{name}» у {app}?
+
+Type this in {app}: “{text}”?
+Написати це в {app}: «{text}»?
+
+Click there in {app}? I can't tell what it does.
+Клацнути там у {app}? Я не знаю, що це робить.
+
+Press “{name}” in {app}?
+Натиснути «{name}» у {app}?
+
+Their picture, or the names in them, go to {name}. Off, it asks in each task.
+Їхня картинка або назви йдуть до {name}. Інакше питає щоразу.
+
+See your windows without asking
+Бачити ваші вікна без запиту
+
+Let it work without asking at each step
+Дозволити працювати без запиту на кожному кроці
+
+It always asks before sending, buying, deleting, installing or signing in.
+Завжди питає перед надсиланням, купівлею, видаленням, установленням або входом.
+
+1 step
+1 крок
+
+{many} steps
+{many} кроків
+
+New chat
+Новий чат
+
+Chats
+Чати
+
+Esc to stop
+Esc — зупинити
+
+Delete?
+Видалити?
+
+Delete chat
+Видалити чат
+
+Wait until Lumbi finishes
+Зачекайте, поки Lumbi завершить
+
+There are no chats yet
+Чатів ще немає
+
+Delete all chats
+Видалити всі чати
+
+Press again to delete them all
+Натисніть ще раз, щоб видалити всі
+
+Your chats are kept on this PC. You can delete them from Lumbi's panel.
+Ваші чати зберігаються на цьому ПК. Їх можна видалити з панелі Lumbi.
+
+{before} steps before
+{before} кроків раніше
+
+Add to it, or change it
+Додайте або змініть
+
+I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
+Я робив те саме знову й знову, тож зупинився. Скажіть інший спосіб.
+
+you said something else
+ви сказали щось інше
+
+You add: “{words}”
+Ви додаєте: «{words}»
+
+you took over
+ви перехопили керування
+
+there is none
+її немає
+
+the window
+вікно
+
+Waiting a moment
+Зачекаю мить
+
+Asking you
+Питаю вас
+
+Seeing which windows are open
+Дивлюся, які вікна відкриті
+
+Opening {name} on monitor {n}
+Відкриваю {name} на моніторі {n}
+
+Bringing {app} to the front
+Виводжу {app} на передній план
+
+Taking {app} to monitor {n}
+Переношу {app} на монітор {n}
+
+Putting {app} on the left half
+Розміщую {app} на лівій половині
+
+Putting {app} on the right half
+Розміщую {app} на правій половині
+
+Putting {app} on the top half
+Розміщую {app} на верхній половині
+
+Putting {app} on the bottom half
+Розміщую {app} на нижній половині
+
+Maximizing {app}
+Розгортаю {app}
+
+Restoring {app}
+Відновлюю {app}
+
+Minimizing {app}
+Згортаю {app}
+
+{place}, monitor {n}
+{place}, монітор {n}
+
+Looking at {app}
+Дивлюся на {app}
+
+Looking for “{words}”
+Шукаю «{words}»
+
+Waiting for “{words}”
+Чекаю на «{words}»
+
+Clicking in {app}
+Клацаю в {app}
+
+Opening the menu of “{what}”
+Відкриваю меню «{what}»
+
+Pointing at “{what}”
+Показую на «{what}»
+
+Going to “{what}”
+Переходжу до «{what}»
+
+Pressing “{what}” in {app}
+Натискаю «{what}» у {app}
+
+Dragging “{name}” to “{to}”
+Перетягую «{name}» на «{to}»
+
+Dragging in {app}
+Перетягую в {app}
+
+Writing “{text}”
+Пишу «{text}»
+
+Pressing Enter
+Натискаю Enter
+
+Pressing a key
+Натискаю клавішу
+
+Opening the search in {app}
+Відкриваю пошук у {app}
+
+Selecting it all
+Вибираю все
+
+Copying it
+Копіюю
+
+Cutting it
+Вирізаю
+
+Pasting it
+Вставляю
+
+Undoing it
+Скасовую
+
+Going to the address bar
+Переходжу до адресного рядка
+
+Opening a tab
+Відкриваю вкладку
+
+Changing tabs
+Перемикаю вкладки
+
+Going back
+Повертаюся назад
+
+Going forward
+Переходжу вперед
+
+Changing the zoom
+Змінюю масштаб
+
+Scrolling in {app}
+Гортаю {app}
+
+Sending it to {to}
+Надсилаю це до {to}
+
+Going to {name}
+Переходжу до {name}
+
+Closing {name}
+Закриваю {name}
+
+Searching the web for “{words}”
+Шукаю «{words}» у вебі
+
+Setting the volume
+Налаштовую гучність
+
+Setting the brightness
+Налаштовую яскравість
+
+Muting the sound
+Вимикаю звук
+
+Unmuting the sound
+Вмикаю звук
+
+Turning Do not disturb on
+Вмикаю «Не турбувати»
+
+Turning Do not disturb off
+Вимикаю «Не турбувати»
+
+Turning {what} on
+Вмикаю {what}
+
+Turning {what} off
+Вимикаю {what}
+
+Playing
+Відтворюю
+
+Pausing
+Призупиняю
+
+Changing songs
+Змінюю пісню
+
+Taking a screenshot
+Роблю знімок екрана
+
+Locking the PC
+Блокую ПК
+
+Showing the desktop
+Показую робочий стіл
+
+Starting a timer
+Запускаю таймер
+
+Opening Windows' settings
+Відкриваю параметри Windows
+
+it didn't come
+не з’явилося
+
+not found
+не знайдено
+
+it couldn't be done
+не вдалося
+
+May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
+Можна мені бачити {app}? Зображення цього вікна або імена в ньому підуть до {mind} протягом цього завдання. Якщо так, натисніть «Дозволити один раз».
+
+Send this to {to} in {app}: “{holds}”?
+Надіслати це до {to} у {app}: «{holds}»?
+
+Press “{name}” in {app}, with this written: “{holds}”?
+Натиснути «{name}» у {app} з таким написаним: «{holds}»?
+
+Use a shortcut in {app}?
+Використати комбінацію клавіш у {app}?
+
+Turn the wheel over “{name}” in {app}? It may change what it is set to.
+Крутнути колесо над «{name}» у {app}? Може змінитися те, що там встановлено.
+
+Drag “{name}” to “{to}” in {app}?
+Перетягнути «{name}» на «{to}» у {app}?
+
+Drag that in {app}? It says it is for this: {what}.
+Перетягнути це в {app}? Там сказано, що це для цього: {what}.
+
+Click there in {app}? It says it is this: {what}.
+Клацнути там у {app}? Там сказано, що це: {what}.
+
+I'll be there in 5 minutes
+буду там за 5 хвилин
+
+Message @Ana
+Message @Ana
+
+Friends
+Друзі
+
+open Discord on monitor 2, find Ana and tell her: {message}
+відкрити Discord на моніторі 2, знайти Ану і сказати їй: {message}
+
+Open Discord
+Відкрити Discord
+
+Take it to monitor 2
+Перенести на монітор 2
+
+Find Ana
+Знайти Ану
+
+Write the message
+Написати повідомлення
+
+Discord is on monitor 2, and I've told Ana.
+Discord на моніторі 2, повідомлення для Ани надіслано.
+
+You took over, so I've paused.
+Ви перехопили керування, тож роботу призупинено.
+
+# ---- What is new in a version
+
+What's new in lumbak {version}
+Новини lumbak {version}
+
+What's new
+Новини
+
+What this version brings, and all that has changed.
+Що приносить ця версія і все, що змінилося.
+
+See
+Дивитися
+
+Highlights
+Найголовніше
+
+All changes
+Усі зміни
+
+Got it
+Зрозуміло
+
+See it in Settings
+Переглянути в Параметрах
+
+See it on GitHub
+Переглянути на GitHub
+
+Passwords
+Паролі
+
+Your Bitwarden, in the quick settings
+Ваш Bitwarden у швидких налаштуваннях
+
+Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
+Знаходьте й копіюйте логін, пароль або код, створюйте надійні нові паролі. Відкривається через Windows Hello і може лишатися на екрані як картка.
+
+All your windows at a glance, with Win + Tab
+Усі ваші вікна одним поглядом, із Win + Tab
+
+Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
+Кожне летить на своє місце. Вводьте, щоб знайти потрібне, або перейдіть на інший робочий стіл: усі внизу, дрібно.
+
+New mail tells you who and what
+Нова пошта каже, від кого і про що
+
+Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
+Читайте, архівуйте або видаляйте її з сповіщення. А якщо вона містить код для входу, ви побачите його великим на панелі з кнопкою, щоб його скопіювати.
+
+Eleven new templates for the Start menu
+Одинадцять нових шаблонів для меню «Пуск»
+
+From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
+Від вузького стовпця до такого широкого, як екран. Перетягуйте програми, щоб упорядкувати їх, і тримайте одну над іншою, щоб створити папку.
+
+What is left of each of your AI plans
+Скільки лишилося від кожного вашого плану ШІ
+
+Connect the AIs you use on a page of their own, with more than one account of each if you have them.
+Підключайте ШІ, якими користуєтесь, на окремій сторінці, з кількома обліковими записами кожного, якщо вони є.
+
+Yours from the first minute
+Ваше з першої хвилини
+
+The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
+Програми, закріплені на панелі Windows, переходять разом, у тому самому порядку. Закріплюйте також файли і папки, а свою конфігурацію переносьте на інший ПК у файлі.
+
+Bookshop
+Книгарня
+
+Town library
+Міська бібліотека
+
+Master password
+Головний пароль
+
+Open with Windows Hello
+Відкрити за допомогою Windows Hello
+
+Search
+Пошук
+
+Password copied
+Пароль скопійовано
+
+Password
+Пароль
+
+Code
+Код
+
+lumbak is not affiliated with Bitwarden.
+lumbak не пов’язаний з Bitwarden.
+
+Trip to Lisbon
+Поїздка до Лісабона
+
+Meeting notes
+Нотатки зустрічі
+
+Budget
+Бюджет
+
+Desktop {number}
+Робочий стіл {number}
+
+2 new messages
+2 нових листи
+
+Lunch on Friday?
+Обід у п’ятницю?
+
+Your sign-in code
+Ваш код входу
+
+Travel
+Подорожі
+
+Photos
+Фото
+
+Personal
+Особисте
+
+72% left
+Залишилось 72 %
+
+31% left
+Залишилось 31 %
+
+88% left
+Залишилось 88 %
+
+Camera
+Камера
+
+Maps
+Карти
+
+New
+Нова
+
+Improved
+Покращено
+
+Fixed
+Виправлено
+
+Colors
+Кольори
+
+The last option you changed made lumbak fail, so it has been undone
+Остання опція, яку ви змінили, зробила lumbak несправним, тож її скасовано
+
+Everything else is as you had it.
+Усе інше залишилося як було.
+
+lumbak kept failing and has started with its basic options
+lumbak знову й знову збоїв і запустився з базовими параметрами.
+
+Yours are still saved: they come back the next time it starts, unless you change something in Settings.
+Ваші параметри збережено: вони повернуться наступного разу, коли він запуститься, якщо ви не змінили щось у Параметрах.
+
+OK
+OK
+
+# ---- The settings' pages and their search
+
+The background, the accent, the corners and the font.
+Фон, акцент, кути і шрифт.
+
+Bar and apps
+Панель і програми
+
+Where it is, when it shows and what is on it.
+Де він, коли показується і що на ньому.
+
+How new ones come, and where they stay.
+Як приходять нові і де вони зберігаються.
+
+Clock and tray
+Годинник і значки
+
+The time, the calendar and the status panel.
+Час, календар і панель стану.
+
+Menus and assistant
+Меню і асистент
+
+Results
+Результати
+
+Enter opens the first one, Esc goes back.
+Enter відкриває перший, Esc повертає назад.
+
+Search settings
+Пошук параметра
+
+Nothing by that name
+Нічого з такою назвою немає
+
+Try another word.
+Спробуйте інше слово.
+
+Position
+Позиція
+
+Screens
+Екрани
+
+Tray
+Область сповіщень
+
+This look doesn't show the music on the bar.
+Цей стиль не показує музику на панелі.
+
+Show new ones
+Показувати нові
+
+They come out of the bar for a few seconds.
+Вони виходять з панелі на кілька секунд.
+
+Over full-screen apps too
+Також над програмами на весь екран
+
+With this look, new ones come as Windows' own banners.
+З цим стилем нові з’являються як банери Windows.
+
+Where they are
+Де вони
+
+When the PC starts
+Під час увімкнення ПК
+
+Bring back the apps you had open
+Відновити програми, що були відкриті
+
+It asks you first. Only which apps and where they were is saved.
+Спершу запитає. Зберігається лише те, які програми були і де вони стояли.
+
+General
+Загальні
+
+Version and updates
+Версія та оновлення
+
+Win+N opens them there too.
+Win+N відкриває їх і там також.
+
+# ---- The mail, in the quick settings
+
+Your last messages and how many are unread.
+Ваші останні повідомлення і скільки непрочитаних.
+
+Mail
+Пошта
+
+Mailboxes
+Поштові скриньки
+
+Add a mailbox
+Додати пошту
+
+No date
+Без дати
+
+(No subject)
+(Без теми)
+
+Today
+Сьогодні
+
+Password refused. Click here to paste a new one.
+Пароль відхилено. Натисніть тут, щоб вставити інший.
+
+Last read at {time}
+Востаннє прочитано: {time}
+
+Not read yet
+Ще не прочитано
+
+That isn't a whole address. Write it like name@example.com.
+Ця адреса неповна. Напишіть її як name@example.com.
+
+That isn't the name of a server. Write it like imap.example.com.
+Це не назва сервера. Напишіть її як imap.example.com.
+
+Outlook, Hotmail and Microsoft 365 can't be added yet: they only let in programs registered with Microsoft.
+Outlook, Hotmail і Microsoft 365 поки не можна додати: вони пускають лише програми, зареєстровані в Microsoft.
+
+Microsoft wants you to sign in again. Click here.
+Microsoft просить знову ввійти. Клацніть тут.
+
+The sign-in with Microsoft is over. Sign in again.
+Вхід через Microsoft завершено. Увійдіть знову.
+
+Microsoft gave no permission. If you didn't say no, your organization may have to approve lumbak first.
+Microsoft не дав дозволу. Якщо ви цього не відмовляли, можливо, вашій організації спершу треба схвалити lumbak.
+
+The mailbox didn't open. Check that IMAP is on in it, and that you signed in with this same address.
+Поштова скринька не відкрилася. Перевірте, чи в ній увімкнено IMAP, і що ви ввійшли з цією самою адресою.
+
+You sign in on Microsoft's page, in your browser. First turn on IMAP in Outlook on the web: Settings > Mail > Forwarding and IMAP.
+Вхід на сторінці Microsoft, у браузері. Спершу увімкніть IMAP в Outlook у вебі: Параметри > Пошта > Пересилання та IMAP.
+
+You sign in on Microsoft's page, in your browser. Your organization may have to approve lumbak first.
+Вхід на сторінці Microsoft, у браузері. Можливо, вашій організації спершу треба схвалити lumbak.
+
+Sign in with Microsoft
+Увійти через Microsoft
+
+Waiting for Microsoft…
+Очікуємо Microsoft…
+
+Done. You can close this page and go back to lumbak.
+Готово. Можна закрити цю сторінку і повернутися до lumbak.
+
+Microsoft didn't let lumbak in. Close this page and go back to lumbak to see why.
+Microsoft не пустив lumbak. Закрийте цю сторінку і поверніться до lumbak, щоб дізнатися чому.
+
+lumbak didn't find its server. Write it here: your provider's help has it, as IMAP.
+lumbak не знайшов свій сервер. Введіть його тут: його є в довідці вашого провайдера, як IMAP.
+
+Its server doesn't answer. Check your connection and try again.
+Сервер не відповідає. Перевірте з’єднання і спробуйте знову.
+
+The server couldn't prove who it is, so your password wasn't sent. Check its name, or try on another network.
+Сервер не зміг підтвердити, хто він, тож ваш пароль не надіслано. Перевірте його назву або спробуйте в іншій мережі.
+
+The address or the password was refused. Paste it again, or make a new one.
+Адресу або пароль відхилено. Вставте їх знову або створіть інший.
+
+Its server is busy. Try again in a few minutes.
+Сервер зайнятий. Спробуйте за кілька хвилин.
+
+Its server answered something lumbak doesn't understand. Try again later.
+Сервер відповів щось, чого lumbak не розуміє. Спробуйте пізніше.
+
+Windows didn't keep what opens the mailbox. Try again.
+Windows не зберіг те, чим відкривається поштова скринька. Спробуйте ще раз.
+
+Unread
+Непрочитані
+
+{} can't be read
+{} не можна прочитати
+
+{} mailboxes can't be read
+{} поштових скриньок не можна прочитати
+
+You have read them all.
+Ви прочитали всі.
+
+There are no messages.
+Повідомлень немає.
+
+And {more} more unread, on its page
+І ще {more} непрочитаних, на її сторінці
+
+Press again to take it away, and its password with it.
+Натисніть ще раз, щоб прибрати її і її пароль разом із нею.
+
+Windows kept its password: delete it in Windows' Credential Manager.
+Windows зберіг її пароль: видаліть його в Диспетчері облікових даних Windows.
+
+See your last messages here
+Тут дивіться останні повідомлення
+
+lumbak only reads, and changes nothing. The password stays in Windows, on this PC.
+lumbak лише читає, нічого не змінює. Пароль лишається у Windows, на цьому ПК.
+
+Message
+Повідомлення
+
+To {}
+Для {}
+
+Its server wouldn't do that. Do it in the mailbox's own page.
+Її сервер цього не хоче. Зробіть це на сторінці вашої пошти.
+
+Attachments
+Вкладення
+
+No name
+Без назви
+
+Try again
+Повторити
+
+The message is too long to tell all it has.
+Повідомлення занадто довге, щоб показати все, що в ньому є.
+
+There is no text in this message that can be shown here.
+У цьому повідомленні немає тексту, який можна показати тут.
+
+The message goes on, but no more of it is shown here.
+Повідомлення продовжується, але тут більше не показується.
+
+This message isn't in the mailbox any more.
+Цього повідомлення вже немає в поштовій скриньці.
+
+{name} asks for a password made only for lumbak. Create it on its page and paste it here.
+{name} просить пароль, створений лише для lumbak. Створіть його на сторінці й вставте тут.
+
+It is your usual {name} password. First let other programs read your mail: its page says how.
+Це ваш звичайний пароль {name}. Спершу дозвольте іншим програмам читати пошту: на її сторінці сказано як.
+
+Open the page again
+Відкрити сторінку знову
+
+Open the {name} page
+Відкрити сторінку {name}
+
+lumbak will look for its server.
+lumbak знайде його сервер.
+
+Connecting…
+Підключаємо…
+
+Your e-mail address
+Ваша адреса пошти
+
+Its server, like imap.example.com
+Її сервер, наприклад imap.example.com
+
+Paste the password here
+Вставте пароль сюди
+
+Font
+Шрифт
+
+Of the bar, its panels and these settings. Segoe UI is Windows' own.
+Для панелі, вікон і параметрів. Segoe UI — шрифт Windows.
+
+Theme
+Тема
+
+Darkness
+Темність
+
+What it shows
+Що показує
+
+The first is the theme's own.
+Перший — самої теми.
+
+Unlock the taskbar
+Розблокувати панель завдань
+
+Choose
+Вибрати
+
+Weak signal
+Слабкий сигнал
+
+Good signal
+Добрий сигнал
+
+Excellent signal
+Відмінний сигнал
+
+No Internet
+Немає Інтернету
+
+Nothing connected
+Нічого не підключено
+
+{first}, {second} and {more} more
+{first}, {second} і ще {more}
+
+charging
+заряджається
+
+plugged in
+підключено
+
+Nothing new
+Нічого нового
+
+1 note
+1 нотатка
+
+{many} notes
+Нотаток: {many}
+
+# ---- What a wide tile says under its name: switches and Windows' pages
+
+On · only alarms and priority
+Увімкнено · лише сигнали і пріоритетні
+
+Off · all notifications show
+Вимкнено · показуються всі сповіщення
+
+Hides notification pop-ups
+Приховує спливаючі сповіщення
+
+Fewer alerts
+Менше сповіщень
+
+On · Windows and apps in dark
+Увімкнено · Windows і програми темні
+
+Off · Windows and apps in light
+Вимкнено · Windows і програми світлі
+
+Dark colours for Windows and apps
+Темні кольори для Windows і програм
+
+Dark colours
+Темні кольори
+
+On · the screen stays on
+Увімкнено · екран не вимикається
+
+Off · sleeps as usual
+Вимкнено · засинає як звичайно
+
+Warmer colours, easier at night
+Теплі кольори, легше вночі
+
+Warm colours
+Теплі кольори
+
+Makes the battery last longer
+Батарея служить довше
+
+Uses less
+Економить
+
+{n}% battery · saves power
+{n} % батареї · економія
+
+Turns Wi-Fi and Bluetooth off
+Вимикає Wi-Fi і Bluetooth
+
+Radios off
+Радіо вимкнено
+
+Shares your Internet over Wi-Fi
+Ділиться вашим Інтернетом через Wi-Fi
+
+For sharing
+Спільний доступ
+
+Part of the screen · Win+Shift+S
+Частина екрана · Win+Shift+S
+
+Click a colour, copy its code
+Клацніть колір, скопіюйте його код
+
+Copies code
+Копіює код
+
+Your screen on a TV · Win+K
+Ваш екран на телевізорі · Win+K
+
+Duplicate or extend · Win+P
+Дублювати або розширити · Win+P
+
+Text size, contrast, zoom · Win+U
+Розмір тексту, контрастність, масштаб · Win+U
+
+Text, zoom
+Текст і масштаб
+
+Live captions · Win+Ctrl+L
+Субтитри в реальному часі · Win+Ctrl+L
+
+Send to your phone and nearby PCs
+Надсилає на телефон і поруч розташовані ПК
+
+To nearby PCs
+Поруч розташовані ПК
+
+Liquid bends what is behind at its edges and glows with its colors.
+Рідке згинає те, що позаду, на краях і світиться своїми кольорами.
+
+Light that follows the mouse
+Світло, що слідує за мишею
+
+With Liquid, the edge also shines where you point.
+З «Рідким» край також світиться там, де ви водите.
+
+Edit the menu
+Редагувати меню
+
+Apps
+Програми
+
+Files
+Файли
+
+Memory, disk
+Пам’ять, диск
+
+As you left it
+Як ви його залишили
+
+lumbak's own menu
+Власне меню lumbak
+
+Apps, calendar and music
+Програми, календар і музика
+
+Your apps and the day
+Ваші програми і день
+
+All apps, files and folders
+Усі програми, файли й папки
+
+Calendar, to do and notifications
+Календар, завдання і сповіщення
+
+To do, files and folders
+Завдання, файли і папки
+
+A timer, to do and music
+Таймер, завдання і музика
+
+Music and volume
+Музика і гучність
+
+Load, volume, disk and peripherals
+Завантаження, гучність, диск і периферія
+
+AI usage, load and files
+Використання ШІ, навантаження і файли
+
+Compact
+Компактний
+
+Column
+Стовпець
+
+Launcher
+Запускач
+
+Planner
+Планувальник
+
+Study
+Навчання
+
+Games
+Ігри
+
+Dashboard
+Усе видно
+
+Panorama
+Панорама
+
+Your apps and nothing else
+Ваші програми і нічого більше
+
+Small: apps, the day and the week
+Невеликий: програми, день і тиждень
+
+Narrow, with all the apps in a list
+Вузький, із усіма програмами списком
+
+All the apps, side by side
+Усі програми поряд
+
+Recent files and your folders
+Нещодавні файли і ваші папки
+
+The month, to do and notifications
+Місяць, завдання і сповіщення
+
+A timer, to do and your files
+Таймер, завдання і ваші файли
+
+The song and how loud each app is
+Пісня і гучність кожної програми
+
+Load, volume and peripherals
+Завантаження, гучність і периферія
+
+Wide, with a bit of everything
+Широкий, з трошки всього
+
+Low and very wide
+Низький і дуже широкий
+
+Blur
+Розмиття
+
+How blurred what is behind looks.
+Наскільки розмито видно те, що позаду.
+
+Esc or the right button leaves it.
+Esc або права кнопка закривають.
+
+Edit quick settings
+Редагувати швидкі налаштування
+
+Next message
+Наступне повідомлення
+
+Previous message
+Попереднє повідомлення
+
+Mark as read
+Позначити як прочитане
+
+Mark as unread
+Позначити як непрочитане
+
+Archive
+Архівувати
+
+# ---- What came later
+
+1 notification
+1 сповіщення
+
+On
+Увімкнено
+
+Off
+Вимкнено
+
+No providers
+Немає ШІ
+
+None found
+Нічого не знайдено
+
+The master password isn't kept: it is only asked for to open your vault.
+Головний пароль не зберігається: його питають лише для відкриття сховища.
+
+If at work you open Bitwarden with your company's account, like Microsoft's (SSO).
+Якщо на роботі відкриваєте Bitwarden обліковим записом компанії, як Microsoft (SSO).
+
+Sign in with your company
+Увійти з обліковим записом компанії
+
+Bitwarden wants you to sign in again. Until then your passwords go on opening here, as they were.
+Bitwarden просить знову ввійти. До того ваші паролі відкриваються тут, як і були.
+
+Signing in…
+Вхід…
+
+Your company let you in. Your vault is being brought.
+Компанія вас впустила. Ваше сховище завантажується.
+
+Go on in your browser
+Продовжіть у браузері
+
+Sign in there with your company's account. When you finish, this goes on by itself. If you close it, it waits for you.
+Увійдіть там обліковим записом компанії. Коли завершите, тут усе піде далі саме. Якщо закриєте, тут на вас чекатимуть.
+
+Opening…
+Відкриваємо…
+
+Yes, it was me
+Так, це я
+
+Your company let you in. Now your master password, which opens the vault. It isn't kept or sent.
+Компанія вас впустила. Тепер головний пароль, що відкриває сховище. Він не зберігається і не надсилається.
+
+This is longer than Bitwarden takes.
+Це довше, ніж дозволяє Bitwarden.
+
+It needs a name.
+Потрібна назва.
+
+That's more than can be kept in one. Take some away.
+Це більше, ніж вміщується в один. Приберіть дещо.
+
+No codes come out of this. Paste the key, or the address that starts with otpauth://
+З цього коди не виходять. Вставте ключ або адресу, що починається з otpauth://
+
+Write the month as a number, from 1 to 12.
+Введіть місяць числом від 1 до 12.
+
+Leave without saving? What you changed will be lost.
+Вийти без збереження? Зміни буде втрачено.
+
+Leave without saving? What you wrote will be lost.
+Вийти без збереження? Написане буде втрачено.
+
+This was changed somewhere else too, so nothing was saved yet. Both changes are together here: look at them and save.
+Це змінили і в іншому місці, тож ще нічого не збережено. Обидві зміни тут разом: перегляньте їх і збережіть.
+
+This was changed somewhere else too, so nothing was saved yet. Under each field is what Bitwarden has now. Save to keep yours.
+Це змінили і в іншому місці, тож ще нічого не збережено. Під кожним полем — те, що зараз у Bitwarden. Збережіть, щоб залишити свої.
+
+This isn't in your vault any more. You can save what you wrote as a new one.
+Цього вже немає у вашому сховищі. Можна зберегти написане як новий запис.
+
+This one asks for the master password again.
+Цей запит знову вимагає головний пароль.
+
+Bitwarden doesn't answer, so nothing was saved. What you wrote stays here: try again.
+Bitwarden не відповідає, тож нічого не збережено. Написане лишається тут: спробуйте ще раз.
+
+Bitwarden asks to wait a minute, and nothing was saved. What you wrote stays here.
+Bitwarden просить почекати хвилину, і нічого не збережено. Написане лишається тут.
+
+Your vault is about to lock, and what isn't saved goes with it.
+Ваше сховище ось-ось заблокується, і незбережене піде разом із ним.
+
+Don't save
+Не зберігати
+
+Keep writing
+Продовжити писати
+
+Save as new
+Зберегти як новий
+
+Save
+Зберегти
+
+Use that one
+Використати цей
+
+The websites changed in Bitwarden too
+На сайтах у Bitwarden теж зміни
+
+These changed in Bitwarden too
+Ці теж змінилися в Bitwarden
+
+In Bitwarden it's now another one
+У Bitwarden тепер інший
+
+In Bitwarden it's now empty
+У Bitwarden тепер порожньо
+
+In Bitwarden now: 
+У Bitwarden зараз:
+
+One made for you
+Створений для вас
+
+Name
+Назва
+
+Its key, or an otpauth:// address
+Його ключ або адреса otpauth://
+
+Website
+Сайт
+
+Add a website
+Додати сайт
+
+What it is called
+Як це називається
+
+What it says
+Що там написано
+
+Add a field
+Додати поле
+
+Text
+Текст
+
+Yes or no
+Так чи ні
+
+No folder
+Без папки
+
+Favourite
+Улюблене
+
+Ask for the master password again
+Знову питати головний пароль
+
+Field
+Поле
+
+Longer
+Довший
+
+Shorter
+Коротший
+
+One more
+Ще один
+
+One less
+Один менше
+
+Passphrase
+Фраза
+
+Username
+Ім’я користувача
+
+Write your address, and each site gets one of its own that still reaches you.
+Введіть свою адресу — і кожен сайт отримає власну, яка до вас доходитиме.
+
+Write a domain of yours that takes the mail of any name.
+Введіть свій домен, що приймає пошту з будь-яким іменем.
+
+Windows gives nothing random now. Try again.
+Windows зараз нічого не дає навмання. Спробуйте ще раз.
+
+Another one
+Інший
+
+Digits, at least
+Цифри, щонайменше
+
+Symbols, at least
+Символи, щонайменше
+
+Leave out 0 O 1 l I
+Без 0 O 1 l I
+
+Words
+Слова
+
+Capitals
+Великі літери
+
+A digit in it
+Цифра в ньому
+
+A word
+Слово
+
+Your e-mail
+Ваша пошта
+
+Your domain
+Ваш домен
+
+Digits after it
+Цифри після нього
+
+Weak: make it longer
+Слабкий: зробіть довшим
+
+Fair: longer is better
+Прийнятний: довший краще
+
+Strong
+Надійний
+
+Very strong
+Дуже надійний
+
+Cut
+Вирізати
+
+Paste
+Вставити
+
+Select all
+Вибрати все
+
+Show
+Показати
+
+Make a password…
+Створити пароль…
+
+Remove this website
+Видалити цей сайт
+
+Remove this field
+Видалити це поле
+
+Copy user
+Копіювати користувача
+
+Copy password
+Копіювати пароль
+
+Copy code
+Копіювати код
+
+Copy “
+Копіювати «
+
+”
+»
+
+Copy notes
+Копіювати примітки
+
+Take out of the bin
+Повернути з кошика
+
+Edit
+Редагувати
+
+Take out of favourites
+Прибрати з улюблених
+
+Add to favourites
+Додати до улюблених
+
+Move to a folder…
+Перемістити до папки…
+
+Move to the bin
+Перемістити в кошик
+
+Open the website
+Відкрити сайт
+
+Open 
+Відкрити
+
+Show details
+Показати деталі
+
+In the bin
+У кошику
+
+Back from the bin
+Не в кошику
+
+Moved
+Переміщено
+
+In your favourites
+У ваших улюблених
+
+Not a favourite any more
+Більше не улюблене
+
+Folder made
+Папку створено
+
+Folder renamed
+Папку перейменовано
+
+Login
+Обліковий запис
+
+Card
+Картка
+
+Identity
+Посвідчення
+
+Note
+Нотатка
+
+Create
+Створити
+
+New folder
+Нова папка
+
+Its passkey stays as it is. Only your browser can use it.
+Його ключ доступу лишається як є. Лише ваш браузер може ним користуватися.
+
+It has a file, which stays as it is. Open it in Bitwarden.
+Має файл, який лишається як є. Відкрийте його в Bitwarden.
+
+It has {n} files, which stay as they are. Open them in Bitwarden.
+Має файлів: {n}, які лишаються як є. Відкрийте їх в Bitwarden.
+
+Some of its fields can only be changed in Bitwarden. They stay as they are.
+Деякі його поля можна змінити лише в Bitwarden. Вони лишаються як є.
+
+Bin ({many})
+Кошик ({many})
+
+It is in the bin. To delete it for good, or to empty the bin, go to Bitwarden's app or website.
+Він у кошику. Щоб видалити його назавжди або очистити кошик, зайдіть у програму чи на сайт Bitwarden.
+
+SSH keys are made and changed in Bitwarden's app or website.
+SSH-ключі створюються і змінюються в програмі або на сайті Bitwarden.
+
+Bitwarden keeps this one in a newer way. It can be changed in its app or website.
+Bitwarden зберігає це новішим способом. Змінити можна в його програмі або на сайті.
+
+Your organisation lets you see it, but not change it.
+Ваша організація дозволяє це бачити, але не змінювати.
+
+It has something lumbak doesn't know how to keep, so it isn't changed here. Use Bitwarden's app or website.
+Тут є щось, чого lumbak не вміє зберегти, тож тут це не змінюється. Скористайтеся програмою або сайтом Bitwarden.
+
+Take it out of the bin
+Винести з кошика
+
+Search by name, user or website
+Назва, користувач або сайт
+
+Your server, like vault.example.com
+Сервер, як vault.example.com
+
+The code
+Код
+
+Your domain, like example.com
+Ваш домен, наприклад example.com
+
+The address or the master password isn't that one.
+Адреса або головний пароль не той.
+
+That's not it
+Не той
+
+That isn't the name of a server. Write it like vault.example.com.
+Це не назва сервера. Напишіть її як vault.example.com.
+
+Bitwarden doesn't answer. Check your connection and try again.
+Bitwarden не відповідає. Перевірте з’єднання і спробуйте знову.
+
+Bitwarden asks to wait a minute.
+Bitwarden просить почекати хвилину.
+
+Bitwarden has changed something. Your copy still opens; look for an update of lumbak.
+Bitwarden щось змінив. Ваша копія все ще відкривається; шукайте оновлення lumbak.
+
+Bitwarden has changed something. Look for an update of lumbak.
+Bitwarden щось змінив. Шукайте оновлення lumbak.
+
+This account has no master password, and without it lumbak can't open the vault. If you can set one on Bitwarden's page, do it and try again.
+У цього облікового запису немає головного пароля, а без нього lumbak не може відкрити сховище. Якщо можете встановити його на сторінці Bitwarden, зробіть це і спробуйте знову.
+
+This account has no master password: it opens on the devices your company trusts, and lumbak can't open those yet.
+У цього облікового запису немає головного пароля: він відкривається на пристроях, яким довіряє ваша організація, а lumbak поки не може їх відкрити.
+
+This account has no master password: your company keeps its key (Key Connector), and lumbak can't open those yet.
+У цього облікового запису немає головного пароля: його ключ зберігає ваша організація (Key Connector), а lumbak поки не може їх відкрити.
+
+This account isn't signed in to with a password, but through your company.
+Цей обліковий запис не входить із паролем, а через вашу організацію.
+
+On your company's page you signed in with another account. Try again with this one.
+На сторінці вашої організації ви ввійшли з іншим обліковим записом. Спробуйте знову з цим.
+
+Your company's page didn't let lumbak in. Try again, or ask whoever runs your Bitwarden.
+Сторінка вашої організації не пустила lumbak. Спробуйте знову або запитайте того, хто веде ваш Bitwarden.
+
+Too long went by, and it isn't waited for any more. Start again.
+Минуло забагато часу, і більше не чекаємо. Почніть знову.
+
+Other programs have what the browser comes back by (ports 8065 to 8070). Close one of them and try again.
+Інші програми займають порти, куди повертається браузер (8065–8070). Закрийте один з них і спробуйте знову.
+
+Windows Hello wasn't turned on. You can try again.
+Windows Hello не було увімкнено. Можна спробувати знову.
+
+Bitwarden no longer protects your password as it did. If you changed your account's security yourself, write it again to go on. If not, don't.
+Bitwarden більше не захищає ваш пароль, як раніше. Якщо ви самі змінили безпеку облікового запису, введіть його знову, щоб продовжити. Якщо ні, не робіть цього.
+
+Windows Hello didn't open it. Write your master password.
+Windows Hello не відкрив його. Напишіть головний пароль.
+
+What is kept on this PC doesn't open. Forget it and connect it again.
+Збережене на цьому ПК не відкривається. Забудьте його і підключіть знову.
+
+That account is here already. Go back and open it.
+Цей обліковий запис тут уже є. Поверніться і відкрийте його.
+
+Windows doesn't tell lumbak yet when it locks, so nothing is opened. Try again in a moment.
+Windows ще не повідомляє lumbak, коли блокується, тож нічого не відкривається. Спробуйте ще раз за мить.
+
+This was changed somewhere else, so nothing was saved. Look at it as it is now.
+Це змінили в іншому місці, тож нічого не збережено. Перегляньте, як є зараз.
+
+This can't be edited here. Nothing was changed.
+Це тут не можна редагувати. Нічого не змінено.
+
+Bitwarden doesn't take it like this. Nothing was saved.
+Bitwarden так не приймає. Нічого не збережено.
+
+This isn't in your vault any more.
+Цього вже немає у вашому сховищі.
+
+Bitwarden didn't answer, and it may be saved or not. Save it again when there is a connection.
+Bitwarden не відповів, і може бути, що збережено, а може й ні. Збережіть знову, коли буде з’єднання.
+
+Bitwarden wants you to sign in again first.
+Bitwarden спершу просить знову ввійти.
+
+Write your master password first.
+Спершу напишіть головний пароль.
+
+today
+сьогодні
+
+yesterday
+вчора
+
+As it was {day}, {time}
+Як було {day}, {time}
+
+Updated {day}, {time}
+Оновлено {day}, {time}
+
+Cardholder
+Власник картки
+
+User
+Користувач
+
+Code key
+Ключ кодів
+
+Number
+Номер
+
+Expiry month
+Місяць закінчення
+
+Expiry year
+Рік закінчення
+
+Security code
+Код безпеки
+
+Brand
+Марка
+
+First name
+Ім’я
+
+Middle name
+По батькові
+
+Last name
+Прізвище
+
+Company
+Компанія
+
+E-mail
+Пошта
+
+Phone
+Телефон
+
+Address
+Адреса
+
+Address 2
+Адреса 2
+
+Address 3
+Адреса 3
+
+City
+Місто
+
+State
+Область
+
+Postal code
+Поштовий індекс
+
+Country
+Країна
+
+Social security number
+Номер соціального страхування
+
+Passport number
+Номер паспорта
+
+Licence number
+Номер посвідчення водія
+
+Private key
+Закритий ключ
+
+Public key
+Відкритий ключ
+
+Fingerprint
+Відбиток
+
+User copied
+Користувача скопійовано
+
+Code copied
+Код скопійовано
+
+Updating…
+Оновлення…
+
+{name} is locked
+{name} заблоковано
+
+Sign in to {name} again
+Знову увійдіть у {name}
+
+Open it with Windows Hello next time?
+Відкривати її за допомогою Windows Hello наступного разу?
+
+Not now
+Не зараз
+
+There is nothing in it.
+Тут нічого немає.
+
+There is nothing here.
+Тут нічого немає.
+
+Nothing is found.
+Нічого не знайдено.
+
+New “{query}”
+Створити «{query}»
+
+Used lately
+Використано нещодавно
+
+Favourites
+Улюблені
+
+Can't be read here
+Тут не можна прочитати
+
+Find and copy your passwords here
+Знаходьте та копіюйте паролі тут
+
+Your vault only changes when you press Save.
+Ваше сховище змінюється лише тоді, коли ви натискаєте Зберегти.
+
+lumbak can't do your second step. Use your API key: it is on Bitwarden's page, in Settings, Security, Keys.
+lumbak не може виконати ваш другий крок. Використайте свій ключ API: він на сторінці Bitwarden, у Параметрах, Безпека, Ключі.
+
+We've asked Bitwarden to mail you a code.
+Ми попросили Bitwarden надіслати вам код на пошту.
+
+Bitwarden doesn't know this PC yet and has mailed you a code.
+Bitwarden ще не знає цього ПК і надіслав вам код на пошту.
+
+Touch your YubiKey.
+Торкніться свого YubiKey.
+
+Write the code of your authenticator app.
+Введіть код вашого застосунку автентифікації.
+
+Open Bitwarden's page
+Відкрити сторінку Bitwarden
+
+Looking…
+Дивимося…
+
+My server
+Мій сервер
+
+SSH key
+SSH-ключ
+
+It has a passkey, which only your browser can use.
+Має ключ доступу, який може використовувати лише ваш браузер.
+
+It has files, which you can open in Bitwarden.
+Має файли, які можна відкрити в Bitwarden.
+
+Locked
+Закрито
+
+Press again to forget it
+Натисніть ще раз, щоб забути
+
+Forget it on this PC
+Забути на цьому ПК
+
+Connect another one
+Підключити інший
+
+Logins
+Облікові записи
+
+Cards
+Картки
+
+Identities
+Посвідчення
+
+Keys
+Ключі
+
+Bin
+Кошик
+
+Choose an entry to see it here.
+Виберіть запис, щоб побачити його тут.
+
+Organisations
+Організації
+
+Show or hide
+Показати або сховати
+
+Make a password
+Створити пароль
+
+New entry
+Новий запис
+
+Update now
+Оновити зараз
+
+Your managers
+Ваші менеджери
+
+Bigger or smaller
+Більше чи менше
+
+Half done
+Наполовину
+
+New card
+Нова картка
+
+New identity
+Нове посвідчення
+
+New login
+Новий обліковий запис
+
+Move to a folder
+Перемістити в папку
+
+Make a new one
+Створити новий
+
+API key
+Ключ API
+
+Available networks
+Доступні мережі
+
+Network settings
+Параметри мережі
+
+Bluetooth settings
+Параметри Bluetooth
+
+Sound settings
+Параметри звуку
+
+Power settings
+Параметри живлення
+
+Quiet
+Не турбувати
+
+Dark
+Темний
+
+Keep awake
+Не засинати
+
+Night light
+Нічне світло
+
+Saver
+Економія
+
+Airplane
+Режим польоту
+
+Hotspot
+Точка доступу
+
+Screenshot
+Знімок
+
+Pick colour
+Вибрати колір
+
+Cast
+Трансляція
+
+Accessibility
+Доступність
+
+Captions
+Субтитри
+
+Sharing
+Спільний доступ
+
+Efficiency
+Економія енергії
+
+devices
+пристрої
+
+Volume mixer
+Мікшер гучності
+
+99+ unread
+99+ непрочитаних
+
+Copy the code
+Копіювати код
+
+{is}. Also in the panel, with its pencil.
+{is}. Також у самій панелі, з олівцем.
+
+Opens Windows' own panel.
+Відкриває панель Windows.
+
+Opens its Windows settings. Only with a battery.
+Відкриває його параметри Windows. Лише з батареєю.
+
+Opens its Windows settings. Only with Wi-Fi or Bluetooth.
+Відкриває його параметри Windows. Лише з Wi-Fi або Bluetooth.
+
+Opens its Windows settings. Only with Wi-Fi.
+Відкриває його параметри Windows. Лише з Wi-Fi.
+
+Opens Windows' settings.
+Відкриває параметри Windows.
+
+Finds and copies the passwords of your Bitwarden.
+Знаходить і копіює паролі з вашого Bitwarden.
+
+Wide tiles
+Широкі кнопки
+
+Sliders
+Повзунки
+
+Small tiles
+Малі кнопки
+
+Quick switches and shortcuts, four in a row.
+Швидкі перемикачі й ярлики, по чотири в рядку.
+
+Status panel
+Панель стану
+
+With Windows
+З Windows
+
+Lock the passwords
+Блокувати паролі
+
+After this long unused. If Windows locks, always.
+Після такого часу без використання. Якщо блокується Windows — завжди.
+
+What the bar is made of.
+З чого зроблено панель.
+
+The bar is there when you sign in.
+Панель з’являється під час входу.
+
+Width
+Ширина
+
+Shape and font
+Форма і шрифт
+
+Let Windows' Start and search rest
+Залишати в спокої «Пуск» і пошук Windows
+
+You use lumbak's: theirs give back the memory they hold.
+Ви користуєтеся lumbak: їхні віддають пам’ять, яку тримають.
+
+Windows
+Windows
+
+Recent Items
+Нещодавні елементи
+
+Connect To
+Підключитися до
+
+Start Search
+Почати пошук
+
+by name
+за назвою
+
+Downloads
+Завантаження
+
+Videos
+Відео
+
+This PC
+Цей ПК
+
+Goes on from the bar
+Продовжує з панелі
+
+improve
+покращити
+
+What time
+What time
+
+What time does the first train leave?
+What time does the first train leave?
+
+The first one leaves at 7:15,
+Перший відправляється о 7:15,
+
+ and there is another at 8.
+ і є ще один о 8.
+
+Turn the volume down and close Paint
+Turn the volume down and close Paint
+
+Yes, go ahead
+Yes, go ahead
+
+Done: it is closed.
+Готово: закрито.
+
+Goodbye
+Goodbye
+
+look for flights to Rome
+look for flights to Rome
+
+timer 5 min
+timer 5 min
+
+what can you do?
+what can you do?
+
+next song
+next song
+
+close Paint
+close Paint
+
+Switch between windows
+Перемикання між вікнами
+
+Copied: paste it anywhere.
+Скопійовано: вставте куди хочете.
+
+Windows didn't let it be copied.
+Windows не дозволив скопіювати.
+
+Click on a colour
+Клацніть на колір
+
+Del
+Del
+
+None
+Немає
+
+Your company didn't let lumbak in. Close this page and go back to lumbak.
+Ваша компанія не пустила lumbak. Закрийте цю сторінку і поверніться до lumbak.
+
+May ← Mayo
+Травень
+
+Catalan
+Каталонська
+
+French
+Французька
+
+German
+Німецька
+
+Italian
+Італійська
+
+Dutch
+Нідерландська
+
+Polish
+Польська
+
+Czech
+Чеська
+
+Russian
+Російська
+
+Ukrainian
+Українська
+
+Turkish
+Турецька
+
+Japanese
+Японська
+
+Korean
+Корейська
+
+Chinese (Simplified)
+Китайська (спрощена)
+
+Chinese (Traditional)
+Китайська (традиційна)

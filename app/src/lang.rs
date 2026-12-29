@@ -2,8 +2,8 @@
 //! when it changes ([`choose`]), and nothing asks Windows after that.
 //!
 //! Every text is written where it is used, in English and in Spanish: `say("Language", "Idioma")`. Any other language is
-//! a file in `lang/`, a table from those English lines to its own, which goes inside the program and is read when that
-//! language is chosen, once ([`Table`]). For the first two a text is one read, as it always was; for the others it is
+//! a file in `lang/`, a table from those English lines to its own, which goes packed inside the program (`tongues` in app/build.rs)
+//! and is unpacked when that language is chosen, once ([`Table`]). For the first two a text is one read, as it always was; for the others it is
 //! looked up, and what isn't in the table is said in English. How to add one: `docs/LANGUAGES.md`.
 //!
 //! A text already painted doesn't follow by itself. When the language changes the loop makes the bars again, as for
@@ -55,18 +55,33 @@ pub struct Tongue {
     pub name: &'static str,
     /// Whose dates it brings, as Windows calls them.
     locale: PCWSTR,
-    /// Its lines: none for the two written in the code.
-    lines: &'static str,
 }
+
+// (`OURS`, the lines of each by its code, and `KEYS`, the English ones they are of.)
+include!(concat!(env!("OUT_DIR"), "/tongues.rs"));
 
 /// Another language is another line here.
 pub fn tongue(language: Language) -> Tongue {
-    let told = |own, name, locale, lines| Tongue { own, name, locale, lines };
+    let told = |own, name, locale| Tongue { own, name, locale };
     match language {
-        Language::Auto => told(say("Automatic", "Automático"), say("As Windows", "Como Windows"), PCWSTR::null(), ""),
-        Language::En => told("English", say("English", "Inglés"), w!("en-US"), ""),
-        Language::Es => told("Español", say("Spanish", "Español"), w!("es-ES"), ""),
-        Language::PtBr => told("Português (Brasil)", say("Portuguese (Brazil)", "Portugués (Brasil)"), w!("pt-BR"), include_str!("../../lang/pt-br.txt")),
+        Language::Auto => told(say("Automatic", "Automático"), say("As Windows", "Como Windows"), PCWSTR::null()),
+        Language::En => told("English", say("English", "Inglés"), w!("en-US")),
+        Language::Es => told("Español", say("Spanish", "Español"), w!("es-ES")),
+        Language::PtBr => told("Português (Brasil)", say("Portuguese (Brazil)", "Portugués (Brasil)"), w!("pt-BR")),
+        Language::Ca => told("Català", say("Catalan", "Catalán"), w!("ca-ES")),
+        Language::Fr => told("Français", say("French", "Francés"), w!("fr-FR")),
+        Language::De => told("Deutsch", say("German", "Alemán"), w!("de-DE")),
+        Language::It => told("Italiano", say("Italian", "Italiano"), w!("it-IT")),
+        Language::Nl => told("Nederlands", say("Dutch", "Neerlandés"), w!("nl-NL")),
+        Language::Pl => told("Polski", say("Polish", "Polaco"), w!("pl-PL")),
+        Language::Cs => told("Čeština", say("Czech", "Checo"), w!("cs-CZ")),
+        Language::Ru => told("Русский", say("Russian", "Ruso"), w!("ru-RU")),
+        Language::Uk => told("Українська", say("Ukrainian", "Ucraniano"), w!("uk-UA")),
+        Language::Tr => told("Türkçe", say("Turkish", "Turco"), w!("tr-TR")),
+        Language::Ja => told("日本語", say("Japanese", "Japonés"), w!("ja-JP")),
+        Language::Ko => told("한국어", say("Korean", "Coreano"), w!("ko-KR")),
+        Language::ZhCn => told("简体中文", say("Chinese (Simplified)", "Chino (simplificado)"), w!("zh-CN")),
+        Language::ZhTw => told("繁體中文", say("Chinese (Traditional)", "Chino (tradicional)"), w!("zh-TW")),
     }
 }
 
@@ -76,7 +91,7 @@ pub fn choose(language: Language) -> bool {
     let (spoken, own) = (language.spoken(windows), language.keeps_region(region));
     let n = Language::ALL.iter().position(|l| l.0 == spoken).unwrap_or(ENGLISH);
     if n > SPANISH {
-        TABLES[n].get_or_init(|| Table::read(tongue(spoken).lines));
+        TABLES[n].get_or_init(|| Table::of(spoken.code()));
     }
     marks(|m| (m.spoken.swap(n, Relaxed), m.region.swap(own, Relaxed))) != (n, own)
 }
@@ -135,7 +150,7 @@ impl<A: Words, B: Words> Words for (A, B) {
 /// Between an English line and the Spanish one that tells which of two it is.
 const WHICH: &str = " ← ";
 
-/// The lines of a language, by the English ones. It holds no text: all of it is in the file, inside the program.
+/// The lines of a language, by the English ones.
 pub struct Table {
     lines: HashMap<&'static str, Line>,
     /// Those with holes to fill (`{name} is ready`), the ones with the most words first.
@@ -146,18 +161,26 @@ struct Line {
     said: &'static str,
     /// Where the Spanish is this, it is said like that: English has one word for what others have two ("All", of the
     /// monitors or of the drives).
-    other: Option<(&'static str, &'static str)>,
+    others: Vec<(&'static str, &'static str)>,
 }
 
 impl Table {
-    fn read(file: &'static str) -> Table {
+    /// The one of the language of that code, unpacked: its text stays until the program ends, some 100 KB. (Of one that is not there
+    /// all is said in English.)
+    fn of(code: &str) -> Table {
+        let text = |packed| -> &'static str { lumbak_compose::unpack(packed).ok().and_then(|text| String::from_utf8(text).ok()).unwrap_or_default().leak() };
+        let ours = OURS.iter().find(|ours| ours.0 == code).map_or("", |ours| text(ours.1));
+        Table::read(text(KEYS).lines().zip(ours.lines()).filter(|(_, ours)| !ours.is_empty()).map(|(english, ours)| which(english, ours)))
+    }
+
+    fn read(pairs: impl Iterator<Item = (&'static str, Option<&'static str>, &'static str)>) -> Table {
         let (mut lines, mut holes) = (HashMap::<_, Line>::new(), Vec::new());
-        for (english, which, said) in pairs(file) {
+        for (english, which, said) in pairs {
             match which {
                 None => {
-                    lines.entry(english).and_modify(|line| line.said = said).or_insert(Line { said, other: None });
+                    lines.entry(english).and_modify(|line| line.said = said).or_insert(Line { said, others: Vec::new() });
                 }
-                Some(spanish) => lines.entry(english).or_insert(Line { said, other: None }).other = Some((spanish, said)),
+                Some(spanish) => lines.entry(english).or_insert(Line { said: english, others: Vec::new() }).others.push((spanish, said)),
             }
             // (With no word of its own it would take anything for it.)
             if english.contains('{') && words(english) > 0 {
@@ -170,7 +193,7 @@ impl Table {
 
     fn line(&self, english: &str, spanish: &str) -> Option<&'static str> {
         let line = self.lines.get(english)?;
-        Some(line.other.filter(|other| other.0 == spanish).map_or(line.said, |other| other.1))
+        Some(line.others.iter().find(|other| other.0 == spanish).map_or(line.said, |other| other.1))
     }
 
     /// A text that was made with `format!`, from the line it was made of: what is in its holes goes into ours.
@@ -179,15 +202,18 @@ impl Table {
     }
 }
 
+/// An English line, which one of two if it says so, and ours.
+fn which<'a>(english: &'a str, said: &'a str) -> (&'a str, Option<&'a str>, &'a str) {
+    let (english, which) = english.split_once(WHICH).map_or((english, None), |(english, spanish)| (english, Some(spanish)));
+    (english, which, said)
+}
+
 /// The lines of a file: English, which one of two if it says so, and what it is in that language. One line is the English
 /// and the next one ours; the empty ones and those that start with `#` are for whoever reads it.
+#[cfg(test)]
 fn pairs(file: &str) -> impl Iterator<Item = (&str, Option<&str>, &str)> {
     let mut lines = file.lines().filter(|line| !line.is_empty() && !line.starts_with('#'));
-    std::iter::from_fn(move || {
-        let (english, said) = (lines.next()?, lines.next()?);
-        let (english, which) = english.split_once(WHICH).map_or((english, None), |(english, spanish)| (english, Some(spanish)));
-        Some((english, which, said))
-    })
+    std::iter::from_fn(move || Some(which(lines.next()?, lines.next()?)))
 }
 
 /// How much a line says out of its holes, in letters.
@@ -282,13 +308,34 @@ pub fn local(then: i64) -> SYSTEMTIME {
     at
 }
 
+/// The languages the tests that lay things out go through: ours, the ones with the longest words and one with no spaces.
+/// With `LUMBAK_LANGUAGES=all`, or some of their codes, those: for when a table changes.
+#[cfg(test)]
+pub fn measured() -> Vec<(Language, &'static str, u16)> {
+    let asked = std::env::var("LUMBAK_LANGUAGES").unwrap_or_else(|_| "en es pt-br de ru ja".into());
+    Language::ALL.into_iter().filter(|l| asked == "all" || asked.split(' ').any(|code| code == l.1)).collect()
+}
+
+/// Whether that text has the room it takes. With `LUMBAK_CUT` naming a file it always has, and those that don't go there, a line each: its
+/// language, what it takes, what there is and the text. (To see at once all that a new table has too long.)
+#[cfg(test)]
+pub fn fits(what: &str, takes: f32, room: f32) -> bool {
+    let Some(path) = std::env::var_os("LUMBAK_CUT").filter(|_| takes > room) else { return takes <= room };
+    let line = format!("{}\t{takes:.0}\t{room:.0}\t{}\n", Language::ALL[marks(|m| m.spoken.load(Relaxed))].1, what.replace('\n', " "));
+    std::fs::OpenOptions::new().append(true).create(true).open(path).and_then(|mut file| std::io::Write::write_all(&mut file, line.as_bytes())).is_ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::{HashMap, HashSet};
 
     fn table(file: &'static str) -> &'static Table {
-        Box::leak(Box::new(Table::read(file)))
+        Box::leak(Box::new(Table::read(pairs(file))))
+    }
+
+    fn file(code: &str) -> &'static str {
+        std::fs::read_to_string(format!("{}/../lang/{code}.txt", env!("CARGO_MANIFEST_DIR"))).unwrap_or_else(|e| panic!("{code}: {e}")).leak()
     }
 
     #[test]
@@ -310,8 +357,8 @@ mod tests {
 
     #[test]
     fn the_english_line_finds_ours_and_the_spanish_one_says_which() {
-        let table = table("# a note\r\nAll\r\nTodos\r\n\r\nAll ← Todas\r\nTodas as\r\nDisk\r\nDisco\r\n");
-        assert_eq!(["Todos", "Todas"].map(|spanish| "All".told(&spanish, table)), ["Todos", "Todas as"]);
+        let table = table("# a note\r\nAll\r\nTodos\r\n\r\nAll ← Todas\r\nTodas as\r\nAll ← Todo\r\nTudo\r\nDisk\r\nDisco\r\n");
+        assert_eq!(["Todos", "Todas", "Todo"].map(|spanish| "All".told(&spanish, table)), ["Todos", "Todas as", "Tudo"]);
         assert_eq!(["All", "Fan"].told(&["Todas", "Ventilador"], table), ["Todas as", "Fan"]);
         assert_eq!(("Disk", "All").told(&("Disco", "Todos"), table), ("Disco", "Todos"));
     }
@@ -336,13 +383,14 @@ mod tests {
         let mut seen = HashSet::new();
         english.retain(|line| seen.insert(*line));
         assert!(english.len() > 300, "the source is read");
-        for (language, code, _) in Language::ALL.into_iter().skip(SPANISH + 1) {
-            let file = tongue(language).lines;
+        for (_, code, _) in Language::ALL.into_iter().skip(SPANISH + 1) {
+            let (file, packed) = (file(code), Table::of(code));
             let count = file.lines().filter(|line| !line.is_empty() && !line.starts_with('#')).count();
             assert!(count > 0 && count.is_multiple_of(2), "{code}: a line has no pair");
             let mut have = HashSet::new();
             for (line, which, ours) in pairs(file) {
                 assert!(seen.contains(line) && which.is_none_or(|which| pairs_said.contains(&(line, which))), "{code}: nobody says \"{line}\" ({which:?})");
+                assert_eq!(packed.line(line, which.unwrap_or_default()).unwrap_or(line), ours, "{code}: as it is packed");
                 assert!(have.insert((line, which)), "{code}: \"{line}\" is there twice");
                 let holes = |line| pieces(line).filter_map(|(_, hole)| hole).collect::<HashSet<_>>();
                 assert_eq!(holes(line), holes(ours), "{code}: \"{line}\"");
@@ -360,8 +408,8 @@ mod tests {
     #[test]
     fn a_line_with_holes_is_not_taken_for_another() {
         let with = HashMap::from([("name", "Claude"), ("app", "Claude Code"), ("code", "503"), ("status", "503"), ("free", "120 GB"), ("total", "1.0 TB"), ("many", "4"), ("version", "10.20.30-nightly.5")]);
-        for language in Language::ALL.map(|l| l.0) {
-            let table = table(tongue(language).lines);
+        for (_, code, _) in Language::ALL.into_iter().skip(SPANISH + 1) {
+            let table = Table::of(code);
             for (english, ours) in &table.holes {
                 let holes: Vec<_> = pieces(english).filter_map(|(_, hole)| hole).map(|hole| (hole, *with.get(hole).unwrap_or(&"7"))).collect();
                 assert_eq!(table.filled(&fill(english, &holes)), Some(fill(ours, &holes)));

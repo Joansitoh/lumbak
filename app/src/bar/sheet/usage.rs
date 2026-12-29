@@ -274,13 +274,13 @@ mod tests {
             assert!(what.len() <= PLACES && what.chars().all(|c| row.wide(&c.to_string()) > 0.0), "{what}");
         }
         let widest = said.iter().map(|what| row.wide(what)).fold(0.0, f32::max);
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let mut plan = Plan::new(&texts, 1.0);
             plan.usage(28.0, 4.0, 604.0)?;
             let (right, rows) = plan.usage.as_ref().map(|p| (p.right, p.rows)).unwrap();
             for (pen, what, x, _, _) in plan.words.iter().filter(|w| !w.1.is_empty() && w.3 > rows[0] - ROW / 2.0 && w.3 < rows[3] + ROW / 2.0) {
-                assert!(x + plan.wide(*pen, what)? + 14.0 <= right - widest, "{what}");
+                assert!(crate::lang::fits(what, plan.wide(*pen, what)?, right - widest - 14.0 - x), "{what}");
             }
         }
         crate::lang::choose(Language::Auto);

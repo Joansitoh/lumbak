@@ -1,0 +1,5153 @@
+# Korean. Translated by an AI: to be reviewed by somebody who speaks it.
+# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
+
+# ---- The bar, its panels and its menus
+
+Drop it here to keep it
+여기에 놓으면 보관돼요
+
+Focus assist
+집중 지원
+
+All settings
+모든 설정
+
+Network
+네트워크
+
+Connect
+연결
+
+Project
+프로젝션
+
+Screen snip
+화면 캡처
+
+Expand
+펼치기
+
+Collapse
+접기
+
+Notification settings
+알림 설정
+
+Do not disturb is on
+방해 금지가 켜져 있어요
+
+Do not disturb is off
+방해 금지가 꺼져 있어요
+
+{many} notifications
+알림 {many}개
+
+Clear all notifications
+알림 모두 지우기
+
+Manage notifications
+알림 관리
+
+No new notifications
+새 알림이 없어요
+
+Focus 25 min
+집중 25분
+
+Notifications
+알림
+
+Clear all
+모두 지우기
+
+↓ Down
+↓ 다운로드
+
+↑ Up
+↑ 업로드
+
+Last 5 minutes
+최근 5분
+
+System load
+시스템 부하
+
+{free} free of {total}
+{total} 중 {free} 남음
+
+High
+최대
+
+Done
+완료
+
+Lock the taskbar
+작업 표시줄 잠금
+
+Settings
+설정
+
+Quit lumbak
+lumbak 종료
+
+Configure…
+구성…
+
+Hide
+숨기기
+
+Rename
+이름 바꾸기
+
+Customize…
+사용자 지정…
+
+Undo folder
+폴더 해제
+
+Folder
+폴더
+
+Unpin from the bar
+작업 표시줄에서 고정 해제
+
+Pin to the bar
+작업 표시줄에 고정
+
+Open
+열기
+
+New window
+새 창
+
+Customize icon…
+아이콘 사용자 지정…
+
+Close all {many} windows
+창 {many}개 모두 닫기
+
+Minimize all
+모두 최소화
+
+Close window
+창 닫기
+
+End task
+작업 끝내기
+
+Icon
+아이콘
+
+Pictures and programs
+사진과 프로그램
+
+Folder with the icons
+아이콘이 있는 폴더
+
+Paused
+일시 중지됨
+
+Focus
+집중
+
+Timer
+타이머
+
+No network
+네트워크 없음
+
+Muted
+음소거됨
+
+Volume
+볼륨
+
+Battery
+배터리
+
+More icons
+더 많은 아이콘
+
+Choose which are hidden
+숨길 아이콘 고르기
+
+Hidden
+숨김
+
+Visible
+표시
+
+No icons
+아이콘 없음
+
+Drag here to hide
+여기로 끌어서 숨기기
+
+Drag here to show
+여기로 끌어서 표시하기
+
+Show desktop
+바탕 화면 보기
+
+Task Manager
+작업 관리자
+
+Start
+시작
+
+Focus is over
+집중이 끝났어요
+
+Time is up
+시간이 다 됐어요
+
+Not sent
+보내지 않았어요
+
+Dismiss
+닫기
+
+Refresh
+새로 고침
+
+# ---- What is left of the AI plans
+
+5 hours
+5시간
+
+Week
+1주
+
+Month
+1개월
+
+Day
+하루
+
+days
+일
+
+Limit
+한도
+
+in
+후
+
+Resets
+초기화
+
+Not used yet
+아직 사용 안 함
+
+Limit reached
+한도 도달
+
+Runs out
+소진됨
+
+Sign-in expired: open {app} to renew it
+로그인이 만료됐어요: {app}에서 갱신해 주세요
+
+Not signed in
+로그인 안 됨
+
+Update {app} to see its limits
+{app} 업데이트하면 한도가 보여요
+
+Sign in again in {app}
+{app}에서 다시 로그인하세요
+
+{name} asks to wait a few minutes
+{name}: 몇 분 기다려 주세요
+
+No connection with {name}
+{name} 연결 안 됨
+
+{name} answered with error {code}
+{name}: 오류 {code}
+
+Could not read {name}'s limits
+{name} 한도를 읽을 수 없어요
+
+This account has no limits to show
+이 계정에는 표시할 한도가 없어요
+
+There is no key for it
+키가 없어요
+
+{name} turned the key down
+{name}: 키가 거부됐어요
+
+Left
+남음
+
+Left ← Lo que queda
+남음
+
+Used
+사용량
+
+AI usage
+AI 사용량
+
+# (The names of the limits and the amounts: crates/core/src/ai/readers.rs.)
+
+Balance
+잔액
+
+This month
+이번 달
+
+Credits
+크레딧
+
+Plan
+요금제
+
+Auto
+자동
+
+API
+API
+
+Premium
+프리미엄
+
+Chat
+채팅
+
+Completions
+자동 완성
+
+Messages
+메시지
+
+Flow
+Flow
+
+Edits
+편집
+
+Web tools
+웹 도구
+
+Agent
+에이전트
+
+Orbs
+Orbs
+
+Searches
+검색
+
+Spent
+사용
+
+Energy
+에너지
+
+Key limit
+키 한도
+
+Included
+포함
+
+Characters
+글자
+
+DIEM
+DIEM
+
+Points
+포인트
+
+# ---- Dates
+
+Good morning
+좋은 아침이에요
+
+Good afternoon
+좋은 오후예요
+
+Good evening
+좋은 저녁이에요
+
+{day}, {month} {n}
+{month} {n}일 {day}
+
+Sunday
+일요일
+
+Monday
+월요일
+
+Tuesday
+화요일
+
+Wednesday
+수요일
+
+Thursday
+목요일
+
+Friday
+금요일
+
+Saturday
+토요일
+
+January
+1월
+
+January ← Enero
+1월
+
+February
+2월
+
+February ← Febrero
+2월
+
+March
+3월
+
+March ← Marzo
+3월
+
+April
+4월
+
+April ← Abril
+4월
+
+May
+5월
+
+May ← may
+5월
+
+June
+6월
+
+June ← Junio
+6월
+
+July
+7월
+
+July ← Julio
+7월
+
+August
+8월
+
+August ← Agosto
+8월
+
+September
+9월
+
+September ← Septiembre
+9월
+
+October
+10월
+
+October ← Octubre
+10월
+
+November
+11월
+
+November ← Noviembre
+11월
+
+December
+12월
+
+December ← Diciembre
+12월
+
+Jan
+1월
+
+Feb
+2월
+
+Mar
+3월
+
+Apr
+4월
+
+Jun
+6월
+
+Jul
+7월
+
+Aug
+8월
+
+Sep
+9월
+
+Oct
+10월
+
+Nov
+11월
+
+Dec
+12월
+
+# (The letters of the days, from Monday: the second T is Thursday's and the second S Sunday's.)
+
+M
+월
+
+T
+화
+
+T ← J
+목
+
+W
+수
+
+F
+금
+
+S
+토
+
+S ← D
+일
+
+# ---- Start and Alt + Tab
+
+Search apps, files and settings
+앱, 파일, 설정 검색
+
+Apps, files and settings
+앱, 파일, 설정
+
+Searching
+검색 중
+
+App
+앱
+
+File
+파일
+
+Setting
+설정
+
+Pinned
+고정됨
+
+All apps
+모든 앱
+
+Nothing with that name
+그 이름의 항목이 없어요
+
+Reading your apps
+앱 목록을 읽는 중
+
+Account
+계정
+
+Documents
+문서
+
+Pictures
+사진
+
+Pictures ← Imágenes
+사진
+
+Power
+전원
+
+Change account settings
+계정 설정 변경
+
+Lock
+잠금
+
+Sign out
+로그아웃
+
+Suggested
+추천
+
+Sleep
+절전
+
+Restart
+다시 시작
+
+Shut down
+종료
+
+No window has that name
+그 이름의 창이 없어요
+
+Move
+이동
+
+Enter
+Enter
+
+Go to it
+가기
+
+Letters
+글자
+
+Find
+찾기
+
+Cancel
+취소
+
+# ---- Settings: the pages
+
+lumbak settings
+lumbak 설정
+
+Personalization
+개인 설정
+
+Style
+스타일
+
+How the bar, its menus and its panels look.
+작업 표시줄, 메뉴, 패널의 모양을 설정해요.
+
+Taskbar
+작업 표시줄
+
+Icons
+아이콘
+
+Change the look of all the icons, or of a single app's.
+모든 아이콘이나 앱 하나의 아이콘 모양을 바꿔요.
+
+Extra information on the bar.
+작업 표시줄에 표시할 추가 정보예요.
+
+Start menu
+시작 메뉴
+
+Choose the Start menu and what it shows.
+시작 메뉴와 표시할 내용을 골라요.
+
+How you switch between windows.
+창을 전환하는 방식이에요.
+
+System
+시스템
+
+Updates, startup and language.
+업데이트, 시작, 언어를 설정해요.
+
+Performance
+성능
+
+How much memory and processor lumbak uses.
+lumbak이 쓰는 메모리와 프로세서 양이에요.
+
+Soon
+준비 중
+
+# ---- Settings: Style and Appearance
+
+Islands
+아일랜드
+
+Background effect
+배경 효과
+
+Blurred
+흐림
+
+Liquid
+리퀴드
+
+Background color
+배경색
+
+Also in the panels and menus.
+패널과 메뉴에도 적용돼요.
+
+Intensity
+강도
+
+At 100 %, nothing shows through.
+100 %이면 뒤가 보이지 않아요.
+
+Corners
+모서리
+
+How rounded the bar and its panels are.
+작업 표시줄과 패널의 둥근 정도예요.
+
+Accent color
+강조색
+
+For switches and what is selected.
+스위치와 선택된 항목에 쓰여요.
+
+When there are too many apps
+앱이 너무 많을 때
+
+Shrink the bar, or move along it with the wheel.
+작업 표시줄을 줄이거나 휠로 이동해요.
+
+Scroll
+스크롤
+
+Bottom
+아래
+
+Left side
+왼쪽
+
+Right side
+오른쪽
+
+Top
+위
+
+Monitors
+모니터
+
+The ones that show the bar.
+작업 표시줄이 표시될 모니터예요.
+
+All
+모두
+
+All ← Todas
+모두
+
+Main only
+기본 모니터만
+
+Separate apps by monitor
+모니터별로 앱 나누기
+
+Each bar shows only the apps open on its monitor.
+각 작업 표시줄에는 해당 모니터에서 열린 앱만 보여요.
+
+Hide automatically
+자동으로 숨기기
+
+Move the mouse to the edge of the screen to show it.
+화면 가장자리로 마우스를 옮기면 나타나요.
+
+# ---- Settings: Taskbar
+
+Main pill
+기본 알약
+
+Only their card. Point at it and the taskbar comes too.
+카드만 나와요. 가리키면 작업 표시줄도 나와요.
+
+Hide Windows' own banners
+Windows 기본 배너 숨기기
+
+New notifications show only on the pill.
+새 알림은 알약에만 표시돼요.
+
+What is playing
+재생 중인 곡
+
+The song you are listening to, with its cover.
+듣고 있는 곡과 앨범 커버예요.
+
+Waves
+물결
+
+An animation beside the song that follows the sound.
+곡 옆에 소리에 맞춰 움직이는 애니메이션이에요.
+
+Artist
+아티스트
+
+Beside the song's name.
+곡 이름 옆에 표시돼요.
+
+A mark for each window
+창마다 표시
+
+Shows how many windows each app has open, up to three.
+앱마다 열린 창 수를 최대 3개까지 표시해요.
+
+Drag windows out of the previews
+미리 보기에서 창 끌어내기
+
+Drop the picture anywhere to move its window there.
+미리 보기를 원하는 곳에 놓으면 창이 거기로 옮겨가요.
+
+End task on right click
+우클릭으로 작업 끝내기
+
+Force closes the app: whatever you haven't saved is lost.
+앱을 강제로 닫아요. 저장하지 않은 내용은 사라져요.
+
+App names
+앱 이름
+
+Beside each icon. Not in the Islands style.
+아이콘 옆에 표시돼요. 아일랜드 스타일에서는 안 나와요.
+
+Clock
+시계
+
+Join the clock and the tray
+시계와 트레이 합치기
+
+One click opens the status panel.
+클릭 한 번으로 상태 패널이 열려요.
+
+{} more
+{} 더
+
+Seconds
+초
+
+Date
+날짜
+
+The day and month, before the time.
+시간 앞에 날짜(일과 월)를 표시해요.
+
+Calendar
+달력
+
+# ---- Settings: Icons
+
+All icons
+모든 아이콘
+
+One app or folder
+앱이나 폴더 하나
+
+None.
+없음.
+
+One.
+하나.
+
+Customised apps and folders
+사용자 지정한 앱과 폴더
+
+A file, instead of its apps' icons.
+앱 아이콘 대신 쓸 파일이에요.
+
+Symbol
+기호
+
+In place of its apps' icons.
+앱 아이콘을 대신해요.
+
+Put all back
+모두 되돌리기
+
+There are no apps on the bar.
+작업 표시줄에 앱이 없어요.
+
+A folder with a picture for each app, named like it.
+앱마다 같은 이름의 그림이 있는 폴더예요.
+
+Choose…
+고르기…
+
+Take away
+제거
+
+Icon pack
+아이콘 팩
+
+Color
+색
+
+Tints the icons with one color.
+아이콘에 한 가지 색을 입혀요.
+
+Strength
+강도
+
+How much the color shows.
+색이 얼마나 보일지 정해요.
+
+Background
+배경
+
+A shape behind the icon.
+아이콘 뒤에 놓일 모양이에요.
+
+How rounded the background is.
+배경의 둥근 정도예요.
+
+Border
+테두리
+
+A line around the background.
+배경 둘레의 선이에요.
+
+Border width
+테두리 두께
+
+Outer glow
+바깥 빛
+
+The border shines like a neon light.
+테두리가 네온처럼 빛나요.
+
+Size
+크기
+
+The app's own, or the icon pack's.
+앱 고유 아이콘이나 아이콘 팩의 것이에요.
+
+The one you chose is gone, or can't be read.
+고른 항목이 없거나 읽을 수 없어요.
+
+Picture
+그림
+
+Its own
+고유 아이콘
+
+Its own look
+고유 모양
+
+Changes only this icon, with the options below.
+아래 옵션으로 이 아이콘만 바꿔요.
+
+# ---- Settings: Widgets
+
+Processor, memory, graphics, disk and network, on a pill.
+프로세서, 메모리, 그래픽, 디스크, 네트워크를 알약에 표시해요.
+
+How much you have used of your AI plans.
+AI 요금제 사용량이에요.
+
+Nothing to show: turn on one of its values.
+표시할 것이 없어요: 값 하나를 켜세요.
+
+Nothing to show: connect an AI.
+표시할 것이 없어요: AI를 연결하세요.
+
+Nothing to show: none of them is signed in.
+표시할 것이 없어요: 로그인된 계정이 없어요.
+
+Processor
+프로세서
+
+Memory
+메모리
+
+Disk
+디스크
+
+Windows'
+Windows
+
+Drives
+드라이브
+
+A click opens the history
+클릭하면 기록이 열려요.
+
+If off, it opens Task Manager.
+끄면 작업 관리자가 열려요.
+
+Signed in
+로그인됨
+
+Looking for its sign-in…
+로그인을 찾는 중…
+
+With its key
+키가 있음
+
+Key ending in
+다음으로 끝나는 키
+
+The sign-in is that of its plugin for JetBrains or Vim: VS Code hides its own.
+로그인은 JetBrains나 Vim용 플러그인의 것이에요. VS Code는 자체 로그인을 숨겨요.
+
+It takes an Admin key: the others can't see what is spent.
+관리자 키가 필요해요. 다른 키로는 사용량을 볼 수 없어요.
+
+It takes a management key, not one for the models.
+모델용 키가 아니라 관리 키가 필요해요.
+
+There is no other provider with that name.
+그 이름의 다른 제공자가 없어요.
+
+Plans and apps
+요금제와 앱
+
+Remove
+제거
+
+On the pill
+알약에 표시
+
+On the pill, up to 4
+알약에 최대 4개
+
+The others, only in the panel
+나머지는 패널에만
+
+Accounts
+계정
+
+Manage
+관리
+
+None yet.
+아직 없어요.
+
+{names} and {more} more
+{names} 외 {more}개
+
+Its key is deleted from this PC too.
+이 PC에서도 키가 삭제돼요.
+
+Its key is deleted from this PC, and Lumbi uses it.
+이 PC에서 키가 삭제되며, Lumbi가 그 키를 쓰고 있어요.
+
+Move up
+위로 이동
+
+AI accounts
+AI 계정
+
+Connect them once: the widget, the quick settings and Lumbi use them.
+한 번만 연결해요. 위젯, 빠른 설정, Lumbi가 함께 써요.
+
+Connected
+연결됨
+
+In the order they are shown.
+표시되는 순서예요.
+
+None yet: choose the first one below.
+아직 없어요: 아래에서 첫 번째를 고르세요.
+
+Connect an AI
+AI 연결
+
+Connect another
+다른 AI 연결
+
+By its app's sign-in or with a key.
+앱 로그인이나 키로 연결해요.
+
+Where they are seen
+표시되는 곳
+
+The quick settings and Lumbi can use them without the widget.
+위젯 없이도 빠른 설정과 Lumbi가 쓸 수 있어요.
+
+On the bar
+작업 표시줄에
+
+The AI usage widget. Its look is chosen in Widgets.
+AI 사용량 위젯이에요. 모양은 위젯에서 골라요.
+
+The AI usage widget. It comes out once an AI is connected.
+AI 사용량 위젯이에요. AI를 연결하면 나타나요.
+
+Type to filter
+입력해서 거르기
+
+It goes by the sign-in of {app} on this PC
+이 PC의 {app} 로그인을 써요.
+
+Paste your {name} key
+{name} 키를 붙여넣으세요.
+
+Another {name} account: paste its key
+다른 {name} 계정: 키를 붙여넣으세요.
+
+Name (optional), such as Work
+이름 (선택), 예: 업무
+
+Its session on this PC is closed.
+이 PC에서 로그인이 끊겼어요.
+
+The one on this PC: {own}
+이 PC 것: {own}
+
+Claude's app
+Claude 앱
+
+What it last wrote down on this PC, with no reset times.
+이 PC에 마지막으로 기록된 값이에요. 초기화 시간은 없어요.
+
+Another account
+다른 계정
+
+Another {name} account
+다른 {name} 계정
+
+Sign in with Google
+Google로 로그인
+
+Opening Google's page…
+Google 페이지 여는 중…
+
+Sign in in your browser, and paste here the code it gives you.
+브라우저에서 로그인하고, 받은 코드를 여기에 붙여넣으세요.
+
+Checking the code…
+코드 확인 중…
+
+That code isn't that page's. Try again.
+그 페이지의 코드가 아니에요. 다시 시도하세요.
+
+Google asks for your password on its own page: lumbak never sees it.
+비밀번호는 Google 페이지에서 직접 입력해요. lumbak은 보지 않아요.
+
+It needs Antigravity's official command line.
+Antigravity의 공식 명령줄이 필요해요.
+
+Get it
+설치
+
+Sign in
+로그인
+
+You sign in to it in your browser.
+브라우저에서 로그인하세요.
+
+Finish in your browser. This updates by itself.
+브라우저에서 마무리하세요. 여기는 자동으로 갱신돼요.
+
+Nobody signed in. Try again.
+로그인한 사람이 없어요. 다시 시도하세요.
+
+{app} couldn't start the sign-in. Try again.
+{app}에서 로그인을 시작하지 못했어요. 다시 시도하세요.
+
+Five minutes went by with nobody signed in. Try again.
+5분 동안 로그인이 없었어요. 다시 시도하세요.
+
+Claude Code is needed for it.
+Claude Code가 필요해요.
+
+Get Claude Code
+Claude Code 설치
+
+Update Claude Code to use it.
+사용하려면 Claude Code를 업데이트하세요.
+
+Update Claude Code to use it (you have {v})
+사용하려면 Claude Code를 업데이트하세요 (현재 {v})
+
+Claude Code is asked: lumbak never sees your password or sign-in.
+Claude Code에 물어봐요. lumbak은 비밀번호나 로그인 정보를 보지 않아요.
+
+Windows keeps it in its Credential Manager. Only its end is shown again.
+Windows가 자격 증명 관리자에 보관해요. 끝부분만 다시 표시돼요.
+
+Windows didn't keep it: try again.
+Windows가 저장하지 못했어요. 다시 시도하세요.
+
+That doesn't look like a key.
+키가 아닌 것 같아요.
+
+Add it with that one, or paste another.
+이 키로 추가하거나 다른 키를 붙여넣으세요.
+
+Add
+추가
+
+Get a key
+키 만들기
+
+Shows
+표시 방식
+
+How much of each limit is used, or is left.
+각 한도를 얼마나 썼는지, 얼마나 남았는지예요.
+
+Pace mark
+속도 표시
+
+Marks how much you should have used by now. Amber: you will run out.
+지금쯤 썼어야 할 양을 표시해요. 호박색이면 곧 바닥날 거예요.
+
+Numbers
+숫자
+
+Rings
+고리
+
+Shown as
+표시 방식
+
+The number, or a ring that fills up.
+숫자나 차오르는 고리예요.
+
+# ---- Settings: Start menu
+
+Its own tile
+자체 타일
+
+Windows' own
+Windows 기본
+
+This look always opens its own Start menu.
+이 모양은 항상 자체 시작 메뉴를 열어요.
+
+The last one is any picture of yours.
+마지막 항목은 원하는 그림이에요.
+
+Icon color
+아이콘 색
+
+A picture of several colors keeps its own.
+여러 색이 있는 그림은 원래 색을 유지해요.
+
+Rounded panes
+둥근 창
+
+Dots
+점
+
+Circle
+원
+
+Choose a picture…
+그림 고르기…
+
+Take off the bar
+작업 표시줄에서 빼기
+
+Show on the bar
+작업 표시줄에 표시
+
+The only one on the bar
+작업 표시줄의 유일한 항목
+
+Empty Recycle Bin
+휴지통 비우기
+
+Where it opens
+열리는 위치
+
+In the middle it always opens in the same place.
+가운데에 두면 항상 같은 곳에 열려요.
+
+Where you click
+클릭한 곳
+
+In the middle
+가운데
+
+Open with the Windows key
+Windows 키로 열기
+
+If off, the key opens Windows' Start.
+끄면 키가 Windows 시작 메뉴를 열어요.
+
+Pinned apps
+고정된 앱
+
+Shows the apps pinned to the bar first.
+작업 표시줄에 고정한 앱을 먼저 보여줘요.
+
+Windows' pinned apps
+Windows 고정 앱
+
+Adds those of Windows' Start. Removing them here keeps them there.
+Windows 시작 메뉴의 앱을 추가해요. 여기서 빼도 거기서는 남아 있어요.
+
+Most used
+자주 사용
+
+Folders
+폴더
+
+Recent files
+최근 파일
+
+No recent files
+최근 파일이 없어요
+
+just now
+방금
+
+{minutes} min ago
+{minutes}분 전
+
+{hours} h ago
+{hours}시간 전
+
+The apps you open most from this menu.
+이 메뉴에서 가장 많이 여는 앱이에요.
+
+Greeting, day and time
+인사, 날짜, 시간
+
+Only if Start opens from the main pill.
+기본 알약에서 시작 메뉴를 열 때만 나와요.
+
+Your name
+내 이름
+
+Click it to open your Windows account.
+클릭하면 Windows 계정이 열려요.
+
+Lock and power
+잠금 및 전원
+
+The buttons at the bottom of the menu.
+메뉴 아래쪽 버튼이에요.
+
+Folders to search
+검색할 폴더
+
+Any folder or drive. lumbak finds what is in them by itself.
+폴더나 드라이브를 추가해요. lumbak이 안의 항목을 알아서 찾아요.
+
+Add…
+추가…
+
+Leave out
+제외
+
+Those of the system and of programs are never searched.
+시스템과 프로그램의 것은 검색하지 않아요.
+
+Hidden files
+숨김 파일
+
+Also finds those in the folders you add.
+추가한 폴더의 숨김 파일도 찾아요.
+
+Windows' index
+Windows 색인
+
+What Windows already has listed, such as your documents.
+문서처럼 Windows가 이미 색인한 항목이에요.
+
+Type > first to search for text inside the files.
+파일 안의 텍스트를 찾으려면 앞에 >를 입력하세요.
+
+Folder or drive to search
+검색할 폴더나 드라이브
+
+Folder to leave out of the search
+검색에서 제외할 폴더
+
+Open with…
+다음으로 열기…
+
+Copy as path
+경로로 복사
+
+Properties
+속성
+
+# ---- The task view
+
+New desktop
+새 데스크톱
+
+Desktop
+데스크톱
+
+No open windows
+열린 창이 없어요
+
+What you open on this desktop will be here.
+이 데스크톱에서 여는 항목이 여기 나타나요.
+
+Type to find a window
+입력해서 창 찾기
+
+Titles and apps are looked through.
+제목과 앱에서 찾아요.
+
+# ---- Settings: Alt + Tab
+
+Task view
+작업 보기
+
+With Win + Tab
+Win + Tab으로
+
+All your windows at once, and your desktops.
+모든 창과 데스크톱을 한눈에 보여요.
+
+lumbak's
+lumbak 것
+
+Carousel
+회전식
+
+List
+목록
+
+Show the keys
+키 표시
+
+A line at the bottom says what each key does.
+아래 줄에 각 키의 기능을 알려 줘요.
+
+With many windows open, they get smaller to fit.
+창이 많으면 들어가도록 작아져요.
+
+Small
+작게
+
+Medium
+보통
+
+Large
+크게
+
+Open from the bar
+작업 표시줄에서 열기
+
+It comes out of the bar, not in the middle of the screen.
+화면 가운데가 아니라 작업 표시줄에서 나와요.
+
+Dim the screen
+화면 흐리게
+
+While you choose a window.
+창을 고르는 동안이요.
+
+Shrink
+축소
+
+Include minimised windows
+최소화된 창 포함
+
+Only this monitor's windows
+이 모니터의 창만
+
+Shows those on the monitor the mouse is on.
+마우스가 있는 모니터의 창을 보여요.
+
+Group by app
+앱별로 묶기
+
+Each app shows once and takes you to its last window you used.
+앱마다 한 번만 나오고, 마지막으로 쓴 창으로 이동해요.
+
+Type to search
+입력해서 검색
+
+Holding Alt, type the name of a window or an app.
+Alt를 누른 채 창이나 앱 이름을 입력하세요.
+
+# ---- Settings: System
+
+Start with Windows
+Windows 시작 시 실행
+
+lumbak opens when you sign in.
+로그인하면 lumbak이 열려요.
+
+Control administrator windows too
+관리자 창도 제어
+
+The Windows key works over them too. Windows asks you once.
+Windows 키가 관리자 창 위에서도 작동해요. Windows가 한 번 물어봐요.
+
+It no longer answers. Turn it on again.
+응답하지 않아요. 다시 켜세요.
+
+It couldn't be turned on.
+켤 수 없었어요.
+
+lumbak can't control administrator windows
+lumbak은 관리자 창을 제어할 수 없어요.
+
+The bar can't minimize, open or close them, and the Windows key opens Windows' Start over them. If you turn it on, Windows asks you once.
+작업 표시줄은 관리자 창을 최소화, 열기, 닫기를 할 수 없고, Windows 키는 그 위에서 Windows 시작 메뉴를 열어요. 켜면 Windows가 한 번 물어봐요.
+
+Allow it
+허용
+
+Don't ask again
+다시 묻지 않기
+
+Pick up where you left off?
+이전에 하던 것을 이어서 할까요?
+
+Yes
+예
+
+No
+아니요
+
+Opening {name}
+{name} 여는 중
+
+· {n} of {of}
+· {of} 중 {n}
+
+Language
+언어
+
+For lumbak's texts and dates.
+lumbak의 텍스트와 날짜에 쓰여요.
+
+Automatic
+자동
+
+As Windows
+Windows 언어 따르기
+
+English
+영어
+
+Spanish
+스페인어
+
+Portuguese (Brazil)
+포르투갈어(브라질)
+
+If off, drag any part of the bar to move it.
+끄면 작업 표시줄 어느 부분이든 끌어서 옮길 수 있어요.
+
+Order of the bar
+작업 표시줄 순서
+
+Puts each part of the bar back in its first place.
+작업 표시줄의 각 부분을 처음 자리로 되돌려요.
+
+Put back
+되돌리기
+
+A taskbar for Windows.
+Windows용 작업 표시줄이에요.
+
+Update channel
+업데이트 채널
+
+Nightly gets new things sooner, but less tested.
+Nightly는 새 기능을 더 빨리 받지만 검증이 덜 됐어요.
+
+Stable
+안정
+
+Copy of your configuration
+설정 복사본
+
+Export the configuration
+설정 내보내기
+
+Export
+내보내기
+
+Import a configuration
+설정 가져오기
+
+Import
+가져오기
+
+Undo the import
+가져오기 취소
+
+Apps pinned to Windows' taskbar
+Windows 작업 표시줄에 고정된 앱
+
+Adds the ones you don't have here yet, in the same order.
+아직 없는 항목을 같은 순서로 추가해요.
+
+You already have them all.
+모두 이미 있어요.
+
+1 app added.
+앱 1개 추가됨.
+
+{n} apps added.
+앱 {n}개 추가됨.
+
+Windows didn't say which ones they are.
+Windows가 어떤 앱인지 알려 주지 않았어요.
+
+Back to what you had before it.
+가져오기 전 상태로 돌아가요.
+
+The options, pins and icons. No accounts or passwords.
+옵션, 고정 항목, 아이콘이에요. 계정과 비밀번호는 없어요.
+
+It replaces what you have now. You can undo it.
+지금 설정을 대체해요. 되돌릴 수 있어요.
+
+Exported.
+내보냈어요.
+
+It couldn't be saved there. Try another folder.
+그곳에 저장할 수 없었어요. 다른 폴더를 시도하세요.
+
+Imported.
+가져왔어요.
+
+Undone. Everything is as you had it.
+되돌렸어요. 모든 것이 원래대로예요.
+
+The file couldn't be read.
+파일을 읽을 수 없었어요.
+
+That file isn't a lumbak configuration.
+이 파일은 lumbak 설정이 아니에요.
+
+lumbak configuration
+lumbak 설정
+
+Restart lumbak
+lumbak 다시 시작
+
+If something looks wrong. The taskbar is back in a moment.
+뭔가 이상하면 다시 시작하세요. 작업 표시줄이 곧 돌아와요.
+
+There is a new version of lumbak
+lumbak 새 버전이 있어요
+
+Later
+나중에
+
+The taskbar is back in a moment. You can also do it later, in Settings > System.
+작업 표시줄이 곧 돌아와요. 나중에 설정 > 시스템에서 해도 돼요.
+
+Updates
+업데이트
+
+Check for updates
+업데이트 확인
+
+No updates published yet
+아직 공개된 업데이트가 없어요
+
+Not checked yet
+아직 확인하지 않았어요
+
+Checking for updates…
+업데이트 확인 중…
+
+Downloading {version}…
+{version} 내려받는 중…
+
+You choose when to install it.
+설치 시점은 직접 고르세요.
+
+You have version {VERSION}.
+현재 버전: {VERSION}
+
+lumbak is up to date
+lumbak이 최신 버전이에요.
+
+Last checked:
+마지막 확인:
+
+today, {time}
+오늘 {time}
+
+lumbak {version} is ready
+lumbak {version} 준비됐어요
+
+A new nightly is ready
+새 Nightly 준비됐어요
+
+The bar is back in a moment.
+작업 표시줄이 곧 돌아와요.
+
+Update to {version}
+{version} 업데이트
+
+Update lumbak to {version}
+lumbak {version} 업데이트
+
+Updating to {version}…
+{version} 업데이트 중…
+
+{version} did not run here
+{version}: 이 PC에서 실행되지 않았어요
+
+You still have the one that worked.
+작동하던 버전을 그대로 쓰고 있어요.
+
+No answer. Is there Internet?
+응답이 없어요. 인터넷이 연결돼 있나요?
+
+The server says {status}.
+서버 응답: {status}.
+
+The answer makes no sense.
+응답 내용을 이해할 수 없어요.
+
+The file is not the published one.
+파일이 공개된 파일과 달라요.
+
+The file can't be saved.
+파일을 저장할 수 없어요.
+
+The update could not be downloaded
+업데이트를 내려받을 수 없었어요
+
+Could not check for updates
+업데이트를 확인할 수 없었어요
+
+# ---- Settings: Performance
+
+Average since it started
+시작 이후 평균
+
+One point a minute
+1분마다 한 점
+
+Last 3 hours
+최근 3시간
+
+Running for
+실행 시간
+
+Without the time the PC slept.
+PC가 절전 중이던 시간은 뺐어요.
+
+Processor time used
+사용한 프로세서 시간
+
+Since lumbak started.
+lumbak이 시작된 뒤예요.
+
+Most memory
+최대 메모리
+
+The most it has used at any moment.
+어느 순간이든 가장 많이 쓴 양이에요.
+
+Threads
+스레드
+
+lumbak's own and those Windows adds.
+lumbak 것과 Windows가 추가한 것이에요.
+
+With this window open it uses a little more: the window is lumbak's too.
+이 창을 열어 두면 조금 더 써요. 이 창도 lumbak 것이에요.
+
+# ---- Added at the merges of 26/12 (the Start menu's right click, the system widget's card)
+
+Values
+값
+
+Also on the bar
+작업 표시줄에도
+
+The number alone, with a ring, or with a chart.
+숫자만, 고리와 함께, 또는 그래프와 함께 보여요.
+
+Charts
+그래프
+
+Run as administrator
+관리자 권한으로 실행
+
+Open file location
+파일 위치 열기
+
+Pin to Start
+시작 메뉴에 고정
+
+Unpin from Start
+시작 메뉴에서 고정 해제
+
+Pin to taskbar
+작업 표시줄에 고정
+
+Unpin from taskbar
+작업 표시줄에서 고정 해제
+
+Don't show in this list
+이 목록에 표시 안 함
+
+Uninstall
+제거
+
+In the Start menu too
+시작 메뉴에도
+
+Uses these icons in the Start menu as well.
+시작 메뉴에도 같은 아이콘을 써요.
+
+# ---- Windows 7's and Windows 8.1's panels
+
+Change PC settings
+PC 설정 변경
+
+Offline
+오프라인
+
+Unavailable
+사용할 수 없음
+
+Brightness
+밝기
+
+Do not disturb
+방해 금지
+
+Keyboard
+키보드
+
+Wireless connections
+무선 연결
+
+Select a power plan:
+전원 계획을 선택하세요:
+
+Open Network and Sharing Center
+네트워크 및 공유 센터 열기
+
+Adjust screen brightness
+화면 밝기 조절
+
+More power options
+추가 전원 옵션
+
+Not connected
+연결 안 됨
+
+Sign in for Lumbi first
+Lumbi에 먼저 로그인하세요
+
+There are no networks connected
+연결된 네트워크가 없어요
+
+Internet access
+인터넷 연결
+
+No Internet access
+인터넷 연결 없음
+
+Plugged in, charging
+연결됨, 충전 중
+
+Plugged in, not charging
+연결됨, 충전 안 함
+
+On battery
+배터리 사용 중
+
+available
+사용 가능
+
+Currently connected to:
+현재 연결됨:
+
+Mixer
+믹서
+
+Play sound through:
+소리 출력:
+
+notifications
+알림
+
+Personal folder
+개인 폴더
+
+Music
+음악
+
+Computer
+컴퓨터
+
+Control Panel
+제어판
+
+Devices and Printers
+장치 및 프린터
+
+Default Programs
+기본 프로그램
+
+Help and Support
+도움말 및 지원
+
+Log off
+로그오프
+
+All Programs
+모든 프로그램
+
+Back
+뒤로
+
+Search programs and settings
+프로그램 및 설정 검색
+
+Programs
+프로그램
+
+No items match your search.
+검색과 일치하는 항목이 없어요.
+
+# ---- Installing and removing it (dialogs of Windows' own)
+
+Install lumbak?
+lumbak을 설치할까요?
+
+It takes the place of Windows' taskbar. To remove it: Windows' settings, Installed apps.
+Windows 작업 표시줄을 대신해요. 제거하려면 Windows 설정 > 설치된 앱에서 하세요.
+
+Install
+설치
+
+Close
+닫기
+
+Update lumbak?
+lumbak을 업데이트할까요?
+
+Update
+업데이트
+
+Version {there} is installed. This one is {mine}.
+설치된 버전: {there} · 이 버전: {mine}
+
+Another version is installed. This one is {mine}.
+다른 버전이 설치돼 있어요. 이 버전: {mine}
+
+Go back to an older version?
+이전 버전으로 되돌릴까요?
+
+Version {there} is installed. This one is {mine}, which is older.
+설치된 버전: {there} · 이 버전: {mine} (더 오래된 버전)
+
+Go back
+되돌리기
+
+Install lumbak again?
+lumbak을 다시 설치할까요?
+
+Version {mine} is already installed.
+{mine} 버전이 이미 설치돼 있어요.
+
+lumbak is already installed
+lumbak이 이미 설치돼 있어요.
+
+lumbak was not installed
+lumbak이 설치되지 않았어요.
+
+lumbak is installed, but not all of it
+lumbak이 설치됐지만 일부만 설치됐어요.
+
+Remove lumbak?
+lumbak을 제거할까요?
+
+Windows' taskbar comes back.
+Windows 작업 표시줄이 돌아와요.
+
+Delete its settings too
+설정도 함께 삭제
+
+lumbak was not removed
+lumbak이 제거되지 않았어요.
+
+lumbak is removed, but not all of it
+lumbak이 제거됐지만 일부만 제거됐어요.
+
+The part that works with administrator windows. To remove it, delete this folder: {at}
+관리자 창을 다루는 부분이에요. 제거하려면 이 폴더를 삭제하세요: {at}
+
+It is only for you: open it again without “Run as administrator”.
+나만 볼 수 있어요: “관리자 권한으로 실행” 없이 다시 여세요.
+
+Another copy of lumbak is running. Quit it and try again.
+lumbak이 다른 곳에서 실행 중이에요. 종료하고 다시 시도하세요.
+
+The old lumbak is running. Quit it and try again.
+이전 lumbak이 실행 중이에요. 종료하고 다시 시도하세요.
+
+The old lumbak has to go first, and it would close this one, which is called the same. Rename this file and open it again.
+이전 lumbak을 먼저 제거해야 하는데, 같은 이름인 이 파일도 닫혀 버려요. 이 파일 이름을 바꾸고 다시 여세요.
+
+The old lumbak is uninstalled, and this one, {mine}, takes its place. What to do with its settings is asked afterwards.
+이전 lumbak을 제거하고 이 버전({mine})이 그 자리를 차지해요. 설정을 어떻게 할지는 나중에 물어볼게요.
+
+The old lumbak did not go. Try again in a moment.
+이전 lumbak이 제거되지 않았어요. 잠시 후 다시 시도하세요.
+
+It did not run on this PC. The old one is already gone, and Windows' taskbar is back.
+이 PC에서 실행되지 않았어요. 이전 버전은 이미 없고 Windows 작업 표시줄이 돌아왔어요.
+
+The old lumbak's files are still there: its uninstaller wasn't found.
+이전 lumbak의 파일이 아직 남아 있어요: 제거 프로그램을 찾을 수 없었어요.
+
+This folder is a link to another place: {at}
+이 폴더는 다른 위치로 연결돼 있어요: {at}
+
+It can't be written: {at}. {e}
+쓸 수 없어요: {at}. {e}
+
+The lumbak that is running did not end. Try again in a moment.
+실행 중인 lumbak이 종료되지 않았어요. 잠시 후 다시 시도하세요.
+
+Windows' taskbar did not come back. Try again in a moment.
+Windows 작업 표시줄이 돌아오지 않았어요. 잠시 후 다시 시도하세요.
+
+It did not run on this PC.
+이 PC에서 실행되지 않았어요.
+
+It did not run on this PC. The version there was is back.
+이 PC에서 실행되지 않았어요. 이전에 있던 버전이 돌아왔어요.
+
+Peripherals
+주변 기기
+
+The battery of your mouse, keyboard, headphones and controller.
+마우스, 키보드, 헤드폰, 컨트롤러의 배터리예요.
+
+Nothing to show: turn on one of its kinds.
+표시할 것이 없어요: 종류 하나를 켜세요.
+
+Nothing to show: no device was found.
+표시할 것이 없어요: 기기를 찾지 못했어요.
+
+It doesn't say its battery
+배터리 정보를 알려 주지 않아요
+
+Charging
+충전 중
+
+Low battery
+배터리 부족
+
+Approximate
+대략
+
+Devices
+기기
+
+Mouse
+마우스
+
+Headphones
+헤드폰
+
+Controller
+컨트롤러
+
+Others
+기타
+
+The ones with the least battery come first.
+배터리가 적은 기기가 먼저 나와요.
+
+Battery percentage
+배터리 비율
+
+If off, only each device's icon shows.
+끄면 각 기기의 아이콘만 나와요.
+
+Below this it shows in red.
+이 값보다 낮으면 빨간색으로 나와요.
+
+Only when one is low
+하나라도 부족할 때만
+
+Hides the pill while all of them have enough.
+모두 충분하면 알약을 숨겨요.
+
+Bluetooth & devices settings
+Bluetooth 및 장치 설정
+
+# ---- The welcome tour
+
+Welcome to lumbak
+lumbak에 오신 것을 환영해요
+
+Hi, I'm lumbak
+안녕하세요, lumbak이에요.
+
+Your new taskbar. A few quick choices and it is yours.
+새 작업 표시줄이에요. 몇 가지만 고르면 바로 쓸 수 있어요.
+
+Your bar
+내 작업 표시줄
+
+Pick a style. The bar changes as you do.
+스타일을 고르세요. 작업 표시줄이 바로 바뀌어요.
+
+Your color
+내 색
+
+Any other color is in Settings, under Appearance.
+다른 색은 설정 > 모양에 있어요.
+
+On whatever is on or chosen.
+켜져 있거나 고른 것에 적용돼요.
+
+Good to know
+알아두면 좋아요
+
+Three things, and you know your way around.
+세 가지만 알면 바로 익숙해져요.
+
+Everything opens from the bar
+모든 것은 작업 표시줄에서 열려요
+
+Click the sound, the clock or the notifications for their panels.
+소리, 시계, 알림을 클릭하면 각각의 패널이 열려요.
+
+The main pill
+기본 알약
+
+It tells what is going on: a song, a notification. Click it for more.
+지금 무슨 일이 있는지 알려 줘요: 곡, 알림. 클릭하면 더 볼 수 있어요.
+
+Right click for the options
+옵션은 우클릭하세요
+
+On the bar, its settings. On an app, what you can do with it.
+작업 표시줄에서는 설정, 앱에서는 할 수 있는 작업이 나와요.
+
+Your apps, in your order
+내 순서대로 앱
+
+Drag them along the bar. A right click pins one there.
+작업 표시줄을 따라 끌어 놓으세요. 우클릭하면 고정돼요.
+
+Put it in your order
+내 순서에 맞추기
+
+Drag the apps, and any other part of the bar too.
+앱이나 작업 표시줄의 다른 부분도 끌어서 옮기세요.
+
+All set
+준비 완료
+
+Everything here can be changed later, in Settings.
+여기서 정한 것은 나중에 설정에서 바꿀 수 있어요.
+
+Skip
+건너뛰기
+
+Start ← Empezar
+시작
+
+Next
+다음
+
+Open settings
+설정 열기
+
+This style has a glass of its own: that is all there is to choose.
+이 스타일은 고유한 유리 효과가 있어서 고를 것이 없어요.
+
+# ---- For who comes from the old lumbak
+
+The new lumbak
+새 lumbak
+
+This is the new lumbak
+이것이 새 lumbak이에요.
+
+Bring your old settings along? If not, they are deleted.
+이전 설정을 가져올까요? 아니면 삭제돼요.
+
+Bring my settings
+내 설정 가져오기
+
+Start fresh
+새로 시작
+
+Your old bar opened up, and became this one.
+이전 작업 표시줄이 이것으로 바뀌었어요.
+
+and {many} more
+외 {many}개
+
+1 pinned app
+고정된 앱 1개
+
+{many} pinned apps
+고정된 앱 {many}개
+
+1 folder
+폴더 1개
+
+{many} folders
+폴더 {many}개
+
+The bar: {place}, {style}
+작업 표시줄: {place}, {style}
+
+1 app pinned to Start
+시작 메뉴에 고정된 앱 1개
+
+{many} apps pinned to Start
+시작 메뉴에 고정된 앱 {many}개
+
+The tray's icons, in their places
+트레이 아이콘, 원래 자리에
+
+The look of the icons
+아이콘 모양
+
+In the main pill's panel, or by clicking the clock.
+기본 알약의 패널이나 시계를 클릭해서 볼 수 있어요.
+
+On their own
+따로
+
+With the clock
+시계와 함께
+
+Turns Wi-Fi on and off, and lists the networks.
+Wi-Fi를 켜고 끄고 네트워크 목록을 보여요.
+
+Turns Bluetooth on and off, and lists your devices.
+Bluetooth를 켜고 끄고 기기 목록을 보여요.
+
+Choose where sound plays: speakers, headphones…
+소리가 나올 곳을 고르세요: 스피커, 헤드폰…
+
+Choose between saving power and full speed.
+절전과 최고 성능 중에서 고르세요.
+
+Silences notifications.
+알림을 조용하게 해요.
+
+Switches between the light and the dark theme.
+밝은 테마와 어두운 테마를 바꿔요.
+
+Keeps the PC and the screen from sleeping.
+PC와 화면이 절전되지 않게 해요.
+
+Copies the color of any point of the screen.
+화면의 아무 지점이나 색을 복사해요.
+
+Takes a picture of the part of the screen you choose.
+고른 화면 부분을 캡처해요.
+
+Each one says how it is, two per row.
+각 항목이 현재 상태를 보여줘요. 한 줄에 두 개씩이에요.
+
+The volume and the brightness of each screen.
+각 화면의 볼륨과 밝기예요.
+
+Battery, settings, lock and power.
+배터리, 설정, 잠금, 전원이에요.
+
+Choose what the network, sound and battery panel shows.
+네트워크, 소리, 배터리 패널에 무엇을 보여 줄지 고르세요.
+
+Bottom row
+아래 줄
+
+System sounds
+시스템 소리
+
+No app is playing sound
+소리를 재생 중인 앱이 없어요
+
+Windows' volume mixer
+Windows 볼륨 믹서
+
+{many} unread
+안 읽음 {many}개
+
+Drag to move, click for a shortcut
+끌어서 옮기고, 클릭하면 바로 가기
+
+Shortcut
+바로 가기
+
+Press the keys
+키를 누르세요
+
+Works in any program. Press others to change it
+모든 프로그램에서 작동해요. 다른 키를 눌러 바꾸세요.
+
+With Ctrl, Alt or Win, or a function key
+Ctrl, Alt, Win 또는 기능 키 사용
+
+It needs Ctrl, Alt or Win too
+Ctrl, Alt 또는 Win도 필요해요
+
+Programs use that one: add Alt or Win
+프로그램에서 쓰는 키예요: Alt 또는 Win을 추가하세요
+
+Windows keeps that one for itself
+Windows가 직접 쓰는 키예요
+
+On your keyboard that types {what}
+이 키보드에서는 {what} 입력돼요
+
+Windows or another program already uses it
+Windows나 다른 프로그램이 이미 쓰고 있어요
+
+It was for “{name}”, which has none now
+“{name}”의 키였는데, 지금은 바로 가기가 없어요
+
+Shift
+Shift
+
+Backspace
+Backspace
+
+Pause
+Pause
+
+Space
+Space
+
+Page up
+Page Up
+
+Page down
+Page Down
+
+End
+End
+
+Home
+Home
+
+Insert
+Insert
+
+Delete
+Delete
+
+Drag a button here to make it wide
+여기로 버튼을 끌어서 넓게 만들기
+
+Drag a button here to make it small
+여기로 버튼을 끌어서 작게 만들기
+
+Drag a block to move it
+블록을 끌어서 옮기기
+
+or its corner to resize it
+또는 모서리를 끌어서 크기 조절
+
+In columns. Or press its pencil and drag its side.
+열 단위로. 또는 연필을 누르고 가장자리를 끌어요.
+
+Opens its Windows settings.
+Windows 설정을 열어요.
+
+Middle
+가운데
+
+Volume of each app
+앱별 볼륨
+
+Output
+출력
+
+Reading…
+읽는 중…
+
+How busy the PC is, also without its widget.
+PC가 얼마나 바쁜지, 위젯 없이도 보여요.
+
+What you have used, also without its widget.
+사용량을, 위젯 없이도 보여요.
+
+Their batteries, also without the widget.
+배터리를, 위젯 없이도 보여요.
+
+Your notes in the panel, with checklists and reminders.
+패널에서 메모를 체크리스트와 알림과 함께 써요.
+
+What you have each day, with reminders.
+매일의 일정을 알림과 함께 보여요.
+
+Dentist tomorrow 15:00
+내일 15:00 치과
+
+Nothing this day
+이날은 일정이 없어요
+
+Nothing today
+오늘은 일정이 없어요
+
+1 thing
+항목 1개
+
+{n} things
+항목 {n}개
+
+All done
+모두 완료
+
+{left} left
+{left} 남음
+
+Notes
+메모
+
+New note
+새 메모
+
+New notebook
+새 노트북
+
+Its name
+이름
+
+Search every note
+모든 메모에서 검색
+
+Nothing found
+찾지 못했어요
+
+Title
+제목
+
+Checklist
+체크리스트
+
+Remind me
+알림
+
+In 1 hour
+1시간 후
+
+This evening
+오늘 저녁
+
+Tomorrow
+내일
+
+Yesterday
+어제
+
+Now
+지금
+
+Saving…
+저장 중…
+
+Saved
+저장됨
+
+Not saved
+저장 안 됨
+
+Note deleted
+메모를 삭제했어요
+
+Reminder
+알림
+
+{n} reminders
+알림 {n}개
+
+A calculator in the panel, by mouse or keyboard.
+패널의 계산기로, 마우스나 키보드로 써요.
+
+Calculator
+계산기
+
+Can't divide by zero
+0으로 나눌 수 없어요
+
+Too big
+너무 커요
+
+# ---- The Start menu's blocks
+
+Undo
+실행 취소
+
+Nothing is playing
+재생 중인 곡이 없어요
+
+Date and time
+날짜 및 시간
+
+Templates
+템플릿
+
+Mine
+내 것
+
+My day
+내 하루
+
+My PC
+내 PC
+
+Development
+개발
+
+Everything is in the menu
+모두 메뉴에 있어요
+
+As it comes
+나오는 대로
+
+Balanced
+균형
+
+Essential
+필수
+
+Classic
+클래식
+
+Work
+업무
+
+Leisure
+여가
+
+Something to do
+할 일이 있어요
+
+To do
+할 일
+
+Memory and disk
+메모리와 디스크
+
+Free
+여유
+
+No peripherals
+주변 기기가 없어요
+
+# ---- The calls' widget
+
+Calls
+통화
+
+Only there during a call: mute yourself or answer from the bar.
+통화 중에만 나와요: 음소거하거나 작업 표시줄에서 응답하세요.
+
+Always show the time
+항상 시간 표시
+
+If off, it shows with the pointer on the pill.
+끄면 포인터를 알약에 올릴 때 나와요.
+
+Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
+Discord는 음소거 상태를 보여줘요. 다른 앱은 Windows가 음소거하고, 아이콘은 바뀌지 않아요.
+
+Microphone
+마이크
+
+Sound
+소리
+
+Mute microphone
+마이크 음소거
+
+Unmute microphone
+마이크 음소거 해제
+
+Mute sound
+소리 음소거
+
+Unmute sound
+소리 음소거 해제
+
+# ---- The big player
+
+Looking for the lyrics…
+가사 찾는 중…
+
+The lyrics can't be looked up right now
+지금은 가사를 찾을 수 없어요
+
+This song has no words
+이 곡에는 가사가 없어요
+
+There are no lyrics for this song
+이 곡의 가사가 없어요
+
+Previous
+이전
+
+Play or pause
+재생 또는 일시 정지
+
+Mute
+음소거
+
+Shuffle
+임의 재생
+
+Lyrics
+가사
+
+Sound output
+소리 출력
+
+Repeat
+반복
+
+Keep it on the screen
+화면에 남기기
+
+Back to the bar
+작업 표시줄로
+
+The song's title, artist and length are sent to lrclib.net to find its lyrics
+곡 제목, 아티스트, 길이를 lrclib.net에 보내 가사를 찾아요.
+
+# ---- The main pill's cards
+
+{many} more
+{many} 더
+
+Copy
+복사
+
+Copied
+복사됨
+
+See all
+모두 보기
+
+{} new messages
+새 메시지 {}개
+
+Mark read
+읽음 표시
+
+Delete ← Eliminar
+삭제
+
+Show sign-in codes big
+로그인 코드를 크게 표시
+
+With a button to copy them.
+복사 버튼과 함께 표시해요.
+
+With a button to copy them. The text of new mail is read only to look for one.
+복사 버튼과 함께 표시해요. 새 메일의 본문은 코드를 찾기 위해서만 읽어요.
+
+New mail
+새 메일
+
+From your mailboxes. Each stays in the list until you read it.
+메일함에서 가져와요. 읽을 때까지 목록에 남아 있어요.
+
+See fewer
+적게 보기
+
+Notifications are off
+알림이 꺼져 있어요
+
+Turn off all notifications
+모든 알림 끄기
+
+Go to notification settings
+알림 설정으로 가기
+
+Clear
+지우기
+
+# ---- Lumbi
+
+Listening for “Hey Lumbi”
+“Hey Lumbi” 듣는 중
+
+Listening for “stop”
+“stop” 듣는 중
+
+Lumbi · Demo
+Lumbi · 데모
+
+Tell your PC what to do: “volume 40”, “open Paint”.
+PC에 할 일을 말해 보세요: “volume 40”, “open Paint”.
+
+Say “stop” to end what it is doing, and “goodbye” to end the conversation.
+“stop”은 하던 일을 멈추고, “goodbye”는 대화를 끝내요.
+
+Microphone key
+마이크 키
+
+Click it and talk: the conversation stays open until you end it.
+클릭하고 말하세요. 끝낼 때까지 대화가 이어져요.
+
+Listen for “Hey Lumbi”
+“Hey Lumbi” 듣기
+
+Stop listening for “Hey Lumbi”
+“Hey Lumbi” 듣기 끄기
+
+Closes the microphone
+마이크를 꺼요.
+
+Keeps the microphone open
+마이크를 켜 둬요.
+
+Send
+보내기
+
+Talk with Lumbi
+Lumbi와 대화하기
+
+Stop listening
+듣기 중지
+
+Windows' default
+기본값
+
+The one Lumbi hears you by.
+Lumbi가 듣는 마이크예요.
+
+The one you chose isn't connected: Lumbi hears Windows' default one.
+고른 마이크가 연결되지 않았어요: Lumbi는 기본값 마이크로 들어요.
+
+The microphone you chose isn't connected: I hear you by Windows' default one.
+고른 마이크가 연결되지 않았어요: 기본값 마이크로 들을게요.
+
+Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
+마이크를 켜 둬요: 부르기 전에는 PC 밖으로 아무것도 나가지 않아요. 약 10 MB를 써요.
+
+Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
+이 PC의 Windows에서 영어 음성 인식을 쓸 수 없어요. Windows 설정 › 시간 및 언어 › 언어에서 음성 인식을 추가하세요.
+
+I can't hear you: there is no microphone, or Windows doesn't let apps use it.
+들리지 않아요: 마이크가 없거나, Windows가 앱의 사용을 허용하지 않아요.
+
+I didn't hear anything.
+아무 말도 듣지 못했어요.
+
+I didn't get that. Say it again.
+알아듣지 못했어요. 다시 말해 주세요.
+
+Did you say this? Press Enter if so.
+이렇게 말씀하셨나요? 맞으면 Enter를 누르세요.
+
+Ready
+준비됨
+
+Thinking…
+생각 중…
+
+Listening…
+듣는 중…
+
+Working…
+작업 중…
+
+Waiting for your answer
+답을 기다리는 중
+
+Stopped
+중지됨
+
+Couldn't finish
+끝내지 못했어요
+
+Try “volume 40”, “open Paint” or “timer 5 min”.
+“volume 40”, “open Paint” 또는 “timer 5 min”을 해 보세요.
+
+Type an order
+명령 입력
+
+Stop
+중지
+
+Allow once
+한 번 허용
+
+Enter to do it · Esc to close
+Enter로 실행 · Esc로 닫기
+
+I couldn't do that.
+그렇게 할 수 없었어요.
+
+I can't find that app.
+그 앱을 찾을 수 없어요.
+
+I can't find one window of that app to close.
+닫을 그 앱의 창을 찾을 수 없어요.
+
+I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
+그건 할 줄 몰라요. “volume 40”이나 “open Paint”를 해 보세요. 나머지는 설정 › Lumbi에서 AI를 고르세요.
+
+On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
+제가 직접 앱을 열고, 볼륨을 맞추고, 타이머를 시작할 수 있어요: “open Paint”, “volume 40”, “timer 5 min”.
+
+With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
+{name} 사용 시 답변하고, 대신 글을 쓰고, 허락하면 창도 살펴봐요: “화면에 뭐가 있어요?”, “감사 메시지 써 줘”.
+
+To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
+답하기, 대신 글쓰기, 화면 보기를 하려면 AI가 필요해요: 설정 › Lumbi에서 고르세요.
+
+Close {name}? Anything unsaved there may be lost.
+{name} 창을 닫을까요? 저장하지 않은 내용은 사라질 수 있어요.
+
+# (A conversation by voice.)
+
+How it hears you
+듣는 방식
+
+You talk with {name} itself: what you say goes to it, and it charges your key.
+{name}에게 직접 말해요: 말한 내용이 {name}에 전달되고, 키로 요금이 청구돼요.
+
+{name} has no key: Lumbi can't hear you by it.
+{name} 키가 없어서 Lumbi는 이 방식으로 들을 수 없어요.
+
+{name} writes down what you say: it goes there, and it charges your key.
+{name} 받아쓰기: 내용이 그곳으로 가고, 키로 요금이 청구돼요.
+
+Download
+내려받기
+
+This PC writes down what you say: it is free, and your voice doesn't leave it.
+이 PC가 말을 받아 적어요. 무료이고, 목소리는 PC 밖으로 나가지 않아요.
+
+Only short orders until you download this, once: {MB} MB, free.
+한 번 내려받기 전까지는 짧은 명령만 가능해요: {MB} MB, 무료.
+
+Downloading… {part} %
+내려받는 중… {part} %
+
+It didn't arrive whole. Check the connection and try again.
+전부 받지 못했어요. 연결을 확인하고 다시 시도하세요.
+
+It uses 70 MB of memory and a little processor, only while you talk.
+말할 때만 메모리 70 MB와 약간의 프로세서를 써요.
+
+What writes down what you say didn't start. Try again.
+받아쓰기가 시작되지 않았어요. 다시 시도하세요.
+
+On its free plan, Google may use what you say to improve its products.
+무료 요금제에서는 Google이 제품 개선을 위해 말한 내용을 쓸 수 있어요.
+
+Read its answers aloud
+답변을 소리 내어 읽기
+
+In a conversation by voice, with one of Windows' voices.
+음성 대화에서 Windows 음성 중 하나로 읽어요.
+
+End the conversation
+대화 끝내기
+
+Turn the microphone on
+마이크 켜기
+
+Listening for you
+듣는 중
+
+Microphone off
+마이크 꺼짐
+
+Talking…
+말하는 중…
+
+Say it, or type it
+말하거나 입력하세요
+
+End ← Terminar
+끝내기
+
+Unmute
+음소거 해제
+
+Allow
+허용
+
+Until next time.
+다음에 또 만나요.
+
+Done.
+완료했어요.
+
+I can't hear you any more.
+더 이상 들리지 않아요.
+
+Nobody has said anything for a while, so I've closed the microphone.
+한동안 아무 말도 없어서 마이크를 껐어요.
+
+I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
+이 방식으로는 “volume 40”이나 “open Paint” 같은 짧은 명령만 알아들어요. 자유롭게 말하려면 설정 › Lumbi의 “듣는 방식”을 보세요.
+
+To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
+듣기 위해 말한 내용을 {name}에 보내요. 키로 요금이 청구될 수 있어요. 대화가 열려 있는 동안만 보내고, 저는 아무것도 보관하지 않아요. 괜찮으세요?
+
+On its free plan, Google may use it to improve its products.
+무료 요금제에서는 Google이 제품 개선에 쓸 수 있어요.
+
+# (Who thinks for it.)
+
+It runs on this PC: nothing you ask leaves it.
+이 PC에서 실행돼요. 요청한 내용은 PC 밖으로 나가지 않아요.
+
+What you ask goes to {name} by its own program, and uses up your plan.
+요청한 내용은 {name}의 자체 프로그램으로 가고, 요금제를 사용해요.
+
+What you ask goes to {name}, which charges it to your key.
+요청한 내용은 {name}에 보내고, 키로 요금이 청구돼요.
+
+the model it is set to
+설정된 모델
+
+choose a model below
+아래에서 모델을 고르세요
+
+Its model
+모델
+
+Effort
+추론 강도
+
+Higher is slower.
+높을수록 느려요.
+
+None ← Nada
+없음
+
+Minimal
+최소
+
+Low
+낮음
+
+High ← Alto
+높음
+
+Very high
+매우 높음
+
+Maximum
+최대
+
+Asking which it has…
+지원 옵션 확인 중…
+
+Use “{typed}”
+“{typed}” 사용
+
+The one it is set to
+설정된 것
+
+And {more} more: type to find them.
+외 {more}개: 입력해서 찾으세요.
+
+Choose an AI
+AI 고르기
+
+For what Lumbi can't do by itself.
+Lumbi가 혼자 못 하는 일에 써요.
+
+An early version: it can get things wrong, above all by voice.
+초기 버전이에요. 특히 음성에서 틀릴 수 있어요.
+
+Alpha
+알파
+
+Voice
+음성
+
+Talk with Lumbi, and cut in when you like.
+Lumbi와 대화하고, 원할 때 끼어들 수 있어요.
+
+Artificial intelligence
+인공지능
+
+With your plan, by its own program
+요금제로, 해당 프로그램을 통해
+
+With a key, paid by use
+키로, 사용량만큼 결제
+
+Looking which are connected…
+연결된 항목 확인 중…
+
+Lumbi needs its own sign-in to {name}, once.
+Lumbi에 {name} 로그인이 한 번 필요해요.
+
+Begin it in Settings › Lumbi.
+설정 › Lumbi에서 시작하세요.
+
+The one your PC already has is only looked at, to tell you its limits.
+PC에 이미 있는 것은 한도를 알려 주려고 살펴보기만 해요.
+
+{name} for Lumbi
+Lumbi용 {name}
+
+the one on this PC
+이 PC의 것
+
+Open now
+지금 열림
+
+Go to {to}
+{to} 보기
+
+On this PC
+이 PC에서
+
+Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
+Lumbi가 임의로 무언가를 하려 하면 멈춰요. 말한 내용은 해당 기록에 남을 수 있어요.
+
+There is a key already: use that one, or paste another.
+이미 키가 있어요: 그 키를 쓰거나 다른 키를 붙여넣으세요.
+
+Paste an ordinary key. Windows keeps it in its Credential Manager.
+일반 키를 붙여넣으세요. Windows가 자격 증명 관리자에 보관해요.
+
+{name} thinks for Lumbi
+Lumbi의 생각 담당: {name}
+
+Use it
+쓰기
+
+Type your answer
+답을 입력하세요
+
+Search the web for “{words}”? Google will see it.
+“{words}” 웹 검색할까요? Google이 보게 돼요.
+
+Lock this PC?
+이 PC를 잠글까요?
+
+Turn {what} on?
+{what} 켤까요?
+
+Turn {what} off?
+{what} 끌까요?
+
+Choose which model of {name} thinks for me, in Settings › Lumbi.
+설정 › Lumbi에서 {name}의 어떤 모델이 제 생각을 담당할지 고르세요.
+
+I'll look it up for you.
+찾아볼게요.
+
+For which day?
+어느 날로요?
+
+That was taking too many steps, and I've stopped. Ask me for it in parts.
+단계가 너무 많아서 멈췄어요. 나눠서 요청해 주세요.
+
+That was taking too long, and I've stopped. Try again, or ask me for it in parts.
+너무 오래 걸려서 멈췄어요. 다시 시도하거나 나눠서 요청해 주세요.
+
+Try again, or choose another AI or model in Settings › Lumbi.
+다시 시도하거나 설정 › Lumbi에서 다른 AI나 모델을 고르세요.
+
+Choose another in Settings › Lumbi.
+설정 › Lumbi에서 다른 것을 고르세요.
+
+{name} has no key.
+{name} 키가 없어요.
+
+Give it one in Settings › Lumbi.
+설정 › Lumbi에서 키를 넣어 주세요.
+
+{name} doesn't accept its key, or that model isn't for it.
+{name} 키가 거부됐거나, 그 모델은 이 키로 쓸 수 없어요.
+
+Change either in Settings › Lumbi.
+설정 › Lumbi에서 둘 중 하나를 바꾸세요.
+
+There is no credit left at {name}.
+{name}에 남은 크레딧이 없어요.
+
+Add some on its website, or choose another AI in Settings › Lumbi.
+웹사이트에서 충전하거나, 설정 › Lumbi에서 다른 AI를 고르세요.
+
+{name} doesn't have that model.
+{name}에 그 모델이 없어요.
+
+{name} is too busy, or your limit was reached.
+{name} 혼잡 중이거나, 한도에 도달했어요.
+
+Try later, or choose another AI in Settings › Lumbi.
+나중에 다시 시도하거나, 설정 › Lumbi에서 다른 AI를 고르세요.
+
+{name} isn't running on this PC.
+이 PC에서 {name} 실행 중이 아니에요.
+
+Open it and try again.
+열고 다시 시도하세요.
+
+I can't reach {name}.
+{name}에 연결할 수 없어요.
+
+Check the connection and try again.
+연결을 확인하고 다시 시도하세요.
+
+The command line of {name} isn't on this PC.
+이 PC에 {name} 명령줄이 없어요.
+
+Install it and sign in to it once.
+설치하고 한 번 로그인하세요.
+
+{name} isn't signed in on this PC.
+이 PC에서 {name}에 로그인돼 있지 않아요.
+
+Open it, sign in and try again.
+열고, 로그인한 뒤 다시 시도하세요.
+
+{name} went for its own tools and not mine, so I stopped it.
+{name}: 제 도구가 아니라 자체 도구를 써서 멈췄어요.
+
+{name} didn't answer as it should.
+{name}: 제대로 응답하지 않았어요.
+
+Continue
+계속
+
+What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
+찾은 내용이 예상과 달라서 멈췄어요. 그 창을 앞으로 가져와 다시 시도하세요.
+
+Flights
+항공편
+
+Where to?
+어디로요?
+
+There are three on Friday: the first leaves at 9:15.
+금요일에 세 개가 있어요: 첫 번째는 9:15에 출발해요.
+
+your AI
+내 AI
+
+Press Enter in {app}, with this written: “{holds}”?
+{app}에서 “{holds}”라고 쓰고 Enter를 누를까요?
+
+Press Enter in {app}?
+{app}에서 Enter를 누를까요?
+
+Press a key on “{name}” in {app}?
+{app}의 “{name}”에서 키를 누를까요?
+
+Type this in {app}: “{text}”?
+{app}에 이것을 입력할까요: “{text}”?
+
+Click there in {app}? I can't tell what it does.
+{app}에서 거기를 클릭할까요? 무슨 기능인지 알 수 없어요.
+
+Press “{name}” in {app}?
+“{name}” 키를 {app}에서 누를까요?
+
+Their picture, or the names in them, go to {name}. Off, it asks in each task.
+화면 캡처나 이름은 {name}에 보내져요. 끄면 작업마다 물어봐요.
+
+See your windows without asking
+물어보지 않고 창 보기
+
+Let it work without asking at each step
+단계마다 묻지 않고 작업하게 하기
+
+It always asks before sending, buying, deleting, installing or signing in.
+보내기, 구매, 삭제, 설치, 로그인 전에는 항상 물어봐요.
+
+1 step
+1단계
+
+{many} steps
+{many}단계
+
+New chat
+새 채팅
+
+Chats
+채팅
+
+Esc to stop
+Esc로 중지
+
+Delete?
+삭제할까요?
+
+Delete chat
+채팅 삭제
+
+Wait until Lumbi finishes
+Lumbi가 끝낼 때까지 기다리세요
+
+There are no chats yet
+아직 채팅이 없어요
+
+Delete all chats
+모든 채팅 삭제
+
+Press again to delete them all
+한 번 더 누르면 모두 삭제돼요
+
+Your chats are kept on this PC. You can delete them from Lumbi's panel.
+채팅은 이 PC에 저장돼요. Lumbi 패널에서 삭제할 수 있어요.
+
+{before} steps before
+앞의 {before}단계
+
+Add to it, or change it
+추가하거나 바꾸세요
+
+I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
+같은 일을 계속 반복해서 멈췄어요. 다른 방법을 알려 주세요.
+
+you said something else
+다른 말씀을 하셨어요
+
+You add: “{words}”
+추가할 내용: “{words}”
+
+you took over
+직접 조작하셨어요
+
+there is none
+없어요
+
+the window
+그 창
+
+Waiting a moment
+잠시 기다리는 중
+
+Asking you
+확인 중
+
+Seeing which windows are open
+열린 창 확인 중
+
+Opening {name} on monitor {n}
+모니터 {n}에서 {name} 여는 중
+
+Bringing {app} to the front
+{app} 앞으로 가져오는 중
+
+Taking {app} to monitor {n}
+{app} 모니터 {n}으로 옮기는 중
+
+Putting {app} on the left half
+{app} 왼쪽 절반에 놓는 중
+
+Putting {app} on the right half
+{app} 오른쪽 절반에 놓는 중
+
+Putting {app} on the top half
+{app} 위쪽 절반에 놓는 중
+
+Putting {app} on the bottom half
+{app} 아래쪽 절반에 놓는 중
+
+Maximizing {app}
+{app} 최대화 중
+
+Restoring {app}
+{app} 복원 중
+
+Minimizing {app}
+{app} 최소화 중
+
+{place}, monitor {n}
+{place}, 모니터 {n}
+
+Looking at {app}
+{app} 보는 중
+
+Looking for “{words}”
+“{words}” 찾는 중
+
+Waiting for “{words}”
+“{words}” 기다리는 중
+
+Clicking in {app}
+{app}에서 클릭 중
+
+Opening the menu of “{what}”
+“{what}” 메뉴 여는 중
+
+Pointing at “{what}”
+“{what}” 가리키는 중
+
+Going to “{what}”
+“{what}” 이동 중
+
+Pressing “{what}” in {app}
+{app}에서 “{what}” 누르는 중
+
+Dragging “{name}” to “{to}”
+“{name}” 끌어서 “{to}”에 놓는 중
+
+Dragging in {app}
+{app}에서 끄는 중
+
+Writing “{text}”
+“{text}” 입력 중
+
+Pressing Enter
+Enter 누르는 중
+
+Pressing a key
+키 누르는 중
+
+Opening the search in {app}
+{app}에서 검색 여는 중
+
+Selecting it all
+전체 선택 중
+
+Copying it
+복사 중
+
+Cutting it
+잘라내는 중
+
+Pasting it
+붙여넣는 중
+
+Undoing it
+실행 취소 중
+
+Going to the address bar
+주소 표시줄로 이동 중
+
+Opening a tab
+탭 여는 중
+
+Changing tabs
+탭 전환 중
+
+Going back
+뒤로 가는 중
+
+Going forward
+앞으로 가는 중
+
+Changing the zoom
+확대/축소 변경 중
+
+Scrolling in {app}
+{app}에서 스크롤 중
+
+Sending it to {to}
+{to}에 보내는 중
+
+Going to {name}
+{name} 이동 중
+
+Closing {name}
+{name} 닫는 중
+
+Searching the web for “{words}”
+“{words}” 웹 검색 중
+
+Setting the volume
+볼륨 조절 중
+
+Setting the brightness
+밝기 조절 중
+
+Muting the sound
+소리 끄는 중
+
+Unmuting the sound
+소리 켜는 중
+
+Turning Do not disturb on
+방해 금지 켜는 중
+
+Turning Do not disturb off
+방해 금지 끄는 중
+
+Turning {what} on
+{what} 켜는 중
+
+Turning {what} off
+{what} 끄는 중
+
+Playing
+재생 중
+
+Pausing
+일시 정지 중
+
+Changing songs
+곡 바꾸는 중
+
+Taking a screenshot
+화면 캡처 중
+
+Locking the PC
+PC 잠그는 중
+
+Showing the desktop
+바탕 화면 표시 중
+
+Starting a timer
+타이머 시작 중
+
+Opening Windows' settings
+Windows 설정 여는 중
+
+it didn't come
+나타나지 않았어요
+
+not found
+찾지 못함
+
+it couldn't be done
+할 수 없었어요
+
+May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
+{app} 창을 봐도 될까요? 이 작업 동안 그 창의 화면이나 안의 이름이 {mind}에 보내져요. 괜찮으면 “한 번 허용”을 누르세요.
+
+Send this to {to} in {app}: “{holds}”?
+{app}에서 “{holds}”를 {to}에게 보낼까요?
+
+Press “{name}” in {app}, with this written: “{holds}”?
+{app}에서 “{holds}”라고 쓴 채로 “{name}”을 누를까요?
+
+Use a shortcut in {app}?
+{app}에서 바로 가기를 쓸까요?
+
+Turn the wheel over “{name}” in {app}? It may change what it is set to.
+{app}의 “{name}” 위에서 휠을 돌릴까요? 설정된 값이 바뀔 수 있어요.
+
+Drag “{name}” to “{to}” in {app}?
+{app}에서 “{name}”을 “{to}”로 끌까요?
+
+Drag that in {app}? It says it is for this: {what}.
+{app}에서 그것을 끌까요? 이것을 위한 것이라고 해요: {what}.
+
+Click there in {app}? It says it is this: {what}.
+{app}에서 거기를 클릭할까요? 이것이라고 나와 있어요: {what}.
+
+I'll be there in 5 minutes
+5분 뒤에 도착할게요.
+
+Message @Ana
+@Ana에게 메시지
+
+Friends
+친구
+
+open Discord on monitor 2, find Ana and tell her: {message}
+모니터 2에서 Discord를 열고, Ana를 찾아서 이렇게 전해요: {message}
+
+Open Discord
+Discord 열기
+
+Take it to monitor 2
+모니터 2로 옮기기
+
+Find Ana
+Ana 찾기
+
+Write the message
+메시지 쓰기
+
+Discord is on monitor 2, and I've told Ana.
+Discord는 모니터 2에 있고, Ana에게 전했어요.
+
+You took over, so I've paused.
+직접 조작하셔서 멈췄어요.
+
+# ---- What is new in a version
+
+What's new in lumbak {version}
+lumbak {version} 새 기능
+
+What's new
+새 기능
+
+What this version brings, and all that has changed.
+이 버전의 새 기능과 바뀐 모든 내용이에요.
+
+See
+보기
+
+Highlights
+주요 내용
+
+All changes
+모든 변경 사항
+
+Got it
+확인
+
+See it in Settings
+설정에서 보기
+
+See it on GitHub
+GitHub에서 보기
+
+Passwords
+비밀번호
+
+Your Bitwarden, in the quick settings
+빠른 설정에 있는 Bitwarden
+
+Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
+사용자, 비밀번호, 코드를 찾아 복사하고, 강력한 새 비밀번호를 만들어요. Windows Hello로 열리고, 카드로 화면에 남아 있을 수 있어요.
+
+All your windows at a glance, with Win + Tab
+Win + Tab으로 모든 창을 한눈에
+
+Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
+창이 각자 자리로 날아가요. 입력해서 원하는 창을 찾거나 다른 데스크톱으로 가세요. 모두 아래에 작게 나와요.
+
+New mail tells you who and what
+새 메일에서 보낸 사람과 내용을 알려 줘요
+
+Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
+알림에서 읽거나 보관하거나 삭제할 수 있어요. 로그인 코드가 있으면 작업 표시줄에 크게 보이고, 복사 버튼도 있어요.
+
+Eleven new templates for the Start menu
+시작 메뉴용 새 템플릿 11개
+
+From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
+좁은 열부터 화면 너비만큼 넓은 것까지 있어요. 앱을 끌어서 순서를 정하고, 하나를 다른 앱 위에 올려 폴더를 만드세요.
+
+What is left of each of your AI plans
+각 AI 요금제의 남은 양
+
+Connect the AIs you use on a page of their own, with more than one account of each if you have them.
+쓰는 AI를 각자의 페이지에서 연결하세요. 계정이 여럿이면 각각 연결할 수 있어요.
+
+Yours from the first minute
+처음부터 내 것
+
+The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
+Windows 작업 표시줄에 고정된 앱이 같은 순서로 함께 와요. 파일과 폴더도 고정할 수 있고, 설정을 파일로 다른 PC에 옮길 수 있어요.
+
+Bookshop
+서점
+
+Town library
+시립 도서관
+
+Master password
+마스터 비밀번호
+
+Open with Windows Hello
+Windows Hello로 열기
+
+Search
+검색
+
+Password copied
+비밀번호를 복사했어요
+
+Password
+비밀번호
+
+Code
+코드
+
+lumbak is not affiliated with Bitwarden.
+lumbak은 Bitwarden과 관련이 없어요.
+
+Trip to Lisbon
+리스본 여행
+
+Meeting notes
+회의 메모
+
+Budget
+예산
+
+Desktop {number}
+데스크톱 {number}
+
+2 new messages
+새 메일 2개
+
+Lunch on Friday?
+금요일에 점심 먹을래요?
+
+Your sign-in code
+로그인 코드
+
+Travel
+여행
+
+Photos
+사진
+
+Personal
+개인
+
+72% left
+72% 남음
+
+31% left
+31% 남음
+
+88% left
+88% 남음
+
+Camera
+카메라
+
+Maps
+지도
+
+New
+새로
+
+Improved
+개선됨
+
+Fixed
+수정됨
+
+Colors
+색
+
+The last option you changed made lumbak fail, so it has been undone
+마지막으로 바꾼 옵션 때문에 lumbak이 실패해서 되돌렸어요.
+
+Everything else is as you had it.
+나머지는 그대로예요.
+
+lumbak kept failing and has started with its basic options
+lumbak이 계속 실패해서 기본 옵션으로 시작했어요.
+
+Yours are still saved: they come back the next time it starts, unless you change something in Settings.
+설정은 그대로 저장돼 있어요. 설정에서 바꾸지 않으면 다음 시작 때 돌아와요.
+
+OK
+확인
+
+# ---- The settings' pages and their search
+
+The background, the accent, the corners and the font.
+배경, 강조색, 모서리, 글꼴이에요.
+
+Bar and apps
+작업 표시줄과 앱
+
+Where it is, when it shows and what is on it.
+위치, 표시 시점, 표시 내용이에요.
+
+How new ones come, and where they stay.
+새 항목이 나오는 방식과 머무는 곳이에요.
+
+Clock and tray
+시계와 트레이
+
+The time, the calendar and the status panel.
+시간, 달력, 상태 패널이에요.
+
+Menus and assistant
+메뉴와 도우미
+
+Results
+결과
+
+Enter opens the first one, Esc goes back.
+Enter는 첫 번째를 열고, Esc는 뒤로 가요.
+
+Search settings
+설정 검색
+
+Nothing by that name
+그 이름의 항목이 없어요
+
+Try another word.
+다른 단어로 검색해 보세요.
+
+Position
+위치
+
+Screens
+화면
+
+Tray
+트레이
+
+This look doesn't show the music on the bar.
+이 스타일은 작업 표시줄에 음악을 표시하지 않아요.
+
+Show new ones
+새 알림 표시
+
+They come out of the bar for a few seconds.
+몇 초 동안 작업 표시줄에서 나와요.
+
+Over full-screen apps too
+전체 화면 앱 위에도
+
+With this look, new ones come as Windows' own banners.
+이 스타일에서는 새 알림이 Windows 배너로 나와요.
+
+Where they are
+보관 위치
+
+When the PC starts
+PC를 켤 때
+
+Bring back the apps you had open
+열려 있던 앱 되살리기
+
+It asks you first. Only which apps and where they were is saved.
+먼저 물어봐요. 어떤 앱이었는지와 위치만 저장돼요.
+
+General
+일반
+
+Version and updates
+버전 및 업데이트
+
+Win+N opens them there too.
+Win+N으로도 여기서 열 수 있어요.
+
+# ---- The mail, in the quick settings
+
+Your last messages and how many are unread.
+최근 메시지와 안 읽은 개수예요.
+
+Mail
+메일
+
+Mailboxes
+메일함
+
+Add a mailbox
+메일함 추가
+
+No date
+날짜 없음
+
+(No subject)
+(제목 없음)
+
+Today
+오늘
+
+Password refused. Click here to paste a new one.
+비밀번호가 거부됐어요. 여기를 클릭해 새 비밀번호를 붙여넣으세요.
+
+Last read at {time}
+마지막 읽기: {time}
+
+Not read yet
+아직 읽지 않음
+
+That isn't a whole address. Write it like name@example.com.
+완전한 주소가 아니에요. name@example.com처럼 입력하세요.
+
+That isn't the name of a server. Write it like imap.example.com.
+서버 이름이 아니에요. imap.example.com처럼 입력하세요.
+
+Outlook, Hotmail and Microsoft 365 can't be added yet: they only let in programs registered with Microsoft.
+Outlook, Hotmail, Microsoft 365는 아직 추가할 수 없어요. Microsoft에 등록된 프로그램만 허용해요.
+
+Microsoft wants you to sign in again. Click here.
+Microsoft가 다시 로그인을 요청해요. 여기를 클릭하세요.
+
+The sign-in with Microsoft is over. Sign in again.
+Microsoft 로그인이 끝났어요. 다시 로그인하세요.
+
+Microsoft gave no permission. If you didn't say no, your organization may have to approve lumbak first.
+Microsoft가 허가하지 않았어요. 거부하지 않으셨다면 조직에서 lumbak을 먼저 승인해야 할 수도 있어요.
+
+The mailbox didn't open. Check that IMAP is on in it, and that you signed in with this same address.
+메일함이 열리지 않았어요. IMAP이 켜져 있는지, 이 주소로 로그인했는지 확인하세요.
+
+You sign in on Microsoft's page, in your browser. First turn on IMAP in Outlook on the web: Settings > Mail > Forwarding and IMAP.
+브라우저에서 Microsoft 페이지로 로그인하세요. 먼저 웹 Outlook에서 IMAP을 켜세요: 설정 > 메일 > 전달 및 IMAP.
+
+You sign in on Microsoft's page, in your browser. Your organization may have to approve lumbak first.
+브라우저에서 Microsoft 페이지로 로그인하세요. 조직에서 lumbak을 먼저 승인해야 할 수도 있어요.
+
+Sign in with Microsoft
+Microsoft로 로그인
+
+Waiting for Microsoft…
+Microsoft 기다리는 중…
+
+Done. You can close this page and go back to lumbak.
+완료했어요. 이 페이지를 닫고 lumbak으로 돌아가세요.
+
+Microsoft didn't let lumbak in. Close this page and go back to lumbak to see why.
+Microsoft가 lumbak의 접속을 허용하지 않았어요. 이 페이지를 닫고 lumbak에서 이유를 확인하세요.
+
+lumbak didn't find its server. Write it here: your provider's help has it, as IMAP.
+lumbak이 서버를 찾지 못했어요. 여기에 입력하세요: 제공업체 도움말에 IMAP 주소가 있어요.
+
+Its server doesn't answer. Check your connection and try again.
+서버가 응답하지 않아요. 연결을 확인하고 다시 시도하세요.
+
+The server couldn't prove who it is, so your password wasn't sent. Check its name, or try on another network.
+서버의 신원을 확인할 수 없어서 비밀번호를 보내지 않았어요. 서버 이름을 확인하거나 다른 네트워크에서 시도하세요.
+
+The address or the password was refused. Paste it again, or make a new one.
+주소나 비밀번호가 거부됐어요. 다시 붙여넣거나 새로 만드세요.
+
+Its server is busy. Try again in a few minutes.
+서버가 혼잡해요. 몇 분 후에 다시 시도하세요.
+
+Its server answered something lumbak doesn't understand. Try again later.
+서버가 lumbak이 이해하지 못하는 응답을 보냈어요. 나중에 다시 시도하세요.
+
+Windows didn't keep what opens the mailbox. Try again.
+Windows가 메일함을 여는 정보를 저장하지 못했어요. 다시 시도하세요.
+
+Unread
+안 읽음
+
+{} can't be read
+{}: 읽을 수 없어요
+
+{} mailboxes can't be read
+메일함 {}개: 읽을 수 없어요
+
+You have read them all.
+모두 읽었어요.
+
+There are no messages.
+메시지가 없어요.
+
+And {more} more unread, on its page
+외 {more}개 안 읽음, 해당 페이지에서 확인
+
+Press again to take it away, and its password with it.
+한 번 더 누르면 제거되고 비밀번호도 함께 삭제돼요.
+
+Windows kept its password: delete it in Windows' Credential Manager.
+Windows가 비밀번호를 보관하고 있어요: Windows 자격 증명 관리자에서 삭제하세요.
+
+See your last messages here
+최근 메시지를 여기서 보세요
+
+lumbak only reads, and changes nothing. The password stays in Windows, on this PC.
+lumbak은 읽기만 하고 아무것도 바꾸지 않아요. 비밀번호는 이 PC의 Windows에 남아 있어요.
+
+Message
+메시지
+
+To {}
+받는 사람: {}
+
+Its server wouldn't do that. Do it in the mailbox's own page.
+서버가 이 작업을 허용하지 않아요. 메일함 페이지에서 직접 하세요.
+
+Attachments
+첨부 파일
+
+No name
+이름 없음
+
+Try again
+다시 시도
+
+The message is too long to tell all it has.
+메시지가 너무 길어서 전부 표시할 수 없어요.
+
+There is no text in this message that can be shown here.
+이 메시지에는 여기서 표시할 수 있는 텍스트가 없어요.
+
+The message goes on, but no more of it is shown here.
+메시지는 계속되지만 여기서는 더 표시되지 않아요.
+
+This message isn't in the mailbox any more.
+이 메시지는 더 이상 메일함에 없어요.
+
+{name} asks for a password made only for lumbak. Create it on its page and paste it here.
+{name}: lumbak 전용 비밀번호가 필요해요. 페이지에서 만들어 여기에 붙여넣으세요.
+
+It is your usual {name} password. First let other programs read your mail: its page says how.
+평소 쓰던 {name} 비밀번호예요. 먼저 다른 프로그램이 메일을 읽도록 허용하세요: 페이지에 방법이 나와 있어요.
+
+Open the page again
+페이지 다시 열기
+
+Open the {name} page
+{name} 페이지 열기
+
+lumbak will look for its server.
+lumbak이 서버를 찾을게요.
+
+Connecting…
+연결 중…
+
+Your e-mail address
+이메일 주소
+
+Its server, like imap.example.com
+서버 주소, 예: imap.example.com
+
+Paste the password here
+여기에 비밀번호를 붙여넣으세요
+
+Font
+글꼴
+
+Of the bar, its panels and these settings. Segoe UI is Windows' own.
+작업 표시줄, 패널, 이 설정에 쓰여요. Segoe UI는 Windows 기본 글꼴이에요.
+
+Theme
+테마
+
+Darkness
+어두움
+
+What it shows
+표시 내용
+
+The first is the theme's own.
+첫 번째는 테마 자체의 것이에요.
+
+Unlock the taskbar
+작업 표시줄 잠금 해제
+
+Choose
+고르기
+
+Weak signal
+약한 신호
+
+Good signal
+좋은 신호
+
+Excellent signal
+매우 좋은 신호
+
+No Internet
+인터넷 없음
+
+Nothing connected
+연결된 것 없음
+
+{first}, {second} and {more} more
+{first}, {second} 외 {more}개
+
+charging
+충전 중
+
+plugged in
+연결됨
+
+Nothing new
+새 항목 없음
+
+1 note
+메모 1개
+
+{many} notes
+메모 {many}개
+
+# ---- What a wide tile says under its name: switches and Windows' pages
+
+On · only alarms and priority
+켜짐 · 알람과 우선순위만
+
+Off · all notifications show
+꺼짐 · 모든 알림 표시
+
+Hides notification pop-ups
+알림 팝업을 숨겨요
+
+Fewer alerts
+알림 줄이기
+
+On · Windows and apps in dark
+켜짐 · Windows와 앱이 어둡게
+
+Off · Windows and apps in light
+꺼짐 · Windows와 앱이 밝게
+
+Dark colours for Windows and apps
+Windows와 앱에 어두운 색 적용
+
+Dark colours
+어두운 색
+
+On · the screen stays on
+켜짐 · 화면이 꺼지지 않아요
+
+Off · sleeps as usual
+꺼짐 · 평소처럼 절전
+
+Warmer colours, easier at night
+따뜻한 색으로, 밤에 편하게
+
+Warm colours
+따뜻한 색
+
+Makes the battery last longer
+배터리를 더 오래 써요
+
+Uses less
+적게 써요
+
+{n}% battery · saves power
+배터리 {n}% · 절전 중
+
+Turns Wi-Fi and Bluetooth off
+Wi-Fi와 Bluetooth를 꺼요
+
+Radios off
+무선 끄기
+
+Shares your Internet over Wi-Fi
+Wi-Fi로 인터넷을 공유해요
+
+For sharing
+공유용
+
+Part of the screen · Win+Shift+S
+화면 일부 · Win+Shift+S
+
+Click a colour, copy its code
+색을 클릭하면 코드가 복사돼요
+
+Copies code
+코드 복사
+
+Your screen on a TV · Win+K
+TV에 화면 표시 · Win+K
+
+Duplicate or extend · Win+P
+복제 또는 확장 · Win+P
+
+Text size, contrast, zoom · Win+U
+글자 크기, 대비, 확대 · Win+U
+
+Text, zoom
+글자, 확대
+
+Live captions · Win+Ctrl+L
+실시간 자막 · Win+Ctrl+L
+
+Send to your phone and nearby PCs
+휴대폰과 근처 PC로 보내기
+
+To nearby PCs
+근처 PC
+
+Liquid bends what is behind at its edges and glows with its colors.
+리퀴드는 가장자리에서 뒤의 것을 휘게 하고 색으로 빛나요.
+
+Light that follows the mouse
+마우스를 따라가는 빛
+
+With Liquid, the edge also shines where you point.
+리퀴드에서는 가리키는 곳의 가장자리도 빛나요.
+
+Edit the menu
+메뉴 편집
+
+Apps
+앱
+
+Files
+파일
+
+Memory, disk
+메모리, 디스크
+
+As you left it
+마지막 상태대로
+
+lumbak's own menu
+lumbak 기본 메뉴
+
+Apps, calendar and music
+앱, 달력, 음악
+
+Your apps and the day
+내 앱과 오늘
+
+All apps, files and folders
+모든 앱, 파일, 폴더
+
+Calendar, to do and notifications
+달력, 할 일, 알림
+
+To do, files and folders
+할 일, 파일, 폴더
+
+A timer, to do and music
+타이머, 할 일, 음악
+
+Music and volume
+음악과 볼륨
+
+Load, volume, disk and peripherals
+부하, 볼륨, 디스크, 주변 기기
+
+AI usage, load and files
+AI 사용량, 부하, 파일
+
+Compact
+간결하게
+
+Column
+열
+
+Launcher
+실행기
+
+Planner
+일정표
+
+Study
+학습
+
+Games
+게임
+
+Dashboard
+한눈에 보기
+
+Panorama
+파노라마
+
+Your apps and nothing else
+내 앱만
+
+Small: apps, the day and the week
+작게: 앱, 하루, 한 주
+
+Narrow, with all the apps in a list
+좁게, 모든 앱을 목록으로
+
+All the apps, side by side
+모든 앱을 나란히
+
+Recent files and your folders
+최근 파일과 폴더
+
+The month, to do and notifications
+이번 달, 할 일, 알림
+
+A timer, to do and your files
+타이머, 할 일, 파일
+
+The song and how loud each app is
+곡과 앱별 볼륨
+
+Load, volume and peripherals
+부하, 볼륨, 주변 기기
+
+Wide, with a bit of everything
+넓게, 이것저것 조금씩
+
+Low and very wide
+낮고 아주 넓게
+
+Blur
+흐림
+
+How blurred what is behind looks.
+뒤에 보이는 것이 얼마나 흐린지 정해요.
+
+Esc or the right button leaves it.
+Esc나 오른쪽 버튼으로 나가요.
+
+Edit quick settings
+빠른 설정 편집
+
+Next message
+다음 메시지
+
+Previous message
+이전 메시지
+
+Mark as read
+읽음으로 표시
+
+Mark as unread
+읽지 않음으로 표시
+
+Archive
+보관
+
+# ---- What came later
+
+1 notification
+알림 1개
+
+On
+켜짐
+
+Off
+꺼짐
+
+No providers
+제공자 없음
+
+None found
+찾은 것 없음
+
+The master password isn't kept: it is only asked for to open your vault.
+마스터 비밀번호는 저장되지 않아요. 보관함을 열 때만 물어봐요.
+
+If at work you open Bitwarden with your company's account, like Microsoft's (SSO).
+직장에서 Microsoft 같은 회사 계정(SSO)으로 Bitwarden을 여신다면 이렇게 하세요.
+
+Sign in with your company
+회사 계정으로 로그인
+
+Bitwarden wants you to sign in again. Until then your passwords go on opening here, as they were.
+Bitwarden이 다시 로그인을 요청해요. 그때까지 비밀번호는 지금처럼 여기서 열 수 있어요.
+
+Signing in…
+로그인 중…
+
+Your company let you in. Your vault is being brought.
+회사에서 로그인이 허용됐어요. 보관함을 가져오는 중이에요.
+
+Go on in your browser
+브라우저에서 계속하기
+
+Sign in there with your company's account. When you finish, this goes on by itself. If you close it, it waits for you.
+그곳에서 회사 계정으로 로그인하세요. 끝나면 자동으로 이어져요. 닫으면 기다려요.
+
+Opening…
+여는 중…
+
+Yes, it was me
+네, 저예요
+
+Your company let you in. Now your master password, which opens the vault. It isn't kept or sent.
+회사에서 로그인이 허용됐어요. 이제 보관함을 여는 마스터 비밀번호를 입력하세요. 저장하거나 보내지 않아요.
+
+This is longer than Bitwarden takes.
+Bitwarden이 받을 수 있는 것보다 길어요.
+
+It needs a name.
+이름이 필요해요.
+
+That's more than can be kept in one. Take some away.
+하나에 담을 수 있는 양을 넘었어요. 일부를 빼세요.
+
+No codes come out of this. Paste the key, or the address that starts with otpauth://
+이것으로는 코드가 나오지 않아요. 키 또는 otpauth://로 시작하는 주소를 붙여넣으세요.
+
+Write the month as a number, from 1 to 12.
+월은 1부터 12까지 숫자로 입력하세요.
+
+Leave without saving? What you changed will be lost.
+저장하지 않고 나갈까요? 바꾼 내용이 사라져요.
+
+Leave without saving? What you wrote will be lost.
+저장하지 않고 나갈까요? 입력한 내용이 사라져요.
+
+This was changed somewhere else too, so nothing was saved yet. Both changes are together here: look at them and save.
+다른 곳에서도 바뀌어서 아직 아무것도 저장되지 않았어요. 두 변경 내용이 여기 함께 있어요. 확인하고 저장하세요.
+
+This was changed somewhere else too, so nothing was saved yet. Under each field is what Bitwarden has now. Save to keep yours.
+다른 곳에서도 바뀌어서 아직 아무것도 저장되지 않았어요. 각 항목 아래에는 Bitwarden의 현재 값이 있어요. 저장하면 내 값으로 유지돼요.
+
+This isn't in your vault any more. You can save what you wrote as a new one.
+이 항목은 더 이상 보관함에 없어요. 입력한 내용을 새 항목으로 저장할 수 있어요.
+
+This one asks for the master password again.
+이 항목은 마스터 비밀번호를 다시 요구해요.
+
+Bitwarden doesn't answer, so nothing was saved. What you wrote stays here: try again.
+Bitwarden이 응답하지 않아 아무것도 저장되지 않았어요. 입력한 내용은 여기 남아 있어요. 다시 시도하세요.
+
+Bitwarden asks to wait a minute, and nothing was saved. What you wrote stays here.
+Bitwarden이 1분 기다려 달라고 해서 아무것도 저장되지 않았어요. 입력한 내용은 여기 남아 있어요.
+
+Your vault is about to lock, and what isn't saved goes with it.
+보관함이 곧 잠겨요. 저장하지 않은 내용은 함께 사라져요.
+
+Don't save
+저장 안 함
+
+Keep writing
+계속 입력
+
+Save as new
+새 항목으로 저장
+
+Save
+저장
+
+Use that one
+그것 사용
+
+The websites changed in Bitwarden too
+Bitwarden에서도 웹사이트가 바뀌었어요
+
+These changed in Bitwarden too
+Bitwarden에서도 이것들이 바뀌었어요
+
+In Bitwarden it's now another one
+Bitwarden에서는 이제 다른 항목이에요
+
+In Bitwarden it's now empty
+Bitwarden에서는 이제 비어 있어요
+
+In Bitwarden now: 
+Bitwarden 현재 값:
+
+One made for you
+맞춤 생성
+
+Name
+이름
+
+Its key, or an otpauth:// address
+키 또는 otpauth:// 주소
+
+Website
+웹사이트
+
+Add a website
+웹사이트 추가
+
+What it is called
+이름
+
+What it says
+내용
+
+Add a field
+필드 추가
+
+Text
+텍스트
+
+Yes or no
+예/아니요
+
+No folder
+폴더 없음
+
+Favourite
+즐겨찾기
+
+Ask for the master password again
+마스터 비밀번호 다시 묻기
+
+Field
+필드
+
+Longer
+더 길게
+
+Shorter
+더 짧게
+
+One more
+하나 더
+
+One less
+하나 줄이기
+
+Passphrase
+암호 문구
+
+Username
+사용자 이름
+
+Write your address, and each site gets one of its own that still reaches you.
+주소를 입력하면 사이트마다 별도 주소가 생기고, 여전히 메일을 받을 수 있어요.
+
+Write a domain of yours that takes the mail of any name.
+모든 이름의 메일을 받는 내 도메인을 입력하세요.
+
+Windows gives nothing random now. Try again.
+지금은 Windows가 임의 값을 주지 않아요. 다시 시도하세요.
+
+Another one
+다른 값
+
+Digits, at least
+숫자 최소 개수
+
+Symbols, at least
+기호 최소 개수
+
+Leave out 0 O 1 l I
+0 O 1 l I 제외
+
+Words
+단어
+
+Capitals
+대문자
+
+A digit in it
+숫자 포함
+
+A word
+단어
+
+Your e-mail
+내 이메일
+
+Your domain
+내 도메인
+
+Digits after it
+뒤에 숫자
+
+Weak: make it longer
+약함: 더 길게 만드세요
+
+Fair: longer is better
+보통: 길수록 좋아요
+
+Strong
+강함
+
+Very strong
+매우 강함
+
+Cut
+잘라내기
+
+Paste
+붙여넣기
+
+Select all
+모두 선택
+
+Show
+표시
+
+Make a password…
+비밀번호 만들기…
+
+Remove this website
+이 웹사이트 제거
+
+Remove this field
+이 필드 제거
+
+Copy user
+사용자 이름 복사
+
+Copy password
+비밀번호 복사
+
+Copy code
+코드 복사
+
+Copy “
+“
+
+”
+” 복사
+
+Copy notes
+메모 복사
+
+Take out of the bin
+휴지통에서 꺼내기
+
+Edit
+편집
+
+Take out of favourites
+즐겨찾기에서 빼기
+
+Add to favourites
+즐겨찾기에 추가
+
+Move to a folder…
+폴더로 이동…
+
+Move to the bin
+휴지통으로 이동
+
+Open the website
+웹사이트 열기
+
+Open 
+열기:
+
+Show details
+자세히 보기
+
+In the bin
+휴지통에 있음
+
+Back from the bin
+휴지통에서 복원됨
+
+Moved
+이동됨
+
+In your favourites
+즐겨찾기에 있음
+
+Not a favourite any more
+더 이상 즐겨찾기가 아님
+
+Folder made
+폴더 만듦
+
+Folder renamed
+폴더 이름 변경됨
+
+Login
+로그인
+
+Card
+카드
+
+Identity
+신원
+
+Note
+메모
+
+Create
+만들기
+
+New folder
+새 폴더
+
+Its passkey stays as it is. Only your browser can use it.
+패스키는 그대로 유지돼요. 브라우저만 쓸 수 있어요.
+
+It has a file, which stays as it is. Open it in Bitwarden.
+파일이 하나 있어요. 그대로 유지돼요. Bitwarden에서 여세요.
+
+It has {n} files, which stay as they are. Open them in Bitwarden.
+파일 {n}개가 있어요. 그대로 유지돼요. Bitwarden에서 여세요.
+
+Some of its fields can only be changed in Bitwarden. They stay as they are.
+일부 필드는 Bitwarden에서만 바꿀 수 있어요. 그대로 유지돼요.
+
+Bin ({many})
+휴지통 ({many})
+
+It is in the bin. To delete it for good, or to empty the bin, go to Bitwarden's app or website.
+휴지통에 있어요. 완전히 삭제하거나 휴지통을 비우려면 Bitwarden 앱이나 웹으로 가세요.
+
+SSH keys are made and changed in Bitwarden's app or website.
+SSH 키는 Bitwarden 앱이나 웹에서 만들고 바꿔요.
+
+Bitwarden keeps this one in a newer way. It can be changed in its app or website.
+Bitwarden은 이 항목을 새 방식으로 보관해요. 앱이나 웹에서 바꿀 수 있어요.
+
+Your organisation lets you see it, but not change it.
+조직에서 볼 수만 허용했어요. 바꿀 수는 없어요.
+
+It has something lumbak doesn't know how to keep, so it isn't changed here. Use Bitwarden's app or website.
+lumbak이 보관할 수 없는 내용이 있어서 여기서는 바꾸지 않아요. Bitwarden 앱이나 웹을 쓰세요.
+
+Take it out of the bin
+휴지통에서 꺼내기
+
+Search by name, user or website
+이름, 사용자, 웹사이트로 검색
+
+Your server, like vault.example.com
+서버 주소, 예: vault.example.com
+
+The code
+코드
+
+Your domain, like example.com
+도메인, 예: example.com
+
+The address or the master password isn't that one.
+주소나 마스터 비밀번호가 맞지 않아요.
+
+That's not it
+아니에요
+
+That isn't the name of a server. Write it like vault.example.com.
+서버 이름이 아니에요. vault.example.com처럼 입력하세요.
+
+Bitwarden doesn't answer. Check your connection and try again.
+Bitwarden이 응답하지 않아요. 연결을 확인하고 다시 시도하세요.
+
+Bitwarden asks to wait a minute.
+Bitwarden이 1분 기다려 달라고 해요.
+
+Bitwarden has changed something. Your copy still opens; look for an update of lumbak.
+Bitwarden이 무언가를 바꿨어요. 현재 사본은 계속 열려요. lumbak 업데이트를 확인하세요.
+
+Bitwarden has changed something. Look for an update of lumbak.
+Bitwarden이 무언가를 바꿨어요. lumbak 업데이트를 확인하세요.
+
+This account has no master password, and without it lumbak can't open the vault. If you can set one on Bitwarden's page, do it and try again.
+이 계정에는 마스터 비밀번호가 없어서, 없으면 lumbak이 보관함을 열 수 없어요. Bitwarden 페이지에서 설정할 수 있으면 설정하고 다시 시도하세요.
+
+This account has no master password: it opens on the devices your company trusts, and lumbak can't open those yet.
+이 계정에는 마스터 비밀번호가 없어요: 회사가 신뢰하는 기기에서만 열리며, lumbak은 아직 열 수 없어요.
+
+This account has no master password: your company keeps its key (Key Connector), and lumbak can't open those yet.
+이 계정에는 마스터 비밀번호가 없어요: 회사가 키(Key Connector)를 보관하며, lumbak은 아직 열 수 없어요.
+
+This account isn't signed in to with a password, but through your company.
+이 계정은 비밀번호가 아니라 회사를 통해 로그인해요.
+
+On your company's page you signed in with another account. Try again with this one.
+회사 페이지에서 다른 계정으로 로그인하셨어요. 이 계정으로 다시 시도하세요.
+
+Your company's page didn't let lumbak in. Try again, or ask whoever runs your Bitwarden.
+회사 페이지가 lumbak의 접속을 허용하지 않았어요. 다시 시도하거나 Bitwarden을 관리하는 분께 문의하세요.
+
+Too long went by, and it isn't waited for any more. Start again.
+시간이 너무 지나서 더 이상 기다리지 않아요. 다시 시작하세요.
+
+Other programs have what the browser comes back by (ports 8065 to 8070). Close one of them and try again.
+다른 프로그램이 브라우저가 돌아오는 포트(8065~8070)를 쓰고 있어요. 하나를 닫고 다시 시도하세요.
+
+Windows Hello wasn't turned on. You can try again.
+Windows Hello가 켜지지 않았어요. 다시 시도할 수 있어요.
+
+Bitwarden no longer protects your password as it did. If you changed your account's security yourself, write it again to go on. If not, don't.
+Bitwarden이 비밀번호를 예전처럼 보호하지 않아요. 계정 보안을 직접 바꾸셨다면 계속하려면 다시 입력하세요. 아니라면 입력하지 마세요.
+
+Windows Hello didn't open it. Write your master password.
+Windows Hello로 열리지 않았어요. 마스터 비밀번호를 입력하세요.
+
+What is kept on this PC doesn't open. Forget it and connect it again.
+이 PC에 저장된 것이 열리지 않아요. 잊고 다시 연결하세요.
+
+That account is here already. Go back and open it.
+그 계정은 이미 있어요. 뒤로 가서 여세요.
+
+Windows doesn't tell lumbak yet when it locks, so nothing is opened. Try again in a moment.
+Windows가 잠금 시점을 아직 lumbak에 알려 주지 않아 아무것도 열리지 않았어요. 잠시 후 다시 시도하세요.
+
+This was changed somewhere else, so nothing was saved. Look at it as it is now.
+다른 곳에서 바뀌어서 아무것도 저장되지 않았어요. 지금 상태를 확인하세요.
+
+This can't be edited here. Nothing was changed.
+여기서는 편집할 수 없어요. 아무것도 바뀌지 않았어요.
+
+Bitwarden doesn't take it like this. Nothing was saved.
+Bitwarden이 이 형식을 받지 않아요. 아무것도 저장되지 않았어요.
+
+This isn't in your vault any more.
+이 항목은 더 이상 보관함에 없어요.
+
+Bitwarden didn't answer, and it may be saved or not. Save it again when there is a connection.
+Bitwarden이 응답하지 않아서 저장됐을 수도, 아닐 수도 있어요. 연결되면 다시 저장하세요.
+
+Bitwarden wants you to sign in again first.
+Bitwarden이 먼저 다시 로그인하라고 해요.
+
+Write your master password first.
+먼저 마스터 비밀번호를 입력하세요.
+
+today
+오늘
+
+yesterday
+어제
+
+As it was {day}, {time}
+{day} {time} 기준
+
+Updated {day}, {time}
+{day} {time}에 업데이트됨
+
+Cardholder
+카드 소유자
+
+User
+사용자
+
+Code key
+코드 키
+
+Number
+번호
+
+Expiry month
+만료 월
+
+Expiry year
+만료 연도
+
+Security code
+보안 코드
+
+Brand
+브랜드
+
+First name
+이름
+
+Middle name
+중간 이름
+
+Last name
+성
+
+Company
+회사
+
+E-mail
+이메일
+
+Phone
+전화
+
+Address
+주소
+
+Address 2
+주소 2
+
+Address 3
+주소 3
+
+City
+도시
+
+State
+주/도
+
+Postal code
+우편번호
+
+Country
+국가
+
+Social security number
+사회보장번호
+
+Passport number
+여권 번호
+
+Licence number
+면허 번호
+
+Private key
+개인 키
+
+Public key
+공개 키
+
+Fingerprint
+지문
+
+User copied
+사용자 이름을 복사했어요
+
+Code copied
+코드를 복사했어요
+
+Updating…
+업데이트 중…
+
+{name} is locked
+{name}: 잠겨 있어요
+
+Sign in to {name} again
+{name}에 다시 로그인하세요
+
+Open it with Windows Hello next time?
+다음번에 Windows Hello로 열까요?
+
+Not now
+나중에
+
+There is nothing in it.
+아무것도 없어요.
+
+There is nothing here.
+여기에는 아무것도 없어요.
+
+Nothing is found.
+찾은 것이 없어요.
+
+New “{query}”
+“{query}” 만들기
+
+Used lately
+최근 사용
+
+Favourites
+즐겨찾기
+
+Can't be read here
+여기서는 읽을 수 없어요
+
+Find and copy your passwords here
+여기서 비밀번호를 찾아 복사하세요
+
+Your vault only changes when you press Save.
+보관함은 저장을 눌러야만 바뀌어요.
+
+lumbak can't do your second step. Use your API key: it is on Bitwarden's page, in Settings, Security, Keys.
+lumbak은 2단계 인증을 처리할 수 없어요. API 키를 쓰세요: Bitwarden 페이지의 설정 > 보안 > 키에 있어요.
+
+We've asked Bitwarden to mail you a code.
+Bitwarden에 이메일로 코드를 보내 달라고 요청했어요.
+
+Bitwarden doesn't know this PC yet and has mailed you a code.
+Bitwarden이 아직 이 PC를 몰라서 이메일로 코드를 보냈어요.
+
+Touch your YubiKey.
+YubiKey를 터치하세요.
+
+Write the code of your authenticator app.
+인증 앱의 코드를 입력하세요.
+
+Open Bitwarden's page
+Bitwarden 페이지 열기
+
+Looking…
+찾는 중…
+
+My server
+내 서버
+
+SSH key
+SSH 키
+
+It has a passkey, which only your browser can use.
+패스키가 있어요. 브라우저만 쓸 수 있어요.
+
+It has files, which you can open in Bitwarden.
+파일이 있어요. Bitwarden에서 열 수 있어요.
+
+Locked
+잠김
+
+Press again to forget it
+한 번 더 누르면 잊어요
+
+Forget it on this PC
+이 PC에서 잊기
+
+Connect another one
+다른 것 연결
+
+Logins
+로그인
+
+Cards
+카드
+
+Identities
+신원
+
+Keys
+키
+
+Bin
+휴지통
+
+Choose an entry to see it here.
+항목을 골라 여기서 보세요.
+
+Organisations
+조직
+
+Show or hide
+표시/숨김
+
+Make a password
+비밀번호 만들기
+
+New entry
+새 항목
+
+Update now
+지금 업데이트
+
+Your managers
+관리자
+
+Bigger or smaller
+크게 또는 작게
+
+Half done
+절반 완료
+
+New card
+새 카드
+
+New identity
+새 신원
+
+New login
+새 로그인
+
+Move to a folder
+폴더로 이동
+
+Make a new one
+새로 만들기
+
+API key
+API 키
+
+Available networks
+사용 가능한 네트워크
+
+Network settings
+네트워크 설정
+
+Bluetooth settings
+Bluetooth 설정
+
+Sound settings
+소리 설정
+
+Power settings
+전원 설정
+
+Quiet
+방해 금지
+
+Dark
+다크 모드
+
+Keep awake
+절전 방지
+
+Night light
+야간 조명
+
+Saver
+절전 모드
+
+Airplane
+비행기 모드
+
+Hotspot
+모바일 핫스팟
+
+Screenshot
+화면 캡처
+
+Pick colour
+색 고르기
+
+Cast
+전송
+
+Accessibility
+접근성
+
+Captions
+자막
+
+Sharing
+공유
+
+Efficiency
+효율 모드
+
+devices
+기기
+
+Volume mixer
+볼륨 믹서
+
+99+ unread
+99+ 안 읽음
+
+Copy the code
+코드 복사
+
+{is}. Also in the panel, with its pencil.
+{is}. 패널에서도 연필로 바꿀 수 있어요.
+
+Opens Windows' own panel.
+Windows 기본 패널을 열어요.
+
+Opens its Windows settings. Only with a battery.
+Windows 설정을 열어요. 배터리가 있을 때만 나와요.
+
+Opens its Windows settings. Only with Wi-Fi or Bluetooth.
+Windows 설정을 열어요. Wi-Fi나 Bluetooth가 있을 때만 나와요.
+
+Opens its Windows settings. Only with Wi-Fi.
+Windows 설정을 열어요. Wi-Fi가 있을 때만 나와요.
+
+Opens Windows' settings.
+Windows 설정을 열어요.
+
+Finds and copies the passwords of your Bitwarden.
+Bitwarden의 비밀번호를 찾아 복사해요.
+
+Wide tiles
+넓은 타일
+
+Sliders
+슬라이더
+
+Small tiles
+작은 타일
+
+Quick switches and shortcuts, four in a row.
+빠른 전환과 바로 가기, 한 줄에 네 개예요.
+
+Status panel
+상태 패널
+
+With Windows
+Windows와 함께
+
+Lock the passwords
+비밀번호 잠그기
+
+After this long unused. If Windows locks, always.
+이 시간 동안 사용하지 않으면. Windows가 잠기면 항상.
+
+What the bar is made of.
+작업 표시줄을 구성하는 요소예요.
+
+The bar is there when you sign in.
+로그인하면 작업 표시줄이 있어요.
+
+Width
+너비
+
+Shape and font
+모양과 글꼴
+
+Let Windows' Start and search rest
+Windows 시작과 검색은 쉬게 두기
+
+You use lumbak's: theirs give back the memory they hold.
+lumbak 것을 쓰세요. Windows 것은 쓰는 메모리를 계속 쥐고 있어요.
+
+Windows
+Windows
+
+Recent Items
+최근 항목
+
+Connect To
+연결 대상
+
+Start Search
+검색 시작
+
+by name
+이름순
+
+Downloads
+다운로드
+
+Videos
+비디오
+
+This PC
+이 PC
+
+Goes on from the bar
+작업 표시줄에서 이어서 해요
+
+improve
+개선
+
+What time
+몇 시
+
+What time does the first train leave?
+첫 기차는 몇 시에 출발해요?
+
+The first one leaves at 7:15,
+첫 기차는 7:15에 출발해요,
+
+ and there is another at 8.
+ 그리고 8시에 또 있어요.
+
+Turn the volume down and close Paint
+볼륨을 낮추고 그림판을 닫아요
+
+Yes, go ahead
+네, 진행하세요
+
+Done: it is closed.
+완료: 닫았어요.
+
+Goodbye
+Goodbye
+
+look for flights to Rome
+로마행 항공편 찾아 줘
+
+timer 5 min
+timer 5 min
+
+what can you do?
+뭘 할 수 있어요?
+
+next song
+다음 곡
+
+close Paint
+그림판 닫아 줘
+
+Switch between windows
+창 전환
+
+Copied: paste it anywhere.
+복사했어요: 원하는 곳에 붙여넣으세요.
+
+Windows didn't let it be copied.
+Windows가 복사를 허용하지 않았어요.
+
+Click on a colour
+색을 클릭하세요
+
+Del
+Del
+
+None
+없음
+
+Your company didn't let lumbak in. Close this page and go back to lumbak.
+회사에서 lumbak의 접속을 허용하지 않았어요. 이 페이지를 닫고 lumbak으로 돌아가세요.
+
+May ← Mayo
+5월
+
+Catalan
+카탈로니아어
+
+French
+프랑스어
+
+German
+독일어
+
+Italian
+이탈리아어
+
+Dutch
+네덜란드어
+
+Polish
+폴란드어
+
+Czech
+체코어
+
+Russian
+러시아어
+
+Ukrainian
+우크라이나어
+
+Turkish
+터키어
+
+Japanese
+일본어
+
+Korean
+한국어
+
+Chinese (Simplified)
+중국어(간체)
+
+Chinese (Traditional)
+중국어(번체)

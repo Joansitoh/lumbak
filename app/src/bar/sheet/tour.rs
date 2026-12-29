@@ -114,6 +114,7 @@ impl<'a> Plan<'a> {
         let here = |at: Shape| inside(&area, at.x, at.y);
         let local = |at: Shape| Shape { x: at.x - area.x, y: at.y - area.y, ..at };
         part.fills.extend(self.fills.extract_if(.., |(at, _)| here(*at)).map(|(at, tint)| (local(at), tint)));
+        part.desks.extend(self.desks.extract_if(.., |desk| here(desk.at)).map(|desk| desks::Laid { at: local(desk.at), ..desk }));
         part.over.extend(self.over.extract_if(.., |(at, _)| here(*at)).map(|(at, tint)| (local(at), tint)));
         part.words.extend(self.words.extract_if(.., |word| inside(&area, word.2, word.3)).map(|(pen, what, x, y, room)| (pen, what, x - area.x, y - area.y, room)));
         part.moving.extend(self.moving.extract_if(.., |m| here(m.at)).map(|m| Moving { at: local(m.at), ..m }));
@@ -134,7 +135,7 @@ impl Frame {
             back.visual().Children()?.InsertAtTop(leaf.back.visual())?;
             pieces.push((area, leaf));
         }
-        debug_assert!(plan.fills.is_empty() && plan.words.is_empty() && plan.over.is_empty() && plan.moving.is_empty() && plan.dots.is_empty());
+        debug_assert!(plan.fills.is_empty() && plan.desks.is_empty() && plan.words.is_empty() && plan.over.is_empty() && plan.moving.is_empty() && plan.dots.is_empty());
         let light = Light::new(painter, &back)?;
         Ok(Self { spots: plan.spots, back, pieces, light })
     }
@@ -149,7 +150,7 @@ impl Frame {
                 // In still mode even the switch and its ink must change at once.
                 let mut part = part;
                 part.ink();
-                if leaf.words != part.words || leaf.fills != part.fills || leaf.inked != part.inked || leaf.over != part.over ||
+                if leaf.words != part.words || !leaf.desks.iter().zip(&part.desks).all(|(desk, laid)| desk.shows(laid)) || leaf.fills != part.fills || leaf.inked != part.inked || leaf.over != part.over ||
                     leaf.plates.len() != part.moving.len() || leaf.dots.len() != part.dots.len() ||
                     leaf.dots.iter().zip(&part.dots).any(|((_, tint, _), dot)| *tint != dot.tint) {
                     let new = Leaf::made(painter, part, area.w, area.h)?;

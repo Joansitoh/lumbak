@@ -34,8 +34,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, GetKeyState, Relea
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 mod colour;
+mod desks;
 mod hint;
 mod icons;
+mod monitors;
 pub mod latest;
 pub mod moved;
 pub(super) mod languages;
@@ -343,6 +345,8 @@ struct Plan<'a> {
     texts: &'a [Text; 7],
     scale: f32,
     fills: Vec<(Shape, Color)>,
+    /// The small screens ([`desks`]).
+    desks: Vec<desks::Laid>,
     /// How, what, its top left corner and the room it has.
     words: Vec<(Pen, String, f32, f32, f32)>,
     /// Flags, by their languages. (`Leaf` doesn't keep them: beside each goes its name.)
@@ -385,7 +389,7 @@ struct Plan<'a> {
 
 impl<'a> Plan<'a> {
     fn new(texts: &'a [Text; 7], scale: f32) -> Self {
-        Plan { texts, scale, fills: Vec::new(), words: Vec::new(), flags: Vec::new(), over: Vec::new(), logos: Vec::new(), spots: Vec::new(), tips: Vec::new(), moving: Vec::new(), dots: Vec::new(), inked: Vec::new(), numbers: Vec::new(), news: None, update: None, usage: None, icons: None, picked: None, named: Vec::new(), section: String::new(), cards: Vec::new(), free: None, widgets: Vec::new(), doing: None }
+        Plan { texts, scale, fills: Vec::new(), desks: Vec::new(), words: Vec::new(), flags: Vec::new(), over: Vec::new(), logos: Vec::new(), spots: Vec::new(), tips: Vec::new(), moving: Vec::new(), dots: Vec::new(), inked: Vec::new(), numbers: Vec::new(), news: None, update: None, usage: None, icons: None, picked: None, named: Vec::new(), section: String::new(), cards: Vec::new(), free: None, widgets: Vec::new(), doing: None }
     }
 }
 
@@ -663,9 +667,7 @@ impl Plan<'_> {
             let at = Shape { x: x + (n % across) as f32 * (w + gap), y, w, h: high, r: self.px(14.0) };
             self.fill(at, RAISED);
             self.name(said, "", y, y + high);
-            let first = self.fills.len();
-            draw(self, *what, Shape { x: at.x + pad, y: y + pad, w: w - 2.0 * pad, h: pic, r: 0.0 });
-            self.fills[first..].iter_mut().for_each(|(_, tint)| tint.A = (tint.A as f32 * seen) as u8);
+            self.desk(to.look, seen, Shape { x: at.x + pad, y: y + pad, w: w - 2.0 * pad, h: pic, r: 0.0 }, |plan, at| draw(plan, *what, at));
             let plate = Shape { x: at.x + pad, y: y + pad + pic + pad, w: w - 2.0 * pad, h: name, r: name / 2.0 };
             if *lit {
                 self.moving.push(Moving { at: plate, opacity: seen, knob: false });
@@ -695,7 +697,7 @@ impl Plan<'_> {
                 let lit = *look == using;
                 self.name(name, "", top, top + card);
                 self.fill(at, if lit { Color { A: 70, ..accent::now() } } else { RAISED });
-                self.picture(*look, Shape { x: at.x + self.px(8.0), y: at.y + self.px(8.0), w: w - self.px(16.0), h: pic, r: 0.0 });
+                self.desk(*look, 1.0, Shape { x: at.x + self.px(8.0), y: at.y + self.px(8.0), w: w - self.px(16.0), h: pic, r: 0.0 }, |plan, at| plan.picture(*look, at));
                 let mid = at.y + self.px(8.0) + pic + (card - pic - self.px(8.0)) / 2.0;
                 self.word(Pen::Face, name, at.x + self.px(12.0), mid, f32::MAX)?;
                 if lit {
@@ -715,9 +717,12 @@ impl Plan<'_> {
         let s = self.scale;
         let px = |v: f32| (v * s).round();
         let mut block = |x: f32, y: f32, w: f32, h: f32, r: f32, tint: Color| self.fills.push((Shape { x: at.x + x, y: at.y + y, w, h, r }, tint));
-        // The desk, with a window on it.
-        block(0.0, 0.0, at.w, at.h, px(5.0), Color { A: 255, R: 44, G: 54, B: 84 });
-        block(px(14.0), px(10.0), (at.w * 0.44).round(), (at.h * 0.5).round(), px(3.0), Color { A: 26, ..WHITE });
+        // Two windows, the one in front with something in it.
+        block((at.w * 0.5).round(), px(18.0), (at.w * 0.36).round(), (at.h * 0.42).round(), px(3.0), Color { A: 34, ..WHITE });
+        block(px(14.0), px(10.0), (at.w * 0.44).round(), (at.h * 0.5).round(), px(3.0), Color { A: 72, ..WHITE });
+        for (y, wide, a) in [(15.0, 0.14, 190), (23.0, 0.36, 90), (29.0, 0.30, 90), (35.0, 0.20, 90)] {
+            block(px(20.0), px(y), (at.w * wide).round(), px(3.0), px(1.5), Color { A: a, ..WHITE });
+        }
         let light = Color { A: 215, ..WHITE };
         let span = |n: usize, size: f32| n as f32 * (size + px(3.0)) - px(3.0);
         // Dots for the apps, from `x` on: so many of them, so big and so round.
@@ -809,7 +814,6 @@ impl Plan<'_> {
     fn placed(&mut self, (edge, look): (Edge, settings::Look), at: Shape) {
         let s = self.scale;
         let px = |v: f32| (v * s).round();
-        self.fills.push((Shape { r: px(5.0), ..at }, Color { A: 255, R: 44, G: 54, B: 84 }));
         let ((long, deep), flat, base) = (edge.pair((at.w, at.h)), look.flat(), look == settings::Look::Base);
         // (As if it lay on the bottom, like the bar itself.)
         let mut block = |x: f32, y: f32, w: f32, h: f32, r: f32, tint: Color| {
@@ -843,7 +847,6 @@ impl Plan<'_> {
         let s = self.scale;
         let px = |v: f32| (v * s).round();
         let mut block = |x: f32, y: f32, w: f32, h: f32, r: f32, tint: Color| self.fills.push((Shape { x: at.x + x, y: at.y + y, w, h, r }, tint));
-        block(0.0, 0.0, at.w, at.h, px(5.0), Color { A: 255, R: 44, G: 54, B: 84 });
         let window = Color { A: 120, ..WHITE };
         // The panel, in the middle: how big it is, and what is on it.
         let mut panel = |w: f32, h: f32, r: f32, tint: Color| {
@@ -980,7 +983,6 @@ impl Plan<'_> {
         let s = self.scale;
         let px = |v: f32| (v * s).round();
         let mut block = |x: f32, y: f32, w: f32, h: f32, r: f32, tint: Color| self.fills.push((Shape { x: at.x + x, y: at.y + y, w, h, r }, tint));
-        block(0.0, 0.0, at.w, at.h, px(5.0), Color { A: 255, R: 44, G: 54, B: 84 });
         let (light, line) = (Color { A: 215, ..WHITE }, Color { A: 120, ..WHITE });
         // The menu: its field and the apps, `mid` its middle.
         let mut menu = |mid: f32, foot: f32, r: f32, tint: Color| {
@@ -1461,6 +1463,19 @@ impl Plan<'_> {
                         ours,
                     ),
                 ])?;
+                // (With one bar there is nothing to choose.)
+                let there = if chosen.screens == settings::Screens::All { monitors::places() } else { Vec::new() };
+                let end = if there.len() < 2 { end } else {
+                    let (one, awake) = (!chosen.notices_on.is_empty(), ours && chosen.pill_notifications);
+                    let first = there.iter().find(|p| (p.at.left, p.at.top) == (0, 0)).unwrap_or(&there[0]);
+                    let end = self.rows(x, end + self.px(14.0), inner, &[(
+                        say("Monitors", "Monitores"),
+                        say("The ones where new ones come out.", "En cuáles salen las nuevas."),
+                        Control::Words(&[(say("All", "Todos"), Some(with(&|s| s.notices_on.clear())), !one), (say("Only one", "Solo uno"), Some(if one { chosen.clone() } else { with(&|s| s.notices_on = first.id.clone()) }), one)]),
+                        awake,
+                    )])?;
+                    if one && awake { self.monitors(&there, chosen, x, end + self.px(14.0), inner)? } else { end }
+                };
                 if ours { end } else { self.note(say("With this look, new ones come as Windows' own banners.", "Con este estilo, las nuevas salen como avisos de Windows."), x, end, inner)? }
             }
             Tab::Clock => {
@@ -1690,6 +1705,7 @@ struct Leaf {
     /// (And how much of it is seen.)
     numbers: Vec<(Digits, f32)>,
     news: Option<News>,
+    desks: Vec<desks::Desk>,
     update: Option<updates::Card>,
     usage: Option<Usage>,
     /// Of the Icons page: where its icons go, and their pictures there (`Sheet::dress`).
@@ -1765,12 +1781,13 @@ impl Leaf {
             inside.InsertAtTop(number.visual())?;
             numbers.push((number, *seen));
         }
+        let desks = plan.desks.into_iter().map(|laid| desks::Desk::new(painter, laid, &back)).collect::<Result<_>>()?;
         let news = plan.news.map(|news| News::new(painter, news, &back)).transpose()?;
         let update = plan.update.map(|laid| updates::Card::new(painter, laid, texts, scale, &back)).transpose()?;
         let usage = plan.usage.map(|places| Usage::new(painter, places, texts, scale, &back)).transpose()?;
         let widgets = plan.widgets.into_iter().map(|card| widgets::Card::new(painter, card, &back)).collect::<Result<_>>()?;
         let cards = plan.cards.into_iter().map(|card| icons::Card::new(painter, card, &back)).collect::<Result<_>>()?;
-        Ok(Leaf { plates, dots, numbers, news, update, usage, icons: plan.icons, faces: None, cards, widgets, light, front, changed: [None, None], over: plan.over, flags: plan.flags, fills: plan.fills, words: plan.words, logos: plan.logos, inked: plan.inked, light_accent: accent::is_light(), spots: plan.spots, tips: plan.tips, back })
+        Ok(Leaf { plates, dots, numbers, news, desks, update, usage, icons: plan.icons, faces: None, cards, widgets, light, front, changed: [None, None], over: plan.over, flags: plan.flags, fills: plan.fills, words: plan.words, logos: plan.logos, inked: plan.inked, light_accent: accent::is_light(), spots: plan.spots, tips: plan.tips, back })
     }
 
     /// It is as `plan` says from now on, `high` px of it: what shows a choice goes to its place (at once under a slider
@@ -1786,7 +1803,7 @@ impl Leaf {
             }
         }
         // (With anything in another place it is another page.)
-        let rest = plan.logos == self.logos && plan.flags == self.flags;
+        let rest = plan.logos == self.logos && plan.flags == self.flags && plan.desks.len() == self.desks.len() && self.desks.iter().zip(&plan.desks).all(|(desk, laid)| desk.is(laid));
         let same = plan.fills == self.fills && plan.words == self.words && plan.inked == self.inked;
         let laid = plan.fills.iter().map(|f| f.0).eq(self.fills.iter().map(|f| f.0)) && moving.len() == self.plates.len() && plan.dots.len() == self.dots.len() && plan.numbers.len() == self.numbers.len();
         if rest && (same || laid) {
@@ -1817,6 +1834,9 @@ impl Leaf {
                     self.news = Some(new);
                     gone.push(Box::new(old));
                 }
+            }
+            for (desk, laid) in self.desks.iter_mut().zip(plan.desks) {
+                gone.extend(desk.tell(painter, laid)?.map(|was| Box::new(was) as Box<dyn Any>));
             }
             if let (Some(card), Some(laid)) = (&mut self.update, plan.update) {
                 gone.extend(card.tell(painter, laid, plan.texts)?);
@@ -3272,7 +3292,7 @@ mod tests {
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         let page = entries().iter().position(|e| e.tab == Tab::Notices).unwrap();
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let doing = Doing::new();
             let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
@@ -3405,7 +3425,7 @@ mod tests {
         let painter = Painter::new(&engine)?;
         let texts = [(19.0, 600), (13.0, 600), (13.0, 400), (GLYPH, 400), (12.0, 600), (13.0, 600), (13.0, 400)].map(|(size, weight)| Text::new(&painter, size, weight, WHITE).unwrap());
         let mut cut = Vec::new();
-        for (language, look) in Language::ALL.into_iter().flat_map(|l| [settings::Look::Islands, settings::Look::Base, settings::Look::Windows10, settings::Look::Windows81].map(|look| (l.0, look))) {
+        for (language, look) in crate::lang::measured().into_iter().flat_map(|l| [settings::Look::Islands, settings::Look::Base, settings::Look::Windows10, settings::Look::Windows81].map(|look| (l.0, look))) {
             crate::lang::choose(language);
             for entry in entries() {
                 let mut plan = Plan::new(&texts, 1.0);
@@ -3425,7 +3445,7 @@ mod tests {
                 }
                 for (pen, what, _, _, room) in &plan.words {
                     let wide = plan.wide(*pen, what)?;
-                    if wide > *room {
+                    if !crate::lang::fits(what, wide, *room) {
                         cut.push(format!("{} px in {room}: {what}", wide.round()));
                     }
                 }

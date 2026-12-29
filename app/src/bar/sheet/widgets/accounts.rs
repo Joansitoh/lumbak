@@ -472,7 +472,7 @@ mod tests {
     #[test]
     fn every_provider_is_the_users_or_can_be_added_and_its_box_fits() -> Result<()> {
         let _alone = crate::ai::alone();
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let chosen = off(&["claude_cli", "openrouter", "codex_local"]);
             let (parts, acts, words) = page(&chosen, &doing(|_| {}))?;
@@ -526,7 +526,7 @@ mod tests {
         assert_eq!(state(ai).split(' ').next_back(), Some("…9z8y"));
         // Its key goes with it, so it is asked for twice; an app is taken away at once.
         assert!(doing.remove(ai, &to).is_none());
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             for lumbi_ai in ["", "venice"] {
                 assert!(page(&Settings { lumbi_ai: lumbi_ai.into(), ..to.clone() }, &doing)?.1.contains(&Act::Ai(Ask::Stay)));
@@ -557,7 +557,7 @@ mod tests {
             (Some(&Program::Old(String::new())), &[], &["claude_cli"], [false; 3]),
             (None, &[], &[], [false; 3]),
         ];
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             for (n, (program, who, ids, is)) in cases.iter().enumerate() {
                 suppose(program.cloned(), None, who);
@@ -598,7 +598,7 @@ mod tests {
     fn antigravitys_box_signs_in_with_google() -> Result<()> {
         let _alone = crate::ai::alone();
         let (two, ready) = (Ai::of("antigravity:2").unwrap(), Some(Program::Ready(String::new())));
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let ways = |program: Option<Program>, who: &[Ai], ids: &[&str]| -> Result<[bool; 3]> {
                 suppose(program, None, who);
@@ -637,7 +637,7 @@ mod tests {
         suppose(ready, None, &[]);
         let mut mine = Settings { lumbi_ai: "codex_local".into(), ..off(&["antigravity"]) };
         let mut goes = doing(|d| d.offer(Some(two)));
-        assert!(goes.sign_in_for_lumbi() && !goes.sign_in_for_lumbi() && page(&mine, &goes)?.2.iter().any(|w| w.starts_with("Antigravity ") && w.ends_with("Lumbi")));
+        assert!(goes.sign_in_for_lumbi() && !goes.sign_in_for_lumbi() && page(&mine, &goes)?.2.iter().any(|w| w.contains("Antigravity") && w.contains("Lumbi")));
         while crate::ai::signing() != Some((two, Signing::Code)) { std::thread::sleep(std::time::Duration::from_millis(5)); }
         crate::ai::give("made-up");
         while crate::ai::signing() != Some((two, Signing::In)) { std::thread::sleep(std::time::Duration::from_millis(5)); }
@@ -671,7 +671,7 @@ mod tests {
     fn a_sign_in_waits_and_says_how_it_ended() -> Result<()> {
         let _alone = crate::ai::alone();
         let (two, ready) = (Ai::of("claude_cli:2").unwrap(), Some(Program::Ready("2.1.355".into())));
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             suppose(ready.clone(), Some((two, Signing::Open)), &[Ai::CLAUDE]);
             // (The page was shut meanwhile: it opens by it, with the name that was given.)
@@ -705,7 +705,7 @@ mod tests {
     fn another_account_of_a_provider_is_added_and_called() -> Result<()> {
         let _alone = crate::ai::alone();
         let (chosen, two) = (off(&["zai"]), Ai::of("zai:2").unwrap());
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let mut doing = doing(|d| d.offer(next(Ai::of("zai").unwrap(), &chosen)));
             assert_eq!(doing.adding, Some(two));

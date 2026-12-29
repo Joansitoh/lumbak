@@ -1034,7 +1034,7 @@ mod tests {
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         let texts = letters(&painter);
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             for on in [false, true] {
                 let chosen = Settings { widgets: if on { vec![Widget::Lumbi] } else { Vec::new() }, ..Settings::default() };
@@ -1042,7 +1042,7 @@ mod tests {
                 plan.page(Tab::Lumbi, &chosen, SIZE.0 - SIDE)?;
                 assert!(plan.widgets.iter().map(|card| (card.of, card.rows.is_some())).eq([(Of::Widget(Widget::Lumbi), true), (Of::Voice, true), (Of::Mind, true)]));
                 assert!(!plan.spots.iter().any(|(_, act)| matches!(act, Act::Fold(_))) && (plan.spots.len() > 1) == on);
-                for (pen, what, _, _, room) in parts(&plan).flat_map(|part| &part.words) { assert!(plan.wide(*pen, what)? <= *room, "{what}"); }
+                for (pen, what, _, _, room) in parts(&plan).flat_map(|part| &part.words) { assert!(crate::lang::fits(what, plan.wide(*pen, what)?, *room), "{what}"); }
             }
         }
         Ok(())
@@ -1128,11 +1128,11 @@ mod tests {
 
     #[test]
     fn with_no_value_chosen_it_says_why_it_is_not_there() -> Result<()> {
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let says = |chosen: &Settings| laid(chosen, LOAD, |plan| {
                 for (pen, what, _, _, room) in parts(plan).flat_map(|part| &part.words) {
-                    assert!(plan.wide(*pen, what)? <= *room, "{what}");
+                    assert!(crate::lang::fits(what, plan.wide(*pen, what)?, *room), "{what}");
                 }
                 Ok(plan.widgets[0].head.words.iter().any(|w| Some(&w.1[..]) == lacks(Widget::Load, &Settings { load_values: Vec::new(), ..Settings::default() }, |_| false)))
             });
@@ -1168,7 +1168,7 @@ mod tests {
             assert_eq!(part.y, end, "{}", part.key);
             end += part.h;
             for (pen, what, x, y, room) in &part.plan.words {
-                assert!(part.plan.wide(*pen, what)? <= *room && x + part.plan.wide(*pen, what)? <= w && *y >= 0.0 && *y < part.h, "{what}");
+                assert!(crate::lang::fits(what, part.plan.wide(*pen, what)?, room.min(w - x)) && *y >= 0.0 && *y < part.h, "{what}");
             }
         }
         let acts = parts.iter_mut().flat_map(|part| part.plan.spots.drain(..)).map(|spot| spot.1).collect();
@@ -1186,7 +1186,7 @@ mod tests {
     /// The bar's card has what is of the bar, and the way to the accounts, which is there also with the widget off.
     #[test]
     fn the_ai_card_chooses_who_is_on_the_pill_and_leads_to_the_accounts() -> Result<()> {
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let chosen = with(&["claude_cli", "codex_local", "cursor", "copilot", "zed"]);
             let (parts, acts, words) = card(&chosen, &doing(|_| {}))?;
@@ -1263,7 +1263,7 @@ mod tests {
     #[test]
     fn the_peripherals_card_changes_each_of_its_settings() -> Result<()> {
         let chosen = Settings { widgets: vec![Widget::Devices], ..Settings::default() };
-        for (language, ..) in Language::ALL {
+        for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let (parts, acts, ..) = card_of(Of::Widget(Widget::Devices), &chosen, &doing(|_| {}))?;
             assert_eq!(parts, ["kinds", "kinds 0", "kinds 1", "air", "shown"]);
