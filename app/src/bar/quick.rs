@@ -2337,6 +2337,7 @@ pub(super) mod tests {
                     }
                 }
             }
+            crate::lang::choose(lumbak_core::settings::Language::En);
             assert!(cut.is_empty(), "{}: names that don't fit: {}", theme.id, cut.join("; "));
             // Told again, nothing is painted.
             tell(&mut t, 3)?;

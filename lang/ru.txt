@@ -2459,7 +2459,7 @@ A calculator in the panel, by mouse or keyboard.
 Калькулятор на панели, мышью или с клавиатуры.
 
 Calculator
-Калькулятор
+Расчёты
 
 Can't divide by zero
 Нельзя делить на ноль

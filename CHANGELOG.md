@@ -52,6 +52,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Fixed
 
+- An app opened from the taskbar or the Start menu starts in its own folder, as from Explorer: some games, such as Bannerlord, need it.
 - The settings button of the notifications opens the page of the notifications, and not only the settings.
 - Turning Lumbi on in its settings no longer leaves the page looking for your AIs until you leave it and come back.
 - In Lumbi's panel, what you point at lights up; and in the list of chats, a mark and its words say which one is open.

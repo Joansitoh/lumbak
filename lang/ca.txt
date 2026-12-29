@@ -3486,7 +3486,7 @@ See it on GitHub
 Mira-ho a GitHub
 
 Passwords
-Contrasenyes
+Claus
 
 Your Bitwarden, in the quick settings
 El teu Bitwarden, a la configuració ràpida

@@ -791,6 +791,13 @@ pub fn end_task(windows: &[isize]) {
     }
 }
 
+/// The folder an app is started in: its file's own, as Explorer does, for the programs that look for the rest of theirs there. (With none
+/// said it would be lumbak's. A shortcut, and what isn't a file, says its own.)
+fn starts_in(app: &str) -> Option<&std::path::Path> {
+    let file = std::path::Path::new(app);
+    if !file.is_absolute() || file.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) { None } else { file.parent() }
+}
+
 /// Start an app from its key (an exe's path or `shell:AppsFolder\...`), as a double click on it
 /// would. Off the calling thread: the shell may read a slow disk or wait for the app.
 pub fn launch(app: &str) {
@@ -801,9 +808,10 @@ pub fn launch(app: &str) {
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     let what: Vec<u16> = app.encode_utf16().chain([0]).collect();
+    let folder = starts_in(app).map(|folder| HSTRING::from(folder.as_os_str()));
     thread::spawn(move || unsafe {
         _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        ShellExecuteW(None, windows::core::w!("open"), windows::core::PCWSTR(what.as_ptr()), None, None, SW_SHOWNORMAL);
+        ShellExecuteW(None, windows::core::w!("open"), windows::core::PCWSTR(what.as_ptr()), None, folder.as_ref().map_or(PCWSTR::null(), |folder| PCWSTR(folder.as_ptr())), SW_SHOWNORMAL);
     });
 }
 
@@ -1000,6 +1008,12 @@ fn manifest_app(xml: &str, name: &str, rel: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_app_starts_in_the_folder_of_its_file() {
+        assert_eq!(starts_in(r"C:\Games\A game\bin\game.exe"), Some(std::path::Path::new(r"C:\Games\A game\bin")));
+        assert!([r"C:\Menu\Game.LNK", r"shell:AppsFolder\MSEdge", "ms-settings:bluetooth", "https://example.com/a", "taskmgr.exe"].iter().all(|app| starts_in(app).is_none()));
+    }
 
     #[test]
     fn a_task_is_cut_once_and_never_ours_the_shells_or_an_unknown_one() {

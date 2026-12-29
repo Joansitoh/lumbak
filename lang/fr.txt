@@ -288,7 +288,7 @@ Used
 Utilisé
 
 AI usage
-Usage de l’IA
+Usage IA
 
 # (The names of the limits and the amounts: crates/core/src/ai/readers.rs.)
 
@@ -2011,7 +2011,7 @@ It did not run on this PC. The version there was is back.
 Ça n’a pas fonctionné sur ce PC. La version précédente est revenue.
 
 Peripherals
-Périphériques
+Appareils
 
 The battery of your mouse, keyboard, headphones and controller.
 La batterie de votre souris, clavier, casque et manette.
