@@ -7,26 +7,27 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### New
 
-- You can have more than one account of each AI, each with a name of your own, such as Work. Claude's is the one Claude Code has on this PC, or another you sign in to in your browser. They have a page of their own in the settings, AI accounts, there with the AI usage widget off too, for the quick settings and Lumbi to use them.
-- Any button of the quick settings can have a keyboard shortcut that works from any program, such as Ctrl+Alt+M for the mail: right-click the button, or click it while you edit the panel, and press the keys.
-- The pinned apps of the Start menu can be put in order by dragging them.
-- Eleven more templates for the Start menu, and each brings its own width: from a narrow column to one as wide as the screen lets it.
-- A task view of lumbak's own for Win+Tab: every window flies from where it is to its place, each on its monitor, and back when you choose one. Type to find a window, close it with its X or the middle button, and see all your desktops in small at the bottom, to go to one, close it or make another. If you prefer Windows' own, change it in the settings, under Alt + Tab.
-- An open message can be marked as read or unread, archived or moved to the bin without leaving the mail.
-- New mail tells of itself: a message that comes to one of your mailboxes is a notification with who it is from and what about, and stays in the list until you read it or put it away. Click it to open the message; mark it as read, archive it or delete it from its buttons. You can turn it off in Settings › Notifications.
-- The code to sign in that comes in an e-mail is shown big on the bar as soon as it arrives, with a button to copy it. lumbak reads the text of that new message only to look for the code, and keeps nothing of it. You can turn it off in Settings › Notifications.
+- Your Bitwarden in the quick settings: search it, copy a user, a password or a code, make new passwords, and open it with your master password or with Windows Hello. It only reads: lumbak never changes your vault. The Passwords button is among those you can add to the panel, and Settings says when it locks by itself.
+- The Passwords button has a small padlock: closed while your vaults are locked, and open once one is open.
 - A right click on an entry of the passwords copies its user, its password, its code or any other thing it has, or opens its website.
+- The passwords make what you need: a password as long as you like and of what you choose, a phrase of words, or a username, with how strong it is and each kind of character in its colour. What you chose is there the next time.
 - The passwords can be seen bigger, with the arrow at the top right: your folders, organisations, favourites and kinds at the left, each with how many it has, the list in the middle, and the entry beside it.
 - The passwords can be kept on the screen, with the pin at the top right: a card you drag where you like, that comes back there the next time, and still locks after its time.
-- The passwords make what you need: a password as long as you like and of what you choose, a phrase of words, or a username, with how strong it is and each kind of character in its colour. What you chose is there the next time.
-- Your Bitwarden in the quick settings: search it, copy a user, a password or a code, make new passwords, and open it with your master password or with Windows Hello. It only reads: lumbak never changes your vault. The Passwords button is among those you can add to the panel, and Settings says when it locks by itself.
-- The apps you have pinned to Windows' taskbar come to lumbak's, in the same order: by themselves the first time you open lumbak, or with the button in Settings › Bar and apps. Nothing of what you have pinned here is lost.
-- The icons of the notification area can be hidden for good: press the pencil at the top of the arrow's panel and click those you don't want to see. They are gone from there and from the bar, until you bring them back the same way.
-- Files and folders can be pinned to the taskbar: drag them there, or right-click them in the search of the Start menu. A file can be pinned to Start too.
-- How blurred what is behind the bar and its panels looks can be chosen, in Settings, under Colors.
-- Your configuration can be exported to a file and imported, on this PC or another, in Settings, under System: the options, what is pinned and the icons, never accounts or passwords. An import can be undone.
+- A task view of lumbak's own for Win+Tab: every window flies from where it is to its place, each on its monitor, and back when you choose one. Type to find a window, close it with its X or the middle button, and see all your desktops in small at the bottom, to go to one, close it or make another. If you prefer Windows' own, change it in the settings, under Alt + Tab.
+- New mail tells of itself: a message that comes to one of your mailboxes is a notification with who it is from and what about, and stays in the list until you read it or put it away. Click it to open the message; mark it as read, archive it or delete it from its buttons. You can turn it off in Settings › Notifications.
+- The code to sign in that comes in an e-mail is shown big on the bar as soon as it arrives, with a button to copy it. lumbak reads the text of that new message only to look for the code, and keeps nothing of it. You can turn it off in Settings › Notifications.
+- An open message can be marked as read or unread, archived or moved to the bin without leaving the mail.
+- You can have more than one account of each AI, each with a name of your own, such as Work. Claude's is the one Claude Code has on this PC, or another you sign in to in your browser. They have a page of their own in the settings, AI accounts, there with the AI usage widget off too, for the quick settings and Lumbi to use them.
+- Eleven more templates for the Start menu, and each brings its own width: from a narrow column to one as wide as the screen lets it.
+- The pinned apps of the Start menu can be put in order by dragging them.
 - Folders of apps in the Start menu, in lumbak's own and in the Windows 10 and 8.1 ones: hold a pinned app over another for a moment. The folder opens in place, and its name and its apps are changed there too.
 - Folders of apps in the Windows 10, 8.1 and 7 looks too: drop an app on another on the taskbar, and open, rename and undo the folder there as in lumbak's own looks.
+- The apps you have pinned to Windows' taskbar come to lumbak's, in the same order: by themselves the first time you open lumbak, or with the button in Settings › Bar and apps. Nothing of what you have pinned here is lost.
+- Files and folders can be pinned to the taskbar: drag them there, or right-click them in the search of the Start menu. A file can be pinned to Start too.
+- Your configuration can be exported to a file and imported, on this PC or another, in Settings, under System: the options, what is pinned and the icons, never accounts or passwords. An import can be undone.
+- Any button of the quick settings can have a keyboard shortcut that works from any program, such as Ctrl+Alt+M for the mail: right-click the button, or click it while you edit the panel, and press the keys.
+- The icons of the notification area can be hidden for good: press the pencil at the top of the arrow's panel and click those you don't want to see. They are gone from there and from the bar, until you bring them back the same way.
+- How blurred what is behind the bar and its panels looks can be chosen, in Settings, under Colors.
 
 ### Improved
 
@@ -35,7 +36,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A right click between the pills of the taskbar opens the taskbar's menu, not the desktop's.
 - An app that leaves the taskbar shrinks away.
 - New mail comes with the mark of its provider, such as Gmail, Outlook, iCloud or Yahoo, on the bar and in the notifications, and each mailbox has its own in the list of mailboxes. One of another domain has an envelope.
-- What you keep on the screen with the pin, the passwords or the big music player, leaves the bar in one clean movement and goes back pressed together into its pill. And the passwords' card is as small as what it shows, also while it asks for the master password.
+- What you keep on the screen with the pin, such as the big music player, leaves the bar in one clean movement and goes back pressed together into its pill.
 - The page of colors in the settings is in parts: background, color, and shape and font.
 - Editing the Start menu has the templates always in sight, beside the blocks to add, which are square and in one row with pages. Undo shows only when there is something to undo, also with Ctrl+Z, and still works after you have left the edition.
 - A day of the calendar with something on it says what when you rest the pointer on it.
@@ -49,7 +50,6 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The color picker turns the pointer into a cross and shows, beside it, the pixels around enlarged and the code of the one you point at. The arrow keys move it pixel by pixel, and Esc leaves it.
 - The buttons with only an icon say what they are for when you rest on them, also in the quick settings, the mail and the Start menu.
 - Clicking an app whose preview is out leaves the preview there, instead of putting the app's name in its place, and the preview shows the whole window when it comes back from being minimized.
-- The Passwords button has a small padlock: closed while your vaults are locked, and open once one is open.
 - lumbak's own notifications (a timer, a reminder, a colour copied) show its logo.
 - In the list of notifications, a card opens almost at once when you point at it, and only that one. Those of one app are a small stack, with how many there are and an arrow on the card itself.
 - Codes to sign in are found in many more notifications, in English, Spanish and Portuguese, and fewer numbers that aren't one are taken for a code. A code comes before other notifications, stays for 30 seconds, and leaves once you have copied it.
@@ -57,10 +57,10 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Fixed
 
+- A panel opened and closed in a hurry turns around from where it is, without a jump, also with the PC busy.
 - The words over the volume on the bar follow the wheel as you turn it, instead of staying at the level it had.
 - In a narrow music block of the Start menu, the times no longer run into the buttons.
 - What a page calls its video can be a whole post, with several lines (on X, for one): it is now one line in the main pill, the player and the previews.
-- In the passwords, going back from an entry takes it to its row in the list without a jump at the end.
 - With liquid glass, menus, panels and notifications keep their edge and their shadow as they close, instead of losing them at once.
 - Moving the mouse fast over the notifications no longer leaves several open, nor makes them jump.
 - With several monitors, liquid glass shows the wallpaper behind it as it is, no longer stretched.
