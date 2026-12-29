@@ -3518,23 +3518,8 @@ Besprechungsnotizen
 Budget
 Budget
 
-Lunch on Friday?
-Mittag am Freitag?
-
-Travel
-Reisen
-
-Photos
-Fotos
-
 Personal
 Persönlich
-
-Camera
-Kamera
-
-Maps
-Karten
 
 New
 Neu

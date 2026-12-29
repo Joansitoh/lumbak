@@ -95,14 +95,22 @@ jobs:
           path: dist/*-setup.exe
           if-no-files-found: error
 
-  # The tests, on their own runner while the program builds. Nothing is published without them.
+  # The tests, on runners of their own while the program builds, in parts beside each other: one after
+  # another they took twice as long as the program. Nothing is published without them.
   test:
     runs-on: windows-latest
+    strategy:
+      matrix:
+        part:
+          - -p lumbak -- bar::sheet
+          - -p lumbak -- bar:: --skip bar::sheet
+          - -p lumbak -- --skip bar::
+          - --workspace --exclude lumbak
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace --no-fail-fast
+      - run: cargo test --no-fail-fast ${{ matrix.part }}
 
   publish:
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (inputs.stable && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
