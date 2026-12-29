@@ -1226,7 +1226,7 @@ impl Plan<'_> {
                 let grounds = icons::grounds(chosen, self.free == Some(Hue::Ground));
                 let fonts = [("Inter", settings::Font::Inter), ("Segoe UI", settings::Font::Windows)].map(|(name, font)| (name, Some(with(&|s| s.font = font)), chosen.font == font));
                 let effects = [(say("Blurred", "Borroso"), glass(settings::Glass::Blur), !liquid), (say("Liquid", "Líquido"), glass(settings::Glass::Liquid), liquid)];
-                let mut rows = vec![
+                let rows = [
                     (
                         say("Background effect", "Efecto de fondo"),
                         say("Liquid bends what is behind at its edges and glows with its colors.", "Líquido curva lo que hay detrás en sus bordes y brilla con sus colores."),
@@ -1258,6 +1258,12 @@ impl Plan<'_> {
                         ours,
                     ),
                     (
+                        say("Accent color", "Color de acento"),
+                        say("For switches and what is selected.", "En interruptores y lo seleccionado."),
+                        Control::Swatches(&accents),
+                        true,
+                    ),
+                    (
                         say("Corners", "Esquinas"),
                         say("How rounded the bar and its panels are.", "Lo redondeados que son la barra y sus paneles."),
                         Control::Slider(Dial::Corners, chosen.corners),
@@ -1269,17 +1275,20 @@ impl Plan<'_> {
                         Control::Words(&fonts),
                         ours,
                     ),
-                    (
-                        say("Accent color", "Color de acento"),
-                        say("For switches and what is selected.", "En interruptores y lo seleccionado."),
-                        Control::Swatches(&accents),
-                        true,
-                    ),
                 ];
-                if !ours {
-                    rows.drain(1..5); // (Windows' looks have their own colours)
+                if ours {
+                    let parts = [("\u{E91B}", say("Background", "Fondo"), &rows[..3]), ("\u{E790}", say("Color", "Color"), &rows[3..6]), ("\u{E8D2}", say("Shape and font", "Forma y fuente"), &rows[6..])];
+                    let mut end = y - between;
+                    for (sign, name, rows) in parts {
+                        let top = self.part(sign, name, x, end + between, inner, false)?;
+                        end = self.rows(x, top, inner, rows)?;
+                    }
+                    end
+                } else {
+                    // (Windows' looks have their own background and their own colours.)
+                    let [effect, _, _, _, _, accent, corners, font] = rows;
+                    self.rows(x, y, inner, &[accent, effect, corners, font])?
                 }
-                self.rows(x, y, inner, &rows)?
             }
             Tab::Content => {
                 let (every, scrolls) = (chosen.screens == settings::Screens::All, chosen.overflow == settings::Overflow::Scroll);

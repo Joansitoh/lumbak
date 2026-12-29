@@ -94,11 +94,12 @@ impl Body {
 #[derive(Clone, Copy, PartialEq)]
 enum Word {
     Title,
-    /// The name of a group, while what is hidden is chosen; and that there is nothing in it.
+    /// The name of a group, while what is hidden is chosen; and, with nothing in it, a dashed box that says what is done there.
     Name(Group),
-    Nothing(Group),
-    /// What it is for, while an icon is dragged to one with none.
+    Here(Group),
+    /// The same out of the mode, while an icon is dragged; and that there is nothing in it.
     Drop,
+    Nothing,
     Pencil,
     Check,
     /// Windows 7's link, and what it is in the mode.
@@ -112,13 +113,20 @@ impl Word {
             Word::Title => crate::say("More icons", "Más iconos"),
             Word::Name(Group::Hidden) => crate::say("Hidden", "Ocultos"),
             Word::Name(_) => crate::say("Visible", "Visibles"),
-            Word::Nothing(_) => crate::say("No icons", "Ningún icono"),
+            Word::Here(Group::Hidden) => crate::say("Drag here to hide", "Arrastra para ocultar"),
+            Word::Here(_) => crate::say("Drag here to show", "Arrastra para mostrar"),
+            Word::Nothing => crate::say("No icons", "Ningún icono"),
             Word::Drop => crate::say("Drop it here to keep it", "Suéltalo aquí para guardarlo"),
             Word::Pencil => "\u{E70F}",
             Word::Check => "\u{E73E}",
             Word::Customize => crate::say("Customize…", "Personalizar…"),
             Word::Done => crate::say("Done", "Listo"),
         }
+    }
+
+    /// Whether it stands in the middle of a dashed box, as big as the room of its group.
+    fn boxed(self) -> bool {
+        matches!(self, Word::Here(_) | Word::Drop)
     }
 }
 
@@ -472,6 +480,13 @@ impl Bar {
             Word::Title => self.face.clone(),
             Word::Pencil | Word::Check => self.glyph.clone(),
             Word::Customize | Word::Done => Text::plain(painter, self.px(12.0), 400, flyout::LINK)?,
+            // (Smaller and fainter than the name of the group over it, which is written as the title it takes the place of.)
+            _ if word.boxed() => {
+                let (size, ink) = (self.px(11.0), if self.aero() { flyout::GREY } else { WHITE });
+                let ink = Color { A: if self.aero() { 190 } else { 120 }, ..ink };
+                if self.flat() { Text::plain(painter, size, 400, ink)? } else { Text::new(painter, size, 400, ink)? }
+            }
+            Word::Name(_) if !self.aero() => self.face.clone(),
             _ if self.aero() => self.dim.tinted(flyout::GREY),
             _ => self.dim.clone(),
         })
@@ -486,7 +501,8 @@ impl Bar {
         // What says there is nothing in a group.
         let empty = |group: Group| match (sorts, self.tray.dragging()) {
             (false, true) => (self.tray.others(group) == 0).then_some(Word::Drop),
-            _ => (self.tray.room(group) == 0).then_some(Word::Nothing(group)),
+            (true, _) => (self.tray.room(group) == 0).then_some(Word::Here(group)),
+            _ => (self.tray.room(group) == 0).then_some(Word::Nothing),
         };
         let (title, links) = (size(Word::Title)?.0, if aero { [size(Word::Customize)?, size(Word::Done)?] } else { Default::default() });
         // (As wide in the mode as out of it: its button is at the right.)
@@ -520,10 +536,16 @@ impl Bar {
                 y += line;
             }
             plan.tops[group as usize] = Some(y);
-            if let Some(says) = empty(group) {
-                word(&mut plan, says, edge + inset, y, side)?;
+            let room = side * drawer_rows(self.tray.room(group), columns).max(if group == Group::Drawer { held } else { 1 }) as f32;
+            match empty(group) {
+                Some(says) if says.boxed() => {
+                    let air = self.px(2.0);
+                    plan.words.push((says, Shape { x: edge + air, y: y + air, w: w - 2.0 * (edge + air), h: room - 2.0 * air, r: self.round(ROUND - 2.0) }));
+                }
+                Some(says) => word(&mut plan, says, edge + inset, y, side)?,
+                None => {}
             }
-            y += side * drawer_rows(self.tray.room(group), columns).max(if group == Group::Drawer { held } else { 1 }) as f32;
+            y += room;
         }
         plan.size = (w, y + edge + band);
         if aero {
@@ -579,7 +601,14 @@ impl Bar {
                 }
                 None => {
                     let (piece, pen) = (d.stand.piece(at.w as u32, at.h as u32)?, self.drawer_pen(painter, *word)?);
-                    piece.surface.paint(|dc| pen.draw(dc, word.says(), 0.0, 0.0, f32::MAX))?;
+                    piece.surface.paint(|dc| {
+                        if !word.boxed() {
+                            return pen.draw(dc, word.says(), 0.0, 0.0, f32::MAX);
+                        }
+                        let ((tw, th), ink) = (pen.measure(word.says())?, pen.colour());
+                        lumbak_compose::dashed(dc, Shape { x: 0.0, y: 0.0, w: at.w.floor(), h: at.h.floor(), r: at.r }, Color { A: ink.A / 3 * 2, ..ink }, self.px(1.0).max(1.0))?;
+                        pen.draw(dc, word.says(), ((at.w - tw) / 2.0).round(), ((at.h - th) / 2.0).round(), f32::MAX)
+                    })?;
                     piece.put(at.x, up)?;
                     // (Under the icons, which go across it. And once what was there has gone.)
                     under.Remove(piece.surface.visual())?;
@@ -1083,14 +1112,14 @@ mod tests {
         let mut t = open(Look::Islands, Edge::Bottom, 1.0, [2, 0, 0])?;
         assert!(t.bar.tray.out && t.bar.tray.wide() == 3);
         let words = |t: &Seen| t.bar.tray.drawer.as_ref().unwrap().words.iter().map(|w| w.0).collect::<Vec<_>>();
-        assert!(words(&t).contains(&Word::Nothing(Group::Drawer)));
+        assert!(words(&t).contains(&Word::Nothing));
         t.bar.sort_icons(&t.painter, true)?;
         for _ in 0..2 {
             let there = t.bar.to_the_other(0).unwrap();
             give(&mut t, &there)?;
         }
         let now = words(&t);
-        assert!(now.contains(&Word::Name(Group::Hidden)) && now.contains(&Word::Nothing(Group::Drawer)) && !now.contains(&Word::Nothing(Group::Hidden)));
+        assert!(now.contains(&Word::Name(Group::Hidden)) && now.contains(&Word::Here(Group::Drawer)) && !now.contains(&Word::Here(Group::Hidden)));
         assert!(t.bar.tray.out && t.bar.tray.wide() == 1, "with all of them hidden there is still a way back");
         t.bar.sign(&t.painter, Default::default(), "")?;
         assert!(!t.bar.tray.out, "no icon at all");

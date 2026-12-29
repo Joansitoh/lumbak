@@ -180,6 +180,12 @@ Visíveis
 No icons
 Nenhum ícone
 
+Drag here to hide
+Arraste para ocultar
+
+Drag here to show
+Arraste para mostrar
+
 Show desktop
 Mostrar área de trabalho
 

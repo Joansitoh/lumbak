@@ -157,10 +157,12 @@ pub fn escape(bars: &[Bar]) {
 
 /// Where things are on the first bar, for `pretend`: its parts and its apps (see `Bar::places`), and in its
 /// menu the item that locks it.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct Places {
     things: Vec<(Option<Part>, f32, f32)>,
     item: Option<(f32, f32)>,
+    /// Of what opens a panel (`PANELS`), where it is clicked.
+    panels: [Option<(f32, f32)>; PANELS.len()],
 }
 
 impl Places {
@@ -173,12 +175,14 @@ impl Places {
     }
 }
 
-static PLACES: Mutex<Places> = Mutex::new(Places { things: Vec::new(), item: None });
+const PANELS: [(Hit, &str); 6] = [(Hit::Pill, "pill"), (Hit::System, "quick"), (Hit::Clock, "clock"), (Hit::Widget(Widget::Load), "load"), (Hit::Widget(Widget::Devices), "devices"), (Hit::Start, "start")];
+
+static PLACES: Mutex<Places> = Mutex::new(Places { things: Vec::new(), item: None, panels: [None; PANELS.len()] });
 
 /// `pretend` asked where things are.
 pub fn tell(bar: &Bar) {
     let item = bar.acts().into_iter().find(|a| a.0 == Act::Lock).map(|(_, s)| (s.x + s.w / 2.0, s.y + s.h / 2.0));
-    *PLACES.lock().unwrap() = Places { things: bar.places(), item };
+    *PLACES.lock().unwrap() = Places { things: bar.places(), item, panels: PANELS.map(|(on, _)| bar.point_of(on)) };
 }
 
 /// Where the first bar's apps are now, for a trial's thread.
@@ -274,6 +278,56 @@ pub fn pretend(bar: HWND) {
         far(Part::Clock, Part::Status, true);
         menu(700);
         say("locked, and unlocked, from the menu", painted());
+    });
+}
+
+/// `--fake-panels`: each panel of the first bar is opened by a click and shut by Esc, twice; and then six clicks fast, with no time to
+/// get there. When each went goes to stderr (`pace`, as `fake_switch` says it), to be set beside the frames the screen had.
+pub fn pace(bar: HWND, times: usize) {
+    let bar = bar.0 as isize;
+    std::thread::spawn(move || {
+        let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
+        let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |t| t.as_secs_f64() * 1e3 % 1e8);
+        let send = |message, what: usize, (x, y): (f32, f32)| {
+            let at = LPARAM((y as i32 as isize) << 16 | (x as i32 as isize & 0xFFFF));
+            unsafe { _ = PostMessageW(Some(HWND(bar as _)), message, WPARAM(what), at) };
+        };
+        let click = |at| {
+            send(WM_LBUTTONDOWN, 1, at);
+            send(WM_LBUTTONUP, 0, at);
+        };
+        let shut = || send(WM_KEYDOWN, ESC, (0.0, 0.0));
+        // (What the program does as it starts is not of this.)
+        wait(4000);
+        for (n, (_, name)) in (0..times).flat_map(|_| PANELS.iter().enumerate()) {
+            let find = || {
+                post(WM_PLACES);
+                wait(60);
+                PLACES.lock().unwrap().panels[n]
+            };
+            for _ in 0..2 {
+                let Some(at) = find() else { continue };
+                let from = now();
+                click(at);
+                wait(650);
+                eprintln!("pace {name}-open {from:.1} {:.1}", now());
+                let from = now();
+                shut();
+                wait(550);
+                eprintln!("pace {name}-away {from:.1} {:.1}", now());
+            }
+            let Some(at) = find() else { continue };
+            let from = now();
+            for _ in 0..3 {
+                click(at);
+                wait(130);
+                shut();
+                wait(130);
+            }
+            wait(400);
+            eprintln!("pace {name}-fast {from:.1} {:.1}", now());
+        }
+        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
     });
 }
 

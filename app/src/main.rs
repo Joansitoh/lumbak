@@ -28,6 +28,8 @@
 //!                           it can show and goes back (some 15 s; see `fake_player`). No player, no sound and no server is asked anything
 //!   --fake-float            the big player with a made-up song leaves its bar by itself, is dragged about, shows its lyrics and goes back (some
 //!                           13 s; see `fake_float`). As `--fake-player`, nothing real is asked anything
+//!   --fake-panels [times]   with `--trial`: each panel of the first bar and the Start menu open and shut, calmly and then fast, and when each
+//!                           did is said, for measuring (some 27 s a time; see `hand::pace`). No song and no notification is read
 //!   --still                 the waves of what is playing don't move, and nothing is listened to: for measuring rest
 //!   --fake-quick            the same of the quick settings: a made-up PC, its tiles on and off, their lists and pages, and
 //!                           the options that move them, one after another. Nothing in the panel reaches Windows (some
@@ -2335,7 +2337,7 @@ fn run() -> Result<()> {
     resume::saw(&apps.all);
     again.begin();
     _ = lyrics::KEPT.set(data.join("lyrics"));
-    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays { || {} } else if messages_play { fake_messages::begin } else if stacks_play { fake_stacks::begin } else if has("--fake-fullscreen-notice") { fake_full::begin } else if has("--fake-note-pace") { fake_pill::pace } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if admin_play { admin::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if has("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play { || {} } else { read_media }));
+    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays || has("--fake-panels") { || {} } else if messages_play { fake_messages::begin } else if stacks_play { fake_stacks::begin } else if has("--fake-fullscreen-notice") { fake_full::begin } else if has("--fake-note-pace") { fake_pill::pace } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if admin_play { admin::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if has("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play || has("--fake-panels") { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
     let mut shortcuts = shortcuts::Shortcuts::new(real);
     let mut turned = turned::Turned::new(trial);
@@ -2553,6 +2555,9 @@ fn run() -> Result<()> {
         }
         if let (true, Some(bar)) = (has("--fake-drop"), bars.first()) {
             drops::pretend(&bar.screen, has("--data").then(|| data.clone()));
+        }
+        if let (true, true, Some(bar)) = (has("--fake-panels"), trial, bars.first()) {
+            hand::pace(bar.screen.input(), after("--fake-panels").and_then(|n| n.parse().ok()).unwrap_or(1));
         }
         if has("--fake-languages") {
             Sheet::pretend_languages();
@@ -4783,9 +4788,9 @@ fn run() -> Result<()> {
                                 opened = Some((h, before.unwrap_or_else(|| GetForegroundWindow())));
                                 bars[i].plain = hit == Some(Hit::Clock); // (that one, to see the day)
                                 home(&mut bars[i], &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
+                                // In a turn of its own, after the compositor has heard of it: Windows may take 60 ms to give it.
                                 if !trial {
-                                    _ = SetForegroundWindow(h);
-                                    _ = SetFocus(Some(h));
+                                    post(WM_KEYBOARD);
                                 }
                             }
                             Some(Hit::Pill | Hit::Clock) => {}
@@ -4796,8 +4801,9 @@ fn run() -> Result<()> {
                                 leaving = false;
                                 open_quick(&mut bars[i], &painter, &mut mind, heard, &tuned)?;
                                 tuning.changed();
-                                _ = SetForegroundWindow(h);
-                                _ = SetFocus(Some(h));
+                                if !trial {
+                                    post(WM_KEYBOARD);
+                                }
                             }
                             Some(Hit::System) => {}
                             // From the quick settings, with their panel already away: lumbak's settings, locking, and

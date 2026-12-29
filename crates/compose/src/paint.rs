@@ -899,6 +899,21 @@ pub fn fill(dc: &Context, at: Shape, tint: Color) -> Result<()> {
     Ok(())
 }
 
+/// The outline of that box in dashes, `thick` px, all of it within the box: a place where something can be put.
+pub fn dashed(dc: &Context, at: Shape, tint: Color, thick: f32) -> Result<()> {
+    let half = thick / 2.0;
+    let r = (at.r.min(at.w / 2.0).min(at.h / 2.0) - half).max(0.0);
+    let rect = D2D_RECT_F { left: at.x + half, top: at.y + half, right: at.x + at.w - half, bottom: at.y + at.h - half };
+    unsafe {
+        let style = D2D1_STROKE_STYLE_PROPERTIES { startCap: D2D1_CAP_STYLE_ROUND, endCap: D2D1_CAP_STYLE_ROUND, dashCap: D2D1_CAP_STYLE_ROUND, dashStyle: D2D1_DASH_STYLE_CUSTOM, ..Default::default() };
+        // (In times the line is thick.)
+        let style = dc.GetFactory()?.CreateStrokeStyle(&style, Some(&[3.0, 4.0]))?;
+        let brush = dc.CreateSolidColorBrush(&colour(tint), None)?;
+        dc.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect, radiusX: r, radiusY: r }, &brush, thick, &style);
+    }
+    Ok(())
+}
+
 /// The colours of a gradient, for a brush of Direct2D's.
 fn stops(dc: &Context, colours: &[(f32, Color)]) -> Result<ID2D1GradientStopCollection> {
     let stops: Vec<D2D1_GRADIENT_STOP> = colours.iter().map(|(at, c)| D2D1_GRADIENT_STOP { position: *at, color: colour(*c) }).collect();

@@ -29,6 +29,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- The page of colors in the settings is in parts: background, color, and shape and font.
 - What is longer than its place fades softly at the edge, instead of being cut: in the quick settings (the mail, the sound, the notes), the Start menu and the settings.
 - E-mails whose lines were cut by whoever sent them are shown in whole paragraphs.
 - Editing the Start menu looks like editing the quick settings: the blocks to add are boxes with their icon, and the templates turn one by one and show on the menu at once.
