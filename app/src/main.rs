@@ -2622,6 +2622,7 @@ fn run() -> Result<()> {
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             // One message. False: that was the last. (A loop of one, for its `continue`s to end it.)
             let begun = timing.then(Instant::now);
+            lumbak_core::spring::turn_begins();
             let mut turn = || -> Result<bool> { for () in [()] {
             // (Before the settings, for who opens them meanwhile: what changed in them is there.)
             if news && (sheet.is_some() || m.hwnd.is_invalid() && matches!(m.message, WM_FULL | WM_TIMER))
@@ -5150,6 +5151,7 @@ fn run() -> Result<()> {
             }
             } Ok(true) };
             let (turned, begun) = (turn(), begun);
+            lumbak_core::spring::turn_ends();
             if let Some(took) = begun.map(|at| at.elapsed()).filter(|took| took.as_millis() >= 8) {
                 eprintln!("a turn of {:.1} ms, for message {:#x}", took.as_secs_f32() * 1000.0, m.message);
             }

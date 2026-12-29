@@ -1,7 +1,39 @@
 //! An exact model of the springs Windows' compositor runs. It moves them on its own thread and
 //! answers a frame late, so an interrupted movement reads its position and velocity here and hands
 //! both to the next spring.
+use std::cell::Cell;
 use std::time::Instant;
+
+thread_local! {
+    /// When this turn of the thread's loop began, if it says so; and from when to when the last ones that took long were.
+    static TURN: Cell<Option<Instant>> = const { Cell::new(None) };
+    static LONG: Cell<[Option<(Instant, Instant)>; 16]> = const { Cell::new([None; 16]) };
+}
+
+/// The thread's loop begins a turn. What is told in a turn reaches the compositor as it ends: a spring told in one that takes long
+/// starts that much later, and the model has to know, or who turns around soon after would start from where nothing was seen.
+pub fn turn_begins() {
+    TURN.set(Some(Instant::now()));
+}
+
+/// That turn is over.
+pub fn turn_ends() {
+    let (Some(begun), now) = (TURN.take(), Instant::now()) else { return };
+    if now - begun > std::time::Duration::from_millis(2) {
+        let mut long = LONG.get();
+        long.rotate_right(1);
+        long[0] = Some((begun, now));
+        LONG.set(long);
+    }
+}
+
+/// When what was told then started to move.
+fn started(told: Instant) -> Instant {
+    if TURN.get().is_some_and(|begun| told >= begun) {
+        return told.max(Instant::now());
+    }
+    LONG.get().iter().flatten().find(|(from, to)| (*from..*to).contains(&told)).map_or(told, |(_, to)| *to)
+}
 
 /// One run of a spring, from `from` to `to`.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -100,7 +132,7 @@ impl Motion {
     }
 
     fn elapsed(&self, now: Instant) -> f32 {
-        now.saturating_duration_since(self.since).as_secs_f32()
+        now.saturating_duration_since(started(self.since)).as_secs_f32()
     }
 }
 
@@ -163,6 +195,22 @@ mod tests {
         assert!(m.value(mid + Duration::from_millis(2)) > x, "it still carries on a little");
         let end = mid + Duration::from_secs(2);
         assert!(!m.moving(end) && (m.value(end) - 48.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn what_is_told_in_a_long_turn_starts_as_it_ends() {
+        turn_begins();
+        let mut m = Motion::rest(48.0);
+        m.go(Instant::now(), 600.0, 0.82, 0.055);
+        std::thread::sleep(Duration::from_millis(30));
+        assert_eq!(m.value(Instant::now()), 48.0, "nobody has seen it move yet");
+        turn_ends();
+        let over = Instant::now();
+        assert!(m.value(over) < 60.0, "{}", m.value(over));
+        let mut quick = Motion::rest(48.0);
+        quick.go(over, 600.0, 0.82, 0.055);
+        let later = over + Duration::from_millis(60);
+        assert!((m.value(later) - quick.value(later)).abs() < 10.0, "and from there on as any other");
     }
 
     #[test]
