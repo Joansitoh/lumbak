@@ -129,7 +129,6 @@ enum Key {
     /// What is under some rows of a subview: whose, what is said over them, and whether they go to Windows' own.
     Card(Tile, &'static str, bool),
     Row(Tile, String, String),
-    /// What is said over everything; and the card behind a section.
     /// The way to the themes, with the name of the one there is.
     Theme(String),
     /// One of the sliders: the screen's id (or nothing: the sound's), its name if that is on it, and its size.
@@ -140,7 +139,7 @@ enum Key {
     /// The dots, so many.
     Pages(usize),
     /// In the edit mode: the cross of a tile, what is in the place of the tiles of a section with none, what is said over those there
-    /// are to add, and their dots; and its foot.
+    /// are to add, and their dots; what can be done; and the way out.
     Cross(Tile),
     Empty(Section),
     Add,
@@ -347,6 +346,8 @@ struct Taken {
     /// In which of the two it was, and its place there; and the same if it were let go now. None: among those there are to add.
     home: Option<(usize, usize)>,
     to: Option<(usize, usize)>,
+    /// The most tiles each of the two has had since: they are as long as that until it is let go.
+    most: [usize; 2],
 }
 
 impl Taken {
@@ -397,6 +398,8 @@ pub(super) struct Pieces {
     editing: bool,
     shelf: usize,
     racked: usize,
+    /// How far the wheel has gone towards another page. (A touchpad tells it bit by bit.)
+    rolled: f32,
     taken: Option<Taken>,
     /// In it, the tiles that show, wide and small, and every place.
     mine: [Vec<Tile>; 2],
@@ -419,7 +422,7 @@ impl Pieces {
         // (The chosen one comes when it is told how things are.)
         let style = Rc::new(Style::new(painter, style::Wants::new(&Default::default(), flat, scale), (1.0, 1.0))?);
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, sides: [None, None], mail: mail::Desk::default(), vault: vault::Desk::default(), desk: Default::default(), heads: Vec::new(), telling: false, calc: Calc::default(), briefs: Default::default(), editing: false, shelf: 0, racked: 0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, style, inked: None })
+        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, sides: [None, None], mail: mail::Desk::default(), vault: vault::Desk::default(), desk: Default::default(), heads: Vec::new(), telling: false, calc: Calc::default(), briefs: Default::default(), editing: false, shelf: 0, racked: 0, rolled: 0.0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, style, inked: None })
     }
 
     /// A subview has just been opened, and what is in it is still to be seen: whatever is told of it now is there from the start.
@@ -733,7 +736,7 @@ impl Bar {
         let home = was.iter().enumerate().find_map(|(of, all)| Some((of, all.iter().position(|one| *one == tile)?)));
         self.quick.taken = subview::tile(&self.quick.parts, Some(tile)).map(|p| {
             let off = (x - panel.x - p.at.x, y - panel.y - p.at.y);
-            Taken { tile, from: (x, y), at: (x, y), off, grip: (off.0 / p.at.w, off.1 / p.at.h), moves: false, was, home, to: home }
+            Taken { tile, from: (x, y), at: (x, y), off, grip: (off.0 / p.at.w, off.1 / p.at.h), moves: false, most: [was[0].len(), was[1].len()], was, home, to: home }
         });
     }
 
@@ -750,6 +753,9 @@ impl Bar {
             taken.moves = true;
             let tile = taken.tile;
             self.quick.raise(tile)?;
+        } else if taken.at == (x, y) {
+            // (What has grown under a still pointer isn't somewhere else it has been taken to.)
+            return Ok(());
         }
         let Some(taken) = &mut self.quick.taken else { return Ok(()) };
         taken.at = (x, y);
@@ -770,10 +776,12 @@ impl Bar {
     }
 
     /// The wheel turned there: the small tiles of the status pill's panel go to another page, or those there are to add if it
-    /// is over them. False if there is none that way.
+    /// is over them, or beside them. False if there is none that way.
     pub fn quick_turns(&mut self, (x, y): (f32, f32), notches: f32) -> bool {
+        let add = self.quick.cells.iter().find(|(what, _)| *what == What::Add).filter(|_| self.editing()).map(|(_, at)| self.panel_at(Panel::Quick).y + at.y);
         let more = match self.hit(x, y) {
             Some(Hit::Quick(Spot::Add(_) | Spot::Shelf(_), _)) => true,
+            Some(Hit::System) if add.is_some_and(|add| y >= add) => true,
             Some(Hit::System | Hit::Quick(Spot::Tile(_) | Spot::Page(_) | Spot::Hold(_) | Spot::Away(_), _)) => false,
             _ => return false,
         };
@@ -783,7 +791,11 @@ impl Bar {
         if self.open != Some(Panel::Quick) || self.on_row((x, y)) || !self.quick.spots.iter().any(|(_, s)| *s == spot) {
             return false;
         }
-        if more { self.quick.shelf = to } else { self.quick.page = to }
+        self.quick.rolled += notches;
+        if self.quick.rolled.abs() >= 1.0 {
+            self.quick.rolled = 0.0;
+            if more { self.quick.shelf = to } else { self.quick.page = to }
+        }
         true
     }
 
@@ -989,19 +1001,21 @@ impl Bar {
         let edits = chosen.contains(&Section::Wide) || chosen.contains(&Section::Small);
         let editing = self.quick.editing && edits;
         let ordered = theme.ordered(chosen);
-        // (In the edit mode only the tiles; and the foot, for the way out.)
-        let sections: Vec<Section> = if editing { ordered.into_iter().filter(|s| matches!(s, Section::Wide | Section::Small)).chain([Section::Foot]).collect() } else { ordered };
+        // (In the edit mode the tiles are where they were, among the sliders; and there is the foot, for the way out.)
+        let sections: Vec<Section> = if editing { ordered.into_iter().filter(|s| *s != Section::Foot).chain([Section::Foot]).collect() } else { ordered };
         let mut mine = [&self.chosen.quick_wide, &self.chosen.quick_small].map(|all| q.state.there(all));
         // One in the hand has its place among the rest. (If they are others by now, it is let go.)
         _ = self.quick.taken.take_if(|taken| !editing || taken.was != mine);
         let mut more = if editing { q.state.spare(chosen, &self.chosen.quick_wide, &self.chosen.quick_small) } else { Vec::new() };
         let mut many = [mine[0].len(), mine[1].len(), more.len()];
-        if let Some(taken) = &self.quick.taken {
+        if let Some(taken) = &mut self.quick.taken {
             mine = taken.lists();
             more.retain(|tile| !mine.iter().any(|all| all.contains(tile)));
-            // (What it leaves is as long as it was until it is let go: shorter, all would go from under the pointer.)
-            for (many, now) in many.iter_mut().zip([&mine[0], &mine[1]]) {
-                *many = if now.is_empty() { 0 } else { now.len().max(*many) };
+            // (What it leaves is as long as it was until it is let go: shorter, all would go from under the pointer, and it would be
+            // over another place, and then over this one again.)
+            for (of, now) in mine.iter().enumerate() {
+                taken.most[of] = taken.most[of].max(now.len());
+                many[of] = if now.is_empty() { 0 } else { taken.most[of] };
             }
         }
         let hand = self.quick.taken.as_ref().filter(|taken| taken.moves).map(|taken| (taken.tile, taken.off, taken.grip));
@@ -1026,8 +1040,6 @@ impl Bar {
             small: many[1],
             page: self.quick.page,
             edits: editing,
-            // (The looks of Windows are as Windows has them.)
-            themes: editing && !self.flat(),
             more: many[2],
             shelf: self.quick.shelf,
             most: room,
@@ -1133,19 +1145,9 @@ impl Bar {
                         laying.spots.push((Shape { x: at.x + at.w - px(4.0) - side, y: at.y + px(4.0), w: side, h: high, r: (at.r - px(4.0)).clamp(0.0, side / 2.0) }, Spot::View(one)));
                     }
                 }
-                What::Theme => {
-                    let (at, chosen) = (shape(at, theme.wide.round), &theme.name[crate::lang::spanish() as usize]);
-                    laying.spots.push((at, Spot::View(Tile::Theme)));
-                    laying.piece(Key::Theme(chosen.clone()), at, |dc| {
-                        let ((what, name), chosen, mark) = (told(Tile::Theme), chosen.to_string(), &style.mark);
-                        let (name, middle) = (name.to_string(), |h: f32| ((at.h - h) / 2.0).round());
-                        let ((gw, gh), (nw, nh), (cw, ch), (mw, mh)) = (glyph.measure(what)?, face.measure(&name)?, dim.measure(&chosen)?, mark.measure(INTO)?);
-                        fill(dc, Shape { x: 0.0, y: 0.0, ..at }, style.card)?;
-                        glyph.draw(dc, what, px(14.0), middle(gh), f32::MAX)?;
-                        face.draw(dc, &name, px(14.0) + gw + px(12.0), middle(nh), nw + 1.0)?;
-                        dim.draw(dc, &chosen, at.w - px(15.0) - mw - px(10.0) - cw, middle(ch), cw + 1.0)?;
-                        mark.draw(dc, INTO, at.w - px(15.0) - mw, middle(mh), f32::MAX)
-                    })?;
+                What::Hint => {
+                    let hint = hint();
+                    laying.piece(Key::Hint, Shape { h: px(NAMED + 2.0), ..shape(at, 0.0) }, |dc| dim.draw(dc, hint, 0.0, 0.0, at.w))?;
                 }
                 What::Name(n) => {
                     let Some(&(id, name, _)) = n.checked_sub(q.sound.iter().len()).and_then(|n| q.screens.get(n)) else { continue };
@@ -1182,10 +1184,10 @@ impl Bar {
                 What::Pages | What::Shelves => {
                     let small = what == What::Pages;
                     let (pages, page) = if small { (laid.pages, laid.page) } else { (laid.shelves, laid.shelf) };
-                    let from = ((inner - px(PAGES) * pages as f32) / 2.0).round();
+                    let from = ((at.w - px(PAGES) * pages as f32) / 2.0).round();
                     let (dot, gap) = (px(DOT), px(PAGES));
                     let of = |n: usize, w: f32| Shape { x: from + gap * n as f32 + ((gap - w) / 2.0).round(), y: ((gap - dot) / 2.0).round(), w, h: dot, r: dot / 2.0 * soft };
-                    laying.spots.extend((0..pages).map(|n| (Shape { x: edge + from + gap * n as f32, y: at.y, w: gap, h: gap, r: gap / 2.0 * soft }, if small { Spot::Page(n) } else { Spot::Shelf(n) })));
+                    laying.spots.extend((0..pages).map(|n| (Shape { x: at.x + from + gap * n as f32, y: at.y, w: gap, h: gap, r: gap / 2.0 * soft }, if small { Spot::Page(n) } else { Spot::Shelf(n) })));
                     let part = laying.piece(if small { Key::Pages(pages) } else { Key::Shelves(pages) }, shape(at, 0.0), |dc| (0..pages).try_for_each(|n| fill(dc, of(n, dot), Color { A: 70, ..WHITE })))?;
                     match &part.inside {
                         Inside::Dots(now) => now.go(of(page, 2.0 * dot))?,
@@ -1197,14 +1199,28 @@ impl Bar {
                     }
                 }
                 // The battery, the pencil, lumbak's settings, locking, and (asked for) the ways of leaving. While the tiles are
-                // edited, how that is done and its end.
+                // edited, the way to the themes and the end of it.
                 What::Foot => {
                     let (y, right) = (at.y, edge + inner - px(34.0));
                     if editing {
-                        let (done, hint) = (crate::say("Done", "Listo"), hint());
-                        let ((w, h), end) = (dim.measure(hint)?, face.measure(done)?.0 + px(26.0));
-                        laying.piece(Key::Hint, Shape { x: edge, y, w: w + px(2.0), h: px(FOOT), r: 0.0 }, |dc| dim.draw(dc, hint, 0.0, ((px(FOOT) - h) / 2.0).round(), f32::MAX))?;
+                        let done = crate::say("Done", "Listo");
+                        let end = face.measure(done)?.0 + px(26.0);
                         word(&mut laying, Key::Done, edge + inner - end, y, done, Spot::Edit(false))?;
+                        // (The looks of Windows are as Windows has them.)
+                        if !self.flat() {
+                            let ((what, name), chosen) = (told(Tile::Theme), &theme.name[crate::lang::spanish() as usize]);
+                            let ((gw, gh), (nw, nh), (cw, ch)) = (glyph.measure(what)?, face.measure(name)?, dim.measure(chosen)?);
+                            let from = px(12.0) + gw + px(8.0) + nw + px(7.0);
+                            let at = Shape { x: edge, y, w: (from + cw + px(14.0)).min(inner - end - gap), h: px(FOOT), r: px(FOOT / 2.0) };
+                            laying.spots.push((at, Spot::View(Tile::Theme)));
+                            laying.piece(Key::Theme(chosen.clone()), at, |dc| {
+                                let middle = |h: f32| ((at.h - h) / 2.0).round();
+                                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+                                glyph.draw(dc, what, px(12.0), middle(gh), f32::MAX)?;
+                                face.draw(dc, name, px(20.0) + gw, middle(nh), nw + 1.0)?;
+                                dim.draw(dc, chosen, from, middle(ch), at.w - from - px(12.0))
+                            })?;
+                        }
                         continue;
                     }
                     if q.leaving {
@@ -1567,7 +1583,7 @@ impl Bar {
                     // The ways of leaving come one after another out of their button's side, and what they
                     // took the place of comes back from its own.
                     Key::Way(i) => surface.enter_after(70 + 30 * i as u32, way, 0.0)?,
-                    Key::Battery(..) | Key::Hint => surface.enter_after(70, -way, 0.0)?,
+                    Key::Battery(..) | Key::Theme(_) => surface.enter_after(70, -way, 0.0)?,
                     // (With its tile, wherever that comes from.)
                     Key::Cross(_) => surface.enter_after(140, 0.0, 0.0)?,
                     Key::Tile(_, Form::More) | Key::Add if racked != 0.0 => surface.enter_after(40, racked, 0.0)?,
@@ -1617,7 +1633,7 @@ impl Bar {
                 Key::Way(_) | Key::Lock | Key::Gear | Key::Pencil | Key::Done | Key::Unkey => surface.exit(way, 0.0)?,
                 Key::Cross(_) => surface.leave()?,
                 Key::Tile(_, Form::More) if racked != 0.0 => surface.exit(-racked, 0.0)?,
-                Key::Hint => surface.exit(-way, 0.0)?,
+                Key::Theme(_) => surface.exit(-way, 0.0)?,
                 Key::Battery(..) if busy => surface.exit(-way, 0.0)?,
                 Key::Battery(..) => surface.leave()?,
                 Key::Tile(_, Form::Small) if turned != 0.0 => surface.exit(-turned, 0.0)?,
@@ -1792,11 +1808,26 @@ pub(super) mod tests {
             let has = |bar: &Bar, spot: Spot| bar.quick.spots.iter().any(|(_, s)| *s == spot);
             for (tile, name) in Tile::ALL {
                 let mine = Tile::WIDE.contains(&tile) || Tile::FIRST.contains(&tile);
-                assert!(has(bar, Spot::Hold(tile)) == mine && has(bar, Spot::Away(tile)) == mine && has(bar, Spot::Add(tile)) != mine && !has(bar, Spot::Tile(tile)), "{name}");
+                assert!(has(bar, Spot::Hold(tile)) == mine && has(bar, Spot::Away(tile)) == mine && !has(bar, Spot::Tile(tile)), "{name}");
+                // The rest are in the row of those to add, each in one of its pages.
+                let mut pages = 0;
+                for n in 0..6 {
+                    bar.quick_shelf(n);
+                    tell(bar)?;
+                    pages += usize::from(bar.quick.shelf == n && has(bar, Spot::Add(tile)));
+                }
+                assert_eq!(pages, usize::from(!mine), "{name}");
             }
+            // The wheel turns them, a touchpad's too: beside them, and bit by bit.
+            bar.quick_shelf(0);
+            tell(bar)?;
+            let (x, y) = middle(bar, Spot::Shelf(0));
+            assert!(bar.quick_turns((x - 60.0, y), -0.5) && bar.quick.shelf == 0);
+            assert!(bar.quick_turns((x - 60.0, y), -0.5) && bar.quick.shelf == 1);
+            tell(bar)?;
             // The user's own tiles are the ones there were: none is painted again.
             assert!(bar.quick.parts.iter().all(|p| !p.new || !matches!(p.key, Key::Tile(_, Form::Wide | Form::Small))));
-            assert!(has(bar, Spot::Edit(false)) && !has(bar, Spot::Volume));
+            assert!([Spot::Edit(false), Spot::Volume, Spot::View(Tile::Theme)].iter().all(|spot| has(bar, *spot)));
             bar.quick_edit(false);
             tell(bar)?;
             assert_eq!((bar.quick.size.1, bar.quick.spots.len()), (before, had));
@@ -1841,10 +1872,22 @@ pub(super) mod tests {
         (*form, Shape { x: part.at.x + dress.own.x, y: part.at.y + dress.own.y, ..part.at })
     }
 
+    /// Where that one of those there are to add is, with its page turned to.
+    fn shelved(t: &mut Seen, tile: Tile) -> Result<(f32, f32)> {
+        for n in 0..6 {
+            if t.bar.quick.spots.iter().any(|(_, spot)| *spot == Spot::Add(tile)) {
+                break;
+            }
+            t.bar.quick_shelf(n);
+            tell(t, 3)?;
+        }
+        Ok(middle(&t.bar, Spot::Add(tile)))
+    }
+
     /// From one spot of the panel to another, in steps, with the button down. The pointer is on the tile all the way, and it is one
     /// piece whatever shape it takes.
     fn drags(t: &mut Seen, tile: Tile, from: Spot, to: (f32, f32)) -> Result<()> {
-        let at = middle(&t.bar, from);
+        let at = if from == Spot::Add(tile) { shelved(t, tile)? } else { middle(&t.bar, from) };
         t.bar.grab(at.0, at.1)?;
         for n in 1..=8 {
             let part = n as f32 / 8.0;
@@ -1854,8 +1897,8 @@ pub(super) mod tests {
             let (panel, (_, is)) = (t.bar.panel_at(Panel::Quick), seen(&t.bar, tile));
             let (x, y) = (x - panel.x, y - panel.y);
             assert!(x >= is.x && x <= is.x + is.w && y >= is.y && y <= is.y + is.h, "{tile:?} {is:?} not under {x} {y}");
-            // (With no pages no tile is painted anew.)
-            assert!(t.bar.quick.parts.iter().all(|p| !p.new || !matches!(p.key, Key::Tile(of, _) if of == tile || t.bar.quick.low.is_none())), "{tile:?}");
+            // (With no pages no tile is painted anew. Those there are to add always are in several.)
+            assert!(t.bar.quick.parts.iter().all(|p| !p.new || !matches!(p.key, Key::Tile(of, form) if of == tile || form != Form::More && t.bar.quick.low.is_none())), "{tile:?}");
             // Told again with the pointer still, it stays where it is: nothing trembles.
             let now = t.bar.quick.taken.as_ref().map(|taken| taken.lists());
             t.bar.drag(x + panel.x, y + panel.y)?;
@@ -1875,7 +1918,7 @@ pub(super) mod tests {
         change.done(&mut chosen.quick_wide, &mut chosen.quick_small);
         t.bar.set(chosen)?;
         tell(t, 3)?;
-        assert!(t.bar.quick.parts.iter().all(|p| !p.new || matches!(p.key, Key::Cross(_) | Key::Shelves(_))));
+        assert!(t.bar.quick.parts.iter().all(|p| !p.new || matches!(p.key, Key::Cross(_) | Key::Shelves(_) | Key::Tile(_, Form::More))));
         for (all, of) in [(&chosen.quick_wide, Form::Wide), (&chosen.quick_small, Form::Small)] {
             assert!(all.iter().all(|tile| seen(&t.bar, *tile).0 == of));
         }
@@ -1946,7 +1989,7 @@ pub(super) mod tests {
         tell(&mut t, 3)?;
         let was = chosen.clone();
         // (By way of the wide ones, and over what there is to add.)
-        let (over, away) = (middle(&t.bar, Spot::Hold(Tile::Sound)), middle(&t.bar, Spot::Add(Tile::Notes)));
+        let (over, away) = (middle(&t.bar, Spot::Hold(Tile::Sound)), shelved(&mut t, Tile::Notes)?);
         for (tile, from) in [(Tile::Quiet, Spot::Hold(Tile::Quiet)), (Tile::Sound, Spot::Hold(Tile::Sound)), (Tile::Mail, Spot::Add(Tile::Mail))] {
             drags(&mut t, tile, from, over)?;
             t.bar.drag(away.0, away.1)?;
@@ -1959,7 +2002,7 @@ pub(super) mod tests {
             Change::Away(tile).done(&mut chosen.quick_wide, &mut chosen.quick_small);
             t.bar.set(&chosen)?;
             tell(&mut t, 3)?;
-            let (x, y) = middle(&t.bar, Spot::Add(tile));
+            let (x, y) = shelved(&mut t, tile)?;
             t.bar.grab(x, y)?;
             assert_eq!(drops(&mut t, &mut chosen)?, Change::Add(tile, wide));
         }

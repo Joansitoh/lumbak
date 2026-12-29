@@ -335,7 +335,7 @@ pub(in crate::bar) fn picture(theme: &Theme, colours: (Hue, u8), accent: Rgb, at
     let order: Vec<_> = theme.order.iter().copied().filter(|section| *section != lumbak_core::quick::Section::Foot).collect();
     let stand = if theme.sliders.form == Slide::Pillar { 4 } else { 0 };
     let lay = |rows: usize| {
-        let asked = Asked { sections: &order, wide: 2, sliders: &[false; 2], themes: false, small: rows * theme.small.columns - stand, page: 0, edits: false, more: 0, shelf: 0, most: f32::MAX };
+        let asked = Asked { sections: &order, wide: 2, sliders: &[false; 2], small: rows * theme.small.columns - stand, page: 0, edits: false, more: 0, shelf: 0, most: f32::MAX };
         lumbak_core::panel::lay(theme, super::WIDE, 1.0, &asked)
     };
     // (As many rows as there is room for, and one at the least; beside pillars, two.)

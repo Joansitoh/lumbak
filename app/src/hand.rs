@@ -282,7 +282,9 @@ pub fn pretend(bar: HWND) {
 }
 
 /// `--fake-panels`: each panel of the first bar is opened by a click and shut by Esc, twice; and then six clicks fast, with no time to
-/// get there. When each went goes to stderr (`pace`, as `fake_switch` says it), to be set beside the frames the screen had.
+/// get there. The second time on, made-up notifications come and go meanwhile. After it, the Start menu in some of its ready-made
+/// arrangements, and what is typed in its search. When each went goes to stderr (`pace`, as `fake_switch` says it), to be set beside the
+/// frames the screen had.
 pub fn pace(bar: HWND, times: usize) {
     let bar = bar.0 as isize;
     std::thread::spawn(move || {
@@ -299,7 +301,22 @@ pub fn pace(bar: HWND, times: usize) {
         let shut = || send(WM_KEYDOWN, ESC, (0.0, 0.0));
         // (What the program does as it starts is not of this.)
         wait(4000);
-        for (n, (_, name)) in (0..times).flat_map(|_| PANELS.iter().enumerate()) {
+        let notes = Arc::new(AtomicBool::new(false));
+        if times > 1 {
+            let on = notes.clone();
+            std::thread::spawn(move || {
+                for n in 0u32.. {
+                    std::thread::sleep(Duration::from_millis(700));
+                    if on.load(Relaxed) {
+                        let all: Vec<_> = (0..n % 4).map(|k| fake_pill::note(1000 + n / 4 * 4 + k, "", "Made-up app", "Somebody made up", "A made-up message, long enough to need a second line on the card it is on", Extra::default())).collect();
+                        fake_pill::hold(&all);
+                    }
+                }
+            });
+        }
+        for (round, n, (_, name)) in (0..times).flat_map(|r| PANELS.iter().enumerate().map(move |(n, p)| (r, n, p))) {
+            notes.store(round > 0, Relaxed);
+            let name = &if round > 0 { format!("{name}+n") } else { name.to_string() };
             let find = || {
                 post(WM_PLACES);
                 wait(60);
@@ -326,6 +343,40 @@ pub fn pace(bar: HWND, times: usize) {
             }
             wait(400);
             eprintln!("pace {name}-fast {from:.1} {:.1}", now());
+        }
+        notes.store(false, Relaxed);
+        fake_pill::hold(&[]);
+        wait(1500);
+        // (0 is the menu with no blocks.)
+        for style in [0, 1, 3, 9, 17, 19, 20] {
+            unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_STYLE, WPARAM(style), LPARAM(0)) };
+            wait(400);
+            post(WM_PLACES);
+            wait(60);
+            let Some(at) = PLACES.lock().unwrap().panels[PANELS.len() - 1] else { continue };
+            let from = now();
+            click(at);
+            wait(700);
+            eprintln!("pace style{style}-open {from:.1} {:.1}", now());
+            let from = now();
+            for unit in "edit".encode_utf16() {
+                send(WM_CHAR, unit.into(), (0.0, 0.0));
+                wait(110);
+            }
+            wait(400);
+            for _ in 0..4 {
+                send(WM_KEYDOWN, 0x08, (0.0, 0.0));
+                send(WM_CHAR, 0x08, (0.0, 0.0));
+                wait(110);
+            }
+            wait(300);
+            eprintln!("pace style{style}-type {from:.1} {:.1}", now());
+            let from = now();
+            shut();
+            wait(300);
+            shut();
+            wait(400);
+            eprintln!("pace style{style}-away {from:.1} {:.1}", now());
         }
         unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
     });

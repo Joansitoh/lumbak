@@ -12,7 +12,6 @@ const SLIDER: f32 = 40.0;
 const NAME: f32 = 18.0;
 const PAGES: f32 = 24.0;
 const FOOT: f32 = 32.0;
-const THEME: f32 = 44.0;
 
 /// What there is to lay out.
 #[derive(Clone, Copy, Debug)]
@@ -23,11 +22,9 @@ pub struct Asked<'a> {
     pub sliders: &'a [bool],
     pub small: usize,
     pub page: usize,
-    /// In the edit mode a section with no tile is there too, for one to be put in; and there are so many to add, and that page
-    /// of them shows.
+    /// In the edit mode what can be done in it is said over everything, and a section with no tile is there too, for one to be put in;
+    /// and there are so many to add, and that page of them shows.
     pub edits: bool,
-    /// Over all of it, the way to the themes.
-    pub themes: bool,
     pub more: usize,
     pub shelf: usize,
     /// As high as the panel can be.
@@ -36,8 +33,8 @@ pub struct Asked<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum What {
-    /// The way to the themes.
-    Theme,
+    /// What can be done in the edit mode.
+    Hint,
     Wide(usize),
     Name(usize),
     Slider(usize),
@@ -46,7 +43,7 @@ pub enum What {
     Empty(Section),
     /// The dots of the pages.
     Pages,
-    /// What is said over the tiles there are to add, those, and the dots of their pages.
+    /// What is said over the tiles there are to add, those, and the dots of their pages, at the end of what is said.
     Add,
     More(usize),
     Shelves,
@@ -73,8 +70,8 @@ pub fn shelf(theme: &Theme) -> &Tiles {
     if theme.small.form == Form::Icon { &own().small } else { &theme.small }
 }
 
-/// Where everything goes in a panel `wide` px wide. When the screen is too low for all of it the tiles to add go in pages first, and
-/// then the small ones.
+/// Where everything goes in a panel `wide` px wide. The tiles to add are one row, in pages; and so are
+/// the small ones when the screen is too low for all of it.
 // ponytail: with seven screens to dim, on one 720 px high, it is still higher than there is room for. Then the sliders need
 // pages too.
 pub fn lay(theme: &Theme, wide: f32, scale: f32, asked: &Asked) -> Laid {
@@ -88,13 +85,12 @@ pub fn lay(theme: &Theme, wide: f32, scale: f32, asked: &Asked) -> Laid {
     // (So many rows for that many tiles, and never fewer than the pillars take.)
     let rows_of = |tiles: usize| (tiles + 2 * desk.stand).div_ceil(columns).max(2 * desk.stand.div_ceil(columns));
     let (mut rows, least) = (rows_of(asked.small.max(1)), rows_of(1));
-    let mut racks = asked.more.div_ceil(shelf(theme).columns).max(1);
     loop {
-        let laid = desk.lay(rows, racks);
-        if laid.high <= asked.most || (racks == 1 && rows <= least) {
+        let laid = desk.lay(rows);
+        if laid.high <= asked.most || rows <= least {
             return laid;
         }
-        if racks > 1 { racks -= 1 } else { rows -= 1 }
+        rows -= 1;
     }
 }
 
@@ -134,21 +130,21 @@ impl Desk<'_> {
         (left + from(n), from(n + 1) - from(n) - gap)
     }
 
-    /// With so many rows of small tiles in a page, and of those to add.
-    fn lay(&self, rows: usize, racks: usize) -> Laid {
+    /// With so many rows of small tiles in a page.
+    fn lay(&self, rows: usize) -> Laid {
         let (theme, asked) = (self.theme, self.asked);
         let (edge, gap, apart) = (self.px(EDGE), self.px(GAP), self.px(APART));
         let inner = self.wide - 2.0 * edge;
         let each = rows * theme.small.columns - 2 * self.stand;
         let (pages, page) = paged(asked.small, each, asked.page);
         let shelf_of = shelf(theme);
-        let full = racks * shelf_of.columns;
+        let full = shelf_of.columns;
         let (shelves, shelf) = paged(asked.more, full, asked.shelf);
         let mut to = Vec::new();
         let mut y = edge;
-        if asked.themes {
-            to.push((What::Theme, Place { x: edge, y, w: inner, h: self.px(THEME) }));
-            y += self.px(THEME);
+        if asked.edits {
+            to.push((What::Hint, Place { x: edge, y, w: inner, h: self.px(NAME) }));
+            y += self.px(NAME);
         }
         let mut stood = false;
         for section in asked.sections.iter().copied().filter(|section| self.has(*section)) {
@@ -190,14 +186,14 @@ impl Desk<'_> {
             if y > edge {
                 y += apart;
             }
-            to.push((What::Add, Place { x: edge, y, w: inner, h: self.px(NAME) }));
-            y += self.px(NAME) + self.px(8.0);
+            let (name, dots) = (self.px(NAME), if shelves > 1 { self.px(PAGES) * shelves as f32 } else { 0.0 });
+            to.push((What::Add, Place { x: edge, y, w: inner - dots, h: name }));
+            if shelves > 1 {
+                to.push((What::Shelves, Place { x: edge + inner - dots, y: y - ((self.px(PAGES) - name) / 2.0).round(), w: dots, h: self.px(PAGES) }));
+            }
+            y += name + self.px(8.0);
             let shown = shelf * full..asked.more.min((shelf + 1) * full);
             y = self.tiles(&mut to, shelf_of, (edge, inner), y, shown, (full.min(asked.more), 0), What::More);
-            if shelves > 1 {
-                to.push((What::Shelves, Place { x: edge, y, w: inner, h: self.px(PAGES) }));
-                y += self.px(PAGES);
-            }
         }
         // (A panel with nothing else has it all the same: there is always the way to the settings.)
         if asked.sections.contains(&Section::Foot) || to.is_empty() {
@@ -271,7 +267,7 @@ mod tests {
     use crate::theme::all;
 
     const SECTIONS: [Section; 4] = [Section::Wide, Section::Sliders, Section::Small, Section::Foot];
-    const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, sliders: &[false, false], themes: false, small: 8, page: 0, edits: false, more: 0, shelf: 0, most: 1000.0 };
+    const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, sliders: &[false, false], small: 8, page: 0, edits: false, more: 0, shelf: 0, most: 1000.0 };
     const WIDE: f32 = 360.0;
 
     fn at(laid: &Laid, what: What) -> Option<Place> {
@@ -301,7 +297,7 @@ mod tests {
                         let laid = lay(theme, WIDE * scale, scale, &asked);
                         sound(theme, &laid, scale, &format!("{wide} {small} {sliders:?} {edits} {more}"));
                         let many = |of: fn(&What) -> bool| laid.places.iter().filter(|(what, _)| of(what)).count();
-                        assert_eq!([many(|w| matches!(w, What::Wide(_))), many(|w| matches!(w, What::Small(_))), many(|w| matches!(w, What::Slider(_))), many(|w| matches!(w, What::More(_)))], [wide, small, sliders.len(), more], "{}", theme.id);
+                        assert_eq!([many(|w| matches!(w, What::Wide(_))), many(|w| matches!(w, What::Small(_))), many(|w| matches!(w, What::Slider(_))), many(|w| matches!(w, What::More(_)))], [wide, small, sliders.len(), more.min(shelf(theme).columns)], "{}", theme.id);
                     }
                 }
             }
@@ -328,11 +324,12 @@ mod tests {
     }
 
     #[test]
-    fn a_low_screen_puts_those_to_add_in_pages_before_the_small_ones() {
-        let asked = Asked { edits: true, more: 12, ..ASKED };
-        let whole = lay(own(), WIDE, 1.0, &Asked { most: f32::MAX, ..asked });
-        let low = lay(own(), WIDE, 1.0, &Asked { most: whole.high - 1.0, ..asked });
-        assert_eq!((whole.shelves, whole.pages, low.shelves, low.pages), (1, 1, 2, 1));
+    fn those_to_add_are_one_row_in_pages_and_each_is_seen_once() {
+        let asked = Asked { edits: true, more: 10, ..ASKED };
+        let pages: Vec<Laid> = (0..3).map(|shelf| lay(own(), WIDE, 1.0, &Asked { shelf, ..asked })).collect();
+        let seen = |laid: &Laid| laid.places.iter().filter_map(|(what, _)| if let What::More(n) = what { Some(*n) } else { None }).collect::<Vec<_>>();
+        assert_eq!(pages.iter().flat_map(seen).collect::<Vec<_>>(), (0..10).collect::<Vec<_>>());
+        assert!(pages.iter().all(|laid| (laid.shelves, laid.pages, laid.high) == (3, 1, pages[0].high)));
         assert_eq!(at(&lay(own(), WIDE, 1.0, &Asked { most: 0.0, page: 9, shelf: 9, ..asked }), What::Small(4)).map(|at| at.x), Some(18.0));
     }
 
@@ -393,15 +390,14 @@ mod tests {
         let asked = Asked { sections: &[Section::Wide, Section::Small, Section::Foot], more: 7, ..ASKED };
         let laid = lay(own(), WIDE, 1.0, &asked);
         sound(own(), &laid, 1.0, "own");
-        let tops = [What::Small(7), What::Add, What::More(0), What::More(6), What::Foot].map(|w| at(&laid, w).map(|p| p.y));
+        let tops = [What::Small(7), What::Add, What::More(0), What::More(3), What::Foot].map(|w| at(&laid, w).map(|p| p.y));
         assert!(tops.is_sorted() && tops.iter().all(Option::is_some), "{tops:?}");
     }
 
     #[test]
-    fn with_no_room_the_tiles_to_add_go_in_pages_before_the_users() {
+    fn with_no_room_the_users_go_in_pages_too() {
         let asked = Asked { sections: &[Section::Wide, Section::Small, Section::Foot], more: 7, ..ASKED };
-        let all = lay(own(), WIDE, 1.0, &asked);
-        let paged = lay(own(), WIDE, 1.0, &Asked { most: all.high - 1.0, shelf: 5, ..asked });
+        let paged = lay(own(), WIDE, 1.0, &Asked { shelf: 5, ..asked });
         sound(own(), &paged, 1.0, "own");
         assert_eq!((paged.shelves, paged.shelf, paged.pages, at(&paged, What::More(6)).is_some()), (2, 1, 1, true));
         let low = lay(own(), WIDE, 1.0, &Asked { most: 450.0, ..asked });

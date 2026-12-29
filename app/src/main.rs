@@ -411,6 +411,8 @@ const WM_VAULT: u32 = WM_APP + 100;
 const WM_CARRY: u32 = WM_APP + 110;
 /// Posted when what is pinned to Windows' taskbar has been read (see `bar_pins`).
 const WM_BAR_PINS: u32 = WM_APP + 111;
+/// The Start menu is arranged as the ready-made one of that number says, or as it is with no blocks for 0: a trial's (`hand::pace`).
+const WM_PLAY_STYLE: u32 = WM_APP + 112;
 /// A volume key, taken for the main pill to show it: how many steps up (wParam, as a signed number), or 0 to mute.
 const WM_VOLUME_KEY: u32 = WM_APP + 84;
 /// The windows of the desktop have another order: ours must be over them. One at a time (`ORDER`).
@@ -3300,6 +3302,11 @@ fn run() -> Result<()> {
                     }
                 }
                 tray_keys = signs::sign(&mut bars, &painter, &SYSTEM.lock().unwrap().0, &mut pins)?;
+            } else if m.hwnd.is_invalid() && m.message == WM_PLAY_STYLE {
+                let style = m.wParam.0.checked_sub(1).and_then(|n| lumbak_core::blocks::Style::ALL.get(n));
+                chosen.start_blocks = style.map(|style| style.menu()).unwrap_or_default();
+                give(&mut bars, &painter, &mut start, &chosen)?;
+                mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_FAKE_PILL {
                 if let Some(bar) = bars.first_mut() {
                     fake_pill::play(m.wParam.0, bar, &painter, &mut mind)?;
