@@ -196,8 +196,8 @@ enum Inside {
     Line(subview::form::Line),
     /// What an entry of a vault says: all but its user, and that, which gives its place to what was copied, or not.
     Entry(Surface, Surface, bool),
-    /// What empties as time goes by.
-    Ring { _left: Level, _ring: Ring },
+    /// What empties as time goes by, or turns while something is waited for.
+    Ring { _left: Option<Level>, _ring: Ring },
     /// A code: whether it is the one after, and so smaller.
     Next(bool),
     /// A switch's colour and its knob, and whether it is on.

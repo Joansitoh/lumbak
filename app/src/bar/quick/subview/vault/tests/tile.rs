@@ -36,6 +36,32 @@ fn its_tile_says_whether_it_is_locked() -> Result<()> {
     Ok(())
 }
 
+/// And while one is being signed in to: that it waits for the user, whole in both languages.
+#[test]
+fn its_tile_says_that_a_sign_in_waits() -> Result<()> {
+    for (language, look, scale, wide) in [(Language::En, Look::Islands, 1.0, false), (Language::En, Look::Base, 1.5, true), (Language::Es, Look::Islands, 1.5, false), (Language::Es, Look::Base, 1.0, true)] {
+        let (small, wides) = if wide { (vec![Tile::Quiet], vec![Tile::Vault, Tile::Network]) } else { (vec![Tile::Quiet, Tile::Vault], vec![Tile::Network, Tile::Bluetooth]) };
+        let chosen = Settings { look, quick_small: small, quick_wide: wides, ..Settings::default() };
+        crate::lang::choose(language);
+        let seen = || -> Result<()> {
+            let mut t = open(chosen.clone(), scale, (1000, 1000)).and_then(|t| crate::accent::tell(&t.painter, &chosen, true).map(|()| t))?;
+            let mut vaults = Fake::new("nothing", 5);
+            vaults.asks(0, Ask::Look { server: Server::Com, email: "company@example.com".into() }, None);
+            std::thread::sleep(Duration::from_millis(15));
+            vaults.came();
+            super::super::Seen::default().look(&mut [&mut t.bar], &mut vaults);
+            t.bar.vaults(&vaults);
+            assert!(t.bar.quick.vault.lock == Some(Locked::Waits));
+            tell(&mut t, 3)?;
+            t.bar.quick_is_sound("a sign-in waits");
+            looked_at(&t, &format!("vault-tile-waits-{language:?}-{scale}-{}", if wide { "wide" } else { "small" }))
+        }();
+        crate::lang::choose(Language::En);
+        seen?;
+    }
+    Ok(())
+}
+
 /// Each key with only its sign says what it is for, over it; and the words go with what they were of.
 #[test]
 fn a_key_with_only_a_sign_says_what_it_is_for() -> Result<()> {

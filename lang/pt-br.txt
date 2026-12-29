@@ -2801,8 +2801,8 @@ Baixando… {part} %
 It didn't arrive whole. Check the connection and try again.
 Não chegou inteiro. Veja a conexão e tente de novo.
 
-It only takes anything while you talk with Lumbi: some 60 MB of memory, and the processor as you speak.
-Só consome enquanto você fala com Lumbi: uns 60 MB de memória, e processador ao falar.
+It only takes anything while you talk with Lumbi: some 70 MB of memory, and a little processor as you speak.
+Só consome enquanto você fala com Lumbi: uns 70 MB de memória, e um pouco de processador ao falar.
 
 What writes down what you say didn't start. Try again.
 O que escreve o que você diz não abriu. Tente de novo.

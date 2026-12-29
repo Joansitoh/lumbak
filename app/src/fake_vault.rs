@@ -2,7 +2,9 @@
 //! asked of them. No password manager, browser nor anything of Windows' vault is looked at. The master password is always "demo", and
 //! so is the API key; every code of a second step is 123456. What a new one asks for, or how it fails, is by the name written before
 //! the @ of its address: `step`, `mail`, `yubikey`, `device`, `nothere`, `offline`, `wait`, `changed`, `nopassword`; with any other
-//! it opens. Bringing them again goes well the first time, and then there is no connection, it is asked to wait, it has changed and
+//! it opens. With `company` it is signed in to on its company's page, and so are all with `--fake-vault company`; with `refused` only its password is, and that says so. **No
+//! browser opens**: it comes back by itself a moment after, and with `company.` before any of the steps, or of `another`, `denied`, `late`, `devices`, `connector` or `unset`,
+//! with that. Bringing them again goes well the first time, and then there is no connection, it is asked to wait, it has changed and
 //! it wants a new sign-in, one after another. What is changed in them stays changed while lumbak runs, and how that fails is by its name too: an item, or a
 //! folder, whose first word is `offline`, `wait`, `changed`, `conflict`, `refused`, `gone`, `unsure` or `signin` as it is saved ([`changed`]).
 use crate::bar::vault_view::Holds;
@@ -96,6 +98,8 @@ pub fn entries(many: usize) -> Vec<Entry> {
 #[derive(Clone, Copy)]
 enum Then {
     New(Stage, Option<Fail>),
+    /// The browser is back.
+    Back,
     Connected,
     Opens(u32, Option<Fail>),
     Checked(u32, bool),
@@ -111,6 +115,9 @@ pub struct Fake {
     many: usize,
     brought: usize,
     wants: String,
+    /// All of them come in through their company, and the new one does.
+    company: bool,
+    through: bool,
     /// What is being saved; what each vault has by now; and whether the master password was just given again.
     writing: Option<Write>,
     has: Vec<(u32, Arc<Changed>)>,
@@ -118,7 +125,7 @@ pub struct Fake {
 }
 
 impl Fake {
-    /// As the flag says: `open`, `locked`, `many` (two, one of them locked), or none connected yet.
+    /// As the flag says: `open`, `locked`, `many` (two, one of them locked), or none connected yet; and `company`, none either, and they come in through theirs.
     pub fn begin(how: &str) -> Fake {
         eprintln!("fake vault: the master password is \"{MASTER}\", and a second step's code {CODE}");
         let mut fake = Fake::new(how, 40);
@@ -128,7 +135,7 @@ impl Fake {
 
     /// Everything is answered at the next [`Holds::came`].
     pub fn new(how: &str, many: usize) -> Fake {
-        let mut fake = Fake { told: Vec::new(), waits: Vec::new(), takes: Duration::ZERO, many, brought: 0, wants: String::new(), writing: None, has: Vec::new(), proved: false };
+        let mut fake = Fake { told: Vec::new(), waits: Vec::new(), takes: Duration::ZERO, many, brought: 0, wants: String::new(), company: how == "company", through: false, writing: None, has: Vec::new(), proved: false };
         if matches!(how, "open" | "locked" | "many") {
             let one = fake.vault(1, "Bitwarden", how != "locked");
             fake.told.push(one);
@@ -141,7 +148,7 @@ impl Fake {
     }
 
     fn vault(&mut self, id: u32, name: &str, open: bool) -> Told {
-        let one = Told { id, name: name.into(), stage: Stage::Locked { hello: true }, fail: None, checked: false, wrote: Wrote::Nothing, hello: Some(true), held: None };
+        let one = Told { id, name: name.into(), stage: Stage::Locked { hello: true }, company: false, fail: None, checked: false, wrote: Wrote::Nothing, hello: Some(true), held: None };
         if open { self.opened(one) } else { one }
     }
 
@@ -159,9 +166,10 @@ impl Fake {
     }
 
     fn later(&mut self, then: Then) {
-        self.waits.push((Instant::now() + self.takes, then));
-        if !self.takes.is_zero() {
-            let takes = self.takes;
+        // (Whoever is in the browser takes longer.)
+        let takes = self.takes * if matches!(then, Then::Back) { 8 } else { 1 };
+        self.waits.push((Instant::now() + takes, then));
+        if !takes.is_zero() {
             std::thread::spawn(move || {
                 std::thread::sleep(takes);
                 crate::post(crate::WM_VAULT);
@@ -172,11 +180,32 @@ impl Fake {
     /// The one being connected is so now.
     fn coming(&mut self, stage: Stage, fail: Option<Fail>) {
         self.told.retain(|one| one.id != 0);
-        self.told.insert(0, Told { id: 0, name: "Bitwarden".into(), stage, fail, checked: false, wrote: Wrote::Nothing, hello: None, held: None });
+        self.told.insert(0, Told { id: 0, name: "Bitwarden".into(), stage, company: self.through, fail, checked: false, wrote: Wrote::Nothing, hello: None, held: None });
     }
 }
 
+/// What the name before the @ asks for.
+fn steps(wants: &str) -> Option<Step> {
+    wants.split('.').find_map(|word| Some(match word {
+        "step" => Step::Authenticator,
+        "mail" => Step::Mail,
+        "yubikey" => Step::YubiKey,
+        "device" => Step::NewDevice,
+        "nothere" => Step::NotHere,
+        _ => return None,
+    }))
+}
+
 impl Fake {
+    fn is_for(&mut self, email: &str) {
+        self.wants = email.split('@').next().unwrap_or_default().to_string();
+    }
+
+    /// Past the second step.
+    fn enters(&self) -> Then {
+        if self.through { Then::New(Stage::Needs(Step::Master), None) } else { Then::Connected }
+    }
+
     fn wrote(&mut self, id: u32) {
         let Some((what, n)) = self.writing.take().zip(self.has.iter().position(|(of, _)| *of == id)) else { return };
         let secret = matches!(what, Write::Save(_) | Write::Trash(_));
@@ -199,24 +228,29 @@ impl Holds for Fake {
 
     fn asks(&mut self, id: u32, what: Ask, _: Option<Click>) {
         let right = |secret: &Secret, is: &str| if secret.text() == is { None } else { Some(Fail::Wrong) };
-        let steps = |wants: &str| Some(match wants {
-            "step" => Step::Authenticator,
-            "mail" => Step::Mail,
-            "yubikey" => Step::YubiKey,
-            "device" => Step::NewDevice,
-            "nothere" => Step::NotHere,
-            _ => return None,
-        });
         if id == 0 {
             let step = steps(&self.wants);
             let then = match what {
+                Ask::Look { email, .. } => {
+                    self.is_for(&email);
+                    self.through = self.company || self.wants.split('.').any(|word| word == "company");
+                    Then::New(if self.through { Stage::Browser } else { Stage::Nothing }, None)
+                }
+                Ask::Company(Some((_, email))) => {
+                    self.is_for(&email);
+                    self.through = true;
+                    Then::New(Stage::Browser, None)
+                }
+                Ask::Page => return,
                 Ask::Connect { email, password, .. } => {
-                    self.wants = email.split('@').next().unwrap_or_default().to_string();
+                    self.is_for(&email);
+                    self.through = false;
                     let fail = match &self.wants[..] {
                         "offline" => Some(Fail::Offline),
                         "wait" => Some(Fail::Wait),
                         "changed" => Some(Fail::Changed),
                         "nopassword" => Some(Fail::NoPassword),
+                        "refused" => Some(Fail::Company),
                         _ => right(&password, MASTER),
                     };
                     match (fail, steps(&self.wants)) {
@@ -225,14 +259,15 @@ impl Holds for Fake {
                         (None, None) => Then::Connected,
                     }
                 }
+                Ask::Step(password) if self.told.iter().any(|one| one.id == 0 && one.stage == Stage::Needs(Step::Master)) => right(&password, MASTER).map_or(Then::Connected, |fail| Then::New(Stage::Needs(Step::Master), Some(fail))),
                 Ask::Step(code) => match (right(&code, CODE), step) {
                     (Some(fail), Some(step)) => Then::New(Stage::Needs(step), Some(fail)),
-                    _ => Then::Connected,
+                    _ => self.enters(),
                 },
-                Ask::ApiKey { secret, .. } => right(&secret, MASTER).map_or(Then::Connected, |fail| Then::New(Stage::Needs(Step::NotHere), Some(fail))),
+                Ask::ApiKey { secret, .. } => right(&secret, MASTER).map_or(self.enters(), |fail| Then::New(Stage::Needs(Step::NotHere), Some(fail))),
                 _ => {
                     self.told.retain(|one| one.id != 0);
-                    self.waits.retain(|(_, then)| !matches!(then, Then::New(..) | Then::Connected));
+                    self.waits.retain(|(_, then)| !matches!(then, Then::New(..) | Then::Back | Then::Connected));
                     return;
                 }
             };
@@ -255,7 +290,16 @@ impl Holds for Fake {
                 (one.wrote, self.writing) = (Wrote::Saving, Some(what));
                 return self.later(Then::Wrote(id));
             }
-            Ask::Leave => return,
+            Ask::Leave => {
+                if matches!(one.stage, Stage::Working | Stage::Browser) && one.held.is_some() {
+                    one.stage = Stage::Open { as_of: lumbak_platform::ai::now() as u64, sign_in: true };
+                }
+                return;
+            }
+            Ask::Company(_) => {
+                one.stage = Stage::Browser;
+                return self.later(Then::Back);
+            }
             Ask::Lock => {
                 (one.wrote, self.writing, self.proved) = (Wrote::Nothing, None, false);
                 (one.held, one.stage) = (None, Stage::Locked { hello: one.hello == Some(true) });
@@ -272,7 +316,7 @@ impl Holds for Fake {
             Ask::Hello => Then::Opens(id, None),
             Ask::Check(password) => Then::Checked(id, password.text() == MASTER),
             Ask::Sync => Then::Brought(id),
-            Ask::Connect { .. } | Ask::Step(_) | Ask::ApiKey { .. } => return,
+            Ask::Look { .. } | Ask::Page | Ask::Connect { .. } | Ask::Step(_) | Ask::ApiKey { .. } => return,
         };
         one.stage = Stage::Working;
         self.later(then);
@@ -286,12 +330,34 @@ impl Holds for Fake {
             let id = match then {
                 Then::New(stage, fail) => {
                     self.coming(stage, fail);
+                    if stage == Stage::Browser {
+                        self.later(Then::Back);
+                    }
+                    continue;
+                }
+                Then::Back => {
+                    let fail = self.wants.split('.').find_map(|word| Some(match word {
+                        "another" => Fail::Other,
+                        "denied" => Fail::Denied,
+                        "late" => Fail::Late,
+                        "devices" => Fail::Devices,
+                        "connector" => Fail::Connector,
+                        "unset" => Fail::NoPassword,
+                        _ => return None,
+                    }));
+                    let next = steps(&self.wants).unwrap_or(Step::Master);
+                    // (Or it is one there is, that is signed in to again and needs no more.)
+                    match self.told.iter().position(|one| one.stage == Stage::Browser) {
+                        Some(n) if self.told[n].id != 0 => self.told[n] = self.opened(self.told[n].clone()),
+                        Some(_) => self.coming(if fail.is_some() { Stage::Nothing } else { Stage::Needs(next) }, fail),
+                        None => {}
+                    }
                     continue;
                 }
                 Then::Connected => {
                     self.told.retain(|one| one.id != 0);
                     let id = self.told.iter().map(|one| one.id).max().unwrap_or(0) + 1;
-                    let new = Told { hello: Some(false), ..self.vault(id, "Bitwarden", true) };
+                    let new = Told { hello: Some(false), company: self.through, ..self.vault(id, "Bitwarden", true) };
                     self.told.push(new);
                     continue;
                 }

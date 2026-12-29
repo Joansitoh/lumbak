@@ -5,6 +5,7 @@ pub mod admin;
 pub mod ai;
 pub mod autostart;
 pub mod awake;
+pub mod back;
 pub mod banners;
 pub mod brain;
 pub mod hands;

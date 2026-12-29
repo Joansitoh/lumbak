@@ -15,6 +15,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Add a login, a card, an identity or a note with the + beside the search. If you searched for something you don't have, it starts with that name, and with a strong password ready to use.
 - Put your passwords in order: favourites, folders you can create and rename, and the bin, with Undo. Nothing is ever deleted for good from lumbak.
 - If an entry was changed on another device while you were editing it, nothing is overwritten: you see both and choose. And if there is no connection, what you wrote stays there to try again.
+- Sign in to Bitwarden, or to your own Vaultwarden, with your company's account, such as Microsoft's (SSO): write your e-mail, sign in on your company's page in the browser, and then write your master password. lumbak goes to that page by itself if your company is set up for it, and if not you choose it.
 - Talk with Lumbi: press its microphone once, or say “Hey Lumbi”, and the conversation stays open. It answers aloud and in writing, does things meanwhile, and you can cut in. Say “goodbye” to end it.
 - With a Google, OpenAI or xAI key you talk with their own voice. With any other AI, Lumbi writes down what you say and a voice of Windows reads the answer.
 - Settings › Lumbi says who hears you, where your voice goes and whether it costs, and lets you choose another. Lumbi asks before it sends your voice to anybody the first time.
@@ -27,6 +28,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 - The search of the passwords finds words in any order, looks in your folders and the names of your fields too, says where it found it, and forgives one wrong letter.
 - What you say to Lumbi is written down by your AI's own speech recognition, or by your PC. Windows' old one is left for its name and for short orders.
+- If you close the passwords halfway through signing in, to look for a code or because the browser took over, they open again at the same step, with your server and your e-mail there. The Passwords button shows that you left it half done.
+- An account that can't be opened with a master password says why, instead of only failing.
 - lumbak looks for a new version each time it starts, and every few hours after that.
 - Settings › System begins with the updates: whether lumbak is looking, downloading, up to date or has a new version ready, which now stands out in your accent colour, with what's new one click away.
 - While a new version waits, there is a row to update in the quick settings, a dot on the settings button and on System, and a line in the taskbar's right-click menu, in every look. As before, nothing is updated until you say so.

@@ -1,5 +1,6 @@
 use super::*;
 use crate::vault::Kind;
+use crate::vault::company::Trip;
 use crate::vault::draft::Draft;
 
 const EMAIL: &str = "octavia@example.com";
@@ -15,6 +16,8 @@ fn raw(text: &str) -> Raw {
 fn each(does: impl Fn(&str, Want)) {
     let (hash, code, token) = (secret("aGFzaA=="), secret(" 123 456"), secret("zz9"));
     let (id, key) = (secret("user.1"), secret("k&y=%"));
+    let trip = Trip::new(8065, |out| { out.fill(0); true }).unwrap_or_else(|| panic!());
+    let company = |second: Option<Step>| Want::Company { trip: &trip, code: &token, device: "d-1", second: second.map(|step| (step, &code)) };
     let second = |step| Want::Password { email: EMAIL, hash: &hash, device: "d-1", second: Some((step, &code)) };
     let all = [
         ("prelogin", Want::Prelogin { email: EMAIL, old: false }),
@@ -24,6 +27,10 @@ fn each(does: impl Fn(&str, Want)) {
         ("mail", second(Step::Mail)),
         ("yubikey", second(Step::YubiKey)),
         ("new device", second(Step::NewDevice)),
+        ("domains", Want::Domains { email: EMAIL }),
+        ("company", company(None)),
+        ("company, authenticator", company(Some(Step::Authenticator))),
+        ("company, yubikey", company(Some(Step::YubiKey))),
         ("api key", Want::ApiKey { id: &id, secret: &key, device: "d-1" }),
         ("refresh", Want::Refresh { token: &token }),
         ("revision", Want::Revision { access: &token }),
@@ -32,7 +39,7 @@ fn each(does: impl Fn(&str, Want)) {
     ];
     for (name, want) in all {
         match want {
-            Want::Prelogin { .. } | Want::Password { .. } | Want::ApiKey { .. } | Want::Refresh { .. } | Want::Revision { .. } | Want::Sync { .. } | Want::Item { .. } => does(name, want),
+            Want::Prelogin { .. } | Want::Password { .. } | Want::Domains { .. } | Want::Company { .. } | Want::ApiKey { .. } | Want::Refresh { .. } | Want::Revision { .. } | Want::Sync { .. } | Want::Item { .. } => does(name, want),
             Want::Write { .. } => unreachable!(),
         }
     }
@@ -78,6 +85,11 @@ fn what_changes_the_vault_is_this_and_no_more() {
             "new folder" => "POST /folders",
             "name folder" => "PUT /folders/{}",
             "drop folder" => "DELETE /folders/{}",
+            // (It asks, though it has to say of whom.)
+            "domains" => {
+                assert!(request.verb() == Verb::Post && request.url() == "https://api.bitwarden.com/organizations/domain/sso/verified");
+                return;
+            }
             // All the rest changes nothing: it reads, or it signs in.
             _ => {
                 assert!(request.verb() == if request.body().is_some() { Verb::Post } else { Verb::Get } && (request.verb() == Verb::Get || !request.url().contains("//api.")), "{name}");
@@ -131,14 +143,16 @@ fn it_goes_to_the_vaults_own_server_and_to_a_fixed_list_of_places() {
             "item" => "/ciphers/0a1b2c3d-1111-4222-8333-444455556666/details",
             "prelogin" => "/accounts/prelogin/password",
             "prelogin, old" => "/accounts/prelogin",
+            "domains" => "/organizations/domain/sso/verified",
             "revision" => "/accounts/revision-date",
             "sync" => "/sync?excludeDomains=true",
             _ => "/connect/token",
         };
-        let api = ["revision", "sync", "item"].contains(&name);
+        let reads = ["revision", "sync", "item"].contains(&name);
+        let api = reads || name == "domains";
         let bases = if api { ["https://api.bitwarden.com", "https://api.bitwarden.eu", "https://home.example:8443/api"] } else { ["https://identity.bitwarden.com", "https://identity.bitwarden.eu", "https://home.example:8443/identity"] };
         for (server, base) in [Server::Com, Server::Eu, Server::Own("home.example:8443".into())].iter().zip(bases) {
-            assert!(want.of(server).is_ok_and(|r| r.url() == format!("{base}{path}") && r.body().is_some() != api && r.most <= 60 << 20 && r.within.as_secs() <= 120), "{name}");
+            assert!(want.of(server).is_ok_and(|r| r.url() == format!("{base}{path}") && r.body().is_some() != reads && r.most <= 60 << 20 && r.within.as_secs() <= 120), "{name}");
         }
     });
 }
@@ -170,18 +184,22 @@ fn what_is_no_email_is_not_sent() {
 fn what_is_sent_is_this_and_no_more() {
     const DEVICE: &str = "&deviceType=23&deviceIdentifier=d-1&deviceName=lumbak";
     let password = format!("grant_type=password&username=octavia%40example.com&password=aGFzaA%3D%3D&scope=api%20offline_access&client_id=cli{DEVICE}");
+    let company = format!("grant_type=authorization_code&code=zz9&code_verifier={}&redirect_uri=http%3A%2F%2Flocalhost%3A8065&scope=api%20offline_access&client_id=cli{DEVICE}", "A".repeat(64));
     each(|name, want| {
         if matches!(want, Want::Write { .. }) {
             return;
         }
         let request = want.of(&Server::Com).unwrap_or_else(|_| panic!("{name}"));
         let body = match name {
-            "prelogin" | "prelogin, old" => Some(r#"{"email":"octavia@example.com"}"#.into()),
+            "prelogin" | "prelogin, old" | "domains" => Some(r#"{"email":"octavia@example.com"}"#.into()),
             "password" => Some(password.clone()),
             "authenticator" => Some(format!("{password}&twoFactorToken=123456&twoFactorProvider=0&twoFactorRemember=0")),
             "mail" => Some(format!("{password}&twoFactorToken=123456&twoFactorProvider=1&twoFactorRemember=0")),
             "yubikey" => Some(format!("{password}&twoFactorToken=123456&twoFactorProvider=3&twoFactorRemember=0")),
             "new device" => Some(format!("{password}&NewDeviceOtp=123456")),
+            "company" => Some(company.clone()),
+            "company, authenticator" => Some(format!("{company}&twoFactorToken=123456&twoFactorProvider=0&twoFactorRemember=0")),
+            "company, yubikey" => Some(format!("{company}&twoFactorToken=123456&twoFactorProvider=3&twoFactorRemember=0")),
             "api key" => Some(format!("grant_type=client_credentials&client_id=user.1&client_secret=k%26y%3D%25&scope=api{DEVICE}")),
             "refresh" => Some("grant_type=refresh_token&client_id=cli&refresh_token=zz9".into()),
             _ => None,
@@ -245,7 +263,29 @@ fn each_second_step_is_known() {
     assert_eq!(said(400, r#"{"error":"invalid_grant","TwoFactorProviders":[0,1]}"#), Ok(Step::Authenticator));
     assert_eq!(said(400, r#"{"error":"invalid_grant","twoFactorProviders":["1"]}"#), Ok(Step::Mail));
     assert_eq!(said(400, r#"{"error":"device_error","error_description":"x","ErrorModel":{"Message":"New device verification required","Object":"error"}}"#), Ok(Step::NewDevice));
-    assert_eq!(said(400, r#"{"error":"invalid_grant","error_description":"SSO authentication is required."}"#), Ok(Step::NotHere));
+    assert_eq!(said(400, r#"{"error":"invalid_grant","error_description":"SSO authentication is required."}"#), Err(Fail::Company));
+}
+
+/// The company lets them in and nobody else does, as each of the servers says it; and why there is no master password after it.
+#[test]
+fn an_account_of_a_company_says_so() {
+    for text in [r#"{"error":"invalid_grant","error_description":"Sso authentication is required.","SsoOrganizationIdentifier":"acme"}"#, r#"{"error":"","error_description":"","ErrorModel":{"Message":"SSO sign-in is required","Object":"error"}}"#, r#"{"message":"SSO sign-in is required"}"#] {
+        assert_eq!(said(400, text), Err(Fail::Company), "{text}");
+    }
+    // This one is of an attempt that came through the page.
+    assert_eq!(said(400, r#"{"error":"invalid_grant","ErrorModel":{"Message":"SSO sign-in is not available"}}"#), Err(Fail::Wrong));
+    // Too long went by with the second step: it isn't that its code is wrong.
+    assert!(spent(400, &raw(r#"{"error":"invalid_grant"}"#)) && !spent(400, &raw(r#"{"error":"invalid_grant","ErrorModel":{"Message":"Two-step token is invalid. Try again."}}"#)) && !spent(500, &raw("")) && !spent(400, &raw("<")));
+    let without = |ways: &str| match token(200, &raw(&format!(r#"{{"access_token":"a","UserDecryptionOptions":{ways}}}"#))) {
+        Ok(Entry::In(tokens)) => tokens.without,
+        _ => panic!("{ways}"),
+    };
+    assert_eq!(without(r#"{"HasMasterPassword":false,"KeyConnectorOption":{"KeyConnectorUrl":"x"},"TrustedDeviceOption":null}"#), Some(Fail::Connector));
+    assert_eq!(without(r#"{"hasMasterPassword":false,"trustedDeviceOption":{"HasAdminApproval":true}}"#), Some(Fail::Devices));
+    assert_eq!(without(r#"{"HasMasterPassword":false,"TrustedDeviceOption":null}"#), Some(Fail::NoPassword));
+    for some in [r#"{"HasMasterPassword":true,"TrustedDeviceOption":{},"KeyConnectorOption":{}}"#, "null", "{}", "7"] {
+        assert_eq!(without(some), None, "{some}");
+    }
 }
 
 #[test]
@@ -302,7 +342,7 @@ fn the_vault_and_when_it_changed() {
 /// Rule 6: whatever is cut or changed, there is an answer and never a panic.
 #[test]
 fn any_byte_changed_or_missing_is_survived() {
-    let good = r#"{"error":"invalid_grant","TwoFactorProviders2":{"0":null,"1":{"Email":"ñ"}},"ErrorModel":{"Message":"\u00f1 x"},"kdf":0,"kdfIterations":600000,"access_token":"a"}"#.as_bytes();
+    let good = r#"{"UserDecryptionOptions":{"HasMasterPassword":false,"KeyConnectorOption":{}},"error":"invalid_grant","TwoFactorProviders2":{"0":null,"1":{"Email":"ñ"}},"ErrorModel":{"Message":"\u00f1 x"},"kdf":0,"kdfIterations":600000,"access_token":"a"}"#.as_bytes();
     for at in 0..good.len() {
         for with in [0, b'"', b'{', b'\\', 0xff, good[at] ^ 1] {
             let mut other = good.to_vec();
@@ -320,12 +360,19 @@ fn any_byte_changed_or_missing_is_survived() {
 
 #[test]
 fn a_session_is_read_back() {
-    let back = |way, revision| Session::read(Session { device: "d-1".into(), revision, way }.write().text()).unwrap_or_else(|| panic!());
+    let back = |way, revision| Session::read(Session { device: "d-1".into(), revision, company: false, way }.write().text()).unwrap_or_else(|| panic!());
     let kept = back(Way::Refresh(secret("r-1")), Some(7));
     assert!(kept.device == "d-1" && kept.revision == Some(7) && matches!(kept.way, Way::Refresh(token) if token.text() == "r-1"));
     assert!(matches!(back(Way::ApiKey { id: secret("user.1"), secret: secret("k") }, None).way, Way::ApiKey { id, secret } if id.text() == "user.1" && secret.text() == "k"));
     let over = back(Way::Over, None);
     assert!(over.device == "d-1" && over.revision.is_none() && matches!(over.way, Way::Over), "this PC stays the same one");
+    // Which of them are a company's; and those of before are written as they were.
+    for company in [true, false] {
+        for way in [Way::Over, Way::Refresh(secret("r")), Way::ApiKey { id: secret("user.1"), secret: secret("k") }] {
+            let kept = Session { device: "d".into(), revision: None, company, way }.write();
+            assert!(kept.text().split('\n').count() == 5 + usize::from(company) && Session::read(kept.text()).is_some_and(|back| back.company == company));
+        }
+    }
     for bad in ["", "d", "d\n1", "d\n1\nrefresh", "d\n1\nrefresh\n\n", "d\n1\nkey\nuser.1", "d d\n1\nover"] {
         assert!(Session::read(bad).is_none(), "{bad:?}");
     }

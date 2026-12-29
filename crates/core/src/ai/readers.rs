@@ -153,7 +153,7 @@ pub fn kept(files: &[Option<String>], _now: i64) -> (Account, Result<Key, Fail>)
 
 /// What a token of this kind (a JWT) says of itself: the second of its parts. It isn't verified: it is the user's own, read
 /// only to say whose it is and until when.
-fn claims(token: &str) -> Option<String> {
+pub(crate) fn claims(token: &str) -> Option<String> {
     let part = token.split('.').nth(1)?.trim_end_matches('=');
     let (mut bytes, mut held, mut bits) = (Vec::with_capacity(part.len() * 3 / 4), 0u32, 0);
     for letter in part.bytes() {

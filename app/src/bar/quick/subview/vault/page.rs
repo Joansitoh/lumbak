@@ -71,6 +71,8 @@ pub enum Bit {
     /// What empties: for a code, which one and whether it is in its last seconds; for what was copied, which time.
     Dial(u64, bool),
     Rest(u32),
+    /// What turns while the browser is waited for.
+    Turns,
     /// A key, by what it does, and as it is now; and the tick on it.
     Press(Act, bool),
     Tick(u32),
@@ -134,7 +136,7 @@ pub(super) fn hint(slot: Slot) -> (&'static str, &'static str) {
 pub(super) fn why(fail: Fail, page: Page, server: bool) -> &'static str {
     let say = crate::say::<&'static str>;
     match fail {
-        Fail::Wrong if page == Page::Connect => say("The address or the master password isn't that one.", "La dirección o la contraseña maestra no es esa."),
+        Fail::Wrong if page == Page::Enter => say("The address or the master password isn't that one.", "La dirección o la contraseña maestra no es esa."),
         Fail::Wrong if page == Page::Step => say("That's not it", "No es ese"),
         Fail::Wrong => say("That's not it", "No es esa"),
         Fail::Address if server => say("That isn't the name of a server. Write it like vault.example.com.", "Eso no es el nombre de un servidor. Escríbelo como vault.ejemplo.com."),
@@ -143,7 +145,14 @@ pub(super) fn why(fail: Fail, page: Page, server: bool) -> &'static str {
         Fail::Wait => say("Bitwarden asks to wait a minute.", "Bitwarden pide esperar un minuto."),
         Fail::Changed if matches!(page, Page::List) => say("Bitwarden has changed something. Your copy still opens; look for an update of lumbak.", "Bitwarden ha cambiado algo. Tu copia sigue abriéndose; busca una actualización de lumbak."),
         Fail::Changed => say("Bitwarden has changed something. Look for an update of lumbak.", "Bitwarden ha cambiado algo. Busca una actualización de lumbak."),
-        Fail::NoPassword => say("This account has no master password, and without it lumbak can't open the vault.", "Esta cuenta no tiene contraseña maestra, y sin ella lumbak no puede abrir la bóveda."),
+        Fail::NoPassword => say("This account has no master password, and without it lumbak can't open the vault. If you can set one on Bitwarden's page, do it and try again.", "Esta cuenta no tiene contraseña maestra, y sin ella lumbak no puede abrir la bóveda. Si puedes ponerle una en la página de Bitwarden, hazlo y vuelve a probar."),
+        Fail::Devices => say("This account has no master password: it opens on the devices your company trusts, and lumbak can't open those yet.", "Esta cuenta no tiene contraseña maestra: se abre en los dispositivos en que confía tu empresa, y lumbak aún no puede abrir esas."),
+        Fail::Connector => say("This account has no master password: your company keeps its key (Key Connector), and lumbak can't open those yet.", "Esta cuenta no tiene contraseña maestra: su llave la guarda tu empresa (Key Connector), y lumbak aún no puede abrir esas."),
+        Fail::Company => say("This account isn't signed in to with a password, but through your company.", "En esta cuenta no se entra con contraseña, sino con tu empresa."),
+        Fail::Other => say("On your company's page you signed in with another account. Try again with this one.", "En la página de tu empresa has entrado con otra cuenta. Prueba otra vez con esta."),
+        Fail::Denied => say("Your company's page didn't let lumbak in. Try again, or ask whoever runs your Bitwarden.", "La página de tu empresa no ha dejado entrar a lumbak. Prueba otra vez o pregunta a quien lleva vuestro Bitwarden."),
+        Fail::Late => say("Too long went by, and it isn't waited for any more. Start again.", "Ha pasado demasiado tiempo y ya no se espera. Empieza otra vez."),
+        Fail::Ports => say("Other programs have what the browser comes back by (ports 8065 to 8070). Close one of them and try again.", "Otros programas ocupan por donde vuelve el navegador (puertos 8065 a 8070). Cierra alguno y vuelve a probar."),
         Fail::Hello if matches!(page, Page::List | Page::Vaults) => say("Windows Hello wasn't turned on. You can try again.", "Windows Hello no se ha activado. Puedes volver a probar."),
         Fail::Weaker => say("Bitwarden no longer protects your password as it did. If you changed your account's security yourself, write it again to go on. If not, don't.", "Bitwarden ya no protege tu contraseña como antes. Si has cambiado tú la seguridad de tu cuenta, escríbela otra vez para seguir. Si no, no lo hagas."),
         Fail::Hello => say("Windows Hello didn't open it. Write your master password.", "Windows Hello no la ha abierto. Escribe tu contraseña maestra."),
@@ -378,6 +387,9 @@ impl Bar {
             Page::Choose => (self.vault_choose(painter, &mut laying)?, begins),
             Page::Unlock(id) => (self.vault_unlock(painter, &mut laying, id)?, begins),
             Page::Connect | Page::Step | Page::Key => (self.vault_connect(painter, &mut laying)?, begins),
+            Page::Enter => (self.vault_enter(painter, &mut laying)?, begins),
+            Page::Away => (self.vault_away(painter, &mut laying)?, begins),
+            Page::Master => (self.vault_master(painter, &mut laying)?, begins),
         };
         // As high as the list has been: nothing goes from under the pointer, nor as one types.
         let tall = if lists { desk.tall.max(around + long.min(room)) } else { desk.tall };
@@ -711,7 +723,7 @@ impl Bar {
             level.put(share)?;
             level.drain_from(share, left)?;
             part.piece.surface.visual().Children()?.InsertAtTop(ring.visual())?;
-            part.inside = Inside::Ring { _left: level, _ring: ring };
+            part.inside = Inside::Ring { _left: Some(level), _ring: ring };
         }
         Ok(())
     }
@@ -753,12 +765,12 @@ impl Bar {
     }
 
     /// The lines of the page, what went wrong, and the button that goes on: `what` it says, and while it does it.
-    fn vault_asks(&self, painter: &Painter, laying: &mut Laying, mut y: f32, slots: &[Slot], (what, does): (&str, &str)) -> Result<f32> {
+    pub(super) fn vault_asks(&self, painter: &Painter, laying: &mut Laying, mut y: f32, slots: &[Slot], (what, does): (&str, &str)) -> Result<f32> {
         let (px, desk, (x, w)) = (|v: f32| self.px(v), &self.quick.vault, self.form_inside());
         for slot in slots {
             y = self.vault_line(painter, laying, (x, y, w), *slot)? + px(10.0);
         }
-        if let Some(fail) = desk.fails().filter(|fail| *fail != Fail::Weaker || desk.weaker.is_none()) {
+        if let Some(fail) = desk.fails().filter(|fail| (*fail != Fail::Weaker || desk.weaker.is_none()) && desk.company_fails().is_none()) {
             let text = why(fail, desk.page, desk.form.on == Slot::Server);
             y = self.form_warns(laying, said(text), (x, y + px(2.0), w), text)? + px(12.0);
         }
@@ -779,7 +791,7 @@ impl Bar {
         self.form_says(laying, said(text), (x, y, w), text, &self.dim)
     }
 
-    /// One is connected: its server, the address and the master password; or what its second step asks for.
+    /// One is connected: its server and the address; or what its second step asks for.
     fn vault_connect(&self, painter: &Painter, laying: &mut Laying) -> Result<f32> {
         let (px, say, desk, (x, w)) = (|v: f32| self.px(v), crate::say::<&'static str>, &self.quick.vault, self.form_inside());
         let mut y = px(IN);
@@ -792,7 +804,7 @@ impl Bar {
             (Page::Step, Some(Stage::Needs(Step::NewDevice))) => say("Bitwarden doesn't know this PC yet and has mailed you a code.", "Bitwarden aún no conoce este PC y te ha mandado un código por correo."),
             (Page::Step, Some(Stage::Needs(Step::YubiKey))) => say("Touch your YubiKey.", "Toca tu YubiKey."),
             (Page::Step, _) => say("Write the code of your authenticator app.", "Escribe el código de tu app de autenticación."),
-            _ => say("The master password isn't kept: it is only asked for to open your vault.", "La contraseña maestra no se guarda: solo se pide para abrir tu bóveda."),
+            _ => "",
         };
         let page = desk.page == Page::Connect;
         if !page {
@@ -802,11 +814,8 @@ impl Bar {
             let opens = say("Open Bitwarden's page", "Abrir la página de Bitwarden");
             y = self.form_button(painter, laying, key(Bit::Button(opens.into(), false)), (x, y, w), (opens, false), Some(Spot::Vault(Act::Web)))? + px(10.0);
         }
-        let words = if page { (say("Connect", "Conectar"), say("Connecting…", "Conectando…")) } else { (say("Continue", "Continuar"), say("Connecting…", "Conectando…")) };
+        let words = if page { (say("Continue", "Continuar"), say("Looking…", "Mirando…")) } else { (say("Continue", "Continuar"), say("Connecting…", "Conectando…")) };
         y = self.vault_asks(painter, laying, y, &desk.slots(), words)?;
-        if page {
-            y = self.form_says(laying, said(text), (x, y + px(12.0), w), text, &self.dim)?;
-        }
         Ok(self.form_card(painter, laying, key(Bit::Card(0)), (0.0, y + px(IN)))? - px(GAP))
     }
 
@@ -824,6 +833,9 @@ impl Bar {
         if desk.again {
             words = (say("Sign in", "Iniciar sesión"), say("Signing in…", "Iniciando sesión…"));
         }
+        if desk.by_company(id) {
+            return self.vault_company_again(painter, laying, id);
+        }
         // (It is on the page for as long as going on means a yes.)
         if desk.weaker == Some(id) {
             let text = why(Fail::Weaker, desk.page, false);
@@ -831,6 +843,10 @@ impl Bar {
             words.0 = say("Yes, it was me", "Sí, he sido yo");
         }
         y = self.vault_asks(painter, laying, y, &[Slot::Master], words)?;
+        // (Changed since elsewhere, it is through the company that they come in with the new one.)
+        if desk.vault(id).is_some_and(|one| one.fail == Some(Fail::Company) || one.company && one.fail == Some(Fail::Wrong)) {
+            y = self.vault_by_company(painter, laying, (x, y + px(GAP), w), true)?;
+        }
         // (It keeps its place while the vault is opened: nothing goes from under the pointer.)
         if desk.vault(id).is_some_and(|one| one.stage == Stage::Locked { hello: true } || one.stage == Stage::Working && one.hello == Some(true)) {
             let ready = !desk.works();

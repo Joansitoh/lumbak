@@ -7,6 +7,7 @@
 //! it, nor a name, only which entry it is ([`At::tag`]) and which time it was shown. At most one is shown, and not for long. A
 //! vault that locks takes its rows, its index and its pictures with it. Nothing here is printed, nor could be: [`Act`] has only
 //! places and kinds.
+mod company;
 mod edit;
 mod fields;
 mod loose;
@@ -14,6 +15,7 @@ mod making;
 mod menu;
 mod order;
 mod page;
+mod stays;
 mod wide;
 
 pub use loose::{called, elsewhere, pinned};
@@ -97,6 +99,18 @@ const FADES: Duration = Duration::from_millis(600);
 pub(super) static SEED: LazyLock<RandomState> = LazyLock::new(RandomState::new);
 /// How many times something locked them all: Windows' lock, a sleep. (With each one locked already, nothing told of them changes.)
 pub static LOCKS: AtomicUsize = AtomicUsize::new(0);
+
+/// So many until now. (A test locks its own, and not those of whichever goes beside it.)
+fn locked() -> usize {
+    #[cfg(test)]
+    {
+        tests::LOCKED.get()
+    }
+    #[cfg(not(test))]
+    {
+        LOCKS.load(Relaxed)
+    }
+}
 /// Something said to be copied wasn't.
 static LOST: AtomicBool = AtomicBool::new(false);
 
@@ -147,11 +161,27 @@ enum Page {
     Folders,
     Make,
     Vaults,
-    /// Which manager; its server, the address and the master password; its second step; and the API key.
+    /// Which manager; its server and the address; how one signs in: the master password, or their company's page; that page, in the browser; the second step,
+    /// or the API key; and the master password, once the company let them in.
     Choose,
     Connect,
+    Enter,
+    Away,
     Step,
     Key,
+    Master,
+}
+
+impl Page {
+    /// Of one that is being connected, or signed in to again.
+    fn connects(self) -> bool {
+        self >= Page::Connect
+    }
+
+    /// What is asked for once that has begun.
+    fn begun(self) -> bool {
+        self >= Page::Away
+    }
 }
 
 /// A line to write in.
@@ -189,6 +219,9 @@ pub enum Act {
     Go,
     /// The page where the API key is.
     Web,
+    /// In through the user's company; and its page once more.
+    Company,
+    Again,
     Hello(u32),
     UseHello(u32, bool),
     /// To what opens that vault.
@@ -365,11 +398,15 @@ pub(in crate::bar) enum Locked {
     All,
     /// At least one is open.
     No,
+    /// One is being signed in to, and waits for the user.
+    Waits,
 }
 
 impl Locked {
     fn of(told: &[Vault]) -> Locked {
-        if told.iter().any(|one| one.held.is_some()) {
+        if told.iter().any(|one| matches!(one.stage, Stage::Browser | Stage::Needs(_))) {
+            Locked::Waits
+        } else if told.iter().any(|one| one.held.is_some()) {
             Locked::No
         } else if told.iter().any(|one| one.id != 0 && (one.stage != Stage::Nothing || one.fail.is_some())) {
             Locked::All
@@ -384,6 +421,7 @@ impl Locked {
             Locked::None => None,
             Locked::All => Some("\u{E72E}"),
             Locked::No => Some("\u{E785}"),
+            Locked::Waits => Some("\u{E823}"),
         }
     }
 
@@ -393,6 +431,7 @@ impl Locked {
             Locked::None => crate::say("Connect", "Conectar"),
             Locked::All => crate::say("Locked", "Cerradas"),
             Locked::No => crate::say("Open", "Abiertas"),
+            Locked::Waits => crate::say("Half done", "A medias"),
         }
     }
 }
@@ -425,6 +464,8 @@ pub(in crate::bar) struct Desk {
     weaker: Option<u32>,
     /// The second step was left for the page before: that one goes no further.
     leaves: Option<u32>,
+    /// The page is as it was when the panel closed, with something asked for by then ([`stays`]).
+    asked_for: bool,
     /// What was made, while its page is open; what of the user's it is made of, never written down; and how high it has been, px.
     made: Option<(Secret, u32)>,
     address: Line,
@@ -507,13 +548,14 @@ impl Default for Desk {
             again: false,
             weaker: None,
             leaves: None,
+            asked_for: false,
             made: None,
             address: Line::long(LONG),
             domain: Line::long(LONG),
             room: Cell::new(0.0),
             n: 0,
             epoch: 0,
-            locks: LOCKS.load(Relaxed),
+            locks: locked(),
             moved: false,
             laid: None,
             at: 0.0,
@@ -565,6 +607,7 @@ impl Desk {
     pub fn opens(&mut self) {
         if self.told.is_empty() {
             self.page = Page::List;
+            self.waited();
         }
     }
 
@@ -573,6 +616,7 @@ impl Desk {
         if !self.heard && self.told.is_empty() && self.laid.is_none() {
             return;
         }
+        self.waits();
         let edit = self.edit_stays();
         *self = Desk { edit, epoch: self.epoch, n: self.n, offer: self.offer, pill: self.pill.take(), homing: std::mem::take(&mut self.homing), lock: self.lock, veiled: self.veiled, fades: self.fades, #[cfg(test)] time: self.time, ..Desk::default() };
     }
@@ -605,7 +649,7 @@ impl Desk {
         match self.page {
             Page::Unlock(id) => id,
             Page::Item => self.edit.as_ref().map(|edit| edit.vault).or(self.open.map(|open| open.at.vault)).unwrap_or(0),
-            Page::Step | Page::Key => self.signs,
+            page if page.begun() => self.signs,
             _ => 0,
         }
     }
@@ -642,8 +686,9 @@ impl Desk {
             Page::List if self.only == Only::Trash && self.cols == Cols::One => Page::List,
             Page::Choose if self.mine().next().is_some() => Page::Vaults,
             Page::Connect => Page::Choose,
-            Page::Step | Page::Key if self.signs != 0 => Page::Unlock(self.signs),
-            Page::Step | Page::Key => Page::Connect,
+            Page::Enter => Page::Connect,
+            Page::Away | Page::Step | Page::Key | Page::Master if self.signs != 0 => Page::Unlock(self.signs),
+            Page::Away | Page::Step | Page::Key | Page::Master => Page::Enter,
             Page::Unlock(_) | Page::List | Page::Choose => return None,
         })
     }
@@ -661,7 +706,7 @@ impl Desk {
         }
         (self.shown, self.armed, self.made) = (None, None, None);
         let Some(to) = self.goes_to() else { return false };
-        if matches!(self.page, Page::Step | Page::Key) {
+        if self.page.connects() {
             self.leaves = Some(self.signs);
             let told = std::mem::take(&mut self.told);
             self.told = self.left(told);
@@ -687,7 +732,7 @@ impl Desk {
 
     /// To that page, with nothing of the one before written in it.
     fn turn(&mut self, to: Page) {
-        let keeps = matches!((self.page, to), (Page::Step | Page::Key, Page::Connect));
+        let keeps = self.page.connects() && to.connects();
         self.edit_goes();
         if !matches!(to, Page::Item | Page::Folders) && self.edit.is_none() {
             self.open = None;
@@ -700,7 +745,10 @@ impl Desk {
         if to != Page::Make {
             self.made = None;
         }
-        self.form = Form { server: if keeps { self.form.server } else { 0 }, ..Form::default() };
+        let was = std::mem::take(&mut self.form);
+        if keeps {
+            self.form = Form { server: was.server, own: was.own, email: was.email, ..Form::default() };
+        }
         (self.page, self.hushed) = (to, true);
         self.place();
         if self.page == Page::Item {
@@ -713,16 +761,21 @@ impl Desk {
         let stage = |id: u32| self.vault(id).map(|one| one.stage);
         // (One there is may have to sign in again, with its second step.)
         match self.page {
-            Page::Unlock(id) if matches!(stage(id), Some(Stage::Needs(_))) => (self.signs, self.page) = (id, Page::Step),
-            Page::Step | Page::Key if self.signs != 0 && !matches!(stage(self.signs), Some(Stage::Needs(_) | Stage::Working)) => self.page = Page::Unlock(self.signs),
+            Page::Unlock(id) if matches!(stage(id), Some(Stage::Needs(_) | Stage::Browser)) => (self.signs, self.page) = (id, Page::Step),
+            page if page.begun() && self.signs != 0 && !matches!(stage(self.signs), Some(Stage::Needs(_) | Stage::Browser | Stage::Working)) => self.page = Page::Unlock(self.signs),
             _ => {}
         }
         let coming = self.vault(self.signs).map(|one| one.stage);
         self.page = match (self.page, coming) {
-            (Page::Connect | Page::Step | Page::Key, Some(Stage::Needs(Step::NotHere))) => Page::Key,
-            (Page::Connect | Page::Step | Page::Key, Some(Stage::Needs(_))) => Page::Step,
-            (Page::Step | Page::Key, Some(Stage::Nothing) | None) => Page::Connect,
-            (page @ (Page::Choose | Page::Connect | Page::Step | Page::Key), _) => page,
+            (page, Some(Stage::Browser)) if page.connects() => Page::Away,
+            (page, Some(Stage::Needs(step))) if page.connects() => match step {
+                Step::NotHere => Page::Key,
+                Step::Master => Page::Master,
+                _ => Page::Step,
+            },
+            // (With nobody's address there is nothing to go on with.)
+            (page, Some(Stage::Nothing) | None) if page > Page::Connect => if self.form.email.text().is_empty() { Page::Connect } else { Page::Enter },
+            (page, _) if page >= Page::Choose => page,
             _ if !self.heard => self.page,
             _ if self.mine().next().is_none() => Page::Choose,
             (Page::Unlock(id), _) if self.vault(id).is_none_or(|one| matches!(one.stage, Stage::Open { .. }) && !self.again) => Page::List,
@@ -744,7 +797,7 @@ impl Desk {
             self.open = self.open.filter(|_| self.edit.is_some() || self.page == Page::Folders);
             self.shown = None;
         }
-        if !matches!(self.page, Page::Step | Page::Key) {
+        if !self.page.begun() {
             self.signs = 0;
             if !matches!(self.page, Page::Unlock(_)) {
                 (self.again, self.weaker) = (false, None);
@@ -760,12 +813,13 @@ impl Desk {
     fn slots(&self) -> Vec<Slot> {
         match self.page {
             Page::List if self.over() > 0.0 => vec![Slot::Search],
-            Page::Unlock(_) => vec![Slot::Master],
+            Page::Unlock(id) if self.by_company(id) => Vec::new(),
+            Page::Unlock(_) | Page::Enter | Page::Master => vec![Slot::Master],
             Page::Item if self.barred() => vec![Slot::Master],
             Page::Item => self.edit.as_ref().map_or(Vec::new(), Edit::stops),
             Page::Folders if self.naming.is_some() => vec![Slot::Folder],
-            Page::Connect if self.form.server == 2 => vec![Slot::Server, Slot::Email, Slot::Master],
-            Page::Connect => vec![Slot::Email, Slot::Master],
+            Page::Connect if self.form.server == 2 => vec![Slot::Server, Slot::Email],
+            Page::Connect => vec![Slot::Email],
             Page::Step => vec![Slot::Step],
             Page::Key => vec![Slot::Id, Slot::Key],
             Page::Make => self.makes_of().into_iter().collect(),
@@ -836,9 +890,24 @@ impl Desk {
             (a, b) => a.is_none() && b.is_none(),
         };
         // (What was typed or made goes with the first that is locked: it may be on the screen, and nobody at the PC.)
-        let locks = LOCKS.load(Relaxed);
-        if std::mem::replace(&mut self.locks, locks) != locks || was.iter().any(|old| old.held.is_some() && self.held(old.id).is_none()) {
+        let locks = locked();
+        let all = std::mem::replace(&mut self.locks, locks) != locks;
+        if all || was.iter().any(|old| old.held.is_some() && self.held(old.id).is_none()) {
             self.empties();
+            // (And who was signing in.)
+            if all && self.page.connects() {
+                (self.form, self.page) = (Form::default(), if self.signs == 0 { Page::Connect } else { Page::Unlock(self.signs) });
+            }
+        }
+        // (The panel is open again: it ended while nobody saw it, or it is still waited for.)
+        if !self.heard {
+            stays::over();
+        }
+        if !self.heard && std::mem::take(&mut self.asked_for) && self.vault(self.signs).is_none() {
+            self.page = Page::List;
+        }
+        if let Some(one) = self.told.iter().find(|one| !self.heard && !self.page.connects() && matches!(one.stage, Stage::Browser | Stage::Needs(_))) {
+            (self.signs, self.page) = (one.id, Page::Away);
         }
         // (With none open there is no list for the panel to be as high as.)
         if self.told.iter().all(|one| one.held.is_none()) {
@@ -846,8 +915,9 @@ impl Desk {
         }
         let others = was.len() != self.told.len() || !was.iter().zip(&self.told).all(|(a, b)| same(a, b));
         // What was asked for has come to something.
-        let (asked, connects) = (self.asked(), matches!(self.page, Page::Choose | Page::Connect | Page::Step | Page::Key));
-        let settled = |one: &&Vault| one.stage != Stage::Working && before(one.id).is_none_or(|old| old.stage == Stage::Working);
+        let (asked, connects) = (self.asked(), self.page >= Page::Choose);
+        let goes = |one: &Vault| matches!(one.stage, Stage::Working | Stage::Browser);
+        let settled = |one: &&Vault| !goes(one) && before(one.id).is_none_or(goes);
         if let Some(fail) = self.told.iter().filter(settled).find(|one| one.id == asked).and_then(|one| one.fail) {
             self.hushed = false;
             self.shakes = (fail == Fail::Wrong).then_some(self.form.on);
@@ -856,6 +926,9 @@ impl Desk {
             }
         } else if self.told.iter().filter(settled).any(|one| one.id == asked && one.held.is_some()) {
             self.again = false;
+        } else if self.page == Page::Connect && self.told.iter().filter(settled).any(|one| one.id == 0 && one.stage == Stage::Nothing) {
+            // (Its server doesn't say how that account comes in: the user does.)
+            self.turn(Page::Enter);
         }
         if let Some(new) = self.told.iter().find(|one| self.heard && connects && one.held.is_some() && before(one.id).is_none_or(|old| old.held.is_none())) {
             (self.page, self.offers) = (Page::List, (new.hello == Some(false)).then_some(new.id));
@@ -943,7 +1016,7 @@ impl Desk {
             Page::Unlock(id) => of(id),
             Page::Make => say("Make a new one", "Crear una nueva").into(),
             Page::Vaults => say("Your managers", "Tus gestores").into(),
-            Page::Connect | Page::Step => BITWARDEN.into(),
+            Page::Connect | Page::Enter | Page::Away | Page::Step | Page::Master => BITWARDEN.into(),
             Page::Key => say("API key", "Clave de API").into(),
         }
     }
@@ -1040,28 +1113,21 @@ impl Desk {
             self.form.on = *empty;
             return;
         }
+        if let Page::Unlock(id) = self.page
+            && self.by_company(id)
+        {
+            return self.goes_by_company(vaults);
+        }
         let form = &mut self.form;
         let (id, what) = match self.page {
-            Page::Connect => {
-                let server = match form.server {
-                    0 => Server::Com,
-                    1 => Server::Eu,
-                    _ => match server(form.own.text()) {
-                        Some(host) => Server::Own(host),
-                        None => {
-                            (form.fail, form.on, self.hushed) = (Some(Fail::Address), Slot::Server, false);
-                            return;
-                        }
-                    },
-                };
-                let email = form.email.text().trim().to_string();
-                if email.split_once('@').is_none_or(|(name, of)| name.is_empty() || of.is_empty()) {
-                    (form.fail, form.on, self.hushed) = (Some(Fail::Address), Slot::Email, false);
-                    return;
-                }
-                (0, Ask::Connect { server, email, password: taken(&mut form.master) })
+            Page::Connect | Page::Enter => {
+                let Some((server, email)) = self.who() else { return };
+                (0, if self.page == Page::Connect { Ask::Look { server, email } } else { Ask::Connect { server, email, password: taken(&mut self.form.master) } })
             }
+            Page::Away => (self.signs, Ask::Page),
             Page::Step => (self.signs, Ask::Step(taken(&mut form.step))),
+            Page::Master if self.weaker == Some(self.signs) => (self.signs, Ask::Weaker(taken(&mut form.master))),
+            Page::Master => (self.signs, Ask::Step(taken(&mut form.master))),
             Page::Key => (self.signs, Ask::ApiKey { id: form.id.text().trim().into(), secret: taken(&mut form.key) }),
             Page::Unlock(id) if self.weaker == Some(id) => (id, Ask::Weaker(taken(&mut form.master))),
             Page::Unlock(id) => (id, Ask::Unlock(taken(&mut form.master))),
@@ -1072,7 +1138,7 @@ impl Desk {
             }
             _ => return,
         };
-        (form.fail, self.hushed) = (None, false);
+        (self.form.fail, self.hushed) = (None, false);
         vaults.asks(id, what, None);
     }
 }
@@ -1150,16 +1216,17 @@ impl Seen {
     pub fn look(&mut self, bars: &mut [&mut Bar], vaults: &mut dyn Holds) -> Due {
         let mut due = Due::default();
         let views = bars.iter().any(|bar| bar.vaulting());
-        let connects = bars.iter().any(|bar| bar.vaulting() && matches!(bar.quick.vault.page, Page::Connect | Page::Step | Page::Key));
+        let connects = bars.iter().any(|bar| bar.vaulting() && bar.quick.vault.page.connects());
         let leaves: Vec<u32> = bars.iter_mut().filter_map(|bar| bar.quick.vault.leaves.take()).collect();
-        if std::mem::replace(&mut self.connects, connects) && !connects || !leaves.is_empty() {
+        // (The panel closed, whoever signs in is waited for: `stays`. It is over once they go somewhere else in it.)
+        if views && std::mem::replace(&mut self.connects, connects) && !connects || !leaves.is_empty() {
             for one in vaults.told() {
                 match one.stage {
                     _ if one.id == 0 => vaults.asks(0, Ask::Forget, None),
                     // (One there is stays: as open as it was, or locked.)
-                    Stage::Needs(_) => vaults.asks(one.id, Ask::Leave, None),
+                    Stage::Needs(_) | Stage::Browser => vaults.asks(one.id, Ask::Leave, None),
                     // (Its code is on its way already.)
-                    Stage::Working if one.held.is_none() && leaves.contains(&one.id) => vaults.asks(one.id, Ask::Lock, None),
+                    Stage::Working if leaves.contains(&one.id) => vaults.asks(one.id, if one.held.is_none() { Ask::Lock } else { Ask::Leave }, None),
                     _ => continue,
                 }
                 due.tell = views;
@@ -1177,7 +1244,7 @@ impl Seen {
         }
         // (A bar just made, whose tile doesn't know yet.)
         due.tell |= bars.iter().any(|bar| bar.quick.vault.lock.is_none());
-        let mut rings: Vec<Duration> = Vec::new();
+        let mut rings: Vec<Duration> = stays::left().into_iter().collect();
         for bar in bars.iter_mut().filter(|bar| bar.vaulting()) {
             let desk = &mut bar.quick.vault;
             if let Some((vault, what)) = desk.sends.take() {
@@ -1276,10 +1343,10 @@ impl Bar {
         self.viewing() && self.quick.view == Some(Tile::Vault)
     }
 
-    /// The user went for a second step or a key: the panel waits for it, though the keyboard is elsewhere. (The master password isn't in it any more.) And so it
-    /// does for what isn't saved: what goes in it may be being copied from somewhere else.
+    /// The user went for a second step or a key, or to their company's page: the panel waits for them, though the keyboard is elsewhere. (The master password isn't
+    /// in it by then.) And so it does for what isn't saved: what goes in it may be being copied from somewhere else.
     pub fn vault_waits(&self) -> bool {
-        self.vaulting() && (matches!(self.quick.vault.page, Page::Step | Page::Key) || self.quick.vault.unsaved())
+        self.vaulting() && (self.quick.vault.page.begun() || self.quick.vault.unsaved())
     }
 
     /// How the vaults are now, to be shown the next time the panel is told how things are.
@@ -1288,7 +1355,7 @@ impl Bar {
         desk.lock = Some(Locked::of(&told));
         if self.quick.view != Some(Tile::Vault) {
             // (What was being written goes with its vault also while nobody sees it.)
-            let locks = LOCKS.load(Relaxed);
+            let locks = locked();
             if desk.edit.as_ref().is_some_and(|edit| locks != desk.locks || !told.iter().any(|one| one.id == edit.vault && one.held.is_some())) {
                 desk.edit = None;
             }
@@ -1495,7 +1562,7 @@ impl Bar {
             Act::Manager => desk.turn(Page::Connect),
             Act::Server(n) => {
                 (desk.form.server, desk.form.fail) = (n, None);
-                desk.form.on = if n == 2 { Slot::Server } else if desk.form.email.text().is_empty() { Slot::Email } else { Slot::Master };
+                desk.form.on = if n == 2 { Slot::Server } else { Slot::Email };
             }
             Act::Slot(slot) => {
                 if slot == Slot::Search && desk.page != Page::List {
@@ -1535,6 +1602,8 @@ impl Bar {
                 };
                 return Asked::Page(format!("https://{host}/#/settings/security/security-keys"));
             }
+            Act::Company => desk.goes_by_company(vaults),
+            Act::Again => vaults.asks(desk.signs, Ask::Page, None),
             Act::Hello(id) => {
                 desk.hushed = false;
                 vaults.asks(id, Ask::Hello, Some(click));

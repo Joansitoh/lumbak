@@ -7,7 +7,7 @@ use crate::month::Date;
 use crate::settings::AiShows;
 
 mod logos;
-mod readers;
+pub(crate) mod readers;
 mod sources;
 pub use readers::{claude_desktop, claude_status, claude_usage, claude_version};
 use sources::{bounded, plain};

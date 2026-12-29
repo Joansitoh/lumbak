@@ -7,6 +7,7 @@ pub mod argon;
 pub mod bitwarden;
 pub mod cbor;
 pub mod ciphers;
+pub mod company;
 pub mod door;
 pub mod draft;
 pub mod find;
@@ -158,8 +159,14 @@ pub enum Server {
 
 /// What the user asks of a vault.
 pub enum Ask {
+    /// How that account comes in: [`Stage::Browser`] if its server says that it is through its company, and else [`Stage::Nothing`] with no [`Fail`]: the user says it.
+    Look { server: Server, email: String },
     Connect { server: Server, email: String, password: Secret },
-    /// What the second step asked for.
+    /// Through the user's company, on a page in their browser ([`company`]). None: the account there is, that has to sign in again.
+    Company(Option<(Server, String)>),
+    /// That page once more: it was closed, or never came.
+    Page,
+    /// What the step it is at asked for: the code, or the master password once the company let them in ([`Step::Master`]).
     Step(Secret),
     /// In place of a step lumbak can't do: the account's own API key.
     ApiKey { id: String, secret: Secret },
@@ -184,7 +191,7 @@ pub enum Ask {
     Forget,
 }
 
-/// The second step of signing in.
+/// What is still asked for to sign in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Authenticator,
@@ -194,6 +201,8 @@ pub enum Step {
     NewDevice,
     /// One that needs a web page: the API key does in its place.
     NotHere,
+    /// The company let them in, and that opens nothing: the master password does.
+    Master,
 }
 
 /// How a vault is.
@@ -203,6 +212,8 @@ pub enum Stage {
     Nothing,
     /// Something is asked, or opened.
     Working,
+    /// The user is signing in on their company's page, in their browser.
+    Browser,
     Needs(Step),
     Locked { hello: bool },
     /// `as_of`: when it was last brought, s since 1970. `sign_in`: the server wants the user to sign in again; what is here goes on opening.
@@ -230,6 +241,8 @@ pub struct Told {
     /// "Bitwarden", or the name of a file: which one it is among several.
     pub name: String,
     pub stage: Stage,
+    /// It is signed in to through the user's company, and not with a password.
+    pub company: bool,
     /// What was last asked didn't go. Gone with the next thing asked.
     pub fail: Option<Fail>,
     /// An [`Ask::Check`] just went well.
@@ -256,8 +269,22 @@ pub enum Fail {
     /// The server wants the password to go through less than it did for this account, or with another salt, which could make it easier to break.
     /// **Nothing of it was sent.** To be asked whether the user changed that. With a yes, [`Ask::Weaker`]; else nothing.
     Weaker,
-    /// An account with no master password.
+    /// An account with no master password yet.
     NoPassword,
+    /// The same, and it will have none: a device the company trusts opens it...
+    Devices,
+    /// ...or a key that the company keeps.
+    Connector,
+    /// The server lets this account in only through its company ([`Ask::Company`]).
+    Company,
+    /// The company's page let somebody else in.
+    Other,
+    /// The company's page said no, or its server did to what the page gave.
+    Denied,
+    /// Too long went by.
+    Late,
+    /// Other programs have all the ports the browser may come back to.
+    Ports,
     /// The user closed Windows Hello, or this PC has none. With [`Stage::Locked`] saying that there is no Hello any more, its key is gone or
     /// changed: the master password is asked for.
     Hello,

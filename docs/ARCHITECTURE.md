@@ -568,7 +568,7 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
 - *On this PC* (`Hears::Here`; `core::lumbi::here`, `platform::here`): [TinyASR](https://github.com/dkaraush/tinyasr), a crate that brings no other, and what it learned of English,
   Spanish, Italian and Portuguese: 35 MB that aren't in our exe. They are brought only by a click in Lumbi's page, from one fixed address, and take their names in `hears` in the data
   folder only if their size and SHA-256 are the ones written in the code. The same row takes them away, and so does uninstalling. Who writes is our exe started again
-  (`--writes-down`), only while a conversation is open, in a job that ends with us: its 60 MB go with it, and if it fell over the bar wouldn't. It gets the sound by its input while
+  (`--writes-down`), only while a conversation is open, in a job that ends with us: its 70 MB go with it (and, as one speaks, 3 % of a processor of eight cores), and if it fell over the bar wouldn't. It gets the sound by its input while
   one speaks and tells the words by its output as it is surer of them; when the silence says that it was all, the whole is there in a tenth of a second.
 - *Windows' newer recogniser* (WinRT's) isn't used: it sends what is said to Microsoft, hears by no other microphone than Windows' default one, and on some PCs its process (`SpeechRuntime.exe`)
   ends with an error as soon as it listens, which no event tells.
@@ -750,7 +750,7 @@ server and what its answers mean (`imap`), what a message's header says (`header
   browser, that comes back to a port of this PC. Not the code that is typed on another device: Microsoft tells companies to block it, for it is what is used to rob accounts. From there on it is IMAP as in the rest.
   **lumbak has to be registered at Microsoft's** (Entra), and its number goes in `oauth::CLIENT`: it is public, there is no secret, and another program's is never used. While it is empty those mailboxes are refused
   (`Fail::Microsoft`) and nothing offers them; the tests of what shows them only go all the way with it.
-  - *The port* is Windows' to choose, only on 127.0.0.1, and there only while the user is at the page: 5 min at most, and it goes with its thread as soon as nobody waits (`Adding::left`). One line at a time, 32 KB and
+  - *The port* (`platform::back`, which the passwords have too) is Windows' to choose, only on 127.0.0.1, and there only while the user is at the page: 5 min at most, and it goes with its thread as soon as nobody waits (`Adding::left`). One line at a time, 32 KB and
     2 s each. Only `GET /` with the `state` of that time is heard, whatever else comes gets a 404 and the wait goes on, and what the browser shows has no script and nothing of what was asked. The registration says
     `http://localhost`, of which Microsoft takes any port. Another program of this PC that got the code could do nothing with it without the verifier.
   - *The tokens* go to `login.microsoftonline.com` (fixed, no redirect followed) and to `outlook.office365.com`, whatever server was written; `platform::mail::signed` is where a password can't go there, nor a token anywhere

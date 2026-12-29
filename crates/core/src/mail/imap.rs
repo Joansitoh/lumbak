@@ -6,7 +6,7 @@
 //! user opens, its beginning ([`open`]). Hearing of the ones that come as they come is [`ear`]'s.
 use super::body::{self, Body, CAP};
 use super::header::{self, Decode};
-use super::{Change, Fail, Inbox, Message, oauth, wipe};
+use super::{Change, Fail, Inbox, Message, wipe};
 use crate::lumbi::wire::base64;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -351,7 +351,7 @@ fn login(user: &str, password: &str) -> Option<Vec<Vec<u8>>> {
 fn bearer(user: &str, token: &str) -> Option<Vec<Vec<u8>>> {
     const START: &[u8] = b"AUTHENTICATE XOAUTH2 ";
     let plain = |text: &str, most: usize| (1..=most).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_graphic());
-    if !plain(user, LONG) || !plain(token, oauth::LONG) {
+    if !plain(user, LONG) || !plain(token, crate::back::LONG) {
         return None;
     }
     let mut both = ["user=", user, "\x01auth=Bearer ", token, "\x01\x01"].concat().into_bytes();
@@ -733,8 +733,8 @@ mod tests {
         for bad in ["", "a\r\nb DELETE INBOX", "a\nb", "a\0b", "a b", "a\x01b", "ñ"] {
             assert!(bearer(ANA, bad).is_none() && bearer(bad, TOKEN).is_none(), "{bad:?}");
         }
-        assert!(bearer(ANA, &"a".repeat(oauth::LONG + 1)).is_none());
-        let mut parts = bearer(ANA, &"a".repeat(oauth::LONG)).unwrap();
+        assert!(bearer(ANA, &"a".repeat(crate::back::LONG + 1)).is_none());
+        let mut parts = bearer(ANA, &"a".repeat(crate::back::LONG)).unwrap();
         let room = parts[0].capacity();
         parts[0].splice(0..0, *b"a4294967295 ");
         assert_eq!(parts[0].capacity(), room);

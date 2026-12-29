@@ -8,6 +8,7 @@ pub mod agenda;
 pub mod aero;
 pub mod alive;
 pub mod ai;
+pub mod back;
 pub mod banners;
 pub mod blocks;
 pub mod buttons;
