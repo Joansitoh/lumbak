@@ -5151,3 +5151,9 @@ Chinese (Simplified)
 
 Chinese (Traditional)
 중국어(번체)
+
+Beside your apps. You can also drag it.
+앱 옆에 있습니다. 끌어서 옮길 수도 있습니다.
+
+Where the button is
+단추 위치

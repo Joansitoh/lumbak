@@ -5151,3 +5151,9 @@ Chinese (Simplified)
 
 Chinese (Traditional)
 中国語 (繁体字)
+
+Beside your apps. You can also drag it.
+アプリの隣です。ドラッグでも動かせます。
+
+Where the button is
+ボタンの位置

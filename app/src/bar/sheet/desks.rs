@@ -2,14 +2,17 @@
 use super::*;
 use lumbak_compose::Drift;
 
-/// One laid out: where it is, what is on it from its own corner, whose colours it has and how much of it is seen.
+/// One laid out: where it is, what is on it from its own corner, its colours and how much of it is seen.
 #[derive(PartialEq)]
 pub(super) struct Laid {
     pub at: Shape,
     pub fills: Vec<(Shape, Color)>,
-    pub look: settings::Look,
+    pub tints: Tints,
     pub seen: f32,
 }
+
+/// The ground, and the lights that wander over it.
+pub(super) type Tints = (Color, [Color; 3]);
 
 pub(super) struct Desk {
     laid: Laid,
@@ -22,7 +25,7 @@ const fn rgb(a: u8, c: u32) -> Color {
 }
 
 /// The desk of that look, and its lights.
-fn colours(look: settings::Look) -> (Color, [Color; 3]) {
+pub(super) fn of_look(look: settings::Look) -> Tints {
     use settings::Look::*;
     match look {
         Islands => (rgb(255, 0x231B4D), [rgb(230, 0x8B5CF6), rgb(210, 0xE0529C), rgb(200, 0x22B8D8)]),
@@ -34,19 +37,27 @@ fn colours(look: settings::Look) -> (Color, [Color; 3]) {
     }
 }
 
+/// Of what is no look's: the accent, dark, with a soft light of it.
+pub(super) fn of_accent() -> Tints {
+    let now = accent::now();
+    let light = |a| Color { A: a, ..now };
+    let dark = |c: u8| 14 + c / 6;
+    (Color { A: 255, R: dark(now.R), G: dark(now.G), B: dark(now.B) }, [light(120), light(70), light(90)])
+}
+
 impl Plan<'_> {
-    /// A small screen at `at` with what `draw` puts on it, in the colours of `look`.
-    pub(super) fn desk(&mut self, look: settings::Look, seen: f32, at: Shape, draw: impl FnOnce(&mut Self, Shape)) {
+    /// A small screen at `at` with what `draw` puts on it, in those colours.
+    pub(super) fn desk(&mut self, tints: Tints, seen: f32, at: Shape, draw: impl FnOnce(&mut Self, Shape)) {
         let first = self.fills.len();
         draw(self, Shape { x: 0.0, y: 0.0, ..at });
         let fills = self.fills.split_off(first);
-        self.desks.push(Laid { at: Shape { r: self.px(5.0), ..at }, fills, look, seen });
+        self.desks.push(Laid { at: Shape { r: self.px(5.0), ..at }, fills, tints, seen });
     }
 }
 
 impl Desk {
     pub fn new(painter: &Painter, laid: Laid, under: &Surface) -> Result<Desk> {
-        let (ground, lights) = colours(laid.look);
+        let (ground, lights) = laid.tints;
         let desk = Drift::new(painter, laid.at, ground, lights)?;
         desk.visual().SetOpacity(laid.seen)?;
         let on = Self::painted(painter, &laid)?;
@@ -63,7 +74,7 @@ impl Desk {
 
     /// Whether that is this one, whatever is on it.
     pub fn is(&self, laid: &Laid) -> bool {
-        self.laid.at == laid.at && self.laid.look == laid.look && self.laid.seen == laid.seen
+        self.laid.at == laid.at && self.laid.tints == laid.tints && self.laid.seen == laid.seen
     }
 
     /// Whether it is as that says, with what is on it.
@@ -93,12 +104,13 @@ mod tests {
     fn the_small_screens_stay_when_another_look_is_chosen() -> Result<()> {
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
-        for tab in [Tab::Style, Tab::Start] {
+        accent::tell(&painter, &Settings::default(), true)?;
+        for tab in [Tab::Style, Tab::Start, Tab::Switcher] {
             let page = entries().iter().position(|e| e.tab == tab).unwrap();
             let doing = Doing::new();
             let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
             let mut body = Body::new(&painter, &window, (page, None, &doing), &Settings::default())?;
-            assert!(body.page.leaf.desks.len() > 2);
+            assert!(body.page.leaf.desks.len() > 1);
             for ms in if std::env::var_os("LUMBAK_SHOTS").is_some() { &[700, 3000, 3000][..] } else { &[] } {
                 lumbak_compose::shot_of(&window, *ms)?.keep(&format!("desks-{page}-{ms}")).map_err(windows::core::Error::from)?;
             }

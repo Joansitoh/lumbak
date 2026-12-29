@@ -46,7 +46,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Gemini's command line is no longer among the AIs you can add: Google has moved its personal accounts to Antigravity. Gemini with a key is still there.
 - Right-click an e-mail in the quick settings to open it, mark it as read or unread, archive it, delete it or go to its mailbox.
 - Answer a notification with no click, in the notifications or the calendar: point at it, write, and press Enter. If you go to another one, it opens too, and what you had written in the first is still there.
-- The small screens of the styles, in Settings and in the welcome, have a desktop that moves.
+- The small screens of the styles, in Settings and in the welcome, have a desktop that moves, and those of the menus a soft light of your accent colour.
 
 ### Fixed
 

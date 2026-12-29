@@ -667,7 +667,7 @@ impl Plan<'_> {
             let at = Shape { x: x + (n % across) as f32 * (w + gap), y, w, h: high, r: self.px(14.0) };
             self.fill(at, RAISED);
             self.name(said, "", y, y + high);
-            self.desk(to.look, seen, Shape { x: at.x + pad, y: y + pad, w: w - 2.0 * pad, h: pic, r: 0.0 }, |plan, at| draw(plan, *what, at));
+            self.desk(desks::of_accent(), seen, Shape { x: at.x + pad, y: y + pad, w: w - 2.0 * pad, h: pic, r: 0.0 }, |plan, at| draw(plan, *what, at));
             let plate = Shape { x: at.x + pad, y: y + pad + pic + pad, w: w - 2.0 * pad, h: name, r: name / 2.0 };
             if *lit {
                 self.moving.push(Moving { at: plate, opacity: seen, knob: false });
@@ -697,7 +697,7 @@ impl Plan<'_> {
                 let lit = *look == using;
                 self.name(name, "", top, top + card);
                 self.fill(at, if lit { Color { A: 70, ..accent::now() } } else { RAISED });
-                self.desk(*look, 1.0, Shape { x: at.x + self.px(8.0), y: at.y + self.px(8.0), w: w - self.px(16.0), h: pic, r: 0.0 }, |plan, at| plan.picture(*look, at));
+                self.desk(desks::of_look(*look), 1.0, Shape { x: at.x + self.px(8.0), y: at.y + self.px(8.0), w: w - self.px(16.0), h: pic, r: 0.0 }, |plan, at| plan.picture(*look, at));
                 let mid = at.y + self.px(8.0) + pic + (card - pic - self.px(8.0)) / 2.0;
                 self.word(Pen::Face, name, at.x + self.px(12.0), mid, f32::MAX)?;
                 if lit {

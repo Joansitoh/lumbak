@@ -5151,3 +5151,9 @@ Chinese (Simplified)
 
 Chinese (Traditional)
 Çince (Geleneksel)
+
+Beside your apps. You can also drag it.
+Uygulamalarınızın yanında. Sürükleyebilirsiniz de.
+
+Where the button is
+Düğmenin yeri

@@ -5151,3 +5151,9 @@ Chinese (Simplified)
 
 Chinese (Traditional)
 Китайский (традиционный)
+
+Beside your apps. You can also drag it.
+Рядом с приложениями. Её можно и перетащить.
+
+Where the button is
+Где находится кнопка

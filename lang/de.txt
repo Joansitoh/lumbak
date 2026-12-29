@@ -5151,3 +5151,9 @@ Chinesisch (vereinfacht)
 
 Chinese (Traditional)
 Chinesisch (traditionell)
+
+Beside your apps. You can also drag it.
+Neben den Apps. Sie lässt sich auch ziehen.
+
+Where the button is
+Position der Schaltfläche
