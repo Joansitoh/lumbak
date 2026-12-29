@@ -394,6 +394,8 @@ stays under the head while the messages roll. Like the rest of the subviews, wha
   `cancel` when nobody waits any more for a mailbox that was being added.
 - *A mailbox is added* by its address: its provider is known by it, and says what password it takes and where that is made. While the user is on that page the panel stays, though it
   loses the keyboard, and a click in it takes it back. Of another domain the server is asked for only once it wasn't found.
+- *One of Microsoft's* has no password to write: a button opens its page in the browser, and the panel waits as for a password, with another that stops it (`Act::Stop`; going back does too). Of a domain of
+  somebody's nobody can tell, so under its password there is that same button. A click on a mailbox whose sign-in is over goes there again.
 - *The password* is in a `Field::secret`: seen as dots, never given out, and cleared once handed over, or as the subview goes. What was copied comes in a `Secret`, for that line and no other.
 - *A click on a message* opens it in there: who, the subject whole, when, the mailbox it came to, its text and the names of what it brings. Its circle, who wrote and the subject are the
   row's own, which travel and scale to the page and back (`mail_travels`); the rest fades. In the place of the lists is what can be done with it (read or not, archived, to the
@@ -641,7 +643,7 @@ every figure, ring and bar to what is left. One that isn't signed in is not told
 
 **The mailboxes.** (The engine. What shows them is a subview of the quick settings.) `core::mail` knows the providers, what is asked of a
 server and what its answers mean (`imap`), what a message's header says (`header`), what its text is (`body`) and how one is told in a list (`told`); `platform::mail` has the connection and the passwords;
-`app/src/mail.rs` says when, and is what the view asks: `opens`, `again`, `show`, `add`, `adding`, `cancel`, `remove`, `boxes`, `list`, `unread`, `reads`, `text`.
+`app/src/mail.rs` says when, and is what the view asks: `opens`, `again`, `show`, `add`, `sign`, `adding`, `cancel`, `remove`, `boxes`, `list`, `unread`, `reads`, `text`.
 
 - *When it reads*: when the view opens and what is known is older than a minute, when the user asks, and every five minutes on the clock's own minute only
   while something shows how many are unread (`Mail::show`). One thread reads them one after another, leaves word of each (`WM_MAIL`) and ends with the
@@ -680,9 +682,20 @@ server and what its answers mean (`imap`), what a message's header says (`header
   brackets inside brackets. Control characters, and those that turn a text around or aren't seen, are left out of names and subjects. A name or a password goes
   quoted or by its length, and one with an end of line in it isn't sent. The tests cut and change every byte of a conversation.
 - *Nothing of a mailbox is written anywhere* but its address and server in the settings (`mail_boxes`) and its password in Windows' vault
-  (`lumbak:mail:<address>`), kept only once its server took it. A `Mailbox` prints as "Mailbox", a `Secret` can't be printed, and what fails is said by its
+  (`lumbak:mail:<address>`; of Microsoft's, a token), kept only once its server took it. A `Mailbox` prints as "Mailbox", a `Secret` can't be printed, and what fails is said by its
   kind (`core::mail::Fail`).
-- *Outlook.com, Hotmail and Microsoft 365 can't be added*: they only take a sign-in on Microsoft's page, for which lumbak would have to be registered there.
+- *Outlook.com, Hotmail, Live and Microsoft 365 are signed in to on Microsoft's page* (`core::mail::oauth`, `platform/src/mail/microsoft.rs`), for they take no password by IMAP: OAuth's code with PKCE, in the user's own
+  browser, that comes back to a port of this PC. Not the code that is typed on another device: Microsoft tells companies to block it, for it is what is used to rob accounts. From there on it is IMAP as in the rest.
+  **lumbak has to be registered at Microsoft's** (Entra), and its number goes in `oauth::CLIENT`: it is public, there is no secret, and another program's is never used. While it is empty those mailboxes are refused
+  (`Fail::Microsoft`) and nothing offers them; the tests of what shows them only go all the way with it.
+  - *The port* is Windows' to choose, only on 127.0.0.1, and there only while the user is at the page: 5 min at most, and it goes with its thread as soon as nobody waits (`Adding::left`). One line at a time, 32 KB and
+    2 s each. Only `GET /` with the `state` of that time is heard, whatever else comes gets a 404 and the wait goes on, and what the browser shows has no script and nothing of what was asked. The registration says
+    `http://localhost`, of which Microsoft takes any port. Another program of this PC that got the code could do nothing with it without the verifier.
+  - *The tokens* go to `login.microsoftonline.com` (fixed, no redirect followed) and to `outlook.office365.com`, whatever server was written; `platform::mail::signed` is where a password can't go there, nor a token anywhere
+    else. In Windows' vault, where a password would be, is the one that gets others, marked (`oauth::to_vault`), and in several entries if it is longer than one holds (`lumbak:mail:<address>:2`…), which go together. The
+    one that opens the mailbox is only in memory. It is renewed as something is to be read and it is ending, or isn't taken: one at a time, never by a timer, and the new one of the vault takes the place of the one before.
+  - *What fails*: `SignIn`, the sign-in is over (90 days unused, another password, or taken back) and isn't tried again until the user does it; `Denied`, they or their organization said no; `Shut`, Microsoft knows who it is but
+    the mailbox doesn't open, for IMAP is off in it (in personal ones it is, until it is turned on) or it is of another address.
 - `--fake-mail` plays all of it with made-up people in some 60 s, a message opened in the subview and new ones that tell of themselves among it, and says on stderr only how many. No trial reads a real mailbox nor looks at a password.
 
 **The passwords.** (The engine. Its page is a subview of the quick settings.) `core::vault` has the keys, the items, what is asked of a server and when one locks; `platform` carries it, and has the copy and

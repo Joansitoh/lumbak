@@ -1,6 +1,6 @@
 //! The user's mailboxes: which provider an address is of, what of a mailbox is kept in the settings, what is known of its
 //! messages, and those of several put together in one list. How a server is talked with is [`imap`]'s, what a message's
-//! header says [`header`]'s, and what the message itself says [`body`]'s. The network and the passwords are `lumbak_platform::mail`'s.
+//! header says [`header`]'s, what the message itself says [`body`]'s, and signing in on Microsoft's page [`oauth`]'s. The network and the passwords are `lumbak_platform::mail`'s.
 //!
 //! **Read only**: who, what about, when, and whether it was read; and the text of a message only when the user opens it. All that a server says is somebody else's: it has a
 //! ceiling, and no answer, however wrong, may do more than fail. What fails is said by its kind, with nothing of what was read.
@@ -10,6 +10,7 @@ use std::fmt;
 pub mod body;
 pub mod header;
 pub mod imap;
+pub mod oauth;
 pub mod told;
 
 /// A provider whose address says where its mail is.
@@ -20,7 +21,7 @@ pub struct Provider {
     domains: &'static [&'static str],
     /// By IMAP, on [`PORT`].
     pub server: &'static str,
-    /// It takes a password made for one program, and not the account's own.
+    /// (Microsoft's take none: [`Mailbox::is_microsoft`].) It takes a password made for one program, and not the account's own.
     pub app_password: bool,
     /// Where that password is made; or, of one that takes the account's own, what it says of being read by other programs
     /// (most want it switched on there first).
@@ -33,6 +34,8 @@ pub struct Provider {
 pub const PORT: u16 = 993;
 
 const ICLOUD: &str = "iCloud";
+/// The mailboxes of a company, a school or whoever has a domain of their own there: nothing in their address says so.
+const MICROSOFT_365: &str = "Microsoft";
 
 /// From each one's own help, looked at in December 2026:
 /// Gmail <https://developers.google.com/workspace/gmail/imap/imap-smtp>, <https://support.google.com/accounts/answer/185833>;
@@ -41,8 +44,9 @@ const ICLOUD: &str = "iCloud";
 /// AOL <https://help.aol.com/articles/how-do-i-use-other-email-applications-to-send-and-receive-my-aol-mail>;
 /// Fastmail <https://www.fastmail.com/help/articles/1500000278342>;
 /// Zoho <https://www.zoho.com/mail/help/imap-access.html> (a domain of the user's own has another server, so it is asked for);
-/// GMX, WEB.DE and mail.com: the page in the table.
-pub const PROVIDERS: [Provider; 10] = [
+/// GMX, WEB.DE and mail.com: the page in the table;
+/// Microsoft's: the page in the table, and <https://learn.microsoft.com/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth>.
+pub const PROVIDERS: [Provider; 12] = [
     Provider { name: "Gmail", domains: &["gmail.com", "googlemail.com"], server: "imap.gmail.com", app_password: true, page: "https://myaccount.google.com/apppasswords", web: "https://mail.google.com/" },
     Provider { name: ICLOUD, domains: &["icloud.com", "me.com", "mac.com"], server: "imap.mail.me.com", app_password: true, page: "https://account.apple.com/", web: "https://www.icloud.com/mail" },
     Provider { name: "Yahoo", domains: &["yahoo.*", "ymail.com", "rocketmail.com", "myyahoo.com"], server: "imap.mail.yahoo.com", app_password: true, page: "https://login.yahoo.com/account/security", web: "https://mail.yahoo.com/" },
@@ -53,10 +57,9 @@ pub const PROVIDERS: [Provider; 10] = [
     Provider { name: "GMX", domains: &["gmx.net", "gmx.de", "gmx.at", "gmx.ch"], server: "imap.gmx.net", app_password: false, page: "https://hilfe.gmx.net/pop-imap/imap/imap-serverdaten.html", web: "https://www.gmx.net/" },
     Provider { name: "WEB.DE", domains: &["web.de"], server: "imap.web.de", app_password: false, page: "https://hilfe.web.de/pop-imap/imap/imap-serverdaten.html", web: "https://web.de/" },
     Provider { name: "mail.com", domains: &["mail.com"], server: "imap.mail.com", app_password: false, page: "https://support.mail.com/pop-imap/imap/server.html", web: "https://www.mail.com/" },
+    Provider { name: "Outlook", domains: &["outlook.*", "hotmail.*", "live.*", "msn.com", "windowslive.com", "passport.com"], server: oauth::SERVER, app_password: false, page: "https://support.microsoft.com/office/d088b986-291d-42b8-9564-9c414e2aa040", web: "https://outlook.live.com/mail/" },
+    Provider { name: MICROSOFT_365, domains: &[], server: oauth::SERVER, app_password: false, page: "https://support.microsoft.com/office/d088b986-291d-42b8-9564-9c414e2aa040", web: "https://outlook.office.com/mail/" },
 ];
-
-/// Microsoft's: by IMAP they only take a sign-in on Microsoft's page, for which a program has to be registered with it.
-const MICROSOFT: [&str; 6] = ["outlook.*", "hotmail.*", "live.*", "msn.com", "windowslive.com", "passport.com"];
 
 /// Why a mailbox can't be added or read. (By its kind and no more.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,8 +67,14 @@ pub enum Fail {
     /// That is no address of a mailbox, or no name of a server.
     Address,
     Server,
-    /// Outlook.com, Hotmail or Microsoft 365: they can't be added yet.
+    /// Outlook.com, Hotmail or Microsoft 365: they can't be added until lumbak is registered there ([`oauth::client`]).
     Microsoft,
+    /// The user has to sign in on Microsoft's page, for the first time or again.
+    SignIn,
+    /// Microsoft wouldn't, for the user or their organisation said no.
+    Denied,
+    /// Microsoft knows who it is, and the mailbox doesn't open: IMAP is off in it, or it is of somebody else.
+    Shut,
     /// Nobody knows where that domain's mail is: the user has to say its server.
     NoServer,
     /// No network, no such server, or no answer in time.
@@ -82,6 +91,11 @@ pub enum Fail {
     NotKept,
     /// The message isn't in the mailbox any more.
     Gone,
+}
+
+impl Fail {
+    /// Only the user can mend it, so it isn't tried again until they ask.
+    pub fn is_theirs(self) -> bool { matches!(self, Fail::Rejected | Fail::SignIn) }
 }
 
 /// A password: cleared from memory once done with, and with no way to be printed.
@@ -119,7 +133,10 @@ impl fmt::Debug for Mailbox {
 
 impl Mailbox {
     /// As the user typed it. With no `server`, the provider's if it is a known one.
-    pub fn of(address: &str, server: &str) -> Result<Mailbox, Fail> {
+    pub fn of(address: &str, server: &str) -> Result<Mailbox, Fail> { Mailbox::with(address, server, oauth::client().is_some()) }
+
+    /// `signs`: lumbak can send the user to Microsoft's page.
+    fn with(address: &str, server: &str, signs: bool) -> Result<Mailbox, Fail> {
         let (name, domain) = address.trim().rsplit_once('@').ok_or(Fail::Address)?;
         let domain = domain.to_ascii_lowercase();
         let plain = |b: u8| b.is_ascii_graphic() && !b"@\"\\(),:;<>[]".contains(&b);
@@ -127,18 +144,16 @@ impl Mailbox {
             return Err(Fail::Address);
         }
         let server = server.trim().to_ascii_lowercase();
-        if MICROSOFT.iter().any(|m| is_of(&domain, m)) || [".outlook.com", ".office365.com"].iter().any(|m| server.ends_with(m)) {
-            return Err(Fail::Microsoft);
-        }
         let mut new = Mailbox { address: format!("{name}@{domain}"), server: String::new() };
         // (Of a known one, what the file says doesn't count: its password goes to the provider's server.)
         if new.provider().is_none() && !server.is_empty() {
             if !is_host(&server) {
                 return Err(Fail::Server);
             }
-            new.server = server;
+            // (Microsoft's has several names, and what signs in goes to one.)
+            new.server = if [".outlook.com", ".office365.com"].iter().any(|m| server.ends_with(m)) { oauth::SERVER.into() } else { server };
         }
-        Ok(new)
+        if new.is_microsoft() && !signs { Err(Fail::Microsoft) } else { Ok(new) }
     }
 
     pub fn address(&self) -> &str { &self.address }
@@ -146,8 +161,11 @@ impl Mailbox {
     fn domain(&self) -> &str { self.address.rsplit_once('@').map_or("", |a| a.1) }
 
     pub fn provider(&self) -> Option<&'static Provider> {
-        PROVIDERS.iter().find(|p| p.domains.iter().any(|d| is_of(self.domain(), d)))
+        PROVIDERS.iter().find(|p| p.domains.iter().any(|d| is_of(self.domain(), d)) || p.name == MICROSOFT_365 && self.server == p.server)
     }
+
+    /// It is signed in to on Microsoft's page, and never with a password.
+    pub fn is_microsoft(&self) -> bool { self.server() == Some(oauth::SERVER) }
 
     /// Where its mail is. None: it has to be found, or asked for.
     pub fn server(&self) -> Option<&str> {
@@ -293,12 +311,19 @@ mod tests {
     }
 
     #[test]
-    fn microsofts_can_not_be_added_yet() {
+    fn microsofts_can_not_be_added_until_lumbak_is_registered() {
         for address in ["a@outlook.com", "a@hotmail.co.uk", "a@live.com.mx", "a@msn.com", "a@Outlook.es"] {
-            assert_eq!(Mailbox::of(address, "imap.example.com"), Err(Fail::Microsoft), "{address}");
+            assert_eq!(Mailbox::with(address, "imap.example.com", false), Err(Fail::Microsoft), "{address}");
+            let one = Mailbox::with(address, "imap.example.com", true).unwrap();
+            assert!(one.is_microsoft() && one.line() == address.to_lowercase() && one.provider().unwrap().name == "Outlook");
         }
-        assert_eq!(Mailbox::of("a@example.com", "outlook.office365.com"), Err(Fail::Microsoft));
-        assert!(Mailbox::of("a@live.example.com", "").is_ok());
+        for server in ["outlook.office365.com", "imap-mail.outlook.com"] {
+            assert_eq!(Mailbox::with("a@example.com", server, false), Err(Fail::Microsoft));
+            let one = Mailbox::with("a@example.com", server, true).unwrap();
+            assert!(one.is_microsoft() && one.line() == "a@example.com outlook.office365.com" && one.provider().unwrap().name == MICROSOFT_365);
+        }
+        assert!(["a@live.example.com", "a@example.com", "a@gmail.com"].iter().all(|address| !Mailbox::with(address, "", true).unwrap().is_microsoft()));
+        assert_eq!(Mailbox::of("a@outlook.com", "").is_ok(), oauth::client().is_some());
     }
 
     #[test]
@@ -327,7 +352,7 @@ mod tests {
             let one = Mailbox::of(address, server).unwrap();
             assert_eq!(Mailbox::read(&one.line()), Some(one));
         }
-        assert_eq!(["a@example.com", "", " ", "a@hotmail.com"].map(Mailbox::read), [const { None }; 4]); // (the first has no server)
+        assert_eq!(["a@example.com", "", " "].map(Mailbox::read), [const { None }; 3]); // (the first has no server)
     }
 
     #[test]

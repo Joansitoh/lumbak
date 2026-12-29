@@ -14,7 +14,7 @@ use crate::mail::{Kept, Mail, Sees};
 use lumbak_core::field::{Field, Way};
 use lumbak_core::mail::body::Body as Says;
 use lumbak_core::mail::told::{Day, day, hue, letter};
-use lumbak_core::mail::{Change, Fail, Mailbox, Provider, Secret, Which};
+use lumbak_core::mail::{Change, Fail, Mailbox, Provider, Secret, Which, oauth};
 use lumbak_core::month::Date;
 use std::sync::{Mutex, PoisonError};
 use windows::Win32::Foundation::SYSTEMTIME;
@@ -96,6 +96,9 @@ pub enum Act {
     Slot(Slot),
     /// The provider's page.
     Page,
+    /// It is one of Microsoft's, whatever its domain: to sign in on its page. And nobody waits for that any more.
+    Sign,
+    Stop,
     /// On with what is written.
     Go,
 }
@@ -159,8 +162,10 @@ struct Shown {
     address: String,
     says: String,
     fails: bool,
-    /// Its password wasn't taken: it asks for another.
+    /// Its password wasn't taken, or it has to be signed in to again: it asks for that.
     refused: bool,
+    /// It is signed in to on Microsoft's page.
+    microsoft: bool,
     /// It has said something, sometime.
     read: bool,
 }
@@ -222,7 +227,10 @@ enum Stage {
     Known(&'static Provider),
     /// Of a domain of somebody's: its server has to be found, or said.
     Own,
-    Microsoft,
+    /// Its user signs in on Microsoft's page. (None: of somebody's domain, there.)
+    Microsoft(Option<&'static Provider>),
+    /// The same, before lumbak is registered there: it can't be added.
+    Refused,
 }
 
 /// The mailbox that is being added.
@@ -235,6 +243,8 @@ struct Form {
     settled: String,
     /// Its server wasn't found, so it is asked for.
     asks: bool,
+    /// That domain is at Microsoft's, the user said.
+    microsoft: bool,
     /// The provider's page was opened: the panel stays while the user is at it.
     went: bool,
     /// It is being tried.
@@ -244,7 +254,7 @@ struct Form {
 
 impl Form {
     fn new(address: &str) -> Form {
-        let mut form = Form { address: Field::long(LONG), server: Field::long(LONG), password: Field::secret(LONG), on: Slot::Address, settled: address.into(), asks: false, went: false, sent: false, fail: None };
+        let mut form = Form { address: Field::long(LONG), server: Field::long(LONG), password: Field::secret(LONG), on: Slot::Address, settled: address.into(), asks: false, microsoft: false, went: false, sent: false, fail: None };
         if form.address.paste(address) {
             form.on = Slot::Password;
         }
@@ -253,10 +263,11 @@ impl Form {
 
     fn stage(&self) -> Stage {
         let text = self.address.text();
-        match Mailbox::of(text, "").map(|of| of.provider()) {
-            Ok(Some(provider)) => Stage::Known(provider),
-            Ok(None) if self.settled == text => Stage::Own,
-            Err(Fail::Microsoft) => Stage::Microsoft,
+        match Mailbox::of(text, "").map(|of| (of.provider(), of.is_microsoft())) {
+            Ok((provider, true)) => Stage::Microsoft(provider),
+            Ok((Some(provider), _)) => Stage::Known(provider),
+            Ok((None, _)) if self.settled == text => if self.microsoft { Stage::Microsoft(None) } else { Stage::Own },
+            Err(Fail::Microsoft) => Stage::Refused,
             _ => Stage::Writing,
         }
     }
@@ -264,7 +275,7 @@ impl Form {
     /// The lines there are now, down the page.
     fn slots(&self) -> &'static [Slot] {
         match self.stage() {
-            Stage::Writing | Stage::Microsoft => &[Slot::Address],
+            Stage::Writing | Stage::Microsoft(_) | Stage::Refused => &[Slot::Address],
             Stage::Own if self.asks => &[Slot::Address, Slot::Server, Slot::Password],
             Stage::Known(_) | Stage::Own => &[Slot::Address, Slot::Password],
         }
@@ -298,12 +309,15 @@ impl Form {
         }
         self.fail = None;
         match self.stage() {
-            Stage::Microsoft => {}
+            Stage::Refused => {}
+            Stage::Microsoft(_) => self.signs(mails),
             Stage::Writing => match Mailbox::of(self.address.text(), "") {
                 Ok(_) => (self.settled, self.on) = (self.address.text().into(), Slot::Password),
                 Err(fail) => (self.fail, self.on) = (Some(fail), Slot::Address),
             },
             Stage::Own if self.asks && self.server.text().is_empty() => self.on = Slot::Server,
+            // (By the server that was written, it is one of those too.)
+            Stage::Own if self.asks && Mailbox::of(self.address.text(), self.server.text()).is_ok_and(|of| of.is_microsoft()) => self.signs(mails),
             Stage::Known(_) | Stage::Own if self.password.text().is_empty() => self.on = Slot::Password,
             Stage::Known(_) | Stage::Own => match mails.add(self.address.text(), self.password.text(), self.server.text()) {
                 Ok(()) => {
@@ -315,9 +329,28 @@ impl Form {
         }
     }
 
+    /// To Microsoft's page, which opens in the browser: the panel waits for the user.
+    fn signs(&mut self, mails: &mut Mail) {
+        if self.sent {
+            return;
+        }
+        self.password.clear();
+        self.on = Slot::Address;
+        match mails.sign(self.address.text()) {
+            Ok(()) => (self.settled, self.microsoft, self.went, self.sent, self.fail) = (self.address.text().into(), true, true, true, None),
+            Err(fail) => self.fail = Some(fail),
+        }
+    }
+
+    /// The last line there is has the keyboard.
+    fn last(&mut self) {
+        self.on = self.slots().last().copied().unwrap_or(Slot::Address);
+    }
+
     /// It couldn't be added.
     fn fails(&mut self, fail: Fail) {
-        (self.sent, self.fail, self.on) = (false, Some(fail), Slot::Password);
+        (self.sent, self.fail) = (false, Some(fail));
+        self.last();
         if matches!(self.stage(), Stage::Own) && matches!(fail, Fail::NoServer | Fail::Offline | Fail::Server | Fail::Untrusted) {
             (self.asks, self.on) = (true, Slot::Server);
         }
@@ -473,7 +506,7 @@ impl Desk {
     fn tell(&self, mails: &Mail) -> Told {
         let (list, now) = (mails.list(self.which()), lumbak_platform::ai::now());
         let today = date(&crate::lang::local(now));
-        let shown = |kept: &Kept| Shown { address: kept.of.address().into(), says: state(kept, now), fails: kept.fail.is_some(), refused: kept.fail == Some(Fail::Rejected), read: kept.inbox.is_some() };
+        let shown = |kept: &Kept| Shown { address: kept.of.address().into(), says: state(kept, now), fails: kept.fail.is_some(), refused: kept.fail.is_some_and(Fail::is_theirs), microsoft: kept.of.is_microsoft(), read: kept.inbox.is_some() };
         let more = if self.which() == Which::Unread { (mails.unread() as usize).saturating_sub(list.len().min(MOST)) } else { 0 };
         let messages = list.into_iter().take(MOST).map(|(of, m)| Message::of(of, m, today));
         Told { messages: messages.collect(), more, refused: mails.refused(), busy: mails.boxes().iter().any(|kept| kept.busy), boxes: mails.boxes().iter().map(shown).collect() }
@@ -570,6 +603,7 @@ fn state(kept: &Kept, now: i64) -> String {
     match (kept.fail, kept.ago()) {
         _ if kept.busy => say("Reading…", "Leyendo…").into(),
         (Some(Fail::Rejected), _) => say("Password refused. Click here to paste a new one.", "Contraseña rechazada. Haz clic aquí para pegar otra.").into(),
+        (Some(Fail::SignIn), _) => say("Microsoft wants you to sign in again. Click here.", "Microsoft pide que vuelvas a iniciar sesión. Haz clic aquí.").into(),
         (Some(fail), _) => why(fail).into(),
         (None, Some(ago)) if kept.inbox.is_some() => {
             let time = crate::lang::time(Some(&crate::lang::local(now - ago.as_secs() as i64)), false);
@@ -586,6 +620,9 @@ fn why(fail: Fail) -> &'static str {
         Fail::Address => say("That isn't a whole address. Write it like name@example.com.", "Esa dirección no está completa. Escríbela como nombre@ejemplo.com."),
         Fail::Server => say("That isn't the name of a server. Write it like imap.example.com.", "Eso no es el nombre de un servidor. Escríbelo como imap.ejemplo.com."),
         Fail::Microsoft => say("Outlook, Hotmail and Microsoft 365 can't be added yet: they only let in programs registered with Microsoft.", "Outlook, Hotmail y Microsoft 365 no se pueden añadir todavía: solo admiten programas registrados en Microsoft."),
+        Fail::SignIn => say("The sign-in with Microsoft is over. Sign in again.", "El inicio de sesión con Microsoft ha terminado. Vuelve a iniciar sesión."),
+        Fail::Denied => say("Microsoft gave no permission. If you didn't say no, your organization may have to approve lumbak first.", "Microsoft no ha dado permiso. Si no lo has rechazado tú, puede que tu organización tenga que aprobar lumbak antes."),
+        Fail::Shut => say("The mailbox didn't open. Check that IMAP is on in it, and that you signed in with this same address.", "El buzón no se ha abierto. Comprueba que tiene IMAP activado y que has iniciado sesión con esta misma dirección."),
         Fail::NoServer => say("lumbak didn't find its server. Write it here: your provider's help has it, as IMAP.", "lumbak no ha encontrado su servidor. Escríbelo aquí: está en la ayuda de tu proveedor, como IMAP."),
         Fail::Offline => say("Its server doesn't answer. Check your connection and try again.", "Su servidor no responde. Revisa tu conexión y vuelve a probar."),
         Fail::Untrusted => say("The server couldn't prove who it is, so your password wasn't sent. Check its name, or try on another network.", "El servidor no ha podido demostrar quién es y no se le ha enviado tu contraseña. Revisa su nombre o prueba en otra red."),
@@ -593,7 +630,7 @@ fn why(fail: Fail) -> &'static str {
         Fail::Busy => say("Its server is busy. Try again in a few minutes.", "Su servidor está ocupado. Prueba dentro de unos minutos."),
         Fail::Unexpected => say("Its server answered something lumbak doesn't understand. Try again later.", "Su servidor ha respondido algo que lumbak no entiende. Prueba más tarde."),
         Fail::Gone => say("This message isn't in the mailbox any more.", "Este mensaje ya no está en el buzón."),
-        Fail::NotKept => say("Windows didn't keep the password. Paste it again.", "Windows no ha guardado la contraseña. Vuelve a pegarla."),
+        Fail::NotKept => say("Windows didn't keep what opens the mailbox. Try again.", "Windows no ha guardado lo que abre el buzón. Vuelve a probar."),
     }
 }
 
@@ -781,8 +818,10 @@ impl Bar {
             Act::Boxes => (desk.page, desk.form) = (if desk.page == Page::List { Page::Boxes } else { Page::List }, None),
             Act::New => (desk.page, desk.form) = (Page::Add, Some(Form::new(""))),
             Act::Box(n) => {
-                if let Some(address) = desk.address(n) {
-                    (desk.page, desk.form) = (Page::Add, Some(Form::new(&address)));
+                if let Some(one) = desk.told.as_ref().and_then(|told| told.boxes.get(n)) {
+                    let mut form = Form { microsoft: one.microsoft, ..Form::new(&one.address) };
+                    form.last();
+                    (desk.page, desk.form) = (Page::Add, Some(form));
                 }
             }
             Act::Bin(n) => {
@@ -800,10 +839,22 @@ impl Bar {
             }
             Act::Page => {
                 if let Some(form) = &mut desk.form
-                    && let Stage::Known(provider) = form.stage()
+                    && let Stage::Known(provider) | Stage::Microsoft(Some(provider)) = form.stage()
                 {
-                    (form.went, form.on) = (true, Slot::Password);
+                    form.went = true;
+                    form.last();
                     return Asked::Page(provider.page);
+                }
+            }
+            Act::Sign => {
+                if let Some(form) = &mut desk.form {
+                    form.signs(mails);
+                }
+            }
+            // (`look` tells whoever waits.)
+            Act::Stop => {
+                if let Some(form) = &mut desk.form {
+                    (form.sent, form.went) = (false, false);
                 }
             }
             Act::Go => {
@@ -1275,8 +1326,31 @@ impl Bar {
         y = self.mail_line(painter, laying, (x, y, w), form, Slot::Address)? + px(12.0);
         let stage = form.stage();
         match &stage {
-            Stage::Microsoft => {
+            Stage::Refused => {
                 y = self.mail_warns(laying, (x, y, w), why(Fail::Microsoft))?;
+                return Ok(self.mail_card(painter, laying, "add", (from, y + px(IN)))? - px(GAP));
+            }
+            Stage::Microsoft(outlook) => {
+                let asks = if outlook.is_some() {
+                    say("You sign in on Microsoft's page, in your browser. First turn on IMAP in Outlook on the web: Settings > Mail > Forwarding and IMAP.", "Inicias sesión en la página de Microsoft, en tu navegador. Antes activa IMAP en Outlook en la web: Configuración > Correo > Reenvío e IMAP.")
+                } else {
+                    say("You sign in on Microsoft's page, in your browser. Your organization may have to approve lumbak first.", "Inicias sesión en la página de Microsoft, en tu navegador. Puede que tu organización tenga que aprobar lumbak antes.")
+                };
+                y = self.mail_says(laying, (x, y, w), asks, &self.dim)? + px(12.0);
+                if let Some(fail) = form.fail {
+                    y = self.mail_warns(laying, (x, y, w), why(fail))? + px(12.0);
+                }
+                // (What stops it isn't where what began it was: a second click there does nothing.)
+                y = if form.sent {
+                    let y = self.mail_button(painter, laying, (x, y, w), (say("Waiting for Microsoft…", "Esperando a Microsoft…"), false), None)? + px(8.0);
+                    self.mail_button(painter, laying, (x, y, w), (say("Cancel", "Cancelar"), false), Some(Act::Stop))?
+                } else {
+                    self.mail_button(painter, laying, (x, y, w), (say("Sign in with Microsoft", "Iniciar sesión con Microsoft"), true), Some(Act::Sign))?
+                };
+                if let Some(outlook) = outlook.filter(|_| !form.sent && form.fail == Some(Fail::Shut)) {
+                    let name = outlook.name;
+                    y = self.mail_button(painter, laying, (x, y + px(8.0), w), (&crate::say(format!("Open the {name} page"), format!("Abrir la página de {name}")), false), Some(Act::Page))?;
+                }
                 return Ok(self.mail_card(painter, laying, "add", (from, y + px(IN)))? - px(GAP));
             }
             Stage::Known(provider) => {
@@ -1307,6 +1381,10 @@ impl Bar {
             _ => (say("Connect", "Conectar"), !form.password.text().is_empty()),
         };
         y = self.mail_button(painter, laying, (x, y, w), (what, ready), (!form.sent).then_some(Act::Go))?;
+        // (Nothing in such an address says whether it is.)
+        if matches!(stage, Stage::Own) && !form.sent && oauth::client().is_some() {
+            y = self.mail_button(painter, laying, (x, y + px(8.0), w), (say("Sign in with Microsoft", "Iniciar sesión con Microsoft"), false), Some(Act::Sign))?;
+        }
         Ok(self.mail_card(painter, laying, "add", (from, y + px(IN)))? - px(GAP))
     }
 
@@ -1484,7 +1562,31 @@ mod tests {
         let mut desk = islands(&[])?;
         desk.types("vera@hotmail.es")?;
         assert!(!desk.has(Act::Slot(Slot::Password)) && !desk.has(Act::Go) && !desk.has(Act::Page));
+        assert_eq!(desk.has(Act::Sign), oauth::client().is_some());
         desk.keep("microsoft")
+    }
+
+    /// (The rest of it takes lumbak to be registered: until then there is only that it isn't offered.)
+    #[test]
+    fn microsofts_is_signed_in_to_on_its_page() -> Result<()> {
+        let mut desk = islands(&[])?;
+        desk.types("vera@example.net")?;
+        desk.does(Act::Go)?;
+        assert_eq!(desk.has(Act::Sign), oauth::client().is_some());
+        if oauth::client().is_none() {
+            return Ok(());
+        }
+        desk.keep("own-domain-microsoft")?;
+        // One of somebody's domain: the panel waits while the user is there, and may be told not to.
+        desk.does(Act::Sign)?;
+        assert!(desk.form().sent && desk.t.bar.mail_waits() && desk.has(Act::Stop) && !desk.has(Act::Sign) && !desk.has(Act::Slot(Slot::Password)));
+        desk.keep("microsoft-waits")?;
+        desk.does(Act::Stop)?;
+        assert!(!desk.form().sent && desk.mails.adding().is_none() && desk.has(Act::Sign) && !desk.t.bar.mail_waits());
+        desk.does(Act::Sign)?;
+        desk.wait()?;
+        assert!(desk.page() == Page::List && desk.chosen.mail_boxes[0].line() == "vera@example.net outlook.office365.com");
+        Ok(())
     }
 
     #[test]
@@ -1839,7 +1941,7 @@ mod tests {
         let (_, wide) = bar.form_inside();
         for (language, ..) in Language::ALL {
             crate::lang::choose(language);
-            let fails = [Fail::Address, Fail::Server, Fail::Microsoft, Fail::NoServer, Fail::Offline, Fail::Untrusted, Fail::Rejected, Fail::Busy, Fail::Unexpected, Fail::NotKept, Fail::Gone];
+            let fails = [Fail::Address, Fail::Server, Fail::Microsoft, Fail::SignIn, Fail::Denied, Fail::Shut, Fail::NoServer, Fail::Offline, Fail::Untrusted, Fail::Rejected, Fail::Busy, Fail::Unexpected, Fail::NotKept, Fail::Gone];
             for fail in fails {
                 // (As in the narrowest place, under a mailbox's address.)
                 assert!(bar.dim.high(why(fail), wide - 72.0, 9)? <= bar.dim.high("0", wide, 1)? * 4.0 + 1.0, "{}", why(fail));
@@ -1851,6 +1953,9 @@ mod tests {
                 assert!(bar.face.measure(name)?.0 + 32.0 + 11.0 + GAP + 5.0 * STEP + 24.0 <= bar.form_room().1, "{name}");
             }
             let hints = [crate::say("Your e-mail address", "Tu dirección de correo"), crate::say("Its server, like imap.example.com", "Su servidor, como imap.ejemplo.com"), crate::say("Paste the password here", "Pega aquí la contraseña")];
+            for button in [crate::say("Sign in with Microsoft", "Iniciar sesión con Microsoft"), crate::say("Waiting for Microsoft…", "Esperando a Microsoft…")] {
+                assert!(bar.face.measure(button)?.0 <= wide - 24.0, "{button}");
+            }
             for hint in hints {
                 assert!(bar.face.measure(hint)?.0 <= wide - 52.0, "{hint}");
             }

@@ -12,9 +12,11 @@
 //! and no password is looked at or kept. Nothing here says an address, a name, a subject or a text on stderr.
 use lumbak_core::mail::body::{self, Body};
 use lumbak_core::mail::imap::ear::{Mark, News};
-use lumbak_core::mail::{Change, Fail, Inbox, Mailbox, Message, Secret, Which, together};
+use lumbak_core::mail::{Change, Fail, Inbox, Mailbox, Message, Secret, Which, oauth, together};
 use lumbak_core::settings::Settings;
 use lumbak_platform::{awake, mail as asked};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -40,6 +42,8 @@ struct Source {
     keep: fn(&Mailbox, &Secret) -> bool,
     forget: fn(&Mailbox) -> bool,
     find: fn(&Mailbox) -> Result<Mailbox, Fail>,
+    /// On Microsoft's page, until the user is back or nobody waits for it any more.
+    sign: fn(&Mailbox, &AtomicBool) -> Result<Secret, Fail>,
     read: fn(&Mailbox, &Secret) -> Result<Inbox, Fail>,
     open: fn(&Mailbox, &Secret, Numbered) -> Result<Body, Fail>,
     change: fn(&Mailbox, &Secret, Numbered, Change) -> Result<(), Fail>,
@@ -51,12 +55,24 @@ type Numbered = (Option<u32>, u32);
 /// A message's text as it comes, with the turn it was asked for in.
 type Came = (u32, Result<Body, Fail>);
 
-const REAL: Source = Source { key: asked::key, keep: asked::keep, forget: asked::forget, find: asked::find, read: asked::read, open: asked::open, change: asked::change, listen: asked::listen };
+const REAL: Source = Source { key: asked::key, keep: asked::keep, forget: asked::forget, find: asked::find, sign: signs, read: asked::read, open: asked::open, change: asked::change, listen: asked::listen };
+
+/// (With what the browser says at the end.)
+fn signs(of: &Mailbox, left: &AtomicBool) -> Result<Secret, Fail> {
+    let good = crate::say("Done. You can close this page and go back to lumbak.", "Listo. Puedes cerrar esta página y volver a lumbak.");
+    let bad = crate::say("Microsoft didn't let lumbak in. Close this page and go back to lumbak to see why.", "Microsoft no ha dejado entrar a lumbak. Cierra esta página y vuelve a lumbak para ver por qué.");
+    asked::sign(of, left, [good, bad])
+}
+
 const MADE_UP: Source = Source {
     key: |_| Some(Secret::new(String::new())),
     keep: |_, _| true,
     forget: |_| true,
     find: |of| Mailbox::of(of.address(), &of.usual()[0]),
+    sign: |_, _| {
+        std::thread::sleep(PLAYED);
+        Ok(Secret::new(String::new()))
+    },
     read: |of, password| {
         std::thread::sleep(PLAYED);
         made_up(of, password.text(), lumbak_platform::ai::now())
@@ -93,7 +109,7 @@ impl Kept {
 
     /// (A password that isn't taken is not tried again by itself: some providers lock the account.)
     fn is_old(&self, than: Duration) -> bool {
-        self.fail != Some(Fail::Rejected) && self.when.is_none_or(|at| at.elapsed() >= than)
+        !self.fail.is_some_and(Fail::is_theirs) && self.when.is_none_or(|at| at.elapsed() >= than)
     }
 }
 
@@ -102,14 +118,28 @@ struct Adding {
     id: u32,
     /// None: it is being tried.
     fail: Option<Fail>,
+    /// Nobody waits for it any more: said as this goes, for whoever waits for the user on Microsoft's page.
+    left: Arc<AtomicBool>,
+}
+
+impl Drop for Adding {
+    fn drop(&mut self) { self.left.store(true, Relaxed); }
 }
 
 /// Something to read, and what came of it.
 struct Job {
     id: u32,
     of: Mailbox,
-    /// The one just given, of a mailbox that is being added. None: the one that is kept.
-    given: Option<Secret>,
+    by: By,
+}
+
+/// What it is signed in with.
+enum By {
+    Kept,
+    /// The one just given, of a mailbox that is being added.
+    Given(Secret),
+    /// The same, but the user is still to give it, on Microsoft's page; until that says that nobody waits for it.
+    Page(Arc<AtomicBool>),
 }
 
 struct Answer {
@@ -175,9 +205,12 @@ fn read(job: &mut Job, source: Source) -> Result<Inbox, Fail> {
     if job.of.server().is_none() {
         job.of = (source.find)(&job.of)?;
     }
-    match &job.given {
-        Some(password) => (source.read)(&job.of, password),
-        None => (source.read)(&job.of, &(source.key)(&job.of).ok_or(Fail::Rejected)?),
+    if let By::Page(left) = &job.by {
+        job.by = By::Given((source.sign)(&job.of, left)?);
+    }
+    match &job.by {
+        By::Given(password) => (source.read)(&job.of, password),
+        _ => (source.read)(&job.of, &(source.key)(&job.of).ok_or(Fail::Rejected)?),
     }
 }
 
@@ -206,7 +239,7 @@ impl Mail {
         let mut jobs = Vec::new();
         for kept in self.kept.iter_mut().filter(|k| !k.busy && wants(k)) {
             (kept.busy, kept.when) = (true, Some(Instant::now()));
-            jobs.push(Job { id: kept.id, of: kept.of.clone(), given: None });
+            jobs.push(Job { id: kept.id, of: kept.of.clone(), by: By::Kept });
         }
         self.start(jobs);
     }
@@ -344,11 +377,26 @@ impl Mail {
     /// Of one there is already, it is its new password. With no `server`, its provider's, or the usual one of its domain.
     pub fn add(&mut self, address: &str, password: &str, server: &str) -> Result<(), Fail> {
         let of = Mailbox::of(address, server)?;
-        let id = self.id();
-        self.adding = Some(Adding { id, fail: None });
-        let given = Some(of.pasted(password));
-        self.start(vec![Job { id, of, given }]);
+        // (No password is good there, so none is taken.)
+        if of.is_microsoft() {
+            return Err(Fail::SignIn);
+        }
+        let given = By::Given(of.pasted(password));
+        self.tries(of, given, Arc::default());
         Ok(())
+    }
+
+    /// The same of one of Microsoft's, whatever its domain: the user signs in on its page, which opens in their browser.
+    pub fn sign(&mut self, address: &str) -> Result<(), Fail> {
+        let (of, left) = (Mailbox::of(address, oauth::SERVER)?, Arc::<AtomicBool>::default());
+        self.tries(of, By::Page(left.clone()), left);
+        Ok(())
+    }
+
+    fn tries(&mut self, of: Mailbox, by: By, left: Arc<AtomicBool>) {
+        let id = self.id();
+        self.adding = Some(Adding { id, fail: None, left });
+        self.start(vec![Job { id, of, by }]);
     }
 
     /// How adding one goes: None, nothing is being added (or it was, and it is there); then, why it can't be, if it can't.
@@ -405,7 +453,13 @@ impl Mail {
 
     /// (Of one that was taken away or given up meanwhile there is nobody to tell.)
     fn take(&mut self, Answer { job, came }: Answer, chosen: &mut Settings) -> bool {
-        let Some(password) = job.given else {
+        let given = match job.by {
+            By::Kept => None,
+            By::Given(password) => Some(Some(password)),
+            // (It never got to give one, and what came says why.)
+            By::Page(_) => Some(None),
+        };
+        let Some(password) = given else {
             if let Some(at) = self.kept.iter().position(|k| k.id == job.id) {
                 let kept = &mut self.kept[at];
                 kept.busy = false;
@@ -422,7 +476,7 @@ impl Mail {
             return false;
         };
         let Some(adding) = self.adding.as_mut().filter(|a| a.id == job.id) else { return false };
-        let kept = came.and_then(|inbox| if (self.source.keep)(&job.of, &password) { Ok(inbox) } else { Err(Fail::NotKept) });
+        let kept = came.and_then(|inbox| if password.is_some_and(|password| (self.source.keep)(&job.of, &password)) { Ok(inbox) } else { Err(Fail::NotKept) });
         let inbox = match kept {
             Ok(inbox) => inbox,
             Err(fail) => {
@@ -509,7 +563,7 @@ const RUN: [(Does, u64); 21] = {
     [
         (Open, 3000), // the two there are come, one after another
         (Show(true), 2000),
-        (Add("vera@outlook.com", "p"), 2000), // it can't be, yet
+        (Add("vera@outlook.com", "p"), 2000), // it can't be, with a password
         (Add("vera@example.net", WRONG), 3000),
         (Add("vera@example.net", "right"), 3000), // a third, whose server is found
         (Add("offline@example.net", "p"), 2000),
@@ -594,6 +648,7 @@ mod tests {
     /// Made up, and at once; a password is only good if it is "good", and the vault has that one for all.
     pub(super) const QUICK: Source = Source {
         key: |_| Some(Secret::new("good".into())),
+        sign: |_, _| Ok(Secret::new("good".into())),
         read: |of, password| made_up(of, if password.text() == "good" { "" } else { WRONG }, 1_797_868_500),
         open: |_, _, (_, id)| made_up_text(id),
         ..MADE_UP
@@ -833,18 +888,87 @@ mod tests {
     }
 
     #[test]
-    fn outlooks_are_refused_before_anything_is_asked() {
+    fn an_outlook_takes_no_password_and_none_at_all_until_lumbak_is_registered() {
         let mut chosen = chosen(&[]);
         let mut mail = mail(&mut chosen, QUICK);
-        assert_eq!(mail.add("a@outlook.com", "p", ""), Err(Fail::Microsoft));
-        assert!(mail.adding().is_none());
+        let registered = oauth::client().is_some();
+        for (address, server) in [("a@outlook.com", ""), ("a@example.com", "outlook.office365.com")] {
+            assert_eq!(mail.add(address, "p", server), Err(if registered { Fail::SignIn } else { Fail::Microsoft }));
+            assert!(mail.adding().is_none());
+        }
+        if !registered {
+            assert!(["a@outlook.com", "a@example.com"].iter().all(|address| mail.sign(address) == Err(Fail::Microsoft)) && mail.adding().is_none());
+        }
+    }
+
+    /// One that is signed in on a page. (As `sign` does it, but for its address: Microsoft's are refused until lumbak is registered.)
+    fn signs(mail: &mut Mail) -> Arc<AtomicBool> {
+        let left = Arc::<AtomicBool>::default();
+        mail.tries(Mailbox::of("a@example.com", "imap.example.com").unwrap(), By::Page(left.clone()), left.clone());
+        left
+    }
+
+    #[test]
+    fn one_signed_in_on_a_page_is_kept_with_what_the_page_gave() {
+        let mut chosen = chosen(&[]);
+        let mut mail = mail(&mut chosen, Source { keep: |_, given| given.text() == "good", ..QUICK });
+        signs(&mut mail);
+        assert_eq!(mail.adding(), Some(None));
+        assert!(hear(&mut mail, &mut chosen));
+        assert_eq!((mail.adding(), mail.kept.len(), chosen.mail_boxes.len()), (None, 1, 1));
+    }
+
+    #[test]
+    fn one_that_was_not_let_in_on_the_page_says_why() {
+        let mut chosen = chosen(&[]);
+        let mut mail = mail(&mut chosen, Source { sign: |_, _| Err(Fail::Denied), keep: |_, _| panic!("there is nothing to keep"), ..QUICK });
+        signs(&mut mail);
+        assert!(!hear(&mut mail, &mut chosen));
+        assert_eq!((mail.adding(), mail.kept.len()), (Some(Some(Fail::Denied)), 0));
+    }
+
+    #[test]
+    fn whoever_waits_for_the_page_hears_that_nobody_does() {
+        let waits = |_: &Mailbox, left: &AtomicBool| {
+            let end = Instant::now() + Duration::from_secs(20);
+            while !left.load(Relaxed) && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(if left.load(Relaxed) { Fail::SignIn } else { Fail::Unexpected })
+        };
+        let mut chosen = chosen(&[]);
+        let mut mail = mail(&mut chosen, Source { sign: waits, ..QUICK });
+        // Given up, and in the place of another.
+        let first = signs(&mut mail);
+        let second = signs(&mut mail);
+        assert!(first.load(Relaxed) && !second.load(Relaxed));
+        mail.cancel();
+        assert!(second.load(Relaxed));
+        for _ in 0..2 {
+            let answer = mail.answers.1.recv_timeout(Duration::from_secs(20)).unwrap();
+            assert_eq!(answer.came.as_ref().err(), Some(&Fail::SignIn));
+            assert!(!mail.take(answer, &mut chosen));
+        }
+        assert!(mail.kept.is_empty() && mail.adding().is_none());
+    }
+
+    #[test]
+    fn one_whose_sign_in_is_over_waits_for_the_user() {
+        let mut chosen = chosen(&["a@example.com"]);
+        let mut mail = mail(&mut chosen, Source { read: |_, _| Err(Fail::SignIn), ..QUICK });
+        mail.opens();
+        hear(&mut mail, &mut chosen);
+        aged(&mut mail, EVERY);
+        mail.opens();
+        mail.show(true);
+        assert_eq!((busy(&mail), mail.kept[0].fail), (0, Some(Fail::SignIn)));
     }
 
     #[test]
     fn a_run_that_is_tried_reads_nobodys_mail() {
         let mail = Mail::watch(&mut chosen(&["a@example.com"]), false, false, |_| {});
         // (By their addresses: these aren't functions of the platform's.)
-        assert!(!std::ptr::fn_addr_eq(mail.source.read, REAL.read) && !std::ptr::fn_addr_eq(mail.source.key, REAL.key) && !std::ptr::fn_addr_eq(mail.source.open, REAL.open) && !std::ptr::fn_addr_eq(mail.source.change, REAL.change) && !std::ptr::fn_addr_eq(mail.source.listen, REAL.listen));
+        assert!(!std::ptr::fn_addr_eq(mail.source.read, REAL.read) && !std::ptr::fn_addr_eq(mail.source.key, REAL.key) && !std::ptr::fn_addr_eq(mail.source.sign, REAL.sign) && !std::ptr::fn_addr_eq(mail.source.open, REAL.open) && !std::ptr::fn_addr_eq(mail.source.change, REAL.change) && !std::ptr::fn_addr_eq(mail.source.listen, REAL.listen));
     }
 
     #[test]

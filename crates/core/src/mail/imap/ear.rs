@@ -63,10 +63,10 @@ pub struct Ear {
 }
 
 /// Sign in, say what came after `known` (none, the first time: what there is is old), and listen from there on.
-pub fn begin(wire: &mut dyn Wire, users: &[&str], password: &str, known: Option<Mark>, wants: &Wants) -> Result<(Ear, News), Fail> {
+pub fn begin<'k>(wire: &mut dyn Wire, users: &[&str], key: impl Into<Key<'k>>, known: Option<Mark>, wants: &Wants) -> Result<(Ear, News), Fail> {
     let mut talk = Talk::new(wire);
     talk.greeted()?;
-    talk.sign_in(users, password)?;
+    talk.sign_in(users, key.into())?;
     let mut idles = false;
     talk.done("CAPABILITY", &mut |line| idles |= line.split(|b| *b == b' ').any(|word| word.eq_ignore_ascii_case(b"IDLE")))?;
     let (many, valid) = talk.enter("EXAMINE")?;
@@ -201,6 +201,7 @@ impl Talk<'_> {
         match self.say(&format!("a{}", self.asked), &mut [], &mut |_| {})? {
             End::Done => Ok(()),
             End::NotNow => Err(Fail::Busy),
+            End::Shut => Err(Fail::Shut),
             End::No | End::Bad => Err(Fail::Unexpected),
         }
     }

@@ -6,7 +6,8 @@
 //! user opens, its beginning ([`open`]). Hearing of the ones that come as they come is [`ear`]'s.
 use super::body::{self, Body, CAP};
 use super::header::{self, Decode};
-use super::{Change, Fail, Inbox, Message, wipe};
+use super::{Change, Fail, Inbox, Message, oauth, wipe};
+use crate::lumbi::wire::base64;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
@@ -17,6 +18,18 @@ pub trait Wire {
     fn send(&mut self, bytes: &[u8]) -> Result<(), Fail>;
     /// Wait for more, and put it after what there is: at least a byte, or it failed.
     fn receive(&mut self, into: &mut Vec<u8>) -> Result<(), Fail>;
+}
+
+/// What a mailbox is signed in to with.
+#[derive(Clone, Copy)]
+pub enum Key<'a> {
+    Password(&'a str),
+    /// What Microsoft's page gave, for a while (XOAUTH2).
+    Token(&'a str),
+}
+
+impl<'a> From<&'a str> for Key<'a> {
+    fn from(password: &'a str) -> Self { Key::Password(password) }
 }
 
 /// How many of the last messages are read, and how many of the last unread ones.
@@ -40,10 +53,10 @@ pub fn greets(wire: &mut dyn Wire) -> Result<(), Fail> { Talk::new(wire).greeted
 
 /// The last messages of the inbox and its last unread ones, signed in as the first of `users` that is taken. `now`, in
 /// seconds since 1970, is what no message can be from after.
-pub fn read(wire: &mut dyn Wire, users: &[&str], password: &str, now: i64, decode: Decode) -> Result<Inbox, Fail> {
+pub fn read<'k>(wire: &mut dyn Wire, users: &[&str], key: impl Into<Key<'k>>, now: i64, decode: Decode) -> Result<Inbox, Fail> {
     let mut talk = Talk::new(wire);
     talk.greeted()?;
-    talk.sign_in(users, password)?;
+    talk.sign_in(users, key.into())?;
     let mut unread = None;
     talk.done("STATUS INBOX (UNSEEN)", &mut |line| unread = unseen(line).or(unread))?;
     let unread = unread.ok_or(Fail::Unexpected)?;
@@ -78,10 +91,10 @@ pub fn read(wire: &mut dyn Wire, users: &[&str], password: &str, now: i64, decod
 }
 
 /// What that message says, by its number in the numbering `valid`: only its beginning is asked for, and it stays unread if it was.
-pub fn open(wire: &mut dyn Wire, users: &[&str], password: &str, (valid, id): (Option<u32>, u32), decode: Decode) -> Result<Body, Fail> {
+pub fn open<'k>(wire: &mut dyn Wire, users: &[&str], key: impl Into<Key<'k>>, (valid, id): (Option<u32>, u32), decode: Decode) -> Result<Body, Fail> {
     let mut talk = Talk::new(wire);
     talk.greeted()?;
-    talk.sign_in(users, password)?;
+    talk.sign_in(users, key.into())?;
     if talk.enter("EXAMINE")?.1 != valid {
         return Err(Fail::Gone);
     }
@@ -98,15 +111,15 @@ pub fn open(wire: &mut dyn Wire, users: &[&str], password: &str, (valid, id): (O
 
 /// The user does that to the message with that number in the numbering `valid`. It is marked, or goes to another folder: nothing here deletes.
 // ponytail: a server that can't MOVE (RFC 6851, all the big ones do) refuses, and it is said. By COPY and a mark, if anybody has one.
-pub fn change(wire: &mut dyn Wire, users: &[&str], password: &str, (valid, id): (Option<u32>, u32), what: Change) -> Result<(), Fail> {
+pub fn change<'k>(wire: &mut dyn Wire, users: &[&str], key: impl Into<Key<'k>>, (valid, id): (Option<u32>, u32), what: Change) -> Result<(), Fail> {
     let mut talk = Talk::new(wire);
     talk.greeted()?;
-    talk.sign_in(users, password)?;
+    talk.sign_in(users, key.into())?;
     let does = match what {
         Change::Seen(seen) => format!("UID STORE {id} {}FLAGS.SILENT (\\Seen)", if seen { '+' } else { '-' }),
-        Change::Bin => format!("UID MOVE {id} {}", talk.folder(&["\\Trash"], &["trash", "deleted messages", "deleted items", "deleted", "bin", "papelera"])?),
+        Change::Bin => format!("UID MOVE {id} {}", talk.folder(&["\\Trash"], &["trash", "deleted messages", "deleted items", "deleted", "bin", "papelera", "elementos eliminados"])?),
         // (Where one mailbox has them all, that is where one is when it is nowhere else.)
-        Change::Archive => format!("UID MOVE {id} {}", talk.folder(&["\\Archive", "\\All"], &["archive", "archives", "archivo"])?),
+        Change::Archive => format!("UID MOVE {id} {}", talk.folder(&["\\Archive", "\\All"], &["archive", "archives", "archivo", "archivar", "arquivo morto"])?),
     };
     // (With no numbering, or another, that number may be another message's.)
     if valid.is_none() || talk.enter("SELECT")?.1 != valid {
@@ -137,6 +150,8 @@ enum End {
     /// No, but not for good.
     NotNow,
     Bad,
+    /// It knows who it is, and there is no mailbox for them.
+    Shut,
 }
 
 struct Talk<'a> {
@@ -212,6 +227,7 @@ impl<'a> Talk<'a> {
                 let (end, why) = word(rest);
                 return match &*end.to_ascii_uppercase() {
                     b"OK" => Ok(End::Done),
+                    b"NO" | b"BAD" if shut(why) => Ok(End::Shut),
                     b"NO" if later(why) => Ok(End::NotNow),
                     b"NO" => Ok(End::No),
                     b"BAD" => Ok(End::Bad),
@@ -228,16 +244,22 @@ impl<'a> Talk<'a> {
         match self.ask(vec![format!("{command}\r\n").into_bytes()], each)? {
             End::Done => Ok(()),
             End::NotNow => Err(Fail::Busy),
+            End::Shut => Err(Fail::Shut),
             End::No | End::Bad => Err(Fail::Unexpected),
         }
     }
 
-    fn sign_in(&mut self, users: &[&str], password: &str) -> Result<(), Fail> {
+    fn sign_in(&mut self, users: &[&str], key: Key) -> Result<(), Fail> {
         for user in users {
-            match self.ask(login(user, password).ok_or(Fail::Rejected)?, &mut |_| {})? {
+            let asks = match key {
+                Key::Password(password) => login(user, password),
+                Key::Token(token) => bearer(user, token),
+            };
+            match self.ask(asks.ok_or(Fail::Rejected)?, &mut |_| {})? {
                 End::Done => return Ok(()),
                 End::No => {}
                 End::NotNow => return Err(Fail::Busy),
+                End::Shut => return Err(Fail::Shut),
                 End::Bad => return Err(Fail::Unexpected),
             }
         }
@@ -323,6 +345,27 @@ fn login(user: &str, password: &str) -> Option<Vec<Vec<u8>>> {
     Some(parts)
 }
 
+/// The same with a token (XOAUTH2), all of it in the command, as Microsoft's server takes it (SASL-IR). One that isn't taken may be told why, and
+/// waits for an empty line before it says no: that is the second part. None: as in [`login`].
+/// <https://learn.microsoft.com/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth#sasl-xoauth2>
+fn bearer(user: &str, token: &str) -> Option<Vec<Vec<u8>>> {
+    const START: &[u8] = b"AUTHENTICATE XOAUTH2 ";
+    let plain = |text: &str, most: usize| (1..=most).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_graphic());
+    if !plain(user, LONG) || !plain(token, oauth::LONG) {
+        return None;
+    }
+    let mut both = ["user=", user, "\x01auth=Bearer ", token, "\x01\x01"].concat().into_bytes();
+    let mut text = base64(&both).into_bytes();
+    wipe(&mut both);
+    // (With room for the command's number too: growing would leave a copy behind.)
+    let mut command = Vec::with_capacity(START.len() + text.len() + 16);
+    for part in [START, &text[..], &b"\r\n"[..]] {
+        command.extend_from_slice(part);
+    }
+    wipe(&mut text);
+    Some(vec![command, b"\r\n".to_vec()])
+}
+
 /// How long the first thing said there is: a line, with the pieces in it that say their own length, each `most` at most. None: it
 /// hasn't all come.
 fn whole(bytes: &[u8], most: usize) -> Result<Option<usize>, Fail> {
@@ -363,6 +406,12 @@ fn number(text: &[u8]) -> Option<u32> {
 fn later(why: &[u8]) -> bool {
     let code = why.strip_prefix(b"[").and_then(|w| w.split(|b| matches!(b, b']' | b' ')).next()).unwrap_or_default();
     [&b"UNAVAILABLE"[..], b"INUSE", b"LIMIT", b"SERVERBUG"].iter().any(|c| code.eq_ignore_ascii_case(c))
+}
+
+/// `BAD User is authenticated but not connected.`: what Microsoft's says where IMAP is off, once signed in.
+fn shut(why: &[u8]) -> bool {
+    const SAID: &[u8] = b"authenticated but not connected";
+    why.windows(SAID.len()).any(|w| w.eq_ignore_ascii_case(SAID))
 }
 
 /// `172 EXISTS`.
@@ -660,12 +709,49 @@ mod tests {
         assert!(login("ana", &"a".repeat(LONG + 1)).is_none());
     }
 
+    /// (The one of Microsoft's own page.)
+    const ANA: &str = "test@contoso.onmicrosoft.com";
+    const TOKEN: &str = "EwBAAl3BAAUFFpUAo7J3Ve0bjLBWZWCclRC3EoAA";
+
+    #[test]
+    fn with_a_token_it_is_signed_in_by_it() {
+        let by = |says: &[&str]| {
+            let mut script = Script::new(says, 100);
+            let went = Talk::new(&mut script).sign_in(&[ANA], Key::Token(TOKEN));
+            (went, script.sent)
+        };
+        let command = "a1 AUTHENTICATE XOAUTH2 dXNlcj10ZXN0QGNvbnRvc28ub25taWNyb3NvZnQuY29tAWF1dGg9QmVhcmVyIEV3QkFBbDNCQUFVRkZwVUFvN0ozVmUwYmpMQldaV0NjbFJDM0VvQUEBAQ==\r\n";
+        assert_eq!(by(&["", "a1 OK AUTHENTICATE completed.\r\n"]), (Ok(()), vec![command.into()]));
+        // Refused, at once or after saying why, which is answered with an empty line.
+        assert_eq!(by(&["", "a1 NO AUTHENTICATE failed.\r\n"]).0, Err(Fail::Rejected));
+        assert_eq!(by(&["", "+ eyJzdGF0dXMiOiI0MDEifQ==\r\n", "a1 NO no\r\n"]), (Err(Fail::Rejected), vec![command.into(), "\r\n".into()]));
+        assert_eq!(by(&["", "+ a\r\n", "+ b\r\n"]).0, Err(Fail::Unexpected));
+    }
+
+    #[test]
+    fn a_token_can_not_bring_a_command_nor_leave_a_copy() {
+        for bad in ["", "a\r\nb DELETE INBOX", "a\nb", "a\0b", "a b", "a\x01b", "ñ"] {
+            assert!(bearer(ANA, bad).is_none() && bearer(bad, TOKEN).is_none(), "{bad:?}");
+        }
+        assert!(bearer(ANA, &"a".repeat(oauth::LONG + 1)).is_none());
+        let mut parts = bearer(ANA, &"a".repeat(oauth::LONG)).unwrap();
+        let room = parts[0].capacity();
+        parts[0].splice(0..0, *b"a4294967295 ");
+        assert_eq!(parts[0].capacity(), room);
+    }
+
+    #[test]
+    fn a_mailbox_with_imap_off_is_told_apart() {
+        let mut script = Script::new(&["* OK\r\n", "a1 OK in\r\n", "a2 BAD User is authenticated but not connected.\r\n"], 100);
+        assert_eq!(read(&mut script, &[ANA], Key::Token(TOKEN), NOW, &latin), Err(Fail::Shut));
+    }
+
     #[test]
     fn what_is_not_plain_goes_by_its_length() {
         let parts = login("ana", "contraseña").unwrap();
         assert_eq!(parts, [b"LOGIN \"ana\" {11}\r\n".to_vec(), "contraseña\r\n".as_bytes().to_vec()]);
         let mut script = Script::new(&["", "+ go on\r\n", "a1 OK\r\n"], 100);
-        assert!(Talk::new(&mut script).sign_in(&["ana"], "contraseña").is_ok());
+        assert!(Talk::new(&mut script).sign_in(&["ana"], Key::Password("contraseña")).is_ok());
         assert_eq!(script.sent[1], "contraseña\r\n");
     }
 

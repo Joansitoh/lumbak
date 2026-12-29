@@ -3140,6 +3140,36 @@ Isso não é o nome de um servidor. Escreva como imap.exemplo.com.
 Outlook, Hotmail and Microsoft 365 can't be added yet: they only let in programs registered with Microsoft.
 Outlook, Hotmail e Microsoft 365 ainda não podem ser adicionados: só aceitam programas registrados na Microsoft.
 
+Microsoft wants you to sign in again. Click here.
+A Microsoft pede que você entre de novo. Clique aqui.
+
+The sign-in with Microsoft is over. Sign in again.
+A sessão com a Microsoft terminou. Entre de novo.
+
+Microsoft gave no permission. If you didn't say no, your organization may have to approve lumbak first.
+A Microsoft não deu permissão. Se não foi você que recusou, talvez sua organização precise aprovar o lumbak antes.
+
+The mailbox didn't open. Check that IMAP is on in it, and that you signed in with this same address.
+A caixa não abriu. Verifique se o IMAP está ativado nela e se você entrou com este mesmo endereço.
+
+You sign in on Microsoft's page, in your browser. First turn on IMAP in Outlook on the web: Settings > Mail > Forwarding and IMAP.
+Você entra na página da Microsoft, no seu navegador. Antes, ative o IMAP no Outlook na Web: Configurações > Email > Encaminhamento e IMAP.
+
+You sign in on Microsoft's page, in your browser. Your organization may have to approve lumbak first.
+Você entra na página da Microsoft, no seu navegador. Talvez sua organização precise aprovar o lumbak antes.
+
+Sign in with Microsoft
+Entrar com a Microsoft
+
+Waiting for Microsoft…
+Aguardando a Microsoft…
+
+Done. You can close this page and go back to lumbak.
+Pronto. Você pode fechar esta página e voltar ao lumbak.
+
+Microsoft didn't let lumbak in. Close this page and go back to lumbak to see why.
+A Microsoft não deixou o lumbak entrar. Feche esta página e volte ao lumbak para ver por quê.
+
 lumbak didn't find its server. Write it here: your provider's help has it, as IMAP.
 O lumbak não encontrou o servidor. Escreva-o aqui: está na ajuda do seu provedor, como IMAP.
 
@@ -3158,8 +3188,8 @@ O servidor está ocupado. Tente de novo em alguns minutos.
 Its server answered something lumbak doesn't understand. Try again later.
 O servidor respondeu algo que o lumbak não entende. Tente mais tarde.
 
-Windows didn't keep the password. Paste it again.
-O Windows não guardou a senha. Cole-a de novo.
+Windows didn't keep what opens the mailbox. Try again.
+O Windows não guardou o que abre a caixa. Tente de novo.
 
 Unread
 Não lidas

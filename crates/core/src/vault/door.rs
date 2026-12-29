@@ -156,7 +156,7 @@ fn plain(text: &str) -> bool {
 }
 
 /// (With room for all of it from the start: what grows leaves a copy behind.)
-fn form(all: &[(&str, &str)]) -> Secret {
+pub(crate) fn form(all: &[(&str, &str)]) -> Secret {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let mut out = String::with_capacity(all.iter().map(|(name, value)| name.len() + 2 + value.len() * 3).sum());
     for (name, value) in all {

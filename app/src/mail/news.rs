@@ -165,7 +165,7 @@ impl Mail {
             let came = ear.live.as_mut().is_some_and(Live::has_come);
             let due = ear.next.is_none_or(|at| at <= now);
             // (A password that wasn't taken isn't tried again by itself; and with nobody there, only a line that is open goes on.)
-            if ear.busy || ear.fail == Some(Fail::Rejected) || !(came || due && (seen || ear.live.is_some())) {
+            if ear.busy || ear.fail.is_some_and(Fail::is_theirs) || !(came || due && (seen || ear.live.is_some())) {
                 continue;
             }
             ear.busy = true;

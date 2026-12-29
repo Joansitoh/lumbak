@@ -3,14 +3,15 @@
 //!
 //! **The password goes to its server and nowhere else**, inside TLS from the first byte (port 993): there is no other way in,
 //! so none to fall back to. Windows' own sockets look at the certificate and its name, and with anything wrong in it there is
-//! no connection. What fails is said by its kind, with nothing of what was read.
+//! no connection. What fails is said by its kind, with nothing of what was read. Microsoft's mailboxes have no password but tokens, which are [`microsoft`]'s.
 //!
-//! Everything here blocks, for [`WITHIN`] at most: on a thread of its own. But for [`Live`], a line that is left open to hear of what
+//! Everything here blocks, for [`WITHIN`] at most (and [`sign`] for as long as the user takes): on a thread of its own. But for [`Live`], a line that is left open to hear of what
 //! comes: while it is quiet nobody waits on it, it is Windows that tells ([`Live::waits`]).
 use crate::vault;
 use lumbak_core::mail::body::Body;
 use lumbak_core::mail::imap::ear::{self, Ear, Mark, News, Wants};
-use lumbak_core::mail::imap::{self, Wire};
+use lumbak_core::mail::imap::{self, Key, Wire};
+use lumbak_core::mail::oauth::{self, Sign};
 use lumbak_core::mail::{Change, Fail, Inbox, Mailbox, PORT, Secret};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
@@ -19,6 +20,9 @@ use windows::Networking::Sockets::{SocketError, SocketErrorStatus, SocketProtect
 use windows::Storage::Streams::{DataReader, DataWriter, InputStreamOptions};
 use windows::Win32::Globalization::{MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar};
 use windows::core::{Error, HSTRING, Result as Got};
+
+mod microsoft;
+pub use microsoft::sign;
 
 /// For all of a mailbox, and for each answer.
 const WITHIN: Duration = Duration::from_secs(30);
@@ -30,14 +34,41 @@ const PART: u32 = 16 << 10;
 
 fn name(of: &Mailbox) -> String { format!("mail:{}", of.address()) }
 
-/// The password kept for that mailbox.
-pub fn key(of: &Mailbox) -> Option<Secret> { vault::key(&name(of)).map(Secret::new) }
+/// The password kept for that mailbox; of Microsoft's, only that its tokens are looked for as they are needed.
+pub fn key(of: &Mailbox) -> Option<Secret> { if of.is_microsoft() { Some(oauth::kept()) } else { vault::key(&name(of)).map(Secret::new) } }
 
-/// Keep it, in place of the one there was. False: Windows' vault wouldn't.
-pub fn keep(of: &Mailbox, password: &Secret) -> bool { vault::keep(&name(of), password.text()).is_ok() }
+/// Keep it, or what Microsoft's page gave, in place of the one there was. False: Windows' vault wouldn't.
+pub fn keep(of: &Mailbox, password: &Secret) -> bool {
+    match (Sign::of(password), of.is_microsoft()) {
+        (Sign::Password(password), false) => vault::keep(&name(of), password).is_ok(),
+        (Sign::Given { refresh, .. }, true) => microsoft::keep(of, refresh),
+        _ => false,
+    }
+}
 
 /// It is gone, also if there was none. False: it is still there.
-pub fn forget(of: &Mailbox) -> bool { vault::forget(&name(of)).is_ok() }
+pub fn forget(of: &Mailbox) -> bool { if of.is_microsoft() { microsoft::forget(of) } else { vault::forget(&name(of)).is_ok() } }
+
+/// `does` that with what signs in to it. **A password never goes to Microsoft's, nor a token anywhere else.** With a token of before that isn't taken any more it is
+/// done again, once, with a new one: only signing in is refused so, so nothing had been done yet.
+fn signed<T>(of: &Mailbox, password: &Secret, mut does: impl FnMut(Key) -> Result<T, Fail>) -> Result<T, Fail> {
+    // (Microsoft has just said that it is good: it is the mailbox that doesn't open.)
+    let shut = |fail: Fail| if fail == Fail::Rejected { Fail::Shut } else { fail };
+    match (Sign::of(password), of.is_microsoft()) {
+        (Sign::Password(password), false) => does(Key::Password(password)),
+        (Sign::Given { access, .. }, true) => does(Key::Token(access)).map_err(shut),
+        (Sign::Kept, true) => {
+            let (token, new) = microsoft::token(of, None)?;
+            match does(Key::Token(token.text())) {
+                Err(Fail::Rejected) if !new => does(Key::Token(microsoft::token(of, Some(&token))?.0.text())).map_err(shut),
+                done => done.map_err(shut),
+            }
+        }
+        _ => Err(Fail::SignIn),
+    }
+}
+
+fn line(of: &Mailbox) -> Result<Line, Fail> { Line::to(of.server().ok_or(Fail::NoServer)?, WITHIN) }
 
 /// The same mailbox with its server, looked for where a domain's usually is. The password has no part in it.
 pub fn find(of: &Mailbox) -> Result<Mailbox, Fail> {
@@ -48,20 +79,17 @@ pub fn find(of: &Mailbox) -> Result<Mailbox, Fail> {
 
 /// Its last messages.
 pub fn read(of: &Mailbox, password: &Secret) -> Result<Inbox, Fail> {
-    let mut line = Line::to(of.server().ok_or(Fail::NoServer)?, WITHIN)?;
-    imap::read(&mut line, &of.users(), password.text(), crate::ai::now(), &text)
+    signed(of, password, |key| imap::read(&mut line(of)?, &of.users(), key, crate::ai::now(), &text))
 }
 
 /// What one of its messages says: `which` is their numbering and its number.
 pub fn open(of: &Mailbox, password: &Secret, which: (Option<u32>, u32)) -> Result<Body, Fail> {
-    let mut line = Line::to(of.server().ok_or(Fail::NoServer)?, WITHIN)?;
-    imap::open(&mut line, &of.users(), password.text(), which, &text)
+    signed(of, password, |key| imap::open(&mut line(of)?, &of.users(), key, which, &text))
 }
 
 /// The user does that to one of its messages.
 pub fn change(of: &Mailbox, password: &Secret, which: (Option<u32>, u32), what: Change) -> Result<(), Fail> {
-    let mut line = Line::to(of.server().ok_or(Fail::NoServer)?, WITHIN)?;
-    imap::change(&mut line, &of.users(), password.text(), which, what)
+    signed(of, password, |key| imap::change(&mut line(of)?, &of.users(), key, which, what))
 }
 
 /// What was asked of whoever listens.
@@ -86,10 +114,12 @@ pub struct Live {
 
 /// Listen to it: what has come since it was last told, up to where that is, and the line; none, if its server doesn't tell by itself.
 pub fn listen(of: &Mailbox, password: &Secret, asks: &Asks) -> Result<(Option<Live>, Mark, News), Fail> {
-    let mut line = Line::to(of.server().ok_or(Fail::NoServer)?, WITHIN)?;
-    let (ear, news) = ear::begin(&mut line, &of.users(), password.text(), asks.known, &asks.wants())?;
-    let (idles, mark) = (ear.idles, ear.mark);
-    Ok((idles.then_some(Live { line, ear }), mark, news))
+    signed(of, password, |key| {
+        let mut line = line(of)?;
+        let (ear, news) = ear::begin(&mut line, &of.users(), key, asks.known, &asks.wants())?;
+        let (idles, mark) = (ear.idles, ear.mark);
+        Ok((idles.then_some(Live { line, ear }), mark, news))
+    })
 }
 
 impl Live {
@@ -247,6 +277,16 @@ mod tests {
     #[test]
     fn a_mailbox_with_no_server_is_not_asked() {
         assert_eq!(read(&Mailbox::of("a@example.com", "").unwrap(), &Secret::new("p".into())).err(), Some(Fail::NoServer));
+    }
+
+    #[test]
+    fn a_token_goes_to_no_server_but_microsofts() {
+        let own = Mailbox::of("a@example.com", "mail.example.com").unwrap();
+        for token in [oauth::kept(), oauth::given(&Secret::new("a".into()), &Secret::new("r".into()))] {
+            assert_eq!(signed(&own, &token, |_| -> Result<(), Fail> { panic!("it was sent") }), Err(Fail::SignIn));
+            assert!(!keep(&own, &token));
+        }
+        assert_eq!(signed(&own, &Secret::new("p".into()), |key| Ok(matches!(key, Key::Password("p")))), Ok(true));
     }
 
     #[test]
