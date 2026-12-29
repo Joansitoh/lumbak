@@ -246,7 +246,7 @@ Runs out
 Tükenecek
 
 Sign-in expired: open {app} to renew it
-Oturum süresi doldu: yenilemek için {app} açın
+Oturum doldu: {app} açın
 
 Not signed in
 Oturum açılmadı
@@ -1802,7 +1802,7 @@ Brightness
 Parlaklık
 
 Do not disturb
-Rahatsız Etmeyin
+Rahatsız etme
 
 Keyboard
 Klavye
@@ -2011,7 +2011,7 @@ It did not run on this PC. The version there was is back.
 Bu bilgisayarda çalışmadı. Oradaki sürüm geri geldi.
 
 Peripherals
-Çevre birimleri
+Aygıtlar
 
 The battery of your mouse, keyboard, headphones and controller.
 Fare, klavye, kulaklık ve oyun denetleyicinizin pili.
@@ -2276,7 +2276,7 @@ Press the keys
 Tuşlara basın
 
 Works in any program. Press others to change it
-Her programda çalışır. Değiştirmek için başka tuşlara basın
+Her yerde çalışır. Değiştirmek için başkasına basın
 
 With Ctrl, Alt or Win, or a function key
 Ctrl, Alt veya Win ile ya da bir işlev tuşuyla
@@ -2381,7 +2381,7 @@ Nothing this day
 Bu gün hiçbir şey yok
 
 Nothing today
-Bugün hiçbir şey yok
+Bugün boş
 
 1 thing
 1 şey
@@ -2459,7 +2459,7 @@ A calculator in the panel, by mouse or keyboard.
 Panelde bir hesap makinesi, fare ya da klavyeyle.
 
 Calculator
-Hesap makinesi
+Hesaplayıcı
 
 Can't divide by zero
 Sıfıra bölünemez
@@ -3718,7 +3718,7 @@ Mailboxes
 Posta kutuları
 
 Add a mailbox
-Posta kutusu ekle
+Posta ekle
 
 No date
 Tarih yok
@@ -3934,7 +3934,7 @@ plugged in
 takılı
 
 Nothing new
-Yeni bir şey yok
+Yeni yok
 
 1 note
 1 not
@@ -3984,7 +3984,7 @@ Makes the battery last longer
 Pilin daha uzun gitmesini sağlar
 
 Uses less
-Daha az kullanır
+Az kullanır
 
 {n}% battery · saves power
 {n}% pil · enerji tasarrufu
@@ -3993,7 +3993,7 @@ Turns Wi-Fi and Bluetooth off
 Wi-Fi ve Bluetooth'u kapatır
 
 Radios off
-Radyolar kapalı
+Kablosuz yok
 
 Shares your Internet over Wi-Fi
 İnternetinizi Wi-Fi üzerinden paylaşır
@@ -4017,19 +4017,19 @@ Duplicate or extend · Win+P
 Çoğalt ya da genişlet · Win+P
 
 Text size, contrast, zoom · Win+U
-Metin boyutu, kontrast, yakınlaştırma · Win+U
+Metin boyutu, kontrast · Win+U
 
 Text, zoom
-Metin, yakınlaştırma
+Metin, zum
 
 Live captions · Win+Ctrl+L
 Canlı altyazılar · Win+Ctrl+L
 
 Send to your phone and nearby PCs
-Telefonunuza ve yakındaki bilgisayarlara gönderin
+Telefona ve yakındaki PC'lere gönderin
 
 To nearby PCs
-Yakındaki bilgisayarlara
+Yakın PC'lere
 
 Liquid bends what is behind at its edges and glows with its colors.
 Sıvı, arkasındakini kenarlarında büker ve renkleriyle parlar.
@@ -4901,7 +4901,7 @@ Power settings
 Güç ayarları
 
 Quiet
-Rahatsız Etmeyin
+Rahatsız etme
 
 Dark
 Koyu
@@ -4919,10 +4919,10 @@ Airplane
 Uçak modu
 
 Hotspot
-Mobil etkin nokta
+Etkin nokta
 
 Screenshot
-Ekran görüntüsü
+Ekran kırp
 
 Pick colour
 Renk seç
@@ -4949,7 +4949,7 @@ Volume mixer
 Ses karıştırıcısı
 
 99+ unread
-99+ okunmamış
+99+ yeni
 
 Copy the code
 Kodu kopyala

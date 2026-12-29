@@ -252,13 +252,13 @@ Not signed in
 Вход не выполнен
 
 Update {app} to see its limits
-Обновите {app}, чтобы увидеть лимиты
+Обновите {app}, чтобы видеть их
 
 Sign in again in {app}
 Войдите снова в {app}
 
 {name} asks to wait a few minutes
-{name} просит подождать несколько минут
+{name} просит немного подождать
 
 No connection with {name}
 Нет связи с {name}
@@ -288,7 +288,7 @@ Used
 Использовано
 
 AI usage
-Использование ИИ
+Расход ИИ
 
 # (The names of the limits and the amounts: crates/core/src/ai/readers.rs.)
 
@@ -655,7 +655,7 @@ Updates, startup and language.
 Обновления, запуск и язык.
 
 Performance
-Производительность
+Скорость
 
 How much memory and processor lumbak uses.
 Сколько памяти и процессора использует lumbak.
@@ -2267,7 +2267,7 @@ Windows' volume mixer
 Непрочитанных: {many}
 
 Drag to move, click for a shortcut
-Перетащите, чтобы переместить; нажмите для сочетания
+Перетащите или нажмите
 
 Shortcut
 Сочетание
@@ -2276,7 +2276,7 @@ Press the keys
 Нажмите клавиши
 
 Works in any program. Press others to change it
-Работает во всех программах. Нажмите другие, чтобы изменить
+Работает везде. Нажмите другие, чтобы изменить
 
 With Ctrl, Alt or Win, or a function key
 С Ctrl, Alt или Win, либо с функциональной клавишей
@@ -2285,7 +2285,7 @@ It needs Ctrl, Alt or Win too
 Нужна также Ctrl, Alt или Win
 
 Programs use that one: add Alt or Win
-Этим сочетанием пользуются программы: добавьте Alt или Win
+Оно занято программами: добавьте Alt или Win
 
 Windows keeps that one for itself
 Это сочетание занято Windows
@@ -2297,7 +2297,7 @@ Windows or another program already uses it
 Его уже использует Windows или другая программа
 
 It was for “{name}”, which has none now
-Раньше было у «{name}», у которого теперь нет сочетания
+Было у «{name}», теперь там нет
 
 Shift
 Shift
@@ -2330,10 +2330,10 @@ Delete
 Delete
 
 Drag a button here to make it wide
-Перетащите сюда кнопку, чтобы сделать её широкой
+Перетащите сюда, чтобы сделать широкой
 
 Drag a button here to make it small
-Перетащите сюда кнопку, чтобы сделать её маленькой
+Перетащите сюда, чтобы сделать маленькой
 
 Drag a block to move it
 Перетащите блок, чтобы переместить
@@ -2381,7 +2381,7 @@ Nothing this day
 В этот день ничего нет
 
 Nothing today
-Сегодня ничего нет
+Сегодня пусто
 
 1 thing
 1 дело
@@ -2500,7 +2500,7 @@ As it comes
 Как есть
 
 Balanced
-Сбалансированный
+Баланс
 
 Essential
 Основной
@@ -2911,7 +2911,7 @@ Effort
 Усилие
 
 Higher is slower.
-Выше, но дольше.
+Выше — дольше.
 
 None ← Nada
 Нет
@@ -3954,7 +3954,7 @@ Hides notification pop-ups
 Скрывает всплывающие уведомления
 
 Fewer alerts
-Меньше оповещений
+Тише
 
 On · Windows and apps in dark
 Вкл · Windows и приложения в тёмном
@@ -3963,10 +3963,10 @@ Off · Windows and apps in light
 Выкл · Windows и приложения в светлом
 
 Dark colours for Windows and apps
-Тёмные цвета для Windows и приложений
+Тёмные Windows и приложения
 
 Dark colours
-Тёмные цвета
+Тёмный вид
 
 On · the screen stays on
 Вкл · экран не выключается
@@ -3987,13 +3987,13 @@ Uses less
 Экономит
 
 {n}% battery · saves power
-{n} % батареи · экономит
+{n}% заряд · экономит энергию
 
 Turns Wi-Fi and Bluetooth off
 Выключает Wi-Fi и Bluetooth
 
 Radios off
-Беспроводные выкл.
+Без радио
 
 Shares your Internet over Wi-Fi
 Раздаёт Интернет по Wi-Fi
@@ -4017,13 +4017,13 @@ Duplicate or extend · Win+P
 Дублировать или расширить · Win+P
 
 Text size, contrast, zoom · Win+U
-Размер текста, контраст, масштаб · Win+U
+Размер текста, контраст · Win+U
 
 Text, zoom
-Текст и масштаб
+Текст, лупа
 
 Live captions · Win+Ctrl+L
-Субтитры в реальном времени · Win+Ctrl+L
+Живые субтитры · Win+Ctrl+L
 
 Send to your phone and nearby PCs
 Отправлять на телефон и ПК рядом
@@ -4931,7 +4931,7 @@ Cast
 Трансляция
 
 Accessibility
-Специальные возможности
+Доступность
 
 Captions
 Субтитры
@@ -4940,7 +4940,7 @@ Sharing
 Общий доступ
 
 Efficiency
-Эффективность
+Экономный
 
 devices
 устройства
@@ -4949,7 +4949,7 @@ Volume mixer
 Микшер громкости
 
 99+ unread
-99+ непрочитанных
+99+ новых
 
 Copy the code
 Копировать код

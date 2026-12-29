@@ -213,7 +213,7 @@ Aktualisieren
 # ---- What is left of the AI plans
 
 5 hours
-5 Stunden
+5 Std.
 
 Week
 Woche
@@ -2011,7 +2011,7 @@ It did not run on this PC. The version there was is back.
 Es lief auf diesem PC nicht. Die vorherige Version ist zurück.
 
 Peripherals
-Peripheriegeräte
+Geräte
 
 The battery of your mouse, keyboard, headphones and controller.
 Der Akkustand von Maus, Tastatur, Kopfhörern und Controller.
@@ -2267,7 +2267,7 @@ Lautstärkemixer von Windows
 {many} ungelesen
 
 Drag to move, click for a shortcut
-Ziehen zum Verschieben, Klick für Tastenkürzel
+Ziehen: verschieben. Klick: Tastenkürzel
 
 Shortcut
 Tastenkürzel
@@ -2276,7 +2276,7 @@ Press the keys
 Tasten drücken
 
 Works in any program. Press others to change it
-Gilt in jedem Programm. Zum Ändern andere Tasten drücken.
+Gilt überall. Zum Ändern andere drücken
 
 With Ctrl, Alt or Win, or a function key
 Mit Strg, Alt oder Win oder einer F-Taste
@@ -3954,7 +3954,7 @@ Hides notification pop-ups
 Blendet Benachrichtigungs-Pop-ups aus
 
 Fewer alerts
-Weniger Hinweise
+Mehr Ruhe
 
 On · Windows and apps in dark
 An · Windows und Apps dunkel
@@ -4008,7 +4008,7 @@ Click a colour, copy its code
 Farbe anklicken, Code kopieren
 
 Copies code
-Kopiert den Code
+Kopiert ihn
 
 Your screen on a TV · Win+K
 Bildschirm auf dem Fernseher · Win+K
@@ -4029,7 +4029,7 @@ Send to your phone and nearby PCs
 An Handy und PCs in der Nähe senden
 
 To nearby PCs
-An PCs in der Nähe
+An nahe PCs
 
 Liquid bends what is behind at its edges and glows with its colors.
 Flüssig biegt an den Rändern, was dahinter liegt, und leuchtet mit.
@@ -4925,7 +4925,7 @@ Screenshot
 Screenshot
 
 Pick colour
-Farbe aufnehmen
+Farbe wählen
 
 Cast
 Projizieren
@@ -4949,7 +4949,7 @@ Volume mixer
 Lautstärkemixer
 
 99+ unread
-99+ ungelesen
+99+ neue
 
 Copy the code
 Code kopieren

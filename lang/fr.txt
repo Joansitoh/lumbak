@@ -22,7 +22,7 @@ Project
 Projeter
 
 Screen snip
-Capture d’écran
+Capture
 
 Expand
 Développer
@@ -246,19 +246,19 @@ Runs out
 Épuisé
 
 Sign-in expired: open {app} to renew it
-Session expirée : ouvrez {app} pour la renouveler
+Connexion expirée : ouvrez {app}
 
 Not signed in
 Non connecté
 
 Update {app} to see its limits
-Mettez à jour {app} pour voir ses limites
+Mettez à jour {app} pour les voir
 
 Sign in again in {app}
 Reconnectez-vous dans {app}
 
 {name} asks to wait a few minutes
-{name} demande d’attendre quelques minutes
+{name} demande quelques minutes
 
 No connection with {name}
 Pas de connexion avec {name}
@@ -288,7 +288,7 @@ Used
 Utilisé
 
 AI usage
-Utilisation de l’IA
+Usage de l’IA
 
 # (The names of the limits and the amounts: crates/core/src/ai/readers.rs.)
 
@@ -1793,7 +1793,7 @@ Change PC settings
 Modifier les paramètres du PC
 
 Offline
-Hors connexion
+Déconnecté
 
 Unavailable
 Indisponible
@@ -1802,7 +1802,7 @@ Brightness
 Luminosité
 
 Do not disturb
-Ne pas déranger
+Silencieux
 
 Keyboard
 Clavier
@@ -2267,7 +2267,7 @@ Mixeur de volume de Windows
 {many} non lus
 
 Drag to move, click for a shortcut
-Faites glisser pour déplacer, cliquez pour un raccourci
+Glisser : déplacer. Clic : raccourci
 
 Shortcut
 Raccourci
@@ -2276,7 +2276,7 @@ Press the keys
 Appuyez sur les touches
 
 Works in any program. Press others to change it
-Fonctionne dans tous les programmes. Appuyez sur d’autres touches pour le changer.
+Marche partout. Appuyez sur d’autres pour changer
 
 With Ctrl, Alt or Win, or a function key
 Avec Ctrl, Alt ou Win, ou une touche de fonction
@@ -2381,7 +2381,7 @@ Nothing this day
 Rien ce jour-là
 
 Nothing today
-Rien aujourd’hui
+Rien ce jour
 
 1 thing
 1 chose
@@ -3486,7 +3486,7 @@ See it on GitHub
 Voir sur GitHub
 
 Passwords
-Mots de passe
+Identifiants
 
 Your Bitwarden, in the quick settings
 Votre Bitwarden, dans les paramètres rapides
@@ -3718,7 +3718,7 @@ Mailboxes
 Boîtes e-mail
 
 Add a mailbox
-Ajouter une boîte
+Ajouter boîte
 
 No date
 Sans date
@@ -3948,25 +3948,25 @@ On · only alarms and priority
 Activé · alarmes et priorité seulement
 
 Off · all notifications show
-Désactivé · toutes les notifications s’affichent
+Désactivé · toutes s’affichent
 
 Hides notification pop-ups
 Masque les bulles de notification
 
 Fewer alerts
-Moins d’alertes
+Moins d’avis
 
 On · Windows and apps in dark
-Activé · Windows et applications en sombre
+Activé · Windows et applis en sombre
 
 Off · Windows and apps in light
-Désactivé · Windows et applications en clair
+Désactivé · Windows et applis en clair
 
 Dark colours for Windows and apps
-Couleurs sombres pour Windows et les applications
+Windows et les applications en sombre
 
 Dark colours
-Couleurs sombres
+En sombre
 
 On · the screen stays on
 Activé · l’écran reste allumé
@@ -3975,10 +3975,10 @@ Off · sleeps as usual
 Désactivé · veille normale
 
 Warmer colours, easier at night
-Couleurs plus chaudes, plus agréables la nuit
+Des tons plus chauds pour la nuit
 
 Warm colours
-Couleurs chaudes
+Tons chauds
 
 Makes the battery last longer
 Prolonge l’autonomie de la batterie
@@ -3993,7 +3993,7 @@ Turns Wi-Fi and Bluetooth off
 Désactive le Wi-Fi et le Bluetooth
 
 Radios off
-Radios coupées
+Sans ondes
 
 Shares your Internet over Wi-Fi
 Partage votre Internet par Wi-Fi
@@ -4901,7 +4901,7 @@ Power settings
 Paramètres d’alimentation
 
 Quiet
-Ne pas déranger
+Silencieux
 
 Dark
 Sombre
@@ -4910,7 +4910,7 @@ Keep awake
 Rester éveillé
 
 Night light
-Éclairage nocturne
+Nuit
 
 Saver
 Économiseur
@@ -4922,7 +4922,7 @@ Hotspot
 Point d’accès
 
 Screenshot
-Capture d’écran
+Capture
 
 Pick colour
 Couleur
@@ -4940,7 +4940,7 @@ Sharing
 Partage
 
 Efficiency
-Économie d’énergie
+Économie
 
 devices
 appareils

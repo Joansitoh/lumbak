@@ -3966,7 +3966,7 @@ Dark colours for Windows and apps
 Windows 和應用程式的深色配色
 
 Dark colours
-深色
+深色配色
 
 On · the screen stays on
 開啟 · 螢幕保持開啟

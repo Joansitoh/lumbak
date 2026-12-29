@@ -1086,7 +1086,7 @@ pub(super) mod tests {
     /// Every name in a head, beside its switch or its button, and every row has the room it takes, in each language.
     #[test]
     fn no_word_is_cut() -> Result<()> {
-        for language in [lumbak_core::settings::Language::En, lumbak_core::settings::Language::Es, lumbak_core::settings::Language::PtBr] {
+        for language in crate::lang::measured().into_iter().map(|l| l.0) {
             crate::lang::choose(language);
             told(&Settings::default(), |bar, _| {
                 let q = Quick { apps: Some(&[]), sound: Some((' ', 0)), outputs: &[], screens: &[], state: State { wifi: Some(true), bluetooth: Some(true), mode: Some(Mode::Balanced), sound: true, ..State::default() }, network: &Network::default(), devices: &[], battery: None, known: true, leaving: false };
@@ -1099,10 +1099,10 @@ pub(super) mod tests {
                         Aside::Button(..) => 34.0,
                     };
                     let (sign, name) = (bar.glyph.measure(&head.sign)?.0, bar.title.measure(&head.name)?.0);
-                    assert!(SIGN + sign + 3.0 + 2.0 * NEAR + name + ends <= inner, "{}", head.name);
+                    assert!(crate::lang::fits(&head.name, SIGN + sign + 3.0 + 2.0 * NEAR + name + ends, inner), "{}", head.name);
                     for item in items(tile, &q) {
                         match item {
-                            Item::Over(what) => assert!(bar.dim.measure(what)?.0 <= inner, "{what}"),
+                            Item::Over(what) => assert!(crate::lang::fits(what, bar.dim.measure(what)?.0, inner), "{what}"),
                             Item::Row(row) => assert!(bar.face.measure(&row.name)?.0 <= inner - 12.0 - 40.0, "{}", row.name),
                             Item::App(_) => {}
                         }

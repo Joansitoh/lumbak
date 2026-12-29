@@ -246,7 +246,7 @@ Runs out
 使い切り
 
 Sign-in expired: open {app} to renew it
-サインインの期限切れ：{app}を開いて更新してください
+サインインの期限切れ：{app}を開く
 
 Not signed in
 サインインしていません
@@ -2297,7 +2297,7 @@ Windows or another program already uses it
 Windowsまたは別のプログラムがすでに使用しています
 
 It was for “{name}”, which has none now
-「{name}」に割り当てられていましたが、今は割り当てがありません
+前は「{name}」でした。今はありません
 
 Shift
 Shift
@@ -3966,7 +3966,7 @@ Dark colours for Windows and apps
 Windowsとアプリにダークの色を使用
 
 Dark colours
-ダーク
+暗い配色
 
 On · the screen stays on
 オン · 画面はオフになりません
@@ -4919,7 +4919,7 @@ Airplane
 機内モード
 
 Hotspot
-モバイル ホットスポット
+テザリング
 
 Screenshot
 スクリーンショット

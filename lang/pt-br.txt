@@ -1802,7 +1802,7 @@ Brightness
 Brilho
 
 Do not disturb
-Não incomodar
+Não perturbe
 
 Keyboard
 Teclado
@@ -4901,7 +4901,7 @@ Power settings
 Configurações de energia
 
 Quiet
-Não incomodar
+Não perturbe
 
 Dark
 Escuro
@@ -4919,7 +4919,7 @@ Airplane
 Avião
 
 Hotspot
-Ponto de acesso
+Hotspot
 
 Screenshot
 Captura

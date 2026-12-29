@@ -1793,7 +1793,7 @@ Change PC settings
 Canvia la configuració del PC
 
 Offline
-Sense connexió
+Desconnectat
 
 Unavailable
 No disponible
@@ -1823,7 +1823,7 @@ More power options
 Més opcions d’energia
 
 Not connected
-Sense connexió
+Desconnectat
 
 Sign in for Lumbi first
 Cal iniciar la sessió per a Lumbi primer
@@ -2267,7 +2267,7 @@ Mesclador de volum de Windows
 {many} sense llegir
 
 Drag to move, click for a shortcut
-Arrossega per moure, clic per a un accés directe
+Arrossega per moure, clic per a la drecera
 
 Shortcut
 Accés directe
@@ -2276,7 +2276,7 @@ Press the keys
 Prem les tecles
 
 Works in any program. Press others to change it
-Funciona en qualsevol programa. Prem-ne d’altres per canviar-lo
+Va a tot arreu. Prem-ne d’altres per canviar-la
 
 With Ctrl, Alt or Win, or a function key
 Amb Ctrl, Alt o Win, o una tecla de funció
@@ -2297,7 +2297,7 @@ Windows or another program already uses it
 Windows o un altre programa ja l’usa
 
 It was for “{name}”, which has none now
-Era de «{name}», que es queda sense accés directe
+Era de «{name}», que ara no en té
 
 Shift
 Maj
@@ -3718,7 +3718,7 @@ Mailboxes
 Bústies
 
 Add a mailbox
-Afegeix un correu
+Afegeix correu
 
 No date
 Sense data
@@ -3987,7 +3987,7 @@ Uses less
 Gasta menys
 
 {n}% battery · saves power
-{n}% de bateria · estalvia energia
+{n}% bateria · estalvia energia
 
 Turns Wi-Fi and Bluetooth off
 Apaga el Wi-Fi i el Bluetooth
@@ -4949,7 +4949,7 @@ Volume mixer
 Mesclador de volum
 
 99+ unread
-99+ sense llegir
+99+ nous
 
 Copy the code
 Copia el codi

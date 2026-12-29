@@ -48,7 +48,7 @@ mod tests {
     fn the_switches_say_what_fits() -> Result<()> {
         const MINE: [Tile; 14] = [Tile::Quiet, Tile::Dark, Tile::Awake, Tile::Night, Tile::Saver, Tile::Airplane, Tile::Hotspot, Tile::Snip, Tile::Picker, Tile::Cast, Tile::Project, Tile::Access, Tile::Captions, Tile::Sharing];
         let mut wrong = Vec::new();
-        for (language, font) in [Language::En, Language::Es, Language::PtBr].into_iter().flat_map(|language| [Font::Inter, Font::Windows].map(|font| (language, font))) {
+        for (language, font) in crate::lang::measured().into_iter().map(|l| l.0).flat_map(|language| [Font::Inter, Font::Windows].map(|font| (language, font))) {
             crate::lang::choose(language);
             told(&Settings { font, ..Settings::default() }, |bar, _| {
                 let inner = WIDE - 2.0 * EDGE;
@@ -60,10 +60,10 @@ mod tests {
                     for tile in MINE {
                         let lines = says(tile, &q);
                         assert_eq!(lines.len(), 2, "{tile:?}");
-                        assert!(lines[0].chars().count() > lines[1].chars().count() && lines[1].chars().count() <= 14, "{lines:?}");
+                        assert!(crate::lang::fits(&lines[1], lines[1].chars().count() as f32, (lines[0].chars().count() as f32 - 1.0).min(14.0)), "{lines:?}");
                         for (line, room) in lines.iter().zip(rooms) {
                             let wide = bar.dim.measure(line)?.0;
-                            if wide > room || line == super::super::super::told(tile).1 {
+                            if !crate::lang::fits(line, wide, room) || line == super::super::super::told(tile).1 {
                                 wrong.push(format!("{language:?} {font:?}: {line}, {wide} of {room}"));
                             }
                         }

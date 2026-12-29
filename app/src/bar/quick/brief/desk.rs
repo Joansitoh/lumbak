@@ -73,7 +73,7 @@ mod tests {
         let way = Way { point: ".".into(), apart: ",".into() };
         let mut sum = Calc::default();
         "12*3.5=".chars().filter_map(Key::typed).for_each(|key| _ = sum.press(key));
-        for language in [Language::En, Language::Es, Language::PtBr] {
+        for language in crate::lang::measured().into_iter().map(|l| l.0) {
             crate::lang::choose(language);
             let today = crate::plan::now().0;
             let about = |many, next| crate::desk::About { many, last: "Shopping".into(), next, all: Vec::new() };
@@ -91,8 +91,8 @@ mod tests {
                 agenda(Some((today, None, "Call ACME".into()))),
                 agenda(Some((lumbak_core::month::date(lumbak_core::month::days(today) + 1), Some(1335), "Call ACME".into()))),
             ] {
-                assert!(says.last().is_some_and(|short| short.chars().count() <= 15), "{says:?}");
-                assert!(says.windows(2).all(|two| two[0].chars().count() > two[1].chars().count()), "{says:?}");
+                assert!(says.last().is_some_and(|short| crate::lang::fits(short, short.chars().count() as f32, 15.0)), "{says:?}");
+                assert!(says.windows(2).all(|two| crate::lang::fits(&two[1], two[1].chars().count() as f32 + 1.0, two[0].chars().count() as f32)), "{says:?}");
             }
         }
         assert!(mail(true, None, None).is_empty() && calc(&Calc::default(), &way).is_empty());

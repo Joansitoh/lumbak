@@ -246,7 +246,7 @@ Runs out
 Raakt op
 
 Sign-in expired: open {app} to renew it
-Aanmelding verlopen: open {app} om te vernieuwen
+Aanmelding verlopen: open {app}
 
 Not signed in
 Niet aangemeld
@@ -258,7 +258,7 @@ Sign in again in {app}
 Meld je opnieuw aan bij {app}
 
 {name} asks to wait a few minutes
-{name} vraagt om een paar minuten te wachten
+{name} vraagt om even te wachten
 
 No connection with {name}
 Geen verbinding met {name}
@@ -2011,7 +2011,7 @@ It did not run on this PC. The version there was is back.
 Het werkte niet op deze pc. De vorige versie is terug.
 
 Peripherals
-Randapparatuur
+Apparaten
 
 The battery of your mouse, keyboard, headphones and controller.
 De batterij van je muis, toetsenbord, koptelefoon en controller.
@@ -2267,7 +2267,7 @@ Volumemixer van Windows
 {many} ongelezen
 
 Drag to move, click for a shortcut
-Slepen om te verplaatsen, klik voor een sneltoets
+Slepen: verplaatsen. Klik: sneltoets
 
 Shortcut
 Sneltoets
@@ -2276,7 +2276,7 @@ Press the keys
 Druk de toetsen in
 
 Works in any program. Press others to change it
-Werkt in elk programma. Druk andere toetsen in om het te wijzigen.
+Werkt overal. Druk andere in om te wijzigen
 
 With Ctrl, Alt or Win, or a function key
 Met Ctrl, Alt of Win, of een functietoets
@@ -2297,7 +2297,7 @@ Windows or another program already uses it
 Windows of een ander programma gebruikt hem al
 
 It was for “{name}”, which has none now
-Het was voor „{name}”, die nu geen sneltoets heeft
+Was van „{name}”, dat er nu geen heeft
 
 Shift
 Shift
@@ -2459,7 +2459,7 @@ A calculator in the panel, by mouse or keyboard.
 Een rekenmachine in het paneel, met muis of toetsenbord.
 
 Calculator
-Rekenmachine
+Calculator
 
 Can't divide by zero
 Delen door nul kan niet
@@ -3486,7 +3486,7 @@ See it on GitHub
 Bekijken op GitHub
 
 Passwords
-Wachtwoorden
+Wachtwoord
 
 Your Bitwarden, in the quick settings
 Je Bitwarden, in de snelle instellingen
@@ -3718,7 +3718,7 @@ Mailboxes
 Mailboxen
 
 Add a mailbox
-Mailbox toevoegen
+Nieuwe mailbox
 
 No date
 Geen datum
@@ -3954,7 +3954,7 @@ Hides notification pop-ups
 Verbergt meldingspop-ups
 
 Fewer alerts
-Minder meldingen
+Meer rust
 
 On · Windows and apps in dark
 Aan · Windows en apps donker
@@ -3966,7 +3966,7 @@ Dark colours for Windows and apps
 Donkere kleuren voor Windows en apps
 
 Dark colours
-Donkere kleuren
+Donker beeld
 
 On · the screen stays on
 Aan · het scherm blijft aan
@@ -3978,13 +3978,13 @@ Warmer colours, easier at night
 Warmere kleuren, prettiger 's nachts
 
 Warm colours
-Warme kleuren
+Warm beeld
 
 Makes the battery last longer
 Laat de batterij langer meegaan
 
 Uses less
-Gebruikt minder
+Zuiniger
 
 {n}% battery · saves power
 {n} % batterij · bespaart energie
@@ -4029,7 +4029,7 @@ Send to your phone and nearby PCs
 Naar je telefoon en pc's in de buurt sturen
 
 To nearby PCs
-Naar pc's in de buurt
+Naar pc's
 
 Liquid bends what is behind at its edges and glows with its colors.
 Vloeibaar buigt aan de randen wat erachter ligt en gloeit mee.
@@ -4907,7 +4907,7 @@ Dark
 Donker
 
 Keep awake
-Wakker houden
+Wakker
 
 Night light
 Nachtlicht
@@ -4916,13 +4916,13 @@ Saver
 Zuinig
 
 Airplane
-Vliegtuigmodus
+Vliegtuig
 
 Hotspot
-Mobiele hotspot
+Hotspot
 
 Screenshot
-Schermopname
+Knipsel
 
 Pick colour
 Kleur kiezen
@@ -4931,7 +4931,7 @@ Cast
 Projecteren
 
 Accessibility
-Toegankelijkheid
+Toegang
 
 Captions
 Ondertiteling
@@ -4949,7 +4949,7 @@ Volume mixer
 Volumemixer
 
 99+ unread
-99+ ongelezen
+99+ nieuw
 
 Copy the code
 De code kopiëren

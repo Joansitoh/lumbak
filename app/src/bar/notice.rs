@@ -753,7 +753,7 @@ mod tests {
         Ok(())
     }
 
-    /// Every monitor's bar has its card; but while the one of a bar is read the others tell of it in a line, and have it again after.
+    /// Every monitor's bar has its card, if all are to; but while the one of a bar is read the others tell of it in a line, and have it again after.
     #[test]
     fn it_is_read_on_one_monitor() -> Result<()> {
         let mut t = seen(Look::Islands, Edge::Bottom, 1.0)?;
@@ -769,6 +769,8 @@ mod tests {
             assert!(crate::all_told(bars, true));
             Ok(bars.each_ref().map(Bar::noticed))
         };
+        assert_eq!(cards(&mut bars)?, [true, false], "the main one's, to begin with");
+        for bar in &mut bars { bar.chosen.notices_on = lumbak_core::settings::ALL.into(); }
         assert_eq!(cards(&mut bars)?, [true, true]);
         for n in [0, 1] {
             bars[n].pointer = Some(bars[n].pill_middle());

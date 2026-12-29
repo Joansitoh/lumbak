@@ -246,7 +246,7 @@ Runs out
 Закінчується
 
 Sign-in expired: open {app} to renew it
-Вхід минув: відкрийте {app}, щоб поновити
+Вхід минув: відкрийте {app}
 
 Not signed in
 Не ввійшли
@@ -258,7 +258,7 @@ Sign in again in {app}
 Знову увійдіть у {app}
 
 {name} asks to wait a few minutes
-{name} просить почекати кілька хвилин
+{name} просить трохи зачекати
 
 No connection with {name}
 Немає зв’язку з {name}
@@ -288,7 +288,7 @@ Used
 Використано
 
 AI usage
-Використання ШІ
+Витрати ШІ
 
 # (The names of the limits and the amounts: crates/core/src/ai/readers.rs.)
 
@@ -655,7 +655,7 @@ Updates, startup and language.
 Оновлення, запуск і мова.
 
 Performance
-Продуктивність
+Швидкість
 
 How much memory and processor lumbak uses.
 Скільки пам’яті та процесора використовує lumbak.
@@ -1793,7 +1793,7 @@ Change PC settings
 Змінити параметри ПК
 
 Offline
-Немає з’єднання
+Офлайн
 
 Unavailable
 Недоступно
@@ -2267,7 +2267,7 @@ Windows' volume mixer
 Непрочитаних: {many}
 
 Drag to move, click for a shortcut
-Перетягніть, щоб перемістити, клацніть для комбінації
+Перетягніть або клацніть
 
 Shortcut
 Комбінація клавіш
@@ -2276,7 +2276,7 @@ Press the keys
 Натисніть клавіші
 
 Works in any program. Press others to change it
-Працює в будь-якій програмі. Натисніть інші, щоб змінити.
+Працює всюди. Натисніть інші, щоб змінити
 
 With Ctrl, Alt or Win, or a function key
 З Ctrl, Alt або Win, або з функціональною клавішею
@@ -2297,7 +2297,7 @@ Windows or another program already uses it
 Її вже використовує Windows або інша програма
 
 It was for “{name}”, which has none now
-Вона належала «{name}», який тепер без комбінації
+Було в «{name}», тепер там немає
 
 Shift
 Shift
@@ -2330,10 +2330,10 @@ Delete
 Delete
 
 Drag a button here to make it wide
-Перетягніть сюди кнопку, щоб зробити її широкою
+Перетягніть сюди, щоб зробити широкою
 
 Drag a button here to make it small
-Перетягніть сюди кнопку, щоб зробити її маленькою
+Перетягніть сюди, щоб зробити маленькою
 
 Drag a block to move it
 Перетягніть блок, щоб перемістити
@@ -2381,7 +2381,7 @@ Nothing this day
 На цей день нічого немає
 
 Nothing today
-На сьогодні нічого немає
+Сьогодні пусто
 
 1 thing
 1 справа
@@ -2500,7 +2500,7 @@ As it comes
 Як є
 
 Balanced
-Збалансований
+Баланс
 
 Essential
 Основні
@@ -2911,7 +2911,7 @@ Effort
 Зусилля
 
 Higher is slower.
-Вище, та довше.
+Повільніше.
 
 None ← Nada
 Немає
@@ -3954,7 +3954,7 @@ Hides notification pop-ups
 Приховує спливаючі сповіщення
 
 Fewer alerts
-Менше сповіщень
+Менше шуму
 
 On · Windows and apps in dark
 Увімкнено · Windows і програми темні
@@ -3966,7 +3966,7 @@ Dark colours for Windows and apps
 Темні кольори для Windows і програм
 
 Dark colours
-Темні кольори
+Темні тони
 
 On · the screen stays on
 Увімкнено · екран не вимикається
@@ -3978,7 +3978,7 @@ Warmer colours, easier at night
 Теплі кольори, легше вночі
 
 Warm colours
-Теплі кольори
+Теплі тони
 
 Makes the battery last longer
 Батарея служить довше
@@ -3987,19 +3987,19 @@ Uses less
 Економить
 
 {n}% battery · saves power
-{n} % батареї · економія
+{n}% заряд · економить енергію
 
 Turns Wi-Fi and Bluetooth off
 Вимикає Wi-Fi і Bluetooth
 
 Radios off
-Радіо вимкнено
+Без зв’язку
 
 Shares your Internet over Wi-Fi
 Ділиться вашим Інтернетом через Wi-Fi
 
 For sharing
-Спільний доступ
+Для інших
 
 Part of the screen · Win+Shift+S
 Частина екрана · Win+Shift+S
@@ -4017,19 +4017,19 @@ Duplicate or extend · Win+P
 Дублювати або розширити · Win+P
 
 Text size, contrast, zoom · Win+U
-Розмір тексту, контрастність, масштаб · Win+U
+Розмір тексту, контраст · Win+U
 
 Text, zoom
-Текст і масштаб
+Текст, лупа
 
 Live captions · Win+Ctrl+L
 Субтитри в реальному часі · Win+Ctrl+L
 
 Send to your phone and nearby PCs
-Надсилає на телефон і поруч розташовані ПК
+Надсилає на телефон і сусідні ПК
 
 To nearby PCs
-Поруч розташовані ПК
+На сусідні ПК
 
 Liquid bends what is behind at its edges and glows with its colors.
 Рідке згинає те, що позаду, на краях і світиться своїми кольорами.
@@ -4916,7 +4916,7 @@ Saver
 Економія
 
 Airplane
-Режим польоту
+У літаку
 
 Hotspot
 Точка доступу
@@ -4937,10 +4937,10 @@ Captions
 Субтитри
 
 Sharing
-Спільний доступ
+Спільне
 
 Efficiency
-Економія енергії
+Економний
 
 devices
 пристрої
@@ -4949,7 +4949,7 @@ Volume mixer
 Мікшер гучності
 
 99+ unread
-99+ непрочитаних
+99+ нових
 
 Copy the code
 Копіювати код

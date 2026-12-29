@@ -567,14 +567,14 @@ mod tests {
     /// Whatever is said has room, and so have the most keys there can be, in each language.
     #[test]
     fn all_of_it_fits() -> Result<()> {
-        for language in [Language::En, Language::Es, Language::PtBr] {
+        for language in crate::lang::measured().into_iter().map(|l| l.0) {
             crate::lang::choose(language);
             let t = open(Settings::default(), 1.0, (560, 840))?;
             let (inner, bar) = (WIDE - 2.0 * EDGE, &t.bar);
             let mut all: Vec<Says> = vec![Says::How, Says::No(No::Bare), Says::No(No::Common), Says::No(No::Windows), Says::Types('W'), Says::Used];
             all.extend(Tile::ALL.map(|(tile, _)| Says::Was(tile)));
             for (what, _) in all.into_iter().flat_map(|says| [line(says, true), line(says, false)]) {
-                assert!(bar.dim.measure(&what)?.0 <= inner, "{what}");
+                assert!(crate::lang::fits(&what, bar.dim.measure(&what)?.0, inner), "{what}");
             }
             for keys in (0x08..0xFF).filter_map(|key| Shortcut::new(15, key)) {
                 let caps = caps(keys);
@@ -585,9 +585,9 @@ mod tests {
                 assert!(wide <= inner - 8.0, "{caps:?}: {wide}");
             }
             let (name, chip) = (bar.title.measure(told(Tile::Keys).1)?.0, bar.face.measure(unkey())?.0 + 26.0);
-            assert!(SIGN + 20.0 + 2.0 * NEAR + name + chip <= inner);
+            assert!(crate::lang::fits(told(Tile::Keys).1, SIGN + 20.0 + 2.0 * NEAR + name + chip, inner));
             let done = bar.face.measure(crate::say("Done", "Listo"))?.0 + 26.0;
-            assert!(bar.dim.measure(hint())?.0 + 8.0 + done <= inner, "{}", hint());
+            assert!(crate::lang::fits(hint(), bar.dim.measure(hint())?.0 + 8.0 + done, inner), "{}", hint());
         }
         crate::lang::choose(Language::En);
         Ok(())

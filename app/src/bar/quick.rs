@@ -2314,7 +2314,7 @@ pub(super) mod tests {
             let laid = |of: fn(&Key) -> bool| t.bar.quick.parts.iter().filter(|p| of(&p.key)).map(|p| p.at.w).fold(f32::MAX, f32::min);
             let cells = [(Form::Wide, laid(|key| matches!(key, Key::Tile(_, Form::Wide)))), (Form::Small, laid(|key| matches!(key, Key::Tile(_, Form::Small))))];
             let mut cut = Vec::new();
-            for language in [lumbak_core::settings::Language::Es, lumbak_core::settings::Language::PtBr, lumbak_core::settings::Language::En] {
+            for language in crate::lang::measured().into_iter().rev().map(|l| l.0) {
                 crate::lang::choose(language);
                 let style = Style::new(&t.painter, style::Wants::new(&t.bar.chosen, false, 1.5), (10.0, 10.0))?;
                 for (tile, (form, w)) in Tile::ALL.iter().flat_map(|(tile, _)| cells.map(|cell| (*tile, cell))) {
@@ -2326,7 +2326,7 @@ pub(super) mod tests {
                     let (glyph, wide) = (glyph.measure("\u{E701}")?, names.measure(&said)?);
                     let face = tiles.face((w, t.bar.px(tiles.high)), [glyph, wide, state.measure("On")?], arrow, 1.5);
                     // (And big enough to be read.)
-                    if tiles.form != theme::Form::Icon && (face.name.w < wide.0 || names.measure("x")?.1 < 9.0 * 1.5 * 1.2) {
+                    if tiles.form != theme::Form::Icon && (!crate::lang::fits(&said, wide.0, face.name.w) || names.measure("x")?.1 < 9.0 * 1.5 * 1.2) {
                         cut.push(format!("{said} takes {:.0} px and has {:.0}", wide.0 / 1.5, face.name.w / 1.5));
                     }
                 }
@@ -2368,13 +2368,13 @@ pub(super) mod tests {
     fn no_name_is_cut() -> Result<()> {
         use lumbak_core::settings::Language;
         let mut cut = Vec::new();
-        for (language, font) in [Language::En, Language::Es, Language::PtBr].into_iter().flat_map(|language| [Font::Inter, Font::Windows].map(|font| (language, font))) {
+        for (language, font) in crate::lang::measured().into_iter().map(|l| l.0).flat_map(|language| [Font::Inter, Font::Windows].map(|font| (language, font))) {
             crate::lang::choose(language);
             told(&Settings { font, ..Settings::default() }, |bar, _| {
                 let inner = WIDE - 2.0 * EDGE;
                 let mut fits = |text: &Text, what: &str, room: f32| -> Result<()> {
                     let wide = text.measure(what)?.0;
-                    if wide > room {
+                    if !crate::lang::fits(what, wide, room) {
                         cut.push(format!("{language:?} {font:?}: {what}, {wide} of {room}"));
                     }
                     Ok(())

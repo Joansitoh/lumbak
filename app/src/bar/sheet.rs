@@ -1485,7 +1485,7 @@ impl Plan<'_> {
                         Control::Words(&[(say("All", "Todos"), Some(with(&|s| s.notices_on = settings::ALL.into())), !one), (say("Only one", "Solo uno"), Some(if one { chosen.clone() } else { with(&|s| s.notices_on = settings::MAIN.into()) }), one)]),
                         awake,
                     )])?;
-                    if one && awake { self.monitors(&there, chosen, x, end + self.px(14.0), inner)? } else { end }
+                    self.monitors((&there, awake), chosen, x, end + self.px(14.0), inner)?
                 };
                 if ours { end } else { self.note(say("With this look, new ones come as Windows' own banners.", "Con este estilo, las nuevas salen como avisos de Windows."), x, end, inner)? }
             }
@@ -3143,8 +3143,8 @@ mod tests {
         };
         assert_eq!([held(Tab::Look)?, held(Tab::Start)?], [(0, true); 2]);
         accent::follow(yellow, true);
-        // Glass, its colour (the sign of none) and the typeface; of the bar its edge, the monitors and what doesn't fit; where the notifications are; the calendar; of Start the kind, its mark, where its button is and its place.
-        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Notices, yellow)?.inked.len(), plan(Tab::Clock, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [3, 3, 1, 1, 4]);
+        // Glass, its colour (the sign of none) and the typeface; of the bar its edge, the monitors and what doesn't fit; where the notifications are, and on which monitors they come; the calendar; of Start the kind, its mark, where its button is and its place.
+        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Notices, yellow)?.inked.len(), plan(Tab::Clock, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [3, 3, 2, 1, 4]);
         let start = plan(Tab::Start, yellow)?;
         let dark = accent::ink(accent::now(), accent::WORDS);
         let mark: Vec<_> = start.over.iter().filter(|(at, _)| start.inked.iter().any(|lit| inside(lit, at.x, at.y))).collect();

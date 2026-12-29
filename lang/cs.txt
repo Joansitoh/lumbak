@@ -3954,7 +3954,7 @@ Hides notification pop-ups
 Skryje vyskakovací oznámení
 
 Fewer alerts
-Méně upozornění
+Méně rušení
 
 On · Windows and apps in dark
 Zapnuto · Windows a aplikace tmavě
@@ -4919,7 +4919,7 @@ Airplane
 Letadlo
 
 Hotspot
-Mobilní hotspot
+Hotspot
 
 Screenshot
 Snímek
@@ -4949,7 +4949,7 @@ Volume mixer
 Mixér hlasitosti
 
 99+ unread
-99+ nepřečtených
+99+ nových
 
 Copy the code
 Zkopírovat kód

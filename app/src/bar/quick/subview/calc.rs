@@ -434,12 +434,12 @@ mod tests {
     /// What it may have to say has its room, in each language.
     #[test]
     fn no_word_is_cut() -> Result<()> {
-        for language in [lumbak_core::settings::Language::En, lumbak_core::settings::Language::Es, lumbak_core::settings::Language::PtBr] {
+        for language in crate::lang::measured().into_iter().map(|l| l.0) {
             crate::lang::choose(language);
             let t = open(chosen(Look::Islands, Edge::Bottom), 1.0, (1000, 800))?;
             let board = Board::new(&t.painter, WIDE, 1.0)?;
             for word in [crate::say("Can't divide by zero", "No se puede dividir entre cero"), crate::say("Too big", "Demasiado grande")] {
-                assert!(board.little.measure(word)?.0 <= board.inner - 34.0, "{word}");
+                assert!(crate::lang::fits(word, board.little.measure(word)?.0, board.inner - 34.0), "{word}");
             }
         }
         crate::lang::choose(lumbak_core::settings::Language::En);

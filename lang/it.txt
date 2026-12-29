@@ -216,7 +216,7 @@ Aggiorna
 5 ore
 
 Week
-Settimana
+7 giorni
 
 Month
 Mese
@@ -246,7 +246,7 @@ Runs out
 Si esaurisce
 
 Sign-in expired: open {app} to renew it
-Accesso scaduto: apri {app} per rinnovarlo
+Accesso scaduto: apri {app}
 
 Not signed in
 Accesso non effettuato
@@ -569,7 +569,7 @@ Pictures ← Imágenes
 Immagini
 
 Power
-Alimentazione
+Energia
 
 Change account settings
 Cambia le impostazioni dell'account
@@ -2267,7 +2267,7 @@ Mixer del volume di Windows
 {many} non letti
 
 Drag to move, click for a shortcut
-Trascina per spostare, clic per una scorciatoia
+Trascina: sposta. Clic: scorciatoia
 
 Shortcut
 Scorciatoia
@@ -2276,7 +2276,7 @@ Press the keys
 Premi i tasti
 
 Works in any program. Press others to change it
-Funziona in qualsiasi programma. Premi altri tasti per cambiarla.
+Funziona ovunque. Premi altri tasti per cambiarla
 
 With Ctrl, Alt or Win, or a function key
 Con Ctrl, Alt o Win, o un tasto funzione
@@ -3718,7 +3718,7 @@ Mailboxes
 Caselle
 
 Add a mailbox
-Aggiungi casella
+Nuova casella
 
 No date
 Senza data
@@ -3984,7 +3984,7 @@ Makes the battery last longer
 Fa durare più a lungo la batteria
 
 Uses less
-Consuma meno
+Usa meno
 
 {n}% battery · saves power
 {n}% batteria · consuma meno
@@ -3996,7 +3996,7 @@ Radios off
 Radio spente
 
 Shares your Internet over Wi-Fi
-Condivide la tua connessione Internet via Wi-Fi
+Condivide Internet via Wi-Fi
 
 For sharing
 Condivisione
@@ -4907,13 +4907,13 @@ Dark
 Scuro
 
 Keep awake
-Niente sospensione
+Resta attivo
 
 Night light
 Luce notturna
 
 Saver
-Risparmio energia
+Risparmio
 
 Airplane
 Aereo
@@ -4949,7 +4949,7 @@ Volume mixer
 Mixer del volume
 
 99+ unread
-Più di 99 non letti
+99+ nuovi
 
 Copy the code
 Copia il codice

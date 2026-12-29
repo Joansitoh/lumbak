@@ -246,7 +246,7 @@ Runs out
 소진됨
 
 Sign-in expired: open {app} to renew it
-로그인이 만료됐어요: {app}에서 갱신해 주세요
+로그인 만료: {app}을(를) 여세요
 
 Not signed in
 로그인 안 됨
