@@ -2622,6 +2622,8 @@ fn run() -> Result<()> {
         let mut dropped = drops::Drops::default();
         // The button went down out of a menu that was over the Start menu: that click only puts the menu away.
         let mut shut = false;
+        // And out of a notification's box: on another card, that click is to answer there.
+        let mut unboxed = false;
         // The timer of the bars that wait to go or to come (see `settle`).
         let mut hiding = (0, None);
         settle(&mut bars, std::iter::empty(), &mut hiding)?;
@@ -3101,7 +3103,9 @@ fn run() -> Result<()> {
                     bar.start_side(&painter, &mut start)?;
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_CARD {
-                if bars.iter_mut().fold(false, |any, bar| bar.note_rested() || any) {
+                let mut rested = false;
+                for bar in &mut bars { rested |= bar.note_rested(&painter)?; }
+                if rested {
                     mind.speak(&painter, &mut bars, &mut icons)?;
                     bars.iter_mut().try_for_each(Bar::point_again)?;
                 }
@@ -4225,7 +4229,8 @@ fn run() -> Result<()> {
                             post(WM_KEYBOARD);
                         }
                         // (So does the keyboard from a notification's box.)
-                        if bars[i].answering() && !matches!(bars[i].hit(x, y), Some(Hit::Home(Spot::Answer(_) | Spot::Send(_)))) {
+                        unboxed = bars[i].answering() && !matches!(bars[i].hit(x, y), Some(Hit::Home(Spot::Answer(_) | Spot::Send(_))));
+                        if unboxed {
                             bars[i].answer_left(&painter)?;
                         }
                         bars[i].press(Some((x, y)))?;
@@ -4257,9 +4262,9 @@ fn run() -> Result<()> {
                             mind.speak(&painter, &mut bars, &mut icons)?;
                         }
                     }
-                    Event::Char(_, unit) if bars[i].answering() => match unit {
+                    Event::Char(_, unit) if bars[i].answering() || bars[i].answer_ready(unit) => match unit {
                         // Ctrl+V. (What the user has copied isn't read in a trial.)
-                        0x16 if fake || trial => reply::tell(reply::Word::Pasted("and this was pasted, from two lines\r\nthat nobody had copied".into())),
+                        0x16 if { bars[i].answer_begins(); fake || trial } => reply::tell(reply::Word::Pasted("and this was pasted, from two lines\r\nthat nobody had copied".into())),
                         0x16 => _ = std::thread::spawn(|| {
                             if let Some(text) = clipboard::text(reply::LONG) {
                                 reply::tell(reply::Word::Pasted(text));
@@ -4623,6 +4628,8 @@ fn run() -> Result<()> {
                                         tuning.changed();
                                     }
                                     Spot::Act(id, n) if mail::is(id) => mails.pressed(id, n),
+                                    // (Told again below.)
+                                    Spot::Note(id) if unboxed && bars[i].note_opens(id) => {}
                                     Spot::Note(id) => press(&mind.held, id, notes::Part::Body, fake),
                                     Spot::Act(id, n) => press(&mind.held, id, notes::Part::Button(n), fake),
                                     Spot::Answer(id) => {

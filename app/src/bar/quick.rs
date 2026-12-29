@@ -159,7 +159,8 @@ enum Key {
     /// rest of it.
     Back,
     Sign(Tile, String),
-    Title(Tile, String),
+    /// (How wide goes with it: it is painted cut where it doesn't fit, and there may be more room later.)
+    Title(Tile, String, u32),
     Switch(Tile),
     Aside(Tile),
     Body(Tile),

@@ -25,6 +25,13 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - lumbak looks for a new version each time it starts, and every few hours after that.
 - Settings › System begins with the updates: whether lumbak is looking, downloading, up to date or has a new version ready, which now stands out in your accent colour, with what's new one click away.
 - While a new version waits, there is a row to update in the quick settings, a dot on the settings button and on System, and a line in the taskbar's right-click menu, in every look. As before, nothing is updated until you say so.
+- Answer a notification with no click, in the notifications or the calendar: point at it, write, and press Enter. If you go to another one, it opens too, and what you had written in the first is still there.
+
+### Fixed
+
+- With two notifications of the same app, writing in one no longer keeps the other from opening.
+- The title of the passwords is no longer cut when you unpin them while they are seen bigger, and their buttons are in their place from the start.
+- The arrows that go from one mail to another no longer leave a hole beside them when there is nowhere to go.
 
 ## 2.2.0
 

@@ -136,7 +136,8 @@ pub enum Bit {
     Text(String),
     File(String),
     Web(String),
-    Step(bool),
+    /// To the one before or after; and whether there is one.
+    Step(bool, bool),
     /// What a press does to it: its sign.
     Does(&'static str),
     Said(String),
@@ -1149,20 +1150,20 @@ impl Bar {
     fn mail_keys(&self, laying: &mut Laying) -> Result<()> {
         let (px, desk) = (|v: f32| self.px(v), &self.quick.mail);
         let (y, h, r, end) = (px(EDGE) + px(HEAD) + px(AIR), px(CHIP), self.form_round(CHIP / 2.0), px(WIDE) - px(EDGE));
-        let key = |laying: &mut Laying, x: f32, bit: Bit, sign: &str, act: Act| -> Result<()> {
-            let at = Shape { x, y, w: px(STEP), h, r };
-            laying.spots.push((at, Spot::Mail(act)));
+        let key = |laying: &mut Laying, x: f32, bit: Bit, sign: &str, act: Option<Act>| -> Result<()> {
+            let (at, ink) = (Shape { x, y, w: px(STEP), h, r }, Color { A: if act.is_some() { 255 } else { 70 }, ..WHITE });
+            laying.spots.extend(act.map(|act| (at, Spot::Mail(act))));
             laying.piece(Key::Mail(bit), at, |dc| {
                 let (w, high) = self.quick.style.mark.measure(sign)?;
                 fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
-                self.quick.style.mark.tinted(WHITE).draw(dc, sign, ((at.w - w) / 2.0).round(), ((h - high) / 2.0).round(), f32::MAX)
+                self.quick.style.mark.tinted(ink).draw(dc, sign, ((at.w - w) / 2.0).round(), ((h - high) / 2.0).round(), f32::MAX)
             })?;
             Ok(())
         };
         let Some(open) = &desk.open else { return Ok(()) };
         let seen = if open.m.unread { (OPENED, Change::Seen(true)) } else { (ENVELOPE, Change::Seen(false)) };
         for (n, (sign, what)) in [seen, (BOX, Change::Archive), (BIN, Change::Bin)].into_iter().enumerate() {
-            key(laying, px(EDGE + n as f32 * (STEP + 6.0)), Bit::Does(sign), sign, Act::Change(what))?;
+            key(laying, px(EDGE + n as f32 * (STEP + 6.0)), Bit::Does(sign), sign, Some(Act::Change(what)))?;
         }
         if let Some(of) = open.m.web {
             let (text, mark) = (of.name.to_string(), &self.quick.style.mark);
@@ -1176,12 +1177,10 @@ impl Bar {
                 mark.draw(dc, AWAY, at.w - px(12.0) - mw, ((h - mh) / 2.0).round(), f32::MAX)
             })?;
         }
-        // (Each in its place, also with no other there.)
+        // (Each in its place, and seen, also with no other there: a gap would look like a mistake.)
         for (next, sign, x) in [(false, "\u{E70E}", end - px(2.0 * STEP + 6.0)), (true, "\u{E70D}", end - px(STEP))] {
-            if desk.beside(next).is_none() {
-                continue;
-            }
-            key(laying, x, Bit::Step(next), sign, Act::Step(next))?;
+            let there = desk.beside(next).is_some();
+            key(laying, x, Bit::Step(next, there), sign, there.then_some(Act::Step(next)))?;
         }
         Ok(())
     }

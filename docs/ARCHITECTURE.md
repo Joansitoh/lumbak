@@ -251,7 +251,9 @@ as far as it needs, and smaller again it is where it was.
 **What a notification carries** (`app/src/bar/reply.rs`, the same in Windows 10's panel): its buttons, up to five, and one box to answer
 in. The buttons and the box's ground are painted with the card; what is typed is on a line of its own, written as in the Start menu's
 field (`start::written`), and only that is painted at each letter. An open box has the keyboard before the Start menu and the panel:
-Enter or its arrow sends, Ctrl+V pastes (read on a worker thread), Esc or a click elsewhere leaves it with what was typed, and the panel's going drops it.
+Enter or its arrow sends, Ctrl+V pastes (read on a worker thread), Esc or a click elsewhere leaves it with what was typed. The box of the card that is open
+under the pointer needs no click (`Way::Ready`): its caret is there, and the first letter begins the answer. What was begun in one stays in it while another is
+written in (`Bar::drafts`), until the panel shuts. Not so in the Start menu, where what is typed is looked for: there it takes its click.
 While the program takes the answer the line dims; taken, the notification goes; not taken, the text stays, with "Not sent". Which parts
 there are is decided in `lumbak_core::toast`, with tests.
 
@@ -266,7 +268,8 @@ them stays a plain list.
 - *One card* is an icon, the title, a line of the text and when it came. While the pointer is on it, its cross is there instead of the time; and once it is
   still there (`stacks::Wait`: 50 ms, which begin again while the pointer goes on by more than 8 px, up to 160 ms in all), all of the card shows: its whole
   text, its buttons, the box to answer in. One is open at most, the one under the pointer: opening it folds the other in the same change, and out of the list
-  it folds too; one that is being answered stays. A pointer that goes fast over them opens none, and what was on its way turns round from where it is.
+  it folds too; one that is being answered stays while something is written in it, and then a click on another opens that one
+  instead of going to its app. A pointer that goes fast over them opens none, and what was on its way turns round from where it is.
 - *The card stays under the pointer.* When the one that folds is between it and the end of the panel that is still, the panel keeps some of that room free at that end
   (`core::stacks::slack`, `Pieces::slack`), no more than it takes, until the pointer leaves the list. What comes under a pointer that hasn't moved opens nothing, and
   a click on a button that has only just come under it is one on its card (`Bar::aimed_at`). All of the card is painted the first time it opens, and

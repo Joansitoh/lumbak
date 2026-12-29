@@ -245,12 +245,13 @@ impl Bar {
         (small.x + small.w - big.x).min(big.w) - key
     }
 
-    /// Where the panel would be, so wide.
+    /// Where the panel would be, so wide. (Also as it is laid out before it opens, with the bar still as it was.)
     fn vault_at(&mut self, wide: f32) -> Shape {
         let size = (self.px(wide), self.quick.size.1);
-        let was = std::mem::replace(&mut self.quick.size, size);
+        let was = (self.quick.size, self.open);
+        (self.quick.size, self.open) = (size, Some(Panel::Quick));
         let at = self.panel_at(Panel::Quick);
-        self.quick.size = was;
+        (self.quick.size, self.open) = was;
         at
     }
 

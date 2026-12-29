@@ -289,7 +289,7 @@ impl Bar {
         let (x, y) = (((px(WIDE) - sw - px(NEAR) - nw) / 2.0).round(), self.under_head() + px(OF));
         let middle = |h: f32| y + ((high - h) / 2.0).round();
         laying.piece(Key::Sign(of, sign.clone()), Shape { x, y: middle(sh), w: sw.ceil() + 1.0, h: sh, r: 0.0 }, |dc| glyph.draw(dc, &sign, 0.0, 0.0, f32::MAX))?;
-        laying.piece(Key::Title(of, name.clone()), Shape { x: x + sw.ceil() + px(NEAR), y: middle(nh), w: nw, h: nh, r: 0.0 }, |dc| title.draw(dc, &name, 0.0, 0.0, nw))?;
+        laying.piece(Key::Title(of, name.clone(), nw as u32), Shape { x: x + sw.ceil() + px(NEAR), y: middle(nh), w: nw, h: nh, r: 0.0 }, |dc| title.draw(dc, &name, 0.0, 0.0, nw))?;
         if shortcut::of(&self.chosen.quick_keys, of).is_none() {
             return Ok(end);
         }

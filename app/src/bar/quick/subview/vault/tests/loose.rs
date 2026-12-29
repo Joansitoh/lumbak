@@ -376,3 +376,29 @@ fn what_is_being_written_goes_with_them() -> Result<()> {
     assert!(desk.entry(desk.open.unwrap().at).unwrap().name == "Dentist!!");
     Ok(())
 }
+
+/// Seen bigger off the bar and back on it, their name is whole, as when the panel opens there.
+#[test]
+fn their_name_is_whole_wherever_they_go() -> Result<()> {
+    for edge in [Edge::Bottom, Edge::Left] {
+        let mut p = Trial::new(Look::Islands, edge, ROOMY, Box::new(Fake::new("open", 40)), "")?;
+        let title = |bar: &Bar| {
+            let all: Vec<_> = bar.quick.parts.iter().filter(|part| matches!(part.key, Key::Title(..))).collect();
+            assert_eq!(all.len(), 1);
+            let Key::Title(_, name, _) = &all[0].key else { unreachable!() };
+            (name.clone(), all[0].at.w)
+        };
+        let first = title(&p.t.bar);
+        assert!(first.1 >= p.t.bar.title.measure(&first.0)?.0);
+        let docked = off(&mut p)?;
+        p.does(Act::Wide)?;
+        assert!(title(&p.t.bar) == first);
+        let mut free = std::mem::replace(&mut p.t.bar, docked);
+        p.t.bar.take_vault(&mut free);
+        p.tell()?;
+        p.t.bar.open(Some(Panel::Quick))?;
+        p.tell()?;
+        assert!(title(&p.t.bar) == first, "{edge:?}");
+    }
+    Ok(())
+}
