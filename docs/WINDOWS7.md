@@ -200,9 +200,9 @@ Aero Peek and Aero Shake; the streaks of the glass; gadgets; the documents of a 
 - [ST] The network's panel: https://uit.stanford.edu/service/ess/pc/docs/wireless/win7
 - [UXT2] "Tooltips and Infotips": https://learn.microsoft.com/en-us/windows/win32/uxguide/ctrl-tooltips-and-infotips
 - [HT] What the previews wait: https://atmarkit.itmedia.co.jp/fwin2k/win2ktips/1297hovertime/hovertime.html
-- The Start menu: http://toastytech.com/guis/win7shutdown.png and http://toastytech.com/guis/win7allprograms.png; what it finds: https://technet.microsoft.com/en-us/ee449429; in Spanish: https://www.solvetic.com/tutoriales/article/937-windows-7-%E2%80%93-basico-%E2%80%93-el-menu-de-inicio/; that it has no movement, from the author of a re-creation: https://www.classicshell.net/forum/viewtopic.php?p=6830
+- The Start menu: http://toastytech.com/guis/win7shutdown.png and http://toastytech.com/guis/win7allprograms.png; what it finds: https://technet.microsoft.com/en-us/ee449429; in Spanish: https://www.solvetic.com/tutoriales/article/937-windows-7-%E2%80%93-basico-%E2%80%93-el-menu-de-inicio/
 - The glass's colour, `6b74b8fc`: https://learn.microsoft.com/en-us/windows/win32/controls/themesfileformat-overview
-- Re-creations, for the numbers marked A: https://github.com/aeroshell-desktop/aerothemeplasma and https://github.com/khang-nd/7.css; the Start menu's, https://github.com/Open-Shell/Open-Shell-Menu
+- Re-creations, for the numbers marked A: https://github.com/aeroshell-desktop/aerothemeplasma and https://github.com/khang-nd/7.css
 
 ## 8. Where the work is
 
