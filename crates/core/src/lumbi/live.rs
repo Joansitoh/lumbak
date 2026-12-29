@@ -429,32 +429,29 @@ pub fn unwav(file: &[u8]) -> Option<(u32, Vec<i16>)> {
 
 // ---- By whom the person is heard
 
-/// What the settings keep, besides a [`Scribe`]'s: nothing, for the best there is, or this.
-pub const WINDOWS: &str = "windows";
-/// Or this: the PC itself, with what is brought for it ([`super::here`]).
+/// What is chosen for it to be this PC, with what is brought for it ([`super::here`]).
 pub const HERE: &str = "here";
 
 #[derive(Clone, Copy)]
-pub enum Hears { Live(&'static Live), Scribe(&'static Scribe), Here, Windows }
+pub enum Hears { Live(&'static Live), Scribe(&'static Scribe), Here }
 
 impl Hears {
     /// `chosen` in the settings, with that one thinking. By itself it never goes to anybody else than who thinks already.
     pub fn of(chosen: &str, thinks: Option<&Maker>) -> Self {
         match (chosen, thinks) {
-            ("", Some(maker)) => Live::of(maker).map(Self::Live).or(Scribe::of(maker.id).map(Self::Scribe)).unwrap_or(Self::Windows),
-            (HERE, _) => Self::Here,
-            _ => Scribe::of(chosen).map_or(Self::Windows, Self::Scribe),
+            ("", Some(maker)) => Live::of(maker).map(Self::Live).or(Scribe::of(maker.id).map(Self::Scribe)).unwrap_or(Self::Here),
+            _ => Scribe::of(chosen).map_or(Self::Here, Self::Scribe),
         }
     }
 
     /// The maker sound goes to.
     pub fn to(self) -> Option<&'static Maker> {
-        Maker::of(match self { Self::Live(live) => live.id, Self::Scribe(scribe) => scribe.id, Self::Here | Self::Windows => return None })
+        Maker::of(match self { Self::Live(live) => live.id, Self::Scribe(scribe) => scribe.id, Self::Here => return None })
     }
 }
 
 /// What the settings may have there.
-pub fn known(chosen: &str) -> bool { chosen.is_empty() || chosen == WINDOWS || chosen == HERE || Scribe::of(chosen).is_some() }
+pub fn known(chosen: &str) -> bool { chosen.is_empty() || chosen == HERE || Scribe::of(chosen).is_some() }
 
 // ---- What is said
 

@@ -1,7 +1,7 @@
 //! Who thinks for Lumbi, for the settings: whether its key or its program is there, and the models it has. Looked at only
 //! when the person opens that card or chooses it; and in a run that is tried all of it is made up. And the microphones there
 //! are to hear the person by.
-use lumbak_core::lumbi::live::{Hears, SCRIBES, WINDOWS};
+use lumbak_core::lumbi::live::{Hears, SCRIBES};
 use lumbak_core::lumbi::{Maker, Speaks, Way, wire};
 use lumbak_platform::brain::{self, Brain, Trouble, Word};
 use lumbak_platform::here::{self, State};
@@ -18,9 +18,9 @@ type Models = Result<Vec<Named>, Trouble>;
 struct Found { maker: &'static str, model: String, asking: Option<Brain>, models: Option<Models>, levels: Vec<Named> }
 
 static FOUND: Mutex<Option<Found>> = Mutex::new(None);
-/// The microphones; and who can write down what is heard: the makers whose key there is, and what Windows lacks to.
+/// The microphones; and who can write down what is heard: the makers whose key there is.
 #[derive(PartialEq)]
-struct Ears { microphones: Vec<Named>, keys: Vec<&'static str>, windows: Option<Missing> }
+struct Ears { microphones: Vec<Named>, keys: Vec<&'static str> }
 
 /// Those, once somebody wanted to know; and whether they are others than those that were told.
 static HEARD_BY: Mutex<(Option<Ears>, bool)> = Mutex::new((None, false));
@@ -79,7 +79,6 @@ pub fn listen_for_microphones(again: bool, tell: fn()) {
         let now = Ears {
             microphones: outputs::microphones().into_iter().map(|m| (m.id, m.name)).collect(),
             keys: SCRIBES.iter().map(|s| s.id).filter(|id| vault::key(id).is_some()).collect(),
-            windows: live::windows(crate::lang::spanish()).err(),
         };
         let mut had = heard_by();
         if had.0.as_ref() != Some(&now) {
@@ -95,10 +94,10 @@ pub fn microphones() -> Option<Vec<Named>> {
     heard_by().0.as_ref().map(|ears| ears.microphones.clone())
 }
 
-/// Whose keys there are among who writes down what is heard, and what Windows lacks to do it. None: it isn't known yet.
-pub fn hearers() -> Option<(Vec<&'static str>, Option<Missing>)> {
-    if !crate::ai::real() { return Some((vec!["openai", "venice"], Some(Missing::Leave))) }
-    heard_by().0.as_ref().map(|ears| (ears.keys.clone(), ears.windows))
+/// Whose keys there are among who writes down what is heard. None: it isn't known yet.
+pub fn hearers() -> Option<Vec<&'static str>> {
+    if !crate::ai::real() { return Some(vec!["openai", "venice"]) }
+    heard_by().0.as_ref().map(|ears| ears.keys.clone())
 }
 
 /// What hears on this PC is on its way, or came.
@@ -120,19 +119,8 @@ pub fn forget_here() {
     _ = std::thread::Builder::new().spawn(|| { here::forget(); brought(); });
 }
 
-/// By whom the person is heard: with nobody chosen by hand, by this PC rather than by Windows, once it can.
-pub fn hears(chosen: &str, thinks: Option<&'static Maker>) -> Hears {
-    match Hears::of(chosen, thinks) {
-        Hears::Windows if chosen != WINDOWS && here() == State::There => Hears::Here,
-        hears => hears,
-    }
-}
-
-/// Windows is to be tried again.
-pub fn again_windows() {
-    live::again_windows();
-    listen_for_microphones(true, || crate::post(crate::lumbi::MODELS));
-}
+/// By whom the person is heard.
+pub fn hears(chosen: &str, thinks: Option<&'static Maker>) -> Hears { Hears::of(chosen, thinks) }
 
 /// It left word. True if there is something to tell.
 pub fn came() -> bool {

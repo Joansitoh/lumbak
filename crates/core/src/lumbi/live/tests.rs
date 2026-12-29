@@ -138,7 +138,7 @@ fn it_is_heard_by_who_thinks_or_by_who_was_chosen() {
     assert!(matches!(Hears::of("google", Maker::of("google")), Hears::Scribe(_)));
     assert_eq!([to("", "claude_cli"), to("", "ollama"), to("", ""), to("windows", "openai"), to("nobody", "openai")], [None; 5]);
     assert_eq!((to("", "openai"), to("google", "claude_cli")), (Some("openai"), Some("google")));
-    assert!(known("") && known(WINDOWS) && known("zai") && !known("anthropic"));
+    assert!(known("") && known(HERE) && !known("windows") && known("zai") && !known("anthropic"));
 }
 
 /// Only a yes with nothing else is a yes.

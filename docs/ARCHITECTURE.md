@@ -562,16 +562,16 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   connection and the voice.
 - *Who hears it* (`core::lumbi::live::Hears`): with a provider that holds conversations (`LIVES`: Google's, OpenAI's, xAI's) it is one session of theirs, with sound both ways and our
   tools, whose steps go the way of any brain's, one at a time. With any other brain what is said is cut by its silences, written down (`SCRIBES`, by that brain's own provider
-  or by the one the person chose; else by Windows' newer recogniser, WinRT's) and given to it as an order; its answer is read by a voice of Windows. It never goes by itself to
-  anybody else than who thinks already. If Windows may not take dictation (`ms-settings:privacy-speech`, which only the person turns on) the old recogniser takes short orders, and it says so.
+  or by the one the person chose; else by this PC) and given to it as an order; its answer is read by a voice of Windows. It never goes by itself to
+  anybody else than who thinks already. While what this PC takes isn't there, Windows' old recogniser takes short orders, and it says so.
   Another provider is a row there and, if it speaks another way, a translation of its messages.
 - *On this PC* (`Hears::Here`; `core::lumbi::here`, `platform::here`): [TinyASR](https://github.com/dkaraush/tinyasr), a crate that brings no other, and what it learned of English,
   Spanish, Italian and Portuguese: 35 MB that aren't in our exe. They are brought only by a click in Lumbi's page, from one fixed address, and take their names in `hears` in the data
   folder only if their size and SHA-256 are the ones written in the code. The same row takes them away, and so does uninstalling. Who writes is our exe started again
   (`--writes-down`), only while a conversation is open, in a job that ends with us: its 60 MB go with it, and if it fell over the bar wouldn't. It gets the sound by its input while
   one speaks and tells the words by its output as it is surer of them; when the silence says that it was all, the whole is there in a tenth of a second.
-- *Windows' newer recogniser may fall over*: its process (`SpeechRuntime.exe`) ends with an error on some PCs as soon as it listens, and no event says so. If somebody speaks and in 5 s it
-  hasn't noticed any sound (`StateChanged`), it is taken as broken: it is told in the panel and in the settings, and the old recogniser goes on with short orders.
+- *Windows' newer recogniser* (WinRT's) isn't used: it sends what is said to Microsoft, hears by no other microphone than Windows' default one, and on some PCs its process (`SpeechRuntime.exe`)
+  ends with an error as soon as it listens, which no event tells.
 - *Before any sound goes to a provider the person says yes to that one*, by hand (`lumbi_lent`). Nothing goes before it is called, nor while nobody speaks: only what is said, with the
   300 ms before it, for whoever speaks is told by the level over the room's noise (`Voice`). What Lumbi's own voice sounds like in the microphone is sent as silence.
 - *A yes by voice* counts for a step that is asked about if the person's own words are a short, clear yes and nothing else (`live::answer`), begun once that question was there and

@@ -54,7 +54,7 @@ fn who_hears_is_asked_about_first() {
     l.hears_by = "openai".into();
     l.converse(None);
     assert!(l.live.is_none() && l.asks_leave() && !l.answer.contains(say("improve", "mejorar")));
-    l.hears_by = core::WINDOWS.into();
+    l.hears_by = core::HERE.into();
     l.converse(None);
     assert!(l.live.is_some());
 }

@@ -15,8 +15,6 @@ pub(in crate::bar::sheet) enum Mind {
     Off,
     /// What hears on this PC is brought; or stops coming, or goes.
     Bring(bool),
-    /// Windows, that fell over, is tried again.
-    Again,
 }
 
 /// How many models are shown before one has to type to find the rest.

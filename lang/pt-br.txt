@@ -2786,23 +2786,14 @@ Você fala com {name} diretamente: o que você diz vai para lá e é cobrado na 
 {name} writes down what you say: it goes there, and it charges your key.
 {name} escreve o que você diz: vai para lá e é cobrado na sua chave.
 
-Windows writes down what you say: it is free, and goes to Microsoft.
-O Windows escreve o que você diz: é grátis e vai para a Microsoft.
-
-Only short orders until you turn on online speech: free, by Microsoft.
-Só ordens curtas até você ativar a fala online: grátis, da Microsoft.
-
-Windows can't take dictation in this language here: only short orders.
-Aqui o Windows não faz ditado neste idioma: só ordens curtas.
-
 Download
 Baixar
 
 This PC writes down what you say: it is free, and your voice doesn't leave it.
 Este PC escreve o que você diz: é grátis e a sua voz não sai dele.
 
-Free, and your voice doesn't leave the PC. It is downloaded once: {MB} MB.
-Grátis, e a sua voz não sai do PC. Baixa uma vez: {MB} MB.
+Only short orders until you download this, once: {MB} MB, free.
+Só ordens curtas até você baixar isto, uma vez: {MB} MB, grátis.
 
 Downloading… {part} %
 Baixando… {part} %
@@ -2810,17 +2801,11 @@ Baixando… {part} %
 It didn't arrive whole. Check the connection and try again.
 Não chegou inteiro. Veja a conexão e tente de novo.
 
-It closed by itself: a fault of Windows. Better, “On this PC”.
-Fechou sozinho: é uma falha do Windows. Melhor, “Neste PC”.
+It only takes anything while you talk with Lumbi: some 60 MB of memory, and the processor as you speak.
+Só consome enquanto você fala com Lumbi: uns 60 MB de memória, e processador ao falar.
 
-What writes down what you say on this PC didn't start. Try again, or see “How it hears you” in Settings › Lumbi.
-O que escreve o que você diz neste PC não abriu. Tente de novo ou veja “Como ele ouve você” em Configurações › Lumbi.
-
-To hear you on this PC something has to be downloaded once: see “How it hears you” in Settings › Lumbi.
-Para ouvir você neste PC é preciso baixar algo uma vez: veja “Como ele ouve você” em Configurações › Lumbi.
-
-Windows' speech recognition closed by itself: it is a fault of Windows on this PC. Choose “On this PC” in Settings › Lumbi, “How it hears you”. Until then I only get short orders, as “volume 40”.
-O reconhecimento de voz do Windows fechou sozinho: é uma falha do Windows neste PC. Escolha “Neste PC” em Configurações › Lumbi, “Como ele ouve você”. Enquanto isso só entendo ordens curtas, como “volume 40”.
+What writes down what you say didn't start. Try again.
+O que escreve o que você diz não abriu. Tente de novo.
 
 On its free plan, Google may use what you say to improve its products.
 No plano gratuito, o Google pode usar o que você diz para melhorar seus produtos.
@@ -2854,9 +2839,6 @@ Diga, ou escreva
 
 End ← Terminar
 Terminar
-
-Turn it on
-Ativar
 
 Unmute
 Reativar

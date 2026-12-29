@@ -5,7 +5,7 @@
 //!
 //! What leaves this PC is only what is said: the silence, and what Lumbi's own voice sounds like in the microphone, don't go.
 use crate::brain::Trouble;
-use crate::dictate::{self, Dictation};
+use crate::dictate;
 use crate::here::{self, Flow, Writer, Wrote};
 use crate::http::Fail;
 use crate::socket::Socket;
@@ -45,8 +45,6 @@ pub enum Word {
     Turn,
     /// Something was said, and there is no telling what.
     Unclear,
-    /// Windows doesn't let its newer recogniser be used; or (`true`) it doesn't work, and it is not for lumbak to mend.
-    NoWindows(bool),
     /// What writes it down on this PC isn't there, or doesn't start.
     NotHere,
     Over(Trouble),
@@ -77,21 +75,6 @@ pub(crate) fn again() {
     shared.again.store(true, SeqCst);
     shared.wake();
 }
-
-/// Windows' newer recogniser can be used: it knows the language, and the person lets it go online. Else the first is missing.
-pub fn windows(spanish: bool) -> Result<(), Missing> {
-    if BROKEN.load(SeqCst) { return Err(Missing::Works) }
-    if !dictate::knows(spanish) { Err(Missing::Language) } else if !dictate::allowed() { Err(Missing::Leave) } else { Ok(()) }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Missing { Language, Leave, /** It is there and lets itself be used, and fell over while it listened. */ Works }
-
-/// Windows' newer recogniser was seen not to work. (Its own process ends with an error on some PCs, and nobody is told.)
-static BROKEN: AtomicBool = AtomicBool::new(false);
-
-/// It is to be tried again.
-pub fn again_windows() { BROKEN.store(false, SeqCst); }
 
 pub struct Talk { shared: Arc<Shared>, words: Receiver<Word>, does: Sender<Do> }
 
@@ -153,9 +136,7 @@ enum Came {
     Socket(Result<Socket, Fail>),
     Written(Option<Instant>, Result<Option<String>, Trouble>),
     Aloud(u32, Option<(u32, Vec<i16>)>),
-    Dictation(Option<Dictation>),
     Here(Wrote),
-    Dictated(dictate::Said),
 }
 
 type Job = Box<dyn FnOnce(&Shared, &Sender<Came>) + Send>;
@@ -176,9 +157,6 @@ const IN_LINE: usize = 4;
 const STILL: Duration = Duration::from_secs(30);
 /// How long after the last word of a turn it is taken as whole.
 const SETTLES: Duration = Duration::from_millis(500);
-/// How long Windows may take to notice that somebody spoke, for so long at least: later than that it doesn't work.
-const NOTICES: Duration = Duration::from_secs(5);
-const SPOKEN: Duration = Duration::from_millis(500);
 /// How long it may take to be ready.
 const READY: Duration = Duration::from_secs(25);
 
@@ -385,7 +363,6 @@ fn write_down(scribe: &Scribe, samples: &[i16], spanish: bool, key: Option<Strin
 fn run(hears: Hears, spanish: bool, chosen: &str, shared: &Arc<Shared>, asked: &Receiver<Do>, say: &dyn Fn(Word)) {
     crate::status::com();
     // (Looked at before the microphone is opened.)
-    if matches!(hears, Hears::Windows) && let Err(why) = windows(spanish) { say(Word::NoWindows(why == Missing::Works)); return }
     if matches!(hears, Hears::Here) && here::state() != here::State::There { say(Word::NotHere); return }
     let (send, came) = channel::<Came>();
     // (What takes a while: nothing waits for it, and it is dropped if nobody does.)
@@ -402,12 +379,10 @@ fn run(hears: Hears, spanish: bool, chosen: &str, shared: &Arc<Shared>, asked: &
         _ = send.send(Came::Socket(went));
     }));
     let mut session = Session::new(hears, shared, say);
-    let (mut microphone, mut socket, mut dictation) = (None::<Microphone>, None::<Socket>, None::<Dictation>);
+    let (mut microphone, mut socket) = (None::<Microphone>, None::<Socket>);
     let (mut heard, mut writing, mut aloud, mut asking, mut times) = (Vec::new(), false, 0u32, Some(Instant::now()), 0u32);
     // (And since when each of those things was said that it hasn't written whole.)
     let (mut writer, mut clears) = (None::<Writer>, VecDeque::new());
-    // (Since when somebody speaks, when Windows last noticed anything, and since when it hasn't noticed that they did.)
-    let (mut speaks, mut noticed, mut unnoticed) = (None::<Instant>, None::<Instant>, None::<Instant>);
     if let Hears::Live(live) = hears { connect(live); }
     if matches!(hears, Hears::Here) {
         let (to, of) = (send.clone(), shared.clone());
@@ -418,7 +393,7 @@ fn run(hears: Hears, spanish: bool, chosen: &str, shared: &Arc<Shared>, asked: &
         let now = Instant::now();
         // The microphone, for as long as it is wanted.
         let muted = shared.muted.load(SeqCst);
-        if muted && microphone.take().is_some() { dictation = None; session.deaf(); }
+        if muted && microphone.take().is_some() { session.deaf(); }
         if shared.again.swap(false, SeqCst) {
             session.speaker.again();
             if microphone.as_ref().is_some_and(|m| m.another(chosen)) { microphone = None; }
@@ -428,14 +403,6 @@ fn run(hears: Hears, spanish: bool, chosen: &str, shared: &Arc<Shared>, asked: &
                 Ok(open) => {
                     say(Word::Open(open.instead));
                     microphone = Some(open);
-                    if matches!(hears, Hears::Windows) && dictation.is_none() {
-                        helper(Box::new(move |of, send| {
-                            let (to, wakes) = (send.clone(), HANDLE(of.wakes.0));
-                            let wakes = wakes.0 as isize;
-                            let new = Dictation::new(spanish, move |said| if to.send(Came::Dictated(said)).is_ok() { _ = unsafe { SetEvent(HANDLE(wakes as _)) }; });
-                            _ = send.send(Came::Dictation(new.ok()));
-                        }));
-                    }
                 }
                 Err(_) => { say(Word::Deaf); return }
             }
@@ -482,7 +449,6 @@ fn run(hears: Hears, spanish: bool, chosen: &str, shared: &Arc<Shared>, asked: &
                     session.speaker.queue.add(samples.into_iter());
                 }
                 Came::Aloud(..) => {}
-                Came::Dictation(Some(new)) => if microphone.is_some() { dictation = Some(new); },
                 Came::Here(Wrote::Ready) => {}
                 Came::Here(Wrote::So(text)) => if !text.is_empty() { say(Word::You { text, whole: false, clear: clears.front().copied().unwrap_or_else(|| session.clear()) }) },
                 Came::Here(Wrote::Whole(text)) => {
@@ -490,28 +456,7 @@ fn run(hears: Hears, spanish: bool, chosen: &str, shared: &Arc<Shared>, asked: &
                     if text.is_empty() { say(Word::Unclear) } else { say(Word::You { text, whole: true, clear }) }
                 }
                 Came::Here(Wrote::Gone) => { say(Word::NotHere); return }
-                Came::Dictation(None) => { say(Word::NoWindows(false)); return }
-                // (It hears Lumbi too, and has no way to be told not to: only what goes with a voice of somebody's counts.)
-                Came::Dictated(dictate::Said::Over) => if dictation.take().is_some() { BROKEN.store(true, SeqCst); say(Word::NoWindows(true)); return },
-                Came::Dictated(dictate::Said::Sound) => (noticed, unnoticed) = (Some(now), None),
-                Came::Dictated(said) => if session.begun.is_some() {
-                    let clear = session.clear();
-                    match said {
-                        dictate::Said::So(text) => say(Word::You { text, whole: false, clear }),
-                        dictate::Said::Whole(text) => { say(Word::You { text, whole: true, clear }); if !session.voice.on() { session.begun = None; } }
-                        _ => say(Word::Unclear),
-                    }
-                },
             }
-        }
-        // What Windows doesn't notice: it fell over, and never says so.
-        if dictation.is_some() {
-            match (session.voice.on(), speaks) {
-                (true, None) => speaks = Some(now),
-                (false, Some(since)) => { if now - since > SPOKEN + Duration::from_millis(PAUSE.into()) && noticed.is_none_or(|at| at + Duration::from_secs(1) < since) { unnoticed.get_or_insert(since); } speaks = None; }
-                _ => {}
-            }
-            if unnoticed.is_some_and(|since| now - since > NOTICES) && !session.voice.on() { BROKEN.store(true, SeqCst); say(Word::NoWindows(true)); return }
         }
         // What is said goes to who writes it down, one at a time and in its order.
         if !writing && let Hears::Scribe(scribe) = hears && let Some((samples, clear)) = session.lines.pop_front() {

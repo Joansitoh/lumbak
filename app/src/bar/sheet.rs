@@ -2559,7 +2559,6 @@ impl Sheet {
                 if yes { crate::thinks::bring_here(); } else { crate::thinks::forget_here(); }
                 self.tell(painter, chosen)?;
             }
-            Mind::Again => crate::thinks::again_windows(),
         }
         Ok(Said::Nothing)
     }
