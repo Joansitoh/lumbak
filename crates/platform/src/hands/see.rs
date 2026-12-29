@@ -26,6 +26,9 @@ const KINDS: [(UIA_CONTROLTYPE_ID, Kind); 17] = [
 /// The last ones of them are only to look for something, or for who presses by a point: a list of all that is drawn would have no end.
 const LISTED: usize = 15;
 
+/// Nothing came of it that it says.
+pub(super) const SAME: &str = "Nothing else changed that it says.";
+
 /// What is told of a control for as long as it is there with that name.
 pub(super) struct Entry { pub home: isize, pub one: IUIAutomationElement, pub name: String, pub kind: Kind }
 
@@ -182,7 +185,7 @@ impl Seer {
         let Some(before) = self.last.remove(&target.handle) else { return String::new() };
         let Ok(now) = self.gather(target, false) else { return String::new() };
         let mut told = changed(&before, &now);
-        if told.is_empty() { told = "Nothing else changed that it says.\n".into(); }
+        if told.is_empty() { told = format!("{SAME}\n"); }
         if let Some(on) = &self.focus { told += &format!("The keyboard is on: {}.\n", on.told()); }
         self.last.insert(target.handle, now);
         told

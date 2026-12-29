@@ -139,7 +139,7 @@ fn a_message_is_written_and_sent_in_a_window_of_our_own() {
     assert!(why.contains("Ana María") && why.starts_with("There are "), "{why}");
     let quiet = Leave { told: Some(vec!["Another".into()]), ..Leave::default() };
     assert!(!eyes.weigh(&named("an"), &quiet, &|| true).err().unwrap().contains("Ana"), "what isn't let see isn't told");
-    let (verdict, about, came) = step(&mut eyes, act(Act::Type("hola ya voy".into())), &leave);
+    let (verdict, about, came) = step(&mut eyes, act(Act::Type("hola ya voy".into(), None)), &leave);
     let came = came.unwrap().text;
     assert!(verdict == Verdict::Go && about.to == "Ana" && came.contains("says \"hola ya voy\""), "{came}");
     assert!(eyes.eased == ["Chat"], "what it writes, and to whom, is what they said");
@@ -164,6 +164,24 @@ fn a_message_is_written_and_sent_in_a_window_of_our_own() {
     assert_eq!(chat.said.recv_timeout(Duration::from_secs(5)).unwrap(), "hola ya voy!");
     let came = came.unwrap().text;
     assert!(came.contains("\"Mensaje a Ana\" (empty)"), "{came}");
+}
+
+/// Keys that go nowhere aren't told as typed; and with several boxes and the keyboard in none, which there are is said.
+#[test]
+fn it_sees_whether_what_it_types_came() {
+    let chat = Chat::new();
+    let (mut eyes, leave) = (chat.eyes(), Leave::default());
+    let list = step(&mut eyes, act(Act::Controls), &leave).2.unwrap().text;
+    let number = |name: &str| list.lines().find(|l| l.contains(name)).and_then(|l| l.trim().split(' ').next()?.parse::<u32>().ok()).unwrap();
+    let types = || act(Act::Type("hola".into(), Some(number("text box \"Mensaje a Ana"))));
+    assert!(step(&mut eyes, types(), &leave).2.unwrap().text.contains("says now: “hola”"));
+    let top = chat.top;
+    eyes.ways.send = Box::new(|_| true);
+    let other = act(Act::Type("adiós".into(), Some(number("text box \"Mensaje a Ana"))));
+    assert!(step(&mut eyes, other, &leave).2.is_err_and(|why| why.contains("nothing came")));
+    eyes.ways.focused = Box::new(move |uia| unsafe { uia.ElementFromHandle(GetDlgItem(Some(HWND(top as _)), SEND).unwrap()) }.ok());
+    eyes.boxed = None;
+    assert!(eyes.weigh(&act(Act::Type("hola".into(), None)), &leave, &|| true).is_err_and(|why| why.contains("number") && why.contains("Buscar") && why.contains("Mensaje a Ana")));
 }
 
 /// What is waited for is told as soon as it is there, and fails in its time if it doesn't come; and what is looked for is found by its

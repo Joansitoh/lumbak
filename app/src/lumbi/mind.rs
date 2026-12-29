@@ -310,7 +310,7 @@ impl Lumbi {
     /// The person said yes to what it asked: only that step is done, and the rest of its list is thought of again.
     pub(super) fn approved(&mut self, t: Ticket) {
         self.ticket = Some(t);
-        if self.rose { self.tucks = Some(false); }
+        self.tucks |= self.rose;
         self.answer.clear();
         self.doing = Some(self.words.clone() + "…").filter(|w| w.len() > 3);
         if let Some(job) = &mut self.job { job.goes(); }
@@ -449,7 +449,7 @@ impl Lumbi {
             mind.used = true;
             if mind.watch.is_none() { self.lost(Trouble::Broken); return }
             // (Its panel would be over what it works on.)
-            self.tucks.get_or_insert(false);
+            self.tucks = true;
         }
         if let Some(watch) = mind.watch.as_ref().filter(|_| mind.used) { watch.hold(Some(ticket.clone())); }
         let Some(hands) = &mind.hands else { self.lost(Trouble::Broken); return };
@@ -500,7 +500,7 @@ impl Lumbi {
         if !self.can_go_on() { return }
         self.ticket = self.task.resume();
         self.answer.clear();
-        if self.rose { self.tucks = Some(false); }
+        self.tucks |= self.rose;
         if let Some(mind) = &mut self.mind { mind.tool = None; mind.tells("The person used the PC in the middle of that step, and now lets you go on. Look at the window again first.".into()); }
         self.revision += 1;
         self.thought(apps);

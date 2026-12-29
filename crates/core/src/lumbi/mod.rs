@@ -194,7 +194,7 @@ pub enum Act {
     Look, Controls, Find(String), Until(String, Duration),
     /// With the pointer, there. The words are what it is for, as whoever thinks says it.
     Touch(At, How, String), Drag(At, At, String),
-    Type(String), Key(Key), Chord(Chord),
+    Type(String, Option<u32>), Key(Key), Chord(Chord),
     /// So many turns of the wheel, over that control if one is said.
     Scroll(i8, Option<u32>),
 }
@@ -244,7 +244,7 @@ impl Tool {
                 Act::Until(s, d) => plain(s, SAID) && *d <= Duration::from_secs(20),
                 Act::Touch(to, _, what) => at(to) && (what.is_empty() || plain(what, SAID)),
                 Act::Drag(from, to, what) => at(from) && at(to) && plain(what, SAID),
-                Act::Type(s) => s.len() <= TYPED && plain(&s.replace('\n', " "), TYPED),
+                Act::Type(s, _) => s.len() <= TYPED && plain(&s.replace('\n', " "), TYPED),
                 Act::Scroll(n, _) => (1..=10).contains(&n.unsigned_abs()),
             },
         }

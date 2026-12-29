@@ -1827,6 +1827,9 @@ Mais opções de energia
 Not connected
 Sem conexão
 
+Sign in to use them
+Falta iniciar sessão
+
 There are no networks connected
 Não há redes conectadas
 
@@ -2841,11 +2844,8 @@ Em uma conversa por voz, com uma das vozes do Windows.
 End the conversation
 Terminar a conversa
 
-Opens the microphone again
-Abre o microfone de novo
-
-Closes the microphone, and the conversation goes on
-Fecha o microfone, e a conversa continua
+Turn the microphone on
+Ativar o microfone
 
 Listening for you
 Ouvindo você
@@ -2975,11 +2975,11 @@ Com uma chave, paga pelo uso
 Looking which are connected…
 Vendo quais estão conectadas…
 
-I need an account of {name} signed in to from lumbak.
-Preciso de uma conta do {name} com a sessão aberta pelo lumbak.
+Lumbi leaves the account your {name} has alone: sign in once from lumbak.
+O Lumbi não mexe na conta que o seu {name} já tem: entre uma vez pelo lumbak.
 
-Sign in to it in Settings › AI accounts.
-Entre nela em Configurações › Contas de IA.
+It is in Settings › AI accounts.
+Fica em Configurações › Contas de IA.
 
 On this PC
 Neste PC

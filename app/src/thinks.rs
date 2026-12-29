@@ -240,8 +240,8 @@ fn told(why: Trouble, maker: &Maker) -> (String, String) {
     let other = || say("Choose another in Settings › Lumbi.".into(), "Elige otro en Ajustes › Lumbi.".into());
     match why {
         // (Its program is never run for the account it has by itself.)
-        Trouble::SignedOut if maker.signs() == Some(Ai::ANTIGRAVITY) => (say(format!("I need an account of {name} signed in to from lumbak."), format!("Necesito una cuenta de {name} con la sesión iniciada desde lumbak.")),
-            say("Sign in to it in Settings › AI accounts.".into(), "Inicia sesión en Ajustes › Cuentas de IA.".into())),
+        Trouble::SignedOut if maker.signs() == Some(Ai::ANTIGRAVITY) => (say(format!("Lumbi leaves the account your {name} has alone: sign in once from lumbak."), format!("Lumbi no toca la cuenta que ya tiene tu {name}: entra una vez desde lumbak.")),
+            say("It is in Settings › AI accounts.".into(), "Está en Ajustes › Cuentas de IA.".into())),
         Trouble::NoKey => (say(format!("{name} has no key."), format!("{name} no tiene clave.")), say("Give it one in Settings › Lumbi.".into(), "Dásela en Ajustes › Lumbi.".into())),
         Trouble::BadKey => (say(format!("{name} doesn't accept its key, or that model isn't for it."), format!("{name} no acepta su clave, o ese modelo no entra con ella.")),
             say("Change either in Settings › Lumbi.".into(), "Cambia una u otro en Ajustes › Lumbi.".into())),

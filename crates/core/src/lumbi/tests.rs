@@ -149,7 +149,7 @@ fn every_short_interleaving_of_old_and_new_work() {
 #[test]
 fn what_is_out_of_bounds_is_refused_and_ends_the_task() {
     let (long, act) = ("x".repeat(TYPED + 1), |act| Tool::In(None, act));
-    for tool in [act(Act::Touch(At::Point(1001, 0), How::Once, String::new())), act(Act::Type("a\tb".into())), act(Act::Type(long)), act(Act::Type(" \n".into())), act(Act::Scroll(0, None)), act(Act::Scroll(-11, None)), Tool::Open("a.exe".into(), None), Tool::Wait(LIMIT), Tool::Ask(String::new()), Tool::Local(Action::Volume(Level::Set(150))), Tool::Local(Action::Stop)] {
+    for tool in [act(Act::Touch(At::Point(1001, 0), How::Once, String::new())), act(Act::Type("a\tb".into(), None)), act(Act::Type(long, None)), act(Act::Type(" \n".into(), None)), act(Act::Scroll(0, None)), act(Act::Scroll(-11, None)), Tool::Open("a.exe".into(), None), Tool::Wait(LIMIT), Tool::Ask(String::new()), Tool::Local(Action::Volume(Level::Set(150))), Tool::Local(Action::Stop)] {
         assert!(!tool.allowed());
         let mut task = Task::default();
         let t = task.start(false);

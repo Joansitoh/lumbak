@@ -122,14 +122,20 @@ pub(super) fn drag(from: POINT, at: POINT, over: &dyn Fn(POINT) -> bool, live: &
 
 pub(super) fn wheel(by: i8, live: &dyn Fn() -> bool, send: Sends) -> bool { live() && send(&[mouse((0, 0), MOUSEEVENTF_WHEEL, -i32::from(by) * WHEEL_DELTA as i32)]) }
 
-/// A letter at a time, down and up in one go, each with its look at whether to go on. A line's end is Enter with Shift.
-pub(super) fn write(text: &str, live: &dyn Fn() -> bool, send: Sends) -> bool {
+/// Between two letters: some pages lose those that come all at once.
+const BETWEEN: Duration = Duration::from_millis(4);
+
+/// A letter at a time, down and up in one go, each with its look at whether to go on. A line's end is Enter with Shift. What is left of it,
+/// if it was cut short.
+pub(super) fn write<'a>(text: &'a str, live: &dyn Fn() -> bool, send: Sends) -> &'a str {
     let mut units = [0; 2];
-    text.chars().all(|c| {
-        if c == '\n' { return held(&[VK_SHIFT], VK_RETURN, live, send) }
+    let end = text.char_indices().find(|&(at, c)| {
+        if at > 0 { std::thread::sleep(BETWEEN); }
+        if c == '\n' { return !held(&[VK_SHIFT], VK_RETURN, live, send) }
         let all: Vec<INPUT> = c.encode_utf16(&mut units).iter().flat_map(|u| [tap(VIRTUAL_KEY(0), *u, false), tap(VIRTUAL_KEY(0), *u, true)]).collect();
-        live() && send(&all)
-    })
+        !(live() && send(&all))
+    });
+    &text[end.map_or(text.len(), |e| e.0)..]
 }
 
 /// The key of a letter or a figure alone: a player's or a page's own shortcut, that text that comes from no key doesn't reach.
@@ -151,11 +157,11 @@ mod tests {
     fn a_stop_ends_what_is_typed_at_that_letter() {
         let (left, mut sent) = (Cell::new(5), Vec::new());
         let live = || { left.set(left.get() - 1); left.get() >= 0 };
-        assert!(!write("hola 😀 mundo", &live, &mut |inputs| { sent.push(inputs.iter().map(|i| unsafe { (i.Anonymous.ki.wScan, i.Anonymous.ki.dwFlags.contains(KEYEVENTF_KEYUP)) }).collect::<Vec<_>>()); true }));
+        assert_eq!(write("hola 😀 mundo", &live, &mut |inputs| { sent.push(inputs.iter().map(|i| unsafe { (i.Anonymous.ki.wScan, i.Anonymous.ki.dwFlags.contains(KEYEVENTF_KEYUP)) }).collect::<Vec<_>>()); true }), "😀 mundo");
         assert_eq!(sent.len(), 5);
         assert!(sent.iter().all(|one| one.chunks(2).all(|two| two[0].0 == two[1].0 && !two[0].1 && two[1].1)));
         let mut units = Vec::new();
-        assert!(write("ñ😀", &|| true, &mut |inputs| { units.extend(inputs.iter().step_by(2).map(|i| unsafe { i.Anonymous.ki.wScan })); true }));
+        assert!("" == write("ñ😀", &|| true, &mut |inputs| { units.extend(inputs.iter().step_by(2).map(|i| unsafe { i.Anonymous.ki.wScan })); true }));
         assert_eq!(units, "ñ😀".encode_utf16().collect::<Vec<_>>());
     }
 
@@ -164,14 +170,14 @@ mod tests {
         let (mut sent, at) = (0, POINT { x: 5, y: 5 });
         let mut send = |_: &[INPUT]| { sent += 1; true };
         assert!(!click(at, How::Once, &|_| true, &|| false, &mut send) && !drag(at, at, &|_| true, &|| false, &mut send) && !glide(at, at, Duration::ZERO, &|| false, &mut send));
-        assert!(!write("a\n", &|| false, &mut send) && !held(&[VK_CONTROL], VK_A, &|| false, &mut send) && !wheel(1, &|| false, &mut send) && sent == 0);
+        assert!(write("a\n", &|| false, &mut send) == "a\n" && !held(&[VK_CONTROL], VK_A, &|| false, &mut send) && !wheel(1, &|| false, &mut send) && sent == 0);
     }
 
     /// A new line, and any shortcut, is all down and all up in one go; and if Windows took only some of it, nothing stays down.
     #[test]
     fn nothing_is_left_held_by_a_shortcut() {
         let mut sent = Vec::new();
-        assert!(write("a\nb", &|| true, &mut |inputs| { sent.push(keys(inputs)); true }));
+        assert!("" == write("a\nb", &|| true, &mut |inputs| { sent.push(keys(inputs)); true }));
         assert_eq!(sent[1], [(VK_SHIFT.0, false), (VK_RETURN.0, false), (VK_RETURN.0, true), (VK_SHIFT.0, true)]);
         let mut sent = Vec::new();
         let (mods, key) = shortcut(Chord::PreviousTab);

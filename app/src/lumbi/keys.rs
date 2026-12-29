@@ -37,7 +37,8 @@ impl Lumbi {
     pub fn takes_back(&mut self) -> bool {
         self.strays();
         let moved = self.job.as_ref().is_some_and(|job| !job.steps.is_empty());
-        let now = self.mind.is_none() || self.question() || !moved && self.tries < TRIES;
+        // (Never from the window that it is using.)
+        let now = self.mind.as_ref().is_none_or(|mind| !mind.uses() && (self.question() || !moved && self.tries < TRIES));
         if !self.taken || !now || self.owner.is_none() || self.tucked { return false }
         (self.taken, self.alone, self.tries) = (false, None, self.tries + u8::from(self.mind.is_some()));
         true

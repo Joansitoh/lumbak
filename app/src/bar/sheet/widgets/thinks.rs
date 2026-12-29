@@ -64,6 +64,9 @@ pub(super) fn emblem(maker: &Maker) -> Emblem { maker.ai().map_or(Emblem::Glyph(
 /// One that can't think yet, or any more.
 fn out() -> &'static str { crate::say("Not connected", "Sin conectar") }
 
+/// One whose program is there, with nobody signed in to it for Lumbi.
+fn nearly() -> &'static str { crate::say("Sign in to use them", "Falta iniciar sesión") }
+
 /// Where what is asked goes, and who pays: in one sentence.
 fn goes(maker: &Maker) -> String {
     let name = maker.name();
@@ -153,11 +156,16 @@ impl<'a> Plan<'a> {
         }
         self.under(parts, "minds", |plan| plan.finder(w, say("Choose an AI", "Elige una IA"), doing.filter.text(), doing.mind.is_none(), on))?;
         if thinks::unknown() { return self.under(parts, "looking", |plan| dim(plan, say("Looking which are connected…", "Mirando cuáles están conectadas…"), 44.0)) }
-        // (Until its program answers one isn't said to be out: it would come and go.)
-        let connected = |maker: &Maker| !matches!(thinks::stands(maker, chosen), Stands::Lacks(_));
-        let kinds = [(say("With your plan, by its own program", "Con tu plan, por su propio programa"), 0), (say("With a key, paid by use", "Con una clave, se paga por uso"), 1), (say("On this PC", "En este PC"), 2), (out(), 3)];
+        let kinds = [(say("With your plan, by its own program", "Con tu plan, por su propio programa"), 0), (say("With a key, paid by use", "Con una clave, se paga por uso"), 1), (say("On this PC", "En este PC"), 2), (nearly(), 3), (out(), 4)];
         for (name, kind) in kinds {
-            let kind_of = |m: &Maker| if !connected(m) { 3 } else if m.program() { 0 } else if m.local() { 2 } else { 1 };
+            // (Until its program answers one isn't said to be out: it would come and go.)
+            let kind_of = |m: &Maker| match thinks::stands(m, chosen) {
+                Stands::Lacks(Trouble::SignedOut) => 3,
+                Stands::Lacks(_) => 4,
+                _ if m.program() => 0,
+                _ if m.local() => 2,
+                _ => 1,
+            };
             let mut of: Vec<&'static Maker> = MAKERS.iter().filter(|m| kind_of(m) == kind && m.name().to_lowercase().contains(&filter)).collect();
             if of.is_empty() { continue }
             // (Those among the user's accounts come first: Lumbi goes by the first account of each.)
@@ -169,7 +177,7 @@ impl<'a> Plan<'a> {
             for (n, row) in of.chunks(ACROSS).enumerate() {
                 let tiles = row.iter().map(|maker| {
                     let lit = doing.mind.is_some_and(|m| m.id == maker.id);
-                    Tile { emblem: emblem(maker), name: maker.name().into(), lit, quiet: kind == 3 && !lit, act: Act::Mind(Mind::Open((!lit).then_some(maker.id))), bar: None }
+                    Tile { emblem: emblem(maker), name: maker.name().into(), lit, quiet: kind >= 3 && !lit, act: Act::Mind(Mind::Open((!lit).then_some(maker.id))), bar: None }
                 });
                 self.under(parts, format!("{name} {n}"), |plan| plan.tiles(tiles, w, on))?;
                 if let Some(maker) = doing.mind.filter(|m| on && row.iter().any(|r| r.id == m.id)) {
@@ -295,7 +303,7 @@ mod tests {
             assert!(parts.contains(&out().to_string()));
             let ids: Vec<&'static str> = acts.iter().filter_map(|act| if let Act::Mind(Mind::Open(Some(id))) = act { Some(*id) } else { None }).collect();
             // (So many tiles are named before that head.)
-            let before = words.iter().take_while(|word| *word != out()).filter(|word| MAKERS.iter().any(|m| m.name() == *word)).count();
+            let before = words.iter().take_while(|word| *word != out() && *word != nearly()).filter(|word| MAKERS.iter().any(|m| m.name() == *word)).count();
             Ok((ids, before))
         };
         let (chosen, own) = (all(), Settings { ai_providers: vec![Ai::ANTIGRAVITY], ..all() });
@@ -303,7 +311,7 @@ mod tests {
         assert!(ids.len() == MAKERS.len() && connected == 11 && ids[..connected].contains(&"antigravity") && !ids[..connected].contains(&"openrouter"));
         // Of Antigravity only an account of lumbak's counts: its program isn't run for its own.
         let (ids, connected) = who(&own)?;
-        assert!(connected == 10 && ids[connected..].contains(&"antigravity"));
+        assert!(connected == 10 && ids[connected] == "antigravity");
         for (language, ..) in Language::ALL {
             crate::lang::choose(language);
             let acts = |chosen: &Settings, id| card_of(Of::Mind, chosen, &doing(|d| d.consider(Some(id)))).map(|card| card.1);

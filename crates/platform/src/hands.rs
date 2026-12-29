@@ -68,7 +68,11 @@ pub struct Leave {
     pub more: bool,
 }
 
-impl Leave { fn tells(&self, app: &str) -> bool { self.told.as_ref().is_none_or(|t| t.iter().any(|a| a == app)) || judge::named(&self.order, app) } }
+impl Leave {
+    fn tells(&self, app: &str) -> bool { self.shows(app) || judge::named(&self.order, app) }
+    /// A picture of it may be sent.
+    fn shows(&self, app: &str) -> bool { self.told.as_ref().is_none_or(|t| t.iter().any(|a| a == app)) }
+}
 
 /// What the pointer comes over has that long to show it.
 const HOVERS: Duration = Duration::from_millis(150);
@@ -193,7 +197,7 @@ struct Eyes {
     typed: String,
     /// The box it was typed in, for the button that sends it.
     written: Option<IUIAutomationElement>,
-    /// The last box it pressed, and in which window.
+    /// The last box it pressed or typed in, and in which window.
     boxed: Option<(isize, IUIAutomationElement)>,
     /// The box that the app's own shortcut to look for something opened.
     looking: Option<Vec<i32>>,
@@ -358,28 +362,105 @@ impl Eyes {
         Ok((one, now))
     }
 
-    /// The same, to write in. An app brought to the front may have left the keyboard on something else than the box: the last one that was
-    /// pressed has it again or, with none, the one to write to somebody in, or the only one there.
-    fn box_there(&mut self, window: Option<u32>, live: &dyn Fn() -> bool) -> Res<(IUIAutomationElement, Target)> {
-        let (one, now) = self.focused(window, live)?;
+    /// The box to write in: the one with that `number`. Or, with none, what has the keyboard if that is one, or the last one that was used
+    /// in that window, or the only one there. (It may not have the keyboard yet: see `reach`.)
+    fn box_there(&mut self, number: Option<u32>, window: Option<u32>, leave: &Leave, live: &dyn Fn() -> bool) -> Res<(IUIAutomationElement, Target)> {
+        if let Some(n) = number {
+            let (one, seen) = self.at(&At::Control(n), window, leave, live)?;
+            return Ok((one, seen.target.ok_or(GONE)?))
+        }
+        let (one, now) = match self.focused(window, live) {
+            Ok(it) => it,
+            Err(why) => {
+                let now = self.on(window, live)?;
+                return self.last_box(&now).map(|own| (own, now)).ok_or(why)
+            }
+        };
         let seen = Self::seen(&one, &now);
+        if seen.password || now.place != Place::Plain || matches!(seen.about.kind, Kind::Edit | Kind::Combo) { return Ok((one, now)) }
+        if let Some(own) = self.last_box(&now) { return Ok((own, now)) }
         // (A page is a document that nobody writes in; an editor's takes it.)
         let page = seen.about.kind == Kind::Document && unsafe { one.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).and_then(|v| v.CurrentIsReadOnly()) }.is_ok_and(|only| only.as_bool());
-        if seen.password || now.place != Place::Plain || !page && matches!(seen.about.kind, Kind::Edit | Kind::Combo | Kind::Document) { return Ok((one, now)) }
-        let own = self.boxed.clone().filter(|(home, _)| *home == now.handle).map(|b| b.1).filter(|b| { let s = Self::seen(b, &now); s.about.kind == Kind::Edit && s.at.2 > s.at.0 });
-        let own = own.or_else(|| {
-            let boxes: Vec<_> = self.seer.gather(&now, false).ok()?.into_iter().filter(|t| t.kind == Kind::Edit).collect();
-            let mut talk = boxes.iter().filter(|t| judge::talks(&t.name));
-            let it = match (talk.next(), talk.next(), &boxes[..]) { (Some(it), None, _) | (None, None, [it]) => it.number, _ => return None };
-            Some(self.seer.entries[it as usize - 1].one.clone())
-        });
-        if let Some(own) = own && live() && unsafe { own.SetFocus() }.is_ok() {
-            std::thread::sleep(HOVERS);
-            if let Some(one) = (self.ways.focused)(&self.seer.uia).filter(|one| see::who(one) == see::who(&own)) { return Ok((one, now)) }
-            // (Some hosts of pages say that it is themselves that have it.)
-            if unsafe { own.CurrentHasKeyboardFocus() }.is_ok_and(|has| has.as_bool()) { return Ok((own, now)) }
+        if seen.about.kind == Kind::Document && !page { return Ok((one, now)) }
+        let boxes: Vec<_> = self.seer.gather(&now, false)?.into_iter().filter(|t| t.kind == Kind::Edit).collect();
+        if let [it] = &boxes[..] { return Ok((self.seer.entries[it.number as usize - 1].one.clone(), now)) }
+        let on = format!("The keyboard isn't in a text box, but on: {} “{}”.", seen.about.kind.name(), seen.about.name);
+        let some: Vec<String> = boxes.iter().filter(|_| leave.tells(&now.app)).take(12).map(|t| t.told()).collect();
+        Err(if some.is_empty() { on + " Press the text box first." } else { format!("{on} Say with `number` which one to type in: {}.", some.join("; ")) })
+    }
+
+    /// The last one that was used in that window, if it is still seen there.
+    fn last_box(&self, now: &Target) -> Option<IUIAutomationElement> {
+        self.boxed.clone().filter(|(home, _)| *home == now.handle).map(|b| b.1).filter(|b| { let s = Self::seen(b, now); s.about.kind == Kind::Edit && s.at.2 > s.at.0 })
+    }
+
+    /// What a key goes to: what has the keyboard, or the box it has just typed in if the window came back with the keyboard on nothing.
+    fn keyed(&mut self, window: Option<u32>, live: &dyn Fn() -> bool) -> Res<(IUIAutomationElement, Target)> {
+        let (one, now) = self.focused(window, live)?;
+        let on = Self::seen(&one, &now);
+        if self.typed.is_empty() || on.password || !matches!(on.about.kind, Kind::Other | Kind::Document) { return Ok((one, now)) }
+        let own = self.last_box(&now);
+        Ok((own.unwrap_or(one), now))
+    }
+
+    /// The keyboard is in it.
+    fn has_it(&self, one: &IUIAutomationElement) -> bool { (self.ways.focused)(&self.seer.uia).is_some_and(|there| self.within(there, one)) }
+
+    /// It has the keyboard, as a person gives it: its window in front, and a click on it. (By asking alone, some windows say that it has it
+    /// and the keys go nowhere.)
+    fn reach(&mut self, one: &IUIAutomationElement, target: &Target, live: &dyn Fn() -> bool) -> Res<()> {
+        (self.ways.bring)(target, live)?;
+        if self.has_it(one) { return Ok(()) }
+        let pressed = self.presses(one, target, live);
+        // (What is typed goes after what there is, and not where it was pressed.)
+        if pressed && says(one).is_some_and(|holds| !holds.trim().is_empty()) { pointer::held(&[VK_CONTROL], VK_END, live, &mut self.ways.send); }
+        if !pressed && !(live() && unsafe { one.SetFocus() }.is_ok()) { return Err("That text box can't be reached: something is over it, or it can't be seen.".into()) }
+        std::thread::sleep(HOVERS);
+        if self.has_it(one) || unsafe { one.CurrentHasKeyboardFocus() }.is_ok_and(|has| has.as_bool()) { return Ok(()) }
+        // (Some hosts of pages say that it is themselves that have it: but never into another box.)
+        let on = (self.ways.focused)(&self.seer.uia).map(|there| Self::seen(&there, target));
+        if pressed && on.as_ref().is_none_or(|on| !on.password && !matches!(on.about.kind, Kind::Edit | Kind::Combo)) { return Ok(()) }
+        Err(on.map_or("The text box didn't take the keyboard.".into(), |on| format!("The text box didn't take the keyboard: it is on {} “{}”.", on.about.kind.name(), on.about.name)))
+    }
+
+    /// The pointer goes to that box and presses it.
+    fn presses(&mut self, one: &IUIAutomationElement, target: &Target, live: &dyn Fn() -> bool) -> bool {
+        let Ok(at) = unsafe { one.CurrentBoundingRectangle() }.map(sides) else { return false };
+        let (from, to) = (pointer::here(), middle(at, Kind::Edit));
+        if at.2 <= at.0 || at.3 <= at.1 || !(self.ways.over)(to, target) || !self.is_at(one, to) || !(self.ways.free)() { return false }
+        let ends = |p: POINT| (p.x as f32, p.y as f32);
+        pointer::glide(from, to, route::lasts(ends(from), ends(to)), live, &mut self.ways.send) && self.click(to, How::Once, target, live)
+    }
+
+    /// All of it in that box. If another window takes the keyboard in the middle, it goes on from the letter it was at.
+    fn types(&mut self, text: &str, one: &IUIAutomationElement, target: &Target, live: &dyn Fn() -> bool) -> Res<bool> {
+        let mut left = text;
+        for _ in 0..3 {
+            self.reach(one, target, live)?;
+            let Ways { send, has, .. } = &mut self.ways;
+            left = pointer::write(left, &|| live() && has(target), send);
+            if left.is_empty() || !live() { break }
         }
-        Err(format!("The keyboard isn't in a text box, but on: {} “{}”. Press the text box first, by its number, and then type.", seen.about.kind.name(), seen.about.name))
+        Ok(left.is_empty())
+    }
+
+    /// The same, and seen that it came: if the box says that it holds what it did, it is pressed and typed in once more.
+    fn writes(&mut self, text: &str, one: &IUIAutomationElement, target: &Target, live: &dyn Fn() -> bool) -> Res<bool> {
+        let had = says(one);
+        if !self.types(text, one, target, live)? { return Ok(false) }
+        // (What it had may be what is typed over it; and some don't say what they hold.)
+        let Some(had) = had.filter(|had| !had.contains(text)) else { return Ok(true) };
+        let came = || {
+            let since = Instant::now();
+            while live() && since.elapsed() < COMES / 3 {
+                if says(one).is_none_or(|now| now != had) { return true }
+                std::thread::sleep(Duration::from_millis(40));
+            }
+            false
+        };
+        if came() { return Ok(true) }
+        if self.presses(one, target, live) && !came() && self.types(text, one, target, live)? && came() { return Ok(true) }
+        Err("It was typed, but the text box says that nothing came into it. Look at the window, and try another way.".into())
     }
 
     /// What is written in that box: as it says itself or, if it doesn't, what was typed.
@@ -444,11 +525,13 @@ impl Eyes {
                 seen.about.to = two.about.name;
                 (verdict, seen)
             }
-            Act::Type(text) => {
-                let (one, now) = self.focused(window, live)?;
-                let seen = Self::seen(&one, &now);
-                if pointer::letter(text).is_some() && (seen.about.kind == Kind::Document && now.place == Place::Plain && !seen.password || judge::letter(seen.about.kind, &seen.about.name, seen.password, now.place)) { return Ok((Verdict::Go, seen)) }
-                let (one, now) = self.box_there(window, live)?;
+            Act::Type(text, number) => {
+                if number.is_none() && pointer::letter(text).is_some() {
+                    let (one, now) = self.focused(window, live)?;
+                    let seen = Self::seen(&one, &now);
+                    if seen.about.kind == Kind::Document && now.place == Place::Plain && !seen.password || judge::letter(seen.about.kind, &seen.about.name, seen.password, now.place) { return Ok((Verdict::Go, seen)) }
+                }
+                let (one, now) = self.box_there(*number, window, leave, live)?;
                 let mut seen = Self::seen(&one, &now);
                 let lines = text.contains('\n') && !unsafe { one.CurrentAriaProperties() }.is_ok_and(|p| p.to_string().contains("multiline=true"));
                 let verdict = judge::write(seen.about.kind, &seen.about.name, seen.password, now.place, lines);
@@ -458,7 +541,7 @@ impl Eyes {
                 (verdict, seen)
             }
             Act::Key(key) => {
-                let (one, now) = self.focused(window, live)?;
+                let (one, now) = self.keyed(window, live)?;
                 let mut seen = Self::seen(&one, &now);
                 let holds = self.holds(&one, &seen);
                 let looking = self.looking.as_ref().is_some_and(|l| *l == see::who(&one));
@@ -498,7 +581,7 @@ impl Eyes {
                 }
                 Some(to)
             }
-            Act::Type(_) | Act::Key(_) | Act::Chord(_) => Some(was.at).filter(|(l, t, r, b)| r > l && b > t).map(|at| middle(at, Kind::Edit)),
+            Act::Type(..) | Act::Key(_) | Act::Chord(_) => Some(was.at).filter(|(l, t, r, b)| r > l && b > t).map(|at| middle(at, Kind::Edit)),
             Act::Scroll(_, control) => Some(middle(if control.is_some() { was.at } else { target.rect }, Kind::Other)),
             _ => None,
         }
@@ -557,7 +640,7 @@ impl Eyes {
             return Err(if still && was.target == now.target && leave.tells(&now.about.app) && !name.is_empty() { format!("With the pointer there, what is there is “{name}”. Nothing was pressed: press that by its name if it is what you want.") } else { GONE.into() })
         }
         let target = now.target.clone().ok_or(GONE)?;
-        if matches!(act, Act::Type(_) | Act::Key(_) | Act::Chord(_)) { show(Shown::Types); }
+        if matches!(act, Act::Type(..) | Act::Key(_) | Act::Chord(_)) { show(Shown::Types); }
         let (done, typed) = self.does(act, &now, &target, leave, live)?;
         if done && matches!(act, Act::Touch(_, How::Once | How::Twice | How::Right, _)) { show(Shown::Click); }
         self.typed = typed;
@@ -565,7 +648,7 @@ impl Eyes {
         while live() && since.elapsed() < SETTLE { std::thread::sleep(Duration::from_millis(20)); }
         self.after(act);
         if !done { return Err("It couldn't be done.".into()) }
-        Ok(self.came(&target, leave, live).as_str().into())
+        Ok(self.came(act, &target, leave, live))
     }
 
     /// The step itself, and what is typed so far where it writes.
@@ -579,9 +662,9 @@ impl Eyes {
                 let (known, kind) = (!matches!(at, At::Point(..)), now.about.kind);
                 // (As a hand would, where the pointer falls on that very control; else by what the control itself offers.)
                 let hits = |eyes: &Self| (eyes.ways.over)(point, target) && (!known || eyes.is_at(&one, point));
+                if *how == How::Once && kind == Kind::Edit { self.boxed = Some((target.handle, one.clone())); }
                 match how {
                     How::Once if known && matches!(kind, Kind::Edit | Kind::Document) => {
-                        self.boxed = Some((target.handle, one.clone())).filter(|_| kind == Kind::Edit);
                         if hits(self) { self.click(point, *how, target, live) } else { live() && unsafe { one.SetFocus() }.is_ok() }
                     }
                     How::Once if known => hits(self) && self.click(point, *how, target, live) || press(&one, kind, live),
@@ -597,14 +680,19 @@ impl Eyes {
                 let Ways { send, over, free, has, .. } = &mut self.ways;
                 free() && over(to, target) && pointer::drag(from, to, &|at| over(at, target), &|| live() && has(target), send)
             }
-            Act::Type(text) => {
+            Act::Type(text, number) => {
                 let Ways { send, has, .. } = &mut self.ways;
-                if !matches!(now.about.kind, Kind::Edit | Kind::Combo) && (now.about.kind != Kind::Document || *text == text.to_lowercase()) && let Some(key) = pointer::letter(text) { return Ok((pointer::held(&[], key, &|| live() && has(target), send), String::new())) }
-                self.written = Some(self.box_there(window, live)?.0);
-                let Ways { send, has, .. } = &mut self.ways;
-                return Ok((pointer::write(text, &|| live() && has(target), send), format!("{}{text}", self.typed)))
+                if number.is_none() && !matches!(now.about.kind, Kind::Edit | Kind::Combo) && (now.about.kind != Kind::Document || *text == text.to_lowercase()) && let Some(key) = pointer::letter(text) { return Ok((pointer::held(&[], key, &|| live() && has(target), send), String::new())) }
+                let (one, _) = self.box_there(*number, window, leave, live)?;
+                (self.written, self.boxed) = (Some(one.clone()), Some((target.handle, one.clone())));
+                let done = self.writes(text, &one, target, live)?;
+                return Ok((done, format!("{}{text}", self.typed)))
             }
-            Act::Key(key) => (self.ways.free)() && on_it(&self.ways) && (self.ways.send)(&[pointer::tap(pointer::code(*key), 0, false), pointer::tap(pointer::code(*key), 0, true)]),
+            Act::Key(key) => {
+                let (one, _) = self.keyed(window, live)?;
+                if Self::seen(&one, target).about.kind == Kind::Edit { self.reach(&one, target, live)?; }
+                (self.ways.free)() && on_it(&self.ways) && (self.ways.send)(&[pointer::tap(pointer::code(*key), 0, false), pointer::tap(pointer::code(*key), 0, true)])
+            }
             Act::Chord(chord) => {
                 let (mods, key) = pointer::shortcut(*chord);
                 self.looking = (self.ways.focused)(&self.seer.uia).map(|one| see::who(&one));
@@ -635,15 +723,16 @@ impl Eyes {
     }
 
     /// What is at that point is that control, or something in it.
-    fn is_at(&self, one: &IUIAutomationElement, at: POINT) -> bool {
+    fn is_at(&self, one: &IUIAutomationElement, at: POINT) -> bool { unsafe { self.seer.uia.ElementFromPoint(at) }.is_ok_and(|there| self.within(there, one)) }
+
+    /// It is that control, or something in it.
+    fn within(&self, mut there: IUIAutomationElement, one: &IUIAutomationElement) -> bool {
         let who = see::who(one);
-        unsafe {
-            let (Ok(mut there), Ok(walks)) = (self.seer.uia.ElementFromPoint(at), self.seer.uia.RawViewWalker()) else { return false };
-            for _ in 0..12 {
-                if see::who(&there) == who { return true }
-                let Ok(up) = walks.GetParentElement(&there) else { return false };
-                there = up;
-            }
+        let Ok(walks) = (unsafe { self.seer.uia.RawViewWalker() }) else { return false };
+        for _ in 0..12 {
+            if see::who(&there) == who { return true }
+            let Ok(up) = (unsafe { walks.GetParentElement(&there) }) else { return false };
+            there = up;
         }
         false
     }
@@ -652,23 +741,33 @@ impl Eyes {
     fn after(&mut self, act: &Act) {
         let before = self.looking.take();
         if !matches!(act, Act::Chord(Chord::Search | Chord::Find | Chord::Address)) {
-            if matches!(act, Act::Type(_) | Act::Key(_)) { self.looking = before; }
+            if matches!(act, Act::Type(..) | Act::Key(_)) { self.looking = before; }
             return
         }
         self.looking = (self.ways.focused)(&self.seer.uia).map(|one| see::who(&one)).filter(|now| before.as_ref() != Some(now));
     }
 
-    /// What is told of a step that was done: what is in front if it is another, and what changed where it was.
-    fn came(&mut self, target: &Target, leave: &Leave, live: &dyn Fn() -> bool) -> String {
+    /// What is told of a step that was done: what is in front if it is another, what changed where it was, and what the box it typed in
+    /// holds. If nothing changed that it says, a picture has it, if it may be seen.
+    fn came(&mut self, act: &Act, target: &Target, leave: &Leave, live: &dyn Fn() -> bool) -> Outcome {
         if leave.more { return "Done.".into() }
         let mut told = String::from("Done.");
-        let Ok(now) = self.on(None, live) else { return told + " Its window is no longer there." };
+        let Ok(now) = self.on(None, live) else { return format!("{told} Its window is no longer there.").as_str().into() };
         if now.handle != target.handle { told += &format!(" Now in front: {}.", self.names(&now, leave)); }
-        if leave.tells(&now.app) {
-            let news = self.seer.news(&now);
-            if !news.is_empty() { told += &format!("\n{news}"); }
+        if !leave.tells(&now.app) { return told.as_str().into() }
+        let news = self.seer.news(&now);
+        if !news.is_empty() { told += &format!("\n{news}"); }
+        if matches!(act, Act::Type(..)) && let Some(one) = self.written.clone() {
+            let holds: String = clean(&self.holds(&one, &Self::seen(&one, &now)));
+            if !holds.is_empty() { told += &format!("\nThe text box says now: “{holds}”."); }
         }
-        told
+        let mut out: Outcome = told.as_str().into();
+        if (news.is_empty() || news.starts_with(see::SAME)) && !matches!(act, Act::Type(..)) && leave.shows(&now.app) && let Some(picture) = see::picture(&now, false) {
+            out.text += "\nThis is how it looks now.";
+            out.picture = Some(base64(&picture));
+            self.picture = Some(now);
+        }
+        out
     }
 
     /// What only looks. (To see it, the app is what was asked about: another in front now isn't shown for it.)
@@ -704,6 +803,16 @@ impl Eyes {
             Act::Find(words) => format!("In {names}:\n{}", self.seer.find(&target, words, live)?).as_str().into(),
             _ => format!("In {names}:\n{}", self.seer.list(&target, live)?).as_str().into(),
         })
+    }
+}
+
+/// What a box says that it holds, to see whether it changes. (A password's isn't asked.)
+fn says(one: &IUIAutomationElement) -> Option<String> {
+    unsafe {
+        if one.CurrentIsPassword().map_or(true, |p| p.as_bool()) { return None }
+        let value = one.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).and_then(|v| v.CurrentValue()).map(|v| v.to_string());
+        let text = one.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId).and_then(|t| t.DocumentRange()).and_then(|r| r.GetText(8 * HOLDS as i32)).map(|v| v.to_string());
+        if value.is_err() && text.is_err() { None } else { Some(format!("{}\n{}", value.unwrap_or_default(), text.unwrap_or_default())) }
     }
 }
 

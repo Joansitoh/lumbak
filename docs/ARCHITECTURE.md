@@ -568,7 +568,7 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   or Windows' default if it isn't there, and it says which. The key in the panel and the item in the menu change the same option as the settings, and with it off the ear is let go.
 - *What is listened for is whole phrases* (`core::lumbi::spoken`), and `parse` knows every one of them. Dictation is on only after a call. For the wake phrase
   its two words have to be sure by themselves: an order that is clear makes up for a name nobody said, in the sum. What isn't sure is written in the
-  box for a yes with Enter, unless something is being typed there. A stop is taken from half a sentence. When Lumbi is called by voice its panel opens without the keyboard, and goes by itself.
+  box for a yes with Enter, unless something is being typed there. A stop is taken from half a sentence. When Lumbi is called by voice its panel stays shut, and the bar says that it hears and what it answers.
 - *A conversation* begins with one press on the key or with its name, and stays open (`app/src/lumbi/live.rs`, `Lumbi::converse` and `quit`). While it is the person's turn the task
   is listening (`Task::converse`), renewed by whatever is said, and 90 s of nothing end it, which is said. "Goodbye", the key, End and Esc end it too; "stop" ends what is
   being done, and with nothing going on, the conversation. Shut, its panel leaves it open: the pill says how it is. Letting go of the `Talk` closes the microphone, the
@@ -630,9 +630,12 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
 - *Its hands* (`hands::pointer`): the real pointer if it falls on that very control, and else the control's own pattern. A click lasts 50 ms, as some pages take none that lasts nothing; each letter goes down and up in one `SendInput`, after a look at the ticket and at who
   has the keyboard. Only what a click, a drag or a short list of shortcuts holds down is ever held, and it is let go of whatever happens. A letter alone where nothing is written goes as its key: a player's shortcut.
 - *What shows under the pointer* (a player's controls): once the pointer is there it has 150 ms to, and what is there then is what is judged and pressed. If a step before left the pointer there, it moves a hair before
-  the window is looked at again; and a control that was drawn anew is found by its name and kind. To type, if the keyboard isn't in a box, the last box that was pressed has it, or the one to write to somebody in. The real pointer goes there along a way that is seen.
-- *Its panel can be kept shut* (`Lumbi::kept`): by its key, or by going elsewhere, on something that goes on. Then nothing opens it but the person; the bar says what is asked, or how the answer begins. It also shuts by itself when it
-  starts to use a window, and after a yes it came up for.
+  the window is looked at again; and a control that was drawn anew is found by its name and kind. The real pointer goes there along a way that is seen.
+- *It types where it was told and sees that it came* (`Eyes::writes`): `type` has the number of its box; with none it is the one with the keyboard, the last one used in that window, or the only one there. The box is given the keyboard by a real click,
+  as asking for it alone leaves some hosts of pages with the keys going nowhere. If the window loses the front in the middle it is brought back, and it goes on from that letter. If the box says that it holds what it did before, it is pressed and typed in once more; and then it is said that it didn't come.
+  Which box is which is for who thinks to know: nothing here goes by an app or by what its boxes are called. After a step from which nothing changed that the window says, a picture goes with the answer, if one of that app may be seen.
+- *Nothing opens its panel but the person* (`Lumbi::tucked`). It is shut by its key, by going elsewhere, and by itself when it starts to use a window; the bar says what is asked, or how the answer begins. Opened in the middle of something, it goes back
+  after a yes. While a window is used the panel's box never takes the keyboard back.
 - *It says what it does* (`app/src/lumbi/telling.rs`, `widget/lumbi/steps.rs`): the plan, if the model gave one, or else the steps, each with a sign that turns into another in its place. Once it ends they
   are in the chat, folded in one line (`core::lumbi::job`).
 - *The person's hands win*: while it uses the window, raw input is heard (no hook), and the first click or key of a real device in a window that isn't ours revokes the ticket from that very thread. Moving the mouse doesn't.

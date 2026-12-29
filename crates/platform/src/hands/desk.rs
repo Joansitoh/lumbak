@@ -66,7 +66,13 @@ pub(super) fn bring(target: &Target, live: &dyn Fn() -> bool) -> Res<()> {
         if !live() { return Err(GONE.into()) }
     }
     unsafe { SwitchToThisWindow(h, true) };
+    let mut again = Some(Duration::from_millis(300));
     while !has() {
+        // (Windows gives the front only to who had the last input: see `keys::insist`.)
+        if again.take_if(|after| since.elapsed() > *after).is_some() {
+            crate::keys::nudge();
+            _ = unsafe { SetForegroundWindow(h) };
+        }
         if since.elapsed() > Duration::from_millis(1200) || !live() { return Err("That window doesn't come to the front.".into()) }
         std::thread::sleep(Duration::from_millis(10));
     }

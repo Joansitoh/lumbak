@@ -42,8 +42,6 @@ pub struct Face {
     /// was said is, by its number.
     keys: Vec<(Shape, Key)>,
     highs: std::collections::HashMap<u32, f32>,
-    /// What the key under the pointer is for.
-    hint: Option<rows::Hint>,
     /// What the pill says beside it while something goes on with the panel shut, and how wide that is.
     word: Option<(String, Surface, f32)>,
 }
@@ -110,7 +108,7 @@ impl Bar {
             pin.put(-side / 2.0)?;
             shown.shows = true;
             shown.own = Some(((side * FACE).round(), (side * FACE).round()));
-            self.lumbi = Some(Face { pin, mascot, revision: 0, keys: Vec::new(), highs: Default::default(), hint: None, word: None });
+            self.lumbi = Some(Face { pin, mascot, revision: 0, keys: Vec::new(), highs: Default::default(), word: None });
             self.lay()?;
         }
         if self.opened() == Some(PANEL) && self.lumbi.as_ref().is_some_and(|f| f.revision != state.revision) {
@@ -121,7 +119,7 @@ impl Bar {
         let (seat, swing) = (self.lumbi_seat(), self.glass_of(PANEL).swing());
         self.mascots().try_for_each(|mascot| mascot.be(state.phase(), state.hearing()))?;
         if let Some(face) = &mut self.lumbi { face.mascot.sits(seat, swing)?; }
-        self.lumbi_hint(state)
+        Ok(())
     }
 
     /// The pill says how it is while its panel is shut and something goes on, and is as wide as that takes. (At a side there
@@ -575,7 +573,7 @@ mod tests {
             k.map(|k| (at.x + bar.px(EDGE) + k.x, at.y + bar.px(EDGE) + k.y + k.h / 2.0, k.w))
         };
         assert!(place(&t.bar, Key::Copy).is_none(), "there is nothing to copy yet");
-        let (x, y, w) = place(&t.bar, Key::Field).unwrap();
+        let (x, _, w) = place(&t.bar, Key::Field).unwrap();
         state.field.paste("abre paint");
         state.revision += 1;
         t.bar.lumbi(&state, &t.painter, true)?;
@@ -595,18 +593,21 @@ mod tests {
         state.answer = "Ya".into();
         state.tells();
         t.bar.lumbi(&state, &t.painter, true)?;
-        let says = |bar: &Bar| bar.lumbi.as_ref().unwrap().hint.is_some();
+        // (Said by the words that the bar has over things, over that very key.)
         for (key, tells) in [(Key::Copy, false), (Key::Field, false), (Key::New, true), (Key::Chats, true), (Key::Tuck, true), (Key::Send, true), (Key::Speak, true), (Key::Wake, true)] {
             let (x, y, w) = place(&t.bar, key).unwrap();
-            t.bar.pointer = Some((x + w / 2.0, y));
-            t.bar.lumbi(&state, &t.painter, true)?;
-            assert_eq!(says(&t.bar), tells, "{key:?}");
+            let says = t.bar.lumbi_tip(key, &state);
+            assert!(says.is_some() == tells && t.bar.hit(x + w / 2.0, y) == Some(Hit::Lumbi(key)), "{key:?}");
+            if let Some(says) = says {
+                t.bar.peek(&t.engine, &t.painter, Some((Hit::Lumbi(key), says)), &[])?;
+                let at = t.bar.peek.as_ref().unwrap().at;
+                assert!(at.x >= 0.0 && at.y >= 0.0 && at.x <= x + w / 2.0 && at.x + at.w >= x + w / 2.0 && at.y + at.h <= y, "{key:?}");
+            }
         }
         (state.wake, state.copied) = (true, Some(std::time::Instant::now()));
         state.revision += 1;
-        t.bar.pointer = Some((x + w / 2.0, y));
         t.bar.lumbi(&state, &t.painter, true)?;
-        assert!(!says(&t.bar));
+        assert!(t.bar.lumbi_tip(Key::Copy, &state).is_none());
         looked_at(&t, "lumbi-rows")
     }
 

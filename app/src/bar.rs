@@ -1000,6 +1000,7 @@ impl Bar {
             Hit::Home(spot) => half(self.block_spot(spot).or_else(|| self.home_spot(spot)).unwrap_or(pill)),
             Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_) => half(self.sign_at(on).unwrap_or(pill)),
             Hit::Choice(_) => half(self.drawer_box(on).unwrap_or(status)),
+            Hit::Lumbi(key) => half(self.lumbi_key(key).unwrap_or(pill)),
             _ => half(pill),
         }
     }
@@ -1179,6 +1180,7 @@ impl Bar {
             Hit::Home(Spot::Own) => self.own_place().unwrap_or(apps),
             Hit::Home(spot) => self.block_spot(spot).or_else(|| self.home_spot(spot)).unwrap_or(apps),
             Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_) => self.sign_at(on).unwrap_or(apps),
+            Hit::Lumbi(key) => self.lumbi_key(key).unwrap_or(apps),
             _ => apps,
         }
     }

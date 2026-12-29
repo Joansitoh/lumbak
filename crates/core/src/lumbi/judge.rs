@@ -201,11 +201,12 @@ pub fn letter(kind: Kind, name: &str, password: bool, place: Place) -> bool {
 /// A box to look for something, or to go to somebody: Enter there sends nothing.
 fn looks(name: &str) -> bool {
     const OF: &[&str] = &["search", "find", "filter", "quick switcher", "switcher", "go to", "jump to", "would you like to go", "buscar", "busca", "busqueda", "encontrar", "filtrar", "conmutador rapido", "ir a", "quieres ir", "te gustaria ir", "pesquisar", "pesquisa"];
-    phrase(name, OF) && !talks(name)
+    // (“Search the messages” is one, and “Message the search team” isn't.)
+    phrase(name, OF) && (!talks(name) || words(name).split_whitespace().next().is_some_and(|first| OF.contains(&first)))
 }
 
 /// A box to write to somebody in.
-pub fn talks(name: &str) -> bool { begins(name, &["message", "mensaje", "mensagem", "reply", "responder", "respuesta", "comment", "comentari", "chat "]) }
+fn talks(name: &str) -> bool { begins(name, &["message", "mensaje", "mensagem", "reply", "responder", "respuesta", "comment", "comentari", "chat "]) }
 
 fn address_box(name: &str) -> bool { phrase(name, &["address", "direccion", "direcciones", "url", "endereco", "enderecos"]) }
 
@@ -316,7 +317,7 @@ mod tests {
     fn enter_in_a_chat_is_asked_whatever_is_let_go() {
         let enter = |kind, name, looking, free| key(Key::Enter, kind, name, false, Place::Plain, "hola", looking, free);
         for name in ["Message @Ana", "Mensaje a Ana", "Escribe un mensaje", "Message Search team", "Untitled"] { for looking in [false, true] { assert_eq!(enter(Kind::Edit, name, looking && name != "Untitled", true), Ask, "{name}"); } }
-        assert_eq!((enter(Kind::Edit, "Quick switcher", false, false), enter(Kind::Combo, "Conmutador rápido", false, false), enter(Kind::Edit, "", true, false)), (Go, Go, Go));
+        assert_eq!((enter(Kind::Edit, "Buscar un chat o un mensaje", false, false), enter(Kind::Edit, "Quick switcher", false, false), enter(Kind::Combo, "Conmutador rápido", false, false), enter(Kind::Edit, "", true, false)), (Go, Go, Go, Go));
         assert_eq!((enter(Kind::Document, "Page", false, true), enter(Kind::Button, "Send", false, true), enter(Kind::Item, "Ana", false, true), enter(Kind::Item, "Ana", false, false)), (Ask, Ask, Go, Ask));
         assert_eq!(key(Key::Delete, Kind::Item, "Song", false, Place::Plain, "", false, true), Ask);
     }

@@ -2855,6 +2855,7 @@ fn run() -> Result<()> {
                         Some(on) if Bar::day_of(on).is_some() => (Bar::day_of(on).and_then(plan::says).unwrap_or_default(), None),
                         Some(on @ (Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_))) => (bar.sign_says(on).unwrap_or_default().to_string(), None),
                         Some(on @ Hit::Talk(key)) if bar.tells(on) => (talks.name(key), None),
+                        Some(Hit::Lumbi(key)) => (bar.lumbi_tip(key, &lumbi).unwrap_or_default().to_string(), None),
                         Some(on @ Hit::Home(Spot::Own)) if bar.tells(on) => (mind.own.as_ref().map(|own| own.1.tip.clone()).unwrap_or_default(), None),
                         Some(on @ Hit::Home(spot)) if bar.tells(on) => (bar.said_of(spot).unwrap_or_default().to_string(), None),
                         Some(Hit::Start) => (say("Start", "Inicio").to_string(), None),
@@ -4054,6 +4055,7 @@ fn run() -> Result<()> {
                             Some(at @ (Hit::Quick(..) | Hit::Found(_) | Hit::Home(Spot::Plan(_)))) => bars[i].tells(at).then_some((at, false)),
                             // (The Start menu is where they would be; or an open folder, whose own apps have them.)
                             _ if bars[i].opened() == Some(Panel::Start) => None,
+                            Some(at @ Hit::Lumbi(key)) => bars[i].lumbi_tip(key, &lumbi).map(|_| (at, false)),
                             Some(Hit::Peek(_)) => bars[i].peeked().map(|p| (p.0, true)),
                             _ if bars[i].opened() == Some(Panel::Folder) && !matches!(hit, Some(Hit::Inside(_))) => None,
                             Some(at @ (Hit::App(_) | Hit::Inside(_))) => apps.under(&bars[i], i, at).map(|b| (at, !b.windows.is_empty() && !folders::is(&b.app))),

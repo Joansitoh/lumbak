@@ -59,7 +59,7 @@ pub(super) fn step(tool: &Tool, about: Option<&About>) -> String {
             }
             Act::Drag(..) if !name.is_empty() && !to.is_empty() => { let (name, to) = (some(name), some(to)); say(format!("Dragging “{name}” to “{to}”"), format!("Arrastro «{name}» a «{to}»")) }
             Act::Drag(..) => say(format!("Dragging in {app}"), format!("Arrastro en {app}")),
-            Act::Type(text) => { let text = some(text); say(format!("Writing “{text}”"), format!("Escribo «{text}»")) }
+            Act::Type(text, _) => { let text = some(text); say(format!("Writing “{text}”"), format!("Escribo «{text}»")) }
             Act::Key(Key::Enter) if !to.is_empty() && !holds.is_empty() => sends(to),
             Act::Key(Key::Enter) => say("Pressing Enter", "Pulso Intro").into(),
             Act::Key(_) => say("Pressing a key", "Pulso una tecla").into(),
@@ -149,7 +149,7 @@ pub(super) fn question(tool: &Tool, About { kind, name, app, holds, to }: &About
         Act::Key(Key::Enter) => say(format!("Press Enter in {app}?"), format!("¿Pulsar Intro en {app}?")),
         Act::Key(_) => say(format!("Press a key on “{name}” in {app}?"), format!("¿Pulsar una tecla en «{name}» de {app}?")),
         Act::Chord(_) => say(format!("Use a shortcut in {app}?"), format!("¿Usar un atajo en {app}?")),
-        Act::Type(text) => say(format!("Type this in {app}: “{text}”?"), format!("¿Escribir esto en {app}: «{text}»?")),
+        Act::Type(text, _) => say(format!("Type this in {app}: “{text}”?"), format!("¿Escribir esto en {app}: «{text}»?")),
         Act::Scroll(..) => say(format!("Turn the wheel over “{name}” in {app}? It may change what it is set to."), format!("¿Girar la rueda sobre «{name}» en {app}? Puede cambiar lo que tiene puesto.")),
         Act::Drag(..) if !name.is_empty() && !to.is_empty() => say(format!("Drag “{name}” to “{to}” in {app}?"), format!("¿Arrastrar «{name}» a «{to}» en {app}?")),
         Act::Drag(_, _, what) => say(format!("Drag that in {app}? It says it is for this: {what}."), format!("¿Arrastrar eso en {app}? Dice que es para esto: {what}.")),
@@ -175,7 +175,7 @@ mod tests {
         assert!(asked.contains(long.trim()) && asked.contains("@Ana") && asked.contains("Chat"));
         let button = Tool::In(None, Act::Touch(At::Control(3), How::Once, String::new()));
         assert!(question(&button, &about(Kind::Button, "Send", "hola", "Ana"), false, "Claude").contains("hola"));
-        assert!(step(&Tool::In(None, Act::Type(long)), None).chars().count() < 60);
+        assert!(step(&Tool::In(None, Act::Type(long, None)), None).chars().count() < 60);
         assert!(step(&enter, Some(&about(Kind::Edit, "Message @Ana", "hola", "@Ana"))).contains("@Ana"));
     }
 

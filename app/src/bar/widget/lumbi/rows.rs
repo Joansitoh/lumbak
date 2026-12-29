@@ -1,6 +1,5 @@
 //! Two rows of Lumbi's panel that are a key each, and change their word when it is pressed: to copy the answer, and to have it
-//! listen for its name. And what a key with no words is for, over it once the pointer has rested there: the compositor counts
-//! how long, as in the settings.
+//! listen for its name. And what a key with no words is for, which the bar's own words over things say.
 use super::*;
 
 /// How high they are.
@@ -8,18 +7,9 @@ pub(super) const COPY: f32 = 30.0;
 pub(super) const WAKE: f32 = 40.0;
 /// From the box's side to what is written in it.
 pub(super) const IN: f32 = 14.0;
-/// How long the pointer rests, ms.
-const REST: u32 = 400;
-const HIGH: f32 = 28.0;
-const AWAY: f32 = 5.0;
-/// Over the panel's words: nothing is seen through it.
-const GROUND: Color = Color { A: 255, R: 52, G: 56, B: 70 };
 
 /// What a row says one way and the other, one over the other; and the switch, if it is one.
 pub(in crate::bar) struct Turns { pub(super) words: [Surface; 2], pub(super) switch: Option<(Plate, Plate)>, pub(super) on: bool }
-
-/// What the key under the pointer is for.
-pub(super) struct Hint { of: (Key, Shape), says: &'static str, piece: Piece }
 
 impl Bar {
     /// The key to copy the answer, that says so for a moment once it is `copied`; and where it is.
@@ -89,34 +79,15 @@ impl Bar {
         start::letter(&self.face, field, x - self.panel_at(PANEL).x - self.px(EDGE) - self.px(IN)).unwrap_or(field.text().len())
     }
 
-    /// The key under the pointer says what it is for, or no longer.
-    pub(super) fn lumbi_hint(&mut self, state: &Lumbi) -> Result<()> {
-        let Some(face) = &self.lumbi else { return Ok(()) };
-        let on = self.pointer.filter(|_| self.opened() == Some(PANEL)).and_then(|(x, y)| self.lumbi_at(x, y));
-        let new = on.and_then(|key| Some(((key, self.lumbi_keys().iter().find(|k| k.1 == key)?.0), tip(key, state)?)));
-        if face.hint.as_ref().map(|h| (h.of, h.says)) == new { return Ok(()) }
-        let new = new.map(|(of, says)| -> Result<Hint> {
-            let ((wide, tall), pad, h) = (self.dim.measure(says)?, self.px(10.0), self.px(HIGH));
-            let w = wide.ceil() + 2.0 * pad;
-            let shown = &self.widgets[OF as usize];
-            let piece = shown.stand.piece(w as u32, h as u32)?;
-            piece.surface.paint(|dc| {
-                fill(dc, Shape { x: 0.0, y: 0.0, w, h, r: self.round(8.0) }, GROUND)?;
-                self.dim.draw(dc, says, pad, ((h - tall) / 2.0).round(), w)
-            })?;
-            let (size, edge) = (shown.size, self.px(EDGE));
-            let x = (edge + of.1.x + (of.1.w - w) / 2.0).min(size.0 - w - edge / 2.0).max(edge / 2.0).round();
-            self.set_piece(OF, &piece, (x, size.1 - (edge + of.1.y - self.px(AWAY) - h)), true)?;
-            piece.surface.enter_after(REST, 0.0, self.px(4.0))?;
-            Ok(Hint { of, says, piece })
-        }).transpose()?;
-        let old = self.lumbi.as_mut().and_then(|face| std::mem::replace(&mut face.hint, new));
-        if let Some(old) = old {
-            old.piece.surface.leave()?;
-            self.bin(old);
-        }
-        Ok(())
+    /// Where that key is on the screen, with the panel open.
+    pub(in crate::bar) fn lumbi_key(&self, key: Key) -> Option<Shape> {
+        if self.opened() != Some(PANEL) { return None }
+        let (at, edge) = (self.panel_at(PANEL), self.px(EDGE));
+        self.lumbi_keys().into_iter().find(|k| k.1 == key).map(|(k, _)| Shape { x: at.x + edge + k.x, y: at.y + edge + k.y, ..k })
     }
+
+    /// What that key is for, if nothing on it says it.
+    pub fn lumbi_tip(&self, key: Key, state: &Lumbi) -> Option<&'static str> { self.lumbi_key(key).and_then(|_| tip(key, state)) }
 }
 
 /// Where the switch's knob is.
@@ -142,8 +113,8 @@ fn tip(key: Key, state: &Lumbi) -> Option<&'static str> {
         Key::Speak => say("Talk with Lumbi", "Hablar con Lumbi"),
         Key::Wake if state.wake => say("Closes the microphone", "Cierra el micrófono"),
         Key::Wake => say("Keeps the microphone open", "Deja el micrófono abierto"),
-        Key::Mute if state.live.as_ref().is_some_and(|l| l.muted) => say("Opens the microphone again", "Vuelve a abrir el micrófono"),
-        Key::Mute => say("Closes the microphone, and the conversation goes on", "Cierra el micrófono, y la conversación sigue"),
+        Key::Mute if state.live.as_ref().is_some_and(|l| l.muted) => say("Turn the microphone on", "Activar el micrófono"),
+        Key::Mute => say("Mute", "Silenciar"),
         _ => return None,
     })
 }
