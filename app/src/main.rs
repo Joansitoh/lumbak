@@ -2518,7 +2518,7 @@ fn run() -> Result<()> {
         if let (true, Some(bar)) = (flyouts_play, bars.first()) {
             bar::flyout::pretend(bar.screen.input(), || post(WM_PLACES), bar.flat(), bar.aero());
         }
-        if let (true, Some(bar)) = (made_up && !flyouts_play && !accents_play && !side && !blocks_play && !joined_play, bars.first_mut()) {
+        if let (true, Some(bar)) = (made_up && !flyouts_play && !accents_play && !side && !blocks_play && !joined_play && !update_play, bars.first_mut()) {
             quick::play(0, quick::Stage { bar, tuned: &mut tuned, leaving: &mut leaving, chosen: &mut chosen })?;
             tune_one(bar, &painter, heard, &tuned, leaving)?;
             bar.open(Some(Panel::Quick))?;
