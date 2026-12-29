@@ -1,6 +1,6 @@
-//! The looks Windows had (docs/WINDOWS10.md, docs/WINDOWS81.md, docs/WINDOWS7.md): one flat bar from side to side on the
+//! The looks Windows had (docs/WINDOWS10.md, docs/WINDOWS81.md, docs/WINDOWS7.md, docs/VISTA.md): one flat bar from side to side on the
 //! screen's edge, in place of the pills. What tells one from another is its skin (`skin.rs`), and what only one of them has is in
-//! files of its own (`marks81.rs`, `aero.rs`).
+//! files of its own (`marks81.rs`, `aero.rs`, `titles.rs`).
 //! There is a single sheet of glass, the ground; the boxes that hold the apps, the tray, the clock and the
 //! load go over it and are nothing by themselves ([`Glass::bare`]). What tells what is open, in front, under the
 //! pointer or pressed is all plates on the ground: the compositor fades and moves them, and nothing is painted.
@@ -45,9 +45,7 @@ const ASIDE: f32 = 10.0;
 // ponytail: one height for all. Windows has each picture as high as its window.
 pub(super) const CARD: (f32, f32) = (213.0, 156.0);
 pub(super) const NAME: f32 = 37.0;
-/// How high the bar is: both Windows 10's and 8.1's.
-pub(super) const HEIGHT: f32 = 40.0;
-/// And how wide it is at a side of the screen.
+/// How wide the bar is at a side of the screen. (How high at the others: its look's `Measures`.)
 pub(super) const WIDE: f32 = 62.0;
 pub(super) const ICONS: &str = "Segoe MDL2 Assets";
 
@@ -74,6 +72,8 @@ pub(super) struct Flat {
     start: Option<Logo>,
     /// The lines of its edge and before the desktop's strip.
     _lines: [Option<Plate>; 2],
+    /// The bar's own small icons beside Start: Windows Vista's.
+    _own: Vec<Surface>,
     /// The notifications button's glyph, and whether it is the one of when there are some.
     notes: Surface,
     some: bool,
@@ -168,7 +168,7 @@ impl Flat {
         let (scale, r, edge) = (screen.scale, screen.rect, screen.edge);
         let px = |v: f32| (v * scale).round();
         // (All as if it lay on the bottom of the screen, and each thing on it turned to where the bar is.)
-        let (width, h) = (screen.long(), px(standing::high(true, false, edge.stands())));
+        let (width, h) = (screen.long(), px(standing::high(Some(skin), false, edge.stands())));
         let turned = |at: Shape| {
             let ((x, y), (w, h)) = (edge.pair((at.x, at.y)), edge.pair((at.w, at.h)));
             Shape { x, y, w, h, r: at.r }
@@ -177,7 +177,7 @@ impl Flat {
         // (Under the edge of the screen: it comes up from there.)
         let below = screen.turn(Shape { x: 0.0, y: screen.deep() + px(8.0), w: width, h, r: 0.0 });
         let ground = Dye { skin, colours, shade: None }.bar(engine, screen, below)?;
-        let aero = if skin.aero() { Some(aero::Aero::new(painter, &ground, (width, h), scale, edge == Edge::Top)?) } else { None };
+        let aero = if skin.aero() { Some(aero::Aero::new(engine, painter, screen, &ground, skin, (width, h))?) } else { None };
         let shade = if skin.aero() { Some(Shade::new(painter, px(SHADE.0), SHADE.1, px(6.0))?) } else { None };
         let nowhere = Shape { x: 0.0, y: 0.0, w: 0.0, h, r: 0.0 };
         let plate = |at: Shape, tint: Color| -> Result<Plate> {
@@ -202,7 +202,7 @@ impl Flat {
         let notes = Surface::new(painter, button.0 as u32, button.1 as u32)?;
         ground.hold(notes.visual())?;
         let main = r.left == 0 && r.top == 0;
-        let row = skin.sizes.row(Parts { width, scale, apps: 0, widgets: [0.0; flat::WIDGETS], tray: 0, signs: 0, clock: 0.0, main });
+        let row = skin.sizes.row(Parts { width, scale, apps: 0, quick: 0, widgets: [0.0; flat::WIDGETS], tray: 0, signs: 0, clock: 0.0, main });
         let (x, y) = edge.pair((row.notes.x, 0.0));
         notes.place(x, y)?;
         let glyph = Text::named(painter, ICONS, px(16.0), 400, WHITE)?;
@@ -210,11 +210,15 @@ impl Flat {
             skin.bell[0].on(&notes, &glyph, scale)?;
         }
         let (arrow, word) = (Text::named(painter, ICONS, px(skin.arrow.1), 400, WHITE)?, Text::named(painter, "Segoe UI", px(12.0), 400, WHITE)?);
-        let rows = rows::Rows::new(painter, &ground, (width, h), scale, edge)?;
+        let mut own = Vec::new();
+        let rows = rows::Rows::new(painter, &ground, (width, h), row.lane, scale, edge)?;
+        if skin.titled() {
+            titles::own_icons(painter, &ground, &row, h, scale)?.into_iter().for_each(|icon| own.push(icon));
+        }
         if let Some(aero) = &aero {
             aero.lights().try_for_each(|light| rows.hold_light(light))?;
         }
-        Ok(Flat { skin, ground, shade, aero, rows, colours, washes, turn: 0, lit: (None, false), out, from: None, start, _lines: lines, noted: Cell::new(row.notes.x), notes, some: false, glyph, arrow, word, says: Default::default(), clock: 0.0, icons: Vec::new(), hues: Vec::new(), flyout: None, main })
+        Ok(Flat { skin, ground, shade, aero, rows, colours, washes, turn: 0, lit: (None, false), out, from: None, start, _lines: lines, _own: own, noted: Cell::new(row.notes.x), notes, some: false, glyph, arrow, word, says: Default::default(), clock: 0.0, icons: Vec::new(), hues: Vec::new(), flyout: None, main })
     }
 
     /// Start's mark has the accent: the pointer is on it, or its menu is open.
@@ -256,7 +260,7 @@ pub(super) fn low(screen: &Screen, at: Shape, by: f32) -> Shape {
 impl Bar {
     /// How high this bar is, in logical px. (Or, at a side, how wide.)
     pub(super) fn high(&self) -> f32 {
-        standing::high(self.flat(), self.base.is_some(), self.stands())
+        standing::high(self.skin(), self.base.is_some(), self.stands())
     }
 
     /// This bar is a flat one.
@@ -291,6 +295,16 @@ impl Bar {
 
     pub(super) fn button(&self) -> f32 {
         self.skin().map_or(SLOT, |s| s.sizes.button)
+    }
+
+    /// How wide what holds an app's icon is: its button, or with titles only as much as a small icon takes, at the button's left.
+    pub(super) fn tile_wide(&self) -> f32 {
+        self.skin().and_then(|s| s.sizes.titles).map_or_else(|| self.button(), |t| t.quick)
+    }
+
+    /// And what one of the system's signs does.
+    pub(super) fn sign_wide(&self) -> f32 {
+        self.skin().map_or(SIGN, |s| s.sizes.cell)
     }
 
     pub(super) fn cell(&self) -> f32 {
@@ -380,7 +394,8 @@ impl Bar {
         Parts {
             width: self.screen.long(),
             scale: self.screen.scale,
-            apps: f.rows.apps(),
+            apps: f.rows.apps().0,
+            quick: f.rows.apps().1,
             widgets: Widget::ALL.map(|(widget, _)| wide(widget)),
             // (At a side they go two abreast.)
             tray: self.tray.wide().div_ceil(self.abreast()),
@@ -406,7 +421,7 @@ impl Bar {
         let cell = self.px(f.skin.sizes.cell);
         Some(match on {
             Hit::Start => row.start,
-            Hit::App(n) => f.skin.sizes.app(n % self.each(), self.screen.scale),
+            Hit::App(n) => f.rows.lane.at(n),
             Hit::Turn(_) => row.arrows,
             Hit::Widget(widget) => row.widgets[widget as usize],
             Hit::Arrow => Span { w: cell, ..row.tray },
@@ -418,7 +433,10 @@ impl Bar {
             Hit::System => row.signs,
             Hit::Clock => row.clock,
             Hit::Notes => row.notes,
-            Hit::Desktop => Span { x: row.strip.x, w: row.strip.w },
+            // (With no strip it is one of the small icons by Start.)
+            Hit::Desktop if row.own.w > 0.0 => Span { w: (row.own.w / 2.0).round(), ..row.own },
+            Hit::Switch if row.own.w > 0.0 => Span { x: row.own.x + (row.own.w / 2.0).round(), w: (row.own.w / 2.0).round() },
+            Hit::Desktop => row.strip,
             _ => return None,
         })
     }
@@ -431,19 +449,22 @@ impl Bar {
         // (From here on: along the bar, and across it.)
         let bar = self.ground();
         let ((x, y), h) = (self.pair((x - bar.x, y - bar.y)), self.px(self.high()));
+        if f.aero.as_ref().is_some_and(|a| a.out(x, y)) {
+            return Some(Hit::Start);
+        }
         if y < 0.0 || y >= h {
             return None;
         }
         let row = self.row(f);
-        let every = self.px(f.skin.sizes.every);
         if let Some(n) = row.widgets.iter().position(|s| s.has(x)) {
             return Some(Hit::Widget(Widget::ALL[n].0));
         }
         // (The px between two buttons is the one's before it: no place of the bar is dead.)
         match x {
             _ if x < 0.0 => None,
-            _ if x < row.apps.x => Some(Hit::Start),
-            _ if row.apps.has(x) => self.in_sight(((x - row.apps.x) / every) as usize).map(Hit::App),
+            _ if x < row.own.x => Some(Hit::Start),
+            _ if row.own.has(x) => Some(if x < row.own.x + row.own.w / 2.0 { Hit::Desktop } else { Hit::Switch }),
+            _ if row.apps.has(x) => row.lane.find(x, f.rows.sight).and_then(|column| self.in_sight(column)).map(Hit::App),
             _ if row.arrows.has(x) => Some(Hit::Turn(y >= (h / 2.0).floor())),
             _ if row.tray.has(x) => self.hit_tray((x - row.tray.x, y)),
             _ if row.signs.has(x) => {
@@ -453,6 +474,8 @@ impl Bar {
             _ if row.clock.has(x) => Some(Hit::Clock),
             _ if row.notes.has(x) => Some(Hit::Notes),
             _ if row.strip.has(x) => Some(Hit::Desktop),
+            // (With no strip the screen's last px are the clock's.)
+            _ if row.strip.w == 0.0 && x >= row.clock.x => Some(Hit::Clock),
             _ => None,
         }
     }
@@ -617,7 +640,7 @@ impl Bar {
             let ((x, y), (w, h)) = (self.pair((s.x + line, y)), self.pair((s.w - line, h)));
             Shape { x, y, w, h, r: 0.0 }
         })?;
-        Some(if self.skin()?.aero() { Flat::boxed(whole, on, self.screen.scale) } else { whole })
+        Some(if self.skin()?.aero() { self.boxed(whole, on) } else { whole })
     }
 
     /// The flat bar goes to its place, and what is lit stays under its thing.
@@ -625,7 +648,7 @@ impl Bar {
         let Some(f) = &self.flat else { return Ok(()) };
         f.ground.go(self.ground())?;
         if let Some(a) = &f.aero {
-            a.lay(&self.row(f))?;
+            a.lay(&self.row(f), self.ground())?;
         }
         if let Some(at) = f.lit.0.and_then(|on| self.on_ground(on)) {
             f.washes[f.turn].go(at)?;
@@ -647,9 +670,9 @@ impl Bar {
         self.with_run(self.shapes()[2], (0.0, self.screen.long()))
     }
 
-    /// What takes the pointer besides the boxes: the whole bar, and the panel that is open.
-    pub(super) fn flat_reach(&self) -> [Shape; 2] {
-        [self.ground(), self.flyout_at().or_else(|| self.board().map(|panel| self.panel_at(panel))).or_else(|| self.notice_at()).unwrap_or(self.ground())]
+    /// What takes the pointer besides the boxes: what of Start is out of the bar, the whole bar, and the panel that is open.
+    pub(super) fn flat_reach(&self) -> [Shape; 3] {
+        [self.flat.as_ref().and_then(|f| f.aero.as_ref()).and_then(|a| a.beyond(self.ground())).unwrap_or(self.ground()), self.ground(), self.flyout_at().or_else(|| self.board().map(|panel| self.panel_at(panel))).or_else(|| self.notice_at()).unwrap_or(self.ground())]
     }
 
     /// The pointer is on that, and the button is down on it or not.
@@ -675,7 +698,9 @@ impl Bar {
             None => 0.0,
             _ if still => 0.0,
             // (These have lights of their own.)
-            Some(Hit::Start | Hit::App(_) | Hit::Desktop) if f.aero.is_some() => 0.0,
+            Some(Hit::App(n)) if f.skin.titled() && n < f.rows.apps().1 => f.skin.hover,
+            Some(Hit::Start | Hit::App(_)) if f.aero.is_some() => 0.0,
+            Some(Hit::Desktop) if f.aero.is_some() && !f.skin.titled() => 0.0,
             Some(Hit::Desktop) => 1.0,
             _ if down => f.skin.pressed,
             _ => f.skin.hover,
@@ -713,7 +738,11 @@ impl Bar {
         for i in self.marks.len()..now.len() {
             let Some(f) = &self.flat else { break };
             if f.skin.under != Under::Line {
-                let plates = if f.skin.under == Under::Frames { self.new_frame(painter, f, self.tile_to(i))? } else { self.sheets(painter, f, i)? };
+                let plates = match f.skin.under {
+                    Under::Frames => self.new_frame(painter, f, self.tile_to(i))?,
+                    Under::Titles => self.new_button(painter, f, i)?,
+                    _ => self.sheets(painter, f, i)?,
+                };
                 self.marks.push(plates);
                 continue;
             }
@@ -735,7 +764,11 @@ impl Bar {
     /// button), its line (and what is cut from that).
     pub(super) fn underline(&self, i: usize, marks: Marks) -> Result<()> {
         if let Some(f) = self.flat.as_ref().filter(|f| f.skin.under != Under::Line) {
-            return if f.skin.under == Under::Frames { self.framed(f, i, marks) } else { self.stack(i, marks) };
+            return match f.skin.under {
+                Under::Frames => self.framed(f, i, marks),
+                Under::Titles => self.titled_frame(f, i, marks),
+                _ => self.stack(i, marks),
+            };
         }
         let (Some(f), Some([fill, edge, line, rest])) = (&self.flat, self.marks.get(i).map(Vec::as_slice)) else { return Ok(()) };
         let (hot, down) = (f.lit.0 == Some(Hit::App(i)), f.lit.1);
@@ -758,13 +791,13 @@ impl Bar {
 
     // ---- What it says
 
-    /// The clock's two lines: the time and the day under it, each in the middle of the other.
+    /// The clock's lines: the time and the day under it, each in the middle of the other; or the time alone.
     pub(super) fn tell_flat(&mut self) -> Result<()> {
         let now = clock(self.chosen.clock_seconds);
         if self.stands() {
             return self.tell_flat_standing(now);
         }
-        let high = self.px(HEIGHT);
+        let high = self.px(self.high());
         let Some(f) = &mut self.flat else { return Ok(()) };
         let space = (f.skin.sizes.beside * self.screen.scale).round();
         if now == f.says {
@@ -772,7 +805,7 @@ impl Bar {
         }
         // (Every figure has the room of a 0, or it would twitch with the seconds.)
         let room = |text: &str| Ok::<_, windows::core::Error>(f.word.measure(&text.replace(|c: char| c.is_ascii_digit(), "0"))?.0);
-        let wide = room(&now[0])?.max(room(&now[1])?);
+        let wide = now.iter().zip(f.skin.lines).try_fold(0.0f32, |wide, (text, _)| Ok::<_, windows::core::Error>(wide.max(room(text)?)))?;
         let grows = f.clock != wide;
         if grows {
             f.clock = wide;
@@ -860,7 +893,7 @@ impl Bar {
         });
         let signs = (0..self.system.chars().count()).map(Hit::Sign);
         let widgets = Widget::ALL.into_iter().map(|w| w.0).filter(|w| self.widget_wide(*w) > 0.0).map(Hit::Widget);
-        let rest = [Some(Hit::Clock), f.main.then_some(Hit::Notes), Some(Hit::Desktop)];
+        let rest = [Some(Hit::Clock), f.main.then_some(Hit::Notes), Some(Hit::Desktop), self.titled().then_some(Hit::Switch)];
         [Hit::Start].into_iter().chain(apps).chain(tray).chain(signs).chain(widgets).chain(rest.into_iter().flatten()).filter_map(|on| self.on_ground(on).map(|s| (on, bar.x + s.x + s.w / 2.0, bar.y + s.y + s.h / 2.0))).collect()
     }
 }
@@ -894,6 +927,7 @@ pub fn pretend(bar: windows::Win32::Foundation::HWND, edge: Edge, ask: fn()) {
         Hit::Sign(_) | Hit::System => "the signs",
         Hit::Clock => "the clock",
         Hit::Notes => "the notifications",
+        Hit::Switch => "all the windows",
         _ => "the desktop",
     };
     let bar = bar.0 as isize;

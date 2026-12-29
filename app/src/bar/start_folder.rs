@@ -845,11 +845,14 @@ mod tests {
         play("81", of(Look::Windows81, StartMenu::Tile))
     }
 
-    /// Windows 7's list has each app by itself.
+    /// Windows 7's list has each app by itself, and Vista's.
     #[test]
     fn windows_7s_list_is_a_plain_one() -> Result<()> {
-        let t = Tried::new("7", of(Look::Windows7, StartMenu::Tile), false, 1.0)?;
-        assert_eq!((t.start.pinned, &t.start.pins[1].1[..]), (11, "Camera"));
-        t.look("list")
+        for (name, look) in [("7", Look::Windows7), ("vista", Look::WindowsVista)] {
+            let t = Tried::new(name, of(look, StartMenu::Tile), false, 1.0)?;
+            assert_eq!((t.start.pinned, &t.start.pins[1].1[..]), (11, "Camera"));
+            t.look("list")?;
+        }
+        Ok(())
     }
 }

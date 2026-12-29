@@ -36,7 +36,7 @@ impl Base {
     /// Under the edge of the screen: it comes up from there.
     pub fn new(engine: &Engine, painter: &Painter, screen: &Screen) -> Result<Base> {
         let px = |v: f32| (v * screen.scale).round();
-        let below = screen.turn(Shape { x: -px(PAST), y: screen.deep() + px(8.0), w: screen.long() + 2.0 * px(PAST), h: px(standing::high(false, true, screen.edge.stands()) + PAST), r: 0.0 });
+        let below = screen.turn(Shape { x: -px(PAST), y: screen.deep() + px(8.0), w: screen.long() + 2.0 * px(PAST), h: px(standing::high(None, true, screen.edge.stands()) + PAST), r: 0.0 });
         let ground = Glass::new(engine, screen, below, TINT)?.steady();
         let wash = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, WASH)?.hidden()?;
         ground.hold(wash.visual())?;

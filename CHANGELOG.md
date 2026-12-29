@@ -3,6 +3,12 @@
 What changes for the people who use lumbak, newest first. A release's notes are the lines added here
 since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
+## Unreleased
+
+### New
+
+- The Windows Vista look: a low bar of black glass, the round Start button standing out of it, a button with its title for each window, the small icons beside Start, and Vista's Start menu, clock, previews and Alt + Tab. Choose it in Settings, under Style.
+
 ## 2.2.0
 
 ### New

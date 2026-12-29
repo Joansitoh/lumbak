@@ -5,7 +5,7 @@
 //! height it is another panel that comes in its place.
 use super::frame7::{self, BAND, BANDS, BLACK, Foot, GREY, Hover, INSIDE, LINE, WORDS};
 use super::*;
-use lumbak_compose::{Coat, ball, shaded};
+use lumbak_compose::{ball, shaded};
 use lumbak_core::quick::{Mode, Tile};
 use lumbak_platform::status::{Battery, Network, NetworkKind};
 
@@ -97,9 +97,9 @@ impl Says {
         (self.wide(), self.head() + self.rows() + self.foot().0 + INSIDE)
     }
 
-    /// Its frame, with a band that high.
-    pub fn frame(&self) -> &'static Coat {
-        if matches!(self, Says::Network { .. }) { &skin::FRAME } else { &skin::FRAMES }
+    /// Whether its band is for two links.
+    pub fn two(&self) -> bool {
+        !matches!(self, Says::Network { .. })
     }
 
     /// Row `i` of those that choose, in all of it.
@@ -278,7 +278,7 @@ impl Bar {
         let (w, h) = says.size();
         let from = if panel == Panel::Network { self.network_sign() } else { self.power_sign() };
         let at = self.over_sign(from, (self.px(w), self.px(h)), self.above());
-        let body = self.rise7(painter, at, says.frame())?;
+        let body = self.rise7(painter, at, self.glazed(says.two()))?;
         let rows = Rows::new(painter, self.screen.scale, says, &body)?;
         body.come(0.0)?;
         if let Some(old) = was {

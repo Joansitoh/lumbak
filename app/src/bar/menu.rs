@@ -52,6 +52,8 @@ pub enum Act {
     Unpin,
     /// Start the app: another window of it, or the first.
     New,
+    /// To that window, of those that are in one button.
+    Window(isize),
     Minimize,
     Close,
     /// Cut its processes, with nothing asked of them: what was not saved is lost.
@@ -117,6 +119,8 @@ pub struct About<'a> {
 pub enum Of<'a> {
     /// An app or a folder, and whether it is pinned.
     App(&'a Button, bool),
+    /// The windows that are in one button of Windows Vista's bar.
+    Windows(&'a Button),
     Widget(Widget),
     /// A thing of the Start menu.
     Thing(offers::Thing),
@@ -149,6 +153,7 @@ fn groups(of: Option<Of>, locked: bool, end: bool) -> Vec<Vec<Item>> {
     };
     let (b, pinned) = match of {
         Of::App(b, pinned) => (b, pinned),
+        Of::Windows(b) => return vec![b.windows.iter().map(|w| Item { act: Act::Window(w.hwnd), sign: "", name: (&w.title[..]).into(), able: true }).collect()],
         Of::Widget(widget) => return vec![
             vec![item(Act::Configure(widget), "\u{E713}", crate::say("Configure…", "Configurar…"), true)],
             vec![item(Act::Hide(widget), "\u{ED1A}", crate::say("Hide", "Ocultar"), true)],
@@ -408,6 +413,8 @@ impl Bar {
         let (along, deep) = self.screen.point((x, y));
         let along = about.filter(|a| matches!(a.of, Of::App(..))).map_or(along, |a| self.middle(a.on));
         let (long, high) = self.pair((w, h));
+        // (A list of windows begins where their button does.)
+        let along = about.filter(|a| matches!(a.of, Of::Windows(_))).and_then(|a| self.span(a.on)).map_or(along, |at| at.x + long / 2.0);
         let corner = place((long, high), (along, deep), self.screen.lay(apps).y - self.above(), (self.screen.long(), self.screen.deep()), if self.aero() { px(AIR) } else { self.round(AIR) });
         let at = self.screen.turn(Shape { x: corner.0, y: corner.1, w: long, h: high, r: round });
         let from = if self.flat() { self.low(at, flat::UP_LITTLE) } else { self.screen.turn(Shape { x: along - px(SLOT / 2.0), y: deep - px(12.0), w: px(SLOT), h: px(24.0), r: px(12.0) }) };

@@ -108,7 +108,7 @@ A carousel, live pictures, icons or a list. Type to find a window; Delete or its
 
 ### The look you like
 
-Islands and Base are lumbak's own. Windows 10, 8.1 and 7 come with their own Start menu, tray and panels.
+Islands and Base are lumbak's own. Windows 10, 8.1, 7 and Vista come with their own Start menu, tray and panels.
 Your color, your accent, your corners, and glass or **liquid glass**: its edges bend what is behind,
 split its colors and glow with them.
 

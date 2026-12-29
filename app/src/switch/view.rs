@@ -1925,6 +1925,7 @@ mod tests {
             ("left", (1920, 1080), settings(Look::Islands, Edge::Left, false), 2),
             ("windows10", (1920, 1080), settings(Look::Windows10, Edge::Bottom, false), 1),
             ("windows7", (1920, 1080), settings(Look::Windows7, Edge::Bottom, false), 1),
+            ("vista", (1920, 1080), settings(Look::WindowsVista, Edge::Bottom, false), 1),
             ("upright", (1080, 1920), settings(Look::Islands, Edge::Bottom, false), 1),
             ("small", (1366, 768), settings(Look::Islands, Edge::Bottom, false), 0),
             ("wide", (3440, 1440), settings(Look::Islands, Edge::Bottom, false), 1),

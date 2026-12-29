@@ -38,8 +38,8 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 
 | Option | Values | Why people differ |
 |---|---|---|
-| Look | Islands · Base · Windows 10 · Windows 8.1 · Windows 7 | The point of the program. Islands and Base are ours; Base is one bar against the edge. (Windows 11 is still in the file's values but not offered: the owner named the other three) |
-| Position | Bottom · Top · Left · Right | Habit, and how wide screens are: at a side the bar takes room there is plenty of. The same on every monitor. For now a flat look (Windows 10, Windows 7) has only the first two. It is one layout, turned (`ARCHITECTURE.md`, "At the other edges"). The owner asked for the sides |
+| Look | Islands · Base · Windows 10 · Windows 8.1 · Windows 7 · Windows Vista | The point of the program. Islands and Base are ours; Base is one bar against the edge. (Windows 11 is still in the file's values but not offered: the owner named the other three) |
+| Position | Bottom · Top · Left · Right | Habit, and how wide screens are: at a side the bar takes room there is plenty of. The same on every monitor. For now a flat look (Windows 10, 8.1, 7, Vista) has only the first two. It is one layout, turned (`ARCHITECTURE.md`, "At the other edges"). The owner asked for the sides |
 | Hide automatically | Off · On | Small screens against always-visible. Never over a full-screen app, as in Windows: no second option for it |
 | Screens | All · Only the main one | Second monitors used for games or video |
 | Each monitor's own windows (`apps_by_monitor`) | Off · On | A monitor for each task, or one desk of several monitors. The pins and the folders are on every bar; asleep with only the main one's. The owner asked for it |
@@ -141,14 +141,15 @@ Past the ceiling of ten: the owner asked for each monitor's own windows, what a 
 | **Windows 10** | none | Square, flat, accent line under open apps, Start at the left, wide tray, "show desktop" sliver |
 | **Windows 8.1** | none | The bar in the accent, see-through and not blurred; a plate under open apps, Start at the left, "show desktop" zone; the charms if they come back |
 | **Windows 7** | none | Aero glass, button with glow, the orb, classic tray, "show desktop" button |
+| **Windows Vista** | none | 30 high, black glass, the orb out of its top; a button with a title for each window, small icons beside the orb, the time in one line |
 | **Islands** | Glass: blur · liquid; its colour and how much of it | Separate pills, centred, floating, a pill grows into its panel |
 | **Base** | none: it has all of Islands' | One bar of the same glass against its edge, 40 px high, square; the apps in the middle and the rest at its two ends, in the user's order; a panel comes out over its part |
 
-In Windows' looks (10, 8.1 and 7) what is only of ours (Islands and Base) is not read, and is asleep in the settings window: the glass, its colour and how much of it (not even shown), the corners,
+In Windows' looks (10, 8.1, 7 and Vista) what is only of ours (Islands and Base) is not read, and is asleep in the settings window: the glass, its colour and how much of it (not even shown), the corners,
 what a bar that doesn't fit does, all of the main pill (there is none: Windows' banners stay), the order of the parts, a mark for each window (its line says one or
 several), the date (always there), where the calendar is (their clocks have their own), the clock joined with the tray (not even shown) and all of the Start menu's (its button opens a menu of its own whatever `start_menu` and its own options say).
 The sound, the clock and the notifications open lumbak's own as Windows 10 had them (Windows 7's look has a volume, a clock and hidden icons of its own; the signs of the network and the
-battery open theirs, the flag the notifications, and the orb a Start menu of two columns: [WINDOWS7.md](WINDOWS7.md); 8.1's has a volume,
+battery open theirs, the flag the notifications, and the orb a Start menu of two columns: [WINDOWS7.md](WINDOWS7.md); Vista's has the same in its own skin: [VISTA.md](VISTA.md); 8.1's has a volume,
 a clock and a pane with six tiles of its own, which don't follow the tiles chosen for the quick settings; its Start is all of the screen but the bar, with the same pins as tiles: [WINDOWS81.md](WINDOWS81.md)). A page with nothing awake says why in a line.
 
 v1's other templates (mac-dock, liquid, focus, code, studio, neon, synthwave, arena, stealth...) are not looks of v2

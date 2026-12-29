@@ -94,7 +94,7 @@ impl Drops {
                 }
                 // (The previews of the app it is over stay, and for a while those of the one it comes from.)
                 let shown = room.bars[i].peeked().map(|p| (p.0, p.1.is_empty()));
-                let over = room.bars[i].held_over(at, pins).map(On::App);
+                let over = under(&room.bars[i], at, pins);
                 if shown.is_some_and(|(of, name)| name || over.is_some() && room.bars[i].hit(at.0, at.1) != Some(of)) {
                     room.bars[i].peek(room.engine, room.painter, None, &[])?;
                 }
@@ -106,7 +106,7 @@ impl Drops {
                 if pins && (room.apps.coming || room.bars[i].held_over(at, true).is_none()) {
                     make_room(room, i, at)?;
                 }
-                self.hold(room.bars[i].held_over(at, pins).map(|app| (window, On::App(app))));
+                self.hold(under(&room.bars[i], at, pins).map(|on| (window, on)));
                 room.bars[i].point(Some(at))
             }
             Drag::Leave => {
@@ -165,7 +165,7 @@ impl Drops {
             On::App(app) => {
                 let Some(n) = room.apps.on(i).iter().position(|b| b.app == app) else { return Ok(()) };
                 let button = &room.apps.on(i)[n];
-                if button.windows.len() > 1 {
+                if button.windows.len() > 1 && !room.bars[i].titled() {
                     let windows: Vec<(isize, &str)> = button.windows.iter().map(|w| (w.hwnd, &w.title[..])).collect();
                     return room.bars[i].peek(room.engine, room.painter, Some((Hit::App(n), "")), &windows);
                 }
@@ -206,6 +206,11 @@ impl Drops {
 }
 
 /// There is a place on every bar for what is at that point of bar `i`, the nearest one to it there.
+/// What is under what is dragged, for it to wait for: an app, or its window if that has a button.
+fn under(bar: &Bar, at: (f32, f32), pins: bool) -> Option<On> {
+    bar.held_over(at, pins).map(|app| bar.window_at(at).map_or(On::App(app), On::Window))
+}
+
 fn make_room(room: &mut Room, i: usize, (x, y): (f32, f32)) -> Result<()> {
     if !room.apps.coming {
         let (near, last) = (room.bars[i].place_at((x, y)), room.bars[i].last_in_sight());
@@ -389,6 +394,7 @@ mod tests {
     /// (The first ones are lent to other apps by the test of `folders`, which may run beside these.)
     const FIRST: isize = 1000;
 
+    /// (Not Windows Vista's, whose windows aren't in the pins' places: it has its own test.)
     fn everywhere(test: impl Fn(Look, Edge, &str) -> Result<()>) {
         for look in [Look::Islands, Look::Base, Look::Windows10, Look::Windows81, Look::Windows7] {
             for edge in [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right] {
@@ -449,6 +455,33 @@ mod tests {
             }
             Ok(())
         });
+    }
+
+    /// On Windows Vista's bar the place is among the small icons, and a window's button is for that window.
+    #[test]
+    fn with_a_button_for_each_window_it_waits_for_the_one_it_is_over() -> Result<()> {
+        let mut t = Table::new(Look::WindowsVista, Edge::Bottom, 5)?;
+        t.apps.bars = vec![t.trial.bar.screen.input().0 as isize];
+        t.open(&[1, 3])?;
+        let app = t.pins.pins[1].clone();
+        let more = wins::Win { hwnd: FIRST + 50, title: String::new(), app: app.clone(), minimized: false };
+        t.apps.all.iter_mut().find(|b| b.app == app).unwrap().windows.push(more);
+        t.with(|_, room| room.refold())?;
+        // (0, 2 and 4 with no window; then the two of 1, and 3's.)
+        let places = t.apps_at();
+        assert_eq!(places.len(), 6);
+        for (n, window) in [(3, FIRST + 1), (4, FIRST + 50), (5, FIRST + 3)] {
+            t.hold(places[n], false)?;
+            assert!(matches!(t.drops.over, Some((_, On::Window(on))) if on == window), "{n}");
+        }
+        assert!(t.bring());
+        t.drag(Drag::Leave)?;
+        t.hold(places[1], true)?;
+        let (x, y) = t.point(places[1]);
+        t.drag(Drag::Drop { x, y, things: Vec::new() })?;
+        t.with(|drops, room| drops.hear(Word::Are(vec![NEW.into()]), room))?;
+        assert_eq!(t.names(), "0 1 new 2 3 4");
+        Ok(())
     }
 
     /// Of an app with several windows, held over it, the previews come; and held over one of those, that window.

@@ -107,7 +107,7 @@ fn pictures(scale: f32, percent: u32) -> Result<()> {
                 looked_at(&t, &format!("mark-{percent}-unfolded-{look:?}"))?;
             }
         }
-        for look in [Look::Windows10, Look::Windows81, Look::Windows7] {
+        for look in [Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
             let mut t = Seen::on(Settings { look, ..Settings::default() }, scale, SCREEN)?;
             let notes = held(senders, apart);
             t.bar.open(Some(Panel::Notes))?;

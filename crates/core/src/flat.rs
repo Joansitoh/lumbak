@@ -3,6 +3,7 @@
 //! another is in its [`Measures`].
 
 use crate::settings::Widget;
+use crate::titles::Lane;
 
 pub const WIDGETS: usize = Widget::ALL.len();
 /// A button of the bar, and from the left of one to the next.
@@ -14,12 +15,15 @@ pub const CELL: f32 = 24.0;
 pub const BESIDE: f32 = 7.0;
 /// Between the notifications button and the desktop's strip, and the strip: a line of 1 px and the rest of it.
 const BEFORE: f32 = 4.0;
+const HIGH: f32 = 40.0;
 pub const STRIP: f32 = 5.0;
 /// The column of the two arrows that go from one row of apps to another: as wide as a scroll bar.
 const ARROWS: f32 = 17.0;
 /// The sizes along the bar that a look has of its own, at 100 %: the ones above are Windows 10's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Measures {
+    /// How high the bar is.
+    pub high: f32,
     /// Start's button, which is at the left edge; and from there to the first app's.
     pub start: f32,
     pub first: f32,
@@ -34,14 +38,43 @@ pub struct Measures {
     /// Between what is before the desktop's strip and it; and the strip.
     pub before: f32,
     pub strip: f32,
+    /// How an app's window has a button with its title, if it has.
+    pub titles: Option<Titles>,
+}
+
+/// Of a look whose windows have a button each, with its title: `button` is then how wide one is at the most, and `every` from it to
+/// the next.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Titles {
+    /// From one of the small icons beside Start to the next, how many of them are the bar's own, and from the last to the first window.
+    pub quick: f32,
+    pub own: usize,
+    pub gap: f32,
+    /// How narrow a window's button gets, before those of an app are one, and after that before there are more rows.
+    pub least: f32,
 }
 
 impl Measures {
-    pub const WINDOWS10: Measures = Measures { start: BUTTON, first: EVERY, button: BUTTON, every: EVERY, cell: CELL, beside: BESIDE, notes: BUTTON, flag: false, before: BEFORE, strip: STRIP };
+    pub const WINDOWS10: Measures = Measures { high: HIGH, titles: None, start: BUTTON, first: EVERY, button: BUTTON, every: EVERY, cell: CELL, beside: BESIDE, notes: BUTTON, flag: false, before: BEFORE, strip: STRIP };
     /// Windows 8.1's (docs/WINDOWS81.md).
-    pub const WINDOWS81: Measures = Measures { start: 50.0, first: 51.0, button: 60.0, every: 62.0, cell: CELL, beside: 6.0, notes: CELL, flag: true, before: 0.0, strip: 8.0 };
+    pub const WINDOWS81: Measures = Measures { high: HIGH, titles: None, start: 50.0, first: 51.0, button: 60.0, every: 62.0, cell: CELL, beside: 6.0, notes: CELL, flag: true, before: 0.0, strip: 8.0 };
     /// Windows 7's (docs/WINDOWS7.md).
-    pub const WINDOWS7: Measures = Measures { start: 54.0, first: 59.0, button: 60.0, every: 62.0, cell: CELL, beside: BESIDE, notes: CELL, flag: true, before: 0.0, strip: 15.0 };
+    pub const WINDOWS7: Measures = Measures { high: HIGH, titles: None, start: 54.0, first: 59.0, button: 60.0, every: 62.0, cell: CELL, beside: BESIDE, notes: CELL, flag: true, before: 0.0, strip: 15.0 };
+    /// Windows Vista's (docs/VISTA.md).
+    pub const VISTA: Measures = Measures {
+        high: 30.0,
+        titles: Some(Titles { quick: 23.0, own: 2, gap: 10.0, least: 68.0 }),
+        start: 60.0,
+        first: 62.0,
+        button: 158.0,
+        every: 160.0,
+        cell: 20.0,
+        beside: 8.0,
+        notes: 20.0,
+        flag: true,
+        before: 8.0,
+        strip: 0.0,
+    };
 
     /// The button of the app in place `n` of its row.
     pub fn app(&self, n: usize, scale: f32) -> Span {
@@ -68,11 +101,22 @@ impl Measures {
         // (The first of them is the one at the left.)
         let mut widgets = [Span::default(); WIDGETS];
         widgets.iter_mut().zip(p.widgets).rev().for_each(|(place, w)| *place = take(w));
-        let (first, every) = (px(self.first), px(self.every));
-        let (each, rows) = rows(p.apps, every, widgets[0].x - first, px(ARROWS));
-        let apps = Span { x: first, w: every * p.apps.min(each) as f32 };
+        let own = Span { x: px(self.first), w: self.titles.map_or(0.0, |t| px(t.quick) * t.own as f32) };
+        let (first, every) = (own.end(), px(self.every));
+        let room = widgets[0].x - first;
+        let lane = match self.titles {
+            Some(titles) => Lane::titled(&titles, p, first, room, (px(self.button), every), px(ARROWS)),
+            None => Lane { x: first, quick: 0, step: every, gap: 0.0, button: px(self.button), every, each: rows(p.apps, every, room, px(ARROWS)).0 },
+        };
+        let rows = p.apps.div_ceil(lane.each).max(1);
+        let apps = Span { x: first, w: lane.long(p.apps) };
         let arrows = take(if rows > 1 { px(ARROWS) } else { 0.0 });
-        Row { start: Span { x: 0.0, w: px(self.start) }, apps, each, rows, arrows, widgets, tray, signs, clock, notes, strip }
+        Row { start: Span { x: 0.0, w: px(self.start) }, own, apps, lane, each: lane.each, rows, room, arrows, widgets, tray, signs, clock, notes, strip }
+    }
+
+    /// How many windows have a button each in that room, with so many small icons before them.
+    pub fn fits(&self, room: f32, quick: usize, scale: f32) -> usize {
+        self.titles.map_or(usize::MAX, |t| ((room - px(t.quick, scale) * quick as f32 - px(t.gap, scale)) / px(t.least + self.every - self.button, scale)).max(0.0) as usize)
     }
 }
 
@@ -106,6 +150,8 @@ pub struct Parts {
     pub width: f32,
     pub scale: f32,
     pub apps: usize,
+    /// How many of them, the first ones, are small icons and no window's button. (Only of a look with titles.)
+    pub quick: usize,
     /// How wide each widget is, px, in the order of `Widget::ALL`: 0 if it isn't there.
     pub widgets: [f32; WIDGETS],
     /// How many cells of the tray show, its arrow among them, and how many system signs.
@@ -122,9 +168,14 @@ pub struct Parts {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Row {
     pub start: Span,
-    /// The apps' buttons of one row ([`app`] says where each is), how many go in it, and how many rows there are: those
+    /// The bar's own small icons beside it.
+    pub own: Span,
+    /// The apps' buttons of one row (`lane` says where each is), how many go in it, and how many rows there are: those
     /// that don't fit go to the next one, and one row shows at a time. App `n` is in row `n / each`.
     pub apps: Span,
+    pub lane: Lane,
+    /// How much there is for them, without arrows.
+    pub room: f32,
     pub each: usize,
     pub rows: usize,
     /// The two arrows, one over the other: with more than one row.
@@ -137,7 +188,7 @@ pub struct Row {
     pub strip: Span,
 }
 
-fn px(v: f32, scale: f32) -> f32 {
+pub(crate) fn px(v: f32, scale: f32) -> f32 {
     (v * scale).round()
 }
 
@@ -205,7 +256,7 @@ pub fn under(windows: usize, wide: bool, scale: f32) -> Under {
 mod tests {
     use super::*;
 
-    const MAIN: Parts = Parts { width: 1920.0, scale: 1.0, apps: 5, widgets: [0.0; WIDGETS], tray: 4, signs: 3, clock: 60.0, main: true };
+    const MAIN: Parts = Parts { width: 1920.0, scale: 1.0, apps: 5, quick: 0, widgets: [0.0; WIDGETS], tray: 4, signs: 3, clock: 60.0, main: true };
 
     fn span(x: f32, w: f32) -> Span {
         Span { x, w }
