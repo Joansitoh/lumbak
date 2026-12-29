@@ -986,8 +986,6 @@ A sessão é a do seu plugin para JetBrains ou Vim: o VS Code esconde a dele.
 Only Workspace, education and Code Assist accounts say their limits.
 Só as contas do Workspace, de educação e do Code Assist dizem os seus limites.
 
-Its sign-in lasts an hour, and only Antigravity renews it: open it to have new numbers.
-A sessão dele dura uma hora e só o Antigravity a renova: abra-o para ter dados novos.
 
 It takes an Admin key: the others can't see what is spent.
 É preciso uma chave de administrador: as outras não veem o gasto.
@@ -1091,8 +1089,8 @@ Nome (opcional), por exemplo Trabalho
 Its session on this PC is closed.
 A sua sessão neste PC é encerrada.
 
-The one on this PC: {who}
-A deste PC: {who}
+The one on this PC: {own}
+A deste PC: {own}
 
 Claude's app
 O app do Claude
@@ -1103,8 +1101,32 @@ O último que anotou neste PC, sem a hora de reinício.
 Another account
 Outra conta
 
-Another Claude account
-Outra conta do Claude
+Another {name} account
+Outra conta do {name}
+
+Sign in with Google
+Entrar com o Google
+
+Opening Google's page…
+Abrindo a página do Google…
+
+Sign in in your browser, and paste here the code it gives you.
+Entre pelo navegador e cole aqui o código que ele der.
+
+Checking the code…
+Conferindo o código…
+
+That code isn't that page's. Try again.
+Esse código não é o dessa página. Tente de novo.
+
+Google asks for your password on its own page: lumbak never sees it.
+A senha é pedida pelo Google na página dele: o lumbak nunca a vê.
+
+It needs Antigravity's official command line.
+É preciso a linha de comando oficial do Antigravity.
+
+Get it
+Instalar
 
 Sign in
 Entrar
@@ -1115,14 +1137,14 @@ Você entra nela pelo navegador.
 Finish in your browser. This updates by itself.
 Termine no navegador. Aqui se atualiza sozinho.
 
-Nobody signed in. You can try again.
-Ninguém entrou. Você pode tentar de novo.
+Nobody signed in. Try again.
+Ninguém entrou. Tente de novo.
 
-Claude Code couldn't start the sign-in. You can try again.
-O Claude Code não conseguiu começar. Você pode tentar de novo.
+{app} couldn't start the sign-in. Try again.
+O {app} não conseguiu começar. Tente de novo.
 
-Five minutes went by with nobody signed in. You can try again.
-Passaram cinco minutos sem ninguém entrar. Você pode tentar de novo.
+Five minutes went by with nobody signed in. Try again.
+Passaram cinco minutos sem ninguém entrar. Tente de novo.
 
 Claude Code is needed for it.
 É preciso o Claude Code.
@@ -2940,6 +2962,15 @@ Com o seu plano, pelo programa dela
 
 With a key, paid by use
 Com uma chave, paga pelo uso
+
+Looking which are connected…
+Vendo quais estão conectadas…
+
+I need an account of {name} signed in to from lumbak.
+Preciso de uma conta do {name} com a sessão aberta pelo lumbak.
+
+Sign in to it in Settings › AI accounts.
+Entre nela em Configurações › Contas de IA.
 
 On this PC
 Neste PC

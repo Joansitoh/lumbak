@@ -1,8 +1,10 @@
 //! Who thinks for Lumbi, on a worker of its own: by a provider's API with the person's key, or by the program of the
-//! provider's that is signed in on this PC, run as its makers let others run it. The key goes to that provider alone, and the
-//! sign-in of a program is never looked at. **Letting go of a [`Brain`] ends it**: what was being asked is dropped, and the
+//! provider's that is signed in on this PC, run as its makers let others run it. The key goes to that provider alone, and of the
+//! sign-in of a program only whether there is one is looked at. Antigravity's is run only for an account that was signed in to
+//! from here, in its own home (`crate::antigravity`). **Letting go of a [`Brain`] ends it**: what was being asked is dropped, and the
 //! program and all it started are gone.
-use crate::{http::Fail, stream, vault};
+use crate::{ai, antigravity, http::Fail, stream, vault};
+use lumbak_core::ai::{Ai, Fail as Not};
 use lumbak_core::lumbi::guest::{self, Guest, Request, Server, Why};
 use lumbak_core::lumbi::wire::{self, Outcome, Talk};
 use lumbak_core::lumbi::{Form, Maker, Speaks, Way};
@@ -113,20 +115,20 @@ impl Brain {
             let came = match maker.way {
                 Way::Api(..) => api(maker, &model, &effort, brief, sees, order, &own, &say, &tool, &stream::ask, || vault::key(maker.id)),
                 Way::Program(speaks, exe, args) => match (find(exe), std::env::current_exe()) {
-                    (Some(exe), Ok(us)) => {
+                    (Some(exe), Ok(us)) => signed(maker).and_then(|home| {
                         let run = |effort: &str| {
                             // (One of the protocol's is told as it starts, and not by it.)
                             let level = format!("--effort={effort}");
                             let mut args = args.to_vec();
                             if maker.id == "copilot" && !effort.is_empty() { args.push(&level); }
-                            program(speaks, &exe, &args, &us, &model, effort, &brief, sees, order.as_deref(), &own, &say, tool.clone())
+                            program(speaks, (&exe, home.as_deref()), &args, &us, &model, effort, &brief, sees, order.as_deref(), &own, &say, tool.clone())
                         };
                         match run(&effort) {
                             // (Before a word of it: it may not take that much thinking, with that model.)
                             Err(Trouble::Broken | Trouble::NoModel) if !effort.is_empty() && own.live() && !began.load(Ordering::Acquire) => run(""),
                             came => came,
                         }
-                    }
+                    }),
                     _ => Err(Trouble::NoProgram),
                 },
             };
@@ -200,9 +202,19 @@ fn api(maker: &Maker, model: &str, effort: &str, brief: String, sees: bool, orde
 pub fn find(exe: &str) -> Option<PathBuf> {
     let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
     // (Where some put themselves, and a `PATH` read before they were installed doesn't say.)
-    let more = home.iter().flat_map(|h| [h.join(r".local\bin"), h.join(r"AppData\Roaming\npm")]);
+    let more = home.iter().flat_map(|h| [h.join(r".local\bin"), h.join(r"AppData\Roaming\npm"), h.join(r"AppData\Local\agy\bin")]);
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path).chain(more).filter(|d| d.is_absolute()).flat_map(|d| [d.join(format!("{exe}.exe")), d.join(format!("{exe}.cmd"))]).find(|p| p.is_file())
+}
+
+/// Somebody is signed in to it, as far as can be known without running it; and the home it must have, if it isn't the person's own.
+fn signed(maker: &Maker) -> Result<Option<PathBuf>, Trouble> {
+    match maker.signs() {
+        Some(Ai::ANTIGRAVITY) => antigravity::for_lumbi().map(Some).ok_or(Trouble::SignedOut),
+        // (To know it of Claude's it would have to be run, and it says it itself.)
+        Some(of) if !of.is_claude() && ai::signed(of).1 == Some(Not::SignedOut) => Err(Trouble::SignedOut),
+        _ => Ok(None),
+    }
 }
 
 /// The longest line heard of it.
@@ -227,7 +239,7 @@ pub(crate) fn start(command: &mut Command, halt: &Halt) -> Option<Child> {
 }
 
 #[expect(clippy::too_many_arguments, reason = "one call, and what its test makes up")]
-fn program(speaks: Speaks, exe: &Path, own: &[&str], us: &Path, model: &str, effort: &str, brief: &str, sees: bool, order: Option<&str>, halt: &Arc<Halt>, say: &dyn Fn(Word), tool: impl Fn(String, String) -> Option<Outcome> + Send + 'static) -> Result<(), Trouble> {
+fn program(speaks: Speaks, (exe, home): (&Path, Option<&Path>), own: &[&str], us: &Path, model: &str, effort: &str, brief: &str, sees: bool, order: Option<&str>, halt: &Arc<Halt>, say: &dyn Fn(Word), tool: impl Fn(String, String) -> Option<Outcome> + Send + 'static) -> Result<(), Trouble> {
     // (An empty folder: what these read of the one they are in isn't anybody's.)
     let folder = std::env::temp_dir().join("lumbak-lumbi");
     std::fs::create_dir_all(&folder).map_err(|_| Trouble::Broken)?;
@@ -243,6 +255,7 @@ fn program(speaks: Speaks, exe: &Path, own: &[&str], us: &Path, model: &str, eff
     let talk = || {
         let mut command = Command::new(exe);
         command.args(&launch.args).current_dir(&folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW.0);
+        if home.is_some_and(|home| !antigravity::dress(&mut command, home)) { return Err(Trouble::Broken) }
         let mut child = start(&mut command, halt).ok_or(Trouble::NoProgram)?;
         let (mut to, from) = (child.stdin.take(), child.stdout.take().ok_or(Trouble::Broken)?);
         let mut tell = |text: &str, last: bool| {
@@ -425,12 +438,12 @@ Start-Sleep 60
         let us = std::env::current_exe().unwrap();
         let halt = Arc::new(Halt::new().unwrap());
         let (all, say) = words();
-        let came = program(Speaks::Acp, shell, &args, &us, "", "", "BRIEF", false, Some("mute"), &halt, &say, asks(say.clone()));
+        let came = program(Speaks::Acp, (shell, None), &args, &us, "", "", "BRIEF", false, Some("mute"), &halt, &say, asks(say.clone()));
         assert_eq!((came, all.lock().unwrap().join("|")), (Ok(()), r#"order {"text":"mute"}|Done."#.to_string()));
 
         // One that goes on with something of its own, and asks for no leave.
         let halt = Arc::new(Halt::new().unwrap());
-        assert_eq!(program(Speaks::Acp, shell, &args, &us, "", "", "", false, Some("itself"), &halt, &|_| {}, |_, _| None), Err(Trouble::Itself));
+        assert_eq!(program(Speaks::Acp, (shell, None), &args, &us, "", "", "", false, Some("itself"), &halt, &|_| {}, |_, _| None), Err(Trouble::Itself));
 
         let halt = Arc::new(Halt::new().unwrap());
         let (all, say) = words();
@@ -442,10 +455,17 @@ Start-Sleep 60
             *at.lock().unwrap() = Some(Instant::now());
             stopper.stop();
         };
-        let came = program(Speaks::Acp, shell, &args, &us, "", "", "", false, Some("forever"), &halt, &stop, |_, _| None);
+        let came = program(Speaks::Acp, (shell, None), &args, &us, "", "", "", false, Some("forever"), &halt, &stop, |_, _| None);
         let took = stopped.lock().unwrap().unwrap().elapsed();
         _ = std::fs::remove_file(&script);
         assert!(came.is_err() && *all.lock().unwrap() == ["here"] && took < Duration::from_millis(100), "{took:?}");
+    }
+
+    /// With no account of lumbak's to go by, Antigravity's program isn't run: it would be by the person's own.
+    #[test]
+    fn antigravity_goes_only_by_an_account_of_lumbaks() {
+        assert_eq!(signed(Maker::of("antigravity").unwrap()), Err(Trouble::SignedOut));
+        assert_eq!(["claude_cli", "copilot", "opencode_go"].map(|id| signed(Maker::of(id).unwrap())), [const { Ok(None) }; 3]);
     }
 
     /// Who wasn't started by the job gets nothing by the pipe, whatever name they come by.

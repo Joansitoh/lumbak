@@ -1,8 +1,10 @@
-//! Who thinks for Lumbi, for the settings: whether its key or its program is there, and the models it has. Looked at only
-//! when the person opens that card or chooses it; and in a run that is tried all of it is made up. And the microphones there
+//! Who thinks for Lumbi, for the settings: which of them are connected, and the models the chosen one has. Looked at only
+//! when the person opens that page or chooses one; and in a run that is tried all of it is made up. And the microphones there
 //! are to hear the person by.
+use lumbak_core::ai::{Ai, Fail};
 use lumbak_core::lumbi::live::SCRIBES;
-use lumbak_core::lumbi::{Maker, Speaks, Way, wire};
+use lumbak_core::lumbi::{MAKERS, Maker, Speaks, Way, wire};
+use lumbak_core::settings::Settings;
 use lumbak_platform::brain::{self, Brain, Trouble, Word};
 use lumbak_platform::live::{self, Missing};
 use lumbak_platform::{outputs, vault};
@@ -23,25 +25,87 @@ struct Ears { microphones: Vec<Named>, keys: Vec<&'static str>, windows: Option<
 /// Those, once somebody wanted to know; and whether they are others than those that were told.
 static HEARD_BY: Mutex<(Option<Ears>, bool)> = Mutex::new((None, false));
 
+/// Those whose program is on this PC, or whose key there is, once somebody has looked; and whether they are others than those
+/// that were told.
+static THERE: Mutex<(Option<Vec<&'static str>>, bool)> = Mutex::new((None, false));
+
 fn found() -> MutexGuard<'static, Option<Found>> { FOUND.lock().unwrap_or_else(PoisonError::into_inner) }
 fn heard_by() -> MutexGuard<'static, (Option<Ears>, bool)> { HEARD_BY.lock().unwrap_or_else(PoisonError::into_inner) }
 
-/// What it needs is there: its program, or its key.
-pub fn there(maker: &Maker) -> bool {
-    match maker.way {
-        _ if maker.local() || !crate::ai::real() => maker.page().is_none(),
-        Way::Program(_, exe, _) => brain::find(exe).is_some(),
-        Way::Api(..) => vault::key(maker.id).is_some(),
+/// (Where nobody is asked every program is there, and no key but those that are given.)
+fn there() -> MutexGuard<'static, (Option<Vec<&'static str>>, bool)> {
+    let mut there = THERE.lock().unwrap_or_else(PoisonError::into_inner);
+    if !crate::ai::real() { there.0.get_or_insert_with(|| MAKERS.iter().filter(|m| m.program()).map(|m| m.id).collect()); }
+    there
+}
+
+/// Whether one can think for Lumbi, as far as is known.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Stands {
+    Looking,
+    Ready,
+    /// It isn't connected, and that is what it lacks.
+    Lacks(Trouble),
+}
+
+/// By its key; or by its program and, where the AI accounts know of that program's sign-in, by that. (One that runs on this PC needs
+/// nothing.)
+pub fn stands(maker: &Maker, chosen: &Settings) -> Stands {
+    let has = there().0.as_ref().map(|all| all.contains(&maker.id));
+    match (has, maker.signs()) {
+        _ if maker.local() => Stands::Ready,
+        (None, _) => Stands::Looking,
+        (Some(false), _) => Stands::Lacks(if maker.program() { Trouble::NoProgram } else { Trouble::NoKey }),
+        (_, None) => Stands::Ready,
+        (_, Some(of)) => match account(of, chosen).map(crate::ai::known) {
+            None => Stands::Lacks(Trouble::SignedOut),
+            Some(None) => Stands::Looking,
+            // (Of any other failure it can be asked again, and most renew their sign-in by themselves.)
+            Some(Some(known)) if known.fail == Some(Fail::SignedOut) => Stands::Lacks(Trouble::SignedOut),
+            Some(Some(_)) => Stands::Ready,
+        },
     }
 }
 
+/// The account it goes by: its program's own; but of Antigravity's one of lumbak's, the first of the person's.
+fn account(of: Ai, chosen: &Settings) -> Option<Ai> {
+    if of == Ai::ANTIGRAVITY { chosen.ai_providers.iter().copied().find(|ai| ai.ours() && ai.first() == of) } else { Some(of) }
+}
+
+/// Nobody has looked yet at which are connected.
+pub fn unknown() -> bool { there().0.is_none() }
+
+/// See which are connected, off this thread. `tell` is told when that is known.
+pub fn look_around(chosen: &Settings, tell: fn()) {
+    crate::ai::look(MAKERS.iter().filter_map(Maker::signs).filter_map(|of| account(of, chosen)).collect(), || crate::post(crate::WM_AI));
+    if !crate::ai::real() { return }
+    _ = std::thread::Builder::new().spawn(move || {
+        let now = MAKERS.iter().filter(|maker| match maker.way {
+            _ if maker.local() => false,
+            Way::Program(_, exe, _) => brain::find(exe).is_some(),
+            Way::Api(..) => vault::key(maker.id).is_some(),
+        }).map(|maker| maker.id).collect();
+        let mut had = there();
+        if had.0.as_ref() != Some(&now) {
+            *had = (Some(now), true);
+            tell();
+        }
+    });
+}
+
 /// Its key is kept in Windows' vault. False if it wouldn't.
-pub fn keep(maker: &Maker, key: &str) -> bool { !crate::ai::real() || vault::keep(maker.id, key).is_ok() }
+pub fn keep(maker: &Maker, key: &str) -> bool {
+    let kept = !crate::ai::real() || vault::keep(maker.id, key).is_ok();
+    if kept && let Some(all) = there().0.as_mut().filter(|all| !all.contains(&maker.id)) { all.push(maker.id); }
+    kept
+}
 
 /// Its key goes, unless it is the AI widget's too.
 pub fn forget(maker: &Maker, shared: bool) {
     *found() = None;
-    if crate::ai::real() && !shared && maker.page().is_some() { _ = vault::forget(maker.id); }
+    if shared || maker.page().is_none() { return }
+    if crate::ai::real() { _ = vault::forget(maker.id); }
+    if let Some(all) = there().0.as_mut() { all.retain(|id| *id != maker.id); }
 }
 
 /// Ask it which models it has, and how much that one can think, if it wasn't. `tell` is told when that is known.
@@ -101,7 +165,7 @@ pub fn hearers() -> Option<(Vec<&'static str>, Option<Missing>)> {
 
 /// It left word. True if there is something to tell.
 pub fn came() -> bool {
-    let mut any = std::mem::take(&mut heard_by().1);
+    let mut any = std::mem::take(&mut heard_by().1) | std::mem::take(&mut there().1);
     let mut all = found();
     let Some(Found { asking, models, levels, .. }) = &mut *all else { return any };
     while let Some(word) = asking.as_ref().and_then(Brain::heard) {
@@ -153,6 +217,9 @@ fn told(why: Trouble, maker: &Maker) -> (String, String) {
     let another = || say("Try again, or choose another AI or model in Settings › Lumbi.".into(), "Vuelve a probar, o elige otra IA u otro modelo en Ajustes › Lumbi.".into());
     let other = || say("Choose another in Settings › Lumbi.".into(), "Elige otro en Ajustes › Lumbi.".into());
     match why {
+        // (Its program is never run for the account it has by itself.)
+        Trouble::SignedOut if maker.signs() == Some(Ai::ANTIGRAVITY) => (say(format!("I need an account of {name} signed in to from lumbak."), format!("Necesito una cuenta de {name} con la sesión iniciada desde lumbak.")),
+            say("Sign in to it in Settings › AI accounts.".into(), "Inicia sesión en Ajustes › Cuentas de IA.".into())),
         Trouble::NoKey => (say(format!("{name} has no key."), format!("{name} no tiene clave.")), say("Give it one in Settings › Lumbi.".into(), "Dásela en Ajustes › Lumbi.".into())),
         Trouble::BadKey => (say(format!("{name} doesn't accept its key, or that model isn't for it."), format!("{name} no acepta su clave, o ese modelo no entra con ella.")),
             say("Change either in Settings › Lumbi.".into(), "Cambia una u otro en Ajustes › Lumbi.".into())),

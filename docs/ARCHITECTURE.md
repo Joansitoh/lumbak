@@ -577,8 +577,12 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
 - *What it doesn't understand is for the AI the person chose*, and for nobody if they chose none. `core::lumbi::makers` is the list: the AI widget's own, and how
   each is talked to. By an **API**, in one of three forms (`core::lumbi::wire`), read as it comes by WinHTTP's asynchronous way (`platform::stream`): HTTPS only, but
   for this PC; no redirect followed; the key from Windows' vault to that provider alone. By **its own program** (`core::lumbi::guest`), as its makers let others run it:
-  what the Agent Client Protocol says, or the command line of the two that don't speak it. Its sign-in is never looked at, what is asked goes by its input and
-  never on a command line, and with nothing of its own allowed: what it asks leave for is refused.
+  what the Agent Client Protocol says, or the command line of the two that don't speak it. What is asked goes by its input and
+  never on a command line, and with nothing of its own allowed: what it asks leave for is refused. If the AI accounts know that nobody is signed in to it, it isn't run (`brain::signed`);
+  Antigravity's is run only for an account of lumbak's own, the first of the person's, in that account's home, and never for the one the PC has.
+- *Only who is connected can be chosen* (`crate::thinks::stands`): its program or its key is there, and where the AI accounts know of that very program's sign-in (`Maker::signs`), it is signed in to.
+  The programs and keys are looked for on a thread when the page comes (`look_around`). Of the other programs only that they are there is known: they say themselves if they aren't signed in to. One that
+  was chosen and isn't connected any more stays chosen; its row, and Lumbi when it is asked, say what it lacks and where to connect it.
 - *What such a program does by itself ends it; what it only wants to do doesn't.* By the Agent Client Protocol a call of its own that is announced may still be waiting for a leave, which
   is refused and its id kept. It is ended if a call goes on or ends well that wasn't refused, or that was; one that fails after our no is as it should be. If it says no more after
   a no, it is told once to use only our tools, and the second time it is ended. A call is ours by its server and its tool where it says them, or by the whole title: never by a part of one.
@@ -635,7 +639,7 @@ if at the pace of its window so far it ends before, when it runs out (v1's rule:
 every figure, ring and bar to what is left. One that isn't signed in is not told of; with none there is no pill, and its card says why. They are added in a page of the settings ("The AI accounts", below).
 
 - *An account is a provider and a number* (`core::ai::Ai`): "openrouter" is the first and "openrouter:2" the second, up to 9, in the settings
-  (`ai_providers`, `ai_panel`) as in Windows' vault. Only those that go by a key, and Claude, may have several (`Ai::several`; `Ai::free` is the first number
+  (`ai_providers`, `ai_panel`) as in Windows' vault. Only those that go by a key, and Claude and Antigravity (`Ai::signs_in`), may have several (`Ai::several`; `Ai::free` is the first number
   there is): where another program has the sign-in there is only that one. The user may call one by a name (`ai_names`, "id=name"), which goes after the
   provider's wherever it is told of (`Settings::ai_told`); without one, the second and on have their number while there is another of theirs.
 
@@ -656,8 +660,14 @@ every figure, ring and bar to what is left. One that isn't signed in is not told
   sign-in ends Claude Code and not the browser it opened. One that is taken away is signed out by the program and its folder deleted, following no link.
 - *Without Claude Code*, the first account's figures are the last that Claude's desktop app wrote down (`plan-usage-history.json`, the only file of it that is read):
   no reset times, and one older than its window is 0.
-- *Antigravity's sign-in* is in its command line's file or in the vault, where its app keeps it: the one that still goes is taken, and of two that are over the
+- *Antigravity's first account* is the PC's own, only read: its command line's file or the vault, where its app keeps it. The one that still goes is taken, and of two that are over the
   last that went, so that the numbers there are stay with their account. It lasts an hour and only Antigravity renews it; the next reading finds it renewed.
+- *Antigravity's others*, 2 to 9, are signed in to from lumbak (`platform::antigravity`), as Claude's are: its official command line does it, in a folder of ours, `<data>\antigravity\<n>`, and renews
+  it there by itself. Never without that folder as its whole home (`dress`: every variable by which it could find the person's own is changed or taken away) nor without being told to keep the sign-in in a file:
+  what it has in Windows' vault is the person's. If the folder can't be made the program isn't run, nor if its own file doesn't have the name of that order, as one of before it. It is run on a click on "Sign in with Google", and to ask what is used of such an account, no more than every
+  five minutes; never for the first. Signing in, it prints a page: only one of `https://accounts.google.com` is opened (`core::ai::antigravity_page`). The code that page gives is pasted here, goes to the
+  program's input and is wiped. The file it leaves is never opened: whether it is there is all that is looked at, so whose account it is isn't known and the row says "Signed in".
+  Taking one away deletes its folder, and doesn't run the program to sign out: nothing says that it would leave the vault alone. If the command line isn't there, its official page is offered: lumbak installs nothing.
 - *A limit is a part of 100 or an amount* (`Limit::unit`: dollars, yuan, tokens, credits). An amount has no ring, no bar and no pace: it is a line in the
   panel and a figure on the pill, whose room is that of its own figures. The pill tells it if the provider has no limit of the first kind.
 - *The logos* are v1's outlines, one line of SVG each, static. `core::svg` reads the line and `compose::logo` has Direct2D fill it at the size asked,
@@ -896,12 +906,12 @@ Another widget is another value of `settings::Widget`: the compiler then asks fo
 asleep: the bar's widget, the quick settings' tile and Lumbi use the same ones (`ai_providers`), and none has to be on. A row for each the user has: whose the sign-in
 is or how its key ends, or why it can't be asked (`crate::ai::known`, looked at off the loop when the page comes: nobody is asked), an arrow that takes it one place
 up, a cross, and, where there may be several of a provider (`Ai::several`), a pencil that turns its words into a line for the user's own name (Enter keeps it, Esc
-leaves it). One with a key, or a Claude signed in to from here, asks before it goes. Then those there are to connect, as tiles in two groups (`offered` is the one
+leaves it). From the right: the cross, the pencil, the arrow, so that the first row, which has no arrow, has no hole. One with a key, or one signed in to from here, asks before it goes. Then those there are to connect, as tiles in two groups (`offered` is the one
 place that says which: of each provider the next account there may be, so one that may have several stays, and one that can't leaves once it is the user's). What is typed narrows them, with no click: the
 card's head takes the window's letters (`core::field`, the Start search's). A click on a tile opens a box under its row: which app has to be signed in and whether it
 is, or a line to paste a key in, with the page where one is made, and in that of another account of the same provider a line for its name (Tab goes from one to the
-other). *Claude's box* (`offer_claude`) has two ways: the account Claude Code has on this PC, which is what Enter adds, or another, signed in to in the browser; or
-what is missing for it (`crate::ai::program`). That sign-in is `crate::ai`'s and not the page's: `Ais::came` adds the account when somebody is in, with the window
+other). *Claude's and Antigravity's box* (`offer_signed`) has two ways: the account that is on this PC, which is what Enter adds, or another, signed in to in the browser; or
+what is missing for it (`crate::ai::program`). Antigravity's shows a line meanwhile for the code its page gives. That sign-in is `crate::ai`'s and not the page's: `Ais::came` adds the account when somebody is in, with the window
 open or not (`signed_in`, with the name that was given), and says so for the loop to save it. The page, opened again, shows the one that goes on or why the last ended. What is being done there, which no setting says, is `widgets::Doing`; Esc undoes it a step at a
 time before it closes the window. The clipboard is read on a thread and comes back as `WM_PASTED`, into the box it was asked for or nowhere. Last, the switch of the
 bar's widget, which is the one in its card. The way there from elsewhere is `Ask::Accounts` in the settings and `Spot::Connect` in the quick settings: the AI's subview

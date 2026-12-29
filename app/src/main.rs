@@ -2376,7 +2376,7 @@ fn run() -> Result<()> {
     // (The user's accounts and devices are looked at only by a copy that isn't being tried in any way.)
     let own_plans = !trial && !args.iter().any(|a| a.starts_with("--fake"));
     if own_plans {
-        lumbak_platform::claude::keeps_in(&data);
+        lumbak_platform::ai::keeps_in(&data);
     }
     let mut ais = ai::Ais::watch(&mut chosen, own_plans, has("--fake-ai"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_AI, WPARAM(step), LPARAM(0)) });
     let mut mails = mail::Mail::watch(&mut chosen, own_plans, has("--fake-mail"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_MAIL, WPARAM(step), LPARAM(0)) });

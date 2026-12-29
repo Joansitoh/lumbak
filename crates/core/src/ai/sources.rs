@@ -139,6 +139,7 @@ pub static SOURCES: [Source; 45] = [
 impl Ai {
     pub const CLAUDE: Ai = Ai { place: 0, number: 1 };
     pub const CODEX: Ai = Ai { place: 1, number: 1 };
+    pub const ANTIGRAVITY: Ai = Ai { place: 4, number: 1 };
 
     /// The first account of every provider.
     pub fn all() -> impl Iterator<Item = Ai> {
@@ -181,11 +182,26 @@ impl Ai {
 
     /// The user may have more than one account with its provider: not where another program has the only sign-in there is.
     pub fn several(self) -> bool {
-        self.by_key() || self.is_claude()
+        self.by_key() || self.signs_in()
+    }
+
+    /// Its program can be signed in to other accounts than its own from here, each apart in a folder of lumbak's.
+    pub fn signs_in(self) -> bool {
+        self.is_claude() || self.place == Ai::ANTIGRAVITY.place
+    }
+
+    /// One of those: lumbak's, and not the program's own.
+    pub fn ours(self) -> bool {
+        self.signs_in() && self.number > 1
+    }
+
+    /// The first account of its provider: the program's own, where one has it.
+    pub fn first(self) -> Ai {
+        Ai { number: 1, ..self }
     }
 
     /// The first account of its provider, from that number on, that isn't among those. (Another Claude is looked for from 2: the
-    /// first is Claude Code's own.) None: there may be no more.
+    /// first is Claude Code's own; and so with Antigravity.) None: there may be no more.
     pub fn free(self, from: u8, taken: &[Ai]) -> Option<Ai> {
         let last = if self.several() { ACCOUNTS } else { 1 };
         (from.max(1)..=last).map(|number| Ai { number, ..self }).find(|ai| !taken.contains(ai))
@@ -266,8 +282,9 @@ mod tests {
         }
         let (first, second) = (Ai::of("openrouter").unwrap(), Ai::of("openrouter:2").unwrap());
         assert!(first != second && first.place() == second.place() && first.source().name == second.source().name && second.number() == 2);
-        // Those by a key, and Claude.
-        assert!(Ai::all().all(|ai| ai.several() == (ai.by_key() || ai == Ai::CLAUDE)));
+        // Those by a key, and the two whose program is signed in to from here: of these the first is never lumbak's.
+        assert!(Ai::all().all(|ai| ai.several() == (ai.by_key() || [Ai::CLAUDE, Ai::ANTIGRAVITY].contains(&ai))));
+        assert!(Ai::ANTIGRAVITY.id() == "antigravity" && [("antigravity", false), ("antigravity:2", true), ("claude_cli:9", true), ("openrouter:2", false)].iter().all(|(id, ours)| Ai::of(id).unwrap().ours() == *ours));
     }
 
     #[test]

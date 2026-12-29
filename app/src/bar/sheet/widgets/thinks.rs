@@ -1,8 +1,9 @@
 //! In Lumbi's page: who thinks of what it doesn't know by itself. Nobody, until the person chooses one, in a box that says
 //! where what they ask goes and what it costs; and once there is one, which of its models.
 use super::*;
-use crate::thinks;
+use crate::thinks::{self, Stands};
 use lumbak_core::lumbi::{MAKERS, Maker, SOON, wire};
+use lumbak_platform::brain::Trouble;
 
 /// What a click there asks for, besides other settings.
 #[derive(Clone, Copy, PartialEq)]
@@ -18,28 +19,32 @@ pub(in crate::bar::sheet) enum Mind {
 /// How many models are shown before one has to type to find the rest.
 const SOME: usize = 12;
 
+/// Whoever was chosen isn't connected any more.
+pub(super) fn lacking(chosen: &Settings) -> bool { Maker::of(&chosen.lumbi_ai).is_some_and(|maker| matches!(thinks::stands(maker, chosen), Stands::Lacks(_))) }
+
 impl Doing {
-    /// The box of that one, with what it needs looked for.
+    /// The box of that one.
     pub fn consider(&mut self, id: Option<&'static str>) {
         self.offer(None);
-        self.mind = id.and_then(Maker::of).map(|maker| (maker, thinks::there(maker)));
+        self.mind = id.and_then(Maker::of);
     }
 
     /// Whose box it is has all it needs.
-    fn minded(&self) -> Option<&'static Maker> {
-        let (maker, there) = self.mind?;
-        (there || maker.page().is_some() && told_of::pasted(self.key.text()).is_some()).then_some(maker)
+    fn minded(&self, chosen: &Settings) -> Option<&'static Maker> {
+        self.mind.filter(|maker| thinks::stands(maker, chosen) == Stands::Ready || maker.page().is_some() && told_of::pasted(self.key.text()).is_some())
     }
 
     /// The settings with it, and its key kept, if it can be.
     pub fn mind(&mut self, chosen: &Settings) -> Option<Settings> {
-        let maker = self.minded()?;
+        let maker = self.minded(chosen)?;
         if let Some(key) = told_of::pasted(self.key.text()) && maker.page().is_some() && !thinks::keep(maker, key) {
             self.lost = true;
             return None;
         }
         self.offer(None);
         self.filter.clear();
+        // (One that was chosen already is connected again, as it was.)
+        if chosen.lumbi_ai == maker.id { return Some(chosen.clone()) }
         Some(Settings { lumbi_ai: maker.id.into(), lumbi_model: String::new(), lumbi_effort: String::new(), lumbi_sees: false, lumbi_free: false, ..chosen.clone() })
     }
 
@@ -53,6 +58,9 @@ impl Doing {
 }
 
 pub(super) fn emblem(maker: &Maker) -> Emblem { maker.ai().map_or(Emblem::Glyph("\u{E977}"), Emblem::Brand) }
+
+/// One that can't think yet, or any more.
+fn out() -> &'static str { crate::say("Not connected", "Sin conectar") }
 
 /// Where what is asked goes, and who pays: in one sentence.
 fn goes(maker: &Maker) -> String {
@@ -72,18 +80,33 @@ impl<'a> Plan<'a> {
             Ok(plan.px(high))
         };
         if let Some(maker) = Maker::of(&chosen.lumbi_ai) {
+            let lacks = if let Stands::Lacks(why) = thinks::stands(maker, chosen) { Some(why) } else { None };
             self.under(parts, "mind", |plan| {
                 let (high, pad, side) = (plan.px(ROW), plan.px(18.0), plan.px(BRAND.0));
                 let mid = high / 2.0;
                 plan.rule(w);
                 plan.logos.push((emblem(maker), (pad, mid - side / 2.0), side, if on { 1.0 } else { ASLEEP }));
-                let left = plan.button(say("Take away", "Quitar"), on.then_some(Act::Mind(Mind::Off)), w - pad, mid)?;
+                let mut left = plan.button(say("Take away", "Quitar"), on.then_some(Act::Mind(Mind::Off)), w - pad, mid)?;
+                if let Some(why) = lacks {
+                    // (Its key is pasted under it, and what its program lacks is said there; an account has its own page.)
+                    let act = match maker.signs().filter(|_| why == Trouble::SignedOut) {
+                        Some(ai) => Act::Ai(Ask::Connect(ai)),
+                        None => Act::Mind(Mind::Open(doing.mind.is_none().then_some(maker.id))),
+                    };
+                    left = plan.button(say("Connect", "Conectar"), on.then_some(act), left - plan.px(8.0), mid)?;
+                }
                 let (x, pens) = (pad + side + plan.px(14.0), if on { (Pen::Face, Pen::Dim) } else { (Pen::Faint, Pen::FaintDim) });
                 let model = match (&*chosen.lumbi_model, maker.program()) { ("", true) => say("the model it is set to", "el modelo que tenga puesto"), ("", false) => say("choose a model below", "elige un modelo abajo"), (m, _) => m };
-                plan.word(pens.0, &format!("{} · {model}", maker.name()), x, mid - plan.px(9.0), left - plan.px(14.0) - x)?;
-                plan.word(pens.1, &goes(maker), x, mid + plan.px(10.0), left - plan.px(14.0) - x)?;
+                let (name, about) = if lacks.is_some() { (maker.name().to_string(), out().to_string()) } else { (format!("{} · {model}", maker.name()), goes(maker)) };
+                plan.word(pens.0, &name, x, mid - plan.px(9.0), left - plan.px(14.0) - x)?;
+                plan.word(pens.1, &about, x, mid + plan.px(10.0), left - plan.px(14.0) - x)?;
                 Ok(high)
             })?;
+            if lacks.is_some() {
+                // (The rest is of who can think. It comes back with it, as it was.)
+                if doing.mind.is_some_and(|of| on && of.id == maker.id) { self.under(parts, BOX, |plan| plan.consider(maker, w, chosen, doing))?; }
+                return Ok(());
+            }
             let levels = thinks::levels(maker, &chosen.lumbi_model);
             if !levels.is_empty() {
                 let to = |level: &str| Some(Settings { lumbi_effort: level.into(), ..chosen.clone() });
@@ -127,9 +150,13 @@ impl<'a> Plan<'a> {
             return self.under(parts, "end", |plan| Ok(plan.px(10.0)));
         }
         self.under(parts, "minds", |plan| plan.finder(w, say("Choose an AI", "Elige una IA"), doing.filter.text(), doing.mind.is_none(), on))?;
-        let kinds = [(say("With your plan, by its own program", "Con tu plan, por su propio programa"), 0), (say("With a key, paid by use", "Con una clave, se paga por uso"), 1), (say("On this PC", "En este PC"), 2)];
+        if thinks::unknown() { return self.under(parts, "looking", |plan| dim(plan, say("Looking which are connected…", "Mirando cuáles están conectadas…"), 44.0)) }
+        // (Until its program answers one isn't said to be out: it would come and go.)
+        let connected = |maker: &Maker| !matches!(thinks::stands(maker, chosen), Stands::Lacks(_));
+        let kinds = [(say("With your plan, by its own program", "Con tu plan, por su propio programa"), 0), (say("With a key, paid by use", "Con una clave, se paga por uso"), 1), (say("On this PC", "En este PC"), 2), (out(), 3)];
         for (name, kind) in kinds {
-            let mut of: Vec<&'static Maker> = MAKERS.iter().filter(|m| (if m.program() { 0 } else if m.local() { 2 } else { 1 }) == kind && m.name().to_lowercase().contains(&filter)).collect();
+            let kind_of = |m: &Maker| if !connected(m) { 3 } else if m.program() { 0 } else if m.local() { 2 } else { 1 };
+            let mut of: Vec<&'static Maker> = MAKERS.iter().filter(|m| kind_of(m) == kind && m.name().to_lowercase().contains(&filter)).collect();
             if of.is_empty() { continue }
             // (Those among the user's accounts come first: Lumbi goes by the first account of each.)
             of.sort_by_key(|maker| !chosen.ai_providers.iter().any(|ai| ai.id() == maker.id));
@@ -139,12 +166,12 @@ impl<'a> Plan<'a> {
             })?;
             for (n, row) in of.chunks(ACROSS).enumerate() {
                 let tiles = row.iter().map(|maker| {
-                    let lit = doing.mind.is_some_and(|m| m.0.id == maker.id);
-                    Tile { emblem: emblem(maker), name: maker.name().into(), lit, quiet: false, act: Act::Mind(Mind::Open((!lit).then_some(maker.id))), bar: None }
+                    let lit = doing.mind.is_some_and(|m| m.id == maker.id);
+                    Tile { emblem: emblem(maker), name: maker.name().into(), lit, quiet: kind == 3 && !lit, act: Act::Mind(Mind::Open((!lit).then_some(maker.id))), bar: None }
                 });
                 self.under(parts, format!("{name} {n}"), |plan| plan.tiles(tiles, w, on))?;
-                if let Some((maker, there)) = doing.mind.filter(|m| on && row.iter().any(|r| r.id == m.0.id)) {
-                    self.under(parts, BOX, |plan| plan.consider(maker, there, w, doing))?;
+                if let Some(maker) = doing.mind.filter(|m| on && row.iter().any(|r| r.id == m.id)) {
+                    self.under(parts, BOX, |plan| plan.consider(maker, w, chosen, doing))?;
                 }
             }
         }
@@ -152,14 +179,19 @@ impl<'a> Plan<'a> {
         self.under(parts, "soon", |plan| dim(plan, &format!("{}: {}.", say("Soon", "Próximamente"), soon.join(", ")), 44.0))
     }
 
-    /// The box to choose that one: where what is asked goes; and its key, or whether its program is there.
-    fn consider(&mut self, maker: &'static Maker, there: bool, w: f32, doing: &Doing) -> Result<f32> {
-        let (say, pad, name, key) = (crate::say::<&'static str>, self.px(18.0), maker.name(), doing.key.text());
-        let (x, inner) = (2.0 * pad, w - 4.0 * pad);
+    /// The box to choose that one: where what is asked goes; and its key, or what its program lacks, with the way to have it.
+    fn consider(&mut self, maker: &'static Maker, w: f32, chosen: &Settings, doing: &Doing) -> Result<f32> {
+        let (say, pad, name, key, stands) = (crate::say::<&'static str>, self.px(18.0), maker.name(), doing.key.text(), thinks::stands(maker, chosen));
+        let (x, inner, there) = (2.0 * pad, w - 4.0 * pad, stands == Stands::Ready);
         let mut lines = vec![goes(maker)];
         if maker.program() {
-            lines.push(if there { say("Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.", "Lumbi la para si intenta hacer algo por su cuenta. Lo que se diga puede quedar en su historial.").into() }
-                else { thinks::trouble(lumbak_platform::brain::Trouble::NoProgram, maker) });
+            lines.push(match stands {
+                // (Where to is what the button does.)
+                Stands::Lacks(Trouble::SignedOut) if maker.signs() == Some(Ai::ANTIGRAVITY) => thinks::wrong(Trouble::SignedOut, maker),
+                Stands::Lacks(why) => thinks::trouble(why, maker),
+                Stands::Looking => say("Looking for its sign-in…", "Buscando su sesión…").into(),
+                Stands::Ready => say("Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.", "Lumbi la para si intenta hacer algo por su cuenta. Lo que se diga puede quedar en su historial.").into(),
+            });
         } else if maker.page().is_some() {
             lines.push(match key {
                 _ if doing.lost => say("Windows didn't keep it: try again.", "Windows no la ha guardado: vuelve a intentarlo."),
@@ -177,8 +209,16 @@ impl<'a> Plan<'a> {
         y += self.px(18.0);
         if maker.page().is_some() { y = self.paste(x, y, inner, key, None)?; }
         let mid = y + self.px(15.0);
-        let left = self.button(say("Use it", "Usarla"), doing.minded().map(|_| Act::Mind(Mind::Use)), x + inner, mid)?;
-        self.button(say("Cancel", "Cancelar"), Some(Act::Mind(Mind::Open(None))), left - self.px(8.0), mid)?;
+        let uses = doing.minded(chosen).map(|_| Act::Mind(Mind::Use));
+        let connect = say("Connect", "Conectar");
+        let first = match stands {
+            Stands::Ready | Stands::Looking => Some((say("Use it", "Usarla"), uses)),
+            Stands::Lacks(Trouble::NoProgram) => maker.signs().and_then(accounts::setup).map(|page| (say("Get it", "Instalarla"), Some(Act::Ai(Ask::Page(page))))),
+            Stands::Lacks(Trouble::SignedOut) => maker.signs().map(|ai| (connect, Some(Act::Ai(Ask::Connect(ai))))),
+            Stands::Lacks(_) => Some((connect, uses)),
+        };
+        let left = match first { Some((what, act)) => self.button(what, act, x + inner, mid)? - self.px(8.0), None => x + inner };
+        self.button(say("Cancel", "Cancelar"), Some(Act::Mind(Mind::Open(None))), left, mid)?;
         if let Some(page) = maker.page() {
             let what = say("Get a key", "Crear una clave");
             let wide = self.wide(Pen::Face, what)? + 2.0 * self.px(14.0);
@@ -207,9 +247,10 @@ mod tests {
     #[test]
     fn who_thinks_is_chosen_knowing_where_it_goes() -> Result<()> {
         const OF: Of = Of::Mind;
+        let _alone = connected();
         for (language, ..) in Language::ALL {
             crate::lang::choose(language);
-            let none = Settings { widgets: vec![Widget::Lumbi], ..Settings::default() };
+            let none = all();
             assert!(none.lumbi_ai.is_empty());
             for maker in &MAKERS {
                 let mut open = doing(|d| d.consider(Some(maker.id)));
@@ -231,14 +272,84 @@ mod tests {
         Ok(())
     }
 
+    /// Everybody is signed in, and nobody has a key.
+    fn connected() -> std::sync::MutexGuard<'static, ()> {
+        let alone = crate::ai::alone();
+        // (What another test had one say of its models goes.)
+        thinks::forget(Maker::of("claude_cli").unwrap(), true);
+        crate::ai::suppose(None, None, &[Ai::CLAUDE, Ai::CODEX, Ai::of("gemini").unwrap(), Ai::of("grok").unwrap(), Ai::of("antigravity:2").unwrap()]);
+        alone
+    }
+
+    /// The settings that go with it: Antigravity's account is one of the person's.
+    fn all() -> Settings { Settings { widgets: vec![Widget::Lumbi], ai_providers: vec![Ai::of("antigravity:2").unwrap()], ..Settings::default() } }
+
+    /// Those that aren't connected come last, under a head of their own, and none of them can be used: each says what it lacks and leads to it.
+    #[test]
+    fn only_who_is_connected_can_be_used() -> Result<()> {
+        let _alone = connected();
+        let who = |chosen: &Settings| -> Result<(Vec<&'static str>, usize)> {
+            let (parts, acts, words, _) = card_of(Of::Mind, chosen, &doing(|_| ()))?;
+            assert!(parts.contains(&out().to_string()));
+            let ids: Vec<&'static str> = acts.iter().filter_map(|act| if let Act::Mind(Mind::Open(Some(id))) = act { Some(*id) } else { None }).collect();
+            // (So many tiles are named before that head.)
+            let before = words.iter().take_while(|word| *word != out()).filter(|word| MAKERS.iter().any(|m| m.name() == *word)).count();
+            Ok((ids, before))
+        };
+        let (chosen, own) = (all(), Settings { ai_providers: vec![Ai::ANTIGRAVITY], ..all() });
+        let (ids, connected) = who(&chosen)?;
+        assert!(ids.len() == MAKERS.len() && connected == 11 && ids[..connected].contains(&"antigravity") && !ids[..connected].contains(&"openrouter"));
+        // Of Antigravity only an account of lumbak's counts: its program isn't run for its own.
+        let (ids, connected) = who(&own)?;
+        assert!(connected == 10 && ids[connected..].contains(&"antigravity"));
+        for (language, ..) in Language::ALL {
+            crate::lang::choose(language);
+            let acts = |chosen: &Settings, id| card_of(Of::Mind, chosen, &doing(|d| d.consider(Some(id)))).map(|card| card.1);
+            let lacks = acts(&own, "antigravity")?;
+            assert!(lacks.contains(&Act::Ai(Ask::Connect(Ai::ANTIGRAVITY))) && !lacks.contains(&Act::Mind(Mind::Use)) && doing(|d| d.consider(Some("antigravity"))).mind(&own).is_none());
+            assert!(acts(&chosen, "antigravity")?.contains(&Act::Mind(Mind::Use)));
+            // Until its program has answered it can't be used, and isn't said to be out.
+            crate::ai::forget(Ai::CODEX);
+            assert!(!acts(&chosen, "codex_local")?.contains(&Act::Mind(Mind::Use)) && who(&chosen)?.1 == 11);
+            crate::ai::suppose(None, None, &[Ai::CLAUDE, Ai::CODEX, Ai::of("gemini").unwrap(), Ai::of("grok").unwrap(), Ai::of("antigravity:2").unwrap()]);
+        }
+        Ok(())
+    }
+
+    /// One that was chosen and isn't connected any more stays chosen, and says so with the way back; which leaves it as it was.
+    #[test]
+    fn who_was_chosen_says_that_it_is_out() -> Result<()> {
+        let _alone = connected();
+        for (language, ..) in Language::ALL {
+            crate::lang::choose(language);
+            let gone = Settings { ai_providers: Vec::new(), lumbi_ai: "antigravity".into(), ..all() };
+            let (parts, acts, words, _) = card_of(Of::Mind, &gone, &doing(|_| ()))?;
+            assert!(parts == ["mind"] && acts == [Act::Mind(Mind::Off), Act::Ai(Ask::Connect(Ai::ANTIGRAVITY))] && words.contains(&out().to_string()));
+            assert!(lacking(&gone) && doing(|_| ()).line(&gone).is_none());
+            // By its key: it is pasted under it.
+            let gone = Settings { lumbi_ai: "deepseek".into(), lumbi_model: "one".into(), lumbi_sees: true, ..all() };
+            let open = Act::Mind(Mind::Open(Some("deepseek")));
+            assert!(card_of(Of::Mind, &gone, &doing(|_| ()))?.1.contains(&open));
+            let mut doing = doing(|d| d.consider(Some("deepseek")));
+            doing.line(&gone).unwrap().paste("sk-made-up-0123456789");
+            let (parts, acts, ..) = card_of(Of::Mind, &gone, &doing)?;
+            assert!(parts == ["mind", BOX] && acts.contains(&Act::Mind(Mind::Use)) && acts.contains(&Act::Mind(Mind::Open(None))));
+            assert!(doing.mind(&gone).unwrap() == gone && !lacking(&gone));
+            doing.unmind(&gone);
+        }
+        Ok(())
+    }
+
     /// Lumbi goes by the first account of each: with only the second of one, nobody comes before the others.
     #[test]
     fn who_thinks_goes_by_the_first_account() -> Result<()> {
+        let _alone = connected();
         let first = |ids: &[&str]| {
             let chosen = Settings { widgets: vec![Widget::Lumbi], ai_providers: ids.iter().filter_map(|id| Ai::of(id)).collect(), ..Settings::default() };
             card_of(Of::Mind, &chosen, &doing(|_| ())).map(|card| card.1)
         };
         assert!(first(&["openrouter"])? != first(&[])? && first(&["openrouter:2"])? == first(&[])?);
+        crate::lang::choose(Language::En);
         Ok(())
     }
 
@@ -247,7 +358,8 @@ mod tests {
     #[test]
     fn how_much_it_thinks_is_of_the_model() -> Result<()> {
         const OF: Of = Of::Mind;
-        let one = Settings { widgets: vec![Widget::Lumbi], lumbi_ai: "claude_cli".into(), lumbi_model: "opus".into(), lumbi_effort: "max".into(), ..Settings::default() };
+        let _alone = connected();
+        let one = Settings { lumbi_ai: "claude_cli".into(), lumbi_model: "opus".into(), lumbi_effort: "max".into(), ..all() };
         for (language, ..) in Language::ALL {
             crate::lang::choose(language);
             let (parts, acts, ..) = card_of(OF, &one, &doing(|_| ()))?;
@@ -267,19 +379,26 @@ mod tests {
     #[test]
     fn how_it_looks() -> Result<()> {
         if std::env::var_os("LUMBAK_SHOTS").is_none() { return Ok(()) }
+        let _alone = connected();
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
-        let none = Settings { widgets: vec![Widget::Lumbi], ..Settings::default() };
+        let none = all();
         let one = Settings { lumbi_ai: "claude_cli".into(), lumbi_model: "haiku".into(), ..none.clone() };
+        let out = Settings { ai_providers: Vec::new(), ..none.clone() };
+        let gone = |id: &str| Settings { lumbi_ai: id.into(), ..out.clone() };
         thinks::look(Maker::of("claude_cli").unwrap(), "haiku", || ());
-        for (name, chosen, box_of) in [("none", &none, None), ("program", &none, Some("antigravity")), ("key", &none, Some("anthropic")), ("one", &one, None)] {
-            let doing = doing(|d| d.consider(box_of));
-            let monitor = RECT { left: 0, top: 0, right: 1920, bottom: 2400 };
-            let window = Window::new(&engine, Some(heard), "", monitor, PANE)?;
-            let mut body = super::super::super::Body::new(&painter, &window, (Sheet::LUMBI, None, &doing), chosen)?;
-            for down in [560.0, 1100.0] {
-                body.roll(down)?;
-                lumbak_compose::shot_of(&window, 900)?.keep(&format!("mind-{name}-{down}")).map_err(windows::core::Error::from)?;
+        for (language, tongue) in [(Language::En, "en"), (Language::Es, "es")] {
+            crate::lang::choose(language);
+            for (name, chosen, box_of) in [("none", &none, None), ("program", &none, Some("antigravity")), ("key", &none, Some("anthropic")), ("one", &one, None),
+                ("out", &out, Some("antigravity")), ("gone", &gone("antigravity"), None), ("gone-key", &gone("deepseek"), Some("deepseek"))] {
+                let doing = doing(|d| d.consider(box_of));
+                let monitor = RECT { left: 0, top: 0, right: 1920, bottom: 2400 };
+                let window = Window::new(&engine, Some(heard), "", monitor, PANE)?;
+                let mut body = super::super::super::Body::new(&painter, &window, (Sheet::LUMBI, None, &doing), chosen)?;
+                for down in [560.0, 1100.0] {
+                    body.roll(down)?;
+                    lumbak_compose::shot_of(&window, 900)?.keep(&format!("mind-{name}-{tongue}-{down}")).map_err(windows::core::Error::from)?;
+                }
             }
         }
         Ok(())

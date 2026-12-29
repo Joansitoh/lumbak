@@ -9,7 +9,7 @@ use crate::settings::AiShows;
 mod logos;
 mod readers;
 mod sources;
-pub use readers::{claude_desktop, claude_status, claude_usage, claude_version};
+pub use readers::{antigravity_page, antigravity_usage, claude_desktop, claude_status, claude_usage, claude_version};
 use sources::{bounded, plain};
 pub use sources::{ACCOUNTS, Ai, Place, SOURCES, Sign, Source};
 
