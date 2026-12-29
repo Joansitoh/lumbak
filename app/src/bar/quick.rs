@@ -1304,7 +1304,7 @@ impl Bar {
         all.into_iter().flatten().for_each(|body| self.bin(body));
     }
 
-    fn ground_comes(&self, ms: u32) -> Result<()> {
+    pub(super) fn ground_comes(&self, ms: u32) -> Result<()> {
         let Some(floor) = &self.quick.style.floor else { return Ok(()) };
         self.glass_of(Panel::Quick).floor(floor.visual())?;
         floor.show(true, ms)
@@ -1571,6 +1571,11 @@ impl Bar {
             p.up = high - p.at.y;
             if !shows || p.new || unseen && !matches!(p.key, Key::Sign(..) | Key::Title(..)) {
                 p.piece.put(p.at.x, p.up)?;
+                // (Where it hangs the foot they count from is on its way: a new one by the top is where it is to be all along, and doesn't go with it.)
+                if shows && p.new && !unseen && !same && self.screen.hangs() && p.at.y < high / 2.0 {
+                    p.piece.put(p.at.x, was - p.at.y)?;
+                    p.piece.go(p.at.x, p.up, swing)?;
+                }
             } else if in_hand(&p.key) {
                 // (Only at the top is it the panel's foot that moves as it grows.)
                 self.quick.stand.hold(&p.piece, p.at.x, p.up, self.screen.edge == Edge::Top)?;

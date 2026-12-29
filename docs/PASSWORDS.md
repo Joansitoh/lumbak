@@ -113,7 +113,7 @@ the page knows. Until something real takes that place it is `Nobody`: nothing is
   press to make it small again. A shelf is known by a number that says nothing without this run's key, as an entry's; its name is painted from the vault, and all of it goes when the vault locks, for with none open there is only the small view.
 - *Kept on the screen* (`vault/loose.rs`, and `app/pinned.rs` for the loop's side): the pin beside the arrow takes them off their bar, to a card that is dragged and stays while one works. It is the same view: what it knows, the `Desk`, moves
   from one bar to the other and is in only one of them, so nothing of it is left on the bar, and asked for again there it only shows where it is. All that keeps it safe goes with it. Its window is out of the captures from before
-  it is seen until it has gone. It locks with the vaults, and then it stays and asks for the password there. **That it is there is no use of them**: only a press on something of it, a key or something typed puts the
+  it is seen until it has gone. It locks with the vaults, and then it stays and asks for the password there, as small as the panel that asks for it. **That it is there is no use of them**: only a press on something of it, a key or something typed puts the
   lock off, and neither the pointer over it, nor rolling or dragging it does. Esc goes back a page and then gives the keyboard back. What is remembered is a place on the screen
   (`vault_at`), and it doesn't come by itself when lumbak starts.
 - *The menu of an entry* (the right button on its row or on its page, or the menu key) is the bar's own (`bar/menu.rs`), with only what that entry has. What it carries is which entry and which field,

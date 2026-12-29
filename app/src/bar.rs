@@ -1163,6 +1163,10 @@ impl Bar {
             return self.low(at, flat::UP_LITTLE);
         }
         let (w, h) = (self.px(SLOT), self.px(24.0));
+        if self.floats() {
+            let over = self.peek_over(on);
+            return Shape { x: self.middle(on) - w / 2.0, y: over.y - self.above() - h, w, h, r: self.corner(h / 2.0) };
+        }
         self.screen.turn(Shape { x: self.middle(on) - w / 2.0, y: self.screen.lay(self.peek_over(on)).y - self.above() - h, w, h, r: self.corner(h / 2.0) })
     }
 
@@ -1181,8 +1185,11 @@ impl Bar {
                 };
                 swap(folders::aside(swap(at), swap(over), swap(self.folder_cell(n).unwrap_or(over)), self.above(), (self.screen.long(), self.screen.deep()), edge))
             }
-            // (The free player may be at the top of the screen.)
-            _ if self.floats() && at.y < edge => Shape { y: over.y + over.h + self.above(), ..at },
+            // (Over it, whatever a free one hangs from; but that may be at the top of the screen.)
+            _ if self.floats() => {
+                let up = over.y - self.above() - h;
+                Shape { y: if up < edge { over.y + over.h + self.above() } else { up }, ..at }
+            }
             _ => at,
         }
     }

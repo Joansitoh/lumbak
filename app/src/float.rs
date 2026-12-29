@@ -59,9 +59,9 @@ impl Ring {
     }
 }
 
-/// What comes once it has faded out.
+/// What comes once it is out of sight.
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Then {
+pub enum Then {
     /// Off its bar: where the user left it the last time.
     Free,
     /// Back on it: as its panel, open.
@@ -159,13 +159,13 @@ impl Float {
         self.tip.set(None);
     }
 
-    /// It goes away, faded, and what it had with it.
+    /// It goes away, and what it had with it.
     fn gone(&mut self, bars: &mut [Bar]) -> Result<()> {
         self.still();
         self.ends.set(None);
-        if let Some(free) = self.bar.take() {
+        if let Some(mut free) = self.bar.take() {
             player::SHOWS.store(false, std::sync::atomic::Ordering::Relaxed);
-            free.fade_player(false)?;
+            free.packs(below(bars, &free).map(|i| &bars[i]))?;
             if let Some(bar) = bars.first_mut() {
                 bar.bin(free);
             }
@@ -232,10 +232,9 @@ pub fn off(i: usize, mind: &mut Mind, room: &mut Room) -> Result<()> {
     let mut free = Bar::free(room.engine, room.painter, room.sound, bar, Shape { w, h, ..bar.big_at() })?;
     free.rise()?;
     free.take_player(bar)?;
+    room.bars[i].emptied()?;
     start_away(room.bars, i, room.opened, true)?;
-    let bar = &mut room.bars[i];
     mind.float.kept.on = true;
-    bar.emptied()?;
     free.fade_player(false)?;
     mind.float.goes.set(Some(FADES));
     (mind.float.way, mind.float.bar) = (Some(Then::Free), Some(free));
@@ -248,19 +247,17 @@ fn back(stays: bool, mind: &mut Mind, room: &mut Room) -> Result<()> {
     let Some(free) = float.bar.as_mut().filter(|_| float.way.is_none()) else { return Ok(()) };
     (float.hand, float.over) = (None, None);
     float.tip.set(None);
-    if !stays || below(room.bars, free).is_none() {
-        return float.gone(room.bars);
-    }
+    let Some(i) = below(room.bars, free).filter(|_| stays) else { return float.gone(room.bars) };
     if free.peeked().is_some() {
         free.peek(room.engine, room.painter, None, &[])?;
     }
-    free.fade_player(false)?;
-    float.goes.set(Some(FADES));
+    free.packs(Some(&room.bars[i]))?;
+    float.goes.set(Some(lumbak_compose::PACKS));
     float.way = Some(Then::Land);
     Ok(())
 }
 
-/// It has faded out.
+/// It is out of sight.
 fn arrived(mind: &mut Mind, room: &mut Room) -> Result<()> {
     let float = &mut mind.float;
     let (Some(way), Some(free)) = (float.way.take(), float.bar.as_mut()) else { return Ok(()) };

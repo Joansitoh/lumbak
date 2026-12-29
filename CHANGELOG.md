@@ -33,6 +33,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A right click between the pills of the taskbar opens the taskbar's menu, not the desktop's.
 - An app that leaves the taskbar shrinks away.
 - New mail comes with the mark of its provider, such as Gmail, Outlook, iCloud or Yahoo, on the bar and in the notifications, and each mailbox has its own in the list of mailboxes. One of another domain has an envelope.
+- What you keep on the screen with the pin, the passwords or the big music player, leaves the bar in one clean movement and goes back pressed together into its pill. And the passwords' card is as small as what it shows, also while it asks for the master password.
 - The page of colors in the settings is in parts: background, color, and shape and font.
 - Editing the Start menu has the templates always in sight, beside the blocks to add, which are square and in one row with pages. Undo shows only when there is something to undo, also with Ctrl+Z, and still works after you have left the edition.
 - A day of the calendar with something on it says what when you rest the pointer on it.

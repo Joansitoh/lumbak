@@ -502,6 +502,8 @@ impl Bar {
             Some(Tile::Mail | Tile::Vault) => px(mail::HIGH),
             _ => f32::MAX,
         };
+        // (Free on the screen, no higher than there is for it off the bar.)
+        let most = self.moored().map_or(most, |sea| most.min(sea.h.floor()));
         (self.quick.low.map_or(most, px).min(most).min(self.tallest()), foot, self.under_head() + foot)
     }
 

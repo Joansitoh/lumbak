@@ -14,24 +14,44 @@ impl Holds for Counts {
     fn used(&mut self) { self.1 += 1 }
 }
 
-/// What the loop does as the pin is pressed: from now on the trial's bar is the free one, and the bar they left comes back.
-fn off(p: &mut Trial) -> Result<Bar> {
-    let sound = Sound::new(&p.t.painter)?;
-    let at = p.t.bar.loose();
-    let at = crate::float::within(&p.t.bar, at);
-    let mut free = Bar::free_view(&p.t.engine, &p.t.painter, &sound, &p.t.bar, at)?;
+/// What the loop does as the pin is pressed: from now on the trial's bar is the free one, still where the panel was, and the bar they left comes back.
+fn leaves(p: &mut Trial) -> Result<Bar> {
+    let (sound, was) = (Sound::new(&p.t.painter)?, p.t.bar.panel_at(Panel::Quick));
+    let mut free = Bar::free_view(&p.t.engine, &p.t.painter, &sound, &p.t.bar, p.t.bar.loose())?;
+    free.docks();
     free.take_vault(&mut p.t.bar);
-    p.t.bar.open(None)?;
+    p.t.bar.emptied()?;
     let docked = std::mem::replace(&mut p.t.bar, free);
+    // Its pill is a pill at once: nothing of the panel is seen to go under the card, which is seen through. (On one bar that is a glass of its own.)
+    let (pill, left) = (docked.shapes()[crate::bar::Part::Status as usize], docked.glass_of(Panel::Quick));
+    assert!(std::ptr::eq(left, &docked.status) && left.to() == pill && (docked.apart() || left.now() == pill) && docked.quick.parts.is_empty(), "{:?} for {pill:?}", left.now());
     p.t.bar.vaults(&*p.vaults);
     tell(&mut p.t, 3)?;
     assert!(!p.desk().veiled);
     p.t.bar.opens_view()?;
     assert!(p.desk().veiled, "no capture has it before it is seen");
     p.t.bar.rise()?;
-    p.t.bar.fade_player(true)?;
+    p.t.bar.fade_player(false)?;
     p.t.bar.quick_is_sound("free");
+    let (glass, laid) = (&p.t.bar.status, p.t.bar.quick_size());
+    assert!(glass.now() == was && glass.to() == was && laid == (was.w, was.h), "it takes the panel's place: {was:?}, {:?}, {laid:?}", glass.now());
     Ok(docked)
+}
+
+/// And once it has faded out there, off the bar.
+fn off(p: &mut Trial) -> Result<Bar> {
+    let docked = leaves(p)?;
+    comes(p, &docked)?;
+    Ok(docked)
+}
+
+fn comes(p: &mut Trial, docked: &Bar) -> Result<()> {
+    let at = crate::float::within(docked, p.t.bar.small_at());
+    p.t.bar.unmoors(docked.sea(), at)?;
+    p.t.bar.vaults(&*p.vaults);
+    tell(&mut p.t, 3)?;
+    p.t.bar.opens_view()?;
+    p.t.bar.comes_at(at)
 }
 
 /// With both bars, the end of a turn of the loop.
@@ -177,7 +197,7 @@ fn no_capture_has_them() -> Result<()> {
     turns(&mut p, &mut docked)?;
     assert!(!docked.quick.vault.veiled && p.desk().veiled);
     // And as they come back the card's stays so while it goes.
-    p.t.bar.fade_player(false)?;
+    p.t.bar.packs(Some(&docked))?;
     docked.take_vault(&mut p.t.bar);
     assert!(p.desk().veiled && !docked.quick.vault.veiled);
     docked.vaults(&*p.vaults);
@@ -250,6 +270,74 @@ fn they_are_seen_free() -> Result<()> {
         p.does(Act::Wide)?;
         p.keep("3-bigger")?;
         drop(docked);
+    }
+    Ok(())
+}
+
+/// The master password is asked for in a card as small as the panel that asks for it; it grows with what it shows and goes back, also when it locks
+/// by itself. What stays is its top right corner, where the pin is, or, with no room under it, all of it goes up: and it is found again where it was.
+#[test]
+fn it_is_as_high_as_what_it_shows() -> Result<()> {
+    for (look, edge, sized) in [(Look::Islands, Edge::Bottom, ROOMY), (Look::Base, Edge::Bottom, (1.5, (1900, 1200))), (Look::Islands, Edge::Top, ROOMY)] {
+        let mut asks = Trial::new(look, edge, sized, Box::new(Fake::new("locked", 40)), "")?;
+        let panel = asks.t.bar.panel_at(Panel::Quick);
+        let _bar = off(&mut asks)?;
+        assert_eq!(((asks.t.bar.at().w, asks.t.bar.at().h), asks.t.bar.status.to()), ((panel.w, panel.h), asks.t.bar.at()), "{look:?} {edge:?}");
+    }
+    let mut p = Trial::new(Look::Islands, Edge::Bottom, ROOMY, Box::new(Fake::new("open", 40)), "")?;
+    let mut docked = off(&mut p)?;
+    let sea = docked.sea();
+    for (low, wide) in [(false, false), (false, true), (true, false), (true, true)] {
+        let y = if low { sea.y + sea.h - 300.0 } else { sea.y + 20.0 };
+        if wide {
+            p.does(Act::Wide)?;
+        }
+        p.t.bar.float_to(Shape { x: 900.0, y, ..p.t.bar.small_at() }, None)?;
+        p.tell()?;
+        let (big, kept) = (p.t.bar.at(), p.t.bar.small_at());
+        p.vaults.asks(1, Ask::Lock, None);
+        p.vaults.came();
+        turns(&mut p, &mut docked)?;
+        p.t.bar.vaults(&*p.vaults);
+        p.tell()?;
+        let small = p.t.bar.at();
+        assert!(small.h < big.h * 0.7 && small.w == p.t.bar.px(WIDE) && (small.x + small.w, small.y) == (kept.x + kept.w, y), "{small:?} {big:?}");
+        assert_eq!((p.t.bar.status.to(), p.t.bar.small_at()), (small, kept));
+        // (What it says at its top is there from the start, and doesn't come up with the foot.)
+        let title = p.t.bar.quick.parts.iter().find(|part| matches!(part.key, Key::Title(..))).unwrap();
+        assert!((title.piece.is_up() - (big.h - title.at.y)).abs() < (big.h - small.h) * 0.2, "{} {}", title.piece.is_up(), title.piece.goes_up());
+        on_screen(&p);
+        p.types("demo")?;
+        p.does(Act::Go)?;
+        p.comes()?;
+        assert_eq!((p.t.bar.at(), p.t.bar.small_at()), (big, kept), "{low} {wide}");
+        on_screen(&p);
+        if wide {
+            p.does(Act::Wide)?;
+        }
+    }
+    Ok(())
+}
+
+/// Back to its bar, or away, it is pressed together into the pill it is of, and nothing that is told of it meanwhile brings it back; or with no
+/// bar there into its own middle.
+#[test]
+fn it_goes_pressed_together() -> Result<()> {
+    for (look, edge) in [(Look::Islands, Edge::Bottom), (Look::Islands, Edge::Left), (Look::Base, Edge::Top)] {
+        let mut p = Trial::new(look, edge, ROOMY, Box::new(Fake::new("open", 40)), "")?;
+        let docked = off(&mut p)?;
+        let (at, pill) = (p.t.bar.at(), docked.shapes()[crate::bar::Part::Status as usize]);
+        p.t.bar.packs(Some(&docked))?;
+        p.does(Act::Row(1))?;
+        p.t.bar.lay()?;
+        assert!(p.t.bar.status.to() == pill && pill.h < at.h / 4.0, "{look:?} {edge:?}");
+        // The monitors changed meanwhile: it is there again.
+        p.t.bar.float_to(p.t.bar.small_at(), None)?;
+        assert_eq!(p.t.bar.status.to(), p.t.bar.at());
+        p.t.bar.fade_player(true)?;
+        p.t.bar.packs(None)?;
+        let (at, to) = (p.t.bar.at(), p.t.bar.status.to());
+        assert!(to.w < 30.0 && to.x > at.x && to.x + to.w < at.x + at.w && to.y > at.y && to.y + to.h < at.y + at.h, "{to:?} in {at:?}");
     }
     Ok(())
 }

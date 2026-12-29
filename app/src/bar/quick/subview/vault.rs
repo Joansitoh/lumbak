@@ -718,6 +718,10 @@ impl Desk {
         if std::mem::replace(&mut self.locks, locks) != locks || was.iter().any(|old| old.held.is_some() && self.held(old.id).is_none()) {
             self.empties();
         }
+        // (With none open there is no list for the panel to be as high as.)
+        if self.told.iter().all(|one| one.held.is_none()) {
+            self.tall = 0.0;
+        }
         let others = was.len() != self.told.len() || !was.iter().zip(&self.told).all(|(a, b)| same(a, b));
         // What was asked for has come to something.
         let (asked, connects) = (self.asked(), matches!(self.page, Page::Choose | Page::Connect | Page::Step | Page::Key));

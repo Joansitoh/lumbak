@@ -240,8 +240,13 @@ a fade, the words of a button, the 30 s) ring once each, and at rest it has none
 *The passwords can be free too* (`app/pinned.rs`, on the same: `Bar::free_view`, `float::led`, `place`): a card as a panel's, that has the keyboard when it is clicked. What is told and what is
 painted is as in the panel. `vault_at` in `state.toml` is where it was left. How it is kept safe is in [PASSWORDS](PASSWORDS.md).
 
-*It leaves and goes back* with nothing crossing the screen: it fades out where it is (150 ms, one timer), and comes in where the user left it, or over its pill, going up the last
-18 px as it does (`Bar::comes_at`); back on its bar it is that one's panel, which opens as any (`takes_in`). With Windows' animations off it only fades.
+*It leaves* its bar, the player or the passwords, from the very place of the panel: what is free is there in the same frame, the panel's pill is a pill again under it from that frame on (`Bar::emptied`: told before the
+panel shuts, for a spring begun and stopped in one frame is seen for the next one or two), and it fades out there (150 ms, one timer) and comes in where the user left it, or over its pill, going up the last 18 px as it does
+(`Bar::comes_at`). *It goes*, back or for good, pressed together into the pill it is of (`Bar::packs`, `Glass::pack`: 230 ms, what it shows gone in the first 90, and seen all the way until it is small), or with no bar on
+its monitor into its own middle; back on its bar it is then that one's panel, which opens as any from that same pill (`takes_in`). With Windows' animations off it only fades.
+
+The passwords' card is as big as its page (`Bar::at`), on the glass's own spring, and is laid as what hangs from the top: its foot is what moves. Only its top right corner is kept, and remembered: with no room under it the card goes up
+as far as it needs, and smaller again it is where it was.
 
 **What a notification carries** (`app/src/bar/reply.rs`, the same in Windows 10's panel): its buttons, up to five, and one box to answer
 in. The buttons and the box's ground are painted with the card; what is typed is on a line of its own, written as in the Start menu's

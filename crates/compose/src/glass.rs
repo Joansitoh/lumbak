@@ -237,6 +237,9 @@ pub(crate) fn move_all(from: &VisualCollection, to: &VisualCollection) -> Result
 const BLUR: f32 = 30.0;
 /// The longest a glass takes to go ([`Glass::sink`]), and a little more.
 const GONE: Duration = Duration::from_millis(300);
+/// How long one takes to be [pressed together](Glass::pack), ms; and its spring.
+pub const PACKS: u32 = 230;
+const PACK: f32 = 0.034;
 
 impl Glass {
     /// One of our own: on `screen`, at `at`, with `tint` over what is behind, or what the dye there is makes of it
@@ -623,10 +626,25 @@ impl Glass {
     pub fn sink(&self, to: Shape) -> Result<()> {
         self.out.set(true);
         self.go(to)?;
+        self.goes_after(0.35, 240)
+    }
+
+    /// Be pressed together into `to`: seen all the way, and gone only once it is small, [`PACKS`] from now. One that is out of sight, or on its way
+    /// there, stays so.
+    pub fn pack(&self, to: Shape) -> Result<()> {
+        if self.out.replace(true) {
+            return Ok(());
+        }
+        self.go_as(to, Swing::slow(PACK))?;
+        self.goes_after(0.7, PACKS)
+    }
+
+    /// All there for that part of `ms`, and nothing of it at the end.
+    fn goes_after(&self, part: f32, ms: u32) -> Result<()> {
         let fade = self.comp.CreateScalarKeyFrameAnimation()?;
-        fade.InsertKeyFrame(0.35, 1.0)?;
+        fade.InsertKeyFrame(part, 1.0)?;
         fade.InsertKeyFrame(1.0, 0.0)?;
-        fade.SetDuration(TimeSpan { Duration: 2_400_000 })?;
+        fade.SetDuration(TimeSpan { Duration: i64::from(ms) * 10_000 })?;
         self.body.StartAnimation(h!("Opacity"), &fade)
     }
 

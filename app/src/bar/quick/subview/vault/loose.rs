@@ -32,22 +32,26 @@ pub fn called() -> bool {
     called
 }
 
+/// Less than any page is high. (The card is as high as its page, and its place is said of its top right corner.)
+const LOW: f32 = 120.0;
+
 impl Bar {
-    /// How big they are on this monitor, off the bar.
+    /// What is told of how big they are on this monitor, off the bar, for their place there: whatever page they are at.
     pub fn card_size(&self) -> (f32, f32) {
-        (self.px(WIDE), self.px(super::super::mail::HIGH).min(self.tallest()).min(self.sea().h).floor())
+        (self.px(WIDE), self.px(LOW))
     }
 
-    /// Where they would be as a card, from where they are in the open panel: right over it. (The loop keeps it off the bar, which a panel may cover.)
-    pub fn loose(&mut self) -> Shape {
-        let ((w, h), at, r) = (self.card_size(), self.vault_small(), self.round_player());
-        Shape { x: at.x + at.w - w, y: at.y, w, h, r }
+    /// Where a card is that takes the place of the open panel, for nobody to see one go and the other come: the same box. (As `Afloat::at` says it: seen
+    /// bigger, it ends at the same side.)
+    pub fn loose(&self) -> Shape {
+        let (at, w) = (self.panel_at(Panel::Quick), self.px(WIDE));
+        Shape { x: at.x + at.w - w, w, ..at }
     }
 
     /// The passwords come here from `from`, as they are: the page, what is written, what is open. (Not what is painted: that is told anew.) `from`
     /// has nothing of them any more.
     pub fn take_vault(&mut self, from: &mut Bar) {
-        let (rolled, high) = (from.quick.body.as_ref().map_or(0.0, |body| body.roll.to()), self.card_size().1);
+        let rolled = from.quick.body.as_ref().map_or(0.0, |body| body.roll.to());
         let left = &mut from.quick.vault;
         let list = if left.page == Page::List || left.cols == Cols::Three { rolled } else { left.at };
         // (What is of that bar stays: how its tile is, what its pill offers, and whether its window is in no capture.)
@@ -65,7 +69,7 @@ impl Bar {
         *own = Desk {
             // (Nothing of it is laid here yet; the list is to be where it was.)
             laid: None, at: list, trail: None, homing: Vec::new(), other: Strip::default(), cols: Cols::One, side: false,
-            tops: false, seeks: false, rolls: false, shakes: None, tall: high, high,
+            tops: false, seeks: false, rolls: false, shakes: None,
             offer: None, pill: own.pill.take(), veiled: own.veiled, fades: own.fades,
             ..desk
         };

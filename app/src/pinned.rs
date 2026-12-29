@@ -6,7 +6,7 @@
 //! password. What is remembered of it is a place on the screen. It doesn't come by itself when lumbak starts.
 use crate::bar::vault_view::{self, Act, Holds};
 use crate::bar::{Act as Item, Bar, Hit, Spot};
-use crate::float::{FADES, GLIDES, Hand, RESTS, Ring, below, led, place, spot_of, within};
+use crate::float::{FADES, GLIDES, Hand, RESTS, Ring, Then, below, led, place, spot_of, within};
 use crate::{BACK, Event, Mind, Tuned, WM_KEYBOARD, clear, keys, open_quick, post, really, start_away, status, tune_one, wins};
 use lumbak_compose::{Engine, Painter, Result, Shape, Sound, Swing};
 use lumbak_core::state::{self, State};
@@ -20,8 +20,9 @@ pub struct Pinned {
     bar: Option<Bar>,
     /// Where the user left it, as the state file has it.
     kept: state::Float,
-    /// It is fading out, to go back to its bar.
-    lands: Ring,
+    /// It is on its way out of sight, and what comes then.
+    way: Option<Then>,
+    goes: Ring,
     hand: Option<Hand>,
     /// What the pointer rests on, for its words.
     over: Option<Spot>,
@@ -67,8 +68,8 @@ impl Pinned {
     }
 
     fn still(&mut self) {
-        (self.hand, self.over) = (None, None);
-        self.lands.set(None);
+        (self.way, self.hand, self.over) = (None, None, None);
+        self.goes.set(None);
         self.tip.set(None);
     }
 
@@ -108,25 +109,48 @@ fn told(free: &mut Bar, room: &mut Room) -> Result<()> {
     free.rise()
 }
 
-/// The user pressed the pin in bar `i`'s panel: they leave it.
+/// Where the card is said to be on `bar`'s monitor for its top right corner to be that of `at`.
+fn card(bar: &Bar, at: Shape) -> Shape {
+    let (w, h) = bar.card_size();
+    within(bar, Shape { x: at.x + at.w - w, y: at.y, w, h, r: bar.round_player() })
+}
+
+/// The user pressed the pin in bar `i`'s panel: they leave it, as the big player does. The card takes the panel's very place, over a pill that is
+/// a pill again, and fades out there; then it comes where it is to be.
 pub fn off(i: usize, room: &mut Room) -> Result<()> {
     if room.mind.pinned.bar.is_some() || !room.bars[i].vaulting() {
         return Ok(());
     }
-    let here = room.bars[i].loose();
-    // (Where they were the last time, if that is on this monitor.)
-    let at = place(room.bars, &room.mind.pinned.kept, Bar::card_size).filter(|(on, _)| *on == i).map_or_else(|| within(&room.bars[i], here), |(_, at)| at);
+    let at = room.bars[i].loose();
     let mut free = Bar::free_view(room.engine, room.painter, room.sound, &room.bars[i], at)?;
+    free.docks();
     free.take_vault(&mut room.bars[i]);
+    room.bars[i].emptied()?;
     start_away(room.bars, i, room.opened, true)?;
     told(&mut free, room)?;
-    let at = free.at();
-    free.comes_at(at)?;
+    free.fade_player(false)?;
     vault_view::pinned(true);
     let pinned = &mut room.mind.pinned;
     pinned.still();
-    (pinned.kept.at, pinned.before) = (Some(spot_of(&free)), None);
-    pinned.bar = Some(free);
+    (pinned.bar, pinned.before, pinned.way) = (Some(free), None, Some(Then::Free));
+    pinned.goes.set(Some(FADES));
+    Ok(())
+}
+
+/// The card has faded out where the panel was: it comes where the user left it the last time, if that is on this monitor, or right over the panel's
+/// place, off the bar.
+fn comes(room: &mut Room) -> Result<()> {
+    let Some(free) = &mut room.mind.pinned.bar else { return Ok(()) };
+    let (i, here) = (below(room.bars, free).unwrap_or(0), free.small_at());
+    let Some(bar) = room.bars.get(i) else { return Ok(()) };
+    let at = place(room.bars, &room.mind.pinned.kept, Bar::card_size).filter(|(on, _)| *on == i).map_or_else(|| card(bar, here), |(_, at)| at);
+    // (There may be less room for it than for a panel; and seen bigger by a side of the screen its arrow is at another place.)
+    free.unmoors(bar.sea(), at)?;
+    free.vaults(&*room.vaults);
+    tune_one(free, room.painter, room.heard, room.tuned, false)?;
+    free.opens_view()?;
+    free.comes_at(at)?;
+    room.mind.pinned.kept.at = Some(spot_of(free));
     Ok(())
 }
 
@@ -138,12 +162,14 @@ fn back(lands: bool, room: &mut Room) -> Result<()> {
         free.peek(room.engine, room.painter, None, &[])?;
     }
     free.menu_away()?;
-    free.fade_player(false)?;
+    let on = below(room.bars, free).map(|i| &room.bars[i]);
+    free.packs(on)?;
     // (The looks of Windows have no such views.)
-    let lands = lands && below(room.bars, free).is_some_and(|i| !room.bars[i].flat());
+    let lands = lands && on.is_some_and(|bar| !bar.flat());
     pinned.still();
     if lands {
-        pinned.lands.set(Some(FADES));
+        pinned.way = Some(Then::Land);
+        pinned.goes.set(Some(lumbak_compose::PACKS));
         return Ok(());
     }
     pinned.gives_keys();
@@ -158,7 +184,7 @@ fn back(lands: bool, room: &mut Room) -> Result<()> {
     Ok(())
 }
 
-/// They have faded out: they are the bar's panel again, open.
+/// They are out of sight: they are the bar's panel again, open.
 fn landed(room: &mut Room) -> Result<()> {
     let Some(mut free) = room.mind.pinned.bar.take() else { return Ok(()) };
     vault_view::pinned(false);
@@ -196,9 +222,7 @@ fn again(i: usize, at: Shape, room: &mut Room) -> Result<()> {
 
 fn remade(mut was: Bar, i: usize, at: Shape, room: &mut Room) -> Result<()> {
     let (bar, had) = (&room.bars[i], unsafe { GetForegroundWindow() } == was.screen.input());
-    let (w, h) = bar.card_size();
-    let small = within(bar, Shape { x: at.x + at.w - w, y: at.y, w, h, r: bar.round_player() });
-    let mut free = Bar::free_view(room.engine, room.painter, room.sound, bar, small)?;
+    let mut free = Bar::free_view(room.engine, room.painter, room.sound, bar, card(bar, at))?;
     was.menu_away()?;
     free.take_vault(&mut was);
     told(&mut free, room)?;
@@ -223,18 +247,20 @@ fn remade(mut was: Bar, i: usize, at: Shape, room: &mut Room) -> Result<()> {
 pub fn moved(lost: bool, room: &mut Room) -> Result<()> {
     let pinned = &mut room.mind.pinned;
     let there = pinned.bar.as_ref().and_then(|free| below(room.bars, free));
+    let went = pinned.way.is_some();
     pinned.still();
     let Some(free) = &mut pinned.bar else { return Ok(()) };
     if let Some(i) = there.filter(|_| !lost) {
         free.screen.place();
         free.check();
         free.moors(room.bars[i].sea());
-        let at = within(&room.bars[i], free.at());
-        // (It may have been fading, to go back.)
-        if !free.out() {
+        let at = within(&room.bars[i], free.small_at());
+        // (It may have been on its way out, to go back.)
+        if went && !free.out() {
             free.fade_player(true)?;
         }
-        return free.float_to(at, Some(Swing::slow(GLIDES)));
+        free.float_to(at, Some(Swing::slow(GLIDES)))?;
+        return tell(room);
     }
     let Some(first) = room.bars.first() else { return Ok(()) };
     let (i, at) = place(room.bars, &pinned.kept, Bar::card_size).unwrap_or_else(|| (0, first.sea()));
@@ -254,7 +280,7 @@ pub fn settle(room: &mut Room) -> Result<()> {
     let (Some(free), Some(on)) = (&mut room.mind.pinned.bar, room.bars.first()) else { return Ok(()) };
     if free.chosen().font != on.chosen().font {
         if let Some(i) = below(room.bars, free) {
-            let at = free.at();
+            let at = free.small_at();
             return again(i, at, room);
         }
     } else if free.follows(on)? {
@@ -299,7 +325,7 @@ fn does(act: Act, room: &mut Room) -> Result<()> {
 /// What happened to the card, if it was to it. False: it was to something else.
 pub fn hear(e: &Event, room: &mut Room) -> Result<bool> {
     let (Event::Move(h, ..) | Event::Out(h) | Event::Press(h, ..) | Event::Click(h, ..) | Event::Middle(h, ..) | Event::Wheel(h, ..) | Event::Sideways(h, ..) | Event::Key(h, _) | Event::Char(h, _) | Event::Away(h) | Event::Lost(h) | Event::Menu(h, ..) | Event::Asked(h)) = *e else { return Ok(false) };
-    let (trial, fading) = (room.trial, room.mind.pinned.lands.runs());
+    let (trial, fading) = (room.trial, room.mind.pinned.goes.runs());
     let Some(free) = room.mind.pinned.bar.as_mut().filter(|bar| bar.screen.input() == h) else { return Ok(false) };
     match *e {
         _ if fading => {} // (on its way it is nobody's)
@@ -442,8 +468,8 @@ fn dragged(x: f32, y: f32, room: &mut Room) -> Result<()> {
     let pinned = &mut room.mind.pinned;
     let (Some(free), Some(hand)) = (&mut pinned.bar, &mut pinned.hand) else { return Ok(()) };
     // (As wide as it is seen, at the other's scale.)
-    let part = free.at().w / free.card_size().0;
-    let Some((i, crosses, at)) = led((x, y), free, hand, room.bars, |bar| (bar.card_size().0 * part, bar.card_size().1)) else { return Ok(()) };
+    let (part, high) = (free.at().w / free.card_size().0, free.at().h / free.screen.scale);
+    let Some((i, crosses, at)) = led((x, y), free, hand, room.bars, |bar| (bar.card_size().0 * part, high * bar.screen.scale)) else { return Ok(()) };
     if !crosses {
         return free.float_to(within(&room.bars[i], at), None);
     }
@@ -468,8 +494,8 @@ fn dropped(room: &mut Room) -> Result<()> {
 /// A timer of its own, seen to. False: it isn't one.
 pub fn turn(m: &MSG, room: &mut Room) -> Result<bool> {
     let pinned = &mut room.mind.pinned;
-    if pinned.lands.rang(m) {
-        landed(room)?;
+    if pinned.goes.rang(m) {
+        if pinned.way.take() == Some(Then::Free) { comes(room)? } else { landed(room)? }
     } else if pinned.tip.rang(m) {
         if let (Some(spot), Some(free)) = (pinned.over, &mut pinned.bar)
             && let Some(words) = free.said_of(spot).filter(|_| !free.menu_shown())
