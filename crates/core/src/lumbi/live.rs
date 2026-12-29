@@ -100,7 +100,7 @@ fn brief(spanish: bool) -> String {
 fn skills() -> impl Iterator<Item = &'static tools::Skill> { tools::skills(true).filter(|s| !matches!(s.name, "ask" | "done")) }
 
 /// What the person said, in one stretch and no longer than what can be typed.
-fn line(text: &str) -> String {
+pub(super) fn line(text: &str) -> String {
     let all = text.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
     all[..all.floor_char_boundary(super::TYPED)].into()
 }
@@ -431,27 +431,30 @@ pub fn unwav(file: &[u8]) -> Option<(u32, Vec<i16>)> {
 
 /// What the settings keep, besides a [`Scribe`]'s: nothing, for the best there is, or this.
 pub const WINDOWS: &str = "windows";
+/// Or this: the PC itself, with what is brought for it ([`super::here`]).
+pub const HERE: &str = "here";
 
 #[derive(Clone, Copy)]
-pub enum Hears { Live(&'static Live), Scribe(&'static Scribe), Windows }
+pub enum Hears { Live(&'static Live), Scribe(&'static Scribe), Here, Windows }
 
 impl Hears {
     /// `chosen` in the settings, with that one thinking. By itself it never goes to anybody else than who thinks already.
     pub fn of(chosen: &str, thinks: Option<&Maker>) -> Self {
         match (chosen, thinks) {
             ("", Some(maker)) => Live::of(maker).map(Self::Live).or(Scribe::of(maker.id).map(Self::Scribe)).unwrap_or(Self::Windows),
+            (HERE, _) => Self::Here,
             _ => Scribe::of(chosen).map_or(Self::Windows, Self::Scribe),
         }
     }
 
     /// The maker sound goes to.
     pub fn to(self) -> Option<&'static Maker> {
-        Maker::of(match self { Self::Live(live) => live.id, Self::Scribe(scribe) => scribe.id, Self::Windows => return None })
+        Maker::of(match self { Self::Live(live) => live.id, Self::Scribe(scribe) => scribe.id, Self::Here | Self::Windows => return None })
     }
 }
 
 /// What the settings may have there.
-pub fn known(chosen: &str) -> bool { chosen.is_empty() || chosen == WINDOWS || Scribe::of(chosen).is_some() }
+pub fn known(chosen: &str) -> bool { chosen.is_empty() || chosen == WINDOWS || chosen == HERE || Scribe::of(chosen).is_some() }
 
 // ---- What is said
 

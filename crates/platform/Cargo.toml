@@ -27,3 +27,4 @@ windows = { workspace = true, features = [
 # `#[implement]` (the sound callbacks) expands to `::windows_core` paths.
 windows-core.workspace = true
 windows-collections.workspace = true
+tinyasr.workspace = true

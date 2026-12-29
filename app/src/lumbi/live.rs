@@ -37,6 +37,8 @@ pub struct Live {
     /// Who hears it also thinks and answers; and has said that it is there.
     whole: bool,
     ready: bool,
+    /// Who hears may hear nothing, and say nothing of it.
+    mute: bool,
     pub muted: bool,
     /// What the person is saying, or said last.
     pub you: String,
@@ -60,7 +62,7 @@ pub struct Live {
 
 impl Live {
     fn new(by: By, whole: bool) -> Self {
-        Self { by, whole, ready: !whole, muted: false, you: String::new(), it: String::new(), fresh: true, untold: false, thinks: None, calls: VecDeque::new(), doing: None, went: None, asked: None, more: Vec::new(), turns: VecDeque::new() }
+        Self { mute: false, by, whole, ready: !whole, muted: false, you: String::new(), it: String::new(), fresh: true, untold: false, thinks: None, calls: VecDeque::new(), doing: None, went: None, asked: None, more: Vec::new(), turns: VecDeque::new() }
     }
 
     /// What it is saying is all there, as far as it said.
@@ -122,7 +124,7 @@ impl Lumbi {
         self.quit();
         self.field.clear();
         self.by_voice = true;
-        let hears = Hears::of(&self.hears_by, self.chosen.as_ref().map(|c| c.0));
+        let hears = self.hearer();
         if let Some(maker) = hears.to().filter(|m| !lent(&self.lent, m)) {
             self.ticket = Some(self.task.start(false));
             // (Asked as a step is: with the same key, by hand, and nothing done until then.)
@@ -134,10 +136,14 @@ impl Lumbi {
         let talk = if self.real { Talk::new(hears, crate::lang::spanish(), self.microphone.clone(), || crate::post(SPOKE)) } else { None };
         let by = match talk { Some(talk) => By::Talk(talk), None if self.real => By::Old, None => By::Nobody { talks: false, sounds: false } };
         let mut live = Live::new(by, matches!(hears, Hears::Live(_)));
+        live.mute = matches!(hears, Hears::Windows);
         live.more.extend(first);
         self.live = Some(live);
         self.awaits();
     }
+
+    /// By whom the person is heard, as things are now.
+    fn hearer(&self) -> Hears { thinks::hears(&self.hears_by, self.chosen.as_ref().map(|c| c.0)) }
 
     /// The person said yes to that, by hand.
     pub(super) fn lends(&mut self) -> bool {
@@ -255,16 +261,25 @@ impl Lumbi {
                 somebody = false;
                 if self.task.phase() == Phase::Listening && self.answer.is_empty() { self.answer = say("I didn't get that. Say it again.", "No te he entendido. Dilo otra vez.").into(); }
             }
-            Word::NoWindows => {
+            Word::NotHere => {
+                self.rest(if lumbak_platform::here::state() == lumbak_platform::here::State::There { say("What writes down what you say on this PC didn't start. Try again, or see “How it hears you” in Settings › Lumbi.", "No ha arrancado lo que escribe lo que dices en este PC. Vuelve a probar, o mira «Cómo te oye» en Ajustes › Lumbi.") }
+                    else { say("To hear you on this PC something has to be downloaded once: see “How it hears you” in Settings › Lumbi.", "Para oírte en este PC hay que descargar algo una vez: mira «Cómo te oye» en Ajustes › Lumbi.") });
+                return
+            }
+            Word::NoWindows(broken) => {
                 live.by = By::Old;
                 self.hears = false;
-                self.answer = say(
+                self.answer = if broken { say(
+                    "Windows' speech recognition closed by itself: it is a fault of Windows on this PC. Choose “On this PC” in Settings › Lumbi, “How it hears you”. Until then I only get short orders, as “volume 40”.",
+                    "El reconocimiento de voz de Windows se ha cerrado solo: es un fallo de Windows en este PC. Elige «En este PC» en Ajustes › Lumbi, «Cómo te oye». Mientras, solo entiendo órdenes cortas, como «volumen 40».",
+                ) } else { say(
                     "I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.",
                     "Así solo entiendo órdenes cortas, como «volumen 40» o «abre Paint». Para hablar con libertad, mira «Cómo te oye» en Ajustes › Lumbi.",
-                ).into();
+                ) }.into();
+                crate::thinks::listen_for_microphones(true, || crate::post(MODELS));
             }
             Word::Over(why) => {
-                let maker = Hears::of(&self.hears_by, self.chosen.as_ref().map(|c| c.0)).to();
+                let maker = self.hearer().to();
                 self.rest(&maker.map_or_else(|| say("I can't hear you any more.", "He dejado de oírte.").into(), |maker| thinks::trouble(why, maker)));
                 return
             }
@@ -367,7 +382,12 @@ impl Lumbi {
     pub(super) fn pumps(&mut self, apps: &Apps) {
         loop {
             let Some(live) = &mut self.live else { return };
-            if live.thinks.is_some_and(|since| since.elapsed() >= THINKS) { live.thinks = None; self.revision += 1; }
+            if live.thinks.is_some_and(|since| since.elapsed() >= THINKS) {
+                live.thinks = None;
+                // (Never in silence: somebody spoke, and is waiting.)
+                if (live.mute || live.old()) && self.task.phase() == Phase::Listening { self.answer = say("I didn't get that. Say it again.", "No te he entendido. Dilo otra vez.").into(); }
+                self.revision += 1;
+            }
             // (It is talking, or somebody is: that is no silence.)
             if self.task.phase() == Phase::Listening && (live.sounds() || live.talks()) { self.ticket = Some(self.task.converse()); }
             if let Some((_, came)) = &live.doing {

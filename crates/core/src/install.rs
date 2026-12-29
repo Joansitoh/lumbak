@@ -1,5 +1,6 @@
 //! How the program is installed, replaced by hand and removed: what will be written and deleted, and in which order.
 //! `lumbak_platform::install` does it, and a trial only says it. Nothing here looks at the PC.
+use crate::lumbi::here;
 use crate::migrate::LINKS;
 use crate::names::{EXE, NAME, PUBLISHER};
 use crate::update::Version;
@@ -210,7 +211,10 @@ pub fn remove(roots: &Roots, found: &Found, data: Option<&[String]>) -> Vec<Step
     }
     if let Some(names) = data {
         steps.extend(names.iter().filter(|name| ours(name)).map(|name| Step::Delete(roots.data.join(name))));
-        steps.extend([Step::SignIns(roots.data.join("claude")), Step::DeleteFolder(roots.data.join(LINKS)), Step::DeleteFolder(roots.data.clone())]);
+        steps.extend([Step::SignIns(roots.data.join("claude"))]);
+        let hears = here::folder(&roots.data);
+        steps.extend(here::files().map(|name| Step::Delete(hears.join(name))));
+        steps.extend([Step::DeleteFolder(hears), Step::DeleteFolder(roots.data.join(LINKS)), Step::DeleteFolder(roots.data.clone())]);
     }
     steps.extend([Step::Delete(roots.new_exe()), Step::Delete(roots.old_exe())]);
     if ours_only {

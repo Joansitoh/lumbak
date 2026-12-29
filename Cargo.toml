@@ -22,6 +22,9 @@ windows-collections = "0.3"
 # Already in the tree through `windows`: the compositor's vectors.
 windows-numerics = "0.3"
 
+# What Lumbi hears the person by on their own PC, with what is downloaded for it (`lumbak_core::lumbi::here`). It brings no other.
+tinyasr = "=0.1.0"
+
 # Day-to-day work: must build in seconds (budget: 10 s after a one-line change).
 [profile.dev]
 opt-level = 1
@@ -34,3 +37,9 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# (It listens while one speaks: as fast as it goes.)
+[profile.release.package.tinyasr]
+opt-level = 3
+[profile.dev.package.tinyasr]
+opt-level = 3

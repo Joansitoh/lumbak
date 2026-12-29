@@ -5,7 +5,7 @@ use std::time::Duration;
 use windows::Foundation::TypedEventHandler;
 use windows::Globalization::Language;
 use windows::Media::SpeechRecognition::{
-    SpeechContinuousRecognitionMode, SpeechRecognitionConfidence, SpeechRecognitionResultStatus, SpeechRecognitionScenario, SpeechRecognitionTopicConstraint, SpeechRecognizer,
+    SpeechContinuousRecognitionMode, SpeechRecognitionConfidence, SpeechRecognitionResultStatus, SpeechRecognitionScenario, SpeechRecognitionTopicConstraint, SpeechRecognizer, SpeechRecognizerState, SpeechRecognizerStateChangedEventArgs,
 };
 use windows::Media::SpeechSynthesis::SpeechSynthesizer;
 use windows::Storage::Streams::DataReader;
@@ -21,6 +21,8 @@ pub enum Said {
     Whole(String),
     /// Something, and there is no telling what.
     Unclear,
+    /// There is some sound: it is listening, whatever comes of it.
+    Sound,
     /// It hears no more.
     Over,
 }
@@ -66,7 +68,11 @@ impl Dictation {
         let session = it.0.ContinuousRecognitionSession()?;
         // (It is ours to say when nobody has said anything for a while.)
         session.SetAutoStopSilenceTimeout(Duration::from_secs(600).into())?;
-        let (so, whole, over) = (say.clone(), say.clone(), say);
+        let (so, whole, sound, over) = (say.clone(), say.clone(), say.clone(), say);
+        it.0.StateChanged(&TypedEventHandler::new(move |_, e: windows::core::Ref<'_, SpeechRecognizerStateChangedEventArgs>| {
+            if !matches!(e.ok()?.State()?, SpeechRecognizerState::Idle | SpeechRecognizerState::Capturing) { sound(Said::Sound); }
+            Ok(())
+        }))?;
         it.0.HypothesisGenerated(&TypedEventHandler::new(move |_, e: windows::core::Ref<'_, windows::Media::SpeechRecognition::SpeechRecognitionHypothesisGeneratedEventArgs>| {
             so(Said::So(e.ok()?.Hypothesis()?.Text()?.to_string()));
             Ok(())

@@ -1,11 +1,13 @@
 //! Who thinks for Lumbi, for the settings: whether its key or its program is there, and the models it has. Looked at only
 //! when the person opens that card or chooses it; and in a run that is tried all of it is made up. And the microphones there
 //! are to hear the person by.
-use lumbak_core::lumbi::live::SCRIBES;
+use lumbak_core::lumbi::live::{Hears, SCRIBES, WINDOWS};
 use lumbak_core::lumbi::{Maker, Speaks, Way, wire};
 use lumbak_platform::brain::{self, Brain, Trouble, Word};
+use lumbak_platform::here::{self, State};
 use lumbak_platform::live::{self, Missing};
 use lumbak_platform::{outputs, vault};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// What something is asked by, and called.
@@ -99,9 +101,42 @@ pub fn hearers() -> Option<(Vec<&'static str>, Option<Missing>)> {
     heard_by().0.as_ref().map(|ears| (ears.keys.clone(), ears.windows))
 }
 
+/// What hears on this PC is on its way, or came.
+static BROUGHT: AtomicBool = AtomicBool::new(false);
+
+fn brought() {
+    BROUGHT.store(true, SeqCst);
+    crate::post(crate::lumbi::MODELS);
+}
+
+/// How what hears on this PC is.
+pub fn here() -> State { if crate::ai::real() { here::state() } else { State::Missing } }
+
+pub fn bring_here() { if crate::ai::real() { here::bring(brought); } }
+
+/// It stops coming, or goes. (On a thread of its own: its program may be ending still.)
+pub fn forget_here() {
+    if !crate::ai::real() { return }
+    _ = std::thread::Builder::new().spawn(|| { here::forget(); brought(); });
+}
+
+/// By whom the person is heard: with nobody chosen by hand, by this PC rather than by Windows, once it can.
+pub fn hears(chosen: &str, thinks: Option<&'static Maker>) -> Hears {
+    match Hears::of(chosen, thinks) {
+        Hears::Windows if chosen != WINDOWS && here() == State::There => Hears::Here,
+        hears => hears,
+    }
+}
+
+/// Windows is to be tried again.
+pub fn again_windows() {
+    live::again_windows();
+    listen_for_microphones(true, || crate::post(crate::lumbi::MODELS));
+}
+
 /// It left word. True if there is something to tell.
 pub fn came() -> bool {
-    let mut any = std::mem::take(&mut heard_by().1);
+    let mut any = std::mem::take(&mut heard_by().1) | BROUGHT.swap(false, SeqCst);
     let mut all = found();
     let Some(Found { asking, models, levels, .. }) = &mut *all else { return any };
     while let Some(word) = asking.as_ref().and_then(Brain::heard) {

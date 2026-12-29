@@ -102,6 +102,26 @@ pub fn said(verb: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>,
 
 /// The same, and `came` hears as it comes: how many bytes there are, and of how many, if the server said.
 pub fn told(verb: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>, (most, within): (usize, Duration), came: &dyn Fn(usize, Option<usize>)) -> Result<(u32, Raw), Fail> {
+    let mut all = Raw::default();
+    let status = flow(verb, url, headers, body, within, &mut |status, piece, whole| {
+        let most = if status == 200 { most } else { most.min(REFUSAL) };
+        if all.len() + piece.len() > most { return Err(Fail::TooBig); }
+        all.grow(piece);
+        came(all.len(), whole);
+        Ok(())
+    })?;
+    Ok((status, all))
+}
+
+/// What is at `url`, as it comes and kept nowhere: `sink` says whether to go on. What it got is its status.
+pub fn flows(url: &str, within: Duration, sink: &mut dyn FnMut(&[u8]) -> bool) -> Result<u32, Fail> {
+    flow("GET", url, &[], None, within, &mut |status, piece, _| if status != 200 { Err(Fail::Answer(status)) } else if sink(piece) { Ok(()) } else { Err(Fail::TooBig) })
+}
+
+/// A piece of an answer: with which status, and of how many bytes in all, if the server said.
+type Piece<'a> = &'a mut dyn FnMut(u32, &[u8], Option<usize>) -> Result<(), Fail>;
+
+fn flow(verb: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>, within: Duration, sink: Piece) -> Result<u32, Fail> {
     let (host, port, path) = address(url).ok_or(Fail::Wrong)?;
     // (Some servers only answer a program of their own.)
     let agent = headers.iter().find(|(name, _)| *name == AGENT).map_or("lumbak", |h| h.1);
@@ -126,24 +146,19 @@ pub fn told(verb: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>,
         let (mut status, mut size) = (0u32, 4u32);
         let what = WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER;
         WinHttpQueryHeaders(request.0, what, PCWSTR::null(), Some((&raw mut status).cast()), &mut size, std::ptr::null_mut()).map_err(lost)?;
-        // (Only to say how far it is: what is taken goes by `most`.)
+        // (Only to say how far it is: what is taken goes by who takes it.)
         let (mut whole, mut size) = (0u32, 4u32);
         let of = WinHttpQueryHeaders(request.0, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some((&raw mut whole).cast()), &mut size, std::ptr::null_mut());
         let whole = of.is_ok().then_some(whole as usize);
-        let most = if status == 200 { most } else { most.min(REFUSAL) };
         // (One cut short needs no word of its own: whoever asked looks at what came.)
-        let (mut all, mut part) = (Raw::default(), Raw::new(vec![0u8; 64 << 10]));
+        let mut part = Raw::new(vec![0u8; 64 << 10]);
         loop {
             let mut read = 0;
             WinHttpReadData(request.0, part.whole().as_mut_ptr().cast(), part.len() as u32, &mut read).map_err(lost)?;
             if read == 0 {
-                return Ok((status, all));
+                return Ok(status);
             }
-            if all.len() + read as usize > most {
-                return Err(Fail::TooBig);
-            }
-            all.grow(&part[..read as usize]);
-            came(all.len(), whole);
+            sink(status, &part[..read as usize], whole)?;
             if Instant::now() > end {
                 return Err(Fail::Unreachable);
             }

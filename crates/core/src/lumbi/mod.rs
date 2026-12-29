@@ -1,6 +1,7 @@
 //! What Lumbi may do, and until when. A task owns one ticket, which stopping revokes. Nothing a worker, a model or a page
 //! sends back can start a task or approve a step.
 pub mod guest;
+pub mod here;
 pub mod job;
 pub mod judge;
 pub mod live;

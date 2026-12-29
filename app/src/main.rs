@@ -1506,11 +1506,11 @@ fn main() {
     if let [_, what, pipe] = &std::env::args().collect::<Vec<_>>()[..] && what == lumbak_platform::brain::TOOLS {
         return lumbak_platform::brain::relay(pipe);
     }
-    // Before anything else: this process may have been started to be the guard, to put an update in place, to be the helper for administrators' windows, or to install or remove it.
+    // Before anything else: this process may have been started to be the guard, to put an update in place, to be the helper for administrators' windows, to write down what is said, or to install or remove it.
     if std::env::args().nth(1).is_some_and(|arg| arg == lumbak_platform::update::READY) {
         return;
     }
-    if let Some(code) = taskbar::guard_main().or_else(update::swap_main).or_else(lumbak_platform::admin::main).or_else(install::main) {
+    if let Some(code) = taskbar::guard_main().or_else(update::swap_main).or_else(lumbak_platform::admin::main).or_else(lumbak_platform::here::main).or_else(install::main) {
         std::process::exit(code);
     }
     if let Err(e) = run() {
@@ -2172,6 +2172,7 @@ fn run() -> Result<()> {
     let quit_after = after("--quit-after").and_then(|s| s.parse::<f32>().ok()).or(demo.then_some(lumbi::TRIAL));
     // Ours, not v1's `%APPDATA%\lumbak`.
     let data = after("--data").map(PathBuf::from).unwrap_or_else(lumbak_core::store::default_dir);
+    lumbak_platform::here::keep_in(&data);
     if has("--restore") {
         banners::restore(&data);
         taskbar::restore(&data);

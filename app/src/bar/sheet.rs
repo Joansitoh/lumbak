@@ -2555,6 +2555,11 @@ impl Sheet {
                 None => self.tell(painter, chosen)?,
             },
             Mind::Off => return Ok(Said::Chosen(self.doing.unmind(chosen), true)),
+            Mind::Bring(yes) => {
+                if yes { crate::thinks::bring_here(); } else { crate::thinks::forget_here(); }
+                self.tell(painter, chosen)?;
+            }
+            Mind::Again => crate::thinks::again_windows(),
         }
         Ok(Said::Nothing)
     }

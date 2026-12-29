@@ -27,6 +27,7 @@ pub mod flyouts;
 pub mod fullscreen;
 pub mod heat;
 pub mod hello;
+pub mod here;
 pub mod http;
 pub mod icons;
 pub mod install;

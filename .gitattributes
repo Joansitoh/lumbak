@@ -1,3 +1,4 @@
 *.res binary
 *.ico binary
 *.ttf binary
+*.gz binary
