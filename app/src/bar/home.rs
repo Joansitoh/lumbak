@@ -280,6 +280,9 @@ pub enum Spot {
     /// lumbak's own settings; and the page of the AI accounts in them.
     Settings,
     Connect,
+    /// A new version of lumbak waits: where the settings tell of it, and what puts it in place.
+    Updates,
+    Update,
     Lock,
     /// Show the ways of leaving, or put them away; and one of them: sleep, restart, shut down.
     Leaving,

@@ -122,6 +122,8 @@ enum Form {
 /// What the panel is made of, with all that is painted on each.
 #[derive(PartialEq)]
 enum Key {
+    /// A new version of lumbak waits, or is being put in place: what is said of it, and on its button.
+    Offer(String, Option<&'static str>),
     Tile(Tile, Form),
     /// Of a subview: what is behind the row that is the one (it moves to another when that one is chosen); and a row,
     /// by its id and its name.
@@ -201,6 +203,8 @@ enum Inside {
     Switch(Plate, Plate, bool),
     /// The button at the end of a subview's head, while what it asks for is being done.
     Spins,
+    /// The dot on the way to the settings, while a new version waits there.
+    Dot(Plate),
 }
 
 /// All there is of a tile.
@@ -1033,8 +1037,11 @@ impl Bar {
         let named = q.screens.len() > 1;
         let sliders: Vec<bool> = q.sound.iter().map(|_| false).chain(q.screens.iter().map(|_| named)).collect();
         let room = self.quick.low.map_or(f32::MAX, px).min(self.tallest());
+        // (Not while the tiles are edited: then it is about them.)
+        let offer = crate::update::row().filter(|_| !editing);
         let asked = Asked {
             sections: &sections,
+            offer: offer.is_some(),
             wide: many[0],
             sliders: &sliders,
             small: many[1],
@@ -1110,6 +1117,35 @@ impl Bar {
         let away = away.map(|what| (what, Place { x: 0.0, y: 0.0, w: 0.0, h: px(if matches!(what, What::Wide(_)) { theme.wide.high } else { theme.small.high }) }));
         for (what, at) in laid.places.iter().copied().chain(away) {
             match what {
+                What::Offer => {
+                    let Some((said, button)) = &offer else { continue };
+                    let at = shape(at, 14.0);
+                    let (pad, high) = (px(14.0), px(30.0));
+                    let ink = face.tinted(style.on);
+                    let (_, th) = face.measure(said)?;
+                    let key = match button {
+                        Some(what) => {
+                            let (w, h) = ink.measure(what)?;
+                            let wide = w.ceil() + 2.0 * pad;
+                            let edge = ((at.h - high) / 2.0).round();
+                            Some((*what, (w, h), Shape { x: at.w - edge - wide, y: edge, w: wide, h: high, r: high / 2.0 * soft }))
+                        }
+                        None => None,
+                    };
+                    // (Anywhere else on it leads to where more is told of it.)
+                    laying.spots.push((at, Spot::Updates));
+                    if let Some((.., key)) = key {
+                        laying.spots.push((Shape { x: at.x + key.x, y: at.y + key.y, ..key }, Spot::Update));
+                    }
+                    let end = key.map_or(at.w, |(.., key)| key.x) - px(8.0);
+                    laying.piece(Key::Offer(said.clone(), *button), at, |dc| {
+                        fill(dc, Shape { x: 0.0, y: 0.0, ..at }, Color { A: 64, ..style.shade })?;
+                        face.draw(dc, said, pad, ((at.h - th) / 2.0).round(), end - pad)?;
+                        let Some((what, (w, h), key)) = key else { return Ok(()) };
+                        fill(dc, key, style.shade)?;
+                        ink.draw(dc, what, key.x + ((key.w - w) / 2.0).round(), key.y + ((key.h - h) / 2.0).round(), f32::MAX)
+                    })?;
+                }
                 What::Wide(_) | What::Small(_) | What::More(_) => {
                     // (Of none: the room it has left.)
                     let Some((one, form)) = of(what) else { continue };
@@ -1256,6 +1292,16 @@ impl Bar {
                     let last = buttons.len() - 1;
                     for (n, (key, what, spot)) in buttons.into_iter().enumerate() {
                         button(&mut laying, key, right - (last - n) as f32 * px(38.0), y, what, spot)?;
+                    }
+                    if let Some(gear) = laying.parts.iter_mut().find(|part| part.key == Key::Gear) {
+                        if !matches!(gear.inside, Inside::Dot(_)) {
+                            let dot = Plate::new(painter, Shape { x: px(22.0), y: px(4.0), w: px(8.0), h: px(8.0), r: px(4.0) }, style.accent)?.hidden()?;
+                            gear.piece.surface.visual().Children()?.InsertAtTop(dot.visual())?;
+                            gear.inside = Inside::Dot(dot);
+                        }
+                        if let Inside::Dot(dot) = &gear.inside {
+                            dot.show(if offer.is_some() { 1.0 } else { 0.0 }, 260)?;
+                        }
                     }
                 }
             }
@@ -1592,6 +1638,7 @@ impl Bar {
                     _ if aside != 0.0 => surface.enter_after(subview::GOES, aside, 0.0)?,
                     // These take the place of another.
                     Key::Power | Key::Cancel | Key::Sign(..) | Key::Title(..) => surface.enter(0.0, 0.0)?,
+                    Key::Offer(_, None) => surface.enter(0.0, 0.0)?,
                     // The ways of leaving come one after another out of their button's side, and what they
                     // took the place of comes back from its own.
                     Key::Way(i) => surface.enter_after(70 + 30 * i as u32, way, 0.0)?,
@@ -1641,7 +1688,7 @@ impl Bar {
             let surface = &p.piece.surface;
             match p.key {
                 _ if aside != 0.0 => {}
-                Key::Power | Key::Cancel | Key::Sign(..) | Key::Title(..) => surface.leave()?,
+                Key::Power | Key::Cancel | Key::Sign(..) | Key::Title(..) | Key::Offer(..) => surface.leave()?,
                 Key::Way(_) | Key::Lock | Key::Gear | Key::Pencil | Key::Done | Key::Unkey => surface.exit(way, 0.0)?,
                 Key::Cross(_) => surface.leave()?,
                 Key::Tile(_, Form::More) if racked != 0.0 => surface.exit(-racked, 0.0)?,
@@ -1789,6 +1836,69 @@ pub(super) mod tests {
             assert!(bar.quick.parts.iter().all(|p| !p.new) && bar.quick.size == before);
             Ok(())
         })
+    }
+
+    /// While a new version waits there is a row that says so and a dot on the way to the settings, and nothing else is painted for it;
+    /// once it is being put in place there is nothing more to press; and with none all is as it was.
+    #[test]
+    fn a_new_version_that_waits_has_a_row_and_a_dot() -> Result<()> {
+        use crate::update::{Said, says};
+        let own = |key: &Key| matches!(key, Key::Offer(..));
+        told(&Settings::default(), |bar, tell| {
+            let (high, had) = (bar.quick.size.1, bar.quick.spots.len());
+            let dot = |bar: &Bar| bar.quick.parts.iter().find_map(|p| if let Inside::Dot(dot) = &p.inside { Some(dot.seen()) } else { None });
+            let has = |bar: &Bar, spot: Spot| bar.quick.spots.iter().any(|(_, s)| *s == spot);
+            assert_eq!(dot(bar), Some(0.0));
+            says(Said::Ready);
+            tell(bar)?;
+            bar.quick_is_sound("with a new version");
+            assert!(has(bar, Spot::Update) && has(bar, Spot::Updates) && dot(bar) == Some(1.0) && bar.quick.size.1 > high);
+            assert!(bar.quick.parts.iter().all(|p| p.new == own(&p.key)));
+            // The button is over the row, which leads elsewhere.
+            let (x, y) = middle(bar, Spot::Update);
+            assert!(matches!(bar.hit(x, y), Some(Hit::Quick(Spot::Update, _))) && !crate::quick::closes(Spot::Update) && crate::quick::closes(Spot::Updates));
+            tell(bar)?;
+            assert!(bar.quick.parts.iter().all(|p| !p.new));
+            says(Said::Placing);
+            tell(bar)?;
+            assert!(!has(bar, Spot::Update) && bar.quick.size.1 > high);
+            says(Said::Newest);
+            tell(bar)?;
+            assert_eq!((bar.quick.size.1, bar.quick.spots.len(), dot(bar)), (high, had, Some(0.0)));
+            Ok(())
+        })
+    }
+
+    /// The same, to look at (`LUMBAK_SHOTS`): in each theme, in both languages, and with a light accent. All its words have their room.
+    #[test]
+    fn the_row_of_a_new_version_can_be_seen() -> Result<()> {
+        use crate::update::{Said, says};
+        use lumbak_core::accent::Accent;
+        for (language, ..) in lumbak_core::settings::Language::ALL {
+            crate::lang::choose(language);
+            for theme in theme::all() {
+                for light in [false, true] {
+                    let accent = if light { Accent::Fixed([255, 230, 0]) } else { Accent::Own };
+                    crate::accent::follow(accent, true);
+                    let chosen = Settings { quick_theme: theme.id, accent, ..Settings::default() };
+                    for said in [Said::Ready, Said::Nightly, Said::Placing] {
+                        says(said);
+                        let t = open(chosen.clone(), 1.0, (1400, 1100))?;
+                        crate::accent::tell(&t.painter, &chosen, true)?;
+                        t.bar.quick_is_sound("with a new version");
+                        let (row, key) = (crate::update::row().unwrap(), t.bar.quick.spots.iter().find(|(_, spot)| *spot == Spot::Update));
+                        let face = &t.bar.quick.style.name;
+                        let room = WIDE - 2.0 * EDGE - 14.0 - 8.0 - key.map_or(0.0, |(at, _)| at.w + 7.0);
+                        assert!(face.measure(&row.0)?.0 <= room, "{}: {} in {room}", theme.id, row.0);
+                        // (Each theme once; and of ours, all.)
+                        if theme.id == theme::own().id || matches!((said, light, language), (Said::Ready, false, lumbak_core::settings::Language::En)) {
+                            looked_at(&t, &format!("offer-{language:?}-{}-{light}-{said:?}", theme.id))?;
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     #[test]

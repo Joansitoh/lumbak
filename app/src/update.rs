@@ -6,15 +6,20 @@
 //! file ([`BASE`], [`FROM`]); with a [`KEY`], signed feeds of ours instead. With [`BASE`] empty nothing here runs.
 //! Nor does it in a copy that isn't in place as the taskbar (`placed`). At rest it is a look at the
 //! clock when that changes its minute: its thread lives while it asks, and nothing else is there.
-use crate::{MAIN, WM_UPDATE, post, say};
+//!
+//! What there is to tell is [`told`], the settings' card (`bar::sheet::updates`); and for as long as a version waits, [`waits`]: a dot on the
+//! way to that card, a row in the quick settings and one in the bar's menu.
+use crate::{MAIN, TRIAL, WM_UPDATE, post, say};
 use lumbak_core::settings::{Channel, Settings};
 use lumbak_core::state::State;
 use lumbak_core::update::{Version, due};
 use lumbak_platform::awake;
 use lumbak_platform::dialog::{self, Question};
 use lumbak_platform::update::{self as platform, Asker, Files, Found, MARK, Trouble};
+use lumbak_platform::wins;
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
@@ -26,6 +31,8 @@ use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
 const BASE: &str = "https://api.github.com/repos/Joansitoh/lumbak/releases?per_page=30";
 /// With no key, a release's file is taken only from here.
 const FROM: &str = "https://github.com/Joansitoh/lumbak/releases/download/";
+/// What each release changes, for people: this and its version.
+const NOTES: &str = "https://github.com/Joansitoh/lumbak/releases/tag/v";
 /// The public half of the key releases are signed with, in hexadecimal. There is none: see `docs/UPDATES.md`.
 const KEY: &str = "";
 
@@ -61,16 +68,33 @@ enum News {
     /// Nobody has asked yet.
     Unasked,
     Looking,
+    /// There is one and its file comes: how much of a hundred, if that is known.
+    Loading(Version, Option<u8>),
     /// Nothing newer, asked then (seconds since 1970).
     Newest(i64),
     /// It waits to be put in place.
     Ready(Version),
+    /// The user said so: it is about to be.
+    Placing(Version),
     /// It was, and did not run.
     Refused(Version),
     Trouble(Trouble),
 }
 
-static NEWS: Mutex<News> = Mutex::new(News::Unpublished);
+/// What there is to say now, to read or to change.
+#[cfg(not(test))]
+fn news<T>(ask: impl FnOnce(&mut News) -> T) -> T {
+    static NOW: Mutex<News> = Mutex::new(News::Unpublished);
+    ask(&mut NOW.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+/// The tests run at once, each in its thread: what one says is only its own.
+#[cfg(test)]
+fn news<T>(ask: impl FnOnce(&mut News) -> T) -> T {
+    thread_local!(static NOW: std::cell::RefCell<News> = const { std::cell::RefCell::new(News::Unpublished) });
+    NOW.with_borrow_mut(ask)
+}
+
 /// What a look brought: for which channel, and whether the feed answered.
 static BROUGHT: Mutex<Option<(Channel, News, bool)>> = Mutex::new(None);
 
@@ -78,8 +102,16 @@ const FEED_TIME: Duration = Duration::from_secs(30);
 const FILE_TIME: Duration = Duration::from_secs(300);
 /// How long the pill offers one.
 pub const ASKS: Duration = Duration::from_secs(30);
-/// `WM_UPDATE`'s, for lumbak to start again.
+/// `WM_UPDATE`'s: there is something to tell (0), the button was pressed, lumbak is to start again, or it is to end now for the new one.
+const PRESSED: usize = 1;
 pub const RESTART: usize = 2;
+const GO: usize = 3;
+/// After the button turns into another, how long a press is still of what it was: one more click by inertia is no yes.
+const TURNS: Duration = Duration::from_millis(500);
+/// How long it is said that the new one is being put in place before this one goes.
+const SAYS: Duration = Duration::from_millis(700);
+/// From one word of how much of the file has come to the next, at the least.
+const EACH: Duration = Duration::from_millis(100);
 /// How long a new version is watched before it is believed to run.
 const WATCH: Duration = Duration::from_secs(30);
 
@@ -98,9 +130,9 @@ pub struct Updater {
     began: Instant,
     /// The first look has been: whether one waits since the last run, and what the network says if it is time.
     looked: bool,
-    /// When it last asked, answered or not.
-    asked: i64,
     busy: bool,
+    /// When there was a version ready.
+    readied: Option<Instant>,
     /// The old file has been thrown away: this one has run a while.
     settled: bool,
     leaving: bool,
@@ -110,12 +142,13 @@ impl Updater {
     pub fn new(placed: bool, data: &Path, state: &State) -> Updater {
         // (Nothing reads it here, and the linker leaves out what nobody uses: with no mark no release would be taken.)
         std::hint::black_box(&MARKED);
-        *NEWS.lock().unwrap() = match published() {
+        let first = match published() {
             false => News::Unpublished,
             true if placed && state.update_asked > 0 => News::Newest(state.update_asked),
             true => News::Unasked,
         };
-        Updater { awake: placed && published(), data: data.to_path_buf(), began: Instant::now(), looked: false, asked: 0, busy: false, settled: false, leaving: false }
+        news(|now| *now = first);
+        Updater { awake: placed && published(), data: data.to_path_buf(), began: Instant::now(), looked: false, busy: false, readied: None, settled: false, leaving: false }
     }
 
     /// Each time the clock changes. Whether the user is to be told now that there is a newer version: once for each, when it is
@@ -132,79 +165,97 @@ impl Updater {
                 _ = std::fs::remove_file(files.old);
             }
         }
-        let ask = due(now(), state.update_asked, self.asked);
+        let ask = due(now(), state.update_asked, state.update_sought, !self.looked);
         if ask || !self.looked {
             self.look(ask, false, chosen, state);
         }
-        let News::Ready(version) = *NEWS.lock().unwrap() else { return false };
+        let News::Ready(version) = news(|now| *now) else { return false };
         let version = version.to_string();
         // (With the screen off or locked nobody would see it.)
         if [&state.update_tried, &state.update_told].contains(&&version) || !awake::now() || !quiet() {
             return false;
         }
         state.update_told = version;
-        if let Err(e) = state.save(&self.data) {
-            eprintln!("lumbak: that the user was told of an update wasn't saved: {e}");
-        }
+        self.keep(state);
         true
     }
 
+    fn keep(&self, state: &State) {
+        if let Err(e) = state.save(&self.data) {
+            eprintln!("lumbak: what it knows of its updates wasn't saved: {e}");
+        }
+    }
+
     /// See whether one waits, and `ask` the channel, on a thread that ends with it.
-    fn look(&mut self, ask: bool, by_hand: bool, chosen: &Settings, state: &State) {
+    fn look(&mut self, ask: bool, by_hand: bool, chosen: &Settings, state: &mut State) {
         if self.busy {
             return;
         }
         (self.busy, self.looked) = (true, true);
         if ask {
-            self.asked = now();
-            *NEWS.lock().unwrap() = News::Looking;
+            // (Written down before: one that is started again and again is to know of it.)
+            state.update_sought = now();
+            self.keep(state);
+            // (One that waits goes on waiting, and being told of, while it is seen whether there is another after it.)
+            news(|now| if !matches!(now, News::Ready(_)) { *now = News::Looking });
         }
         let (data, channel, tried, before) = (self.data.clone(), chosen.update_channel, state.update_tried.clone(), state.update_asked);
         std::thread::spawn(move || {
-            let (news, answered) = look(&data, channel, &tried, by_hand, ask, before);
-            *BROUGHT.lock().unwrap() = Some((channel, news, answered));
+            let (is, answered) = look(&data, channel, &tried, by_hand, ask, before);
+            *BROUGHT.lock().unwrap_or_else(PoisonError::into_inner) = Some((channel, is, answered));
             post(WM_UPDATE);
         });
     }
 
     /// The user chose another channel: what is known is of the other one.
-    pub fn turned(&mut self, chosen: &Settings, state: &State) {
+    pub fn turned(&mut self, chosen: &Settings, state: &mut State) {
         if self.awake {
+            news(|now| *now = News::Looking);
             self.look(true, false, chosen, state);
         }
     }
 
-    /// `WM_UPDATE`: the button in the settings was pressed, or a look is over. Whether this process has to end now.
-    pub fn heard(&mut self, pressed: bool, chosen: &Settings, state: &mut State) -> bool {
-        if pressed {
-            let ready = matches!(*NEWS.lock().unwrap(), News::Ready(_));
-            return match (self.awake, ready) {
-                (false, _) => {
-                    eprintln!("this copy doesn't update itself");
-                    false
-                }
-                (true, true) => self.leave(),
-                (true, false) => {
-                    self.look(true, true, chosen, state);
-                    false
-                }
-            };
+    /// `WM_UPDATE`: the button was pressed, or there is something to tell. Whether this process has to end now.
+    pub fn heard(&mut self, what: usize, chosen: &Settings, state: &mut State) -> bool {
+        let is = news(|now| *now);
+        match (what, is) {
+            (PRESSED, _) if !self.awake => eprintln!("this copy doesn't update itself"),
+            (PRESSED, News::Ready(_)) if self.readied.is_some_and(|at| at.elapsed() < TURNS) => {}
+            (PRESSED, News::Ready(version)) => {
+                news(|now| *now = News::Placing(version));
+                later(GO, SAYS);
+            }
+            (PRESSED, News::Placing(_)) => {}
+            (PRESSED, _) => self.look(true, true, chosen, state),
+            (GO, News::Placing(_)) => return self.leave(),
+            _ => self.brought(chosen, state),
         }
-        let Some((channel, news, answered)) = BROUGHT.lock().unwrap().take() else { return false };
+        false
+    }
+
+    /// If a look is over, what it brought is what there is to say.
+    fn brought(&mut self, chosen: &Settings, state: &mut State) {
+        let Some((channel, is, answered)) = BROUGHT.lock().unwrap_or_else(PoisonError::into_inner).take() else { return };
         self.busy = false;
         // (It was asked for the channel there was before.)
         if channel != chosen.update_channel {
-            self.look(true, false, chosen, state);
-            return false;
+            return self.look(true, false, chosen, state);
         }
-        *NEWS.lock().unwrap() = news;
+        let was = news(|now| {
+            let was = *now;
+            // (The user has said yes to the one there was.)
+            if !matches!(was, News::Placing(_)) {
+                *now = is;
+            }
+            was
+        });
+        if matches!(is, News::Ready(_)) && was != is {
+            self.readied = Some(Instant::now());
+        }
         if answered {
             state.update_asked = now();
-            if let Err(e) = state.save(&self.data) {
-                eprintln!("lumbak: when it looked for updates wasn't saved: {e}");
-            }
+            self.keep(state);
         }
-        false
     }
 
     /// What puts the new version in place is running and waits for this process to end. False: it isn't.
@@ -216,7 +267,7 @@ impl Updater {
             Ok(()) => self.leaving = true,
             Err(e) => {
                 eprintln!("lumbak: the update can't be put in place: {e}");
-                *NEWS.lock().unwrap() = News::Trouble(Trouble::Disk);
+                news(|now| *now = News::Trouble(Trouble::Disk));
             }
         }
         self.leaving
@@ -237,7 +288,18 @@ fn look(data: &Path, channel: Channel, tried: &str, by_hand: bool, ask: bool, be
     if !ask {
         return (or_waiting(if before > 0 { News::Newest(before) } else { News::Unasked }), false);
     }
-    let get = |url: &str, most: usize| platform::fetch(url, most, if url == BASE || url.ends_with(".toml") { FEED_TIME } else { FILE_TIME });
+    let get = |url: &str, most: usize, of: Option<Version>| {
+        let Some(version) = of else { return platform::fetch(url, most, FEED_TIME, &|_, _| {}) };
+        loading(version, None);
+        let told = Cell::new(Instant::now());
+        platform::fetch(url, most, FILE_TIME, &|came, whole| {
+            let Some(whole) = whole.filter(|whole| *whole > 0) else { return };
+            if told.get().elapsed() >= EACH || came >= whole {
+                told.set(Instant::now());
+                loading(version, Some((came * 100 / whole).min(100) as u8));
+            }
+        })
+    };
     match platform::find(&who, BASE, &files.new, get) {
         Ok(Found::Nothing) => (News::Newest(now()), true),
         Ok(Found::Refused(version)) => (News::Refused(version), true),
@@ -249,6 +311,20 @@ fn look(data: &Path, channel: Channel, tried: &str, by_hand: bool, ask: bool, be
             Err(_) => (News::Trouble(Trouble::Disk), false),
         },
         Err(trouble) => (or_waiting(News::Trouble(trouble)), false),
+    }
+}
+
+/// That version's file is coming, for whoever looks at it. (With another that waits already, nobody is told until this one does.)
+fn loading(version: Version, part: Option<u8>) {
+    let tells = news(|now| {
+        let tells = matches!(now, News::Looking | News::Loading(..));
+        if tells {
+            *now = News::Loading(version, part);
+        }
+        tells
+    });
+    if tells {
+        post(WM_UPDATE);
     }
 }
 
@@ -288,7 +364,7 @@ pub fn rehearse(folder: &Path, channel: Channel) -> bool {
         eprintln!("this copy's own version makes no sense: {VERSION}");
         return false;
     };
-    let get = |url: &str, most: usize| {
+    let get = |url: &str, most: usize, _: Option<Version>| {
         let name = url.rsplit('/').next().unwrap_or_default();
         let file = std::fs::read(folder.join(name)).map_err(|_| Trouble::Answer(404))?;
         eprintln!("{url}: {name}, {} bytes", file.len());
@@ -313,14 +389,32 @@ pub fn rehearse(folder: &Path, channel: Channel) -> bool {
     }
 }
 
-/// The button of the settings: the loop hears of it.
+fn tell_loop(what: usize) {
+    unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_UPDATE, WPARAM(what), LPARAM(0)) };
+}
+
+fn later(what: usize, wait: Duration) {
+    std::thread::spawn(move || {
+        std::thread::sleep(wait);
+        tell_loop(what);
+    });
+}
+
+/// The updater's button, wherever it is: the loop hears of it.
 pub fn press() {
-    unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_UPDATE, WPARAM(1), LPARAM(0)) };
+    tell_loop(PRESSED);
 }
 
 /// And the one that restarts it.
 pub fn restart() {
-    unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_UPDATE, WPARAM(RESTART), LPARAM(0)) };
+    tell_loop(RESTART);
+}
+
+/// What the version that waits changes, in the user's browser.
+pub fn read_notes() {
+    let Some((version, _)) = waits() else { return };
+    let page = format!("{NOTES}{version}");
+    if TRIAL.load(Relaxed) { eprintln!("would open {page}") } else { wins::launch(&page) }
 }
 
 /// Another starts once this one has ended, which it has to do now. False: it can't be.
@@ -354,46 +448,191 @@ pub fn offer() {
     });
 }
 
-/// What the settings say: the line, its button, and whether that does anything now.
-pub fn told() -> (String, &'static str, bool) {
-    tell(*NEWS.lock().unwrap())
-}
-
-fn tell(news: News) -> (String, &'static str, bool) {
-    let look = say("Look now", "Buscar ahora");
-    match news {
-        News::Unpublished => (say("No updates published yet", "Aún no hay actualizaciones publicadas").into(), look, false),
-        News::Unasked => (say("Not looked yet", "Aún no se ha buscado").into(), look, true),
-        News::Looking => (say("Looking…", "Buscando…").into(), look, false),
-        News::Newest(then) => (format!("{} {}", say("Up to date, looked at", "Al día, buscado a las"), clock(then)), look, true),
-        News::Ready(version) => (say(format!("Version {version} is ready"), format!("La versión {version} está lista")), yes(), true),
-        News::Refused(version) => (say(format!("Version {version} did not run here"), format!("La versión {version} no funcionó aquí")), look, true),
-        News::Trouble(trouble) => {
-            let why = match trouble {
-                Trouble::Unreachable => say("no answer", "sin respuesta").to_string(),
-                Trouble::Answer(status) => say(format!("the server says {status}"), format!("el servidor dice {status}")),
-                Trouble::Feed => say("the answer makes no sense", "la respuesta no se entiende").into(),
-                Trouble::File => say("the file is not the signed one", "el archivo no es el firmado").into(),
-                Trouble::Disk => say("the file can't be saved", "no se puede guardar el archivo").into(),
-            };
-            (format!("{}: {why}", say("Could not look", "No se pudo buscar")), look, true)
-        }
+/// The version that waits for the user, and whether they have said yes to it: what there is a sign of outside the settings.
+pub fn waits() -> Option<(Version, bool)> {
+    match news(|now| *now) {
+        News::Ready(version) => Some((version, false)),
+        News::Placing(version) => Some((version, true)),
+        _ => None,
     }
 }
 
-/// The time of the user's clock then; with the day before it, if it was another.
+fn is_ready(version: Version) -> String {
+    say(format!("lumbak {version} is ready"), format!("lumbak {version} está lista"))
+}
+
+fn being_placed(version: Version) -> String {
+    say(format!("Updating to {version}…"), format!("Actualizando a {version}…"))
+}
+
+/// The same in one line, for the quick settings; and what its button says, while it does anything.
+pub fn row() -> Option<(String, Option<&'static str>)> {
+    waits().map(|(version, placing)| match placing {
+        true => (being_placed(version), None),
+        // (The number of a nightly has no room beside the button.)
+        false if version.is_nightly() => (say("A new nightly is ready", "Hay una nightly nueva").into(), Some(yes())),
+        false => (is_ready(version), Some(yes())),
+    })
+}
+
+fn offered(version: Version) -> String {
+    say(format!("Update to {version}"), format!("Actualizar a {version}"))
+}
+
+/// And in the bar's menu, where nothing around it says of what.
+pub fn to_menu(version: Version) -> String {
+    say(format!("Update lumbak to {version}"), format!("Actualizar lumbak a {version}"))
+}
+
+/// How the updater is, for its card to look like it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Stage {
+    /// Nothing is known.
+    Rest,
+    Looking,
+    /// How much of a hundred has come, if that is known.
+    Loading(Option<u8>),
+    Newest,
+    Ready,
+    Placing,
+    Wrong,
+}
+
+/// What the settings say: how it is, what that is called, a line of it, the button, and whether that does anything now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Told {
+    pub stage: Stage,
+    pub title: String,
+    pub line: String,
+    pub button: String,
+    pub awake: bool,
+}
+
+pub fn told() -> Told {
+    tell(news(|now| *now))
+}
+
+fn tell(news: News) -> Told {
+    let look = || say("Check for updates", "Buscar actualizaciones").to_string();
+    let again = || say("Try again", "Reintentar").to_string();
+    // (The number of a nightly is long, and is in the title already.)
+    let update = |version: Version| if version.is_nightly() { yes().to_string() } else { offered(version) };
+    let mine = || say(format!("You have version {VERSION}."), format!("Tienes la versión {VERSION}."));
+    let back = || say("The bar is back in a moment.", "La barra vuelve en un momento.").to_string();
+    let (stage, title, line, button, awake) = match news {
+        News::Unpublished => (Stage::Rest, say("No updates published yet", "Aún no hay actualizaciones publicadas").into(), mine(), look(), false),
+        News::Unasked => (Stage::Rest, say("Not checked yet", "Aún no se ha buscado").into(), mine(), look(), true),
+        News::Looking => (Stage::Looking, say("Checking for updates…", "Buscando actualizaciones…").into(), mine(), look(), false),
+        News::Loading(version, part) => {
+            let line = say("You choose when to install it.", "Tú eliges cuándo instalarla.");
+            (Stage::Loading(part), say(format!("Downloading {version}…"), format!("Descargando la {version}…")), line.into(), look(), false)
+        }
+        News::Newest(then) => (Stage::Newest, say("lumbak is up to date", "lumbak está al día").into(), format!("{} {}", say("Last checked:", "Última comprobación:"), clock(then)), look(), true),
+        News::Ready(version) => (Stage::Ready, is_ready(version), back(), update(version), true),
+        News::Placing(version) => (Stage::Placing, being_placed(version), back(), update(version), false),
+        News::Refused(version) => {
+            let line = say("You still have the one that worked.", "Sigues con la que funcionaba.");
+            (Stage::Wrong, say(format!("{version} did not run here"), format!("La {version} no funcionó aquí")), line.into(), again(), true)
+        }
+        News::Trouble(trouble) => {
+            let title = if let Trouble::File | Trouble::Disk = trouble { say("The update could not be downloaded", "No se pudo descargar la actualización") } else { say("Could not check for updates", "No se pudo buscar actualizaciones") };
+            let why = match trouble {
+                Trouble::Unreachable => say("No answer. Is there Internet?", "Sin respuesta. ¿Hay Internet?").to_string(),
+                Trouble::Answer(status) => say(format!("The server says {status}."), format!("El servidor dice {status}.")),
+                Trouble::Feed => say("The answer makes no sense.", "La respuesta no se entiende.").into(),
+                Trouble::File => say("The file is not the published one.", "El archivo no es el publicado.").into(),
+                Trouble::Disk => say("The file can't be saved.", "No se puede guardar el archivo.").into(),
+            };
+            (Stage::Wrong, title.into(), why, again(), true)
+        }
+    };
+    Told { stage, title, line, button, awake }
+}
+
+/// The time of the user's clock then, and the day.
 fn clock(then: i64) -> String {
     let (at, today) = (crate::lang::local(then), unsafe { GetLocalTime() });
     let time = format!("{:02}:{:02}", at.wHour, at.wMinute);
-    if (at.wYear, at.wMonth, at.wDay) == (today.wYear, today.wMonth, today.wDay) { time } else { format!("{time} ({}-{:02}-{:02})", at.wYear, at.wMonth, at.wDay) }
+    if (at.wYear, at.wMonth, at.wDay) == (today.wYear, today.wMonth, today.wDay) { say(format!("today, {time}"), format!("hoy, {time}")) } else { format!("{}-{:02}-{:02}, {time}", at.wYear, at.wMonth, at.wDay) }
+}
+
+// ---- The made-up run
+
+/// `--fake-new-version`: each thing there is to say, one after another, made up: nothing is asked, fetched nor written. The loop hears of each as
+/// of the real ones. Each step is told on stderr, and it ends by itself.
+pub fn pretend() {
+    let Some(new) = Version::parse("99.1.0") else { return };
+    std::thread::spawn(move || {
+        let from = Instant::now();
+        let step = |is: News, what: &str, wait: u64| {
+            news(|now| *now = is);
+            post(WM_UPDATE);
+            if !what.is_empty() {
+                eprintln!("new version at {:.1} s: {what}", from.elapsed().as_secs_f32());
+            }
+            std::thread::sleep(Duration::from_millis(wait));
+        };
+        let panel = |opens: bool, wait: u64| {
+            eprintln!("new version at {:.1} s: the quick settings {}", from.elapsed().as_secs_f32(), if opens { "open" } else { "close" });
+            crate::accent::panel(opens);
+            std::thread::sleep(Duration::from_millis(wait));
+        };
+        step(News::Newest(now() - 7 * 3600), "up to date", 1500);
+        step(News::Looking, "looking", 1500);
+        step(News::Newest(now()), "nothing newer", 1500);
+        step(News::Looking, "looking again", 1200);
+        step(News::Loading(new, None), "there is one: its file comes", 500);
+        (0..=20).for_each(|n| step(News::Loading(new, Some(n * 5)), "", 100));
+        step(News::Ready(new), "it is ready", 3000);
+        panel(true, 2500);
+        step(News::Placing(new), "the user says yes", 1200);
+        panel(false, 800);
+        step(News::Trouble(Trouble::Unreachable), "something went wrong", 1500);
+        step(News::Refused(new), "it did not run", 1500);
+        step(News::Newest(now()), "up to date", 1500);
+        tell_quit();
+    });
+}
+
+fn tell_quit() {
+    unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), windows::Win32::UI::WindowsAndMessaging::WM_QUIT, WPARAM(0), LPARAM(0)) };
+}
+
+/// For a test to see that said.
+#[cfg(test)]
+pub fn says(what: Said) {
+    let version = |text| Version::parse(text).unwrap();
+    let is = match what {
+        Said::Newest => News::Newest(1),
+        Said::Looking => News::Looking,
+        Said::Loading(part) => News::Loading(version("2.9.1"), part),
+        Said::Ready => News::Ready(version("2.9.1")),
+        Said::Nightly => News::Ready(version("10.20.30-nightly.12345")),
+        Said::Placing => News::Placing(version("2.9.1")),
+        Said::Wrong => News::Trouble(Trouble::Unreachable),
+    };
+    news(|now| *now = is);
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+pub enum Said {
+    Newest,
+    Looking,
+    Loading(Option<u8>),
+    Ready,
+    Nightly,
+    Placing,
+    Wrong,
 }
 
 /// The longest there is to say of each kind.
 #[cfg(test)]
-pub fn all_told() -> Vec<(String, &'static str, bool)> {
+pub fn all_told() -> Vec<Told> {
     let version = Version::parse("10.20.30-nightly.12345").unwrap();
     let troubles = [Trouble::Unreachable, Trouble::Answer(503), Trouble::Feed, Trouble::File, Trouble::Disk].map(News::Trouble);
-    let rest = [News::Unpublished, News::Unasked, News::Looking, News::Newest(1), News::Ready(version), News::Refused(version)];
+    let release = News::Ready(Version::parse("10.20.30").unwrap());
+    let rest = [News::Unpublished, News::Unasked, News::Looking, News::Loading(version, Some(100)), News::Newest(1), News::Ready(version), release, News::Placing(version), News::Refused(version)];
     rest.into_iter().chain(troubles).map(tell).collect()
 }
 
@@ -416,6 +655,35 @@ mod tests {
         let mut state = State::default();
         let mut updater = Updater::new(true, Path::new("nowhere"), &state);
         assert!(updater.awake && !updater.tick(&Settings::default(), &mut state, || true) && !updater.busy);
+    }
+
+    /// The button that was "Check for updates" is now "Update": one more click by inertia is no yes, and one that is meant is.
+    #[test]
+    fn a_click_too_many_is_no_yes() {
+        let (chosen, mut state) = (Settings::default(), State::default());
+        let mut updater = Updater::new(true, Path::new("nowhere"), &state);
+        let ready = News::Ready(Version::parse("99.1.2").unwrap());
+        news(|now| *now = News::Looking);
+        *BROUGHT.lock().unwrap() = Some((chosen.update_channel, ready, false));
+        assert!(!updater.heard(0, &chosen, &mut state) && news(|now| *now) == ready);
+        updater.heard(PRESSED, &chosen, &mut state);
+        assert!(news(|now| *now) == ready && waits().is_some_and(|(_, placing)| !placing));
+        updater.readied = Instant::now().checked_sub(TURNS);
+        assert!(!updater.heard(PRESSED, &chosen, &mut state) && waits().is_some_and(|(_, placing)| placing));
+        // And pressed again it is the same.
+        assert!(!updater.heard(PRESSED, &chosen, &mut state) && waits().is_some_and(|(_, placing)| placing));
+    }
+
+    /// While it is seen whether there is another, one that waits is still told of; what comes of a file is not told over it.
+    #[test]
+    fn one_that_waits_goes_on_being_told_of() {
+        let new = Version::parse("99.1.2").unwrap();
+        news(|now| *now = News::Ready(new));
+        loading(Version::parse("99.1.3").unwrap(), Some(3));
+        assert!(waits() == Some((new, false)));
+        news(|now| *now = News::Looking);
+        loading(new, Some(3));
+        assert_eq!((waits(), told().stage), (None, Stage::Loading(Some(3))));
     }
 
     #[test]

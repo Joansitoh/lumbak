@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::Networking::WinHttp::{
     WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_DISABLE_AUTHENTICATION, WINHTTP_DISABLE_COOKIES, WINHTTP_FLAG_SECURE, WINHTTP_OPTION_DISABLE_FEATURE,
     WINHTTP_OPTION_REDIRECT_POLICY, WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP, WINHTTP_OPTION_REDIRECT_POLICY_NEVER, WINHTTP_QUERY_FLAG_NUMBER,
-    WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
+    WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
     WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
 };
 use windows::core::{HSTRING, PCWSTR, w};
@@ -97,6 +97,11 @@ const REFUSAL: usize = 64 << 10;
 /// The same, with whatever the server says: its status and its answer, which for some is in the body of a 400. **All that is ours of it is wiped**: what is sent and
 /// what comes. (What Windows keeps of it while it goes is Windows'.)
 pub fn said(url: &str, headers: &[(&str, &str)], body: Option<&str>, most: usize, within: Duration) -> Result<(u32, Raw), Fail> {
+    told(url, headers, body, (most, within), &|_, _| {})
+}
+
+/// The same, and `came` hears as it comes: how many bytes there are, and of how many, if the server said.
+pub fn told(url: &str, headers: &[(&str, &str)], body: Option<&str>, (most, within): (usize, Duration), came: &dyn Fn(usize, Option<usize>)) -> Result<(u32, Raw), Fail> {
     let (host, port, path) = address(url).ok_or(Fail::Wrong)?;
     // (Some servers only answer a program of their own.)
     let agent = headers.iter().find(|(name, _)| *name == AGENT).map_or("lumbak", |h| h.1);
@@ -121,6 +126,10 @@ pub fn said(url: &str, headers: &[(&str, &str)], body: Option<&str>, most: usize
         let (mut status, mut size) = (0u32, 4u32);
         let what = WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER;
         WinHttpQueryHeaders(request.0, what, PCWSTR::null(), Some((&raw mut status).cast()), &mut size, std::ptr::null_mut()).map_err(lost)?;
+        // (Only to say how far it is: what is taken goes by `most`.)
+        let (mut whole, mut size) = (0u32, 4u32);
+        let of = WinHttpQueryHeaders(request.0, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some((&raw mut whole).cast()), &mut size, std::ptr::null_mut());
+        let whole = of.is_ok().then_some(whole as usize);
         let most = if status == 200 { most } else { most.min(REFUSAL) };
         // (One cut short needs no word of its own: whoever asked looks at what came.)
         let (mut all, mut part) = (Raw::default(), Raw::new(vec![0u8; 64 << 10]));
@@ -134,6 +143,7 @@ pub fn said(url: &str, headers: &[(&str, &str)], body: Option<&str>, most: usize
                 return Err(Fail::TooBig);
             }
             all.grow(&part[..read as usize]);
+            came(all.len(), whole);
             if Instant::now() > end {
                 return Err(Fail::Unreachable);
             }

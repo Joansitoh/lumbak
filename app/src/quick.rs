@@ -462,7 +462,7 @@ pub fn play(n: usize, mut stage: Stage) -> Result<()> {
 
 /// Whether a click on that spot closes the panel, and is done with it away.
 pub fn closes(spot: Spot) -> bool {
-    matches!(spot, Spot::Settings | Spot::Connect | Spot::Lock | Spot::Leave(_))
+    matches!(spot, Spot::Settings | Spot::Connect | Spot::Updates | Spot::Lock | Spot::Leave(_))
 }
 
 #[cfg(test)]
