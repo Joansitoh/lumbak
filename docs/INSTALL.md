@@ -50,7 +50,7 @@ mends the one there is), nor offers anything about the old lumbak. While it runs
 1. The copy that runs ends, as above. If `taskbar.txt` says Windows' taskbar was left hidden, it is given back, and its banners.
    If either can't be, it stops there with nothing deleted.
 2. The task and the shortcut.
-3. With the box ticked, the files lumbak writes among its settings, each by its name, and the folder if nothing else is in it (the old
+3. With the box ticked, the files lumbak writes among its settings, each by its name, the sign-ins to Claude that were made from it, and the folder if nothing else is in it (the old
    lumbak's `lyrics` may be).
 4. The entry, and the program and its folder if nothing else is in it.
 

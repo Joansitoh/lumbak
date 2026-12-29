@@ -370,6 +370,20 @@ fn delete(ours: &Path, number: u8) -> bool {
     false
 }
 
+/// All the sign-ins made from here go, with the folder they are in if nothing else is. (Of what lumbak leaves on the PC they are
+/// what opens an account.) True: there is none any more.
+pub fn delete_all(ours: &Path) -> bool {
+    if fs::symlink_metadata(ours).is_err() {
+        return true;
+    }
+    let gone = (2..=ACCOUNTS).filter(|number| !delete(ours, *number)).count() == 0;
+    if !linked(ours) {
+        _ = fs::remove_dir(ours.join("empty"));
+        _ = fs::remove_dir(ours);
+    }
+    gone
+}
+
 // ---- Without Claude Code
 
 /// What the desktop app wrote down of the first account's use.

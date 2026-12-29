@@ -163,6 +163,8 @@ pub enum Step {
     DeleteEntry(String),
     /// Only if nothing is left in it.
     DeleteFolder(PathBuf),
+    /// The sign-ins to Claude that were made from lumbak, each in its folder in that one.
+    SignIns(PathBuf),
 }
 
 /// What there is before installing.
@@ -208,7 +210,7 @@ pub fn remove(roots: &Roots, found: &Found, data: Option<&[String]>) -> Vec<Step
     }
     if let Some(names) = data {
         steps.extend(names.iter().filter(|name| ours(name)).map(|name| Step::Delete(roots.data.join(name))));
-        steps.extend([Step::DeleteFolder(roots.data.join(LINKS)), Step::DeleteFolder(roots.data.clone())]);
+        steps.extend([Step::SignIns(roots.data.join("claude")), Step::DeleteFolder(roots.data.join(LINKS)), Step::DeleteFolder(roots.data.clone())]);
     }
     steps.extend([Step::Delete(roots.new_exe()), Step::Delete(roots.old_exe())]);
     if ours_only {
@@ -252,6 +254,7 @@ impl fmt::Display for Step {
             Step::Delete(at) => write!(f, "delete {}", at.display()),
             Step::DeleteEntry(key) => write!(f, r"delete the entry HKCU\{key}"),
             Step::DeleteFolder(at) => write!(f, "delete the folder {}, if nothing else is in it", at.display()),
+            Step::SignIns(at) => write!(f, "delete the sign-ins that were made from lumbak, in {}", at.display()),
         }
     }
 }

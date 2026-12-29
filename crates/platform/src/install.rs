@@ -272,6 +272,10 @@ fn one(step: &Step, roots: &Roots, start: &dyn Fn(&Path) -> io::Result<Child>, d
             let gone = unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, &HSTRING::from(key)) };
             left(key.clone(), if gone == ERROR_FILE_NOT_FOUND { Ok(()) } else { ok(gone) });
         }
+        Step::SignIns(at) => {
+            let gone = crate::claude::delete_all(at);
+            left(at.display().to_string(), if gone { Ok(()) } else { Err(io::Error::other("something of it is in use")) });
+        }
         // (One with something else in it stays, and that is as it should be.)
         Step::DeleteFolder(at) => {
             if !linked(at) {
@@ -638,6 +642,12 @@ mod tests {
         for file in [bench.roots.exe(), bench.roots.place.join("mine.txt"), bench.roots.data.join("mine.txt"), bench.roots.data.join("state.toml"), bench.roots.data.join(r"links\a.lnk")] {
             fs::write(file, "").unwrap();
         }
+        let sign_in = bench.roots.data.join(r"claude\2");
+        fs::create_dir_all(&sign_in).unwrap();
+        fs::write(sign_in.join("a"), "").unwrap();
+        fs::create_dir(bench.roots.data.join(r"claude\empty")).unwrap();
+        assert!(bench.remove(false).left.is_empty() && sign_in.join("a").exists());
+        fs::write(bench.roots.exe(), "").unwrap();
         assert!(bench.remove(true).left.is_empty());
         assert_eq!((names_in(&bench.roots.place), names_in(&bench.roots.data)), (vec!["mine.txt".to_string()], vec!["mine.txt".to_string()]));
     }
