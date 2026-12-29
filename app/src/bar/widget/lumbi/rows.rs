@@ -131,10 +131,13 @@ fn tip(key: Key, state: &Lumbi) -> Option<&'static str> {
     let say = crate::say::<&'static str>;
     Some(match key {
         Key::Send => say("Send", "Enviar"),
+        Key::Speak if state.live.is_some() => say("End the conversation", "Terminar la conversación"),
         Key::Speak if state.task.phase() == Phase::Listening => say("Stop listening", "Dejar de escuchar"),
-        Key::Speak => say("Speak", "Hablar"),
+        Key::Speak => say("Talk with Lumbi", "Hablar con Lumbi"),
         Key::Wake if state.wake => say("Closes the microphone", "Cierra el micrófono"),
         Key::Wake => say("Keeps the microphone open", "Deja el micrófono abierto"),
+        Key::Mute if state.live.as_ref().is_some_and(|l| l.muted) => say("Opens the microphone again", "Vuelve a abrir el micrófono"),
+        Key::Mute => say("Closes the microphone, and the conversation goes on", "Cierra el micrófono, y la conversación sigue"),
         _ => return None,
     })
 }

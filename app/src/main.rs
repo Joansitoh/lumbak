@@ -50,6 +50,8 @@
 //!   --fake-lumbi            Lumbi tries commands on a made-up PC for 25 s. Needs --data.
 //!   --fake-lumbi-alive      the same of how Lumbi is seen: its eyes on a made-up pointer, asleep, hearing a made-up voice, and its
 //!                           own pointer over made-up places. Nothing is heard, clicked nor typed (25 s). Needs --data.
+//!   --fake-lumbi-live       the same of a conversation by voice: what is said, answered and asked for is made up, with no microphone,
+//!                           no sound and no network (25 s). Needs --data.
 //!   --fake-talk             the same of the calls' widget: a made-up somebody calls and is answered, the call's keys are pressed, two
 //!                           more call, and its panel opens and shuts (some 15 s, and it ends by itself; see `talk::pretend`). In any
 //!                           trial no real call is looked at, and nothing is muted nor answered
@@ -2159,7 +2161,8 @@ fn run() -> Result<()> {
     let has = |flag: &str| args.iter().any(|a| a == flag);
     let after = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1));
     let alive = has("--fake-lumbi-alive");
-    let demo = has("--fake-lumbi") || alive;
+    let converses = has("--fake-lumbi-live");
+    let demo = has("--fake-lumbi") || alive || converses;
     if demo && after("--data").is_none_or(|p| p.starts_with("--") || p.is_empty()) {
         eprintln!("--fake-lumbi needs a --data folder");
         return Ok(());
@@ -2496,6 +2499,7 @@ fn run() -> Result<()> {
         let mut opened: Option<(HWND, HWND)> = None;
         let mut lumbi = lumbi::Lumbi::new(own_plans, demo);
         if alive { lumbi.pretend(); }
+        if converses { lumbi.talked(); }
         lumbi.show(&mut bars, &painter, &chosen)?;
         if demo && !alive && let Some(bar) = bars.first_mut() {
             lumbi.open(bar, &painter)?;
@@ -5171,8 +5175,7 @@ fn run() -> Result<()> {
                 }
             }
             // (From its panel or its menu: the same option as in the settings, which show it.)
-            if lumbi.turned() {
-                chosen.lumbi_wake ^= true;
+            if lumbi.settles(&mut chosen) {
                 if let Some(Err(e)) = keep.map(|dir| chosen.save(dir)) {
                     eprintln!("lumbak: the settings weren't saved: {e}");
                 }

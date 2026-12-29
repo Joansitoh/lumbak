@@ -7,11 +7,16 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### New
 
+- Talk with Lumbi: press its microphone once, or say “Hey Lumbi”, and the conversation stays open. It answers aloud and in writing, does things meanwhile, and you can cut in. Say “goodbye” to end it.
+- With a Google, OpenAI or xAI key you talk with their own voice. With any other AI, Lumbi writes down what you say and a voice of Windows reads the answer.
+- Settings › Lumbi says who hears you, where your voice goes and whether it costs, and lets you choose another. Lumbi asks before it sends your voice to anybody the first time.
+- A button mutes the microphone without ending the conversation.
 - The Windows Vista look: a low bar of black glass, the round Start button standing out of it, a button with its title for each window, the small icons beside Start, and Vista's Start menu, clock, previews and Alt + Tab. Choose it in Settings, under Style.
 - Windows' own Start and search can rest while you use lumbak's: they give back the memory they hold, some 200 MB. Turn it on in Settings › Performance.
 
 ### Improved
 
+- What you say to Lumbi is written down by your AI's own speech recognition, or by Windows' newer one. The old one is left for its name and for short orders.
 - lumbak looks for a new version each time it starts, and every few hours after that.
 - Settings › System begins with the updates: whether lumbak is looking, downloading, up to date or has a new version ready, which now stands out in your accent colour, with what's new one click away.
 - While a new version waits, there is a row to update in the quick settings, a dot on the settings button and on System, and a line in the taskbar's right-click menu, in every look. As before, nothing is updated until you say so.

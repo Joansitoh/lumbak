@@ -540,12 +540,12 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   change. Stopping, another order or the panel's going revoke it at once: no thread is waited for, no lock taken. A ticket is for one step; another step, or
   a yes, is another ticket. Every order in which ten things can happen is tried, five deep.
 - *It asks* before closing an app. The yes is only a click that a device made (`GetCurrentInputMessageSource`), down and up on that very question: no key,
-  no program and nothing of ours can say it.
+  no program and nothing of ours can say it. In a conversation it can be said too (below).
 - Nothing typed or answered is kept or written anywhere. A stopped step says nothing. Night light opens its settings, as no safe way is known to switch it.
-- *It hears with Windows' own recogniser* (SAPI 5.4 inside this process, `platform::ear`), which comes with the speech recognition of each language: no sound
+- *It waits for its name with Windows' old recogniser* (SAPI 5.4 inside this process, `platform::ear`), which comes with the speech recognition of each language: no sound
   leaves the PC, none is kept (`SPAO_NONE`), and it learns nothing of who speaks (`AdaptationOn`). There is an ear only while something is listened for: with it
-  go its thread, the recogniser and the microphone. After a click on the key it hears one order, for 12 s at most, and then only a stop for as long as
-  that order is being done. With the wake phrase it stays, but not while the PC is locked or its screen off. An open microphone is always seen
+  go its thread, the recogniser and the microphone. It is there with the wake phrase on, but not while the PC is locked or its screen off, and lets go of the
+  microphone while a conversation has it. It mishears too much for more than that and short orders. An open microphone is always seen
   on Lumbi: a red light at the corner of its face (below).
   `ear::talking()` says whether somebody is speaking to it right now.
 - *By the microphone the person chose*, kept by its endpoint's id. When devices come or go (`outputs`) the ear opens again by the one that is right then: the chosen one,
@@ -553,7 +553,23 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
 - *What is listened for is whole phrases* (`core::lumbi::spoken`), and `parse` knows every one of them. Dictation is on only after a call. For the wake phrase
   its two words have to be sure by themselves: an order that is clear makes up for a name nobody said, in the sum. What isn't sure is written in the
   box for a yes with Enter. A stop is taken from half a sentence. When Lumbi is called by voice its panel opens without the keyboard, and goes by itself.
-- What it costs, with a made-up voice in memory (2026-12-27): ready in 70 ms, 15 MB while it is open, and of one core 0.3 % in silence and 1 % with
+- *A conversation* begins with one press on the key or with its name, and stays open (`app/src/lumbi/live.rs`, `Lumbi::converse` and `quit`). While it is the person's turn the task
+  is listening (`Task::converse`), renewed by whatever is said, and 90 s of nothing end it, which is said. "Goodbye", the key, End and Esc end it too; "stop" ends what is
+  being done, and with nothing going on, the conversation. Shut, its panel leaves it open: the pill says how it is. Letting go of the `Talk` closes the microphone, the
+  connection and the voice.
+- *Who hears it* (`core::lumbi::live::Hears`): with a provider that holds conversations (`LIVES`: Google's, OpenAI's, xAI's) it is one session of theirs, with sound both ways and our
+  tools, whose steps go the way of any brain's, one at a time. With any other brain what is said is cut by its silences, written down (`SCRIBES`, by that brain's own provider
+  or by the one the person chose; else by Windows' newer recogniser, WinRT's) and given to it as an order; its answer is read by a voice of Windows. It never goes by itself to
+  anybody else than who thinks already. If Windows may not take dictation (`ms-settings:privacy-speech`, which only the person turns on) the old recogniser takes short orders, and it says so.
+  Another provider is a row there and, if it speaks another way, a translation of its messages.
+- *Before any sound goes to a provider the person says yes to that one*, by hand (`lumbi_lent`). Nothing goes before it is called, nor while nobody speaks: only what is said, with the
+  300 ms before it, for whoever speaks is told by the level over the room's noise (`Voice`). What Lumbi's own voice sounds like in the microphone is sent as silence.
+- *A yes by voice* counts for a step that is asked about if the person's own words are a short, clear yes and nothing else (`live::answer`), begun once that question was there and
+  with nothing of Lumbi's sounding meanwhile (`Lumbi::agrees`). What a model says never is one. The old recogniser's isn't either.
+- *Its devices* are `platform::sound` (WASAPI, shared, event driven, resampled by Windows, as communications, for its echo cancelling) and its connection `platform::socket` (a WebSocket by
+  WinHTTP, asynchronous, the key in a header, no redirect). `platform::live` puts them together on one thread. Where the provider lets another session go on with it (Google's) it changes over in a silence.
+  What is said is in memory only, and no type that has it can be printed.
+- What the old recogniser costs, with a made-up voice in memory (2026-12-27): ready in 70 ms, 15 MB while it is open, and of one core 0.3 % in silence and 1 % with
   somebody talking. In 13 minutes of talk nobody called it, and it didn't answer. A real voice in a real room is still to be tried.
 - *What it doesn't understand is for the AI the person chose*, and for nobody if they chose none. `core::lumbi::makers` is the list: the AI widget's own, and how
   each is talked to. By an **API**, in one of three forms (`core::lumbi::wire`), read as it comes by WinHTTP's asynchronous way (`platform::stream`): HTTPS only, but
@@ -568,7 +584,7 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   (`platform::brain::relay`). The pipe takes only who is in the task's own job object, and letting go of the `Brain` ends the job with all that is in it.
 - *A tool is one of eleven* (`core::lumbi::tools`), each with its few arguments: anything else is no step. What a model asks for goes the way of what is typed: one
   step, one ticket, 24 at most in five minutes. Of a model's it asks also before a search, the lock and turning Wi-Fi or Bluetooth on or off; and it opens no terminal. Nothing a
-  model says can be a yes: that is a click, as ever. When it asks something, what is typed next is the answer, but a stop, which is always a stop.
+  model says can be a yes: that is the person's. When it asks something, what is typed next is the answer, but a stop, which is always a stop.
 - The last order it did and its answer are kept in memory for five minutes, for "and now close it", and go with the panel.
 - *It sees and uses one window, the one in front* (`platform::hands`), on a thread that is there only while a task needs it. First the names of what can be pressed,
   by UI Automation; a picture (`PrintWindow`, a JPEG of 1280 px at most, only in memory) if asked for. Both only after a yes that says which window and who will have
@@ -582,8 +598,8 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   It is paused, and goes on only by a click. What a program sends has no device, and so neither pauses it nor counts as anybody. If they can't be heard nothing is done.
 - *The mascot says how it is* (`widget/lumbi/mascot.rs`), with a motion for each thing: thinking, working, asking, done, failed, stopped, paused. Each takes it from
   the pose it finds, so there is no cut. The red light at its corner (`Puppet::lamp`) is there while the microphone is open and not else, also with Windows' animations
-  off: quiet while it waits for its name, brighter and with a ring that goes out when it is called, and going with who talks to it (`ear::talking`). `Lumbi::hearing` says which of the four
-  it is. Resting the pointer on it says it in words. Where the pill grows into its panel the same mascot goes to the panel's head and back (`Bar::lumbi_seat`).
+  off: quiet while it waits for its name, brighter and with a ring that goes out when it is called, and going with who talks to it (`ear::talking`). `Lumbi::hearing` says which of the five
+  it is: when it is Lumbi that talks its mouth moves. Resting the pointer on it says it in words. Where the pill grows into its panel the same mascot goes to the panel's head and back (`Bar::lumbi_seat`).
 - *It is alive with one timer* (`app/src/lumbi/alive.rs`; how often and what is `core::alive`): it asks where the pointer is, 8 times a second while it moves, some once a
   second while it is still, and every 1.5 s once it dozes, after 3 minutes with nothing touched. No hook and no raw input. The eyes have 25 places across and 11 up
   and down, and only another one is told to the compositor. A blink every 4 to 8 s is one short animation, so nothing is drawn between two. There is no
@@ -594,9 +610,9 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   `WindowFromPoint`, and it is in no picture of the screen (`WDA_EXCLUDEFROMCAPTURE`). It only shows: `hands` says where (`hands::guide`), waits for as
   long as it is told, looking at the ticket meanwhile, and only then looks at all it looks at and does the step. The real pointer still does what needs
   one, and comes to the same point under the bigger arrow; what a control does by itself leaves it where the person has it.
-- `WM_APP + 88`: a worker left word; `+ 89`: the ear did; `+ 90`: who thinks did; `+ 91`: its models came, for the settings; `+ 92`: the person took over; `+ 94`: the hands are about to do something somewhere. Its other timer runs only while something is going on. Off, there is nothing.
+- `WM_APP + 88`: a worker left word; `+ 89`: the ear did; `+ 90`: who thinks did; `+ 91`: its models came, for the settings; `+ 92`: the person took over; `+ 94`: the hands are about to do something somewhere; `+ 113`: who hears the conversation left word. Its other timer runs only while something is going on. Off, there is nothing.
 - `--fake-lumbi --data <folder>` plays it all in 25 s (`Lumbi::play`), with nothing real; without `--data` it doesn't start. `--fake-lumbi-alive` does the same with how it is
-  seen (`Lumbi::act_alive`): its eyes, its sleep, a made-up voice and its own pointer.
+  seen (`Lumbi::act_alive`): its eyes, its sleep, a made-up voice and its own pointer. `--fake-lumbi-live` is a conversation (`Lumbi::act_live`), with no microphone, sound nor network.
 
 **The AI widget** (`"ai"`, off to begin with) tells how much is used of the user's AI plans, and how much is left in their accounts. When to ask is
 `app/src/ai.rs`'s, asking `platform::ai`'s, what the files and the answers mean `core::ai`'s, and what is shown `app/src/bar/plans.rs`'s. On the pill each provider is
@@ -2165,7 +2181,8 @@ the events change the one App and mark topics → the surfaces that care repaint
 | Waves | Only while music plays with its face in sight: hears what sounds, fifteen times a second |
 | Calls | Only while the calls' widget is on, or an app is still to be given back what was muted of it: the same service, which calls back; and in a call of Discord's, its two keys. It sleeps between |
 | Sessions | Only while the windows of an app are out as pictures, or the volume mixer or the big player is open: Windows' audio service takes its time, and calls back |
-| Ear | Only while Lumbi listens: the recogniser and the microphone are its own, and go with it |
+| Ear | Only while Lumbi waits for its name or takes short orders: the recogniser and the microphone are its own, and go with it |
+| Live | Only in a conversation by voice: the microphone, the connection and what sounds, every 10 ms or so. Connecting, writing down and reading aloud are workers of its own |
 | Brain | Only while an AI thinks for Lumbi: it waits for the provider or for its program. Another has the pipe its tools go by |
 | Hands, and who watches the person's | Only in a task of an AI's that is about a window: another program may take its time to say what is in it, and a stop doesn't wait for it |
 | Workers, on demand | Icons, files, how hot the disks are, network, media, the AI programs' providers, the lyrics while they show: slow work answers with a message and ends |
