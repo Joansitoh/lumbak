@@ -599,7 +599,8 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   for this PC; no redirect followed; the key from Windows' vault to that provider alone. By **its own program** (`core::lumbi::guest`), as its makers let others run it:
   what the Agent Client Protocol says, or the command line of the two that don't speak it. What is asked goes by its input and
   never on a command line, and with nothing of its own allowed: what it asks leave for is refused. If the AI accounts know that nobody is signed in to it, it isn't run (`brain::signed`);
-  Antigravity's is run only for an account of lumbak's own, the first of the person's, in that account's home, and never for the one the PC has.
+  Antigravity's is run only for an account of lumbak's own, the first of the person's, in that account's home, and never for the one the PC has. Its box in Lumbi's page
+  begins that sign-in at once (`Doing::sign_in_for_lumbi`, `ai::for_lumbi`), and with somebody in it is what thinks for Lumbi, and that page is back.
 - *Only who is connected can be chosen* (`crate::thinks::stands`): its program or its key is there, and where the AI accounts know of that very program's sign-in (`Maker::signs`), it is signed in to.
   The programs and keys are looked for on a thread when the page comes (`look_around`). Of the other programs only that they are there is known: they say themselves if they aren't signed in to. One that
   was chosen and isn't connected any more stays chosen; its row, and Lumbi when it is asked, say what it lacks and where to connect it.

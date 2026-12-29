@@ -39,11 +39,15 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Settings › System begins with the updates: whether lumbak is looking, downloading, up to date or has a new version ready, which now stands out in your accent colour, with what's new one click away.
 - While a new version waits, there is a row to update in the quick settings, a dot on the settings button and on System, and a line in the taskbar's right-click menu, in every look. As before, nothing is updated until you say so.
 - Lumbi lets you choose only the AIs you have connected. The others come last, each with the way to connect it, and if yours isn't connected any more, Lumbi says so and takes you there.
-- Lumbi uses Antigravity only with an account you signed in to from lumbak: if you used it with the one on this PC, sign in to it once in Settings › AI accounts.
+- Lumbi uses Antigravity with a sign-in of its own: press “Sign in with Google” in Settings › Lumbi, once, and Antigravity thinks for Lumbi from then on. The account your PC already has isn't touched, and Settings › AI accounts says which one it is.
+- Gemini's command line is no longer among the AIs you can add: Google has moved its personal accounts to Antigravity. Gemini with a key is still there.
+- Right-click an e-mail in the quick settings to open it, mark it as read or unread, archive it, delete it or go to its mailbox.
 - Answer a notification with no click, in the notifications or the calendar: point at it, write, and press Enter. If you go to another one, it opens too, and what you had written in the first is still there.
 
 ### Fixed
 
+- Turning Lumbi on in its settings no longer leaves the page looking for your AIs until you leave it and come back.
+- In Lumbi's panel, what you point at lights up; and in the list of chats, a mark and its words say which one is open.
 - With a proxy in Windows whose list of exceptions had an address such as ::1, nothing of lumbak could reach the network: updates, the weather, the AIs. It goes out again.
 - Going from one notification to the next no longer moves the list: the one you point at stays where it is, and those you were on fold once you leave.
 - With two notifications of the same app, writing in one no longer keeps the other from opening.

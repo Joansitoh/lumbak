@@ -3919,6 +3919,14 @@ fn run() -> Result<()> {
                             vault_does(&mut bars, i, act, &mut *vaults, &mut opened)?;
                             tune(&mut bars, &painter, heard, &tuned, leaving)?;
                         }
+                        (Act::Mail(act), _) => {
+                            if let mail_view::Asked::Web(page) = bars[i].mail_does(act, &mut mails, &mut chosen) {
+                                start_away(&mut bars, i, &mut opened, false)?;
+                                really(act, move || wins::launch(page));
+                            }
+                            bars[i].mail(&mails);
+                            tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                        }
                         (Act::Icon, Some(b)) => {
                             Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, Sheet::ICONS)?;
                             if let Some(open) = &mut sheet {
@@ -5049,8 +5057,8 @@ fn run() -> Result<()> {
                             Some(Hit::Talk(_)) => Some(About::widget(Widget::Talk)),
                             _ => bars[i].note_at_hand(beneath).and_then(|note| mind.menu_of(note)),
                         });
-                        // (An entry of the passwords has its own.)
-                        if over.is_some() || !bars[i].vault_menu(&engine, &painter, beneath, Some((x, y)))? {
+                        // (An entry of the passwords has its own, and a message.)
+                        if over.is_some() || !bars[i].vault_menu(&engine, &painter, beneath, Some((x, y)))? && !bars[i].mail_menu(&engine, &painter, beneath, (x, y))? {
                             bars[i].menu(&engine, &painter, (x, y), over.as_ref())?;
                         }
                         about = app.map(|(_, b)| b.clone());

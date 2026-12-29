@@ -983,9 +983,6 @@ Chave que termina em
 The sign-in is that of its plugin for JetBrains or Vim: VS Code hides its own.
 A sessão é a do seu plugin para JetBrains ou Vim: o VS Code esconde a dele.
 
-Only Workspace, education and Code Assist accounts say their limits.
-Só as contas do Workspace, de educação e do Code Assist dizem os seus limites.
-
 
 It takes an Admin key: the others can't see what is spent.
 É preciso uma chave de administrador: as outras não veem o gasto.
@@ -1827,8 +1824,8 @@ Mais opções de energia
 Not connected
 Sem conexão
 
-Sign in to use them
-Falta iniciar sessão
+Sign in for Lumbi first
+Falta iniciar sessão para o Lumbi
 
 There are no networks connected
 Não há redes conectadas
@@ -2975,11 +2972,26 @@ Com uma chave, paga pelo uso
 Looking which are connected…
 Vendo quais estão conectadas…
 
-Lumbi leaves the account your {name} has alone: sign in once from lumbak.
-O Lumbi não mexe na conta que o seu {name} já tem: entre uma vez pelo lumbak.
+Lumbi needs its own sign-in to {name}, once.
+O Lumbi precisa da sua própria sessão do {name}, uma só vez.
 
-It is in Settings › AI accounts.
-Fica em Configurações › Contas de IA.
+Begin it in Settings › Lumbi.
+Inicie-a em Configurações › Lumbi.
+
+The one your PC already has is only looked at, to tell you its limits.
+A que o seu PC já tem só é consultada, para dizer os seus limites.
+
+{name} for Lumbi
+{name} para o Lumbi
+
+the one on this PC
+a deste PC
+
+Open now
+Aberto agora
+
+Go to {to}
+Ir para {to}
 
 On this PC
 Neste PC

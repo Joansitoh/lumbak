@@ -35,8 +35,6 @@ fn hint(ai: Ai) -> Option<&'static str> {
     let say = crate::say::<&'static str>;
     match ai.source().id {
         "copilot" => Some(say("The sign-in is that of its plugin for JetBrains or Vim: VS Code hides its own.", "La sesión es la de su plugin de JetBrains o Vim: VS Code esconde la suya.")),
-        "gemini" => Some(say("Only Workspace, education and Code Assist accounts say their limits.", "Solo las cuentas de Workspace, educación y Code Assist dicen sus límites.")),
-
         "anthropic_admin" | "openai_admin" | "fal" => Some(say("It takes an Admin key: the others can't see what is spent.", "Hace falta una clave de administrador: las otras no ven el gasto.")),
         "zenmux" => Some(say("It takes a management key, not one for the models.", "Hace falta una clave de gestión, no una para los modelos.")),
         _ => None,
@@ -60,7 +58,8 @@ pub(in crate::bar::sheet) fn to_connect(ai: Ai, chosen: &Settings) -> Option<Ai>
 /// decided.)
 fn offered(chosen: &Settings, filter: &str) -> Vec<Ai> {
     let filter = filter.trim().to_lowercase();
-    Ai::all().filter(|ai| ai.source().name.to_lowercase().contains(&filter)).filter_map(|ai| next(ai, chosen)).collect()
+    // (Google shut Gemini's to everybody's accounts: Antigravity took its place. Who has it keeps it.)
+    Ai::all().filter(|ai| ai.source().id != "gemini" && ai.source().name.to_lowercase().contains(&filter)).filter_map(|ai| next(ai, chosen)).collect()
 }
 
 /// The user has one with that provider already.
@@ -150,6 +149,16 @@ impl Doing {
             self.key.clear();
             crate::ai::sign_in(ai, self.name.text(), || crate::post(crate::WM_AI));
         }
+    }
+
+    /// The same, of who comes for Lumbi, where it goes only by an account of lumbak's: it begins at once, by Lumbi's name. False: it doesn't.
+    pub fn sign_in_for_lumbi(&mut self) -> bool {
+        let begins = self.adding.is_some_and(|ai| ai.first() == Ai::ANTIGRAVITY && crate::ai::sign_in(ai, "Lumbi", || crate::post(crate::WM_AI)));
+        if begins {
+            self.name.paste("Lumbi");
+            crate::ai::for_lumbi();
+        }
+        begins
     }
 
     /// The code that was pasted goes to the sign-in that waits for it, and stays nowhere.
@@ -287,6 +296,8 @@ impl Plan<'_> {
             true if ai.signs_in() => say("Its session on this PC is closed.", "Se cierra su sesión en este PC.").to_string(),
             true if chosen.lumbi_ai == ai.id() => say("Its key is deleted from this PC, and Lumbi uses it.", "Su clave se borra de este PC, y Lumbi la usa.").to_string(),
             true => say("Its key is deleted from this PC too.", "Su clave también se borra de este PC.").to_string(),
+            // (Another may be signed in to from here: it is seen which one was there already.)
+            false if ai.signs_in() && !ai.ours() && crate::ai::known(ai).is_some_and(|k| k.fail.is_none()) => format!("{} · {}", state(ai), say("the one on this PC", "la de este PC")),
             false => state(ai),
         };
         self.name(name, "", 0.0, high);
@@ -376,7 +387,8 @@ impl Plan<'_> {
     /// Claude's box, and Antigravity's: the account its program has on this PC, or another, signed in to in the browser by that program.
     fn offer_signed(&mut self, ai: Ai, w: f32, chosen: &Settings, doing: &Doing) -> Result<f32> {
         let (say, pad, program, claude, name) = (crate::say::<&'static str>, self.px(18.0), crate::ai::program(ai), ai.is_claude(), ai.source().name);
-        let (x, inner, here, waits, mut y) = (2.0 * pad, w - 4.0 * pad, here(ai, chosen), waits(ai), 0.0);
+        let lumbi = crate::ai::is_for_lumbi(ai);
+        let (x, inner, here, waits, mut y) = (2.0 * pad, w - 4.0 * pad, here(ai, chosen) && !lumbi, waits(ai), 0.0);
         let (own, own_name) = (state(ai.first()), if claude { "Claude Code" } else { name });
         if here {
             let (title, line) = match &program {
@@ -389,7 +401,7 @@ impl Plan<'_> {
         // (With all that there may be, only the first is left.)
         if ai.number() > 1 {
             if here { self.fill(Shape { x, y: y + self.px(4.0), w: inner, h: 1.0, r: 0.0 }, Color { A: 20, ..WHITE }); y += self.px(4.0); }
-            let title = if here { say("Another account", "Otra cuenta").to_string() } else if another(ai, chosen) { crate::say(format!("Another {name} account"), format!("Otra cuenta de {name}")) } else { name.to_string() };
+            let title = if lumbi { crate::say(format!("{name} for Lumbi"), format!("{name} para Lumbi")) } else if here { say("Another account", "Otra cuenta").to_string() } else if another(ai, chosen) { crate::say(format!("Another {name} account"), format!("Otra cuenta de {name}")) } else { name.to_string() };
             let sign_in = if claude { say("Sign in", "Iniciar sesión") } else { say("Sign in with Google", "Iniciar sesión con Google") };
             let (line, button) = match &program {
                 _ if waits && !claude => {
@@ -465,7 +477,7 @@ mod tests {
             let chosen = off(&["claude_cli", "openrouter", "codex_local"]);
             let (parts, acts, words) = page(&chosen, &doing(|_| {}))?;
             assert_eq!((&parts[0][..], &parts[1][..], parts.last().map(|p| &p[..])), ("claude_cli", "openrouter", Some("bar")));
-            for ai in Ai::all() {
+            for ai in Ai::all().filter(|ai| ai.source().id != "gemini") {
                 // (Another account of one the user has, where there may be: Codex has only the one.)
                 let to = next(ai, &chosen);
                 assert!(to.is_none() == (ai == Ai::CODEX) && to.is_none_or(|to| acts.contains(&Act::Ai(Ask::Offer(Some(to))))), "{}", ai.source().id);
@@ -488,7 +500,7 @@ mod tests {
     fn the_list_is_narrowed_by_what_is_typed() -> Result<()> {
         let chosen = off(&["codex_local", "zai", "zai:3"]);
         let names = |filter: &str| offered(&chosen, filter).into_iter().map(Ai::id).collect::<Vec<_>>();
-        assert_eq!([names("moon"), names(" GEMINI "), names("codex"), names("claude")], [vec!["moonshot", "moonshot_cn"], vec!["gemini"], vec![], vec!["claude_cli:2"]]);
+        assert_eq!([names("moon"), names(" GEMINI "), names("codex"), names("claude")], [vec!["moonshot", "moonshot_cn"], vec![], vec![], vec!["claude_cli:2"]]);
         // The first number there is; and none, once the user has all there may be.
         let all = Settings { ai_providers: (1..=9).filter_map(|n| Ai::of(&format!("zai:{n}"))).collect(), ..chosen.clone() };
         assert_eq!([&chosen, &all].map(|s| next(Ai::of("zai").unwrap(), s).map(Ai::id)), [Some("zai:2".into()), None]);
@@ -621,6 +633,15 @@ mod tests {
                 assert!(asks(&acts, Ask::SignIn) && words.contains(&ended(two).unwrap()), "{how:?}");
             }
         }
+        // For Lumbi it begins at once, says so, and is what thinks for it once somebody is in: its first, and off the pill if the PC's own is there.
+        suppose(ready, None, &[]);
+        let mut mine = Settings { lumbi_ai: "codex_local".into(), ..off(&["antigravity"]) };
+        let mut goes = doing(|d| d.offer(Some(two)));
+        assert!(goes.sign_in_for_lumbi() && !goes.sign_in_for_lumbi() && page(&mine, &goes)?.2.iter().any(|w| w.starts_with("Antigravity ") && w.ends_with("Lumbi")));
+        while crate::ai::signing() != Some((two, Signing::Code)) { std::thread::sleep(std::time::Duration::from_millis(5)); }
+        crate::ai::give("made-up");
+        while crate::ai::signing() != Some((two, Signing::In)) { std::thread::sleep(std::time::Duration::from_millis(5)); }
+        assert!(crate::ai::signed_in(&mut mine) && mine.lumbi_ai == "antigravity" && mine.ai_providers == [Ai::ANTIGRAVITY, two] && mine.ai_pill() == [Ai::ANTIGRAVITY] && mine.ai_told(two) == "Antigravity Lumbi");
         // Who comes for Lumbi is led to the one it goes by, whether or not the program's own is among theirs.
         assert_eq!([&[][..], &["antigravity"], &["codex_local"]].map(|ids| [Ai::ANTIGRAVITY, Ai::CODEX].map(|ai| to_connect(ai, &off(ids)))), [[Some(two), Some(Ai::CODEX)], [Some(two), Some(Ai::CODEX)], [Some(two), None]]);
         Ok(())

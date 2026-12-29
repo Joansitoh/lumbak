@@ -2498,6 +2498,11 @@ impl Sheet {
             // (Of one that is signed in to from here it is its program's own that is looked for: there is nobody in another yet.)
             crate::ai::look(vec![if ai.signs_in() { ai.first() } else { ai }], || crate::post(crate::WM_AI));
         }
+        self.shows_box(painter, chosen)
+    }
+
+    /// The box that is open shows, in sight.
+    fn shows_box(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
         self.tell(painter, chosen)?;
         let place = self.body.page.leaf.widgets.iter().find_map(|card| card.place(widgets::BOX));
         place.map_or(Ok(()), |place| self.bring_in_sight(place))
@@ -2547,9 +2552,7 @@ impl Sheet {
                 self.doing.consider(id);
                 // (What it lacked may be there by now.)
                 if id.is_some() { crate::thinks::look_around(chosen, || crate::post(crate::lumbi::MODELS)); }
-                self.tell(painter, chosen)?;
-                let place = self.body.page.leaf.widgets.iter().find_map(|card| card.place(widgets::BOX));
-                place.map_or(Ok(()), |place| self.bring_in_sight(place))?;
+                self.shows_box(painter, chosen)?;
             }
             Mind::Use => match self.doing.mind(chosen) {
                 Some(to) => {
@@ -2575,7 +2578,11 @@ impl Sheet {
             Ask::Offer(ai) => self.offer(painter, chosen, ai)?,
             Ask::Connect(ai) => {
                 self.look(painter, chosen, Self::ACCOUNTS)?;
-                if let Some(ai) = widgets::to_connect(ai, chosen) { self.offer(painter, chosen, Some(ai))?; }
+                if let Some(ai) = widgets::to_connect(ai, chosen) {
+                    self.offer(painter, chosen, Some(ai))?;
+                    // (Antigravity's begins at once: they have just asked for it.)
+                    if self.doing.sign_in_for_lumbi() { self.shows_box(painter, chosen)?; }
+                }
             }
             Ask::Page(page) => return Ok(Said::Page(page)),
             Ask::Add => match self.doing.add(chosen) {

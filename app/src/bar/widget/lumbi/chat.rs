@@ -55,8 +55,8 @@ pub(in crate::bar) struct Said { pub(super) words: Surface, plate: Option<Plate>
 /// The line that folds the steps of a job.
 pub(in crate::bar) struct Folds { arrow: Surface, open: bool }
 
-/// The keys in the head: a new chat, and the list of them with what lights it.
-pub(in crate::bar) struct Tools { signs: [Surface; 3], light: Plate }
+/// The keys in the head: a new chat, and the list of them with what lights it. And the light under whatever key is pointed at, anywhere in the panel.
+pub(in crate::bar) struct Tools { signs: [Surface; 3], light: Plate, under: start::Light }
 
 enum What<'a> { You(&'a str), It(&'a str), Hint(&'static str), Before(usize), Step(&'a Line), Folds(&'a Turn, bool), Copy, Keys, Chat(&'a Chat), All }
 
@@ -96,6 +96,20 @@ impl Bar {
             keys.extend(talk.keys.iter().filter_map(|(at, key)| shows((at.y, at.h), strip.roll.to(), talk.size.1, false).map(|(y, h)| (Shape { y: talk.y + y, h, ..*at }, *key))));
         }
         keys
+    }
+
+    /// The light goes under that key of the panel, or out. (The box to type in has its caret.)
+    pub(in crate::bar) fn point_lumbi(&mut self, key: Option<Key>) -> Result<()> {
+        let pad = self.px(8.0);
+        let at = key.filter(|key| *key != Key::Field).and_then(|key| self.lumbi_keys().into_iter().rev().find(|k| k.1 == key)).map(|(at, key)| match key {
+            // (These are lit past what they say, and the bin short of its line's end.)
+            Key::Wake => Shape { x: at.x - pad, w: at.w + 2.0 * pad, ..at },
+            Key::Steps(_) => Shape { x: at.x - pad / 2.0, w: at.w + pad, r: self.round(8.0), ..at },
+            Key::Delete(Some(_)) if at.r == 0.0 => Shape { x: at.x + pad, y: at.y + pad.min(at.h / 4.0), w: at.w - 2.0 * pad, h: at.h - 2.0 * pad.min(at.h / 4.0), r: self.round(8.0) },
+            _ => at,
+        });
+        let tools = self.widgets[OF as usize].rows.iter_mut().find_map(|row| if let Has::Tools(tools) = &mut row.has { Some(tools) } else { None });
+        tools.map_or(Ok(()), |tools| tools.under.go(at))
     }
 
     /// How high what is said is, with that much room for the rest of the panel.
@@ -295,20 +309,28 @@ impl Bar {
                 row
             }
             What::Chat(chat) => {
-                let sure = state.sure == Some(Some(chat.id));
+                let (sure, open) = (state.sure == Some(Some(chat.id)), state.chats.all.is_open(chat.id));
                 let at = Shape { x: 0.0, y: 0.0, w: wide, h: high, r: self.round(10.0) };
                 let (mut row, end) = match was {
                     Some(row) => (row, self.deletes(high)?),
                     None => {
                         let (pad, end) = (self.px(PAD.0), self.deletes(high)?);
                         let mut row = self.words(OF, &item.key, (high, high, 0.0), |dc| {
-                            fill(dc, at, Color { A: if state.chats.all.is_open(chat.id) { 46 } else { 18 }, ..WHITE })?;
+                            fill(dc, at, Color { A: 14, ..WHITE })?;
                             let (h, h2) = (self.face.measure("A")?.1, self.dim.measure("0")?.1);
                             let top = ((high - h - h2) / 2.0).round();
                             self.face.draw(dc, chat.title(), pad, top, end.x - 2.0 * pad)?;
-                            self.dim.draw(dc, &when(chat.when()), pad, top + h, end.x - 2.0 * pad)
+                            let when = when(chat.when());
+                            let when = if open { format!("{} · {when}", crate::say("Open now", "Abierto ahora")) } else { when };
+                            self.dim.draw(dc, &when, pad, top + h, end.x - 2.0 * pad)
                         })?;
-                        row.has = Has::Turns(Box::new(Turns { words: [self.sign_of(painter, &row, high)?, self.sure_of(painter, &row, end)?], switch: None, on: sure }.set()?));
+                        // (The one that goes on when the list is shut, by Windows' own mark of what is chosen.)
+                        let mark = if open {
+                            let mark = Plate::new(painter, Shape { x: 0.0, y: ((high - self.px(20.0)) / 2.0).round(), w: self.px(3.0), h: self.px(20.0), r: self.px(1.5) }, accent::LIVE)?;
+                            row.piece.surface.visual().Children()?.InsertAtTop(mark.visual())?;
+                            Some(mark)
+                        } else { None };
+                        row.has = Has::Turns(Box::new(Turns { words: [self.sign_of(painter, &row, high)?, self.sure_of(painter, &row, end)?], switch: None, _mark: mark, on: sure }.set()?));
                         (row, end)
                     }
                 };
@@ -336,7 +358,7 @@ impl Bar {
                             row.piece.surface.visual().Children()?.InsertAtTop(word.visual())?;
                             Ok(word)
                         };
-                        row.has = Has::Turns(Box::new(Turns { words: [one(0)?, one(1)?], switch: None, on: sure }.set()?));
+                        row.has = Has::Turns(Box::new(Turns { words: [one(0)?, one(1)?], switch: None, _mark: None, on: sure }.set()?));
                         row
                     }
                 };
@@ -461,6 +483,9 @@ impl Bar {
                 let on = row.piece.surface.visual().Children()?;
                 let light = Plate::new(painter, at(2.0), Color { A: 42, ..WHITE })?.hidden()?;
                 on.InsertAtTop(light.visual())?;
+                // (This is the panel's first row: what lights is under all that is written in it.)
+                let under = start::Light::new(painter, Color { A: 30, ..WHITE })?;
+                for plate in &under.plates { on.InsertAtBottom(plate.visual())?; }
                 let sign = |sign: &str, at: Shape| -> Result<Surface> {
                     let one = Surface::new(painter, side as u32, side as u32)?;
                     one.paint(|dc| middle(dc, &self.glyph, sign, (0.0, 0.0), side))?;
@@ -468,7 +493,7 @@ impl Bar {
                     on.InsertAtTop(one.visual())?;
                     Ok(one)
                 };
-                row.has = Has::Tools(Box::new(Tools { signs: [sign("\u{E710}", at(3.0))?, sign("\u{E81C}", at(2.0))?, sign("\u{E921}", at(1.0))?], light }));
+                row.has = Has::Tools(Box::new(Tools { signs: [sign("\u{E710}", at(3.0))?, sign("\u{E81C}", at(2.0))?, sign("\u{E921}", at(1.0))?], light, under }));
                 row
             }
         };

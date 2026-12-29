@@ -46,8 +46,7 @@ impl Doing {
         self.offer(None);
         self.filter.clear();
         // (One that was chosen already is connected again, as it was.)
-        if chosen.lumbi_ai == maker.id { return Some(chosen.clone()) }
-        Some(Settings { lumbi_ai: maker.id.into(), lumbi_model: String::new(), lumbi_effort: String::new(), lumbi_sees: false, lumbi_free: false, ..chosen.clone() })
+        Some(thinks::chosen(maker.id, chosen))
     }
 
     /// The settings with nobody. Its key goes too, if it was given for this alone.
@@ -55,7 +54,7 @@ impl Doing {
         self.offer(None);
         self.filter.clear();
         if let Some(maker) = Maker::of(&chosen.lumbi_ai) { thinks::forget(maker, chosen.ai_providers.iter().any(|ai| ai.id() == maker.id)); }
-        Settings { lumbi_ai: String::new(), lumbi_model: String::new(), lumbi_effort: String::new(), lumbi_sees: false, lumbi_free: false, ..chosen.clone() }
+        thinks::chosen("", chosen)
     }
 }
 
@@ -65,7 +64,7 @@ pub(super) fn emblem(maker: &Maker) -> Emblem { maker.ai().map_or(Emblem::Glyph(
 fn out() -> &'static str { crate::say("Not connected", "Sin conectar") }
 
 /// One whose program is there, with nobody signed in to it for Lumbi.
-fn nearly() -> &'static str { crate::say("Sign in to use them", "Falta iniciar sesión") }
+fn nearly() -> &'static str { crate::say("Sign in for Lumbi first", "Falta iniciar sesión para Lumbi") }
 
 /// Where what is asked goes, and who pays: in one sentence.
 fn goes(maker: &Maker) -> String {
@@ -156,7 +155,7 @@ impl<'a> Plan<'a> {
         }
         self.under(parts, "minds", |plan| plan.finder(w, say("Choose an AI", "Elige una IA"), doing.filter.text(), doing.mind.is_none(), on))?;
         if thinks::unknown() { return self.under(parts, "looking", |plan| dim(plan, say("Looking which are connected…", "Mirando cuáles están conectadas…"), 44.0)) }
-        let kinds = [(say("With your plan, by its own program", "Con tu plan, por su propio programa"), 0), (say("With a key, paid by use", "Con una clave, se paga por uso"), 1), (say("On this PC", "En este PC"), 2), (nearly(), 3), (out(), 4)];
+        let kinds = [(say("With your plan, by its own program", "Con tu plan, por su propio programa"), 0), (nearly(), 3), (say("With a key, paid by use", "Con una clave, se paga por uso"), 1), (say("On this PC", "En este PC"), 2), (out(), 4)];
         for (name, kind) in kinds {
             // (Until its program answers one isn't said to be out: it would come and go.)
             let kind_of = |m: &Maker| match thinks::stands(m, chosen) {
@@ -195,13 +194,17 @@ impl<'a> Plan<'a> {
         let (x, inner, there) = (2.0 * pad, w - 4.0 * pad, stands == Stands::Ready);
         let mut lines = vec![goes(maker)];
         if maker.program() {
-            lines.push(match stands {
+            let line = match stands {
                 // (Where to is what the button does.)
-                Stands::Lacks(Trouble::SignedOut) if maker.signs() == Some(Ai::ANTIGRAVITY) => thinks::wrong(Trouble::SignedOut, maker),
+                Stands::Lacks(Trouble::SignedOut) if maker.signs() == Some(Ai::ANTIGRAVITY) => {
+                    lines.push(thinks::wrong(Trouble::SignedOut, maker));
+                    say("The one your PC already has is only looked at, to tell you its limits.", "La que ya tiene tu PC solo se mira, para decirte sus límites.").into()
+                }
                 Stands::Lacks(why) => thinks::trouble(why, maker),
                 Stands::Looking => say("Looking for its sign-in…", "Buscando su sesión…").into(),
                 Stands::Ready => say("Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.", "Lumbi la para si intenta hacer algo por su cuenta. Lo que se diga puede quedar en su historial.").into(),
-            });
+            };
+            lines.push(line);
         } else if maker.page().is_some() {
             lines.push(match key {
                 _ if doing.lost => say("Windows didn't keep it: try again.", "Windows no la ha guardado: vuelve a intentarlo."),
@@ -224,7 +227,7 @@ impl<'a> Plan<'a> {
         let first = match stands {
             Stands::Ready | Stands::Looking => Some((say("Use it", "Usarla"), uses)),
             Stands::Lacks(Trouble::NoProgram) => maker.signs().and_then(accounts::setup).map(|page| (say("Get it", "Instalarla"), Some(Act::Ai(Ask::Page(page))))),
-            Stands::Lacks(Trouble::SignedOut) => maker.signs().map(|ai| (connect, Some(Act::Ai(Ask::Connect(ai))))),
+            Stands::Lacks(Trouble::SignedOut) => maker.signs().map(|ai| (if ai == Ai::ANTIGRAVITY { say("Sign in with Google", "Iniciar sesión con Google") } else { connect }, Some(Act::Ai(Ask::Connect(ai))))),
             Stands::Lacks(_) => Some((connect, uses)),
         };
         let left = match first { Some((what, act)) => self.button(what, act, x + inner, mid)? - self.px(8.0), None => x + inner };
@@ -287,7 +290,7 @@ mod tests {
         let alone = crate::ai::alone();
         // (What another test had one say of its models goes.)
         thinks::forget(Maker::of("claude_cli").unwrap(), true);
-        crate::ai::suppose(None, None, &[Ai::CLAUDE, Ai::CODEX, Ai::of("gemini").unwrap(), Ai::of("grok").unwrap(), Ai::of("antigravity:2").unwrap()]);
+        crate::ai::suppose(None, None, &[Ai::CLAUDE, Ai::CODEX, Ai::of("grok").unwrap(), Ai::of("antigravity:2").unwrap()]);
         alone
     }
 
@@ -308,10 +311,10 @@ mod tests {
         };
         let (chosen, own) = (all(), Settings { ai_providers: vec![Ai::ANTIGRAVITY], ..all() });
         let (ids, connected) = who(&chosen)?;
-        assert!(ids.len() == MAKERS.len() && connected == 11 && ids[..connected].contains(&"antigravity") && !ids[..connected].contains(&"openrouter"));
+        assert!(ids.len() == MAKERS.len() && connected == 10 && ids[..connected].contains(&"antigravity") && !ids[..connected].contains(&"openrouter"));
         // Of Antigravity only an account of lumbak's counts: its program isn't run for its own.
         let (ids, connected) = who(&own)?;
-        assert!(connected == 10 && ids[connected] == "antigravity");
+        assert!(connected == 7 && ids[connected] == "antigravity");
         for (language, ..) in Language::ALL {
             crate::lang::choose(language);
             let acts = |chosen: &Settings, id| card_of(Of::Mind, chosen, &doing(|d| d.consider(Some(id)))).map(|card| card.1);
@@ -320,8 +323,8 @@ mod tests {
             assert!(acts(&chosen, "antigravity")?.contains(&Act::Mind(Mind::Use)));
             // Until its program has answered it can't be used, and isn't said to be out.
             crate::ai::forget(Ai::CODEX);
-            assert!(!acts(&chosen, "codex_local")?.contains(&Act::Mind(Mind::Use)) && who(&chosen)?.1 == 11);
-            crate::ai::suppose(None, None, &[Ai::CLAUDE, Ai::CODEX, Ai::of("gemini").unwrap(), Ai::of("grok").unwrap(), Ai::of("antigravity:2").unwrap()]);
+            assert!(!acts(&chosen, "codex_local")?.contains(&Act::Mind(Mind::Use)) && who(&chosen)?.1 == 10);
+            crate::ai::suppose(None, None, &[Ai::CLAUDE, Ai::CODEX, Ai::of("grok").unwrap(), Ai::of("antigravity:2").unwrap()]);
         }
         Ok(())
     }

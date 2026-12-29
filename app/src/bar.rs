@@ -1720,6 +1720,7 @@ impl Bar {
         self.point_folder(hit)?;
         self.point_button(hit)?;
         self.point_talk(hit)?;
+        self.point_lumbi(if let Some(Hit::Lumbi(key)) = hit { Some(key) } else { None })?;
         self.point_page(match hit {
             Some(Hit::Page(next)) => Some(next),
             _ => None,

@@ -200,6 +200,8 @@ struct Sign {
     name: String,
     how: Signing,
     stop: Arc<Stop>,
+    /// It is for Lumbi to think with: that is what it does as soon as somebody is in.
+    lumbi: bool,
 }
 
 impl Signing {
@@ -238,7 +240,9 @@ pub fn sign_in(ai: Ai, name: &str, tell: fn()) -> bool {
         return false;
     }
     let Some(stop) = Stop::new().map(Arc::new) else { return false };
-    *sign = Some(Sign { ai, name: name.to_string(), how: Signing::Open, stop: stop.clone() });
+    // (One that didn't go well and is tried again is still for whom it was.)
+    let lumbi = sign.as_ref().is_some_and(|sign| sign.lumbi && sign.ai == ai);
+    *sign = Some(Sign { ai, name: name.to_string(), how: Signing::Open, stop: stop.clone(), lumbi });
     drop(sign);
     std::thread::spawn(move || {
         // (The one that had that number is still leaving.)
@@ -269,6 +273,14 @@ pub fn sign_in(ai: Ai, name: &str, tell: fn()) -> bool {
     true
 }
 
+/// The one that has just begun is for Lumbi.
+pub fn for_lumbi() {
+    if let Some(sign) = held(&SIGN).as_mut() { sign.lumbi = true; }
+}
+
+/// That account's is.
+pub fn is_for_lumbi(ai: Ai) -> bool { held(&SIGN).as_ref().is_some_and(|sign| sign.lumbi && sign.ai == ai) }
+
 /// The sign-in that is going on ends, which is told as any other end.
 pub fn cancel() {
     if let Some((_, stop)) = going() {
@@ -282,10 +294,19 @@ pub fn over() {
 }
 
 /// The account somebody has just signed in to is one of the user's from now on, by the name they gave it. False: there is none.
-fn signed_in(chosen: &mut Settings) -> bool {
+pub(crate) fn signed_in(chosen: &mut Settings) -> bool {
     let Some(sign) = held(&SIGN).take_if(|sign| sign.how == Signing::In) else { return false };
     chosen.ai_add(sign.ai);
     chosen.ai_call(sign.ai, &sign.name);
+    if sign.lumbi {
+        // (Lumbi goes by the first of lumbak's own. And its use is the PC's own account's as a rule, which the pill tells already.)
+        if let Some(at) = chosen.ai_providers.iter().position(|ai| ai.ours() && ai.place() == sign.ai.place()) {
+            chosen.ai_providers.retain(|ai| *ai != sign.ai);
+            chosen.ai_providers.insert(at, sign.ai);
+        }
+        if chosen.ai_providers.contains(&sign.ai.first()) && chosen.ai_pill().contains(&sign.ai) { chosen.ai_turn(sign.ai); }
+        *chosen = crate::thinks::chosen(sign.ai.source().id, chosen);
+    }
     true
 }
 
@@ -550,6 +571,7 @@ impl Ais {
         self.begin_anew();
         let step = step.checked_sub(1).and_then(|n| RUN.get(n)).map(|step| &step.0);
         let others = OTHERS.swap(false, Relaxed);
+        let lumbi = held(&SIGN).as_ref().is_some_and(|sign| sign.lumbi && sign.how == Signing::In);
         let more = signed_in(chosen);
         if let Some(does) = step {
             self.play(does, chosen);
@@ -561,6 +583,11 @@ impl Ais {
         self.show(chosen, bars, painter)?;
         if let Some(open) = sheet.filter(|_| others || step.is_some()) {
             match *step.unwrap_or(&Does::Nothing) {
+                // (Back to where they came from, where it is chosen now.)
+                _ if lumbi && open.page() == Sheet::ACCOUNTS => {
+                    crate::lumbi::models(chosen);
+                    open.look(painter, chosen, Sheet::LUMBI)?;
+                }
                 Does::Offer(id) => open.offer(painter, chosen, Ai::of(id))?,
                 Does::Type(text) => open.write(painter, chosen, text)?,
                 Does::Add(_) => open.offer(painter, chosen, None)?,
@@ -808,7 +835,7 @@ pub fn suppose(program: Option<Program>, sign: Option<(Ai, Signing)>, who: &[Ai]
     held(&KNOWN).clear();
     who.iter().for_each(|ai| learn(*ai, someone(*ai), None));
     (*held(&CLAUDE), *held(&AGY)) = (program.clone(), program);
-    *held(&SIGN) = sign.and_then(|(ai, how)| Some(Sign { ai, name: "Work".into(), how, stop: Arc::new(Stop::new()?) }));
+    *held(&SIGN) = sign.and_then(|(ai, how)| Some(Sign { ai, name: "Work".into(), how, stop: Arc::new(Stop::new()?), lumbi: false }));
 }
 
 #[cfg(test)]

@@ -365,7 +365,9 @@ impl Bar {
         board.push(under);
         keys.extend(own.into_iter().map(|(at, key)| (Shape { y, ..at }, key)));
         if let Some(face) = &mut self.lumbi { (face.keys, face.revision) = (keys, state.revision); }
-        self.end_lines(OF, board).map(drop)
+        self.end_lines(OF, board)?;
+        // (What is under the pointer may be another key now.)
+        self.point_lumbi(self.pointer.and_then(|(x, y)| self.lumbi_at(x, y)))
     }
 
     /// Some keys beside one another, with that much over them: as wide as there is room for, or as if they were `least`, so that the
@@ -661,6 +663,11 @@ mod tests {
             assert!(now.x < was.x + was.w / 2.0 && now.x + now.w > was.x + was.w / 2.0);
             assert!(t.bar.hit(at.x + t.bar.px(EDGE) + was.x + was.w / 2.0, at.y + t.bar.px(EDGE) + was.y + was.h / 2.0) == Some(Hit::Lumbi(Key::Delete(Some(id)))));
             looked_at(&t, &format!("lumbi-deletes-{look:?}-{position:?}"))?;
+            // (Pointed at, a chat is lit; and one is marked as the open one.)
+            let chat = t.bar.lumbi_keys().iter().rfind(|k| matches!(k.1, Key::Chat(_))).unwrap().0;
+            t.bar.point(Some((at.x + t.bar.px(EDGE) + chat.x + 30.0, at.y + t.bar.px(EDGE) + chat.y + chat.h / 2.0)))?;
+            looked_at(&t, &format!("lumbi-pointed-{look:?}-{position:?}"))?;
+            t.bar.point(None)?;
             state.turns_chats(Key::Chats);
             t.bar.lumbi(&state, &t.painter, true)?;
             // (Shut and open again, the chat is still there.)

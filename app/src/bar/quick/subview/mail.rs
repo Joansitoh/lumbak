@@ -11,6 +11,7 @@
 use super::*;
 use super::form::{CORNER, HUES, IN, WARNS};
 use crate::mail::{Kept, Mail, Sees};
+use crate::bar::menu::{self, About, Of, Offer};
 use lumbak_core::field::{Field, Way};
 use lumbak_core::mail::body::Body as Says;
 use lumbak_core::mail::marks;
@@ -89,6 +90,8 @@ pub enum Act {
     Change(Change),
     /// Its mailbox on the web.
     Web,
+    /// Of the one whose menu shows.
+    Menu(Pick),
     Again,
     /// To the mailboxes, or back from them.
     Boxes,
@@ -104,6 +107,14 @@ pub enum Act {
     Stop,
     /// On with what is written.
     Go,
+}
+
+/// What the menu of a message offers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pick {
+    Open,
+    Change(Change),
+    Web,
 }
 
 /// What an [`Act`] leaves for the loop.
@@ -376,6 +387,8 @@ pub(in crate::bar) struct Desk {
     form: Option<Form>,
     /// The mailbox that goes away at another press; and that one went, but Windows kept its password.
     armed: Option<String>,
+    /// The message whose menu shows, or showed last.
+    menued: Option<Message>,
     left: bool,
     open: Option<Open>,
     laid: Option<Laid>,
@@ -392,7 +405,7 @@ impl Desk {
 
     /// It is gone. What was being added stays only if the user went for its password or its server is still thinking; and never the password.
     pub fn shut(&mut self) {
-        (self.told, self.armed, self.left, self.laid, self.open, self.tall) = (None, None, false, None, None, 0.0);
+        (self.told, self.armed, self.left, self.laid, self.open, self.menued, self.tall) = (None, None, false, None, None, None, 0.0);
         if let Some(form) = self.form.as_mut().filter(|form| form.went || form.sent) {
             form.password.clear();
         } else {
@@ -785,6 +798,28 @@ impl Bar {
         None
     }
 
+    /// The menu of the message there: of the row under it, or of the open one, anywhere on its page. False: there is none.
+    pub fn mail_menu(&mut self, engine: &Engine, painter: &Painter, beneath: Option<Hit>, point: (f32, f32)) -> Result<bool> {
+        let desk = &mut self.quick.mail;
+        if self.quick.view != Some(Tile::Mail) || self.open != Some(Panel::Quick) { return Ok(false) }
+        let m = match (beneath, &desk.open) {
+            (Some(Hit::Quick(Spot::Mail(Act::Message(n)), _)), _) => desk.told.as_ref().and_then(|told| told.messages.get(n)),
+            (Some(Hit::Quick(..) | Hit::System), Some(open)) if desk.page == Page::Message => Some(&open.m),
+            _ => None,
+        };
+        let Some(m) = m.cloned() else { return Ok(false) };
+        let say = crate::say::<&'static str>;
+        let one = |pick, sign, name: &str| Offer { act: menu::Act::Mail(Act::Menu(pick)), sign, name: name.into() };
+        let mut first = vec![if m.unread { one(Pick::Change(Change::Seen(true)), OPENED, say("Mark as read", "Marcar como leído")) } else { one(Pick::Change(Change::Seen(false)), ENVELOPE, say("Mark as unread", "Marcar como no leído")) }];
+        if desk.page == Page::List { first.insert(0, one(Pick::Open, "\u{E8E5}", say("Open", "Abrir"))); }
+        let mut offers = vec![first, vec![one(Pick::Change(Change::Archive), BOX, say("Archive", "Archivar")), one(Pick::Change(Change::Bin), BIN, say("Delete", "Eliminar"))]];
+        if let Some(to) = m.web.map(|of| of.name) { offers.push(vec![one(Pick::Web, AWAY, &crate::say(format!("Go to {to}"), format!("Ir a {to}")))]); }
+        let about = About { on: beneath.unwrap_or(Hit::System), name: &m.from, of: Of::Offers(&offers) };
+        // (It is told by itself, and not by its place: others may come meanwhile.)
+        desk.menued = Some(m.clone());
+        self.menu(engine, painter, point, Some(&about)).map(|()| true)
+    }
+
     /// A click there, or Enter.
     pub fn mail_does(&mut self, act: Act, mails: &mut Mail, chosen: &mut lumbak_core::settings::Settings) -> Asked {
         let desk = &mut self.quick.mail;
@@ -810,6 +845,17 @@ impl Bar {
                 // (Gone from here, there is nothing more to see of it.)
                 if !matches!(what, Change::Seen(_)) {
                     desk.back();
+                }
+            }
+            Act::Menu(pick) => {
+                let Some(m) = desk.menued.take() else { return Asked::Nothing };
+                match pick {
+                    Pick::Open => (desk.open, desk.page) = (Some(Open { m, came: None, from: 0.0 }), Page::Message),
+                    Pick::Web => return m.web.map_or(Asked::Nothing, |of| Asked::Web(of.web)),
+                    Pick::Change(what) => {
+                        mails.change(&m.to, m.id, what);
+                        if !matches!(what, Change::Seen(_)) && desk.open.is_some() { desk.back(); }
+                    }
                 }
             }
             Act::Web => return desk.open.as_ref().and_then(|open| open.m.web).map_or(Asked::Nothing, |of| Asked::Web(of.web)),
@@ -1699,6 +1745,34 @@ mod tests {
         desk.wait()?;
         desk.does(Act::Message(0))?;
         assert!(desk.page() == Page::Message && !desk.has(Act::Web) && matches!(desk.does(Act::Web)?, Asked::Nothing));
+        Ok(())
+    }
+
+    /// Its menu, by the right button, is of that very message, also with others in its place by then; and of the open one.
+    #[test]
+    fn a_message_has_its_own_menu() -> Result<()> {
+        let mut desk = islands(&["vera@gmail.com"])?;
+        desk.wait()?;
+        let row = |n| Some(Hit::Quick(Spot::Mail(Act::Message(n)), 0.5));
+        let which = |desk: &Desk, n: usize| desk.t.bar.quick.mail.told.as_ref().unwrap().messages[n].which.clone();
+        let offers = |desk: &Desk| desk.t.bar.acts().into_iter().filter_map(|(act, _)| if let menu::Act::Mail(Act::Menu(pick)) = act { Some(pick) } else { None }).collect::<Vec<_>>();
+        let asks = |desk: &mut Desk, beneath| desk.t.bar.mail_menu(&desk.t.engine, &desk.t.painter, beneath, (700.0, 600.0));
+        assert!(!asks(&mut desk, Some(Hit::System))? && asks(&mut desk, row(1))?);
+        let (first, second) = (which(&desk, 0), which(&desk, 1));
+        let picks = offers(&desk);
+        assert!(picks.len() == 5 && picks[0] == Pick::Open && picks[2..] == [Pick::Change(Change::Archive), Pick::Change(Change::Bin), Pick::Web]);
+        desk.keep("menu")?;
+        // (The one before it goes: it isn't the second any more.)
+        let id = desk.t.bar.quick.mail.told.as_ref().unwrap().messages[0].id;
+        desk.mails.change("vera@gmail.com", id, Change::Bin);
+        desk.tell()?;
+        assert!(which(&desk, 0) == second && first != second);
+        desk.does(Act::Menu(Pick::Change(Change::Archive)))?;
+        assert!(which(&desk, 0) != second && desk.page() == Page::List);
+        asks(&mut desk, row(0))?;
+        desk.does(Act::Menu(Pick::Open))?;
+        assert!(desk.page() == Page::Message && asks(&mut desk, Some(Hit::System))? && offers(&desk).len() == 4);
+        assert!(matches!(desk.does(Act::Menu(Pick::Web))?, Asked::Web(_)) && matches!(desk.does(Act::Menu(Pick::Web))?, Asked::Nothing));
         Ok(())
     }
 

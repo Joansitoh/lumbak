@@ -8,8 +8,8 @@ pub(super) const WAKE: f32 = 40.0;
 /// From the box's side to what is written in it.
 pub(super) const IN: f32 = 14.0;
 
-/// What a row says one way and the other, one over the other; and the switch, if it is one.
-pub(in crate::bar) struct Turns { pub(super) words: [Surface; 2], pub(super) switch: Option<(Plate, Plate)>, pub(super) on: bool }
+/// What a row says one way and the other, one over the other; and the switch, if it is one, or the mark that it is the chosen one.
+pub(in crate::bar) struct Turns { pub(super) words: [Surface; 2], pub(super) switch: Option<(Plate, Plate)>, pub(super) _mark: Option<Plate>, pub(super) on: bool }
 
 impl Bar {
     /// The key to copy the answer, that says so for a moment once it is `copied`; and where it is.
@@ -32,7 +32,7 @@ impl Bar {
                     row.piece.surface.visual().Children()?.InsertAtTop(one.visual())?;
                     Ok(one)
                 };
-                row.has = Has::Turns(Box::new(Turns { words: [word(says[0])?, word(says[1])?], switch: None, on: copied }.set()?));
+                row.has = Has::Turns(Box::new(Turns { words: [word(says[0])?, word(says[1])?], switch: None, _mark: None, on: copied }.set()?));
                 row
             }
         };
@@ -66,7 +66,7 @@ impl Bar {
                     Ok(one)
                 };
                 let words = [word(crate::say("Off", "Desactivado"))?, word(crate::say("On", "Activado"))?];
-                row.has = Has::Turns(Box::new(Turns { words, switch: Some((lit, knob)), on }.set()?));
+                row.has = Has::Turns(Box::new(Turns { words, switch: Some((lit, knob)), _mark: None, on }.set()?));
                 row
             }
         };

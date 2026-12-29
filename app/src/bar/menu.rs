@@ -85,6 +85,8 @@ pub enum Act {
     Notices,
     /// Of an entry of the user's passwords.
     Vault(super::vault_view::Act),
+    /// Of a message of the mail.
+    Mail(super::mail_view::Act),
 }
 
 /// Something a menu offers that is told by who asks for it.

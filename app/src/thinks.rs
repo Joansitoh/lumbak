@@ -73,6 +73,12 @@ fn account(of: Ai, chosen: &Settings) -> Option<Ai> {
     if of == Ai::ANTIGRAVITY { chosen.ai_providers.iter().copied().find(|ai| ai.ours() && ai.first() == of) } else { Some(of) }
 }
 
+/// The settings with that one thinking for Lumbi, by its name; or nobody, by none. As they were, if it was that already.
+pub fn chosen(id: &str, was: &Settings) -> Settings {
+    if was.lumbi_ai == id { return was.clone() }
+    Settings { lumbi_ai: id.into(), lumbi_model: String::new(), lumbi_effort: String::new(), lumbi_sees: false, lumbi_free: false, ..was.clone() }
+}
+
 /// Nobody has looked yet at which are connected.
 pub fn unknown() -> bool { there().0.is_none() }
 
@@ -240,8 +246,8 @@ fn told(why: Trouble, maker: &Maker) -> (String, String) {
     let other = || say("Choose another in Settings › Lumbi.".into(), "Elige otro en Ajustes › Lumbi.".into());
     match why {
         // (Its program is never run for the account it has by itself.)
-        Trouble::SignedOut if maker.signs() == Some(Ai::ANTIGRAVITY) => (say(format!("Lumbi leaves the account your {name} has alone: sign in once from lumbak."), format!("Lumbi no toca la cuenta que ya tiene tu {name}: entra una vez desde lumbak.")),
-            say("It is in Settings › AI accounts.".into(), "Está en Ajustes › Cuentas de IA.".into())),
+        Trouble::SignedOut if maker.signs() == Some(Ai::ANTIGRAVITY) => (say(format!("Lumbi needs its own sign-in to {name}, once."), format!("Lumbi necesita su propia sesión de {name}, una sola vez.")),
+            say("Begin it in Settings › Lumbi.".into(), "Iníciala en Ajustes › Lumbi.".into())),
         Trouble::NoKey => (say(format!("{name} has no key."), format!("{name} no tiene clave.")), say("Give it one in Settings › Lumbi.".into(), "Dásela en Ajustes › Lumbi.".into())),
         Trouble::BadKey => (say(format!("{name} doesn't accept its key, or that model isn't for it."), format!("{name} no acepta su clave, o ese modelo no entra con ella.")),
             say("Change either in Settings › Lumbi.".into(), "Cambia una u otro en Ajustes › Lumbi.".into())),

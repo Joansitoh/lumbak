@@ -112,10 +112,9 @@ impl Doing {
 
     fn lumbi(&mut self, chosen: &Settings) {
         self.unfold(Some(Of::Mind));
-        if chosen.has(Widget::Lumbi) {
-            crate::thinks::look_around(chosen, || crate::post(crate::lumbi::MODELS));
-            crate::lumbi::models(chosen);
-        }
+        // (With Lumbi off too: it is turned on in this very page.)
+        crate::thinks::look_around(chosen, || crate::post(crate::lumbi::MODELS));
+        if chosen.has(Widget::Lumbi) { crate::lumbi::models(chosen); }
     }
 
     /// The box of that one opens, or the one that was open shuts.

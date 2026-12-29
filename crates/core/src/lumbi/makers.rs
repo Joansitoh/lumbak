@@ -43,13 +43,12 @@ const fn same(id: &'static str, way: Way) -> Maker { Maker { id, like: id, name:
 const fn chat(id: &'static str, base: &'static str) -> Maker { same(id, Api(Chat, base)) }
 
 /// Plans first, then APIs, and those that run on the PC. Another one is a line here.
-pub static MAKERS: [Maker; 35] = [
+pub static MAKERS: [Maker; 34] = [
     same("claude_cli", Program(Claude, "claude", &[])),
     same("codex_local", Program(Codex, "codex", &[])),
     // (Each session in its own process: a stop ends it whole.)
     same("antigravity", Program(Acp, "agy", &["acp", "--process-per-session"])),
     Maker { name: Some("OpenCode"), ..same("opencode_go", Program(Acp, "opencode", &["acp"])) },
-    same("gemini", Program(Acp, "gemini", &["--acp"])),
     same("copilot", Program(Acp, "copilot", &["--acp", "--stdio", "--disable-builtin-mcps"])),
     same("cursor", Program(Acp, "cursor-agent", &["acp"])),
     same("grok", Program(Acp, "grok", &["--no-auto-update", "agent", "stdio"])),
@@ -102,7 +101,7 @@ impl Maker {
     /// The AI widget's whose sign-in is that of this very program, which says whether it is signed in. (Of the rest the widget goes by
     /// another app's, or by a key: only the program itself knows, when it is asked.)
     pub fn signs(&self) -> Option<Ai> {
-        self.ai().filter(|_| matches!(self.id, "claude_cli" | "codex_local" | "antigravity" | "gemini" | "grok"))
+        self.ai().filter(|_| matches!(self.id, "claude_cli" | "codex_local" | "antigravity" | "grok"))
     }
 
     /// Where its key is made, if it takes one.
