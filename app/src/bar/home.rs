@@ -492,15 +492,16 @@ pub(super) struct Pieces {
     pub piles: Vec<super::stacks::Pile>,
     pub unfolded: Vec<String>,
     pub grown: (f32, bool),
-    /// The notification of which all shows, and how much of the panel is kept free for what is under the pointer to stay there. The one the
-    /// pointer is on, the one it rested on last, and what is waited for (`stacks::Wait`). And the one that is to open, or none, with how far
-    /// from the pointer its end is that moves.
+    /// The notification of which all shows for the pointer is on it; those that show whole still, for it not to go from under the pointer; and
+    /// how much of the panel is kept free for that. The one the pointer is on, the one it rested on last, and what is waited for
+    /// (`stacks::Wait`). And the one that is to open, or none.
     pub full: Option<u32>,
+    pub stay: Vec<u32>,
     pub slack: f32,
     pub near: Option<u32>,
     pub rested: Option<u32>,
     pub wait: Option<super::stacks::Wait>,
-    pub asked: Option<(Option<u32>, f32)>,
+    pub asked: Option<Option<u32>>,
     /// When it opened.
     pub since: Option<Instant>,
     /// Under the pointer, over what a click would land on; and that.
@@ -660,7 +661,7 @@ impl Pieces {
         let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, parts: Vec::new(), timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, piles: Vec::new(), unfolded: Vec::new(), grown: (0.0, false), full: None, slack: 0.0, near: None, rested: None, wait: None, asked: None, since: None, light, hot: None })
+        Ok(Pieces { stand, parts: Vec::new(), timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, piles: Vec::new(), unfolded: Vec::new(), grown: (0.0, false), full: None, stay: Vec::new(), slack: 0.0, near: None, rested: None, wait: None, asked: None, since: None, light, hot: None })
     }
 
     /// Where the light goes for `spot` of those (`Bar::spots`): they count from the panel's top, and it from its foot.

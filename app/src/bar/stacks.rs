@@ -8,8 +8,9 @@
 //! way: an unfolded stack has the room that is left, and what doesn't fit is told in a number. Which go together and how many show is
 //! `lumbak_core::stacks`'. Which are unfolded is forgotten as the panel shuts.
 //!
-//! One card at most is all there, the one under the pointer. It opens and the last one folds in one change; where that would take it from
-//! under the pointer, the panel stays as high as it has to for it not to (`stacks::slack`), until the pointer leaves.
+//! A card is all there while the pointer is on it, and nothing takes it from under the pointer: those that are open between it and the end of
+//! the list that is still go on so until the pointer leaves, and only those at its other side fold. Where there isn't room for all, the
+//! furthest fold too, and what they leave is kept free (`stacks::stay`).
 use super::home::{self, Home, Key, Part, Pieces, RAISED, Told, Way};
 use super::*;
 use lumbak_compose::Swing;
@@ -32,9 +33,6 @@ const BETWEEN: f32 = 5.0;
 const ASIDE: (f32, f32) = (10.0, 7.0);
 /// How long one that goes back takes to fade: to be seen on its way.
 const BACK: u32 = 170;
-
-/// How far from the end of a card that moves the pointer is left on it, at least.
-const SAFE: f32 = 8.0;
 
 /// How long the pointer is still on a card before it opens, and out of the list before the one that is open folds, ms.
 const REST: u32 = 50;
@@ -196,12 +194,16 @@ impl Bar {
         let pieces = self.pieces_mut(panel);
         if opening {
             (pieces.full, pieces.slack, pieces.rested, pieces.wait, pieces.asked) = (None, 0.0, None, None, None);
+            pieces.stay.clear();
         }
         let (was, held, asked, mut unfolded) = (pieces.full, pieces.slack, pieces.asked.take(), std::mem::take(&mut pieces.unfolded));
+        let mut stay = std::mem::take(&mut pieces.stay);
         // How much higher that one is with all of it there.
         let more = |id: u32| home.notes.iter().find(|n| n.0 == id).map_or(Ok(0.0), |n| Ok::<f32, windows::core::Error>(self.whole_high(n, inner)? - note));
         // (One that is being answered stays as it is, whatever the pointer is on.)
-        let full = if opening { None } else { answered.or(asked.map_or(was, |(id, _)| id)) };
+        let target = if opening { None } else { answered.or(asked.unwrap_or(was)) };
+        // (Another one from now on, or none.)
+        let turned = !opening && if answered.is_some() { answered != was } else { asked.is_some() };
         let kept = match answered {
             Some(id) => more(id)?,
             None => piles.iter().filter(|p| !p.off).flat_map(|p| p.ids.iter().take(if unfolded.contains(&p.who) { p.ids.len() } else { 1 })).try_fold(0.0, |most: f32, id| Ok::<f32, windows::core::Error>(most.max(more(*id)?)))?,
@@ -211,7 +213,10 @@ impl Bar {
         let place = |who: &String| piles.iter().position(|p| p.who == *who);
         let order: Vec<usize> = unfolded.iter().filter(|_| !opening).filter_map(place).collect();
         let under: Vec<Vec<f32>> = piles.iter().map(|p| vec![note + gap; if p.off { 0 } else { p.ids.len().saturating_sub(1) }]).collect();
-        let (shown, left) = stacks::shown(&under, &order, free);
+        let (mut shown, mut left) = stacks::shown(&under, &order, free);
+        // (What is open already stays so as one unfolds: that has what is left.)
+        let whole = stay.iter().chain(&was).try_fold(held, |all, id| Ok::<f32, windows::core::Error>(all + more(*id)?))?;
+        let free = if !turned && whole > room - (free - left) { (shown, left) = stacks::shown(&under, &order, room - whole); room - whole } else { free };
         unfolded.retain(|who| !opening && place(who).is_some_and(|n| shown[n] > 0));
         for (n, pile) in piles.iter_mut().enumerate() {
             pile.shown = shown[n];
@@ -220,27 +225,43 @@ impl Bar {
         }
         let used = free - left;
         let seen = |id: u32| piles.iter().any(|p| !p.off && p.ids.iter().take(p.shown + 1).any(|i| *i == id));
-        let (full, own) = match full.filter(|id| seen(*id)) {
+        let (full, own) = match target.filter(|id| seen(*id)) {
             // (One with nothing more to show, or with no room for it, stays a line.)
             Some(id) => Some((id, more(id)?)).filter(|(_, own)| *own > 0.0 && *own <= room - used).map_or((None, 0.0), |(id, own)| (Some(id), own)),
             None => (None, 0.0),
         };
-        let slack = match asked.filter(|_| answered.is_none()) {
-            Some((id, reach)) => {
-                // What was between it and what is still of the panel, and is no more.
-                let at = |id: u32| piles.iter().flat_map(|p| &p.ids).position(|i| *i == id);
-                let between = was.filter(|was| id.is_none_or(|id| *was != id && up == (at(*was) > at(id))));
-                stacks::slack(held + between.map_or(Ok(0.0), more)?, reach - if id.is_some() { self.px(SAFE) } else { 0.0 }, own)
+        stay.retain(|id| seen(*id));
+        let mut opened = stay.clone();
+        opened.extend(was.filter(|id| !stay.contains(id) && seen(*id)));
+        let slack = if !turned {
+            let mut left = room - used - own;
+            for n in 0..stay.len() {
+                left -= more(stay[n])?;
+                if left < 0.0 { stay.truncate(n); break }
             }
-            None => held,
+            held
+        } else if let Some(id) = target {
+            // From the nearest on, those between it and what is still of the panel.
+            let at = |id: u32| piles.iter().flat_map(|p| &p.ids).position(|i| *i == id);
+            stay = opened.iter().copied().filter(|one| *one != id && up == (at(*one) > at(id))).collect();
+            stay.sort_by_key(|one| at(*one).map_or(0, |n| n.abs_diff(at(id).unwrap_or(0))));
+            let highs = stay.iter().map(|one| more(*one)).collect::<Result<Vec<f32>>>()?;
+            let (stays, slack) = stacks::stay(&highs, held, if opened.contains(&id) { 0.0 } else { own }, room - used - own);
+            stay.truncate(stays);
+            slack
+        } else {
+            stay.clear();
+            0.0
         };
+        let own = stay.iter().try_fold(own, |all, id| Ok::<f32, windows::core::Error>(all + more(*id)?))?;
         let slack = if piles.is_empty() { 0.0 } else { slack.min(room - used - own).max(0.0) };
         let pieces = self.pieces_mut(panel);
         if full != was {
-            pieces.since = full.map(|_| Instant::now());
+            // (One that was open has nothing new under the pointer.)
+            pieces.since = full.filter(|id| !opened.contains(id)).map(|_| Instant::now());
         }
         let grown = own + slack + used;
-        (pieces.unfolded, pieces.grown, pieces.full, pieces.slack) = (unfolded, (grown, up), full, slack);
+        (pieces.unfolded, pieces.grown, pieces.full, pieces.stay, pieces.slack) = (unfolded, (grown, up), full, stay, slack);
         Ok(grown)
     }
 
@@ -261,7 +282,7 @@ impl Bar {
                 let id = note.0;
                 let cross = if pile.folded() { Spot::Forget(id) } else { Spot::Dismiss(id) };
                 let keyed = many && n == pile.keyed(up);
-                let card = home::Card { cross, open: pieces.full == Some(id), up, near: pieces.near == Some(id), block: false, keyed };
+                let card = home::Card { cross, open: pieces.full == Some(id) || pieces.stay.contains(&id), up, near: pieces.near == Some(id), block: false, keyed };
                 let high = self.note(painter, note, card, icons, (edge, y, inner), told)?;
                 if keyed {
                     // (On the part of its card that is still as that opens.)
@@ -407,7 +428,10 @@ impl Bar {
     /// what comes under it by itself: one that opens would open another.)
     pub(super) fn rest_on_card(&mut self, at: Option<(f32, f32)>) {
         let Some(panel) = self.stacked() else { return };
-        let among = at.zip(self.listed(panel)).is_some_and(|((_, y), (from, to))| y >= from && y < to);
+        // (Past the end that moves, what is on the panel there would go from under the pointer: nothing folds until it leaves the panel.)
+        let (glass, up) = (self.panel_at(panel), self.pieces(panel).grown.1);
+        let inside = |x: f32, y: f32| x >= glass.x && x < glass.x + glass.w && y >= glass.y && y < glass.y + glass.h;
+        let among = at.zip(self.listed(panel)).is_some_and(|((x, y), (from, to))| y >= from && y < to || inside(x, y) && if up { y < from } else { y >= to });
         let (loose, step) = (self.answering_loose(), self.px(stacks::STILL));
         let pieces = self.pieces_mut(panel);
         let to = match pieces.near {
@@ -415,7 +439,7 @@ impl Bar {
             _ if loose == Some(false) => None,
             None if loose.is_some() => None,
             Some(id) => (pieces.rested != Some(id)).then_some(Some(id)),
-            None => (!among && (pieces.full.is_some() || pieces.slack > 0.0)).then_some(None),
+            None => (!among && (pieces.full.is_some() || !pieces.stay.is_empty() || pieces.slack > 0.0)).then_some(None),
         };
         let Some(of) = to else {
             pieces.wait = None;
@@ -458,15 +482,11 @@ impl Bar {
         more
     }
 
-    /// All of that notification shows, and the one that did is a line again: when its panel is next told.
+    /// All of that notification shows, and the ones past it are lines again: when its panel is next told.
     pub(super) fn open_note(&mut self, id: u32) {
         let Some(panel) = self.stacked() else { return };
-        let Some(card) = self.home_spot(Spot::Note(id)) else { return };
-        let (low, y) = (self.px(home::NOTE), self.pointer.map_or(card.y + card.h / 2.0, |at| at.1));
         let pieces = self.pieces_mut(panel);
-        // How far from the pointer the end of it is that moves, with it a line.
-        let reach = if pieces.grown.1 { y - card.y } else { card.y + card.h - y } - (card.h - low);
-        (pieces.asked, pieces.rested) = (Some((Some(id), reach)), Some(id));
+        (pieces.asked, pieces.rested) = (Some(Some(id)), Some(id));
     }
 
     /// What a click there is for: a button that has only just come under the pointer is not what was aimed at, but its card.
@@ -479,14 +499,11 @@ impl Bar {
         }
     }
 
-    /// It is a line again. With the pointer still in the panel, past the end of the list that moves, what it is on stays there.
+    /// All of them are lines again: when its panel is next told.
     pub(super) fn notes_fold(&mut self) {
         let Some(panel) = self.stacked() else { return };
-        let (glass, up) = (self.panel_at(panel), self.pieces(panel).grown.1);
-        let inside = self.pointer.filter(|(x, y)| *x >= glass.x && *x < glass.x + glass.w && *y >= glass.y && *y < glass.y + glass.h);
-        let past = inside.zip(self.listed(panel)).is_some_and(|((_, y), (from, to))| if up { y < from } else { y >= to });
         let pieces = self.pieces_mut(panel);
-        (pieces.asked, pieces.rested) = (Some((None, if past { 0.0 } else { f32::INFINITY })), None);
+        (pieces.asked, pieces.rested) = (Some(None), None);
     }
 
     /// The notification a right click there is for, and what clears it: itself, or with the rest of its stack where that is folded.
@@ -636,6 +653,7 @@ mod tests {
                     let Some(at) = t.bar.home_spot(Spot::Note(id)).filter(|_| t.bar.pieces(place.1).rested != Some(id)) else { continue };
                     let over = (at.x + 4.0, at.y + at.h * down);
                     t.bar.point(Some(over))?;
+                    let was = t.bar.pieces(place.1).stay.contains(&id);
                     assert!(t.bar.pieces(place.1).wait.is_some(), "{of} {n}");
                     assert!(t.bar.note_rested(&t.painter)? && !t.bar.note_rested(&t.painter)?);
                     tell(&mut t, place.1, has(&notes))?;
@@ -644,7 +662,7 @@ mod tests {
                     // (The second has no more to it than a line: it changes nothing.)
                     assert!(id == 11 || there(&t, Spot::Answer(id)) || scale > 1.0, "{of} {n}");
                     // (A click that was on its way when it opened is not for a button of it.)
-                    if t.bar.pieces(place.1).full == Some(id) {
+                    if t.bar.pieces(place.1).full == Some(id) && !was {
                         // (That it opened is written down; just now, however busy the PC is.)
                         assert!(t.bar.pieces_mut(place.1).since.replace(Instant::now()).is_some(), "{of} {n}");
                         assert_eq!([Spot::Act(id, 2), Spot::Act(3, 0), Spot::Dismiss(id)].map(|spot| t.bar.aimed_at(spot)), [Spot::Note(id), Spot::Act(3, 0), Spot::Dismiss(id)]);
@@ -706,7 +724,7 @@ mod tests {
             t.bar.answer_left(&t.painter)?;
             assert!(t.bar.note_opens(12) && !t.bar.note_opens(9), "{of}");
             tell(&mut t, place.1, has(&notes))?;
-            assert!(there(&t, Spot::Answer(12)) && !there(&t, Spot::Answer(9)) && t.bar.answer_ready(97), "{of}");
+            assert!(there(&t, Spot::Answer(12)) && t.bar.card_open() == Some(12) && t.bar.answer_ready(97), "{of}");
             types(&mut t, "Two")?;
             t.bar.answer_left(&t.painter)?;
             assert!(goes(&mut t, 9)?, "{of}");
@@ -736,10 +754,41 @@ mod tests {
         t.bar.pieces(panel).parts.iter().filter_map(of).collect()
     }
 
-    /// The pointer goes up and down over many of them, and stops here and there before what moves has arrived: it opens none on its way, one at
-    /// most is ever all there and it is the one under it, what moves goes on from where it is, and out of the panel all is as it was.
+    /// One opens after another, down and up again: the end of each that is towards what is still of the panel doesn't move, so nor does what
+    /// the pointer goes to; those past it are lines again, and out of the panel all of them.
     #[test]
-    fn a_fast_pointer_opens_one_at_a_time() -> Result<()> {
+    fn what_the_pointer_goes_to_stays_where_it_is() -> Result<()> {
+        let notes = [(12, 0), (9, 1), (6, 2), (3, 3)];
+        for (look, edge, place) in everywhere() {
+            let of = format!("{look:?} {edge:?} {:?}", place.0);
+            let mut t = open(look, edge, place, 1.0, &notes)?;
+            let shut = t.bar.panel_at(place.1);
+            let ends = |t: &Seen, id: u32| t.bar.home_spot(Spot::Note(id)).map(|at| (at.y, at.y + at.h)).unwrap();
+            let seen = cards(&t);
+            assert!(seen.len() > 1, "{of}");
+            for id in seen.iter().chain(seen.iter().rev().skip(1)).copied() {
+                let (from, to) = ends(&t, id);
+                t.bar.point(Some((shut.x + 200.0, (from + to) / 2.0)))?;
+                assert!(t.bar.note_rested(&t.painter)?, "{of} {id}");
+                tell(&mut t, place.1, has(&notes))?;
+                let (now, up) = (ends(&t, id), t.bar.pieces(place.1).grown.1);
+                let place_in = |id: u32| notes.iter().position(|n| n.0 == id);
+                assert!(now.0 <= from && now.1 >= to, "{of} {id}: from {from} {to} to {now:?}");
+                assert!(t.bar.pieces(place.1).slack > 0.0 || if up { now.1 == to } else { now.0 == from }, "{of} {id}");
+                assert!(t.bar.pieces(place.1).stay.iter().all(|one| up == (place_in(*one) > place_in(id))), "{of} {id}");
+            }
+            t.bar.point(None)?;
+            _ = t.bar.note_rested(&t.painter)?;
+            tell(&mut t, place.1, has(&notes))?;
+            assert!(open_ones(&t, place.1) == 0 && t.bar.panel_at(place.1) == shut, "{of}");
+        }
+        Ok(())
+    }
+
+    /// The pointer goes up and down over many of them, and stops here and there before what moves has arrived: it opens none on its way, the one
+    /// under it stays all where it was, what moves goes on from where it is, and out of the panel all is as it was.
+    #[test]
+    fn a_fast_pointer_never_loses_its_card() -> Result<()> {
         let notes = [(30, 0), (27, 1), (24, 2), (21, 3), (20, 4), (18, 0), (15, 1)];
         for (look, edge, place) in everywhere() {
             let of = format!("{look:?} {edge:?} {:?}", place.0);
@@ -764,13 +813,16 @@ mod tests {
                     continue;
                 }
                 let (before, since, under) = (on_the_way(&t, place.1), Instant::now(), t.bar.beneath(glass.x + 200.0, y));
+                let there = |t: &Seen, id: Option<u32>| id.and_then(|id| t.bar.home_spot(Spot::Note(id)));
+                let was = there(&t, t.bar.pieces(place.1).near);
                 assert!(t.bar.note_rested(&t.painter)?, "{of} {n}");
                 tell(&mut t, place.1, has(&notes))?;
                 t.bar.point_again()?;
-                assert!(open_ones(&t, place.1) <= 1, "{of} {n}: more than one");
                 let (on, full) = (t.bar.beneath(glass.x + 200.0, y), t.bar.pieces(place.1).full);
                 let card = |hit: Option<Hit>| if let Some(Hit::Home(spot)) = hit { home::card_of(spot) } else { None };
                 assert!(card(under).is_none() || card(under) == card(on), "{of} {n}: it went from under the pointer");
+                let now = there(&t, t.bar.pieces(place.1).near);
+                assert!(was.zip(now).is_none_or(|(was, now)| now.y <= was.y && now.y + now.h >= was.y + was.h), "{of} {n}: {was:?} {now:?}");
                 assert!(full.is_none() || full == t.bar.pieces(place.1).near, "{of} {n}: the one that is open isn't under the pointer");
                 assert!(cards(&t) == unfolded && whole(&t, place.1), "{of} {n}");
                 opened += usize::from(full.is_some());

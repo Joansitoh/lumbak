@@ -18,8 +18,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Put your passwords in order: favourites, folders you can create and rename, and the bin, with Undo. Nothing is ever deleted for good from lumbak.
 - If an entry was changed on another device while you were editing it, nothing is overwritten: you see both and choose. And if there is no connection, what you wrote stays there to try again.
 - Sign in to Bitwarden, or to your own Vaultwarden, with your company's account, such as Microsoft's (SSO): write your e-mail, sign in on your company's page in the browser, and then write your master password. lumbak goes to that page by itself if your company is set up for it, and if not you choose it.
-- Talk with Lumbi: press its microphone once, or say “Hey Lumbi”, and the conversation stays open. It answers aloud and in writing, does things meanwhile, and you can cut in. Say “goodbye” to end it.
-- With a Google, OpenAI or xAI key you talk with their own voice. With any other AI, Lumbi writes down what you say and a voice of Windows reads the answer.
+- Talk with Lumbi: press its microphone once, or say “Hey Lumbi”, and the conversation stays open. It answers in writing, and aloud if you like, does things meanwhile, and you can cut in. Say “goodbye” to end it.
+- With a Google, OpenAI or xAI key you talk with their own voice. With any other AI, Lumbi writes down what you say and, if you turn it on in its settings, a voice of Windows reads the answer.
 - Settings › Lumbi says who hears you, where your voice goes and whether it costs, and lets you choose another. Lumbi asks before it sends your voice to anybody the first time.
 - Lumbi hears you with your own PC: free, with no account, and your voice never leaves it. Download it once (35 MB) in Settings › Lumbi, “How it hears you”. The words show up while you speak, and it only takes memory while you talk.
 - A button mutes the microphone without ending the conversation.
@@ -43,6 +43,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 ### Fixed
 
 - With a proxy in Windows whose list of exceptions had an address such as ::1, nothing of lumbak could reach the network: updates, the weather, the AIs. It goes out again.
+- Going from one notification to the next no longer moves the list: the one you point at stays where it is, and those you were on fold once you leave.
 - With two notifications of the same app, writing in one no longer keeps the other from opening.
 - The title of the passwords is no longer cut when you unpin them while they are seen bigger, and their buttons are in their place from the start.
 - The first of your AI accounts no longer has a hole between its buttons.

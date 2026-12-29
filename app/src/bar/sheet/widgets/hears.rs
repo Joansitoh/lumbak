@@ -59,7 +59,7 @@ impl<'a> Plan<'a> {
         })?;
         if matches!(hears, Hears::Here) {
             self.under(parts, "takes", |plan| {
-                plan.word(pens.1, say("It only takes anything while you talk with Lumbi: some 70 MB of memory, and a little processor as you speak.", "Solo consume mientras hablas con Lumbi: unos 70 MB de memoria, y algo de procesador al hablar."), plan.px(18.0), plan.px(17.0), w - plan.px(36.0))?;
+                plan.word(pens.1, say("It uses 70 MB of memory and a little processor, only while you talk.", "Gasta unos 70 MB de memoria y algo de procesador, solo mientras hablas."), plan.px(18.0), plan.px(17.0), w - plan.px(36.0))?;
                 Ok(plan.px(34.0))
             })?;
         }

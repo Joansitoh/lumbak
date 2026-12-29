@@ -267,11 +267,13 @@ them stays a plain list.
   Beside a bar at a side the panel stays where it was folded and grows to the side with more room (`Bar::stretched`). The key is as wide in both ways.
 - *One card* is an icon, the title, a line of the text and when it came. While the pointer is on it, its cross is there instead of the time; and once it is
   still there (`stacks::Wait`: 50 ms, which begin again while the pointer goes on by more than 8 px, up to 160 ms in all), all of the card shows: its whole
-  text, its buttons, the box to answer in. One is open at most, the one under the pointer: opening it folds the other in the same change, and out of the list
-  it folds too; one that is being answered stays while something is written in it, and then a click on another opens that one
+  text, its buttons, the box to answer in. Out of the list
+  they all fold; one that is being answered stays while something is written in it, and then a click on another opens that one
   instead of going to its app. A pointer that goes fast over them opens none, and what was on its way turns round from where it is.
-- *The card stays under the pointer.* When the one that folds is between it and the end of the panel that is still, the panel keeps some of that room free at that end
-  (`core::stacks::slack`, `Pieces::slack`), no more than it takes, until the pointer leaves the list. What comes under a pointer that hasn't moved opens nothing, and
+- *The card stays under the pointer*, all of what was of it on the screen. Those open between it and the end of the panel that is still stay open until the
+  pointer leaves the list, so it doesn't move, and only those at its other side fold. With no room for them all the furthest fold, and what of theirs the
+  card doesn't take is kept free at that end (`core::stacks::stay`, `Pieces::stay`, `Pieces::slack`). Past the end of the list that moves nothing folds until the pointer
+  leaves the panel. What comes under a pointer that hasn't moved opens nothing, and
   a click on a button that has only just come under it is one on its card (`Bar::aimed_at`). All of the card is painted the first time it opens, and
   from then on how much shows is the compositor's (`compose::Sash`), on the panel's own spring, with the light under the pointer on the same one. Not kept once the
   panel shuts. There is always room left for one card, unless the bar is at a side of a low screen: there it stays a line.

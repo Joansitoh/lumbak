@@ -49,10 +49,14 @@ pub fn rests(moved: f32, since: Duration) -> bool {
     moved.abs() <= 1.0 || since >= LONGEST
 }
 
-/// How much to keep free at the end of the list that is still for a card that is to be `more` px higher to stay under the pointer, which
-/// is `reach` px from its other end: with `gone` px less between the card and that end, all of it goes that way.
-pub fn slack(gone: f32, reach: f32, more: f32) -> f32 {
-    (gone - reach.max(0.0) - more).max(0.0)
+/// The pointer has gone to another card, which is not to go from under it. `open`: how much higher than a line each one is that is open
+/// between that card and the end of the list that is still, the nearest first: those that go on so, with `room` px left for them, and how
+/// much is kept free at that end for the ones there is no room for. (`held`: what already was; `grows`: how much higher the card itself is
+/// from now on, which goes that way first. All that was of that card on the screen is still of it.)
+pub fn stay(open: &[f32], held: f32, grows: f32, room: f32) -> (usize, f32) {
+    let mut left = room;
+    let stay = open.iter().take_while(|high| { let fits = **high <= left; if fits { left -= **high; } fits }).count();
+    (stay, (held + open[stay..].iter().sum::<f32>() - grows).min(left).max(0.0))
 }
 
 #[cfg(test)]
@@ -87,11 +91,15 @@ mod tests {
         assert!(rests(0.0, ms(0)) && rests(-1.0, ms(20)) && !rests(1.1, ms(20)) && !rests(-9.0, ms(159)) && rests(-9.0, ms(160)));
     }
 
-    /// A card 64 high, the pointer 20 from its top, the end that is still at its foot.
     #[test]
-    fn only_what_would_take_it_from_the_pointer_is_kept_free() {
-        assert_eq!([slack(0.0, 20.0, 0.0), slack(100.0, 20.0, 100.0), slack(100.0, 20.0, 80.0)], [0.0; 3]);
-        assert_eq!((slack(100.0, 20.0, 30.0), slack(100.0, 0.0, 0.0), slack(100.0, -3.0, 0.0), slack(100.0, f32::INFINITY, 0.0)), (50.0, 100.0, 100.0, 0.0));
+    fn those_before_the_one_under_the_pointer_stay_open() {
+        assert_eq!(stay(&[], 0.0, 90.0, 500.0), (0, 0.0));
+        assert_eq!(stay(&[90.0, 40.0], 0.0, 60.0, 130.0), (2, 0.0));
+        // With no room for all, the furthest gives its own to the card, and the rest of it is kept free.
+        assert_eq!(stay(&[90.0, 40.0], 0.0, 30.0, 100.0), (1, 10.0));
+        assert_eq!(stay(&[90.0], 0.0, 100.0, 50.0), (0, 0.0));
+        assert_eq!(stay(&[90.0], 0.0, 0.0, 85.0), (0, 85.0));
+        assert_eq!(stay(&[], 25.0, 10.0, 500.0), (0, 15.0));
     }
 
     #[test]
