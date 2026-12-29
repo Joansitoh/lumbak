@@ -1,4 +1,4 @@
-//! Lumbi beside the pointer while it uses the screen: it comes out of the one on the bar, which stays, goes to where the next step is
+//! Lumbi's own pointer while it uses the screen, with it beside: it comes out of the one on the bar, which stays, goes to where the next step is
 //! before the step is done, and goes back in at the end, or as soon as it is stopped. It only shows: what does each step, and all that is
 //! looked at before it, is in `hands`, which waits for it to be there.
 use super::*;

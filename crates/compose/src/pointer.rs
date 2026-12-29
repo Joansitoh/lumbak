@@ -1,8 +1,8 @@
-//! Lumbi beside the pointer: the mascot's head by the tip of Windows' own arrow, in a window of its own over everything, that
+//! Lumbi's own pointer: an arrow of the accent with the mascot's head beside it, in a window of its own over everything, that
 //! nothing can hit and no picture of the screen has. It goes where it is told by the compositor, along a bent way
 //! (`lumbak_core::route`), and nothing of ours runs meanwhile. Its middle is that tip.
 use crate::puppet::{Foothold, Puppet};
-use crate::{Halo, Painter, Plate, moves};
+use crate::{Accent, Context, Halo, Painter, Plate, Surface, Tint, moves, paint};
 use lumbak_core::gesture::{Gesture, Key};
 use lumbak_core::route;
 use std::cell::Cell;
@@ -12,6 +12,8 @@ use windows::UI::Color;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::{Compositor, ContainerVisual, KeyFrameAnimation};
 use windows::Win32::Foundation::{COLORREF, HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Graphics::Direct2D::Common::{D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED};
+use windows::Win32::Graphics::Direct2D::{D2D1_LINE_JOIN_ROUND, D2D1_STROKE_STYLE_PROPERTIES};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
@@ -20,12 +22,15 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Interface, Result, h, w};
 use windows_numerics::{Vector2, Vector3};
 
-/// A click, over anything.
-const GREY: Color = Color { A: 255, R: 128, G: 132, B: 140 };
 /// The mascot's side, where its foot is from the tip, and its edge. px at 100 %.
 const SIDE: f32 = 34.0;
-const FOOT: (f32, f32) = (30.0, 32.0);
+const FOOT: (f32, f32) = (29.0, 36.0);
 const RIM: f32 = 1.6;
+/// The arrow from its tip, how round its corners are and its white edge, which make it so much bigger all around.
+const ARROW: [(f32, f32); 4] = [(0.0, 0.0), (4.6, 17.0), (8.4, 8.4), (17.0, 4.6)];
+const SOFT: f32 = 1.2;
+const EDGE: f32 = 1.6;
+const AROUND: f32 = 4.0;
 
 /// Where it is going: from where, to where, how big, when it left and how long it takes.
 #[derive(Clone, Copy)]
@@ -53,6 +58,7 @@ pub struct Pointer {
     hand: ContainerVisual,
     body: ContainerVisual,
     rim: Vec<Plate>,
+    arrow: Surface,
     puppet: Puppet,
     ring: Halo,
     way: Cell<Way>,
@@ -89,16 +95,23 @@ impl Pointer {
         target.SetRoot(&root)?;
         root.Children()?.InsertAtTop(&hand)?;
         hand.Children()?.InsertAtTop(&body)?;
-        let ring = Halo::new(painter, (0.0, 0.0), (44.0 * scale, 44.0 * scale, 22.0 * scale), 2.5 * scale, GREY.into())?;
+        let ring = Halo::new(painter, (0.0, 0.0), (44.0 * scale, 44.0 * scale, 22.0 * scale), 2.5 * scale, Tint::Live(Accent::Own, 255))?;
         hand.Children()?.InsertAtBottom(ring.visual())?;
 
         let on = body.Children()?;
         let puppet = Puppet::tended(painter, SIDE * scale, ground, Foothold { mid: FOOT.0 * scale, foot: FOOT.1 * scale, side: SIDE * scale }, sleep)?;
         on.InsertAtTop(puppet.visual())?;
+        let long = ((17.0 + 2.0 * AROUND) * scale).ceil() as u32;
+        let arrow = Surface::new(painter, long, long)?;
+        let tint = painter.live.now.get()[Accent::Own as usize];
+        arrow.paint(|dc| draw(dc, scale, tint))?;
+        arrow.place(-AROUND * scale, -AROUND * scale)?;
+        arrow.visual().SetOpacity(0.0)?;
+        on.InsertAtBottom(arrow.visual())?;
         let rim = puppet.rim(painter, RIM * scale, ground)?;
         let way = Way { from: (0.0, 0.0), to: (0.0, 0.0), left: Instant::now(), lasts: Duration::ZERO };
         std::mem::forget(owned);
-        Ok(Pointer { hwnd, _target: target, corner, scale, hand, body, rim, puppet, ring, way: Cell::new(way), out: Cell::new(false) })
+        Ok(Pointer { hwnd, _target: target, corner, scale, hand, body, rim, arrow, puppet, ring, way: Cell::new(way), out: Cell::new(false) })
     }
 
     /// Where its tip and how big it is, for its mascot to be there (px of the desktop).
@@ -120,7 +133,7 @@ impl Pointer {
     pub fn go(&self, to: (f32, f32), scale: f32, wait: u32) -> Result<Duration> {
         let lasts = self.goes((to.0 - self.corner.0, to.1 - self.corner.1), scale / self.scale, wait)?;
         if !self.out.replace(true) {
-            self.rim.iter().try_for_each(|rim| rim.fade_after(wait + 40, 1.0))?;
+            self.shows(wait + 40, 1.0)?;
         }
         Ok(lasts)
     }
@@ -132,8 +145,14 @@ impl Pointer {
         let lasts = self.goes(to, k, 0)?;
         let fades = (lasts.as_millis() as u32).saturating_sub(190);
         self.out.set(false);
-        self.rim.iter().try_for_each(|rim| rim.fade_after(fades, 0.0))?;
+        self.shows(fades, 0.0)?;
         Ok(lasts)
+    }
+
+    /// What the bar's mascot doesn't have.
+    fn shows(&self, wait: u32, opacity: f32) -> Result<()> {
+        self.arrow.fade_after(wait, opacity)?;
+        self.rim.iter().try_for_each(|rim| rim.fade_after(wait, opacity))
     }
 
     fn goes(&self, to: (f32, f32), k: f32, wait: u32) -> Result<Duration> {
@@ -219,6 +238,27 @@ impl Pointer {
     }
 }
 
+/// The arrow, its tip `AROUND` from the corner: white and then the accent, each with round corners.
+fn draw(dc: &Context, scale: f32, tint: Color) -> Result<()> {
+    let to = |(x, y): (f32, f32)| Vector2 { X: (x + AROUND) * scale, Y: (y + AROUND) * scale };
+    unsafe {
+        let factory = dc.GetFactory()?;
+        let path = factory.CreatePathGeometry()?;
+        let pen = path.Open()?;
+        pen.BeginFigure(to(ARROW[0]), D2D1_FIGURE_BEGIN_FILLED);
+        ARROW[1..].iter().for_each(|p| pen.AddLine(to(*p)));
+        pen.EndFigure(D2D1_FIGURE_END_CLOSED);
+        pen.Close()?;
+        let round = factory.CreateStrokeStyle(&D2D1_STROKE_STYLE_PROPERTIES { lineJoin: D2D1_LINE_JOIN_ROUND, ..Default::default() }, None)?;
+        for (tint, more) in [(Color { A: 255, R: 255, G: 255, B: 255 }, SOFT + EDGE), (Color { A: 255, ..tint }, SOFT)] {
+            let brush = dc.CreateSolidColorBrush(&paint::colour(tint), None)?;
+            dc.DrawGeometry(&path, &brush, 2.0 * more * scale, &round);
+            dc.FillGeometry(&path, &brush, None);
+        }
+    }
+    Ok(())
+}
+
 /// Windows' window, until somebody has it.
 struct Owned(HWND);
 
@@ -257,7 +297,9 @@ mod tests {
     fn made(scale: f32) -> Result<(Engine, Pointer)> {
         let engine = Engine::new()?;
         let sleep = lumbak_core::gesture::read(include_str!("../../../assets/brand/transparent/sleep.svg")).unwrap();
-        let pointer = Pointer::new(&Painter::new(&engine)?, scale, Color { A: 255, R: 31, G: 35, B: 43 }, &sleep)?;
+        let painter = Painter::new(&engine)?;
+        painter.recolour([Color { A: 255, R: 0, G: 110, B: 230 }; 3])?;
+        let pointer = Pointer::new(&painter, scale, Color { A: 255, R: 31, G: 35, B: 43 }, &sleep)?;
         root(&pointer)?.SetSize(Vector2 { X: 500.0, Y: 300.0 })?;
         // (What it is over, for whoever looks at the pictures. The window itself is never shown.)
         let wall = engine.comp.CreateSpriteVisual()?;
@@ -313,7 +355,9 @@ mod tests {
         assert!((250..=450).contains(&lasts.as_millis()));
         shot("pointer-goes", 130)?;
         let there = shot("pointer-there", 700)?;
-        assert!(there.at(155, 115)[2] > 250 && there.at(155, 115)[0] > 250 && there.at(105, 92) == first.at(105, 92), "by the tip, and nothing at it: {:?}", there.at(155, 115));
+        assert!(there.at(107, 87)[..3] == [230, 110, 0] && there.at(94, 74) == first.at(94, 74), "its tip is there: {:?}", there.at(107, 87));
+        let face = there.at(154, 119);
+        assert!(face[2] > 250 && face[0] > 250, "and the mascot by it: {face:?}");
         pointer.press()?;
         shot("pointer-press", 110)?;
         pointer.types()?;

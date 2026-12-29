@@ -10,6 +10,9 @@ pub(super) fn free() -> bool {
     [VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN, VK_LBUTTON, VK_RBUTTON].iter().all(|k| unsafe { GetAsyncKeyState(i32::from(k.0)) } >= 0)
 }
 
+/// A button of theirs is down.
+pub(super) fn pressing() -> bool { [VK_LBUTTON, VK_RBUTTON].iter().any(|k| unsafe { GetAsyncKeyState(i32::from(k.0)) } < 0) }
+
 pub(super) fn tap(key: VIRTUAL_KEY, unit: u16, up: bool) -> INPUT {
     let mut flags = if key.0 == 0 { KEYEVENTF_UNICODE } else if matches!(key, VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT | VK_HOME | VK_END | VK_PRIOR | VK_NEXT | VK_DELETE) { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) };
     if up { flags |= KEYEVENTF_KEYUP; }
@@ -23,7 +26,7 @@ fn mouse((dx, dy): (i32, i32), flags: MOUSE_EVENT_FLAGS, data: i32) -> INPUT {
 }
 
 /// To a point of the screen, as `SendInput` wants it.
-fn to(at: POINT) -> INPUT {
+pub(super) fn to(at: POINT) -> INPUT {
     let get = |what| unsafe { GetSystemMetrics(what) };
     let along = |v: i32, from: i32, long: i32| ((i64::from(v - from) * 65535 + i64::from(long) / 2) / i64::from((long - 1).max(1))) as i32;
     mouse((along(at.x, get(SM_XVIRTUALSCREEN), get(SM_CXVIRTUALSCREEN)), along(at.y, get(SM_YVIRTUALSCREEN), get(SM_CYVIRTUALSCREEN))), MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, 0)
@@ -65,8 +68,8 @@ pub(super) fn here() -> POINT {
     at
 }
 
-/// The person's own pointer goes there, as a hand would take it.
-pub(super) fn glide(from: POINT, at: POINT, lasts: Duration, live: &dyn Fn() -> bool, send: Sends) -> bool {
+/// The real pointer goes there, as a hand would take it: only with something in it, for what it goes over to see it come.
+fn glide(from: POINT, at: POINT, lasts: Duration, live: &dyn Fn() -> bool, send: Sends) -> bool {
     let (since, ends) = (Instant::now(), |p: POINT| (p.x as f32, p.y as f32));
     loop {
         let part = since.elapsed().as_secs_f32() / lasts.as_secs_f32().max(0.001);

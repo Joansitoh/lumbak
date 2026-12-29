@@ -34,7 +34,7 @@ impl From<Color> for Tint {
 #[derive(Default)]
 pub(crate) struct Live {
     /// In the order of [`Accent`].
-    now: Cell<[Color; 3]>,
+    pub(crate) now: Cell<[Color; 3]>,
     /// The few there are: made when first asked for, and kept.
     brushes: RefCell<Vec<(Accent, u8, CompositionColorBrush)>>,
 }

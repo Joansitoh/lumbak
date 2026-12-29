@@ -7,6 +7,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- Lumbi has a pointer of its own, an arrow in your accent colour with Lumbi beside it. Yours stays where you have it: it is only borrowed for the instant of a click.
 - The small screens of the settings and of the welcome keep still, each with a soft light of your accent colour in another place.
 - In lumbak's Win+Tab view, drag a window to another desktop at the foot, or to “New desktop”. You stay on the one you are on.
 - In the Windows looks, turn the wheel with an app in your hand to take it to another row of the taskbar.

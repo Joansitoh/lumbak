@@ -76,6 +76,8 @@ impl Leave {
 
 /// What the pointer comes over has that long to show it.
 const HOVERS: Duration = Duration::from_millis(150);
+/// What a click or a turn of the wheel needs the pointer there for, before and after.
+const TAKES: Duration = Duration::from_millis(30);
 const GONE: &str = "The window isn't as it was. Look at it again.";
 const NOT_THIS: &str = "That window isn't to be touched.";
 
@@ -136,7 +138,8 @@ impl Hands {
         _ = self.0.send(Box::new(|eyes| {
             eyes.seer.forget();
             eyes.typed.clear();
-            (eyes.picture, eyes.weighed, eyes.looking, eyes.rests) = (None, None, None, None);
+            (eyes.picture, eyes.weighed, eyes.looking) = (None, None, None);
+            eyes.returns();
         }));
     }
 }
@@ -166,6 +169,8 @@ struct Ways {
     /// That window has the keyboard, and the person holds nothing.
     has: Box<dyn Fn(&Target) -> bool>,
     free: fn() -> bool,
+    /// Where the real pointer is.
+    here: Box<dyn Fn() -> POINT>,
     send: Box<dyn FnMut(&[INPUT]) -> bool>,
 }
 
@@ -179,7 +184,7 @@ impl Ways {
                 root == target.handle || see::popups(target).contains(&root)
             }),
             has: Box::new(|target| unsafe { GetForegroundWindow() }.0 as isize == target.handle),
-            free: pointer::free,
+            free: pointer::free, here: Box::new(pointer::here),
             send: Box::new(|inputs| unsafe { SendInput(inputs, size_of::<INPUT>() as i32) == inputs.len() as u32 }),
         }
     }
@@ -205,8 +210,17 @@ struct Eyes {
     copied: Option<u32>,
     /// Where what it writes, and to whom, is what the person said.
     eased: Vec<String>,
-    /// Where its last step left the pointer, and when.
-    rests: Option<(POINT, Instant)>,
+    lent: Option<Lent>,
+}
+
+/// The person's pointer, while ours needs it: where they had it, and where it was put. Since when, if it stays there for what shows under it.
+#[derive(Clone, Copy)]
+struct Lent { home: POINT, at: POINT, rests: Option<Instant> }
+
+fn near(a: POINT, b: POINT) -> bool { (a.x - b.x).abs() < 3 && (a.y - b.y).abs() < 3 }
+
+impl Drop for Eyes {
+    fn drop(&mut self) { self.returns(); }
 }
 
 fn sides(r: RECT) -> Sides { (r.left, r.top, r.right, r.bottom) }
@@ -225,7 +239,7 @@ fn middle((l, t, r, b): Sides, kind: Kind) -> POINT {
 
 impl Eyes {
     fn new(ways: Ways) -> Result<Self> {
-        Ok(Self { ways, seer: Seer::new()?, windows: Vec::new(), current: None, picture: None, weighed: None, typed: String::new(), written: None, boxed: None, looking: None, copied: None, eased: Vec::new(), rests: None })
+        Ok(Self { ways, seer: Seer::new()?, windows: Vec::new(), current: None, picture: None, weighed: None, typed: String::new(), written: None, boxed: None, looking: None, copied: None, eased: Vec::new(), lent: None })
     }
 
     /// (What can't be told is as a password: left alone.)
@@ -333,10 +347,35 @@ impl Eyes {
         }
     }
 
-    /// A player's controls hide while the next step is thought of: with the pointer still where ours left it, they come back.
+    /// The person's pointer is there, for that long and what is done next: they have it back by [`Eyes::returns`]. What goes about the screen
+    /// meanwhile is our own arrow.
+    fn borrows(&mut self, at: POINT, long: Duration, live: &dyn Fn() -> bool) -> bool {
+        if !(live() && (self.ways.free)()) { return false }
+        let here = (self.ways.here)();
+        // (One that rested there and that they have moved since is theirs again.)
+        let home = self.lent.filter(|l| l.rests.is_none() || near(here, l.at)).map_or(here, |l| l.home);
+        let sent = (self.ways.send)(&[pointer::to(at)]);
+        self.lent = Some(Lent { home, at: (self.ways.here)(), rests: None });
+        // (It was already there: what is below has to feel it move.)
+        if sent && near(here, at) { pointer::nudge(at, live, &mut self.ways.send); }
+        std::thread::sleep(long);
+        sent
+    }
+
+    /// It is again where the person had it, and as much further as they have moved it since.
+    fn returns(&mut self) {
+        let Some(Lent { home, at, rests }) = self.lent.take() else { return };
+        if rests.is_none() { std::thread::sleep(TAKES); }
+        let here = (self.ways.here)();
+        // (With a button of theirs down it would drag; and one that rested and was moved is already in their hand.)
+        if pointer::pressing() || rests.is_some() && !near(here, at) { return }
+        (self.ways.send)(&[pointer::to(POINT { x: home.x + here.x - at.x, y: home.y + here.y - at.y })]);
+    }
+
+    /// A player's controls hide while the next step is thought of: with the pointer still resting where it was asked to, they come back.
     fn wakes(&mut self, live: &dyn Fn() -> bool) {
-        let here = pointer::here();
-        if self.rests.is_some_and(|(at, since)| (at.x - here.x).abs() < 2 && (at.y - here.y).abs() < 2 && since.elapsed() > Duration::from_secs(1)) && (self.ways.free)() {
+        let here = (self.ways.here)();
+        if self.lent.is_some_and(|l| near(here, l.at) && l.rests.is_some_and(|since| since.elapsed() > Duration::from_secs(1))) && (self.ways.free)() {
             pointer::nudge(here, live, &mut self.ways.send);
             std::thread::sleep(HOVERS);
         }
@@ -423,13 +462,11 @@ impl Eyes {
         Err(on.map_or("The text box didn't take the keyboard.".into(), |on| format!("The text box didn't take the keyboard: it is on {} “{}”.", on.about.kind.name(), on.about.name)))
     }
 
-    /// The pointer goes to that box and presses it.
+    /// That box is pressed.
     fn presses(&mut self, one: &IUIAutomationElement, target: &Target, live: &dyn Fn() -> bool) -> bool {
         let Ok(at) = unsafe { one.CurrentBoundingRectangle() }.map(sides) else { return false };
-        let (from, to) = (pointer::here(), middle(at, Kind::Edit));
-        if at.2 <= at.0 || at.3 <= at.1 || !(self.ways.over)(to, target) || !self.is_at(one, to) || !(self.ways.free)() { return false }
-        let ends = |p: POINT| (p.x as f32, p.y as f32);
-        pointer::glide(from, to, route::lasts(ends(from), ends(to)), live, &mut self.ways.send) && self.click(to, How::Once, target, live)
+        let to = middle(at, Kind::Edit);
+        at.2 > at.0 && at.3 > at.1 && (self.ways.over)(to, target) && self.is_at(one, to) && self.click(to, How::Once, target, live)
     }
 
     /// All of it in that box. If another window takes the keyboard in the middle, it goes on from the letter it was at.
@@ -588,6 +625,13 @@ impl Eyes {
     }
 
     fn go(&mut self, tool: &Tool, leave: &Leave, live: &dyn Fn() -> bool) -> Res<Outcome> {
+        let came = self.steps(tool, leave, live);
+        // (Cut short with the pointer lent: they have it back all the same.)
+        if came.is_err() && !matches!(tool, Tool::In(_, act) if act.sees()) { self.returns(); }
+        came
+    }
+
+    fn steps(&mut self, tool: &Tool, leave: &Leave, live: &dyn Fn() -> bool) -> Res<Outcome> {
         let (weighed, was, thought) = self.weighed.take().filter(|w| w.0 == *tool).ok_or(GONE)?;
         if !live() { return Err(GONE.into()) }
         let act = match tool {
@@ -612,21 +656,16 @@ impl Eyes {
             _ => return Err(GONE.into()),
         };
         if act.sees() { return self.see(act, &weighed, &was, leave, live) }
-        // First whoever looks is shown where, and the pointer goes there. Nothing is touched yet, and all there is to look at is looked at after this.
+        // First our own arrow goes there, for whoever looks. Nothing is touched yet, and all there is to look at is looked at after this.
         if let Some(at) = self.place(act, &was) {
-            let (lasts, from) = (show(Shown::To((at.x, at.y))), pointer::here());
-            if matches!(act, Act::Touch(..) | Act::Drag(..) | Act::Scroll(..)) {
-                if let Some(target) = &was.target { (self.ways.bring)(target, live)?; }
-                let ends = |p: POINT| (p.x as f32, p.y as f32);
-                if !((self.ways.free)() && pointer::glide(from, at, lasts.max(route::lasts(ends(from), ends(at))), live, &mut self.ways.send)) { return Err(GONE.into()) }
-                // (What shows under the pointer has a moment to; and it was already there, it has to feel it move.)
-                if (from.x - at.x).abs() < 3 && (from.y - at.y).abs() < 3 { pointer::nudge(at, live, &mut self.ways.send); }
-                std::thread::sleep(HOVERS);
-                self.rests = Some((pointer::here(), Instant::now()));
-            } else {
-                let since = Instant::now();
-                while live() && since.elapsed() < lasts { std::thread::sleep(Duration::from_millis(10)); }
-            }
+            let mouse = matches!(act, Act::Touch(..) | Act::Drag(..) | Act::Scroll(..));
+            let (since, mut lasts, from) = (Instant::now(), show(Shown::To((at.x, at.y))), (self.ways.here)());
+            if mouse && lasts.is_zero() { lasts = route::lasts((from.x as f32, from.y as f32), (at.x as f32, at.y as f32)); }
+            if mouse && let Some(target) = &was.target { (self.ways.bring)(target, live)?; }
+            while live() && since.elapsed() < lasts { std::thread::sleep(Duration::from_millis(10)); }
+            if mouse && !(self.ways.free)() { return Err(GONE.into()) }
+            // (At a point, what shows under the pointer has a moment to before it is judged.)
+            if matches!(act, Act::Touch(At::Point(..), ..) | Act::Drag(..)) && !self.borrows(at, HOVERS, live) { return Err(GONE.into()) }
         }
         if !live() { return Err(GONE.into()) }
         // (Said yes to one, and another came to its place, or something else is written in it: it isn't done.)
@@ -641,7 +680,9 @@ impl Eyes {
         }
         let target = now.target.clone().ok_or(GONE)?;
         if matches!(act, Act::Type(..) | Act::Key(_) | Act::Chord(_)) { show(Shown::Types); }
-        let (done, typed) = self.does(act, &now, &target, leave, live)?;
+        let did = self.does(act, &now, &target, leave, live);
+        if !matches!(act, Act::Touch(_, How::Rest, _)) || self.lent.is_some_and(|l| l.rests.is_none()) { self.returns(); }
+        let (done, typed) = did?;
         if done && matches!(act, Act::Touch(_, How::Once | How::Twice | How::Right, _)) { show(Shown::Click); }
         self.typed = typed;
         let since = Instant::now();
@@ -661,14 +702,18 @@ impl Eyes {
                 let point = self.place(act, now).ok_or(GONE)?;
                 let (known, kind) = (!matches!(at, At::Point(..)), now.about.kind);
                 // (As a hand would, where the pointer falls on that very control; else by what the control itself offers.)
-                let hits = |eyes: &Self| (eyes.ways.over)(point, target) && (!known || eyes.is_at(&one, point));
+                let mut hits = (self.ways.over)(point, target);
+                if hits && known && !self.is_at(&one, point) {
+                    // (It may come only with the pointer there.)
+                    hits = self.borrows(point, HOVERS, live) && self.is_at(&one, point);
+                }
                 if *how == How::Once && kind == Kind::Edit { self.boxed = Some((target.handle, one.clone())); }
                 match how {
                     How::Once if known && matches!(kind, Kind::Edit | Kind::Document) => {
-                        if hits(self) { self.click(point, *how, target, live) } else { live() && unsafe { one.SetFocus() }.is_ok() }
+                        if hits { self.click(point, *how, target, live) } else { live() && unsafe { one.SetFocus() }.is_ok() }
                     }
-                    How::Once if known => hits(self) && self.click(point, *how, target, live) || press(&one, kind, live),
-                    _ if hits(self) => self.click(point, *how, target, live),
+                    How::Once if known => hits && self.click(point, *how, target, live) || press(&one, kind, live),
+                    _ if hits => self.click(point, *how, target, live),
                     How::Rest => true,
                     _ => return Err("Something is over it.".into()),
                 }
@@ -677,8 +722,11 @@ impl Eyes {
                 let ((_, one), (_, two)) = (self.at(from, window, leave, live)?, self.at(to, window, leave, live)?);
                 let of = |at: &At, seen: &Seen| if let At::Point(x, y) = at { point(target.rect, *x, *y) } else { middle(seen.at, Kind::Other) };
                 let (from, to) = (of(from, &one), of(to, &two));
+                show(Shown::To((to.x, to.y)));
                 let Ways { send, over, free, has, .. } = &mut self.ways;
-                free() && over(to, target) && pointer::drag(from, to, &|at| over(at, target), &|| live() && has(target), send)
+                let done = free() && over(to, target) && pointer::drag(from, to, &|at| over(at, target), &|| live() && has(target), send);
+                if let Some(lent) = &mut self.lent { lent.at = (self.ways.here)(); }
+                done
             }
             Act::Type(text, number) => {
                 let Ways { send, has, .. } = &mut self.ways;
@@ -711,15 +759,19 @@ impl Eyes {
             }
             Act::Scroll(by, _) => {
                 let at = self.place(act, now).ok_or(GONE)?;
-                (self.ways.over)(at, target) && (self.ways.free)() && on_it(&self.ways) && pointer::wheel(*by, live, &mut self.ways.send)
+                (self.ways.over)(at, target) && on_it(&self.ways) && self.borrows(at, TAKES, live) && pointer::wheel(*by, live, &mut self.ways.send)
             }
             _ => false,
         }, String::new()))
     }
 
     fn click(&mut self, at: POINT, how: How, target: &Target, live: &dyn Fn() -> bool) -> bool {
-        let Ways { send, over, has, free, .. } = &mut self.ways;
-        free() && pointer::click(at, how, &|at| over(at, target), &|| live() && has(target), send)
+        if !self.borrows(at, TAKES, live) { return false }
+        let Ways { send, over, has, .. } = &mut self.ways;
+        let done = pointer::click(at, how, &|at| over(at, target), &|| live() && has(target), send);
+        // (Where it was asked to rest it stays, until the next thing is done.)
+        if let Some(lent) = &mut self.lent && done && how == How::Rest { lent.rests = Some(Instant::now()); } else { self.returns(); }
+        done
     }
 
     /// What is at that point is that control, or something in it.

@@ -14,7 +14,8 @@ fn a_name_is_one_short_line() {
 
 // ---- With a window of our own: a made-up chat, out of the screen, whose keyboard, mouse and front are made up too
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -85,7 +86,7 @@ impl Chat {
             front: Box::new(move || Ok(target.clone())), target: Box::new(move |_| Ok(same.clone())), bring: Box::new(|_, _| Ok(())),
             focused: Box::new(move |uia| unsafe { uia.ElementFromHandle(its(MESSAGE)) }.ok()),
             // (Out of the screen no click falls on it: each thing is done by what it offers itself.)
-            over: Box::new(|_, _| false), has: Box::new(|_| true), free: || true,
+            over: Box::new(|_, _| false), has: Box::new(|_| true), free: || true, here: Box::new(POINT::default),
             send: Box::new(move |inputs| {
                 for i in inputs.iter().filter(|i| i.r#type == INPUT_KEYBOARD) {
                     let key = unsafe { i.Anonymous.ki };
@@ -94,7 +95,11 @@ impl Chat {
                 true
             }),
         };
+        // (Several made at once, at first, and Windows gives an error for all but one.)
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let one = ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let eyes = Eyes::new(ways).unwrap();
+        drop(one);
         // (With every test at once it may take its time; and pressing takes no keyboard to it.)
         let two: IUIAutomation2 = eyes.seer.uia.cast().unwrap();
         unsafe { two.SetConnectionTimeout(30_000).and_then(|()| two.SetTransactionTimeout(30_000)).and_then(|()| two.SetAutoSetFocus(false)) }.unwrap();
@@ -200,4 +205,59 @@ fn words_are_waited_for_and_found() {
     let (_, seen) = eyes.weigh(&press(number), &leave, &|| true).unwrap();
     assert_eq!(seen.about.name, "Ana María");
     assert!(eyes.weigh(&press(9999), &leave, &|| true).is_err());
+}
+
+/// The pointer is lent for a click and goes back, with what the person moved it meanwhile; where it rests it stays until the next thing
+/// is done, unless they have taken it by then.
+#[test]
+fn the_persons_pointer_goes_back_where_it_was() {
+    let chat = Chat::new();
+    let mut eyes = chat.eyes();
+    let (at, buttons) = (Rc::new(Cell::new(POINT { x: 300, y: 200 })), Rc::new(Cell::new(0)));
+    let (is, moved, pressed) = (at.clone(), at.clone(), buttons.clone());
+    eyes.ways.here = Box::new(move || is.get());
+    eyes.ways.over = Box::new(|_, _| true);
+    eyes.ways.send = Box::new(move |inputs| {
+        for i in inputs {
+            let mouse = unsafe { i.Anonymous.mi };
+            if !mouse.dwFlags.contains(MOUSEEVENTF_MOVE) { pressed.set(pressed.get() + 1); continue }
+            let get = |what| unsafe { GetSystemMetrics(what) };
+            let along = |v: i32, from: i32, long: i32| from + (f64::from(v) * f64::from(long - 1) / 65535.0).round() as i32;
+            moved.set(POINT { x: along(mouse.dx, get(SM_XVIRTUALSCREEN), get(SM_CXVIRTUALSCREEN)), y: along(mouse.dy, get(SM_YVIRTUALSCREEN), get(SM_CYVIRTUALSCREEN)) });
+        }
+        true
+    });
+    let (target, there, live) = (chat.target(), POINT { x: 500, y: 400 }, || true);
+    assert!(eyes.click(there, How::Once, &target, &live) && buttons.get() == 2 && at.get() == POINT { x: 300, y: 200 });
+    // They move it while it is lent.
+    assert!(eyes.borrows(there, Duration::ZERO, &live) && at.get() == there);
+    at.set(POINT { x: 520, y: 390 });
+    eyes.returns();
+    assert_eq!(at.get(), POINT { x: 320, y: 190 });
+    // It rests, and is given back once something else is done.
+    assert!(eyes.click(there, How::Rest, &target, &live) && at.get() == there);
+    assert!(eyes.click(POINT { x: 600, y: 300 }, How::Once, &target, &live) && at.get() == POINT { x: 320, y: 190 });
+    // It rests, and they take it.
+    assert!(eyes.click(there, How::Rest, &target, &live));
+    at.set(POINT { x: 700, y: 100 });
+    drop(eyes);
+    assert_eq!(at.get(), POINT { x: 700, y: 100 });
+    // A ticket that went borrows nothing.
+    assert!(!chat.eyes().borrows(there, Duration::ZERO, &|| false));
+}
+
+/// By hand: the real pointer goes and comes back to its very place, ten times. (It presses nothing.)
+#[test]
+#[ignore = "it moves the real pointer"]
+fn the_real_pointer_comes_back() {
+    unsafe { _ = CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let mut eyes = Eyes::new(Ways::real()).unwrap();
+    for n in 1..=10 {
+        let was = pointer::here();
+        let to = POINT { x: was.x + 37 * n, y: was.y - 23 * n };
+        assert!(eyes.borrows(to, TAKES, &|| true));
+        let there = pointer::here();
+        eyes.returns();
+        println!("{was:?} {there:?} {:?}", pointer::here());
+    }
 }
