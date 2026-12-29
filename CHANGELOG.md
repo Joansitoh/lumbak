@@ -9,10 +9,6 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 - The small screens of the settings and of the welcome keep still, each with a soft light of your accent colour in another place.
 
-### Fixed
-
-- With a window over the bar that it can't pass, as some of Windows' own are, the bar no longer goes on trying without end, which used the processor with the PC at rest.
-
 ## 2.3.0
 
 ### New
