@@ -1,5 +1,5 @@
 //! What a job has been, for the person to see: what they asked, the plan if there was one, each step with how it went, and how
-//! it ended. **Only in memory**, a few of them, and gone with the program. And when a model goes round in circles.
+//! it ended: what the chat keeps of it (`chats`). And when a model goes round in circles.
 use super::{Phase, Tool};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -15,9 +15,8 @@ pub struct Line {
     pub why: String,
 }
 
-/// The most steps kept of one, and jobs.
+/// The most steps kept of one.
 const LINES: usize = 90;
-pub const JOBS: usize = 8;
 
 #[derive(Clone, Default)]
 pub struct Job {
@@ -27,9 +26,6 @@ pub struct Job {
     pub plan: Vec<Line>,
     pub steps: Vec<Line>,
     pub end: Option<Phase>,
-    /// When it ended, as it is told; and what was answered then.
-    pub when: String,
-    pub answer: String,
     /// Somebody thinks of its steps: an order that is done at once has none to tell.
     pub led: bool,
     /// It has said which part of the plan a step was of.
@@ -85,8 +81,8 @@ impl Job {
         }
     }
 
-    pub fn ends(&mut self, how: Phase, when: String) {
-        (self.end, self.when) = (Some(how), when);
+    pub fn ends(&mut self, how: Phase) {
+        self.end = Some(how);
         let well = how == Phase::Done;
         for line in self.steps.iter_mut().filter(|l| matches!(l.sign, Sign::Goes | Sign::Asks)) { line.sign = if well { Sign::Done } else { Sign::Failed }; }
         // (One that never said where it was: all of it is what it did. Else what it didn't come to stays as it was.)
@@ -146,7 +142,7 @@ mod tests {
         job.begins("Escribo", Some(2), true);
         assert_eq!((signs(&job.plan), job.steps[2].sign), (vec![Done, Done, Asks], Asks));
         job.goes();
-        job.ends(Phase::Stopped, "14:05".into());
+        job.ends(Phase::Stopped);
         assert_eq!((signs(&job.plan), signs(&job.steps)), (vec![Done, Done, Failed], vec![Done, Failed, Failed]));
     }
 
@@ -158,13 +154,13 @@ mod tests {
         job.begins("Miro Edge", None, false);
         assert!(job.lines().len() == 1 && job.lines()[0].sign == Goes, "the same again is the same line");
         job.plans(vec!["a".into(), "b".into()]);
-        job.ends(Phase::Done, String::new());
+        job.ends(Phase::Done);
         assert_eq!((signs(job.lines()), signs(&job.steps)), (vec![Done, Done], vec![Done]));
         // (It said where it was, and never came to the last.)
         let mut job = Job::new(1, "a");
         job.plans(vec!["a".into(), "b".into()]);
         job.begins("x", Some(0), false);
-        job.ends(Phase::Done, String::new());
+        job.ends(Phase::Done);
         assert_eq!(signs(&job.plan), [Done, Waits]);
     }
 

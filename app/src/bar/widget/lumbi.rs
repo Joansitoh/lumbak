@@ -10,6 +10,7 @@ use lumbak_core::lumbi::Phase;
 
 pub mod mascot;
 pub(in crate::bar) use mascot::Mascot;
+pub(in crate::bar) mod chat;
 pub(in crate::bar) mod rows;
 pub(in crate::bar) mod steps;
 
@@ -23,13 +24,12 @@ const HEAD: (f32, f32) = (58.0, 36.0);
 const FACE: f32 = 0.78;
 /// What lights the key to speak.
 const OPEN: Color = Color { A: 255, R: 224, G: 60, B: 60 };
+/// And what is behind the word that deletes: darker, for the white on it to be read.
+const SURE: Color = Color { A: 255, R: 188, G: 44, B: 44 };
 const MICROPHONE: &str = "\u{E720}";
-/// The box to type in and the keys; what is between two rows; and the most lines an answer has.
+/// The box to type in and the keys; what is between two rows.
 const TALL: f32 = 40.0;
 const APART: f32 = 10.0;
-const LINES: usize = 10;
-/// Of a question, as many as there is room for up to these: what goes out to somebody is in it whole.
-const ASKED: usize = 24;
 /// Between the mascot on the bar and what it says there, and how wide that is at most.
 const GAP: f32 = 4.0;
 const MOST: f32 = 220.0;
@@ -38,8 +38,10 @@ pub struct Face {
     pin: Pin,
     mascot: Mascot,
     revision: usize,
-    /// Where each key of the panel is, from its first line's corner.
+    /// Where each key of the panel is, from its first line's corner; those of what was said are in it (`chat`). And how high what
+    /// was said is, by its number.
     keys: Vec<(Shape, Key)>,
+    highs: std::collections::HashMap<u32, f32>,
     /// What the key under the pointer is for.
     hint: Option<rows::Hint>,
     /// What the pill says beside it while something goes on with the panel shut, and how wide that is.
@@ -108,7 +110,7 @@ impl Bar {
             pin.put(-side / 2.0)?;
             shown.shows = true;
             shown.own = Some(((side * FACE).round(), (side * FACE).round()));
-            self.lumbi = Some(Face { pin, mascot, revision: 0, keys: Vec::new(), hint: None, word: None });
+            self.lumbi = Some(Face { pin, mascot, revision: 0, keys: Vec::new(), highs: Default::default(), hint: None, word: None });
             self.lay()?;
         }
         if self.opened() == Some(PANEL) && self.lumbi.as_ref().is_some_and(|f| f.revision != state.revision) {
@@ -253,29 +255,7 @@ impl Bar {
         if self.opened() != Some(PANEL) { return None }
         let at = self.panel_at(PANEL);
         let (x, y) = (x - at.x - self.px(EDGE), y - at.y - self.px(EDGE));
-        self.lumbi.as_ref()?.keys.iter().rev().find_map(|(a, k)| (x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h).then_some(*k))
-    }
-
-    /// The row that shows the last jobs, at `y`; and where it ends.
-    fn lumbi_past(&mut self, painter: &Painter, board: &mut Board, open: bool, keys: &mut Vec<(Shape, Key)>, y: f32) -> Result<f32> {
-        let (row, forget) = self.past_row(painter, board, open)?;
-        board.push(row);
-        let high = self.px(steps::PAST);
-        keys.push((Shape { x: 0.0, y, w: self.inner(), h: high, r: 0.0 }, Key::Past));
-        if open { keys.push((Shape { y: y + forget.y, ..forget }, Key::Forget)); }
-        Ok(y + high)
-    }
-
-    /// The end of a text, as much as there is room for.
-    fn ending(&self, text: &str, room: f32) -> Result<String> {
-        if self.face.measure(text)?.0 <= room { return Ok(text.into()) }
-        // (No more of it than that fits, whatever it is of.)
-        let from = text.char_indices().rev().nth(120).map_or(0, |c| c.0);
-        for (at, _) in text[from..].match_indices(' ') {
-            let end = format!("…{}", &text[from + at + 1..]);
-            if self.face.measure(&end)?.0 <= room { return Ok(end) }
-        }
-        Ok("…".into())
+        self.lumbi_keys().iter().rev().find_map(|(a, k)| (x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h).then_some(*k))
     }
 
     /// Its panel's lines, told again: only the ones that say something else are painted.
@@ -284,6 +264,9 @@ impl Bar {
         let (w, h, gap, text) = (self.inner(), self.px(TALL), self.px(APART), self.px(60.0));
         let top = self.lumbi_clear();
         let mut board = self.begin_lines(OF);
+        let (tools, own) = self.tools_row(painter, &mut board, state, top + self.px(8.0))?;
+        let (mut keys, words) = (own.to_vec(), own[0].0.x - self.px(8.0) - text);
+        board.push(tools);
 
         // Who it is, and beside it what it does: that alone is painted as it changes.
         let head = match board.take("head") {
@@ -291,7 +274,7 @@ impl Bar {
             None => {
                 let label = if state.demo { crate::say("Lumbi · Demo", "Lumbi · Prueba") } else { "Lumbi" };
                 let mut row = self.words(OF, "head", (top + self.px(25.0), top + h, 0.0), |dc| {
-                    self.title.draw(dc, label, text, top, w - text)?;
+                    self.title.draw(dc, label, text, top, words)?;
                     let (long, high) = self.title.measure(label)?;
                     alpha(dc, &self.dim, (text + long, top + high / 2.0), self.screen.scale)
                 })?;
@@ -312,50 +295,21 @@ impl Bar {
         let key = format!("does {doing}");
         let says = match board.take(&key) {
             Some(row) => row,
-            None => self.words(OF, &key, (line, line, 0.0), |dc| self.dim.draw(dc, doing, text, 0.0, w - text))?,
+            None => self.words(OF, &key, (line, line, 0.0), |dc| self.dim.draw(dc, doing, text, 0.0, words))?,
         };
         board.push(says);
         y += line;
 
-        let answer = match phase {
-            Phase::Idle if state.answer.is_empty() => crate::say("Try “volume 40”, “open Paint” or “timer 5 min”.", "Prueba «volumen 40», «abre Paint» o «temporizador 5 min»."),
-            _ => &state.answer,
-        };
-        let mut keys = Vec::new();
-        // The last jobs take the place of what is told and of its steps, while they are looked at.
-        let past = state.jobs().next().is_some();
-        let looks = state.looks.filter(|_| past);
-        if past && self.past_under() { y = self.lumbi_past(painter, &mut board, looks.is_some(), &mut keys, y)?; }
-        // (What is under all that is always there.)
-        let rest = 2.0 * h + self.px(rows::WAKE) + 2.0 * gap + if past && !self.past_under() { self.px(steps::PAST) } else { 0.0 };
-        let room = self.tallest() - 2.0 * self.px(EDGE) - y - rest;
-        let lines = if phase == Phase::Asking { ((room / self.face.high("A", w, 1)?.max(1.0)) as usize).clamp(LINES, ASKED) } else { LINES };
-        let high = if answer.is_empty() { 0.0 } else { self.face.high(answer, w, lines)? + gap };
-        let copies = looks.is_none() && state.answered().is_some();
-        if looks.is_some() {
-            y = self.past_rows(painter, &mut board, state, &mut keys, (y, room))?;
-        } else if phase != Phase::Idle && let Some(job) = &state.job && !job.lines().is_empty() {
-            let of = format!("{} {}", if job.plan.is_empty() { "step" } else { "plan" }, job.id);
-            let some = self.step_rows(painter, &mut board, &of, job.lines(), (0.0, room - high - if copies { self.px(rows::COPY) } else { 0.0 }, steps::MOST))?;
-            // (The air under them is the last one's.)
-            if some > 0.0 { board.last_takes(self.px(steps::STEP) + gap); y += some + gap; }
-        }
-        if !answer.is_empty() && looks.is_none() {
-            let (key, high) = (format!("says {answer}"), high);
-            let says = match board.take(&key) {
-                Some(row) => row,
-                None => self.words(OF, &key, (high, high, 0.0), |dc| self.face.write(dc, answer, (0.0, 0.0), w, lines))?,
-            };
-            board.push(says);
-            y += high;
-        }
-        if copies {
-            let (row, at) = self.copy_row(painter, &mut board, state.copied.is_some())?;
-            board.push(row);
-            keys.push((Shape { y, ..at }, Key::Copy));
-            y += self.px(rows::COPY);
-        }
-        if past && !self.past_under() { y = self.lumbi_past(painter, &mut board, looks.is_some(), &mut keys, y)?; }
+        // What was said, and what is asked with its keys. (The room is what the rest leaves, which is always as high.)
+        let asks: &[(Key, &str)] = &if phase == Phase::Asking && !state.question() {
+            let yes = (Key::Approve, if state.asks_leave() { crate::say("Allow", "Permitir") } else if state.live.is_some() { crate::say("Allow it", "Permitirlo") } else { crate::say("Allow once", "Permitir una vez") });
+            if state.live.is_some() { vec![yes] } else { vec![(Key::Stop, crate::say("Stop", "Parar")), yes] }
+        } else if state.can_go_on() { vec![(Key::Stop, crate::say("Stop", "Parar")), (Key::Continue, crate::say("Continue", "Seguir"))] } else { Vec::new() };
+        let high = self.chat_high(self.tallest() - 2.0 * self.px(EDGE) - y - 2.0 * h - self.px(rows::WAKE) - 3.0 * gap);
+        let mut talk = self.chat_row(painter, &mut board, state, asks, (y, high))?;
+        talk.takes(high + gap);
+        board.push(talk);
+        y += high + gap;
 
         let field = Shape { x: 0.0, y: 0.0, w, h, r: self.round(10.0) };
         let (name, ends) = if state.speaks { ("entry, or speak", 2.0 * h) } else { ("entry", h) };
@@ -389,9 +343,7 @@ impl Bar {
             }
         };
         if let Has::Command(e) = &entry.has {
-            // (While one talks with it, what it understands is written there as it comes: the end of it, if it is long.)
             let hint = match &state.live {
-                Some(live) if !live.you.is_empty() => &*self.ending(&live.you, w - ends - 2.0 * self.px(rows::IN))?,
                 Some(live) if !live.muted => crate::say("Say it, or type it", "Dilo, o escríbelo"),
                 _ if state.question() => crate::say("Type your answer", "Escribe tu respuesta"),
                 _ if state.led() => crate::say("Add to it, or change it", "Añade algo, o cámbialo"),
@@ -412,36 +364,39 @@ impl Bar {
         keys.push((Shape { y, h: self.px(rows::WAKE), ..field }, Key::Wake));
         y += self.px(rows::WAKE) + gap;
 
-        // With something going on, a stop as wide as there is room for; and beside it the yes, if it asks.
+        // With something going on, a stop; but what is asked has its own.
         let mut row: Vec<(Key, &str)> = Vec::new();
-        if phase.busy() { row.push((Key::Stop, if state.live.is_some() { crate::say("End", "Terminar") } else { crate::say("Stop", "Parar") })); }
+        if state.live.is_some() || phase.busy() && asks.is_empty() { row.push((Key::Stop, if state.live.is_some() { crate::say("End", "Terminar") } else { crate::say("Stop", "Parar") })); }
         if let Some(live) = &state.live { row.push((Key::Mute, if live.muted { crate::say("Unmute", "Reactivar") } else { crate::say("Mute", "Silenciar") })); }
-        if phase == Phase::Asking && !state.question() {
-            row.push((Key::Approve, if state.asks_leave() { crate::say("Allow", "Permitir") } else if state.live.is_some() { crate::say("Allow it", "Permitirlo") } else { crate::say("Allow once", "Permitir una vez") }));
-        }
-        if state.can_go_on() { row.extend([(Key::Stop, crate::say("Stop", "Parar")), (Key::Continue, crate::say("Continue", "Seguir"))]); }
-        // (The stop is where it will be when there is another beside it.)
-        let wide = ((w + gap) / if state.uses() { row.len().max(2) as f32 } else { row.len().max(1) as f32 }).floor() - gap;
-        let places: Vec<Shape> = (0..row.len()).map(|n| Shape { x: (wide + gap) * n as f32, w: wide, ..field }).collect();
-        let key = format!("keys {wide} {}", row.iter().map(|k| k.1).collect::<Vec<_>>().join(" "));
+        let (under, own) = self.keys_row(&mut board, if asks.is_empty() { "keys" } else { "keys, and asks" }, &row, if state.uses() { 2 } else { 1 }, gap)?;
+        board.push(under);
+        keys.extend(own.into_iter().map(|(at, key)| (Shape { y, ..at }, key)));
+        if let Some(face) = &mut self.lumbi { (face.keys, face.revision) = (keys, state.revision); }
+        self.end_lines(OF, board).map(drop)
+    }
+
+    /// Some keys beside one another, with that much over them: as wide as there is room for, or as if they were `least`, so that the
+    /// first is where it will be when there is another beside it. With none, what the keyboard does. And where each is.
+    fn keys_row(&self, board: &mut Board, name: &str, row: &[(Key, &'static str)], least: usize, over: f32) -> Result<(Row, Vec<(Shape, Key)>)> {
+        let (w, h, gap) = (self.inner(), self.px(TALL), self.px(APART));
+        let wide = ((w + gap) / row.len().max(least) as f32).floor() - gap;
+        let places: Vec<Shape> = (0..row.len()).map(|n| Shape { x: (wide + gap) * n as f32, y: over, w: wide, h, r: self.round(10.0) }).collect();
+        let key = format!("{name} {wide} {}", row.iter().map(|k| k.1).collect::<Vec<_>>().join(" "));
         let under = match board.take(&key) {
             Some(row) => row,
-            None => self.words(OF, &key, (gap + h, gap + h, 0.0), |dc| {
+            None => self.words(OF, &key, (over + h, over + h, 0.0), |dc| {
                 if row.is_empty() {
-                    let hint = crate::say("Enter to do it · Esc to close", "Intro para hacerlo · Esc para cerrar");
-                    return self.dim.draw(dc, hint, 0.0, gap + ((h - self.dim.measure(hint)?.1) / 2.0).round(), w);
+                    let hint = if name == "keys" { crate::say("Enter to do it · Esc to close", "Intro para hacerlo · Esc para cerrar") } else { crate::say("Esc to stop", "Esc para parar") };
+                    return self.dim.draw(dc, hint, 0.0, over + ((h - self.dim.measure(hint)?.1) / 2.0).round(), w);
                 }
                 row.iter().zip(&places).try_for_each(|((_, word), at)| {
-                    fill(dc, Shape { y: gap, ..*at }, Color { A: 42, ..WHITE })?;
+                    fill(dc, *at, Color { A: 42, ..WHITE })?;
                     let (tw, th) = self.face.measure(word)?;
-                    self.face.draw(dc, word, at.x + ((at.w - tw) / 2.0).round(), gap + ((h - th) / 2.0).round(), at.w)
+                    self.face.draw(dc, word, at.x + ((at.w - tw) / 2.0).round(), over + ((h - th) / 2.0).round(), at.w)
                 })
             })?,
         };
-        board.push(under);
-        keys.extend(row.iter().zip(places).map(|((key, _), at)| (Shape { y, ..at }, *key)));
-        if let Some(face) = &mut self.lumbi { (face.keys, face.revision) = (keys, state.revision); }
-        self.end_lines(OF, board).map(drop)
+        Ok((under, row.iter().zip(places).map(|((key, _), at)| (Shape { y: 0.0, ..at }, *key)).collect()))
     }
 }
 
@@ -616,7 +571,7 @@ mod tests {
         state.open(&mut t.bar, &t.painter)?;
         t.bar.open(Some(PANEL))?;
         let place = |bar: &Bar, key: Key| {
-            let (at, k) = (bar.panel_at(PANEL), bar.lumbi.as_ref().unwrap().keys.iter().find(|k| k.1 == key).map(|k| k.0));
+            let (at, k) = (bar.panel_at(PANEL), bar.lumbi_keys().iter().find(|k| k.1 == key).map(|k| k.0));
             k.map(|k| (at.x + bar.px(EDGE) + k.x, at.y + bar.px(EDGE) + k.y + k.h / 2.0, k.w))
         };
         assert!(place(&t.bar, Key::Copy).is_none(), "there is nothing to copy yet");
@@ -638,10 +593,10 @@ mod tests {
         assert_eq!((state.field.rolled.get(), t.bar.lumbi_letter(&state.field, x)), (0.0, 0));
 
         state.answer = "Ya".into();
-        state.revision += 1;
+        state.tells();
         t.bar.lumbi(&state, &t.painter, true)?;
         let says = |bar: &Bar| bar.lumbi.as_ref().unwrap().hint.is_some();
-        for (key, tells) in [(Key::Copy, false), (Key::Field, false), (Key::Send, true), (Key::Speak, true), (Key::Wake, true)] {
+        for (key, tells) in [(Key::Copy, false), (Key::Field, false), (Key::New, true), (Key::Chats, true), (Key::Send, true), (Key::Speak, true), (Key::Wake, true)] {
             let (x, y, w) = place(&t.bar, key).unwrap();
             t.bar.pointer = Some((x + w / 2.0, y));
             t.bar.lumbi(&state, &t.painter, true)?;
@@ -655,8 +610,8 @@ mod tests {
         looked_at(&t, "lumbi-rows")
     }
 
-    /// A whole job in its panel: its steps, what it asks and the last jobs, whatever edge the bar is on. The click that opened it is
-    /// still the widget's all along; each key is where it is seen; and the one that shows the last jobs hides them from the same place.
+    /// A whole job in its panel: its steps, what it asks and the chats, whatever edge the bar is on. The click that opened it is
+    /// still the widget's all along; each key is where it is seen; and what shows something hides it from the same place.
     #[test]
     fn a_job_in_its_panel() -> Result<()> { worked(&[(Look::Islands, Edge::Bottom), (Look::Base, Edge::Bottom)]) }
     #[test]
@@ -671,31 +626,46 @@ mod tests {
             state.open(&mut t.bar, &t.painter)?;
             t.bar.open(Some(PANEL))?;
             let left = position.stands() && !t.bar.apart();
-            let mut toggle = None;
+            let mut toggles = [None; 2];
             for second in 0..=24 {
                 state.act_job(second);
                 t.bar.lumbi(&state, &t.painter, true)?;
                 assert!(t.bar.hit(x, y) == Some(Hit::Widget(OF)) || left && t.bar.hit(x, y).is_none(), "{look:?} {position:?} {second}");
                 let at = t.bar.panel_at(PANEL);
-                let keys = &t.bar.lumbi.as_ref().unwrap().keys;
+                let keys = &t.bar.lumbi_keys();
                 let has = |key: Key| keys.iter().any(|k| k.1 == key);
-                assert_eq!((has(Key::Approve), has(Key::Past), has(Key::Forget)), (matches!(second, 17 | 18), second >= 21, second >= 22), "{second}");
+                let folds = |k: &&(Shape, Key)| matches!(k.1, Key::Steps(_));
+                assert_eq!((has(Key::Approve), keys.iter().any(|k| folds(&k)), has(Key::Delete(None))), (matches!(second, 17 | 18), matches!(second, 21 | 22 | 24), second == 23), "{second}");
                 for (a, key) in keys {
                     let hit = t.bar.hit(at.x + t.bar.px(EDGE) + a.x + a.w / 2.0, at.y + t.bar.px(EDGE) + a.y + a.h / 2.0);
                     assert!(hit == Some(Hit::Lumbi(*key)), "{look:?} {position:?} {second} {key:?}");
                 }
-                if let Some(past) = keys.iter().find(|k| k.1 == Key::Past){
-                    let place = at.y + past.0.y;
+                for (toggle, key) in toggles.iter_mut().zip([keys.iter().find(folds), keys.iter().find(|k| k.1 == Key::Chats)]) {
+                    let Some(place) = key.map(|k| at.y + k.0.y) else { continue };
                     assert!((toggle.replace(place).unwrap_or(place) - place).abs() < 1.0, "{look:?} {position:?} {second}");
                 }
-                let steps = t.bar.widgets[OF as usize].rows.iter().filter(|r| matches!(r.has, Has::Step(_))).count();
-                assert_eq!(steps, match second { 0..=2 | 22 => 0, 3..=21 => 4, _ => 10 }, "{second}");
-                if matches!(second, 4 | 11 | 17 | 21 | 22 | 23) { looked_at(&t, &format!("lumbi-job-{look:?}-{position:?}-{second}"))?; }
+                let steps = t.bar.lumbi_lines().filter(|r| matches!(r.has, Has::Step(_))).count();
+                assert_eq!(steps, match second { 0..=2 | 21 | 23 => 0, 3..=20 => 4, _ => 10 }, "{second}");
+                if matches!(second, 1 | 4 | 11 | 17 | 21 | 22 | 23 | 24) { looked_at(&t, &format!("lumbi-job-{look:?}-{position:?}-{second}"))?; }
             }
-            // (Shut and open again, it begins anew, and the last jobs are still there.)
+            // (A chat goes with a second press on the same place.)
+            state.turns_chats(Key::Chats);
+            let id = state.chats.all.list().last().unwrap().id;
+            t.bar.lumbi(&state, &t.painter, true)?;
+            let bin = |t: &Seen| t.bar.lumbi_keys().iter().rfind(|k| k.1 == Key::Delete(Some(id))).unwrap().0;
+            let was = bin(&t);
+            state.turns_chats(Key::Delete(Some(id)));
+            t.bar.lumbi(&state, &t.painter, true)?;
+            let (at, now) = (t.bar.panel_at(PANEL), bin(&t));
+            assert!(now.x < was.x + was.w / 2.0 && now.x + now.w > was.x + was.w / 2.0);
+            assert!(t.bar.hit(at.x + t.bar.px(EDGE) + was.x + was.w / 2.0, at.y + t.bar.px(EDGE) + was.y + was.h / 2.0) == Some(Hit::Lumbi(Key::Delete(Some(id)))));
+            looked_at(&t, &format!("lumbi-deletes-{look:?}-{position:?}"))?;
+            state.turns_chats(Key::Chats);
+            t.bar.lumbi(&state, &t.painter, true)?;
+            // (Shut and open again, the chat is still there.)
             t.bar.open(None)?;
             state.open(&mut t.bar, &t.painter)?;
-            assert!(state.jobs().count() == 1 && state.job.is_none());
+            assert!(state.chats.all.turns().len() == 4 && state.chats.all.list().count() == 2 && state.job.is_none());
         }
         Ok(())
     }
@@ -713,7 +683,7 @@ mod tests {
             for second in 0..=24 {
                 state.act_live(second);
                 t.bar.lumbi(&state, &t.painter, true)?;
-                let (at, keys) = (t.bar.panel_at(PANEL), &t.bar.lumbi.as_ref().unwrap().keys);
+                let (at, keys) = (t.bar.panel_at(PANEL), &t.bar.lumbi_keys());
                 let has = |key: Key| keys.iter().any(|k| k.1 == key);
                 let live = (1..24).contains(&second);
                 assert_eq!((state.live.is_some(), has(Key::Mute), has(Key::Stop), has(Key::Approve)), (live, live, live, (14..17).contains(&second)), "{second}");
@@ -724,6 +694,66 @@ mod tests {
                 if matches!(second, 2 | 4 | 6 | 8 | 12 | 14 | 20 | 24) { looked_at(&t, &format!("live-{look:?}-{second}"))?; }
             }
         }
+        Ok(())
+    }
+
+    fn typed(state: &mut Lumbi, text: &str, answer: &str) {
+        state.says(text);
+        state.answer = answer.into();
+        state.tells();
+    }
+
+    /// With much said, only what is seen of it is painted, when it opens and when it rolls; it stays at its foot until the person rolls
+    /// it, and then what they read stays there while it goes on; and what they say brings them back.
+    #[test]
+    fn a_long_chat_is_painted_as_far_as_it_is_seen() -> Result<()> {
+        let mut t = with(Look::Islands, Edge::Bottom, 1.0)?;
+        let mut state = Lumbi::new(false, false);
+        for n in 0..100 { typed(&mut state, &format!("orden {n}"), &"Una respuesta de unas cuantas palabras que ocupa más de una línea. ".repeat(3)); }
+        t.bar.lumbi(&state, &t.painter, true)?;
+        state.open(&mut t.bar, &t.painter)?;
+        t.bar.open(Some(PANEL))?;
+        let lines = |t: &Seen| t.bar.lumbi_lines().count();
+        let place = |t: &Seen| t.bar.lumbi_scrolled().unwrap();
+        let foot = place(&t);
+        assert!(lines(&t) < 40 && foot > 4000.0, "{} {foot}", lines(&t));
+        let at = t.bar.panel_at(PANEL);
+        let over = (at.x + at.w / 2.0, at.y + at.h / 2.0);
+        for _ in 0..12 { assert!(t.bar.lumbi_rolls(&t.painter, &state, over, 1.0)?); }
+        assert!(place(&t) < foot - 700.0 && lines(&t) < 60, "{}", lines(&t));
+        looked_at(&t, "chat-rolled")?;
+        // (Something comes at the foot: what is read doesn't move.)
+        let read = place(&t);
+        state.answer = "Algo más.".into();
+        state.tells();
+        t.bar.lumbi(&state, &t.painter, true)?;
+        assert_eq!(place(&t), read);
+        typed(&mut state, "y otra", "Sí.");
+        t.bar.lumbi(&state, &t.painter, true)?;
+        assert!(place(&t) > foot);
+        assert!(!t.bar.lumbi_rolls(&t.painter, &state, (0.0, 0.0), 1.0)?, "it isn't over it");
+        Ok(())
+    }
+
+    /// What is heard is written as it comes, and settles there: the same line from the first word to the last; and so is the answer.
+    #[test]
+    fn what_is_heard_settles_in_its_place() -> Result<()> {
+        let mut t = with(Look::Islands, Edge::Bottom, 1.0)?;
+        let mut state = Lumbi::new(false, true);
+        t.bar.lumbi(&state, &t.painter, true)?;
+        state.open(&mut t.bar, &t.painter)?;
+        t.bar.open(Some(PANEL))?;
+        let mut all = Vec::new();
+        for second in 0..=9 {
+            state.act_live(second);
+            t.bar.lumbi(&state, &t.painter, true)?;
+            all.push(t.bar.lumbi_lines().filter_map(|r| if let Has::Said(said) = &r.has { Some(said.words.visual().clone()) } else { None }).collect::<Vec<_>>());
+        }
+        let first = &all[3][0];
+        assert!(all[4..].iter().all(|lines| lines[0] == *first), "one line, from its first words on");
+        let answer = &all[7][1];
+        assert!(all[8..].iter().all(|lines| lines[1] == *answer));
+        assert_eq!(all.iter().map(Vec::len).collect::<Vec<_>>(), [0, 0, 0, 1, 1, 1, 1, 2, 2, 3]);
         Ok(())
     }
 
@@ -743,7 +773,7 @@ mod tests {
                 t.bar.lumbi(&state, &t.painter, true)?;
                 assert!(t.bar.hit(x,y) == Some(Hit::Widget(OF)) || left && t.bar.hit(x, y).is_none(), "{look:?} {position:?} {second}");
                 let at = t.bar.panel_at(PANEL);
-                let keys = &t.bar.lumbi.as_ref().unwrap().keys;
+                let keys = &t.bar.lumbi_keys();
                 assert_eq!(keys.iter().any(|k| k.1 == Key::Approve), matches!(second, 8 | 9 | 12 | 13 | 15 | 16), "{second}");
                 assert_eq!(keys.iter().any(|k| k.1 == Key::Continue), second == 19);
                 assert_eq!(keys.iter().any(|k| k.1 == Key::Stop), state.task.phase().busy() || second == 19);
@@ -751,7 +781,7 @@ mod tests {
                     let hit = t.bar.hit(at.x + t.bar.px(EDGE) + a.x + a.w/2.0, at.y + t.bar.px(EDGE) + a.y + a.h/2.0);
                     assert!(hit == Some(Hit::Lumbi(*key)), "{look:?} {position:?} {second}");
                 }
-                if second == 12 || (matches!(second, 16 | 17 | 19 | 21 | 23) && position == Edge::Bottom) {
+                if second == 12 || (matches!(second, 3 | 16 | 17 | 19 | 21 | 23) && position == Edge::Bottom) {
                     looked_at(&t, &format!("lumbi-{look:?}-{position:?}-{second}"))?;
                 }
             }

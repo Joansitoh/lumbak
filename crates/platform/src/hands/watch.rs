@@ -20,6 +20,8 @@ struct Held {
     ticket: Option<Ticket>,
     /// The hand that has just clicked is still on the mouse: until then its moving isn't anything.
     calm: Option<Instant>,
+    /// Something was pressed since it was last asked ([`Watch::touched`]).
+    touched: bool,
 }
 
 impl Drop for Watch {
@@ -40,6 +42,7 @@ impl Watch {
                 while GetMessageW(&mut m, None, 0, 0).0 > 0 {
                     if m.message == WM_INPUT && let Some(raw) = read(HRAWINPUT(m.lParam.0 as _)) {
                         let mut held = own.lock().unwrap_or_else(PoisonError::into_inner);
+                        held.touched |= matches!(raw, Raw::Key { down: true, .. } | Raw::Mouse { buttons: true, .. });
                         let calm = held.calm.is_some_and(|until| Instant::now() < until);
                         if let Some(what) = hand.feels(&raw, calm).filter(|what| *what == Felt::Escape || held.ticket.is_some()) {
                             // (Told before it is revoked, so that it is known for what it is.)
@@ -63,6 +66,9 @@ impl Watch {
 
     /// The person has just clicked on Lumbi.
     pub fn calm(&self) { self.held.lock().unwrap_or_else(PoisonError::into_inner).calm = Some(Instant::now() + Duration::from_secs(1)); }
+
+    /// The person has pressed a key or a button of theirs since this was last asked, wherever it was.
+    pub fn touched(&self) -> bool { std::mem::take(&mut self.held.lock().unwrap_or_else(PoisonError::into_inner).touched) }
 
     pub fn felt(&self) -> Option<Felt> { self.felt.try_recv().ok() }
 }

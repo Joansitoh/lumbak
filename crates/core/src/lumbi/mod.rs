@@ -1,5 +1,6 @@
 //! What Lumbi may do, and until when. A task owns one ticket, which stopping revokes. Nothing a worker, a model or a page
 //! sends back can start a task or approve a step.
+pub mod chats;
 pub mod guest;
 pub mod here;
 pub mod job;
@@ -12,7 +13,7 @@ pub mod spoken;
 mod tools;
 pub mod wire;
 pub use makers::{Form, MAKERS, Maker, SOON, Speaks, Way};
-pub use tools::{Asked, EXPECTS, Step, asked, brief, skills, told};
+pub use tools::{Asked, EXPECTS, Step, asked, answer, brief, skills, told};
 pub use orders::{Action, App, Level, Page, Switch, parse};
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use std::time::{Duration, Instant};

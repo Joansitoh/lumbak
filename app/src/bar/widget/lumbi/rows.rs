@@ -16,19 +16,19 @@ const AWAY: f32 = 5.0;
 const GROUND: Color = Color { A: 255, R: 52, G: 56, B: 70 };
 
 /// What a row says one way and the other, one over the other; and the switch, if it is one.
-pub(in crate::bar) struct Turns { words: [Surface; 2], switch: Option<(Plate, Plate)>, on: bool }
+pub(in crate::bar) struct Turns { pub(super) words: [Surface; 2], pub(super) switch: Option<(Plate, Plate)>, pub(super) on: bool }
 
 /// What the key under the pointer is for.
 pub(super) struct Hint { of: (Key, Shape), says: &'static str, piece: Piece }
 
 impl Bar {
     /// The key to copy the answer, that says so for a moment once it is `copied`; and where it is.
-    pub(super) fn copy_row(&self, painter: &Painter, board: &mut Board, copied: bool) -> Result<(Row, Shape)> {
+    pub(super) fn copy_row(&self, painter: &Painter, was: Option<Row>, copied: bool) -> Result<(Row, Shape)> {
         let says = [("\u{E8C8}", crate::say("Copy", "Copiar")), ("\u{E73E}", crate::say("Copied", "Copiado"))];
         let (high, sign, gap) = (self.px(COPY - 6.0), self.px(12.0), self.px(8.0));
         let wide = says.iter().map(|s| self.dim.measure(s.1).map(|m| m.0)).collect::<Result<Vec<f32>>>()?.into_iter().fold(0.0, f32::max);
         let at = Shape { x: 0.0, y: 0.0, w: (gap + sign + gap + wide + gap).ceil(), h: high, r: self.round(8.0) };
-        let mut row = match board.take("copy") {
+        let mut row = match was {
             Some(row) => row,
             None => {
                 let mut row = self.words(OF, "copy", (self.px(COPY), high, 0.0), |dc| fill(dc, at, Color { A: 26, ..WHITE }))?;
@@ -93,7 +93,7 @@ impl Bar {
     pub(super) fn lumbi_hint(&mut self, state: &Lumbi) -> Result<()> {
         let Some(face) = &self.lumbi else { return Ok(()) };
         let on = self.pointer.filter(|_| self.opened() == Some(PANEL)).and_then(|(x, y)| self.lumbi_at(x, y));
-        let new = on.and_then(|key| Some(((key, face.keys.iter().find(|k| k.1 == key)?.0), tip(key, state)?)));
+        let new = on.and_then(|key| Some(((key, self.lumbi_keys().iter().find(|k| k.1 == key)?.0), tip(key, state)?)));
         if face.hint.as_ref().map(|h| (h.of, h.says)) == new { return Ok(()) }
         let new = new.map(|(of, says)| -> Result<Hint> {
             let ((wide, tall), pad, h) = (self.dim.measure(says)?, self.px(10.0), self.px(HIGH));
@@ -130,6 +130,10 @@ fn knob(track: Shape, on: bool) -> Shape {
 fn tip(key: Key, state: &Lumbi) -> Option<&'static str> {
     let say = crate::say::<&'static str>;
     Some(match key {
+        Key::New | Key::Chats if state.holds() => say("Wait until Lumbi finishes", "Espera a que Lumbi acabe"),
+        Key::New => say("New chat", "Chat nuevo"),
+        Key::Chats => say("Chats", "Chats"),
+        Key::Delete(Some(_)) if !matches!(state.sure, Some(Some(_))) => say("Delete chat", "Eliminar chat"),
         Key::Send => say("Send", "Enviar"),
         Key::Speak if state.live.is_some() => say("End the conversation", "Terminar la conversación"),
         Key::Speak if state.task.phase() == Phase::Listening => say("Stop listening", "Dejar de escuchar"),
@@ -144,7 +148,7 @@ fn tip(key: Key, state: &Lumbi) -> Option<&'static str> {
 
 impl Turns {
     /// As it is from the start: nothing moves.
-    fn set(self) -> Result<Self> {
+    pub(super) fn set(self) -> Result<Self> {
         for (n, word) in self.words.iter().enumerate() { word.visual().SetOpacity(if (n == 1) == self.on { 1.0 } else { 0.0 })?; }
         if let Some((lit, _)) = &self.switch { lit.visual().SetOpacity(if self.on { 1.0 } else { 0.0 })?; }
         Ok(self)
@@ -153,7 +157,7 @@ impl Turns {
 
 impl Row {
     /// It says the other thing from now on, and its switch goes there.
-    fn turn(&mut self, on: bool) -> Result<()> {
+    pub(super) fn turn(&mut self, on: bool) -> Result<()> {
         let Has::Turns(turns) = &mut self.has else { return Ok(()) };
         if std::mem::replace(&mut turns.on, on) == on { return Ok(()) }
         for (n, word) in turns.words.iter().enumerate() { word.fade(if (n == 1) == on { 1.0 } else { 0.0 })?; }

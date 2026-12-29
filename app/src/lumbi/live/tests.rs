@@ -149,6 +149,7 @@ fn what_it_asks_for_is_done_one_at_a_time() {
 fn what_is_said_meanwhile_is_added() {
     let mut l = talking(false);
     l.ticket = Some(l.task.start(false));
+    l.says("reserva mesa");
     l.minds("reserva mesa", None);
     let (send, came) = mpsc::sync_channel(1);
     l.word(Thinks::Tool("order".into(), DOWN.into(), send), &Apps::default());
@@ -160,9 +161,38 @@ fn what_is_said_meanwhile_is_added() {
     l.word(Thinks::Over(Ok(())), &Apps::default());
     l.lives();
     assert_eq!(l.task.phase(), Phase::Listening);
-    let live = l.live.as_ref().unwrap();
-    let asks = live.asks("¿a qué hora?");
+    l.tells();
+    let asks = l.chats.all.context("¿a qué hora?");
     assert!(asks.contains("reserva mesa") && asks.contains("para cuatro") && asks.ends_with("¿a qué hora?"));
+}
+
+/// What was heard is before its answer, also when that got there first; what they talk over is before what they say; and what wasn't
+/// understood is told, with what was.
+#[test]
+fn what_is_said_aloud_is_in_its_order() {
+    let (mut l, apps) = (talking(true), Apps::default());
+    let begins = |l: &mut Lumbi| {
+        l.live.as_mut().unwrap().by = By::Nobody { talks: true, sounds: false };
+        l.said(Word::Talking, &apps);
+    };
+    begins(&mut l);
+    says(&mut l, "qué ho", false, None);
+    assert_eq!(l.live.as_ref().unwrap().hearing(), Some("qué ho"));
+    l.said(Word::It("Las tres.".into()), &apps);
+    l.said(Word::Turn, &apps);
+    l.tells();
+    says(&mut l, "qué hora es", true, None);
+    assert!(l.live.as_ref().unwrap().hearing().is_none());
+    l.said(Word::It("Y mañana".into()), &apps);
+    begins(&mut l);
+    says(&mut l, "vale", true, None);
+    l.tells();
+    begins(&mut l);
+    says(&mut l, "eh", false, None);
+    l.said(Word::Unclear, &apps);
+    l.tells();
+    let texts: Vec<_> = l.chats.all.turns().iter().map(|t| (t.you, &*t.text)).collect();
+    assert_eq!(texts, [(true, "qué hora es"), (false, "Las tres."), (false, "Y mañana"), (true, "vale"), (true, "eh"), (false, say("I didn't get that. Say it again.", "No te he entendido. Dilo otra vez."))]);
 }
 
 /// Muted, it is seen as such and the conversation goes on; and talking, being quiet and being talked to are seen apart.
@@ -193,8 +223,9 @@ fn what_is_asked_aloud_is_a_job_too() {
     goes(&mut l);
     l.said(Word::Turn, &Apps::default());
     goes(&mut l);
-    let job = l.jobs().next().unwrap();
-    assert!(job.order == "baja el volumen" && job.led && job.steps.len() == 1 && l.live.is_some());
+    l.tells();
+    let turns = l.chats.all.turns();
+    assert!(turns.len() == 2 && turns[0].text == "baja el volumen" && turns[1].steps.len() == 1 && l.live.is_some());
 
     let mut l = talking(false);
     l.ticket = Some(l.task.start(false));

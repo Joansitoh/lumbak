@@ -48,7 +48,7 @@
 //!                           18 s, and it ends by itself; with `--settings 4` its page follows it; see `devices::pretend`). In any
 //!                           trial no real device is asked
 //!   --fake-lumbi            Lumbi tries commands on a made-up PC for 25 s. Needs --data.
-//!   --fake-lumbi-job        the same of a whole job of a made-up AI, with its plan, its steps, what it asks and the last jobs. Nothing is
+//!   --fake-lumbi-job        the same of a whole job of a made-up AI, with its plan, its steps, what it asks, and the list of chats. Nothing is
 //!                           opened, clicked, typed nor sent (25 s). Needs --data.
 //!   --fake-lumbi-alive      the same of how Lumbi is seen: its eyes on a made-up pointer, asleep, hearing a made-up voice, and its
 //!                           own pointer over made-up places. Nothing is heard, clicked nor typed (25 s). Needs --data.
@@ -523,6 +523,7 @@ unsafe extern "system" fn input(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRES
             vaults::hears(Sign::SessionEnds);
             resume::ending(l, true);
             desk::end();
+            lumbi::chat::flush();
             if let Some(dir) = TAKEN.get() {
                 taskbar::within(Duration::from_secs(1), || _ = banners::restore(dir));
                 taskbar::within(Duration::from_secs(1), || taskbar::session_end(dir));
@@ -2501,6 +2502,7 @@ fn run() -> Result<()> {
         // The window that has a panel or a menu, and the one that had the keyboard before it.
         let mut opened: Option<(HWND, HWND)> = None;
         let mut lumbi = lumbi::Lumbi::new(own_plans, demo);
+        lumbi.keeps_in(mind.todo_in.as_deref());
         if alive { lumbi.pretend(); }
         lumbi.works = job;
         if converses { lumbi.talked(); }
@@ -4107,7 +4109,7 @@ fn run() -> Result<()> {
                             continue;
                         }
                         // A subview of the status pill's rolls, if it is longer than its place.
-                        if bars[i].notes_rolls(&painter, at, notches)? || bars[i].quick_rolls(&painter, at, notches)? {
+                        if bars[i].notes_rolls(&painter, at, notches)? || bars[i].quick_rolls(&painter, at, notches)? || bars[i].lumbi_rolls(&painter, &lumbi, at, notches)? {
                             continue;
                         }
                         // And so does the status pill's, where its small tiles are in several.
@@ -5196,6 +5198,7 @@ fn run() -> Result<()> {
                 }
             }
             lumbi.show(&mut bars, &painter, &chosen)?;
+            if lumbi.takes_back() && !trial { post(WM_KEYBOARD); }
             if let Some(timer) = lumbi.run(&apps) {
                 mind.state.timer = Some(timer);
                 mind.speak(&painter, &mut bars, &mut icons)?;
@@ -5259,6 +5262,7 @@ fn run() -> Result<()> {
         }
     }
     desk::end();
+    lumbi::chat::flush();
     vaults::hears(Sign::ProgramEnds);
     drop(vaults);
     drop(cards); // (Space is everybody's before giving back the taskbar, which may take a while)

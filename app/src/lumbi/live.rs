@@ -1,11 +1,11 @@
 //! A conversation with Lumbi by voice: begun with one press or by its name, it stays open until it is ended, or until nobody
 //! has said anything for a while. With a provider that holds conversations what it asks for are steps like any brain's, with
 //! their tickets and their questions. With any other brain each sentence is an order, and the answer is read aloud. Who hears
-//! it is said the first time, and asked. **What is said is only here, in memory**, and goes with the conversation.
+//! it is said the first time, and asked. Of the sound nothing is kept; the words are in the chat, as those that are typed.
 use super::*;
 use crate::thinks;
 use lumbak_core::lumbi::live::{self as core, Hears};
-use lumbak_core::lumbi::told;
+use lumbak_core::lumbi::{answer, told};
 use lumbak_core::lumbi::wire::Call;
 use lumbak_platform::brain::Word as Thinks;
 use lumbak_platform::live::{Talk, Word};
@@ -13,7 +13,7 @@ use std::collections::VecDeque;
 
 /// Who hears it left word.
 pub(super) const SPOKE: u32 = WM_APP + 113;
-/// How many of what was said and answered it is told again with each order, and how many steps may wait for their turn.
+/// How many sentences and how many steps may wait for their turn.
 const TURNS: usize = 8;
 const CALLS: usize = 8;
 /// How long a question is there before a click on its yes counts.
@@ -55,12 +55,16 @@ pub struct Live {
     asked: Option<(Ticket, Instant)>,
     /// Said while something else was being done.
     more: Vec<String>,
-    turns: VecDeque<(String, String)>,
+    /// What the person is saying is in the chat by now; else, since they began to, the answer that got there first.
+    written: bool,
+    late: Option<u32>,
+    /// It was answering what was said before when they began: that goes before.
+    over: bool,
 }
 
 impl Live {
     fn new(by: By, whole: bool) -> Self {
-        Self { by, whole, ready: !whole, muted: false, you: String::new(), it: String::new(), fresh: true, untold: false, thinks: None, calls: VecDeque::new(), doing: None, went: None, asked: None, more: Vec::new(), turns: VecDeque::new() }
+        Self { by, whole, ready: !whole, muted: false, you: String::new(), it: String::new(), fresh: true, untold: false, thinks: None, calls: VecDeque::new(), doing: None, went: None, asked: None, more: Vec::new(), written: true, late: None, over: false }
     }
 
     /// What it is saying is all there, as far as it said.
@@ -85,12 +89,22 @@ impl Live {
 
     fn thinking(&self) -> bool { self.thinks.is_some_and(|since| since.elapsed() < THINKS) && !self.sounds() }
 
-    /// An order with what was said before it, for who has to be told each time.
-    pub(super) fn asks(&self, order: &str) -> String {
-        if self.turns.is_empty() { return order.into() }
-        let before: String = self.turns.iter().map(|(said, answer)| format!("I said: {said}\nYou answered: {answer}\n")).collect();
-        format!("(We are talking aloud. Before this:\n{before})\n\n{order}")
+    /// What it says goes before what they are saying.
+    pub fn over(&self) -> bool { self.over }
+
+    /// What the person is saying, as far as it is understood, until all of it is in the chat.
+    pub fn hearing(&self) -> Option<&str> { Some(&*self.you).filter(|you| !self.written && !you.is_empty()) }
+
+    /// It is there from now on: before the answer that got there first, if one did.
+    pub(super) fn written(&mut self) -> Option<u32> {
+        self.written = true;
+        self.late.take()
     }
+
+    pub(super) fn late(&mut self, answer: Option<u32>) { if !std::mem::take(&mut self.over) && !self.written { self.late = self.late.or(answer); } }
+
+    /// They talked over what it was saying, and that is as far as it got.
+    pub(super) fn cut(&mut self) -> bool { std::mem::take(&mut self.over) && { self.fresh = true; true } }
 
     /// What was said meanwhile, for who is in the middle of something.
     pub(super) fn added(&mut self) -> String {
@@ -120,7 +134,7 @@ impl Lumbi {
     /// One press on the microphone, or its name: from here on it hears, until it is ended. `first`: what was said already.
     pub(super) fn converse(&mut self, first: Option<String>) {
         self.quit();
-        self.field.clear();
+        self.chats.reads();
         self.by_voice = true;
         let hears = self.hearer();
         if let Some(maker) = hears.to().filter(|m| !lent(&self.lent, m)) {
@@ -134,6 +148,9 @@ impl Lumbi {
         let talk = if self.real { Talk::new(hears, crate::lang::spanish(), self.microphone.clone(), || crate::post(SPOKE)) } else { None };
         let by = match talk { Some(talk) => By::Talk(talk), None if self.real => By::Old, None => By::Nobody { talks: false, sounds: false } };
         let mut live = Live::new(by, matches!(hears, Hears::Live(_)));
+        // (Who holds it by itself knows of the chat from the start.)
+        let before = self.chats.all.before(first.as_deref().unwrap_or_default());
+        if let Some(talk) = live.talk().filter(|_| live.whole && !before.is_empty()) { talk.text(format!("{}{before}", core::BEFORE)); }
         live.more.extend(first);
         self.live = Some(live);
         self.awaits();
@@ -153,7 +170,9 @@ impl Lumbi {
 
     /// The end of it, now: nothing hears from here on, and what goes on stops.
     pub(super) fn quit(&mut self) {
-        if self.live.take().is_some() { (self.hears, self.instead, self.last) = (false, false, None); }
+        // (What was half said is said.)
+        if let Some(half) = self.live.as_ref().and_then(Live::hearing).map(String::from) { self.says(&half); }
+        if self.live.take().is_some() { (self.hears, self.instead) = (false, false); }
         self.stop();
     }
 
@@ -197,7 +216,7 @@ impl Lumbi {
         let Some(live) = self.live.as_mut().filter(|l| l.whole && l.ready) else { return false };
         if matches!(parse(typed), Some(Action::Stop | Action::Listen)) { return false }
         live.you = typed.into();
-        (live.fresh, live.thinks) = (true, Some(Instant::now()));
+        (live.written, live.fresh, live.thinks) = (true, true, Some(Instant::now()));
         if let Some(talk) = live.talk() { talk.hush(); talk.text(typed.into()); }
         true
     }
@@ -208,6 +227,7 @@ impl Lumbi {
     }
 
     pub(super) fn said(&mut self, word: Word, apps: &Apps) {
+        let telling = self.telling().is_some();
         let Some(live) = &mut self.live else { return };
         let now = Instant::now();
         self.revision += 1;
@@ -224,19 +244,24 @@ impl Lumbi {
                 let first = std::mem::take(&mut live.more).join(". ");
                 if !first.is_empty() { self.writes(&first); }
             }
-            Word::Talking => if live.talks() { (live.you, live.thinks) = (String::new(), None); }
+            Word::Talking => if live.talks() {
+                    live.thinks = None;
+                    // (What isn't whole yet goes on.)
+                    if live.written || live.you.is_empty() { (live.you, live.written, live.late, live.over) = (String::new(), false, None, telling); }
+                }
                 else if !live.sounds() && self.task.phase() == Phase::Listening && !live.muted { live.thinks.get_or_insert(now); },
             Word::You { text, whole, clear } => {
                 live.you.clone_from(&text);
+                live.written = false;
                 if whole { self.sentence(&text, clear, apps); return }
                 // (Half a word is enough to stop what is being done.)
                 if self.task.phase() != Phase::Listening && self.task.phase().busy() && matches!(parse(&text), Some(Action::Stop)) { self.halts(); }
             }
             Word::It(text) => {
-                if std::mem::take(&mut live.fresh) { live.it.clear(); live.untold = true; }
+                if std::mem::take(&mut live.fresh) { live.it.clear(); live.untold = true; self.told.clear(); }
                 if live.it.len() < 1 << 14 { live.it += &text; }
                 live.thinks = None;
-                let says = told(&live.it);
+                let says = answer(&live.it);
                 // (While a step is asked about, what is told is the question.)
                 if matches!(self.task.phase(), Phase::Listening | Phase::Thinking) { self.answer = says; }
             }
@@ -256,7 +281,9 @@ impl Lumbi {
             Word::Unclear => {
                 live.thinks = None;
                 somebody = false;
-                if self.task.phase() == Phase::Listening && self.answer.is_empty() { self.answer = say("I didn't get that. Say it again.", "No te he entendido. Dilo otra vez.").into(); }
+                // (What it did hear is seen all the same.)
+                if let Some(half) = live.hearing().map(String::from) { self.says(&half); }
+                if self.task.phase() == Phase::Listening { self.answer = say("I didn't get that. Say it again.", "No te he entendido. Dilo otra vez.").into(); }
             }
             Word::NotHere => {
                 if lumbak_platform::here::state() == lumbak_platform::here::State::There {
@@ -285,7 +312,9 @@ impl Lumbi {
         let (phase, whole) = (self.task.phase(), live.whole);
         if !whole { live.thinks = None; }
         self.revision += 1;
+        self.says(text);
         if core::ends(text) { self.farewell(); return }
+        let Some(live) = &mut self.live else { return };
         match parse(text) {
             // (Said over its voice, it is the voice that is told to stop, and it did.)
             Some(Action::Stop) if phase == Phase::Listening => { if clear.is_some() || live.old() { self.farewell(); } return }
@@ -313,7 +342,7 @@ impl Lumbi {
             }
             return
         }
-        self.order(text, apps);
+        self.orders(text, apps);
     }
 
     /// What is being done stops, and the conversation goes on.
@@ -345,9 +374,11 @@ impl Lumbi {
     /// Who holds the conversation has nothing more to say nor to ask for.
     fn over(&mut self) {
         if self.task.phase() != Phase::Thinking || self.mind.is_none() { return }
+        let before = std::mem::take(&mut self.told);
         self.finish(Done::Yes);
         self.awaits();
-        if let Some(live) = &self.live { self.answer = told(&live.it); }
+        // (With nothing said since, that is in the chat already.)
+        if let Some(live) = &self.live { (self.answer, self.told) = (answer(&live.it), before); }
     }
 
     /// At the end of each turn of the loop: the question there is, and what ended is told and gives way to the person's turn.
@@ -361,12 +392,8 @@ impl Lumbi {
         let ended = !phase.busy() && phase != Phase::Paused;
         if ended && phase == Phase::Done && self.answer.is_empty() { self.answer = say("Done.", "Hecho.").into(); }
         live.untold |= ended;
-        if reads && !live.whole && (anew || ended && phase != Phase::Stopped) && !self.answer.is_empty() && let Some(talk) = live.talk() { talk.say(self.answer.clone()); }
+        if reads && !live.whole && (anew || ended && phase != Phase::Stopped) && !self.answer.is_empty() && let Some(talk) = live.talk() { talk.say(told(&self.answer)); }
         if !ended { return }
-        if let Some((order, answer, _)) = self.last.take() {
-            live.turns.push_back((order, answer));
-            if live.turns.len() > TURNS { live.turns.pop_front(); }
-        }
         self.awaits();
     }
 
@@ -400,7 +427,7 @@ impl Lumbi {
                 Phase::Listening if !live.whole => {
                     if live.more.is_empty() { return }
                     let said = std::mem::take(&mut live.more).join(". ");
-                    self.order(&said, apps);
+                    self.orders(&said, apps);
                     return
                 }
                 Phase::Listening | Phase::Thinking if live.whole => {}
@@ -416,11 +443,11 @@ impl Lumbi {
             let (name, args, asked) = (call.name.clone(), call.args.clone(), live.you.clone());
             (live.doing, live.thinks) = (Some((call, came)), None);
             if self.task.phase() == Phase::Listening || self.mind.is_none() {
-                let answer = self.answer.clone();
+                let (answer, told) = (self.answer.clone(), self.told.clone());
                 self.stop();
                 self.takes(&asked);
                 self.minds(&asked, None);
-                self.answer = answer;
+                (self.answer, self.told) = (answer, told);
             }
             self.word(Thinks::Tool(name, args, send), apps);
         }
@@ -463,6 +490,7 @@ impl Lumbi {
         }
         self.pumps(&apps);
         self.lives();
+        self.tells();
         self.revision += 1;
     }
 }

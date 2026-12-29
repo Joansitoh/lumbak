@@ -61,10 +61,10 @@ pub(in crate::bar) enum Of {
 
 impl Of {
     /// What is under its head is always there.
-    fn open(self) -> bool { matches!(self, Of::Voice | Of::Mind | Of::Connected | Of::Connect | Of::Seen) }
+    fn open(self) -> bool { matches!(self, Of::Widget(Widget::Lumbi) | Of::Voice | Of::Mind | Of::Connected | Of::Connect | Of::Seen) }
 
     /// It is of a page where nothing folds.
-    pub(super) fn fixed(self) -> bool { self.open() || self == Of::Widget(Widget::Lumbi) }
+    pub(super) fn fixed(self) -> bool { self.open() }
 }
 
 /// What is being done in the page, which no setting says.
@@ -478,7 +478,11 @@ impl<'a> Plan<'a> {
             Of::Widget(Widget::Ai) => self.ai_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Devices) => self.devices_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Talk) => self.talk_parts(&mut parts, w, chosen)?,
-            Of::Widget(Widget::Lumbi | Widget::Notes) => {} // (one is a page; the other's option is with the clock's, and it has no card)
+            Of::Widget(Widget::Lumbi) => {
+                let kept = crate::say("Your chats are kept on this PC. You can delete them from Lumbi's panel.", "Tus chats se guardan en este PC. Puedes eliminarlos desde el panel de Lumbi.");
+                self.hint(&mut parts, "kept", w, kept, true)?;
+            }
+            Of::Widget(Widget::Notes) => {} // (its option is with the clock's, and it has no card)
             Of::Voice => self.voice_parts(&mut parts, w, chosen)?,
             Of::Mind => self.mind_parts(&mut parts, w, chosen)?,
             Of::Quick => self.quick_parts(&mut parts, w, chosen)?,
@@ -625,9 +629,14 @@ impl<'a> Plan<'a> {
         // (The tests aren't of what this PC has.)
         let deaf = on && (chosen.lumbi_mic || chosen.lumbi_wake) && !cfg!(test) && !lumbak_platform::ear::knows(crate::lang::spanish());
         let hint = if deaf { crate::lumbi::no_speech() } else { say("Say “stop” to end what it is doing, and “goodbye” to end the conversation.", "Di «para» para cortar lo que esté haciendo, y «adiós» para terminar la conversación.") };
-        self.under(parts, if deaf { "deaf" } else { "hint" }, |plan| {
+        self.hint(parts, if deaf { "deaf" } else { "hint" }, w, hint, on)
+    }
+
+    /// A line of a card that only says something.
+    fn hint(&self, parts: &mut Vec<Part<'a>>, key: &str, w: f32, says: &'static str, on: bool) -> Result<()> {
+        self.under(parts, key, |plan| {
             plan.rule(w);
-            plan.word(if on { Pen::Dim } else { Pen::FaintDim }, hint, plan.px(18.0), plan.px(ROW / 2.0), w - plan.px(36.0))?;
+            plan.word(if on { Pen::Dim } else { Pen::FaintDim }, says, plan.px(18.0), plan.px(ROW / 2.0), w - plan.px(36.0))?;
             Ok(plan.px(ROW))
         })
     }
@@ -1032,7 +1041,7 @@ mod tests {
                 let chosen = Settings { widgets: if on { vec![Widget::Lumbi] } else { Vec::new() }, ..Settings::default() };
                 let mut plan = Plan::new(&texts, 1.0);
                 plan.page(Tab::Lumbi, &chosen, SIZE.0 - SIDE)?;
-                assert!(plan.widgets.iter().map(|card| (card.of, card.rows.is_some())).eq([(Of::Widget(Widget::Lumbi), false), (Of::Voice, true), (Of::Mind, true)]));
+                assert!(plan.widgets.iter().map(|card| (card.of, card.rows.is_some())).eq([(Of::Widget(Widget::Lumbi), true), (Of::Voice, true), (Of::Mind, true)]));
                 assert!(!plan.spots.iter().any(|(_, act)| matches!(act, Act::Fold(_))) && (plan.spots.len() > 1) == on);
                 for (pen, what, _, _, room) in parts(&plan).flat_map(|part| &part.words) { assert!(plan.wide(*pen, what)? <= *room, "{what}"); }
             }
