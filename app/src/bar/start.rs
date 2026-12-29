@@ -28,7 +28,7 @@ use lumbak_core::folders;
 use lumbak_core::icon_look::Tint as Tinted;
 use lumbak_core::offers;
 use lumbak_core::search::{Entry, Index, PAGE, Started};
-use lumbak_core::settings::{Settings, StartIcon, StartMenu, StartPlace};
+use lumbak_core::settings::{Settings, StartIcon, StartMenu, StartPlace, StartSide};
 use lumbak_core::usual;
 use lumbak_platform::{power, programs, start_pins};
 use std::ops::Range;
@@ -869,7 +869,7 @@ impl Bar {
     pub(super) fn start_tile(&self) -> Shape {
         let apps = self.shapes()[2];
         let from = self.run(apps).0;
-        self.with_run(apps, if self.flat() { (from, self.span(Hit::Start).map_or(0.0, |s| s.w)) } else { (from + self.px(super::PAD), self.px(SLOT)) })
+        self.with_run(apps, if self.flat() { (from, self.span(Hit::Start).map_or(0.0, |s| s.w)) } else { (from + self.start_from(), self.px(SLOT)) })
     }
 
     /// Whether the Start menu is part of the pill's panel.
@@ -887,25 +887,65 @@ impl Bar {
         self.start.as_ref().map(|open| if open.glass.is_some() { open.at } else { self.panel_at(Panel::Home) }).or_else(|| self.ten_at()).or_else(|| self.eight_at()).or_else(|| self.seven_at())
     }
 
-    /// From the side of the apps' pill to the first app: with a tile, that goes before.
-    pub(super) fn first(&self) -> f32 {
-        match self.skin() {
-            Some(skin) => skin.sizes.first,
-            _ if self.start_in_pill() => super::PAD,
-            _ => super::PAD + SLOT,
-        }
+    /// The end of the apps the tile is at: as chosen, or as it would be let go now. (Windows' looks have it where that Windows had it.)
+    pub(super) fn start_end(&self) -> StartSide {
+        if self.flat() { StartSide::Start } else { self.start_held().unwrap_or(self.chosen.start_side) }
     }
 
-    /// The options are others, and the first app was at `had`: the tile comes or goes, and the apps make room.
-    pub(super) fn start_set(&mut self, had: f32) -> Result<()> {
+    /// From the side of the apps' pill to the first app, and from the last one to the other side: the tile goes there, at its end.
+    pub(super) fn first(&self) -> f32 {
+        self.skin().map_or_else(|| self.beyond(StartSide::Start), |skin| skin.sizes.first)
+    }
+
+    pub(super) fn last(&self) -> f32 {
+        self.beyond(StartSide::End)
+    }
+
+    fn beyond(&self, side: StartSide) -> f32 {
+        super::PAD + if self.start_end() == side && !self.start_in_pill() { SLOT } else { 0.0 }
+    }
+
+    /// From the side of the apps' pill to the tile.
+    pub(super) fn start_from(&self) -> f32 {
+        self.px(super::PAD) + if self.start_end() == StartSide::End { self.step() * self.shown.len() as f32 } else { 0.0 }
+    }
+
+    /// The tile goes to its place, if that is another: it moves to the other end, or with the last of the apps before it. What is lit
+    /// on it goes along. (In the hand, it is where the pointer has it.)
+    pub(super) fn seat_start(&mut self, slides: bool) -> Result<()> {
+        let to = self.start_from();
+        if self.flat() || self.start_in_pill() || self.seat == to {
+            return Ok(());
+        }
+        self.seat = to;
+        if !self.start_carried() {
+            let (x, y) = self.pair((to, 0.0));
+            self.flags.iter().try_for_each(|flag| if slides { flag.slide(x, y) } else { flag.put(x, y) })?;
+        }
+        let lit = [(&self.light, self.hot == Some(0)), (&self.held, self.holds.is_some())];
+        lit.into_iter().filter(|(_, on)| *on).try_for_each(|(light, _)| self.glide(light, self.light_at(0), self.px(4.0)))
+    }
+
+    /// The options are others; the first app was at `had`, and there was a tile or not: it comes, goes or changes ends, and the apps
+    /// make room.
+    pub(super) fn start_set(&mut self, had: f32, tile: bool) -> Result<()> {
         WIDEST.fetch_max(self.cells().1 as u8, Relaxed);
-        let by = self.px(self.first()) - self.px(had);
-        if by == 0.0 {
+        let shows = !self.start_in_pill();
+        if self.flat() || (self.first(), shows) == (had, tile) {
             return Ok(());
         }
         self.shine(None)?;
         self.hold_start(false)?;
-        self.flags[0].fade(if by > 0.0 { 1.0 } else { 0.0 })?;
+        if shows != tile {
+            self.seat_start(false)?; // (it comes in its place, not from where it last was)
+            self.flags[0].fade(if shows { 1.0 } else { 0.0 })?;
+        }
+        self.apps_shift(had)
+    }
+
+    /// The first app was at `had`: they all go to their places.
+    pub(super) fn apps_shift(&mut self, had: f32) -> Result<()> {
+        let by = self.px(self.first()) - self.px(had);
         for (i, tile) in self.tiles.iter().enumerate() {
             self.glide(tile, self.tile_at(i), 0.0)?;
         }

@@ -794,7 +794,7 @@ impl Bar {
     /// How much of the row the rest takes, all of it closed, with the air between one and another.
     fn beside_pill(&self) -> f32 {
         let widgets = Widget::ALL.iter().filter(|(widget, _)| self.has(widget.part())).map(|(widget, _)| self.widget_wide(*widget) + 2.0 * self.ends());
-        let apps = self.px(self.first()) + self.step() * self.shown.len() as f32 + self.px(super::PAD);
+        let apps = self.px(self.first()) + self.step() * self.shown.len() as f32 + self.px(self.last());
         let clock = if self.joined() { None } else { Some(self.clock_long()) };
         widgets.chain([apps, self.status_long()]).chain(clock).map(|w| w + self.gap()).sum()
     }

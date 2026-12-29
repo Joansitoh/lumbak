@@ -27,7 +27,7 @@ use lumbak_compose::{Context, Roll, View, Window, flag};
 use lumbak_core::files::{self, Search};
 use lumbak_core::icon_look::{self, IconLook};
 use lumbak_core::own_icons as own;
-use lumbak_core::settings::{self, AltTab, AltTabBehind, AltTabSize, Language, Settings, StartIcon, StartMenu, StartPlace, Widget, WinTab};
+use lumbak_core::settings::{self, AltTab, AltTabBehind, AltTabSize, Language, Settings, StartIcon, StartMenu, StartPlace, StartSide, Widget, WinTab};
 use lumbak_platform::{clipboard, keys};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, GetKeyState, ReleaseCapture, SetCapture, VK_SHIFT};
@@ -1092,6 +1092,18 @@ impl Plan<'_> {
         if ours && !chosen.start_blocks.is_empty() {
             first.insert(3, width);
         }
+        // (Windows' own Start has a button on our bars too; only in the pill is there none, and this sleeps: a row that went would have the
+        // whole page come through itself.)
+        let side = |to| Some(with(&|s| s.start_side = to));
+        let (from, to) = if chosen.edge().stands() { (say("Top", "Arriba"), say("Bottom", "Abajo")) } else { (say("Left side", "Izquierda"), say("Right side", "Derecha")) };
+        let at_end = chosen.start_side == StartSide::End;
+        let sides = [(from, side(StartSide::Start), !at_end), (to, side(StartSide::End), at_end)];
+        first.insert(2, (
+            say("Where the button is", "Dónde está el botón"),
+            say("Beside your apps. You can also drag it.", "Junto a tus apps. También puedes arrastrarlo."),
+            Control::Words(&sides),
+            !chosen.look.flat() && !pill,
+        ));
         let end = self.rows(x, y, wide, &first)?;
         let end = self.rows(x, end + self.px(14.0), wide, &[
             (
@@ -3132,8 +3144,8 @@ mod tests {
         };
         assert_eq!([held(Tab::Look)?, held(Tab::Start)?], [(0, true); 2]);
         accent::follow(yellow, true);
-        // Glass, its colour (the sign of none) and the typeface; of the bar its edge, the monitors and what doesn't fit; where the notifications are; the calendar; of Start the kind, its mark and its place.
-        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Notices, yellow)?.inked.len(), plan(Tab::Clock, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [3, 3, 1, 1, 3]);
+        // Glass, its colour (the sign of none) and the typeface; of the bar its edge, the monitors and what doesn't fit; where the notifications are; the calendar; of Start the kind, its mark, where its button is and its place.
+        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Notices, yellow)?.inked.len(), plan(Tab::Clock, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [3, 3, 1, 1, 4]);
         let start = plan(Tab::Start, yellow)?;
         let dark = accent::ink(accent::now(), accent::WORDS);
         let mark: Vec<_> = start.over.iter().filter(|(at, _)| start.inked.iter().any(|lit| inside(lit, at.x, at.y))).collect();
@@ -3230,16 +3242,41 @@ mod tests {
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         let texts = [0; 7].map(|_| Text::new(&painter, 13.0, 400, WHITE).unwrap());
-        // The three cards, and: the marks and their colours, only of a tile; the two places and the key; the parts (the greeting is
+        // The three cards, and: the marks and their colours, only of a tile; the two ends of the apps, of any button; the two places and the key; the parts (the greeting is
         // only the pill's).
-        for (start_menu, awake) in [(StartMenu::Tile, 6 + 9 + 2 + 1 + 5 + 3), (StartMenu::Pill, 2 + 1 + 6 + 3), (StartMenu::Windows, 0)] {
+        for (start_menu, awake) in [(StartMenu::Tile, 6 + 9 + 2 + 2 + 1 + 5 + 3), (StartMenu::Pill, 2 + 1 + 6 + 3), (StartMenu::Windows, 2)] {
             let chosen = Settings { start_menu, ..Settings::default() };
             let mut plan = Plan::new(&texts, 1.0);
             plan.page(Tab::Start, &chosen, 660.0)?;
             assert_eq!(plan.spots.len(), 3 + awake, "{start_menu:?}");
-            // (One of the two places is the one there is; and one of the marks, and one of their colours.)
+            // (One of the two places is the one there is, and one of the two ends; and one of the marks, and one of their colours.)
             let others = plan.spots.iter().filter(|(_, act)| *act != Act::Become(chosen.clone())).count();
-            assert_eq!(others, 2 + awake - match start_menu { StartMenu::Tile => 3, StartMenu::Pill => 1, StartMenu::Windows => 0 });
+            assert_eq!(others, 2 + awake - match start_menu { StartMenu::Tile => 4, StartMenu::Pill | StartMenu::Windows => 1 });
+        }
+        Ok(())
+    }
+
+    /// Where the Start button is, to look at (`LUMBAK_SHOTS`): on a bar below, at a side, with Windows' own Start, and asleep.
+    #[test]
+    fn where_the_start_button_is_can_be_seen() -> Result<()> {
+        if std::env::var_os("LUMBAK_SHOTS").is_none() {
+            return Ok(());
+        }
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        accent::tell(&painter, &Settings::default(), true)?;
+        let page = entries().iter().position(|e| e.tab == Tab::Start).unwrap_or_default();
+        let own = Settings { start_menu: StartMenu::Tile, ..Settings::default() };
+        for (name, chosen) in [
+            ("below", own.clone()),
+            ("side", Settings { position: Edge::Left, start_side: StartSide::End, ..own.clone() }),
+            ("windows", Settings { start_menu: StartMenu::Windows, ..own.clone() }),
+            ("ten", Settings { look: settings::Look::Windows10, ..own }),
+        ] {
+            let doing = Doing::new();
+            let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
+            let _body = Body::new(&painter, &window, (page, None, &doing), &chosen)?;
+            lumbak_compose::shot_of(&window, 700)?.keep(&format!("start-settings-{name}")).map_err(windows::core::Error::from)?;
         }
         Ok(())
     }
@@ -3367,7 +3404,7 @@ mod tests {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };
-                let asleep = |s: &Settings| ((s.islands_glass, s.pointer_light), (s.corners, s.overflow), (s.pill_notifications, s.notices_full_screen, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock, s.clock_in_status, s.notifications), (s.start_menu, s.start_icon, s.start_place, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), (s.order, s.lock_bar), s.resume_apps);
+                let asleep = |s: &Settings| ((s.islands_glass, s.pointer_light), (s.corners, s.overflow), (s.pill_notifications, s.notices_full_screen, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock, s.clock_in_status, s.notifications), (s.start_menu, s.start_icon, s.start_place, s.start_side, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), (s.order, s.lock_bar), s.resume_apps);
                 assert!(asleep(to) == asleep(&from), "{}", entry.name);
                 // What a click would change, all together.
                 read.screens = if to.screens != from.screens { to.screens } else { read.screens };

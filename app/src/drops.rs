@@ -321,7 +321,7 @@ fn play(bar: isize, corner: RECT, dir: &Path) {
 mod tests {
     use super::*;
     use bar::Trial;
-    use lumbak_core::settings::Look;
+    use lumbak_core::settings::{Look, StartMenu, StartSide};
 
     /// A bar with `many` made-up pins, and what a drag may change.
     struct Table {
@@ -429,6 +429,41 @@ mod tests {
             assert_eq!(t.pins.pins, t.apps.list.iter().map(|b| b.app.clone()).collect::<Vec<_>>(), "{what}");
             Ok(())
         });
+    }
+
+    /// With Start's button after the apps, what is let go on it is pinned after the last one, before the button.
+    #[test]
+    fn what_is_let_go_on_start_at_the_end_goes_before_it() {
+        for look in [Look::Islands, Look::Base] {
+            for edge in Edge::ALL {
+                let mut t = Table::new(look, edge, 3).unwrap();
+                (t.chosen.start_menu, t.chosen.start_side) = (StartMenu::Tile, StartSide::End);
+                t.trial.bar.set(&t.chosen).unwrap();
+                t.hold(t.trial.bar.point_of(Hit::Start).unwrap(), true).unwrap();
+                assert_eq!(t.gap(), Some(3), "{look:?}, {edge:?}");
+                let (last, start) = (t.apps_at()[3], t.trial.bar.point_of(Hit::Start).unwrap());
+                assert!(t.trial.bar.along_at(last.0, last.1) < t.trial.bar.along_at(start.0, start.1), "{look:?}, {edge:?}");
+            }
+        }
+    }
+
+    /// The loop's side of a drag of Start's button (`hand.rs`): kept once it is let go, not at Esc, and no click.
+    #[test]
+    fn where_start_is_let_go_is_kept() {
+        let mut t = Table::new(Look::Islands, Edge::Bottom, 4).unwrap();
+        t.chosen.start_menu = StartMenu::Tile;
+        t.trial.bar.set(&t.chosen).unwrap();
+        let ((x, y), h) = (t.trial.bar.point_of(Hit::Start).unwrap(), t.trial.bar.screen.input());
+        let mut hear = |e: Event| t.with(|_, room| hand::point(&e, 0, room).map(|heard| (heard, room.chosen.start_side))).unwrap();
+        for esc in [true, false] {
+            hear(Event::Press(h, x, y));
+            hear(Event::Move(h, x + 10.0, y));
+            assert_eq!(hear(Event::Move(h, x + 400.0, y)).1, StartSide::Start);
+            if esc {
+                assert!(hear(Event::Key(h, 0x1B)).0);
+            }
+            assert_eq!(hear(Event::Click(h, x + 400.0, y)), (true, if esc { StartSide::Start } else { StartSide::End }));
+        }
     }
 
     #[test]

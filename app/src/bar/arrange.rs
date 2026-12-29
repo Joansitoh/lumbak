@@ -1,4 +1,4 @@
-//! Putting the bar in another order by hand: an app's tile is dragged along its pill, and a pill along the bar, by whatever on
+//! Putting the bar in another order by hand: an app's tile is dragged along its pill, Start's to the other end of it, and a pill along the bar, by whatever on
 //! it isn't dragged by itself; unless the bar is locked (`Settings::lock_bar`). One thing at a time is in the hand, from the
 //! press that takes it to the button coming up; the loop's side of it is `hand.rs`. With a pill in it the bar is loose: the
 //! pills go a little apart, each with a mark on it, until it is let go.
@@ -24,6 +24,8 @@ const LIFTED: f32 = 6.0;
 enum Held {
     /// An app, by its name: the apps may be others before the button comes up.
     App(String),
+    /// Start's tile, and the end of the apps it would be let go at.
+    Start(StartSide),
     Part {
         part: Part,
         /// What the bar's order is with it where it is now, and how many of it are at each end.
@@ -54,6 +56,8 @@ pub enum Dropped {
     App,
     /// That app, held long enough over another or over a folder: it goes in with it.
     Into(String, String),
+    /// Start's tile, at that end of the apps.
+    Start(StartSide),
     /// A pill, and the bar's order now, with how many are at each end.
     Part(Order, Cuts),
     Nothing,
@@ -108,16 +112,41 @@ impl Bar {
         Ok(())
     }
 
-    /// The pill in the hand, if there is one, goes back to where it was taken from.
+    /// What is in the hand would go back to where it was: a pill, or Start's tile. (An app has changed places on every bar.)
+    pub fn returns(&self) -> bool {
+        self.held_part().is_some() || self.start_carried()
+    }
+
+    /// And it does.
     pub fn hand_back(&mut self) -> Result<()> {
-        if self.held_part().is_none() {
+        if !self.returns() {
             return Ok(());
         }
+        let (had, start) = (self.first(), self.start_carried());
         if let Some(hand) = &mut self.hand {
             (hand.held, hand.esc) = (Held::Nothing, None);
         }
         self.fasten()?;
-        self.lay()
+        if start { self.reseat_start(had) } else { self.lay() }
+    }
+
+    /// The end of the apps that Start's tile, pressed, would be at.
+    pub(super) fn start_held(&self) -> Option<StartSide> {
+        match &self.hand {
+            Some(Hand { held: Held::Start(side), .. }) => Some(*side),
+            _ => None,
+        }
+    }
+
+    /// Start's tile is being dragged.
+    pub(super) fn start_carried(&self) -> bool {
+        self.carrying() && self.start_held().is_some()
+    }
+
+    /// Start's tile is no longer in the hand: from where that had it, it goes to its end of the apps, the first of which was at `had`.
+    fn reseat_start(&mut self, had: f32) -> Result<()> {
+        self.seat = f32::NAN; // (wherever that is, it isn't there)
+        self.apps_shift(had)
     }
 
     /// Esc is heard for as long as that is in the hand.
@@ -222,6 +251,8 @@ impl Bar {
             // (Where each window has a button only the small icons are the user's to put in order.)
             (Some(Hit::App(n)), _) if self.titled() && self.shown[n].1.count > 0 => return self.hand = None,
             (Some(Hit::App(n)), _) if on_app(n) => (Held::App(self.shown[n].0.clone()), self.run(row[Part::Apps as usize]).0 + self.tile_at(n)),
+            // (At its own ends too, beside the apps, it is the pill that is taken.)
+            (Some(Hit::Start), Some(_)) if (from - self.middle(Hit::Start)).abs() <= self.px(SLOT - 4.0) / 2.0 => (Held::Start(self.start_end()), self.run(self.start_tile()).0),
             (Some(Hit::Tray(_) | Hit::Peek(_)), _) | (_, None) => return self.hand = None,
             (_, Some(part)) => (Held::Part { part, order: self.order(), cuts: self.cuts() }, self.run(row[part as usize]).0),
         };
@@ -245,12 +276,13 @@ impl Bar {
             if (x - hand.from).abs() < reach {
                 return Ok(None);
             }
-            if matches!(hand.held, Held::Part { .. }) {
-                // (Something may have come out of the bar since the press.)
-                if !self.movable() {
-                    self.hand = None;
-                    return Ok(None);
-                }
+            let pill = matches!(hand.held, Held::Part { .. });
+            // (Something may have come out of the bar since the press.)
+            if (pill || matches!(hand.held, Held::Start(_))) && !self.movable() {
+                self.hand = None;
+                return Ok(None);
+            }
+            if pill {
                 self.loosen(painter)?;
             }
             let Some(hand) = &mut self.hand else { return Ok(None) };
@@ -261,7 +293,30 @@ impl Bar {
         }
         let Some(hand) = &self.hand else { return Ok(None) };
         let left = x - hand.off;
-        if matches!(hand.held, Held::App(_)) { self.haul_app(painter, left, starts) } else { self.haul_part(left, starts).map(|_| None) }
+        match hand.held {
+            Held::App(_) => self.haul_app(painter, left, starts),
+            Held::Start(_) => self.haul_start(left, starts).map(|_| None),
+            _ => self.haul_part(left, starts).map(|_| None),
+        }
+    }
+
+    /// Start's tile goes with the pointer along the apps; past their middle they go to the end it was at.
+    fn haul_start(&mut self, left: f32, starts: bool) -> Result<()> {
+        if starts {
+            self.lay()?;
+            for flag in self.flags.iter().rev() {
+                let visual = flag.visual();
+                visual.Parent()?.Children()?.Remove(visual)?;
+                self.apps.hold(visual)?; // over the apps
+            }
+        }
+        let ((from, long), had, pad, slot) = (self.run(self.shapes()[Part::Apps as usize]), self.first(), self.px(PAD), self.px(SLOT));
+        let x = (left - from).clamp(pad, (long - pad - slot).max(pad));
+        let (to_x, to_y) = self.pair((x, 0.0));
+        self.flags.iter().try_for_each(|flag| flag.put(to_x, to_y))?;
+        let Some(Hand { held: Held::Start(side), .. }) = &mut self.hand else { return Ok(()) };
+        let to = order::start_side(x + slot / 2.0, long, *side);
+        if std::mem::replace(side, to) == to { Ok(()) } else { self.apps_shift(had) }
     }
 
     fn haul_app(&mut self, painter: &Painter, left: f32, starts: bool) -> Result<Option<(usize, usize)>> {
@@ -392,6 +447,11 @@ impl Bar {
                 }
                 Dropped::App
             }
+            Held::Start(side) => {
+                self.chosen.start_side = side;
+                self.reseat_start(self.first())?;
+                Dropped::Start(side)
+            }
             Held::Part { order, cuts, .. } => {
                 self.chosen.set_order(order, cuts);
                 self.fasten()?;
@@ -461,7 +521,7 @@ mod tests {
     use super::super::seen::{Seen, looked_at};
     use super::*;
     use lumbak_core::pill::Notification;
-    use lumbak_core::settings::{Look, Settings};
+    use lumbak_core::settings::{Look, Settings, StartMenu};
 
     fn trial(look: Look, position: Edge, clock_in_status: bool) -> Result<Trial> {
         let mut t = Trial::with(Settings { look, position, clock_in_status, ..Settings::default() })?;
@@ -511,7 +571,7 @@ mod tests {
         Ok(())
     }
 
-    /// An app and a tray's icon keep the drag they had; between two apps, and by Start, it is their pill that is taken.
+    /// An app, Start's tile and a tray's icon have a drag of their own; between two apps it is their pill that is taken.
     #[test]
     fn what_has_a_drag_of_its_own_keeps_it() -> Result<()> {
         for (look, edge) in [Look::Islands, Look::Base].into_iter().flat_map(|look| Edge::ALL.map(|edge| (look, edge))) {
@@ -532,9 +592,140 @@ mod tests {
             };
             assert_eq!(held(Hit::App(1), 0.0)?, (None, true), "{what}");
             assert_eq!(held(Hit::App(1), half - 1.0)?, (Some(Part::Apps), true), "{what}");
-            assert_eq!(held(Hit::Start, 0.0)?, (Some(Part::Apps), true), "{what}");
+            assert_eq!(held(Hit::Start, 0.0)?, (None, true), "{what}");
+            assert_eq!(held(Hit::Start, half - 1.0)?, (Some(Part::Apps), true), "{what}");
             assert_eq!(held(Hit::Tray(0), 0.0)?, (None, false), "{what}");
             assert_eq!(held(Hit::System, 0.0)?, (Some(Part::Status), true), "{what}");
+        }
+        Ok(())
+    }
+
+    /// A bar of ours with Start's tile, and room for all of it.
+    fn with_start(chosen: Settings) -> Result<Seen> {
+        Seen::on(Settings { start_menu: StartMenu::Tile, ..chosen }, 1.0, (1600, 1400))
+    }
+
+    /// The tile is at that end of the apps, and each thing answers where it is, with its marks under it.
+    fn start_is_at(bar: &Bar, side: StartSide, what: &str) {
+        let apps = 0..bar.shown.len();
+        let mut row: Vec<Hit> = apps.clone().map(Hit::App).collect();
+        row.insert(if side == StartSide::End { row.len() } else { 0 }, Hit::Start);
+        assert!(row.iter().map(|on| bar.middle(*on)).is_sorted_by(|a, b| b - a >= 30.0), "{what}: {:?}", row.iter().map(|on| bar.middle(*on)).collect::<Vec<_>>());
+        for on in row {
+            let (x, y) = bar.point_of(on).unwrap();
+            assert!(bar.hit(x, y) == Some(on), "{what}: {}", bar.middle(on));
+        }
+        let (from, long) = bar.run(bar.shapes()[Part::Apps as usize]);
+        for n in apps.filter(|n| !bar.marks[*n].is_empty()) {
+            let marks: Vec<_> = bar.marks[n].iter().map(|m| bar.run(m.to())).collect();
+            let (first, last) = (marks[0], marks[marks.len() - 1]);
+            assert!((from + (first.0 + last.0 + last.1) / 2.0 - bar.middle(Hit::App(n))).abs() <= 1.0, "{what}: the marks of {n}");
+        }
+        let tile = bar.run(bar.start_tile());
+        assert!(tile.0 >= from && tile.0 + tile.1 <= from + long && bar.seat == bar.start_from(), "{what}");
+    }
+
+    #[test]
+    fn start_is_dragged_to_the_other_end_of_the_apps() -> Result<()> {
+        use StartSide::{End, Start};
+        for (look, edge) in [Look::Islands, Look::Base].into_iter().flat_map(|look| Edge::ALL.map(|edge| (look, edge))) {
+            let what = format!("{look:?} {edge:?}");
+            let mut t = with_start(Settings { look, position: edge, ..Settings::default() })?;
+            let row = t.bar.shapes();
+            let (from, long) = t.bar.run(row[Part::Apps as usize]);
+            start_is_at(&t.bar, Start, &what);
+            for (was, other, way) in [(Start, End, 1.0), (End, Start, -1.0)] {
+                let (x, y) = t.bar.point_of(Hit::Start).unwrap();
+                let along = t.bar.along_at(x, y);
+                // Until it has gone far enough, it is the click it was.
+                t.bar.grasp(x, y);
+                t.bar.haul(&t.painter, along + way * (TRAVEL - 1.0))?;
+                assert!(!t.bar.carrying() && t.bar.hit(x, y) == Some(Hit::Start) && t.bar.let_go()?.is_none(), "{what}: a click");
+
+                // (The tile is behind the pointer by what it took to be a drag.)
+                let middle = from + long / 2.0 + way * TRAVEL;
+                for back in [true, false] {
+                    t.bar.grasp(x, y);
+                    t.bar.haul(&t.painter, along + way * TRAVEL)?;
+                    assert!(t.bar.returns() && t.bar.held_part().is_none() && t.bar.start_end() == was, "{what}");
+                    t.bar.haul(&t.painter, middle - way * 3.0)?;
+                    assert_eq!(t.bar.start_end(), was, "{what}: not yet at the middle");
+                    t.bar.haul(&t.painter, middle + way * 3.0)?;
+                    assert_eq!((t.bar.start_end(), t.bar.chosen.start_side), (other, was), "{what}: past it");
+                    if way > 0.0 && !back {
+                        looked_at(&t, &format!("start-{look:?}-{edge:?}-halfway"))?;
+                    }
+                    t.bar.haul(&t.painter, middle + way * 900.0)?;
+                    if back {
+                        t.bar.hand_back()?;
+                        assert!(matches!(t.bar.let_go()?, Some(Dropped::Nothing)), "{what}: no click");
+                        start_is_at(&t.bar, was, &what);
+                    }
+                }
+                assert!(matches!(t.bar.let_go()?, Some(Dropped::Start(side)) if side == other), "{what}");
+                start_is_at(&t.bar, other, &what);
+                assert!(t.bar.shapes() == row, "{what}: the pills are where they were");
+                looked_at(&t, &format!("start-{look:?}-{edge:?}-{other:?}"))?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn start_goes_to_the_end_that_is_chosen_and_stays_after_the_last_app() -> Result<()> {
+        for (look, edge) in [Look::Islands, Look::Base].into_iter().flat_map(|look| Edge::ALL.map(|edge| (look, edge))) {
+            let what = format!("{look:?} {edge:?}");
+            let mut t = Trial::with(Settings { look, position: edge, start_menu: StartMenu::Tile, start_side: StartSide::End, ..Settings::default() })?;
+            // (Until the apps are as close as they get: past that some are out of sight.)
+            for many in [1, 4, 9, 3, 14, 5] {
+                t.apps(many, 0)?;
+                start_is_at(&t.bar, StartSide::End, &format!("{what}, {many} apps"));
+            }
+            for (start_side, start_menu) in [(StartSide::Start, StartMenu::Tile), (StartSide::End, StartMenu::Tile), (StartSide::Start, StartMenu::Pill), (StartSide::End, StartMenu::Windows)] {
+                t.bar.set(&Settings { start_side, start_menu, ..t.bar.chosen().clone() })?;
+                if start_menu != StartMenu::Pill {
+                    start_is_at(&t.bar, start_side, &what);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The menu opens over it where it is, and the same place puts it away.
+    #[test]
+    fn the_menu_opens_over_start_at_either_end() -> Result<()> {
+        for look in [Look::Islands, Look::Base] {
+            let mut middles = Vec::new();
+            for start_side in [StartSide::Start, StartSide::End] {
+                let mut t = with_start(Settings { look, start_side, ..Settings::default() })?;
+                let (x, y) = t.bar.point_of(Hit::Start).unwrap();
+                t.bar.point(Some((x, y)))?;
+                t.bar.start(&t.engine, &t.painter, &mut Start::of_nobody(), &[Seen::app(0), Seen::app(1)])?;
+                let at = t.bar.start_at().unwrap();
+                assert!((at.x + at.w / 2.0 - x).abs() <= 1.0, "{look:?} {start_side:?}");
+                assert!(t.bar.hit(x, y) == Some(Hit::Start), "{look:?} {start_side:?}");
+                looked_at(&t, &format!("start-{look:?}-menu-{start_side:?}"))?;
+                // (With it out the tile can't be taken from under it.)
+                t.bar.grasp(x, y);
+                t.bar.haul(&t.painter, x + 100.0)?;
+                assert!(!t.bar.carrying(), "{look:?} {start_side:?}");
+                t.bar.open(None)?;
+                middles.push(x);
+            }
+            assert_eq!(middles[1] - middles[0], 5.0 * SLOT, "{look:?}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn start_is_not_dragged_on_a_locked_bar_nor_in_windows_looks() -> Result<()> {
+        for (look, lock_bar) in [(Look::Islands, true), (Look::Base, true), (Look::Windows10, false), (Look::Windows81, false), (Look::Windows7, false), (Look::WindowsVista, false)] {
+            let mut t = with_start(Settings { look, lock_bar, start_side: StartSide::End, ..Settings::default() })?;
+            let (x, y) = t.bar.point_of(Hit::Start).unwrap();
+            assert_eq!(x > t.bar.middle(Hit::App(4)), !look.flat(), "{look:?}");
+            t.bar.grasp(x, y);
+            t.bar.haul(&t.painter, x + 100.0)?;
+            assert!(!t.bar.carrying(), "{look:?}");
         }
         Ok(())
     }

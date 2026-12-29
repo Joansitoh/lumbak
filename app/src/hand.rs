@@ -85,7 +85,14 @@ impl Room<'_> {
                     bar.set(self.chosen)?;
                 }
             }
-            Some(Dropped::Part(..)) => {}
+            Some(Dropped::Start(side)) if side != self.chosen.start_side => {
+                self.chosen.start_side = side;
+                self.save("the settings", |dir| self.chosen.save(dir));
+                for bar in self.bars.iter_mut() {
+                    bar.set(self.chosen)?;
+                }
+            }
+            Some(Dropped::Part(..) | Dropped::Start(_)) => {}
         }
         unsafe { _ = ReleaseCapture() };
         Ok(true)
@@ -108,7 +115,7 @@ pub fn point(e: &Event, i: usize, room: &mut Room) -> Result<bool> {
             if room.bars[i].carrying() && !before {
                 // The pointer is ours until the button comes up, wherever it goes.
                 unsafe { _ = SetCapture(h) };
-                if room.bars[i].held_part().is_some() && !room.trial {
+                if room.bars[i].returns() && !room.trial {
                     room.bars[i].hears_esc(pull::Esc::take());
                 }
                 if room.bars[i].peeked().is_some() {
@@ -131,12 +138,12 @@ pub fn point(e: &Event, i: usize, room: &mut Room) -> Result<bool> {
             }
             return Ok(true);
         }
-        // A pill goes back at Esc; and if something takes the pointer from us, for we won't hear the button come up.
-        Event::Key(_, ESC) if room.bars[i].held_part().is_some() => {
+        // A pill goes back at Esc, and Start's tile; and if something takes the pointer from us, for we won't hear the button come up.
+        Event::Key(_, ESC) if room.bars[i].returns() => {
             room.bars[i].hand_back()?;
             return Ok(true);
         }
-        Event::Lost(_) if room.bars[i].held_part().is_some() && !room.trial => {
+        Event::Lost(_) if room.bars[i].returns() && !room.trial => {
             room.bars[i].hand_back()?;
             room.bars[i].let_go()?;
             room.bars[i].point(None)?;
@@ -148,9 +155,9 @@ pub fn point(e: &Event, i: usize, room: &mut Room) -> Result<bool> {
     Ok(false)
 }
 
-/// Esc, asked of Windows while a pill is in the hand: told as if the bar it is on had heard it.
+/// Esc, asked of Windows while what goes back at it is in the hand: told as if the bar it is on had heard it.
 pub fn escape(bars: &[Bar]) {
-    if let Some(bar) = bars.iter().find(|bar| bar.held_part().is_some()) {
+    if let Some(bar) = bars.iter().find(|bar| bar.returns()) {
         EVENTS.with_borrow_mut(|events| events.push(Event::Key(bar.screen.input(), ESC)));
     }
 }
