@@ -10,6 +10,7 @@ use std::fmt;
 pub mod body;
 pub mod header;
 pub mod imap;
+pub mod marks;
 pub mod oauth;
 pub mod told;
 

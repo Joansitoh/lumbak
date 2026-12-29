@@ -21,6 +21,7 @@ use crate::{TRIAL, WM_OWN_ICONS, WM_PLAY_ICONS, icons_came, post};
 use lumbak_core::folder_face;
 use lumbak_core::folders::Folder;
 use lumbak_core::icon_look::{DARK, IconLook, LIGHT, Rgb, Tint};
+use lumbak_core::mail::marks;
 use lumbak_core::own_icons::{self as own, Pack};
 use lumbak_core::settings::{Settings, StartIcon};
 use lumbak_core::state::{self, State};
@@ -369,6 +370,10 @@ fn raw(app: &str, px: u32) -> Option<Arc<Icon>> {
 
 fn find(app: &str, px: u32) -> Option<Icon> {
     use lumbak_platform::icons;
+    // (New mail has its provider's mark, which is ours and no app's: nobody is asked for it.)
+    if marks::is(app) {
+        return Some(Icon { w: px, h: px, bgra: lumbak_compose::marked(marks::of(app)?, px).ok()? });
+    }
     if let Some(file) = app.strip_prefix(PICTURE) {
         return icons::picture(file, px);
     }

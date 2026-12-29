@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 mod news;
 #[cfg(test)]
 pub use news::keys;
-pub use news::{MANY, clear, is, put_away, subject_of};
+pub use news::{MANY, clear, is, put_away, senders, subject_of};
 
 /// From one reading to the next by itself.
 const EVERY: Duration = Duration::from_secs(5 * 60);

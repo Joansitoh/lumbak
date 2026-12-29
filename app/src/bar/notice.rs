@@ -125,7 +125,7 @@ impl Bar {
 
     /// Have the icon of that sender before anything of it comes: a card that is there would change it under one's eyes.
     pub fn know(&self, sender: &str, icons: &mut Icons) {
-        for side in [SENDER, FACE.0] {
+        for side in [SENDER, SMALL, FACE.0] {
             icons.get(sender, self.px(side) as u32);
         }
     }

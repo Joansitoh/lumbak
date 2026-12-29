@@ -415,12 +415,14 @@ impl Notes {
         let mut old = std::mem::take(&mut self.things);
         for item in self.items.iter().filter(|i| i.y < near.end && i.y + i.h > near.start) {
             let note = &self.notes[item.note];
+            // (Those of new mail are of several providers.)
+            let app = lumbak_core::mail::marks::one_for(self.notes.iter().filter(|n| n.sender() == note.sender()).map(|n| &*n.app));
             let icon = match item.key {
-                Key::App(_) => icons.get(&note.app, self.px(ICON) as u32),
+                Key::App(_) => icons.get(app, self.px(ICON) as u32),
                 Key::Note(_) => None,
             };
             let says = match item.key {
-                Key::App(_) => format!("{} {:?}", icon.is_some(), item.more),
+                Key::App(_) => format!("{app} {} {:?}", icon.is_some(), item.more),
                 Key::Note(_) => format!("{}\n{}\n{}\n{}", note.title, note.text, when(note.when), reply::says(&note.extra)),
             };
             if let Some(i) = old.iter().position(|t| t.key == item.key && t.says == says) {

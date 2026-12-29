@@ -6,6 +6,7 @@
 //! process (tens of MB, a dozen threads) to draw pictures this small and this rare.
 use crate::cloth::Cloth;
 use crate::{Engine, Shape, Swing, tint};
+use lumbak_core::mail::marks::Layer;
 use lumbak_core::svg::{self, Step};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -22,6 +23,8 @@ use windows::Win32::Graphics::Direct3D11::{D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Dxgi::{IDXGIDevice, IDXGIDevice3};
+use windows::Win32::Graphics::Imaging::{CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory, WICBitmapCacheOnLoad};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::WinRT::Composition::{ICompositionDrawingSurfaceInterop, ICompositionGraphicsDeviceInterop, ICompositorInterop};
 use windows::core::{BOOL, HSTRING, Interface, Result, h, w};
 use windows_numerics::{Matrix3x2, Vector2, Vector3};
@@ -1035,6 +1038,34 @@ pub(crate) fn keep(file: &std::path::Path, w: u32, h: u32, px: impl Fn(usize, us
     }
     bmp.extend((0..h as usize).flat_map(|y| (0..w as usize).map(move |x| (x, y))).flat_map(|(x, y)| px(x, y)));
     std::fs::write(file, bmp).unwrap();
+}
+
+/// Several of those fills, one over another (`lumbak_core::mail::marks`), in a square of `side`.
+pub fn mark(dc: &Context, layers: &[Layer], (x, y): (f32, f32), side: f32) -> Result<()> {
+    layers.iter().try_for_each(|(rgb, inside, path)| {
+        let (air, [_, r, g, b]) = (inside * side / 24.0, rgb.to_be_bytes());
+        logo(dc, path, (x + air, y + air), side - 2.0 * air, Color { A: 255, R: r, G: g, B: b })
+    })
+}
+
+/// The same as a picture: its px, BGRA, premultiplied. For any thread with COM, for it uses no device: Direct2D paints it by itself in the
+/// memory of a bitmap, and nothing is kept.
+pub fn marked(layers: &[Layer], side: u32) -> Result<Vec<u8>> {
+    let mut bgra = vec![0; (side * side * 4) as usize];
+    unsafe {
+        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let on = wic.CreateBitmap(side, side, &GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad)?;
+        let factory: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
+        let how = D2D1_RENDER_TARGET_PROPERTIES { r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE, dpiX: 96.0, dpiY: 96.0, ..Default::default() };
+        let dc: Context = factory.CreateWicBitmapRenderTarget(&on, &how)?.cast()?;
+        dc.BeginDraw();
+        dc.Clear(None);
+        let drawn = mark(&dc, layers, (0.0, 0.0), side as f32);
+        dc.EndDraw(None, None)?;
+        drawn?;
+        on.CopyPixels(std::ptr::null(), side * 4, &mut bgra)?;
+    }
+    Ok(bgra)
 }
 
 /// A logo filled with `tint`, its drawing of 24 by 24 as wide as `wide` with its top left corner at `x`, `y`: `path` is an

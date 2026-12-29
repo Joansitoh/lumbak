@@ -63,7 +63,7 @@ impl Mind {
     pub fn hush(&mut self, id: u32, card: bool, pretend: (bool, bool)) {
         self.end_off(pretend);
         let Some(note) = self.held.iter().flatten().find(|n| n.id == id) else { return };
-        let (of, who, app) = (note.id_of_app().to_string(), note.sender().to_string(), note.app.clone());
+        let (of, who, app) = (note.id_of_app().to_string(), note.sender().to_string(), if mail::is(id) { lumbak_core::mail::marks::ANY.into() } else { note.app.clone() });
         let was = if mail::is(id) {
             None
         } else if pretend.0 || pretend.1 {

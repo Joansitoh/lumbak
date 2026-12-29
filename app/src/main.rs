@@ -1248,6 +1248,7 @@ impl Mind {
         let reader = reader(bars);
         for (i, bar) in bars.iter_mut().enumerate() {
             bar.know(ourselves(), icons);
+            mail::senders(bar.chosen()).for_each(|sender| bar.know(sender, icons));
             bar.noted(painter, new > 0)?;
             bar.heard(painter, icons, &from, new)?;
             // (On a card of its own a notification covers nothing the pill says. And a card that goes is told what it goes into.)

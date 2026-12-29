@@ -13,6 +13,7 @@ use super::form::{CORNER, HUES, IN, WARNS};
 use crate::mail::{Kept, Mail, Sees};
 use lumbak_core::field::{Field, Way};
 use lumbak_core::mail::body::Body as Says;
+use lumbak_core::mail::marks;
 use lumbak_core::mail::told::{Day, day, hue, letter};
 use lumbak_core::mail::{Change, Fail, Mailbox, Provider, Secret, Which, oauth};
 use lumbak_core::month::Date;
@@ -35,6 +36,8 @@ const DAY: f32 = 32.0;
 const MESSAGE: f32 = 52.0;
 const MAILBOX: f32 = 56.0;
 const ROUND: f32 = 32.0;
+/// How much smaller on each side a provider's mark is.
+const MARK: f32 = 3.0;
 const WORDS: f32 = 56.0;
 /// The same circle on the message's page; and how big who it is from and its subject are written there.
 const FACE: f32 = 40.0;
@@ -160,6 +163,8 @@ struct Told {
 
 struct Shown {
     address: String,
+    /// Its provider's mark, by its key.
+    mark: &'static str,
     says: String,
     fails: bool,
     /// Its password wasn't taken, or it has to be signed in to again: it asks for that.
@@ -506,7 +511,7 @@ impl Desk {
     fn tell(&self, mails: &Mail) -> Told {
         let (list, now) = (mails.list(self.which()), lumbak_platform::ai::now());
         let today = date(&crate::lang::local(now));
-        let shown = |kept: &Kept| Shown { address: kept.of.address().into(), says: state(kept, now), fails: kept.fail.is_some(), refused: kept.fail.is_some_and(Fail::is_theirs), microsoft: kept.of.is_microsoft(), read: kept.inbox.is_some() };
+        let shown = |kept: &Kept| Shown { address: kept.of.address().into(), mark: marks::key(kept.of.provider()), says: state(kept, now), fails: kept.fail.is_some(), refused: kept.fail.is_some_and(Fail::is_theirs), microsoft: kept.of.is_microsoft(), read: kept.inbox.is_some() };
         let more = if self.which() == Which::Unread { (mails.unread() as usize).saturating_sub(list.len().min(MOST)) } else { 0 };
         let messages = list.into_iter().take(MOST).map(|(of, m)| Message::of(of, m, today));
         Told { messages: messages.collect(), more, refused: mails.refused(), busy: mails.boxes().iter().any(|kept| kept.busy), boxes: mails.boxes().iter().map(shown).collect() }
@@ -1278,7 +1283,12 @@ impl Bar {
             }
             laying.piece(Key::Mail(Bit::Box(one.address.clone(), says.into())), at, |dc| {
                 fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
-                self.form_circle(dc, Shape { x: px(IN), y: ((at.h - side) / 2.0).round(), w: side, h: side, r: side / 2.0 }, (&letter(&one.address), hue(&one.address, "", HUES.len())), &self.face)?;
+                let circle = Shape { x: px(IN), y: ((at.h - side) / 2.0).round(), w: side, h: side, r: side / 2.0 };
+                // (One of nobody known has its letter.)
+                match marks::of(one.mark).filter(|_| one.mark != marks::ANY) {
+                    Some(mark) => lumbak_compose::mark(dc, mark, (circle.x + px(MARK), circle.y + px(MARK)), side - 2.0 * px(MARK))?,
+                    None => self.form_circle(dc, circle, (&letter(&one.address), hue(&one.address, "", HUES.len())), &self.face)?,
+                }
                 let top = ((at.h - nh - sh) / 2.0).round();
                 self.face.draw(dc, &one.address, left, top, room)?;
                 self.dim.write(dc, says, (left, top + nh), room, 4)

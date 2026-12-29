@@ -10,6 +10,7 @@
 use super::*;
 use crate::say;
 use lumbak_core::mail::imap::ear::{Mark, New, News};
+use lumbak_core::mail::marks;
 use lumbak_core::pill::Notification;
 use lumbak_core::toast::{Button, Extra, Go, Tone};
 use lumbak_platform::mail::{Asks, Live};
@@ -31,6 +32,12 @@ const SLEPT: Duration = Duration::from_secs(90);
 
 /// That one is of a message, or stands for several.
 pub fn is(id: u32) -> bool { (MANY..MANY + IDS).contains(&id) }
+
+/// The keys of whoever new mail comes from: the providers of the user's mailboxes, and the envelope of several at once. None, if none is told.
+pub fn senders(chosen: &Settings) -> impl Iterator<Item = &'static str> {
+    let boxes = if chosen.mail_notices { &chosen.mail_boxes[..] } else { &[] };
+    boxes.iter().map(|of| marks::key(of.provider())).chain((!boxes.is_empty()).then_some(marks::ANY))
+}
 
 /// How long after so many failures in a row it is tried again: the first time at once, for lines are lost for nothing.
 fn pause(fails: u32) -> Duration {
@@ -231,6 +238,7 @@ impl Mail {
                 inbox.unread = inbox.unread.saturating_add(1);
             }
         }
+        let sender = marks::key(kept.of.provider());
         self.drop_told(|t| t.address == address && news.gone.contains(&t.message.id));
         for New { message, code } in news.new {
             self.news.last = self.news.last % (IDS - 1) + 1;
@@ -241,7 +249,7 @@ impl Mail {
             let button = |label: &str| Button { label: label.into(), go: Go::App(String::new()), tone: Tone::Plain };
             let buttons = keys().into_iter().map(button).collect();
             let when = SystemTime::UNIX_EPOCH + Duration::from_secs(message.at.unwrap_or(0).max(0) as u64);
-            let note = Note { id: MANY + self.news.last, app: crate::ourselves().into(), app_name: say("Mail", "Correo").into(), title: message.from.clone(), text, when, extra: Extra { buttons, ..Extra::default() }.into() };
+            let note = Note { id: MANY + self.news.last, app: sender.into(), app_name: say("Mail", "Correo").into(), title: message.from.clone(), text, when, extra: Extra { buttons, ..Extra::default() }.into() };
             self.news.told.insert(0, Told { address: address.into(), valid, message, note, code });
             self.news.news = true;
         }
@@ -295,8 +303,9 @@ impl Mail {
         }
         let mut who: Vec<&str> = Vec::new();
         new.iter().for_each(|t| if !who.contains(&&*t.message.from) { who.push(&t.message.from) });
+        let sender = marks::one_for(new.iter().map(|t| &*t.note.app)).into();
         let (title, text) = (say(format!("{} new messages", new.len()), format!("{} mensajes nuevos", new.len())), who.join(", "));
-        (!new.is_empty()).then(|| Notification { id: MANY, title, text, sender: crate::ourselves().into(), call: false, code: None })
+        (!new.is_empty()).then_some(Notification { id: MANY, title, text, sender, call: false, code: None })
     }
 
     /// What the pill says of those that bring a code, the oldest first: once, and nothing of the codes is left here.
@@ -476,6 +485,17 @@ mod tests {
         let all = mail.on_pill(&new).unwrap();
         assert_eq!((all.id, &*all.title, &*all.text), (MANY, "3 new messages", "Ana, Bruno"));
         assert!(mail.on_pill(&[]).is_none());
+    }
+
+    #[test]
+    fn each_has_the_mark_of_its_provider() {
+        let mut mail = mail(&["vera@gmail.com", "ana@example.com"], QUICK);
+        mail.tells("vera@gmail.com", 1, news(&[(8, "Ana"), (9, "Bruno")], &[]));
+        let gmail: Vec<u32> = mail.notes().map(|n| n.id).collect();
+        assert_eq!((&*mail.on_pill(&gmail[..1]).unwrap().sender, &*mail.on_pill(&gmail).unwrap().sender), ("mail:Gmail", "mail:Gmail"));
+        mail.tells("ana@example.com", 1, news(&[(8, "Carla")], &[]));
+        let all: Vec<u32> = mail.notes().map(|n| n.id).collect();
+        assert_eq!((&*mail.on_pill(&all[..1]).unwrap().sender, &*mail.on_pill(&all).unwrap().sender), (marks::ANY, marks::ANY));
     }
 
     #[test]

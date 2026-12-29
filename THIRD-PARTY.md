@@ -12,6 +12,11 @@ The providers' logos in the AI usage widget (`crates/core/src/ai/logos.rs`) are,
 [lobe-icons](https://github.com/lobehub/lobe-icons), Copyright (c) 2023 LobeHub, under the MIT
 License. The logos are trademarks of their owners.
 
+The marks of the mail providers (`crates/core/src/mail/marks.rs`) that aren't drawn for lumbak (Gmail's, iCloud's, Yahoo's, AOL's, GMX's and
+mail.com's outlines) are from [Simple Icons](https://simpleicons.org), under
+[CC0 1.0](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). They are trademarks of their owners, and only say whose
+mailbox a message came to.
+
 ## MIT License
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

@@ -660,6 +660,9 @@ server and what its answers mean (`imap`), what a message's header says (`header
   list, its stack. A click opens the message in the quick settings' mail (its page on the web in the looks of Windows, which have no such panel); its buttons mark it as read, archive it or move it to the bin
   (`Mail::change`, as in the view). It stays until it is put away, or read or gone anywhere: opened here, or somewhere else, which the server says on the same line. Several at once are one card on the pill
   ("3 new messages"), that opens the list. "Turn off all notifications" in its menu is the option itself, with its Undo.
+- *Its icon is its provider's mark* (`core::mail::marks`): a few fills of SVG each, by a key (`mail:Gmail`) that is the note's app and says nothing of the mailbox. `own_icons::find` answers that key where any app's
+  icon is read, on the worker (`compose::marked`: Direct2D in a bitmap in memory, with no device), so every look has it with nothing of its own; and `Bar::know` asks for those of the user's mailboxes ahead. A provider that
+  isn't known has the envelope (`marks::ANY`), and so has what stands for mail of several (`marks::one_for`). The list of mailboxes paints the same marks.
 - *The code in a new message* (`ear::code_of`; only with `code_notices`, and only of one the server got in the last 5 min) is looked for in its subject and, with none there, in the first 32 KB of its text, asked for
   with BODY.PEEK by the thread that heard of it. The text is dropped as soon as it has been looked at; the code goes to the pill's card (`Mail::codes`) and is gone with it. Each has a card of its own, apart from the one for several.
 - *What it reads*: of the inbox, the last 30 messages and the last 30 unread, and how many are unread. Only `From`, `Subject`, `Date` and the flags, by

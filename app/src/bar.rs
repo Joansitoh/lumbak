@@ -60,6 +60,8 @@ mod resume;
 mod rows;
 pub mod reply;
 #[cfg(test)]
+mod post_marks;
+#[cfg(test)]
 pub(crate) mod seen;
 mod sheet;
 mod skin;
@@ -231,7 +233,7 @@ impl Icons {
                     break;
                 }
                 tell();
-                if !folding::is(&app) {
+                if !folding::is(&app) && !lumbak_core::mail::marks::is(&app) {
                     wins::name(&app, None); // known by the time a menu says it
                 }
             }
@@ -1295,7 +1297,11 @@ impl Bar {
                 })?;
             }
             // Its sender's icon, or a bell.
-            Face::Notification(n) => self.card(icons.get(&n.sender, self.px(30.0) as u32), '\u{EA8F}', &n.title, &n.text, (150.0, 330.0))?,
+            Face::Notification(n) => {
+                // (A provider's mark is whole, as on the card: a circle would cut what reaches its corners.)
+                let round = if lumbak_core::mail::marks::is(&n.sender) { 0.25 } else { 0.5 };
+                self.card(icons.get(&n.sender, self.px(FACE.0) as u32).map(|icon| (icon, round)), '\u{EA8F}', &n.title, &n.text, (150.0, 330.0))?
+            }
             Face::Media(t) => {
                 // Its picture and whether it plays change without a word painted again.
                 if !matches!(&before, Some(Face::Media(b)) if (&b.title, &b.artist) == (&t.title, &t.artist)) {
@@ -1331,7 +1337,7 @@ impl Bar {
     /// A face of two lines beside a picture (or a glyph, with none), as wide as its words within
     /// those limits.
     // ponytail: the picture's corners are square. Round ones when pictures can be cut to a shape.
-    fn card(&self, image: Option<&Icon>, glyph: char, title: &str, text: &str, (least, most): (f32, f32)) -> Result<()> {
+    fn card(&self, image: Option<(&Icon, f32)>, glyph: char, title: &str, text: &str, (least, most): (f32, f32)) -> Result<()> {
         let (h, side, edge) = (self.px(self.high()), self.px(FACE.0), self.px(FACE.1));
         let (tw, sw) = (self.face.measure(title)?.0, self.dim.measure(text)?.0);
         let room = tw.max(sw).clamp(self.px(least), self.px(most));
@@ -1340,7 +1346,7 @@ impl Bar {
         self.faces[0].paint(|dc| {
             match image {
                 // In its square, as round as the pills are: a circle in a whole pill, as a song's cover.
-                Some(p) => lumbak_compose::cover(dc, &p.bgra, (p.w, p.h), Shape { x: edge, y: ((h - side) / 2.0).round(), w: side, h: side, r: self.corner(side / 2.0) })?,
+                Some((p, round)) => lumbak_compose::cover(dc, &p.bgra, (p.w, p.h), Shape { x: edge, y: ((h - side) / 2.0).round(), w: side, h: side, r: self.corner(side * round) })?,
                 None => {
                     let mut one = [0; 4];
                     let glyph = &*glyph.encode_utf8(&mut one);

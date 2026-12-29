@@ -32,6 +32,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The wheel over the main pill turns the volume of the app that plays what it says, and the pill stays as long as it was.
 - A right click between the pills of the taskbar opens the taskbar's menu, not the desktop's.
 - An app that leaves the taskbar shrinks away.
+- New mail comes with the mark of its provider, such as Gmail, Outlook, iCloud or Yahoo, on the bar and in the notifications, and each mailbox has its own in the list of mailboxes. One of another domain has an envelope.
 - The page of colors in the settings is in parts: background, color, and shape and font.
 - Editing the Start menu has the templates always in sight, beside the blocks to add, which are square and in one row with pages. Undo shows only when there is something to undo, also with Ctrl+Z, and still works after you have left the edition.
 - A day of the calendar with something on it says what when you rest the pointer on it.
