@@ -43,6 +43,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Gemini's command line is no longer among the AIs you can add: Google has moved its personal accounts to Antigravity. Gemini with a key is still there.
 - Right-click an e-mail in the quick settings to open it, mark it as read or unread, archive it, delete it or go to its mailbox.
 - Answer a notification with no click, in the notifications or the calendar: point at it, write, and press Enter. If you go to another one, it opens too, and what you had written in the first is still there.
+- A folder of the Start menu opens as a card over it, with its name and big icons, and none of your pins moves. Click its name to change it, and anywhere outside to close it.
 
 ### Fixed
 

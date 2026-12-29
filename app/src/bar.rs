@@ -882,6 +882,10 @@ impl Bar {
         self.ten_away(to)?;
         self.eight_away(to)?;
         self.seven_away(to)?;
+        // (With the card of the folder that was open.)
+        if !self.starting() {
+            self.card_leaves();
+        }
         if to != Some(Panel::Drawer) {
             self.drawer_away()?;
         }
@@ -1571,8 +1575,9 @@ impl Bar {
         }
         let row @ [_, pill, apps, status, clock, ..] = self.shapes();
         let within = |s: Shape| x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
-        if self.on_name(x, y) {
-            return Some(Hit::Head);
+        // (With a folder of the Start menu open, all of the menu is its card's.)
+        if let Some(hit) = self.hit_card(x, y) {
+            return Some(hit);
         }
         if let (Some(start), Some(at)) = (&self.start, self.start_at().filter(|at| within(*at))) {
             if start.grid().is_some() {

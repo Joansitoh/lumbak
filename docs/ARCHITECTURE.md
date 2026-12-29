@@ -1647,14 +1647,19 @@ the accent too.
 **Folders among its pins** (`app/src/bar/start_folder.rs`; `start_order.rs` for the hand), in lumbak's own menus, among Windows 10's tiles and among Windows 8.1's.
 - *Whose they are*: the bar's, as the pins, until something is changed there; from then on its own, `start_folder_1`, `start_folder_2`... and `start_folders` in
   `state.toml`, written as the bar's are. The rules are the bar's too: `state::on_start` runs them on what Start has as if it were a bar.
-- *Open*, its apps are in the same list, on a band under its row that has the name (`spread`); in Windows 8.1's, which goes sideways, in the columns after its own
-  (`spread_aside`), and the name stays on the tile. The rest makes room. The strip rolls only if none of them would be seen: what opened it stays under the
-  pointer to close it. Esc closes it before anything else. One is open at a time, and none when the menu opens. In the pill the apps are where the
-  panel says its things, which come back when it closes: the glass stays as high as it was (`start_covers`).
-- *It is one thing in two shapes*: each app's icon goes from its small place on the face to its own, and back (`Surface::fly`); names and tiles only fade.
-- *By the hand*: the middle of a pin over another's waits, and held there 380 ms they are a folder; past it, they change places. Over the band it is in the
-  open folder, at that place, and out of it a pin again. The menu is told the pins as they are in the hand, and they are kept when it lets go.
-- *Its name* is written in place, from its menu (Rename, Undo folder). It always shows the small icons: the picture or sign the bar's may have isn't there.
+- *Open*, it is a card over the menu, one for all four of them (`Card`): a scrim on all the menu, and in its middle a glass of its own (`Glass::within`) with
+  the name and the apps, in lines as even as there is room for; more than fit roll in it. No pin moves. It is held on the menu's stand, or on Windows 10's and
+  8.1's panel, and goes with it. What its apps look like is each menu's own (`card_thing`): bigger icons in lumbak's, tiles in the other two, whose card is
+  square and of their own colour.
+- *All the menu is the card's meanwhile* (`hit_card`): a click out of it only closes it, and so does Esc before anything else; the wheel, the arrows and the
+  light stay among its apps. What is typed closes it and goes on to the search. One is open at a time, and none when the menu opens.
+- *It is one thing in two shapes*: the glass goes from the folder's face to the card and back, and each app's icon from its small place to its own, on the same
+  spring (`Surface::fly_as`), so that no icon is ever out of the glass; names, tiles and scrim only fade. The face is out of sight while the card is there.
+- *By the hand*: the middle of a pin over another's waits, and held there 380 ms they are a folder, or it goes into the one there is; past it, they change
+  places. An app on the card changes places there; once the pointer is clearly out of the card, that closes and the app is a pin in the hand. The menu is
+  told the pins as they are in the hand, and they are kept when it lets go.
+- *Its name* is written in place, by a click on it or from the folder's menu (Rename, Undo folder). It always shows the small icons: the picture or sign the
+  bar's may have isn't there.
 - Windows 7's list and Vista's have none: each app of a folder has its row, in its place.
 
 `--fake-start` runs the kind chosen through all of this with this PC's real apps, a folder made, opened and closed too: it takes no keyboard, starts nothing and writes nothing but the pins, in a `--data` folder.

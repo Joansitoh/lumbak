@@ -28,7 +28,7 @@ pub fn rename(room: &mut Tools, i: usize, folder: &str, apps: &Apps, opened: &mu
 /// (One of the Start menu's, `start` is told.)
 pub fn named(bar: &mut Bar, painter: &Painter, start: &mut bar::Start, pins: &mut State, keep: Option<&Path>, kept: bool) -> Result<()> {
     let on_start = bar.naming_start();
-    let said = if on_start { bar.start_named(start, kept)? } else { bar.name_done(painter, kept)? };
+    let said = if on_start { bar.start_named(painter, start, kept)? } else { bar.name_done(painter, kept)? };
     let Some((folder, name)) = said else { return Ok(()) };
     if if on_start { state::on_start(pins, |own| folders::rename(own, &folder, &name)) } else { folders::rename(pins, &folder, &name) } {
         bar::own_icons::renamed(pins);

@@ -5016,6 +5016,7 @@ fn run() -> Result<()> {
                             Some(Hit::Found(pick)) => {
                                 match bars[i].start_asks(&engine, &painter, &start, &pins, pick, Some((x, y)))? {
                                     Some(app) => about = Some(wins::Button { app, windows: Vec::new(), recent: 0 }),
+                                    None if bars[i].start_card() => {}
                                     None => dismiss(&mut bars, &mut opened)?,
                                 }
                                 continue;
