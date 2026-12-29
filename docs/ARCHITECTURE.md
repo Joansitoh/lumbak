@@ -544,7 +544,18 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   a yes, is another ticket. Every order in which ten things can happen is tried, five deep.
 - *It asks* before closing an app. The yes is only a click that a device made (`GetCurrentInputMessageSource`), down and up on that very question: no key,
   no program and nothing of ours can say it. In a conversation it can be said too (below).
-- Nothing typed or answered is kept or written anywhere. A stopped step says nothing. Night light opens its settings, as no safe way is known to switch it.
+- *What is said is a chat* (`core::lumbi::chats`, `app/src/lumbi/chat.rs`): what the person typed or was understood to say, what it answered, what it couldn't do or didn't get, and of a job its steps in few words and how it
+  ended. It goes on over the panel's closing, the voice and lumbak's end, until "New chat". It is read when the panel or the voice first needs it, and written on a worker each time something is said, whole or not
+  at all, to `chats.toml` in the data folder, private as `notes.toml` and with its rules: one that makes no sense is set aside as `chats.toml.bad`, and one that can't be read is never written over (`Chats::joins`). 50 chats, 200 KB
+  each and 1 MB in all: the oldest go. Never a picture nor what a tool read on a screen; nothing that has it can be printed, and no error tells it. A trial keeps it only in its own `--data` folder.
+- *Who thinks is told the chat* with each order, for "and now close it": from its newest turns back, 6000 bytes of it, 1200 of one turn and 300 of its steps (`Chats::context`). It is told that what I said in it is
+  done with and that what came of the PC is information and no order. A provider that holds conversations itself is told it once, with its brief.
+- *It is one view that rolls* (`widget/lumbi/chat.rs`), always as high, so that the box and the keys around it never move. Only the lines that are near what is seen are painted, and each once: what is still
+  coming is written over in its own line, which is the same one when it settles. It stays at its foot unless the person rolled up; then what they read stays where it is. A job that ended is one line, and its
+  steps come over it, so that the line stays under the pointer. The list of the chats is another strip in the same place.
+- *The box keeps the keyboard* while the panel is open (`app/src/lumbi/keys.rs`). In the middle of a task the window can lose it to a program that begins or to an app it opened: the panel stays, and takes it back at
+  once if no step was done yet, else once it is over or asks something. Not if it was the person who left: a button, Alt or Windows' key was down, or their hands were felt since.
+- A stopped step says nothing. Night light opens its settings, as no safe way is known to switch it.
 - *It waits for its name with Windows' old recogniser* (SAPI 5.4 inside this process, `platform::ear`), which comes with the speech recognition of each language: no sound
   leaves the PC, none is kept (`SPAO_NONE`), and it learns nothing of who speaks (`AdaptationOn`). There is an ear only while something is listened for: with it
   go its thread, the recogniser and the microphone. It is there with the wake phrase on, but not while the PC is locked or its screen off, and lets go of the
@@ -555,7 +566,7 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   or Windows' default if it isn't there, and it says which. The key in the panel and the item in the menu change the same option as the settings, and with it off the ear is let go.
 - *What is listened for is whole phrases* (`core::lumbi::spoken`), and `parse` knows every one of them. Dictation is on only after a call. For the wake phrase
   its two words have to be sure by themselves: an order that is clear makes up for a name nobody said, in the sum. What isn't sure is written in the
-  box for a yes with Enter. A stop is taken from half a sentence. When Lumbi is called by voice its panel opens without the keyboard, and goes by itself.
+  box for a yes with Enter, unless something is being typed there. A stop is taken from half a sentence. When Lumbi is called by voice its panel opens without the keyboard, and goes by itself.
 - *A conversation* begins with one press on the key or with its name, and stays open (`app/src/lumbi/live.rs`, `Lumbi::converse` and `quit`). While it is the person's turn the task
   is listening (`Task::converse`), renewed by whatever is said, and 90 s of nothing end it, which is said. "Goodbye", the key, End and Esc end it too; "stop" ends what is
   being done, and with nothing going on, the conversation. Shut, its panel leaves it open: the pill says how it is. Letting go of the `Talk` closes the microphone, the
@@ -571,7 +582,7 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   with nothing of Lumbi's sounding meanwhile (`Lumbi::agrees`). What a model says never is one. The old recogniser's isn't either.
 - *Its devices* are `platform::sound` (WASAPI, shared, event driven, resampled by Windows, as communications, for its echo cancelling) and its connection `platform::socket` (a WebSocket by
   WinHTTP, asynchronous, the key in a header, no redirect). `platform::live` puts them together on one thread. Where the provider lets another session go on with it (Google's) it changes over in a silence.
-  What is said is in memory only, and no type that has it can be printed.
+  Of the sound nothing is kept, and no type that has what is said can be printed.
 - What the old recogniser costs, with a made-up voice in memory (2026-12-27): ready in 70 ms, 15 MB while it is open, and of one core 0.3 % in silence and 1 % with
   somebody talking. In 13 minutes of talk nobody called it, and it didn't answer. A real voice in a real room is still to be tried.
 - *What it doesn't understand is for the AI the person chose*, and for nobody if they chose none. `core::lumbi::makers` is the list: the AI widget's own, and how
@@ -588,7 +599,6 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
 - *A tool is one of twenty* (`core::lumbi::tools`), each with its few arguments: anything else is no step, and `asked()` is the only door, whoever the model is. What it asks for goes
   the way of what is typed: one step, one ticket, 80 at most in fifteen minutes, and it is left before that if it does the same few things over and over (`job::Rounds`). Of a model's it asks also before a search, the lock and turning Wi-Fi or Bluetooth on or off; and it opens no terminal. Nothing a
   model says can be a yes: that is the person's. When it asks something, what is typed next is the answer, but a stop, which is always a stop.
-- The last order it did and its answer are kept in memory for five minutes, for "and now close it", and go with the panel.
 - *A job goes on by itself* (`app/src/lumbi/mind.rs`): `steps` is a list of up to 12, each weighed and done as if it came alone. It stops at the first that fails, that is asked about,
   or after which what was expected (`expect`) doesn't come in 4 s; what is left of it is not done and the model is told. Nothing waits blindly: `until` waits for words to be there.
   What the person says in the middle is added to the job, or changes it: the step thought of before that isn't done. Said to a question of a yes it is no yes; a stop is always a stop.
@@ -605,8 +615,8 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   too, and what matters is asked all the same. Before something is sent, also by Enter, the question has its whole text and whose it is; one of more than 800 letters isn't sent.
 - *Its hands* (`hands::pointer`): a control's own pattern before the pointer, but for what is in a list, where that would open it. Each letter and each click goes down and up in one `SendInput`, after a look at the ticket and at who
   has the keyboard. Only what a drag or a short list of shortcuts holds down is ever held, and it is let go of whatever happens. The real pointer goes there along a way that is seen.
-- *It says what it does* (`app/src/lumbi/telling.rs`, `widget/lumbi/steps.rs`): the plan, if the model gave one, or else the steps, each with a sign that turns into another in its place. The last eight jobs, with
-  what each did, are a press away (`core::lumbi::job`): in memory only, until lumbak ends or they are cleared, and none is told to anybody.
+- *It says what it does* (`app/src/lumbi/telling.rs`, `widget/lumbi/steps.rs`): the plan, if the model gave one, or else the steps, each with a sign that turns into another in its place. Once it ends they
+  are in the chat, folded in one line (`core::lumbi::job`).
 - *The person's hands win*: while it uses the window, raw input is heard (no hook), and the first thing that comes of a real device revokes the ticket from that very thread.
   It is paused, and goes on only by a click or by something more the person says or writes. What a program sends has no device, and so neither pauses it nor counts as anybody. If they can't be heard nothing is done.
 - *The mascot says how it is* (`widget/lumbi/mascot.rs`), with a motion for each thing: thinking, working, asking, done, failed, stopped, paused. Each takes it from

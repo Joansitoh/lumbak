@@ -80,7 +80,12 @@ pub struct Chat {
     /// It is in the middle of an answer; and it is owed what came of something, to say more.
     answers: bool,
     owed: bool,
+    /// What was said in the chat before: it goes with who it is, on every connection.
+    before: String,
 }
+
+/// Before what is told of the chat until now, to know and not to answer: [`Chat::text`] keeps it for when it opens. (Nothing typed has it.)
+pub const BEFORE: char = '\u{2}';
 
 /// What it is and how it goes about it, when it is talked with. (The rules are the same as in `tools::brief`: they hold
 /// without it.)
@@ -114,11 +119,11 @@ impl Live {
 }
 
 impl Chat {
-    pub fn new(live: &'static Live) -> Self { Self { live, handle: None, you: Default::default(), item: None, calls: Vec::new(), ready: false, answers: false, owed: false } }
+    pub fn new(live: &'static Live) -> Self { Self { live, handle: None, you: Default::default(), item: None, calls: Vec::new(), ready: false, answers: false, owed: false, before: String::new() } }
 
     /// It is told who it is before anything else, on this connection.
     pub fn opens(&mut self, spanish: bool) -> String {
-        let (brief, tongue, two) = (quote(&brief(spanish)), if spanish { "es-ES" } else { "en-US" }, if spanish { "es" } else { "en" });
+        let (brief, tongue, two) = (quote(&format!("{}{}", brief(spanish), self.before)), if spanish { "es-ES" } else { "en-US" }, if spanish { "es" } else { "en" });
         (self.ready, self.answers, self.owed, self.item) = (false, false, false, None);
         self.calls.clear();
         let functions = || skills().map(|s| format!(r#"{{"type":"function","name":"{}","description":{},"parameters":{}}}"#, s.name, quote(s.what), s.schema())).collect::<Vec<_>>().join(",");
@@ -160,6 +165,7 @@ impl Chat {
 
     /// Something the person asked for in writing, or before it was there.
     pub fn text(&mut self, words: &str) -> Vec<String> {
+        if let Some(before) = words.strip_prefix(BEFORE) { self.before = format!("\n\n{before}"); return Vec::new() }
         match self.live.form {
             Form::Gemini => vec![format!(r#"{{"realtimeInput":{{"text":{}}}}}"#, quote(words))],
             _ => {

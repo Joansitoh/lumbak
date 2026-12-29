@@ -5,7 +5,7 @@ use super::*;
 use crate::thinks;
 use lumbak_core::lumbi::job::Rounds;
 use lumbak_core::lumbi::judge::{self, Kind};
-use lumbak_core::lumbi::{Act, Asked, EXPECTS, Maker, Step, asked, brief, told};
+use lumbak_core::lumbi::{Act, Asked, EXPECTS, Maker, Step, answer, asked, brief, told};
 use lumbak_platform::brain::{Brain, Trouble, Word};
 use lumbak_platform::hands::{About, Felt, Hands, Leave, Watch};
 use std::collections::VecDeque;
@@ -25,15 +25,12 @@ const WRONG: u8 = 6;
 const PLANS: u8 = 5;
 /// How long the panel says a step that is done, before it says that it thinks.
 const LINGERS: Duration = Duration::from_millis(1500);
-/// How long what was said before still counts, so that "and now close it" is understood.
-const RECENT: Duration = Duration::from_secs(300);
 /// How long an answer is listened for, when the task began with the voice.
 const ANSWERS: Duration = Duration::from_secs(12);
 
 pub(super) struct Mind {
     /// (None in a trial, where what it says is made up.)
     brain: Option<Brain>,
-    order: String,
     /// All the person asked for in it, in their words; and what they said that it hasn't been told yet.
     orders: String,
     added: Vec<String>,
@@ -71,6 +68,12 @@ pub(super) struct Mind {
 }
 
 impl Mind {
+    /// It has used the mouse or the keyboard.
+    pub(super) fn uses(&self) -> bool { self.used }
+
+    /// The person has pressed something since this was last asked.
+    pub(super) fn touched(&self) -> bool { self.watch.as_ref().is_some_and(Watch::touched) }
+
     pub(super) fn hears(&mut self, said: &str) { self.orders = format!("{}\n{said}", self.orders); }
 
     /// What the person said meanwhile, for who thinks: once.
@@ -118,9 +121,9 @@ impl Lumbi {
             self.answer = say(format!("Choose which model of {name} thinks for me, in Settings › Lumbi."), format!("Elige qué modelo de {name} piensa por mí, en Ajustes › Lumbi."));
             return true
         }
-        let before = self.last.take_if(|_| true).filter(|l| l.2.elapsed() < RECENT);
-        let text = before.map_or_else(|| order.into(), |(said, answer, _)| format!("(A moment ago I asked: {said}\nAnd you answered: {answer})\n\n{order}"));
-        let text = self.live.as_ref().map_or(text, |live| live.asks(order));
+        // (With the chat until now, so that "and now close it" is understood.)
+        let mut text = self.chats.all.context(order);
+        if self.live.is_some() { text = format!("(We are talking aloud.)\n{text}"); }
         let brain = self.brain(text);
         if self.real && brain.is_none() {
             self.lost(Trouble::Broken);
@@ -141,7 +144,7 @@ impl Lumbi {
         self.ticket = Some(t);
         if let Some(job) = &mut self.job { job.led = true; }
         self.mind = Some(Mind {
-            brain, order: order.into(), orders: order.into(), added: Vec::new(), called: None, said: String::new(), reply: None, since: None, hands: None, watch: None, used: false, seen: Vec::new(), sees: self.sees,
+            brain, orders: order.into(), added: Vec::new(), called: None, said: String::new(), reply: None, since: None, hands: None, watch: None, used: false, seen: Vec::new(), sees: self.sees,
             tool: None, part: None, rest: VecDeque::new(), several: false, report: Vec::new(), halts: false, about: None, wrong: 0, plans: 0, rounds: Rounds::default(), acted: None,
         });
         self.revision += 1;
@@ -164,9 +167,7 @@ impl Lumbi {
     }
 
     fn ends(&mut self, answer: String) {
-        let order = self.mind.as_mut().map(|m| std::mem::take(&mut m.order)).unwrap_or_default();
         self.finish(Done::Yes);
-        self.last = Some((order, answer.clone(), Instant::now()));
         self.answer = answer;
     }
 
@@ -178,7 +179,7 @@ impl Lumbi {
             // (While a step is asked about, what is told is the question.)
             Word::Text(text) => if mind.said.len() < 1 << 16 {
                 mind.said += &text;
-                if self.task.phase() == Phase::Thinking { self.answer = told(&mind.said); }
+                if self.task.phase() == Phase::Thinking { self.answer = answer(&mind.said); }
             },
             Word::Tool(name, args, reply) => match asked(&name, &args, true) {
                 // (Also while the last one is still being looked at.)
@@ -203,7 +204,7 @@ impl Lumbi {
             },
             Word::Over(Ok(())) if !mind.added.is_empty() => self.goes_on(),
             Word::Over(Ok(())) => {
-                let text = told(&mind.said);
+                let text = answer(&mind.said);
                 self.ends(text);
             }
             Word::Over(Err(why)) => self.lost(why),
@@ -214,9 +215,10 @@ impl Lumbi {
     /// It had ended, and the person said something more by then: it goes on from there, by whoever was chosen.
     fn goes_on(&mut self) {
         let Some(mind) = &mut self.mind else { return };
-        let (said, more) = (told(&std::mem::take(&mut mind.said)), std::mem::take(&mut mind.added).join("\n"));
-        let text = format!("(Until now I asked: {}\nAnd you answered: {said})\n\n{more}", mind.orders);
+        let (said, added) = (answer(&std::mem::take(&mut mind.said)), std::mem::take(&mut mind.added));
         self.answer.clear();
+        self.answers_before(said, added.len());
+        let text = self.chats.all.context(&added.join("\n"));
         let brain = self.brain(text);
         if self.real && brain.is_none() { self.lost(Trouble::Broken); return }
         if let Some(mind) = &mut self.mind { mind.brain = brain; }
@@ -490,6 +492,7 @@ impl Lumbi {
             mind.since = Some(Instant::now());
             if let Some(hands) = &mind.hands { hands.forget(); }
         }
+        self.taken = false;
         self.revision += 1;
     }
 
@@ -547,7 +550,7 @@ mod tests {
         assert!(l.task.phase() == Phase::Thinking && came.try_recv().is_ok_and(|o| o.text == "Done.") && l.doing.is_some());
         l.word(Word::Text("Hecho.".into()), &Apps::default());
         l.word(Word::Over(Ok(())), &Apps::default());
-        assert!(l.task.phase() == Phase::Done && l.answer == "Hecho." && l.mind.is_none() && l.last.is_some());
+        assert!(l.task.phase() == Phase::Done && l.answer == "Hecho." && l.mind.is_none());
     }
 
     /// What it asks for that matters waits for the person; an answer isn't a yes; and a stop, or another order, drops it.
@@ -740,18 +743,14 @@ mod tests {
         assert!(came.try_recv().is_ok_and(|o| o.text.starts_with("1. ") && o.text.contains("\n9. ")));
         assert!(step(&mut l, "done", r#"{"text":"Ya se lo he dicho a Ana."}"#).try_recv().is_err());
         assert!(l.task.phase() == Phase::Done && l.answer == "Ya se lo he dicho a Ana." && signs(&l) == [Sign::Done; 4]);
-        let words = |job: &Job| job.steps.iter().map(|s| s.words.clone()).collect::<Vec<_>>().join("\n");
-        assert!(l.jobs().count() == 1 && ["Discord", "Ana", "llego en 5 minutos"].iter().all(|w| words(l.jobs().next().unwrap()).contains(w)));
-        // (With the next order it is one of those before, with what it answered; and it is forgotten when they say so.)
+        // (It is in the chat, with what it did for it; and the next order comes after.)
         l.order("volumen 40", &Apps::default());
         l.run(&Apps::default());
-        let all: Vec<_> = l.jobs().map(|j| (j.end, j.answer.clone())).collect();
-        assert_eq!(all, [(Some(Phase::Done), String::new()), (Some(Phase::Done), "Ya se lo he dicho a Ana.".into())]);
-        l.turns_past(Button::Past);
-        l.turns_past(Button::Job(1));
-        assert_eq!(l.looks, Some(Some(1)));
-        l.turns_past(Button::Forget);
-        assert!(l.looks.is_none() && l.jobs().next().is_none());
+        l.tells();
+        let turns = l.chats.all.turns();
+        let words = turns[1].steps.iter().map(|s| s.words.clone()).collect::<Vec<_>>().join("\n");
+        assert!(l.job.is_none() && turns.len() == 4 && ["Discord", "Ana", "llego en 5 minutos"].iter().all(|w| words.contains(w)), "{}", turns.len());
+        assert!(turns.iter().map(|t| (t.end, &*t.text)).skip(1).eq([(Some(Phase::Done), "Ya se lo he dicho a Ana."), (None, "volumen 40"), (Some(Phase::Done), "")]));
     }
 
     /// A list stops at the first that goes wrong, and at the first that is asked about; and what is left of it isn't done.
@@ -795,6 +794,7 @@ mod tests {
         l.order("y a Eva", &Apps::default());
         l.word(Word::Over(Ok(())), &Apps::default());
         assert!(l.task.phase() == Phase::Thinking && l.mind.is_some());
+        assert!(l.chats.all.turns().iter().rev().map(|t| &*t.text).take(2).eq(["y a Eva", "Hecho"]), "what it had said is before that");
         l.order("para", &Apps::default());
         assert!(l.task.phase() == Phase::Stopped && l.mind.is_none());
     }

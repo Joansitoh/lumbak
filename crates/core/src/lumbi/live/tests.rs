@@ -32,7 +32,9 @@ fn each_goes_to_its_own_place_with_the_key_in_a_header() {
 fn all_that_is_sent_is_json() {
     for live in &LIVES {
         let mut chat = Chat::new(live);
+        assert!(chat.text(&format!("{BEFORE}I said: \"abre Paint\"")).is_empty(), "nobody is to answer that");
         let opens = chat.opens(true);
+        assert!(opens.contains(r#"\u000AI said: \"abre Paint\""#));
         let j = Json::of(&opens).unwrap();
         assert!(opens.contains("Lumbi") && opens.contains("Spanish") && opens.contains(live.model) | live.url.contains(live.model), "{}", live.id);
         let tools = j.at(&["setup", "tools"]).and_then(|t| t.items().next()).and_then(|t| t.get("functionDeclarations")).or(j.at(&["session", "tools"])).unwrap();

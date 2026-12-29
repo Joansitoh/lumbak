@@ -9,7 +9,9 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 - Lumbi does whole jobs on your PC: it opens an app on the monitor you say, finds what you asked for in it, writes and, before it sends anything, shows you the whole text and who it is for. It uses the mouse and the keyboard where you can see it, and stops the moment you touch either.
 - You can follow each step in Lumbi's panel, with its plan first, and add something or change your mind while it works. With the panel shut, the bar says which step it is on.
-- Lumbi's last jobs, with all it did in each, are a press away in its panel. They are only in memory: they go when lumbak closes, or when you clear them.
+- Lumbi's panel is a chat. You see what you typed and what it heard you say, as you say it, with its answers and, folded in a line, the steps of each job.
+- The same chat goes on when you close the panel, change to your voice or restart your PC, and Lumbi knows what was said in it, until you press “New chat”. “Chats” has the ones before: open one to go on with it, or delete one or all.
+- Your chats are kept on your PC. If you chose an AI, the chat you have open goes to it with each order.
 - In Settings › Lumbi you can let it work without asking at each step. It always asks before sending, buying, deleting, installing or signing in, and it never pays nor writes a password.
 - Edit your passwords where you see them: press the pencil on an entry, or E, change what you want and press Save. Names, users, passwords, codes, websites, notes, fields of your own, cards and identities, all in the same place. If you leave with something not saved, it asks first.
 - Add a login, a card, an identity or a note with the + beside the search. If you searched for something you don't have, it starts with that name, and with a strong password ready to use.
@@ -35,6 +37,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 - With two notifications of the same app, writing in one no longer keeps the other from opening.
 - The title of the passwords is no longer cut when you unpin them while they are seen bigger, and their buttons are in their place from the start.
+- After Lumbi answers you can go on typing: the box no longer loses the keyboard, nor what you wrote meanwhile.
 - The arrows that go from one mail to another no longer leave a hole beside them when there is nowhere to go.
 
 ## 2.2.0

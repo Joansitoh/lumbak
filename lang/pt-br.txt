@@ -3100,11 +3100,44 @@ Deixar que trabalhe sem perguntar a cada passo
 It always asks before sending, buying, deleting, installing or signing in.
 Sempre pergunta antes de enviar, comprar, apagar, instalar ou entrar em uma conta.
 
+1 step
+1 passo
+
+{many} steps
+{many} passos
+
+New chat
+Novo chat
+
+Chats
+Chats
+
+Esc to stop
+Esc para parar
+
+Delete?
+Excluir?
+
+Delete chat
+Excluir chat
+
+Wait until Lumbi finishes
+Espere o Lumbi terminar
+
+There are no chats yet
+Ainda não há nenhum chat
+
+Delete all chats
+Excluir todos os chats
+
+Press again to delete them all
+Pressione de novo para excluir todos
+
+Your chats are kept on this PC. You can delete them from Lumbi's panel.
+Seus chats ficam neste PC. Você pode excluí-los no painel do Lumbi.
+
 {before} steps before
 {before} passos antes
-
-Last jobs
-Últimos trabalhos
 
 Add to it, or change it
 Acrescente algo, ou mude

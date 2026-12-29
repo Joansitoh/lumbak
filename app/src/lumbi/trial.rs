@@ -49,7 +49,7 @@ impl Lumbi {
             11 => pretends.hearing = Hearing::Talking,
             13 => {
                 pretends.hearing = Hearing::Waiting;
-                self.fresh();
+                self.fresh(say("look for flights to Rome", "busca vuelos a Roma"));
                 self.minds("", None);
             }
             15 => {
@@ -90,11 +90,21 @@ impl Lumbi {
         let (message, to, friends) = (say("I'll be there in 5 minutes", "llego en 5 minutos"), say("Message @Ana", "Mensaje a @Ana"), say("Friends", "Amigos"));
         let order = say(format!("open Discord on monitor 2, find Ana and tell her: {message}"), format!("abre Discord en el monitor 2, busca a Ana y dile: {message}"));
         match second {
-            1 => _ = self.field.paste(&order),
+            // (A chat of before, and what was said in this one.)
+            1 => {
+                self.fresh(say("timer 5 min", "temporizador 5 min"));
+                self.finish(Done::Yes);
+                self.tells();
+                self.chats.all.anew();
+                self.fresh(say("what can you do?", "¿qué sabes hacer?"));
+                self.finish(Done::Yes);
+                self.answer = mind::abilities(Some("Claude"));
+                self.tells();
+                self.field.paste(&order);
+            }
             2 => {
                 self.field.clear();
-                self.stop();
-                self.takes(&order);
+                self.fresh(&order);
                 self.minds(&order, None);
             }
             3 => {
@@ -119,10 +129,11 @@ impl Lumbi {
             19 => if let Some(t) = self.ticket.take().and_then(|t| self.task.approve(&t)) { self.approved(t); },
             20 => done(self),
             21 => call(self, "done", &format!(r#"{{"text":"{}"}}"#, say("Discord is on monitor 2, and I've told Ana.", "Discord está en el monitor 2, y ya se lo he dicho a Ana."))),
-            22 => self.turns_past(Button::Past),
-            23 => self.turns_past(Button::Job(self.numbered)),
+            22 => if let Some(id) = self.chats.all.turns().last().map(|t| t.id) { self.turns_chats(Button::Steps(id)); },
+            23 | 24 => self.turns_chats(Button::Chats),
             _ => return,
         }
+        self.tells();
         self.revision += 1;
     }
 }

@@ -243,7 +243,10 @@ pub(super) enum Has {
     Mascot(Box<lumbi::Mascot>),
     Turns(Box<lumbi::rows::Turns>),
     Step(Box<lumbi::steps::Step>),
-    Opens(Box<lumbi::steps::Opens>),
+    Talk(Box<lumbi::chat::Talk>),
+    Said(Box<lumbi::chat::Said>),
+    Folds(Box<lumbi::chat::Folds>),
+    Tools(Box<lumbi::chat::Tools>),
     Nothing,
     /// A value of 100: its number, and beside it a bar as full as that with words under it, as they were painted.
     Full(Digits, Surface, Option<Filled>),
@@ -318,11 +321,6 @@ impl Board {
 
     pub fn push(&mut self, row: Row) {
         self.is.push(row);
-    }
-
-    /// The last one there is takes so many px.
-    pub fn last_takes(&mut self, tall: f32) {
-        if let Some(row) = self.is.last_mut() { row.takes(tall); }
     }
 }
 

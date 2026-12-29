@@ -90,9 +90,8 @@ pub fn asked(name: &str, args: &str, sees: bool) -> Result<Asked, &'static str> 
     let skill = skills(sees).find(|s| s.name == name).ok_or("There is no such tool.")?;
     let args = Json::of(if args.trim().is_empty() { "{}" } else { args }).ok_or("That isn't JSON.")?;
     fits(skill, args)?;
-    let text = |name| args.get(name).and_then(Json::text).map(|s| told(&s)).filter(|s| !s.is_empty()).ok_or(WRONG);
     Ok(match name {
-        "done" => Asked::Done(text("text")?),
+        "done" => Asked::Done(args.get("text").and_then(Json::text).map(|s| answer(&s)).filter(|s| !s.is_empty()).ok_or(WRONG)?),
         "plan" => {
             let all = args.get("parts").ok_or(WRONG)?.items().map(|p| p.text().map(|p| told(&p).chars().take(60).collect::<String>()).filter(|p| !p.is_empty())).collect::<Option<Vec<_>>>().ok_or(WRONG)?;
             if !(2..=PARTS).contains(&all.len()) { return Err("A plan has 2 to 6 parts.") }
@@ -191,10 +190,21 @@ fn step(name: &str, args: Json) -> Result<Step, &'static str> {
 
 /// What a model says, as it is shown: in one stretch, with none of the marks it writes with, and no longer than there is
 /// room for.
-pub fn told(text: &str) -> String {
+pub fn told(text: &str) -> String { flat(text, super::SAID) }
+
+/// The longest answer there is, in bytes.
+const ANSWER: usize = 4000;
+
+/// An answer, whole and with its lines. (Its end is for one that never ends.)
+pub fn answer(text: &str) -> String {
+    let all = text[..text.floor_char_boundary(2 * ANSWER)].lines().map(|line| flat(line, ANSWER)).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n");
+    if all.len() <= ANSWER { all } else { format!("{}…", &all[..all.floor_char_boundary(ANSWER)]) }
+}
+
+fn flat(text: &str, most: usize) -> String {
     let mut out = String::new();
     for word in text.split(|c: char| c.is_whitespace() || c.is_control()).map(|w| w.trim_matches(['*', '`', '#'])).filter(|w| !w.is_empty()) {
-        if out.len() + word.len() + 4 > super::SAID { return out + "…"; }
+        if out.len() + word.len() + 4 > most { return out + "…"; }
         if !out.is_empty() { out.push(' '); }
         out += word;
     }
@@ -295,5 +305,7 @@ mod tests {
         }
         assert_eq!(told("**Done**:\n\n`Paint`  is open"), "Done**: Paint is open");
         assert!(told(&"palabra ".repeat(500)).len() <= super::super::SAID);
+        assert_eq!(answer(" **Uno**  dos\r\n\n- `tres`\n"), "Uno dos\n- tres");
+        assert!(answer(&"palabra ".repeat(400)).ends_with("palabra") && answer(&"ñ ".repeat(9000)).len() <= ANSWER + 3);
     }
 }

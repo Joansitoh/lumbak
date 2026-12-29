@@ -2,7 +2,7 @@
 //! closing the panel, another order or a stop revokes the ticket and lets go of the worker. So stopping waits for nobody.
 use crate::{Apps, Bar, Event, Hit, Kind, Painter, Panel, Result, Timer, Widget, say};
 use lumbak_core::field::{Field, Way};
-use lumbak_core::lumbi::job::{JOBS, Job};
+use lumbak_core::lumbi::job::Job;
 use lumbak_core::lumbi::{Action, App, Level, Maker, Phase, Task, Ticket, Tool, parse};
 use lumbak_core::settings::Settings;
 use lumbak_platform::ear::{self, Ear, Heard};
@@ -17,7 +17,9 @@ use windows::Win32::UI::Input::{GetCurrentInputMessageSource, IMO_HARDWARE, INPU
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, MSG, SetTimer, WM_APP, WM_KEYUP, WM_LBUTTONUP, WM_TIMER};
 
 mod alive;
+pub mod chat;
 mod ghost;
+mod keys;
 pub mod live;
 mod mind;
 mod telling;
@@ -50,8 +52,10 @@ pub const TRIAL: f32 = 25.0;
 pub enum Button { Send, Speak, Stop, Approve, Continue, Field, /// Copies the answer.
     Copy, /// Has it listen for its name, or no longer.
     Wake, /// Closes the microphone in a conversation that goes on, or opens it again.
-    Mute, /// Shows the last jobs, or no longer; the steps of the one with that number, or no longer; and forgets them all.
-    Past, Job(usize), Forget }
+    Mute, /// What it did for the answer with that number, or no longer.
+    Steps(u32), /// A new chat; the list of them, or no longer; and the one with that number.
+    New, Chats, Chat(u32), /// That chat goes, or all of them: the second time.
+    Delete(Option<u32>) }
 
 enum Reply { Found(Option<pc::Window>), Ran(Done), Pasted(Option<String>), Weighed(Weighed), Went(std::result::Result<Outcome, String>) }
 
@@ -120,24 +124,32 @@ pub struct Lumbi {
     action: Option<Tool>,
     /// What was typed or said, for who thinks if we can't.
     said: String,
-    /// Who thinks of what we don't know, with which model and how much; the thinking that goes on; and the last order it did, for
-    /// a while.
+    /// Who thinks of what we don't know, with which model and how much; the thinking that goes on.
     chosen: Option<(&'static Maker, String, String)>,
     /// It may see what is in front with no question first; and do what it doesn't know.
     sees: bool,
     free: bool,
-    /// The job that goes on, or that ended last while what it answered is still told; those before it, the last one first, for as long as
-    /// the program lasts and nowhere but here; and whether they are being looked at, with which of them open.
+    /// The job that goes on; and what was said, with those that ended.
     pub job: Option<Job>,
-    past: Vec<Job>,
-    pub looks: Option<Option<usize>>,
+    pub chats: chat::Kept,
+    /// What was last told that is in the chat by now.
+    told: String,
+    /// The list of chats is what is looked at; which is asked to be deleted, if one is; and the answers whose steps are seen.
+    pub looks: bool,
+    pub sure: Option<Option<u32>>,
+    pub unfolded: Vec<u32>,
+    /// What is in the box was heard, and nobody is sure of it.
+    maybe: bool,
+    /// Another window has the keyboard, and nobody went to it; how many times it was taken back; and when it last ended something.
+    taken: bool,
+    tries: u8,
+    ended: Option<Instant>,
     numbered: usize,
     /// The trial is of a whole job.
     pub works: bool,
     /// What the step that goes on is called.
     words: String,
     mind: Option<mind::Mind>,
-    last: Option<(String, String, Instant)>,
     /// The window a question to close is about.
     window: Option<pc::Window>,
     waiting: Option<Receiver<Reply>>,
@@ -152,34 +164,21 @@ impl Lumbi {
         if real { lumbak_platform::hands::guide(ghost::told); }
         Self {
             task: Task::default(), field: Field::long(LONG), answer: String::new(), doing: None, revision: 0, demo, hears: false, speaks: true, live: None, hears_by: String::new(), lent: String::new(), aloud: true, leave: None, keeps: false, wake: false, turns: false, microphone: String::new(), instead: false, copied: None, life: None, ghost: None, pretends: None, drags: false, down: None, ear: None, lacks: None, by_voice: false, tail: None, called: false, tucked: false, alone: None,
-            real, enabled: false, owner: None, ticket: None, pressed: None, action: None, said: String::new(), chosen: None, sees: false, free: false, job: None, past: Vec::new(), looks: None, numbered: 0, works: false, words: String::new(), mind: None, last: None, window: None, waiting: None, timer: 0, second: 0, talks: false,
+            real, enabled: false, owner: None, ticket: None, pressed: None, action: None, said: String::new(), chosen: None, sees: false, free: false, job: None, chats: chat::Kept::default(), told: String::new(), looks: false, sure: None, unfolded: Vec::new(), maybe: false, taken: false, tries: 0, ended: None, numbered: 0, works: false, words: String::new(), mind: None, window: None, waiting: None, timer: 0, second: 0, talks: false,
         }
     }
 
     /// Nothing of the last order is left but how it ended.
     fn clear(&mut self) {
-        if self.job.as_ref().is_some_and(|job| job.end.is_some()) { self.shelve(); }
-        if let Some(job) = &mut self.job { job.ends(self.task.phase(), crate::lang::time(None, false)); }
+        if let Some(job) = self.job.as_mut().filter(|job| job.end.is_none()) { job.ends(self.task.phase()); }
+        self.strays();
         (self.waiting, self.pressed, self.ticket, self.action, self.window, self.mind) = (None, None, None, None, None, None);
         self.said.clear();
         self.answer.clear();
+        self.told.clear();
         (self.doing, self.copied, self.leave) = (None, None, None);
         self.revision += 1;
     }
-
-    /// The last job is one of those before, with what it answered.
-    fn shelve(&mut self) {
-        let Some(mut job) = self.job.take() else { return };
-        job.answer = std::mem::take(&mut self.answer);
-        self.past.insert(0, job);
-        self.past.truncate(JOBS);
-    }
-
-    /// Those that ended, the last one first.
-    pub fn jobs(&self) -> impl Iterator<Item = &Job> { self.job.iter().filter(|job| job.end.is_some()).chain(&self.past) }
-
-    /// What it answered, that can be copied: not what it asks, nor what isn't whole yet.
-    pub fn answered(&self) -> Option<&str> { Some(&*self.answer).filter(|a| !a.is_empty() && (!self.task.phase().busy() || self.live.as_ref().is_some_and(live::Live::still) && self.task.phase() == Phase::Listening) && self.task.phase() != Phase::Paused) }
 
     /// It is to listen for its name, if it doesn't, or no longer: whoever keeps the settings does it, with `settles`.
     pub fn turn(&mut self) { self.turns = true; }
@@ -205,8 +204,14 @@ impl Lumbi {
     /// Now, and before anything else is looked at: the ticket every worker has is worth nothing from here on. (A conversation
     /// goes on: what ends that too is `quit`.)
     fn stop(&mut self) {
+        // (Of an answer that is cut, as much as was said stays in the chat.)
+        let half = if self.task.phase() == Phase::Thinking { std::mem::take(&mut self.answer) } else { String::new() };
+        self.tells();
         self.task.stop();
         self.clear();
+        self.answer = half;
+        self.tells();
+        self.answer.clear();
     }
 
     /// As when nothing was asked of it yet, with that to tell.
@@ -221,8 +226,8 @@ impl Lumbi {
 
     /// From here on what is said is the order, in place of whatever was going on.
     fn listen(&mut self) {
+        self.chats.reads();
         self.stop();
-        self.field.clear();
         self.ticket = Some(self.task.start(true));
         self.by_voice = true;
         self.says_instead();
@@ -284,34 +289,37 @@ impl Lumbi {
                 self.by_voice = true;
                 if self.live.is_some() { self.sentence(&said, None, apps); return }
                 // (Its name, and what is wanted, in one go.)
-                if self.real && !listening && !self.question() && !self.led() && !matches!(parse(&said), Some(Action::Listen | Action::Stop)) { self.converse(Some(said)); return }
+                if self.real && !listening && !self.question() && !self.led() && !matches!(parse(&said), Some(Action::Listen | Action::Stop)) { self.says(&said); self.converse(Some(said)); return }
+                self.says(&said);
                 match parse(&said) {
                     Some(Action::Listen) => self.listen(),
                     Some(Action::Stop) => {
                         self.stop();
                         self.tail = Some(Instant::now());
                     }
-                    _ => self.order(&said, apps),
+                    _ => self.orders(&said, apps),
                 }
             }
             Heard::Maybe(said) if self.live.is_some() => {
                 if listening { self.answer = say("Did you say this? Press Enter if so.", "¿Has dicho esto? Pulsa Intro si es así.").into(); }
-                self.field.clear();
-                self.field.paste(&said);
+                self.unsure_of(&said);
             }
             Heard::Maybe(said) if listening => {
                 self.rest(say("Did you say this? Press Enter if so.", "¿Has dicho esto? Pulsa Intro si es así."));
-                self.field.clear();
-                self.field.paste(&said);
+                self.unsure_of(&said);
             }
-            Heard::Maybe(said) if self.question() => {
-                self.field.clear();
-                self.field.paste(&said);
-            }
+            Heard::Maybe(said) if self.question() => self.unsure_of(&said),
             Heard::Unclear if listening => self.answer = say("I didn't get that. Say it again.", "No te he entendido. Dilo otra vez.").into(),
             _ => {}
         }
         self.revision += 1;
+    }
+
+    /// It may have been that: it is in the box, for them to say. (In place of what they were typing it would be lost.)
+    fn unsure_of(&mut self, said: &str) {
+        if !self.maybe && !self.field.text().is_empty() { return }
+        self.field.clear();
+        self.maybe = self.field.paste(said);
     }
 
     /// What the bar says beside it while its panel is shut and something goes on: how it is, or an answer of a few words.
@@ -326,20 +334,20 @@ impl Lumbi {
         let phase = self.task.phase();
         // (In a conversation, for each long answer: one that was shut on isn't opened for again.)
         let talks = phase == Phase::Listening && self.live.as_ref().is_some_and(live::Live::untold);
-        phase == Phase::Asking || self.can_go_on() || (!phase.busy() || talks) && (!self.field.text().is_empty() || self.answer.chars().count() > BRIEF)
+        phase == Phase::Asking || self.can_go_on() || (!phase.busy() || talks) && (self.maybe || self.answer.chars().count() > BRIEF)
     }
 
     pub fn tucked(&self) -> bool { self.tucked }
 
     /// The panel is to open on that bar. (On what goes on with it shut, if something does.)
     pub fn open(&mut self, bar: &mut Bar, painter: &Painter) -> Result<()> {
+        self.chats.reads();
         if std::mem::take(&mut self.tucked) {
             (self.owner, self.alone) = (Some(bar.screen.input()), None);
             self.revision += 1;
             return bar.lumbi_panel(self, painter);
         }
         self.quit();
-        self.field.clear();
         self.task = Task::default();
         self.owner = Some(bar.screen.input());
         if self.real {
@@ -352,7 +360,12 @@ impl Lumbi {
     /// At the end of each turn of the loop: the bars show how it is.
     pub fn show(&mut self, bars: &mut [Bar], painter: &Painter, chosen: &Settings) -> Result<()> {
         let enabled = chosen.has(Widget::Lumbi);
-        if std::mem::replace(&mut self.enabled, enabled) && !enabled { pc::forget_apps(); } else if !enabled { return Ok(()) }
+        if std::mem::replace(&mut self.enabled, enabled) && !enabled {
+            pc::forget_apps();
+            self.quit();
+            self.field.clear();
+            self.chats.drops();
+        } else if !enabled { return Ok(()) }
         if self.speaks != chosen.lumbi_mic {
             self.speaks = chosen.lumbi_mic;
             self.revision += 1;
@@ -386,6 +399,7 @@ impl Lumbi {
         if self.copied.take_if(|since| since.elapsed() > COPIED).is_some() { self.revision += 1; }
         if self.real && !lumbak_platform::awake::now() && (self.live.is_some() || self.task.phase().busy()) { self.quit(); }
         self.lives();
+        self.tells();
         if std::mem::take(&mut self.called) && let Some(bar) = first(bars) {
             // (The bar says that it hears: the panel comes when there is something for the person in it.)
             (self.owner, self.alone, self.tucked) = (Some(bar.screen.input()), Some(Instant::now()), bar.opened() != Some(PANEL));
@@ -397,7 +411,7 @@ impl Lumbi {
             if shut && !self.tucked && self.task.phase().busy() && self.task.phase() != Phase::Asking {
                 self.tucked = true;
                 if let Some(live) = &mut self.live { live.shown(); }
-                self.field.clear();
+                self.maybe = false;
                 self.left();
             }
             let over = self.tucked && !self.task.phase().busy() && self.alone.is_some_and(|since| since.elapsed() > ENDS) && !self.needs_panel();
@@ -410,11 +424,8 @@ impl Lumbi {
                 }
             } else if !enabled || shut {
                 self.quit();
-                self.field.clear();
-                (self.owner, self.alone, self.last, self.tucked) = (None, None, None, false);
+                (self.owner, self.alone, self.tucked, self.looks, self.sure, self.maybe, self.taken) = (None, None, false, false, None, false, false);
                 self.task = Task::default();
-                self.looks = None;
-                if !enabled { (self.job, self.past) = (None, Vec::new()); }
             }
         }
         // One that nobody opened by hand goes by itself, unless the pointer is on it.
@@ -453,23 +464,7 @@ impl Lumbi {
 
     /// Its panel opened by itself, and that is a press on it: from here on it is like any other, and has the keyboard.
     pub fn takes_keys(&mut self, e: &Event, bar: &Bar) -> bool {
-        matches!(*e, Event::Press(_, x, y) if self.owner == Some(bar.screen.input()) && matches!(bar.hit(x, y), Some(Hit::Lumbi(_)))) && self.alone.take().is_some()
-    }
-
-    /// The last jobs, looked at or forgotten. (Never over a question, that has to be seen.)
-    fn turns_past(&mut self, key: Button) {
-        self.looks = match (key, self.looks) {
-            _ if self.task.phase() == Phase::Asking => None,
-            (Button::Past, None) => Some(None),
-            (Button::Job(id), Some(open)) if open != Some(id) => Some(Some(id)),
-            (Button::Job(_), _) => Some(None),
-            _ => None,
-        };
-        if key == Button::Forget {
-            self.past.clear();
-            self.job.take_if(|job| job.end.is_some());
-        }
-        self.revision += 1;
+        matches!(*e, Event::Press(_, x, y) if self.owner == Some(bar.screen.input()) && matches!(bar.hit(x, y), Some(Hit::Lumbi(_)))) && { self.taken = false; self.alone.take().is_some() }
     }
 
     /// On a worker, whose word is heard only while it is waited for.
@@ -483,6 +478,7 @@ impl Lumbi {
 
     fn finish(&mut self, done: Done) {
         if let Some(ticket) = &self.ticket { self.task.finish(ticket, done == Done::Yes); }
+        if self.mind.is_some() { self.ended = Some(Instant::now()); }
         self.clear();
         self.answer = match done {
             Done::Yes => String::new(),
@@ -518,8 +514,6 @@ impl Lumbi {
         let (words, part) = self.called_so(&tool);
         if let Some(job) = &mut self.job { job.begins(&words, part, asks); }
         self.doing = if asks { None } else { Some(format!("{words}…")) };
-        // (What it asks is seen, whatever was being looked at.)
-        if asks { self.looks = None; }
         self.words = words;
         (self.action, self.ticket) = (Some(tool), Some(t));
         self.revision += 1;
@@ -531,12 +525,21 @@ impl Lumbi {
         let typed = self.field.text().to_string();
         self.by_voice = self.live.is_some();
         self.field.clear();
+        self.maybe = false;
+        self.at_hand();
+        self.says(&typed);
         if self.writes(&typed) { self.revision += 1; return }
-        self.order(&typed, apps);
+        self.orders(&typed, apps);
     }
 
-    /// That is the order from now on, in place of whatever was going on.
+    #[cfg(test)]
     fn order(&mut self, said: &str, apps: &Apps) {
+        self.says(said);
+        self.orders(said, apps);
+    }
+
+    /// That, which the person has said, is the order from now on, in place of whatever was going on.
+    fn orders(&mut self, said: &str, apps: &Apps) {
         let order = parse(said);
         // (Whatever it is, but a stop: it asked, and that is the answer.)
         if self.question() && !matches!(order, Some(Action::Stop | Action::Listen)) {
@@ -547,7 +550,6 @@ impl Lumbi {
         // (Said in the middle of a job, it is more of it, or a change.)
         if self.led() && !matches!(order, Some(Action::Stop | Action::Listen)) { self.adds(said, apps); return }
         self.stop();
-        self.looks = None;
         if matches!(order, Some(Action::Stop | Action::Listen)) { return }
         if order == Some(Action::Help) {
             let thinks = self.chosen.as_ref().map(|c| c.0.name());
@@ -568,7 +570,7 @@ impl Lumbi {
 
     fn takes(&mut self, said: &str) {
         self.ticket = Some(self.task.start(false));
-        self.shelve();
+        (self.looks, self.tries) = (false, 0);
         self.numbered += 1;
         self.job = Some(Job::new(self.numbered, said));
         self.said = said.into();
@@ -665,8 +667,9 @@ impl Lumbi {
             }
             Event::Key(_, 0x1b) if self.task.phase().busy() || self.mind.is_some() || self.live.is_some() => self.quit(),
             // (What it opens or uses takes the keyboard from here: that isn't somebody who left.)
-            Event::Away(_) if self.mind.is_some() => self.left(),
+            Event::Away(_) => return self.away(),
             Event::Press(_, x, y) => {
+                self.at_hand();
                 let on = matches!(bar.hit(x, y), Some(Hit::Lumbi(Button::Approve))) && by_hand();
                 // (In a conversation another key was there until the question came: that click isn't for it.)
                 self.pressed = self.ticket.clone().filter(|_| on && self.live.as_ref().is_none_or(live::Live::read));
@@ -701,7 +704,7 @@ impl Lumbi {
                 Some(Hit::Lumbi(Button::Continue)) => if by_hand() { self.resume(apps); },
                 Some(Hit::Lumbi(Button::Copy)) => self.copies(true),
                 Some(Hit::Lumbi(Button::Wake)) => self.turn(),
-                Some(Hit::Lumbi(key @ (Button::Past | Button::Job(_) | Button::Forget))) => self.turns_past(key),
+                Some(Hit::Lumbi(key @ (Button::Steps(_) | Button::New | Button::Chats | Button::Chat(_) | Button::Delete(_)))) => self.turns_chats(key),
                 Some(Hit::Lumbi(Button::Field)) => {}
                 _ => return false,
             }
@@ -783,23 +786,26 @@ impl Lumbi {
         use mind::played;
         match second {
             1 => _ = self.field.paste("volume 40"),
-            2 => { self.fresh(); self.field.clear(); self.propose(Tool::Local(Action::Volume(Level::Set(40)))); }
+            2 => { self.fresh("volume 40"); self.field.clear(); self.propose(Tool::Local(Action::Volume(Level::Set(40)))); }
             3 => self.finish(Done::Yes),
             4 => { self.listen(); self.hears = true; }
-            5 => { self.fresh(); self.hears = false; }
+            5 => { self.fresh(say("next song", "siguiente canción")); self.hears = false; }
             6 => self.propose(Tool::Local(Action::Next)),
             7 | 24 => self.stop(),
-            8 => { self.fresh(); self.propose(Tool::Local(Action::App(App::Close, "Paint".into()))); }
+            8 => { self.fresh(say("close Paint", "cierra Paint")); self.propose(Tool::Local(Action::App(App::Close, "Paint".into()))); }
             // Another order in place of the one it asked about, for the model.
-            10 => { self.fresh(); self.minds("", None); }
-            _ => return played(self, second),
+            10 => { self.fresh(say("look for flights to Rome", "busca vuelos a Roma")); self.minds("", None); }
+            _ => played(self, second),
         }
+        self.tells();
         self.revision += 1;
     }
 
-    fn fresh(&mut self) {
+    /// Somebody made up asks for that.
+    fn fresh(&mut self, said: &str) {
+        self.says(said);
         self.stop();
-        self.ticket = Some(self.task.start(false));
+        self.takes(said);
     }
 }
 
@@ -855,6 +861,7 @@ mod tests {
         assert!(l.task.phase() == Phase::Idle && l.field.text() == "cierra paint" && !l.answer.is_empty(), "it isn't done until Enter");
         // (With nobody listening, what isn't sure is nothing.)
         l.field.clear();
+        l.maybe = false;
         l.heard(Heard::Maybe("cierra paint".into()), &apps);
         assert!(l.field.text().is_empty());
         l.heard(Heard::Order("cierra paint".into()), &apps);

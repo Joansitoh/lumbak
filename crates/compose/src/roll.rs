@@ -1,6 +1,6 @@
 //! A list longer than its place: a window that cuts what is out of it, and the strips that roll behind it.
 //! Windows moves a strip; nothing is painted for it.
-use crate::glass::move_all;
+use crate::glass::{Swing, move_all};
 use crate::{Painter, Shape, Surface, effect, fill};
 use lumbak_core::spring::Motion;
 use std::cell::{Cell, RefCell};
@@ -90,10 +90,11 @@ impl View {
 
     /// `roll`, the strip that is there now, is `long` px and `shown` of them show: past an end where there is more of it, it fades in the last
     /// `soft` px. How much is how far it has rolled, up to all of it, so the fade comes and goes with the strip and nothing of ours
-    /// runs for it. It costs nothing until something is longer than its place.
+    /// runs for it. It costs nothing until something is longer than its place. (One that is shorter and stands at the foot is rolled to less than
+    /// nothing, and doesn't fade either.)
     pub fn fades(&self, roll: &Roll, long: f32, shown: f32, soft: f32) -> Result<()> {
-        let most = (long - shown).max(0.0);
-        if most == 0.0 && self.fade.borrow().is_none() {
+        let most = long - shown;
+        if most <= 0.0 && self.fade.borrow().is_none() {
             return Ok(());
         }
         let mut fade = self.fade.borrow_mut();
@@ -223,6 +224,15 @@ impl Roll {
         spring.SetFinalValue(&PropertyValue::CreateSingle(-down)?.cast::<IReference<f32>>()?)?;
         spring.SetDampingRatio(1.0)?;
         spring.SetPeriod(TimeSpan { Duration: 450_000 })?;
+        self.visual.StartAnimation(self.way(), &spring)
+    }
+
+    /// The same as `swing` says: that of what moves on it at once.
+    pub fn go_as(&self, down: f32, swing: Swing) -> Result<()> {
+        self.to.set(down);
+        let mut motion = self.way_to.get();
+        let spring = swing.spring(&self.visual.Compositor()?, &mut motion, down, -1.0)?;
+        self.way_to.set(motion);
         self.visual.StartAnimation(self.way(), &spring)
     }
 
