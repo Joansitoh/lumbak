@@ -221,6 +221,26 @@ pub fn bring(chosen: &Settings, pins: &mut State, keep: Option<&Path>) -> Option
 mod tests {
     use super::*;
 
+    /// All but the dialog and the pages it opens: what this run and the one before wrote is in the file, and nobody's folder.
+    #[test]
+    fn a_report_is_written() {
+        let dir = std::env::temp_dir().join(format!("lumbak-report-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("last.log"), format!("this run, in {}\\a", home())).unwrap();
+        std::fs::write(dir.join("before.log"), b"panicked at bar.rs:12 \xC3").unwrap();
+        let file = dir.join("report.txt");
+        report(HWND::default(), &Settings { corners: 7, ..Settings::default() }, &dir, Some(file.clone()));
+        let from = std::time::Instant::now();
+        while ASKING.load(Relaxed) || !file.exists() {
+            assert!(from.elapsed().as_secs() < 20, "it wasn't written");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let said = std::fs::read_to_string(&file).unwrap();
+        let there = ["Windows: 10.0.", "Used by lumbak: ", "corners = 7", "this run", "panicked at bar.rs:12"];
+        assert!(there.iter().all(|s| said.contains(s)) && (home().is_empty() || !said.to_lowercase().contains(&home().to_lowercase())), "{said}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// All but the dialogs: a file that is written, one that comes, and back. Nothing is asked of Windows.
     #[test]
     fn a_configuration_comes_and_goes_back() {

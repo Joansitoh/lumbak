@@ -5,11 +5,11 @@ use crate::{Painter, Shape, Surface, effect, fill};
 use lumbak_core::spring::Motion;
 use std::cell::{Cell, RefCell};
 use std::time::Instant;
-use windows::Foundation::{IReference, PropertyValue, TimeSpan};
+use windows::Foundation::TimeSpan;
 use crate::rise::slowly;
 use windows::UI::Color;
 use windows::UI::Composition::{CompositionGraphicsDevice, CompositionPropertySet, CompositionStretch, CompositionSurfaceBrush, Compositor, InsetClip, LayerVisual, SpriteVisual, Visual};
-use windows::core::{HSTRING, Interface, Param, Result, h};
+use windows::core::{HSTRING, Param, Result, h};
 use windows_numerics::{Vector2, Vector3};
 
 /// The place: what is held in it shows only within its size.
@@ -220,10 +220,7 @@ impl Roll {
         let mut motion = self.way_to.get();
         motion.go(Instant::now(), down, 1.0, 0.045);
         self.way_to.set(motion);
-        let spring = self.visual.Compositor()?.CreateSpringScalarAnimation()?;
-        spring.SetFinalValue(&PropertyValue::CreateSingle(-down)?.cast::<IReference<f32>>()?)?;
-        spring.SetDampingRatio(1.0)?;
-        spring.SetPeriod(TimeSpan { Duration: 450_000 })?;
+        let spring = crate::sprung(&self.visual.Compositor()?, None, -down, (1.0, 0.045))?;
         self.visual.StartAnimation(self.way(), &spring)
     }
 

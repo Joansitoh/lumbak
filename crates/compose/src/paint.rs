@@ -232,10 +232,7 @@ impl Surface {
     // ponytail: `place` while this still runs may be skipped by the compositor (others found:
     // it does not know where an animation left a value). A 1 ms animation instead, if it shows.
     pub fn glide(&self, x: f32) -> Result<()> {
-        let spring = self.visual.Compositor()?.CreateSpringScalarAnimation()?;
-        spring.SetFinalValue(&PropertyValue::CreateSingle(x.round())?.cast::<IReference<f32>>()?)?;
-        spring.SetDampingRatio(0.9)?;
-        spring.SetPeriod(TimeSpan { Duration: 300_000 })?;
+        let spring = crate::sprung(&self.visual.Compositor()?, None, x.round(), (0.9, 0.03))?;
         self.visual.StartAnimation(h!("Offset.X"), &spring)
     }
 
@@ -252,10 +249,7 @@ impl Surface {
             if from == Some(to.round()) {
                 continue;
             }
-            let spring = self.visual.Compositor()?.CreateSpringScalarAnimation()?;
-            spring.SetFinalValue(&PropertyValue::CreateSingle(to.round())?.cast::<IReference<f32>>()?)?;
-            spring.SetDampingRatio(damping)?;
-            spring.SetPeriod(TimeSpan { Duration: (period * 1e7).round() as i64 })?;
+            let spring = crate::sprung(&self.visual.Compositor()?, None, to.round(), (damping, period))?;
             self.visual.StartAnimation(part, &spring)?;
         }
         Ok(())
@@ -386,15 +380,8 @@ impl Surface {
         self.held.set(None);
         self.visual.SetCenterPoint(Vector3::default())?;
         let (damping, period) = swing.feel();
-        let number = |v: f32| PropertyValue::CreateSingle(v)?.cast::<IReference<f32>>();
         for (part, was, to) in [(h!("Offset.X"), from.map(|f| f.0), x.round()), (h!("Offset.Y"), from.map(|f| f.1), y.round()), (h!("Scale.X"), from.map(|f| f.2), scale), (h!("Scale.Y"), from.map(|f| f.2), scale)] {
-            let spring = self.visual.Compositor()?.CreateSpringScalarAnimation()?;
-            if let Some(was) = was {
-                spring.SetInitialValue(&number(was)?)?;
-            }
-            spring.SetFinalValue(&number(to)?)?;
-            spring.SetDampingRatio(damping)?;
-            spring.SetPeriod(TimeSpan { Duration: (period * 1e7).round() as i64 })?;
+            let spring = crate::sprung(&self.visual.Compositor()?, was, to, (damping, period))?;
             self.visual.StartAnimation(part, &spring)?;
         }
         Ok(())

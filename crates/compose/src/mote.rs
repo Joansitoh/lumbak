@@ -2,9 +2,9 @@
 //! leaves one bar for another, a light that opens. (What stays as big as it is painted is a [`Surface`] alone.)
 use crate::{Context, Painter, Surface, Swing};
 use std::cell::Cell;
-use windows::Foundation::{IReference, PropertyValue, TimeSpan};
+use windows::Foundation::TimeSpan;
 use windows::UI::Composition::SpriteVisual;
-use windows::core::{Interface, Result, h};
+use windows::core::{Result, h};
 use windows_numerics::{Vector2, Vector3};
 
 pub struct Mote {
@@ -63,10 +63,7 @@ impl Mote {
                 continue;
             }
             let (damping, period) = swing.feel();
-            let spring = comp.CreateSpringScalarAnimation()?;
-            spring.SetFinalValue(&PropertyValue::CreateSingle(end)?.cast::<IReference<f32>>()?)?;
-            spring.SetDampingRatio(damping)?;
-            spring.SetPeriod(TimeSpan { Duration: (period * 1e7) as i64 })?;
+            let spring = crate::sprung(&comp, None, end, (damping, period))?;
             self.visual().StartAnimation(name, &spring)?;
         }
         Ok(())

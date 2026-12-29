@@ -50,6 +50,7 @@ pub use deck::{Deck, Leaf, Pose};
 pub use flag::{FLAG, flag};
 pub use flight::{Flight, Wall};
 pub use ground::Ground;
+pub(crate) use glass::sprung;
 pub use glass::{Glass, Look, PACKS, Shape, Swing};
 pub use halo::Halo;
 pub use lit::Lit;

@@ -13,7 +13,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::Foundation::{IReference, PropertyValue, TimeSpan};
 use windows::UI::Color;
-use windows::UI::Composition::{CompositionColorSpace, CompositionObject, CompositionPathGeometry, CompositionPropertySet, CompositionSpriteShape, Compositor, ContainerVisual, LayerVisual, ShapeVisual, SpringScalarNaturalMotionAnimation, SpriteVisual, Visual, VisualCollection};
+use windows::UI::Composition::{CompositionAnimation, CompositionColorSpace, CompositionObject, CompositionPathGeometry, CompositionPropertySet, CompositionSpriteShape, Compositor, ContainerVisual, LayerVisual, CubicBezierEasingFunction, ShapeVisual, SpriteVisual, Visual, VisualCollection};
 use windows::core::{HSTRING, Interface, Param, Result, h};
 use windows_numerics::{Vector2, Vector3};
 
@@ -196,9 +196,19 @@ impl Swing {
     /// The compositor's spring that takes `motion` to `end` from where the model says it is, at the
     /// speed it has: a change of mind halfway turns around smoothly. `times` turns the model's numbers
     /// into the compositor's.
-    pub(crate) fn spring(&self, comp: &Compositor, motion: &mut Motion, end: f32, times: f32) -> Result<SpringScalarNaturalMotionAnimation> {
+    pub(crate) fn spring(&self, comp: &Compositor, motion: &mut Motion, end: f32, times: f32) -> Result<CompositionAnimation> {
         let number = |v: f32| PropertyValue::CreateSingle(v * times)?.cast::<IReference<f32>>();
         let from = motion.go(self.now, end, self.damping, self.period);
+        if crate::light() {
+            // (From wherever it is, and over when it is said: a spring has the compositor draw for a good while after it is seen to stop.)
+            let way = comp.CreateScalarKeyFrameAnimation()?;
+            way.InsertKeyFrameWithEasingFunction(1.0, end * times, &soft(comp)?)?;
+            way.SetDuration(TimeSpan { Duration: TURNS.1 * 10_000 })?;
+            if !self.wait.is_zero() {
+                way.SetDelayTime((self.wait / 3).into())?;
+            }
+            return way.cast();
+        }
         let spring = comp.CreateSpringScalarAnimation()?;
         spring.SetInitialValue(&number(from.from)?)?;
         spring.SetInitialVelocity(from.velocity * times)?;
@@ -208,8 +218,36 @@ impl Swing {
         if !self.wait.is_zero() {
             spring.SetDelayTime(self.wait.into())?;
         }
-        Ok(spring)
+        spring.cast()
     }
+}
+
+/// The compositor's spring to `to` from there, or from wherever it is found, with that damping and that period in s. Moving
+/// lightly, a way that ends when it is said.
+pub(crate) fn sprung(comp: &Compositor, from: Option<f32>, to: f32, (damping, period): (f32, f32)) -> Result<CompositionAnimation> {
+    if crate::light() {
+        let way = comp.CreateScalarKeyFrameAnimation()?;
+        if let Some(from) = from {
+            way.InsertKeyFrame(0.0, from)?;
+        }
+        way.InsertKeyFrameWithEasingFunction(1.0, to, &soft(comp)?)?;
+        way.SetDuration(TimeSpan { Duration: TURNS.1 * 10_000 })?;
+        return way.cast();
+    }
+    let number = |v: f32| PropertyValue::CreateSingle(v)?.cast::<IReference<f32>>();
+    let spring = comp.CreateSpringScalarAnimation()?;
+    if let Some(from) = from {
+        spring.SetInitialValue(&number(from)?)?;
+    }
+    spring.SetFinalValue(&number(to)?)?;
+    spring.SetDampingRatio(damping)?;
+    spring.SetPeriod(TimeSpan { Duration: (period * 1e7).round() as i64 })?;
+    spring.cast()
+}
+
+/// Fast at first, and slower as it gets there.
+fn soft(comp: &Compositor) -> Result<CubicBezierEasingFunction> {
+    comp.CreateCubicBezierEasingFunction(Vector2 { X: 0.1, Y: 0.9 }, Vector2 { X: 0.2, Y: 1.0 })
 }
 
 /// A colour goes to another, in a moment.
@@ -556,7 +594,7 @@ impl Glass {
             Edge::Left => Shape { x: to.x - by, ..to },
             Edge::Right => Shape { x: to.x + by, ..to },
         };
-        let ease = self.comp.CreateCubicBezierEasingFunction(Vector2 { X: 0.1, Y: 0.9 }, Vector2 { X: 0.2, Y: 1.0 })?;
+        let ease = soft(&self.comp)?;
         for (i, ((name, end), (_, start))) in to.numbers().into_iter().zip(from.numbers()).enumerate() {
             let way = self.comp.CreateScalarKeyFrameAnimation()?;
             way.InsertKeyFrame(0.0, start)?;

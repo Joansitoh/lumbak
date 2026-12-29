@@ -6,7 +6,7 @@ use lumbak_core::gesture::{Gesture, Key};
 use lumbak_core::spring::Spring;
 use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
-use windows::Foundation::{IReference, PropertyValue, TimeSpan};
+use windows::Foundation::TimeSpan;
 use windows::UI::Color;
 use windows::UI::Composition::{AnimationDelayBehavior, AnimationIterationBehavior, CompositionEasingFunction, CompositionStrokeCap, Compositor, ContainerVisual, KeyFrameAnimation};
 use windows::core::{HSTRING, Interface, Result, h};
@@ -173,10 +173,7 @@ impl Puppet {
         let goes = to.map_or([was[0], was[1], 0.0], |(x, y)| [x, y, 1.0]);
         self.gaze.set(goes);
         for (n, name) in [h!("Offset.X"), h!("Offset.Y"), h!("Offset.Z")].into_iter().enumerate().filter(|(n, _)| goes[*n] != was[*n]) {
-            let spring = self.bearer.Compositor()?.CreateSpringScalarAnimation()?;
-            spring.SetFinalValue(&PropertyValue::CreateSingle(goes[n])?.cast::<IReference<f32>>()?)?;
-            spring.SetDampingRatio(0.95)?;
-            spring.SetPeriod(TimeSpan { Duration: 600_000 })?;
+            let spring = crate::sprung(&self.bearer.Compositor()?, None, goes[n], (0.95, 0.06))?;
             self.aim.StartAnimation(name, &spring)?;
         }
         Ok(())

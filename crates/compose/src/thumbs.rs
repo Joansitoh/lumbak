@@ -8,13 +8,12 @@
 //! a DirectComposition device too. Where either is missing, [`Thumb::new`] fails and there is no
 //! picture; the rest of the program works the same.
 use crate::glass::{DAMPING, PERIOD};
-use crate::{Engine, Screen, Shape};
+use crate::{Engine, Screen, Shape, Swing};
 use lumbak_core::spring::Motion;
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
-use std::time::Instant;
 use windows::Foundation::Metadata::ApiInformation;
-use windows::Foundation::{IReference, PropertyValue, TimeSpan};
+use windows::Foundation::TimeSpan;
 use windows::UI::Composition::{CompositionObject, CompositionPropertySet, Compositor, ContainerVisual, Visual};
 use windows::Win32::Foundation::{E_FAIL, E_NOTIMPL, HWND, RECT};
 use windows::Win32::Graphics::Dwm::*;
@@ -253,19 +252,12 @@ impl Thumb {
             self.print((to.w, to.h))?;
         }
         self.to.set(to);
-        let now = Instant::now();
-        let number = |v: f32| PropertyValue::CreateSingle(v)?.cast::<IReference<f32>>();
+        let swing = Swing::new(DAMPING, PERIOD);
         for (i, ((name, end), (_, before))) in to.numbers().into_iter().zip(was.numbers()).enumerate() {
             if end == before {
                 continue; // it goes there already
             }
-            let from = self.moves.borrow_mut()[i].go(now, end, DAMPING, PERIOD);
-            let spring = self.comp.CreateSpringScalarAnimation()?;
-            spring.SetInitialValue(&number(from.from)?)?;
-            spring.SetInitialVelocity(from.velocity)?;
-            spring.SetFinalValue(&number(end)?)?;
-            spring.SetDampingRatio(DAMPING)?;
-            spring.SetPeriod(TimeSpan { Duration: (PERIOD * 1e7) as i64 })?;
+            let spring = swing.spring(&self.comp, &mut self.moves.borrow_mut()[i], end, 1.0)?;
             self.props.StartAnimation(&HSTRING::from(name), &spring)?;
         }
         Ok(())

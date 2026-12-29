@@ -5,7 +5,7 @@ use crate::coat::{self, Coat, pour};
 use crate::glass::Swing;
 use crate::{Painter, Shape, Tint};
 use std::cell::Cell;
-use windows::Foundation::{IReference, PropertyValue, TimeSpan};
+use windows::Foundation::TimeSpan;
 use windows::UI::Color;
 use windows::UI::Composition::{AnimationIterationBehavior, CompositionColorBrush, CompositionGradientBrush, CompositionMappingMode, CompositionObject, CompositionPropertySet, CompositionSpriteShape, Compositor, ShapeVisual, SpriteVisual};
 use windows::Win32::UI::WindowsAndMessaging::GetCaretBlinkTime;
@@ -138,10 +138,7 @@ impl Plate {
                 continue;
             }
             // From wherever it is now: a spring with no start takes the value it finds.
-            let spring = self.comp.CreateSpringScalarAnimation()?;
-            spring.SetFinalValue(&PropertyValue::CreateSingle(end)?.cast::<IReference<f32>>()?)?;
-            spring.SetDampingRatio(damping)?;
-            spring.SetPeriod(TimeSpan { Duration: (period * 1e7).round() as i64 })?;
+            let spring = crate::sprung(&self.comp, None, end, (damping, period))?;
             self.props.StartAnimation(&HSTRING::from(name), &spring)?;
         }
         Ok(())

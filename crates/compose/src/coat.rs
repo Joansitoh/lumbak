@@ -6,7 +6,7 @@
 //! corner is painted, once, and it is stretched to any size.
 use crate::{Painter, Shape, Surface, fill};
 use std::cell::Cell;
-use windows::Foundation::{IReference, PropertyValue, TimeSpan};
+use windows::Foundation::TimeSpan;
 use windows::UI::Color;
 use windows::UI::Composition::{CompositionBrush, CompositionColorBrush, CompositionColorGradientStop, CompositionMappingMode, CompositionNineGridBrush, CompositionObject, CompositionPropertySet, CompositionRoundedRectangleGeometry, CompositionSpriteShape, CompositionStretch, Compositor, ContainerVisual, ShapeVisual, SpriteVisual};
 use windows::core::{HSTRING, Interface, Result, h};
@@ -258,10 +258,7 @@ impl Glow {
 
     /// The pointer is `on` px from the button's left: the light goes there.
     pub fn follow(&self, on: f32) -> Result<()> {
-        let spring = self.comp.CreateSpringScalarAnimation()?;
-        spring.SetFinalValue(&PropertyValue::CreateSingle(on - self.wide.get() / 2.0)?.cast::<IReference<f32>>()?)?;
-        spring.SetDampingRatio(1.0)?;
-        spring.SetPeriod(TimeSpan { Duration: 250_000 })?;
+        let spring = crate::sprung(&self.comp, None, on - self.wide.get() / 2.0, (1.0, 0.025))?;
         self.light.StartAnimation(h!("Offset.X"), &spring)
     }
 
