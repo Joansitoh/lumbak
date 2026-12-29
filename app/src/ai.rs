@@ -1,7 +1,8 @@
 //! What is left of the plans of the user's AI programs, as the bar's widget tells it: when each provider is asked, and what
 //! it last said. They are asked one after another by one thread, which ends when nobody is left to ask
 //! (`lumbak_platform::ai`): when the widget or the provider comes on, when the panel opens and the numbers are old, and every
-//! five minutes (Claude, whose program is run for it, every fifteen), by the clock's own minute. With the widget off there is
+//! five minutes (Claude, whose program is run for it, every fifteen; an Antigravity signed in to from here is never asked sooner
+//! than those five, for the same), by the clock's own minute. With the widget off there is
 //! nothing here: no thread, no timer; and of a provider the user hasn't added nothing is read nor asked.
 //!
 //! **What is asked opens the user's accounts**, so a run that is tried (`--trial`, any `--fake-…`) never asks: its numbers
@@ -11,7 +12,7 @@ use lumbak_compose::{Level, PAINTS, Painter, Result};
 use lumbak_core::ai::{Account, Ai, Fail, Limit, MONTH, SESSION, Unit, Usage, WEEK, tail};
 use lumbak_core::settings::{AiShows, Settings, ValueLook, Widget};
 use lumbak_platform::ai::{self as asked, now};
-use lumbak_platform::claude::{self, Ended, Program, Stop};
+use lumbak_platform::claude::{Ended, Program, Stop};
 use lumbak_platform::{awake, vault};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -40,11 +41,12 @@ static ANSWERS: Mutex<Vec<(Ai, Usage)>> = Mutex::new(Vec::new());
 static LINE: Mutex<(Option<Ai>, VecDeque<Ai>)> = Mutex::new((None, VecDeque::new()));
 /// What is known of each one's sign-in or key, for the settings.
 static KNOWN: Mutex<Vec<(Ai, Known)>> = Mutex::new(Vec::new());
-/// Claude Code on this PC, once somebody has looked.
-static PROGRAM: Mutex<Option<Program>> = Mutex::new(None);
-/// The sign-in to one of Claude's accounts that is going on, or the last there was.
+/// Claude Code on this PC, and Antigravity's command line, once somebody has looked.
+static CLAUDE: Mutex<Option<Program>> = Mutex::new(None);
+static AGY: Mutex<Option<Program>> = Mutex::new(None);
+/// The sign-in to one of lumbak's accounts that is going on, or the last there was.
 static SIGN: Mutex<Option<Sign>> = Mutex::new(None);
-/// The accounts of Claude's that are being signed out, and those somebody has just signed in to.
+/// The accounts of lumbak's that are being signed out, and those somebody has just signed in to.
 static LEAVING: Mutex<Vec<Ai>> = Mutex::new(Vec::new());
 static ANEW: Mutex<Vec<Ai>> = Mutex::new(Vec::new());
 /// Something of that is other since the loop last took notice.
@@ -82,14 +84,17 @@ fn learn(ai: Ai, account: Account, fail: Option<Fail>) {
     OTHERS.store(true, Relaxed);
 }
 
-/// Claude Code, as [`look`] last found it, asked about one of Claude's accounts. Nothing: nobody has looked yet.
-pub fn program() -> Option<Program> {
-    held(&PROGRAM).clone()
+/// The program that signs in to that provider's accounts, as [`look`] last found it, asked about one of them. Nothing: nobody has
+/// looked yet.
+pub fn program(ai: Ai) -> Option<Program> {
+    held(slot(ai)).clone()
 }
 
-fn learn_program() {
-    let is = if REAL.load(Relaxed) { claude::program() } else { Program::Ready("2.1.355".into()) };
-    if held(&PROGRAM).replace(is.clone()) != Some(is) {
+fn slot(ai: Ai) -> &'static Mutex<Option<Program>> { if ai.is_claude() { &CLAUDE } else { &AGY } }
+
+fn learn_program(ai: Ai) {
+    let is = if REAL.load(Relaxed) { asked::program(ai) } else { Program::Ready("2.1.355".into()) };
+    if held(slot(ai)).replace(is.clone()) != Some(is) {
         OTHERS.store(true, Relaxed);
     }
 }
@@ -99,9 +104,12 @@ pub fn look(who: Vec<Ai>, tell: fn()) {
     std::thread::spawn(move || {
         // (Claude's program is asked, and may take its time: what is known of the others is told before.)
         let (claudes, others): (Vec<Ai>, Vec<Ai>) = who.into_iter().partition(|ai| ai.is_claude());
+        if let Some(ai) = others.iter().find(|ai| ai.signs_in()) {
+            learn_program(*ai);
+        }
         look_at(others, tell);
         if !claudes.is_empty() {
-            learn_program();
+            learn_program(Ai::CLAUDE);
             look_at(claudes, tell);
         }
     });
@@ -114,7 +122,7 @@ fn look_at(who: Vec<Ai>, tell: fn()) {
             _ if REAL.load(Relaxed) => asked::signed(ai),
             Some(_) => continue,
             // (Made up: every other app is signed in, and there are no keys.)
-            None if ai.by_key() || ai.place() % 2 == 0 => (Account::default(), Some(Fail::SignedOut)),
+            None if ai.by_key() || !ai.is_claude() && ai.place() % 2 == 0 => (Account::default(), Some(Fail::SignedOut)),
             None => (someone(ai), None),
         };
         // The sign-in is as good as it was: what its provider said of it still goes.
@@ -137,13 +145,13 @@ pub fn keep(ai: Ai, key: &str) -> bool {
     true
 }
 
-/// It isn't one of the user's any more: the key they gave goes with it, or the sign-in they made from here. (Claude Code's own
+/// It isn't one of the user's any more: the key they gave goes with it, or the sign-in they made from here. (A program's own
 /// stays: it isn't lumbak's.)
 pub fn forget(ai: Ai) {
     if REAL.load(Relaxed) && ai.by_key() && vault::forget(&ai.id()).is_err() {
         eprintln!("lumbak: Windows' vault kept the key of {}", ai.source().id);
     }
-    if ai.is_claude() && ai.number() > 1 {
+    if ai.ours() {
         let going = going().filter(|sign| sign.0 == ai).map(|sign| sign.1);
         if let Some(stop) = &going {
             stop.stop();
@@ -155,8 +163,8 @@ pub fn forget(ai: Ai) {
                 while going.as_ref().is_some_and(|was| self::going().is_some_and(|now| Arc::ptr_eq(was, &now.1))) {
                     std::thread::sleep(MOMENT);
                 }
-                if !claude::sign_out(ai.number()) {
-                    eprintln!("lumbak: the folder of an account of Claude's couldn't be deleted");
+                if !asked::sign_out(ai) {
+                    eprintln!("lumbak: the folder of an account of {}'s couldn't be deleted", ai.source().name);
                 }
                 let mut leaving = held(&LEAVING);
                 if let Some(at) = leaving.iter().position(|a| *a == ai) {
@@ -168,15 +176,19 @@ pub fn forget(ai: Ai) {
     held(&KNOWN).retain(|k| k.0 != ai);
 }
 
-// ---- Signing in to one of Claude's accounts, from the settings
+// ---- Signing in to one of Claude's accounts or of Antigravity's, from the settings
 
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// How that goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Signing {
-    /// It is the user's turn, in their browser.
+    /// It is the user's turn, in their browser. (Of one whose page gives a code, that page is still to come.)
     Open,
+    /// The page is there, and the code it gives is waited for ([`give`]).
+    Code,
+    /// It was given.
+    Checks,
     /// Somebody is in: `known` says who.
     In,
     Not(Ended),
@@ -190,9 +202,22 @@ struct Sign {
     stop: Arc<Stop>,
 }
 
+impl Signing {
+    /// Nothing has come of it yet.
+    pub fn goes(self) -> bool { matches!(self, Signing::Open | Signing::Code | Signing::Checks) }
+}
+
 /// The one that is going on, and what ends it.
 fn going() -> Option<(Ai, Arc<Stop>)> {
-    held(&SIGN).as_ref().filter(|sign| sign.how == Signing::Open).map(|sign| (sign.ai, sign.stop.clone()))
+    held(&SIGN).as_ref().filter(|sign| sign.how.goes()).map(|sign| (sign.ai, sign.stop.clone()))
+}
+
+/// The code its page gave, for the sign-in that waits for one: it is handed over once, and kept nowhere.
+pub fn give(code: &str) {
+    let mut sign = held(&SIGN);
+    if let Some(sign) = sign.as_mut().filter(|sign| sign.how == Signing::Code) && (!REAL.load(Relaxed) || sign.stop.give(code)) {
+        sign.how = Signing::Checks;
+    }
 }
 
 /// The sign-in that is going on, or how the last one ended, until [`signed_in`] or [`over`].
@@ -209,7 +234,7 @@ pub fn signs_as() -> String {
 /// going on or isn't added yet, or that one isn't for lumbak to sign in to.
 pub fn sign_in(ai: Ai, name: &str, tell: fn()) -> bool {
     let mut sign = held(&SIGN);
-    if !ai.is_claude() || ai.number() == 1 || sign.as_ref().is_some_and(|sign| !matches!(sign.how, Signing::Not(_))) {
+    if !ai.ours() || sign.as_ref().is_some_and(|sign| !matches!(sign.how, Signing::Not(_))) {
         return false;
     }
     let Some(stop) = Stop::new().map(Arc::new) else { return false };
@@ -220,7 +245,14 @@ pub fn sign_in(ai: Ai, name: &str, tell: fn()) -> bool {
         while held(&LEAVING).contains(&ai) {
             std::thread::sleep(MOMENT);
         }
-        let how = match if REAL.load(Relaxed) { claude::sign_in(ai.number(), &stop) } else { pretend_sign_in(ai, &stop) } {
+        let opened = || {
+            if let Some(sign) = held(&SIGN).as_mut() {
+                sign.how = Signing::Code;
+            }
+            OTHERS.store(true, Relaxed);
+            tell();
+        };
+        let how = match if REAL.load(Relaxed) { asked::sign_in(ai, &stop, &opened) } else { pretend_sign_in(ai, &stop, &opened) } {
             Ok(account) => {
                 learn(ai, account, None);
                 held(&ANEW).push(ai);
@@ -257,14 +289,27 @@ fn signed_in(chosen: &mut Settings) -> bool {
     true
 }
 
-/// Where nobody is asked somebody is in after a moment.
-fn pretend_sign_in(ai: Ai, stop: &Stop) -> std::result::Result<Account, Ended> {
-    let until = Instant::now() + PLAYED;
-    while Instant::now() < until && !stop.stopped() {
-        std::thread::sleep(MOMENT);
+/// Where nobody is asked somebody is in after a moment; or, where there is a code to give, once one was.
+fn pretend_sign_in(ai: Ai, stop: &Stop, opened: &dyn Fn()) -> std::result::Result<Account, Ended> {
+    let plays = || {
+        let until = Instant::now() + PLAYED;
+        while Instant::now() < until && !stop.stopped() {
+            std::thread::sleep(MOMENT);
+        }
+    };
+    plays();
+    if !ai.is_claude() && !stop.stopped() {
+        opened();
+        while signing().is_some_and(|sign| sign.1 == Signing::Code) && !stop.stopped() {
+            std::thread::sleep(MOMENT);
+        }
+        plays();
     }
     if stop.stopped() { Err(Ended::Cancelled) } else { Ok(someone(ai)) }
 }
+
+/// A program is run to ask of it.
+fn runs(ai: Ai) -> bool { ai.is_claude() || ai.ours() }
 
 /// What is known of what an account has said.
 #[derive(Default)]
@@ -351,6 +396,7 @@ impl Ais {
 
     /// The settings are these now. (The bars hear of it with the next `came`, at once.)
     pub fn want(&mut self, chosen: &Settings) {
+        asked::lumbis(&chosen.ai_providers);
         let on = if chosen.has(Widget::Ai) { chosen.ai_providers.clone() } else { Vec::new() };
         let was = std::mem::replace(&mut self.on, on);
         held(&LINE).1.retain(|ai| self.on.contains(ai));
@@ -392,8 +438,8 @@ impl Ais {
     /// all. No program is run for somebody who isn't there: that waits for them to be back.
     fn ask(&mut self, mut who: Vec<Ai>) {
         let (Some(ask), tell) = (self.ask, self.tell) else { return };
-        who.retain(|ai| !ai.is_claude() || awake::now());
-        lumbak_core::order::few(&mut who, |ai| (self.failed(*ai).is_some(), ai.is_claude()));
+        who.retain(|ai| !runs(*ai) || awake::now());
+        lumbak_core::order::few(&mut who, |ai| (self.failed(*ai).is_some(), runs(*ai)));
         let mut line = held(&LINE);
         for ai in who {
             if line.0 != Some(ai) && !line.1.contains(&ai) {
@@ -458,7 +504,12 @@ impl Ais {
 
     /// Who can be asked when the user wants it.
     fn soon(&self) -> Vec<Ai> {
-        let old = |ai: &Ai| self.last(*ai) >= if self.failed(*ai) == Some(Fail::Busy) { EVERY } else { SOON };
+        // (An Antigravity of lumbak's is never asked sooner than by itself: its program is run for it.)
+        let old = |ai: &Ai| match self.failed(*ai) {
+            _ if ai.ours() && !ai.is_claude() => self.older(*ai, SOON),
+            Some(Fail::Busy) => self.last(*ai) >= EVERY,
+            _ => self.last(*ai) >= SOON,
+        };
         self.on.iter().copied().filter(old).collect()
     }
 
@@ -624,6 +675,8 @@ fn someone(ai: Ai) -> Account {
     match ai {
         Ai::CLAUDE => account("someone@example.com", "Max"),
         _ if ai.is_claude() => account("another@example.com", "Pro"),
+        // (Whose it is only its program knows.)
+        _ if ai.ours() => Account::default(),
         _ if ai.by_key() => account("…1a2b", ""),
         _ => account("someone@example.com", "Pro"),
     }
@@ -744,16 +797,17 @@ pub fn alone() -> MutexGuard<'static, ()> {
     static ALONE: Mutex<()> = Mutex::new(());
     let alone = held(&ALONE);
     held(&KNOWN).clear();
-    (*held(&PROGRAM), *held(&SIGN)) = (None, None);
+    (*held(&CLAUDE), *held(&AGY), *held(&SIGN)) = (None, None, None);
     alone
 }
 
-/// For the tests of what goes by it: Claude Code is so on this PC, that sign-in is so, and those are signed in.
+/// For the tests of what goes by it: Claude Code and Antigravity's command line are so on this PC, that sign-in is so, and those
+/// are signed in.
 #[cfg(test)]
 pub fn suppose(program: Option<Program>, sign: Option<(Ai, Signing)>, who: &[Ai]) {
     held(&KNOWN).clear();
     who.iter().for_each(|ai| learn(*ai, someone(*ai), None));
-    *held(&PROGRAM) = program;
+    (*held(&CLAUDE), *held(&AGY)) = (program.clone(), program);
     *held(&SIGN) = sign.and_then(|(ai, how)| Some(Sign { ai, name: "Work".into(), how, stop: Arc::new(Stop::new()?) }));
 }
 
@@ -911,6 +965,33 @@ mod tests {
         forget(two);
         assert!(ends() == (two, Signing::Not(Ended::Cancelled)) && known(two).is_none());
         over();
+    }
+
+    /// Its page gives a code, that is waited for and given once. And its program isn't run again before its time, whoever asks.
+    #[test]
+    fn antigravitys_sign_in_waits_for_its_code() {
+        let _alone = alone();
+        REAL.store(false, Relaxed);
+        let two = Ai::of("antigravity:2").unwrap();
+        let until = |how: Signing| while signing().unwrap().1 != how { std::thread::sleep(Duration::from_millis(5)) };
+        assert!(!sign_in(Ai::ANTIGRAVITY, "", || {}) && sign_in(two, "Work", || {}));
+        // (Too soon there is nobody to give it to.)
+        give("made-up");
+        assert_eq!(signing(), Some((two, Signing::Open)));
+        until(Signing::Code);
+        assert!(going().is_some() && known(two).is_none());
+        give("made-up");
+        assert_eq!(signing(), Some((two, Signing::Checks)));
+        until(Signing::In);
+        let mut chosen = Settings { widgets: Vec::new(), ai_providers: Vec::new(), ..Settings::default() };
+        assert!(signed_in(&mut chosen) && chosen.ai_told(two) == "Antigravity Work" && std::mem::take(&mut *held(&ANEW)) == [two]);
+
+        let mut ais = Ais::watch(&mut chosen, false, false, |_| {});
+        ais.on = vec![two];
+        ais.of_mut(two).when = Instant::now().checked_sub(RUN_AGAIN);
+        assert!(ais.soon().is_empty());
+        ais.of_mut(two).when = Instant::now().checked_sub(EVERY);
+        assert_eq!(ais.soon(), [two]);
     }
 
     #[test]

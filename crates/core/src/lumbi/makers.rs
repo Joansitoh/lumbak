@@ -1,6 +1,6 @@
 //! Who can think for Lumbi: the same providers as the AI widget's, each in the way it officially lets others in. One with an
 //! API is asked with the key the person pasted. One that signs in through its own program has that program run, as it is, and
-//! given Lumbi's tools: its sign-in is never read for this.
+//! given Lumbi's tools: of its sign-in only whether there is one is looked at.
 use crate::ai::{Ai, Sign};
 
 /// The three ways APIs are asked.
@@ -98,6 +98,12 @@ impl Maker {
     pub fn local(&self) -> bool { self.like.is_empty() }
 
     pub fn program(&self) -> bool { matches!(self.way, Program(..)) }
+
+    /// The AI widget's whose sign-in is that of this very program, which says whether it is signed in. (Of the rest the widget goes by
+    /// another app's, or by a key: only the program itself knows, when it is asked.)
+    pub fn signs(&self) -> Option<Ai> {
+        self.ai().filter(|_| matches!(self.id, "claude_cli" | "codex_local" | "antigravity" | "gemini" | "grok"))
+    }
 
     /// Where its key is made, if it takes one.
     pub fn page(&self) -> Option<&'static str> {

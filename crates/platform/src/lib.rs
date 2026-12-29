@@ -3,6 +3,7 @@
 
 pub mod admin;
 pub mod ai;
+mod antigravity;
 pub mod autostart;
 pub mod awake;
 pub mod back;

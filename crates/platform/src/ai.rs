@@ -4,10 +4,12 @@
 //!
 //! **Read only.** The sign-ins are other programs' and open the user's accounts: they are read, and never written, moved nor
 //! renewed. What is read goes to the provider's own address for this and nowhere else, neither to a log: what fails is
-//! said by its kind (`Fail`), with nothing of what was read. No program is run to ask, but Claude's (`crate::claude`).
+//! said by its kind (`Fail`), with nothing of what was read. No program is run to ask, but Claude's (`crate::claude`) and, for the
+//! accounts that are signed in to from here, Antigravity's (`crate::antigravity`).
 //!
 //! Everything here blocks: on a thread of its own.
-use crate::{claude, http, vault, vscdb};
+use crate::claude::{Ended, Program, Stop};
+use crate::{antigravity, claude, http, vault, vscdb};
 use lumbak_core::ai::{self, Account, Ai, Call, Fail, Key, Net, Place, Sign, Usage};
 use lumbak_core::json::Json;
 use std::ffi::OsString;
@@ -87,10 +89,48 @@ pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64)
 }
 
+/// Where lumbak keeps the sign-ins that are made from here: before anything else, once.
+pub fn keeps_in(data: &Path) {
+    claude::keeps_in(data);
+    antigravity::keeps_in(data);
+}
+
+/// The program that is run for that provider's accounts, on this PC.
+pub fn program(ai: Ai) -> Program {
+    match ai.is_claude() {
+        true => claude::program(),
+        // (It isn't asked which it is: for that alone it isn't run.)
+        false if antigravity::there() => Program::Ready(String::new()),
+        false => Program::Missing,
+    }
+}
+
+/// Sign in to that account of lumbak's in the user's browser. `opened`: its page gives a code, which is waited for ([`Stop::give`]).
+pub fn sign_in(ai: Ai, stop: &Stop, opened: &dyn Fn()) -> Result<Account, Ended> {
+    match ai.is_claude() {
+        true => claude::sign_in(ai.number(), stop),
+        // (Whose it is only the program knows.)
+        false => antigravity::sign_in(ai.number(), stop, opened).map(|()| Account::default()),
+    }
+}
+
+/// That account of lumbak's is signed out, and its folder is gone. False if something of it is left.
+pub fn sign_out(ai: Ai) -> bool {
+    if ai.is_claude() { claude::sign_out(ai.number()) } else { antigravity::sign_out(ai.number()) }
+}
+
+/// Which of the user's accounts Lumbi goes by, where it can only be one of lumbak's.
+pub fn lumbis(chosen: &[Ai]) {
+    antigravity::lumbis(chosen.iter().find(|ai| ai.ours() && !ai.is_claude()).map(|ai| ai.number()));
+}
+
 /// Whose the sign-in on this PC is, or why there is none to ask with. Nobody is asked.
 pub fn signed(ai: Ai) -> (Account, Option<Fail>) {
     if ai.is_claude() {
         return claude::signed(ai.number());
+    }
+    if ai.ours() {
+        return (Account::default(), antigravity::signed(ai.number()));
     }
     let (account, key) = THIS.sign_in(ai, now());
     (account, key.err())
@@ -100,6 +140,9 @@ pub fn signed(ai: Ai) -> (Account, Option<Fail>) {
 pub fn ask(ai: Ai) -> Usage {
     if ai.is_claude() {
         return claude::ask(ai.number());
+    }
+    if ai.ours() {
+        return antigravity::ask(ai.number());
     }
     THIS.ask(ai, &Net { now: now(), ask: &|call: Call| answered(http::ask(call.url, call.headers, call.body, ANSWER, WITHIN)) })
 }

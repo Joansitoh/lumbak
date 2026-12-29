@@ -643,8 +643,10 @@ mod tests {
             fs::write(file, "").unwrap();
         }
         let sign_in = bench.roots.data.join(r"claude\2");
-        fs::create_dir_all(&sign_in).unwrap();
-        fs::write(sign_in.join("a"), "").unwrap();
+        for sign_in in [&sign_in, &bench.roots.data.join(r"antigravity\2")] {
+            fs::create_dir_all(sign_in).unwrap();
+            fs::write(sign_in.join("a"), "").unwrap();
+        }
         fs::create_dir(bench.roots.data.join(r"claude\empty")).unwrap();
         assert!(bench.remove(false).left.is_empty() && sign_in.join("a").exists());
         fs::write(bench.roots.exe(), "").unwrap();

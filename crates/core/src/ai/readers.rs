@@ -430,16 +430,52 @@ pub fn ask_antigravity(key: &Key, net: &Net) -> Got {
     net.read(&ask("https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary", &project(&load)?)?, antigravity_limits)
 }
 
+/// What its command line says of an account of lumbak's (`usage --json`): the same, by other names.
+pub fn antigravity_usage(said: &str) -> Got {
+    let mut limits = antigravity_limits(At::of(said)?.at(&["command", "data"]), 0)?;
+    bounded(&mut limits);
+    Ok(limits)
+}
+
+/// The page where one signs in, in what its command line has said so far: whole, over https and at Google's own address, or none.
+/// (It is opened in the person's browser, and what a program prints isn't trusted to be only that.)
+pub fn antigravity_page(said: &str) -> Option<String> {
+    let said = plain_text(said);
+    said.match_indices("https://").find_map(|(from, before)| {
+        let rest = &said[from..];
+        // (Whole: something comes after it.)
+        let link = &rest[..rest.find(|c: char| !c.is_ascii_graphic() || matches!(c, '"' | '<' | '>' | '`'))?];
+        // (With a backslash before its path, which a browser takes for a slash, it is none.)
+        let host = link[before.len()..].split(['/', '?', '#']).next()?;
+        (host == "accounts.google.com" && link.len() < 8 << 10).then(|| link.to_string())
+    })
+}
+
+/// Without what a terminal takes for its colours and its links.
+fn plain_text(said: &str) -> String {
+    let (mut out, mut rest) = (String::with_capacity(said.len()), said.chars().peekable());
+    while let Some(c) = rest.next() {
+        match c {
+            '\u{1b}' if rest.next_if_eq(&']').is_some() => while let Some(c) = rest.next() {
+                if c == '\u{7}' || c == '\u{1b}' && rest.next_if_eq(&'\\').is_some() { break }
+            },
+            '\u{1b}' => _ = rest.find(char::is_ascii_alphabetic),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// The five hours and the week that each group of models shares: "Gemini Models", "Claude and GPT models".
 fn antigravity_limits(all: At, _now: i64) -> Got {
     let mut limits = Vec::new();
     for group in all.get("groups").items() {
-        let name = group.get("displayName").text().unwrap_or_default();
+        let name = group.any(&["displayName", "name"]).text().unwrap_or_default();
         let name = name.trim_end_matches(" Models").trim_end_matches(" models").replace(" and ", "/");
         let read = |of: At| {
             // (Its zero is a window that hasn't begun.)
-            let resets = of.get("resetTime").moment().filter(|at| *at > 0);
-            let left = of.get("remainingFraction").number().or_else(|| {
+            let resets = of.any(&["resetTime", "reset_time"]).moment().filter(|at| *at > 0);
+            let left = of.any(&["remainingFraction", "remaining_fraction"]).number().or_else(|| {
                 let left = of.get("remaining");
                 left.any(&["remainingFraction", "value"]).number()
             });
@@ -448,7 +484,7 @@ fn antigravity_limits(all: At, _now: i64) -> Got {
             let (long, model) = match of.get("window").text().as_deref() {
                 Some("5h") => (Some(FIVE_HOURS), name.clone()),
                 Some("weekly") => (Some(WEEK), name.clone()),
-                _ => (None, [name.clone(), of.get("displayName").text().unwrap_or_default()].join(" ").trim().to_string()),
+                _ => (None, [name.clone(), of.any(&["displayName", "name"]).text().unwrap_or_default()].join(" ").trim().to_string()),
             };
             Some(Limit { long, model: Some(model).filter(|model| !model.is_empty()), ..Limit::new(0, used, resets) })
         };
@@ -1269,6 +1305,31 @@ mod tests {
                 {"bucketId": "off", "window": "5h", "disabled": true, "remainingFraction": 1}]}]}"#).unwrap(), NOW).unwrap();
         assert_eq!(limits.iter().map(|l| l.long).collect::<Vec<_>>(), [Some(WEEK), Some(SESSION), Some(WEEK)]);
         is(brief(Ok(limits)), &[("Gemini", 75.0), ("Claude/GPT", 100.0), ("Claude/GPT", 0.0)]);
+    }
+
+    #[test]
+    fn antigravitys_command_line_says_the_same_by_other_names() {
+        let said = |groups: &str| antigravity_usage(&format!(r#"{{"command": {{"name": "usage", "data": {{"groups": {groups}}}}}}}"#));
+        let limits = said(r#"[{"name": "Gemini Models", "buckets": [
+            {"id": "gemini-weekly", "name": "Weekly Limit Remaining", "window": "weekly", "remaining_fraction": 0.9, "reset_time": "1970-01-01T00:00:00Z"},
+            {"id": "gemini-5h", "window": "5h", "reset_time": "2026-11-27T18:00:00Z"}]}]"#).unwrap();
+        assert_eq!(limits.iter().map(|l| (l.long, l.resets.is_some())).collect::<Vec<_>>(), [(Some(SESSION), true), (Some(WEEK), false)]);
+        is(brief(Ok(limits)), &[("Gemini", 100.0), ("Gemini", 10.0)]);
+        assert_eq!([said("[]"), antigravity_usage("{}"), antigravity_usage("Sign in first")], [Err(Fail::Empty), Err(Fail::Empty), Err(Fail::Unexpected)]);
+    }
+
+    #[test]
+    fn only_googles_own_page_is_opened_and_only_whole() {
+        const PAGE: &str = "https://accounts.google.com/o/oauth2/auth?client_id=made-up&state=a%2Fb";
+        let page = |said: &str| antigravity_page(said);
+        for said in [format!("See https://example.com/help\n\u{1b}[94m{PAGE}\u{1b}[0m\nCode: "), format!("\u{1b}]8;;{PAGE}\u{1b}\\{PAGE}\u{1b}]8;;\u{1b}\\\r\n"), format!("\u{1b}]8;;x\u{7}{PAGE} ")] {
+            assert_eq!(page(&said).as_deref(), Some(PAGE));
+        }
+        // Still being printed; and what only looks like it.
+        assert_eq!(page(PAGE), None);
+        for odd in ["https://accounts.google.com.evil.example/a", "https://accounts.google.com@evil.example/a", r"https://accounts.google.com\@evil.example/a", "https://accounts.google.com:8080/a", "https://me@accounts.google.com/a", "http://accounts.google.com/a", "https://ACCOUNTS.evil.example/a", "https://evil.example/https:/accounts.google.com/a"] {
+            assert_eq!(page(&format!("{odd}\n")), None, "{odd}");
+        }
     }
 
     #[test]

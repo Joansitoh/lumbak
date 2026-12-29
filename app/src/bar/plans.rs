@@ -116,7 +116,7 @@ pub fn reason(ai: Ai, fail: Fail) -> String {
     };
     match fail {
         // (The first is the program's own, and the others are signed in to from here.)
-        Fail::SignedOut if ai.number() > 1 => crate::say("Not signed in", "Sin sesión iniciada").to_string(),
+        Fail::SignedOut | Fail::Expired if ai.number() > 1 => crate::say("Not signed in", "Sin sesión iniciada").to_string(),
         Fail::Old => crate::say(format!("Update {app} to see its limits"), format!("Actualiza {app} para ver sus límites")),
         Fail::Expired => crate::say(format!("Sign-in expired: open {app} to renew it"), format!("Sesión caducada: abre {app}")),
         Fail::Rejected | Fail::SignedOut => crate::say(format!("Sign in again in {app}"), format!("Vuelve a iniciar sesión en {app}")),

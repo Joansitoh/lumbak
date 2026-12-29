@@ -2494,8 +2494,8 @@ impl Sheet {
     pub fn offer(&mut self, painter: &Painter, chosen: &Settings, ai: Option<Ai>) -> Result<()> {
         self.doing.offer(ai);
         if let Some(ai) = ai {
-            // (Of Claude it is Claude Code's own that is looked for: there is nobody in another yet.)
-            crate::ai::look(vec![if ai.is_claude() { Ai::CLAUDE } else { ai }], || crate::post(crate::WM_AI));
+            // (Of one that is signed in to from here it is its program's own that is looked for: there is nobody in another yet.)
+            crate::ai::look(vec![if ai.signs_in() { ai.first() } else { ai }], || crate::post(crate::WM_AI));
         }
         self.tell(painter, chosen)?;
         let place = self.body.page.leaf.widgets.iter().find_map(|card| card.place(widgets::BOX));
@@ -2533,8 +2533,9 @@ impl Sheet {
     /// seen.)
     pub fn pasted(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
         let came = PASTED.lock().unwrap_or_else(PoisonError::into_inner).take();
-        let Some((_, text)) = came.filter(|(adding, _)| *adding == self.doing.adding()) else { return Ok(()) };
-        if self.doing.line(chosen).is_some_and(|line| line.paste(&text)) { self.tell(painter, chosen) } else { Ok(()) }
+        // (It may be a key, or a code: it is cleared once it is in its line.)
+        let Some((adding, text)) = came.map(|(adding, text)| (adding, lumbak_core::mail::Secret::new(text))) else { return Ok(()) };
+        if adding == self.doing.adding() && self.doing.line(chosen).is_some_and(|line| line.paste(text.text())) { self.tell(painter, chosen) } else { Ok(()) }
     }
 
     /// What a click on who thinks for Lumbi asked for.
@@ -2543,6 +2544,8 @@ impl Sheet {
         match ask {
             Mind::Open(id) => {
                 self.doing.consider(id);
+                // (What it lacked may be there by now.)
+                if id.is_some() { crate::thinks::look_around(chosen, || crate::post(crate::lumbi::MODELS)); }
                 self.tell(painter, chosen)?;
                 let place = self.body.page.leaf.widgets.iter().find_map(|card| card.place(widgets::BOX));
                 place.map_or(Ok(()), |place| self.bring_in_sight(place))?;
@@ -2569,15 +2572,20 @@ impl Sheet {
         match ask {
             Ask::Accounts => self.look(painter, chosen, Self::ACCOUNTS)?,
             Ask::Offer(ai) => self.offer(painter, chosen, ai)?,
+            Ask::Connect(ai) => {
+                self.look(painter, chosen, Self::ACCOUNTS)?;
+                if let Some(ai) = widgets::to_connect(ai, chosen) { self.offer(painter, chosen, Some(ai))?; }
+            }
             Ask::Page(page) => return Ok(Said::Page(page)),
             Ask::Add => match self.doing.add(chosen) {
                 Some(to) => return Ok(Said::Chosen(to, true)),
                 None => self.tell(painter, chosen)?,
             },
             Ask::Call => return Ok(self.doing.call(chosen).map_or(Said::Nothing, |to| Said::Chosen(to, true))),
-            Ask::Stay | Ask::SignIn | Ask::Cancel | Ask::Line(_) | Ask::Rename(_) => {
+            Ask::Stay | Ask::SignIn | Ask::Give | Ask::Cancel | Ask::Line(_) | Ask::Rename(_) => {
                 match ask {
                     Ask::SignIn => self.doing.sign_in(),
+                    Ask::Give => self.doing.give(),
                     Ask::Cancel => crate::ai::cancel(), // (its end is heard as any other)
                     Ask::Line(name) => self.doing.go_to(name),
                     Ask::Rename(ai) => self.doing.rename(ai, chosen),

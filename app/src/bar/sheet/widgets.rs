@@ -26,6 +26,7 @@ use std::borrow::Cow;
 mod accounts;
 mod hears;
 mod thinks;
+pub(super) use accounts::to_connect;
 pub(super) use thinks::Mind;
 
 /// A card's head, and the square its glyph is in.
@@ -84,13 +85,13 @@ pub(in crate::bar) struct Doing {
     naming: Option<Ai>,
     /// The one that leaves if the user says so again: its key goes with it.
     leaving: Option<Ai>,
-    /// Who may think for Lumbi, whose box is open; and whether what it needs is there already.
-    mind: Option<(&'static lumbak_core::lumbi::Maker, bool)>,
+    /// Who may think for Lumbi, whose box is open.
+    mind: Option<&'static lumbak_core::lumbi::Maker>,
 }
 
 impl Doing {
     pub fn new() -> Doing {
-        Doing { unfolded: None, found: Vec::new(), filter: Field::default(), adding: None, key: Field::long(told_of::KEY), lost: false, name: Field::long(told_of::CALLED), on_name: false, naming: None, leaving: None, mind: None }
+        Doing { unfolded: None, found: Vec::new(), filter: Field::default(), adding: None, key: Field::secret(told_of::KEY), lost: false, name: Field::long(told_of::CALLED), on_name: false, naming: None, leaving: None, mind: None }
     }
 
     /// That card is unfolded from now on, or none, with nothing begun in it.
@@ -111,12 +112,15 @@ impl Doing {
 
     fn lumbi(&mut self, chosen: &Settings) {
         self.unfold(Some(Of::Mind));
-        if chosen.has(Widget::Lumbi) { crate::lumbi::models(chosen); }
+        if chosen.has(Widget::Lumbi) {
+            crate::thinks::look_around(chosen, || crate::post(crate::lumbi::MODELS));
+            crate::lumbi::models(chosen);
+        }
     }
 
     /// The box of that one opens, or the one that was open shuts.
     pub fn offer(&mut self, ai: Option<Ai>) {
-        if self.adding.is_some_and(Ai::is_claude) { crate::ai::over(); }
+        if self.adding.is_some_and(Ai::signs_in) { crate::ai::over(); }
         let Doing { unfolded, found, filter, .. } = std::mem::replace(self, Doing::new());
         *self = Doing { unfolded, found, filter, adding: ai, ..Doing::new() };
     }
@@ -136,8 +140,9 @@ impl Doing {
     pub fn line(&mut self, chosen: &Settings) -> Option<&mut Field> {
         if self.unfolded == Some(Of::Mind) && chosen.has(Widget::Lumbi) {
             return match self.mind {
-                None => Some(&mut self.filter),
-                Some((maker, _)) if maker.page().is_some() => {
+                // (With one that isn't connected there is no list of its models to narrow.)
+                None => (!thinks::lacking(chosen)).then_some(&mut self.filter),
+                Some(maker) if maker.page().is_some() => {
                     self.lost = false;
                     Some(&mut self.key)
                 }
@@ -149,7 +154,7 @@ impl Doing {
             None if self.naming.is_some() => Some(&mut self.name),
             None => Some(&mut self.filter),
             Some(ai) if self.names(ai, chosen) => Some(&mut self.name),
-            Some(ai) if ai.by_key() => {
+            Some(ai) if ai.by_key() || accounts::codes(ai) => {
                 self.lost = false;
                 Some(&mut self.key)
             }
@@ -157,16 +162,17 @@ impl Doing {
         }
     }
 
-    /// The box has all it needs: a key, given now or kept from before. (Of Claude, it is of Claude Code's own account.)
+    /// The box has all it needs: a key, given now or kept from before. (Of one that is signed in to from here, it is of its program's
+    /// own account.)
     fn ready(&self, ai: Ai, chosen: &Settings) -> bool {
-        if ai.is_claude() { return accounts::here(chosen) && !accounts::waits(ai) }
+        if ai.signs_in() { return accounts::here(ai, chosen) && !accounts::waits(ai) }
         !ai.by_key() || told_of::pasted(self.key.text()).is_some() || self.key.text().is_empty() && crate::ai::known(ai).is_some_and(|k| k.fail.is_none())
     }
 
     /// Whose box is open, or whose name is being changed; and whether it is a name that is typed.
     pub(super) fn adding(&self) -> Line {
         let of = self.adding.or(self.naming).map(|ai| (ai.id(), self.on_name || self.naming.is_some()));
-        of.or(self.mind.map(|m| (m.0.id.to_string(), false)))
+        of.or(self.mind.map(|maker| (maker.id.to_string(), false)))
     }
 
     /// What Enter does with it.
@@ -174,7 +180,8 @@ impl Doing {
         match self.adding {
             _ if self.mind.is_some() => Act::Mind(Mind::Use),
             _ if self.naming.is_some() => Act::Ai(Ask::Call),
-            Some(ai) if self.names(ai, chosen) && ai.is_claude() => Act::Ai(Ask::SignIn),
+            Some(ai) if accounts::codes(ai) => Act::Ai(Ask::Give),
+            Some(ai) if self.names(ai, chosen) && ai.signs_in() => Act::Ai(Ask::SignIn),
             _ => Act::Ai(Ask::Add),
         }
     }
@@ -193,10 +200,10 @@ impl Doing {
         Some(to)
     }
 
-    /// The settings with the one whose box is open added, and its key kept, if it can be. (Of Claude, Claude Code's own: another is
-    /// added once somebody is in, by [`crate::ai::Ais::came`].)
+    /// The settings with the one whose box is open added, and its key kept, if it can be. (Of one that is signed in to from here, its
+    /// program's own: another is added once somebody is in, by [`crate::ai::Ais::came`].)
     pub fn add(&mut self, chosen: &Settings) -> Option<Settings> {
-        let ai = self.adding.filter(|ai| self.ready(*ai, chosen)).map(|ai| if ai.is_claude() { Ai::CLAUDE } else { ai })?;
+        let ai = self.adding.filter(|ai| self.ready(*ai, chosen)).map(|ai| if ai.signs_in() { ai.first() } else { ai })?;
         if let Some(key) = told_of::pasted(self.key.text())
             && ai.by_key()
             && !crate::ai::keep(ai, key)
@@ -221,8 +228,11 @@ pub(super) enum Ask {
     /// The box to add that one; or none.
     Offer(Option<Ai>),
     Add,
-    /// In the box of one of Claude's: the user signs in to it in their browser; or no longer.
+    /// The same, for who comes from Lumbi's page to connect that one.
+    Connect(Ai),
+    /// In the box of one that is signed in to from here: the user does it in their browser; gives the code its page gave; or no longer.
     SignIn,
+    Give,
     Cancel,
     /// What is typed goes to the name, or to the key.
     Line(bool),

@@ -211,7 +211,7 @@ pub fn remove(roots: &Roots, found: &Found, data: Option<&[String]>) -> Vec<Step
     }
     if let Some(names) = data {
         steps.extend(names.iter().filter(|name| ours(name)).map(|name| Step::Delete(roots.data.join(name))));
-        steps.extend([Step::SignIns(roots.data.join("claude"))]);
+        steps.extend(["claude", "antigravity"].map(|of| Step::SignIns(roots.data.join(of))));
         let hears = here::folder(&roots.data);
         steps.extend(here::files().map(|name| Step::Delete(hears.join(name))));
         steps.extend([Step::DeleteFolder(hears), Step::DeleteFolder(roots.data.join(LINKS)), Step::DeleteFolder(roots.data.clone())]);

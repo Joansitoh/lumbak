@@ -9,17 +9,18 @@
 //! its makers have several accounts).
 //!
 //! What it says, whose the account is and where its folder is go nowhere but to who asks: not to stderr, nor into a panic. All here
-//! blocks: on a thread of its own.
+//! blocks: on a thread of its own. (How a sign-in is ended, a program heard and a folder deleted is `crate::antigravity`'s too.)
 use crate::ai::now;
 use crate::brain::{self, Halt};
 use crate::install::linked;
 use lumbak_core::ai::{ACCOUNTS, Account, Fail, Got, Usage, claude_desktop, claude_status, claude_usage, claude_version};
+use lumbak_core::mail::Secret;
 use std::ffi::OsStr;
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::windows::{ffi::OsStrExt, io::AsRawHandle, process::CommandExt};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
@@ -34,7 +35,7 @@ use windows::core::{Owned, PWSTR};
 const USAGE: Duration = Duration::from_secs(60);
 const SOON: Duration = Duration::from_secs(10);
 /// And the person, to sign in in their browser.
-const SIGN_IN: Duration = Duration::from_secs(5 * 60);
+pub(crate) const SIGN_IN: Duration = Duration::from_secs(5 * 60);
 /// The most that is heard of what it says; and of what its desktop app writes down.
 const SAID: u64 = 1 << 20;
 const FILE: u64 = 8 << 20;
@@ -52,7 +53,11 @@ pub fn keeps_in(data: &Path) {
 }
 
 fn turn() -> MutexGuard<'static, ()> {
-    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+    turn_of(&TURN)
+}
+
+pub(crate) fn turn_of<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
+    what.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Claude Code on this PC, and which version it is.
@@ -97,18 +102,38 @@ pub enum Ended {
     Cancelled,
     /// By itself, with nobody signed in.
     Closed,
-    /// It couldn't begin: there is no Claude Code, or it is an old one.
+    /// It couldn't begin: there is no such program, or it is an old one.
     Failed,
+    /// The code that was given isn't that of its page.
+    Code,
     /// Nobody signed in in five minutes.
     Late,
 }
 
-/// What ends a sign-in, from any thread.
-pub struct Stop(Halt);
+/// What ends a sign-in, from any thread; and what takes the code its page gives, while it is waited for.
+pub struct Stop(Halt, Mutex<Option<ChildStdin>>);
 
 impl Stop {
     pub fn new() -> Option<Stop> {
-        Halt::new().ok().map(Stop)
+        Some(Stop(Halt::new().ok()?, Mutex::new(None)))
+    }
+
+    /// The code is handed to the program, and nothing of it is left here. False: nobody waits for one.
+    pub fn give(&self, code: &str) -> bool {
+        let line = Secret::new([code, "\n"].concat());
+        turn_of(&self.1).as_mut().is_some_and(|to| to.write_all(line.text().as_bytes()).and_then(|()| to.flush()).is_ok())
+    }
+
+    pub(crate) fn halt(&self) -> &Halt {
+        &self.0
+    }
+
+    pub(crate) fn takes(&self, to: Option<ChildStdin>) {
+        *turn_of(&self.1) = to;
+    }
+
+    pub(crate) fn done(&self) {
+        self.takes(None);
     }
 
     pub fn stopped(&self) -> bool {
@@ -275,7 +300,7 @@ fn theirs(name: &OsStr, first: bool) -> bool {
 
 /// All that a program says until it ends. None: it doesn't in that time, says too much, or can't be run. It and all it started are
 /// gone afterwards.
-fn said(command: &mut Command, within: Duration) -> Option<String> {
+pub(crate) fn said(command: &mut Command, within: Duration) -> Option<String> {
     let halt = Arc::new(Halt::new().ok()?);
     let mut child = brain::start(command, &halt)?;
     let (from, too_much) = (child.stdout.take()?, halt.clone());
@@ -345,13 +370,13 @@ fn release(halt: &Halt) {
 // ---- The folders of lumbak's own accounts
 
 /// That account's folder: only of one that is lumbak's, and only where it is.
-fn folder(ours: &Path, number: u8) -> Option<PathBuf> {
+pub(crate) fn folder(ours: &Path, number: u8) -> Option<PathBuf> {
     let at = ours.join(number.to_string());
     ((2..=ACCOUNTS).contains(&number) && ours.is_absolute() && !linked(ours) && !linked(&at)).then_some(at)
 }
 
 /// That account's folder goes, with all that is in it, and nothing that a link in it leads to. True: there is none any more.
-fn delete(ours: &Path, number: u8) -> bool {
+pub(crate) fn delete(ours: &Path, number: u8) -> bool {
     if !(2..=ACCOUNTS).contains(&number) || !ours.is_absolute() || linked(ours) {
         return false;
     }

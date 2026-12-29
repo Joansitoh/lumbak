@@ -23,6 +23,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A button mutes the microphone without ending the conversation.
 - The Windows Vista look: a low bar of black glass, the round Start button standing out of it, a button with its title for each window, the small icons beside Start, and Vista's Start menu, clock, previews and Alt + Tab. Choose it in Settings, under Style.
 - Windows' own Start and search can rest while you use lumbak's: they give back the memory they hold, some 200 MB. Turn it on in Settings › Performance.
+- Sign in to Antigravity from lumbak, in your browser, with several accounts if you like, each with its name: it needs Antigravity's official command line. The account Antigravity has on this PC isn't touched, and can still be added.
 
 ### Improved
 
@@ -33,6 +34,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - lumbak looks for a new version each time it starts, and every few hours after that.
 - Settings › System begins with the updates: whether lumbak is looking, downloading, up to date or has a new version ready, which now stands out in your accent colour, with what's new one click away.
 - While a new version waits, there is a row to update in the quick settings, a dot on the settings button and on System, and a line in the taskbar's right-click menu, in every look. As before, nothing is updated until you say so.
+- Lumbi lets you choose only the AIs you have connected. The others come last, each with the way to connect it, and if yours isn't connected any more, Lumbi says so and takes you there.
+- Lumbi uses Antigravity only with an account you signed in to from lumbak: if you used it with the one on this PC, sign in to it once in Settings › AI accounts.
 - Answer a notification with no click, in the notifications or the calendar: point at it, write, and press Enter. If you go to another one, it opens too, and what you had written in the first is still there.
 
 ### Fixed
@@ -40,6 +43,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - With a proxy in Windows whose list of exceptions had an address such as ::1, nothing of lumbak could reach the network: updates, the weather, the AIs. It goes out again.
 - With two notifications of the same app, writing in one no longer keeps the other from opening.
 - The title of the passwords is no longer cut when you unpin them while they are seen bigger, and their buttons are in their place from the start.
+- The first of your AI accounts no longer has a hole between its buttons.
 - The arrows that go from one mail to another no longer leave a hole beside them when there is nowhere to go.
 
 ## 2.2.0
