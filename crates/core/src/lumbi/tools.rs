@@ -38,6 +38,8 @@ impl Skill {
     /// It takes something by that name.
     pub fn takes(&self, name: &str) -> bool { self.takes.contains(&format!("\"{name}\":{{")) }
 
+    pub fn takes_nothing(&self) -> bool { self.takes.is_empty() }
+
     pub fn schema(&self) -> String {
         // (Its arguments' names are what comes before each `":{`.)
         let needs: Vec<String> = self.takes.split("\":{").filter_map(|s| s.rsplit('"').next()).map(|n| format!("\"{n}\"")).collect();

@@ -98,7 +98,7 @@ impl Bar {
             let (side, across) = (self.px(SIDE), self.px(self.high()));
             let pin = Pin::new(painter, self.pair((side, across)))?;
             // (Still while it has nothing to do: what moves for ever has the screen drawn for ever.)
-            let mascot = Mascot::new(painter, side, self.screen.scale, self.lumbi_seat(), state.task.phase(), state.hearing())?;
+            let mascot = Mascot::new(painter, side, self.screen.scale, self.lumbi_seat(), state.phase(), state.hearing())?;
             pin.visual().Children()?.InsertAtTop(mascot.puppet().visual())?;
             let shown = &mut self.widgets[OF as usize];
             pin.on(&shown.glass, across)?;
@@ -114,7 +114,7 @@ impl Bar {
         self.lumbi_word(state, painter)?;
         // (With its panel open it is in the head of it, unless that is another glass: the same one goes there and back.)
         let (seat, swing) = (self.lumbi_seat(), self.glass_of(PANEL).swing());
-        self.mascots().try_for_each(|mascot| mascot.be(state.task.phase(), state.hearing()))?;
+        self.mascots().try_for_each(|mascot| mascot.be(state.phase(), state.hearing()))?;
         if let Some(face) = &mut self.lumbi { face.mascot.sits(seat, swing)?; }
         self.lumbi_hint(state)
     }
@@ -156,7 +156,9 @@ impl Bar {
 
     /// How it is, in a word or two: nothing while nothing goes on.
     fn lumbi_status(state: &Lumbi) -> Option<&'static str> {
-        match (state.task.phase(), state.hearing()) {
+        match (state.phase(), state.hearing()) {
+            (Phase::Listening, Hearing::Off) if state.live.as_ref().is_some_and(|l| l.muted) => Some(crate::say("Microphone off", "Micrófono apagado")),
+            (Phase::Listening | Phase::Thinking, Hearing::Speaks) => Some(crate::say("Talking…", "Hablando…")),
             (Phase::Idle, Hearing::Awake | Hearing::Talking) => Some(status(Phase::Listening)),
             (Phase::Idle, _) => None,
             (phase, _) => Some(status(phase)),
@@ -228,14 +230,14 @@ impl Bar {
 
     /// How it is, for whoever rests the pointer on it.
     pub fn lumbi_says(state: &Lumbi) -> String {
-        let phase = state.task.phase();
-        let waits = if state.wake { crate::say("Listening for “Hey Lumbi”", "Esperando a «Oye Lumbi»") } else { crate::say("Listening for “stop”", "Esperando a «para»") };
+        let phase = state.phase();
+        let waits = if state.live.is_some() { crate::say("Listening for you", "Te oye") } else if state.wake { crate::say("Listening for “Hey Lumbi”", "Esperando a «Oye Lumbi»") } else { crate::say("Listening for “stop”", "Esperando a «para»") };
         let hears = match state.hearing() {
             Hearing::Off => None,
-            Hearing::Waiting => Some(waits),
+            Hearing::Waiting | Hearing::Speaks => Some(waits),
             Hearing::Awake | Hearing::Talking => (phase != Phase::Listening).then(|| status(Phase::Listening)),
         };
-        std::iter::once("Lumbi").chain((phase != Phase::Idle).then(|| status(phase))).chain(hears).collect::<Vec<_>>().join(" · ")
+        std::iter::once("Lumbi").chain((phase != Phase::Idle).then(|| Self::lumbi_status(state).unwrap_or(status(phase)))).chain(hears).collect::<Vec<_>>().join(" · ")
     }
 
     /// The pointer is on its panel.
@@ -251,9 +253,21 @@ impl Bar {
         self.lumbi.as_ref()?.keys.iter().rev().find_map(|(a, k)| (x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h).then_some(*k))
     }
 
+    /// The end of a text, as much as there is room for.
+    fn ending(&self, text: &str, room: f32) -> Result<String> {
+        if self.face.measure(text)?.0 <= room { return Ok(text.into()) }
+        // (No more of it than that fits, whatever it is of.)
+        let from = text.char_indices().rev().nth(120).map_or(0, |c| c.0);
+        for (at, _) in text[from..].match_indices(' ') {
+            let end = format!("…{}", &text[from + at + 1..]);
+            if self.face.measure(&end)?.0 <= room { return Ok(end) }
+        }
+        Ok("…".into())
+    }
+
     /// Its panel's lines, told again: only the ones that say something else are painted.
     pub fn lumbi_panel(&mut self, state: &Lumbi, painter: &Painter) -> Result<()> {
-        let phase = state.task.phase();
+        let phase = state.phase();
         let (w, h, gap, text) = (self.inner(), self.px(TALL), self.px(APART), self.px(60.0));
         let top = self.lumbi_clear();
         let mut board = self.begin_lines(OF);
@@ -280,7 +294,7 @@ impl Bar {
         };
         board.push(head);
         let mut y = top + self.px(25.0);
-        let doing = state.doing.as_deref().unwrap_or(status(phase));
+        let doing = state.doing.as_deref().unwrap_or(Self::lumbi_status(state).unwrap_or(status(phase)));
         let line = self.px(27.0);
         let key = format!("does {doing}");
         let says = match board.take(&key) {
@@ -343,9 +357,16 @@ impl Bar {
             }
         };
         if let Has::Command(e) = &entry.has {
-            start::written(&e.line, &e.caret, &self.face, &state.field, if state.question() { crate::say("Type your answer", "Escribe tu respuesta") } else { crate::say("Type an order", "Escribe una orden") }, self.screen.scale)?;
+            // (While one talks with it, what it understands is written there as it comes: the end of it, if it is long.)
+            let hint = match &state.live {
+                Some(live) if !live.you.is_empty() => &*self.ending(&live.you, w - ends - 2.0 * self.px(rows::IN))?,
+                Some(live) if !live.muted => crate::say("Say it, or type it", "Dilo, o escríbelo"),
+                _ if state.question() => crate::say("Type your answer", "Escribe tu respuesta"),
+                _ => crate::say("Type an order", "Escribe una orden"),
+            };
+            start::written(&e.line, &e.caret, &self.face, &state.field, hint, self.screen.scale)?;
             e.arrow.fade(if state.field.text().is_empty() { 0.4 } else { 1.0 })?;
-            if let Some((lit, _)) = &e.speak { lit.fade(if phase == Phase::Listening { 1.0 } else { 0.0 })?; }
+            if let Some((lit, _)) = &e.speak { lit.fade(if state.live.as_ref().map_or(phase == Phase::Listening, |l| !l.muted) { 1.0 } else { 0.0 })?; }
         }
         board.push(entry);
         keys.extend([(Shape { y, w: w - ends, ..field }, Key::Field), (Shape { x: w - h, y, w: h, ..field }, Key::Send)]);
@@ -360,11 +381,14 @@ impl Bar {
 
         // With something going on, a stop as wide as there is room for; and beside it the yes, if it asks.
         let mut row: Vec<(Key, &str)> = Vec::new();
-        if phase.busy() { row.push((Key::Stop, crate::say("Stop", "Parar"))); }
-        if phase == Phase::Asking && !state.question() { row.push((Key::Approve, crate::say("Allow once", "Permitir una vez"))); }
+        if phase.busy() { row.push((Key::Stop, if state.live.is_some() { crate::say("End", "Terminar") } else { crate::say("Stop", "Parar") })); }
+        if let Some(live) = &state.live { row.push((Key::Mute, if live.muted { crate::say("Unmute", "Reactivar") } else { crate::say("Mute", "Silenciar") })); }
+        if phase == Phase::Asking && !state.question() {
+            row.push((Key::Approve, if state.asks_leave() { crate::say("Allow", "Permitir") } else if state.live.is_some() { crate::say("Allow it", "Permitirlo") } else { crate::say("Allow once", "Permitir una vez") }));
+        }
         if state.can_go_on() { row.extend([(Key::Stop, crate::say("Stop", "Parar")), (Key::Continue, crate::say("Continue", "Seguir"))]); }
         // (The stop is where it will be when there is another beside it.)
-        let wide = ((w + gap) / if state.uses() { 2.0 } else { row.len().max(1) as f32 }).floor() - gap;
+        let wide = ((w + gap) / if state.uses() { row.len().max(2) as f32 } else { row.len().max(1) as f32 }).floor() - gap;
         let places: Vec<Shape> = (0..row.len()).map(|n| Shape { x: (wide + gap) * n as f32, w: wide, ..field }).collect();
         let key = format!("keys {wide} {}", row.iter().map(|k| k.1).collect::<Vec<_>>().join(" "));
         let under = match board.take(&key) {
@@ -521,7 +545,7 @@ mod tests {
         if std::env::var_os("LUMBAK_SHOTS").is_none() { return Ok(()) }
         let all = [
             (Phase::Idle, Hearing::Off), (Phase::Idle, Hearing::Waiting), (Phase::Listening, Hearing::Awake), (Phase::Listening, Hearing::Talking), (Phase::Thinking, Hearing::Waiting), (Phase::Acting, Hearing::Waiting),
-            (Phase::Asking, Hearing::Off), (Phase::Paused, Hearing::Off), (Phase::Done, Hearing::Off), (Phase::Failed, Hearing::Off),
+            (Phase::Asking, Hearing::Off), (Phase::Paused, Hearing::Off), (Phase::Done, Hearing::Off), (Phase::Failed, Hearing::Off), (Phase::Listening, Hearing::Speaks), (Phase::Listening, Hearing::Off),
         ];
         std::thread::scope(|s| {
             for look in [Look::Islands, Look::Base] {
@@ -596,6 +620,33 @@ mod tests {
         t.bar.lumbi(&state, &t.painter, true)?;
         assert!(!says(&t.bar));
         looked_at(&t, "lumbi-rows")
+    }
+
+    /// Through the trial of a conversation, with its panel open and shut: the microphone's key is there while it lasts, the yes
+    /// only while something is asked, all of them where they are seen; and what it says fits.
+    #[test]
+    fn a_conversation_in_its_panel() -> Result<()> {
+        for (look, position) in [(Look::Islands, Edge::Bottom), (Look::Base, Edge::Top)] {
+            let mut t = with(look, position, 1.0)?;
+            let mut state = Lumbi::new(false, true);
+            t.bar.lumbi(&state, &t.painter, true)?;
+            state.open(&mut t.bar, &t.painter)?;
+            t.bar.open(Some(PANEL))?;
+            for second in 0..=24 {
+                state.act_live(second);
+                t.bar.lumbi(&state, &t.painter, true)?;
+                let (at, keys) = (t.bar.panel_at(PANEL), &t.bar.lumbi.as_ref().unwrap().keys);
+                let has = |key: Key| keys.iter().any(|k| k.1 == key);
+                let live = (1..24).contains(&second);
+                assert_eq!((state.live.is_some(), has(Key::Mute), has(Key::Stop), has(Key::Approve)), (live, live, live, (14..17).contains(&second)), "{second}");
+                for (a, key) in keys {
+                    let hit = t.bar.hit(at.x + t.bar.px(EDGE) + a.x + a.w / 2.0, at.y + t.bar.px(EDGE) + a.y + a.h / 2.0);
+                    assert!(hit == Some(Hit::Lumbi(*key)), "{look:?} {second}");
+                }
+                if matches!(second, 2 | 4 | 6 | 8 | 12 | 14 | 20 | 24) { looked_at(&t, &format!("live-{look:?}-{second}"))?; }
+            }
+        }
+        Ok(())
     }
 
     fn played(looks: &[(Look, Edge)]) -> Result<()> {

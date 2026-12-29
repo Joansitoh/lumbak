@@ -28,6 +28,10 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Any button of the quick settings can have a keyboard shortcut that works from any program, such as Ctrl+Alt+M for the mail: right-click the button, or click it while you edit the panel, and press the keys.
 - The icons of the notification area can be hidden for good: press the pencil at the top of the arrow's panel and click those you don't want to see. They are gone from there and from the bar, until you bring them back the same way.
 - How blurred what is behind the bar and its panels looks can be chosen, in Settings, under Colors.
+- Talk with Lumbi: press its microphone once, or say “Hey Lumbi”, and the conversation stays open. It answers aloud and in writing, does things meanwhile, and you can cut in. Say “goodbye” to end it.
+- With a Google, OpenAI or xAI key you talk with their own voice. With any other AI, Lumbi writes down what you say and a voice of Windows reads the answer.
+- Settings › Lumbi says who hears you, where your voice goes and whether it costs, and lets you choose another. Lumbi asks before it sends your voice to anybody the first time.
+- A button mutes the microphone without ending the conversation.
 
 ### Improved
 
@@ -54,6 +58,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - In the list of notifications, a card opens almost at once when you point at it, and only that one. Those of one app are a small stack, with how many there are and an arrow on the card itself.
 - Codes to sign in are found in many more notifications, in English, Spanish and Portuguese, and fewer numbers that aren't one are taken for a code. A code comes before other notifications, stays for 30 seconds, and leaves once you have copied it.
 - A code copied from a notification stays out of Windows' clipboard history and of your other PCs, and is cleared from the clipboard after 30 seconds.
+- What you say to Lumbi is written down by your AI's own speech recognition, or by Windows' newer one. The old one is left for its name and for short orders.
 
 ### Fixed
 

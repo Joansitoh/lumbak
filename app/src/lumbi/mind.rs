@@ -100,6 +100,7 @@ impl Lumbi {
         }
         let before = self.last.take_if(|_| true).filter(|l| l.2.elapsed() < RECENT);
         let text = before.map_or_else(|| order.into(), |(said, answer, _)| format!("(A moment ago I asked: {said}\nAnd you answered: {answer})\n\n{order}"));
+        let text = self.live.as_ref().map_or(text, |live| live.asks(order));
         let brain = if self.real { Brain::new(maker, &model, &effort, brief(true, crate::lang::spanish()), true, Some(text), || crate::post(THOUGHT)) } else { None };
         if self.real && brain.is_none() {
             self.lost(Trouble::Broken);
@@ -171,12 +172,13 @@ impl Lumbi {
     }
 
     /// The step is over and that came of it: what comes next is thought of.
-    pub(super) fn went(&mut self, out: Outcome) {
+    pub(super) fn went(&mut self, mut out: Outcome) {
         let Some(t) = self.ticket.as_ref().and_then(|t| self.task.again(t)) else { self.stop(); return };
         (self.ticket, self.action, self.window) = (Some(t), None, None);
         self.answer.clear();
         let step = self.task.step();
         self.doing = Some(say(format!("Step {step} done. Thinking…"), format!("Paso {step} hecho. Pensando…")));
+        if let Some(live) = &mut self.live { out.text += &live.added(); }
         if let Some(reply) = self.mind.as_mut().and_then(|m| m.reply.take()) { _ = reply.send(out); }
         self.revision += 1;
     }
@@ -368,7 +370,7 @@ impl Lumbi {
 
     pub(super) fn felt(&mut self) {
         while let Some(what) = self.mind.as_ref().and_then(|m| m.watch.as_ref()).and_then(Watch::felt) {
-            match what { Felt::Escape => self.stop(), Felt::Hands => self.pause() }
+            match what { Felt::Escape => self.quit(), Felt::Hands => self.pause() }
         }
     }
 

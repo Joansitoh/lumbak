@@ -2616,14 +2616,14 @@ Lumbi · Demonstração
 Tell your PC what to do: “volume 40”, “open Paint”.
 Diga ao PC o que fazer: “volume 40”, “open Paint”.
 
-It understands English and Spanish. Esc, Stop or “stop” ends what it is doing.
-Ele entende inglês e espanhol. Esc, Parar ou dizer “stop” encerra o que está fazendo.
+Say “stop” to end what it is doing, and “goodbye” to end the conversation.
+Diga “stop” para encerrar o que está fazendo, e “goodbye” para terminar a conversa.
 
 Microphone key
 Tecla de microfone
 
-Click it and speak: the microphone closes when you finish.
-Clique e fale: o microfone se fecha quando você termina.
+Click it and talk: the conversation stays open until you end it.
+Clique e fale: a conversa fica aberta até você terminá-la.
 
 Listen for “Hey Lumbi”
 Ouvir “Hey Lumbi”
@@ -2640,8 +2640,8 @@ Deixa o microfone aberto
 Send
 Enviar
 
-Speak
-Falar
+Talk with Lumbi
+Falar com o Lumbi
 
 Stop listening
 Deixar de ouvir
@@ -2658,8 +2658,8 @@ O que você escolheu não está conectado: o Lumbi ouve pelo padrão do Windows.
 The microphone you chose isn't connected: I hear you by Windows' default one.
 O microfone que você escolheu não está conectado: ouço você pelo padrão do Windows.
 
-Keeps the microphone open. What it hears isn't kept and doesn't leave the PC.
-Deixa o microfone aberto. O que ele ouve não é guardado nem sai do PC.
+Keeps the microphone open. Until you call it, nothing it hears leaves the PC.
+Deixa o microfone aberto. Até você chamá-lo, nada do que ele ouve sai do PC.
 
 Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
 O Windows não entende a fala em inglês neste PC. Adicione o reconhecimento de fala em Configurações do Windows › Hora e idioma › Idioma.
@@ -2736,6 +2736,92 @@ Para responder, escrever por você ou ver a sua tela preciso de uma IA: escolha 
 Close {name}? Anything unsaved there may be lost.
 Fechar {name}? O que não foi salvo ali pode se perder.
 
+# (A conversation by voice.)
+
+How it hears you
+Como ele ouve você
+
+You talk with {name} itself: what you say goes to it, and it charges your key.
+Você fala com {name} diretamente: o que você diz vai para lá e é cobrado na sua chave.
+
+{name} has no key: Lumbi can't hear you by it.
+{name} não tem chave: o Lumbi não pode ouvir você assim.
+
+{name} writes down what you say: it goes there, and it charges your key.
+{name} escreve o que você diz: vai para lá e é cobrado na sua chave.
+
+Windows writes down what you say: it is free, and goes to Microsoft.
+O Windows escreve o que você diz: é grátis e vai para a Microsoft.
+
+Only short orders until you turn on online speech: free, by Microsoft.
+Só ordens curtas até você ativar a fala online: grátis, da Microsoft.
+
+Windows can't take dictation in this language here: only short orders.
+Aqui o Windows não faz ditado neste idioma: só ordens curtas.
+
+On its free plan, Google may use what you say to improve its products.
+No plano gratuito, o Google pode usar o que você diz para melhorar seus produtos.
+
+Read its answers aloud
+Ler as respostas em voz alta
+
+In a conversation by voice, with one of Windows' voices.
+Em uma conversa por voz, com uma das vozes do Windows.
+
+End the conversation
+Terminar a conversa
+
+Opens the microphone again
+Abre o microfone de novo
+
+Closes the microphone, and the conversation goes on
+Fecha o microfone, e a conversa continua
+
+Listening for you
+Ouvindo você
+
+Microphone off
+Microfone desligado
+
+Talking…
+Falando…
+
+Say it, or type it
+Diga, ou escreva
+
+End ← Terminar
+Terminar
+
+Turn it on
+Ativar
+
+Unmute
+Reativar
+
+Allow
+Permitir
+
+Until next time.
+Até a próxima.
+
+Done.
+Pronto.
+
+I can't hear you any more.
+Deixei de ouvir você.
+
+Nobody has said anything for a while, so I've closed the microphone.
+Faz um tempo que ninguém diz nada, então fechei o microfone.
+
+I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
+Assim só entendo ordens curtas, como “volume 40” ou “open Paint”. Para falar com liberdade, veja “Como ele ouve você” em Configurações › Lumbi.
+
+To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
+Para ouvir você, envio o que disser para {name}, que pode cobrar na sua chave. Só enquanto a conversa está aberta, e eu não guardo nada. Tudo bem?
+
+On its free plan, Google may use it to improve its products.
+No plano gratuito, o Google pode usar isso para melhorar seus produtos.
+
 # (Who thinks for it.)
 
 It runs on this PC: nothing you ask leaves it.
@@ -2807,8 +2893,8 @@ Alfa
 Voice
 Voz
 
-It often mishears for now. Typing works better.
-Por enquanto ele ouve mal muitas vezes. Escrever funciona melhor.
+Talk with Lumbi, and cut in when you like.
+Fale com o Lumbi, e interrompa quando quiser.
 
 Artificial intelligence
 Inteligência artificial

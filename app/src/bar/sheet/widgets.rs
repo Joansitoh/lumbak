@@ -24,6 +24,7 @@ use lumbak_core::settings::{AiShows, Load, LoadDisks, ValueLook, Widget};
 use std::borrow::Cow;
 
 mod accounts;
+mod hears;
 mod thinks;
 pub(super) use thinks::Mind;
 
@@ -584,12 +585,13 @@ impl<'a> Plan<'a> {
     fn voice_parts(&self, parts: &mut Vec<Part<'a>>, w: f32, chosen: &Settings) -> Result<()> {
         let (say, on) = (crate::say::<&'static str>, chosen.has(Widget::Lumbi));
         let rows = [
-            (say("Microphone key", "Tecla de micrófono"), say("Click it and speak: the microphone closes when you finish.", "Haz clic y habla: el micrófono se cierra cuando acabas."),
+            (say("Microphone key", "Tecla de micrófono"), say("Click it and talk: the conversation stays open until you end it.", "Haz clic y habla: la conversación sigue abierta hasta que la termines."),
                 Control::Switch(chosen.lumbi_mic, Some(Settings { lumbi_mic: !chosen.lumbi_mic, ..chosen.clone() })), on),
-            (crate::lumbi::wakes(), say("Keeps the microphone open. What it hears isn't kept and doesn't leave the PC.", "Deja el micrófono abierto. Lo que oye no se guarda ni sale del PC."),
+            (crate::lumbi::wakes(), say("Keeps the microphone open. Until you call it, nothing it hears leaves the PC.", "Deja el micrófono abierto. Hasta que lo llamas, nada de lo que oye sale del PC."),
                 Control::Switch(chosen.lumbi_wake, Some(Settings { lumbi_wake: !chosen.lumbi_wake, ..chosen.clone() })), on),
         ];
         self.under(parts, "called", |plan| plan.lines(0.0, 0.0, w, &rows, true))?;
+        if chosen.lumbi_mic || chosen.lumbi_wake { self.hears_parts(parts, w, chosen)?; }
         if (chosen.lumbi_mic || chosen.lumbi_wake) && let Some(all) = crate::thinks::microphones() {
             let gone = !chosen.lumbi_microphone.is_empty() && !all.iter().any(|m| m.0 == chosen.lumbi_microphone);
             let about = if gone { say("The one you chose isn't connected: Lumbi hears Windows' default one.", "El que elegiste no está conectado: Lumbi oye por el predeterminado de Windows.") }
@@ -612,7 +614,7 @@ impl<'a> Plan<'a> {
         }
         // (The tests aren't of what this PC has.)
         let deaf = on && (chosen.lumbi_mic || chosen.lumbi_wake) && !cfg!(test) && !lumbak_platform::ear::knows(crate::lang::spanish());
-        let hint = if deaf { crate::lumbi::no_speech() } else { say("It understands English and Spanish. Esc, Stop or “stop” ends what it is doing.", "Entiende inglés y español. Esc, Parar o decir «para» corta lo que esté haciendo.") };
+        let hint = if deaf { crate::lumbi::no_speech() } else { say("Say “stop” to end what it is doing, and “goodbye” to end the conversation.", "Di «para» para cortar lo que esté haciendo, y «adiós» para terminar la conversación.") };
         self.under(parts, if deaf { "deaf" } else { "hint" }, |plan| {
             plan.rule(w);
             plan.word(if on { Pen::Dim } else { Pen::FaintDim }, hint, plan.px(18.0), plan.px(ROW / 2.0), w - plan.px(36.0))?;
@@ -928,7 +930,7 @@ fn head(of: Of) -> (&'static str, &'static str, &'static str) {
     match of {
         Of::Widget(widget) => told(widget),
         Of::Quick => tiles::told(),
-        Of::Voice => ("\u{E720}", crate::say("Voice", "Voz"), crate::say("It often mishears for now. Typing works better.", "De momento falla mucho al oírte. Por escrito va mejor.")),
+        Of::Voice => ("\u{E720}", crate::say("Voice", "Voz"), crate::say("Talk with Lumbi, and cut in when you like.", "Habla con Lumbi, e interrúmpelo cuando quieras.")),
         Of::Mind => ("\u{E99A}", crate::say("Artificial intelligence", "Inteligencia artificial"), crate::say("For what Lumbi can't do by itself.", "Para lo que Lumbi no sepa hacer.")),
         Of::Connected => ("\u{E77B}", crate::say("Connected", "Conectadas"), crate::say("In the order they are shown.", "En el orden en que salen.")),
         Of::Connect => ("\u{E710}", crate::say("Connect another", "Conectar otra"), crate::say("By its app's sign-in or with a key.", "Con la sesión de su app o con una clave.")),

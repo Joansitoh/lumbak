@@ -8,7 +8,7 @@ lumbak-core.workspace = true
 # `Networking_Connectivity` (WinRT) and not wlanapi: since Windows 11 24H2 the latter gives a Wi-Fi's signal only
 # after asking the user for their location.
 windows = { workspace = true, features = [
-  "ApplicationModel", "Data_Xml_Dom", "Devices_Bluetooth", "Devices_Enumeration", "Devices_Power", "Devices_Radios", "Foundation", "Gaming_Input", "Media_Control",
+  "ApplicationModel", "Data_Xml_Dom", "Devices_Bluetooth", "Devices_Enumeration", "Devices_Power", "Devices_Radios", "Foundation", "Gaming_Input", "Globalization", "Media_Control", "Media_Core", "Media_SpeechRecognition", "Media_SpeechSynthesis",
   "Networking_Connectivity", "Networking_Sockets", "Security_Credentials", "Storage_Streams", "System", "System_Power", "UI_Notifications", "UI_Notifications_Management",
   "Wdk_Graphics_Direct3D", "Wdk_System_SystemInformation", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Display",
   "Win32_Devices_FunctionDiscovery", "Win32_Devices_HumanInterfaceDevice", "Win32_Devices_Properties", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi",
