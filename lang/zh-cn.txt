@@ -2700,7 +2700,7 @@ Send
 发送
 
 Talk with Lumbi
-与 Lumbi 对话
+和 Lumbi 对话
 
 Stop listening
 停止聆听
@@ -3445,10 +3445,10 @@ Take it to monitor 2
 移到显示器 2
 
 Find Ana
-找到 Ana
+找到安娜
 
 Write the message
-撰写消息
+写消息
 
 Discord is on monitor 2, and I've told Ana.
 Discord 已在显示器 2 上，我已告诉 Ana。
@@ -3488,48 +3488,6 @@ See it on GitHub
 Passwords
 密码
 
-Your Bitwarden, in the quick settings
-快速设置中的 Bitwarden
-
-Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
-查找并复制用户名、密码或代码，并生成高强度新密码。通过 Windows Hello 打开，并可作为卡片保留在屏幕上。
-
-All your windows at a glance, with Win + Tab
-使用 Win + Tab 一览所有窗口
-
-Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
-每个窗口都飞到其位置。输入以查找所需窗口，或切换到其他桌面：所有窗口都以小尺寸显示在底部。
-
-New mail tells you who and what
-新邮件会告诉你发件人和内容
-
-Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
-可直接在通知中阅读、归档或删除。若邮件包含登录验证码，会在任务栏上大字显示，并附带复制按钮。
-
-Eleven new templates for the Start menu
-开始菜单新增十一个模板
-
-From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
-从窄栏到与屏幕同宽。拖动应用可排序，将一个应用叠放到另一个上即可创建文件夹。
-
-What is left of each of your AI plans
-你每个 AI 套餐的剩余额度
-
-Connect the AIs you use on a page of their own, with more than one account of each if you have them.
-在独立页面中连接你使用的 AI，每个可添加多个账户。
-
-Yours from the first minute
-从第一分钟起即属于你
-
-The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
-固定在 Windows 任务栏上的应用会按相同顺序带过来。也可固定文件和文件夹，并通过文件将配置带到另一台电脑。
-
-Bookshop
-书店
-
-Town library
-城市图书馆
-
 Master password
 主密码
 
@@ -3560,17 +3518,8 @@ Meeting notes
 Budget
 预算
 
-Desktop {number}
-桌面 {number}
-
-2 new messages
-2 条新邮件
-
 Lunch on Friday?
 周五吃午饭？
-
-Your sign-in code
-你的登录验证码
 
 Travel
 旅行
@@ -3580,15 +3529,6 @@ Photos
 
 Personal
 个人
-
-72% left
-剩余 72%
-
-31% left
-剩余 31%
-
-88% left
-剩余 88%
 
 Camera
 相机
@@ -5166,3 +5106,66 @@ The ones where new ones come out.
 
 Widgets
 小组件
+
+A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
+黑色玻璃任务栏配圆形开始按钮，每个窗口一个带标题的按钮，还有 Vista 的开始菜单。
+
+Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
+用你自己的话说：它会打开应用，找到所需内容并写好。发送之前，会先让你看内容和收件人。
+
+Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
+修改条目并保存到你的 Bitwarden，添加新条目，用文件夹和收藏整理。也可以用公司账户登录。
+
+Edit your passwords where you see them
+在看到密码的地方直接编辑
+
+Hey Lumbi, how is my afternoon?
+Hey Lumbi，我下午有什么安排？
+
+I'm ten minutes late
+我晚到十分钟
+
+Languages
+语言
+
+Lumbi does whole jobs on your PC
+Lumbi 在电脑上替你完成整件事
+
+One player for everything that sounds
+一个播放器，管所有声音
+
+Open the chat
+打开聊天
+
+Player
+播放器
+
+Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
+说“Hey Lumbi”，对话就会一直开着。它可以只用你的电脑来听，免费且无需账户。它用文字回答，也可以出声。
+
+Send it to Ana?
+发送给安娜？
+
+Talk
+对话
+
+Tell Ana I'm ten minutes late
+告诉安娜我晚到十分钟
+
+Thanks. Put some music on.
+谢谢。放点音乐吧。
+
+The Windows Vista look
+Windows Vista 外观
+
+The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
+新增的十四种是初版翻译：哪里读着别扭，请在 GitHub 告诉我们。
+
+Two meetings, and free from five.
+两个会议，五点后有空。
+
+With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
+多个应用在播放时，在上面滚动滚轮或点击圆点即可切换。卡片会染上封面的光。
+
+lumbak speaks seventeen languages
+lumbak 会说十七种语言

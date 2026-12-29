@@ -100,7 +100,7 @@ pub(super) struct Aero {
 }
 
 /// The orb with its middle there, `r` px from it to its edge; `lit` it has more light, `down` less. `vista`: in a black ring, and darker.
-fn orb(dc: &Context, (x, y, r): (f32, f32, f32), vista: bool, lit: bool, down: bool) -> Result<()> {
+pub(super) fn orb(dc: &Context, (x, y, r): (f32, f32, f32), vista: bool, lit: bool, down: bool) -> Result<()> {
     // (Drawn as big as Windows 7's.)
     let scale = r / ORB.2;
     let round = |r: f32| Shape { x: x - r, y: y - r, w: 2.0 * r, h: 2.0 * r, r };

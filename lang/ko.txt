@@ -3445,7 +3445,7 @@ Take it to monitor 2
 모니터 2로 옮기기
 
 Find Ana
-Ana 찾기
+아나 찾기
 
 Write the message
 메시지 쓰기
@@ -3488,48 +3488,6 @@ GitHub에서 보기
 Passwords
 비밀번호
 
-Your Bitwarden, in the quick settings
-빠른 설정에 있는 Bitwarden
-
-Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
-사용자, 비밀번호, 코드를 찾아 복사하고, 강력한 새 비밀번호를 만들어요. Windows Hello로 열리고, 카드로 화면에 남아 있을 수 있어요.
-
-All your windows at a glance, with Win + Tab
-Win + Tab으로 모든 창을 한눈에
-
-Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
-창이 각자 자리로 날아가요. 입력해서 원하는 창을 찾거나 다른 데스크톱으로 가세요. 모두 아래에 작게 나와요.
-
-New mail tells you who and what
-새 메일에서 보낸 사람과 내용을 알려 줘요
-
-Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
-알림에서 읽거나 보관하거나 삭제할 수 있어요. 로그인 코드가 있으면 작업 표시줄에 크게 보이고, 복사 버튼도 있어요.
-
-Eleven new templates for the Start menu
-시작 메뉴용 새 템플릿 11개
-
-From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
-좁은 열부터 화면 너비만큼 넓은 것까지 있어요. 앱을 끌어서 순서를 정하고, 하나를 다른 앱 위에 올려 폴더를 만드세요.
-
-What is left of each of your AI plans
-각 AI 요금제의 남은 양
-
-Connect the AIs you use on a page of their own, with more than one account of each if you have them.
-쓰는 AI를 각자의 페이지에서 연결하세요. 계정이 여럿이면 각각 연결할 수 있어요.
-
-Yours from the first minute
-처음부터 내 것
-
-The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
-Windows 작업 표시줄에 고정된 앱이 같은 순서로 함께 와요. 파일과 폴더도 고정할 수 있고, 설정을 파일로 다른 PC에 옮길 수 있어요.
-
-Bookshop
-서점
-
-Town library
-시립 도서관
-
 Master password
 마스터 비밀번호
 
@@ -3560,17 +3518,8 @@ Meeting notes
 Budget
 예산
 
-Desktop {number}
-데스크톱 {number}
-
-2 new messages
-새 메일 2개
-
 Lunch on Friday?
 금요일에 점심 먹을래요?
-
-Your sign-in code
-로그인 코드
 
 Travel
 여행
@@ -3580,15 +3529,6 @@ Photos
 
 Personal
 개인
-
-72% left
-72% 남음
-
-31% left
-31% 남음
-
-88% left
-88% 남음
 
 Camera
 카메라
@@ -5166,3 +5106,66 @@ The ones where new ones come out.
 
 Widgets
 위젯
+
+A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
+둥근 시작 버튼이 있는 검은 유리 막대, 창마다 제목이 있는 버튼, Vista의 시작 메뉴.
+
+Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
+편하게 말하세요. 앱을 열고 필요한 것을 찾아 작성합니다. 보내기 전에 내용과 받는 사람을 보여 줍니다.
+
+Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
+항목을 바꿔 Bitwarden에 저장하고, 새로 추가하고, 폴더와 즐겨찾기로 정리하세요. 회사 계정으로도 로그인할 수 있습니다.
+
+Edit your passwords where you see them
+암호를 보는 자리에서 바로 편집
+
+Hey Lumbi, how is my afternoon?
+Hey Lumbi, 오후 일정이 어때?
+
+I'm ten minutes late
+10분 늦어요
+
+Languages
+언어
+
+Lumbi does whole jobs on your PC
+Lumbi가 PC에서 작업을 통째로 해냅니다
+
+One player for everything that sounds
+소리 나는 모든 것을 플레이어 하나로
+
+Open the chat
+채팅 열기
+
+Player
+플레이어
+
+Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
+“Hey Lumbi”라고 말하면 대화가 계속됩니다. 내 PC만으로 무료로, 계정 없이 들을 수 있습니다. 글로 답하고, 원하면 소리로도 답합니다.
+
+Send it to Ana?
+아나에게 보낼까요?
+
+Talk
+대화
+
+Tell Ana I'm ten minutes late
+아나에게 10분 늦는다고 전해 줘
+
+Thanks. Put some music on.
+고마워. 음악 좀 틀어 줘.
+
+The Windows Vista look
+Windows Vista 모양
+
+The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
+새 언어 14개는 첫 번역입니다. 어색한 부분은 GitHub에 알려 주세요.
+
+Two meetings, and free from five.
+회의 두 개, 5시부터는 비어요.
+
+With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
+여러 앱이 재생 중이면 위에서 휠을 돌리거나 점을 클릭해 넘어가세요. 카드가 앨범 표지의 빛을 띱니다.
+
+lumbak speaks seventeen languages
+lumbak은 17개 언어를 말합니다

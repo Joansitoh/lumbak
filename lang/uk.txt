@@ -2700,7 +2700,7 @@ Send
 Надіслати
 
 Talk with Lumbi
-Говорити з Lumbi
+Говоріть із Lumbi
 
 Stop listening
 Перестати слухати
@@ -3445,7 +3445,7 @@ Take it to monitor 2
 Перенести на монітор 2
 
 Find Ana
-Знайти Ану
+Знайти Аню
 
 Write the message
 Написати повідомлення
@@ -3488,48 +3488,6 @@ See it on GitHub
 Passwords
 Паролі
 
-Your Bitwarden, in the quick settings
-Ваш Bitwarden у швидких налаштуваннях
-
-Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
-Знаходьте й копіюйте логін, пароль або код, створюйте надійні нові паролі. Відкривається через Windows Hello і може лишатися на екрані як картка.
-
-All your windows at a glance, with Win + Tab
-Усі ваші вікна одним поглядом, із Win + Tab
-
-Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
-Кожне летить на своє місце. Вводьте, щоб знайти потрібне, або перейдіть на інший робочий стіл: усі внизу, дрібно.
-
-New mail tells you who and what
-Нова пошта каже, від кого і про що
-
-Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
-Читайте, архівуйте або видаляйте її з сповіщення. А якщо вона містить код для входу, ви побачите його великим на панелі з кнопкою, щоб його скопіювати.
-
-Eleven new templates for the Start menu
-Одинадцять нових шаблонів для меню «Пуск»
-
-From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
-Від вузького стовпця до такого широкого, як екран. Перетягуйте програми, щоб упорядкувати їх, і тримайте одну над іншою, щоб створити папку.
-
-What is left of each of your AI plans
-Скільки лишилося від кожного вашого плану ШІ
-
-Connect the AIs you use on a page of their own, with more than one account of each if you have them.
-Підключайте ШІ, якими користуєтесь, на окремій сторінці, з кількома обліковими записами кожного, якщо вони є.
-
-Yours from the first minute
-Ваше з першої хвилини
-
-The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
-Програми, закріплені на панелі Windows, переходять разом, у тому самому порядку. Закріплюйте також файли і папки, а свою конфігурацію переносьте на інший ПК у файлі.
-
-Bookshop
-Книгарня
-
-Town library
-Міська бібліотека
-
 Master password
 Головний пароль
 
@@ -3560,17 +3518,8 @@ Meeting notes
 Budget
 Бюджет
 
-Desktop {number}
-Робочий стіл {number}
-
-2 new messages
-2 нових листи
-
 Lunch on Friday?
 Обід у п’ятницю?
-
-Your sign-in code
-Ваш код входу
 
 Travel
 Подорожі
@@ -3580,15 +3529,6 @@ Photos
 
 Personal
 Особисте
-
-72% left
-Залишилось 72 %
-
-31% left
-Залишилось 31 %
-
-88% left
-Залишилось 88 %
 
 Camera
 Камера
@@ -5166,3 +5106,66 @@ The ones where new ones come out.
 
 Widgets
 Віджети
+
+A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
+Панель із чорного скла з круглою кнопкою «Пуск», кнопка із заголовком для кожного вікна й меню «Пуск» із Vista.
+
+Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
+Скажіть своїми словами: він відкриє застосунок, знайде потрібне й напише. Перед надсиланням покаже текст і кому він.
+
+Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
+Змініть запис і збережіть його у Bitwarden, додавайте нові, впорядковуйте теками й обраним. Можна ввійти й обліковим записом компанії.
+
+Edit your passwords where you see them
+Змінюйте паролі там, де їх бачите
+
+Hey Lumbi, how is my afternoon?
+Hey Lumbi, що в мене вдень?
+
+I'm ten minutes late
+Спізнюся на 10 хвилин
+
+Languages
+Мови
+
+Lumbi does whole jobs on your PC
+Lumbi виконує на вашому ПК цілі завдання
+
+One player for everything that sounds
+Один програвач для всього, що звучить
+
+Open the chat
+Відкрити чат
+
+Player
+Програвач
+
+Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
+Скажіть «Hey Lumbi», і розмова залишиться відкритою. Він може чути вас через ваш ПК, безкоштовно й без облікового запису. Відповідає текстом, а за бажання й уголос.
+
+Send it to Ana?
+Надіслати Ані?
+
+Talk
+Розмова
+
+Tell Ana I'm ten minutes late
+Напиши Ані, що спізнюся на 10 хвилин
+
+Thanks. Put some music on.
+Дякую. Увімкни музику.
+
+The Windows Vista look
+Вигляд Windows Vista
+
+The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
+Чотирнадцять нових — це перший переклад: напишіть нам на GitHub, що звучить дивно.
+
+Two meetings, and free from five.
+Дві зустрічі, з п'ятої вільно.
+
+With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
+Якщо грають кілька застосунків, крутіть над ним коліщатко або натисніть крапку, щоб змінити. Картка бере світло обкладинки.
+
+lumbak speaks seventeen languages
+lumbak говорить сімнадцятьма мовами

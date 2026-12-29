@@ -2700,7 +2700,7 @@ Send
 Verzenden
 
 Talk with Lumbi
-Praten met Lumbi
+Praat met Lumbi
 
 Stop listening
 Stoppen met luisteren
@@ -3488,48 +3488,6 @@ Bekijken op GitHub
 Passwords
 Wachtwoord
 
-Your Bitwarden, in the quick settings
-Je Bitwarden, in de snelle instellingen
-
-Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
-Zoek en kopieer een gebruikersnaam, wachtwoord of code, en maak nieuwe sterke wachtwoorden. Het opent met Windows Hello en kan als kaart op het scherm blijven staan.
-
-All your windows at a glance, with Win + Tab
-Al je vensters in één oogopslag, met Win + Tab
-
-Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
-Elk venster vliegt naar zijn plek. Typ om het gewenste te vinden, of ga naar een ander bureaublad: ze staan allemaal onderaan, klein.
-
-New mail tells you who and what
-Nieuwe e-mail laat zien van wie en waarover
-
-Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
-Lees, archiveer of verwijder hem vanuit de melding. En als er een aanmeldcode in zit, zie je die groot op de balk, met een knop om hem te kopiëren.
-
-Eleven new templates for the Start menu
-Elf nieuwe sjablonen voor het startmenu
-
-From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
-Van een smalle kolom tot een zo breed als het scherm. Sleep je apps om ze te ordenen, en houd er één boven een andere vast om een map te maken.
-
-What is left of each of your AI plans
-Wat er nog over is van elk van je AI-abonnementen
-
-Connect the AIs you use on a page of their own, with more than one account of each if you have them.
-Verbind de AI's die je gebruikt op een eigen pagina, met meerdere accounts per AI als je die hebt.
-
-Yours from the first minute
-Van jou vanaf de eerste minuut
-
-The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
-De apps die op de taakbalk van Windows zijn vastgezet komen mee, in dezelfde volgorde. Zet ook bestanden en mappen vast, en neem je configuratie in een bestand mee naar een andere pc.
-
-Bookshop
-Boekhandel
-
-Town library
-Stadsbibliotheek
-
 Master password
 Hoofdwachtwoord
 
@@ -3560,17 +3518,8 @@ Vergadernotities
 Budget
 Budget
 
-Desktop {number}
-Bureaublad {number}
-
-2 new messages
-2 nieuwe berichten
-
 Lunch on Friday?
 Lunch op vrijdag?
-
-Your sign-in code
-Je aanmeldcode
 
 Travel
 Reizen
@@ -3580,15 +3529,6 @@ Foto's
 
 Personal
 Persoonlijk
-
-72% left
-72 % over
-
-31% left
-31 % over
-
-88% left
-88 % over
 
 Camera
 Camera
@@ -5166,3 +5106,66 @@ Waarop nieuwe verschijnen.
 
 Widgets
 Widgets
+
+A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
+Een balk van zwart glas met zijn ronde startknop, een knop met titel per venster en het startmenu van Vista.
+
+Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
+Vraag het in je eigen woorden: hij opent de app, vindt wat je nodig hebt en schrijft het. Voor het verzenden zie je de tekst en voor wie die is.
+
+Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
+Wijzig een item en bewaar het in je Bitwarden, voeg nieuwe toe en orden ze met mappen en favorieten. Inloggen met je bedrijfsaccount kan ook.
+
+Edit your passwords where you see them
+Bewerk je wachtwoorden waar je ze ziet
+
+Hey Lumbi, how is my afternoon?
+Hey Lumbi, hoe is mijn middag?
+
+I'm ten minutes late
+Ik ben tien minuten later
+
+Languages
+Talen
+
+Lumbi does whole jobs on your PC
+Lumbi doet hele klussen op je pc
+
+One player for everything that sounds
+Eén speler voor alles wat speelt
+
+Open the chat
+De chat openen
+
+Player
+Speler
+
+Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
+Zeg “Hey Lumbi” en het gesprek blijft open. Hij kan je met je eigen pc horen, gratis en zonder account. Hij antwoordt met tekst en, als je wilt, hardop.
+
+Send it to Ana?
+Naar Ana sturen?
+
+Talk
+Praten
+
+Tell Ana I'm ten minutes late
+Zeg Ana dat ik tien minuten later ben
+
+Thanks. Put some music on.
+Dank je. Zet wat muziek op.
+
+The Windows Vista look
+Het uiterlijk van Windows Vista
+
+The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
+De veertien nieuwe zijn een eerste vertaling: vertel ons op GitHub wat vreemd klinkt.
+
+Two meetings, and free from five.
+Twee vergaderingen, en vrij vanaf vijf.
+
+With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
+Spelen er meer apps, draai dan het wiel erboven of klik op een punt voor een andere. De kaart krijgt het licht van de hoes.
+
+lumbak speaks seventeen languages
+lumbak spreekt zeventien talen

@@ -2700,7 +2700,7 @@ Send
 送信
 
 Talk with Lumbi
-Lumbiと話す
+Lumbi と話す
 
 Stop listening
 聞き取りを停止
@@ -3445,7 +3445,7 @@ Take it to monitor 2
 モニター2へ移動
 
 Find Ana
-Anaを探す
+アナを探す
 
 Write the message
 メッセージを書く
@@ -3488,48 +3488,6 @@ GitHubで表示
 Passwords
 パスワード
 
-Your Bitwarden, in the quick settings
-クイック設定にあるBitwarden
-
-Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
-ユーザー名、パスワード、コードを検索してコピーできます。強力な新しいパスワードも作成できます。Windows Helloで開き、カードとして画面に残すこともできます。
-
-All your windows at a glance, with Win + Tab
-Win + Tab で、すべてのウィンドウを一目で
-
-Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
-各ウィンドウが定位置へ移動します。入力して目的のものを探すか、別のデスクトップへ移動できます。すべて下部に小さく表示されます。
-
-New mail tells you who and what
-新着メールに差出人と内容が表示されます
-
-Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
-通知から、既読、アーカイブ、削除ができます。サインイン用のコードがあれば、バーに大きく表示され、コピーボタンも付きます。
-
-Eleven new templates for the Start menu
-スタート メニュー用の新しいテンプレート11種
-
-From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
-細い列から画面幅いっぱいまで選べます。アプリをドラッグして並べ替え、重ねるとフォルダーを作成できます。
-
-What is left of each of your AI plans
-各AIプランの残量
-
-Connect the AIs you use on a page of their own, with more than one account of each if you have them.
-使っているAIを専用ページで接続できます。アカウントが複数あれば、それぞれ接続できます。
-
-Yours from the first minute
-最初の1分から使えます
-
-The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
-Windowsのタスクバーにピン留めしたアプリが、同じ順番で引き継がれます。ファイルやフォルダーもピン留めでき、設定はファイルにして別のPCへ持ち運べます。
-
-Bookshop
-書店
-
-Town library
-町の図書館
-
 Master password
 マスター パスワード
 
@@ -3560,17 +3518,8 @@ Meeting notes
 Budget
 予算
 
-Desktop {number}
-デスクトップ {number}
-
-2 new messages
-新着メール2件
-
 Lunch on Friday?
 金曜日のランチ？
-
-Your sign-in code
-サインインコード
 
 Travel
 旅行
@@ -3580,15 +3529,6 @@ Photos
 
 Personal
 個人
-
-72% left
-残り72%
-
-31% left
-残り31%
-
-88% left
-残り88%
 
 Camera
 カメラ
@@ -5166,3 +5106,66 @@ The ones where new ones come out.
 
 Widgets
 ウィジェット
+
+A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
+丸いスタートボタンが付いた黒いガラスのバー、ウィンドウごとのタイトル付きボタン、Vista のスタートメニュー。
+
+Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
+自分の言葉で頼むだけ。アプリを開き、必要なものを見つけて書き込みます。送る前に、文面と宛先を見せて確認します。
+
+Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
+項目を変更して Bitwarden に保存し、新しく追加し、フォルダーとお気に入りで整理できます。会社のアカウントでもサインインできます。
+
+Edit your passwords where you see them
+パスワードを見ているその場で編集
+
+Hey Lumbi, how is my afternoon?
+Hey Lumbi、午後の予定は？
+
+I'm ten minutes late
+10分遅れます
+
+Languages
+言語
+
+Lumbi does whole jobs on your PC
+Lumbi が PC の作業をまるごとこなします
+
+One player for everything that sounds
+鳴っているものすべてを1つのプレーヤーで
+
+Open the chat
+チャットを開く
+
+Player
+プレーヤー
+
+Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
+「Hey Lumbi」と言えば会話が続きます。この PC だけで聞き取れて、無料でアカウントも不要。返事は文字で、お好みで音声でも。
+
+Send it to Ana?
+アナに送りますか？
+
+Talk
+会話
+
+Tell Ana I'm ten minutes late
+アナに10分遅れると伝えて
+
+Thanks. Put some music on.
+ありがとう。音楽をかけて。
+
+The Windows Vista look
+Windows Vista の外観
+
+The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
+新しい14言語は最初の翻訳です。不自然なところは GitHub で教えてください。
+
+Two meetings, and free from five.
+会議が2件、5時から空きです。
+
+With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
+複数のアプリで再生中は、上でホイールを回すか点をクリックして切り替えます。カードはジャケットの光に染まります。
+
+lumbak speaks seventeen languages
+lumbak は17の言語を話します

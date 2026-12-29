@@ -3445,10 +3445,10 @@ Take it to monitor 2
 Portalo sul monitor 2
 
 Find Ana
-Trova Ana
+Trovare Ana
 
 Write the message
-Scrivi il messaggio
+Scrivere il messaggio
 
 Discord is on monitor 2, and I've told Ana.
 Discord è sul monitor 2, e l'ho già detto ad Ana.
@@ -3488,48 +3488,6 @@ Vedi su GitHub
 Passwords
 Password
 
-Your Bitwarden, in the quick settings
-La tua Bitwarden, nelle impostazioni rapide
-
-Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
-Trova e copia un utente, una password o un codice, e crea password nuove e sicure. Si apre con Windows Hello e può restare sullo schermo come una scheda.
-
-All your windows at a glance, with Win + Tab
-Tutte le tue finestre a colpo d'occhio, con Win + Tab
-
-Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
-Ognuna vola al suo posto. Scrivi per trovare quella che cerchi, o passa a un altro desktop: li hai tutti in basso, in piccolo.
-
-New mail tells you who and what
-La posta nuova ti dice chi l'ha mandata e di cosa parla
-
-Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
-Leggila, archiviala o eliminala dalla sua notifica. E se porta un codice di accesso, lo vedi in grande nella barra, con un pulsante per copiarlo.
-
-Eleven new templates for the Start menu
-Undici modelli nuovi per il menu Start
-
-From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
-Da una colonna stretta a una larga quanto lo schermo. Trascina le app per ordinarle, e tieni una sopra l'altra per creare una cartella.
-
-What is left of each of your AI plans
-Quanto ti resta di ogni piano di IA
-
-Connect the AIs you use on a page of their own, with more than one account of each if you have them.
-Collega le IA che usi nella loro pagina, con più account per ciascuna se ne hai.
-
-Yours from the first minute
-Tua dal primo minuto
-
-The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
-Le app fissate nella barra di Windows vengono con te, nello stesso ordine. Fissa anche file e cartelle, e porta la tua configurazione su un altro PC in un file.
-
-Bookshop
-Libreria
-
-Town library
-Biblioteca
-
 Master password
 Password principale
 
@@ -3560,17 +3518,8 @@ Note della riunione
 Budget
 Budget
 
-Desktop {number}
-Desktop {number}
-
-2 new messages
-2 messaggi nuovi
-
 Lunch on Friday?
 Pranzo venerdì?
-
-Your sign-in code
-Il tuo codice di accesso
 
 Travel
 Viaggi
@@ -3580,15 +3529,6 @@ Foto
 
 Personal
 Personale
-
-72% left
-Resta il 72%
-
-31% left
-Resta il 31%
-
-88% left
-Resta l'88%
 
 Camera
 Fotocamera
@@ -5166,3 +5106,66 @@ Quelli in cui compaiono le nuove.
 
 Widgets
 Widget
+
+A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
+Una barra di vetro nero con il pulsante Start rotondo, un pulsante con il titolo per ogni finestra e il menu Start di Vista.
+
+Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
+Chiedilo a parole tue: apre l'app, trova ciò che serve e lo scrive. Prima di inviare, ti mostra il testo e a chi va.
+
+Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
+Cambia una voce e salvala nel tuo Bitwarden, aggiungine altre e ordinale con cartelle e preferiti. Puoi accedere anche con l'account aziendale.
+
+Edit your passwords where you see them
+Modifica le password dove le vedi
+
+Hey Lumbi, how is my afternoon?
+Hey Lumbi, com'è il mio pomeriggio?
+
+I'm ten minutes late
+Faccio tardi dieci minuti
+
+Languages
+Lingue
+
+Lumbi does whole jobs on your PC
+Lumbi fa lavori interi sul tuo PC
+
+One player for everything that sounds
+Un lettore per tutto ciò che suona
+
+Open the chat
+Aprire la chat
+
+Player
+Lettore
+
+Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
+Di' «Hey Lumbi» e la conversazione resta aperta. Può sentirti con il tuo PC, gratis e senza account. Risponde per iscritto e, se vuoi, a voce.
+
+Send it to Ana?
+Lo invio ad Ana?
+
+Talk
+Parlare
+
+Tell Ana I'm ten minutes late
+Di' ad Ana che faccio tardi dieci minuti
+
+Thanks. Put some music on.
+Grazie. Metti un po' di musica.
+
+The Windows Vista look
+L'aspetto di Windows Vista
+
+The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
+Le quattordici nuove sono una prima traduzione: dicci su GitHub cosa ti suona strano.
+
+Two meetings, and free from five.
+Due riunioni, e libero dalle cinque.
+
+With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
+Con più app che suonano, gira la rotellina o fai clic su un punto per passare a un'altra. La scheda prende la luce della copertina.
+
+lumbak speaks seventeen languages
+lumbak parla diciassette lingue

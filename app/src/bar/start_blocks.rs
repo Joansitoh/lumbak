@@ -18,7 +18,6 @@ mod rings;
 mod near;
 #[path = "start_pictures.rs"]
 mod pictures;
-pub(in crate::bar) use pictures::pictured;
 pub use near::Known;
 pub(in crate::bar) use near::ago;
 

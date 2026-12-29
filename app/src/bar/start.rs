@@ -68,10 +68,6 @@ pub(super) use folder::Held;
 mod grid;
 use grid::Grid;
 pub(super) use grid::ago;
-/// The ready-made arrangements, for whoever tells of them.
-pub(super) mod templates {
-    pub(in crate::bar) use super::grid::{pictured, styled};
-}
 pub use grid::{Touch, WIDEST, widens};
 
 const COLUMNS: usize = 6;

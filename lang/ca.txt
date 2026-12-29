@@ -2700,7 +2700,7 @@ Send
 Envia
 
 Talk with Lumbi
-Parla amb Lumbi
+Parla amb en Lumbi
 
 Stop listening
 Deixa d’escoltar
@@ -3445,10 +3445,10 @@ Take it to monitor 2
 Porta’l al monitor 2
 
 Find Ana
-Busca l’Ana
+Buscar l'Ana
 
 Write the message
-Escriu el missatge
+Escriure el missatge
 
 Discord is on monitor 2, and I've told Ana.
 Discord és al monitor 2, i ja li he dit a l’Ana.
@@ -3488,48 +3488,6 @@ Mira-ho a GitHub
 Passwords
 Claus
 
-Your Bitwarden, in the quick settings
-El teu Bitwarden, a la configuració ràpida
-
-Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
-Cerca i copia un usuari, una contrasenya o un codi, i crea contrasenyes noves i segures. S’obre amb Windows Hello i pot quedar a la pantalla com una targeta.
-
-All your windows at a glance, with Win + Tab
-Totes les finestres d’un cop d’ull, amb Win + Tab
-
-Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
-Cada una vola al seu lloc. Escriu per trobar la que vols, o passa a un altre escriptori: els tens tots a baix, petits.
-
-New mail tells you who and what
-El correu nou et diu de qui és i de què va
-
-Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
-Llegeix-lo, arxiva’l o esborra’l des de la seva notificació. I si porta un codi per iniciar la sessió, el veus en gran a la barra, amb un botó per copiar-lo.
-
-Eleven new templates for the Start menu
-Onze plantilles noves per al menú Inici
-
-From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
-Des d’una columna estreta fins a una tan ampla com la pantalla. Arrossega les teves aplicacions per ordenar-les, i mantén-ne una sobre una altra per fer una carpeta.
-
-What is left of each of your AI plans
-Què et queda de cada pla d’IA
-
-Connect the AIs you use on a page of their own, with more than one account of each if you have them.
-Connecta les IA que fas servir a la seva pròpia pàgina, amb més d’un compte de cada una si en tens.
-
-Yours from the first minute
-Teva des del primer minut
-
-The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
-Les aplicacions ancorades a la barra de Windows vénen amb tu, en el mateix ordre. Ancora també fitxers i carpetes, i porta la teva configuració a un altre PC en un fitxer.
-
-Bookshop
-Llibreria
-
-Town library
-Biblioteca
-
 Master password
 Contrasenya mestra
 
@@ -3560,17 +3518,8 @@ Notes de la reunió
 Budget
 Pressupost
 
-Desktop {number}
-Escriptori {number}
-
-2 new messages
-2 correus nous
-
 Lunch on Friday?
 Dinem el divendres?
-
-Your sign-in code
-El teu codi d’accés
 
 Travel
 Viatges
@@ -3580,15 +3529,6 @@ Fotos
 
 Personal
 Personal
-
-72% left
-Queda el 72 %
-
-31% left
-Queda el 31 %
-
-88% left
-Queda el 88 %
 
 Camera
 Càmera
@@ -5166,3 +5106,66 @@ En quins surten les noves.
 
 Widgets
 Ginys
+
+A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
+Una barra de vidre negre amb el botó d'Inici rodó, un botó amb el títol per a cada finestra i el menú Inici del Vista.
+
+Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
+Demana-ho amb les teves paraules: obre l'app, troba el que necessites i ho escriu. Abans d'enviar res, t'ensenya el text i per a qui és.
+
+Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
+Canvia una entrada i desa-la al teu Bitwarden, afegeix-ne de noves i ordena-les amb carpetes i preferits. També pots entrar amb el compte de l'empresa.
+
+Edit your passwords where you see them
+Edita les contrasenyes allà on les veus
+
+Hey Lumbi, how is my afternoon?
+Hey Lumbi, com tinc la tarda?
+
+I'm ten minutes late
+Faig tard deu minuts
+
+Languages
+Idiomes
+
+Lumbi does whole jobs on your PC
+En Lumbi fa feines senceres al teu PC
+
+One player for everything that sounds
+Un reproductor per a tot el que sona
+
+Open the chat
+Obrir el xat
+
+Player
+Reproductor
+
+Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
+Digues «Hey Lumbi» i la conversa queda oberta. Et pot sentir amb el teu PC, gratis i sense compte. Respon per escrit i, si vols, en veu alta.
+
+Send it to Ana?
+L'envio a l'Ana?
+
+Talk
+Parlar
+
+Tell Ana I'm ten minutes late
+Digues a l'Ana que faig tard deu minuts
+
+Thanks. Put some music on.
+Gràcies. Posa una mica de música.
+
+The Windows Vista look
+L'aspecte del Windows Vista
+
+The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
+Els catorze nous són una primera traducció: explica'ns a GitHub què et sona estrany.
+
+Two meetings, and free from five.
+Dues reunions, i lliure des de les cinc.
+
+With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
+Amb diverses apps sonant, gira la roda a sobre o fes clic en un punt per passar a una altra. La targeta pren la llum de la portada.
+
+lumbak speaks seventeen languages
+lumbak parla disset idiomes

@@ -3488,48 +3488,6 @@ GitHub'da görün
 Passwords
 Parolalar
 
-Your Bitwarden, in the quick settings
-Bitwarden'ınız, hızlı ayarlarda
-
-Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
-Bir kullanıcıyı, bir parolayı ya da bir kodu bulun ve kopyalayın; güçlü yeni parolalar oluşturun. Windows Hello ile açılır ve kart olarak ekranda kalabilir.
-
-All your windows at a glance, with Win + Tab
-Win + Tab ile tüm pencereleriniz bir bakışta
-
-Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
-Her biri yerine uçar. Aradığınızı bulmak için yazın ya da başka bir masaüstüne geçin: hepsi altta, küçük boyutta.
-
-New mail tells you who and what
-Yeni posta kimden ve ne hakkında olduğunu söyler
-
-Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
-Bildiriminden okuyun, arşivleyin ya da silin. Oturum açmak için bir kod getirirse, çubukta büyük görünür; kopyalamak için bir düğmesi vardır.
-
-Eleven new templates for the Start menu
-Başlat menüsü için on bir yeni şablon
-
-From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
-Dar bir sütundan ekran genişliğinde bir hâle kadar. Uygulamalarınızı sıraya koymak için sürükleyin; birini diğerinin üstünde tutarak klasör oluşturun.
-
-What is left of each of your AI plans
-YZ planlarınızın her birinde kalan
-
-Connect the AIs you use on a page of their own, with more than one account of each if you have them.
-Kullandığınız YZ'leri kendi sayfasında bağlayın; sahipseniz her birinden birden fazla hesapla.
-
-Yours from the first minute
-İlk dakikadan itibaren sizin
-
-The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
-Windows görev çubuğuna sabitlenmiş uygulamalar aynı sırayla gelir. Dosya ve klasörleri de sabitleyin; yapılandırmanızı bir dosyayla başka bir bilgisayara taşıyın.
-
-Bookshop
-Kitapçı
-
-Town library
-Şehir kütüphanesi
-
 Master password
 Ana parola
 
@@ -3560,17 +3518,8 @@ Toplantı notları
 Budget
 Bütçe
 
-Desktop {number}
-Masaüstü {number}
-
-2 new messages
-2 yeni mesaj
-
 Lunch on Friday?
 Cuma öğle yemeği?
-
-Your sign-in code
-Oturum açma kodunuz
 
 Travel
 Seyahat
@@ -3580,15 +3529,6 @@ Fotoğraflar
 
 Personal
 Kişisel
-
-72% left
-%72 kaldı
-
-31% left
-%31 kaldı
-
-88% left
-%88 kaldı
 
 Camera
 Kamera
@@ -5166,3 +5106,66 @@ Yenilerin göründüğü monitörler.
 
 Widgets
 Pencere öğeleri
+
+A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
+Yuvarlak Başlat düğmesiyle siyah camdan bir çubuk, her pencereye başlıklı bir düğme ve Vista'nın Başlat menüsü.
+
+Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
+Kendi sözlerinle iste: uygulamayı açar, gerekeni bulur ve yazar. Bir şey göndermeden önce metni ve kime gideceğini gösterir.
+
+Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
+Bir kaydı değiştirip Bitwarden'ına kaydet, yenilerini ekle, klasörler ve sık kullanılanlarla düzenle. Şirket hesabınla da girebilirsin.
+
+Edit your passwords where you see them
+Parolalarını gördüğün yerde düzenle
+
+Hey Lumbi, how is my afternoon?
+Hey Lumbi, öğleden sonram nasıl?
+
+I'm ten minutes late
+On dakika gecikeceğim
+
+Languages
+Diller
+
+Lumbi does whole jobs on your PC
+Lumbi bilgisayarında işleri baştan sona yapar
+
+One player for everything that sounds
+Çalan her şey için tek oynatıcı
+
+Open the chat
+Sohbeti aç
+
+Player
+Oynatıcı
+
+Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
+“Hey Lumbi” de, konuşma açık kalsın. Seni kendi bilgisayarınla duyabilir, ücretsiz ve hesapsız. Yazıyla, istersen sesli de yanıtlar.
+
+Send it to Ana?
+Ana'ya gönderilsin mi?
+
+Talk
+Konuş
+
+Tell Ana I'm ten minutes late
+Ana'ya on dakika gecikeceğimi yaz
+
+Thanks. Put some music on.
+Sağ ol. Biraz müzik aç.
+
+The Windows Vista look
+Windows Vista görünümü
+
+The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
+Yeni on dört dil ilk çeviri: kulağa tuhaf geleni GitHub'da bize yaz.
+
+Two meetings, and free from five.
+İki toplantı var, beşten sonra boş.
+
+With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
+Birkaç uygulama çalarken üzerinde tekerleği çevir ya da bir noktaya tıkla, başkasına geç. Kartı kapağın ışığını alır.
+
+lumbak speaks seventeen languages
+lumbak on yedi dil konuşuyor

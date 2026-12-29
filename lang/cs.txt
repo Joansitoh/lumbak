@@ -2700,7 +2700,7 @@ Send
 Odeslat
 
 Talk with Lumbi
-Mluvit s Lumbi
+Mluv s Lumbi
 
 Stop listening
 Přestat poslouchat
@@ -3488,48 +3488,6 @@ Zobrazit na GitHubu
 Passwords
 Hesla
 
-Your Bitwarden, in the quick settings
-Váš Bitwarden v rychlých nastaveních
-
-Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.
-Najděte a zkopírujte uživatele, heslo nebo kód a vytvořte nová silná hesla. Otevírá se pomocí Windows Hello a může zůstat na obrazovce jako karta.
-
-All your windows at a glance, with Win + Tab
-Všechna okna na první pohled, s Win + Tab
-
-Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.
-Každé okno doletí na své místo. Napište pro hledání toho, které chcete, nebo přejděte na jinou plochu: všechna jsou dole, v malém.
-
-New mail tells you who and what
-Nová pošta vám řekne, od koho a o čem je
-
-Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.
-Přečtěte, archivujte nebo smažte přímo z oznámení. A pokud přinese kód k přihlášení, uvidíte ho ve velkém na hlavním panelu, s tlačítkem pro kopírování.
-
-Eleven new templates for the Start menu
-Jedenáct nových šablon pro nabídku Start
-
-From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.
-Od úzkého sloupce po širokou jako obrazovka. Přetahujte aplikace do pořadí a držte jednu nad druhou pro vytvoření složky.
-
-What is left of each of your AI plans
-Kolik vám zbývá z každého tarifu AI
-
-Connect the AIs you use on a page of their own, with more than one account of each if you have them.
-Připojte AI, které používáte, na vlastní stránce, s více účty u každé, pokud je máte.
-
-Yours from the first minute
-Vaše od první minuty
-
-The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.
-Aplikace připnuté na hlavním panelu Windows se přenesou ve stejném pořadí. Připínejte i soubory a složky a přeneste své nastavení do jiného PC v souboru.
-
-Bookshop
-Knihkupectví
-
-Town library
-Městská knihovna
-
 Master password
 Hlavní heslo
 
@@ -3560,17 +3518,8 @@ Poznámky ze schůzky
 Budget
 Rozpočet
 
-Desktop {number}
-Plocha {number}
-
-2 new messages
-2 nové zprávy
-
 Lunch on Friday?
 Oběd v pátek?
-
-Your sign-in code
-Váš přihlašovací kód
 
 Travel
 Cestování
@@ -3580,15 +3529,6 @@ Fotky
 
 Personal
 Osobní
-
-72% left
-Zbývá 72 %
-
-31% left
-Zbývá 31 %
-
-88% left
-Zbývá 88 %
 
 Camera
 Fotoaparát
@@ -5166,3 +5106,66 @@ Na kterých se objevují nová.
 
 Widgets
 Widgety
+
+A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
+Lišta z černého skla s kulatým tlačítkem Start, tlačítko s názvem pro každé okno a nabídka Start z Visty.
+
+Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
+Řekni to po svém: otevře aplikaci, najde, co potřebuješ, a napíše to. Před odesláním ti ukáže text i komu je určen.
+
+Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
+Změň položku a ulož ji do svého Bitwardenu, přidávej nové a řaď je do složek a oblíbených. Přihlásit se můžeš i firemním účtem.
+
+Edit your passwords where you see them
+Upravuj hesla tam, kde je vidíš
+
+Hey Lumbi, how is my afternoon?
+Hey Lumbi, jaké mám odpoledne?
+
+I'm ten minutes late
+Přijdu o 10 minut později
+
+Languages
+Jazyky
+
+Lumbi does whole jobs on your PC
+Lumbi zvládne na tvém PC celé úkoly
+
+One player for everything that sounds
+Jeden přehrávač pro vše, co hraje
+
+Open the chat
+Otevřít chat
+
+Player
+Přehrávač
+
+Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
+Řekni „Hey Lumbi“ a rozhovor zůstane otevřený. Může tě slyšet přes tvé PC, zdarma a bez účtu. Odpovídá písemně a na přání i nahlas.
+
+Send it to Ana?
+Poslat Aně?
+
+Talk
+Mluvit
+
+Tell Ana I'm ten minutes late
+Napiš Aně, že přijdu o 10 minut později
+
+Thanks. Put some music on.
+Díky. Pusť nějakou hudbu.
+
+The Windows Vista look
+Vzhled Windows Vista
+
+The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
+Čtrnáct nových je první překlad: napiš nám na GitHub, co zní divně.
+
+Two meetings, and free from five.
+Dvě schůzky a od pěti volno.
+
+With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
+Když hraje víc aplikací, otoč nad ním kolečkem nebo klikni na tečku a přejdeš na jinou. Karta přebírá světlo obalu.
+
+lumbak speaks seventeen languages
+lumbak mluví sedmnácti jazyky

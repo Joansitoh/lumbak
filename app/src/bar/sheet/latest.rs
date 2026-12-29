@@ -28,15 +28,15 @@ const STAYS: u32 = 7000;
 /// What stands out of this version, in the order it is told.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Hot {
+    Lumbi,
+    Talk,
     Passwords,
-    Tasks,
-    Mail,
-    Start,
-    Accounts,
-    Yours,
+    Vista,
+    Player,
+    Languages,
 }
 
-const HOT: [Hot; 6] = [Hot::Passwords, Hot::Tasks, Hot::Mail, Hot::Start, Hot::Accounts, Hot::Yours];
+const HOT: [Hot; 6] = [Hot::Lumbi, Hot::Talk, Hot::Passwords, Hot::Vista, Hot::Player, Hot::Languages];
 
 /// What a button asks for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,29 +59,29 @@ impl Hot {
     fn told(self) -> [&'static str; 4] {
         let say = crate::say::<&'static str>;
         match self {
+            Hot::Lumbi => [
+                "\u{E99A}", "Lumbi", say("Lumbi does whole jobs on your PC", "Lumbi hace tareas enteras en tu PC"),
+                say("Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.", "Pídelo con tus palabras: abre la app, busca lo que necesitas y lo escribe. Antes de enviar nada te enseña el texto y para quién es."),
+            ],
+            Hot::Talk => [
+                "\u{E720}", say("Talk", "Hablar"), say("Talk with Lumbi", "Habla con Lumbi"),
+                say("Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.", "Di «Oye Lumbi» y la conversación queda abierta. Puede oírte con tu propio PC, gratis y sin cuenta. Responde por escrito y, si quieres, en voz alta."),
+            ],
             Hot::Passwords => [
-                "\u{E72E}", say("Passwords", "Contraseñas"), say("Your Bitwarden, in the quick settings", "Tu Bitwarden, en los ajustes rápidos"),
-                say("Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.", "Busca y copia un usuario, una contraseña o un código, y crea contraseñas nuevas y seguras. Se abre con Windows Hello y puede quedarse en la pantalla como una tarjeta."),
+                "\u{E72E}", say("Passwords", "Contraseñas"), say("Edit your passwords where you see them", "Edita tus contraseñas donde las ves"),
+                say("Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.", "Cambia una entrada y guárdala en tu Bitwarden, añade otras y ordénalas con carpetas y favoritos. También puedes entrar con la cuenta de tu empresa."),
             ],
-            Hot::Tasks => [
-                "\u{E7C4}", say("Task view", "Vista de tareas"), say("All your windows at a glance, with Win + Tab", "Todas tus ventanas de un vistazo, con Win + Tab"),
-                say("Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.", "Cada una vuela a su sitio. Escribe para encontrar la que buscas, o pasa a otro escritorio: los tienes todos abajo, en pequeño."),
+            Hot::Vista => [
+                "\u{E771}", say("Windows Vista", "Windows Vista"), say("The Windows Vista look", "El aspecto de Windows Vista"),
+                say("A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.", "Una barra de cristal negro con su botón de Inicio redondo, un botón con su título para cada ventana y el menú Inicio de Vista."),
             ],
-            Hot::Mail => [
-                "\u{E715}", say("Mail", "Correo"), say("New mail tells you who and what", "El correo nuevo te dice de quién es y de qué va"),
-                say("Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.", "Léelo, archívalo o elimínalo desde su notificación. Y si trae un código para iniciar sesión, lo ves en grande en la barra, con un botón para copiarlo."),
+            Hot::Player => [
+                "\u{E8D6}", say("Player", "Reproductor"), say("One player for everything that sounds", "Un reproductor para todo lo que suena"),
+                say("With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.", "Con varias apps sonando, gira la rueda encima o pulsa un punto para pasar a otra. Su tarjeta toma la luz de la portada."),
             ],
-            Hot::Start => [
-                "\u{E80A}", say("Start menu", "Menú Inicio"), say("Eleven new templates for the Start menu", "Once plantillas nuevas para el menú Inicio"),
-                say("From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.", "Desde una columna estrecha hasta una tan ancha como la pantalla. Arrastra tus apps para ordenarlas y mantén una sobre otra para hacer una carpeta."),
-            ],
-            Hot::Accounts => [
-                "\u{E99A}", say("AI accounts", "Cuentas de IA"), say("What is left of each of your AI plans", "Cuánto te queda de cada plan de IA"),
-                say("Connect the AIs you use on a page of their own, with more than one account of each if you have them.", "Conecta las IA que usas en su propia página, con varias cuentas de cada una si las tienes."),
-            ],
-            Hot::Yours => [
-                "\u{E718}", say("Pinned apps", "Apps ancladas"), say("Yours from the first minute", "Tuya desde el primer minuto"),
-                say("The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.", "Las apps ancladas en la barra de Windows vienen contigo, en el mismo orden. Ancla también archivos y carpetas, y llévate tu configuración a otro PC en un archivo."),
+            Hot::Languages => [
+                "\u{E774}", say("Languages", "Idiomas"), say("lumbak speaks seventeen languages", "lumbak habla diecisiete idiomas"),
+                say("The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.", "Los catorce nuevos son una primera traducción: cuéntanos en GitHub lo que te suene raro."),
             ],
         }
     }
@@ -89,12 +89,11 @@ impl Hot {
     /// Where it is chosen in the settings.
     fn page(self) -> usize {
         let tab = match self {
+            Hot::Lumbi | Hot::Talk => Tab::Lumbi,
             Hot::Passwords => Tab::Clock,
-            Hot::Tasks => Tab::Switcher,
-            Hot::Mail => Tab::Notices,
-            Hot::Start => Tab::Start,
-            Hot::Accounts => Tab::Accounts,
-            Hot::Yours => Tab::Content,
+            Hot::Vista => Tab::Style,
+            Hot::Player => Tab::Content,
+            Hot::Languages => Tab::System,
         };
         entries().iter().position(|entry| entry.tab == tab).unwrap_or(0)
     }
