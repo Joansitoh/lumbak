@@ -3,7 +3,7 @@
 What changes for the people who use lumbak, newest first. A release's notes are the lines added here
 since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
-## 2.1.2
+## 2.2.0
 
 ### New
 

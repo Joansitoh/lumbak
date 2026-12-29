@@ -341,7 +341,12 @@ impl Surface {
 
     /// Go in 240 ms from one place to another, each with how big it is there, of its own size: what is in two things, small in one of
     /// them, is seen to go from the one to the other. (`from`, none: from where it is.)
-    pub fn fly(&self, from: Option<(f32, f32, f32)>, (x, y, scale): (f32, f32, f32)) -> Result<()> {
+    pub fn fly(&self, from: Option<(f32, f32, f32)>, to: (f32, f32, f32)) -> Result<()> {
+        self.fly_after(0, 240, from, to)
+    }
+
+    /// The same, `wait` ms from now and in `ms`. Until then it is where it comes from.
+    pub fn fly_after(&self, wait: u32, ms: u32, from: Option<(f32, f32, f32)>, (x, y, scale): (f32, f32, f32)) -> Result<()> {
         self.held.set(None);
         self.visual.SetCenterPoint(Vector3::default())?;
         let comp = self.visual.Compositor()?;
@@ -352,7 +357,11 @@ impl Surface {
                 way.InsertKeyFrame(0.0, was)?;
             }
             way.InsertKeyFrameWithEasingFunction(1.0, to, &ease)?;
-            way.SetDuration(TimeSpan { Duration: 2_400_000 })?;
+            way.SetDuration(TimeSpan { Duration: i64::from(ms) * 10_000 })?;
+            if wait > 0 {
+                way.SetDelayTime(TimeSpan { Duration: i64::from(wait) * 10_000 })?;
+                way.SetDelayBehavior(AnimationDelayBehavior::SetInitialValueBeforeDelay)?;
+            }
             self.visual.StartAnimation(part, &way)?;
         }
         Ok(())

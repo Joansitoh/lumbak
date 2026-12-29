@@ -958,6 +958,17 @@ things to know, and goodbye. What is chosen goes the settings' way (`Said::Chose
 
 `--fake-welcome` supplies its own pointer, choices and end, with a `--data` folder.
 
+**What's new** (`app/src/bar/sheet/latest.rs`) is a window that comes by itself once for each version with other first two numbers, and again from the
+settings. Its first page has what stands out (`Hot`), one after another, each with a scene (`latest/scene.rs`), its words and the page of the settings
+it is chosen in; the other has the top section of `CHANGELOG.md`. Nothing is asked of the network.
+
+- *A scene* is a list of things, from the back to the front. Most are painted once (`Painted`): one comes from a little way off, and may fly from another
+  place and size (`Surface::fly_after`), fade at a moment, or be a ring that empties. The others are plates that grow. Each has its moment in ms, all is
+  given to the compositor in one go, and no timer is behind it. It ends in some 4 s, and at 7 s the next one comes by itself, once round.
+- *With animation off* each thing is in its last place, and what leaves before the end isn't made.
+- All in them is made up. They have the panels' own shapes, signs and colours, but they are likenesses: a panel that changes leaves its scene as it was.
+- *In tests* a word that doesn't fit what it is painted on fails, in every language. With `LUMBAK_SHOTS` each scene is filmed, over something light and something dark.
+
 **Who comes from the old lumbak** sees their old bar become the new one before that tour (`app/src/bar/sheet/moved.rs`), in a window of its own.
 The old bar is a likeness painted from a few of its settings (`Old`: the edge, floating or not, the icons' size, the corners, the accent and how
 many pins); nothing of the screen is looked at.
@@ -2037,7 +2048,7 @@ brush. What it takes is a live picture of each window behind, as `Thumb`'s, and 
    were there, so nothing darkens the foot of the bar.
 3. *Bent.* The edge is a quarter of a circle, 16 px wide on a pill and 23 on a panel. The nearer the rim, the further in it looks (15 to 24 px there), so what is
    behind bends, and comes back in a thin line along the rim. There it gets back the light it was held to, and a little more. (It was nearly three times
-   as bright until 2.1.2: over anything light the bent picture was burnt to a flat grey band.)
+   as bright until 2.2.0: over anything light the bent picture was burnt to a flat grey band.)
 4. *The tint*, whole. White text over a white window has a contrast of 4.5 on a pill and 6 on a panel.
 5. *The light on the edge*: a thin line, strongest at the top left and the bottom right.
 

@@ -37,6 +37,11 @@ pub(super) fn styled_about(style: Option<Style>, mine: bool) -> &'static str {
     }
 }
 
+/// A ready-made one, for whoever tells of them.
+pub(in crate::bar) fn pictured(dc: &Context, style: Style, at: Shape, scale: f32) -> Result<()> {
+    plan(dc, &style.laid(), at, scale)
+}
+
 /// That arrangement.
 pub(super) fn plan(dc: &Context, laid: &Laid, at: Shape, scale: f32) -> Result<()> {
     let line = scale.round().max(1.0);

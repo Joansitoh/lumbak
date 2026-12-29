@@ -18,6 +18,7 @@ mod rings;
 mod near;
 #[path = "start_pictures.rs"]
 mod pictures;
+pub(in crate::bar) use pictures::pictured;
 pub use near::Known;
 pub(in crate::bar) use near::ago;
 
@@ -358,7 +359,7 @@ fn told(kind: Kind) -> (&'static str, &'static str) {
 }
 
 /// What a ready-made arrangement is called.
-fn styled(style: Option<Style>) -> &'static str {
+pub fn styled(style: Option<Style>) -> &'static str {
     let say = crate::say::<&'static str>;
     match style {
         None => say("As it comes", "Como viene"),

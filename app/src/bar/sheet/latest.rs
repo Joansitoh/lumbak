@@ -28,16 +28,15 @@ const STAYS: u32 = 7000;
 /// What stands out of this version, in the order it is told.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Hot {
-    Lumbi,
-    Quick,
+    Passwords,
+    Tasks,
+    Mail,
     Start,
-    Glass,
-    Player,
-    Notices,
-    Carousel,
+    Accounts,
+    Yours,
 }
 
-const HOT: [Hot; 7] = [Hot::Lumbi, Hot::Quick, Hot::Start, Hot::Glass, Hot::Player, Hot::Notices, Hot::Carousel];
+const HOT: [Hot; 6] = [Hot::Passwords, Hot::Tasks, Hot::Mail, Hot::Start, Hot::Accounts, Hot::Yours];
 
 /// What a button asks for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -60,33 +59,29 @@ impl Hot {
     fn told(self) -> [&'static str; 4] {
         let say = crate::say::<&'static str>;
         match self {
-            Hot::Lumbi => [
-                "", "Lumbi", say("Meet Lumbi", "Te presento a Lumbi"),
-                say("Tell your PC what to do, out loud or in writing: open an app, change the volume, set a timer. With your AI, it goes much further.", "Dile a tu PC qué hacer, de viva voz o por escrito: abrir una app, cambiar el volumen, poner un temporizador. Con tu IA llega mucho más lejos."),
+            Hot::Passwords => [
+                "\u{E72E}", say("Passwords", "Contraseñas"), say("Your Bitwarden, in the quick settings", "Tu Bitwarden, en los ajustes rápidos"),
+                say("Find and copy a user, a password or a code, and make strong new passwords. It opens with Windows Hello, and can stay on the screen as a card.", "Busca y copia un usuario, una contraseña o un código, y crea contraseñas nuevas y seguras. Se abre con Windows Hello y puede quedarse en la pantalla como una tarjeta."),
             ],
-            Hot::Quick => [
-                "\u{E9E9}", say("Quick", "Rápidos"), say("Quick settings that do much more", "Unos ajustes rápidos que dan para mucho más"),
-                say("Notes, a calendar you write in as you speak, your mail, a calculator and the volume of each app, without leaving the panel. And ten themes to dress it in.", "Notas, un calendario en el que escribes como hablas, tu correo, una calculadora y el volumen de cada app, sin salir del panel. Y diez temas para vestirlo."),
+            Hot::Tasks => [
+                "\u{E7C4}", say("Task view", "Vista de tareas"), say("All your windows at a glance, with Win + Tab", "Todas tus ventanas de un vistazo, con Win + Tab"),
+                say("Each one flies to its place. Type to find the one you want, or go to another desktop: they are all at the bottom, in small.", "Cada una vuela a su sitio. Escribe para encontrar la que buscas, o pasa a otro escritorio: los tienes todos abajo, en pequeño."),
+            ],
+            Hot::Mail => [
+                "\u{E715}", say("Mail", "Correo"), say("New mail tells you who and what", "El correo nuevo te dice de quién es y de qué va"),
+                say("Read it, archive it or delete it from its notification. And if it brings a code to sign in, you see it big on the bar, with a button to copy it.", "Léelo, archívalo o elimínalo desde su notificación. Y si trae un código para iniciar sesión, lo ves en grande en la barra, con un botón para copiarlo."),
             ],
             Hot::Start => [
-                "\u{E80A}", say("Start menu", "Menú Inicio"), say("A Start menu made by you, that finds it all", "Un menú Inicio hecho por ti, que lo encuentra todo"),
-                say("Build it with blocks: your apps, the calendar, music, a timer. And type to find apps, settings, files and folders, even by what is written inside.", "Móntalo con bloques: tus apps, el calendario, la música, un temporizador. Y escribe para encontrar apps, ajustes, archivos y carpetas, hasta por lo que llevan dentro."),
+                "\u{E80A}", say("Start menu", "Menú Inicio"), say("Eleven new templates for the Start menu", "Once plantillas nuevas para el menú Inicio"),
+                say("From a narrow column to one as wide as the screen. Drag your apps to put them in order, and hold one over another to make a folder.", "Desde una columna estrecha hasta una tan ancha como la pantalla. Arrastra tus apps para ordenarlas y mantén una sobre otra para hacer una carpeta."),
             ],
-            Hot::Player => [
-                "\u{E8D6}", say("Player", "Reproductor"), say("Your music, wherever you want it", "Tu música, donde tú quieras"),
-                say("Pin the player to the screen and follow the lyrics line by line. And give a heart to the songs you like.", "Fija el reproductor a la pantalla y sigue la letra verso a verso. Y dale un corazón a las canciones que te gusten."),
+            Hot::Accounts => [
+                "\u{E99A}", say("AI accounts", "Cuentas de IA"), say("What is left of each of your AI plans", "Cuánto te queda de cada plan de IA"),
+                say("Connect the AIs you use on a page of their own, with more than one account of each if you have them.", "Conecta las IA que usas en su propia página, con varias cuentas de cada una si las tienes."),
             ],
-            Hot::Notices => [
-                "\u{EA8F}", say("Notifications", "Notificaciones"), say("Notifications you answer right there", "Notificaciones que respondes ahí mismo"),
-                say("They grow out of the main pill, over full-screen apps too. The ones of each app go together, and codes are copied with a click.", "Salen de la píldora principal, también sobre apps a pantalla completa. Las de cada app van juntas y los códigos se copian con un clic."),
-            ],
-            Hot::Glass => [
-                "\u{E790}", say("Glass", "Cristal"), say("Liquid glass, lit by what is behind", "Cristal líquido, encendido por lo que hay detrás"),
-                say("Its edges bend your windows, split their colors and glow with them, and it is much lighter on your PC. Or give the bar the color you want.", "Sus bordes curvan tus ventanas, separan sus colores y brillan con ellos, y es mucho más ligero para tu PC. O dale a la barra el color que quieras."),
-            ],
-            Hot::Carousel => [
-                "\u{E7C4}", "Alt + Tab", say("Alt + Tab, in depth", "Alt + Tab, en profundidad"),
-                say("With Carousel, the window you are going to is big in front, and the rest wait behind it at its sides.", "Con Carrusel, la ventana a la que vas está grande delante, y las demás esperan detrás a los lados."),
+            Hot::Yours => [
+                "\u{E718}", say("Pinned apps", "Apps ancladas"), say("Yours from the first minute", "Tuya desde el primer minuto"),
+                say("The apps pinned to Windows' taskbar come along, in the same order. Pin files and folders too, and take your configuration to another PC in a file.", "Las apps ancladas en la barra de Windows vienen contigo, en el mismo orden. Ancla también archivos y carpetas, y llévate tu configuración a otro PC en un archivo."),
             ],
         }
     }
@@ -94,13 +89,12 @@ impl Hot {
     /// Where it is chosen in the settings.
     fn page(self) -> usize {
         let tab = match self {
-            Hot::Lumbi => Tab::Lumbi,
+            Hot::Passwords => Tab::Clock,
+            Hot::Tasks => Tab::Switcher,
+            Hot::Mail => Tab::Notices,
             Hot::Start => Tab::Start,
-            Hot::Player => Tab::Content,
-            Hot::Notices => Tab::Notices,
-            Hot::Quick => Tab::Clock,
-            Hot::Glass => Tab::Look,
-            Hot::Carousel => Tab::Switcher,
+            Hot::Accounts => Tab::Widgets,
+            Hot::Yours => Tab::Content,
         };
         entries().iter().position(|entry| entry.tab == tab).unwrap_or(0)
     }
@@ -215,12 +209,8 @@ fn plan<'a>(n: usize, on: usize, all: bool, texts: &'a [Text; 7], scale: f32, si
                     plan.moving.push(Moving { at: place, opacity: 1.0, knob: false });
                 }
                 let x = place.x + (more / 2.0).round();
-                if hot == Hot::Lumbi {
-                    plan.logos.push((Emblem::Lumbi, (x, mid - icon / 2.0), icon, 1.0));
-                } else {
-                    let w = plan.wide(Pen::Glyph, sign)?;
-                    plan.word(Pen::Glyph, sign, x + ((icon - w) / 2.0).round(), mid, f32::MAX)?;
-                }
+                let w = plan.wide(Pen::Glyph, sign)?;
+                plan.word(Pen::Glyph, sign, x + ((icon - w) / 2.0).round(), mid, f32::MAX)?;
                 plan.word(Pen::Face, name, x + icon + apart, mid, f32::MAX)?;
                 plan.spots.push((place, Act::Latest(Ask::Hot(i))));
             }
@@ -252,7 +242,7 @@ impl Stage {
         let words = Self::words(painter, on, scale, ink)?;
         let at = scene::stands(HOT[on], scale);
         // (Painted for the biggest it is.)
-        let puppet = tour::character(painter, scene::stands(Hot::Lumbi, scale).side, at, moves())?;
+        let puppet = tour::character(painter, scene::biggest(scale), at, moves())?;
         let inside = back.visual().Children()?;
         for visual in [slide.ground.visual(), slide.back.visual(), words.visual()] {
             inside.InsertAtTop(visual)?;
@@ -267,10 +257,6 @@ impl Stage {
         let there = Surface::new(painter, px(STAGE.1) as u32, px(WORDS.1) as u32)?;
         there.paint(|dc| {
             ink.big.draw(dc, title, 0.0, 0.0, px(STAGE.1))?;
-            if HOT[on] == Hot::Lumbi {
-                let (wide, high) = ink.big.measure(title)?;
-                crate::bar::widget::lumbi::alpha(dc, &ink.small, (wide, high / 2.0), scale)?;
-            }
             ink.line.write(dc, line, (0.0, px(38.0)), px(LINE), 2)
         })?;
         there.place(0.0, px(WORDS.0 - STAGE.0))?;
@@ -293,7 +279,7 @@ impl Stage {
         let at = scene::stands(HOT[to], scale);
         if !moves() {
             // (Still, it is another one there.)
-            let puppet = tour::character(painter, scene::stands(Hot::Lumbi, scale).side, at, false)?;
+            let puppet = tour::character(painter, scene::biggest(scale), at, false)?;
             inside.InsertAtTop(puppet.visual())?;
             self.puppet = Some(puppet);
             return Ok(Vec::new());
@@ -822,6 +808,68 @@ mod tests {
         Ok(())
     }
 
+    /// Every scene in every language: nothing written in one is cut (`Art::left` looks).
+    #[test]
+    fn no_scene_cuts_its_words() -> Result<()> {
+        let painter = Painter::new(&Engine::new()?)?;
+        lumbak_compose::STILL.set(true);
+        for (scale, (language, ..)) in [1.0, 1.5].into_iter().flat_map(|scale| Language::ALL.map(|l| (scale, l))) {
+            crate::lang::choose(language);
+            let ink = Ink::new(&painter, scale)?;
+            for hot in HOT {
+                Slide::new(&painter, hot, scale, &ink)?;
+            }
+        }
+        lumbak_compose::STILL.set(false);
+        Ok(())
+    }
+
+    /// Each scene as it comes, a picture every so often, and as it is with no animations. Only for somebody to look at, in `LUMBAK_SHOTS`.
+    fn filmed(language: Language, scale: f32, dark: bool) -> Result<()> {
+        if std::env::var_os("LUMBAK_SHOTS").is_none() {
+            return Ok(());
+        }
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        painter.recolour(accent::follow(lumbak_core::accent::Accent::Own, true))?;
+        crate::lang::choose(language);
+        let ink = Ink::new(&painter, scale)?;
+        // (The first picture takes its time.)
+        let first = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
+        first.fit(100.0, 100.0);
+        shot_of(&first, 0)?;
+        for (hot, still) in HOT.into_iter().flat_map(|hot| [(hot, false), (hot, true)]) {
+            let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
+            let (w, h) = window.fit(SIZE.0 * scale / window.scale(), 420.0 * scale / window.scale());
+            let under = Plate::new(&painter, Shape { x: 0.0, y: 0.0, w, h, r: 0.0 }, if dark { Color { A: 255, R: 20, G: 22, B: 30 } } else { Color { A: 255, R: 78, G: 79, B: 84 } })?;
+            window.hold(under.visual())?;
+            lumbak_compose::STILL.set(still);
+            let on = HOT.iter().position(|one| *one == hot).unwrap_or(0);
+            let stage = Stage::new(&painter, on, scale, &ink);
+            lumbak_compose::STILL.set(false);
+            let stage = stage?;
+            stage.back.place((EDGE * scale).round(), (20.0 * scale).round())?;
+            window.hold(stage.back.visual())?;
+            let from = Instant::now();
+            for n in 0..if still { 1 } else { 14 } {
+                let shot = shot_of(&window, 220)?;
+                let name = if still { "still".to_string() } else { format!("{n:02}-{}ms", from.elapsed().as_millis()) };
+                shot.keep(&format!("{hot:?}-{language:?}-{}-{name}", (scale * 100.0) as u32)).map_err(windows::core::Error::from)?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_scenes_at_100_over_something_light() -> Result<()> {
+        filmed(Language::Es, 1.0, false)
+    }
+
+    #[test]
+    fn the_scenes_at_150_over_something_dark() -> Result<()> {
+        filmed(Language::En, 1.5, true)
+    }
+
     /// The window itself, never shown: by its clock, its keys and its clicks, through all there is. With `LUMBAK_SHOTS`, a
     /// picture of each.
     #[test]
@@ -840,7 +888,7 @@ mod tests {
         };
         for (n, hot) in HOT.into_iter().enumerate() {
             assert_eq!(open.on, n);
-            keep(&open, &format!("latest-{hot:?}"), 1700)?;
+            keep(&open, &format!("latest-{hot:?}"), 4400)?;
             open.tick(&painter)?;
         }
         // It has been through all of them, and is back at the first.
