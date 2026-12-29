@@ -1,6 +1,6 @@
 //! What tells one flat look from another where only sizes and paint do: a [`Skin`] for each Windows. The bar and what
 //! comes out of it ask for theirs ([`Bar::skin`]) and know no look by its name; what only one of them has is in files of
-//! its own (`marks81.rs`, `aero.rs`), and is there if its skin says so.
+//! its own (`marks81.rs`, `aero.rs`, `titles.rs`), and is there if its skin says so.
 use super::*;
 use super::flat::{BOARD, GROUND, MENU, NOTE, RIM};
 use lumbak_compose::{Coat, DOWN, Page, Rise, Shade, Sheet};
@@ -34,6 +34,8 @@ pub(super) enum Under {
     Sheets,
     /// Windows 7's frames of glass (`aero.rs`).
     Frames,
+    /// Windows Vista's buttons, each with its window's title (`titles.rs`).
+    Titles,
 }
 
 /// Start's mark on its button.
@@ -94,6 +96,8 @@ enum Tint {
     Bar,
     /// The user's colour, as Windows 7's glass is: so much of it.
     Window(u8),
+    /// The dark of Windows Vista's bar under what its glass is painted with: so much of it.
+    Night(u8),
     /// That colour darkened until white reads on it, as Windows 8.1's: so much of it. And its dark shade.
     Accent(u8),
     Deep,
@@ -117,8 +121,8 @@ pub(super) struct Skin {
     /// How much of the light there is under the pointer, and with the button down.
     pub hover: f32,
     pub pressed: f32,
-    /// The clock's two lines, from the top of the bar.
-    pub lines: [f32; 2],
+    /// The clock's lines, from the top of the bar: the time's, and the day's if that is there too.
+    pub lines: &'static [f32],
     /// Between the bar and what comes out of it, and from there to the sides of the screen.
     pub gap: f32,
     /// What comes out moves the last bit to its place, and doesn't only fade in there.
@@ -180,6 +184,30 @@ const JUMP: Coat = Coat { page: Some(&Page { inside: 7.0, foot: 0.0, ramp: &[(0.
 pub(super) const SHEET: Coat = Coat { ramp: &[(0.0, ink(255, 0xF8F9FA)), (1.0, ink(255, 0xF0F1F2))], to: DOWN, line: ink(255, 0x979797), inner: WHITE, page: None };
 const TIP: Coat = Coat { ramp: &[(0.0, WHITE), (0.15, WHITE), (1.0, ink(255, 0xE4E5F0))], to: DOWN, line: ink(255, 0x767676), inner: CLEAR, page: None };
 
+// ---- Windows Vista's (docs/VISTA.md)
+
+/// Where nothing is seen through its bar.
+const NIGHT: Color = ink(0, 0x0B1016);
+/// Its bar: light grey glass, and black from half way down. The edges are plates, as 7's.
+const VISTA_BAR: Coat = Coat {
+    ramp: &[(0.0, ink(212, 0x969A9E)), (0.17, ink(206, 0x85898E)), (0.35, ink(196, 0x63686C)), (0.499, ink(192, 0x464A51)), (0.5, ink(166, 0x060F17)), (0.9, ink(172, 0x040D14)), (1.0, ink(190, 0x02080C))],
+    to: DOWN,
+    line: CLEAR,
+    inner: CLEAR,
+    page: None,
+};
+/// The same to read white words on, as its Start menu's right side.
+pub(super) const VISTA_DARK: Coat = Coat { ramp: &[(0.0, ink(214, 0x5C646F)), (0.12, ink(208, 0x3A4552)), (0.4, ink(206, 0x22303F)), (1.0, ink(214, 0x0B1826))], to: DOWN, line: ink(235, 0x0C1220), inner: ink(200, 0x8B939C), page: None };
+/// Around a picture of a window.
+const VISTA_PANE: Coat = Coat { ramp: &[(0.0, ink(150, 0xE8EEF3)), (0.45, ink(110, 0xC4CED8)), (0.451, ink(84, 0x9FAEBC)), (1.0, ink(120, 0xD3DDE6))], to: DOWN, line: ink(225, 0x1A222C), inner: ink(215, 0xF6FAFD), page: None };
+/// Around the pictures of Alt+Tab: big, it has no break.
+const VISTA_BAND: Coat = Coat { ramp: &[(0.0, ink(110, 0xE8EEF3)), (0.35, ink(70, 0xC4CED8)), (1.0, ink(84, 0xD3DDE6))], ..VISTA_PANE };
+/// A panel's is 7's, with a grey band; a menu's sheet, flatter.
+const VISTA_PAGE: Page = Page { band: [ink(255, 0xF0F0F0), ink(255, 0xDFDFDF)], ..PAGE };
+pub(super) const VISTA_FRAME: Coat = Coat { page: Some(&VISTA_PAGE), ..FRAME };
+pub(super) const VISTA_FRAMES: Coat = Coat { page: Some(&Page { foot: flyout::BANDS, ..VISTA_PAGE }), ..FRAME };
+pub(super) const VISTA_SHEET: Coat = Coat { ramp: &[(0.0, ink(255, 0xF5F5F5)), (1.0, ink(255, 0xF0F0F0))], ..SHEET };
+
 impl Skin {
     pub const WINDOWS10: Skin = {
         Skin {
@@ -194,7 +222,7 @@ impl Skin {
             strip: Some(Color { A: 97, ..WHITE }),
             hover: 0.35,
             pressed: 0.2,
-            lines: [2.0, 20.0],
+            lines: &[2.0, 20.0],
             gap: 0.0,
             slides: true,
             card: flat::CARD,
@@ -229,7 +257,7 @@ impl Skin {
             strip: None,
             hover: 1.0,
             pressed: 0.5,
-            lines: [4.0, 21.0],
+            lines: &[4.0, 21.0],
             gap: 0.0,
             slides: true,
             card: (229.0, 158.0),
@@ -265,7 +293,7 @@ impl Skin {
             strip: None,
             hover: 1.0,
             pressed: 0.5,
-            lines: [4.0, 21.0],
+            lines: &[4.0, 21.0],
             gap: 8.0,
             slides: false,
             card: (217.0, 180.0),
@@ -285,12 +313,40 @@ impl Skin {
         }
     };
 
+    pub const VISTA: Skin = {
+        const fn glass(much: u8, coat: &'static Coat) -> Stuff {
+            Stuff { tint: Tint::Window(much), coat: Some(coat), round: 6.0, ink: WHITE }
+        }
+        Skin {
+            look: settings::Look::WindowsVista,
+            sizes: Measures::VISTA,
+            icon: 16.0,
+            arrow: ([Drawing::Glyph("\u{E76B}"), Drawing::Glyph("\u{E76B}"), Drawing::Glyph("\u{E70E}"), Drawing::Glyph("\u{E70E}")], 9.0),
+            under: Under::Titles,
+            hover: 0.8,
+            pressed: 0.4,
+            lines: &[7.0],
+            gap: 4.0,
+            // (Of the picture alone: its title is over it, as a name.)
+            card: (188.0, 142.0),
+            title: 6.0,
+            around: 2.0,
+            ground: Stuff { tint: Tint::Night(0), round: 0.0, ..glass(0, &VISTA_BAR) },
+            board: Stuff { tint: Tint::Night(40), ..glass(0, &VISTA_DARK) },
+            drawer: glass(FROST, &VISTA_FRAME),
+            note: glass(60, &VISTA_PANE),
+            menu: Stuff { tint: Tint::Plain(WHITE), coat: Some(&VISTA_SHEET), round: 0.0, ink: ink(255, 0) },
+            ..Skin::WINDOWS7
+        }
+    };
+
     /// That look's, if it is one of a flat bar.
     pub fn of(look: settings::Look) -> Option<&'static Skin> {
         match look {
             settings::Look::Windows10 => Some(&Skin::WINDOWS10),
             settings::Look::Windows81 => Some(&Skin::WINDOWS81),
             settings::Look::Windows7 => Some(&Skin::WINDOWS7),
+            settings::Look::WindowsVista => Some(&Skin::VISTA),
             _ => None,
         }
     }
@@ -298,6 +354,11 @@ impl Skin {
     /// Whether it is glass and light, and has the orb and the rest of `aero.rs`.
     pub fn aero(&self) -> bool {
         self.ground.coat.is_some()
+    }
+
+    /// Whether each window has a button with its title.
+    pub fn titled(&self) -> bool {
+        self.sizes.titles.is_some()
     }
 
     fn stuff(&self, kind: Kind) -> &Stuff {
@@ -336,6 +397,7 @@ impl<'a> Dye<'a> {
             Tint::Plain(colour) => colour,
             Tint::Bar => Color { A: some(GROUND.A), ..GROUND },
             Tint::Window(much) => of(some(much), aero::glass(self.colours.accent)),
+            Tint::Night(much) => Color { A: some(much), ..NIGHT },
             Tint::Accent(much) => of(some(much), tint::readable(self.colours.accent)),
             Tint::Deep => of(255, tint::deep(self.colours.accent)),
         }
@@ -366,13 +428,23 @@ impl<'a> Dye<'a> {
 
     /// A panel of Windows 7's, in such a frame.
     pub fn rise(&self, painter: &Painter, screen: &Screen, at: Shape, frame: &'static Coat) -> Result<Rise> {
-        let sheet = Sheet { tint: self.colour(Tint::Window(FROST)), blur: BLUR, coat: frame, shade: self.shade };
+        // (What is all dark glass goes by no colour in a look whose glass is black.)
+        let tint = match self.skin.board.tint {
+            night @ Tint::Night(_) if frame.page.is_none() => night,
+            _ => Tint::Window(FROST),
+        };
+        let sheet = Sheet { tint: self.colour(tint), blur: BLUR, coat: frame, shade: self.shade };
         Rise::coated(painter, screen, at, sheet)
     }
 
     /// A jump list of Windows 7's.
     pub fn jump(&self, ground: &Glass, screen: &Screen, at: Shape) -> Result<Glass> {
         ground.another_coated(screen, at, Sheet { tint: self.colour(Tint::Window(FROST)), blur: BLUR, coat: &JUMP, shade: self.shade })
+    }
+
+    /// The band of Windows Vista's Alt+Tab.
+    pub fn band(&self, ground: &Glass, screen: &Screen, at: Shape) -> Result<Glass> {
+        ground.another_coated(screen, at, Sheet { tint: self.colour(Tint::Window(FROST)), blur: BLUR, coat: &VISTA_BAND, shade: self.shade })
     }
 
     /// A glass of that kind on the bar's screen, whose glass is `ground`.
@@ -400,7 +472,7 @@ mod tests {
 
     #[test]
     fn the_flat_looks_have_a_skin_and_no_other() {
-        for look in [Look::Islands, Look::Base, Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7] {
+        for look in [Look::Islands, Look::Base, Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
             assert_eq!(Skin::of(look).map(|s| s.look), Some(look).filter(|l| l.flat()));
         }
     }
@@ -414,6 +486,6 @@ mod tests {
     #[test]
     fn with_transparency_off_every_bar_is_solid() {
         let now = Colours { solid: true, ..NOW };
-        assert!([&Skin::WINDOWS10, &Skin::WINDOWS81, &Skin::WINDOWS7].iter().all(|skin| ground(skin, now).A == 255));
+        assert!([&Skin::WINDOWS10, &Skin::WINDOWS81, &Skin::WINDOWS7, &Skin::VISTA].iter().all(|skin| ground(skin, now).A == 255));
     }
 }

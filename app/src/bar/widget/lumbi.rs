@@ -404,7 +404,7 @@ mod tests {
     #[test]
     fn its_keys_on_a_base() -> Result<()> { played(&[(Look::Base, Edge::Right), (Look::Base, Edge::Bottom)]) }
     #[test]
-    fn its_keys_in_the_old_looks() -> Result<()> { played(&[(Look::Windows10, Edge::Bottom), (Look::Windows81, Edge::Bottom), (Look::Windows7, Edge::Top)]) }
+    fn its_keys_in_the_old_looks() -> Result<()> { played(&[(Look::Windows10, Edge::Bottom), (Look::Windows81, Edge::Bottom), (Look::Windows7, Edge::Top), (Look::WindowsVista, Edge::Bottom)]) }
 
     fn with(look: Look, position: Edge, scale: f32) -> Result<Seen> {
         Seen::with(Settings { look, position, widgets: vec![OF], ..Settings::default() }, scale)

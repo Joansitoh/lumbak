@@ -201,6 +201,16 @@ impl Bar {
         self.system.chars().position(of_power).map(Hit::Sign)
     }
 
+    /// The frame one of these has in that look, with a band for a link or for two.
+    fn glazed(&self, two: bool) -> &'static lumbak_compose::Coat {
+        match (self.titled(), two) {
+            (false, false) => &skin::FRAME,
+            (false, true) => &skin::FRAMES,
+            (true, false) => &skin::VISTA_FRAME,
+            (true, true) => &skin::VISTA_FRAMES,
+        }
+    }
+
     /// A frame of Windows 7's glass, for one of these.
     fn rise7(&self, painter: &Painter, at: Shape, frame: &'static lumbak_compose::Coat) -> Result<Rise> {
         let f = self.flat.as_ref().ok_or(windows::Win32::Foundation::E_UNEXPECTED)?;

@@ -390,7 +390,7 @@ impl Bar {
         }
         if !still {
             self.system = system.to_string();
-            let (sign, h, abreast) = (self.px(SIGN), self.px(self.high()), self.abreast());
+            let (sign, h, abreast) = (self.px(self.sign_wide()), self.px(self.high()), self.abreast());
             let (w, high) = self.pair(((sign * system.chars().count().div_ceil(abreast) as f32).max(1.0), h));
             self.signs.resize(w as u32, high as u32)?;
             let glyph = self.flat.as_ref().map_or(&self.glyph, |f| &f.glyph);
@@ -1023,7 +1023,7 @@ mod tests {
     use super::*;
     use lumbak_core::settings::{Look, Settings};
 
-    const LOOKS: [Look; 6] = [Look::Islands, Look::Base, Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7];
+    const LOOKS: [Look; 7] = [Look::Islands, Look::Base, Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista];
     const EDGES: [Edge; 4] = [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right];
 
     fn icons(range: std::ops::Range<usize>, scale: f32) -> Vec<Sign> {
@@ -1067,8 +1067,8 @@ mod tests {
             t.bar.sort_icons(&t.painter, true)?;
             let all = t.bar.tray.at().unwrap();
             assert!(all.x >= 0.0 && all.y >= 0.0 && all.y + all.h <= t.bar.screen.size().1, "{what}: {all:?}");
-            // (Windows 7's link is at the foot, which goes down as a sheet at the top grows.)
-            if (look, edge) != (Look::Windows7, Edge::Top) {
+            // (Windows 7's link, and Vista's, is at the foot, which goes down as a sheet at the top grows.)
+            if edge != Edge::Top || !matches!(look, Look::Windows7 | Look::WindowsVista) {
                 assert!(t.bar.hit(at.0, at.1) == Some(Hit::Choose(false)), "{what}");
                 assert_eq!(middle(t.bar.drawer_box(Hit::Choice(6)).unwrap()), middle(icon), "{what}");
             }

@@ -98,6 +98,12 @@ pub fn follow(chosen: rules::Accent, last: bool) -> [Color; 3] {
     shades.map(colour)
 }
 
+/// As with Windows' transparency off, for the test that asks.
+#[cfg(test)]
+pub fn no_glass() {
+    marks(|m| m[3].store(1, Relaxed));
+}
+
 /// The accent and the dye of our glass are as `chosen` has them, on all there is on the screen. (`last`: as in [`follow`]. The
 /// dye may be of the accent, and nothing of it is painted.)
 pub fn tell(painter: &Painter, chosen: &Settings, last: bool) -> Result<()> {

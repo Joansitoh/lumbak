@@ -1587,7 +1587,7 @@ the accent too.
 - *By the hand*: the middle of a pin over another's waits, and held there 380 ms they are a folder; past it, they change places. Over the band it is in the
   open folder, at that place, and out of it a pin again. The menu is told the pins as they are in the hand, and they are kept when it lets go.
 - *Its name* is written in place, from its menu (Rename, Undo folder). It always shows the small icons: the picture or sign the bar's may have isn't there.
-- Windows 7's list has none: each app of a folder has its row, in its place.
+- Windows 7's list and Vista's have none: each app of a folder has its row, in its place.
 
 `--fake-start` runs the kind chosen through all of this with this PC's real apps, a folder made, opened and closed too: it takes no keyboard, starts nothing and writes nothing but the pins, in a `--data` folder.
 `--fake-start-options` changes each of its options after another in that same menu, with made-up apps as the most used.
@@ -1781,6 +1781,16 @@ time, off the loop); one that opens moves what is under it as a pin that goes do
 
 Its menus are `menu.rs`'s: the same items, places, clicks and keys. `menu7.rs` has the layout, the painting and the two glasses (a jump list and a
 plain one, `skin::JUMP` and `skin::SHEET`), with the words over the light. As the two are of different glass, one that replaces another is new.
+
+**Windows Vista's look** (`look = "windowsvista"`, with the measures of [VISTA.md](VISTA.md)).
+It is Windows 7's with other numbers and coats: `Skin::VISTA`, `start7::VISTA` (a `Cut`), `calendar::VISTA`, `VISTA_FRAMES` (`Bar::glazed`); a bar's height is its
+skin's (`Measures::high`), no longer always 40. What only it has is a button with a title for each window (`Measures::titles`, `Bar::titled`).
+`crates/core/src/titles.rs` decides: how wide the buttons are for the room there is (`Lane`), and which apps have all their windows in one
+when they don't fit (`together`). `app/src/bar/titles.rs` has the rest. Each such bar says how much room it has (`titles::room`), and the loop's
+list of apps is split for it (`titles::split`, called where the apps are given to the bars: `Apps::on`): one entry for each window, the pins
+with none before, as small icons. So clicks, menus and pictures work on what is there, without knowing of titles. The title is a surface that goes
+about with its button, painted when it says something else or has another room; the frames are plates that fade. The list of a button
+with several windows is a menu (`Of::Windows`), and Alt+Tab's band is `How::band` in `crates/core/src/switch.rs`: the same room for all, under the title.
 
 **Windows 10's flyouts** (`app/src/bar/flyout.rs`, and one file for each under `flyout/`) are what the sound's sign, the clock and the
 notifications button open in this look. Each is another layout over what v2's own panels show and do: a click in one is the same `Spot`,

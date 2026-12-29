@@ -291,6 +291,9 @@ pub const AIR: f32 = 12.0;
 /// How high a picture is, how big an icon, how high a line, small, medium and large: as many windows as fit so,
 /// and smaller for more, down to what still reads.
 const PICTURE: ([f32; 3], f32) = ([120.0, 170.0, 220.0], 76.0);
+/// How high a picture is where all have the same room, and how wide of that.
+const ALIKE: ([f32; 3], f32) = ([92.0, 124.0, 160.0], 60.0);
+const ACROSS: f32 = 1.4;
 const ICON: ([f32; 3], f32) = ([48.0, 64.0, 88.0], 40.0);
 const LINE: ([f32; 3], f32) = ([36.0, 44.0, 54.0], 34.0);
 /// The narrowest a picture's cell is (its title has to say something), a line of the list, and the widest.
@@ -314,6 +317,8 @@ pub struct How {
     pub keys: bool,
     /// Something is typed.
     pub typed: bool,
+    /// The pictures as Windows Vista has them: all with the same room, nothing over each, and the title of the one chosen over them all.
+    pub band: bool,
 }
 
 /// How big an icon is painted for that style, logical px.
@@ -364,7 +369,7 @@ pub fn lay(how: How, proportions: &[f32], room: (f32, f32), scale: f32) -> Lay {
     }
     let (head, foot) = (if how.typed { FIND } else { 0.0 }, if how.keys { KEYS_LINE } else { 0.0 });
     let room = (room.0 / scale - 2.0 * EDGE, room.1 / scale - 2.0 * EDGE - head - foot);
-    let least = if how.keys || how.typed || how.style == AltTab::Icons { LEAST.min(room.0) } else { 0.0 };
+    let least = if how.keys || how.typed || how.style == AltTab::Icons || how.band { LEAST.min(room.0) } else { 0.0 };
     let mut lay = match how.style {
         _ if proportions.is_empty() => Lay { w: least + 2.0 * EDGE, h: NONE + 2.0 * EDGE, ..Lay::default() },
         AltTab::List => list(proportions.len(), room, LINE.0[how.size as usize]),
@@ -383,10 +388,11 @@ pub fn lay(how: How, proportions: &[f32], room: (f32, f32), scale: f32) -> Lay {
 /// Pictures or icons: rows of cells, each row in the middle. At least `narrow` wide.
 fn grid(how: How, proportions: &[f32], room: (f32, f32), narrow: f32) -> Lay {
     let icons = how.style == AltTab::Icons;
-    let ((sizes, least), under) = if icons { (ICON, CAPTION) } else { (PICTURE, 0.0) };
-    let high = room.1 - under;
+    let ((sizes, least), said) = if icons { (ICON, CAPTION) } else if how.band { (ALIKE, CAPTION) } else { (PICTURE, 0.0) };
+    let high = room.1 - said;
     let cell = |size: f32, proportion: f32| match icons {
         true => (size + 2.0 * AIR, size + 2.0 * AIR),
+        false if how.band => ((size * ACROSS).round() + 2.0 * INSET, size + 2.0 * INSET),
         false => ((proportion * size).clamp(size * 0.6, size * 2.2).max(NARROW - 2.0 * INSET).min(room.0 - 2.0 * INSET) + 2.0 * INSET, size + NAME + INSET),
     };
     let mut size = sizes[how.size as usize];
@@ -404,16 +410,17 @@ fn grid(how: How, proportions: &[f32], room: (f32, f32), narrow: f32) -> Lay {
     };
     let lines = even(&widths, room.0, GAP);
     let wide = lines.iter().map(|row| row.2).fold(narrow, f32::max);
+    let (over, under) = if how.band { (said, 0.0) } else { (0.0, said) };
     let mut cells = Vec::with_capacity(widths.len());
     for (k, &(from, to, w)) in lines.iter().enumerate() {
         let mut x = EDGE + (wide - w) / 2.0;
         for &w in &widths[from..to] {
-            cells.push(Cell { x, y: EDGE + k as f32 * (tall + GAP), w, h: tall });
+            cells.push(Cell { x, y: EDGE + over + k as f32 * (tall + GAP), w, h: tall });
             x += w + GAP;
         }
     }
-    let foot = EDGE + count as f32 * (tall + GAP) - GAP;
-    let told = icons.then_some(Cell { x: EDGE, y: foot, w: wide, h: CAPTION });
+    let foot = EDGE + over + count as f32 * (tall + GAP) - GAP;
+    let told = (said > 0.0).then_some(Cell { x: EDGE, y: if how.band { EDGE } else { foot }, w: wide, h: CAPTION });
     Lay { w: wide + 2.0 * EDGE, h: foot + under + EDGE, cells, told }
 }
 
@@ -824,6 +831,14 @@ mod tests {
     }
 
     #[test]
+    fn in_a_band_all_have_the_same_room_under_the_title() {
+        let l = lay(How { band: true, ..bare(AltTab::Pictures) }, &[0.5, 1.6, 3.0], (1574.0, 864.0), 1.0);
+        let told = l.told.unwrap();
+        assert!(l.cells.iter().all(|c| (c.w, c.h, c.y) == (l.cells[0].w, l.cells[0].h, told.y + told.h)), "{l:?}");
+        assert!(l.cells.last().unwrap().y + l.cells[0].h < l.h);
+    }
+
+    #[test]
     fn the_last_used_first_whatever_is_on_top() {
         let mut used = Used::default();
         for w in [3, 9, 2, 1] {
@@ -849,7 +864,7 @@ mod tests {
             for (room, scale) in [((1574.0, 864.0), 1.0), ((1050.0, 600.0), 1.25), ((2100.0, 1152.0), 1.5), ((590.0, 1100.0), 1.0)] {
                 for n in 1..160usize {
                     let proportions: Vec<f32> = (0..n).map(|i| [1.78, 0.5, 1.3, 4.0][i % 4]).collect();
-                    let l = lay(How { style, size, keys: more, typed: more }, &proportions, room, scale);
+                    let l = lay(How { style, size, keys: more, typed: more, band: false }, &proportions, room, scale);
                     let name = format!("{style:?} {size:?} {room:?} {n}");
                     assert_eq!(l.w % 2.0, 0.0, "{name}: an odd width");
                     assert!(l.w <= room.0 + 1.0 && l.h <= room.1 + 1.0, "{name}: {} x {}", l.w, l.h);

@@ -65,6 +65,11 @@ pub(super) struct Grip {
     _pin: Pin,
 }
 
+/// Whether two are the same one on the bar: an app, or on one with titles a window of it.
+pub(super) fn same(a: &(String, Marks), b: &(String, Marks)) -> bool {
+    a.0 == b.0 && a.1.window == b.1.window
+}
+
 impl Bar {
     /// Each pill gets its mark: one of them has just been taken.
     fn loosen(&mut self, painter: &Painter) -> Result<()> {
@@ -214,6 +219,8 @@ impl Bar {
         // (An app is as wide as its light. Between two of them it is the pill that is taken.)
         let on_app = |n| part.is_none() || (from - self.middle(Hit::App(n))).abs() <= self.px(SLOT - 4.0) / 2.0;
         let (held, left) = match (self.hit(x, y), part) {
+            // (Where each window has a button only the small icons are the user's to put in order.)
+            (Some(Hit::App(n)), _) if self.titled() && self.shown[n].1.count > 0 => return self.hand = None,
             (Some(Hit::App(n)), _) if on_app(n) => (Held::App(self.shown[n].0.clone()), self.run(row[Part::Apps as usize]).0 + self.tile_at(n)),
             (Some(Hit::Tray(_) | Hit::Peek(_)), _) | (_, None) => return self.hand = None,
             (_, Some(part)) => (Held::Part { part, order: self.order(), cuts: self.cuts() }, self.run(row[part as usize]).0),
@@ -225,7 +232,7 @@ impl Bar {
     pub fn take(&mut self, app: String, x: f32) {
         // (As if it had been pressed so far away that the next move takes it.)
         let reach = self.px(TRAVEL);
-        self.hand = Some(Hand { held: Held::App(app), from: x - 2.0 * reach, off: self.px(self.slot()) / 2.0 - reach, moves: false, x, onto: None, esc: None });
+        self.hand = Some(Hand { held: Held::App(app), from: x - 2.0 * reach, off: self.px(if self.titled() { self.tile_wide() } else { self.slot() }) / 2.0 - reach, moves: false, x, onto: None, esc: None });
     }
 
     /// The pointer is at `x` along the bar with the button down, and what is in the hand goes along. If that is an app
@@ -275,7 +282,12 @@ impl Bar {
         // The places it can go to: on a flat bar, those of the row it is in.
         // ponytail: it can't be taken to another row; the wheel, or a rest on an arrow, could turn them under it.
         let before = n - n % self.each();
-        let most = slot * ((self.tiles.len() - before).min(self.each()) - 1) as f32;
+        // (Of those that can be moved.)
+        let all = match &self.flat {
+            Some(f) if f.skin.titled() => f.rows.apps().1,
+            _ => self.tiles.len(),
+        };
+        let most = slot * ((all - before).min(self.each()) - 1) as f32;
         let (to_x, to_y) = self.pair((first + x.clamp(0.0, most), self.pair(self.tile_to(n)).1));
         self.tiles[n].put(to_x, to_y)?;
         if self.flat() {
@@ -284,7 +296,7 @@ impl Bar {
         }
         // (What comes from another program goes in no folder: over an open app it may be for that one.)
         let comes = self.shown[n].0 == COMING;
-        let over = folders::over(x / slot, n, self.tiles.len(), |k| if comes { self.has_windows(k) } else { folders::joins(&self.shown[n].0, &self.shown[k].0) });
+        let over = folders::over(x / slot, n, all, |k| if comes { self.has_windows(k) } else { folders::joins(&self.shown[n].0, &self.shown[k].0) });
         let on = if let Over::On(k) = over { Some(self.shown[k].0.clone()) } else { None };
         let Some(hand) = self.hand.as_mut() else { return Ok(None) };
         if hand.onto.as_ref().map(|o| &o.0) != on.as_ref() {
@@ -308,6 +320,11 @@ impl Bar {
     /// The open app that something dragged from another program is over at that point. If it could be pinned (`pins`), only over
     /// the app's middle: beside it, it is on its way to a place there.
     pub fn held_over(&self, (x, y): (f32, f32), pins: bool) -> Option<String> {
+        // (A button with a title is wide, and no pin goes beside it: all of it is for its window.)
+        if self.titled() {
+            let Some(Hit::App(n)) = self.hit(x, y) else { return None };
+            return self.has_windows(n).then(|| self.shown[n].0.clone());
+        }
         if let Some(hand) = self.hand.as_ref().filter(|h| h.moves) {
             return hand.onto.as_ref().map(|onto| onto.0.clone());
         }
@@ -315,6 +332,12 @@ impl Bar {
         let at = n as f32 + (self.along_at(x, y) - self.middle(Hit::App(n))) / self.step();
         let on = self.has_windows(n) && (!pins || folders::over(at, usize::MAX, self.shown.len(), |k| k == n) == Over::On(n));
         on.then(|| self.shown[n].0.clone())
+    }
+
+    /// The window whose button is at that point, on a bar with one for each.
+    pub fn window_at(&self, (x, y): (f32, f32)) -> Option<isize> {
+        let Some(Hit::App(n)) = self.hit(x, y) else { return None };
+        self.shown.get(n).map(|s| s.1.window).filter(|w| *w != 0)
     }
 
     /// The place that is nearest to that point, if an app is there: its own, or the next one.
@@ -382,7 +405,7 @@ impl Bar {
     /// The bar is about to show the apps in `now`. If they are those it shows in another order, each
     /// tile goes to its new place, with its mark, and nothing is painted.
     pub(super) fn reseat(&mut self, now: &[(String, Marks)]) -> Result<()> {
-        let from: Option<Vec<usize>> = now.iter().map(|(app, _)| self.shown.iter().position(|s| s.0 == *app)).collect();
+        let from: Option<Vec<usize>> = now.iter().map(|one| self.shown.iter().position(|s| same(s, one))).collect();
         let Some(from) = from.filter(|from| from.len() == self.shown.len() && !from.is_sorted()) else { return Ok(()) };
         let all = std::mem::take(&mut self.shown).into_iter().zip(std::mem::take(&mut self.tiles)).zip(std::mem::take(&mut self.marks));
         let mut all: Vec<_> = all.map(Some).collect();
@@ -565,7 +588,7 @@ mod tests {
             assert!(t.bar.carrying() && t.bar.carried() == Some(0), "{look:?}: an app, locked");
             t.bar.let_go()?;
         }
-        for look in [Look::Windows10, Look::Windows81, Look::Windows7] {
+        for look in [Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
             let mut t = Seen::with(Settings { look, ..Settings::default() }, 1.0)?;
             assert!(!takes(&mut t)?, "{look:?}");
         }

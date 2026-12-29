@@ -93,6 +93,19 @@ const SEVEN: Page = Page {
     arrows: [(-0.1, "\u{EDD9}"), (6.1, "\u{EDDA}")],
     dial: Some((263.0, 114.0, 125.0)),
 };
+/// Windows Vista's, off a picture too (docs/VISTA.md): the same, smaller.
+const VISTA: Page = Page {
+    size: (285.0, 229.0),
+    time: (149.0, 12.0, 400),
+    day: 16.0,
+    month: 44.0,
+    names: 62.0,
+    weeks: (18.0, 78.0),
+    cell: (20.0, 13.0),
+    arrows: [(-0.2, "\u{EDD9}"), (6.2, "\u{EDDA}")],
+    dial: Some((216.0, 94.0, 102.0)),
+    ..SEVEN
+};
 /// How far a month comes from.
 const WAY: f32 = 60.0;
 
@@ -456,7 +469,7 @@ impl Bar {
             Some(fly) => fly,
             None => {
                 let (old, seven) = (self.windows81(), self.aero());
-                let page = if seven { &SEVEN } else if old { &EIGHT } else { &TEN };
+                let page = if self.titled() { &VISTA } else if seven { &SEVEN } else if old { &EIGHT } else { &TEN };
                 let size = (self.px(page.size.0), self.px(page.size.1));
                 let (at, inks) = if seven {
                     (self.over_sign(Some(Hit::Clock), size, self.above()), Inks { ink: frame7::BLACK, accent: frame7::LINK, link: frame7::LINK, seven })
@@ -465,7 +478,7 @@ impl Bar {
                 } else {
                     (self.corner_of(size.0, size.1), Inks { ink: WHITE, accent: self.accent(false), link: self.accent(true), seven })
                 };
-                let body = if seven { self.rise7(painter, at, &skin::FRAME)? } else { Rise::new(painter, &self.screen, at, self.plain(Kind::Box))? };
+                let body = if seven { self.rise7(painter, at, self.glazed(false))? } else { Rise::new(painter, &self.screen, at, self.plain(Kind::Box))? };
                 let calendar = calendar::Calendar::new(painter, self.screen.scale, page, inks, &body)?;
                 Flyout { panel: Panel::Calendar, at, whole: at, what: What::Calendar(Box::new(calendar)), body, under: None }
             }

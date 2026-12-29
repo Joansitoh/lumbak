@@ -7,6 +7,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### New
 
+- The Windows Vista look: a low bar of black glass, the round Start button standing out of it, a button with its title for each window, the small icons beside Start, and Vista's Start menu, clock, previews and Alt + Tab. Choose it in Settings, under Style.
 - Windows' own Start and search can rest while you use lumbak's: they give back the memory they hold, some 200 MB. Turn it on in Settings › Performance.
 
 ### Improved

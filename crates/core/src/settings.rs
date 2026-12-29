@@ -26,6 +26,7 @@ pub enum Look {
     Windows10,
     Windows81,
     Windows7,
+    WindowsVista,
     /// Ours: pills that float.
     #[default]
     Islands,
@@ -36,7 +37,7 @@ pub enum Look {
 impl Look {
     /// One Windows had, on a bar from side to side: it has the panels and the Start menu of its Windows.
     pub fn flat(self) -> bool {
-        matches!(self, Look::Windows10 | Look::Windows81 | Look::Windows7)
+        matches!(self, Look::Windows10 | Look::Windows81 | Look::Windows7 | Look::WindowsVista)
     }
 }
 
@@ -821,6 +822,7 @@ impl Settings {
                 Some("windows10") => Look::Windows10,
                 Some("windows81") => Look::Windows81,
                 Some("windows7") => Look::Windows7,
+                Some("windowsvista") => Look::WindowsVista,
                 Some("islands") => Look::Islands,
                 Some("base") => Look::Base,
                 _ => d.look,
@@ -1009,6 +1011,7 @@ impl Settings {
                 Look::Windows10 => "windows10",
                 Look::Windows81 => "windows81",
                 Look::Windows7 => "windows7",
+                Look::WindowsVista => "windowsvista",
                 Look::Islands => "islands",
                 Look::Base => "base",
             })),
@@ -1404,7 +1407,7 @@ mod tests {
             order_cuts: Some((1, 3)),
             language: Language::En,
         };
-        for look in [Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::Islands, Look::Base] {
+        for look in [Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista, Look::Islands, Look::Base] {
             s.look = look;
             s.save(&dir).unwrap();
             assert_eq!(Settings::load(&dir), s);
@@ -1454,7 +1457,7 @@ mod tests {
     #[test]
     fn a_flat_look_lies_at_the_bottom_when_a_side_is_asked_for() {
         let at = |look, position| Settings { look, position, ..Settings::default() }.edge();
-        for look in [Look::Windows10, Look::Windows81, Look::Windows7] {
+        for look in [Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
             assert_eq!(Edge::ALL.map(|edge| at(look, edge)), Edge::ALL.map(|edge| if edge == Edge::Top { Edge::Top } else { Edge::Bottom }));
         }
         for look in [Look::Islands, Look::Base] {
@@ -1489,7 +1492,7 @@ mod tests {
         let blue = "bar_tint = \"#102040\"\nbar_tint_strength = 9";
         assert_eq!(read(blue).dye([0; 3]), Dye::new(Some([16, 32, 64]), 100));
         assert_eq!(read("bar_tint = \"accent\"").dye([1, 2, 3]), Dye::new(Some([1, 2, 3]), Dye::OWN));
-        for look in ["windows10", "windows81", "windows7"] {
+        for look in ["windows10", "windows81", "windows7", "windowsvista"] {
             assert_eq!(read(&format!("look = \"{look}\"\n{blue}")).dye([0; 3]), Dye::default(), "{look}");
         }
     }

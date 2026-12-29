@@ -21,6 +21,8 @@ pub struct Seen {
 
 pub const SIZE: (i32, i32) = (1000, 640);
 const HUES: [u32; 5] = [0x2E7DD6, 0xE8622C, 0x35A853, 0xE8B52A, 0x8A50C8];
+/// What its windows are called.
+const TITLES: [&str; 5] = ["Notes", "A letter with a title that has no room in its button - Notes", "Documents", "Report - Writer", "Mail"];
 
 /// A round picture of one colour, premultiplied.
 fn icon(side: u32, rgb: u32) -> Icon {
@@ -86,8 +88,9 @@ impl Seen {
         let apps: Vec<Button> = windows
             .iter()
             .enumerate()
-            .map(|(n, all)| Button { app: Self::app(n), windows: all.iter().map(|hwnd| Win { hwnd: *hwnd, title: String::new(), app: Self::app(n), minimized: false }).collect(), recent: 0 })
+            .map(|(n, all)| Button { app: Self::app(n), windows: all.iter().map(|hwnd| Win { hwnd: *hwnd, title: TITLES[*hwnd as usize % TITLES.len()].into(), app: Self::app(n), minimized: false }).collect(), recent: 0 })
             .collect();
+        let apps = titles::split(self.bar.screen.input().0 as isize, &apps).unwrap_or(apps);
         self.bar.show(&self.painter, &mut self.icons, &apps, front)
     }
 

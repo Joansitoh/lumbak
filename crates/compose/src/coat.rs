@@ -198,9 +198,10 @@ pub struct Glow {
     comp: Compositor,
     /// The button; what is out of it isn't seen.
     place: ContainerVisual,
+    outline: CompositionRoundedRectangleGeometry,
     light: SpriteVisual,
     stops: Vec<CompositionColorGradientStop>,
-    wide: f32,
+    wide: Cell<f32>,
     seen: Cell<f32>,
 }
 
@@ -225,7 +226,15 @@ impl Glow {
         light.SetSize(Vector2 { X: wide, Y: h })?;
         light.SetBrush(&brush)?;
         place.Children()?.InsertAtTop(&light)?;
-        Ok(Glow { comp, place, light, stops, wide, seen: Cell::new(0.0) })
+        Ok(Glow { comp, place, outline, light, stops, wide: Cell::new(wide), seen: Cell::new(0.0) })
+    }
+
+    /// For buttons of that size from now on, with a light `wide` px across: for one that is out of sight, as [`Glow::put`].
+    pub fn fit(&self, (w, h): (f32, f32), wide: f32) -> Result<()> {
+        self.wide.set(wide);
+        self.place.SetSize(Vector2 { X: w, Y: h })?;
+        self.outline.SetSize(Vector2 { X: w, Y: h })?;
+        self.light.SetSize(Vector2 { X: wide, Y: h })
     }
 
     pub fn visual(&self) -> &ContainerVisual {
@@ -242,7 +251,7 @@ impl Glow {
         }
         // (An animation of one value, and not the value alone: see `rest`.)
         let still = self.comp.CreateScalarKeyFrameAnimation()?;
-        still.InsertKeyFrame(1.0, on - self.wide / 2.0)?;
+        still.InsertKeyFrame(1.0, on - self.wide.get() / 2.0)?;
         still.SetDuration(TimeSpan { Duration: 10_000 })?;
         self.light.StartAnimation(h!("Offset.X"), &still)
     }
@@ -250,7 +259,7 @@ impl Glow {
     /// The pointer is `on` px from the button's left: the light goes there.
     pub fn follow(&self, on: f32) -> Result<()> {
         let spring = self.comp.CreateSpringScalarAnimation()?;
-        spring.SetFinalValue(&PropertyValue::CreateSingle(on - self.wide / 2.0)?.cast::<IReference<f32>>()?)?;
+        spring.SetFinalValue(&PropertyValue::CreateSingle(on - self.wide.get() / 2.0)?.cast::<IReference<f32>>()?)?;
         spring.SetDampingRatio(1.0)?;
         spring.SetPeriod(TimeSpan { Duration: 250_000 })?;
         self.light.StartAnimation(h!("Offset.X"), &spring)

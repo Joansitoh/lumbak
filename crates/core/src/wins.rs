@@ -11,13 +11,15 @@ pub struct Marks {
     pub front: Option<usize>,
     /// One of its windows asks for the user.
     pub asks: bool,
+    /// The window it is the button of, on a bar where each has its own.
+    pub window: isize,
 }
 
 /// The marks of an app with these windows, in the order that doesn't move: `each` has one, or all have
 /// one together. Past the last mark, that one stands for the rest.
 pub fn marks(windows: &[isize], front: isize, each: bool) -> Marks {
     let count = windows.len().min(if each { MARKS } else { 1 });
-    Marks { count, front: windows.iter().position(|w| *w == front).map(|n| n.min(count - 1)), asks: false }
+    Marks { count, front: windows.iter().position(|w| *w == front).map(|n| n.min(count - 1)), asks: false, window: 0 }
 }
 
 /// Of the windows that asked for the user, those that still do: one that came to the front has been seen, and one that is
@@ -141,7 +143,7 @@ mod tests {
 
     #[test]
     fn one_mark_for_all_when_not_each() {
-        assert_eq!(marks(&[10, 20, 30], 30, false), Marks { count: 1, front: Some(0), asks: false });
+        assert_eq!(marks(&[10, 20, 30], 30, false), Marks { count: 1, front: Some(0), asks: false, window: 0 });
         assert_eq!(marks(&[], 0, false), Marks::default());
     }
 
@@ -221,7 +223,7 @@ mod tests {
     #[test]
     fn a_minimised_window_is_on_the_bar_it_goes_back_to() {
         let (here, recent) = there(&[10], 10, false, &PLACES, LEFT).unwrap();
-        assert_eq!((marks(&here, 0, true), click(&here, recent, None)), (Marks { count: 1, front: None, asks: false }, Click::Bring(10)));
+        assert_eq!((marks(&here, 0, true), click(&here, recent, None)), (Marks { count: 1, front: None, asks: false, window: 0 }, Click::Bring(10)));
     }
 
     #[test]

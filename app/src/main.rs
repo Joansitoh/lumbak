@@ -87,7 +87,7 @@
 //!   --fake-folders          a trial of the folders among the apps: made with made-up pins, opened, their apps' previews walked over
 //!                           (with windows it makes itself), one named, given a sign and undone, by messages to the bar's own
 //!                           window (see `folders::pretend`)
-//!   --fake-flat             a trial of a flat look, when the settings have one (windows10, windows81, windows7): the pointer goes over all of the bar and opens
+//!   --fake-flat             a trial of a flat look, when the settings have one (windows10, windows81, windows7, windowsvista): the pointer goes over all of the bar and opens
 //!                           what comes out of it (see `bar::flat::pretend`)
 //!   --fake-flyouts          the same of what comes out of its right end: made-up sound, outputs and notifications, and
 //!                           nothing done there reaches Windows (see `bar::flyout::pretend`). Windows 7's has the network's
@@ -1690,11 +1690,27 @@ impl Apps {
         self.share(pins);
         overflow::fill(self);
         fake_calls::fill(self);
+        if self.each.is_empty() {
+            self.split();
+        }
     }
 
     /// Each bar has what is on its monitor, if that is the option and there is more than one. (Windows is asked for the
     /// monitors every time: their numbers don't outlive a change of them.) A folder is on every bar, with all it has.
     fn share(&mut self, pins: &State) {
+        self.by_monitor(pins);
+        self.split();
+    }
+
+    /// And in a look with a button for each window, its windows apart (`bar/titles.rs`).
+    fn split(&mut self) {
+        let split: Vec<_> = self.bars.iter().enumerate().map(|(i, bar)| bar::titles::split(*bar, self.on(i))).collect();
+        if split.iter().any(Option::is_some) {
+            self.each = split.into_iter().enumerate().map(|(i, own)| own.unwrap_or_else(|| self.on(i).to_vec())).collect();
+        }
+    }
+
+    fn by_monitor(&mut self, pins: &State) {
         self.each.clear();
         if self.stack.is_empty() {
             return;
@@ -2042,13 +2058,13 @@ fn build(engine: &Engine, painter: &Painter, sound: &Sound, lift: f32, chosen: &
     if std::mem::take(&mut apps.coming) {
         apps.refold(pins); // (the bar that something was over may go: it will be heard of again)
     }
-    apps.share(pins);
     for (i, mut screen) in screens.into_iter().enumerate() {
         screen.edge = chosen.edge();
         if let Some(n) = kept.iter().position(|b| b.screen.rect == screen.rect && b.screen.scale == screen.scale && b.suits(chosen)) {
             let mut bar = kept.swap_remove(n);
             bar.screen.place();
             apps.bars[i] = bar.screen.input().0 as isize; // (the new windows go)
+            apps.share(pins);
             bar.show(painter, icons, apps.on(i), apps.front)?;
             bars.push(bar);
             continue;
@@ -2058,6 +2074,7 @@ fn build(engine: &Engine, painter: &Painter, sound: &Sound, lift: f32, chosen: &
         bar.born(chosen.hide_automatically);
         bar.look(look(chosen))?;
         bar.tell(time)?;
+        apps.share(pins); // (it has its room by now)
         bar.show(painter, icons, apps.on(i), apps.front)?;
         bar.say(says, icons, cover)?;
         bar.drops = drops::accept(&bar.screen);
@@ -2818,6 +2835,7 @@ fn run() -> Result<()> {
                         Some(on @ (Hit::System | Hit::Sign(_))) => (system_says(on).unwrap_or_default(), None),
                         Some(Hit::Notes) => (say("Notifications", "Notificaciones").to_string(), None),
                         Some(Hit::Desktop) => (say("Show desktop", "Mostrar escritorio").to_string(), None),
+                        Some(Hit::Switch) => (say("Switch between windows", "Cambiar de ventana").to_string(), None),
                         Some(Hit::Clock) => (today(), None),
                         Some(on @ Hit::Widget(Widget::Lumbi)) if bar.tells(on) => (Bar::lumbi_says(&lumbi), None),
                         // (Its panel may have gone meanwhile.)
@@ -3842,6 +3860,8 @@ fn run() -> Result<()> {
                 if let Some(act) = act {
                     dismiss(&mut bars, &mut opened)?;
                     match (act, about.take()) {
+                        (Act::Window(w), _) if trial && !wins::ours(w) => eprintln!("would go to a window"),
+                        (Act::Window(w), _) => wins::activate(w),
                         (Act::New | Act::Minimize | Act::Close | Act::End | Act::Tasks | Act::Quit, _) if trial => eprintln!("would do: {act:?}"),
                         (Act::Quit, _) => PostQuitMessage(0),
                         // A window of its own: open already, it comes to the front.
@@ -4188,7 +4208,11 @@ fn run() -> Result<()> {
                     Event::Press(h, x, y) => {
                         flyouts::press();
                         // A menu goes as soon as the button is down anywhere else.
-                        shut = bars[i].menu_shown() && matches!(bars[i].beneath(x, y), Some(Hit::Found(_)));
+                        shut = bars[i].menu_shown() && match bars[i].beneath(x, y) {
+                            Some(Hit::Found(_)) => true,
+                            Some(Hit::App(n)) => bars[i].together(n) && apps.on(i).get(n).zip(about.as_ref()).is_some_and(|(a, b)| a.app == b.app),
+                            _ => false,
+                        };
                         if !bars[i].on_menu(x, y) {
                             dismiss(&mut bars, &mut opened)?;
                         }
@@ -4468,6 +4492,20 @@ fn run() -> Result<()> {
                             }
                             Some(Hit::Tray(n)) if bars[i].in_drawer(n) => {
                                 clicks.click(&bars[i], &tray_keys, n, false, trial);
+                                continue;
+                            }
+                            // The windows that are in one button: which. Again, and it goes.
+                            Some(at @ Hit::App(n)) if bars[i].together(n) && let Some(app) = apps.on(i).get(n) => {
+                                if std::mem::take(&mut shut) {
+                                    continue;
+                                }
+                                bars[i].menu(&engine, &painter, (x, y), Some(&About { on: at, name: "", of: Of::Windows(app) }))?;
+                                about = Some(app.clone());
+                                opened = Some((h, opened.map_or_else(|| GetForegroundWindow(), |o| o.1)));
+                                if !trial {
+                                    post(WM_KEYBOARD);
+                                }
+                                clicks.dismiss();
                                 continue;
                             }
                             // A folder among the apps, and an app of the open one.
@@ -4912,6 +4950,7 @@ fn run() -> Result<()> {
                             Some(Hit::Widget(_) | Hit::Tasks) => wins::launch("taskmgr.exe"),
                             Some(Hit::Start) if trial => eprintln!("would open Windows' Start"),
                             Some(Hit::Start) => flyouts::start(),
+                            Some(Hit::Switch) => post(WM_VIEW),
                             Some(Hit::Desktop) if trial => eprintln!("would open: the desktop"),
                             Some(Hit::Desktop) => flyouts::desktop(),
                             Some(Hit::Lumbi(_) | Hit::Notes | Hit::Sign(_) | Hit::Peek(_) | Hit::Home(_) | Hit::Again | Hit::Page(_) | Hit::Found(_) | Hit::Arrow | Hit::Drawer | Hit::Choose(_) | Hit::Choice(_) | Hit::Inside(_) | Hit::Head | Hit::Folder | Hit::Flyout) => {}

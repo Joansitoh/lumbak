@@ -20,10 +20,10 @@ use crate::accent;
 use crate::bar::{Bar, Icons, WHITE};
 use crate::{Event, fake_switch};
 use carousel::Carousel;
-use lumbak_compose::{Context, Engine, Glass, Painter, Piece, Plate, Result, Shape, Stand, Surface, Text, Thumb, Tint, arrive, fill, leave, picture};
+use lumbak_compose::{Coat, Context, DOWN, Engine, Glass, Painter, Piece, Plate, Result, Shape, Stand, Surface, Text, Thumb, Tint, arrive, fill, leave, picture};
 use lumbak_core::choose::{self, Card, List};
 use lumbak_core::deck;
-use lumbak_core::settings::{AltTab, AltTabBehind, Settings};
+use lumbak_core::settings::{AltTab, AltTabBehind, Look, Settings};
 use lumbak_core::switch::{self, Ask, Cell, Hint, How, Lay, Takes, Used, Ways};
 use lumbak_platform::icons::Icon;
 use lumbak_platform::keys as hook;
@@ -51,8 +51,14 @@ const MARK: u8 = 96;
 const DIM: Color = Color { A: 120, R: 0, G: 0, B: 0 };
 /// Under what is typed, and under a key's name.
 const RAISED: Color = Color { A: 24, ..WHITE };
+/// In Windows Vista's band: under the one chosen, and what is written there.
+const CHOSEN: Coat = Coat { ramp: &[(0.0, Color { A: 150, R: 0xD8, G: 0xF4, B: 0xFF }), (0.3, Color { A: 110, R: 0x6C, G: 0xC8, B: 0xF0 }), (1.0, Color { A: 215, R: 0x28, G: 0xB4, B: 0xF0 })], to: DOWN, line: Color { A: 220, R: 0x10, G: 0x4A, B: 0x6C }, inner: Color { A: 235, R: 0xE4, G: 0xFA, B: 0xFF }, page: None };
+const INK: Color = Color { A: 255, R: 12, G: 16, B: 20 };
+const TITLE: f32 = 16.0;
 /// A cell's corners; the glass's run along with them.
 const ROUND: f32 = 16.0;
+/// The corners of Windows Vista's band.
+const BAND: f32 = 5.0;
 /// A picture's corners.
 const PICTURE: f32 = 9.0;
 /// An icon where there should be a picture.
@@ -216,7 +222,8 @@ impl Field {
         let ((_, high), (gw, gh)) = (letters.measure(what)?, glyph.measure("\u{E721}")?);
         self.line.paint(|dc| {
             if self.hint.is_empty() {
-                fill(dc, Shape { x: 0.0, y: 0.0, w, h, r }, RAISED)?;
+                // (Dark on light glass: what is typed is white.)
+                fill(dc, Shape { x: 0.0, y: 0.0, w, h, r }, if kit.bar.titled() { Color { A: 200, ..INK } } else { RAISED })?;
             }
             glyph.draw(dc, "\u{E721}", ((left - gw) / 2.0).round(), ((h - gh) / 2.0).round(), f32::MAX)?;
             letters.draw(dc, what, left, ((h - high) / 2.0).round(), w - left - kit.px(14.0))
@@ -297,6 +304,15 @@ fn shape(c: Cell, r: f32) -> Shape {
     Shape { x: c.x, y: c.y, w: c.w, h: c.h, r }
 }
 
+/// Dark words in a light of their own, as on glass with anything behind it.
+fn lit(dc: &Context, label: &Text, what: &str, (x, y): (f32, f32), room: f32, px: f32) -> Result<()> {
+    let light = label.tinted(Color { A: 44, ..WHITE });
+    for (dx, dy) in (-2..=2).flat_map(|x| (-2..=2).map(move |y| (x as f32, y as f32))) {
+        light.draw(dc, what, x + dx * px, y + dy * px, room)?;
+    }
+    label.draw(dc, what, x, y, room)
+}
+
 /// What it comes from and goes back to: a little smaller, on the same foot. What it holds stands there and is
 /// uncovered, not moved.
 fn small(at: Shape) -> Shape {
@@ -329,15 +345,23 @@ impl Open {
         if self.docked { Tint::Live(kit.bar.shade(false), part) } else { accent::faint(part) }
     }
 
+    /// The corners of what is under the one chosen.
+    fn corner(&self, kit: &Kit) -> f32 {
+        if self.how.band { kit.px(3.0) } else { self.round(ROUND, kit) }
+    }
+
     // ---- One window
 
     /// How much of its cell its icon and title take: all of it, or what is over its picture.
-    fn band(&self, cell: Cell, kit: &Kit) -> (u32, u32) {
+    fn head(&self, cell: Cell, kit: &Kit) -> (u32, u32) {
         (cell.w as u32, if self.how.style == AltTab::Pictures { kit.px(switch::NAME) } else { cell.h } as u32)
     }
 
     /// A window's icon, and its title where the style has it.
     fn paint(&self, words: &Surface, card: &Card, title: &str, c: Cell, kit: &mut Kit) -> Result<()> {
+        if self.how.band {
+            return words.paint(|_| Ok(()));
+        }
         let (style, asked) = (self.how.style, kit.px(switch::icon(self.how.style, self.how.size)));
         let (side, x, y) = match style {
             AltTab::Icons => (c.w - 2.0 * kit.px(switch::AIR), kit.px(switch::AIR), kit.px(switch::AIR)),
@@ -361,12 +385,13 @@ impl Open {
 
     /// Where a window's picture is in its cell.
     fn frame(&self, c: Cell, kit: &Kit) -> Shape {
-        let (inset, name) = (kit.px(switch::INSET), kit.px(switch::NAME));
-        Shape { x: inset, y: name, w: c.w - 2.0 * inset, h: c.h - name - inset, r: self.round(PICTURE, kit) }
+        let inset = kit.px(switch::INSET);
+        let name = if self.how.band { inset } else { kit.px(switch::NAME) };
+        Shape { x: inset, y: name, w: c.w - 2.0 * inset, h: c.h - name - inset, r: if self.how.band { 0.0 } else { self.round(PICTURE, kit) } }
     }
 
     fn seat(&self, card: &Card, cell: Cell, kit: &mut Kit) -> Result<Seat> {
-        let (corner, (w, h), title) = (Surface::new(kit.painter, 1, 1)?, self.band(cell, kit), self.list.title(card));
+        let (corner, (w, h), title) = (Surface::new(kit.painter, 1, 1)?, self.head(cell, kit), self.list.title(card));
         let words = Surface::new(kit.painter, w, h)?;
         self.paint(&words, card, &title, cell, kit)?;
         corner.visual().Children()?.InsertAtTop(words.visual())?;
@@ -393,7 +418,7 @@ impl Open {
         }
         let resized = (was.w, was.h) != (to.w, to.h);
         if resized || title != seat.title {
-            let (w, h) = self.band(to, kit);
+            let (w, h) = self.head(to, kit);
             let words = Surface::new(kit.painter, w, h)?;
             self.paint(&words, card, &title, to, kit)?;
             seat.corner.visual().Children()?.InsertBelow(words.visual(), seat.close.visual())?;
@@ -418,7 +443,8 @@ impl Open {
         let page = stand.piece(1, 1)?;
         page.put(0.0, lay.h)?;
         let at = lay.cells.get(self.list.at()).copied().unwrap_or_default();
-        let mark = Plate::new(kit.painter, shape(at, self.round(ROUND, kit)), self.accent(kit, MARK))?;
+        let mark = Plate::new(kit.painter, shape(at, self.corner(kit)), self.accent(kit, MARK))?;
+        let mark = if self.how.band { mark.coated(&CHOSEN)? } else { mark };
         page.surface.visual().Children()?.InsertAtTop(mark.visual())?;
         let mut held = Held { mark, seats: Vec::new(), told: Vec::new(), of: None, field: None, none: None, keys: None, page, stand, wide: lay.w };
         self.fill(&mut held, lay, false, kit)?;
@@ -459,11 +485,12 @@ impl Open {
     /// list.
     fn mark(&self, held: &mut Held, lay: &Lay, seen: bool, kit: &mut Kit) -> Result<()> {
         for (n, seat) in held.seats.iter().enumerate() {
-            seat.close.fade(if n == self.list.at() { 1.0 } else { 0.0 })?;
+            // (Windows Vista's pictures have no X: Delete closes them.)
+            seat.close.fade(if n == self.list.at() && !self.how.band { 1.0 } else { 0.0 })?;
         }
         match lay.cells.get(self.list.at()) {
             Some(cell) => {
-                held.mark.go(shape(held.on_page(*cell, lay), self.round(ROUND, kit)))?;
+                held.mark.go(shape(held.on_page(*cell, lay), self.corner(kit)))?;
                 held.mark.show(1.0, 120)?;
             }
             None => held.mark.show(0.0, 120)?,
@@ -477,9 +504,11 @@ impl Open {
             let new = if self.how.style == AltTab::List {
                 kit.face(card, shape(*at, self.round(PICTURE, kit)))?
             } else {
-                let (label, name) = (kit.bar.dim.tinted(WHITE), Surface::new(kit.painter, at.w as u32, at.h as u32)?);
+                let label = if self.how.band { Text::named(kit.painter, "Segoe UI", kit.px(TITLE), 400, INK)? } else { kit.bar.dim.tinted(WHITE) };
+                let name = Surface::new(kit.painter, at.w as u32, at.h as u32)?;
                 let (w, h) = label.measure(title)?;
-                name.paint(|dc| label.draw(dc, title, ((at.w - w) / 2.0).max(0.0), (at.h - h) / 2.0, at.w))?;
+                let (x, y) = (((at.w - w) / 2.0).max(0.0), (at.h - h) / 2.0);
+                name.paint(|dc| if self.how.band { lit(dc, &label, title, (x, y), at.w, kit.px(1.0)) } else { label.draw(dc, title, x, y, at.w) })?;
                 name.place(at.x, at.y)?;
                 Face::Painted(name)
             };
@@ -534,7 +563,9 @@ impl Open {
         if !self.how.keys {
             return Ok(());
         }
-        let (dim, name) = (&kit.bar.dim, kit.bar.dim.tinted(WHITE));
+        // (On light glass, dark words.)
+        let (dim, name) = if self.how.band { (&kit.bar.dim.tinted(INK), kit.bar.dim.tinted(INK)) } else { (&kit.bar.dim, kit.bar.dim.tinted(WHITE)) };
+        let raised = if self.how.band { Color { A: 90, ..WHITE } } else { RAISED };
         let said = |hint: Hint| -> (String, &'static str) {
             match hint {
                 Hint::Move(ways) => (match ways { Ways::Across => "← →", Ways::Along => "↑ ↓", Ways::All => "← ↑ ↓ →" }.into(), crate::say("Move", "Moverse")),
@@ -562,7 +593,7 @@ impl Open {
             for hint in &hints {
                 let ((key, does), (kw, kh)) = (said(*hint), name.measure(&said(*hint).0)?);
                 let (box_w, (dw, dh)) = (cap(&key)?, dim.measure(does)?);
-                fill(dc, Shape { x, y: 0.0, w: box_w, h, r }, RAISED)?;
+                fill(dc, Shape { x, y: 0.0, w: box_w, h, r }, raised)?;
                 name.draw(dc, &key, x + ((box_w - kw) / 2.0).round(), ((h - kh) / 2.0).round(), f32::MAX)?;
                 dim.draw(dc, does, x + box_w + pad, ((h - dh) / 2.0).round(), f32::MAX)?;
                 x += box_w + pad + dw + apart;
@@ -598,7 +629,8 @@ impl Open {
 
     /// Where a panel laid out so goes on that bar's monitor.
     fn place(&self, lay: &Lay, bar: &Bar) -> Shape {
-        if self.docked { bar.dock((lay.w, lay.h), ROUND + switch::EDGE) } else { middle(lay, bar) }
+        let r = if self.how.band { BAND } else { ROUND + switch::EDGE };
+        if self.docked { bar.dock((lay.w, lay.h), r) } else { Shape { r: (r * bar.screen.scale).round(), ..middle(lay, bar) } }
     }
 
     /// What people call each app: for one entry an app, and for the search.
@@ -680,7 +712,7 @@ fn comes_up(docked: bool, p: POINT, bars: impl Iterator<Item = (RECT, bool)>) ->
 fn middle(lay: &Lay, bar: &Bar) -> Shape {
     let r = bar.screen.rect;
     let (w, h) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
-    Shape { x: ((w - lay.w) / 2.0).round(), y: ((h - lay.h) / 2.0).round(), w: lay.w, h: lay.h, r: ((ROUND + switch::EDGE) * bar.screen.scale).round() }
+    Shape { x: ((w - lay.w) / 2.0).round(), y: ((h - lay.h) / 2.0).round(), w: lay.w, h: lay.h, r: 0.0 }
 }
 
 pub struct Switcher {
@@ -856,7 +888,7 @@ impl Switcher {
             hook::switcher_closed();
             return hook::give_back();
         }
-        let how = How { style: chosen.alt_tab, size: chosen.alt_tab_size, keys: chosen.alt_tab_keys, typed: false };
+        let how = How { style: chosen.alt_tab, size: chosen.alt_tab_size, keys: chosen.alt_tab_keys, typed: false, band: chosen.look == Look::WindowsVista && chosen.alt_tab == AltTab::Pictures };
         let dim = chosen.alt_tab_behind == AltTabBehind::Dim;
         self.open = Some(Open { list, how, takes: Takes::new(chosen), apps: chosen.alt_tab_apps, dim, docked: chosen.alt_tab_docked, here: front, front: unsafe { GetForegroundWindow() }, view: None });
         self.wait(SHOW);
@@ -960,12 +992,12 @@ impl Switcher {
         let Some(open) = &mut self.open else { return Ok(false) };
         let Some(view) = &mut open.view else { return Ok(false) };
         let on = view.on;
-        let (style, scale) = (open.how.style, room.on(on).map_or(1.0, |kit| kit.px(1.0)));
+        let (style, band, scale) = (open.how.style, open.how.band, room.on(on).map_or(1.0, |kit| kit.px(1.0)));
         let at = open.list.at();
         let card = |v: &View, x: f32, y: f32| if let Some(carousel) = &v.carousel { carousel.hit(at, x, y) } else { v.lay.cells.iter().position(|c| x >= v.at.x + c.x && x < v.at.x + c.x + c.w && y >= v.at.y + c.y && y < v.at.y + c.y + c.h) };
         let on_cross = |v: &View, n: usize, x: f32, y: f32| match &v.carousel {
             Some(carousel) => n == at && carousel.on_cross(n, x, y, scale),
-            None => n == at && v.lay.cells.get(n).is_some_and(|c| {
+            None => n == at && !band && v.lay.cells.get(n).is_some_and(|c| {
                 let ((bx, by, side), cx, cy) = (close_box(style, *c, scale), x - v.at.x - c.x, y - v.at.y - c.y);
                 cx >= bx && cx < bx + side && cy >= by && cy < by + side
             }),
@@ -1042,6 +1074,12 @@ impl Open {
             let mut stage = Glass::bare(kit.engine, &kit.bar.screen, at)?;
             stage.edge = lumbak_core::edge::Edge::Bottom;
             (stage, Some(carousel))
+        } else if self.how.band {
+            let mut glass = kit.bar.band_glass(kit.engine, if docked { kit.bar.dock_from(at) } else { small(at) })?;
+            if !docked {
+                glass.edge = lumbak_core::edge::Edge::Bottom;
+            }
+            (glass, None)
         } else if docked {
             (kit.bar.dock_glass(kit.engine, at, PANE)?, None)
         } else {
@@ -1115,5 +1153,26 @@ mod tests {
     #[test]
     fn with_no_bar_at_all_there_is_nowhere() {
         assert_eq!(at(true, 100, &[]), None);
+    }
+
+    /// Windows Vista's: glass with the title of the one chosen over all the pictures.
+    #[test]
+    fn a_band_of_pictures_can_be_looked_at() -> Result<()> {
+        use crate::bar::seen::Seen;
+        let windows = |many: isize| (1..=many).map(|n| Win { hwnd: n, title: format!("Window {n} of a made-up app"), app: Seen::app(n as usize % 5), minimized: false }).collect::<Vec<_>>();
+        for (docked, many) in [(false, 5), (true, 3), (false, 12)] {
+            let chosen = Settings { look: Look::WindowsVista, alt_tab: AltTab::Pictures, alt_tab_docked: docked, ..Settings::default() };
+            let trial = Seen::with(chosen.clone(), 1.0)?;
+            let Seen { bar, painter, mut icons, engine, .. } = trial;
+            let mut bars = [bar];
+            let how = How { style: chosen.alt_tab, size: chosen.alt_tab_size, keys: true, typed: false, band: true };
+            let list = List::open(Ask::Next, windows(many).into_iter().map(|w| Card { window: w.hwnd, app: w.app, title: w.title, name: String::new() }).collect(), Some((1, "")), false);
+            let mut open = Open { list, how, takes: Takes::new(&chosen), apps: false, dim: false, docked, here: None, front: HWND::default(), view: None };
+            open.show(&mut Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons }, None)?;
+            let view = open.view.as_ref().expect("it shows");
+            assert!(view.lay.told.is_some_and(|t| view.lay.cells.iter().all(|c| c.y >= t.y + t.h)));
+            lumbak_compose::shot(&bars[0].screen, 900)?.keep(&format!("vista-band-{many}")).expect("written");
+        }
+        Ok(())
     }
 }

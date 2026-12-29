@@ -34,6 +34,14 @@ impl Bar {
         self.pane(engine, self.dock_from(at), tint, Kind::Board)
     }
 
+    /// Windows Vista's, in the middle of the monitor or out of the bar: glass as around the pictures of windows.
+    pub fn band_glass(&self, engine: &Engine, from: Shape) -> Result<Glass> {
+        match &self.flat {
+            Some(f) => f.dye().band(&f.ground, &self.screen, from),
+            None => self.pane(engine, from, TINT, Kind::Note),
+        }
+    }
+
     /// What the bar leaves of its monitor, px: all of it while it is out of the way.
     pub fn leaves(&self) -> Shape {
         let deep = self.screen.deep();

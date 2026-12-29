@@ -18,7 +18,7 @@ fn main() {
     // in it, nor what is still "Unreleased".)
     println!("cargo:rerun-if-changed=../CHANGELOG.md");
     let notes = std::fs::read_to_string("../CHANGELOG.md").expect("CHANGELOG.md is in the repo");
-    let newest = notes.match_indices("\n## ").map(|(at, _)| at).find(|at| !notes[at + 4..].starts_with("Unreleased")).map_or("", |at| &notes[at + 1..]);
+    let newest = notes.match_indices("\n## ").map(|(at, _)| &notes[at + 1..]).find(|s| !s.starts_with("## Unreleased")).unwrap_or_default();
     let same = newest.lines().next().and_then(|line| line.rsplit_once('.')).map_or("## ", |v| v.0);
     let end = newest.match_indices("\n## ").map(|(at, _)| at + 1).find(|at| !newest[*at..].starts_with(&format!("{same}.")));
     let newest = &newest[..end.unwrap_or(newest.len())];
