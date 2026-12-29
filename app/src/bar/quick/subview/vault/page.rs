@@ -136,6 +136,13 @@ pub(super) fn why(fail: Fail, page: Page, server: bool) -> &'static str {
         Fail::Broken => say("What is kept on this PC doesn't open. Forget it and connect it again.", "Lo guardado en este PC no se abre. Olvídala y vuelve a conectarla."),
         Fail::Here => say("That account is here already. Go back and open it.", "Esa cuenta ya está aquí. Vuelve atrás y ábrela."),
         Fail::Unheard => say("Windows doesn't tell lumbak yet when it locks, so nothing is opened. Try again in a moment.", "Windows aún no avisa a lumbak cuando se bloquea, así que no se abre nada. Prueba otra vez en un momento."),
+        Fail::Conflict => say("This was changed somewhere else, so nothing was saved. Look at it as it is now.", "Esto se ha cambiado en otro sitio, así que no se ha guardado nada. Míralo como está ahora."),
+        Fail::Fixed => say("This can't be edited here. Nothing was changed.", "Esto no se puede editar aquí. No se ha cambiado nada."),
+        Fail::Refused => say("Bitwarden doesn't take it like this. Nothing was saved.", "Bitwarden no lo acepta así. No se ha guardado nada."),
+        Fail::Gone => say("This isn't in your vault any more.", "Esto ya no está en tu bóveda."),
+        Fail::Unsure => say("Bitwarden didn't answer, and it may be saved or not. Save it again when there is a connection.", "Bitwarden no ha respondido, y puede que se haya guardado o no. Vuelve a guardar cuando haya conexión."),
+        Fail::SignIn => say("Bitwarden wants you to sign in again first.", "Bitwarden pide que antes vuelvas a iniciar sesión."),
+        Fail::Again => say("Write your master password first.", "Escribe antes tu contraseña maestra."),
     }
 }
 

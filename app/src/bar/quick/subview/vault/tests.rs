@@ -486,7 +486,7 @@ fn no_word_is_cut() -> Result<()> {
     let (_, wide) = bar.form_inside();
     for (language, ..) in Language::ALL {
         crate::lang::choose(language);
-        for fail in [Fail::Offline, Fail::Wrong, Fail::Wait, Fail::Changed, Fail::NoPassword, Fail::Hello, Fail::Broken, Fail::Address, Fail::Here, Fail::Unheard] {
+        for fail in [Fail::Offline, Fail::Wrong, Fail::Wait, Fail::Changed, Fail::NoPassword, Fail::Hello, Fail::Broken, Fail::Address, Fail::Here, Fail::Unheard, Fail::Conflict, Fail::Fixed, Fail::Refused, Fail::Gone, Fail::Unsure, Fail::SignIn, Fail::Again] {
             for page in [Page::Connect, Page::Step, Page::Item, Page::List] {
                 let text = page::why(fail, page, false);
                 assert!(bar.dim.high(text, wide - 24.0, 9)? <= bar.dim.high("0", wide, 1)? * 4.0 + 1.0, "{text}");

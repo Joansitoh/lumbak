@@ -5,10 +5,13 @@
 use super::bitwarden::Key;
 use super::cbor::{self, Cbor};
 use super::ciphers::{Ciphers, Raw};
-use super::{Entry, Fail, Field, Held, Kind, Place, Secret, Sort, wipe};
+use super::draft::Draft;
+use super::write::{self, Sent, Write};
+use super::{Entry, Fail, Field, Fixed, Held, Id, Kind, Place, Secret, Sort, wipe};
 use crate::json::Json;
 use std::collections::HashMap;
 use std::sync::{PoisonError, RwLock};
+use std::time::Duration;
 
 /// What a server may send, at most.
 const LONG: usize = 64 << 20;
@@ -19,10 +22,10 @@ const PLACES: usize = 5_000;
 const WITHIN: usize = 50;
 
 /// How the parts of what isn't a login are called in the format, how they are shown, and whether they are hidden.
-type Parts = &'static [(&'static str, &'static str, bool)];
-const CARD: Parts = &[("number", "Number", true), ("expMonth", "Expiry month", false), ("expYear", "Expiry year", false), ("code", "Security code", true), ("brand", "Brand", false)];
-const KEY: Parts = &[("privateKey", "Private key", true), ("publicKey", "Public key", false), ("keyFingerprint", "Fingerprint", false), ("fingerprint", "Fingerprint", false)];
-const IDENTITY: Parts = &[
+pub(super) type Parts = &'static [(&'static str, &'static str, bool)];
+pub(super) const CARD: Parts = &[("number", "Number", true), ("expMonth", "Expiry month", false), ("expYear", "Expiry year", false), ("code", "Security code", true), ("brand", "Brand", false)];
+pub(super) const KEY: Parts = &[("privateKey", "Private key", true), ("publicKey", "Public key", false), ("keyFingerprint", "Fingerprint", false), ("fingerprint", "Fingerprint", false)];
+pub(super) const IDENTITY: Parts = &[
     ("title", "Title", false), ("firstName", "First name", false), ("middleName", "Middle name", false), ("lastName", "Last name", false), ("company", "Company", false),
     ("email", "Email", false), ("phone", "Phone", false), ("address1", "Address", false), ("address2", "Address 2", false), ("address3", "Address 3", false), ("city", "City", false),
     ("state", "State", false), ("postalCode", "Postal code", false), ("country", "Country", false), ("ssn", "Social security number", true),
@@ -37,6 +40,8 @@ pub struct Opened {
     entries: Vec<Entry>,
     places: Vec<Place>,
     kept: Vec<Kept>,
+    /// The user's own items may have codes.
+    codes: bool,
 }
 
 /// What an entry has besides what is in the list: all of it sealed.
@@ -47,6 +52,8 @@ struct Kept {
     own: Option<String>,
     /// May the user see what is hidden? (An organisation can lend a login to be used and not seen.)
     seen: bool,
+    /// May they have its codes?
+    codes: bool,
     how: How,
 }
 
@@ -54,8 +61,8 @@ struct Kept {
 enum How {
     #[default]
     Not,
-    /// Each thing in a string of its own.
-    Apart(Vec<(Field, Secret)>),
+    /// Each thing in a string of its own: the item as it came.
+    Apart(String),
     /// All in one, with a key for it.
     Whole { key: String, envelope: String },
 }
@@ -70,13 +77,14 @@ impl Opened {
 
         let private = private(profile).and_then(|w| user.private(with, &w).ok());
         let mut keys = vec![user];
-        let mut opened = Opened { with, keys: RwLock::default(), entries: Vec::new(), places: Vec::new(), kept: Vec::new() };
+        let mut opened = Opened { with, keys: RwLock::default(), entries: Vec::new(), places: Vec::new(), kept: Vec::new(), codes: premium };
         // Which of the places has that number of the server's. (One whose name doesn't open isn't there: what is in it is, all the same.)
         let mut known: HashMap<(Sort, String), usize> = HashMap::new();
         let mut place = |places: &mut Vec<Place>, sort, json: Json, name: Option<Secret>, of| {
             if let Some((id, name)) = json.get("id").and_then(Json::text).zip(name.filter(|name| !name.text().is_empty())) {
+                let its = Id::of(&id);
                 known.insert((sort, id), places.len());
-                places.push(Place { sort, name: name.text().to_owned(), of });
+                places.push(Place { id: its, sort, name: name.text().to_owned(), of });
             }
         };
         // Whose each organisation's items are, and whether it has codes; and which place it is.
@@ -109,21 +117,25 @@ impl Opened {
             all.into_iter().flatten().chain(shared.filter_map(|id| one(Sort::Collection, Some(id)))).collect()
         };
         keys.iter().for_each(|key| key.stays(with));
-        for item in items.items().filter(|item| item.get("deletedDate").is_none_or(Json::is_null)).take(ITEMS) {
+        for (item, trashed) in items.items().filter(|item| !trashed(*item)).map(|item| (item, false)).chain(items.items().filter(|item| trashed(*item)).map(|item| (item, true))).take(ITEMS) {
             let owner = match item.get("organizationId").filter(|id| !id.is_null()) {
                 None => Some((0, premium)),
                 Some(id) => id.text().and_then(|id| theirs.iter().find(|(of, ..)| *of == id)).map(|(_, at, codes, _)| (*at, premium || *codes)),
             };
-            let mut entry = blank();
-            entry.favourite = yes(item, "favorite");
-            entry.again = item.get("reprompt").and_then(Json::number).is_some_and(|n| n != 0.0);
+            let mut entry = Entry::default();
             let kept = owner.and_then(|(owner, codes)| opened.item(item, &keys, owner, codes, &mut entry));
             if kept.is_none() {
                 // (Its name stays if it did open: it says which one it is.)
                 let name = std::mem::take(&mut entry.name);
                 forget(&mut entry);
-                entry = Entry { name, kind: Kind::Unread, ..blank() };
+                entry = Entry { name, fixed: Some(Fixed::Kind), ..Entry::default() };
             }
+            entry.id = item.get("id").and_then(Json::text).as_deref().and_then(Id::of);
+            // (With no number there is no saying which one to change.)
+            entry.fixed = entry.fixed.or(entry.id.is_none().then_some(Fixed::Odd));
+            entry.trashed = trashed;
+            entry.favourite = yes(item, "favorite");
+            entry.again = item.get("reprompt").and_then(Json::number).is_some_and(|n| n != 0.0);
             entry.places = within(item);
             opened.entries.push(entry);
             opened.kept.push(kept.unwrap_or_default());
@@ -150,7 +162,7 @@ impl Opened {
 
     fn item(&self, item: Json, keys: &[Key], owner: usize, codes: bool, entry: &mut Entry) -> Option<Kept> {
         let text = |json: Json, name: &str| json.get(name).filter(|v| !v.is_null()).map(|v| v.text().ok_or(()));
-        let mut kept = Kept { owner, own: text(item, "key").transpose().ok()?, seen: item.get("viewPassword").and_then(Json::flag) != Some(false), how: How::Not };
+        let mut kept = Kept { owner, own: text(item, "key").transpose().ok()?, seen: item.get("viewPassword").and_then(Json::flag) != Some(false), codes, how: How::Not };
         let kind = kind(item.get("type")?.number()?);
         let own = self.own(keys, &kept);
         let whole = text(item, "data").and_then(Result::ok);
@@ -160,7 +172,9 @@ impl Opened {
             let key = own?;
             let open = |sealed: Secret| key.as_ref().text(self.with, sealed.text()).ok();
             let parts = parts(kind, Node::Json(item), kept.seen, &open, entry)?;
-            kept.how = How::Apart(told(entry, kind, codes, parts)?);
+            told(entry, kind, codes, parts)?;
+            entry.fixed = fixed(item, kind, key.as_ref());
+            kept.how = How::Apart(write::once(item));
             return Some(kept);
         };
         if whole.get("format_version")?.number()? != 1.0 {
@@ -170,6 +184,7 @@ impl Opened {
         let raw = own?.as_ref().item(self.with, &key, &envelope).ok()?;
         let parts = of_whole(kind, &raw, kept.seen, entry)?;
         told(entry, kind, codes, parts)?;
+        entry.fixed = Some(if trashed(item) { Fixed::Trashed } else { Fixed::Newer });
         kept.how = How::Whole { key, envelope };
         Some(kept)
     }
@@ -181,6 +196,72 @@ impl Opened {
             Some(own) => owner.key(self.with, own).ok().map(Own::Its),
             None => Some(Own::Owners(owner)),
         }
+    }
+
+    /// What there is to send for `write`; and for one that [looks](Write::looks) at the item first, out of `fresh`, as the server has just given it. None: there is
+    /// nothing to send, it already is so. [`Fail::Conflict`]: it was changed elsewhere since the user opened it.
+    pub fn sent(&self, write: &Write, fresh: &str, now: Duration) -> Result<Option<Sent>, Fail> {
+        let keys = self.keys.read().unwrap_or_else(PoisonError::into_inner);
+        let user = keys.first().ok_or(Fail::Broken)?;
+        let fresh = || Json::of(fresh).ok_or(Fail::Changed);
+        Ok(Some(match write {
+            Write::Trash(_) | Write::Restore(_) | Write::DropFolder(_) => Sent::nothing(),
+            Write::NewFolder(name) | Write::NameFolder(_, name) => Sent::folder(self.with, user, name)?,
+            Write::Favourite { yes, .. } => Sent::partial(fresh()?, Some(*yes), None),
+            Write::Move { to, .. } => Sent::partial(fresh()?, None, Some(to)),
+            Write::Save(draft) => match draft.id() {
+                None => Sent::item(self.with, user, Json::of(&write::blank(draft.kind())).ok_or(Fail::Broken)?, draft, now)?,
+                Some(id) => {
+                    let (fresh, kind) = (fresh()?, draft.kind());
+                    let at = self.entries.iter().position(|entry| entry.id.as_ref() == Some(id)).ok_or(Fail::Gone)?;
+                    let kept = &self.kept[at];
+                    // (Its key as it is now: if it has another it was changed, but it may be with just this.)
+                    let its = Kept { owner: kept.owner, own: fresh.get("key").and_then(Json::text), seen: true, codes: kept.codes, how: How::Not };
+                    let key = self.own(&keys, &its).ok_or(Fail::Conflict)?;
+                    let key = key.as_ref();
+                    if !Json::of(draft.base()).is_some_and(|base| write::alike(base, fresh)) {
+                        let now = Draft::read(kind, fresh, kept.codes, &|text| key.text(self.with, text).ok());
+                        return if now.is_some_and(|now| now.same(draft)) && !trashed(fresh) { Ok(None) } else { Err(Fail::Conflict) };
+                    }
+                    if !draft.changed() {
+                        return Ok(None);
+                    }
+                    if fixed(fresh, kind, key).is_some() {
+                        return Err(Fail::Fixed);
+                    }
+                    Sent::item(self.with, key, fresh, draft, now)?
+                }
+            },
+        }))
+    }
+
+    /// Whether `write` is done, by what this says, that was brought after it. `known`: the [numbers](Opened::ids) there were before, that a new one hasn't.
+    pub fn there(&self, write: &Write, known: &[Id]) -> Option<Id> {
+        let entry = |id: &Id| self.entries.iter().find(|entry| entry.id.as_ref() == Some(id));
+        let folder = |id: &Id| self.places.iter().find(|place| place.sort == Sort::Folder && place.id.as_ref() == Some(id));
+        let is = |draft: &Draft, at: usize| self.entries[at].kind == draft.kind() && self.draft(at).is_ok_and(|one| one.same(draft));
+        let done = match write {
+            Write::Save(draft) => {
+                let at = (0..self.entries.len()).find(|at| self.entries[*at].id.as_ref().is_some_and(|id| draft.id().map_or(!known.contains(id), |its| its == id)) && is(draft, *at))?;
+                return self.entries[at].id.clone();
+            }
+            Write::NewFolder(name) => {
+                let new = |place: &&Place| place.sort == Sort::Folder && place.name == name.text() && place.id.as_ref().is_some_and(|id| !known.contains(id));
+                return self.places.iter().find(new)?.id.clone();
+            }
+            Write::Favourite { id, yes } => entry(id).is_some_and(|entry| entry.favourite == *yes),
+            Write::Move { id, to } => entry(id).is_some_and(|entry| entry.places.iter().map(|at| &self.places[*at]).find(|place| place.sort == Sort::Folder).and_then(|place| place.id.as_ref()) == to.as_ref()),
+            Write::Trash(id) => entry(id).is_none_or(|entry| entry.trashed),
+            Write::Restore(id) => entry(id).is_some_and(|entry| !entry.trashed),
+            Write::NameFolder(id, name) => folder(id).is_some_and(|folder| folder.name == name.text()),
+            Write::DropFolder(id) => folder(id).is_none(),
+        };
+        write.of().filter(|_| done).cloned()
+    }
+
+    /// Which items and folders there are.
+    pub fn ids(&self) -> Vec<Id> {
+        self.entries.iter().filter_map(|entry| entry.id.clone()).chain(self.places.iter().filter_map(|place| place.id.clone())).collect()
     }
 
     fn clear(&mut self) {
@@ -234,16 +315,54 @@ impl Held for Opened {
         let key = self.own(&keys, kept).filter(|_| there)?;
         match &kept.how {
             How::Not => None,
-            How::Apart(all) => key.as_ref().text(self.with, all.iter().find(|(f, _)| *f == field)?.1.text()).ok(),
+            How::Apart(item) => {
+                // (Its names aren't opened again: they are only gone past.)
+                let all = parts(entry.kind, Node::Json(Json::of(item)?), kept.seen, &Some, &mut Entry::default())?;
+                key.as_ref().text(self.with, all.iter().find(|(f, _)| *f == field)?.1.text()).ok()
+            }
             How::Whole { key: sealed, envelope } => {
                 let raw = key.as_ref().item(self.with, sealed, envelope).ok()?;
                 // (Read as it was the first time, for its parts to be in the same order.)
-                let mut again = blank();
+                let mut again = Entry::default();
                 let all = of_whole(entry.kind, &raw, kept.seen, &mut again);
                 forget(&mut again);
                 all?.into_iter().find(|(f, _)| *f == field).map(|(_, secret)| secret)
             }
         }
+    }
+
+    fn draft(&self, entry: usize) -> Result<Draft, Fixed> {
+        let (entry, kept) = self.entries.get(entry).zip(self.kept.get(entry)).ok_or(Fixed::Kind)?;
+        let How::Apart(item) = &kept.how else { return Err(entry.fixed.unwrap_or(Fixed::Kind)) };
+        let keys = self.keys.read().unwrap_or_else(PoisonError::into_inner);
+        let key = self.own(&keys, kept).ok_or(Fixed::Kind)?;
+        match entry.fixed {
+            Some(why) => Err(why),
+            None => Json::of(item).and_then(|item| Draft::read(entry.kind, item, kept.codes, &|text| key.as_ref().text(self.with, text).ok())).ok_or(Fixed::Odd),
+        }
+    }
+
+    fn blank(&self, kind: Kind) -> Option<Draft> {
+        self.keys.read().unwrap_or_else(PoisonError::into_inner).first().filter(|key| key.seals())?;
+        Draft::new(kind, self.codes)
+    }
+}
+
+fn trashed(item: Json) -> bool {
+    item.get("deletedDate").is_some_and(|at| !at.is_null())
+}
+
+/// Why that one can't be edited, of those that aren't sealed whole. `key`: what opens it.
+fn fixed(item: Json, kind: Kind, key: &Key) -> Option<Fixed> {
+    let flag = |name: &str| item.get(name).and_then(Json::flag);
+    // (Of an organisation's it has to be said that it may; of the user's own, that it may not.)
+    let own = item.get("organizationId").is_none_or(Json::is_null);
+    match () {
+        () if trashed(item) => Some(Fixed::Trashed),
+        () if matches!(kind, Kind::Key | Kind::Unread) => Some(Fixed::Kind),
+        () if !key.seals() => Some(Fixed::Newer),
+        () if flag("viewPassword") == Some(false) || !flag("edit").unwrap_or(own) => Some(Fixed::Lent),
+        () => write::odd(item, kind).then_some(Fixed::Odd),
     }
 }
 
@@ -252,14 +371,11 @@ fn private(profile: Json) -> Option<String> {
     profile.at(&["accountKeys", "publicKeyEncryptionKeyPair", "wrappedPrivateKey"]).and_then(Json::text).or_else(|| profile.get("privateKey")?.text())
 }
 
-fn blank() -> Entry {
-    Entry { kind: Kind::Unread, name: String::new(), user: String::new(), sites: Vec::new(), password: false, code: false, notes: false, extras: Vec::new(), passkey: false, favourite: false, again: false, places: Vec::new() }
-}
 
 fn forget(entry: &mut Entry) {
     let texts = [&mut entry.name, &mut entry.user].into_iter().chain(&mut entry.sites).chain(entry.extras.iter_mut().map(|e| &mut e.0));
     texts.for_each(|text| wipe(&mut std::mem::take(text).into_bytes()));
-    *entry = blank();
+    *entry = Entry::default();
 }
 
 fn kind(number: f64) -> Kind {
@@ -450,10 +566,11 @@ mod tests {
     }
 
     #[test]
-    fn what_does_not_open_is_there_and_the_deleted_is_not() {
-        let sync = r#"{"profile":{"premium":true},"ciphers":[{"type":1,"name":"2.AA==|AA==|AA==","favorite":true},{"type":1,"name":"2.","deletedDate":"2026-01-01T00:00:00Z"},{},7]}"#;
+    fn what_does_not_open_is_there_and_the_deleted_comes_last() {
+        let sync = r#"{"profile":{"premium":true},"ciphers":[{"type":1,"name":"2.","deletedDate":"2026-01-01T00:00:00Z"},{"type":1,"name":"2.AA==|AA==|AA==","favorite":true},{},7]}"#;
         let opened = opened(sync).unwrap_or_else(|_| panic!("not read"));
-        assert_eq!(opened.entries.iter().map(|e| e.kind).collect::<Vec<_>>(), [Kind::Unread; 3]);
+        assert_eq!(opened.entries.iter().map(|e| e.kind).collect::<Vec<_>>(), [Kind::Unread; 4]);
+        assert!(opened.entries.iter().map(|e| (e.trashed, e.favourite)).eq([(false, true), (false, false), (false, false), (true, false)]) && opened.entries.iter().all(|e| e.fixed.is_some()));
         assert!([Field::User, Field::Password, Field::Code, Field::Notes, Field::Extra(0)].iter().all(|f| opened.open(0, *f).is_none() && opened.open(9, *f).is_none()));
     }
 
@@ -476,14 +593,14 @@ mod tests {
     #[test]
     fn once_locked_it_is_as_a_new_one() {
         let mut open = opened(r#"{"profile":{},"ciphers":[{"type":1}]}"#).unwrap_or_else(|_| panic!("not read"));
-        open.entries[0] = Entry { name: "a made up name".into(), sites: vec!["https://example.com".into()], extras: vec![("PIN".into(), true)], ..blank() };
+        open.entries[0] = Entry { name: "a made up name".into(), sites: vec!["https://example.com".into()], extras: vec![("PIN".into(), true)], ..Entry::default() };
         open.clear();
         assert!(open.key().is_none() && open.kept.is_empty() && open.entries.is_empty());
     }
 
     #[test]
     fn what_an_entry_said_is_wiped() {
-        let mut entry = Entry { name: "a made up name".into(), user: "sam".into(), sites: vec!["https://example.com".into()], extras: vec![("PIN".into(), true)], ..blank() };
+        let mut entry = Entry { name: "a made up name".into(), user: "sam".into(), sites: vec!["https://example.com".into()], extras: vec![("PIN".into(), true)], ..Entry::default() };
         forget(&mut entry);
         assert!(entry.name.is_empty() && entry.user.is_empty() && entry.sites.is_empty() && entry.extras.is_empty() && entry.kind == Kind::Unread);
     }

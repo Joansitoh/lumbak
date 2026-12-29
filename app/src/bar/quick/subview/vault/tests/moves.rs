@@ -9,7 +9,7 @@ struct Open(Arc<Kept>);
 
 impl Holds for Open {
     fn told(&self) -> Vec<Vault> {
-        vec![Vault { id: 1, name: "Bitwarden".into(), stage: Stage::Open { as_of: 1, sign_in: false }, fail: None, checked: false, hello: None, held: Some(self.0.clone()) }]
+        vec![Vault { id: 1, name: "Bitwarden".into(), stage: Stage::Open { as_of: 1, sign_in: false }, fail: None, checked: false, wrote: Default::default(), hello: None, held: Some(self.0.clone()) }]
     }
     fn asks(&mut self, _: u32, _: Ask, _: Option<Click>) {}
     fn came(&mut self) {}

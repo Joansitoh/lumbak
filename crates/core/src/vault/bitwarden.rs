@@ -208,6 +208,25 @@ impl Key {
         raw.text().ok_or(Fail::Broken)
     }
 
+    /// Whether it can seal: only those of the first format do. (How Bitwarden writes the second is known from its documents and not from a vault of
+    /// theirs, and what is written wrong there nobody opens again.)
+    pub fn seals(&self) -> bool {
+        self.way == Way::Old
+    }
+
+    /// That text in a string of the first format, with an IV of its own, encrypted and then signed. **It is opened again before it is given**, and has to say the same.
+    pub fn seal(&self, with: &dyn Ciphers, text: &str) -> Result<String, Fail> {
+        if !self.seals() {
+            return Err(Fail::Fixed);
+        }
+        let (cipher, signer) = self.raw.split_at(32);
+        let mut iv = [0; 16];
+        let sealed = with.random(&mut iv).then(|| with.cbc_seals(cipher, &iv, text.as_bytes())).flatten().ok_or(Fail::Broken)?;
+        let mac = with.hmac(Hash::Sha256, signer, &[&iv[..], &sealed].concat()).ok_or(Fail::Broken)?;
+        let out = format!("2.{}|{}|{}", wire::base64(&iv), wire::base64(&sealed), wire::base64(&mac));
+        if self.text(with, &out)?.text() == text { Ok(out) } else { Err(Fail::Broken) }
+    }
+
     /// The key that is in one of its strings.
     pub fn key(&self, with: &dyn Ciphers, sealed: &str) -> Result<Key, Fail> {
         match self.open(with, sealed, Some(THING_KEY))? {

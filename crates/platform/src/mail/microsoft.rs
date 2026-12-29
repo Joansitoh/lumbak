@@ -91,7 +91,7 @@ fn page(status: &str, text: &str) -> String {
 /// Microsoft is asked for tokens, and for nothing else.
 fn asked(body: &Secret) -> Result<Tokens, Fail> {
     let headers = [("Content-Type", "application/x-www-form-urlencoded"), ("Accept", "application/json")];
-    let (status, said) = http::said(oauth::TOKEN, &headers, Some(body.text()), ANSWER, WITHIN).map_err(|why| if why == http::Fail::Unreachable { Fail::Offline } else { Fail::Unexpected })?;
+    let (status, said) = http::said("POST", oauth::TOKEN, &headers, Some(body.text()), ANSWER, WITHIN).map_err(|why| if why == http::Fail::Unreachable { Fail::Offline } else { Fail::Unexpected })?;
     oauth::answer(status, &said)
 }
 

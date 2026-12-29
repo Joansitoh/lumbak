@@ -725,7 +725,7 @@ server and what its answers mean (`imap`), what a message's header says (`header
 
 **The passwords.** (The engine. Its page is a subview of the quick settings.) `core::vault` has the keys, the items, what is asked of a server and when one locks; `platform` carries it, and has the copy and
 Windows Hello; `app/src/vaults.rs` holds the vaults. It is asked with `ask`, `used` and `choose`, and says how they are with `told`, after each `came` (`WM_VAULT`, or its timer). The page has it as a `Holds`, in which the one being connected is 0.
-Each thing asked has a thread that ends with it: at rest there is none, nor a timer with every vault locked. What locks them is told to `vaults::hears` from the window's procedure itself.
+Each thing asked has a thread that ends with it: at rest there is none, nor a timer with every vault locked. What brings a vault and what changes something in it go one after the other (`Turn::line`). What locks them is told to `vaults::hears` from the window's procedure itself.
 What is sent, to where, and the rules it keeps are in `docs/PASSWORDS.md`.
 
 **The peripherals' pill.** `platform::devices` finds what is connected and asks each its battery in the ways v1 found, one after another: Windows' own

@@ -1,7 +1,7 @@
 # Passwords
 
-lumbak can show what is in the user's password manager: its names, and one secret at a time when it is asked for. It is a client of
-its own, **not affiliated with Bitwarden** nor with any other. It only reads.
+lumbak can show what is in the user's password manager: its names, and one secret at a time when it is asked for. It can also change it: its core and its engine do, and
+the page doesn't ask for it yet. It is a client of its own, **not affiliated with Bitwarden** nor with any other.
 
 ## Where each part is
 
@@ -10,7 +10,7 @@ its own, **not affiliated with Bitwarden** nor with any other. It only reads.
 | `crates/core/src/vault.rs` | What a vault is for the rest: entries, what is asked, how it is |
 | `crates/core/src/vault/lock.rs` | When a vault locks by itself, and that a trial copy has none |
 | `crates/core/src/vault/make.rs` | New passwords, phrases of words and usernames: how one is made (`Recipe`), and how strong that is |
-| `crates/core/src/vault/find.rs` | Search: every name, user and address, folded, in one text that is wiped as it goes; which entry is which across a sync (`tag`); and what of an address may be opened |
+| `crates/core/src/vault/find.rs` | Search: every name, user, host, folder and name of a field, folded, in one text that is wiped as it goes; which entry is which across a sync (`tag`); and what of an address may be opened |
 | `crates/platform/src/clipboard.rs` | `copy_secret`: out of Windows' history and of other PCs, and cleared after 30 s |
 | `crates/platform/src/hello.rs` | A vault opened with Windows Hello |
 | `crates/platform/src/vault_file.rs` | The copy of a vault on this PC |
@@ -19,6 +19,8 @@ its own, **not affiliated with Bitwarden** nor with any other. It only reads.
 | `crates/core/src/vault/cbor.rs` | The least of CBOR and COSE |
 | `crates/core/src/vault/bitwarden.rs` | The keys, from the master password to an item's |
 | `crates/core/src/vault/item.rs` | An open vault, from what the server sent |
+| `crates/core/src/vault/draft.rs` | What the user is editing (`Draft`): what is wrong with it, and whether anything changed |
+| `crates/core/src/vault/write.rs` | What can be changed (`Write`), the body that is sent for it, and what the answer makes of the copy |
 | `crates/core/src/vault/totp.rs` | Codes |
 | `crates/platform/src/cng.rs` | What Windows has of cryptography, as `ciphers.rs` asks for it |
 | `app/src/bar/quick/subview/vault.rs` | The page in the quick settings: its state, its keys, what each press does, and `Holds`, by which it is told of the vaults and asks for things |
@@ -26,7 +28,7 @@ its own, **not affiliated with Bitwarden** nor with any other. It only reads.
 | `app/src/bar/quick/subview/vault/making.rs` | The page that makes something new |
 | `app/src/bar/quick/subview/vault/menu.rs` | The menu of an entry |
 | `app/src/bar/quick/subview/vault/wide.rs` | The page seen bigger: its columns, and what is in the first |
-| `app/src/fake_vault.rs` | `--fake-vault`: made-up managers |
+| `app/src/fake_vault.rs` | `--fake-vault`: made-up managers. `fake_vault/changed.rs` is how they are once something is changed in them |
 | `crates/core/src/vault/door.rs` | All that is ever asked of a server, and what each answer means |
 | `crates/platform/src/vaults.rs` | It carries that, and nothing else |
 | `app/src/vaults.rs` | Who holds the vaults: how each is, what is asked of it, and locking. What takes a while is in `vaults/work.rs` |
@@ -44,12 +46,22 @@ own, which is a host and a port and nothing else. Always over HTTPS with the cer
 | With an API key | The same | The key, this PC's number and "lumbak" |
 | Before each sync | The same | What was given the last time to go on being signed in, or the API key |
 | Each sync | `GET /accounts/revision-date` | What signs in. It answers when the vault last changed |
-| Only if it changed | `GET /sync` | What signs in. It answers the vault, sealed |
+| Only if it changed; and after a change of ours whose answer didn't come | `GET /sync` | What signs in. It answers the vault, sealed |
+| Before an edit, a favourite or a move | `GET /ciphers/{id}/details` | What signs in. It answers that item as it is now, sealed |
+| Save, of a new item | `POST /ciphers` | The item, sealed |
+| Save, of an edited one | `PUT /ciphers/{id}` | The whole item, sealed, and of which revision it is |
+| A favourite; to a folder | `PUT /ciphers/{id}/partial` | The number of its folder, and whether it is a favourite. Both, for the server has them in one |
+| To the trash; back from it | `PUT /ciphers/{id}/delete`, `/restore` | Nothing |
+| A new folder; another name for it | `POST /folders`, `PUT /folders/{id}` | Its name, sealed |
+| A folder away | `DELETE /folders/{id}` | Nothing. What was in it stays, in none |
 
 - All of them say `User-Agent: lumbak` and also `cli`, with a version of Bitwarden's: the server answers only programs it knows, in versions that aren't old. They are
   at the top of `door.rs`. When they get too old nobody signs in (`Fail::Changed`), and what is on the PC goes on opening.
 - **When**: as the user connects; as a vault opens or is used, if its copy is older than ten minutes; and when they ask for it. Never by itself at rest.
-- None of these changes anything in the vault. Bitwarden's list of devices has one more, "lumbak". "Forget" doesn't take it out of there: that would be to write.
+- **Nothing deletes an item for good**, nor empties the trash: there is no such request. The verb is part of each one, for with another some of these do (`POST /ciphers/{id}/delete`, `DELETE /ciphers/{id}`). And in an address goes
+  only a number as the server writes them (`vault::Id`): `DELETE /folders/all` would be all of them.
+- Of what is sent of an item only this is in clear, as the server has it: its kind, its folder's number, whether it is a favourite and asks for the password again, how its addresses match, the kinds of its fields, and dates.
+- Bitwarden's list of devices has one more, "lumbak". "Forget" doesn't take it out of there.
 - The second steps that are only a code are here: an authenticator, a YubiKey, and a mail **when it is the account's only way**, for the server sends it by itself only then.
   With any other the account's own API key does in its place. It replaces the signing in, and not the master password.
 - This PC's number is made at random once for each vault, and kept in its copy. It says nothing of the PC.
@@ -64,7 +76,43 @@ own, which is a host and a port and nothing else. Always over HTTPS with the cer
 | The account's keys were changed | It locks with the next sync, and opens with the new password. Windows Hello has to be asked for again |
 | The server wants the password to go through less than before | `Fail::Weaker`, with nothing of it sent. Only `Ask::Weaker` goes on |
 | A sync that isn't understood | The copy there was stays |
-| It locks while something is being asked | Nothing more is asked, nothing is written, and what comes is dropped |
+| It locks while something is being asked | Nothing more is asked, nothing is written, and what comes is dropped. A change that was already on its way may get there: the next sync says |
+
+## What is changed
+
+`Ask::Write` has one `Write`: `Save` (a `Draft`), `Favourite`, `Move`, `Trash`, `Restore`, `NewFolder`, `NameFolder` or `DropFolder`. How it goes is `Told::wrote`: `Saving`, `Saved` with the number of the item or the folder, or `Not` with a `Fail`. The vault stays
+open meanwhile, and one goes at a time.
+
+**The danger is losing what the user has.** The server takes an item whole and throws away what isn't in it. So:
+
+- *An edit starts from the item as the server has just given it.* Only what the user changed is sealed anew, with a new IV, by the key that the item had. All the rest goes back letter by letter, also what isn't known here: the passkeys, the linked fields, the old
+  passwords, the date it was archived, whatever comes in other versions. (`write::Sent::item`.)
+- *Some of what the server says isn't sent back*, for it isn't the item's or it does harm: numbers, dates and permissions of its own; `data`, that is the whole item once more and **wins over the edited one**; the first address told twice (`login.uri`), that would be there twice; and the attachments, that
+  are left as they are when nothing is said of them.
+- *It is looked at before it goes*: each thing sealed is opened again and compared, and the whole body is read as an item is and has to say what the user wrote.
+- *A changed password* goes to the item's old ones with the date, and so does a hidden field with a name that is changed or taken away (`name: value`). Five are kept, as in Bitwarden's own.
+- *An address* goes with its SHA-256, sealed: without it Bitwarden's own programs leave out the address of an item that has its own key.
+- *Changed elsewhere*: the item just read is compared with the one the draft was made of, all of it. If it is another, nothing is sent (`Fail::Conflict`) and the new one is in `held`; unless it says already what the user wants. The server compares its revision too (`lastKnownRevisionDate`).
+- *What the server answers is what is kept*, in memory and in the copy. The next sync brings all of it, whatever the revision says.
+- *An answer that doesn't come*, is cut or isn't understood: nothing is sent again. The vault is brought whole, and what is there says how it went: `Saved`, or `Fail::Offline` if it isn't there. If it can't be brought either, it is `Fail::Unsure`; and the next new item or folder
+  looks first whether that one got there.
+- *With no connection nothing waits*: it fails, and what was typed is with whoever asked.
+- *What asks for the master password again* wants it (`Ask::Check`) before it is saved or thrown away: `Fail::Again`. One time does for one.
+
+**What can't be edited** (`Entry::fixed`; it can still be a favourite, go to a folder or to the trash): what is in the trash; an SSH key, a kind that isn't known, or an item that doesn't open; what is sealed in the second format, or in an account of it (how Bitwarden writes it is only
+known from its documents); an organisation's that doesn't say the user may edit it, or that hides something from them; and one that is **odd** (`write::odd`): it isn't as the description says, it has something twice, it comes only in part, or its `data` has something that isn't in the rest. Items are made only
+as the user's own, not in an organisation. An account without codes has no line for them, and the key that an item had for them stays.
+
+Where each fact of this comes from. **No code of Bitwarden's was copied or translated**: they are the names and the behaviour of the API, written down from
+
+- the request, the response and the rules of the server ([CipherRequestModel](https://github.com/bitwarden/server/blob/main/src/Api/Vault/Models/Request/CipherRequestModel.cs),
+  [CipherResponseModel](https://github.com/bitwarden/server/blob/main/src/Api/Vault/Models/Response/CipherResponseModel.cs),
+  [CiphersController](https://github.com/bitwarden/server/blob/main/src/Api/Vault/Controllers/CiphersController.cs), [FoldersController](https://github.com/bitwarden/server/blob/main/src/Api/Vault/Controllers/FoldersController.cs),
+  [CipherService](https://github.com/bitwarden/server/blob/main/src/Core/Vault/Services/Implementations/CipherService.cs)): the names, the ceilings, the addresses, that `data` wins, and the second of difference that a revision may have;
+- the [clients](https://github.com/bitwarden/clients/blob/main/libs/common/src/vault/services/cipher.service.ts): what goes to the old passwords; and the [SDK](https://github.com/bitwarden/sdk-internal): the hash of an address;
+- [Rubywarden's API.md](https://github.com/jcs/rubywarden/blob/master/API.md): the bodies, and the sealed text that the tests compare with; and the [help](https://bitwarden.com/help/managing-items/): 30 days in the trash.
+
+**Not known until a real account is tried**: that all the servers in use answer so. What isn't so ends in a no, or in an item that can't be edited, and not in one written wrong.
 
 ## How the keys go
 
@@ -89,7 +137,7 @@ USER KEY --2. or 7.--> the private key --4. or 3.--> an organisation's key --> i
 - A folder's name is sealed by the user key and a collection's by its organisation's. They are opened as the items' names are, 5,000 of each at the most and 50 for an item, and one that doesn't open isn't there. An
   organisation's name comes in clear.
 - **While it is open**, names, users, addresses, what the fields are called and the names of the folders and collections are plain. Passwords, notes, codes and what is in any field stay as they came, and each is
-  opened by itself. An organisation can lend a login that isn't to be seen: its password, code and hidden fields aren't there.
+  opened by itself. Only an item being edited has all of it open (`Draft`), twice, as it is and as it was, and both are wiped when it is let go of. An organisation can lend a login that isn't to be seen: its password, code and hidden fields aren't there.
 - What fails is a `Fail`, with nothing of what was read. `Wrong`: a MAC or a tag that isn't. `Changed`: a format, or KDF numbers, that aren't accepted. `Broken`: it isn't well written.
 - It is written from what Bitwarden publishes (their [security paper](https://bitwarden.com/help/bitwarden-security-white-paper/), their
   [decision on COSE](https://contributing.bitwarden.com/architecture/adr/cose-for-cryptographic-encoding), the pages of
@@ -135,11 +183,14 @@ the page knows. Until something real takes that place it is `Nobody`: nothing is
 - *The pill* offers the code of an entry whose password was just copied, for 60 s, behind calls, notifications and anything else that has it, and not in do not disturb. What the core
   knows of it is a number of 30 seconds, not the digits (`pill::Code`).
 - *2,000 entries*: only the rows in sight and near are painted.
+- *What a search finds* is what has all its words, in any order, in its name, its user, the host of its addresses, its folder or the names of its fields; never in a password, a note or what a field says, nor in the path of an address. First those whose name starts with it; then, word by
+  word, what begins a word before what is inside one, and the name before the rest; and among equals those last used and the favourites. Capitals and accents don't count. If nothing has them, a word of 5 letters or more may have one wrong, too many, missing or out of its place. What is in the trash is only
+  found there (`Only::Trash`). 5,000 entries take from 0.1 to 1.6 ms in a release build.
 
 ## The rules
 
-1. Nothing is ever written to a server: the only requests are a fixed list (prelogin, token, sync, revision date). *Core: the list is an enum; there is no function
-   that takes a free address.*
+1. A server is written to only by the user's own press on Save, or on what says it does that, one item or folder each time; never by itself, never in bulk. All the requests are a fixed list. *Core: the list is an enum, with
+   the verb and the path of each written out in a test; there is no function that takes a free address.*
 2. Secrets go only to the vault's own server, over HTTPS, with no redirects. *Core.*
 3. On disk only what is encrypted. *The test connects a made-up vault and looks for its names and passwords in every byte of the data folder.*
 4. No secret can be printed: its types have no `Debug` or `Display`. *It doesn't compile.*
@@ -148,7 +199,7 @@ the page knows. Until something real takes that place it is `Nobody`: nothing is
 7. KDF numbers below the floor (PBKDF2 5,000; Argon2 16 MiB, 2 rounds) are refused, so a false server can't ask for a cheap hash. For a known account, numbers that
    got worse, or another salt, are asked about. An account that is here can't be connected again: that would make another vault, with nothing to compare with. One connected for the
    first time, or after it was forgotten, has only the server's certificate to go by. *Core.*
-8. Locking leaves no key, name or address in memory. *Core: the state after locking equals a new one.*
+8. Locking leaves no key, name or address in memory, nor what was being saved. *Core: the state after locking equals a new one.*
 9. It locks on Windows' lock, on sleep and after its time. While Windows doesn't tell of its lock, nothing opens. *Core, with a made-up clock.*
 10. What is copied goes with the three formats, and is cleared only if it is still ours. *Platform.*
 11. Hello's key can't be opened without the signature. *Platform, with a made-up signer.*
@@ -176,7 +227,7 @@ When Windows locks, when the PC sleeps, when the session or lumbak ends, and aft
 Windows locks). There is no "never". What was being opened when Windows locked doesn't open. At rest there is no timer, and with a vault open there is one.
 
 The keys go in the very call in which Windows tells of it (`vaults::hears`), before the PC sleeps, also those of a vault that was being opened.
-Only a request that was already on its way keeps what it sends (the hash, the code, what signs in) until it is answered or its time is up: 20 seconds, or 120 for the vault.
+Only a request that was already on its way keeps what it sends (the hash, the code, what signs in, an item sealed) until it is answered or its time is up: 20 seconds, 30 for an item, or 120 for the vault.
 And what is being worked out goes when it is done, which is a second or so: the master password while its hash is made, and the keys and the names of a vault while it is read. None of it opens anything by then.
 What Windows itself keeps of the keys pressed and of what is painted isn't wiped by anybody, nor is the email.
 The names go when lumbak's loop next turns, right after: whoever shows them may be in the middle of it. If the PC were asleep before that, they would be in memory until it wakes, and with hibernation in its file.

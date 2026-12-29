@@ -127,6 +127,16 @@ impl Ciphers for Cng {
         filled(sealed.len(), |out, wrote| unsafe { BCryptDecrypt(*key, Some(sealed), None, Some(&mut iv), Some(out), wrote, BCRYPT_BLOCK_PADDING) })
     }
 
+    fn random(&self, out: &mut [u8]) -> bool {
+        random(out)
+    }
+
+    fn cbc_seals(&self, key: &[u8], iv: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
+        let mut iv: [u8; 16] = iv.try_into().ok()?;
+        let key = aes(BCRYPT_AES_CBC_ALG_HANDLE, key)?;
+        filled((plain.len() / 16 + 1) * 16, |out, wrote| unsafe { BCryptEncrypt(*key, Some(plain), None, Some(&mut iv), Some(out), wrote, BCRYPT_BLOCK_PADDING) }).map(Raw::bare)
+    }
+
     fn gcm(&self, key: &[u8], nonce: &[u8], aad: &[u8], sealed: &[u8]) -> Option<Raw> {
         let (sealed, tag) = sealed.split_last_chunk::<TAG>().filter(|_| nonce.len() == 12)?;
         let key = aes(BCRYPT_AES_GCM_ALG_HANDLE, key)?;
@@ -170,3 +180,5 @@ impl Ciphers for Cng {
 mod made_up;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod written;

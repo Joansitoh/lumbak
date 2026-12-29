@@ -102,6 +102,14 @@ pub trait Ciphers: Sync {
     fn xaes(&self, key: &[u8], nonce: &[u8], aad: &[u8], sealed: &[u8]) -> Option<Raw>;
     /// RSA-OAEP, with a private key in PKCS #8.
     fn oaep(&self, hash: Hash, private: &[u8], sealed: &[u8]) -> Option<Raw>;
+    /// Filled with what nobody can guess, another each time. False: there is none, and nothing is to be sealed.
+    fn random(&self, _: &mut [u8]) -> bool {
+        false
+    }
+    /// The way back of [`Ciphers::cbc`]. **It signs nothing**: whoever calls it does.
+    fn cbc_seals(&self, _key: &[u8], _iv: &[u8], _plain: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
     /// Those bytes aren't to be written in the page file, if the system will have it so.
     fn stays(&self, _: &[u8]) {}
 }
@@ -153,8 +161,8 @@ mod tests {
         impl<T: std::fmt::Debug> Printed<Debugs> for T {}
         impl<T: std::fmt::Display> Printed<Displays> for T {}
         macro_rules! none { ($($what:ty),*) => { $(<$what as Printed<_>>::f();)* } }
-        use crate::vault::{Entry, bitwarden, cbor, item, totp};
-        none!(Raw, Secret, Entry, bitwarden::Master, bitwarden::Lock, bitwarden::Key, item::Opened, totp::Codes, totp::Now, cbor::Cbor, cbor::Sealed, cbor::Plain, crate::json::Json);
+        use crate::vault::{Entry, bitwarden, cbor, draft, item, totp, write};
+        none!(Raw, Secret, Entry, bitwarden::Master, bitwarden::Lock, bitwarden::Key, item::Opened, totp::Codes, totp::Now, cbor::Cbor, cbor::Sealed, cbor::Plain, crate::json::Json, draft::Draft, draft::Line, draft::Site, draft::Own, write::Write, write::Sent);
     }
 
     #[test]

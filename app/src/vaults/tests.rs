@@ -8,6 +8,8 @@ use lumbak_platform::vault_file;
 use std::time::Duration;
 use windows::Win32::Security::Cryptography::{BCRYPT_AES_CBC_ALG_HANDLE, BCRYPT_BLOCK_PADDING, BCRYPT_KEY_HANDLE, BCryptEncrypt, BCryptGenerateSymmetricKey};
 
+mod writes;
+
 const EMAIL: &str = "octavia@example.com";
 const PASSWORD: &str = "a made up password & ñ";
 const NAME: &str = "Made-up Lighthouse";
@@ -87,6 +89,8 @@ struct State {
     prompt: Option<Box<dyn Fn() + Send + Sync>>,
     /// Windows doesn't tell of its lock.
     deaf: bool,
+    /// What can be changed in the vault. None: it has only what [`Account::sync`] says.
+    store: Option<writes::Store>,
 }
 
 struct Made(Mutex<State>);
@@ -97,7 +101,7 @@ fn body_has(body: &str, name: &str) -> Option<String> {
 
 impl Made {
     fn new() -> Arc<Made> {
-        let state = State { account: Account::new(), ways: "", new_device: false, token: 1, revision: 1_000, asked: Vec::new(), hook: None, keys: Vec::new(), refuses: None, prompt: None, deaf: false };
+        let state = State { account: Account::new(), ways: "", new_device: false, token: 1, revision: 1_000, asked: Vec::new(), hook: None, keys: Vec::new(), refuses: None, prompt: None, deaf: false, store: None };
         Arc::new(Made(Mutex::new(state)))
     }
     fn set(&self, change: impl FnOnce(&mut State)) {
@@ -111,7 +115,14 @@ impl Made {
 const WRONG: &str = r#"{"error":"invalid_grant","error_description":"invalid_username_or_password"}"#;
 
 impl State {
-    fn answer(&mut self, url: &str, body: &str, access: Option<&str>) -> (u32, String) {
+    fn sync(&self) -> String {
+        let sync = self.account.sync();
+        let Some([folders, items]) = self.store.as_ref().map(writes::Store::lists) else { return sync };
+        let (from, to) = (sync.find("\"ciphers\"").unwrap(), sync.find("\"userDecryption\"").unwrap());
+        format!("{}\"folders\":[{folders}],\"ciphers\":[{items}],{}", &sync[..from], &sync[to..])
+    }
+
+    fn answer(&mut self, verb: &str, url: &str, body: &str, access: Option<&str>) -> (u32, String) {
         let ok = |text: String| (200, text);
         if url.ends_with("/accounts/prelogin/password") {
             return ok(format!(r#"{{"kdf":0,"kdfIterations":{},"salt":"{EMAIL}"}}"#, self.account.rounds));
@@ -140,7 +151,11 @@ impl State {
             };
         }
         assert_eq!(access, Some("Bearer access-token"));
-        ok(if url.ends_with("/revision-date") { self.revision.to_string() } else { self.account.sync() })
+        if let (Some(store), Some(path)) = (&mut self.store, url.strip_prefix("https://api.bitwarden.com").filter(|path| path.starts_with("/ciphers") || path.starts_with("/folders"))) {
+            self.revision += u64::from(verb != "GET");
+            return store.answer(verb, path, body);
+        }
+        ok(if url.ends_with("/revision-date") { self.revision.to_string() } else { self.sync() })
     }
 }
 
@@ -161,7 +176,13 @@ impl Outside for Made {
         let access = headers.iter().find(|(name, _)| *name == "Authorization").map(|(_, value)| *value);
         let (status, text) = match other {
             Some(other) => other?,
-            None => state.answer(&url, &body, access),
+            None => {
+                let said = state.answer(what.verb().name(), &url, &body, access);
+                match state.store.as_ref().and_then(|store| store.answers).filter(|_| said.0 == 200 && what.verb().name() != "GET" && url.contains("//api.")) {
+                    Some(becomes) => becomes(said.1)?,
+                    None => said,
+                }
+            }
         };
         Ok((status, Raw::new(text.into_bytes())))
     }
@@ -1134,7 +1155,7 @@ fn a_trial_has_none_and_asks_nobody() {
 /// Rules 4 and 16: there is nothing here that prints, and what holds a secret couldn't be.
 #[test]
 fn nothing_here_is_ever_printed() {
-    for (name, text) in [("vaults", include_str!("../vaults.rs")), ("work", include_str!("work.rs")), ("door", include_str!("../../../crates/core/src/vault/door.rs")), ("carrier", include_str!("../../../crates/platform/src/vaults.rs"))] {
+    for (name, text) in [("vaults", include_str!("../vaults.rs")), ("work", include_str!("work.rs")), ("door", include_str!("../../../crates/core/src/vault/door.rs")), ("draft", include_str!("../../../crates/core/src/vault/draft.rs").split("#[cfg(test)]").next().unwrap()), ("write", include_str!("../../../crates/core/src/vault/write.rs")), ("item", include_str!("../../../crates/core/src/vault/item.rs").split("#[cfg(test)]").next().unwrap()), ("bitwarden", include_str!("../../../crates/core/src/vault/bitwarden.rs").split("#[cfg(test)]").next().unwrap()), ("carrier", include_str!("../../../crates/platform/src/vaults.rs"))] {
         for word in ["print!", "println!", "eprint", "dbg!", "panic!", ".unwrap()", ".expect(", "unreachable!"] {
             assert!(!text.contains(word), "{word} in {name}");
         }

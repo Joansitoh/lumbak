@@ -1,5 +1,5 @@
-//! The user's password managers, seen from lumbak: what there is of each, what is asked of it and how it is. It is all **only
-//! read**: nothing here changes a vault, nor could.
+//! The user's password managers, seen from lumbak: what there is of each, what is asked of it and how it is. What changes a vault is a
+//! [`Write`](write::Write), one item or one folder each time, and only the user asks for one.
 //!
 //! What is secret comes out one at a time, as a [`Secret`], when the user asks for it. Nothing here can be printed: neither the
 //! secrets nor whose they are ([`Entry`] has no `Debug`, and must not get one).
@@ -8,11 +8,13 @@ pub mod bitwarden;
 pub mod cbor;
 pub mod ciphers;
 pub mod door;
+pub mod draft;
 pub mod find;
 pub mod item;
 pub mod lock;
 pub mod make;
 pub mod totp;
+pub mod write;
 
 use std::sync::Arc;
 
@@ -27,13 +29,45 @@ pub fn wipe_units(units: &mut [u16]) {
 /// How long a password or a code that was copied stays in the clipboard, s.
 pub const COPIED: u64 = 30;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// Which one an item or a folder is, for its server. **It goes in an address**, so nothing else can be one: `/folders/all` is all of them.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct Id(String);
+
+impl Id {
+    /// Only as such numbers are written: 8, 4, 4, 4 and 12 figures of sixteen. (In small letters or in capitals it is the same one.)
+    pub fn of(text: &str) -> Option<Id> {
+        let parts = text.split('-').map(|part| part.bytes().all(|b| b.is_ascii_hexdigit()).then_some(part.len()));
+        parts.eq([8, 4, 4, 4, 12].map(Some)).then(|| Id(text.to_ascii_lowercase()))
+    }
+
+    pub fn text(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Why an item can't be edited here. (Nothing of it is ever sent then. What isn't its content goes on: a favourite, its folder, the trash.)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fixed {
+    /// It is in the trash: it has to be brought back first.
+    Trashed,
+    /// An SSH key, one of a kind that isn't known, or one that doesn't open.
+    Kind,
+    /// Sealed in the second format, that is only read here.
+    Newer,
+    /// Its organisation doesn't let this user edit it, or see all of it.
+    Lent,
+    /// It has something that wouldn't go back as it came.
+    Odd,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Kind {
     Login,
     Card,
     Identity,
     Note,
     Key,
+    #[default]
     /// It is there, but not for us: of a kind we don't know, or it doesn't open.
     Unread,
 }
@@ -51,8 +85,14 @@ pub enum Field {
 }
 
 /// One thing kept in a vault, as a list tells it: with nothing secret but that it is there.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Entry {
+    /// None: the server gave it none that is one, and nothing can be done with it but read it.
+    pub id: Option<Id>,
+    /// It is in the trash. These come after all the others, and aren't among them but where it is said ([`find::Only::Trash`]).
+    pub trashed: bool,
+    /// Why it can't be edited here. None: it can.
+    pub fixed: Option<Fixed>,
     pub kind: Kind,
     pub name: String,
     pub user: String,
@@ -74,6 +114,7 @@ pub struct Entry {
 
 /// Where entries are kept, as the user (or who runs an organisation) ordered them.
 pub struct Place {
+    pub id: Option<Id>,
     pub sort: Sort,
     pub name: String,
     /// A collection's organisation: which of the places.
@@ -93,6 +134,15 @@ pub trait Held {
     fn places(&self) -> &[Place];
     /// None: it isn't there, or doesn't open.
     fn open(&self, entry: usize, field: Field) -> Option<Secret>;
+    /// It, to be edited, **with all that is secret of it opened**: of one that wants the master password again ([`Entry::again`]), only after an
+    /// [`Ask::Check`] that went well. Or why it can't be.
+    fn draft(&self, _entry: usize) -> Result<draft::Draft, Fixed> {
+        Err(Fixed::Kind)
+    }
+    /// A new one of that kind, to be filled. None: that isn't made here; and in an account of the second format, nothing is, folders neither.
+    fn blank(&self, _: Kind) -> Option<draft::Draft> {
+        None
+    }
 }
 
 /// Where a Bitwarden account lives.
@@ -121,6 +171,9 @@ pub enum Ask {
     UseHello(bool),
     /// The master password once more, for an entry that wants it ([`Entry::again`]).
     Check(Secret),
+    /// Something is changed at its server, because the user said so there and then. How it goes is in [`Told::wrote`]. **One at a time**: with one on its way
+    /// ([`Wrote::Saving`]) another isn't taken. What was typed is to be kept by who asks until it is [`Wrote::Saved`]: this one is let go of.
+    Write(write::Write),
     Lock,
     Sync,
     /// Nothing of it is left on this PC.
@@ -152,6 +205,18 @@ pub enum Stage {
     Open { as_of: u64, sign_in: bool },
 }
 
+/// How the last [`Ask::Write`] goes. It is there until something else is asked.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub enum Wrote {
+    #[default]
+    Nothing,
+    Saving,
+    /// It is at the server, and in `held` as the server has it. The item, or the folder, that it is of: a new one is known by it.
+    Saved(Option<Id>),
+    /// Why it isn't there.
+    Not(Fail),
+}
+
 /// A vault of the user's, as the page is told of it. Whoever holds the vaults hands over a new one at each change; what the page
 /// wants of it goes back as an [`Ask`] with its `id`.
 #[derive(Clone)]
@@ -165,6 +230,7 @@ pub struct Told {
     pub fail: Option<Fail>,
     /// An [`Ask::Check`] just went well.
     pub checked: bool,
+    pub wrote: Wrote,
     /// Whether Windows Hello opens it. None: this PC has no Hello.
     pub hello: Option<bool>,
     /// While it is open, and only then. (Let go of at once when told of another: locking waits for nobody.)
@@ -197,4 +263,19 @@ pub enum Fail {
     Here,
     /// Windows doesn't tell when it is locked, so nothing is opened.
     Unheard,
+    // Of a [`Write`](write::Write), and of nothing else. None of these wrote anything, but for the one that says so.
+    /// It was changed somewhere else since it was opened to be edited. What there is now is in `held`.
+    Conflict,
+    /// It can't be edited here ([`Fixed`]).
+    Fixed,
+    /// It can't be saved as it is: something is missing or too long, or the server said no (an organisation may forbid it).
+    Refused,
+    /// It isn't there any more.
+    Gone,
+    /// It was sent, nobody answered, and the vault couldn't be brought to see whether it is there. **It may be.** Asked again, that is looked at first.
+    Unsure,
+    /// The server wants the user to sign in again first.
+    SignIn,
+    /// The master password first ([`Ask::Check`]): the item wants it.
+    Again,
 }

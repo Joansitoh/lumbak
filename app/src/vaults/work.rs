@@ -1,18 +1,20 @@
 //! What a vault takes a while in, each on its thread: signing in, bringing it, opening it, and its copy on the disk. It is over as soon as the vault is
 //! locked ([`Turn`]): between one thing and the next it is looked at, nothing more is asked, and nothing is written.
-use super::{Outside, Safe, Said, Turn, held};
+use super::{Outside, Safe, Said, Turn, held, proof};
+use lumbak_core::vault::write::{self, Write};
 use lumbak_core::json::Json;
 use lumbak_core::vault::bitwarden::{Kdf, Key, Lock, Master};
 use lumbak_core::vault::ciphers::Raw;
-use lumbak_core::vault::door::{self, Entry, Request, Session, Want, Way};
+use lumbak_core::vault::door::{self, Entry, Request, Session, Tokens, Want, Way};
 use lumbak_core::vault::item::Opened;
-use lumbak_core::vault::{Fail, Secret, Server, Step};
+use lumbak_core::vault::{Fail, Id, Secret, Server, Step};
 use lumbak_platform::cng::Cng;
 use lumbak_platform::hello::{Click, Refused};
 use lumbak_platform::vault_file::{self, Kept};
 use lumbak_platform::{ai, vaults as asked};
 use std::path::PathBuf;
 use std::sync::{Arc, Weak};
+use std::time::Duration;
 
 /// Who is signing in, while the second step is waited for. The master password isn't here: only what was made of it.
 pub(super) struct Pending {
@@ -86,7 +88,15 @@ impl Work {
     /// The vault, open, unless it was locked meanwhile, or nobody would say that it is to be.
     fn open(&self, sync: &Secret, key: Key) -> Result<Arc<Opened>, Fail> {
         self.heard()?;
-        self.turn.has(Opened::new(&Cng, sync.text(), key)?).ok_or(OVER)
+        let opened = self.turn.has(Opened::new(&Cng, sync.text(), key)?).ok_or(OVER)?;
+        *held(&self.turn.last) = Arc::downgrade(&opened);
+        Ok(opened)
+    }
+
+    /// The vault as it is by now. `asked`: as it was when this was asked.
+    fn current(&self, asked: &Weak<Opened>) -> Option<Arc<Opened>> {
+        let last = held(&self.turn.last).upgrade();
+        last.or_else(|| asked.upgrade())
     }
 
     pub fn find(&self) -> Said {
@@ -286,23 +296,25 @@ impl Work {
     // ---- Bringing it again
 
     pub fn sync(&self, opened: &Weak<Opened>) -> Said {
-        self.synced(opened).unwrap_or_else(Said::NotSynced)
+        self.synced(opened, false).unwrap_or_else(Said::NotSynced)
     }
 
-    fn synced(&self, opened: &Weak<Opened>) -> Result<Said, Fail> {
-        let Some(kept) = self.copy()? else { return Err(Fail::Broken) };
-        let over = || {
-            self.keep(|kept| {
-                kept.map(|kept| {
-                    let session = session(&kept).map(|session| Session { way: Way::Over, ..session }.write());
-                    Kept { session, ..kept }
-                })
+    /// The server doesn't know this one any more: the user has to sign in again.
+    fn over(&self) -> Result<(), Fail> {
+        self.keep(|kept| {
+            kept.map(|kept| {
+                let session = session(&kept).map(|session| Session { way: Way::Over, ..session }.write());
+                Kept { session, ..kept }
             })
-            .map(|()| Said::Over)
-        };
-        let Some(mut session) = session(&kept) else { return over() };
+        })
+    }
+
+    /// What is kept to ask the server again, and what opens it for a while. None: it doesn't open any more.
+    fn tokens(&self, kept: &Kept) -> Result<Option<(Session, Tokens)>, Fail> {
+        let over = || self.over().map(|()| None);
+        let Some(mut session) = session(kept) else { return over() };
         let entry = match &session.way {
-            Way::Over => return Ok(Said::Over),
+            Way::Over => return Ok(None),
             Way::Refresh(token) => self.ask(&kept.server, &Want::Refresh { token }, |status, answer| door::token(status, &answer)),
             Way::ApiKey { id, secret } => self.ask(&kept.server, &Want::ApiKey { id, secret, device: &session.device }, |status, answer| door::token(status, &answer)),
         };
@@ -311,27 +323,36 @@ impl Work {
             Ok(Entry::Needs(_)) | Err(Fail::Wrong) => return over(),
             Err(fail) => return Err(fail),
         };
+        let Tokens { access, refresh } = tokens;
         // (Another token in place of the one there was is kept first of all: the old one may not go any more.)
-        if let (Way::Refresh(had), Some(new)) = (&session.way, tokens.refresh)
+        if let (Way::Refresh(had), Some(new)) = (&session.way, refresh)
             && had.text() != new.text()
         {
             session.way = Way::Refresh(new);
             let written = session.write();
             self.keep(|kept| kept.map(|kept| Kept { session: Some(written), ..kept }))?;
         }
+        Ok(Some((session, Tokens { access, refresh: None })))
+    }
+
+    /// `whole`: whenever it last changed.
+    fn synced(&self, opened: &Weak<Opened>, whole: bool) -> Result<Said, Fail> {
+        let Some(kept) = self.copy()? else { return Err(Fail::Broken) };
+        let over = || self.over().map(|()| Said::Over);
+        let Some((mut session, tokens)) = self.tokens(&kept)? else { return Ok(Said::Over) };
         let as_of = now();
         let revision = match self.ask(&kept.server, &Want::Revision { access: &tokens.access }, |status, answer| door::revision(status, &answer)) {
             Err(Fail::Wrong) => return over(),
             other => other?,
         };
-        if session.revision == Some(revision) {
+        if session.revision == Some(revision) && !whole {
             self.keep(|kept| kept.map(|kept| Kept { as_of, ..kept }))?;
             return Ok(Said::Synced(None, as_of));
         }
         let sync = self.ask(&kept.server, &Want::Sync { access: &tokens.access }, door::sync)?;
         // (The copy there is opens. Another takes its place only if it will too.)
         let lock = lock_of(&sync)?;
-        let key = opened.upgrade().and_then(|opened| opened.key()).and_then(|key| Key::back(&key)).ok_or(OVER)?;
+        let key = self.current(opened).and_then(|opened| opened.key()).and_then(|key| Key::back(&key)).ok_or(OVER)?;
         let same = match Opened::fits(&Cng, sync.text(), &key) {
             Ok(()) => true,
             Err(Fail::Wrong) if lock_of(&kept.sync).is_ok_and(|had| had.wrapped != lock.wrapped) => false,
@@ -357,6 +378,147 @@ impl Work {
             return Ok(Said::Another);
         }
         Ok(Said::Synced(opened, as_of))
+    }
+
+    // ---- Changing something in it
+
+    /// One thing the user asked for, sent once. `before`: what there was before a new one of which it was never known whether it got there: it is looked for first.
+    ///
+    /// **Nothing is sent twice by itself.** With no answer the vault is brought whole, and what it says is what happened.
+    pub fn write(&self, opened: &Weak<Opened>, what: &Safe<Write>, before: Option<Vec<Id>>) -> Said {
+        let mut new = None;
+        let proof = what.with(proof) == Some(true);
+        match self.written(opened, what, before, &mut new) {
+            Ok(done) => Said::Wrote { opened: new, done, proof },
+            Err(other) => *other,
+        }
+    }
+
+    /// Err: something else that came of it, that isn't only of what was asked. `new`: the vault as it is after it, also where it failed.
+    fn written(&self, opened: &Weak<Opened>, what: &Safe<Write>, before: Option<Vec<Id>>, new: &mut Option<Arc<Opened>>) -> Result<Result<Id, Fail>, Box<Said>> {
+        // Of what fails before anything is sent, or with a no, there is nothing more to do.
+        macro_rules! or_no {
+            ($what:expr) => {
+                match $what {
+                    Ok(is) => is,
+                    Err(fail) => return Ok(Err(fail)),
+                }
+            };
+        }
+        let mut known = or_no!(self.current(opened).ok_or(OVER)).ids();
+        if let Some(before) = before {
+            known = before;
+            or_no!(self.settled(opened, new)?);
+            if let Some(id) = new.as_ref().and_then(|new| what.with(|what| new.there(what, &known))).flatten() {
+                return Ok(Ok(id));
+            }
+        }
+        let kept = or_no!(self.copy().and_then(|kept| kept.ok_or(Fail::Broken)));
+        let Some((_, Tokens { access, .. })) = or_no!(self.tokens(&kept)) else { return Ok(Err(Fail::SignIn)) };
+        let now = Duration::from_secs(now());
+        // The item as it is there now, and not as it was here.
+        let looks = or_no!(what.with(|what| what.looks().cloned()).ok_or(OVER));
+        let mut fresh = String::new();
+        if let Some(id) = &looks {
+            match self.ask(&kept.server, &Want::Item { access: &access, id }, |status, answer| door::item(status, &answer).map(str::to_owned)) {
+                Ok(item) => fresh = item,
+                Err(Fail::Gone) => {
+                    *new = self.changed(opened, |sync| write::without(sync, id)).or(new.take());
+                    return Ok(Err(Fail::Gone));
+                }
+                Err(fail) => return Ok(Err(self.no(fail))),
+            }
+        }
+        let request = {
+            let Some(opened) = new.clone().or_else(|| self.current(opened)) else { return Ok(Err(OVER)) };
+            let made = what.with(|what| {
+                let sent = opened.sent(what, &fresh, now)?;
+                sent.map(|sent| Want::Write { access: &access, write: what, sent: &sent }.of(&kept.server)).transpose()
+            });
+            made.unwrap_or(Err(OVER))
+        };
+        // (What was read is what there is, whatever comes of it.)
+        let request = match request {
+            Ok(Some(request)) => request,
+            other => {
+                if looks.is_some() {
+                    *new = self.changed(opened, |sync| write::seen(sync, &fresh)).or(new.take());
+                }
+                return Ok(other.and(looks.ok_or(Fail::Broken)));
+            }
+        };
+        // From here on it may be there, whatever is heard of it.
+        or_no!(self.on());
+        let (status, answer) = self.outside.carry(&request).unwrap_or_default();
+        let meant = match status {
+            0 => Err(Fail::Offline),
+            _ => what.with(|what| door::written(status, &answer, what).map(str::to_owned)).unwrap_or(Err(OVER)),
+        };
+        let done = match meant {
+            Ok(answer) => {
+                let mut of = None;
+                let after = self.changed(opened, |sync| {
+                    let (sync, id) = what.with(|what| write::done(sync, what, &answer, now)).flatten()?;
+                    of = Some(id);
+                    Some(sync)
+                });
+                after.zip(of)
+            }
+            Err(Fail::Offline) => None,
+            Err(fail) => {
+                // (Changed or gone since it was read, a moment ago: what there is now is brought.)
+                if matches!(fail, Fail::Conflict | Fail::Gone) {
+                    _ = self.settled(opened, new)?;
+                }
+                return Ok(Err(self.no(fail)));
+            }
+        };
+        if let Some((after, id)) = done {
+            let same = what.with(|what| !matches!(what, Write::Save(_)) || after.there(what, &known).is_some());
+            *new = Some(after);
+            // (The server has something else than what was sent. It is kept as it is, and it is said.)
+            return Ok(if same == Some(false) { Err(Fail::Changed) } else { Ok(id) });
+        }
+        match self.settled(opened, new)? {
+            Ok(()) => Ok(new.as_ref().and_then(|new| what.with(|what| new.there(what, &known))).flatten().ok_or(Fail::Offline)),
+            Err(_) => Ok(Err(Fail::Unsure)),
+        }
+    }
+
+    /// (The session went while it was being used: it is over for all the rest too.)
+    fn no(&self, fail: Fail) -> Fail {
+        if fail == Fail::SignIn {
+            _ = self.over();
+        }
+        fail
+    }
+
+    /// The vault brought whole: what is there is what counts.
+    fn settled(&self, opened: &Weak<Opened>, new: &mut Option<Arc<Opened>>) -> Result<Result<(), Fail>, Box<Said>> {
+        match self.synced(opened, true) {
+            Ok(Said::Synced(Some(opened), _)) => {
+                *new = Some(opened);
+                Ok(Ok(()))
+            }
+            Ok(Said::Over) => Ok(Err(Fail::SignIn)),
+            Ok(other) => Err(Box::new(other)),
+            Err(fail) => Ok(Err(fail)),
+        }
+    }
+
+    /// The copy with that changed in it, open; and what is there isn't taken for the last there is, so that the next time it is brought whole. None: it can't be done.
+    fn changed(&self, opened: &Weak<Opened>, change: impl FnOnce(&str) -> Option<String>) -> Option<Arc<Opened>> {
+        let key = self.current(opened)?.key().and_then(|key| Key::back(&key))?;
+        let mut new = None;
+        // (Not being able to write it down doesn't undo what the server did: it is open so, and it is brought again.)
+        _ = self.keep(|kept| {
+            let kept = kept?;
+            let sync = Secret::new(change(kept.sync.text())?);
+            new = Some(self.open(&sync, key).ok()?);
+            let session = session(&kept).map(|session| Session { revision: None, ..session }.write());
+            Some(Kept { sync, session, ..kept })
+        });
+        new
     }
 
     /// Nothing of it is left. (What was being asked of it is over: it writes nothing any more.)

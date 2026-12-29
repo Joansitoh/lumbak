@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 // ---- The writer
 
-fn some<const N: usize>() -> [u8; N] {
+pub(super) fn some<const N: usize>() -> [u8; N] {
     let mut out = [0; N];
     assert!(random(&mut out));
     out
@@ -26,7 +26,7 @@ fn run(key: &Owned<BCRYPT_KEY_HANDLE>, plain: &[u8], with: Option<*const c_void>
 }
 
 /// `2.`: the cipher's half of the key and the MAC's.
-fn old(key: &[u8], plain: &[u8]) -> String {
+pub(super) fn old(key: &[u8], plain: &[u8]) -> String {
     let iv = some::<16>();
     let sealed = run(&aes(BCRYPT_AES_CBC_ALG_HANDLE, &key[..32]).unwrap(), plain, None, Some(&mut iv.clone()), 16, BCRYPT_BLOCK_PADDING);
     let mac = Cng.hmac(Hash::Sha256, &key[32..], &[&iv[..], &sealed].concat()).unwrap();
@@ -264,6 +264,10 @@ fn says(opened: &dyn Held, entry: usize, field: Field, what: &str) -> bool {
 }
 
 /// A login with all of it, but for what `codes` and `seen` say.
+fn is_login(opened: &Opened, at: usize) -> bool {
+    opened.entries()[at].name == LOGIN && says(opened, at, Field::Password, "hunter2, made up")
+}
+
 fn is_whole(opened: &Opened, at: usize, codes: bool, seen: bool) {
     let entry = &opened.entries()[at];
     assert!(entry.kind == Kind::Login && entry.name == LOGIN && entry.user == "octo@example.com" && entry.sites[0] == "https://github.com/login", "{at}");
@@ -280,11 +284,12 @@ fn a_vault_of_the_first_format_opens() {
     let key = lock.open(&Cng, &password()).unwrap_or_else(|f| panic!("{f:?}"));
     assert!(key.out()[..] == FIRST.key[..]);
     let opened = Opened::new(&Cng, &FIRST.sync, key).unwrap_or_else(|f| panic!("{f:?}"));
-    // (Not the deleted one. Of the organisation whose key there isn't, and what is wrong or not known, only that it is there.)
+    // (The deleted one is the last. Of the organisation whose key there isn't, and what is wrong or not known, only that it is there.)
     assert_eq!(opened.entries().iter().map(|e| e.kind).collect::<Vec<_>>(), {
         use Kind::*;
-        [Login, Login, Login, Login, Login, Unread, Card, Note, Key, Identity, Unread, Unread]
+        [Login, Login, Login, Login, Login, Unread, Card, Note, Key, Identity, Unread, Unread, Login]
     });
+    assert!(opened.entries().iter().position(|e| e.trashed) == Some(12) && is_login(&opened, 12));
     for at in 0..2 {
         // Codes are paid for, and this one doesn't: only what is of an organisation that does has them.
         is_whole(&opened, at, false, true);
