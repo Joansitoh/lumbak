@@ -323,6 +323,7 @@ fn it_is_as_high_as_what_it_shows() -> Result<()> {
 /// bar there into its own middle.
 #[test]
 fn it_goes_pressed_together() -> Result<()> {
+    if !lumbak_compose::moves() { return Ok(()) } // (As where the tests are run for a release: it is the next one there.)
     for (look, edge) in [(Look::Islands, Edge::Bottom), (Look::Islands, Edge::Left), (Look::Base, Edge::Top)] {
         let mut p = Trial::new(look, edge, ROOMY, Box::new(Fake::new("open", 40)), "")?;
         let docked = off(&mut p)?;
@@ -339,5 +340,19 @@ fn it_goes_pressed_together() -> Result<()> {
         let (at, to) = (p.t.bar.at(), p.t.bar.status.to());
         assert!(to.w < 30.0 && to.x > at.x && to.x + to.w < at.x + at.w && to.y > at.y && to.y + to.h < at.y + at.h, "{to:?} in {at:?}");
     }
+    Ok(())
+}
+
+/// With Windows' animations off it isn't pressed: it is no longer there, where it was.
+#[test]
+fn with_no_animations_it_is_gone_at_once() -> Result<()> {
+    let mut p = Trial::new(Look::Islands, Edge::Bottom, ROOMY, Box::new(Fake::new("open", 40)), "")?;
+    let docked = off(&mut p)?;
+    let at = p.t.bar.at();
+    lumbak_compose::STILL.set(true);
+    let went = p.t.bar.packs(Some(&docked));
+    lumbak_compose::STILL.set(false);
+    went?;
+    assert!(p.t.bar.status.to() == at && !p.t.bar.out());
     Ok(())
 }
