@@ -157,6 +157,9 @@ impl Start {
 impl Bar {
     /// The place of the list `pick` is, or that of what Enter is for: what is there, and its box on the screen.
     pub(super) fn start_place(&mut self, pick: Option<Pick>) -> Option<(Key, Shape)> {
+        if self.start_card() {
+            return self.card_spot(pick);
+        }
         if self.ten.is_some() {
             return match pick {
                 Some(Pick::Ten(spot)) => self.ten_place(Some(spot)),

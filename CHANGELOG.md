@@ -47,6 +47,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Right-click an e-mail in the quick settings to open it, mark it as read or unread, archive it, delete it or go to its mailbox.
 - Answer a notification with no click, in the notifications or the calendar: point at it, write, and press Enter. If you go to another one, it opens too, and what you had written in the first is still there.
 - The small screens of the styles, in Settings and in the welcome, have a desktop that moves, and those of the menus a soft light of your accent colour.
+- A folder of the Start menu opens as a card over it, with its name and big icons, and none of your pins moves. Click its name to change it, and anywhere outside to close it.
 
 ### Fixed
 

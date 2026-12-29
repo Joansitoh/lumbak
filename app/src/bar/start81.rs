@@ -20,9 +20,9 @@ const TOP: f32 = 185.0;
 /// What there is under the last one: the arrow.
 const UNDER: f32 = 72.0;
 const TITLE: (f32, f32) = (56.0, 36.0);
-const TILE: f32 = 150.0;
+pub(super) const TILE: f32 = 150.0;
 pub(super) const PICTURE: f32 = 64.0;
-const GAP: f32 = 10.0;
+pub(super) const GAP: f32 = 10.0;
 const ROWS: usize = 6;
 /// An app: its column, all it takes of that, its row, and its plate.
 const COLUMN: f32 = 208.0;
@@ -33,7 +33,7 @@ const SMALL: f32 = 28.0;
 /// The user's picture, by their name.
 const FACE: f32 = 40.0;
 /// How far a tile is from its light's edge, which is its frame.
-const FRAME: f32 = 3.0;
+pub(super) const FRAME: f32 = 3.0;
 /// The signs at the top right: how far from the edge, how big, and between two; and where their middle is.
 const EDGE: f32 = 46.0;
 const DOOR: f32 = 34.0;
@@ -54,7 +54,7 @@ const TURN: i64 = 250;
 const BACK: i64 = 167;
 
 const LIT: Color = Color { A: 38, ..WHITE };
-const AROUND: Color = Color { A: 110, ..WHITE };
+pub(super) const AROUND: Color = Color { A: 110, ..WHITE };
 const FAINT: Color = Color { A: 168, ..WHITE };
 const LINE: Color = Color { A: 64, ..WHITE };
 const NOBODY: Color = Color { A: 255, R: 0x9A, G: 0xA3, B: 0xAB };
@@ -122,11 +122,6 @@ fn tiled(px: impl Fn(f32) -> f32, pins: usize, rows: usize) -> (Vec<Place>, f32)
         Place { key: Key::Pin(i), at: Shape { x: left + step * column as f32, y: frame + step * row as f32, w: side, h: side, r: 0.0 } }
     };
     ((0..pins).map(place).collect(), 2.0 * left + step * pins.div_ceil(rows) as f32 - px(GAP))
-}
-
-/// The same, with the apps of the open folder.
-fn tiles_of(px: impl Fn(f32) -> f32, start: &Start, rows: usize) -> (Vec<Place>, f32) {
-    folder::spread_aside(tiled(&px, start.pins.len(), rows), start.unfolded(), rows, px(TILE + GAP), px)
 }
 
 /// And the apps, under their letters.
@@ -228,7 +223,7 @@ pub(super) struct Ground {
 }
 
 /// How it writes: what things are called, a setting's kind, a letter over its apps, and the signs.
-struct Pens {
+pub(super) struct Pens {
     name: Text,
     faint: Text,
     letter: Text,
@@ -258,7 +253,7 @@ pub(in crate::bar) struct Eight {
     /// What is lit, which is what Enter is for; and whether the keys took the light there.
     on: Option<Spot>,
     keyed: bool,
-    pens: Pens,
+    pub(super) pens: Pens,
     /// How many rows of tiles there are, and of apps.
     rows: [usize; 2],
     pins: Strip,
@@ -281,7 +276,7 @@ pub(in crate::bar) struct Eight {
     pages: Roll,
     over: Roll,
     _all: View,
-    body: Rise,
+    pub(super) body: Rise,
 }
 
 impl Eight {
@@ -441,7 +436,7 @@ impl Bar {
             arrow, who: None, line, caret, ways: None, _still: ([sheet, field], still), aside, _pane: pane, pages, over, _all: all, body,
         };
 
-        eight.pins.set(tiles_of(px, start, rows[0]))?;
+        eight.pins.set(tiled(px, start.pins.len(), rows[0]))?;
         self.eight_supply(painter, start, &mut eight.pins, &eight.pens, 0.0, false)?;
         self.eight_who(painter, start, &mut eight)?;
         self.eight_apps(painter, start, &mut eight)?;
@@ -534,22 +529,19 @@ impl Bar {
         let Some(mut eight) = self.eight.take() else { return Ok(()) };
         self.eight_choose(&mut eight, None, false)?;
         start.gather(pins, &self.chosen, COLUMNS);
-        start.follow(&mut eight.pins.things)?;
-        eight.pins.set(tiles_of(|v| self.px(v), start, eight.rows[0]))?;
+        start.follow(&mut eight.pins.things);
+        eight.pins.set(tiled(|v| self.px(v), start.pins.len(), eight.rows[0]))?;
         self.start_settle(&eight.pins.places, &mut eight.pins.things)?.into_iter().for_each(|thing| self.bin(thing));
-        let mut was = eight.pins.roll.to();
-        if let Some(to) = start.reveal(&eight.pins.places, was, eight.pins.at.w, true) {
-            was = eight.pins.go(to - was)?;
-        }
+        let was = eight.pins.roll.to();
         self.eight_supply(painter, start, &mut eight.pins, &eight.pens, was, true)?;
         self.eight = Some(eight);
         Ok(())
     }
 
-    /// The light goes about that tile. (start_folder.rs)
-    pub(super) fn eight_lights(&mut self, tile: usize) -> Result<()> {
+    /// The light goes about that tile, or out. (start_folder.rs)
+    pub(super) fn eight_lights(&mut self, tile: Option<usize>) -> Result<()> {
         let Some(mut eight) = self.eight.take() else { return Ok(()) };
-        let lit = self.eight_choose(&mut eight, Some(Spot::Tile(tile)), false);
+        let lit = self.eight_choose(&mut eight, tile.map(Spot::Tile), false);
         self.eight = Some(eight);
         lit
     }
@@ -586,7 +578,6 @@ impl Bar {
             strip.roll.hold(thing.face.visual())?;
             if place.key == Key::Reading {
                 thing.face.enter_after(400, 0.0, 0.0)?; // (most times it has been read by then)
-            } else if self.out_of_folder(start, &strip.places, &thing)? {
             } else if seen && was == to {
                 thing.face.enter(self.px(12.0), 0.0)?;
             }
@@ -614,7 +605,7 @@ impl Bar {
     }
 
     /// What goes in that place, with its words painted and its ground under where its picture goes.
-    fn eight_thing(&self, painter: &Painter, start: &mut Start, pens: &Pens, place: &Place) -> Result<Thing> {
+    pub(super) fn eight_thing(&self, painter: &Painter, start: &mut Start, pens: &Pens, place: &Place) -> Result<Thing> {
         let (at, tint) = (place.at, self.eight_tint(start, place.key).1);
         let made = |w: f32, h: f32| -> Result<Thing> {
             let face = Surface::new(painter, w as u32, h as u32)?;
@@ -643,7 +634,6 @@ impl Bar {
                 thing.ground = Some(Ground { plate: ground, shine: Some(shine), says: Some(says) });
                 Ok(thing)
             }
-            Key::Band => self.folder_band(painter, start, place),
             Key::Thing(i) => {
                 let (mut thing, entry, plate) = (made(at.w, at.h)?, start.entry(i), self.px(PLATE));
                 let kind = start.tag(i, crate::say("Settings", "Configuración"));
@@ -677,7 +667,7 @@ impl Bar {
     }
 
     /// Its picture goes on its ground, which takes its colour, if it has been read.
-    fn eight_dress(&self, painter: &Painter, start: &mut Start, thing: &mut Thing, late: bool) -> Result<()> {
+    pub(super) fn eight_dress(&self, painter: &Painter, start: &mut Start, thing: &mut Thing, late: bool) -> Result<()> {
         if self.dress_folder(painter, start, thing, late)? {
             return Ok(());
         }

@@ -865,7 +865,7 @@ impl Bar {
         let Some(mut seven) = self.seven.take() else { return Ok(()) };
         self.seven_choose(&mut seven, None, false)?;
         start.gather(pins, &self.chosen, COLUMNS);
-        start.follow(&mut seven.home.things)?;
+        start.follow(&mut seven.home.things);
         self.seven_home(start, &mut seven)?;
         self.start_settle(&seven.home.places, &mut seven.home.things)?.into_iter().for_each(|thing| self.bin(thing));
         let to = seven.home.roll.to();

@@ -34,8 +34,8 @@ const PAD: f32 = 16.0;
 const NAME: f32 = 48.0;
 /// Where the tiles are, a tile, and from one to the next. As many to a line.
 const TILES: f32 = 324.0;
-const TILE: f32 = 100.0;
-const STEP: f32 = 104.0;
+pub(super) const TILE: f32 = 100.0;
+pub(super) const STEP: f32 = 104.0;
 const COLUMNS: usize = 3;
 /// The most used, before all the apps: so many at most, as Windows 10 had.
 const OFTEN: usize = 6;
@@ -45,12 +45,12 @@ const WAYS: f32 = 192.0;
 const WAY: f32 = 32.0;
 const AIR: f32 = 8.0;
 
-const PANE: Color = Color { A: 240, R: 31, G: 31, B: 31 };
+pub(super) const PANE: Color = Color { A: 240, R: 31, G: 31, B: 31 };
 /// A row or a button under the pointer; a tile, and what one under the pointer has over that, and its edge.
 const LIT: Color = Color { A: 26, ..WHITE };
 const FACE: Color = Color { A: 26, ..WHITE };
 const RAISED: Color = Color { A: 17, ..WHITE };
-const EDGE: Color = Color { A: 128, ..WHITE };
+pub(super) const EDGE: Color = Color { A: 128, ..WHITE };
 const FAINT: Color = Color { A: 153, ..WHITE };
 const THUMB: Color = Color { A: 77, ..WHITE };
 // ponytail: Windows 10's own blue. The user's accent, once the bar of this look reads it.
@@ -140,11 +140,6 @@ fn tiled(room: &Room, top: f32, step: f32, pins: usize) -> (Vec<Place>, f32) {
     let mut places = vec![room.line(Key::Pinned, top, room.label)];
     places.extend((0..pins).map(|i| Place { key: Key::Pin(i), at: Shape { x: step * (i % room.columns) as f32, y: first + step * (i / room.columns) as f32, w: room.cell.0, h: room.cell.1, r: 0.0 } }));
     (places, first + step * pins.div_ceil(room.columns) as f32 + top)
-}
-
-/// The same, with the apps of the open folder.
-fn tiles_of(room: &Room, start: &Start, px: impl Fn(f32) -> f32) -> (Vec<Place>, f32) {
-    folder::spread(tiled(room, px(TOP), px(STEP), start.pins.len()), start.unfolded(), room.columns, (px(STEP), px(STEP)), px)
 }
 
 /// What an arrow goes to in the other column: the nearest to that height of its strip, the first of its line.
@@ -273,7 +268,7 @@ impl Pane {
 }
 
 /// How it writes.
-struct Pens {
+pub(super) struct Pens {
     name: Text,
     /// In the field.
     typed: Text,
@@ -311,7 +306,7 @@ pub(in crate::bar) struct Ten {
     /// What is lit, which is what Enter is for; and whether the keys took the light there.
     on: Option<Spot>,
     keyed: bool,
-    pens: Pens,
+    pub(super) pens: Pens,
     list: Pane,
     tiles: Pane,
     found: Pane,
@@ -328,7 +323,7 @@ pub(in crate::bar) struct Ten {
     /// The list and the tiles; and the field over what was found. One of them shows.
     home: View,
     hunt: View,
-    body: Rise,
+    pub(super) body: Rise,
 }
 
 impl Ten {
@@ -455,7 +450,7 @@ impl Bar {
 
         let mut ten = Ten { at, side, user: start.user.clone(), field: Field::default(), hurry: false, near: None, on: None, keyed: false, pens, list, tiles, found, doors, _rail: rail, _strip: strip, line, caret, ways: None, tip: None, over, home, hunt, body };
         if !start.pins.is_empty() {
-            ten.tiles.set(tiles_of(&ten.tiles.room, start, px))?;
+            ten.tiles.set(tiled(&ten.tiles.room, px(TOP), px(STEP), start.pins.len()))?;
             self.supply(painter, start, &mut ten.tiles, &ten.pens, 0.0, false)?;
         }
         self.ten_list(painter, start, &mut ten)?;
@@ -511,8 +506,8 @@ impl Bar {
         self.ten_choose(&mut ten, None, false)?;
         let lent = start.lent;
         start.gather(pins, &self.chosen, COLUMNS);
-        let (often, tiles) = (if self.chosen.start_used { start.often(OFTEN) } else { Vec::new() }, tiles_of(&ten.tiles.room, start, |v| self.px(v)));
-        start.follow(&mut ten.tiles.things)?;
+        let (often, tiles) = (if self.chosen.start_used { start.often(OFTEN) } else { Vec::new() }, tiled(&ten.tiles.room, self.px(TOP), self.px(STEP), start.pins.len()));
+        start.follow(&mut ten.tiles.things);
         // (Their heading may say another thing.)
         ten.tiles.things.iter_mut().filter(|t| t.key == Key::Pinned && lent != start.lent).for_each(|t| t.key = Key::Nothing);
         ten.tiles.set(tiles)?;
@@ -522,10 +517,7 @@ impl Bar {
         }
         for pane in [&mut ten.tiles, &mut ten.list].into_iter().filter(|pane| pane.room.wide > 0.0) {
             self.start_settle(&pane.places, &mut pane.things)?.into_iter().for_each(|thing| self.bin(thing));
-            let mut was = pane.roll.to();
-            if let Some(to) = start.reveal(&pane.places, was, pane.room.high, false) {
-                was = pane.go(to.min(pane.end()))?;
-            }
+            let was = pane.roll.to();
             self.supply(painter, start, pane, &ten.pens, was, true)?;
         }
         self.ten = Some(ten);
@@ -574,7 +566,6 @@ impl Bar {
             pane.roll.hold(thing.face.visual())?;
             if place.key == Key::Reading {
                 thing.face.enter_after(400, 0.0, 0.0)?; // (most times it has been read by then)
-            } else if self.out_of_folder(start, &pane.places, &thing)? {
             } else if seen && was == to {
                 thing.face.enter(0.0, self.way(8.0))?;
             }
@@ -586,7 +577,7 @@ impl Bar {
     }
 
     /// What goes in that place, with its words painted. `searching`: a setting says that it is one.
-    fn ten_thing(&self, painter: &Painter, start: &Start, pens: &Pens, place: &Place, searching: bool) -> Result<Thing> {
+    pub(super) fn ten_thing(&self, painter: &Painter, start: &Start, pens: &Pens, place: &Place, searching: bool) -> Result<Thing> {
         if self.aero() {
             return self.seven_thing(painter, start, pens, place);
         }
@@ -620,7 +611,6 @@ impl Bar {
                 })?;
                 Ok(thing)
             }
-            Key::Band => self.folder_band(painter, start, place),
             Key::Pin(_) | Key::In(_) => {
                 let (thing, inset) = (made(at.w, at.h)?, self.px(AIR));
                 let name = start.pin(place.key).map_or("", |p| &p.1);
@@ -633,7 +623,7 @@ impl Bar {
                     return Ok(thing);
                 }
                 thing.face.place(0.0, 0.0)?;
-                self.kept(painter, place, thing.face, Color { A: 0, ..WHITE })
+                self.kept(painter, place, thing.face)
             }
             // (Its heading stands on the tiles' left edge.)
             Key::Pinned => words(&pens.name, if start.lent { crate::say("Suggested", "Sugeridas") } else { crate::say("Pinned", "Ancladas") }, 0.0),
@@ -644,7 +634,7 @@ impl Bar {
     }
 
     /// Its icon goes on it, as in v2's own menu, but where this one has it.
-    fn ten_dress(&self, painter: &Painter, start: &mut Start, thing: &mut Thing, late: bool) -> Result<()> {
+    pub(super) fn ten_dress(&self, painter: &Painter, start: &mut Start, thing: &mut Thing, late: bool) -> Result<()> {
         if self.aero() {
             return self.seven_dress(painter, start, thing, late);
         }

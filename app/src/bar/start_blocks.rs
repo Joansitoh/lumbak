@@ -991,7 +991,7 @@ impl Bar {
             // (How many of the most used there are goes with the block's size, and whether the pins are among them.)
             let (chosen, most) = self.gathered(Some(&grid.laid));
             let anew = start.gather(&start.buttons(), &chosen, most);
-            grid.pages().try_for_each(|(_, page, ..)| start.follow(&mut page.things))?;
+            grid.pages().for_each(|(_, page, ..)| start.follow(&mut page.things));
             if anew {
                 self.fill_grid(painter, start, grid, false)?;
             }
@@ -1069,8 +1069,7 @@ impl Bar {
             let old = if anew { std::mem::take(&mut page.things).into_iter().map(|t| t.face.leave().map(|_| t)).collect::<Result<Vec<_>>>()? } else { self.start_settle(&page.places, &mut page.things)? };
             gone.extend(old);
             let was = page.roll.to();
-            let to = start.reveal(&page.places, was, room.high, false).unwrap_or(was);
-            page.roll.go(to.min((page.long - room.high).max(0.0)))?;
+            page.roll.go(was.min((page.long - room.high).max(0.0)))?;
             self.stock_in(painter, start, page, room.high, was, true)?;
         }
         gone.into_iter().for_each(|thing| self.bin(thing));
@@ -1080,6 +1079,9 @@ impl Bar {
     /// The menu is made again on the glass it is in, one through the other: with those blocks, or as it comes.
     pub(super) fn regrid(&mut self, painter: &Painter, start: &mut Start, blocks: Option<Laid>) -> Result<()> {
         let Some(mut old) = self.start.take() else { return Ok(()) };
+        // (An open folder's card is on what leaves.)
+        start.shut();
+        self.card_leaves();
         let pill = old.glass.is_none();
         let (glass, near) = (old.glass.take(), old.near.take());
         old.stand.visual().SetIsHitTestVisible(false)?;
@@ -2020,7 +2022,7 @@ fn reveal(grid: &Grid, at: Option<Shape>, high: f32) -> Result<()> {
 fn listed(kind: Kind, room: &Room, start: &Start) -> (Vec<Place>, f32) {
     let ([pins, used], none) = (start.ahead(), || 0..0);
     let (words, (places, long)) = match kind {
-        Kind::Pins => (Key::Pinned, room.unfolded(start, room.home([pins, none()], 0))),
+        Kind::Pins => (Key::Pinned, room.home([pins, none()], 0)),
         Kind::Used => (Key::Used, room.home([none(), used], 0)),
         Kind::Places | Kind::Files => return near::listed(kind, room, &start.near),
         _ => (if start.stamp.is_some() { Key::All } else { Key::Reading }, room.home([none(), none()], start.index.apps().len())),

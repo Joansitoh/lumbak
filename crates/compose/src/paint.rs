@@ -370,6 +370,25 @@ impl Surface {
         Ok(())
     }
 
+    /// The same as `swing` says: with a glass that goes so, and what is in it.
+    pub fn fly_as(&self, from: Option<(f32, f32, f32)>, (x, y, scale): (f32, f32, f32), swing: Swing) -> Result<()> {
+        self.held.set(None);
+        self.visual.SetCenterPoint(Vector3::default())?;
+        let (damping, period) = swing.feel();
+        let number = |v: f32| PropertyValue::CreateSingle(v)?.cast::<IReference<f32>>();
+        for (part, was, to) in [(h!("Offset.X"), from.map(|f| f.0), x.round()), (h!("Offset.Y"), from.map(|f| f.1), y.round()), (h!("Scale.X"), from.map(|f| f.2), scale), (h!("Scale.Y"), from.map(|f| f.2), scale)] {
+            let spring = self.visual.Compositor()?.CreateSpringScalarAnimation()?;
+            if let Some(was) = was {
+                spring.SetInitialValue(&number(was)?)?;
+            }
+            spring.SetFinalValue(&number(to)?)?;
+            spring.SetDampingRatio(damping)?;
+            spring.SetPeriod(TimeSpan { Duration: (period * 1e7).round() as i64 })?;
+            self.visual.StartAnimation(part, &spring)?;
+        }
+        Ok(())
+    }
+
     fn travel(&self, from: Option<(f32, f32)>, to: (f32, f32), wait: i64, ticks: i64, ease: [Vector2; 2]) -> Result<()> {
         let comp = self.visual.Compositor()?;
         let (w, h) = self.size.get();

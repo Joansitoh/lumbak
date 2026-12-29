@@ -1,7 +1,7 @@
 //! The Start menu's pins are put in order with the mouse, and together: the one that is dragged goes with the pointer over the
 //! rest, which make room as it goes, and where it is let go is its place. Held for a moment over the middle of another, the two
-//! are a folder; over the apps of an open one, it is one of them, and out of there it is a pin again. The rules are the bar's
-//! (`lumbak_core::folders`). Windows 7's list has no order of its own hand.
+//! are a folder. An app of an open one has its place among those on its card, and out of that it is a pin again. The rules are the
+//! bar's (`lumbak_core::folders`). Windows 7's list has no order of its own hand.
 // ponytail: at the end of a list that is longer than what shows it doesn't roll by itself: the wheel does. A timer if that is missed.
 use super::folder::Lane;
 use super::*;
@@ -37,8 +37,7 @@ enum Aim {
     To(usize),
     /// It waits over that one.
     On(usize),
-    /// Into the open folder, or out of it.
-    Into(usize),
+    /// Out of the open folder.
     Out,
 }
 
@@ -47,11 +46,9 @@ fn aim(places: &[Place], held: Key, (x, y): (f32, f32), joins: impl Fn(usize) ->
     let within = |p: &&Place| x >= p.at.x && x < p.at.x + p.at.w && y >= p.at.y && y < p.at.y + p.at.h;
     // (The most used go after the pins, and are none.)
     let pins = places.iter().take_while(|p| p.key != Key::Used);
-    let under = pins.filter(within).fold(None, |under, p| if matches!(p.key, Key::In(_) | Key::Pin(_)) { Some(p) } else { under.or(Some(p).filter(|p| p.key == Key::Band)) });
+    let under = pins.filter(within).find(|p| matches!(p.key, Key::In(_) | Key::Pin(_)));
     match (held, under.map(|p| (p.key, p.at))) {
         (Key::In(n), Some((Key::In(k), _))) if k != n => Aim::To(k),
-        (Key::In(_), Some((Key::Pin(_), _)) | None) => Aim::Out,
-        (Key::Pin(n), Some((key @ (Key::In(_) | Key::Band), _))) if joins(n) => Aim::Into(if let Key::In(k) = key { k } else { usize::MAX }),
         (Key::Pin(n), Some((Key::Pin(k), at))) if k != n && joins(k) => {
             let far = ((x - at.x - at.w / 2.0) / at.w, (y - at.y - at.h / 2.0) / at.h);
             let way = places.iter().find(|p| p.key == held).map_or((0.0, 0.0), |p| (at.x - p.at.x, at.y - p.at.y));
@@ -124,9 +121,6 @@ impl Bar {
             hand.held = held.clone();
             hand.own = State { pins: folders::unfold(&start.buttons()), folders: start.folding.all.clone(), ..State::default() };
             self.start_unlit()?;
-            if start.shut(&hand.held) {
-                self.start_pinned(painter, start, &start.buttons())?;
-            }
         }
         // (With the list gone, by a key, there is nothing to drag.)
         let Some(aim) = self.aimed(start, &hand) else { return Ok(false) };
@@ -154,17 +148,15 @@ impl Bar {
                 own.pins = folders::unfold(&buttons);
             }
             (Aim::To(to), _) => folders::shift(own, &hand.held, to),
-            (Aim::Into(to), _) => {
-                if let Some(folder) = start.folding.at.map(|at| &buttons[at]) {
-                    folders::put(own, &hand.held, folder, &buttons);
-                    folders::shift(own, &hand.held, to);
-                }
+            (Aim::Out, _) => {
+                folders::take_out(own, &hand.held);
+                start.shut(); // (the card goes, and it is in the hand over the pins)
             }
-            (Aim::Out, _) => folders::take_out(own, &hand.held),
             _ => {}
         }
         if !matches!(aim, Aim::Stay | Aim::On(_)) {
             self.start_ordered(painter, start, &hand.own)?;
+            self.start_unlit()?;
         }
         if let (Some(key), Some(lane)) = (start.place_of(&hand.held), self.lane())
             && let Some(thing) = lane.things.iter().find(|t| t.key == key)
@@ -183,6 +175,9 @@ impl Bar {
     fn aimed(&self, start: &Start, hand: &Hand) -> Option<Aim> {
         let (key, lane) = (start.place_of(&hand.held)?, self.lane()?);
         let at = lane.place(key)?;
+        if self.off_the_card(hand.at) {
+            return Some(Aim::Out);
+        }
         let point = asks(&lane, at, hand);
         // (Asked about itself: whether it can be in a folder at all.)
         let joins = |k: usize| if key == Key::Pin(k) { !folders::is(&hand.held) } else { folders::joins(&hand.held, &start.pins[k].0) };
@@ -225,14 +220,13 @@ mod tests {
     #[test]
     fn a_pin_goes_where_its_middle_is_and_waits_over_another() {
         let at = |x, y| Shape { x, y, w: 80.0, h: 80.0, r: 0.0 };
-        let mut places = vec![(Key::Pinned, at(0.0, -100.0)), (Key::Pin(0), at(0.0, 0.0)), (Key::Pin(1), at(80.0, 0.0)), (Key::Used, at(0.0, 200.0)), (Key::Pin(2), at(0.0, 80.0))].into_iter().map(|(key, at)| Place { key, at }).collect::<Vec<_>>();
+        let places = vec![(Key::Pinned, at(0.0, -100.0)), (Key::Pin(0), at(0.0, 0.0)), (Key::Pin(1), at(80.0, 0.0)), (Key::Used, at(0.0, 200.0)), (Key::Pin(2), at(0.0, 80.0))].into_iter().map(|(key, at)| Place { key, at }).collect::<Vec<_>>();
         let to = |places: &[Place], held, to| aim(places, held, to, |_| true);
         assert_eq!([(40.0, 40.0), (81.0, 40.0), (120.0, 40.0), (150.0, 40.0), (40.0, 100.0), (40.0, -60.0), (300.0, 40.0)].map(|p| to(&places, Key::Pin(0), p)), [Aim::Stay, Aim::Stay, Aim::On(1), Aim::To(1), Aim::Stay, Aim::Stay, Aim::Stay]);
         // One that goes with none changes places at once.
         assert_eq!(aim(&places, Key::Pin(0), (81.0, 40.0), |_| false), Aim::To(1));
-        // With a folder open under them: into it, about it, and out of it.
-        places.splice(3..3, [Place { key: Key::Band, at: Shape { w: 240.0, h: 120.0, ..at(0.0, 80.0) } }, Place { key: Key::In(0), at: at(0.0, 110.0) }, Place { key: Key::In(1), at: at(80.0, 110.0) }]);
-        assert_eq!([(120.0, 150.0), (200.0, 150.0)].map(|p| to(&places, Key::Pin(0), p)), [Aim::Into(1), Aim::Into(usize::MAX)]);
-        assert_eq!([(120.0, 150.0), (200.0, 150.0), (40.0, 40.0), (40.0, 400.0)].map(|p| to(&places, Key::In(0), p)), [Aim::To(1), Aim::Stay, Aim::Out, Aim::Out]);
+        // On an open folder's card, about its apps.
+        let places = [Place { key: Key::In(0), at: at(0.0, 0.0) }, Place { key: Key::In(1), at: at(80.0, 0.0) }];
+        assert_eq!([(120.0, 40.0), (40.0, 40.0), (200.0, 40.0)].map(|p| to(&places, Key::In(0), p)), [Aim::To(1), Aim::Stay, Aim::Stay]);
     }
 }
