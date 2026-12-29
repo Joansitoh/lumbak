@@ -206,6 +206,19 @@ impl Bar {
         Ok(())
     }
 
+    /// The marks of app `n`, whose tile was at `from`, if it is in another row now: new ones there, not seen until they are
+    /// told what to show (`underline`). The old ones go out where they are, to be binned.
+    pub(super) fn rerow_marks(&mut self, n: usize, from: (f32, f32)) -> Result<Vec<Plate>> {
+        let to = self.tile_to(n);
+        let Some(f) = self.flat.as_ref().filter(|_| self.pair(from).1 != self.pair(to).1) else { return Ok(Vec::new()) };
+        let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+        let new = self.marks[n].iter().map(|plate| plate.another(Shape { x: plate.to().x + dx, y: plate.to().y + dy, ..plate.to() })?.hidden()).collect::<Result<Vec<_>>>()?;
+        new.iter().try_for_each(|plate| f.rows.hold_mark(plate))?;
+        let old = std::mem::replace(&mut self.marks[n], new);
+        old.iter().try_for_each(|plate| plate.show(0.0, TURN / 2))?;
+        Ok(old)
+    }
+
     /// The apps are in other places of their rows than `was`, or their buttons are as wide as they were not: each goes to its place, with its marks.
     fn resettle(&mut self, was: Lane) -> Result<()> {
         let (carried, down) = (self.carried(), self.px(self.high()));
@@ -218,18 +231,11 @@ impl Bar {
         }
         let mut old = Vec::new();
         for n in (0..self.marks.len()).filter(|n| wider || before(*n) != self.tile_to(*n)).collect::<Vec<_>>() {
-            let by = self.pair(self.tile_to(n)).1 - self.pair(before(n)).1;
-            if by != 0.0 && let Some(f) = &self.flat {
-                let (dx, dy) = self.pair((0.0, by));
-                let new = self.marks[n].iter().map(|plate| plate.another(Shape { x: plate.to().x + dx, y: plate.to().y + dy, ..plate.to() })?.hidden()).collect::<Result<Vec<_>>>()?;
-                new.iter().try_for_each(|plate| f.rows.hold_mark(plate))?;
-                old.extend(std::mem::replace(&mut self.marks[n], new));
-            }
+            old.extend(self.rerow_marks(n, before(n))?);
             if let Some((_, marks)) = self.shown.get(n) {
                 self.underline(n, *marks)?;
             }
         }
-        old.iter().try_for_each(|plate| plate.show(0.0, TURN / 2))?;
         if !gone.is_empty() || !old.is_empty() {
             self.bin((gone, old));
         }

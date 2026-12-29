@@ -504,8 +504,12 @@ impl Bar {
         for (i, tile) in self.tiles.iter().enumerate().filter(|(i, _)| from[*i] != *i && Some(*i) != carried) {
             gone.extend(self.reseat_tile(tile, self.tile_to(from[i]), self.tile_to(i))?);
         }
-        if !gone.is_empty() {
-            self.bin(gone);
+        let mut old = Vec::new();
+        for (i, from) in from.iter().enumerate() {
+            old.extend(self.rerow_marks(i, self.tile_to(*from))?);
+        }
+        if !gone.is_empty() || !old.is_empty() {
+            self.bin((gone, old));
         }
         Ok(())
     }

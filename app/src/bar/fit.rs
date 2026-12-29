@@ -553,6 +553,14 @@ pub(super) mod tests {
         assert!(trial.bar.travel(-1.0)?);
         assert_eq!(trial.bar.haul(&trial.painter, 1900.0)?, Some((2, each - 1)));
         assert!(matches!(trial.bar.let_go()?, Some(Dropped::App)));
+        // And the one that makes room for it in the row before takes its marks there.
+        let mut now = trial.bar.shown.clone();
+        let one = now.remove(2);
+        now.insert(each, one);
+        trial.bar.reseat(&now)?;
+        for i in [each - 1, each] {
+            assert_eq!(trial.bar.marks[i][0].to().y, trial.bar.tile_to(i).1, "{i} of {each}");
+        }
         Ok(())
     }
 
