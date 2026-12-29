@@ -1205,10 +1205,10 @@ fn reader(bars: &[Bar]) -> Option<usize> {
     bars.iter().position(Bar::on_notice).or_else(|| teller(bars))
 }
 
-/// The only bar that tells of what is new, if the user chose one monitor for that: the main one's while that one isn't there.
+/// The only bar that tells of what is new, the main one's to begin with, and while the one chosen isn't there; none if they all do.
 fn teller(bars: &[Bar]) -> Option<usize> {
     let on = &bars.first()?.chosen().notices_on;
-    (!on.is_empty()).then(|| bars.iter().position(|bar| bar.screen.id == *on).unwrap_or(0))
+    (on != settings::ALL).then(|| bars.iter().position(|bar| bar.screen.id == *on).unwrap_or(0))
 }
 
 /// Every bar tells of the notification as it has to.

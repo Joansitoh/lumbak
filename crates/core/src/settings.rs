@@ -410,6 +410,10 @@ impl Part {
     pub const FIRST: Order = [Part::Load, Part::Ai, Part::Devices, Part::Talk, Part::Lumbi, Part::Pill, Part::Apps, Part::Notes, Part::Status, Part::Clock];
 }
 
+/// Of `notices_on`: the main monitor, whichever that is; and every one.
+pub const MAIN: &str = "main";
+pub const ALL: &str = "all";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub look: Look,
@@ -464,7 +468,7 @@ pub struct Settings {
     pub pill_notifications: bool,
     /// They show over a full-screen app too, each on its card alone.
     pub notices_full_screen: bool,
-    /// The one monitor they come out on, as `platform::wins::places` calls it; empty, all that have a bar.
+    /// The one monitor they come out on, as `platform::wins::places` calls it, or [`MAIN`]; with [`ALL`], every one that has a bar.
     pub notices_on: String,
     /// A new message in one of the mailboxes is a notification of lumbak's own.
     pub mail_notices: bool,
@@ -633,7 +637,7 @@ impl Default for Settings {
             overflow: Overflow::default(),
             pill_notifications: true,
             notices_full_screen: true,
-            notices_on: String::new(),
+            notices_on: MAIN.into(),
             mail_notices: true,
             code_notices: true,
             pill_media: true,
@@ -955,7 +959,7 @@ impl Settings {
             },
             pill_notifications: t.flag("pill_notifications").unwrap_or(d.pill_notifications),
             notices_full_screen: t.flag("notices_full_screen").unwrap_or(d.notices_full_screen),
-            notices_on: t.text("notices_on").unwrap_or_default().chars().filter(char::is_ascii_alphanumeric).take(16).collect(),
+            notices_on: t.text("notices_on").filter(|on| !on.is_empty()).unwrap_or(MAIN).chars().filter(char::is_ascii_alphanumeric).take(16).collect(),
             mail_notices: t.flag("mail_notices").unwrap_or(d.mail_notices),
             code_notices: t.flag("code_notices").unwrap_or(d.code_notices),
             pill_media: t.flag("pill_media").unwrap_or(d.pill_media),

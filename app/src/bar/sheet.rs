@@ -1478,12 +1478,11 @@ impl Plan<'_> {
                 // (With one bar there is nothing to choose.)
                 let there = if chosen.screens == settings::Screens::All { monitors::places() } else { Vec::new() };
                 let end = if there.len() < 2 { end } else {
-                    let (one, awake) = (!chosen.notices_on.is_empty(), ours && chosen.pill_notifications);
-                    let first = there.iter().find(|p| (p.at.left, p.at.top) == (0, 0)).unwrap_or(&there[0]);
+                    let (one, awake) = (chosen.notices_on != settings::ALL, ours && chosen.pill_notifications);
                     let end = self.rows(x, end + self.px(14.0), inner, &[(
                         say("Monitors", "Monitores"),
                         say("The ones where new ones come out.", "En cuáles salen las nuevas."),
-                        Control::Words(&[(say("All", "Todos"), Some(with(&|s| s.notices_on.clear())), !one), (say("Only one", "Solo uno"), Some(if one { chosen.clone() } else { with(&|s| s.notices_on = first.id.clone()) }), one)]),
+                        Control::Words(&[(say("All", "Todos"), Some(with(&|s| s.notices_on = settings::ALL.into())), !one), (say("Only one", "Solo uno"), Some(if one { chosen.clone() } else { with(&|s| s.notices_on = settings::MAIN.into()) }), one)]),
                         awake,
                     )])?;
                     if one && awake { self.monitors(&there, chosen, x, end + self.px(14.0), inner)? } else { end }

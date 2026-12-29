@@ -30,7 +30,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Windows' own Start and search can rest while you use lumbak's: they give back the memory they hold, some 200 MB. Turn it on in Settings › Performance.
 - Sign in to Antigravity from lumbak, in your browser, with several accounts if you like, each with its name: it needs Antigravity's official command line. The account Antigravity has on this PC isn't touched, and can still be added.
 - lumbak speaks fourteen more languages: Catalan, French, German, Italian, Dutch, Polish, Czech, Russian, Ukrainian, Turkish, Japanese, Korean and Chinese, simplified and traditional. They are a first translation: tell us what sounds wrong. Lumbi still hears and answers orders in English and Spanish.
-- With several monitors, choose the one where new notifications come out, in Settings › Notifications.
+- With several monitors, new notifications come out only on the main one. Choose another, or all of them, in Settings › Notifications.
 
 ### Improved
 
