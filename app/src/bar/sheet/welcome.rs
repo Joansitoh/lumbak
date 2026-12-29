@@ -163,7 +163,7 @@ impl Plan<'_> {
                 for (n, (name, about)) in lessons(chosen.look.flat()).into_iter().enumerate() {
                     let at = Shape { x, y: top + n as f32 * (high + gap), w: inner, h: high, r: self.px(14.0) };
                     self.fill(at, RAISED);
-                    self.desk(desks::of_look(chosen.look), 1.0, Shape { x: at.x + pad, y: at.y + pad, w: pic.0, h: pic.1, r: 0.0 }, |plan, at| plan.lesson(n, chosen.look, at));
+                    self.desk(1.0, Shape { x: at.x + pad, y: at.y + pad, w: pic.0, h: pic.1, r: 0.0 }, |plan, at| plan.lesson(n, chosen.look, at));
                     let (from, mid) = (at.x + pad + pic.0 + self.px(18.0), at.y + high / 2.0);
                     let room = at.x + at.w - pad - from;
                     self.word(Pen::Face, name, from, mid - self.px(10.0), room)?;

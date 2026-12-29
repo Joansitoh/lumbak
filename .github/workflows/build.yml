@@ -99,11 +99,15 @@ jobs:
   # another they took twice as long as the program. Nothing is published without them.
   test:
     runs-on: windows-latest
+    # (No debug data: nobody debugs there, and it is slow to write. For the whole job: the cache is told apart by it.)
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
     strategy:
       matrix:
         part:
           - "-p lumbak -- bar::sheet"
-          - "-p lumbak -- bar:: --skip bar::sheet"
+          - "-p lumbak -- bar::quick"
+          - "-p lumbak -- bar:: --skip bar::sheet --skip bar::quick"
           - "-p lumbak -- --skip bar::"
           - "--workspace --exclude lumbak"
     steps:
