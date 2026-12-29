@@ -2911,7 +2911,7 @@ Effort
 Зусилля
 
 Higher is slower.
-Вище — повільніше.
+Вище, та довше.
 
 None ← Nada
 Немає
@@ -2926,7 +2926,7 @@ High ← Alto
 Високий
 
 Very high
-Дуже високий
+Екстра
 
 Maximum
 Максимальне
@@ -4184,7 +4184,7 @@ No providers
 Немає ШІ
 
 None found
-Нічого не знайдено
+Не знайдено
 
 The master password isn't kept: it is only asked for to open your vault.
 Головний пароль не зберігається: його питають лише для відкриття сховища.
@@ -5157,3 +5157,12 @@ Beside your apps. You can also drag it.
 
 Where the button is
 Де розташована кнопка
+
+Only one
+Лише один
+
+The ones where new ones come out.
+На яких з'являються нові.
+
+Widgets
+Віджети

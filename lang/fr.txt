@@ -3591,7 +3591,7 @@ Reste 31 %
 Reste 88 %
 
 Camera
-Appareil photo
+Caméra
 
 Maps
 Plans
@@ -5157,3 +5157,12 @@ Beside your apps. You can also drag it.
 
 Where the button is
 Place du bouton
+
+Only one
+Un seul
+
+The ones where new ones come out.
+Ceux où les nouvelles apparaissent.
+
+Widgets
+Widgets

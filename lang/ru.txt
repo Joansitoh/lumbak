@@ -2911,7 +2911,7 @@ Effort
 Усилие
 
 Higher is slower.
-Выше — медленнее.
+Выше, но дольше.
 
 None ← Nada
 Нет
@@ -2926,7 +2926,7 @@ High ← Alto
 Высокий
 
 Very high
-Очень высокий
+Экстра
 
 Maximum
 Максимум
@@ -3573,7 +3573,7 @@ Your sign-in code
 Ваш код входа
 
 Travel
-Путешествия
+Поездки
 
 Photos
 Фото
@@ -4184,7 +4184,7 @@ No providers
 Нет поставщиков
 
 None found
-Ничего не найдено
+Не найдено
 
 The master password isn't kept: it is only asked for to open your vault.
 Главный пароль не сохраняется: его спрашивают только для открытия хранилища.
@@ -5157,3 +5157,12 @@ Beside your apps. You can also drag it.
 
 Where the button is
 Где находится кнопка
+
+Only one
+Только один
+
+The ones where new ones come out.
+На каких появляются новые.
+
+Widgets
+Виджеты

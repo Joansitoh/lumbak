@@ -5157,3 +5157,12 @@ Uygulamalarınızın yanında. Sürükleyebilirsiniz de.
 
 Where the button is
 Düğmenin yeri
+
+Only one
+Yalnızca biri
+
+The ones where new ones come out.
+Yenilerin göründüğü monitörler.
+
+Widgets
+Pencere öğeleri

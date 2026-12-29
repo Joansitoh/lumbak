@@ -5157,3 +5157,12 @@ Beside your apps. You can also drag it.
 
 Where the button is
 ボタンの位置
+
+Only one
+1台のみ
+
+The ones where new ones come out.
+新しい通知を表示するモニターです。
+
+Widgets
+ウィジェット

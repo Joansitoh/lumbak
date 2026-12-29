@@ -5157,3 +5157,12 @@ Vedle aplikací. Můžete ho také přetáhnout.
 
 Where the button is
 Umístění tlačítka
+
+Only one
+Jen jeden
+
+The ones where new ones come out.
+Na kterých se objevují nová.
+
+Widgets
+Widgety

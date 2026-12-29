@@ -5157,3 +5157,12 @@ Accanto alle app. Puoi anche trascinarlo.
 
 Where the button is
 Dov'è il pulsante
+
+Only one
+Solo uno
+
+The ones where new ones come out.
+Quelli in cui compaiono le nuove.
+
+Widgets
+Widget

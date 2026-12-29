@@ -5153,7 +5153,16 @@ Chinese (Traditional)
 Xinès (tradicional)
 
 Beside your apps. You can also drag it.
-Al costat de les teves aplicacions. També el pots arrossegar.
+Al costat de les teves apps. També el pots arrossegar.
 
 Where the button is
 On és el botó
+
+Only one
+Només un
+
+The ones where new ones come out.
+En quins surten les noves.
+
+Widgets
+Ginys

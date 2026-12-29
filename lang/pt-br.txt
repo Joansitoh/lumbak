@@ -5157,3 +5157,12 @@ Ao lado dos seus apps. Você também pode arrastá-lo.
 
 Where the button is
 Onde fica o botão
+
+Only one
+Só um
+
+The ones where new ones come out.
+Aqueles em que as novas aparecem.
+
+Widgets
+Widgets

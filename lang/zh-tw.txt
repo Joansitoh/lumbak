@@ -5157,3 +5157,12 @@ Beside your apps. You can also drag it.
 
 Where the button is
 按鈕位置
+
+Only one
+僅一個
+
+The ones where new ones come out.
+新通知顯示在哪些螢幕上。
+
+Widgets
+小工具

@@ -5157,3 +5157,12 @@ Neben den Apps. Sie lässt sich auch ziehen.
 
 Where the button is
 Position der Schaltfläche
+
+Only one
+Nur einer
+
+The ones where new ones come out.
+Auf welchen neue erscheinen.
+
+Widgets
+Widgets

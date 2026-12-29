@@ -126,7 +126,7 @@ fn entries() -> [Entry; Sheet::PAGES] {
         entry(Tab::Content, Some(say("Taskbar", "Barra de tareas")), "\u{E90E}", say("Bar and apps", "Barra y apps"), say("Where it is, when it shows and what is on it.", "Dónde está, cuándo se ve y qué lleva.")),
         entry(Tab::Notices, None, "\u{EA8F}", say("Notifications", "Notificaciones"), say("How new ones come, and where they stay.", "Cómo llegan las nuevas y dónde se quedan.")),
         entry(Tab::Clock, None, "\u{E823}", say("Clock and tray", "Reloj y bandeja"), say("The time, the calendar and the status panel.", "La hora, el calendario y el panel de estado.")),
-        entry(Tab::Widgets, None, "\u{E74C}", "Widgets", say("Extra information on the bar.", "Información extra en la barra.")),
+        entry(Tab::Widgets, None, "\u{E74C}", say("Widgets", "Widgets"), say("Extra information on the bar.", "Información extra en la barra.")),
         entry(Tab::Start, Some(say("Menus and assistant", "Menús y asistente")), "\u{E80A}", say("Start menu", "Menú Inicio"), say("Choose the Start menu and what it shows.", "Elige el menú Inicio y qué muestra.")),
         entry(Tab::Switcher, None, "\u{E7C4}", "Alt + Tab", say("How you switch between windows.", "Cómo cambias de una ventana a otra.")),
         entry(Tab::Accounts, None, "\u{E99A}", say("AI accounts", "Cuentas de IA"), say("Connect them once: the widget, the quick settings and Lumbi use them.", "Conéctalas una vez: las usan el widget, los ajustes rápidos y Lumbi.")),

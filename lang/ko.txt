@@ -5157,3 +5157,12 @@ Beside your apps. You can also drag it.
 
 Where the button is
 단추 위치
+
+Only one
+하나만
+
+The ones where new ones come out.
+새 알림이 표시되는 모니터입니다.
+
+Widgets
+위젯

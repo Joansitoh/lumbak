@@ -2626,7 +2626,7 @@ Zobacz wszystkie
 {} nowych wiadomości
 
 Mark read
-Przeczytane
+Czytane
 
 Delete ← Eliminar
 Usuń
@@ -4184,7 +4184,7 @@ No providers
 Brak dostawców
 
 None found
-Nic nie znaleziono
+Brak wyników
 
 The master password isn't kept: it is only asked for to open your vault.
 Hasło główne nie jest zapisywane: pytamy o nie tylko, by otworzyć sejf.
@@ -5157,3 +5157,12 @@ Obok aplikacji. Możesz go też przeciągnąć.
 
 Where the button is
 Położenie przycisku
+
+Only one
+Tylko jeden
+
+The ones where new ones come out.
+Na których pojawiają się nowe.
+
+Widgets
+Widżety
