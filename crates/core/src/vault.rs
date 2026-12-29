@@ -105,6 +105,8 @@ pub struct Entry {
     /// Its other fields: how each is called, and whether it is to be hidden until asked for.
     pub extras: Vec<(String, bool)>,
     pub passkey: bool,
+    /// How many files it has: they are only told of.
+    pub files: usize,
     pub favourite: bool,
     /// The user wants the master password asked again for this one.
     pub again: bool,
@@ -171,6 +173,8 @@ pub enum Ask {
     UseHello(bool),
     /// The master password once more, for an entry that wants it ([`Entry::again`]).
     Check(Secret),
+    /// Its second step isn't given: one that was open is as it was, and any other is locked.
+    Leave,
     /// Something is changed at its server, because the user said so there and then. How it goes is in [`Told::wrote`]. **One at a time**: with one on its way
     /// ([`Wrote::Saving`]) another isn't taken. What was typed is to be kept by who asks until it is [`Wrote::Saved`]: this one is let go of.
     Write(write::Write),

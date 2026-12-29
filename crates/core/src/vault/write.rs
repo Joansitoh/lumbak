@@ -230,9 +230,9 @@ pub(super) fn odd(item: Json, kind: Kind) -> bool {
         })
 }
 
-/// Whether what is stored is all in what is told of it.
+/// Whether what is stored is all in what is told of it. (A text with nothing in it is none: some clients write one.)
 fn told(stored: Json, told_: Option<Json>) -> bool {
-    if stored.is_null() || matches!(stored.raw(), "[]" | "{}") {
+    if stored.is_null() || matches!(stored.raw(), "[]" | "{}" | "\"\"") {
         return true;
     }
     let Some(given) = told_.filter(|given| !given.is_null()) else { return false };

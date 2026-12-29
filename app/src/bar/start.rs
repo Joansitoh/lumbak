@@ -108,7 +108,7 @@ const PANE: Color = Color { A: 176, R: 18, G: 20, B: 28 };
 const RAISED: Color = Color { A: 17, ..WHITE };
 const LIGHT: Color = Color { A: 30, ..WHITE };
 /// How much of the accent is under what is selected.
-const SELECTED: u8 = 96;
+pub(super) const SELECTED: u8 = 96;
 
 /// Something in the menu that a click does.
 #[derive(Clone, Copy, PartialEq, Debug)]

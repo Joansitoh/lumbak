@@ -214,9 +214,6 @@ struct Open {
     tried: u64,
     /// The master password was given once more since what was last saved: what wants it may be changed.
     proved: bool,
-    /// What there was before a new item or folder of which nobody knows whether it got there.
-    // ponytail: gone once it locks, as all the rest. Saved again after that it would be there twice, if it did get there. In the copy, if that is ever seen.
-    unsure: Option<Vec<Id>>,
 }
 
 impl Open {
@@ -252,6 +249,10 @@ struct Vault {
     checked: bool,
     check: u32,
     wrote: Wrote,
+    /// What there was before a new item or folder of which nobody knows whether it got there: the server's numbers, and nothing of the user's. It outlives a lock, so
+    /// that what is written again after it isn't there twice.
+    // ponytail: not the end of lumbak. Then the vault is brought the next time it opens, and the user sees whether it is there; in the copy, if that isn't enough.
+    unsure: Option<Vec<Id>>,
 }
 
 impl Vault {
@@ -267,6 +268,10 @@ impl Vault {
 
     /// Nothing of it is left open, nor on its way.
     fn shut(&mut self) {
+        // (Locked in the middle, nobody will hear whether it got there.)
+        if let (Wrote::Saving, Some(open)) = (&self.wrote, &self.open) {
+            self.unsure.get_or_insert_with(|| open.opened.ids());
+        }
         self.turn.end();
         self.turn = Turn::new(self.turn.watch);
         (self.open, self.pending) = (None, None);
@@ -292,8 +297,9 @@ enum Said {
     /// Brought. None: it was as it is.
     Synced(Option<Arc<Opened>>, u64),
     NotSynced(Fail),
-    /// What the user asked to be changed, and the vault after it if it is otherwise. `proof`: it is of what the master password is asked again for.
-    Wrote { opened: Option<Arc<Opened>>, done: Result<Id, Fail>, proof: bool },
+    /// What the user asked to be changed, and the vault after it if it is otherwise. `proof`: it is of what the master password is asked again for;
+    /// `new`: of something that wasn't there.
+    Wrote { opened: Option<Arc<Opened>>, done: Result<Id, Fail>, proof: bool, new: bool },
     /// The server wants the user to sign in again.
     Over,
     /// The user has another key since: what is open is of before.
@@ -344,7 +350,7 @@ impl Vaults {
     }
 
     fn new_one(&self, id: u32, busy: Busy) -> Vault {
-        Vault { id, new: false, lock: Lock::new(self.after), turn: Turn::new(self.watch), busy, pending: None, open: None, copied: false, hello: false, prompts: false, fail: None, checks: false, checked: false, check: 0, wrote: Wrote::Nothing }
+        Vault { id, new: false, lock: Lock::new(self.after), turn: Turn::new(self.watch), busy, pending: None, open: None, copied: false, hello: false, prompts: false, fail: None, checks: false, checked: false, check: 0, wrote: Wrote::Nothing, unsure: None }
     }
 
     /// The first number that nothing has, neither here nor on the disk.
@@ -382,7 +388,8 @@ impl Vaults {
         let name = |at: usize| if at == 0 { "Bitwarden".into() } else { format!("Bitwarden {}", at + 1) };
         let one = |(at, vault): (usize, &Vault)| {
             let stage = vault.stage();
-            let held = vault.open.as_ref().filter(|_| matches!(stage, Stage::Open { .. })).map(|open| open.opened.clone() as Arc<dyn Held + Send + Sync>);
+            // (Also while it signs in again: it is as open as it was, and what is being written of it stays.)
+            let held = vault.open.as_ref().map(|open| open.opened.clone() as Arc<dyn Held + Send + Sync>);
             let hello = (self.able.get() == Some(&true)).then_some(vault.hello);
             Told { id: vault.id, name: name(at), stage, fail: vault.fail, checked: vault.checked, wrote: vault.wrote.clone(), hello, held }
         };
@@ -416,7 +423,11 @@ impl Vaults {
             return;
         }
         match what {
-            Ask::Lock => {
+            Ask::Leave if vault.open.is_some() => {
+                vault.pending = None;
+                return self.time();
+            }
+            Ask::Lock | Ask::Leave => {
                 vault.shut();
                 self.tidy();
                 return self.time();
@@ -510,7 +521,7 @@ impl Vaults {
                     Ok(what) => {
                         vault.wrote = Wrote::Saving;
                         let new = what.with(|what| what.of().is_none()) == Some(true);
-                        let before = vault.open.as_ref().and_then(|open| open.unsure.clone()).filter(|_| new);
+                        let before = vault.unsure.clone().filter(|_| new);
                         self.start_in(at, true, move |work| work.write(&opened, &what, before));
                     }
                 }
@@ -649,12 +660,11 @@ impl Vaults {
                     return true;
                 }
                 (vault.new, vault.busy, vault.pending, vault.copied, vault.hello, vault.fail) = (false, Busy::No, None, fail.is_none(), hello, fail);
-                // (Of one that was open and signed in again, what there was.)
-                let unsure = vault.open.as_mut().and_then(|had| had.unsure.take());
-                if let Some(had) = vault.open.replace(Open { opened, as_of, sign_in, known, syncing: None, tried: 0, proved: false, unsure }) {
+                if let Some(had) = vault.open.replace(Open { opened, as_of, sign_in, known, syncing: None, tried: 0, proved: false }) {
                     had.opened.shut();
                 }
-                self.sync_if_old(at);
+                // (Whether what nobody knew of is there is to be seen as soon as it can be.)
+                if vault.unsure.is_some() && !sign_in { self.sync(at, false) } else { self.sync_if_old(at) }
             }
             Said::Synced(opened, as_of) => {
                 if let Some(open) = &mut vault.open {
@@ -670,13 +680,16 @@ impl Vaults {
                     vault.fail = Some(fail);
                 }
             }
-            Said::Wrote { opened, done, proof } => {
+            Said::Wrote { opened, done, proof, new } => {
                 if let Some(open) = &mut vault.open {
                     open.sign_in |= done == Err(Fail::SignIn);
                     match &done {
-                        Ok(_) => (open.proved, open.unsure) = (open.proved && !proof, None),
+                        Ok(_) => {
+                            open.proved &= !proof;
+                            vault.unsure.take_if(|_| new);
+                        }
                         // (Of what isn't new it is seen by looking at it.)
-                        Err(Fail::Unsure) => _ = open.unsure.get_or_insert_with(|| open.opened.ids()),
+                        Err(Fail::Unsure) if new => _ = vault.unsure.get_or_insert_with(|| open.opened.ids()),
                         Err(_) => {}
                     }
                     if let Some(opened) = opened {
@@ -779,6 +792,10 @@ impl Holds for Vaults {
 
     fn rings(&mut self, timer: usize) -> bool {
         Vaults::rings(self, timer)
+    }
+
+    fn locks(&self) -> Option<Instant> {
+        self.all.iter().filter_map(|vault| vault.lock.due()).min()
     }
 }
 

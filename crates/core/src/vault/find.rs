@@ -252,7 +252,8 @@ impl Index {
         let may = |at: &usize| match (text.get(*at..at + 5), first) {
             (Some(&[p, q, r, s, t]), &[a, b, c, d, ..]) => (p, q) == (a, b) || (r, s) == (c, d) || (q, r) == (c, d) || (s, t) == (c, d) || (p, r) == (a, b) || (p | q | r | s | t | a | b | c | d) >= 0x80,
             _ => true,
-        };        self.told(ranks, self.begins.iter().map(|at| *at as usize).filter(may).filter(|at| one_off(word, &self.text[*at..])).map(|at| (at, 4)));
+        };
+        self.told(ranks, self.begins.iter().map(|at| *at as usize).filter(may).filter(|at| one_off(word, &self.text[*at..])).map(|at| (at, 4)));
     }
 
     /// `found`: where in the text, in order, and what that is worth in a name. (In the rest, one less.)
@@ -265,6 +266,7 @@ impl Index {
         }
     }
 }
+
 /// Whether `text` begins with that word but for one letter: another, one too many, one missing, or two the other way round.
 fn one_off(word: &str, text: &str) -> bool {
     let after = |text: &str| -> (Option<char>, usize) { text.chars().next().map_or((None, 0), |c| (Some(c), c.len_utf8())) };
@@ -281,6 +283,7 @@ fn one_off(word: &str, text: &str) -> bool {
     let swapped = a.is_some() && a == y.0 && x == b.0;
     a.is_none() || text.starts_with(word_) || letter && (text_.starts_with(word_) || text_.starts_with(word)) || swapped && text_[y.1..].starts_with(&word_[b.1..])
 }
+
 impl Drop for Index {
     fn drop(&mut self) {
         wipe(&mut std::mem::take(&mut self.text).into_bytes());

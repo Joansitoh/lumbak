@@ -3,6 +3,19 @@
 What changes for the people who use lumbak, newest first. A release's notes are the lines added here
 since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
+## Unreleased
+
+### New
+
+- Edit your passwords where you see them: press the pencil on an entry, or E, change what you want and press Save. Names, users, passwords, codes, websites, notes, fields of your own, cards and identities, all in the same place. If you leave with something not saved, it asks first.
+- Add a login, a card, an identity or a note with the + beside the search. If you searched for something you don't have, it starts with that name, and with a strong password ready to use.
+- Put your passwords in order: favourites, folders you can create and rename, and the bin, with Undo. Nothing is ever deleted for good from lumbak.
+- If an entry was changed on another device while you were editing it, nothing is overwritten: you see both and choose. And if there is no connection, what you wrote stays there to try again.
+
+### Improved
+
+- The search of the passwords finds words in any order, looks in your folders and the names of your fields too, says where it found it, and forgives one wrong letter.
+
 ## 2.2.0
 
 ### New

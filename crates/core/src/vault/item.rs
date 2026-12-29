@@ -67,9 +67,24 @@ enum How {
     Whole { key: String, envelope: String },
 }
 
+impl Kept {
+    /// This, if `item` is the one it was read from and nothing of it is otherwise.
+    // ponytail: only of the first format. The other isn't written from here, so it comes again only when it is brought.
+    fn same(&self, item: Json, owner: usize, codes: bool) -> Option<Kept> {
+        let How::Apart(was) = &self.how else { return None };
+        let same = self.codes == codes && *was == write::once(item);
+        same.then(|| Kept { owner, own: self.own.clone(), seen: self.seen, codes, how: How::Apart(was.clone()) })
+    }
+}
+
 impl Opened {
     /// `sync`: what the server sent, whole. An error is of all of it: it isn't a sync at all.
     pub fn new(with: &'static dyn Ciphers, sync: &str, user: Key) -> Result<Opened, Fail> {
+        Self::after(with, sync, user, None)
+    }
+
+    /// The same, with what was open of it a moment ago, with that same key: what comes letter by letter as it was isn't opened again.
+    pub fn after(with: &'static dyn Ciphers, sync: &str, user: Key, had: Option<&Opened>) -> Result<Opened, Fail> {
         let sync = Json::of(sync).filter(|_| sync.len() <= LONG).ok_or(Fail::Broken)?;
         let (profile, items) = sync.get("profile").zip(sync.get("ciphers")).ok_or(Fail::Changed)?;
         let yes = |json: Json, name: &str| json.get(name).and_then(Json::flag) == Some(true);
@@ -117,23 +132,34 @@ impl Opened {
             all.into_iter().flatten().chain(shared.filter_map(|id| one(Sort::Collection, Some(id)))).collect()
         };
         keys.iter().for_each(|key| key.stays(with));
+        let before: HashMap<&Id, usize> = had.iter().flat_map(|had| had.entries.iter().enumerate()).filter_map(|(at, entry)| Some((entry.id.as_ref()?, at))).collect();
         for (item, trashed) in items.items().filter(|item| !trashed(*item)).map(|item| (item, false)).chain(items.items().filter(|item| trashed(*item)).map(|item| (item, true))).take(ITEMS) {
             let owner = match item.get("organizationId").filter(|id| !id.is_null()) {
                 None => Some((0, premium)),
                 Some(id) => id.text().and_then(|id| theirs.iter().find(|(of, ..)| *of == id)).map(|(_, at, codes, _)| (*at, premium || *codes)),
             };
+            let id = item.get("id").and_then(Json::text).as_deref().and_then(Id::of);
             let mut entry = Entry::default();
-            let kept = owner.and_then(|(owner, codes)| opened.item(item, &keys, owner, codes, &mut entry));
+            let same = had.zip(owner).zip(id.as_ref().and_then(|id| before.get(id)));
+            let same = same.and_then(|((had, (owner, codes)), at)| Some((had.kept[*at].same(item, owner, codes)?, had.entries[*at].clone())));
+            let kept = match same {
+                Some((kept, was)) => {
+                    entry = was;
+                    Some(kept)
+                }
+                None => owner.and_then(|(owner, codes)| opened.item(item, &keys, owner, codes, &mut entry)),
+            };
             if kept.is_none() {
                 // (Its name stays if it did open: it says which one it is.)
                 let name = std::mem::take(&mut entry.name);
                 forget(&mut entry);
                 entry = Entry { name, fixed: Some(Fixed::Kind), ..Entry::default() };
             }
-            entry.id = item.get("id").and_then(Json::text).as_deref().and_then(Id::of);
+            entry.id = id;
             // (With no number there is no saying which one to change.)
             entry.fixed = entry.fixed.or(entry.id.is_none().then_some(Fixed::Odd));
             entry.trashed = trashed;
+            entry.files = item.get("attachments").map_or(0, |all| all.items().count());
             entry.favourite = yes(item, "favorite");
             entry.again = item.get("reprompt").and_then(Json::number).is_some_and(|n| n != 0.0);
             entry.places = within(item);
@@ -370,7 +396,6 @@ fn fixed(item: Json, kind: Kind, key: &Key) -> Option<Fixed> {
 fn private(profile: Json) -> Option<String> {
     profile.at(&["accountKeys", "publicKeyEncryptionKeyPair", "wrappedPrivateKey"]).and_then(Json::text).or_else(|| profile.get("privateKey")?.text())
 }
-
 
 fn forget(entry: &mut Entry) {
     let texts = [&mut entry.name, &mut entry.user].into_iter().chain(&mut entry.sites).chain(entry.extras.iter_mut().map(|e| &mut e.0));

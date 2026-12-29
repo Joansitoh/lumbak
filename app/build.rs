@@ -14,10 +14,10 @@ fn main() {
     let build = git(&["log", "-1", "--format=%h, %cd", "--date=format:%d/%m %H:%M"]).unwrap_or_default();
     println!("cargo:rustc-env=LUMBAK_BUILD={build}");
     println!("cargo:rerun-if-changed=lumbak.res");
-    // (The program tells only the changes of the newest version, with those of 2.1.0 in 2.1.4: the rest is not carried in it.)
+    // (The program tells only the changes of the newest version, with those of 2.1.0 in 2.1.4: the rest is not carried in it, nor what is in no version yet.)
     println!("cargo:rerun-if-changed=../CHANGELOG.md");
     let notes = std::fs::read_to_string("../CHANGELOG.md").expect("CHANGELOG.md is in the repo");
-    let newest = notes.find("\n## ").map_or("", |at| &notes[at + 1..]);
+    let newest = notes.match_indices("\n## ").map(|(at, _)| at).find(|at| notes[at + 4..].starts_with(|c: char| c.is_ascii_digit())).map_or("", |at| &notes[at + 1..]);
     let same = newest.lines().next().and_then(|line| line.rsplit_once('.')).map_or("## ", |v| v.0);
     let end = newest.match_indices("\n## ").map(|(at, _)| at + 1).find(|at| !newest[*at..].starts_with(&format!("{same}.")));
     let newest = &newest[..end.unwrap_or(newest.len())];

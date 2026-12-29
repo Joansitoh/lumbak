@@ -85,10 +85,10 @@ impl Work {
         if self.hears { Ok(()) } else { Err(Fail::Unheard) }
     }
 
-    /// The vault, open, unless it was locked meanwhile, or nobody would say that it is to be.
-    fn open(&self, sync: &Secret, key: Key) -> Result<Arc<Opened>, Fail> {
+    /// The vault, open, unless it was locked meanwhile, or nobody would say that it is to be. `had`: as it was, open with that same key.
+    fn open(&self, sync: &Secret, key: Key, had: Option<&Opened>) -> Result<Arc<Opened>, Fail> {
         self.heard()?;
-        let opened = self.turn.has(Opened::new(&Cng, sync.text(), key)?).ok_or(OVER)?;
+        let opened = self.turn.has(Opened::after(&Cng, sync.text(), key, had)?).ok_or(OVER)?;
         *held(&self.turn.last) = Arc::downgrade(&opened);
         Ok(opened)
     }
@@ -198,7 +198,7 @@ impl Work {
             // (Hello's stays, if it is the same key that it opens.)
             let had = self.copy().unwrap_or(None).filter(|had| had.hello.is_some());
             let hello = had.as_ref().filter(|had| Opened::fits(&Cng, had.sync.text(), &key).is_ok()).and_then(|had| had.hello.clone());
-            let opened = self.open(&sync, key)?;
+            let opened = self.open(&sync, key, None)?;
             if had.is_some() && hello.is_none() {
                 self.outside.unname(self.id);
             }
@@ -239,7 +239,7 @@ impl Work {
     }
 
     fn opens(&self, kept: &Kept, key: Key, known: bool) -> Said {
-        match self.open(&kept.sync, key) {
+        match self.open(&kept.sync, key, None) {
             Ok(opened) => Said::Open { opened, as_of: kept.as_of, sign_in: is_over(kept), hello: kept.hello.is_some(), known, fail: None },
             Err(fail) => Said::No(fail),
         }
@@ -352,14 +352,15 @@ impl Work {
         let sync = self.ask(&kept.server, &Want::Sync { access: &tokens.access }, door::sync)?;
         // (The copy there is opens. Another takes its place only if it will too.)
         let lock = lock_of(&sync)?;
-        let key = self.current(opened).and_then(|opened| opened.key()).and_then(|key| Key::back(&key)).ok_or(OVER)?;
+        let had = self.current(opened).ok_or(OVER)?;
+        let key = had.key().and_then(|key| Key::back(&key)).ok_or(OVER)?;
         let same = match Opened::fits(&Cng, sync.text(), &key) {
             Ok(()) => true,
             Err(Fail::Wrong) if lock_of(&kept.sync).is_ok_and(|had| had.wrapped != lock.wrapped) => false,
             Err(Fail::Wrong) => return Err(Fail::Changed),
             Err(fail) => return Err(fail),
         };
-        let opened = if same { Some(self.open(&sync, key)?) } else { None };
+        let opened = if same { Some(self.open(&sync, key, Some(&had))?) } else { None };
         session.revision = Some(revision);
         let written = session.write();
         self.keep(|had| {
@@ -386,10 +387,10 @@ impl Work {
     ///
     /// **Nothing is sent twice by itself.** With no answer the vault is brought whole, and what it says is what happened.
     pub fn write(&self, opened: &Weak<Opened>, what: &Safe<Write>, before: Option<Vec<Id>>) -> Said {
-        let mut new = None;
-        let proof = what.with(proof) == Some(true);
-        match self.written(opened, what, before, &mut new) {
-            Ok(done) => Said::Wrote { opened: new, done, proof },
+        let mut after = None;
+        let (proof, new) = what.with(|what| (proof(what), what.of().is_none())).unwrap_or_default();
+        match self.written(opened, what, before, &mut after) {
+            Ok(done) => Said::Wrote { opened: after, done, proof, new },
             Err(other) => *other,
         }
     }
@@ -508,13 +509,14 @@ impl Work {
 
     /// The copy with that changed in it, open; and what is there isn't taken for the last there is, so that the next time it is brought whole. None: it can't be done.
     fn changed(&self, opened: &Weak<Opened>, change: impl FnOnce(&str) -> Option<String>) -> Option<Arc<Opened>> {
-        let key = self.current(opened)?.key().and_then(|key| Key::back(&key))?;
+        let had = self.current(opened)?;
+        let key = had.key().and_then(|key| Key::back(&key))?;
         let mut new = None;
         // (Not being able to write it down doesn't undo what the server did: it is open so, and it is brought again.)
         _ = self.keep(|kept| {
             let kept = kept?;
             let sync = Secret::new(change(kept.sync.text())?);
-            new = Some(self.open(&sync, key).ok()?);
+            new = Some(self.open(&sync, key, Some(&had)).ok()?);
             let session = session(&kept).map(|session| Session { revision: None, ..session }.write());
             Some(Kept { sync, session, ..kept })
         });

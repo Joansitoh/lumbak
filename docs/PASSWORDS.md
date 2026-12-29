@@ -1,7 +1,7 @@
 # Passwords
 
-lumbak can show what is in the user's password manager: its names, and one secret at a time when it is asked for. It can also change it: its core and its engine do, and
-the page doesn't ask for it yet. It is a client of its own, **not affiliated with Bitwarden** nor with any other.
+lumbak can show what is in the user's password manager: its names, and one secret at a time when it is asked for. It can also change it, when they press Save: edit an entry, make another, put
+them in folders, and in the bin and out of it. It is a client of its own, **not affiliated with Bitwarden** nor with any other.
 
 ## Where each part is
 
@@ -26,7 +26,10 @@ the page doesn't ask for it yet. It is a client of its own, **not affiliated wit
 | `app/src/bar/quick/subview/vault.rs` | The page in the quick settings: its state, its keys, what each press does, and `Holds`, by which it is told of the vaults and asks for things |
 | `app/src/bar/quick/subview/vault/page.rs` | How it is laid and painted |
 | `app/src/bar/quick/subview/vault/making.rs` | The page that makes something new |
-| `app/src/bar/quick/subview/vault/menu.rs` | The menu of an entry |
+| `app/src/bar/quick/subview/vault/edit.rs` | An entry being written: its lines, where the keyboard goes, what stops it, saving it and leaving it |
+| `app/src/bar/quick/subview/vault/fields.rs` | How that is laid and painted |
+| `app/src/bar/quick/subview/vault/order.rs` | What is done with a whole entry, or with a folder: a new one, a favourite, another folder, the bin and "Undo" |
+| `app/src/bar/quick/subview/vault/menu.rs` | The menu of an entry, and that of a line being written |
 | `app/src/bar/quick/subview/vault/wide.rs` | The page seen bigger: its columns, and what is in the first |
 | `app/src/fake_vault.rs` | `--fake-vault`: made-up managers. `fake_vault/changed.rs` is how they are once something is changed in them |
 | `crates/core/src/vault/door.rs` | All that is ever asked of a server, and what each answer means |
@@ -92,7 +95,8 @@ open meanwhile, and one goes at a time.
 - *It is looked at before it goes*: each thing sealed is opened again and compared, and the whole body is read as an item is and has to say what the user wrote.
 - *A changed password* goes to the item's old ones with the date, and so does a hidden field with a name that is changed or taken away (`name: value`). Five are kept, as in Bitwarden's own.
 - *An address* goes with its SHA-256, sealed: without it Bitwarden's own programs leave out the address of an item that has its own key.
-- *Changed elsewhere*: the item just read is compared with the one the draft was made of, all of it. If it is another, nothing is sent (`Fail::Conflict`) and the new one is in `held`; unless it says already what the user wants. The server compares its revision too (`lastKnownRevisionDate`).
+- *Changed elsewhere*: the item just read is compared with the one the draft was made of, all of it. If it is another, nothing is sent (`Fail::Conflict`) and the new one is in `held`; unless it says already what the user wants. The server compares its revision too (`lastKnownRevisionDate`), but
+  lets one that differs by less than a second go: what decides is what the item says when it is read again, right before, and not its date.
 - *What the server answers is what is kept*, in memory and in the copy. The next sync brings all of it, whatever the revision says.
 - *An answer that doesn't come*, is cut or isn't understood: nothing is sent again. The vault is brought whole, and what is there says how it went: `Saved`, or `Fail::Offline` if it isn't there. If it can't be brought either, it is `Fail::Unsure`; and the next new item or folder
   looks first whether that one got there.
@@ -137,7 +141,7 @@ USER KEY --2. or 7.--> the private key --4. or 3.--> an organisation's key --> i
 - A folder's name is sealed by the user key and a collection's by its organisation's. They are opened as the items' names are, 5,000 of each at the most and 50 for an item, and one that doesn't open isn't there. An
   organisation's name comes in clear.
 - **While it is open**, names, users, addresses, what the fields are called and the names of the folders and collections are plain. Passwords, notes, codes and what is in any field stay as they came, and each is
-  opened by itself. Only an item being edited has all of it open (`Draft`), twice, as it is and as it was, and both are wiped when it is let go of. An organisation can lend a login that isn't to be seen: its password, code and hidden fields aren't there.
+  opened by itself. After a sync or a save, an item that came just as it was isn't opened again (`Opened::after`). Only an item being edited has all of it open (`Draft`), twice, as it is and as it was, and both are wiped when it is let go of. An organisation can lend a login that isn't to be seen: its password, code and hidden fields aren't there.
 - What fails is a `Fail`, with nothing of what was read. `Wrong`: a MAC or a tag that isn't. `Changed`: a format, or KDF numbers, that aren't accepted. `Broken`: it isn't well written.
 - It is written from what Bitwarden publishes (their [security paper](https://bitwarden.com/help/bitwarden-security-white-paper/), their
   [decision on COSE](https://contributing.bitwarden.com/architecture/adr/cose-for-cryptographic-encoding), the pages of
@@ -164,6 +168,18 @@ the page knows. Until something real takes that place it is `Nobody`: nothing is
   it is seen until it has gone. It locks with the vaults, and then it stays and asks for the password there, as small as the panel that asks for it. **That it is there is no use of them**: only a press on something of it, a key or something typed puts the
   lock off, and neither the pointer over it, nor rolling or dragging it does. Esc goes back a page and then gives the keyboard back. What is remembered is a place on the screen
   (`vault_at`), and it doesn't come by itself when lumbak starts.
+- *An entry is edited where it is seen*: the pencil on its page, its menu, E there or Ctrl+E. Each thing it says goes to its line from where it was, and back. What is written is a `Draft` in the page's `Edit`; the lines are `Field`s of the
+  exact text, wiped as those of a password are, and what is hidden stays in dots until its eye is pressed. A new one has the same form, with what was searched as its name and a password already made beside its line, for who wants it.
+- *Nothing is sent until Save* (or Ctrl+S, or Ctrl+Enter). What doesn't let it be saved is said under its own line, and nothing is asked of anybody. While it is being saved nothing can be written and it isn't left. If it fails, all that was
+  written stays and it is said at the foot; the user tries again, nobody does it for them. *Changed elsewhere too* (`Draft::onto`): what they wrote is put over what there is now, what only somebody else changed comes in, and under each thing that both changed is what
+  Bitwarden has, with a button to have that one. Only another press on Save sends it. *Taken away elsewhere*, it can be saved as a new one.
+- *Leaving with something written* is asked once, at the foot, with "Keep writing" lit; Esc is that too. With the panel shut it stays for when it is opened again, as long as its vault is open.
+- *A lock throws away what was being written*, with the rest. A minute before it locks for its time it is said at the foot, if something is written: any key puts it off. While the user signs in again (`Fail::SignIn`) it stays, for the vault is open.
+- *What asks for the master password again* asks for it to be opened to edit, and once more to be saved if the first was spent.
+- *What isn't edited here* is told where it would be: passkeys and files stay with the item as they are; an SSH key, one lent by an organisation, one of the second format and one that isn't understood have no pencil, and say why. How an address is compared isn't shown, and stays as it was.
+- *One press, one thing*: a favourite, another folder, to the bin and back, a new folder and another name for one. "Undo" is at the foot for some seconds after the bin, and asks for it back. Nothing is deleted for good here, nor the bin emptied: the page of what is in it says where that is done. A folder isn't
+  deleted here either (the engine could: `DropFolder`).
+- *The menu of a line* has cut, copy, paste and select all; of a master password or a key of the account only paste, and select all. What is copied of a hidden one goes as a password does.
 - *The menu of an entry* (the right button on its row or on its page, or the menu key) is the bar's own (`bar/menu.rs`), with only what that entry has. What it carries is which entry and which field,
   never what is in it; its words are wiped as it goes, and it goes when the vault locks. An entry that asks for the master password again has only its user copied before it, and the names of its own fields aren't told.
 - *What is made* comes only from Windows' own generator, with the draws that would favour some characters thrown away; the test counts them. Each kind of character asked for is there, and as many digits and
@@ -179,7 +195,7 @@ the page knows. Until something real takes that place it is `Nobody`: nothing is
 - *Last used* is a list of numbers in memory, which say nothing without this run's key.
 - *When a vault locks* its index, its rows and its pictures are dropped. A picture still fades out, half a second at the most, as everything else does.
 - *Captures*: the bar's window, or that of the card kept on the screen, is `WDA_EXCLUDEFROMCAPTURE` while the page is open or its pill shows a code, and as before once that has faded.
-- *The keyboard*: arrows choose, Enter copies the password, Ctrl+B the user, Ctrl+T the code; what asks for the master password again asks before.
+- *The keyboard*: arrows choose, Enter copies the password, Ctrl+B the user, Ctrl+T the code; what asks for the master password again asks before. Ctrl+N makes a new one. While one is written Tab goes through all there is, Space presses what isn't a line, Ctrl+S saves and Esc leaves.
 - *The pill* offers the code of an entry whose password was just copied, for 60 s, behind calls, notifications and anything else that has it, and not in do not disturb. What the core
   knows of it is a number of 30 seconds, not the digits (`pill::Code`).
 - *2,000 entries*: only the rows in sight and near are painted.

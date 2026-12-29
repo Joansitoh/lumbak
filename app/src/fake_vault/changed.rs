@@ -203,7 +203,7 @@ impl Held for Changed {
             Field::Notes => draft.text(NOTES),
             Field::Extra(n) => extras(draft).nth(n)?.2.text(),
         };
-        (!text.is_empty()).then(|| Secret::new(text.to_owned()))
+        (!text.is_empty() || matches!(field, Field::Extra(_))).then(|| Secret::new(text.to_owned()))
     }
 
     fn draft(&self, entry: usize) -> Result<Draft, Fixed> {
@@ -221,11 +221,17 @@ impl Held for Changed {
             _ = self.open(entry, field).filter(|_| part != NOTES || of.notes).map(|text| draft.set(part, text));
         }
         draft.sites = of.sites.iter().map(|site| Site::new(text(site))).collect();
-        draft.fields = of.extras.iter().enumerate().map(|(n, (name, hidden))| {
+        for (n, (name, hidden)) in of.extras.iter().enumerate() {
+            let value = self.open(entry, Field::Extra(n)).unwrap_or_else(|| text(""));
+            // (Those that its kind has, and the user's own.)
+            if let Some(part) = draft.lines().iter().find(|line| line.shown == name).map(|line| line.part) {
+                draft.set(part, value);
+                continue;
+            }
             let mut own = Own::new(if *hidden { Is::Hidden } else { Is::Text });
-            (own.name, own.value) = (text(name), self.open(entry, Field::Extra(n)).unwrap_or_else(|| text("")));
-            own
-        }).collect();
+            (own.name, own.value) = (text(name), value);
+            draft.fields.push(own);
+        }
         (draft.favourite, draft.again) = (of.favourite, of.again);
         draft.folder = of.places.iter().map(|at| &self.places[*at]).find(|place| place.sort == Sort::Folder).and_then(|place| place.id.clone());
         Ok(draft.begun(of.id.clone(), String::new()))

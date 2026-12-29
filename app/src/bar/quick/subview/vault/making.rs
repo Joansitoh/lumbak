@@ -31,6 +31,14 @@ pub(super) fn remember(recipe: Recipe) {
     RECIPE.set(Some(recipe));
 }
 
+/// A password or a phrase from now on, and no name: it is for an entry's password.
+pub(super) fn only_secrets() {
+    let recipe = recipe();
+    if recipe.what == What::Name {
+        remember(Recipe { what: What::Password, ..recipe });
+    }
+}
+
 /// How many of something.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Count {
@@ -153,7 +161,10 @@ impl Bar {
         let (px, say, desk, (x, w)) = (|v: f32| self.px(v), crate::say::<&'static str>, &self.quick.vault, self.form_inside());
         let it = recipe();
         let kinds = [(say("Password", "Contraseña"), What::Password), (say("Passphrase", "Frase"), What::Phrase), (say("Username", "Usuario"), What::Name)];
-        let mut y = self.vault_among(painter, laying, 1, (x, px(IN), w), &kinds.map(|(name, what)| (name, Act::Set(Set::What(what)), it.what == what)))? + px(12.0);
+        // (For the password of an entry that is being written, a name is of no use.)
+        let writes = desk.edit.is_some();
+        let kinds = kinds.map(|(name, what)| (name, Act::Set(Set::What(what)), it.what == what));
+        let mut y = self.vault_among(painter, laying, 1, (x, px(IN), w), if writes { &kinds[..2] } else { &kinds })? + px(12.0);
 
         // (Its place is as high for one letter as for all there may be: the keys under it don't go from under the pointer.)
         let (mut pen, made) = (self.form_pen(painter, MADE[0])?, desk.made.as_ref());
@@ -190,7 +201,7 @@ impl Bar {
         }
         let half = ((w - px(GAP)) / 2.0).round();
         let copied = desk.copied.filter(|copied| copied.tag.is_none());
-        let words = [say("Another one", "Otra"), if copied.is_some() { say("Copied", "Copiada") } else { say("Copy", "Copiar") }];
+        let words = [say("Another one", "Otra"), if writes { say("Use it", "Usarla") } else if copied.is_some() { say("Copied", "Copiada") } else { say("Copy", "Copiar") }];
         let there = made.is_some();
         self.form_button(painter, laying, key(Bit::Button(words[0].into(), false)), (x, y, half), (words[0], false), there.then_some(Spot::Vault(Act::Another)))?;
         let (left, lit) = (x + half + px(GAP), copied.is_none() && there);

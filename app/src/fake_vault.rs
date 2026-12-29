@@ -3,7 +3,8 @@
 //! so is the API key; every code of a second step is 123456. What a new one asks for, or how it fails, is by the name written before
 //! the @ of its address: `step`, `mail`, `yubikey`, `device`, `nothere`, `offline`, `wait`, `changed`, `nopassword`; with any other
 //! it opens. Bringing them again goes well the first time, and then there is no connection, it is asked to wait, it has changed and
-//! it wants a new sign-in, one after another. What is changed in them stays changed while lumbak runs, and how that fails is by its name too ([`changed`]).
+//! it wants a new sign-in, one after another. What is changed in them stays changed while lumbak runs, and how that fails is by its name too: an item, or a
+//! folder, whose first word is `offline`, `wait`, `changed`, `conflict`, `refused`, `gone`, `unsure` or `signin` as it is saved ([`changed`]).
 use crate::bar::vault_view::Holds;
 use lumbak_core::vault::write::Write;
 use lumbak_core::vault::{Ask, Entry, Fail, Field, Fixed, Held, Kind, Secret, Stage, Step, Told, Wrote};
@@ -58,6 +59,7 @@ impl Held for Kept {
             Field::Code => format!("otpauth://totp/made-up?secret=MADEUPKEY{}", ["A", "B", "C", "D"][entry % 4].repeat(entry % 7 + 7)),
             Field::Notes => "Nobody wrote this note.\n\nIt is here to see how one with some lines is shown, and one of them long enough not to fit.".into(),
             Field::Extra(n) if of.extras.get(n)?.1 => format!("{:04}", entry * 37 + n),
+            Field::Extra(n) if of.extras[n].0 == "Expiry year" => "2031".into(),
             Field::Extra(_) => "It can be seen".into(),
         };
         Some(Secret::new(text))
@@ -74,9 +76,10 @@ pub fn entries(many: usize) -> Vec<Entry> {
         let plain = Entry { id: id(n, false), kind: Kind::Login, name: if n < names.len() { name.into() } else { format!("{name} {}", n / names.len() + 1) }, user: format!("{}@example.com", people[n % 4]), sites: vec![format!("https://{site}.example.com/sign-in")], password: true, code: n % 5 == 0, notes: n % 7 == 0, extras: vec![], passkey: n % 11 == 4, favourite: matches!(n, 0 | 9 | 19), again: n == 12, places: within(n), ..Entry::default() };
         let one = match n {
             3 => Entry { extras: vec![("Patient number".into(), false), ("PIN".into(), true)], ..plain },
+            4 => Entry { files: 2, ..plain },
             8 => Entry { user: String::new(), ..plain },
             16 => Entry { name: "A quiz league with a name as long as nobody would ever give one".into(), user: "somebody.with.a.very.long.name@mail.example.com".into(), sites: vec!["androidapp://com.example.quiz".into(), "quiz.example.com".into()], ..plain },
-            27 => Entry { kind: Kind::Card, name: "Blue card".into(), user: String::new(), sites: vec![], password: false, code: false, extras: vec![("Holder".into(), false), ("Number".into(), true), ("Security code".into(), true)], ..plain },
+            27 => Entry { kind: Kind::Card, name: "Blue card".into(), user: String::new(), sites: vec![], password: false, code: false, extras: vec![("Number".into(), true), ("Expiry year".into(), false), ("Security code".into(), true)], ..plain },
             28 => Entry { kind: Kind::Identity, name: "Vera, at home".into(), user: String::new(), sites: vec![], password: false, code: false, extras: vec![("Address".into(), false)], ..plain },
             29 => Entry { kind: Kind::Note, name: "Wi-Fi of the cabin".into(), user: String::new(), sites: vec![], password: false, code: false, notes: true, ..plain },
             30 => Entry { kind: Kind::Key, name: "Server at home".into(), user: String::new(), sites: vec![], password: false, code: false, extras: vec![("Public key".into(), false), ("Private key".into(), true)], ..plain },
@@ -252,6 +255,7 @@ impl Holds for Fake {
                 (one.wrote, self.writing) = (Wrote::Saving, Some(what));
                 return self.later(Then::Wrote(id));
             }
+            Ask::Leave => return,
             Ask::Lock => {
                 (one.wrote, self.writing, self.proved) = (Wrote::Nothing, None, false);
                 (one.held, one.stage) = (None, Stage::Locked { hello: one.hello == Some(true) });

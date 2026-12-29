@@ -267,6 +267,8 @@ fn what_would_not_go_back_as_it_came_is_not_edited() {
     ] {
         assert_eq!(login(more, inner), Some(Fixed::Odd), "{more} {inner}");
     }
+    // (An empty text is as none.)
+    assert_eq!(login(r#""notes":null,"data":"{\"Notes\":\"\"}","#, ""), None);
     // What is told twice is no reason, if it is all there: that is how the servers give it.
     assert_eq!(login(r#""notes":null,"fields":[],"data":"{\"Name\":\"x\",\"Notes\":null,\"Username\":\"u\",\"Uri\":\"a\",\"Uris\":[{\"Uri\":\"a\",\"Match\":null}],\"Fields\":[]}","#, r#""uri":null,"uris":[{"uri":null,"match":null}],"username":null"#), Some(Fixed::Odd));
     assert_eq!(why(|seal| {

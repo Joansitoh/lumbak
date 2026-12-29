@@ -509,7 +509,7 @@ fn an_unlock_needs_the_whole_wrapped_key() {
 fn what_a_thousand_take() {
     let user = some::<64>();
     let new = New::of(XAES);
-    let olds: Vec<String> = (0..1000).map(|_| login(&|plain| old(&user, plain.as_bytes()), "")).collect();
+    let olds: Vec<String> = (0..1000).map(|n| login(&|plain| old(&user, plain.as_bytes()), &format!(r#""id":"0a1b2c3d-1111-4222-8333-{n:012}","#))).collect();
     let news: Vec<String> = (0..1000).map(|_| format!(r#"{{"type":1,"key":"{}","data":"{}"}}"#, new.key(&new), whole_login(inside("1", true), &new))).collect();
     for (name, items, key) in [("in pieces", olds, user.to_vec()), ("whole", news, [&new.id[..], &new.raw].concat())] {
         let sync = sync("{}", "", "", true, "", &items);
@@ -517,6 +517,10 @@ fn what_a_thousand_take() {
         let opened = Opened::new(&Cng, &sync, Key::back(&key).unwrap()).unwrap_or_else(|f| panic!("{f:?}"));
         let (all, since) = (since.elapsed(), std::time::Instant::now());
         assert!(says(&opened, 999, Field::Password, "hunter2, made up"));
-        println!("1000 items {name} ({} KB): {all:?}; one password: {:?}", sync.len() / 1024, since.elapsed());
+        let one = since.elapsed();
+        let since = std::time::Instant::now();
+        let again = Opened::after(&Cng, &sync, Key::back(&key).unwrap(), Some(&opened)).unwrap_or_else(|f| panic!("{f:?}"));
+        assert!(again.entries().iter().zip(opened.entries()).all(|(a, b)| a.name == b.name && a.user == b.user) && says(&again, 999, Field::Password, "hunter2, made up"));
+        println!("1000 items {name} ({} KB): {all:?}, and again {:?}; one password: {one:?}", sync.len() / 1024, since.elapsed());
     }
 }

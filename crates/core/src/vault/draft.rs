@@ -125,6 +125,26 @@ pub enum Wrong {
     TooMany,
 }
 
+/// Something that was changed here and there, each its own way ([`Draft::onto`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clash {
+    Line(&'static str),
+    Sites,
+    Fields,
+}
+
+/// The longest that part may be, for the server, once it is sealed; and so more than can be written of it. (Of a field of the user's own: its name, and what it says.)
+pub fn most(part: &str) -> usize {
+    match part {
+        NOTES => 10_000,
+        PASSWORD => VALUE,
+        _ => SHORT,
+    }
+}
+pub const SHORT: usize = 1_000;
+pub const VALUE: usize = 5_000;
+pub const ADDRESS: usize = 10_000;
+
 /// (With no `Debug` and no `Clone`: see [`Draft::copy`].)
 pub struct Draft {
     kind: Kind,
@@ -249,10 +269,10 @@ impl Draft {
         if self.text(NAME).trim().is_empty() {
             return Some(Wrong::NoName);
         }
-        let line = |line: &Line| long(&line.text, if line.part == NOTES { 10_000 } else if line.part == PASSWORD { 5_000 } else { 1_000 });
+        let line = |line: &Line| long(&line.text, most(line.part));
         let line = self.lines.iter().position(line).map(Wrong::Line);
-        let site = || self.sites.iter().position(|site| long(&site.address, 10_000)).map(Wrong::Site);
-        let field = || self.fields.iter().position(|field| long(&field.name, 1_000) || long(&field.value, 5_000)).map(Wrong::Field);
+        let site = || self.sites.iter().position(|site| long(&site.address, ADDRESS)).map(Wrong::Site);
+        let field = || self.fields.iter().position(|field| long(&field.name, SHORT) || long(&field.value, VALUE)).map(Wrong::Field);
         line.or_else(site).or_else(field).or((self.sites.len().max(self.fields.len()) > MOST).then_some(Wrong::TooMany))
     }
 
@@ -265,12 +285,73 @@ impl Draft {
     pub fn same(&self, other: &Draft) -> bool {
         let lines = |one: &Draft, two: &Draft| one.lines.iter().all(|line| two.text(line.part) == line.text.text());
         let places = (self.kind, self.favourite, self.again, &self.folder) == (other.kind, other.favourite, other.again, &other.folder);
-        let sites = self.sites().map(|(_, s)| (s.address.text(), s.how)).eq(other.sites().map(|(_, s)| (s.address.text(), s.how)));
-        // (Those that stay are the item's, and they are looked at there.)
+        places && self.same_sites(other) && self.same_fields(other) && lines(self, other) && lines(other, self)
+    }
+
+    fn same_sites(&self, other: &Draft) -> bool {
+        self.sites().map(|(_, s)| (s.address.text(), s.how)).eq(other.sites().map(|(_, s)| (s.address.text(), s.how)))
+    }
+
+    /// (Those that stay are the item's, and they are looked at there.)
+    fn same_fields(&self, other: &Draft) -> bool {
         fn fields(of: &Draft) -> impl Iterator<Item = (&str, &str, Sort)> {
             of.fields().filter(|f| f.sort != Sort::Stays).map(|f| (f.name.text(), f.value.text(), f.sort))
         }
-        places && sites && fields(self).eq(fields(other)) && lines(self, other) && lines(other, self)
+        fields(self).eq(fields(other))
+    }
+
+    /// What the user changed in this, done to `fresh`, the same item as somebody else has left it meanwhile; and what both changed, each its own way: of that, this one's
+    /// is in it, and the other's is what it [was](Draft::was). (For the user to look at and save: nobody else does it.)
+    pub fn onto(&self, mut fresh: Draft) -> (Draft, Vec<Clash>) {
+        let (was, mut clashes, again) = (self.was(), Vec::new(), |text: &Secret| Secret::new(text.text().to_owned()));
+        for line in self.lines.iter().filter(|line| line.text.text() != was.text(line.part)) {
+            let theirs = fresh.text(line.part);
+            if theirs != was.text(line.part) && theirs != line.text.text() {
+                clashes.push(Clash::Line(line.part));
+            }
+            fresh.set(line.part, again(&line.text));
+        }
+        // (Each goes on with what isn't shown of it, if it is still there.)
+        if !self.same_sites(was) && !self.same_sites(&fresh) {
+            clashes.extend((!was.same_sites(&fresh)).then_some(Clash::Sites));
+            let mut left: Vec<usize> = (0..fresh.sites.len()).collect();
+            let sites = self.sites.iter().map(|site| {
+                let had = site.from.and_then(|at| was.sites.get(at)).and_then(|had| left.iter().position(|at| fresh.sites[*at].address.text() == had.address.text()));
+                Site { address: again(&site.address), from: had.map(|n| left.remove(n)), ..*site }
+            }).collect();
+            fresh.sites = sites;
+        }
+        if !self.same_fields(was) && !self.same_fields(&fresh) {
+            clashes.extend((!was.same_fields(&fresh)).then_some(Clash::Fields));
+            let mut left: Vec<usize> = (0..fresh.fields.len()).collect();
+            let is = |at: usize, had: &Own| fresh.fields[at].sort == had.sort && fresh.fields[at].name.text() == had.name.text();
+            let fields = self.fields.iter().map(|field| {
+                let had = field.from.and_then(|at| was.fields.get(at)).and_then(|had| left.iter().position(|at| is(*at, had)));
+                Own { name: again(&field.name), value: again(&field.value), from: had.map(|n| left.remove(n)), ..*field }
+            }).filter(|field| field.sort != Sort::Stays || field.from.is_some()).collect();
+            fresh.fields = fields;
+        }
+        if self.favourite != was.favourite {
+            fresh.favourite = self.favourite;
+        }
+        if self.again != was.again {
+            fresh.again = self.again;
+        }
+        if self.folder != was.folder {
+            fresh.folder = self.folder.clone();
+        }
+        (fresh, clashes)
+    }
+
+    /// The same as a new one, of an item that is there no more. (What wasn't shown of it is gone with it.)
+    pub fn anew(&self) -> Draft {
+        let mut new = self.copy();
+        (new.id, new.base) = (None, String::new());
+        new.was = Draft::new(self.kind, self.lines.iter().any(|line| line.part == CODE)).map(Box::new);
+        new.fields.retain(|field| field.sort != Sort::Stays);
+        new.fields.iter_mut().for_each(|field| field.from = None);
+        new.sites.iter_mut().for_each(|site| site.from = None);
+        new
     }
 
     /// The addresses that are saved: not those left empty.
@@ -357,6 +438,40 @@ mod tests {
         draft.fields = (0..=MOST).map(|_| Own::new(Sort::Text)).collect();
         assert_eq!(draft.wrong(), Some(Wrong::TooMany));
         assert!(Draft::new(Kind::Key, true).is_none());
+    }
+
+    /// Changed here and there: each keeps what the other didn't touch, and what both did is told.
+    #[test]
+    fn what_was_changed_in_two_places_is_put_together() {
+        let (mut mine, mut theirs) = (login(), login());
+        mine.set(USER, secret("me"));
+        mine.set(NAME, secret("mine"));
+        mine.sites[0].address = secret("a2");
+        mine.fields[1].value = secret("2");
+        mine.favourite = true;
+        theirs.set(NAME, secret("theirs"));
+        theirs.set(NOTES, secret("a note"));
+        theirs.sites.remove(0);
+        theirs.again = true;
+        let theirs = theirs.begun(None, "fresh".into());
+        let (now, clashes) = mine.onto(theirs.copy());
+        assert_eq!(clashes, [Clash::Line(NAME), Clash::Sites]);
+        assert!(now.text(NAME) == "mine" && now.was().text(NAME) == "theirs" && now.text(USER) == "me" && now.text(NOTES) == "a note" && now.base() == "fresh");
+        assert!(now.favourite && now.again && now.fields[1].value.text() == "2" && now.fields[1].from == Some(1));
+        // (The one that was taken away there is a new one now.)
+        assert!(now.sites.iter().map(|s| (s.address.text(), s.from)).eq([("a2", None), ("b", Some(0))]));
+        // What nobody else touched isn't a clash, nor what both left the same.
+        let (now, clashes) = mine.onto(login());
+        assert!(clashes.is_empty() && now.same(&mine) && now.sites[0].from == Some(0));
+        let mut same = login();
+        same.set(NAME, secret("mine"));
+        assert!(mine.onto(same.begun(None, String::new())).1.is_empty());
+    }
+
+    #[test]
+    fn what_is_there_no_more_is_a_new_one() {
+        let new = login().anew();
+        assert!(new.id().is_none() && new.changed() && new.text(USER) == "u" && new.sites[1].how == Match::Other(9) && new.fields.len() == 1 && new.fields[0].from.is_none());
     }
 
     #[test]

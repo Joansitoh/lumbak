@@ -356,3 +356,23 @@ fn with_no_animations_it_is_gone_at_once() -> Result<()> {
     assert!(p.t.bar.status.to() == at && !p.t.bar.out());
     Ok(())
 }
+
+/// What is being written goes with them, and is saved from there.
+#[test]
+fn what_is_being_written_goes_with_them() -> Result<()> {
+    let mut p = Trial::new(Look::Islands, Edge::Bottom, ROOMY, Box::new(Fake::new("open", 40)), "loose")?;
+    p.edits("Dentist")?;
+    p.types("!")?;
+    let mut docked = off(&mut p)?;
+    turns(&mut p, &mut docked)?;
+    on_screen(&p);
+    assert!(p.desk().edits() && docked.quick.vault.edit.is_none() && p.has(Act::Save));
+    p.types("!")?;
+    looked_at(&p.t, "vault-loose-110-edit")?;
+    p.does(Act::Save)?;
+    p.comes()?;
+    assert!(p.desk().edit.is_none() && p.page() == Page::Item);
+    let desk = p.desk();
+    assert!(desk.entry(desk.open.unwrap().at).unwrap().name == "Dentist!!");
+    Ok(())
+}

@@ -5,6 +5,8 @@ use lumbak_core::vault::draft::{Draft, NAME as ITS_NAME, NOTES, PASSWORD as ITS_
 use lumbak_core::vault::write::Write;
 use lumbak_core::vault::{Fixed, Kind};
 
+pub(crate) mod whole;
+
 const ONE: &str = "0a1b2c3d-1111-4222-8333-444455556666";
 const FOLDER: &str = "0a1b2c3d-aaaa-4222-8333-444455556666";
 /// What is typed in these tests: nowhere but in the vault is it to be found.
@@ -394,6 +396,60 @@ fn what_nobody_knows_is_looked_for_the_next_time() {
         saved(&one.ask(Ask::Write(one.note("a note"))));
         assert_eq!(one.there().entries().len(), 3);
     }
+}
+
+/// Locked while a new one was on its way, or right after nobody knew of it: written again, there is still one.
+#[test]
+fn a_lock_does_not_make_it_twice() {
+    for (n, stops) in [true, false].into_iter().enumerate() {
+        let mut one = kept(&format!("write-lock-unsure-{n}"));
+        let dead = Arc::new(AtomicBool::new(false));
+        let is_dead = dead.clone();
+        one.store(|s| s.answers = Some(|_| Err(Fail::Offline)));
+        one.server.set(|s| s.hook = Some(Box::new(move |_, url| {
+            let was = is_dead.swap(is_dead.load(SeqCst) || url.ends_with("/ciphers"), SeqCst);
+            was.then_some(Err(Fail::Offline))
+        })));
+        let again = one.note("a note");
+        one.vaults.ask(1, Ask::Write(one.note("a note")), None, Instant::now());
+        if stops {
+            let end = Instant::now() + WAIT;
+            while one.there().entries().len() < 2 {
+                assert!(Instant::now() < end);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        } else {
+            one.settles();
+            assert_eq!(not(&one.now()), Some(Fail::Unsure));
+        }
+        one.ask(Ask::Lock);
+        one.store(|s| s.answers = None);
+        one.server.set(|s| s.hook = None);
+        one.server.set(|s| s.revision += 1);
+        // (Open again it is brought by itself, and there it is.)
+        one.ask(Ask::Unlock(secret(PASSWORD)));
+        assert_eq!(one.now().held.unwrap().entries().len(), 2, "{n}");
+        saved(&one.ask(Ask::Write(again)));
+        assert_eq!((one.writes().len(), one.there().entries().len()), (1, 2), "{n}");
+        one.agrees();
+        saved(&one.ask(Ask::Write(one.note("a note"))));
+        assert_eq!(one.there().entries().len(), 3);
+    }
+}
+
+/// Two in a row, and one of somebody else's within the same second: what counts is what the item says when it is read again, and not when it says it was.
+#[test]
+fn two_changes_in_the_same_second_are_two() {
+    let mut one = kept("write-same-second");
+    for user in ["one", "two", "three"] {
+        saved(&one.ask(Ask::Write(one.edited(user))));
+    }
+    let mine = one.edited("mine");
+    let theirs = format!("\"{}\"", sealed(&held(&one.server.0).account.key, b"theirs"));
+    one.store(|s| put(s.item(ONE).unwrap(), "notes", &theirs)); // (with the same date as it had)
+    assert!(not(&one.ask(Ask::Write(mine))) == Some(Fail::Conflict) && one.writes().len() == 3);
+    assert!(one.draft(0).text(USER) == "three" && one.draft(0).text(NOTES) == "theirs");
+    one.agrees();
 }
 
 #[test]

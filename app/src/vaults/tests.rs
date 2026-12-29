@@ -8,7 +8,7 @@ use lumbak_platform::vault_file;
 use std::time::Duration;
 use windows::Win32::Security::Cryptography::{BCRYPT_AES_CBC_ALG_HANDLE, BCRYPT_BLOCK_PADDING, BCRYPT_KEY_HANDLE, BCryptEncrypt, BCryptGenerateSymmetricKey};
 
-mod writes;
+pub(crate) mod writes;
 
 const EMAIL: &str = "octavia@example.com";
 const PASSWORD: &str = "a made up password & ñ";
@@ -682,7 +682,12 @@ fn a_session_that_ended_keeps_the_copy_opening() {
     assert!(one.server.paths().is_empty(), "nobody is asked with what doesn't go");
     // With the password again, and the second step if there is one. The PC is the same.
     one.server.set(|s| s.ways = r#""0":null"#);
-    is(&one.ask(Ask::Unlock(secret(PASSWORD))), Stage::Needs(Step::Authenticator), None);
+    // (Meanwhile it is as open as it was; and left half way, it is so still.)
+    let told = one.ask(Ask::Unlock(secret(PASSWORD)));
+    assert!(told.stage == Stage::Needs(Step::Authenticator) && told.fail.is_none() && names(&told) == [NAME]);
+    let told = one.ask(Ask::Leave);
+    assert!(wants_sign_in(&told) && names(&told) == [NAME]);
+    one.ask(Ask::Unlock(secret(PASSWORD)));
     let told = one.ask(Ask::Step(secret(CODE)));
     assert!(is_open(&told) && !wants_sign_in(&told));
     assert!(held(&one.server.0).asked.iter().filter_map(|(_, body)| body_has(body, "deviceIdentifier")).all(|d| d == device));

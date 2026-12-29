@@ -5,6 +5,8 @@ use crate::fake_vault::Fake;
 use lumbak_compose::{Shot as Frame, shots};
 use lumbak_core::settings::{Language, Look, Settings};
 
+mod edit;
+mod journeys;
 mod loose;
 mod making;
 mod menus;
@@ -103,9 +105,8 @@ impl Trial {
         if self.page() == Page::Item {
             self.does(Act::Back)?;
         }
-        while !self.desk().query.text().is_empty() {
-            self.types("\u{8}")?;
-        }
+        assert_eq!(self.desk().form.on, Slot::Search);
+        self.types("\u{1}\u{8}")?;
         self.types(name)?;
         self.does(Act::Row(0)).map(|_| ())
     }
@@ -522,19 +523,22 @@ fn its_tile_opens_it() -> Result<()> {
     Ok(())
 }
 
+/// Those who really hold them, that the test keeps by the other end.
+struct Shared(std::rc::Rc<RefCell<crate::vaults::tests::Played>>);
+
+impl Holds for Shared {
+    fn told(&self) -> Vec<Vault> { self.0.borrow().told() }
+    fn asks(&mut self, id: u32, what: Ask, click: Option<Click>) { self.0.borrow_mut().asks(id, what, click) }
+    fn came(&mut self) { self.0.borrow_mut().came() }
+    fn used(&mut self) { self.0.borrow_mut().used() }
+}
+
 /// With those who really hold them, a made-up server and nothing of this PC's: connected with its code, locked by Windows, opened again; and when the server
 /// ends the session and wants less of the password, signed in again from its own page, once the user says that it was them.
 #[test]
 fn with_the_real_holder_it_connects_locks_and_signs_in_again() -> Result<()> {
     use crate::vaults::tests::{Played, WHO};
     let holder = std::rc::Rc::new(RefCell::new(Played::new("page")));
-    struct Shared(std::rc::Rc<RefCell<Played>>);
-    impl Holds for Shared {
-        fn told(&self) -> Vec<Vault> { self.0.borrow().told() }
-        fn asks(&mut self, id: u32, what: Ask, click: Option<Click>) { self.0.borrow_mut().asks(id, what, click) }
-        fn came(&mut self) { self.0.borrow_mut().came() }
-        fn used(&mut self) { self.0.borrow_mut().used() }
-    }
     let mut p = Trial::new(Look::Islands, Edge::Bottom, TALL, Box::new(Shared(holder.clone())), "")?;
     let fills = |p: &mut Trial, all: &[&str]| -> Result<()> {
         for (n, text) in all.iter().enumerate() {
@@ -603,9 +607,9 @@ fn with_the_real_holder_it_connects_locks_and_signs_in_again() -> Result<()> {
     fills(&mut p, &[WHO.1])?;
     assert!(p.page() == Page::Step && p.desk().signs == 1);
     p.does(Act::Back)?;
-    assert!(p.page() == Page::Unlock(1) && matches!(p.vaults.told()[0].stage, Stage::Locked { .. }));
+    // (It was open, and it is as it was: only the signing in again is let go of.)
+    assert!(p.page() == Page::List && matches!(p.vaults.told()[0].stage, Stage::Open { sign_in: true, .. }) && p.has(Act::Row(0)) && p.has(Act::Open(1)));
     // And forgotten, there is none.
-    fills(&mut p, &[WHO.1])?;
     p.does(Act::Vaults)?;
     p.does(Act::Forget(1))?;
     p.does(Act::Forget(1))?;
@@ -614,9 +618,9 @@ fn with_the_real_holder_it_connects_locks_and_signs_in_again() -> Result<()> {
     Ok(())
 }
 
-/// Its code was already on its way when the user went back: it goes no further all the same.
+/// Its code was already on its way when the user went back: nobody is waited for, and the vault that was open stays so.
 #[test]
-fn a_second_step_that_is_left_opens_nothing() -> Result<()> {
+fn a_second_step_that_is_left_changes_nothing() -> Result<()> {
     use crate::vaults::tests::{Played, WHO};
     let mut played = Played::new("left");
     let ask = Ask::Connect { server: Server::Com, email: WHO.0.into(), password: Secret::new(WHO.1.into()) };
@@ -637,7 +641,8 @@ fn a_second_step_that_is_left_opens_nothing() -> Result<()> {
     p.does(Act::Go)?;
     p.does(Act::Back)?;
     p.comes()?;
-    assert!(p.page() == Page::Unlock(1) && matches!(p.vaults.told()[0].stage, Stage::Locked { .. }));
+    // (It was open before, so there is nothing for it to open.)
+    assert!(p.page() == Page::List && matches!(p.vaults.told()[0].stage, Stage::Open { .. }) && p.vaults.told().len() == 1 && p.desk().signs == 0);
     Ok(())
 }
 
