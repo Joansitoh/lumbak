@@ -1468,6 +1468,9 @@ Control administrator windows too
 The Windows key works over them too. Windows asks you once.
 Windowsキーでも操作できます。Windowsから1回確認されます。
 
+It is from an older version. Turn it on again for Alt+Tab and Win+Tab.
+古いバージョンのものです。Alt+Tab と Win+Tab を使うには、もう一度オンにしてください。
+
 It no longer answers. Turn it on again.
 応答しなくなりました。もう一度オンにしてください。
 

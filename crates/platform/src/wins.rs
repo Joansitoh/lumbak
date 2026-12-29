@@ -898,6 +898,9 @@ pub fn watch(changed: fn()) -> bool {
 
 unsafe extern "system" fn on_event(_: HWINEVENTHOOK, event: u32, h: HWND, object: i32, child: i32, _: u32, _: u32) {
     let front = event == EVENT_SYSTEM_FOREGROUND;
+    if front && matches!(class(h).as_str(), "XamlExplorerHostIslandWindow" | "MultitaskingViewFrame" | "TaskSwitcherWnd") {
+        crate::keys::theirs_came();
+    }
     // Every control, tooltip and menu fires these too: only a window with a button counts, or one
     // that had it (closed, hidden or cloaked, it no longer passes for one).
     let ours = || object == OBJID_WINDOW.0 && child == CHILDID_SELF as i32 && (LISTED.lock().unwrap().contains(&(h.0 as isize)) || is_app_window(h));

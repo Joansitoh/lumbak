@@ -1468,6 +1468,9 @@ Ovládat i okna správce
 The Windows key works over them too. Windows asks you once.
 Klávesa Windows funguje i nad nimi. Windows se zeptá jednou.
 
+It is from an older version. Turn it on again for Alt+Tab and Win+Tab.
+Je ze starší verze. Pro Alt+Tab a Win+Tab ho znovu zapněte.
+
 It no longer answers. Turn it on again.
 Už neodpovídá. Zapněte to znovu.
 

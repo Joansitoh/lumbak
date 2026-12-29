@@ -1468,6 +1468,9 @@ Controlla anche le finestre di amministratore
 The Windows key works over them too. Windows asks you once.
 Il tasto Windows funziona anche su di esse. Windows ti chiede il permesso una volta.
 
+It is from an older version. Turn it on again for Alt+Tab and Win+Tab.
+È di una versione precedente. Riattivalo per Alt+Tab e Win+Tab.
+
 It no longer answers. Turn it on again.
 Ha smesso di rispondere. Riattivalo.
 

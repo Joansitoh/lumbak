@@ -21,6 +21,8 @@ pub enum Stand {
     On,
     /// Windows is asking the user: it is to be that.
     Asking(bool),
+    /// It was turned on, and is from before some of the keys: it hears the rest.
+    Old,
     /// It was turned on, and what there is doesn't answer or is of another version.
     Stale,
     /// The user said yes, and it couldn't be.
@@ -59,6 +61,7 @@ pub fn stands(stand: Stand) {
 /// What the row of the settings says under its name.
 pub fn hint(stand: Stand) -> &'static str {
     match stand {
+        Stand::Old => say("It is from an older version. Turn it on again for Alt+Tab and Win+Tab.", "Es de una versión anterior. Vuelve a activarlo para Alt+Tab y Win+Tab."),
         Stand::Stale => say("It no longer answers. Turn it on again.", "Ha dejado de responder. Vuelve a activarlo."),
         Stand::Failed => say("It couldn't be turned on.", "No se ha podido activar."),
         _ => say("The Windows key works over them too. Windows asks you once.", "La tecla Windows también funciona sobre ellas. Windows te pide permiso una vez."),
@@ -70,7 +73,7 @@ pub fn press() {
     match stand() {
         Stand::Hidden | Stand::Asking(_) => {}
         Stand::On => turn(false),
-        Stand::Off | Stand::Stale | Stand::Failed => turn(true),
+        Stand::Off | Stand::Old | Stand::Stale | Stand::Failed => turn(true),
     }
 }
 
@@ -179,7 +182,7 @@ impl Admin {
     pub fn answer(&mut self, yes: bool, pins: &mut State, state: &mut pill::State) {
         state.admin = None;
         if yes {
-            if matches!(stand(), Stand::Off | Stand::Stale | Stand::Failed) {
+            if matches!(stand(), Stand::Off | Stand::Old | Stand::Stale | Stand::Failed) {
                 turn(true);
             }
         } else if !std::mem::replace(&mut pins.admin_told, true) {
@@ -237,6 +240,7 @@ fn after(now: Stand, came: Came) -> (Stand, bool) {
         (Stand::Asking(on), Came::Set(Consent::Failed)) => (if on { Stand::Failed } else { Stand::On }, true),
         (Stand::Failed, Came::News(News::Off)) => (now, false),
         (_, Came::News(News::On)) => (Stand::On, false),
+        (_, Came::News(News::Old)) => (Stand::Old, false),
         (_, Came::News(News::Stale)) => (Stand::Stale, false),
         (_, Came::News(News::Off)) => (Stand::Off, false),
         _ => (now, false),
@@ -292,7 +296,7 @@ mod tests {
         assert_eq!((set(Asking(true), Consent::Failed), set(Asking(false), Consent::Failed)), (Failed, On));
         let news = |now, news| after(now, Came::News(news)).0;
         assert_eq!((news(Asking(true), News::Off), news(Asking(false), News::On)), (Asking(true), Asking(false)), "what comes meanwhile doesn't move it");
-        assert_eq!((news(Failed, News::Off), news(Failed, News::On), news(On, News::Stale), news(Off, News::On)), (Failed, On, Stale, On));
+        assert_eq!((news(Failed, News::Off), news(Failed, News::On), news(On, News::Stale), news(On, News::Old), news(Off, News::On)), (Failed, On, Stale, Old, On));
     }
 
     /// Once each time, and never again if the user says so. (In a test nothing is asked of Windows.)

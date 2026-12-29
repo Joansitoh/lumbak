@@ -1468,6 +1468,9 @@ Control administrator windows too
 The Windows key works over them too. Windows asks you once.
 Клавіша Windows діє і над ними. Windows запитає дозвіл один раз.
 
+It is from an older version. Turn it on again for Alt+Tab and Win+Tab.
+Він від старішої версії. Увімкніть знову, щоб працювали Alt+Tab і Win+Tab.
+
 It no longer answers. Turn it on again.
 Перестало відповідати. Увімкніть знову.
 

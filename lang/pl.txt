@@ -1468,6 +1468,9 @@ Steruj też oknami administratora
 The Windows key works over them too. Windows asks you once.
 Klawisz Windows działa też nad nimi. Windows zapyta raz.
 
+It is from an older version. Turn it on again for Alt+Tab and Win+Tab.
+Pochodzi ze starszej wersji. Włącz ponownie, aby działały Alt+Tab i Win+Tab.
+
 It no longer answers. Turn it on again.
 Przestało odpowiadać. Włącz ponownie.
 

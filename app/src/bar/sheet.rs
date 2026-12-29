@@ -3429,7 +3429,7 @@ mod tests {
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         let texts = [0; 7].map(|_| Text::new(&painter, 13.0, 400, WHITE).unwrap());
-        for stand in [Stand::Hidden, Stand::Off, Stand::On, Stand::Asking(true), Stand::Asking(false), Stand::Stale, Stand::Failed] {
+        for stand in [Stand::Hidden, Stand::Off, Stand::On, Stand::Asking(true), Stand::Asking(false), Stand::Old, Stand::Stale, Stand::Failed] {
             crate::admin::stands(stand);
             let mut plan = Plan::new(&texts, 1.0);
             plan.page(Tab::System, &Settings::default(), 660.0)?;

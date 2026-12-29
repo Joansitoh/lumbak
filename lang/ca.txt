@@ -1468,6 +1468,9 @@ Controla també les finestres d’administrador
 The Windows key works over them too. Windows asks you once.
 La tecla Windows també hi funciona. Windows et demana permís una vegada.
 
+It is from an older version. Turn it on again for Alt+Tab and Win+Tab.
+És d'una versió anterior. Torna a activar-lo per a Alt+Tab i Win+Tab.
+
 It no longer answers. Turn it on again.
 Ha deixat de respondre. Torna a activar-lo.
 

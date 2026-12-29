@@ -26,6 +26,8 @@ pub struct Wants {
     pub quick: bool,
     /// Win+Tab: the task view.
     pub view: bool,
+    /// Alt+Tab, and with Shift: the switcher. Only for the helper of administrators' windows: `switch` has them for the bar.
+    pub tabs: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,6 +42,8 @@ pub enum Action {
     Quick,
     /// The task view was asked for (Win+Tab), or for it to go.
     View,
+    /// The switcher was asked for (Alt+Tab), or backwards (Shift+Alt+Tab).
+    Tab { back: bool },
     /// So many steps up, or down; 0 is mute.
     Volume(i8),
 }
@@ -198,7 +202,10 @@ impl Keys {
                     VIEW => Action::View,
                     _ => Action::Button(n),
                 };
-                if repeat || (wanted && held && !MODIFIERS.iter().any(|&vk| down(vk))) {
+                let [shift, ctrl, alt] = MODIFIERS.map(&down);
+                let tabs = n == VIEW && self.wants.tabs && alt && !ctrl && !held;
+                let action = if tabs { Action::Tab { back: shift } } else { action };
+                if repeat || tabs || (wanted && held && !(shift || ctrl || alt)) {
                     self.taken[n] = Some(e.time);
                     self.hold = Hold::Hidden;
                     return Verdict { action: (!repeat).then_some(action), ..SWALLOW };
@@ -265,7 +272,8 @@ mod tests {
     const ONE: u32 = 0x31;
     const E: u32 = 0x45;
     const ALL: [u32; 8] = [LWIN, RWIN, CTRL, ONE, E, N, A, TAB];
-    const BOTH: Wants = Wants { start: true, numbers: true, notes: false, quick: false, view: false };
+    const BOTH: Wants = Wants { start: true, numbers: true, notes: false, quick: false, view: false, tabs: false };
+    const ALT: u32 = 0x12;
 
     /// The hook comes in with Win down: its release is hidden from Windows, and it is no tap. The next one is.
     #[test]
@@ -417,6 +425,27 @@ mod tests {
         }
         go(World::new(BOTH), &ALL[..7], 6);
         go(World::new(Wants { view: true, ..BOTH }), &[LWIN, CTRL, E, TAB], 6);
+    }
+
+    /// Once however long it is held, and never with Ctrl or Win: those are Windows'.
+    #[test]
+    fn alt_tab_is_heard_for_the_bar_only_if_it_is_asked_for() {
+        const SHIFT: u32 = 0x10;
+        let press = |wants, held: &[u32]| {
+            let (mut keys, mut time) = (Keys::new(wants), 0);
+            let mut key = |up| {
+                time += 30;
+                keys.key(Event { vk: TAB, up, ours: false, time }, |vk| held.contains(&vk))
+            };
+            let all = [key(false), key(false), key(true)];
+            (all[0].action, all.map(|v| v.swallow), all[1].action.or(all[2].action))
+        };
+        let tabs = Wants { tabs: true, ..BOTH };
+        assert_eq!(press(tabs, &[ALT]), (Some(Action::Tab { back: false }), [true; 3], None));
+        assert_eq!(press(tabs, &[ALT, SHIFT]), (Some(Action::Tab { back: true }), [true; 3], None));
+        for (wants, held) in [(BOTH, &[ALT][..]), (tabs, &[]), (tabs, &[ALT, 0x11]), (tabs, &[ALT, LWIN])] {
+            assert_eq!(press(wants, held), (None, [false; 3], None), "{held:?}");
+        }
     }
 
     /// Held, it goes on turning; a press goes whole to whoever had it, and with Win it is no tap.

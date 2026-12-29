@@ -48,6 +48,8 @@ pub enum News {
     Refused,
     /// The helper is there and answers.
     On,
+    /// It answers, and is from before some of the keys wanted now: it hears the rest.
+    Old,
     /// It is there and it is of no use: of another version, or it doesn't start.
     Stale,
     Off,
@@ -57,7 +59,9 @@ pub enum News {
 static ON: AtomicBool = AtomicBool::new(false);
 static TELL: OnceLock<fn(News)> = OnceLock::new();
 /// The keys the bar wants for itself.
-static WANTS: Mutex<Wants> = Mutex::new(Wants { start: false, numbers: false, notes: false, quick: false, view: false });
+static WANTS: Mutex<Wants> = Mutex::new(Wants { start: false, numbers: false, notes: false, quick: false, view: false, tabs: false });
+/// The one there is refused some of the keys.
+static OLD: AtomicBool = AtomicBool::new(false);
 
 fn tell(news: News) {
     if let Some(tell) = TELL.get() {
@@ -152,7 +156,8 @@ pub(crate) fn others() {
 }
 
 fn greeting() -> Ask {
-    Ask::Keys(*WANTS.lock().unwrap_or_else(PoisonError::into_inner), crate::keys::ours_is_volume())
+    let wants = *WANTS.lock().unwrap_or_else(PoisonError::into_inner);
+    Ask::Keys(Wants { tabs: crate::keys::ours_are_tabs(), ..wants }, crate::keys::ours_is_volume())
 }
 
 fn greet() {
@@ -162,7 +167,7 @@ fn greet() {
         if ask(asked) != Some(Answer::Done) {
             return;
         }
-        tell(News::On);
+        tell(if OLD.load(SeqCst) { News::Old } else { News::On });
         if greeting() == asked {
             return;
         }
@@ -210,8 +215,18 @@ fn ask(what: Ask) -> Option<Answer> {
     answer
 }
 
-/// None: nobody answered in time. (Whoever waits for a pipe waits for good: a thread that does it is left behind.)
+/// What it says to that; of keys it doesn't know, to the rest of them.
 fn said(what: Ask) -> Option<Answer> {
+    let answer = heard(what);
+    let older = what.older().filter(|_| answer == Some(Answer::No));
+    if matches!(what, Ask::Keys(..)) && answer.is_some() {
+        OLD.store(older.is_some(), SeqCst);
+    }
+    older.map_or(answer, heard)
+}
+
+/// None: nobody answered in time. (Whoever waits for a pipe waits for good: a thread that does it is left behind.)
+fn heard(what: Ask) -> Option<Answer> {
     let (say, hear) = mpsc::channel();
     taskbar::within(SOON, move || _ = say.send(write(what)));
     hear.try_recv().ok()?.ok()

@@ -1468,6 +1468,9 @@ Yönetici pencerelerini de denetle
 The Windows key works over them too. Windows asks you once.
 Windows tuşu bunların üzerinde de çalışır. Windows bir kez sorar.
 
+It is from an older version. Turn it on again for Alt+Tab and Win+Tab.
+Eski bir sürümden kalma. Alt+Tab ve Win+Tab için yeniden açın.
+
 It no longer answers. Turn it on again.
 Artık yanıt vermiyor. Yeniden açın.
 

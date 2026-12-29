@@ -1468,6 +1468,9 @@ Control administrator windows too
 The Windows key works over them too. Windows asks you once.
 Клавиша Windows работает и над ними. Windows спросит один раз.
 
+It is from an older version. Turn it on again for Alt+Tab and Win+Tab.
+Он от старой версии. Включите снова, чтобы работали Alt+Tab и Win+Tab.
+
 It no longer answers. Turn it on again.
 Больше не отвечает. Включите снова.
 

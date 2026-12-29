@@ -15,6 +15,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 ### Fixed
 
 - A fault that could make the bar go away and come back, or end with an error, as you moved over it or opened its panels. If something does fail, its log now says what was open.
+- Alt+Tab and Win+Tab over a game or program run as administrator, with control of administrator windows turned on: they are lumbak's there too. If you had it on already, turn it on again once in Settings, System.
+- If Windows' own Alt+Tab ever comes in place of lumbak's, lumbak asks for the keys again at once.
 - An app that came from the pins of Windows' taskbar opens on its own icon, not on another at the end.
 
 ## 2.3.0

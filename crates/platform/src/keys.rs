@@ -15,15 +15,16 @@ use crate::wins::SENT;
 use lumbak_core::keys::{Action, Event, Keys, Wants};
 use lumbak_core::switch::{ALT, Answer, Ask, NOTHING, Switch, TAB, Takes};
 use std::cell::Cell;
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::SeqCst};
 use std::sync::{Mutex, OnceLock, PoisonError, mpsc};
 use std::thread::{self, JoinHandle};
 use windows::Win32::Foundation::{E_FAIL, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
-    MAPVK_VK_TO_CHAR, MOD_ALT, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, MapVirtualKeyExW, RegisterHotKey, SendInput, SetFocus, UnregisterHotKey, VIRTUAL_KEY, VK_DOWN, VK_LEFT, VK_LWIN, VK_RWIN,
+    MAPVK_VK_TO_CHAR, MOD_ALT, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, MapVirtualKeyExW, RegisterHotKey, SendInput, SetFocus, UnregisterHotKey, VIRTUAL_KEY, VK_CONTROL, VK_DOWN, VK_LEFT, VK_LWIN, VK_RWIN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetMessageW, GetShellWindow, GetWindowThreadProcessId, HHOOK,
@@ -120,7 +121,7 @@ fn pump(mut h: HHOOK) {
         // to 30 s after a drop; Windows tells nobody. (But Alt+Tab, which then comes as a hot key, and puts it back.)
         SetTimer(None, 0, REHOOK_MS, None);
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
-            if matches!(m.message, WM_TIMER | WM_HOTKEY)
+            if matches!(m.message, WM_TIMER | WM_HOTKEY | THEIRS)
                 && let Ok(new) = hook()
             {
                 _ = UnhookWindowsHookEx(std::mem::replace(&mut h, new));
@@ -129,7 +130,9 @@ fn pump(mut h: HHOOK) {
                 // (The keyboard's language may be another, or a program that had one of them gone.)
                 WM_TIMER => hot.follow(false),
                 WM_HOTKEY => hot_key(&m),
+                TABBED if m.hwnd.is_invalid() => hot_key(&m),
                 FOLLOW if m.hwnd.is_invalid() => hot.follow(true),
+                THEIRS if m.hwnd.is_invalid() => theirs(),
                 _ => _ = DispatchMessageW(&m),
             }
         }
@@ -149,6 +152,9 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         ours: k.flags.contains(LLKHF_INJECTED) && k.dwExtraInfo == SENT,
         time: k.time,
     };
+    if e.vk == TAB && !e.up {
+        HEARD.store(e.time.max(1), SeqCst);
+    }
     if let Some(taken) = switch_key(e, &next) {
         return taken;
     }
@@ -222,14 +228,56 @@ const FOLLOW: u32 = WM_APP;
 pub fn switcher(takes: Takes, asked: fn(Ask)) {
     _ = ASKED.set(asked);
     SEARCH.store(takes.search, SeqCst);
-    SWITCHES.store(takes.on, SeqCst);
+    let was = SWITCHES.swap(takes.on, SeqCst);
     if !takes.on {
         OPEN.store(false, SeqCst);
+    }
+    if was != takes.on {
+        crate::admin::others();
     }
     if let Some((id, _)) = &*RUNNING.lock().unwrap_or_else(PoisonError::into_inner) {
         unsafe { _ = PostThreadMessageW(*id, FOLLOW, WPARAM(0), LPARAM(0)) };
     }
 }
+
+/// Tells the thread that Windows' own switcher is in front.
+const THEIRS: u32 = WM_APP + 1;
+/// When the hook last heard Tab go down, by Windows' clock of ms. (0: never.)
+static HEARD: AtomicU32 = AtomicU32::new(0);
+
+/// Windows' own switcher came in front. If it did in place of ours, the hook wasn't called: a fresh one goes in at once, before
+/// everybody else's. It only leaves word: at any time, from any event.
+pub fn theirs_came() {
+    if let Some((id, _)) = &*RUNNING.lock().unwrap_or_else(PoisonError::into_inner) {
+        unsafe { _ = PostThreadMessageW(*id, THEIRS, WPARAM(0), LPARAM(0)) };
+    }
+}
+
+/// The log says whether the press was heard: if not, another program keeps the keys from us.
+fn theirs() {
+    let ours = down(ALT) && takes().on || [VK_LWIN, VK_RWIN].iter().any(|vk| down(vk.0 as u32)) && STATE.get().is_some_and(|(keys, _)| keys.wants().view);
+    // (With Ctrl it is Windows' for good.)
+    if ours && !down(VK_CONTROL.0 as u32) {
+        let heard = match HEARD.load(SeqCst) {
+            0 => "never heard Tab".to_string(),
+            at => format!("heard Tab {} ms ago", unsafe { GetTickCount() }.wrapping_sub(at)),
+        };
+        eprintln!("lumbak: Windows' own switcher came in place of ours: the hook {heard}");
+    }
+}
+
+pub(crate) fn ours_are_tabs() -> bool {
+    SWITCHES.load(SeqCst)
+}
+
+/// Alt+Tab was pressed over an administrator's window, says the helper, which took it: the rest is as when it comes as a hot key.
+pub fn tabbed(back: bool) {
+    if let Some((id, _)) = &*RUNNING.lock().unwrap_or_else(PoisonError::into_inner) {
+        unsafe { _ = PostThreadMessageW(*id, TABBED, WPARAM(back as usize), LPARAM((TAB as isize) << 16)) };
+    }
+}
+/// (As `WM_HOTKEY` comes, with the place in `HOT` and the key.)
+const TABBED: u32 = WM_APP + 2;
 
 fn takes() -> Takes {
     Takes { on: SWITCHES.load(SeqCst), search: SEARCH.load(SeqCst) }

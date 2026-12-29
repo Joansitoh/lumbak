@@ -1450,7 +1450,7 @@ and with one of ours chosen. The cases, most of them v1's bugs:
 | A key whose press was taken | Its repeats and its release are taken too, also after it has gone: no lone Tab reaches the window brought, nor Alt+Esc Windows |
 | A key it has no use for | It passes, always |
 | Alt let go with nothing else heard by the window in front (it would open its menu, or change the keyboard's language) | A key that means nothing (0xE8) goes in between |
-| An administrator's window in front | Windows doesn't call the hook (nor for the volume keys, whose sign is then Windows' own): the hot key opens it, and a window of ours has the keyboard until it goes |
+| An administrator's window in front | Windows doesn't call the hook (nor for the volume keys, whose sign is then Windows' own): the helper hears it, if it is there, or else the hot key opens it; and a window of ours has the keyboard until it goes |
 | The hook was late, or Windows took it away | The hot key opens it, and the hook is put back at once |
 | Another program has registered Alt+Tab before us | It is said in `last.log`, and asked for again every 30 s. The hook has it meanwhile |
 | The window chosen doesn't come to the front | 300 ms later the one that had the keyboard has it back |
@@ -1508,8 +1508,7 @@ what is typed, on top, and the desktops, at the foot. Both are there from the st
   apps' icons are under them. Which window is of which desktop is asked of `IVirtualDesktopManager::GetWindowDesktopId` for those cloaked, on a thread of its own that ends with that (`desks::look`).
 - *Where they go* is `core::task_view::lay`: the highest rows with which all fit, none bigger than its window, then as even as they go. Where that leaves them tiny (many, on a small monitor) the names give way first: the cells are narrower and nearer.
 - *The key* is one more of `core::keys`, taken only while the option is ours: its repeats are swallowed, and Win let go after it opens no Start. It is asked for as a hot key
-  too, which Windows may refuse. Then over an administrator's window it is Windows' own that comes, also with the helper: an older one refuses what it
-  doesn't know, and with it all the keys.
+  too, which Windows may refuse. Then over an administrator's window it is Windows' own that comes, unless the helper is there.
 - *The keyboard* is its own while it is open, as the Start menu's is: the input window of the pointer's monitor has it, so there is no release to
   miss. Losing it (the lock screen, a UAC prompt, another program) puts it away. 340 ms after it goes, if nobody took it, it goes back to who had it.
 - *Virtual desktops* (`platform::desks`): their order, names, wallpapers and which is in use are read from the registry, bounded and checked, and never written.
@@ -2352,7 +2351,7 @@ call its keyboard hook while one is in front.
 | To the front, if it isn't minimised | Works | |
 | Minimise, back from minimised, close | `ShowWindowAsync` and `WM_CLOSE` are refused (error 5). Then what its own frame's buttons send is posted, `WM_SYSCOMMAND` (`wins::told`), which has been seen to come through on Windows 11 for the first two; nobody has told of the third | If that is refused too, the helper does it |
 | The Windows key, Win and a number, Win+N, Win+A | Windows' own answer | The bar's |
-| Alt+Tab | Works, by hot key; to a minimised one, as above | |
+| Alt+Tab, Win+Tab | By hot key, if no other program has it; to a minimised one, as above | The bar's. A helper from before these two refuses them, and is asked for the rest: the settings say to turn it on again |
 | End task, moving it by its preview, the buttons a program puts under its preview (unless it lets them in, as Microsoft tells it to) | Don't work | Don't either: the less it can be asked, the better |
 
 **The helper** (`platform::admin::helper`) is the same exe with a flag, an administrator's rights, no window, no compositor, no COM and a thread that sleeps until the pipe,
@@ -2377,7 +2376,7 @@ What somebody hostile could try, being a program of the same user with no more r
 | They | It comes to |
 |---|---|
 | Write to the pipe | At worst, an administrator's window of this session is minimised, closed as its X does, or brought to the front. Nothing else can be asked: no text, path, key or command is ever read, and the window is looked at by the helper itself |
-| Say they are the bar | They learn that Win, or Win with a number, N or A, was pressed over an administrator's window; and the bar isn't told until it greets again |
+| Say they are the bar | They learn that Win, or Win with a number, N, A or Tab, or Alt+Tab, was pressed over an administrator's window; and the bar isn't told until it greets again |
 | Keep the pipe busy, or start the task | The helper doesn't answer the bar, or runs 10 s for nobody |
 | Make a pipe of that name first | The bar looks at which file its owner runs, and says nothing to it; the helper doesn't start with the name taken |
 | Change the program it runs, or its task | Both are the administrators', who may be the only ones to write in them. No variable is in the task's path, and libraries are loaded from System32 only |

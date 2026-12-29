@@ -1468,6 +1468,9 @@ Ook beheerdersvensters besturen
 The Windows key works over them too. Windows asks you once.
 De Windows-toets werkt ook erop. Windows vraagt één keer om toestemming.
 
+It is from an older version. Turn it on again for Alt+Tab and Win+Tab.
+Het is van een oudere versie. Zet het opnieuw aan voor Alt+Tab en Win+Tab.
+
 It no longer answers. Turn it on again.
 Het reageert niet meer. Zet het opnieuw aan.
 

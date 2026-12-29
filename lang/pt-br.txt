@@ -1468,6 +1468,9 @@ Controlar também as janelas de administrador
 The Windows key works over them too. Windows asks you once.
 A tecla Windows também funciona sobre elas. O Windows pede permissão uma vez.
 
+It is from an older version. Turn it on again for Alt+Tab and Win+Tab.
+É de uma versão anterior. Ative de novo para Alt+Tab e Win+Tab.
+
 It no longer answers. Turn it on again.
 Parou de responder. Ative de novo.
 

@@ -1468,6 +1468,9 @@ Control administrator windows too
 The Windows key works over them too. Windows asks you once.
 Windows 键同样适用于它们。Windows 会询问你一次。
 
+It is from an older version. Turn it on again for Alt+Tab and Win+Tab.
+它来自旧版本。请重新打开以使用 Alt+Tab 和 Win+Tab。
+
 It no longer answers. Turn it on again.
 已无响应。请重新开启。
 

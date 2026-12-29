@@ -1482,6 +1482,7 @@ fn key_pressed(action: Action) {
         Action::Volume(steps) => unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_VOLUME_KEY, WPARAM(steps as isize as usize), LPARAM(0)) },
         Action::Notes => post(WM_NOTES_KEY),
         Action::View => post(WM_VIEW),
+        Action::Tab { back } => keys::tabbed(back),
         Action::Quick => unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_NOTES_KEY, WPARAM(1), LPARAM(0)) },
     }
 }
@@ -1843,7 +1844,7 @@ fn dismiss(bars: &mut [Bar], opened: &mut Option<(HWND, HWND)>) -> Result<()> {
 
 /// The keys the bar wants for itself, with these options.
 fn wants(chosen: &Settings) -> Wants {
-    Wants { start: own_start(chosen) && (chosen.start_key || is_flat(chosen)), numbers: true, notes: true, quick: true, view: chosen.win_tab == settings::WinTab::Lumbak }
+    Wants { start: own_start(chosen) && (chosen.start_key || is_flat(chosen)), numbers: true, notes: true, quick: true, view: chosen.win_tab == settings::WinTab::Lumbak, tabs: false }
 }
 
 /// Whether Start is ours, whatever opens it.

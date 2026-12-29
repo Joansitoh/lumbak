@@ -1468,6 +1468,9 @@ Control administrator windows too
 The Windows key works over them too. Windows asks you once.
 Windows 키가 관리자 창 위에서도 작동해요. Windows가 한 번 물어봐요.
 
+It is from an older version. Turn it on again for Alt+Tab and Win+Tab.
+이전 버전입니다. Alt+Tab과 Win+Tab을 사용하려면 다시 켜세요.
+
 It no longer answers. Turn it on again.
 응답하지 않아요. 다시 켜세요.
 
