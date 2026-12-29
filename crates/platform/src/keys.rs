@@ -13,6 +13,7 @@
 
 use crate::wins::SENT;
 use lumbak_core::keys::{Action, Event, Keys, Wants};
+use lumbak_core::rolled::{Answer as First, OVERLAP, Rolled};
 use lumbak_core::switch::{ALT, Answer, Ask, NOTHING, Switch, TAB, Takes};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::SeqCst};
@@ -27,7 +28,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     MAPVK_VK_TO_CHAR, MOD_ALT, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, MapVirtualKeyExW, RegisterHotKey, SendInput, SetFocus, UnregisterHotKey, VIRTUAL_KEY, VK_CONTROL, VK_DOWN, VK_LEFT, VK_LWIN, VK_RWIN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetMessageW, GetShellWindow, GetWindowThreadProcessId, HHOOK,
+    CallNextHookEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, KillTimer, GetMessageW, GetShellWindow, GetWindowThreadProcessId, HHOOK,
     KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLKHF_UP, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, RegisterClassExW, SetForegroundWindow, SetTimer,
     SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_APP, WM_HOTKEY, WM_QUIT, WM_SYSCOMMAND, WM_TIMER, WNDCLASSEXW, WS_EX_NOACTIVATE,
     WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
@@ -59,6 +60,23 @@ thread_local! {
     /// The hook thread's. A `Cell`, copied out and in: Windows may call the hook again from inside
     /// itself (`SendInput`), and nothing is borrowed when it does.
     static STATE: Cell<Option<(Keys, fn(Action))>> = const { Cell::new(None) };
+    /// The same: what is typed right after the Windows key, and the timer of the letter that waits.
+    static ROLLED: Cell<Rolled> = const { Cell::new(Rolled::new()) };
+    static WAITS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// The letter that was typed over the Windows key (0: none): the Start that opens asks for it.
+// ponytail: over an administrator's window it is the helper that hears it, and the letter stays there. A number of its own to the bar, if missed.
+static TYPED: AtomicU32 = AtomicU32::new(0);
+/// What a letter that waited is typed again with: it is the user's, and `Rolled` has heard it.
+const AGAIN: usize = SENT ^ 1;
+
+/// The first letter of what is typed in a Start that has just been asked for, once: it goes to whoever has the keyboard now.
+pub fn type_first() {
+    let vk = TYPED.swap(0, SeqCst);
+    if vk != 0 {
+        send([(vk, false), (vk, true)]);
+    }
 }
 
 /// Takes the keys `wants` names, in place of what an earlier call took. With none, no hook is put in.
@@ -121,6 +139,10 @@ fn pump(mut h: HHOOK) {
         // to 30 s after a drop; Windows tells nobody. (But Alt+Tab, which then comes as a hot key, and puts it back.)
         SetTimer(None, 0, REHOOK_MS, None);
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+            if m.message == WM_TIMER && m.wParam.0 == WAITS.get() {
+                again(None);
+                continue;
+            }
             if matches!(m.message, WM_TIMER | WM_HOTKEY | THEIRS)
                 && let Ok(new) = hook()
             {
@@ -158,6 +180,30 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     if let Some(taken) = switch_key(e, &next) {
         return taken;
     }
+    if !e.ours && k.dwExtraInfo != AGAIN && keys.wants().start {
+        let mut rolled = ROLLED.get();
+        let first = rolled.key(e, down);
+        ROLLED.set(rolled);
+        match first {
+            First::Pass => {}
+            First::Swallow => return LRESULT(1),
+            First::Wait => {
+                WAITS.set(unsafe { SetTimer(None, 0, OVERLAP, None) });
+                return LRESULT(1);
+            }
+            First::After(vk) => {
+                again(Some(vk));
+                // (This same hook was called for it.)
+                if let Some((now, _)) = STATE.get() {
+                    keys = now;
+                }
+            }
+            First::Typed(vk) => {
+                rested();
+                TYPED.store(vk, SeqCst);
+            }
+        }
+    }
     keys.takes_volume(VOLUME.load(SeqCst));
     let v = keys.key(e, down);
     STATE.set(Some((keys, on_action)));
@@ -178,6 +224,27 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         STATE.set(Some((keys, on_action)));
     }
     r
+}
+
+/// Nothing waits any more.
+fn rested() {
+    let timer = WAITS.replace(0);
+    if timer != 0 {
+        _ = unsafe { KillTimer(None, timer) };
+    }
+}
+
+/// The letter that waited was a shortcut's: its press is typed again. (None: the one whose moment is over.)
+fn again(vk: Option<u32>) {
+    rested();
+    let mut rolled = ROLLED.get();
+    let vk = vk.or_else(|| rolled.late());
+    ROLLED.set(rolled);
+    if let Some(vk) = vk {
+        let mut press = input(VIRTUAL_KEY(vk as u16), false);
+        press.Anonymous.ki.dwExtraInfo = AGAIN;
+        unsafe { SendInput(&[press], size_of::<INPUT>() as i32) };
+    }
 }
 
 /// Whether Windows has `vk` down. It is told of a key only after the hook, so inside it this is how

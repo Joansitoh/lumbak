@@ -122,10 +122,12 @@ pub(crate) const DAMPING: f32 = 0.82;
 /// 1/ω in seconds (see `lumbak_core::spring`), not the time of a swing.
 pub(crate) const PERIOD: f32 = 0.055;
 /// How much less a swing takes when things move lightly, and what a glass that changes there does ([`Glass::turn`]): the ms in which
-/// what it was goes and what it is comes, and the px it comes from.
+/// it is there, how much of it is seen at once (a click is answered in the next frame), the px it comes from, and the ms in which it goes.
 const QUICKER: f32 = 0.55;
-const TURNS: (i64, i64) = (50, 150);
-const FROM: f32 = 10.0;
+const TURNS: i64 = 130;
+const AT_ONCE: f32 = 0.35;
+const FROM: f32 = 8.0;
+const GOES: u32 = 80;
 /// The two of a glass that grows.
 const GROWS: (f32, f32) = (0.78, 1.0 / 15.0);
 
@@ -203,7 +205,7 @@ impl Swing {
             // (From wherever it is, and over when it is said: a spring has the compositor draw for a good while after it is seen to stop.)
             let way = comp.CreateScalarKeyFrameAnimation()?;
             way.InsertKeyFrameWithEasingFunction(1.0, end * times, &soft(comp)?)?;
-            way.SetDuration(TimeSpan { Duration: TURNS.1 * 10_000 })?;
+            way.SetDuration(TimeSpan { Duration: TURNS * 10_000 })?;
             if !self.wait.is_zero() {
                 way.SetDelayTime((self.wait / 3).into())?;
             }
@@ -231,7 +233,7 @@ pub(crate) fn sprung(comp: &Compositor, from: Option<f32>, to: f32, (damping, pe
             way.InsertKeyFrame(0.0, from)?;
         }
         way.InsertKeyFrameWithEasingFunction(1.0, to, &soft(comp)?)?;
-        way.SetDuration(TimeSpan { Duration: TURNS.1 * 10_000 })?;
+        way.SetDuration(TimeSpan { Duration: TURNS * 10_000 })?;
         return way.cast();
     }
     let number = |v: f32| PropertyValue::CreateSingle(v)?.cast::<IReference<f32>>();
@@ -582,10 +584,10 @@ impl Glass {
         was > 0.0 && to > 0.0 && (to > 1.5 * was || was > 1.5 * to)
     }
 
-    /// Goes, and is there whole as `to`, a little nearer its bar and on its way: what is behind it is blurred in one size and not in
-    /// one for each frame. The compositor does it all.
+    /// It is there whole as `to`, a little nearer its bar and on its way, and fades in: what is behind it is blurred in one size and
+    /// not in one for each frame. The compositor does it all.
     fn turn(&self, to: Shape) -> Result<()> {
-        let (goes, comes) = (TURNS.0 * 10_000, TURNS.1 * 10_000);
+        let comes = TURNS * 10_000;
         let grows = self.moves.borrow()[if self.edge.stands() { 2 } else { 3 }].value(Instant::now()) < if self.edge.stands() { to.w } else { to.h };
         let by = if grows { FROM * self.scale } else { 0.0 };
         let from = match self.edge {
@@ -599,16 +601,15 @@ impl Glass {
             let way = self.comp.CreateScalarKeyFrameAnimation()?;
             way.InsertKeyFrame(0.0, start)?;
             way.InsertKeyFrameWithEasingFunction(1.0, end, &ease)?;
-            way.SetDelayTime(TimeSpan { Duration: goes })?;
             way.SetDuration(TimeSpan { Duration: if start == end { 10_000 } else { comes } })?;
             self.props.StartAnimation(&HSTRING::from(name), &way)?;
             self.moves.borrow_mut()[i] = Motion::rest(end);
         }
         if !self.out.get() {
             let seen = self.comp.CreateScalarKeyFrameAnimation()?;
-            seen.InsertKeyFrame(goes as f32 / (goes + comes) as f32, 0.0)?;
-            seen.InsertKeyFrame(1.0, 1.0)?;
-            seen.SetDuration(TimeSpan { Duration: goes + comes })?;
+            seen.InsertKeyFrame(0.0, AT_ONCE)?;
+            seen.InsertKeyFrameWithEasingFunction(1.0, 1.0, &ease)?;
+            seen.SetDuration(TimeSpan { Duration: comes })?;
             self.body.StartAnimation(h!("Opacity"), &seen)?;
         }
         self.tell_lens();
@@ -702,7 +703,7 @@ impl Glass {
         self.out.set(opacity == 0.0);
         let fade = self.comp.CreateScalarKeyFrameAnimation()?;
         fade.InsertKeyFrame(1.0, opacity)?;
-        fade.SetDuration(TimeSpan { Duration: 1_400_000 })?;
+        fade.SetDuration(TimeSpan { Duration: if crate::light() { 800_000 } else { 1_400_000 } })?;
         self.body.StartAnimation(h!("Opacity"), &fade)?;
         self.tell_lens();
         Ok(())
@@ -712,6 +713,9 @@ impl Glass {
     /// be gone in a cut. Keep it half a second.
     pub fn sink(&self, to: Shape) -> Result<()> {
         self.out.set(true);
+        if crate::light() {
+            return self.goes_after(0.0, GOES);
+        }
         self.go(to)?;
         self.goes_after(0.35, 240)
     }
@@ -721,6 +725,9 @@ impl Glass {
     pub fn pack(&self, to: Shape) -> Result<()> {
         if self.out.replace(true) {
             return Ok(());
+        }
+        if crate::light() {
+            return self.goes_after(0.0, GOES);
         }
         self.go_as(to, Swing::slow(PACK))?;
         self.goes_after(0.7, PACKS)

@@ -5,6 +5,12 @@
 mod pack;
 
 fn main() {
+    // The builds for trying the program carry what is made up for it (`--fake-…`); the one that ships, the only one made for
+    // size, doesn't.
+    println!("cargo:rustc-check-cfg=cfg(trials)");
+    if std::env::var("OPT_LEVEL").is_ok_and(|level| level != "z") {
+        println!("cargo:rustc-cfg=trials");
+    }
     tongues();
     // Which commit this build is of and when that was made, for the settings to say: whoever tries each build
     // has to know which one is running.

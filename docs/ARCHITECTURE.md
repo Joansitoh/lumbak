@@ -1093,10 +1093,14 @@ options with the user's own words or names in them (accounts, mailboxes, vaults,
 user's folder is `%USERPROFILE%` wherever it is. What is pinned isn't in it. The user says where it is saved; then its folder and
 GitHub's page for a new issue open, and they take it there or not: lumbak sends nothing.
 
+What is made up for trying the program (`--fake-…`) is only in the builds not made for size (`cfg(trials)`, `app/build.rs`): the one that ships
+leaves it out, 230 KB, and refuses those words.
+
 *Moving lightly* (`light_motion`; `move_lightly` in `crates/compose/src/window.rs`): a `Glass` that changes to another thing (half as
-thick again, or less) goes out in 50 ms, is as it will be at once and comes in in 150, from 10 px nearer the bar. So what is behind it is
-blurred in one size and not in one for each frame. Other springs don't swing and take half; `idles()` is what asks whether something may
-move by itself.
+thick again, or less) is as it will be at once, a third seen already, and comes in in 130 ms from 8 px nearer the bar; what goes fades in 80,
+where it is. So what is behind it is blurred in one size and not in one for each frame. Other springs don't swing and take half; `idles()` is
+what asks whether something may move by itself. At rest the pages in use are given back too (`platform::memory::rest`): Windows keeps them at
+hand for whoever needs them, and they are back in a moment.
 
 *A configuration in a file* (Settings > System; `crates/core/src/carry.rs`, `app/src/carry.rs`) is brought the same way. The file is the settings and what the user
 arranged of the state (its keys begin with `state_`), with the user's folder written as `%USERPROFILE%`. What belongs to an account or to one PC (`mail_`, `vault_`,
@@ -2240,6 +2244,10 @@ off, values jump.
 - Keys (Win key, Win+number, Alt+Tab): a low-level hook on its own thread that only runs small tested state machines. If the hook
   is slow Windows removes it silently, so nothing else may run there, and the thread goes before the others when the processor is full.
   Alt+Tab is a hot key of the same thread as well, for when the hook isn't called.
+- Win and a letter at once (`core::rolled`): who types fast presses the letter before letting Win go, and to Windows that is a shortcut.
+  A letter within 150 ms of Win waits: Win let go within 60 ms of it and it was typing, so Start opens and the letter is typed into it;
+  held for longer it was the shortcut, and it goes to Windows as such. L never waits. What is typed while Start is painted waits for
+  the window, which has the keyboard before it is painted.
 - What is dragged onto the bar: an OLE drop target on the input window (`platform::drops`), which only leaves word.
 
 ## The loop
@@ -2311,7 +2319,7 @@ table with the reason. Measured on the release build, on the owner's PC (240 Hz,
 
 | | Budget | v1 today | A bar built this way | Checked |
 |---|---|---|---|---|
-| Program file | ≤ 8 MB, 0.7 of them the typeface | 45 MB | 3.3 MB | now |
+| Program file | ≤ 8 MB, 0.35 of them the typeface | 45 MB | 3.3 MB | now |
 | Crates in `Cargo.lock` | ≤ 40 | 538 | 44 | now |
 | Build after a one-line change (dev) | ≤ 10 s | 4-14 min (25 s live) | "seconds" | now |
 | Clean build (dev) | ≤ 90 s | — | — | by hand |

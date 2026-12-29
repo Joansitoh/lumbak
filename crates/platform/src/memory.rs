@@ -1,6 +1,8 @@
 //! What the program no longer uses goes back to Windows. A heap keeps what is freed for whoever asks next, which after a menu full of
 //! icons is nobody for hours.
 use windows::Win32::Foundation::HANDLE;
+use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
+use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::Win32::System::Memory::{GetProcessHeaps, HEAP_FLAGS, HEAP_INFORMATION_CLASS, HEAP_SUMMARY, HeapCompact, HeapSetInformation, HeapSummary};
 
 /// `HeapOptimizeResources`, of Windows 8.1 on, and what it is asked with (`HEAP_OPTIMIZE_RESOURCES_INFORMATION`): its version and no flags.
@@ -30,6 +32,12 @@ pub fn heaps_have() -> (f32, f32) {
         _ = unsafe { HeapSummary(heap, 0, &mut s) };
         (used + mb(s.cbAllocated), given + mb(s.cbCommitted))
     })
+}
+
+/// What is held and not used now is Windows' to give to others, all of ours; what is asked for again is there in a moment. For when
+/// nothing is open, and not each time.
+pub fn rest() {
+    _ = unsafe { K32EmptyWorkingSet(GetCurrentProcess()) };
 }
 
 #[cfg(test)]

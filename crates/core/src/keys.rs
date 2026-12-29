@@ -16,7 +16,7 @@ use crate::switch::TAB;
 /// Which keys are the bar's. The others are Windows', as always.
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub struct Wants {
-    /// The Windows key alone.
+    /// The Windows key alone; and Win+S and Win+Q, Windows' search.
     pub start: bool,
     /// Win+1 to Win+0.
     pub numbers: bool,
@@ -102,7 +102,7 @@ pub struct Keys {
     win: [bool; 2],
     hold: Hold,
     /// The numbers we swallowed and are still down, with the time of their last press or repeat.
-    taken: [Option<u32>; 13],
+    taken: [Option<u32>; 15],
     /// The keys of the volume are ours now; and those of them whose press was.
     volume: bool,
     turning: [bool; 3],
@@ -179,6 +179,8 @@ impl Keys {
             N => Some(NOTES),
             A => Some(QUICK),
             TAB => Some(VIEW),
+            S => Some(SEARCHES[0]),
+            Q => Some(SEARCHES[1]),
             _ => None,
         }) {
             let last = self.taken[n].take();
@@ -194,12 +196,14 @@ impl Keys {
                     NOTES => self.wants.notes,
                     QUICK => self.wants.quick,
                     VIEW => self.wants.view,
+                    _ if SEARCHES.contains(&n) => self.wants.start,
                     _ => self.wants.numbers,
                 };
                 let action = match n {
                     NOTES => Action::Notes,
                     QUICK => Action::Quick,
                     VIEW => Action::View,
+                    _ if SEARCHES.contains(&n) => Action::Start,
                     _ => Action::Button(n),
                 };
                 let [shift, ctrl, alt] = MODIFIERS.map(&down);
@@ -249,6 +253,10 @@ const A: u32 = 0x41;
 const QUICK: usize = 11;
 /// And for the task view.
 const VIEW: usize = 12;
+/// And for the search, by its two keys.
+const S: u32 = 0x53;
+const Q: u32 = 0x51;
+const SEARCHES: [usize; 2] = [13, 14];
 
 /// The keys of the volume, and what each does.
 const VOLUME: [(u32, i8); 3] = [(0xAD, 0), (0xAE, -1), (0xAF, 1)];
@@ -271,7 +279,7 @@ mod tests {
     const CTRL: u32 = 0xA2;
     const ONE: u32 = 0x31;
     const E: u32 = 0x45;
-    const ALL: [u32; 8] = [LWIN, RWIN, CTRL, ONE, E, N, A, TAB];
+    const ALL: [u32; 9] = [LWIN, RWIN, CTRL, ONE, E, N, A, TAB, S];
     const BOTH: Wants = Wants { start: true, numbers: true, notes: false, quick: false, view: false, tabs: false };
     const ALT: u32 = 0x12;
 
@@ -292,11 +300,11 @@ mod tests {
         keys: Keys,
         time: u32,
         /// Down under the fingers.
-        pressed: u8,
+        pressed: u16,
         /// Down for Windows.
-        seen: u8,
+        seen: u16,
         /// Went down swallowed.
-        hidden: u8,
+        hidden: u16,
         /// Windows has seen Win go down and nothing since: its release would open its Start.
         lone: bool,
         /// The machine has been told of a Win press and of no other since.
@@ -307,7 +315,7 @@ mod tests {
         leaked: bool,
     }
 
-    fn bit(vk: u32) -> u8 {
+    fn bit(vk: u32) -> u16 {
         ALL.iter().position(|&k| k == vk).map_or(0, |i| 1 << i)
     }
 
@@ -352,12 +360,12 @@ mod tests {
                     self.hidden |= bit(vk);
                 }
             }
-            assert!(!v.swallow || v.send.is_some() || [ONE, N, A, TAB].contains(&vk), "only numbers, N, A and Tab are swallowed whole");
+            assert!(!v.swallow || v.send.is_some() || [ONE, N, A, TAB, S].contains(&vk), "only numbers, N, A, Tab and the search's are swallowed whole");
             assert!(v.send.is_none() || (v.swallow && up), "keys are typed only in place of a release");
             if v.send.is_none() {
                 assert_eq!(v.swallow, self.hidden & bit(vk) != 0, "it goes where its press went");
             }
-            if v.action == Some(Action::Start) {
+            if v.action == Some(Action::Start) && up {
                 assert!(self.tap, "Start without a tap");
                 self.tap = false;
             }
@@ -425,6 +433,7 @@ mod tests {
         }
         go(World::new(BOTH), &ALL[..7], 6);
         go(World::new(Wants { view: true, ..BOTH }), &[LWIN, CTRL, E, TAB], 6);
+        go(World::new(BOTH), &[LWIN, CTRL, E, S], 6);
     }
 
     /// Once however long it is held, and never with Ctrl or Win: those are Windows'.
@@ -534,6 +543,9 @@ mod tests {
         assert_eq!(play(BOTH, &n), []);
         assert_eq!(play(Wants { notes: true, ..BOTH }, &n), [Notes]);
         assert_eq!(play(Wants { notes: true, numbers: false, ..BOTH }, &one), []);
+        // Windows' search is our Start, if that is ours.
+        let s = [Down(LWIN), Down(S), Down(S), Up(S), Up(LWIN)];
+        assert_eq!((play(BOTH, &s), play(Wants { start: false, ..BOTH }, &s)), (vec![Start], vec![]));
         // The same for Win+A, each by its own option.
         let a = [Down(LWIN), Down(A), Down(A), Up(A), Up(LWIN)];
         assert_eq!(play(Wants { notes: true, ..BOTH }, &a), []);

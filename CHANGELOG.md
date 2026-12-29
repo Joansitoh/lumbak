@@ -7,12 +7,15 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### New
 
-- Performance mode, in Settings › Performance: short and simple animations. Panels fade in whole instead of growing, and nothing moves by itself.
+- Performance mode, in Settings › Performance: short and simple animations. Panels fade in whole and at once instead of growing, nothing moves by itself, and at rest lumbak gives back to Windows the memory it isn't using.
 - Create a report for GitHub, in Settings › System: a text file with what failed, your PC and your options. It has no accounts nor pinned apps, you can read it first, and it is you who sends it.
 - In the Windows 10, 8.1, 7 and Vista looks, new notifications come as they did there: Windows 10's box by the clock, 8.1's in the top corner, and the balloons of 7 and Vista. Windows' own are hidden meanwhile.
 
 ### Improved
 
+- The Start menu opens sooner, most of all the first time, and has the keyboard from the first moment.
+- Win+S and Win+Q open lumbak's Start to search, when the Windows key opens it.
+- A smaller program file.
 - The panel of the AI usage goes by pages when it would be too tall.
 - Lumbi has a pointer of its own, an arrow in your accent colour with Lumbi beside it. Yours stays where you have it: it is only borrowed for the instant of a click.
 - The small screens of the settings and of the welcome keep still, each with a soft light of your accent colour in another place.
@@ -21,6 +24,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Fixed
 
+- Press the Windows key and type at once, as fast as you like: lumbak's Start opens with all you typed, never Windows' own.
 - A fault that could make the bar go away and come back, or end with an error, as you moved over it or opened its panels. If something does fail, its log now says what was open.
 - Alt+Tab and Win+Tab over a game or program run as administrator, with control of administrator windows turned on: they are lumbak's there too. If you had it on already, turn it on again once in Settings, System.
 - If Windows' own Alt+Tab ever comes in place of lumbak's, lumbak asks for the keys again at once.

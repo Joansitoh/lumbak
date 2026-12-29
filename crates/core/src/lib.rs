@@ -56,6 +56,7 @@ pub mod played;
 pub mod quick;
 pub mod report;
 pub mod resume;
+pub mod rolled;
 pub mod route;
 pub mod search;
 pub mod settings;

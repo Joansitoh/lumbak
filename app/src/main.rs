@@ -1962,6 +1962,17 @@ fn start_menu(bar: &mut Bar, engine: &Engine, painter: &Painter, start: &mut Sta
     if bar.start_in_pill() { home(bar, engine, painter, start, pins, mind, icons) } else { bar.start(engine, painter, start, &pins.start_buttons()) }
 }
 
+/// The keyboard is that window's.
+fn keyboard(h: HWND) {
+    unsafe {
+        _ = SetForegroundWindow(h);
+        _ = SetFocus(Some(h));
+        if GetForegroundWindow() != h {
+            keys::insist(h);
+        }
+    }
+}
+
 /// The Start menu was asked for on bar `i`: whatever is out on any goes, for it to open (true); or, open there
 /// already, it goes itself. (`WM_KEYBOARD` gives it the keyboard.)
 fn start_asked(bars: &mut [Bar], i: usize, opened: &mut Option<(HWND, HWND)>) -> Result<bool> {
@@ -2184,9 +2195,16 @@ fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let has = |flag: &str| args.iter().any(|a| a == flag);
     let after = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1));
-    let alive = has("--fake-lumbi-alive");
-    let (job, converses) = (has("--fake-lumbi-job"), has("--fake-lumbi-live"));
-    let demo = has("--fake-lumbi") || alive || job || converses;
+    // What is made up for trying the program isn't in the one that ships (`build.rs`), and a constant is what leaves it out.
+    macro_rules! fake { ($flag:literal) => { cfg!(trials) && has($flag) } }
+    macro_rules! faked { ($flag:literal) => { if cfg!(trials) { after($flag) } else { None } } }
+    if !cfg!(trials) && args.iter().any(|a| a.starts_with("--fake-")) {
+        eprintln!("lumbak: what is made up is only in the builds for trying it (cargo build --profile quick)");
+        return Ok(());
+    }
+    let alive = fake!("--fake-lumbi-alive");
+    let (job, converses) = (fake!("--fake-lumbi-job"), fake!("--fake-lumbi-live"));
+    let demo = fake!("--fake-lumbi") || alive || job || converses;
     if demo && after("--data").is_none_or(|p| p.starts_with("--") || p.is_empty()) {
         eprintln!("--fake-lumbi needs a --data folder");
         return Ok(());
@@ -2200,7 +2218,7 @@ fn run() -> Result<()> {
         taskbar::restore(&data);
         return Ok(());
     }
-    if let Some(folder) = after("--fake-update") {
+    if let Some(folder) = faked!("--fake-update") {
         // (The channel of the settings only when they are a trial's: the user's are not looked at.)
         let channel = if has("--data") { Settings::load(&data).update_channel } else { settings::Channel::default() };
         std::process::exit(!update::rehearse(std::path::Path::new(folder), channel) as i32);
@@ -2208,15 +2226,15 @@ fn run() -> Result<()> {
     // (A made-up run is a trial: nothing real is reached.)
     let (take, trial) = (has("--take"), has("--trial") || args.iter().any(|a| a.starts_with("--fake-")));
     let no_data = after("--data").is_none_or(|path| path.is_empty() || path.starts_with("--"));
-    if has("--fake-moved") && no_data {
+    if fake!("--fake-moved") && no_data {
         eprintln!("--fake-moved needs a --data folder: that it was seen is written down");
         return Ok(());
     }
-    if has("--fake-welcome") && no_data {
+    if fake!("--fake-welcome") && no_data {
         eprintln!("--fake-welcome needs a --data folder: what is chosen in the tour is written down");
         return Ok(());
     }
-    own::begin(has("--fake-own"));
+    own::begin(fake!("--fake-own"));
     // Alt+Tab is taken only by the copy that is the taskbar, and never by a trial, whatever the settings say.
     let real = take && !trial;
     // The copy installed as the taskbar: one somewhere else, with data of its own, or built for trying, is not it. Only that one
@@ -2267,20 +2285,23 @@ fn run() -> Result<()> {
     let mut start = Start::new(data.clone(), [|| post(WM_START_READ), || post(WM_START_ICON)], has("--timing"));
     let mut apps = Apps::default();
     let mut pins = State::load(&data);
-    if (has("--fake-arrange") || has("--fake-drop") || has("--fake-icons") || has("--fake-monitors")) && pins.pins.is_empty() {
+    if (fake!("--fake-arrange") || fake!("--fake-drop") || fake!("--fake-icons") || fake!("--fake-monitors")) && pins.pins.is_empty() {
         pins.pins = made_up_pins();
     }
     // (On a folder with no pins, some that every Windows has: only in the menu, not on the bar.)
-    if (has("--fake-start") || has("--fake-start-options") || has("--fake-blocks")) && pins.start_pins().is_empty() {
+    if (fake!("--fake-start") || fake!("--fake-start-options") || fake!("--fake-blocks")) && pins.start_pins().is_empty() {
         pins.start = Some(made_up_pins());
     }
-    if has("--fake-folders") {
+    if fake!("--fake-folders") {
         pins = State { pins: made_up_pins(), ..State::default() };
     }
+    // What Start's pins are called, known by the time it first opens: the shell takes a while to say.
+    let named = pins.start_pins();
+    std::thread::spawn(move || named.iter().for_each(|app| _ = wins::name(app, None)));
     bar::flyout::UNFOLDED.store(pins.tiles_unfolded, Relaxed);
     bar::joined::FOLDED.store(pins.calendar_folded, Relaxed);
     // The welcome tour comes by itself only where lumbak is the taskbar: never in a trial, nor beside Windows' own.
-    let tour = has("--fake-welcome") || real && pins.wants_tour(Settings::are_there(&data));
+    let tour = fake!("--fake-welcome") || real && pins.wants_tour(Settings::are_there(&data));
     // And before it what to bring from the old lumbak, if there was one: at every start until it is answered. Only the installed one asks,
     // for the old settings are deleted with the answer.
     // What the settings file says. ponytail: only what their sheet offers is read (the glass, the
@@ -2296,9 +2317,9 @@ fn run() -> Result<()> {
     if let Some(undone) = undone {
         proof::tell(undone, trial);
     }
-    let old = if has("--fake-moved") { Some((Old::default(), bar::moved::made_up())) } else if placed && !pins.moved { found(&chosen) } else { None };
+    let old = if fake!("--fake-moved") { Some((Old::default(), bar::moved::made_up())) } else if placed && !pins.moved { found(&chosen) } else { None };
     // What is new, to who had another version before: to who is new here, or comes from the old lumbak, all of it is.
-    let mut news = has("--fake-news") || placed && !tour && old.is_none() && !bar::latest::seen(&pins.news_seen);
+    let mut news = fake!("--fake-news") || placed && !tour && old.is_none() && !bar::latest::seen(&pins.news_seen);
     if tour || old.is_some() {
         pins.news_seen = bar::latest::edition().into(); // (written with their own answer)
     }
@@ -2309,18 +2330,18 @@ fn run() -> Result<()> {
     if placed {
         with_windows(chosen.start_with_windows);
     }
-    let side = has("--fake-side");
-    let too_wide = side || has("--fake-overflow");
+    let side = fake!("--fake-side");
+    let too_wide = side || fake!("--fake-overflow");
     if too_wide {
         overflow::begin(&mut chosen, side);
     }
-    if has("--fake-calls") {
+    if fake!("--fake-calls") {
         fake_calls::begin();
     }
     // (A trial with no folder of its own draws and writes nothing.)
-    bar::own_icons::begin(&mut pins, &chosen, (trial && has("--data")).then_some(&*data), has("--fake-icons"));
+    bar::own_icons::begin(&mut pins, &chosen, (trial && has("--data")).then_some(&*data), fake!("--fake-icons"));
     start.look_in(&chosen.search);
-    let fake_switch = has("--fake-switch");
+    let fake_switch = fake!("--fake-switch");
     let fake_run = [("--fake-switch-docked", fake_switch::Run::Docked), ("--fake-switch-carousel", fake_switch::Run::Carousel), ("--fake-switch-pace", fake_switch::Run::Pace), ("--fake-switch-options", fake_switch::Run::Options)].into_iter().find(|(flag, _)| has(flag)).map(|(_, run)| run);
     if (fake_switch || fake_run.is_some()) && chosen.alt_tab == settings::AltTab::Windows {
         chosen.alt_tab = settings::AltTab::Pictures;
@@ -2355,7 +2376,7 @@ fn run() -> Result<()> {
     desk::begin(mind.todo_in.clone());
     plan::begin(mind.todo_in.clone());
     plan::with(|plan| plan.todo = mind.todo.things.clone());
-    if has("--fake-blocks") {
+    if fake!("--fake-blocks") {
         mind.todo = Todo::default();
         blocks::THINGS.iter().for_each(|text| _ = mind.todo.add(text));
     }
@@ -2363,7 +2384,7 @@ fn run() -> Result<()> {
     let mut heard = None::<status::Sound>;
     let mut bars = build(&engine, &painter, &sound, lift, &chosen, &mut icons, &mut apps, &pins, &time, &pill::face(&mind.state, Instant::now()), None, Vec::new())?;
     mark("the bars built");
-    if let (true, Some(bar)) = (has("--fake-tray") || side, bars.first()) {
+    if let (true, Some(bar)) = (fake!("--fake-tray") || side, bars.first()) {
         signs::fake(bar.screen.input());
     }
     // The tray's icons as shown.
@@ -2371,16 +2392,16 @@ fn run() -> Result<()> {
     switcher.prepare(&chosen, &apps.all, &bars, &mut icons);
     icons.fetch(icons_came);
     mark("the tray's signs, the switcher ready, icons asked for");
-    let (songs, previews, player_plays) = (has("--fake-songs"), has("--fake-previews"), has("--fake-player") || has("--fake-float"));
-    let flyouts_play = has("--fake-flyouts");
-    let (messages_play, stacks_play) = (has("--fake-messages"), has("--fake-stacks"));
-    let (pill_play, resume_play) = (has("--fake-pill") || has("--fake-note-pace") || messages_play || stacks_play || has("--fake-fullscreen-notice"), has("--fake-resume"));
-    let (admin_play, update_play) = (has("--fake-admin"), has("--fake-new-version"));
-    let fake = has("--fake-notes") || songs || flyouts_play || player_plays || pill_play || resume_play || admin_play;
-    let accents_play = has("--fake-accent");
-    let blocks_play = has("--fake-blocks");
-    let joined_play = has("--fake-joined");
-    let made_up = joined_play || has("--fake-quick") || flyouts_play || accents_play || side || blocks_play || update_play;
+    let (songs, previews, player_plays) = (fake!("--fake-songs"), fake!("--fake-previews"), fake!("--fake-player") || fake!("--fake-float"));
+    let flyouts_play = fake!("--fake-flyouts");
+    let (messages_play, stacks_play) = (fake!("--fake-messages"), fake!("--fake-stacks"));
+    let (pill_play, resume_play) = (fake!("--fake-pill") || fake!("--fake-note-pace") || messages_play || stacks_play || fake!("--fake-fullscreen-notice"), fake!("--fake-resume"));
+    let (admin_play, update_play) = (fake!("--fake-admin"), fake!("--fake-new-version"));
+    let fake = fake!("--fake-notes") || songs || flyouts_play || player_plays || pill_play || resume_play || admin_play;
+    let accents_play = fake!("--fake-accent");
+    let blocks_play = fake!("--fake-blocks");
+    let joined_play = fake!("--fake-joined");
+    let made_up = joined_play || fake!("--fake-quick") || flyouts_play || accents_play || side || blocks_play || update_play;
     // Whether Windows' banners were to be off when last looked at (see `hush`).
     let mut hushed = None;
     TRIAL.store(trial || stacks_play, Relaxed);
@@ -2389,7 +2410,7 @@ fn run() -> Result<()> {
     resume::saw(&apps.all);
     again.begin();
     _ = lyrics::KEPT.set(data.join("lyrics"));
-    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays || has("--fake-panels") { || {} } else if messages_play { fake_messages::begin } else if stacks_play { fake_stacks::begin } else if has("--fake-fullscreen-notice") { fake_full::begin } else if has("--fake-note-pace") { fake_pill::pace } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if admin_play { admin::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if has("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play || has("--fake-panels") { || {} } else { read_media }));
+    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays || fake!("--fake-panels") { || {} } else if messages_play { fake_messages::begin } else if stacks_play { fake_stacks::begin } else if fake!("--fake-fullscreen-notice") { fake_full::begin } else if fake!("--fake-note-pace") { fake_pill::pace } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if admin_play { admin::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if fake!("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play || fake!("--fake-panels") { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
     let mut shortcuts = shortcuts::Shortcuts::new(real);
     let mut turned = turned::Turned::new(trial);
@@ -2401,18 +2422,18 @@ fn run() -> Result<()> {
     if own_plans {
         lumbak_platform::ai::keeps_in(&data);
     }
-    let mut ais = ai::Ais::watch(&mut chosen, own_plans, has("--fake-ai"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_AI, WPARAM(step), LPARAM(0)) });
-    let mut mails = mail::Mail::watch(&mut chosen, own_plans, has("--fake-mail"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_MAIL, WPARAM(step), LPARAM(0)) });
+    let mut ais = ai::Ais::watch(&mut chosen, own_plans, fake!("--fake-ai"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_AI, WPARAM(step), LPARAM(0)) });
+    let mut mails = mail::Mail::watch(&mut chosen, own_plans, fake!("--fake-mail"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_MAIL, WPARAM(step), LPARAM(0)) });
     if own_plans {
         mails.remembers(&pins.mail_marks);
     }
     let mut mail_seen = mail_view::Seen::default();
-    let mut vaults: Box<dyn vault_view::Holds> = if has("--fake-vault") { Box::new(fake_vault::Fake::begin(after("--fake-vault").map_or("", |how| how))) } else { Box::new(vaults::Vaults::watch(Real::of(&args), &data, chosen.vault_lock, || post(WM_VAULT))) };
+    let mut vaults: Box<dyn vault_view::Holds> = if fake!("--fake-vault") { Box::new(fake_vault::Fake::begin(faked!("--fake-vault").map_or("", |how| how))) } else { Box::new(vaults::Vaults::watch(Real::of(&args), &data, chosen.vault_lock, || post(WM_VAULT))) };
     let mut vault_seen = vault_view::Seen::new(&pins.vault_make);
-    let mut devices = devices::Devices::watch(&mut chosen, own_plans, has("--fake-devices"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_DEVICES, WPARAM(step), LPARAM(0)) });
-    let mut talks = talk::Talks::watch(&mut chosen, &pins, own_plans, has("--fake-talk"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_TALK, WPARAM(step), LPARAM(0)) });
+    let mut devices = devices::Devices::watch(&mut chosen, own_plans, fake!("--fake-devices"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_DEVICES, WPARAM(step), LPARAM(0)) });
+    let mut talks = talk::Talks::watch(&mut chosen, &pins, own_plans, fake!("--fake-talk"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_TALK, WPARAM(step), LPARAM(0)) });
     let load_came = |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_LOAD, WPARAM(step), LPARAM(0)) };
-    let mut loads = if too_wide || blocks_play { load::Loads::made_up(load_came) } else { load::Loads::watch(&mut chosen, has("--fake-load"), load_came)? };
+    let mut loads = if too_wide || blocks_play { load::Loads::made_up(load_came) } else { load::Loads::watch(&mut chosen, fake!("--fake-load"), load_came)? };
     if let Err(e) = awake::watch(|| {
         vaults::windows();
         post(WM_AWAKE)
@@ -2484,7 +2505,7 @@ fn run() -> Result<()> {
         // The previews that are out are pictured again when this ends.
         let mut posing = 0;
         // The settings window, while it is open, and the page last looked at.
-        let (mut sheet, mut tab) = (None::<Sheet>, if has("--fake-own") { Sheet::PAGES - 1 } else if has("--fake-languages") || admin_play || update_play { Sheet::SYSTEM } else { after("--settings").and_then(|n| n.parse().ok()).filter(|n| *n < Sheet::PAGES).unwrap_or(0) });
+        let (mut sheet, mut tab) = (None::<Sheet>, if fake!("--fake-own") { Sheet::PAGES - 1 } else if fake!("--fake-languages") || admin_play || update_play { Sheet::SYSTEM } else { after("--settings").and_then(|n| n.parse().ok()).filter(|n| *n < Sheet::PAGES).unwrap_or(0) });
         // The welcome tour, while it is open; and where: on the main monitor, whose corner is the desktop's.
         let mut welcome = None::<Welcome>;
         let mut opener = opener::Opener::default();
@@ -2493,7 +2514,7 @@ fn run() -> Result<()> {
         let mut scene = None::<Scene>;
         if let (Some((old, lines)), Some(on)) = (old, main(&bars)) {
             Scene::open(&mut scene, &engine, &painter, old, Some(lines), on)?;
-            if has("--fake-moved") {
+            if fake!("--fake-moved") {
                 bar::moved::pretend();
             }
         } else if let (true, Some(on)) = (tour, main(&bars)) {
@@ -2506,7 +2527,7 @@ fn run() -> Result<()> {
             if has("--timing") {
                 eprintln!("welcome {:.1} ms", started.elapsed().as_secs_f64() * 1e3);
             }
-            if has("--fake-welcome") {
+            if fake!("--fake-welcome") {
                 bar::welcome_pretend();
             }
         }
@@ -2539,17 +2560,17 @@ fn run() -> Result<()> {
         // The app the menu showing is about, as it was when it was asked for.
         let mut about: Option<wins::Button> = None;
         // Asked for from outside (a shortcut, a trial).
-        if let (true, Some(bar)) = (has("--settings") || has("--fake-own") || has("--fake-languages") || admin_play || update_play, bars.first()) {
+        if let (true, Some(bar)) = (has("--settings") || fake!("--fake-own") || fake!("--fake-languages") || admin_play || update_play, bars.first()) {
             let started = Instant::now();
             Sheet::open(&mut sheet, &engine, &painter, &chosen, bar.screen.rect, tab)?;
             if has("--timing") {
                 eprintln!("settings {:.1} ms", started.elapsed().as_secs_f64() * 1e3);
             }
-            if let (true, Some(open), Some(first)) = (has("--fake-icons") && tab == Sheet::ICONS, &mut sheet, pins.pins.first()) {
+            if let (true, Some(open), Some(first)) = (fake!("--fake-icons") && tab == Sheet::ICONS, &mut sheet, pins.pins.first()) {
                 open.pick(&painter, &chosen, first)?;
             }
             let played = [("--fake-load", Widget::Load), ("--fake-ai", Widget::Ai), ("--fake-devices", Widget::Devices), ("--fake-talk", Widget::Talk)].into_iter().find(|(flag, _)| has(flag) && tab == Sheet::WIDGETS);
-            if let (true, Some(open)) = (has("--fake-quick") && tab == Sheet::CLOCK, &mut sheet) {
+            if let (true, Some(open)) = (fake!("--fake-quick") && tab == Sheet::CLOCK, &mut sheet) {
                 open.quick(&painter, &chosen)?;
             }
             if let (Some((_, widget)), Some(open)) = (played, &mut sheet) {
@@ -2557,7 +2578,7 @@ fn run() -> Result<()> {
             }
         }
         // (It doesn't take the keyboard, so nothing puts it away.)
-        let start_play = has("--fake-start") || has("--fake-start-options") || blocks_play;
+        let start_play = fake!("--fake-start") || fake!("--fake-start-options") || blocks_play;
         if let (true, Some(bar)) = (fake && !songs && !start_play && !pill_play && !resume_play && !admin_play, bars.first_mut().filter(|bar| !flyouts_play || !bar.flat())) {
             home(bar, &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
         }
@@ -2580,16 +2601,16 @@ fn run() -> Result<()> {
         if let Some(run) = fake_run {
             fake_switch::options(chosen.clone(), bars.iter().map(|b| b.screen.rect).collect(), run, switch_asked);
         }
-        if has("--fake-task-view") && trial && !bars.is_empty() {
+        if fake!("--fake-task-view") && trial && !bars.is_empty() {
             fake_task_view::begin(bars.iter().map(|b| (b.screen.input().0 as isize, b.screen.rect)).collect());
         }
-        if let (true, Some(bar)) = (has("--fake-windows"), bars.first()) {
+        if let (true, Some(bar)) = (fake!("--fake-windows"), bars.first()) {
             fake_windows::play(bar.screen.input());
         }
         if let (true, Some(bar)) = (previews, bars.first()) {
             fake_windows::previews(bar.screen.input());
         }
-        if let (true, Some(bar)) = (has("--fake-monitors"), bars.first()) {
+        if let (true, Some(bar)) = (fake!("--fake-monitors"), bars.first()) {
             fake_windows::monitors(bar.screen.input());
         }
         if start_play && !bars.is_empty() {
@@ -2602,42 +2623,42 @@ fn run() -> Result<()> {
                 let first = move || bar::start_pretend(HWND(bar as _), [|| post(WM_PLACES), || post(WM_START_RAISE)]);
                 if blocks_play {
                     blocks::pretend(bars[0].screen.input(), bars[0].screen.scale, has("--wide"));
-                } else if !bars[0].flat() && has("--fake-start-options") {
+                } else if !bars[0].flat() && fake!("--fake-start-options") {
                     pretend_start_options(chosen.start_menu);
                 } else if !bars[0].pretend_ten(first) {
                     pretend_start(bars[0].screen.input(), bars[0].start_in_pill(), first);
                 }
             }
         }
-        if let (true, Some(bar)) = (has("--fake-arrange"), bars.first()) {
+        if let (true, Some(bar)) = (fake!("--fake-arrange"), bars.first()) {
             hand::pretend(bar.screen.input());
         }
-        if let (true, Some(bar)) = (has("--fake-drop"), bars.first()) {
+        if let (true, Some(bar)) = (fake!("--fake-drop"), bars.first()) {
             drops::pretend(&bar.screen, has("--data").then(|| data.clone()));
         }
-        if let (true, true, Some(bar)) = (has("--fake-panels"), trial, bars.first()) {
-            hand::pace(bar.screen.input(), after("--fake-panels").and_then(|n| n.parse().ok()).unwrap_or(1));
+        if let (true, true, Some(bar)) = (fake!("--fake-panels"), trial, bars.first()) {
+            hand::pace(bar.screen.input(), faked!("--fake-panels").and_then(|n| n.parse().ok()).unwrap_or(1));
         }
         if update_play {
             update::pretend();
         }
-        if has("--fake-languages") {
+        if fake!("--fake-languages") {
             Sheet::pretend_languages();
         }
         if accents_play {
             accent::pretend();
         }
-        if has("--fake-icons") {
+        if fake!("--fake-icons") {
             bar::own_icons::pretend(pins.pins.clone());
         }
         match bars.first() {
-            Some(bar) if has("--fake-folders") => folders::pretend(bar.screen.input()),
+            Some(bar) if fake!("--fake-folders") => folders::pretend(bar.screen.input()),
             _ => {}
         }
-        if let (true, Some(bar)) = (has("--fake-tray"), bars.first()) {
+        if let (true, Some(bar)) = (fake!("--fake-tray"), bars.first()) {
             signs::pretend(bar.screen.input());
         }
-        if let (true, Some(bar)) = (has("--fake-flat"), bars.first().filter(|bar| bar.flat())) {
+        if let (true, Some(bar)) = (fake!("--fake-flat"), bars.first().filter(|bar| bar.flat())) {
             bar::flat::pretend(bar.screen.input(), bar.screen.edge, || post(WM_PLACES));
         }
         // The live pictures the pointer asked for (see `ask`), and the timer that waits to show them.
@@ -2674,7 +2695,7 @@ fn run() -> Result<()> {
         // What failed is made anew: everything, `afresh`. The bars that went and still have their strip; and when it failed.
         let (mut afresh, mut stale, mut failed) = (false, Vec::<isize>::new(), Vec::<Instant>::new());
         // (To see it: the bars are made again after a while, and that many times it fails.)
-        let mut fails = after("--fake-fail").and_then(|n| n.parse().ok()).unwrap_or(0);
+        let mut fails = faked!("--fake-fail").and_then(|n| n.parse().ok()).unwrap_or(0);
         if fails > 0 {
             settling = SetTimer(None, 0, 2000, None);
         }
@@ -2797,6 +2818,9 @@ fn run() -> Result<()> {
                     painter.rest();
                     let painted = begun.elapsed();
                     lumbak_platform::memory::give_back();
+                    if chosen.light_motion {
+                        lumbak_platform::memory::rest();
+                    }
                     if let Some(was) = was {
                         eprintln!("rest: heaps {was:.1?} MB used and given, then {:.1?}, in {:.1} and {:.1} ms", lumbak_platform::memory::heaps_have(), painted.as_secs_f64() * 1e3, (begun.elapsed() - painted).as_secs_f64() * 1e3);
                     }
@@ -3001,11 +3025,7 @@ fn run() -> Result<()> {
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_KEYBOARD {
                 if let Some((h, _)) = opened {
-                    _ = SetForegroundWindow(h);
-                    _ = SetFocus(Some(h));
-                    if GetForegroundWindow() != h {
-                        keys::insist(h);
-                    }
+                    keyboard(h);
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_START && m.wParam.0 > 0 {
                 // A step of the trial of its options: the settings are these, and the menu may go or come.
@@ -3040,6 +3060,9 @@ fn run() -> Result<()> {
                         bars[i].peek(&engine, &painter, None, &[])?;
                     }
                     if start_asked(&mut bars, i, &mut opened)? {
+                        // (Before it is painted: what is typed meanwhile waits for it, and not in the window that was in front.)
+                        keyboard(bars[i].screen.input());
+                        keys::type_first();
                         start_menu(&mut bars[i], &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
                     }
                     post(WM_KEYBOARD);
@@ -3539,7 +3562,7 @@ fn run() -> Result<()> {
                     open.play_languages();
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_PLAY_WELCOME {
-                if has("--fake-welcome") && m.wParam.0 == usize::MAX {
+                if fake!("--fake-welcome") && m.wParam.0 == usize::MAX {
                     PostQuitMessage(0);
                 } else if let Some(open) = &welcome {
                     open.play(m.wParam.0, &chosen);
@@ -3660,8 +3683,8 @@ fn run() -> Result<()> {
                     // (Closed without an answer nothing is written nor deleted: it is asked the next time lumbak starts.)
                     // The tour comes after it, whatever was chosen; but not if it couldn't be brought: then both come the next time.
                     if let Said::Scene(ask) = said {
-                        tours = tour || has("--fake-moved");
-                        let old = if has("--fake-moved") { migrate::pretend(&data, &made_up_pins()) } else { lumbak_platform::migrate::old_folder() };
+                        tours = tour || fake!("--fake-moved");
+                        let old = if fake!("--fake-moved") { migrate::pretend(&data, &made_up_pins()) } else { lumbak_platform::migrate::old_folder() };
                         if ask != bar::moved::Ask::Bring {
                             moved(&mut pins, (!trial || has("--data")).then_some(&*data));
                             old.into_iter().for_each(|old| migrate::done_with(old, placed));
