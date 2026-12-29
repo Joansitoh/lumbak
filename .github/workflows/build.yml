@@ -102,10 +102,10 @@ jobs:
     strategy:
       matrix:
         part:
-          - -p lumbak -- bar::sheet
-          - -p lumbak -- bar:: --skip bar::sheet
-          - -p lumbak -- --skip bar::
-          - --workspace --exclude lumbak
+          - "-p lumbak -- bar::sheet"
+          - "-p lumbak -- bar:: --skip bar::sheet"
+          - "-p lumbak -- --skip bar::"
+          - "--workspace --exclude lumbak"
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
