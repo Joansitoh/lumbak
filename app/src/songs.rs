@@ -37,6 +37,7 @@ fn track((title, artist): (&str, &str), app: &str, playing: bool, times: Option<
 }
 
 pub fn play(track: Option<media::Track>, cover: Option<Arc<Icon>>) {
+    crate::sources::no_more();
     *MEDIA.lock().unwrap_or_else(|e| e.into_inner()) = (track, cover);
     post(WM_MEDIA_READ);
 }

@@ -60,6 +60,7 @@ pub mod search;
 pub mod settings;
 pub mod shortcut;
 pub mod sounds;
+pub mod sources;
 pub mod spring;
 pub mod stacks;
 pub mod start_pins;

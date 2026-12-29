@@ -199,6 +199,11 @@ impl Piece {
         (self.x.borrow().1.value(now), self.up.borrow().1.value(now))
     }
 
+    /// It is on its way across.
+    pub fn moves(&self) -> bool {
+        self.x.borrow().1.moving(Instant::now())
+    }
+
     /// Where it is going, or is if it is still: as [`Piece::now`].
     pub fn to(&self) -> (f32, f32) {
         (self.x.borrow().0, self.up.borrow().0)
@@ -237,6 +242,14 @@ impl Piece {
         *self.x.borrow_mut() = (x, Motion::rest(x));
         *self.up.borrow_mut() = (up, Motion::rest(up));
         self.surface.put(x, -up)
+    }
+
+    /// One in the hand is let go of at that speed across: [`Piece::go`] is to say where to, at once.
+    pub fn thrown(&self, speed: f32) -> Result<()> {
+        let (x, motion) = &mut *self.x.borrow_mut();
+        // (Wherever it is told to go, it goes.)
+        (*motion, *x) = (Motion::thrown(*x, speed), f32::NAN);
+        Ok(())
     }
 
     /// Go there, as `swing` says: the glass's own ([`Glass::swing`]), so that both move as one.

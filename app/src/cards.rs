@@ -345,9 +345,9 @@ impl Cards {
                     fake_windows::plays();
                 }
             }
-            Control::Previous => _ = std::thread::spawn(media::previous),
-            Control::Play => _ = std::thread::spawn(media::play_pause),
-            Control::Next => _ = std::thread::spawn(media::next),
+            Control::Previous => _ = std::thread::spawn(|| media::previous(media::SHOWN)),
+            Control::Play => _ = std::thread::spawn(|| media::play_pause(media::SHOWN)),
+            Control::Next => _ = std::thread::spawn(|| media::next(media::SHOWN)),
         }
     }
 }

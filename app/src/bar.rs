@@ -66,6 +66,7 @@ pub(crate) mod seen;
 mod sheet;
 mod skin;
 mod song;
+pub(crate) mod sources;
 mod stacks;
 mod standing;
 mod start;
@@ -82,6 +83,7 @@ pub use arrange::Dropped;
 pub use drawer::{Moved, Sign, Stowed};
 pub use folders::Pulled;
 pub use home::{Home, Noted, Off, Spot, TODO, player};
+pub use sources::{Among, Song};
 pub use menu::{About, Act, Of};
 pub use notice::Notice;
 pub use peek_controls::{Control, Player};
@@ -634,6 +636,7 @@ impl Bar {
     /// Drop what has gone. The loop calls it when `TIDY` fires.
     pub fn tidy(&mut self) {
         self.gone.clear();
+        self.tidy_card();
         self.quick.vault.tidies();
         self.still();
         self.tidy_risen();

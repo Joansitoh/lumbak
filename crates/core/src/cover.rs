@@ -14,6 +14,11 @@ const ENOUGH: u64 = 50;
 /// much as it is coloured. So a small bright mark on grey gives its colour, and a picture half red and half green one of
 /// the two, not brown. One with next to no colour gives its plain average. None: nothing in it can be seen.
 pub fn main_colour(bgra: &[u8]) -> Option<Rgb> {
+    main_colours(bgra).map(|(main, _)| main)
+}
+
+/// The same, and the main one of its other colours; the same again if it has no other worth the name.
+pub fn main_colours(bgra: &[u8]) -> Option<(Rgb, Rgb)> {
     // Sums of b, g, r, and of weights: of each hue, and of all.
     let (mut hues, mut plain) = ([[0u64; 4]; HUES], [0u64; 4]);
     let mut count = 0;
@@ -30,9 +35,15 @@ pub fn main_colour(bgra: &[u8]) -> Option<Rgb> {
             count += 1;
         }
     }
-    let fullest = hues.into_iter().max_by_key(|h| h[3])?;
-    let [b, g, r, all] = if count * ENOUGH >= plain[3] && count > 0 { fullest } else { plain };
-    (all > 0).then(|| ((r / all) as u8, (g / all) as u8, (b / all) as u8))
+    let of = |[b, g, r, all]: [u64; 4]| (all > 0).then(|| ((r / all) as u8, (g / all) as u8, (b / all) as u8));
+    let fullest = (0..HUES).max_by_key(|n| hues[*n][3])?;
+    if count == 0 || count * ENOUGH < plain[3] {
+        return of(plain).map(|one| (one, one));
+    }
+    // (Not the one at its side, which is a shade of the same; and with at least a sixth of its weight.)
+    let other = (0..HUES).filter(|n| (2..=HUES - 2).contains(&n.abs_diff(fullest)) && hues[*n][3] * 6 >= hues[fullest][3]).max_by_key(|n| hues[*n][3]);
+    let main = of(hues[fullest])?;
+    Some((main, other.and_then(|n| of(hues[n])).unwrap_or(main)))
 }
 
 /// Which part of the wheel a pixel is of, whose channels are that far apart. Red is in the middle of the first.
@@ -99,6 +110,15 @@ mod tests {
         let green = [0, 200, 0, 255];
         assert_eq!(of(&[(RED, 60), (green, 40)]), Some((200, 0, 0)));
         assert_eq!(of(&[(RED, 40), (green, 60)]), Some((0, 200, 0)));
+    }
+
+    #[test]
+    fn the_other_colour_is_another_hue_and_no_speck() {
+        let both = |parts: &[([u8; 4], usize)]| main_colours(&parts.iter().flat_map(|(c, n)| c.repeat(*n)).collect::<Vec<_>>());
+        let (blue, orange) = ([200, 0, 0, 255], [0, 100, 200, 255]);
+        assert_eq!(both(&[(RED, 60), (blue, 40)]), Some(((200, 0, 0), (0, 0, 200))));
+        assert_eq!(both(&[(RED, 60), (orange, 30), (blue, 5)]), Some(((200, 0, 0), (200, 0, 0))));
+        assert_eq!(both(&[(GREY, 9)]), Some(((90, 90, 90), (90, 90, 90))));
     }
 
     /// Red is where the wheel of hues begins and ends: a little to each side of it is still one hue.

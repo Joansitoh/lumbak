@@ -26,7 +26,7 @@ fn changed() {
 fn main() {
     let seconds: u32 = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(20).max(11);
     show();
-    let same = media::cover(64).zip(media::cover(64)).map(|(a, b)| Arc::ptr_eq(&a, &b));
+    let same = media::cover(media::SHOWN, 64).zip(media::cover(media::SHOWN, 64)).map(|(a, b)| Arc::ptr_eq(&a, &b));
     println!("the same picture twice without watching: {same:?}");
     unsafe {
         LOOP.store(GetCurrentThreadId(), Relaxed);
@@ -60,15 +60,17 @@ fn main() {
 
 fn show() {
     let t = Instant::now();
-    let track = media::now();
+    let (all, at) = media::sources();
+    let track = media::now(media::SHOWN);
     let read = t.elapsed();
     let t = Instant::now();
-    let cover = media::cover(40).map(|c| (c.w, c.h));
+    let cover = media::cover(media::SHOWN, 40).map(|c| (c.w, c.h));
     let drawn = t.elapsed();
     match track {
         Some(t) => println!("{t:?}"),
         None => println!("nothing"),
     }
+    println!("    source {} of {}", at + 1, all.len());
     println!("    read in {read:.1?}; cover {cover:?} in {drawn:.1?}");
 }
 

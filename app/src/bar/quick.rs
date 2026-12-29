@@ -1729,6 +1729,8 @@ impl Bar {
                 }
                 (spot, self.slider_at().or_else(|| self.block_spot(spot)).or_else(own))
             }
+            // (The card of what is playing, with others to go to.)
+            Some(Hit::Home(Spot::Player)) => return Ok(self.card_grab(x).then_some((Spot::Player, 0.0))),
             // (And the line of what is playing, in the pill's panel, and of how loud its app is.)
             Some(Hit::Home(spot @ (Spot::Seek | Spot::App(_)))) => (spot, self.line_of(spot)),
             _ => return Ok(None),
@@ -1745,6 +1747,9 @@ impl Bar {
         if let Some(tile) = self.quick.taken.as_ref().map(|taken| taken.tile) {
             self.drag_tile((x, y))?;
             return Ok(Some((Spot::Hold(tile), 0.0)));
+        }
+        if self.card_drag(x)? {
+            return Ok(Some((Spot::Player, 0.0)));
         }
         if self.drag_block((x, y))? {
             return Ok(Some((Spot::Ground, 0.0)));
@@ -1775,9 +1780,10 @@ impl Bar {
     /// The button came up (or was found up). True if it held a slider, or a tile, which goes back: then this was no click.
     pub fn drop_slider(&mut self) -> Result<bool> {
         self.song_let_go()?;
+        let card = self.card_let_go()?.is_some();
         let tile = self.quick.taken.take().is_some();
         let block = self.drop_block()?;
-        Ok(self.quick.held.take().is_some() || tile || block)
+        Ok(self.quick.held.take().is_some() || card || tile || block)
     }
 }
 

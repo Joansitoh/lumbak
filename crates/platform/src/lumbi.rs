@@ -177,7 +177,7 @@ pub fn run(action: &Action, ticket: &Ticket, by_model: bool, bar: isize, windows
             notes::quieted() == Some(*on)
         }
         Action::Switch(kind, on) => radios::set_while(if *kind == Switch::Wifi { radios::Kind::Wifi } else { radios::Kind::Bluetooth }, *on, live),
-        Action::Play(_) | Action::Next | Action::Previous => media::ask(|s| {
+        Action::Play(_) | Action::Next | Action::Previous => media::ask(media::SHOWN, |s| {
             if !live() { return Ok(false) }
             match action {
                 Action::Play(true) => s.TryPlayAsync()?,

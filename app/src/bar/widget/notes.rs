@@ -510,7 +510,7 @@ mod tests {
         let notes: Vec<_> = (0..many).map(|n| (n as u32 + 1, &apps[n][..], "Somebody", "This is a made-up message, long enough to be cut before its end by the cross of its card", &extras[n], &apps[n][..], std::time::SystemTime::now())).collect();
         let from: Vec<&str> = apps.iter().map(|app| &app[..]).collect();
         t.bar.heard(&t.painter, &mut t.icons, &from, new)?;
-        let home = Home { greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &notes, quiet: None, off: None, volume: None };
+        let home = Home { among: None, greeting: "Hello", date: "Today", time: "12:34", today: Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M", "T", "W", "T", "F", "S", "S"], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &notes, quiet: None, off: None, volume: None };
         match panel {
             Some(Panel::Home) => t.bar.head(&t.painter, &home, &mut t.icons),
             Some(panel) => t.bar.aside(&t.painter, panel, &home, &mut t.icons),
