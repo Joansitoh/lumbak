@@ -92,6 +92,8 @@ enum Tab {
     Icons,
     /// What the user adds to it.
     Widgets,
+    /// The AIs the user has connected, for whoever uses them.
+    Accounts,
     Lumbi,
     Start,
     Switcher,
@@ -124,6 +126,7 @@ fn entries() -> [Entry; Sheet::PAGES] {
         entry(Tab::Widgets, None, "\u{E74C}", "Widgets", say("Extra information on the bar.", "Información extra en la barra.")),
         entry(Tab::Start, Some(say("Menus and assistant", "Menús y asistente")), "\u{E80A}", say("Start menu", "Menú Inicio"), say("Choose the Start menu and what it shows.", "Elige el menú Inicio y qué muestra.")),
         entry(Tab::Switcher, None, "\u{E7C4}", "Alt + Tab", say("How you switch between windows.", "Cómo cambias de una ventana a otra.")),
+        entry(Tab::Accounts, None, "\u{E99A}", say("AI accounts", "Cuentas de IA"), say("Connect them once: the widget, the quick settings and Lumbi use them.", "Conéctalas una vez: las usan el widget, los ajustes rápidos y Lumbi.")),
         entry(Tab::Lumbi, None, "", "Lumbi", say("An early version: it can get things wrong, above all by voice.", "Una versión muy temprana: puede equivocarse, sobre todo por voz.")),
         entry(Tab::System, Some(""), "\u{E713}", say("System", "Sistema"), say("Startup, language and updates.", "Inicio, idioma y actualizaciones.")),
         entry(Tab::Performance, None, "\u{EC4A}", say("Performance", "Rendimiento"), say("How much memory and processor lumbak uses.", "Cuánta memoria y procesador usa lumbak.")),
@@ -170,7 +173,7 @@ enum Act {
     Icons(own_icons::Ask),
     /// The list of the languages comes out.
     Languages,
-    /// Something in the AI's card, which isn't all in the settings.
+    /// Something among the AI accounts, which aren't all in the settings; or the way to them.
     Ai(widgets::Ask),
     /// Who thinks for Lumbi, which isn't either.
     Mind(widgets::Mind),
@@ -1491,6 +1494,7 @@ impl Plan<'_> {
             }
             Tab::Icons => self.icons(x, y, inner, chosen, &own_icons::there())?,
             Tab::Widgets => self.widgets(x, y, inner, chosen)?,
+            Tab::Accounts => self.accounts(x, y, inner, chosen)?,
             Tab::Lumbi => self.lumbi(x, y, inner, chosen)?,
             Tab::Start => {
                 let all = [
@@ -1587,8 +1591,8 @@ pub(super) fn knob(track: Shape, on: bool, scale: f32) -> Shape {
 /// Where the name of entry `n` is, down the side. Its group's name, if it starts one, is over it.
 fn item(n: usize, scale: f32) -> Shape {
     let px = |v: f32| (v * scale).round();
-    let before = entries().iter().take(n + 1).filter_map(|e| e.group).map(|name| if name.is_empty() { px(14.0) } else { px(30.0) }).sum::<f32>();
-    Shape { x: px(12.0), y: px(58.0) + n as f32 * px(34.0) + before, w: px(SIDE - 24.0), h: px(32.0), r: px(9.0) }
+    let before = entries().iter().take(n + 1).filter_map(|e| e.group).map(|name| if name.is_empty() { px(14.0) } else { px(28.0) }).sum::<f32>();
+    Shape { x: px(12.0), y: px(58.0) + n as f32 * px(32.0) + before, w: px(SIDE - 24.0), h: px(30.0), r: px(9.0) }
 }
 
 /// The line beside the name of the page chosen.
@@ -1928,7 +1932,7 @@ fn names(painter: &Painter, texts: &[Text; 7], scale: f32, side: &Surface) -> Re
         let at = item(n, scale);
         let mid = at.y + at.h / 2.0;
         if let Some(group) = entry.group {
-            down.word(Pen::Small, group, px(26.0), at.y - px(12.0), f32::MAX)?;
+            down.word(Pen::Small, group, px(26.0), at.y - px(11.0), f32::MAX)?;
         }
         // (Lumbi's sign is its own head, a bit wider than a glyph for as much of it to be seen.)
         if entry.tab == Tab::Lumbi { down.logos.push((Emblem::Lumbi, (at.x + px(13.0), mid - px(9.0)), px(18.0), 1.0)); }
@@ -1964,7 +1968,11 @@ fn pens(painter: &Painter, scale: f32, title: f32) -> Result<[Text; 7]> {
 impl Body {
     fn new(painter: &Painter, window: &Window, (tab, picked, doing): (usize, Option<&str>, &Doing), chosen: &Settings) -> Result<Body> {
         let high = if own_icons::PLAYS.load(Relaxed) { TALL } else { SIZE.1 };
-        let (size, scale) = (window.fit(SIZE.0, high), window.scale());
+        Self::sized(painter, window, (window.fit(SIZE.0, high), window.scale()), (tab, picked, doing), chosen)
+    }
+
+    /// Of that size and scale, which are the window's.
+    fn sized(painter: &Painter, window: &Window, (size, scale): ((f32, f32), f32), (tab, picked, doing): (usize, Option<&str>, &Doing), chosen: &Settings) -> Result<Body> {
         let px = |v: f32| (v * scale).round();
         let ((w, h), side) = (size, px(SIDE));
         let texts = pens(painter, scale, 19.0)?;
@@ -2238,15 +2246,16 @@ fn front(h: HWND) {
 
 impl Sheet {
     /// How many pages there are.
-    pub const PAGES: usize = 12;
-    /// Where among them the icons' is, the clock's with the tray, the widgets', and Lumbi's.
+    pub const PAGES: usize = 13;
+    /// Where among them the icons' is, the clock's with the tray, the widgets', the AI accounts', and Lumbi's.
     pub const ICONS: usize = 2;
     pub const NOTICES: usize = 4;
     pub const CLOCK: usize = 5;
     pub const WIDGETS: usize = 6;
-    pub const LUMBI: usize = 9;
+    pub const ACCOUNTS: usize = 9;
+    pub const LUMBI: usize = 10;
     /// And the one with the language.
-    pub const SYSTEM: usize = 10;
+    pub const SYSTEM: usize = 11;
     /// After all of them, what the search found.
     const FOUND: usize = Self::PAGES;
 
@@ -2258,7 +2267,7 @@ impl Sheet {
             crate::bar_pins::fresh();
             let window = Window::new(engine, Some(heard), title(), monitor, PANE)?;
             let mut doing = Doing::new();
-            if tab == Self::LUMBI { doing.lumbi(chosen); }
+            doing.begin(tab, chosen);
             let body = Body::new(painter, &window, (tab, None, &doing), chosen)?;
             let mut sheet = Sheet { tab, seek: seek::Seek::default(), lit: None, held: None, pointer: None, hot: None, picked: None, faces: None, picker: None, hint: None, list: None, doing, body, gone: Vec::new(), window };
             sheet.dress(painter)?;
@@ -2445,7 +2454,7 @@ impl Sheet {
         self.light()
     }
 
-    /// In the AI's card, the box to add that one opens, in sight; or the one open shuts.
+    /// Among the AI accounts, the box to add that one opens, in sight; or the one open shuts.
     pub fn offer(&mut self, painter: &Painter, chosen: &Settings, ai: Option<Ai>) -> Result<()> {
         self.doing.offer(ai);
         if let Some(ai) = ai {
@@ -2457,7 +2466,7 @@ impl Sheet {
     }
 
     /// The page shown is one where something is typed.
-    fn typing(&self) -> bool { matches!(self.tab, Self::WIDGETS | Self::LUMBI) }
+    fn typing(&self) -> bool { matches!(self.tab, Self::ACCOUNTS | Self::LUMBI) }
 
     /// That is typed, as the keyboard would.
     pub fn write(&mut self, painter: &Painter, chosen: &Settings, text: &str) -> Result<()> {
@@ -2513,10 +2522,11 @@ impl Sheet {
         Ok(Said::Nothing)
     }
 
-    /// What a click in the AI's card asked for.
+    /// What a click among the AI accounts, or on the way to them, asked for.
     fn ai(&mut self, painter: &Painter, chosen: &Settings, ask: widgets::Ask) -> Result<Said> {
         use widgets::Ask;
         match ask {
+            Ask::Accounts => self.look(painter, chosen, Self::ACCOUNTS)?,
             Ask::Offer(ai) => self.offer(painter, chosen, ai)?,
             Ask::Page(page) => return Ok(Said::Page(page)),
             Ask::Add => match self.doing.add(chosen) {
@@ -2629,7 +2639,7 @@ impl Sheet {
             return Ok(());
         }
         let way = self.body.px(if tab > self.tab { 22.0 } else { -22.0 });
-        if tab == Self::LUMBI { self.doing.lumbi(chosen); }
+        self.doing.begin(tab, chosen);
         self.bring(painter, chosen, tab, way)?;
         let body = &self.body;
         let seen = tab != Self::FOUND;
@@ -3258,8 +3268,8 @@ mod tests {
             let mut plan = Plan { doing: Some(&doing), ..Plan::new(&texts, 1.0) };
             plan.page(entry.tab, &from, 660.0)?;
             for (_, act) in &plan.spots {
-                // (The icons, the widgets' cards and the updater's button are every look's.)
-                if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Restart | Act::Themes | Act::Latest(_) | Act::Admin | Act::Carry(_) | Act::Free(..) | Act::Slide(Dial::Icons(..))) {
+                // (The icons, the widgets' cards, the AI accounts and the updater's button are every look's.)
+                if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Restart | Act::Themes | Act::Latest(_) | Act::Admin | Act::Carry(_) | Act::Free(..) | Act::Ai(_) | Act::Slide(Dial::Icons(..))) {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };

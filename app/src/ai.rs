@@ -192,7 +192,8 @@ impl Ais {
             }
         }
         self.ask(new);
-        if !(was.is_empty() && self.on.is_empty()) {
+        // (Also with nobody to tell of: what shows them says so.)
+        if chosen.has(Widget::Ai) || !was.is_empty() {
             (self.tell)(0);
         }
     }

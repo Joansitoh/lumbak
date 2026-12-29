@@ -37,7 +37,7 @@
 //!   --fake-load             the same of the load's pill: made-up numbers, and all it can show, one after another. It
 //!                           opens and shuts its panel by clicks posted to itself, and at the end the widget is turned off and on
 //!                           (some 62 s; with `--settings 4` its page follows it, its card unfolded; see `load::pretend`)
-//!   --fake-ai               the same of the AI widget: made-up plans of many providers (some 57 s; with `--settings 4` its page follows it; see
+//!   --fake-ai               the same of the AI widget: made-up plans of many providers (some 57 s; with `--settings 9` the accounts' page follows it; see
 //!                           `ai::pretend`). No sign-in is read and nobody is asked, as in any trial
 //!   --fake-mail             the same of the mailboxes: made-up ones are read, added and taken away, how many messages there are is said on
 //!                           stderr, the first bar shows them and opens two, and new ones tell of themselves (some 60 s). In any trial no real mailbox is read, nor its password
@@ -4840,6 +4840,12 @@ fn run() -> Result<()> {
                                 Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, Sheet::CLOCK)?;
                                 if let Some(open) = &mut sheet {
                                     open.quick(&painter, &chosen)?;
+                                }
+                            }
+                            Some(Hit::Quick(Spot::Connect, _)) => {
+                                Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, Sheet::ACCOUNTS)?;
+                                if let Some(open) = &mut sheet {
+                                    open.look(&painter, &chosen, Sheet::ACCOUNTS)?;
                                 }
                             }
                             Some(Hit::Quick(Spot::Lock, _)) => really(Spot::Lock, || _ = power::run(power::Action::Lock)),

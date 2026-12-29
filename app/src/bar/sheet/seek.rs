@@ -15,7 +15,7 @@ pub(super) const FIND: u16 = 0x06;
 const MOST: usize = 30;
 
 /// Words people use that ours aren't, and what they mean here (as [`fold`] leaves them, in each language).
-const ALSO: [(&str, &[&str]); 20] = [
+const ALSO: [(&str, &[&str]); 24] = [
     ("transpar", &["intensidad", "intensity", "efecto", "effect"]),
     ("borros", &["desenfoque"]),
     ("nitid", &["desenfoque"]),
@@ -36,6 +36,10 @@ const ALSO: [(&str, &[&str]); 20] = [
     ("tamano", &["tamano", "ancho"]),
     ("respaldo", &["copia"]),
     ("backup", &["copy of", "copia"]),
+    ("proveedor", &["cuentas de"]),
+    ("provider", &["ai accounts"]),
+    ("clave", &["cuentas de"]),
+    ("api", &["ai accounts", "cuentas de"]),
 ];
 
 /// Something of a page with a name: what is said of it, the part of the page it is in, and from where to where it is.
@@ -70,6 +74,9 @@ impl Found {
         let by = [bare(&name), bare(&format!("{way} {about}"))];
         Found { tab, at: card.is_none().then_some(at), card, name, way, by }
     }
+
+    #[cfg(test)]
+    pub fn called(&self) -> String { format!("{} ({})", self.name, self.way) }
 }
 
 /// How well what is in `by` answers to a word: less is better. None: it doesn't.

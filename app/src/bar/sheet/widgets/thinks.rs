@@ -124,8 +124,10 @@ impl<'a> Plan<'a> {
         self.under(parts, "minds", |plan| plan.finder(w, say("Choose an AI", "Elige una IA"), doing.filter.text(), doing.mind.is_none(), on))?;
         let kinds = [(say("With your plan, by its own program", "Con tu plan, por su propio programa"), 0), (say("With a key, paid by use", "Con una clave, se paga por uso"), 1), (say("On this PC", "En este PC"), 2)];
         for (name, kind) in kinds {
-            let of: Vec<&'static Maker> = MAKERS.iter().filter(|m| (if m.program() { 0 } else if m.local() { 2 } else { 1 }) == kind && m.name().to_lowercase().contains(&filter)).collect();
+            let mut of: Vec<&'static Maker> = MAKERS.iter().filter(|m| (if m.program() { 0 } else if m.local() { 2 } else { 1 }) == kind && m.name().to_lowercase().contains(&filter)).collect();
             if of.is_empty() { continue }
+            // (Those among the user's accounts come first.)
+            of.sort_by_key(|maker| !chosen.ai_providers.iter().any(|ai| ai.source().id == maker.id));
             self.under(parts, name, |plan| {
                 plan.word(if on { Pen::Small } else { Pen::FaintDim }, name, plan.px(18.0), plan.px(16.0), f32::MAX)?;
                 Ok(plan.px(30.0))

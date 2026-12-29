@@ -168,7 +168,9 @@ impl Bar {
         // (Two in one place, so that only the second changes.)
         let told = if shows == AiShows::Left { crate::say("Left", "Queda") } else { crate::say("Used", "Usado") };
         let told = since.map_or(told.to_string(), |at| format!("{told}{DOT}{}", crate::lang::time(Some(&crate::lang::local(at)), false)));
-        for (key, tall) in [("", 0.0), (&*told, head)].into_iter().skip(self.headed().into()) {
+        // (Under a head that has the title, with nobody to tell of there is nothing to say how it is told.)
+        let from = if !self.headed() { 0 } else if plans.is_empty() { 2 } else { 1 };
+        for (key, tall) in [("", 0.0), (&*told, head)].into_iter().skip(from) {
             let line = board.take(key).map_or_else(|| self.words(OF, key, (tall, head, 0.0), |dc| {
                 if key.is_empty() {
                     return self.face.draw(dc, crate::say("AI usage", "Uso de IA"), 0.0, 0.0, f32::MAX);

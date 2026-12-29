@@ -11,7 +11,8 @@
 //! user adds, takes away and puts in another order, move by themselves.
 //!
 //! The status pill's panel has a card as these, in the page of the clock and the tray (`tiles`). And Lumbi, which is more than a widget, has a page
-//! of its own made of them: its switch, how it is called and who thinks for it, always open.
+//! of its own made of them: its switch, how it is called and who thinks for it, always open. So have the AI accounts (`accounts`),
+//! which the widget, the quick settings and Lumbi use: none of them has to be on to set one up.
 //!
 //! Another widget is another of `settings::Widget`, what it is called (`told`) and its rows (`options`).
 use super::*;
@@ -19,9 +20,10 @@ use crate::bar::devices::sign;
 use lumbak_core::ai::{self as told_of, Ai, Fail, Sign};
 use lumbak_core::devices::{self, Kind};
 use lumbak_core::field::Field;
-use lumbak_core::settings::{AiShows, Load, LoadDisks, PILL, ValueLook, Widget};
+use lumbak_core::settings::{AiShows, Load, LoadDisks, ValueLook, Widget};
 use std::borrow::Cow;
 
+mod accounts;
 mod thinks;
 pub(super) use thinks::Mind;
 
@@ -42,18 +44,25 @@ pub(super) const GAP: f32 = 8.0;
 const PASTED: f32 = 34.0;
 const DOTS: usize = 40;
 
-/// Whose a card is: a widget's, or the status pill's panel's; or how Lumbi is called, or who thinks for it.
+/// Whose a card is: a widget's, or the status pill's panel's; or how Lumbi is called, or who thinks for it; or of the AI accounts,
+/// the ones there are, the ones to connect, and where they are seen.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(in crate::bar) enum Of {
     Widget(Widget),
     Quick,
     Voice,
     Mind,
+    Connected,
+    Connect,
+    Seen,
 }
 
 impl Of {
-    /// It is of Lumbi's page, where nothing folds.
-    pub(super) fn fixed(self) -> bool { matches!(self, Of::Widget(Widget::Lumbi) | Of::Voice | Of::Mind) }
+    /// What is under its head is always there.
+    fn open(self) -> bool { matches!(self, Of::Voice | Of::Mind | Of::Connected | Of::Connect | Of::Seen) }
+
+    /// It is of a page where nothing folds.
+    pub(super) fn fixed(self) -> bool { self.open() || self == Of::Widget(Widget::Lumbi) }
 }
 
 /// What is being done in the page, which no setting says.
@@ -86,8 +95,16 @@ impl Doing {
         }
     }
 
-    /// Lumbi's page is the one shown.
-    pub fn lumbi(&mut self, chosen: &Settings) {
+    /// That page is the one shown from now on.
+    pub fn begin(&mut self, tab: usize, chosen: &Settings) {
+        match tab {
+            Sheet::LUMBI => self.lumbi(chosen),
+            Sheet::ACCOUNTS => self.accounts(chosen),
+            _ => {}
+        }
+    }
+
+    fn lumbi(&mut self, chosen: &Settings) {
         self.unfold(Some(Of::Mind));
         if chosen.has(Widget::Lumbi) { crate::lumbi::models(chosen); }
     }
@@ -117,7 +134,7 @@ impl Doing {
             };
         }
         match self.adding {
-            _ if self.unfolded != Some(Of::Widget(Widget::Ai)) || !chosen.has(Widget::Ai) => None,
+            _ if self.unfolded != Some(Of::Connect) => None,
             None => Some(&mut self.filter),
             Some(ai) if ai.by_key() => {
                 self.lost = false;
@@ -174,9 +191,11 @@ impl Doing {
     }
 }
 
-/// What a click in the AI's card asks for, besides other settings.
+/// What a click among the AI accounts asks for, besides other settings.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Ask {
+    /// Their page.
+    Accounts,
     /// The box to add that one; or none.
     Offer(Option<Ai>),
     Add,
@@ -206,7 +225,7 @@ pub(in crate::bar) fn lacks(widget: Widget, chosen: &Settings, out: impl Fn(Ai) 
     match widget {
         // (True folded and unfolded.)
         Widget::Load => chosen.load_values.is_empty().then(|| crate::say("Nothing to show: turn on one of its values.", "Nada que mostrar: activa alguno de sus valores.")),
-        Widget::Ai if chosen.ai_providers.is_empty() => Some(crate::say("Nothing to show: add a provider.", "Nada que mostrar: añade un proveedor.")),
+        Widget::Ai if chosen.ai_providers.is_empty() => Some(crate::say("Nothing to show: connect an AI.", "Nada que mostrar: conecta una IA.")),
         Widget::Ai => chosen.ai_providers.iter().all(|ai| out(*ai)).then(|| crate::say("Nothing to show: none of them is signed in.", "Nada que mostrar: ninguno tiene sesión.")),
         Widget::Devices if chosen.devices_kinds.is_empty() => Some(crate::say("Nothing to show: turn on one of its kinds.", "Nada que mostrar: activa alguno de sus tipos.")),
         // (It says of itself that it is only there during a call.)
@@ -402,44 +421,6 @@ struct Tile {
 /// The bar, as its page has it.
 const BAR: &str = "\u{E90E}";
 
-/// The provider's state, for its row and for its box: whose the sign-in is or how its key ends, or why it can't be asked.
-fn state(ai: Ai) -> String {
-    let Some(known) = crate::ai::known(ai) else {
-        return crate::say("Looking for its sign-in…", "Buscando su sesión…").to_string();
-    };
-    if let Some(fail) = known.fail {
-        return super::super::reason(ai, fail);
-    }
-    let (name, plan) = (&known.account.name, &known.account.plan);
-    match (ai.by_key(), name.is_empty()) {
-        (true, true) => crate::say("With its key", "Con su clave").to_string(),
-        (true, false) => format!("{} {name}", crate::say("Key ending in", "Clave que acaba en")),
-        (false, true) if plan.is_empty() => crate::say("Signed in", "Con sesión").to_string(),
-        (false, true) => plan.clone(),
-        (false, false) if plan.is_empty() => name.clone(),
-        (false, false) => format!("{name} · {plan}"),
-    }
-}
-
-/// What the user has to know before adding that one.
-fn hint(ai: Ai) -> Option<&'static str> {
-    let say = crate::say::<&'static str>;
-    match ai.source().id {
-        "copilot" => Some(say("The sign-in is that of its plugin for JetBrains or Vim: VS Code hides its own.", "La sesión es la de su plugin de JetBrains o Vim: VS Code esconde la suya.")),
-        "gemini" => Some(say("Only Workspace, education and Code Assist accounts say their limits.", "Solo las cuentas de Workspace, educación y Code Assist dicen sus límites.")),
-        "antigravity" => Some(say("Its sign-in lasts an hour, and only Antigravity renews it: open it to have new numbers.", "Su sesión dura una hora y solo Antigravity la renueva: ábrelo para tener datos nuevos.")),
-        "anthropic_admin" | "openai_admin" | "fal" => Some(say("It takes an Admin key: the others can't see what is spent.", "Hace falta una clave de administrador: las otras no ven el gasto.")),
-        "zenmux" => Some(say("It takes a management key, not one for the models.", "Hace falta una clave de gestión, no una para los modelos.")),
-        _ => None,
-    }
-}
-
-/// Which of the providers that aren't the user's go by what narrows the list.
-fn offered(chosen: &Settings, filter: &str) -> Vec<Ai> {
-    let filter = filter.trim().to_lowercase();
-    Ai::all().filter(|ai| !chosen.ai_providers.contains(ai) && ai.source().name.to_lowercase().contains(&filter)).collect()
-}
-
 impl<'a> Plan<'a> {
     /// Another part under those there are, as high as `draw` says.
     pub(super) fn under(&self, parts: &mut Vec<Part<'a>>, key: impl Into<String>, draw: impl FnOnce(&mut Plan<'a>) -> Result<f32>) -> Result<()> {
@@ -461,6 +442,9 @@ impl<'a> Plan<'a> {
             Of::Voice => self.voice_parts(&mut parts, w, chosen)?,
             Of::Mind => self.mind_parts(&mut parts, w, chosen)?,
             Of::Quick => self.quick_parts(&mut parts, w, chosen)?,
+            Of::Connected => self.connected_parts(&mut parts, w, chosen)?,
+            Of::Connect => self.connect_parts(&mut parts, w, chosen)?,
+            Of::Seen => self.seen_parts(&mut parts, w, chosen)?,
         }
         Ok(parts)
     }
@@ -607,54 +591,47 @@ impl<'a> Plan<'a> {
         })
     }
 
-    /// The user's providers, how they are shown, and the ones there are to add.
+    /// Which accounts there are, with the way to their page; which of them are on the pill; and how it shows them.
     fn ai_parts(&self, parts: &mut Vec<Part<'a>>, w: f32, chosen: &Settings) -> Result<()> {
-        let (say, on, nothing) = (crate::say::<&'static str>, chosen.has(Widget::Ai), Doing::new());
-        let doing = self.doing.unwrap_or(&nothing);
-        for (n, ai) in chosen.ai_providers.iter().enumerate() {
-            self.under(parts, ai.source().id, |plan| plan.provider(*ai, n, w, chosen, doing))?;
-        }
-        if chosen.ai_providers.is_empty() {
-            self.under(parts, "none", |plan| {
+        let (say, on, all) = (crate::say::<&'static str>, chosen.has(Widget::Ai), &chosen.ai_providers);
+        self.under(parts, "accounts", |plan| {
+            let what = if all.is_empty() { connect() } else { say("Manage", "Gestionar") };
+            let names = plan.names(all, w - plan.wide(Pen::Face, what)? - plan.px(2.0 * 18.0 + 2.0 * 14.0 + 14.0))?;
+            // (Awake with the widget off too: they aren't only its own.)
+            let end = plan.lines(0.0, 0.0, w, &[(say("Accounts", "Cuentas"), &names, Control::Button(what, Some(Act::Ai(Ask::Accounts))), true)], true)?;
+            // (Who searches for them is taken to their page, not to the way there.)
+            plan.named.pop();
+            Ok(end)
+        })?;
+        // (One alone is always on it.)
+        if all.len() > 1 {
+            self.under(parts, "pill", |plan| {
+                let (pen, pad, mid) = (if on { Pen::Small } else { Pen::FaintDim }, plan.px(18.0), plan.px(20.0));
                 plan.rule(w);
-                plan.word(if on { Pen::Dim } else { Pen::FaintDim }, say("No providers yet: choose the first one below.", "Aún no hay proveedores: elige el primero más abajo."), plan.px(18.0), plan.px(ROW / 2.0), w - plan.px(36.0))?;
-                Ok(plan.px(ROW))
+                plan.word(pen, say("On the pill, up to 4", "En la píldora, hasta 4"), pad, mid, f32::MAX)?;
+                let rest = say("The others, only in the panel", "Las demás, solo en el panel");
+                let x = w - pad - plan.wide(pen, rest)?;
+                plan.word(pen, rest, x, mid, f32::MAX)?;
+                Ok(plan.px(36.0))
             })?;
-        }
-        self.under(parts, "shown", |plan| plan.ai_rows(w, chosen))?;
-        // (With a list this long a part is a row of tiles: a box opens under its own, and the rows after it make room.)
-        self.under(parts, "add", |plan| plan.finder(w, say("Add a provider", "Añadir un proveedor"), doing.filter.text(), doing.adding.is_none(), on))?;
-        let all = offered(chosen, doing.filter.text());
-        if all.is_empty() {
-            self.under(parts, "no such", |plan| {
-                plan.word(if on { Pen::Dim } else { Pen::FaintDim }, say("There is no other provider with that name.", "No hay otro proveedor con ese nombre."), plan.px(18.0), plan.px(20.0), w - plan.px(36.0))?;
-                Ok(plan.px(40.0))
-            })?;
-        }
-        for (is_plan, name) in [(true, say("Plans and apps", "Planes y apps")), (false, "APIs")] {
-            let of: Vec<Ai> = all.iter().copied().filter(|ai| ai.source().plan == is_plan).collect();
-            if of.is_empty() {
-                continue;
-            }
-            self.under(parts, name, |plan| {
-                plan.word(if on { Pen::Small } else { Pen::FaintDim }, name, plan.px(18.0), plan.px(16.0), f32::MAX)?;
-                Ok(plan.px(30.0))
-            })?;
-            for (n, row) in of.chunks(ACROSS).enumerate() {
+            let pill = chosen.ai_pill();
+            for (n, row) in all.chunks(ACROSS).enumerate() {
                 let tiles = row.iter().map(|ai| {
-                    let lit = doing.adding == Some(*ai);
-                    Tile { emblem: Emblem::Brand(*ai), name: ai.source().name.into(), lit, quiet: false, act: Act::Ai(Ask::Offer((!lit).then_some(*ai))), bar: None }
+                    let (lit, mut to) = (pill.contains(ai), chosen.clone());
+                    // (With the pill full, only one that leaves it makes room: until then a click changes nothing.)
+                    to.ai_turn(*ai);
+                    Tile { emblem: Emblem::Brand(*ai), name: ai.source().name.into(), lit, quiet: !lit, act: Act::Become(to), bar: None }
                 });
-                self.under(parts, format!("{name} {n}"), |plan| plan.tiles(tiles, w, on))?;
-                if let Some(ai) = doing.adding.filter(|ai| on && row.contains(ai)) {
-                    self.under(parts, BOX, |plan| plan.offer(ai, w, doing))?;
-                }
+                self.under(parts, format!("pill {n}"), |plan| plan.tiles(tiles, w, on))?;
             }
+            self.under(parts, "air", |plan| Ok(plan.px(6.0)))?;
         }
-        // (Air under the last tiles, as at their sides.)
-        self.under(parts, "end", |plan| Ok(plan.px(10.0)))
+        self.under(parts, "shown", |plan| plan.ai_rows(w, chosen))
     }
 }
+
+/// What the way to the accounts says where there are none.
+pub(in crate::bar) fn connect() -> &'static str { crate::say("Connect an AI", "Conectar una IA") }
 
 /// What the box that adds a provider is known by, among the card's parts.
 pub(super) const BOX: &str = "box";
@@ -684,59 +661,36 @@ impl Plan<'_> {
         Ok(at.x)
     }
 
-    /// One of the user's providers: whose it is, whether the pill tells of it, one place up, and away with it.
-    fn provider(&mut self, ai: Ai, n: usize, w: f32, chosen: &Settings, doing: &Doing) -> Result<f32> {
-        let (say, on, high, pad) = (crate::say::<&'static str>, chosen.has(Widget::Ai), self.px(ROW), self.px(18.0));
-        let (mid, side, seen) = (high / 2.0, self.px(BRAND.0), if on { 1.0 } else { ASLEEP });
-        self.rule(w);
-        self.logos.push((Emblem::Brand(ai), (pad, mid - side / 2.0), side, seen));
-        let act = |act: Act| on.then_some(act);
-        let leaves = doing.leaving == Some(ai);
-        let left = if leaves {
-            // (Where the cross was is the one that does nothing: a click too many deletes no key.)
-            let left = self.button(say("Cancel", "Cancelar"), act(Act::Ai(Ask::Stay)), w - pad, mid)?;
-            self.button(say("Remove", "Quitar"), act(Act::Ai(Ask::Remove(ai))), left - self.px(8.0), mid)?
-        } else {
-            let with = |change: fn(&mut Settings, Ai)| {
-                let mut to = chosen.clone();
-                change(&mut to, ai);
-                Act::Become(to)
-            };
-            let left = self.tool("\u{E711}", act(Act::Ai(Ask::Remove(ai))), w - self.px(12.0), mid)?;
-            let left = self.tool("\u{E74A}", act(with(Settings::ai_up)).filter(|_| n > 0), left, mid)?;
-            let pill = chosen.ai_pill();
-            let is = pill.contains(&ai);
-            // (With the pill full, only one that leaves it makes room.)
-            let turns = act(with(Settings::ai_turn)).filter(|_| is || pill.len() < PILL);
-            let left = left - self.px(10.0);
-            let start = self.button(say("On the pill", "En la píldora"), turns, left, mid)?;
-            let h = self.px(30.0);
-            self.moving.push(Moving { at: Shape { x: start, y: mid - h / 2.0, w: left - start, h, r: h / 2.0 }, opacity: if is { seen } else { 0.0 }, knob: false });
-            start
-        };
-        let x = pad + side + self.px(14.0);
-        let (pens, room) = (if on { (Pen::Face, Pen::Dim) } else { (Pen::Faint, Pen::FaintDim) }, left - self.px(14.0) - x);
-        self.word(pens.0, ai.source().name, x, mid - self.px(9.0), room)?;
-        let about = match leaves {
-            true => say("Its key is deleted from this PC too.", "Su clave también se borra de este PC.").to_string(),
-            false if chosen.ai_pill().contains(&ai) => state(ai),
-            false => format!("{} · {}", state(ai), say("only in the panel", "solo en el panel")),
-        };
-        self.word(pens.1, &about, x, mid + self.px(10.0), room)?;
-        Ok(high)
+    /// The names of those, as many as fit in `room`, and how many more there are.
+    fn names(&self, all: &[Ai], room: f32) -> Result<String> {
+        if all.is_empty() { return Ok(crate::say("None yet.", "Aún no hay ninguna.").into()) }
+        let mut said = String::new();
+        for many in (1..=all.len()).rev() {
+            let (names, more) = (all[..many].iter().map(|ai| ai.source().name).collect::<Vec<_>>().join(", "), all.len() - many);
+            said = if more == 0 { names } else { crate::say(format!("{names} and {more} more"), format!("{names} y {more} más")) };
+            if self.wide(Pen::Dim, &said)? <= room { break }
+        }
+        Ok(said)
     }
 
-    /// The head of what there is to add, and at its right what narrows it: what is typed goes there, with no click.
+    /// The head of what there is to choose from, and at its right what narrows it.
     fn finder(&mut self, w: f32, head: &str, filter: &str, takes: bool, on: bool) -> Result<f32> {
-        let (say, pad, mid, wide, h) = (crate::say::<&'static str>, self.px(18.0), self.px(30.0), self.px(210.0), self.px(30.0));
-        let (face, dim) = if on { (Pen::Face, Pen::Dim) } else { (Pen::Faint, Pen::FaintDim) };
+        let (pad, mid) = (self.px(18.0), self.px(30.0));
         self.rule(w);
-        self.word(face, head, pad, mid, w - 2.0 * pad - wide - self.px(14.0))?;
-        let at = Shape { x: w - pad - wide, y: mid - h / 2.0, w: wide, h, r: h / 2.0 };
+        let left = self.filter(filter, takes, on, w - pad, mid)?;
+        self.word(if on { Pen::Face } else { Pen::Faint }, head, pad, mid, left - pad - self.px(14.0))?;
+        Ok(self.px(56.0))
+    }
+
+    /// What narrows a list, ending at `right`: what is typed goes there, with no click. Where it starts.
+    fn filter(&mut self, filter: &str, takes: bool, on: bool, right: f32, mid: f32) -> Result<f32> {
+        let (wide, h) = (self.px(210.0), self.px(30.0));
+        let (face, dim) = if on { (Pen::Face, Pen::Dim) } else { (Pen::Faint, Pen::FaintDim) };
+        let at = Shape { x: right - wide, y: mid - h / 2.0, w: wide, h, r: h / 2.0 };
         self.fill(at, RAISED);
         let (x, room) = (at.x + self.px(14.0), wide - self.px(28.0));
         if filter.is_empty() {
-            self.word(dim, say("Type to filter", "Escribe para filtrar"), x + self.px(5.0), mid, room)?;
+            self.word(dim, crate::say("Type to filter", "Escribe para filtrar"), x + self.px(5.0), mid, room)?;
         } else {
             self.word(face, filter, x, mid, room)?;
         }
@@ -744,7 +698,7 @@ impl Plan<'_> {
             let end = if filter.is_empty() { 0.0 } else { self.wide(face, filter)?.min(room) };
             self.caret(x + end + 1.0, mid);
         }
-        Ok(self.px(56.0))
+        Ok(at.x)
     }
 
     /// Where the next letter goes.
@@ -821,49 +775,6 @@ impl Plan<'_> {
         Ok(y + at.h + self.px(12.0))
     }
 
-    /// The box that adds that one: the app that has to be signed in, and whether it is; or where its key is pasted.
-    fn offer(&mut self, ai: Ai, w: f32, doing: &Doing) -> Result<f32> {
-        let (say, pad, name) = (crate::say::<&'static str>, self.px(18.0), ai.source().name);
-        let (x, inner) = (2.0 * pad, w - 4.0 * pad);
-        let (mut y, key) = (self.px(22.0), doing.key.text());
-        let (title, mut lines) = match ai.source().sign {
-            Sign::App { app, .. } => (crate::say(format!("It goes by the sign-in of {app} on this PC"), format!("Usa la sesión de {app} en este PC")), vec![state(ai)]),
-            Sign::Key { .. } => {
-                let safe = say("Windows keeps it in its Credential Manager. Only its end is shown again.", "La guarda Windows en su Administrador de credenciales. Solo se vuelve a ver su final.");
-                let had = crate::ai::known(ai).filter(|k| key.is_empty() && k.fail.is_none());
-                let line = match had {
-                    _ if doing.lost => say("Windows didn't keep it: try again.", "Windows no la ha guardado: vuelve a intentarlo.").to_string(),
-                    _ if !key.is_empty() && told_of::pasted(key).is_none() => say("That doesn't look like a key.", "Eso no parece una clave.").to_string(),
-                    Some(_) => format!("{}. {}", state(ai), say("Add it with that one, or paste another.", "Añádelo con esa, o pega otra.")),
-                    None => safe.to_string(),
-                };
-                (crate::say(format!("Paste your {name} key"), format!("Pega tu clave de {name}")), vec![line])
-            }
-        };
-        lines.extend(hint(ai).map(str::to_string));
-        self.word(Pen::Face, &title, x, y, inner)?;
-        for line in &lines {
-            y += self.px(20.0);
-            self.word(Pen::Dim, line, x, y, inner)?;
-        }
-        y += self.px(18.0);
-        if ai.by_key() {
-            y = self.paste(x, y, inner, key)?;
-        }
-        let mid = y + self.px(15.0);
-        let left = self.button(say("Add", "Añadir"), doing.ready(ai).then_some(Act::Ai(Ask::Add)), x + inner, mid)?;
-        self.button(say("Cancel", "Cancelar"), Some(Act::Ai(Ask::Offer(None))), left - self.px(8.0), mid)?;
-        if let Sign::Key { page, .. } = ai.source().sign {
-            let what = say("Get a key", "Crear una clave");
-            let wide = self.wide(Pen::Face, what)? + 2.0 * self.px(14.0);
-            self.button(what, Some(Act::Ai(Ask::Page(page))), x + wide, mid)?;
-        }
-        let end = mid + self.px(15.0 + 16.0);
-        // (Under what is in it.)
-        self.fills.insert(0, (Shape { x: pad, y: 0.0, w: w - 2.0 * pad, h: end, r: self.px(14.0) }, RAISED));
-        Ok(end + self.px(GAP))
-    }
-
     /// Its cards, for whoever looks for something in them: each's head and parts, by the parts' names.
     pub(super) fn in_cards(&mut self) -> impl Iterator<Item = (Of, Option<String>, Vec<seek::Named>)> {
         self.widgets.iter_mut().flat_map(|card| {
@@ -894,10 +805,10 @@ impl Plan<'_> {
     /// A card. Where it ends.
     pub(super) fn card(&mut self, of: Of, x: f32, y: f32, w: f32, chosen: &Settings) -> Result<f32> {
         let title = self.px(TITLE);
-        let mut head = Plan::new(self.texts, self.scale);
+        let mut head = Plan { doing: self.doing, ..Plan::new(self.texts, self.scale) };
         head.title(of, w, chosen)?;
         let (mut h, mut rows) = (title, None);
-        if matches!(of, Of::Voice | Of::Mind) || self.doing.is_some_and(|doing| doing.unfolded == Some(of)) {
+        if of.open() || self.doing.is_some_and(|doing| doing.unfolded == Some(of)) {
             let parts = self.options(of, w, chosen)?;
             h += parts.last().map_or(0.0, |part| part.y + part.h);
             rows = Some(parts);
@@ -915,7 +826,13 @@ impl Plan<'_> {
 
     /// The head of a card, from the card's corner.
     fn title(&mut self, of: Of, w: f32, chosen: &Settings) -> Result<()> {
-        let (sign, name, mut about) = head(of);
+        let (sign, mut name, mut about) = head(of);
+        // (With none yet, the first card says it and the second is where one starts.)
+        match of {
+            Of::Connected if chosen.ai_providers.is_empty() => about = crate::say("None yet: choose the first one below.", "Aún no hay ninguna: elige la primera más abajo."),
+            Of::Connect if chosen.ai_providers.is_empty() => name = connect(),
+            _ => {}
+        }
         if let Of::Widget(widget) = of && chosen.has(widget) && let Some(lacks) = lacks(widget, chosen, out) { about = lacks; }
         let (pad, side, high) = (self.px(18.0), self.px(SQUARE), self.px(TITLE));
         let mid = high / 2.0;
@@ -931,6 +848,10 @@ impl Plan<'_> {
             let mut to = chosen.clone();
             to.turn(widget);
             left = self.switch(chosen.has(widget), Some(Act::Become(to)), left, mid, true)?;
+        }
+        if of == Of::Connect {
+            let (typed, takes) = self.doing.map_or(("", true), |doing| (doing.filter.text(), doing.adding.is_none()));
+            left = self.filter(typed, takes, true, left, mid)?;
         }
         // (After the switch, which is over it: the first that holds the pointer takes the click.)
         if !of.fixed() { self.spots.push((Shape { x: 0.0, y: 0.0, w, h: high, r: self.px(16.0) }, Act::Fold(of))); }
@@ -970,6 +891,9 @@ fn head(of: Of) -> (&'static str, &'static str, &'static str) {
         Of::Quick => tiles::told(),
         Of::Voice => ("\u{E720}", crate::say("Voice", "Voz"), crate::say("It often mishears for now. Typing works better.", "De momento falla mucho al oírte. Por escrito va mejor.")),
         Of::Mind => ("\u{E99A}", crate::say("Artificial intelligence", "Inteligencia artificial"), crate::say("For what Lumbi can't do by itself.", "Para lo que Lumbi no sepa hacer.")),
+        Of::Connected => ("\u{E77B}", crate::say("Connected", "Conectadas"), crate::say("In the order they are shown.", "En el orden en que salen.")),
+        Of::Connect => ("\u{E710}", crate::say("Connect another", "Conectar otra"), crate::say("By its app's sign-in or with a key.", "Con la sesión de su app o con una clave.")),
+        Of::Seen => ("\u{E7B3}", crate::say("Where they are seen", "Dónde se ven"), crate::say("The quick settings and Lumbi can use them without the widget.", "Los ajustes rápidos y Lumbi pueden usarlas sin el widget.")),
     }
 }
 
@@ -1161,7 +1085,7 @@ mod tests {
 
     const AI: Option<Of> = Some(Of::Widget(Widget::Ai));
 
-    fn with(ids: &[&str]) -> Settings {
+    pub(super) fn with(ids: &[&str]) -> Settings {
         Settings { widgets: vec![Widget::Ai], ai_providers: ids.iter().filter_map(|id| Ai::of(id)).collect(), ..Settings::default() }
     }
 
@@ -1200,103 +1124,28 @@ mod tests {
         doing
     }
 
+    /// The bar's card has what is of the bar, and the way to the accounts, which is there also with the widget off.
     #[test]
-    fn every_provider_is_the_users_or_can_be_added_and_its_box_fits() -> Result<()> {
-        let _alone = crate::ai::alone();
+    fn the_ai_card_chooses_who_is_on_the_pill_and_leads_to_the_accounts() -> Result<()> {
         for (language, ..) in Language::ALL {
             crate::lang::choose(language);
-            let chosen = with(&["claude_cli", "openrouter"]);
+            let chosen = with(&["claude_cli", "codex_local", "cursor", "copilot", "zed"]);
             let (parts, acts, words) = card(&chosen, &doing(|_| {}))?;
-            assert_eq!(parts[..4], ["claude_cli", "openrouter", "shown", "add"]);
-            for ai in Ai::all() {
-                let mine = chosen.ai_providers.contains(&ai);
-                assert!(acts.contains(&Act::Ai(Ask::Offer(Some(ai)))) != mine, "{}", ai.source().id);
-                assert!(words.iter().any(|w| w == ai.source().name));
-                if !mine {
-                    let (parts, acts, _) = card(&chosen, &doing(|d| d.offer(Some(ai))))?;
-                    let at = parts.iter().position(|p| p == BOX).unwrap();
-                    assert!(parts[at - 1].contains(' ') && acts.contains(&Act::Ai(Ask::Offer(None))));
-                    // An app is added as it is. A key has to be given first, and there is a page where it is made.
-                    assert!(acts.contains(&Act::Ai(Ask::Add)) != ai.by_key());
-                    assert!(acts.iter().any(|act| matches!(act, Act::Ai(Ask::Page(page)) if page.starts_with("https://"))) == ai.by_key());
-                }
-            }
+            assert_eq!(parts, ["accounts", "pill", "pill 0", "pill 1", "air", "shown"]);
+            assert!(acts[0] == Act::Ai(Ask::Accounts) && words.iter().any(|w| w.starts_with("Claude, Codex")));
+            let all: Vec<&Settings> = acts.iter().filter_map(|act| if let Act::Become(to) = act { Some(to) } else { None }).collect();
+            // A tile for each, that takes it off the pill; the fifth, with the pill full, changes nothing. Then the looks.
+            assert_eq!(all.len(), 5 + 4 + 1);
+            assert!(all[0].ai_panel == [Ai::CLAUDE] && all[1].ai_panel == [Ai::CODEX] && *all[4] == chosen);
+            assert_eq!((all[6].ai_look, all[8].ai_shows), (ValueLook::Rings, AiShows::Left));
+            assert!(all[9].ai_pace && !chosen.ai_pace);
+            // Off, that is all that takes a click. With one there is nothing to choose, and with none one starts there.
+            assert!(card(&Settings { widgets: Vec::new(), ..chosen }, &doing(|_| {}))?.1 == [Act::Ai(Ask::Accounts)]);
+            assert_eq!(card(&with(&["zed"]), &doing(|_| {}))?.0, ["accounts", "shown"]);
+            assert!(card(&with(&[]), &doing(|_| {}))?.2.iter().any(|w| w == connect()));
+            // However many, their names have room.
+            card(&Settings { ai_providers: Ai::all().collect(), ..with(&[]) }, &doing(|_| {}))?;
         }
-        Ok(())
-    }
-
-    #[test]
-    fn the_list_is_narrowed_by_what_is_typed() -> Result<()> {
-        let chosen = with(&["claude_cli"]);
-        let names = |filter: &str| offered(&chosen, filter).into_iter().map(|ai| ai.source().id).collect::<Vec<_>>();
-        assert_eq!([names("moon"), names(" GEMINI "), names("claude")], [vec!["moonshot", "moonshot_cn"], vec!["gemini"], vec![]]);
-        let mut doing = doing(|_| {});
-        "nobody".encode_utf16().for_each(|unit| _ = doing.line(&chosen).map(|line| line.typed(unit)));
-        assert!(card(&chosen, &doing)?.0.contains(&"no such".to_string()));
-        // Esc: the list is whole again; and then it is the window's.
-        assert_eq!([doing.undo(), doing.undo()], [true, false]);
-        Ok(())
-    }
-
-    #[test]
-    fn a_key_is_shown_as_dots_and_kept_when_it_is_added() -> Result<()> {
-        let _alone = crate::ai::alone();
-        let (chosen, ai) = (with(&["claude_cli"]), Ai::of("venice").unwrap());
-        let mut doing = doing(|d| d.offer(Some(ai)));
-        assert!(doing.add(&chosen).is_none());
-        assert!(doing.line(&chosen).unwrap().paste("made-up-key-of-nobody-9z8y\r\n"));
-        let (_, acts, words) = card(&chosen, &doing)?;
-        assert!(acts.contains(&Act::Ai(Ask::Add)) && words.iter().any(|w| *w == "•".repeat(26)) && !words.iter().any(|w| w.contains("9z8y")));
-        let to = doing.add(&chosen).unwrap();
-        assert!(to.ai_providers == [Ai::CLAUDE, ai] && doing.adding().is_none() && doing.key.text().is_empty());
-        assert_eq!(state(ai).split(' ').next_back(), Some("…9z8y"));
-        // Its key goes with it, so it is asked for twice; an app is taken away at once.
-        assert!(doing.remove(ai, &to).is_none());
-        assert!(card(&to, &doing)?.1.contains(&Act::Ai(Ask::Stay)));
-        assert_eq!(doing.remove(ai, &to).unwrap(), chosen);
-        assert!(crate::ai::known(ai).is_none());
-        assert_eq!(doing.remove(Ai::CLAUDE, &chosen).unwrap().ai_providers, []);
-        Ok(())
-    }
-
-    #[test]
-    fn a_provider_goes_up_and_on_the_pill_while_there_is_room() -> Result<()> {
-        let chosen = with(&["claude_cli", "codex_local", "cursor", "copilot", "zed"]);
-        let to = |chosen: &Settings| -> Result<Vec<Settings>> { Ok(card(chosen, &doing(|_| {}))?.1.into_iter().filter_map(|act| if let Act::Become(to) = act { Some(to) } else { None }).collect()) };
-        let all = to(&chosen)?;
-        // The first: its place on the pill. The second: its way up too. The fifth, with the pill full, only that. Then the looks.
-        assert_eq!(all.len(), 1 + 3 * 2 + 1 + 4 + 1);
-        assert_eq!(all[0].ai_panel, [Ai::CLAUDE]);
-        assert!(all[1].ai_providers[..2] == [Ai::CODEX, Ai::CLAUDE] && all[2].ai_panel == [Ai::CODEX]);
-        assert_eq!((all[9].ai_look, all[11].ai_shows), (ValueLook::Rings, AiShows::Left));
-        assert!(all[12].ai_pace && !chosen.ai_pace);
-        // And off, nothing of it takes a click.
-        assert!(card(&Settings { widgets: Vec::new(), ..chosen }, &doing(|_| {}))?.1.is_empty());
-        Ok(())
-    }
-
-    /// One taken away leaves, those under it go up, and nothing else is painted.
-    #[test]
-    fn the_parts_that_stay_are_moved_and_not_painted() -> Result<()> {
-        use lumbak_compose::PAINTS;
-        let engine = Engine::new()?;
-        let painter = Painter::new(&engine)?;
-        let texts = letters(&painter);
-        let doing = doing(|_| {});
-        let laid = |chosen: &Settings| {
-            let mut plan = Plan { doing: Some(&doing), ..Plan::new(&texts, 1.0) };
-            plan.page(Tab::Widgets, chosen, SIZE.0 - SIDE).map(|end| (plan, end))
-        };
-        let (plan, end) = laid(&with(&["claude_cli", "codex_local", "zed"]))?;
-        let mut leaf = Leaf::new(&painter, plan, SIZE.0 - SIDE, end)?;
-        let from = leaf.widgets[1].place("zed").unwrap();
-        let (plan, end) = laid(&with(&["claude_cli", "zed"]))?;
-        leaf.tell(&painter, plan, end, false)?;
-        let to = leaf.widgets[1].place("zed").unwrap();
-        assert!(to.0 == from.0 - ROW && leaf.widgets[1].place("codex_local").is_none());
-        // Told the same again, nothing at all. (Other tests paint too: so only what this page says has left.)
-        let (plan, end) = laid(&with(&["claude_cli", "zed"]))?;
-        assert!(leaf.tell(&painter, plan, end, false)?.is_empty() && PAINTS.load(Relaxed) > 0);
         Ok(())
     }
 

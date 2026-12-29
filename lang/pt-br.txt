@@ -935,8 +935,8 @@ Quanto você já usou dos seus planos de IA.
 Nothing to show: turn on one of its values.
 Nada para mostrar: ative algum dos seus valores.
 
-Nothing to show: add a provider.
-Nada para mostrar: adicione um provedor.
+Nothing to show: connect an AI.
+Nada para mostrar: conecte uma IA.
 
 Nothing to show: none of them is signed in.
 Nada para mostrar: nenhum tem sessão.
@@ -989,9 +989,6 @@ It takes an Admin key: the others can't see what is spent.
 It takes a management key, not one for the models.
 É preciso uma chave de gerenciamento, não uma para os modelos.
 
-No providers yet: choose the first one below.
-Ainda não há provedores: escolha o primeiro abaixo.
-
 There is no other provider with that name.
 Não há outro provedor com esse nome.
 
@@ -1004,14 +1001,71 @@ Remover
 On the pill
 Na pílula
 
-only in the panel
-só no painel
+On the pill, up to 4
+Na pílula, até 4
+
+The others, only in the panel
+As outras, só no painel
+
+Accounts
+Contas
+
+Manage
+Gerenciar
+
+None yet.
+Nenhuma ainda.
+
+{names} and {more} more
+{names} e mais {more}
 
 Its key is deleted from this PC too.
 A sua chave também é apagada deste PC.
 
-Add a provider
-Adicionar um provedor
+Its key is deleted from this PC, and Lumbi uses it.
+A sua chave é apagada deste PC, e o Lumbi a usa.
+
+Move up
+Mover para cima
+
+AI accounts
+Contas de IA
+
+Connect them once: the widget, the quick settings and Lumbi use them.
+Conecte-as uma vez: o widget, as configurações rápidas e o Lumbi as usam.
+
+Connected
+Conectadas
+
+In the order they are shown.
+Na ordem em que aparecem.
+
+None yet: choose the first one below.
+Nenhuma ainda: escolha a primeira abaixo.
+
+Connect an AI
+Conectar uma IA
+
+Connect another
+Conectar outra
+
+By its app's sign-in or with a key.
+Com a sessão do seu app ou com uma chave.
+
+Where they are seen
+Onde aparecem
+
+The quick settings and Lumbi can use them without the widget.
+As configurações rápidas e o Lumbi podem usá-las sem o widget.
+
+On the bar
+Na barra
+
+The AI usage widget. Its look is chosen in Widgets.
+O widget de uso de IA. O seu aspecto se escolhe em Widgets.
+
+The AI usage widget. It comes out once an AI is connected.
+O widget de uso de IA. Aparece assim que houver uma IA conectada.
 
 Type to filter
 Digite para filtrar

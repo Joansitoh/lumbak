@@ -602,7 +602,7 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
 `app/src/ai.rs`'s, asking `platform::ai`'s, what the files and the answers mean `core::ai`'s, and what is shown `app/src/bar/plans.rs`'s. On the pill each provider is
 its logo and its tightest limit, a part of 100 or an amount; the panel has a line for whose the plan is and one for each limit, with when it starts anew and,
 if at the pace of its window so far it ends before, when it runs out (v1's rule: nothing in a window's first moments, nor when it is only just). `ai_shows` turns
-every figure, ring and bar to what is left. One that isn't signed in is not told of; with none there is no pill, and its card says why.
+every figure, ring and bar to what is left. One that isn't signed in is not told of; with none there is no pill, and its card says why. They are added in a page of the settings ("The AI accounts", below).
 
 - *One table drives it all* (`core::ai::SOURCES`): of each provider its id (v1's), name, logo and colour, whether it is a plan or an API, whose
   sign-in or which page its key is from, the least time between two asks, and how it is asked. *Another provider* is an entry there and, if its answer is
@@ -629,7 +629,7 @@ every figure, ring and bar to what is left. One that isn't signed in is not told
   leaves word of each (`WM_AI`) and ends with the last. Off there is nothing: no thread, no timer. A provider that isn't added isn't read nor asked; only the
   one whose box is open in the settings is looked for on this PC, and nobody is asked for it.
 - *One that fails* keeps its last numbers, dim (the compositor's opacity: nothing is painted), with why under its name. It holds up nobody else.
-- `--fake-ai` plays all of it with made-up plans, sign-ins and keys in some 57 s; with `--settings 4` its page follows it, and a provider is added there
+- `--fake-ai` plays all of it with made-up plans, sign-ins and keys in some 57 s; with `--settings 9` the accounts' page follows it, and a provider is added there
   with a key, put in another place and taken away.
 - *No program is run* to ask, and one that could only be asked so isn't in the table.
 
@@ -836,7 +836,7 @@ nothing chosen to show, its line says so.
 - *The head and each part of what is under it are a `Leaf`*, told by itself (`Leaf::tell`): where words change (a row that goes to sleep) only that part comes
   through itself, not the page. A part has a name (`widgets::Part`): told again, those with a name there was go to their new place on a spring, new ones come
   in and the rest leave. The load's values are tiles, the same as those of the providers to add (`Plan::tiles`): a lit one is on, and a click turns it. The network is one, both ways. The row of
-  the drives is a part that is only there while the disk is on. The AI's providers are a part each, and so is each row of tiles.
+  the drives is a part that is only there while the disk is on. The AI accounts are a part each, and so is each row of tiles.
 - *What is clicked* goes by its place in the page, as everywhere, so the pointer and the keys know nothing of cards.
 
 **The status panel's card** (`app/src/bar/sheet/tiles.rs`) is one of the same, the last of the Clock and tray page: its sections, each with an
@@ -845,12 +845,18 @@ of its own.
 
 Another widget is another value of `settings::Widget`: the compiler then asks for its name
 (`told`), why it isn't on the bar if it is on (`lacks`), its rows (`options`) and its place on the bar (`Widget::part`).
-**The AI's card** has a row for each provider the user added: whose the sign-in is or how its key ends, or why it can't be asked (`crate::ai::known`, looked at off
-the loop when the card unfolds); a word that puts it on the pill or off it; an arrow that takes it one place up; and a cross. Under them, those there are to
-add, as tiles in two groups. What is typed narrows them, with no click: the line takes the window's letters (`core::field`, the Start search's). A click on a tile
-opens a box under its row: which app has to be signed in and whether it is, or a line to paste a key in, with the page where one is made. What is being done
-there, which no setting says, is `widgets::Doing`; Esc undoes it a step at a time before it closes the window. The clipboard is read on a thread and comes back
-as `WM_PASTED`, into the box it was asked for or nowhere.
+**The AI accounts** (`app/src/bar/sheet/widgets/accounts.rs`, `Sheet::ACCOUNTS`) are set up in a page of their own, made of the same cards, always open and never
+asleep: the bar's widget, the quick settings' tile and Lumbi use the same ones (`ai_providers`), and none has to be on. A row for each the user has: whose the sign-in
+is or how its key ends, or why it can't be asked (`crate::ai::known`, looked at off the loop when the page comes: nobody is asked), an arrow that takes it one place
+up, and a cross. Then those there are to connect, as tiles in two groups (`offered` is the one place that says which). What is typed narrows them, with no click: the
+card's head takes the window's letters (`core::field`, the Start search's). A click on a tile opens a box under its row: which app has to be signed in and whether it
+is, or a line to paste a key in, with the page where one is made. What is being done there, which no setting says, is `widgets::Doing`; Esc undoes it a step at a
+time before it closes the window. The clipboard is read on a thread and comes back as `WM_PASTED`, into the box it was asked for or nowhere. Last, the switch of the
+bar's widget, which is the one in its card. The way there from elsewhere is `Ask::Accounts` in the settings and `Spot::Connect` in the quick settings: the AI's subview
+has that button while there is nobody to tell of. (The widget's own panel needs none: then there is no pill to open it from.)
+
+**The AI's card**, in Widgets, has only what is of the bar: the names of the accounts with the way to their page, awake with the widget off too; a tile for each,
+if there are several, that puts it on the pill or off it; and how it shows them.
 
 **The Performance page** tells what lumbak itself uses (`platform::own` reads, `core::own` keeps and says, `app/src/own.rs` is
 between them, `app/src/bar/sheet/usage.rs` shows). A reading is two calls into Windows about our own process, its times and its

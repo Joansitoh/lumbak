@@ -90,8 +90,8 @@ fn head(tile: Tile, q: &Quick) -> Head {
 enum Content {
     /// Rows, and the sliders of the apps: pieces as the panel's.
     Rows(Stand, Vec<Part>),
-    /// The lines of a widget's panel; and what is said while they say nothing.
-    Lines(Lines, Plate, Option<(&'static str, Box<Piece>)>),
+    /// The lines of a widget's panel; and what is said while they say nothing, with the button there may be under it.
+    Lines(Lines, Plate, Option<(&'static str, Vec<Piece>)>),
     Calc(Box<calc::Board>),
     Notes(Box<notes::Board>),
     Agenda(Box<agenda::Board>),
@@ -722,13 +722,12 @@ impl Bar {
         told?;
         body.long = lines.high;
         // No more than what is over them: it is being read, or there is nothing to tell.
-        let says = (lines.high <= self.px(crate::bar::widget::HEAD)).then(|| {
-            sheet::widgets::lacks(widget, &self.chosen, sheet::widgets::out).unwrap_or(crate::say("Reading…", "Leyendo…"))
-        });
+        let lacks = sheet::widgets::lacks(widget, &self.chosen, sheet::widgets::out).filter(|_| lines.high <= self.px(crate::bar::widget::HEAD));
+        let says = lacks.or((lines.high <= self.px(crate::bar::widget::HEAD)).then(|| crate::say("Reading…", "Leyendo…")));
         if note.as_ref().map(|(says, _)| *says) != says {
             if let Some((_, old)) = note.take() {
-                old.surface.leave()?;
-                self.bin(*old);
+                old.iter().try_for_each(|piece| piece.surface.leave())?;
+                self.bin(old);
             }
             if let Some(says) = says {
                 let high = self.px(LISTED);
@@ -736,12 +735,35 @@ impl Bar {
                 piece.surface.paint(|dc| self.face.draw(dc, says, 0.0, 0.0, inner))?;
                 // (Not for what is read at once.)
                 piece.surface.enter_after(400, 0.0, 0.0)?;
-                *note = Some((says, Box::new(piece)));
+                let mut said = vec![piece];
+                // With no AI to tell of, the way to connect one.
+                if widget == Widget::Ai && lacks.is_some() {
+                    let (at, text) = (Shape { x: 0.0, y: 0.0, w: inner, h: self.px(form::PRESSED), r: self.form_round(12.0) }, sheet::widgets::connect());
+                    let piece = lines.stand.piece(at.w as u32, at.h as u32)?;
+                    piece.surface.paint(|dc| {
+                        let (w, h) = self.face.measure(text)?;
+                        fill(dc, at, RAISED)?;
+                        self.face.draw(dc, text, ((at.w - w) / 2.0).round(), ((at.h - h) / 2.0).round(), at.w)
+                    })?;
+                    piece.surface.enter_after(400, 0.0, 0.0)?;
+                    said.push(piece);
+                }
+                *note = Some((says, said));
             }
         }
-        if let Some((_, piece)) = note {
-            piece.put(0.0, -lines.high)?;
-            body.long += self.px(LISTED);
+        body.spots.clear();
+        if let Some((_, said)) = note {
+            let mut y = lines.high;
+            for (n, piece) in said.iter().enumerate() {
+                piece.put(0.0, -y)?;
+                if n == 0 {
+                    y += self.px(LISTED);
+                } else {
+                    body.spots.push((Shape { x: self.px(EDGE) + x, y: air + y, w: inner, h: self.px(form::PRESSED), r: self.form_round(12.0) }, Spot::Connect));
+                    y += self.px(form::PRESSED);
+                }
+            }
+            body.long = y;
         }
         body.long += 2.0 * air;
         let (was, at) = (card.to(), Shape { x: self.px(EDGE), y: 0.0, w: whole, h: body.long, r: if self.flat() { 0.0 } else { self.px(self.rounded()) } });
@@ -1000,6 +1022,22 @@ pub(super) mod tests {
     /// With nothing read yet it says so, and with nothing chosen why.
     #[test]
     fn with_nothing_to_tell_it_says_why() -> Result<()> {
+        crate::lang::choose(lumbak_core::settings::Language::En);
+        // With no AI, or none signed in, there is a button too, to the settings' page.
+        let _alone = crate::ai::alone();
+        for (language, ..) in lumbak_core::settings::Language::ALL {
+            crate::lang::choose(language);
+            let mut t = open(Settings { ai_providers: Vec::new(), ..chosen(Look::Islands, Edge::Bottom) }, 1.0, (1000, 700))?;
+            t.bar.quick_view(Tile::Ai);
+            tell(&mut t, 3)?;
+            t.bar.plans(&t.painter, &[], &[], None, 0)?;
+            let (x, y) = at(&t.bar, Spot::Connect).unwrap();
+            assert!(matches!(t.bar.hit(x, y), Some(Hit::Quick(Spot::Connect, _))) && crate::quick::closes(Spot::Connect));
+            looked_at(&t, &format!("sub-no-ai-{language:?}"))?;
+            // One that tells of itself takes its place.
+            t.bar.plans(&t.painter, &crate::ai::made_up_plans(), &[], None, 0)?;
+            assert!(!has(&t.bar, Spot::Connect));
+        }
         crate::lang::choose(lumbak_core::settings::Language::En);
         for (name, chosen, says) in [("reading", chosen(Look::Islands, Edge::Bottom), "Reading…"), ("none", Settings { load_values: Vec::new(), ..chosen(Look::Islands, Edge::Bottom) }, "Nothing to show: turn on one of its values.")] {
             let mut t = open(chosen, 1.0, (1000, 700))?;

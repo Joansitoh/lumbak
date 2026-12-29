@@ -277,8 +277,9 @@ pub enum Spot {
     Theme(usize),
     Hue(lumbak_core::icon_look::Tint),
     Black,
-    /// lumbak's own settings.
+    /// lumbak's own settings; and the page of the AI accounts in them.
     Settings,
+    Connect,
     Lock,
     /// Show the ways of leaving, or put them away; and one of them: sleep, restart, shut down.
     Leaving,

@@ -29,6 +29,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- Your AI accounts have a page of their own in the settings, AI accounts: connect one there also with the AI usage widget off, for the quick settings and Lumbi to use it.
 - The wheel over the main pill turns the volume of the app that plays what it says, and the pill stays as long as it was.
 - A right click between the pills of the taskbar opens the taskbar's menu, not the desktop's.
 - An app that leaves the taskbar shrinks away.
