@@ -93,7 +93,7 @@ impl Hot {
             Hot::Tasks => Tab::Switcher,
             Hot::Mail => Tab::Notices,
             Hot::Start => Tab::Start,
-            Hot::Accounts => Tab::Widgets,
+            Hot::Accounts => Tab::Accounts,
             Hot::Yours => Tab::Content,
         };
         entries().iter().position(|entry| entry.tab == tab).unwrap_or(0)
