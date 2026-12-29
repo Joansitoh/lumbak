@@ -4,19 +4,19 @@
 use super::live::line;
 use std::path::{Path, PathBuf};
 
-/// Something to be brought: where from, how long it is and its SHA-256; and the file it is once it is out of its wrapping, and how long.
+/// Something to be brought: where from (an address that leads nowhere else: no other is followed), how long it is and its SHA-256; and the file it is once it is out of its wrapping, and how long.
 pub struct Brought { pub url: &'static str, pub size: u64, pub hash: &'static str, pub file: &'static str, pub long: u64 }
 
 /// What it learned of English, Spanish, Italian and Portuguese (Apache 2.0); and Silero's, that tells a voice from a noise (MIT).
 /// (The last one to be in its place: with it, all of it is there.)
 pub static ALL: [Brought; 2] = [
     Brought {
-        url: "https://huggingface.co/TelegramMessenger/TinyASR/resolve/72d3693c9cebc8e41cdcf687e4d3c7f7dab0c92e/models/silero_vad.onnx.gz",
+        url: "https://raw.githubusercontent.com/dkaraush/tinyasr/ded454fb883c967cbb970a866170ada4b7f85fc9/models/silero_vad.onnx.gz",
         size: 1_936_861, hash: "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
         file: "voice.onnx", long: 2_204_103,
     },
     Brought {
-        url: "https://huggingface.co/TelegramMessenger/TinyASR/resolve/72d3693c9cebc8e41cdcf687e4d3c7f7dab0c92e/models/en-es-it-pt.tzf.gz",
+        url: "https://raw.githubusercontent.com/dkaraush/tinyasr/ded454fb883c967cbb970a866170ada4b7f85fc9/models/en-es-it-pt.tzf.gz",
         size: 32_201_841, hash: "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20",
         file: "words.tzf", long: 36_923_569,
     },

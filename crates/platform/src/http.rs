@@ -6,13 +6,14 @@ use lumbak_core::vault::ciphers::Raw;
 use lumbak_core::vault::wipe_units;
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
+use windows::Win32::Foundation::{ERROR_INVALID_PARAMETER, GetLastError, GlobalFree, HGLOBAL};
 use windows::Win32::Networking::WinHttp::{
-    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_DISABLE_AUTHENTICATION, WINHTTP_DISABLE_COOKIES, WINHTTP_FLAG_SECURE, WINHTTP_OPTION_DISABLE_FEATURE,
+    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ACCESS_TYPE_NAMED_PROXY, WINHTTP_CURRENT_USER_IE_PROXY_CONFIG, WINHTTP_DISABLE_AUTHENTICATION, WINHTTP_DISABLE_COOKIES, WINHTTP_FLAG_SECURE, WINHTTP_OPTION_DISABLE_FEATURE,
     WINHTTP_OPTION_REDIRECT_POLICY, WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP, WINHTTP_OPTION_REDIRECT_POLICY_NEVER, WINHTTP_QUERY_FLAG_NUMBER,
-    WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
+    WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect, WinHttpGetIEProxyConfigForCurrentUser, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
     WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
 };
-use windows::core::{HSTRING, PCWSTR};
+use windows::core::{HSTRING, PCWSTR, PWSTR};
 
 /// Why there is no answer. (It says nothing of what was asked: that may have a key in it.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +77,32 @@ impl Drop for Handle {
     }
 }
 
+/// By the proxy that the user has, if they have one, and with `flags`. Null: it can't be.
+///
+/// Of a list of what doesn't go by the proxy with something in it that it can't read, as the "::1" that some programs write there, WinHTTP takes nothing at all, and
+/// nothing of ours would ever go out: it is given the list without that.
+pub(crate) unsafe fn session(agent: &HSTRING, flags: u32) -> *mut c_void {
+    let auto = unsafe { WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), flags) };
+    if !auto.is_null() || unsafe { GetLastError() } != ERROR_INVALID_PARAMETER { return auto }
+    let mut set = WINHTTP_CURRENT_USER_IE_PROXY_CONFIG::default();
+    if unsafe { WinHttpGetIEProxyConfigForCurrentUser(&mut set) }.is_err() { return auto }
+    // (They are ours to let go of.)
+    let [_, proxy, but] = [set.lpszAutoConfigUrl, set.lpszProxy, set.lpszProxyBypass].map(|text: PWSTR| {
+        if text.is_null() { return String::new() }
+        let said = unsafe { text.to_string() }.unwrap_or_default();
+        _ = unsafe { GlobalFree(Some(HGLOBAL(text.0.cast()))) };
+        said
+    });
+    if proxy.is_empty() { return auto }
+    let but = HSTRING::from(readable(&but));
+    unsafe { WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_NAMED_PROXY, &HSTRING::from(proxy), if but.is_empty() { PCWSTR::null() } else { PCWSTR(but.as_ptr()) }, flags) }
+}
+
+/// Those of that list that WinHTTP can read: none of an address of the newer kind.
+fn readable(but: &str) -> String {
+    but.split(|c: char| c == ';' || c.is_whitespace()).filter(|one| !one.is_empty() && one.matches(':').count() < 2).collect::<Vec<_>>().join(";")
+}
+
 /// What is at `url`, all of it: `most` bytes at most, and no longer than `within` (each wait for the server ends
 /// after ten seconds by itself). Https only; no cookies, no signing in. With `headers` it goes to that server and to no
 /// other: WinHTTP would take them along, and there may be a key among them. With none, also where the server sends us on to.
@@ -113,9 +140,10 @@ pub fn told(verb: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>,
     Ok((status, all))
 }
 
-/// What is at `url`, as it comes and kept nowhere: `sink` says whether to go on. What it got is its status.
-pub fn flows(url: &str, within: Duration, sink: &mut dyn FnMut(&[u8]) -> bool) -> Result<u32, Fail> {
-    flow("GET", url, &[], None, within, &mut |status, piece, _| if status != 200 { Err(Fail::Answer(status)) } else if sink(piece) { Ok(()) } else { Err(Fail::TooBig) })
+/// That part of what is at `url`, from one byte to before another, as it comes and kept nowhere: `sink` says whether to go on.
+pub fn part(url: &str, of: std::ops::Range<u64>, within: Duration, sink: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), Fail> {
+    let of = format!("bytes={}-{}", of.start, of.end.saturating_sub(1));
+    flow("GET", url, &[("Range", &of)], None, within, &mut |status, piece, _| if status != 206 { Err(Fail::Answer(status)) } else if sink(piece) { Ok(()) } else { Err(Fail::TooBig) }).map(|_| ())
 }
 
 /// A piece of an answer: with which status, and of how many bytes in all, if the server said.
@@ -133,7 +161,7 @@ fn flow(verb: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>, wit
     let end = Instant::now() + within;
     unsafe {
         // (It says "lumbak" and nothing of the PC nor of who uses it.)
-        let session = Handle::new(WinHttpOpen(&HSTRING::from(agent), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0))?;
+        let session = Handle::new(self::session(&HSTRING::from(agent), 0))?;
         WinHttpSetTimeouts(session.0, 10_000, 10_000, 10_000, 10_000).map_err(lost)?;
         let server = Handle::new(WinHttpConnect(session.0, &HSTRING::from(host), port, 0))?;
         let request = Handle::new(WinHttpOpenRequest(server.0, &HSTRING::from(verb), &HSTRING::from(path), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE))?;
@@ -177,6 +205,17 @@ mod tests {
         for bad in ["", "http://a/b", "HTTPS://a/b", "ftp://a/b", "file:///c:/a", "https://", "https:///b", "https://a", "https://u:p@a/b", "https://a:x/b", "https://a:99999/b", "https://a/b c", "https://a/b\r\nX: y", "https://ñ/b", "https://a\\b/c"] {
             assert_eq!(address(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_proxys_list_goes_without_what_windows_cant_read() {
+        assert_eq!(readable("<local>;localhost;127.0.0.1;::1;[::1]; *.a.example  b.example:80;"), "<local>;localhost;127.0.0.1;*.a.example;b.example:80");
+        assert_eq!(readable("::1"), "");
+        // (Windows takes it so, and not as it was. Nothing is asked of anybody.)
+        let opens = |but: &str| unsafe { Handle::new(WinHttpOpen(&HSTRING::from("lumbak"), WINHTTP_ACCESS_TYPE_NAMED_PROXY, &HSTRING::from("127.0.0.1:9"), &HSTRING::from(but), 0)) }.is_ok();
+        assert!(opens(&readable("<local>;127.0.0.1;::1")) && !opens("<local>;127.0.0.1;::1"));
+        // Whatever this PC has.
+        assert!(!unsafe { session(&HSTRING::from("lumbak"), 0) }.is_null());
     }
 
     #[test]

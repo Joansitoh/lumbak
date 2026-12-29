@@ -2,7 +2,7 @@
 //! looked at before anything of it is used, and deleted by a click. Who writes is this program again, on its own: it runs only while a
 //! conversation is open, its memory goes with it, and if it falls over the taskbar doesn't. It is told and tells nothing but what is being said.
 use crate::brain::{Halt, start};
-use crate::cng::Sha256;
+use crate::cng::sha256;
 use crate::http;
 use crate::install::linked;
 use lumbak_core::lumbi::here::{self, ALL, Brought};
@@ -97,18 +97,30 @@ fn fetch(folder: &Path, live: &dyn Fn() -> bool, told: &dyn Fn(u64)) -> io::Resu
     Ok(())
 }
 
+/// How much of it is asked for at once: what some have between them and the network, as an antivirus, lets nothing longer than 10 MB go by. And how many times each.
+const AT_ONCE: u64 = 4 << 20;
+const TIMES: usize = 3;
+
 /// That, whole and as it should be.
-// ponytail: from the beginning each time; go on from where it was cut if somebody's line needs it.
 fn bytes(what: &Brought, live: &dyn Fn() -> bool, told: &dyn Fn(u64)) -> io::Result<Vec<u8>> {
-    let (mut all, mut hash) = (Vec::with_capacity(what.size as usize), Sha256::new().ok_or(io::ErrorKind::Other)?);
-    let status = http::flows(what.url, Duration::from_secs(3600), &mut |piece| {
-        if !live() || (all.len() + piece.len()) as u64 > what.size { return false }
-        all.extend_from_slice(piece);
-        hash.add(piece);
-        told(all.len() as u64);
-        true
-    });
-    let good = status == Ok(200) && all.len() as u64 == what.size && hash.end().is_some_and(|h| h.iter().map(|b| format!("{b:02x}")).collect::<String>() == what.hash);
+    let mut all: Vec<u8> = Vec::with_capacity(what.size as usize);
+    while (all.len() as u64) < what.size {
+        let end = (all.len() as u64 / AT_ONCE + 1).saturating_mul(AT_ONCE).min(what.size);
+        // (Each time it goes on from where it was.)
+        for _ in 0..TIMES {
+            let from = all.len() as u64;
+            _ = http::part(what.url, from..end, Duration::from_secs(600), &mut |piece| {
+                if !live() || (all.len() + piece.len()) as u64 > end { return false }
+                all.extend_from_slice(piece);
+                told(all.len() as u64);
+                true
+            });
+            if all.len() as u64 == end || !live() { break }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        if all.len() as u64 != end { return Err(io::Error::other("it doesn't come")) }
+    }
+    let good = sha256(&all).is_some_and(|h| h.iter().map(|b| format!("{b:02x}")).collect::<String>() == what.hash);
     if good { Ok(all) } else { Err(io::Error::other("not what it should be")) }
 }
 

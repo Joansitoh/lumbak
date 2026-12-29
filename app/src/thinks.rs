@@ -5,7 +5,6 @@ use lumbak_core::lumbi::live::{Hears, SCRIBES};
 use lumbak_core::lumbi::{Maker, Speaks, Way, wire};
 use lumbak_platform::brain::{self, Brain, Trouble, Word};
 use lumbak_platform::here::{self, State};
-use lumbak_platform::live::{self, Missing};
 use lumbak_platform::{outputs, vault};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Mutex, MutexGuard, PoisonError};

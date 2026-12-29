@@ -566,7 +566,7 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   anybody else than who thinks already. While what this PC takes isn't there, Windows' old recogniser takes short orders, and it says so.
   Another provider is a row there and, if it speaks another way, a translation of its messages.
 - *On this PC* (`Hears::Here`; `core::lumbi::here`, `platform::here`): [TinyASR](https://github.com/dkaraush/tinyasr), a crate that brings no other, and what it learned of English,
-  Spanish, Italian and Portuguese: 35 MB that aren't in our exe. They are brought only by a click in Lumbi's page, from one fixed address, and take their names in `hears` in the data
+  Spanish, Italian and Portuguese: 35 MB that aren't in our exe. They are brought only by a click in Lumbi's page, from one fixed address and in pieces of 4 MB (what some have between them and the network lets no more go by at once), and take their names in `hears` in the data
   folder only if their size and SHA-256 are the ones written in the code. The same row takes them away, and so does uninstalling. Who writes is our exe started again
   (`--writes-down`), only while a conversation is open, in a job that ends with us: its 70 MB go with it (and, as one speaks, 3 % of a processor of eight cores), and if it fell over the bar wouldn't. It gets the sound by its input while
   one speaks and tells the words by its output as it is surer of them; when the silence says that it was all, the whole is there in a tenth of a second.

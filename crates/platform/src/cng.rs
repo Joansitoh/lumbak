@@ -7,7 +7,7 @@ use windows::Win32::Security::Cryptography::{
     BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_VERSION, BCRYPT_BLOCK_PADDING, BCRYPT_FLAGS, BCRYPT_HMAC_SHA1_ALG_HANDLE, BCRYPT_HMAC_SHA256_ALG_HANDLE,
     BCRYPT_HMAC_SHA512_ALG_HANDLE, BCRYPT_KEY_HANDLE, BCRYPT_OAEP_PADDING_INFO, BCRYPT_PAD_OAEP, BCRYPT_RSA_ALG_HANDLE, BCRYPT_RSAPRIVATE_BLOB, BCRYPT_SHA1_ALGORITHM,
     BCRYPT_SHA256_ALG_HANDLE, BCRYPT_SHA256_ALGORITHM, BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptDecrypt, BCryptDeriveKeyPBKDF2, BCryptEncrypt, BCryptGenRandom,
-    BCryptGenerateSymmetricKey, BCRYPT_HASH_HANDLE, BCryptCreateHash, BCryptFinishHash, BCryptHash, BCryptHashData, BCryptImportKeyPair, CNG_RSA_PRIVATE_KEY_BLOB, CRYPT_PRIVATE_KEY_INFO, CryptDecodeObjectEx, PKCS_PRIVATE_KEY_INFO, X509_ASN_ENCODING,
+    BCryptGenerateSymmetricKey, BCryptHash, BCryptImportKeyPair, CNG_RSA_PRIVATE_KEY_BLOB, CRYPT_PRIVATE_KEY_INFO, CryptDecodeObjectEx, PKCS_PRIVATE_KEY_INFO, X509_ASN_ENCODING,
 };
 use windows::Win32::System::Memory::VirtualLock;
 use windows::core::{Owned, PCSTR};
@@ -15,23 +15,6 @@ use windows::core::{Owned, PCSTR};
 /// Fills it with what nobody can guess. Whether it could.
 pub fn random(out: &mut [u8]) -> bool {
     unsafe { BCryptGenRandom(None, out, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.is_ok()
-}
-
-/// The same of what comes in pieces.
-pub struct Sha256(Owned<BCRYPT_HASH_HANDLE>);
-
-impl Sha256 {
-    pub fn new() -> Option<Self> {
-        let mut hash = BCRYPT_HASH_HANDLE::default();
-        unsafe { BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE, &mut hash, None, None, 0).is_ok().then(|| Self(Owned::new(hash))) }
-    }
-
-    pub fn add(&mut self, piece: &[u8]) { _ = unsafe { BCryptHashData(*self.0, piece, 0) }; }
-
-    pub fn end(self) -> Option<[u8; 32]> {
-        let mut hash = [0; 32];
-        unsafe { BCryptFinishHash(*self.0, &mut hash, 0) }.is_ok().then_some(hash)
-    }
 }
 
 pub fn sha256(of: &[u8]) -> Option<[u8; 32]> {

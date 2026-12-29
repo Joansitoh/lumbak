@@ -2694,8 +2694,8 @@ O que você escolheu não está conectado: o Lumbi ouve pelo padrão do Windows.
 The microphone you chose isn't connected: I hear you by Windows' default one.
 O microfone que você escolheu não está conectado: ouço você pelo padrão do Windows.
 
-Keeps the microphone open. Until you call it, nothing it hears leaves the PC.
-Deixa o microfone aberto. Até você chamá-lo, nada do que ele ouve sai do PC.
+Keeps the microphone open: nothing leaves the PC until you call it. It takes next to nothing, some 10 MB of memory.
+Deixa o microfone aberto: até você chamar, nada sai do PC. Quase não consome, uns 10 MB de memória.
 
 Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
 O Windows não entende a fala em inglês neste PC. Adicione o reconhecimento de fala em Configurações do Windows › Hora e idioma › Idioma.

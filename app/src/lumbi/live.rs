@@ -133,7 +133,7 @@ impl Lumbi {
         }
         let talk = if self.real { Talk::new(hears, crate::lang::spanish(), self.microphone.clone(), || crate::post(SPOKE)) } else { None };
         let by = match talk { Some(talk) => By::Talk(talk), None if self.real => By::Old, None => By::Nobody { talks: false, sounds: false } };
-        let live = Live::new(by, matches!(hears, Hears::Live(_)));
+        let mut live = Live::new(by, matches!(hears, Hears::Live(_)));
         live.more.extend(first);
         self.live = Some(live);
         self.awaits();

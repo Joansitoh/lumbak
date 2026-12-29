@@ -37,6 +37,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Fixed
 
+- With a proxy in Windows whose list of exceptions had an address such as ::1, nothing of lumbak could reach the network: updates, the weather, the AIs. It goes out again.
 - With two notifications of the same app, writing in one no longer keeps the other from opening.
 - The title of the passwords is no longer cut when you unpin them while they are seen bigger, and their buttons are in their place from the start.
 - The arrows that go from one mail to another no longer leave a hole beside them when there is nowhere to go.

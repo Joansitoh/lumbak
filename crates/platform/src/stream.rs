@@ -1,13 +1,13 @@
 //! One question to a provider's API whose answer is read as it comes, and dropped at once when it isn't wanted any more.
 //! WinHTTP by its asynchronous way: only so may a request be closed while it is waited for.
-use crate::http::{Fail, address, lines};
+use crate::http::{self, Fail, address, lines};
 use std::ffi::c_void;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Networking::WinHttp::*;
 use windows::Win32::System::Threading::SetEvent;
-use windows::core::{HSTRING, PCWSTR, w};
+use windows::core::{HSTRING, PCWSTR, h, w};
 
 /// (`Wrote` and `Part`, of how many bytes and which kind, are a socket's.)
 pub(crate) enum Came { Sent, Headers, More(usize), Read(usize), Wrote, Part(usize, WINHTTP_WEB_SOCKET_BUFFER_TYPE), Lost, Closed }
@@ -122,7 +122,7 @@ pub(crate) fn begin(url: &str, headers: &[(&str, &str)], body: Option<&[u8]>, tu
     let lost = |_| Fail::Unreachable;
     let handle = |h: *mut c_void| if h.is_null() { Err(Fail::Unreachable) } else { Ok(Handle(h)) };
     unsafe {
-        let session = handle(WinHttpOpen(w!("lumbak"), if here { WINHTTP_ACCESS_TYPE_NO_PROXY } else { WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY }, PCWSTR::null(), PCWSTR::null(), WINHTTP_FLAG_ASYNC))?;
+        let session = handle(if here { WinHttpOpen(w!("lumbak"), WINHTTP_ACCESS_TYPE_NO_PROXY, PCWSTR::null(), PCWSTR::null(), WINHTTP_FLAG_ASYNC) } else { http::session(h!("lumbak"), WINHTTP_FLAG_ASYNC) })?;
         WinHttpSetTimeouts(session.0, 10_000, 10_000, 30_000, QUIET.as_millis() as i32).map_err(lost)?;
         let server = handle(WinHttpConnect(session.0, &HSTRING::from(host), port, 0))?;
         let request = handle(WinHttpOpenRequest(server.0, if body.is_some() { w!("POST") } else { w!("GET") }, &HSTRING::from(path), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), if here { WINHTTP_OPEN_REQUEST_FLAGS(0) } else { WINHTTP_FLAG_SECURE }))?;

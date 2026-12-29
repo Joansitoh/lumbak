@@ -587,7 +587,7 @@ impl<'a> Plan<'a> {
         let rows = [
             (say("Microphone key", "Tecla de micrófono"), say("Click it and talk: the conversation stays open until you end it.", "Haz clic y habla: la conversación sigue abierta hasta que la termines."),
                 Control::Switch(chosen.lumbi_mic, Some(Settings { lumbi_mic: !chosen.lumbi_mic, ..chosen.clone() })), on),
-            (crate::lumbi::wakes(), say("Keeps the microphone open. Until you call it, nothing it hears leaves the PC.", "Deja el micrófono abierto. Hasta que lo llamas, nada de lo que oye sale del PC."),
+            (crate::lumbi::wakes(), say("Keeps the microphone open: nothing leaves the PC until you call it. It takes next to nothing, some 10 MB of memory.", "Deja el micrófono abierto: hasta que lo llamas no sale nada del PC. Casi no consume, unos 10 MB de memoria."),
                 Control::Switch(chosen.lumbi_wake, Some(Settings { lumbi_wake: !chosen.lumbi_wake, ..chosen.clone() })), on),
         ];
         self.under(parts, "called", |plan| plan.lines(0.0, 0.0, w, &rows, true))?;
