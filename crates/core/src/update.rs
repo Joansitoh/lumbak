@@ -131,15 +131,20 @@ pub fn decide(mine: Version, feed: &Feed, channel: Channel, tried: &str, by_hand
     if feed.version.to_string() == tried && !by_hand { Step::Refuse } else { Step::Take }
 }
 
-const DAY: i64 = 24 * 60 * 60;
-const HOUR: i64 = 60 * 60;
+const MINUTE: i64 = 60;
+/// From an answer to the next question, while it runs.
+const OFTEN: i64 = 6 * 60 * MINUTE;
+/// From a question with no answer to the next: at sign-in, or just awake, the network may not be there yet.
+const AGAIN: i64 = 15 * MINUTE;
+/// One that has just started asks whenever the last answer was, but not if any asked so little ago: started again and again, it would
+/// use up the 60 questions an hour GitHub takes from an address.
+const JUST: i64 = 10 * MINUTE;
 
-/// Whether it is time to ask by itself, in seconds of the clock: a day after the last answer (`asked`, 0 for
-/// never), and an hour after a try that got none (`tried`): at sign-in the network may not be there yet.
-/// A time that is still to come is of a clock that was wrong.
-pub fn due(now: i64, asked: i64, tried: i64) -> bool {
+/// Whether it is time to ask by itself, in seconds of the clock. `answered` is when there last was an answer and `sought` when it was
+/// last asked, by this run or another (0: never); `first`: this run hasn't looked yet. A time that is still to come is of a clock that was wrong.
+pub fn due(now: i64, answered: i64, sought: i64, first: bool) -> bool {
     let passed = |since: i64, wait: i64| !(0..wait).contains(&now.saturating_sub(since));
-    passed(asked, DAY) && passed(tried, HOUR)
+    if first { passed(sought, JUST) } else { passed(answered, OFTEN) && passed(sought, AGAIN) }
 }
 
 /// Whether a new version that `ended` so long after it was started, with that code, is kept. One that ends at once is
@@ -263,24 +268,32 @@ mod tests {
         assert_eq!(decide(version("1.0.0"), &feed("1.1.1"), Channel::Stable, "1.1.0", false), Step::Take);
     }
 
+    const NOW: i64 = 1_800_000_000;
+
     #[test]
-    fn asked_once_a_day() {
-        let now = 1_800_000_000;
-        assert!(due(now, 0, 0));
-        assert!(!due(now, now - DAY + 1, 0));
-        assert!(due(now, now - DAY, 0));
+    fn each_start_asks_but_not_one_after_another() {
+        assert!(due(NOW, 0, 0, true));
+        assert!(due(NOW, NOW - JUST, NOW - JUST, true));
+        assert!(!due(NOW, NOW - JUST + 1, NOW - JUST + 1, true));
+        // (Nor when there was no answer: it may have been GitHub that had enough.)
+        assert!(!due(NOW, 0, NOW - JUST + 1, true));
     }
 
     #[test]
-    fn with_no_answer_it_waits_an_hour() {
-        let now = 1_800_000_000;
-        assert!(!due(now, 0, now - HOUR + 1));
-        assert!(due(now, 0, now - HOUR));
+    fn while_it_runs_it_asks_every_six_hours() {
+        assert!(!due(NOW, NOW - OFTEN + 1, NOW - OFTEN + 1, false));
+        assert!(due(NOW, NOW - OFTEN, NOW - OFTEN, false));
+    }
+
+    #[test]
+    fn with_no_answer_it_waits_a_quarter_of_an_hour() {
+        assert!(!due(NOW, 0, NOW - AGAIN + 1, false));
+        assert!(due(NOW, 0, NOW - AGAIN, false));
     }
 
     #[test]
     fn a_time_to_come_does_not_stop_it() {
-        assert!(due(1_800_000_000, 1_900_000_000, 1_900_000_000));
+        assert!([true, false].iter().all(|first| due(NOW, NOW + 100, NOW + 100, *first)));
     }
 
     #[test]

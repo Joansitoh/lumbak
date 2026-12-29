@@ -132,6 +132,11 @@ pub fn asked(what: usize, colour: isize) -> Ask {
     }
 }
 
+/// The status pill's panel opens, or shuts, for a play: as this one's.
+pub fn panel(opens: bool) {
+    unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_ACCENT, WPARAM(if opens { 4 } else { 5 }), LPARAM(0)) };
+}
+
 /// `--fake-accent`: from one to another by itself, with the panel open for some of them.
 pub fn pretend() {
     std::thread::spawn(|| {

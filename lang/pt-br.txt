@@ -651,8 +651,8 @@ Como você alterna entre janelas.
 System
 Sistema
 
-Startup, language and updates.
-Inicialização, idioma e atualizações.
+Updates, startup and language.
+Atualizações, inicialização e idioma.
 
 Performance
 Desempenho
@@ -1612,44 +1612,80 @@ A barra volta em um instante. Você também pode fazer isso depois, em Configura
 Updates
 Atualizações
 
-Look now
-Buscar agora
+Check for updates
+Buscar atualizações
 
 No updates published yet
 Ainda não há atualizações publicadas
 
-Not looked yet
+Not checked yet
 Ainda não foi buscado
 
-Looking…
-Buscando…
+Checking for updates…
+Buscando atualizações…
 
-Up to date, looked at
-Em dia, buscado às
+Downloading {version}…
+Baixando a {version}…
 
-Version {version} is ready
-A versão {version} está pronta
+You choose when to install it.
+Você escolhe quando instalar.
 
-Version {version} did not run here
-A versão {version} não funcionou aqui
+You have version {VERSION}.
+Você tem a versão {VERSION}.
 
-no answer
-sem resposta
+lumbak is up to date
+O lumbak está em dia
 
-the server says {status}
-o servidor diz {status}
+Last checked:
+Última busca:
 
-the answer makes no sense
-a resposta não faz sentido
+today, {time}
+hoje, {time}
 
-the file is not the signed one
-o arquivo não é o assinado
+lumbak {version} is ready
+O lumbak {version} está pronto
 
-the file can't be saved
-não foi possível salvar o arquivo
+A new nightly is ready
+Há uma nightly nova
 
-Could not look
-Não foi possível buscar
+The bar is back in a moment.
+A barra volta em um instante.
+
+Update to {version}
+Atualizar para a {version}
+
+Update lumbak to {version}
+Atualizar o lumbak para a {version}
+
+Updating to {version}…
+Atualizando para a {version}…
+
+{version} did not run here
+A {version} não funcionou aqui
+
+You still have the one that worked.
+Você continua com a que funcionava.
+
+No answer. Is there Internet?
+Sem resposta. Há Internet?
+
+The server says {status}.
+O servidor diz {status}.
+
+The answer makes no sense.
+A resposta não faz sentido.
+
+The file is not the published one.
+O arquivo não é o publicado.
+
+The file can't be saved.
+Não foi possível salvar o arquivo.
+
+The update could not be downloaded
+Não foi possível baixar a atualização
+
+Could not check for updates
+Não foi possível buscar atualizações
 
 # ---- Settings: Performance
 

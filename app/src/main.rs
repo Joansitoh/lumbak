@@ -102,6 +102,9 @@
 //!                           Nothing is written down (some 17 s; with `--settings 1` its row follows it; see `accent::pretend`)
 //!   --fake-update <folder>  the way of an update with nothing real: the feed, the file and the key are read from that folder
 //!                           and verified, what would be put in place is said, and it ends (see `update::rehearse`)
+//!   --fake-new-version      a trial of all that is told of a new version, made up: looking, its file coming, ready, being put in
+//!                           place, what can go wrong, in the settings (which open on their page) and in the quick settings. Nothing
+//!                           is asked of the network, and it ends by itself (some 24 s; see `update::pretend`)
 //!   --fake-windows          a trial of what the bar does with an app's windows: it makes some of its own, clicks on
 //!                           them and drags their pictures about, and touches no other (see `fake_windows`)
 //!   --fake-monitors         a trial of each bar with only the windows of its monitor (`apps_by_monitor`): windows of its own
@@ -2327,12 +2330,12 @@ fn run() -> Result<()> {
     let flyouts_play = has("--fake-flyouts");
     let (messages_play, stacks_play) = (has("--fake-messages"), has("--fake-stacks"));
     let (pill_play, resume_play) = (has("--fake-pill") || has("--fake-note-pace") || messages_play || stacks_play || has("--fake-fullscreen-notice"), has("--fake-resume"));
-    let admin_play = has("--fake-admin");
+    let (admin_play, update_play) = (has("--fake-admin"), has("--fake-new-version"));
     let fake = has("--fake-notes") || songs || flyouts_play || player_plays || pill_play || resume_play || admin_play;
     let accents_play = has("--fake-accent");
     let blocks_play = has("--fake-blocks");
     let joined_play = has("--fake-joined");
-    let made_up = joined_play || has("--fake-quick") || flyouts_play || accents_play || side || blocks_play;
+    let made_up = joined_play || has("--fake-quick") || flyouts_play || accents_play || side || blocks_play || update_play;
     // Whether Windows' banners were to be off when last looked at (see `hush`).
     let mut hushed = None;
     TRIAL.store(trial || stacks_play, Relaxed);
@@ -2435,7 +2438,7 @@ fn run() -> Result<()> {
         // The previews that are out are pictured again when this ends.
         let mut posing = 0;
         // The settings window, while it is open, and the page last looked at.
-        let (mut sheet, mut tab) = (None::<Sheet>, if has("--fake-own") { Sheet::PAGES - 1 } else if has("--fake-languages") || admin_play { Sheet::SYSTEM } else { after("--settings").and_then(|n| n.parse().ok()).filter(|n| *n < Sheet::PAGES).unwrap_or(0) });
+        let (mut sheet, mut tab) = (None::<Sheet>, if has("--fake-own") { Sheet::PAGES - 1 } else if has("--fake-languages") || admin_play || update_play { Sheet::SYSTEM } else { after("--settings").and_then(|n| n.parse().ok()).filter(|n| *n < Sheet::PAGES).unwrap_or(0) });
         // The welcome tour, while it is open; and where: on the main monitor, whose corner is the desktop's.
         let mut welcome = None::<Welcome>;
         let mut opener = opener::Opener::default();
@@ -2487,7 +2490,7 @@ fn run() -> Result<()> {
         // The app the menu showing is about, as it was when it was asked for.
         let mut about: Option<wins::Button> = None;
         // Asked for from outside (a shortcut, a trial).
-        if let (true, Some(bar)) = (has("--settings") || has("--fake-own") || has("--fake-languages") || admin_play, bars.first()) {
+        if let (true, Some(bar)) = (has("--settings") || has("--fake-own") || has("--fake-languages") || admin_play || update_play, bars.first()) {
             let started = Instant::now();
             Sheet::open(&mut sheet, &engine, &painter, &chosen, bar.screen.rect, tab)?;
             if has("--timing") {
@@ -2565,6 +2568,9 @@ fn run() -> Result<()> {
         }
         if let (true, true, Some(bar)) = (has("--fake-panels"), trial, bars.first()) {
             hand::pace(bar.screen.input(), after("--fake-panels").and_then(|n| n.parse().ok()).unwrap_or(1));
+        }
+        if update_play {
+            update::pretend();
         }
         if has("--fake-languages") {
             Sheet::pretend_languages();
@@ -3155,11 +3161,12 @@ fn run() -> Result<()> {
                 match m.wParam.0 {
                     update::RESTART if trial => eprintln!("would restart"),
                     update::RESTART => if update::again(&data) { PostQuitMessage(0) },
-                    what => if updater.heard(what == 1, &chosen, &mut pins) { PostQuitMessage(0) },
+                    what => if updater.heard(what, &chosen, &mut pins) { PostQuitMessage(0) },
                 }
                 if let Some(open) = &mut sheet {
                     open.tell(&painter, &chosen)?;
                 }
+                tune(&mut bars, &painter, heard, &tuned, leaving)?;
             } else if m.hwnd.is_invalid() && m.message == WM_FAKE_WINDOWS {
                 if fake_windows::answer(m.wParam.0, &bars, &apps, &mut chosen, &mut pins) {
                     bars.iter_mut().try_for_each(|bar| bar.set(&chosen))?;
@@ -3712,7 +3719,7 @@ fn run() -> Result<()> {
                                 vaults.choose(chosen.vault_lock);
                             }
                             if was.update_channel != chosen.update_channel {
-                                updater.turned(&chosen, &pins);
+                                updater.turned(&chosen, &mut pins);
                             }
                             // Other bars: as when a monitor comes or goes.
                             if was.screens != chosen.screens && settling == 0 {
@@ -3850,6 +3857,7 @@ fn run() -> Result<()> {
                         (Act::Notices, _) if trial => eprintln!("would do: {act:?}"),
                         (Act::Notices, _) => wins::launch("ms-settings:notifications"),
                         (Act::Settings, _) => Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, tab)?,
+                        (Act::Update, _) => update::press(),
                         (Act::Lock, _) => {
                             chosen.lock_bar ^= true;
                             if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| chosen.save(dir))) {
@@ -4729,6 +4737,7 @@ fn run() -> Result<()> {
                                         }
                                     }
                                     Spot::Leaving => leaving = !leaving,
+                                    Spot::Update => update::press(),
                                     _ => {} // (a slider is done with when the button comes up)
                                 }
                                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
@@ -4851,6 +4860,12 @@ fn run() -> Result<()> {
                                 Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, Sheet::CLOCK)?;
                                 if let Some(open) = &mut sheet {
                                     open.quick(&painter, &chosen)?;
+                                }
+                            }
+                            Some(Hit::Quick(Spot::Updates, _)) => {
+                                Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, Sheet::SYSTEM)?;
+                                if let Some(open) = &mut sheet {
+                                    open.look(&painter, &chosen, Sheet::SYSTEM)?;
                                 }
                             }
                             Some(Hit::Quick(Spot::Connect, _)) => {

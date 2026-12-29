@@ -291,7 +291,7 @@ them stays a plain list.
 **The quick settings** are the status pill, grown the same way (`app/src/bar/quick.rs`), in up to four sections, which the user
 chooses and orders: the *wide tiles*, two in a row, each with how it is under its name, if that is known, and an arrow, where it has more to say or to choose, that opens its *subview* (below); the *sliders*, the volume (its glyph mutes) and one for each screen whose brightness can be set; the *small tiles*, four in a
 row; and the *foot*, always the last: the battery, lumbak's settings, locking, and leaving (sleep, restart, shut down: asked
-for twice, the power button and then which). The panel is as high as it has to be, and never higher than its room: then the
+for twice, the power button and then which). While a new version waits there is a row over them all, and a dot on the gear. The panel is as high as it has to be, and never higher than its room: then the
 small tiles go in pages, with dots under them and the wheel over them. One panel is open at a time.
 
 *Any tile is wide or small*, by the section it is in (`quick_wide`, `quick_small`), and in one of them at most: `Tile::WIDE` and `Tile::FIRST` are only what there is at first. Wide, one that switches says "On" or "Off", the
@@ -2179,8 +2179,9 @@ clock's minute, and a worker asks. What it decides is `core::update`, what it tr
 when and what it says `app/src/update.rs`. The new version takes its place through a third process of the same exe
 (`--update-swap`), which runs before the main one ends, waits for it, and puts the old file back if the new one ends at
 once. It is not the guard that does it: whoever ends itself has to know first that somebody is there to start it again, and
-the guard may have been killed. What it says in the settings is a surface of its own on the page (`Plan::news`): a change paints
-that row and nothing else.
+the guard may have been killed. What it says in the settings is a card of its own on the page (`sheet/updates.rs`), always as
+high: a change paints its words and its button, and the compositor crosses and moves them. That one waits is asked of `update::waits` by whoever
+has a sign of it: the dots, the row of the quick settings, the bar's menu.
 
 **Installing and removing** (`docs/INSTALL.md`): the exe does it itself, before anything of the bar. `core::install` plans, `platform::install` does it
 in the places it is given, `app/src/install.rs` asks. A bare start from outside its place is the only one that asks.

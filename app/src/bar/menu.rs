@@ -70,6 +70,8 @@ pub enum Act {
     /// The bar's parts can't be dragged, or can again.
     Lock,
     Settings,
+    /// The new version of lumbak that waits takes the place of this one.
+    Update,
     /// Open Windows' Task Manager.
     Tasks,
     Quit,
@@ -137,7 +139,9 @@ impl About<'_> {
 fn groups(of: Option<Of>, locked: bool, end: bool) -> Vec<Vec<Item>> {
     let item = |act, sign, name: &str, able| Item { act, sign, name: name.to_string().into(), able };
     let Some(of) = of else {
-        return vec![vec![
+        // (Over the rest, and only while one waits: the looks of Windows have no other sign of it on the bar.)
+        let new = crate::update::waits().filter(|(_, placing)| !placing).map(|(version, _)| vec![item(Act::Update, "\u{E896}", &crate::update::to_menu(version), true)]);
+        return new.into_iter().chain([vec![
             // (What it does, with its padlock: closed, or open.)
             item(Act::Lock, if locked { "\u{E785}" } else { "\u{E72E}" }, if locked { crate::say("Unlock the taskbar", "Desbloquear la barra de tareas") } else { crate::say("Lock the taskbar", "Bloquear la barra de tareas") }, true),
             item(Act::Settings, "\u{E713}", crate::say("Settings", "Ajustes"), true),
@@ -145,7 +149,7 @@ fn groups(of: Option<Of>, locked: bool, end: bool) -> Vec<Vec<Item>> {
             item(Act::Tasks, "\u{E9D9}", crate::say("Task Manager", "Administrador de tareas"), true),
         ], vec![
             item(Act::Quit, "\u{F3B1}", crate::say("Quit lumbak", "Salir de lumbak"), true),
-        ]];
+        ]]).collect();
     };
     let (b, pinned) = match of {
         Of::App(b, pinned) => (b, pinned),
@@ -524,6 +528,14 @@ mod tests {
         assert_eq!(acts(None), [Act::Lock, Act::Settings, Act::Tasks, Act::Quit]);
         let tick = |locked| groups(None, locked, true)[0][0].sign;
         assert_eq!([tick(false), tick(true)], ["\u{E72E}", "\u{E785}"]);
+    }
+
+    #[test]
+    fn a_new_version_that_waits_is_over_the_rest_of_the_bars_menu() {
+        crate::update::says(crate::update::Said::Ready);
+        assert_eq!(acts(None), [Act::Update, Act::Lock, Act::Settings, Act::Tasks, Act::Quit]);
+        crate::update::says(crate::update::Said::Placing);
+        assert_eq!(acts(None)[0], Act::Lock);
     }
 
     #[test]

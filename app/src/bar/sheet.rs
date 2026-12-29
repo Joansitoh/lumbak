@@ -15,7 +15,7 @@
 //! fold, are each a plate with pictures of its own: see `widgets`.)
 //!
 //! Three pages are in files of their own: what the icons look like (`icons`, with `colour` to pick one), what is added to
-//! the bar (`widgets`) and what lumbak uses (`usage`). So is the list of the languages (`languages`). The welcome tour, a window
+//! the bar (`widgets`) and what lumbak uses (`usage`). So are the list of the languages (`languages`) and the updater's card (`updates`). The welcome tour, a window
 //! of its own made of the same pieces, is in `welcome`; the film for who comes from the old lumbak, in `moved`; and what is new
 //! in a version, in `latest`.
 //!
@@ -43,6 +43,7 @@ mod seek;
 mod themes;
 mod tiles;
 mod tour;
+mod updates;
 mod usage;
 pub(super) mod welcome;
 pub(super) mod widgets;
@@ -128,7 +129,7 @@ fn entries() -> [Entry; Sheet::PAGES] {
         entry(Tab::Switcher, None, "\u{E7C4}", "Alt + Tab", say("How you switch between windows.", "Cómo cambias de una ventana a otra.")),
         entry(Tab::Accounts, None, "\u{E99A}", say("AI accounts", "Cuentas de IA"), say("Connect them once: the widget, the quick settings and Lumbi use them.", "Conéctalas una vez: las usan el widget, los ajustes rápidos y Lumbi.")),
         entry(Tab::Lumbi, None, "", "Lumbi", say("An early version: it can get things wrong, above all by voice.", "Una versión muy temprana: puede equivocarse, sobre todo por voz.")),
-        entry(Tab::System, Some(""), "\u{E713}", say("System", "Sistema"), say("Startup, language and updates.", "Inicio, idioma y actualizaciones.")),
+        entry(Tab::System, Some(""), "\u{E713}", say("System", "Sistema"), say("Updates, startup and language.", "Actualizaciones, inicio e idioma.")),
         entry(Tab::Performance, None, "\u{EC4A}", say("Performance", "Rendimiento"), say("How much memory and processor lumbak uses.", "Cuánta memoria y procesador usa lumbak.")),
     ]
 }
@@ -179,6 +180,8 @@ enum Act {
     Mind(widgets::Mind),
     /// The updater's button: what it does is what it says (`crate::update`).
     Update,
+    /// What the version that waits changes, in the browser.
+    Notes,
     /// lumbak ends and starts again.
     Restart,
     /// The status panel opens where its theme is chosen.
@@ -362,6 +365,8 @@ struct Plan<'a> {
     /// A row that says what passes outside the settings: where it is, and what is on it, from its own corner. It has
     /// a surface of its own, so that nothing else is painted when it changes.
     news: Option<(Shape, Box<Plan<'a>>)>,
+    /// The updater's card, which says what passes outside them too.
+    update: Option<updates::Laid>,
     /// The Performance page's numbers and lines, which change while one looks.
     usage: Option<usage::Places>,
     /// Where the Icons page has the icons themselves; and the app chosen in it.
@@ -380,7 +385,7 @@ struct Plan<'a> {
 
 impl<'a> Plan<'a> {
     fn new(texts: &'a [Text; 7], scale: f32) -> Self {
-        Plan { texts, scale, fills: Vec::new(), words: Vec::new(), flags: Vec::new(), over: Vec::new(), logos: Vec::new(), spots: Vec::new(), tips: Vec::new(), moving: Vec::new(), dots: Vec::new(), inked: Vec::new(), numbers: Vec::new(), news: None, usage: None, icons: None, picked: None, named: Vec::new(), section: String::new(), cards: Vec::new(), free: None, widgets: Vec::new(), doing: None }
+        Plan { texts, scale, fills: Vec::new(), words: Vec::new(), flags: Vec::new(), over: Vec::new(), logos: Vec::new(), spots: Vec::new(), tips: Vec::new(), moving: Vec::new(), dots: Vec::new(), inked: Vec::new(), numbers: Vec::new(), news: None, update: None, usage: None, icons: None, picked: None, named: Vec::new(), section: String::new(), cards: Vec::new(), free: None, widgets: Vec::new(), doing: None }
     }
 }
 
@@ -1156,12 +1161,13 @@ impl Plan<'_> {
         self.note(say("Type > first to search for text inside the files.", "Escribe > delante para buscar texto dentro de los archivos."), x + self.px(18.0), end, wide)
     }
 
-    /// What lumbak is, and how it comes by its next version: a card from `y` down. Where it ends.
+    /// What lumbak is, and how it comes by its next version, from `y` down. Where it ends.
     fn updates(&mut self, x: f32, y: f32, w: f32, chosen: &Settings) -> Result<f32> {
+        let y = self.update_card(x, y, w)? + self.px(14.0);
         let say = crate::say::<&'static str>;
         let to = |channel| Some(Settings { update_channel: channel, ..chosen.clone() });
         let nightly = chosen.update_channel == settings::Channel::Nightly;
-        let end = self.rows(x, y, w, &[
+        self.rows(x, y, w, &[
             (
                 "lumbak",
                 say("A taskbar for Windows.", "Una barra de tareas para Windows."),
@@ -1186,24 +1192,7 @@ impl Plan<'_> {
                 Control::Button(say("Restart", "Reiniciar"), Some(Act::Restart)),
                 true,
             ),
-            // (Its place: what is on it comes and goes by itself.)
-            ("", "", Control::Said(""), true),
-        ])?;
-        let (row, pad) = (self.px(ROW), self.px(18.0));
-        let (at, mid) = (Shape { x, y: end - row, w, h: row, r: 0.0 }, row / 2.0);
-        let (line, button, awake) = crate::update::told();
-        let mut news = Plan::new(self.texts, self.scale);
-        for place in news.segments(&[button], if awake { Pen::Face } else { Pen::Faint }, w - pad, mid)? {
-            let room = place.x - self.px(14.0) - pad;
-            self.name(say("Updates", "Actualizaciones"), "", end - row, end);
-            news.word(Pen::Face, say("Updates", "Actualizaciones"), pad, mid - self.px(9.0), room)?;
-            news.word(Pen::Dim, &line, pad, mid + self.px(10.0), room)?;
-            if awake {
-                self.spots.push((Shape { x: at.x + place.x, y: at.y + place.y, ..place }, Act::Update));
-            }
-        }
-        self.news = Some((at, Box::new(news)));
-        Ok(end)
+        ])
     }
 
     /// What page `tab` holds, `wide` across, as the settings are. Where it ends.
@@ -1528,7 +1517,10 @@ impl Plan<'_> {
                 )])?
             }
             Tab::System => {
-                let top = self.part("\u{E7E8}", say("When the PC starts", "Al encender el PC"), x, y, inner, false)?;
+                // (First: it is where the sign of a new version leads.)
+                let top = self.part("\u{E895}", say("Version and updates", "Versión y actualizaciones"), x, y, inner, false)?;
+                let end = self.updates(x, top, inner, chosen)?;
+                let top = self.part("\u{E7E8}", say("When the PC starts", "Al encender el PC"), x, end + between, inner, false)?;
                 let end = self.rows(x, top, inner, &[
                     (
                         say("Start with Windows", "Iniciar con Windows"),
@@ -1571,9 +1563,7 @@ impl Plan<'_> {
                         true,
                     ));
                 }
-                let end = self.rows(x, top, inner, &rows)?;
-                let top = self.part("\u{E895}", say("Version and updates", "Versión y actualizaciones"), x, end + between, inner, false)?;
-                self.updates(x, top, inner, chosen)?
+                self.rows(x, top, inner, &rows)?
             }
             Tab::Found => self.results(x, y, inner)?,
             Tab::Performance => {
@@ -1666,6 +1656,12 @@ impl News {
     }
 }
 
+/// The dot that says a new version waits, beside the name of the page that has it.
+fn sign_of_new(scale: f32) -> Shape {
+    let (at, side) = (item(Sheet::SYSTEM, scale), (8.0 * scale).round());
+    Shape { x: at.x + at.w - (12.0 * scale).round() - side, y: at.y + ((at.h - side) / 2.0).round(), w: side, h: side, r: side / 2.0 }
+}
+
 /// What a page holds, as it shows: what is under the words (with the plates of what is chosen, and the
 /// light), the words, and over them the knobs.
 struct Leaf {
@@ -1676,6 +1672,7 @@ struct Leaf {
     /// (And how much of it is seen.)
     numbers: Vec<(Digits, f32)>,
     news: Option<News>,
+    update: Option<updates::Card>,
     usage: Option<Usage>,
     /// Of the Icons page: where its icons go, and their pictures there (`Sheet::dress`).
     icons: Option<icons::Places>,
@@ -1751,10 +1748,11 @@ impl Leaf {
             numbers.push((number, *seen));
         }
         let news = plan.news.map(|news| News::new(painter, news, &back)).transpose()?;
+        let update = plan.update.map(|laid| updates::Card::new(painter, laid, texts, scale, &back)).transpose()?;
         let usage = plan.usage.map(|places| Usage::new(painter, places, texts, scale, &back)).transpose()?;
         let widgets = plan.widgets.into_iter().map(|card| widgets::Card::new(painter, card, &back)).collect::<Result<_>>()?;
         let cards = plan.cards.into_iter().map(|card| icons::Card::new(painter, card, &back)).collect::<Result<_>>()?;
-        Ok(Leaf { plates, dots, numbers, news, usage, icons: plan.icons, faces: None, cards, widgets, light, front, changed: [None, None], over: plan.over, flags: plan.flags, fills: plan.fills, words: plan.words, logos: plan.logos, inked: plan.inked, light_accent: accent::is_light(), spots: plan.spots, tips: plan.tips, back })
+        Ok(Leaf { plates, dots, numbers, news, update, usage, icons: plan.icons, faces: None, cards, widgets, light, front, changed: [None, None], over: plan.over, flags: plan.flags, fills: plan.fills, words: plan.words, logos: plan.logos, inked: plan.inked, light_accent: accent::is_light(), spots: plan.spots, tips: plan.tips, back })
     }
 
     /// It is as `plan` says from now on, `high` px of it: what shows a choice goes to its place (at once under a slider
@@ -1801,6 +1799,9 @@ impl Leaf {
                     self.news = Some(new);
                     gone.push(Box::new(old));
                 }
+            }
+            if let (Some(card), Some(laid)) = (&mut self.update, plan.update) {
+                gone.extend(card.tell(painter, laid, plan.texts)?);
             }
             for (card, laid) in self.widgets.iter_mut().zip(plan.widgets) {
                 gone.extend(card.tell(painter, laid)?);
@@ -1920,6 +1921,8 @@ struct Body {
     // In the order they go.
     /// Under the name of the page chosen, and the line beside it.
     marks: [Plate; 2],
+    /// A new version waits, on the page where it is told.
+    waits: Plate,
     /// The lights over the pages' names and over the two buttons at the top.
     lights: [Light; 2],
     /// Where the page is, when it is longer than its place.
@@ -1999,6 +2002,9 @@ impl Body {
             side_there.visual().Children()?.InsertAtTop(mark.visual())?;
             if tab == Sheet::FOUND { mark.visual().SetOpacity(0.0)?; }
         }
+        let waits = Plate::new(painter, sign_of_new(scale), accent::LIVE)?.hidden()?;
+        waits.show(if crate::update::waits().is_some() { 1.0 } else { 0.0 }, 1)?;
+        side_there.visual().Children()?.InsertAtTop(waits.visual())?;
         let seek = seek::Line::new(painter, &side_there, scale)?;
 
         let view = View::new(painter, w - side, h - px(HEAD))?;
@@ -2019,7 +2025,7 @@ impl Body {
         window.hold(tops.visual())?;
         let lights = [Light::new(painter, &side_there)?, Light::new(painter, &tops)?];
         let page = Page::new(painter, window, &view, &texts, (scale, size), (tab, picked, doing), chosen)?;
-        let body = Body { scale, size, texts, marks, lights, thumb, page, view, _tops: tops, names, side: side_there, seek };
+        let body = Body { scale, size, texts, marks, waits, lights, thumb, page, view, _tops: tops, names, side: side_there, seek };
         body.fades()?;
         body.show_thumb()?;
         Ok(body)
@@ -2614,6 +2620,7 @@ impl Sheet {
     /// that has a say again, or no longer), the page comes through itself.
     pub fn tell(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
         self.doing.settle(chosen);
+        self.body.waits.show(if crate::update::waits().is_some() { 1.0 } else { 0.0 }, 260)?;
         let (held, high_box) = (self.sliding(), |body: &Body| body.page.leaf.widgets.iter().find_map(|card| card.place(widgets::BOX)));
         let was = high_box(&self.body).map(|(top, end)| end - top);
         let body = &mut self.body;
@@ -2799,6 +2806,9 @@ impl Sheet {
                 }
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Update) {
                     crate::update::press();
+                }
+                if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Notes) {
+                    crate::update::read_notes();
                 }
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Restart) {
                     crate::update::restart();
@@ -3427,23 +3437,6 @@ mod tests {
             let cards: Vec<Shape> = plan.fills.iter().filter(|(s, _)| s.r == 16.0).map(|(s, _)| *s).collect();
             for pair in cards.windows(2) {
                 assert!(pair[1].y >= pair[0].y + pair[0].h, "{}", entry.name);
-            }
-        }
-        Ok(())
-    }
-
-    /// Nor what the updater says, whatever it is.
-    #[test]
-    fn no_news_is_cut() -> Result<()> {
-        let engine = Engine::new()?;
-        let painter = Painter::new(&engine)?;
-        let texts = [(19.0, 600), (13.0, 600), (13.0, 400), (GLYPH, 400), (12.0, 600), (13.0, 600), (13.0, 400)].map(|(size, weight)| Text::new(&painter, size, weight, WHITE).unwrap());
-        let plan = Plan::new(&texts, 1.0);
-        for (language, ..) in Language::ALL {
-            crate::lang::choose(language);
-            for (line, button, _) in crate::update::all_told() {
-                let room = SIZE.0 - SIDE - 2.0 * EDGE - 2.0 * 18.0 - 14.0 - plan.wide(Pen::Face, button)? - 28.0;
-                assert!(plan.wide(Pen::Dim, &line)? <= room, "{line}");
             }
         }
         Ok(())
