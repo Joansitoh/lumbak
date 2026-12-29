@@ -3263,8 +3263,8 @@ Aponto para “{what}”
 Going to “{what}”
 Vou para “{what}”
 
-Pressing “{what}”
-Aperto “{what}”
+Pressing “{what}” in {app}
+Aperto “{what}” em {app}
 
 Dragging “{name}” to “{to}”
 Arrasto “{name}” para “{to}”

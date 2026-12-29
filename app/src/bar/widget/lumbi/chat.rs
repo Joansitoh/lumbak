@@ -56,7 +56,7 @@ pub(in crate::bar) struct Said { pub(super) words: Surface, plate: Option<Plate>
 pub(in crate::bar) struct Folds { arrow: Surface, open: bool }
 
 /// The keys in the head: a new chat, and the list of them with what lights it.
-pub(in crate::bar) struct Tools { signs: [Surface; 2], light: Plate }
+pub(in crate::bar) struct Tools { signs: [Surface; 3], light: Plate }
 
 enum What<'a> { You(&'a str), It(&'a str), Hint(&'static str), Before(usize), Step(&'a Line), Folds(&'a Turn, bool), Copy, Keys, Chat(&'a Chat), All }
 
@@ -451,7 +451,7 @@ impl Bar {
 
     /// The keys in the panel's head, at its end; and where each is. They are off while something goes on, and a new chat while this
     /// one has nothing in it.
-    pub(super) fn tools_row(&self, painter: &Painter, board: &mut Board, state: &Lumbi, top: f32) -> Result<(Row, [(Shape, Key); 2])> {
+    pub(super) fn tools_row(&self, painter: &Painter, board: &mut Board, state: &Lumbi, top: f32) -> Result<(Row, [(Shape, Key); 3])> {
         let (side, wide) = (self.px(TOOL), self.inner());
         let at = |n: f32| Shape { x: wide - side * n - self.px(4.0) * (n - 1.0), y: top, w: side, h: side, r: self.round(8.0) };
         let row = match board.take("tools") {
@@ -459,7 +459,7 @@ impl Bar {
             None => {
                 let mut row = self.words(OF, "tools", (0.0, 1.0, 0.0), |_| Ok(()))?;
                 let on = row.piece.surface.visual().Children()?;
-                let light = Plate::new(painter, at(1.0), Color { A: 42, ..WHITE })?.hidden()?;
+                let light = Plate::new(painter, at(2.0), Color { A: 42, ..WHITE })?.hidden()?;
                 on.InsertAtTop(light.visual())?;
                 let sign = |sign: &str, at: Shape| -> Result<Surface> {
                     let one = Surface::new(painter, side as u32, side as u32)?;
@@ -468,16 +468,16 @@ impl Bar {
                     on.InsertAtTop(one.visual())?;
                     Ok(one)
                 };
-                row.has = Has::Tools(Box::new(Tools { signs: [sign("\u{E710}", at(2.0))?, sign("\u{E81C}", at(1.0))?], light }));
+                row.has = Has::Tools(Box::new(Tools { signs: [sign("\u{E710}", at(3.0))?, sign("\u{E81C}", at(2.0))?, sign("\u{E921}", at(1.0))?], light }));
                 row
             }
         };
         if let Has::Tools(tools) = &row.has {
-            let off = [state.holds() || state.chats.all.now().is_none(), state.holds()];
+            let off = [state.holds() || state.chats.all.now().is_none(), state.holds(), false];
             for (sign, off) in tools.signs.iter().zip(off) { sign.fade(if off { 0.4 } else { 1.0 })?; }
             tools.light.fade(if state.looks { 1.0 } else { 0.0 })?;
         }
-        Ok((row, [(at(2.0), Key::New), (at(1.0), Key::Chats)]))
+        Ok((row, [(at(3.0), Key::New), (at(2.0), Key::Chats), (at(1.0), Key::Tuck)]))
     }
 }
 

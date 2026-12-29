@@ -7,8 +7,10 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### New
 
-- Lumbi does whole jobs on your PC: it opens an app on the monitor you say, finds what you asked for in it, writes and, before it sends anything, shows you the whole text and who it is for. It uses the mouse and the keyboard where you can see it, and stops the moment you touch either.
+- Lumbi does whole jobs on your PC: it opens an app on the monitor you say, finds what you asked for in it, writes and, before it sends anything, shows you the whole text and who it is for. It uses the mouse and the keyboard where you can see it, and stops the moment you click or press a key in another window. Moving the mouse doesn't stop it.
 - You can follow each step in Lumbi's panel, with its plan first, and add something or change your mind while it works. With the panel shut, the bar says which step it is on.
+- Keep Lumbi out of your way: minimize its panel, or click anywhere else, and it goes on from the bar. It doesn't open again until you open it, and the bar says when it needs you or has answered.
+- Lumbi remembers what it has done in the chat: after muting a tab, “unmute it” is that tab, not your PC.
 - Lumbi's panel is a chat. You see what you typed and what it heard you say, as you say it, with its answers and, folded in a line, the steps of each job.
 - The same chat goes on when you close the panel, change to your voice or restart your PC, and Lumbi knows what was said in it, until you press “New chat”. “Chats” has the ones before: open one to go on with it, or delete one or all.
 - Your chats are kept on your PC. If you chose an AI, the chat you have open goes to it with each order.

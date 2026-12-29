@@ -364,7 +364,6 @@ impl Lumbi {
         if self.leave.is_some() || !clear.is_some_and(|began| began > since) || !self.task.accepts(&ticket) { return }
         let Some(t) = self.task.approve(&ticket) else { return };
         self.approved(t);
-        self.calm();
     }
 
     fn declines(&mut self, apps: &Apps) {

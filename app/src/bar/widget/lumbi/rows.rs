@@ -134,6 +134,8 @@ fn tip(key: Key, state: &Lumbi) -> Option<&'static str> {
         Key::New => say("New chat", "Chat nuevo"),
         Key::Chats => say("Chats", "Chats"),
         Key::Delete(Some(_)) if !matches!(state.sure, Some(Some(_))) => say("Delete chat", "Eliminar chat"),
+        Key::Tuck if state.holds() => say("Goes on from the bar", "Sigue desde la barra"),
+        Key::Tuck => say("Close", "Cerrar"),
         Key::Send => say("Send", "Enviar"),
         Key::Speak if state.live.is_some() => say("End the conversation", "Terminar la conversación"),
         Key::Speak if state.task.phase() == Phase::Listening => say("Stop listening", "Dejar de escuchar"),

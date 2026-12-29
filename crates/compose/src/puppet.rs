@@ -190,15 +190,6 @@ impl Puppet {
         self.aim.StartAnimation(h!("Opacity"), &way)
     }
 
-    /// Its head is somewhere else from `wait` ms on, or here again. The line it stands on stays.
-    pub fn lend(&self, out: bool, wait: u32) -> Result<()> {
-        let way = self.bearer.Compositor()?.CreateScalarKeyFrameAnimation()?;
-        way.InsertKeyFrame(1.0, if out { 0.0 } else { 1.0 })?;
-        way.SetDelayTime(TimeSpan { Duration: i64::from(wait) * 10_000 })?;
-        way.SetDuration(TimeSpan { Duration: 10_000 })?;
-        self.figure.parts.iter().filter(|(name, _)| *name == "face").try_for_each(|(_, face)| face.StartAnimation(h!("Opacity"), &way))
-    }
-
     /// A light at the corner of its face, that many px across, which goes with it. Not to be seen until it is told.
     pub fn lamp(&self, painter: &Painter, px: f32, tint: Tint) -> Result<Halo> {
         let k = self.side / 32.0;
@@ -678,10 +669,6 @@ mod tests {
         let high = |frame: &crate::Shot| (140..260).map(|x| (72..120).filter(|y| frame.at(x, *y)[2] < 64).count()).max().unwrap_or(0);
         assert!(high(&asleep) < 14 && high(&ahead) > 18, "{} {}", high(&asleep), high(&ahead));
         puppet.doze(false)?;
-        puppet.lend(true, 0)?;
-        let lent = shot("tended-lent", 500)?;
-        let white = |frame: &crate::Shot, y| (100..300).filter(|x| frame.at(*x, y)[1] > 200).count();
-        assert!(white(&lent, 92) == 0 && white(&lent, 135) > 20, "{} {}", white(&lent, 92), white(&lent, 135));
         Ok(())
     }
 

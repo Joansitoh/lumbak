@@ -53,7 +53,7 @@ const REST: f32 = 10.0;
 const TABS: f32 = 34.0;
 const UNDER: f32 = 12.0;
 const ASIDES: f32 = 14.0;
-const CELL_WIDE: f32 = 96.0;
+const CELL_WIDE: f32 = 84.0;
 const BOX: f32 = 64.0;
 const NAMED: f32 = 86.0;
 const NEXT: f32 = 4.0;
@@ -1268,11 +1268,11 @@ impl Bar {
         }
         doors.extend(two.map(|(on, ..)| (Shape { x: edge + tab(on).x, y: -over, ..tab(on) }, Pick::Grid(Touch::Templates(on)))));
 
-        // The blocks: as many as there is room for in a row, from side to side.
+        // The blocks: as many as there is room for in a row, each by the one before.
         let adds: Vec<Kind> = if edit.templates { Vec::new() } else { Kind::ALL.iter().map(|k| k.0).filter(|kind| !grid.has(*kind)).collect() };
         let (side, least) = (self.px(BOX), self.px(CELL_WIDE));
         let across = (((wide - side) / (least + self.px(NEXT))).floor() + 1.0).max(1.0);
-        let (from, pages) = (if across > 1.0 { (wide - side) / (across - 1.0) } else { 0.0 }, adds.len().div_ceil(across as usize));
+        let (from, pages) = (least + self.px(NEXT), adds.len().div_ceil(across as usize));
         edit.page = edit.page.min(pages.saturating_sub(1));
         let (apart, dot) = (self.px(DOTS.0), self.px(DOTS.1));
         let of = |n: usize, w: f32| Shape { x: apart * n as f32 + ((apart - w) / 2.0).round(), y: ((apart - dot) / 2.0).round(), w, h: dot, r: dot / 2.0 };

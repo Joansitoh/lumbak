@@ -70,6 +70,8 @@ pub struct Leave {
 
 impl Leave { fn tells(&self, app: &str) -> bool { self.told.as_ref().is_none_or(|t| t.iter().any(|a| a == app)) || judge::named(&self.order, app) } }
 
+/// What the pointer comes over has that long to show it.
+const HOVERS: Duration = Duration::from_millis(150);
 const GONE: &str = "The window isn't as it was. Look at it again.";
 const NOT_THIS: &str = "That window isn't to be touched.";
 
@@ -107,6 +109,7 @@ impl Hands {
     /// Whether that step can be done, and if it is to be asked about. Nothing is pressed yet.
     pub fn weigh(&self, tool: Tool, ticket: Ticket, leave: Leave, tell: impl FnOnce(Weighed) + Send + 'static) {
         _ = self.0.send(Box::new(move |eyes| {
+            if matches!(&tool, Tool::In(_, Act::Touch(..) | Act::Look | Act::Controls | Act::Find(_))) { eyes.wakes(&|| ticket.live()); }
             let came = if ticket.live() && awake::now() { eyes.weigh(&tool, &leave, &|| ticket.live()) } else { Err(GONE.into()) };
             let (weighed, kept) = match came {
                 Err(why) => (Weighed::Never(why), None),
@@ -129,7 +132,7 @@ impl Hands {
         _ = self.0.send(Box::new(|eyes| {
             eyes.seer.forget();
             eyes.typed.clear();
-            (eyes.picture, eyes.weighed, eyes.looking) = (None, None, None);
+            (eyes.picture, eyes.weighed, eyes.looking, eyes.rests) = (None, None, None, None);
         }));
     }
 }
@@ -190,12 +193,16 @@ struct Eyes {
     typed: String,
     /// The box it was typed in, for the button that sends it.
     written: Option<IUIAutomationElement>,
+    /// The last box it pressed, and in which window.
+    boxed: Option<(isize, IUIAutomationElement)>,
     /// The box that the app's own shortcut to look for something opened.
     looking: Option<Vec<i32>>,
     /// The clipboard as its own copy left it.
     copied: Option<u32>,
     /// Where what it writes, and to whom, is what the person said.
     eased: Vec<String>,
+    /// Where its last step left the pointer, and when.
+    rests: Option<(POINT, Instant)>,
 }
 
 fn sides(r: RECT) -> Sides { (r.left, r.top, r.right, r.bottom) }
@@ -214,13 +221,17 @@ fn middle((l, t, r, b): Sides, kind: Kind) -> POINT {
 
 impl Eyes {
     fn new(ways: Ways) -> Result<Self> {
-        Ok(Self { ways, seer: Seer::new()?, windows: Vec::new(), current: None, picture: None, weighed: None, typed: String::new(), written: None, looking: None, copied: None, eased: Vec::new() })
+        Ok(Self { ways, seer: Seer::new()?, windows: Vec::new(), current: None, picture: None, weighed: None, typed: String::new(), written: None, boxed: None, looking: None, copied: None, eased: Vec::new(), rests: None })
     }
 
     /// (What can't be told is as a password: left alone.)
     fn seen(of: &IUIAutomationElement, target: &Target) -> Seen {
         unsafe {
-            let kind = of.CurrentControlType().map_or(Kind::Other, see::kind);
+            // (Some pages' boxes say so only as the page itself does.)
+            let kind = match of.CurrentControlType().map_or(Kind::Other, see::kind) {
+                Kind::Other if of.CurrentAriaRole().is_ok_and(|role| ["textbox", "searchbox"].iter().any(|r| role.to_string().eq_ignore_ascii_case(r))) => Kind::Edit,
+                kind => kind,
+            };
             let name = clean(&of.CurrentName().map(|n| n.to_string()).unwrap_or_default());
             let password = of.CurrentIsPassword().map_or(true, |p| p.as_bool());
             let at = of.CurrentBoundingRectangle().map(sides).unwrap_or_default();
@@ -278,7 +289,7 @@ impl Eyes {
                     seen = Self::seen(&one, &now);
                 }
                 // (It was listed with that name: another there now isn't the one that was meant.)
-                if seen.about.name != name || seen.at.2 <= seen.at.0 { return Err("That control isn't there as it was. Ask for the controls, or find it, again.".into()) }
+                if seen.about.name != name || seen.at.2 <= seen.at.0 { return self.again(*n as usize - 1, &now).ok_or_else(|| "That control isn't there as it was. Ask for the controls, or find it, again.".into()) }
                 Ok((one, seen))
             }
             At::Named(name) => {
@@ -318,12 +329,57 @@ impl Eyes {
         }
     }
 
+    /// A player's controls hide while the next step is thought of: with the pointer still where ours left it, they come back.
+    fn wakes(&mut self, live: &dyn Fn() -> bool) {
+        let here = pointer::here();
+        if self.rests.is_some_and(|(at, since)| (at.x - here.x).abs() < 2 && (at.y - here.y).abs() < 2 && since.elapsed() > Duration::from_secs(1)) && (self.ways.free)() {
+            pointer::nudge(here, live, &mut self.ways.send);
+            std::thread::sleep(HOVERS);
+        }
+    }
+
+    /// Another with the same name and kind, the only one there, in place of one that went: what is drawn anew is the same for who looks.
+    fn again(&mut self, n: usize, target: &Target) -> Option<(IUIAutomationElement, Seen)> {
+        let (name, kind) = self.seer.entries.get(n).map(|e| (e.name.clone(), e.kind)).filter(|e| !e.0.is_empty())?;
+        let things = self.seer.gather(target, false).ok()?;
+        let mut same = things.iter().filter(|t| t.kind == kind && t.name == name);
+        let (one, None) = (same.next()?, same.next()) else { return None };
+        let one = self.seer.entries[one.number as usize - 1].one.clone();
+        self.seer.entries[n].one = one.clone();
+        let seen = Self::seen(&one, target);
+        (seen.about.name == name && seen.at.2 > seen.at.0).then_some((one, seen))
+    }
+
     /// What has the keyboard, once that window has it.
     fn focused(&mut self, window: Option<u32>, live: &dyn Fn() -> bool) -> Res<(IUIAutomationElement, Target)> {
         let now = self.on(window, live)?;
         (self.ways.bring)(&now, live)?;
         let one = (self.ways.focused)(&self.seer.uia).ok_or("Nothing there has the keyboard. Press a text box first.")?;
         Ok((one, now))
+    }
+
+    /// The same, to write in. An app brought to the front may have left the keyboard on something else than the box: the last one that was
+    /// pressed has it again or, with none, the one to write to somebody in, or the only one there.
+    fn box_there(&mut self, window: Option<u32>, live: &dyn Fn() -> bool) -> Res<(IUIAutomationElement, Target)> {
+        let (one, now) = self.focused(window, live)?;
+        let seen = Self::seen(&one, &now);
+        // (A page is a document that nobody writes in; an editor's takes it.)
+        let page = seen.about.kind == Kind::Document && unsafe { one.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).and_then(|v| v.CurrentIsReadOnly()) }.is_ok_and(|only| only.as_bool());
+        if seen.password || now.place != Place::Plain || !page && matches!(seen.about.kind, Kind::Edit | Kind::Combo | Kind::Document) { return Ok((one, now)) }
+        let own = self.boxed.clone().filter(|(home, _)| *home == now.handle).map(|b| b.1).filter(|b| { let s = Self::seen(b, &now); s.about.kind == Kind::Edit && s.at.2 > s.at.0 });
+        let own = own.or_else(|| {
+            let boxes: Vec<_> = self.seer.gather(&now, false).ok()?.into_iter().filter(|t| t.kind == Kind::Edit).collect();
+            let mut talk = boxes.iter().filter(|t| judge::talks(&t.name));
+            let it = match (talk.next(), talk.next(), &boxes[..]) { (Some(it), None, _) | (None, None, [it]) => it.number, _ => return None };
+            Some(self.seer.entries[it as usize - 1].one.clone())
+        });
+        if let Some(own) = own && live() && unsafe { own.SetFocus() }.is_ok() {
+            std::thread::sleep(HOVERS);
+            if let Some(one) = (self.ways.focused)(&self.seer.uia).filter(|one| see::who(one) == see::who(&own)) { return Ok((one, now)) }
+            // (Some hosts of pages say that it is themselves that have it.)
+            if unsafe { own.CurrentHasKeyboardFocus() }.is_ok_and(|has| has.as_bool()) { return Ok((own, now)) }
+        }
+        Err(format!("The keyboard isn't in a text box, but on: {} “{}”. Press the text box first, by its number, and then type.", seen.about.kind.name(), seen.about.name))
     }
 
     /// What is written in that box: as it says itself or, if it doesn't, what was typed.
@@ -390,6 +446,9 @@ impl Eyes {
             }
             Act::Type(text) => {
                 let (one, now) = self.focused(window, live)?;
+                let seen = Self::seen(&one, &now);
+                if pointer::letter(text).is_some() && (seen.about.kind == Kind::Document && now.place == Place::Plain && !seen.password || judge::letter(seen.about.kind, &seen.about.name, seen.password, now.place)) { return Ok((Verdict::Go, seen)) }
+                let (one, now) = self.box_there(window, live)?;
                 let mut seen = Self::seen(&one, &now);
                 let lines = text.contains('\n') && !unsafe { one.CurrentAriaProperties() }.is_ok_and(|p| p.to_string().contains("multiline=true"));
                 let verdict = judge::write(seen.about.kind, &seen.about.name, seen.password, now.place, lines);
@@ -429,11 +488,17 @@ impl Eyes {
         match act {
             Act::Touch(At::Point(x, y), ..) | Act::Drag(At::Point(x, y), ..) => Some(point(target.rect, *x, *y)),
             Act::Touch(at, ..) | Act::Drag(at, ..) => {
-                let mut to = middle(was.at, kind);
-                if !matches!(kind, Kind::Edit | Kind::Document) && let At::Control(n) = at && let Some(entry) = self.seer.entries.get(*n as usize - 1) { unsafe { _ = entry.one.GetClickablePoint(&mut to) }; }
+                let (l, t, r, b) = was.at;
+                if r <= l || b <= t { return None }
+                let to = middle(was.at, kind);
+                if !matches!(kind, Kind::Edit | Kind::Document) && let At::Control(n) = at && let Some(entry) = self.seer.entries.get(*n as usize - 1) {
+                    // (One that has none says so, and leaves the corner of the screen in it.)
+                    let mut own = POINT::default();
+                    if unsafe { entry.one.GetClickablePoint(&mut own) }.is_ok_and(|has| has.as_bool()) && (l..r).contains(&own.x) && (t..b).contains(&own.y) { return Some(own) }
+                }
                 Some(to)
             }
-            Act::Type(_) | Act::Key(_) | Act::Chord(_) => Some(middle(was.at, Kind::Edit)),
+            Act::Type(_) | Act::Key(_) | Act::Chord(_) => Some(was.at).filter(|(l, t, r, b)| r > l && b > t).map(|at| middle(at, Kind::Edit)),
             Act::Scroll(_, control) => Some(middle(if control.is_some() { was.at } else { target.rect }, Kind::Other)),
             _ => None,
         }
@@ -471,6 +536,10 @@ impl Eyes {
                 if let Some(target) = &was.target { (self.ways.bring)(target, live)?; }
                 let ends = |p: POINT| (p.x as f32, p.y as f32);
                 if !((self.ways.free)() && pointer::glide(from, at, lasts.max(route::lasts(ends(from), ends(at))), live, &mut self.ways.send)) { return Err(GONE.into()) }
+                // (What shows under the pointer has a moment to; and it was already there, it has to feel it move.)
+                if (from.x - at.x).abs() < 3 && (from.y - at.y).abs() < 3 { pointer::nudge(at, live, &mut self.ways.send); }
+                std::thread::sleep(HOVERS);
+                self.rests = Some((pointer::here(), Instant::now()));
             } else {
                 let since = Instant::now();
                 while live() && since.elapsed() < lasts { std::thread::sleep(Duration::from_millis(10)); }
@@ -480,7 +549,13 @@ impl Eyes {
         // (Said yes to one, and another came to its place, or something else is written in it: it isn't done.)
         let (verdict, now) = self.weigh(&weighed, leave, live)?;
         let still = matches!(act, Act::Touch(At::Point(..), ..) | Act::Drag(At::Point(..), ..));
-        if verdict != thought || !was.same(&now, still) { return Err(GONE.into()) }
+        // (A point that needs no yes may have another thing on it once the pointer is there, as a player's controls: it is that one
+        // that has just been judged.)
+        let shown = still && (verdict, thought) == (Verdict::Go, Verdict::Go) && was.target == now.target;
+        if !shown && (verdict != thought || !was.same(&now, still)) {
+            let name = &now.about.name;
+            return Err(if still && was.target == now.target && leave.tells(&now.about.app) && !name.is_empty() { format!("With the pointer there, what is there is “{name}”. Nothing was pressed: press that by its name if it is what you want.") } else { GONE.into() })
+        }
         let target = now.target.clone().ok_or(GONE)?;
         if matches!(act, Act::Type(_) | Act::Key(_) | Act::Chord(_)) { show(Shown::Types); }
         let (done, typed) = self.does(act, &now, &target, leave, live)?;
@@ -502,16 +577,15 @@ impl Eyes {
                 let (one, _) = self.at(at, window, leave, live)?;
                 let point = self.place(act, now).ok_or(GONE)?;
                 let (known, kind) = (!matches!(at, At::Point(..)), now.about.kind);
-                // (By what the control itself offers, where it does: that never falls on another. What is in a list is for the pointer first:
-                // chosen isn't opened.)
+                // (As a hand would, where the pointer falls on that very control; else by what the control itself offers.)
                 let hits = |eyes: &Self| (eyes.ways.over)(point, target) && (!known || eyes.is_at(&one, point));
                 match how {
                     How::Once if known && matches!(kind, Kind::Edit | Kind::Document) => {
+                        self.boxed = Some((target.handle, one.clone())).filter(|_| kind == Kind::Edit);
                         if hits(self) { self.click(point, *how, target, live) } else { live() && unsafe { one.SetFocus() }.is_ok() }
                     }
-                    How::Once if known && kind != Kind::Item && press(&one, kind, live) => true,
+                    How::Once if known => hits(self) && self.click(point, *how, target, live) || press(&one, kind, live),
                     _ if hits(self) => self.click(point, *how, target, live),
-                    How::Once if known => press(&one, kind, live),
                     How::Rest => true,
                     _ => return Err("Something is over it.".into()),
                 }
@@ -524,8 +598,9 @@ impl Eyes {
                 free() && over(to, target) && pointer::drag(from, to, &|at| over(at, target), &|| live() && has(target), send)
             }
             Act::Type(text) => {
-                let (one, _) = self.focused(window, live)?;
-                self.written = Some(one);
+                let Ways { send, has, .. } = &mut self.ways;
+                if !matches!(now.about.kind, Kind::Edit | Kind::Combo) && (now.about.kind != Kind::Document || *text == text.to_lowercase()) && let Some(key) = pointer::letter(text) { return Ok((pointer::held(&[], key, &|| live() && has(target), send), String::new())) }
+                self.written = Some(self.box_there(window, live)?.0);
                 let Ways { send, has, .. } = &mut self.ways;
                 return Ok((pointer::write(text, &|| live() && has(target), send), format!("{}{text}", self.typed)))
             }

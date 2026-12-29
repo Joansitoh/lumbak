@@ -1,5 +1,5 @@
-//! The mouse and the keyboard, by Windows' own way to send them. Each thing that goes down comes up in the same go; only a drag
-//! holds the button for longer, and it lets go of it whatever happens.
+//! The mouse and the keyboard, by Windows' own way to send them. Each key that goes down comes up in the same go; the button is held
+//! for as long as a finger does, or for a drag, and is let go of whatever happens.
 use super::*;
 use lumbak_core::route;
 
@@ -13,6 +13,8 @@ pub(super) fn free() -> bool {
 pub(super) fn tap(key: VIRTUAL_KEY, unit: u16, up: bool) -> INPUT {
     let mut flags = if key.0 == 0 { KEYEVENTF_UNICODE } else if matches!(key, VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT | VK_HOME | VK_END | VK_PRIOR | VK_NEXT | VK_DELETE) { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) };
     if up { flags |= KEYEVENTF_KEYUP; }
+    // (Some pages go by which key it is on the keyboard.)
+    let unit = if key.0 == 0 { unit } else { unsafe { MapVirtualKeyW(key.0.into(), MAPVK_VK_TO_VSC) as u16 } };
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: key, wScan: unit, dwFlags: flags, time: 0, dwExtraInfo: wins::SENT } } }
 }
 
@@ -75,16 +77,32 @@ pub(super) fn glide(from: POINT, at: POINT, lasts: Duration, live: &dyn Fn() -> 
     }
 }
 
-/// There, and down and up in one go: the button is never left down. (With the buttons swapped, Windows swaps what is sent too.)
+/// A hair to a side and back: what only shows while the pointer moves over it comes.
+pub(super) fn nudge(at: POINT, live: &dyn Fn() -> bool, send: Sends) {
+    if live() && send(&[to(POINT { x: at.x + 2, ..at })]) {
+        std::thread::sleep(Duration::from_millis(16));
+        send(&[to(at)]);
+    }
+}
+
+/// How long the button is down: some pages take no click that lasts nothing.
+const DOWN: Duration = Duration::from_millis(50);
+
+/// There, and down and up, whatever happens between: the button is never left down. (With the buttons swapped, Windows swaps what is sent too.)
 pub(super) fn click(at: POINT, how: How, over: &dyn Fn(POINT) -> bool, live: &dyn Fn() -> bool, send: Sends) -> bool {
+    if !(live() && send(&[to(at)]) && over(at)) { return false }
     let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
     let (down, up) = if (how == How::Right) != swapped { (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP) } else { (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP) };
-    let once = [mouse((0, 0), down, 0), mouse((0, 0), up, 0)];
-    if !(live() && send(&[to(at)]) && over(at)) { return false }
+    let mut once = || {
+        // (There in the same go: the person may be moving the mouse.)
+        let took = live() && send(&[to(at), mouse((0, 0), down, 0)]);
+        if took { std::thread::sleep(DOWN); }
+        took && send(&[to(at), mouse((0, 0), up, 0)])
+    };
     match how {
         How::Rest => true,
-        How::Twice => live() && send(&[once[0], once[1], once[0], once[1]]),
-        _ => live() && send(&once),
+        How::Twice => once() && once(),
+        _ => once(),
     }
 }
 
@@ -112,6 +130,13 @@ pub(super) fn write(text: &str, live: &dyn Fn() -> bool, send: Sends) -> bool {
         let all: Vec<INPUT> = c.encode_utf16(&mut units).iter().flat_map(|u| [tap(VIRTUAL_KEY(0), *u, false), tap(VIRTUAL_KEY(0), *u, true)]).collect();
         live() && send(&all)
     })
+}
+
+/// The key of a letter or a figure alone: a player's or a page's own shortcut, that text that comes from no key doesn't reach.
+pub(super) fn letter(text: &str) -> Option<VIRTUAL_KEY> {
+    let &[c] = text.as_bytes() else { return None };
+    let key = c.is_ascii_alphanumeric().then(|| unsafe { VkKeyScanW(c.to_ascii_lowercase().into()) })?;
+    (0..256).contains(&key).then_some(VIRTUAL_KEY(key as u16))
 }
 
 #[cfg(test)]
@@ -157,6 +182,18 @@ mod tests {
             let (mods, key) = shortcut(chord);
             assert!(!mods.contains(&VK_LWIN) && (!mods.contains(&VK_MENU) || mods.len() == 1 && matches!(key, VK_LEFT | VK_RIGHT)), "{chord:?}");
         }
+    }
+
+    /// A stop while the button is down lets go of it, and there isn't a second click.
+    #[test]
+    fn a_click_always_lets_go() {
+        let at = POINT { x: 5, y: 5 };
+        for (how, lives, clicks) in [(How::Once, 9, 1), (How::Once, 2, 1), (How::Twice, 9, 2), (How::Twice, 2, 1), (How::Rest, 9, 0)] {
+            let (left, mut buttons) = (Cell::new(lives), 0);
+            click(at, how, &|_| true, &|| { left.set(left.get() - 1); left.get() >= 0 }, &mut |inputs| { buttons += inputs.iter().filter(|i| !unsafe { i.Anonymous.mi.dwFlags }.contains(MOUSEEVENTF_MOVE)).count(); true });
+            assert_eq!(buttons, 2 * clicks, "{how:?} {lives}");
+        }
+        assert!(letter("f") == Some(VK_F) && letter("M") == Some(VK_M) && ["", "fa", "ñ", " "].iter().all(|t| letter(t).is_none()));
     }
 
     /// Cut short at any moment, the button that went down comes up, and it is the last thing sent.

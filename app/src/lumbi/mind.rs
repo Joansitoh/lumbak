@@ -5,7 +5,7 @@ use super::*;
 use crate::thinks;
 use lumbak_core::lumbi::job::Rounds;
 use lumbak_core::lumbi::judge::{self, Kind};
-use lumbak_core::lumbi::{Act, Asked, EXPECTS, Maker, Step, answer, asked, brief, told};
+use lumbak_core::lumbi::{Act, Asked, EXPECTS, Maker, Step, answer, asked, brief, chats, told};
 use lumbak_platform::brain::{Brain, Trouble, Word};
 use lumbak_platform::hands::{About, Felt, Hands, Leave, Watch};
 use std::collections::VecDeque;
@@ -77,7 +77,7 @@ impl Mind {
     pub(super) fn hears(&mut self, said: &str) { self.orders = format!("{}\n{said}", self.orders); }
 
     /// What the person said meanwhile, for who thinks: once.
-    fn news(&mut self) -> String { if self.added.is_empty() { String::new() } else { format!("\nThe person says this now, in the middle of the task: “{}”. Go by it.", std::mem::take(&mut self.added).join("\n")) } }
+    fn news(&mut self) -> String { if self.added.is_empty() { String::new() } else { format!("\nThe person says this now, in the middle of the task: “{}”. Go by it: it adds to the task, corrects it, takes its place, or is for once it is finished.", std::mem::take(&mut self.added).join("\n")) } }
 
     /// Whoever thinks is told that, with what came of the steps before it if there were several, and what the person said.
     fn tells(&mut self, mut out: Outcome) {
@@ -218,7 +218,9 @@ impl Lumbi {
         let (said, added) = (answer(&std::mem::take(&mut mind.said)), std::mem::take(&mut mind.added));
         self.answer.clear();
         self.answers_before(said, added.len());
-        let text = self.chats.all.context(&added.join("\n"));
+        let mut text = self.chats.all.context(&added.join("\n"));
+        // (Its steps aren't in the chat until it ends.)
+        if let Some(job) = self.job.as_ref().filter(|job| !job.steps.is_empty()) { text = format!("(You are in the middle of this task: “{}”. You did until now: {})\n{text}", job.order, chats::did(&job.steps)); }
         let brain = self.brain(text);
         if self.real && brain.is_none() { self.lost(Trouble::Broken); return }
         if let Some(mind) = &mut self.mind { mind.brain = brain; }
@@ -308,6 +310,7 @@ impl Lumbi {
     /// The person said yes to what it asked: only that step is done, and the rest of its list is thought of again.
     pub(super) fn approved(&mut self, t: Ticket) {
         self.ticket = Some(t);
+        if self.rose { self.tucks = Some(false); }
         self.answer.clear();
         self.doing = Some(self.words.clone() + "…").filter(|w| w.len() > 3);
         if let Some(job) = &mut self.job { job.goes(); }
@@ -444,9 +447,9 @@ impl Lumbi {
         if matches!(&tool, Tool::In(_, act) if !act.sees()) && !mind.used {
             if mind.watch.is_none() { mind.watch = Watch::new(|| crate::post(FELT)); }
             mind.used = true;
-            let Some(watch) = &mind.watch else { self.lost(Trouble::Broken); return };
-            // (Who has just said yes still has the hand there.)
-            watch.calm();
+            if mind.watch.is_none() { self.lost(Trouble::Broken); return }
+            // (Its panel would be over what it works on.)
+            self.tucks.get_or_insert(false);
         }
         if let Some(watch) = mind.watch.as_ref().filter(|_| mind.used) { watch.hold(Some(ticket.clone())); }
         let Some(hands) = &mind.hands else { self.lost(Trouble::Broken); return };
@@ -465,10 +468,6 @@ impl Lumbi {
     pub(super) fn left(&mut self) {
         self.alone = Some(Instant::now());
         if let Some(mind) = self.mind.as_mut().filter(|m| self.real && m.watch.is_none()) { mind.watch = Watch::new(|| crate::post(FELT)); }
-    }
-
-    pub(super) fn calm(&self) {
-        if let Some(watch) = self.mind.as_ref().and_then(|m| m.watch.as_ref()) { watch.calm(); }
     }
 
     /// It uses the window: the place of a second key is kept beside the stop, so that this never moves.
@@ -501,7 +500,7 @@ impl Lumbi {
         if !self.can_go_on() { return }
         self.ticket = self.task.resume();
         self.answer.clear();
-        self.calm();
+        if self.rose { self.tucks = Some(false); }
         if let Some(mind) = &mut self.mind { mind.tool = None; mind.tells("The person used the PC in the middle of that step, and now lets you go on. Look at the window again first.".into()); }
         self.revision += 1;
         self.thought(apps);
@@ -551,6 +550,26 @@ mod tests {
         l.word(Word::Text("Hecho.".into()), &Apps::default());
         l.word(Word::Over(Ok(())), &Apps::default());
         assert!(l.task.phase() == Phase::Done && l.answer == "Hecho." && l.mind.is_none());
+    }
+
+    /// After something done in a window, "unmute" is thought of; after nothing, or after an order of the PC's, it is the PC's.
+    #[test]
+    fn unmute_is_of_what_was_done_last() {
+        let (mut l, apps) = (thinking_of("mutea la pestaña"), Apps::default());
+        _ = step(&mut l, "order", r#"{"text":"open Paint"}"#);
+        l.step_went(Done::Yes, &apps);
+        l.word(Word::Text("Hecho.".into()), &apps);
+        l.word(Word::Over(Ok(())), &apps);
+        l.tells();
+        l.order("quita el silencio", &apps);
+        assert!(l.task.phase() == Phase::Thinking && l.mind.is_some());
+        l.stop();
+        l.order("volumen 40", &apps);
+        assert_eq!(l.task.phase(), Phase::Acting);
+        l.finish(Done::Yes);
+        l.tells();
+        l.order("quita el silencio", &apps);
+        assert!(l.task.phase() == Phase::Acting && l.mind.is_none());
     }
 
     /// What it asks for that matters waits for the person; an answer isn't a yes; and a stop, or another order, drops it.

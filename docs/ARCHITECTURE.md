@@ -614,6 +614,7 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   model says can be a yes: that is the person's. When it asks something, what is typed next is the answer, but a stop, which is always a stop.
 - *A job goes on by itself* (`app/src/lumbi/mind.rs`): `steps` is a list of up to 12, each weighed and done as if it came alone. It stops at the first that fails, that is asked about,
   or after which what was expected (`expect`) doesn't come in 4 s; what is left of it is not done and the model is told. Nothing waits blindly: `until` waits for words to be there.
+  What it did in the chat is told to whoever thinks with each order (`chats::did`), and an order that doesn't say of what ("unmute") goes to them, and not to the PC, if the last thing done was in a window (`Chats::lately`).
   What the person says in the middle is added to the job, or changes it: the step thought of before that isn't done. Said to a question of a yes it is no yes; a stop is always a stop.
 - *It handles the windows* (`platform::hands::desk`): which there are, with the monitor of each, to the front, to a monitor or a half of one, big, small, away; and an app opened is waited for until
   its window is there. Each has a number for the whole task, and its title is told only if it is of an app the person named or let it see. A step says which window it is for, and that one is brought to the front first.
@@ -626,11 +627,15 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   shows or looks for something goes; what isn't known, or matters (send, pay, delete, install, close, an account), is asked by its name; what is secret, or runs what is typed,
   never. A name is the window's own word: it can have a step asked about or left, and never trusted more than its kind is. After six that weren't as expected it stops. With `lumbi_free` what isn't known goes
   too, and what matters is asked all the same. Before something is sent, also by Enter, the question has its whole text and whose it is; one of more than 800 letters isn't sent.
-- *Its hands* (`hands::pointer`): a control's own pattern before the pointer, but for what is in a list, where that would open it. Each letter and each click goes down and up in one `SendInput`, after a look at the ticket and at who
-  has the keyboard. Only what a drag or a short list of shortcuts holds down is ever held, and it is let go of whatever happens. The real pointer goes there along a way that is seen.
+- *Its hands* (`hands::pointer`): the real pointer if it falls on that very control, and else the control's own pattern. A click lasts 50 ms, as some pages take none that lasts nothing; each letter goes down and up in one `SendInput`, after a look at the ticket and at who
+  has the keyboard. Only what a click, a drag or a short list of shortcuts holds down is ever held, and it is let go of whatever happens. A letter alone where nothing is written goes as its key: a player's shortcut.
+- *What shows under the pointer* (a player's controls): once the pointer is there it has 150 ms to, and what is there then is what is judged and pressed. If a step before left the pointer there, it moves a hair before
+  the window is looked at again; and a control that was drawn anew is found by its name and kind. To type, if the keyboard isn't in a box, the last box that was pressed has it, or the one to write to somebody in. The real pointer goes there along a way that is seen.
+- *Its panel can be kept shut* (`Lumbi::kept`): by its key, or by going elsewhere, on something that goes on. Then nothing opens it but the person; the bar says what is asked, or how the answer begins. It also shuts by itself when it
+  starts to use a window, and after a yes it came up for.
 - *It says what it does* (`app/src/lumbi/telling.rs`, `widget/lumbi/steps.rs`): the plan, if the model gave one, or else the steps, each with a sign that turns into another in its place. Once it ends they
   are in the chat, folded in one line (`core::lumbi::job`).
-- *The person's hands win*: while it uses the window, raw input is heard (no hook), and the first thing that comes of a real device revokes the ticket from that very thread.
+- *The person's hands win*: while it uses the window, raw input is heard (no hook), and the first click or key of a real device in a window that isn't ours revokes the ticket from that very thread. Moving the mouse doesn't.
   It is paused, and goes on only by a click or by something more the person says or writes. What a program sends has no device, and so neither pauses it nor counts as anybody. If they can't be heard nothing is done.
 - *The mascot says how it is* (`widget/lumbi/mascot.rs`), with a motion for each thing: thinking, working, asking, done, failed, stopped, paused. Each takes it from
   the pose it finds, so there is no cut. The red light at its corner (`Puppet::lamp`) is there while the microphone is open and not else, also with Windows' animations
@@ -640,12 +645,12 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   second while it is still, and every 1.5 s once it dozes, after 3 minutes with nothing touched. No hook and no raw input. The eyes have 25 places across and 11 up
   and down, and only another one is told to the compositor. A blink every 4 to 8 s is one short animation, so nothing is drawn between two. There is no
   timer with Lumbi off, the bar out of the way on every monitor, the session locked, the screen off or Windows' animations off.
-- *Its own pointer* (`compose::Pointer`, told by `app/src/lumbi/ghost.rs`) shows where a step is about to be done: the head comes out of the bar with an arrow of
-  the accent, goes there along a bent way (`core::route`, 250 to 450 ms), and goes back in when the task ends, pauses or is stopped. It has a window
+- *Its own pointer* (`compose::Pointer`, told by `app/src/lumbi/ghost.rs`) shows where a step is about to be done: a second head comes out of the bar's, which stays,
+  goes there along a bent way (`core::route`, 250 to 450 ms), and goes back in when the task ends, pauses or is stopped. It has a window
   of its own over all monitors, made for the first step and gone after the last: no click finds it (`WS_EX_TRANSPARENT`, disabled, never active), nor does
   `WindowFromPoint`, and it is in no picture of the screen (`WDA_EXCLUDEFROMCAPTURE`). It only shows: `hands` says where (`hands::guide`), waits for as
   long as it is told, looking at the ticket meanwhile, and only then looks at all it looks at and does the step. The real pointer still does what needs
-  one, and comes to the same point under the bigger arrow; what a control does by itself leaves it where the person has it.
+  one, and comes to the same point beside it; what a control does by itself leaves it where the person has it.
 - `WM_APP + 88`: a worker left word; `+ 89`: the ear did; `+ 90`: who thinks did; `+ 91`: its models came, for the settings; `+ 92`: the person took over; `+ 94`: the hands are about to do something somewhere; `+ 113`: who hears the conversation left word. Its other timer runs only while something is going on. Off, there is nothing.
 - `--fake-lumbi --data <folder>` plays it all in 25 s (`Lumbi::play`), with nothing real; without `--data` it doesn't start. `--fake-lumbi-job` does the same with a whole job of
   a made-up AI (`Lumbi::act_job`), `--fake-lumbi-alive` with how it is seen (`Lumbi::act_alive`): its eyes, its sleep, a made-up voice and its own pointer; and `--fake-lumbi-live` is a

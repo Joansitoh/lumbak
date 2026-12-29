@@ -127,14 +127,14 @@ impl Bar {
     /// The pill says how it is while its panel is shut and something goes on, and is as wide as that takes. (At a side there
     /// is no room for words.)
     fn lumbi_word(&mut self, state: &Lumbi, painter: &Painter) -> Result<()> {
-        let word = if state.tucked() && !self.stands() { state.brief().or_else(|| Self::lumbi_status(state)) } else { None };
+        let word = if state.tucked() && !self.stands() { state.brief().or_else(|| Self::lumbi_status(state).map(Into::into)) } else { None };
         let (side, across, gap) = (self.px(SIDE), self.px(self.high()), self.px(GAP));
         let own = (side * FACE).round();
         let Some(face) = &mut self.lumbi else { return Ok(()) };
-        if face.word.as_ref().map(|w| &*w.0) == word { return Ok(()) }
+        if face.word.as_ref().map(|w| &*w.0) == word.as_deref() { return Ok(()) }
         let old = face.word.take();
         let mut long = own;
-        if let Some(word) = word {
+        if let Some(word) = word.as_deref() {
             let (w, h) = self.face.measure(word)?;
             let w = w.min((MOST * self.screen.scale).round());
             let there = Surface::new(painter, w as u32, h as u32)?;
@@ -214,11 +214,6 @@ impl Bar {
         }
         let ((x, y), side) = (self.widget_foot(OF), self.px(SIDE));
         Foothold { mid: left + x - self.lumbi_aside(), foot: top + y + side * UNDER, side }
-    }
-
-    /// Its head is out on the screen from `wait` ms on, or back.
-    pub fn lumbi_lent(&self, out: bool, wait: u32) -> Result<()> {
-        self.lumbi.as_ref().map_or(Ok(()), |face| face.mascot.puppet().lend(out, wait))
     }
 
     /// What it does by itself, with the pointer at that point of the desktop.
@@ -516,13 +511,18 @@ mod tests {
         state.play(4);
         show(&mut t, &mut state)?;
         assert_eq!(word(&t).as_deref(), Some(status(Phase::Listening)));
-        // What it asks is asked in the panel.
+        // The person shut it: what it asks waits, and the bar says it. It is asked in the panel once they open it.
         state.play(8);
         show(&mut t, &mut state)?;
-        assert!(t.bar.opened() == Some(PANEL) && word(&t).is_none());
+        assert!(t.bar.opened().is_none() && state.task.phase() == Phase::Asking && word(&t).is_some_and(|w| w.ends_with('…')));
+        state.open(&mut t.bar, &t.painter)?;
+        t.bar.open(Some(PANEL))?;
+        show(&mut t, &mut state)?;
+        assert!(state.task.phase() == Phase::Asking && word(&t).is_none());
+        state.play(24);
         t.bar.open(None)?;
         show(&mut t, &mut state)?;
-        assert!(state.task.phase() == Phase::Idle && word(&t).is_none(), "shut on a question, that is a no");
+        assert!(state.task.phase() == Phase::Idle && word(&t).is_none());
         assert_eq!((t.bar.lumbi_home(), t.bar.widget_size(OF).0), (home, alone));
         Ok(())
     }
@@ -596,7 +596,7 @@ mod tests {
         state.tells();
         t.bar.lumbi(&state, &t.painter, true)?;
         let says = |bar: &Bar| bar.lumbi.as_ref().unwrap().hint.is_some();
-        for (key, tells) in [(Key::Copy, false), (Key::Field, false), (Key::New, true), (Key::Chats, true), (Key::Send, true), (Key::Speak, true), (Key::Wake, true)] {
+        for (key, tells) in [(Key::Copy, false), (Key::Field, false), (Key::New, true), (Key::Chats, true), (Key::Tuck, true), (Key::Send, true), (Key::Speak, true), (Key::Wake, true)] {
             let (x, y, w) = place(&t.bar, key).unwrap();
             t.bar.pointer = Some((x + w / 2.0, y));
             t.bar.lumbi(&state, &t.painter, true)?;

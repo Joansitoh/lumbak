@@ -679,18 +679,19 @@ impl Plan<'_> {
         Ok(top + all.len().div_ceil(across) as f32 * (high + gap) - gap)
     }
 
-    /// The looks offered from `top` down, each with its picture: ours on one line, Windows' on the next. Where they end.
-    fn looks(&mut self, x: f32, mut top: f32, inner: f32, chosen: &Settings) -> Result<f32> {
+    /// The looks offered from `top` down, each with its picture: so many at most on a line, ours first and Windows' under them. Where they end.
+    fn looks(&mut self, x: f32, mut top: f32, inner: f32, most: usize, chosen: &Settings) -> Result<f32> {
         // What shows is the look in use: one that isn't offered can be in the file, but not on screen.
         let using = looks().into_iter().find(|(look, _)| *look == chosen.look).map_or(settings::Look::Islands, |l| l.0);
         let (gap, (pic, card)) = (self.px(12.0), (self.px(CARD.0), self.px(CARD.1)));
         for (named, some) in [("lumbak", &looks()[..2]), ("Windows", &looks()[2..])] {
-            let across = some.len().max(3) as f32;
-            let w = ((inner - gap * (across - 1.0)) / across).floor();
+            let across = some.len().clamp(3, most);
+            let w = ((inner - gap * (across - 1) as f32) / across as f32).floor();
             self.word(Pen::Dim, named, x, top + self.px(8.0), f32::MAX)?;
             top += self.px(24.0);
             for (n, (look, name)) in some.iter().enumerate() {
-                let at = Shape { x: x + n as f32 * (w + gap), y: top, w, h: card, r: self.px(14.0) };
+                if n > 0 && n % across == 0 { top += card + gap; }
+                let at = Shape { x: x + (n % across) as f32 * (w + gap), y: top, w, h: card, r: self.px(14.0) };
                 let lit = *look == using;
                 self.name(name, "", top, top + card);
                 self.fill(at, if lit { Color { A: 70, ..accent::now() } } else { RAISED });
@@ -1227,7 +1228,7 @@ impl Plan<'_> {
         let ours = !chosen.look.flat();
         let between = self.px(26.0);
         let end = match tab {
-            Tab::Style => self.looks(x, y, inner, chosen)?,
+            Tab::Style => self.looks(x, y, inner, 3, chosen)?,
             Tab::Look => {
                 let liquid = chosen.islands_glass == settings::Glass::Liquid;
                 let glass = |to| Some(with(&|s| s.islands_glass = to));

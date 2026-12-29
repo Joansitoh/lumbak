@@ -1,6 +1,6 @@
 //! The keyboard, that its box keeps while the panel is open. In the middle of what it does another window may take it: a program that
 //! begins, or an app it opened. Nobody went there: the box has it back, at once if nothing on the PC was its doing, and else once that is
-//! over. Who did go to another window keeps it there, until they press on the panel.
+//! over. Who did go to another window keeps it there, and the panel shuts.
 use super::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_LWIN, VK_MBUTTON, VK_MENU, VK_RBUTTON, VK_RWIN};
 
@@ -21,11 +21,12 @@ impl Lumbi {
 
     /// The panel lost the keyboard. True: it stays open all the same.
     pub(super) fn away(&mut self) -> bool {
-        // (While it uses the mouse and the keyboard its own look like the person's: theirs are felt apart, and pause it.)
-        let person = !self.mind.as_ref().is_some_and(mind::Mind::uses) && by_person();
-        if self.mind.is_none() && (person || self.ended.is_none_or(|since| since.elapsed() > AFTER)) { return false }
+        // (While it uses the mouse and the keyboard its own look like the person's: theirs are felt apart.)
+        let person = if self.mind.as_ref().is_some_and(mind::Mind::uses) { self.mind.as_ref().is_some_and(mind::Mind::touched) } else { by_person() };
+        // (Who goes elsewhere has it shut, as any other panel: what it does goes on, and the bar says it.)
+        if person || self.mind.is_none() && self.ended.is_none_or(|since| since.elapsed() > AFTER) { return false }
         self.left();
-        self.taken = !person;
+        self.taken = true;
         true
     }
 

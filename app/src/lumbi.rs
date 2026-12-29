@@ -9,6 +9,7 @@ use lumbak_platform::ear::{self, Ear, Heard};
 use lumbak_core::lumbi::wire::Outcome;
 use lumbak_platform::hands::Weighed;
 use lumbak_platform::lumbi::{self as pc, Done};
+use std::borrow::Cow;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HWND;
@@ -38,6 +39,8 @@ const STAYS: Duration = Duration::from_secs(6);
 /// And how long the bar says how it ended, with the panel shut.
 const ENDS: Duration = Duration::from_millis(2500);
 /// The longest answer the bar has room for, in letters: a longer one opens the panel.
+/// How long the bar says how an answer begins, if the panel is kept shut on it. (All of it is in the chat.)
+const UNREAD: Duration = Duration::from_secs(60);
 const BRIEF: usize = 40;
 /// How long after a stop the end of that sentence is waited for.
 const TAIL: Duration = Duration::from_secs(3);
@@ -54,7 +57,8 @@ pub enum Button { Send, Speak, Stop, Approve, Continue, Field, /// Copies the an
     Wake, /// Closes the microphone in a conversation that goes on, or opens it again.
     Mute, /// What it did for the answer with that number, or no longer.
     Steps(u32), /// A new chat; the list of them, or no longer; and the one with that number.
-    New, Chats, Chat(u32), /// That chat goes, or all of them: the second time.
+    New, Chats, Chat(u32), /// The panel goes away, and what goes on goes on from the bar.
+    Tuck, /// That chat goes, or all of them: the second time.
     Delete(Option<u32>) }
 
 enum Reply { Found(Option<pc::Window>), Ran(Done), Pasted(Option<String>), Weighed(Weighed), Went(std::result::Result<Outcome, String>) }
@@ -113,6 +117,11 @@ pub struct Lumbi {
     alone: Option<Instant>,
     /// It goes on with its panel shut, and the bar says how it is.
     tucked: bool,
+    /// The person shut it on something that went on: it isn't opened again until they do. It is to be shut now, and whether by them. And it
+    /// came up only for something that is asked: once that is answered it goes back.
+    kept: bool,
+    tucks: Option<bool>,
+    rose: bool,
     /// It does things on this PC. Else (a trial) it only says so.
     real: bool,
     enabled: bool,
@@ -163,7 +172,7 @@ impl Lumbi {
     pub fn new(real: bool, demo: bool) -> Self {
         if real { lumbak_platform::hands::guide(ghost::told); }
         Self {
-            task: Task::default(), field: Field::long(LONG), answer: String::new(), doing: None, revision: 0, demo, hears: false, speaks: true, live: None, hears_by: String::new(), lent: String::new(), aloud: true, leave: None, keeps: false, wake: false, turns: false, microphone: String::new(), instead: false, copied: None, life: None, ghost: None, pretends: None, drags: false, down: None, ear: None, lacks: None, by_voice: false, tail: None, called: false, tucked: false, alone: None,
+            task: Task::default(), field: Field::long(LONG), answer: String::new(), doing: None, revision: 0, demo, hears: false, speaks: true, live: None, hears_by: String::new(), lent: String::new(), aloud: true, leave: None, keeps: false, wake: false, turns: false, microphone: String::new(), instead: false, copied: None, life: None, ghost: None, pretends: None, drags: false, down: None, ear: None, lacks: None, by_voice: false, tail: None, called: false, tucked: false, kept: false, tucks: None, rose: false, alone: None,
             real, enabled: false, owner: None, ticket: None, pressed: None, action: None, said: String::new(), chosen: None, sees: false, free: false, job: None, chats: chat::Kept::default(), told: String::new(), looks: false, sure: None, unfolded: Vec::new(), maybe: false, taken: false, tries: 0, ended: None, numbered: 0, works: false, words: String::new(), mind: None, window: None, waiting: None, timer: 0, second: 0, talks: false,
         }
     }
@@ -323,19 +332,28 @@ impl Lumbi {
     }
 
     /// What the bar says beside it while its panel is shut and something goes on: how it is, or an answer of a few words.
-    pub fn brief(&self) -> Option<&str> {
-        let short = |text: &str| !text.is_empty() && text.chars().count() <= BRIEF;
-        self.tucked.then(|| Some(&*self.answer).filter(|text| short(text)).or(self.doing.as_deref()))?
+    pub fn brief(&self) -> Option<Cow<'_, str>> {
+        if !self.tucked { return None }
+        if !self.answer.is_empty() && self.answer.chars().count() <= BRIEF { return Some((&*self.answer).into()) }
+        // (With the panel kept shut, how a long one begins.)
+        if self.kept && !self.answer.is_empty() && self.waits() {
+            let line = lumbak_core::lumbi::told(&self.answer);
+            let some: String = line.chars().take(BRIEF).collect();
+            return Some(format!("{}…", some.rsplit_once(' ').map_or(&*some, |s| s.0)).into())
+        }
+        self.doing.as_deref().map(Into::into)
     }
 
-    /// With its panel shut it needs the person: a question, a pause to go on from, something typed to look at, or more to
+    /// There is something for the person: a question, a pause to go on from, something typed to look at, or more to
     /// read than the bar has room for.
-    fn needs_panel(&self) -> bool {
+    fn waits(&self) -> bool {
         let phase = self.task.phase();
         // (In a conversation, for each long answer: one that was shut on isn't opened for again.)
         let talks = phase == Phase::Listening && self.live.as_ref().is_some_and(live::Live::untold);
         phase == Phase::Asking || self.can_go_on() || (!phase.busy() || talks) && (self.maybe || self.answer.chars().count() > BRIEF)
     }
+
+    fn needs_panel(&self) -> bool { !self.kept && self.waits() }
 
     pub fn tucked(&self) -> bool { self.tucked }
 
@@ -343,13 +361,14 @@ impl Lumbi {
     pub fn open(&mut self, bar: &mut Bar, painter: &Painter) -> Result<()> {
         self.chats.reads();
         if std::mem::take(&mut self.tucked) {
+            self.rose = self.kept;
             (self.owner, self.alone) = (Some(bar.screen.input()), None);
             self.revision += 1;
             return bar.lumbi_panel(self, painter);
         }
         self.quit();
         self.task = Task::default();
-        self.owner = Some(bar.screen.input());
+        (self.owner, self.kept, self.rose) = (Some(bar.screen.input()), false, false);
         if self.real {
             // (So that the first order to open one doesn't wait for the list.)
             _ = std::thread::Builder::new().spawn(|| _ = pc::apps());
@@ -405,19 +424,22 @@ impl Lumbi {
             (self.owner, self.alone, self.tucked) = (Some(bar.screen.input()), Some(Instant::now()), bar.opened() != Some(PANEL));
         }
         if let Some(h) = self.owner {
-            let bar = bars.iter_mut().find(|b| b.screen.input() == h);
+            let mut bar = bars.iter_mut().find(|b| b.screen.input() == h);
+            let tucks = self.tucks.take();
+            if tucks.is_some() && let Some(bar) = bar.as_deref_mut().filter(|b| b.opened() == Some(PANEL)) { bar.open(None)?; }
             let shut = bar.as_ref().is_none_or(|b| b.opened() != Some(PANEL));
-            // Shut in the middle of something it goes on. (Of a question, that is a no.)
-            if shut && !self.tucked && self.task.phase().busy() && self.task.phase() != Phase::Asking {
+            // Shut in the middle of something it goes on; a question waits, and the bar says so.
+            if shut && !self.tucked && (self.task.phase().busy() || self.can_go_on()) {
                 self.tucked = true;
+                self.kept |= tucks != Some(false);
                 if let Some(live) = &mut self.live { live.shown(); }
                 self.maybe = false;
                 self.left();
             }
-            let over = self.tucked && !self.task.phase().busy() && self.alone.is_some_and(|since| since.elapsed() > ENDS) && !self.needs_panel();
+            let over = self.tucked && !self.task.phase().busy() && self.alone.is_some_and(|since| since.elapsed() > if self.waits() { UNREAD } else { ENDS }) && !self.needs_panel();
             if let Some(bar) = bar.filter(|_| enabled && self.tucked && !over) {
                 if self.needs_panel() {
-                    (self.tucked, self.alone) = (false, Some(Instant::now()));
+                    (self.tucked, self.rose, self.alone) = (false, true, Some(Instant::now()));
                     self.revision += 1;
                     bar.lumbi_panel(self, painter)?;
                     bar.open(Some(PANEL))?;
@@ -540,7 +562,8 @@ impl Lumbi {
 
     /// That, which the person has said, is the order from now on, in place of whatever was going on.
     fn orders(&mut self, said: &str, apps: &Apps) {
-        let order = parse(said);
+        // (What was last done was in a window of theirs: "unmute" may be of that. Who did it knows.)
+        let order = parse(said).filter(|order| !(order.vague() && self.chosen.is_some() && self.chats.all.lately(crate::desk::now())));
         // (Whatever it is, but a stop: it asked, and that is the answer.)
         if self.question() && !matches!(order, Some(Action::Stop | Action::Listen)) {
             if let Some(mind) = &mut self.mind { mind.hears(said); }
@@ -698,9 +721,9 @@ impl Lumbi {
                         self.ticket = Some(t.clone());
                         if self.lends() { return true }
                         self.approved(t);
-                        self.calm();
                     }
                 }
+                Some(Hit::Lumbi(Button::Tuck)) => self.tucks = Some(true),
                 Some(Hit::Lumbi(Button::Continue)) => if by_hand() { self.resume(apps); },
                 Some(Hit::Lumbi(Button::Copy)) => self.copies(true),
                 Some(Hit::Lumbi(Button::Wake)) => self.turn(),
@@ -871,6 +894,17 @@ mod tests {
         assert!(!asked.live() && l.task.approve(&asked).is_none());
         l.heard(Heard::Deaf, &apps);
         assert!(!l.hears && l.task.phase() == Phase::Idle);
+    }
+
+    /// Shut, it comes up for a question; shut by the person, only the bar says it.
+    #[test]
+    fn it_does_not_come_up_for_who_shut_it() {
+        let mut l = Lumbi::new(false, false);
+        l.order("cierra paint", &Apps::default());
+        l.tucked = true;
+        assert!(l.task.phase() == Phase::Asking && l.needs_panel());
+        l.kept = true;
+        assert!(!l.needs_panel() && l.brief().is_some_and(|b| b.ends_with('…') && b.chars().count() <= BRIEF + 1));
     }
 
     /// By another microphone than the one chosen, it says so to who speaks; and turned off, whatever was listened for ends.

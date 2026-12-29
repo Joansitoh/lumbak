@@ -54,7 +54,7 @@ pub(super) fn step(tool: &Tool, about: Option<&About>) -> String {
                     How::Rest => say(format!("Pointing at “{what}”"), format!("Señalo «{what}»")),
                     _ if !to.is_empty() && !holds.is_empty() => sends(to),
                     _ if matches!(kind, Kind::Edit | Kind::Document) => say(format!("Going to “{what}”"), format!("Voy a «{what}»")),
-                    _ => say(format!("Pressing “{what}”"), format!("Pulso «{what}»")),
+                    _ => say(format!("Pressing “{what}” in {app}"), format!("Pulso «{what}» en {app}")),
                 }
             }
             Act::Drag(..) if !name.is_empty() && !to.is_empty() => { let (name, to) = (some(name), some(to)); say(format!("Dragging “{name}” to “{to}”"), format!("Arrastro «{name}» a «{to}»")) }

@@ -1,8 +1,8 @@
-//! Lumbi's own pointer: an arrow of the accent with the mascot's head by it, in a window of its own over everything, that
+//! Lumbi beside the pointer: the mascot's head by the tip of Windows' own arrow, in a window of its own over everything, that
 //! nothing can hit and no picture of the screen has. It goes where it is told by the compositor, along a bent way
-//! (`lumbak_core::route`), and nothing of ours runs meanwhile. Its middle is the arrow's tip.
+//! (`lumbak_core::route`), and nothing of ours runs meanwhile. Its middle is that tip.
 use crate::puppet::{Foothold, Puppet};
-use crate::{Halo, Painter, Plate, Surface, logo, moves};
+use crate::{Halo, Painter, Plate, moves};
 use lumbak_core::gesture::{Gesture, Key};
 use lumbak_core::route;
 use std::cell::Cell;
@@ -20,11 +20,9 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Interface, Result, h, w};
 use windows_numerics::{Vector2, Vector3};
 
-/// The arrow, its tip at the corner; and how wide it is, with room around for its light edge. px at 100 %.
-const ARROW: &str = "M0 0L1.6 17.6Q2 19.4 3.6 18.2L8 13.8L14.6 13.2Q16.6 12.8 15.4 11.2L1.8 0.2Q0.4 -0.8 0 0Z";
-const LIGHT: f32 = 1.6;
-const ROOM: f32 = 4.0;
-/// The mascot's side, where its foot is from the tip, and its edge.
+/// A click, over anything.
+const GREY: Color = Color { A: 255, R: 128, G: 132, B: 140 };
+/// The mascot's side, where its foot is from the tip, and its edge. px at 100 %.
 const SIDE: f32 = 34.0;
 const FOOT: (f32, f32) = (30.0, 32.0);
 const RIM: f32 = 1.6;
@@ -54,19 +52,18 @@ pub struct Pointer {
     /// Where it is, how big and how much it leans; and in it, what is squashed around the tip.
     hand: ContainerVisual,
     body: ContainerVisual,
-    arrow: Surface,
     rim: Vec<Plate>,
     puppet: Puppet,
     ring: Halo,
     way: Cell<Way>,
-    /// The arrow and the edge of the head are to be seen.
+    /// The edge of the head is to be seen.
     out: Cell<bool>,
 }
 
 impl Pointer {
     /// On all the monitors, painted for the one of most px. Not to be seen until it [comes out](Pointer::rise). An error, too, if
     /// Windows can't leave it out of pictures of the screen: then there is none.
-    pub fn new(painter: &Painter, scale: f32, tint: Color, ground: Color, sleep: &Gesture) -> Result<Self> {
+    pub fn new(painter: &Painter, scale: f32, ground: Color, sleep: &Gesture) -> Result<Self> {
         unsafe extern "system" fn nothing(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             unsafe { DefWindowProcW(h, msg, w, l) }
         }
@@ -92,30 +89,16 @@ impl Pointer {
         target.SetRoot(&root)?;
         root.Children()?.InsertAtTop(&hand)?;
         hand.Children()?.InsertAtTop(&body)?;
-        let ring = Halo::new(painter, (0.0, 0.0), (44.0 * scale, 44.0 * scale, 22.0 * scale), 2.5 * scale, tint.into())?;
+        let ring = Halo::new(painter, (0.0, 0.0), (44.0 * scale, 44.0 * scale, 22.0 * scale), 2.5 * scale, GREY.into())?;
         hand.Children()?.InsertAtBottom(ring.visual())?;
 
-        let (light, room) = (Color { A: 255, R: 255, G: 255, B: 255 }, ROOM * scale);
         let on = body.Children()?;
-        let side = ((20.0 + 2.0 * ROOM) * scale).ceil() as u32;
-        let arrow = Surface::new(painter, side, side)?;
-        arrow.place(-room, -room)?;
-        arrow.paint(|dc| {
-            // (Its light edge is the same arrow all around it.)
-            for n in 0..16 {
-                let (y, x) = (n as f32 / 16.0 * std::f32::consts::TAU).sin_cos();
-                logo(dc, ARROW, (room + x * LIGHT * scale, room + y * LIGHT * scale), 24.0 * scale, light)?;
-            }
-            logo(dc, ARROW, (room, room), 24.0 * scale, tint)
-        })?;
-        arrow.visual().SetOpacity(0.0)?;
-        on.InsertAtTop(arrow.visual())?;
         let puppet = Puppet::tended(painter, SIDE * scale, ground, Foothold { mid: FOOT.0 * scale, foot: FOOT.1 * scale, side: SIDE * scale }, sleep)?;
         on.InsertAtTop(puppet.visual())?;
-        let rim = puppet.rim(painter, RIM * scale, tint)?;
+        let rim = puppet.rim(painter, RIM * scale, ground)?;
         let way = Way { from: (0.0, 0.0), to: (0.0, 0.0), left: Instant::now(), lasts: Duration::ZERO };
         std::mem::forget(owned);
-        Ok(Pointer { hwnd, _target: target, corner, scale, hand, body, arrow, rim, puppet, ring, way: Cell::new(way), out: Cell::new(false) })
+        Ok(Pointer { hwnd, _target: target, corner, scale, hand, body, rim, puppet, ring, way: Cell::new(way), out: Cell::new(false) })
     }
 
     /// Where its tip and how big it is, for its mascot to be there (px of the desktop).
@@ -137,7 +120,6 @@ impl Pointer {
     pub fn go(&self, to: (f32, f32), scale: f32, wait: u32) -> Result<Duration> {
         let lasts = self.goes((to.0 - self.corner.0, to.1 - self.corner.1), scale / self.scale, wait)?;
         if !self.out.replace(true) {
-            self.arrow.fade_after(wait + 60, 1.0)?;
             self.rim.iter().try_for_each(|rim| rim.fade_after(wait + 40, 1.0))?;
         }
         Ok(lasts)
@@ -150,7 +132,6 @@ impl Pointer {
         let lasts = self.goes(to, k, 0)?;
         let fades = (lasts.as_millis() as u32).saturating_sub(190);
         self.out.set(false);
-        self.arrow.fade_after(fades, 0.0)?;
         self.rim.iter().try_for_each(|rim| rim.fade_after(fades, 0.0))?;
         Ok(lasts)
     }
@@ -273,12 +254,10 @@ mod tests {
         of.hand.Parent()
     }
 
-    const TINT: Color = Color { A: 255, R: 230, G: 60, B: 40 };
-
     fn made(scale: f32) -> Result<(Engine, Pointer)> {
         let engine = Engine::new()?;
         let sleep = lumbak_core::gesture::read(include_str!("../../../assets/brand/transparent/sleep.svg")).unwrap();
-        let pointer = Pointer::new(&Painter::new(&engine)?, scale, TINT, Color { A: 255, R: 31, G: 35, B: 43 }, &sleep)?;
+        let pointer = Pointer::new(&Painter::new(&engine)?, scale, Color { A: 255, R: 31, G: 35, B: 43 }, &sleep)?;
         root(&pointer)?.SetSize(Vector2 { X: 500.0, Y: 300.0 })?;
         // (What it is over, for whoever looks at the pictures. The window itself is never shown.)
         let wall = engine.comp.CreateSpriteVisual()?;
@@ -320,14 +299,13 @@ mod tests {
             frame.keep(name).map_err(windows::core::Error::from)?;
             Ok(frame)
         };
-        let red = |frame: &Shot| frame.px.iter().filter(|px| px[2] > 200 && px[1] < 90 && px[0] < 80).count();
         // (`rise` shows the window: here only what it puts in its place is done.)
         let ((x, y), k) = pointer.over(home);
         pointer.hand.SetOffset(Vector3 { X: x, Y: y, Z: 0.0 })?;
         pointer.hand.SetScale(Vector3 { X: k, Y: k, Z: 1.0 })?;
         pointer.way.set(Way { from: (x, y), to: (x, y), left: Instant::now(), lasts: Duration::ZERO });
         let first = shot("pointer-home", 300)?;
-        assert!(red(&first) == 0 && first.at(408, 258)[2] > 250, "only the mascot, where the bar's is");
+        assert!(first.at(408, 258)[2] > 250, "only the mascot, where the bar's is");
         if !moves() {
             return Ok(());
         }
@@ -335,7 +313,7 @@ mod tests {
         assert!((250..=450).contains(&lasts.as_millis()));
         shot("pointer-goes", 130)?;
         let there = shot("pointer-there", 700)?;
-        assert!(red(&there) > 150 && there.at(105, 92)[2] > 200 && there.at(105, 92)[1] < 90, "{} {:?}", red(&there), there.at(105, 92));
+        assert!(there.at(155, 115)[2] > 250 && there.at(155, 115)[0] > 250 && there.at(105, 92) == first.at(105, 92), "by the tip, and nothing at it: {:?}", there.at(155, 115));
         pointer.press()?;
         shot("pointer-press", 110)?;
         pointer.types()?;
@@ -346,7 +324,7 @@ mod tests {
         let back = shot("pointer-back", 900)?;
         let differ = first.px.iter().zip(&back.px).filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 60)).count();
         // (But for where its eyes look.)
-        assert!(red(&back) == 0 && differ < 160, "{differ}");
+        assert!(differ < 160, "{differ}");
         Ok(())
     }
 }

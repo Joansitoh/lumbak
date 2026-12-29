@@ -27,7 +27,7 @@ const KINDS: [(UIA_CONTROLTYPE_ID, Kind); 17] = [
 const LISTED: usize = 15;
 
 /// What is told of a control for as long as it is there with that name.
-pub(super) struct Entry { pub home: isize, pub one: IUIAutomationElement, pub name: String }
+pub(super) struct Entry { pub home: isize, pub one: IUIAutomationElement, pub name: String, pub kind: Kind }
 
 /// Asks Windows, and remembers what it was told.
 pub(super) struct Seer {
@@ -135,7 +135,7 @@ impl Seer {
                 Known::Occupied(known) => { let n = *known.get(); self.entries[n as usize - 1].one = one; n }
                 // (No task gets to so many: what is past them isn't told of.)
                 Known::Vacant(_) if self.entries.len() >= KNOWN => return None,
-                Known::Vacant(new) => { self.entries.push(Entry { home, one, name: name.clone() }); *new.insert(self.entries.len() as u32) }
+                Known::Vacant(new) => { self.entries.push(Entry { home, one, name: name.clone(), kind }); *new.insert(self.entries.len() as u32) }
             };
             let thing = Thing { number, kind, name, state, at };
             if focus && matches!(kind, Kind::Edit | Kind::Document | Kind::Combo | Kind::Item | Kind::Button) { self.focus = Some(thing.clone()); }

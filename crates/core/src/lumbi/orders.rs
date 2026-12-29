@@ -39,6 +39,9 @@ pub enum Action {
 }
 
 impl Action {
+    /// Its words don't say of what: of the PC, or of what was last done.
+    pub fn vague(&self) -> bool { matches!(self, Self::Switch(Switch::Mute, _) | Self::Play(_) | Self::Next | Self::Previous) }
+
     pub fn valid(&self) -> bool {
         match self {
             Self::Stop | Self::Listen | Self::Help => false,

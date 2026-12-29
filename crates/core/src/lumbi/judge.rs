@@ -34,6 +34,12 @@ const MATTERS: &[&str] = &[
 /// The same, by several words.
 const MATTER: &[&str] = &["don t save", "no guardar", "end meeting", "sin guardar"];
 
+/// These only put back what is seen or heard, however they begin.
+const BACK: &[&str] = &[
+    "exit full screen", "exit fullscreen", "turn off full screen", "salir de pantalla completa", "salir de la pantalla completa", "salir del modo de pantalla completa",
+    "quitar silencio", "quitar el silencio", "desactivar silencio", "desactivar el silencio", "activar sonido", "activar el sonido",
+];
+
 /// Paying is the person's own to do.
 const PAYS: &[&str] = &["pay", "paga", "pagar", "pay now", "place order", "place your order", "pagar ahora", "realizar pedido", "realizar el pago", "confirm payment", "confirm purchase", "confirmar pago", "confirmar compra", "confirmar el pago"];
 
@@ -67,11 +73,19 @@ pub fn secret(name: &str) -> bool {
     SECRET.iter().any(|s| name.contains(&format!(" {s} ")))
 }
 
-fn begins(name: &str, any: &[&str]) -> bool { words(name).split(' ').any(|word| !word.is_empty() && any.iter().any(|m| m.strip_suffix(' ').map_or_else(|| word.starts_with(m), |m| word == m))) }
+fn begins(name: &str, any: &[&str]) -> bool { words(name).split(' ').any(|word| !word.is_empty() && !word.starts_with("borrador") && any.iter().any(|m| m.strip_suffix(' ').map_or_else(|| word.starts_with(m), |m| word == m))) }
 
 fn phrase(name: &str, any: &[&str]) -> bool { let name = words(name); any.iter().any(|p| name.contains(&format!(" {p} "))) }
 
-fn matters(name: &str) -> bool { begins(name, MATTERS) || phrase(name, MATTER) }
+fn matters(name: &str) -> bool { !BACK.iter().any(|b| words(name).starts_with(&format!(" {b} "))) && (begins(name, MATTERS) || phrase(name, MATTER)) }
+
+/// The same, of a control. What is in a list is called by what it holds too, as a chat by the last thing said in it, and so are some long
+/// ones: only how they begin says what they do.
+fn does(kind: Kind, name: &str) -> bool {
+    let all = words(name);
+    let (all, first): (Vec<&str>, _) = (all.split_whitespace().collect(), if kind == Kind::Item { 3 } else { 4 });
+    matters(&if kind == Kind::Item || all.len() > 8 { all[..all.len().min(first)].join(" ") } else { all.join(" ") })
+}
 
 /// That is a key to send or to publish something.
 pub fn sends(name: &str) -> bool { begins(name, SENDS) }
@@ -119,7 +133,7 @@ pub fn press(kind: Kind, name: &str, password: bool, place: Place) -> Verdict {
         _ if !known => Verdict::Ask,
         // (What it is set to is the last word of its name, and of what matters.)
         Kind::Tab => if words(name).split(' ').any(|w| w.starts_with("clos") || w.starts_with("cerr")) { Verdict::Ask } else { Verdict::Go },
-        Kind::Item | Kind::Link | Kind::Combo if !matters(name) && place != Place::Files => Verdict::Go,
+        Kind::Item | Kind::Link | Kind::Combo if !does(kind, name) && place != Place::Files => Verdict::Go,
         Kind::Button if place != Place::Settings && HARMLESS.contains(&words(name).trim()) => Verdict::Go,
         _ => Verdict::Ask,
     }
@@ -138,8 +152,8 @@ pub fn touch(how: How, kind: Kind, name: &str, what: &str, password: bool, place
         How::Once | How::Twice => {}
     }
     if kind == Kind::Edit { return verdict }
-    if matters(what) { return Verdict::Ask }
-    if verdict == Verdict::Ask && free && place == Place::Plain && (some(name) || some(what)) && !matters(name) { Verdict::Go } else { verdict }
+    if matters(what) && kind != Kind::Item { return Verdict::Ask }
+    if verdict == Verdict::Ask && free && place == Place::Plain && (some(name) || some(what)) && !does(kind, name) { Verdict::Go } else { verdict }
 }
 
 /// Before one thing is dragged to another.
@@ -179,6 +193,11 @@ pub fn write(kind: Kind, name: &str, password: bool, place: Place, lines: bool) 
     }
 }
 
+/// Before a letter alone goes to what has the keyboard, where that isn't written in: it is the page's or the player's own shortcut.
+pub fn letter(kind: Kind, name: &str, password: bool, place: Place) -> bool {
+    !password && !secret(name) && !commands(name) && place == Place::Plain && !matches!(kind, Kind::Edit | Kind::Combo | Kind::Document)
+}
+
 /// A box to look for something, or to go to somebody: Enter there sends nothing.
 fn looks(name: &str) -> bool {
     const OF: &[&str] = &["search", "find", "filter", "quick switcher", "switcher", "go to", "jump to", "would you like to go", "buscar", "busca", "busqueda", "encontrar", "filtrar", "conmutador rapido", "ir a", "quieres ir", "te gustaria ir", "pesquisar", "pesquisa"];
@@ -186,7 +205,7 @@ fn looks(name: &str) -> bool {
 }
 
 /// A box to write to somebody in.
-fn talks(name: &str) -> bool { begins(name, &["message", "mensaje", "mensagem", "reply", "responder", "respuesta", "comment", "comentari", "chat "]) }
+pub fn talks(name: &str) -> bool { begins(name, &["message", "mensaje", "mensagem", "reply", "responder", "respuesta", "comment", "comentari", "chat "]) }
 
 fn address_box(name: &str) -> bool { phrase(name, &["address", "direccion", "direcciones", "url", "endereco", "enderecos"]) }
 
@@ -239,6 +258,17 @@ mod tests {
         assert_eq!(press(Kind::Edit, "Name", true, Place::Plain), Never);
         assert_eq!(press(Kind::Button, "Home", false, Place::Settings), Ask);
         assert_eq!(press(Kind::Item, "holiday.exe", false, Place::Files), Ask);
+    }
+
+    /// A chat is called by the last thing said in it: that isn't what pressing on it does.
+    #[test]
+    fn what_is_in_a_list_is_no_order() {
+        let free = |kind, name| touch(How::Once, kind, name, "", false, Place::Plain, true);
+        for kind in [Kind::Item, Kind::Button] { assert_eq!(free(kind, "Luis~ 14:07 Borrador: no, lo"), Go); }
+        assert_eq!(free(Kind::Item, "Ana ayer te envío el pago"), Go);
+        assert_eq!(touch(How::Once, Kind::Item, "Ana ayer hola", "the chat to send it in", false, Place::Plain, true), Go);
+        for (kind, name) in [(Kind::Item, "Eliminar chat"), (Kind::Item, "Sign out"), (Kind::Button, "Eliminar borrador"), (Kind::Button, "Borrar"), (Kind::Link, "Click here to delete it"), (Kind::Button, "Compartir pantalla completa")] { assert_eq!(free(kind, name), Ask, "{name}"); }
+        for name in ["Salir de pantalla completa (f)", "Quitar silencio (m)", "Exit Fullscreen (f)"] { assert_eq!(free(Kind::Button, name), Go, "{name}"); }
     }
 
     #[test]
