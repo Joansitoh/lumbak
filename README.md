@@ -119,6 +119,9 @@ split its colors and glow with them.
 - **Apps**: live previews with each window's volume, and your own icons. Drag something onto the bar to
   pin it.
 - **Widgets**: system load, AI usage, calls, and your peripherals' battery.
+- **Task view**: Win + Tab shows every window and all your desktops, and finds a window by its name.
+- **Passwords**: your Bitwarden in the quick settings: search it, and copy a user, a password or a code. It only
+  reads. lumbak is not affiliated with Bitwarden.
 - **Lumbi** (alpha): tell your PC what to do, in writing or out loud. Off until you turn it on.
 - **Languages**: English and Spanish built in; [more of them](docs/LANGUAGES.md) are a text file.
 
@@ -130,7 +133,7 @@ One file, drawn by Windows' own compositor, with no UI toolkit and nothing to in
 
 | The program | Private memory | Processor, nothing moving |
 | :---: | :---: | :---: |
-| 6 MB | ~14 MB | ~0 % |
+| 7 MB | ~14 MB | ~0 % |
 
 <sub>Measured on the maintainer's PC, one monitor. [`scripts/budget.ps1`](scripts/budget.ps1) checks that they stay low.</sub>
 
@@ -197,6 +200,7 @@ you return, unless you tick the box to delete them.
 | **GitHub** | Updates |
 | **Your AI providers** | The AI usage widget, with the sign-ins their apps keep on your PC, or keys kept in Windows' Credential Manager |
 | **Your mail server** | If you add a mailbox. It reads, and marks, archives or bins only the message you say; and the password stays in the Credential Manager |
+| **Your Bitwarden server** | If you connect your vault. It is only read, and opened on your PC; your master password is kept nowhere |
 | **The AI you choose for Lumbi** | If you choose one |
 | **[LRCLIB](https://lrclib.net)** | Only while you look at a song's lyrics. It is sent the song's title, artist and length |
 
