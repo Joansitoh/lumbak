@@ -49,7 +49,8 @@ impl Seen {
     /// The same on a monitor so big.
     pub fn on(chosen: Settings, scale: f32, size: (i32, i32)) -> Result<Seen> {
         lumbak_compose::move_lightly(chosen.light_motion); // (this thread's own)
-        let engine = Engine::new()?;
+        // (A test may make one after another in its thread, and Windows takes a while to let go of the one before. The program has one.)
+        let engine = (0..100).find_map(|_| Engine::new().inspect_err(|_| std::thread::sleep(std::time::Duration::from_millis(20))).ok()).map_or_else(Engine::new, Ok)?;
         let painter = Painter::new(&engine)?;
         let mut screen = Screen::unseen(&engine, size.0, size.1, scale)?;
         screen.rect = RECT { left: 0, top: 0, right: size.0, bottom: size.1 };
