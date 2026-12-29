@@ -8,6 +8,7 @@ use lumbak_platform::vault_file;
 use std::time::Duration;
 use windows::Win32::Security::Cryptography::{BCRYPT_AES_CBC_ALG_HANDLE, BCRYPT_BLOCK_PADDING, BCRYPT_KEY_HANDLE, BCryptEncrypt, BCryptGenerateSymmetricKey};
 
+pub(crate) mod company;
 pub(crate) mod writes;
 
 const EMAIL: &str = "octavia@example.com";
@@ -89,6 +90,8 @@ struct State {
     prompt: Option<Box<dyn Fn() + Send + Sync>>,
     /// Windows doesn't tell of its lock.
     deaf: bool,
+    /// Its users come in through a company.
+    company: Option<company::Way>,
     /// What can be changed in the vault. None: it has only what [`Account::sync`] says.
     store: Option<writes::Store>,
 }
@@ -101,7 +104,7 @@ fn body_has(body: &str, name: &str) -> Option<String> {
 
 impl Made {
     fn new() -> Arc<Made> {
-        let state = State { account: Account::new(), ways: "", new_device: false, token: 1, revision: 1_000, asked: Vec::new(), hook: None, keys: Vec::new(), refuses: None, prompt: None, deaf: false, store: None };
+        let state = State { account: Account::new(), ways: "", new_device: false, token: 1, revision: 1_000, asked: Vec::new(), hook: None, keys: Vec::new(), refuses: None, prompt: None, deaf: false, company: None, store: None };
         Arc::new(Made(Mutex::new(state)))
     }
     fn set(&self, change: impl FnOnce(&mut State)) {
@@ -124,6 +127,9 @@ impl State {
 
     fn answer(&mut self, verb: &str, url: &str, body: &str, access: Option<&str>) -> (u32, String) {
         let ok = |text: String| (200, text);
+        if let Some(said) = self.through(url, body) {
+            return said;
+        }
         if url.ends_with("/accounts/prelogin/password") {
             return ok(format!(r#"{{"kdf":0,"kdfIterations":{},"salt":"{EMAIL}"}}"#, self.account.rounds));
         }
@@ -150,7 +156,7 @@ impl State {
                 _ => (400, WRONG.into()),
             };
         }
-        assert_eq!(access, Some("Bearer access-token"));
+        assert!(access == Some("Bearer access-token") || access.is_some() && access == self.company.as_ref().map(|of| format!("Bearer {}", of.access())).as_deref());
         if let (Some(store), Some(path)) = (&mut self.store, url.strip_prefix("https://api.bitwarden.com").filter(|path| path.starts_with("/ciphers") || path.starts_with("/folders"))) {
             self.revision += u64::from(verb != "GET");
             return store.answer(verb, path, body);
@@ -206,6 +212,15 @@ impl Outside for Made {
         }
         let plain: Vec<u8> = sealed.iter().map(|b| b ^ 0x55).collect();
         if state.keys.contains(&(vault, plain[0])) { Ok(Raw::new(plain[1..].to_vec())) } else { Err(Refused::Gone) }
+    }
+
+    /// (Any that is free: the ones the browser comes back to are the user's.)
+    fn port(&self) -> Option<Port> {
+        Port::any().filter(|_| held(&self.0).company.as_ref().is_none_or(|of| of.ports))
+    }
+
+    fn opens(&self, page: &Secret) {
+        self.browser(page.text());
     }
 
     fn unname(&self, vault: u32) -> bool {

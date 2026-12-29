@@ -1,31 +1,43 @@
 //! What a vault takes a while in, each on its thread: signing in, bringing it, opening it, and its copy on the disk. It is over as soon as the vault is
 //! locked ([`Turn`]): between one thing and the next it is looked at, nothing more is asked, and nothing is written.
-use super::{Outside, Safe, Said, Turn, held, proof};
+use super::{Outside, Safe, Said, Turn, WAITS, held, proof};
 use lumbak_core::vault::write::{self, Write};
 use lumbak_core::json::Json;
 use lumbak_core::vault::bitwarden::{Kdf, Key, Lock, Master};
 use lumbak_core::vault::ciphers::Raw;
+use lumbak_core::vault::company::{self, Trip};
 use lumbak_core::vault::door::{self, Entry, Request, Session, Tokens, Want, Way};
 use lumbak_core::vault::item::Opened;
 use lumbak_core::vault::{Fail, Id, Secret, Server, Step};
-use lumbak_platform::cng::Cng;
+use lumbak_platform::cng::{self, Cng};
 use lumbak_platform::hello::{Click, Refused};
 use lumbak_platform::vault_file::{self, Kept};
 use lumbak_platform::{ai, vaults as asked};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-/// Who is signing in, while the second step is waited for. The master password isn't here: only what was made of it.
+/// Who is signing in, while the next step is waited for.
 pub(super) struct Pending {
     server: Server,
     email: Secret,
-    salt: Secret,
-    kdf: Kdf,
-    /// What opens the vault, and what signs in. They go with the turn.
-    keys: Arc<Safe<(Master, Secret)>>,
     device: String,
+    has: Has,
 }
+
+/// What there is of them so far. All that is secret of it goes with the turn.
+enum Has {
+    /// The master password was written. It isn't here: only what was made of it, that opens the vault and that signs in.
+    Password { salt: Secret, kdf: Kdf, keys: Arc<Safe<(Master, Secret)>> },
+    /// What their company's page gave.
+    Code(Arc<Safe<(Trip, Secret)>>),
+    /// They are in, through their company: what goes on asking the server, and the vault as it was brought. None: it couldn't be yet.
+    In(Arc<Safe<(Secret, Way)>>, Option<Brought>),
+}
+
+/// The vault, sealed, with when it last changed; and what opens it.
+struct Brought(Lock, Arc<Safe<(i64, Secret)>>);
 
 pub(super) struct Work {
     pub outside: Arc<dyn Outside>,
@@ -34,6 +46,10 @@ pub(super) struct Work {
     pub id: u32,
     /// Windows told of its lock already when this began.
     pub hears: bool,
+    /// Nobody waits for this any more, though nothing was locked.
+    pub left: Arc<AtomicBool>,
+    /// What it says before it ends.
+    pub says: Box<dyn Fn(Said)>,
 }
 
 /// What is said of what was locked meanwhile. (Nobody hears it.)
@@ -65,7 +81,7 @@ impl Work {
     }
 
     fn on(&self) -> Result<(), Fail> {
-        if self.turn.over() { Err(OVER) } else { Ok(()) }
+        if self.turn.over() || self.left.load(SeqCst) { Err(OVER) } else { Ok(()) }
     }
 
     fn copy(&self) -> Result<Option<Kept>, Fail> {
@@ -100,14 +116,14 @@ impl Work {
     }
 
     pub fn find(&self) -> Said {
-        Said::Found(self.copy().map(|kept| kept.map(|kept| kept.hello.is_some())))
+        Said::Found(self.copy().map(|kept| kept.map(|kept| (kept.hello.is_some(), of_company(&kept)))))
     }
 
     // ---- Signing in
 
     pub fn connect(&self, server: Server, email: &Secret, password: Secret, weaker: bool) -> Said {
         match self.begin(server, email, password, weaker) {
-            Ok(pending) => self.enter(Box::new(pending), None),
+            Ok(pending) => self.enter(Box::new(pending), None, false),
             Err(fail) => Said::No(fail),
         }
     }
@@ -128,50 +144,108 @@ impl Work {
         others.filter_map(|dir| vault_file::read(&dir).ok().flatten()).any(|kept| kept.server == *server && kept.email.text() == email.text())
     }
 
-    /// Up to where the password isn't needed any more.
-    fn begin(&self, server: Server, email: &Secret, password: Secret, weaker: bool) -> Result<Pending, Fail> {
+    /// Their email as the server knows it, what this PC has of theirs, and its number.
+    fn who(&self, server: &Server, email: &Secret) -> Result<(Secret, Option<Kept>, String), Fail> {
         self.heard()?;
         let email = door::address(email.text())?;
         // (One that doesn't open was set aside.)
         let had = self.copy().unwrap_or(None);
-        if had.as_ref().is_some_and(|had| had.server != server || had.email.text() != email.text()) {
+        if had.as_ref().is_some_and(|had| had.server != *server || had.email.text() != email.text()) {
             return Err(Fail::Address);
         }
         // (A new one would have no numbers to compare the server's with.)
-        if had.is_none() && self.twice(&server, &email) {
+        if had.is_none() && self.twice(server, &email) {
             return Err(Fail::Here);
         }
+        let device = had.as_ref().and_then(session).map(|session| session.device).or_else(asked::new_device).ok_or(Fail::Broken)?;
+        Ok((email, had, device))
+    }
+
+    /// Up to where the password isn't needed any more.
+    fn begin(&self, server: Server, email: &Secret, password: Secret, weaker: bool) -> Result<Pending, Fail> {
+        let (email, had, device) = self.who(&server, email)?;
         // (It is here for as long as the server takes to answer: locked meanwhile, it is gone.)
         let password = self.turn.key(password).ok_or(OVER)?;
         let numbers = |old| self.ask(&server, &Want::Prelogin { email: email.text(), old }, |status, answer| door::prelogin(status, &answer, email.text()));
         // (A server of somebody's own may not have the new one yet. And with neither, it is something else.)
         let said = numbers(false)?.map_or_else(|| numbers(true), |said| Ok(Some(said)))?;
         let (kdf, salt) = said.ok_or(if matches!(server, Server::Own(_)) { Fail::Address } else { Fail::Changed })?;
-        let otherwise = |had: &Kept| Kdf::of(had.kdf).is_ok_and(|had| kdf.worse(had)) || lock_of(&had.sync).is_ok_and(|had| *had.salt != *salt.text());
-        if !weaker && had.as_ref().is_some_and(otherwise) {
+        if !weaker && had.is_some_and(|had| got_worse(&had, kdf, salt.text())) {
             return Err(Fail::Weaker);
         }
-        let device = had.as_ref().and_then(session).map(|session| session.device).or_else(asked::new_device).ok_or(Fail::Broken)?;
         let password = password.taken().ok_or(OVER)?;
         let master = Master::new(&Cng, kdf, salt.text(), &password)?;
         let hash = master.login_hash(&Cng, &password)?;
         let keys = self.turn.key((master, hash)).ok_or(OVER)?;
-        Ok(Pending { server, email, salt, kdf, keys, device })
+        Ok(Pending { server, email, device, has: Has::Password { salt, kdf, keys } })
     }
 
-    /// With the password's hash and, if it was asked for, what the second step wants.
-    pub fn enter(&self, pending: Box<Pending>, second: Option<(Step, Secret)>) -> Said {
-        let made = pending.keys.with(|(_, hash)| {
-            Want::Password { email: pending.email.text(), hash, device: &pending.device, second: second.as_ref().map(|(step, code)| (*step, code)) }.of(&pending.server)
+    /// How that account comes in: through its company if the server says so, or if the user does (`chosen`); and then to its page and back.
+    pub fn look(&self, server: Server, email: &Secret, chosen: bool) -> Said {
+        self.goes(server, email, chosen).unwrap_or_else(Said::No)
+    }
+
+    /// The account whose copy it is.
+    pub fn look_again(&self) -> Said {
+        match self.copy() {
+            Ok(Some(Kept { server, email, .. })) => self.look(server, &email, true),
+            _ => Said::No(Fail::Broken),
+        }
+    }
+
+    fn goes(&self, server: Server, email: &Secret, chosen: bool) -> Result<Said, Fail> {
+        let (email, _, device) = self.who(&server, email)?;
+        let company = match self.ask(&server, &Want::Domains { email: email.text() }, |status, answer| Ok(company::company(status, &answer))) {
+            // (It said something else, that isn't even read.)
+            Err(Fail::Changed) => Default::default(),
+            other => other?,
+        };
+        if !chosen && !company.sure {
+            return Ok(Said::Asks);
+        }
+        let port = self.outside.port().ok_or(Fail::Ports)?;
+        let trip = Trip::new(port.number, cng::random).ok_or(Fail::Broken)?;
+        let page = self.turn.key(trip.page(&server, email.text(), company.of.as_deref(), cng::sha256)?).ok_or(OVER)?;
+        self.on()?;
+        (self.says)(Said::Away(page.clone()));
+        page.with(|page| self.outside.opens(page)).ok_or(OVER)?;
+        let tells = [
+            crate::say("Done. You can close this page and go back to lumbak.", "Listo. Puedes cerrar esta página y volver a lumbak."),
+            crate::say("Your company didn't let lumbak in. Close this page and go back to lumbak.", "Tu empresa no ha dejado entrar a lumbak. Cierra esta página y vuelve a lumbak."),
+        ];
+        let code = port.waits(|said| trip.hears(said), || self.on().is_ok(), WAITS, tells).ok_or(Fail::Late)??;
+        drop(port);
+        (self.says)(Said::Entering);
+        let has = Has::Code(self.turn.key((trip, code)).ok_or(OVER)?);
+        Ok(self.enter(Box::new(Pending { server, email, device, has }), None, false))
+    }
+
+    /// With what there is of them and, if it was asked for, what the step they are at wants. `weaker`: as in [`Ask::Weaker`](lumbak_core::vault::Ask::Weaker).
+    pub fn enter(&self, pending: Box<Pending>, second: Option<(Step, Secret)>, weaker: bool) -> Said {
+        let (email, device) = (pending.email.text(), &*pending.device);
+        let with = second.as_ref().map(|(step, code)| (*step, code));
+        let made = match &pending.has {
+            Has::Password { keys, .. } => keys.with(|(_, hash)| Want::Password { email, hash, device, second: with }.of(&pending.server)),
+            Has::Code(has) => has.with(|(trip, code)| Want::Company { trip, code, device, second: with }.of(&pending.server)),
+            Has::In(..) => return second.map_or(Said::No(OVER), |(_, password)| self.master(pending, password, weaker)),
+        };
+        let company = matches!(pending.has, Has::Code(_));
+        let asked = made.unwrap_or(Err(OVER)).and_then(|request| {
+            self.carry(&request, |status, answer| match door::token(status, &answer) {
+                // (With nothing written yet that could be wrong, it is what the page gave.)
+                Err(Fail::Wrong | Fail::Company) if company && (second.is_none() || door::spent(status, &answer)) => Err(Fail::Denied),
+                // (Who has to ask for that mail isn't known of this way: it goes with those that aren't here.)
+                Ok(Entry::Needs(Step::Mail)) if company => Ok(Entry::Needs(Step::NotHere)),
+                other => other,
+            })
         });
-        let asked = made.unwrap_or(Err(OVER)).and_then(|request| self.carry(&request, |status, answer| door::token(status, &answer)));
         let step = second.map(|(step, _)| step);
         match (asked, step) {
-            (Ok(Entry::In(tokens)), _) => self.finish(&pending, &tokens.access, tokens.refresh.map_or(Way::Over, Way::Refresh)),
+            (Ok(Entry::In(Tokens { access, refresh, without })), _) => self.finish(pending, access, refresh.map_or(Way::Over, Way::Refresh), without),
             // (The same one again: it wasn't that code.)
             (Ok(Entry::Needs(next)), _) => Said::Needs(next, pending, (step == Some(next)).then_some(Fail::Wrong)),
-            (Err(fail), Some(step)) => Said::Needs(step, pending, Some(fail)),
-            (Err(fail), None) => Said::No(fail),
+            (Err(fail), Some(step)) if fail != Fail::Denied => Said::Needs(step, pending, Some(fail)),
+            (Err(fail), _) => Said::No(fail),
         }
     }
 
@@ -179,45 +253,109 @@ impl Work {
     pub fn api_key(&self, step: Step, pending: Box<Pending>, id: &Secret, secret: &Secret) -> Said {
         let [id, secret] = [id, secret].map(|text| Secret::new(text.text().trim().to_owned()));
         match self.ask(&pending.server, &Want::ApiKey { id: &id, secret: &secret, device: &pending.device }, |status, answer| door::token(status, &answer)) {
-            Ok(Entry::In(tokens)) => self.finish(&pending, &tokens.access, Way::ApiKey { id, secret }),
+            Ok(Entry::In(Tokens { access, without, .. })) => self.finish(pending, access, Way::ApiKey { id, secret }, without),
             Ok(Entry::Needs(_)) => Said::Needs(step, pending, Some(Fail::Wrong)),
             Err(fail) => Said::Needs(step, pending, Some(fail)),
         }
     }
 
-    /// Signed in: the vault is brought, opened and kept.
-    fn finish(&self, pending: &Pending, access: &Secret, way: Way) -> Said {
-        let sign_in = matches!(way, Way::Over);
+    /// Signed in: the vault is brought, opened and kept. Through a company there is nothing to open it with yet.
+    fn finish(&self, pending: Box<Pending>, access: Secret, way: Way, without: Option<Fail>) -> Said {
+        let Has::Password { salt, kdf, keys } = &pending.has else { return self.arrives(pending, access, way, without).unwrap_or_else(Said::No) };
         let done = || {
-            let (revision, sync) = self.bring(&pending.server, access)?;
+            let (revision, sync) = self.bring(&pending.server, &access)?;
             let lock = lock_of(&sync)?;
-            if (lock.kdf, &*lock.salt) != (pending.kdf, pending.salt.text()) {
+            if (lock.kdf, &*lock.salt) != (*kdf, salt.text()) {
                 return Err(Fail::Changed);
             }
-            let key = pending.keys.with(|(master, _)| master.unlock(&Cng, &lock.wrapped)).ok_or(OVER)??;
-            // (Hello's stays, if it is the same key that it opens.)
-            let had = self.copy().unwrap_or(None).filter(|had| had.hello.is_some());
-            let hello = had.as_ref().filter(|had| Opened::fits(&Cng, had.sync.text(), &key).is_ok()).and_then(|had| had.hello.clone());
-            let opened = self.open(&sync, key, None)?;
-            if had.is_some() && hello.is_none() {
-                self.outside.unname(self.id);
-            }
-            let (uses, as_of) = (hello.is_some(), now());
-            let session = Session { device: pending.device.clone(), revision: Some(revision), way };
-            let kept = Kept {
-                server: pending.server.clone(),
-                email: Secret::new(pending.email.text().to_owned()),
-                kdf: pending.kdf.numbers(),
-                as_of,
-                sync,
-                session: Some(session.write()),
-                hello,
-            };
-            // (Not being able to keep it is told, and it is open all the same.)
-            let fail = self.keep(|_| Some(kept)).err();
-            Ok(Said::Open { opened, as_of, sign_in, hello: uses, known: true, fail })
+            let key = keys.with(|(master, _)| master.unlock(&Cng, &lock.wrapped)).ok_or(OVER)??;
+            self.kept(&pending, (way, false), (revision, sync), *kdf, key)
         };
         done().unwrap_or_else(Said::No)
+    }
+
+    /// The vault, open with that key, and kept.
+    fn kept(&self, pending: &Pending, (way, company): (Way, bool), (revision, sync): (i64, Secret), kdf: Kdf, key: Key) -> Result<Said, Fail> {
+        // (Hello's stays, if it is the same key that it opens.)
+        let had = self.copy().unwrap_or(None).filter(|had| had.hello.is_some());
+        let hello = had.as_ref().filter(|had| Opened::fits(&Cng, had.sync.text(), &key).is_ok()).and_then(|had| had.hello.clone());
+        let opened = self.open(&sync, key, None)?;
+        if had.is_some() && hello.is_none() {
+            self.outside.unname(self.id);
+        }
+        let (uses, as_of, sign_in) = (hello.is_some(), now(), matches!(way, Way::Over));
+        let session = Session { device: pending.device.clone(), revision: Some(revision), company, way };
+        let kept = Kept {
+            server: pending.server.clone(),
+            email: Secret::new(pending.email.text().to_owned()),
+            kdf: kdf.numbers(),
+            as_of,
+            sync,
+            session: Some(session.write()),
+            hello,
+        };
+        // (Not being able to keep it is told, and it is open all the same.)
+        let fail = self.keep(|_| Some(kept)).err();
+        Ok(Said::Open { opened, as_of, sign_in, hello: uses, known: true, company, fail })
+    }
+
+    // ---- Through their company
+
+    /// Somebody is in: whether it is who was written, and whether a master password opens what they have.
+    fn arrives(&self, mut pending: Box<Pending>, access: Secret, way: Way, without: Option<Fail>) -> Result<Said, Fail> {
+        let who = company::whose(&access);
+        if who.as_ref().is_some_and(|who| !company::is(who.text(), pending.email.text())) {
+            return Err(Fail::Other);
+        }
+        if let Some(fail) = without {
+            return Err(fail);
+        }
+        // What is open here needs no password for the server to be asked again. (Only if it says whose the session is: it is brought into that same vault.)
+        if who.is_some() && held(&self.turn.last).upgrade().is_some_and(|opened| opened.key().is_some()) {
+            let written = Session { device: pending.device.clone(), revision: None, company: true, way }.write();
+            self.keep(|kept| kept.map(|kept| Kept { session: Some(written), ..kept }))?;
+            return Ok(Said::Back);
+        }
+        let brought = match self.brings(&pending, &access) {
+            Err(Fail::Offline | Fail::Wait) => None,
+            other => Some(other?),
+        };
+        pending.has = Has::In(self.turn.key((access, way)).ok_or(OVER)?, brought);
+        Ok(Said::Needs(Step::Master, pending, None))
+    }
+
+    fn brings(&self, pending: &Pending, access: &Secret) -> Result<Brought, Fail> {
+        // (With a session of a moment ago, it isn't a password that is wrong.)
+        let (revision, sync) = self.bring(&pending.server, access).map_err(|fail| if fail == Fail::Wrong { Fail::Denied } else { fail })?;
+        let whose = Json::of(sync.text()).and_then(|sync| sync.at(&["profile", "email"])).and_then(Json::text).map(Secret::new).ok_or(Fail::Changed)?;
+        if !company::is(whose.text(), pending.email.text()) {
+            return Err(Fail::Other);
+        }
+        Ok(Brought(lock_of(&sync)?, self.turn.key((revision, sync)).ok_or(OVER)?))
+    }
+
+    /// The master password, that only opens what was brought: **nothing of it is sent**.
+    fn master(&self, mut pending: Box<Pending>, password: Secret, weaker: bool) -> Said {
+        // (It is here for as long as the server takes to answer: locked meanwhile, it is gone.)
+        let Some(password) = self.turn.key(password) else { return Said::No(OVER) };
+        if let Has::In(of, None) = &pending.has {
+            let access = of.with(|(access, _)| Secret::new(access.text().to_owned()));
+            match access.ok_or(OVER).and_then(|access| self.brings(&pending, &access)) {
+                Ok(new) => pending.has = Has::In(of.clone(), Some(new)),
+                Err(fail @ (Fail::Offline | Fail::Wait)) => return Said::Needs(Step::Master, pending, Some(fail)),
+                Err(fail) => return Said::No(fail),
+            }
+        }
+        let Has::In(of, Some(Brought(lock, sync))) = &pending.has else { return Said::No(OVER) };
+        if !weaker && self.copy().unwrap_or(None).is_some_and(|had| got_worse(&had, lock.kdf, &lock.salt)) {
+            return Said::Needs(Step::Master, pending, Some(Fail::Weaker));
+        }
+        let key = match password.taken().ok_or(OVER).and_then(|password| lock.open(&Cng, &password)) {
+            Ok(key) => key,
+            Err(fail) => return Said::Needs(Step::Master, pending, Some(fail)),
+        };
+        let done = of.taken().zip(sync.taken()).ok_or(OVER);
+        done.and_then(|((_, way), brought)| self.kept(&pending, (way, true), brought, lock.kdf, key)).unwrap_or_else(Said::No)
     }
 
     /// When it last changed, and all of it. (In that order: what changes in between is brought the next time.)
@@ -233,14 +371,14 @@ impl Work {
         match lock_of(&kept.sync).and_then(|lock| lock.open(&Cng, &password)) {
             Ok(key) => self.opens(&kept, key, true),
             // It may be the new one, of a password that was changed elsewhere: that ended the session. (With one that goes on, what is wrong isn't sent anywhere.)
-            Err(Fail::Wrong) if is_over(&kept) => self.connect(kept.server, &kept.email, password, false),
+            Err(Fail::Wrong) if is_over(&kept) && !of_company(&kept) => self.connect(kept.server, &kept.email, password, false),
             Err(fail) => Said::No(fail),
         }
     }
 
     fn opens(&self, kept: &Kept, key: Key, known: bool) -> Said {
         match self.open(&kept.sync, key, None) {
-            Ok(opened) => Said::Open { opened, as_of: kept.as_of, sign_in: is_over(kept), hello: kept.hello.is_some(), known, fail: None },
+            Ok(opened) => Said::Open { opened, as_of: kept.as_of, sign_in: is_over(kept), hello: kept.hello.is_some(), known, company: of_company(kept), fail: None },
             Err(fail) => Said::No(fail),
         }
     }
@@ -320,10 +458,10 @@ impl Work {
         };
         let tokens = match entry {
             Ok(Entry::In(tokens)) => tokens,
-            Ok(Entry::Needs(_)) | Err(Fail::Wrong) => return over(),
+            Ok(Entry::Needs(_)) | Err(Fail::Wrong | Fail::Company) => return over(),
             Err(fail) => return Err(fail),
         };
-        let Tokens { access, refresh } = tokens;
+        let Tokens { access, refresh, .. } = tokens;
         // (Another token in place of the one there was is kept first of all: the old one may not go any more.)
         if let (Way::Refresh(had), Some(new)) = (&session.way, refresh)
             && had.text() != new.text()
@@ -332,7 +470,7 @@ impl Work {
             let written = session.write();
             self.keep(|kept| kept.map(|kept| Kept { session: Some(written), ..kept }))?;
         }
-        Ok(Some((session, Tokens { access, refresh: None })))
+        Ok(Some((session, Tokens { access, refresh: None, without: None })))
     }
 
     /// `whole`: whenever it last changed.
@@ -534,6 +672,15 @@ impl Work {
         };
         Said::Forgotten(self.outside.unname(self.id) && gone)
     }
+}
+
+/// The server wants the password to go through less than it did when the copy was written, or with another salt.
+fn got_worse(had: &Kept, kdf: Kdf, salt: &str) -> bool {
+    Kdf::of(had.kdf).is_ok_and(|had| kdf.worse(had)) || lock_of(&had.sync).is_ok_and(|had| *had.salt != *salt)
+}
+
+fn of_company(kept: &Kept) -> bool {
+    session(kept).is_some_and(|session| session.company)
 }
 
 fn is_over(kept: &Kept) -> bool {

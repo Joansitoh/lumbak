@@ -11,14 +11,15 @@ use lumbak_core::vault::door::Request;
 use lumbak_core::vault::item::Opened;
 use lumbak_core::vault::lock::{After, Lock, Real, Sign};
 use lumbak_core::vault::write::Write;
-use lumbak_core::vault::{Ask, Fail, Held, Id, Secret, Stage, Step, Told, Wrote};
+use lumbak_core::vault::{Ask, Fail, Held, Id, Secret, Stage, Step, Told, Wrote, company};
+use lumbak_platform::back::Port;
 use lumbak_platform::hello::{self, Click, Refused};
 use lumbak_platform::{ai, awake, vault_file, vaults as asked};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 mod work;
@@ -26,12 +27,17 @@ use work::{Pending, Work};
 
 /// A copy older than this is brought again when its vault opens, or is used, s. (And no sooner after one that couldn't be.)
 const OLD: u64 = 10 * 60;
+/// What a sign-in waits for the user, in their browser and at each of its steps.
+const WAITS: Duration = Duration::from_secs(company::WAITS);
 
 /// What there is outside: the user's own, or a made-up one in the tests.
 trait Outside: Send + Sync {
     fn carry(&self, what: &Request) -> Result<(u32, Raw), Fail>;
     fn seal(&self, vault: u32, key: &dyn Fn() -> Option<Raw>, click: Click) -> Result<Vec<u8>, Refused>;
     fn unseal(&self, vault: u32, sealed: &[u8], click: Click) -> Result<Raw, Refused>;
+    /// Where the browser comes back to, from the page of the user's company. None: there is nowhere.
+    fn port(&self) -> Option<Port>;
+    fn opens(&self, page: &Secret);
     /// Windows Hello has no key for it any more.
     fn unname(&self, vault: u32) -> bool;
     /// This PC has a Windows Hello.
@@ -49,6 +55,12 @@ impl Outside for Real {
     }
     fn unseal(&self, vault: u32, sealed: &[u8], click: Click) -> Result<Raw, Refused> {
         hello::open(self, vault, sealed, click)
+    }
+    fn port(&self) -> Option<Port> {
+        asked::port(self)
+    }
+    fn opens(&self, page: &Secret) {
+        asked::opens(self, page);
     }
     fn unname(&self, vault: u32) -> bool {
         hello::forget(self, vault)
@@ -199,6 +211,8 @@ enum Busy {
     Finding,
     /// It is being connected or opened.
     Working,
+    /// The user is on their company's page, in their browser.
+    Away,
     Forgetting,
 }
 
@@ -228,6 +242,19 @@ fn proof(what: &Write) -> bool {
     matches!(what, Write::Save(_) | Write::Trash(_))
 }
 
+/// One going to the company's page and back. Dropped, nobody waits for the browser any more, and whatever comes of it is let go of.
+struct Going {
+    left: Arc<AtomicBool>,
+    /// None: not there yet.
+    page: Option<Arc<Safe<Secret>>>,
+}
+
+impl Drop for Going {
+    fn drop(&mut self) {
+        self.left.store(true, SeqCst);
+    }
+}
+
 struct Vault {
     id: u32,
     /// It hasn't been open yet: it is the one being connected.
@@ -235,8 +262,13 @@ struct Vault {
     lock: Lock,
     turn: Arc<Turn>,
     busy: Busy,
-    /// What waits for the second step.
+    going: Option<Going>,
+    /// What waits for the next step.
     pending: Option<(Step, Box<Pending>)>,
+    /// Until when either is waited for.
+    until: Option<Instant>,
+    /// Its user comes in through their company.
+    company: bool,
     open: Option<Open>,
     /// There is a copy on this PC, and whether Windows Hello opens it.
     copied: bool,
@@ -258,6 +290,7 @@ struct Vault {
 impl Vault {
     fn stage(&self) -> Stage {
         match (&self.pending, &self.open) {
+            _ if self.busy == Busy::Away => Stage::Browser,
             _ if self.busy != Busy::No => Stage::Working,
             (Some((step, _)), _) => Stage::Needs(*step),
             (_, Some(open)) => Stage::Open { as_of: open.as_of, sign_in: open.sign_in },
@@ -274,21 +307,44 @@ impl Vault {
         }
         self.turn.end();
         self.turn = Turn::new(self.turn.watch);
-        (self.open, self.pending) = (None, None);
+        self.leaves();
+        self.open = None;
         self.lock.lock();
         (self.fail, self.checks, self.checked, self.prompts, self.wrote) = (None, false, false, false, Wrote::Nothing);
         if self.busy == Busy::Working {
             self.busy = Busy::No;
         }
     }
+
+    /// Signing in to it is over. What was open of it still is.
+    fn leaves(&mut self) {
+        if self.going.take().is_some() && matches!(self.busy, Busy::Working | Busy::Away) {
+            self.busy = Busy::No;
+        }
+        (self.pending, self.until) = (None, None);
+    }
+
+    /// Something else is asked for it to be signed in to, or opened.
+    fn works(&mut self) {
+        self.leaves();
+        self.busy = Busy::Working;
+    }
 }
 
 /// What came of something asked.
 enum Said {
-    /// At the start: its copy, and whether Hello opens it. None: there is none.
-    Found(Result<Option<bool>, Fail>),
+    /// At the start: its copy, whether Hello opens it, and whether it is through a company that its user signs in. None: there is none.
+    Found(Result<Option<(bool, bool)>, Fail>),
+    /// The server doesn't tell whether that account comes in through a company: the user does.
+    Asks,
+    /// The company's page is there to be opened, and the browser is waited for.
+    Away(Arc<Safe<Secret>>),
+    /// The browser came back, and it goes on.
+    Entering,
+    /// It was open, and it is signed in to again.
+    Back,
     Needs(Step, Box<Pending>, Option<Fail>),
-    Open { opened: Arc<Opened>, as_of: u64, sign_in: bool, hello: bool, known: bool, fail: Option<Fail> },
+    Open { opened: Arc<Opened>, as_of: u64, sign_in: bool, hello: bool, known: bool, company: bool, fail: Option<Fail> },
     /// Out of Windows Hello: the vault's key, that opens nothing until it is known that it may.
     Key(Arc<Safe<Raw>>),
     /// Hello's key is gone.
@@ -309,8 +365,8 @@ enum Said {
     Forgotten(bool),
 }
 
-/// Of which vault, and in which turn it was asked.
-type Answer = (u32, Arc<Turn>, Said);
+/// Of which vault, in which turn it was asked, and whether it was left since ([`Going`]).
+type Answer = (u32, Arc<Turn>, Arc<AtomicBool>, Said);
 
 // ---- All of them
 
@@ -350,7 +406,7 @@ impl Vaults {
     }
 
     fn new_one(&self, id: u32, busy: Busy) -> Vault {
-        Vault { id, new: false, lock: Lock::new(self.after), turn: Turn::new(self.watch), busy, pending: None, open: None, copied: false, hello: false, prompts: false, fail: None, checks: false, checked: false, check: 0, wrote: Wrote::Nothing, unsure: None }
+        Vault { id, new: false, lock: Lock::new(self.after), turn: Turn::new(self.watch), busy, going: None, pending: None, until: None, company: false, open: None, copied: false, hello: false, prompts: false, fail: None, checks: false, checked: false, check: 0, wrote: Wrote::Nothing, unsure: None }
     }
 
     /// The first number that nothing has, neither here nor on the disk.
@@ -361,29 +417,44 @@ impl Vaults {
 
     /// On a thread that ends with it.
     fn start(&self, at: usize, job: impl FnOnce(&Work) -> Said + Send + 'static) {
-        self.start_in(at, false, job);
+        self.start_in(at, false, Arc::default(), job);
+    }
+
+    /// The same, of what may end in the browser: it can be left without anything that is open being locked.
+    fn goes(&mut self, at: usize, job: impl FnOnce(&Work) -> Said + Send + 'static) {
+        let left = Arc::<AtomicBool>::default();
+        self.all[at].works();
+        self.all[at].going = Some(Going { left: left.clone(), page: None });
+        self.start_in(at, false, left, job);
     }
 
     /// `line`: after whoever is bringing it or changing it ([`Turn::line`]).
-    fn start_in(&self, at: usize, line: bool, job: impl FnOnce(&Work) -> Said + Send + 'static) {
+    fn start_in(&self, at: usize, line: bool, left: Arc<AtomicBool>, job: impl FnOnce(&Work) -> Said + Send + 'static) {
         let Some((real, outside)) = &self.outside else { return };
         let (id, turn) = (self.all[at].id, self.all[at].turn.clone());
         let (outside, dir) = (outside.clone(), real.folder(&self.data, id));
         let (answers, tell, able) = (self.answers.0.clone(), self.tell, self.able.clone());
         std::thread::spawn(move || {
             // (Asked before anything else: a lock from here on is heard.)
-            let work = Work { hears: outside.hears(), outside, turn: turn.clone(), dir, id };
+            let says = {
+                let (turn, left) = (turn.clone(), left.clone());
+                Box::new(move |said| {
+                    _ = answers.send((id, turn.clone(), left.clone(), said));
+                    tell();
+                })
+            };
+            let work = Work { hears: outside.hears(), outside, turn, dir, id, left, says };
             able.get_or_init(|| work.outside.able());
             let _in_line = line.then(|| held(&work.turn.line));
-            _ = answers.send((id, turn, job(&work)));
-            tell();
+            let said = job(&work);
+            (work.says)(said);
         });
     }
 
     /// How they all are. With none, one that isn't connected: its number is the one to connect it with.
     pub fn told(&self) -> Vec<Told> {
         if self.all.is_empty() {
-            return vec![Told { id: self.free(), name: "Bitwarden".into(), stage: Stage::Nothing, fail: None, checked: false, wrote: Wrote::Nothing, hello: None, held: None }];
+            return vec![Told { id: self.free(), name: "Bitwarden".into(), stage: Stage::Nothing, company: false, fail: None, checked: false, wrote: Wrote::Nothing, hello: None, held: None }];
         }
         let name = |at: usize| if at == 0 { "Bitwarden".into() } else { format!("Bitwarden {}", at + 1) };
         let one = |(at, vault): (usize, &Vault)| {
@@ -391,7 +462,7 @@ impl Vaults {
             // (Also while it signs in again: it is as open as it was, and what is being written of it stays.)
             let held = vault.open.as_ref().map(|open| open.opened.clone() as Arc<dyn Held + Send + Sync>);
             let hello = (self.able.get() == Some(&true)).then_some(vault.hello);
-            Told { id: vault.id, name: name(at), stage, fail: vault.fail, checked: vault.checked, wrote: vault.wrote.clone(), hello, held }
+            Told { id: vault.id, name: name(at), stage, company: vault.company, fail: vault.fail, checked: vault.checked, wrote: vault.wrote.clone(), hello, held }
         };
         self.all.iter().enumerate().map(one).collect()
     }
@@ -404,7 +475,7 @@ impl Vaults {
         self.heard();
         let at = match self.all.iter().position(|v| v.id == id) {
             Some(at) => at,
-            None if matches!(what, Ask::Connect { .. }) => {
+            None if matches!(what, Ask::Look { .. } | Ask::Connect { .. } | Ask::Company(Some(_))) => {
                 let one = self.new_one(self.free(), Busy::No);
                 self.all.push(Vault { new: true, ..one });
                 self.all.len() - 1
@@ -424,7 +495,7 @@ impl Vaults {
         }
         match what {
             Ask::Leave if vault.open.is_some() => {
-                vault.pending = None;
+                vault.leaves();
                 return self.time();
             }
             Ask::Lock | Ask::Leave => {
@@ -439,8 +510,14 @@ impl Vaults {
                 return self.time();
             }
             // (Another try, before the first one ends.)
-            Ask::Connect { .. } if vault.busy == Busy::Working => vault.shut(),
+            Ask::Look { .. } | Ask::Connect { .. } | Ask::Company(Some(_)) if matches!(vault.busy, Busy::Working | Busy::Away) => vault.shut(),
             _ if vault.busy == Busy::Working => return,
+            Ask::Page => {
+                if let (Some(page), Some((_, outside))) = (vault.going.as_ref().and_then(|going| going.page.as_ref()), &self.outside) {
+                    page.with(|page| outside.opens(page));
+                }
+                return;
+            }
             Ask::Write(_) if vault.wrote == Wrote::Saving => return,
             _ => {}
         }
@@ -453,45 +530,47 @@ impl Vaults {
         }
         // (A worker doesn't keep it: its names would be there until a server answered.)
         let is_open = vault.open.as_ref().map(|open| (Arc::downgrade(&open.opened), open.sign_in));
-        let connects = |vault: &mut Vault| {
-            vault.pending = None;
-            vault.busy = Busy::Working;
-        };
         match (what, is_open) {
+            (Ask::Look { server, email }, _) => {
+                vault.company = false;
+                self.goes(at, move |work| work.look(server, &Secret::new(email), false));
+            }
+            (Ask::Company(Some((server, email))), _) => {
+                vault.company = true;
+                self.goes(at, move |work| work.look(server, &Secret::new(email), true));
+            }
+            (Ask::Company(None), _) if vault.copied => self.goes(at, Work::look_again),
             (Ask::Connect { server, email, password }, _) => {
-                connects(vault);
+                vault.works();
+                vault.company = false;
                 let email = Secret::new(email);
                 self.start(at, move |work| work.connect(server, &email, password, false));
             }
+            (Ask::Weaker(password), _) if matches!(vault.pending, Some((Step::Master, _))) => self.steps(at, password, true),
             (Ask::Weaker(password), _) if vault.copied => {
-                connects(vault);
+                vault.works();
                 self.start(at, |work| work.again(password, true));
             }
             (Ask::Unlock(password), None) if vault.copied => {
-                connects(vault);
+                vault.works();
                 self.start(at, |work| work.unlock(password));
             }
             (Ask::Unlock(password), Some((_, true))) => {
-                connects(vault);
+                vault.works();
                 self.start(at, |work| work.again(password, false));
             }
             (Ask::Hello, None) if vault.hello && vault.copied => match click {
                 Some(click) => {
-                    connects(vault);
+                    vault.works();
                     self.start(at, |work| work.hello(click));
                 }
                 None => vault.fail = Some(Fail::Hello),
             },
-            (Ask::Step(code), _) => {
-                if let Some((step, pending)) = vault.pending.take() {
-                    vault.busy = Busy::Working;
-                    self.start(at, move |work| work.enter(pending, Some((step, code))));
-                }
-            }
+            (Ask::Step(code), _) => self.steps(at, code, false),
             (Ask::ApiKey { id, secret }, _) => {
                 let id = Secret::new(id);
                 if let Some((step, pending)) = vault.pending.take() {
-                    vault.busy = Busy::Working;
+                    vault.works();
                     self.start(at, move |work| work.api_key(step, pending, &id, &secret));
                 }
             }
@@ -522,13 +601,21 @@ impl Vaults {
                         vault.wrote = Wrote::Saving;
                         let new = what.with(|what| what.of().is_none()) == Some(true);
                         let before = vault.unsure.clone().filter(|_| new);
-                        self.start_in(at, true, move |work| work.write(&opened, &what, before));
+                        self.start_in(at, true, Arc::default(), move |work| work.write(&opened, &what, before));
                     }
                 }
             }
             _ => {}
         }
         self.time();
+    }
+
+    /// What the step it is at asked for.
+    fn steps(&mut self, at: usize, what: Secret, weaker: bool) {
+        if let Some((step, pending)) = self.all[at].pending.take() {
+            self.all[at].works();
+            self.start(at, move |work| work.enter(pending, Some((step, what)), weaker));
+        }
     }
 
     /// The user does something in the page of that vault, or opens it: it stays open for as long again, and a copy that is old is brought. (Nothing else brings it: at
@@ -568,14 +655,17 @@ impl Vaults {
         if let Some(open) = self.all[at].open.as_mut().filter(|open| open.syncing.is_none()) {
             (open.syncing, open.tried) = (Some(by_hand), ai::now() as u64);
             let opened = Arc::downgrade(&open.opened);
-            self.start_in(at, true, move |work| work.sync(&opened));
+            self.start_in(at, true, Arc::default(), move |work| work.sync(&opened));
         }
     }
 
     /// The loop was told, or the timer rang ([`Vaults::rings`]). True: they are otherwise, and whoever shows them is to be [told](Vaults::told).
     pub fn came(&mut self, now: Instant) -> bool {
         let mut others = self.heard();
-        while let Ok((id, turn, said)) = self.answers.1.try_recv() {
+        while let Ok((id, turn, left, said)) = self.answers.1.try_recv() {
+            if left.load(SeqCst) {
+                continue;
+            }
             if let Some(at) = self.all.iter().position(|v| v.id == id) {
                 others |= self.take(at, &turn, said, now);
             }
@@ -584,6 +674,10 @@ impl Vaults {
             if vault.open.is_some() && !vault.lock.look(now) {
                 vault.shut();
                 others = true;
+            }
+            if vault.until.is_some_and(|until| until <= now) {
+                vault.leaves();
+                (vault.fail, others) = (Some(Fail::Late), true);
             }
         }
         self.time();
@@ -627,7 +721,7 @@ impl Vaults {
                 vault.busy = Busy::No;
                 match found {
                     Ok(None) => _ = self.all.remove(at),
-                    Ok(Some(hello)) => (vault.copied, vault.hello) = (true, hello),
+                    Ok(Some((hello, company))) => (vault.copied, vault.hello, vault.company) = (true, hello, company),
                     Err(fail) => vault.fail = Some(fail),
                 }
                 return true;
@@ -643,8 +737,33 @@ impl Vaults {
             // (Kept already: it is so, though it was locked right after.)
             Said::UsesHello(Ok(yes)) => (vault.prompts, vault.hello) = (false, yes),
             _ if turn.over() || !Arc::ptr_eq(turn, &vault.turn) => return false,
-            Said::Needs(step, pending, fail) => (vault.busy, vault.pending, vault.fail) = (Busy::No, Some((step, pending)), fail),
-            Said::No(fail) => (vault.busy, vault.fail) = (Busy::No, Some(fail)),
+            Said::Needs(step, pending, fail) => {
+                vault.leaves();
+                (vault.busy, vault.pending, vault.until, vault.fail) = (Busy::No, Some((step, pending)), Some(now + WAITS), fail);
+            }
+            Said::No(fail) => {
+                vault.leaves();
+                (vault.busy, vault.fail) = (Busy::No, Some(fail));
+            }
+            Said::Asks => {
+                vault.leaves();
+                vault.busy = Busy::No;
+            }
+            Said::Away(page) => {
+                if let Some(going) = &mut vault.going {
+                    going.page = Some(page);
+                    (vault.busy, vault.until, vault.company) = (Busy::Away, Some(now + WAITS), true);
+                }
+            }
+            Said::Entering => (vault.busy, vault.until) = (Busy::Working, None),
+            Said::Back => {
+                vault.leaves();
+                (vault.busy, vault.company) = (Busy::No, true);
+                if let Some(open) = &mut vault.open {
+                    open.sign_in = false;
+                }
+                self.sync(at, true);
+            }
             Said::HelloGone => (vault.busy, vault.hello, vault.fail) = (Busy::No, false, Some(Fail::Hello)),
             Said::Key(key) => {
                 // (The key hasn't been used yet, and with Windows locked it isn't.)
@@ -654,12 +773,13 @@ impl Vaults {
                 }
                 vault.shut();
             }
-            Said::Open { opened, as_of, sign_in, hello, known, fail } => {
+            Said::Open { opened, as_of, sign_in, hello, known, company, fail } => {
                 if !vault.lock.opened(now) {
                     vault.shut();
                     return true;
                 }
-                (vault.new, vault.busy, vault.pending, vault.copied, vault.hello, vault.fail) = (false, Busy::No, None, fail.is_none(), hello, fail);
+                vault.leaves();
+                (vault.new, vault.busy, vault.copied, vault.hello, vault.company, vault.fail) = (false, Busy::No, fail.is_none(), hello, company, fail);
                 if let Some(had) = vault.open.replace(Open { opened, as_of, sign_in, known, syncing: None, tried: 0, proved: false }) {
                     had.opened.shut();
                 }
@@ -721,9 +841,9 @@ impl Vaults {
         true
     }
 
-    /// When the first of them locks by itself.
+    /// When the first of them locks by itself, or isn't waited for any more.
     fn due(&self) -> Option<Instant> {
-        self.all.iter().filter_map(|v| v.lock.due()).min()
+        self.all.iter().flat_map(|v| [v.lock.due(), v.until]).flatten().min()
     }
 
     /// One timer for all, and none with none open. (A use only puts it off: then it rings, finds nothing to lock, and is set again.)

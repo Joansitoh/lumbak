@@ -318,7 +318,9 @@ impl Bar {
         }
         (self.quick.view, self.quick.editing) = (Some(tile), false);
         self.quick.mail.opens();
-        self.quick.vault.opens();
+        if tile == Tile::Vault {
+            self.quick.vault.opens();
+        }
     }
 
     /// And the panel is back at its first view, or at the edit mode it was opened from; or the mail, or the passwords, at the page before.

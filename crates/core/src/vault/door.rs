@@ -4,8 +4,10 @@
 //! send anything of a vault to an address of its own. Only [`Want::Write`] changes anything in the vault, and **none deletes an item for good**.
 use super::bitwarden::{Kdf, salt};
 use super::ciphers::Raw;
+use super::company::Trip;
 use super::write::{Sent, Write};
 use super::{Fail, Id, Secret, Server, Step, wipe};
+use crate::back::plain;
 use crate::json::Json;
 use std::borrow::Cow;
 use std::time::Duration;
@@ -26,8 +28,6 @@ const SMALL: usize = 64 << 10;
 const WHOLE: usize = 60 << 20;
 /// One item. (Its notes and its fields come twice.)
 const ITEM: usize = 4 << 20;
-/// No token, code or key is longer.
-const LONG: usize = 16 << 10;
 
 /// The codes of the ways of the second step, as the server numbers them.
 const AUTHENTICATOR: &str = "0";
@@ -40,6 +40,10 @@ pub enum Want<'a> {
     Prelogin { email: &'a str, old: bool },
     /// To sign in: with the hash of the master password, never with it; and what its second step asked for.
     Password { email: &'a str, hash: &'a Secret, device: &'a str, second: Option<(Step, &'a Secret)> },
+    /// Whether the people of that email's domain come in through their company.
+    Domains { email: &'a str },
+    /// The same with what the company's page gave, and what only who asked for it knows.
+    Company { trip: &'a Trip, code: &'a Secret, device: &'a str, second: Option<(Step, &'a Secret)> },
     /// The same with the account's own API key.
     ApiKey { id: &'a Secret, secret: &'a Secret, device: &'a str },
     /// To go on being signed in.
@@ -91,6 +95,8 @@ impl Want<'_> {
         const JSON: &str = "application/json; charset=utf-8";
         const TOKEN: &str = "/connect/token";
         let at = |list: &str, id: &Id, what: &str| Cow::Owned([list, id.text(), what].concat());
+        // (As an authenticator shows them, "123 456", and as they are pasted.)
+        let code = |second: Option<(Step, &Secret)>| Secret::new(second.map_or(Vec::new(), |(_, code)| code.text().split_whitespace().collect()).concat());
         let device = |id| [("deviceType", DEVICE_TYPE), ("deviceIdentifier", id), ("deviceName", DEVICE_NAME)];
         let (path, body): (Cow<str>, _) = match *self {
             Want::Prelogin { email, old } => {
@@ -101,24 +107,21 @@ impl Want<'_> {
             }
             Want::Password { email, hash, device: id, second } => {
                 let email = address(email)?;
-                // (As an authenticator shows them, "123 456", and as they are pasted.)
-                let code = Secret::new(second.map_or(Vec::new(), |(_, code)| code.text().split_whitespace().collect()).concat());
+                let code = code(second);
                 let mut all = vec![("grant_type", "password"), ("username", email.text()), ("password", hash.text()), ("scope", "api offline_access"), ("client_id", CLIENT)];
                 all.extend(device(id));
-                if let Some((step, _)) = second {
-                    let way = match step {
-                        Step::NewDevice => None,
-                        Step::Authenticator => Some(AUTHENTICATOR),
-                        Step::Mail => Some(MAIL),
-                        Step::YubiKey => Some(YUBIKEY),
-                        Step::NotHere => return Err(Fail::Wrong),
-                    };
-                    match way {
-                        // (Not to be remembered: it is this PC's number that is kept, and what signs in.)
-                        Some(way) => all.extend([("twoFactorToken", code.text()), ("twoFactorProvider", way), ("twoFactorRemember", "0")]),
-                        None => all.push(("NewDeviceOtp", code.text())),
-                    }
-                }
+                all.extend(with(second, &code)?);
+                (TOKEN.into(), Some((FORM, form(&all))))
+            }
+            Want::Domains { email } => {
+                let email = address(email)?;
+                ("/organizations/domain/sso/verified".into(), Some((JSON, Secret::new(["{\"email\":\"", email.text(), "\"}"].concat()))))
+            }
+            Want::Company { trip, code: given, device: id, second } => {
+                let (code, back) = (code(second), trip.back());
+                let mut all = vec![("grant_type", "authorization_code"), ("code", given.text()), ("code_verifier", trip.verifier().text()), ("redirect_uri", &back), ("scope", "api offline_access"), ("client_id", CLIENT)];
+                all.extend(device(id));
+                all.extend(with(second, &code)?);
                 (TOKEN.into(), Some((FORM, form(&all))))
             }
             Want::ApiKey { id, secret, device: this } => {
@@ -156,7 +159,7 @@ impl Want<'_> {
             Want::Revision { access } | Want::Sync { access } | Want::Item { access, .. } | Want::Write { access, .. } => Some(Secret::new(["Bearer ", access.text()].concat())),
             _ => None,
         };
-        let base = match (server, bearer.is_some()) {
+        let base = match (server, bearer.is_some() || matches!(self, Want::Domains { .. })) {
             (Server::Com, false) => "https://identity.bitwarden.com".into(),
             (Server::Com, true) => "https://api.bitwarden.com".into(),
             (Server::Eu, false) => "https://identity.bitwarden.eu".into(),
@@ -190,8 +193,21 @@ impl Request {
     }
 }
 
+/// What goes with the rest for the second step. (Not to be remembered: it is this PC's number that is kept, and what signs in.)
+fn with<'a>(second: Option<(Step, &Secret)>, code: &'a Secret) -> Result<Vec<(&'static str, &'a str)>, Fail> {
+    let way = match second {
+        None => return Ok(Vec::new()),
+        Some((Step::NewDevice, _)) => return Ok(vec![("NewDeviceOtp", code.text())]),
+        Some((Step::Authenticator, _)) => AUTHENTICATOR,
+        Some((Step::Mail, _)) => MAIL,
+        Some((Step::YubiKey, _)) => YUBIKEY,
+        Some((Step::NotHere | Step::Master, _)) => return Err(Fail::Wrong),
+    };
+    Ok(vec![("twoFactorToken", code.text()), ("twoFactorProvider", way), ("twoFactorRemember", "0")])
+}
+
 /// A server of the user's own: its host, and a port if it has one. Nothing before it, nothing after it.
-fn own(host: &str) -> Result<&str, Fail> {
+pub(super) fn own(host: &str) -> Result<&str, Fail> {
     let (name, port) = host.split_once(':').map_or((host, None), |(name, port)| (name, Some(port)));
     let part = |part: &str| !part.is_empty() && !part.starts_with('-') && !part.ends_with('-') && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
     let port = port.is_none_or(|port| port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok_and(|port| port > 0));
@@ -204,11 +220,6 @@ pub fn address(email: &str) -> Result<Secret, Fail> {
     let text = email.text();
     let whole = text.split_once('@').is_some_and(|(name, at)| !name.is_empty() && !at.is_empty() && !at.contains('@'));
     if whole && text.len() <= 256 && !text.chars().any(|c| c.is_control() || c.is_whitespace() || "\"\\".contains(c)) { Ok(email) } else { Err(Fail::Address) }
-}
-
-/// What can go in a header or in a line of the copy, as all tokens and keys are.
-fn plain(text: &str) -> bool {
-    !text.is_empty() && text.len() <= LONG && text.bytes().all(|b| b.is_ascii_graphic())
 }
 
 /// (With room for all of it from the start: what grows leaves a copy behind.)
@@ -276,6 +287,8 @@ pub fn prelogin(status: u32, answer: &Raw, email: &str) -> Result<Option<(Kdf, S
 pub struct Tokens {
     pub access: Secret,
     pub refresh: Option<Secret>,
+    /// The server says that the account has no master password, and why: [`Fail::Devices`], [`Fail::Connector`] or [`Fail::NoPassword`].
+    pub without: Option<Fail>,
 }
 
 pub enum Entry {
@@ -284,13 +297,14 @@ pub enum Entry {
     Needs(Step),
 }
 
-/// Of the four that sign in. [`Fail::Wrong`]: the password isn't that, or the code; and of a [`Want::Refresh`], the session is over.
+/// Of the five that sign in. [`Fail::Wrong`]: the password isn't that, or the code; and of a [`Want::Refresh`], the session is over. [`Fail::Company`]: it is through
+/// their company that they come in.
 pub fn token(status: u32, answer: &Raw) -> Result<Entry, Fail> {
     if status == 200 {
         let said = whole(text(answer)?)?;
         let one = |name| get(said, name).and_then(Json::text).map(Secret::new);
         let access = one("access_token").filter(|token| plain(token.text())).ok_or(Fail::Changed)?;
-        return Ok(Entry::In(Tokens { access, refresh: one("refresh_token").filter(|token| plain(token.text())) }));
+        return Ok(Entry::In(Tokens { access, refresh: one("refresh_token").filter(|token| plain(token.text())), without: get(said, "UserDecryptionOptions").and_then(without) }));
     }
     if status != 400 {
         return Err(refused(status));
@@ -310,18 +324,40 @@ pub fn token(status: u32, answer: &Raw) -> Result<Entry, Fail> {
             () => Step::NotHere,
         }));
     }
-    let word = |json: Json, name| get(json, name).and_then(Json::text).unwrap_or_default().to_lowercase();
-    let error = word(said, "error");
-    let why = [word(said, "error_description"), get(said, "ErrorModel").map(|model| word(model, "Message")).unwrap_or_default()].join(" ");
+    let (error, why) = why(said);
     if why.contains("new device verification required") {
         return Ok(Entry::Needs(Step::NewDevice));
     }
-    // An organisation that wants its own page. (An API key is let through.)
-    if why.contains("sso authentication") {
-        return Ok(Entry::Needs(Step::NotHere));
+    // An organisation that wants its own page, as each of the servers says it. (An API key is let through.)
+    if ["sso authentication is required", "sso sign-in is required"].iter().any(|said| why.contains(said)) {
+        return Err(Fail::Company);
     }
     // (Some servers that aren't Bitwarden's own leave it empty.)
     Err(if ["", "invalid_grant", "invalid_client", "device_error"].contains(&&*error) { Fail::Wrong } else { Fail::Changed })
+}
+
+/// The kind of a no, and all that is said of it.
+fn why(said: Json) -> (String, String) {
+    let word = |json: Json, name| get(json, name).and_then(Json::text).unwrap_or_default().to_lowercase();
+    (word(said, "error"), [word(said, "error_description"), word(said, "message"), get(said, "ErrorModel").map(|model| word(model, "Message")).unwrap_or_default()].join(" "))
+}
+
+/// Of a [`Want::Company`] with its second step: what the page gave isn't good any more. (The server says no and nothing of why; of a code that isn't that one it does.)
+pub fn spent(status: u32, answer: &Raw) -> bool {
+    let said = text(answer).ok().and_then(Json::of).map(why);
+    status == 400 && said.is_some_and(|(error, why)| error == "invalid_grant" && (why.trim().is_empty() || why.trim() == error))
+}
+
+/// Why there is no master password, if there is none.
+fn without(ways: Json) -> Option<Fail> {
+    if get(ways, "HasMasterPassword").and_then(Json::flag) != Some(false) {
+        return None;
+    }
+    Some(match () {
+        () if get(ways, "KeyConnectorOption").is_some() => Fail::Connector,
+        () if get(ways, "TrustedDeviceOption").is_some() => Fail::Devices,
+        () => Fail::NoPassword,
+    })
 }
 
 /// When the vault last changed, as the server counts it.
@@ -382,6 +418,8 @@ pub struct Session {
     pub device: String,
     /// When what is here had last changed ([`revision`]).
     pub revision: Option<i64>,
+    /// It was signed in to through the user's company: no password of theirs is sent again.
+    pub company: bool,
     pub way: Way,
 }
 
@@ -392,6 +430,9 @@ pub enum Way {
     ApiKey { id: Secret, secret: Secret },
 }
 
+/// The last line, of one whose user comes in through their company.
+const COMPANY: &str = "company";
+
 impl Session {
     /// One thing a line.
     pub fn write(&self) -> Secret {
@@ -401,7 +442,8 @@ impl Session {
             Way::Refresh(token) => ("refresh", token.text(), ""),
             Way::ApiKey { id, secret } => ("key", id.text(), secret.text()),
         };
-        Secret::new([&self.device, &revision, way, a, b].join("\n"))
+        // (Only where it is so: the others are as they have always been.)
+        Secret::new([&self.device, &revision, way, a, b, COMPANY][..5 + usize::from(self.company)].join("\n"))
     }
 
     /// Back from [`Session::write`].
@@ -415,7 +457,7 @@ impl Session {
             "key" => Way::ApiKey { id: one()?, secret: one()? },
             _ => Way::Over,
         };
-        Some(Session { device, revision, way })
+        Some(Session { device, revision, company: kept.split('\n').nth(5) == Some(COMPANY), way })
     }
 }
 

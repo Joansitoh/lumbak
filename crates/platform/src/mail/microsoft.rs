@@ -5,24 +5,17 @@
 //! **Asked of nobody but `login.microsoftonline.com`**, and the tokens go there and to the mail server. While somebody signs in there is a port open, only to this
 //! PC, which goes with its thread; otherwise nothing runs here but what a reading asks for.
 use super::{WITHIN, name};
+use crate::back::Port;
 use crate::{cng, http, vault, wins};
 use lumbak_core::mail::oauth::{self, Tokens, Trip};
 use lumbak_core::mail::{Fail, Mailbox, Secret};
 use lumbak_core::vault::ciphers::Raw;
-use std::io::{Read, Write};
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::thread;
 use std::time::{Duration, Instant};
 
-/// How long the user has for it, and how often it is seen whether they are back or have left.
+/// How long the user has for it.
 const SIGNS: Duration = Duration::from_secs(5 * 60);
-const LOOKS: Duration = Duration::from_millis(100);
-/// What whoever comes to the port may take: to say each thing, in all, and in bytes. (Browsers open lines that they say nothing on.)
-const QUIET: Duration = Duration::from_millis(300);
-const SAYS: Duration = Duration::from_secs(2);
-const SAID: usize = 32 << 10;
 /// More than an answer with tokens has.
 const ANSWER: usize = 64 << 10;
 /// A token is renewed so long before it ends.
@@ -32,60 +25,13 @@ const EARLY: Duration = Duration::from_secs(5 * 60);
 /// `tells`: what the browser says at the end, if it went well and if it didn't.
 pub fn sign(of: &Mailbox, left: &AtomicBool, tells: [&str; 2]) -> Result<Secret, Fail> {
     let client = oauth::client().filter(|_| of.is_microsoft()).ok_or(Fail::Microsoft)?;
-    let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| Fail::Unexpected)?;
-    let trip = Trip::new(port.local_addr().map_err(|_| Fail::Unexpected)?.port(), cng::random).ok_or(Fail::Unexpected)?;
+    let port = Port::any().ok_or(Fail::Unexpected)?;
+    let trip = Trip::new(port.number, cng::random).ok_or(Fail::Unexpected)?;
     wins::launch(&trip.page(client, of.address(), cng::sha256).ok_or(Fail::Unexpected)?);
-    let code = waits(&port, &trip, left, SIGNS, tells);
+    let code = port.waits(|said| trip.hears(said), || !left.load(Relaxed), SIGNS, tells).unwrap_or(Err(Fail::SignIn));
     drop(port);
     let tokens = asked(&trip.asks(client, &code?))?;
     Ok(oauth::given(&tokens.access, tokens.refresh.as_ref().ok_or(Fail::Unexpected)?))
-}
-
-/// Until the browser is back with the code, one line at a time.
-fn waits(port: &TcpListener, trip: &Trip, left: &AtomicBool, within: Duration, tells: [&str; 2]) -> Result<Secret, Fail> {
-    let end = Instant::now() + within;
-    port.set_nonblocking(true).map_err(|_| Fail::Unexpected)?;
-    while !left.load(Relaxed) && Instant::now() < end {
-        match port.accept() {
-            Ok((line, _)) => {
-                if let Some(came) = hears(line, trip, tells) {
-                    return came;
-                }
-            }
-            Err(_) => thread::sleep(LOOKS),
-        }
-    }
-    Err(Fail::SignIn)
-}
-
-/// What one line says, answered. None: it isn't what is waited for, and the wait goes on.
-fn hears(mut line: TcpStream, trip: &Trip, tells: [&str; 2]) -> Option<Result<Secret, Fail>> {
-    // (It is born as the port is, without waiting.)
-    line.set_nonblocking(false).ok()?;
-    line.set_read_timeout(Some(QUIET)).ok()?;
-    line.set_write_timeout(Some(QUIET)).ok()?;
-    let (mut said, mut long, end) = (Raw::new(vec![0; SAID]), 0, Instant::now() + SAYS);
-    while long < SAID && !said[..long].ends_with(b"\r\n\r\n") && Instant::now() < end {
-        match line.read(&mut said.whole()[long..]) {
-            Ok(more @ 1..) => long += more,
-            _ => break,
-        }
-    }
-    let came = trip.hears(&said[..long]);
-    let (status, text) = match &came {
-        Some(Ok(_)) => ("200 OK", tells[0]),
-        Some(Err(_)) => ("200 OK", tells[1]),
-        None => ("404 Not Found", ""),
-    };
-    _ = line.write_all(page(status, text).as_bytes());
-    came
-}
-
-/// What the browser shows: a line of ours, with no script and nothing of what was asked.
-fn page(status: &str, text: &str) -> String {
-    let body = format!("<!doctype html><meta charset=utf-8><title>lumbak</title><style>body{{font:18px 'Segoe UI',sans-serif;margin:20vh auto;max-width:30em;text-align:center;color-scheme:light dark}}</style><p>{text}");
-    let head = "Content-Type: text/html; charset=utf-8\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nConnection: close";
-    format!("HTTP/1.1 {status}\r\n{head}\r\nContent-Length: {}\r\n\r\n{body}", body.len())
 }
 
 /// Microsoft is asked for tokens, and for nothing else.
@@ -191,30 +137,10 @@ fn joined(read: impl Fn(usize) -> Option<Secret>) -> Option<Secret> {
     oauth::from_vault(all.text()?.text())
 }
 
-/// (Nobody is asked, no browser opens and the vault isn't looked at: what comes to the port comes from the test, inside this PC.)
+/// (Nobody is asked, no browser opens and the vault isn't looked at.)
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const TELLS: [&str; 2] = ["It went well", "It didn't"];
-
-    /// A port, and a trip whose state and verifier are of 32 zeros.
-    fn trip() -> (TcpListener, Trip) {
-        let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        let trip = Trip::new(port.local_addr().unwrap().port(), |_| true).unwrap();
-        (port, trip)
-    }
-
-    const STATE: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-
-    /// What the browser gets for that.
-    fn goes(port: u16, asks: &str) -> String {
-        let mut line = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
-        line.write_all(format!("GET {asks} HTTP/1.1\r\nHost: localhost\r\n\r\n").as_bytes()).unwrap();
-        let mut said = String::new();
-        line.read_to_string(&mut said).unwrap();
-        said
-    }
 
     #[test]
     fn the_verifier_goes_as_its_sha_256() {
@@ -226,29 +152,6 @@ mod tests {
         };
         let page = Trip::new(1, random).unwrap().page("made-up", "a@example.com", cng::sha256).unwrap();
         assert!(page.contains("&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&"));
-    }
-
-    #[test]
-    fn only_the_answer_that_is_waited_for_is_taken() {
-        let (port, trip) = trip();
-        let at = port.local_addr().unwrap().port();
-        let browser = thread::spawn(move || [format!("/favicon.ico?state={STATE}&code=a"), "/?state=other&code=<b>".into(), format!("/?code=good&state={STATE}")].map(|asks| goes(at, &asks)));
-        let code = waits(&port, &trip, &AtomicBool::new(false), Duration::from_secs(20), TELLS).unwrap();
-        assert_eq!(code.text(), "good");
-        let [first, second, last] = browser.join().unwrap();
-        assert!([&first, &second].iter().all(|said| said.starts_with("HTTP/1.1 404 ") && !said.contains("<b>")));
-        assert!(last.starts_with("HTTP/1.1 200 ") && last.ends_with(TELLS[0]) && !last.contains("good") && !last.contains("<script"));
-    }
-
-    #[test]
-    fn a_no_ends_it_and_so_does_leaving_or_taking_too_long() {
-        let (port, trip) = trip();
-        let at = port.local_addr().unwrap().port();
-        let browser = thread::spawn(move || goes(at, &format!("/?error=access_denied&state={STATE}")));
-        let wait = |left, within| waits(&port, &trip, &AtomicBool::new(left), Duration::from_secs(within), TELLS).err();
-        assert_eq!(wait(false, 20), Some(Fail::Denied));
-        assert!(browser.join().unwrap().ends_with(TELLS[1]));
-        assert_eq!([wait(true, 20), wait(false, 0)], [Some(Fail::SignIn); 2]);
     }
 
     #[test]

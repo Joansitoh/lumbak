@@ -41,9 +41,9 @@
 //!                           `ai::pretend`). No sign-in is read and nobody is asked, as in any trial
 //!   --fake-mail             the same of the mailboxes: made-up ones are read, added and taken away, how many messages there are is said on
 //!                           stderr, the first bar shows them and opens two, and new ones tell of themselves (some 60 s). In any trial no real mailbox is read, nor its password
-//!   --fake-vault [open|locked|many]  a trial of the passwords' subview: made-up managers, none yet, one open, one locked, or two, which take
-//!                           a moment to answer all that is asked of them (what is to be written is in `fake_vault`). In any trial no real
-//!                           vault is opened, and nothing is copied
+//!   --fake-vault [open|locked|many|company]  a trial of the passwords' subview: made-up managers, none yet, one open, one locked, two, or none and all through a
+//!                           company's page, which take a moment to answer all that is asked of them (what is to be written is in
+//!                           `fake_vault`). In any trial no real vault is opened, no browser either, and nothing is copied
 //!   --fake-devices          the same of the peripherals' widget: made-up devices whose batteries change, its panel opened and shut (some
 //!                           18 s, and it ends by itself; with `--settings 4` its page follows it; see `devices::pretend`). In any
 //!                           trial no real device is asked

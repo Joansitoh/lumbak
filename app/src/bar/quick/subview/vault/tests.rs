@@ -5,6 +5,7 @@ use crate::fake_vault::Fake;
 use lumbak_compose::{Shot as Frame, shots};
 use lumbak_core::settings::{Language, Look, Settings};
 
+mod company;
 mod edit;
 mod journeys;
 mod loose;
@@ -13,6 +14,11 @@ mod menus;
 mod moves;
 mod tile;
 mod wide;
+
+thread_local! {
+    /// How many times Windows has locked, for the test of this thread.
+    pub static LOCKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 /// A bar with the passwords open, as the loop has it, and made-up managers.
 struct Trial {
@@ -85,6 +91,16 @@ impl Trial {
         self.turn().map(|_| ())
     }
 
+    /// From the page of the server and the address, which its server says nothing of, to where the password is asked for; and with that one.
+    fn signs(&mut self, email: &str, password: &str) -> Result<()> {
+        self.types(email)?;
+        self.does(Act::Go)?;
+        self.comes()?;
+        assert_eq!(self.page(), Page::Enter);
+        self.types(password)?;
+        self.does(Act::Go).map(|_| ())
+    }
+
     fn has(&self, act: Act) -> bool { has(&self.t.bar, Spot::Vault(act)) }
 
     fn fails(&self) -> Option<Fail> { self.t.bar.quick.vault.fails() }
@@ -128,17 +144,12 @@ fn all_of_it(look: Look, position: Edge, sized: (f32, (i32, i32)), named: &'stat
     p.keep("03-own-server")?;
     p.does(Act::Server(0))?;
     p.types("vera")?;
-    p.key(0x09)?;
-    p.types("demo")?;
     p.does(Act::Go)?;
     p.keep("04-not-an-address")?;
     for (n, who) in ["offline", "wait", "changed", "nopassword"].iter().enumerate() {
         p.anew("nothing")?;
         p.does(Act::Manager)?;
-        p.types(&format!("{who}@example.com"))?;
-        p.key(0x09)?;
-        p.types("demo")?;
-        p.does(Act::Go)?;
+        p.signs(&format!("{who}@example.com"), "demo")?;
         if n == 0 {
             p.keep("05-connecting")?;
         }
@@ -148,10 +159,7 @@ fn all_of_it(look: Look, position: Edge, sized: (f32, (i32, i32)), named: &'stat
     for who in ["step", "mail", "yubikey", "device", "nothere"] {
         p.anew("nothing")?;
         p.does(Act::Manager)?;
-        p.types(&format!("{who}@example.com"))?;
-        p.key(0x09)?;
-        p.types("demo")?;
-        p.does(Act::Go)?;
+        p.signs(&format!("{who}@example.com"), "demo")?;
         p.comes()?;
         p.keep(&format!("07-{who}"))?;
         p.types(if who == "nothere" { "user.made-up" } else { "000000" })?;
@@ -298,17 +306,19 @@ fn a_vault_is_connected_a_thing_at_a_time() -> Result<()> {
     let mut p = fake("nothing")?;
     assert!(p.page() == Page::Choose && p.has(Act::Manager) && !p.has(Act::Vaults));
     p.does(Act::Manager)?;
-    assert!(p.has(Act::Slot(Slot::Email)) && p.has(Act::Slot(Slot::Master)) && !p.has(Act::Slot(Slot::Server)));
+    assert!(p.has(Act::Slot(Slot::Email)) && !p.has(Act::Slot(Slot::Master)) && !p.has(Act::Slot(Slot::Server)));
     p.does(Act::Server(2))?;
     p.types("http://plain.example.com")?;
     p.key(0x09)?;
     p.types("nothere@example.com")?;
-    p.key(0x09)?;
-    p.types("demo")?;
     p.does(Act::Go)?;
-    // (Only by TLS; and the password that wasn't handed over is still there.)
-    assert!(p.fails() == Some(Fail::Address) && p.desk().form.on == Slot::Server && p.desk().form.master.text() == "demo");
+    // (Only by TLS.)
+    assert!(p.fails() == Some(Fail::Address) && p.desk().form.on == Slot::Server);
     p.does(Act::Server(0))?;
+    p.does(Act::Go)?;
+    p.comes()?;
+    assert!(p.page() == Page::Enter && p.has(Act::Slot(Slot::Master)) && p.has(Act::Company) && p.desk().whose().as_deref() == Some("nothere@example.com, bitwarden.com"));
+    p.types("demo")?;
     p.does(Act::Go)?;
     p.comes()?;
     assert!(p.page() == Page::Key && p.t.bar.vault_waits() && matches!(p.does(Act::Web)?, Asked::Page(page) if page.starts_with("https://vault.bitwarden.com/")));
@@ -324,12 +334,11 @@ fn a_vault_is_connected_a_thing_at_a_time() -> Result<()> {
     p.does(Act::Vaults)?;
     p.does(Act::Add)?;
     p.does(Act::Manager)?;
-    p.types("step@example.com")?;
-    p.key(0x09)?;
-    p.types("demo")?;
-    p.does(Act::Go)?;
+    p.signs("step@example.com", "demo")?;
     p.comes()?;
     assert!(p.page() == Page::Step && p.vaults.told().len() == 2);
+    p.does(Act::Back)?;
+    assert!(p.page() == Page::Enter && p.vaults.told().len() == 1);
     p.does(Act::Back)?;
     p.does(Act::Back)?;
     assert!(p.page() == Page::Choose && p.vaults.told().len() == 1);
@@ -441,8 +450,6 @@ fn without_a_manager_it_says_so_and_there_is_no_connection() -> Result<()> {
     assert_eq!(p.page(), Page::Choose);
     p.does(Act::Manager)?;
     p.types("vera@example.com")?;
-    p.key(0x09)?;
-    p.types("made up")?;
     p.does(Act::Go)?;
     p.comes()?;
     assert!(p.page() == Page::Connect && p.fails() == Some(Fail::Offline));
@@ -487,10 +494,10 @@ fn no_word_is_cut() -> Result<()> {
     let (_, wide) = bar.form_inside();
     for (language, ..) in Language::ALL {
         crate::lang::choose(language);
-        for fail in [Fail::Offline, Fail::Wrong, Fail::Wait, Fail::Changed, Fail::NoPassword, Fail::Hello, Fail::Broken, Fail::Address, Fail::Here, Fail::Unheard, Fail::Conflict, Fail::Fixed, Fail::Refused, Fail::Gone, Fail::Unsure, Fail::SignIn, Fail::Again] {
-            for page in [Page::Connect, Page::Step, Page::Item, Page::List] {
+        for fail in [Fail::Offline, Fail::Wrong, Fail::Wait, Fail::Changed, Fail::NoPassword, Fail::Hello, Fail::Broken, Fail::Address, Fail::Here, Fail::Unheard, Fail::Conflict, Fail::Fixed, Fail::Refused, Fail::Gone, Fail::Unsure, Fail::SignIn, Fail::Again, Fail::Devices, Fail::Connector, Fail::Company, Fail::Other, Fail::Denied, Fail::Late, Fail::Ports] {
+            for page in [Page::Connect, Page::Enter, Page::Step, Page::Item, Page::List] {
                 let text = page::why(fail, page, false);
-                assert!(bar.dim.high(text, wide - 24.0, 9)? <= bar.dim.high("0", wide, 1)? * 4.0 + 1.0, "{text}");
+                assert!(bar.dim.high(text, wide - 24.0, 9)? <= bar.dim.high("0", wide, 1)? * 5.0 + 1.0, "{text}");
             }
         }
         for slot in [Slot::Search, Slot::Server, Slot::Email, Slot::Master, Slot::Step, Slot::Id, Slot::Key] {
@@ -553,8 +560,10 @@ fn with_the_real_holder_it_connects_locks_and_signs_in_again() -> Result<()> {
     };
     assert_eq!(p.page(), Page::Choose);
     p.does(Act::Manager)?;
-    fills(&mut p, &[WHO.0, "another"])?;
-    assert!(p.page() == Page::Connect && p.fails() == Some(Fail::Wrong));
+    fills(&mut p, &[WHO.0])?;
+    assert!(p.page() == Page::Enter && p.fails().is_none());
+    fills(&mut p, &["another"])?;
+    assert!(p.page() == Page::Enter && p.fails() == Some(Fail::Wrong));
     fills(&mut p, &[WHO.1])?;
     assert!(p.page() == Page::Step && p.fails().is_none());
     fills(&mut p, &["000000"])?;
@@ -589,14 +598,16 @@ fn with_the_real_holder_it_connects_locks_and_signs_in_again() -> Result<()> {
     p.does(Act::Vaults)?;
     p.does(Act::Add)?;
     p.does(Act::Manager)?;
-    fills(&mut p, &[WHO.0, WHO.1])?;
-    assert!(p.page() == Page::Connect && p.fails() == Some(Fail::Here) && p.desk().form.master.text().is_empty());
+    fills(&mut p, &[WHO.0])?;
+    assert!(p.page() == Page::Connect && p.fails() == Some(Fail::Here));
     // (Of the other server, with the address written still there.)
     p.does(Act::Server(1))?;
+    fills(&mut p, &[""])?;
     fills(&mut p, &[WHO.1])?;
     assert!(p.page() == Page::Step && p.vaults.told().len() == 2);
     p.does(Act::Back)?;
-    assert!(p.page() == Page::Connect && p.vaults.told().len() == 1);
+    assert!(p.page() == Page::Enter && p.vaults.told().len() == 1);
+    p.does(Act::Back)?;
     p.does(Act::Back)?;
     p.does(Act::Back)?;
     p.does(Act::Back)?;

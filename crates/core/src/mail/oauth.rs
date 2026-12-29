@@ -6,9 +6,9 @@
 //! All that comes, from the browser's side or from Microsoft's, is somebody else's until it is looked at. The port, the browser and Windows' vault are
 //! `lumbak_platform::mail`'s.
 use super::{Fail, Secret, wipe};
+use crate::back::{heard, plain, url64};
 use crate::json::Json;
-use crate::lumbi::wire::base64;
-use crate::vault::ciphers::{Raw, same};
+use crate::vault::ciphers::same;
 use crate::vault::door::form;
 use std::time::Duration;
 
@@ -28,8 +28,6 @@ const PAGE: &str = "https://login.microsoftonline.com/common/oauth2/v2.0/authori
 pub const TOKEN: &str = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
 const SCOPE: &str = "https://outlook.office.com/IMAP.AccessAsUser.All offline_access";
 
-/// The longest code or token that is taken.
-pub(super) const LONG: usize = 16 << 10;
 const DAY: f64 = 86400.0;
 
 /// One going to Microsoft's page and back.
@@ -77,22 +75,8 @@ impl Trip {
 
     /// What was asked of the port: the code, or why there is none. None: it isn't the answer that is waited for, whoever sent it.
     pub fn hears(&self, request: &[u8]) -> Option<Result<Secret, Fail>> {
-        let end = request.windows(2).position(|two| two == b"\r\n")?;
-        let line = std::str::from_utf8(&request[..end]).ok()?;
-        let asked = line.strip_prefix("GET /?")?.strip_suffix(" HTTP/1.1")?;
-        let one = |name: &str| {
-            let mut all = asked.split('&').filter_map(|part| part.split_once('=')).filter(|(n, _)| *n == name);
-            let (_, value) = all.next()?;
-            // (Said twice, nobody knows which is the good one.)
-            if all.next().is_some() { None } else { decoded(value) }
-        };
-        if !same(one("state")?.text().as_bytes(), self.state.text().as_bytes()) {
-            return None;
-        }
-        match (one("error"), one("code")) {
-            (Some(error), _) => Some(Err(refused(error.text()))),
-            (None, code) => code.map(Ok),
-        }
+        let came = heard(request, |state| same(state, self.state.text().as_bytes()))?;
+        Some(came.map_err(|error| refused(error.text())))
     }
 
     /// What is sent to [`TOKEN`] for the tokens.
@@ -179,32 +163,11 @@ pub fn from_vault(text: &str) -> Option<Secret> {
     text.strip_prefix(MARK).filter(|token| plain(token)).map(|token| Secret::new(token.into()))
 }
 
-// ---- Letters
-
-/// What a code or a token is made of.
-fn plain(text: &str) -> bool {
-    !text.is_empty() && text.len() <= LONG && text.bytes().all(|b| b.is_ascii_graphic())
-}
-
-/// Base 64 as it goes in an address, with nothing at its end.
-fn url64(bytes: &[u8]) -> String {
-    base64(bytes).trim_end_matches('=').replace('+', "-").replace('/', "_")
-}
-
-/// (With room for all of it from the start.)
-fn decoded(value: &str) -> Option<Secret> {
-    let hex = |b: u8| char::from(b).to_digit(16).map(|d| d as u8);
-    let (mut out, mut bytes) = (Raw::new(Vec::with_capacity(value.len())), value.bytes());
-    while let Some(b) = bytes.next() {
-        out.add(&[if b == b'%' { hex(bytes.next()?)? << 4 | hex(bytes.next()?)? } else { b }]);
-    }
-    out.text().filter(|text| plain(text.text()))
-}
-
 /// (All made up: no test asks anybody.)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::back::LONG;
 
     /// RFC 7636, appendix B: 32 bytes, the verifier that they make, and its SHA-256.
     const BYTES: [u8; 32] = [116, 24, 223, 180, 151, 153, 224, 37, 79, 250, 96, 125, 216, 173, 187, 186, 22, 212, 37, 77, 105, 214, 191, 240, 91, 88, 5, 88, 83, 132, 141, 121];

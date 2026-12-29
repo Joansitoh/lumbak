@@ -161,8 +161,8 @@ mod tests {
         impl<T: std::fmt::Debug> Printed<Debugs> for T {}
         impl<T: std::fmt::Display> Printed<Displays> for T {}
         macro_rules! none { ($($what:ty),*) => { $(<$what as Printed<_>>::f();)* } }
-        use crate::vault::{Entry, bitwarden, cbor, draft, item, totp, write};
-        none!(Raw, Secret, Entry, bitwarden::Master, bitwarden::Lock, bitwarden::Key, item::Opened, totp::Codes, totp::Now, cbor::Cbor, cbor::Sealed, cbor::Plain, crate::json::Json, draft::Draft, draft::Line, draft::Site, draft::Own, write::Write, write::Sent);
+        use crate::vault::{Entry, bitwarden, cbor, company, door, draft, item, totp, write};
+        none!(Raw, Secret, Entry, bitwarden::Master, bitwarden::Lock, bitwarden::Key, item::Opened, totp::Codes, totp::Now, cbor::Cbor, cbor::Sealed, cbor::Plain, crate::json::Json, draft::Draft, draft::Line, draft::Site, draft::Own, write::Write, write::Sent, company::Trip, door::Request, door::Tokens, door::Session);
     }
 
     #[test]

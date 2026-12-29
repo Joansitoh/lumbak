@@ -22,9 +22,12 @@ them in folders, and in the bin and out of it. It is a client of its own, **not 
 | `crates/core/src/vault/draft.rs` | What the user is editing (`Draft`): what is wrong with it, and whether anything changed |
 | `crates/core/src/vault/write.rs` | What can be changed (`Write`), the body that is sent for it, and what the answer makes of the copy |
 | `crates/core/src/vault/totp.rs` | Codes |
+| `crates/core/src/vault/company.rs` | Signing in through the user's company: the page's address, what comes back from it, and what a server says of an email |
 | `crates/platform/src/cng.rs` | What Windows has of cryptography, as `ciphers.rs` asks for it |
 | `app/src/bar/quick/subview/vault.rs` | The page in the quick settings: its state, its keys, what each press does, and `Holds`, by which it is told of the vaults and asks for things |
 | `app/src/bar/quick/subview/vault/page.rs` | How it is laid and painted |
+| `app/src/bar/quick/subview/vault/company.rs` | The pages of signing in: with the master password or through the company, while the browser has it, and the master password after it |
+| `app/src/bar/quick/subview/vault/stays.rs` | At which step the page was when it closed, for as long as that is remembered |
 | `app/src/bar/quick/subview/vault/making.rs` | The page that makes something new |
 | `app/src/bar/quick/subview/vault/edit.rs` | An entry being written: its lines, where the keyboard goes, what stops it, saving it and leaving it |
 | `app/src/bar/quick/subview/vault/fields.rs` | How that is laid and painted |
@@ -33,7 +36,8 @@ them in folders, and in the bin and out of it. It is a client of its own, **not 
 | `app/src/bar/quick/subview/vault/wide.rs` | The page seen bigger: its columns, and what is in the first |
 | `app/src/fake_vault.rs` | `--fake-vault`: made-up managers. `fake_vault/changed.rs` is how they are once something is changed in them |
 | `crates/core/src/vault/door.rs` | All that is ever asked of a server, and what each answer means |
-| `crates/platform/src/vaults.rs` | It carries that, and nothing else |
+| `crates/core/src/back.rs`, `crates/platform/src/back.rs` | What a browser brings back, and the port of this PC it comes to. The mailboxes' signing in has it too |
+| `crates/platform/src/vaults.rs` | It carries that, opens the company's page, and nothing else |
 | `app/src/vaults.rs` | Who holds the vaults: how each is, what is asked of it, and locking. What takes a while is in `vaults/work.rs` |
 
 ## What is sent, and to where
@@ -43,6 +47,8 @@ own, which is a host and a port and nothing else. Always over HTTPS with the cer
 
 | When | Where | What goes |
 |---|---|---|
+| Once the address is written | `POST /organizations/domain/sso/verified` | The email. It answers whether its people come in through their company, and which one |
+| Back from the company's page | `POST /connect/token` | The code it gave, what proves that it was asked for from here, this PC's number and "lumbak"; and the code of the second step, if there is one |
 | Signing in, first | `POST /accounts/prelogin/password` (404: `/accounts/prelogin`) | The email. It answers what the password has to go through |
 | Signing in | `POST /connect/token` | The email, **a hash of the master password and never the password**, this PC's number, "lumbak" as its name |
 | The second step | The same | The same, and the code |
@@ -58,6 +64,7 @@ own, which is a host and a port and nothing else. Always over HTTPS with the cer
 | A new folder; another name for it | `POST /folders`, `PUT /folders/{id}` | Its name, sealed |
 | A folder away | `DELETE /folders/{id}` | Nothing. What was in it stays, in none |
 
+- **One page is opened**, in the user's own browser: `/#/sso` of `vault.bitwarden.com`, of `vault.bitwarden.eu` or of their own server. In its address go the email, the organisation and what the way back is known by; no secret but that.
 - All of them say `User-Agent: lumbak` and also `cli`, with a version of Bitwarden's: the server answers only programs it knows, in versions that aren't old. They are
   at the top of `door.rs`. When they get too old nobody signs in (`Fail::Changed`), and what is on the PC goes on opening.
 - **When**: as the user connects; as a vault opens or is used, if its copy is older than ten minutes; and when they ask for it. Never by itself at rest.
@@ -79,7 +86,31 @@ own, which is a host and a port and nothing else. Always over HTTPS with the cer
 | The account's keys were changed | It locks with the next sync, and opens with the new password. Windows Hello has to be asked for again |
 | The server wants the password to go through less than before | `Fail::Weaker`, with nothing of it sent. Only `Ask::Weaker` goes on |
 | A sync that isn't understood | The copy there was stays |
+| The server says that a password isn't how that account comes in | `Fail::Company`: the page offers the company's way, with all that was written |
+| On the company's page it was somebody else who signed in | `Fail::Other`. What it gave is dropped, and nothing is kept |
+| The company said no; nobody came back in ten minutes; no port was free | `Fail::Denied`, `Late`, `Ports` |
+| The account has no master password | `Fail::Devices` if it opens on the devices the company trusts, `Connector` if the company keeps its key, else `NoPassword`. None of them opens here |
 | It locks while something is being asked | Nothing more is asked, nothing is written, and what comes is dropped. A change that was already on its way may get there: the next sync says |
+
+## Through the user's company
+
+A server can leave it to a company to say who its people are ("SSO": Microsoft's page, or another). **That lets lumbak in and opens nothing**: the vault opens with the master password, as any other.
+
+1. The address is written, and its server is asked whether it comes in so. If it says yes the browser opens by itself. If it says no, doesn't know or doesn't tell, both ways are on the page and the user chooses: a company that hasn't verified its domain isn't told, and Vaultwarden
+   answers the same to everybody. A name for the company is never asked for here: when it isn't known, the web page finds it by the email or asks for it.
+2. The browser has the server's own web page, which goes to the company's and comes back to `http://localhost` with a code. The code, with what proves who asked for it, is changed for a session.
+3. The second step, or the code that is mailed for a new device, if the server wants one: on the same pages as with a password.
+4. The master password. It is tried against the account's key and **isn't sent, nor is its hash**.
+
+- *The page's address is made here* (`Trip::page`), of the server that was looked at. One that a server sent is never opened.
+- *The way back* is a port from 8065 to 8070, for the servers know only those, on 127.0.0.1 and on ::1. It is there only while the user is at the page: ten minutes at most, and it goes with a cancel, a lock or a sleep. One line at a time, 32 KB and 2 s each; one answer, and only with the
+  `state` of that time, which is compared whole; whatever else comes gets a 404 and the wait goes on. Another program of this PC that got the code could do nothing with it without the verifier (PKCE, S256).
+- *Who came back* has to be the address that was written: by what the session says of itself, before the vault is asked for, and by what the vault says, before it is opened.
+- *The numbers of the KDF* come with the vault, for nothing asks for them before; they have the same floor, and are compared with those of the copy before the master password is used (rule 7).
+- *When the session ends* it is through the company again, and an open vault goes on being open meanwhile. That one doesn't ask for the master password after it: the keys it has are the same.
+- **Not known until a real server is tried**: how the first answer is written, and the words of each no. What isn't understood is as if it wasn't told: the user chooses, or it ends in a `Fail`. The second step by mail isn't offered this way: nothing says that the server sends it by itself, so
+  it is the account's API key, as with the other steps that aren't here.
+- It is written from the behaviour of the servers' API and from their [help](https://bitwarden.com/help/about-sso/), with none of their code.
 
 ## What is changed
 
@@ -153,10 +184,13 @@ USER KEY --2. or 7.--> the private key --4. or 3.--> an organisation's key --> i
 
 *It asks and is told through one trait*, `Holds` (`told`, `asks(id, Ask, click)`, `came`, `used`). An `Ask` is answered later, off the loop, and word of it left with `WM_VAULT`; what `told` gives is then all that
 the page knows. Until something real takes that place it is `Nobody`: nothing is connected, and connecting says there is no connection.
-- *A vault being connected has the id 0*, until it opens under one of its own. When its page is left half way it is told `Forget`.
+- *A vault being connected has the id 0*, until it opens under one of its own. When the user goes back from it, or cancels, it is told `Forget`.
+- *Signing in takes the user somewhere else*, to the browser or to their phone, and the panel closes. Opened again within ten minutes it is at the same step (`stays.rs`), with the server and the address as they were written, in memory only. The master password, a code
+  and an API key are not: they are written again (rule 12). A lock or a sleep takes all of it away. The browser may come back with the panel shut: the page has gone on when it opens.
+- *While the browser has it* what turns is the compositor's: nothing is painted and there is no timer but the one of the ten minutes.
 - *An entry is open to the page* only as long as its vault says `held`. What the page keeps of it is which one it is, never what it says: names are painted from the vault, and a
   secret is opened to be painted or copied, and dropped there.
-- *The tile* has a padlock (`Locked`): closed while each vault wants the master password or Hello, open with one that is open, and none with no vault. It is all that is known of the vaults with the
+- *The tile* has a padlock (`Locked`): closed while each vault wants the master password or Hello, open with one that is open, and none with no vault. While one being signed in to waits for the user it has a clock instead, "Half done". It is all that is known of the vaults with the
   page shut: neither how many there are nor what they are called.
 - *Between the list and an entry* its circle and its name go from one shape to the other, on the same spring both ways, and the rest fades. Turned round half way they go on from where they are and as big
   as they are (`Piece::now`, `sized`): the ones on their way back are kept until they get there (`Desk::homing`), and go at once when a vault locks.
@@ -219,7 +253,7 @@ the page knows. Until something real takes that place it is `Nobody`: nothing is
 9. It locks on Windows' lock, on sleep and after its time. While Windows doesn't tell of its lock, nothing opens. *Core, with a made-up clock.*
 10. What is copied goes with the three formats, and is cleared only if it is still ours. *Platform.*
 11. Hello's key can't be opened without the signature. *Platform, with a made-up signer.*
-12. The master password is never kept. A password shown hides by itself. *Core.*
+12. The master password is never kept, nor is it there when a panel that was closed is opened again. A password shown hides by itself. *Core.*
 13. Matching is by whole host. *Core: a table of lookalikes, all of which must fail.*
 14. Nothing is typed without the four checks, and never Enter. *Core: every order of losing the focus.*
 15. A page is never touched by UI Automation unless the user asked to type. *Platform, against a window of our own.*
