@@ -1205,7 +1205,14 @@ impl Bar {
                     if editing {
                         let done = crate::say("Done", "Listo");
                         let end = face.measure(done)?.0 + px(26.0);
-                        word(&mut laying, Key::Done, edge + inner - end, y, done, Spot::Edit(false))?;
+                        // (In the accent, as in the Start menu: it is what there is to press.)
+                        let at = Shape { x: edge + inner - end, y, w: end, h: px(FOOT), r: px(FOOT / 2.0) };
+                        laying.spots.push((at, Spot::Edit(false)));
+                        laying.piece(Key::Done, at, |dc| {
+                            let (ink, (tw, th)) = (face.tinted(style.on), face.measure(done)?);
+                            fill(dc, Shape { x: 0.0, y: 0.0, r: at.r * soft, ..at }, style.shade)?;
+                            ink.draw(dc, done, ((end - tw) / 2.0).round(), ((at.h - th) / 2.0).round(), f32::MAX)
+                        })?;
                         // (The looks of Windows are as Windows has them.)
                         if !self.flat() {
                             let ((what, name), chosen) = (told(Tile::Theme), &theme.name[crate::lang::spanish() as usize]);

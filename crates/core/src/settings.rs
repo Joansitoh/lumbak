@@ -523,7 +523,7 @@ pub struct Settings {
     pub clock_date: bool,
     /// The month comes out of the clock, by itself. Off, it is in the main pill's panel, which a click on the clock opens too.
     pub calendar_on_clock: bool,
-    /// The clock goes at the end of the status pill, and the month under the quick settings. (Ours only: a flat bar is one already.)
+    /// The clock goes at the end of the status pill, and its month under the quick settings. (Ours only: a flat bar is one already.)
     pub clock_in_status: bool,
     pub notifications: News,
     /// A folder of pictures named after apps, which are those apps' icons (`crate::own_icons`). Empty: none.
@@ -937,7 +937,8 @@ impl Settings {
             },
             clock_seconds: t.flag("clock_seconds").unwrap_or(d.clock_seconds),
             clock_date: t.flag("clock_date").unwrap_or(d.clock_date),
-            calendar_on_clock: t.flag("calendar_on_clock").unwrap_or(d.calendar_on_clock),
+            // (Once, a joined clock had the month whatever this said: those who had it so keep it.)
+            calendar_on_clock: t.flag("month_on_clock").unwrap_or_else(|| ["calendar_on_clock", "clock_in_status"].iter().any(|key| t.flag(key) == Some(true))),
             clock_in_status: t.flag("clock_in_status").unwrap_or(d.clock_in_status),
             notifications: match t.text("notifications") {
                 Some("own") => News::Own,
@@ -1093,7 +1094,7 @@ impl Settings {
             ("search_windows", Value::Bool(self.search.windows)),
             ("clock_seconds", Value::Bool(self.clock_seconds)),
             ("clock_date", Value::Bool(self.clock_date)),
-            ("calendar_on_clock", Value::Bool(self.calendar_on_clock)),
+            ("month_on_clock", Value::Bool(self.calendar_on_clock)),
             ("clock_in_status", Value::Bool(self.clock_in_status)),
             ("notifications", text(match self.notifications {
                 News::Pill => "pill",
@@ -1199,6 +1200,13 @@ fn ordered(t: &Table) -> (Order, Option<Cuts>) {
 mod tests {
     use super::*;
     use crate::icon_look;
+
+    #[test]
+    fn a_joined_clock_keeps_the_month_it_had_until_it_is_said_otherwise() {
+        let month = |text: &str| Settings::from_table(&store::parse(text)).calendar_on_clock;
+        assert!(!month("") && month("calendar_on_clock = true") && month("calendar_on_clock = false\nclock_in_status = true"));
+        assert!(!month("month_on_clock = false\nclock_in_status = true"));
+    }
 
     #[test]
     fn the_look_says_what_is_at_the_ends_until_the_user_does() {

@@ -565,7 +565,7 @@ mod tests {
     fn in_a_low_screen_in_a_flat_look_and_with_the_clock() -> Result<()> {
         for (name, look, size) in [("low", Look::Islands, (1366, 440)), ("flat", Look::Windows10, (1366, 768)), ("joined", Look::Islands, (1366, 768))] {
             made_up();
-            let mut t = open(Settings { clock_in_status: name == "joined", ..chosen(look, Edge::Bottom) }, 1.0, size)?;
+            let mut t = open(Settings { clock_in_status: name == "joined", calendar_on_clock: true, ..chosen(look, Edge::Bottom) }, 1.0, size)?;
             t.bar.quick_view(Tile::Agenda);
             plan::with(|plan| plan.step(1));
             tell(&mut t, 0)?;

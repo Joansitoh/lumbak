@@ -16,6 +16,11 @@ impl Bar {
         if let Hit::Quick(spot, _) = hit { Hit::Quick(spot, 0.0) } else { hit }
     }
 
+    /// The day of a month that is, wherever that month is.
+    pub fn day_of(on: Hit) -> Option<lumbak_core::month::Date> {
+        if let Hit::Quick(Spot::Plan(Plan::Day(day)), _) | Hit::Home(Spot::Plan(Plan::Day(day))) = on { Some(day) } else { None }
+    }
+
     pub fn sign_says(&self, on: Hit) -> Option<&'static str> {
         let say = crate::say::<&'static str>;
         let leaves = |leaving| if leaving { say("Cancel", "Cancelar") } else { say("Power", "Inicio/Apagado") };

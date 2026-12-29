@@ -1017,7 +1017,7 @@ pub(super) mod tests {
     fn the_month_leaves_with_the_first_view() -> Result<()> {
         for look in OURS {
             for position in [Edge::Bottom, Edge::Top, Edge::Right] {
-                let mut t = Seen::on(Settings { clock_in_status: true, ..chosen(look, position) }, 1.0, (1000, 1000))?;
+                let mut t = Seen::on(Settings { clock_in_status: true, calendar_on_clock: true, ..chosen(look, position) }, 1.0, (1000, 1000))?;
                 t.bar.say(&Face::Idle(pill::Greeting::Morning), &mut t.icons, None)?;
                 t.bar.days(&crate::bar::joined::tests::day(12))?;
                 tell(&mut t, 3)?;

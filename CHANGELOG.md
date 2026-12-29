@@ -33,6 +33,9 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A right click between the pills of the taskbar opens the taskbar's menu, not the desktop's.
 - An app that leaves the taskbar shrinks away.
 - The page of colors in the settings is in parts: background, color, and shape and font.
+- Editing the Start menu has the templates always in sight, beside the blocks to add, which are square and in one row with pages. Undo shows only when there is something to undo, also with Ctrl+Z, and still works after you have left the edition.
+- A day of the calendar with something on it says what when you rest the pointer on it.
+- With the clock and the tray joined, you can still choose whether the calendar is in the main pill or with the clock.
 - Editing the quick settings keeps the sliders in their place, has the theme at hand next to Done, and shows the buttons to add in one row, with pages you turn with the wheel.
 - What is longer than its place fades softly at the edge, instead of being cut: in the quick settings (the mail, the sound, the notes), the Start menu and the settings.
 - E-mails whose lines were cut by whoever sent them are shown in whole paragraphs.

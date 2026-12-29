@@ -1323,7 +1323,7 @@ mod tests {
     #[test]
     fn with_the_clock_in_their_pill_and_little_room() -> Result<()> {
         made_up();
-        let mut t = open(Settings { clock_in_status: true, ..chosen(Look::Islands, Edge::Bottom) }, 1.0, (1920, 480))?;
+        let mut t = open(Settings { clock_in_status: true, calendar_on_clock: true, ..chosen(Look::Islands, Edge::Bottom) }, 1.0, (1920, 480))?;
         t.bar.quick_view(Tile::Notes);
         tell(&mut t, 0)?;
         t.bar.quick_is_sound("with the clock");

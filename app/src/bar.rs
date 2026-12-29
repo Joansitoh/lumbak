@@ -480,6 +480,8 @@ pub struct Bar {
     /// nobody has written it down (`Bar::arranged`).
     untold: bool,
     kept: bool,
+    /// How the blocks of the Start menu were at each step since they were first arranged, to undo.
+    steps: Vec<lumbak_core::blocks::Menu>,
     /// What is leaving (fading, shrinking), kept until it has gone.
     gone: Vec<Box<dyn Any>>,
     /// The character, on its way in from the welcome tour, and until when.
@@ -547,7 +549,7 @@ impl Bar {
         let loud = loud::Loud::new(painter, &face, scale, px(high), edge, accent::LIVE)?;
         let asked = resume::Asked::new(painter, scale, px(high))?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), risen: Default::default(), hand: None, starts: Default::default(), grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, talk: Default::default(), lumbi: None, news, joint: joined::Joint::new(painter)?, gone: Vec::new(), guest: None };
+        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), risen: Default::default(), hand: None, starts: Default::default(), grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, steps: Vec::new(), talk: Default::default(), lumbi: None, news, joint: joined::Joint::new(painter)?, gone: Vec::new(), guest: None };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -985,7 +987,7 @@ impl Bar {
             Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(talk::Key::Open) => self.head_button().map_or(0.0, |(_, b)| half(b)),
             Hit::Talk(key) => self.talk_foot(key).map_or(0.0, |at| self.pair(at).0),
             Hit::Home(Spot::Own) => self.own_place().map_or(0.0, half),
-            Hit::Home(spot) => half(self.home_spot(spot).unwrap_or(pill)),
+            Hit::Home(spot) => half(self.block_spot(spot).or_else(|| self.home_spot(spot)).unwrap_or(pill)),
             Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_) => half(self.sign_at(on).unwrap_or(pill)),
             Hit::Choice(_) => half(self.drawer_box(on).unwrap_or(status)),
             _ => half(pill),
@@ -1147,7 +1149,7 @@ impl Bar {
             },
             Hit::Inside(_) => self.folder_at().unwrap_or(apps),
             Hit::Home(Spot::Own) => self.own_place().unwrap_or(apps),
-            Hit::Home(spot) => self.home_spot(spot).unwrap_or(apps),
+            Hit::Home(spot) => self.block_spot(spot).or_else(|| self.home_spot(spot)).unwrap_or(apps),
             Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_) => self.sign_at(on).unwrap_or(apps),
             _ => apps,
         }

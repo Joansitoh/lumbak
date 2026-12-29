@@ -1128,7 +1128,12 @@ impl Bar {
             let by = left - foot.goes_across();
             if held { foot.hold(left, foot.goes_up())? } else { foot.go(left, foot.goes_up(), swing)? }
             if by != 0.0 {
-                open.doors.iter_mut().filter(|d| d.1 != Pick::Account && !grid::on_shelf(d.1)).for_each(|d| d.0.x += by);
+                // (With what is to undo beside it.)
+                if let Some(undo) = open.grid.as_ref().and_then(Grid::undo) {
+                    let to = undo.goes_across() + by;
+                    if held { undo.hold(to, undo.goes_up())? } else { undo.go(to, undo.goes_up(), swing)? }
+                }
+                open.doors.iter_mut().filter(|d| d.1 != Pick::Account && (!grid::on_shelf(d.1) || d.1 == Pick::Grid(Touch::Undo))).for_each(|d| d.0.x += by);
                 open.glow(None, false)?;
             }
         }
@@ -1305,11 +1310,8 @@ impl Bar {
             }
             all.push(("\u{E711}", false, door, Pick::Leaving));
         } else if open.grid.as_ref().is_some_and(Grid::editing) {
-            let templates = open.grid.as_ref().is_some_and(Grid::offers);
-            let other = if templates { crate::say("Blocks", "Bloques") } else { crate::say("Templates", "Plantillas") };
-            for (name, touch) in [(other, Touch::Templates(!templates)), (crate::say("Undo", "Deshacer"), Touch::Undo), (crate::say("Done", "Listo"), Touch::Done)] {
-                all.push((name, true, word.measure(name)?.0 + 2.0 * self.px(PAD), Pick::Grid(touch)));
-            }
+            let done = crate::say("Done", "Listo");
+            all.push((done, true, word.measure(done)?.0 + 2.0 * self.px(20.0), Pick::Grid(Touch::Done)));
         } else {
             // (With blocks, unless all of them are one.)
             if open.grid.as_ref().map_or(open.glass.is_none(), |grid| open.all || grid.laid.iter().all(|b| b.kind != blocks::Kind::Apps)) {
@@ -1333,16 +1335,20 @@ impl Bar {
         }
         let wide = all.iter().map(|d| d.2 + gap).sum::<f32>() - gap;
         let foot = open.stand.piece(wide as u32, door as u32)?;
+        let accent = self.accent(false);
+        let ink = word.tinted(accent::ink(accent, accent::WORDS));
         let (left, up) = (open.at.w - self.foot_in(open) - wide, ((self.px(FOOT) + door) / 2.0).round());
         foot.put(left, up)?;
         foot.surface.paint(|dc| {
             let mut x = 0.0;
             for (what, named, w, pick) in &all {
                 let at = Shape { x, y: 0.0, w: *w, h: door, r: self.round(DOOR / 2.0) };
+                // (The end of the edition is what there is to press.)
+                let main = *pick == Pick::Grid(Touch::Done);
                 if *named {
-                    fill(dc, at, RAISED)?;
+                    fill(dc, at, if main { accent } else { RAISED })?;
                 }
-                let text = if *named { &word } else { &self.glyph };
+                let text = if main { &ink } else if *named { &word } else { &self.glyph };
                 let (tw, th) = text.measure(what)?;
                 text.draw(dc, what, x + ((w - tw) / 2.0).round(), ((door - th) / 2.0).round(), f32::MAX)?;
                 open.doors.push((Shape { x: left + x, y: -up, ..at }, *pick));

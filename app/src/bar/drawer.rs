@@ -761,6 +761,8 @@ impl Bar {
     /// words, but for what is in the drawer and the big player's buttons.
     pub fn tells(&self, on: Hit) -> bool {
         match self.open {
+            // (A day, what there is on it.)
+            _ if let Some(day) = Self::day_of(on) => crate::plan::says(day).is_some(),
             _ if matches!(on, Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_)) => self.sign_says(on).is_some(),
             None => true,
             Some(Panel::Home | Panel::Month | Panel::Widget(Widget::Notes)) if matches!(on, Hit::Home(Spot::Tile(lumbak_core::quick::Tile::Quiet | lumbak_core::quick::Tile::Mail) | Spot::Clear | Spot::Settings)) => true,

@@ -124,6 +124,11 @@ impl Bar {
         self.chosen.clock_in_status && !self.flat()
     }
 
+    /// The quick settings have the month under them: the clock is there, and the month is the clock's.
+    fn dated(&self) -> bool {
+        self.joined() && self.month_apart()
+    }
+
     /// What a click, the wheel or a menu there is for: joined, the clock is the pill it is in; and the month's own are the same
     /// wherever it is, as is the button of a widget's panel.
     pub fn meant(&self, hit: Hit) -> Hit {
@@ -352,7 +357,7 @@ impl Bar {
 
     /// How much higher the panel is with it, and what the quick settings leave it.
     pub(super) fn month_under(&self) -> (f32, f32) {
-        if !self.joined() || self.joint.day.is_none() {
+        if !self.dated() || self.joint.day.is_none() {
             return (0.0, 0.0);
         }
         let days = self.px(DAYS) + self.joint.week * 6.0;
@@ -366,7 +371,7 @@ impl Bar {
     /// Beside a bar at a side a panel has its middle at its pill's, and would grow both ways: with the month folded its top is where it is
     /// unfolded, and so many px are missing at its foot.
     pub(super) fn month_spare(&self, panel: Panel) -> f32 {
-        let under = panel == Panel::Quick && self.joined() && !self.viewing() && self.joint.day.is_some();
+        let under = panel == Panel::Quick && self.dated() && !self.viewing() && self.joint.day.is_some();
         match panel {
             _ if !self.stands() || !self.joint.folded => 0.0,
             Panel::Month if self.joint.aside => self.px(DAYS) + self.px(WEEK) * 6.0,
@@ -417,7 +422,7 @@ impl Bar {
         let inner = wide - 2.0 * edge;
         let mut told = Told { stand: &self.quick.stand, old: std::mem::take(&mut self.joint.parts), parts: Vec::new() };
         let mut shown = (0, 0);
-        if let Some(day) = self.joint.day.as_ref().filter(|_| self.joined() && !self.viewing()) {
+        if let Some(day) = self.joint.day.as_ref().filter(|_| self.dated() && !self.viewing()) {
             let home = Home { greeting: "", date: &day.date, time: "", today: day.today, shown: day.shown, month: &day.month, days: std::array::from_fn(|n| &day.days[n][..]), track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None };
             shown = day.shown;
             let line = own - edge + px(BEFORE);
@@ -447,7 +452,7 @@ impl Bar {
 
     /// The wheel turned over the month, which has it: what a click would do to go to the one before or the one after, one for each notch.
     pub fn month_rolls(&mut self, (x, y): (f32, f32), notches: f32) -> Option<Option<Spot>> {
-        if self.open != Some(Panel::Quick) || !self.joined() || self.joint.folded || !matches!(self.hit(x, y), Some(Hit::System | Hit::Quick(Spot::Earlier | Spot::Later | Spot::Today | Spot::Plan(_), _))) || y - self.panel_at(Panel::Quick).y < self.joint.at.0 {
+        if self.open != Some(Panel::Quick) || !self.dated() || self.joint.folded || !matches!(self.hit(x, y), Some(Hit::System | Hit::Quick(Spot::Earlier | Spot::Later | Spot::Today | Spot::Plan(_), _))) || y - self.panel_at(Panel::Quick).y < self.joint.at.0 {
             return None;
         }
         self.joint.rolled += notches;
@@ -475,7 +480,7 @@ pub(super) mod tests {
     }
 
     fn joined(look: Look, position: Edge) -> Settings {
-        Settings { look, position, clock_in_status: true, ..Settings::default() }
+        Settings { look, position, clock_in_status: true, calendar_on_clock: true, ..Settings::default() }
     }
 
     pub fn day(month: u8) -> Home<'static> {
@@ -627,12 +632,15 @@ pub(super) mod tests {
         Ok(())
     }
 
-    /// Joined, the month is there and in no other panel, and the notifications the clock had are still by the time; a flat bar goes on as it was.
+    /// Joined, the month is there and in no other panel, unless the user has it in the main pill's; and the notifications the clock had
+    /// are still by the time. A flat bar goes on as it was.
     #[test]
     fn the_other_panels_give_it_what_is_its() -> Result<()> {
         for calendar_on_clock in [false, true] {
             let mut t = Seen::with(Settings { calendar_on_clock, notifications: News::Clock, ..joined(Look::Islands, Edge::Bottom) }, 1.0)?;
-            assert!(t.bar.month_apart() && t.bar.news_panel() == Panel::Month);
+            assert!(t.bar.month_apart() == calendar_on_clock && t.bar.news_panel() == Panel::Month);
+            t.bar.days(&day(12))?;
+            assert_eq!(t.bar.month_under().0 > 0.0, calendar_on_clock);
             let (was, pill) = (t.bar.status_long(), t.bar.pill_long());
             t.bar.heard(&t.painter, &mut t.icons, &["a"], 3)?;
             assert!(t.bar.status_long() > was && t.bar.pill_long() == pill && t.bar.clock.to() == t.bar.shapes()[Part::Clock as usize]);

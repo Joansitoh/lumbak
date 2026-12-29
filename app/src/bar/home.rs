@@ -818,10 +818,10 @@ impl Bar {
         })
     }
 
-    /// The month is the clock's and not the main pill's, by itself or under the quick settings. (A flat bar's clock has a
+    /// The month is the clock's and not the main pill's: by itself, or under the quick settings where the clock is joined to them. (A flat bar's clock has a
     /// calendar of its own.)
     pub(super) fn month_apart(&self) -> bool {
-        (self.chosen.calendar_on_clock || self.chosen.clock_in_status) && !self.flat()
+        self.chosen.calendar_on_clock && !self.flat()
     }
 
     /// What the clock's panel is made of, or that of the notifications' own pill.
@@ -1649,7 +1649,7 @@ impl Bar {
 
 #[cfg(test)]
 mod tests {
-    use super::super::seen::{SIZE, Seen};
+    use super::super::seen::{SIZE, Seen, looked_at};
     use super::*;
     use lumbak_core::pill::Greeting;
     use lumbak_core::settings::{Look, Settings};
@@ -1733,7 +1733,6 @@ mod tests {
     #[test]
     fn the_like_goes_after_the_players_buttons() -> Result<()> {
         use crate::fake_calls::like;
-        use super::super::seen::looked_at;
         let own = |liked| Button { id: 1, tip: "Add to the made-up ones".into(), picture: Some(like(liked)), on: true, answers: true, dismisses: false, like: Some(liked) };
         for (look, position) in [(Look::Islands, Edge::Bottom), (Look::Islands, Edge::Top), (Look::Islands, Edge::Left), (Look::Base, Edge::Bottom)] {
             let mut t = Seen::with(Settings { look, position, ..Settings::default() }, 1.0)?;
@@ -1765,6 +1764,33 @@ mod tests {
             let long = Played::new(Duration::from_secs(4000), Instant::now(), Duration::from_secs(7200), 0.0, true);
             tell(&mut t, Some(&yes), long)?;
             assert!(at_of(&t, Spot::Own).is_none() && at_of(&t, Spot::Play) == play);
+        }
+        Ok(())
+    }
+
+    /// A day with something on it says what as the pointer rests on it, beside that day; one with nothing says nothing.
+    #[test]
+    fn a_day_says_what_it_has() -> Result<()> {
+        crate::plan::begin(None);
+        let (busy, empty) = (Date { year: 2026, month: 12, day: 17 }, Date { year: 2026, month: 12, day: 18 });
+        crate::plan::with(|plan| (0..8).for_each(|n| {
+            plan.does(Does::Day(busy));
+            plan.field.paste(&if n == 3 { "Dentist 9:30".into() } else { format!("Thing {n}, which is so long that not all of it can be said here") });
+            plan.does(Does::Add);
+        }));
+        let words = crate::plan::says(busy).unwrap();
+        assert_eq!((words.lines().count(), words.lines().filter(|line| line.contains("9:30") || line.ends_with('…') && line.chars().count() <= 40).count()), (6, 5), "{words}");
+        for (look, position) in [Look::Islands, Look::Base].into_iter().flat_map(|look| Edge::ALL.map(|edge| (look, edge))) {
+            let mut t = Seen::with(Settings { look, position, ..Settings::default() }, 1.0)?;
+            shows(&mut t.bar, &t.painter, None, None, None)?;
+            let [on, off] = [busy, empty].map(|day| Hit::Home(Spot::Plan(Does::Day(day))));
+            let place = t.bar.home_spot(Spot::Plan(Does::Day(busy))).unwrap();
+            assert!(t.bar.hit(place.x + 5.0, place.y + 5.0) == Some(on) && t.bar.tells(on) && !t.bar.tells(off));
+            t.bar.peek(&t.engine, &t.painter, Some((on, &words)), &[])?;
+            let tip = t.bar.peek.as_ref().unwrap().at;
+            assert!(tip.x >= 0.0 && tip.y >= 0.0 && tip.x + tip.w <= SIZE.0 as f32 && tip.y + tip.h <= SIZE.1 as f32, "{tip:?}");
+            assert!(tip.y + tip.h <= place.y || tip.y >= place.y + place.h || tip.x >= place.x + place.w || tip.x + tip.w <= place.x, "it doesn't cover it: {tip:?} {place:?}");
+            looked_at(&t, &format!("day-{look:?}-{position:?}"))?;
         }
         Ok(())
     }

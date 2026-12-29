@@ -2805,6 +2805,7 @@ fn run() -> Result<()> {
                         Some(on @ Hit::Widget(Widget::Lumbi)) if bar.tells(on) => (Bar::lumbi_says(&lumbi), None),
                         // (Its panel may have gone meanwhile.)
                         Some(on @ (Hit::Tasks | Hit::Again | Hit::Bluetooth)) if bar.tells(on) => (Bar::panel_button_says(on).unwrap_or_default().to_string(), None),
+                        Some(on) if Bar::day_of(on).is_some() => (Bar::day_of(on).and_then(plan::says).unwrap_or_default(), None),
                         Some(on @ (Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_))) => (bar.sign_says(on).unwrap_or_default().to_string(), None),
                         Some(on @ Hit::Talk(key)) if bar.tells(on) => (talks.name(key), None),
                         Some(on @ Hit::Home(Spot::Own)) if bar.tells(on) => (mind.own.as_ref().map(|own| own.1.tip.clone()).unwrap_or_default(), None),
@@ -3996,7 +3997,7 @@ fn run() -> Result<()> {
                         let hit = bars[i].hit(x, y);
                         devices::near(hit == Some(Hit::Widget(Widget::Devices)));
                         let on = match hit.map(Bar::tip_of) {
-                            Some(at @ (Hit::Quick(..) | Hit::Found(_))) => bars[i].tells(at).then_some((at, false)),
+                            Some(at @ (Hit::Quick(..) | Hit::Found(_) | Hit::Home(Spot::Plan(_)))) => bars[i].tells(at).then_some((at, false)),
                             // (The Start menu is where they would be; or an open folder, whose own apps have them.)
                             _ if bars[i].opened() == Some(Panel::Start) => None,
                             Some(Hit::Peek(_)) => bars[i].peeked().map(|p| (p.0, true)),

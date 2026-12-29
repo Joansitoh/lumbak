@@ -1591,7 +1591,7 @@ click on the clock open the pill's panel with the day as ever (`Bar::plain`). Wh
 `--fake-blocks` does all of it by itself with made-up things, in the menu the settings have. (Not with Ctrl nor Shift: a posted key can't hold them.)
 With `--wide` it only drags the menu's sides, and ends by itself.
 
-**The month on the clock** (`calendar_on_clock`, off to begin with; `Panel::Month`, `Bar::aside` in `home.rs`). The main pill's panel has no
+**The month on the clock** (`calendar_on_clock`, `month_on_clock` in the file, off to begin with; `Panel::Month`, `Bar::aside` in `home.rs`). The main pill's panel has no
 month then, and a click on the clock has it grow into one of its own, with nothing else in it: the same two pieces, painted by the same
 `Bar::month` (with the calendar's dots, see *The calendar*) and turned the same way, in a `home::Pieces` of the clock's. It is always as high. It is opened as the flat looks' flyouts are
 (`Bar::flyout_of`), but told first, for a pill grows to what it holds. The time stands on the row of its pill (a `Pin`), so it goes out and comes
@@ -1608,7 +1608,7 @@ are no pills, it means the same: one light under both, one click, one part when 
   under the pointer. While a subview is open the month isn't there.
 - *Folded* it is the day, in one line. It is kept (`State::calendar_folded`). Where all of it doesn't fit it comes folded, which isn't kept; unfolded there, its weeks
   are lower, and if that isn't enough the small tiles make room (`Joint::fits`, `lumbak_core::quick::under`). The wheel over it turns it.
-- *With the other two options*: the month is there and nowhere else, whatever `calendar_on_clock` says. With `notifications = "clock"` their pile is by the
+- *With the other two options*: the month is there if `calendar_on_clock` is on, and else in the main pill's panel. With `notifications = "clock"` their pile is by the
   time as ever, and is a click of its own (`Hit::Notes`, as a flat bar's button): it opens the clock's panel, and so does Win+N, with them alone. That panel
   is then the status pill grown (`Bar::part_of`, `glass_of`), as the quick settings are: from one to the other it is one glass that changes size. At
   the bottom it leaves the pill's row free under the last card, for a click there to shut it.

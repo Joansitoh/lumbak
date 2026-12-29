@@ -1455,12 +1455,11 @@ impl Plan<'_> {
             }
             Tab::Clock => {
                 let top = self.part("\u{E823}", say("Clock", "Reloj"), x, y, inner, false)?;
-                let joined = ours && chosen.clock_in_status;
                 // (Windows' looks have both in one already: they don't show the first.)
                 let end = self.rows(x, top, inner, &[
                     (
                         say("Join the clock and the tray", "Unir el reloj y la bandeja"),
-                        say("One click opens the status panel, with the calendar under it.", "Un clic abre el panel de estado, con el calendario debajo."),
+                        say("One click opens the status panel.", "Un clic abre el panel de estado."),
                         Control::Switch(chosen.clock_in_status, Some(with(&|s| s.clock_in_status ^= true))),
                         true,
                     ),
@@ -1478,12 +1477,12 @@ impl Plan<'_> {
                     ),
                     (
                         say("Calendar", "Calendario"),
-                        if joined { say("In the status panel: the clock and the tray are joined.", "En el panel de estado: el reloj y la bandeja están unidos.") } else { say("In the main pill's panel, or by clicking the clock.", "En el panel de la píldora principal o al hacer clic en el reloj.") },
+                        say("In the main pill's panel, or by clicking the clock.", "En el panel de la píldora principal o al hacer clic en el reloj."),
                         Control::Words(&[
                             (say("Main pill", "Píldora principal"), Some(with(&|s| s.calendar_on_clock = false)), !chosen.calendar_on_clock),
                             (say("Clock", "Reloj"), Some(with(&|s| s.calendar_on_clock = true)), chosen.calendar_on_clock),
                         ]),
-                        ours && !joined,
+                        ours,
                     ),
                 ][usize::from(!ours)..])?;
                 let top = self.part("\u{E9E9}", say("Tray", "Bandeja"), x, end + between, inner, false)?;

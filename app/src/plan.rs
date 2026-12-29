@@ -109,6 +109,23 @@ pub fn when(day: Option<Date>, minute: Option<u16>) -> String {
     [day, minute.map(time)].into_iter().flatten().collect::<Vec<_>>().join(" ")
 }
 
+/// What there is on that day, for whoever rests on it: a line for each thing, and how many more there are. None: nothing.
+pub fn says(day: Date) -> Option<String> {
+    const LINES: usize = 6;
+    const LONG: usize = 40;
+    let all = with(|plan| plan.of(day));
+    let few = if all.len() > LINES { LINES - 1 } else { all.len() };
+    let line = |t: &Item| {
+        let text = if t.text.chars().count() > LONG { format!("{}…", t.text.chars().take(LONG - 1).collect::<String>().trim_end()) } else { t.text.clone() };
+        [t.done.then(|| "✓".into()), t.minute.map(time), Some(text)].into_iter().flatten().collect::<Vec<String>>().join(" ")
+    };
+    let mut lines: Vec<String> = all[..few].iter().map(line).collect();
+    if all.len() > few {
+        lines.push(crate::say("{} more", "{} más").replace("{}", &(all.len() - few).to_string()));
+    }
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
 /// How much there is on each of the 42 days from that one: nothing, something, or more.
 pub fn marks(from: Date) -> [u8; 42] {
     let (mut all, from) = ([0u8; 42], month::days(from));

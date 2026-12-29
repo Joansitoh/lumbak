@@ -805,11 +805,11 @@ Relógio
 Join the clock and the tray
 Unir o relógio e a bandeja
 
-One click opens the status panel, with the calendar under it.
-Um clique abre o painel de status, com o calendário embaixo.
+One click opens the status panel.
+Um clique abre o painel de status.
 
-In the status panel: the clock and the tray are joined.
-No painel de status: o relógio e a bandeja estão unidos.
+{} more
+mais {}
 
 Seconds
 Segundos
@@ -2317,8 +2317,8 @@ Meu PC
 Development
 Desenvolvimento
 
-Blocks
-Blocos
+Everything is in the menu
+Já está tudo no menu
 
 As it comes
 Como vem

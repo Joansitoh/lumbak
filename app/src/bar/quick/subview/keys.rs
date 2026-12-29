@@ -504,9 +504,10 @@ mod tests {
         page.t.bar.drag(x + 1.0, y)?;
         assert_eq!(page.t.bar.tile_pressed(), Some(Tile::Mail));
         assert!(page.t.bar.tile_dropped().is_none());
-        let (x, y) = at(&page.t.bar, Spot::Add(Tile::Notes)).unwrap();
+        let new = page.t.bar.quick.spots.iter().find_map(|(_, spot)| if let Spot::Add(tile) = spot { Some(*tile) } else { None }).unwrap();
+        let (x, y) = at(&page.t.bar, Spot::Add(new)).unwrap();
         page.t.bar.grab(x, y)?;
-        assert_eq!((page.t.bar.tile_pressed(), page.t.bar.tile_dropped()), (None, Some(Change::Add(Tile::Notes, false))));
+        assert_eq!((page.t.bar.tile_pressed(), page.t.bar.tile_dropped()), (None, Some(Change::Add(new, false))));
 
         page.t.bar.keys_open(Tile::Mail);
         page.told("2-none")?;
