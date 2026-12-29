@@ -1,6 +1,8 @@
 //! Things in a row put in another order by hand: where one that is dragged lands among the others,
 //! and what the order is then. The bar's parts and its apps go by the same rules, and the quick settings' tiles.
 
+use crate::settings::StartSide;
+
 /// How far the pointer goes along the row before a press is a drag, px at 100 %. (v1's.)
 pub const TRAVEL: f32 = 6.0;
 
@@ -36,6 +38,17 @@ pub fn few<T, K: Ord>(list: &mut [T], key: impl Fn(&T) -> K) {
             list.swap(at, at - 1);
             at -= 1;
         }
+    }
+}
+
+/// Which end of the apps the Start button lands at, let go with its middle at `middle` of a pill that long: that of the half it is on.
+/// In the very middle, as where there are no apps, it stays at the one it is at.
+pub fn start_side(middle: f32, long: f32, now: StartSide) -> StartSide {
+    // (Within what rounding to whole px may take it off.)
+    match middle - long / 2.0 {
+        past if past > 1.0 => StartSide::End,
+        past if past < -1.0 => StartSide::Start,
+        _ => now,
     }
 }
 
@@ -232,6 +245,13 @@ mod tests {
                 assert_eq!(super::finds(widths, held, cuts, middle, 1000.0, 8.0, 10.0), (held, cuts), "{cuts:?}");
             }
         }
+    }
+
+    #[test]
+    fn the_start_button_lands_at_the_end_whose_half_it_is_on() {
+        use StartSide::{End, Start};
+        assert_eq!([20.0, 98.0, 102.0, 180.0].map(|middle| start_side(middle, 200.0, Start)), [Start, Start, End, End]);
+        assert_eq!([Start, End].map(|now| start_side(100.4, 200.0, now)), [Start, End]);
     }
 
     #[test]

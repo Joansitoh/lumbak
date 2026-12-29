@@ -8,7 +8,7 @@ use lumbak_compose::{Accent, Context, Digits, Engine, Glass, Look, Painter, Plat
 use lumbak_core::edge::Edge;
 use lumbak_core::folders as folding;
 use lumbak_core::pill::{self, Face};
-use lumbak_core::settings::{Part, Widget};
+use lumbak_core::settings::{Part, StartSide, Widget};
 use lumbak_core::state::COMING;
 use lumbak_core::timer;
 use lumbak_core::wins::Marks;
@@ -419,6 +419,8 @@ pub struct Bar {
     flags: [Surface; 2],
     /// The user's own picture for it, once read.
     start_own: Option<Icon>,
+    /// How far along the apps' pill the tile was last sent (`seat_start`).
+    seat: f32,
     /// When one last came through the other.
     signed: Option<std::time::Instant>,
     /// One per app, in their order.
@@ -558,7 +560,7 @@ impl Bar {
         let loud = loud::Loud::new(painter, &face, scale, px(high), edge, accent::LIVE)?;
         let asked = resume::Asked::new(painter, scale, px(high))?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, drafts: Vec::new(), notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), risen: Default::default(), hand: None, starts: Default::default(), grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, steps: Vec::new(), talk: Default::default(), lumbi: None, news, joint: joined::Joint::new(painter)?, gone: Vec::new(), guest: None };
+        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, drafts: Vec::new(), notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, seat: px(PAD), signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), risen: Default::default(), hand: None, starts: Default::default(), grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, steps: Vec::new(), talk: Default::default(), lumbi: None, news, joint: joined::Joint::new(painter)?, gone: Vec::new(), guest: None };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -654,7 +656,11 @@ impl Bar {
     fn landing(&self) -> Shape {
         let [_, pill, apps, ..] = self.shapes();
         let side = apps.w.min(apps.h);
-        if pill.w.min(pill.h) > 0.0 { pill } else { Shape { w: side, h: side, ..apps } }
+        if pill.w.min(pill.h) > 0.0 {
+            return pill;
+        }
+        let (x, y) = self.pair((if self.start_end() == StartSide::End { self.run(apps).1 - side } else { 0.0 }, 0.0));
+        Shape { x: apps.x + x, y: apps.y + y, w: side, h: side, ..apps }
     }
 
     /// How wide the tray's icons and the glyphs are together, with what a flat bar has between them. (All that is "wide" of a
@@ -700,7 +706,7 @@ impl Bar {
         }
         let (width, height) = (self.screen.long(), self.screen.deep());
         let (h, foot, gap) = (self.px(self.high()), height - self.px(self.lift) + self.sunk(), self.gap());
-        let apps_w = self.px(self.first()) + self.step() * self.shown.len() as f32 + self.px(PAD);
+        let apps_w = self.px(self.first()) + self.step() * self.shown.len() as f32 + self.px(self.last());
         // (A tray icon and a glyph have some air of their own in their cells.)
         let status_w = self.status_long();
         // Open, the pill is its panel: the same glass, its foot where it was. (At a side it leaves its row: `beside_row`. On one bar it
@@ -819,7 +825,7 @@ impl Bar {
         if (was.start_icon, was.start_tint) != (chosen.start_icon, chosen.start_tint) {
             self.start_sign(tile)?;
         }
-        self.start_set(first)
+        self.start_set(first, tile)
     }
 
     pub fn chosen(&self) -> &lumbak_core::settings::Settings {
@@ -915,6 +921,7 @@ impl Bar {
         self.lay_rows()?;
         let was = self.fit;
         let words = self.refit()?;
+        self.seat_start(true)?;
         self.go_along()?;
         let row @ [load, pill, apps, status, clock, ai, devices, talk, notes, lumbi] = self.shapes();
         let [line, ground] = self.edge(&row);
@@ -984,7 +991,7 @@ impl Bar {
         match on {
             Hit::App(n) => apps + self.tile_at(n) + self.px(SLOT) / 2.0,
             Hit::Inside(n) => half(self.folder_cell(n).unwrap_or(row[2])),
-            Hit::Start => apps + self.px(PAD + SLOT * 0.5),
+            Hit::Start => half(self.start_tile()),
             Hit::Tray(n) => half(self.tray_cell(n)),
             Hit::Arrow => tray + self.px(CELL) / 2.0,
             Hit::System => tray + self.signs_width() - self.system_width() / 2.0,
@@ -1518,6 +1525,8 @@ impl Bar {
             // (The new tiles stand where the frames under them ask.)
             (0..self.shown.len()).try_for_each(|i| self.underline(i, self.shown[i].1))?;
         }
+        // (After the first apps of a new bar, the tile is just there too.)
+        self.seat_start(seen)?;
         if self.follow() | resized { self.lay() } else { Ok(()) }
     }
 
@@ -1650,9 +1659,10 @@ impl Bar {
         if within(status) {
             return Some(self.hit_tray((along - self.run(status).0, 0.0)).unwrap_or(Hit::System));
         }
-        // (The pill's end is the tile's too; with no tile, the first app's.)
+        // (The pill's end is the tile's too; where there is no tile, that app's.)
         let i = ((along - self.run(apps).0 - self.px(self.first())) / self.step()).floor();
-        if within(apps) && i < 0.0 && !self.start_in_pill() {
+        let on_tile = if self.start_end() == StartSide::End { i >= self.shown.len() as f32 } else { i < 0.0 };
+        if within(apps) && on_tile && !self.start_in_pill() {
             return Some(Hit::Start);
         }
         (within(apps) && (i as usize) < self.shown.len()).then_some(Hit::App(i as usize))
@@ -1759,8 +1769,8 @@ impl Bar {
             Some(Hit::App(i)) => Some(i + 1),
             _ => None,
         };
-        // (Under an app that is dragged, where it would be let go.)
-        self.shine(self.carried().map(|i| i + 1).or(hot))
+        // (Under an app that is dragged, or the tile, where it would be let go.)
+        self.shine(self.carried().map(|i| i + 1).or(self.start_carried().then_some(0)).or(hot))
     }
 
     /// What is under the pointer now that something else has moved.
@@ -1769,7 +1779,7 @@ impl Bar {
     }
 
     fn light_at(&self, tile: usize) -> f32 {
-        tile.checked_sub(1).map_or(self.px(self.first() - SLOT), |n| self.tile_at(n)) + self.px(2.0)
+        tile.checked_sub(1).map_or(self.start_from(), |n| self.tile_at(n)) + self.px(2.0)
     }
 
     /// The light goes under that tile (0 is the Start menu's, and the apps' follow), or out.

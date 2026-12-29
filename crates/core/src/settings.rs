@@ -255,6 +255,14 @@ pub enum StartPlace {
     Middle,
 }
 
+/// Which end of the apps the Start button is at, in our own looks. (At a side of the screen they start at the top.)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StartSide {
+    #[default]
+    Start,
+    End,
+}
+
 /// What lumbak's texts and dates are in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Language {
@@ -504,7 +512,7 @@ pub struct Settings {
     pub icons_in_start: bool,
     /// An app's menu offers to end its task: the process is cut, with nothing asked of it.
     pub end_task: bool,
-    /// The bar's parts can't be dragged to another place. (Its apps can.)
+    /// The bar's parts can't be dragged to another place, nor the Start button. (Its apps can.)
     pub lock_bar: bool,
     pub start_menu: StartMenu,
     /// Of our own Start menu, in our own looks. The mark is its tile's: with none, not read.
@@ -514,6 +522,8 @@ pub struct Settings {
     /// What the mark is painted in; its own colours, else.
     pub start_tint: Tint,
     pub start_place: StartPlace,
+    /// Of Windows' own Start too, whose button our looks have.
+    pub start_side: StartSide,
     /// The Windows key opens it. Off, the key is Windows', and the tile or the pill still opens ours.
     pub start_key: bool,
     /// What it shows: the pins, the apps started most from it, the user's name, locking and leaving; and, only in
@@ -640,6 +650,7 @@ impl Default for Settings {
             start_image: String::new(),
             start_tint: Tint::Own,
             start_place: StartPlace::default(),
+            start_side: StartSide::default(),
             start_key: true,
             start_pins: true,
             start_windows: true,
@@ -970,6 +981,7 @@ impl Settings {
                 Some("middle") => StartPlace::Middle,
                 _ => StartPlace::Tile,
             },
+            start_side: if t.text("start_side") == Some("end") { StartSide::End } else { StartSide::Start },
             start_key: t.flag("start_key").unwrap_or(d.start_key),
             start_pins: t.flag("start_pins").unwrap_or(d.start_pins),
             start_windows: t.flag("start_windows").unwrap_or(d.start_windows),
@@ -1136,6 +1148,7 @@ impl Settings {
             ("start_image", text(&self.start_image)),
             ("start_tint", Value::Text(self.start_tint.text())),
             ("start_place", text(if self.start_place == StartPlace::Middle { "middle" } else { "tile" })),
+            ("start_side", text(if self.start_side == StartSide::End { "end" } else { "start" })),
             ("start_key", Value::Bool(self.start_key)),
             ("start_pins", Value::Bool(self.start_pins)),
             ("start_windows", Value::Bool(self.start_windows)),
@@ -1408,6 +1421,7 @@ mod tests {
             start_image: r"C:\a b\ñ.png".into(),
             start_tint: Tint::Fixed([0xF0, 0x80, 0x20]),
             start_place: StartPlace::Middle,
+            start_side: StartSide::End,
             start_key: false,
             start_pins: false,
             start_windows: false,

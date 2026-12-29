@@ -4006,11 +4006,11 @@ fn run() -> Result<()> {
                     folders::named(&mut bars[i], &painter, &mut start, &mut pins, keep, true)?;
                 }
                 // What is dragged along the bar has the pointer before the rest.
-                let order = (chosen.order, chosen.order_cuts);
+                let order = (chosen.order, chosen.order_cuts, chosen.start_side);
                 if hand::point(&e, i, &mut hand::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons, apps: &mut apps, pins: &mut pins, chosen: &mut chosen, data: keep, trial })? {
                     folders::done(&e, &mut bars, i, &mut opened)?;
                     // The settings, if open, hold what every choice in them would leave: with this order now.
-                    if let Some(open) = sheet.as_mut().filter(|_| (chosen.order, chosen.order_cuts) != order) {
+                    if let Some(open) = sheet.as_mut().filter(|_| (chosen.order, chosen.order_cuts, chosen.start_side) != order) {
                         open.tell(&painter, &chosen)?;
                     }
                     continue;

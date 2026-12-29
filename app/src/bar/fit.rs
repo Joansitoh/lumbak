@@ -62,7 +62,7 @@ impl Bar {
         let (gap, end) = (self.px(GAP), self.px(self.end_air()));
         let shown: Vec<_> = self.widgets.iter().map(|w| w.widths()).collect();
         let (pill, words) = self.pill_wide();
-        let widths = [pill, self.px(self.first()) + self.px(SLOT) * apps as f32 + self.px(PAD), self.signs_width() + 2.0 * self.px(self.end_air() - 5.0), self.day_whole() + 2.0 * end];
+        let widths = [pill, self.px(self.first()) + self.px(SLOT) * apps as f32 + self.px(self.last()), self.signs_width() + 2.0 * self.px(self.end_air() - 5.0), self.day_whole() + 2.0 * end];
         let others = shown.iter().filter(|w| w.0 > 0.0).count();
         // (With the clock in the status pill there is one pill less, and one end of it.)
         let (joined, saved) = if self.joined() { (1, gap + self.px(self.end_air() - 5.0) - self.px(joined::JOINT)) } else { (0, 0.0) };
@@ -122,6 +122,8 @@ impl Bar {
             None if self.noticed() && !self.apart() && !self.unrowed() => span(Part::Pill),
             Some(panel @ (Panel::Home | Panel::Quick | Panel::Month | Panel::Widget(_))) => span(self.part_of(panel)),
             Some(Panel::Drawer) => span(Part::Status),
+            // (With the end of the pill it is at.)
+            Some(Panel::Start) if self.start_end() == StartSide::End => (span(Part::Apps).1 - self.px(PAD + SLOT), span(Part::Apps).1),
             Some(Panel::Start) => (span(Part::Apps).0, span(Part::Apps).0 + self.px(PAD + SLOT)),
             // (For a folder it was before it opened: `bring`.)
             _ => return self.wish.clamp(0.0, most),

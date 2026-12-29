@@ -1245,17 +1245,22 @@ springs, and nothing is painted.
   places, on every bar. The pins' order is saved when it is let go. An app that isn't pinned can go anywhere too, also among the
   pins, and that doesn't pin it (v1's rule): it keeps that place while it is open, and opened again it goes last. Pinned
   or unpinned from its menu, it stays where it is.
+- *Start's tile*, in our own looks, along the apps too, to one of two places: before them or after them (`start_side`), never among them. It lands at the
+  end whose half of the pill its middle is on (`lumbak_core::order::start_side`); as it crosses that middle the apps slide to the end it was at, and the
+  pill stays as long as it was, so nothing trembles. Only the bar it is on shows it until it is let go; then it is saved and every bar has it so. Esc
+  puts it back, as a pill. All that asks where it is asks `Bar::start_from` (or `start_tile`), and the apps start at `Bar::first`; `seat_start`
+  sends it after the last app when there are more or fewer. The apps' numbers count the apps alone.
 - *Where each pill is*: the parts have one order (`order`), and two numbers say how many of them are at each end of the bar (`Settings::cuts`; none are
   saved until the user takes one there: islands are together in the middle, and one bar has the apps there and the rest at its ends). A pill in
   the hand goes to the place, of all it could have, whose middle is the nearest to its own (`lumbak_core::order::finds`), which asks nothing of where
   the others are now, so nothing trembles. Meanwhile `zones.rs` marks the two ends and the middle, and an empty one says its name.
-- *The pills*, at any time too, by whatever on them has no drag of its own: an app's light and the tray's icons keep theirs, so the apps' pill
-  goes by its ends, by Start's tile and by what is between two apps. With one in the hand, and only then, the bar is loose (`Bar::held_part`):
+- *The pills*, at any time too, by whatever on them has no drag of its own: an app's light, Start's and the tray's icons keep theirs, so the apps'
+  pill goes by its ends and by what is between two apps. With one in the hand, and only then, the bar is loose (`Bar::held_part`):
   the pills go a little apart, each with a mark on it, and the taken one goes over the others. Let go, the order is saved (`order`) and
   given to every bar, and all that goes. Esc puts it back (the bar has no keyboard then: it is asked of Windows as a hot key for as long as the drag
   lasts, `pull::Esc`), and so does losing the pointer, or a panel that opens meanwhile. None can be taken with a panel, a menu or a notification's
   card out, which are of one of them, nor on Windows' looks; and a card waits for the pill to be let go. A part out of sight keeps its place.
-- *Locked* (`lock_bar`, in Settings and in the bar's menu), no pill can be taken. The apps go on as they are.
+- *Locked* (`lock_bar`, in Settings and in the bar's menu), no pill can be taken, nor Start's tile. The apps go on as they are.
 
 Another gives way when the side of the dragged thing that comes at it is past its middle, by where all was when it was taken: a wide pill
 has no longer way to go than a narrow one, and nothing trembles at a border. `--fake-arrange` drags things by itself.
