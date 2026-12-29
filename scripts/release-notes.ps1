@@ -13,6 +13,8 @@ param(
     [string] $Out
 )
 $ErrorActionPreference = "Stop"
+# What git says is UTF-8. Read as anything else, a released line with a “ or a › would pass for a new one.
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
 $base = git rev-parse --short "$From^{commit}"
 if ($LASTEXITCODE) { throw "no $From here: fetch the tags" }
