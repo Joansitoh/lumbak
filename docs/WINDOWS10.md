@@ -261,7 +261,7 @@ both off in this look. `Plate`'s spring (damping 0.92) is near enough for the li
 | Part | In this look |
 |---|---|
 | Load pill | **Stays**, if its widget is on: a flat block of the bar's height just before the arrow, no glass of its own, same numbers, hover as an app's. Its island: square, on the bar |
-| Main pill | **Goes**: Windows 10 has no such thing and no place for it. Its month goes to the calendar; what plays could go to the volume's flyout (not built); the timer has no place here (say so in the settings). New notifications: Windows' own banners, so `quiet_banners` must do nothing here |
+| Main pill | **Goes**: Windows 10 has no such thing and no place for it. Its month goes to the calendar; what plays could go to the volume's flyout (not built); the timer has no place here (say so in the settings). New notifications: a box of 364 over the corner by the clock that comes from the side (`TOAST10` in `app/src/bar/notice.rs`), with Windows' own banners turned off while it does; `quiet_banners` isn't asked |
 | Status panel | Opens, squared, from the network's and the battery's signs. Its volume and outputs feed the volume flyout too |
 | Start menu | Same programs, field, search, keys and reading of icons (`app/src/bar/start.rs`); another layout, and it doesn't pour out of its tile. Of `start_menu` only `windows` counts here: that one stays Windows' own |
 | Previews | Same live pictures (`Thumb`), another box |

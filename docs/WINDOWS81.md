@@ -131,10 +131,10 @@ every look, so they are the list over the tiles in that same pane, where 8.1 had
 (Control Panel, Personalization...): the same flat colour, each app's under its name, a cross to put one away.
 The flag, and the network's and the battery's signs, open it.
 
-**The toast** (M, and D): not built. Lumbak shows none in any flat look: they leave that to Windows' own banners. What 8.1's was: 390 x 90, 20 px from the top, against the right edge; flat, in Start's
+**The toast** (M, and D): `TOAST81` in `app/src/bar/notice.rs`, taller when it brings buttons or a box to answer in. What 8.1's was: 390 x 90, 20 px from the top, against the right edge; flat, in Start's
 colour, with a line of 2 px 20 % lighter; the title bold of 15 at 20 px in, two lines under it (three in all: D), the
 app's logo at the left, a small white cross; it comes from the right and goes there after 5 s (7 if it asks for it: D). Windows'
-banners are left alone in this look (`quiet_banners` isn't read), as in Windows 10's.
+banners are turned off in this look while new ones are shown (`quiet_banners` isn't read), as in Windows 10's.
 
 ## 4. Start
 
@@ -196,7 +196,7 @@ A third flat look is one more entry in each table, and files for what is only it
 | Start (section 4) | built: the tiles, the apps by name, the search, the user's and the power's ways, the right click and run as administrator. Not there: other sizes of tiles, groups and their names, apps by date or use. A tile is dragged to another place, or onto another to make a folder (ours: 8.1 had none), which opens in the columns after it |
 | The windows' previews (section 2) | built. Their items and what is on a card (player, volume) are every look's |
 | Folders of apps on the bar (ours: 8.1 had none) | built: a button with the plates of its windows; open, a flat box of the bar's colour, with a plate around the apps that are open |
-| The toast | not built: Windows' own banners do it, as in Windows 10's look |
+| The toast | `app/src/bar/notice.rs`, the same card as everywhere with this look's place, size and colours |
 | The charms, a list of networks of our own | left out for now |
 
 The look can be chosen in the settings. Never seen on a screen: only in the pictures of its tests (`marks81.rs`; `LUMBAK_SHOTS=<folder>` keeps them, as Windows 7's).

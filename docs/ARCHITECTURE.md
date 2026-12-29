@@ -1087,6 +1087,17 @@ as the tour opens for who has nothing pinned here. The order is in the registry 
 length (`lumbak_core::start_pins::on_taskbar`, which gives none if anything of it isn't so). Then the shortcuts Windows keeps of them are read, by name. Each is made an app's key
 as those of Start are (`platform::start_pins::known`).
 
+*A report of a fault* (Settings > System; `crates/core/src/report.rs`, `carry::report`) is one text file: the version, Windows' build, the
+cards and monitors, what lumbak has used, every option, `last.log` and `before.log` (where a panic is, for it goes to the log). The
+options with the user's own words or names in them (accounts, mailboxes, vaults, folders, files) only say how many there are, and the
+user's folder is `%USERPROFILE%` wherever it is. What is pinned isn't in it. The user says where it is saved; then its folder and
+GitHub's page for a new issue open, and they take it there or not: lumbak sends nothing.
+
+*Moving lightly* (`light_motion`; `move_lightly` in `crates/compose/src/window.rs`): a `Glass` that changes to another thing (half as
+thick again, or less) goes out in 50 ms, is as it will be at once and comes in in 150, from 10 px nearer the bar. So what is behind it is
+blurred in one size and not in one for each frame. Other springs don't swing and take half; `idles()` is what asks whether something may
+move by itself.
+
 *A configuration in a file* (Settings > System; `crates/core/src/carry.rs`, `app/src/carry.rs`) is brought the same way. The file is the settings and what the user
 arranged of the state (its keys begin with `state_`), with the user's folder written as `%USERPROFILE%`. What belongs to an account or to one PC (`mail_`, `vault_`,
 `lumbi_`, the updates) neither goes out nor comes in: a new setting of that sort takes one of those beginnings, or a place in `stays`. A new key of the state that
@@ -2026,7 +2037,7 @@ typed; or the link opened. All of that is written by other programs: it is bound
 | The database can't be read, or the toast isn't in it yet | Only the text, as before; it is looked for again at the next change |
 | Lists to choose from, "snooze", pictures, a box with no button of its own | Not shown; the choice a list came with is handed over with the rest |
 
-**Windows' own banners** (`quiet_banners`, off by default) are turned off while the pill tells of the notifications, app by app,
+**Windows' own banners** (`quiet_banners`, off by default; always in the looks of older Windows, whose cards are theirs) are turned off while lumbak tells of the notifications, app by app,
 with the `ShowBanner` value behind each app's "Show notification banners" in Windows' settings: the notifications still
 reach the notification center. Only the taskbar does it, only with its guard running, and only while Windows lets us read
 the notifications and says when one comes. Looked at when the notifications are read (some ms, nothing at rest) and when

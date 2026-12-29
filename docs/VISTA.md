@@ -95,7 +95,7 @@ Left out:
   keys followed while Win is held, which today only opens and closes the view. About 500 lines and some 12 KB. Win+Tab opens lumbak's
   own view, as in every look.
 - **The sign of the link** under the pointer in the picture's place, in the Start menu.
-- **The Sidebar** and its gadgets; balloons; the streaks of the glass; a dark variant; a colour for the glass.
+- **The Sidebar** and its gadgets; the streaks of the glass; a dark variant; a colour for the glass.
 
 ## 7. Sources
 

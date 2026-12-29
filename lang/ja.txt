@@ -3610,9 +3610,6 @@ They come out of the bar for a few seconds.
 Over full-screen apps too
 全画面のアプリの上にも表示
 
-With this look, new ones come as Windows' own banners.
-このスタイルでは、新しい通知はWindowsの通知バナーとして表示されます。
-
 Where they are
 保存場所
 
@@ -5157,3 +5154,27 @@ With several apps playing, turn the wheel over it or click a dot to go to anothe
 
 lumbak speaks seventeen languages
 lumbak は17の言語を話します
+
+This look always hides them: it has its own.
+このスタイルでは独自の通知を使うため、常に非表示になります。
+
+Performance mode
+パフォーマンス モード
+
+Short, simple animations: panels fade in, and nothing moves by itself.
+短くシンプルなアニメーションになります。パネルはフェードで表示され、勝手に動くものはなくなります。
+
+Saved. Drag it onto the page that opened.
+保存しました。開いたページにドラッグしてください。
+
+What failed, your PC and your options, in a file you can read. You send it.
+問題の内容、PC、設定を、読めるファイルにまとめます。送信するのはあなたです。
+
+Create a report
+レポートを作成
+
+If something fails
+うまく動かないとき
+
+Create a report for GitHub
+GitHub 用のレポートを作成

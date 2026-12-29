@@ -121,6 +121,11 @@ impl Make<'_> {
 pub(crate) const DAMPING: f32 = 0.82;
 /// 1/ω in seconds (see `lumbak_core::spring`), not the time of a swing.
 pub(crate) const PERIOD: f32 = 0.055;
+/// How much less a swing takes when things move lightly, and what a glass that changes there does ([`Glass::turn`]): the ms in which
+/// what it was goes and what it is comes, and the px it comes from.
+const QUICKER: f32 = 0.55;
+const TURNS: (i64, i64) = (50, 150);
+const FROM: f32 = 10.0;
 /// The two of a glass that grows.
 const GROWS: (f32, f32) = (0.78, 1.0 / 15.0);
 
@@ -137,6 +142,7 @@ pub struct Swing {
 
 impl Swing {
     pub(crate) fn new(damping: f32, period: f32) -> Self {
+        let (damping, period) = if crate::light() { (1.0, period * QUICKER) } else { (damping, period) };
         Swing { damping, period, now: Instant::now(), wait: Duration::ZERO }
     }
 
@@ -516,6 +522,9 @@ impl Glass {
         let to = self.in_row(to);
         let was = self.to.replace(to);
         self.swing.set(off);
+        if crate::light() && !self.still && self.turns(was, to) {
+            return self.turn(to);
+        }
         for (i, ((name, end), (_, before))) in to.numbers().into_iter().zip(was.numbers()).enumerate() {
             if end == before {
                 continue; // a spring to where it already goes makes the compositor draw for nothing
@@ -523,6 +532,46 @@ impl Glass {
             let swing = if i < 4 && (i % 2 == 1) == self.edge.stands() { along } else { off };
             let spring = swing.spring(&self.comp, &mut self.moves.borrow_mut()[i], end, 1.0)?;
             self.props.StartAnimation(&HSTRING::from(name), &spring)?;
+        }
+        self.tell_lens();
+        Ok(())
+    }
+
+    /// From one to the other it is another thing: a pill that is a panel now, or the other way.
+    fn turns(&self, was: Shape, to: Shape) -> bool {
+        let off = |s: Shape| if self.edge.stands() { s.w } else { s.h };
+        let (was, to) = (off(was), off(to));
+        was > 0.0 && to > 0.0 && (to > 1.5 * was || was > 1.5 * to)
+    }
+
+    /// Goes, and is there whole as `to`, a little nearer its bar and on its way: what is behind it is blurred in one size and not in
+    /// one for each frame. The compositor does it all.
+    fn turn(&self, to: Shape) -> Result<()> {
+        let (goes, comes) = (TURNS.0 * 10_000, TURNS.1 * 10_000);
+        let grows = self.moves.borrow()[if self.edge.stands() { 2 } else { 3 }].value(Instant::now()) < if self.edge.stands() { to.w } else { to.h };
+        let by = if grows { FROM * self.scale } else { 0.0 };
+        let from = match self.edge {
+            Edge::Bottom => Shape { y: to.y + by, ..to },
+            Edge::Top => Shape { y: to.y - by, ..to },
+            Edge::Left => Shape { x: to.x - by, ..to },
+            Edge::Right => Shape { x: to.x + by, ..to },
+        };
+        let ease = self.comp.CreateCubicBezierEasingFunction(Vector2 { X: 0.1, Y: 0.9 }, Vector2 { X: 0.2, Y: 1.0 })?;
+        for (i, ((name, end), (_, start))) in to.numbers().into_iter().zip(from.numbers()).enumerate() {
+            let way = self.comp.CreateScalarKeyFrameAnimation()?;
+            way.InsertKeyFrame(0.0, start)?;
+            way.InsertKeyFrameWithEasingFunction(1.0, end, &ease)?;
+            way.SetDelayTime(TimeSpan { Duration: goes })?;
+            way.SetDuration(TimeSpan { Duration: if start == end { 10_000 } else { comes } })?;
+            self.props.StartAnimation(&HSTRING::from(name), &way)?;
+            self.moves.borrow_mut()[i] = Motion::rest(end);
+        }
+        if !self.out.get() {
+            let seen = self.comp.CreateScalarKeyFrameAnimation()?;
+            seen.InsertKeyFrame(goes as f32 / (goes + comes) as f32, 0.0)?;
+            seen.InsertKeyFrame(1.0, 1.0)?;
+            seen.SetDuration(TimeSpan { Duration: goes + comes })?;
+            self.body.StartAnimation(h!("Opacity"), &seen)?;
         }
         self.tell_lens();
         Ok(())

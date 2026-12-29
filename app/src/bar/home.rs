@@ -693,6 +693,11 @@ impl Pieces {
         Ok(Pieces { stand, parts: Vec::new(), deck: None, timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, piles: Vec::new(), unfolded: Vec::new(), grown: (0.0, false), full: None, stay: Vec::new(), slack: 0.0, near: None, rested: None, wait: None, asked: None, since: None, light, hot: None })
     }
 
+    /// What is under the pointer is lit so, on another ground.
+    pub fn lit_by(&self, tint: Color) -> Result<()> {
+        self.light.tint_now(tint)
+    }
+
     /// Where the light goes for `spot` of those (`Bar::spots`): they count from the panel's top, and it from its foot.
     fn lit(&self, spots: &[(Shape, Spot)], spot: Spot) -> Option<Shape> {
         spots.iter().rev().find(|(_, s)| *s == spot).map(|(at, _)| Shape { y: at.y - self.size.1, ..*at })

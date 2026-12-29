@@ -429,6 +429,8 @@ pub struct Settings {
     pub resume_apps: bool,
     /// With a Start of ours, what Windows' own and its search hold and don't use goes back to Windows (`lumbak_platform::rest`).
     pub rest_windows: bool,
+    /// What moves does it the short way: panels fade in whole, nothing swings, and nothing moves by itself.
+    pub light_motion: bool,
     /// Only for `Look::Windows11`.
     pub windows11_apps: Apps,
     /// Only for ours, `Look::Islands` and `Look::Base`.
@@ -614,6 +616,7 @@ impl Default for Settings {
             start_with_windows: true,
             resume_apps: false,
             rest_windows: false,
+            light_motion: false,
             windows11_apps: Apps::default(),
             islands_glass: Glass::default(),
             pointer_light: false,
@@ -906,6 +909,7 @@ impl Settings {
             start_with_windows: t.flag("start_with_windows").unwrap_or(d.start_with_windows),
             resume_apps: t.flag("resume_apps").unwrap_or(d.resume_apps),
             rest_windows: t.flag("rest_windows").unwrap_or(d.rest_windows),
+            light_motion: t.flag("light_motion").unwrap_or(d.light_motion),
             windows11_apps: match t.text("windows11_apps") {
                 Some("left") => Apps::Left,
                 _ => Apps::Centred,
@@ -1100,6 +1104,7 @@ impl Settings {
             ("start_with_windows", Value::Bool(self.start_with_windows)),
             ("resume_apps", Value::Bool(self.resume_apps)),
             ("rest_windows", Value::Bool(self.rest_windows)),
+            ("light_motion", Value::Bool(self.light_motion)),
             ("windows11_apps", text(if self.windows11_apps == Apps::Left { "left" } else { "centred" })),
             ("pointer_light", Value::Bool(self.pointer_light)),
             ("islands_glass", text(if self.islands_glass == Glass::Liquid { "liquid" } else { "blur" })),
@@ -1388,6 +1393,7 @@ mod tests {
             start_with_windows: false,
             resume_apps: true,
             rest_windows: true,
+            light_motion: true,
             windows11_apps: Apps::Left,
             islands_glass: Glass::Liquid,
             pointer_light: true,

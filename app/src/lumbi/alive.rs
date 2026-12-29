@@ -2,7 +2,6 @@
 //! pointer is and lets the eyes follow it (`lumbak_core::alive` says how often, and what else it does by itself). And how the
 //! microphone is, for the mascot to show.
 use super::*;
-use lumbak_compose::moves;
 use lumbak_core::alive::Alive;
 use lumbak_platform::awake;
 use windows::Win32::Foundation::POINT;
@@ -56,7 +55,7 @@ impl Lumbi {
 
     /// The timer is there while the mascot can be seen on some bar and Windows lets things move; else there is none.
     pub(super) fn keep(&mut self, bars: &[Bar]) {
-        let lives = self.enabled && !cfg!(test) && awake::now() && bars.iter().any(|bar| !bar.out()) && moves();
+        let lives = self.enabled && !cfg!(test) && awake::now() && bars.iter().any(|bar| !bar.out()) && lumbak_compose::idles();
         if lives == self.life.is_some() {
             return;
         }

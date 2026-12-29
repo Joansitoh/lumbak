@@ -3610,9 +3610,6 @@ Sie erscheinen einige Sekunden aus der Leiste.
 Over full-screen apps too
 Auch über Vollbild-Apps
 
-With this look, new ones come as Windows' own banners.
-Mit diesem Aussehen kommen neue als Windows-Hinweise.
-
 Where they are
 Ablage
 
@@ -5157,3 +5154,27 @@ Spielen mehrere Apps, dreh das Rad darüber oder klick auf einen Punkt, um zu we
 
 lumbak speaks seventeen languages
 lumbak spricht siebzehn Sprachen
+
+This look always hides them: it has its own.
+Dieser Stil blendet sie immer aus: Er hat eigene.
+
+Performance mode
+Leistungsmodus
+
+Short, simple animations: panels fade in, and nothing moves by itself.
+Kurze Animationen: Fenster werden eingeblendet, nichts bewegt sich von selbst.
+
+Saved. Drag it onto the page that opened.
+Gespeichert. Zieh ihn auf die geöffnete Seite.
+
+What failed, your PC and your options, in a file you can read. You send it.
+Was schiefging, dein PC und deine Optionen in einer lesbaren Datei. Du sendest sie.
+
+Create a report
+Bericht erstellen
+
+If something fails
+Wenn etwas nicht klappt
+
+Create a report for GitHub
+Bericht für GitHub erstellen

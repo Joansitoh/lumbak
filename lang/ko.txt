@@ -3610,9 +3610,6 @@ They come out of the bar for a few seconds.
 Over full-screen apps too
 전체 화면 앱 위에도
 
-With this look, new ones come as Windows' own banners.
-이 스타일에서는 새 알림이 Windows 배너로 나와요.
-
 Where they are
 보관 위치
 
@@ -5157,3 +5154,27 @@ With several apps playing, turn the wheel over it or click a dot to go to anothe
 
 lumbak speaks seventeen languages
 lumbak은 17개 언어를 말합니다
+
+This look always hides them: it has its own.
+이 스타일은 자체 알림이 있어 항상 숨깁니다.
+
+Performance mode
+성능 모드
+
+Short, simple animations: panels fade in, and nothing moves by itself.
+짧고 단순한 애니메이션: 패널이 페이드로 나타나고 저절로 움직이는 것이 없습니다.
+
+Saved. Drag it onto the page that opened.
+저장했습니다. 열린 페이지로 끌어다 놓으세요.
+
+What failed, your PC and your options, in a file you can read. You send it.
+발생한 문제, PC, 옵션을 읽을 수 있는 파일에 담습니다. 보내는 것은 사용자입니다.
+
+Create a report
+보고서 만들기
+
+If something fails
+문제가 생기면
+
+Create a report for GitHub
+GitHub용 보고서 만들기

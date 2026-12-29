@@ -3610,9 +3610,6 @@ Na pár vteřin vyjedou z hlavního panelu.
 Over full-screen apps too
 I nad aplikacemi na celou obrazovku
 
-With this look, new ones come as Windows' own banners.
-U tohoto stylu přicházejí nová jako upozornění Windows.
-
 Where they are
 Kde jsou
 
@@ -5157,3 +5154,27 @@ Když hraje víc aplikací, otoč nad ním kolečkem nebo klikni na tečku a př
 
 lumbak speaks seventeen languages
 lumbak mluví sedmnácti jazyky
+
+This look always hides them: it has its own.
+Tento vzhled je vždy skrývá: má vlastní.
+
+Performance mode
+Režim výkonu
+
+Short, simple animations: panels fade in, and nothing moves by itself.
+Krátké a jednoduché animace: panely se prolnou a nic se nehýbe samo.
+
+Saved. Drag it onto the page that opened.
+Uloženo. Přetáhněte ho na stránku, která se otevřela.
+
+What failed, your PC and your options, in a file you can read. You send it.
+Co selhalo, váš počítač a vaše možnosti v souboru, který si můžete přečíst. Odesíláte ho vy.
+
+Create a report
+Vytvořit hlášení
+
+If something fails
+Když něco selže
+
+Create a report for GitHub
+Vytvořit hlášení pro GitHub

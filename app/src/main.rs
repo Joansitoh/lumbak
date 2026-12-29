@@ -1535,8 +1535,8 @@ fn main() {
 /// back when it doesn't. Called when the notifications were read and when the options change; `was`: whether
 /// they were to be off the last time. Only the taskbar (`real`) touches Windows' switches: a trial says what it would do.
 fn hush(explorer: &Asker, dir: &std::path::Path, chosen: &Settings, real: bool, was: &mut Option<bool>) {
-    // (A flat bar has no pill to tell of them in their place.)
-    let chosen = chosen.quiet_banners && chosen.pill_notifications && !is_flat(chosen);
+    // (In the looks of Windows ours are those that system had, and today's have no place beside them.)
+    let chosen = chosen.pill_notifications && (chosen.quiet_banners || is_flat(chosen));
     let on = chosen && (HEARS.load(Relaxed) || !real);
     // Once off there is nothing to look at. On, there is each time: an app may have notified for the first time.
     if was.replace(on) == Some(on) && !on {
@@ -2429,6 +2429,7 @@ fn run() -> Result<()> {
     let explorer = Asker::new();
     let mut tray = taskbar::explorer_tray().map(|h| h.0 as isize);
     let mut wanting = wants(&chosen);
+    lumbak_compose::move_lightly(chosen.light_motion);
     if real {
         // Win opens our Start menu, and Win and a number is that button. Without the hook they stay Windows'.
         take_keys(wanting);
@@ -3719,6 +3720,10 @@ fn run() -> Result<()> {
                             }
                         }
                         Said::Carry(carry::Ask::Pins) => bar_pins::ask(trial),
+                        Said::Carry(carry::Ask::Report) => if let Some(open) = &mut sheet {
+                            carry::report(open.hwnd(), &chosen, &data, trial.then(|| data.join("report.txt")));
+                            open.tell(&painter, &chosen)?;
+                        },
                         Said::Carry(ask) => if let Some(open) = &mut sheet {
                             carry::press(ask, open.hwnd(), &chosen, &pins, trial.then(|| data.join("carried.toml")));
                             open.tell(&painter, &chosen)?;
@@ -3806,6 +3811,7 @@ fn run() -> Result<()> {
                             if bar::own_icons::follow(&chosen, last, &mut icons) && chosen.icons_in_start {
                                 start.icons_again(None);
                             }
+                            lumbak_compose::move_lightly(chosen.light_motion);
                             give(&mut bars, &painter, &mut start, &chosen)?;
                             // The pill and the clock say what the options have them say now.
                             mind.speak(&painter, &mut bars, &mut icons)?;

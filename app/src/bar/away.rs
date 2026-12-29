@@ -155,6 +155,8 @@ impl Bar {
         self.away.still = known.then_some(((at.x - from.left) as f32, (at.y - from.top) as f32));
         (self.away.alone, self.away.parting) = (true, None);
         match (self.notice_at(), self.notice_glass()) {
+            // (In a flat look it comes from the side: `notice.rs`.)
+            _ if self.flat() => Ok(()),
             (Some(at), Some(own)) => own.be(self.past(at)),
             (Some(at), None) if !self.away.up => self.pill.be(self.past(at)),
             _ => Ok(()),

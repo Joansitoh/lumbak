@@ -3610,9 +3610,6 @@ Ze komen een paar seconden uit de balk.
 Over full-screen apps too
 Ook over apps op volledig scherm
 
-With this look, new ones come as Windows' own banners.
-Met deze stijl verschijnen nieuwe meldingen als Windows-banners.
-
 Where they are
 Waar ze staan
 
@@ -5157,3 +5154,27 @@ Spelen er meer apps, draai dan het wiel erboven of klik op een punt voor een and
 
 lumbak speaks seventeen languages
 lumbak spreekt zeventien talen
+
+This look always hides them: it has its own.
+Deze stijl verbergt ze altijd: hij heeft zijn eigen meldingen.
+
+Performance mode
+Prestatiemodus
+
+Short, simple animations: panels fade in, and nothing moves by itself.
+Korte, eenvoudige animaties: panelen verschijnen geleidelijk en niets beweegt vanzelf.
+
+Saved. Drag it onto the page that opened.
+Opgeslagen. Sleep het naar de pagina die is geopend.
+
+What failed, your PC and your options, in a file you can read. You send it.
+Wat er misging, je pc en je opties, in een leesbaar bestand. Jij verstuurt het.
+
+Create a report
+Een rapport maken
+
+If something fails
+Als er iets misgaat
+
+Create a report for GitHub
+Een rapport voor GitHub maken

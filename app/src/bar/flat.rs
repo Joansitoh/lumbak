@@ -443,7 +443,7 @@ impl Bar {
 
     /// What of the flat bar is at that point, or of its panels.
     pub(super) fn flat_hit(&self, f: &Flat, x: f32, y: f32) -> Option<Hit> {
-        if let Some(hit) = self.hit_flyout(x, y).or_else(|| self.hit_board(x, y)) {
+        if let Some(hit) = self.hit_notice(x, y).or_else(|| self.hit_flyout(x, y)).or_else(|| self.hit_board(x, y)) {
             return Some(hit);
         }
         // (From here on: along the bar, and across it.)

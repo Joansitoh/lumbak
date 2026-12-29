@@ -78,7 +78,7 @@ pub use water::Water;
 pub use waves::{Sound, Waves};
 #[cfg(debug_assertions)]
 pub use window::STILL;
-pub use window::{Window, moves};
+pub use window::{Window, idles, light, move_lightly, moves};
 pub use words::Words;
 
 pub use windows::core::Result;

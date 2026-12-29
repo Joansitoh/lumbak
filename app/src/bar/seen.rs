@@ -48,6 +48,7 @@ impl Seen {
 
     /// The same on a monitor so big.
     pub fn on(chosen: Settings, scale: f32, size: (i32, i32)) -> Result<Seen> {
+        lumbak_compose::move_lightly(chosen.light_motion); // (this thread's own)
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         let mut screen = Screen::unseen(&engine, size.0, size.1, scale)?;
@@ -113,6 +114,26 @@ pub fn looked_at(t: &Seen, name: &str) -> Result<()> {
     if std::env::var_os("LUMBAK_SHOTS").is_some() { t.seen(name).map(|_| ()) } else { Ok(()) }
 }
 
+/// Moving lightly, what is there once it has ended is the same: the panel whole, and the bar after it.
+#[test]
+fn moving_lightly_ends_in_the_same_place() {
+    for (look, position) in [(Look::Islands, Edge::Bottom), (Look::Base, Edge::Left)] {
+        let [usual, lightly] = [false, true].map(|light_motion| {
+            let mut t = Seen::with(Settings { look, position, widgets: vec![Widget::Load], light_motion, ..Settings::default() }, 1.0).unwrap();
+            let name = |what: &str| format!("light-{look:?}-{light_motion}-{what}");
+            let mut take = |panel: Option<Panel>, what: &str| {
+                t.bar.open(panel).unwrap();
+                t.seen(&name(what)).unwrap()
+            };
+            [take(Some(Panel::Home), "home"), take(Some(Panel::Widget(Widget::Load)), "load"), take(None, "none")]
+        });
+        for (n, (a, b)) in usual.iter().zip(&lightly).enumerate() {
+            let other = (0..SIZE.0).step_by(3).flat_map(|x| (0..SIZE.1).step_by(3).map(move |y| (x, y))).filter(|&(x, y)| a.at(x, y).iter().zip(b.at(x, y)).any(|(a, b)| a.abs_diff(b) > 12)).count();
+            assert!(other < 40, "{look:?}, picture {n}: {other} places aren't the same");
+        }
+    }
+}
+
 /// Anything in any order, for a good while: nothing is used once Windows has closed it with what it was in. `LUMBAK_SEED` and
 /// `LUMBAK_STEPS` say another way and how long.
 #[test]
@@ -140,7 +161,7 @@ fn nothing_is_used_once_what_held_it_is_gone() {
             start_side: if dice(2) == 0 { StartSide::Start } else { StartSide::End },
             load_look: values[dice(3)], ai_look: values[dice(3)],
             app_names: dice(3) == 0, clock_in_status: dice(3) == 0, calendar_on_clock: dice(2) == 0, pointer_light: dice(2) == 0,
-            clock_seconds: dice(2) == 0, lock_bar: dice(5) == 0, corners: (dice(5) * 25) as u8, bar_blur: (dice(3) * 40) as u8,
+            clock_seconds: dice(2) == 0, light_motion: dice(2) == 0, lock_bar: dice(5) == 0, corners: (dice(5) * 25) as u8, bar_blur: (dice(3) * 40) as u8,
             load_values: Load::ALL.into_iter().map(|(load, _)| load).filter(|_| dice(3) > 0).collect(),
             ..Settings::default()
         }

@@ -1427,19 +1427,19 @@ impl Plan<'_> {
                         say("Show new ones", "Mostrar las nuevas"),
                         say("They come out of the bar for a few seconds.", "Salen de la barra unos segundos."),
                         Control::Switch(chosen.pill_notifications, Some(with(&|s| s.pill_notifications ^= true))),
-                        ours,
+                        true,
                     ),
                     (
                         say("Hide Windows' own banners", "Ocultar los avisos de Windows"),
-                        say("New notifications show only on the pill.", "Las notificaciones nuevas salen solo en la píldora."),
-                        Control::Switch(chosen.quiet_banners, Some(with(&|s| s.quiet_banners ^= true))),
+                        if ours { say("New notifications show only on the pill.", "Las notificaciones nuevas salen solo en la píldora.") } else { say("This look always hides them: it has its own.", "Este estilo siempre los oculta: tiene los suyos.") },
+                        Control::Switch(chosen.quiet_banners || !ours, Some(with(&|s| s.quiet_banners ^= true))),
                         ours && chosen.pill_notifications,
                     ),
                     (
                         say("Over full-screen apps too", "También sobre apps en pantalla completa"),
                         say("Only their card. Point at it and the taskbar comes too.", "Solo su tarjeta. Pon el ratón encima y sale también la barra."),
                         Control::Switch(chosen.notices_full_screen, Some(with(&|s| s.notices_full_screen ^= true))),
-                        ours && chosen.pill_notifications,
+                        chosen.pill_notifications,
                     ),
                     (
                         say("Show sign-in codes big", "Mostrar en grande los códigos de acceso"),
@@ -1450,7 +1450,7 @@ impl Plan<'_> {
                             say("With a button to copy them. The text of new mail is read only to look for one.", "Con un botón para copiarlos. Del correo nuevo se lee el texto solo para buscar uno.")
                         },
                         Control::Switch(chosen.code_notices, Some(with(&|s| s.code_notices ^= true))),
-                        ours && chosen.pill_notifications,
+                        chosen.pill_notifications,
                     ),
                 ];
                 // (With no mailbox there is nothing to tell.)
@@ -1478,7 +1478,7 @@ impl Plan<'_> {
                 // (With one bar there is nothing to choose.)
                 let there = if chosen.screens == settings::Screens::All { monitors::places() } else { Vec::new() };
                 let end = if there.len() < 2 { end } else {
-                    let (one, awake) = (chosen.notices_on != settings::ALL, ours && chosen.pill_notifications);
+                    let (one, awake) = (chosen.notices_on != settings::ALL, chosen.pill_notifications);
                     let end = self.rows(x, end + self.px(14.0), inner, &[(
                         say("Monitors", "Monitores"),
                         say("The ones where new ones come out.", "En cuáles salen las nuevas."),
@@ -1487,7 +1487,7 @@ impl Plan<'_> {
                     )])?;
                     self.monitors((&there, awake), chosen, x, end + self.px(14.0), inner)?
                 };
-                if ours { end } else { self.note(say("With this look, new ones come as Windows' own banners.", "Con este estilo, las nuevas salen como avisos de Windows."), x, end, inner)? }
+                end
             }
             Tab::Clock => {
                 let top = self.part("\u{E823}", say("Clock", "Reloj"), x, y, inner, false)?;
@@ -1607,11 +1607,24 @@ impl Plan<'_> {
                         true,
                     ));
                 }
-                self.rows(x, top, inner, &rows)?
+                let end = self.rows(x, top, inner, &rows)?;
+                let top = self.part("\u{E9D9}", say("If something fails", "Si algo falla"), x, end + between, inner, false)?;
+                self.rows(x, top, inner, &[(
+                    say("Create a report for GitHub", "Crear un informe para GitHub"),
+                    carry::report_hint(),
+                    Control::Button(say("Create", "Crear"), Some(Act::Carry(carry::Ask::Report))),
+                    true,
+                )])?
             }
             Tab::Found => self.results(x, y, inner)?,
             Tab::Performance => {
-                let end = self.usage(x, y, inner)?;
+                let end = self.rows(x, y, inner, &[(
+                    say("Performance mode", "Modo rendimiento"),
+                    say("Short, simple animations: panels fade in, and nothing moves by itself.", "Animaciones cortas: los paneles aparecen con un fundido y nada se mueve solo."),
+                    Control::Switch(chosen.light_motion, Some(with(&|s| s.light_motion ^= true))),
+                    true,
+                )])?;
+                let end = self.usage(x, end + between, inner)?;
                 // (Windows' own Start in use is one that is to be quick.)
                 if !crate::own_start(chosen) { end } else {
                     self.rows(x, end + between, inner, &[(
@@ -3403,7 +3416,7 @@ mod tests {
                     continue;
                 }
                 let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };
-                let asleep = |s: &Settings| ((s.islands_glass, s.pointer_light), (s.corners, s.overflow), (s.pill_notifications, s.notices_full_screen, s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock, s.clock_in_status, s.notifications), (s.start_menu, s.start_icon, s.start_place, s.start_side, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), (s.order, s.lock_bar), s.resume_apps);
+                let asleep = |s: &Settings| ((s.islands_glass, s.pointer_light), (s.corners, s.overflow), (s.quiet_banners, s.pill_media, s.pill_waves, s.pill_artist), s.window_marks, (s.clock_date, s.calendar_on_clock, s.clock_in_status, s.notifications), (s.start_menu, s.start_icon, s.start_place, s.start_side, s.start_key), (s.start_pins, s.start_user, s.start_power, s.start_greeting), (s.order, s.lock_bar), s.resume_apps);
                 assert!(asleep(to) == asleep(&from), "{}", entry.name);
                 // What a click would change, all together.
                 read.screens = if to.screens != from.screens { to.screens } else { read.screens };
@@ -3469,7 +3482,7 @@ mod tests {
                 plan.word(Pen::Face, entry.name, 0.0, 0.0, SIDE - 24.0 - 48.0)?;
                 plan.page(entry.tab, &Settings { look, ..Settings::default() }, SIZE.0 - SIDE)?;
                 plan.page(entry.tab, &Settings { look, clock_in_status: true, notifications: settings::News::Clock, mail_boxes: a_mailbox(), ..Settings::default() }, SIZE.0 - SIDE)?;
-                for told in [carry::Told::Kept, carry::Told::NotKept, carry::Told::Brought, carry::Told::Back, carry::Told::NotRead, carry::Told::NotOurs] {
+                for told in [carry::Told::Kept, carry::Told::NotKept, carry::Told::Brought, carry::Told::Back, carry::Told::NotRead, carry::Told::NotOurs, carry::Told::Reported, carry::Told::NotReported] {
                     if entry.tab == Tab::System {
                         carry::tells(told, Some(""));
                         plan.page(entry.tab, &Settings { look, ..Settings::default() }, SIZE.0 - SIDE)?;

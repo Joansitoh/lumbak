@@ -38,8 +38,8 @@ Two quick checks before reporting:
   see whether the same happens with the Windows taskbar. If it does, it's not a lumbak bug.
 - **Taskbar gone after a crash?** Run `%LOCALAPPDATA%\lumbak\lumbak.exe --restore-taskbar`
   and include what happened before the crash in your report.
-- **Did it crash?** Attach `%APPDATA%\lumbak\crash.log`: it says where in the code it stopped.
-
+- **Did it fail?** Settings › System › Create a report makes a text file with the log, your PC and your
+  options, and no account nor pinned app. Read it and attach it.
 ## Suggesting features
 
 Open an issue that describes **the problem you want solved**, not only the solution you have

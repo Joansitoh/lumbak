@@ -117,9 +117,9 @@ as what there is to say needs, from 200 to 460 (G), and follows it while it is o
 blue box (G); a title is a link's blue, an app's name `#003399` with a line to the end of its row (G). With something nobody
 has looked at, the flag is filled.
 
-**No balloons.** In the flat looks a new notification shows as Windows' own banner: lumbak quiets those only where the main
-pill shows them in their place, and a flat look has no pill (`main.rs`: `quiet_banners && pill_notifications && !is_flat`). A
-balloon would be one of lumbak's beside Windows' own. If the flat looks ever show them themselves, it is Windows 7's face of that.
+**A new notification is a balloon of ours** (`app/src/bar/notice.rs`, `BALLOON`), here and in Vista's look: 320 wide, its title blue
+(#003399), its tail down to the signs when the bar is at the bottom. What the notification brings (its buttons, a box to answer in)
+is in it too, which 7 had not. Windows' own banners are turned off while it does (`hush` in `main.rs`), with no option to ask.
 
 ## 4. Previews, menus, names
 
@@ -182,7 +182,7 @@ as high as its pins ask for when it opens, ten rows at the least; past what the 
 
 ## 6. What is left out
 
-Aero Peek and Aero Shake; the streaks of the glass; gadgets; the documents of a jump list; balloons (section 3).
+Aero Peek and Aero Shake; the streaks of the glass; gadgets; the documents of a jump list.
 
 ## 7. Sources
 

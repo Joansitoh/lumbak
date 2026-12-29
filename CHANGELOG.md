@@ -5,8 +5,15 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ## Unreleased
 
+### New
+
+- Performance mode, in Settings › Performance: short and simple animations. Panels fade in whole instead of growing, and nothing moves by itself.
+- Create a report for GitHub, in Settings › System: a text file with what failed, your PC and your options. It has no accounts nor pinned apps, you can read it first, and it is you who sends it.
+- In the Windows 10, 8.1, 7 and Vista looks, new notifications come as they did there: Windows 10's box by the clock, 8.1's in the top corner, and the balloons of 7 and Vista. Windows' own are hidden meanwhile.
+
 ### Improved
 
+- The panel of the AI usage goes by pages when it would be too tall.
 - Lumbi has a pointer of its own, an arrow in your accent colour with Lumbi beside it. Yours stays where you have it: it is only borrowed for the instant of a click.
 - The small screens of the settings and of the welcome keep still, each with a soft light of your accent colour in another place.
 - In lumbak's Win+Tab view, drag a window to another desktop at the foot, or to “New desktop”. You stay on the one you are on.

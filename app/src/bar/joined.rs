@@ -214,7 +214,7 @@ impl Bar {
             self.dates.stand.on(if on { &self.status } else { &self.clock })?;
         }
         if self.joint.water.is_none() {
-            let (cuts, runs) = (!moves(), self.said.is_some() && self.near());
+            let (cuts, runs) = (!moves(), !lumbak_compose::light() && self.said.is_some() && self.near());
             // (A PC that can't show the water has the two change in a cut.)
             let dry = runs && !cuts && self.pour().inspect_err(|e| eprintln!("lumbak: no water between the clock and the tray: {e}")).is_err();
             if !runs || cuts || dry {

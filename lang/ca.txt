@@ -3610,9 +3610,6 @@ Surten de la barra durant uns segons.
 Over full-screen apps too
 També sobre aplicacions a pantalla completa
 
-With this look, new ones come as Windows' own banners.
-Amb aquest estil, les noves surten com a avisos de Windows.
-
 Where they are
 On són
 
@@ -5157,3 +5154,27 @@ Amb diverses apps sonant, gira la roda a sobre o fes clic en un punt per passar 
 
 lumbak speaks seventeen languages
 lumbak parla disset idiomes
+
+This look always hides them: it has its own.
+Aquest estil sempre els amaga: té els seus.
+
+Performance mode
+Mode rendiment
+
+Short, simple animations: panels fade in, and nothing moves by itself.
+Animacions curtes i senzilles: els panells apareixen amb una esvaïda i res no es mou sol.
+
+Saved. Drag it onto the page that opened.
+Desat. Arrossega'l a la pàgina que s'ha obert.
+
+What failed, your PC and your options, in a file you can read. You send it.
+El que ha fallat, el teu PC i les teves opcions, en un fitxer que pots llegir. L'envies tu.
+
+Create a report
+Crea un informe
+
+If something fails
+Si alguna cosa falla
+
+Create a report for GitHub
+Crea un informe per a GitHub

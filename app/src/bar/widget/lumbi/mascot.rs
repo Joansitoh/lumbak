@@ -2,7 +2,7 @@
 //! the microphone is open, and where its eyes are. One to another with no cut: each motion takes it from the pose it finds.
 use super::*;
 use crate::lumbi::Hearing;
-use lumbak_compose::{Foothold, Halo, Puppet, moves};
+use lumbak_compose::{Foothold, Halo, Puppet};
 use lumbak_core::alive::{self, Beat, Trick};
 use lumbak_core::gesture::{self, Gesture, Key};
 use lumbak_core::lumbi::Phase;
@@ -159,7 +159,7 @@ impl Mascot {
     pub fn be(&mut self, phase: Phase, hearing: Hearing) -> Result<()> {
         let pose = Pose::of(phase, hearing);
         // (With Windows' animations off nothing moves by itself: the light comes and goes, brighter when it is for us.)
-        let moves = moves();
+        let moves = lumbak_compose::idles();
         if self.hearing != hearing {
             let was = std::mem::replace(&mut self.hearing, hearing);
             self.lamp.show(match hearing {

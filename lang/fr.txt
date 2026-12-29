@@ -3610,9 +3610,6 @@ Elles sortent de la barre quelques secondes.
 Over full-screen apps too
 Aussi au-dessus des applications en plein écran
 
-With this look, new ones come as Windows' own banners.
-Avec ce style, les nouvelles arrivent sous forme de bannières Windows.
-
 Where they are
 Où elles se trouvent
 
@@ -5157,3 +5154,27 @@ Si plusieurs apps jouent, tournez la molette dessus ou cliquez sur un point pour
 
 lumbak speaks seventeen languages
 lumbak parle dix-sept langues
+
+This look always hides them: it has its own.
+Ce style les masque toujours : il a les siennes.
+
+Performance mode
+Mode performance
+
+Short, simple animations: panels fade in, and nothing moves by itself.
+Animations courtes et simples : les panneaux apparaissent en fondu et rien ne bouge tout seul.
+
+Saved. Drag it onto the page that opened.
+Enregistré. Faites-le glisser sur la page qui s'est ouverte.
+
+What failed, your PC and your options, in a file you can read. You send it.
+Ce qui a échoué, votre PC et vos options, dans un fichier lisible. C'est vous qui l'envoyez.
+
+Create a report
+Créer un rapport
+
+If something fails
+En cas de problème
+
+Create a report for GitHub
+Créer un rapport pour GitHub

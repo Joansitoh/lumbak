@@ -155,6 +155,25 @@ thread_local! {
     pub static STILL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+thread_local! {
+    /// (The loop's, which is the one that has things move.)
+    static LIGHT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether things move the short way from now on: a glass that opens is there whole and fades in, and nothing swings.
+pub fn move_lightly(on: bool) {
+    LIGHT.set(on);
+}
+
+pub fn light() -> bool {
+    LIGHT.get()
+}
+
+/// What moves by itself, with nobody touching it, may.
+pub fn idles() -> bool {
+    moves() && !light()
+}
+
 /// The user has Windows move things.
 pub fn moves() -> bool {
     #[cfg(debug_assertions)]

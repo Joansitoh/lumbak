@@ -3610,9 +3610,6 @@ Birkaç saniyeliğine çubuktan çıkarlar.
 Over full-screen apps too
 Tam ekran uygulamaların üzerinde de
 
-With this look, new ones come as Windows' own banners.
-Bu görünümle yeniler Windows'un kendi bildirimleri olarak gelir.
-
 Where they are
 Nerede
 
@@ -5157,3 +5154,27 @@ Birkaç uygulama çalarken üzerinde tekerleği çevir ya da bir noktaya tıkla,
 
 lumbak speaks seventeen languages
 lumbak on yedi dil konuşuyor
+
+This look always hides them: it has its own.
+Bu stil onları her zaman gizler: kendininkileri vardır.
+
+Performance mode
+Performans modu
+
+Short, simple animations: panels fade in, and nothing moves by itself.
+Kısa ve sade animasyonlar: paneller belirerek açılır, hiçbir şey kendiliğinden hareket etmez.
+
+Saved. Drag it onto the page that opened.
+Kaydedildi. Açılan sayfaya sürükleyin.
+
+What failed, your PC and your options, in a file you can read. You send it.
+Neyin çalışmadığı, bilgisayarınız ve seçenekleriniz, okuyabileceğiniz bir dosyada. Gönderen sizsiniz.
+
+Create a report
+Rapor oluştur
+
+If something fails
+Bir şey çalışmazsa
+
+Create a report for GitHub
+GitHub için rapor oluştur

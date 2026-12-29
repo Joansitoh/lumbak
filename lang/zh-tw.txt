@@ -3610,9 +3610,6 @@ They come out of the bar for a few seconds.
 Over full-screen apps too
 也顯示在全螢幕應用程式上方
 
-With this look, new ones come as Windows' own banners.
-此樣式下，新通知會以 Windows 原生橫幅顯示。
-
 Where they are
 存放位置
 
@@ -5157,3 +5154,27 @@ With several apps playing, turn the wheel over it or click a dot to go to anothe
 
 lumbak speaks seventeen languages
 lumbak 會說十七種語言
+
+This look always hides them: it has its own.
+此樣式一律隱藏它們：它有自己的通知。
+
+Performance mode
+效能模式
+
+Short, simple animations: panels fade in, and nothing moves by itself.
+簡短的動畫：面板淡入顯示，沒有東西會自己移動。
+
+Saved. Drag it onto the page that opened.
+已儲存。請將它拖到開啟的頁面上。
+
+What failed, your PC and your options, in a file you can read. You send it.
+將故障、你的電腦和選項寫入一個可閱讀的檔案。由你自己傳送。
+
+Create a report
+建立報告
+
+If something fails
+如果發生問題
+
+Create a report for GitHub
+為 GitHub 建立報告

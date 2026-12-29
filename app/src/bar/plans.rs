@@ -20,6 +20,8 @@ const LIMIT: [f32; 2] = [46.0, 56.0];
 /// Its logo, and from it to the name.
 const BRAND: f32 = 16.0;
 const NAME: f32 = 8.0;
+/// The highest it is before it goes in pages.
+const PAGE: f32 = 460.0;
 /// An amount's line; the pages' foot, and in it the buttons at each side of "1 / 3", as far from its middle.
 const SUM: f32 = 20.0;
 const FOOT: f32 = 26.0;
@@ -252,7 +254,8 @@ impl Bar {
             limits + self.px(CLOSER) + self.px(BREAK) + self.px(WHOSE) + if usage.fail.is_some() { self.px(WHOSE) + self.px(CLOSER) } else { 0.0 }
         };
         let tall: Vec<f32> = plans.iter().map(high).collect();
-        let room = self.tallest() - 2.0 * self.px(EDGE) - self.px(HEAD);
+        // (A panel as high as the screen is no longer looked at in one go.)
+        let room = self.tallest().min(self.px(PAGE)) - 2.0 * self.px(EDGE) - self.px(HEAD);
         // (Alone it is squeezed as far as it can be, as the load's is. And a block rolls.)
         if plans.len() < 2 || self.framed.is_some() || tall.iter().sum::<f32>() <= room {
             return (told_of::pages(&tall, f32::MAX), false);
@@ -427,6 +430,10 @@ mod tests {
         let four = bar.widget_wide(Widget::Ai);
         bar.plans(&painter, &of(14, None), &[], Some(NOW), NOW)?;
         assert!(one > 0.0 && four > 3.0 * one && bar.widget_wide(Widget::Ai) == four);
+        // (Four with much to say of each don't make a panel as tall as the screen.)
+        let much: Vec<_> = of(4, None).into_iter().map(|(ai, u)| (ai, Usage { limits: u.limits.iter().cycle().take(6).cloned().collect(), ..u })).collect();
+        bar.limits(&painter, &much, Some(NOW), NOW)?;
+        assert!(bar.pages > 1 && bar.panel_at(Panel::Widget(Widget::Ai)).h <= bar.px(PAGE) + 1.0);
         // Another number moves nothing.
         bar.limits(&painter, &of(14, None), Some(NOW), NOW)?;
         bar.open(Some(Panel::Widget(Widget::Ai)))?;

@@ -3610,9 +3610,6 @@ They come out of the bar for a few seconds.
 Over full-screen apps too
 Также поверх приложений в полноэкранном режиме
 
-With this look, new ones come as Windows' own banners.
-С этим видом новые приходят как баннеры Windows.
-
 Where they are
 Где они
 
@@ -5157,3 +5154,27 @@ With several apps playing, turn the wheel over it or click a dot to go to anothe
 
 lumbak speaks seventeen languages
 lumbak говорит на семнадцати языках
+
+This look always hides them: it has its own.
+Этот стиль всегда скрывает их: у него свои.
+
+Performance mode
+Режим производительности
+
+Short, simple animations: panels fade in, and nothing moves by itself.
+Короткие простые анимации: панели плавно появляются, и ничто не движется само.
+
+Saved. Drag it onto the page that opened.
+Сохранено. Перетащите его на открывшуюся страницу.
+
+What failed, your PC and your options, in a file you can read. You send it.
+Что не сработало, ваш ПК и параметры — в одном файле. Отправляете его вы.
+
+Create a report
+Создать отчёт
+
+If something fails
+Если что-то не работает
+
+Create a report for GitHub
+Создать отчёт для GitHub

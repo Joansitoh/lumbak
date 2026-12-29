@@ -4,10 +4,14 @@
 //! box to answer in, and what puts it away, with a ring around that empties as its time runs out. One that brings a code to
 //! sign in with shows that instead, big, and copies it.
 //!
+//! In the looks of Windows it is what each of them had: a glass of its own in the corner over the bar's end that comes from the
+//! side (10), at the top (8.1), or a white balloon over the signs (7 and Vista): `Toast`.
+//!
 //! Which one shows, and for how long, is `lumbak_core::pill`'s; the pieces are the panel's (`home::Pieces`), and the box is
 //! `reply.rs`'. From one notification to the next the card stays, and what is on it goes through what was.
 use super::home::{self, Key, Pieces, RAISED, Told};
 use super::reply::{self, Answer};
+use super::skin::Kind;
 use super::*;
 use lumbak_compose::{Level, Ring, leave_in, stay};
 use lumbak_core::pill::Notification;
@@ -47,9 +51,30 @@ const NEAR: f32 = 10.0;
 /// goes. In ms.
 const COMES: u32 = 260;
 const GOES: u32 = 370;
+/// Past the side of the screen, for its shadow.
+const SHADE: f32 = 24.0;
 /// Of those that take a call and turn it down. (And of a code that is copied, the first.)
 const GOOD: Color = Color { A: 255, R: 24, G: 134, B: 75 };
 const BAD: Color = Color { A: 255, R: 205, G: 47, B: 47 };
+
+/// The card of a flat look (docs/WINDOWS10.md, docs/WINDOWS81.md and docs/WINDOWS7.md).
+struct Toast {
+    kind: Kind,
+    wide: f32,
+    /// From the sides of the screen to it.
+    air: f32,
+    /// At the top of the screen, and not over the bar.
+    top: bool,
+    /// Its title's, and the rest's.
+    title: Color,
+    ink: Color,
+    /// Its tail, if it has one: how high.
+    tail: f32,
+}
+
+const TOAST10: Toast = Toast { kind: Kind::Side, wide: 364.0, air: 12.0, top: false, title: WHITE, ink: WHITE, tail: 0.0 };
+const TOAST81: Toast = Toast { kind: Kind::Note, wide: 390.0, air: 20.0, top: true, title: WHITE, ink: WHITE, tail: 0.0 };
+const BALLOON: Toast = Toast { kind: Kind::Name, wide: 320.0, air: 12.0, top: false, title: Color { A: 255, R: 0, G: 0x33, B: 0x99 }, ink: Color { A: 255, R: 0x22, G: 0x22, B: 0x22 }, tail: 18.0 };
 
 /// What there is to show.
 pub struct Notice<'a> {
@@ -80,6 +105,8 @@ pub(super) struct Card {
     code: Option<String>,
     copied: Option<String>,
     green: Vec<Surface>,
+    /// A balloon's tail.
+    tail: Option<Surface>,
     /// What is on it: this, with so many more and what it carries; and whether its sender's icon was there.
     said: Option<(Notification, usize, Extra, bool)>,
 }
@@ -120,7 +147,62 @@ impl Bar {
     /// A notification that comes now has a card on this bar. With anything of the bar's open, or a pill in the hand, the pill tells of it as it can,
     /// and over a full-screen app only if the options say so.
     fn notices(&self) -> bool {
-        !self.flat() && self.open.is_none() && self.held_part().is_none() && (!self.taken() || self.chosen.notices_full_screen)
+        self.open.is_none() && self.held_part().is_none() && (!self.taken() || self.chosen.notices_full_screen)
+    }
+
+    fn toast(&self) -> Option<&'static Toast> {
+        Some(match self.skin()? {
+            skin if skin.aero() => &BALLOON,
+            skin if skin.look == lumbak_core::settings::Look::Windows81 => &TOAST81,
+            _ => &TOAST10,
+        })
+    }
+
+    /// How wide a card is.
+    fn notice_wide(&self) -> f32 {
+        self.px(self.toast().map_or(WIDE, |t| t.wide))
+    }
+
+    /// Where that one of a flat look is.
+    fn toast_at(&self, toast: &Toast, (w, h): (f32, f32)) -> Shape {
+        let (air, r) = (self.px(toast.air), self.curve(toast.kind));
+        let at = if toast.top {
+            let ((long, _), high, edge) = (self.screen.size(), self.px(self.high()), self.screen.edge);
+            let (side, over) = (if edge == Edge::Right { high } else { 0.0 }, if edge == Edge::Top { high } else { 0.0 });
+            Shape { x: long - side - w, y: over + air, w, h, r }
+        } else {
+            self.on_foot(self.ten_foot() - self.px(toast.tail).max(air), f32::MAX, (w, h), air)
+        };
+        Shape { r, ..at }
+    }
+
+    /// The same box past the side of the screen it is by: where it comes from and goes to. (A balloon stays where it is.)
+    fn past_side(&self, toast: &Toast, at: Shape) -> Shape {
+        let (long, _) = self.screen.size();
+        match at.x + at.w / 2.0 > long / 2.0 {
+            _ if toast.tail > 0.0 => at,
+            true => Shape { x: long + self.px(SHADE), ..at },
+            false => Shape { x: -at.w - self.px(SHADE), ..at },
+        }
+    }
+
+    /// The balloon's tail, down to the sign it is about, if the bar is under it.
+    fn tail(&self, painter: &Painter, toast: &Toast, at: Shape) -> Result<Option<Surface>> {
+        if toast.tail == 0.0 || self.out() || self.screen.edge != Edge::Bottom {
+            return Ok(None);
+        }
+        let side = self.px(toast.tail);
+        let tail = Surface::new(painter, side as u32, side as u32 + 1)?;
+        // (Its line, and inside what the balloon is of at its foot, over the balloon's own line.)
+        tail.paint(|dc| {
+            logo(dc, "M0 0H24V24z", (0.0, 0.0), side, Color { A: 255, R: 0x76, G: 0x76, B: 0x76 })?;
+            logo(dc, "M1.9 0H22.6V21.2z", (0.0, 0.0), side, Color { A: 255, R: 0xE4, G: 0xE5, B: 0xF0 })
+        })?;
+        let x = (self.middle(Hit::Notes) - side).clamp(at.x + side, at.x + at.w - 2.0 * side);
+        tail.place(x.round(), at.y + at.h - self.px(1.0))?;
+        self.screen.over(tail.visual())?;
+        tail.enter_after(0, 0.0, 0.0)?;
+        Ok(Some(tail))
     }
 
     /// Have the icon of that sender before anything of it comes: a card that is there would change it under one's eyes.
@@ -174,6 +256,9 @@ impl Bar {
     /// Where the card is.
     pub(super) fn notice_at(&self) -> Option<Shape> {
         let size = self.notice_size()?;
+        if let Some(toast) = self.toast() {
+            return Some(self.toast_at(toast, size));
+        }
         let row = self.shapes();
         let pill = row[Part::Pill as usize];
         if !self.apart() {
@@ -227,7 +312,7 @@ impl Bar {
         let halves = if many >= 6 && many.is_multiple_of(2) { middle - gap } else { 0.0 };
         let w = ((room - halves + gap) / many as f32 - gap).floor().min(self.px(DIGIT.0));
         let at = |n: usize| edge + n as f32 * (w + gap) + if n * 2 >= many { halves } else { 0.0 };
-        (0..many).map(|n| Shape { x: at(n), y: edge, w, h: self.px(DIGIT.1), r: self.corner(w / 2.0) }).collect()
+        (0..many).map(|n| Shape { x: at(n), y: edge, w, h: self.px(DIGIT.1), r: if self.flat() { 0.0 } else { self.corner(w / 2.0) } }).collect()
     }
 
     /// The pill grows into the card of that notification; or, if one is there, what is on it changes; or, with none, it
@@ -268,7 +353,9 @@ impl Bar {
 
         let none = Extra::default();
         let (id, extra) = (n.note.id, n.extra.unwrap_or(&none));
-        let (edge, wide, cross) = (px(EDGE), px(WIDE), px(CROSS));
+        let (edge, wide, cross) = (px(EDGE), self.notice_wide(), px(CROSS));
+        let toast = self.toast();
+        let round = |whole: f32| if toast.is_some() { 0.0 } else { self.corner(whole) };
         let (side, beside) = if code.is_some() { (px(SMALL), px(NEAR)) } else { (px(SENDER), px(BESIDE)) };
         let left = edge + side + beside;
         // What copies a code is as wide as it is once it has: the key doesn't jump.
@@ -286,7 +373,10 @@ impl Bar {
             0 => String::new(),
             many => crate::say(format!("{many} more"), format!("{many} más")),
         };
-        let (face, dim, plain) = (&self.face, &self.dim, self.dim.tinted(WHITE));
+        // (On a white balloon, dark.)
+        let ink = toast.map_or(WHITE, |t| t.ink);
+        let (face, dim, plain) = (&toast.map_or(self.face.clone(), |t| self.face.tinted(t.title)), &toast.map_or(self.dim.clone(), |t| self.dim.tinted(Color { A: 200, ..t.ink })), self.dim.tinted(ink));
+        let (glyph, raised) = (self.glyph.tinted(ink), Color { A: RAISED.A, ..ink });
         let small = &card.small;
         let line = |text: &Text| -> Result<f32> { Ok(text.measure("0")?.1 - px(CLOSER)) };
         let (nh, th) = (if name.is_empty() && more.is_empty() { 0.0 } else { line(small)? }, line(face)?);
@@ -296,7 +386,7 @@ impl Bar {
         let block = if code.is_some() { px(DIGIT.1) } else { words.max(side) };
         let foot = edge + block + px(UNDER);
         let top = if code.is_some() { foot + ((px(HIGH) - words) / 2.0).round() } else { edge + ((block - words) / 2.0).round() };
-        let rows = reply::Rows { high: px(HIGH), step: px(STEP), gap: px(GAP), round: self.corner(px(HIGH / 2.0)), loose: false };
+        let rows = reply::Rows { high: px(HIGH), step: px(STEP), gap: px(GAP), round: round(px(HIGH / 2.0)), loose: false };
         // (With a code there is one row, which isn't its own: those are in the panel, as all it says.)
         let many = if code.is_some() { 1 } else { reply::rows(extra) };
         let high = if many == 0 { edge + block + edge } else { foot + px(STEP) * many as f32 - px(STEP - HIGH) + edge };
@@ -313,7 +403,7 @@ impl Bar {
         told.show(Key::Note(id, kind), (0.0, 0.0), (wide, high), reply::says(extra), &mut |dc, spots| {
             spots.push((Shape { x: 0.0, y: 0.0, w: wide, h: high, r: 0.0 }, Spot::Note(id)));
             for (n, at) in digits.iter().enumerate() {
-                fill(dc, *at, RAISED)?;
+                fill(dc, *at, raised)?;
                 digit(dc, n, *at)?;
             }
             if code.is_some() {
@@ -328,19 +418,19 @@ impl Bar {
                     _ => {}
                 }
             }
-            reply::paint(dc, extra, &parts, &plain, RAISED, None)?;
+            reply::paint(dc, extra, &parts, &plain, raised, None)?;
             spots.extend(parts);
             Ok(())
         })?;
         told.show(Key::Face(n.note.sender.clone()), (edge, if code.is_some() { foot } else { edge }), (side, side), format!("{side} {}", icon.is_some()), &mut |dc, _| {
-            let at = Shape { x: 0.0, y: 0.0, w: side, h: side, r: self.corner((side * CURVE / SENDER).round()) };
+            let at = Shape { x: 0.0, y: 0.0, w: side, h: side, r: round((side * CURVE / SENDER).round()) };
             match icon {
                 Some(p) => lumbak_compose::cover(dc, &p.bgra, (p.w, p.h), at),
                 // Whoever sent it has no picture anywhere: a bell, as Windows puts its own.
                 None => {
-                    fill(dc, at, RAISED)?;
-                    let (w, h) = self.glyph.measure("\u{EA8F}")?;
-                    self.glyph.draw(dc, "\u{EA8F}", ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX)
+                    fill(dc, at, raised)?;
+                    let (w, h) = glyph.measure("\u{EA8F}")?;
+                    glyph.draw(dc, "\u{EA8F}", ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX)
                 }
             }
         })?;
@@ -366,12 +456,12 @@ impl Bar {
             let glyph = &card.cross;
             let (w, h) = glyph.measure(what)?;
             glyph.draw(dc, what, ((cross - w) / 2.0).round(), ((cross - h) / 2.0).round(), f32::MAX)?;
-            spots.push((Shape { x: 0.0, y: 0.0, w: cross, h: cross, r: self.corner(cross / 2.0) }, Spot::Dismiss(id)));
+            spots.push((Shape { x: 0.0, y: 0.0, w: cross, h: cross, r: round(cross / 2.0) }, Spot::Dismiss(id)));
             Ok(())
         })?;
         if code.is_some() {
             told.show(Key::Copy(id, copied), (wide - edge - key, foot), (key, px(HIGH)), String::new(), &mut |dc, spots| {
-                let at = Shape { x: 0.0, y: 0.0, w: key, h: px(HIGH), r: self.corner(px(HIGH / 2.0)) };
+                let at = Shape { x: 0.0, y: 0.0, w: key, h: px(HIGH), r: round(px(HIGH / 2.0)) };
                 let accent = self.accent(false);
                 let (ground, ink, says) = if copied { (GOOD, WHITE, done) } else { (accent, accent::ink(accent, accent::WORDS), copy) };
                 fill(dc, at, ground)?;
@@ -403,12 +493,13 @@ impl Bar {
             }
         }
         for part in &mut parts {
-            if part.new && part.key == Key::Cross {
+            // (Windows' own had no ring around it.)
+            if part.new && part.key == Key::Cross && toast.is_none() {
                 part.piece.surface.visual().Children()?.InsertAtTop(card.ring.visual())?;
             }
             // Over the words, once painted, the box to answer in.
             if let (None, Some(reply), Some((at, _))) = (&part.answer, &extra.reply, part.spots.iter().find(|s| matches!(s.1, Spot::Answer(_)))) {
-                part.answer = Some(Answer::new(painter, &part.piece.surface, *at, &reply.hint, (&plain, &self.glyph), scale, None)?);
+                part.answer = Some(Answer::new(painter, &part.piece.surface, *at, &reply.hint, (&plain, &glyph), scale, None)?);
             }
         }
         card.spots = home::spots_of(&parts);
@@ -465,6 +556,9 @@ impl Bar {
             if !self.apart() {
                 leave(self.faces[0].visual())?;
             }
+            if let Some(toast) = toast {
+                self.toast_comes(painter, toast)?;
+            }
             self.screen.keep_over();
             self.lay()?;
             return self.stage();
@@ -497,10 +591,22 @@ impl Bar {
         self.keep_draft(painter, |there| there == id)
     }
 
+    /// The one that has just been made is on its way: `lay` brings it.
+    fn toast_comes(&mut self, painter: &Painter, toast: &Toast) -> Result<()> {
+        let Some(at) = self.notice_at() else { return Ok(()) };
+        let tail = self.tail(painter, toast, at)?;
+        let from = self.past_side(toast, at);
+        let Some(card) = &mut self.notice else { return Ok(()) };
+        card.tail = tail;
+        card.glass.as_ref().map_or(Ok(()), |glass| glass.be(from).and_then(|()| glass.appear()))
+    }
+
     /// With nothing on it, as big as the pill: it grows from there.
     fn new_card(&self, painter: &Painter) -> Result<Card> {
-        let pieces = Pieces::of(painter, self.px(WIDE))?;
+        let pieces = Pieces::of(painter, self.notice_wide())?;
+        let toast = self.toast();
         let glass = match &self.base {
+            _ if let (Some(toast), Some(f)) = (toast, &self.flat) => Some(f.dye().glass(&f.ground, &self.screen, self.ground(), toast.kind)?),
             Some(b) => {
                 let glass = b.ground.another_new(&self.screen, self.shapes()[Part::Pill as usize], TINT)?;
                 glass.look(&self.screen, self.look)?;
@@ -512,9 +618,11 @@ impl Bar {
         pieces.stand.on(glass.as_ref().unwrap_or(&self.pill))?;
         let level = Level::new(painter)?;
         let ring = Ring::new(painter, &level, self.px(CROSS), self.px(THICK), Color { A: 225, ..WHITE }.into(), Color { A: 40, ..WHITE }.into())?;
-        let (small, cross) = (Text::new(painter, self.px(LITTLE), 400, Color { A: 150, ..WHITE })?, Text::glyphs(painter, self.px(SIGN), WHITE)?);
-        let big = Text::new(painter, self.px(BIG), 600, WHITE)?;
-        Ok(Card { pieces, spots: Vec::new(), glass, level, ring, small, cross, big, until: None, code: None, copied: None, green: Vec::new(), said: None })
+        let ink = toast.map_or(WHITE, |t| t.ink);
+        let (small, cross) = (Text::new(painter, self.px(LITTLE), 400, Color { A: 150, ..ink })?, Text::glyphs(painter, self.px(SIGN), ink)?);
+        let big = Text::new(painter, self.px(BIG), 600, ink)?;
+        pieces.lit_by(Color { A: 22, ..ink })?;
+        Ok(Card { pieces, spots: Vec::new(), glass, level, ring, small, cross, big, until: None, code: None, copied: None, green: Vec::new(), tail: None, said: None })
     }
 
     /// The pill says that notification in its line, or is about to: where the picture, the title and the text are there, on a card's
@@ -536,6 +644,14 @@ impl Bar {
         let Some(mut card) = self.notice.take() else { return Ok(()) };
         if self.draft.take().is_some() {
             self.start_caret(true)?;
+        }
+        if let (Some(toast), Some(glass)) = (self.toast(), &card.glass) {
+            glass.go(self.past_side(toast, glass.to()))?;
+            glass.fade(0.0)?;
+            card.tail.as_ref().map_or(Ok(()), Surface::leave)?;
+            self.away.alone = false;
+            self.bin(card);
+            return self.lay();
         }
         // By itself, it goes back past the edge as it is.
         if std::mem::take(&mut self.away.alone) && self.out() {
@@ -640,6 +756,37 @@ mod tests {
 
     fn goes(t: &mut Seen) -> Result<()> {
         t.bar.notice(&t.painter, None, &mut t.icons)
+    }
+
+    /// In the looks of older Windows it comes as theirs did: whole on the screen on every edge, clear of the bar, what is on it
+    /// answers where it is, and nothing is left of it after.
+    #[test]
+    fn older_windows_have_their_own() -> Result<()> {
+        for look in [Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
+            for (edge, scale) in Edge::ALL.into_iter().zip([1.0, 1.25, 1.5, 1.0]) {
+                let mut t = seen(look, edge, scale)?;
+                let shut = t.bar.shapes();
+                let carries = carries(&[("Mark as read", Tone::Plain), ("Later", Tone::Plain)], true);
+                comes(&mut t, &note(1, "Somebody", LONG), Some(&carries), 0)?;
+                let at = t.bar.notice_at().unwrap();
+                assert!(at.x >= 0.0 && at.y >= 0.0 && at.x + at.w <= SIZE.0 as f32 && at.y + at.h <= SIZE.1 as f32, "{look:?} {edge:?} {at:?}");
+                assert!(t.bar.shapes() == shut, "{look:?} {edge:?}: the bar moved");
+                for spot in [Spot::Dismiss(1), Spot::Act(1, 1), Spot::Send(1), Spot::Answer(1), Spot::Note(1)] {
+                    let Some(&(s, _)) = t.bar.notice.as_ref().unwrap().spots.iter().find(|s| s.1 == spot) else {
+                        assert!(spot == Spot::Note(1), "{look:?} {edge:?} {spot:?}");
+                        continue;
+                    };
+                    assert!(t.bar.beneath(at.x + s.x + 3.0 * scale, at.y + s.y + s.h / 2.0) == Some(Hit::Home(spot)), "{look:?} {edge:?} {spot:?}");
+                }
+                looked_at(&t, &format!("notice-{look:?}-{edge:?}"))?;
+                // Another in its place, and a call, and none.
+                comes(&mut t, &note(2, "Somebody else", "Short"), None, 1)?;
+                looked_at(&t, &format!("notice-{look:?}-{edge:?}-short"))?;
+                goes(&mut t)?;
+                assert!(t.bar.notice_at().is_none() && t.bar.shapes() == shut && t.bar.beneath(at.x + at.w / 2.0, at.y + at.h / 2.0) != Some(Hit::Home(Spot::Note(1))), "{look:?} {edge:?}");
+            }
+        }
+        Ok(())
     }
 
     /// On every edge, in both looks and at any scale it is whole on the screen, its foot stays in the row's line (or it

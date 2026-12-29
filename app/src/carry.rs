@@ -3,7 +3,7 @@
 use super::*;
 use lumbak_core::carry as rules;
 use lumbak_core::store;
-use lumbak_platform::pick;
+use lumbak_platform::{pc, pick};
 use std::cell::{Cell, RefCell};
 use std::io::Read;
 use std::path::Path;
@@ -17,6 +17,8 @@ pub enum Ask {
     Back,
     /// What is pinned to Windows' taskbar (`bar_pins`).
     Pins,
+    /// What to tell those who make lumbak of a fault (`lumbak_core::report`).
+    Report,
 }
 
 /// How the last thing asked for went.
@@ -30,11 +32,14 @@ pub enum Told {
     /// The file is of something else.
     NotOurs,
     Back,
+    Reported,
+    NotReported,
 }
 
 /// What comes to the loop from the thread.
 enum Came {
     Kept(bool),
+    Reported(bool),
     /// A file, if it could be read. (Nothing of it is known yet.)
     File(Option<String>),
     Back(String),
@@ -75,6 +80,15 @@ pub fn hints() -> [&'static str; 2] {
         _ => say("It replaces what you have now. You can undo it.", "Sustituye a lo que tienes ahora. Se puede deshacer."),
     };
     [out, brought]
+}
+
+/// What the report's row says under its name.
+pub fn report_hint() -> &'static str {
+    match TOLD.get() {
+        Told::Reported => say("Saved. Drag it onto the page that opened.", "Guardado. Arrástralo a la página que se ha abierto."),
+        Told::NotReported => say("It couldn't be saved there. Try another folder.", "No se ha podido guardar ahí. Prueba en otra carpeta."),
+        _ => say("What failed, your PC and your options, in a file you can read. You send it.", "Lo que ha fallado, tu PC y tus opciones, en un archivo que puedes leer. Lo envías tú."),
+    }
 }
 
 #[cfg(test)]
@@ -119,6 +133,47 @@ pub fn press(ask: Ask, owner: HWND, chosen: &Settings, pins: &State, made_up: Op
     });
 }
 
+/// Where a fault is told of.
+const ISSUES: &str = "https://github.com/Joansitoh/lumbak/issues/new";
+
+/// The report's button was clicked, in the window `owner`: a file where the user says, and then that file in its folder beside the
+/// page where a fault is told of. Nothing is sent: the user reads it, and takes it there or not. The logs are in `data`. A trial
+/// asks nobody nor opens anything: the file is `made_up`.
+pub fn report(owner: HWND, chosen: &Settings, data: &Path, made_up: Option<PathBuf>) {
+    if ASKING.swap(true, Relaxed) {
+        return;
+    }
+    fresh();
+    let (owner, chosen, data, used) = (owner.0 as isize, chosen.clone(), data.to_path_buf(), crate::own::look());
+    std::thread::spawn(move || {
+        let trial = made_up.is_some();
+        let path = made_up.map(|path| path.to_string_lossy().into_owned());
+        let path = path.or_else(|| pick::save(owner, say("Create a report", "Crear un informe"), (say("Text", "Texto"), "*.txt"), "lumbak-report.txt"));
+        ASKING.store(false, Relaxed);
+        let Some(path) = path else { return };
+        let (version, windows) = (crate::update::said_version(), pc::windows());
+        let mb = |bytes: u64| bytes / (1 << 20);
+        let about = [
+            ("lumbak", version.clone()),
+            ("Windows", windows.clone()),
+            ("Graphics", pc::cards()),
+            ("Monitors", pc::monitors()),
+            ("Processors", lumbak_platform::own::processors().to_string()),
+            ("Used by lumbak", format!("{:.0} s of processor, {} MB now, {} MB at most", used.used.as_secs_f32(), mb(used.memory), mb(used.peak))),
+        ];
+        // (A log may end in the middle of a letter, if it fell there.)
+        let log = |name: &str| std::fs::read(data.join(name)).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default();
+        let logs = [("Log of this run", log("last.log")), ("Log of the run before", log("before.log"))];
+        let done = store::replace(Path::new(&path), lumbak_core::report::text(&about, &chosen, &logs, &home()).as_bytes()).is_ok();
+        if done && !trial {
+            let body = format!("**What happens**\n\n\n**What you were doing**\n\n\n**Report**\n<!-- Drag lumbak-report.txt here -->\n\n\nlumbak {version}, Windows {windows}\n");
+            lumbak_platform::programs::show_file(&path);
+            lumbak_platform::wins::launch(&lumbak_core::report::issue(ISSUES, &body));
+        }
+        came(Came::Reported(done));
+    });
+}
+
 /// What is in it, and no more than a configuration can have. (What isn't text is of no use to anybody: it won't be one.)
 fn read(path: &Path) -> std::io::Result<String> {
     let mut bytes = Vec::new();
@@ -134,6 +189,10 @@ pub fn bring(chosen: &Settings, pins: &mut State, keep: Option<&Path>) -> Option
         let (text, back) = match what {
             Came::Kept(done) => {
                 TOLD.set(if done { Told::Kept } else { Told::NotKept });
+                continue;
+            }
+            Came::Reported(done) => {
+                TOLD.set(if done { Told::Reported } else { Told::NotReported });
                 continue;
             }
             Came::File(None) => {

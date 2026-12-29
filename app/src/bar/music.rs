@@ -114,9 +114,14 @@ impl Music {
 }
 
 impl Bar {
+    /// The waves are there. (They never rest while it plays: not where things are to move lightly.)
+    fn waves(&self) -> bool {
+        self.chosen.pill_waves && !self.chosen.light_motion
+    }
+
     /// The waves are there to be seen moving: the loop has the sound listened to while a bar's are.
     pub fn sounding(&self) -> bool {
-        self.music.stage == Stage::Playing && self.chosen.pill_waves && !self.out()
+        self.music.stage == Stage::Playing && self.waves() && !self.out()
     }
 
     /// The face's words, with room for the picture before them and the waves after.
@@ -181,7 +186,7 @@ impl Bar {
     /// How wide the pill is with its words in that room.
     fn track_wide(&self, room: f32) -> f32 {
         if self.stands() {
-            let waves = if self.chosen.pill_waves { self.px(UNDER) + self.music.waves.size().1 + self.px(FOOT) } else { self.px(EDGE) };
+            let waves = if self.waves() { self.px(UNDER) + self.music.waves.size().1 + self.px(FOOT) } else { self.px(EDGE) };
             return self.px(EDGE) + self.px(SIDE) + waves;
         }
         self.px(EDGE) + self.px(SIDE) + self.px(NEXT) + room + self.after()
@@ -189,7 +194,7 @@ impl Bar {
 
     /// From the words to the pill's end. (Without the waves they end it, with the air the picture has at the other end.)
     fn after(&self) -> f32 {
-        if self.chosen.pill_waves { self.px(BEFORE) + self.music.waves.size().0 + self.px(AFTER) } else { self.px(EDGE + 5.0) }
+        if self.waves() { self.px(BEFORE) + self.music.waves.size().0 + self.px(AFTER) } else { self.px(EDGE + 5.0) }
     }
 
     /// How wide the pill is with nothing given up, and how much of that its words could give.
@@ -236,7 +241,7 @@ impl Bar {
     /// The pointer is on the pill, or not: on it, the player's buttons take the place of the waves and of the artist. (Where
     /// they have the room of one, at a side, they are only in the panel.)
     pub(super) fn over(&mut self, on: bool) -> Result<()> {
-        let on = on && !self.stands() && self.chosen.pill_waves && self.music.stage != Stage::Out;
+        let on = on && !self.stands() && self.waves() && self.music.stage != Stage::Out;
         if on == std::mem::replace(&mut self.music.over, on) {
             return Ok(());
         }
@@ -310,7 +315,7 @@ impl Bar {
             let lean = self.lean();
             let places = [(&music.left, lean + self.px(EDGE) - wide / 2.0), (&music.right, lean + wide / 2.0 - after - self.pair(music.waves.size()).0)];
             // (Waves that an option hides fade where they are: with the pill's new end they would go over the words.)
-            let shown = if self.chosen.pill_waves || was == Stage::Out { 2 } else { 1 };
+            let shown = if self.waves() || was == Stage::Out { 2 } else { 1 };
             for (pin, x) in places.into_iter().take(shown) {
                 if was == Stage::Out { pin.put(x)? } else { pin.go(x, self.pill.swing())? }
             }
@@ -333,7 +338,7 @@ impl Bar {
             Stage::Out => music.waves.fade(0.0, 80),
             // (The buttons are in their place.)
             _ if music.over => Ok(()),
-            _ if !self.chosen.pill_waves => music.waves.fade(0.0, 180),
+            _ if !self.waves() => music.waves.fade(0.0, 180),
             Stage::Paused => music.waves.fade(PAUSED, 300),
             Stage::Playing => music.waves.fade(1.0, 300),
         }

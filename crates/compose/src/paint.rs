@@ -263,6 +263,9 @@ impl Surface {
 
     /// A short spring from below. The delay and all the motion belong to the compositor.
     pub fn rise_after(&self, wait: u32, by: f32) -> Result<()> {
+        if crate::light() {
+            return self.enter_after(0, 0.0, by);
+        }
         self.appear(i64::from(wait) * 10_000)?;
         let comp = self.visual.Compositor()?;
         let way = comp.CreateScalarKeyFrameAnimation()?;
@@ -314,13 +317,14 @@ impl Surface {
     }
 
     fn appear(&self, wait: i64) -> Result<()> {
+        let (wait, lasts) = if crate::light() { (wait / 3, 1_000_000) } else { (wait, 1_800_000) };
         let comp = self.visual.Compositor()?;
         let fade = comp.CreateScalarKeyFrameAnimation()?;
         fade.InsertKeyFrame(0.0, 0.0)?;
         fade.InsertKeyFrame(1.0, 1.0)?;
         fade.SetDelayTime(TimeSpan { Duration: wait })?;
         fade.SetDelayBehavior(AnimationDelayBehavior::SetInitialValueBeforeDelay)?;
-        fade.SetDuration(TimeSpan { Duration: 1_800_000 })?;
+        fade.SetDuration(TimeSpan { Duration: lasts })?;
         self.visual.StartAnimation(h!("Opacity"), &fade)
     }
 
@@ -397,6 +401,7 @@ impl Surface {
     }
 
     fn travel(&self, from: Option<(f32, f32)>, to: (f32, f32), wait: i64, ticks: i64, ease: [Vector2; 2]) -> Result<()> {
+        let (wait, ticks) = if crate::light() { (wait / 3, ticks / 2) } else { (wait, ticks) };
         let comp = self.visual.Compositor()?;
         let (w, h) = self.size.get();
         let anchor = |(dx, dy): (f32, f32)| Vector2 { X: -dx / w as f32, Y: -dy / h as f32 };
@@ -631,6 +636,12 @@ pub fn arrive(visual: &SpriteVisual) -> Result<()> {
     let fade = comp.CreateScalarKeyFrameAnimation()?;
     fade.InsertKeyFrame(0.0, 0.0)?;
     fade.InsertKeyFrame(1.0, 1.0)?;
+    if crate::light() {
+        // (With its glass, which is there whole: `Glass::turn`. It may have been left smaller.)
+        fade.SetDuration(TimeSpan { Duration: 800_000 })?;
+        visual.SetScale(Vector3 { X: 1.0, Y: 1.0, Z: 1.0 })?;
+        return visual.StartAnimation(h!("Opacity"), &fade);
+    }
     fade.SetDelayTime(TimeSpan { Duration: 400_000 })?;
     fade.SetDelayBehavior(AnimationDelayBehavior::SetInitialValueBeforeDelay)?;
     fade.SetDuration(TimeSpan { Duration: 1_500_000 })?;
