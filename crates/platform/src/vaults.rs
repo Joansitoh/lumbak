@@ -9,7 +9,7 @@ use lumbak_core::vault::{Fail, wipe};
 
 /// Asked of its server over HTTPS, with its certificate looked at and no redirect followed: the status and what it says. Blocks: on a worker thread.
 pub fn carry(_: &Real, what: &Request) -> Result<(u32, Raw), Fail> {
-    http::said(what.url(), &what.headers(), what.body(), what.most, what.within).map_err(|why| match why {
+    http::said(what.verb().name(), what.url(), &what.headers(), what.body(), what.most, what.within).map_err(|why| match why {
         http::Fail::Unreachable => Fail::Offline,
         http::Fail::Wrong => Fail::Address,
         http::Fail::TooBig | http::Fail::Answer(_) => Fail::Changed,

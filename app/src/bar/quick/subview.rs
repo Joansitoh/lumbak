@@ -454,7 +454,7 @@ impl Bar {
             Aside::Nothing if tile == Tile::Vault => {
                 head.name = self.quick.vault.title();
                 self.vault_over(painter, &mut laying)?;
-                self.vault_foot(&mut laying, body.long)?;
+                self.vault_foot(painter, &mut laying, body.long)?;
                 let (mut end, pin) = (end, vault::Act::Free(!self.floats()));
                 if self.quick.vault.pins() {
                     end = arrow + px(vault::KEYS);

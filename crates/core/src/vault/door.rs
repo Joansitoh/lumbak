@@ -1,11 +1,13 @@
 //! Bitwarden's door: **all that is ever asked of its servers**, and what each answer means. `docs/PASSWORDS.md` tells what is sent, and where.
 //!
 //! The list is [`Want`] and there is no other: a [`Request`] can only be made here, out of one of them and a [`Server`], so nothing in lumbak can
-//! send anything of a vault to an address of its own. None of them changes anything in the vault.
+//! send anything of a vault to an address of its own. Only [`Want::Write`] changes anything in the vault, and **none deletes an item for good**.
 use super::bitwarden::{Kdf, salt};
 use super::ciphers::Raw;
-use super::{Fail, Secret, Server, Step, wipe};
+use super::write::{Sent, Write};
+use super::{Fail, Id, Secret, Server, Step, wipe};
 use crate::json::Json;
+use std::borrow::Cow;
 use std::time::Duration;
 
 /// What the server demands to be told of who asks: it knows its own programs only, and answers no other. Lumbak borrows the name of the one that is meant to be run by
@@ -22,6 +24,8 @@ const DEVICE_NAME: &str = "lumbak";
 /// What an answer may have, at most. (The copy on the PC has 64 MB for all of it.)
 const SMALL: usize = 64 << 10;
 const WHOLE: usize = 60 << 20;
+/// One item. (Its notes and its fields come twice.)
+const ITEM: usize = 4 << 20;
 /// No token, code or key is longer.
 const LONG: usize = 16 << 10;
 
@@ -44,10 +48,35 @@ pub enum Want<'a> {
     Revision { access: &'a Secret },
     /// The vault, sealed as it is.
     Sync { access: &'a Secret },
+    /// One item, sealed as it is.
+    Item { access: &'a Secret, id: &'a Id },
+    /// What the user asked to be changed, with what [`Opened::sent`](super::item::Opened::sent) made of it.
+    Write { access: &'a Secret, write: &'a Write, sent: &'a Sent },
+}
+
+/// What is done at an address. **It is as much a part of it as the path**: a `Post` where a `Put` goes deletes for good what was to go to the trash.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verb {
+    Get,
+    Post,
+    Put,
+    Delete,
+}
+
+impl Verb {
+    pub fn name(self) -> &'static str {
+        match self {
+            Verb::Get => "GET",
+            Verb::Post => "POST",
+            Verb::Put => "PUT",
+            Verb::Delete => "DELETE",
+        }
+    }
 }
 
 /// One of them, ready to go. (With no way to make another nor to change it, and no `Debug`.)
 pub struct Request {
+    verb: Verb,
     url: String,
     bearer: Option<Secret>,
     body: Option<(&'static str, Secret)>,
@@ -59,14 +88,16 @@ impl Want<'_> {
     /// [`Fail::Address`]: that isn't a server, or that isn't an email.
     pub fn of(&self, server: &Server) -> Result<Request, Fail> {
         const FORM: &str = "application/x-www-form-urlencoded; charset=utf-8";
+        const JSON: &str = "application/json; charset=utf-8";
         const TOKEN: &str = "/connect/token";
+        let at = |list: &str, id: &Id, what: &str| Cow::Owned([list, id.text(), what].concat());
         let device = |id| [("deviceType", DEVICE_TYPE), ("deviceIdentifier", id), ("deviceName", DEVICE_NAME)];
-        let (path, body) = match *self {
+        let (path, body): (Cow<str>, _) = match *self {
             Want::Prelogin { email, old } => {
                 let email = address(email)?;
                 // (It has nothing in it that would end the text it goes in: it was looked at.)
                 let body = Secret::new(["{\"email\":\"", email.text(), "\"}"].concat());
-                (if old { "/accounts/prelogin" } else { "/accounts/prelogin/password" }, Some(("application/json; charset=utf-8", body)))
+                (if old { "/accounts/prelogin" } else { "/accounts/prelogin/password" }.into(), Some((JSON, body)))
             }
             Want::Password { email, hash, device: id, second } => {
                 let email = address(email)?;
@@ -88,7 +119,7 @@ impl Want<'_> {
                         None => all.push(("NewDeviceOtp", code.text())),
                     }
                 }
-                (TOKEN, Some((FORM, form(&all))))
+                (TOKEN.into(), Some((FORM, form(&all))))
             }
             Want::ApiKey { id, secret, device: this } => {
                 // (An organisation has one too, that is for something else.)
@@ -97,14 +128,32 @@ impl Want<'_> {
                 }
                 let mut all = vec![("grant_type", "client_credentials"), ("client_id", id.text()), ("client_secret", secret.text()), ("scope", "api")];
                 all.extend(device(this));
-                (TOKEN, Some((FORM, form(&all))))
+                (TOKEN.into(), Some((FORM, form(&all))))
             }
-            Want::Refresh { token } => (TOKEN, Some((FORM, form(&[("grant_type", "refresh_token"), ("client_id", CLIENT), ("refresh_token", token.text())])))),
-            Want::Revision { .. } => ("/accounts/revision-date", None),
-            Want::Sync { .. } => ("/sync?excludeDomains=true", None),
+            Want::Refresh { token } => (TOKEN.into(), Some((FORM, form(&[("grant_type", "refresh_token"), ("client_id", CLIENT), ("refresh_token", token.text())])))),
+            Want::Revision { .. } => ("/accounts/revision-date".into(), None),
+            Want::Sync { .. } => ("/sync?excludeDomains=true".into(), None),
+            Want::Item { id, .. } => (at("/ciphers/", id, "/details"), None),
+            Want::Write { write, sent, .. } => {
+                let path = match write {
+                    Write::Save(draft) => draft.id().map_or("/ciphers".into(), |id| at("/ciphers/", id, "")),
+                    Write::Favourite { id, .. } | Write::Move { id, .. } => at("/ciphers/", id, "/partial"),
+                    Write::Trash(id) => at("/ciphers/", id, "/delete"),
+                    Write::Restore(id) => at("/ciphers/", id, "/restore"),
+                    Write::NewFolder(_) => "/folders".into(),
+                    Write::NameFolder(id, _) | Write::DropFolder(id) => at("/folders/", id, ""),
+                };
+                (path, (!matches!(write, Write::DropFolder(_))).then(|| (JSON, Secret::new(sent.text().to_owned()))))
+            }
+        };
+        let verb = match self {
+            Want::Write { write: Write::DropFolder(_), .. } => Verb::Delete,
+            Want::Write { write, .. } if write.of().is_some() => Verb::Put,
+            _ if body.is_some() => Verb::Post,
+            _ => Verb::Get,
         };
         let bearer = match self {
-            Want::Revision { access } | Want::Sync { access } => Some(Secret::new(["Bearer ", access.text()].concat())),
+            Want::Revision { access } | Want::Sync { access } | Want::Item { access, .. } | Want::Write { access, .. } => Some(Secret::new(["Bearer ", access.text()].concat())),
             _ => None,
         };
         let base = match (server, bearer.is_some()) {
@@ -114,12 +163,19 @@ impl Want<'_> {
             (Server::Eu, true) => "https://api.bitwarden.eu".into(),
             (Server::Own(host), api) => ["https://", own(host)?, if api { "/api" } else { "/identity" }].concat(),
         };
-        let (most, within) = if matches!(self, Want::Sync { .. }) { (WHOLE, 120) } else { (SMALL, 20) };
-        Ok(Request { url: base + path, bearer, body, most, within: Duration::from_secs(within) })
+        let (most, within) = match self {
+            Want::Sync { .. } => (WHOLE, 120),
+            Want::Item { .. } | Want::Write { .. } => (ITEM, 30),
+            _ => (SMALL, 20),
+        };
+        Ok(Request { verb, url: base + &path, bearer, body, most, within: Duration::from_secs(within) })
     }
 }
 
 impl Request {
+    pub fn verb(&self) -> Verb {
+        self.verb
+    }
     pub fn url(&self) -> &str {
         &self.url
     }
@@ -283,6 +339,39 @@ pub fn sync(status: u32, answer: Raw) -> Result<Secret, Fail> {
     }
     whole(text(&answer)?)?;
     answer.text().ok_or(Fail::Changed)
+}
+
+/// One item, as it came. [`Fail::Gone`]: there is none, or it isn't the user's any more.
+pub fn item(status: u32, answer: &Raw) -> Result<&str, Fail> {
+    match status {
+        200 => {
+            let said = text(answer)?;
+            get(whole(said)?, "id").map(|_| said).ok_or(Fail::Changed)
+        }
+        404 => Err(Fail::Gone),
+        _ => Err(over(status)),
+    }
+}
+
+/// What the server says of a [`Want::Write`]: the item or the folder as it is now, or nothing where it says nothing. **[`Fail::Offline`]: it isn't known whether it is
+/// done**; with any other, it isn't.
+pub fn written<'a>(status: u32, answer: &'a Raw, write: &Write) -> Result<&'a str, Fail> {
+    match status {
+        200..300 if matches!(write, Write::Trash(_) | Write::DropFolder(_)) => Ok(""),
+        // (It said yes and not what to: that has to be looked at.)
+        200..300 => text(answer).ok().filter(|said| Json::of(said).is_some_and(|said| get(said, "id").is_some())).ok_or(Fail::Offline),
+        // (What it was to do away with isn't there.)
+        404 if matches!(write, Write::DropFolder(_)) => Ok(""),
+        404 => Err(Fail::Gone),
+        400 if text(answer).is_ok_and(|said| said.to_lowercase().contains("out of date")) => Err(Fail::Conflict),
+        400 | 403 => Err(Fail::Refused),
+        _ => Err(over(status)),
+    }
+}
+
+/// [`refused`], of one that goes with the session.
+fn over(status: u32) -> Fail {
+    if status == 401 { Fail::SignIn } else { refused(status) }
 }
 
 // ---- What is kept to go on being signed in

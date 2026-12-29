@@ -3,13 +3,18 @@
 //! so is the API key; every code of a second step is 123456. What a new one asks for, or how it fails, is by the name written before
 //! the @ of its address: `step`, `mail`, `yubikey`, `device`, `nothere`, `offline`, `wait`, `changed`, `nopassword`; with any other
 //! it opens. Bringing them again goes well the first time, and then there is no connection, it is asked to wait, it has changed and
-//! it wants a new sign-in, one after another.
+//! it wants a new sign-in, one after another. What is changed in them stays changed while lumbak runs, and how that fails is by its name too: an item, or a
+//! folder, whose first word is `offline`, `wait`, `changed`, `conflict`, `refused`, `gone`, `unsure` or `signin` as it is saved ([`changed`]).
 use crate::bar::vault_view::Holds;
-use lumbak_core::vault::{Ask, Entry, Fail, Field, Held, Kind, Secret, Stage, Step, Told};
+use lumbak_core::vault::write::Write;
+use lumbak_core::vault::{Ask, Entry, Fail, Field, Fixed, Held, Kind, Secret, Stage, Step, Told, Wrote};
 use lumbak_platform::hello::Click;
 use lumbak_core::vault::{Place, Sort};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
+
+mod changed;
+use changed::{Changed, fixed, id};
 
 const MASTER: &str = "demo";
 const CODE: &str = "123456";
@@ -21,11 +26,12 @@ pub struct Kept(pub Vec<Entry>);
 
 /// Where they are kept: the last folder has none.
 static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
-    let place = |sort, name: &str, of| Place { sort, name: name.into(), of };
-    [
+    let place = |n, sort, name: &str, of| Place { id: id(n, true), sort, name: name.into(), of };
+    let all = [
         ("At home", Sort::Folder, None), ("Free time", Sort::Folder, None), ("Something with a name that doesn't fit", Sort::Folder, None), ("Old things", Sort::Folder, None),
         ("Harbour club", Sort::Organisation, None), ("Boats", Sort::Collection, Some(4)), ("Treasury", Sort::Collection, Some(4)),
-    ].map(|(name, sort, of)| place(sort, name, of)).into()
+    ];
+    all.into_iter().enumerate().map(|(n, (name, sort, of))| place(n, sort, name, of)).collect()
 });
 
 /// Which of those each is in.
@@ -53,6 +59,7 @@ impl Held for Kept {
             Field::Code => format!("otpauth://totp/made-up?secret=MADEUPKEY{}", ["A", "B", "C", "D"][entry % 4].repeat(entry % 7 + 7)),
             Field::Notes => "Nobody wrote this note.\n\nIt is here to see how one with some lines is shown, and one of them long enough not to fit.".into(),
             Field::Extra(n) if of.extras.get(n)?.1 => format!("{:04}", entry * 37 + n),
+            Field::Extra(n) if of.extras[n].0 == "Expiry year" => "2031".into(),
             Field::Extra(_) => "It can be seen".into(),
         };
         Some(Secret::new(text))
@@ -66,18 +73,22 @@ pub fn entries(many: usize) -> Vec<Entry> {
     (0..many).map(|n| {
         let name = names[n % names.len()];
         let site = name.to_lowercase().replace(' ', "-");
-        let plain = Entry { kind: Kind::Login, name: if n < names.len() { name.into() } else { format!("{name} {}", n / names.len() + 1) }, user: format!("{}@example.com", people[n % 4]), sites: vec![format!("https://{site}.example.com/sign-in")], password: true, code: n % 5 == 0, notes: n % 7 == 0, extras: vec![], passkey: n % 11 == 4, favourite: matches!(n, 0 | 9 | 19), again: n == 12, places: within(n) };
-        match n {
+        let plain = Entry { id: id(n, false), kind: Kind::Login, name: if n < names.len() { name.into() } else { format!("{name} {}", n / names.len() + 1) }, user: format!("{}@example.com", people[n % 4]), sites: vec![format!("https://{site}.example.com/sign-in")], password: true, code: n % 5 == 0, notes: n % 7 == 0, extras: vec![], passkey: n % 11 == 4, favourite: matches!(n, 0 | 9 | 19), again: n == 12, places: within(n), ..Entry::default() };
+        let one = match n {
             3 => Entry { extras: vec![("Patient number".into(), false), ("PIN".into(), true)], ..plain },
+            4 => Entry { files: 2, ..plain },
             8 => Entry { user: String::new(), ..plain },
             16 => Entry { name: "A quiz league with a name as long as nobody would ever give one".into(), user: "somebody.with.a.very.long.name@mail.example.com".into(), sites: vec!["androidapp://com.example.quiz".into(), "quiz.example.com".into()], ..plain },
-            27 => Entry { kind: Kind::Card, name: "Blue card".into(), user: String::new(), sites: vec![], password: false, code: false, extras: vec![("Holder".into(), false), ("Number".into(), true), ("Security code".into(), true)], ..plain },
+            27 => Entry { kind: Kind::Card, name: "Blue card".into(), user: String::new(), sites: vec![], password: false, code: false, extras: vec![("Number".into(), true), ("Expiry year".into(), false), ("Security code".into(), true)], ..plain },
             28 => Entry { kind: Kind::Identity, name: "Vera, at home".into(), user: String::new(), sites: vec![], password: false, code: false, extras: vec![("Address".into(), false)], ..plain },
             29 => Entry { kind: Kind::Note, name: "Wi-Fi of the cabin".into(), user: String::new(), sites: vec![], password: false, code: false, notes: true, ..plain },
             30 => Entry { kind: Kind::Key, name: "Server at home".into(), user: String::new(), sites: vec![], password: false, code: false, extras: vec![("Public key".into(), false), ("Private key".into(), true)], ..plain },
             31 => Entry { kind: Kind::Unread, name: "Something newer".into(), user: String::new(), sites: vec![], password: false, code: false, notes: false, ..plain },
+            // (Its organisation lends it.)
+            20 => Entry { fixed: Some(Fixed::Lent), ..plain },
             _ => plain,
-        }
+        };
+        Entry { fixed: one.fixed.or(fixed(one.kind)), ..one }
     }).collect()
 }
 
@@ -89,6 +100,7 @@ enum Then {
     Opens(u32, Option<Fail>),
     Checked(u32, bool),
     Brought(u32),
+    Wrote(u32),
 }
 
 pub struct Fake {
@@ -99,6 +111,10 @@ pub struct Fake {
     many: usize,
     brought: usize,
     wants: String,
+    /// What is being saved; what each vault has by now; and whether the master password was just given again.
+    writing: Option<Write>,
+    has: Vec<(u32, Arc<Changed>)>,
+    proved: bool,
 }
 
 impl Fake {
@@ -112,28 +128,34 @@ impl Fake {
 
     /// Everything is answered at the next [`Holds::came`].
     pub fn new(how: &str, many: usize) -> Fake {
-        let mut fake = Fake { told: Vec::new(), waits: Vec::new(), takes: Duration::ZERO, many, brought: 0, wants: String::new() };
+        let mut fake = Fake { told: Vec::new(), waits: Vec::new(), takes: Duration::ZERO, many, brought: 0, wants: String::new(), writing: None, has: Vec::new(), proved: false };
         if matches!(how, "open" | "locked" | "many") {
-            fake.told.push(fake.vault(1, "Bitwarden", how != "locked"));
+            let one = fake.vault(1, "Bitwarden", how != "locked");
+            fake.told.push(one);
         }
         if how == "many" {
-            fake.told.push(fake.vault(2, "Office", false));
+            let two = fake.vault(2, "Office", false);
+            fake.told.push(two);
         }
         fake
     }
 
-    fn vault(&self, id: u32, name: &str, open: bool) -> Told {
-        let one = Told { id, name: name.into(), stage: Stage::Locked { hello: true }, fail: None, checked: false, hello: Some(true), held: None };
+    fn vault(&mut self, id: u32, name: &str, open: bool) -> Told {
+        let one = Told { id, name: name.into(), stage: Stage::Locked { hello: true }, fail: None, checked: false, wrote: Wrote::Nothing, hello: Some(true), held: None };
         if open { self.opened(one) } else { one }
     }
 
-    fn opened(&self, one: Told) -> Told {
+    fn opened(&mut self, one: Told) -> Told {
         let as_of = lumbak_platform::ai::now() as u64;
-        let mut all = entries(self.many);
-        if one.id == 2 {
-            all.truncate(6);
-        }
-        Told { stage: Stage::Open { as_of, sign_in: false }, fail: None, held: Some(Arc::new(Kept(all))), ..one }
+        let has = match self.has.iter().find(|(id, _)| *id == one.id) {
+            Some((_, has)) => has.clone(),
+            None => {
+                let new = Arc::new(Changed::new(if one.id == 2 { self.many.min(6) } else { self.many }));
+                self.has.push((one.id, new.clone()));
+                new
+            }
+        };
+        Told { stage: Stage::Open { as_of, sign_in: false }, fail: None, held: Some(has), ..one }
     }
 
     fn later(&mut self, then: Then) {
@@ -150,7 +172,25 @@ impl Fake {
     /// The one being connected is so now.
     fn coming(&mut self, stage: Stage, fail: Option<Fail>) {
         self.told.retain(|one| one.id != 0);
-        self.told.insert(0, Told { id: 0, name: "Bitwarden".into(), stage, fail, checked: false, hello: None, held: None });
+        self.told.insert(0, Told { id: 0, name: "Bitwarden".into(), stage, fail, checked: false, wrote: Wrote::Nothing, hello: None, held: None });
+    }
+}
+
+impl Fake {
+    fn wrote(&mut self, id: u32) {
+        let Some((what, n)) = self.writing.take().zip(self.has.iter().position(|(of, _)| *of == id)) else { return };
+        let secret = matches!(what, Write::Save(_) | Write::Trash(_));
+        let (new, said) = self.has[n].1.after(what);
+        let Some(one) = self.told.iter_mut().find(|one| one.id == id && one.wrote == Wrote::Saving) else { return };
+        if let Some(new) = new {
+            self.has[n].1 = Arc::new(new);
+            one.held = Some(self.has[n].1.clone());
+        }
+        if let (Err(Fail::SignIn), Stage::Open { sign_in, .. }) = (&said, &mut one.stage) {
+            *sign_in = true;
+        }
+        self.proved &= said.is_err() || !secret;
+        one.wrote = said.map_or_else(Wrote::Not, |id| Wrote::Saved(Some(id)));
     }
 }
 
@@ -201,8 +241,23 @@ impl Holds for Fake {
         }
         let Some(one) = self.told.iter_mut().find(|one| one.id == id) else { return };
         (one.fail, one.checked) = (None, false);
+        let saving = one.wrote == Wrote::Saving;
+        if !saving {
+            one.wrote = Wrote::Nothing;
+        }
         let then = match what {
+            Ask::Write(_) if saving || one.held.is_none() => return,
+            Ask::Write(what) => {
+                if !self.proved && self.has.iter().any(|(of, has)| *of == id && has.wants(&what)) {
+                    one.wrote = Wrote::Not(Fail::Again);
+                    return;
+                }
+                (one.wrote, self.writing) = (Wrote::Saving, Some(what));
+                return self.later(Then::Wrote(id));
+            }
+            Ask::Leave => return,
             Ask::Lock => {
+                (one.wrote, self.writing, self.proved) = (Wrote::Nothing, None, false);
                 (one.held, one.stage) = (None, Stage::Locked { hello: one.hello == Some(true) });
                 return;
             }
@@ -240,10 +295,15 @@ impl Holds for Fake {
                     self.told.push(new);
                     continue;
                 }
+                Then::Wrote(id) => {
+                    self.wrote(id);
+                    continue;
+                }
                 Then::Opens(id, _) | Then::Checked(id, _) | Then::Brought(id) => id,
             };
             let Some(n) = self.told.iter().position(|one| one.id == id && one.stage == Stage::Working) else { continue };
             let one = self.told[n].clone();
+            self.proved |= matches!(then, Then::Checked(_, true));
             let open = Stage::Open { as_of: lumbak_platform::ai::now() as u64, sign_in: false };
             self.told[n] = match then {
                 Then::Opens(_, None) => self.opened(one),

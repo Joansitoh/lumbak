@@ -482,7 +482,8 @@ impl Rows {
         self.all.retain(|row| from > 0 && row.to < from);
         let mut at = from;
         for line in text[from..to.unwrap_or(text.len())].split('\n') {
-            wrap(line, at, if line.starts_with(mark) { less } else { room }, wide, &mut self.all);
+            let check = line.chars().next().filter(|c| mark(*c)).map(|c| c == DONE);
+            wrap((line, at, check), if check.is_some() { less } else { room }, wide, &mut self.all);
             at += line.len() + 1;
         }
         self.all.extend(after);
@@ -492,10 +493,19 @@ impl Rows {
     }
 }
 
+/// The rows of any text: with neither title nor signs, and nothing of it kept.
+pub fn cut(text: &str, room: f32, wide: &mut dyn FnMut(&str) -> f32) -> Vec<Row> {
+    let (mut rows, mut at) = (Vec::new(), 0);
+    for line in text.split('\n') {
+        wrap((line, at, None), room, &mut |_, text| wide(text), &mut rows);
+        at += line.len() + 1;
+    }
+    rows
+}
+
 /// The rows of a line that starts at `at`: cut after a space, or in a word that is wider than the room.
-fn wrap(line: &str, at: usize, room: f32, wide: &mut dyn FnMut(bool, &str) -> f32, rows: &mut Vec<Row>) {
+fn wrap((line, at, check): (&str, usize, Option<bool>), room: f32, wide: &mut dyn FnMut(bool, &str) -> f32, rows: &mut Vec<Row>) {
     let title = at == 0;
-    let check = line.chars().next().filter(|c| mark(*c)).map(|c| c == DONE);
     let (mut from, mut first) = (if check.is_some() { MARK } else { 0 }, true);
     loop {
         let rest = &line[from..];

@@ -1,4 +1,6 @@
 use super::*;
+use crate::vault::Kind;
+use crate::vault::draft::Draft;
 
 const EMAIL: &str = "octavia@example.com";
 
@@ -26,12 +28,98 @@ fn each(does: impl Fn(&str, Want)) {
         ("refresh", Want::Refresh { token: &token }),
         ("revision", Want::Revision { access: &token }),
         ("sync", Want::Sync { access: &token }),
+        ("item", Want::Item { access: &token, id: &one() }),
     ];
     for (name, want) in all {
         match want {
-            Want::Prelogin { .. } | Want::Password { .. } | Want::ApiKey { .. } | Want::Refresh { .. } | Want::Revision { .. } | Want::Sync { .. } => does(name, want),
+            Want::Prelogin { .. } | Want::Password { .. } | Want::ApiKey { .. } | Want::Refresh { .. } | Want::Revision { .. } | Want::Sync { .. } | Want::Item { .. } => does(name, want),
+            Want::Write { .. } => unreachable!(),
         }
     }
+    let sent = Sent::nothing();
+    for (name, write) in writes() {
+        match write {
+            Write::Save(_) | Write::Favourite { .. } | Write::Move { .. } | Write::Trash(_) | Write::Restore(_) | Write::NewFolder(_) | Write::NameFolder(..) | Write::DropFolder(_) => does(name, Want::Write { access: &token, write: &write, sent: &sent }),
+        }
+    }
+}
+
+const ONE: &str = "0a1b2c3d-1111-4222-8333-444455556666";
+fn one() -> Id {
+    Id::of(ONE).unwrap()
+}
+
+fn writes() -> Vec<(&'static str, Write)> {
+    let draft = |id| Draft::new(Kind::Login, true).unwrap_or_else(|| panic!()).begun(id, String::new());
+    vec![
+        ("create", Write::Save(draft(None))),
+        ("save", Write::Save(draft(Some(one())))),
+        ("favourite", Write::Favourite { id: one(), yes: true }),
+        ("move", Write::Move { id: one(), to: None }),
+        ("trash", Write::Trash(one())),
+        ("restore", Write::Restore(one())),
+        ("new folder", Write::NewFolder(secret("a"))),
+        ("name folder", Write::NameFolder(one(), secret("a"))),
+        ("drop folder", Write::DropFolder(one())),
+    ]
+}
+
+/// **Rule 1.** Each verb with its path, written out: with another verb some of these delete things for good. (`POST /ciphers/{id}/delete` and `DELETE /ciphers/{id}` do.)
+#[test]
+fn what_changes_the_vault_is_this_and_no_more() {
+    each(|name, want| {
+        let request = want.of(&Server::Com).unwrap_or_else(|_| panic!("{name}"));
+        let is = match name {
+            "create" => "POST /ciphers",
+            "save" => "PUT /ciphers/{}",
+            "favourite" | "move" => "PUT /ciphers/{}/partial",
+            "trash" => "PUT /ciphers/{}/delete",
+            "restore" => "PUT /ciphers/{}/restore",
+            "new folder" => "POST /folders",
+            "name folder" => "PUT /folders/{}",
+            "drop folder" => "DELETE /folders/{}",
+            // All the rest changes nothing: it reads, or it signs in.
+            _ => {
+                assert!(request.verb() == if request.body().is_some() { Verb::Post } else { Verb::Get } && (request.verb() == Verb::Get || !request.url().contains("//api.")), "{name}");
+                return;
+            }
+        };
+        let path = request.url().strip_prefix("https://api.bitwarden.com").unwrap_or_default().replace(ONE, "{}");
+        assert_eq!(format!("{} {path}", request.verb().name()), is);
+        assert_eq!(request.body(), (name != "drop folder").then_some("{}"), "{name}");
+        assert!(request.headers().contains(&("Authorization", "Bearer zz9")) && request.most <= 4 << 20, "{name}");
+    });
+}
+
+/// (`/folders/all` is every folder, and `/ciphers/purge` the whole vault.)
+#[test]
+fn only_a_number_of_the_servers_goes_in_an_address() {
+    for bad in ["", "all", "purge", "../..", "0a1b2c3d-1111-4222-8333-44445555666", "0a1b2c3d-1111-4222-8333-4444555566667", "0a1b2c3d11114222833344445555666 6", "0a1b2c3d-1111-4222-8333-44445555666/", "0a1b2c3d-1111-4222-8333-444455556666-", "0a1b2c3d-1111-4222-8333", "{0a1b2c3d-1111-4222-8333-444455556666}", "ña1b2c3-1111-4222-8333-444455556666"] {
+        assert!(Id::of(bad).is_none(), "{bad}");
+    }
+    assert!(one().text() == ONE && Id::of(&ONE.to_uppercase()) == Some(one()));
+}
+
+#[test]
+fn what_the_server_says_of_a_change() {
+    let says = |name: &str, status, answer: &str| {
+        let write = writes().into_iter().find(|(n, _)| *n == name).unwrap().1;
+        written(status, &raw(answer), &write).map(str::to_owned)
+    };
+    let item = format!(r#"{{"id":"{ONE}"}}"#);
+    assert_eq!(says("save", 200, &item).as_deref(), Ok(&item[..]));
+    assert_eq!([says("trash", 200, ""), says("drop folder", 204, ""), says("drop folder", 404, "")], [const { Ok(String::new()) }; 3]);
+    // It was changed elsewhere, as each of the servers says it.
+    for old in ["The cipher you are updating is out of date. Please save your work, sync your vault, and try again.", "The client copy of this cipher is Out Of Date. Resync the client and try again."] {
+        assert_eq!(says("save", 400, &format!(r#"{{"message":"{old}"}}"#)), Err(Fail::Conflict));
+    }
+    assert_eq!([says("save", 400, "{}"), says("create", 403, ""), says("save", 404, ""), says("save", 401, ""), says("save", 429, ""), says("save", 302, "")], [Fail::Refused, Fail::Refused, Fail::Gone, Fail::SignIn, Fail::Wait, Fail::Changed].map(Err));
+    // Nobody knows: cut short, something else, or a server that fell over.
+    for (status, answer) in [(200, r#"{"id":"0a1b"#), (200, "<html>"), (200, "{}"), (200, ""), (500, ""), (502, "<html>"), (408, "")] {
+        assert_eq!(says("save", status, answer), Err(Fail::Offline), "{status} {answer}");
+    }
+    let read = |status, answer: &str| super::item(status, &raw(answer)).map(str::to_owned);
+    assert_eq!([read(200, &item), read(200, "{}"), read(200, r#"{"id":"#), read(404, ""), read(401, ""), read(503, "")], [Ok(item.clone()), Err(Fail::Changed), Err(Fail::Offline), Err(Fail::Gone), Err(Fail::SignIn), Err(Fail::Offline)]);
 }
 
 /// Rules 1 and 2: these addresses, and no others.
@@ -39,13 +127,15 @@ fn each(does: impl Fn(&str, Want)) {
 fn it_goes_to_the_vaults_own_server_and_to_a_fixed_list_of_places() {
     each(|name, want| {
         let path = match name {
+            "create" | "new folder" | "save" | "favourite" | "move" | "trash" | "restore" | "name folder" | "drop folder" => return,
+            "item" => "/ciphers/0a1b2c3d-1111-4222-8333-444455556666/details",
             "prelogin" => "/accounts/prelogin/password",
             "prelogin, old" => "/accounts/prelogin",
             "revision" => "/accounts/revision-date",
             "sync" => "/sync?excludeDomains=true",
             _ => "/connect/token",
         };
-        let api = ["revision", "sync"].contains(&name);
+        let api = ["revision", "sync", "item"].contains(&name);
         let bases = if api { ["https://api.bitwarden.com", "https://api.bitwarden.eu", "https://home.example:8443/api"] } else { ["https://identity.bitwarden.com", "https://identity.bitwarden.eu", "https://home.example:8443/identity"] };
         for (server, base) in [Server::Com, Server::Eu, Server::Own("home.example:8443".into())].iter().zip(bases) {
             assert!(want.of(server).is_ok_and(|r| r.url() == format!("{base}{path}") && r.body().is_some() != api && r.most <= 60 << 20 && r.within.as_secs() <= 120), "{name}");
@@ -81,6 +171,9 @@ fn what_is_sent_is_this_and_no_more() {
     const DEVICE: &str = "&deviceType=23&deviceIdentifier=d-1&deviceName=lumbak";
     let password = format!("grant_type=password&username=octavia%40example.com&password=aGFzaA%3D%3D&scope=api%20offline_access&client_id=cli{DEVICE}");
     each(|name, want| {
+        if matches!(want, Want::Write { .. }) {
+            return;
+        }
         let request = want.of(&Server::Com).unwrap_or_else(|_| panic!("{name}"));
         let body = match name {
             "prelogin" | "prelogin, old" => Some(r#"{"email":"octavia@example.com"}"#.into()),

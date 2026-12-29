@@ -131,7 +131,7 @@ pub fn find(who: &Asker, base: &str, had: &Path, get: impl Fn(&str, usize, Optio
 /// What is at `url`, all of it: `most` bytes at most, and no longer than `within`. `came` hears how many there are so far, and of how
 /// many, if that is known.
 pub fn fetch(url: &str, most: usize, within: Duration, came: &dyn Fn(usize, Option<usize>)) -> Result<Vec<u8>, Trouble> {
-    match http::told(url, &[], None, (most, within), came) {
+    match http::told("GET", url, &[], None, (most, within), came) {
         Ok((200, all)) => Ok(all.bare()),
         Ok((status, _)) | Err(http::Fail::Answer(status)) => Err(Trouble::Answer(status)),
         Err(http::Fail::Wrong) => Err(Trouble::Feed),
