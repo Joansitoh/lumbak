@@ -2840,21 +2840,6 @@ Usar
 Type your answer
 Escreva sua resposta
 
-Opening {name}…
-Abrindo {name}…
-
-Going to {name}…
-Indo para {name}…
-
-Closing {name}…
-Fechando {name}…
-
-Searching for “{words}”…
-Buscando “{words}”…
-
-Waiting a moment…
-Esperando um momento…
-
 Search the web for “{words}”? Google will see it.
 Buscar “{words}” na web? O Google vai ver.
 
@@ -2869,12 +2854,6 @@ Desligar o {what}?
 
 Choose which model of {name} thinks for me, in Settings › Lumbi.
 Escolha qual modelo de {name} pensa por mim, em Configurações › Lumbi.
-
-Step {step} done. Thinking…
-Passo {step} feito. Pensando…
-
-Step {step} · {what}
-Passo {step} · {what}
 
 I'll look it up for you.
 Vou procurar.
@@ -2951,12 +2930,6 @@ Abra-o, entre na sua conta e tente de novo.
 {name} didn't answer as it should.
 {name} não respondeu como devia.
 
-See the window in front without asking
-Ver a janela da frente sem perguntar
-
-A picture of it, or the names in it, go to {name}. Off, it asks in each task.
-A imagem, ou os nomes nela, vão para {name}. Se não, pede a cada tarefa.
-
 Continue
 Continuar
 
@@ -2971,9 +2944,6 @@ Para onde?
 
 There are three on Friday: the first leaves at 9:15.
 Há três na sexta: o primeiro sai às 9:15.
-
-May I see {app}? A picture of that window, or the names in it, go to {to} during this task. If so, press “Allow once”.
-Posso ver {app}? Uma imagem dessa janela, ou os nomes nela, vão para {to} durante esta tarefa. Se concordar, aperte “Permitir uma vez”.
 
 your AI
 a sua IA
@@ -2996,14 +2966,284 @@ Clicar ali em {app}? Não sei o que faz.
 Press “{name}” in {app}?
 Apertar “{name}” em {app}?
 
-Looking at {app}…
-Olhando {app}…
+Their picture, or the names in them, go to {name}. Off, it asks in each task.
+A imagem, ou os nomes nelas, vão para {name}. Se não, pede a cada tarefa.
 
-Typing in {app}…
-Escrevendo em {app}…
+See your windows without asking
+Ver as suas janelas sem perguntar
 
-Using {app}…
-Usando {app}…
+Let it work without asking at each step
+Deixar que trabalhe sem perguntar a cada passo
+
+It always asks before sending, buying, deleting, installing or signing in.
+Sempre pergunta antes de enviar, comprar, apagar, instalar ou entrar em uma conta.
+
+{before} steps before
+{before} passos antes
+
+Last jobs
+Últimos trabalhos
+
+Add to it, or change it
+Acrescente algo, ou mude
+
+I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
+Eu estava fazendo a mesma coisa sem parar, então parei. Diga-me outro jeito de fazer.
+
+you said something else
+você disse outra coisa
+
+You add: “{words}”
+Você acrescenta: “{words}”
+
+you took over
+você assumiu o controle
+
+there is none
+não há nenhum
+
+the window
+a janela
+
+Waiting a moment
+Espero um momento
+
+Asking you
+Pergunto a você
+
+Seeing which windows are open
+Vejo quais janelas estão abertas
+
+Opening {name} on monitor {n}
+Abro {name} no monitor {n}
+
+Bringing {app} to the front
+Trago {app} para a frente
+
+Taking {app} to monitor {n}
+Levo {app} para o monitor {n}
+
+Putting {app} on the left half
+Ponho {app} na metade esquerda
+
+Putting {app} on the right half
+Ponho {app} na metade direita
+
+Putting {app} on the top half
+Ponho {app} na metade de cima
+
+Putting {app} on the bottom half
+Ponho {app} na metade de baixo
+
+Maximizing {app}
+Maximizo {app}
+
+Restoring {app}
+Restauro {app}
+
+Minimizing {app}
+Minimizo {app}
+
+{place}, monitor {n}
+{place}, monitor {n}
+
+Looking at {app}
+Olho {app}
+
+Looking for “{words}”
+Procuro “{words}”
+
+Waiting for “{words}”
+Espero por “{words}”
+
+Clicking in {app}
+Clico em {app}
+
+Opening the menu of “{what}”
+Abro o menu de “{what}”
+
+Pointing at “{what}”
+Aponto para “{what}”
+
+Going to “{what}”
+Vou para “{what}”
+
+Pressing “{what}”
+Aperto “{what}”
+
+Dragging “{name}” to “{to}”
+Arrasto “{name}” para “{to}”
+
+Dragging in {app}
+Arrasto em {app}
+
+Writing “{text}”
+Escrevo “{text}”
+
+Pressing Enter
+Aperto Enter
+
+Pressing a key
+Aperto uma tecla
+
+Opening the search in {app}
+Abro a busca de {app}
+
+Selecting it all
+Seleciono tudo
+
+Copying it
+Copio
+
+Cutting it
+Recorto
+
+Pasting it
+Colo
+
+Undoing it
+Desfaço
+
+Going to the address bar
+Vou para a barra de endereço
+
+Opening a tab
+Abro uma guia
+
+Changing tabs
+Mudo de guia
+
+Going back
+Volto
+
+Going forward
+Avanço
+
+Changing the zoom
+Mudo o zoom
+
+Scrolling in {app}
+Rolo {app}
+
+Sending it to {to}
+Envio para {to}
+
+Going to {name}
+Vou para {name}
+
+Closing {name}
+Fecho {name}
+
+Searching the web for “{words}”
+Busco “{words}” na web
+
+Setting the volume
+Ajusto o volume
+
+Setting the brightness
+Ajusto o brilho
+
+Muting the sound
+Silencio o som
+
+Unmuting the sound
+Devolvo o som
+
+Turning Do not disturb on
+Ligo o Não incomodar
+
+Turning Do not disturb off
+Desligo o Não incomodar
+
+Turning {what} on
+Ligo o {what}
+
+Turning {what} off
+Desligo o {what}
+
+Playing
+Reproduzo
+
+Pausing
+Pauso
+
+Changing songs
+Troco de música
+
+Taking a screenshot
+Faço uma captura
+
+Locking the PC
+Bloqueio o PC
+
+Showing the desktop
+Mostro a área de trabalho
+
+Starting a timer
+Inicio um temporizador
+
+Opening Windows' settings
+Abro as configurações do Windows
+
+it didn't come
+não apareceu
+
+not found
+não encontrado
+
+it couldn't be done
+não deu certo
+
+May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
+Posso ver {app}? Uma imagem dessa janela, ou os nomes nela, vão para {mind} durante esta tarefa. Se concordar, aperte “Permitir uma vez”.
+
+Send this to {to} in {app}: “{holds}”?
+Enviar isto a {to} em {app}: “{holds}”?
+
+Press “{name}” in {app}, with this written: “{holds}”?
+Apertar “{name}” em {app}, com isto escrito: “{holds}”?
+
+Use a shortcut in {app}?
+Usar um atalho em {app}?
+
+Turn the wheel over “{name}” in {app}? It may change what it is set to.
+Girar a roda sobre “{name}” em {app}? Pode mudar o que está escolhido ali.
+
+Drag “{name}” to “{to}” in {app}?
+Arrastar “{name}” para “{to}” em {app}?
+
+Drag that in {app}? It says it is for this: {what}.
+Arrastar isso em {app}? Diz que é para isto: {what}.
+
+Click there in {app}? It says it is this: {what}.
+Clicar ali em {app}? Diz que é isto: {what}.
+
+I'll be there in 5 minutes
+chego em 5 minutos
+
+Message @Ana
+Mensagem para @Ana
+
+Friends
+Amigos
+
+open Discord on monitor 2, find Ana and tell her: {message}
+abra o Discord no monitor 2, procure a Ana e diga: {message}
+
+Open Discord
+Abrir o Discord
+
+Take it to monitor 2
+Levar para o monitor 2
+
+Find Ana
+Procurar a Ana
+
+Write the message
+Escrever a mensagem
+
+Discord is on monitor 2, and I've told Ana.
+O Discord está no monitor 2, e já avisei a Ana.
 
 You took over, so I've paused.
 Você assumiu o controle, então parei por ora.

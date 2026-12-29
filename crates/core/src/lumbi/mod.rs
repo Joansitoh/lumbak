@@ -1,24 +1,26 @@
 //! What Lumbi may do, and until when. A task owns one ticket, which stopping revokes. Nothing a worker, a model or a page
 //! sends back can start a task or approve a step.
 pub mod guest;
+pub mod job;
 pub mod judge;
 mod makers;
 mod orders;
+pub mod seen;
 pub mod spoken;
 mod tools;
 pub mod wire;
 pub use makers::{Form, MAKERS, Maker, SOON, Speaks, Way};
-pub use tools::{Asked, asked, brief, skills, told};
+pub use tools::{Asked, EXPECTS, Step, asked, brief, skills, told};
 pub use orders::{Action, App, Level, Page, Switch, parse};
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use std::time::{Duration, Instant};
 
 /// How many steps a task may take, and how long: one order of the person's, or what a model does for them.
-pub const STEPS: u8 = 24;
+pub const STEPS: u8 = 80;
 const LIMIT: Duration = Duration::from_secs(60);
 /// How long the person has to say an order once it listens: the microphone doesn't stay open for longer.
 const SAYING: Duration = Duration::from_secs(12);
-const LONG: Duration = Duration::from_secs(300);
+const LONG: Duration = Duration::from_secs(900);
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub enum Phase {
@@ -161,18 +163,51 @@ impl Task {
 #[derive(Clone, PartialEq)]
 pub enum Tool {
     Local(Action),
-    /// A picture of the window in front, and what can be pressed in it.
-    Look, Controls,
-    /// The one with that number in the last list.
-    Press(u32),
-    /// There, in thousandths of the picture.
-    Click(u16, u16),
-    Type(String), Key(Key),
-    Scroll(i8), Wait(Duration), Ask(String),
+    Wait(Duration), Ask(String),
+    /// The monitors, and the windows there are.
+    Windows,
+    /// That app with its window there, in front: on that monitor, if one is said.
+    Open(String, Option<u8>),
+    /// The window with that number, on that monitor.
+    Place(u32, Spot, Option<u8>),
+    /// In the window with that number or, with none, in the one it is on.
+    In(Option<u32>, Act),
 }
 
+/// What is done in a window, or seen of it.
+#[derive(Clone, PartialEq)]
+pub enum Act {
+    /// A picture of it; what can be pressed in it; what has those words; and whether they come to it in that long.
+    Look, Controls, Find(String), Until(String, Duration),
+    /// With the pointer, there. The words are what it is for, as whoever thinks says it.
+    Touch(At, How, String), Drag(At, At, String),
+    Type(String), Key(Key), Chord(Chord),
+    /// So many turns of the wheel, over that control if one is said.
+    Scroll(i8, Option<u32>),
+}
+
+impl Act {
+    /// It only looks: nothing of the window changes by it.
+    pub fn sees(&self) -> bool { matches!(self, Self::Look | Self::Controls | Self::Find(_) | Self::Until(..)) }
+}
+
+/// The control with that number in the last list, the one with that name, or a point in thousandths of the last picture.
+#[derive(Clone, PartialEq)]
+pub enum At { Control(u32), Named(String), Point(u16, u16) }
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Key { Tab, Enter, Escape, Up, Down, Left, Right, Backspace, PageUp, PageDown, Home, End }
+pub enum How { Once, Twice, Right, /** The pointer is only left there. */ Rest }
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Key { Tab, Enter, Escape, Up, Down, Left, Right, Backspace, Delete, PageUp, PageDown, Home, End }
+
+/// The shortcuts there are. No other can be asked for: none has the Windows key, nor closes, runs or leaves anything.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Chord { All, Copy, Cut, /** Only of what it copied itself. */ Paste, Undo, Find, /** The app's own, by Ctrl+K. */ Search, Address, NewTab, NextTab, PreviousTab, Back, Forward, ZoomIn, ZoomOut }
+
+/// Where a window goes: the four halves are of a monitor.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Spot { Front, Move, Left, Right, Top, Bottom, Maximise, Restore, Minimise }
 
 /// The longest thing typed in one go, and said.
 pub const TYPED: usize = 1000;
@@ -180,16 +215,25 @@ pub const SAID: usize = 600;
 
 impl Tool {
     pub fn allowed(&self) -> bool {
-        // (No line's end nor tab in what is typed: those are keys, which are asked for by themselves.)
+        // (No tab in what is typed: that is a key, which is weighed by itself. A line's end is a new line, and never Enter alone.)
         let plain = |s: &str, most| !s.trim().is_empty() && s.len() <= most && !s.chars().any(char::is_control);
+        let at = |at: &At| match at { At::Control(n) => *n > 0, At::Named(name) => plain(name, 200), At::Point(x, y) => *x <= 1000 && *y <= 1000 };
         match self {
             Self::Local(action) => action.valid(),
             Self::Wait(d) => !d.is_zero() && *d <= Duration::from_secs(3),
             Self::Ask(s) => plain(s, SAID),
-            Self::Type(s) => plain(s, TYPED),
-            Self::Click(x, y) => *x <= 1000 && *y <= 1000,
-            Self::Scroll(n) => (1..=10).contains(&n.unsigned_abs()),
-            Self::Look | Self::Controls | Self::Press(_) | Self::Key(_) => true,
+            Self::Windows => true,
+            Self::Open(name, _) => Action::App(App::Open, name.clone()).valid(),
+            Self::Place(n, ..) => *n > 0,
+            Self::In(_, act) => match act {
+                Act::Look | Act::Controls | Act::Key(_) | Act::Chord(_) => true,
+                Act::Find(s) => plain(s, 200),
+                Act::Until(s, d) => plain(s, SAID) && *d <= Duration::from_secs(20),
+                Act::Touch(to, _, what) => at(to) && (what.is_empty() || plain(what, SAID)),
+                Act::Drag(from, to, what) => at(from) && at(to) && plain(what, SAID),
+                Act::Type(s) => s.len() <= TYPED && plain(&s.replace('\n', " "), TYPED),
+                Act::Scroll(n, _) => (1..=10).contains(&n.unsigned_abs()),
+            },
         }
     }
 

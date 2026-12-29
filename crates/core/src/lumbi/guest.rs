@@ -73,7 +73,7 @@ pub fn launch(speaks: Speaks, own: &[&str], server: &Server, config: &str, name:
         Speaks::Claude => {
             // (None of its own tools, nobody's settings, hooks nor servers but ours, and nothing kept of what was said.)
             say(&["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--mcp-config", config]);
-            say(&["--allowedTools", "mcp__lumbi", "--permission-mode", "dontAsk", "--setting-sources", "project", "--disable-slash-commands", "--max-turns", "30"]);
+            say(&["--allowedTools", "mcp__lumbi", "--permission-mode", "dontAsk", "--setting-sources", "project", "--disable-slash-commands", "--max-turns", "100"]);
             if !name.is_empty() { say(&["--model", name]); }
             if !effort.is_empty() { say(&["--effort", effort]); }
             Launch { args, input: format!("{brief}\n\nThe person says: {order}\n"), closes: true }
@@ -85,7 +85,7 @@ pub fn launch(speaks: Speaks, own: &[&str], server: &Server, config: &str, name:
             let command = format!("mcp_servers.lumbi.command='{}'", server.exe);
             let with = format!("mcp_servers.lumbi.args=['{}','{}']", server.args[0], server.args[1]);
             let thinks = format!("model_reasoning_effort='{}'", if effort.is_empty() { "low" } else { effort });
-            for set in [&*command, &with, "mcp_servers.lumbi.required=true", "mcp_servers.lumbi.tool_timeout_sec=300", "mcp_servers.lumbi.default_tools_approval_mode='approve'",
+            for set in [&*command, &with, "mcp_servers.lumbi.required=true", "mcp_servers.lumbi.tool_timeout_sec=900", "mcp_servers.lumbi.default_tools_approval_mode='approve'",
                 "features.shell_tool=false", "features.unified_exec=false", "features.apps=false", "features.multi_agent=false", "features.view_image=false", "web_search='disabled'", &thinks] {
                 say(&["-c", set]);
             }
@@ -433,7 +433,7 @@ mod tests {
         assert!(hi.contains("2025-06-18") && Json::of(&hi).is_some());
         let list = said(r#"{"jsonrpc":"2.0","id":"a","method":"tools/list"}"#);
         let tools: Vec<String> = Json::of(&list).unwrap().at(&["result", "tools"]).unwrap().items().map(|t| text(t, "name")).collect();
-        assert_eq!(tools, ["order", "wait", "ask", "done"], "nothing of the screen, that wasn't let see");
+        assert_eq!(tools, ["order", "wait", "plan", "ask", "done"], "nothing of the screen, that wasn't let see");
         let Request::Call(id, name, args) = request(r#"{"id":7,"method":"tools/call","params":{"name":"order","arguments":{"text":"mute"}}}"#, false) else { panic!() };
         assert_eq!((&*id, &*name, &*args), ("7", "order", r#"{"text":"mute"}"#));
         assert!(Json::of(&answer(&id, &Outcome { text: "ñ\"".into(), picture: Some("AA".into()) })).is_some());

@@ -1,4 +1,4 @@
-//! The trial of all that is seen of Lumbi (`--fake-lumbi-alive`): a made-up pointer for its eyes, a made-up voice, and its own
+//! The trials of Lumbi: a whole job of a made-up AI (`--fake-lumbi-job`), and all that is seen of it (`--fake-lumbi-alive`): a made-up pointer for its eyes, a made-up voice, and its own
 //! pointer over made-up places of the trial's monitor. Nothing is listened to, moved, clicked nor typed.
 use super::*;
 use lumbak_core::lumbi::judge::Kind;
@@ -30,7 +30,7 @@ impl Lumbi {
     pub(super) fn act_alive(&mut self, second: usize) {
         let step = |l: &mut Self, name: &str, args: &str, kind, on: &str| {
             l.word(Word::Tool(name.into(), args.into(), mpsc::sync_channel(1).0), &Apps::default());
-            l.weighed(Weighed::Go(About { kind, name: on.into(), app: "Edge".into(), holds: String::new() }));
+            l.weighed(Weighed::Go(About { kind, name: on.into(), app: "Edge".into(), ..About::default() }));
         };
         // (Parts of the monitor whose bar it came out of, for whoever reads this: a button, and a box to type in.)
         let to = |l: &Self, x: f32, y: f32| if let Some(at) = l.owner.map(monitor) {
@@ -58,21 +58,69 @@ impl Lumbi {
             }
             16 => _ = ghost::ask(Shown::Click),
             17 => {
-                self.step_went(Done::Yes);
+                self.step_went(Done::Yes, &Apps::default());
                 step(self, "type", r#"{"text":"rome"}"#, Kind::Edit, say("Where to?", "¿A dónde?"));
                 to(self, 0.62, 0.42);
             }
             18 => _ = ghost::ask(Shown::Types),
             20 => {
-                self.step_went(Done::Yes);
+                self.step_went(Done::Yes, &Apps::default());
                 self.word(Word::Tool("ask".into(), format!(r#"{{"question":"{}"}}"#, say("For which day?", "¿Para qué día?")), mpsc::sync_channel(1).0), &Apps::default());
             }
             22 => {
-                self.went("Friday".into());
+                self.went(Ok("Friday".into()), &Apps::default());
                 self.word(Word::Over(Ok(())), &Apps::default());
             }
             // Its panel goes, and the mascot with it back to its place on the bar.
             24 => self.alone = Instant::now().checked_sub(Duration::from_secs(60)),
+            _ => return,
+        }
+        self.revision += 1;
+    }
+}
+
+impl Lumbi {
+    /// What the made-up AI does at that second, and the made-up person.
+    pub fn act_job(&mut self, second: usize) {
+        let apps = Apps::default();
+        let call = |l: &mut Self, name: &str, args: &str| l.word(Word::Tool(name.into(), args.into(), mpsc::sync_channel(1).0), &apps);
+        let about = |kind, name: &str, holds: &str, to: &str| About { kind, name: name.into(), app: "Discord".into(), holds: holds.into(), to: to.into() };
+        let goes = |l: &mut Self, kind, name: &str| l.weighed(Weighed::Go(about(kind, name, "", "")));
+        let done = |l: &mut Self| l.went(Ok("Done.".into()), &apps);
+        let (message, to, friends) = (say("I'll be there in 5 minutes", "llego en 5 minutos"), say("Message @Ana", "Mensaje a @Ana"), say("Friends", "Amigos"));
+        let order = say(format!("open Discord on monitor 2, find Ana and tell her: {message}"), format!("abre Discord en el monitor 2, busca a Ana y dile: {message}"));
+        match second {
+            1 => _ = self.field.paste(&order),
+            2 => {
+                self.field.clear();
+                self.stop();
+                self.takes(&order);
+                self.minds(&order, None);
+            }
+            3 => {
+                let parts = [say("Open Discord", "Abrir Discord"), say("Take it to monitor 2", "Llevarlo al monitor 2"), say("Find Ana", "Buscar a Ana"), say("Write the message", "Escribir el mensaje")];
+                call(self, "plan", &format!(r#"{{"parts":["{}"]}}"#, parts.join(r#"",""#)));
+            }
+            4 => {
+                call(self, "steps", &format!(r#"{{"list":[{{"tool":"open","args":{{"app":"Discord","part":1}},"expect":"{friends}"}},{{"tool":"window","args":{{"window":1,"to":"move","monitor":2,"part":2}}}},
+                    {{"tool":"keys","args":{{"do":"search","part":3}}}},{{"tool":"press","args":{{"name":"Ana","part":3}}}}]}}"#));
+                goes(self, Kind::Other, "");
+            }
+            6 | 7 | 9 | 14 => { done(self); goes(self, Kind::Other, ""); }
+            10 | 13 => { done(self); goes(self, Kind::Item, "Ana"); }
+            11 => self.went(Err("There is no such control.".into()), &apps),
+            12 => {
+                call(self, "steps", &format!(r#"{{"list":[{{"tool":"type","args":{{"text":"Ana","part":3}}}},{{"tool":"press","args":{{"number":4,"part":3}},"expect":"{to}"}},{{"tool":"type","args":{{"text":"{message}","part":4}}}},{{"tool":"key","args":{{"key":"enter","part":4}}}}]}}"#));
+                goes(self, Kind::Edit, "");
+            }
+            15 => { done(self); goes(self, Kind::Edit, to); }
+            17 => { done(self); self.weighed(Weighed::Ask(about(Kind::Edit, to, message, "Ana"))); }
+            // (The yes of a person who isn't there, to something that isn't done.)
+            19 => if let Some(t) = self.ticket.take().and_then(|t| self.task.approve(&t)) { self.approved(t); },
+            20 => done(self),
+            21 => call(self, "done", &format!(r#"{{"text":"{}"}}"#, say("Discord is on monitor 2, and I've told Ana.", "Discord está en el monitor 2, y ya se lo he dicho a Ana."))),
+            22 => self.turns_past(Button::Past),
+            23 => self.turns_past(Button::Job(self.numbered)),
             _ => return,
         }
         self.revision += 1;

@@ -670,6 +670,13 @@ pub(crate) fn area(r: RECT) -> Area {
 /// and to the front. Where it goes, as it is seen there. It waits for nothing: the window may hang. (One of an
 /// administrator's stays where it is: Windows lets nobody below move it.)
 pub fn drop_at(hwnd: isize, grip: (f32, f32), pointer: (i32, i32)) -> Option<RECT> {
+    let to = put(hwnd, |seen, resizes| dropped(&monitors(), seen, grip, pointer, resizes))?;
+    activate(hwnd);
+    Some(to)
+}
+
+/// The same, to where `to` says, by where it is seen now and whether it can be another size; and not to the front.
+pub(crate) fn put(hwnd: isize, to: impl FnOnce(Area, bool) -> Option<Area>) -> Option<RECT> {
     let h = HWND(hwnd as _);
     unsafe {
         // Its size when it is neither, and the borders around what is seen of it, that nobody draws.
@@ -685,7 +692,7 @@ pub fn drop_at(hwnd: isize, grip: (f32, f32), pointer: (i32, i32)) -> Option<REC
             (seen, RECT { left: seen.left - whole.left, top: seen.top - whole.top, right: whole.right - seen.right, bottom: whole.bottom - seen.bottom })
         };
         let resizes = GetWindowLongPtrW(h, GWL_STYLE) as u32 & WS_THICKFRAME.0 != 0;
-        let to = dropped(&monitors(), area(seen), grip, pointer, resizes)?;
+        let to = to(area(seen), resizes)?;
         if back {
             // Straight to its place there, and no longer to be maximised when it comes back.
             p.flags = WPF_ASYNCWINDOWPLACEMENT;
@@ -698,7 +705,6 @@ pub fn drop_at(hwnd: isize, grip: (f32, f32), pointer: (i32, i32)) -> Option<REC
         for _ in 0..2 {
             _ = SetWindowPos(h, None, to.left - borders.left, to.top - borders.top, to.right - to.left + borders.left + borders.right, to.bottom - to.top + borders.top + borders.bottom, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
         }
-        activate(hwnd);
         Some(RECT { left: to.left, top: to.top, right: to.right, bottom: to.bottom })
     }
 }

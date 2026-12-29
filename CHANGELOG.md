@@ -3,6 +3,15 @@
 What changes for the people who use lumbak, newest first. A release's notes are the lines added here
 since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
+## Unreleased
+
+### New
+
+- Lumbi does whole jobs on your PC: it opens an app on the monitor you say, finds what you asked for in it, writes and, before it sends anything, shows you the whole text and who it is for. It uses the mouse and the keyboard where you can see it, and stops the moment you touch either.
+- You can follow each step in Lumbi's panel, with its plan first, and add something or change your mind while it works. With the panel shut, the bar says which step it is on.
+- Lumbi's last jobs, with all it did in each, are a press away in its panel. They are only in memory: they go when lumbak closes, or when you clear them.
+- In Settings › Lumbi you can let it work without asking at each step. It always asks before sending, buying, deleting, installing or signing in, and it never pays nor writes a password.
+
 ## 2.2.0
 
 ### New

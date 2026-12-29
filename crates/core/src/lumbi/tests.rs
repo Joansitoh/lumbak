@@ -148,8 +148,8 @@ fn every_short_interleaving_of_old_and_new_work() {
 
 #[test]
 fn what_is_out_of_bounds_is_refused_and_ends_the_task() {
-    let long = "x".repeat(TYPED + 1);
-    for tool in [Tool::Click(1001, 0), Tool::Type("a\nb".into()), Tool::Type(long), Tool::Type(" ".into()), Tool::Scroll(0), Tool::Scroll(-11), Tool::Wait(LIMIT), Tool::Ask(String::new()), Tool::Local(Action::Volume(Level::Set(150))), Tool::Local(Action::Stop)] {
+    let (long, act) = ("x".repeat(TYPED + 1), |act| Tool::In(None, act));
+    for tool in [act(Act::Touch(At::Point(1001, 0), How::Once, String::new())), act(Act::Type("a\tb".into())), act(Act::Type(long)), act(Act::Type(" \n".into())), act(Act::Scroll(0, None)), act(Act::Scroll(-11, None)), Tool::Open("a.exe".into(), None), Tool::Wait(LIMIT), Tool::Ask(String::new()), Tool::Local(Action::Volume(Level::Set(150))), Tool::Local(Action::Stop)] {
         assert!(!tool.allowed());
         let mut task = Task::default();
         let t = task.start(false);
@@ -163,10 +163,10 @@ fn a_task_ends_by_its_steps_and_by_its_time() {
     let mut t = task.start(false);
     t = task.lengthen(&t).unwrap();
     for _ in 0..STEPS {
-        t = task.propose(&t, Tool::Look, false).unwrap();
+        t = task.propose(&t, Tool::Windows, false).unwrap();
         t = task.again(&t).unwrap();
     }
-    assert!(task.propose(&t, Tool::Look, false).is_none() && task.phase() == Phase::Stopped);
+    assert!(task.propose(&t, Tool::Windows, false).is_none() && task.phase() == Phase::Stopped);
     task.start(false);
     task.ticket.as_mut().unwrap().until = Instant::now();
     task.expire();
@@ -177,11 +177,11 @@ fn a_task_ends_by_its_steps_and_by_its_time() {
 fn a_paused_task_goes_on_with_the_steps_it_had() {
     let mut task = Task::default();
     let t = task.start(false);
-    let t = task.propose(&t, Tool::Look, false).unwrap();
+    let t = task.propose(&t, Tool::Windows, false).unwrap();
     task.interrupt();
     assert!(!t.live() && task.phase() == Phase::Paused);
     let t = task.resume().unwrap();
-    assert!(t.live() && !t.allows(&Tool::Look) && task.step() == 1);
+    assert!(t.live() && !t.allows(&Tool::Windows) && task.step() == 1);
     task.stop();
     assert!(task.resume().is_none());
 }

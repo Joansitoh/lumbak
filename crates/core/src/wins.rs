@@ -1,6 +1,8 @@
 //! What the bar does with an app's windows: the marks under it, what a click on it means, and where a
 //! window goes when its picture is dropped somewhere. All with windows as numbers and boxes in px.
 
+use crate::lumbi::Spot;
+
 /// The most marks an app has, however many windows.
 pub const MARKS: usize = 3;
 
@@ -76,7 +78,7 @@ pub struct Area {
 }
 
 impl Area {
-    fn size(&self) -> (i32, i32) {
+    pub fn size(&self) -> (i32, i32) {
         (self.right - self.left, self.bottom - self.top)
     }
 
@@ -118,9 +120,59 @@ pub fn dropped(monitors: &[Monitor], seen: Area, grip: (f32, f32), pointer: (i32
     Some(Area { left, top, right: left + w, bottom: top + h })
 }
 
+/// Where a window seen at `seen` on the monitor `from` goes on `to`: into that half of it, or as it is, as big to the eye and in the same
+/// part of what is free there. One that can't be resized keeps its size, in the middle of its half.
+pub fn placed(from: &Monitor, to: &Monitor, seen: Area, spot: Spot, resizes: bool) -> Area {
+    let (work, (w, h)) = (to.work, seen.size());
+    let room = work.size();
+    let half = match spot {
+        Spot::Left => Area { right: work.left + room.0 / 2, ..work },
+        Spot::Right => Area { left: work.left + room.0 / 2, ..work },
+        Spot::Top => Area { bottom: work.top + room.1 / 2, ..work },
+        Spot::Bottom => Area { top: work.top + room.1 / 2, ..work },
+        _ => work,
+    };
+    if half != work && resizes { return half }
+    let scaled = |v: i32| (v as f32 * to.dpi as f32 / from.dpi.max(1) as f32).round() as i32;
+    let (w, h) = (scaled(w), scaled(h));
+    let (w, h) = if resizes { (w.min(room.0), h.min(room.1)) } else { (w, h) };
+    // (What is free beside it is shared as it was.)
+    let along = |at: i32, long: i32, a: i32, z: i32, to_a: i32, to_z: i32, to_long: i32| {
+        let free = z - a - long;
+        let part = if half != work || free <= 0 { 0.5 } else { ((at - a) as f32 / free as f32).clamp(0.0, 1.0) };
+        to_a + (((to_z - to_a - to_long) as f32 * part).round() as i32).max(0)
+    };
+    let left = along(seen.left, seen.size().0, from.work.left, from.work.right, half.left, half.right, w);
+    let top = along(seen.top, seen.size().1, from.work.top, from.work.bottom, half.top, half.bottom, h);
+    Area { left, top, right: left + w, bottom: top + h }
+}
+
+/// Where a monitor is from the main one, in a word.
+pub fn beside(main: Area, other: Area) -> &'static str {
+    let (dx, dy) = ((other.left + other.right) - (main.left + main.right), (other.top + other.bottom) - (main.top + main.bottom));
+    if other.right <= main.left { "left of the main one" } else if other.left >= main.right { "right of the main one" }
+    else if dy.abs() >= dx.abs() { if dy < 0 { "above the main one" } else { "under the main one" } } else if dx < 0 { "left of the main one" } else { "right of the main one" }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_goes_to_a_monitor_or_a_half_of_it() {
+        let area = |left, top, right, bottom| Area { left, top, right, bottom };
+        let main = Monitor { all: area(0, 0, 2000, 1000), work: area(0, 0, 2000, 960), dpi: 96 };
+        let left = Monitor { all: area(-3000, 0, 0, 2000), work: area(-3000, 0, 0, 1940), dpi: 192 };
+        let seen = area(1200, 160, 2000, 760);
+        assert_eq!(placed(&main, &left, seen, Spot::Left, true), area(-3000, 0, -1500, 1940));
+        assert_eq!(placed(&main, &left, seen, Spot::Bottom, true), area(-3000, 970, 0, 1940));
+        // As big to the eye, against the same side.
+        assert_eq!(placed(&main, &left, seen, Spot::Move, true), area(-1600, 329, 0, 1529));
+        let back = placed(&left, &main, area(-3000, 0, 0, 1940), Spot::Move, true);
+        assert!(back.left >= 0 && back.right <= 2000 && back.bottom <= 970, "{back:?}");
+        assert_eq!(placed(&main, &main, seen, Spot::Left, false), area(100, 180, 900, 780), "in the middle of its half");
+        assert_eq!((beside(main.all, left.all), beside(main.all, area(2000, 0, 3000, 900)), beside(main.all, area(300, -900, 1900, 0))), ("left of the main one", "right of the main one", "above the main one"));
+    }
 
     #[test]
     fn a_mark_for_each_window_up_to_three() {

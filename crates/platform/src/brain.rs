@@ -173,7 +173,7 @@ fn api(maker: &Maker, model: &str, effort: &str, brief: String, sees: bool, orde
     };
     let mut talk = Talk::new(maker.way, model, effort, brief, sees, &order).ok_or(Trouble::Broken)?;
     // (The task has its own limit of steps, that ends this first.)
-    for _ in 0..64 {
+    for _ in 0..120 {
         let (mut hearing, mut bad, mut over) = (talk.hear(), false, false);
         let came = ask(&talk.url(), &headers, Some(&talk.body()), &live, &mut |piece| {
             match hearing.feed(piece, &mut |t| say(Word::Text(t.into()))) { Ok(o) => over = o, Err(_) => bad = true }

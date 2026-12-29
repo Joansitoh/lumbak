@@ -485,6 +485,8 @@ pub struct Settings {
     pub lumbi_microphone: String,
     /// It may see the window in front without asking in each task. It is about who thinks: with another it is off again.
     pub lumbi_sees: bool,
+    /// It does what it doesn't know with no question: never what matters (`lumbi::judge`). As the one before, it is about who thinks.
+    pub lumbi_free: bool,
     /// A mark under an app for each of its windows (up to three), not one. A click on the app in
     /// front goes to its next window, not out of the way. A live picture can be dragged out of the
     /// previews: the window goes where it is dropped.
@@ -615,6 +617,7 @@ impl Default for Settings {
             lumbi_effort: String::new(),
             lumbi_microphone: String::new(),
             lumbi_sees: false,
+            lumbi_free: false,
             window_marks: true,
             end_task: true,
             lock_bar: false,
@@ -931,6 +934,7 @@ impl Settings {
             lumbi_effort: t.text("lumbi_effort").filter(|e| crate::lumbi::wire::effort(e)).map_or(String::new(), String::from),
             lumbi_microphone: t.text("lumbi_microphone").filter(|id| id.len() <= 200 && id.bytes().all(|b| b.is_ascii_graphic() && b != b'"' && b != b'\\')).map_or(String::new(), String::from),
             lumbi_sees: t.flag("lumbi_sees").unwrap_or(d.lumbi_sees),
+            lumbi_free: t.flag("lumbi_free").unwrap_or(d.lumbi_free),
             ai_shows: if t.text("ai_shows") == Some("left") { AiShows::Left } else { AiShows::Used },
             window_marks: t.flag("window_marks").unwrap_or(d.window_marks),
             end_task: t.flag("end_task").unwrap_or(d.end_task),
@@ -1095,6 +1099,7 @@ impl Settings {
             ("lumbi_effort", Value::Text(self.lumbi_effort.clone())),
             ("lumbi_microphone", Value::Text(self.lumbi_microphone.clone())),
             ("lumbi_sees", Value::Bool(self.lumbi_sees)),
+            ("lumbi_free", Value::Bool(self.lumbi_free)),
             ("window_marks", Value::Bool(self.window_marks)),
             ("end_task", Value::Bool(self.end_task)),
             ("lock_bar", Value::Bool(self.lock_bar)),
@@ -1366,6 +1371,7 @@ mod tests {
             lumbi_effort: "xhigh".into(),
             lumbi_microphone: "{0.0.1.00000000}.{a-b}".into(),
             lumbi_sees: true,
+            lumbi_free: true,
             window_marks: false,
             end_task: false,
             lock_bar: true,

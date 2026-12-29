@@ -60,7 +60,7 @@ pub fn forget_apps() {
 }
 
 /// The app that is called so: by its whole name or, as in Start, by the one that is found best, a typo included.
-fn called<'a>((items, index): &'a (Vec<Item>, Index), name: &str) -> Option<&'a Item> {
+pub(crate) fn called<'a>((items, index): &'a (Vec<Item>, Index), name: &str) -> Option<&'a Item> {
     let mut same = items.iter().filter(|i| fold(&i.name) == name);
     let found = match (same.next(), same.next()) {
         (Some(one), None) => one,
@@ -77,7 +77,7 @@ fn called<'a>((items, index): &'a (Vec<Item>, Index), name: &str) -> Option<&'a 
 /// The exact window a question was about.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Window {
-    handle: isize,
+    pub(crate) handle: isize,
     pid: u32,
     key: String,
     /// What its app is called.
@@ -85,7 +85,7 @@ pub struct Window {
 }
 
 /// The first of those windows, front-most first, that is that app's; for `only`, none if there is another.
-fn window(app: &Item, windows: &[isize], only: bool) -> Option<Window> {
+pub(crate) fn window(app: &Item, windows: &[isize], only: bool) -> Option<Window> {
     let mut found: Option<Window> = None;
     for &handle in windows {
         let h = HWND(handle as _);

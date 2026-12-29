@@ -11,6 +11,7 @@ use lumbak_core::lumbi::Phase;
 pub mod mascot;
 pub(in crate::bar) use mascot::Mascot;
 pub(in crate::bar) mod rows;
+pub(in crate::bar) mod steps;
 
 const OF: Widget = Widget::Lumbi;
 /// The mascot on the bar, and how far under the middle of the row its foot is, in parts of that; and in the panel's head,
@@ -27,6 +28,8 @@ const MICROPHONE: &str = "\u{E720}";
 const TALL: f32 = 40.0;
 const APART: f32 = 10.0;
 const LINES: usize = 10;
+/// Of a question, as many as there is room for up to these: what goes out to somebody is in it whole.
+const ASKED: usize = 24;
 /// Between the mascot on the bar and what it says there, and how wide that is at most.
 const GAP: f32 = 4.0;
 const MOST: f32 = 220.0;
@@ -251,6 +254,16 @@ impl Bar {
         self.lumbi.as_ref()?.keys.iter().rev().find_map(|(a, k)| (x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h).then_some(*k))
     }
 
+    /// The row that shows the last jobs, at `y`; and where it ends.
+    fn lumbi_past(&mut self, painter: &Painter, board: &mut Board, open: bool, keys: &mut Vec<(Shape, Key)>, y: f32) -> Result<f32> {
+        let (row, forget) = self.past_row(painter, board, open)?;
+        board.push(row);
+        let high = self.px(steps::PAST);
+        keys.push((Shape { x: 0.0, y, w: self.inner(), h: high, r: 0.0 }, Key::Past));
+        if open { keys.push((Shape { y: y + forget.y, ..forget }, Key::Forget)); }
+        Ok(y + high)
+    }
+
     /// Its panel's lines, told again: only the ones that say something else are painted.
     pub fn lumbi_panel(&mut self, state: &Lumbi, painter: &Painter) -> Result<()> {
         let phase = state.task.phase();
@@ -294,22 +307,41 @@ impl Bar {
             Phase::Idle if state.answer.is_empty() => crate::say("Try “volume 40”, “open Paint” or “timer 5 min”.", "Prueba «volumen 40», «abre Paint» o «temporizador 5 min»."),
             _ => &state.answer,
         };
-        if !answer.is_empty() {
-            let (key, high) = (format!("says {answer}"), self.face.high(answer, w, LINES)? + gap);
+        let mut keys = Vec::new();
+        // The last jobs take the place of what is told and of its steps, while they are looked at.
+        let past = state.jobs().next().is_some();
+        let looks = state.looks.filter(|_| past);
+        if past && self.past_under() { y = self.lumbi_past(painter, &mut board, looks.is_some(), &mut keys, y)?; }
+        // (What is under all that is always there.)
+        let rest = 2.0 * h + self.px(rows::WAKE) + 2.0 * gap + if past && !self.past_under() { self.px(steps::PAST) } else { 0.0 };
+        let room = self.tallest() - 2.0 * self.px(EDGE) - y - rest;
+        let lines = if phase == Phase::Asking { ((room / self.face.high("A", w, 1)?.max(1.0)) as usize).clamp(LINES, ASKED) } else { LINES };
+        let high = if answer.is_empty() { 0.0 } else { self.face.high(answer, w, lines)? + gap };
+        let copies = looks.is_none() && state.answered().is_some();
+        if looks.is_some() {
+            y = self.past_rows(painter, &mut board, state, &mut keys, (y, room))?;
+        } else if phase != Phase::Idle && let Some(job) = &state.job && !job.lines().is_empty() {
+            let of = format!("{} {}", if job.plan.is_empty() { "step" } else { "plan" }, job.id);
+            let some = self.step_rows(painter, &mut board, &of, job.lines(), (0.0, room - high - if copies { self.px(rows::COPY) } else { 0.0 }, steps::MOST))?;
+            // (The air under them is the last one's.)
+            if some > 0.0 { board.last_takes(self.px(steps::STEP) + gap); y += some + gap; }
+        }
+        if !answer.is_empty() && looks.is_none() {
+            let (key, high) = (format!("says {answer}"), high);
             let says = match board.take(&key) {
                 Some(row) => row,
-                None => self.words(OF, &key, (high, high, 0.0), |dc| self.face.write(dc, answer, (0.0, 0.0), w, LINES))?,
+                None => self.words(OF, &key, (high, high, 0.0), |dc| self.face.write(dc, answer, (0.0, 0.0), w, lines))?,
             };
             board.push(says);
             y += high;
         }
-        let mut keys = Vec::new();
-        if state.answered().is_some() {
+        if copies {
             let (row, at) = self.copy_row(painter, &mut board, state.copied.is_some())?;
             board.push(row);
             keys.push((Shape { y, ..at }, Key::Copy));
             y += self.px(rows::COPY);
         }
+        if past && !self.past_under() { y = self.lumbi_past(painter, &mut board, looks.is_some(), &mut keys, y)?; }
 
         let field = Shape { x: 0.0, y: 0.0, w, h, r: self.round(10.0) };
         let (name, ends) = if state.speaks { ("entry, or speak", 2.0 * h) } else { ("entry", h) };
@@ -343,7 +375,7 @@ impl Bar {
             }
         };
         if let Has::Command(e) = &entry.has {
-            start::written(&e.line, &e.caret, &self.face, &state.field, if state.question() { crate::say("Type your answer", "Escribe tu respuesta") } else { crate::say("Type an order", "Escribe una orden") }, self.screen.scale)?;
+            start::written(&e.line, &e.caret, &self.face, &state.field, if state.question() { crate::say("Type your answer", "Escribe tu respuesta") } else if state.led() { crate::say("Add to it, or change it", "Añade algo, o cámbialo") } else { crate::say("Type an order", "Escribe una orden") }, self.screen.scale)?;
             e.arrow.fade(if state.field.text().is_empty() { 0.4 } else { 1.0 })?;
             if let Some((lit, _)) = &e.speak { lit.fade(if phase == Phase::Listening { 1.0 } else { 0.0 })?; }
         }
@@ -596,6 +628,51 @@ mod tests {
         t.bar.lumbi(&state, &t.painter, true)?;
         assert!(!says(&t.bar));
         looked_at(&t, "lumbi-rows")
+    }
+
+    /// A whole job in its panel: its steps, what it asks and the last jobs, whatever edge the bar is on. The click that opened it is
+    /// still the widget's all along; each key is where it is seen; and the one that shows the last jobs hides them from the same place.
+    #[test]
+    fn a_job_in_its_panel() -> Result<()> { worked(&[(Look::Islands, Edge::Bottom), (Look::Base, Edge::Bottom)]) }
+    #[test]
+    fn a_job_in_its_panel_at_the_top_and_at_a_side() -> Result<()> { worked(&[(Look::Islands, Edge::Top), (Look::Islands, Edge::Left)]) }
+
+    fn worked(looks: &[(Look, Edge)]) -> Result<()> {
+        for &(look, position) in looks {
+            let mut t = with(look, position, 1.0)?;
+            let mut state = Lumbi::new(false, true);
+            t.bar.lumbi(&state, &t.painter, true)?;
+            let (x, y) = t.bar.widget_foot(OF);
+            state.open(&mut t.bar, &t.painter)?;
+            t.bar.open(Some(PANEL))?;
+            let left = position.stands() && !t.bar.apart();
+            let mut toggle = None;
+            for second in 0..=24 {
+                state.act_job(second);
+                t.bar.lumbi(&state, &t.painter, true)?;
+                assert!(t.bar.hit(x, y) == Some(Hit::Widget(OF)) || left && t.bar.hit(x, y).is_none(), "{look:?} {position:?} {second}");
+                let at = t.bar.panel_at(PANEL);
+                let keys = &t.bar.lumbi.as_ref().unwrap().keys;
+                let has = |key: Key| keys.iter().any(|k| k.1 == key);
+                assert_eq!((has(Key::Approve), has(Key::Past), has(Key::Forget)), (matches!(second, 17 | 18), second >= 21, second >= 22), "{second}");
+                for (a, key) in keys {
+                    let hit = t.bar.hit(at.x + t.bar.px(EDGE) + a.x + a.w / 2.0, at.y + t.bar.px(EDGE) + a.y + a.h / 2.0);
+                    assert!(hit == Some(Hit::Lumbi(*key)), "{look:?} {position:?} {second} {key:?}");
+                }
+                if let Some(past) = keys.iter().find(|k| k.1 == Key::Past){
+                    let place = at.y + past.0.y;
+                    assert!((toggle.replace(place).unwrap_or(place) - place).abs() < 1.0, "{look:?} {position:?} {second}");
+                }
+                let steps = t.bar.widgets[OF as usize].rows.iter().filter(|r| matches!(r.has, Has::Step(_))).count();
+                assert_eq!(steps, match second { 0..=2 | 22 => 0, 3..=21 => 4, _ => 10 }, "{second}");
+                if matches!(second, 4 | 11 | 17 | 21 | 22 | 23) { looked_at(&t, &format!("lumbi-job-{look:?}-{position:?}-{second}"))?; }
+            }
+            // (Shut and open again, it begins anew, and the last jobs are still there.)
+            t.bar.open(None)?;
+            state.open(&mut t.bar, &t.painter)?;
+            assert!(state.jobs().count() == 1 && state.job.is_none());
+        }
+        Ok(())
     }
 
     fn played(looks: &[(Look, Edge)]) -> Result<()> {

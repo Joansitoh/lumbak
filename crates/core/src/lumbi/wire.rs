@@ -41,14 +41,21 @@ pub struct Talk {
     pub effort: String,
     /// What was said by each, as it is sent.
     said: Vec<String>,
+    /// In which of them there is a picture, and how it is written there.
+    pictures: Vec<(usize, String)>,
 }
+
+/// The most pictures that go with each question, and how many stay once there are more: an old one says how something was. (Not one at a
+/// time: what was already sent is cheaper for as long as it is the same.)
+const PICTURES: usize = 4;
+const STAY: usize = 2;
 
 impl Talk {
     /// None: it isn't asked by an API. With no `effort` it is told to think little: a step on the PC is no hard thought, and the
     /// person waits.
     pub fn new(way: Way, model: &str, effort: &str, brief: String, sees: bool, order: &str) -> Option<Self> {
         let Way::Api(form, base) = way else { return None };
-        Some(Self { form, base, model: model.into(), brief, sees, effort: if effort.is_empty() { "low" } else { effort }.into(), said: vec![format!(r#"{{"role":"user","content":{}}}"#, quote(order))] })
+        Some(Self { form, base, model: model.into(), brief, sees, effort: if effort.is_empty() { "low" } else { effort }.into(), said: vec![format!(r#"{{"role":"user","content":{}}}"#, quote(order))], pictures: Vec::new() })
     }
 
     pub fn url(&self) -> String {
@@ -85,26 +92,37 @@ impl Talk {
         self.said.extend(heard.said.iter().cloned());
         let url = |b: &str| format!("data:image/jpeg;base64,{b}");
         let (mut seen, mut results) = (Vec::new(), Vec::new());
+        let mut pictures = Vec::new();
         for (call, out) in heard.calls.iter().zip(came) {
             let (id, text) = (quote(&call.id), quote(&out.text));
             match self.form {
                 Form::Chat => {
                     results.push(format!(r#"{{"role":"tool","tool_call_id":{id},"content":{text}}}"#));
                     // (A tool's answer is only words there: the picture comes after.)
-                    seen.extend(out.picture.as_deref().map(|b| format!(r#"{{"role":"user","content":[{{"type":"text","text":"The picture that tool gave back."}},{{"type":"image_url","image_url":{{"url":"{}"}}}}]}}"#, url(b))));
+                    if let Some(b) = &out.picture {
+                        let picture = format!(r#",{{"type":"image_url","image_url":{{"url":"{}"}}}}"#, url(b));
+                        seen.push(format!(r#"{{"role":"user","content":[{{"type":"text","text":"The picture that tool gave back."}}{picture}]}}"#));
+                        pictures.push(picture);
+                    }
                 }
                 Form::Messages => {
                     let picture = out.picture.as_deref().map_or(String::new(), |b| format!(r#",{{"type":"image","source":{{"type":"base64","media_type":"image/jpeg","data":"{b}"}}}}"#));
                     results.push(format!(r#"{{"type":"tool_result","tool_use_id":{id},"content":[{{"type":"text","text":{text}}}{picture}]}}"#));
+                    if !picture.is_empty() { pictures.push(picture); }
                 }
                 Form::Responses => {
                     let picture = out.picture.as_deref().map_or(String::new(), |b| format!(r#",{{"type":"input_image","image_url":"{}"}}"#, url(b)));
                     results.push(format!(r#"{{"type":"function_call_output","call_id":{id},"output":[{{"type":"input_text","text":{text}}}{picture}]}}"#));
+                    if !picture.is_empty() { pictures.push(picture); }
                 }
             }
         }
         if self.form == Form::Messages { self.said.push(format!(r#"{{"role":"user","content":[{}]}}"#, results.join(","))); } else { self.said.extend(results); }
         self.said.extend(seen);
+        for picture in pictures { if let Some(n) = self.said.iter().rposition(|s| s.contains(&picture)) { self.pictures.push((n, picture)); } }
+        if self.pictures.len() > PICTURES {
+            for (n, picture) in self.pictures.drain(..self.pictures.len() - STAY) { self.said[n] = self.said[n].replacen(&picture, "", 1); }
+        }
     }
 }
 
@@ -353,6 +371,19 @@ mod tests {
             assert!(talk.body().contains("\"xhigh\"") && Json::of(&talk.body()).is_some());
             talk.effort.clear();
             assert!(!talk.body().contains("effort") && Json::of(&talk.body()).is_some());
+        }
+    }
+
+    /// In a long job only the last pictures go on being sent, and all of it is still well written.
+    #[test]
+    fn old_pictures_are_not_sent_for_ever() {
+        for form in [Form::Chat, Form::Messages, Form::Responses] {
+            let mut talk = Talk::new(Way::Api(form, "https://x"), "m", "", String::new(), true, "a").unwrap();
+            let heard = Heard { text: String::new(), said: Vec::new(), calls: vec![Call { id: "c".into(), name: "look".into(), args: "{}".into() }] };
+            for n in 0..=PICTURES { talk.went(&heard, &[Outcome { text: format!("Step {n}"), picture: Some(format!("PIC{n}")) }]); }
+            let body = talk.body();
+            assert_eq!((body.matches("PIC").count(), body.contains("PIC4"), body.contains("Step 0")), (STAY, true, true), "{form:?}");
+            assert!(Json::of(&body).is_some(), "{form:?} {body}");
         }
     }
 

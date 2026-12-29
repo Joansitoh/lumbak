@@ -40,7 +40,7 @@ impl Doing {
         }
         self.offer(None);
         self.filter.clear();
-        Some(Settings { lumbi_ai: maker.id.into(), lumbi_model: String::new(), lumbi_effort: String::new(), lumbi_sees: false, ..chosen.clone() })
+        Some(Settings { lumbi_ai: maker.id.into(), lumbi_model: String::new(), lumbi_effort: String::new(), lumbi_sees: false, lumbi_free: false, ..chosen.clone() })
     }
 
     /// The settings with nobody. Its key goes too, if it was given for this alone.
@@ -48,7 +48,7 @@ impl Doing {
         self.offer(None);
         self.filter.clear();
         if let Some(maker) = Maker::of(&chosen.lumbi_ai) { thinks::forget(maker, chosen.ai_providers.iter().any(|ai| ai.id() == maker.id)); }
-        Settings { lumbi_ai: String::new(), lumbi_model: String::new(), lumbi_effort: String::new(), lumbi_sees: false, ..chosen.clone() }
+        Settings { lumbi_ai: String::new(), lumbi_model: String::new(), lumbi_effort: String::new(), lumbi_sees: false, lumbi_free: false, ..chosen.clone() }
     }
 }
 
@@ -93,9 +93,14 @@ impl<'a> Plan<'a> {
                 self.under(parts, "effort", |plan| plan.lines(0.0, 0.0, w, &[effort], true))?;
             }
             let name = maker.name();
-            let about = crate::say(format!("A picture of it, or the names in it, go to {name}. Off, it asks in each task."), format!("Su imagen, o sus nombres, van a {name}. Si no, lo pide en cada tarea."));
-            let sees = [(say("See the window in front without asking", "Ver la ventana de delante sin preguntar"),
-                &*about, Control::Switch(chosen.lumbi_sees, Some(Settings { lumbi_sees: !chosen.lumbi_sees, ..chosen.clone() })), on)];
+            let about = crate::say(format!("Their picture, or the names in them, go to {name}. Off, it asks in each task."), format!("Su imagen, o sus nombres, van a {name}. Si no, lo pide en cada tarea."));
+            let sees = [
+                (say("See your windows without asking", "Ver tus ventanas sin preguntar"),
+                &*about, Control::Switch(chosen.lumbi_sees, Some(Settings { lumbi_sees: !chosen.lumbi_sees, ..chosen.clone() })), on),
+                (say("Let it work without asking at each step", "Dejar que trabaje sin preguntar cada paso"),
+                    say("It always asks before sending, buying, deleting, installing or signing in.", "Siempre pregunta antes de enviar, comprar, borrar, instalar o iniciar sesión."),
+                    Control::Switch(chosen.lumbi_free, Some(Settings { lumbi_free: !chosen.lumbi_free, ..chosen.clone() })), on),
+            ];
             self.under(parts, "sees", |plan| plan.lines(0.0, 0.0, w, &sees, true))?;
             self.under(parts, "its models", |plan| plan.finder(w, say("Its model", "Su modelo"), doing.filter.text(), true, on))?;
             let models = match thinks::models(maker) {

@@ -48,6 +48,8 @@
 //!                           18 s, and it ends by itself; with `--settings 4` its page follows it; see `devices::pretend`). In any
 //!                           trial no real device is asked
 //!   --fake-lumbi            Lumbi tries commands on a made-up PC for 25 s. Needs --data.
+//!   --fake-lumbi-job        the same of a whole job of a made-up AI, with its plan, its steps, what it asks and the last jobs. Nothing is
+//!                           opened, clicked, typed nor sent (25 s). Needs --data.
 //!   --fake-lumbi-alive      the same of how Lumbi is seen: its eyes on a made-up pointer, asleep, hearing a made-up voice, and its
 //!                           own pointer over made-up places. Nothing is heard, clicked nor typed (25 s). Needs --data.
 //!   --fake-talk             the same of the calls' widget: a made-up somebody calls and is answered, the call's keys are pressed, two
@@ -2139,7 +2141,8 @@ fn run() -> Result<()> {
     let has = |flag: &str| args.iter().any(|a| a == flag);
     let after = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1));
     let alive = has("--fake-lumbi-alive");
-    let demo = has("--fake-lumbi") || alive;
+    let job = has("--fake-lumbi-job");
+    let demo = has("--fake-lumbi") || alive || job;
     if demo && after("--data").is_none_or(|p| p.starts_with("--") || p.is_empty()) {
         eprintln!("--fake-lumbi needs a --data folder");
         return Ok(());
@@ -2475,6 +2478,7 @@ fn run() -> Result<()> {
         let mut opened: Option<(HWND, HWND)> = None;
         let mut lumbi = lumbi::Lumbi::new(own_plans, demo);
         if alive { lumbi.pretend(); }
+        lumbi.works = job;
         lumbi.show(&mut bars, &painter, &chosen)?;
         if demo && !alive && let Some(bar) = bars.first_mut() {
             lumbi.open(bar, &painter)?;

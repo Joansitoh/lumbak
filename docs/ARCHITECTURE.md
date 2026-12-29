@@ -566,18 +566,28 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
 - *The effort* (`Maker::levels`, `wire::levels`) is said only if it was chosen. A task that fails before a word was heard is asked again without it.
 - *Such a program has Lumbi's tools by MCP*: it runs `lumbak.exe --lumbi-tools <pipe>`, which passes lines on to the pipe and knows nothing
   (`platform::brain::relay`). The pipe takes only who is in the task's own job object, and letting go of the `Brain` ends the job with all that is in it.
-- *A tool is one of eleven* (`core::lumbi::tools`), each with its few arguments: anything else is no step. What a model asks for goes the way of what is typed: one
-  step, one ticket, 24 at most in five minutes. Of a model's it asks also before a search, the lock and turning Wi-Fi or Bluetooth on or off; and it opens no terminal. Nothing a
+- *A tool is one of twenty* (`core::lumbi::tools`), each with its few arguments: anything else is no step, and `asked()` is the only door, whoever the model is. What it asks for goes
+  the way of what is typed: one step, one ticket, 80 at most in fifteen minutes, and it is left before that if it does the same few things over and over (`job::Rounds`). Of a model's it asks also before a search, the lock and turning Wi-Fi or Bluetooth on or off; and it opens no terminal. Nothing a
   model says can be a yes: that is a click, as ever. When it asks something, what is typed next is the answer, but a stop, which is always a stop.
 - The last order it did and its answer are kept in memory for five minutes, for "and now close it", and go with the panel.
-- *It sees and uses one window, the one in front* (`platform::hands`), on a thread that is there only while a task needs it. First the names of what can be pressed,
-  by UI Automation; a picture (`PrintWindow`, a JPEG of 1280 px at most, only in memory) if asked for. Both only after a yes that says which window and who will have
-  it. Passwords aren't listed. Ours, Windows' shell, its security, an administrator's and the Run box aren't touched.
+- *A job goes on by itself* (`app/src/lumbi/mind.rs`): `steps` is a list of up to 12, each weighed and done as if it came alone. It stops at the first that fails, that is asked about,
+  or after which what was expected (`expect`) doesn't come in 4 s; what is left of it is not done and the model is told. Nothing waits blindly: `until` waits for words to be there.
+  What the person says in the middle is added to the job, or changes it: the step thought of before that isn't done. Said to a question of a yes it is no yes; a stop is always a stop.
+- *It handles the windows* (`platform::hands::desk`): which there are, with the monitor of each, to the front, to a monitor or a half of one, big, small, away; and an app opened is waited for until
+  its window is there. Each has a number for the whole task. A step says which window it is for, and that one is brought to the front first.
+- *It sees and uses one window at a time* (`platform::hands`), on a thread that is there only while a task needs it. First the names of what can be pressed,
+  by UI Automation (`hands::see`), by where each is, with its state and what is new; a control keeps its number for the whole task. What a browser's window has comes some moments after it is first asked, so
+  it is asked again. A picture (`PrintWindow`, a JPEG of 1280 px at most, only in memory, with numbered lines on it if there are no names) if asked for: only the last few are sent again. After each step it
+  is told what changed. A picture is only after a yes that says which window and who will have it. So are the names, unless the person's own order says that app.
+  Passwords aren't listed. Ours, Windows' shell, its security, an administrator's and the Run box aren't touched.
 - *Each step is weighed, and then done if it is still the same one* (`core::lumbi::judge`): the same window, control, name and place, or nothing is done. What only
   shows or looks for something goes; what isn't known, or matters (send, pay, delete, install, close, an account), is asked by its name; what is secret, or runs what is typed,
-  never. A name is the window's own word: it can have a step asked about or left, and never trusted more than its kind is. After four that weren't as expected it stops.
-- *Its hands*: a control's own pattern before the pointer. Each letter and each click goes down and up in one `SendInput`, after a look at the ticket and at who
-  has the keyboard: nothing is ever left held.
+  never. A name is the window's own word: it can have a step asked about or left, and never trusted more than its kind is. After six that weren't as expected it stops. With `lumbi_free` what isn't known goes
+  too, and what matters is asked all the same. Before something is sent, also by Enter, the question has its whole text and whose it is; one of more than 800 letters isn't sent.
+- *Its hands* (`hands::pointer`): a control's own pattern before the pointer, but for what is in a list, where that would open it. Each letter and each click goes down and up in one `SendInput`, after a look at the ticket and at who
+  has the keyboard. Only what a drag or a short list of shortcuts holds down is ever held, and it is let go of whatever happens. The real pointer goes there along a way that is seen.
+- *It says what it does* (`app/src/lumbi/telling.rs`, `widget/lumbi/steps.rs`): the plan, if the model gave one, or else the steps, each with a sign that turns into another in its place. The last eight jobs, with
+  what each did, are a press away (`core::lumbi::job`): in memory only, until lumbak ends or they are cleared, and none is told to anybody.
 - *The person's hands win*: while it uses the window, raw input is heard (no hook), and the first thing that comes of a real device revokes the ticket from that very thread.
   It is paused, and goes on only by a click. What a program sends has no device, and so neither pauses it nor counts as anybody. If they can't be heard nothing is done.
 - *The mascot says how it is* (`widget/lumbi/mascot.rs`), with a motion for each thing: thinking, working, asking, done, failed, stopped, paused. Each takes it from
@@ -595,8 +605,8 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   long as it is told, looking at the ticket meanwhile, and only then looks at all it looks at and does the step. The real pointer still does what needs
   one, and comes to the same point under the bigger arrow; what a control does by itself leaves it where the person has it.
 - `WM_APP + 88`: a worker left word; `+ 89`: the ear did; `+ 90`: who thinks did; `+ 91`: its models came, for the settings; `+ 92`: the person took over; `+ 94`: the hands are about to do something somewhere. Its other timer runs only while something is going on. Off, there is nothing.
-- `--fake-lumbi --data <folder>` plays it all in 25 s (`Lumbi::play`), with nothing real; without `--data` it doesn't start. `--fake-lumbi-alive` does the same with how it is
-  seen (`Lumbi::act_alive`): its eyes, its sleep, a made-up voice and its own pointer.
+- `--fake-lumbi --data <folder>` plays it all in 25 s (`Lumbi::play`), with nothing real; without `--data` it doesn't start. `--fake-lumbi-job` does the same with a whole job of
+  a made-up AI (`Lumbi::act_job`), and `--fake-lumbi-alive` with how it is seen (`Lumbi::act_alive`): its eyes, its sleep, a made-up voice and its own pointer.
 
 **The AI widget** (`"ai"`, off to begin with) tells how much is used of the user's AI plans, and how much is left in their accounts. When to ask is
 `app/src/ai.rs`'s, asking `platform::ai`'s, what the files and the answers mean `core::ai`'s, and what is shown `app/src/bar/plans.rs`'s. On the pill each provider is

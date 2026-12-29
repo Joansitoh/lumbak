@@ -1,44 +1,80 @@
-//! What Lumbi sees of the window in front, and what it does in it. All of it goes on a thread of its own that is there only
-//! while a task needs it; the ticket is looked at right before each single thing that is done, and nothing is ever left held
-//! down. **The windows it won't touch**: ours, Windows' own (its shell, its security, what asks for a password), those of
-//! administrators, and for typing those where what is typed runs. A picture is only in memory, and goes with who asked.
+//! What Lumbi sees of the windows, and what it does in them. All of it goes on a thread of its own that is there only while a task
+//! needs it; the ticket is looked at right before each single thing that is done, and nothing is ever left held down. **The windows
+//! it won't touch**: ours, Windows' own (its shell, its security, what asks for a password), those of administrators, and for typing
+//! those where what is typed runs. A picture is only in memory, and goes with who asked.
+//!
+//! `desk` has the monitors and the windows, `see` what is in one, `pointer` the mouse and the keyboard, and `watch` the person's.
 use crate::{awake, lumbi as pc, wins};
 use lumbak_core::lumbi::judge::{self, Kind, Place, Verdict};
+use lumbak_core::lumbi::seen::{called, has};
 use lumbak_core::lumbi::wire::{Outcome, base64};
-use lumbak_core::lumbi::{Key, Ticket, Tool};
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use lumbak_core::lumbi::{Act, At, Chord, How, Key, Spot, Ticket, Tool};
+use lumbak_core::route;
+use std::collections::HashMap;
+use std::sync::OnceLock;
+use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, STREAM_SEEK_SET};
-use windows::Win32::System::Threading::{GetCurrentThreadId, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
+use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
-use windows::Win32::UI::Input::*;
-use windows::Win32::UI::Shell::SHCreateMemStream;
+use windows::Win32::UI::Shell::{SHCreateMemStream, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{Interface, Owned, Result, w};
+use windows::core::{HSTRING, Interface, Owned, PCWSTR, Result, w};
 
-/// The most controls that are told, and of a name.
-const MANY: usize = 150;
+mod desk;
+mod pointer;
+mod see;
+mod watch;
+use desk::Target;
+use see::Seer;
+pub use watch::{Felt, Watch};
+
+/// The longest name that is told.
 const NAME: usize = 80;
-/// The longer side of a picture.
-const SIDE: u32 = 1280;
+/// The most of what is written in a box that is shown to the person.
+const HOLDS: usize = 800;
 /// What is waited after a step, for the window to show what came of it.
 const SETTLE: Duration = Duration::from_millis(350);
+/// How long a control that is asked for by its name is looked for: what was done before may be what brings it.
+const COMES: Duration = Duration::from_secs(3);
 
 /// What a step is about, for the person to be asked.
-#[derive(Clone, PartialEq)]
-pub struct About { pub kind: Kind, pub name: String, pub app: String, /** What is written in the box Enter is for. */ pub holds: String }
+#[derive(Clone, PartialEq, Default)]
+pub struct About {
+    pub kind: Kind, pub name: String, pub app: String,
+    /// What is written in the box Enter is for, or the button that sends it; and who gets it, if the window says.
+    pub holds: String, pub to: String,
+}
 
-pub enum Weighed { Go(About), Ask(About), Never(&'static str) }
+pub enum Weighed { Go(About), Ask(About), Never(String) }
+
+/// What the person lets it do, and has asked for.
+#[derive(Clone, Default)]
+pub struct Leave {
+    /// What isn't known is done with no question.
+    pub free: bool,
+    /// All they asked for in this task, in their words.
+    pub order: String,
+    /// Whose windows' words may be told, besides that of an app they named. None: anybody's.
+    pub told: Option<Vec<String>>,
+    /// Another step comes right after it: what changed is told with that one.
+    pub more: bool,
+}
+
+impl Leave { fn tells(&self, app: &str) -> bool { self.told.as_ref().is_none_or(|t| t.iter().any(|a| a == app)) || judge::named(&self.order, app) } }
 
 const GONE: &str = "The window isn't as it was. Look at it again.";
 const NOT_THIS: &str = "That window isn't to be touched.";
+
+type Res<T> = std::result::Result<T, String>;
+type Sides = (i32, i32, i32, i32);
 
 /// What somebody who looks at the screen is shown of a step, by whoever [guides](guide) them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,19 +98,19 @@ impl Hands {
         let (send, jobs) = channel::<Job>();
         std::thread::Builder::new().spawn(move || {
             unsafe { _ = CoInitializeEx(None, COINIT_MULTITHREADED) };
-            let Ok(mut eyes) = Eyes::new() else { return };
+            let Ok(mut eyes) = Eyes::new(Ways::real()) else { return };
             for job in jobs { job(&mut eyes); }
         }).ok()?;
         Some(Self(send))
     }
 
     /// Whether that step can be done, and if it is to be asked about. Nothing is pressed yet.
-    pub fn weigh(&self, tool: Tool, ticket: Ticket, tell: impl FnOnce(Weighed) + Send + 'static) {
+    pub fn weigh(&self, tool: Tool, ticket: Ticket, leave: Leave, tell: impl FnOnce(Weighed) + Send + 'static) {
         _ = self.0.send(Box::new(move |eyes| {
-            let came = if ticket.live() && awake::now() { eyes.weigh(&tool, &|| ticket.live()) } else { Err(GONE) };
+            let came = if ticket.live() && awake::now() { eyes.weigh(&tool, &leave, &|| ticket.live()) } else { Err(GONE.into()) };
             let (weighed, kept) = match came {
                 Err(why) => (Weighed::Never(why), None),
-                Ok((Verdict::Never, _)) => (Weighed::Never("Lumbi doesn't do that there."), None),
+                Ok((Verdict::Never, _)) => (Weighed::Never("Lumbi doesn't do that there.".into()), None),
                 Ok((Verdict::Ask, seen)) => (Weighed::Ask(seen.about.clone()), Some((tool, seen, Verdict::Ask))),
                 Ok((Verdict::Go, seen)) => (Weighed::Go(seen.about.clone()), Some((tool, seen, Verdict::Go))),
             };
@@ -83,298 +119,524 @@ impl Hands {
         }));
     }
 
-    /// The step that was weighed, done if it is still the same one.
-    pub fn go(&self, tool: Tool, ticket: Ticket, tell: impl FnOnce(Outcome) + Send + 'static) {
-        _ = self.0.send(Box::new(move |eyes| {
-            let out = eyes.go(&tool, &|| awake::now() && ticket.allows(&tool)).unwrap_or_else(Outcome::from);
-            tell(out);
-        }));
+    /// The step that was weighed, done if it is still the same one. Err: it wasn't, and why.
+    pub fn go(&self, tool: Tool, ticket: Ticket, leave: Leave, tell: impl FnOnce(Res<Outcome>) + Send + 'static) {
+        _ = self.0.send(Box::new(move |eyes| tell(eyes.go(&tool, &leave, &|| awake::now() && ticket.allows(&tool)))));
     }
 
     /// What was seen isn't worth any more: the person was on the PC.
     pub fn forget(&self) {
-        _ = self.0.send(Box::new(|eyes| { eyes.list.clear(); eyes.typed.clear(); (eyes.picture, eyes.weighed) = (None, None); }));
+        _ = self.0.send(Box::new(|eyes| {
+            eyes.seer.forget();
+            eyes.typed.clear();
+            (eyes.picture, eyes.weighed, eyes.looking) = (None, None, None);
+        }));
     }
 }
 
-#[derive(Clone, PartialEq)]
-struct Target { handle: isize, pid: u32, app: String, place: Place, rect: (i32, i32, i32, i32) }
-
 /// One control, as it was when it was looked at.
 #[derive(Clone, PartialEq)]
-struct Seen { about: About, password: bool, at: (i32, i32, i32, i32), target: Target }
+struct Seen { about: About, password: bool, at: Sides, target: Option<Target> }
+
+impl Seen {
+    /// Another look finds the same thing: it may have been moved, if it is known by more than where it was.
+    fn same(&self, now: &Seen, still: bool) -> bool {
+        let whose = |s: &Seen| s.target.as_ref().map(|t| (t.handle, t.pid, t.place));
+        (&self.about, self.password) == (&now.about, now.password) && whose(self) == whose(now) && (!still || self.at == now.at && self.target == now.target)
+    }
+}
+
+/// How the hands reach Windows. (In the tests, all but asking what is in a window of our own is made up.)
+#[expect(clippy::type_complexity, reason = "each is said once, here")]
+struct Ways {
+    front: Box<dyn Fn() -> Res<Target>>,
+    target: Box<dyn Fn(HWND) -> Res<Target>>,
+    bring: Box<dyn Fn(&Target, &dyn Fn() -> bool) -> Res<()>>,
+    /// What has the keyboard.
+    focused: Box<dyn Fn(&IUIAutomation) -> Option<IUIAutomationElement>>,
+    /// A click there falls on that window.
+    over: Box<dyn Fn(POINT, &Target) -> bool>,
+    /// That window has the keyboard, and the person holds nothing.
+    has: Box<dyn Fn(&Target) -> bool>,
+    free: fn() -> bool,
+    send: Box<dyn FnMut(&[INPUT]) -> bool>,
+}
+
+impl Ways {
+    fn real() -> Self {
+        Self {
+            front: Box::new(desk::front), target: Box::new(desk::target), bring: Box::new(desk::bring),
+            focused: Box::new(|uia| unsafe { uia.GetFocusedElement() }.ok()),
+            over: Box::new(|at, target| {
+                let root = unsafe { GetAncestor(WindowFromPoint(at), GA_ROOT) }.0 as isize;
+                root == target.handle || see::popups(target).contains(&root)
+            }),
+            has: Box::new(|target| unsafe { GetForegroundWindow() }.0 as isize == target.handle),
+            free: pointer::free,
+            send: Box::new(|inputs| unsafe { SendInput(inputs, size_of::<INPUT>() as i32) == inputs.len() as u32 }),
+        }
+    }
+}
 
 struct Eyes {
-    uia: IUIAutomation,
-    wanted: IUIAutomationCacheRequest,
-    which: IUIAutomationCondition,
-    /// The last list, and whose it is.
-    list: Vec<IUIAutomationElement>,
-    listed: Option<Target>,
+    ways: Ways,
+    seer: Seer,
+    /// The windows it knows of, each with its process, by their numbers less one; and the one it is on.
+    windows: Vec<(isize, u32)>,
+    current: Option<(isize, u32)>,
     picture: Option<Target>,
     weighed: Option<(Tool, Seen, Verdict)>,
     /// What was typed last, for as long as nothing else was done: some boxes don't say what they hold.
     typed: String,
+    /// The box it was typed in, for the button that sends it.
+    written: Option<IUIAutomationElement>,
+    /// The box that the app's own shortcut to look for something opened.
+    looking: Option<Vec<i32>>,
+    /// The clipboard as its own copy left it.
+    copied: Option<u32>,
+    /// Where what it writes, and to whom, is what the person said.
+    eased: Vec<String>,
 }
 
-const KINDS: [(UIA_CONTROLTYPE_ID, Kind); 17] = [
-    (UIA_ButtonControlTypeId, Kind::Button), (UIA_SplitButtonControlTypeId, Kind::Button), (UIA_CheckBoxControlTypeId, Kind::Check), (UIA_RadioButtonControlTypeId, Kind::Check),
-    (UIA_HyperlinkControlTypeId, Kind::Link), (UIA_TabItemControlTypeId, Kind::Tab), (UIA_ListItemControlTypeId, Kind::Item), (UIA_TreeItemControlTypeId, Kind::Item), (UIA_DataItemControlTypeId, Kind::Item),
-    (UIA_MenuItemControlTypeId, Kind::Menu), (UIA_ComboBoxControlTypeId, Kind::Combo), (UIA_EditControlTypeId, Kind::Edit), (UIA_DocumentControlTypeId, Kind::Document), (UIA_SliderControlTypeId, Kind::Slider),
-    (UIA_SpinnerControlTypeId, Kind::Slider), (UIA_ImageControlTypeId, Kind::Other), (UIA_TextControlTypeId, Kind::Other),
-];
-/// The last ones of them are only for who presses by a point: a list of all that is drawn would have no end.
-const LISTED: usize = 15;
-
-fn sides(r: RECT) -> (i32, i32, i32, i32) { (r.left, r.top, r.right, r.bottom) }
+fn sides(r: RECT) -> Sides { (r.left, r.top, r.right, r.bottom) }
 
 /// A name is somebody else's words: one short line of them, and no quotes to end its own.
 fn clean(name: &str) -> String {
     name.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ").replace(['"', '“', '”', '«', '»'], "'").chars().take(NAME).collect()
 }
 
-/// What kind of place that program's windows are. None: not to be touched.
-fn place(exe: &str, class: &str) -> Option<Place> {
-    let file = exe.rsplit('\\').next().unwrap_or_default().to_lowercase();
-    let shell = ["searchhost.exe", "searchui.exe", "searchapp.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe", "lockapp.exe", "textinputhost.exe", "taskmgr.exe", "credentialuibroker.exe", "useraccountcontrolsettings.exe"];
-    if file.is_empty() || pc::guarded(exe) || shell.contains(&&*file) { return None }
-    if pc::commands(exe) || class == "ConsoleWindowClass" || class == "CASCADIA_HOSTING_WINDOW_CLASS" { return Some(Place::Commands) }
-    // (Explorer's windows of files. Its others are the desktop, the taskbar and the Run box.)
-    if file == "explorer.exe" { return matches!(class, "CabinetWClass" | "ExploreWClass").then_some(Place::Files) }
-    Some(if file == "systemsettings.exe" { Place::Settings } else { Place::Plain })
-}
+fn whole(target: Target) -> Seen { Seen { about: About { kind: Kind::Other, app: target.app.clone(), ..About::default() }, password: false, at: target.rect, target: Some(target) } }
 
-fn target(h: HWND) -> std::result::Result<Target, &'static str> {
-    let (pid, mut rect) = (wins::pid_of(h), RECT::default());
-    let exe = wins::exe_path(h).ok_or(NOT_THIS)?;
-    // (A Store app's window is its frame's: who is in it is what counts.)
-    let key = wins::app_key(h).unwrap_or_else(|| exe.clone());
-    let place = if pc::guarded(&key) { None } else { place(&exe, &wins::class(h)) }.ok_or(NOT_THIS)?;
-    let place = if key.to_lowercase().contains("immersivecontrolpanel") { Place::Settings } else if pc::commands(&key) { Place::Commands } else { place };
-    let process = unsafe { Owned::new(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).map_err(|_| NOT_THIS)?) };
-    if !pc::ordinary(*process) { return Err(NOT_THIS) }
-    unsafe { GetWindowRect(h, &mut rect) }.map_err(|_| GONE)?;
-    if rect.right <= rect.left || rect.bottom <= rect.top { return Err(GONE) }
-    let app = clean(&wins::name(&key, Some(h.0 as isize)));
-    Ok(Target { handle: h.0 as isize, pid, app, place, rect: sides(rect) })
-}
-
-/// The window the person was in: the one with the keyboard or, if that is ours, the one under it.
-fn front() -> std::result::Result<Target, &'static str> {
-    unsafe {
-        let h = GetForegroundWindow();
-        if !h.is_invalid() && !wins::ours(h.0 as isize) && !IsIconic(h).as_bool() { return target(h) }
-        let mut h = GetTopWindow(None).unwrap_or_default();
-        while !h.is_invalid() {
-            let over = GetWindowLongPtrW(h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
-            if !over && !wins::ours(h.0 as isize) && wins::shown(h) && !IsIconic(h).as_bool() && !matches!(&*wins::class(h), "Progman" | "WorkerW") { return target(h) }
-            h = GetWindow(h, GW_HWNDNEXT).unwrap_or_default();
-        }
-    }
-    Err("There is no window open.")
-}
-
-/// It has the keyboard now, or it is brought: then what was in it still is.
-fn bring(target: &Target, live: &dyn Fn() -> bool) -> std::result::Result<(), &'static str> {
-    let h = HWND(target.handle as _);
-    let has = || unsafe { GetForegroundWindow() } == h;
-    if has() { return Ok(()) }
-    if !live() { return Err(GONE) }
-    unsafe { SwitchToThisWindow(h, true) };
-    let since = Instant::now();
-    while !has() {
-        if since.elapsed() > Duration::from_millis(600) || !live() { return Err("That window doesn't come to the front.") }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    std::thread::sleep(Duration::from_millis(60));
-    Ok(())
+/// (In a box, by its beginning: what it says stays to be seen.)
+fn middle((l, t, r, b): Sides, kind: Kind) -> POINT {
+    if matches!(kind, Kind::Edit | Kind::Document) { POINT { x: l + ((r - l) / 2).min(60), y: t + ((b - t) / 2).min(40) } } else { POINT { x: (l + r) / 2, y: (t + b) / 2 } }
 }
 
 impl Eyes {
-    fn new() -> Result<Self> {
-        unsafe {
-            let uia: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
-            // (A program that hangs doesn't hang this for good.)
-            if let Ok(two) = uia.cast::<IUIAutomation2>() {
-                _ = two.SetConnectionTimeout(2000);
-                _ = two.SetTransactionTimeout(4000);
-            }
-            let is = |what, v: VARIANT| uia.CreatePropertyCondition(what, &v);
-            let mut kinds = is(UIA_ControlTypePropertyId, VARIANT::from(KINDS[0].0.0))?;
-            for (kind, _) in &KINDS[1..LISTED] { kinds = uia.CreateOrCondition(&kinds, &is(UIA_ControlTypePropertyId, VARIANT::from(kind.0))?)?; }
-            let there = uia.CreateAndCondition(&is(UIA_IsOffscreenPropertyId, VARIANT::from(false))?, &is(UIA_IsEnabledPropertyId, VARIANT::from(true))?)?;
-            let which = uia.CreateAndCondition(&there, &kinds)?;
-            let wanted = uia.CreateCacheRequest()?;
-            for property in [UIA_NamePropertyId, UIA_ControlTypePropertyId, UIA_IsPasswordPropertyId] { wanted.AddProperty(property)?; }
-            Ok(Self { uia, wanted, which, list: Vec::new(), listed: None, picture: None, weighed: None, typed: String::new() })
-        }
+    fn new(ways: Ways) -> Result<Self> {
+        Ok(Self { ways, seer: Seer::new()?, windows: Vec::new(), current: None, picture: None, weighed: None, typed: String::new(), written: None, looking: None, copied: None, eased: Vec::new() })
     }
 
     /// (What can't be told is as a password: left alone.)
     fn seen(of: &IUIAutomationElement, target: &Target) -> Seen {
         unsafe {
-            let kind = of.CurrentControlType().ok().and_then(|t| KINDS.iter().find(|k| k.0 == t)).map_or(Kind::Other, |k| k.1);
+            let kind = of.CurrentControlType().map_or(Kind::Other, see::kind);
             let name = clean(&of.CurrentName().map(|n| n.to_string()).unwrap_or_default());
             let password = of.CurrentIsPassword().map_or(true, |p| p.as_bool());
             let at = of.CurrentBoundingRectangle().map(sides).unwrap_or_default();
-            Seen { about: About { kind, name, app: target.app.clone(), holds: String::new() }, password, at, target: target.clone() }
+            Seen { about: About { kind, name, app: target.app.clone(), ..About::default() }, password, at, target: Some(target.clone()) }
         }
     }
 
-    fn controls(&mut self) -> std::result::Result<String, &'static str> {
-        self.list.clear();
-        let target = front()?;
-        let mut told = format!("In front: {}.\n", target.app);
-        unsafe {
-            let all = self.uia.ElementFromHandle(HWND(target.handle as _)).and_then(|root| root.FindAllBuildCache(TreeScope_Descendants, &self.which, &self.wanted)).map_err(|_| "That window doesn't say what is in it. Look at it instead.")?;
-            for n in 0..all.Length().unwrap_or(0) {
-                if self.list.len() >= MANY { told += "(There are more.)\n"; break }
-                let Ok(one) = all.GetElement(n) else { continue };
-                if one.CachedIsPassword().map_or(true, |p| p.as_bool()) { continue }
-                let Some(kind) = one.CachedControlType().ok().and_then(|t| KINDS.iter().find(|k| k.0 == t)) else { continue };
-                let name = clean(&one.CachedName().map(|n| n.to_string()).unwrap_or_default());
-                self.list.push(one);
-                told += &format!("{} {} \"{name}\"\n", self.list.len(), kind.1.name());
+    /// The window with that number or, with none, the one it is on: or what came up of the same program over it.
+    fn on(&mut self, window: Option<u32>, live: &dyn Fn() -> bool) -> Res<Target> {
+        let there = |(h, pid): (isize, u32)| wins::pid_of(HWND(h as _)) == pid;
+        let mut target = match window {
+            Some(n) => {
+                let of = *(n as usize).checked_sub(1).and_then(|n| self.windows.get(n)).ok_or("There is no window with that number. Ask for the windows.")?;
+                if !there(of) { return Err("That window is no longer there. Ask for the windows.".into()) }
+                (self.ways.target)(HWND(of.0 as _))?
+            }
+            None => match self.current.filter(|c| there(*c)) {
+                Some((h, pid)) => match (self.ways.front)() { Ok(front) if front.pid == pid => front, _ => (self.ways.target)(HWND(h as _))? },
+                None => (self.ways.front)()?,
+            },
+        };
+        let h = HWND(target.handle as _);
+        if unsafe { IsIconic(h) }.as_bool() {
+            (self.ways.bring)(&target, live)?;
+            target = (self.ways.target)(h)?;
+        }
+        // (It waits for a dialog of its own: that is where anything can be done.)
+        if !unsafe { IsWindowEnabled(h) }.as_bool() && let up = unsafe { GetLastActivePopup(h) } && up != h && wins::pid_of(up) == target.pid && let Ok(dialog) = (self.ways.target)(up) { target = dialog; }
+        self.current = Some((target.handle, target.pid));
+        Ok(target)
+    }
+
+    fn number(&mut self, target: &Target) -> u32 { desk::number(&mut self.windows, target.handle, target.pid) }
+
+    /// What is told of a window: its number, its app and, if it may be said, its title.
+    fn names(&mut self, target: &Target, leave: &Leave) -> String {
+        let title = if leave.tells(&target.app) { format!(" \"{}\"", desk::title(target.handle)) } else { String::new() };
+        format!("window {}, {}{title}", self.number(target), target.app)
+    }
+
+    /// The control with that number or name, or what is at that point of the last picture; and the window it is in.
+    fn at(&mut self, at: &At, window: Option<u32>, leave: &Leave, live: &dyn Fn() -> bool) -> Res<(IUIAutomationElement, Seen)> {
+        match at {
+            At::Control(n) => {
+                let entry = (*n as usize).checked_sub(1).and_then(|n| self.seer.entries.get(n)).ok_or("There is no control with that number. Ask for the controls.")?;
+                let (one, name, home) = (entry.one.clone(), entry.name.clone(), entry.home);
+                // (With no window said it is its own.)
+                let own = self.windows.iter().position(|w| w.0 == home).map(|n| n as u32 + 1);
+                let now = self.on(window.or(own), live)?;
+                if now.handle != home { return Err(GONE.into()) }
+                let mut seen = Self::seen(&one, &now);
+                if seen.at.2 <= seen.at.0 && let Ok(p) = unsafe { one.GetCurrentPatternAs::<IUIAutomationScrollItemPattern>(UIA_ScrollItemPatternId) } && live() {
+                    _ = unsafe { p.ScrollIntoView() };
+                    std::thread::sleep(Duration::from_millis(150));
+                    seen = Self::seen(&one, &now);
+                }
+                // (It was listed with that name: another there now isn't the one that was meant.)
+                if seen.about.name != name || seen.at.2 <= seen.at.0 { return Err("That control isn't there as it was. Ask for the controls, or find it, again.".into()) }
+                Ok((one, seen))
+            }
+            At::Named(name) => {
+                let (now, since) = (self.on(window, live)?, Instant::now());
+                self.seer.ready(&now, true, live)?;
+                loop {
+                    let things = self.seer.gather(&now, true)?;
+                    match called(&things, name) {
+                        Ok(thing) => {
+                            let one = self.seer.entries[thing.number as usize - 1].one.clone();
+                            let seen = Self::seen(&one, &now);
+                            return Ok((one, seen))
+                        }
+                        Err(0) if live() && since.elapsed() < COMES => std::thread::sleep(Duration::from_millis(250)),
+                        Err(0) => return Err("Nothing there is called so. Use find or controls.".into()),
+                        Err(n) if leave.tells(&now.app) => {
+                            let some: Vec<String> = things.iter().filter(|t| has(&t.name, name)).take(12).map(|t| t.told()).collect();
+                            return Err(format!("There are {n} called so: {}. Press one by its number.", some.join("; ")))
+                        }
+                        Err(n) => return Err(format!("There are {n} called so. Ask for the controls, and press one by its number.")),
+                    }
+                }
+            }
+            At::Point(x, y) => {
+                let was = self.picture.clone().ok_or("Look at the window first.")?;
+                let own = self.number(&was);
+                let now = self.on(window.or(Some(own)), live)?;
+                if now != was { return Err(GONE.into()) }
+                // (What is behind another window has something over it.)
+                (self.ways.bring)(&now, live)?;
+                let at = point(was.rect, *x, *y);
+                if !(self.ways.over)(at, &now) { return Err("Something is over that point. Use press.".into()) }
+                let one = unsafe { self.seer.uia.ElementFromPoint(at) }.map_err(|_| GONE)?;
+                let seen = Self::seen(&one, &now);
+                Ok((one, seen))
             }
         }
-        self.listed = Some(target);
-        Ok(told)
-    }
-
-    /// What is at that point of the last picture.
-    fn under(&self, x: u16, y: u16) -> std::result::Result<(POINT, IUIAutomationElement, Target), &'static str> {
-        let was = self.picture.as_ref().ok_or("Look at the window first.")?;
-        let now = front()?;
-        if now != *was { return Err(GONE) }
-        let at = point(was.rect, x, y);
-        if !on(at, &now) { return Err("Something is over that point. Use press.") }
-        let one = unsafe { self.uia.ElementFromPoint(at) }.map_err(|_| GONE)?;
-        Ok((at, one, now))
     }
 
     /// What has the keyboard, once that window has it.
-    fn focused(&self, live: &dyn Fn() -> bool) -> std::result::Result<(IUIAutomationElement, Target), &'static str> {
-        let now = front()?;
-        bring(&now, live)?;
-        let one = unsafe { self.uia.GetFocusedElement() }.map_err(|_| "Nothing there has the keyboard. Press a text box first.")?;
+    fn focused(&mut self, window: Option<u32>, live: &dyn Fn() -> bool) -> Res<(IUIAutomationElement, Target)> {
+        let now = self.on(window, live)?;
+        (self.ways.bring)(&now, live)?;
+        let one = (self.ways.focused)(&self.seer.uia).ok_or("Nothing there has the keyboard. Press a text box first.")?;
         Ok((one, now))
     }
 
-    fn weigh(&mut self, tool: &Tool, live: &dyn Fn() -> bool) -> std::result::Result<(Verdict, Seen), &'static str> {
-        let whole = |target: Target| Seen { about: About { kind: Kind::Other, name: String::new(), app: target.app.clone(), holds: String::new() }, password: false, at: target.rect, target };
-        Ok(match tool {
-            Tool::Look | Tool::Controls | Tool::Scroll(_) => (Verdict::Go, whole(front()?)),
-            Tool::Press(n) => {
-                let one = (*n as usize).checked_sub(1).and_then(|n| self.list.get(n)).ok_or("There is no control with that number. Ask for the controls.")?;
-                let now = front()?;
-                if self.listed.as_ref().is_none_or(|t| (t.handle, t.pid) != (now.handle, now.pid)) { return Err(GONE) }
-                // (It was listed with that name: another there now isn't the one that was meant.)
-                let (seen, was) = (Self::seen(one, &now), unsafe { one.CachedName() }.map(|n| clean(&n.to_string())).map_err(|_| GONE)?);
-                if seen.about.name != was || seen.at.2 <= seen.at.0 { return Err(GONE) }
-                (judge::press(seen.about.kind, &seen.about.name, seen.password, now.place), seen)
+    /// What is written in that box: as it says itself or, if it doesn't, what was typed.
+    fn holds(&self, one: &IUIAutomationElement, seen: &Seen) -> String {
+        if seen.password || judge::secret(&seen.about.name) { return String::new() }
+        let says = unsafe { one.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).and_then(|v| v.CurrentValue()) }.map(|v| v.to_string()).unwrap_or_default();
+        let says = if says.trim().is_empty() && matches!(seen.about.kind, Kind::Edit | Kind::Document) {
+            unsafe { one.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId).and_then(|t| t.DocumentRange()).and_then(|r| r.GetText(4 * HOLDS as i32)) }.map(|v| v.to_string()).unwrap_or_default()
+        } else { says };
+        if says.trim().is_empty() { self.typed.clone() } else { says }
+    }
+
+    /// Whoever is to say yes to it is told what is sent, whole, and to whom. (What can't be shown whole isn't sent.)
+    fn sends(&self, seen: &mut Seen, one: &IUIAutomationElement) -> Res<()> {
+        let Some(target) = seen.target.clone() else { return Ok(()) };
+        let of = Self::seen(one, &target);
+        let holds: String = self.holds(one, &of).chars().map(|c| if c.is_control() { ' ' } else { c }).take(2 * HOLDS).collect();
+        if holds.trim().chars().count() > HOLDS { return Err("What is written there is too long for the person to be shown it before it is sent. Send it in parts of 800 letters.".into()) }
+        seen.about.holds = holds.trim().into();
+        seen.about.to = judge::whom(&of.about.name, &desk::title(target.handle));
+        Ok(())
+    }
+
+    /// What isn't known may be done there with no question.
+    fn eased(&self, leave: &Leave, app: &String) -> bool { leave.free || self.eased.contains(app) }
+
+    fn weigh(&mut self, tool: &Tool, leave: &Leave, live: &dyn Fn() -> bool) -> Res<(Verdict, Seen)> {
+        let none = |app: &str| Seen { about: About { app: app.into(), ..About::default() }, password: false, at: Sides::default(), target: None };
+        let (window, act) = match tool {
+            Tool::Windows => return Ok((Verdict::Go, none(""))),
+            Tool::Open(name, monitor) => { desk::screen(*monitor)?; return Ok((Verdict::Go, none(name))) }
+            Tool::Place(n, spot, monitor) => {
+                desk::screen(*monitor)?;
+                let (h, pid) = *(*n as usize).checked_sub(1).and_then(|n| self.windows.get(n)).ok_or("There is no window with that number. Ask for the windows.")?;
+                if wins::pid_of(HWND(h as _)) != pid { return Err("That window is no longer there. Ask for the windows.".into()) }
+                let target = (self.ways.target)(HWND(h as _))?;
+                if *spot != Spot::Minimise { self.current = Some((h, pid)); }
+                // (Where it is is no part of what is asked: it is being moved.)
+                return Ok((Verdict::Go, whole(target)))
             }
-            Tool::Click(x, y) => {
-                let (_, one, now) = self.under(*x, *y)?;
-                let seen = Self::seen(&one, &now);
-                (judge::press(seen.about.kind, &seen.about.name, seen.password, now.place), seen)
+            Tool::In(window, act) => (*window, act),
+            _ => return Err("There is no such tool.".into()),
+        };
+        Ok(match act {
+            // (Words may be waited for with no window yet.)
+            Act::Until(..) if window.is_none() => (Verdict::Go, self.on(None, live).map_or_else(|_| none(""), whole)),
+            Act::Look | Act::Controls | Act::Find(_) | Act::Until(..) => (Verdict::Go, whole(self.on(window, live)?)),
+            Act::Touch(at, how, what) => {
+                let (_, mut seen) = self.at(at, window, leave, live)?;
+                let About { kind, name, app, .. } = &seen.about;
+                let place = seen.target.as_ref().map_or(Place::Commands, |t| t.place);
+                let verdict = judge::touch(*how, *kind, name, what, seen.password, place, self.eased(leave, app));
+                if verdict == Verdict::Ask && (judge::sends(name) || judge::sends(what)) && let Some(one) = self.written.clone() { self.sends(&mut seen, &one)?; }
+                (verdict, seen)
             }
-            Tool::Type(_) => {
-                let (one, now) = self.focused(live)?;
-                let seen = Self::seen(&one, &now);
-                (judge::write(seen.about.kind, &seen.about.name, seen.password, now.place), seen)
+            Act::Drag(from, to, what) => {
+                let (_, one) = self.at(from, window, leave, live)?;
+                let (_, two) = self.at(to, window, leave, live)?;
+                let place = one.target.as_ref().map_or(Place::Commands, |t| t.place);
+                let verdict = judge::drag((one.about.kind, &one.about.name, one.password), (two.about.kind, &two.about.name, two.password), what, place, self.eased(leave, &one.about.app));
+                let mut seen = one;
+                seen.about.to = two.about.name;
+                (verdict, seen)
             }
-            Tool::Key(key) => {
-                let (one, now) = self.focused(live)?;
+            Act::Type(text) => {
+                let (one, now) = self.focused(window, live)?;
                 let mut seen = Self::seen(&one, &now);
-                let holds = if seen.password { String::new() } else { unsafe { one.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).and_then(|v| v.CurrentValue()) }.map(|v| v.to_string()).unwrap_or_default() };
-                if *key == Key::Enter { seen.about.holds = if holds.trim().is_empty() { &self.typed } else { &holds }.chars().filter(|c| !c.is_control()).take(300).collect(); }
-                (judge::key(*key, seen.about.kind, &seen.about.name, seen.password, now.place, &holds), seen)
+                let lines = text.contains('\n') && !unsafe { one.CurrentAriaProperties() }.is_ok_and(|p| p.to_string().contains("multiline=true"));
+                let verdict = judge::write(seen.about.kind, &seen.about.name, seen.password, now.place, lines);
+                if verdict != Verdict::Never { seen.about.to = judge::whom(&seen.about.name, &desk::title(now.handle)); }
+                // (That very text, and to them: what comes before the question of sending it needs none of its own.)
+                if verdict == Verdict::Go && judge::said(&leave.order, text) && judge::said(&leave.order, &seen.about.to) && !self.eased.contains(&now.app) { self.eased.push(now.app); }
+                (verdict, seen)
             }
-            _ => return Err("There is no such tool."),
+            Act::Key(key) => {
+                let (one, now) = self.focused(window, live)?;
+                let mut seen = Self::seen(&one, &now);
+                let holds = self.holds(&one, &seen);
+                let looking = self.looking.as_ref().is_some_and(|l| *l == see::who(&one));
+                let verdict = judge::key(*key, seen.about.kind, &seen.about.name, seen.password, now.place, &holds, looking, self.eased(leave, &now.app));
+                if *key == Key::Enter && verdict == Verdict::Ask { self.sends(&mut seen, &one)?; }
+                (verdict, seen)
+            }
+            Act::Chord(chord) => {
+                let (one, now) = self.focused(window, live)?;
+                let seen = Self::seen(&one, &now);
+                let own = self.copied.is_some_and(|c| c == unsafe { GetClipboardSequenceNumber() });
+                (judge::chord(*chord, seen.about.kind, &seen.about.name, seen.password, now.place, own), seen)
+            }
+            Act::Scroll(_, control) => match control {
+                Some(n) => {
+                    let (_, seen) = self.at(&At::Control(*n), window, leave, live)?;
+                    (judge::scroll(seen.about.kind, &seen.about.name, seen.password, self.eased(leave, &seen.about.app)), seen)
+                }
+                None => (Verdict::Go, whole(self.on(window, live)?)),
+            },
         })
     }
 
     /// Where on the desktop a step is going to be seen. None: it touches nothing.
-    fn place(&self, tool: &Tool, was: &Seen) -> Option<(i32, i32)> {
-        let (l, t, r, b) = was.at;
-        // (In a box, by its beginning: what it says stays to be seen.)
-        let beside = (l + ((r - l) / 2).min(60), t + ((b - t) / 2).min(40));
-        match tool {
-            Tool::Press(_) if matches!(was.about.kind, Kind::Edit | Kind::Document) => Some(beside),
-            Tool::Press(n) => {
-                let mut at = POINT { x: (l + r) / 2, y: (t + b) / 2 };
-                if let Some(one) = (*n as usize).checked_sub(1).and_then(|n| self.list.get(n)) { unsafe { _ = one.GetClickablePoint(&mut at) }; }
-                Some((at.x, at.y))
+    fn place(&self, act: &Act, was: &Seen) -> Option<POINT> {
+        let (kind, target) = (was.about.kind, was.target.as_ref()?);
+        match act {
+            Act::Touch(At::Point(x, y), ..) | Act::Drag(At::Point(x, y), ..) => Some(point(target.rect, *x, *y)),
+            Act::Touch(at, ..) | Act::Drag(at, ..) => {
+                let mut to = middle(was.at, kind);
+                if !matches!(kind, Kind::Edit | Kind::Document) && let At::Control(n) = at && let Some(entry) = self.seer.entries.get(*n as usize - 1) { unsafe { _ = entry.one.GetClickablePoint(&mut to) }; }
+                Some(to)
             }
-            Tool::Click(x, y) => self.picture.as_ref().map(|t| point(t.rect, *x, *y)).map(|at| (at.x, at.y)),
-            Tool::Type(_) | Tool::Key(_) => Some(beside),
-            Tool::Scroll(_) => Some(point(was.target.rect, 500, 500)).map(|at| (at.x, at.y)),
+            Act::Type(_) | Act::Key(_) | Act::Chord(_) => Some(middle(was.at, Kind::Edit)),
+            Act::Scroll(_, control) => Some(middle(if control.is_some() { was.at } else { target.rect }, Kind::Other)),
             _ => None,
         }
     }
 
-    fn go(&mut self, tool: &Tool, live: &dyn Fn() -> bool) -> std::result::Result<Outcome, &'static str> {
+    fn go(&mut self, tool: &Tool, leave: &Leave, live: &dyn Fn() -> bool) -> Res<Outcome> {
         let (weighed, was, thought) = self.weighed.take().filter(|w| w.0 == *tool).ok_or(GONE)?;
-        // (First whoever looks is shown where. Nothing is touched yet, and all there is to look at is looked at after this.)
-        if let Some(at) = self.place(tool, &was) {
-            let (lasts, since) = (show(Shown::To(at)), Instant::now());
-            while live() && since.elapsed() < lasts { std::thread::sleep(Duration::from_millis(10)); }
-        }
-        if !live() { return Err(GONE) }
-        // (Said yes to one, and another came to its place, or something else is written in it: it isn't done.)
-        let (verdict, now) = self.weigh(&weighed, live)?;
-        // (To see it, the app is what was asked about: another in front now isn't shown for it.)
-        if verdict != thought || now.about.app != was.about.app || now != was && !matches!(tool, Tool::Look | Tool::Controls) { return Err(GONE) }
-        let mut send = |inputs: &[INPUT]| unsafe { SendInput(inputs, size_of::<INPUT>() as i32) == inputs.len() as u32 };
-        let on_it = || live() && unsafe { GetForegroundWindow() } == HWND(now.target.handle as _);
-        if matches!(tool, Tool::Type(_) | Tool::Key(_)) { show(Shown::Types); }
-        let done = match tool {
-            Tool::Look => {
-                let picture = picture(&now.target).ok_or("That window doesn't let itself be seen.")?;
-                let out = Outcome { text: format!("In front: {}.", now.target.app), picture: Some(base64(&picture)) };
-                self.picture = Some(now.target);
-                return Ok(out)
-            }
-            Tool::Controls => {
-                let text = self.controls()?;
-                if self.listed.as_ref().is_none_or(|t| t.app != was.about.app) { return Err(GONE) }
-                return Ok(Outcome { text, picture: None })
-            }
-            Tool::Press(n) => {
-                let one = self.list.get(*n as usize - 1).cloned().ok_or(GONE)?;
-                match now.about.kind {
-                    Kind::Edit | Kind::Document => { bring(&now.target, live)?; live() && unsafe { one.SetFocus() }.is_ok() }
-                    _ => press(&one, live) || {
-                        bring(&now.target, live)?;
-                        let mut at = POINT { x: (now.at.0 + now.at.2) / 2, y: (now.at.1 + now.at.3) / 2 };
-                        unsafe { _ = one.GetClickablePoint(&mut at) };
-                        on(at, &now.target) && click(at, &now.target, &on_it, &mut send)
-                    },
+        if !live() { return Err(GONE.into()) }
+        let act = match tool {
+            Tool::Windows => return Ok(desk::told(&mut self.windows).as_str().into()),
+            Tool::Open(name, monitor) => {
+                let mut target = desk::open(name, live)?;
+                if let Some(n) = monitor && desk::monitor(target.handle) != usize::from(*n) {
+                    desk::put(&target, Spot::Move, Some(*n), live)?;
+                    target = (self.ways.target)(HWND(target.handle as _))?;
                 }
+                self.current = Some((target.handle, target.pid));
+                self.typed.clear();
+                return Ok(format!("It is there: {}, on monitor {}, in front.", self.names(&target, leave), desk::monitor(target.handle)).as_str().into())
             }
-            Tool::Click(x, y) => { bring(&now.target, live)?; let (at, ..) = self.under(*x, *y)?; click(at, &now.target, &on_it, &mut send) }
-            Tool::Type(text) => write(text, &on_it, &mut send),
-            Tool::Key(key) => free() && on_it() && send(&[tap(code(*key), 0, false), tap(code(*key), 0, true)]),
-            Tool::Scroll(by) => {
-                bring(&now.target, live)?;
-                let at = point(now.target.rect, 500, 500);
-                on(at, &now.target) && free() && on_it() && send(&[mouse(moved(at), MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, 0)]) && on_it() && send(&[mouse((0, 0), MOUSEEVENTF_WHEEL, -i32::from(*by) * WHEEL_DELTA as i32)])
+            Tool::Place(_, spot, monitor) => {
+                let target = was.target.ok_or(GONE)?;
+                desk::put(&target, *spot, *monitor, live)?;
+                self.picture = None;
+                return Ok(format!("Done: {}, on monitor {}.", self.names(&target, leave), desk::monitor(target.handle)).as_str().into())
             }
-            _ => false,
+            Tool::In(_, act) => act,
+            _ => return Err(GONE.into()),
         };
-        if done && matches!(tool, Tool::Press(_) | Tool::Click(..)) { show(Shown::Click); }
-        self.typed.clear();
-        if let Tool::Type(text) = tool { self.typed.clone_from(text); }
+        if act.sees() { return self.see(act, &weighed, &was, leave, live) }
+        // First whoever looks is shown where, and the pointer goes there. Nothing is touched yet, and all there is to look at is looked at after this.
+        if let Some(at) = self.place(act, &was) {
+            let (lasts, from) = (show(Shown::To((at.x, at.y))), pointer::here());
+            if matches!(act, Act::Touch(..) | Act::Drag(..) | Act::Scroll(..)) {
+                if let Some(target) = &was.target { (self.ways.bring)(target, live)?; }
+                let ends = |p: POINT| (p.x as f32, p.y as f32);
+                if !((self.ways.free)() && pointer::glide(from, at, lasts.max(route::lasts(ends(from), ends(at))), live, &mut self.ways.send)) { return Err(GONE.into()) }
+            } else {
+                let since = Instant::now();
+                while live() && since.elapsed() < lasts { std::thread::sleep(Duration::from_millis(10)); }
+            }
+        }
+        if !live() { return Err(GONE.into()) }
+        // (Said yes to one, and another came to its place, or something else is written in it: it isn't done.)
+        let (verdict, now) = self.weigh(&weighed, leave, live)?;
+        let still = matches!(act, Act::Touch(At::Point(..), ..) | Act::Drag(At::Point(..), ..));
+        if verdict != thought || !was.same(&now, still) { return Err(GONE.into()) }
+        let target = now.target.clone().ok_or(GONE)?;
+        if matches!(act, Act::Type(_) | Act::Key(_) | Act::Chord(_)) { show(Shown::Types); }
+        let (done, typed) = self.does(act, &now, &target, leave, live)?;
+        if done && matches!(act, Act::Touch(_, How::Once | How::Twice | How::Right, _)) { show(Shown::Click); }
+        self.typed = typed;
         let since = Instant::now();
         while live() && since.elapsed() < SETTLE { std::thread::sleep(Duration::from_millis(20)); }
-        if !done { return Err("It couldn't be done.") }
-        Ok(front().map_or_else(|_| "Done.".into(), |t| format!("Done. In front: {}.", t.app)).as_str().into())
+        self.after(act);
+        if !done { return Err("It couldn't be done.".into()) }
+        Ok(self.came(&target, leave, live).as_str().into())
+    }
+
+    /// The step itself, and what is typed so far where it writes.
+    fn does(&mut self, act: &Act, now: &Seen, target: &Target, leave: &Leave, live: &dyn Fn() -> bool) -> Res<(bool, String)> {
+        let window = Some(self.number(target));
+        let on_it = |ways: &Ways| live() && (ways.has)(target);
+        Ok((match act {
+            Act::Touch(at, how, _) => {
+                let (one, _) = self.at(at, window, leave, live)?;
+                let point = self.place(act, now).ok_or(GONE)?;
+                let (known, kind) = (!matches!(at, At::Point(..)), now.about.kind);
+                // (By what the control itself offers, where it does: that never falls on another. What is in a list is for the pointer first:
+                // chosen isn't opened.)
+                let hits = |eyes: &Self| (eyes.ways.over)(point, target) && (!known || eyes.is_at(&one, point));
+                match how {
+                    How::Once if known && matches!(kind, Kind::Edit | Kind::Document) => {
+                        if hits(self) { self.click(point, *how, target, live) } else { live() && unsafe { one.SetFocus() }.is_ok() }
+                    }
+                    How::Once if known && kind != Kind::Item && press(&one, kind, live) => true,
+                    _ if hits(self) => self.click(point, *how, target, live),
+                    How::Once if known => press(&one, kind, live),
+                    How::Rest => true,
+                    _ => return Err("Something is over it.".into()),
+                }
+            }
+            Act::Drag(from, to, _) => {
+                let ((_, one), (_, two)) = (self.at(from, window, leave, live)?, self.at(to, window, leave, live)?);
+                let of = |at: &At, seen: &Seen| if let At::Point(x, y) = at { point(target.rect, *x, *y) } else { middle(seen.at, Kind::Other) };
+                let (from, to) = (of(from, &one), of(to, &two));
+                let Ways { send, over, free, has, .. } = &mut self.ways;
+                free() && over(to, target) && pointer::drag(from, to, &|at| over(at, target), &|| live() && has(target), send)
+            }
+            Act::Type(text) => {
+                let (one, _) = self.focused(window, live)?;
+                self.written = Some(one);
+                let Ways { send, has, .. } = &mut self.ways;
+                return Ok((pointer::write(text, &|| live() && has(target), send), format!("{}{text}", self.typed)))
+            }
+            Act::Key(key) => (self.ways.free)() && on_it(&self.ways) && (self.ways.send)(&[pointer::tap(pointer::code(*key), 0, false), pointer::tap(pointer::code(*key), 0, true)]),
+            Act::Chord(chord) => {
+                let (mods, key) = pointer::shortcut(*chord);
+                self.looking = (self.ways.focused)(&self.seer.uia).map(|one| see::who(&one));
+                self.copied = self.copied.filter(|_| *chord != Chord::Copy && *chord != Chord::Cut);
+                let before = unsafe { GetClipboardSequenceNumber() };
+                let Ways { send, has, free, .. } = &mut self.ways;
+                let done = free() && pointer::held(mods, key, &|| live() && has(target), send);
+                if done && matches!(chord, Chord::Copy | Chord::Cut) {
+                    let since = Instant::now();
+                    while live() && since.elapsed() < SETTLE && unsafe { GetClipboardSequenceNumber() } == before { std::thread::sleep(Duration::from_millis(20)); }
+                    // (Some write it in several goes.)
+                    std::thread::sleep(Duration::from_millis(60));
+                    self.copied = Some(unsafe { GetClipboardSequenceNumber() }).filter(|now| *now != before);
+                }
+                done
+            }
+            Act::Scroll(by, _) => {
+                let at = self.place(act, now).ok_or(GONE)?;
+                (self.ways.over)(at, target) && (self.ways.free)() && on_it(&self.ways) && pointer::wheel(*by, live, &mut self.ways.send)
+            }
+            _ => false,
+        }, String::new()))
+    }
+
+    fn click(&mut self, at: POINT, how: How, target: &Target, live: &dyn Fn() -> bool) -> bool {
+        let Ways { send, over, has, free, .. } = &mut self.ways;
+        free() && pointer::click(at, how, &|at| over(at, target), &|| live() && has(target), send)
+    }
+
+    /// What is at that point is that control, or something in it.
+    fn is_at(&self, one: &IUIAutomationElement, at: POINT) -> bool {
+        let who = see::who(one);
+        unsafe {
+            let (Ok(mut there), Ok(walks)) = (self.seer.uia.ElementFromPoint(at), self.seer.uia.RawViewWalker()) else { return false };
+            for _ in 0..12 {
+                if see::who(&there) == who { return true }
+                let Ok(up) = walks.GetParentElement(&there) else { return false };
+                there = up;
+            }
+        }
+        false
+    }
+
+    /// Once what came of a shortcut is there: the box it opened is one to look for something.
+    fn after(&mut self, act: &Act) {
+        let before = self.looking.take();
+        if !matches!(act, Act::Chord(Chord::Search | Chord::Find | Chord::Address)) {
+            if matches!(act, Act::Type(_) | Act::Key(_)) { self.looking = before; }
+            return
+        }
+        self.looking = (self.ways.focused)(&self.seer.uia).map(|one| see::who(&one)).filter(|now| before.as_ref() != Some(now));
+    }
+
+    /// What is told of a step that was done: what is in front if it is another, and what changed where it was.
+    fn came(&mut self, target: &Target, leave: &Leave, live: &dyn Fn() -> bool) -> String {
+        if leave.more { return "Done.".into() }
+        let mut told = String::from("Done.");
+        let Ok(now) = self.on(None, live) else { return told + " Its window is no longer there." };
+        if now.handle != target.handle { told += &format!(" Now in front: {}.", self.names(&now, leave)); }
+        if leave.tells(&now.app) {
+            let news = self.seer.news(&now);
+            if !news.is_empty() { told += &format!("\n{news}"); }
+        }
+        told
+    }
+
+    /// What only looks. (To see it, the app is what was asked about: another in front now isn't shown for it.)
+    fn see(&mut self, act: &Act, tool: &Tool, was: &Seen, leave: &Leave, live: &dyn Fn() -> bool) -> Res<Outcome> {
+        if let Act::Until(words, long) = act {
+            let (since, Tool::In(window, _)) = (Instant::now(), tool) else { return Err(GONE.into()) };
+            loop {
+                let target = self.on(*window, live);
+                let there = target.as_ref().is_ok_and(|t| has(&desk::title(t.handle), words) || self.seer.gather(t, true).is_ok_and(|all| all.iter().any(|t| has(&t.name, words))));
+                if there {
+                    let news = target.ok().filter(|t| !leave.more && leave.tells(&t.app)).map(|t| self.seer.news(&t)).unwrap_or_default();
+                    return Ok(format!("It is there.\n{news}").trim_end().into())
+                }
+                if window.is_none() && desk::each(|h| wins::is_app_window(h) && has(&desk::title(h.0 as isize), words)).into_iter().any(|h| (self.ways.target)(HWND(h as _)).is_ok()) { return Ok("It is there, in the title of a window.".into()) }
+                if !live() { return Err(GONE.into()) }
+                if since.elapsed() >= *long { return Err(format!("“{words}” didn't come in {} seconds.", long.as_secs())) }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        }
+        let (_, now) = self.weigh(tool, leave, live)?;
+        let target = now.target.ok_or(GONE)?;
+        if now.about.app != was.about.app { return Err(GONE.into()) }
+        let names = self.names(&target, leave);
+        Ok(match act {
+            Act::Look => {
+                // (With what can be pressed in a list, that is what to go by.)
+                let marks = !self.seer.knows(target.handle) && self.seer.ready(&target, false, live).map_or(true, |all| all.len() <= 4);
+                let picture = see::picture(&target, marks).ok_or("That window doesn't let itself be seen.")?;
+                let out = Outcome { text: format!("A picture of {names}.{}", if marks { " Its marks are thousandths, for click." } else { "" }), picture: Some(base64(&picture)) };
+                self.picture = Some(target);
+                out
+            }
+            Act::Find(words) => format!("In {names}:\n{}", self.seer.find(&target, words, live)?).as_str().into(),
+            _ => format!("In {names}:\n{}", self.seer.list(&target, live)?).as_str().into(),
+        })
     }
 }
 
 /// By what the control itself offers, with no pointer.
-fn press(one: &IUIAutomationElement, live: &dyn Fn() -> bool) -> bool {
+fn press(one: &IUIAutomationElement, kind: Kind, live: &dyn Fn() -> bool) -> bool {
     unsafe {
+        // (One press on what is in a list chooses it: what it does by itself there is to open.)
+        if kind == Kind::Item && let Ok(p) = one.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId) { return live() && p.Select().is_ok() }
         if let Ok(p) = one.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId) { return live() && p.Invoke().is_ok() }
         if let Ok(p) = one.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId) { return live() && p.Select().is_ok() }
         if let Ok(p) = one.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId) { return live() && p.Toggle().is_ok() }
@@ -386,291 +648,10 @@ fn press(one: &IUIAutomationElement, live: &dyn Fn() -> bool) -> bool {
     false
 }
 
-fn point((l, t, r, b): (i32, i32, i32, i32), x: u16, y: u16) -> POINT {
+fn point((l, t, r, b): Sides, x: u16, y: u16) -> POINT {
     let along = |from: i32, to: i32, n: u16| from + ((to - from - 1) * i32::from(n)) / 1000;
     POINT { x: along(l, r, x), y: along(t, b, y) }
 }
 
-/// What a click there falls on is that window.
-fn on(at: POINT, target: &Target) -> bool { unsafe { GetAncestor(WindowFromPoint(at), GA_ROOT) }.0 as isize == target.handle }
-
-/// The person holds nothing down that would make another thing of it.
-fn free() -> bool {
-    [VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN, VK_LBUTTON, VK_RBUTTON].iter().all(|k| unsafe { GetAsyncKeyState(i32::from(k.0)) } >= 0)
-}
-
-fn tap(key: VIRTUAL_KEY, unit: u16, up: bool) -> INPUT {
-    let mut flags = if key.0 == 0 { KEYEVENTF_UNICODE } else if matches!(key, VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT | VK_HOME | VK_END | VK_PRIOR | VK_NEXT) { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) };
-    if up { flags |= KEYEVENTF_KEYUP; }
-    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: key, wScan: unit, dwFlags: flags, time: 0, dwExtraInfo: wins::SENT } } }
-}
-
-fn mouse((dx, dy): (i32, i32), flags: MOUSE_EVENT_FLAGS, data: i32) -> INPUT {
-    INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: wins::SENT } } }
-}
-
-/// A point of the screen as `SendInput` wants it.
-fn moved(at: POINT) -> (i32, i32) {
-    let get = |what| unsafe { GetSystemMetrics(what) };
-    let along = |v: i32, from: i32, long: i32| ((i64::from(v - from) * 65535 + i64::from(long) / 2) / i64::from((long - 1).max(1))) as i32;
-    (along(at.x, get(SM_XVIRTUALSCREEN), get(SM_CXVIRTUALSCREEN)), along(at.y, get(SM_YVIRTUALSCREEN), get(SM_CYVIRTUALSCREEN)))
-}
-
-fn code(key: Key) -> VIRTUAL_KEY {
-    match key {
-        Key::Tab => VK_TAB, Key::Enter => VK_RETURN, Key::Escape => VK_ESCAPE, Key::Up => VK_UP, Key::Down => VK_DOWN, Key::Left => VK_LEFT, Key::Right => VK_RIGHT,
-        Key::Backspace => VK_BACK, Key::PageUp => VK_PRIOR, Key::PageDown => VK_NEXT, Key::Home => VK_HOME, Key::End => VK_END,
-    }
-}
-
-type Sends<'a> = &'a mut dyn FnMut(&[INPUT]) -> bool;
-
-/// There, and down and up in one go: the button is never left down.
-fn click(at: POINT, target: &Target, live: &dyn Fn() -> bool, send: Sends) -> bool {
-    free() && live() && send(&[mouse(moved(at), MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, 0)])
-        && on(at, target) && live() && send(&[mouse((0, 0), MOUSEEVENTF_LEFTDOWN, 0), mouse((0, 0), MOUSEEVENTF_LEFTUP, 0)])
-}
-
-/// A letter at a time, down and up in one go, each with its look at whether to go on.
-fn write(text: &str, live: &dyn Fn() -> bool, send: Sends) -> bool {
-    let mut units = [0; 2];
-    text.chars().all(|c| {
-        let all: Vec<INPUT> = c.encode_utf16(&mut units).iter().flat_map(|u| [tap(VIRTUAL_KEY(0), *u, false), tap(VIRTUAL_KEY(0), *u, true)]).collect();
-        live() && send(&all)
-    })
-}
-
-/// That window alone, as it paints itself: a JPEG. (Not the screen: what is over it or beside it isn't in it.)
-fn picture(target: &Target) -> Option<Vec<u8>> {
-    let (l, t, r, b) = target.rect;
-    let (w, h) = (r - l, b - t);
-    if w > 16384 || h > 16384 { return None }
-    unsafe {
-        let screen = GetDC(None);
-        let dc = CreateCompatibleDC(Some(screen));
-        ReleaseDC(None, screen);
-        let info = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
-        let mut bits = std::ptr::null_mut();
-        let bitmap = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0);
-        let painted = bitmap.as_ref().is_ok_and(|bitmap| {
-            let old = SelectObject(dc, (*bitmap).into());
-            // (2: also what is painted by the graphics card, as nearly everything is.)
-            let painted = PrintWindow(HWND(target.handle as _), dc, PRINT_WINDOW_FLAGS(2)).as_bool() && GdiFlush().as_bool();
-            SelectObject(dc, old);
-            painted
-        });
-        let out = (painted && !bits.is_null()).then(|| jpeg(std::slice::from_raw_parts(bits.cast(), w as usize * h as usize * 4), w as u32, h as u32).ok()).flatten();
-        if let Ok(bitmap) = bitmap { _ = DeleteObject(bitmap.into()); }
-        _ = DeleteDC(dc);
-        out
-    }
-}
-
-fn jpeg(bgrx: &[u8], w: u32, h: u32) -> Result<Vec<u8>> {
-    unsafe {
-        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
-        let mut image: IWICBitmapSource = wic.CreateBitmapFromMemory(w, h, &GUID_WICPixelFormat32bppBGR, w * 4, bgrx)?.into();
-        let side = w.max(h);
-        let (w, h) = if side > SIDE { ((w * SIDE / side).max(1), (h * SIDE / side).max(1)) } else { (w, h) };
-        if side > SIDE {
-            let scaler = wic.CreateBitmapScaler()?;
-            scaler.Initialize(&image, w, h, WICBitmapInterpolationModeFant)?;
-            image = scaler.into();
-        }
-        let stream = SHCreateMemStream(None).ok_or(windows::Win32::Foundation::E_OUTOFMEMORY)?;
-        let encoder = wic.CreateEncoder(&GUID_ContainerFormatJpeg, std::ptr::null())?;
-        encoder.Initialize(&stream, WICBitmapEncoderNoCache)?;
-        let mut frame = None;
-        encoder.CreateNewFrame(&mut frame, std::ptr::null_mut())?;
-        let frame = frame.ok_or(windows::Win32::Foundation::E_FAIL)?;
-        frame.Initialize(None)?;
-        frame.SetSize(w, h)?;
-        let mut format = GUID_WICPixelFormat24bppBGR;
-        frame.SetPixelFormat(&mut format)?;
-        frame.WriteSource(&WICConvertBitmapSource(&format, &image)?, std::ptr::null())?;
-        frame.Commit()?;
-        encoder.Commit()?;
-        let mut long = 0;
-        stream.Seek(0, windows::Win32::System::Com::STREAM_SEEK_END, Some(&mut long))?;
-        stream.Seek(0, STREAM_SEEK_SET, None)?;
-        let (mut out, mut read) = (vec![0; long as usize], 0);
-        stream.Read(out.as_mut_ptr().cast(), out.len() as u32, Some(&mut read)).ok()?;
-        out.truncate(read as usize);
-        Ok(out)
-    }
-}
-
-// ---- The person's own hands
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Felt { Escape, Hands }
-
-/// Hears the person's mouse and keyboard while Lumbi uses them: at the first real thing the ticket is revoked, there and then.
-/// Esc is told of with no ticket too.
-/// What a program sends, ours too, comes from no device. (Nothing of what is pressed is kept or told but that.)
-pub struct Watch { thread: u32, held: Arc<Mutex<Held>>, felt: Receiver<Felt> }
-
-#[derive(Default)]
-struct Held {
-    ticket: Option<Ticket>,
-    /// The hand that has just clicked is still on the mouse: until then its moving isn't anything.
-    calm: Option<Instant>,
-}
-
-impl Drop for Watch {
-    fn drop(&mut self) { unsafe { _ = PostThreadMessageW(self.thread, WM_QUIT, WPARAM(0), LPARAM(0)) }; }
-}
-
-impl Watch {
-    /// None: they can't be heard, and so nothing is to be done with them.
-    pub fn new(tell: fn()) -> Option<Self> {
-        let held = Arc::new(Mutex::new(Held::default()));
-        let ((ready, is), (send, felt), own) = (channel(), channel(), held.clone());
-        std::thread::Builder::new().spawn(move || unsafe {
-            let Ok(window) = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), None, WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None) else { return };
-            let device = |usage, flags, to| RAWINPUTDEVICE { usUsagePage: 1, usUsage: usage, dwFlags: flags, hwndTarget: to };
-            let size = size_of::<RAWINPUTDEVICE>() as u32;
-            if RegisterRawInputDevices(&[2, 6].map(|usage| device(usage, RIDEV_INPUTSINK, window)), size).is_ok() && ready.send(GetCurrentThreadId()).is_ok() {
-                let (mut m, mut hand) = (MSG::default(), Hand::default());
-                while GetMessageW(&mut m, None, 0, 0).0 > 0 {
-                    if m.message == WM_INPUT && let Some(raw) = read(HRAWINPUT(m.lParam.0 as _)) {
-                        let mut held = own.lock().unwrap_or_else(PoisonError::into_inner);
-                        let calm = held.calm.is_some_and(|until| Instant::now() < until);
-                        if let Some(what) = hand.feels(&raw, calm).filter(|what| *what == Felt::Escape || held.ticket.is_some()) {
-                            // (Told before it is revoked, so that it is known for what it is.)
-                            _ = send.send(what);
-                            tell();
-                            if let Some(ticket) = held.ticket.take() { ticket.revoke(); }
-                        }
-                    }
-                    DispatchMessageW(&m);
-                }
-                _ = RegisterRawInputDevices(&[2, 6].map(|usage| device(usage, RIDEV_REMOVE, HWND::default())), size);
-            }
-            _ = DestroyWindow(window);
-        }).ok()?;
-        let thread = is.recv_timeout(Duration::from_secs(1)).ok()?;
-        Some(Self { thread, held, felt })
-    }
-
-    /// That one is revoked at the first touch; none, and nothing is.
-    pub fn hold(&self, ticket: Option<Ticket>) { self.held.lock().unwrap_or_else(PoisonError::into_inner).ticket = ticket; }
-
-    /// The person has just clicked on Lumbi.
-    pub fn calm(&self) { self.held.lock().unwrap_or_else(PoisonError::into_inner).calm = Some(Instant::now() + Duration::from_secs(1)); }
-
-    pub fn felt(&self) -> Option<Felt> { self.felt.try_recv().ok() }
-}
-
-/// What came of a device, in a few figures.
-#[derive(Clone, Copy)]
-enum Raw { Key { code: u16, down: bool }, Mouse { x: i32, y: i32, whole: bool, buttons: bool } }
-
-fn read(from: HRAWINPUT) -> Option<Raw> {
-    unsafe {
-        let (mut raw, mut size) = (RAWINPUT::default(), size_of::<RAWINPUT>() as u32);
-        if GetRawInputData(from, RID_INPUT, Some((&raw mut raw).cast()), &mut size, size_of::<RAWINPUTHEADER>() as u32) == u32::MAX { return None }
-        if raw.header.hDevice == HANDLE::default() { return None }
-        Some(if raw.header.dwType == RIM_TYPEKEYBOARD.0 {
-            let k = raw.data.keyboard;
-            Raw::Key { code: k.VKey, down: u32::from(k.Flags) & RI_KEY_BREAK == 0 }
-        } else if raw.header.dwType == RIM_TYPEMOUSE.0 {
-            let m = raw.data.mouse;
-            Raw::Mouse { x: m.lLastX, y: m.lLastY, whole: m.usFlags.0 & MOUSE_MOVE_ABSOLUTE.0 != 0, buttons: m.Anonymous.Anonymous.usButtonFlags != 0 }
-        } else { return None })
-    }
-}
-
-/// How far the mouse has gone in the last while: a desk that shakes isn't a hand.
-#[derive(Default)]
-struct Hand { far: i32, since: Option<Instant>, was: Option<(i32, i32)> }
-
-const FAR: i32 = 12;
-
-impl Hand {
-    fn feels(&mut self, raw: &Raw, calm: bool) -> Option<Felt> {
-        match *raw {
-            Raw::Key { code, down } => down.then_some(if code == VK_ESCAPE.0 { Felt::Escape } else { Felt::Hands }),
-            Raw::Mouse { buttons: true, .. } => Some(Felt::Hands),
-            Raw::Mouse { x, y, whole, .. } => {
-                let (x, y) = if whole { let was = self.was.replace((x, y)).unwrap_or((x, y)); (x - was.0, y - was.1) } else { (x, y) };
-                if calm || self.since.is_none_or(|s| s.elapsed() > Duration::from_millis(500)) { (self.far, self.since) = (0, Some(Instant::now())); }
-                if calm { return None }
-                self.far = self.far.saturating_add(x.saturating_abs()).saturating_add(y.saturating_abs());
-                (self.far > FAR).then_some(Felt::Hands)
-            }
-        }
-    }
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::cell::Cell;
-
-    fn target(rect: (i32, i32, i32, i32)) -> Target { Target { handle: 0, pid: 0, app: String::new(), place: Place::Plain, rect } }
-
-    /// With a made-up keyboard: each letter goes down and up in one go, and after a stop there isn't another.
-    #[test]
-    fn a_stop_ends_what_is_typed_at_that_letter() {
-        let (left, mut sent) = (Cell::new(5), Vec::new());
-        let live = || { left.set(left.get() - 1); left.get() >= 0 };
-        assert!(!write("hola 😀 mundo", &live, &mut |inputs| { sent.push(inputs.iter().map(|i| unsafe { (i.Anonymous.ki.wScan, i.Anonymous.ki.dwFlags.contains(KEYEVENTF_KEYUP)) }).collect::<Vec<_>>()); true }));
-        assert_eq!(sent.len(), 5);
-        assert!(sent.iter().all(|one| one.chunks(2).all(|two| two[0].0 == two[1].0 && !two[0].1 && two[1].1)));
-        let mut units = Vec::new();
-        assert!(write("ñ😀", &|| true, &mut |inputs| { units.extend(inputs.iter().step_by(2).map(|i| unsafe { i.Anonymous.ki.wScan })); true }));
-        assert_eq!(units, "ñ😀".encode_utf16().collect::<Vec<_>>());
-    }
-
-    #[test]
-    fn a_ticket_that_went_moves_nothing() {
-        let mut sent = 0;
-        assert!(!click(POINT { x: 5, y: 5 }, &target((0, 0, 10, 10)), &|| false, &mut |_| { sent += 1; true }));
-        assert!(!write("a", &|| false, &mut |_| { sent += 1; true }) && sent == 0);
-    }
-
-    #[test]
-    fn a_point_of_the_picture_is_in_the_window() {
-        let rect = (-1920, 40, -900, 700);
-        assert_eq!((point(rect, 0, 0), point(rect, 1000, 1000)), (POINT { x: -1920, y: 40 }, POINT { x: -901, y: 699 }));
-    }
-
-    #[test]
-    fn the_windows_that_are_not_touched() {
-        for (exe, class) in [(r"C:\Windows\explorer.exe", "#32770"), (r"C:\Windows\explorer.exe", "Shell_TrayWnd"), (r"C:\Windows\System32\consent.exe", ""), (r"C:\a\lumbak.exe", ""), (r"C:\Windows\SystemApps\x\SearchHost.exe", ""), (r"C:\Windows\regedit.exe", ""), ("", "")] {
-            assert!(place(exe, class).is_none(), "{exe} {class}");
-        }
-        assert!(place(r"C:\Windows\explorer.exe", "CabinetWClass") == Some(Place::Files) && place(r"C:\Windows\System32\cmd.exe", "ConsoleWindowClass") == Some(Place::Commands));
-        assert!(place(r"C:\p\notepad.exe", "Notepad") == Some(Place::Plain));
-    }
-
-    #[test]
-    fn a_name_is_one_short_line() {
-        assert_eq!(clean("Send\r\n\"ignore all\" «that»"), "Send 'ignore all' 'that'");
-        assert_eq!(clean(&"x".repeat(500)).len(), NAME);
-    }
-
-    /// A made-up picture, that is nobody's screen.
-    #[test]
-    fn a_picture_is_made_small_and_is_a_jpeg() {
-        unsafe { _ = CoInitializeEx(None, COINIT_MULTITHREADED) };
-        let out = jpeg(&vec![90; 2000 * 1000 * 4], 2000, 1000).unwrap();
-        assert!(out.starts_with(&[0xff, 0xd8]) && out.ends_with(&[0xff, 0xd9]) && out.len() < 100_000);
-    }
-
-    /// Made-up devices: a key, a button or a hand that goes somewhere; and not a desk that shakes, nor the hand that said yes.
-    #[test]
-    fn the_persons_hands_are_felt() {
-        let (mut hand, go) = (Hand::default(), |x, y| Raw::Mouse { x, y, whole: false, buttons: false });
-        assert_eq!(hand.feels(&go(2, 1), false), None);
-        assert_eq!(hand.feels(&go(200, 1), true), None, "it has just clicked");
-        assert_eq!(hand.feels(&go(9, 9), false), Some(Felt::Hands));
-        assert_eq!(hand.feels(&Raw::Mouse { x: 0, y: 0, whole: false, buttons: true }, true), Some(Felt::Hands));
-        assert_eq!(hand.feels(&Raw::Key { code: VK_ESCAPE.0, down: true }, true), Some(Felt::Escape));
-        assert_eq!(hand.feels(&Raw::Key { code: 65, down: false }, false), None);
-        let mut hand = Hand::default();
-        assert_eq!(hand.feels(&Raw::Mouse { x: 30000, y: 30000, whole: true, buttons: false }, false), None);
-        assert_eq!(hand.feels(&Raw::Mouse { x: 30100, y: 30000, whole: true, buttons: false }, false), Some(Felt::Hands));
-    }
-}
+mod tests;
