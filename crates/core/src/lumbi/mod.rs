@@ -3,6 +3,7 @@
 pub mod guest;
 pub mod job;
 pub mod judge;
+pub mod live;
 mod makers;
 mod orders;
 pub mod seen;
@@ -21,6 +22,8 @@ const LIMIT: Duration = Duration::from_secs(60);
 /// How long the person has to say an order once it listens: the microphone doesn't stay open for longer.
 const SAYING: Duration = Duration::from_secs(12);
 const LONG: Duration = Duration::from_secs(900);
+/// How long a conversation by voice stays open with nobody saying anything: who hears it may charge for that.
+const QUIET: Duration = Duration::from_secs(90);
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub enum Phase {
@@ -80,6 +83,14 @@ impl Task {
         self.step = 0;
         self.phase = if listen { Phase::Listening } else { Phase::Thinking };
         self.issue(Instant::now() + if listen { SAYING } else { LIMIT }, None)
+    }
+
+    /// In a conversation by voice, the turn of whoever wants to say something: the same as listening, for longer.
+    pub fn converse(&mut self) -> Ticket {
+        self.stop();
+        self.step = 0;
+        self.phase = Phase::Listening;
+        self.issue(Instant::now() + QUIET, None)
     }
 
     /// The model takes it from here, which takes longer.

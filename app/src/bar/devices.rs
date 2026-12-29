@@ -187,7 +187,7 @@ mod tests {
     /// comes and goes with what is found and with the options.
     #[test]
     fn the_pill_is_as_wide_as_what_it_tells() -> Result<()> {
-        for (look, position) in [(Look::Islands, Edge::Bottom), (Look::Base, Edge::Left), (Look::Windows10, Edge::Bottom), (Look::Windows81, Edge::Bottom), (Look::Windows7, Edge::Top)] {
+        for (look, position) in [(Look::Islands, Edge::Bottom), (Look::Base, Edge::Left), (Look::Windows10, Edge::Bottom), (Look::Windows81, Edge::Bottom), (Look::Windows7, Edge::Top), (Look::WindowsVista, Edge::Bottom)] {
             let mut t = Trial::with(Settings { look, position, devices_many: 3, ..Settings::default() })?;
             let mut wide = |found: &[Device], change: fn(&mut Settings)| -> Result<f32> {
                 let mut chosen = t.bar.chosen().clone();
@@ -244,7 +244,7 @@ mod tests {
         found.iter_mut().filter(|d| d.kind == Kind::Mouse && d.battery.is_some()).for_each(|d| d.battery = Some(12));
         found.iter_mut().filter(|d| d.kind == Kind::Audio).for_each(|d| d.charging = true);
         let found = lumbak_core::devices::ordered(found);
-        for (n, (look, position)) in [(Look::Islands, Edge::Bottom), (Look::Base, Edge::Left), (Look::Windows10, Edge::Bottom), (Look::Windows81, Edge::Bottom), (Look::Windows7, Edge::Bottom)].into_iter().enumerate() {
+        for (n, (look, position)) in [(Look::Islands, Edge::Bottom), (Look::Base, Edge::Left), (Look::Windows10, Edge::Bottom), (Look::Windows81, Edge::Bottom), (Look::Windows7, Edge::Bottom), (Look::WindowsVista, Edge::Bottom)].into_iter().enumerate() {
             let chosen = Settings { look, position, widgets: vec![Widget::Devices], devices_many: 3, ..Settings::default() };
             let mut t = super::super::seen::Seen::with(chosen, 1.0)?;
             t.bar.devices(&t.painter, &found)?;

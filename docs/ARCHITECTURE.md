@@ -251,7 +251,9 @@ as far as it needs, and smaller again it is where it was.
 **What a notification carries** (`app/src/bar/reply.rs`, the same in Windows 10's panel): its buttons, up to five, and one box to answer
 in. The buttons and the box's ground are painted with the card; what is typed is on a line of its own, written as in the Start menu's
 field (`start::written`), and only that is painted at each letter. An open box has the keyboard before the Start menu and the panel:
-Enter or its arrow sends, Ctrl+V pastes (read on a worker thread), Esc or a click elsewhere leaves it with what was typed, and the panel's going drops it.
+Enter or its arrow sends, Ctrl+V pastes (read on a worker thread), Esc or a click elsewhere leaves it with what was typed. The box of the card that is open
+under the pointer needs no click (`Way::Ready`): its caret is there, and the first letter begins the answer. What was begun in one stays in it while another is
+written in (`Bar::drafts`), until the panel shuts. Not so in the Start menu, where what is typed is looked for: there it takes its click.
 While the program takes the answer the line dims; taken, the notification goes; not taken, the text stays, with "Not sent". Which parts
 there are is decided in `lumbak_core::toast`, with tests.
 
@@ -266,7 +268,8 @@ them stays a plain list.
 - *One card* is an icon, the title, a line of the text and when it came. While the pointer is on it, its cross is there instead of the time; and once it is
   still there (`stacks::Wait`: 50 ms, which begin again while the pointer goes on by more than 8 px, up to 160 ms in all), all of the card shows: its whole
   text, its buttons, the box to answer in. One is open at most, the one under the pointer: opening it folds the other in the same change, and out of the list
-  it folds too; one that is being answered stays. A pointer that goes fast over them opens none, and what was on its way turns round from where it is.
+  it folds too; one that is being answered stays while something is written in it, and then a click on another opens that one
+  instead of going to its app. A pointer that goes fast over them opens none, and what was on its way turns round from where it is.
 - *The card stays under the pointer.* When the one that folds is between it and the end of the panel that is still, the panel keeps some of that room free at that end
   (`core::stacks::slack`, `Pieces::slack`), no more than it takes, until the pointer leaves the list. What comes under a pointer that hasn't moved opens nothing, and
   a click on a button that has only just come under it is one on its card (`Bar::aimed_at`). All of the card is painted the first time it opens, and
@@ -291,7 +294,7 @@ them stays a plain list.
 **The quick settings** are the status pill, grown the same way (`app/src/bar/quick.rs`), in up to four sections, which the user
 chooses and orders: the *wide tiles*, two in a row, each with how it is under its name, if that is known, and an arrow, where it has more to say or to choose, that opens its *subview* (below); the *sliders*, the volume (its glyph mutes) and one for each screen whose brightness can be set; the *small tiles*, four in a
 row; and the *foot*, always the last: the battery, lumbak's settings, locking, and leaving (sleep, restart, shut down: asked
-for twice, the power button and then which). The panel is as high as it has to be, and never higher than its room: then the
+for twice, the power button and then which). While a new version waits there is a row over them all, and a dot on the gear. The panel is as high as it has to be, and never higher than its room: then the
 small tiles go in pages, with dots under them and the wheel over them. One panel is open at a time.
 
 *Any tile is wide or small*, by the section it is in (`quick_wide`, `quick_small`), and in one of them at most: `Tile::WIDE` and `Tile::FIRST` are only what there is at first. Wide, one that switches says "On" or "Off", the
@@ -540,12 +543,12 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   change. Stopping, another order or the panel's going revoke it at once: no thread is waited for, no lock taken. A ticket is for one step; another step, or
   a yes, is another ticket. Every order in which ten things can happen is tried, five deep.
 - *It asks* before closing an app. The yes is only a click that a device made (`GetCurrentInputMessageSource`), down and up on that very question: no key,
-  no program and nothing of ours can say it.
+  no program and nothing of ours can say it. In a conversation it can be said too (below).
 - Nothing typed or answered is kept or written anywhere. A stopped step says nothing. Night light opens its settings, as no safe way is known to switch it.
-- *It hears with Windows' own recogniser* (SAPI 5.4 inside this process, `platform::ear`), which comes with the speech recognition of each language: no sound
+- *It waits for its name with Windows' old recogniser* (SAPI 5.4 inside this process, `platform::ear`), which comes with the speech recognition of each language: no sound
   leaves the PC, none is kept (`SPAO_NONE`), and it learns nothing of who speaks (`AdaptationOn`). There is an ear only while something is listened for: with it
-  go its thread, the recogniser and the microphone. After a click on the key it hears one order, for 12 s at most, and then only a stop for as long as
-  that order is being done. With the wake phrase it stays, but not while the PC is locked or its screen off. An open microphone is always seen
+  go its thread, the recogniser and the microphone. It is there with the wake phrase on, but not while the PC is locked or its screen off, and lets go of the
+  microphone while a conversation has it. It mishears too much for more than that and short orders. An open microphone is always seen
   on Lumbi: a red light at the corner of its face (below).
   `ear::talking()` says whether somebody is speaking to it right now.
 - *By the microphone the person chose*, kept by its endpoint's id. When devices come or go (`outputs`) the ear opens again by the one that is right then: the chosen one,
@@ -553,7 +556,23 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
 - *What is listened for is whole phrases* (`core::lumbi::spoken`), and `parse` knows every one of them. Dictation is on only after a call. For the wake phrase
   its two words have to be sure by themselves: an order that is clear makes up for a name nobody said, in the sum. What isn't sure is written in the
   box for a yes with Enter. A stop is taken from half a sentence. When Lumbi is called by voice its panel opens without the keyboard, and goes by itself.
-- What it costs, with a made-up voice in memory (2026-12-27): ready in 70 ms, 15 MB while it is open, and of one core 0.3 % in silence and 1 % with
+- *A conversation* begins with one press on the key or with its name, and stays open (`app/src/lumbi/live.rs`, `Lumbi::converse` and `quit`). While it is the person's turn the task
+  is listening (`Task::converse`), renewed by whatever is said, and 90 s of nothing end it, which is said. "Goodbye", the key, End and Esc end it too; "stop" ends what is
+  being done, and with nothing going on, the conversation. Shut, its panel leaves it open: the pill says how it is. Letting go of the `Talk` closes the microphone, the
+  connection and the voice.
+- *Who hears it* (`core::lumbi::live::Hears`): with a provider that holds conversations (`LIVES`: Google's, OpenAI's, xAI's) it is one session of theirs, with sound both ways and our
+  tools, whose steps go the way of any brain's, one at a time. With any other brain what is said is cut by its silences, written down (`SCRIBES`, by that brain's own provider
+  or by the one the person chose; else by Windows' newer recogniser, WinRT's) and given to it as an order; its answer is read by a voice of Windows. It never goes by itself to
+  anybody else than who thinks already. If Windows may not take dictation (`ms-settings:privacy-speech`, which only the person turns on) the old recogniser takes short orders, and it says so.
+  Another provider is a row there and, if it speaks another way, a translation of its messages.
+- *Before any sound goes to a provider the person says yes to that one*, by hand (`lumbi_lent`). Nothing goes before it is called, nor while nobody speaks: only what is said, with the
+  300 ms before it, for whoever speaks is told by the level over the room's noise (`Voice`). What Lumbi's own voice sounds like in the microphone is sent as silence.
+- *A yes by voice* counts for a step that is asked about if the person's own words are a short, clear yes and nothing else (`live::answer`), begun once that question was there and
+  with nothing of Lumbi's sounding meanwhile (`Lumbi::agrees`). What a model says never is one. The old recogniser's isn't either.
+- *Its devices* are `platform::sound` (WASAPI, shared, event driven, resampled by Windows, as communications, for its echo cancelling) and its connection `platform::socket` (a WebSocket by
+  WinHTTP, asynchronous, the key in a header, no redirect). `platform::live` puts them together on one thread. Where the provider lets another session go on with it (Google's) it changes over in a silence.
+  What is said is in memory only, and no type that has it can be printed.
+- What the old recogniser costs, with a made-up voice in memory (2026-12-27): ready in 70 ms, 15 MB while it is open, and of one core 0.3 % in silence and 1 % with
   somebody talking. In 13 minutes of talk nobody called it, and it didn't answer. A real voice in a real room is still to be tried.
 - *What it doesn't understand is for the AI the person chose*, and for nobody if they chose none. `core::lumbi::makers` is the list: the AI widget's own, and how
   each is talked to. By an **API**, in one of three forms (`core::lumbi::wire`), read as it comes by WinHTTP's asynchronous way (`platform::stream`): HTTPS only, but
@@ -568,13 +587,13 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   (`platform::brain::relay`). The pipe takes only who is in the task's own job object, and letting go of the `Brain` ends the job with all that is in it.
 - *A tool is one of twenty* (`core::lumbi::tools`), each with its few arguments: anything else is no step, and `asked()` is the only door, whoever the model is. What it asks for goes
   the way of what is typed: one step, one ticket, 80 at most in fifteen minutes, and it is left before that if it does the same few things over and over (`job::Rounds`). Of a model's it asks also before a search, the lock and turning Wi-Fi or Bluetooth on or off; and it opens no terminal. Nothing a
-  model says can be a yes: that is a click, as ever. When it asks something, what is typed next is the answer, but a stop, which is always a stop.
+  model says can be a yes: that is the person's. When it asks something, what is typed next is the answer, but a stop, which is always a stop.
 - The last order it did and its answer are kept in memory for five minutes, for "and now close it", and go with the panel.
 - *A job goes on by itself* (`app/src/lumbi/mind.rs`): `steps` is a list of up to 12, each weighed and done as if it came alone. It stops at the first that fails, that is asked about,
   or after which what was expected (`expect`) doesn't come in 4 s; what is left of it is not done and the model is told. Nothing waits blindly: `until` waits for words to be there.
   What the person says in the middle is added to the job, or changes it: the step thought of before that isn't done. Said to a question of a yes it is no yes; a stop is always a stop.
 - *It handles the windows* (`platform::hands::desk`): which there are, with the monitor of each, to the front, to a monitor or a half of one, big, small, away; and an app opened is waited for until
-  its window is there. Each has a number for the whole task. A step says which window it is for, and that one is brought to the front first.
+  its window is there. Each has a number for the whole task, and its title is told only if it is of an app the person named or let it see. A step says which window it is for, and that one is brought to the front first.
 - *It sees and uses one window at a time* (`platform::hands`), on a thread that is there only while a task needs it. First the names of what can be pressed,
   by UI Automation (`hands::see`), by where each is, with its state and what is new; a control keeps its number for the whole task. What a browser's window has comes some moments after it is first asked, so
   it is asked again. A picture (`PrintWindow`, a JPEG of 1280 px at most, only in memory, with numbered lines on it if there are no names) if asked for: only the last few are sent again. After each step it
@@ -589,11 +608,11 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
 - *It says what it does* (`app/src/lumbi/telling.rs`, `widget/lumbi/steps.rs`): the plan, if the model gave one, or else the steps, each with a sign that turns into another in its place. The last eight jobs, with
   what each did, are a press away (`core::lumbi::job`): in memory only, until lumbak ends or they are cleared, and none is told to anybody.
 - *The person's hands win*: while it uses the window, raw input is heard (no hook), and the first thing that comes of a real device revokes the ticket from that very thread.
-  It is paused, and goes on only by a click. What a program sends has no device, and so neither pauses it nor counts as anybody. If they can't be heard nothing is done.
+  It is paused, and goes on only by a click or by something more the person says or writes. What a program sends has no device, and so neither pauses it nor counts as anybody. If they can't be heard nothing is done.
 - *The mascot says how it is* (`widget/lumbi/mascot.rs`), with a motion for each thing: thinking, working, asking, done, failed, stopped, paused. Each takes it from
   the pose it finds, so there is no cut. The red light at its corner (`Puppet::lamp`) is there while the microphone is open and not else, also with Windows' animations
-  off: quiet while it waits for its name, brighter and with a ring that goes out when it is called, and going with who talks to it (`ear::talking`). `Lumbi::hearing` says which of the four
-  it is. Resting the pointer on it says it in words. Where the pill grows into its panel the same mascot goes to the panel's head and back (`Bar::lumbi_seat`).
+  off: quiet while it waits for its name, brighter and with a ring that goes out when it is called, and going with who talks to it (`ear::talking`). `Lumbi::hearing` says which of the five
+  it is: when it is Lumbi that talks its mouth moves. Resting the pointer on it says it in words. Where the pill grows into its panel the same mascot goes to the panel's head and back (`Bar::lumbi_seat`).
 - *It is alive with one timer* (`app/src/lumbi/alive.rs`; how often and what is `core::alive`): it asks where the pointer is, 8 times a second while it moves, some once a
   second while it is still, and every 1.5 s once it dozes, after 3 minutes with nothing touched. No hook and no raw input. The eyes have 25 places across and 11 up
   and down, and only another one is told to the compositor. A blink every 4 to 8 s is one short animation, so nothing is drawn between two. There is no
@@ -604,9 +623,10 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   `WindowFromPoint`, and it is in no picture of the screen (`WDA_EXCLUDEFROMCAPTURE`). It only shows: `hands` says where (`hands::guide`), waits for as
   long as it is told, looking at the ticket meanwhile, and only then looks at all it looks at and does the step. The real pointer still does what needs
   one, and comes to the same point under the bigger arrow; what a control does by itself leaves it where the person has it.
-- `WM_APP + 88`: a worker left word; `+ 89`: the ear did; `+ 90`: who thinks did; `+ 91`: its models came, for the settings; `+ 92`: the person took over; `+ 94`: the hands are about to do something somewhere. Its other timer runs only while something is going on. Off, there is nothing.
+- `WM_APP + 88`: a worker left word; `+ 89`: the ear did; `+ 90`: who thinks did; `+ 91`: its models came, for the settings; `+ 92`: the person took over; `+ 94`: the hands are about to do something somewhere; `+ 113`: who hears the conversation left word. Its other timer runs only while something is going on. Off, there is nothing.
 - `--fake-lumbi --data <folder>` plays it all in 25 s (`Lumbi::play`), with nothing real; without `--data` it doesn't start. `--fake-lumbi-job` does the same with a whole job of
-  a made-up AI (`Lumbi::act_job`), and `--fake-lumbi-alive` with how it is seen (`Lumbi::act_alive`): its eyes, its sleep, a made-up voice and its own pointer.
+  a made-up AI (`Lumbi::act_job`), `--fake-lumbi-alive` with how it is seen (`Lumbi::act_alive`): its eyes, its sleep, a made-up voice and its own pointer; and `--fake-lumbi-live` is a
+  conversation (`Lumbi::act_live`), with no microphone, sound nor network.
 
 **The AI widget** (`"ai"`, off to begin with) tells how much is used of the user's AI plans, and how much is left in their accounts. When to ask is
 `app/src/ai.rs`'s, asking `platform::ai`'s, what the files and the answers mean `core::ai`'s, and what is shown `app/src/bar/plans.rs`'s. On the pill each provider is
@@ -735,7 +755,7 @@ server and what its answers mean (`imap`), what a message's header says (`header
 
 **The passwords.** (The engine. Its page is a subview of the quick settings.) `core::vault` has the keys, the items, what is asked of a server and when one locks; `platform` carries it, and has the copy and
 Windows Hello; `app/src/vaults.rs` holds the vaults. It is asked with `ask`, `used` and `choose`, and says how they are with `told`, after each `came` (`WM_VAULT`, or its timer). The page has it as a `Holds`, in which the one being connected is 0.
-Each thing asked has a thread that ends with it: at rest there is none, nor a timer with every vault locked. What locks them is told to `vaults::hears` from the window's procedure itself.
+Each thing asked has a thread that ends with it: at rest there is none, nor a timer with every vault locked. What brings a vault and what changes something in it go one after the other (`Turn::line`), and nothing is changed but by the user's own press (`Ask::Write`). What locks them is told to `vaults::hears` from the window's procedure itself.
 What is sent, to where, and the rules it keeps are in `docs/PASSWORDS.md`.
 
 **The peripherals' pill.** `platform::devices` finds what is connected and asks each its battery in the ways v1 found, one after another: Windows' own
@@ -1597,7 +1617,7 @@ the accent too.
 - *By the hand*: the middle of a pin over another's waits, and held there 380 ms they are a folder; past it, they change places. Over the band it is in the
   open folder, at that place, and out of it a pin again. The menu is told the pins as they are in the hand, and they are kept when it lets go.
 - *Its name* is written in place, from its menu (Rename, Undo folder). It always shows the small icons: the picture or sign the bar's may have isn't there.
-- Windows 7's list has none: each app of a folder has its row, in its place.
+- Windows 7's list and Vista's have none: each app of a folder has its row, in its place.
 
 `--fake-start` runs the kind chosen through all of this with this PC's real apps, a folder made, opened and closed too: it takes no keyboard, starts nothing and writes nothing but the pins, in a `--data` folder.
 `--fake-start-options` changes each of its options after another in that same menu, with made-up apps as the most used.
@@ -1791,6 +1811,16 @@ time, off the loop); one that opens moves what is under it as a pin that goes do
 
 Its menus are `menu.rs`'s: the same items, places, clicks and keys. `menu7.rs` has the layout, the painting and the two glasses (a jump list and a
 plain one, `skin::JUMP` and `skin::SHEET`), with the words over the light. As the two are of different glass, one that replaces another is new.
+
+**Windows Vista's look** (`look = "windowsvista"`, with the measures of [VISTA.md](VISTA.md)).
+It is Windows 7's with other numbers and coats: `Skin::VISTA`, `start7::VISTA` (a `Cut`), `calendar::VISTA`, `VISTA_FRAMES` (`Bar::glazed`); a bar's height is its
+skin's (`Measures::high`), no longer always 40. What only it has is a button with a title for each window (`Measures::titles`, `Bar::titled`).
+`crates/core/src/titles.rs` decides: how wide the buttons are for the room there is (`Lane`), and which apps have all their windows in one
+when they don't fit (`together`). `app/src/bar/titles.rs` has the rest. Each such bar says how much room it has (`titles::room`), and the loop's
+list of apps is split for it (`titles::split`, called where the apps are given to the bars: `Apps::on`): one entry for each window, the pins
+with none before, as small icons. So clicks, menus and pictures work on what is there, without knowing of titles. The title is a surface that goes
+about with its button, painted when it says something else or has another room; the frames are plates that fade. The list of a button
+with several windows is a menu (`Of::Windows`), and Alt+Tab's band is `How::band` in `crates/core/src/switch.rs`: the same room for all, under the title.
 
 **Windows 10's flyouts** (`app/src/bar/flyout.rs`, and one file for each under `flyout/`) are what the sound's sign, the clock and the
 notifications button open in this look. Each is another layout over what v2's own panels show and do: a click in one is the same `Spot`,
@@ -2165,7 +2195,8 @@ the events change the one App and mark topics → the surfaces that care repaint
 | Waves | Only while music plays with its face in sight: hears what sounds, fifteen times a second |
 | Calls | Only while the calls' widget is on, or an app is still to be given back what was muted of it: the same service, which calls back; and in a call of Discord's, its two keys. It sleeps between |
 | Sessions | Only while the windows of an app are out as pictures, or the volume mixer or the big player is open: Windows' audio service takes its time, and calls back |
-| Ear | Only while Lumbi listens: the recogniser and the microphone are its own, and go with it |
+| Ear | Only while Lumbi waits for its name or takes short orders: the recogniser and the microphone are its own, and go with it |
+| Live | Only in a conversation by voice: the microphone, the connection and what sounds, every 10 ms or so. Connecting, writing down and reading aloud are workers of its own |
 | Brain | Only while an AI thinks for Lumbi: it waits for the provider or for its program. Another has the pipe its tools go by |
 | Hands, and who watches the person's | Only in a task of an AI's that is about a window: another program may take its time to say what is in it, and a stop doesn't wait for it |
 | Workers, on demand | Icons, files, how hot the disks are, network, media, the AI programs' providers, the lyrics while they show: slow work answers with a message and ends |
@@ -2189,8 +2220,9 @@ clock's minute, and a worker asks. What it decides is `core::update`, what it tr
 when and what it says `app/src/update.rs`. The new version takes its place through a third process of the same exe
 (`--update-swap`), which runs before the main one ends, waits for it, and puts the old file back if the new one ends at
 once. It is not the guard that does it: whoever ends itself has to know first that somebody is there to start it again, and
-the guard may have been killed. What it says in the settings is a surface of its own on the page (`Plan::news`): a change paints
-that row and nothing else.
+the guard may have been killed. What it says in the settings is a card of its own on the page (`sheet/updates.rs`), always as
+high: a change paints its words and its button, and the compositor crosses and moves them. That one waits is asked of `update::waits` by whoever
+has a sign of it: the dots, the row of the quick settings, the bar's menu.
 
 **Installing and removing** (`docs/INSTALL.md`): the exe does it itself, before anything of the bar. `core::install` plans, `platform::install` does it
 in the places it is given, `app/src/install.rs` asks. A bare start from outside its place is the only one that asks.

@@ -624,7 +624,7 @@ impl Bar {
                     let long = Pens::new(painter, scale, &SEVEN)?.list(&SEVEN, scale, held, &[])?.1;
                     let high = |long| notes7::tall(scale, &SEVEN, long, self.tallest() - 2.0 * self.above());
                     let at = self.over_sign(Some(Hit::Notes), (self.px(SEVEN.wide), high(long)), self.above());
-                    (&SEVEN, at, high(f32::MAX), self.rise7(painter, at, &skin::FRAME)?)
+                    (&SEVEN, at, high(f32::MAX), self.rise7(painter, at, self.glazed(false))?)
                 } else {
                     let page = if self.windows81() { &EIGHT } else { &TEN };
                     let at = self.corner_of(self.px(page.wide), self.tallest());

@@ -76,6 +76,10 @@ impl Desk {
 
     /// Only those are seen in the list, from its top.
     pub(super) fn looks_at(&mut self, only: Only) {
+        // (The bin is looked at by itself: what was searched for is not in it.)
+        if self.cols == Cols::One && self.only != only {
+            self.query.clear();
+        }
         if self.page != Page::List && self.cols != Cols::Three {
             self.turn(Page::List);
         }
@@ -99,6 +103,7 @@ fn fixed(only: Only) -> (&'static str, &'static str) {
         Only::Of(Of::Identity) => ("\u{E77B}", say("Identities", "Identidades")),
         Only::Of(Of::Note) => ("\u{E70B}", say("Notes", "Notas")),
         Only::Of(Of::Key) => ("\u{E8D7}", say("Keys", "Claves")),
+        Only::Trash => (super::order::BIN, say("Bin", "Papelera")),
         _ => ("\u{E8FD}", say("All", "Todas")),
     }
 }
@@ -148,12 +153,12 @@ impl Bar {
                 }
             }
         }
-        // (The small one doesn't say that it has only some.)
-        if to == Cols::One && self.quick.vault.only != Only::All {
+        // (The small one doesn't say that it has only some, but for the bin.)
+        if to == Cols::One && !matches!(self.quick.vault.only, Only::All | Only::Trash) {
             self.quick.vault.only = Only::All;
             self.quick.vault.search();
         }
-        Ok(())
+        self.vault_grown()
     }
 
     /// Each column says what it has now.
@@ -198,6 +203,11 @@ impl Bar {
         self.vault_places_of()[0].0
     }
 
+    /// Where the page there is starts: beside the list, or in its place.
+    pub(super) fn vault_page_at(&self) -> f32 {
+        self.vault_places_of()[if self.quick.vault.cols == Cols::Three { 2 } else { 0 }].0
+    }
+
     /// The other columns show as much as the panel, `high` px, has room for.
     pub(in crate::bar::quick::subview) fn vault_settle(&mut self, high: f32) -> Result<()> {
         let (all, foot, head, soft) = (self.tallest(), self.view_around().1, self.vault_places_of()[1].1, self.px(SOFT));
@@ -235,12 +245,13 @@ impl Bar {
         (small.x + small.w - big.x).min(big.w) - key
     }
 
-    /// Where the panel would be, so wide.
+    /// Where the panel would be, so wide. (Also as it is laid out before it opens, with the bar still as it was.)
     fn vault_at(&mut self, wide: f32) -> Shape {
         let size = (self.px(wide), self.quick.size.1);
-        let was = std::mem::replace(&mut self.quick.size, size);
+        let was = (self.quick.size, self.open);
+        (self.quick.size, self.open) = (size, Some(Panel::Quick));
         let at = self.panel_at(Panel::Quick);
-        self.quick.size = was;
+        (self.quick.size, self.open) = was;
         at
     }
 
@@ -272,9 +283,12 @@ impl Bar {
                     Sort::Collection => (say("Organisations", "Organizaciones"), "\u{E8F1}", &place.name[..]),
                 },
             };
-            if section != over {
+            let new = section != over;
+            if new {
                 over = section;
                 y += px(8.0);
+            }
+            if new && !section.is_empty() {
                 laying.piece(said(section), Shape { x: x + px(8.0), y: y + px(6.0), w: w - px(8.0), h: px(SECTION - 6.0), r: 0.0 }, |dc| self.dim.draw(dc, section, 0.0, 0.0, w - px(8.0)))?;
                 y += px(SECTION);
             }

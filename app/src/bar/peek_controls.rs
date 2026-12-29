@@ -58,7 +58,9 @@ pub struct Player {
 /// Where the cross is in a card of `card` px whose title takes `title`.
 fn cross(card: (f32, f32), title: f32, px: impl Fn(f32) -> f32) -> Shape {
     let side = px(CROSS);
-    Shape { x: card.0 - px(INSET) - side, y: ((title - side) / 2.0).round(), w: side, h: side, r: side / 2.0 }
+    let at = Shape { x: card.0 - px(INSET) - side, y: ((title - side) / 2.0).round(), w: side, h: side, r: side / 2.0 };
+    // (With no band for a title it is on the picture's corner.)
+    if title < side { Shape { x: at.x - px(AIR), y: title + px(AIR), ..at } } else { at }
 }
 
 const LIKED: Color = Color { A: 255, R: 30, G: 215, B: 96 };
@@ -292,7 +294,9 @@ impl Bar {
                 let (cross, mark) = (Surface::new(painter, at.w as u32, at.h as u32)?, Surface::new(painter, at.w as u32, at.h as u32)?);
                 // (Windows 8.1's is red before the pointer is on it.)
                 let own_red = self.windows81().then_some(marks81::CROSS);
-                cross.paint(|dc| own_red.map_or(Ok(()), |red| fill(dc, own, red[0])))?;
+                // (And on a picture it has a ground, as the strip.)
+                let ground = own_red.map(|red| red[0]).or((self.title() < at.h).then_some(GROUND));
+                cross.paint(|dc| ground.map_or(Ok(()), |tint| fill(dc, own, tint)))?;
                 mark.paint(|dc| centred(dc, &glyph, '\u{E711}', own))?;
                 let red = Plate::new(painter, own, own_red.map_or(RED, |red| red[1]))?;
                 red.visual().SetOpacity(0.0)?;

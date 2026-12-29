@@ -108,7 +108,7 @@ A carousel, live pictures, icons or a list. Type to find a window; Delete or its
 
 ### The look you like
 
-Islands and Base are lumbak's own. Windows 10, 8.1 and 7 come with their own Start menu, tray and panels.
+Islands and Base are lumbak's own. Windows 10, 8.1, 7 and Vista come with their own Start menu, tray and panels.
 Your color, your accent, your corners, and glass or **liquid glass**: its edges bend what is behind,
 split its colors and glow with them.
 
@@ -120,8 +120,8 @@ split its colors and glow with them.
   pin it.
 - **Widgets**: system load, AI usage, calls, and your peripherals' battery.
 - **Task view**: Win + Tab shows every window and all your desktops, and finds a window by its name.
-- **Passwords**: your Bitwarden in the quick settings: search it, and copy a user, a password or a code. It only
-  reads. lumbak is not affiliated with Bitwarden.
+- **Passwords**: your Bitwarden in the quick settings: search it, copy a user, a password or a code, and edit
+  or add entries. lumbak is not affiliated with Bitwarden.
 - **Lumbi** (alpha): tell your PC what to do, in writing or out loud. Off until you turn it on.
 - **Languages**: English and Spanish built in; [more of them](docs/LANGUAGES.md) are a text file.
 
@@ -200,7 +200,7 @@ you return, unless you tick the box to delete them.
 | **GitHub** | Updates |
 | **Your AI providers** | The AI usage widget, with the sign-ins their apps keep on your PC, or keys kept in Windows' Credential Manager. Claude's usage is asked of Claude Code itself: lumbak never reads its sign-in |
 | **Your mail server** | If you add a mailbox. It reads, and marks, archives or bins only the message you say; and the password stays in the Credential Manager |
-| **Your Bitwarden server** | If you connect your vault. It is only read, and opened on your PC; your master password is kept nowhere |
+| **Your Bitwarden server** | If you connect your vault. It is opened on your PC, and changed only when you press Save or move something yourself; your master password is kept nowhere |
 | **The AI you choose for Lumbi** | If you choose one |
 | **[LRCLIB](https://lrclib.net)** | Only while you look at a song's lyrics. It is sent the song's title, artist and length |
 

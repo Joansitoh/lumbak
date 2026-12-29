@@ -26,6 +26,7 @@ pub enum Look {
     Windows10,
     Windows81,
     Windows7,
+    WindowsVista,
     /// Ours: pills that float.
     #[default]
     Islands,
@@ -36,7 +37,7 @@ pub enum Look {
 impl Look {
     /// One Windows had, on a bar from side to side: it has the panels and the Start menu of its Windows.
     pub fn flat(self) -> bool {
-        matches!(self, Look::Windows10 | Look::Windows81 | Look::Windows7)
+        matches!(self, Look::Windows10 | Look::Windows81 | Look::Windows7 | Look::WindowsVista)
     }
 }
 
@@ -380,6 +381,8 @@ pub struct Settings {
     pub start_with_windows: bool,
     /// After Windows starts again, offer to open the apps that were open (`crate::resume`).
     pub resume_apps: bool,
+    /// With a Start of ours, what Windows' own and its search hold and don't use goes back to Windows (`lumbak_platform::rest`).
+    pub rest_windows: bool,
     /// Only for `Look::Windows11`.
     pub windows11_apps: Apps,
     /// Only for ours, `Look::Islands` and `Look::Base`.
@@ -487,6 +490,11 @@ pub struct Settings {
     pub lumbi_sees: bool,
     /// It does what it doesn't know with no question: never what matters (`lumbi::judge`). As the one before, it is about who thinks.
     pub lumbi_free: bool,
+    /// Who hears what is said to it (`lumbi::live::known`): empty, whoever is best of what there is; whether it reads its answers
+    /// aloud; and the makers the person let hear them, by their ids.
+    pub lumbi_hears: String,
+    pub lumbi_aloud: bool,
+    pub lumbi_lent: String,
     /// A mark under an app for each of its windows (up to three), not one. A click on the app in
     /// front goes to its next window, not out of the way. A live picture can be dragged out of the
     /// previews: the window goes where it is dropped.
@@ -555,6 +563,7 @@ impl Default for Settings {
             app_names: false,
             start_with_windows: true,
             resume_apps: false,
+            rest_windows: false,
             windows11_apps: Apps::default(),
             islands_glass: Glass::default(),
             pointer_light: false,
@@ -618,6 +627,9 @@ impl Default for Settings {
             lumbi_microphone: String::new(),
             lumbi_sees: false,
             lumbi_free: false,
+            lumbi_hears: String::new(),
+            lumbi_aloud: true,
+            lumbi_lent: String::new(),
             window_marks: true,
             end_task: true,
             lock_bar: false,
@@ -821,6 +833,7 @@ impl Settings {
                 Some("windows10") => Look::Windows10,
                 Some("windows81") => Look::Windows81,
                 Some("windows7") => Look::Windows7,
+                Some("windowsvista") => Look::WindowsVista,
                 Some("islands") => Look::Islands,
                 Some("base") => Look::Base,
                 _ => d.look,
@@ -840,6 +853,7 @@ impl Settings {
             app_names: t.flag("app_names").unwrap_or(d.app_names),
             start_with_windows: t.flag("start_with_windows").unwrap_or(d.start_with_windows),
             resume_apps: t.flag("resume_apps").unwrap_or(d.resume_apps),
+            rest_windows: t.flag("rest_windows").unwrap_or(d.rest_windows),
             windows11_apps: match t.text("windows11_apps") {
                 Some("left") => Apps::Left,
                 _ => Apps::Centred,
@@ -935,6 +949,9 @@ impl Settings {
             lumbi_microphone: t.text("lumbi_microphone").filter(|id| id.len() <= 200 && id.bytes().all(|b| b.is_ascii_graphic() && b != b'"' && b != b'\\')).map_or(String::new(), String::from),
             lumbi_sees: t.flag("lumbi_sees").unwrap_or(d.lumbi_sees),
             lumbi_free: t.flag("lumbi_free").unwrap_or(d.lumbi_free),
+            lumbi_hears: t.text("lumbi_hears").filter(|h| crate::lumbi::live::known(h)).map_or(String::new(), String::from),
+            lumbi_aloud: t.flag("lumbi_aloud").unwrap_or(d.lumbi_aloud),
+            lumbi_lent: t.text("lumbi_lent").map_or(String::new(), |l| l.split(' ').filter_map(crate::lumbi::Maker::of).map(|m| m.id).collect::<Vec<_>>().join(" ")),
             ai_shows: if t.text("ai_shows") == Some("left") { AiShows::Left } else { AiShows::Used },
             window_marks: t.flag("window_marks").unwrap_or(d.window_marks),
             end_task: t.flag("end_task").unwrap_or(d.end_task),
@@ -1009,6 +1026,7 @@ impl Settings {
                 Look::Windows10 => "windows10",
                 Look::Windows81 => "windows81",
                 Look::Windows7 => "windows7",
+                Look::WindowsVista => "windowsvista",
                 Look::Islands => "islands",
                 Look::Base => "base",
             })),
@@ -1027,6 +1045,7 @@ impl Settings {
             ("app_names", Value::Bool(self.app_names)),
             ("start_with_windows", Value::Bool(self.start_with_windows)),
             ("resume_apps", Value::Bool(self.resume_apps)),
+            ("rest_windows", Value::Bool(self.rest_windows)),
             ("windows11_apps", text(if self.windows11_apps == Apps::Left { "left" } else { "centred" })),
             ("pointer_light", Value::Bool(self.pointer_light)),
             ("islands_glass", text(if self.islands_glass == Glass::Liquid { "liquid" } else { "blur" })),
@@ -1100,6 +1119,9 @@ impl Settings {
             ("lumbi_microphone", Value::Text(self.lumbi_microphone.clone())),
             ("lumbi_sees", Value::Bool(self.lumbi_sees)),
             ("lumbi_free", Value::Bool(self.lumbi_free)),
+            ("lumbi_hears", Value::Text(self.lumbi_hears.clone())),
+            ("lumbi_aloud", Value::Bool(self.lumbi_aloud)),
+            ("lumbi_lent", Value::Text(self.lumbi_lent.clone())),
             ("window_marks", Value::Bool(self.window_marks)),
             ("end_task", Value::Bool(self.end_task)),
             ("lock_bar", Value::Bool(self.lock_bar)),
@@ -1309,6 +1331,7 @@ mod tests {
             app_names: true,
             start_with_windows: false,
             resume_apps: true,
+            rest_windows: true,
             windows11_apps: Apps::Left,
             islands_glass: Glass::Liquid,
             pointer_light: true,
@@ -1372,6 +1395,9 @@ mod tests {
             lumbi_microphone: "{0.0.1.00000000}.{a-b}".into(),
             lumbi_sees: true,
             lumbi_free: true,
+            lumbi_hears: "venice".into(),
+            lumbi_aloud: false,
+            lumbi_lent: "google openai".into(),
             window_marks: false,
             end_task: false,
             lock_bar: true,
@@ -1404,7 +1430,7 @@ mod tests {
             order_cuts: Some((1, 3)),
             language: Language::En,
         };
-        for look in [Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::Islands, Look::Base] {
+        for look in [Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista, Look::Islands, Look::Base] {
             s.look = look;
             s.save(&dir).unwrap();
             assert_eq!(Settings::load(&dir), s);
@@ -1454,7 +1480,7 @@ mod tests {
     #[test]
     fn a_flat_look_lies_at_the_bottom_when_a_side_is_asked_for() {
         let at = |look, position| Settings { look, position, ..Settings::default() }.edge();
-        for look in [Look::Windows10, Look::Windows81, Look::Windows7] {
+        for look in [Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
             assert_eq!(Edge::ALL.map(|edge| at(look, edge)), Edge::ALL.map(|edge| if edge == Edge::Top { Edge::Top } else { Edge::Bottom }));
         }
         for look in [Look::Islands, Look::Base] {
@@ -1489,7 +1515,7 @@ mod tests {
         let blue = "bar_tint = \"#102040\"\nbar_tint_strength = 9";
         assert_eq!(read(blue).dye([0; 3]), Dye::new(Some([16, 32, 64]), 100));
         assert_eq!(read("bar_tint = \"accent\"").dye([1, 2, 3]), Dye::new(Some([1, 2, 3]), Dye::OWN));
-        for look in ["windows10", "windows81", "windows7"] {
+        for look in ["windows10", "windows81", "windows7", "windowsvista"] {
             assert_eq!(read(&format!("look = \"{look}\"\n{blue}")).dye([0; 3]), Dye::default(), "{look}");
         }
     }

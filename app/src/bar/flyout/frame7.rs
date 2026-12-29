@@ -220,7 +220,11 @@ mod tests {
 
     /// A Windows 7 bar with that panel open.
     fn open(panel: Panel, hangs: bool, scale: f32) -> Result<Seen> {
-        let mut trial = Seen::new(Look::Windows7, hangs, scale)?;
+        open_in(Look::Windows7, panel, hangs, scale)
+    }
+
+    fn open_in(look: Look, panel: Panel, hangs: bool, scale: f32) -> Result<Seen> {
+        let mut trial = Seen::new(look, hangs, scale)?;
         trial.bar.sign(&trial.painter, Default::default(), "\u{E701}\u{E994}\u{EBA8}")?;
         trial.bar.open(Some(panel))?;
         tell(&mut trial, panel, &OUTPUTS, true)?;
@@ -267,6 +271,26 @@ mod tests {
         point(&mut trial, Spot::Mute)?;
         framed(&trial, &trial.seen("fly-top")?);
         Ok(())
+    }
+
+    /// Windows Vista's have a grey band, nearer the bar; its clock is smaller and all in its sheet.
+    #[test]
+    fn vistas_are_the_same_in_its_frame() -> Result<()> {
+        for (panel, name) in [(Panel::Volume, "volume"), (Panel::Network, "network"), (Panel::Power, "power")] {
+            let trial = open_in(Look::WindowsVista, panel, false, 1.0)?;
+            let (seen, at) = (trial.seen(&format!("vista-{name}"))?, at(&trial));
+            assert_eq!(at.y + at.h, trial.bar.ground().y - 4.0);
+            assert_eq!(seen.at((at.x + 11.0) as i32, (at.y + at.h - 11.0) as i32), [0xF0, 0xF0, 0xF0, 255]);
+        }
+        let mut trial = Seen::new(Look::WindowsVista, false, 1.0)?;
+        clock(&mut trial)?;
+        trial.seen("vista-clock")?;
+        assert_eq!((at(&trial).w, at(&trial).h), (285.0, 229.0));
+        // (One at a time on a thread.)
+        drop(trial);
+        let mut trial = Seen::new(Look::WindowsVista, false, 1.0)?;
+        trial.bar.drawer(&trial.engine, &trial.painter)?;
+        trial.seen("vista-hidden").map(|_| ())
     }
 
     /// The slider stays where it is when the outputs come at its left, and goes back to be narrow.
@@ -351,14 +375,19 @@ mod tests {
         Ok(())
     }
 
+    /// The clock's panel is open, on a made-up day.
+    fn clock(trial: &mut Seen) -> Result<()> {
+        let day = |day| lumbak_core::month::Date { year: 2026, month: 12, day };
+        let home = Home { greeting: "", date: "", time: "", today: day(26), shown: (2026, 12), month: "", days: [""; 7], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None };
+        trial.bar.open(Some(Panel::Calendar))?;
+        trial.bar.calendar(&trial.painter, &home)
+    }
+
     /// The clock's: its hands are over its face, and the light goes under the words of the day.
     #[test]
     fn the_clock_has_a_month_and_hands() -> Result<()> {
         let mut trial = Seen::new(Look::Windows7, false, 1.0)?;
-        let day = |day| lumbak_core::month::Date { year: 2026, month: 12, day };
-        let home = Home { greeting: "", date: "", time: "", today: day(26), shown: (2026, 12), month: "", days: [""; 7], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None };
-        trial.bar.open(Some(Panel::Calendar))?;
-        trial.bar.calendar(&trial.painter, &home)?;
+        clock(&mut trial)?;
         let at = at(&trial);
         for (name, aside) in [("fly-clock", (263.0, 235.0)), ("fly-clock-day", (176.0, 29.0)), ("fly-clock-next", (178.0, 66.0))] {
             trial.bar.point(Some((at.x + aside.0, at.y + aside.1)))?;

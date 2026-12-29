@@ -12,11 +12,14 @@ const SLIDER: f32 = 40.0;
 const NAME: f32 = 18.0;
 const PAGES: f32 = 24.0;
 const FOOT: f32 = 32.0;
+const OFFER: f32 = 44.0;
 
 /// What there is to lay out.
 #[derive(Clone, Copy, Debug)]
 pub struct Asked<'a> {
     pub sections: &'a [Section],
+    /// A new version of lumbak waits: it is said over all the rest.
+    pub offer: bool,
     pub wide: usize,
     /// Each slider, and whether it has a name over it.
     pub sliders: &'a [bool],
@@ -33,6 +36,7 @@ pub struct Asked<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum What {
+    Offer,
     /// What can be done in the edit mode.
     Hint,
     Wide(usize),
@@ -142,6 +146,10 @@ impl Desk<'_> {
         let (shelves, shelf) = paged(asked.more, full, asked.shelf);
         let mut to = Vec::new();
         let mut y = edge;
+        if asked.offer {
+            to.push((What::Offer, Place { x: edge, y, w: inner, h: self.px(OFFER) }));
+            y += self.px(OFFER);
+        }
         if asked.edits {
             to.push((What::Hint, Place { x: edge, y, w: inner, h: self.px(NAME) }));
             y += self.px(NAME);
@@ -196,7 +204,7 @@ impl Desk<'_> {
             y = self.tiles(&mut to, shelf_of, (edge, inner), y, shown, (full.min(asked.more), 0), What::More);
         }
         // (A panel with nothing else has it all the same: there is always the way to the settings.)
-        if asked.sections.contains(&Section::Foot) || to.is_empty() {
+        if asked.sections.contains(&Section::Foot) || to.iter().all(|(what, _)| *what == What::Offer) {
             if y > edge {
                 y += apart;
             }
@@ -267,7 +275,7 @@ mod tests {
     use crate::theme::all;
 
     const SECTIONS: [Section; 4] = [Section::Wide, Section::Sliders, Section::Small, Section::Foot];
-    const ASKED: Asked = Asked { sections: &SECTIONS, wide: 4, sliders: &[false, false], small: 8, page: 0, edits: false, more: 0, shelf: 0, most: 1000.0 };
+    const ASKED: Asked = Asked { sections: &SECTIONS, offer: false, wide: 4, sliders: &[false, false], small: 8, page: 0, edits: false, more: 0, shelf: 0, most: 1000.0 };
     const WIDE: f32 = 360.0;
 
     fn at(laid: &Laid, what: What) -> Option<Place> {
@@ -284,6 +292,21 @@ mod tests {
                 assert!(apart, "{}, {when}: {what:?} {a:?} over {other:?} {b:?}", theme.id);
             }
         }
+    }
+
+    /// The panel grows by it at its top, and the rest is as far from the foot as it was; on a low screen it takes its room as any other.
+    #[test]
+    fn what_says_a_new_version_waits_moves_nothing_else() {
+        for theme in all() {
+            let (without, with) = (lay(theme, WIDE, 1.0, &ASKED), lay(theme, WIDE, 1.0, &Asked { offer: true, ..ASKED }));
+            sound(theme, &with, 1.0, "with an offer");
+            assert_eq!(with.places[0].0, What::Offer);
+            let up = |laid: &Laid, from: usize| laid.places[from..].iter().map(|(what, at)| (*what, at.x, laid.high - at.y)).collect::<Vec<_>>();
+            assert_eq!(up(&without, 0), up(&with, 1), "{}", theme.id);
+            let low = Asked { offer: true, small: 25, most: with.high, ..ASKED };
+            assert!(lay(theme, WIDE, 1.0, &low).high <= with.high, "{}", theme.id);
+        }
+        assert!(at(&lay(own(), WIDE, 1.0, &Asked { sections: &[], offer: true, wide: 0, sliders: &[], small: 0, ..ASKED }), What::Foot).is_some());
     }
 
     #[test]

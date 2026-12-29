@@ -141,8 +141,12 @@ impl Ring {
 
     /// It goes before its time.
     pub fn leave(&self) -> Result<()> {
+        self.fade(0.0)
+    }
+
+    pub fn fade(&self, opacity: f32) -> Result<()> {
         let fade = self.visual.Compositor()?.CreateScalarKeyFrameAnimation()?;
-        fade.InsertKeyFrame(1.0, 0.0)?;
+        fade.InsertKeyFrame(1.0, opacity)?;
         fade.SetDuration(TimeSpan { Duration: 1_800_000 })?;
         self.visual.StartAnimation(h!("Opacity"), &fade)
     }

@@ -123,8 +123,8 @@ pub(super) fn screen(number: Option<u8>) -> Res<()> {
     if number.is_some_and(|n| usize::from(n) > there) { Err(format!("There are only {there} monitors.")) } else { Ok(()) }
 }
 
-/// All of it, told: the monitors, and the windows with their numbers.
-pub(super) fn told(numbers: &mut Vec<(isize, u32)>) -> String {
+/// All of it, told: the monitors, and the windows with their numbers. (A title may be a letter's, or a page's: only those of the apps whose words may be told.)
+pub(super) fn told(numbers: &mut Vec<(isize, u32)>, leave: &Leave) -> String {
     let (screens, front) = (screens(), unsafe { GetForegroundWindow() }.0 as isize);
     let main = screens.iter().find(|m| (m.all.left, m.all.top) == (0, 0)).map(|m| m.all).unwrap_or_default();
     let monitors: Vec<String> = screens.iter().enumerate().map(|(n, m)| format!("{} ({}, {}x{})", n + 1, if m.all == main { "the main one" } else { beside(main, m.all) }, m.all.size().0, m.all.size().1)).collect();
@@ -134,7 +134,8 @@ pub(super) fn told(numbers: &mut Vec<(isize, u32)>) -> String {
         if title.is_empty() { continue }
         let Ok(target) = target(HWND(h as _)) else { continue };
         let how = if unsafe { IsIconic(HWND(h as _)) }.as_bool() { ", minimized" } else if h == front { ", in front" } else { "" };
-        out += &format!("{} {} \"{title}\", monitor {}{how}\n", number(numbers, h, target.pid), target.app, seen(h).map_or(0, |at| on(&screens, at)) + 1);
+        let title = if leave.tells(&target.app) { format!(" \"{title}\"") } else { String::new() };
+        out += &format!("{} {}{title}, monitor {}{how}\n", number(numbers, h, target.pid), target.app, seen(h).map_or(0, |at| on(&screens, at)) + 1);
     }
     out
 }

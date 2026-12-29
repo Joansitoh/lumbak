@@ -72,6 +72,7 @@ mod start;
 mod starting;
 mod stem;
 mod tips;
+pub mod titles;
 mod widget;
 mod zones;
 #[cfg(test)]
@@ -135,7 +136,7 @@ const TINT: Color = Color { A: 120, R: 22, G: 26, B: 34 };
 const FACE: (f32, f32, f32) = (26.0, 9.0, 10.0);
 
 // The look, in logical px.
-/// How high the islands are. (A flat bar has its own: `flat::HEIGHT`, and `Bar::high` says which.)
+/// How high the islands are. (A flat bar has its look's: `Bar::high` says which.)
 const HEIGHT: f32 = 36.0;
 /// What one app takes of the pill, and the icon in it.
 const SLOT: f32 = 40.0;
@@ -302,6 +303,8 @@ pub enum Hit {
     Sign(usize),
     Notes,
     Desktop,
+    /// Beside Start in Windows Vista's, all the windows to go to one.
+    Switch,
     /// There too, the arrow to the row of apps before the one that shows, or to the next (true).
     Turn(bool),
     /// In one of Windows 10's flyouts, where there is nothing.
@@ -326,6 +329,8 @@ struct Peek {
     turned: Option<usize>,
     held: Held,
     glass: Glass,
+    /// The window's title, by itself over its picture, in Windows Vista's look.
+    said: Option<(Glass, Surface)>,
 }
 
 /// What a peek's glass holds, from the bottom: the light under the pointer's card, the words (the name, or
@@ -381,6 +386,7 @@ pub struct Bar {
     open: Option<Panel>,
     /// What is typed in a notification's box, in the panel that is open.
     draft: Option<reply::Draft>,
+    drafts: Vec<reply::Draft>,
     /// The notification that has just come, while it shows; and where the pointer is, which keeps it there.
     notice: Option<notice::Card>,
     pointer: Option<(f32, f32)>,
@@ -502,9 +508,10 @@ impl Bar {
     pub fn new(engine: &Engine, painter: &Painter, sound: &Sound, screen: Screen, lift: f32, chosen: &lumbak_core::settings::Settings) -> Result<Self> {
         let scale = screen.scale;
         let px = move |v: f32| (v * scale).round();
+        titles::forget(screen.input());
         let (skin, edge) = (skin::Skin::of(chosen.look), screen.edge);
         let (is_flat, is_base) = (skin.is_some(), chosen.look == lumbak_core::settings::Look::Base);
-        let high = standing::high(is_flat, is_base, edge.stands());
+        let high = standing::high(skin, is_base, edge.stands());
         // (What it has along the bar, and across it.)
         let sized = |along: f32, across: f32| {
             let (w, h) = edge.pair((along, across));
@@ -551,7 +558,7 @@ impl Bar {
         let loud = loud::Loud::new(painter, &face, scale, px(high), edge, accent::LIVE)?;
         let asked = resume::Asked::new(painter, scale, px(high))?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), risen: Default::default(), hand: None, starts: Default::default(), grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, steps: Vec::new(), talk: Default::default(), lumbi: None, news, joint: joined::Joint::new(painter)?, gone: Vec::new(), guest: None };
+        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, drafts: Vec::new(), notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), risen: Default::default(), hand: None, starts: Default::default(), grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, steps: Vec::new(), talk: Default::default(), lumbi: None, news, joint: joined::Joint::new(painter)?, gone: Vec::new(), guest: None };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -657,7 +664,7 @@ impl Bar {
     }
 
     fn system_width(&self) -> f32 {
-        self.px(SIGN) * self.system.chars().count().div_ceil(self.abreast()) as f32
+        self.px(self.sign_wide()) * self.system.chars().count().div_ceil(self.abreast()) as f32
     }
 
     /// Where the pills belong now, each at its place in `Part` whatever their order on the screen (`order`).
@@ -846,6 +853,7 @@ impl Bar {
                 self.peek_away()?;
             }
             self.draft = None;
+            self.drafts.clear();
             if let Some(panel) = to {
                 self.comes_from(panel)?;
             }
@@ -918,8 +926,8 @@ impl Bar {
         // (With the switcher on it, all of the monitor takes the pointer, for the switcher.)
         let whole = Shape { x: 0.0, y: 0.0, w: self.screen.size().0, h: self.screen.size().1, r: 0.0 };
         let line = if self.lent { reach(whole) } else { line };
-        let flat = if self.apart() { self.flat_reach() } else { [pill; 2] };
-        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(load), reach(ai), reach(devices), reach(talk), reach(notes), reach(lumbi), reach(pill), reach(apps), reach(status), reach(clock), reach(self.hole().unwrap_or(pill)), reach(peek), reach(menu), reach(start), reach(drawer), line, ground]);
+        let flat = if self.apart() { self.flat_reach() } else { [pill; 3] };
+        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(flat[2]), reach(load), reach(ai), reach(devices), reach(talk), reach(notes), reach(lumbi), reach(pill), reach(apps), reach(status), reach(clock), reach(self.hole().unwrap_or(pill)), reach(peek), reach(menu), reach(start), reach(drawer), line, ground]);
         // Pressed, a pill (not a panel) gives a little around its middle, and swings back when let
         // go. What takes the pointer stays where it was. (On one bar it is the light under it that tells.)
         let risen = |i: usize, s: Shape| {
@@ -1007,6 +1015,14 @@ impl Bar {
     /// goes back where it came from. From one thing to the next, and from the name to the
     /// pictures, the same glass goes there while what it held fades and what it holds now comes in.
     pub fn peek(&mut self, engine: &Engine, painter: &Painter, on: Option<(Hit, &str)>, windows: &[(isize, &str)]) -> Result<()> {
+        // (With a button for each window: what it says whole, and only one's picture.)
+        let whole = on.and_then(|on| self.whole_title(on.0));
+        let (on, windows) = (on.map(|on| (on.0, whole.as_deref().unwrap_or(on.1))), if whole.is_some() && windows.len() > 1 { &[] } else { windows });
+        if let (Some(_), Some(on), Some(p)) = (&whole, on, &self.peek)
+            && windows.is_empty() && p.windows.is_empty() && (p.on, &p.name[..]) == on
+        {
+            return Ok(());
+        }
         // (Where a name and the pictures are not of the same stuff, one goes and the other comes.)
         let (skin, kind) = (self.skin(), if windows.is_empty() { Kind::Name } else { Kind::Note });
         if skin.is_some_and(|s| s.aero()) && self.peek.as_ref().is_some_and(|p| p.windows.is_empty() != windows.is_empty()) {
@@ -1016,7 +1032,11 @@ impl Bar {
             self.peek_away()?;
             return self.lay();
         };
-        let before = self.peek.take();
+        let mut before = self.peek.take();
+        if let Some((glass, word)) = before.as_mut().and_then(|p| p.said.take()) {
+            glass.fade(0.0)?;
+            self.bin((glass, word));
+        }
         let ((card, around), title) = (self.cards(), self.px(skin.map_or(NAME, |s| s.title)));
         // (On a flat bar a name and the previews may be of another colour each, and so what is written on them.)
         let word = self.flat.as_ref().map(|f| f.word.tinted(self.ink(kind)));
@@ -1040,7 +1060,8 @@ impl Bar {
         // (Each title by itself: those left close in when a window closes.)
         for (i, (_, title_of)) in windows.iter().enumerate() {
             let word = Surface::new(painter, card.0 as u32, title as u32)?;
-            word.paint(|dc| {
+            // (Over the picture it is by itself, further down.)
+            word.paint(|dc| if whole.is_some() { Ok(()) } else {
                 let th = dim.measure(title_of)?.1;
                 // (Windows 10 has the app's icon before each.)
                 let icon = match (&self.flat, on) {
@@ -1104,7 +1125,11 @@ impl Bar {
         words.iter().try_for_each(|w| w.enter(way.0, way.1))?;
         let cards = self.new_cards(painter, &glass, windows.len())?;
         glass.go(at)?;
-        self.peek = Some(Peek { on, windows: windows.iter().map(|w| w.0).collect(), name: name.to_string(), at, hot: None, turned: None, held: Held { light, words, pictures, cards }, glass });
+        let said = match &whole {
+            Some(title) if !windows.is_empty() => Some(self.said_over(engine, painter, title, at)?),
+            _ => None,
+        };
+        self.peek = Some(Peek { said, on, windows: windows.iter().map(|w| w.0).collect(), name: name.to_string(), at, hot: None, turned: None, held: Held { light, words, pictures, cards }, glass });
         self.lay()
     }
 
@@ -1130,6 +1155,7 @@ impl Bar {
         let Some(p) = self.peek.take() else { return Ok(()) };
         p.glass.go(self.peek_from(p.on, p.at))?;
         p.glass.fade(0.0)?;
+        p.said.iter().try_for_each(|(glass, _)| glass.fade(0.0))?;
         self.bin(p);
         Ok(())
     }
@@ -1397,27 +1423,27 @@ impl Bar {
             // (A flat look has its own way for several windows, a folder's too; ours has one mark under a folder.)
             let each = self.flat() || self.chosen.window_marks && !folding::is(&b.app);
             let marks = lumbak_core::wins::marks(&windows, front, each);
-            Marks { asks: asking.iter().any(|w| windows.contains(w)), ..marks }
+            Marks { asks: asking.iter().any(|w| windows.contains(w)), window: if self.titled() && windows.len() == 1 { windows[0] } else { 0 }, ..marks }
         };
         let now: Vec<(String, Marks)> = apps.iter().map(|b| (b.app.clone(), marks(b))).collect();
         if now == self.shown {
             return Ok(());
         }
-        self.room_for(now.len())?;
+        self.room_for(&now)?;
         self.reseat(&now)?;
-        let (wide, h, icon) = (self.px(self.button()), self.px(self.high()), self.px(self.icon()));
+        let (wide, h, icon) = (self.px(self.tile_wide()), self.px(self.high()), self.px(self.icon()));
         self.mark(painter, &now)?;
         // The same apps: only their marks changed, and those are not painted.
-        if now.iter().map(|t| &t.0).eq(self.shown.iter().map(|t| &t.0)) {
+        if now.len() == self.shown.len() && now.iter().zip(&self.shown).all(|(a, b)| arrange::same(a, b)) {
             self.shown = now;
             self.began()?;
             return if self.follow() { self.lay() } else { Ok(()) };
         }
         // The tiles there are, and where.
         let (carried, resized) = (self.carried(), now.len() != self.shown.len());
-        let mut before: Vec<(usize, String, Surface)> = std::mem::take(&mut self.shown).into_iter().zip(std::mem::take(&mut self.tiles)).enumerate().map(|(n, (shown, tile))| (n, shown.0, tile)).collect();
+        let mut before: Vec<(usize, (String, Marks), Surface)> = std::mem::take(&mut self.shown).into_iter().zip(std::mem::take(&mut self.tiles)).enumerate().map(|(n, (shown, tile))| (n, shown, tile)).collect();
         // (Not the first apps of a new bar, nor all of them painted again because an icon came: those are just there.)
-        let seen = before.iter().any(|b| !b.1.is_empty());
+        let seen = before.iter().any(|b| !b.1.0.is_empty());
         if let Some(f) = &mut self.flat {
             let small = (SMALL * self.screen.scale).round() as u32;
             // (A folder has no pictures over it but those of the apps in it.)
@@ -1428,9 +1454,11 @@ impl Bar {
             }
         }
         let (mut tiles, mut gone) = (Vec::new(), Vec::new());
-        for (i, (app, _)) in now.iter().enumerate() {
-            // One that stays goes to its place. (The one in the hand is where the pointer has it.)
-            if let Some(n) = before.iter().position(|b| b.1 == *app) {
+        for (i, one @ (app, _)) in now.iter().enumerate() {
+            // One that stays goes to its place. (The one in the hand is where the pointer has it. And an icon that opens is the button of
+            // its window from then on, as this is the icon again when it closes.)
+            let there = before.iter().position(|b| arrange::same(&b.1, one)).or_else(|| before.iter().position(|b| b.1.0 == *app && !now.iter().any(|n| arrange::same(n, &b.1))));
+            if let Some(n) = there {
                 let (was, _, tile) = before.swap_remove(n);
                 if was != i && carried != Some(was) {
                     gone.extend(self.reseat_tile(&tile, self.tile_to(was), self.tile_to(i))?);
@@ -1444,7 +1472,7 @@ impl Bar {
             tile.paint(|dc| if app == COMING { Ok(()) } else { self.app_icon(dc, icons.dressed(app, icon as u32), app, at, icon) })?;
             self.hold_tile(tile.visual())?;
             let (x, y) = self.tile_to(i);
-            match before.iter().find(|b| folding::is(&b.1) && folding::kin(&b.1, app)) {
+            match before.iter().find(|b| folding::is(&b.1.0) && folding::kin(&b.1.0, app)) {
                 // Out of a folder that was there: from its place. Or it is that one, with other apps in it.
                 Some((was, _, old)) => {
                     let from = if self.stands() { (x, self.tile_at(*was)) } else { (self.tile_at(*was), y) };
@@ -1462,7 +1490,7 @@ impl Bar {
             tiles.push(tile);
         }
         // Those that are no more go: into the folder that has them now, or where they are.
-        for (was, app, tile) in before.into_iter().filter(|b| !b.1.is_empty()) {
+        for (was, (app, _), tile) in before.into_iter().filter(|b| !b.1.0.is_empty()) {
             match now.iter().position(|(key, _)| folding::is(key) && folding::kin(key, &app)) {
                 Some(n) if !folding::is(&app) => {
                     let (x, y) = self.tile_to(n);

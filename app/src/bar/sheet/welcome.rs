@@ -384,6 +384,7 @@ fn miniature(step: Step, chosen: &Settings, scale: f32, w: f32) -> Vec<(Shape, C
         Look::Windows10 => Color { A: 245, R: 12, G: 12, B: 14 },
         Look::Windows81 => Color { A: 255, R: 43, G: 108, B: 158 },
         Look::Windows7 => Color { A: 160, R: 89, G: 141, B: 190 },
+        Look::WindowsVista => Color { A: 235, R: 26, G: 32, B: 38 },
         _ if glass && dye == Dye::default() => Color { A: 48, ..WHITE },
         _ if glass => Color { A: cover, R: r, G: g, B: b },
         // (What is behind it, blurred, under the bar's own tint.)
@@ -1101,7 +1102,7 @@ mod tests {
     use super::*;
     use lumbak_compose::shot_of;
 
-    const LOOKS: [Look; 5] = [Look::Islands, Look::Base, Look::Windows10, Look::Windows81, Look::Windows7];
+    const LOOKS: [Look; 6] = [Look::Islands, Look::Base, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista];
 
     #[test]
     fn the_keys_go_through_the_steps_and_escape_leaves() {
@@ -1363,7 +1364,7 @@ mod tests {
         // Back it is the step there was, and the character with it.
         assert!(matches!(tour.hear(&Event::Key(h, 0x25), &painter, &chosen)?, Said::Nothing));
         assert_eq!((tour.step, tour.puppet.is_some(), tour.places.len()), (Step::Know, true, 3));
-        for look in [Look::Base, Look::Windows10, Look::Windows81, Look::Windows7] {
+        for look in [Look::Base, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
             chosen.look = look;
             tour.tell(&painter, &chosen)?;
             keep(&tour, &format!("welcome-know-{look:?}"), 500)?;

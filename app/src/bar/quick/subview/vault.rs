@@ -7,18 +7,25 @@
 //! it, nor a name, only which entry it is ([`At::tag`]) and which time it was shown. At most one is shown, and not for long. A
 //! vault that locks takes its rows, its index and its pictures with it. Nothing here is printed, nor could be: [`Act`] has only
 //! places and kinds.
+mod edit;
+mod fields;
 mod loose;
 mod making;
 mod menu;
+mod order;
 mod page;
 mod wide;
 
 pub use loose::{called, elsewhere, pinned};
+pub use edit::Put;
 pub use making::{Set, recipe};
+pub use menu::Text as Words;
 pub(in crate::bar) use page::Bit;
 pub(in crate::bar) use wide::Cols;
 pub(super) use wide::KEYS;
 
+use edit::Edit;
+use order::{Asks, Naming, Noted, Notice};
 use super::form::{CORNER, HUES, IN, WARNS};
 use super::*;
 use lumbak_core::field::{Field as Line, Way};
@@ -26,7 +33,9 @@ use lumbak_core::mail::told::{hue, letter};
 use lumbak_core::pill::Code;
 use lumbak_core::vault::lock::After;
 use lumbak_core::vault::find::{self, At, Group, Index, Only, Shelf};
-use lumbak_core::vault::{Ask, COPIED, Entry as Item, Fail, Field, Held, Kind as Of, Secret, Server, Stage, Step, Told as Vault, make};
+use lumbak_core::vault::draft::{NOTES, SHORT};
+use lumbak_core::vault::write::Write;
+use lumbak_core::vault::{Ask, COPIED, Entry as Item, Fail, Field, Fixed, Held, Kind as Of, Secret, Server, Stage, Step, Told as Vault, make};
 use lumbak_core::vault::make::{Recipe, What};
 use lumbak_platform::hello::Click;
 use std::cell::{Cell, RefCell};
@@ -50,6 +59,10 @@ pub trait Holds {
     fn used(&mut self) {}
     /// They lock by themselves after so long.
     fn choose(&mut self, _after: After) {}
+    /// When the first of them locks by itself, if nobody uses them until then.
+    fn locks(&self) -> Option<Instant> {
+        None
+    }
     /// That timer is one of theirs, and it is as if `WM_VAULT` came.
     fn rings(&mut self, _timer: usize) -> bool {
         false
@@ -75,11 +88,13 @@ const SAID: Duration = Duration::from_secs(3);
 const LAST: u64 = 5;
 /// For how long the pill offers the code of the password that was copied.
 const OFFERED: Duration = Duration::from_secs(60);
+/// So long before a vault locks by itself, it is said to who has something there that isn't saved.
+const SOON: Duration = Duration::from_secs(60);
 /// What is gone from the page may still be fading: until then no capture has it.
 const FADES: Duration = Duration::from_millis(600);
 
 /// Which entry is which, in this run of the program and no other.
-static SEED: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+pub(super) static SEED: LazyLock<RandomState> = LazyLock::new(RandomState::new);
 /// How many times something locked them all: Windows' lock, a sleep. (With each one locked already, nothing told of them changes.)
 pub static LOCKS: AtomicUsize = AtomicUsize::new(0);
 /// Something said to be copied wasn't.
@@ -126,7 +141,10 @@ enum Page {
     Unlock(u32),
     #[default]
     List,
+    /// What a new one is; an entry, that may be being written; and the folders.
+    New,
     Item,
+    Folders,
     Make,
     Vaults,
     /// Which manager; its server, the address and the master password; its second step; and the API key.
@@ -149,6 +167,15 @@ pub enum Slot {
     /// The user's own address, and their domain, that a name for an account is made of.
     Address,
     Domain,
+    /// Of an entry that is being written: each thing with a place of its own, an address, and what one of the user's own fields is called and says;
+    /// and what isn't written but pressed.
+    Part(usize),
+    Site(u32),
+    Named(u32),
+    Own(u32),
+    Press(Put),
+    /// What a folder is called.
+    Folder,
 }
 
 /// What a click in the subview does.
@@ -175,6 +202,32 @@ pub enum Act {
     Take(At, Field),
     Visit(At, usize),
     See(At),
+    /// The entry there is, or that one, is written; what of it is pressed, and seen. And how it ends: saved, or let go of, or not yet.
+    Edit,
+    EditOf(At),
+    Put(Put),
+    Shows(Slot),
+    Save,
+    AsNew,
+    Keep,
+    Drop,
+    /// The menu's, of the line there.
+    Words(Slot, Words),
+    /// A new entry: the page, of which kind, and in which vault.
+    New,
+    Kind(Of),
+    Into(u32),
+    /// Done with that entry: a favourite or not, to another folder, to the bin, back from there; and back at once.
+    Star(At),
+    Move(At),
+    Trash(At),
+    Restore(At),
+    Undo,
+    /// The folders; to that one of its vault's places, or to none; one to be called something, or a new one; and it is.
+    Folders,
+    In(Option<usize>),
+    Name(Option<usize>),
+    Named,
     /// Something new: the page, another one, how it is made, and that one copied.
     Make,
     Another,
@@ -204,7 +257,12 @@ impl Act {
             Act::Copy(_) => say("Copy", "Copiar"),
             Act::Eye(_) => say("Show or hide", "Mostrar u ocultar"),
             Act::Site(_) => say("Open the website", "Abrir el sitio web"),
-            Act::Make => say("Make a password", "Crear una contraseña"),
+            Act::Make | Act::Put(Put::Make) => say("Make a password", "Crear una contraseña"),
+            Act::Shows(_) => say("Show or hide", "Mostrar u ocultar"),
+            Act::Edit => say("Edit", "Editar"),
+            Act::New => say("New entry", "Entrada nueva"),
+            Act::Name(Some(_)) => say("Rename", "Renombrar"),
+            Act::Put(Put::NoSite(_) | Put::NoOwn(_)) => say("Remove", "Quitar"),
             Act::Set(set) => return set.called(),
             Act::Sync => say("Update now", "Actualizar ahora"),
             Act::Lock => say("Lock", "Cerrar con llave"),
@@ -284,8 +342,9 @@ struct Copied {
 #[derive(Clone, Copy, PartialEq)]
 struct Laid {
     page: Page,
-    /// The entry that was open.
+    /// The entry that was open, and whether it was being written.
     open: Option<u64>,
+    edits: bool,
 }
 
 /// What is known of a column from one time to the next: as `Desk`'s own of the same names, which are those of the one being laid.
@@ -398,6 +457,21 @@ pub(in crate::bar) struct Desk {
     /// What the list has; and all it could.
     only: Only,
     shelves: Vec<Shelf>,
+    /// The entry that is being written; what is to be sent for it, or for another, as soon as the loop has the vaults at hand; what else was asked for;
+    /// and what became of that.
+    edit: Option<Edit>,
+    sends: Option<(u32, Write)>,
+    asks: Option<Asks>,
+    notice: Option<Notice>,
+    /// What is being moved; the folder that is being called something, and what; which one the arrows are at; and the vault new things go to.
+    moves: Option<At>,
+    naming: Naming,
+    folder: Line,
+    picked: usize,
+    into: u32,
+    /// How much there is over the keys at the foot, px at 100 %; and a vault is about to lock.
+    grown: f32,
+    locks_soon: bool,
     /// How they all are, for the tile, which says it with the page shut too: none, before anybody has told.
     pub(in crate::bar::quick) lock: Option<Locked>,
     /// What the pill offers, which is of use though the page is shut: the entry whose password was copied, and its digits.
@@ -456,6 +530,17 @@ impl Default for Desk {
             other: Strip::default(),
             only: Only::All,
             shelves: Vec::new(),
+            edit: None,
+            sends: None,
+            asks: None,
+            notice: None,
+            moves: None,
+            naming: None,
+            folder: Line::of("", SHORT, false),
+            picked: usize::MAX,
+            into: 0,
+            grown: 0.0,
+            locks_soon: false,
             lock: None,
             offer: None,
             pill: None,
@@ -483,12 +568,13 @@ impl Desk {
         }
     }
 
-    /// It is gone, and all that was in it. (Not what the pill offers.)
+    /// It is gone, and all that was in it. (Not what the pill offers, nor what the user wrote of an entry and isn't saved: that is there while its vault is open.)
     pub fn shut(&mut self) {
         if !self.heard && self.told.is_empty() && self.laid.is_none() {
             return;
         }
-        *self = Desk { epoch: self.epoch, n: self.n, offer: self.offer, pill: self.pill.take(), homing: std::mem::take(&mut self.homing), lock: self.lock, veiled: self.veiled, fades: self.fades, #[cfg(test)] time: self.time, ..Desk::default() };
+        let edit = self.edit_stays();
+        *self = Desk { edit, epoch: self.epoch, n: self.n, offer: self.offer, pill: self.pill.take(), homing: std::mem::take(&mut self.homing), lock: self.lock, veiled: self.veiled, fades: self.fades, #[cfg(test)] time: self.time, ..Desk::default() };
     }
 
     /// What was going back to its row has got there.
@@ -518,7 +604,7 @@ impl Desk {
     fn asked(&self) -> u32 {
         match self.page {
             Page::Unlock(id) => id,
-            Page::Item => self.open.map_or(0, |open| open.at.vault),
+            Page::Item => self.edit.as_ref().map(|edit| edit.vault).or(self.open.map(|open| open.at.vault)).unwrap_or(0),
             Page::Step | Page::Key => self.signs,
             _ => 0,
         }
@@ -526,6 +612,12 @@ impl Desk {
 
     /// That one is thinking.
     fn works(&self) -> bool {
+        if let Some(edit) = self.edit.as_ref().filter(|_| self.edits()) {
+            return edit.busy != edit::Busy::No;
+        }
+        if self.page == Page::Folders {
+            return self.asks.is_some();
+        }
         self.vault(self.asked()).is_some_and(|one| one.stage == Stage::Working) && (self.page != Page::Item || self.open.is_some_and(|open| open.asks))
     }
 
@@ -543,7 +635,11 @@ impl Desk {
         let several = self.mine().count() > 1;
         Some(match self.page {
             Page::Unlock(id) if several || self.held(id).is_some() => Page::List,
-            Page::Item | Page::Make | Page::Vaults => Page::List,
+            Page::Folders if self.open.is_some() => Page::Item,
+            Page::Folders if self.moves.is_none() => Page::New,
+            Page::Item | Page::Make | Page::Vaults | Page::New | Page::Folders => Page::List,
+            // (In the small view the bin is a page of its own.)
+            Page::List if self.only == Only::Trash && self.cols == Cols::One => Page::List,
             Page::Choose if self.mine().next().is_some() => Page::Vaults,
             Page::Connect => Page::Choose,
             Page::Step | Page::Key if self.signs != 0 => Page::Unlock(self.signs),
@@ -559,12 +655,19 @@ impl Desk {
 
     /// To the page before. False: there is none.
     pub fn back(&mut self) -> bool {
+        if self.naming.take().is_some() || self.edit_back() {
+            self.place();
+            return true;
+        }
         (self.shown, self.armed, self.made) = (None, None, None);
         let Some(to) = self.goes_to() else { return false };
         if matches!(self.page, Page::Step | Page::Key) {
             self.leaves = Some(self.signs);
             let told = std::mem::take(&mut self.told);
             self.told = self.left(told);
+        }
+        if self.page == Page::List {
+            self.looks_at(Only::All);
         }
         self.turn(to);
         true
@@ -575,7 +678,8 @@ impl Desk {
         if let Some(id) = self.leaves {
             told.retain(|one| one.id != id || id != 0);
             for one in told.iter_mut().filter(|one| one.id == id) {
-                (one.stage, one.held) = (Stage::Locked { hello: one.hello == Some(true) }, None);
+                // (One that was open is so still.)
+                one.stage = if one.held.is_some() { Stage::Open { as_of: now().as_secs(), sign_in: true } } else { Stage::Locked { hello: one.hello == Some(true) } };
             }
         }
         told
@@ -584,15 +688,24 @@ impl Desk {
     /// To that page, with nothing of the one before written in it.
     fn turn(&mut self, to: Page) {
         let keeps = matches!((self.page, to), (Page::Step | Page::Key, Page::Connect));
-        if to != Page::Item {
+        self.edit_goes();
+        if !matches!(to, Page::Item | Page::Folders) && self.edit.is_none() {
             self.open = None;
         }
+        if to != Page::Folders {
+            (self.moves, self.naming) = (None, None);
+        }
+        // (The first one is where the arrows begin, once they are used.)
+        self.picked = usize::MAX;
         if to != Page::Make {
             self.made = None;
         }
         self.form = Form { server: if keeps { self.form.server } else { 0 }, ..Form::default() };
         (self.page, self.hushed) = (to, true);
         self.place();
+        if self.page == Page::Item {
+            self.edit_returns();
+        }
     }
 
     /// The page there can be with the vaults there are, and the line of it that has the keyboard.
@@ -613,7 +726,8 @@ impl Desk {
             _ if !self.heard => self.page,
             _ if self.mine().next().is_none() => Page::Choose,
             (Page::Unlock(id), _) if self.vault(id).is_none_or(|one| matches!(one.stage, Stage::Open { .. }) && !self.again) => Page::List,
-            (Page::Item, _) if self.open.is_none_or(|open| self.entry(open.at).is_none()) => Page::List,
+            (Page::Item, _) if self.edit.is_none() && self.open.is_none_or(|open| self.entry(open.at).is_none()) => Page::List,
+            (Page::New | Page::Folders, _) if self.mine().all(|one| one.held.is_none()) => Page::List,
             (page, _) => page,
         };
         // (With only one, and locked, there is nothing to list.)
@@ -622,8 +736,13 @@ impl Desk {
         {
             self.page = Page::Unlock(*id);
         }
+        // (What is being written is what there is, until it is saved or let go of.)
+        if self.page == Page::List && self.edit.is_some() && self.heard {
+            self.page = Page::Item;
+        }
         if self.page != Page::Item {
-            (self.open, self.shown) = (None, None);
+            self.open = self.open.filter(|_| self.edit.is_some() || self.page == Page::Folders);
+            self.shown = None;
         }
         if !matches!(self.page, Page::Step | Page::Key) {
             self.signs = 0;
@@ -638,21 +757,19 @@ impl Desk {
     }
 
     /// The lines the page has, down it.
-    fn slots(&self) -> &'static [Slot] {
+    fn slots(&self) -> Vec<Slot> {
         match self.page {
-            Page::List if self.over() > 0.0 => &[Slot::Search],
-            Page::Unlock(_) => &[Slot::Master],
-            Page::Item if self.barred() => &[Slot::Master],
-            Page::Connect if self.form.server == 2 => &[Slot::Server, Slot::Email, Slot::Master],
-            Page::Connect => &[Slot::Email, Slot::Master],
-            Page::Step => &[Slot::Step],
-            Page::Key => &[Slot::Id, Slot::Key],
-            Page::Make => match self.makes_of() {
-                Some(Slot::Address) => &[Slot::Address],
-                Some(_) => &[Slot::Domain],
-                None => &[],
-            },
-            _ => &[],
+            Page::List if self.over() > 0.0 => vec![Slot::Search],
+            Page::Unlock(_) => vec![Slot::Master],
+            Page::Item if self.barred() => vec![Slot::Master],
+            Page::Item => self.edit.as_ref().map_or(Vec::new(), Edit::stops),
+            Page::Folders if self.naming.is_some() => vec![Slot::Folder],
+            Page::Connect if self.form.server == 2 => vec![Slot::Server, Slot::Email, Slot::Master],
+            Page::Connect => vec![Slot::Email, Slot::Master],
+            Page::Step => vec![Slot::Step],
+            Page::Key => vec![Slot::Id, Slot::Key],
+            Page::Make => self.makes_of().into_iter().collect(),
+            _ => Vec::new(),
         }
     }
 
@@ -667,12 +784,15 @@ impl Desk {
             Slot::Key => &self.form.key,
             Slot::Address => &self.address,
             Slot::Domain => &self.domain,
+            Slot::Folder => &self.folder,
+            // (What is pressed says nothing.)
+            _ => self.edit.as_ref().and_then(|edit| edit.line(slot)).unwrap_or(&self.query),
         }
     }
 
     /// The line that has the keyboard, if anything can be written now: what failed isn't said any more.
     fn writes(&mut self) -> Option<&mut Line> {
-        if self.slots().is_empty() || self.works() {
+        if self.slots().is_empty() || self.works() || self.edit.as_ref().is_some_and(|edit| edit.leaves.is_some()) {
             return None;
         }
         (self.hushed, self.form.fail) = (true, None);
@@ -686,6 +806,8 @@ impl Desk {
             Slot::Key => &mut self.form.key,
             Slot::Address => &mut self.address,
             Slot::Domain => &mut self.domain,
+            Slot::Folder => &mut self.folder,
+            slot => self.edit.as_mut()?.line_mut(slot)?,
         })
     }
 
@@ -747,12 +869,16 @@ impl Desk {
             (open.asks, open.passed) = (false, passed);
             wanted = open.wants.take_if(|_| passed);
         }
-        self.heard = true;
+        let before_all = std::mem::replace(&mut self.heard, true);
         if others {
             // (What is left of one that is locked goes here: its index, and what was found in it.)
             let open: Vec<find::Open> = self.told.iter().filter_map(|one| one.held.as_ref().map(|held| (one.id, held.entries(), held.places()))).collect();
             self.index = Index::new(&open, &SEED);
             self.shelves = find::shelves(&open, &self.index, &SEED);
+            let many = self.binned();
+            if many > 0 {
+                self.shelves.push(Shelf { only: Only::Trash, at: None, many });
+            }
             if !self.shelves.iter().any(|shelf| shelf.only == self.only) {
                 self.only = Only::All;
             }
@@ -761,13 +887,23 @@ impl Desk {
             self.search();
             let index = &self.index;
             self.open = self.open.and_then(|open| Some(Opened { at: index.still(open.at)?, ..open }));
+            self.moves = self.moves.and_then(|at| index.still(at));
             self.copied = self.copied.filter(|copied| copied.tag.is_none_or(|tag| index.tagged(tag).is_some()));
             self.shown = self.shown.filter(|_| self.open.is_some());
         }
         self.offers = self.offers.filter(|id| self.vault(*id).is_some_and(|one| one.hello == Some(false) && one.held.is_some()));
         self.armed = self.armed.filter(|id| self.vault(*id).is_some());
+        // (The panel is open again, with what was being written when it went.)
+        if let Some(edit) = self.edit.as_ref().filter(|_| !before_all) {
+            self.open = edit.at.map(|at| Opened { at, passed: false, wants: None, asks: false });
+            self.edit_returns();
+        }
+        self.edit_hears();
+        self.order_hears();
         self.place();
         match wanted {
+            Some(Act::Edit) => _ = self.open.map(|open| self.begins(open.at)),
+            Some(Act::Trash(at)) => self.bins(at),
             Some(Act::Copy(field)) => self.copy(field),
             Some(Act::Eye(field)) => self.show(field),
             _ => {}
@@ -779,7 +915,9 @@ impl Desk {
         self.form = Form { server: self.form.server, ..Form::default() };
         (self.query, self.address, self.domain) = (Line::long(LONG), Line::long(LONG), Line::long(LONG));
         (self.made, self.chosen) = (None, 0);
-        if self.page == Page::Make {
+        (self.edit, self.sends, self.asks, self.notice, self.moves, self.naming) = (None, None, None, None, None, None);
+        self.folder = Line::of("", SHORT, false);
+        if matches!(self.page, Page::Make | Page::New | Page::Folders) {
             self.page = Page::List;
         }
         self.search();
@@ -790,6 +928,17 @@ impl Desk {
         let say = crate::say::<&'static str>;
         let of = |id: u32| self.vault(id).map_or(String::new(), |one| one.name.clone());
         match self.page {
+            Page::Item if self.edit.is_some() && !self.barred() => match self.edit.as_ref().filter(|edit| edit.draft.id().is_none()).map(|edit| edit.draft.kind()) {
+                None => say("Edit", "Editar"),
+                Some(Of::Card) => say("New card", "Tarjeta nueva"),
+                Some(Of::Identity) => say("New identity", "Identidad nueva"),
+                Some(Of::Note) => say("New note", "Nota nueva"),
+                Some(_) => say("New login", "Cuenta nueva"),
+            }.into(),
+            Page::List if self.only == Only::Trash && self.cols == Cols::One => say("Bin", "Papelera").into(),
+            Page::New => say("New", "Nueva").into(),
+            Page::Folders if self.edit.is_some() || self.moves.is_some() => say("Move to a folder", "Mover a una carpeta").into(),
+            Page::Folders => say("Folders", "Carpetas").into(),
             Page::List | Page::Item | Page::Choose => say("Passwords", "Contraseñas").into(),
             Page::Unlock(id) => of(id),
             Page::Make => say("Make a new one", "Crear una nueva").into(),
@@ -806,8 +955,8 @@ impl Desk {
 
     /// And what stays at the foot, once there is a vault.
     pub fn strip(&self) -> f32 {
-        let there = self.cols != Cols::One || matches!(self.page, Page::List | Page::Unlock(_) | Page::Item | Page::Make | Page::Vaults) && self.mine().next().is_some();
-        if there { page::STRIP } else { 0.0 }
+        let there = self.cols != Cols::One || matches!(self.page, Page::List | Page::Unlock(_) | Page::Item | Page::Make | Page::Vaults | Page::New | Page::Folders) && self.mine().next().is_some();
+        if there { page::STRIP + self.grown } else { 0.0 }
     }
 
     /// What is copied of the open entry; or first the master password, if it is one that asks for it.
@@ -865,11 +1014,11 @@ impl Desk {
     /// When something here changes by itself, if it does: a code, what is shown, what was copied.
     fn due(&self) -> Option<Duration> {
         let at = Instant::now();
-        let code = self.open.filter(|_| self.page == Page::Item && !self.barred()).and_then(|open| {
+        let code = self.open.filter(|_| self.page == Page::Item && !self.barred() && self.edit.is_none()).and_then(|open| {
             let key = self.held(open.at.vault).filter(|_| self.entry(open.at).is_some_and(|entry| entry.code))?.open(open.at.entry, Field::Code)?;
             Some(turns(self.now(), &key))
         });
-        let ends = [self.shown.map(|shown| shown.until), self.copied.map(|copied| copied.until)].into_iter().flatten().map(|until| until.saturating_duration_since(at));
+        let ends = [self.shown.map(|shown| shown.until), self.copied.map(|copied| copied.until), self.notice.as_ref().map(|notice| notice.until)].into_iter().flatten().map(|until| until.saturating_duration_since(at));
         ends.chain(code.flatten()).min()
     }
 
@@ -878,6 +1027,7 @@ impl Desk {
         let at = Instant::now();
         self.shown = self.shown.filter(|shown| shown.until > at);
         self.copied = self.copied.filter(|copied| copied.until > at);
+        self.notice.take_if(|notice| notice.until <= at);
     }
 
     /// On with what is written, of the page that asks for something.
@@ -890,12 +1040,6 @@ impl Desk {
             self.form.on = *empty;
             return;
         }
-        let taken = |line: &mut Line| {
-            let mut all = String::with_capacity(line.text().len());
-            all.push_str(line.text());
-            line.clear();
-            Secret::new(all)
-        };
         let form = &mut self.form;
         let (id, what) = match self.page {
             Page::Connect => {
@@ -931,6 +1075,14 @@ impl Desk {
         (form.fail, self.hushed) = (None, false);
         vaults.asks(id, what, None);
     }
+}
+
+/// What is written there, which is let go of.
+fn taken(line: &mut Line) -> Secret {
+    let mut all = String::with_capacity(line.text().len());
+    all.push_str(line.text());
+    line.clear();
+    Secret::new(all)
 }
 
 /// How much is left of what lasts so many seconds, all of them at the same moment.
@@ -1004,10 +1156,10 @@ impl Seen {
             for one in vaults.told() {
                 match one.stage {
                     _ if one.id == 0 => vaults.asks(0, Ask::Forget, None),
-                    // (One there is stays, locked.)
-                    Stage::Needs(_) => vaults.asks(one.id, Ask::Lock, None),
+                    // (One there is stays: as open as it was, or locked.)
+                    Stage::Needs(_) => vaults.asks(one.id, Ask::Leave, None),
                     // (Its code is on its way already.)
-                    Stage::Working if leaves.contains(&one.id) => vaults.asks(one.id, Ask::Lock, None),
+                    Stage::Working if one.held.is_none() && leaves.contains(&one.id) => vaults.asks(one.id, Ask::Lock, None),
                     _ => continue,
                 }
                 due.tell = views;
@@ -1028,6 +1180,15 @@ impl Seen {
         let mut rings: Vec<Duration> = Vec::new();
         for bar in bars.iter_mut().filter(|bar| bar.vaulting()) {
             let desk = &mut bar.quick.vault;
+            if let Some((vault, what)) = desk.sends.take() {
+                vaults.asks(vault, Ask::Write(what), None);
+                due.tell = true;
+            }
+            // (What isn't saved goes with its vault: it is said a while before.)
+            let left = vaults.locks().filter(|_| desk.unsaved()).map(|at| at.saturating_duration_since(Instant::now()));
+            let soon = left.is_some_and(|left| left <= SOON);
+            due.tell |= std::mem::replace(&mut desk.locks_soon, soon) != soon;
+            rings.extend(left.filter(|_| !soon).map(|left| left - SOON));
             let next = desk.due();
             if next.is_some_and(|next| next.is_zero()) {
                 desk.ends();
@@ -1115,9 +1276,10 @@ impl Bar {
         self.viewing() && self.quick.view == Some(Tile::Vault)
     }
 
-    /// The user went for a second step or a key: the panel waits for it, though the keyboard is elsewhere. (The master password isn't in it any more.)
+    /// The user went for a second step or a key: the panel waits for it, though the keyboard is elsewhere. (The master password isn't in it any more.) And so it
+    /// does for what isn't saved: what goes in it may be being copied from somewhere else.
     pub fn vault_waits(&self) -> bool {
-        self.vaulting() && matches!(self.quick.vault.page, Page::Step | Page::Key)
+        self.vaulting() && (matches!(self.quick.vault.page, Page::Step | Page::Key) || self.quick.vault.unsaved())
     }
 
     /// How the vaults are now, to be shown the next time the panel is told how things are.
@@ -1125,6 +1287,12 @@ impl Bar {
         let (told, desk) = (vaults.told(), &mut self.quick.vault);
         desk.lock = Some(Locked::of(&told));
         if self.quick.view != Some(Tile::Vault) {
+            // (What was being written goes with its vault also while nobody sees it.)
+            let locks = LOCKS.load(Relaxed);
+            if desk.edit.as_ref().is_some_and(|edit| locks != desk.locks || !told.iter().any(|one| one.id == edit.vault && one.held.is_some())) {
+                desk.edit = None;
+            }
+            desk.locks = locks;
             return;
         }
         let slot = desk.form.on;
@@ -1145,7 +1313,20 @@ impl Bar {
         match unit {
             0x02 /* Ctrl+B */ => return Some(Act::Copy(Field::User)),
             0x14 /* Ctrl+T */ => return Some(Act::Copy(Field::Code)),
+            // Ctrl+S, Ctrl+N and Ctrl+E.
+            0x13 if desk.edits() => return Some(Act::Save),
+            0x0E if desk.told.iter().any(|one| one.held.is_some()) => return Some(Act::New),
+            0x05 if desk.edit.is_none() => return match desk.page {
+                Page::Item => Some(Act::Edit),
+                Page::List => desk.found.get(desk.chosen).map(|(_, at)| Act::EditOf(*at)),
+                _ => None,
+            },
+            // Ctrl+C and Ctrl+X, of what is selected in the line.
+            0x03 | 0x18 if !desk.slots().is_empty() => return Some(Act::Words(desk.form.on, if unit == 3 { Words::Copy } else { Words::Cut })),
+            0x20 if desk.edits() && let Slot::Press(put) = desk.form.on => return Some(Act::Put(put)),
             0x08 if desk.slots().is_empty() => return Some(Act::Back),
+            // (With nothing to write in, a letter alone is enough. Seen bigger, it is for the search.)
+            0x45 | 0x65 if desk.page == Page::Item && desk.slots().is_empty() && !desk.reads() => return Some(Act::Edit),
             _ => {}
         }
         if unit >= 0x20 && desk.reads() {
@@ -1164,8 +1345,10 @@ impl Bar {
             return;
         }
         let slot = desk.form.on;
+        // (More than it can keep is not brought.)
+        let most = if desk.line(slot).is_kept() { lumbak_core::vault::draft::most(NOTES) } else { PASSWORD };
         std::thread::spawn(move || {
-            let text = if made_up { Some("demo".to_string()) } else { lumbak_platform::clipboard::text(PASSWORD) };
+            let text = if made_up { Some("demo".to_string()) } else { lumbak_platform::clipboard::text(most) };
             *PASTED.lock().unwrap_or_else(PoisonError::into_inner) = text.map(|text| (slot, Secret::new(text)));
             crate::post(crate::WM_VAULT);
         });
@@ -1174,15 +1357,59 @@ impl Bar {
     /// A key that isn't text. (`words`: with Ctrl; `keeps`: with Shift.) What it asks for, if it is something.
     pub fn vault_key(&mut self, key: usize, words: bool, keeps: bool) -> Option<Act> {
         let desk = &mut self.quick.vault;
-        if matches!(key, 0x26 | 0x28) && desk.reads() {
+        let picks = desk.picks();
+        if matches!(key, 0x26 | 0x28) && picks.is_empty() && desk.reads() {
             desk.turn(Page::List);
         }
         let slots = desk.slots();
+        let next = |desk: &mut Desk, back: bool| {
+            let now = slots.iter().position(|slot| *slot == desk.form.on).unwrap_or(0);
+            desk.form.on = slots[(now + if back { slots.len() - 1 } else { 1 }) % slots.len()];
+            desk.seeks = desk.page == Page::Item;
+        };
+        // While an entry is written: the question there may be has the keys first.
+        if let Some((_, stays)) = desk.edit.as_mut().and_then(|edit| edit.leaves.as_mut()) {
+            match key {
+                0x0D => return Some(if *stays { Act::Keep } else { Act::Drop }),
+                0x09 | 0x25 | 0x27 => *stays = !*stays,
+                _ => {}
+            }
+            return None;
+        }
+        if desk.edits() {
+            let on = desk.form.on;
+            match (key, on) {
+                (0x0D, _) if words => return Some(Act::Save),
+                (0x0D, Slot::Master) => return Some(Act::Save),
+                (0x0D, Slot::Press(put)) => return Some(Act::Put(put)),
+                (0x0D, _) => {
+                    if desk.writes().is_some_and(Line::enter) { desk.typed() } else { next(desk, false) }
+                    return None;
+                }
+                (0x26 | 0x28, _) => {
+                    if !self.vault_climbs(key == 0x28, keeps) {
+                        next(&mut self.quick.vault, key == 0x26);
+                    }
+                    return None;
+                }
+                _ => {}
+            }
+        }
         let way = match key {
-            0x0D /* Enter */ => return Some(if desk.page == Page::Make { Act::CopyMade } else { Act::Go }),
+            0x0D if !picks.is_empty() => return picks.get(desk.picked).copied(),
+            0x26 | 0x28 if !picks.is_empty() => {
+                let last = picks.len() - 1;
+                desk.picked = match (key, desk.picked) {
+                    (_, usize::MAX) => 0,
+                    (0x28, n) => (n + 1).min(last),
+                    (_, n) => n.min(last).saturating_sub(1),
+                };
+                desk.seeks = true;
+                return None;
+            }
+            0x0D /* Enter */ => return Some(match desk.page { Page::Make => Act::CopyMade, Page::Folders => Act::Named, _ => Act::Go }),
             0x09 /* Tab */ if !slots.is_empty() => {
-                let now = slots.iter().position(|slot| *slot == desk.form.on).unwrap_or(0);
-                desk.form.on = slots[(now + if keeps { slots.len() - 1 } else { 1 }) % slots.len()];
+                next(desk, keeps);
                 return None;
             }
             0x26 | 0x28 if desk.page == Page::List => {
@@ -1215,7 +1442,8 @@ impl Bar {
             return None;
         }
         // (Where the words of a password are is nobody's business.)
-        let words = words && !desk.line(desk.form.on).is_secret();
+        let hidden = |on: Slot| desk.line(on).is_secret() && desk.edit.as_ref().is_none_or(|edit| edit.hides(on) && edit.shown != Some(on));
+        let words = words && !hidden(desk.form.on);
         desk.writes().map(|line| line.go(way, words, keeps));
         None
     }
@@ -1226,8 +1454,44 @@ impl Bar {
         let (click, high) = (Click::now(self.screen.input().0 as isize), self.quick.size.1);
         let desk = &mut self.quick.vault;
         let armed = std::mem::take(&mut desk.armed);
+        // (What is being written has no place in what the user goes for: it is let go of, or they are asked.)
+        if desk.leaves_it(act) && !desk.may_leave(act) {
+            return Asked::Nothing;
+        }
         let all = |desk: &Desk| desk.mine().filter(|one| one.held.is_some()).map(|one| one.id).collect::<Vec<_>>();
         match act {
+            Act::Edit => _ = desk.open.map(|open| desk.begins(open.at)),
+            Act::Put(put) => desk.puts(put),
+            Act::Shows(slot) => desk.edit_shows(slot),
+            // (Its master password first, to go on with what was written.)
+            Act::Save if desk.barred() => desk.goes(vaults),
+            Act::Save => desk.saves(vaults),
+            Act::AsNew => {
+                desk.as_new();
+                desk.saves(vaults);
+            }
+            Act::Keep => _ = desk.edit.as_mut().map(|edit| edit.leaves = None),
+            Act::Drop => {
+                if let Some(act) = desk.drops() {
+                    return self.vault_does(act, vaults);
+                }
+            }
+            Act::Words(slot, what) => {
+                desk.words(slot, what);
+                if what == Words::Paste && desk.form.on == slot {
+                    self.vault_paste(crate::only_said());
+                }
+            }
+            Act::New if desk.page == Page::New => _ = desk.back(),
+            Act::New => desk.turn(Page::New),
+            Act::Kind(kind) => desk.begins_new(kind),
+            Act::Into(id) => desk.into = id,
+            Act::Star(_) | Act::Move(_) | Act::Trash(_) | Act::Restore(_) | Act::EditOf(_) => desk.orders(act, vaults),
+            Act::Undo => desk.undoes(vaults),
+            Act::Folders => desk.turn(Page::Folders),
+            Act::In(n) => desk.goes_in(n, vaults),
+            Act::Name(n) => desk.names(n),
+            Act::Named => desk.named(vaults),
             Act::Manager => desk.turn(Page::Connect),
             Act::Server(n) => {
                 (desk.form.server, desk.form.fail) = (n, None);
@@ -1238,6 +1502,9 @@ impl Bar {
                     desk.turn(Page::List);
                 }
                 desk.form.on = slot;
+                if desk.edits() {
+                    self.vault_points(slot);
+                }
             }
             Act::Wide => {
                 desk.wide = desk.cols == Cols::One;
@@ -1314,6 +1581,7 @@ impl Bar {
             }
             Act::Another => desk.makes(),
             Act::Set(set) => desk.sets(set),
+            Act::CopyMade if desk.edit.is_some() => desk.takes_made(),
             Act::CopyMade => {
                 if let Some((made, _)) = &desk.made {
                     // (A name for an account isn't a secret.)
@@ -1374,6 +1642,9 @@ impl Desk {
         }
         if self.page == Page::Make {
             self.makes();
+        }
+        if self.edits() {
+            self.edit_typed();
         }
     }
 

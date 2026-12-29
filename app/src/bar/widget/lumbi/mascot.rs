@@ -30,6 +30,8 @@ pub enum Pose {
     Listens,
     /// Somebody is saying it: its line goes as a voice does.
     Hears,
+    /// It answers aloud: its mouth opens and shuts.
+    Speaks,
     Thinks,
     Works,
     Asks,
@@ -43,6 +45,7 @@ impl Pose {
     pub fn of(phase: Phase, hearing: Hearing) -> Pose {
         match (hearing, phase) {
             (Hearing::Talking, _) => Pose::Hears,
+            (Hearing::Speaks, Phase::Listening | Phase::Thinking | Phase::Asking) => Pose::Speaks,
             (Hearing::Awake, _) | (_, Phase::Listening) => Pose::Listens,
             (_, Phase::Thinking) => Pose::Thinks,
             (_, Phase::Acting) => Pose::Works,
@@ -58,7 +61,7 @@ impl Pose {
     /// Its eyes may be on the pointer meanwhile, `since` it began: where the motion doesn't move them itself.
     fn looks(self, since: Duration) -> bool {
         match self {
-            Pose::Rests | Pose::Hears | Pose::Listens | Pose::Asks => true,
+            Pose::Rests | Pose::Hears | Pose::Speaks | Pose::Listens | Pose::Asks => true,
             Pose::Thinks | Pose::Works | Pose::Paused => false,
             Pose::Done | Pose::Failed | Pose::Stopped => since > ONCE,
         }
@@ -90,6 +93,10 @@ pub fn motion(pose: Pose) -> Option<Gesture<'static>> {
             ("face", &[key(0.0, (0.0, -0.5), 0.0, (0.99, 1.06)), key(0.5, (0.0, -0.8), 0.0, (0.985, 1.09)), key(1.0, (0.0, -0.5), 0.0, (0.99, 1.06))]),
             ("lids", &[key(0.0, (0.0, 0.0), 0.0, (1.06, 1.12)), key(1.0, (0.0, 0.0), 0.0, (1.06, 1.12))]),
             ("line", &[key(0.0, (0.0, 0.0), 0.0, (0.8, 1.0)), key(0.15, (0.0, 0.0), 0.0, (1.6, 1.0)), key(0.3, (0.0, 0.0), 0.0, (0.9, 1.0)), key(0.48, (0.0, 0.0), 0.0, (1.45, 1.0)), key(0.62, (0.0, 0.0), 0.0, (0.6, 1.0)), key(0.8, (0.0, 0.0), 0.0, (1.3, 1.0)), key(1.0, (0.0, 0.0), 0.0, (0.8, 1.0))]),
+        ])),
+        Pose::Speaks => Some(Gesture::made(1700, true, &[
+            ("face", &[key(0.0, (0.0, 0.0), -1.5, (1.0, 1.0)), key(0.25, (0.0, -0.7), 0.0, (0.99, 1.04)), key(0.5, (0.0, 0.0), 1.5, (1.0, 1.0)), key(0.75, (0.0, -0.7), 0.0, (0.99, 1.04)), key(1.0, (0.0, 0.0), -1.5, (1.0, 1.0))]),
+            ("line", &[key(0.0, (0.0, 0.0), 0.0, (0.8, 1.0)), key(0.1, (0.0, 0.2), 0.0, (0.75, 3.2)), key(0.2, (0.0, 0.0), 0.0, (1.0, 1.2)), key(0.33, (0.0, 0.2), 0.0, (0.6, 3.6)), key(0.46, (0.0, 0.0), 0.0, (1.1, 1.0)), key(0.58, (0.0, 0.2), 0.0, (0.8, 2.6)), key(0.7, (0.0, 0.0), 0.0, (0.9, 1.0)), key(0.84, (0.0, 0.2), 0.0, (0.65, 3.4)), key(1.0, (0.0, 0.0), 0.0, (0.8, 1.0))]),
         ])),
         // Two hops for somebody to look, and then its head to a side until there is an answer.
         Pose::Asks => Some(Gesture::made(1150, false, &[
@@ -157,12 +164,12 @@ impl Mascot {
             let was = std::mem::replace(&mut self.hearing, hearing);
             self.lamp.show(match hearing {
                 Hearing::Off => 0.0,
-                Hearing::Waiting => WAITS,
+                Hearing::Waiting | Hearing::Speaks => WAITS,
                 Hearing::Talking | Hearing::Awake => 1.0,
             })?;
             if moves {
                 self.lamp.swell(match hearing {
-                    Hearing::Off | Hearing::Waiting => None,
+                    Hearing::Off | Hearing::Waiting | Hearing::Speaks => None,
                     Hearing::Talking => Some((1.3, 620)),
                     Hearing::Awake => Some((1.18, 1500)),
                 })?;

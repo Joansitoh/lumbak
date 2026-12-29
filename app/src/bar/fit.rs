@@ -33,11 +33,14 @@ impl Bar {
 
     /// From one app to the next.
     pub(super) fn step(&self) -> f32 {
-        self.px(self.slot()) - self.fit.app
+        self.flat.as_ref().map_or_else(|| self.px(SLOT) - self.fit.app, |f| f.rows.lane.step)
     }
 
     /// The left of the tile in place `n`, in its pill. (Closer together, the tiles' own air is over the next one's.)
     pub(super) fn tile_at(&self, n: usize) -> f32 {
+        if let Some(f) = &self.flat {
+            return f.rows.lane.at(n).x;
+        }
         self.px(self.first()) + self.step() * (n % self.each()) as f32 - (self.fit.app / 2.0).floor()
     }
 

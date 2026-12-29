@@ -52,6 +52,8 @@
 //!                           opened, clicked, typed nor sent (25 s). Needs --data.
 //!   --fake-lumbi-alive      the same of how Lumbi is seen: its eyes on a made-up pointer, asleep, hearing a made-up voice, and its
 //!                           own pointer over made-up places. Nothing is heard, clicked nor typed (25 s). Needs --data.
+//!   --fake-lumbi-live       the same of a conversation by voice: what is said, answered and asked for is made up, with no microphone,
+//!                           no sound and no network (25 s). Needs --data.
 //!   --fake-talk             the same of the calls' widget: a made-up somebody calls and is answered, the call's keys are pressed, two
 //!                           more call, and its panel opens and shuts (some 15 s, and it ends by itself; see `talk::pretend`). In any
 //!                           trial no real call is looked at, and nothing is muted nor answered
@@ -89,7 +91,7 @@
 //!   --fake-folders          a trial of the folders among the apps: made with made-up pins, opened, their apps' previews walked over
 //!                           (with windows it makes itself), one named, given a sign and undone, by messages to the bar's own
 //!                           window (see `folders::pretend`)
-//!   --fake-flat             a trial of a flat look, when the settings have one (windows10, windows81, windows7): the pointer goes over all of the bar and opens
+//!   --fake-flat             a trial of a flat look, when the settings have one (windows10, windows81, windows7, windowsvista): the pointer goes over all of the bar and opens
 //!                           what comes out of it (see `bar::flat::pretend`)
 //!   --fake-flyouts          the same of what comes out of its right end: made-up sound, outputs and notifications, and
 //!                           nothing done there reaches Windows (see `bar::flyout::pretend`). Windows 7's has the network's
@@ -104,6 +106,9 @@
 //!                           Nothing is written down (some 17 s; with `--settings 1` its row follows it; see `accent::pretend`)
 //!   --fake-update <folder>  the way of an update with nothing real: the feed, the file and the key are read from that folder
 //!                           and verified, what would be put in place is said, and it ends (see `update::rehearse`)
+//!   --fake-new-version      a trial of all that is told of a new version, made up: looking, its file coming, ready, being put in
+//!                           place, what can go wrong, in the settings (which open on their page) and in the quick settings. Nothing
+//!                           is asked of the network, and it ends by itself (some 24 s; see `update::pretend`)
 //!   --fake-windows          a trial of what the bar does with an app's windows: it makes some of its own, clicks on
 //!                           them and drags their pictures about, and touches no other (see `fake_windows`)
 //!   --fake-monitors         a trial of each bar with only the windows of its monitor (`apps_by_monitor`): windows of its own
@@ -1689,11 +1694,27 @@ impl Apps {
         self.share(pins);
         overflow::fill(self);
         fake_calls::fill(self);
+        if self.each.is_empty() {
+            self.split();
+        }
     }
 
     /// Each bar has what is on its monitor, if that is the option and there is more than one. (Windows is asked for the
     /// monitors every time: their numbers don't outlive a change of them.) A folder is on every bar, with all it has.
     fn share(&mut self, pins: &State) {
+        self.by_monitor(pins);
+        self.split();
+    }
+
+    /// And in a look with a button for each window, its windows apart (`bar/titles.rs`).
+    fn split(&mut self) {
+        let split: Vec<_> = self.bars.iter().enumerate().map(|(i, bar)| bar::titles::split(*bar, self.on(i))).collect();
+        if split.iter().any(Option::is_some) {
+            self.each = split.into_iter().enumerate().map(|(i, own)| own.unwrap_or_else(|| self.on(i).to_vec())).collect();
+        }
+    }
+
+    fn by_monitor(&mut self, pins: &State) {
         self.each.clear();
         if self.stack.is_empty() {
             return;
@@ -2041,13 +2062,13 @@ fn build(engine: &Engine, painter: &Painter, sound: &Sound, lift: f32, chosen: &
     if std::mem::take(&mut apps.coming) {
         apps.refold(pins); // (the bar that something was over may go: it will be heard of again)
     }
-    apps.share(pins);
     for (i, mut screen) in screens.into_iter().enumerate() {
         screen.edge = chosen.edge();
         if let Some(n) = kept.iter().position(|b| b.screen.rect == screen.rect && b.screen.scale == screen.scale && b.suits(chosen)) {
             let mut bar = kept.swap_remove(n);
             bar.screen.place();
             apps.bars[i] = bar.screen.input().0 as isize; // (the new windows go)
+            apps.share(pins);
             bar.show(painter, icons, apps.on(i), apps.front)?;
             bars.push(bar);
             continue;
@@ -2057,6 +2078,7 @@ fn build(engine: &Engine, painter: &Painter, sound: &Sound, lift: f32, chosen: &
         bar.born(chosen.hide_automatically);
         bar.look(look(chosen))?;
         bar.tell(time)?;
+        apps.share(pins); // (it has its room by now)
         bar.show(painter, icons, apps.on(i), apps.front)?;
         bar.say(says, icons, cover)?;
         bar.drops = drops::accept(&bar.screen);
@@ -2141,8 +2163,8 @@ fn run() -> Result<()> {
     let has = |flag: &str| args.iter().any(|a| a == flag);
     let after = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1));
     let alive = has("--fake-lumbi-alive");
-    let job = has("--fake-lumbi-job");
-    let demo = has("--fake-lumbi") || alive || job;
+    let (job, converses) = (has("--fake-lumbi-job"), has("--fake-lumbi-live"));
+    let demo = has("--fake-lumbi") || alive || job || converses;
     if demo && after("--data").is_none_or(|p| p.starts_with("--") || p.is_empty()) {
         eprintln!("--fake-lumbi needs a --data folder");
         return Ok(());
@@ -2245,6 +2267,7 @@ fn run() -> Result<()> {
     let (mut chosen, undone) = keep.map_or_else(|| (Settings::load(&data), None), |data| proof::begin(data, taskbar::falls()));
     painter.write_with(chosen.font == settings::Font::Inter);
     let mut proof = proof::Proof::new(keep);
+    let mut rested = None::<Instant>;
     if demo && !chosen.has(Widget::Lumbi) { chosen.widgets.push(Widget::Lumbi); }
     lang::choose(chosen.language);
     if let Some(undone) = undone {
@@ -2329,12 +2352,12 @@ fn run() -> Result<()> {
     let flyouts_play = has("--fake-flyouts");
     let (messages_play, stacks_play) = (has("--fake-messages"), has("--fake-stacks"));
     let (pill_play, resume_play) = (has("--fake-pill") || has("--fake-note-pace") || messages_play || stacks_play || has("--fake-fullscreen-notice"), has("--fake-resume"));
-    let admin_play = has("--fake-admin");
+    let (admin_play, update_play) = (has("--fake-admin"), has("--fake-new-version"));
     let fake = has("--fake-notes") || songs || flyouts_play || player_plays || pill_play || resume_play || admin_play;
     let accents_play = has("--fake-accent");
     let blocks_play = has("--fake-blocks");
     let joined_play = has("--fake-joined");
-    let made_up = joined_play || has("--fake-quick") || flyouts_play || accents_play || side || blocks_play;
+    let made_up = joined_play || has("--fake-quick") || flyouts_play || accents_play || side || blocks_play || update_play;
     // Whether Windows' banners were to be off when last looked at (see `hush`).
     let mut hushed = None;
     TRIAL.store(trial || stacks_play, Relaxed);
@@ -2437,7 +2460,7 @@ fn run() -> Result<()> {
         // The previews that are out are pictured again when this ends.
         let mut posing = 0;
         // The settings window, while it is open, and the page last looked at.
-        let (mut sheet, mut tab) = (None::<Sheet>, if has("--fake-own") { Sheet::PAGES - 1 } else if has("--fake-languages") || admin_play { Sheet::SYSTEM } else { after("--settings").and_then(|n| n.parse().ok()).filter(|n| *n < Sheet::PAGES).unwrap_or(0) });
+        let (mut sheet, mut tab) = (None::<Sheet>, if has("--fake-own") { Sheet::PAGES - 1 } else if has("--fake-languages") || admin_play || update_play { Sheet::SYSTEM } else { after("--settings").and_then(|n| n.parse().ok()).filter(|n| *n < Sheet::PAGES).unwrap_or(0) });
         // The welcome tour, while it is open; and where: on the main monitor, whose corner is the desktop's.
         let mut welcome = None::<Welcome>;
         let mut opener = opener::Opener::default();
@@ -2479,6 +2502,7 @@ fn run() -> Result<()> {
         let mut lumbi = lumbi::Lumbi::new(own_plans, demo);
         if alive { lumbi.pretend(); }
         lumbi.works = job;
+        if converses { lumbi.talked(); }
         lumbi.show(&mut bars, &painter, &chosen)?;
         if demo && !alive && let Some(bar) = bars.first_mut() {
             lumbi.open(bar, &painter)?;
@@ -2490,7 +2514,7 @@ fn run() -> Result<()> {
         // The app the menu showing is about, as it was when it was asked for.
         let mut about: Option<wins::Button> = None;
         // Asked for from outside (a shortcut, a trial).
-        if let (true, Some(bar)) = (has("--settings") || has("--fake-own") || has("--fake-languages") || admin_play, bars.first()) {
+        if let (true, Some(bar)) = (has("--settings") || has("--fake-own") || has("--fake-languages") || admin_play || update_play, bars.first()) {
             let started = Instant::now();
             Sheet::open(&mut sheet, &engine, &painter, &chosen, bar.screen.rect, tab)?;
             if has("--timing") {
@@ -2518,7 +2542,7 @@ fn run() -> Result<()> {
         if let (true, Some(bar)) = (flyouts_play, bars.first()) {
             bar::flyout::pretend(bar.screen.input(), || post(WM_PLACES), bar.flat(), bar.aero());
         }
-        if let (true, Some(bar)) = (made_up && !flyouts_play && !accents_play && !side && !blocks_play && !joined_play, bars.first_mut()) {
+        if let (true, Some(bar)) = (made_up && !flyouts_play && !accents_play && !side && !blocks_play && !joined_play && !update_play, bars.first_mut()) {
             quick::play(0, quick::Stage { bar, tuned: &mut tuned, leaving: &mut leaving, chosen: &mut chosen })?;
             tune_one(bar, &painter, heard, &tuned, leaving)?;
             bar.open(Some(Panel::Quick))?;
@@ -2569,6 +2593,9 @@ fn run() -> Result<()> {
         if let (true, true, Some(bar)) = (has("--fake-panels"), trial, bars.first()) {
             hand::pace(bar.screen.input(), after("--fake-panels").and_then(|n| n.parse().ok()).unwrap_or(1));
         }
+        if update_play {
+            update::pretend();
+        }
         if has("--fake-languages") {
             Sheet::pretend_languages();
         }
@@ -2598,6 +2625,8 @@ fn run() -> Result<()> {
         let mut dropped = drops::Drops::default();
         // The button went down out of a menu that was over the Start menu: that click only puts the menu away.
         let mut shut = false;
+        // And out of a notification's box: on another card, that click is to answer there.
+        let mut unboxed = false;
         // The timer of the bars that wait to go or to come (see `settle`).
         let mut hiding = (0, None);
         settle(&mut bars, std::iter::empty(), &mut hiding)?;
@@ -2772,6 +2801,11 @@ fn run() -> Result<()> {
                     mind.speak(&painter, &mut bars, &mut icons)?;
                 }
                 proof.tick();
+                // (They take some of it back little by little.)
+                if take && chosen.rest_windows && own_start(&chosen) && rested.is_none_or(|at| at.elapsed() > Duration::from_secs(900)) {
+                    rested = Some(Instant::now());
+                    std::thread::spawn(lumbak_platform::rest::windows_start);
+                }
                 if take && (!HIDDEN.load(Relaxed) || !tray::on()) {
                     let (dir, strips) = (data.clone(), strips(&bars));
                     explorer.ask(move || take_over(&dir, strips));
@@ -2810,6 +2844,7 @@ fn run() -> Result<()> {
                         Some(on @ (Hit::System | Hit::Sign(_))) => (system_says(on).unwrap_or_default(), None),
                         Some(Hit::Notes) => (say("Notifications", "Notificaciones").to_string(), None),
                         Some(Hit::Desktop) => (say("Show desktop", "Mostrar escritorio").to_string(), None),
+                        Some(Hit::Switch) => (say("Switch between windows", "Cambiar de ventana").to_string(), None),
                         Some(Hit::Clock) => (today(), None),
                         Some(on @ Hit::Widget(Widget::Lumbi)) if bar.tells(on) => (Bar::lumbi_says(&lumbi), None),
                         // (Its panel may have gone meanwhile.)
@@ -3071,7 +3106,9 @@ fn run() -> Result<()> {
                     bar.start_side(&painter, &mut start)?;
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_CARD {
-                if bars.iter_mut().fold(false, |any, bar| bar.note_rested() || any) {
+                let mut rested = false;
+                for bar in &mut bars { rested |= bar.note_rested(&painter)?; }
+                if rested {
                     mind.speak(&painter, &mut bars, &mut icons)?;
                     bars.iter_mut().try_for_each(Bar::point_again)?;
                 }
@@ -3153,11 +3190,12 @@ fn run() -> Result<()> {
                 match m.wParam.0 {
                     update::RESTART if trial => eprintln!("would restart"),
                     update::RESTART => if update::again(&data) { PostQuitMessage(0) },
-                    what => if updater.heard(what == 1, &chosen, &mut pins) { PostQuitMessage(0) },
+                    what => if updater.heard(what, &chosen, &mut pins) { PostQuitMessage(0) },
                 }
                 if let Some(open) = &mut sheet {
                     open.tell(&painter, &chosen)?;
                 }
+                tune(&mut bars, &painter, heard, &tuned, leaving)?;
             } else if m.hwnd.is_invalid() && m.message == WM_FAKE_WINDOWS {
                 if fake_windows::answer(m.wParam.0, &bars, &apps, &mut chosen, &mut pins) {
                     bars.iter_mut().try_for_each(|bar| bar.set(&chosen))?;
@@ -3710,7 +3748,7 @@ fn run() -> Result<()> {
                                 vaults.choose(chosen.vault_lock);
                             }
                             if was.update_channel != chosen.update_channel {
-                                updater.turned(&chosen, &pins);
+                                updater.turned(&chosen, &mut pins);
                             }
                             // Other bars: as when a monitor comes or goes.
                             if was.screens != chosen.screens && settling == 0 {
@@ -3833,6 +3871,8 @@ fn run() -> Result<()> {
                 if let Some(act) = act {
                     dismiss(&mut bars, &mut opened)?;
                     match (act, about.take()) {
+                        (Act::Window(w), _) if trial && !wins::ours(w) => eprintln!("would go to a window"),
+                        (Act::Window(w), _) => wins::activate(w),
                         (Act::New | Act::Minimize | Act::Close | Act::End | Act::Tasks | Act::Quit, _) if trial => eprintln!("would do: {act:?}"),
                         (Act::Quit, _) => PostQuitMessage(0),
                         // A window of its own: open already, it comes to the front.
@@ -3848,6 +3888,7 @@ fn run() -> Result<()> {
                         (Act::Notices, _) if trial => eprintln!("would do: {act:?}"),
                         (Act::Notices, _) => wins::launch("ms-settings:notifications"),
                         (Act::Settings, _) => Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, tab)?,
+                        (Act::Update, _) => update::press(),
                         (Act::Lock, _) => {
                             chosen.lock_bar ^= true;
                             if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| chosen.save(dir))) {
@@ -4178,7 +4219,11 @@ fn run() -> Result<()> {
                     Event::Press(h, x, y) => {
                         flyouts::press();
                         // A menu goes as soon as the button is down anywhere else.
-                        shut = bars[i].menu_shown() && matches!(bars[i].beneath(x, y), Some(Hit::Found(_)));
+                        shut = bars[i].menu_shown() && match bars[i].beneath(x, y) {
+                            Some(Hit::Found(_)) => true,
+                            Some(Hit::App(n)) => bars[i].together(n) && apps.on(i).get(n).zip(about.as_ref()).is_some_and(|(a, b)| a.app == b.app),
+                            _ => false,
+                        };
                         if !bars[i].on_menu(x, y) {
                             dismiss(&mut bars, &mut opened)?;
                         }
@@ -4187,7 +4232,8 @@ fn run() -> Result<()> {
                             post(WM_KEYBOARD);
                         }
                         // (So does the keyboard from a notification's box.)
-                        if bars[i].answering() && !matches!(bars[i].hit(x, y), Some(Hit::Home(Spot::Answer(_) | Spot::Send(_)))) {
+                        unboxed = bars[i].answering() && !matches!(bars[i].hit(x, y), Some(Hit::Home(Spot::Answer(_) | Spot::Send(_))));
+                        if unboxed {
                             bars[i].answer_left(&painter)?;
                         }
                         bars[i].press(Some((x, y)))?;
@@ -4219,9 +4265,9 @@ fn run() -> Result<()> {
                             mind.speak(&painter, &mut bars, &mut icons)?;
                         }
                     }
-                    Event::Char(_, unit) if bars[i].answering() => match unit {
+                    Event::Char(_, unit) if bars[i].answering() || bars[i].answer_ready(unit) => match unit {
                         // Ctrl+V. (What the user has copied isn't read in a trial.)
-                        0x16 if fake || trial => reply::tell(reply::Word::Pasted("and this was pasted, from two lines\r\nthat nobody had copied".into())),
+                        0x16 if { bars[i].answer_begins(); fake || trial } => reply::tell(reply::Word::Pasted("and this was pasted, from two lines\r\nthat nobody had copied".into())),
                         0x16 => _ = std::thread::spawn(|| {
                             if let Some(text) = clipboard::text(reply::LONG) {
                                 reply::tell(reply::Word::Pasted(text));
@@ -4460,6 +4506,20 @@ fn run() -> Result<()> {
                                 clicks.click(&bars[i], &tray_keys, n, false, trial);
                                 continue;
                             }
+                            // The windows that are in one button: which. Again, and it goes.
+                            Some(at @ Hit::App(n)) if bars[i].together(n) && let Some(app) = apps.on(i).get(n) => {
+                                if std::mem::take(&mut shut) {
+                                    continue;
+                                }
+                                bars[i].menu(&engine, &painter, (x, y), Some(&About { on: at, name: "", of: Of::Windows(app) }))?;
+                                about = Some(app.clone());
+                                opened = Some((h, opened.map_or_else(|| GetForegroundWindow(), |o| o.1)));
+                                if !trial {
+                                    post(WM_KEYBOARD);
+                                }
+                                clicks.dismiss();
+                                continue;
+                            }
                             // A folder among the apps, and an app of the open one.
                             Some(Hit::App(n)) if apps.on(i).get(n).is_some_and(|b| folders::is(&b.app)) => {
                                 folders::toggle(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons }, i, n, &apps, &mut opened)?;
@@ -4571,6 +4631,8 @@ fn run() -> Result<()> {
                                         tuning.changed();
                                     }
                                     Spot::Act(id, n) if mail::is(id) => mails.pressed(id, n),
+                                    // (Told again below.)
+                                    Spot::Note(id) if unboxed && bars[i].note_opens(id) => {}
                                     Spot::Note(id) => press(&mind.held, id, notes::Part::Body, fake),
                                     Spot::Act(id, n) => press(&mind.held, id, notes::Part::Button(n), fake),
                                     Spot::Answer(id) => {
@@ -4727,6 +4789,7 @@ fn run() -> Result<()> {
                                         }
                                     }
                                     Spot::Leaving => leaving = !leaving,
+                                    Spot::Update => update::press(),
                                     _ => {} // (a slider is done with when the button comes up)
                                 }
                                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
@@ -4851,6 +4914,12 @@ fn run() -> Result<()> {
                                     open.quick(&painter, &chosen)?;
                                 }
                             }
+                            Some(Hit::Quick(Spot::Updates, _)) => {
+                                Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, Sheet::SYSTEM)?;
+                                if let Some(open) = &mut sheet {
+                                    open.look(&painter, &chosen, Sheet::SYSTEM)?;
+                                }
+                            }
                             Some(Hit::Quick(Spot::Connect, _)) => {
                                 Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, Sheet::ACCOUNTS)?;
                                 if let Some(open) = &mut sheet {
@@ -4895,6 +4964,7 @@ fn run() -> Result<()> {
                             Some(Hit::Widget(_) | Hit::Tasks) => wins::launch("taskmgr.exe"),
                             Some(Hit::Start) if trial => eprintln!("would open Windows' Start"),
                             Some(Hit::Start) => flyouts::start(),
+                            Some(Hit::Switch) => post(WM_VIEW),
                             Some(Hit::Desktop) if trial => eprintln!("would open: the desktop"),
                             Some(Hit::Desktop) => flyouts::desktop(),
                             Some(Hit::Lumbi(_) | Hit::Notes | Hit::Sign(_) | Hit::Peek(_) | Hit::Home(_) | Hit::Again | Hit::Page(_) | Hit::Found(_) | Hit::Arrow | Hit::Drawer | Hit::Choose(_) | Hit::Choice(_) | Hit::Inside(_) | Hit::Head | Hit::Folder | Hit::Flyout) => {}
@@ -5115,8 +5185,7 @@ fn run() -> Result<()> {
                 }
             }
             // (From its panel or its menu: the same option as in the settings, which show it.)
-            if lumbi.turned() {
-                chosen.lumbi_wake ^= true;
+            if lumbi.settles(&mut chosen) {
                 if let Some(Err(e)) = keep.map(|dir| chosen.save(dir)) {
                     eprintln!("lumbak: the settings weren't saved: {e}");
                 }

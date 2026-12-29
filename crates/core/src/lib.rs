@@ -73,6 +73,7 @@ pub mod task_view;
 pub mod theme;
 pub mod tiles;
 pub mod timer;
+pub mod titles;
 pub mod tint;
 pub mod toast;
 pub mod todo;

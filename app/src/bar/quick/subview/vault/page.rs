@@ -2,20 +2,22 @@
 use super::*;
 use lumbak_core::mail::told::{Day, day};
 use lumbak_core::month::Date;
+use super::fields::Twin;
+use std::hash::BuildHasher;
 use windows::core::w;
 
 /// The search and the air under it; and the keys at the foot, and the air over them.
 pub(super) const SEARCH: f32 = 48.0;
 pub(super) const STRIP: f32 = 42.0;
-const FOOT: f32 = 34.0;
+pub(super) const FOOT: f32 = 34.0;
 /// From a card's top to its first entry, under what is said over them; an entry; its circle, and where its words start.
 const NAMED: f32 = 32.0;
 const ENTRY: f32 = 52.0;
 const CIRCLE: f32 = 32.0;
 const WORDS: f32 = 56.0;
 /// The same circle on the entry's page, and how big its name is written there; and how big both are in the list, of that.
-const FACE: f32 = 40.0;
-const TITLE: f32 = 15.0;
+pub(super) const FACE: f32 = 40.0;
+pub(super) const TITLE: f32 = 15.0;
 const LESS: [f32; 2] = [CIRCLE / FACE, 13.0 / TITLE];
 /// When a row's own begin to come under what went back to it, a hair from its place by then, and how long they take, ms (`Surface::fade`).
 const LANDS: u32 = THERE + 70;
@@ -51,8 +53,8 @@ pub enum Bit {
     Over(Group),
     Under(Group),
     Card(u32),
-    /// An entry of the list, and whether it says whose it is; and in place of its user, what of it was copied.
-    Row(u64, bool),
+    /// An entry of the list, whether it says whose it is, and which of what it has it says under its name ([`Bar::vault_why`]); and in place of its user, what of it was copied.
+    Row(u64, bool, u8),
     Copied(u32),
     /// One of the columns, by its body; and one of the shelves, with how many there are on it.
     Column(u32),
@@ -72,6 +74,15 @@ pub enum Bit {
     /// A key, by what it does, and as it is now; and the tick on it.
     Press(Act, bool),
     Tick(u32),
+    /// Of one that is being written: a line, and what it was; what is said over it; what it is elsewhere, by which time that was found; what was made for it.
+    Write(Slot, Twin),
+    Call(Slot),
+    Theirs(u32, usize, bool),
+    Offer,
+    /// A folder, by a number that only it has, and whether it is the one; what the keyboard is at; and what became of what was asked for, by which time.
+    Place(u64, bool),
+    Ring,
+    Note(u32),
     /// Fixed words, or a manager's name.
     Said(String),
     Goes(String),
@@ -113,6 +124,9 @@ pub(super) fn hint(slot: Slot) -> (&'static str, &'static str) {
         Slot::Key => (LOCK, "client_secret"),
         Slot::Address => ("\u{E715}", say("Your e-mail address", "Tu dirección de correo")),
         Slot::Domain => ("\u{E774}", say("Your domain, like example.com", "Tu dominio, como ejemplo.com")),
+        Slot::Folder => (super::order::FOLDER, say("Name", "Nombre")),
+        // (Those of an entry have their name over them.)
+        Slot::Part(_) | Slot::Site(_) | Slot::Named(_) | Slot::Own(_) | Slot::Press(_) => ("", ""),
     }
 }
 
@@ -136,11 +150,18 @@ pub(super) fn why(fail: Fail, page: Page, server: bool) -> &'static str {
         Fail::Broken => say("What is kept on this PC doesn't open. Forget it and connect it again.", "Lo guardado en este PC no se abre. Olvídala y vuelve a conectarla."),
         Fail::Here => say("That account is here already. Go back and open it.", "Esa cuenta ya está aquí. Vuelve atrás y ábrela."),
         Fail::Unheard => say("Windows doesn't tell lumbak yet when it locks, so nothing is opened. Try again in a moment.", "Windows aún no avisa a lumbak cuando se bloquea, así que no se abre nada. Prueba otra vez en un momento."),
+        Fail::Conflict => say("This was changed somewhere else, so nothing was saved. Look at it as it is now.", "Esto se ha cambiado en otro sitio, así que no se ha guardado nada. Míralo como está ahora."),
+        Fail::Fixed => say("This can't be edited here. Nothing was changed.", "Esto no se puede editar aquí. No se ha cambiado nada."),
+        Fail::Refused => say("Bitwarden doesn't take it like this. Nothing was saved.", "Bitwarden no lo acepta así. No se ha guardado nada."),
+        Fail::Gone => say("This isn't in your vault any more.", "Esto ya no está en tu bóveda."),
+        Fail::Unsure => say("Bitwarden didn't answer, and it may be saved or not. Save it again when there is a connection.", "Bitwarden no ha respondido, y puede que se haya guardado o no. Vuelve a guardar cuando haya conexión."),
+        Fail::SignIn => say("Bitwarden wants you to sign in again first.", "Bitwarden pide que antes vuelvas a iniciar sesión."),
+        Fail::Again => say("Write your master password first.", "Escribe antes tu contraseña maestra."),
     }
 }
 
 /// When a vault was last brought. `offline`: it couldn't be again.
-fn brought(as_of: u64, offline: bool) -> String {
+pub(super) fn brought(as_of: u64, offline: bool) -> String {
     let date = |at: &windows::Win32::Foundation::SYSTEMTIME| Date { year: at.wYear.into(), month: at.wMonth as u8, day: at.wDay as u8 };
     let at = crate::lang::local(as_of as i64);
     let day = match day(date(&at), date(&crate::lang::local(now().as_secs() as i64))) {
@@ -153,7 +174,7 @@ fn brought(as_of: u64, offline: bool) -> String {
 }
 
 /// The sign of what isn't a login, in place of its letter.
-fn glyph_of(kind: Of) -> Option<&'static str> {
+pub(super) fn glyph_of(kind: Of) -> Option<&'static str> {
     Some(match kind {
         Of::Login => return None,
         Of::Card => "\u{E8C7}",
@@ -165,15 +186,60 @@ fn glyph_of(kind: Of) -> Option<&'static str> {
 }
 
 /// What that thing of an entry is called.
-fn called(field: Field, entry: &Item) -> &str {
+pub(super) fn called(field: Field, entry: &Item) -> &str {
     let say = crate::say::<&'static str>;
     match field {
+        Field::User if entry.kind == Of::Card => say("Cardholder", "Titular"),
         Field::User => say("User", "Usuario"),
         Field::Password => say("Password", "Contraseña"),
         Field::Code => say("Code", "Código"),
         Field::Notes => say("Notes", "Notas"),
-        Field::Extra(n) => entry.extras.get(n).map_or("", |extra| &extra.0),
+        Field::Extra(n) => entry.extras.get(n).map_or("", |extra| own_name(&extra.0, entry)),
     }
+}
+
+/// What the core calls a part of a card, of an identity or of a key, as it is said.
+pub(super) fn shown(part: &str) -> &str {
+    let say = crate::say::<&'static str>;
+    match part {
+        "Name" => say("Name", "Nombre"),
+        "User" => say("User", "Usuario"),
+        "Password" => say("Password", "Contraseña"),
+        "Code key" => say("Code key", "Clave de los códigos"),
+        "Notes" => say("Notes", "Notas"),
+        "Cardholder" => say("Cardholder", "Titular"),
+        "Number" => say("Number", "Número"),
+        "Expiry month" => say("Expiry month", "Mes de caducidad"),
+        "Expiry year" => say("Expiry year", "Año de caducidad"),
+        "Security code" => say("Security code", "Código de seguridad"),
+        "Brand" => say("Brand", "Marca"),
+        "Title" => say("Title", "Tratamiento"),
+        "First name" => say("First name", "Nombre de pila"),
+        "Middle name" => say("Middle name", "Segundo nombre"),
+        "Last name" => say("Last name", "Apellidos"),
+        "Company" => say("Company", "Empresa"),
+        "Email" => say("E-mail", "Correo"),
+        "Phone" => say("Phone", "Teléfono"),
+        "Address" => say("Address", "Dirección"),
+        "Address 2" => say("Address 2", "Dirección 2"),
+        "Address 3" => say("Address 3", "Dirección 3"),
+        "City" => say("City", "Ciudad"),
+        "State" => say("State", "Provincia"),
+        "Postal code" => say("Postal code", "Código postal"),
+        "Country" => say("Country", "País"),
+        "Social security number" => say("Social security number", "Número de la seguridad social"),
+        "Passport number" => say("Passport number", "Número de pasaporte"),
+        "Licence number" => say("Licence number", "Número de carné"),
+        "Private key" => say("Private key", "Clave privada"),
+        "Public key" => say("Public key", "Clave pública"),
+        "Fingerprint" => say("Fingerprint", "Huella"),
+        own => own,
+    }
+}
+
+/// What one of an entry's other things is called: a login and a note have only the user's own, called as they called them.
+pub(super) fn own_name<'a>(name: &'a str, entry: &Item) -> &'a str {
+    if matches!(entry.kind, Of::Card | Of::Identity | Of::Key) { shown(name) } else { name }
 }
 
 /// And that it was copied.
@@ -200,13 +266,14 @@ impl Bar {
         if self.quick.vault.over() == 0.0 {
             return Ok(());
         }
-        let (x, w) = self.form_room();
-        self.vault_line(painter, laying, (x + self.vault_list_at(), self.px(EDGE) + self.px(HEAD) + self.px(AIR), w), Slot::Search).map(drop)
+        let ((x, w), y) = (self.form_room(), self.px(EDGE) + self.px(HEAD) + self.px(AIR));
+        let end = self.vault_line(painter, laying, (x + self.vault_list_at(), y, w - self.px(PRESS)), Slot::Search)?;
+        self.vault_press(laying, (x + self.vault_list_at() + w - self.px(PRESS - 6.0), y, end - y), Act::New, PLUS, false)
     }
 
     /// What stays at the foot of the panel, which is as high as something so `long` needs: when it was last brought, and what is done with all
     /// the vaults.
-    pub(in crate::bar::quick::subview) fn vault_foot(&self, laying: &mut Laying, long: f32) -> Result<()> {
+    pub(in crate::bar::quick::subview) fn vault_foot(&self, painter: &Painter, laying: &mut Laying, long: f32) -> Result<()> {
         let desk = &self.quick.vault;
         if desk.strip() == 0.0 {
             return Ok(());
@@ -214,6 +281,9 @@ impl Bar {
         let (room, _, around) = self.view_around();
         let (x, w, high) = (self.px(EDGE), self.px(self.quick_wide()) - 2.0 * self.px(EDGE), self.px(FOOT));
         let y = within(around, long, room).1 - self.px(EDGE) - high;
+        if desk.page == Page::Item && desk.edit.is_some() {
+            return self.vault_edit_foot(painter, laying, y);
+        }
         let open: Vec<&Vault> = desk.mine().filter(|one| one.held.is_some()).collect();
         let brings = open.iter().any(|one| one.stage == Stage::Working) && !desk.open.is_some_and(|open| open.asks);
         let mut keys = vec![(Act::Vaults, "\u{E713}"), (Act::Make, "\u{E8B1}")];
@@ -232,11 +302,13 @@ impl Bar {
             }
             end -= self.px(4.0);
         }
-        // (Of several, the one that was brought the longest ago.)
-        let oldest = open.iter().filter_map(|one| if let Stage::Open { as_of, .. } = one.stage { Some((as_of, one.fail == Some(Fail::Offline))) } else { None }).min();
-        let text = match oldest {
+        if self.vault_noted(painter, laying, (x, y, end - x))? {
+            return Ok(());
+        }
+        let text = match self.vault_brought() {
+            _ if desk.asks.is_some() => crate::say("Saving…", "Guardando…").into(),
             _ if brings => crate::say("Updating…", "Actualizando…").into(),
-            Some((as_of, offline)) => brought(as_of, offline),
+            Some(text) => text,
             None => return Ok(()),
         };
         let (room, high) = (end - x, self.dim.measure(&text)?.1);
@@ -266,8 +338,10 @@ impl Bar {
         let desk = &self.quick.vault;
         let page = desk.lays();
         let open = desk.open.filter(|_| page != Page::List).map(|open| open.at.tag);
-        let (now, rolls, room, around) = (Laid { page, open }, desk.rolls, self.view_room(), self.view_around().2);
-        let paged = desk.laid.filter(|was| *was != now);
+        let (now, rolls, room, around) = (Laid { page, open, edits: page == Page::Item && desk.edits() }, desk.rolls, self.view_room(), self.view_around().2);
+        let paged = desk.laid.filter(|was| (was.page, was.open) != (now.page, now.open));
+        // (Its rows turned into lines where they are, or back: it stays as far down as it was.)
+        let turned = shows && paged.is_none() && desk.laid.is_some_and(|was| was.edits != now.edits);
         let from = body.roll.to();
         let lists = now.page == Page::List && !desk.side;
         let begins = match paged {
@@ -287,7 +361,18 @@ impl Bar {
         let (long, to) = match now.page {
             Page::List if !lists => (self.vault_hint(&mut laying, room)?, begins),
             Page::List => self.vault_list(painter, &mut laying, trail, begins, room)?,
+            Page::Item if now.edits => {
+                let (long, at) = self.vault_edit(painter, &mut laying)?;
+                // (What has the keyboard is seen, with what is said over it.)
+                (long, at.filter(|_| desk.seeks).map_or(begins, |(from, to)| begins.min(from - self.px(34.0)).max(to + self.px(20.0) - room)))
+            }
             Page::Item => (self.vault_item(painter, &mut laying)?, begins),
+            Page::New => (self.vault_new(painter, &mut laying)?, begins),
+            Page::Folders => {
+                let long = self.vault_folders(painter, &mut laying)?;
+                let at = laying.parts.iter().find(|p| matches!(p.key, Key::Vault(Bit::Ring | Bit::Slot(Slot::Folder)))).map(|p| p.at.y);
+                (long, at.map_or(begins, |y| begins.min(y - self.px(8.0)).max(y + self.px(60.0) - room)))
+            }
             Page::Make => (self.vault_make(painter, &mut laying)?, begins),
             Page::Vaults => (self.vault_all(painter, &mut laying)?, begins),
             Page::Choose => (self.vault_choose(painter, &mut laying)?, begins),
@@ -298,7 +383,7 @@ impl Bar {
         let tall = if lists { desk.tall.max(around + long.min(room)) } else { desk.tall };
         let long = long.max((tall - around).min(room));
         let to = rolled(to, 0.0, long, room);
-        let row = |parts: &[Part], tag: Option<u64>| parts.iter().position(|p| matches!(p.key, Key::Vault(Bit::Row(one, _)) if Some(one) == tag));
+        let row = |parts: &[Part], tag: Option<u64>| parts.iter().position(|p| matches!(p.key, Key::Vault(Bit::Row(one, ..)) if Some(one) == tag));
         let into = paged.is_some_and(|was| was.page == Page::List && now.page == Page::Item);
         // The row that the entry's page comes from, or goes back to.
         let travels = match paged {
@@ -333,12 +418,16 @@ impl Bar {
             }
             match (&p.key, travels) {
                 (Key::Vault(Bit::Round(_) | Bit::Name(_)), Some(_)) if into => {}
+                (key, _) if turned && Twin::of(key) != Twin::None && old.iter().any(|p| Twin::of(&p.key) == Twin::of(key)) => {}
                 (_, Some(row)) if !into && row == n => p.piece.surface.enter_after(60, 0.0, 0.0)?,
                 _ if aside != 0.0 => p.piece.surface.enter_after(50, aside, 0.0)?,
                 // (These are in the place of others.)
                 (Key::Vault(Bit::Slot(_) | Bit::Said(_) | Bit::Button(..) | Bit::Goes(_)), _) => p.piece.surface.enter_after(60, 0.0, self.px(8.0))?,
                 _ => p.piece.surface.enter_after(40, 0.0, 0.0)?,
             }
+        }
+        if turned {
+            self.vault_turns_into(&there, &old)?;
         }
         // (Those of another entry that were on their way to its row are let go of.)
         let homing = if paged.is_some() { std::mem::take(&mut self.quick.vault.homing) } else { Vec::new() };
@@ -474,7 +563,14 @@ impl Bar {
                 false => crate::say("Nothing is found.", "No se encuentra nada."),
             };
             let end = self.form_says(laying, said(text), (left, y + px(IN), inner), text, &self.dim)? + px(IN);
-            return Ok((self.form_card(painter, laying, key(Bit::Under(Group::Found)), (y, end))? - px(GAP), begins));
+            let mut end = self.form_card(painter, laying, key(Bit::Under(Group::Found)), (y, end))?;
+            // (What isn't there can be made, called as it was searched for.)
+            let query = desk.query.text().trim();
+            if !query.is_empty() && desk.only != Only::Trash {
+                let text = crate::say(format!("New “{query}”"), format!("Crear «{query}»"));
+                end = self.form_goes(laying, key(Bit::Goes(text.clone())), end, (PLUS, &text), Spot::Vault(Act::New))? + px(GAP);
+            }
+            return Ok((self.vault_bin(laying, end)? - px(GAP), begins));
         }
         // Where each one goes.
         let (mut places, mut groups) = (Vec::with_capacity(desk.found.len()), Vec::new());
@@ -489,7 +585,7 @@ impl Bar {
             groups.push((group[0].0, from, y));
             y += px(GAP);
         }
-        let long = y - px(GAP);
+        let long = self.vault_bin(laying, y)? - px(GAP);
         // (The chosen one is seen: whole, and with what is over it if it is the first.)
         let one = places[desk.chosen.min(places.len() - 1)];
         let to = if !desk.seeks { begins } else if desk.chosen == 0 { 0.0 } else { begins.min(one).max(one + px(ENTRY) - room) };
@@ -543,7 +639,8 @@ impl Bar {
     fn vault_row(&self, painter: &Painter, laying: &mut Laying, shape: Shape, (at, entry): (At, &Item), many: bool) -> Result<()> {
         let [circle, name, user] = self.vault_places(shape)?;
         let copied = self.quick.vault.copied.filter(|copied| copied.tag == Some(at.tag));
-        let part = laying.piece(key(Bit::Row(at.tag, many)), Shape { w: 1.0, h: 1.0, ..shape }, |_| Ok(()))?;
+        let (why, found) = self.vault_why(at, entry);
+        let part = laying.piece(key(Bit::Row(at.tag, many, why)), Shape { w: 1.0, h: 1.0, ..shape }, |_| Ok(()))?;
         // (Nothing is painted on the piece itself, but where its words are goes by how big the row is.)
         part.at = shape;
         if part.new {
@@ -556,8 +653,7 @@ impl Bar {
                 self.face.draw(dc, &entry.name, name.x, name.y, name.w)
             })?;
             let own = Surface::new(painter, user.w as u32, user.h.ceil() as u32)?;
-            let text = if entry.kind == Of::Unread { crate::say("Can't be read here", "No se puede leer aquí") } else if entry.user.is_empty() { entry.sites.first().map_or("", |site| find::host(site)) } else { &entry.user };
-            own.paint(|dc| self.dim.draw(dc, text, 0.0, 0.0, user.w))?;
+            own.paint(|dc| self.dim.draw(dc, found.text(), 0.0, 0.0, user.w))?;
             own.place(user.x, user.y)?;
             let inside = part.piece.surface.visual().Children()?;
             inside.InsertAtTop(words.visual())?;
@@ -575,6 +671,26 @@ impl Bar {
         laying.piece(key(Bit::Copied(copied.n)), Shape { x: shape.x + user.x, y: shape.y + user.y, w: user.w - self.px(DIAL + 8.0), h: user.h.ceil(), r: 0.0 }, |dc| pen.draw(dc, text, 0.0, 0.0, f32::MAX))?;
         let side = self.px(DIAL);
         self.vault_rest(painter, laying, copied, (shape.x + shape.w - self.px(14.0) - side, shape.y + ((shape.h - side) / 2.0).round(), side))
+    }
+
+    /// What is said under an entry's name, and which of what it has that is: its user, or where it is used; and of one that was found by something else, that: so that it
+    /// is seen why it is there.
+    fn vault_why(&self, at: At, entry: &Item) -> (u8, Secret) {
+        let own = if entry.kind == Of::Unread { crate::say("Can't be read here", "No se puede leer aquí") } else if entry.user.is_empty() { entry.sites.first().map_or("", |site| find::host(site)) } else { &entry.user };
+        let desk = &self.quick.vault;
+        let query: String = lumbak_core::search::folded(desk.query.text().trim()).collect();
+        let has = |text: &str, word: &str| lumbak_core::search::folded(text).collect::<String>().contains(word);
+        let left = query.split_whitespace().find(|word| !has(&entry.name, word) && !has(own, word));
+        let other = left.filter(|_| entry.kind != Of::Unread).and_then(|word| {
+            let places = desk.held(at.vault).map_or(&[][..], |held| held.places());
+            let sites = entry.sites.iter().map(|site| find::host(site));
+            let all = sites.chain(entry.places.iter().filter_map(|n| places.get(*n)).map(|place| &place.name[..])).chain(entry.extras.iter().map(|extra| own_name(&extra.0, entry)));
+            all.enumerate().find(|(_, text)| has(text, word))
+        });
+        match other {
+            Some((n, text)) => (n as u8 + 1, Secret::new(if own.is_empty() { text.to_owned() } else { [own, "  ·  ", text].concat() })),
+            None => (0, Secret::new(own.to_owned())),
+        }
     }
 
     /// How long what was copied stays there, from when it was. (Nothing for what isn't taken away.)
@@ -607,6 +723,16 @@ impl Bar {
             Some(sign) => self.form_circle(dc, at, (sign, hue), glyph),
             None => self.form_circle(dc, at, (&letter(&entry.name), hue), pen),
         }
+    }
+
+    /// The same, as big as it is on the entry's own page.
+    pub(super) fn vault_face(&self, painter: &Painter, dc: &Context, at: Shape, entry: &Item) -> Result<()> {
+        let glyph = if self.flat() { Text::plain_glyphs(painter, self.px(20.0), WHITE)? } else { Text::glyphs(painter, self.px(20.0), WHITE)? };
+        // (A new one has no letter yet.)
+        if entry.name.is_empty() {
+            return self.form_circle(dc, at, (super::fields::sign_of(entry.kind), 1), &glyph);
+        }
+        self.vault_circle(dc, at, entry, (&self.form_pen(painter, 13.0 / LESS[0])?, &glyph))
     }
 
     /// Whose it is, small, on its circle: the letter of its manager.
@@ -644,7 +770,7 @@ impl Bar {
     /// Nothing is connected: which manager.
     fn vault_choose(&self, painter: &Painter, laying: &mut Laying) -> Result<f32> {
         let (px, say, (x, w)) = (|v: f32| self.px(v), crate::say::<&'static str>, self.form_inside());
-        let texts = [say("Find and copy your passwords here", "Busca y copia aquí tus contraseñas"), say("lumbak only reads: it never changes your vault.", "lumbak solo lee: nunca cambia tu bóveda.")];
+        let texts = [say("Find and copy your passwords here", "Busca y copia aquí tus contraseñas"), say("Your vault only changes when you press Save.", "Tu bóveda solo cambia cuando pulsas Guardar.")];
         let mut y = self.form_says(laying, said(texts[0]), (x, px(IN), w), texts[0], &self.face)? + px(2.0);
         y = self.form_says(laying, said(texts[1]), (x, y, w), texts[1], &self.dim)?;
         y = self.form_card(painter, laying, key(Bit::Card(0)), (0.0, y + px(IN)))?;
@@ -677,7 +803,7 @@ impl Bar {
             y = self.form_button(painter, laying, key(Bit::Button(opens.into(), false)), (x, y, w), (opens, false), Some(Spot::Vault(Act::Web)))? + px(10.0);
         }
         let words = if page { (say("Connect", "Conectar"), say("Connecting…", "Conectando…")) } else { (say("Continue", "Continuar"), say("Connecting…", "Conectando…")) };
-        y = self.vault_asks(painter, laying, y, desk.slots(), words)?;
+        y = self.vault_asks(painter, laying, y, &desk.slots(), words)?;
         if page {
             y = self.form_says(laying, said(text), (x, y + px(12.0), w), text, &self.dim)?;
         }
@@ -721,10 +847,7 @@ impl Bar {
         let (tag, id, at) = (open.at.tag, open.at.tag.wrapping_add(desk.epoch), open.at.entry);
         let (face, side, beside) = (self.form_pen(painter, TITLE)?, px(FACE), px(FACE + 12.0));
         let circle = Shape { x: 0.0, y: 0.0, w: side, h: side, r: side / 2.0 };
-        laying.piece(key(Bit::Round(tag)), Shape { x, y: px(IN), ..circle }, |dc| {
-            let glyph = if self.flat() { Text::plain_glyphs(painter, px(20.0), WHITE)? } else { Text::glyphs(painter, px(20.0), WHITE)? };
-            self.vault_circle(dc, circle, entry, (&self.form_pen(painter, 13.0 / LESS[0])?, &glyph))
-        })?;
+        laying.piece(key(Bit::Round(tag)), Shape { x, y: px(IN), ..circle }, |dc| self.vault_face(painter, dc, circle, entry))?;
         let several = desk.mine().count() > 1;
         let what = match entry.kind {
             _ if several => desk.vault(open.at.vault).map_or("", |one| &one.name),
@@ -737,7 +860,12 @@ impl Bar {
         };
         let ((_, nh), (_, wh)) = (face.measure("0")?, self.dim.measure("0")?);
         let top = px(IN) + ((side - nh - if what.is_empty() { 0.0 } else { wh }) / 2.0).round();
-        laying.piece(key(Bit::Name(tag)), Shape { x: x + beside, y: top, w: w - beside, h: nh, r: 0.0 }, |dc| face.draw(dc, &entry.name, 0.0, 0.0, w - beside))?;
+        let writes = entry.fixed.is_none();
+        let room = w - beside - if writes { px(PRESS) } else { 0.0 };
+        laying.piece(key(Bit::Name(tag)), Shape { x: x + beside, y: top, w: room, h: nh, r: 0.0 }, |dc| face.draw(dc, &entry.name, 0.0, 0.0, room))?;
+        if writes {
+            self.vault_press(laying, (x + w - px(PRESS - 8.0), px(IN), side), Act::Edit, super::order::PENCIL, false)?;
+        }
         if !what.is_empty() {
             self.form_says(laying, said(what), (x + beside, top + nh, w - beside), what, &self.dim)?;
         }
@@ -770,11 +898,21 @@ impl Bar {
         y = self.vault_sites(laying, y, id, entry)?;
         for (n, (_, hides)) in entry.extras.iter().enumerate() {
             let field = Field::Extra(n);
-            let value = if *hides { shown(field) } else { held.open(at, field) };
+            // ponytail: the entry doesn't tell a yes or no from a text, so one that says just that is shown as the other. Its kind in `Entry::extras` if it ever matters.
+            let value = if *hides { shown(field) } else { held.open(at, field).map(|value| match value.text() {
+                "true" => Secret::new(say("Yes", "Sí").into()),
+                "false" => Secret::new(say("No", "No").into()),
+                "" => Secret::new("\u{2013}".into()),
+                _ => value,
+            }) };
             y = self.vault_field(painter, laying, y, (id, field, entry), value.as_ref(), *hides)?;
         }
         if entry.passkey {
             let text = say("It has a passkey, which only your browser can use.", "Tiene una clave de acceso, que solo puede usar tu navegador.");
+            y = self.form_says(laying, said(text), (x, y + px(8.0), w), text, &self.dim)? + px(8.0);
+        }
+        if entry.files > 0 {
+            let text = say("It has files, which you can open in Bitwarden.", "Tiene archivos, que puedes abrir en Bitwarden.");
             y = self.form_says(laying, said(text), (x, y + px(8.0), w), text, &self.dim)? + px(8.0);
         }
         if y > from + px(6.0) {
@@ -791,7 +929,7 @@ impl Bar {
             laying.piece(key(Bit::Notes(id)), Shape { x, y, w, h: high, r: 0.0 }, |dc| pen.write(dc, notes.text(), (0.0, 0.0), w, LINES))?;
             y = self.form_card(painter, laying, key(Bit::Card(2)), (from, y + high + px(IN)))?;
         }
-        Ok(y - px(GAP))
+        Ok(self.vault_fixed(painter, laying, y, (open.at, entry))? - px(GAP))
     }
 
     /// Where it is used, each with the key that opens it, if it is a web page.
@@ -865,7 +1003,8 @@ impl Bar {
         let time = match (value, self.quick.vault.shown) {
             (None, _) => 0,
             (Some(_), Some(shown)) if hides => shown.n,
-            _ => u32::MAX,
+            // (By what it says now: it can be changed while it is seen.)
+            (Some(value), _) => SEED.hash_one(value.text()) as u32 | 1 << 31,
         };
         laying.piece(key(Bit::Value(id, field, time)), Shape { x, y: top, w: room, h: high, r: 0.0 }, |dc| match value {
             Some(value) => self.face.write(dc, value.text(), (0.0, 0.0), room, 8),

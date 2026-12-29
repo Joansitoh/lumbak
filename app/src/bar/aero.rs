@@ -1,10 +1,11 @@
-//! What only Windows 7's bar has (docs/WINDOWS7.md): the Start orb; the frames of glass around open apps, one behind
+//! What Windows 7's bar has (docs/WINDOWS7.md), and Vista's some of (docs/VISTA.md): the Start orb; the frames of glass around open apps, one behind
 //! another for several windows; the light that comes on under the pointer in the colour of an app's icon and goes along
 //! with it; the darker ends of the bar; its flag; and the small sheet of glass at its end.
 //!
 //! The orb and the flag are painted, once; all the rest are gradients of the compositor's on boxes it moves and fades. A
 //! move of the pointer is one new target for a spring, and nothing is painted for it.
 use super::flat::Flat;
+use super::skin::Skin;
 use super::*;
 use lumbak_compose::{ACROSS, Coat, DOWN, Glow, ball, logo, shaded};
 use lumbak_core::aero::{FRAMES, frames};
@@ -58,18 +59,22 @@ const LEFT: f32 = 100.0;
 const RIGHT: f32 = 35.0;
 /// The bar's edge: a dark line and a light one.
 const EDGE: [Color; 2] = [ink(173, 0x04070A), ink(132, 0xCED6DC)];
+const EDGE_VISTA: [Color; 2] = [ink(221, 0x3E4042), ink(200, 0xC2C6C8)];
 /// How round a button is, how far the light goes from the pointer to each side, and how much of a frame an app that isn't
 /// open has around it under the pointer.
 const ROUND: f32 = 2.0;
 const REACH: f32 = 72.0;
 const MAYBE: f32 = 0.55;
-/// The box of light on an icon of the tray or a sign, from the top of the bar.
-const BOX: (f32, f32) = (22.0, 9.0);
+/// The box of light on an icon of the tray or a sign, half way down the bar.
+const BOX: f32 = 22.0;
 
 /// The orb: where the middle of the ball is on its button, and half of it across.
 const ORB: (f32, f32, f32) = (27.0, 20.0, 18.0);
-/// Its flag, in a square of 24 with its corner at `FLAG` on the button: four panes in the wind.
-const FLAG: (f32, f32) = (15.6, 7.9);
+/// Vista's is bigger than its bar and stands out of it: so far, with its light.
+const BIG: (f32, f32, f32) = (30.0, 18.0, 21.0);
+const OUT: f32 = 6.0;
+/// Its flag, in a square of 24 with its corner so far from the ball's middle: four panes in the wind.
+const FLAG: (f32, f32) = (-11.4, -12.1);
 const PANES: [(&str, Color, Color); 4] = [
     ("M3.6 2.6C6.3 1.2 9.2 1.2 12 2.6L10.4 10.6C7.6 9.2 4.7 9.2 2 10.6Z", ink(255, 0xD9502A), ink(255, 0xF2A33A)),
     ("M13.5 3.4C16.3 4.8 19.2 4.8 22 3.4L20.4 11.4C17.6 12.8 14.7 12.8 11.9 11.4Z", ink(255, 0x5DA445), ink(255, 0xBBD86E)),
@@ -85,29 +90,44 @@ pub(super) struct Aero {
     /// The one of `glows` that is on, for the light to go where the pointer does; and where that is on the bar.
     lit: bool,
     at: f32,
-    /// The dark of the right end: where it begins, and the rest of it.
-    ends: [Plate; 2],
-    strip: Plate,
-    _still: [Plate; 4],
+    /// What holds it where it is bigger than the bar, in px of that: where its middle is and half of it across.
+    ball: Option<(Glass, (f32, f32, f32))>,
+    hangs: bool,
+    /// Only 7's: the dark of the right end, where it begins and the rest of it; and the strip's light.
+    ends: Option<[Plate; 2]>,
+    strip: Option<Plate>,
+    _still: Vec<Plate>,
 }
 
-/// The orb on its button; `lit` it has more light, `down` less.
-fn orb(dc: &Context, scale: f32, lit: bool, down: bool) -> Result<()> {
-    let (x, y, r) = (ORB.0 * scale, ORB.1 * scale, ORB.2 * scale);
+/// The orb with its middle there, `r` px from it to its edge; `lit` it has more light, `down` less. `vista`: in a black ring, and darker.
+fn orb(dc: &Context, (x, y, r): (f32, f32, f32), vista: bool, lit: bool, down: bool) -> Result<()> {
+    // (Drawn as big as Windows 7's.)
+    let scale = r / ORB.2;
     let round = |r: f32| Shape { x: x - r, y: y - r, w: 2.0 * r, h: 2.0 * r, r };
     if lit {
         ball(dc, round(r + 2.0 * scale), (0.5, 0.5), &[(0.0, ink(255, 0x9FE4FF)), (0.86, ink(200, 0x9FE4FF)), (1.0, ink(0, 0x9FE4FF))])?;
     }
     // A ring of light, a dark one, and the ball: grey glass over deep blue, with a hard edge between.
-    fill(dc, round(r + 0.6 * scale), ink(110, 0xD6E6F2))?;
-    fill(dc, round(r - 0.4 * scale), ink(255, 0x0A4470))?;
-    let ball_at = round(r - 1.4 * scale);
-    shaded(dc, ball_at, &[(0.0, ink(255, 0xD3E3EE)), (0.2, ink(255, 0x9FB6C6)), (0.44, ink(255, 0x44708D)), (0.47, ink(255, 0x03436F)), (0.75, ink(255, 0x04517F)), (1.0, ink(255, 0x0A78AE))])?;
+    if vista {
+        fill(dc, round(r + 0.4 * scale), ink(120, 0x05080C))?;
+        fill(dc, round(r - 0.2 * scale), ink(255, 0x0B1218))?;
+    } else {
+        fill(dc, round(r + 0.6 * scale), ink(110, 0xD6E6F2))?;
+        fill(dc, round(r - 0.4 * scale), ink(255, 0x0A4470))?;
+    }
+    let ball_at = round(r - if vista { 1.9 } else { 1.4 } * scale);
+    let glass = if vista {
+        [(0.0, ink(255, 0xEFF5F8)), (0.16, ink(255, 0xB4C2CC)), (0.43, ink(255, 0x6F8896)), (0.45, ink(255, 0x0A3856)), (0.75, ink(255, 0x064E78)), (1.0, ink(255, 0x0A8CC0))]
+    } else {
+        [(0.0, ink(255, 0xD3E3EE)), (0.2, ink(255, 0x9FB6C6)), (0.44, ink(255, 0x44708D)), (0.47, ink(255, 0x03436F)), (0.75, ink(255, 0x04517F)), (1.0, ink(255, 0x0A78AE))]
+    };
+    shaded(dc, ball_at, &glass)?;
     ball(dc, ball_at, (0.5, 1.0), &[(0.0, ink(255, 0x05EEFF)), (0.22, ink(235, 0x0AC4EE)), (0.5, ink(120, 0x0B86BC)), (0.8, ink(0, 0x0B86BC))])?;
     if lit {
-        ball(dc, ball_at, (0.5, 0.5), &[(0.0, ink(190, 0xE8FBFF)), (0.6, ink(120, 0x9FE6FF)), (1.0, ink(70, 0x9FE6FF))])?;
+        let [much, some, little] = if vista { [120, 84, 60] } else { [190, 120, 70] };
+        ball(dc, ball_at, (0.5, 0.5), &[(0.0, ink(much, 0xE8FBFF)), (0.6, ink(some, 0x9FE6FF)), (1.0, ink(little, 0x9FE6FF))])?;
     }
-    let (fx, fy) = (FLAG.0 * scale, FLAG.1 * scale);
+    let (fx, fy) = (x + FLAG.0 * scale, y + (FLAG.1 - if vista { 2.4 } else { 0.0 }) * scale);
     for (path, dark, light) in PANES {
         // (A dark line around, and a lighter pane in a darker one: the light of a gradient, with no brush for each.)
         logo(dc, path, (fx - 0.5 * scale, fy - 0.5 * scale), 25.0 * scale, ink(110, 0x05223A))?;
@@ -140,24 +160,45 @@ pub(super) fn flag(on: &Surface, scale: f32, some: bool) -> Result<()> {
 
 impl Aero {
     /// On that ground, `wide` x `high` px, under all that comes on it later. The lights come over the frames.
-    pub fn new(painter: &Painter, ground: &Glass, (wide, high): (f32, f32), scale: f32, hangs: bool) -> Result<Aero> {
+    pub fn new(engine: &Engine, painter: &Painter, screen: &Screen, ground: &Glass, skin: &Skin, (wide, high): (f32, f32)) -> Result<Aero> {
+        let (scale, hangs, vista) = (screen.scale, screen.edge == Edge::Top, skin.titled());
         let px = |v: f32| (v * scale).round();
         let hold = |plate: Plate| -> Result<Plate> {
             ground.hold(plate.visual())?;
             Ok(plate)
         };
         let coated = |x: f32, w: f32, coat| Plate::new(painter, Shape { x, y: 0.0, w, h: high, r: 0.0 }, CLEAR)?.coated(coat);
-        let left = hold(coated(0.0, px(LEFT), &END)?)?;
-        let ends = [hold(coated(wide - px(RIGHT), px(RIGHT), &BEGIN)?)?, hold(Plate::new(painter, Shape { x: wide, y: 0.0, w: 0.0, h: high, r: 0.0 }, DARK)?)?];
+        let mut still = Vec::new();
+        let ends = if vista { None } else {
+            still.push(hold(coated(0.0, px(LEFT), &END)?)?);
+            Some([hold(coated(wide - px(RIGHT), px(RIGHT), &BEGIN)?)?, hold(Plate::new(painter, Shape { x: wide, y: 0.0, w: 0.0, h: high, r: 0.0 }, DARK)?)?])
+        };
         // (The side of the bar that is away from the edge of the screen.)
-        let edge = |n: usize| hold(Plate::new(painter, Shape { x: 0.0, y: if hangs { high - 1.0 - n as f32 } else { n as f32 }, w: wide, h: 1.0, r: 0.0 }, EDGE[n])?);
-        let still = [left, edge(0)?, edge(1)?, hold(coated(wide - px(15.0), px(15.0), &STRIP)?)?];
-        let inside = Shape { x: wide - px(15.0) + 1.0, y: 1.0, w: px(15.0) - 2.0, h: high - 2.0, r: 0.0 };
-        let strip = hold(Plate::new(painter, inside, CLEAR)?.coated(&STRIP_HOT)?.hidden()?)?;
+        for (n, tint) in (if vista { EDGE_VISTA } else { EDGE }).into_iter().enumerate() {
+            still.push(hold(Plate::new(painter, Shape { x: 0.0, y: if hangs { high - 1.0 - n as f32 } else { n as f32 }, w: wide, h: 1.0, r: 0.0 }, tint)?)?);
+        }
+        let strip = if vista { None } else {
+            still.push(hold(coated(wide - px(15.0), px(15.0), &STRIP)?)?);
+            let inside = Shape { x: wide - px(15.0) + 1.0, y: 1.0, w: px(15.0) - 2.0, h: high - 2.0, r: 0.0 };
+            Some(hold(Plate::new(painter, inside, CLEAR)?.coated(&STRIP_HOT)?.hidden()?)?)
+        };
+        // (Seen from the bar: one at the top has it standing out of its foot.)
+        let ball = if vista { Some((BIG.0 * scale, if hangs { high - BIG.1 * scale } else { BIG.1 * scale }, BIG.2 * scale)) } else { None };
+        let ball = ball.map(|at| Ok::<_, windows::core::Error>((Glass::bare(engine, screen, screen.turn(Shape { x: 0.0, y: screen.deep() + px(8.0), w: 2.0 * px(BIG.0), h: high + px(OUT), r: 0.0 }))?, at))).transpose()?;
         let made = |lit: bool, down: bool| -> Result<Surface> {
-            let on = Surface::new(painter, px(54.0) as u32, high as u32)?;
-            on.paint(|dc| orb(dc, scale, lit, down))?;
-            ground.hold(on.visual())?;
+            let (on, at) = match &ball {
+                Some((holder, (x, y, r))) => {
+                    let on = Surface::new(painter, 2 * px(BIG.0) as u32, (high + px(OUT)) as u32)?;
+                    holder.hold(on.visual())?;
+                    (on, (*x, if hangs { *y } else { y + px(OUT) }, *r))
+                }
+                None => {
+                    let on = Surface::new(painter, px(54.0) as u32, high as u32)?;
+                    ground.hold(on.visual())?;
+                    (on, (ORB.0 * scale, ORB.1 * scale, ORB.2 * scale))
+                }
+            };
+            on.paint(|dc| orb(dc, at, vista, lit, down))?;
             if lit || down {
                 on.visual().SetOpacity(0.0)?;
             }
@@ -166,7 +207,7 @@ impl Aero {
         let orb = [made(false, false)?, made(true, false)?, made(false, true)?];
         // (Inside of the frame's dark line, as all that comes over it.)
         let glow = || Glow::new(painter, (px(60.0) - 2.0, high - 2.0), px(ROUND) - 1.0, 2.0 * px(REACH));
-        Ok(Aero { orb, glows: [glow()?, glow()?, glow()?], turn: 0, lit: false, at: 0.0, ends, strip, _still: still })
+        Ok(Aero { orb, ball, hangs, glows: [glow()?, glow()?, glow()?], turn: 0, lit: false, at: 0.0, ends, strip, _still: still })
     }
 
     /// What is lit under the pointer, over the frames of the apps.
@@ -174,12 +215,35 @@ impl Aero {
         self.glows.iter()
     }
 
-    /// The right end is dark from a little before the first thing there.
-    pub fn lay(&self, row: &Places) -> Result<()> {
-        let [begin, rest] = &self.ends;
+    /// The bar is there: an orb bigger than it goes along; and the right end is dark from a little before the first thing there.
+    pub fn lay(&self, row: &Places, bar: Shape) -> Result<()> {
+        if let Some((ball, _)) = &self.ball {
+            let out = ball.to().h - bar.h;
+            ball.go(Shape { x: bar.x, y: if self.hangs { bar.y } else { bar.y - out }, ..ball.to() })?;
+        }
+        let Some([begin, rest]) = &self.ends else { return Ok(()) };
         let (x, w, h) = (row.tray.x, begin.to().w, begin.to().h);
         begin.go(Shape { x: x - w, ..begin.to() })?;
         rest.go(Shape { x, y: 0.0, w: row.strip.end() - x, h, r: 0.0 })
+    }
+
+    /// Whether that point of the bar's is on what of the orb is out of it.
+    pub fn out(&self, x: f32, y: f32) -> bool {
+        self.ball.as_ref().is_some_and(|(ball, at)| (y < 0.0 || y >= ball.to().h - (OUT / BIG.0 * at.0).round()) && (x - at.0).hypot(y - at.1) <= at.2)
+    }
+
+    /// And a box with that, on a bar that is there.
+    pub fn beyond(&self, bar: Shape) -> Option<Shape> {
+        let (_, (x, y, r)) = self.ball.as_ref()?;
+        let far = if self.hangs { y + r - bar.h } else { r - y }.max(0.0);
+        // (As wide as the ball is where the bar ends.)
+        let half = (r * r - (r - far) * (r - far)).max(0.0).sqrt();
+        Some(Shape { x: bar.x + x - half, y: if self.hangs { bar.y + bar.h } else { bar.y - far }, w: 2.0 * half, h: far, r: 0.0 })
+    }
+
+    /// An orb bigger than the bar is over what came after it: the Start menu's foot.
+    pub fn raise(&self) -> Result<()> {
+        self.ball.as_ref().map_or(Ok(()), |(ball, _)| ball.raise())
     }
 
     /// The orb with the pointer on it, or pressed, or with its menu out.
@@ -189,22 +253,34 @@ impl Aero {
     }
 
     pub fn desktop(&self, much: f32) -> Result<()> {
-        self.strip.show(much, LIT)
+        self.strip.as_ref().map_or(Ok(()), |strip| strip.show(much, LIT))
     }
 }
 
-impl Flat {
+impl Bar {
     /// The box of light of a thing, on a stretch of the bar: around the icon or the sign, or along the words.
-    pub(super) fn boxed(at: Shape, on: Hit, scale: f32) -> Shape {
-        let px = |v: f32| (v * scale).round();
+    pub(super) fn boxed(&self, at: Shape, on: Hit) -> Shape {
+        let px = |v: f32| self.px(v);
+        let small = match on {
+            Hit::Tray(_) | Hit::Arrow | Hit::Sign(_) | Hit::Notes | Hit::Switch => true,
+            Hit::Desktop => self.titled(),
+            Hit::App(n) => self.titled() && self.shown.get(n).is_some_and(|app| app.1.count == 0),
+            _ => false,
+        };
         match on {
-            Hit::Tray(_) | Hit::Arrow | Hit::Sign(_) | Hit::Notes => Shape { x: at.x + ((at.w - px(BOX.0)) / 2.0).round(), y: px(BOX.1), w: px(BOX.0), h: px(BOX.0), r: px(ROUND) },
+            _ if small => {
+                let side = px(BOX).min(at.w);
+                // (Vista's arrow has a round one.)
+                let (side, r) = if on == Hit::Arrow && self.titled() { (px(18.0), px(9.0)) } else { (side, px(ROUND)) };
+                Shape { x: at.x + ((at.w - side) / 2.0).round(), y: ((at.h - side) / 2.0).round(), w: side, h: side, r }
+            }
             Hit::Turn(_) => at,
             Hit::App(_) => Shape { r: px(ROUND), ..at },
             _ => Shape { y: px(4.0), h: at.h - 2.0 * px(4.0), r: px(ROUND), ..at },
         }
     }
 }
+
 
 /// What lies in a frame, not on its line.
 fn inside(at: Shape) -> Shape {
@@ -214,6 +290,10 @@ fn inside(at: Shape) -> Shape {
 impl Bar {
     /// The pointer is there: the light that is on goes along.
     pub(super) fn trail(&mut self, x: f32) -> Result<()> {
+        // (Vista's stays where it is.)
+        if self.titled() {
+            return Ok(());
+        }
         let left = match self.flat.as_ref().and_then(|f| f.lit.0) {
             Some(Hit::App(n)) => self.tile_at(n),
             _ => 0.0,
@@ -225,10 +305,13 @@ impl Bar {
 
     /// The pointer went from one thing of the bar to another (or off it), or the button went down or came up there.
     pub(super) fn light_up(&mut self, was: Option<Hit>, on: Option<Hit>, down: bool) -> Result<()> {
+        let vista = self.titled();
         let spot = match on {
+            Some(Hit::App(n)) if vista && self.shown.get(n).is_none_or(|app| app.1.count == 0) => None,
             Some(Hit::App(n)) if was != on => Some((self.tile_to(n), n)),
             _ => None,
         };
+        let inner = self.titled_inner();
         let Some(f) = &mut self.flat else { return Ok(()) };
         let out = f.from == Some(Hit::Start);
         let Some(a) = &mut f.aero else { return Ok(()) };
@@ -242,7 +325,12 @@ impl Bar {
                 a.lit = true;
                 let light = &a.glows[a.turn];
                 light.raise()?;
-                light.put((at.0 + 1.0, at.1 + 1.0), a.at - at.0, Color { A: 255, R: hue[0], G: hue[1], B: hue[2] })?;
+                if vista {
+                    light.fit((inner.w, inner.h), inner.w)?;
+                    light.put((at.0 + inner.x, at.1 + inner.y), inner.w / 2.0, titles::BLUE)?;
+                } else {
+                    light.put((at.0 + 1.0, at.1 + 1.0), a.at - at.0, Color { A: 255, R: hue[0], G: hue[1], B: hue[2] })?;
+                }
                 light.show(1.0, FAST)?;
             }
         }

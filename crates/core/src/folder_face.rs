@@ -21,7 +21,7 @@ const EMPTY: f32 = 60.0;
 pub fn round(look: Look) -> f32 {
     match look {
         Look::Windows10 | Look::Windows81 => 0.0,
-        Look::Windows7 => 2.0 / 24.0,
+        Look::Windows7 | Look::WindowsVista => 2.0 / 24.0,
         _ => ROUND,
     }
 }

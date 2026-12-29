@@ -9,6 +9,7 @@
 use super::*;
 use lumbak_compose::{Roll, View};
 use lumbak_core::flat::{self as places, Span};
+use lumbak_core::titles::Lane;
 
 /// How long from one row to another, ms: another notch before that takes it on from where it is.
 const TURN: i64 = 200;
@@ -27,17 +28,20 @@ pub(super) struct Rows {
     signs: [Surface; 2],
     seen: [f32; 2],
     x: f32,
-    /// How many apps there are to be, how many go in a row as they are placed now, and the row that shows.
+    /// How many apps there are to be, and of them the small icons there are first where each window has a button; how many go in a row as they are placed now, and the row that shows.
     apps: usize,
+    quick: usize,
     each: usize,
-    sight: usize,
+    pub sight: usize,
+    /// Where each is along its row.
+    pub lane: Lane,
     /// What a wheel of small steps has turned towards the next notch.
     part: f32,
 }
 
 impl Rows {
     /// On that ground, over what is on it until now.
-    pub fn new(painter: &Painter, ground: &Glass, (long, high): (f32, f32), scale: f32, edge: Edge) -> Result<Rows> {
+    pub fn new(painter: &Painter, ground: &Glass, (long, high): (f32, f32), lane: Lane, scale: f32, edge: Edge) -> Result<Rows> {
         let (wide, tall) = edge.pair((long, high));
         let view = View::new(painter, wide, tall)?;
         ground.hold(view.visual())?;
@@ -53,7 +57,7 @@ impl Rows {
             Ok(sign)
         };
         let strip = || if edge.stands() { view.roll_aside() } else { view.roll() };
-        Ok(Rows { strips: [strip()?, strip()?], _view: view, signs: [sign(0)?, sign(1)?], seen: [0.0; 2], x: 0.0, apps: 0, each: 1, sight: 0, part: 0.0 })
+        Ok(Rows { strips: [strip()?, strip()?], _view: view, signs: [sign(0)?, sign(1)?], seen: [0.0; 2], x: 0.0, apps: 0, quick: 0, each: 1, sight: 0, lane, part: 0.0 })
     }
 
     /// Whether that row, the one before the one in sight or the next, is there.
@@ -61,8 +65,8 @@ impl Rows {
         if next { (self.sight + 1) * self.each < self.apps } else { self.sight > 0 }
     }
 
-    pub fn apps(&self) -> usize {
-        self.apps
+    pub fn apps(&self) -> (usize, usize) {
+        (self.apps, self.quick)
     }
 
     /// Hold a mark; under every tile.
@@ -142,9 +146,11 @@ impl Bar {
     }
 
     /// There are to be so many apps: those there are now take the places they have among so many.
-    pub(super) fn room_for(&mut self, apps: usize) -> Result<()> {
+    pub(super) fn room_for(&mut self, apps: &[(String, Marks)]) -> Result<()> {
+        let titled = self.titled();
         if let Some(f) = &mut self.flat {
-            f.rows.apps = apps;
+            f.rows.apps = apps.len();
+            f.rows.quick = if titled { apps.iter().take_while(|app| app.1.count == 0).count() } else { 0 };
         }
         self.lay_rows()
     }
@@ -153,12 +159,15 @@ impl Bar {
     /// are there or not.
     pub(super) fn lay_rows(&mut self) -> Result<()> {
         let Some(f) = &self.flat else { return Ok(()) };
-        let (row, was) = (self.row(f), f.rows.each);
+        let (row, was) = (self.row(f), f.rows.lane);
+        if f.skin.titled() {
+            titles::room(self.screen.input(), row.room, self.screen.scale);
+        }
         let Some(f) = &mut self.flat else { return Ok(()) };
         // (The row that has what was first in sight.)
-        f.rows.sight = (f.rows.sight * was / row.each).min(row.rows - 1);
-        f.rows.each = row.each;
-        if was != row.each {
+        f.rows.sight = (f.rows.sight * f.rows.each / row.each).min(row.rows - 1);
+        (f.rows.each, f.rows.lane) = (row.each, row.lane);
+        if was != row.lane {
             self.resettle(was)?;
         }
         // The names over an app go with it, and what is lit is what is under the pointer now.
@@ -197,18 +206,18 @@ impl Bar {
         Ok(())
     }
 
-    /// Another number of apps goes in a row than `was`: each goes to its place, with its marks.
-    fn resettle(&mut self, was: usize) -> Result<()> {
+    /// The apps are in other places of their rows than `was`, or their buttons are as wide as they were not: each goes to its place, with its marks.
+    fn resettle(&mut self, was: Lane) -> Result<()> {
         let (carried, down) = (self.carried(), self.px(self.high()));
-        let (first, step) = (self.px(self.first()), self.step());
         let edge = self.screen.edge;
-        let before = move |n: usize| edge.pair((first + step * (n % was) as f32, (n / was) as f32 * down));
+        let before = move |n: usize| edge.pair((was.at(n).x, (n / was.each) as f32 * down));
+        let wider = self.flat.as_ref().is_some_and(|f| f.rows.lane.button != was.button);
         let mut gone: Vec<Surface> = Vec::new();
         for (n, tile) in self.tiles.iter().enumerate().filter(|(n, _)| Some(*n) != carried && before(*n) != self.tile_to(*n)) {
             gone.extend(self.reseat_tile(tile, before(n), self.tile_to(n))?);
         }
         let mut old = Vec::new();
-        for n in (0..self.marks.len()).filter(|n| before(*n) != self.tile_to(*n)).collect::<Vec<_>>() {
+        for n in (0..self.marks.len()).filter(|n| wider || before(*n) != self.tile_to(*n)).collect::<Vec<_>>() {
             let by = self.pair(self.tile_to(n)).1 - self.pair(before(n)).1;
             if by != 0.0 && let Some(f) = &self.flat {
                 let (dx, dy) = self.pair((0.0, by));
@@ -260,6 +269,8 @@ impl Bar {
 
     /// And how many apps fit in one row, with no arrows.
     pub(super) fn one_row(&self, f: &super::flat::Flat) -> usize {
-        f.skin.sizes.row(places::Parts { apps: 0, ..self.parts(f) }).each
+        let (_, quick) = f.rows.apps();
+        let row = f.skin.sizes.row(places::Parts { apps: 0, ..self.parts(f) });
+        if f.skin.titled() { quick + f.skin.sizes.fits(row.room, quick, self.screen.scale) } else { row.each }
     }
 }

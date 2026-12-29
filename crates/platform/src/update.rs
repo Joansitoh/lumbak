@@ -101,17 +101,17 @@ const LIST_MOST: usize = 2 << 20;
 /// Six times what the program may weigh.
 const FILE_MOST: usize = 32 << 20;
 
-/// What the channel at `base` has for `who`. `get` brings what is at an address, of so many bytes at most; a
-/// file already there at `had` is not brought again if it is the one.
-pub fn find(who: &Asker, base: &str, had: &Path, get: impl Fn(&str, usize) -> Result<Vec<u8>, Trouble>) -> Result<Found, Trouble> {
+/// What the channel at `base` has for `who`. `get` brings what is at an address, of so many bytes at most, and is told the version if
+/// it is its file; one already there at `had` is not brought again if it is the one.
+pub fn find(who: &Asker, base: &str, had: &Path, get: impl Fn(&str, usize, Option<Version>) -> Result<Vec<u8>, Trouble>) -> Result<Found, Trouble> {
     // With no key `base` is GitHub's list of our releases, which tells each file's hash; with one, where our signed feeds are.
     let (feed, text) = if who.key.is_empty() {
-        let list = String::from_utf8(get(base, LIST_MOST)?).map_err(|_| Trouble::Feed)?;
+        let list = String::from_utf8(get(base, LIST_MOST, None)?).map_err(|_| Trouble::Feed)?;
         let Some(feed) = listed(&list, who.from, who.channel).ok_or(Trouble::Feed)? else { return Ok(Found::Nothing) };
         let text = feed.written();
         (feed, text)
     } else {
-        let text = String::from_utf8(get(&format!("{base}/{}.toml", who.channel.name()), FEED_MOST)?).map_err(|_| Trouble::Feed)?;
+        let text = String::from_utf8(get(&format!("{base}/{}.toml", who.channel.name()), FEED_MOST, None)?).map_err(|_| Trouble::Feed)?;
         (Feed::parse(&text).ok_or(Trouble::Feed)?, text)
     };
     match decide(who.mine, &feed, who.channel, who.tried, who.by_hand) {
@@ -121,21 +121,23 @@ pub fn find(who: &Asker, base: &str, had: &Path, get: impl Fn(&str, usize) -> Re
             let good = |file: &Vec<u8>| verify(file, &feed, who.key);
             let file = match fs::read(had).ok().filter(good) {
                 Some(file) => file,
-                None => Some(get(&feed.url, FILE_MOST)?).filter(good).ok_or(Trouble::File)?,
+                None => Some(get(&feed.url, FILE_MOST, Some(feed.version))?).filter(good).ok_or(Trouble::File)?,
             };
             Ok(Found::New(feed.version, text, file))
         }
     }
 }
 
-/// What is at `url`, all of it: `most` bytes at most, and no longer than `within`.
-pub fn fetch(url: &str, most: usize, within: Duration) -> Result<Vec<u8>, Trouble> {
-    http::get(url, &[], most, within).map_err(|fail| match fail {
-        http::Fail::Wrong => Trouble::Feed,
-        http::Fail::Unreachable => Trouble::Unreachable,
-        http::Fail::Answer(status) => Trouble::Answer(status),
-        http::Fail::TooBig => Trouble::File,
-    })
+/// What is at `url`, all of it: `most` bytes at most, and no longer than `within`. `came` hears how many there are so far, and of how
+/// many, if that is known.
+pub fn fetch(url: &str, most: usize, within: Duration, came: &dyn Fn(usize, Option<usize>)) -> Result<Vec<u8>, Trouble> {
+    match http::told("GET", url, &[], None, (most, within), came) {
+        Ok((200, all)) => Ok(all.bare()),
+        Ok((status, _)) | Err(http::Fail::Answer(status)) => Err(Trouble::Answer(status)),
+        Err(http::Fail::Wrong) => Err(Trouble::Feed),
+        Err(http::Fail::Unreachable) => Err(Trouble::Unreachable),
+        Err(http::Fail::TooBig) => Err(Trouble::File),
+    }
 }
 
 // ---- Keeping it until it is put in place
@@ -417,11 +419,11 @@ mod tests {
         let who = Asker { mine: Version::parse("1.0.0").unwrap(), key: "", from, channel: Channel::Stable, tried: "", by_hand: false };
         let found = |url: &str| {
             let list = list(url);
-            find(&who, "https://list", Path::new("nothing.new"), |at, _| if at == "https://list" { Ok(list.clone().into_bytes()) } else { Ok(file.clone()) })
+            find(&who, "https://list", Path::new("nothing.new"), |at, _, _| if at == "https://list" { Ok(list.clone().into_bytes()) } else { Ok(file.clone()) })
         };
         assert!(matches!(found(&format!("{from}v1.2.3/lumbak_1.2.3_x64-setup.exe")), Ok(Found::New(version, _, _)) if version.to_string() == "1.2.3"));
         assert!(matches!(found("https://elsewhere/v1.2.3/lumbak_1.2.3_x64-setup.exe"), Ok(Found::Nothing)));
-        assert!(matches!(find(&who, "https://list", Path::new("nothing.new"), |_, _| Ok(b"{}".to_vec())), Err(Trouble::Feed)));
+        assert!(matches!(find(&who, "https://list", Path::new("nothing.new"), |_, _, _| Ok(b"{}".to_vec())), Err(Trouble::Feed)));
     }
 
     #[test]
@@ -442,9 +444,10 @@ mod tests {
     fn a_new_one_is_found_and_waits() {
         let (pair, file, temp) = (Pair::new(), file("1.2.3"), Temp::new("found"));
         let (feed, files, who) = (text(&pair.feed("1.2.3", &file)), temp.files(), who(&pair.1, Channel::Stable));
-        let get = |url: &str, _: usize| match url {
+        let get = |url: &str, _: usize, of: Option<Version>| match url {
             "https://base/stable.toml" => Ok(feed.clone().into_bytes()),
-            "https://nowhere.invalid/lumbak.exe" => Ok(file.clone()),
+            // (Whoever fetches it knows of which version it is, to say so.)
+            "https://nowhere.invalid/lumbak.exe" if of == Version::parse("1.2.3") => Ok(file.clone()),
             _ => Err(Trouble::Answer(404)),
         };
         let Ok(Found::New(version, text, bytes)) = find(&who, "https://base", &files.new, get) else { panic!("not found") };
@@ -453,7 +456,7 @@ mod tests {
         files.keep(&text, &bytes).unwrap();
         assert_eq!(files.waiting(&who), Some(version));
         // There already: only the feed is asked for.
-        let only_feed = |url: &str, most: usize| if url.ends_with(".toml") { get(url, most) } else { panic!("fetched again") };
+        let only_feed = |url: &str, most: usize, of: Option<Version>| if url.ends_with(".toml") { get(url, most, of) } else { panic!("fetched again") };
         assert!(matches!(find(&who, "https://base", &files.new, only_feed), Ok(Found::New(..))));
         // Touched while it waited.
         fs::write(&files.new, b"something else").unwrap();
@@ -464,7 +467,7 @@ mod tests {
     fn what_is_not_as_signed_is_not_found() {
         let (pair, file, temp) = (Pair::new(), file("1.2.3"), Temp::new("bad"));
         let feed = text(&pair.feed("1.2.3", &file));
-        let get = |url: &str, _: usize| Ok(if url.ends_with(".toml") { feed.clone().into_bytes() } else { b"something else".to_vec() });
+        let get = |url: &str, _: usize, _: Option<Version>| Ok(if url.ends_with(".toml") { feed.clone().into_bytes() } else { b"something else".to_vec() });
         assert_eq!(find(&who(&pair.1, Channel::Stable), "https://base", &temp.files().new, get).err(), Some(Trouble::File));
     }
 

@@ -52,6 +52,8 @@ pub enum Act {
     Unpin,
     /// Start the app: another window of it, or the first.
     New,
+    /// To that window, of those that are in one button.
+    Window(isize),
     Minimize,
     Close,
     /// Cut its processes, with nothing asked of them: what was not saved is lost.
@@ -70,6 +72,8 @@ pub enum Act {
     /// The bar's parts can't be dragged, or can again.
     Lock,
     Settings,
+    /// The new version of lumbak that waits takes the place of this one.
+    Update,
     /// Open Windows' Task Manager.
     Tasks,
     Quit,
@@ -117,6 +121,8 @@ pub struct About<'a> {
 pub enum Of<'a> {
     /// An app or a folder, and whether it is pinned.
     App(&'a Button, bool),
+    /// The windows that are in one button of Windows Vista's bar.
+    Windows(&'a Button),
     Widget(Widget),
     /// A thing of the Start menu.
     Thing(offers::Thing),
@@ -137,7 +143,9 @@ impl About<'_> {
 fn groups(of: Option<Of>, locked: bool, end: bool) -> Vec<Vec<Item>> {
     let item = |act, sign, name: &str, able| Item { act, sign, name: name.to_string().into(), able };
     let Some(of) = of else {
-        return vec![vec![
+        // (Over the rest, and only while one waits: the looks of Windows have no other sign of it on the bar.)
+        let new = crate::update::waits().filter(|(_, placing)| !placing).map(|(version, _)| vec![item(Act::Update, "\u{E896}", &crate::update::to_menu(version), true)]);
+        return new.into_iter().chain([vec![
             // (What it does, with its padlock: closed, or open.)
             item(Act::Lock, if locked { "\u{E785}" } else { "\u{E72E}" }, if locked { crate::say("Unlock the taskbar", "Desbloquear la barra de tareas") } else { crate::say("Lock the taskbar", "Bloquear la barra de tareas") }, true),
             item(Act::Settings, "\u{E713}", crate::say("Settings", "Ajustes"), true),
@@ -145,10 +153,11 @@ fn groups(of: Option<Of>, locked: bool, end: bool) -> Vec<Vec<Item>> {
             item(Act::Tasks, "\u{E9D9}", crate::say("Task Manager", "Administrador de tareas"), true),
         ], vec![
             item(Act::Quit, "\u{F3B1}", crate::say("Quit lumbak", "Salir de lumbak"), true),
-        ]];
+        ]]).collect();
     };
     let (b, pinned) = match of {
         Of::App(b, pinned) => (b, pinned),
+        Of::Windows(b) => return vec![b.windows.iter().map(|w| Item { act: Act::Window(w.hwnd), sign: "", name: (&w.title[..]).into(), able: true }).collect()],
         Of::Widget(widget) => return vec![
             vec![item(Act::Configure(widget), "\u{E713}", crate::say("Configure…", "Configurar…"), true)],
             vec![item(Act::Hide(widget), "\u{ED1A}", crate::say("Hide", "Ocultar"), true)],
@@ -408,6 +417,8 @@ impl Bar {
         let (along, deep) = self.screen.point((x, y));
         let along = about.filter(|a| matches!(a.of, Of::App(..))).map_or(along, |a| self.middle(a.on));
         let (long, high) = self.pair((w, h));
+        // (A list of windows begins where their button does.)
+        let along = about.filter(|a| matches!(a.of, Of::Windows(_))).and_then(|a| self.span(a.on)).map_or(along, |at| at.x + long / 2.0);
         let corner = place((long, high), (along, deep), self.screen.lay(apps).y - self.above(), (self.screen.long(), self.screen.deep()), if self.aero() { px(AIR) } else { self.round(AIR) });
         let at = self.screen.turn(Shape { x: corner.0, y: corner.1, w: long, h: high, r: round });
         let from = if self.flat() { self.low(at, flat::UP_LITTLE) } else { self.screen.turn(Shape { x: along - px(SLOT / 2.0), y: deep - px(12.0), w: px(SLOT), h: px(24.0), r: px(12.0) }) };
@@ -524,6 +535,14 @@ mod tests {
         assert_eq!(acts(None), [Act::Lock, Act::Settings, Act::Tasks, Act::Quit]);
         let tick = |locked| groups(None, locked, true)[0][0].sign;
         assert_eq!([tick(false), tick(true)], ["\u{E72E}", "\u{E785}"]);
+    }
+
+    #[test]
+    fn a_new_version_that_waits_is_over_the_rest_of_the_bars_menu() {
+        crate::update::says(crate::update::Said::Ready);
+        assert_eq!(acts(None), [Act::Update, Act::Lock, Act::Settings, Act::Tasks, Act::Quit]);
+        crate::update::says(crate::update::Said::Placing);
+        assert_eq!(acts(None)[0], Act::Lock);
     }
 
     #[test]

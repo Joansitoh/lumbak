@@ -19,8 +19,9 @@ use lumbak_core::field::Field;
 use lumbak_core::folders::{self, HOLD};
 use lumbak_core::settings::Part;
 
-/// The plate of its face, as high as an app's icon ends.
+/// The plate of its face, as high as an app's icon ends; and with small icons.
 const PLATE: f32 = 24.0;
+const PLATE_SMALL: f32 = 18.0;
 /// (In the islands: on a higher bar, as much further as its middle is.)
 const TOP: f32 = 4.0;
 const TOP_STANDING: f32 = 8.0;
@@ -170,16 +171,21 @@ impl Bar {
         self.letter.draw(dc, &initial, at.0 + (side - w) / 2.0, at.1 + (side - th) / 2.0, f32::MAX)
     }
 
+    fn plated(&self) -> f32 {
+        if self.titled() { PLATE_SMALL } else { PLATE }
+    }
+
     /// Where the plate of a folder's face is in its tile: as far from the marks as an app's icon.
     fn plate(&self) -> (f32, f32) {
-        let (along, plate) = (((self.px(self.button()) - self.px(PLATE)) / 2.0).round(), self.px(PLATE));
+        let plate = self.px(self.plated());
+        let along = ((self.px(self.tile_wide()) - plate) / 2.0).round();
         let at = self.stood(Shape { x: along, y: self.px(if self.stands() { TOP_STANDING } else { TOP + (self.high() - HEIGHT) / 2.0 }), w: plate, h: plate, r: 0.0 });
         (at.x, at.y)
     }
 
     /// The place of the button in `n`, as a drop on the pill: an open folder comes out of it.
     fn folder_box(&self, n: usize) -> Shape {
-        let (apps, side) = (self.shapes()[Part::Apps as usize], self.px(PLATE));
+        let (apps, side) = (self.shapes()[Part::Apps as usize], self.px(self.plated()));
         let across = self.pair((apps.x, apps.y)).1 + self.pair(self.plate()).1;
         let (x, y) = self.pair(((self.middle(Hit::App(n)) - side / 2.0).round(), across));
         Shape { x, y, w: side, h: side, r: self.round(7.0) }
@@ -280,7 +286,7 @@ impl Bar {
         let mark = Plate::new(painter, at, self.cell_colour(false))?.hidden()?;
         match self.skin().map(|s| s.under) {
             Some(Under::Sheets) => mark.edge(self.px(1.0), marks81::OPEN[0])?,
-            Some(Under::Frames) => mark.edge(self.px(1.0), CHOSEN_7[1])?,
+            Some(Under::Frames | Under::Titles) => mark.edge(self.px(1.0), CHOSEN_7[1])?,
             _ => {}
         }
         Ok(mark)
@@ -290,7 +296,7 @@ impl Bar {
     fn cell_colour(&self, asks: bool) -> Color {
         match self.skin().map(|s| s.under) {
             None => marks::colour(asks),
-            Some(Under::Frames) => if asks { ASKING_7 } else { CHOSEN_7[0] },
+            Some(Under::Frames | Under::Titles) => if asks { ASKING_7 } else { CHOSEN_7[0] },
             Some(_) if asks => calls::ORANGE,
             Some(Under::Line) => self.accent(true),
             Some(Under::Sheets) => marks81::OPEN[1],
@@ -717,11 +723,12 @@ mod tests {
         let all: Vec<Button> = [&[][..], &[(1, 11), (1, 12)], &[(2, 13)], &[], &[(4, 14)]].into_iter().enumerate().map(|(n, w)| button(Seen::app(n), w)).collect();
         own_icons::seat(&all, std::slice::from_ref(&folder));
         let bar = [all[0].clone(), button(folder.key(), &[(1, 11), (1, 12), (2, 13)]), all[4].clone()];
+        let bar = super::titles::split(t.bar.screen.input().0 as isize, &bar).unwrap_or(bar.into());
         t.bar.show(&t.painter, &mut t.icons, &bar, 13)?;
         Ok((t, all))
     }
 
-    const FLAT: [(Look, &str); 3] = [(Look::Windows10, "10"), (Look::Windows81, "81"), (Look::Windows7, "7")];
+    const FLAT: [(Look, &str); 4] = [(Look::Windows10, "10"), (Look::Windows81, "81"), (Look::Windows7, "7"), (Look::WindowsVista, "vista")];
 
     #[test]
     fn on_a_flat_bar_it_stands_over_its_place_and_its_apps_answer() -> Result<()> {
@@ -756,14 +763,16 @@ mod tests {
     fn on_a_flat_bar_apps_go_in_and_come_out() -> Result<()> {
         for (look, name) in FLAT {
             let (mut t, all) = folded(look, false, 1.0)?;
-            let (from, to, y) = (t.bar.middle(Hit::App(2)), t.bar.middle(Hit::App(1)), t.bar.ground().y + 20.0);
+            // (On Vista's, what is after the folder is a window's button, which goes in none.)
+            let (from, held) = if look == Look::WindowsVista { (0, 0) } else { (2, 4) };
+            let (from, to, y) = (t.bar.middle(Hit::App(from)), t.bar.middle(Hit::App(1)), t.bar.ground().y + 20.0);
             t.bar.grasp(from, y);
-            t.bar.haul(&t.painter, from - 12.0)?;
+            t.bar.haul(&t.painter, from + 12.0 * (to - from).signum())?;
             t.bar.haul(&t.painter, to)?;
             std::thread::sleep(HOLD);
             looked_at(&t, &format!("folder-{name}-over"))?;
             let into = t.bar.let_go()?;
-            assert!(matches!(into, Some(arrange::Dropped::Into(app, onto)) if app == Seen::app(4) && folders::is(&onto)), "{name}");
+            assert!(matches!(into, Some(arrange::Dropped::Into(app, onto)) if app == Seen::app(held) && folders::is(&onto)), "{name}");
 
             t.bar.folder_open(&t.engine, &t.painter, &mut t.icons, 1, &all)?;
             let (x, up) = t.bar.folder_picture(0).unwrap();

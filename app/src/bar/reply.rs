@@ -1,7 +1,8 @@
 //! What a notification carries besides its text, on its card in both looks: its buttons, and the box to answer in.
 //! The buttons and the box's ground are painted with the card; what is typed is on a line of its own on it, written as
 //! in the Start menu's field ([`written`]). The box has the keyboard from a click on it until Esc, a click elsewhere or
-//! the panel's going; what was typed stays in it until then.
+//! the panel's going; what was typed stays in it until then. In the panels where a card opens under the pointer (`stacks.rs`)
+//! no click is needed: the box of the one that is open has the caret, and is written in from the first letter.
 use super::start::written;
 use super::*;
 use lumbak_core::field::Field;
@@ -17,6 +18,7 @@ const CARET: (f32, f32) = (2.0, 18.0);
 const DIM: f32 = 0.4;
 const SEND: &str = "\u{E724}";
 const ESC: usize = 0x1B;
+const ENTER: usize = 0x0D;
 
 /// How a look lays them out, px: how high each is, from one row's top to the next's, between two, how round, and
 /// whether each is only as wide as its words (or they share all there is).
@@ -169,8 +171,9 @@ impl Answer {
         self.write(&draft.field)?;
         self.arrow.fade(if draft.field.text().is_empty() || draft.way == Way::Sending { DIM } else { 1.0 })?;
         self.line.fade(if draft.way == Way::Sending { DIM } else { 1.0 })?;
-        self.lit.show(if draft.way == Way::Open { 1.0 } else { 0.0 }, 120)?;
-        if draft.way == Way::Open { self.caret.blink()? } else { self.caret.fade(0.0)? }
+        let on = matches!(draft.way, Way::Open | Way::Ready);
+        self.lit.show(if on { 1.0 } else { 0.0 }, 120)?;
+        if on { self.caret.blink()? } else { self.caret.fade(0.0)? }
         Ok(gone)
     }
 }
@@ -179,17 +182,27 @@ impl Answer {
 enum Way {
     /// It has the keyboard.
     Open,
+    /// Its card is open under the pointer: it has it from the first letter on, and holds nothing back until then.
+    Ready,
     Left,
     /// The app is being told: nothing changes in it until it answers.
     Sending,
 }
 
-/// What is typed in a notification's box. One at a time.
+/// What is typed in a notification's box. One at a time has the keyboard (`Bar::draft`); the others with something in them wait (`Bar::drafts`).
 pub(super) struct Draft {
     id: u32,
     field: Field,
     way: Way,
     failed: bool,
+}
+
+impl Draft {
+    fn new(id: u32) -> Self { Draft { id, field: Field::long(LONG), way: Way::Left, failed: false } }
+
+    fn writes(&self) -> bool { matches!(self.way, Way::Open | Way::Sending) }
+
+    fn typed(&self) -> bool { !self.field.text().trim().is_empty() }
 }
 
 /// What a worker has to say of a box; `WM_REPLY` says that there is something.
@@ -245,17 +258,32 @@ impl Bar {
 
     /// Whether what is typed is for a notification's box.
     pub fn answering(&self) -> bool {
-        self.draft.as_ref().is_some_and(|d| d.way != Way::Left)
+        self.draft.as_ref().is_some_and(Draft::writes)
+    }
+
+    /// The same, and whether the pointer may take it from there: nothing is typed in it yet.
+    pub(super) fn answering_loose(&self) -> Option<bool> {
+        self.draft.as_ref().filter(|d| d.writes()).map(|d| d.way == Way::Open && !d.typed())
+    }
+
+    /// Whether that letter (or Ctrl+V) is for the box of the card under the pointer, which nobody has clicked.
+    pub fn answer_ready(&self, unit: u16) -> bool {
+        (unit >= 0x20 && unit != 0x7F || unit == 0x16) && self.draft.as_ref().is_some_and(|d| d.way == Way::Ready) && !(self.noting() || self.calculating() || self.vaulting() || self.mail_writes() || self.naming())
+    }
+
+    /// It is written in from now on.
+    pub fn answer_begins(&mut self) {
+        if let Some(draft) = self.draft.as_mut().filter(|d| d.way == Way::Ready) { draft.way = Way::Open; }
     }
 
     /// And whose.
     pub(super) fn answering_to(&self) -> Option<u32> {
-        self.draft.as_ref().filter(|d| d.way != Way::Left).map(|d| d.id)
+        self.draft.as_ref().filter(|d| d.writes()).map(|d| d.id)
     }
 
     /// The notification whose box has the keyboard, and whether there is something typed in it.
     pub fn typing_to(&self) -> Option<(u32, bool)> {
-        self.draft.as_ref().filter(|d| d.way == Way::Open).map(|d| (d.id, !d.field.text().trim().is_empty()))
+        self.draft.as_ref().filter(|d| d.way == Way::Open).map(|d| (d.id, d.typed()))
     }
 
     /// What is typed is for this notification from now on, of the same sender (`goes_on`). On a card the box stays as it is, and only
@@ -268,9 +296,9 @@ impl Bar {
         }
     }
 
-    /// Whether that key is. (Esc while it is being sent is the panel's.)
+    /// Whether that key is. (Esc while it is being sent is the panel's; and of a box nobody has clicked, only Enter with something in it is its own.)
     pub fn answers(&self, key: usize) -> bool {
-        self.draft.as_ref().is_some_and(|d| d.way == Way::Open || d.way == Way::Sending && key != ESC)
+        self.draft.as_ref().is_some_and(|d| d.way == Way::Open || d.way == Way::Sending && key != ESC || d.way == Way::Ready && key == ENTER && d.typed())
     }
 
     /// The box, if it is there, is as the draft is.
@@ -286,23 +314,51 @@ impl Bar {
 
     /// The cards have been laid out again: one that was made anew says what was typed in it. `there`: whether the panel still has that notification.
     pub(super) fn keep_draft(&mut self, painter: &Painter, there: impl Fn(u32) -> bool) -> Result<()> {
-        let Some(id) = self.draft.as_ref().map(|d| d.id) else { return Ok(()) };
-        if !there(id) {
-            self.draft = None;
-            return self.start_caret(true);
+        self.drafts.retain(|d| there(d.id));
+        if let Some(id) = self.draft.as_ref().map(|d| d.id) {
+            if !there(id) {
+                self.draft = None;
+                self.start_caret(true)?;
+            } else if self.answer_of(id).is_some_and(|answer| answer.new) {
+                self.follow_draft(painter)?;
+            }
         }
-        if self.answer_of(id).is_some_and(|answer| answer.new) { self.follow_draft(painter) } else { Ok(()) }
+        self.ready_draft(painter)
+    }
+
+    /// The box of the card that is open under the pointer waits for what is typed, unless another is being written in. (Not in the Start menu:
+    /// what is typed there is looked for, and would be sent to somebody.)
+    fn ready_draft(&mut self, painter: &Painter) -> Result<()> {
+        if self.answering() { return Ok(()) }
+        let (under, is) = (self.card_open(), self.draft.as_ref().map(|d| (d.id, d.way == Way::Ready)));
+        match under.filter(|id| self.open != Some(Panel::Home) && self.answer_of(*id).is_some()) {
+            Some(id) if is == Some((id, true)) => Ok(()),
+            Some(id) => {
+                self.turn_to(painter, id)?;
+                if let Some(draft) = &mut self.draft { draft.way = Way::Ready; }
+                self.follow_draft(painter)
+            }
+            None if is.is_some_and(|is| is.1) => self.lay_by(painter),
+            None => Ok(()),
+        }
+    }
+
+    /// The draft is that notification's: with what was typed in it before, if anything was.
+    fn turn_to(&mut self, painter: &Painter, id: u32) -> Result<()> {
+        if self.draft.as_ref().is_some_and(|d| d.id != id) {
+            self.lay_by(painter)?;
+        }
+        if self.draft.is_none() {
+            let was = self.drafts.iter().position(|d| d.id == id).map(|at| self.drafts.swap_remove(at));
+            self.draft = Some(was.unwrap_or_else(|| Draft::new(id)));
+        }
+        Ok(())
     }
 
     /// The box of that notification was clicked: it has the keyboard, and says what was typed in it before.
     pub fn answer(&mut self, painter: &Painter, id: u32) -> Result<()> {
-        if self.draft.as_ref().is_some_and(|d| d.id != id) {
-            self.drop_draft(painter)?;
-        }
-        let draft = self.draft.get_or_insert_with(|| Draft { id, field: Field::long(LONG), way: Way::Left, failed: false });
-        if draft.way != Way::Left {
-            return Ok(());
-        }
+        self.turn_to(painter, id)?;
+        let Some(draft) = self.draft.as_mut().filter(|d| !d.writes()) else { return Ok(()) };
         draft.way = Way::Open;
         self.start_caret(false)?;
         self.follow_draft(painter)
@@ -318,17 +374,18 @@ impl Bar {
         self.follow_draft(painter)
     }
 
-    /// Nothing is typed in any.
-    pub(super) fn drop_draft(&mut self, painter: &Painter) -> Result<()> {
-        let Some(id) = self.draft.as_ref().map(|d| d.id) else { return Ok(()) };
-        self.draft = Some(Draft { id, field: Field::default(), way: Way::Left, failed: false });
+    /// The keyboard is no box's. What was typed waits in its own.
+    fn lay_by(&mut self, painter: &Painter) -> Result<()> {
+        let Some(draft) = &mut self.draft else { return Ok(()) };
+        draft.way = Way::Left;
         self.follow_draft(painter)?;
-        self.draft = None;
+        self.drafts.extend(self.draft.take().filter(Draft::typed));
         self.start_caret(true)
     }
 
     /// Something was typed, or pasted.
     pub fn answer_typed(&mut self, painter: &Painter, units: impl Iterator<Item = u16>) -> Result<()> {
+        self.answer_begins();
         let Some(draft) = self.draft.as_mut().filter(|d| d.way == Way::Open) else { return Ok(()) };
         let mut other = false;
         for unit in units {
@@ -346,7 +403,7 @@ impl Bar {
         if key == ESC {
             self.answer_left(painter)?;
         }
-        Ok(self.draft.as_ref().filter(|_| key == 0x0D /* Enter */).map(|d| d.id))
+        Ok(self.draft.as_ref().filter(|_| key == ENTER).map(|d| d.id))
     }
 
     /// What is typed for that notification is on its way. None: there is nothing to send, or it is already.

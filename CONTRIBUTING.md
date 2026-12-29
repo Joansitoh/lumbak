@@ -152,8 +152,8 @@ submit** and must understand it well enough to explain it and change it during r
 - **How many are kept.** The 7 newest nightlies and the 3 newest stable releases. A new one of
   each kind deletes the oldest of its own kind, never of the other.
 - **Release notes** come from [`CHANGELOG.md`](CHANGELOG.md), in English. A change people will
-  notice adds its line there, in the same commit, under the next version and *New*, *Improved* or
-  *Fixed*: one sentence on what they can do now or what no longer goes wrong, not how it's done.
+  notice adds its line there, in the same commit, under *Unreleased* (it takes the version when that ships) and *New*,
+  *Improved* or *Fixed*: one sentence on what they can do now or what no longer goes wrong, not how it's done.
   Changes nobody notices (docs, refactors, tests) add none. A nightly lists the lines since the
   build before it; a stable release, all since the last stable one.
 - **Updates.** Settings checks GitHub Releases when it opens and shows an *Update available*

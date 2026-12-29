@@ -4,10 +4,16 @@ use crate::http::{Fail, address, lines};
 use std::ffi::c_void;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
+use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Networking::WinHttp::*;
+use windows::Win32::System::Threading::SetEvent;
 use windows::core::{HSTRING, PCWSTR, w};
 
-enum Came { Sent, Headers, More(usize), Read(usize), Lost, Closed }
+/// (`Wrote` and `Part`, of how many bytes and which kind, are a socket's.)
+pub(crate) enum Came { Sent, Headers, More(usize), Read(usize), Wrote, Part(usize, WINHTTP_WEB_SOCKET_BUFFER_TYPE), Lost, Closed }
+
+/// Whom Windows tells, and the event that has them look: none, for who waits for nothing else.
+pub(crate) struct Tells { pub send: Sender<Came>, pub wakes: Option<HANDLE>, pub socket: bool }
 
 struct Handle(*mut c_void);
 
@@ -17,7 +23,22 @@ impl Drop for Handle {
 
 /// A request, what is heard of it, and what it is told by. It is over only once Windows says so: until then it may write in
 /// what it was given.
-struct Asked { request: *mut c_void, heard: Receiver<Came>, tells: *mut Sender<Came> }
+pub(crate) struct Asked { pub request: *mut c_void, pub heard: Receiver<Came>, tells: *mut Tells }
+
+impl Asked {
+    pub fn new(request: *mut c_void, heard: Receiver<Came>, tells: *mut Tells) -> Self { Self { request, heard, tells } }
+
+    fn wait(&self, live: &dyn Fn() -> bool, end: Instant) -> Result<Came, Fail> {
+        loop {
+            if !live() || Instant::now() > end { return Err(Fail::Unreachable); }
+            match self.heard.recv_timeout(LOOK) {
+                Ok(Came::Lost | Came::Closed) | Err(RecvTimeoutError::Disconnected) => return Err(Fail::Unreachable),
+                Ok(came) => return Ok(came),
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+        }
+    }
+}
 
 impl Drop for Asked {
     fn drop(&mut self) {
@@ -34,16 +55,20 @@ impl Drop for Asked {
 }
 
 unsafe extern "system" fn told(_: *mut c_void, context: usize, status: u32, what: *mut c_void, long: u32) {
-    let Some(tells) = (unsafe { (context as *const Sender<Came>).as_ref() }) else { return };
-    _ = tells.send(match status {
+    let Some(tells) = (unsafe { (context as *const Tells).as_ref() }) else { return };
+    let of = || unsafe { what.cast::<WINHTTP_WEB_SOCKET_STATUS>().as_ref() }.map_or(Came::Lost, |s| Came::Part(s.dwBytesTransferred as usize, s.eBufferType));
+    _ = tells.send.send(match status {
         WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE => Came::Sent,
         WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE => Came::Headers,
         WINHTTP_CALLBACK_STATUS_DATA_AVAILABLE => Came::More(unsafe { what.cast::<u32>().as_ref() }.map_or(0, |n| *n as usize)),
+        WINHTTP_CALLBACK_STATUS_READ_COMPLETE if tells.socket => of(),
         WINHTTP_CALLBACK_STATUS_READ_COMPLETE => Came::Read(long as usize),
+        WINHTTP_CALLBACK_STATUS_WRITE_COMPLETE => Came::Wrote,
         WINHTTP_CALLBACK_STATUS_REQUEST_ERROR => Came::Lost,
         WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING => Came::Closed,
         _ => return,
     });
+    if let Some(wakes) = tells.wakes { _ = unsafe { SetEvent(wakes) }; }
 }
 
 /// How it goes: what is done, that the handle closes, and what fails. (`WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS` and `_HANDLES`,
@@ -65,12 +90,37 @@ fn place(url: &str) -> Option<(String, u16, String, bool)> {
 /// `body` makes it a POST. `live`: it is still wanted. `sink` is given what comes, and says whether there may be more. It goes
 /// nowhere else: with a key in it no redirect is followed.
 pub fn ask(url: &str, headers: &[(&str, &str)], body: Option<&str>, live: &dyn Fn() -> bool, sink: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), Fail> {
+    ask_with(url, headers, body.map(str::as_bytes), live, sink)
+}
+
+/// The same, with something that is no text.
+pub(crate) fn ask_with(url: &str, headers: &[(&str, &str)], body: Option<&[u8]>, live: &dyn Fn() -> bool, sink: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), Fail> {
+    // (Before the request, for it to outlive it.)
+    let mut part = vec![0u8; 16 << 10];
+    let end = Instant::now() + QUIET + QUIET;
+    let (begun, status) = begin(url, headers, body, false, live, end)?;
+    if status != 200 { return Err(Fail::Answer(status)); }
+    let (asked, lost) = (&begun.asked, |_| Fail::Unreachable);
+    loop {
+        // (Asked for more than there is, a read waits for all of it: a word would be seen when the answer ends.)
+        unsafe { WinHttpQueryDataAvailable(asked.request, std::ptr::null_mut()) }.map_err(lost)?;
+        let Came::More(more) = asked.wait(live, end)? else { return Err(Fail::Unreachable) };
+        if more == 0 { return Ok(()); }
+        unsafe { WinHttpReadData(asked.request, part.as_mut_ptr().cast(), more.min(part.len()) as u32, std::ptr::null_mut()) }.map_err(lost)?;
+        let Came::Read(n) = asked.wait(live, end)? else { return Err(Fail::Unreachable) };
+        if n == 0 || !sink(&part[..n.min(part.len())]) { return Ok(()); }
+    }
+}
+
+/// A request that was answered, and what it goes by, which is closed after it.
+pub(crate) struct Begun { pub asked: Asked, _server: Handle, _session: Handle }
+
+/// It is sent, and its answer has come as far as its status. `turns`: it asks to be a WebSocket from then on.
+pub(crate) fn begin(url: &str, headers: &[(&str, &str)], body: Option<&[u8]>, turns: bool, live: &dyn Fn() -> bool, end: Instant) -> Result<(Begun, u32), Fail> {
     let (host, port, path, here) = place(url).ok_or(Fail::Wrong)?;
     let headers: Vec<u16> = lines(headers).ok_or(Fail::Wrong)?.encode_utf16().collect();
     let lost = |_| Fail::Unreachable;
     let handle = |h: *mut c_void| if h.is_null() { Err(Fail::Unreachable) } else { Ok(Handle(h)) };
-    // (Before the request, for it to outlive it.)
-    let mut part = vec![0u8; 16 << 10];
     unsafe {
         let session = handle(WinHttpOpen(w!("lumbak"), if here { WINHTTP_ACCESS_TYPE_NO_PROXY } else { WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY }, PCWSTR::null(), PCWSTR::null(), WINHTTP_FLAG_ASYNC))?;
         WinHttpSetTimeouts(session.0, 10_000, 10_000, 30_000, QUIET.as_millis() as i32).map_err(lost)?;
@@ -79,40 +129,23 @@ pub fn ask(url: &str, headers: &[(&str, &str)], body: Option<&str>, live: &dyn F
         let set = |option: u32, to: &[u8]| WinHttpSetOption(Some(request.0), option, Some(to)).map_err(lost);
         set(WINHTTP_OPTION_REDIRECT_POLICY, &WINHTTP_OPTION_REDIRECT_POLICY_NEVER.to_ne_bytes())?;
         set(WINHTTP_OPTION_DISABLE_FEATURE, &(WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION).to_ne_bytes())?;
+        if turns { WinHttpSetOption(Some(request.0), WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, None).map_err(lost)?; }
         let (send, heard) = channel();
-        let tells = Box::into_raw(Box::new(send));
+        let tells = Box::into_raw(Box::new(Tells { send, wakes: None, socket: false }));
         let ready = set(WINHTTP_OPTION_CONTEXT_VALUE, &(tells as usize).to_ne_bytes()).is_ok()
             && WinHttpSetStatusCallback(request.0, Some(told), HEARD, 0).is_none_or(|f| f as usize != usize::MAX);
         if !ready { drop(Box::from_raw(tells)); return Err(Fail::Unreachable); }
-        let asked = Asked { request: request.0, heard, tells };
+        let asked = Asked::new(request.0, heard, tells);
         std::mem::forget(request);
-        let end = Instant::now() + QUIET + QUIET;
-        let wait = || loop {
-            if !live() || Instant::now() > end { return Err(Fail::Unreachable); }
-            match asked.heard.recv_timeout(LOOK) {
-                Ok(Came::Lost | Came::Closed) | Err(RecvTimeoutError::Disconnected) => return Err(Fail::Unreachable),
-                Ok(came) => return Ok(came),
-                Err(RecvTimeoutError::Timeout) => {}
-            }
-        };
-        let long = body.map_or(0, str::len) as u32;
+        let long = body.map_or(0, <[u8]>::len) as u32;
         if !live() { return Err(Fail::Unreachable); }
         WinHttpSendRequest(asked.request, Some(&headers[..]).filter(|h| !h.is_empty()), body.map(|b| b.as_ptr().cast()), long, long, tells as usize).map_err(lost)?;
-        while !matches!(wait()?, Came::Sent) {}
+        while !matches!(asked.wait(live, end)?, Came::Sent) {}
         WinHttpReceiveResponse(asked.request, std::ptr::null_mut()).map_err(lost)?;
-        while !matches!(wait()?, Came::Headers) {}
+        while !matches!(asked.wait(live, end)?, Came::Headers) {}
         let (mut status, mut size) = (0u32, 4u32);
         WinHttpQueryHeaders(asked.request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some((&raw mut status).cast()), &mut size, std::ptr::null_mut()).map_err(lost)?;
-        if status != 200 { return Err(Fail::Answer(status)); }
-        loop {
-            // (Asked for more than there is, a read waits for all of it: a word would be seen when the answer ends.)
-            WinHttpQueryDataAvailable(asked.request, std::ptr::null_mut()).map_err(lost)?;
-            let Came::More(more) = wait()? else { return Err(Fail::Unreachable) };
-            if more == 0 { return Ok(()); }
-            WinHttpReadData(asked.request, part.as_mut_ptr().cast(), more.min(part.len()) as u32, std::ptr::null_mut()).map_err(lost)?;
-            let Came::Read(n) = wait()? else { return Err(Fail::Unreachable) };
-            if n == 0 || !sink(&part[..n.min(part.len())]) { return Ok(()); }
-        }
+        Ok((Begun { asked, _server: server, _session: session }, status))
     }
 }
 

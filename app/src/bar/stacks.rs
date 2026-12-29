@@ -39,6 +39,8 @@ const SAFE: f32 = 8.0;
 /// How long the pointer is still on a card before it opens, and out of the list before the one that is open folds, ms.
 const REST: u32 = 50;
 const GONE: u32 = 160;
+/// And on another card while a box that was clicked has nothing in it yet: enough for a hand on its way to the keys.
+const SLOW: u32 = 400;
 /// So long after a card opens, a click on one of its buttons is on the card: it was aimed at what was there before.
 const AIMED: Duration = Duration::from_millis(350);
 
@@ -52,11 +54,11 @@ pub(super) struct Wait {
 }
 
 impl Wait {
-    fn new(of: Option<u32>, y: f32, since: Instant) -> Wait {
+    fn new(of: Option<u32>, y: f32, since: Instant, still: u32) -> Wait {
         unsafe extern "system" fn over(_: HWND, _: u32, _: usize, _: u32) {
             crate::post(crate::WM_CARD);
         }
-        Wait { timer: unsafe { SetTimer(None, 0, if of.is_some() { REST } else { GONE }, Some(over)) }, of, y, since }
+        Wait { timer: unsafe { SetTimer(None, 0, still, Some(over)) }, of, y, since }
     }
 }
 
@@ -406,10 +408,12 @@ impl Bar {
     pub(super) fn rest_on_card(&mut self, at: Option<(f32, f32)>) {
         let Some(panel) = self.stacked() else { return };
         let among = at.zip(self.listed(panel)).is_some_and(|((_, y), (from, to))| y >= from && y < to);
-        let (answers, step) = (self.answering_to().is_some(), self.px(stacks::STILL));
+        let (loose, step) = (self.answering_loose(), self.px(stacks::STILL));
         let pieces = self.pieces_mut(panel);
         let to = match pieces.near {
-            _ if answers => None,
+            // (With something typed it stays, and so it does with the pointer out of the list.)
+            _ if loose == Some(false) => None,
+            None if loose.is_some() => None,
             Some(id) => (pieces.rested != Some(id)).then_some(Some(id)),
             None => (!among && (pieces.full.is_some() || pieces.slack > 0.0)).then_some(None),
         };
@@ -424,21 +428,34 @@ impl Bar {
             Some(wait) => wait.since,
             None => now,
         };
-        pieces.wait = Some(Wait::new(of, y, since));
+        pieces.wait = Some(Wait::new(of, y, since, if loose.is_some() { SLOW } else if of.is_some() { REST } else { GONE }));
     }
 
     /// It stayed: whether anything is to change, when its panel is next told.
-    pub fn note_rested(&mut self) -> bool {
+    pub fn note_rested(&mut self, painter: &Painter) -> Result<bool> {
         let waits = [&mut self.home, &mut self.dates, &mut self.news.pieces].map(|pieces| pieces.wait.take());
-        let Some(wait) = waits.into_iter().flatten().next() else { return false };
-        if self.stacked().is_none() || self.menu.is_some() {
-            return false;
+        let Some(wait) = waits.into_iter().flatten().next() else { return Ok(false) };
+        if self.stacked().is_none() || self.menu.is_some() || self.answering_loose() == Some(false) {
+            return Ok(false);
         }
+        self.answer_left(painter)?;
         match wait.of {
             Some(id) => self.open_note(id),
             None => self.notes_fold(),
         }
-        true
+        Ok(true)
+    }
+
+    /// The notification whose card is open, if it is still the one the pointer was on.
+    pub(super) fn card_open(&self) -> Option<u32> { self.pieces(self.stacked()?).full }
+
+    /// Whether a click on that card opens it, and is not for its app: another was being answered, and it has something to be answered with.
+    pub fn note_opens(&mut self, id: u32) -> bool {
+        let Some(panel) = self.stacked() else { return false };
+        let pieces = self.pieces(panel);
+        let more = pieces.full != Some(id) && pieces.parts.iter().any(|p| matches!(p.key, Key::Note(of, rows) if of == id && rows > 0));
+        if more { self.open_note(id); }
+        more
     }
 
     /// All of that notification shows, and the one that did is a line again: when its panel is next told.
@@ -620,7 +637,7 @@ mod tests {
                     let over = (at.x + 4.0, at.y + at.h * down);
                     t.bar.point(Some(over))?;
                     assert!(t.bar.pieces(place.1).wait.is_some(), "{of} {n}");
-                    assert!(t.bar.note_rested() && !t.bar.note_rested());
+                    assert!(t.bar.note_rested(&t.painter)? && !t.bar.note_rested(&t.painter)?);
                     tell(&mut t, place.1, has(&notes))?;
                     assert!(t.bar.beneath(over.0, over.1) == Some(Hit::Home(Spot::Note(id))) && whole(&t, place.1), "{of} {n}: not under the pointer");
                     assert!(t.bar.pieces(place.1).parts.iter().all(|part| !part.new), "{of} {n}");
@@ -643,7 +660,7 @@ mod tests {
                 }
                 t.bar.point(Some((shut.x + 30.0, shut.y + 30.0)))?;
                 t.bar.point(None)?;
-                assert!(t.bar.note_rested() || scale > 1.0, "{of}");
+                assert!(t.bar.note_rested(&t.painter)? || scale > 1.0, "{of}");
                 tell(&mut t, place.1, has(&notes))?;
                 assert!(t.bar.panel_at(place.1) == shut && !there(&t, Spot::Answer(12)), "{of}");
                 // It isn't kept.
@@ -653,6 +670,57 @@ mod tests {
                 tell(&mut t, place.1, has(&notes))?;
                 assert!(!there(&t, Spot::Answer(12)), "{of}");
             }
+        }
+        Ok(())
+    }
+
+    /// The box of the card under the pointer is written in with no click. While it says something the pointer goes over the others and nothing
+    /// changes; a click on another turns to it, and each keeps what was typed. One that was only clicked lets go of the keyboard.
+    #[test]
+    fn it_is_answered_with_no_click_and_nobody_waits_for_another() -> Result<()> {
+        let notes = [(12, 0), (9, 1), (6, 2)];
+        for (look, edge, place) in everywhere() {
+            let of = format!("{look:?} {edge:?} {:?}", place.0);
+            let mut t = open(look, edge, place, 1.0, &notes)?;
+            let goes = |t: &mut Seen, id: u32| -> Result<bool> {
+                let at = t.bar.home_spot(Spot::Note(id)).unwrap();
+                t.bar.point(Some((at.x + 4.0, at.y + at.h / 2.0)))?;
+                let rested = t.bar.note_rested(&t.painter)?;
+                tell(t, place.1, has(&notes))?;
+                Ok(rested)
+            };
+            let types = |t: &mut Seen, text: &str| t.bar.answer_typed(&t.painter, text.encode_utf16());
+            assert!(!t.bar.answer_ready(97), "{of}");
+            if place.1 == Panel::Home {
+                // (What is typed there is looked for: it takes its click.)
+                assert!(goes(&mut t, 12)? && !t.bar.answer_ready(97) && !t.bar.answers(0x0D), "{of}");
+                continue;
+            }
+            assert!(goes(&mut t, 12)? && t.bar.answer_ready(97) && !t.bar.answering() && !t.bar.answers(0x1B), "{of}");
+            assert!(!t.bar.answer_ready(0x0D) && !t.bar.answer_ready(0x1B), "{of}");
+            assert!(goes(&mut t, 9)? && t.bar.answer_ready(97), "{of}");
+            types(&mut t, "One")?;
+            assert_eq!(t.bar.typing_to(), Some((9, true)), "{of}");
+            // Written in: the pointer turns to no other, and a click does.
+            assert!(!goes(&mut t, 12)? && t.bar.typing_to() == Some((9, true)) && there(&t, Spot::Answer(9)), "{of}");
+            t.bar.answer_left(&t.painter)?;
+            assert!(t.bar.note_opens(12) && !t.bar.note_opens(9), "{of}");
+            tell(&mut t, place.1, has(&notes))?;
+            assert!(there(&t, Spot::Answer(12)) && !there(&t, Spot::Answer(9)) && t.bar.answer_ready(97), "{of}");
+            types(&mut t, "Two")?;
+            t.bar.answer_left(&t.painter)?;
+            assert!(goes(&mut t, 9)?, "{of}");
+            assert_eq!(t.bar.answer_sent(&t.painter, 9)?.as_deref(), Some("One"), "{of}");
+            t.bar.answer_told(&t.painter, &reply::Word::NotTaken(9))?;
+            t.bar.answer_left(&t.painter)?;
+            assert!(goes(&mut t, 12)?, "{of}");
+            assert_eq!(t.bar.answer_sent(&t.painter, 12)?.as_deref(), Some("Two"), "{of}");
+            t.bar.answer_anew(&t.painter, 12)?;
+            // Clicked, with nothing in it: out of the list it stays, and another has it.
+            tell(&mut t, place.1, has(&notes))?;
+            t.bar.point(None)?;
+            assert!(!t.bar.note_rested(&t.painter)? && t.bar.typing_to() == Some((12, false)), "{of}");
+            assert!(goes(&mut t, 6)? && !t.bar.answering() && t.bar.answer_ready(97), "{of}");
         }
         Ok(())
     }
@@ -696,7 +764,7 @@ mod tests {
                     continue;
                 }
                 let (before, since, under) = (on_the_way(&t, place.1), Instant::now(), t.bar.beneath(glass.x + 200.0, y));
-                assert!(t.bar.note_rested(), "{of} {n}");
+                assert!(t.bar.note_rested(&t.painter)?, "{of} {n}");
                 tell(&mut t, place.1, has(&notes))?;
                 t.bar.point_again()?;
                 assert!(open_ones(&t, place.1) <= 1, "{of} {n}: more than one");
@@ -715,7 +783,7 @@ mod tests {
             }
             assert!(opened > 5, "{of} {opened}");
             t.bar.point(None)?;
-            _ = t.bar.note_rested();
+            _ = t.bar.note_rested(&t.painter)?;
             tell(&mut t, place.1, has(&notes))?;
             assert!(open_ones(&t, place.1) == 0 && t.bar.pieces(place.1).slack == 0.0, "{of}");
             t.bar.unfold_app(30);

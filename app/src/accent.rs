@@ -98,6 +98,12 @@ pub fn follow(chosen: rules::Accent, last: bool) -> [Color; 3] {
     shades.map(colour)
 }
 
+/// As with Windows' transparency off, for the test that asks.
+#[cfg(test)]
+pub fn no_glass() {
+    marks(|m| m[3].store(1, Relaxed));
+}
+
 /// The accent and the dye of our glass are as `chosen` has them, on all there is on the screen. (`last`: as in [`follow`]. The
 /// dye may be of the accent, and nothing of it is painted.)
 pub fn tell(painter: &Painter, chosen: &Settings, last: bool) -> Result<()> {
@@ -130,6 +136,11 @@ pub fn asked(what: usize, colour: isize) -> Ask {
         2 | 3 => Ask::Is(rules::Accent::Fixed([r, g, b]), what == 2),
         _ => Ask::Panel(what == 4),
     }
+}
+
+/// The status pill's panel opens, or shuts, for a play: as this one's.
+pub fn panel(opens: bool) {
+    unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_ACCENT, WPARAM(if opens { 4 } else { 5 }), LPARAM(0)) };
 }
 
 /// `--fake-accent`: from one to another by itself, with the panel open for some of them.

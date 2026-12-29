@@ -19,6 +19,8 @@ pub enum Hearing {
     Awake,
     /// And somebody is saying it now.
     Talking,
+    /// It is Lumbi that talks, and it can be talked over.
+    Speaks,
 }
 
 pub(super) struct Life {
@@ -38,6 +40,9 @@ impl Lumbi {
     pub fn hearing(&self) -> Hearing {
         if let Some(pretends) = &self.pretends {
             return pretends.hearing;
+        }
+        if let Some(hearing) = self.hears_live() {
+            return hearing;
         }
         // (`Heard::Talking` turns the loop as somebody begins to talk, and as they stop.)
         // Waiting for its name too: it pricks up its ears before it knows whether it is for it.

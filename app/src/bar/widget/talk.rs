@@ -744,9 +744,9 @@ mod tests {
     use super::*;
     use lumbak_core::settings::{Look, Settings};
 
-    const LOOKS: [(Look, Edge); 8] = [
+    const LOOKS: [(Look, Edge); 9] = [
         (Look::Islands, Edge::Bottom), (Look::Islands, Edge::Left), (Look::Islands, Edge::Top), (Look::Base, Edge::Bottom), (Look::Base, Edge::Right),
-        (Look::Windows10, Edge::Bottom), (Look::Windows81, Edge::Bottom), (Look::Windows7, Edge::Bottom),
+        (Look::Windows10, Edge::Bottom), (Look::Windows81, Edge::Bottom), (Look::Windows7, Edge::Bottom), (Look::WindowsVista, Edge::Bottom),
     ];
 
     fn sound(muted: bool) -> Option<Sound> {

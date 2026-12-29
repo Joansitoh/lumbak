@@ -729,6 +729,10 @@ impl Glass {
 
     /// Take another tint, not in a cut.
     pub fn tint(&self, to: Color) -> Result<()> {
+        // (One that was made with none has nothing to colour yet.)
+        if self.colour.Brush().is_err() {
+            self.colour.SetBrush(&self.comp.CreateColorBrushWithColor(Color { A: 0, ..to })?)?;
+        }
         recolour(&self.comp, &self.colour.Brush()?.cast()?, to)
     }
 

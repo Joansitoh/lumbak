@@ -108,7 +108,7 @@ const PANE: Color = Color { A: 176, R: 18, G: 20, B: 28 };
 const RAISED: Color = Color { A: 17, ..WHITE };
 const LIGHT: Color = Color { A: 30, ..WHITE };
 /// How much of the accent is under what is selected.
-const SELECTED: u8 = 96;
+pub(super) const SELECTED: u8 = 96;
 
 /// Something in the menu that a click does.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -283,8 +283,8 @@ impl Start {
     /// of them. Whether a place has another app than it had. (The pins are as the bar's buttons: each folder is one.)
     fn gather(&mut self, pins: &[String], chosen: &Settings, line: usize) -> bool {
         self.shows = chosen.start_pins;
-        // (Windows 7's list is a plain one: each app of a folder has its row.)
-        let plain = if chosen.look == lumbak_core::settings::Look::Windows7 { folders::unfold(pins) } else { Vec::new() };
+        // (Windows 7's list and Vista's are plain ones: each app of a folder has its row.)
+        let plain = if matches!(chosen.look, lumbak_core::settings::Look::Windows7 | lumbak_core::settings::Look::WindowsVista) { folders::unfold(pins) } else { Vec::new() };
         let pins = if plain.is_empty() { pins } else { &plain };
         let known = |key: &str| self.index.find(key);
         // Windows 10's has the pins alone, and with none the usual apps; its most used are in its list (`often`).

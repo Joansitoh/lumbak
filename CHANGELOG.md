@@ -11,6 +11,31 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - You can follow each step in Lumbi's panel, with its plan first, and add something or change your mind while it works. With the panel shut, the bar says which step it is on.
 - Lumbi's last jobs, with all it did in each, are a press away in its panel. They are only in memory: they go when lumbak closes, or when you clear them.
 - In Settings › Lumbi you can let it work without asking at each step. It always asks before sending, buying, deleting, installing or signing in, and it never pays nor writes a password.
+- Edit your passwords where you see them: press the pencil on an entry, or E, change what you want and press Save. Names, users, passwords, codes, websites, notes, fields of your own, cards and identities, all in the same place. If you leave with something not saved, it asks first.
+- Add a login, a card, an identity or a note with the + beside the search. If you searched for something you don't have, it starts with that name, and with a strong password ready to use.
+- Put your passwords in order: favourites, folders you can create and rename, and the bin, with Undo. Nothing is ever deleted for good from lumbak.
+- If an entry was changed on another device while you were editing it, nothing is overwritten: you see both and choose. And if there is no connection, what you wrote stays there to try again.
+- Talk with Lumbi: press its microphone once, or say “Hey Lumbi”, and the conversation stays open. It answers aloud and in writing, does things meanwhile, and you can cut in. Say “goodbye” to end it.
+- With a Google, OpenAI or xAI key you talk with their own voice. With any other AI, Lumbi writes down what you say and a voice of Windows reads the answer.
+- Settings › Lumbi says who hears you, where your voice goes and whether it costs, and lets you choose another. Lumbi asks before it sends your voice to anybody the first time.
+- A button mutes the microphone without ending the conversation.
+- The Windows Vista look: a low bar of black glass, the round Start button standing out of it, a button with its title for each window, the small icons beside Start, and Vista's Start menu, clock, previews and Alt + Tab. Choose it in Settings, under Style.
+- Windows' own Start and search can rest while you use lumbak's: they give back the memory they hold, some 200 MB. Turn it on in Settings › Performance.
+
+### Improved
+
+- The search of the passwords finds words in any order, looks in your folders and the names of your fields too, says where it found it, and forgives one wrong letter.
+- What you say to Lumbi is written down by your AI's own speech recognition, or by Windows' newer one. The old one is left for its name and for short orders.
+- lumbak looks for a new version each time it starts, and every few hours after that.
+- Settings › System begins with the updates: whether lumbak is looking, downloading, up to date or has a new version ready, which now stands out in your accent colour, with what's new one click away.
+- While a new version waits, there is a row to update in the quick settings, a dot on the settings button and on System, and a line in the taskbar's right-click menu, in every look. As before, nothing is updated until you say so.
+- Answer a notification with no click, in the notifications or the calendar: point at it, write, and press Enter. If you go to another one, it opens too, and what you had written in the first is still there.
+
+### Fixed
+
+- With two notifications of the same app, writing in one no longer keeps the other from opening.
+- The title of the passwords is no longer cut when you unpin them while they are seen bigger, and their buttons are in their place from the start.
+- The arrows that go from one mail to another no longer leave a hole beside them when there is nowhere to go.
 
 ## 2.2.0
 

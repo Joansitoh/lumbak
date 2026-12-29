@@ -20,7 +20,7 @@ const fn skill(name: &'static str, what: &'static str, takes: &'static str, need
 pub static SKILLS: [Skill; 20] = [
     skill("order", "One of the PC's quick actions, written exactly as one of: `close <app>`, `volume <0-100>`, `volume up`, `volume down`, `mute`, `unmute`, `brightness <0-100>`, `wifi on|off`, `bluetooth on|off`, `do not disturb on|off`, `play`, `pause`, `next`, `previous`, `screenshot`, `lock`, `show desktop`, `timer <n> min`, `search <words>` (a web search), `open settings`, `open display settings`, `open sound settings`. Always prefer it to pressing things on the screen.", r#""text":{"type":"string"},"part":{"type":"integer"}"#, &["text"], false),
     skill("open", "Open an app by its name, or bring its window if it has one, and wait until it is there: on that monitor, if you say one. It gives back the window's number.", r#""app":{"type":"string"},"monitor":{"type":"integer","minimum":1,"maximum":16},"part":{"type":"integer"}"#, &["app"], true),
-    skill("windows", "The monitors, and the open windows with their numbers: app, title, which monitor. A window keeps its number for the whole task.", r#""part":{"type":"integer"}"#, &[], true),
+    skill("windows", "The monitors, and the open windows with their numbers: app, which monitor and, of the apps the person named or let you see, the title. A window keeps its number for the whole task.", r#""part":{"type":"integer"}"#, &[], true),
     skill("window", "Do that with a window. `front` brings it; `move` takes it to a monitor as it is; the halves, `maximize` and `restore` are on the monitor you say, or the one it is on.", r#""window":{"type":"integer"},"to":{"type":"string","enum":["front","move","left","right","top","bottom","maximize","restore","minimize"]},"monitor":{"type":"integer","minimum":1,"maximum":16},"part":{"type":"integer"}"#, &["window", "to"], true),
     skill("controls", "The numbered list of what can be pressed or written in, in a window, by where it is, with how each thing is. Prefer it to a picture.", r#""window":{"type":"integer"},"part":{"type":"integer"}"#, &[], true),
     skill("find", "What in a window has those words in its name, numbered, texts included: sooner than the whole list.", r#""words":{"type":"string"},"window":{"type":"integer"},"part":{"type":"integer"}"#, &["words"], true),
@@ -63,6 +63,8 @@ const UNTIL: i32 = 5;
 impl Skill {
     /// It takes something by that name.
     pub fn takes(&self, name: &str) -> bool { self.takes.contains(&format!("\"{name}\":{{")) }
+
+    pub fn takes_nothing(&self) -> bool { self.takes.is_empty() }
 
     pub fn schema(&self) -> String {
         let needs: Vec<String> = self.needs.iter().map(|n| format!("\"{n}\"")).collect();

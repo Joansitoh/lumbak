@@ -443,7 +443,7 @@ impl Eyes {
         let (weighed, was, thought) = self.weighed.take().filter(|w| w.0 == *tool).ok_or(GONE)?;
         if !live() { return Err(GONE.into()) }
         let act = match tool {
-            Tool::Windows => return Ok(desk::told(&mut self.windows).as_str().into()),
+            Tool::Windows => return Ok(desk::told(&mut self.windows, leave).as_str().into()),
             Tool::Open(name, monitor) => {
                 let mut target = desk::open(name, live)?;
                 if let Some(n) = monitor && desk::monitor(target.handle) != usize::from(*n) {

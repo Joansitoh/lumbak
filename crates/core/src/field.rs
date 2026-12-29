@@ -20,6 +20,9 @@ pub struct Field {
     half: Option<u16>,
     /// What is typed is a password: nothing of it is given out, and what goes is cleared from memory.
     secret: bool,
+    /// It is of something that is kept as it is written, also a space before anything ([`Field::of`]); and it may have more than one line.
+    exact: bool,
+    breaks: bool,
     /// How far it is rolled to the left, for who draws it: one longer than its box stays where it is while its caret is seen.
     pub rolled: Cell<f32>,
 }
@@ -37,7 +40,7 @@ impl Default for Field {
 impl Field {
     /// One that takes `most` bytes.
     pub fn long(most: usize) -> Self {
-        Field { text: String::new(), most, caret: 0, anchor: 0, half: None, secret: false, rolled: Cell::new(0.0) }
+        Field { text: String::new(), most, caret: 0, anchor: 0, half: None, secret: false, exact: false, breaks: false, rolled: Cell::new(0.0) }
     }
 
     /// One for a password. (With all its room from the start: growing would leave a copy behind.)
@@ -47,8 +50,21 @@ impl Field {
         field
     }
 
+    /// One of what is kept somewhere, as it is there to the last space, and wiped as a password. `breaks`: it may have more than one line.
+    pub fn of(text: &str, most: usize, breaks: bool) -> Self {
+        let mut field = Field::secret(most.max(text.len()));
+        field.text.push_str(text);
+        (field.caret, field.anchor, field.exact, field.breaks) = (text.len(), text.len(), true, breaks);
+        field
+    }
+
     pub fn is_secret(&self) -> bool {
         self.secret
+    }
+
+    /// It is of something that is kept ([`Field::of`]): it may be seen, though it is as secret as a password.
+    pub fn is_kept(&self) -> bool {
+        self.exact
     }
 
     /// As it is to be seen: a dot for each letter, with the same caret and the same selected.
@@ -56,17 +72,22 @@ impl Field {
         const DOT: &str = "•";
         let upto = |at: usize| self.text[..at].chars().count() * DOT.len();
         let text = DOT.repeat(self.text.chars().count());
-        Field { most: text.len(), text, caret: upto(self.caret), anchor: upto(self.anchor), half: None, secret: false, rolled: self.rolled.clone() }
+        Field { most: text.len(), text, caret: upto(self.caret), anchor: upto(self.anchor), half: None, secret: false, exact: false, breaks: false, rolled: self.rolled.clone() }
     }
 
     /// What was copied, after what there is or in place of what is selected; what can't be typed is left out. True if
     /// something changed.
     pub fn paste(&mut self, text: &str) -> bool {
-        let mut changed = false;
-        for c in text.chars().take(self.most).filter(|c| !c.is_control()) {
+        let (mut changed, breaks) = (false, self.breaks);
+        for c in text.chars().take(self.most).filter(|c| !c.is_control() || breaks && matches!(c, '\n' | '\t')) {
             changed |= self.put(c);
         }
         changed
+    }
+
+    /// Another line, if it may have more than one. True if something changed.
+    pub fn enter(&mut self) -> bool {
+        self.breaks && self.put('\n')
     }
 
     pub fn text(&self) -> &str {
@@ -86,6 +107,11 @@ impl Field {
     /// What there is to copy.
     pub fn picked(&self) -> &str {
         if self.secret { "" } else { &self.text[self.selection()] }
+    }
+
+    /// The same, of one that keeps something ([`Field::of`]): for who may have what it says.
+    pub fn chosen(&self) -> &str {
+        &self.text[self.selection()]
     }
 
     pub fn caret(&self) -> usize {
@@ -215,7 +241,7 @@ impl Field {
     fn put(&mut self, c: char) -> bool {
         let went = self.erase();
         // A space before anything would only push the text along.
-        let room = self.text.len() + c.len_utf8() <= self.most && !(c == ' ' && self.text.is_empty());
+        let room = self.text.len() + c.len_utf8() <= self.most && (self.exact || c != ' ' || !self.text.is_empty());
         if room {
             self.text.insert(self.caret, c);
             self.caret += c.len_utf8();
@@ -271,6 +297,18 @@ mod tests {
         let mut all = std::mem::take(&mut f.text).into_bytes();
         // SAFETY: clearing wrote all of its room.
         assert!(all.spare_capacity_mut().iter().all(|b| unsafe { b.assume_init() } == 0));
+    }
+
+    #[test]
+    fn what_is_kept_stays_as_it_is() {
+        let mut f = Field::of(" a\tb ", 20, false);
+        assert!(f.text() == " a\tb " && !f.enter() && f.paste("c\nd") && f.text() == " a\tb cd" && f.picked().is_empty());
+        assert!(f.clear() && f.typed(0x20) && f.text() == " ");
+        let mut f = Field::of("", 20, true);
+        assert!(f.paste("one\r\n\ttwo") && f.enter() && f.text() == "one\n\ttwo\n");
+        assert!(f.typed(1) && f.chosen() == "one\n\ttwo\n" && f.typed(0x78) && f.text() == "x");
+        // (One longer than it would take is there whole.)
+        assert_eq!(Field::of("longer", 2, false).text(), "longer");
     }
 
     #[test]

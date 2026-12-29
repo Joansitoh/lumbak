@@ -52,7 +52,7 @@ impl Doing {
     }
 }
 
-fn emblem(maker: &Maker) -> Emblem { maker.ai().map_or(Emblem::Glyph("\u{E977}"), Emblem::Brand) }
+pub(super) fn emblem(maker: &Maker) -> Emblem { maker.ai().map_or(Emblem::Glyph("\u{E977}"), Emblem::Brand) }
 
 /// Where what is asked goes, and who pays: in one sentence.
 fn goes(maker: &Maker) -> String {

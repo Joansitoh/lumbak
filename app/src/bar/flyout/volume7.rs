@@ -180,7 +180,7 @@ impl Bar {
                 if wide {
                     at = Shape { x: at.x - self.px(LIST), w: at.w + self.px(LIST), ..at };
                 }
-                let body = self.rise7(painter, at, &skin::FRAME)?;
+                let body = self.rise7(painter, at, self.glazed(false))?;
                 let volume = Volume::new(painter, self.screen.scale, wide.then_some(q.outputs), &body)?;
                 Flyout { panel: Panel::Volume, at, whole: at, what: What::Seven(Box::new(volume)), body, under: None }
             }

@@ -42,25 +42,30 @@ const QUICK: i64 = 160;
 /// of one that asks.
 const FILLS: [Color; 3] = [Color { A: 150, R: 6, G: 176, B: 37 }, Color { A: 160, R: 240, G: 196, B: 0 }, Color { A: 170, R: 232, G: 17, B: 35 }];
 pub(super) const ORANGE: Color = Color { A: 255, R: 0xF7, G: 0x63, B: 0x0C };
-/// How much of it stays, over the dark of Windows 10's look, on the plate of 8.1's and in the frame of 7's (as `skin::Under` has them).
-const STAYS_FLAT: [f32; 3] = [0.7, 0.88, 0.95];
+/// How much of it stays, over the dark of Windows 10's look, on the plate of 8.1's and in the frame of 7's and Vista's (as `skin::Under` has them).
+const STAYS_FLAT: [f32; 4] = [0.7, 0.88, 0.95, 0.95];
 /// And its badge, at the icon's bottom right: how big one is, a dot, and how far out of the icon's corner it goes in Windows 10's look, whose
 /// icons are smaller, and in the others.
 const SMALL_PICTURE: f32 = 16.0;
 const SMALL_DOT: f32 = 10.0;
+/// The same on an icon as small as Windows Vista's.
+const LEAST: f32 = 13.0;
 const PAST: [f32; 2] = [4.0, 2.0];
 
 /// What an app of the bar wears.
 pub(super) struct Worn {
+    /// (And its window, if it is that one's button.)
     app: String,
+    window: isize,
     /// The tile it hangs from.
-    tile: windows::UI::Composition::SpriteVisual,
+    pub(super) tile: windows::UI::Composition::SpriteVisual,
     says: Calls,
     asks: bool,
     badge: Option<Surface>,
     line: Option<Line>,
     under: Option<Under>,
     light: Option<Plate>,
+    pub title: Option<titles::Title>,
 }
 
 /// How far something is: all there is to go, where that is seen, and what is done of it; and where all of it is.
@@ -98,6 +103,7 @@ impl Bar {
     pub fn show(&mut self, painter: &Painter, icons: &mut Icons, apps: &[Button], front: isize) -> Result<()> {
         self.show_apps(painter, icons, apps, front)?;
         self.wear(painter, apps.iter().map(heard).collect())?;
+        self.entitle(painter, apps)?;
         self.folder_badges(painter, apps)
     }
 
@@ -120,9 +126,10 @@ impl Bar {
     /// Where an app's icon is in its tile. (Over the pills' marks it is a px higher; a folder's plate, which is bigger,
     /// another.)
     pub(super) fn icon_at(&self, app: &str) -> (f32, f32) {
-        let (icon, (tw, th)) = (self.px(self.icon()), self.pair((self.px(self.button()), self.px(self.high()))));
+        let (icon, (tw, th)) = (self.px(self.icon()), self.pair((self.px(self.tile_wide()), self.px(self.high()))));
         let up = if self.flat() { 0.0 } else if folding::is(app) { self.px(2.0) } else { self.px(1.0) };
         let at = ((tw - icon) / 2.0, (th - icon) / 2.0);
+        let at = if self.titled() { (at.0.floor(), at.1.floor()) } else { at };
         if self.stands() { (at.0 + self.screen.edge.towards(-up).0, at.1) } else { (at.0, at.1 - up) }
     }
 
@@ -136,11 +143,11 @@ impl Bar {
         let (mut before, mut turned) = (std::mem::take(&mut self.worn), false);
         for (n, says) in says.into_iter().enumerate() {
             let (Some((app, marks)), Some(tile)) = (self.shown.get(n), self.tiles.get(n)) else { break };
-            let (app, asks) = (app.clone(), marks.asks);
-            let had = before.iter().position(|w| w.app == app).map(|n| before.swap_remove(n));
+            let (app, window, asks) = (app.clone(), marks.window, marks.asks);
+            let had = before.iter().position(|w| w.tile == *tile.visual()).or_else(|| before.iter().position(|w| w.app == app && w.window == window)).map(|n| before.swap_remove(n));
             turned |= had.as_ref().is_some_and(|w| w.says.progress.is_some()) != says.progress.is_some();
             // (Its icon came, and its tile is another: what it wore was seen already, and is there at once on that one.)
-            let new = |was: Option<&Worn>| Worn { app, tile: tile.visual().clone(), says: Calls::default(), asks: was.is_some_and(|w| w.asks), badge: None, line: None, under: None, light: None };
+            let new = |was: Option<&Worn>| Worn { app, window, tile: tile.visual().clone(), says: Calls::default(), asks: was.is_some_and(|w| w.asks), badge: None, line: None, under: None, light: None, title: None };
             let (mut worn, old) = match had {
                 Some(w) if w.tile == *tile.visual() => (w, None),
                 had => (new(had.as_ref()), had),
@@ -151,7 +158,7 @@ impl Bar {
             if let Some(under) = &worn.under {
                 under.follow(&self.tiles[n])?;
             }
-            worn.says = says;
+            (worn.says, worn.window) = (says, window);
             before.extend(old);
             self.worn.push(worn);
         }
@@ -177,7 +184,7 @@ impl Bar {
             // (Away from the marks, on a bar at the right. And in the tile, or the next app's would be over it.)
             let at = (if self.screen.edge == Edge::Right { end - x } else { x }, y);
             let foot = self.tiles[n].size().1 as f32 - new.size().1 as f32;
-            new.place(at.0.clamp(0.0, end), at.1.clamp(0.0, foot))?;
+            new.place(at.0.min(end).max(0.0), at.1.min(foot).max(0.0))?; // (one may be wider than a small icon's tile)
             worn.tile.Children()?.InsertAtTop(new.visual())?;
             match &old {
                 Some(old) => new.cross(old, TURN)?,
@@ -196,18 +203,19 @@ impl Bar {
 
     /// The same on a flat bar, as Windows had it: at the bottom right, and the app's own picture before a number.
     fn small_badge(&self, painter: &Painter, badge: &Badge, (x, y): (f32, f32), side: f32) -> Result<(Surface, (f32, f32))> {
-        let (high, lies) = (self.px(SMALL_PICTURE), self.skin().map(|s| s.under));
+        let (lies, least) = (self.skin().map(|s| s.under), self.icon() <= SMALL);
+        let high = self.px(if least { LEAST } else { SMALL_PICTURE });
         let past = self.px(PAST[usize::from(lies != Some(Lies::Line))]);
-        let pen = Text::plain(painter, 11.0 * self.screen.scale, 600, WHITE)?;
+        let pen = Text::plain(painter, if least { 8.5 } else { 11.0 } * self.screen.scale, 600, WHITE)?;
         let (tw, th) = pen.measure(&badge.number)?;
         let (wide, high) = match badge {
             Badge { picture: Some(_), .. } => (high, high),
-            Badge { number, .. } if number.is_empty() => (self.px(SMALL_DOT), self.px(SMALL_DOT)),
+            Badge { number, .. } if number.is_empty() => (self.px(if least { DOT } else { SMALL_DOT }), self.px(if least { DOT } else { SMALL_DOT })),
             _ => ((tw + 2.0 * self.px(ENDS)).max(high), high),
         };
         let on = Surface::new(painter, wide as u32, high as u32)?;
         // (Square in Windows 8.1's, where nothing is round; with a line of light around it in Windows 7's.)
-        let line = if lies == Some(Lies::Frames) { self.px(1.0).max(1.0) } else { 0.0 };
+        let line = if matches!(lies, Some(Lies::Frames | Lies::Titles)) { self.px(1.0).max(1.0) } else { 0.0 };
         let round = |within: f32| Shape { x: within, y: within, w: wide - 2.0 * within, h: high - 2.0 * within, r: if lies == Some(Lies::Sheets) { 0.0 } else { high / 2.0 - within } };
         on.paint(|dc| match &badge.picture {
             Some(p) => drawn(dc, p, high),
@@ -265,6 +273,7 @@ impl Bar {
             Some(Lies::Line) => self.stood(Shape { x: 0.0, y: 0.0, w: self.px(self.button()), h: high - if windows > 0 { self.px(places::TALL) } else { 0.0 }, r: 0.0 }),
             Some(Lies::Sheets) => within(places::sheets(windows, scale)[0], edge, 0.0),
             Some(Lies::Frames) => within(frames::frames(windows, self.px(self.button()), scale)[0], 1.0, 1.0),
+            Some(Lies::Titles) => self.titled_line(n),
         }
     }
 
@@ -277,7 +286,7 @@ impl Bar {
         };
         match self.skin().map(|s| s.under) {
             None => Plate::new(painter, at, [self.lit(true), PAUSED.into(), FAILED.into()][n]),
-            Some(Lies::Frames) => Plate::new(painter, at, Color::default())?.coated(&aero::DONE[n]),
+            Some(Lies::Frames | Lies::Titles) => Plate::new(painter, at, Color::default())?.coated(&aero::DONE[n]),
             Some(_) => Plate::new(painter, at, FILLS[n]),
         }?
         .hidden()
@@ -372,7 +381,7 @@ impl Bar {
         }
         let light = match self.skin().map(|s| s.under) {
             None => Plate::new(painter, at, ASKS)?,
-            Some(Lies::Frames) => Plate::new(painter, at, Color::default())?.coated(&aero::ASKS)?,
+            Some(Lies::Frames | Lies::Titles) => Plate::new(painter, at, Color::default())?.coated(&aero::ASKS)?,
             Some(_) => Plate::new(painter, at, ORANGE)?,
         }
         .hidden()?;
@@ -491,6 +500,20 @@ mod tests {
             trial.bar.wear(&trial.painter, vec![Calls::default(); 5])?;
             assert!(trial.bar.worn[1].light.is_none());
         }
+        Ok(())
+    }
+
+    /// On a button with a title it is under the title, from the button's left to as far as it is.
+    #[test]
+    fn under_a_title_it_fills_the_button() -> Result<()> {
+        let mut trial = Seen::new(Look::WindowsVista, false, 1.0)?;
+        let mut says = vec![number("4"), Calls { badge: drawn().badge, ..going(Kind::Normal, 50) }, going(Kind::Paused, 70), going(Kind::Failed, 60), number("99+")];
+        says.resize(trial.bar.shown.len(), Calls::default());
+        trial.bar.shown[6].1.asks = true;
+        trial.bar.wear(&trial.painter, says)?;
+        let (seen, at, y) = (trial.seen("vista-bar-busy")?, trial.bar.span(Hit::App(1)).expect("shows"), trial.bar.ground().y + 24.0);
+        let green = |x: f32| { let [b, g, r, _] = seen.at(x as i32, y as i32).map(i32::from); 2 * g - r - b };
+        assert!(green(at.x + 6.0) > green(at.x + at.w - 6.0) + 40, "{} {}", green(at.x + 6.0), green(at.x + at.w - 6.0));
         Ok(())
     }
 

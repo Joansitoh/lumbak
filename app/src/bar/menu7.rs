@@ -1,11 +1,12 @@
 //! The same menus in Windows 7's look (docs/WINDOWS7.md, section 4). What is over something of the bar is as its jump lists
 //! were: a white sheet in a frame of glass, the name in blue with a line after it, and what is done with the app itself on
 //! a pale band at the foot. The bar's own and that of a thing of the Start menu are plain, as the one of "Shut down": a pale
-//! sheet, its signs in a gutter.
+//! sheet, its signs in a gutter; and in Windows Vista's all are. A list of the windows in one button is dark glass, with white words.
 //!
 //! What there is in them, and where each goes on the screen, is menu.rs's. They fade where they are: another one asked for
 //! comes as the first goes.
 use super::*;
+use lumbak_compose::{Coat, DOWN};
 
 const fn ink(rgb: u32) -> Color {
     Color { A: 255, R: (rgb >> 16) as u8, G: (rgb >> 8) as u8, B: rgb as u8 }
@@ -32,6 +33,9 @@ const GUTTER: f32 = 29.0;
 const GAP: f32 = 7.0;
 /// How round the light is.
 const ROUND: f32 = 3.0;
+/// In a list of windows: their names, and the light.
+const WINDOWS_AT: f32 = 29.0;
+const BLUE_LIT: Coat = Coat { ramp: &[(0.0, ink(0x6E9CC4)), (0.48, ink(0x3F74A6)), (0.481, ink(0x1D5A92)), (1.0, ink(0x3B93CE))], to: DOWN, line: ink(0x0C1C2C), inner: Color { A: 110, ..WHITE }, page: None };
 
 pub(in crate::bar) const BLUE: Color = ink(0x003399);
 /// The signs, as in the Start menu's icons without a picture.
@@ -94,10 +98,16 @@ impl Bar {
     pub(super) fn menu7(&mut self, engine: &Engine, painter: &Painter, at: (f32, f32), about: Option<&About>, groups: &[Vec<Item>]) -> Result<()> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
-        let pen = Text::plain(painter, px(12.0), 400, self.ink(Kind::Menu))?;
+        // The windows that are in one button, and the icon of them all.
+        let listed = about.filter(|a| matches!(a.of, Of::Windows(_))).map(|a| match (a.on, &self.flat) {
+            (Hit::App(n), Some(f)) => f.icons.get(n).and_then(Option::as_ref),
+            _ => None,
+        });
+        let kind = if listed.is_some() { Kind::Board } else { Kind::Menu };
+        let pen = Text::plain(painter, px(12.0), 400, self.ink(kind))?;
         // (Over something of the bar it says what that is; what is right-clicked in the Start menu stays lit.)
-        let title = about.filter(|a| !matches!(a.of, Of::Thing(_))).map(|a| a.name);
-        let (from, end, limits) = if title.is_some() { (INSIDE + NAMES, INSIDE + LIT + 8.0, JUMP) } else { (NAME_AT, EDGE + 14.0, PLAIN) };
+        let title = about.filter(|a| !matches!(a.of, Of::Thing(_)) && !self.titled()).map(|a| a.name);
+        let (from, end, limits) = if title.is_some() { (INSIDE + NAMES, INSIDE + LIT + 8.0, JUMP) } else if listed.is_some() { (WINDOWS_AT, EDGE + 14.0, PLAIN) } else { (NAME_AT, EDGE + 14.0, PLAIN) };
         let mut wide: f32 = 0.0;
         for item in groups.iter().flatten() {
             wide = wide.max(pen.measure(&item.name)?.0);
@@ -120,7 +130,7 @@ impl Bar {
                 fill(dc, Shape { x: inside, y, w: w - 2.0 * inside, h: h - inside - y, r: 0.0 }, BAND[0])?;
                 fill(dc, Shape { x: inside, y, w: w - 2.0 * inside, h: 1.0, r: 0.0 }, BAND[1])?;
             }
-            if title.is_none() {
+            if title.is_none() && listed.is_none() {
                 for (n, tint) in LINES.into_iter().enumerate() {
                     let n = n as f32;
                     fill(dc, Shape { x: px(GUTTER) + n, y: px(EDGE), w: 1.0, h: h - 2.0 * px(EDGE), r: 0.0 }, tint)?;
@@ -140,11 +150,14 @@ impl Bar {
                 let (sign, name) = if item.able { (self.glyph.tinted(SIGNED), &pen) } else { (self.glyph.tinted(FAINT), &pen.tinted(FAINT)) };
                 let ((gw, gh), (_, th)) = (sign.measure(item.sign)?, name.measure(&item.name)?);
                 let x = px(if title.is_some() { INSIDE + SIGNS } else { SIGN_AT });
+                if let Some(p) = listed.flatten() {
+                    picture(dc, &p.bgra, (p.w, p.h), (x, at.y + ((at.h - p.h as f32) / 2.0).round()), (p.w as f32, p.h as f32))?;
+                }
                 sign.draw(dc, item.sign, x + ((px(SIGN) - gw) / 2.0).round(), at.y + ((at.h - gh) / 2.0).round(), f32::MAX)?;
                 name.draw(dc, &item.name, px(from), at.y + ((at.h - th) / 2.0).round(), w - px(from) - px(end) + px(6.0))
             })
         })?;
-        let light = flyout::light(painter, scale, &flyout::CHOSEN)?;
+        let light = flyout::light(painter, scale, if listed.is_some() { &BLUE_LIT } else { &flyout::CHOSEN })?;
         light.plates.iter().try_for_each(|p| ground.surface.visual().Children()?.InsertAtTop(p.visual()))?;
 
         let rows = plan.rows.into_iter().zip(groups.iter().flatten()).map(|(at, item)| (at, item.act, item.able)).collect();
@@ -153,7 +166,7 @@ impl Bar {
         let framed = title.is_some();
         self.menu_comes(at, about, (w, h, round), list, |bar, at| match &bar.flat {
             Some(f) if framed => f.dye().jump(&f.ground, &bar.screen, at),
-            _ => bar.pane(engine, at, PANE, Kind::Menu),
+            _ => bar.pane(engine, at, PANE, kind),
         })
     }
 }

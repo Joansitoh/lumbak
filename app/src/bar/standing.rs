@@ -23,13 +23,13 @@ const CLOSER: f32 = 3.0;
 const FLAT_LINE: f32 = 18.0;
 
 /// What a bar has across it, in logical px: how high it is or, at a side, how wide.
-pub(super) fn high(flat: bool, base: bool, stands: bool) -> f32 {
+pub(super) fn high(flat: Option<&skin::Skin>, base: bool, stands: bool) -> f32 {
     match (flat, stands) {
-        (false, false) if base => base::HEIGHT,
-        (false, false) => HEIGHT,
-        (false, true) => WIDE,
-        (true, false) => flat::HEIGHT,
-        (true, true) => flat::WIDE,
+        (None, false) if base => base::HEIGHT,
+        (None, false) => HEIGHT,
+        (None, true) => WIDE,
+        (Some(skin), false) => skin.sizes.high,
+        (Some(_), true) => flat::WIDE,
     }
 }
 
@@ -138,7 +138,7 @@ impl Bar {
         // (A panel that isn't a pill grown stands over the bar.)
         let under = match self.base {
             Some(_) => self.px(base::HEIGHT) + self.above() + air,
-            None if self.flat() => self.px(flat::HEIGHT),
+            None if self.flat() => self.px(self.high()),
             None => air,
         };
         self.screen.deep() - self.px(self.lift) - under

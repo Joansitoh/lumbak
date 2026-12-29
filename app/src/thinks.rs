@@ -1,8 +1,10 @@
 //! Who thinks for Lumbi, for the settings: whether its key or its program is there, and the models it has. Looked at only
 //! when the person opens that card or chooses it; and in a run that is tried all of it is made up. And the microphones there
 //! are to hear the person by.
+use lumbak_core::lumbi::live::SCRIBES;
 use lumbak_core::lumbi::{Maker, Speaks, Way, wire};
 use lumbak_platform::brain::{self, Brain, Trouble, Word};
+use lumbak_platform::live::{self, Missing};
 use lumbak_platform::{outputs, vault};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -14,11 +16,15 @@ type Models = Result<Vec<Named>, Trouble>;
 struct Found { maker: &'static str, model: String, asking: Option<Brain>, models: Option<Models>, levels: Vec<Named> }
 
 static FOUND: Mutex<Option<Found>> = Mutex::new(None);
-/// The microphones, once somebody wanted to know; and whether they are others than those that were told.
-static HEARD_BY: Mutex<(Option<Vec<Named>>, bool)> = Mutex::new((None, false));
+/// The microphones; and who can write down what is heard: the makers whose key there is, and what Windows lacks to.
+#[derive(PartialEq)]
+struct Ears { microphones: Vec<Named>, keys: Vec<&'static str>, windows: Option<Missing> }
+
+/// Those, once somebody wanted to know; and whether they are others than those that were told.
+static HEARD_BY: Mutex<(Option<Ears>, bool)> = Mutex::new((None, false));
 
 fn found() -> MutexGuard<'static, Option<Found>> { FOUND.lock().unwrap_or_else(PoisonError::into_inner) }
-fn heard_by() -> MutexGuard<'static, (Option<Vec<Named>>, bool)> { HEARD_BY.lock().unwrap_or_else(PoisonError::into_inner) }
+fn heard_by() -> MutexGuard<'static, (Option<Ears>, bool)> { HEARD_BY.lock().unwrap_or_else(PoisonError::into_inner) }
 
 /// What it needs is there: its program, or its key.
 pub fn there(maker: &Maker) -> bool {
@@ -64,11 +70,15 @@ pub fn follow(maker: &'static Maker, model: &str, tell: fn()) {
     if looked { look(maker, model, tell); }
 }
 
-/// Look which microphones there are, on a thread of its own; `again` only if it was done before. `tell` as above.
+/// Look which microphones there are, and who can hear by them, on a thread of its own; `again` only if it was done before. `tell` as above.
 pub fn listen_for_microphones(again: bool, tell: fn()) {
     if !crate::ai::real() || again && heard_by().0.is_none() { return }
     _ = std::thread::Builder::new().spawn(move || {
-        let now: Vec<Named> = outputs::microphones().into_iter().map(|m| (m.id, m.name)).collect();
+        let now = Ears {
+            microphones: outputs::microphones().into_iter().map(|m| (m.id, m.name)).collect(),
+            keys: SCRIBES.iter().map(|s| s.id).filter(|id| vault::key(id).is_some()).collect(),
+            windows: live::windows(crate::lang::spanish()).err(),
+        };
         let mut had = heard_by();
         if had.0.as_ref() != Some(&now) {
             *had = (Some(now), true);
@@ -80,7 +90,13 @@ pub fn listen_for_microphones(again: bool, tell: fn()) {
 /// By id and name. None: it isn't known yet.
 pub fn microphones() -> Option<Vec<Named>> {
     if !crate::ai::real() { return Some([("{a}", "Microphone (Webcam)"), ("{b}", "Headset (Made up)")].map(|m| (m.0.into(), m.1.into())).to_vec()) }
-    heard_by().0.clone()
+    heard_by().0.as_ref().map(|ears| ears.microphones.clone())
+}
+
+/// Whose keys there are among who writes down what is heard, and what Windows lacks to do it. None: it isn't known yet.
+pub fn hearers() -> Option<(Vec<&'static str>, Option<Missing>)> {
+    if !crate::ai::real() { return Some((vec!["openai", "venice"], Some(Missing::Leave))) }
+    heard_by().0.as_ref().map(|ears| (ears.keys.clone(), ears.windows))
 }
 
 /// It left word. True if there is something to tell.

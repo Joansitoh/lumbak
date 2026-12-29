@@ -1,8 +1,10 @@
 //! What the subviews that ask for something are made of, the mail's and the passwords': cards that grow with what is on them, words in
 //! as many lines as they take, a row that goes somewhere, a button, and a line to write in, where a password is a dot for each letter.
 use super::*;
+use super::vault::SEED;
 use crate::bar::start::written;
 use lumbak_core::field::Field;
+use std::hash::BuildHasher;
 
 /// A card's corners, and from its side to what is in it; a box to write in, and a button; what the circles are painted in (white is read
 /// on all of them); and the sign of what went wrong.
@@ -15,13 +17,56 @@ pub(super) const WARNS: &str = "\u{E7BA}";
 
 /// What changes in a line to write in.
 pub struct Line {
+    /// Behind it all, where the box may grow. (Else it is painted.)
+    base: Option<Plate>,
     /// While it has the keyboard.
     lit: Plate,
-    words: Surface,
-    caret: Plate,
+    pub(super) words: Surface,
+    pub(super) caret: Plate,
     /// What is on it, as it is seen: of a password, its dots.
     pub(super) drawn: Option<(String, usize, std::ops::Range<usize>)>,
     open: bool,
+}
+
+impl Line {
+    /// One whose box is a plate.
+    pub(super) fn on(base: Plate, lit: Plate, words: Surface, caret: Plate) -> Line {
+        Line { base: Some(base), lit, words, caret, drawn: None, open: false }
+    }
+
+    /// What is on it from now on. True: it was something else, and is to be written.
+    pub(super) fn says(&mut self, now: (String, usize, std::ops::Range<usize>)) -> bool {
+        let other = self.drawn.as_ref() != Some(&now);
+        self.drawn = Some(now);
+        other
+    }
+
+    /// It is so big, with its words so wide.
+    pub(super) fn grows(&self, own: Shape, room: f32) -> Result<()> {
+        [self.base.as_ref(), Some(&self.lit)].into_iter().flatten().filter(|plate| plate.to() != own).try_for_each(|plate| plate.go(own))?;
+        self.words.resize(room as u32, own.h as u32)
+    }
+
+    /// Its words are there already, and the box comes round them.
+    pub(super) fn comes(&self) -> Result<()> {
+        let Some(base) = &self.base else { return Ok(()) };
+        base.visual().SetOpacity(0.0)?;
+        base.fade(1.0)
+    }
+
+    /// It has the keyboard or not. (Said again, the caret begins again: it stays lit while one types.)
+    pub(super) fn opens(&mut self, open: bool, other: bool) -> Result<()> {
+        if open != self.open {
+            self.lit.fade(if open { 1.0 } else { 0.0 })?;
+        }
+        if open && (other || !self.open) {
+            self.caret.blink()?;
+        } else if !open && self.open {
+            self.caret.fade(0.0)?;
+        }
+        self.open = open;
+        Ok(())
+    }
 }
 
 impl Bar {
@@ -175,28 +220,19 @@ impl Bar {
             let inside = part.piece.surface.visual().Children()?;
             inside.InsertAtTop(lit.visual())?;
             inside.InsertAtTop(words.visual())?;
-            part.inside = Inside::Line(Line { lit, words, caret, drawn: None, open: false });
+            part.inside = Inside::Line(Line { base: None, lit, words, caret, drawn: None, open: false });
         }
         let Inside::Line(line) = &mut part.inside else { return Ok(y + at.h) };
-        let masked = field.is_secret().then(|| field.masked());
+        let masked = (field.is_secret() && !field.is_kept()).then(|| field.masked());
         let seen = masked.as_ref().unwrap_or(field);
-        let now = (seen.text().to_string(), seen.caret(), seen.selection());
-        let other = line.drawn.as_ref() != Some(&now);
+        // (Of what is kept, only which text it is.)
+        let text = if field.is_kept() { SEED.hash_one(seen.text()).to_string() } else { seen.text().to_string() };
+        let other = line.says((text, seen.caret(), seen.selection()));
         if other {
             written(&line.words, &line.caret, &self.face, seen, hint, self.screen.scale)?;
             field.rolled.set(seen.rolled.get());
-            line.drawn = Some(now);
         }
-        if open != line.open {
-            line.lit.fade(if open { 1.0 } else { 0.0 })?;
-        }
-        // (Said again, it begins again: it stays lit while one types.)
-        if open && (other || !line.open) {
-            line.caret.blink()?;
-        } else if !open && line.open {
-            line.caret.fade(0.0)?;
-        }
-        line.open = open;
+        line.opens(open, other)?;
         Ok(y + at.h)
     }
 }

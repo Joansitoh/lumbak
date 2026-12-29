@@ -264,7 +264,7 @@ pub(super) fn tile(parts: &[Part], of: Option<Tile>) -> Option<&Part> {
 
 /// Whether that is the sign or the name of that tile, in its subview.
 pub(super) fn rides(key: &Key, of: Option<Tile>) -> bool {
-    matches!(key, Key::Sign(tile, _) | Key::Title(tile, _) if Some(*tile) == of)
+    matches!(key, Key::Sign(tile, _) | Key::Title(tile, ..) if Some(*tile) == of)
 }
 
 /// The sign and the name of a subview's tile go from it to the head, or back from there: those of the head are what is seen of
@@ -454,7 +454,7 @@ impl Bar {
             Aside::Nothing if tile == Tile::Vault => {
                 head.name = self.quick.vault.title();
                 self.vault_over(painter, &mut laying)?;
-                self.vault_foot(&mut laying, body.long)?;
+                self.vault_foot(painter, &mut laying, body.long)?;
                 let (mut end, pin) = (end, vault::Act::Free(!self.floats()));
                 if self.quick.vault.pins() {
                     end = arrow + px(vault::KEYS);
@@ -484,7 +484,7 @@ impl Bar {
         let name = at.x + at.w + px(NEAR);
         laying.piece(Key::Sign(tile, head.sign.clone()), at, |dc| glyph.draw(dc, &head.sign, 0.0, 0.0, f32::MAX))?;
         let room = (nw.ceil() + 1.0).min(ends - px(NEAR) - name);
-        laying.piece(Key::Title(tile, head.name.clone()), Shape { x: name, y: middle(nh), w: room, h: nh, r: 0.0 }, |dc| title.draw(dc, &head.name, 0.0, 0.0, room))?;
+        laying.piece(Key::Title(tile, head.name.clone(), room as u32), Shape { x: name, y: middle(nh), w: room, h: nh, r: 0.0 }, |dc| title.draw(dc, &head.name, 0.0, 0.0, room))?;
 
         let Laying { old, parts, signs, spots, .. } = laying;
         self.quick.body = Some(body);

@@ -120,6 +120,7 @@ impl Lumbi {
         }
         let before = self.last.take_if(|_| true).filter(|l| l.2.elapsed() < RECENT);
         let text = before.map_or_else(|| order.into(), |(said, answer, _)| format!("(A moment ago I asked: {said}\nAnd you answered: {answer})\n\n{order}"));
+        let text = self.live.as_ref().map_or(text, |live| live.asks(order));
         let brain = self.brain(text);
         if self.real && brain.is_none() {
             self.lost(Trouble::Broken);
@@ -230,13 +231,14 @@ impl Lumbi {
 
     /// The step is over and that came of it, or it wasn't done: then what comes next, if there is more in its list, or it is thought of.
     pub(super) fn went(&mut self, came: std::result::Result<Outcome, String>, apps: &Apps) {
+        let said = self.live.as_mut().map_or(String::new(), live::Live::added);
         let Some(t) = self.ticket.as_ref().and_then(|t| self.task.again(t)) else { self.stop(); return };
         (self.ticket, self.action, self.window) = (Some(t), None, None);
         self.answer.clear();
         self.revision += 1;
         let Some(mind) = &mut self.mind else { return };
         let (failed, tool) = (came.is_err(), mind.tool.take());
-        let out = came.unwrap_or_else(|why| why.as_str().into());
+        let mut out = came.unwrap_or_else(|why| why.as_str().into());
         if let Some(job) = &mut self.job { job.went(if failed { Some(tool.as_ref().map_or("", telling::why)) } else { None }); }
         mind.acted = Some(Instant::now());
         if tool.is_some_and(|tool| mind.rounds.went(tool, &out.text)) {
@@ -244,6 +246,7 @@ impl Lumbi {
             self.answer = say("I was doing the same thing over and over, so I've stopped. Tell me another way to do it.", "Estaba haciendo lo mismo una y otra vez, así que lo he dejado. Dime otra forma de hacerlo.").into();
             return
         }
+        out.text += &said;
         // (Asked in the middle of a list, only what was expected of that step is still looked at.)
         let expected = matches!(mind.rest.front(), Some(Step { tool: Tool::In(_, Act::Until(_, long)), .. }) if *long == EXPECTS);
         if !failed && mind.added.is_empty() && !mind.rest.is_empty() && (!mind.halts || expected) {
@@ -473,7 +476,7 @@ impl Lumbi {
 
     pub(super) fn felt(&mut self) {
         while let Some(what) = self.mind.as_ref().and_then(|m| m.watch.as_ref()).and_then(Watch::felt) {
-            match what { Felt::Escape => self.stop(), Felt::Hands => self.pause() }
+            match what { Felt::Escape => self.quit(), Felt::Hands => self.pause() }
         }
     }
 
