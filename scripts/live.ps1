@@ -8,9 +8,11 @@ cargo build --release -p lumbak; if ($LASTEXITCODE) { exit 1 }
 $setup = Join-Path $env:TEMP 'lumbak-live-setup.exe'
 Copy-Item target/release/lumbak.exe $setup -Force
 # Defender looks at it before it takes the place of the taskbar that works: one it takes for something else it removes
-# minutes later, and leaves the PC with none. Only asked: what it says is not changed nor gone around.
+# minutes later, and leaves the PC with none. Only asked: what it says is not changed nor gone around. It is off where another
+# antivirus has its place, and then it fails with the same number as when it finds something: it is not asked, and that is said.
 $scan = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
-if (Test-Path $scan) {
+if ((Get-Service WinDefend -ErrorAction SilentlyContinue).Status -ne 'Running') { 'Defender is off: nobody has looked at this build' }
+elseif (Test-Path $scan) {
     & $scan -Scan -ScanType 3 -File $setup -DisableRemediation | Out-Null
     if ($LASTEXITCODE -eq 2) { throw 'Defender takes this build for something else: not installed' }
 }
