@@ -199,6 +199,11 @@ impl Piece {
         (self.x.borrow().1.value(now), self.up.borrow().1.value(now))
     }
 
+    /// Where it is going, or is if it is still: as [`Piece::now`].
+    pub fn to(&self) -> (f32, f32) {
+        (self.x.borrow().0, self.up.borrow().0)
+    }
+
     /// What holds it is somewhere else at once, and it `by` px further up in it: on the screen it goes on as it was, still or on its way.
     pub fn shift(&self, by: f32) -> Result<()> {
         let ((x, across), (to, motion)) = (*self.x.borrow(), &mut *self.up.borrow_mut());

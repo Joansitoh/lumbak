@@ -90,6 +90,29 @@ fn an_entry_goes_back_to_its_row_as_it_came() -> Result<()> {
     Ok(())
 }
 
+/// Opened again as soon as a search has brought its row up, it comes from there, not from where the row was when it went back to it.
+#[test]
+fn it_comes_from_where_a_search_has_put_its_row() -> Result<()> {
+    let (mut p, name, _) = trial(Look::Islands, Edge::Bottom, TALL)?;
+    let row = p.desk().found.iter().position(|found| found.1.entry == OF).unwrap();
+    (p.desk().chosen, p.desk().seeks) = (row, true);
+    p.tell()?;
+    p.does(Act::Row(row))?;
+    p.does(Act::Back)?;
+    p.types(&name[..name.len() - 1])?;
+    let part = |p: &Trial, what: fn(&Bit) -> bool| {
+        let part = p.t.bar.quick.body.as_ref().unwrap().parts().iter().find(|part| matches!(&part.key, Key::Vault(bit) if what(bit))).unwrap();
+        (part.at.y, -part.piece.now().1, part.at.h)
+    };
+    // (The strip is still rolling up: what is seen stays where it is seen, so it is told from the page's top.)
+    std::thread::sleep(Duration::from_millis(700));
+    let (at, _, high) = part(&p, |bit| matches!(bit, Bit::Row(..)));
+    p.does(Act::Row(0))?;
+    let (to, from, _) = part(&p, |bit| matches!(bit, Bit::Round(_)));
+    assert!(from > to.min(at) - 2.0 && from < to.max(at) + high, "from {from}, of a row at {at} to {to}");
+    Ok(())
+}
+
 /// Turned round half way, as many times as one likes, it goes on from where it is and as big as it is.
 #[test]
 fn turned_round_half_way_it_never_jumps() -> Result<()> {

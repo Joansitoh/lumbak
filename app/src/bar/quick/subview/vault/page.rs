@@ -398,7 +398,9 @@ impl Bar {
             all.Remove(p.piece.surface.visual())?;
             all.InsertAtTop(p.piece.surface.visual())?;
             if into {
-                match homing.iter().find(|was| was.key == p.key) {
+                // (One that was going to where its row was before a search is no way to it from where it is.)
+                let here = |was: &&Part| was.key == p.key && (was.piece.to().0 - x).abs() < 1.0 && (was.piece.to().1 - up).abs() < 1.0;
+                match homing.iter().find(here) {
                     Some(was) => p.piece.takes(&was.piece, 1.0, swing)?,
                     None => p.piece.put(x, up).and_then(|()| p.piece.size(less, 1.0, swing))?,
                 }
