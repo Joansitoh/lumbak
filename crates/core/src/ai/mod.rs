@@ -9,7 +9,9 @@ use crate::settings::AiShows;
 mod logos;
 mod readers;
 mod sources;
-pub use sources::{Ai, Place, SOURCES, Sign, Source};
+pub use readers::{claude_desktop, claude_status, claude_usage, claude_version};
+use sources::{bounded, plain};
+pub use sources::{ACCOUNTS, Ai, Place, SOURCES, Sign, Source};
 
 /// In English and in Spanish: what a limit is called is the same for all who have one like it.
 pub type Name = (&'static str, &'static str);
@@ -36,6 +38,8 @@ pub enum Fail {
     Unexpected,
     /// It answered, and the account has no limits: it is no plan.
     Empty,
+    /// Its program is there, and is too old to be asked.
+    Old,
 }
 
 /// What is counted that has no limit.
@@ -262,6 +266,16 @@ pub struct Key {
 pub fn tail(key: &str) -> String {
     let long = key.chars().count();
     if long < 16 { String::new() } else { format!("…{}", key.chars().skip(long - 4).collect::<String>()) }
+}
+
+/// As long as the name the user gives an account may be.
+const CALLED: usize = 24;
+
+/// The name the user gives an account, as it is kept: a line, and a short one. None: there is nothing in it.
+pub fn called(text: &str) -> Option<String> {
+    let name: String = text.trim().chars().filter(|c| !c.is_control()).take(CALLED).collect();
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.to_string())
 }
 
 /// What was pasted, as a key: with nothing around it. None: it can't be one, and isn't sent to anybody.

@@ -115,6 +115,9 @@ pub fn reason(ai: Ai, fail: Fail) -> String {
         },
     };
     match fail {
+        // (The first is the program's own, and the others are signed in to from here.)
+        Fail::SignedOut if ai.number() > 1 => crate::say("Not signed in", "Sin sesión iniciada").to_string(),
+        Fail::Old => crate::say(format!("Update {app} to see its limits"), format!("Actualiza {app} para ver sus límites")),
         Fail::Expired => crate::say(format!("Sign-in expired: open {app} to renew it"), format!("Sesión caducada: abre {app}")),
         Fail::Rejected | Fail::SignedOut => crate::say(format!("Sign in again in {app}"), format!("Vuelve a iniciar sesión en {app}")),
         Fail::Busy => crate::say(format!("{name} asks to wait a few minutes"), format!("{name} pide esperar unos minutos")),
@@ -150,9 +153,9 @@ impl Bar {
             values.extend(plans.first().map(value));
         }
         self.tell_pill(Widget::Ai, painter, look, values)?;
-        let known: Vec<(&str, String)> = plans.iter().filter_map(|(ai, usage)| {
+        let known: Vec<(String, String)> = plans.iter().filter_map(|(ai, usage)| {
             let limit = tight(usage, now)?;
-            Some((ai.source().name, amount(&limit, true).or_else(|| Some(format!("{}%", limit.told(shows)?)))?))
+            Some((self.chosen.ai_told(*ai), amount(&limit, true).or_else(|| Some(format!("{}%", limit.told(shows)?)))?))
         }).collect();
         self.brief_told(lumbak_core::quick::Tile::Ai, quick::brief::widgets::ai((!self.chosen.ai_providers.is_empty()).then_some(&known[..])));
         self.in_start(Kind::Ai, |bar| bar.limits(painter, plans, since, now))?;
@@ -182,29 +185,34 @@ impl Bar {
         let (pages, foot) = self.split(plans, now);
         (self.pages, self.page) = (pages.len(), self.page.min(pages.len() - 1));
         for (n, (ai, usage)) in plans[pages[self.page].clone()].iter().enumerate() {
-            let (name, account) = (ai.source().name, &usage.account);
-            let (key, over) = (format!("{name}\n{}\n{}", account.name, account.plan), if n > 0 { self.px(BREAK) } else { 0.0 });
+            let (id, name, account) = (ai.id(), self.chosen.ai_told(*ai), &usage.account);
+            let (key, over) = (format!("{id}\n{name}\n{}\n{}", account.name, account.plan), if n > 0 { self.px(BREAK) } else { 0.0 });
             let mut whose = board.take(&key).map_or_else(|| self.words(OF, &key, (self.px(WHOSE), self.px(WHOSE), over), |dc| {
                 let (logo_w, name_x) = (self.px(BRAND), self.px(BRAND + NAME));
-                brand(dc, *ai, (0.0, ((self.face.measure(name)?.1 - logo_w) / 2.0).round()), logo_w, 1.0)?;
-                self.face.draw(dc, name, name_x, 0.0, f32::MAX)?;
+                brand(dc, *ai, (0.0, ((self.face.measure(&name)?.1 - logo_w) / 2.0).round()), logo_w, 1.0)?;
                 // The plan whole, and the account as far as there is room, up to it.
                 let plan = if account.name.is_empty() || account.plan.is_empty() { account.plan.clone() } else { format!("{DOT}{}", account.plan) };
                 let plan_x = inner - self.dim.measure(&plan)?.0;
                 self.dim.draw(dc, &plan, plan_x, 0.0, f32::MAX)?;
-                let room = plan_x - name_x - self.face.measure(name)?.0 - self.px(EDGE);
+                // (With a long name of the user's own there may be none left for whose it is.)
+                let named = self.face.measure(&name)?.0.min(plan_x - name_x - self.px(EDGE));
+                self.face.draw(dc, &name, name_x, 0.0, named)?;
+                let room = plan_x - name_x - named - self.px(EDGE);
+                if room < self.px(EDGE) {
+                    return Ok(());
+                }
                 self.dim.draw(dc, &account.name, plan_x - self.dim.measure(&account.name)?.0.min(room), 0.0, room)
             }), Ok)?;
             whose.over(over);
             board.push(whose);
             if let Some(why) = usage.fail.map(|fail| reason(*ai, fail)) {
-                let key = format!("{name}!{why}");
+                let key = format!("{id}!{why}");
                 let line = board.take(&key).map_or_else(|| self.words(OF, &key, (self.px(WHOSE), self.px(WHOSE), self.px(CLOSER) / 2.0), |dc| self.dim.draw(dc, &why, 0.0, 0.0, inner)), Ok)?;
                 board.push(line);
             }
             for (nth, limit) in usage.limits.iter().map(|l| l.at(now)).enumerate() {
                 let (title, over) = (title(&limit), self.px(if nth == 0 { CLOSER } else { NEXT }));
-                let key = format!("{name}/{nth}/{title}"); // (two may be called the same)
+                let key = format!("{id}/{nth}/{title}"); // (two may be called the same)
                 // An amount is a line of words: what it is, and at the other end how much.
                 if let Some(much) = amount(&limit, false) {
                     let key = format!("{key}/{much}");
@@ -394,7 +402,7 @@ mod tests {
                 }
             }
             for ai in Ai::all() {
-                for fail in [Fail::SignedOut, Fail::Expired, Fail::Rejected, Fail::Busy, Fail::Offline, Fail::Answer(503), Fail::Unexpected, Fail::Empty] {
+                for fail in [Fail::SignedOut, Fail::Expired, Fail::Rejected, Fail::Busy, Fail::Offline, Fail::Answer(503), Fail::Unexpected, Fail::Empty, Fail::Old] {
                     assert!(dim.measure(&reason(ai, fail))?.0 <= WIDE - 2.0 * EDGE, "{}", reason(ai, fail));
                 }
             }
@@ -442,6 +450,30 @@ mod tests {
         // Fewer: they fit, and there is nothing to turn.
         bar.limits(&painter, &of(2, None), Some(NOW), NOW)?;
         assert!((bar.page, bar.pages) == (0, 1) && button(&bar, false) != Some(Hit::Page(false)));
+        Ok(())
+    }
+
+    /// Two accounts of one provider, called the same and as long as can be: each has its own lines, and all of it fits.
+    #[test]
+    fn two_accounts_of_a_provider_have_a_line_each() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let two = ["openrouter", "openrouter:2"].map(|id| Ai::of(id).unwrap());
+        let mut chosen = lumbak_core::settings::Settings { widgets: vec![Widget::Ai], ai_providers: two.to_vec(), ..Default::default() };
+        let mut bar = Bar::new(&engine, &painter, &Sound::new(&painter)?, Screen::unseen(&engine, 1920, 1080, 1.0)?, 10.0, &chosen)?;
+        let account = told_of::Account { name: "…1a2b".into(), plan: "Max".into() };
+        let of = |many: usize| two[..many].iter().map(|ai| (*ai, Usage { account: account.clone(), limits: vec![limit(40.0, Some(HOUR))], fail: None })).collect::<Vec<_>>();
+        let tall = |bar: &mut Bar, chosen: &lumbak_core::settings::Settings, many: usize| -> Result<f32> {
+            bar.set(chosen)?;
+            bar.plans(&painter, &of(many), &[], Some(NOW), NOW)?;
+            bar.open(Some(Panel::Widget(Widget::Ai)))?;
+            bar.limits(&painter, &of(many), Some(NOW), NOW)?;
+            Ok(bar.panel_at(Panel::Widget(Widget::Ai)).h)
+        };
+        let (one, both) = (tall(&mut bar, &chosen, 1)?, tall(&mut bar, &chosen, 2)?);
+        two.iter().for_each(|ai| chosen.ai_call(*ai, &"W".repeat(24)));
+        let called = tall(&mut bar, &chosen, 2)?;
+        assert!(both > one && called == both, "{one} {both} {called}");
         Ok(())
     }
 

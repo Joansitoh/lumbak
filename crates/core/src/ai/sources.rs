@@ -4,11 +4,18 @@
 //! **Another one** is a line here, what reads its answer in `readers.rs` with a made-up one in its tests, and its logo in
 //! `logos.rs`. Its id is kept in the user's settings, and names its key in Windows' vault: it never changes.
 use super::readers::*;
-use super::{Account, Fail, Got, Key, Net, Unit, logos};
+use super::{Account, Fail, Got, Key, Limit, Net, Unit, logos};
 
-/// A provider, by its place in [`SOURCES`]. (The settings keep its id.)
+/// One of the user's accounts with a provider: whose, by its place in [`SOURCES`], and which of theirs, from 1. (The settings
+/// keep its id: "openrouter" is the first, and "openrouter:2" the second.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Ai(u8);
+pub struct Ai {
+    place: u8,
+    number: u8,
+}
+
+/// As many accounts as there may be with one provider.
+pub const ACCOUNTS: u8 = 9;
 
 pub struct Source {
     pub id: &'static str,
@@ -53,6 +60,8 @@ pub(super) enum How {
     Bearer(&'static str, Reader),
     /// Its own way.
     Own(fn(&Key, &Net) -> Got),
+    /// By its own program, which is run and asked: nobody has a key to ask with (`lumbak_platform::claude`).
+    Program,
 }
 
 const USER: &str = "USERPROFILE";
@@ -71,8 +80,8 @@ use Place::{File, Newest, Vault, Vscode};
 
 /// In the order they are offered: plans and apps, then APIs, the best known first.
 pub static SOURCES: [Source; 45] = [
-    // (Its address soon says that it is asked too much.)
-    Source { every: 300, ..app("claude_cli", "Claude", logos::CLAUDE, Some(0xd97757), "Claude Code", &[File("CLAUDE_CONFIG_DIR", ".claude", ".credentials.json"), File("CLAUDE_CONFIG_DIR", "", ".claude.json")], claude, Own(ask_claude)) },
+    // (Its program is some seconds at it, and so it is asked seldom. Of what it keeps nothing is read.)
+    Source { every: 900, ..app("claude_cli", "Claude", logos::CLAUDE, Some(0xd97757), "Claude Code", &[], kept, How::Program) },
     app("codex_local", "Codex", logos::OPENAI, None, "Codex", &[File("CODEX_HOME", ".codex", "auth.json")], codex, Own(ask_codex)),
     app("cursor", "Cursor", logos::CURSOR, None, "Cursor", &[Vscode("Cursor", "cursorAuth/accessToken"), Vscode("Cursor", "cursorAuth/cachedEmail"), Vscode("Cursor", "cursorAuth/stripeMembershipType")], cursor, Own(ask_cursor)),
     app("copilot", "Copilot", logos::COPILOT, None, "GitHub Copilot", &[File("LOCALAPPDATA", "AppData/Local", "github-copilot/apps.json"), File("LOCALAPPDATA", "AppData/Local", "github-copilot/hosts.json")], copilot, Own(ask_copilot)),
@@ -128,26 +137,63 @@ pub static SOURCES: [Source; 45] = [
 ];
 
 impl Ai {
-    pub const CLAUDE: Ai = Ai(0);
-    pub const CODEX: Ai = Ai(1);
+    pub const CLAUDE: Ai = Ai { place: 0, number: 1 };
+    pub const CODEX: Ai = Ai { place: 1, number: 1 };
 
+    /// The first account of every provider.
     pub fn all() -> impl Iterator<Item = Ai> {
-        (0..SOURCES.len() as u8).map(Ai)
+        (0..SOURCES.len() as u8).map(|place| Ai { place, number: 1 })
     }
 
-    /// The one with that id, or with the name it had in the settings of the first copies.
+    /// The one with that id, or with the name its provider had in the settings of the first copies.
     pub fn of(id: &str) -> Option<Ai> {
+        let (id, number) = match id.split_once(':') {
+            None => (id, 1),
+            Some((id, number)) => match number.as_bytes() {
+                [n @ b'1'..=b'9'] => (id, n - b'0'),
+                _ => return None,
+            },
+        };
         let id = match id {
             "claude" => "claude_cli",
             "codex" => "codex_local",
             id => id,
         };
-        Ai::all().find(|ai| ai.source().id == id)
+        let first = Ai::all().find(|ai| ai.source().id == id)?;
+        (number == 1 || first.several()).then_some(Ai { number, ..first })
     }
 
-    /// Its place in the table.
+    /// What the settings know it by, and Windows' vault its key.
+    pub fn id(self) -> String {
+        let id = self.source().id;
+        if self.number == 1 { id.to_string() } else { format!("{id}:{}", self.number) }
+    }
+
+    /// Its provider's place in the table.
     pub fn place(self) -> usize {
-        usize::from(self.0)
+        usize::from(self.place)
+    }
+
+    /// Which of the user's accounts with that provider it is, from 1.
+    pub fn number(self) -> u8 {
+        self.number
+    }
+
+    /// The user may have more than one account with its provider: not where another program has the only sign-in there is.
+    pub fn several(self) -> bool {
+        self.by_key() || self.is_claude()
+    }
+
+    /// The first account of its provider, from that number on, that isn't among those. (Another Claude is looked for from 2: the
+    /// first is Claude Code's own.) None: there may be no more.
+    pub fn free(self, from: u8, taken: &[Ai]) -> Option<Ai> {
+        let last = if self.several() { ACCOUNTS } else { 1 };
+        (from.max(1)..=last).map(|number| Ai { number, ..self }).find(|ai| !taken.contains(ai))
+    }
+
+    /// Any of the Claudes: it is asked by its own program.
+    pub fn is_claude(self) -> bool {
+        self.place == Ai::CLAUDE.place
     }
 
     pub fn source(self) -> &'static Source {
@@ -164,12 +210,17 @@ impl Ai {
         let mut limits = match self.source().how {
             Bearer(url, read) => net.read(&net.bearer(url, &key.token)?, read),
             Own(ask) => ask(key, net),
+            How::Program => Err(Fail::SignedOut),
         }?;
-        // (Nobody has so many. What a provider says is not trusted to be short.)
-        limits.truncate(MOST);
-        limits.iter_mut().filter_map(|l| l.model.as_mut()).for_each(|model| *model = plain(model));
+        bounded(&mut limits);
         if limits.is_empty() { Err(Fail::Empty) } else { Ok(limits) }
     }
+}
+
+/// Nobody has so many. (What a provider says is not trusted to be short.)
+pub(super) fn bounded(limits: &mut Vec<Limit>) {
+    limits.truncate(MOST);
+    limits.iter_mut().filter_map(|l| l.model.as_mut()).for_each(|model| *model = plain(model));
 }
 
 const MOST: usize = 8;
@@ -191,8 +242,10 @@ mod tests {
             assert!(s.every >= 60 && s.id.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'), "{}", s.id);
             match &s.sign {
                 Sign::Key { page, .. } => assert!(page.starts_with("https://"), "{}", s.id),
-                Sign::App { places, .. } => assert!(s.plan && !places.is_empty(), "{}", s.id),
+                Sign::App { places, .. } => assert!(s.plan && places.is_empty() == matches!(s.how, How::Program), "{}", s.id),
             }
+            // (Their keys are in Windows' vault beside these.)
+            assert!(!["mail", "vault"].contains(&s.id));
         }
         assert!(SOURCES.is_sorted_by_key(|s| !s.plan));
     }
@@ -201,7 +254,31 @@ mod tests {
     fn the_ids_of_v1_and_of_the_first_copies_are_known() {
         assert_eq!((Ai::of("claude"), Ai::of("claude_cli")), (Some(Ai::CLAUDE), Some(Ai::CLAUDE)));
         assert_eq!((Ai::of("codex"), Ai::of("codex_local"), Ai::of("nobody")), (Some(Ai::CODEX), Some(Ai::CODEX), None));
-        assert!(Ai::all().all(|ai| Ai::of(ai.source().id) == Some(ai)));
+        assert!(Ai::all().all(|ai| Ai::of(ai.source().id) == Some(ai) && ai.id() == ai.source().id));
+    }
+
+    #[test]
+    fn an_account_is_its_provider_and_its_number() {
+        let id = |id: &str| Ai::of(id).map(Ai::id);
+        assert_eq!([id("openrouter"), id("openrouter:1"), id("openrouter:2"), id("claude:9")].map(Option::unwrap), ["openrouter", "openrouter", "openrouter:2", "claude_cli:9"]);
+        for odd in ["openrouter:0", "openrouter:10", "openrouter:+2", "openrouter:", "openrouter:2:2", ":2", "nobody:2", "codex_local:2", "codex_local:"] {
+            assert_eq!(Ai::of(odd), None, "{odd}");
+        }
+        let (first, second) = (Ai::of("openrouter").unwrap(), Ai::of("openrouter:2").unwrap());
+        assert!(first != second && first.place() == second.place() && first.source().name == second.source().name && second.number() == 2);
+        // Those by a key, and Claude.
+        assert!(Ai::all().all(|ai| ai.several() == (ai.by_key() || ai == Ai::CLAUDE)));
+    }
+
+    #[test]
+    fn the_first_number_that_is_free_is_found() {
+        let of = |id: &str| Ai::of(id).unwrap();
+        let first = of("openrouter");
+        assert_eq!((first.free(1, &[Ai::CLAUDE]), first.free(1, &[first, of("openrouter:3")])), (Some(first), Some(of("openrouter:2"))));
+        assert_eq!((Ai::CLAUDE.free(2, &[]), Ai::CLAUDE.free(2, &[of("claude_cli:2")])), (Some(of("claude_cli:2")), Some(of("claude_cli:3"))));
+        assert_eq!((Ai::CODEX.free(1, &[]), Ai::CODEX.free(1, &[Ai::CODEX])), (Some(Ai::CODEX), None));
+        let all: Vec<Ai> = (1..=ACCOUNTS).map(|n| of(&format!("openrouter:{n}"))).collect();
+        assert_eq!(first.free(1, &all), None);
     }
 
     #[test]
@@ -218,9 +295,8 @@ mod tests {
 
     #[test]
     fn what_a_provider_says_has_an_end() {
-        let many: String = (0..50).map(|i| format!(r#""seven_day_{}":{{"utilization":{i}}},"#, "x\\n".repeat(200) + &i.to_string())).collect();
-        let answer = format!(r#"{{{many}"a":1}}"#);
-        let limits = Ai::CLAUDE.ask(&Key { token: "made-up".into(), of: None }, &Net { now: 0, ask: &|_| Ok(answer.clone()) }).unwrap();
+        let mut limits = vec![Limit { model: Some("x\n".repeat(200)), ..Limit::new(60, 1.0, None) }; 50];
+        bounded(&mut limits);
         assert!(limits.len() == MOST && limits.iter().all(|l| l.model.as_ref().is_some_and(|m| m.chars().count() == 40 && !m.contains('\n'))));
     }
 }

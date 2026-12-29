@@ -121,6 +121,7 @@ fn near(app: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ai::Ai;
     use crate::folders::Folder;
     use crate::settings::Look;
 
@@ -171,6 +172,16 @@ mod tests {
         assert_eq!(chosen.mail_boxes.len(), 1);
         let text = out(&chosen, &state, ANA).to_lowercase();
         assert!(["ana", "hers", "example.com", "mail_", "lumbi_", "vault_", "9.9.9"].iter().all(|word| !text.contains(word)), "{text}");
+    }
+
+    /// Which accounts of the AI's there are goes, with what they are called; whose they are and their keys aren't in the settings.
+    #[test]
+    fn the_accounts_of_the_ai_go_by_their_ids_and_their_names() {
+        let mut chosen = Settings::default();
+        ["openrouter", "openrouter:2", "claude_cli:2"].iter().filter_map(|id| Ai::of(id)).for_each(|ai| chosen.ai_add(ai));
+        chosen.ai_call(Ai::of("openrouter:2").unwrap(), "Work");
+        let (now, _) = read(&out(&chosen, &State::default(), ANA), &Settings::default(), &State::default(), r"D:\Bo").unwrap();
+        assert!(now.ai_providers == chosen.ai_providers && now.ai_panel == chosen.ai_panel && now.ai_names == chosen.ai_names && now.ai_names.len() == 1);
     }
 
     /// The two halves of the file are told apart by the keys alone.

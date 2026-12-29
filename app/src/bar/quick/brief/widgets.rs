@@ -18,7 +18,7 @@ pub(in crate::bar) fn load(values: &[(impl std::fmt::Display, String)]) -> Vec<S
 }
 
 /// Each provider with its tightest limit, in the user's order; `None`: they have no provider at all.
-pub(in crate::bar) fn ai(limits: Option<&[(&str, String)]>) -> Vec<String> {
+pub(in crate::bar) fn ai(limits: Option<&[(String, String)]>) -> Vec<String> {
     let Some(limits) = limits else { return vec![crate::say("No providers", "Sin proveedores").to_string()] };
     let mut says = fewer(&limits.iter().map(|(name, is)| format!("{name} {is}")).collect::<Vec<_>>());
     says.extend(limits.first().map(|one| one.1.clone()));
@@ -60,7 +60,7 @@ mod tests {
             let full = || "100%".to_string();
             let lines = [
                 load(&[("CPU", full()), ("RAM", full()), ("GPU", full())]),
-                ai(Some(&[("Claude", full()), ("A made-up provider", full())])),
+                ai(Some(&[("Claude".into(), full()), ("A made-up provider".into(), full())])),
                 ai(None),
                 devices(&found.iter().collect::<Vec<_>>()),
                 devices(&[]),

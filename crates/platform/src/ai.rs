@@ -4,10 +4,10 @@
 //!
 //! **Read only.** The sign-ins are other programs' and open the user's accounts: they are read, and never written, moved nor
 //! renewed. What is read goes to the provider's own address for this and nowhere else, neither to a log: what fails is
-//! said by its kind (`Fail`), with nothing of what was read. **No program is run** to ask.
+//! said by its kind (`Fail`), with nothing of what was read. No program is run to ask, but Claude's (`crate::claude`).
 //!
 //! Everything here blocks: on a thread of its own.
-use crate::{http, vault, vscdb};
+use crate::{claude, http, vault, vscdb};
 use lumbak_core::ai::{self, Account, Ai, Call, Fail, Key, Net, Place, Sign, Usage};
 use lumbak_core::json::Json;
 use std::ffi::OsString;
@@ -18,8 +18,8 @@ use std::{fs, io};
 /// The answers are some hundreds of bytes.
 const ANSWER: usize = 1 << 20;
 const WITHIN: Duration = Duration::from_secs(20);
-/// And the files, some thousands; but all that Claude Code remembers of its projects goes with who is signed in.
-const FILE: u64 = 64 << 20;
+/// And the files, some thousands.
+const FILE: u64 = 8 << 20;
 
 /// The PC, as far as this looks at it. (The tests have one of their own.)
 struct Pc<'a> {
@@ -66,9 +66,10 @@ impl Pc<'_> {
 
     /// The key the user gave, or else the one a program of the provider's keeps.
     fn key(&self, ai: Ai, kept: &Option<(Place, [&str; 2])>) -> Option<String> {
-        let own = (self.vault)(&vault::ours(ai.source().id)).map(|c| c.1);
+        let own = (self.vault)(&vault::ours(&ai.id())).map(|c| c.1);
         own.or_else(|| {
-            let (place, path) = kept.as_ref()?;
+            // (There is one there: it is the first account's.)
+            let (place, path) = kept.as_ref().filter(|_| ai.number() == 1)?;
             Json::of(&self.read(place).ok()??)?.at(path)?.text()
         }).filter(|key| ai::pasted(key).is_some())
     }
@@ -88,12 +89,18 @@ pub fn now() -> i64 {
 
 /// Whose the sign-in on this PC is, or why there is none to ask with. Nobody is asked.
 pub fn signed(ai: Ai) -> (Account, Option<Fail>) {
+    if ai.is_claude() {
+        return claude::signed(ai.number());
+    }
     let (account, key) = THIS.sign_in(ai, now());
     (account, key.err())
 }
 
 /// Ask how much of that is used: the PC, and the provider if there is something to ask it with.
 pub fn ask(ai: Ai) -> Usage {
+    if ai.is_claude() {
+        return claude::ask(ai.number());
+    }
     THIS.ask(ai, &Net { now: now(), ask: &|call: Call| answered(http::ask(call.url, call.headers, call.body, ANSWER, WITHIN)) })
 }
 
@@ -124,7 +131,7 @@ mod tests {
     use std::cell::RefCell;
 
     const NOW: i64 = 1_795_789_800;
-    const LIMITS: &str = r#"{"five_hour":{"utilization":14.0,"resets_at":null}}"#;
+    const LIMITS: &str = r#"{"config":{"creditUsagePercent":14.0}}"#;
 
     /// A user's folder that goes with the test, and what their vault has.
     struct Temp(PathBuf, Vec<(&'static str, &'static str, &'static str)>);
@@ -171,15 +178,14 @@ mod tests {
     }
 
     fn signed(name: &str, until: i64) -> Temp {
-        let keys = format!(r#"{{"claudeAiOauth":{{"accessToken":"made-up","expiresAt":{},"subscriptionType":"pro"}}}}"#, until * 1000);
-        Temp::new(name).with(".claude/.credentials.json", &keys).with(".claude.json", r#"{"oauthAccount":{"emailAddress":"someone@example.com"}}"#)
+        Temp::new(name).with(".grok/auth.json", &format!(r#"{{"https://auth.x.ai::x":{{"key":"made-up","email":"someone@example.com","expires_at":{until}}}}}"#))
     }
 
     #[test]
     fn a_program_is_asked_for_by_the_sign_in_it_keeps() {
-        let (asked, usage) = signed("asked", NOW + 60).ask("claude_cli", NOW, &[Ok(LIMITS)]);
-        assert_eq!(asked, ["https://api.anthropic.com/api/oauth/usage Bearer made-up"]);
-        assert!(usage.fail.is_none() && usage.limits.len() == 1 && usage.account.name == "someone@example.com" && usage.account.plan == "Pro");
+        let (asked, usage) = signed("asked", NOW + 60).ask("grok", NOW, &[Ok(LIMITS)]);
+        assert_eq!(asked, ["https://cli-chat-proxy.grok.com/v1/billing?format=credits Bearer made-up"]);
+        assert!(usage.fail.is_none() && usage.limits.len() == 1 && usage.account.name == "someone@example.com");
     }
 
     #[test]
@@ -199,11 +205,11 @@ mod tests {
     #[test]
     fn a_sign_in_that_is_over_is_not_sent_nor_touched() {
         let temp = signed("over", NOW);
-        let file = temp.0.join(".claude/.credentials.json");
+        let file = temp.0.join(".grok/auth.json");
         let before = fs::read(&file).unwrap();
-        let (asked, usage) = temp.ask("claude_cli", NOW, &[]);
+        let (asked, usage) = temp.ask("grok", NOW, &[]);
         assert!(asked.is_empty() && usage.fail == Some(Fail::Expired) && usage.account.name == "someone@example.com");
-        assert!(fs::read(&file).unwrap() == before && fs::read_dir(temp.0.join(".claude")).unwrap().count() == 1);
+        assert!(fs::read(&file).unwrap() == before && fs::read_dir(temp.0.join(".grok")).unwrap().count() == 1);
     }
 
     #[test]
@@ -224,6 +230,10 @@ mod tests {
         assert!(asked == ["https://opencode.ai/zen/go/v1/usage Bearer made-up-by-its-program"] && usage.account.name == "…gram" && usage.fail.is_none());
         let temp = temp.keeping("lumbak:opencode_go", "", "made-up-by-the-user");
         assert_eq!(temp.ask("opencode_go", NOW, &[answer]).0, ["https://opencode.ai/zen/go/v1/usage Bearer made-up-by-the-user"]);
+        // Another account has its own, and never the program's nor the first's.
+        let (asked, other) = temp.ask("opencode_go:2", NOW, &[]);
+        assert!(asked.is_empty() && other.fail == Some(Fail::SignedOut));
+        assert_eq!(temp.keeping("lumbak:opencode_go:2", "", "made-up-for-another").ask("opencode_go:2", NOW, &[answer]).0, ["https://opencode.ai/zen/go/v1/usage Bearer made-up-for-another"]);
     }
 
     #[test]
@@ -265,7 +275,7 @@ mod tests {
     #[test]
     fn what_goes_wrong_is_said_by_its_kind() {
         let temp = signed("wrong", NOW + 60);
-        let fail = |came: Result<&str, http::Fail>| temp.ask("claude_cli", NOW, &[came]).1.fail;
+        let fail = |came: Result<&str, http::Fail>| temp.ask("grok", NOW, &[came]).1.fail;
         assert_eq!([fail(Err(http::Fail::Answer(401))), fail(Err(http::Fail::Answer(429))), fail(Err(http::Fail::Answer(302)))], [Some(Fail::Rejected), Some(Fail::Busy), Some(Fail::Answer(302))]);
         assert_eq!([fail(Err(http::Fail::Unreachable)), fail(Ok("<html>")), fail(Ok("{}"))], [Some(Fail::Offline), Some(Fail::Unexpected), Some(Fail::Empty)]);
     }

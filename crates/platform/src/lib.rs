@@ -11,6 +11,7 @@ pub mod hands;
 pub mod brightness;
 pub mod buttons;
 pub mod calls;
+pub mod claude;
 pub mod clipboard;
 pub mod cng;
 pub mod colours;

@@ -604,12 +604,28 @@ its logo and its tightest limit, a part of 100 or an amount; the panel has a lin
 if at the pace of its window so far it ends before, when it runs out (v1's rule: nothing in a window's first moments, nor when it is only just). `ai_shows` turns
 every figure, ring and bar to what is left. One that isn't signed in is not told of; with none there is no pill, and its card says why. They are added in a page of the settings ("The AI accounts", below).
 
+- *An account is a provider and a number* (`core::ai::Ai`): "openrouter" is the first and "openrouter:2" the second, up to 9, in the settings
+  (`ai_providers`, `ai_panel`) as in Windows' vault. Only those that go by a key, and Claude, may have several (`Ai::several`; `Ai::free` is the first number
+  there is): where another program has the sign-in there is only that one. The user may call one by a name (`ai_names`, "id=name"), which goes after the
+  provider's wherever it is told of (`Settings::ai_told`); without one, the second and on have their number while there is another of theirs.
+
 - *One table drives it all* (`core::ai::SOURCES`): of each provider its id (v1's), name, logo and colour, whether it is a plan or an API, whose
   sign-in or which page its key is from, the least time between two asks, and how it is asked. *Another provider* is an entry there and, if its answer is
   like no other's, a function that reads it (`readers.rs`: pure, bounded, tested on made-up answers); nothing in the platform nor in the bar changes.
 - *A sign-in is an app's or a key.* An app's is one of four places (`Place`): a file, a row of VS Code's small database (`platform::vscdb`, with
   Windows' own SQLite, read only and with nothing written beside it), an entry of Windows' vault, or the newest of some folders' files. A key is the user's:
-  pasted in the settings, kept in Windows' vault as `lumbak:<id>` (`platform::vault`; v1's name for it, so a key given to v1 is there).
+  pasted in the settings, kept in Windows' vault as `lumbak:<id>` (`platform::vault`; v1's name for it, so a key given to v1 is there), and that of another
+  account as `lumbak:<id>:<n>`.
+- *Claude is asked by its own program* (`platform::claude`), since Anthropic's terms don't let an app use a subscriber's sign-in: lumbak has none, never looks at
+  what Claude Code keeps, and asks Anthropic nothing. The official program, as it is installed, is run and asked for its version, for who is signed in
+  (`auth status`) and for its own `/usage`, which costs nothing; one of before 2.1.169 can't be asked, and is told apart (`Fail::Old`). It is found as Lumbi's are
+  (`brain::find`), and run with no window, below normal priority, in an empty folder, without the user's settings, hooks or servers and without what another
+  Claude Code left in the environment, in a job that ends with all it started; for 10 s, or 60 for the usage, and up to 1 MB of answer. One at a time.
+- *Claude's first account is Claude Code's own*, never signed in nor out from here. The others, 2 to 9, are signed in from lumbak by the program's `auth login`
+  (`crate::ai::sign_in`, `signing`, `cancel`: one at a time, five minutes), each with a folder of its own, `<data>\claude\<n>` (`CLAUDE_CONFIG_DIR`). What ends a
+  sign-in ends Claude Code and not the browser it opened. One that is taken away is signed out by the program and its folder deleted, following no link.
+- *Without Claude Code*, the first account's figures are the last that Claude's desktop app wrote down (`plan-usage-history.json`, the only file of it that is read):
+  no reset times, and one older than its window is 0.
 - *Antigravity's sign-in* is in its command line's file or in the vault, where its app keeps it: the one that still goes is taken, and of two that are over the
   last that went, so that the numbers there are stay with their account. It lasts an hour and only Antigravity renews it; the next reading finds it renewed.
 - *A limit is a part of 100 or an amount* (`Limit::unit`: dollars, yuan, tokens, credits). An amount has no ring, no bar and no pace: it is a line in the
@@ -625,17 +641,18 @@ every figure, ring and bar to what is left. One that isn't signed in is not told
   also by itself; with nobody to ask it turns once. Beside it, of what time the oldest numbers are, not counting those that failed.
 
 - *When it asks*: when it comes on, when its panel opens and the numbers are older than a minute (or than its table says, if that is more), and every
-  five minutes, on the clock's own minute while somebody is at the screen. One thread asks them one after another, those that failed last at the end,
+  five minutes, on the clock's own minute while somebody is at the screen. Claude, whose program takes some seconds, every fifteen, or when its panel opens after
+  three; it is asked after the others, and never with nobody there. One thread asks them one after another, those that failed last at the end,
   leaves word of each (`WM_AI`) and ends with the last. Off there is nothing: no thread, no timer. A provider that isn't added isn't read nor asked; only the
   one whose box is open in the settings is looked for on this PC, and nobody is asked for it.
 - *One that fails* keeps its last numbers, dim (the compositor's opacity: nothing is painted), with why under its name. It holds up nobody else.
 - `--fake-ai` plays all of it with made-up plans, sign-ins and keys in some 57 s; with `--settings 9` the accounts' page follows it, and a provider is added there
   with a key, put in another place and taken away.
-- *No program is run* to ask, and one that could only be asked so isn't in the table.
+- *No program is run* to ask but Claude's.
 
 **What is read there opens the user's accounts**, so:
 
-1. *The other programs' files are only read*, never written, moved nor renewed. A sign-in that ran out is not renewed: what it is renewed with
+1. *The other programs' files are only read* (Claude's aren't even that), never written, moved nor renewed. A sign-in that ran out is not renewed: what it is renewed with
    changes each time, and doing it behind the program's back would sign it out. The panel says to open that program.
 2. *Only the places the table has for that provider*, and only once the user added it, or opened its box in the settings.
 3. *Each key goes to its provider's own usage address and nowhere else*: a fixed one, in the table or in what asks it; https, no cookies, and no going on to

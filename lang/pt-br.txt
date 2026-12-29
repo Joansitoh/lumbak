@@ -248,6 +248,12 @@ Acaba
 Sign-in expired: open {app} to renew it
 Sessão expirada: abra {app}
 
+Not signed in
+Sem sessão iniciada
+
+Update {app} to see its limits
+Atualize o {app} para ver os limites
+
 Sign in again in {app}
 Entre de novo no {app}
 

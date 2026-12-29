@@ -54,13 +54,13 @@ pub enum Word {
 }
 
 /// What there is to end, from any thread.
-struct Halt { over: AtomicBool, job: Owned<HANDLE> }
+pub(crate) struct Halt { over: AtomicBool, pub(crate) job: Owned<HANDLE> }
 unsafe impl Send for Halt {}
 unsafe impl Sync for Halt {}
 
 impl Halt {
     /// Whatever is in the job ends with its last handle: also if we are gone.
-    fn new() -> windows::core::Result<Self> {
+    pub(crate) fn new() -> windows::core::Result<Self> {
         unsafe {
             let job = Owned::new(CreateJobObjectW(None, PCWSTR::null())?);
             let mut how = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
@@ -70,14 +70,17 @@ impl Halt {
         }
     }
 
-    fn live(&self) -> bool { !self.over.load(Ordering::Acquire) }
+    pub(crate) fn live(&self) -> bool { !self.over.load(Ordering::Acquire) }
 
-    fn stop(&self) {
-        self.over.store(true, Ordering::Release);
+    /// Nothing more is started in it.
+    pub(crate) fn close(&self) { self.over.store(true, Ordering::Release); }
+
+    pub(crate) fn stop(&self) {
+        self.close();
         unsafe { _ = TerminateJobObject(*self.job, 1) };
     }
 
-    fn has(&self, process: HANDLE) -> bool {
+    pub(crate) fn has(&self, process: HANDLE) -> bool {
         let mut is = BOOL(0);
         unsafe { IsProcessInJob(process, Some(*self.job), &mut is) }.is_ok() && is.as_bool()
     }
@@ -211,8 +214,8 @@ fn line(from: &mut impl BufRead) -> Option<String> {
     Some(String::from_utf8_lossy(&all).trim().to_string())
 }
 
-fn start(exe: &Path, args: &[String], folder: &Path, halt: &Halt) -> Option<Child> {
-    let child = Command::new(exe).args(args).current_dir(folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW.0).spawn().ok()?;
+pub(crate) fn start(command: &mut Command, halt: &Halt) -> Option<Child> {
+    let child = command.spawn().ok()?;
     // ponytail: in the job right after it starts, not from birth; by STARTUPINFOEX if one ever gets to start another before.
     let kept = unsafe { AssignProcessToJobObject(*halt.job, HANDLE(child.as_raw_handle())) }.is_ok();
     if !kept || !halt.live() {
@@ -238,7 +241,9 @@ fn program(speaks: Speaks, exe: &Path, own: &[&str], us: &Path, model: &str, eff
     if speaks == Speaks::Claude { std::fs::write(&file, guest::config(&server)).map_err(|_| Trouble::Broken)?; }
     let launch = guest::launch(speaks, own, &server, file.to_str().ok_or(Trouble::Broken)?, model, effort, brief, order.unwrap_or_default());
     let talk = || {
-        let mut child = start(exe, &launch.args, &folder, halt).ok_or(Trouble::NoProgram)?;
+        let mut command = Command::new(exe);
+        command.args(&launch.args).current_dir(&folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW.0);
+        let mut child = start(&mut command, halt).ok_or(Trouble::NoProgram)?;
         let (mut to, from) = (child.stdin.take(), child.stdout.take().ok_or(Trouble::Broken)?);
         let mut tell = |text: &str, last: bool| {
             _ = to.as_mut().map(|to| to.write_all(text.as_bytes()).and_then(|()| to.flush()));

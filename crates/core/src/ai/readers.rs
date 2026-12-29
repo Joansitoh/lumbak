@@ -181,47 +181,80 @@ fn address(token: Option<String>) -> String {
     claims.as_deref().and_then(|c| At::of(c).ok()?.get("email").text()).unwrap_or_default()
 }
 
-// ---- Claude, by Claude Code's sign-in
+// ---- Claude, by what its own program says
 
-/// Its files: what it signs in with, and everything it keeps besides, which says who it is.
-pub fn claude(files: &[Option<String>], now: i64) -> (Account, Result<Key, Fail>) {
-    let keys = match sign_in(files) {
-        Ok(keys) => keys.get("claudeAiOauth"),
-        Err(fail) => return nobody(fail),
-    };
-    let state = At(first(files, 1).and_then(Json::of));
-    let account = Account { name: state.at(&["oauthAccount", "emailAddress"]).text().unwrap_or_default(), plan: keys.get("subscriptionType").text().map(capital).unwrap_or_default() };
-    let key = match lasting(keys.get("accessToken").text(), keys.get("expiresAt").moment(), now) {
-        // It may go by a key of the provider's console, which has no plan.
-        Err(Fail::SignedOut) if state.get("primaryApiKey").text().is_some() => Err(Fail::Empty),
-        key => key,
-    };
-    (account, key)
+/// The first Claude Code that can be asked: the one that has `--safe-mode`. One of before may take what it is asked for something
+/// to think about, and that is paid.
+const ASKABLE: [u32; 3] = [2, 1, 169];
+
+/// "2.1.355 (Claude Code)": which it is, and whether it can be asked. None: that is no version.
+pub fn claude_version(said: &str) -> Option<(String, bool)> {
+    let word = said.split_whitespace().next()?;
+    let mut parts = word.split(['.', '-']).map(|part| part.parse::<u32>().ok());
+    let version = [parts.next()??, parts.next()??, parts.next()??];
+    Some((version.map(|n| n.to_string()).join("."), version >= ASKABLE))
 }
 
-pub fn ask_claude(key: &Key, net: &Net) -> Got {
-    net.read(&net.get("https://api.anthropic.com/api/oauth/usage", &[("Authorization", &bearer(&key.token)), ("anthropic-beta", "oauth-2025-04-20")])?, claude_limits)
-}
-
-/// The session's window, the week, and the week of each model that has its own. Those come in two ways: as
-/// `seven_day_<model>`, null where the plan has none, and in the list `limits`, with the model's name.
-fn claude_limits(all: At, _now: i64) -> Got {
-    let read = |of: At, long| window(long, of.get("utilization").number().map(|used| (used, of.get("resets_at").moment())));
-    let mut limits: Vec<Limit> = [("five_hour", FIVE_HOURS), ("seven_day", WEEK)].into_iter().filter_map(|(name, long)| read(all.get(name), long)).collect();
-    let model = |limit: Limit, name: &str| Limit { model: Some(capital(name.replace('_', " "))), ..limit };
-    limits.extend(all.0.into_iter().flat_map(Json::entries).filter_map(|(name, of)| Some(model(read(At(Some(of)), WEEK)?, name.strip_prefix("seven_day_")?))));
-    for of in all.get("limits").items().filter(|of| of.get("kind").is("weekly_scoped")) {
-        let scope = of.get("scope");
-        let name = [scope.at(&["model", "display_name"]), scope.at(&["surface", "display_name"]), scope.get("surface")].into_iter().find_map(At::text);
-        let used = of.any(&["percent_precise", "percent"]).number();
-        let (Some(name), Some(used)) = (name, used) else { continue };
-        let limit = model(Limit::new(WEEK, used, of.get("resets_at").moment()), &name);
-        let same = |l: &Limit| l.model.as_ref().is_some_and(|m| m.to_lowercase() == name.to_lowercase());
-        if !limits.iter().any(same) {
-            limits.push(limit);
-        }
+/// `claude auth status`: whose the sign-in is, and why there are no limits to ask for, if there are none.
+pub fn claude_status(said: &str) -> (Account, Option<Fail>) {
+    let Ok(all) = At::of(said) else { return (Account::default(), Some(Fail::Unexpected)) };
+    if !all.get("loggedIn").says(true) {
+        return (Account::default(), Some(if all.get("loggedIn").says(false) { Fail::SignedOut } else { Fail::Unexpected }));
     }
+    let of = |name| plain(&all.get(name).text().unwrap_or_default());
+    let account = Account { name: of("email"), plan: capital(of("subscriptionType")) };
+    // (It may go by a key of the provider's console, which has no plan.)
+    let none = account.plan.is_empty() && !all.get("authMethod").is("claude.ai");
+    (account, none.then_some(Fail::Empty))
+}
+
+/// `claude -p /usage`, a line of JSON for each thing it says: the report comes with its answer. `plan`: the account has one.
+pub fn claude_usage(said: &str, plan: bool) -> Got {
+    let mut lines = said.lines().filter_map(|line| At::of(line).ok()).peekable();
+    lines.peek().ok_or(Fail::Unexpected)?;
+    let line = lines.find(|line| line.get("type").is("assistant")).ok_or(Fail::Unexpected)?;
+    let report = line.get("usage_report");
+    if !report.there() {
+        return Err(Fail::Old);
+    }
+    let limits = report.at(&["rate_limits", "limits"]);
+    if !limits.there() {
+        // (A plan has limits: they couldn't be had now, and those there were still go.)
+        return Err(if plan { Fail::Unexpected } else { Fail::Empty });
+    }
+    let mut limits: Vec<Limit> = limits.items().filter_map(claude_limit).collect();
+    bounded(&mut limits);
     some(limits.into_iter().map(Some))
+}
+
+/// The session's window, the week, or the week of what has its own.
+fn claude_limit(of: At) -> Option<Limit> {
+    let (kind, group) = (of.get("kind").text()?, of.get("group").text()?);
+    let long = match &*group {
+        "session" => FIVE_HOURS,
+        "weekly" => WEEK,
+        _ => return None,
+    };
+    let scope = of.get("scope");
+    let named = ["model", "surface"].into_iter().find_map(|what| scope.at(&[what, "display_name"]).text());
+    // (One of a kind that isn't known says of what it is by the kind's name: without it, it would pass for the whole.)
+    let model = named.or_else(|| (kind != "session" && kind != "weekly_all").then(|| kind.trim_start_matches(&*group).replace('_', " ").trim().to_string()));
+    Some(Limit { model: model.map(capital), ..Limit::new(long, of.get("percent").number()?, of.get("resets_at").moment()) })
+}
+
+/// What Claude's desktop app writes down of the same, for who has no Claude Code: the last reading of the five hours and of the
+/// week. When they start anew isn't said; one older than its window is of another, with nothing used.
+pub fn claude_desktop(said: &str, now: i64) -> Got {
+    let all = At::of(said)?;
+    if all.get("version").number() != Some(2.0) {
+        return Err(Fail::Unexpected);
+    }
+    let last = all.get("samples").items().filter_map(|of| Some((of.get("t").moment()?, of.get("u")))).max_by_key(|of| of.0);
+    let (at, used) = last.ok_or(Fail::Empty)?;
+    some([("fh", FIVE_HOURS), ("sd", WEEK)].map(|(name, long)| {
+        let used = used.get(name).number()?;
+        Some(Limit::new(long, if now - at >= i64::from(long) * 60 { 0.0 } else { used }, None))
+    }))
 }
 
 // ---- Codex, by its own sign-in
@@ -973,23 +1006,73 @@ mod tests {
     // ---- The sign-ins
 
     #[test]
-    fn claude_says_who_and_with_what() {
-        let keys = format!(r#"{{"claudeAiOauth":{{"accessToken":"made-up","refreshToken":"x","expiresAt":{},"subscriptionType":"max"}},"mcp":{{}}}}"#, (NOW + 60) * 1000);
-        let state = r#"{"projects":{"a":[1]},"oauthAccount":{"emailAddress":"someone@example.com"}}"#;
-        let (account, key) = claude(&files(&[&keys, state]), NOW);
-        assert_eq!((account.name.as_str(), account.plan.as_str()), ("someone@example.com", "Max"));
-        assert!(key.is_ok_and(|key| key.token == "made-up" && key.of.is_none()));
-        // A minute later it is over, and it is still known whose it is.
-        let (after, key) = claude(&[Some(keys), None], NOW + 60);
-        assert_eq!((after.plan.as_str(), key.err()), ("Max", Some(Fail::Expired)));
+    fn claude_code_says_which_it_is_and_an_old_one_is_not_asked() {
+        let of = |said: &str| claude_version(said).map(|(version, asks)| format!("{version} {asks}"));
+        assert_eq!([of("2.1.355 (Claude Code)\r\n"), of("2.1.169"), of("3.0.0-beta.1 x")], ["2.1.355 true", "2.1.169 true", "3.0.0 true"].map(|v| Some(v.to_string())));
+        assert_eq!([of("2.1.168 (Claude Code)"), of("1.9.999")], ["2.1.168 false", "1.9.999 false"].map(|v| Some(v.to_string())));
+        assert_eq!([of(""), of("2.1"), of("claude 2.1.355"), of("2.1.x"), of("2.1.99999999999")], [const { None }; 5]);
     }
 
     #[test]
-    fn claude_without_a_sign_in_may_go_by_a_key() {
-        let out = |all: &[&str]| claude(&files(all), NOW).1.err();
-        assert_eq!([out(&["{}"]), out(&[]), out(&[r#"{"claudeAiOauth":{"accessToken":""}}"#, "{}"])], [Some(Fail::SignedOut); 3]);
-        assert_eq!(out(&["{}", r#"{"primaryApiKey":"made-up"}"#]), Some(Fail::Empty));
-        assert_eq!(out(&["{\"claudeAiOauth\":{\"acc"]), Some(Fail::Unexpected));
+    fn claude_code_says_who_is_signed_in() {
+        let of = |said: &str| {
+            let (account, fail) = claude_status(said);
+            (account.name, account.plan, fail)
+        };
+        let who = |name: &str, plan: &str, fail| (name.to_string(), plan.to_string(), fail);
+        assert_eq!(of(r#"{"loggedIn":true,"authMethod":"claude.ai","email":"someone@example.com","subscriptionType":"max","orgName":"x"}"#), who("someone@example.com", "Max", None));
+        assert_eq!(of(r#"{"loggedIn":true,"authMethod":"api_key","email":null}"#), who("", "", Some(Fail::Empty)));
+        assert_eq!(of(r#"{"loggedIn":false,"authMethod":"none"}"#), who("", "", Some(Fail::SignedOut)));
+        for odd in ["", "{}", "[]", "Not logged in", r#"{"loggedIn":"yes"}"#, "{\"loggedIn\":tr"] {
+            assert_eq!(of(odd), who("", "", Some(Fail::Unexpected)), "{odd}");
+        }
+        assert_eq!(of(&format!(r#"{{"loggedIn":true,"authMethod":"claude.ai","email":"{}"}}"#, "x\\n".repeat(500))).0, "x".repeat(40));
+    }
+
+    /// What it says, asked for the usage: its answer with that report, between other lines.
+    fn report(report: &str) -> String {
+        format!("{{\"type\":\"system\",\"subtype\":\"init\"}}\n{{\"type\":\"assistant\",\"message\":{{}}{report}}}\n{{\"type\":\"result\",\"num_turns\":0}}\n")
+    }
+
+    #[test]
+    fn claudes_limits_are_the_session_the_week_and_the_week_of_what_has_its_own() {
+        let said = report(r#","usage_report":{"rate_limits":{"limits":[
+            {"kind":"session","group":"session","percent":14,"resets_at":"2026-11-27T15:30:00.123456+00:00","scope":null,"severity":"normal","is_active":true},
+            {"kind":"weekly_all","group":"weekly","percent":54,"resets_at":null,"scope":null},
+            {"kind":"weekly_scoped","group":"weekly","percent":47.9,"resets_at":"2026-12-06T00:00:00+01:00","scope":{"model":{"display_name":"Haiku"},"surface":null}},
+            {"kind":"weekly_scoped","group":"weekly","percent":6,"scope":{"model":null,"surface":{"display_name":"cowork"}}},
+            {"kind":"weekly_new_thing","group":"weekly","percent":7,"scope":null},
+            {"kind":"yearly","group":"yearly","percent":8},{"kind":"session","group":"session"},1],
+            "extra_usage":{"is_enabled":false}}}"#.replace('\n', "").as_str());
+        let limits = claude_usage(&said, true).unwrap();
+        assert_eq!((limits[0].resets, limits[1].resets, limits[2].resets), (Some(NOW + 3600), None, Some(1_796_511_600)));
+        assert_eq!((limits[0].long, limits[2].long), (Some(SESSION), Some(WEEK)));
+        is(brief(Ok(limits)), &[(H5, 14.0), (W, 54.0), ("Haiku", 47.9), ("Cowork", 6.0), ("New thing", 7.0)]);
+    }
+
+    #[test]
+    fn a_claude_code_that_says_no_limits_says_why() {
+        let none = |of: &str, plan| claude_usage(&report(of), plan).err();
+        assert_eq!([none("", true), none(r#","usage_report":null"#, true)], [Some(Fail::Old); 2]);
+        assert_eq!([true, false].map(|plan| none(r#","usage_report":{"rate_limits":null}"#, plan)), [Some(Fail::Unexpected), Some(Fail::Empty)]);
+        assert_eq!(none(r#","usage_report":{"rate_limits":{"limits":[]}}"#, true), Some(Fail::Empty));
+        for odd in ["", "no", "<html>", "{\"type\":\"result\"}", "{\"type\":\"assistant\",\"usage_rep"] {
+            assert_eq!(claude_usage(odd, true).err(), Some(Fail::Unexpected), "{odd}");
+        }
+        // More than anybody has.
+        let one = r#"{"kind":"weekly_scoped","group":"weekly","percent":1,"scope":{"model":{"display_name":"x"}}},"#;
+        assert!(claude_usage(&report(&format!(r#","usage_report":{{"rate_limits":{{"limits":[{}1]}}}}"#, one.repeat(50))), true).unwrap().len() < 10);
+    }
+
+    #[test]
+    fn claudes_desktop_app_says_the_last_it_saw_while_it_is_of_now() {
+        let at = |ago: i64| format!(r#"{{"version":2,"samples":[{{"t":{},"org":"x","u":{{"fh":12,"sd":28}}}},{{"t":{},"u":{{"fh":99,"sd":99}}}}]}}"#, (NOW - ago) * 1000, (NOW - ago - 60) * 1000);
+        let of = |ago| brief(claude_desktop(&at(ago), NOW));
+        is(of(60), &[(H5, 12.0), (W, 28.0)]);
+        is(of(5 * HOUR), &[(H5, 0.0), (W, 28.0)]);
+        is(of(7 * DAY), &[(H5, 0.0), (W, 0.0)]);
+        let fail = |said: &str| claude_desktop(said, NOW).err();
+        assert_eq!([fail("{"), fail(r#"{"version":3,"samples":[]}"#), fail(r#"{"version":2,"samples":[]}"#), fail(r#"{"version":2,"samples":[{"t":1}]}"#)], [Some(Fail::Unexpected), Some(Fail::Unexpected), Some(Fail::Empty), Some(Fail::Empty)]);
     }
 
     #[test]
@@ -1073,7 +1156,6 @@ mod tests {
     #[test]
     fn most_are_asked_with_the_key_at_one_address() {
         assert_eq!(asked("poe", None, &[]).0, ["GET https://api.poe.com/usage/current_balance | Authorization: Bearer made-up | "]);
-        assert_eq!(asked("claude_cli", None, &[]).0, ["GET https://api.anthropic.com/api/oauth/usage | Authorization: Bearer made-up, anthropic-beta: oauth-2025-04-20 | "]);
         assert_eq!(asked("codex_local", Some("which"), &[]).0, ["GET https://chatgpt.com/backend-api/wham/usage | Authorization: Bearer made-up, ChatGPT-Account-Id: which | "]);
         assert_eq!(asked("cursor", Some("user_1"), &[]).0, ["GET https://cursor.com/api/usage-summary | Cookie: WorkosCursorSessionToken=user_1%3A%3Amade-up | "]);
         assert_eq!(asked("elevenlabs", None, &[]).0, ["GET https://api.elevenlabs.io/v1/user/subscription | xi-api-key: made-up | "]);
@@ -1081,11 +1163,12 @@ mod tests {
 
     #[test]
     fn the_keys_go_nowhere_but_to_https() {
-        for ai in Ai::all().filter(|ai| ai.source().id != "jetbrains" && ai.source().id != "windsurf") {
+        for ai in Ai::all().filter(|ai| !["claude_cli", "jetbrains", "windsurf"].contains(&ai.source().id)) {
             let (said, got) = asked(ai.source().id, None, &[]);
             assert!(got == Err(Fail::Answer(500)) && said.len() == 1 && said[0].contains(" https://") && said[0].contains("made-up"), "{}", ai.source().id);
         }
-        // Those keep the numbers themselves.
+        // Those keep the numbers themselves; and Claude is never asked by us, but by its own program.
+        assert_eq!(asked("claude_cli", None, &[]), (Vec::new(), Err(Fail::SignedOut)));
         assert!(asked("windsurf", None, &[]).0.is_empty() && asked("jetbrains", None, &[]).0.is_empty());
     }
 
@@ -1158,29 +1241,11 @@ mod tests {
     // ---- What each answers
 
     #[test]
-    fn claudes_limits_are_the_session_the_week_and_each_models_week() {
-        let limits = claude_limits(At::of(r#"{
-            "five_hour": {"utilization": 14.0, "resets_at": "2026-11-27T15:30:00.123456+00:00"},
-            "seven_day": {"utilization": 54.0, "resets_at": null},
-            "seven_day_opus": null,
-            "seven_day_sonnet": {"utilization": 5.0, "resets_at": null},
-            "extra_usage": {"is_enabled": false, "utilization": null},
-            "limits": [
-                {"kind": "session", "percent": 14, "scope": null},
-                {"kind": "weekly_scoped", "percent": 48, "percent_precise": 47.9, "resets_at": "2026-12-06T00:00:00+01:00", "scope": {"model": {"id": null, "display_name": "Haiku"}, "surface": null}},
-                {"kind": "weekly_scoped", "percent": 6, "scope": {"model": {"display_name": "Sonnet"}, "surface": null}}
-            ]}"#).unwrap(), NOW).unwrap();
-        assert_eq!((limits[0].resets, limits[1].resets, limits[3].resets), (Some(NOW + 3600), None, Some(1_796_511_600)));
-        assert_eq!((limits[0].long, limits[3].long), (Some(SESSION), Some(WEEK)));
-        is(brief(Ok(limits)), &[(H5, 14.0), (W, 54.0), ("Sonnet", 5.0), ("Haiku", 47.9)]);
-    }
-
-    #[test]
     fn an_answer_with_no_limits_is_said_to_have_none() {
-        for (id, answer) in [("claude_cli", "{}"), ("codex_local", r#"{"rate_limit":null}"#), ("zai", "{}"), ("cline", "[]"), ("kilo", "[]"), ("kiro", r#"{"usageBreakdownList":[]}"#)] {
+        for (id, answer) in [("codex_local", r#"{"rate_limit":null}"#), ("zai", "{}"), ("cline", "[]"), ("kilo", "[]"), ("kiro", r#"{"usageBreakdownList":[]}"#)] {
             assert_eq!(asked(id, None, &[answer]).1, Err(Fail::Empty), "{id}");
         }
-        assert_eq!(asked("claude_cli", None, &["<html>"]).1, Err(Fail::Unexpected));
+        assert_eq!(asked("codex_local", None, &["<html>"]).1, Err(Fail::Unexpected));
     }
 
     /// No answer, however odd, is more than a failure.

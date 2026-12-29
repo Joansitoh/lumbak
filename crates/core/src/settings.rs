@@ -1,6 +1,6 @@
 //! The options, all of them: `docs/OPTIONS.md` says which exist and why no others do.
 use crate::accent::Accent;
-use crate::ai::Ai;
+use crate::ai::{self, Ai};
 use crate::blocks::Menu;
 use crate::devices::{self, Kind};
 use crate::edge::Edge;
@@ -452,6 +452,8 @@ pub struct Settings {
     pub ai_providers: Vec<Ai>,
     /// Of those, the ones that aren't on the pill: only the panel tells of them.
     pub ai_panel: Vec<Ai>,
+    /// What the user calls some of those, to tell the accounts of one provider apart.
+    pub ai_names: Vec<(Ai, String)>,
     pub ai_look: ValueLook,
     pub ai_shows: AiShows,
     /// On each bar of its panel, a mark where an even pace would be by now.
@@ -594,6 +596,7 @@ impl Default for Settings {
             load_history: true,
             ai_providers: vec![Ai::CLAUDE, Ai::CODEX],
             ai_panel: Vec::new(),
+            ai_names: Vec::new(),
             ai_look: ValueLook::default(),
             ai_shows: AiShows::default(),
             ai_pace: false,
@@ -733,6 +736,30 @@ impl Settings {
     pub fn ai_remove(&mut self, ai: Ai) {
         self.ai_providers.retain(|a| *a != ai);
         self.ai_panel.retain(|a| *a != ai);
+        self.ai_names.retain(|a| a.0 != ai);
+    }
+
+    /// The name the user gave that account.
+    pub fn ai_name(&self, ai: Ai) -> Option<&str> {
+        self.ai_names.iter().find(|a| a.0 == ai).map(|a| &*a.1)
+    }
+
+    /// The user calls it that from now on; or by no name, with nothing in it.
+    pub fn ai_call(&mut self, ai: Ai, name: &str) {
+        self.ai_names.retain(|a| a.0 != ai);
+        self.ai_names.extend(ai::called(name).map(|name| (ai, name)));
+    }
+
+    /// What it is told by: its provider's name, with the user's own for it; or, without one, with its number, if another of that
+    /// provider's is there. (The first goes by the provider's name alone.)
+    pub fn ai_told(&self, ai: Ai) -> String {
+        let name = ai.source().name;
+        let other = self.ai_providers.iter().any(|a| *a != ai && a.place() == ai.place());
+        match self.ai_name(ai) {
+            Some(own) => format!("{name} {own}"),
+            None if other && ai.number() > 1 => format!("{name} {}", ai.number()),
+            None => name.to_string(),
+        }
     }
 
     /// One place up in their order. The first has none above it.
@@ -783,6 +810,7 @@ impl Settings {
         let d = Settings::default();
         let hundredths = |key, was: u8| t.real(key).map_or(was, |v| (v * 100.0).round().clamp(0.0, 100.0) as u8);
         let (order, order_cuts) = ordered(t);
+        let ai_providers = t.list("ai_providers").map_or(d.ai_providers.clone(), |list| each_once(list.iter().filter_map(|id| Ai::of(id))));
         let (quick_wide, quick_small) = tiles([t.list("quick_wide"), t.list("quick_small")].map(|list| list.map(|names| known(names, &Tile::ALL))), &d);
         Settings {
             look: match t.text("look") {
@@ -883,8 +911,9 @@ impl Settings {
                 _ => LoadDisks::Windows,
             },
             load_history: t.flag("load_history").unwrap_or(d.load_history),
-            ai_providers: t.list("ai_providers").map_or(d.ai_providers, |list| each_once(list.iter().filter_map(|id| Ai::of(id)))),
             ai_panel: t.list("ai_panel").map_or(d.ai_panel, |list| each_once(list.iter().filter_map(|id| Ai::of(id)))),
+            ai_names: ai_names(t.list("ai_names").unwrap_or_default(), &ai_providers),
+            ai_providers,
             ai_look: Some(ValueLook::read(t.text("ai_look"))).filter(|look| *look != ValueLook::Charts).unwrap_or_default(),
             ai_pace: t.flag("ai_pace").unwrap_or(d.ai_pace),
             mail_boxes: t.list("mail_boxes").map_or(d.mail_boxes, |list| each_once(list.iter().filter_map(|line| Mailbox::read(line)))),
@@ -1045,8 +1074,9 @@ impl Settings {
             ("load_look", text(self.load_look.name())),
             ("load_disks", text(if self.load_disks == LoadDisks::All { "all" } else { "windows" })),
             ("load_history", Value::Bool(self.load_history)),
-            ("ai_providers", Value::List(self.ai_providers.iter().map(|ai| ai.source().id.to_string()).collect())),
-            ("ai_panel", Value::List(self.ai_panel.iter().map(|ai| ai.source().id.to_string()).collect())),
+            ("ai_providers", Value::List(self.ai_providers.iter().map(|ai| ai.id()).collect())),
+            ("ai_panel", Value::List(self.ai_panel.iter().map(|ai| ai.id()).collect())),
+            ("ai_names", Value::List(self.ai_names.iter().map(|(ai, name)| format!("{}={name}", ai.id())).collect())),
             ("ai_look", text(self.ai_look.name())),
             ("ai_pace", Value::Bool(self.ai_pace)),
             ("ai_shows", text(if self.ai_shows == AiShows::Left { "left" } else { "used" })),
@@ -1155,6 +1185,18 @@ fn tiles([wide, small]: [Option<Vec<Tile>>; 2], first: &Settings) -> (Vec<Tile>,
     let wide = wide.unwrap_or_else(|| but(first.quick_wide.clone(), small.as_deref().unwrap_or_default()));
     let small = but(small.unwrap_or_else(|| first.quick_small.clone()), &wide);
     (wide, small)
+}
+
+/// The names of the accounts there are, each "id=name", and one for each.
+fn ai_names(lines: &[String], of: &[Ai]) -> Vec<(Ai, String)> {
+    let mut found: Vec<(Ai, String)> = Vec::new();
+    for (id, name) in lines.iter().filter_map(|line| line.split_once('=')) {
+        let Some((ai, name)) = Ai::of(id).filter(|ai| of.contains(ai)).zip(ai::called(name)) else { continue };
+        if found.iter().all(|a| a.0 != ai) {
+            found.push((ai, name));
+        }
+    }
+    found
 }
 
 /// Of those keys, those of the tiles the user has.
@@ -1303,8 +1345,9 @@ mod tests {
             load_look: ValueLook::Charts,
             load_disks: LoadDisks::All,
             load_history: false,
-            ai_providers: ["zai", "codex_local", "openrouter"].iter().filter_map(|id| Ai::of(id)).collect(),
-            ai_panel: vec![Ai::CODEX],
+            ai_providers: ["zai", "codex_local", "openrouter", "openrouter:2"].iter().filter_map(|id| Ai::of(id)).collect(),
+            ai_panel: ["codex_local", "openrouter:2"].iter().filter_map(|id| Ai::of(id)).collect(),
+            ai_names: vec![(Ai::of("openrouter:2").unwrap(), "Work = \"ñ\"".into())],
             ai_look: ValueLook::Rings,
             ai_shows: AiShows::Left,
             ai_pace: true,
@@ -1545,6 +1588,38 @@ mod tests {
         s.ai_turn(Ai::CODEX);
         s.ai_remove(Ai::CODEX);
         assert_eq!((s.ai_providers, s.ai_panel), (vec![Ai::CLAUDE], vec![]));
+    }
+
+    #[test]
+    fn two_accounts_of_a_provider_are_two_and_told_apart() {
+        let of = |id: &str| Ai::of(id).unwrap();
+        let (one, two) = (of("openrouter"), of("openrouter:2"));
+        let mut s = Settings { ai_providers: vec![two], ..Default::default() };
+        // Alone it needs no number.
+        assert_eq!(s.ai_told(two), "OpenRouter");
+        s.ai_add(one);
+        assert_eq!([s.ai_told(one), s.ai_told(two)], ["OpenRouter", "OpenRouter 2"]);
+        s.ai_call(two, "  Work\nand more of what nobody would read ");
+        assert_eq!((s.ai_told(one), s.ai_name(two)), ("OpenRouter".to_string(), Some("Workand more of what nob")));
+        s.ai_call(two, "Work");
+        assert_eq!((s.ai_told(two), s.ai_names.len()), ("OpenRouter Work".to_string(), 1));
+        // Each is moved, put off the pill and taken away by itself; its name goes with it.
+        s.ai_up(one);
+        s.ai_turn(two);
+        assert_eq!((s.ai_providers.clone(), s.ai_pill(), s.ai_panel.clone()), (vec![one, two], vec![one], vec![two]));
+        s.ai_remove(two);
+        assert_eq!((&s.ai_providers, s.ai_panel.len(), s.ai_names.len()), (&vec![one], 0, 0));
+        s.ai_call(one, "Home");
+        s.ai_call(one, " \t");
+        assert!(s.ai_names.is_empty());
+    }
+
+    #[test]
+    fn a_name_is_an_accounts_that_is_there_and_short() {
+        let read = |names: &str| Settings::from_table(&store::parse(&format!("ai_providers = [\"zai\", \"zai:2\"]\nai_names = [{names}]"))).ai_names;
+        let all = read(r#""zai:2=Work", "zai:2=Again", "zai=a=b", "zed=Gone", "nobody=x", "zai", "zai:0=x""#);
+        assert_eq!(all, [(Ai::of("zai:2").unwrap(), "Work".to_string()), (Ai::of("zai").unwrap(), "a=b".to_string())]);
+        assert_eq!(read(&format!("\"zai={}\", \"zai:2= \"", "ñ".repeat(90))), [(Ai::of("zai").unwrap(), "ñ".repeat(24))]);
     }
 
     #[test]

@@ -1,20 +1,21 @@
 //! What is left of the plans of the user's AI programs, as the bar's widget tells it: when each provider is asked, and what
 //! it last said. They are asked one after another by one thread, which ends when nobody is left to ask
 //! (`lumbak_platform::ai`): when the widget or the provider comes on, when the panel opens and the numbers are old, and every
-//! five minutes, by the clock's own minute. With the widget off there is nothing here: no thread, no timer; and of a
-//! provider the user hasn't added nothing is read nor asked.
+//! five minutes (Claude, whose program is run for it, every fifteen), by the clock's own minute. With the widget off there is
+//! nothing here: no thread, no timer; and of a provider the user hasn't added nothing is read nor asked.
 //!
 //! **What is asked opens the user's accounts**, so a run that is tried (`--trial`, any `--fake-…`) never asks: its numbers
 //! are made up, and so are its sign-ins and its keys. And nothing here writes an account, a key or an answer anywhere.
 use crate::bar::{self, Bar, Sheet};
 use lumbak_compose::{Level, PAINTS, Painter, Result};
-use lumbak_core::ai::{Account, Ai, Fail, Limit, MONTH, SESSION, SOURCES, Unit, Usage, WEEK, tail};
+use lumbak_core::ai::{Account, Ai, Fail, Limit, MONTH, SESSION, Unit, Usage, WEEK, tail};
 use lumbak_core::settings::{AiShows, Settings, ValueLook, Widget};
 use lumbak_platform::ai::{self as asked, now};
+use lumbak_platform::claude::{self, Ended, Program, Stop};
 use lumbak_platform::{awake, vault};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP};
@@ -23,6 +24,8 @@ use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_KEYDOWN, WM_LBUTT
 const EVERY: Duration = Duration::from_secs(5 * 60);
 /// Older than this they are asked for again when somebody looks (or than what their table says, if that is more).
 const FRESH: Duration = Duration::from_secs(60);
+/// The same for Claude, which is a program run for some seconds.
+const RUN_AGAIN: Duration = Duration::from_secs(3 * 60);
 /// And when the user asks for them, only what is newer than this isn't asked for: what the table says is for what goes by
 /// itself. (One that asked to be asked less still has its time.)
 const SOON: Duration = Duration::from_secs(30);
@@ -31,13 +34,19 @@ const PLAYED: Duration = Duration::from_millis(1200);
 /// The clock's minute is never quite one.
 const SLACK: Duration = Duration::from_secs(5);
 
-const HOW_MANY: usize = SOURCES.len();
 /// What has been answered and the loop hasn't taken yet.
 static ANSWERS: Mutex<Vec<(Ai, Usage)>> = Mutex::new(Vec::new());
 /// Who is being asked, and who is next.
 static LINE: Mutex<(Option<Ai>, VecDeque<Ai>)> = Mutex::new((None, VecDeque::new()));
 /// What is known of each one's sign-in or key, for the settings.
 static KNOWN: Mutex<Vec<(Ai, Known)>> = Mutex::new(Vec::new());
+/// Claude Code on this PC, once somebody has looked.
+static PROGRAM: Mutex<Option<Program>> = Mutex::new(None);
+/// The sign-in to one of Claude's accounts that is going on, or the last there was.
+static SIGN: Mutex<Option<Sign>> = Mutex::new(None);
+/// The accounts of Claude's that are being signed out, and those somebody has just signed in to.
+static LEAVING: Mutex<Vec<Ai>> = Mutex::new(Vec::new());
+static ANEW: Mutex<Vec<Ai>> = Mutex::new(Vec::new());
 /// Something of that is other since the loop last took notice.
 static OTHERS: AtomicBool = AtomicBool::new(false);
 /// The user's real sign-ins may be looked at.
@@ -73,55 +82,189 @@ fn learn(ai: Ai, account: Account, fail: Option<Fail>) {
     OTHERS.store(true, Relaxed);
 }
 
+/// Claude Code, as [`look`] last found it, asked about one of Claude's accounts. Nothing: nobody has looked yet.
+#[allow(dead_code, reason = "the settings' page, which asks for it, comes after")]
+pub fn program() -> Option<Program> {
+    held(&PROGRAM).clone()
+}
+
+fn learn_program() {
+    let is = if REAL.load(Relaxed) { claude::program() } else { Program::Ready("2.1.355".into()) };
+    if held(&PROGRAM).replace(is.clone()) != Some(is) {
+        OTHERS.store(true, Relaxed);
+    }
+}
+
 /// See who is signed in with those, or which key there is, for the settings: what is on this PC and no more, off this thread.
 pub fn look(who: Vec<Ai>, tell: fn()) {
     std::thread::spawn(move || {
-        for ai in who {
-            let was = known(ai);
-            let (account, fail) = match &was {
-                _ if REAL.load(Relaxed) => asked::signed(ai),
-                Some(_) => continue,
-                // (Made up: every other app is signed in, and there are no keys.)
-                None if ai.by_key() || ai.place() % 2 == 0 => (Account::default(), Some(Fail::SignedOut)),
-                None => (someone(ai), None),
-            };
-            // The sign-in is as good as it was: what its provider said of it still goes.
-            let said = |k: &Known| k.account == account && !matches!(k.fail, Some(Fail::SignedOut | Fail::Expired));
-            if fail.is_some() || !was.as_ref().is_some_and(said) {
-                learn(ai, account, fail);
-            }
-        }
-        if OTHERS.load(Relaxed) {
-            tell();
+        // (Claude's program is asked, and may take its time: what is known of the others is told before.)
+        let (claudes, others): (Vec<Ai>, Vec<Ai>) = who.into_iter().partition(|ai| ai.is_claude());
+        look_at(others, tell);
+        if !claudes.is_empty() {
+            learn_program();
+            look_at(claudes, tell);
         }
     });
 }
 
+fn look_at(who: Vec<Ai>, tell: fn()) {
+    for ai in who {
+        let was = known(ai);
+        let (account, fail) = match &was {
+            _ if REAL.load(Relaxed) => asked::signed(ai),
+            Some(_) => continue,
+            // (Made up: every other app is signed in, and there are no keys.)
+            None if ai.by_key() || ai.place() % 2 == 0 => (Account::default(), Some(Fail::SignedOut)),
+            None => (someone(ai), None),
+        };
+        // The sign-in is as good as it was: what its provider said of it still goes.
+        let said = |k: &Known| k.account == account && !matches!(k.fail, Some(Fail::SignedOut | Fail::Expired));
+        if fail.is_some() || !was.as_ref().is_some_and(said) {
+            learn(ai, account, fail);
+        }
+    }
+    if OTHERS.load(Relaxed) {
+        tell();
+    }
+}
+
 /// Keep the key the user gave, in Windows' vault. False if it wouldn't.
 pub fn keep(ai: Ai, key: &str) -> bool {
-    if REAL.load(Relaxed) && vault::keep(ai.source().id, key).is_err() {
+    if REAL.load(Relaxed) && vault::keep(&ai.id(), key).is_err() {
         return false;
     }
     learn(ai, Account { name: tail(key), plan: String::new() }, None);
     true
 }
 
-/// It isn't one of the user's any more: the key they gave goes with it.
+/// It isn't one of the user's any more: the key they gave goes with it, or the sign-in they made from here. (Claude Code's own
+/// stays: it isn't lumbak's.)
 pub fn forget(ai: Ai) {
-    if REAL.load(Relaxed) && ai.by_key() && vault::forget(ai.source().id).is_err() {
+    if REAL.load(Relaxed) && ai.by_key() && vault::forget(&ai.id()).is_err() {
         eprintln!("lumbak: Windows' vault kept the key of {}", ai.source().id);
+    }
+    if ai.is_claude() && ai.number() > 1 {
+        let going = going().filter(|sign| sign.0 == ai).map(|sign| sign.1);
+        if let Some(stop) = &going {
+            stop.stop();
+        }
+        if REAL.load(Relaxed) {
+            held(&LEAVING).push(ai);
+            std::thread::spawn(move || {
+                // (That one ends first. Not one that has begun since, which waits for this.)
+                while going.as_ref().is_some_and(|was| self::going().is_some_and(|now| Arc::ptr_eq(was, &now.1))) {
+                    std::thread::sleep(MOMENT);
+                }
+                if !claude::sign_out(ai.number()) {
+                    eprintln!("lumbak: the folder of an account of Claude's couldn't be deleted");
+                }
+                let mut leaving = held(&LEAVING);
+                if let Some(at) = leaving.iter().position(|a| *a == ai) {
+                    leaving.swap_remove(at);
+                }
+            });
+        }
     }
     held(&KNOWN).retain(|k| k.0 != ai);
 }
 
+// ---- Signing in to one of Claude's accounts, from the settings
+
+const MOMENT: Duration = Duration::from_millis(50);
+
+/// How that goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Signing {
+    /// It is the user's turn, in their browser.
+    Open,
+    /// Somebody is in: `known` says who.
+    In,
+    Not(Ended),
+}
+
+struct Sign {
+    ai: Ai,
+    how: Signing,
+    stop: Arc<Stop>,
+}
+
+/// The one that is going on, and what ends it.
+fn going() -> Option<(Ai, Arc<Stop>)> {
+    held(&SIGN).as_ref().filter(|sign| sign.how == Signing::Open).map(|sign| (sign.ai, sign.stop.clone()))
+}
+
+/// The sign-in that is going on, or how the last one ended, until [`cancel`].
+#[allow(dead_code, reason = "the settings' page, which asks for it, comes after")]
+pub fn signing() -> Option<(Ai, Signing)> {
+    held(&SIGN).as_ref().map(|sign| (sign.ai, sign.how))
+}
+
+/// The user signs in to that account, from the second on, in their browser: `tell` is called when it is over. False: another is
+/// going on, or that one isn't for lumbak to sign in to.
+#[allow(dead_code, reason = "the settings' page, which asks for it, comes after")]
+pub fn sign_in(ai: Ai, tell: fn()) -> bool {
+    let mut sign = held(&SIGN);
+    if !ai.is_claude() || ai.number() == 1 || sign.as_ref().is_some_and(|sign| sign.how == Signing::Open) {
+        return false;
+    }
+    let Some(stop) = Stop::new().map(Arc::new) else { return false };
+    *sign = Some(Sign { ai, how: Signing::Open, stop: stop.clone() });
+    drop(sign);
+    std::thread::spawn(move || {
+        // (The one that had that number is still leaving.)
+        while held(&LEAVING).contains(&ai) {
+            std::thread::sleep(MOMENT);
+        }
+        let how = match if REAL.load(Relaxed) { claude::sign_in(ai.number(), &stop) } else { pretend_sign_in(ai, &stop) } {
+            Ok(account) => {
+                learn(ai, account, None);
+                held(&ANEW).push(ai);
+                Signing::In
+            }
+            Err(ended) => Signing::Not(ended),
+        };
+        if let Some(sign) = held(&SIGN).as_mut() {
+            sign.how = how;
+        }
+        OTHERS.store(true, Relaxed);
+        tell();
+    });
+    true
+}
+
+/// The sign-in that is going on ends, which is told as any other end; or how the last one ended is forgotten.
+#[allow(dead_code, reason = "the settings' page, which asks for it, comes after")]
+pub fn cancel() {
+    match going() {
+        Some((_, stop)) => stop.stop(),
+        None => *held(&SIGN) = None,
+    }
+}
+
+/// Where nobody is asked somebody is in after a moment.
+fn pretend_sign_in(ai: Ai, stop: &Stop) -> std::result::Result<Account, Ended> {
+    let until = Instant::now() + PLAYED;
+    while Instant::now() < until && !stop.stopped() {
+        std::thread::sleep(MOMENT);
+    }
+    if stop.stopped() { Err(Ended::Cancelled) } else { Ok(someone(ai)) }
+}
+
+/// What is known of what an account has said.
+#[derive(Default)]
+struct Kept {
+    /// What it last said, and when it was last asked.
+    said: Option<Usage>,
+    when: Option<Instant>,
+    /// Of when what it says is, in seconds since 1970.
+    since: Option<i64>,
+}
+
 pub struct Ais {
-    /// The providers the bar tells of; none, with the widget off.
+    /// The accounts the bar tells of; none, with the widget off.
     on: Vec<Ai>,
-    /// What each last said, and when it was last asked, at its place in the table.
-    said: [Option<Usage>; HOW_MANY],
-    when: [Option<Instant>; HOW_MANY],
-    /// Of when what each says is, in seconds since 1970.
-    since: [Option<i64>; HOW_MANY],
+    kept: Vec<(Ai, Kept)>,
     /// Made-up numbers are being asked for until then.
     plays: Option<Instant>,
     /// How far the ring of each is filled, on all the bars.
@@ -165,9 +308,30 @@ impl Ais {
             (chosen.ai_providers, chosen.ai_panel, chosen.ai_look, chosen.ai_shows, chosen.ai_pace) = (vec![Ai::CLAUDE, Ai::CODEX], Vec::new(), ValueLook::Numbers, AiShows::Used, false);
             std::thread::spawn(move || pretend(tell));
         }
-        let mut ais = Ais { on: Vec::new(), said: [const { None }; HOW_MANY], when: [None; HOW_MANY], since: [None; HOW_MANY], plays: None, levels: Vec::new(), told: Instant::now(), rolled: 0.0, ask: real.then_some(asked::ask), tell };
+        let mut ais = Ais { on: Vec::new(), kept: Vec::new(), plays: None, levels: Vec::new(), told: Instant::now(), rolled: 0.0, ask: real.then_some(asked::ask), tell };
         ais.want(chosen);
         ais
+    }
+
+    fn of(&self, ai: Ai) -> Option<&Kept> {
+        self.kept.iter().find(|k| k.0 == ai).map(|k| &k.1)
+    }
+
+    fn of_mut(&mut self, ai: Ai) -> &mut Kept {
+        let at = self.kept.iter().position(|k| k.0 == ai).unwrap_or_else(|| {
+            self.kept.push((ai, Kept::default()));
+            self.kept.len() - 1
+        });
+        &mut self.kept[at].1
+    }
+
+    fn said(&self, ai: Ai) -> Option<&Usage> {
+        self.of(ai)?.said.as_ref()
+    }
+
+    /// It said the last time that it can't be asked now, or that it couldn't.
+    fn failed(&self, ai: Ai) -> Option<Fail> {
+        self.said(ai)?.fail
     }
 
     /// The settings are these now. (The bars hear of it with the next `came`, at once.)
@@ -176,18 +340,18 @@ impl Ais {
         let was = std::mem::replace(&mut self.on, on);
         held(&LINE).1.retain(|ai| self.on.contains(ai));
         // (One that was taken away starts anew if it comes back: its key may be another.)
-        for ai in Ai::all().filter(|ai| !chosen.ai_providers.contains(ai)) {
-            (self.said[ai.place()], self.when[ai.place()]) = (None, None);
-        }
+        self.kept.retain(|k| chosen.ai_providers.contains(&k.0));
         let mut new = Vec::new();
-        for ai in self.on.iter().copied().filter(|ai| !was.contains(ai)) {
+        let come: Vec<Ai> = self.on.iter().copied().filter(|ai| !was.contains(ai)).collect();
+        for ai in come {
             if self.ask.is_none() {
-                self.since[ai.place()] = Some(now());
-                let usage = self.said[ai.place()].get_or_insert_with(|| made_up(ai, START));
+                let kept = self.of_mut(ai);
+                kept.since = Some(now());
+                let usage = kept.said.get_or_insert_with(|| made_up(ai, START));
                 learn(ai, usage.account.clone(), usage.fail);
             } else if self.older(ai, FRESH) {
                 // (Numbers of before it was turned off must not pass for those of now.)
-                self.said[ai.place()] = None;
+                self.of_mut(ai).said = None;
                 new.push(ai);
             }
         }
@@ -201,17 +365,24 @@ impl Ais {
     /// It was last asked so long ago, and as long as it asks for; or never was.
     fn older(&self, ai: Ai, than: Duration) -> bool {
         let least = Duration::from_secs(ai.source().every.into()).saturating_sub(SLACK);
-        self.when[ai.place()].is_none_or(|at| at.elapsed() >= than.max(least))
+        self.last(ai) >= than.max(least)
     }
 
-    /// Those are to be asked, one after another; the ones that failed the last time, after the rest.
+    /// How long ago it was asked. (One that never was, longer ago than anything.)
+    fn last(&self, ai: Ai) -> Duration {
+        self.of(ai).and_then(|k| k.when).map_or(Duration::MAX, |at| at.elapsed())
+    }
+
+    /// Those are to be asked, one after another: the ones that take long after the rest, and those that failed the last time after
+    /// all. No program is run for somebody who isn't there: that waits for them to be back.
     fn ask(&mut self, mut who: Vec<Ai>) {
         let (Some(ask), tell) = (self.ask, self.tell) else { return };
-        lumbak_core::order::few(&mut who, |ai| self.said[ai.place()].as_ref().is_some_and(|usage| usage.fail.is_some()));
+        who.retain(|ai| !ai.is_claude() || awake::now());
+        lumbak_core::order::few(&mut who, |ai| (self.failed(*ai).is_some(), ai.is_claude()));
         let mut line = held(&LINE);
         for ai in who {
             if line.0 != Some(ai) && !line.1.contains(&ai) {
-                self.when[ai.place()] = Some(Instant::now());
+                self.of_mut(ai).when = Some(Instant::now());
                 line.1.push_back(ai);
             }
         }
@@ -233,9 +404,10 @@ impl Ais {
 
     /// Somebody looks at them now: what is old is asked for.
     pub fn freshen(&mut self) {
-        let old = |ai: &Ai| {
-            let busy = self.said[ai.place()].as_ref().is_some_and(|usage| usage.fail == Some(Fail::Busy));
-            self.older(*ai, if busy { EVERY } else { FRESH })
+        let old = |ai: &Ai| match self.failed(*ai) {
+            _ if ai.is_claude() => self.last(*ai) >= RUN_AGAIN,
+            Some(Fail::Busy) => self.older(*ai, EVERY),
+            _ => self.older(*ai, FRESH),
         };
         self.ask(self.on.iter().copied().filter(old).collect());
     }
@@ -253,7 +425,8 @@ impl Ais {
     pub fn again(&mut self, bar: &mut Bar, painter: &Painter) -> Result<()> {
         self.ask(self.soon());
         if self.ask.is_none() && self.plays.is_none() {
-            (self.plays, self.since) = (Some(Instant::now() + PLAYED), [Some(now()); HOW_MANY]);
+            self.plays = Some(Instant::now() + PLAYED);
+            self.kept.iter_mut().for_each(|k| k.1.since = Some(now()));
             let tell = self.tell;
             std::thread::spawn(move || {
                 std::thread::sleep(PLAYED);
@@ -270,10 +443,7 @@ impl Ais {
 
     /// Who can be asked when the user wants it.
     fn soon(&self) -> Vec<Ai> {
-        let old = |ai: &Ai| {
-            let busy = self.said[ai.place()].as_ref().is_some_and(|usage| usage.fail == Some(Fail::Busy));
-            self.when[ai.place()].is_none_or(|at| at.elapsed() >= if busy { EVERY } else { SOON })
-        };
+        let old = |ai: &Ai| self.last(*ai) >= if self.failed(*ai) == Some(Fail::Busy) { EVERY } else { SOON };
         self.on.iter().copied().filter(old).collect()
     }
 
@@ -284,8 +454,8 @@ impl Ais {
 
     /// Of when the oldest is of what is told, but of those that failed, which say so themselves.
     fn oldest(&self) -> Option<i64> {
-        let good = |ai: &&Ai| self.said[ai.place()].as_ref().is_some_and(|usage| usage.fail.is_none());
-        self.on.iter().filter(good).filter_map(|ai| self.since[ai.place()]).min()
+        let good = |ai: &&Ai| self.said(**ai).is_some_and(|usage| usage.fail.is_none());
+        self.on.iter().filter(good).filter_map(|ai| self.of(*ai)?.since).min()
     }
 
     /// The panel open on that bar goes to its next page, or to the one before.
@@ -304,12 +474,13 @@ impl Ais {
     }
 
     fn plans(&self) -> Vec<(Ai, Usage)> {
-        self.on.iter().filter_map(|ai| Some((*ai, self.said[ai.place()].clone()?))).collect()
+        self.on.iter().filter_map(|ai| Some((*ai, self.said(*ai)?.clone()))).collect()
     }
 
     /// The loop was told: a provider answered, or the settings are others. Every bar shows it, and the settings' page.
     pub fn came(&mut self, step: usize, chosen: &mut Settings, bars: &mut [Bar], sheet: Option<&mut Sheet>, painter: &Painter) -> Result<()> {
         self.take();
+        self.begin_anew();
         let step = step.checked_sub(1).and_then(|n| RUN.get(n)).map(|step| &step.0);
         let others = OTHERS.swap(false, Relaxed);
         if let Some(does) = step {
@@ -346,13 +517,14 @@ impl Ais {
         match *does {
             Does::Says(id, used) => {
                 for ai in of(&[id]) {
-                    self.said[ai.place()] = Some(made_up(ai, used));
+                    self.of_mut(ai).said = Some(made_up(ai, used));
                     learn(ai, someone(ai), None);
                 }
             }
             Does::Fails(id, fail) => {
                 for ai in of(&[id]) {
-                    self.said[ai.place()] = Usage::failed(someone(ai), fail).after(self.said[ai.place()].take());
+                    let kept = self.of_mut(ai);
+                    kept.said = Usage::failed(someone(ai), fail).after(kept.said.take());
                     learn(ai, someone(ai), Some(fail));
                 }
             }
@@ -376,12 +548,25 @@ impl Ais {
 
     /// What has been answered is what each says now. (Of one the user took away meanwhile, nothing.)
     fn take(&mut self) {
-        for (ai, usage) in held(&ANSWERS).drain(..).filter(|(ai, _)| self.on.contains(ai)) {
-            learn(ai, usage.account.clone(), usage.fail);
-            if usage.fail.is_none() {
-                self.since[ai.place()] = Some(now());
+        for (ai, usage) in std::mem::take(&mut *held(&ANSWERS)) {
+            if !self.on.contains(&ai) {
+                continue;
             }
-            self.said[ai.place()] = usage.after(self.said[ai.place()].take());
+            learn(ai, usage.account.clone(), usage.fail);
+            let kept = self.of_mut(ai);
+            if usage.fail.is_none() {
+                kept.since = Some(now());
+            }
+            kept.said = usage.after(kept.said.take());
+        }
+    }
+
+    /// Somebody has signed in to those accounts: what was known of them may be another's.
+    fn begin_anew(&mut self) {
+        let anew = std::mem::take(&mut *held(&ANEW));
+        if self.ask.is_some() && !anew.is_empty() {
+            self.kept.retain(|k| !anew.contains(&k.0));
+            self.ask(anew.into_iter().filter(|ai| self.on.contains(ai)).collect());
         }
     }
 
@@ -419,6 +604,7 @@ fn someone(ai: Ai) -> Account {
     let account = |name: &str, plan: &str| Account { name: name.to_string(), plan: plan.to_string() };
     match ai {
         Ai::CLAUDE => account("someone@example.com", "Max"),
+        _ if ai.is_claude() => account("another@example.com", "Pro"),
         _ if ai.by_key() => account("…1a2b", ""),
         _ => account("someone@example.com", "Pro"),
     }
@@ -555,6 +741,11 @@ mod tests {
         if ai == Ai::CODEX { Usage::failed(Account::default(), Fail::SignedOut) } else { made_up(ai, [5.0; 3]) }
     }
 
+    /// All of them were last asked so long ago.
+    fn aged(ais: &mut Ais, by: Duration) {
+        ais.kept.iter_mut().for_each(|k| k.1.when = Instant::now().checked_sub(by));
+    }
+
     fn answered(ais: &mut Ais) {
         while held(&LINE).0.is_some() {
             std::thread::sleep(Duration::from_millis(2));
@@ -582,11 +773,11 @@ mod tests {
         assert_eq!([zed, Ai::CODEX].map(|ai| known(ai).unwrap().fail), [None, Some(Fail::SignedOut)]);
         // A minute later nobody is asked by itself, and five minutes later both.
         let ago = |by: Duration| Instant::now().checked_sub(by);
-        (ais.told, ais.when) = (ago(FRESH).unwrap(), [ago(FRESH); HOW_MANY]);
+        (ais.told, _) = (ago(FRESH).unwrap(), aged(&mut ais, FRESH));
         ais.tick();
         answered(&mut ais);
         assert_eq!(ASKED.load(Relaxed), 2);
-        (ais.told, ais.when) = (ago(FRESH).unwrap(), [ago(EVERY); HOW_MANY]);
+        (ais.told, _) = (ago(FRESH).unwrap(), aged(&mut ais, EVERY));
         ais.tick();
         answered(&mut ais);
         assert_eq!(ASKED.load(Relaxed), 4);
@@ -596,7 +787,7 @@ mod tests {
         ais.want(&on);
         assert!(ais.plans().len() == 1 && ASKED.load(Relaxed) == 4);
         ais.want(&off);
-        ais.when = [ago(FRESH); HOW_MANY];
+        aged(&mut ais, FRESH);
         ais.want(&on);
         assert!(ais.plans().is_empty());
         answered(&mut ais);
@@ -606,23 +797,86 @@ mod tests {
         ais.want(&on);
         answered(&mut ais);
         assert_eq!(ASKED.load(Relaxed), 7);
-        ais.when = [ago(FRESH); HOW_MANY];
+        ais.of_mut(Ai::CLAUDE);
+        aged(&mut ais, FRESH);
         assert!(ais.older(zed, FRESH) && !ais.older(Ai::CLAUDE, FRESH));
         // The user asks: also one that asks for more time, but not one of a moment ago, nor one that said to wait.
-        let mut both = Ais { on: vec![zed, Ai::CLAUDE], when: [ago(SOON); HOW_MANY], ..Ais::watch(&mut off.clone(), false, false, |_| {}) };
+        let kept = [zed, Ai::CLAUDE].map(|ai| (ai, Kept { when: ago(SOON), ..Kept::default() })).into();
+        let mut both = Ais { on: vec![zed, Ai::CLAUDE], kept, ..Ais::watch(&mut off.clone(), false, false, |_| {}) };
         assert_eq!(both.soon(), [zed, Ai::CLAUDE]);
-        both.said[Ai::CLAUDE.place()] = Some(Usage::failed(Account::default(), Fail::Busy));
+        both.of_mut(Ai::CLAUDE).said = Some(Usage::failed(Account::default(), Fail::Busy));
         assert_eq!(both.soon(), [zed]);
-        both.when[zed.place()] = Some(Instant::now());
+        both.of_mut(zed).when = Some(Instant::now());
         assert!(both.soon().is_empty());
         // What is told is as old as the oldest of what went well.
-        both.said[zed.place()] = Some(made_up(zed, START));
-        (both.since[zed.place()], both.since[Ai::CLAUDE.place()]) = (Some(9), Some(5));
+        both.of_mut(zed).said = Some(made_up(zed, START));
+        (both.of_mut(zed).since, both.of_mut(Ai::CLAUDE).since) = (Some(9), Some(5));
         assert_eq!(both.oldest(), Some(9));
         // What was asked of one that is gone when it answers is nobody's.
         held(&ANSWERS).push((Ai::CLAUDE, made_up(Ai::CLAUDE, START)));
         ais.take();
-        assert!(ais.said[Ai::CLAUDE.place()].is_none());
+        assert!(ais.said(Ai::CLAUDE).is_none());
+        // Claude is asked every fifteen minutes; when somebody looks, after three. And of two accounts each has its own numbers.
+        let work = Ai::of("claude_cli:2").unwrap();
+        let mut two = Ais { ask: Some(answer), ..Ais::watch(&mut off.clone(), false, false, |_| {}) };
+        two.want(&Settings { ai_providers: vec![Ai::CLAUDE, work], ..on.clone() });
+        answered(&mut two);
+        assert!(ASKED.load(Relaxed) == 9 && two.plans().len() == 2);
+        aged(&mut two, EVERY);
+        two.told = ago(FRESH).unwrap();
+        two.tick();
+        assert!(held(&LINE).0.is_none());
+        aged(&mut two, Duration::from_secs(900));
+        two.of_mut(work).when = Some(Instant::now());
+        two.told = ago(FRESH).unwrap();
+        two.tick();
+        answered(&mut two);
+        assert_eq!(ASKED.load(Relaxed), 10);
+        aged(&mut two, RUN_AGAIN - Duration::from_secs(20));
+        two.freshen();
+        assert!(held(&LINE).0.is_none());
+        two.of_mut(work).when = ago(RUN_AGAIN);
+        two.freshen();
+        answered(&mut two);
+        assert_eq!(ASKED.load(Relaxed), 11);
+        two.of_mut(work).said = Some(Usage::failed(Account::default(), Fail::Offline));
+        assert!(two.failed(work).is_some() && two.failed(Ai::CLAUDE).is_none());
+        // Somebody signs in to it again: it begins anew, and only that one.
+        held(&ANEW).push(work);
+        two.begin_anew();
+        assert!(two.said(work).is_none() && two.said(Ai::CLAUDE).is_some());
+        answered(&mut two);
+        assert!(ASKED.load(Relaxed) == 12 && two.failed(work).is_none() && two.plans().len() == 2);
+    }
+
+    /// Made up: nothing is run.
+    #[test]
+    fn one_sign_in_at_a_time_that_can_be_cancelled_and_tells_how_it_ended() {
+        let _alone = alone();
+        REAL.store(false, Relaxed);
+        let (two, three) = (Ai::of("claude_cli:2").unwrap(), Ai::of("claude_cli:3").unwrap());
+        let over = || {
+            while going().is_some() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            signing().unwrap()
+        };
+        assert!(!sign_in(Ai::CLAUDE, || {}) && !sign_in(Ai::CODEX, || {}) && signing().is_none());
+        assert!(sign_in(two, || {}) && !sign_in(three, || {}));
+        assert_eq!(signing(), Some((two, Signing::Open)));
+        assert_eq!(over(), (two, Signing::In));
+        assert!(known(two).unwrap().account == someone(two) && std::mem::take(&mut *held(&ANEW)) == [two]);
+        assert!(sign_in(three, || {}));
+        cancel();
+        assert_eq!(over(), (three, Signing::Not(Ended::Cancelled)));
+        assert!(known(three).is_none());
+        cancel();
+        assert!(signing().is_none());
+        // One that is taken away while it signs in.
+        assert!(sign_in(two, || {}));
+        forget(two);
+        assert!(over() == (two, Signing::Not(Ended::Cancelled)) && known(two).is_none());
+        cancel();
     }
 
     #[test]

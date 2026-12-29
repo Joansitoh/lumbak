@@ -1,7 +1,9 @@
 //! Windows' vault of passwords (Credential Manager), where the keys the user pastes are kept: under lumbak's name, as v1
 //! kept them, so a key given to v1 is here too. They are read when a provider is asked, and go nowhere else.
 //!
-//! What other programs keep there is only read.
+//! What other programs keep there is only read. The names of ours: `lumbak:<id>` a provider's key, `lumbak:<id>:<n>` that of
+//! another account with it (`core::ai::Ai::id`), `lumbak:mail:<address>` a mailbox and `lumbak:vault:<which>` a password manager.
+//! No provider is called `mail` nor `vault`, so none is another's.
 use windows::Win32::Foundation::ERROR_NOT_FOUND;
 use windows::Win32::Security::Credentials::{CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree, CredReadW, CredWriteW};
 use windows::core::{HSTRING, PWSTR, Result};
