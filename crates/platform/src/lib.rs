@@ -48,6 +48,7 @@ pub mod programs;
 pub mod quick;
 pub mod radios;
 pub mod recent;
+pub mod rest;
 pub mod resume;
 pub mod seek;
 pub mod sessions;

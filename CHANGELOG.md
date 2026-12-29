@@ -3,6 +3,12 @@
 What changes for the people who use lumbak, newest first. A release's notes are the lines added here
 since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
+## Unreleased
+
+### New
+
+- Windows' own Start and search can rest while you use lumbak's: they give back the memory they hold, some 200 MB. Turn it on in Settings › Performance.
+
 ## 2.2.0
 
 ### New

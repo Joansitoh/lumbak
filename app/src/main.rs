@@ -2242,6 +2242,7 @@ fn run() -> Result<()> {
     let (mut chosen, undone) = keep.map_or_else(|| (Settings::load(&data), None), |data| proof::begin(data, taskbar::falls()));
     painter.write_with(chosen.font == settings::Font::Inter);
     let mut proof = proof::Proof::new(keep);
+    let mut rested = None::<Instant>;
     if demo && !chosen.has(Widget::Lumbi) { chosen.widgets.push(Widget::Lumbi); }
     lang::choose(chosen.language);
     if let Some(undone) = undone {
@@ -2768,6 +2769,11 @@ fn run() -> Result<()> {
                     mind.speak(&painter, &mut bars, &mut icons)?;
                 }
                 proof.tick();
+                // (They take some of it back little by little.)
+                if take && chosen.rest_windows && own_start(&chosen) && rested.is_none_or(|at| at.elapsed() > Duration::from_secs(900)) {
+                    rested = Some(Instant::now());
+                    std::thread::spawn(lumbak_platform::rest::windows_start);
+                }
                 if take && (!HIDDEN.load(Relaxed) || !tray::on()) {
                     let (dir, strips) = (data.clone(), strips(&bars));
                     explorer.ask(move || take_over(&dir, strips));

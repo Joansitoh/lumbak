@@ -1576,7 +1576,18 @@ impl Plan<'_> {
                 self.updates(x, top, inner, chosen)?
             }
             Tab::Found => self.results(x, y, inner)?,
-            Tab::Performance => self.usage(x, y, inner)?,
+            Tab::Performance => {
+                let end = self.usage(x, y, inner)?;
+                // (Windows' own Start in use is one that is to be quick.)
+                if !crate::own_start(chosen) { end } else {
+                    self.rows(x, end + between, inner, &[(
+                        say("Let Windows' Start and search rest", "Dejar en reposo el Inicio y la búsqueda de Windows"),
+                        say("You use lumbak's: theirs give back the memory they hold.", "Usas los de lumbak: los suyos devuelven la memoria que guardan."),
+                        Control::Switch(chosen.rest_windows, Some(with(&|s| s.rest_windows ^= true))),
+                        true,
+                    )])?
+                }
+            }
         };
         Ok(end + edge)
     }
